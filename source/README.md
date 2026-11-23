@@ -56,3 +56,24 @@ No internet: a plain message says to connect once or use the long key / license 
 
 `verifyKey` (`main.js`, `android-shim.js`) accepts a key signed by `LIC_PUB` (the License Maker on the NAS) **or** `LIC_PUB2` (the website's own key: licenses made on trivedipos.com/account,
 ids `W-0001`…, see `cloud/README.md`). Only public halves are in the code. Tested in Electron 37.6.0 with a stand-in second key: web-signed key accepted, unknown signer refused, computer lock still checked.
+
+## Card terminal (PAX A35, `terminal.js`) — not released yet
+Windows app only. Settings are **per PC** (Settings → Card terminal → saved in that PC's `config.json`, never synced).
+When it is switched on, the Credit, Debit, EBT Food and EBT Cash buttons send the amount to the terminal over the store Wi-Fi instead of asking for the card's last 4.
+A "Waiting for card on terminal" box with a big Cancel button shows until the terminal answers. The old last-4 way stays available through the "Enter card manually (terminal not working)" links, and when the switch is off nothing changes.
+
+How it is built: `terminal.js` has one driver per terminal program, all with the same calls (`test, sale, refund, void, settle, ebtBalance, status, cancel`) and the same answer shape, so the screens never change when a driver is added.
+- `valor` — Valor semi-integration: the terminal is a TCP server (its IP, port 5000, cancel on port 5001), JSON text wrapped in STX/ETX (Settings → Advanced can switch to plain JSON). Amounts are in cents. One connection per request.
+  If the answer never comes or the link drops after the request was sent, the POS sends Cancel, asks the terminal for the transaction status, and then shows "check the terminal screen". It **never sends the sale again**, so a card cannot be charged twice.
+- `demo` — a pretend terminal inside the app for training: approves after 2 s; an amount ending **.13** is declined, **.51** is half approved, **.99** shows the "check the terminal" screen.
+- `poslink` — PAX BroadPOS/POSLink: placeholder only ("not available yet").
+
+What is saved on a card payment: brand, last 4 only, auth code, entry mode (tap/chip/swipe), RRN, tran/batch/STAN numbers, AID, and the surcharge if the terminal added one. Never a full card number.
+**Surcharge:** the terminal decides it. It is saved on the payment (`surcharge`) and on the order (`surcharge`), printed on the receipt as "Card surcharge" and "Total charged to card", but the sale total, tax and reports are not changed (the sale is still paid by `amount`). Do not use the POS "Card Fee" button together with a terminal surcharge (the POS warns if both are present).
+Refunds of a terminal card payment offer Void on terminal (same batch), Refund to card, or Already refunded / by hand.
+
+Test it without a terminal:
+1. `node source/tools/mock-valor-terminal.js` (pretend terminal on this PC, ports 5000/5001; `--surcharge 3`, `--framing raw`, `--delay 3000` available; amounts ending .13 decline, .51 partial, .77 drop the line, .88 never answer).
+2. In Store POS: Settings → Card terminal → switch on, Valor, IP `127.0.0.1`, Test connection.
+3. `node source/tools/test-terminal.js` runs the automatic checks of the driver against the mock (approve, decline, partial, cancel, drop/hang, void, refund, settle, EBT balance, both message formats).
+`build_update.py` includes `terminal.js` in the update file.
