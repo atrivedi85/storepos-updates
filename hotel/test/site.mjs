@@ -16,7 +16,7 @@ export async function makeSite(repo) {
     const w = await dir.handle({ method: 'GET', path: '/auth/whoami', query: {}, cookie: cookie || '', origin }); if (w.status !== 200) return w;
     if (!w.json.hotel) return { status: 400, json: { error: 'Open a hotel first.' } };
     const id = w.json.hotel.id; const core = coreOf(id);
-    const r = core.handle({ method, path: p, query: query || {}, body, me: w.json.user, hotel: w.json.hotel });
+    const r = core.handle({ method, path: p, query: query || {}, body, me: w.json.user, hotel: w.json.hotel, origin });
     if (r.task && r.status === 200) r.json = { ...r.json, ...(await runTask(core, core.cfg(), r.task, site.fetchFn)) };
     if (r.mails && r.status === 200) { if (!(await sendMails(id, r.mails))) r.json = { ...r.json, mailSent: false }; }
     if (r.mail && r.status === 200) { const m = await dir.handle({ method: 'POST', path: '/internal/mail', query: {}, body: { hotel: id, ...r.mail }, internal: true, origin }); if (m.status !== 200) return m; }
@@ -28,12 +28,12 @@ export async function makeSite(repo) {
     const ask = async (hotel, path, query, b) => { const core = coreOf(hotel.id); const r = publicHandle(core, { method, path, query, body: b, ip, origin, hotel }); const mailed = await sendMails(hotel.id, r.mails || []); if (r.json && mailed === false) r.json = { ...r.json, mailSent: false }; return r; };
     if (p[1] === 'ical') { const m = /^([a-f0-9]{36})\.ics$/.exec(p[3] || ''); const hotel = m && await lookup({ id: p[2] }); if (!hotel) return { status: 404, json: { error: 'Not found' } }; return ask(hotel, '/pub/ical', { token: m[1] }); }
     const hotel = await lookup({ slug: p[2] }); if (!hotel) return { status: 404, json: { error: 'That booking page is not available.' } };
-    if (!p[3]) { const r = await ask(hotel, '/pub/info', {}); return r.status === 200 ? { status: 200, html: renderBookPage(r.json), headers: BOOK_HEADERS } : { status: 404, json: r.json }; }
+    if (!p[3]) { const r = await ask(hotel, '/pub/info', Object.fromEntries(u.searchParams)); return r.status === 200 ? { status: 200, html: renderBookPage(r.json), headers: BOOK_HEADERS } : { status: 404, json: r.json }; }
     if (p[3] === 'img') return ask(hotel, '/pub/img', { id: p[4] });
     if (p[3] === 'api') return ask(hotel, '/pub/' + p[4], Object.fromEntries(u.searchParams), body);
     return { status: 404, json: { error: 'Not found' } };
   }
   // The 15-minute timer (hotel.js, cron): calendar links, then the hotel's own timed rules. `ms` pretends it is another time; mails go through the directory like the real thing.
-  const cron = async (ms, tz) => { const done = []; for (const [id, h] of hotels) { if (!h.core.kv('config', null)) continue; await syncAllFeeds(h.core, h.core.cfg(), site.fetchFn); const t = h.core.cronTick({ id, tz: tz || 'America/New_York' }, ms); await sendMails(id, t.mails); done.push(...t.done); } return done; };
+  const cron = async (ms, tz) => { const done = []; for (const [id, h] of hotels) { if (!h.core.kv('config', null)) continue; h.core.origin = 'http://localhost:8791'; await syncAllFeeds(h.core, h.core.cfg(), site.fetchFn); const t = h.core.cronTick({ id, tz: tz || 'America/New_York' }, ms); await sendMails(id, t.mails); done.push(...t.done); } return done; };
   return Object.assign(site, { handle, pub, cron, mails, dirDb, hotels, addDays, coreOf });
 }

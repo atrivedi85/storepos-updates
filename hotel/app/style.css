@@ -686,3 +686,13 @@ main.ios .rurow select{flex-basis:300px}
 .docw.owner .sheet .cv{font-size:24px}
 @media (max-width:700px){.sheet{padding:14px}.sheet .sh-head{flex-wrap:wrap;gap:4px 16px}.sheet .card{flex:1 1 44%}}
 @media print{#print .sheet .cards{display:flex}#print .sheet .card{border:1px solid #000}#print .docw.owner .sheet{max-width:none}}
+
+/* Import Data, Backup and Restore, pre-check-in details (extra.js) */
+main.ios .setcol a[data-tab=import]::before{content:"\1F4E5";background:#30b0c7}
+main.ios .setcol a[data-tab=backup]::before{content:"\1F4BE";background:#34aadc}
+.xsteps{display:flex;gap:6px;margin:0 0 14px;flex-wrap:wrap}.xsteps span{padding:5px 12px;border-radius:20px;background:#e9edf3;color:#5a6577;font-size:13px;font-weight:600}.xsteps span.on{background:#007aff;color:#fff}.xsteps span.past{background:#d4f2e1;color:#106b3b}
+.xfile{display:inline-block;position:relative;border:2px dashed #007aff;border-radius:12px;padding:14px 22px;color:#007aff;font-weight:700;cursor:pointer;margin:6px 0}.xfile input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
+.xmap{width:100%;border-collapse:collapse}.xmap td,.xmap th{padding:6px 8px;text-align:left;vertical-align:middle}.xmap select{min-width:220px}
+.xsum{display:flex;gap:12px;margin:0 0 12px;flex-wrap:wrap}.xsum div{flex:1;min-width:110px;border-radius:12px;padding:10px 14px;background:#f2f2f7}.xsum b{display:block;font-size:26px}.xsum span{font-size:13px;color:#5a6577}.xsum .ok{background:#d4f2e1}.xsum .er{background:#fde0e0}.xsum .sk{background:#e3e8f0}
+.xprob{max-height:320px;overflow:auto}.xkind{margin:0 0 8px}.xprev{margin-top:12px}.xprev table{max-width:380px}
+.xdl{display:grid;grid-template-columns:110px 1fr;gap:4px 12px;margin:0 0 10px}.xdl dt{color:#6d6d72}.xdl dd{margin:0}.xpic{margin:8px 0}.xpimg{max-width:100%;max-height:260px;border:1px solid #ddd;border-radius:8px;margin-top:6px;background:#fff}.xbody{padding:12px 16px}

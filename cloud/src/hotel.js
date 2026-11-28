@@ -22,7 +22,7 @@ export class Hotel extends DurableObject {
     if (req.method === 'POST') {
       // Browsers send an Origin on POST: only this website may post here.
       const o = req.headers.get('Origin'); if (o && new URL(o).host !== u.host) return out(403, { error: 'Not allowed.' });
-      const t = await req.text(); if (t.length > 2e6) return out(413, { error: 'Too big.' });
+      const t = await req.text(); if (t.length > (/\/op$/.test(u.pathname) && /^\{"op":"restore/.test(t) ? 40e6 : 2e6)) return out(413, { error: 'Too big.' });   // a backup to restore may be large
       try { body = t ? JSON.parse(t) : {}; } catch (e) { return out(400, { error: 'Bad request.' }); }
     } else if (req.method !== 'GET') return out(405, { error: 'Not allowed.' });
     const base = { method: req.method, path: u.pathname.replace(/^\/hotel\/api/, ''), query: Object.fromEntries(u.searchParams), body };
@@ -30,7 +30,7 @@ export class Hotel extends DurableObject {
     if (kind === 'pub' || kind === 'cron') {   // the public booking page, calendar links and the 15-minute timer (index.js sets these headers; browsers cannot)
       let hotel = null; try { hotel = JSON.parse(decodeURIComponent(req.headers.get('x-hd-hotel') || '')); } catch (e) { /* none */ }
       if (!hotel || !hotel.id) return out(400, { error: 'Not found.' });
-      this.core = this.core || new HotelCore(this.ctx.storage.sql);
+      this.core = this.core || new HotelCore(this.ctx.storage.sql); this.core.origin = u.origin; this.core.hotelSlug = hotel.slug || this.core.hotelSlug;
       if (kind === 'cron') {
         if (!this.core.kv('config', null)) return out(200, { skipped: true });
         this.core.hotelTz = hotel.tz || 'America/New_York'; const r = await syncAllFeeds(this.core, this.core.cfg(), (a, b) => fetch(a, b));
@@ -50,7 +50,7 @@ export class Hotel extends DurableObject {
     let who = null; try { who = JSON.parse(decodeURIComponent(req.headers.get('x-hd-who') || '')); } catch (e) { /* not signed in */ }
     if (!who || !who.user || !who.hotel) return out(401, { error: 'Please sign in.' });
     this.core = this.core || new HotelCore(this.ctx.storage.sql);
-    const r = this.core.handle({ ...base, me: who.user, hotel: who.hotel });
+    const r = this.core.handle({ ...base, me: who.user, hotel: who.hotel, origin: u.origin });
     if (r.task && r.status === 200) { try { r.json = { ...r.json, ...(await runTask(this.core, this.core.cfg(), r.task, (a, b) => fetch(a, b))) }; } catch (e) { return out(502, { error: String(e && e.message || e).slice(0, 200) }); } }   // fetching calendars and the like
     if (r.mails && r.status === 200) { const sent = await this.sendMails(u, who.hotel.id, r.mails); if (sent === false) r.json = { ...r.json, mailSent: false }; }
     if (r.mail && r.status === 200) {   // guest e-mails (confirmation, folio) go out through the directory's e-mail account

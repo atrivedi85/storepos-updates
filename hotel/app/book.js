@@ -85,5 +85,55 @@
     } catch (e) { root.innerHTML = `<section class="card"><h2>We could not find that booking</h2><p>${esc(e.message)}</p><p>Call ${esc(info.phone || 'the hotel')} for help.</p></section>`; }
   }
   document.addEventListener('click', e => { const p = e.target.closest('[data-pick]'); if (p) { st.pick = p.dataset.pick; guestForm(); } });
-  const m = new URLSearchParams(location.search).get('m'); if (m) manage(m); else searchForm();
+  /* ---------- online pre-check-in (the private link in the guest's e-mail: ?pc=<token>) ---------- */
+  const IDW = 1400;   // the ID photo is made smaller on the phone before it is sent
+  function fileToDataUrl(f) { return new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(new Error('That picture could not be read.')); r.readAsDataURL(f); }); }
+  async function shrink(f) {
+    if (!/^image\/(jpeg|png|webp)$/.test(f.type)) throw new Error('Please choose a photo (JPEG, PNG or WebP).');
+    const url = await fileToDataUrl(f), img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('That picture could not be opened.')); i.src = url; });
+    const k = Math.min(1, IDW / Math.max(img.width, img.height)), c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    for (const q of [0.82, 0.7, 0.55, 0.4]) { const d = c.toDataURL('image/jpeg', q); if (d.length * 0.75 < 700 * 1024) return d; } throw new Error('That picture is too big. Try a smaller one.');
+  }
+  function sigPad(box) {
+    const cv = box.querySelector('canvas'), ctx = cv.getContext('2d'); ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#111'; let down = false, last = null; const pad = { drawn: false, clear() { ctx.clearRect(0, 0, cv.width, cv.height); pad.drawn = false; box.classList.remove('has'); }, data: () => cv.toDataURL('image/png') };
+    const pos = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * cv.width / r.width, (e.clientY - r.top) * cv.height / r.height]; };
+    cv.addEventListener('pointerdown', e => { e.preventDefault(); down = true; last = pos(e); try { cv.setPointerCapture(e.pointerId); } catch (x) { /* fine */ } ctx.beginPath(); ctx.arc(last[0], last[1], 1.5, 0, 6.3); ctx.fill(); pad.drawn = true; box.classList.add('has'); });
+    cv.addEventListener('pointermove', e => { if (!down) return; e.preventDefault(); const p = pos(e); ctx.beginPath(); ctx.moveTo(last[0], last[1]); ctx.lineTo(p[0], p[1]); ctx.stroke(); last = p; });
+    const up = () => { down = false; }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up); cv.addEventListener('pointerleave', up);
+    box.querySelector('[data-sigclear]').addEventListener('click', e => { e.preventDefault(); pad.clear(); }); return pad;
+  }
+  function pcClosed(msg, title) { root.innerHTML = `<section class="card"><h2>${esc(title || 'Check-in link')}</h2><p>${esc(msg)}</p><p>Call ${esc(info.phone || 'the hotel')} and we will help you.</p></section>`; }
+  async function precheck(token, v0) {
+    document.title = 'Check in online · ' + info.name; const rb = document.createElement('meta'); rb.name = 'robots'; rb.content = 'noindex'; document.head.appendChild(rb);
+    document.getElementById('more').hidden = true;
+    root.innerHTML = '<p class="busy">Loading your reservation…</p>'; let v = v0;
+    try { v = v || await call('pcview?' + qs({ token })); } catch (e) { return pcClosed(e.message, e.status === 410 ? 'This link is closed' : e.status === 425 ? 'Not open yet' : 'We could not open that link'); }
+    const sel = (id, list, cur) => `<select id="${id}"><option value="">I am not sure</option>${list.map(a => `<option ${a === cur ? 'selected' : ''}>${esc(a)}</option>`).join('')}</select>`;
+    const idHelp = { keep: 'The hotel keeps it with your reservation.', discard: 'The hotel removes it when you check out.', days: 'The hotel removes it some days after you leave.' }[v.idKeep] || '';
+    root.innerHTML = `<section class="card pc"><h2>Check in online</h2>${v.welcome ? `<p>${esc(v.welcome)}</p>` : ''}<div class="sum"><b>${esc(v.typeName)}</b> · confirmation ${esc(v.conf)}<br>${esc(dlong(v.arrive))} to ${esc(dlong(v.depart))} (${v.nights} night${v.nights > 1 ? 's' : ''})</div>${v.done ? `<p class="okmsg">You already sent your details. You can change anything below and send them again.</p>` : '<p class="small">It takes about 2 minutes. You pay at the hotel: we never ask for a card number here.</p>'}
+    <form id="pcf" novalidate autocomplete="on"><h3 class="grp">Your details</h3>
+      <div class="row2"><label>First name<input id="p_first" autocomplete="given-name" value="${esc(v.first)}" required></label><label>Last name<input id="p_last" autocomplete="family-name" value="${esc(v.last)}" required></label></div>
+      <label>Mobile phone<input id="p_phone" type="tel" inputmode="tel" autocomplete="tel" value="${esc(v.phone)}" required></label><label>E-mail<input id="p_email" type="email" inputmode="email" autocomplete="email" value="${esc(v.email)}" required></label>
+      ${v.askAddress ? `<h3 class="grp">Home address</h3><label>Street<input id="p_addr1" autocomplete="address-line1" value="${esc(v.addr1)}"></label><div class="row2"><label>City<input id="p_city" autocomplete="address-level2" value="${esc(v.city)}"></label><label>State<input id="p_state" autocomplete="address-level1" value="${esc(v.state)}"></label></div><div class="row2"><label>Postal code<input id="p_zip" autocomplete="postal-code" value="${esc(v.zip)}"></label><label>Country<input id="p_country" autocomplete="country-name" value="${esc(v.country)}"></label></div>` : ''}
+      <h3 class="grp">Your arrival</h3><label>About what time will you arrive?${sel('p_eta', v.arrivals.filter(Boolean), v.eta)}</label>${v.askVehicle ? `<label>Vehicle and license plate <span class="opt">(optional)</span><input id="p_vehicle" maxlength="40" autocomplete="off" value="${esc(v.vehicle)}" placeholder="Blue Honda, KY ABC123"></label>` : ''}
+      <div class="row2"><label>Adults<select id="p_adults">${opts(Math.max(8, v.adults), 1, v.adults)}</select></label><label>Children<select id="p_children">${opts(7, 0, v.children)}</select></label></div>${v.maxOcc ? `<p class="small">This room sleeps ${v.maxOcc}.</p>` : ''}
+      <label>Anything we should know? <span class="opt">(optional)</span><textarea id="p_req" rows="3" maxlength="250">${esc(v.requests)}</textarea></label>
+      ${v.askId !== 'off' ? `<h3 class="grp">Photo of your ID ${v.askId === 'required' ? '' : '<span class="opt">(optional)</span>'}</h3><p class="small">A driver license or passport. ${esc(idHelp)}</p><div id="p_idbox" class="idbox">${v.done && v.done.id ? '<p class="okmsg">A photo is already on file. Choose another only to replace it.</p>' : ''}<label class="filebtn">Take or choose a photo<input id="p_id" type="file" accept="image/*" capture="environment"></label><img id="p_idimg" alt="Your ID photo" hidden><button type="button" class="btn alt" id="p_idrm" hidden>Remove this photo</button></div>` : ''}
+      ${v.askSig ? `<h3 class="grp">Sign the registration card</h3><p class="small">Draw your signature with your finger.${v.done && v.done.sig ? ' A signature is already on file; sign again only to replace it.' : ''}</p><div class="sigbox" id="p_sig"><canvas width="600" height="220" aria-label="Signature box"></canvas><span class="sigph">Sign here</span><button type="button" class="sigclear" data-sigclear>Clear</button></div>` : ''}
+      <h3 class="grp">Hotel policies</h3><div class="pol">${v.policies.map(p => `<p>${esc(p)}</p>`).join('')}</div><label class="chk"><input type="checkbox" id="p_agree"> I have read and accept the hotel policies.</label>
+      <div class="hp" aria-hidden="true"><label>Leave this empty<input id="p_web" tabindex="-1" autocomplete="off"></label></div>
+      <div class="err" id="pc_err" role="alert"></div><button class="btn" type="submit" id="pc_go">${v.done ? 'Send my details again' : 'Send my details'}</button></form></section>`;
+    const g = id => document.getElementById(id), pad = v.askSig ? sigPad(g('p_sig')) : null; let idData = '';
+    if (g('p_id')) { g('p_id').addEventListener('change', async e => { const f = e.target.files[0]; if (!f) return; g('pc_err').textContent = ''; try { idData = await shrink(f); g('p_idimg').src = idData; g('p_idimg').hidden = false; g('p_idrm').hidden = false; } catch (x) { g('pc_err').textContent = x.message; e.target.value = ''; } }); g('p_idrm').addEventListener('click', () => { idData = ''; g('p_idimg').hidden = true; g('p_idrm').hidden = true; g('p_id').value = ''; }); }
+    g('pcf').addEventListener('submit', async e => {
+      e.preventDefault(); const er = g('pc_err'), btn = g('pc_go'); er.textContent = '';
+      if (!g('p_agree').checked) return (er.textContent = 'Please tick the box to accept the hotel policies.'); if (v.askSig && !pad.drawn && !(v.done && v.done.sig)) return (er.textContent = 'Please sign in the box.'); if (v.askId === 'required' && !idData && !(v.done && v.done.id)) return (er.textContent = 'Please add a photo of your ID.');
+      const val = id => g(id) ? g(id).value.trim() : '';
+      const body = { token, agree: true, website: val('p_web'), guest: { first: val('p_first'), last: val('p_last'), phone: val('p_phone'), email: val('p_email'), addr1: val('p_addr1'), city: val('p_city'), state: val('p_state'), zip: val('p_zip'), country: val('p_country') }, arrivalTime: val('p_eta'), vehicle: val('p_vehicle'), adults: val('p_adults'), children: val('p_children'), requests: val('p_req'), idPhoto: idData || undefined, signature: pad && pad.drawn ? pad.data() : undefined };
+      btn.disabled = true; btn.textContent = 'One moment…';
+      try { const r = await call('pcsave', body); window.scrollTo(0, 0); root.innerHTML = `<section class="card ok"><h2>You are pre-checked in</h2><p>Thank you, ${esc(body.guest.first)}. ${esc(info.name)} has your details${body.guest.email ? ' and we sent a note to <b>' + esc(body.guest.email) + '</b>' : ''}.</p><p class="conf">Confirmation: <b>${esc(r.conf)}</b></p><p>Arrival: ${esc(dlong(r.arrive))}. Check-in is from ${esc(info.checkin)}. When you arrive, tell the front desk your name and your registration will be ready.</p><p class="small">Need to change something? Open the same link again until you arrive.</p><p><button class="btn alt" id="pc_again" type="button">Change my details</button></p></section>`; g('pc_again').addEventListener('click', () => precheck(token)); }
+      catch (x) { btn.disabled = false; btn.textContent = v.done ? 'Send my details again' : 'Send my details'; er.textContent = x.message; }
+    });
+  }
+  const sp = new URLSearchParams(location.search), pcTok = sp.get('pc'), m = sp.get('m'); if (pcTok) precheck(pcTok); else if (m) manage(m); else searchForm();
 })();

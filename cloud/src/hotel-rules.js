@@ -143,10 +143,19 @@ export const PAGES = [
     bool('chargeMsg', 'E-mail the guest when a charge is posted to the room', false, 'Only if the reservation has an e-mail address.'),
     text('privacyContact', 'Who guests contact about their data', '', 120, 'Shown on the booking page and the bottom of e-mails.'),
   ] },
+  { id: 'precheck', group: 'Guests', name: 'Online Pre-Check-In', intro: 'Guests confirm their details on their phone before they arrive, through a private link in their e-mails. You can also send the link yourself from a reservation.', fields: [
+    bool('on', 'Let guests check in online', true, 'Each reservation gets a private link. It stops working after the stay. Turn off to stop sending it and refuse links already sent.'),
+    int('opensDays', 'Link opens this many days before arrival', 30, 0, 365, '0 means the link works any time before the guest leaves.'),
+    sel('idPhoto', 'Photo of the guest\'s ID', 'off', [['off', 'Do not ask'], ['optional', 'Ask, the guest may skip it'], ['required', 'Ask, the guest must add it']], 'Kept as set in Privacy and Data (guest ID number rules): removed at check-out, after some days, or kept. Always removed if the stay is cancelled.'),
+    bool('askSignature', 'Ask the guest to sign the registration card', true, 'Printed on the registration card. A signed card also counts for the check-in rule "Registration card signed".'),
+    bool('askVehicle', 'Ask for vehicle and license plate', true), bool('askAddress', 'Ask for the home address', true),
+    area('welcome', 'Words at the top of the page', '', 300, 'For example "Your room will be ready from 3 PM. Early check-in is free when we can."'),
+  ] },
   { id: 'privacy', group: 'People', name: 'Privacy and Data', intro: 'How long guest details are kept.', fields: [
     sel('idKeep', 'Guest ID number', 'keep', [['keep', 'Keep it with the reservation'], ['discard', 'Verify, then remove it at check-out'], ['days', 'Keep it for a number of days after check-out']]),
     int('idDays', 'Days to keep it', 30, 1, 3650), int('eraseMonths', 'Erase guest details after (months)', 0, 0, 240, 'Old stays lose names, phone, e-mail, address and notes; the money stays. 0 means never.'),
     int('clearMsgDays', 'Clear booking messages after (days)', 0, 0, 3650, '0 means never.'),
+    bool('nightlyBackup', 'Keep a nightly copy of all hotel data', true, 'A copy is saved inside the hotel\'s own storage every night and kept for 14 days (without room photos). The owner can download it in Setup > Backup and Restore.'),
   ] },
   { id: 'modules', group: 'People', name: 'Features', intro: 'Turn off what this hotel does not use. Turning something off hides its screens and refuses it on the server. Nothing is deleted.', fields: [
     bool('groups', 'Groups and room blocks', true), bool('companies', 'Companies and direct bill', true), bool('workOrders', 'Work orders', true), bool('dnr', 'Do Not Rent list', true), bool('packages', 'Packages', true),
