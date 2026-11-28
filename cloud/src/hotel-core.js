@@ -401,7 +401,7 @@ export class HotelCore {
     if (a.kind === 'payment' && c.requireShift && !boss && !this.openShift(me)) throw err(400, 'Open your cashier shift first (the Shift button at the top).');
     if (a.kind === 'payment' && k.type === 'AREC') {   // direct bill: the amount moves from the guest's folio to the company's account
       const co = r.companyId ? this.company(r.companyId) : null; if (!co || !co.directBill || co.inactive) throw err(400, 'Direct bill needs a company with a direct-bill account on this reservation. Pick the company in the reservation first.');
-      if (co.limit > 0 && this.arBalance(co.id) + amt > co.limit && !boss) throw err(409, co.name + ' would go over its credit limit of ' + (co.limit / 100).toFixed(2) + '. A manager can post it.');
+      RW.creditCheck(this, c, me, a, co, amt); { const cap = RW.corpLimit(this, c, r, co); if (amt > cap) throw err(400, co.name + ' pays ' + ((co.pays || c.rules.billing.corpBilling) === 'room' ? 'room and tax only' : 'room, other charges and tax (no cash advances)') + '. At most ' + usd(cap) + ' can be billed to it.'); }
       this.sql.exec('INSERT INTO ar(company,res,bdate,at,kind,descr,amount,user) VALUES(?,?,?,?,?,?,?,?)', co.id, r.id, c.bdate, now(), 'invoice', (r.last + ', ' + r.first).toUpperCase() + ' · conf ' + r.conf + ' · ' + r.arrive + ' to ' + r.depart, amt, me.username);
     }
     const mrule = (kind, refund) => RW.moneyRules(this, c, me, a, k, amt, kind, pay, refund);
@@ -551,7 +551,7 @@ export class HotelCore {
   yearAgo(d) { const y = +d.slice(0, 4) - 1, md = d.slice(5); return (md === '02-29' ? y + '-02-28' : y + '-' + md); }
   // Final Transaction Closeout: per posting code: opening balance (this year, before the date), the day, its adjustments, month to date, year to date.
   closeout2(q, c) {
-    const date = isDate(q.date) ? q.date : isDate(q.from) ? q.from : c.bdate, y0 = date.slice(0, 4) + '-01-01', m0 = date.slice(0, 7) + '-01';
+    const date = isDate(q.date) ? q.date : isDate(q.from) ? q.from : c.bdate, y0 = RW.fyStartOf(c, date), m0 = date.slice(0, 7) + '-01';
     const by = {}; for (const x of this.rows("SELECT code, COUNT(*) cnt, SUM(CASE WHEN bdate<? THEN amount ELSE 0 END) opening, SUM(CASE WHEN bdate=? THEN amount ELSE 0 END) today, SUM(CASE WHEN bdate=? AND substr(comment,1,4)='ADJ:' THEN amount ELSE 0 END) adj, SUM(CASE WHEN bdate>=? THEN amount ELSE 0 END) ptd, SUM(amount) ytd FROM lines WHERE bdate>=? AND bdate<=? GROUP BY code", date, date, date, m0, y0, date)) by[x.code] = x;
     const ORDER = [['AREC', 'ACCOUNTS RECEIVABLE'], ['ADMIN', 'ADMINISTRATION'], ['CASH', 'CASH'], ['CRED', 'CREDIT CARD'], ['GFTCRD', 'GIFT CARD'], ['MISC', 'MISCELLANEOUS'], ['ROOM', 'ROOM'], ['TAX', 'TAX']];
     const known = this.kindOf(c), names = {}; for (const k of c.codes) names[k.code] = k.name; for (const t of c.taxes || []) names[t.code] = t.name;
@@ -596,7 +596,7 @@ export class HotelCore {
       const avail = total - ooo, pct = (a, b) => b > 0 ? Math.round(a / b * 10000) / 100 : 0;
       return { total, ooo, avail, stay, sold, revRooms: sold, occupied: sold, occAvail: pct(sold, avail), occTotal: pct(sold, total), adr: sold ? Math.round(roomRev / sold) : 0, revpar: total ? Math.round(roomRev / total) : 0, roomRev, otherRev, tax, totalRev: roomRev + otherRev + tax, payments };
     };
-    const m0 = to.slice(0, 7) + '-01', y0 = to.slice(0, 4) + '-01-01', ly = d => this.yearAgo(d);
+    const m0 = to.slice(0, 7) + '-01', y0 = RW.fyStartOf(c, to), ly = d => this.yearAgo(d);
     return { from, to, includesToday: !!c.bdate && from <= c.bdate && c.bdate <= to, cols: { day: period(from, to), ptd: period(m0, to), lyPtd: period(ly(m0), ly(to)), ytd: period(y0, to), lyYtd: period(ly(y0), ly(to)) } };
   }
   // Reservation Activity: reservations made (created) in the dates, any status. `tz` (optional) is the time zone the dates are read in.
@@ -630,7 +630,7 @@ export class HotelCore {
     const isHk = HK_ROLES.includes(me.role), desk = () => { if (isHk) throw err(403, 'Housekeeping logins can only use the housekeeping screen.'); };
     const aud = () => { if (!(boss || me.role === 'night')) throw err(403, 'Only the owner, a manager or the night auditor can do that.'); };
     if (p === '/state') return { status: 200, json: this.state(me) };
-    if (p === '/folio') { desk(); const r = this.getRes(req.query.id); return { status: 200, json: { res: r, lines: this.rows('SELECT * FROM lines WHERE res=? ORDER BY id', r.id), balance: this.balance(r.id) } }; }
+    if (p === '/folio') { desk(); const r = this.getRes(req.query.id); return { status: 200, json: { res: r, lines: this.rows('SELECT * FROM lines WHERE res=? ORDER BY id', r.id), balance: this.balance(r.id), footer: RW.billFooter(c) } }; }
     if (p === '/find') {
       desk(); const q = clip(req.query.q, 60).toUpperCase(); if (q.length < 2) return { status: 200, json: { list: [] } };
       const digits = q.replace(/\D/g, ''), words = '%' + q.replace(/[%_]/g, '') + '%';
@@ -709,13 +709,14 @@ export class HotelCore {
         for (const [k, n] of [['name', 80], ['contact', 80], ['phone', 30], ['email', 100], ['address', 200], ['corpId', 30], ['notes', 500]]) if (k in a) co[k] = clip(a[k], n);
         if (!co.name) throw err(400, 'Type the company\'s name.');
         if ('directBill' in a || 'limit' in a || 'rate' in a || 'inactive' in a) { if (('directBill' in a && !!a.directBill !== !!co.directBill || 'limit' in a && (Number(a.limit) || 0) !== (co.limit || 0)) && !boss) throw err(403, 'Only the owner or a manager can change a direct-bill account.'); co.directBill = !!a.directBill; co.limit = Math.max(0, cents(a.limit || 0)); co.rate = Math.max(0, cents(a.rate || 0)); co.inactive = !!a.inactive; }
+        if (['terms', 'pays', 'taxExempt', 'exemptCert'].some(k => k in a)) { if (!boss) throw err(403, 'Only the owner or a manager can change a company\'s terms, billing rule or tax exemption.'); if ('terms' in a) co.terms = a.terms === '' || a.terms == null ? '' : Math.max(0, Math.min(365, Math.round(Number(a.terms)) || 0)); if ('pays' in a) { if (!['', 'all', 'room', 'roomMisc'].includes(a.pays)) throw err(400, 'Pick what the company pays.'); co.pays = a.pays; } if ('taxExempt' in a) co.taxExempt = !!a.taxExempt; if ('exemptCert' in a) co.exemptCert = clip(a.exemptCert, 40); if (co.taxExempt && !co.exemptCert) throw err(400, 'A tax-exempt company needs its certificate number.'); }
         const { id, ...data } = co; if (a.id) this.sql.exec('UPDATE companies SET data=? WHERE id=?', JSON.stringify(data), a.id); else this.sql.exec('INSERT INTO companies(data) VALUES(?)', JSON.stringify(data));
         return ok({ id: a.id || this.one('SELECT MAX(id) n FROM companies').n });
       }
       case 'arPay': {   // a company pays its account
         const co = this.company(a.company), k = c.codes.find(x => x.code === a.code); if (!co) throw err(404, 'That company was not found.'); if (!k || !['CASH', 'CRED'].includes(k.type) || ['GR', 'PO'].includes(k.code)) throw err(400, 'Pick how they paid.');
-        const amt = cents(a.amount); if (!(amt > 0)) throw err(400, 'Type an amount above zero.'); if (c.requireShift && !boss && !this.openShift(me)) throw err(400, 'Open your cashier shift first (the Shift button at the top).');
-        this.sql.exec('INSERT INTO ar(company,res,bdate,at,kind,descr,amount,user) VALUES(?,?,?,?,?,?,?,?)', co.id, 0, c.bdate, now(), 'payment', k.code + ' ' + k.name + (a.comment ? ' · ' + clip(a.comment, 120) : ''), -amt, me.username); this.log(me.username, 'company payment ' + co.name + ' ' + amt); return ok({ balance: this.arBalance(co.id) });
+        const amt = cents(a.amount); if (!(amt > 0)) throw err(400, 'Type an amount above zero.'); if (c.requireShift && !boss && !this.openShift(me)) throw err(400, 'Open your cashier shift first (the Shift button at the top).'); const appr = RW.companyPayRule(this, c, me, a);
+        this.sql.exec('INSERT INTO ar(company,res,bdate,at,kind,descr,amount,user) VALUES(?,?,?,?,?,?,?,?)', co.id, 0, c.bdate, now(), 'payment', k.code + ' ' + k.name + (a.comment ? ' · ' + clip(a.comment, 120) : '') + (appr ? ' · approved by ' + appr : ''), -amt, me.username); this.log(me.username, 'company payment ' + co.name + ' ' + amt); return ok({ balance: this.arBalance(co.id) });
       }
       case 'groupSave': {
         const g = a.id ? this.group(a.id) : { status: 'active', created: now() }; if (a.id && !g) throw err(404, 'That group was not found.');
@@ -733,9 +734,9 @@ export class HotelCore {
         const { id, ...data } = g; if (a.id) this.sql.exec('UPDATE grps SET data=? WHERE id=?', JSON.stringify(data), a.id); else this.sql.exec('INSERT INTO grps(data) VALUES(?)', JSON.stringify(data));
         return ok({ id: a.id || this.one('SELECT MAX(id) n FROM grps').n });
       }
-      case 'shiftOpen': { if (this.openShift(me)) throw err(400, 'Your shift is already open.'); const cash = Math.max(0, cents(a.cash || 0)); this.sql.exec('INSERT INTO shifts(user,open_at,close_at,data) VALUES(?,?,NULL,?)', me.username, now(), JSON.stringify({ openCash: cash, bdate: c.bdate })); this.log(me.username, 'opened shift'); return ok(); }
+      case 'shiftOpen': { if (this.openShift(me)) throw err(400, 'Your shift is already open.'); const pc = RW.shiftOpenCash(c, a), cash = Math.max(0, pc != null ? pc : cents(a.cash || 0)); this.sql.exec('INSERT INTO shifts(user,open_at,close_at,data) VALUES(?,?,NULL,?)', me.username, now(), JSON.stringify({ openCash: cash, bdate: c.bdate })); this.log(me.username, 'opened shift'); return ok(); }
       case 'shiftPeek': { const sh = this.openShift(me); if (!sh) throw err(400, 'You have no open shift.'); return ok({ shift: sh, ...this.shiftTotals(c, sh) }); }
-      case 'shiftClose': { const sh = this.openShift(me); if (!sh) throw err(400, 'You have no open shift.'); const counted = cents(a.counted || 0), t = this.shiftTotals(c, sh), data = { openCash: sh.openCash, bdate: sh.bdate, counted, ...t, overShort: counted - t.expected }; this.sql.exec('UPDATE shifts SET close_at=?, data=? WHERE id=?', now(), JSON.stringify(data), sh.id); this.log(me.username, 'closed shift, over/short ' + data.overShort); return ok({ summary: { user: sh.user, openAt: sh.openAt, closeAt: now(), ...data } }); }
+      case 'shiftClose': { const sh = this.openShift(me); if (!sh) throw err(400, 'You have no open shift.'); const counted = cents(a.counted || 0), t = this.shiftTotals(c, sh), data = { openCash: sh.openCash, bdate: sh.bdate, counted, ...t, overShort: counted - t.expected }; const ap = RW.tillCheck(this, c, me, a, data.overShort); if (ap) { data.varianceBy = ap.by; data.varianceWhy = ap.why; } this.sql.exec('UPDATE shifts SET close_at=?, data=? WHERE id=?', now(), JSON.stringify(data), sh.id); this.log(me.username, 'closed shift, over/short ' + data.overShort); return ok({ summary: { user: sh.user, openAt: sh.openAt, closeAt: now(), ...data } }); }
       case 'emailConf': case 'emailFolio': {   // the website sends the e-mail (hotel.js); here we only write it
         const r = this.getRes(a.id); const to = clip(a.to || r.email, 100).toLowerCase(); if (!/^[^\s@<>()"',;:]+@[^\s@<>()"',;:]+\.[a-z]{2,}$/.test(to)) throw err(400, 'Type the guest\'s e-mail address in the reservation first.');
         const m = v => (v / 100).toFixed(2), tname = (c.types.find(t => t.code === r.type) || {}).name || r.type, foot = '\n' + c.name + (c.address ? '\n' + c.address : '') + (cityLine(c) ? '\n' + cityLine(c) : '') + (c.phone ? '\n' + c.phone : '') + '\n';
@@ -744,7 +745,7 @@ export class HotelCore {
           text = 'Dear ' + (r.first ? r.first + ' ' : '') + r.last + ',\n\n' + (cx ? 'Your reservation at ' + c.name + ' has been cancelled.\n\nCancellation number: ' + r.cxlNo + '\nOriginal confirmation number: ' + r.conf + '\nDates: ' + r.arrive + ' to ' + r.depart + '\n'
             : 'Thank you for choosing ' + c.name + '. Your reservation is confirmed.\n\nConfirmation number: ' + r.conf + '\nArrival: ' + r.arrive + ' (check-in from ' + t12(c.checkinTime) + ')\nDeparture: ' + r.depart + ' (check-out by ' + t12(c.checkoutTime) + ')\nRoom type: ' + tname + '\nGuests: ' + r.adults + ' adults, ' + (r.children || 0) + ' children\nRate: ' + (r.suppressRate ? 'on file' : m(this.nightRate(r, r.arrive)) + ' plus tax, per night' + (r.rates && new Set(Object.values(r.rates)).size > 1 ? ' (the rate changes by night)' : '')) + '\nGuarantee: ' + (r.guarantee || '') + (policyLines(c).length ? '\n\nHotel Policies:\n' + policyLines(c).join('\n') : '') + '\n\nWe look forward to your stay.\n') + foot; }
         else { const lines = this.rows('SELECT * FROM lines WHERE res=? ORDER BY id', r.id), pad = (x, n) => String(x).padEnd(n).slice(0, n); subject = 'Your folio · ' + c.name + ' · ' + r.conf;
-          text = 'Dear ' + (r.first ? r.first + ' ' : '') + r.last + ',\n\nHere is your folio for room ' + (r.room || '') + ', ' + r.arrive + ' to ' + r.depart + ' (confirmation ' + r.conf + ').\n\n' + lines.map(l => pad(l.bdate, 12) + pad(l.descr, 28) + m(l.amount).padStart(10)).join('\n') + '\n' + pad('', 12) + pad('Balance', 28) + m(this.balance(r.id)).padStart(10) + '\n\nThank you for staying with us.\n' + foot; }
+          text = 'Dear ' + (r.first ? r.first + ' ' : '') + r.last + ',\n\nHere is your folio for room ' + (r.room || '') + ', ' + r.arrive + ' to ' + r.depart + ' (confirmation ' + r.conf + ').\n\n' + lines.map(l => pad(l.bdate, 12) + pad(l.descr, 28) + m(l.amount).padStart(10)).join('\n') + '\n' + pad('', 12) + pad('Balance', 28) + m(this.balance(r.id)).padStart(10) + '\n\n' + (RW.billFooter(c) ? RW.billFooter(c) + '\n\n' : '') + 'Thank you for staying with us.\n' + foot; }
         r.history.push({ at: now(), by: me.username, what: (b.op === 'emailConf' ? 'E-mailed confirmation to ' : 'E-mailed folio to ') + to }); r.history = r.history.slice(-60); this.putRes(r);
         return { status: 200, json: { ok: true, to }, mail: { to, subject, text, fromName: c.name } };
       }

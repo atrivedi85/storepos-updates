@@ -348,3 +348,32 @@ export function voidLine(core, c, me, a) {
   for (const x of [L, ...kids]) { core.sql.exec('INSERT INTO lines(res,bdate,at,code,descr,comment,amount,user,par,rsn,appr) VALUES(?,?,?,?,?,?,?,?,?,?,?)', x.res, c.bdate, now(), x.code, x.descr, clip(x.par ? '' : note, 200), -x.amount, me.username, x.par || '', clip(rs.name, 60), clip(who && who !== me.username ? who : '', 60)); core.sql.exec('UPDATE lines SET voided=1 WHERE id=?', x.id); n++; }
   r.history.push({ at: now(), by: me.username, what: 'Voided ' + (L.descr || L.code) + ' ' + usd(Math.abs(L.amount)) + (rs.name ? ': ' + rs.name : '') }); core.putRes(r); core.log(me.username, 'void ' + L.code + ' ' + L.amount + ' on ' + r.conf); return { balance: core.balance(r.id), lines: n };
 }
+
+
+/* ---------- company accounts: credit policy, who pays what, payments ---------- */
+export function creditCheck(core, c, me, a, co, amt) {
+  const mode = R(c).billing.creditControl; if (mode === 'off' || me.internal) return;
+  const over = co.limit > 0 && core.arBalance(co.id) + amt > co.limit, od = overdue(core, c, co); if (!over && !(od.amount > 0)) return;
+  const why = ((over ? co.name + ' would go over its credit limit of ' + usd(co.limit) + '.' : '') + (od.amount > 0 ? ' ' + co.name + ' has ' + usd(od.amount) + ' past its due date (since ' + od.oldest + ').' : '')).trim();
+  if (mode === 'block') throw err(409, why + ' This hotel does not allow posting to this account.');
+  if (mode === 'warn') { guard(core, c, me, a, 'credit', why + ' Post it anyway?'); return; }
+  if (!isBoss(me)) throw err(409, why + ' A manager can post it.');
+}
+// How much of this guest's folio the company may be billed (its rule: everything, room and tax only, or room, other charges and tax).
+export function corpLimit(core, c, r, co) {
+  const mode = co.pays || R(c).billing.corpBilling; if (mode === 'all') return Infinity;
+  const kinds = {}; for (const k of c.codes) kinds[k.code] = k.type; let ok = 0;
+  for (const l of core.rows('SELECT code, amount FROM lines WHERE res=?', r.id)) { const k = kinds[l.code], isTax = c.taxes.some(t => t.code === l.code); if (isTax || k === 'ROOM' || (mode === 'roomMisc' && (k === 'MISC' || k === 'ADMIN') && l.amount > 0)) ok += l.amount; }
+  const billed = core.one("SELECT COALESCE(SUM(amount),0) n FROM ar WHERE res=? AND kind='invoice'", r.id).n; return Math.max(0, ok - billed);
+}
+export function companyPayRule(core, c, me, a) { if (R(c).billing.pinPay && !isBoss(me) && !me.internal) { const m = RU.managerPin(core, c, me, mp(a)); if (!m) throw err(403, 'A manager PIN is needed to record a company payment.', { need: { pin: true, mgr: true, key: 'approve' } }); return m.name; } return ''; }
+
+/* ---------- cashier shifts and bills ---------- */
+export function shiftOpenCash(c, a) { return a && a.cash != null && a.cash !== '' ? null : R(c).billing.pettyCash; }
+export function tillCheck(core, c, me, a, overShort) {
+  const lim = R(c).cashier.tillVariance; if (!(lim > 0) || Math.abs(overShort) <= lim || isBoss(me)) return null;
+  return guard(core, c, me, a, 'till', 'The till is ' + usd(Math.abs(overShort)) + (overShort < 0 ? ' short' : ' over') + ', more than the ' + usd(lim) + ' allowed. A manager must close this shift.', { mgr: true, reason: true });
+}
+export const billFooter = c => R(c).billing.invoiceFooter || '';
+// First day of the financial year that contains a date (Setup > Accounts and Invoices > Financial year).
+export function fyStartOf(c, d) { const m = R(c).billing.fyStart || 1, y = +d.slice(0, 4), mo = +d.slice(5, 7), yy = mo >= m ? y : y - 1; return yy + '-' + String(m).padStart(2, '0') + '-01'; }

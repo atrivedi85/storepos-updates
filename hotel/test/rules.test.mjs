@@ -327,6 +327,68 @@ await t('express laundry: the charge is raised by the set percent when "express"
   assert.deepEqual((await folio(MR)).lines.filter(l => l.code === 'LV').map(l => l.amount), [2000, 1000]); await okRules('fees', { laundryExpress: 150 });
 });
 
+
+/* ---------- companies, bills, shifts ---------- */
+let CO;
+const dbPay = (res, amount, who, o) => sev('post', { res, kind: 'payment', code: 'DB', amount, ...(o || {}) }, { cookie: who || owner });
+await t('company rules: only a manager changes terms, billing rule and tax exemption; an exempt company needs a certificate number', async () => {
+  CO = (await okOp('companySave', { name: 'Big Builders', email: 'ap@builders.example', directBill: true, limit: 10000 })).id;
+  let r = await sev('companySave', { id: CO, name: 'Big Builders', terms: 15 }, { cookie: desk }); assert.equal(r.status, 403);
+  r = await sev('companySave', { id: CO, name: 'Big Builders', taxExempt: true }); assert.equal(r.status, 400); assert.match(r.json.error, /certificate/); assert.equal((await sev('companySave', { id: CO, name: 'Big Builders', pays: 'everything' })).status, 400);
+  await okOp('companySave', { id: CO, name: 'Big Builders', terms: 0, pays: '' }); const co = (await get('/company?id=' + CO)).company; assert.equal(co.terms, 0); assert.equal(co.taxExempt, undefined);
+});
+let CR;
+await t('credit policy: standard stops the desk, warn asks, block stops everyone, off does not check; it covers bills past due as well as the limit', async () => {
+  D = (await cfg()).bdate; CR = (await okOp('walkIn', { last: 'Builder', first: 'Bob', depart: addDays(D, 8), type: 'NQQ', room: '104', rate: 20000, companyId: CO })).id; await okOp('post', { res: CR, kind: 'charge', code: 'MS', amount: 9000, comment: 'Extras' });
+  let r = await dbPay(CR, 15000, desk); assert.equal(r.status, 409); assert.match(r.json.error, /over its credit limit of \$100\.00/);
+  await okRules('billing', { creditControl: 'warn' }); r = await dbPay(CR, 15000, desk); assert.equal(r.status, 409); assert.equal(need(r).key, 'credit'); r = await dbPay(CR, 15000, desk, { ok: ['credit'] }); assert.equal(r.status, 200, JSON.stringify(r.json));
+  await okRules('billing', { creditControl: 'block' }); r = await dbPay(CR, 1000, owner); assert.equal(r.status, 409); assert.match(r.json.error, /does not allow posting/);
+  await okRules('billing', { creditControl: 'off' }); assert.equal((await dbPay(CR, 1000, desk)).status, 200); await okRules('billing', { creditControl: 'standard' });
+  await okOp('companySave', { id: CO, name: 'Big Builders', limit: 0, directBill: true });   // no limit now; only "past due" can stop it
+  assert.equal((await dbPay(CR, 500, desk)).status, 200, 'no limit and nothing past due');
+  await okRules('billing', { terms: 0, grace: 0 }); await okOp('nightAudit', { date: D }); r = await dbPay(CR, 500, desk); assert.equal(r.status, 409); assert.match(r.json.error, /past its due date/);
+  await okOp('arPay', { company: CO, code: 'CA', amount: (await get('/company?id=' + CO)).ledger.reduce((a, x) => a + x.amount, 0) }); assert.equal((await dbPay(CR, 500, desk)).status, 200, 'paid up, so no problem');
+});
+await t('overdue reminders: the timer e-mails the company once, then again only after the set number of days', async () => {
+  D = (await cfg()).bdate; await okRules('billing', { reminders: true, remindEvery: 7, terms: 0, grace: 0 }); await okOp('companySave', { id: CO, name: 'Big Builders', directBill: true });
+  await dbPay(CR, 3000, owner); await okOp('nightAudit', { date: D }); D = (await cfg()).bdate; const m0 = site.mails.length;
+  await site.cron(at(D, '10:00'), TZ); const got = site.mails.slice(m0).filter(m => m.to === 'ap@builders.example'); assert.equal(got.length, 1); assert.match(got[0].text, /\$35\.00/);
+  await site.cron(at(D, '11:00'), TZ); assert.equal(site.mails.slice(m0).filter(m => m.to === 'ap@builders.example').length, 1, 'once a day, and not again so soon');
+  await okRules('billing', { reminders: false });
+});
+await t('who pays: the company may be billed everything, room and tax only, or room, other charges and tax; a company can have its own rule', async () => {
+  D = (await cfg()).bdate; await okRules('billing', { corpBilling: 'room', terms: 30, creditControl: 'off' }); const id = (await okOp('walkIn', { last: 'Pays', first: 'P', depart: addDays(D, 1), type: 'NQQ', room: '105', rate: 10000, companyId: CO })).id; await okOp('post', { res: id, kind: 'charge', code: 'MS', amount: 4000 });
+  await okOp('nightAudit', { date: D }); const f = await folio(id); const room = f.lines.filter(l => ['RM', 'T1', 'T2', 'T3'].includes(l.code) || l.par).reduce((a, l) => a + l.amount, 0);
+  let r = await dbPay(id, room + 100, desk); assert.equal(r.status, 400); assert.match(r.json.error, /room and tax only/); assert.equal((await dbPay(id, room, desk)).status, 200);
+  await okOp('companySave', { id: CO, name: 'Big Builders', directBill: true, pays: 'all' }); assert.equal((await dbPay(id, 500, desk)).status, 200, 'this company pays everything'); await okRules('billing', { corpBilling: 'all' });
+});
+await t('company payment PIN: when on, recording a company payment needs a manager PIN (the approver is written on the payment)', async () => {
+  await okRules('billing', { pinPay: true }); const p = o => sev('arPay', { company: CO, code: 'CA', amount: 100, ...o }, { cookie: desk });
+  let r = await p({}); assert.equal(r.status, 403); assert.equal(need(r).pin, true); assert.equal((await p({ pin: '4321' })).status, 200);
+  assert.match((await get('/company?id=' + CO)).ledger[0].descr, /approved by Gina GM/); assert.equal((await sev('arPay', { company: CO, code: 'CA', amount: 100 }, { cookie: gm })).status, 200); await okRules('billing', { pinPay: false });
+});
+await t('tax-exempt company: with a certificate number its guests are not charged tax; rules for guest types and long stays also work', async () => {
+  D = (await cfg()).bdate; await okOp('companySave', { id: CO, name: 'Big Builders', directBill: true, taxExempt: true, exemptCert: 'EX-12345' });
+  const id = (await okOp('walkIn', { last: 'NoTax', first: 'N', depart: addDays(D, 2), type: 'NQQ', room: '106', rate: 10000, companyId: CO })).id; await okOp('nightAudit', { date: D }); let f = await folio(id); assert.equal(f.lines.filter(l => l.par).length, 0); assert.equal(lineSum(f, 'RM'), 10000);
+  D = (await cfg()).bdate; await okRules('taxrules', { exemptions: [{ name: 'Government', guestType: 'government', afterNights: 0, taxes: [], cert: true }, { name: 'Long stay', guestType: 'any', afterNights: 1, taxes: ['T3'], cert: false }] });
+  const g = (await okOp('walkIn', { last: 'Gov', first: 'G', depart: addDays(D, 3), type: 'NQQ', room: '107', rate: 10000, guestType: 'government' })).id; await okOp('nightAudit', { date: D }); f = await folio(g); assert.ok(f.lines.some(l => l.par), 'no certificate yet, so taxed');
+  await okOp('resSave', { id: g, exemptCert: 'GOV-7' }); D = (await cfg()).bdate; await okOp('nightAudit', { date: D }); f = await folio(g); const n2 = f.lines.filter(l => l.bdate === D && l.par && l.code !== 'T3'); assert.equal(n2.length, 0, 'government with a certificate pays none');
+  await okRules('taxrules', { exemptions: [] }); await okOp('companySave', { id: CO, name: 'Big Builders', directBill: true, taxExempt: false });
+});
+await t('cashier shifts: a starting cash amount is filled in; a till that is too far off needs a manager and a reason; the approver is kept', async () => {
+  await okRules('billing', { pettyCash: 15000 }); await okOp('shiftOpen', {}, { cookie: desk }); let sh = (await st(desk)).shift; assert.equal(sh.openCash, 15000);
+  await okRules('cashier', { tillVariance: 500 }); let r = await sev('shiftClose', { counted: 14000 }, { cookie: desk }); assert.equal(r.status, 409); assert.equal(need(r).key, 'till'); assert.match(r.json.error, /short/);
+  r = await sev('shiftClose', { counted: 14000, ok: ['till'], why: 'Miscounted', pin: '' }, { cookie: desk }); assert.equal(r.status, 403);
+  r = await sev('shiftClose', { counted: 14000, ok: ['till'], why: 'Miscounted', mpin: '4321' }, { cookie: desk }); assert.equal(r.status, 200, JSON.stringify(r.json)); assert.equal(r.json.summary.varianceBy, 'Gina GM'); assert.equal(r.json.summary.varianceWhy, 'Miscounted');
+  await okRules('cashier', { tillVariance: 0 }); await okRules('billing', { pettyCash: 0 });
+});
+await t('bills and years: the footer words are on the folio and its e-mail; the financial year start moves "year to date"', async () => {
+  await okRules('billing', { invoiceFooter: 'Thank you for choosing Gamma Inn. Tax ID 12-3456789.' }); const f = await folio(CR); assert.match(f.footer, /Tax ID 12-3456789/);
+  const m0 = site.mails.length; await okOp('resSave', { id: CR, email: 'bob@guest.example' }); await okOp('emailFolio', { id: CR }); assert.match(site.mails.slice(m0).find(m => m.to === 'bob@guest.example').text, /Tax ID 12-3456789/);
+  D = (await cfg()).bdate; const ytd = async () => (await get('/report?name=closeout2&date=' + D)).grand.ytd; const full = await ytd(); assert.ok(full > 0);
+  await okRules('billing', { fyStart: +D.slice(5, 7) }); const since = await ytd(); assert.ok(since < full, 'the year now starts on the 1st of this month, so earlier days drop out of year to date'); await okRules('billing', { fyStart: 1 }); assert.equal(await ytd(), full);
+});
+
 /* RULES-TESTS-CONTINUE */
 console.log('\nrules: ' + n + ' passed');
 export const count = n;
