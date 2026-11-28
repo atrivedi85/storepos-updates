@@ -177,6 +177,154 @@ await t('Journal by Cashier and Code, Folio History, Guest Ledger', async () => 
   const g = tbl(await rep('depledger'), 'In-house balances, biggest first'); assert.deepEqual(g.rows.map(r => r[0]), ['102', '136', '107']); assert.deepEqual(g.rows.map(r => r[4]), [ids.A, ids.E, ids.F].map(i => core().balance(i)).sort((a, b) => b - a)); assert.equal(g.foot[4], sumLines('SELECT SUM(amount) n FROM lines'));
 });
 
+
+/* ================= seed: money owed by companies, shifts, housekeeping, tickets, lost and found ================= */
+const DAY = 864e5, atOf = (d, h = 12) => Date.parse(d + 'T00:00:00Z') + h * 36e5;
+await t('seed: a company bill, a shift with a handover note, a laundry charge, a foreign-cash payment, room cleaning history, service tickets and lost items', async () => {
+  const k = core(); k.sql.exec("INSERT INTO companies(data) VALUES(?)", JSON.stringify({ name: 'Acme Corp', terms: 30, email: 'ap@acme.com' })); const co = k.rows('SELECT id FROM companies')[0].id;
+  k.sql.exec("INSERT INTO ar(company,res,bdate,at,kind,descr,amount,user) VALUES(?,?,?,?,?,?,?,?)", co, null, addDays(D, -70), atOf(addDays(D, -70)), 'invoice', 'Stays', 30000, 'Olive Owner');
+  k.sql.exec("INSERT INTO ar(company,res,bdate,at,kind,descr,amount,user) VALUES(?,?,?,?,?,?,?,?)", co, null, addDays(D, -20), atOf(addDays(D, -20)), 'payment', 'Cheque', -10000, 'Olive Owner');
+  await okOp('post', { res: ids.A, code: 'LV', amount: 1500, kind: 'charge', comment: 'shirts' });
+  k.sql.exec("INSERT INTO shifts(user,open_at,close_at,data) VALUES(?,?,?,?)", 'Dee Desk', atOf(D, 7), atOf(D, 15), JSON.stringify({ bdate: D, openCash: 20000, cashIn: 8500, expected: 28500, counted: 28400, overShort: -100, varianceBy: 'Gina GM', note: 'Safe drop done; drawer 2 sticks' }));
+  k.sql.exec("INSERT INTO hklog(at,bdate,room,from_c,to_c,user,kind) VALUES(?,?,?,?,?,?,?)", atOf(D, 11), D, '103', 'C', 'D', 'Dee Desk', 'sys'); k.sql.exec("INSERT INTO hklog(at,bdate,room,from_c,to_c,user,kind) VALUES(?,?,?,?,?,?,?)", atOf(D, 12), D, '103', 'D', 'C', 'May Maid', 'change');
+  k.sql.exec("INSERT INTO hklog(at,bdate,room,from_c,to_c,user,kind) VALUES(?,?,?,?,?,?,?)", atOf(D, 13), D, '103', 'C', 'R', 'Gina GM', 'pass');
+  k.sql.exec("INSERT INTO hklog(at,bdate,room,from_c,to_c,user,kind) VALUES(?,?,?,?,?,?,?)", atOf(D1(), 11), D1(), '102', 'C', 'D', 'Dee Desk', 'sys'); k.sql.exec("INSERT INTO hklog(at,bdate,room,from_c,to_c,user,kind) VALUES(?,?,?,?,?,?,?)", atOf(D1(), 12), D1(), '102', 'D', 'C', 'May Maid', 'change');
+  k.sql.exec("INSERT INTO hklog(at,bdate,room,from_c,to_c,user,kind) VALUES(?,?,?,?,?,?,?)", atOf(D1(), 13), D1(), '102', 'C', 'D', 'Gina GM', 'fail');
+  k.sql.exec("INSERT INTO work_orders(room,reason,notes,status,created_at,created_by,created_bdate,done_at,done_by) VALUES(?,?,?,?,?,?,?,?,?)", '104', 'Leaking tap', '', 'done', atOf(D, 9), 'Dee Desk', D, atOf(D, 11), 'May Maid');
+  k.sql.exec("INSERT INTO work_orders(room,reason,notes,status,created_at,created_by,created_bdate,done_at,done_by) VALUES(?,?,?,?,?,?,?,?,?)", '105', 'TV dead', '', 'open', atOf(D, 9), 'Dee Desk', D, null, null);
+  await okOp('lfSave', { kind: 'found', item: 'Blue umbrella', foundOn: D, room: '102', foundBy: 'May Maid', status: 'held', location: 'Office shelf' });
+  await okOp('lfSave', { kind: 'found', item: 'Phone charger', foundOn: D1(), room: '103', status: 'returned', guest: 'Bo Bravo' });
+  await okOp('lfSave', { kind: 'missing', item: 'Towel set', foundOn: D2(), room: '107', status: 'held' });
+  await okOp('folioPrint', { id: ids.A }, { cookie: desk }); await okOp('folioPrint', { id: ids.B }, { cookie: desk });
+});
+
+
+/* ================= groups, companies, accounting ================= */
+await t('Business Source Mix: each source, nights, revenue, ADR, share, commission and net; no-shows and cancellations counted', async () => {
+  const m = tbl(await rep('sourcemix', 'from=' + D + '&to=' + D3()), 'Where the business comes from');
+  assert.deepEqual(rowOf(m, 'Walk-in'), ['Walk-in', 2, 4, 31500, 7875, 63, 0, 31500, 0, 0]); assert.deepEqual(rowOf(m, 'Website'), ['Website', 1, 2, 10500, 5250, 21, 0, 10500, 0, 0]);
+  assert.deepEqual(rowOf(m, 'Booking.com'), ['Booking.com', 1, 1, 8000, 8000, 16, 1200, 6800, 0, 0]); assert.deepEqual(rowOf(m, 'Expedia').slice(1), [0, 0, 0, 0, 0, 0, 0, 0, 1]); assert.deepEqual(m.foot, ['Total', 4, 7, 50000, 7143, 100, 1200, 48800, 1, 1]);
+  const ch = tbl(await rep('sourcemix', 'from=' + D + '&to=' + D3() + '&by=channel'), 'Where the business comes from'); assert.ok(ch.rows.length >= 3);
+});
+await t('Overdue by Company, Payment Reminders and Company Statement: aging from the due date, payments applied oldest first', async () => {
+  const o = tbl(await rep('overdue'), 'Direct-bill companies, aged from the day each bill was due'); assert.deepEqual(o.rows[0].slice(0, 2), ['Acme Corp', 30]); assert.equal(o.rows[0][4], 20000); assert.equal(o.rows[0][8], 20000); assert.equal(o.rows[0][9], addDays(D, -40)); assert.equal(o.rows[0][10], 60); assert.equal(o.foot[8], 20000);
+  const r = tbl(await rep('reminders'), 'Companies with bills past due'); assert.deepEqual(r.rows[0].slice(0, 5), ['Acme Corp', 20000, addDays(D, -70), 43, 'Second notice']); assert.equal(r.rows[0][7], 'Yes');
+  const s = await rep('compstmt', 'company=1&month=' + D3().slice(0, 7)); assert.equal(kvOf(s, 'Account', 'Company'), 'Acme Corp'); assert.equal(kvOf(s, 'Account', 'Balance at the start of the month'), 20000); assert.equal(kvOf(s, 'Balance', 'Balance at the end of the month'), 20000);
+  const s2 = await rep('compstmt', 'company=1&month=' + addDays(D, -20).slice(0, 7)); assert.deepEqual(tbl(s2, 'This month').rows[0].slice(0, 4), [addDays(D, -20), 'Cheque', '', 10000]); assert.equal(kvOf(s2, 'Account', 'Balance at the start of the month'), 30000); assert.equal(kvOf(s2, 'Balance', 'Balance at the end of the month'), 20000);
+});
+await t('Cash Outlook: guests settling at check-out plus company bills falling due; Accounting Export balances', async () => {
+  const k = core(), inh = k.rows("SELECT id FROM res WHERE status='inhouse'").reduce((s, x) => s + Math.max(0, k.balance(x.id)), 0);
+  const c = tbl(await rep('cashoutlook', 'days=5'), 'Expected money in'); assert.equal(c.rows.length, 5); assert.equal(c.foot[3], 20000); assert.equal(c.foot[2] + 0, c.rows.reduce((s, r) => s + r[2], 0)); assert.ok(c.foot[2] > 0 && c.foot[2] <= inh); assert.equal(c.rows.at(-1)[5], c.foot[4]);
+  const x = tbl(await rep('acctexport', 'from=' + D + '&to=' + D3()), 'Journal lines'); assert.equal(x.foot[2], x.foot[3]); assert.match(x.foot[4], /equal/); assert.ok(x.rows.some(r => /Room revenue/.test(r[1]) && r[0] === D1() && r[3] === 17500)); assert.ok(x.rows.some(r => /Tax payable: State Tax/.test(r[1])));
+});
+await t('Laundry and Valet, Foreign Currency Log, Shift Handover', async () => {
+  const l = await rep('laundry', 'from=' + D + '&to=' + D3()); assert.deepEqual(tbl(l, 'By day').foot, ['Total', 1, 1500]); assert.deepEqual(tbl(l, 'Every charge').rows[0].slice(1, 5), ['102', 'ALPHA, AL', 'shirts', 1500]);
+  const f = await rep('fxlog', 'from=' + D + '&to=' + D3()); assert.equal(tbl(f, 'Foreign cash taken').rows.length, 0);
+  const h = tbl(await rep('handover', 'from=' + D + '&to=' + D3()), 'What each cashier handed over'); assert.deepEqual([h.rows[0][0], h.rows[0][1], h.rows[0][4], h.rows[0][5], h.rows[0][6], h.rows[0][7], h.rows[0][8], h.rows[0][9], h.rows[0][10]], ['Dee Desk', D, 20000, 8500, 28500, 28400, -100, 'Gina GM', 'Safe drop done; drawer 2 sticks']); assert.equal(h.foot[8], -100);
+});
+
+/* ================= housekeeping and maintenance ================= */
+await t('Housekeeping Productivity: rooms cleaned and minutes from dirty to clean, by person and day; tasks closed', async () => {
+  const h = await rep('hkprod', 'from=' + D + '&to=' + D3()), p = tbl(h, 'By person'); assert.deepEqual([p.rows[0][0], p.rows[0][1], p.rows[0][3], p.rows[0][4], p.rows[0][5], p.rows[0][6], p.rows[0][7]], ['May Maid', 2, 60, 60, 60, 1, 0]); assert.equal(p.rows[0][2], Math.round(2 / 4 * 10) / 10);
+  assert.deepEqual(tbl(h, 'By day').rows, [[D, 1, 60], [D1(), 1, 60]]); assert.equal(p.foot[1], 2);
+});
+await t('Inspection Pass Rate: passes and sends-back by inspector and room type; Room Status Cases; Service Tickets and SLA', async () => {
+  const i = await rep('inspect', 'from=' + D + '&to=' + D3()); assert.equal(cardOf(i, 'Pass rate'), 50); assert.equal(cardOf(i, 'Passed'), 1); assert.equal(cardOf(i, 'Failed (sent back)'), 1); assert.deepEqual(tbl(i, 'By inspector').rows, [['Gina GM', 1, 1, 50]]);
+  const bt = tbl(i, 'By room type'); assert.deepEqual(rowOf(bt, 'NQQ').slice(1, 4), [1, 0, 100]); assert.deepEqual(rowOf(bt, 'NK').slice(1, 4), [0, 1, 0]);
+  const rc = await rep('roomcases', 'from=' + D + '&to=' + D3()); assert.equal(tbl(rc, 'Where the desk and housekeeping disagreed').rows.length, 0);
+  const sl = await rep('sla', 'from=' + D + '&to=' + D3()), T = tbl(sl, 'Against the deadlines in Setup'); assert.deepEqual(T.rows[0].slice(0, 5), ['Maintenance task / medium', 2, 1, 1, 0]); assert.equal(T.foot[1], 2);
+});
+await t('Lost and Found: the screen\'s save and delete, the log, counts by status; only a manager may delete', async () => {
+  const L = await rep('lostfound', 'from=' + D + '&to=' + D3()), T = tbl(L, 'Items'); assert.deepEqual(T.rows.map(r => r[3]), ['Towel set', 'Phone charger', 'Blue umbrella']); assert.equal(rowOf(T, 3)[2], 'Reported missing'); assert.equal(T.rows[1][10], D3());
+  assert.deepEqual(L.blocks.find(b => b.type === 'kv').rows.map(r => r[1]), [2, 1, 1]);
+  const s = await st(); assert.equal(s.lostfound.length, 3); const id = s.lostfound.find(x => x.item === 'Blue umbrella').id;
+  await okOp('lfSave', { id, item: 'Blue umbrella', status: 'claimed', guest: 'Al Alpha' }); assert.equal(rowOf(tbl(await rep('lostfound', 'from=' + D + '&to=' + D3()), 'Items'), 1)[7], 'Claimed');
+  assert.equal((await op('lfDelete', { id }, { cookie: desk })).status, 403); await okOp('lfDelete', { id }, { cookie: gm }); assert.equal(tbl(await rep('lostfound', 'from=' + D + '&to=' + D3()), 'Items').rows.length, 2);
+  assert.equal((await op('lfSave', { item: '' })).status, 400);
+});
+
+/* ================= guests, marketing, controls ================= */
+await t('Occupancy Forecast: 7, 30 and 90 days from the books, with the same days last year', async () => {
+  const bd = D3(); core().sql.exec('INSERT INTO audits(bdate,data) VALUES(?,?)', core().yearAgo(bd), JSON.stringify({ sold: 30, total: 55, ooo: 0 }));
+  ids.H = await res({ last: 'Hotel', first: 'Hal', arrive: bd, depart: addDays(bd, 2), type: 'NK', rate: 8000, source: 'Website: fb' }); ids.I = await res({ last: 'India', first: 'Ivy', arrive: addDays(bd, 1), depart: addDays(bd, 3), type: 'NQQ', rate: 9000, source: 'Expedia', phone: '5025550109' }); ids.J = await res({ last: 'Juliet', first: 'Jo', arrive: addDays(bd, 5), depart: addDays(bd, 6), type: 'NK', rate: 7000, source: 'Booking.com' });
+  const f = await rep('forecast', 'days=7'), T = tbl(f, 'Day by day'); assert.equal(T.rows.length, 7); assert.deepEqual(T.rows.map(r => r[2]), [1, 2, 1, 0, 0, 1, 0]); assert.deepEqual(T.rows.map(r => r[9]), [8000, 17000, 9000, 0, 0, 7000, 0].map((x, i) => [8000, 17000, 9000, 0, 0, 7000, 0][i]));
+  assert.deepEqual(T.rows[0].slice(3, 8), [55, 1.82, 54.55, -52.73, 1]); assert.deepEqual(T.foot.slice(2, 5), [5, 385, 1.3]); assert.equal(T.foot[7], 3); assert.equal(T.foot[8], 6); assert.equal(cardOf(f, 'Same days last year (final)'), 54.55);
+  assert.equal(tbl(await rep('forecast', 'days=90'), 'Day by day').rows.length, 90); assert.equal(tbl(await rep('forecast'), 'Day by day').rows.length, 30);
+});
+await t('Pre-Arrival Readiness, Guest Journey, Repeat No-Show Source Check', async () => {
+  await okOp('rulesSave', { page: 'checkin', values: { steps: ['phone', 'email'] } });
+  const p = tbl(await rep('prearrival', 'days=3'), 'Arrivals and what is on file'); assert.equal(p.rows.length, 2); assert.deepEqual([p.rows[0][2], p.rows[0][5], p.rows[1][2], p.rows[1][5]], ['Hotel, Hal', 'No', 'India, Ivy', 'Yes']); assert.match(p.rows[0][11], /^Not ready/);
+  const g = await rep('guestjourney', 'q=alpha'); assert.equal(cardOf(g, 'Stays found'), 1); assert.equal(cardOf(g, 'Nights'), 3); assert.equal(cardOf(g, 'Room revenue'), 23000); assert.equal((await rep('guestjourney', 'q=nobodyhere')).blocks.length > 0, true);
+  const n = await rep('repeatnoshow'); assert.equal(cardOf(n, 'No shows'), 1); assert.deepEqual(rowOf(tbl(n, 'Business source'), 'Expedia').slice(0, 4), ['Expedia', 1, 1, 100]);
+});
+await t('Unusual Activity, Reason-Coded Voids, Folio Reprint Log, Guest Data Retention', async () => {
+  const u = await rep('unusual', 'from=' + D + '&to=' + D3()); assert.ok(u.blocks.length >= 4);
+  const r = tbl(await rep('reasons', 'from=' + D + '&to=' + D3()), 'By reason'); assert.deepEqual(r.rows.map(x => x.slice(0, 4)), [['Adjustment / allowance', 'Rate dispute', 1, -6000], ['Void', 'Guest complaint', 1, -2500]]); assert.equal(r.foot[3], -8500);
+  const pr = tbl(await rep('reprintlog', 'from=' + D + '&to=' + D3()), 'Every time a folio was printed'); assert.deepEqual(pr.rows.map(x => x.slice(1, 5)), [['Dee Desk', rrow(ids.B).conf, 'Bravo, Bo', '103'], ['Dee Desk', rrow(ids.A).conf, 'Alpha, Al', '102']]);
+  const rt = await rep('retention'); assert.equal(kvOf(rt, 'What the hotel has set', 'Erase guest details after (months)'), 'Never'); assert.equal(kvOf(rt, 'What the hotel has set', 'Stays holding guest details past this age'), 0);
+});
+await t('Activity Log: setting changes with before and after, desk actions, sign-ins and failed tries; filters and manager-only access', async () => {
+  for (let i = 0; i < 3; i++) assert.equal((await call('POST', '/auth/login', { email: 'desk@sierra.com', password: 'wrong-' + i })).status, 401);
+  const tok = (await ok('/auth/login', { email: 'desk@sierra.com', password: 'password-desk1' }, { keep: true })).token; await call('GET', '/state', null, { cookie: tok });
+  const a = await rep('actlog', 'from=' + D + '&to=' + D3()), S = tbl(a, 'Setting changes: who changed what, from what to what'); const row = S.rows.find(x => x[4] === 'Rate difference allowed ($)'); assert.deepEqual([row[1], row[2], row[3], row[5], row[6]], ['Olive Owner', 'owner', 'Night Audit Rules', '0', '100']);
+  const A = tbl(a, 'Desk actions (check-ins, payments, voids, audits and so on)'); assert.ok(A.rows.some(x => x[2] === 'night audit for ' + D)); assert.ok(!A.rows.some(x => /^print folio/.test(x[2])));
+  const G = tbl(a, 'Staff sign-ins and failed tries'); assert.ok(G.rows.some(x => x[1] === 'Dee Desk' && /Signed in/.test(x[2]))); assert.ok(G.rows.some(x => x[1] === 'Dee Desk' && /^3 wrong password/.test(x[2])), JSON.stringify(G.rows));
+  const only = await rep('actlog', 'from=' + D + '&to=' + D3() + '&show=settings&user=gina'); assert.equal(only.blocks.filter(b => b.type === 'table').length, 1); assert.ok(tbl(only, 'Setting changes: who changed what, from what to what').rows.every(x => /gina/i.test(x[1])));
+  assert.equal((await call('GET', '/report?name=actlog', null, { cookie: desk })).status, 403);
+});
+
+/* ================= compliance and tax ================= */
+await t('US Tax Report: taxable and exempt room revenue, tax by authority, and the exempt stay with its certificate', async () => {
+  const x = await rep('ustax', 'from=' + D + '&to=' + D3()); assert.equal(cardOf(x, 'Room revenue (before tax)'), 50000); assert.equal(cardOf(x, 'Taxable room revenue'), 41500); assert.equal(cardOf(x, 'Exempt room revenue'), 8500); assert.equal(cardOf(x, 'Tax collected'), 4593);
+  const S = tbl(x, 'Taxable and exempt sales'); assert.deepEqual(rowOf(S, 'Room revenue'), ['Room revenue', 41500, 8500, 0, 50000]); assert.equal(rowOf(S, 'Other revenue')[4], 5500);
+  const A = tbl(x, 'Tax by authority'); const ky = A.rows.filter(r => r[0] === 'State of Kentucky'), lv = A.rows.filter(r => r[0] === 'Louisville Metro'); assert.equal(ky.length, 1); assert.equal(lv.length, 2); assert.equal(A.foot[6], 4593); assert.equal(sumLines("SELECT SUM(amount) n FROM lines WHERE code IN ('T1','T2','T3')"), A.foot[6]);
+  const E = tbl(x, 'Exempt stays by reason and certificate'); assert.equal(E.rows[0][0], 'Government guests'); assert.ok(JSON.stringify(E.rows).includes('GOV-77')); assert.equal(E.foot[3] != null, true);
+  assert.ok(JSON.stringify(tbl(x, 'Every exempt stay').rows).includes('Bravo, Bo'));
+});
+await t('Occupancy Tax Return Worksheet: gross, exempt, taxable, rate, tax due and collected, by month for the year', async () => {
+  const o = await rep('occtax', 'year=' + D.slice(0, 4)), T = o.blocks.filter(b => b.type === 'table'); assert.equal(T.length, 1); const city = T.find(b => /Occupancy Tax \(Louisville Metro\), 1%/.test(b.heading)); assert.ok(city);
+  const nov = rowOf(city, D.slice(0, 7)); assert.deepEqual(nov.slice(1), [50000, 8500, 41500, 1, 415, 415, 0].slice(0, 7)); assert.equal(city.rows.length, 12); assert.deepEqual(city.foot.slice(1, 4), [50000, 8500, 41500]);
+  const st1 = tbl(await rep('occtax', 'year=' + D.slice(0, 4) + '&tax=T1'), 'State Tax (State of Kentucky), 6.24%'); assert.deepEqual(rowOf(st1, D.slice(0, 7)).slice(1, 6), [50000, 8500, 41500, 6.24, Math.round(41500 * 6.24 / 100)]);
+});
+
+/* ================= who may open what, and every report on the list ================= */
+await t('Who may open what: the desk gets the daily reports, night auditors the audit set, managers the controls; housekeeping gets none', async () => {
+  const code = async (n, c) => (await call('GET', '/report?name=' + n, null, { cookie: c })).status;
+  assert.equal(await code('flash', desk), 200); assert.equal(await code('nightaudit', desk), 403); assert.equal(await code('nightaudit', night), 200); assert.equal(await code('bookscheck', night), 200); assert.equal(await code('ownerview', night), 403); assert.equal(await code('voids', gm), 200); assert.equal(await code('ustax', desk), 403); assert.equal(await code('flash', hk), 403); assert.equal(await code('nope', gm), 404);
+  assert.equal((await st(hk)).reportCat.length, 0); assert.equal((await call('GET', '/report?name=voids&from=2010-01-01&to=2026-01-01', null, { cookie: gm })).status, 400);
+});
+await t('every report on the list opens, every table row has as many cells as columns, and every table exports', async () => {
+  const cat = (await st()).reportCat; assert.ok(cat.length >= 45); const seen = new Set();
+  for (const r of cat) {
+    assert.ok(!seen.has(r.id), 'duplicate ' + r.id); seen.add(r.id); assert.ok(r.name && r.cat && r.desc, r.id); const d = await rep(r.id); assert.ok(d.title && Array.isArray(d.blocks) && d.blocks.length, r.id + ' empty');
+    for (const b of d.blocks.filter(x => x.type === 'table')) { for (const row of b.rows.concat(b.foot ? [b.foot] : [])) assert.equal(row.length, b.cols.length, r.id + ' / ' + b.heading); for (const c of b.cols) assert.ok(c.h != null && c.k, r.id); }
+  }
+  const cats = new Set(cat.map(r => r.cat)); for (const need of ['Front Desk Reports', 'Revenue and Rates Reports', 'Accounting Reports', 'Housekeeping Reports', 'Guest and Marketing Reports', 'Compliance and Tax Reports', 'Accounts Receivable Reports']) assert.ok(cats.has(need), need);
+});
+
+
+/* ================= a 100-room hotel with a year of business: the reports must stay quick ================= */
+await t('speed: 100 rooms, one year (about 25,000 stays) - each busy report answers in under 4 seconds', async () => {
+  const r = await ok('/master/hotelSave', { name: 'Big Inn', ownerName: 'Bea Big', ownerEmail: 'bea@big.com', template: 'ky55' }, { cookie: master }); const bigId = r.json.id, big = site.coreOf(bigId), bt = (await ok('/auth/reset', { token: linkToken(r.json.link), password: 'beabigowner1' }, { keep: true })).token;
+  await call('GET', '/state', null, { cookie: bt }); const c = big.kv('config', null), cfgRooms = []; for (let i = 1; i <= 100; i++) cfgRooms.push({ no: String(100 + i), type: i % 3 ? 'NK' : 'NQQ', floor: 1 }); c.rooms = cfgRooms; big.setKv('config', c);
+  const bd = c.bdate, start = addDays(bd, -365); let id = 50000; const ins = big.sql;
+  ins.exec('BEGIN');
+  for (let d = start; d < bd; d = addDays(d, 1)) {
+    let sold = 0, rev = 0, tx = 0, cash = 0;
+    for (let i = 0; i < 70; i++) { id++; const room = String(101 + ((i * 7 + Date.parse(d) / 864e5) % 100 | 0)), rate = 8000 + (i % 5) * 500, last = 'G' + id, a = d, dep = addDays(d, 1 + (i % 3));
+      const x = { id, conf: String(id), status: 'out', arrive: a, depart: dep, room, type: i % 3 ? 'NK' : 'NQQ', last, first: 'X', rate, adults: 2, children: 0, source: ['Walk-In', 'Expedia', 'Booking.com', 'Website', 'Phone'][i % 5], channel: ['', 'expedia', 'booking', 'web', ''][i % 5] };
+      ins.exec('INSERT INTO res(id,status,arrive,depart,room,name,data) VALUES(?,?,?,?,?,?,?)', id, 'out', a, dep, room, last.toUpperCase() + ', X', JSON.stringify(x));
+      ins.exec('INSERT INTO lines(res,bdate,at,code,descr,comment,amount,user,par) VALUES(?,?,?,?,?,?,?,?,?)', id, d, Date.parse(d + 'T00:00:00Z') + 5e7, 'RM', 'Room Charge', '', rate, 'sys', ''); ins.exec('INSERT INTO lines(res,bdate,at,code,descr,comment,amount,user,par) VALUES(?,?,?,?,?,?,?,?,?)', id, d, Date.parse(d + 'T00:00:00Z') + 5e7, 'T1', 'State Tax', '', Math.round(rate * .0624), 'sys', 'RM'); if (i % 4 === 0) ins.exec('INSERT INTO lines(res,bdate,at,code,descr,comment,amount,user,par) VALUES(?,?,?,?,?,?,?,?,?)', id, d, Date.parse(d + 'T00:00:00Z') + 5e7, 'CA', 'Cash', '', -rate, 'Dee', ''); sold++; rev += rate; tx += Math.round(rate * .0624); if (i % 4 === 0) cash -= rate; }
+    ins.exec('INSERT INTO audits(bdate,data) VALUES(?,?)', d, JSON.stringify({ sold, total: 100, ooo: 0, roomRev: rev, adults: sold * 2, children: 0, noShows: 0, totals: [{ code: 'RM', n: rev }, { code: 'T1', n: tx }, { code: 'CA', n: cash }], flags: [] }));
+    if (d.slice(8) === '01') ins.exec('INSERT INTO hklog(at,bdate,room,from_c,to_c,user,kind) VALUES(?,?,?,?,?,?,?)', Date.parse(d + 'T00:00:00Z'), d, '101', 'C', 'D', 'x', 'sys');
+  }
+  ins.exec('COMMIT'); const bigCookie = bt, times = {};
+  for (const [name, qs] of [['flash', ''], ['monthgrid', 'from=' + start + '&to=' + addDays(bd, -1)], ['roominsight', 'from=' + start + '&to=' + addDays(bd, -1)], ['sourcemix', 'from=' + start + '&to=' + addDays(bd, -1)], ['ustax', 'from=' + start + '&to=' + addDays(bd, -1)], ['occtax', ''], ['deptrev', 'from=' + start + '&to=' + addDays(bd, -1)], ['forecast', 'days=90'], ['bookscheck', 'from=' + start + '&to=' + addDays(bd, -1)], ['arrsource', 'from=' + start + '&to=' + addDays(bd, -1)], ['actlog', ''], ['ownerview', 'mode=ytd']]) {
+    const t0 = Date.now(), x = await call('GET', '/report?name=' + name + (qs ? '&' + qs : ''), null, { cookie: bigCookie }); times[name] = Date.now() - t0; assert.equal(x.status, 200, name + ': ' + JSON.stringify(x.json).slice(0, 200)); assert.ok(times[name] < 4000, name + ' took ' + times[name] + ' ms');
+  }
+  console.log('    times (ms): ' + Object.entries(times).map(([k, v]) => k + ' ' + v).join(', '));
+});
+
 /* RPT-TESTS-CONTINUE */
 console.log('\nreports: ' + n + ' passed');
 export const count = n;

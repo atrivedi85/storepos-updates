@@ -460,6 +460,29 @@ rows, columns, menu items or reports show, and the server refuses enrolling, lin
 - **Home**: the rooms bar (check ins remaining, stayovers, vacant, OOO, sized by count, min 34px) replaces the small 2x2 numbers.
   The header has a **Room #** box: Enter opens the in-house guest in that room, or says nobody is checked in.
 
+## More reports (added Nov 2026): 45 reports built on the server
+
+Code: `cloud/src/hotel-reports.js` (front desk, revenue, accounting, receivables), `hotel-reports2.js` (housekeeping, guests, controls, tax), `hotel-repkit.js` (shared helpers). Written fresh for Hotel Desk.
+
+- **How they work**: `GET /report?name=<id>&from&to&...` first asks `RP.run()`; it answers with a generic document `{title, sub, blocks[]}` (blocks: table, kv, cards, note). The old `report()` still answers the older reports. The catalogue (id, category, name, who may open it, the options page) is sent in `/state` as `reportCat`; `app.js` merges it into the report list, draws every document the same way, and builds the CSV from the tables. Housekeeping roles get no reports.
+- **Who may open**: `desk` = every role except housekeeping, `audit` = owner, manager and night auditor, `boss` = owner and manager.
+- **Saved night audit pack**: the night audit saves every report of the pack (table `auditpack`) before the date moves on, so "Saved Night Audit Pack" reprints any night exactly as it was, even if folios are corrected later. Books Check then shows the difference. Nights audited before this change fall back to a recomputed Night Audit Report with a notice.
+- **New tables**: `auditpack` (the saved pack), `signins` (sign-ins and failed tries, written from the sign-in directory's `lastLogin` / `priorFails`), `lostfound` (the Lost and Found log). `hklog` now also gets a `sys` row when a room turns Dirty, so cleaning times can be measured.
+- **New actions**: `lfSave`, `lfDelete` (manager only), `folioPrint` (feeds the Folio Reprint Log), and a handover `note` when a shift is closed. The Lost and Found screen is under Manage.
+- **Settings the reports use**: budgets, reason codes, change history, rate difference allowed, housekeeping inspection and deadlines, tax authorities and exemptions, channels and booking sources, travel agents.
+- Money is in cents; every figure is added up from `lines`, `ar`, `audits`, `res` and the logs. Nothing is estimated except the forecast, which says so.
+
+Front Desk: Manager Flash, Owner View (phone page), Early Departures, Arrivals by Source, In House by Room Type, Shift Handover, Room Insights, Room Status Now.
+Revenue and Rates: Occupancy Forecast (7/30/90 days, beside last year), Occupancy and Revenue by Day, Budget vs Actual, Business Source Mix (with commission), Revenue by Department, Booking Link Sources, Rate Variance and Zero-Rate Rooms.
+Accounting: Night Audit Report, Night Audit History, Saved Night Audit Pack, Books Check, Guest Ledger and Deposit Ledger, Voids/Allowances/Adjustments, Journal by Cashier and Code, Folio History, Accounting Export, Cash Outlook, Foreign Currency Log, Laundry and Valet, Unusual Activity.
+Accounts Receivable: Overdue by Company, Company Statement, Payment Reminders.
+Housekeeping: Housekeeping Productivity, Inspection Pass Rate and Turn Time, Room Status Mismatches, Lost and Found Log, Service Tickets and SLA.
+Guests and Marketing: Guest Journey, Pre-Arrival Readiness, Repeat No-Show Source Check.
+Compliance and Tax: Reason-Coded Voids and Refunds, Activity Log, Folio Reprint Log, Guest Data Retention, US Tax Report, Occupancy Tax Return Worksheet.
+
+Left out on purpose: restaurant/F&B reports (there is no restaurant POS), banquets, unit-owner statements, profit and loss, balance sheet and payables (Ledger Desk does the books), and the India/Saudi tax reports (the US Tax Report and Occupancy Tax Worksheet replace them).
+Tests: `hotel/test/reports.test.mjs` (35 checks on seeded numbers, the role rules, every report opening, and a 100-room, one-year speed test); it also runs at the end of `api.test.mjs`.
+
 ## Rules worth knowing
 
 - Money is kept in cents. Each tax is `round(amount × percent)`, per line.
