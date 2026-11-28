@@ -170,7 +170,7 @@ function render() {
 const IC_PERSON = '<svg class="ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>';
 const IC_BUILD = '<svg class="ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M5 21V4h9v17M14 9h5v12M3 21h18M8 8h3M8 12h3M8 16h3"/></svg>';
 // Every screen that goes in <main>. Home has no "ios" class on <main>, so the iOS look in style.css can never reach it.
-const VIEWS = () => ({ home: vHome, tape: vTape, arrivals: vArrivals, inhouse: vInHouse, departures: vDepartures, hk: vHk, wo: vWo, reports: vReports, setup: vSetup, find: vFind, dnr: vDnr, members: vMembers, groups: vGroups, companies: vCompanies, stats: vStats, channels: vChannels });
+const VIEWS = () => ({ home: vHome, tape: vTape, arrivals: vArrivals, inhouse: vInHouse, departures: vDepartures, hk: vHk, wo: vWo, reports: vReports, setup: vSetup, find: vFind, dnr: vDnr, lf: vLf, members: vMembers, groups: vGroups, companies: vCompanies, stats: vStats, channels: vChannels });
 function paint(hk, nav) {
   const it = (label, attr) => `<a href="#" ${attr}>${label}</a>`, N = (v, label) => it(label, `data-nav="${v}"`), A = (a, label, x) => it(label, `data-act="${a}" ${x || ''}`);
   const menu = (name, items, cls) => `<div class="menu ${cls || ''}"><button type="button">${name}</button><div class="drop">${items.filter(Boolean).join('')}</div></div>`;
@@ -178,7 +178,7 @@ function paint(hk, nav) {
     menu('Find', [A('findOpen', 'Reservation'), A('findOpen', 'Guest Profile'), N('companies', 'Company Profile'), N('companies', 'Direct Bill Account'), N('groups', 'Group Master')]) +
     menu('View', [N('inhouse', 'In House'), N('arrivals', 'Arrivals'), N('departures', 'Departures'), N('departures', "Today's Checked Out Guests"), N('stats', 'Quick Statistics'), A('repGo', 'Future Availability', 'data-rep="future"'), N('companies', 'Company Profiles'), A('repGo', 'Night Audit', 'data-rep="stats"')]) +
     menu('Create', [A('newRes', 'Reservation'), A('walkIn', 'Walk-In'), A('coNew', 'Company Profile'), A('coNew', 'Direct Bill Account'), A('grpNew', 'Group Master')]) +
-    menu('Manage', [A('shift', 'Cashier Shift' + (S.shift ? ' (open)' : '')), A('repGo', 'No Show Reservations', 'data-rep="noshow"'), N('hk', 'Housekeeping Center'), N('wo', 'Work Orders'), A('blockNew', 'Room Blocking'), N('dnr', 'Do Not Rent List'), rwOn() && N('members', 'Rewards Members'), boss() && A('setupGo', 'Packages', 'data-tab="packages"'), boss() && N('setup', 'Hotel Configuration'), boss() && A('setupGo', 'Manage Rates', 'data-tab="rates"'), boss() && A('setupGo', 'Logins', 'data-tab="users"'), boss() && it('Channels', 'data-ca="chGo" data-tab="ari"'), boss() && it('Booking Requests', 'data-ca="chGo" data-tab="req"'), N('tape', 'Tape Chart')]) +
+    menu('Manage', [A('shift', 'Cashier Shift' + (S.shift ? ' (open)' : '')), A('repGo', 'No Show Reservations', 'data-rep="noshow"'), N('hk', 'Housekeeping Center'), N('wo', 'Work Orders'), N('lf', 'Lost and Found'), A('blockNew', 'Room Blocking'), N('dnr', 'Do Not Rent List'), rwOn() && N('members', 'Rewards Members'), boss() && A('setupGo', 'Packages', 'data-tab="packages"'), boss() && N('setup', 'Hotel Configuration'), boss() && A('setupGo', 'Manage Rates', 'data-tab="rates"'), boss() && A('setupGo', 'Logins', 'data-tab="users"'), boss() && it('Channels', 'data-ca="chGo" data-tab="ari"'), boss() && it('Booking Requests', 'data-ca="chGo" data-tab="req"'), N('tape', 'Tape Chart')]) +
     menu('Run', [N('reports', 'Reports'), canAudit() && A('nightAudit', 'Night Audit')]);
   $('#app').innerHTML = `<header class="${hk ? 'hkbar' : ''}"><div class="brand"><img src="icon.png" alt="">${esc(S.config.name)}</div><nav class="menus">${menus}</nav>
     <div class="hright">${S.me.master ? '<button class="btn sm amber" data-act="mClose">◀ All hotels</button>' : ''}${hk ? '' : '<span class="rj"><input id="roomJump" placeholder="Room #" autocomplete="off" aria-label="Room number"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg></span><input class="find" id="find" placeholder="Find guest or conf. #">'}
@@ -196,6 +196,7 @@ const TILES = {
   nightaudit: ['data-act="nightAudit"', '🌙', 'Night<br>Audit', 'boss'], future: ['data-act="repGo" data-rep="future"', '📅', 'Future<br>Availability'], dnr: ['data-nav="dnr"', '🚫', 'Do Not Rent<br>List'],
   findres: ['data-act="findOpen"', '🔎', 'Find<br>Reservation'], config: ['data-nav="setup"', '⚙', 'Hotel<br>Configuration', 'boss'], rates: ['data-act="setupGo" data-tab="rates"', '💲', 'Manage<br>Rates', 'boss'],
   packages: ['data-act="setupGo" data-tab="packages"', '🎁', 'Packages', 'boss'], logins: ['data-act="setupGo" data-tab="users"', '🔑', 'Logins', 'boss'], cancellations: ['data-act="repGo" data-rep="cancel"', '✖', 'Cancellation<br>List'],
+  flash: ['data-act="repGo" data-rep="flash"', '☀', 'Manager<br>Flash'], ownerview: ['data-act="repGo" data-rep="ownerview"', '📱', 'Owner<br>View', 'boss'], lostfound: ['data-nav="lf"', '🎒', 'Lost and<br>Found'],
   arrrep: ['data-act="repGo" data-rep="arrivals"', '📋', 'Arrival List<br>Report'], workorders: ['data-nav="wo"', '🔧', 'Work<br>Orders']
 };
 const QL_DEFAULT = ['shift', 'arrivals', 'inhouse', 'departures', 'stats', 'tape', 'hk', 'newres', 'walkin', 'find', 'blocking', 'groups', 'companies', 'reports'];
@@ -671,7 +672,7 @@ function printHtml(html) { $('#print').innerHTML = html; window.print(); }
 const letterHead = () => { const c = S.config, a = [c.address, cityLineC(c)].filter(Boolean).join(', '); return `<h1>${esc(c.name)}</h1><div>${esc(a)}${c.phone ? (a ? ' · ' : '') + esc(c.phone) : ''}${c.fax ? ' · Fax ' + esc(c.fax) : ''}</div><hr>`; };
 function printReg(r) { printHtml(letterHead() + `<h2>Guest Registration</h2><table><tr><td><b>Guest</b></td><td>${esc(gname(r))}</td><td><b>Conf. #</b></td><td>${esc(r.conf)}</td></tr><tr><td><b>Address</b></td><td>${esc([r.addr1, r.city, r.state, r.zip].filter(Boolean).join(', '))}</td><td><b>Phone</b></td><td>${esc(r.phone)}</td></tr><tr><td><b>Arrival</b></td><td>${dlong(r.arrive)}</td><td><b>Departure</b></td><td>${dlong(r.depart)}</td></tr><tr><td><b>Room</b></td><td>${esc(r.room || '')} (${esc(r.type)})</td><td><b>Rate</b></td><td>${r.suppressRate ? 'on file' : money(r.rate) + ' plus tax, per night'}</td></tr><tr><td><b>Guests</b></td><td>${r.adults} adults, ${r.children} children</td><td><b>Vehicle</b></td><td>${esc(r.vehicle)}</td></tr><tr><td><b>Company</b></td><td>${esc(r.company)}</td><td><b>E-mail</b></td><td>${esc(r.email)}</td></tr></table><p>Check-out time is ${esc(t12(S.config.checkoutTime))}.</p>${policyHtml()}<p>${esc(S.config.regText)}</p><p style="margin-top:40px">Guest signature: ______________________________________ &nbsp; Date: ______________</p>`); }
 function printConf(r) { printHtml(letterHead() + `<h2>Reservation Confirmation</h2><p>Dear ${esc(r.first || '')} ${esc(r.last)},</p><p>Thank you for choosing ${esc(S.config.name)}. Your reservation is confirmed.</p><table><tr><td><b>Confirmation #</b></td><td>${esc(r.conf)}</td></tr><tr><td><b>Arrival</b></td><td>${dlong(r.arrive)} (check-in from ${esc(t12(S.config.checkinTime))})</td></tr><tr><td><b>Departure</b></td><td>${dlong(r.depart)} (check-out by ${esc(t12(S.config.checkoutTime))})</td></tr><tr><td><b>Room type</b></td><td>${esc((S.config.types.find(t => t.code === r.type) || {}).name || r.type)}</td></tr><tr><td><b>Guests</b></td><td>${r.adults} adults, ${r.children} children</td></tr><tr><td><b>Rate</b></td><td>${r.suppressRate ? 'on file' : money(r.rate) + ' plus tax, per night'}</td></tr><tr><td><b>Guarantee</b></td><td>${esc(r.guarantee || '')}</td></tr></table>${policyHtml()}<p>We look forward to your stay.</p>`); }
-function printFolio() { const r = FO.res; printHtml(letterHead() + `<h2>Guest Folio</h2><p><b>${esc(gname(r))}</b><br>${esc([r.addr1, r.city, r.state, r.zip].filter(Boolean).join(', '))}<br>Room ${esc(r.room)} · ${dshort(r.arrive)} to ${dshort(r.depart)} · Conf. # ${esc(r.conf)}${r.company ? '<br>' + esc(r.company) : ''}</p>` + folioTable(FO) + '<p style="margin-top:30px">Guest signature: ______________________________________</p>'); }
+function printFolio() { const r = FO.res; op('folioPrint', { id: r.id }).catch(() => {}); printHtml(letterHead() + `<h2>Guest Folio</h2><p><b>${esc(gname(r))}</b><br>${esc([r.addr1, r.city, r.state, r.zip].filter(Boolean).join(', '))}<br>Room ${esc(r.room)} · ${dshort(r.arrive)} to ${dshort(r.depart)} · Conf. # ${esc(r.conf)}${r.company ? '<br>' + esc(r.company) : ''}</p>` + folioTable(FO) + '<p style="margin-top:30px">Guest signature: ______________________________________</p>'); }
 
 /* ---------- Reports ---------- */
 const REPORTS = [['arrivals', 'Arrival List'], ['departures', 'Departure List'], ['inhouse', 'In House List'], ['vacant', 'Vacant Room List'], ['hkcheck', 'Housekeeping Check-off List'], ['ledger', 'Guest Ledger (balances)'], ['future', 'Future Availability (14 days)'],
@@ -685,7 +686,14 @@ const REPORT_CATS = [
   ['Reservation Reports', [['Reservation Activity Report', 'activity'], ['10 Day Availability', 'future'], ['No Show Report', 'noshow']]],
   ['Group Reports', [['Group Pickup Summary', 'grouppickup']]],
   ['Accounts Receivable Reports', [['Accounts Receivable Aging Report', 'araging']]]];
-const repCats = () => REPORT_CATS.map(c => c[0] === 'Front Desk Reports' && rwOn() ? [c[0], c[1].concat([['Rewards Program Members', 'rwmembers'], ['Rewards Program Statistics', 'rwstats']])] : c);
+const NEWREP = id => ((S && S.reportCat) || []).find(x => x.id === id);   // the reports added in Nov 2026 come from the server (hotel-reports.js) so the list and the numbers cannot drift apart
+const repCats = () => {
+  const base = REPORT_CATS.map(c => c[0] === 'Front Desk Reports' && rwOn() ? [c[0], c[1].concat([['Rewards Program Members', 'rwmembers'], ['Rewards Program Statistics', 'rwstats']])] : [c[0], c[1].slice()]);
+  const add = (cat, name, id) => { let x = base.find(b => b[0] === cat); if (!x) { x = [cat, []]; base.push(x); } x[1].push([name, id]); };
+  for (const e of (S.reportCat || [])) { add(e.cat, e.name, e.id); if (e.top) add('TOP 10 LIST', e.name, e.id); }
+  return base;
+};
+const repDefaults = () => { const e = NEWREP(view.rep); view.from = view.to = B(); if (!e) return; if (e.lastDay && S.lastAudit) view.from = view.to = S.lastAudit; if (e.back) view.from = addDays(B(), -e.back); if (e.monthStart) view.from = B().slice(0, 8) + '01'; if (e.fwd) view.to = addDays(B(), e.fwd); if (e.endBack) view.to = addDays(B(), -e.endBack); };
 const REPORT_INFO = {
   rwmembers: 'Every rewards member with tier, points, lifetime points, nights, stays and room revenue, best guests first.', rwstats: 'For each tier: members, points outstanding, lifetime points, nights and revenue, and what all the outstanding points are worth.',
   arrivals: 'Guests with a reservation due to arrive who have not checked in yet.', departures: 'In-house guests due to leave today or earlier, with their balances.',
@@ -713,13 +721,17 @@ const REP_OPTS = {
   arrivals: () => [{ k: 'sort', t: 'select', l: 'Sort:', o: [['name', 'Guest Name'], ['room', 'Room']], d: 'name' }],
   departures: () => [{ k: 'sort', t: 'select', l: 'Sort:', o: [['name', 'Guest Name'], ['room', 'Room']], d: 'room' }] };
 const CSV_FIELD = { k: 'csv', t: 'check', l: 'Generate report as .CSV file:', d: false };
-const repFields = () => (REP_OPTS[view.rep] ? REP_OPTS[view.rep]() : []);
+const dynOpts = o => o === 'companies' ? [['', 'Pick a company']].concat((S.companies || []).map(x => [String(x.id), x.name])) : o === 'years' ? [0, 1, 2, 3, 4].map(i => String(+B().slice(0, 4) - i)).map(y => [y, y]) : o === 'taxes' ? [['', 'The occupancy / lodging tax (or every tax)']].concat((S.config.taxes || []).map(t => [t.code, t.name + ' (' + t.pct + '%)'])) : o;
+const newFields = e => e.opts.map(f => ({ ...f, o: f.o ? dynOpts(f.o) : f.o, d: f.t === 'month' ? B().slice(0, 7) : f.o === 'years' ? B().slice(0, 4) : f.d }));
+const repFields = () => (REP_OPTS[view.rep] ? REP_OPTS[view.rep]() : NEWREP(view.rep) ? newFields(NEWREP(view.rep)) : []);
 const fieldId = f => f.k === 'from' ? 'repFrom' : f.k === 'to' ? 'repTo' : 'opt_' + f.k;
 const optVal = f => f.k === 'from' ? view.from : f.k === 'to' ? view.to : view.opt && view.opt[f.k] !== undefined ? view.opt[f.k] : f.d;
 function optField(f) {
   const id = fieldId(f), v = optVal(f); let ctl;
   if (f.t === 'date') ctl = `<input type="date" id="${id}" value="${esc(v)}">`;
   else if (f.t === 'money') ctl = `<input id="${id}" inputmode="decimal" placeholder="0.00" value="${esc(v)}">`;
+  else if (f.t === 'month') ctl = `<input type="month" id="${id}" value="${esc(v)}">`;
+  else if (f.t === 'text' || f.t === 'num') ctl = `<input type="text" id="${id}" value="${esc(v)}" autocomplete="off">`;
   else if (f.t === 'check') ctl = `<input type="checkbox" id="${id}" ${v ? 'checked' : ''}>`;
   else { const o = f.o.some(x => String(x[0]) === String(v)) ? f.o : f.o.concat([[v, v]]); ctl = `<select id="${id}">${o.map(x => `<option value="${esc(x[0])}" ${String(x[0]) === String(v) ? 'selected' : ''}>${esc(x[1])}</option>`).join('')}</select>`; }
   return `<label class="fl" for="${id}">${esc(f.l)}</label><div class="fc">${ctl}</div>`;
@@ -740,13 +752,13 @@ const repFilter = () => {
   const q = ((view.repQ || '')).trim().toLowerCase();
   document.querySelectorAll('.rcat').forEach(c => { let n = 0; c.querySelectorAll('.rlink').forEach(a => { const ok = !q || a.textContent.toLowerCase().includes(q); a.style.display = ok ? '' : 'none'; if (ok) n++; }); c.style.display = n ? '' : 'none'; });
 };
-function repTitle() { return view.repLabel || (REPORTS.find(r => r[0] === view.rep) || [])[1] || ''; }
+function repTitle() { return view.repLabel || (REPORTS.find(r => r[0] === view.rep) || [])[1] || (NEWREP(view.rep) || {}).name || ''; }
 function vReports() {
   if (!view.from) view.from = view.to = B();
   view.opt = view.opt || {};
-  const rep = REPORTS.find(r => r[0] === view.rep), fields = repFields();
+  const rep = REPORTS.find(r => r[0] === view.rep) || NEWREP(view.rep), fields = repFields();
   if (view.rep && rep && view.repStage === 'options') {
-    return `<h1 class="rtitle">${esc(repTitle())}</h1><p class="rdesc">${esc(REPORT_INFO[view.rep] || '')}</p>
+    return `<h1 class="rtitle">${esc(repTitle())}</h1><p class="rdesc">${esc(REPORT_INFO[view.rep] || (NEWREP(view.rep) || {}).desc || '')}</p>
     ${fields.length ? `<div class="rform">${fields.map(optField).join('')}</div>` : ''}
     <hr class="dash"><div class="rfmt">Formatting Options:</div><div class="rform">${optField(CSV_FIELD)}</div>
     <div class="rbtns"><button class="btn blue" data-act="repBack">BACK</button><button class="btn blue" data-act="repRun">SUBMIT</button></div>`;
@@ -776,6 +788,38 @@ function downloadCsv(name, rows) {
   const text = rows.map(r => r.map(c => '"' + String(c == null ? '' : c).replace(/"/g, '""') + '"').join(',')).join('\r\n');
   const a = document.createElement('a'), url = URL.createObjectURL(new Blob([text], { type: 'text/csv' })); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 3000);
 }
+/* A report document from the server (see hotel-repkit.js): tables, key/value lists, big number cards and notes. Drawn the same for every new report. */
+function dcell(k, v) {
+  if (v && typeof v === 'object') { k = v.k; v = v.v; }
+  if (v === '' || v == null) return '';
+  if (typeof v === 'string' && k !== 'd' && k !== 't') return esc(v);
+  switch (k) { case '$': return mm(Math.round(v)); case '%': return Number(v).toFixed(2) + '%'; case 'n': return Number(v).toLocaleString('en-US'); case 'd': return esc(mdy(v)); case 'dt': return v ? esc(stamp(v)) : ''; default: return esc(v); }
+}
+function dcsv(k, v) {
+  if (v && typeof v === 'object') { k = v.k; v = v.v; }
+  if (v === '' || v == null) return '';
+  if (typeof v === 'number') { if (k === '$') return (v / 100).toFixed(2); if (k === '%') return v.toFixed(2); if (k === 'dt') return v ? new Date(v).toISOString().replace('T', ' ').slice(0, 16) : ''; }
+  return String(v);
+}
+const isNumK = k => ['$', '%', 'n', 'x'].includes(k);
+function docHtml(R) {
+  return R.blocks.map(b => {
+    if (b.type === 'note') return b.head ? `<div class="sh-h pack">${esc(b.text)}</div>` : `<div class="sh-note">${esc(b.text)}</div>`;
+    if (b.type === 'cards') return `<div class="cards">${b.rows.map(c => `<div class="card"><div class="cl">${esc(c[0])}</div><div class="cv">${dcell(c[2], c[1])}</div></div>`).join('')}</div>`;
+    if (b.type === 'kv') return (b.heading ? `<div class="sh-h">${esc(b.heading)}</div>` : '') + `<table class="rt kv">${b.rows.map(r => `<tr><td class="lbl">${esc(r[0])}</td><td class="num">${dcell(r[2], r[1])}</td></tr>`).join('')}</table>`;
+    const num = b.cols.map(c => isNumK(c.k));
+    return (b.heading ? `<div class="sh-h">${esc(b.heading)}</div>` : '') + `<table class="rt"><tr>${b.cols.map((c, i) => `<th class="${num[i] ? 'num' : ''}">${esc(c.h)}</th>`).join('')}</tr>${b.rows.map(r => `<tr>${r.map((v, i) => `<td class="${num[i] ? 'num' : ''}">${dcell(b.cols[i].k, v)}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${b.cols.length}" class="empty">Nothing to show.</td></tr>`}${b.foot ? `<tr class="tot">${b.foot.map((v, i) => `<td class="${num[i] ? 'num' : ''}${i ? ' amt' : ' lbl'}">${typeof v === 'string' ? esc(v) : dcell(b.cols[i].k, v)}</td>`).join('')}</tr>` : ''}</table>` + (b.note ? `<div class="sh-note">${esc(b.note)}</div>` : '');
+  }).join('');
+}
+function docCsv(R) {
+  const out = [[R.title], [R.sub], []];
+  for (const b of R.blocks) {
+    if (b.type === 'table') { out.push([b.heading], b.cols.map(c => c.h)); for (const r of b.rows) out.push(r.map((v, i) => dcsv(b.cols[i].k, v))); if (b.foot) out.push(b.foot.map((v, i) => typeof v === 'string' ? v : dcsv(b.cols[i].k, v))); out.push([]); }
+    else if (b.type === 'kv') { out.push([b.heading]); for (const r of b.rows) out.push([r[0], dcsv(r[2], r[1])]); out.push([]); }
+    else if (b.type === 'cards') { for (const c of b.rows) out.push([c[0], dcsv(c[2], c[1])]); out.push([]); }
+  }
+  return out;
+}
 const DATED = { shift: 1, closeout: 1, stats: 1, activity: 1, journal: 1, cancel: 1, noshow: 1, shifts: 1 };
 async function buildReport() {
   const title = repTitle(), opt = view.opt || {}, money = mm; let h = '', csv = null;
@@ -792,6 +836,12 @@ async function buildReport() {
   const rateOf = r => r.rate != null ? r.rate : (r.rates && r.rates[B()]) != null ? r.rates[B()] : rateFor(r.type, B());
   const shortDate = d => d ? new Date(d).toLocaleDateString('en-US', { month: 'numeric', day: 'numeric', year: '2-digit' }) : '';
   const kv = (a, b, cls) => `<tr class="${cls || ''}"><td class="lbl">${a}</td><td class="num">${b}</td></tr>`;
+  const ne = NEWREP(view.rep);
+  if (ne) {
+    const qs = new URLSearchParams({ name: view.rep, from: view.from, to: view.to, tz: (Intl.DateTimeFormat().resolvedOptions() || {}).timeZone || '' }); for (const [k, v] of Object.entries(opt)) if (k !== 'csv' && v !== '' && v != null && v !== false) qs.set(k, v);
+    const R = await api('/report?' + qs.toString());
+    return { title: R.title, html: `<div class="docw ${R.owner ? 'owner' : ''}">` + sheet(R.title, docHtml(R), { date: view.from }) + '</div>', csv: docCsv(R), date: view.from };
+  }
   let date = DATED[view.rep] ? view.from : B(), user = '';
   const api2 = (name, extra) => api(`/report?name=${name}&from=${view.from}&to=${view.to}${extra || ''}`);
   if (view.rep === 'arrivals') h = T(['Guest', 'Room', 'Type', '#Nights', '#Rate', 'Guarantee', 'Phone', 'Conf. #'], S.res.filter(r => r.status === 'reserved' && r.arrive <= B()).sort(sorter(opt.sort || 'name')).map(r => [esc(gname(r)), esc(r.room), esc(r.type), nights(r.arrive, r.depart), money(r.rate), esc(r.guarantee), esc(r.phone), esc(r.conf)]));
@@ -923,6 +973,25 @@ function grpDraw() {
 const grpMembers = () => `<table><tr><th>Guest</th><th>Status</th><th>Arrival</th><th>Departure</th><th>Type</th><th>Room</th><th class="num">Rate</th><th class="num">Balance</th><th>Conf. #</th></tr>${GR.members.sort(byName).map(r => `<tr class="click" data-act="openRes" data-id="${r.id}"><td><b>${esc(gname(r))}</b></td><td>${statusBadge(r)}</td><td>${dshort(r.arrive)}</td><td>${dshort(r.depart)}</td><td>${esc(r.type)}</td><td>${esc(r.room)}</td><td class="num">${money(r.rate)}</td><td class="num">${money(r.bal)}</td><td>${esc(r.conf)}</td></tr>`).join('') || '<tr><td colspan="9" class="empty">No reservations in this group yet.</td></tr>'}</table>`;
 
 /* ---------- Do Not Rent List screen ---------- */
+/* ---------- Lost and Found ---------- */
+const LF_KIND = { found: 'Found', missing: 'Reported missing', damaged: 'Damaged' }, LF_STAT = { held: 'Held', claimed: 'Claimed', returned: 'Returned', shipped: 'Shipped', discarded: 'Discarded' };
+function vLf() {
+  const q = view.q.trim().toUpperCase(), all = S.lostfound || [], list = all.filter(e => !q || [e.item, e.room, e.guest, e.foundBy, e.location, e.notes, LF_STAT[e.status]].join(' ').toUpperCase().includes(q));
+  return `<h1 class="pgt-c">Lost and Found</h1>${all.length ? '' : '<div class="lst-empty">Nothing is logged yet. Add an item that was found, or one a guest says is missing.</div>'}
+  <div class="lst-bar"><span>Items: <b>${list.length}</b></span><button class="btn sm green" data-act="lfEdit" data-id="0">+ Add item</button><button class="btn sm" data-act="repGo" data-rep="lostfound">Report / .CSV</button><span class="flex"></span><label class="lst-q">Quick Search: <input id="q" value="${esc(view.q)}"></label></div>
+  <div class="wrap"><table class="lst"><tr><th>#</th><th>Date</th><th>Kind</th><th>Item</th><th>Room</th><th>Status</th><th>Guest</th><th>Kept at</th><th></th></tr>${list.map(e => `<tr><td>${e.id}</td><td>${esc(dshort(e.foundOn))}</td><td>${esc(LF_KIND[e.kind] || e.kind)}</td><td><b>${esc(e.item)}</b></td><td>${esc(e.room)}</td><td>${esc(LF_STAT[e.status] || e.status)}</td><td>${esc(e.guest)}</td><td>${esc(e.location)}</td><td><button class="btn sm" data-act="lfEdit" data-id="${e.id}">Open</button></td></tr>`).join('')}</table></div>`;
+}
+function lfBox(id) {
+  const e = (S.lostfound || []).find(x => x.id === id) || { kind: 'found', foundOn: B(), status: 'held' }, sel = (k, m) => `<select id="lf_${k}">${Object.entries(m).map(([v, l]) => `<option value="${v}" ${e[k] === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`, f = k => esc(e[k] || '');
+  $('#modal').innerHTML = `<div class="mback"><div class="mbox"><div class="mtitle">${id ? 'Lost and found item #' + id : 'Add a lost and found item'}</div><div class="grid">
+    <label class="c6">What happened${sel('kind', LF_KIND)}</label><label class="c6">Date<input type="date" id="lf_foundOn" value="${f('foundOn')}"></label>
+    <label class="c12">Item *<input id="lf_item" maxlength="100" value="${f('item')}"></label>
+    <label class="c4">Room<input id="lf_room" maxlength="12" value="${f('room')}"></label><label class="c4">Found by<input id="lf_foundBy" maxlength="60" value="${f('foundBy')}"></label><label class="c4">Condition<input id="lf_cond" maxlength="60" value="${f('cond')}"></label>
+    <label class="c6">Status${sel('status', LF_STAT)}</label><label class="c6">Where it is kept<input id="lf_location" maxlength="80" value="${f('location')}"></label>
+    <label class="c6">Guest<input id="lf_guest" maxlength="80" value="${f('guest')}"></label><label class="c6">Guest phone or e-mail<input id="lf_contact" maxlength="100" value="${f('contact')}"></label>
+    <label class="c6">Returned on<input type="date" id="lf_returnedOn" value="${f('returnedOn')}"></label><label class="c12">Notes<input id="lf_notes" maxlength="300" value="${f('notes')}"></label></div>
+    <div class="err" id="lf_err"></div><div class="mfoot"><button class="btn" data-act="closeModal">Cancel</button>${id && boss() ? `<button class="btn red" data-act="lfDel" data-id="${id}">Delete</button>` : ''}<button class="btn green" data-act="lfSave" data-id="${id}">Save</button></div></div></div>`;
+}
 function vDnr() {
   const q = view.q.trim().toUpperCase(), all = S.dnr || [], list = all.filter(e => !q || [e.last, e.first, e.guestId, e.phone, e.reason, e.by].join(' ').toUpperCase().includes(q));
   return `<h1 class="pgt-c">Do Not Rent List</h1>${all.length ? '' : '<div class="lst-empty">Nobody is on the Do Not Rent list.</div>'}
@@ -934,7 +1003,7 @@ function vDnr() {
 async function shiftBox() {
   if (!S.shift) { $('#modal').innerHTML = `<div class="mback"><div class="mbox sm"><div class="mtitle">Open my cashier shift</div><div class="grid"><label class="c12">Cash in the drawer now<input id="sh_cash" inputmode="decimal" value="0.00"></label></div><div class="mfoot"><button class="btn" data-act="closeModal">Cancel</button><button class="btn green" data-act="shiftOpen">Open shift</button></div></div></div>`; $('#sh_cash').select(); return; }
   const x = await op('shiftPeek', {});
-  $('#modal').innerHTML = `<div class="mback"><div class="mbox"><div class="mtitle">My cashier shift <span class="hint">opened ${stamp(x.shift.openAt)}</span></div>${shiftTable(x, x.shift.openCash)}<div class="grid" style="margin-top:12px"><label class="c6">Cash counted in the drawer<input id="sh_counted" inputmode="decimal" placeholder="${(x.expected / 100).toFixed(2)}"></label></div><div class="mfoot"><button class="btn" data-act="closeModal">Keep working</button><button class="btn amber" data-act="shiftClose">Close shift</button></div></div></div>`;
+  $('#modal').innerHTML = `<div class="mback"><div class="mbox"><div class="mtitle">My cashier shift <span class="hint">opened ${stamp(x.shift.openAt)}</span></div>${shiftTable(x, x.shift.openCash)}<div class="grid" style="margin-top:12px"><label class="c6">Cash counted in the drawer<input id="sh_counted" inputmode="decimal" placeholder="${(x.expected / 100).toFixed(2)}"></label><label class="c12">Note for the next person (optional)<input id="sh_note" maxlength="300"></label></div><div class="mfoot"><button class="btn" data-act="closeModal">Keep working</button><button class="btn amber" data-act="shiftClose">Close shift</button></div></div></div>`;
 }
 const shiftTable = (x, openCash) => `<div class="wrap"><table><tr><th>Payment type</th><th class="num">Count</th><th class="num">Total</th></tr>${x.by.map(b => `<tr><td>${esc(b.name)}</td><td class="num">${b.cnt}</td><td class="num">${money(b.total)}</td></tr>`).join('') || '<tr><td colspan="3" class="empty">No payments taken yet.</td></tr>'}<tr><td colspan="2" class="num">Opening cash</td><td class="num">${money(openCash)}</td></tr><tr><td colspan="2" class="num">Cash taken in</td><td class="num">${money(x.cashIn)}</td></tr><tr><td colspan="2" class="num"><b>Cash that should be in the drawer</b></td><td class="num"><b>${money(x.expected)}</b></td></tr></table></div>`;
 
@@ -1505,7 +1574,7 @@ document.addEventListener('click', async e => {
   if (a === 'findOpen') { view.name = 'find'; view.findQ = ''; view.found = []; render(); const f = $('#find2'); if (f) f.focus(); return; }
   if (a === 'findGo') return doFind($('#find2').value);
   if (a === 'setupGo') { view.name = 'setup'; view.setup = el.dataset.tab; SD = null; return render(); }
-  if (a === 'repGo') { view.name = 'reports'; view.rep = el.dataset.rep; view.repLabel = ''; view.repStage = 'result'; view.opt = {}; view.from = view.to = B(); return render(); }
+  if (a === 'repGo') { view.name = 'reports'; view.rep = el.dataset.rep; view.repLabel = ''; view.repStage = 'result'; view.opt = {}; repDefaults(); return render(); }
   if (a === 'newRes') return openNew('new', el.dataset.room, el.dataset.date);
   if (a === 'walkIn') return openNew('walkin');
   if (a === 'openRes') return run(() => openRes(el.dataset.id));
@@ -1526,6 +1595,9 @@ document.addEventListener('click', async e => {
   if (a === 'guestPick') return guestPick(el.dataset.i);
   if (a === 'dnrAddRes') return run(async () => { readForm(); const r = ED.r, reason = prompt('Add ' + gname(r) + ' to the Do Not Rent list.\nReason:', ''); if (reason === null) return; await op('dnrAdd', { last: r.last, first: r.first, guestId: r.guestId, phone: r.phone, reason }); await refresh(); if (ED) drawRes(); toast('Added to the Do Not Rent list.'); });
   if (a === 'dnrRemoveRes') return run(async () => { readForm(); const e0 = dnrMatchC(ED.r); if (!e0 || !confirm('Remove ' + gname(ED.r) + ' from the Do Not Rent list?')) return; await op('dnrRemove', { id: e0.id }); await refresh(); if (ED) drawRes(); toast('Removed from the Do Not Rent list.'); });
+  if (a === 'lfEdit') return lfBox(+el.dataset.id || 0);
+  if (a === 'lfSave') { try { const v = {}; for (const k of ['kind', 'foundOn', 'item', 'room', 'foundBy', 'cond', 'status', 'location', 'guest', 'contact', 'returnedOn', 'notes']) v[k] = $('#lf_' + k).value; await op('lfSave', { id: +el.dataset.id || 0, ...v }); $('#modal').innerHTML = ''; await refresh(); toast('Saved.'); } catch (x) { $('#lf_err').textContent = x.message; } return; }
+  if (a === 'lfDel') return run(async () => { if (!confirm('Delete this item from the log?')) return; await op('lfDelete', { id: +el.dataset.id }); $('#modal').innerHTML = ''; await refresh(); toast('Deleted.'); });
   if (a === 'dnrNew') { $('#modal').innerHTML = `<div class="mback"><div class="mbox sm"><div class="mtitle">Add to the Do Not Rent list</div><div class="grid"><label class="c6">Last name<input id="dn_last" maxlength="60"></label><label class="c6">First name<input id="dn_first" maxlength="60"></label><label class="c6">Guest ID<input id="dn_guestId" maxlength="40"></label><label class="c6">Phone<input id="dn_phone" maxlength="30"></label><label class="c12">Reason *<input id="dn_reason" maxlength="300"></label></div><div class="err" id="dn_err"></div><div class="mfoot"><button class="btn" data-act="closeModal">Cancel</button><button class="btn red" data-act="dnrSave">Add to the list</button></div></div></div>`; $('#dn_last').focus(); return; }
   if (a === 'dnrSave') { try { await op('dnrAdd', Object.fromEntries(['last', 'first', 'guestId', 'phone', 'reason'].map(k => [k, $('#dn_' + k).value]))); $('#modal').innerHTML = ''; await refresh(); toast('Added to the Do Not Rent list.'); } catch (x) { $('#dn_err').textContent = x.message; } return; }
   if (a === 'dnrDel') return run(async () => { const e0 = (S.dnr || []).find(x => x.id === +el.dataset.id); if (!e0 || !confirm('Remove ' + gname(e0) + ' from the Do Not Rent list?')) return; await op('dnrRemove', { id: e0.id }); await refresh(); toast('Removed.'); });
@@ -1533,7 +1605,7 @@ document.addEventListener('click', async e => {
   if (a === 'emailFolio') return run(async () => { const to = prompt('Send the folio to this e-mail address:', FO.res.email || ''); if (to) { const x = await op('emailFolio', { id: FO.res.id, to }); toast('Folio e-mailed to ' + x.to + '.'); } });
   if (a === 'shift') return run(shiftBox);
   if (a === 'shiftOpen') return run(async () => { await op('shiftOpen', { cash: toCents($('#sh_cash').value) || 0 }); $('#modal').innerHTML = ''; await refresh(); toast('Shift opened.'); });
-  if (a === 'shiftClose') return run(async () => { const v = $('#sh_counted').value.trim(); if (!v) throw new Error('Count the cash in the drawer and type the amount.'); const x = (await op('shiftClose', { counted: toCents(v) })).summary; await refresh(); const os = x.overShort; $('#modal').innerHTML = `<div class="mback"><div class="mbox"><div class="mtitle">Shift closed</div><div id="shiftSum"><p><b>${esc(x.user)}</b> · ${stamp(x.openAt)} to ${stamp(x.closeAt)}</p>${shiftTable(x, x.openCash)}<p>Cash counted: <b>${money(x.counted)}</b> &nbsp; ${os === 0 ? 'The drawer balances.' : os > 0 ? 'Over by <b>' + money(os) + '</b>' : 'Short by <b>' + money(-os) + '</b>'}</p></div><div class="mfoot"><button class="btn" data-act="shiftPrint">Print</button><button class="btn green" data-act="closeModal">Done</button></div></div></div>`; });
+  if (a === 'shiftClose') return run(async () => { const v = $('#sh_counted').value.trim(); if (!v) throw new Error('Count the cash in the drawer and type the amount.'); const x = (await op('shiftClose', { counted: toCents(v), note: ($('#sh_note') || {}).value || '' })).summary; await refresh(); const os = x.overShort; $('#modal').innerHTML = `<div class="mback"><div class="mbox"><div class="mtitle">Shift closed</div><div id="shiftSum"><p><b>${esc(x.user)}</b> · ${stamp(x.openAt)} to ${stamp(x.closeAt)}</p>${shiftTable(x, x.openCash)}<p>Cash counted: <b>${money(x.counted)}</b> &nbsp; ${os === 0 ? 'The drawer balances.' : os > 0 ? 'Over by <b>' + money(os) + '</b>' : 'Short by <b>' + money(-os) + '</b>'}</p></div><div class="mfoot"><button class="btn" data-act="shiftPrint">Print</button><button class="btn green" data-act="closeModal">Done</button></div></div></div>`; });
   if (a === 'shiftPrint') return printHtml(letterHead() + '<h2>Cashier shift</h2>' + $('#shiftSum').innerHTML);
   if (a === 'coNew') return run(() => coOpen(0));
   if (a === 'coOpen') return run(() => coOpen(el.dataset.id));
@@ -1559,7 +1631,7 @@ document.addEventListener('click', async e => {
   if (a === 'listDateGo') { const v = $('#listDate').value; if (!v) return toast('Pick a date.', true); view.listDate = v; return render(); }
   if (a === 'hkRange') return run(async () => { const f = $('#hkFrom').value.trim(), t = $('#hkTo').value.trim() || f; if (!f) throw new Error('Type the first room number.'); const nums = S.config.rooms.map(r => r.no).filter(no => no.localeCompare(f, 'en', { numeric: true }) >= 0 && no.localeCompare(t, 'en', { numeric: true }) <= 0); if (!nums.length) throw new Error('No rooms in that range.'); await op('roomCond', { rooms: nums, cond: el.dataset.cond }); await refresh(); toast(nums.length + ' rooms updated.'); });
   if (a === 'printHk') return printHtml(sheet('Housekeeping Check-off List', hkCheckHtml()));
-  if (a === 'rep') { view.rep = el.dataset.rep; view.repLabel = el.dataset.label || ''; view.repStage = 'options'; view.opt = {}; view.from = view.to = B(); return render(); }
+  if (a === 'rep') { view.rep = el.dataset.rep; view.repLabel = el.dataset.label || ''; view.repStage = 'options'; view.opt = {}; repDefaults(); return render(); }
   if (a === 'repRun') return run(async () => {
     readOpts(); view.from = view.from || B(); if (!repFields().some(f => f.k === 'to') || !view.to || view.to < view.from) view.to = view.from;
     if (view.opt.csv) { const r = await buildReport(), base = r.title.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase(); downloadCsv(`${base}-${r.date}.csv`, r.csv); return toast('Saved ' + base + '.csv'); }
