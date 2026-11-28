@@ -485,3 +485,8 @@ body.scanning #mhome { visibility: hidden; }
 .esd-sub { font-size: 12px; color: var(--muted); }
 .esd-badge { align-self: flex-start; color: #fff; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 10px; letter-spacing: .2px; }
 @media (max-width: 820px) { .esd-thumb { height: 120px; } }
+
+/* scanned pages in Edit text: drag a rectangle over the old words; on a phone the finger must draw, not scroll the page */
+.page.capture .capLayer { touch-action: none; }
+.page.scanedit .capLayer { cursor: crosshair; }
+.opt-hint.scanhint { color: var(--accent2); }

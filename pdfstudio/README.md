@@ -61,3 +61,12 @@ The "Send for signature" dialog remembers the people you send to (name + email o
 The list is kept on the PdfStudio server per signed-in user (D1 table `esign_contacts`, created on first use; API `GET/POST/DELETE /pdfstudio/api/esign/contacts`
 in `worker/esign.js`), so the web version and the desktop app show the same list. Offline, a copy in the browser/app is used and new people are sent to the server next time.
 Code: `src/renderer/contacts.ts` (+ `src/renderer/esign.ts`). Tests: `node scripts/t-contacts-worker.mjs`, `node scripts/t-contacts.js`, `node scripts/t-tabs.js [folder] [web]`.
+
+## Edit text on scanned pages (branch scan-edit)
+
+A page that is only a picture (no real text, one image covering 40%+ of the page) is detected by `DocTab.isScan` (`src/renderer/doc.ts`).
+On such a page, **Edit text** shows the hint "This page is a scan (a picture). Drag over the words you want to replace." and the user drags a rectangle over the old words.
+PdfStudio samples the paper colour around the rectangle and the ink colour inside it (`src/renderer/scanedit.ts`), puts a patch in the paper colour over the old words and opens a text box there
+(size from the box height, Helvetica). The patch is the `cover` of the text item (`scan: true`), so it moves, deletes and undoes with the text and is drawn into the saved PDF by pdf-lib.
+A tap (no drag) on a scan adds ordinary new text. The Erase tool uses the same paper colour on scans. Capture pages use `touch-action: none` so a finger drag on a phone does not scroll.
+Test: `node scripts/t-scanedit.js` (needs `node build.mjs` first, Chrome + playwright + pdf-lib).
