@@ -33,6 +33,7 @@ export async function makeSite(repo) {
     if (p[3] === 'api') return ask(hotel, '/pub/' + p[4], Object.fromEntries(u.searchParams), body);
     return { status: 404, json: { error: 'Not found' } };
   }
-  const cron = async () => { for (const [id, h] of hotels) { if (h.core.kv('config', null)) await syncAllFeeds(h.core, h.core.cfg(), site.fetchFn); } };
+  // The 15-minute timer (hotel.js, cron): calendar links, then the hotel's own timed rules. `ms` pretends it is another time; mails go through the directory like the real thing.
+  const cron = async (ms, tz) => { const done = []; for (const [id, h] of hotels) { if (!h.core.kv('config', null)) continue; await syncAllFeeds(h.core, h.core.cfg(), site.fetchFn); const t = h.core.cronTick({ id, tz: tz || 'America/New_York' }, ms); await sendMails(id, t.mails); done.push(...t.done); } return done; };
   return Object.assign(site, { handle, pub, cron, mails, dirDb, hotels, addDays, coreOf });
 }

@@ -49,6 +49,246 @@ and every rule there starts with `main.ios` or `#modal`, so the dark top bar, it
   - **Policies** (`config.policies = {cancelHours, cancelText, deposit, hold, pets, petFee, smokingFee, other}`, cents for money; `regText` is edited here too). Printed as "Hotel Policies" on the registration card,
     the confirmation and the e-mailed confirmation. Nothing is charged automatically. An empty `cancelText` means the standard sentence built from `cancelHours`.
 
+## Settings added in Nov 2026 (Setup > the new pages)
+
+About 140 settings that a big hotel system has and we lacked. Each has a plain label, a short help line and a default that keeps the old behaviour.
+They are stored in the hotel's config at `config.rules[pageId][key]` and shown on Setup pages drawn from one list, so a new setting is added in one place.
+
+- **Where the code is**: the list and checking of values is `cloud/src/hotel-rules.js` (`PAGES`); where each rule is applied is `cloud/src/hotel-rulesrun.js`
+  (called from `hotel-core.js`, `hotel-ari.js`, `hotel-book.js`, `hotel-sell.js`); the screens are `app/rules.js` (page drawing, Change History, My PIN, the pop-up that asks) plus a few lines in `app.js`.
+- **Change history**: every changed setting is written to `setlog` (who, role, when, page, setting, old, new). Older Setup pages (taxes, codes, rooms, policies, selling) are logged too. Setup > People > Change History.
+- **Asking first**: a rule can answer `{error, need:{key, mgr, reason, pin, own, choices}}`. `op()` in `app.js` shows the pop-up (`ruAsk`) and sends the same request again with
+  `ok:[key]`, `why`, `pin` (own PIN), `mpin` (a manager's PIN) and `reasonCode`. PINs are kept scrambled (scrypt) and lock after too many wrong tries.
+- **The timer** (`cronTick`, every 15 minutes, from `index.js` > `hotelCron` > each hotel): 6 pm release, automatic night audit (waits and e-mails when blocked), pending-request release,
+  company reminders, before-arrival e-mails, ID removal and erase-old-guest-data.
+- **New roles**: Night auditor (`night`: desk work plus the night audit) and Housekeeping supervisor (`hks`: housekeeping screen, may mark rooms Ready). A login can have a job title and, set by the master only, access to other hotels (Switch hotel in the name menu).
+- **Taxes (US)**: tax authorities and exemptions by guest type, long stays and certificate number (also on a company and on a reservation). The India/Saudi/Malaysia/Thailand/Indonesia tax and e-invoice settings were left out on purpose.
+- **Tests**: `test/rules.test.mjs` (also run at the end of `api.test.mjs`) covers every rule; `ui.test.mjs` has steps for the new Setup pages.
+
+
+### Front Desk Rules
+
+**Stay Rules** (`stay`)
+
+- Shortest stay the hotel accepts (nights) - A shorter stay needs a manager to say yes. Online booking follows it too.
+- Let the desk pick a room when booking - Turn off if rooms are only given at check-in. Walk-ins and check-in still pick a room.
+- Hold online booking requests for (minutes) - 0 means never. A request nobody answers in this time is declined and the guest is told.
+- Message shown when selling - Shown on the booking page and when the desk looks for a room (for example "Pool closed for repairs").
+- First hour for day-use stays - Day-use stays must fit inside these hours.
+- Last hour for day-use stays
+- When the rate changes after nights were charged - Applies when someone changes the rate of a guest who is already in the hotel.
+- Hotel-wide overbooking allowance (percent of rooms) - Extra rooms that may be sold above what the hotel has, on top of any allowance set for a room type.
+- Show each night's price with tax included - Only changes the nightly prices on the booking page (the total always includes tax). The folio still charges the room plus tax.
+
+**Arrivals and No Shows** (`arrive`)
+
+- Release arrivals that are not guaranteed - At the time below, a booking with no guarantee (the "6 PM hold") is cancelled so the room can be sold.
+- Release them at - The hotel's own time. The timer runs every 15 minutes, so it can be a few minutes late.
+- Never release company or direct-bill bookings
+- Never release a booking that has a payment
+- Mark no shows - One day later gives late guests a full extra day.
+- Keep a booking with a late arrival note until the next audit - A reservation marked "Arriving late" is not made a no show on its arrival night.
+- No fee when a booking-site guest is a no show - Bookings from Expedia, Booking.com and Agoda are marked no show but not charged by us (the site pays the hotel).
+- When a no show paid more than the fee
+
+**Fees and Deposits** (`fees`)
+
+- Early departure fee - Charged when a guest checks out before the booked departure date.
+- Day-use guest who stays too long
+- Deposit expected when booking - Shown on the booking and on the confirmation. The desk takes the money; no card number is kept.
+- Deposit percent
+- Deposit amount ($)
+- Ask for the deposit at check-in - Check-in stops with a question until the deposit has been paid.
+- Security deposit at check-in ($) - Check-in asks the desk to confirm a hold of this amount was taken on the guest's card. Nothing is stored.
+- Cleaning fee per stay ($) - Posted once at check-in.
+- Charge tax on the cleaning fee
+- Pet charge - Uses the pet fee from Policies and the number of pets on the reservation.
+- Rollaway bed (per night) ($) - Posted each night to a reservation marked Rollaway.
+- Crib (per night) ($)
+- Express laundry costs this percent of normal - Used when the desk ticks "Express" on a Valet / Laundry charge.
+
+**Cancellation Tiers** (`cancel`)
+
+- Tiers - Example: within 24 hours: first night. Within 6 hours: whole stay. Earlier than the biggest number is free.
+
+**Check-In Rules** (`checkin`)
+
+- Required at check-in - Check-in stops until each ticked item is done. A manager can allow it anyway.
+- Door lock system - Recorded on the registration card. There is no live link to a key machine yet.
+
+### Night Audit
+
+**Night Audit Rules** (`audit`)
+
+- Run the night audit automatically - The timer runs it for you at the time below.
+- Run it at - The hotel's own time. Before noon it closes the day before.
+- Then wait (minutes)
+- If a check finds a problem - Only for the automatic run. A person running the audit always gets to decide.
+- E-mail for audit problems - Who gets the message when the automatic audit is held.
+- A cashier shift still open stops the audit
+- A guest due out and still in the room stops the audit
+- A room rate that differs from the booked rate stops the audit
+- Add a night for guests who did not check out - Off: the guest is listed but no night is added or charged.
+- Flag in-house balances over ($) - 0 means no flag. Flagged folios are listed on the audit result.
+- Rate difference allowed ($) - A night posted at a rate that differs from the booked rate by more than this is flagged. 0 means do not check. Rooms posted at $0 are flagged too.
+- Flag unusual activity - A person with many more adjustments than usual, or a till that is far off.
+
+**Monthly Budget** (`budget`)
+
+- Months - One line for each month you want a target for.
+
+### Pricing
+
+**Price Limits** (`pricing`)
+
+- Lowest and highest price - A price typed by the desk outside the range asks a manager. Prices worked out for the web and channels are moved inside it. Leave a box 0 for no limit.
+- Raise prices when busy - Above the first percent full, add that much to worked-out prices (the highest line that applies).
+- Never go below ($) - The lowest worked-out price when the lines above are used.
+
+**Room Details and Extra Guests** (`roomx`) - one block per room type
+
+- Guests the price covers
+- Extra adult (per night) ($)
+- Extra child (per night) ($)
+- Children up to this age are free - Used when ages are typed on the reservation.
+- Beds
+- View
+- Bathroom
+- Smoking
+- Most adults - 0 means no limit.
+- Most children - 0 means no limit.
+
+### Money
+
+**Tax Exemptions** (`taxrules`)
+
+- Tax authorities - For example State, County, City. Then pick one for each tax in Taxes.
+- Exemptions - Example: Government guests, from night 1, needs a certificate. Or: any guest, after night 30, tax-free (a long stay). A company set as tax-exempt in Companies is exempt too.
+
+**Accounts and Invoices** (`billing`)
+
+- Company over its credit limit - Also covers a company with bills past their due date (see below).
+- Payment terms for companies (days) - A company can have its own terms in Companies.
+- Days of grace after the due date
+- E-mail a reminder when a bill is overdue - Sent to the company's e-mail address by the timer.
+- Remind again every (days)
+- A manager PIN is needed to record a company payment
+- A direct-bill company pays - A company can have its own rule in Companies.
+- Words at the bottom of bills - Printed on folios and the folio e-mail.
+- Financial year starts in month - 1 is January. "Year to date" in reports starts here.
+- Starting cash for a new cashier shift ($) - Filled in when someone opens a shift.
+
+**Cashier Security** (`cashier`)
+
+- Cashier PIN needed for money actions - Payments, refunds and adjustments ask for the person's own PIN. Set yours below.
+- Lock a PIN after this many wrong tries
+- Locked for (minutes)
+- A till off by more than this needs a manager ($) - 0 means no limit.
+- Adjustments and allowances need approval
+- Only above this amount ($) - 0 means every adjustment.
+- Voids need approval
+- Most the desk may adjust on its own ($) - Today this is $200.00.
+- Most the desk may refund on its own ($) - 0 means no limit.
+
+**Reason Codes** (`reasons`)
+
+- Adjustments and allowances
+- Voids
+- Rate changes
+- Refunds
+- Cash paid out
+- Fee waived (no charge)
+- Payment reversals
+
+**Foreign Currency** (`currency`)
+
+- Currencies - Example: CAD, Canadian dollar, 0.7300, 2.
+
+### Housekeeping
+
+**Housekeeping Rules** (`hkrules`)
+
+- Check a room after every checkout clean - Housekeeping marks the room Clean (needs a check). Only a supervisor, the desk or a manager marks it Ready.
+- Time to check a room (minutes)
+- Who may mark a room Ready
+- Time to clean after a checkout (minutes) - Sets the "ready by" time shown for a room.
+- Wait after Ready before check-in (minutes) - A guest checked in sooner than this asks the desk to confirm.
+- Sell a room again the day it was checked out - Off: a room checked out today cannot take a guest today without a manager.
+- Task deadline: urgent (minutes)
+- high
+- medium
+- low
+- Guest request deadline: urgent (minutes)
+- high
+- medium
+- low
+- Track rooms where the desk and housekeeping disagree - Used by the reports.
+- Track the inspection pass rate - Used by the reports.
+
+### Guests
+
+**Guest Information** (`guestinfo`)
+
+- Wi-Fi name
+- Wi-Fi password
+- Breakfast hours
+- Emergency or front desk phone
+- Anything else guests should know
+- Where to show it
+- E-mail the details only for guaranteed bookings
+- E-mail guests before they arrive - A welcome message with your hotel details, sent by the timer.
+- Send it this many days ahead
+
+**Guest E-mails** (`messages`)
+
+- Booking confirmation
+- Before arrival
+- Payment request
+- Charge posted to the room
+- E-mail the guest when a charge is posted to the room - Only if the reservation has an e-mail address.
+- Who guests contact about their data - Shown on the booking page and the bottom of e-mails.
+
+### People
+
+**Privacy and Data** (`privacy`)
+
+- Guest ID number
+- Days to keep it
+- Erase guest details after (months) - Old stays lose names, phone, e-mail, address and notes; the money stays. 0 means never.
+- Clear booking messages after (days) - 0 means never.
+
+**Features** (`modules`)
+
+- Groups and room blocks
+- Companies and direct bill
+- Work orders
+- Do Not Rent list
+- Packages
+
+### Online selling
+
+**Booking Page Details** (`profile`)
+
+- Star rating - 0 means not shown.
+- Directions
+- Latitude
+- Longitude
+- House rules
+- Children
+- Pets
+- Extra beds
+- Questions and answers
+- Google reviews link
+- Tripadvisor link
+- Page title for search engines
+- Page description for search engines
+- Page language - Sets the language of the page for browsers and search engines. The words themselves stay as you write them.
+- Remember which link a booking came from - A link ending in ?src=name (for example your Facebook page) is saved on the booking.
+
+### Left out on purpose
+Tax and e-invoice settings of other countries; SMS / WhatsApp / voice providers; the AI assistant; accounting-package posting (the GL column on posting codes is only a label);
+food, point-of-sale and banquet settings. "Door lock system" is a record only (no lock is called). "Show each night's price with tax included" only changes the booking page display.
+
 ## Selling it to many hotels: master account, logins, kill switch
 
 - `cloud/src/hotel-dir.js` is the **directory**: every hotel, every login, and the **master account** (the seller).

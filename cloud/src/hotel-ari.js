@@ -9,6 +9,7 @@
 export const addDays = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
 export const nightsBetween = (a, b) => Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 864e5);
 
+import * as RU from './hotel-rules.js';
 const clip = (s, n) => String(s == null ? '' : s).trim().slice(0, n);
 export const isDay = d => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && !isNaN(Date.parse(d + 'T00:00:00Z'));
 const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -58,11 +59,14 @@ const seasonHits = (s, type, d) => s.from <= d && d <= s.to && (!s.types || !s.t
 /* The price of one night before discounts: the plan's rate in cents. `explicit` is true when it was typed in the ARI grid. */
 export function nightBase(core, c, cx, type, d, planId) {
   const S = c.selling, plan = S.plans.find(p => p.id === planId) || S.plans[0], typed = rowAt(cx, type, d, plan.id) || rowAt(cx, type, d, '*');
-  if (typed && typed.rate != null) return { v: clamp(typed.rate, plan), explicit: true, seasons: [] };
+  const gr = v => { const g = RU.guardRange(c, type, d); if (g.floor && v < g.floor) v = g.floor; if (g.ceil && v > g.ceil) v = g.ceil; return v; };   // Setup > Price Limits
+  if (typed && typed.rate != null) return { v: gr(clamp(typed.rate, plan)), explicit: true, seasons: [] };
   let v = core.rateFor(c, type, d); const hit = [];
   for (const s of S.seasons) if (seasonHits(s, type, d)) { v = s.mode === 'amt' ? v + s.value : v * (1 + s.value / 100); hit.push(s.name); }
   v = v * (1 + (plan.adj || 0) / 100);
-  return { v: clamp(Math.round(v), plan), explicit: false, seasons: hit };
+  const P = ((c.rules || {}).pricing || {});
+  if ((P.hurdles || []).length && cx.act) { const h = RU.hurdleAdd(c, RU.occOn(c, cx.act, cx.blks || [], d)); if (h.add > 0) { v = v * (1 + h.add / 100); hit.push('Busy-night price +' + h.add + '%'); } if (h.min && h.add > 0 && v < h.min) v = h.min; }
+  return { v: gr(clamp(Math.round(v), plan)), explicit: false, seasons: hit };
 }
 const markupOf = (c, channel) => channel === 'web' ? (c.selling.webMarkup || 0) : ((channelOf(c, channel) || {}).markup || 0);
 export const nightRateFor = (core, c, cx, type, d, planId, channel) => { const b = nightBase(core, c, cx, type, d, planId), plan = c.selling.plans.find(p => p.id === planId) || c.selling.plans[0]; return { ...b, v: clamp(Math.round(b.v * (1 + markupOf(c, channel) / 100)), plan) }; };
@@ -101,6 +105,7 @@ export function offer(core, c, cx, q) {
   const minLeft = Math.min(...left); if (minLeft < 1) reasons.unshift('Sold out for some of those nights.'); else if (minLeft < rooms) reasons.unshift('Only ' + minLeft + (minLeft === 1 ? ' room is' : ' rooms are') + ' left.');
   if (!q.desk) {
     const ra = restrAt(cx, q.type, q.arrive, plan.id), rd = restrAt(cx, q.type, q.depart, plan.id), min = Math.max(ra.minstay || 0, plan.minStay || 0);
+    const hmin = ((c.rules || {}).stay || {}).minStay || 0; if (hmin && nts < hmin) reasons.push('This hotel\'s shortest stay is ' + hmin + ' nights.');
     if (min && nts < min) reasons.push('The minimum stay is ' + min + ' nights.'); if (ra.maxstay && nts > ra.maxstay) reasons.push('The maximum stay is ' + ra.maxstay + ' nights.');
     if (ra.cta) reasons.push('Arrivals are not accepted on ' + q.arrive + '.'); if (rd.ctd) reasons.push('Departures are not accepted on ' + q.depart + '.');
     if (S.maxNights && nts > S.maxNights && channel === 'web') reasons.push('Stays are limited to ' + S.maxNights + ' nights online. Please call the hotel.');
@@ -119,8 +124,9 @@ export function offer(core, c, cx, q) {
   // taxes: the same way the folio posts them (each tax rounded on each night's room charge)
   const rm = c.codes.find(k => k.code === 'RM') || { tax: [] }, taxes = {};
   for (const n of per) { n.tax = 0; for (const tc of rm.tax || []) { const t = c.taxes.find(x => x.code === tc); const a = t ? Math.round(n.rate * t.pct / 100) : 0; if (a) { n.tax += a; (taxes[t.code] = taxes[t.code] || { code: t.code, name: t.name, pct: t.pct, amount: 0 }).amount += a * rooms; } } }
+  const xpOne = RU.extraPerson(c, { type: q.type, adults: Math.ceil((q.adults || 1) / rooms), children: Math.ceil((q.children || 0) / rooms), childAges: q.childAges }), extra = xpOne.total * nts * rooms;
   const room = per.reduce((s, n) => s + n.rate, 0) * rooms, tax = per.reduce((s, n) => s + n.tax, 0) * rooms, base = per.reduce((s, n) => s + n.base, 0) * rooms;
-  return { ok: !reasons.length, reasons, type: q.type, plan: plan.id, planName: plan.name, refundable: plan.refundable !== false, nights: per, nightCount: nts, rooms, roomsLeft: minLeft, room, tax, total: room + tax, perRoomTotal: (room + tax) / rooms,
+  return { ok: !reasons.length, reasons, type: q.type, plan: plan.id, planName: plan.name, refundable: plan.refundable !== false, nights: per, nightCount: nts, rooms, roomsLeft: minLeft, room, extra, extraText: xpOne.text, tax, total: room + extra + tax, perRoomTotal: (room + extra + tax) / rooms,
     taxes: Object.values(taxes), base, discount: Math.max(0, base - room), los: los && !explicit ? los.pct : 0, promo: promo ? promo.code : '', promoOff: promoOff * rooms, promoError, avgNight: Math.round(per.reduce((s, n) => s + n.rate, 0) / nts) };
 }
 

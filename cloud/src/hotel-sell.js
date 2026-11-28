@@ -6,6 +6,7 @@ import { Buffer } from 'node:buffer';
 import { sellCfg, typeInfoOf, grid, ctxFor, nightBase, addDays, nightsBetween, isDay, dowOf, BAR } from './hotel-ari.js';
 import { channelsPublic, chSave, preview, parsePreview, pushAri, pullReservations, feeds, feedSave, feedDelete, syncAllFeeds, icalTokens, icalRegenerate, conflicts, touchAri, touchAll, ADAPTERS } from './hotel-channels.js';
 import { acceptRequest, declineRequest, requestList } from './hotel-book.js';
+import { logConfigDiff } from './hotel-rules.js';
 
 const now = () => Date.now();
 const clip = (s, n) => String(s == null ? '' : s).trim().slice(0, n);
@@ -41,8 +42,10 @@ export function roomTotal(core, r) { let t = 0; for (let d = r.arrive; d < r.dep
 /* What a cancellation or no show costs under the hotel's policies (cents of room charge; tax is added when it is posted). */
 export function feeAmount(core, c, r, kind, nowMs) {
   const p = c.policies || {}; if (!['reserved'].includes(r.status) && kind === 'cancel') return 0;
-  if (kind === 'cancel') { const free = p.cancelHours == null ? 24 : p.cancelHours; if (hoursUntil(core, c, r, nowMs) >= free) return 0; }
+  if (kind === 'cancel') { const T = ((c.rules || {}).cancel || {}).tiers || [], free = T.length ? Math.max(...T.map(x => x.hours)) : (p.cancelHours == null ? 24 : p.cancelHours); if (hoursUntil(core, c, r, nowMs) > free || (!T.length && hoursUntil(core, c, r, nowMs) >= free)) return 0; }
   if (r.refundable === false) return roomTotal(core, r);   // a non-refundable rate keeps the whole stay
+  if (kind === 'cancel') { const T = ((c.rules || {}).cancel || {}).tiers || []; if (T.length) {   // Setup > Cancellation Tiers: the tightest tier that covers the time left
+    const h = hoursUntil(core, c, r, nowMs), x = T.find(y => h <= y.hours); if (!x) return 0; return x.kind === 'night' ? core.nightRate(r, r.arrive) : x.kind === 'pct' ? Math.round(roomTotal(core, r) * x.value / 100) : x.kind === 'stay' ? roomTotal(core, r) : 0; } }
   const t = kind === 'noshow' ? p.noShowFeeType : p.cancelFeeType, v = kind === 'noshow' ? p.noShowFeeValue : p.cancelFeeValue;
   if (!t || t === 'none') return 0; if (t === 'night') return core.nightRate(r, r.arrive); if (t === 'pct') return Math.round(roomTotal(core, r) * v / 100); return v;
 }
@@ -174,7 +177,7 @@ export function op(core, name, a, me, c, P) {
   const ok = x => ({ status: 200, json: { ok: true, ...(x || {}) } });
   switch (name) {
     case 'sellSave': {
-      P.mgr(); const S = c.selling;
+      P.mgr(); const S = c.selling, before = JSON.parse(JSON.stringify({ s: S, t: c.typeInfo || {} }));
       if ('online' in a) c.selling = { ...S, ...cleanOnline(c, a.online, S) };
       if ('seasons' in a) c.selling.seasons = cleanSeasons(c, a.seasons);
       if ('plans' in a) c.selling.plans = cleanPlans(a.plans);
@@ -183,7 +186,7 @@ export function op(core, name, a, me, c, P) {
       if ('agents' in a) c.selling.agents = cleanAgents(a.agents);
       if ('dayUse' in a) c.selling.dayUse = cleanDayUse(a.dayUse);
       if ('typeInfo' in a) c.typeInfo = cleanTypeInfo(core, c, a.typeInfo);
-      core.setKv('config', c); core.log(me.username, 'online selling settings changed'); if (['seasons', 'plans', 'typeInfo', 'online'].some(k => k in a)) afterConfig(core, c); return ok();
+      core.setKv('config', c); core.log(me.username, 'online selling settings changed'); logConfigDiff(core, me, before.s, c.selling, 'Online selling', new Set()); logConfigDiff(core, me, before.t, c.typeInfo || {}, 'Room type details', new Set()); if (['seasons', 'plans', 'typeInfo', 'online'].some(k => k in a)) afterConfig(core, c); return ok();
     }
     case 'mediaSave': { P.mgr(); return ok({ id: saveMedia(core, a) }); }
     case 'mediaDelete': {

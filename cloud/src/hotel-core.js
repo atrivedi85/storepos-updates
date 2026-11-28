@@ -6,6 +6,9 @@
 import * as nc from 'node:crypto';
 import * as SELL from './hotel-sell.js';
 import { touchAri } from './hotel-channels.js';
+import * as RU from './hotel-rules.js';
+import { offer as ariOffer, ctxFor as ariCtx } from './hotel-ari.js';
+import * as RW from './hotel-rulesrun.js';
 
 const now = () => Date.now();
 const sha = s => nc.createHash('sha256').update(s).digest('hex');
@@ -21,11 +24,15 @@ const CODE_TYPES = ['ROOM', 'MISC', 'CASH', 'CRED', 'AREC', 'GFTCRD', 'ADMIN'];
 const t12 = t => { const m = /^(\d{1,2}):(\d{2})$/.exec(String(t || '')); if (!m) return String(t || ''); const h = +m[1]; return ((h % 12) || 12) + ':' + m[2] + ' ' + (h < 12 ? 'AM' : 'PM'); };
 const usd = v => '$' + (v / 100).toFixed(2);
 const cityLine = c => [c.city, [c.state, c.zip].filter(Boolean).join(' ')].filter(Boolean).join(', ');
+const tierText = c => {   // the sliding cancellation fee (Setup > Cancellation Tiers) as sentences
+  const T = ((c.rules || {}).cancel || {}).tiers || []; if (!T.length) return ''; const w = x => x.kind === 'night' ? 'one night is charged' : x.kind === 'pct' ? x.value + '% of the stay is charged' : x.kind === 'stay' ? 'the whole stay is charged' : 'there is no charge';
+  return 'Cancel more than ' + Math.max(...T.map(x => x.hours)) + ' hours before arrival and there is no charge. ' + T.map(x => 'Within ' + x.hours + ' hours of arrival, ' + w(x) + '.').join(' ');
+};
 export const defaultCancelText = h => 'Please cancel at least ' + h + ' hours before your arrival to avoid a charge for the first night.';
 /* The hotel's policies as plain sentences (only the ones that are filled in). */
 export function policyLines(c) {
   const p = c.policies; if (!p) return [];
-  const L = [(p.cancelText || defaultCancelText(p.cancelHours))]; if (p.deposit > 0) L.push('A deposit of ' + usd(p.deposit) + ' is taken when you book.'); if (p.hold > 0) L.push('A card hold of ' + usd(p.hold) + ' per stay is placed for incidentals.');
+  const L = [(p.cancelText || tierText(c) || defaultCancelText(p.cancelHours))]; const dl = RW.depositLine(c); if (dl) L.push(dl); if (p.deposit > 0) L.push('A deposit of ' + usd(p.deposit) + ' is taken when you book.'); if (p.hold > 0) L.push('A card hold of ' + usd(p.hold) + ' per stay is placed for incidentals.');
   L.push(p.pets === 'yes' ? 'Pets are allowed' + (p.petFee > 0 ? ' for a fee of ' + usd(p.petFee) + ' per night.' : '.') : 'Pets are not allowed.'); if (p.smokingFee > 0) L.push('A smoking fee of ' + usd(p.smokingFee) + ' applies to a room that was smoked in.'); if (p.other) L.push(p.other); return L;
 }
 
@@ -58,6 +65,7 @@ function defaultRewards() {
     { name: 'Gold', min: 6000, message: 'Gold member. Greet the guest by name and offer a late check-out if we can.', amenity: 'Snack basket' },
     { name: 'Platinum', min: 15000, message: 'Platinum member. Our most loyal guest: offer a room upgrade if one is free.', amenity: 'Fruit and a handwritten note' }] };
 }
+const HK_ROLES = ['hk', 'hks'];   // housekeeping and housekeeping supervisor: the housekeeping screen only (the supervisor may also mark rooms Ready)
 const NUMKEYS = [['perNight', 'Points per night'], ['perDollar', 'Points per dollar'], ['pointValue', 'Point value (cents)'], ['minRedeem', 'Minimum points to redeem']];
 /* Housekeeping defaults: cleaning schedules (F = full, L = light, N = none, one letter per day) and work order reasons. */
 const defaultSchedules = () => [{ id: 'trad', name: 'Traditional', days: ['F', 'F', 'F', 'F', 'F', 'F', 'F'] }];
@@ -93,9 +101,18 @@ export class HotelCore {
       'CREATE TABLE IF NOT EXISTS chq(id INTEGER PRIMARY KEY AUTOINCREMENT, channel TEXT, type TEXT, start TEXT, end TEXT, at INTEGER)',
       'CREATE TABLE IF NOT EXISTS chlog(id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, channel TEXT, kind TEXT, ok INTEGER, msg TEXT)',
       'CREATE TABLE IF NOT EXISTS media(id TEXT PRIMARY KEY, mime TEXT, data TEXT, at INTEGER)',
-      'CREATE TABLE IF NOT EXISTS breq(id INTEGER PRIMARY KEY AUTOINCREMENT, status TEXT, created INTEGER, data TEXT NOT NULL)']) this.sql.exec(q);
+      'CREATE TABLE IF NOT EXISTS breq(id INTEGER PRIMARY KEY AUTOINCREMENT, status TEXT, created INTEGER, data TEXT NOT NULL)',
+      // rules and settings (Nov 2026): who changed which setting, and a log of room status changes (for the housekeeping reports)
+      'CREATE TABLE IF NOT EXISTS setlog(id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, user TEXT, role TEXT, area TEXT, key TEXT, old TEXT, new TEXT, bdate TEXT)',
+      'CREATE TABLE IF NOT EXISTS hklog(id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, bdate TEXT, room TEXT, from_c TEXT, to_c TEXT, user TEXT, kind TEXT)']) this.sql.exec(q);
+    // columns added later (a hotel that already exists keeps its data; the new columns start empty)
+    const addCol = (t, d) => { try { if (!this.rows('PRAGMA table_info(' + t + ')').some(x => x.name === d.split(' ')[0])) this.sql.exec('ALTER TABLE ' + t + ' ADD COLUMN ' + d); } catch (e) { /* already there */ } };
+    for (const d of ['par TEXT', 'rsn TEXT', 'appr TEXT', 'voided INTEGER']) addCol('lines', d);
+    for (const d of ['prio TEXT', 'due_at INTEGER', 'kind TEXT']) addCol('work_orders', d);
     this.clock = () => Date.now();   // tests may replace this to pretend it is another time
   }
+  // The 15-minute timer's work for this hotel (see hotel-rulesrun.js). `ms` is a pretend time for tests.
+  cronTick(hotel, ms) { return RW.cronTick(this, hotel, ms); }
   rows(q, ...p) { return this.sql.exec(q, ...p).toArray(); }
   one(q, ...p) { const r = this.rows(q, ...p); return r.length ? r[0] : null; }
   kv(k, d) { const r = this.one('SELECT v FROM kv WHERE k=?', k); return r ? JSON.parse(r.v) : d; }
@@ -103,7 +120,7 @@ export class HotelCore {
   cfg() { const c = this.kv('config', null) || starterConfig(); c.packages = c.packages || []; c.rateRules = c.rateRules || []; c.rewards = { ...defaultRewards(), ...(c.rewards || {}) };
     if (!Array.isArray(c.cleanSchedules) || !c.cleanSchedules.length) c.cleanSchedules = defaultSchedules();
     if (!Array.isArray(c.woReasons)) c.woReasons = defaultReasons();
-    SELL.fillConfig(c);
+    SELL.fillConfig(c); RU.fillRules(c);
     for (const r of c.rooms || []) if (!c.cleanSchedules.some(x => x.id === r.sched)) r.sched = c.cleanSchedules[0].id;   // a room with no schedule uses the first one
     return c; }
   log(user, line) { this.sql.exec('INSERT INTO log(at,user,line) VALUES(?,?,?)', now(), user || '', String(line).slice(0, 300)); this.sql.exec('DELETE FROM log WHERE id < (SELECT MAX(id) - 20000 FROM log)'); }
@@ -222,6 +239,7 @@ export class HotelCore {
   }
   // Throws 428 when the guest is listed and the desk has not said "continue anyway" (dnrOk). Returns true when the warning was accepted.
   dnrCheck(r, a) {
+    if (this.cfg().rules.modules.dnr === false) return false;
     const e = this.dnrMatch(r); if (!e) return false; if (a && a.dnrOk) return true;
     const d = e.bdate || new Date(e.at).toISOString().slice(0, 10), [y, m, dd] = d.split('-').map(Number), who = e.last ? (e.last + (e.first ? ', ' + e.first : '')).toUpperCase() : 'GUEST ID ' + e.guestId;
     throw err(428, 'DO NOT RENT: ' + who + '. Reason: ' + e.reason + '. Added by ' + e.by + ' on ' + m + '/' + dd + '/' + y + '. Continue anyway?');
@@ -245,7 +263,7 @@ export class HotelCore {
   holds() { return this.rows('SELECT * FROM holds'); }
   // Rooms of a type left to sell on ONE night: rooms (+ the overbooking allowance) minus bookings, out-of-order rooms, rooms held by a calendar link, and group blocks.
   nightAvail(c, type, d, act, blks, grps, holds, exceptId, forGroup) {
-    const rooms = c.rooms.filter(r => r.type === type).map(r => r.no), allow = ((c.typeInfo || {})[type] || {}).overbook || 0;
+    const rooms = c.rooms.filter(r => r.type === type).map(r => r.no), allow = RW.overAllow(c, type, rooms.length);
     const sold = act.filter(r => r.id !== exceptId && r.type === type && !r.dayUse && r.arrive <= d && d < r.depart).length;
     const ooo = rooms.filter(no => blks.some(b => b.room === no && b.start <= d && d <= b.end) || (holds.some(h => h.room === no && h.start <= d && d < h.end) && !act.some(r => r.id !== exceptId && r.room === no && !r.dayUse && r.arrive <= d && d < r.depart))).length;
     const held = holds.filter(h => !h.room && h.type === type && h.start <= d && d < h.end).length;
@@ -254,7 +272,7 @@ export class HotelCore {
   // Rooms of a type left to sell for every night of a stay (the lowest night counts).
   availOfType(c, type, from, to, exceptId, act, blks, forGroup) {
     act = act || this.activeRes(); blks = blks || this.blocks(); const grps = this.groups(), holds = this.holds();
-    let min = c.rooms.filter(r => r.type === type).length + (((c.typeInfo || {})[type] || {}).overbook || 0);
+    let min = c.rooms.filter(r => r.type === type).length + RW.overAllow(c, type, c.rooms.filter(r => r.type === type).length);
     for (let d = from; d < to; d = addDays(d, 1)) min = Math.min(min, this.nightAvail(c, type, d, act, blks, grps, holds, exceptId, forGroup));
     return min;
   }
@@ -277,7 +295,12 @@ export class HotelCore {
     for (const [k, n] of [['first', 60], ['last', 60], ['addr1', 100], ['addr2', 100], ['city', 60], ['state', 30], ['zip', 15], ['country', 40], ['phone', 30], ['email', 100], ['guestId', 40], ['vehicle', 40],
       ['company', 80], ['notes', 1000], ['requests', 300], ['market', 30], ['source', 30], ['guarantee', 40], ['payType', 10], ['cardType', 10]]) if (k in a) r[k] = clip(a[k], n);
     if ('cardLast4' in a) r.cardLast4 = String(a.cardLast4 || '').replace(/\D/g, '').slice(-4);
-    for (const k of ['vip', 'taxExempt', 'noPost', 'crib', 'rollaway', 'suppressRate']) if (k in a) r[k] = !!a[k];
+    for (const k of ['vip', 'taxExempt', 'noPost', 'crib', 'rollaway', 'suppressRate', 'late']) if (k in a) r[k] = !!a[k];
+    if ('connect' in a) r.connect = !!a.connect;
+    const oldPets = r.pets || 0; if ('pets' in a) r.pets = Math.max(0, Math.min(5, Math.round(Number(a.pets)) || 0));
+    if ('childAges' in a) r.childAges = (Array.isArray(a.childAges) ? a.childAges : String(a.childAges || '').split(/[\s,;]+/)).map(Number).filter(n => Number.isInteger(n) && n >= 0 && n <= 17).slice(0, 10);
+    if ('guestType' in a) { r.guestType = RU.GUEST_TYPES.some(g => g[0] === a.guestType) ? a.guestType : ''; } if ('exemptCert' in a) r.exemptCert = clip(a.exemptCert, 30);
+    const oldRates = !isNew && r.status === 'inhouse' ? RW.rateSnapshot(this, r) : null;
     if (!r.last) throw err(400, 'Type the guest\'s last name.');
     if ('arrive' in a) r.arrive = a.arrive; if ('depart' in a) r.depart = a.depart;
     if ('dayUse' in a && isNew) r.dayUse = !!a.dayUse; if (r.dayUse) { r.depart = r.arrive; if ('dayFrom' in a) r.dayFrom = clip(a.dayFrom, 5); if ('dayTo' in a) r.dayTo = clip(a.dayTo, 5); }
@@ -288,6 +311,7 @@ export class HotelCore {
     if ('type' in a) r.type = a.type; const t = c.types.find(t => t.code === r.type); if (!t) throw err(400, 'Pick a room type.');
     if ('adults' in a) r.adults = Math.max(1, Math.min(20, Number(a.adults) || 1)); if ('children' in a) r.children = Math.max(0, Math.min(20, Number(a.children) || 0));
     r.adults = r.adults || 1; r.children = r.children || 0;
+    RW.checkStay(this, c, me, a, r, isNew, { dates: !isNew && (was.arrive !== r.arrive || was.depart !== r.depart), pets: (r.pets || 0) > oldPets });
     if ('groupId' in a) { r.groupId = Number(a.groupId) || 0; if (r.groupId) { const g = this.group(r.groupId); if (!g || g.status === 'cancelled') throw err(400, 'That group was not found.'); if (r.arrive < g.arrive || r.depart > g.depart) throw err(400, 'The stay must be inside the group\'s dates (' + g.arrive + ' to ' + g.depart + ').'); r.groupName = g.name; if (g.companyId && !('companyId' in a)) a.companyId = g.companyId; } else r.groupName = ''; }
     if ('companyId' in a) { r.companyId = Number(a.companyId) || 0; if (r.companyId) { const co = this.company(r.companyId); if (!co) throw err(400, 'That company was not found.'); r.company = co.name; } else if (was.companyId) r.company = ''; }
     if ('pkg' in a) { r.pkg = clip(a.pkg, 8).toUpperCase(); if (r.pkg && !c.packages.some(x => x.code === r.pkg)) throw err(400, 'That package was not found.'); }
@@ -305,15 +329,19 @@ export class HotelCore {
     else if (a.rateManual === false || isNew || !r.rateManual && (r.rate == null || was.arrive !== r.arrive || was.depart !== r.depart || was.type !== r.type || was.groupId !== (r.groupId || 0) || was.companyId !== (r.companyId || 0))) {
       const g = r.groupId ? this.group(r.groupId) : null, co = r.companyId ? this.company(r.companyId) : null, old = r.rates || {}, rates = {};
       for (let d = r.arrive; d < r.depart; d = addDays(d, 1)) rates[d] = r.status === 'inhouse' && d < c.bdate && old[d] != null ? old[d] : g && g.rates && g.rates[r.type] > 0 ? g.rates[r.type] : co && co.rate > 0 ? co.rate : this.rateFor(c, r.type, d);
-      r.rates = rates; r.rateManual = false; r.rate = rates[r.arrive > c.bdate || rates[c.bdate] == null ? r.arrive : c.bdate];
+      r.rates = rates; r.rateManual = false; RW.priceNights(this, c, r, !!(g && g.rates && g.rates[r.type] > 0) || !!(co && co.rate > 0)); r.rate = r.rates[r.arrive > c.bdate || r.rates[c.bdate] == null ? r.arrive : c.bdate];
     }
     if (r.rate == null) r.rate = t.rate; if (r.rate < 0) throw err(400, 'The rate cannot be negative.');
     if ('memberId' in a) this.linkMember(r, Number(a.memberId) || 0, me, c);
+    RW.rateGuard(this, c, me, a, r, isNew);
     const dnrSeen = isNew && this.dnrCheck(r, a);
     if (isNew) { r.id = (this.one('SELECT COALESCE(MAX(id),0) n FROM res').n) + 1; r.conf = String(c.nextConf++); this.setKv('config', c); }
     const after = JSON.stringify([r.arrive, r.depart, r.type, r.room, r.rate]);
     if (isNew) { r.history.push({ at: now(), by: me.username, what: 'Created' }); if (dnrSeen) r.history.push({ at: now(), by: me.username, what: 'Do Not Rent warning accepted' }); } else if (before !== after) r.history.push({ at: now(), by: me.username, what: 'Changed stay: ' + before + ' → ' + after });
     r.history = r.history.slice(-60);
+    if (isNew) RW.captureBooked(this, r);
+    { const dd = RW.depositDue(this, c, r); if (dd > 0) r.depositDue = dd; else delete r.depositDue; }
+    if (oldRates) RW.rateChangeFix(this, c, me, a, r, oldRates);
     this.putRes(r); this.log(me.username, (isNew ? 'new reservation ' : 'changed reservation ') + r.conf);
     return r;
   }
@@ -324,7 +352,7 @@ export class HotelCore {
     this.putRes(r); this.log(me.username, 'cancel ' + r.conf); return fee;
   }
   roomState() { return this.kv('roomstate', {}); }
-  setCond(rooms, patch) { const s = this.roomState(); for (const no of rooms) s[no] = { cond: 'R', ...(s[no] || {}), ...patch }; this.setKv('roomstate', s); }
+  setCond(rooms, patch) { const s = this.roomState(), t = this.clock(); if (patch.cond && !patch.stamp) patch = { ...patch, [{ R: 'readyAt', C: 'cleanAt', D: 'dirtyAt' }[patch.cond]]: t }; for (const no of rooms) s[no] = { cond: 'R', ...(s[no] || {}), ...patch }; this.setKv('roomstate', s); }
   checkIn(r, me, c, a) {
     if (r.status !== 'reserved') throw err(400, 'This reservation is ' + r.status + '.');
     const dnrSeen = !a.dnrDone && this.dnrCheck(r, a);
@@ -335,10 +363,13 @@ export class HotelCore {
     if (other) throw err(409, 'Room ' + r.room + ' still has ' + other.last + ', ' + other.first + ' checked in.');
     const p = this.roomProblem(c, r.room, c.bdate, r.dayUse ? addDays(c.bdate, 1) : r.depart, r.id); if (p) throw err(409, p);
     const cond = (this.roomState()[r.room] || {}).cond || 'R';
-    if (cond === 'D' && !a.dirtyOk) throw err(412, 'Room ' + r.room + ' is dirty. Check in anyway?');
+    if (cond === 'D' && !a.dirtyOk) throw err(412, 'Room ' + r.room + ' is dirty. Check in anyway?'); 
+    if (cond === 'C' && c.rules.hkrules.inspect && !me.internal) RW.guard(this, c, me, a, 'inspect', 'Room ' + r.room + ' was cleaned but nobody has checked it yet. Check in anyway?');
+    RW.checkInRules(this, c, me, a, r); if (cond === 'D') RW.caseNote(this, c, me, r.room);
     if (dnrSeen) r.history.push({ at: now(), by: me.username, what: 'Do Not Rent warning accepted' });
     r.status = 'inhouse'; r.ciAt = now(); r.ciBy = me.username; r.history.push({ at: now(), by: me.username, what: 'Checked in to ' + r.room });
     if (r.dayUse) this.postCharge(r, c, 'RM', r.rate, 'Day use ' + (r.dayFrom || '') + (r.dayTo ? ' to ' + r.dayTo : ''), me.username);   // a day-use stay is one charge, posted at check-in
+    RW.afterCheckIn(this, c, me, a, r);
     if (a.amenityGiven) { const m = r.memberId && this.member(r.memberId), am = m ? this.tierOf(c.rewards, m.earned).amenity : ''; r.amenityGiven = true; r.history.push({ at: now(), by: me.username, what: 'Welcome amenity given' + (am ? ': ' + am : '') }); }
     this.putRes(r); this.log(me.username, 'check in ' + r.conf + ' room ' + r.room); return r;
   }
@@ -354,30 +385,32 @@ export class HotelCore {
   }
 
   /* ---------- folio ---------- */
-  addLine(resId, c, code, amount, comment, user, descr) {
-    const k = c.codes.find(x => x.code === code) || c.taxes.find(x => x.code === code);
-    this.sql.exec('INSERT INTO lines(res,bdate,at,code,descr,comment,amount,user) VALUES(?,?,?,?,?,?,?,?)', resId, c.bdate, now(), code, descr || (k ? k.name : code), clip(comment, 200), amount, user);
+  // meta (optional): { par: the code a tax line belongs to, rsn: the reason picked, appr: who approved it }
+  addLine(resId, c, code, amount, comment, user, descr, meta) {
+    const k = c.codes.find(x => x.code === code) || c.taxes.find(x => x.code === code), m = meta || {};
+    this.sql.exec('INSERT INTO lines(res,bdate,at,code,descr,comment,amount,user,par,rsn,appr) VALUES(?,?,?,?,?,?,?,?,?,?,?)', resId, c.bdate, now(), code, descr || (k ? k.name : code), clip(comment, 200), amount, user, m.par || '', clip(m.rsn, 60), clip(m.appr, 60));
   }
-  postCharge(r, c, code, amount, comment, user) {   // a charge (or a negative adjustment) plus its taxes
+  postCharge(r, c, code, amount, comment, user, meta) {   // a charge (or a negative adjustment) plus its taxes
     const k = c.codes.find(x => x.code === code); if (!k) throw err(400, 'Pick what to post.');
-    this.addLine(r.id, c, code, amount, comment, user);
-    if (!r.taxExempt) for (const tc of k.tax || []) { const t = c.taxes.find(x => x.code === tc); const amt = t ? Math.round(amount * t.pct / 100) : 0; if (amt) this.addLine(r.id, c, t.code, amt, '', user); }
+    this.addLine(r.id, c, code, amount, comment, user, '', meta);
+    for (const tc of k.tax || []) { const t = c.taxes.find(x => x.code === tc); if (!t || RW.taxExempt(this, c, r, t)) continue; const amt = Math.round(amount * t.pct / 100); if (amt) this.addLine(r.id, c, t.code, amt, '', user, '', { par: code }); }
   }
   post(a, me, c) {
     const r = this.getRes(a.res); const k = c.codes.find(x => x.code === a.code); if (!k) throw err(400, 'Pick what to post.');
     if (k.code === 'RW') return this.redeem(a, me, c, r, k);
-    const amt = cents(a.amount); if (!(amt > 0)) throw err(400, 'Type an amount above zero.'); if (amt > 5000000) throw err(400, 'That amount is too large.');
+    const amt = a.currency && a.amount == null ? 1 : cents(a.amount); if (!(amt > 0)) throw err(400, 'Type an amount above zero.'); if (amt > 5000000) throw err(400, 'That amount is too large.');
     const pay = PAY_TYPES.includes(k.type) || k.type === 'ADMIN', boss = ['owner', 'manager'].includes(me.role);
     if (r.status === 'cancelled' || r.status === 'noshow') { if (!pay && !['NS', 'CXL'].includes(k.code)) throw err(400, 'Only a no-show or cancellation charge, or a payment, can be posted here.'); }
     if (a.kind === 'payment' && c.requireShift && !boss && !this.openShift(me)) throw err(400, 'Open your cashier shift first (the Shift button at the top).');
     if (a.kind === 'payment' && k.type === 'AREC') {   // direct bill: the amount moves from the guest's folio to the company's account
       const co = r.companyId ? this.company(r.companyId) : null; if (!co || !co.directBill || co.inactive) throw err(400, 'Direct bill needs a company with a direct-bill account on this reservation. Pick the company in the reservation first.');
-      if (co.limit > 0 && this.arBalance(co.id) + amt > co.limit && !boss) throw err(409, co.name + ' would go over its credit limit of ' + (co.limit / 100).toFixed(2) + '. A manager can post it.');
+      RW.creditCheck(this, c, me, a, co, amt); { const cap = RW.corpLimit(this, c, r, co); if (amt > cap) throw err(400, co.name + ' pays ' + ((co.pays || c.rules.billing.corpBilling) === 'room' ? 'room and tax only' : 'room, other charges and tax (no cash advances)') + '. At most ' + usd(cap) + ' can be billed to it.'); }
       this.sql.exec('INSERT INTO ar(company,res,bdate,at,kind,descr,amount,user) VALUES(?,?,?,?,?,?,?,?)', co.id, r.id, c.bdate, now(), 'invoice', (r.last + ', ' + r.first).toUpperCase() + ' · conf ' + r.conf + ' · ' + r.arrive + ' to ' + r.depart, amt, me.username);
     }
-    if (a.kind === 'payment') { if (!pay) throw err(400, 'That is not a payment type.'); const refund = !!a.refund || k.code === 'GR' || k.code === 'PO'; this.addLine(r.id, c, k.code, refund ? amt : -amt, (a.last4 ? '…' + String(a.last4).replace(/\D/g, '').slice(-4) + ' ' : '') + clip(a.comment, 150), me.username, refund && k.code !== 'GR' && k.code !== 'PO' ? k.name + ' refund' : ''); }
-    else if (a.kind === 'adjust') { if (pay) throw err(400, 'Pick the charge to adjust.'); if (!boss && amt > 20000) throw err(403, 'An adjustment above $200 needs a manager.'); if (!clip(a.comment, 150)) throw err(400, 'Type the reason for the adjustment.'); this.postCharge(r, c, k.code, -amt, 'ADJ: ' + clip(a.comment, 150), me.username); }
-    else { if (pay) throw err(400, 'Use Post Payment for payments.'); this.postCharge(r, c, k.code, amt, a.comment, me.username); }
+    const mrule = (kind, refund) => RW.moneyRules(this, c, me, a, k, amt, kind, pay, refund);
+    if (a.kind === 'payment') { if (!pay) throw err(400, 'That is not a payment type.'); const refund = !!a.refund || k.code === 'GR' || k.code === 'PO', m = mrule('payment', refund); this.addLine(r.id, c, k.code, refund ? m.amt : -m.amt, (a.last4 ? '…' + String(a.last4).replace(/\D/g, '').slice(-4) + ' ' : '') + m.comment, me.username, refund && k.code !== 'GR' && k.code !== 'PO' ? k.name + ' refund' : '', m.meta); if (m.fxMargin) { if (RW.ensureCodes(c)) this.setKv('config', c); this.postCharge(r, c, 'FXA', m.fxMargin, 'Currency margin on ' + m.comment, me.username); } }
+    else if (a.kind === 'adjust') { if (pay) throw err(400, 'Pick the charge to adjust.'); const m = mrule('adjust'); this.postCharge(r, c, k.code, -m.amt, 'ADJ: ' + m.comment, me.username, m.meta); }
+    else { if (pay) throw err(400, 'Use Post Payment for payments.'); const m = mrule('charge'); this.postCharge(r, c, k.code, m.amt, m.comment, me.username, m.meta); }
     this.log(me.username, 'post ' + a.kind + ' ' + k.code + ' ' + amt + ' on ' + r.conf);
     return { balance: this.balance(r.id) };
   }
@@ -398,11 +431,11 @@ export class HotelCore {
     const bal = {}; for (const x of this.rows("SELECT res, SUM(amount) n FROM lines WHERE res IN (SELECT id FROM res WHERE status IN ('reserved','inhouse') OR depart>=?) GROUP BY res", addDays(c.bdate || '2000-01-01', -3))) bal[x.res] = x.n;
     const slim = r => { const { history, ...x } = r; return x; };
     const arBal = {}; for (const x of this.rows('SELECT company, SUM(amount) n FROM ar GROUP BY company')) arBal[x.company] = x.n;
-    const hk = me.role === 'hk', rwShow = !hk && c.rewards.enabled;
-    return { rewards: c.rewards, ...(rwShow ? { members: this.members().slice(-2000).map(m => this.slimMember(m, c.rewards)) } : { members: [] }), me: { email: me.email, name: me.name, role: me.role, master: !!me.master }, companies: hk ? [] : this.companies(), arBal: hk ? {} : arBal, groups: hk ? [] : this.groups().filter(g => g.depart >= addDays(c.bdate || '2000-01-01', -3)), shift: hk ? null : this.openShift({ username: clip(me.name || me.email, 60) }), config: c, roomstate: this.roomState(), res: act.concat(recent).map(slim), blocks: blks, bal, workorders: this.woList(), ...(hk ? {} : { dnr: this.dnrList() }), stats: c.bdate ? this.stats(c, act, blks) : null, at: now() };
+    const hk = HK_ROLES.includes(me.role), rwShow = !hk && c.rewards.enabled;
+    return { rewards: c.rewards, ...(rwShow ? { members: this.members().slice(-2000).map(m => this.slimMember(m, c.rewards)) } : { members: [] }), me: { email: me.email, name: me.name, role: me.role, master: !!me.master, title: me.title || '', hotels: me.hotels || [] }, auditHeld: this.kv("auditHeld", null), rulesMeta: RU.META(), companies: hk ? [] : this.companies(), arBal: hk ? {} : arBal, groups: hk ? [] : this.groups().filter(g => g.depart >= addDays(c.bdate || '2000-01-01', -3)), shift: hk ? null : this.openShift({ username: clip(me.name || me.email, 60) }), config: c, roomstate: this.roomState(), res: act.concat(recent).map(slim), blocks: blks, bal, workorders: this.woList(), ...(hk ? {} : { dnr: this.dnrList() }), stats: c.bdate ? this.stats(c, act, blks) : null, at: now() };
   }
   /* ---------- work orders ---------- */
-  woRow(x) { return { id: x.id, room: x.room, reason: x.reason, notes: x.notes, status: x.status, createdAt: x.created_at, createdBy: x.created_by, bdate: x.created_bdate, doneAt: x.done_at, doneBy: x.done_by, blockId: x.ooo_block_id }; }
+  woRow(x) { return { id: x.id, room: x.room, reason: x.reason, notes: x.notes, status: x.status, createdAt: x.created_at, createdBy: x.created_by, bdate: x.created_bdate, doneAt: x.done_at, doneBy: x.done_by, blockId: x.ooo_block_id, prio: x.prio || 'medium', kind: x.kind || 'task', dueAt: x.due_at || 0, late: x.status === 'open' ? !!x.due_at && x.due_at < this.clock() : !!x.due_at && !!x.done_at && x.done_at > x.due_at }; }
   // every open work order, and the 300 most recently closed
   woList() { return this.rows("SELECT * FROM work_orders WHERE status='open' ORDER BY id DESC").concat(this.rows("SELECT * FROM work_orders WHERE status='done' ORDER BY done_at DESC, id DESC LIMIT 300")).map(x => this.woRow(x)); }
   // Takes a room out of order for the dates; refused when a guest or reservation is in it. Returns the new block's id.
@@ -447,35 +480,50 @@ export class HotelCore {
     const act = this.activeRes(), blks = this.blocks(), all = this.rows('SELECT data FROM res').map(x => JSON.parse(x.data)), rs = this.roomState();
     const used = {}, lastOut = {}; for (const r of all) if (r.room && (r.status === 'out' || r.status === 'inhouse')) { used[r.room] = (used[r.room] || 0) + 1; if (r.depart > (lastOut[r.room] || '')) lastOut[r.room] = r.depart; }
     const taken = act.filter(r => r.room).map(r => ({ room: r.room, arrive: r.arrive, depart: r.depart })), RANK = { R: 0, C: 1, D: 2 }, plan = [];
-    const todo = act.filter(r => r.status === 'reserved' && !r.room && r.arrive === date).sort((a, b) => a.id - b.id);
+    const todo = act.filter(r => r.status === 'reserved' && !r.room && r.arrive === date).sort((a, b) => a.id - b.id), prefer = {};
     for (const r of todo) {
-      const cands = c.rooms.filter(rm => rm.type === r.type && !taken.some(t => t.room === rm.no && t.arrive < r.depart && r.arrive < t.depart) && !blks.some(b => b.room === rm.no && b.start < r.depart && r.arrive <= b.end))
-          .sort((a, b) => ((a.rentLast ? 1 : 0) - (b.rentLast ? 1 : 0)) || (RANK[(rs[a.no] || {}).cond || 'R'] - RANK[(rs[b.no] || {}).cond || 'R']) || ((used[a.no] || 0) - (used[b.no] || 0)) || (lastOut[a.no] || '').localeCompare(lastOut[b.no] || '') || (a.no < b.no ? -1 : a.no > b.no ? 1 : 0));
+      const free = rm => !taken.some(t => t.room === rm.no && t.arrive < r.depart && r.arrive < t.depart) && !blks.some(b => b.room === rm.no && b.start < r.depart && r.arrive <= b.end);
+      const want = r.connect && prefer[r.id] ? c.rooms.find(rm => rm.no === prefer[r.id] && free(rm)) : null;   // the partner of a connecting pair already placed
+      const cands = (want ? [want] : c.rooms.filter(rm => rm.type === r.type && free(rm)))
+          .sort((a, b) => ((r.connect && !want ? (b.connects ? 1 : 0) - (a.connects ? 1 : 0) : 0)) || ((a.rentLast ? 1 : 0) - (b.rentLast ? 1 : 0)) || (RANK[(rs[a.no] || {}).cond || 'R'] - RANK[(rs[b.no] || {}).cond || 'R']) || ((used[a.no] || 0) - (used[b.no] || 0)) || (lastOut[a.no] || '').localeCompare(lastOut[b.no] || '') || (a.no < b.no ? -1 : a.no > b.no ? 1 : 0));
       const name = (r.last + (r.first ? ', ' + r.first : '')), pick = cands[0];
       if (!pick) { plan.push({ id: r.id, name, type: r.type, room: null, reason: 'No ' + r.type + ' room is free for ' + r.arrive + ' to ' + r.depart + '.' }); continue; }
       const cd = ({ R: 'Ready', C: 'Clean', D: 'Dirty' })[(rs[pick.no] || {}).cond || 'R'], n = used[pick.no] || 0;
       taken.push({ room: pick.no, arrive: r.arrive, depart: r.depart }); used[pick.no] = n + 1;
+      if (r.connect && pick.connects) { const mate = todo.find(x => x.id !== r.id && x.connect && !prefer[x.id] && x.last === r.last && x.arrive === r.arrive && !plan.some(y => y.id === x.id)); if (mate) prefer[mate.id] = pick.connects; }
       plan.push({ id: r.id, name, type: r.type, room: pick.no, reason: cd + ', ' + (n ? 'used ' + n + (n === 1 ? ' time' : ' times') : 'not used yet') });
     }
     return plan;
   }
-  nightAudit(me, c) {
-    const d = c.bdate, act = this.activeRes(), out = { date: d, posted: 0, noShows: [], extended: [], revenue: 0 };
-    const snap = this.stats(c, act), grps = {}; for (const g of this.groups()) grps[g.id] = g; out.recurring = 0;
+  // o.override = { by, why } when the audit's checks (Setup > Night Audit Rules) found problems and a manager said to go ahead.
+  nightAudit(me, c, o) {
+    o = o || {}; const d = c.bdate, act = this.activeRes(), out = { date: d, posted: 0, noShows: [], extended: [], revenue: 0, held: [], notCheckedOut: [], extras: 0, recurring: 0 };
+    const A = c.rules.audit, AR = c.rules.arrive, snap = this.stats(c, act), grps = {}; for (const g of this.groups()) grps[g.id] = g;
+    out.variances = RW.rateVariances(this, c, act); out.zeroRate = A.variance > 0 ? act.filter(r => r.status === 'inhouse' && !r.dayUse && !r.noPost && r.depart > d && this.nightRate(r, d) === 0).map(r => r.room + ' ' + r.last) : [];
+    if (o.override) out.override = o.override;
     for (const r of act.filter(r => r.status === 'inhouse')) {
       if (r.dayUse) { r.status = 'out'; r.coAt = now(); r.coBy = 'night audit'; r.history.push({ at: now(), by: 'night audit', what: 'Day use ended' }); this.putRes(r); continue; }
-      if (r.depart <= d) { r.depart = addDays(d, 1); r.history.push({ at: now(), by: 'night audit', what: 'Not checked out: stay extended to ' + r.depart }); out.extended.push(r.room + ' ' + r.last); this.putRes(r); }
+      if (r.depart <= d) {
+        if (!A.extendDueOut) { out.notCheckedOut.push(r.room + ' ' + r.last); r.history.push({ at: now(), by: 'night audit', what: 'Not checked out: no night added' }); this.putRes(r); continue; }
+        r.depart = addDays(d, 1); r.history.push({ at: now(), by: 'night audit', what: 'Not checked out: stay extended to ' + r.depart }); out.extended.push(r.room + ' ' + r.last); this.putRes(r);
+      }
       if (!r.noPost) { const amt = this.nightRate(r, d); this.postCharge(r, c, 'RM', amt, '#' + r.room + ' ' + (r.last + ', ' + r.first).toUpperCase(), 'night audit'); out.posted++; out.revenue += amt; }
       const pk = r.pkg && c.packages.find(x => x.code === r.pkg); if (pk && pk.price > 0) { this.postCharge(r, c, c.codes.some(k => k.code === pk.charge) ? pk.charge : 'MS', pk.price, 'Package: ' + pk.name, 'night audit'); out.packages = (out.packages || 0) + 1; }
       const g = r.groupId && grps[r.groupId] && grps[r.groupId].status !== 'cancelled' ? grps[r.groupId] : null;   // the guest's own recurring charges, then the group's
       for (const x of (r.recur || []).concat(g ? g.recur || [] : [])) if ((!x.from || x.from <= d) && (!x.to || d <= x.to) && c.codes.some(k => k.code === x.code)) { const nm = (c.codes.find(k => k.code === x.code) || {}).name || x.code; this.postCharge(r, c, x.code, x.amount, 'Recurring: ' + (x.comment || nm), 'night audit'); out.recurring++; }
+      if (!r.noPost) out.extras += RW.nightExtras(this, c, r, d, 'night audit');   // extra guests, rollaway, crib, pets
     }
-    for (const r of act.filter(r => r.status === 'reserved' && r.arrive <= d)) { r.status = 'noshow'; r.history.push({ at: now(), by: 'night audit', what: 'No show' }); SELL.chargeFee(this, c, r, 'noshow', 'night audit'); this.putRes(r); out.noShows.push(r.last + ', ' + r.first + ' (' + r.conf + ')'); }
+    for (const r of act.filter(r => r.status === 'reserved' && r.arrive <= d)) {
+      if (AR.noShowTiming === 'nextDay' && r.arrive >= d) continue;   // one more day for a late guest
+      if (AR.holdLate && r.late && r.arrive === d) { r.history.push({ at: now(), by: 'night audit', what: 'Arriving late: kept until the next audit' }); this.putRes(r); out.held.push(r.last + ', ' + r.first + ' (' + r.conf + ')'); continue; }
+      r.status = 'noshow'; r.history.push({ at: now(), by: 'night audit', what: 'No show' }); RW.noShowFee(this, c, r, 'night audit'); this.putRes(r); out.noShows.push(r.last + ', ' + r.first + ' (' + r.conf + ')');
+    }
+    Object.assign(out, RW.auditFlags(this, c, out));
     this.setCond(this.activeRes().filter(r => r.status === 'inhouse').map(r => r.room), { cond: 'D' });
     const tot = this.rows('SELECT code, SUM(amount) n FROM lines WHERE bdate=? GROUP BY code', d);
-    this.sql.exec('INSERT OR REPLACE INTO audits(bdate,data) VALUES(?,?)', d, JSON.stringify({ ...snap, roomRev: out.revenue, adr: out.posted ? Math.round(out.revenue / out.posted) : 0, revpar: snap.total ? Math.round(out.revenue / snap.total) : 0, noShows: out.noShows.length, totals: tot, by: me.username, at: now() }));
+    this.sql.exec('INSERT OR REPLACE INTO audits(bdate,data) VALUES(?,?)', d, JSON.stringify({ ...snap, roomRev: out.revenue, adr: out.posted ? Math.round(out.revenue / out.posted) : 0, revpar: snap.total ? Math.round(out.revenue / snap.total) : 0, noShows: out.noShows.length, totals: tot, by: me.username, at: now(), flags: { highBalances: out.highBalances || [], variances: out.variances, zeroRate: out.zeroRate, unusual: out.unusual || [], notCheckedOut: out.notCheckedOut, held: out.held, override: o.override || null, auto: !!o.auto } }));
     this.sql.exec('DELETE FROM blocks WHERE end<?', d);
-    c.bdate = addDays(d, 1); this.setKv('config', c); this.log(me.username, 'night audit for ' + d); out.newDate = c.bdate; return out;
+    c.bdate = addDays(d, 1); this.setKv('config', c); this.log(me.username, 'night audit for ' + d + (o.override ? ' (went ahead with problems: ' + o.override.why + ')' : '')); out.newDate = c.bdate; return out;
   }
   report(q, c) {
     const from = isDate(q.from) ? q.from : c.bdate, to = isDate(q.to) && q.to >= from ? q.to : from;
@@ -509,7 +557,7 @@ export class HotelCore {
   yearAgo(d) { const y = +d.slice(0, 4) - 1, md = d.slice(5); return (md === '02-29' ? y + '-02-28' : y + '-' + md); }
   // Final Transaction Closeout: per posting code: opening balance (this year, before the date), the day, its adjustments, month to date, year to date.
   closeout2(q, c) {
-    const date = isDate(q.date) ? q.date : isDate(q.from) ? q.from : c.bdate, y0 = date.slice(0, 4) + '-01-01', m0 = date.slice(0, 7) + '-01';
+    const date = isDate(q.date) ? q.date : isDate(q.from) ? q.from : c.bdate, y0 = RW.fyStartOf(c, date), m0 = date.slice(0, 7) + '-01';
     const by = {}; for (const x of this.rows("SELECT code, COUNT(*) cnt, SUM(CASE WHEN bdate<? THEN amount ELSE 0 END) opening, SUM(CASE WHEN bdate=? THEN amount ELSE 0 END) today, SUM(CASE WHEN bdate=? AND substr(comment,1,4)='ADJ:' THEN amount ELSE 0 END) adj, SUM(CASE WHEN bdate>=? THEN amount ELSE 0 END) ptd, SUM(amount) ytd FROM lines WHERE bdate>=? AND bdate<=? GROUP BY code", date, date, date, m0, y0, date)) by[x.code] = x;
     const ORDER = [['AREC', 'ACCOUNTS RECEIVABLE'], ['ADMIN', 'ADMINISTRATION'], ['CASH', 'CASH'], ['CRED', 'CREDIT CARD'], ['GFTCRD', 'GIFT CARD'], ['MISC', 'MISCELLANEOUS'], ['ROOM', 'ROOM'], ['TAX', 'TAX']];
     const known = this.kindOf(c), names = {}; for (const k of c.codes) names[k.code] = k.name; for (const t of c.taxes || []) names[t.code] = t.name;
@@ -554,7 +602,7 @@ export class HotelCore {
       const avail = total - ooo, pct = (a, b) => b > 0 ? Math.round(a / b * 10000) / 100 : 0;
       return { total, ooo, avail, stay, sold, revRooms: sold, occupied: sold, occAvail: pct(sold, avail), occTotal: pct(sold, total), adr: sold ? Math.round(roomRev / sold) : 0, revpar: total ? Math.round(roomRev / total) : 0, roomRev, otherRev, tax, totalRev: roomRev + otherRev + tax, payments };
     };
-    const m0 = to.slice(0, 7) + '-01', y0 = to.slice(0, 4) + '-01-01', ly = d => this.yearAgo(d);
+    const m0 = to.slice(0, 7) + '-01', y0 = RW.fyStartOf(c, to), ly = d => this.yearAgo(d);
     return { from, to, includesToday: !!c.bdate && from <= c.bdate && c.bdate <= to, cols: { day: period(from, to), ptd: period(m0, to), lyPtd: period(ly(m0), ly(to)), ytd: period(y0, to), lyYtd: period(ly(y0), ly(to)) } };
   }
   // Reservation Activity: reservations made (created) in the dates, any status. `tz` (optional) is the time zone the dates are read in.
@@ -572,7 +620,7 @@ export class HotelCore {
   // req: { method, path, query, body, cookie, ledgerAdmin }  →  { status, json, cookie? }
   handle(req) {
     try { return this.route(req); }
-    catch (e) { if (e.code) return { status: e.code, json: { error: e.message } }; return { status: 500, json: { error: 'Something went wrong on the server. ' + String(e && e.message || e).slice(0, 200) } }; }
+    catch (e) { if (e.code) return { status: e.code, json: { error: e.message, ...(e.extra || {}) } }; return { status: 500, json: { error: 'Something went wrong on the server. ' + String(e && e.message || e).slice(0, 200) } }; }
   }
   route(req) {
     const p = req.path, b = req.body || {}, POST = req.method === 'POST';
@@ -585,9 +633,10 @@ export class HotelCore {
     }
     this.hotelTz = (req.hotel && req.hotel.tz) || this.hotelTz || 'America/New_York'; this.hotelSlug = (req.hotel && req.hotel.slug) || this.hotelSlug || '';
     const c = this.cfg(), boss = ['owner', 'manager'].includes(me.role), mgr = () => { if (!boss) throw err(403, 'Only the owner or a manager can do that.'); };
-    const desk = () => { if (me.role === 'hk') throw err(403, 'Housekeeping logins can only use the housekeeping screen.'); };
+    const isHk = HK_ROLES.includes(me.role), desk = () => { if (isHk) throw err(403, 'Housekeeping logins can only use the housekeeping screen.'); };
+    const aud = () => { if (!(boss || me.role === 'night')) throw err(403, 'Only the owner, a manager or the night auditor can do that.'); };
     if (p === '/state') return { status: 200, json: this.state(me) };
-    if (p === '/folio') { desk(); const r = this.getRes(req.query.id); return { status: 200, json: { res: r, lines: this.rows('SELECT * FROM lines WHERE res=? ORDER BY id', r.id), balance: this.balance(r.id) } }; }
+    if (p === '/folio') { desk(); const r = this.getRes(req.query.id); return { status: 200, json: { res: r, lines: this.rows('SELECT * FROM lines WHERE res=? ORDER BY id', r.id), balance: this.balance(r.id), footer: RW.billFooter(c), info: RW.cardInfo(c) } }; }
     if (p === '/find') {
       desk(); const q = clip(req.query.q, 60).toUpperCase(); if (q.length < 2) return { status: 200, json: { list: [] } };
       const digits = q.replace(/\D/g, ''), words = '%' + q.replace(/[%_]/g, '') + '%';
@@ -601,50 +650,65 @@ export class HotelCore {
     if (p === '/members') { desk(); const q = clip(req.query.q, 60).toLowerCase(), dg = digitsOnly(q), all = this.members();
       const hit = m => !q || m.number.toLowerCase().includes(q) || (m.last + ' ' + m.first).toLowerCase().includes(q) || (m.first + ' ' + m.last).toLowerCase().includes(q) || (m.last + ', ' + m.first).toLowerCase().includes(q) || (dg.length >= 3 && digitsOnly(m.phone).includes(dg));
       return { status: 200, json: { list: all.filter(hit).sort((a, b) => a.last.localeCompare(b.last) || a.first.localeCompare(b.first)).slice(0, 100).map(m => this.slimMember(m, c.rewards)) } }; }
-    if (p === '/company') { desk(); const co = this.company(req.query.id); if (!co) throw err(404, 'That company was not found.'); return { status: 200, json: { company: co, ledger: this.rows('SELECT * FROM ar WHERE company=? ORDER BY id DESC LIMIT 1000', co.id), balance: this.arBalance(co.id) } }; }
-    if (p === '/group') { desk(); const g = this.group(req.query.id); if (!g) throw err(404, 'That group was not found.'); return { status: 200, json: { group: g, members: this.rows('SELECT data FROM res').map(x => JSON.parse(x.data)).filter(r => r.groupId === g.id).map(({ history, ...r }) => ({ ...r, bal: this.balance(r.id) })) } }; }
+    if (p === '/company') { desk(); RW.moduleGate(c, 'companySave', {}); const co = this.company(req.query.id); if (!co) throw err(404, 'That company was not found.'); return { status: 200, json: { company: co, ledger: this.rows('SELECT * FROM ar WHERE company=? ORDER BY id DESC LIMIT 1000', co.id), balance: this.arBalance(co.id) } }; }
+    if (p === '/group') { desk(); RW.moduleGate(c, 'groupSave', {}); const g = this.group(req.query.id); if (!g) throw err(404, 'That group was not found.'); return { status: 200, json: { group: g, members: this.rows('SELECT data FROM res').map(x => JSON.parse(x.data)).filter(r => r.groupId === g.id).map(({ history, ...r }) => ({ ...r, bal: this.balance(r.id) })) } }; }
     if (p === '/report') { desk(); return { status: 200, json: this.report(req.query, c) }; }
+    if (p === '/rules') { mgr(); return { status: 200, json: RW.rulesView(this, c) }; }
+    if (p === '/setlog') { mgr(); return { status: 200, json: { rows: RU.historyList(this, req.query) } }; }
+    if (p === '/quote') { desk(); const q = req.query, ar = clip(q.arrive, 10), de = clip(q.depart, 10); if (!isDate(ar) || !isDate(de) || de <= ar) throw err(400, 'Check the dates.');
+      if (!c.types.some(t => t.code === q.type)) throw err(400, 'Pick a room type.'); const ages = String(q.ages || '').split(',').filter(Boolean).map(Number).filter(n => n >= 0 && n < 18);
+      const o = ariOffer(this, c, ariCtx(this, c, ar, de), { type: q.type, plan: clip(q.plan, 12) || 'BAR', arrive: ar, depart: de, adults: Math.max(1, +q.adults || 1), children: Math.max(0, +q.children || 0), childAges: ages.length ? ages : undefined, rooms: 1, channel: 'desk', desk: true });
+      return { status: 200, json: { quote: o } }; }
+    if (p === '/hkstats') { desk(); return { status: 200, json: RW.hkStats(this, c, req.query) }; }
+    if (p === '/budget') { desk(); return { status: 200, json: RW.budgetVsActual(this, c, req.query.month) }; }
     if (SELL.isGet(p)) { desk(); return SELL.get(this, p, req, me, c, { boss, mgr }); }
     if (p !== '/op' || !POST) throw err(404, 'Not found.');
     const a = b.a || {}, ok = x => ({ status: 200, json: { ok: true, ...(x || {}) } });
+    RW.moduleGate(c, b.op, a);
     switch (b.op) {
-      case 'roomCond': { const rooms = (a.rooms || []).filter(no => c.rooms.some(r => r.no === no)); if (!['R', 'C', 'D'].includes(a.cond)) throw err(400, 'Pick Ready, Clean or Dirty.'); this.setCond(rooms, { cond: a.cond }); this.log(me.username, 'rooms ' + rooms.join(',') + ' → ' + a.cond); return ok(); }
+      case 'roomCond': { const rooms = (a.rooms || []).filter(no => c.rooms.some(r => r.no === no)); if (!['R', 'C', 'D'].includes(a.cond)) throw err(400, 'Pick Ready, Clean or Dirty.'); RW.condChange(this, c, me, rooms, a.cond); this.setCond(rooms, { cond: a.cond }); this.log(me.username, 'rooms ' + rooms.join(',') + ' → ' + a.cond); return ok(); }
       case 'hkSet': { if (!c.rooms.some(r => r.no === a.room)) throw err(400, 'Room not found.'); const patch = {}; if ('dnd' in a) patch.dnd = !!a.dnd; if ('hk' in a) patch.hk = clip(a.hk, 40); if ('note' in a) patch.note = clip(a.note, 200); this.setCond([a.room], patch); return ok(); }
       case 'woAdd': {   // anyone signed in (housekeeping too) can open a work order; only the desk and managers may also take the room out of order
         if (!c.rooms.some(r => r.no === a.room)) throw err(400, 'Pick the room for the work order.');
         const reason = c.woReasons.find(x => x.active && x.name.toLowerCase() === clip(a.reason, 40).toLowerCase()); if (!reason) throw err(400, 'Pick a reason from the list. (Reasons are set up in Setup > Work Order Reasons.)');
         let blockId = null;
         if (a.ooo) { if (me.role === 'hk') throw err(403, 'Only the front desk or a manager can take a room out of order.'); blockId = this.addBlock(c, a.room, a.ooo.start, a.ooo.end, 'Work order: ' + reason.name, me); }
-        this.sql.exec('INSERT INTO work_orders(room,reason,notes,status,created_at,created_by,created_bdate,ooo_block_id) VALUES(?,?,?,?,?,?,?,?)', a.room, reason.name, clip(a.notes, 300), 'open', now(), clip(me.name || me.username, 60), c.bdate, blockId);
+        const wm = RW.woMeta(c, a, this.clock()); this.sql.exec('INSERT INTO work_orders(room,reason,notes,status,created_at,created_by,created_bdate,ooo_block_id,prio,due_at,kind) VALUES(?,?,?,?,?,?,?,?,?,?,?)', a.room, reason.name, clip(a.notes, 300), 'open', this.clock(), clip(me.name || me.username, 60), c.bdate, blockId, wm.prio, wm.due, wm.kind);
         this.log(me.username, 'work order ' + a.room + ' ' + reason.name); return ok({ id: this.one('SELECT MAX(id) n FROM work_orders').n, blockId });
       }
       case 'woDone': {
         const w = this.one('SELECT * FROM work_orders WHERE id=?', Number(a.id) || 0); if (!w) throw err(404, 'That work order was not found.'); if (w.status === 'done') throw err(400, 'That work order is already done.');
         if (a.putBack && me.role === 'hk') throw err(403, 'Only the front desk or a manager can put a room back in order.');
         let back = false; if (a.putBack && w.ooo_block_id && this.one('SELECT 1 x FROM blocks WHERE id=?', w.ooo_block_id)) { const bk = this.one('SELECT * FROM blocks WHERE id=?', w.ooo_block_id); this.sql.exec('DELETE FROM blocks WHERE id=?', w.ooo_block_id); if (bk) this.touchRoom(c, bk.room, bk.start, bk.end); back = true; }
-        this.sql.exec("UPDATE work_orders SET status='done', done_at=?, done_by=? WHERE id=?", now(), clip(me.name || me.username, 60), w.id); this.log(me.username, 'work order done ' + w.room); return ok({ backInOrder: back });
+        this.sql.exec("UPDATE work_orders SET status='done', done_at=?, done_by=? WHERE id=?", this.clock(), clip(me.name || me.username, 60), w.id); this.log(me.username, 'work order done ' + w.room); return ok({ backInOrder: back });
       }
     }
     desk();
     switch (b.op) {
-      case 'resSave': { const r = this.resSave(a, me, c); return ok({ id: r.id, conf: r.conf }); }
-      case 'walkIn': { a.id = 0; a.arrive = c.bdate; a.source = a.source || 'Walk-In'; if (!a.room) throw err(400, 'Pick a room for the walk-in.'); this.dnrCheck(a, a); const cond = (this.roomState()[a.room] || {}).cond || 'R'; if (cond === 'D' && !a.dirtyOk) throw err(412, 'Room ' + a.room + ' is dirty. Check in anyway?'); const r = this.resSave(a, me, c); this.checkIn(r, me, c, { dirtyOk: true, dnrDone: true }); return ok({ id: r.id, conf: r.conf }); }
+      case 'resSave': { delete a._walk; const r = this.resSave(a, me, c); return ok({ id: r.id, conf: r.conf }); }
+      case 'walkIn': { a.id = 0; a.arrive = c.bdate; a.source = a.source || 'Walk-In'; if (!a.room) throw err(400, 'Pick a room for the walk-in.'); this.dnrCheck(a, a); const cond = (this.roomState()[a.room] || {}).cond || 'R'; if (cond === 'D' && !a.dirtyOk) throw err(412, 'Room ' + a.room + ' is dirty. Check in anyway?'); a._walk = true; const conf0 = c.nextConf, r = this.resSave(a, me, c);
+        try { this.checkIn(r, me, c, { dirtyOk: true, dnrDone: true, ok: a.ok, pin: a.pin, mpin: a.mpin, why: a.why }); } catch (e) { this.sql.exec('DELETE FROM res WHERE id=?', r.id); c.nextConf = conf0; this.setKv('config', c); throw e; }   // a question at check-in: nothing is left half done
+        return ok({ id: r.id, conf: r.conf }); }
       case 'checkIn': { const r = this.getRes(a.id); if (a.room && a.room !== r.room) { this.resSave({ id: r.id, room: a.room }, me, c); Object.assign(r, this.getRes(r.id)); } this.checkIn(r, me, c, a); return ok(); }
       case 'dnrAdd': { const e = { last: clip(a.last, 60), first: clip(a.first, 60), guestId: clip(a.guestId, 40), phone: clip(a.phone, 30), reason: clip(a.reason, 300) }; if (!e.last && !e.guestId) throw err(400, 'Type the last name or the guest ID.'); if (!e.reason) throw err(400, 'Type the reason.'); e.by = me.username; e.at = now(); e.bdate = c.bdate;
         this.sql.exec('INSERT INTO dnr(data) VALUES(?)', JSON.stringify(e)); const id = this.one('SELECT MAX(id) n FROM dnr').n; this.log(me.username, 'do not rent add ' + (e.last || e.guestId)); return ok({ id }); }
       case 'dnrRemove': { mgr(); const id = Number(a.id) || 0; if (!this.one('SELECT 1 x FROM dnr WHERE id=?', id)) throw err(404, 'That entry was not found.'); this.sql.exec('DELETE FROM dnr WHERE id=?', id); this.log(me.username, 'do not rent remove ' + id); return ok(); }
       case 'undoCheckIn': { const r = this.getRes(a.id); if (r.status !== 'inhouse') throw err(400, 'This guest is not checked in.'); if (this.one('SELECT 1 x FROM lines WHERE res=? AND code=?', r.id, 'RM')) throw err(400, 'Room charges were already posted, so the check-in cannot be undone. Check the guest out instead.'); r.status = 'reserved'; r.history.push({ at: now(), by: me.username, what: 'Check-in undone' }); this.putRes(r); return ok(); }
       case 'checkOut': {
-        const r = this.getRes(a.id); if (r.status !== 'inhouse') throw err(400, 'This guest is not checked in.'); const bal = this.balance(r.id);
+        const r = this.getRes(a.id); if (r.status !== 'inhouse') throw err(400, 'This guest is not checked in.');
+        RW.dayUseOverstay(this, c, me, r); RW.earlyDeparture(this, c, me, a, r); if (r.earlyFee || r.overstayPosted) this.putRes(r);   // fees first, so the balance below includes them
+        const bal = this.balance(r.id);
         if (bal !== 0 && !(a.force && boss)) throw err(412, 'The folio balance is ' + (bal / 100).toFixed(2) + '. Post a payment (or a refund) to bring it to zero before checking out.' + (boss ? ' A manager can check out anyway.' : ''));
         r.status = 'out'; r.coAt = now(); r.coBy = me.username; if (r.depart > c.bdate) { r.origDepart = r.depart; r.depart = c.bdate > r.arrive ? c.bdate : addDays(r.arrive, 1); }
-        r.history.push({ at: now(), by: me.username, what: 'Checked out, balance ' + (bal / 100).toFixed(2) }); this.rwEarn(r, me, c); this.putRes(r); this.setCond([r.room], { cond: 'D', dnd: false }); this.log(me.username, 'check out ' + r.conf); return ok();
+        r.history.push({ at: now(), by: me.username, what: 'Checked out, balance ' + (bal / 100).toFixed(2) }); this.rwEarn(r, me, c); RW.afterCheckOut(c, r, me); this.putRes(r); this.setCond([r.room], { cond: 'D', dnd: false, due: RW.readyDue(c, this.clock()) }); this.log(me.username, 'check out ' + r.conf); return ok();
       }
       case 'undoCheckOut': { const r = this.getRes(a.id); if (r.status !== 'out') throw err(400, 'This guest is not checked out.'); if (r.depart < c.bdate) throw err(400, 'This stay ended before today, so it cannot be reopened.'); if (r.depart <= c.bdate) r.depart = addDays(c.bdate, 1); const pr = this.roomProblem(c, r.room, c.bdate, r.depart, r.id); if (pr) throw err(409, pr); r.status = 'inhouse'; r.history.push({ at: now(), by: me.username, what: 'Check-out undone' }); this.rwUndo(r, me, c); this.putRes(r); return ok(); }
       case 'cancel': { const r = this.getRes(a.id); if (r.status !== 'reserved') throw err(400, 'Only a reservation that is not checked in can be cancelled.'); const fee = this.doCancel(r, me, a.reason, { noFee: !!a.waiveFee && boss }, c); return ok({ cxlNo: r.cxlNo, fee }); }
       case 'reinstate': { const r = this.getRes(a.id); if (!['cancelled', 'noshow'].includes(r.status)) throw err(400, 'This reservation is not cancelled.'); if (r.depart <= c.bdate) throw err(400, 'The stay dates have passed.'); if (r.arrive < c.bdate) r.arrive = c.bdate; r.status = 'reserved'; if (r.room && this.roomProblem(c, r.room, r.arrive, r.depart, r.id)) r.room = ''; if (!r.room && this.availOfType(c, r.type, r.arrive, r.depart, r.id) < 1) throw err(409, 'No ' + r.type + ' rooms are left for those dates.'); r.history.push({ at: now(), by: me.username, what: 'Reinstated' }); this.putRes(r); return ok(); }
-      case 'noShow': { const r = this.getRes(a.id); if (r.status !== 'reserved' || r.arrive > c.bdate) throw err(400, 'Only today\'s arrivals can be marked as a no show.'); r.status = 'noshow'; r.history.push({ at: now(), by: me.username, what: 'No show' }); const fee = a.waiveFee && boss ? 0 : SELL.chargeFee(this, c, r, 'noshow', me.username); this.putRes(r); return ok({ fee }); }
-      case 'post': return ok(this.post(a, me, c));
+      case 'noShow': { const r = this.getRes(a.id); if (r.status !== 'reserved' || r.arrive > c.bdate) throw err(400, 'Only today\'s arrivals can be marked as a no show.'); r.status = 'noshow'; r.history.push({ at: now(), by: me.username, what: 'No show' }); const fee = a.waiveFee && boss ? 0 : RW.noShowFee(this, c, r, me.username); this.putRes(r); return ok({ fee }); }
+      case 'post': { const out = this.post(a, me, c), res = { status: 200, json: { ok: true, ...out } }, M = c.rules.messages; if (M.chargeMsg && a.kind === 'charge' && !me.internal) { const r = this.getRes(a.res), k = c.codes.find(x => x.code === a.code); if (r.email && k) { const ln = this.one('SELECT amount, descr FROM lines WHERE res=? AND code=? ORDER BY id DESC LIMIT 1', r.id, k.code); res.mails = [RW.guestMail(this, c, r, 'charge', { amount: ln ? ln.amount : 0, what: k.name })]; } } return res; }
+      case 'emailPay': { const r = this.getRes(a.id), amt = cents(a.amount); if (!(amt > 0)) throw err(400, 'Type the amount to ask for.'); const to = clip(a.to || r.email, 100).toLowerCase(); if (!/^[^\s@<>()"',;:]+@[^\s@<>()"',;:]+\.[a-z]{2,}$/.test(to)) throw err(400, 'Type the guest\'s e-mail address in the reservation first.'); const m = RW.guestMail(this, c, { ...r, email: to }, 'pay', { amount: amt }); r.history.push({ at: now(), by: me.username, what: 'Asked for a payment of ' + usd(amt) + ' by e-mail' }); this.putRes(r); return { status: 200, json: { ok: true, to }, mail: m }; }
+      case 'voidLine': { desk(); return ok(RW.voidLine(this, c, me, a)); }
       case 'memberSave': { const m = this.memberSave(a, me, c); return ok({ id: m.id, number: m.number }); }
       case 'memberAdjust': { mgr(); const m = this.memberAdjust(a, me, c); return ok({ points: m.points }); }
       case 'memberLink': { const r = this.getRes(a.res); if (!ACTIVE.includes(r.status)) throw err(400, 'This reservation is ' + r.status + '.'); if (!Number(a.member)) throw err(400, 'Pick a member.'); this.linkMember(r, Number(a.member), me, c); this.putRes(r); return ok({ memberId: r.memberId, memberNo: r.memberNo }); }
@@ -652,15 +716,17 @@ export class HotelCore {
       case 'companySave': {
         const co = a.id ? this.company(a.id) : {}; if (a.id && !co) throw err(404, 'That company was not found.');
         for (const [k, n] of [['name', 80], ['contact', 80], ['phone', 30], ['email', 100], ['address', 200], ['corpId', 30], ['notes', 500]]) if (k in a) co[k] = clip(a[k], n);
+        if ('type' in a) { if (!['company', 'agent'].includes(a.type)) throw err(400, 'Pick company or travel agent.'); co.type = a.type; }
         if (!co.name) throw err(400, 'Type the company\'s name.');
         if ('directBill' in a || 'limit' in a || 'rate' in a || 'inactive' in a) { if (('directBill' in a && !!a.directBill !== !!co.directBill || 'limit' in a && (Number(a.limit) || 0) !== (co.limit || 0)) && !boss) throw err(403, 'Only the owner or a manager can change a direct-bill account.'); co.directBill = !!a.directBill; co.limit = Math.max(0, cents(a.limit || 0)); co.rate = Math.max(0, cents(a.rate || 0)); co.inactive = !!a.inactive; }
+        if (['terms', 'pays', 'taxExempt', 'exemptCert'].some(k => k in a)) { if (!boss) throw err(403, 'Only the owner or a manager can change a company\'s terms, billing rule or tax exemption.'); if ('terms' in a) co.terms = a.terms === '' || a.terms == null ? '' : Math.max(0, Math.min(365, Math.round(Number(a.terms)) || 0)); if ('pays' in a) { if (!['', 'all', 'room', 'roomMisc'].includes(a.pays)) throw err(400, 'Pick what the company pays.'); co.pays = a.pays; } if ('taxExempt' in a) co.taxExempt = !!a.taxExempt; if ('exemptCert' in a) co.exemptCert = clip(a.exemptCert, 40); if (co.taxExempt && !co.exemptCert) throw err(400, 'A tax-exempt company needs its certificate number.'); }
         const { id, ...data } = co; if (a.id) this.sql.exec('UPDATE companies SET data=? WHERE id=?', JSON.stringify(data), a.id); else this.sql.exec('INSERT INTO companies(data) VALUES(?)', JSON.stringify(data));
         return ok({ id: a.id || this.one('SELECT MAX(id) n FROM companies').n });
       }
       case 'arPay': {   // a company pays its account
         const co = this.company(a.company), k = c.codes.find(x => x.code === a.code); if (!co) throw err(404, 'That company was not found.'); if (!k || !['CASH', 'CRED'].includes(k.type) || ['GR', 'PO'].includes(k.code)) throw err(400, 'Pick how they paid.');
-        const amt = cents(a.amount); if (!(amt > 0)) throw err(400, 'Type an amount above zero.'); if (c.requireShift && !boss && !this.openShift(me)) throw err(400, 'Open your cashier shift first (the Shift button at the top).');
-        this.sql.exec('INSERT INTO ar(company,res,bdate,at,kind,descr,amount,user) VALUES(?,?,?,?,?,?,?,?)', co.id, 0, c.bdate, now(), 'payment', k.code + ' ' + k.name + (a.comment ? ' · ' + clip(a.comment, 120) : ''), -amt, me.username); this.log(me.username, 'company payment ' + co.name + ' ' + amt); return ok({ balance: this.arBalance(co.id) });
+        const amt = cents(a.amount); if (!(amt > 0)) throw err(400, 'Type an amount above zero.'); if (c.requireShift && !boss && !this.openShift(me)) throw err(400, 'Open your cashier shift first (the Shift button at the top).'); const appr = RW.companyPayRule(this, c, me, a);
+        this.sql.exec('INSERT INTO ar(company,res,bdate,at,kind,descr,amount,user) VALUES(?,?,?,?,?,?,?,?)', co.id, 0, c.bdate, now(), 'payment', k.code + ' ' + k.name + (a.comment ? ' · ' + clip(a.comment, 120) : '') + (appr ? ' · approved by ' + appr : ''), -amt, me.username); this.log(me.username, 'company payment ' + co.name + ' ' + amt); return ok({ balance: this.arBalance(co.id) });
       }
       case 'groupSave': {
         const g = a.id ? this.group(a.id) : { status: 'active', created: now() }; if (a.id && !g) throw err(404, 'That group was not found.');
@@ -678,18 +744,19 @@ export class HotelCore {
         const { id, ...data } = g; if (a.id) this.sql.exec('UPDATE grps SET data=? WHERE id=?', JSON.stringify(data), a.id); else this.sql.exec('INSERT INTO grps(data) VALUES(?)', JSON.stringify(data));
         return ok({ id: a.id || this.one('SELECT MAX(id) n FROM grps').n });
       }
-      case 'shiftOpen': { if (this.openShift(me)) throw err(400, 'Your shift is already open.'); const cash = Math.max(0, cents(a.cash || 0)); this.sql.exec('INSERT INTO shifts(user,open_at,close_at,data) VALUES(?,?,NULL,?)', me.username, now(), JSON.stringify({ openCash: cash, bdate: c.bdate })); this.log(me.username, 'opened shift'); return ok(); }
+      case 'shiftOpen': { if (this.openShift(me)) throw err(400, 'Your shift is already open.'); const pc = RW.shiftOpenCash(c, a), cash = Math.max(0, pc != null ? pc : cents(a.cash || 0)); this.sql.exec('INSERT INTO shifts(user,open_at,close_at,data) VALUES(?,?,NULL,?)', me.username, now(), JSON.stringify({ openCash: cash, bdate: c.bdate })); this.log(me.username, 'opened shift'); return ok(); }
       case 'shiftPeek': { const sh = this.openShift(me); if (!sh) throw err(400, 'You have no open shift.'); return ok({ shift: sh, ...this.shiftTotals(c, sh) }); }
-      case 'shiftClose': { const sh = this.openShift(me); if (!sh) throw err(400, 'You have no open shift.'); const counted = cents(a.counted || 0), t = this.shiftTotals(c, sh), data = { openCash: sh.openCash, bdate: sh.bdate, counted, ...t, overShort: counted - t.expected }; this.sql.exec('UPDATE shifts SET close_at=?, data=? WHERE id=?', now(), JSON.stringify(data), sh.id); this.log(me.username, 'closed shift, over/short ' + data.overShort); return ok({ summary: { user: sh.user, openAt: sh.openAt, closeAt: now(), ...data } }); }
+      case 'shiftClose': { const sh = this.openShift(me); if (!sh) throw err(400, 'You have no open shift.'); const counted = cents(a.counted || 0), t = this.shiftTotals(c, sh), data = { openCash: sh.openCash, bdate: sh.bdate, counted, ...t, overShort: counted - t.expected }; const ap = RW.tillCheck(this, c, me, a, data.overShort); if (ap) { data.varianceBy = ap.by; data.varianceWhy = ap.why; } this.sql.exec('UPDATE shifts SET close_at=?, data=? WHERE id=?', now(), JSON.stringify(data), sh.id); this.log(me.username, 'closed shift, over/short ' + data.overShort); return ok({ summary: { user: sh.user, openAt: sh.openAt, closeAt: now(), ...data } }); }
       case 'emailConf': case 'emailFolio': {   // the website sends the e-mail (hotel.js); here we only write it
         const r = this.getRes(a.id); const to = clip(a.to || r.email, 100).toLowerCase(); if (!/^[^\s@<>()"',;:]+@[^\s@<>()"',;:]+\.[a-z]{2,}$/.test(to)) throw err(400, 'Type the guest\'s e-mail address in the reservation first.');
         const m = v => (v / 100).toFixed(2), tname = (c.types.find(t => t.code === r.type) || {}).name || r.type, foot = '\n' + c.name + (c.address ? '\n' + c.address : '') + (cityLine(c) ? '\n' + cityLine(c) : '') + (c.phone ? '\n' + c.phone : '') + '\n';
-        let subject, text;
+        let subject, text; const info = RW.mailInfo(c, r), priv = c.rules.messages.privacyContact ? 'Privacy questions: ' + c.rules.messages.privacyContact + '\n' : '';
+        if (b.op === 'emailConf' && r.status !== 'cancelled' && c.rules.messages.tplConfirm) { const gm = RW.guestMail(this, c, { ...r, email: to }, 'confirm'); r.history.push({ at: now(), by: me.username, what: 'E-mailed confirmation to ' + to }); r.history = r.history.slice(-60); this.putRes(r); return { status: 200, json: { ok: true, to }, mail: gm }; }
         if (b.op === 'emailConf') { const cx = r.status === 'cancelled'; subject = (cx ? 'Cancellation' : 'Reservation confirmation') + ' ' + (cx ? r.cxlNo : r.conf) + ' · ' + c.name;
           text = 'Dear ' + (r.first ? r.first + ' ' : '') + r.last + ',\n\n' + (cx ? 'Your reservation at ' + c.name + ' has been cancelled.\n\nCancellation number: ' + r.cxlNo + '\nOriginal confirmation number: ' + r.conf + '\nDates: ' + r.arrive + ' to ' + r.depart + '\n'
-            : 'Thank you for choosing ' + c.name + '. Your reservation is confirmed.\n\nConfirmation number: ' + r.conf + '\nArrival: ' + r.arrive + ' (check-in from ' + t12(c.checkinTime) + ')\nDeparture: ' + r.depart + ' (check-out by ' + t12(c.checkoutTime) + ')\nRoom type: ' + tname + '\nGuests: ' + r.adults + ' adults, ' + (r.children || 0) + ' children\nRate: ' + (r.suppressRate ? 'on file' : m(this.nightRate(r, r.arrive)) + ' plus tax, per night' + (r.rates && new Set(Object.values(r.rates)).size > 1 ? ' (the rate changes by night)' : '')) + '\nGuarantee: ' + (r.guarantee || '') + (policyLines(c).length ? '\n\nHotel Policies:\n' + policyLines(c).join('\n') : '') + '\n\nWe look forward to your stay.\n') + foot; }
+            : 'Thank you for choosing ' + c.name + '. Your reservation is confirmed.\n\nConfirmation number: ' + r.conf + '\nArrival: ' + r.arrive + ' (check-in from ' + t12(c.checkinTime) + ')\nDeparture: ' + r.depart + ' (check-out by ' + t12(c.checkoutTime) + ')\nRoom type: ' + tname + '\nGuests: ' + r.adults + ' adults, ' + (r.children || 0) + ' children\nRate: ' + (r.suppressRate ? 'on file' : m(this.nightRate(r, r.arrive)) + ' plus tax, per night' + (r.rates && new Set(Object.values(r.rates)).size > 1 ? ' (the rate changes by night)' : '')) + '\nGuarantee: ' + (r.guarantee || '') + (policyLines(c).length ? '\n\nHotel Policies:\n' + policyLines(c).join('\n') : '') + (info ? '\n\n' + info : '') + '\n\nWe look forward to your stay.\n') + foot + priv; }
         else { const lines = this.rows('SELECT * FROM lines WHERE res=? ORDER BY id', r.id), pad = (x, n) => String(x).padEnd(n).slice(0, n); subject = 'Your folio · ' + c.name + ' · ' + r.conf;
-          text = 'Dear ' + (r.first ? r.first + ' ' : '') + r.last + ',\n\nHere is your folio for room ' + (r.room || '') + ', ' + r.arrive + ' to ' + r.depart + ' (confirmation ' + r.conf + ').\n\n' + lines.map(l => pad(l.bdate, 12) + pad(l.descr, 28) + m(l.amount).padStart(10)).join('\n') + '\n' + pad('', 12) + pad('Balance', 28) + m(this.balance(r.id)).padStart(10) + '\n\nThank you for staying with us.\n' + foot; }
+          text = 'Dear ' + (r.first ? r.first + ' ' : '') + r.last + ',\n\nHere is your folio for room ' + (r.room || '') + ', ' + r.arrive + ' to ' + r.depart + ' (confirmation ' + r.conf + ').\n\n' + lines.map(l => pad(l.bdate, 12) + pad(l.descr, 28) + m(l.amount).padStart(10)).join('\n') + '\n' + pad('', 12) + pad('Balance', 28) + m(this.balance(r.id)).padStart(10) + '\n\n' + (RW.billFooter(c) ? RW.billFooter(c) + '\n\n' : '') + 'Thank you for staying with us.\n' + foot + priv; }
         r.history.push({ at: now(), by: me.username, what: (b.op === 'emailConf' ? 'E-mailed confirmation to ' : 'E-mailed folio to ') + to }); r.history = r.history.slice(-60); this.putRes(r);
         return { status: 200, json: { ok: true, to }, mail: { to, subject, text, fromName: c.name } };
       }
@@ -735,9 +802,16 @@ export class HotelCore {
         this.log(me.username, 'group import ' + g.name + ': ' + created + ' created, ' + problems.length + ' problems'); return ok({ created, problems, ids });
       }
       case 'blockRemove': { const bk = this.one('SELECT * FROM blocks WHERE id=?', Number(a.id) || 0); this.sql.exec('DELETE FROM blocks WHERE id=?', Number(a.id) || 0); if (bk) this.touchRoom(c, bk.room, bk.start, bk.end); return ok(); }
-      case 'nightAudit': { mgr(); if (a.date !== c.bdate) throw err(409, 'The business date changed. Reload and try again.'); return ok({ audit: this.nightAudit(me, c) }); }
+      case 'rulesSave': { mgr(); const n = RU.savePage(this, c, me, clip(a.page, 20), a.values); RW.afterRules(this, c, clip(a.page, 20)); SELL.afterConfig(this, c); return ok({ changed: n, rules: this.cfg().rules }); }
+      case 'pinSet': { RU.pinSet(this, me, a.pin); return ok(); }
+      case 'pinReset': { mgr(); RU.pinReset(this, me, a.email); return ok({ pins: RU.pinList(this) }); }
+      case 'nightAudit': {
+        aud(); if (a.date !== c.bdate) throw err(409, 'The business date changed. Reload and try again.');
+        const bl = RW.auditBlockers(this, c); let ov = null;
+        if (bl.length) { const g = RW.guard(this, c, me, a, 'audit', 'The night audit found problems:\n' + bl.map(b => '- ' + b.label + ': ' + b.items.slice(0, 8).join(', ') + (b.items.length > 8 ? ' and ' + (b.items.length - 8) + ' more' : '')).join('\n') + '\n\nA manager can run it anyway.', { mgr: true, reason: true, extra: { blockers: bl } }); ov = { by: g.by, why: g.why }; }
+        const au = this.nightAudit(me, c, { override: ov }); this.setKv('auditHeld', null); return ok({ audit: au }); }
       case 'configSave': {
-        mgr(); const n = a.config || {};
+        mgr(); const n = a.config || {}, before = JSON.parse(JSON.stringify(c));
         for (const [k, len] of [['name', 80], ['address', 200], ['phone', 40], ['checkoutTime', 10], ['checkinTime', 10], ['regText', 1500], ['gm', 60], ['city', 60], ['state', 30], ['zip', 15], ['resPhone', 40], ['fax', 40], ['taxId', 30]]) if (k in n) c[k] = clip(n[k], len);
         if (Array.isArray(n.types)) { c.types = n.types.map(t => ({ code: clip(t.code, 8).toUpperCase(), name: clip(t.name, 60), rate: cents(t.rate) })).filter(t => t.code); if (!c.types.length) throw err(400, 'Keep at least one room type.'); }
         const oldSched = c.cleanSchedules.slice();
@@ -751,10 +825,12 @@ export class HotelCore {
           });
         }
         if (Array.isArray(n.woReasons)) { const seen = new Set(); c.woReasons = n.woReasons.map(x => ({ name: clip(x.name, 40), active: x.active !== false })).filter(x => x.name && !seen.has(x.name.toLowerCase()) && seen.add(x.name.toLowerCase())).slice(0, 60); }
-        if (Array.isArray(n.rooms)) { const seen = new Set(); c.rooms = n.rooms.map(r => { const old = c.rooms.find(x => x.no === clip(r.no, 8)) || {}, fl = k => k in r ? !!r[k] : !!old[k]; return { no: clip(r.no, 8), type: clip(r.type, 8).toUpperCase(), floor: clip(r.floor, 4), nosmoke: fl('nosmoke'), accessible: fl('accessible'), rentLast: fl('rentLast'), sched: 'sched' in r ? clip(r.sched, 20) : (old.sched || '') }; }).filter(r => r.no && !seen.has(r.no) && seen.add(r.no)); for (const r of c.rooms) if (!c.types.some(t => t.code === r.type)) throw err(400, 'Room ' + r.no + ' has an unknown room type (' + r.type + ').'); for (const r of this.activeRes()) if (r.room && !seen.has(r.room)) throw err(409, 'Room ' + r.room + ' has a guest or reservation, so it cannot be removed.'); }
+        if (Array.isArray(n.rooms)) { const seen = new Set(); c.rooms = n.rooms.map(r => { const old = c.rooms.find(x => x.no === clip(r.no, 8)) || {}, fl = k => k in r ? !!r[k] : !!old[k]; return { no: clip(r.no, 8), type: clip(r.type, 8).toUpperCase(), floor: clip(r.floor, 4), nosmoke: fl('nosmoke'), accessible: fl('accessible'), rentLast: fl('rentLast'), sched: 'sched' in r ? clip(r.sched, 20) : (old.sched || ''), connects: 'connects' in r ? clip(r.connects, 8) : (old.connects || '') }; }).filter(r => r.no && !seen.has(r.no) && seen.add(r.no)); for (const r of c.rooms) if (!c.types.some(t => t.code === r.type)) throw err(400, 'Room ' + r.no + ' has an unknown room type (' + r.type + ').'); for (const r of this.activeRes()) if (r.room && !seen.has(r.room)) throw err(409, 'Room ' + r.room + ' has a guest or reservation, so it cannot be removed.');
+          for (const r of c.rooms) if (r.connects) { const o = c.rooms.find(x => x.no === r.connects); if (!o || o.no === r.no) throw err(400, 'Room ' + r.no + ' connects to room ' + r.connects + ', which is not a different room in this hotel.'); if (!o.connects) o.connects = r.no; else if (o.connects !== r.no) throw err(400, 'Room ' + o.no + ' already connects to room ' + o.connects + ', so it cannot connect to room ' + r.no + ' too.'); } }
         for (const r of c.rooms) { if (!r.sched) r.sched = c.cleanSchedules[0].id; if (!c.cleanSchedules.some(x => x.id === r.sched)) { const o = oldSched.find(x => x.id === r.sched); const used = c.rooms.filter(x => x.sched === r.sched).map(x => x.no); throw err(400, o ? 'The cleaning schedule "' + o.name + '" is still used by room' + (used.length === 1 ? ' ' : 's ') + used.join(', ') + '. Change those rooms to another schedule first.' : 'Room ' + r.no + ' has an unknown cleaning schedule.'); } }
-        if (Array.isArray(n.taxes)) c.taxes = n.taxes.map(t => ({ code: clip(t.code, 6).toUpperCase(), name: clip(t.name, 60), pct: Math.max(0, Math.min(50, Number(t.pct) || 0)) })).filter(t => t.code);
-        if (Array.isArray(n.codes)) { c.codes = n.codes.map(k => ({ code: clip(k.code, 8).toUpperCase(), name: clip(k.name, 60), type: clip(k.type, 8).toUpperCase(), tax: (k.tax || []).filter(x => c.taxes.some(t => t.code === x)) })).filter(k => k.code); for (const k of c.codes) if (!CODE_TYPES.includes(k.type)) throw err(400, 'The posting code ' + k.code + ' has an unknown type (' + k.type + ').'); if (!c.codes.some(k => k.code === 'RM')) throw err(400, 'Keep the RM (Room Charge) code. The night audit needs it.'); }
+        if (Array.isArray(n.taxes)) { const js = c.rules.taxrules.jurisdictions.map(j => j.name), oldT = c.taxes || [];
+          c.taxes = n.taxes.map(t => { const code = clip(t.code, 6).toUpperCase(), jur = 'jur' in t ? clip(t.jur, 40) : ((oldT.find(x => x.code === code) || {}).jur || ''); if (jur && !js.includes(jur)) throw err(400, 'The tax authority "' + jur + '" is not in the list (Setup > Tax Exemptions).'); return { code, name: clip(t.name, 60), pct: Math.max(0, Math.min(50, Number(t.pct) || 0)), ...(jur ? { jur } : {}) }; }).filter(t => t.code); }
+        if (Array.isArray(n.codes)) { c.codes = n.codes.map(k => ({ code: clip(k.code, 8).toUpperCase(), name: clip(k.name, 60), type: clip(k.type, 8).toUpperCase(), tax: (k.tax || []).filter(x => c.taxes.some(t => t.code === x)), ...(('gl' in k ? clip(k.gl, 20) : ((c.codes.find(x => x.code === clip(k.code, 8).toUpperCase()) || {}).gl || '')) ? { gl: 'gl' in k ? clip(k.gl, 20) : (c.codes.find(x => x.code === clip(k.code, 8).toUpperCase()) || {}).gl } : {}) })).filter(k => k.code); for (const k of c.codes) if (!CODE_TYPES.includes(k.type)) throw err(400, 'The posting code ' + k.code + ' has an unknown type (' + k.type + ').'); if (!c.codes.some(k => k.code === 'RM')) throw err(400, 'Keep the RM (Room Charge) code. The night audit needs it.'); }
         if (Array.isArray(n.packages)) c.packages = n.packages.map(k => ({ code: clip(k.code, 8).toUpperCase(), name: clip(k.name, 60), price: Math.max(0, cents(k.price || 0)), charge: clip(k.charge, 8).toUpperCase() || 'MS' })).filter(k => k.code).slice(0, 50);
         if (Array.isArray(n.rateRules)) { c.rateRules = n.rateRules.map(k => ({ name: clip(k.name, 40), from: k.from, to: k.to, days: (k.days || []).map(Number).filter(x => x >= 0 && x <= 6), type: clip(k.type, 8).toUpperCase() || '*', rate: cents(k.rate) })).slice(0, 300); for (const k of c.rateRules) { if (!isDate(k.from) || !isDate(k.to) || k.to < k.from) throw err(400, 'Check the dates on the rate line "' + k.name + '".'); if (k.type !== '*' && !c.types.some(t => t.code === k.type)) throw err(400, 'The rate line "' + k.name + '" has an unknown room type (' + k.type + ').'); if (!(k.rate >= 0)) throw err(400, 'Check the rate on the line "' + k.name + '".'); } }
         if ('policies' in n) c.policies = this.cleanPolicies(n.policies);
@@ -764,7 +840,7 @@ export class HotelCore {
         if (Array.isArray(n.housekeepers)) c.housekeepers = n.housekeepers.map(x => clip(x, 40)).filter(Boolean).slice(0, 40);
         if ('rewards' in n) c.rewards = this.cleanRewards(n.rewards, c.rewards);
         if (c.rewards.enabled && !c.codes.some(k => k.code === 'RW')) c.codes.push({ code: 'RW', name: 'Rewards Redemption', type: 'GFTCRD', tax: [] });
-        this.setKv('config', c); this.log(me.username, 'changed setup'); SELL.afterConfig(this, c); return ok();
+        this.setKv('config', c); this.log(me.username, 'changed setup'); RU.logConfigDiff(this, me, before, c); SELL.afterConfig(this, c); return ok();
       }
     }
     const so = SELL.op(this, b.op, a, me, c, { boss, mgr }); if (so) return so;

@@ -17,12 +17,24 @@ const localToday = () => { const d = new Date(); return new Date(d.getTime() - d
 async function api(path, body) {
   const r = await fetch('/hotel/api' + path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : { cache: 'no-store' });
   let j = {}; try { j = await r.json(); } catch (e) { /* not json */ }
-  if (!r.ok) { const e = new Error(j.error || 'The server did not answer (' + r.status + ').'); e.status = r.status; throw e; }
+  if (!r.ok) { const e = new Error(j.error || 'The server did not answer (' + r.status + ').'); e.status = r.status; e.data = j; throw e; }
   return j;
 }
-const op = (name, a) => api('/op', { op: name, a });
+// A rule can ask first (a "yes", a manager PIN, a reason): the pop-up in rules.js collects the answer and the same request is sent again.
+const op = async (name, a) => {
+  a = { ...(a || {}) };
+  for (let i = 0; i < 6; i++) {
+    try { return await api('/op', { op: name, a }); }
+    catch (e) {
+      const n = e.data && e.data.need; if (!n || typeof ruAsk !== 'function') throw e;
+      const x = await ruAsk(n, e.message); if (!x) { e.cancelled = true; throw e; }
+      const { ok, ...rest } = x; if (ok) a.ok = [...(a.ok || []), ok]; Object.assign(a, rest);
+    }
+  }
+  throw new Error('That needs more than the screen can ask. Ask a manager.');
+};
 function toast(msg, bad) { const t = $('#toast'); t.textContent = msg; t.className = bad ? 'bad' : ''; t.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => t.style.display = 'none', bad ? 6000 : 2600); }
-async function run(fn) { try { return await fn(); } catch (e) { if (e.status === 401 || (e.status === 403 && /turned off/.test(e.message))) { S = null; M = null; return showLogin(e.status === 403 ? e.message : ''); } toast(e.message, true); } }
+async function run(fn) { try { return await fn(); } catch (e) { if (e.cancelled) return; if (e.status === 401 || (e.status === 403 && /turned off/.test(e.message))) { S = null; M = null; return showLogin(e.status === 403 ? e.message : ''); } toast(e.message, true); } }
 let M = null;                       // the master account's list of hotels (only for the seller)
 async function refresh() {
   if (!S) { const w = await api('/auth/whoami'); if (w.user.role === 'master' && !w.hotel) { S = null; return masterLoad(w.user); } M = null; }
@@ -32,6 +44,8 @@ async function refresh() {
 /* ---------- helpers on the data ---------- */
 const B = () => S.config.bdate;
 const boss = () => ['owner', 'manager'].includes(S.me.role);
+const isHkRole = () => ['hk', 'hks'].includes(S.me.role);   // housekeeping and the housekeeping supervisor see only the housekeeping screen
+const canAudit = () => boss() || S.me.role === 'night';
 const active = () => S.res.filter(r => r.status === 'reserved' || r.status === 'inhouse');
 const cond = no => (S.roomstate[no] || {}).cond || 'R';
 const isOOO = (no, d) => S.blocks.some(b => b.room === no && b.start <= d && d <= b.end);
@@ -141,7 +155,7 @@ function mMailBox() {
 const NAV = [['home', 'Home'], ['tape', 'Tape Chart'], ['arrivals', 'Arrivals'], ['inhouse', 'In House'], ['departures', 'Departures'], ['groups', 'Groups'], ['companies', 'Companies'], ['hk', 'Housekeeping'], ['reports', 'Reports'], ['setup', 'Setup']];
 function render() {
   if (!S || drawing) return;
-  const hk = S.me.role === 'hk'; if (hk && view.name !== 'wo') view.name = 'hk';
+  const hk = isHkRole(); if (hk && view.name !== 'wo') view.name = 'hk';
   const nav = NAV.filter(n => hk ? n[0] === 'hk' : n[0] !== 'setup' || boss());
   if (!boss() && view.name === 'setup') view.name = 'home';
   if (view.name === 'members' && !rwOn()) view.name = 'home';
@@ -165,10 +179,10 @@ function paint(hk, nav) {
     menu('View', [N('inhouse', 'In House'), N('arrivals', 'Arrivals'), N('departures', 'Departures'), N('departures', "Today's Checked Out Guests"), N('stats', 'Quick Statistics'), A('repGo', 'Future Availability', 'data-rep="future"'), N('companies', 'Company Profiles'), A('repGo', 'Night Audit', 'data-rep="stats"')]) +
     menu('Create', [A('newRes', 'Reservation'), A('walkIn', 'Walk-In'), A('coNew', 'Company Profile'), A('coNew', 'Direct Bill Account'), A('grpNew', 'Group Master')]) +
     menu('Manage', [A('shift', 'Cashier Shift' + (S.shift ? ' (open)' : '')), A('repGo', 'No Show Reservations', 'data-rep="noshow"'), N('hk', 'Housekeeping Center'), N('wo', 'Work Orders'), A('blockNew', 'Room Blocking'), N('dnr', 'Do Not Rent List'), rwOn() && N('members', 'Rewards Members'), boss() && A('setupGo', 'Packages', 'data-tab="packages"'), boss() && N('setup', 'Hotel Configuration'), boss() && A('setupGo', 'Manage Rates', 'data-tab="rates"'), boss() && A('setupGo', 'Logins', 'data-tab="users"'), boss() && it('Channels', 'data-ca="chGo" data-tab="ari"'), boss() && it('Booking Requests', 'data-ca="chGo" data-tab="req"'), N('tape', 'Tape Chart')]) +
-    menu('Run', [N('reports', 'Reports'), boss() && A('nightAudit', 'Night Audit')]);
+    menu('Run', [N('reports', 'Reports'), canAudit() && A('nightAudit', 'Night Audit')]);
   $('#app').innerHTML = `<header class="${hk ? 'hkbar' : ''}"><div class="brand"><img src="icon.png" alt="">${esc(S.config.name)}</div><nav class="menus">${menus}</nav>
     <div class="hright">${S.me.master ? '<button class="btn sm amber" data-act="mClose">◀ All hotels</button>' : ''}${hk ? '' : '<span class="rj"><input id="roomJump" placeholder="Room #" autocomplete="off" aria-label="Room number"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg></span><input class="find" id="find" placeholder="Find guest or conf. #">'}
-    ${menu(IC_PERSON + ' ' + esc(S.me.name), [A('myPw', 'My password'), A('logout', 'Logout')], 'user')}<span class="bdate">${esc(dshort(B()))}</span>${hk ? '<button type="button" class="btn sm hklogout" data-act="logout">Logout</button>' : ''}</div></header>
+    ${menu(IC_PERSON + ' ' + esc(S.me.name), [A('myPw', 'My password'), ...((S.me.hotels || []).length > 1 ? S.me.hotels.map(h => A('switchHotel', 'Switch to ' + esc(h.name), 'data-h="' + esc(h.id) + '"')) : []), A('logout', 'Logout')], 'user')}<span class="bdate">${esc(dshort(B()))}</span>${hk ? '<button type="button" class="btn sm hklogout" data-act="logout">Logout</button>' : ''}</div></header>
     <main class="${view.name === 'home' || !VIEWS()[view.name] ? '' : 'ios'}">${rcBanner()}<div class="hline">${IC_BUILD}<span>${esc(S.config.name)}</span></div>${(VIEWS()[view.name] || vHome)()}</main>`;
 }
 
@@ -354,7 +368,7 @@ function vHk() {
 
 /* ---------- Work orders ---------- */
 function vWo() {
-  const f = view.woFilter || 'open', hkr = S.me.role === 'hk', l = (S.workorders || []).filter(w => f === 'all' || w.status === f);
+  const f = view.woFilter || 'open', hkr = isHkRole(), l = (S.workorders || []).filter(w => f === 'all' || w.status === f);
   const row = w => `<tr><td><b>${esc(w.room)}</b></td><td>${esc(w.reason)}${w.blockId && S.blocks.some(b => b.id === w.blockId) ? ' <span class="badge r">Out of order</span>' : ''}</td><td>${esc(w.notes)}</td><td>${stamp(w.createdAt)}<div class="hint">${esc(w.createdBy)}</div></td>
     <td>${w.status === 'done' ? stamp(w.doneAt) + '<div class="hint">' + esc(w.doneBy) + '</div>' : '<span class="badge a">Open</span>'}</td><td>${w.status === 'open' ? `<button class="btn sm green" data-act="woDone" data-id="${w.id}">Mark done</button>` : ''}</td></tr>`;
   return `<p class="backl"><a href="#" data-nav="hk">‹ Housekeeping</a></p><h1>Work Orders</h1>
@@ -363,7 +377,7 @@ function vWo() {
   <p class="hint">${hkr ? '' : 'Housekeeping can open and close work orders too. '}Closed work orders are kept for the most recent 300. The Maintenance Report in Reports lists them by date.</p>`;
 }
 function woNew(room) {
-  const reasons = (S.config.woReasons || []).filter(x => x.active), hkr = S.me.role === 'hk';
+  const reasons = (S.config.woReasons || []).filter(x => x.active), hkr = isHkRole();
   $('#modal').innerHTML = `<div class="mback"><div class="mbox sm"><div class="mtitle thin">New Work Order</div><div class="grid">
     <label class="c12">Room<select id="wo_room"><option value="">Pick a room</option>${S.config.rooms.map(r => `<option value="${esc(r.no)}" ${r.no === room ? 'selected' : ''}>${esc(r.no)} · ${esc(r.type)}${woOpen(r.no) ? ' 🔧' : ''}</option>`).join('')}</select></label>
     <label class="c12">Reason<select id="wo_reason">${reasons.map(x => `<option>${esc(x.name)}</option>`).join('')}</select></label>
@@ -380,7 +394,7 @@ async function woAddGo() {
 }
 function woDone(id) {
   const w = (S.workorders || []).find(x => x.id === id); if (!w) return;
-  if (S.me.role !== 'hk' && w.blockId && S.blocks.some(b => b.id === w.blockId))
+  if (!isHkRole() && w.blockId && S.blocks.some(b => b.id === w.blockId))
     $('#modal').innerHTML = `<div class="mback"><div class="mbox sm"><div class="mtitle thin">Work order done</div><p>Room ${esc(w.room)} was taken out of order for this work order. Put it back in order now?</p><div class="mfoot" style="flex-wrap:wrap"><button class="btn" data-act="closeModal">Cancel</button><button class="btn" data-act="woDoneGo" data-id="${id}" data-back="0">Done, leave out of order</button><button class="btn green" data-act="woDoneGo" data-id="${id}" data-back="1">Done, put back in order</button></div></div></div>`;
   else woDoneGo(id, false);
 }
@@ -429,6 +443,7 @@ function resForm(r, mode) {
     <label class="c2">Card last 4<input id="r_cardLast4" maxlength="4" inputmode="numeric" value="${esc(r.cardLast4 || '')}" ${locked ? 'disabled' : ''}></label>
     <label>Source<select id="r_source" ${locked ? 'disabled' : ''}>${['Phone', 'Walk-In', 'Website', 'Travel agent', 'Company', 'Other'].map(x => `<option ${r.source === x ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
     <label class="chk c2"><input type="checkbox" id="r_taxExempt" ${r.taxExempt ? 'checked' : ''} ${locked ? 'disabled' : ''}>Tax exempt</label><label class="chk c2"><input type="checkbox" id="r_vip" ${r.vip ? 'checked' : ''} ${locked ? 'disabled' : ''}>VIP</label><label class="chk c2"><input type="checkbox" id="r_noPost" ${r.noPost ? 'checked' : ''} ${locked ? 'disabled' : ''}>No room charge</label>
+    ${[['late', 'Arriving late'], ['connect', 'Wants connecting rooms']].map(([k, l]) => `<label class="chk c2"><input type="checkbox" id="r_${k}" ${r[k] ? 'checked' : ''} ${locked ? 'disabled' : ''}>${l}</label>`).join('')}<label class="c2">Pets<input id="r_pets" inputmode="numeric" maxlength="1" value="${r.pets || 0}" ${locked ? 'disabled' : ''}></label><label class="c2">Guest type<select id="r_guestType" ${locked ? 'disabled' : ''}>${[['', 'Regular'], ['government', 'Government'], ['military', 'Military'], ['nonprofit', 'Nonprofit / religious'], ['diplomat', 'Diplomat'], ['tribal', 'Tribal'], ['other', 'Other exempt']].map(o => `<option value="${o[0]}" ${(r.guestType || '') === o[0] ? 'selected' : ''}>${o[1]}</option>`).join('')}</select></label><label class="c2">Tax-exempt certificate<input id="r_exemptCert" maxlength="40" value="${esc(r.exemptCert || '')}" ${locked ? 'disabled' : ''}></label><label class="c2">Children's ages<input id="r_childAges" placeholder="4, 9" value="${esc((r.childAges || []).join(', '))}" ${locked ? 'disabled' : ''}></label>
     ${[['crib', 'Crib'], ['rollaway', 'Rollaway'], ['suppressRate', 'Suppress Rate']].map(([k, l]) => `<label class="chk c2"><input type="checkbox" id="r_${k}" ${r[k] ? 'checked' : ''} ${locked ? 'disabled' : ''}>${l}</label>`).join('')}
     <label class="c6">Special requests<input id="r_requests" maxlength="300" value="${esc(r.requests || '')}" ${locked ? 'disabled' : ''}></label><label class="c6">Notes<input id="r_notes" maxlength="1000" value="${esc(r.notes || '')}" ${locked ? 'disabled' : ''}></label></div>
   <p class="hint" style="margin:10px 0 0">Card numbers are never saved here, only the card type and last 4 digits. Run the card on your card terminal.</p>
@@ -441,7 +456,8 @@ function readForm() {
   if (el('adults')) r.adults = +el('adults').value || 1; if (el('children')) r.children = +el('children').value || 0;
   if (el('groupId')) r.groupId = +el('groupId').value || 0; if (el('companyId')) r.companyId = +el('companyId').value || 0; if (el('pkg')) r.pkg = el('pkg').value || '';
   if (el('rate') && r.rateManual) { const c = toCents(el('rate').value); if (isNaN(c)) r.rateManual = false; else r.rate = c; }
-  for (const k of ['taxExempt', 'vip', 'noPost', 'crib', 'rollaway', 'suppressRate']) if (el(k)) r[k] = el(k).checked;
+  for (const k of ['taxExempt', 'vip', 'noPost', 'crib', 'rollaway', 'suppressRate', 'late', 'connect']) if (el(k)) r[k] = el(k).checked;
+  if (el('pets')) r.pets = Math.max(0, Math.min(5, +el('pets').value || 0)); if (el('guestType')) r.guestType = el('guestType').value; if (el('exemptCert')) r.exemptCert = el('exemptCert').value.trim(); if (el('childAges')) r.childAges = el('childAges').value.split(/[ ,]+/).map(Number).filter(n => n >= 0 && n < 18 && el('childAges').value.trim() !== '');
 }
 let drawing = false;   // replacing the window can fire a field's "change" again; ignore that second call
 function drawRes() {
@@ -1070,8 +1086,10 @@ function csClick(a, el) {
 function vSetup() {
   const c = S.config; let body = '';
   if (!view.setup) {   // the Setup home: links in columns
-    return `<h1>Hotel Configuration</h1><div class="setcols">${SETUP_GROUPS.map(g => `<div class="card setcol"><h2>${g[0]}</h2>${g[1].map(k => `<a href="#" data-act="setupTab" data-tab="${k}">${SETUP_NAMES[k]}</a>`).join('')}</div>`).join('')}${boss() ? `<div class="card setcol"><h2>Online selling</h2>${SETUP_ONLINE.map(o => `<a href="#" data-ca="chGo" data-tab="${o[1]}" data-ico="online">${o[0]}</a>`).join('')}</div>` : ''}</div>`;
+    const own = Object.fromEntries(SETUP_GROUPS.map(g => [g[0], g[1]])), names = RU_GROUP_ORDER.filter(g => g !== 'Online selling' && (own[g] || ruMeta().some(m => m.group === g)));
+    return `<h1>Hotel Configuration</h1><div class="setcols">${names.map(g => `<div class="card setcol"><h2>${esc(g)}</h2>${(own[g] || []).map(k => `<a href="#" data-act="setupTab" data-tab="${k}">${SETUP_NAMES[k]}</a>`).join('')}${ruHomeLinks(g)}</div>`).join('')}${boss() ? `<div class="card setcol"><h2>Online selling</h2>${ruHomeLinks('Online selling')}${SETUP_ONLINE.map(o => `<a href="#" data-ca="chGo" data-tab="${o[1]}" data-ico="online">${o[0]}</a>`).join('')}</div>` : ''}</div>`;
   }
+  if (ruIs(view.setup) || view.setup === 'history') return ruSetup(view.setup);
   if (view.setup !== 'schedules') CS = null; else if (!CS) csStart();
   sdRead(); if (!SD || SD.page !== view.setup) sdStart();
   const save = sdFoot('');
@@ -1101,10 +1119,10 @@ function vSetup() {
     <label class="c3">Point value when redeemed (cents)<input id="s_rw_pointValue" inputmode="numeric" value="${w.pointValue}"></label><label class="c3">Least points to redeem<input id="s_rw_minRedeem" inputmode="numeric" value="${w.minRedeem}"></label>
     <label class="c12">Tiers (up to 6). One line each: name, minimum lifetime points, welcome amenity, message for the desk. The first tier starts at 0.<textarea id="s_rw_tiers" rows="7" style="font-family:Consolas,monospace">${esc(w.tiers.map(t => `${t.name}, ${t.min}, ${t.amenity}, ${t.message}`).join('\n'))}</textarea></label></div>
     <p class="hint">Now: 1 point is worth ${w.pointValue} cent${w.pointValue === 1 ? '' : 's'}; ${w.earn === 'nights' ? w.perNight + ' points for each paid night' : w.perDollar + ' points for each whole dollar of room revenue'}. The message is shown to the desk at check-in (200 characters at most); the amenity is up to 80.</p>${save}`; }
-  else if (view.setup === 'users') body = `<p class="hint">Everyone signs in with their own e-mail address. A new person gets a link to choose their password, and can reset it later with "Forgot your password?" on the sign-in page.</p><div id="usersBox" class="hint">Loading…</div><h2>Add or change a login</h2><div class="grid card"><label>E-mail address<input id="u_email" type="email" autocapitalize="off" maxlength="120"></label><label class="c3">Name<input id="u_name" maxlength="80"></label><label class="c3">Role<select id="u_role"></select></label><label class="chk c2"><input type="checkbox" id="u_disabled">Turned off</label><label class="c12" style="flex-direction:row;gap:8px"><button class="btn green" data-act="userSave">Save login</button><button class="btn" data-act="userInvite">Send a new password link</button></label></div>`;
+  else if (view.setup === 'users') body = `<p class="hint">Everyone signs in with their own e-mail address. A new person gets a link to choose their password, and can reset it later with "Forgot your password?" on the sign-in page.</p><div id="usersBox" class="hint">Loading…</div><h2>Add or change a login</h2><div class="grid card"><label>E-mail address<input id="u_email" type="email" autocapitalize="off" maxlength="120"></label><label class="c3">Name<input id="u_name" maxlength="80"></label><label class="c3">Job title<input id="u_title" maxlength="40"></label><label class="c3">Role<select id="u_role"></select></label>${S.me.master ? '<div class="c12" id="u_access"></div>' : ''}<label class="chk c2"><input type="checkbox" id="u_disabled">Turned off</label><label class="c12" style="flex-direction:row;gap:8px"><button class="btn green" data-act="userSave">Save login</button><button class="btn" data-act="userInvite">Send a new password link</button></label></div>`;
   else if (view.setup === 'ooo') body = `<div class="bar"><button class="btn red" data-act="blockNew">Take a room out of order…</button></div><div class="wrap"><table><tr><th>Room</th><th>From</th><th>Through</th><th>Reason</th><th></th></tr>${S.blocks.map(b => `<tr><td><b>${esc(b.room)}</b></td><td>${dshort(b.start)}</td><td>${dshort(b.end)}</td><td>${esc(b.reason)}</td><td><button class="btn sm" data-act="blockRemove" data-id="${b.id}">Put back in order</button></td></tr>`).join('') || '<tr><td colspan="5" class="empty">No rooms are out of order.</td></tr>'}</table></div>`;
-  if (view.setup === 'users') setTimeout(async () => { const box = $('#usersBox'); if (!box) return; try { const R = await api('/account/users'), names = { owner: 'Owner', manager: 'Manager (GM)', desk: 'Front desk', hk: 'Housekeeping only' }; $('#u_role').innerHTML = R.may.map(r => `<option value="${r}">${names[r]}</option>`).join(''); if (R.may.includes('desk')) $('#u_role').value = 'desk';
-    box.innerHTML = `<div class="wrap"><table><tr><th>Name</th><th>E-mail address</th><th>Role</th><th>Status</th><th>Recovery code</th><th>Last sign-in</th></tr>${R.users.map(x => `<tr class="click" data-act="userPick" data-u="${esc(JSON.stringify(x))}"><td><b>${esc(x.name)}</b></td><td>${esc(x.email)}</td><td>${names[x.role]}</td><td>${x.disabled ? '<span class="badge r">Off</span>' : x.hasPassword ? '<span class="badge g">On</span>' : '<span class="badge a">Has not chosen a password yet</span>'}</td><td>${x.hasRecovery ? 'Yes' : 'No'}</td><td>${x.lastLogin ? stamp(x.lastLogin) : ''}</td></tr>`).join('')}</table></div>${R.mailOn ? '' : '<p class="hint">E-mail sending is not set up yet, so copy each new login\'s link and send it yourself.</p>'}`; } catch (e) { box.textContent = e.message; } }, 0);
+  if (view.setup === 'users') setTimeout(async () => { const box = $('#usersBox'); if (!box) return; try { const R = await api('/account/users'), names = { owner: 'Owner', manager: 'Manager (GM)', desk: 'Front desk', night: 'Night auditor', hks: 'Housekeeping supervisor', hk: 'Housekeeping only' }; $('#u_role').innerHTML = R.may.map(r => `<option value="${r}">${names[r]}</option>`).join(''); if (R.may.includes('desk')) $('#u_role').value = 'desk'; if (S.me.master && $('#u_access')) { const H = (await api('/master/hotels')).hotels.filter(h => h.name !== S.config.name); $('#u_access').innerHTML = '<div class="hint">Can also open these hotels (same role):</div>' + H.map(h => `<label class="chk"><input type="checkbox" value="${esc(h.id)}">${esc(h.name)}</label>`).join(''); }
+    box.innerHTML = `<div class="wrap"><table><tr><th>Name</th><th>E-mail address</th><th>Role</th><th>Status</th><th>Recovery code</th><th>Last sign-in</th></tr>${R.users.map(x => `<tr class="click" data-act="userPick" data-u="${esc(JSON.stringify(x))}"><td><b>${esc(x.name)}</b></td><td>${esc(x.email)}</td><td>${names[x.role]}${x.title ? '<div class="hint">' + esc(x.title) + '</div>' : ''}</td><td>${x.disabled ? '<span class="badge r">Off</span>' : x.hasPassword ? '<span class="badge g">On</span>' : '<span class="badge a">Has not chosen a password yet</span>'}</td><td>${x.hasRecovery ? 'Yes' : 'No'}</td><td>${x.lastLogin ? stamp(x.lastLogin) : ''}</td></tr>`).join('')}</table></div>${R.mailOn ? '' : '<p class="hint">E-mail sending is not set up yet, so copy each new login\'s link and send it yourself.</p>'}`; } catch (e) { box.textContent = e.message; } }, 0);
   return `<p class="backl"><a href="#" data-act="setupHome">‹ Setup</a></p><h1>${SETUP_NAMES[view.setup]}</h1><div id="sdForm" data-page="${view.setup}">${body}</div>`;
 }
 function sdErr(msg) { const el = $('#setupErr'); if (el) el.textContent = msg || ''; }
@@ -1373,7 +1391,7 @@ async function impGo() {
 }
 
 /* ---------- Guest rewards: the row on the guest pages, the member window, the Rewards Members screen ---------- */
-const rwOn = () => !!(S && S.rewards && S.rewards.enabled) && S.me.role !== 'hk';
+const rwOn = () => !!(S && S.rewards && S.rewards.enabled) && !isHkRole();
 const rwMem = id => (S.members || []).find(m => m.id === +id);
 const rwTierOf = r => { const m = r.memberId && rwMem(r.memberId); return m ? m.tier : ''; };
 const rwTier = name => ((S.rewards || {}).tiers || []).find(t => t.name === name) || {};
@@ -1460,6 +1478,7 @@ document.addEventListener('click', async e => {
   const el = e.target.closest('[data-act]'); if (!el) return; const a = el.dataset.act; if (el.tagName === 'A') e.preventDefault();
   if (a === 'condMenu') { const was = el.getAttribute('aria-expanded') === 'true'; e.stopPropagation(); return was ? condMenuClose() : condMenuOpen(el); }
   if (a === 'cond') return run(async () => { e.stopPropagation(); condMenuClose(); await op('roomCond', { rooms: [el.dataset.room], cond: el.dataset.cond }); await refresh(); });
+  if (a === 'switchHotel') return run(async () => { await api('/auth/switch', { hotel: el.dataset.h }); S = null; view.setup = ''; await refresh(); });
   if (a === 'logout') return run(async () => { await api('/auth/logout', {}); S = null; M = null; showLogin(); });
   if (a === 'forgot') return showLogin('', 'forgot');
   if (a === 'loginBack') return showLogin('', 'signin');
@@ -1563,8 +1582,8 @@ document.addEventListener('click', async e => {
   if (a === 'rmManyGo') return rmManyGo();
   if (a === 'setupSave') return setupSave();
   if (a === 'pwSave') return run(async () => { await api('/account/password', { old: $('#pw_old').value, new: $('#pw_new').value }); $('#modal').innerHTML = ''; toast('Password changed.'); });
-  if (a === 'userPick') { const u = JSON.parse(el.dataset.u); $('#u_email').value = u.email; $('#u_name').value = u.name; if ([...$('#u_role').options].some(o => o.value === u.role)) $('#u_role').value = u.role; $('#u_disabled').checked = u.disabled; return; }
-  if (a === 'userSave') return run(async () => { const email = $('#u_email').value.trim(); const r = await api('/account/userSave', { email, name: $('#u_name').value, role: $('#u_role').value, disabled: $('#u_disabled').checked }); render(); if (r.link) linkBox('Login made. Send them their link', r, email); else toast('Login saved.'); });
+  if (a === 'userPick') { const u = JSON.parse(el.dataset.u); $('#u_email').value = u.email; $('#u_name').value = u.name; $('#u_title').value = u.title || ''; document.querySelectorAll('#u_access input').forEach(x => { x.checked = (u.access || []).includes(x.value); }); if ([...$('#u_role').options].some(o => o.value === u.role)) $('#u_role').value = u.role; $('#u_disabled').checked = u.disabled; return; }
+  if (a === 'userSave') return run(async () => { const email = $('#u_email').value.trim(); const r = await api('/account/userSave', { email, name: $('#u_name').value, role: $('#u_role').value, title: $('#u_title').value, ...(S.me.master ? { access: [...document.querySelectorAll('#u_access input:checked')].map(x => x.value) } : {}), disabled: $('#u_disabled').checked }); render(); if (r.link) linkBox('Login made. Send them their link', r, email); else toast('Login saved.'); });
   if (a === 'userInvite') return run(async () => { const email = $('#u_email').value.trim(); if (!email) throw new Error('Click a login in the list first.'); linkBox('New password link', await api('/account/userInvite', { email }), email); });
   if (a === 'blockNew') return blockNew();
   if (/^cs(Sel|More|Less|Add|Save|Del)$/.test(a)) return csClick(a, el);

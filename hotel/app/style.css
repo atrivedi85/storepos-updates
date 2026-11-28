@@ -627,3 +627,49 @@ main.ios .card.warn{background:#fff4d6}
 main.ios pre.xml{white-space:pre-wrap;word-break:break-all;background:#f2f2f7;border-radius:8px;padding:8px;font-size:12px;max-height:260px;overflow:auto}
 main.ios .thumb{height:56px;border-radius:8px;vertical-align:middle;margin:2px}main.ios .ph{display:inline-block;margin:2px}
 main.ios label.inl,#modal label.inl{display:inline-flex;align-items:center;gap:4px;margin:2px 10px 2px 0}
+
+/* ---- Setup pages drawn from the server's settings list (rules.js). Same iOS look as the other Setup pages; Home and the top bar are not touched. ---- */
+main.ios .setcol a[data-tab=stay]::before{content:"📅";background:#007aff}
+main.ios .setcol a[data-tab=arrive]::before{content:"🚬";background:#34c759}
+main.ios .setcol a[data-tab=fees]::before{content:"💵";background:#ff9500}
+main.ios .setcol a[data-tab=cancel]::before{content:"🚫";background:#ff3b30}
+main.ios .setcol a[data-tab=checkin]::before{content:"✅";background:#30b0c7}
+main.ios .setcol a[data-tab=audit]::before{content:"🌙";background:#5856d6}
+main.ios .setcol a[data-tab=budget]::before{content:"📈";background:#af52de}
+main.ios .setcol a[data-tab=pricing]::before{content:"💲";background:#34c759}
+main.ios .setcol a[data-tab=roomx]::before{content:"🛏️";background:#ff9500}
+main.ios .setcol a[data-tab=taxrules]::before{content:"🧾";background:#8e8e93}
+main.ios .setcol a[data-tab=billing]::before{content:"🏢";background:#007aff}
+main.ios .setcol a[data-tab=cashier]::before{content:"🔐";background:#ff3b30}
+main.ios .setcol a[data-tab=reasons]::before{content:"📝";background:#a2845e}
+main.ios .setcol a[data-tab=currency]::before{content:"💱";background:#32ade6}
+main.ios .setcol a[data-tab=hkrules]::before{content:"🧹";background:#30b0c7}
+main.ios .setcol a[data-tab=guestinfo]::before{content:"ℹ️";background:#007aff}
+main.ios .setcol a[data-tab=messages]::before{content:"✉️";background:#5856d6}
+main.ios .setcol a[data-tab=privacy]::before{content:"🔒";background:#636366}
+main.ios .setcol a[data-tab=modules]::before{content:"🎛️";background:#8e8e93}
+main.ios .setcol a[data-tab=profile]::before{content:"🌐";background:#34c759}
+main.ios .setcol a[data-tab=history]::before{content:"🕛";background:#636366}
+main.ios .ruform{max-width:680px;margin:0 auto}
+main.ios .ruintro{margin:0 4px 12px}
+main.ios .rugroup{background:#fff;border-radius:12px;margin:0 0 14px;overflow:hidden}
+main.ios .rurow{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:48px;padding:8px 16px;border-top:.5px solid var(--ios-sep);margin:0}
+main.ios .rugroup>.rurow:first-child,main.ios .rugroup>.rulist:first-child{border-top:0}
+main.ios .rurow.wide{flex-direction:column;align-items:stretch}
+main.ios .rulabel{font-size:17px;flex:1 1 55%;display:flex;flex-direction:column;gap:2px;color:#000}
+main.ios .ruhelp{font-size:13px;color:var(--ios-gray);font-weight:400}
+main.ios .rurow input:not([type=checkbox]),main.ios .rurow select,main.ios .rurow textarea{flex:0 1 220px;min-width:0;border:0;background:var(--ios-fill);border-radius:8px;padding:8px 10px;font-size:16px;text-align:right}
+main.ios .rurow.wide textarea{text-align:left;flex:none;width:100%}
+main.ios .rulist{padding:10px 16px;border-top:.5px solid var(--ios-sep)}
+main.ios .rulist .wrap{margin:8px 0;overflow-x:auto;border-radius:8px;background:#f7f7fa}
+main.ios .rutable td input:not([type=checkbox]),main.ios .rutable td select{width:100%;min-width:70px;border:0;background:#fff;border-radius:6px;padding:6px 8px;font-size:15px}
+main.ios .ruchecks{display:flex;flex-wrap:wrap;gap:6px 16px;margin:6px 0}
+main.ios input.sw{appearance:none;-webkit-appearance:none;width:51px;height:31px;border-radius:16px;background:#e9e9ea;position:relative;transition:background .2s;flex:none;cursor:pointer;margin:0}
+main.ios input.sw::after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:left .2s}
+main.ios input.sw:checked{background:var(--ios-green)}main.ios input.sw:checked::after{left:22px}
+main.ios .rubar{display:flex;gap:10px;margin:6px 0 18px}
+main.ios .rusec{font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.03em;color:var(--ios-gray);margin:22px 4px 6px}
+main.ios .rutype{margin:18px 4px 6px;font-size:18px}
+main.ios .ruold{color:#8e1d16}main.ios .runew{color:#1b6b2f}
+#modal .ruask{margin:6px 0 12px;font-size:16px}
+main.ios .rurow select{flex-basis:300px}

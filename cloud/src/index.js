@@ -99,7 +99,7 @@ async function hotelPublic(req, env) {
   if (p[3] === 'api' && /^[a-z]{3,12}$/.test(p[4] || '')) { const r = await hotelPub(env, req, hotel, '/pub/' + p[4], url.search, req.method === 'POST' ? await req.text() : undefined); return r; }
   return PAGE_MSG('That page was not found.', 404);
 }
-// Every 15 minutes: each active hotel reads the calendar links it imports (the hotel object does the work).
+// Every 15 minutes: each active hotel reads the calendar links it imports, then runs its own timed rules (the hotel object does the work: hotel.js, kind 'cron').
 async function hotelCron(env) {
   let list = []; try { const r = await HOTEL_DIR(env).fetch(new Request('https://trivedipos.com/hotel/api/internal/hotels', { headers: { 'x-hd-kind': 'dir', 'x-hd-internal': '1' } })); list = (await r.json()).hotels || []; } catch (e) { return; }
   for (const h of list) { try { await env.HOTEL.get(env.HOTEL.idFromName('h:' + h.id)).fetch(new Request('https://trivedipos.com/hotel/api/cron', { method: 'POST', headers: { 'x-hd-kind': 'cron', 'x-hd-hotel': encodeURIComponent(JSON.stringify(h)), 'Content-Type': 'application/json' }, body: '{}' })); } catch (e) { /* the next run tries again */ } }
