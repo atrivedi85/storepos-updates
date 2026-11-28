@@ -81,7 +81,7 @@ export class DirectoryCore {
     const token = nc.randomBytes(32).toString('hex');
     this.sql.exec('INSERT INTO d_sessions(h,email,exp,as_hotel) VALUES(?,?,?,?)', sha(token), u.email, now() + SESSION_DAYS * 864e5, '');
     this.sql.exec('DELETE FROM d_sessions WHERE exp<?', now()); this.sql.exec('DELETE FROM d_tokens WHERE exp<?', now());
-    u.lastLogin = now(); this.saveUser(u);
+    u.priorFails = u.fails || 0; u.priorFailAt = u.lastFail || 0; u.fails = 0; u.lastLogin = now(); this.saveUser(u);
     return this.cookie(token, SESSION_DAYS * 86400);
   }
   offMessage(h) { return 'The Hotel Desk account for ' + (h ? h.name : 'this hotel') + ' is turned off. Please contact your Hotel Desk provider.'; }
@@ -98,7 +98,7 @@ export class DirectoryCore {
     // a login that may open other hotels (u.access) can switch; the session remembers which one it is in
     let h = home; if (s.as && (u.access || []).includes(s.as)) { const o = this.hotel(s.as); if (o && o.status === 'active') h = o; }
     const list = (u.access || []).length ? [home].concat((u.access || []).map(i => this.hotel(i)).filter(x => x && x.status === 'active')).map(x => ({ id: x.id, name: x.name })) : [];
-    return { user: { email: u.email, name: u.name, role: u.role, title: u.title || '', master: false, recovery: !!u.rc, hotels: list }, hotel: { id: h.id, name: h.name, status: h.status, template: h.template, tz: h.tz, slug: this.ensureSlug(h).slug } };
+    return { user: { email: u.email, name: u.name, role: u.role, title: u.title || '', master: false, recovery: !!u.rc, hotels: list, lastLogin: u.lastLogin || 0, priorFails: u.priorFails || 0, priorFailAt: u.priorFailAt || 0 }, hotel: { id: h.id, name: h.name, status: h.status, template: h.template, tz: h.tz, slug: this.ensureSlug(h).slug } };
   }
   newToken(email, kind) {
     const token = nc.randomBytes(32).toString('hex');
@@ -149,7 +149,7 @@ export class DirectoryCore {
       const email = normEmail(b.email), f = this.fails[email] || (this.fails[email] = { n: 0, until: 0 });
       if (f.until > now()) throw err(429, 'Too many wrong tries. Wait 10 minutes, or use "Forgot password".');
       const u = this.user(email);
-      if (!this.pwOk(u, b.password) || u.disabled) { f.n++; if (f.n >= 8) { f.n = 0; f.until = now() + 6e5; } throw err(401, 'The e-mail address or password is wrong.'); }
+      if (!this.pwOk(u, b.password) || u.disabled) { if (u && !u.disabled) { u.fails = (u.fails || 0) + 1; u.lastFail = now(); try { this.saveUser(u); } catch (e) { /* keep going */ } } f.n++; if (f.n >= 8) { f.n = 0; f.until = now() + 6e5; } throw err(401, 'The e-mail address or password is wrong.'); }
       delete this.fails[email];
       if (u.role !== 'master') { const h = this.hotel(u.hotel); if (!h || h.status !== 'active') throw err(403, this.offMessage(h)); }
       this.log(email, 'signed in'); return { status: 200, json: { ok: true }, cookie: this.startSession(u) };

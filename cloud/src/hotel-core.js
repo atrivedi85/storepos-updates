@@ -9,6 +9,8 @@ import { touchAri } from './hotel-channels.js';
 import * as RU from './hotel-rules.js';
 import { offer as ariOffer, ctxFor as ariCtx } from './hotel-ari.js';
 import * as RW from './hotel-rulesrun.js';
+import * as RP from './hotel-reports.js';
+import { noteSignin } from './hotel-reports2.js';
 
 const now = () => Date.now();
 const sha = s => nc.createHash('sha256').update(s).digest('hex');
@@ -104,7 +106,11 @@ export class HotelCore {
       'CREATE TABLE IF NOT EXISTS breq(id INTEGER PRIMARY KEY AUTOINCREMENT, status TEXT, created INTEGER, data TEXT NOT NULL)',
       // rules and settings (Nov 2026): who changed which setting, and a log of room status changes (for the housekeeping reports)
       'CREATE TABLE IF NOT EXISTS setlog(id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, user TEXT, role TEXT, area TEXT, key TEXT, old TEXT, new TEXT, bdate TEXT)',
-      'CREATE TABLE IF NOT EXISTS hklog(id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, bdate TEXT, room TEXT, from_c TEXT, to_c TEXT, user TEXT, kind TEXT)']) this.sql.exec(q);
+      'CREATE TABLE IF NOT EXISTS hklog(id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, bdate TEXT, room TEXT, from_c TEXT, to_c TEXT, user TEXT, kind TEXT)',
+      // reports (Nov 2026): the saved night audit pack, staff sign-ins, and the lost and found log
+      'CREATE TABLE IF NOT EXISTS auditpack(bdate TEXT PRIMARY KEY, at INTEGER, by TEXT, data TEXT NOT NULL)',
+      'CREATE TABLE IF NOT EXISTS signins(id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, user TEXT, kind TEXT, n INTEGER)', 'CREATE UNIQUE INDEX IF NOT EXISTS signins_u ON signins(user, at, kind)',
+      'CREATE TABLE IF NOT EXISTS lostfound(id INTEGER PRIMARY KEY AUTOINCREMENT, data TEXT NOT NULL)']) this.sql.exec(q);
     // columns added later (a hotel that already exists keeps its data; the new columns start empty)
     const addCol = (t, d) => { try { if (!this.rows('PRAGMA table_info(' + t + ')').some(x => x.name === d.split(' ')[0])) this.sql.exec('ALTER TABLE ' + t + ' ADD COLUMN ' + d); } catch (e) { /* already there */ } };
     for (const d of ['par TEXT', 'rsn TEXT', 'appr TEXT', 'voided INTEGER']) addCol('lines', d);
@@ -352,7 +358,7 @@ export class HotelCore {
     this.putRes(r); this.log(me.username, 'cancel ' + r.conf); return fee;
   }
   roomState() { return this.kv('roomstate', {}); }
-  setCond(rooms, patch) { const s = this.roomState(), t = this.clock(); if (patch.cond && !patch.stamp) patch = { ...patch, [{ R: 'readyAt', C: 'cleanAt', D: 'dirtyAt' }[patch.cond]]: t }; for (const no of rooms) s[no] = { cond: 'R', ...(s[no] || {}), ...patch }; this.setKv('roomstate', s); }
+  setCond(rooms, patch, noLog) { const s = this.roomState(), t = this.clock(); if (patch.cond === 'D' && !noLog) { const bd = (this.kv('config', null) || {}).bdate || ''; for (const no of rooms) if (((s[no] || {}).cond || 'R') !== 'D') this.sql.exec("INSERT INTO hklog(at,bdate,room,from_c,to_c,user,kind) VALUES(?,?,?,?,?,?,'sys')", t, bd, no, (s[no] || {}).cond || 'R', 'D', 'system'); } if (patch.cond && !patch.stamp) patch = { ...patch, [{ R: 'readyAt', C: 'cleanAt', D: 'dirtyAt' }[patch.cond]]: t }; for (const no of rooms) s[no] = { cond: 'R', ...(s[no] || {}), ...patch }; this.setKv('roomstate', s); }
   checkIn(r, me, c, a) {
     if (r.status !== 'reserved') throw err(400, 'This reservation is ' + r.status + '.');
     const dnrSeen = !a.dnrDone && this.dnrCheck(r, a);
@@ -432,11 +438,12 @@ export class HotelCore {
     const slim = r => { const { history, ...x } = r; return x; };
     const arBal = {}; for (const x of this.rows('SELECT company, SUM(amount) n FROM ar GROUP BY company')) arBal[x.company] = x.n;
     const hk = HK_ROLES.includes(me.role), rwShow = !hk && c.rewards.enabled;
-    return { rewards: c.rewards, ...(rwShow ? { members: this.members().slice(-2000).map(m => this.slimMember(m, c.rewards)) } : { members: [] }), me: { email: me.email, name: me.name, role: me.role, master: !!me.master, title: me.title || '', hotels: me.hotels || [] }, auditHeld: this.kv("auditHeld", null), rulesMeta: RU.META(), companies: hk ? [] : this.companies(), arBal: hk ? {} : arBal, groups: hk ? [] : this.groups().filter(g => g.depart >= addDays(c.bdate || '2000-01-01', -3)), shift: hk ? null : this.openShift({ username: clip(me.name || me.email, 60) }), config: c, roomstate: this.roomState(), res: act.concat(recent).map(slim), blocks: blks, bal, workorders: this.woList(), ...(hk ? {} : { dnr: this.dnrList() }), stats: c.bdate ? this.stats(c, act, blks) : null, at: now() };
+    return { rewards: c.rewards, ...(rwShow ? { members: this.members().slice(-2000).map(m => this.slimMember(m, c.rewards)) } : { members: [] }), me: { email: me.email, name: me.name, role: me.role, master: !!me.master, title: me.title || '', hotels: me.hotels || [] }, auditHeld: this.kv("auditHeld", null), rulesMeta: RU.META(), companies: hk ? [] : this.companies(), arBal: hk ? {} : arBal, groups: hk ? [] : this.groups().filter(g => g.depart >= addDays(c.bdate || '2000-01-01', -3)), shift: hk ? null : this.openShift({ username: clip(me.name || me.email, 60) }), config: c, roomstate: this.roomState(), res: act.concat(recent).map(slim), blocks: blks, bal, workorders: this.woList(), lostfound: hk ? [] : this.lfList(), ...(hk ? {} : { dnr: this.dnrList() }), stats: c.bdate ? this.stats(c, act, blks) : null, at: now() };
   }
   /* ---------- work orders ---------- */
   woRow(x) { return { id: x.id, room: x.room, reason: x.reason, notes: x.notes, status: x.status, createdAt: x.created_at, createdBy: x.created_by, bdate: x.created_bdate, doneAt: x.done_at, doneBy: x.done_by, blockId: x.ooo_block_id, prio: x.prio || 'medium', kind: x.kind || 'task', dueAt: x.due_at || 0, late: x.status === 'open' ? !!x.due_at && x.due_at < this.clock() : !!x.due_at && !!x.done_at && x.done_at > x.due_at }; }
   // every open work order, and the 300 most recently closed
+  lfList() { return this.rows('SELECT id, data FROM lostfound ORDER BY id DESC LIMIT 1500').map(x => ({ id: x.id, ...JSON.parse(x.data) })); }
   woList() { return this.rows("SELECT * FROM work_orders WHERE status='open' ORDER BY id DESC").concat(this.rows("SELECT * FROM work_orders WHERE status='done' ORDER BY done_at DESC, id DESC LIMIT 300")).map(x => this.woRow(x)); }
   // Takes a room out of order for the dates; refused when a guest or reservation is in it. Returns the new block's id.
   addBlock(c, room, start, end, reason, me) {
@@ -522,6 +529,7 @@ export class HotelCore {
     this.setCond(this.activeRes().filter(r => r.status === 'inhouse').map(r => r.room), { cond: 'D' });
     const tot = this.rows('SELECT code, SUM(amount) n FROM lines WHERE bdate=? GROUP BY code', d);
     this.sql.exec('INSERT OR REPLACE INTO audits(bdate,data) VALUES(?,?)', d, JSON.stringify({ ...snap, roomRev: out.revenue, adr: out.posted ? Math.round(out.revenue / out.posted) : 0, revpar: snap.total ? Math.round(out.revenue / snap.total) : 0, noShows: out.noShows.length, totals: tot, by: me.username, at: now(), flags: { highBalances: out.highBalances || [], variances: out.variances, zeroRate: out.zeroRate, unusual: out.unusual || [], notCheckedOut: out.notCheckedOut, held: out.held, override: o.override || null, auto: !!o.auto } }));
+    try { RP.savePack(this, c, me, d, out); } catch (e) { this.log('system', 'could not save the night audit pack: ' + String(e && e.message || e).slice(0, 120)); }
     this.sql.exec('DELETE FROM blocks WHERE end<?', d);
     c.bdate = addDays(d, 1); this.setKv('config', c); this.log(me.username, 'night audit for ' + d + (o.override ? ' (went ahead with problems: ' + o.override.why + ')' : '')); out.newDate = c.bdate; return out;
   }
@@ -635,7 +643,7 @@ export class HotelCore {
     const c = this.cfg(), boss = ['owner', 'manager'].includes(me.role), mgr = () => { if (!boss) throw err(403, 'Only the owner or a manager can do that.'); };
     const isHk = HK_ROLES.includes(me.role), desk = () => { if (isHk) throw err(403, 'Housekeeping logins can only use the housekeeping screen.'); };
     const aud = () => { if (!(boss || me.role === 'night')) throw err(403, 'Only the owner, a manager or the night auditor can do that.'); };
-    if (p === '/state') return { status: 200, json: this.state(me) };
+    if (p === '/state') { noteSignin(this, me); return { status: 200, json: { ...this.state(me), reportCat: HK_ROLES.includes(me.role) ? [] : RP.metaFor(me) } }; }
     if (p === '/folio') { desk(); const r = this.getRes(req.query.id); return { status: 200, json: { res: r, lines: this.rows('SELECT * FROM lines WHERE res=? ORDER BY id', r.id), balance: this.balance(r.id), footer: RW.billFooter(c), info: RW.cardInfo(c) } }; }
     if (p === '/find') {
       desk(); const q = clip(req.query.q, 60).toUpperCase(); if (q.length < 2) return { status: 200, json: { list: [] } };
@@ -652,7 +660,7 @@ export class HotelCore {
       return { status: 200, json: { list: all.filter(hit).sort((a, b) => a.last.localeCompare(b.last) || a.first.localeCompare(b.first)).slice(0, 100).map(m => this.slimMember(m, c.rewards)) } }; }
     if (p === '/company') { desk(); RW.moduleGate(c, 'companySave', {}); const co = this.company(req.query.id); if (!co) throw err(404, 'That company was not found.'); return { status: 200, json: { company: co, ledger: this.rows('SELECT * FROM ar WHERE company=? ORDER BY id DESC LIMIT 1000', co.id), balance: this.arBalance(co.id) } }; }
     if (p === '/group') { desk(); RW.moduleGate(c, 'groupSave', {}); const g = this.group(req.query.id); if (!g) throw err(404, 'That group was not found.'); return { status: 200, json: { group: g, members: this.rows('SELECT data FROM res').map(x => JSON.parse(x.data)).filter(r => r.groupId === g.id).map(({ history, ...r }) => ({ ...r, bal: this.balance(r.id) })) } }; }
-    if (p === '/report') { desk(); return { status: 200, json: this.report(req.query, c) }; }
+    if (p === '/report') { desk(); const x = RP.run(this, c, req.query, me); return { status: 200, json: x || this.report(req.query, c) }; }
     if (p === '/rules') { mgr(); return { status: 200, json: RW.rulesView(this, c) }; }
     if (p === '/setlog') { mgr(); return { status: 200, json: { rows: RU.historyList(this, req.query) } }; }
     if (p === '/quote') { desk(); const q = req.query, ar = clip(q.arrive, 10), de = clip(q.depart, 10); if (!isDate(ar) || !isDate(de) || de <= ar) throw err(400, 'Check the dates.');
@@ -666,7 +674,7 @@ export class HotelCore {
     const a = b.a || {}, ok = x => ({ status: 200, json: { ok: true, ...(x || {}) } });
     RW.moduleGate(c, b.op, a);
     switch (b.op) {
-      case 'roomCond': { const rooms = (a.rooms || []).filter(no => c.rooms.some(r => r.no === no)); if (!['R', 'C', 'D'].includes(a.cond)) throw err(400, 'Pick Ready, Clean or Dirty.'); RW.condChange(this, c, me, rooms, a.cond); this.setCond(rooms, { cond: a.cond }); this.log(me.username, 'rooms ' + rooms.join(',') + ' → ' + a.cond); return ok(); }
+      case 'roomCond': { const rooms = (a.rooms || []).filter(no => c.rooms.some(r => r.no === no)); if (!['R', 'C', 'D'].includes(a.cond)) throw err(400, 'Pick Ready, Clean or Dirty.'); RW.condChange(this, c, me, rooms, a.cond); this.setCond(rooms, { cond: a.cond }, true); this.log(me.username, 'rooms ' + rooms.join(',') + ' → ' + a.cond); return ok(); }
       case 'hkSet': { if (!c.rooms.some(r => r.no === a.room)) throw err(400, 'Room not found.'); const patch = {}; if ('dnd' in a) patch.dnd = !!a.dnd; if ('hk' in a) patch.hk = clip(a.hk, 40); if ('note' in a) patch.note = clip(a.note, 200); this.setCond([a.room], patch); return ok(); }
       case 'woAdd': {   // anyone signed in (housekeeping too) can open a work order; only the desk and managers may also take the room out of order
         if (!c.rooms.some(r => r.no === a.room)) throw err(400, 'Pick the room for the work order.');
@@ -685,6 +693,15 @@ export class HotelCore {
     }
     desk();
     switch (b.op) {
+      case 'lfSave': {   // the lost and found log
+        const KIND = ['found', 'missing', 'damaged'], STAT = ['held', 'claimed', 'returned', 'shipped', 'discarded'], id = Number(a.id) || 0, old = id ? this.one('SELECT data FROM lostfound WHERE id=?', id) : null; if (id && !old) throw err(404, 'That item was not found.');
+        const x = old ? JSON.parse(old.data) : { created: now(), by: me.username, history: [] }; const was = JSON.stringify([x.status, x.guest]);
+        const item = clip(a.item, 100); if (!item) throw err(400, 'Type what the item is.'); const fo = isDate(a.foundOn) ? a.foundOn : (x.foundOn || c.bdate); if (a.returnedOn && !isDate(a.returnedOn)) throw err(400, 'Check the returned date.');
+        Object.assign(x, { kind: KIND.includes(a.kind) ? a.kind : (x.kind || 'found'), item, foundOn: fo, room: clip(a.room, 12), foundBy: clip(a.foundBy, 60), cond: clip(a.cond, 60), status: STAT.includes(a.status) ? a.status : (x.status || 'held'), guest: clip(a.guest, 80), contact: clip(a.contact, 100), location: clip(a.location, 80), returnedOn: isDate(a.returnedOn) ? a.returnedOn : '', notes: clip(a.notes, 300) });
+        if (['returned', 'shipped'].includes(x.status) && !x.returnedOn) x.returnedOn = c.bdate; if (JSON.stringify([x.status, x.guest]) !== was) x.history.push({ at: now(), by: me.username, what: 'Status ' + x.status + (x.guest ? ' (' + x.guest + ')' : '') });
+        if (id) this.sql.exec('UPDATE lostfound SET data=? WHERE id=?', JSON.stringify(x), id); else this.sql.exec('INSERT INTO lostfound(data) VALUES(?)', JSON.stringify(x)); this.log(me.username, 'lost and found: ' + item); return ok({ list: this.lfList() }); }
+      case 'lfDelete': { mgr(); this.sql.exec('DELETE FROM lostfound WHERE id=?', Number(a.id) || 0); return ok({ list: this.lfList() }); }
+      case 'folioPrint': { const r = this.getRes(a.id); this.log(me.username, 'print folio ' + r.conf); return ok(); }
       case 'resSave': { delete a._walk; const r = this.resSave(a, me, c); return ok({ id: r.id, conf: r.conf }); }
       case 'walkIn': { a.id = 0; a.arrive = c.bdate; a.source = a.source || 'Walk-In'; if (!a.room) throw err(400, 'Pick a room for the walk-in.'); this.dnrCheck(a, a); const cond = (this.roomState()[a.room] || {}).cond || 'R'; if (cond === 'D' && !a.dirtyOk) throw err(412, 'Room ' + a.room + ' is dirty. Check in anyway?'); a._walk = true; const conf0 = c.nextConf, r = this.resSave(a, me, c);
         try { this.checkIn(r, me, c, { dirtyOk: true, dnrDone: true, ok: a.ok, pin: a.pin, mpin: a.mpin, why: a.why }); } catch (e) { this.sql.exec('DELETE FROM res WHERE id=?', r.id); c.nextConf = conf0; this.setKv('config', c); throw e; }   // a question at check-in: nothing is left half done
@@ -746,7 +763,7 @@ export class HotelCore {
       }
       case 'shiftOpen': { if (this.openShift(me)) throw err(400, 'Your shift is already open.'); const pc = RW.shiftOpenCash(c, a), cash = Math.max(0, pc != null ? pc : cents(a.cash || 0)); this.sql.exec('INSERT INTO shifts(user,open_at,close_at,data) VALUES(?,?,NULL,?)', me.username, now(), JSON.stringify({ openCash: cash, bdate: c.bdate })); this.log(me.username, 'opened shift'); return ok(); }
       case 'shiftPeek': { const sh = this.openShift(me); if (!sh) throw err(400, 'You have no open shift.'); return ok({ shift: sh, ...this.shiftTotals(c, sh) }); }
-      case 'shiftClose': { const sh = this.openShift(me); if (!sh) throw err(400, 'You have no open shift.'); const counted = cents(a.counted || 0), t = this.shiftTotals(c, sh), data = { openCash: sh.openCash, bdate: sh.bdate, counted, ...t, overShort: counted - t.expected }; const ap = RW.tillCheck(this, c, me, a, data.overShort); if (ap) { data.varianceBy = ap.by; data.varianceWhy = ap.why; } this.sql.exec('UPDATE shifts SET close_at=?, data=? WHERE id=?', now(), JSON.stringify(data), sh.id); this.log(me.username, 'closed shift, over/short ' + data.overShort); return ok({ summary: { user: sh.user, openAt: sh.openAt, closeAt: now(), ...data } }); }
+      case 'shiftClose': { const sh = this.openShift(me); if (!sh) throw err(400, 'You have no open shift.'); const counted = cents(a.counted || 0), t = this.shiftTotals(c, sh), data = { openCash: sh.openCash, bdate: sh.bdate, counted, ...t, overShort: counted - t.expected, note: clip(a.note, 300) }; const ap = RW.tillCheck(this, c, me, a, data.overShort); if (ap) { data.varianceBy = ap.by; data.varianceWhy = ap.why; } this.sql.exec('UPDATE shifts SET close_at=?, data=? WHERE id=?', now(), JSON.stringify(data), sh.id); this.log(me.username, 'closed shift, over/short ' + data.overShort); return ok({ summary: { user: sh.user, openAt: sh.openAt, closeAt: now(), ...data } }); }
       case 'emailConf': case 'emailFolio': {   // the website sends the e-mail (hotel.js); here we only write it
         const r = this.getRes(a.id); const to = clip(a.to || r.email, 100).toLowerCase(); if (!/^[^\s@<>()"',;:]+@[^\s@<>()"',;:]+\.[a-z]{2,}$/.test(to)) throw err(400, 'Type the guest\'s e-mail address in the reservation first.');
         const m = v => (v / 100).toFixed(2), tname = (c.types.find(t => t.code === r.type) || {}).name || r.type, foot = '\n' + c.name + (c.address ? '\n' + c.address : '') + (cityLine(c) ? '\n' + cityLine(c) : '') + (c.phone ? '\n' + c.phone : '') + '\n';
