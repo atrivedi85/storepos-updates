@@ -22,5 +22,5 @@ done
 for f in public/pos/index.html public/books/index.html; do
   [ -f "$f" ] && sed -i 's#</body>#<script src="/account-bar.js" defer></script></body>#' "$f"
 done
-printf 'User-agent: *\nAllow: /$\nDisallow: /pos/\nDisallow: /books/\nDisallow: /hotel/\nDisallow: /api/\nDisallow: /v1/\nDisallow: /account\n' > public/robots.txt
+printf 'User-agent: *\nAllow: /$\nDisallow: /pos/\nDisallow: /books/\nAllow: /hotel/book/\nDisallow: /hotel/\nDisallow: /api/\nDisallow: /v1/\nDisallow: /account\n' > public/robots.txt
 echo "website ready: $(find public -type f | wc -l) files"

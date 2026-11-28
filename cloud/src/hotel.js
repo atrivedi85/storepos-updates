@@ -7,8 +7,13 @@ import { DurableObject } from 'cloudflare:workers';
 import { HotelCore } from './hotel-core.js';
 import { DirectoryCore } from './hotel-dir.js';
 import { _test as ledgerCrypto, sendMail } from './ledger.js';
+import { publicHandle } from './hotel-book.js';
+import { runTask } from './hotel-sell.js';
+import { syncAllFeeds } from './hotel-channels.js';
 
 const SEC = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY', 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' };
+const RAW_SEC = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY' };
+const outRaw = (status, raw) => { const h = new Headers(RAW_SEC); h.set('Content-Type', raw.type); h.set('Cache-Control', raw.cache || 'no-store'); return new Response(raw.bytes || raw.body, { status, headers: h }); };
 const out = (status, json, cookie) => { const h = new Headers(SEC); if (cookie) h.set('Set-Cookie', cookie); return new Response(JSON.stringify(json), { status, headers: h }); };
 
 export class Hotel extends DurableObject {
@@ -21,7 +26,21 @@ export class Hotel extends DurableObject {
       try { body = t ? JSON.parse(t) : {}; } catch (e) { return out(400, { error: 'Bad request.' }); }
     } else if (req.method !== 'GET') return out(405, { error: 'Not allowed.' });
     const base = { method: req.method, path: u.pathname.replace(/^\/hotel\/api/, ''), query: Object.fromEntries(u.searchParams), body };
-    if (req.headers.get('x-hd-kind') === 'dir') {
+    const kind = req.headers.get('x-hd-kind');
+    if (kind === 'pub' || kind === 'cron') {   // the public booking page, calendar links and the 15-minute timer (index.js sets these headers; browsers cannot)
+      let hotel = null; try { hotel = JSON.parse(decodeURIComponent(req.headers.get('x-hd-hotel') || '')); } catch (e) { /* none */ }
+      if (!hotel || !hotel.id) return out(400, { error: 'Not found.' });
+      this.core = this.core || new HotelCore(this.ctx.storage.sql);
+      if (kind === 'cron') {
+        if (!this.core.kv('config', null)) return out(200, { skipped: true });
+        this.core.hotelTz = hotel.tz || 'America/New_York'; const r = await syncAllFeeds(this.core, this.core.cfg(), (a, b) => fetch(a, b)); return out(200, { feeds: r.length });
+      }
+      const r = publicHandle(this.core, { ...base, ip: req.headers.get('x-hd-ip') || '', origin: u.origin, hotel });
+      const mailed = await this.sendMails(u, hotel.id, r.mails || (r.mail ? [r.mail] : []));
+      if (r.raw) return outRaw(r.status, r.raw);
+      return out(r.status, mailed === false ? { ...r.json, mailSent: false } : r.json);
+    }
+    if (kind === 'dir') {
       this.dir = this.dir || new DirectoryCore(this.ctx.storage.sql, { scrypt: ledgerCrypto.scrypt64, sendMail });
       const r = await this.dir.handle({ ...base, cookie: req.headers.get('cookie') || '', origin: u.origin, ledgerAdmin: req.headers.get('x-hd-owner') === '1', internal: req.headers.get('x-hd-internal') === '1', ip: req.headers.get('cf-connecting-ip') || '' });
       return out(r.status, r.json, r.cookie);
@@ -30,10 +49,21 @@ export class Hotel extends DurableObject {
     if (!who || !who.user || !who.hotel) return out(401, { error: 'Please sign in.' });
     this.core = this.core || new HotelCore(this.ctx.storage.sql);
     const r = this.core.handle({ ...base, me: who.user, hotel: who.hotel });
+    if (r.task && r.status === 200) { try { r.json = { ...r.json, ...(await runTask(this.core, this.core.cfg(), r.task, (a, b) => fetch(a, b))) }; } catch (e) { return out(502, { error: String(e && e.message || e).slice(0, 200) }); } }   // fetching calendars and the like
+    if (r.mails && r.status === 200) { const sent = await this.sendMails(u, who.hotel.id, r.mails); if (sent === false) r.json = { ...r.json, mailSent: false }; }
     if (r.mail && r.status === 200) {   // guest e-mails (confirmation, folio) go out through the directory's e-mail account
       try { const m = await this.env.HOTEL.get(this.env.HOTEL.idFromName('directory')).fetch(new Request(u.origin + '/hotel/api/internal/mail', { method: 'POST', headers: { 'x-hd-kind': 'dir', 'x-hd-internal': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ hotel: who.hotel.id, ...r.mail }) })); const j = await m.json(); if (!m.ok) return out(m.status, j); }
       catch (e) { return out(502, { error: 'The e-mail could not be sent. Try again.' }); }
     }
     return out(r.status, r.json);
+  }
+  // Guest e-mails from the booking page and the request inbox. Best effort: a booking is not undone because an e-mail failed (the answer says mailSent:false).
+  async sendMails(u, hotelId, list) {
+    let all = true;
+    for (const m of list) {
+      try { const x = await this.env.HOTEL.get(this.env.HOTEL.idFromName('directory')).fetch(new Request(u.origin + '/hotel/api/internal/mail', { method: 'POST', headers: { 'x-hd-kind': 'dir', 'x-hd-internal': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ hotel: hotelId, ...m }) })); if (!x.ok) all = false; }
+      catch (e) { all = false; }
+    }
+    return all;
   }
 }

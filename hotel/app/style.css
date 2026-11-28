@@ -613,3 +613,17 @@ span.cchip{cursor:default;flex:0 0 auto;min-width:76px;text-align:center}
 .condmenu .cmi b{font-weight:700;font-size:15px}.condmenu .cmi.R b{color:#1a7f37}.condmenu .cmi.C b{color:#8a5a00}.condmenu .cmi.D b{color:#b3261e}
 .condmenu .cmi span{color:#3a3a3c;line-height:1.25}.condmenu .cmi em{font-style:normal;font-weight:800;color:#0a59c9}
 @media (max-width:820px){.tape th.c3{width:96px}.tape td.cd .cchip{padding:7px 8px;min-height:36px}.condmenu .cmi{min-height:56px;font-size:15px}.tside .lg{margin:8px 0}}
+
+/* Online selling screen (channels.js) */
+main.ios .setcol a[data-ico=online]::before{content:"\1F310";background:#34c759}
+main.ios .chtabs{display:flex;flex-wrap:wrap;margin:0 0 12px;max-width:100%}
+main.ios .chtabs button{flex:1 1 auto}
+main.ios .segc button.on{background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+main.ios table.arit{font-size:13px;text-align:center}main.ios table.arit th{white-space:nowrap}main.ios table.arit td{min-width:70px;line-height:1.25}
+main.ios table.arit td.czero{background:#fdecea}main.ios table.arit td.cstop{background:#fff4d6}
+main.ios .chcard{margin:0 0 12px}main.ios .chhead{display:flex;justify-content:space-between;align-items:center;gap:10px}
+main.ios .note{padding:10px 14px;border-radius:10px;background:#eef4ff;margin:0 0 10px}main.ios .note.ok{background:#e6f6ea}
+main.ios .card.warn{background:#fff4d6}
+main.ios pre.xml{white-space:pre-wrap;word-break:break-all;background:#f2f2f7;border-radius:8px;padding:8px;font-size:12px;max-height:260px;overflow:auto}
+main.ios .thumb{height:56px;border-radius:8px;vertical-align:middle;margin:2px}main.ios .ph{display:inline-block;margin:2px}
+main.ios label.inl,#modal label.inl{display:inline-flex;align-items:center;gap:4px;margin:2px 10px 2px 0}
