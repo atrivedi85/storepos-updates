@@ -169,7 +169,31 @@
   acts.pcClear = () => { ST.pc = null; L.render(); };
   acts.pcZoom = b => { const x = ST.pc.items[Number(b.closest('tr').dataset.i)]; L.modal(`<h2>Check ${esc(x.n || '')}</h2><img src="${x.thumb}" alt="Check picture" style="width:100%;border-radius:6px"><div class="actions"><button class="btn" id="pcZ">Close</button></div>`, card => { card.querySelector('#pcZ').onclick = L.closeModal; }); };
 
-  ST.h2 = { readPdf, pdfPageImage, applyCheck: apply };
+  // A SCANNED statement: the check pictures are part of the page picture. Cut each one out (white space between them) and read it with the AI.
+  // Returns [{ n, amount, date, payee }] for the pictures that have a check number and an amount.
+  async function readScannedChecks(doc, pageNo, onProgress, isCancelled) {
+    const SC = window.LedgerScanned; if (!SC) return [];
+    const { cv } = await SC.renderPage(doc, pageNo, 2600, 0.9);
+    const gw = 240, k = gw / cv.width, gh = Math.max(1, Math.round(cv.height * k)), sm = document.createElement('canvas'); sm.width = gw; sm.height = gh;
+    const g = sm.getContext('2d'); g.drawImage(cv, 0, 0, gw, gh);
+    const px = g.getImageData(0, 0, gw, gh).data, gray = new Uint8Array(gw * gh);
+    for (let i = 0; i < gray.length; i++) gray[i] = (px[i * 4] * 0.3 + px[i * 4 + 1] * 0.59 + px[i * 4 + 2] * 0.11) | 0;
+    const pad = 8;
+    const boxes = SC.findPictureBoxes(gray, gw, gh).map(b => ({ x: Math.max(0, b.x / k - pad), y: Math.max(0, b.y / k - pad), w: Math.min(cv.width, b.w / k + 2 * pad), h: Math.min(cv.height, b.h / k + 2 * pad) }))
+      .filter(b => b.w >= cv.width * 0.15 && b.h >= 40 && b.w / b.h >= 1.3 && b.w / b.h <= 4.6)
+      .sort((a, b) => Math.abs(a.y - b.y) > 20 ? a.y - b.y : a.x - b.x);
+    const out = [], seen = new Set();
+    for (let i = 0; i < boxes.length; i++) {
+      if (isCancelled && isCancelled()) { const e = new Error('Cancelled.'); e.cancelled = true; throw e; }
+      onProgress && onProgress({ n: i + 1, of: boxes.length });
+      let r; try { r = await SV.post('/api/ai/check', { image: crop(cv, boxes[i], 1500) }); } catch (e) { if (/not connected|503/.test(e.message)) throw e; continue; }
+      const n = r.checkNumber, key = n && String(Number(n));
+      if (!n || !(r.amount > 0) || seen.has(key)) continue;   // the back of a check, a deposit slip, or the same check twice
+      seen.add(key); out.push({ n, amount: r.amount, date: r.date || '', payee: r.payee || '' });
+    }
+    return out;
+  }
+  ST.h2 = { readPdf, pdfPageImage, applyCheck: apply, readScannedChecks };
   ST.checksPanel = () => {
     const P = ST.pc, ok = H().visionReady && H().visionReady();
     const left = P ? P.items.filter(x => x.tid && !x.done && !x.warn).length : 0;

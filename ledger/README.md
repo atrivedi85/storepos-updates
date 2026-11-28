@@ -5,7 +5,7 @@ Free bookkeeping for our customers and friends, at **https://trivedipos.com/book
 - `app/` — the Ledger Desk screens. `index.html` + `app.js` (books, transactions, reports), `bridge.js` (talks to the server),
   `vault.js` (locks the books in the browser with a key made from the password), `login.js`/`login.html` (sign in, invites,
   recovery codes), `server-ui.js` (Logins, two-step sign-in), `ai.js`/`aichat.js` (AI Assistant), `qbimport.js`, `statements.js`,
-  `pdfstmt.js`, `checks.js`, `tax.js`, `xlsx.js`, `merchants.js`, `vendor/` (pdf.js).
+  `pdfstmt.js`, `scanstmt.js` (scanned PDF statements), `checks.js`, `tax.js`, `xlsx.js`, `merchants.js`, `vendor/` (pdf.js).
 - The server for the website is `cloud/src/ledger.js` (see `cloud/README.md`).
 - `server-pc/` — the old "Ledger Desk Server 2.0.0" that ran on the golf sim PC (kept for reference and for moving old books).
 
@@ -57,4 +57,36 @@ The AI runs on the owner's own AI PC ("Ledger Desk AI", still to be built), whic
 Import › **Upload PDF statement** (next to the .QBO button) reads a bank or card PDF in the browser with `pdfstmt.js` (no AI needed),
 shows the same review card as a .QBO file, and checks the transactions against the statement's beginning and ending balance.
 After the import, if the PDF has checks and the AI PC is on, `window.LedgerAfterPdfImport` (aichat.js) reads the check pictures and asks who each check was paid to.
-Scanned PDFs (pictures only, no text) can't be read.
+
+## Scanned PDF statements (Nov 28, 2026)
+Many banks send statements that are scans: every page is a picture, so `pdfstmt.js` finds no text. Import › **Upload PDF statement** now notices this
+(`pdfToStmt` in `app.js` asks `LedgerScanned.looksScanned`: almost no text and fewer than 3 transactions) and reads it with the AI PC instead.
+
+- `app/scanstmt.js` is the whole feature. The first half is plain logic (tested without a browser); the second half draws pages with pdf.js and loops over them.
+  1. Each page is drawn in the browser, about 1600 px on the long side, JPEG, and sent **one page at a time** to the new AI job **`/api/ai/statement-page`**
+     (relay in `cloud/src/ledger.js`, job `aiStatementPage` in `ai-pc/ledger-desk-ai.js`, vision model qwen2.5vl:7b). The prompt only asks the AI to COPY:
+     page type, bank, last 4, period, beginning/ending balance, the summary box totals and counts (deposits, withdrawals, checks, fees), every transaction row
+     (date, description, amount, type deposit/withdrawal/check/fee, check number, "unsure") and a daily balance table. A page that fails is tried once more.
+  2. `build()` merges the pages. A page starts a new statement when its period ends 20+ days from the current one (or it is another account's summary page),
+     so a month's pages stay together, one misread digit does not split, and **several months in one PDF become separate statements** (each with its own card on the Import page).
+     Dates get their year from the statement period (a period over New Year works).
+  3. `validate()` is the bookkeeper: beginning + deposits - withdrawals = ending (cards: owed - payments + charges); deposit and withdrawal totals (and counts) against the summary box;
+     the summary adding up on its own; every daily balance against the rows between the dates; date inside the period; duplicate check numbers. Result: **pass**, **warn**
+     (balances but something small), **fail** (does not balance) or **unverified** (no balances/totals could be read). It also says WHERE: a daily-balance gap points to the rows
+     on those dates; a gap that equals a row = "read twice"; half a row = "wrong direction"; a one-digit or swapped-digit change that closes the gap = "Maybe $40.25" with a one-click **Use** button;
+     two daily-balance gaps that cancel out = "that daily balance is misread", not the rows.
+  4. The review card (`scanNotice`, `scanRows` in `app.js`) shows the pass/fail notice with every check, highlights rows likely misread, and lets the owner fix a date, payee or
+     amount, remove a row or add a missing one (the checks re-run at once). **A statement that fails or can't be checked cannot be imported until the owner ticks "I looked through the rows and want to import it anyway".**
+     Nothing is imported automatically; the Import button is the only way in.
+  5. Check pictures: when the summary says there are checks but the list of checks is missing (or short) and a page is `check_images`, `readScannedChecks` in `checks.js` cuts the
+     pictures out of the page picture (`findPictureBoxes`: blocks of ink separated by white space), reads each with the existing `/api/ai/check` job, and adds a row per check number not already there
+     (memo "Paid to ..." from the picture; the date is the date written on the check, so such rows are marked).
+- Progress and **Cancel** show on the Import page (stops after the current page). If the AI PC is **offline** (or goes offline), the PDF waits in a card on the Import page ("Try again now", "Remove");
+  the page checks every 15 s and starts reading by itself when the AI PC is back. The wait is only in this browser tab (a refresh forgets it; choose the PDF again).
+- Duplicates: a scan can be read slightly differently each time, so for scanned statements the Import page matches rows already in the account by amount and date (within 3 days), one for one, whatever their source.
+- Privacy: page pictures go browser → website relay → the owner's AI PC and the answer comes back the same way. The relay keeps nothing; the books get only the transactions the owner imports.
+- Tests: `node ledger/test/scanstmt.test.mjs` (made-up page results: merge, split, validate, misread hints, check fill-in, cancel/offline/retry);
+  `node ledger/test/pdfrepair.test.mjs` (damaged PDFs); end to end with a fake AI PC and a generated picture-only PDF:
+  `bash cloud/build-public.sh && PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers node --import ./cloud/test/hooks.mjs ledger/test/scanned-e2e.mjs`.
+- Limits: a 7B picture model misreads digits now and then (the checks above are what catch it); very faint or skewed scans, handwriting and statements that print the summary in an unusual box can come back as "unverified".
+  Pages that mix scanned and text are not handled (the whole PDF must be pictures). The AI Bookkeeper chat flow still reads text PDFs only; scanned statements go through Import.

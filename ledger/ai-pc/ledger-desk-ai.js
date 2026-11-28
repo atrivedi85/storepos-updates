@@ -149,8 +149,36 @@ async function aiDocument(body, ctx) {
     category: cats.includes(out.category) ? out.category : '' };
 }
 
+// A page of a SCANNED bank or credit card statement: copy what is printed. The website adds up and checks everything; this only reads.
+async function aiStatementPage(body, ctx) {
+  const img = String(body.image || '').replace(/^data:image\/\w+;base64,/, '');
+  if (!img || img.length > 14e6 || !/^[A-Za-z0-9+/=\s]+$/.test(img.slice(0, 2000))) throw httpErr(400, 'Send a JPG or PNG picture of the statement page.');
+  const S = { type: 'string' }, N = { type: 'number' };
+  const schema = { type: 'object', properties: {
+    pageType: { type: 'string', enum: ['summary', 'transactions', 'checks_list', 'daily_balances', 'check_images', 'other'] },
+    bankName: S, accountKind: { type: 'string', enum: ['checking', 'savings', 'credit_card', 'unknown'] }, accountLast4: S, periodStart: S, periodEnd: S, beginningBalance: S, endingBalance: S,
+    summary: { type: 'object', properties: { depositCount: S, depositTotal: S, debitCount: S, debitTotal: S, checkCount: S, checkTotal: S, feeCount: S, feeTotal: S }, required: ['depositCount', 'depositTotal', 'debitCount', 'debitTotal', 'checkCount', 'checkTotal', 'feeCount', 'feeTotal'] },
+    rows: { type: 'array', items: { type: 'object', properties: { date: S, description: S, amount: N, type: { type: 'string', enum: ['deposit', 'withdrawal', 'check', 'fee'] }, checkNumber: S, unsure: { type: 'boolean' } }, required: ['date', 'description', 'amount', 'type', 'checkNumber', 'unsure'] } },
+    dailyBalances: { type: 'array', items: { type: 'object', properties: { date: S, balance: S }, required: ['date', 'balance'] } } },
+    required: ['pageType', 'bankName', 'accountKind', 'accountLast4', 'periodStart', 'periodEnd', 'beginningBalance', 'endingBalance', 'summary', 'rows', 'dailyBalances'] };
+  const prompt = `This is page ${Number(body.page) || 1} of ${Number(body.pages) || 1} of a scanned bank or credit card statement. Copy what is PRINTED on this page, exactly, digit by digit. Never calculate, guess, fix or invent anything. Use "" for anything that is not on this page.
+pageType: summary (the account summary box with balances), transactions (a list of dated deposits/withdrawals/charges), checks_list (a printed list of check numbers with dates and amounts), daily_balances (a table of balance by date), check_images (pictures of paper checks), other (ads, notices, blank).
+bankName, accountKind (checking, savings, credit_card or unknown), accountLast4 (last 4 digits of the account number), periodStart and periodEnd (the statement period, as printed).
+beginningBalance and endingBalance: the beginning/previous balance and the ending/new balance, as printed (keep a minus sign if shown).
+summary: ONLY from the account summary box, as printed, without $ : depositCount and depositTotal (deposits and other credits; for a credit card: payments and credits), debitCount and debitTotal (withdrawals and other debits; for a credit card: purchases and charges), checkCount and checkTotal (only if checks are on their own line), feeCount and feeTotal (only if fees are on their own line).
+rows: one row for every dated transaction line on this page, in printed order. date exactly as printed (like 01/05 or 01/05/2025). description as printed. amount = positive number, no $ and no minus sign. type: deposit = money added to the account (deposits, credits, interest paid, transfers in; on a credit card: payments and credits); withdrawal = money taken out (debits, purchases, ATM, transfers out); check = a paid check (put its number in checkNumber); fee = bank fees, service charges, interest charged. Checks printed several per line each get their own row. NEVER put balances, subtotals, totals, "balance forward", the summary box or the daily balance table in rows. unsure = true when you could not read that line clearly.
+dailyBalances: every date and balance in a daily/ending balance table on this page.`;
+  const out = await chatJSON(CFG.visionModel, [{ role: 'user', content: prompt, images: [img] }], schema, 12288, ctx);
+  const s = (v, n) => clip(v, n), money = v => (v == null ? '' : s(v, 24));
+  const sm = out.summary || {};
+  return { pageType: out.pageType || 'other', bankName: s(out.bankName, 40), accountKind: out.accountKind || 'unknown', accountLast4: s(String(out.accountLast4 || '').replace(/\D/g, ''), 4), periodStart: s(out.periodStart, 30), periodEnd: s(out.periodEnd, 30),
+    beginningBalance: money(out.beginningBalance), endingBalance: money(out.endingBalance),
+    summary: { depositCount: money(sm.depositCount), depositTotal: money(sm.depositTotal), debitCount: money(sm.debitCount), debitTotal: money(sm.debitTotal), checkCount: money(sm.checkCount), checkTotal: money(sm.checkTotal), feeCount: money(sm.feeCount), feeTotal: money(sm.feeTotal) },
+    rows: (out.rows || []).slice(0, 150).map(r => ({ date: s(r.date, 20), description: s(r.description, 120), amount: Math.round((Number(r.amount) || 0) * 100) / 100, type: r.type, checkNumber: s(String(r.checkNumber || '').replace(/\D/g, ''), 9), unsure: !!r.unsure })),
+    dailyBalances: (out.dailyBalances || []).slice(0, 62).map(d => ({ date: s(d.date, 20), balance: money(d.balance) })) };
+}
 
-const JOBS = { '/api/ai/categorize': aiCategorize, '/api/ai/ask': aiAsk, '/api/ai/check': aiCheck, '/api/ai/explain': aiExplain, '/api/ai/review': aiReview, '/api/ai/document': aiDocument };
+const JOBS = { '/api/ai/categorize': aiCategorize, '/api/ai/ask': aiAsk, '/api/ai/check': aiCheck, '/api/ai/explain': aiExplain, '/api/ai/review': aiReview, '/api/ai/document': aiDocument, '/api/ai/statement-page': aiStatementPage };
 let chain = Promise.resolve();
 const oneAtATime = fn => { const p = chain.then(fn, fn); chain = p.catch(() => {}); return p; };
 

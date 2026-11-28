@@ -598,8 +598,8 @@ export class Ledger extends DurableObject {
     }
     if (p === '/api/me/ai' && req.method === 'POST') return json(200, { ok: true, provider: 'local' });
     if (p.startsWith('/api/ai/') && req.method === 'POST') {
-      const b = await jbody(p === '/api/ai/check' || p === '/api/ai/document' ? 15e6 : 3e6);
-      if (!['/api/ai/categorize', '/api/ai/ask', '/api/ai/check', '/api/ai/explain', '/api/ai/review', '/api/ai/document'].includes(p)) return json(404, { error: 'Not found' });
+      const b = await jbody(p === '/api/ai/check' || p === '/api/ai/document' || p === '/api/ai/statement-page' ? 15e6 : 3e6);
+      if (!['/api/ai/categorize', '/api/ai/ask', '/api/ai/check', '/api/ai/explain', '/api/ai/review', '/api/ai/document', '/api/ai/statement-page'].includes(p)) return json(404, { error: 'Not found' });
       const out = await this.aiCall(p, b); out.by = 'local';
       return json(200, out);
     }

@@ -355,7 +355,7 @@
   const viewState = {
     register: { acct: 'all', q: '', range: 'all', from: '', to: '', uncat: false, limit: 300, sel: new Set(), store: 'all' },
     reports: { tab: 'pl', range: 'ytd', from: '', to: '', detailAcct: '', store: 'all' },
-    import: { pending: null }
+    import: { pending: null, waiting: [], scan: null }
   };
 
   function sampleBanner() {
@@ -686,8 +686,8 @@
   // ======================= IMPORT =======================
   views.import = () => {
     const p = viewState.import.pending;
-    return sampleBanner() + `<div class="page-head"><div><h1>Import statements</h1><p class="sub">${CO ? 'Importing into <b>' + esc(S.company) + '</b>. ' : ''}QuickBooks Web Connect (.qbo), Quicken (.qfx) and Money (.ofx) statement files, or the <b>PDF statement</b> from your bank or card.</p></div></div>
-    ${p ? importReview(p) : `
+    return sampleBanner() + `<div class="page-head"><div><h1>Import statements</h1><p class="sub">${CO ? 'Importing into <b>' + esc(S.company) + '</b>. ' : ''}QuickBooks Web Connect (.qbo), Quicken (.qfx) and Money (.ofx) statement files, or the <b>PDF statement</b> from your bank or card (a scanned PDF is read by your AI PC).</p></div></div>
+    ${scanPanel()}${p ? importReview(p) : `
     <div class="drop" id="drop"><strong>Drop your .QBO or PDF statement here</strong><span class="muted">or</span>
       <div style="margin-top:10px;display:flex;gap:10px;justify-content:center;flex-wrap:wrap"><label class="btn primary" for="fileIn" style="display:inline-block">📄 Choose .QBO file…</label><input type="file" id="fileIn" accept=".qbo,.qfx,.ofx,.QBO,.QFX,.OFX" multiple hidden><label class="btn primary" for="pdfIn" style="display:inline-block">📑 Upload PDF statement…</label><input type="file" id="pdfIn" accept="application/pdf,.pdf,.PDF" multiple hidden></div>
       ${viewState.import.busy ? `<p class="small" style="margin-top:12px"><span class="spin"></span>${esc(viewState.import.busy)}</p>` : ''}
@@ -713,7 +713,12 @@
     for (const f of Array.from(files)) {
       if (/\.pdf$/i.test(f.name) || f.type === 'application/pdf') {
         viewState.import.busy = 'Reading ' + f.name + '…'; if (view === 'import') render();
-        try { stmts.push(await pdfToStmt(f)); } catch (e) { errors.push(f.name + ': ' + e.message); }
+        try { [].concat(await pdfToStmt(f)).forEach(x => stmts.push(x)); }
+        catch (e) {
+          if (e.scanWait) { const w = viewState.import.waiting; if (!w.some(x => x.file === f)) w.push({ id: uid(), file: f, msg: e.message }); else w.find(x => x.file === f).msg = e.message; scanWatch(); }
+          else if (e.cancelled) toast('Cancelled. Nothing was imported from ' + f.name + '.');
+          else errors.push(f.name + ': ' + e.message);
+        }
         viewState.import.busy = '';
         continue;
       }
@@ -724,6 +729,7 @@
     }
     if (errors.length) toast(errors.join(' · '));
     if (!stmts.length) { if (view === 'import') render(); return; }
+    if (view !== 'import' && stmts.some(x => x.scan)) toast('A scanned statement is ready to review on the Import page.', 'Open', () => go('import'));
     stmts.forEach((s, i) => {
       s.key = 'st' + i;
       const last4 = (s.acctId || '').replace(/\D/g, '').slice(-4);
@@ -745,6 +751,7 @@
     if (!window.LedgerPdfStatement) throw new Error('the PDF reader did not load. Refresh the page and try again.');
     if (!PDFJS) { PDFJS = await import(new URL('vendor/pdf.min.js', document.baseURI).href); PDFJS.GlobalWorkerOptions.workerSrc = new URL('vendor/pdf.worker.min.js', document.baseURI).href; }
     let r; try { r = await window.LedgerPdfStatement.readStatement(f, PDFJS); } catch (e) { throw new Error(/damaged/i.test(e.message) ? e.message : 'could not open this PDF (' + e.message + ')'); }
+    if (window.LedgerScanned && window.LedgerScanned.looksScanned(r)) return await scannedToStmts(f, r.pages);
     if (!r.text || r.text < 200) throw new Error('this PDF is a scan or picture, so there is no text to read. Download the statement PDF from the bank\'s website instead.');
     if (!r.txns.length) throw new Error('no transactions found in this PDF. Is it a bank or credit card statement?');
     const txns = r.txns.map((t, i) => ({ date: t.date, payee: t.payee, memo: t.memo || '', amount: t.amount, fitid: 'pdf:' + t.date + ':' + t.amount.toFixed(2) + ':' + (t.checkNum || t.payee).slice(0, 24) + ':' + i, checkNum: t.checkNum || '' }));
@@ -753,7 +760,83 @@
       newName: (bank ? bank + ' ' : '') + (r.kind === 'credit' ? 'Credit Card' : 'Checking') + (r.last4 ? ' •' + r.last4 : ''),
       ledgerBalance: r.end, ledgerDate: r.periodEnd || r.to, pdf: { ok: r.ok, diff: r.diff, begin: r.begin, end: r.end, warn: r.warn || [], pages: r.pages } };
   }
+  // ---- scanned (picture-only) PDF statements: the AI PC reads each page picture; scanstmt.js adds everything up and checks it ----
+  const pdfFitid = (t, i) => 'pdf:' + t.date + ':' + Number(t.amount).toFixed(2) + ':' + ((t.checkNum || t.payee || '') + '').slice(0, 24) + ':' + i;
+  async function scannedToStmts(f, nPages) {
+    const SV = window.ledgerServer, SC = window.LedgerScanned;
+    if (!SV || !SV.post) throw new Error('reading a scanned PDF needs the AI PC, and works only on trivedipos.com/books. Download the statement PDF from the bank\'s website instead, or sign in there.');
+    let st; try { st = await SV.api('/api/ai/status'); } catch (e) { st = { ok: false }; }
+    const wait = m => { const e = new Error(m); e.scanWait = true; return e; };
+    if (!st.ok) throw wait('This PDF is a scan (only pictures), so the AI on your AI PC has to read it, and the AI PC is not connected right now. Turn on your AI PC (Ledger Desk AI). This PDF waits here, and reading starts by itself when the AI PC is back.');
+    if (st.hasVision === false) throw new Error('this PDF is a scan, and the AI PC does not have the picture-reading model yet. On the AI PC, run:  ollama pull qwen2.5vl:7b');
+    const sc = viewState.import.scan = { name: f.name, page: 0, pages: nPages, msg: 'Opening the PDF…', cancel: false }; if (view === 'import') render();
+    let res;
+    try {
+      const { doc } = await window.LedgerPdfStatement.openPdf(f, PDFJS);
+      const h2 = viewState.ai && viewState.ai.h2;
+      res = await SC.read({ doc, today: today(), post: (u, b) => SV.post(u, b), render: async pg => (await SC.renderPage(doc, pg, 1600, 0.85)).dataUrl, isCancelled: () => sc.cancel,
+        readChecks: h2 && h2.readScannedChecks ? pg => h2.readScannedChecks(doc, pg, i => { sc.msg = 'The AI is reading check ' + i.n + ' of ' + i.of + ' on page ' + pg + '…'; if (view === 'import') render(); }, () => sc.cancel) : null,
+        onProgress: i => { Object.assign(sc, { page: i.page, pages: i.pages, msg: i.msg }); if (view === 'import') render(); } });
+    } catch (e) {
+      if (e.offline) throw wait('The AI PC went offline while reading this scanned PDF (' + e.message + ') Turn it back on. This PDF waits here, and reading starts again by itself.');
+      if (e.tooOld) throw new Error('the Ledger Desk AI program on your AI PC is too old to read scanned statements. It updates itself when its new file is copied there (see ledger/ai-pc/README.md).');
+      throw e;
+    } finally { viewState.import.scan = null; }
+    if (!res.statements.length || !res.statements.some(x => x.rows.length)) throw new Error('the AI could not find any transactions in this scanned PDF. Is it a bank or credit card statement? Try a clearer scan.');
+    const many = res.statements.length > 1;
+    return res.statements.map(r => {
+      const bank = r.bank ? r.bank.replace(/\b\w/g, c => c.toUpperCase()) : '';
+      const dates = r.rows.map(t => t.date).filter(Boolean).sort();
+      const label = r.periodEnd ? new Date(r.periodEnd + 'T12:00:00').toLocaleString('en-US', { month: 'long', year: 'numeric' }) : '';
+      const txns = r.rows.map(t => ({ date: t.date, payee: t.payee || '', memo: t.memo || '', amount: t.amount, fitid: '', checkNum: t.checkNum || '', _unsure: !!t.unsure, _why: t.unsureWhy || '' }));
+      const stmt = { source: 'pdf', kind: r.kind, last4: r.last4, acctId: 'pdf-' + (r.bank || 'bank').toLowerCase().replace(/\W+/g, '') + '-' + (r.last4 || 'x'), org: bank, txns, fileName: f.name + (many && label ? ' · ' + label : ''), file: f,
+        newName: (bank ? bank + ' ' : '') + (r.kind === 'credit' ? 'Credit Card' : 'Checking') + (r.last4 ? ' •' + r.last4 : ''), ledgerBalance: r.end, ledgerDate: r.periodEnd || dates[dates.length - 1] || today(), pdf: null,
+        scan: { meta: { kind: r.kind, begin: r.begin, end: r.end, summary: r.summary, daily: r.daily, periodStart: r.periodStart, periodEnd: r.periodEnd }, warn: r.warn, pages: r.pages, checksAdded: r.checksAdded, confirmed: false } };
+      scanRevalidate(stmt); return stmt;
+    });
+  }
+  function scanRevalidate(s) {
+    const m = s.scan.meta;
+    s.scan.v = window.LedgerScanned.validate({ kind: s.kind, begin: m.begin, end: m.end, summary: m.summary, daily: m.daily, periodStart: m.periodStart, periodEnd: m.periodEnd,
+      rows: s.txns.map(t => ({ date: t.date, payee: t.payee, amount: t.amount, checkNum: t.checkNum, unsure: t._unsure && !t._fixed, unsureWhy: t._why })) });
+    s.scan.confirmed = false;
+  }
+  function scanPanel() {
+    const im = viewState.import, sc = im.scan;
+    return (sc ? `<div class="panel" style="margin-top:12px"><b>Reading ${esc(sc.name)}</b><p class="small" style="margin:6px 0"><span class="spin"></span>${esc(sc.msg)}${sc.cancel ? ' Stopping after this page…' : ''}</p>
+      <progress value="${Math.max(0, sc.page - 1)}" max="${sc.pages || 1}" style="width:100%"></progress>
+      <p class="small muted" style="margin:6px 0">This is a scanned PDF, so each page picture goes to your AI PC to be read (about a minute a page). Nothing is stored on the website. Nothing is imported until you check it and click Import.</p>
+      <button class="btn" data-act="scanCancel"${sc.cancel ? ' disabled' : ''}>Cancel</button></div>` : '') +
+      im.waiting.map(w => `<div class="notice" data-wid="${w.id}"><b>${esc(w.file.name)}</b> is waiting for your AI PC.<div class="small" style="margin:6px 0">${esc(w.msg)}</div>
+        <button class="btn sm primary" data-act="scanRetry">Try again now</button> <button class="btn sm" data-act="scanDrop">Remove</button></div>`).join('');
+  }
+  function scanNotice(s) {
+    const v = s.scan.v, ico = { pass: '✓', fail: '✗', warn: '⚠', skip: '–' }, col = { pass: 'var(--pos,#177245)', warn: 'inherit', fail: 'var(--neg,#b42318)', unverified: 'inherit' }[v.level];
+    const head = { pass: '✓ This statement balances.', warn: '⚠ This statement balances, with a few things to look at.', fail: 'This statement does NOT balance. ' + (v.flagged ? v.flagged + ' row' + (v.flagged === 1 ? ' is' : 's are') + ' marked below as possibly misread.' : 'Look through the rows below.'),
+      unverified: 'Could not check this statement: no balances or totals could be read from it.' }[v.level];
+    return `<div class="notice" style="border:1px solid ${v.level === 'pass' ? 'var(--pos,#177245)' : v.level === 'fail' ? 'var(--neg,#b42318)' : 'var(--line)'};color:${col}"><b>${head}</b>
+      <div class="small" style="margin-top:6px;color:var(--ink)">Read from a scanned PDF by the AI on your AI PC. The AI copies the numbers and Ledger Desk adds them up, but handwriting-quality scans can still be misread. ${s.scan.pages.length} page${s.scan.pages.length === 1 ? '' : 's'}${s.scan.checksAdded ? ', ' + s.scan.checksAdded + ' check' + (s.scan.checksAdded === 1 ? '' : 's') + ' filled in from check pictures' : ''}.</div>
+      <ul class="small" style="margin:8px 0 0 18px;padding:0;color:var(--ink)">${v.checks.map(c => `<li>${ico[c.state]} <b>${esc(c.label)}</b>: ${esc(c.detail)}</li>`).join('')}${v.hints.map(h => `<li>💡 ${esc(h)}</li>`).join('')}${s.scan.warn.map(w => `<li>⚠ ${esc(w)}</li>`).join('')}</ul>
+      ${v.needsConfirm ? `<label class="small" style="display:flex;gap:8px;align-items:center;margin-top:10px;color:var(--ink)"><input type="checkbox" class="check" data-change="scanConfirm"${s.scan.confirmed ? ' checked' : ''}> I looked through the rows and want to import this statement even though it ${v.level === 'fail' ? 'does not balance' : 'could not be checked'}.</label>` : ''}</div>`;
+  }
+  function scanRows(s) {
+    const sus = s.scan.v.suspects;
+    return s.txns.map((t, i) => { const w = sus[i];
+      return `<tr data-ri="${i}"${t._dup ? ' style="opacity:.45"' : w ? ' style="background:var(--warn-soft)"' : ''}><td><input type="date" data-change="scanDate" value="${esc(t.date)}" style="width:140px" aria-label="Date"></td>
+        <td><input type="text" data-change="scanPayee" value="${esc(t.payee)}" style="width:100%;min-width:180px" aria-label="Payee">${t.memo ? `<div class="memo">${esc(t.memo)}</div>` : ''}${w ? `<div class="small neg" style="white-space:normal">⚠ ${w.why.map(esc).join(' ')}${w.fix ? ` <button class="link" data-act="scanFix" data-v="${w.fix.amount}">Use ${money(w.fix.amount)}</button>` : ''}</div>` : ''}</td>
+        <td class="num"><input type="number" step="0.01" data-change="scanAmt" value="${t.amount}" style="width:110px" aria-label="Amount (minus is money out)"></td>
+        <td class="small muted">${t._dup ? 'already imported or deleted' : ''}<button class="link" data-act="scanDel" title="Remove this row">✕</button></td></tr>`; }).join('');
+  }
+  let scanTimer = null;
+  function scanPoll() {
+    const im = viewState.import;
+    if (!im.waiting.length) { clearInterval(scanTimer); scanTimer = null; return; }
+    if (im.scan || im.busy || !window.ledgerServer) return;
+    window.ledgerServer.api('/api/ai/status').then(st => { if (st.ok && !viewState.import.scan && !viewState.import.busy && viewState.import.waiting.length) { const w = viewState.import.waiting.splice(0, 1)[0]; readFiles([w.file]); } }, () => {});
+  }
+  function scanWatch() { if (!scanTimer && viewState.import.waiting.length) scanTimer = setInterval(scanPoll, 15000); }
   function pdfNotice(s) {
+    if (s.scan) return scanNotice(s);
     const p = s.pdf; if (!p) return '';
     if (p.ok) return `<div class="notice" style="border-color:var(--pos,#177245);color:var(--pos,#177245)"><b>✓ Checked against the statement.</b> Beginning balance ${money(p.begin)} plus these ${s.txns.length} transactions equals the ending balance ${money(p.end)}.</div>`;
     if (p.diff != null) return `<div class="notice" style="border-color:var(--neg,#b42318);color:var(--neg,#b42318)"><b>These don't add up to the statement yet: off by ${money(Math.abs(p.diff))}.</b> The statement goes from ${money(p.begin)} to ${money(p.end)}. A transaction may be missing, read twice, or have the wrong sign. Look through the list below before importing, and fix or add anything afterwards in the account.</div>`;
@@ -762,6 +845,11 @@
   function dupCheck(s, targetId) {
     const existing = new Set(S.txns.filter(t => t.accountId === targetId).map(tkey).concat(S.deleted.filter(k => k.indexOf(targetId + '|') === 0)));
     let dup = 0;
+    if (s.scan) {   // a scanned PDF may be read a little differently each time, so match what is already in the account by date and amount, one for one
+      const have = S.txns.filter(t => t.accountId === targetId && t.source !== 'opening'), took = new Set();
+      s.txns.forEach(t => { t._dup = false; if (!t.date) return; const o = have.find(x => !took.has(x.id) && Math.abs(x.amount - t.amount) < 0.005 && Math.abs(dayNum(x.date) - dayNum(t.date)) <= 3); if (o) { took.add(o.id); t._dup = true; dup++; } });
+      return dup;
+    }
     // the same transaction may already be here from the other kind of file (a PDF statement vs. the bank's QBO file)
     const other = S.txns.filter(t => t.accountId === targetId && (s.source === 'pdf' ? t.source !== 'pdf' : t.source === 'pdf'));
     const used = new Set();
@@ -790,11 +878,12 @@
         ${s.otherCo ? `<div class="notice" style="border-color:var(--neg,#b42318);color:var(--neg,#b42318)"><b>This account belongs to ${esc(s.otherCo)}.</b> It can't be imported into ${esc(S.company)}. Switch to ${esc(s.otherCo)} (top left) and import the file there.</div>` : ''}
         ${pdfNotice(s)}
         ${dup ? `<div class="notice">${dup} transaction${dup === 1 ? ' was' : 's were'} imported or deleted before and will be skipped.</div>` : ''}
-        <div class="table-wrap" style="max-height:260px;overflow:auto;margin-top:10px;border:1px solid var(--line);border-radius:6px"><table><thead><tr><th>Date</th><th>Payee</th><th class="num">Amount</th><th></th></tr></thead><tbody>
-          ${s.txns.slice(0, 200).map(t => `<tr${t._dup ? ' style="opacity:.45"' : ''}><td class="num small">${usDate(t.date)}</td><td>${esc(t.payee)}${t.memo ? `<div class="memo">${esc(t.memo)}</div>` : ''}</td><td class="num ${t.amount >= 0 ? 'pos' : ''}">${money(t.amount)}</td><td class="small muted">${t._dup ? 'already imported or deleted' : ''}</td></tr>`).join('')}
+        <div class="table-wrap" style="max-height:${s.scan ? 520 : 260}px;overflow:auto;margin-top:10px;border:1px solid var(--line);border-radius:6px"><table><thead><tr><th>Date</th><th>Payee</th><th class="num">${s.scan ? 'Amount (minus = money out)' : 'Amount'}</th><th></th></tr></thead><tbody>
+          ${s.scan ? scanRows(s) : s.txns.slice(0, 200).map(t => `<tr${t._dup ? ' style="opacity:.45"' : ''}><td class="num small">${usDate(t.date)}</td><td>${esc(t.payee)}${t.memo ? `<div class="memo">${esc(t.memo)}</div>` : ''}</td><td class="num ${t.amount >= 0 ? 'pos' : ''}">${money(t.amount)}</td><td class="small muted">${t._dup ? 'already imported or deleted' : ''}</td></tr>`).join('')}
         </tbody></table></div>
-        ${s.txns.length > 200 ? `<p class="small muted">Showing first 200 of ${s.txns.length}.</p>` : ''}
-        <div class="toolbar" style="margin-top:12px;margin-bottom:0"><button class="btn primary" data-act="doImport"${fresh && !s.otherCo ? '' : ' disabled'}>${s.otherCo ? 'Belongs to ' + esc(s.otherCo) : fresh ? 'Import ' + fresh + ' transaction' + (fresh === 1 ? '' : 's') : 'Nothing new to import'}</button><button class="btn" data-act="cancelImport">Cancel</button></div>
+        ${s.txns.length > 200 && !s.scan ? `<p class="small muted">Showing first 200 of ${s.txns.length}.</p>` : ''}
+        ${s.scan ? `<div class="toolbar" style="margin:8px 0 0"><button class="btn sm" data-act="scanAdd">+ Add a missing transaction</button></div>` : ''}
+        <div class="toolbar" style="margin-top:12px;margin-bottom:0"><button class="btn primary" data-act="doImport"${fresh && !s.otherCo && !(s.scan && s.scan.v.needsConfirm && !s.scan.confirmed) ? '' : ' disabled'}>${s.otherCo ? 'Belongs to ' + esc(s.otherCo) : s.scan && s.scan.v.needsConfirm && !s.scan.confirmed ? 'Tick the box above to import' : fresh ? 'Import ' + fresh + ' transaction' + (fresh === 1 ? '' : 's') : 'Nothing new to import'}</button><button class="btn" data-act="cancelImport">Cancel</button></div>
       </div>`;
     }).join('');
   }
@@ -1352,13 +1441,18 @@
     doImport: b => {
       const s = viewState.import.pending.find(x => x.key === b.closest('.stmt').dataset.key);
       if (s.otherCo) return;
+      if (s.scan) {
+        if (s.txns.some(t => !t.date || !t.amount)) { toast('Some rows have no date or no amount. Fix them or remove them (✕) first.'); return; }
+        if (s.scan.v.needsConfirm && !s.scan.confirmed) { toast('This statement does not balance. Tick the box to confirm before importing.'); return; }
+        s.txns.forEach((t, i) => { t.fitid = pdfFitid(t, i); if (!t.payee) t.payee = 'Statement line'; });
+      }
       const box = b.closest('.stmt'), bal = box.querySelector('[data-input=impBal]');
       if (bal) s.balInput = parseFloat(bal.value);
       const { n, auto, target, matched } = doImport(s);
       viewState.import.pending = viewState.import.pending.filter(x => x !== s);
       if (!viewState.import.pending.length) viewState.import.pending = null;
       toast('Imported ' + n + ' into ' + target.name + (auto ? ' · ' + auto + ' categorized automatically' : '') + (matched ? ' · ' + matched + ' transfer' + (matched === 1 ? '' : 's') + ' matched' : ''));
-      const hasChecks = s.source === 'pdf' && s.file && s.txns.some(x => x.checkNum && !x._dup);
+      const hasChecks = s.source === 'pdf' && !s.scan && s.file && s.txns.some(x => x.checkNum && !x._dup);
       if (hasChecks && !viewState.import.pending && window.LedgerAfterPdfImport) {
         window.LedgerAfterPdfImport(s.file).then(ok => { if (!ok) toast('The checks are in as "CHECK 1234". To read who each was paid to from the check pictures, turn on your AI PC and upload this PDF again: nothing will be doubled.'); });
       }
@@ -1366,6 +1460,12 @@
       else render();
     },
     cancelImport: () => { viewState.import.pending = null; render(); },
+    scanCancel: () => { if (viewState.import.scan) { viewState.import.scan.cancel = true; render(); } },
+    scanRetry: b => { const w = viewState.import.waiting, i = w.findIndex(x => x.id === b.closest('[data-wid]').dataset.wid); if (i < 0) return; const x = w.splice(i, 1)[0]; readFiles([x.file]); },
+    scanDrop: b => { const w = viewState.import.waiting, i = w.findIndex(x => x.id === b.closest('[data-wid]').dataset.wid); if (i >= 0) w.splice(i, 1); render(); },
+    scanFix: b => { const s = viewState.import.pending.find(x => x.key === b.closest('.stmt').dataset.key), t = s.txns[+b.closest('tr').dataset.ri]; t.amount = Number(b.dataset.v); t._fixed = true; scanRevalidate(s); render(); },
+    scanDel: b => { const s = viewState.import.pending.find(x => x.key === b.closest('.stmt').dataset.key); s.txns.splice(+b.closest('tr').dataset.ri, 1); scanRevalidate(s); render(); },
+    scanAdd: b => { const s = viewState.import.pending.find(x => x.key === b.closest('.stmt').dataset.key); s.txns.push({ date: s.scan.meta.periodEnd || s.ledgerDate || today(), payee: '', memo: '', amount: 0, fitid: '', checkNum: '', _fixed: true }); scanRevalidate(s); render(); },
     newAcct: () => acctModal(null),
     renameAcct: b => acctModal(acc(b.closest('tr').dataset.acct)),
     openAcct: b => { Object.assign(viewState.register, { acct: b.closest('tr').dataset.acct, uncat: false, q: '', range: 'all', from: '', to: '', limit: 300 }); viewState.register.sel = new Set(); go('register'); },
@@ -1559,6 +1659,12 @@
         return;
       }
       case 'impTarget': { const s = viewState.import.pending.find(x => x.key === el.closest('.stmt').dataset.key); s.target = el.value; break; }
+      case 'scanDate': case 'scanPayee': case 'scanAmt': case 'scanConfirm': {
+        const s = viewState.import.pending.find(x => x.key === el.closest('.stmt').dataset.key);
+        if (k === 'scanConfirm') { s.scan.confirmed = el.checked; break; }
+        const t = s.txns[+el.closest('tr').dataset.ri]; if (k === 'scanDate') t.date = el.value; else if (k === 'scanPayee') t.payee = el.value; else t.amount = Math.round((parseFloat(el.value) || 0) * 100) / 100;
+        t._fixed = true; scanRevalidate(s); break;
+      }
       case 'impOpen': { const s = viewState.import.pending.find(x => x.key === el.closest('.stmt').dataset.key); s.setOpening = el.checked; return; }
       case 'rRange': rp.range = el.value; if (el.value === 'custom' && !rp.from) { rp.from = firstDate(); rp.to = today(); } break;
       case 'rFrom': rp.from = el.value; break;
