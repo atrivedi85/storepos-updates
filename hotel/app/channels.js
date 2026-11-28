@@ -12,15 +12,16 @@ function vChannels() { setTimeout(chLoad, 0); return `<h1>Online selling</h1><di
 
 async function chLoad() {
   const box = $('#chBox'); if (!box) return;
+  const seq = CHN.seq = (CHN.seq || 0) + 1;   // only the newest load may draw (an older, slower one must not overwrite it)
   await run(async () => {
-    CHN.sell = await api('/sell'); const T = CHN.tab;
+    const T = CHN.tab; CHN.sell = await api('/sell');
     if (T === 'ari') { CHN.from = CHN.from || S.config.bdate; CHN.ari = await api('/ari?from=' + CHN.from + '&days=' + CHN.days); }
     if (T === 'feeds') CHN.feeds = await api('/feeds');
     if (T === 'cb') CHN.bk = await api('/chbookings');
     if (T === 'req') CHN.req = await api('/breqs?status=' + CHN.reqFilter);
     if (T === 'chan' && CHN.open) CHN.log = await api('/chlog?channel=' + CHN.open);
     if (T === 'web' && !CHN.web) chWebStart();
-    const b = $('#chBox'); if (b) b.innerHTML = CHN.msg + chBody(); CHN.msg = '';
+    if (seq !== CHN.seq || T !== CHN.tab) return; const b = $('#chBox'); if (b) b.innerHTML = CHN.msg + chBody(); CHN.msg = '';
   });
 }
 const chReload = async () => { const b = $('#chBox'); if (b) await chLoad(); };
