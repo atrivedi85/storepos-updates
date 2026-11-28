@@ -60,6 +60,7 @@ export class DocTab {
     const old = this.pdf;
     this.bytes = bytes;
     this.version++;
+    this.scanCache.clear(); this.scanKnown.clear();
     this.textCache.clear();
     this.pageCache.clear();
     // A damaged file (broken page list, missing page, bad xref) opens from a repaired copy; those are the bytes we keep and save.
@@ -117,6 +118,46 @@ export class DocTab {
     let p = this.pageCache.get(i);
     if (!p) { p = this.pdf.getPage(i + 1); this.pageCache.set(i, p); }
     return p;
+  }
+
+  /** pages known to be scans (answers of isScan), so the editor can switch tools without waiting */
+  scanKnown = new Map<number, boolean>();
+  private scanCache = new Map<number, Promise<boolean>>();
+  /**
+   * A scan = a page with (almost) no real text whose content is one big picture.
+   * Real text is looked for with getTextContent; the picture with the page's drawing instructions
+   * (an image that covers at least 40% of the page, tracking the matrix as the page draws it).
+   */
+  isScan(i: number): Promise<boolean> {
+    let p = this.scanCache.get(i);
+    if (!p) { p = this.detectScan(i).catch(() => false).then((v) => { this.scanKnown.set(i, v); return v; }); this.scanCache.set(i, p); }
+    return p;
+  }
+  private async detectScan(i: number): Promise<boolean> {
+    const page = await this.getPage(i);
+    const tc = await page.getTextContent();
+    let chars = 0;
+    for (const it of tc.items as any[]) if (typeof it.str === 'string') chars += it.str.replace(/\s/g, '').length;
+    if (chars > 6) return false;
+    const [vx0, vy0, vx1, vy1] = page.view as number[];
+    const pageArea = Math.abs((vx1 - vx0) * (vy1 - vy0)) || 1;
+    const ol = await page.getOperatorList();
+    const OPS = (pdfjsLib as any).OPS;
+    type M = [number, number, number, number, number, number];
+    const mul = (m: M, n: M): M => [n[0] * m[0] + n[1] * m[2], n[0] * m[1] + n[1] * m[3], n[2] * m[0] + n[3] * m[2], n[2] * m[1] + n[3] * m[3], n[4] * m[0] + n[5] * m[2] + m[4], n[4] * m[1] + n[5] * m[3] + m[5]];
+    let ctm: M = [1, 0, 0, 1, 0, 0];
+    const stack: M[] = [];
+    let best = 0;
+    for (let k = 0; k < ol.fnArray.length; k++) {
+      const fn = ol.fnArray[k], a = ol.argsArray[k];
+      if (fn === OPS.save) stack.push(ctm);
+      else if (fn === OPS.restore) { if (stack.length) ctm = stack.pop()!; }
+      else if (fn === OPS.transform) ctm = mul(ctm, a as M);
+      else if (fn === OPS.paintImageXObject || fn === OPS.paintInlineImageXObject || fn === OPS.paintImageMaskXObject || fn === OPS.paintJpegXObject) {
+        best = Math.max(best, Math.abs(ctm[0] * ctm[3] - ctm[1] * ctm[2]));
+      }
+    }
+    return best / pageArea >= 0.4;
   }
 
   getText(i: number): Promise<PageText> {

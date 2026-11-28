@@ -4,6 +4,7 @@ import type { Box, EraseObj, FontKey, InkObj, MarkupObj, NoteObj, Obj, ShapeObj,
 import { el, uid, clamp, modal, esc, toast } from './util';
 import { icon } from './icons';
 import { renderFormFields } from './forms';
+import { paperColor, inkColor, fontSizeForBox, rgbStr } from './scanedit';
 
 export const FONT_CSS: Record<FontKey, string> = {
   helv: 'Helvetica, Arial, sans-serif',
@@ -22,6 +23,7 @@ export interface EsignDraft {
   title: string; message: string; signers: EsignSigner[]; cur: number; kind: SignFieldObj['kind'];
   copies?: { name: string; email: string }[]; ordered?: boolean; deadlineDays?: number; reminderDays?: number; draftId?: string;
 }
+export const SCAN_HINT = 'This page is a scan (a picture). Drag over the words you want to replace.';
 const SWATCHES = ['#ffe14d', '#ff9f43', '#ff5d73', '#2ed573', '#19c3b1', '#4da3ff', '#7c5cff', '#111111', '#ffffff'];
 
 export interface Options {
@@ -63,22 +65,36 @@ export class Editor {
     pv.el.addEventListener('pointerleave', () => this.clearHover(pv));
     pv.el.addEventListener('click', (e) => this.pageClick(pv, e));
     this.applyToolClass(pv);
+    if (this.tool === 'edittext') void this.detectScan(pv);
   }
 
   applyToolClass(pv: PageView) {
     const c = pv.el.classList;
     [...c].filter((x) => x.startsWith('tool-')).forEach((x) => c.remove(x));
     c.add('tool-' + this.tool);
-    c.toggle('capture', CAP_TOOLS.includes(this.tool));
+    const scanEdit = this.tool === 'edittext' && pv.tab.scanKnown.get(pv.index) === true;
+    c.toggle('capture', CAP_TOOLS.includes(this.tool) || scanEdit);
+    c.toggle('scanedit', scanEdit);
     c.toggle('notarget', this.tool !== 'select');
     c.toggle('hasfields-hl', this.tool === 'select' || this.tool === 'field');
   }
 
+  /** find out whether a page is a scan; if so (and Edit text is the tool) switch that page to scan mode and show the hint once */
+  private async detectScan(pv: PageView) {
+    const tab = pv.tab;
+    const scan = await tab.isScan(pv.index);
+    if (!scan || this.tool !== 'edittext' || tab !== this.app.active) return;
+    this.applyToolClass(pv);
+    if (!this.scanHinted && pv.index === tab.currentPage) { this.scanHinted = true; toast(SCAN_HINT, false, 6000); this.buildOptions(); }
+  }
+  private scanHinted = false;
+
   setTool(t: ToolName) {
     if (t !== 'place') this.pending = null;
+    this.scanHinted = false;
     this.tool = t;
     if (t !== 'select') this.select(null);
-    for (const [, v] of this.app.views) v.pages.forEach((p) => this.applyToolClass(p));
+    for (const [, v] of this.app.views) v.pages.forEach((p) => { this.applyToolClass(p); if (t === 'edittext') void this.detectScan(p); });   // detection is cached after the first look
     this.app.syncToolbar();
     this.buildOptions();
     window.getSelection()?.removeAllRanges();
@@ -270,6 +286,7 @@ export class Editor {
     if (o.type === 'markup') return;
     const tab = pv.tab, z = tab.zoom;
     const sx = ev.clientX, sy = ev.clientY, ox = o.x, oy = o.y;
+    const sc = o.type === 'text' && o.scan && o.cover ? { cv: o.cover, x: o.cover.x, y: o.cover.y } : null;   // scan patch travels with its text
     let moved = false;
     const move = (m: PointerEvent) => {
       const dx = (m.clientX - sx) / z, dy = (m.clientY - sy) / z;
@@ -279,6 +296,11 @@ export class Editor {
       if (o.type === 'signfield') { o.x = clamp(o.x, 0, Math.max(0, pv.info.w - o.w)); o.y = clamp(o.y, 0, Math.max(0, pv.info.h - o.h)); }
       const cur = pv.objLayer.querySelector(`.obj[data-id="${o.id}"]`) as HTMLElement;
       if (cur) { cur.style.left = `${o.x}px`; cur.style.top = `${o.y}px`; }
+      if (sc) {
+        sc.cv.x = sc.x + dx; sc.cv.y = sc.y + dy;
+        const cd = pv.objLayer.querySelector(`.cover[data-for="${o.id}"]`) as HTMLElement | null;
+        if (cd) { cd.style.left = `${sc.cv.x}px`; cd.style.top = `${sc.cv.y}px`; }
+      }
     };
     const up = () => {
       window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up);
@@ -336,7 +358,7 @@ export class Editor {
   private hoverEl: HTMLElement | null = null;
   private clearHover(pv: PageView) { this.hoverEl?.remove(); this.hoverEl = null; }
   private async pageMove(pv: PageView, e: PointerEvent) {
-    if (this.tool !== 'edittext') return;
+    if (this.tool !== 'edittext' || pv.tab.scanKnown.get(pv.index)) return;
     const p = pv.toPage(e);
     const r = await this.runAt(pv, p.x, p.y);
     this.hoverEl?.remove(); this.hoverEl = null;
@@ -353,7 +375,7 @@ export class Editor {
   }
 
   private async pageClick(pv: PageView, e: MouseEvent) {
-    if (this.tool !== 'edittext') return;
+    if (this.tool !== 'edittext' || pv.tab.scanKnown.get(pv.index)) return;   // scan pages are handled by capDown (drag)
     if ((e.target as HTMLElement).closest('.obj')) return;
     if (window.getSelection()?.toString()) return;
     const p = pv.toPage(e);
@@ -432,11 +454,17 @@ export class Editor {
       } else if (this.tool === 'erase') {
         if (w < 6 || h < 6) return;
         const box = { x: Math.min(p0.x, cur.x), y: Math.min(p0.y, cur.y), w, h };
-        const o2: EraseObj = { id: uid(), type: 'erase', ...box, color: this.sampleColors(pv, box).bg, removeAnnots: this.opt.eraseRemoveAnnots };
-        this.addObj(pv, o2, true);
-        this.setTool('select');
-        this.select({ page: pv.index, id: o2.id });
-        toast('Area erased. Now use Sign (or Draw) to add the new signature here.');
+        void (async () => {
+          const color = await this.paperAt(pv, box);   // scans: the paper colour around the box; normal pages: as before
+          const o2: EraseObj = { id: uid(), type: 'erase', ...box, color, removeAnnots: this.opt.eraseRemoveAnnots };
+          this.addObj(pv, o2, true);
+          this.setTool('select');
+          this.select({ page: pv.index, id: o2.id });
+          toast('Area erased. Now use Sign (or Draw) to add the new signature here.');
+        })();
+      } else if (this.tool === 'edittext') {
+        if (w < 6 || h < 6) { this.createText(pv, p0.x, p0.y, true); return; }   // a tap on a scan: new text there
+        this.scanReplace(pv, { x: Math.min(p0.x, cur.x), y: Math.min(p0.y, cur.y), w, h });
       } else if (this.tool === 'signfield' && this.esign) {
         const k = this.esign.kind, [dw, dh] = SF_SIZE[k];
         const bw = w < 8 ? dw : w, bh = h < 8 ? dh : h;
@@ -639,6 +667,66 @@ export class Editor {
       }
     } catch { /* tainted/unsupported */ }
     return out;
+  }
+
+  /** pixels of the page picture on screen, with the scale from page units to canvas pixels */
+  private pageImage(pv: PageView) {
+    const c = pv.canvas;
+    if (c.width < 10) return null;
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    return ctx ? { c, ctx, sc: c.width / pv.info.w } : null;
+  }
+  /** paper colour for a box: on scans the median of a ring around it (grey/yellow paper), otherwise the normal sample */
+  private async paperAt(pv: PageView, box: Box): Promise<string> {
+    if (await pv.tab.isScan(pv.index)) {
+      try {
+        const pi = this.pageImage(pv);
+        if (pi) {
+          const { c, ctx, sc } = pi;
+          const x0 = clamp(Math.floor(box.x * sc), 0, c.width - 1), y0 = clamp(Math.floor(box.y * sc), 0, c.height - 1);
+          const x1 = clamp(Math.ceil((box.x + box.w) * sc), x0 + 1, c.width), y1 = clamp(Math.ceil((box.y + box.h) * sc), y0 + 1, c.height);
+          const m = 12;   // read a little more than the box so the ring outside it is available
+          const rx = Math.max(0, x0 - m), ry = Math.max(0, y0 - m);
+          const img = ctx.getImageData(rx, ry, Math.min(c.width, x1 + m) - rx, Math.min(c.height, y1 + m) - ry);
+          return rgbStr(paperColor(img, x0 - rx, y0 - ry, x1 - rx, y1 - ry));
+        }
+      } catch { /* fall through */ }
+    }
+    return this.sampleColors(pv, box).bg;
+  }
+
+  /**
+   * Edit text on a scanned page: cover the dragged words with a patch in the paper colour and open a text box on it.
+   * The patch is stored inside the text item (cover), so it moves, deletes and undoes together with the text, and is drawn into the saved PDF.
+   */
+  async scanReplace(pv: PageView, box: Box) {
+    const pad = Math.min(3, Math.max(1, box.h * 0.1));
+    const cover = { x: Math.max(0, box.x - pad), y: Math.max(0, box.y - pad), w: 0, h: 0, color: '#ffffff' };
+    cover.w = Math.min(pv.info.w, box.x + box.w + pad) - cover.x; cover.h = Math.min(pv.info.h, box.y + box.h + pad) - cover.y;
+    cover.color = await this.paperAt(pv, box);
+    let fg = '#000000';
+    try {
+      const pi = this.pageImage(pv);
+      if (pi) {
+        const { c, ctx, sc } = pi;
+        const x0 = clamp(Math.floor(box.x * sc), 0, c.width - 1), y0 = clamp(Math.floor(box.y * sc), 0, c.height - 1);
+        const x1 = clamp(Math.ceil((box.x + box.w) * sc), x0 + 1, c.width), y1 = clamp(Math.ceil((box.y + box.h) * sc), y0 + 1, c.height);
+        const img = ctx.getImageData(x0, y0, x1 - x0, y1 - y0);
+        const m = /(\d+),(\d+),(\d+)/.exec(cover.color)!;
+        fg = rgbStr(inkColor(img, 0, 0, img.width, img.height, [+m[1], +m[2], +m[3]]));
+      }
+    } catch { /* keep black */ }
+    const size = fontSizeForBox(box.h);
+    const baseline = box.y + box.h * 0.85;   // capital letters centred in the box
+    const t: TextObj = {
+      id: uid(), type: 'text', x: box.x + 1, y: baseline - size * 0.9465, w: Math.max(10, box.w - 2), h: size * 1.2, text: '',
+      size, color: fg, font: 'helv', bold: false, italic: false, cover, scan: true,
+    };
+    pv.tab.push();
+    pv.tab.objectsOn(pv.index).push(t);
+    this.refresh(pv.index);
+    const e = pv.objLayer.querySelector(`.obj[data-id="${t.id}"]`) as HTMLElement;
+    this.editText(pv, t, e, true);
   }
 
   private async createField(pv: PageView, x: number, y: number, w: number, h: number) {
@@ -885,7 +973,7 @@ export class Editor {
       case 'note': title('Sticky note'); swatches(o.noteColor, (c) => { o.noteColor = c; }); add('<span class="opt-hint">Click on the page to add a note</span>'); break;
       case 'textbox': case 'edittext':
         title(this.tool === 'edittext' ? 'Edit text' : 'Text box');
-        add(this.tool === 'edittext' ? '<span class="opt-hint">Click existing text to edit it (font &amp; size are matched) · click empty space to add new text</span>' : '<span class="opt-hint">Click on the page to type</span>');
+        add(this.tool === 'edittext' ? '<span class="opt-hint">Click existing text to edit it (font &amp; size are matched) · click empty space to add new text</span>' + (this.scanHinted ? `<span class="opt-hint scanhint"><b>${esc(SCAN_HINT)}</b></span>` : '') : '<span class="opt-hint">Click on the page to type</span>');
         textControls(() => ({ size: o.fontSize, color: o.fontColor, font: o.font, bold: o.bold, italic: o.italic }), (p) => {
           if (p.size) o.fontSize = p.size; if (p.color) o.fontColor = p.color; if (p.font) o.font = p.font;
           if (p.bold !== undefined) o.bold = p.bold; if (p.italic !== undefined) o.italic = p.italic;
