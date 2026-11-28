@@ -246,3 +246,77 @@ await t('companies: duplicates and bad e-mails are caught; undo keeps a company 
 await t('size limits: too many rows is refused with a plain sentence', async () => {
   const big = csv([['Last Name'], ...Array.from({ length: 5001 }, (_, i) => ['L' + i])]); const r = await op('importPreview', { kind: 'guests', text: big }, { cookie: gm }); assert.equal(r.status, 400); assert.match(r.json.error, /at most 5000/);
 });
+
+/* ====================================================== 2. backup and restore ====================================================== */
+const unzipTo = (b64, name) => { const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hdbk-')), z = path.join(dir, name || 'b.zip'); fs.writeFileSync(z, Buffer.from(b64, 'base64')); execFileSync('unzip', ['-q', '-o', z, '-d', path.join(dir, 'x')]); return { dir: path.join(dir, 'x'), test: () => execFileSync('unzip', ['-tq', z]).toString(), read: f => fs.readFileSync(path.join(dir, 'x', f), 'utf8') }; };
+const TABLES = ['res', 'lines', 'blocks', 'audits', 'companies', 'ar', 'grps', 'shifts', 'dnr', 'members', 'work_orders', 'log', 'ari', 'allot', 'media', 'breq', 'setlog', 'hklog', 'auditpack', 'signins', 'lostfound', 'profiles', 'imports'];
+const counts = c => Object.fromEntries(TABLES.map(t => [t, c.one('SELECT COUNT(*) n FROM ' + t).n]));
+let bk, bdata;
+await t('backup setup: a hotel with stays, folios and payments (card type + last 4), a company, a group, a member, a note with a card number, blocks, a night audit', async () => {
+  await okOp('configSave', { config: { rewards: { enabled: true, name: 'Pine Points' } } }); const m = await okOp('memberSave', { last: 'Member', first: 'Mel', phone: '5025550150', email: 'mel@guest.example' });
+  const co = await okOp('companySave', { name: 'Zeta Corp', contact: 'Zed', email: 'zed@zeta.example', directBill: true, limit: 500000 }); await okOp('groupSave', { name: 'Reunion', arrive: addDays(D, 20), depart: addDays(D, 22), blocks: { NK: 2 }, contact: 'Gil' });
+  const x = await okOp('resSave', { last: 'Folio', first: 'Fay', arrive: D, depart: addDays(D, 2), type: 'NQ', room: '135', phone: '5025550151', email: 'fay@guest.example', notes: 'Paid with card 4111 1111 1111 1111 exp 12/29 at the desk', cardType: 'VISA', cardLast4: '4242', memberId: m.id, companyId: co.id });
+  await okOp('checkIn', { id: x.id, dirtyOk: true, ok: ['buffer', 'signed', 'inspect'] }); await okOp('post', { res: x.id, kind: 'charge', code: 'PET', amount: 2500, comment: 'dog' }); await okOp('post', { res: x.id, kind: 'payment', code: 'VI', amount: 1000, last4: '4242', comment: 'part' });
+  await okOp('blockAdd', { room: '140', start: addDays(D, 3), end: addDays(D, 4), reason: 'paint' }); await okOp('sellSave', { online: { enabled: true } }); await okOp('lfSave', { item: 'Umbrella', foundOn: D });
+  await okOp('rulesSave', { page: 'cashier', values: { deskAdjust: 7000 } }); const au = await op('nightAudit', { date: D }, { cookie: owner }); assert.ok([200, 409, 412].includes(au.status), JSON.stringify(au.json).slice(0, 200));
+  core().sql.exec("INSERT OR REPLACE INTO kv(k,v) VALUES('pins','{\"x\":\"secret-pin-hash\"}')"); core().sql.exec("INSERT OR REPLACE INTO kv(k,v) VALUES('chsecrets','{\"x\":\"secret-channel-key\"}')");
+  assert.ok(counts(core()).res > 8 && counts(core()).lines > 2);
+});
+await t('download: only the owner (and the master); a real ZIP with README, JSON and a CSV for every kind of record', async () => {
+  for (const [who, c] of [['desk', desk], ['manager', gm], ['housekeeping', hk]]) assert.equal((await call('GET', '/backup/download', null, { cookie: c })).status, 403, who);
+  assert.equal((await call('GET', '/backup/download', null, { cookie: '' })).status, 401);
+  bk = await get('/backup/download', { cookie: owner }); assert.match(bk.name, /^Pine-Motel-backup-\d{4}-\d\d-\d\d\.zip$/); const z = unzipTo(bk.zip, bk.name); assert.match(z.test(), /No errors/);
+  const names = bk.files.map(f => f.name); for (const f of ['README.txt', 'hotel-backup.json', 'settings.json', 'rooms.csv', 'room_types.csv', 'rates_by_date.csv', 'rates_and_restrictions.csv', 'taxes.csv', 'posting_codes.csv', 'reservations.csv', 'guests.csv', 'guest_profiles.csv', 'folio_lines.csv', 'payments.csv', 'companies.csv', 'company_ledger.csv', 'groups.csv', 'members.csv', 'history_reservations.csv', 'history_activity_log.csv', 'history_settings_changes.csv', 'night_audits.csv']) assert.ok(names.includes(f), 'missing ' + f);
+  const readme = z.read('README.txt'); assert.match(readme, /Pine Motel/); assert.match(readme, /hotel-backup\.json/); assert.match(readme, /EMPTY|empty hotel/); assert.match(readme, /Card numbers/); for (const f of names.filter(x => x.endsWith('.csv'))) assert.ok(readme.includes(f.replace(/\.csv$/, '').replace(/_.*$/, '')), f + ' is explained in the README');
+  const c = core(); assert.equal(bk.counts.reservations, counts(c).res); assert.equal(bk.counts.folioLines, counts(c).lines); assert.equal(bk.counts.companies, counts(c).companies); assert.equal(bk.counts.groups, counts(c).grps); assert.equal(bk.counts.members, counts(c).members); assert.equal(bk.counts.rooms, 55); assert.equal(bk.counts.guestProfiles, counts(c).profiles);
+  const lines = s => s.replace(/^﻿/, '').trim().split(/\r\n/).length - 1; assert.equal(lines(z.read('reservations.csv')), counts(c).res); assert.equal(lines(z.read('folio_lines.csv')), counts(c).lines); assert.equal(lines(z.read('companies.csv')), counts(c).companies); assert.equal(lines(z.read('rooms.csv')), 55); assert.equal(lines(z.read('guest_profiles.csv')), counts(c).profiles); assert.equal(lines(z.read('history_activity_log.csv')), counts(c).log);
+  bdata = JSON.parse(z.read('hotel-backup.json')); assert.equal(bdata.format, 'hotel-desk-backup'); for (const tb of TABLES) assert.equal(bdata.tables[tb].length, counts(c)[tb], 'every row of ' + tb + ' is in the file'); assert.equal(bdata.tables.pcfiles.every(f => f.kind === 'sig'), true, 'ID photos are never in a backup');
+});
+await t('privacy: a card number is never in a backup (only type and last 4); logins, PINs and channel secrets are not in it', async () => {
+  const z = unzipTo(bk.zip); const all = fs.readdirSync(z.dir).map(f => z.read(f)).join('\n'); assert.ok(!all.includes('4111 1111 1111 1111') && !all.includes('4111111111111111'), 'the typed card number is masked');
+  assert.match(z.read('reservations.csv'), /VISA,4242/); assert.match(z.read('payments.csv'), /VI,.*,-10\.00,VISA,4242/); assert.match(all, /\*{12}1111/, 'masked, last 4 kept for the desk');
+  assert.ok(!all.includes('secret-pin-hash') && !all.includes('secret-channel-key') && !bdata.tables.kv.some(k => ['pins', 'chsecrets', 'mail', 'pinfail', 'icalTokens'].includes(k.k)));
+  assert.ok(!/password|scrypt|hd_s=/i.test(JSON.stringify(bdata.tables.kv)), 'no password material in the settings')
+});
+await t('restore: only the master; only into an empty hotel; the preview shows the counts and changes nothing', async () => {
+  const js = fs.readFileSync(path.join(unzipTo(bk.zip).dir, 'hotel-backup.json'), 'utf8');
+  for (const [who, c] of [['owner', owner], ['manager', gm], ['desk', desk]]) assert.equal((await op('restorePreview', { json: js }, { cookie: c })).status, 403, who + ' cannot restore');
+  await ok('/master/open', { id: hotelA }, { cookie: master }); let r = await op('restorePreview', { json: js }, { cookie: master }); assert.equal(r.status, 409); assert.match(r.json.error, /already has reservations/); assert.equal((await op('restoreRun', { json: js }, { cookie: master })).status, 409);
+  await ok('/master/open', { id: hotelB }, { cookie: master }); const B = coreB(), before = counts(B); assert.equal(B.one('SELECT COUNT(*) n FROM res').n, 0);
+  r = await op('restorePreview', { json: js }, { cookie: master }); assert.equal(r.status, 200, JSON.stringify(r.json)); assert.equal(r.json.summary.reservations, counts(core()).res); assert.equal(r.json.summary.rooms, 55); assert.equal(r.json.name, 'Pine Motel'); assert.deepEqual(counts(B), before, 'a preview changes nothing');
+  for (const bad of ['', 'not json', '{"format":"other"}', JSON.stringify({ ...bdata, version: 9 }), JSON.stringify({ ...bdata, tables: { ...bdata.tables, bogus: [] } }), JSON.stringify({ ...bdata, tables: { ...bdata.tables, res: [{ id: 1, status: 'x', data: { id: 2 } }] } }), JSON.stringify({ ...bdata, tables: { ...bdata.tables, lines: [{ res: 424242, amount: 1, code: 'RM' }] } }), JSON.stringify({ ...bdata, tables: { ...bdata.tables, kv: [...bdata.tables.kv, { k: 'pins', v: {} }] } }), JSON.stringify({ ...bdata, tables: { ...bdata.tables, kv: bdata.tables.kv.filter(k => k.k !== 'config') } }), JSON.stringify({ ...bdata, tables: { ...bdata.tables, companies: [{ id: 1, evil: 'DROP', data: {} }] } })]) { const x = await op('restorePreview', { json: bad }, { cookie: master }); assert.equal(x.status, 400, bad.slice(0, 40)); assert.ok(x.json.error.length > 20); }
+  assert.deepEqual(counts(B), before);
+});
+await t('round trip: restore into the empty hotel gives the same counts, reservations, folios and balances', async () => {
+  const js = fs.readFileSync(path.join(unzipTo(bk.zip).dir, 'hotel-backup.json'), 'utf8'), A = core(), B = coreB();
+  const r = await op('restoreRun', { json: js }, { cookie: master }); assert.equal(r.status, 200, JSON.stringify(r.json)); { const ca = counts(A), cb = counts(B); assert.equal(cb.log, ca.log + 1, 'the activity log gains one line: the restore itself'); assert.match(B.rows('SELECT line FROM log ORDER BY id DESC LIMIT 1')[0].line, /restored a backup/); delete ca.log; delete cb.log; assert.deepEqual(cb, ca, 'every other table has the same number of rows'); }
+  for (const tb of ['res', 'lines', 'companies', 'ar', 'grps', 'members', 'profiles', 'blocks', 'lostfound', 'audits']) { const key = tb === 'audits' ? 'bdate' : 'id'; const a = A.rows('SELECT * FROM ' + tb + ' ORDER BY ' + key).map(x => JSON.stringify(x)), b = B.rows('SELECT * FROM ' + tb + ' ORDER BY ' + key).map(x => JSON.stringify(x)); assert.equal(b.length, a.length); if (tb !== 'res') assert.deepEqual(b, a, tb + ' rows are identical'); }
+  const ra = A.rows('SELECT id, data FROM res ORDER BY id').map(x => ({ id: x.id, d: JSON.parse(x.data) })), rb = B.rows('SELECT id, data FROM res ORDER BY id').map(x => ({ id: x.id, d: JSON.parse(x.data) })); assert.equal(rb.length, ra.length);
+  for (let i = 0; i < ra.length; i++) { const x = { ...ra[i].d }, y = { ...rb[i].d }; delete x.notes; delete y.notes; delete x.history; delete y.history; assert.deepEqual(y, x, 'reservation ' + ra[i].d.conf); assert.equal(B.balance(rb[i].id), A.balance(ra[i].id), 'balance of ' + ra[i].d.conf); }
+  assert.deepEqual(B.cfg().rooms, A.cfg().rooms); assert.equal(B.cfg().nextConf, A.cfg().nextConf, 'the next confirmation number carries on'); assert.deepEqual(B.kv('roomstate', {}), A.kv('roomstate', {}));
+  assert.equal(B.one('SELECT 1 x FROM kv WHERE k=?', 'pins'), null, 'no PINs came across'); assert.ok(!JSON.stringify(B.rows('SELECT data FROM res')).includes('4111 1111'));
+  const s = await call('GET', '/state', null, { cookie: master }); assert.equal(s.status, 200); assert.equal(s.json.res.length >= 8, true); assert.equal((await get('/find?q=Folio', { cookie: master })).list.length >= 1, true);
+  assert.equal((await op('restoreRun', { json: js }, { cookie: master })).status, 409, 'a second restore is refused: the hotel is not empty any more');
+  const r2 = await okOp('resSave', { last: 'AfterRestore', first: 'Al', arrive: addDays(D, 10), depart: addDays(D, 11), type: 'NK', phone: '5025550160' }, { cookie: master }); assert.equal(Number(r2.conf), Number(A.cfg().nextConf), 'new confirmation numbers continue where the backup left off');
+  await ok('/master/close', {}, { cookie: master });
+});
+await t('restore stops cleanly: a damaged table is undone and the hotel stays empty', async () => {
+  const r = await ok('/master/hotelSave', { name: 'Dune Inn', ownerName: 'Di Owner', ownerEmail: 'di@dune.example' }, { cookie: master }); const hC = r.json.id; await ok('/master/open', { id: hC }, { cookie: master });
+  const bad = JSON.parse(JSON.stringify(bdata)); bad.tables.lines[3].amount = null; bad.tables.lines.push({ ...bad.tables.lines[0], id: bad.tables.lines[0].id });   // same primary key twice: the insert fails half way
+  const x = await op('restoreRun', { json: JSON.stringify(bad) }, { cookie: master }); assert.equal(x.status, 500); assert.match(x.json.error, /undone, so the hotel is empty again/); const c = site.coreOf(hC); assert.equal(c.one('SELECT COUNT(*) n FROM res').n, 0); assert.equal(c.one('SELECT COUNT(*) n FROM lines').n, 0);
+  const ok2 = await op('restoreRun', { json: JSON.stringify(bdata) }, { cookie: master }); assert.equal(ok2.status, 200, JSON.stringify(ok2.json)); assert.equal(c.one('SELECT COUNT(*) n FROM res').n, counts(core()).res); await ok('/master/close', {}, { cookie: master });
+});
+await t('nightly copy: kept for 14 days inside the hotel, downloadable by the owner, same data minus room photos', async () => {
+  const A = core(); A.setKv('lastNightly', ''); A.setKv('backupDays', []); A.sql.exec('DELETE FROM backups'); const T0 = Date.UTC(2031, 0, 10, 12, 0, 0);
+  let d0 = await site.cron(T0 - 5 * 36e5, 'America/New_York'); assert.ok(!A.kv('backupDays', []).length, 'not before 3 AM hotel time'); const once = n => site.cron(T0 + n * 864e5, 'America/New_York');
+  for (let i = 0; i < 16; i++) { const d = await once(i); if (i === 0) assert.ok(d.some(x => /^nightlyCopy:1/.test(x)) && A.kv('backupDays', []).length === 1, d.join()); } const list = A.kv('backupDays', []); assert.equal(list.length, 14, 'only the newest 14 days are kept'); assert.equal(A.one('SELECT COUNT(DISTINCT day) n FROM backups').n, 14);
+  { const k = A.kv('backupDays', []).length; await once(15); assert.equal(A.kv('backupDays', []).length, k, 'once a day only'); }
+  const info = await get('/backup/info', { cookie: owner }); assert.equal(info.nightly.length, 14); assert.equal(info.keepDays, 14); assert.equal(info.master, false); assert.equal(info.counts.reservations, counts(A).res);
+  for (const c of [desk, gm]) assert.equal((await call('GET', '/backup/info', null, { cookie: c })).status, 403); const day = info.nightly[0].day, n = await get('/backup/nightly?day=' + day, { cookie: owner }); const z = unzipTo(n.zip); assert.match(z.test(), /No errors/); const nd = JSON.parse(z.read('hotel-backup.json')); assert.equal(nd.tables.res.length, counts(A).res); assert.equal(nd.tables.media.length, 0, 'room photos are not in the nightly copy'); assert.equal((await call('GET', '/backup/nightly?day=2020-01-01', null, { cookie: owner })).status, 404);
+  assert.equal(nd.tables.kv.some(k => ['backupDays', 'lastNightly'].includes(k.k)), false);
+  await okOp('rulesSave', { page: 'privacy', values: { nightlyBackup: false } }); A.setKv('lastNightly', ''); const nb = A.kv('backupDays', []).length; await once(40); assert.equal(A.kv('backupDays', []).length, nb); assert.equal(A.kv('lastNightly', ''), '', 'switched off in Setup > Privacy and Data: nothing is saved'); await okOp('rulesSave', { page: 'privacy', values: { nightlyBackup: true } });
+});
+await t('a big backup text can be restored: the web server allows it for restore only', async () => {
+  const src = fs.readFileSync(path.join(repo, 'cloud/src/hotel.js'), 'utf8'); assert.match(src, /restore.*40e6|40e6.*restore/s); assert.match(src, /2e6/);
+});
+console.log('\nextra: ' + n + ' passed'); export const count = n;

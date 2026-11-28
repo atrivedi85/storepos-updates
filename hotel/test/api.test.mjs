@@ -710,4 +710,5 @@ await t('too many wrong passwords locks the login for a while', async () => { fo
 await t('sign out ends the session; no password or mail password is stored in plain text', async () => { const old = cookie; await ok('/auth/logout', {}); assert.equal((await call('GET', '/auth/whoami', null, { cookie: old })).status, 401); const dump = JSON.stringify(site.dirDb.prepare('SELECT * FROM d_users').all()) + JSON.stringify(site.dirDb.prepare('SELECT * FROM d_sessions').all()) + JSON.stringify(site.dirDb.prepare('SELECT * FROM d_tokens').all()); assert.equal(/masterpass1|annpassword1|gmpassword1/.test(dump), false); assert.equal(dump.includes(old.slice(5)), false); });
 { const RT = await import('./rules.test.mjs'); n += RT.count; }   // the settings and rules tests (their own website stand-in and hotel)
 { const RT2 = await import('./reports.test.mjs'); n += RT2.count; }   // the reports tests (their own website stand-in and hotel)
+{ const XT = await import('./extra.test.mjs'); n += XT.count; }   // pre-check-in, backup and restore, import from another system (their own website stand-in and hotels)
 console.log('\nALL ' + n + ' PASSED');
