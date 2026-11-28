@@ -1,5 +1,7 @@
 # Notes for Claude (any Claude working in this folder)
 
+The owner also uses ChatGPT (Codex) on this repo; `AGENTS.md` has the same rules for it. Keep both files in step.
+
 Read `README.md` first — it has the map of what is where and the "How to make a change" checklist.
 Then read the README in the folder you are changing (`source/`, `ledger/`, `hotel/`, `cloud/`, `pdfstudio/`).
 
@@ -42,4 +44,4 @@ on the trivedi-ai PC is no longer the master copy: work in `pdfstudio/` and push
 - PdfStudio desktop updates: raise `version` in `pdfstudio/package.json`, push, then run the GitHub Action "pdfstudio-publish" (no Windows PC needed).
 - PdfStudio sign-in uses Ledger Desk accounts. Turn people on or off only in Ledger Desk.
 - The home page is edited only in `cloud/site/index.html`.
-- The old Resend email key was deleted; PdfStudio does not send emails now.
+- The old Resend email key was deleted. Since PdfStudio 1.2.0 (Nov 28) "Send for signature" e-mails go through the owner's Gmail (address + app password typed by the owner in PdfStudio > Sign > E-signature settings, stored encrypted in D1).
