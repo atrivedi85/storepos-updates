@@ -70,6 +70,7 @@ async function xRsRun() { const b = $('[data-xa=rsRun]'); b.disabled = true; b.t
 
 /* ----- import wizard ----- */
 async function xImpStart() {
+  if (X.keepUntil > Date.now() && X.imp) return xImpDraw();   // a refresh redrew the page: keep the wizard where it was
   await run(async () => {
     if (!boss()) return xBox('<div class="card"><p>Only the owner or a manager can import data.</p></div>');
     const info = await api('/import/info'); X.imp = { info, step: 1, kind: 'guests', preset: 'generic', file: '', text: '', headers: [], sample: [], map: {}, order: 'mdy', nameOrder: 'firstlast', skipDup: true, overbook: false, defaultType: '', typeMap: {}, pre: null, result: null }; xImpDraw();
@@ -77,7 +78,7 @@ async function xImpStart() {
 }
 const KIND = { guests: ['Guests and profiles', 'Names, phones, e-mails and addresses of past guests. They are found with the Find box and can start a new reservation.'], reservations: ['Future reservations', 'Bookings that have not arrived yet. Each keeps the other system\'s confirmation number as "Old confirmation #".'], companies: ['Companies', 'Companies and travel agents, so they can be picked on reservations.'] };
 function xImpDraw(msg) {
-  const I = X.imp; if (!I) return; const info = I.info;
+  const I = X.imp; if (!I) return; if (I.step !== 1) X.pendingMsg = ''; msg = msg || X.pendingMsg || ''; const info = I.info;
   const hist = info.history.length ? `<div class="card"><h2>Recent imports</h2><div class="wrap"><table><tr><th>When</th><th>What</th><th>File</th><th class="num">Added</th><th></th></tr>${info.history.map(h => `<tr><td>${esc(stamp(h.at))}</td><td>${esc((KIND[h.kind] || [h.kind])[0])}</td><td>${esc(h.file)}</td><td class="num">${h.created}</td><td>${h.undone ? `<span class="hint">Undone (${esc(h.undoNote)})</span>` : `<button class="btn sm red" data-xa="impUndo" data-id="${h.id}">Undo this import</button>`}</td></tr>`).join('')}</table></div></div>` : '';
   const steps = ['Choose file', 'Match columns', 'Check', 'Done'], bar = `<div class="xsteps">${steps.map((s, i) => `<span class="${I.step === i + 1 ? 'on' : I.step > i + 1 ? 'past' : ''}">${i + 1}. ${s}</span>`).join('')}</div>`;
   let body = '';
@@ -118,12 +119,12 @@ document.addEventListener('click', async e => {
     if (a === 'bkNightly') return run(async () => { const r = await api('/backup/nightly?day=' + encodeURIComponent(el.dataset.day)); xSave(r.name, 'application/zip', r.zip); toast('Downloaded ' + r.name); });
     if (a === 'rsRun') return xRsRun(); if (a === 'rsCancel') { X.rs = null; $('#xRsOut').innerHTML = ''; return; }
     if (!X.imp) return; const I = X.imp;
-    if (a === 'impKind') { I.kind = el.dataset.k; I.text = ''; I.file = ''; return xImpDraw(); }
+    if (a === 'impKind') { X.pendingMsg = ''; I.kind = el.dataset.k; I.text = ''; I.file = ''; return xImpDraw(); }
     if (a === 'impBack') { xImpOpts(); I.step = Math.max(1, I.step - 1); return xImpDraw(); }
     if (a === 'impAgain') { X.imp = null; return xImpStart(); }
     if (a === 'impCheck') { xImpOpts(); const er = () => $('#xi_err'); try { const r = await api('/op', { op: 'importPreview', a: xImpArgs() }); I.pre = r; I.step = 3; xImpDraw(); } catch (x) { if (er()) er().textContent = x.message; else toast(x.message, true); } return; }
-    if (a === 'impRun') { xImpOpts(); el.disabled = true; el.textContent = 'Importing…'; try { I.result = await api('/op', { op: 'importRun', a: xImpArgs() }); I.step = 4; I.info = await api('/import/info'); if (I.kind !== 'guests') await refresh(); xImpDraw(); } catch (x) { el.disabled = false; el.textContent = 'Import'; $('#xi_err').textContent = x.message; } return; }
-    if (a === 'impUndo') { if (!confirm('Undo this import? What it added and nobody has used yet will be removed.')) return; const r = await api('/op', { op: 'importUndo', a: { id: +el.dataset.id } }); await refresh(); I.info = await api('/import/info'); I.step = 1; xImpDraw('Undone: ' + r.removed + ' removed' + (r.kept.length ? '. Kept because they are in use: ' + r.kept.join('; ') : '.')); return; }
+    if (a === 'impRun') { xImpOpts(); el.disabled = true; el.textContent = 'Importing…'; try { I.result = await api('/op', { op: 'importRun', a: xImpArgs() }); I.step = 4; I.info = await api('/import/info'); if (I.kind !== 'guests') { X.keepUntil = Date.now() + 4000; await refresh(); } xImpDraw(); } catch (x) { el.disabled = false; el.textContent = 'Import'; $('#xi_err').textContent = x.message; } return; }
+    if (a === 'impUndo') { if (!confirm('Undo this import? What it added and nobody has used yet will be removed.')) return; const r = await api('/op', { op: 'importUndo', a: { id: +el.dataset.id } }); X.pendingMsg = 'Undone: ' + r.removed + ' removed' + (r.kept.length ? '. Kept because they are in use: ' + r.kept.join('; ') : '.'); I.step = 1; X.keepUntil = Date.now() + 4000; await refresh(); I.info = await api('/import/info'); xImpDraw(); return; }
   } catch (x) { toast(x.message, true); }
 });
 document.addEventListener('change', async e => {

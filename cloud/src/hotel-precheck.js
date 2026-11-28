@@ -44,7 +44,7 @@ function open(core, c, req, token) {
 }
 export function pcView(core, c, req, token) {
   const r = open(core, c, req, token), P = PC(c), e = stripEta(r.requests), ti = typeInfoOf(c, r.type), pc = r.pc || {};
-  return { conf: r.conf, arrive: r.arrive, depart: r.depart, nights: Math.max(1, Math.round((Date.parse(r.depart) - Date.parse(r.arrive)) / 864e5)), typeName: (c.types.find(t => t.code === r.type) || {}).name || r.type, room: '', first: r.first || '', last: r.last || '', phone: r.phone || '', email: r.email || '',
+  return { conf: r.conf, arrive: r.arrive, depart: r.depart, nights: Math.max(1, Math.round((Date.parse(r.depart) - Date.parse(r.arrive)) / 864e5)), typeName: (c.types.find(t => t.code === r.type) || {}).name || r.type, first: r.first || '', last: r.last || '', phone: r.phone || '', email: r.email || '',
     addr1: r.addr1 || '', city: r.city || '', state: r.state || '', zip: r.zip || '', country: r.country || '', adults: r.adults || 1, children: r.children || 0, maxOcc: ti.maxOcc || 0, eta: pc.eta || e.eta, vehicle: r.vehicle || '', requests: e.rest,
     askId: P.idPhoto || 'off', askSig: P.askSignature !== false, askVehicle: P.askVehicle !== false, askAddress: P.askAddress !== false, welcome: P.welcome || '', arrivals: ARRIVALS, policies: core.policyText(c), idKeep: (c.rules.privacy || {}).idKeep || 'keep',
     done: pc.at ? { at: pc.at, id: !!pc.idPhoto, sig: !!pc.sig } : null };
