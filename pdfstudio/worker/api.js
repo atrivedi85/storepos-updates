@@ -171,12 +171,12 @@ async function finishLedgerLogin(env, r, keys) {
   );
 }
 
-export async function handleApi(request, env, url) {
+export async function handleApi(request, env, url, ctx) {
   const route = url.pathname.replace(/^\/pdfstudio\/api\//, '').replace(/\/$/, '');
   const method = request.method;
 
   // "Send for signature": signer links are public, the rest needs a signed-in owner
-  if (route.startsWith('esign/')) return handleEsign(request, env, url, route, () => authenticate(request, env, url));
+  if (route.startsWith('esign/')) return handleEsign(request, env, url, route, () => authenticate(request, env, url), ctx);
 
   // ---- public ----
   // "Email or user name": turns an email into the Ledger Desk user name the sign-in value is made with
@@ -393,8 +393,16 @@ async function purgeUserEsign(env, uid) {
       } while (cursor);
     } catch (e) { /* keep going */ }
     await run('DELETE FROM esign_events WHERE request_id = ?', r.id);
+    await run('DELETE FROM esign_copies WHERE request_id = ?', r.id);
+    await run('DELETE FROM esign_otps WHERE signer_id IN (SELECT id FROM esign_signers WHERE request_id = ?)', r.id);
+    await run('DELETE FROM esign_tries WHERE signer_id IN (SELECT id FROM esign_signers WHERE request_id = ?)', r.id);
     await run('DELETE FROM esign_signers WHERE request_id = ?', r.id);
   }
+  try {
+    const tpls = (await env.DB.prepare('SELECT id FROM esign_templates WHERE owner_id = ?').bind(uid).all()).results || [];
+    for (const t of tpls) await env.FILES.delete([`esign/tpl/${t.id}.pdf`, `esign/tpl/${t.id}.jpg`]);
+  } catch (e) { /* no templates table yet */ }
+  await run('DELETE FROM esign_templates WHERE owner_id = ?', uid);
   await run('DELETE FROM esign_requests WHERE owner_id = ?', uid);
   await run('DELETE FROM esign_signatures WHERE owner_id = ?', uid);
   await run('DELETE FROM esign_contacts WHERE owner_id = ?', uid);

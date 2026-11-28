@@ -31,15 +31,19 @@ database_name = "pdfstudio-db"
 database_id = "12985583-b747-49f9-9700-e651687228a9"
 
 # Web editor files (built by build.mjs into dist-web/app). Only served to signed-in users - see worker/index.js.
-# Invite emails go out through Resend. The key is a secret:  npx wrangler secret put RESEND_API_KEY
+# Invite emails go out through Resend (key = secret RESEND_API_KEY; it was deleted, so they are off).
+# "Send for signature" email does NOT use Resend: it uses the owner's Gmail + app password typed in PdfStudio (Sign > E-signature settings).
 [vars]
 MAIL_FROM = "PdfStudio <invites@trivedipos.com>"
-SIGN_FROM = "PdfStudio Signing <sign@trivedipos.com>"
 
 # Ledger Desk (the storepos-sync Worker) - used for sign-in, so it is reached directly and not over the internet.
 [[services]]
 binding = "LEDGER_SVC"
 service = "storepos-sync"
+
+# Once a day: expire overdue signing requests, send automatic reminders, retry unfinished signed copies (worker/esign.js runDaily).
+[triggers]
+crons = ["23 14 * * *"]
 
 [assets]
 directory = "../dist-web/app"
