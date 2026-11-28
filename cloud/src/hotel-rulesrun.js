@@ -3,6 +3,8 @@
 // Every function here does nothing different from before until the matching setting is changed (see the defaults in hotel-rules.js).
 import * as RU from './hotel-rules.js';
 import { addDays, isDate, usd, clip, now, err, localParts, addMin } from './hotel-rules.js';
+import { declineRequest } from './hotel-book.js';
+import { chargeFee } from './hotel-sell.js';
 
 const nightsBetween = (a, b) => Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 864e5);
 const R = c => c.rules;
@@ -21,4 +23,290 @@ export function budgetVsActual(core, c, month) {
   const act = { roomRev: col.roomRev, occ: col.occAvail, adr: col.adr, revpar: col.revpar };
   const v = (a, b) => b ? { diff: a - b, pct: Math.round((a - b) / b * 1000) / 10 } : null;
   return { month: m, from, to, budget: bud, actual: act, variance: bud ? { roomRev: v(act.roomRev, bud.roomRev), occ: v(act.occ, bud.occ), adr: v(act.adr, bud.adr), revpar: v(act.revpar, bud.revpar) } : null };
+}
+
+/* ---------- asking before a rule is bent: "are you sure", a manager PIN, a reason ---------- */
+const isBoss = me => ['owner', 'manager'].includes(me.role);
+// The person (or the screen) answers a question by sending the same request again with a.ok = [key], and a.pin / a.why when asked.
+// o.mgr: a manager (or a manager's PIN) must agree. o.reason: a typed reason is needed. Returns { by, why } (who approved it, and why).
+export function guard(core, c, me, a, key, msg, o) {
+  o = o || {}; const need = { key, mgr: !!o.mgr, reason: !!o.reason, pin: !!(o.mgr && !isBoss(me)) }, X = o.extra || {};
+  if (!(a && Array.isArray(a.ok) && a.ok.includes(key))) {
+    if (o.mgr && !isBoss(me) && !Object.values(core.kv('pins', {})).some(x => ['owner', 'manager'].includes(x.role))) throw err(o.code || 409, msg + ' Only a manager can allow this. Ask a manager to do it, or have a manager set a PIN in Setup > Cashier Security.', { ...X, need: { ...need, stop: true } });
+    throw err(o.code || 409, msg, { ...X, need });
+  }
+  let by = me.username;
+  if (o.mgr && !isBoss(me)) { const m = RU.managerPin(core, c, me, a.pin); if (!m) throw err(403, 'A manager must allow this. Type a manager PIN.', { need: { ...need, pin: true } }); by = m.name; }
+  const why = clip(a.why, 150); if (o.reason && !why) throw err(400, 'Type the reason.', { need: { ...need, reason: true } });
+  return { by, why };
+}
+// A reason picked from the hotel's list for this kind of action (Setup > Reason Codes). With no list, nothing is asked (the typed comment is used as before).
+export function reason(core, c, me, a, cat) {
+  const L = (R(c).reasons[cat] || []).filter(x => x.active); if (!L.length) return { name: '', by: me.username, sup: false };
+  const need = { key: 'reason:' + cat, choices: L.map(x => x.name) }, typed = clip(a.reasonCode, 60);
+  if (!typed) throw err(400, 'Pick a reason.', { need }); const x = L.find(y => y.name.toLowerCase() === typed.toLowerCase()); if (!x) throw err(400, '"' + typed + '" is not on the list of reasons.', { need });
+  let by = me.username; if (x.sup && !isBoss(me)) { const m = RU.managerPin(core, c, me, a.pin); if (!m) throw err(403, 'The reason "' + x.name + '" needs a manager. Type a manager PIN.', { need: { ...need, pin: true } }); by = m.name; }
+  return { name: x.name, by, sup: x.sup };
+}
+// Manager approval for a money action (adjustments, voids). `over` is the amount in cents. Returns the approver's name or ''.
+export function approval(core, c, me, a, kind, over) {
+  const Cs = R(c).cashier, mode = kind === 'void' ? Cs.voidApproval : Cs.approval; if (mode !== 'manager') return '';
+  if (kind !== 'void' && Cs.approvalOver && over <= Cs.approvalOver) return ''; if (isBoss(me)) return me.username;
+  const m = RU.managerPin(core, c, me, a && a.pin); if (!m) throw err(403, 'A manager must approve this ' + (kind === 'void' ? 'void' : 'adjustment') + '. Type a manager PIN.', { need: { pin: true, key: 'approve' } }); return m.name;
+}
+
+/* ---------- stay rules ---------- */
+export function checkStay(core, c, me, a, r, isNew, chg) {   // minimum stay, rooms at booking, day-use hours, pets
+  const S = R(c).stay, nts = r.dayUse ? 1 : nightsBetween(r.arrive, r.depart);
+  if (!me.internal && !r.dayUse && (isNew || chg.dates) && nts < S.minStay) guard(core, c, me, a, 'minStay', 'This hotel\'s shortest stay is ' + S.minStay + ' nights. This stay is ' + nts + (nts === 1 ? ' night' : ' nights') + '. Book it anyway?', { mgr: true });
+  if (!me.internal && !S.allowRoomAtBooking && isNew && r.room && !a._walk) throw err(400, 'Rooms are given at check-in at this hotel. Leave the room empty.');
+  if (r.dayUse) for (const k of ['dayFrom', 'dayTo']) if (/^\d{2}:\d{2}$/.test(r[k] || '') && (r[k] < S.hourStart || r[k] > S.hourEnd)) throw err(400, 'Day-use times must be between ' + S.hourStart + ' and ' + S.hourEnd + '.');
+  if (r.pets > 0 && !me.internal && (c.policies || {}).pets !== 'yes' && (chg.pets || isNew)) guard(core, c, me, a, 'pets', 'This hotel does not allow pets. Allow them for this guest?', { mgr: true });
+}
+// Extra rooms the hotel may sell above what it has, for one room type (the type's own allowance + the hotel-wide percent of its rooms).
+export const overAllow = (c, type, nRooms) => (((c.typeInfo || {})[type] || {}).overbook || 0) + Math.ceil(nRooms * (R(c).stay.overbookPct || 0) / 100);
+
+/* ---------- money on the folio: codes the rules post with ---------- */
+const NEW_CODES = { CLN: ['Cleaning Fee', 'MISC'], XP: ['Extra Person Charge', 'ROOM'], CRB: ['Crib Charge', 'MISC'], FXA: ['Foreign Currency Adjustment', 'ADMIN'] };
+// Makes sure the posting codes the rules need exist (called after Setup is saved and before a rule posts).
+export function ensureCodes(c) {
+  let changed = false; for (const [code, [name, type]] of Object.entries(NEW_CODES)) if (!c.codes.some(k => k.code === code)) { c.codes.push({ code, name, type, tax: code === 'XP' ? c.taxes.map(t => t.code) : [] }); changed = true; }
+  const cl = c.codes.find(k => k.code === 'CLN'), want = R(c).fees.cleaningTax ? c.taxes.map(t => t.code) : []; if (cl && JSON.stringify(cl.tax || []) !== JSON.stringify(want)) { cl.tax = want; changed = true; }
+  return changed;
+}
+export function afterRules(core, c, page) { if (['fees', 'roomx'].includes(page) && ensureCodes(c)) core.setKv('config', c); }
+// Posts a charge to the folio with the code, creating the rule's own codes on first use.
+function post(core, c, r, code, amount, comment, user, extra) { if (!(amount > 0 || amount < 0)) return 0; if (ensureCodes(c)) core.setKv('config', c); core.postCharge(r, c, code, amount, comment, user, extra); return amount; }
+export const roomTotalOf = (core, r) => { let t = 0; for (let d = r.arrive; d < r.depart; d = addDays(d, 1)) t += core.nightRate(r, d); return r.dayUse ? r.rate : t; };
+const taxOnRoom = (c, amt) => { const rm = c.codes.find(k => k.code === 'RM') || { tax: [] }; let t = 0; for (const tc of rm.tax || []) { const x = c.taxes.find(y => y.code === tc); if (x) t += Math.round(amt * x.pct / 100); } return t; };
+
+/* ---------- deposits ---------- */
+export function depositDue(core, c, r) {
+  const F = R(c).fees; if (F.depMode === 'none' || r.dayUse) return 0; const room = roomTotalOf(core, r);
+  return F.depMode === 'pct' ? Math.round(room * F.depPct / 100) : F.depMode === 'fixed' ? F.depFixed : room + (r.taxExempt ? 0 : taxOnRoom(c, room));
+}
+export const depositLine = c => { const F = R(c).fees; return F.depMode === 'pct' ? 'A deposit of ' + F.depPct + '% of the stay is due when you book.' : F.depMode === 'fixed' && F.depFixed > 0 ? 'A deposit of ' + usd(F.depFixed) + ' is due when you book.' : F.depMode === 'full' ? 'The full amount of the stay is due when you book.' : ''; };
+export const paidSoFar = (core, r) => -core.rows("SELECT COALESCE(SUM(l.amount),0) n FROM lines l WHERE l.res=? AND l.code IN ('CA','CK','VI','MC','AX','DS','GC','DB')", r.id)[0].n;
+
+/* ---------- check-in rules ---------- */
+export function checkInRules(core, c, me, a, r) {
+  const F = R(c).fees, K = R(c).checkin;
+  const have = { id: !!r.guestId, signature: !!r.signed || (a.ok || []).includes('signed'), payment: !!(r.cardLast4 || ['Cash', 'Check', 'Direct bill'].includes(r.payType) || r.guarantee === 'Direct bill' || r.guarantee === 'Cash deposit' || core.balance(r.id) < 0), phone: !!r.phone, email: !!r.email, vehicle: !!r.vehicle };
+  const lack = K.steps.filter(k => !have[k]);
+  if (lack.includes('signature') && lack.length === 1) { guard(core, c, me, a, 'signed', 'Has the guest signed the registration card?'); r.signed = true; lack.length = 0; }
+  else if (lack.includes('signature') && (a.ok || []).includes('signed')) { r.signed = true; lack.splice(lack.indexOf('signature'), 1); }
+  if (lack.length) guard(core, c, me, a, 'steps', 'Before check-in: ' + lack.map(k => (RU.STEPS.find(x => x[0] === k) || [])[1]).join(', ') + ' ' + (lack.length === 1 ? 'is' : 'are') + ' missing. Check in anyway?', { mgr: true });
+  if (F.depBlock && F.depMode !== 'none') { const due = r.depositDue != null ? r.depositDue : depositDue(core, c, r); if (due > 0 && paidSoFar(core, r) < due) guard(core, c, me, a, 'deposit', 'A deposit of ' + usd(due) + ' is due and ' + usd(Math.max(0, paidSoFar(core, r))) + ' was paid. Check in anyway?', { mgr: true }); }
+  if (F.secDeposit > 0 && !r.secHold) guard(core, c, me, a, 'secHold', 'Take a security hold of ' + usd(F.secDeposit) + ' on the guest\'s card, then continue. (No card number is kept.)');
+  const buf = R(c).hkrules.bufferMin, rs = core.roomState()[r.room] || {}; if (buf > 0 && rs.readyAt && core.clock() - rs.readyAt < buf * 6e4) guard(core, c, me, a, 'buffer', 'Room ' + r.room + ' was marked Ready ' + Math.max(0, Math.round((core.clock() - rs.readyAt) / 6e4)) + ' minutes ago. Check in now?');
+  if (!R(c).hkrules.sameDay && !r.dayUse && core.rows("SELECT 1 x FROM res WHERE status='out' AND room=? AND depart=? AND id<>?", r.room, c.bdate, r.id).length) guard(core, c, me, a, 'sameDay', 'Room ' + r.room + ' had a guest check out today and this hotel does not sell it again the same day. Check in anyway?', { mgr: true });
+}
+// After the guest is checked in: the once-per-stay charges and the notes on the reservation.
+export function afterCheckIn(core, c, me, a, r) {
+  const F = R(c).fees;
+  if (F.secDeposit > 0 && !r.secHold) { r.secHold = { amount: F.secDeposit, at: now(), by: me.username }; r.history.push({ at: now(), by: me.username, what: 'Security hold of ' + usd(F.secDeposit) + ' confirmed' }); }
+  if (F.cleaningFee > 0 && !r.dayUse && !r.cleaningPosted) { post(core, c, r, 'CLN', F.cleaningFee, 'Cleaning fee', me.username); r.cleaningPosted = true; }
+  if (F.petCharge === 'stay' && r.pets > 0 && !r.petPosted && (c.policies || {}).petFee > 0) { post(core, c, r, 'PET', c.policies.petFee * r.pets, 'Pet fee (' + r.pets + ')', me.username); r.petPosted = true; }
+}
+
+/* ---------- leaving early, day-use overstay ---------- */
+export function earlyDeparture(core, c, me, a, r) {   // called at check-out before the balance is checked; posts the fee once
+  const mode = R(c).fees.earlyDep, left = nightsBetween(c.bdate, r.depart); if (mode === 'none' || r.dayUse || left < 1 || r.earlyFee) return;
+  let amt = 0; if (mode === 'night') amt = core.nightRate(r, c.bdate); else for (let d = c.bdate; d < r.depart; d = addDays(d, 1)) amt += core.nightRate(r, d);
+  if (!(amt > 0)) return; const tax = r.taxExempt ? 0 : taxOnRoom(c, amt);
+  if (a.waiveFee && isBoss(me)) { const rs = reason(core, c, me, a, 'noCharge'); r.earlyFee = { waived: true, amount: amt, at: now() }; r.history.push({ at: now(), by: me.username, what: 'Early departure fee of ' + usd(amt) + ' waived' + (rs.name ? ': ' + rs.name : '') }); return; }
+  guard(core, c, me, a, 'earlyFee', 'This guest leaves ' + left + (left === 1 ? ' night' : ' nights') + ' early. An early departure fee of ' + usd(amt) + (tax ? ' plus ' + usd(tax) + ' tax' : '') + ' will be charged to the folio. Continue?');
+  post(core, c, r, 'CXL', amt, 'Early departure fee (' + (mode === 'night' ? 'one night' : left + ' nights') + ')', me.username); r.earlyFee = { amount: amt, at: now() }; r.history.push({ at: now(), by: me.username, what: 'Early departure fee ' + usd(amt) + ' posted' });
+}
+export function dayUseOverstay(core, c, me, r) {
+  const mode = R(c).fees.dayUseOver; if (mode === 'none' || !r.dayUse || !/^\d{2}:\d{2}$/.test(r.dayTo || '') || r.overstayPosted) return;
+  const t = RU.localParts(core.hotelTz || 'America/New_York', core.clock()); if (t.date !== c.bdate || t.time <= r.dayTo) return;
+  const mins = (x => +x.slice(0, 2) * 60 + +x.slice(3))(t.time) - (x => +x.slice(0, 2) * 60 + +x.slice(3))(r.dayTo), hours = Math.ceil(mins / 60), span = Math.max(1, ((x, y) => (+y.slice(0, 2) * 60 + +y.slice(3) - +x.slice(0, 2) * 60 - +x.slice(3)) / 60)(r.dayFrom || '00:00', r.dayTo));
+  const amt = mode === 'hour' ? Math.round(r.rate / span * hours) : mode === 'block' ? r.rate : core.nightRate({ ...r, rates: null, rate: Math.round(core.rateFor(c, r.type, c.bdate)) }, c.bdate);
+  if (post(core, c, r, 'RM', amt, 'Day-use overstay (' + (mode === 'hour' ? hours + ' extra hour' + (hours === 1 ? '' : 's') : mode === 'block' ? 'another block' : 'a full night') + ')', me.username)) { r.overstayPosted = true; r.history.push({ at: now(), by: me.username, what: 'Day-use overstay ' + usd(amt) + ' posted' }); }
+}
+
+/* ---------- night audit pieces: extras posted with each room night ---------- */
+export function nightExtras(core, c, r, d, user) {
+  const F = R(c).fees; let n = 0;
+  if (F.petCharge === 'night' && r.pets > 0 && (c.policies || {}).petFee > 0) { post(core, c, r, 'PET', c.policies.petFee * r.pets, 'Pet fee (' + r.pets + ')', user); n++; }
+  if (F.rollawayFee > 0 && r.rollaway) { post(core, c, r, 'RL', F.rollawayFee, 'Rollaway bed', user); n++; }
+  if (F.cribFee > 0 && r.crib) { post(core, c, r, 'CRB', F.cribFee, 'Crib', user); n++; }
+  const xp = extraPerson(c, r); if (xp.total > 0) { post(core, c, r, 'XP', xp.total, 'Extra guests: ' + xp.text, user); n++; }
+  return n;
+}
+export const extraPerson = RU.extraPerson, extraPerNight = RU.extraPerNight;
+
+/* ---------- taxes: who is exempt ---------- */
+// Is this guest exempt from this tax tonight? A tax-exempt reservation (ticked by hand), a tax-exempt company with a certificate, or an exemption rule from Setup > Tax Exemptions.
+export function taxExempt(core, c, r, tax) {
+  if (r.taxExempt) return true;
+  if (r.companyId) { const co = core.company(r.companyId); if (co && co.taxExempt && co.exemptCert) return true; }
+  const night = Math.max(1, nightsBetween(r.arrive, c.bdate) + 1);
+  for (const e of R(c).taxrules.exemptions) {
+    if (e.guestType !== 'any' && e.guestType !== r.guestType) continue; if (night <= e.afterNights) continue; if (e.cert && !r.exemptCert) continue; if (e.taxes.length && !e.taxes.includes(tax.code)) continue; return true;
+  }
+  return false;
+}
+
+/* ---------- no shows ---------- */
+// A no-show fee, unless the hotel does not charge for guests who booked through a booking site. Then what to do when the guest had paid more than the fee.
+export function noShowFee(core, c, r, user) {
+  const A = R(c).arrive; let fee = 0;
+  if (A.noFeeOta && r.channel && r.channel !== 'web') r.history.push({ at: now(), by: user, what: 'No show: no fee for a booking-site guest (the site pays the hotel)' }); else fee = chargeFee(core, c, r, 'noshow', user);
+  const bal = core.balance(r.id);
+  if (bal < 0 && A.noShowOver !== 'leave') {
+    if (A.noShowOver === 'refund') { core.addLine(r.id, c, 'GR', -bal, 'No show: refund of the deposit', user, '', { rsn: 'No show' }); r.history.push({ at: now(), by: user, what: 'Refund of ' + usd(-bal) + ' (paid more than the no-show fee)' }); }
+    else { core.addLine(r.id, c, c.codes.some(k => k.code === 'NS') ? 'NS' : 'CXL', -bal, 'Forfeited deposit', user, 'Forfeited deposit'); r.history.push({ at: now(), by: user, what: 'Forfeited deposit of ' + usd(-bal) + ' kept' }); }
+  }
+  return fee;
+}
+
+/* ---------- night audit: what to check first, and the numbers to flag ---------- */
+export function auditBlockers(core, c) {
+  const A = R(c).audit, out = [], act = core.activeRes(), d = c.bdate;
+  if (A.blockShifts) { const open = core.rows('SELECT user FROM shifts WHERE close_at IS NULL'); if (open.length) out.push({ key: 'shifts', label: 'A cashier shift is still open', items: open.map(x => x.user) }); }
+  if (A.blockDueOut) { const due = act.filter(r => r.status === 'inhouse' && !r.dayUse && r.depart <= d); if (due.length) out.push({ key: 'dueout', label: 'Guests were due out and are still in the room', items: due.map(r => r.room + ' ' + r.last) }); }
+  if (A.blockVariance && A.variance > 0) { const v = rateVariances(core, c, act); if (v.length) out.push({ key: 'variance', label: 'Rates differ from the booked rate', items: v.map(x => x.room + ' ' + x.name + ' (booked ' + usd(x.booked) + ', now ' + usd(x.posted) + ')') }); }
+  return out;
+}
+export function rateVariances(core, c, act) {
+  const A = R(c).audit, d = c.bdate, out = []; if (!(A.variance > 0)) return out;
+  for (const r of act.filter(r => r.status === 'inhouse' && !r.dayUse && !r.noPost && r.depart > d)) { const posted = core.nightRate(r, d), booked = r.bookRates ? r.bookRates[d] : null; if (booked != null && Math.abs(posted - booked) > A.variance) out.push({ room: r.room, name: r.last, booked, posted, diff: posted - booked }); }
+  return out;
+}
+export function captureBooked(core, r) { if (r.dayUse || r.bookRates) return; r.bookRates = {}; for (let d = r.arrive; d < r.depart; d = addDays(d, 1)) r.bookRates[d] = core.nightRate(r, d); }
+// Warnings the audit result carries (and the reports will read): high balances, odd activity.
+export function auditFlags(core, c, out) {
+  const A = R(c).audit, d = c.bdate, flags = {};
+  if (A.highBalance > 0) flags.highBalances = core.activeRes().filter(r => r.status === 'inhouse').map(r => ({ room: r.room, name: r.last, balance: core.balance(r.id) })).filter(x => x.balance > A.highBalance);
+  if (A.flagUnusual) {
+    const u = [], from = addDays(d, -90), today = {}, hist = {};
+    for (const x of core.rows("SELECT user, COUNT(*) n FROM lines WHERE bdate=? AND substr(comment,1,4)='ADJ:' GROUP BY user", d)) today[x.user] = x.n;
+    for (const x of core.rows("SELECT user, COUNT(*) n FROM lines WHERE bdate>=? AND bdate<? AND substr(comment,1,4)='ADJ:' GROUP BY user", from, d)) hist[x.user] = x.n / 90;
+    for (const [user, n] of Object.entries(today)) if (n >= 3 && n > 3 * (hist[user] || 0)) u.push({ kind: 'adjustments', who: user, count: n, usual: Math.round((hist[user] || 0) * 100) / 100 });
+    const sh = core.rows('SELECT user, data FROM shifts WHERE close_at IS NOT NULL ORDER BY id DESC LIMIT 300').map(x => ({ user: x.user, ...JSON.parse(x.data) })), mine = sh.filter(x => x.bdate === d), avg = sh.filter(x => x.bdate !== d).reduce((s, x) => s + Math.abs(x.overShort || 0), 0) / Math.max(1, sh.filter(x => x.bdate !== d).length);
+    for (const x of mine) if (Math.abs(x.overShort || 0) >= 2000 && Math.abs(x.overShort) > 3 * avg) u.push({ kind: 'till', who: x.user, amount: x.overShort });
+    flags.unusual = u;
+  }
+  return flags;
+}
+
+/* ---------- the timer (every 15 minutes) ---------- */
+const TIMER = { username: 'timer', name: 'timer', email: 'timer', role: 'owner', internal: true };
+const t12 = t => { const m = /^(\d{1,2}):(\d{2})$/.exec(String(t || '')); if (!m) return String(t || ''); const h = +m[1]; return ((h % 12) || 12) + ':' + m[2] + ' ' + (h < 12 ? 'AM' : 'PM'); };
+const sendTo = (c, to, subject, text) => ({ to, subject, fromName: c.name, text: text + '\n' + c.name + (c.address ? '\n' + c.address : '') + (c.phone ? '\n' + c.phone : '') + (R(c).messages.privacyContact ? '\nPrivacy questions: ' + R(c).messages.privacyContact : '') + '\n' });
+function releaseJob(core, c, ms) {
+  const A = R(c).arrive; if (!A.releaseOn) return 0; const t = localParts(core.hotelTz, ms);
+  if (t.date !== c.bdate || t.time < A.releaseTime || core.kv('lastRelease', '') === c.bdate) return 0; core.setKv('lastRelease', c.bdate); let n = 0;
+  for (const r of core.activeRes().filter(r => r.status === 'reserved' && r.arrive === c.bdate && /no guarantee/i.test(r.guarantee || ''))) {
+    if (A.releaseKeepCompany && (r.companyId || r.guarantee === 'Direct bill')) continue; if (A.releaseKeepPaid && core.balance(r.id) < 0) continue; if (A.holdLate && r.late) continue;
+    r.released = true; core.doCancel(r, TIMER, 'Released at ' + t12(A.releaseTime) + ' (not guaranteed)', { noFee: true }, c); n++;
+  }
+  if (n) core.log('timer', 'released ' + n + ' reservations that were not guaranteed'); return n;
+}
+function auditJob(core, c, ms, mails) {
+  const A = R(c).audit; if (!A.auto) return 0; const t = localParts(core.hotelTz, ms), when = RU.addMin(A.autoTime, A.autoWait), early = A.autoTime < '12:00';
+  const due = early ? (t.date > c.bdate && t.time >= when) || t.date > addDays(c.bdate, 1) : (t.date === c.bdate && t.time >= when) || t.date > c.bdate; if (!due) return 0;
+  const blockers = auditBlockers(core, c);
+  if (blockers.length && A.onBlock === 'hold') {
+    const held = core.kv('auditHeld', null); if (!held || held.bdate !== c.bdate) { core.setKv('auditHeld', { bdate: c.bdate, at: now(), blockers }); if (A.alertEmail) mails.push(sendTo(c, A.alertEmail, 'Night audit not run for ' + c.bdate + ' · ' + c.name, 'The automatic night audit did not run because:\n\n' + blockers.map(b => '- ' + b.label + ': ' + b.items.join(', ')).join('\n') + '\n\nSolve these and run the night audit by hand (Run > Night Audit).\n')); }
+    return 0;
+  }
+  core.nightAudit({ username: 'automatic audit', role: 'owner', internal: true }, c, { override: blockers.length ? { by: 'automatic audit', why: 'Ran by itself with problems: ' + blockers.map(b => b.label).join('; ') } : null, auto: true }); core.setKv('auditHeld', null); return 1;
+}
+function holdJob(core, c, ms, mails) {
+  const m = R(c).stay.holdPendingMin; if (!m) return 0; let n = 0;
+  for (const r of core.rows("SELECT id, created FROM breq WHERE status='pending'")) if (ms - r.created > m * 6e4) { const x = declineRequest(core, c, r.id, 'We did not answer in time, so your request was released. Please try again or call us.', TIMER); for (const mm of x.mails || []) mails.push(mm); n++; }
+  return n;
+}
+function remindJob(core, c, ms, mails) {
+  const B = R(c).billing; if (!B.reminders) return 0; const t = localParts(core.hotelTz, ms); if (core.kv('lastRemind', '') === t.date) return 0; core.setKv('lastRemind', t.date); let n = 0;
+  for (const co of core.companies()) { if (!co.email || !EMAIL.test(co.email) || co.inactive) continue; const od = overdue(core, c, co); if (!od.amount) continue; const last = co.lastReminder || { at: 0, n: 0 };
+    if (last.n && (ms - last.at) < B.remindEvery * 864e5) continue; if (last.n >= 3) continue;
+    mails.push(sendTo(c, co.email, 'Payment reminder · ' + c.name, 'Dear ' + (co.contact || co.name) + ',\n\nOur records show ' + usd(od.amount) + ' on the account of ' + co.name + ' is past its due date (' + od.oldest + ', ' + od.terms + ' day terms). Please send payment, or contact us if you have already paid.\n'));
+    const { id, ...d } = co; d.lastReminder = { at: ms, n: last.n + 1 }; core.sql.exec('UPDATE companies SET data=? WHERE id=?', JSON.stringify(d), id); n++; }
+  return n;
+}
+// What a company owes past its due date: invoices older than the terms plus grace, after payments pay the oldest first.
+export function overdue(core, c, co) {
+  const B = R(c).billing, terms = (co.terms != null && co.terms !== '' ? Number(co.terms) : B.terms), rows = core.rows('SELECT bdate, amount FROM ar WHERE company=? ORDER BY id', co.id); let credit = -rows.filter(x => x.amount < 0).reduce((s, x) => s + x.amount, 0), amount = 0, oldest = '';
+  for (const x of rows.filter(x => x.amount > 0)) { const pay = Math.min(credit, x.amount); credit -= pay; const open = x.amount - pay; if (open > 0 && nightsBetween(x.bdate, core.cfgDate || c.bdate) > terms + B.grace) { amount += open; if (!oldest || x.bdate < oldest) oldest = x.bdate; } }
+  return { amount, oldest, terms };
+}
+function preJob(core, c, ms, mails) {
+  const G = R(c).guestinfo; if (!G.preOn) return 0; let n = 0, target = addDays(c.bdate, G.preDays);
+  for (const r of core.activeRes().filter(r => r.status === 'reserved' && r.arrive <= target && r.arrive >= c.bdate && r.email && EMAIL.test(r.email) && !r.preSent)) {
+    if (G.infoGuaranteed && !isGuaranteed(r)) continue; mails.push(guestMail(core, c, r, 'pre')); r.preSent = ms; r.history.push({ at: now(), by: 'timer', what: 'Welcome e-mail sent before arrival' }); core.putRes(r); n++;
+  }
+  return n;
+}
+export const isGuaranteed = r => !/no guarantee/i.test(r.guarantee || '');
+function retentionJob(core, c, ms) {
+  const P = R(c).privacy, t = localParts(core.hotelTz, ms); if (core.kv('lastClean', '') === t.date) return 0; core.setKv('lastClean', t.date); let n = 0;
+  if (P.idKeep === 'days') { const cut = addDays(c.bdate, -P.idDays); for (const x of core.rows("SELECT data FROM res WHERE status='out' AND depart<=?", cut)) { const r = JSON.parse(x.data); if (r.guestId) { r.guestId = ''; r.history.push({ at: now(), by: 'timer', what: 'Guest ID removed (kept ' + P.idDays + ' days)' }); core.putRes(r); n++; } } }
+  if (P.eraseMonths > 0) n += eraseOld(core, c, P.eraseMonths);
+  if (P.clearMsgDays > 0) { const cut = ms - P.clearMsgDays * 864e5; for (const x of core.rows("SELECT id, data FROM breq WHERE status<>'pending' AND created<?", cut)) { const d = JSON.parse(x.data); if (d.guest && (d.guest.requests || d.guest.email)) { d.guest = { first: d.guest.first, last: d.guest.last, email: '', phone: '', requests: '' }; d.reason = ''; core.sql.exec('UPDATE breq SET data=? WHERE id=?', JSON.stringify(d), x.id); n++; } } core.sql.exec('UPDATE chlog SET msg=? WHERE at<? AND msg<>?', '(cleared)', cut, '(cleared)'); }
+  return n;
+}
+// Removes names, contact details, ID and notes from stays that ended more than N months ago. The money (lines) and the dates stay for the books.
+export function eraseOld(core, c, months) {
+  const d = new Date(Date.parse(c.bdate + 'T00:00:00Z')); d.setUTCMonth(d.getUTCMonth() - months); const cut = d.toISOString().slice(0, 10); let n = 0;
+  for (const x of core.rows("SELECT data FROM res WHERE status IN ('out','cancelled','noshow') AND depart<=?", cut)) {
+    const r = JSON.parse(x.data); if (r.erased) continue;
+    for (const k of ['first', 'addr1', 'addr2', 'city', 'state', 'zip', 'country', 'phone', 'email', 'guestId', 'vehicle', 'notes', 'requests', 'cardLast4', 'exemptCert']) if (r[k]) r[k] = '';
+    r.last = 'ERASED'; r.erased = now(); r.history = [{ at: now(), by: 'timer', what: 'Guest details erased (older than ' + months + ' months)' }]; core.putRes(r); n++;
+  }
+  if (n) { core.log('timer', 'erased guest details on ' + n + ' old stays'); RU.setLog(core, TIMER, 'Privacy and Data', 'Guest details erased', '', n + ' stays'); }
+  return n;
+}
+const JOBS = [['release', releaseJob], ['audit', auditJob], ['requests', holdJob], ['reminders', remindJob], ['welcome', preJob], ['privacy', retentionJob]];
+// Called by the hotel's 15-minute timer after the calendar links are read. ms = now (tests pass a pretend time). Returns { mails, done }.
+export function cronTick(core, hotel, ms) {
+  ms = ms || core.clock(); core.hotelTz = (hotel && hotel.tz) || core.hotelTz || 'America/New_York'; const mails = [], done = []; if (!core.kv('config', null)) return { mails, done };
+  for (const [name, fn] of JOBS) { try { const n = fn(core, core.cfg(), ms, mails); if (n) done.push(name + ':' + n); } catch (e) { core.log('timer', name + ' failed: ' + String(e && e.message || e).slice(0, 150)); } }
+  return { mails, done };
+}
+
+/* ---------- e-mails ---------- */
+const fill = (tpl, v) => String(tpl).replace(/\{(guest|hotel|conf|arrive|depart|amount|info)\}/g, (m, k) => v[k] == null ? '' : v[k]);
+export function infoBlock(c) { const G = R(c).guestinfo, L = []; if (G.wifiName) L.push('Wi-Fi: ' + G.wifiName + (G.wifiPass ? ' (password ' + G.wifiPass + ')' : '')); if (G.breakfast) L.push('Breakfast: ' + G.breakfast); if (G.emergency) L.push('Front desk / emergency: ' + G.emergency); if (G.otherInfo) L.push(G.otherInfo); return L.join('\n'); }
+// kind: 'confirm' | 'pre' | 'pay' | 'charge'. Returns the mail to send (or null when there is no e-mail address).
+export function guestMail(core, c, r, kind, extra) {
+  const M = R(c).messages, G = R(c).guestinfo, name = (r.first ? r.first + ' ' : '') + r.last, info = (G.infoWhere === 'mail' || G.infoWhere === 'both' || kind === 'pre') && (!G.infoGuaranteed || isGuaranteed(r)) ? infoBlock(c) : '';
+  const v = { guest: name, hotel: c.name, conf: r.conf, arrive: r.arrive, depart: r.depart, amount: extra && extra.amount != null ? usd(extra.amount) : '', info };
+  const tpl = { confirm: M.tplConfirm, pre: M.tplPre, pay: M.tplPay, charge: M.tplCharge }[kind];
+  const std = { pre: 'Dear ' + name + ',\n\nWe look forward to welcoming you at ' + c.name + ' on ' + r.arrive + '. Check-in is from ' + t12(c.checkinTime) + '.\n' + (info ? '\n' + info + '\n' : ''), pay: 'Dear ' + name + ',\n\nA payment of ' + (extra ? usd(extra.amount) : '') + ' is due for your stay at ' + c.name + ' (confirmation ' + r.conf + ', ' + r.arrive + ' to ' + r.depart + '). Please call the hotel to pay by card. Never send a card number by e-mail.\n', charge: 'Dear ' + name + ',\n\nA charge of ' + (extra ? usd(extra.amount) : '') + ' was posted to your room at ' + c.name + (extra && extra.what ? ' (' + extra.what + ')' : '') + '.\n' }[kind];
+  const body = tpl ? fill(tpl, v) + (info && !/\{info\}/.test(tpl) ? '\n\n' + info : '') + '\n' : std;
+  const subject = { pre: 'Your stay at ' + c.name + ' · ' + r.conf, pay: 'Payment request · ' + c.name + ' · ' + r.conf, charge: 'A charge on your room · ' + c.name, confirm: 'Reservation confirmation ' + r.conf + ' · ' + c.name }[kind];
+  return sendTo(c, r.email, subject, body);
+}
+
+/* ---------- prices: limits, demand pricing, a rate changed after nights were charged ---------- */
+export function rateSnapshot(core, r) { const o = {}; for (let d = r.arrive; d < r.depart; d = addDays(d, 1)) o[d] = core.nightRate(r, d); return o; }
+export const occOn = RU.occOn;
+// Worked-out nightly rates (not typed, not a group or company rate) are raised when the hotel is busy and kept inside the price limits.
+export function priceNights(core, c, r, negotiated) {
+  if (r.dayUse || !r.rates || negotiated) return; const P = R(c).pricing, act = P.hurdles.length ? core.activeRes() : [], blks = P.hurdles.length ? core.blocks() : [];
+  for (const d of Object.keys(r.rates)) {
+    if (d < c.bdate) continue; let v = r.rates[d];
+    if (P.hurdles.length) { const h = RU.hurdleAdd(c, occOn(c, act, blks, d, r.id)); if (h.add > 0) v = Math.round(v * (1 + h.add / 100)); if (h.min && v < h.min) v = h.min; }
+    const g = RU.guardRange(c, r.type, d); if (g.floor && v < g.floor) v = g.floor; if (g.ceil && v > g.ceil) v = g.ceil; r.rates[d] = v;
+  }
+}
+// A rate typed by hand outside the price limits needs a manager.
+export function rateGuard(core, c, me, a, r, isNew) {
+  if (me.internal || !r.rateManual || r.dayUse || !(a.rate !== '' && a.rate != null) || !R(c).pricing.guardrails.length) return;
+  for (let d = r.arrive; d < r.depart; d = addDays(d, 1)) { const g = RU.guardRange(c, r.type, d), v = r.rate; if ((g.floor && v < g.floor) || (g.ceil && v > g.ceil)) { guard(core, c, me, a, 'guardrail', 'The rate ' + usd(v) + ' is outside this hotel\'s price limits for ' + r.type + ' on ' + d + ' (' + (g.floor ? 'lowest ' + usd(g.floor) : '') + (g.floor && g.ceil ? ', ' : '') + (g.ceil ? 'highest ' + usd(g.ceil) : '') + '). Use it anyway?', { mgr: true }); break; } }
+}
+// An in-house guest's rate changed: ask for a reason code when the hotel keeps a list, and handle nights already charged (keep, credit, or correct each night).
+export function rateChangeFix(core, c, me, a, r, old) {
+  const nw = rateSnapshot(core, r), diffDates = Object.keys(nw).filter(d => old[d] != null && old[d] !== nw[d]); if (!diffDates.length) return;
+  let rs = { name: '', by: me.username }; if (!me.internal) rs = reason(core, c, me, a, 'rateChange');
+  r.history.push({ at: now(), by: me.username, what: 'Rate changed ' + usd(old[diffDates[0]]) + ' → ' + usd(nw[diffDates[0]]) + (diffDates.length > 1 ? ' (' + diffDates.length + ' nights)' : '') + (rs.name ? ' · ' + rs.name : '') });
+  const mode = R(c).stay.rateChange; if (mode === 'keep') return; const past = diffDates.filter(d => d < c.bdate); let total = 0;
+  for (const d of past) { const net = core.one("SELECT COALESCE(SUM(amount),0) n, COUNT(*) k FROM lines WHERE res=? AND code='RM' AND bdate=?", r.id, d); if (!net.k) continue; const diff = nw[d] - net.n; if (!diff) continue; total += diff;
+    if (mode === 'correct') core.postCharge(r, { ...c, bdate: d }, 'RM', diff, 'ADJ: Rate corrected for ' + d, me.username, { rsn: rs.name, appr: rs.by }); }
+  if (mode === 'credit' && total) core.postCharge(r, c, 'RM', total, 'ADJ: Rate change on nights already charged (' + past[0] + (past.length > 1 ? ' to ' + past[past.length - 1] : '') + ')', me.username, { rsn: rs.name, appr: rs.by });
+  if (total) r.history.push({ at: now(), by: me.username, what: (mode === 'credit' ? 'Credited' : 'Corrected') + ' ' + usd(Math.abs(total)) + ' on nights already charged' });
 }

@@ -42,8 +42,10 @@ export function roomTotal(core, r) { let t = 0; for (let d = r.arrive; d < r.dep
 /* What a cancellation or no show costs under the hotel's policies (cents of room charge; tax is added when it is posted). */
 export function feeAmount(core, c, r, kind, nowMs) {
   const p = c.policies || {}; if (!['reserved'].includes(r.status) && kind === 'cancel') return 0;
-  if (kind === 'cancel') { const free = p.cancelHours == null ? 24 : p.cancelHours; if (hoursUntil(core, c, r, nowMs) >= free) return 0; }
+  if (kind === 'cancel') { const T = ((c.rules || {}).cancel || {}).tiers || [], free = T.length ? Math.max(...T.map(x => x.hours)) : (p.cancelHours == null ? 24 : p.cancelHours); if (hoursUntil(core, c, r, nowMs) > free || (!T.length && hoursUntil(core, c, r, nowMs) >= free)) return 0; }
   if (r.refundable === false) return roomTotal(core, r);   // a non-refundable rate keeps the whole stay
+  if (kind === 'cancel') { const T = ((c.rules || {}).cancel || {}).tiers || []; if (T.length) {   // Setup > Cancellation Tiers: the tightest tier that covers the time left
+    const h = hoursUntil(core, c, r, nowMs), x = T.find(y => h <= y.hours); if (!x) return 0; return x.kind === 'night' ? core.nightRate(r, r.arrive) : x.kind === 'pct' ? Math.round(roomTotal(core, r) * x.value / 100) : x.kind === 'stay' ? roomTotal(core, r) : 0; } }
   const t = kind === 'noshow' ? p.noShowFeeType : p.cancelFeeType, v = kind === 'noshow' ? p.noShowFeeValue : p.cancelFeeValue;
   if (!t || t === 'none') return 0; if (t === 'night') return core.nightRate(r, r.arrive); if (t === 'pct') return Math.round(roomTotal(core, r) * v / 100); return v;
 }

@@ -33,7 +33,9 @@ export class Hotel extends DurableObject {
       this.core = this.core || new HotelCore(this.ctx.storage.sql);
       if (kind === 'cron') {
         if (!this.core.kv('config', null)) return out(200, { skipped: true });
-        this.core.hotelTz = hotel.tz || 'America/New_York'; const r = await syncAllFeeds(this.core, this.core.cfg(), (a, b) => fetch(a, b)); return out(200, { feeds: r.length });
+        this.core.hotelTz = hotel.tz || 'America/New_York'; const r = await syncAllFeeds(this.core, this.core.cfg(), (a, b) => fetch(a, b));
+        const t = this.core.cronTick(hotel); if (t.mails.length) await this.sendMails(u, hotel.id, t.mails);   // the hotel's own timed rules (release at 6 pm, automatic night audit, reminders, data clean-up)
+        return out(200, { feeds: r.length, jobs: t.done });
       }
       const r = publicHandle(this.core, { ...base, ip: req.headers.get('x-hd-ip') || '', origin: u.origin, hotel });
       const mailed = await this.sendMails(u, hotel.id, r.mails || (r.mail ? [r.mail] : []));

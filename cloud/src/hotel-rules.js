@@ -306,6 +306,27 @@ export function managerPin(core, c, me, pin) {
   pinFail(core, c, me.email); throw err(403, 'That is not a manager PIN.', { need: { pin: true } });
 }
 
+/* ---------- pricing helpers (used by the quote, the desk and the night audit) ---------- */
+// Extra people on a stay (above what the room's price covers). Uses the room type's details (Setup > Room Details and Extra Guests).
+export function extraPerson(c, r) {
+  const x = typeX(c, r.type), adults = r.adults || 1, ages = Array.isArray(r.childAges) ? r.childAges : null; let kids = r.children || 0;
+  if (ages && ages.length) kids = ages.filter(a => a > x.freeChildAge).length; else if (x.freeChildAge >= 17) kids = 0;
+  const base = x.baseOcc || 2, exA = Math.max(0, adults - base), left = Math.max(0, base - adults), exC = Math.max(0, kids - left), total = exA * x.extraAdult + exC * x.extraChild;
+  return { exA, exC, total, text: [exA ? exA + ' adult' + (exA === 1 ? '' : 's') : '', exC ? exC + ' child' + (exC === 1 ? '' : 'ren') : ''].filter(Boolean).join(', ') };
+}
+export const extraPerNight = (c, type, adults, children, ages) => extraPerson(c, { type, adults, children, childAges: ages }).total;
+// The lowest and highest price allowed for a room type on a date (0 = no limit). The tightest line that covers the day wins.
+export function guardRange(c, type, d) {
+  const dow = new Date(d + 'T00:00:00Z').getUTCDay(); let floor = 0, ceil = 0;
+  for (const g of ((c.rules || {}).pricing || {}).guardrails || []) if ((g.type === '*' || g.type === type) && (!g.days.length || g.days.includes(dow))) { if (g.floor > floor) floor = g.floor; if (g.ceil && (!ceil || g.ceil < ceil)) ceil = g.ceil; }
+  return { floor, ceil };
+}
+// Percent to add when the hotel is this full, and the lowest price once that rule is in use.
+export function hurdleAdd(c, occPct) { const P = ((c.rules || {}).pricing || {}); let add = 0; for (const h of P.hurdles || []) if (occPct > h.occ) add = h.pct; return { add, min: P.hurdleMin || 0 }; }
+
+// How full the hotel is on a night (percent of sellable rooms sold), from a list of active reservations.
+export function occOn(c, act, blks, d, exceptId) { const total = c.rooms.length - c.rooms.filter(rm => blks.some(b => b.room === rm.no && b.start <= d && d <= b.end)).length; if (!(total > 0)) return 0; return act.filter(r => r.id !== exceptId && !r.dayUse && r.arrive <= d && d < r.depart).length / total * 100; }
+
 /* ---------- small helpers other files use ---------- */
 export const localParts = (tz, ms) => {
   let f; try { f = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(new Date(ms)); } catch (e) { f = new Intl.DateTimeFormat('en-CA', { timeZone: 'UTC', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(new Date(ms)); }
