@@ -151,3 +151,98 @@ await t('privacy: the ID photo follows the hotel\'s ID rule (kept, removed at ch
   at(D); const X = await make('Cancela', '134'); await okOp('cancel', { id: X, reason: 'x' }); co.cronTick({ id: hotelA, tz: 'America/New_York' }, T0 + 3 * 864e5); assert.equal(has(X, 'id'), false, 'a cancelled stay loses its ID photo'); assert.equal(has(X, 'sig'), true);
   await okOp('pcClear', { id: A, kind: 'sig' }); assert.equal(has(A, 'sig'), false); assert.equal(rrow(A).signed, false); assert.equal((await op('pcClear', { id: A, kind: 'sig' })).status, 404);
 });
+await t('the before-arrival e-mail carries the link, and a signed registration card counts for the check-in rule', async () => {
+  await okOp('rulesSave', { page: 'precheck', values: { idPhoto: 'off' } }); await okOp('rulesSave', { page: 'guestinfo', values: { preOn: true, preDays: 3 } }); const A = addDays(D, 2);
+  const x = await okOp('resSave', { last: 'Early', first: 'Eve', arrive: A, depart: addDays(A, 1), type: 'NQQ', email: 'eve@guest.example', phone: '502-555-0103' }); const m0 = site.mails.length;
+  const done = await site.cron(Date.now(), 'America/New_York'); assert.ok(done.some(d => /^welcome:/.test(d)), done.join()); const m = site.mails.slice(m0).find(q => q.to === 'eve@guest.example'); assert.ok(m, 'welcome mail sent'); assert.match(m.text, /check in online/i); assert.ok(m.text.includes(rrow(x.id).pcToken));
+  await okOp('rulesSave', { page: 'checkin', values: { steps: ['signature'] } });
+  const y = await okOp('resSave', { last: 'Signed', first: 'Sol', arrive: D, depart: addDays(D, 1), type: 'NQQ', room: '103', email: 'sol@guest.example', phone: '502-555-0104' });
+  let r = await op('checkIn', { id: y.id, room: '103', dirtyOk: true, ok: ['buffer', 'inspect'] }); assert.equal(r.status, 409, 'unsigned: the desk is asked'); assert.match(JSON.stringify(r.json), /signed/i);
+  const tk = (await okOp('pcSend', { id: y.id, copy: true })).url.slice(-24); assert.equal((await pubPost('/api/pcsave', { token: tk, guest: { first: 'Sol', last: 'Signed', phone: '5025550104', email: 'sol@guest.example' }, adults: 1, children: 0, agree: true, signature: png(900) }, { ip: '3.3.3.3' })).status, 200);
+  r = await op('checkIn', { id: y.id, room: '103', dirtyOk: true, ok: ['buffer', 'inspect'] }); assert.equal(r.status, 200, JSON.stringify(r.json)); assert.equal(rrow(y.id).status, 'inhouse');
+  await okOp('rulesSave', { page: 'checkin', values: { steps: [] } });
+});
+
+/* ====================================================== 3. import from another system ====================================================== */
+const mdy = d => { const [y, m, dd] = d.split('-'); return +m + '/' + +dd + '/' + y; };
+const csv = rows => rows.map(r => r.map(c => /[",\n]/.test(c) ? '"' + String(c).replace(/"/g, '""') + '"' : c).join(',')).join('\r\n') + '\r\n';
+const imp = async (name, a, opt) => (await okOp(name, a, opt));
+const findQ = async q => (await get('/find?q=' + encodeURIComponent(q), { cookie: desk }));
+let impGuests, impRes;
+await t('CSV reading: quotes, commas and new lines inside cells, a byte-order mark, semicolons, tabs, blank lines', async () => {
+  const { csvParse, csvOut } = await import(repo + '/cloud/src/hotel-csv.js');
+  const a = csvParse('﻿Name,Note\r\n"Marsh, Ivy","line one\nline two"\r\n\r\n"He said ""hi""",x\r\n'); assert.deepEqual(a.headers, ['Name', 'Note']); assert.deepEqual(a.rows, [['Marsh, Ivy', 'line one\nline two'], ['He said "hi"', 'x']]);
+  assert.deepEqual(csvParse('a;b\n1;2\n').rows, [['1', '2']]); assert.deepEqual(csvParse('a\tb\n1\t2').rows, [['1', '2']]); assert.deepEqual(csvParse('').headers, []);
+  assert.match(csvOut(['x'], [{ x: '=SUM(A1)' }]), /'=SUM/, 'a spreadsheet formula in a cell is made harmless');
+});
+await t('who may import: the owner and managers, not the desk or housekeeping', async () => {
+  for (const c of [desk, hk]) assert.equal((await op('importHeaders', { kind: 'guests', text: 'Last Name\nSmith' }, { cookie: c })).status, 403);
+  assert.equal((await call('GET', '/import/info', null, { cookie: desk })).status, 403); const i = await get('/import/info', { cookie: gm }); assert.deepEqual(i.presets.map(p => p.id), ['generic', 'cloudbeds', 'ezee', 'choice']); assert.ok(i.fields.reservations.some(f => f.k === 'oldConf' && f.need)); assert.ok(i.types.some(x => x.code === 'NK'));
+  assert.equal((await op('importHeaders', { kind: 'stuff', text: 'a\n1' }, { cookie: gm })).status, 400); assert.equal((await op('importHeaders', { kind: 'guests', text: 'Last Name\n' }, { cookie: gm })).status, 400, 'a file with no rows');
+});
+const G_CSV = csv([['Guest ID', 'First Name', 'Last Name', 'Email', 'Mobile', 'Address', 'City', 'State', 'Zip', 'Country', 'Notes'],
+  ['G-1', 'ivy', 'MARSH', 'ivy@guest.example', '502-555-0111', '5 Oak Rd', 'Louisville', 'KY', '40201', 'USA', 'likes a high floor'], ['G-2', 'Ivy', 'Marsh', 'IVY@guest.example', '', '', '', '', '', '', ''],
+  ['G-3', 'Nolan', 'Birch', 'not-an-email', '502-555-0112', '', '', '', '', '', ''], ['G-4', 'Orla', '', 'orla@guest.example', '', '', '', '', '', '', ''], ['G-5', 'Quill', 'Hart', '', '502-555-0113', '', '', '', '', '', 'line one\nline two'], ['G-6', 'Quill', 'Hart', '', '502-555-0113', '', '', '', '', '', '']]);
+await t('guests: columns are matched by name, the preview lists every problem, nothing is saved by the preview', async () => {
+  const h = await imp('importHeaders', { kind: 'guests', text: G_CSV, preset: 'generic' }, { cookie: gm }); assert.equal(h.rows, 6); assert.equal(h.headers[2], 'Last Name'); assert.equal(h.map.last, 2); assert.equal(h.map.first, 1); assert.equal(h.map.email, 3); assert.equal(h.map.phone, 4, 'Mobile means phone'); assert.equal(h.map.oldId, 0); assert.equal(h.map.zip, 8);
+  const p = await imp('importPreview', { kind: 'guests', text: G_CSV, preset: 'generic' }, { cookie: gm }); assert.equal(p.total, 6); assert.equal(p.errors, 1); assert.equal(p.skipped, 2); assert.equal(p.ok, 3); assert.equal(p.warn, 1);
+  assert.match(p.problems.find(x => x.line === 3).msgs, /already in this file/); assert.match(p.problems.find(x => x.line === 4).msgs, /looks wrong/); assert.match(p.problems.find(x => x.line === 5).msgs, /no last name/); assert.equal(p.problems.find(x => x.line === 7).level, 'skip');
+  assert.equal(core().one('SELECT COUNT(*) n FROM profiles').n, 0, 'a preview saves nothing'); assert.equal(p.sample[0].last, 'Marsh', 'names typed in capitals or lower case are tidied'); assert.equal(p.sample[0].first, 'Ivy');
+  assert.equal((await op('importPreview', { kind: 'guests', text: G_CSV, map: { last: -1, name: -1 } }, { cookie: gm })).status, 400, 'a file with no name column is refused in plain words');
+});
+await t('guests: import, find them, import the same file again (all duplicates), then undo', async () => {
+  const r = await imp('importRun', { kind: 'guests', text: G_CSV, file: 'guests.csv', preset: 'generic' }, { cookie: gm }); impGuests = r.importId; assert.equal(r.created, 3); assert.equal(core().one('SELECT COUNT(*) n FROM profiles').n, 3);
+  const f = await findQ('Marsh'); assert.equal(f.profiles.length, 1); assert.equal(f.profiles[0].email, 'ivy@guest.example'); assert.equal(f.profiles[0].oldId, 'G-1'); assert.equal((await findQ('Hart')).profiles[0].notes, 'line one\nline two'); assert.equal((await findQ('5025550113')).profiles.length, 1, 'found by phone');
+  const again = await imp('importPreview', { kind: 'guests', text: G_CSV }, { cookie: gm }); assert.equal(again.ok, 0); assert.ok(again.skipped >= 5); assert.equal((await op('importRun', { kind: 'guests', text: G_CSV }, { cookie: gm })).status, 400, 'nothing to import');
+  const forced = await imp('importRun', { kind: 'guests', text: G_CSV, skipDup: false }, { cookie: gm }); assert.ok(forced.created >= 5, 'duplicates can be added on purpose'); const u0 = await imp('importUndo', { id: forced.importId }, { cookie: gm }); assert.equal(u0.removed, forced.created);
+  const hist = (await get('/import/info', { cookie: gm })).history; assert.equal(hist[0].undone > 0, true); assert.equal(hist.find(x => x.id === impGuests).created, 3);
+});
+await t('reservations: future only; bad dates, unknown room types, past arrivals, cancelled and duplicates are caught before anything is saved', async () => {
+  const d = k => mdy(addDays(D, k)), H = ['Reservation Number', 'Guest Name', 'Email', 'Phone Number', 'Check-In Date', 'Check-Out Date', 'Room Type', 'Adults', 'Children', 'Grand Total', 'Source', 'Status', 'Notes'];
+  const rows = [H, ['CB-1001', 'Marsh, Ivy', 'ivy@guest.example', '502-555-0111', d(30), d(32), 'Deluxe King', '2', '0', '$240.00', 'Booking.com', 'Confirmed', 'Late arrival'], ['CB-1002', 'Nolan Birch', 'nolan@guest.example', '502-555-0112', d(31), d(33), 'Queen Room', '1', '', '$180.00', '', 'Confirmed', ''],
+    ['CB-1003', 'Past, Pete', '', '', d(-5), d(-3), 'Queen Room', '1', '0', '', '', 'Confirmed', ''], ['CB-1004', 'Badd, Dee', '', '', '31/31/2027', d(40), 'Queen Room', '1', '0', '', '', '', ''], ['CB-1005', 'Penn, Hope', '', '502-555-0114', d(35), d(36), 'Penthouse', '2', '0', '$500', '', 'Confirmed', ''],
+    ['CB-1001', 'Marsh, Ivy', '', '', d(30), d(32), 'Deluxe King', '2', '0', '', '', '', ''], ['CB-1006', 'Gone, Gil', '', '', d(50), d(51), 'Queen Room', '1', '0', '', '', 'Cancelled', ''], ['CB-1007', 'Back, Bea', '', '', d(52), d(51), 'Queen Room', '1', '0', '', '', '', '']];
+  impRes = csv(rows); const h = await imp('importHeaders', { kind: 'reservations', text: impRes, preset: 'cloudbeds' }, { cookie: gm }); assert.equal(h.map.oldConf, 0); assert.equal(h.map.arrive, 4); assert.equal(h.map.depart, 5); assert.equal(h.map.total, 9); assert.equal(h.map.roomType, 6); assert.equal(h.map.phone, 3); assert.equal(h.map.name, 1);
+  const p = await imp('importPreview', { kind: 'reservations', text: impRes, preset: 'cloudbeds' }, { cookie: gm }); assert.equal(p.total, 8); assert.equal(p.ok, 2); assert.equal(p.skipped, 3); assert.equal(p.errors, 3);
+  const msg = l => p.problems.find(x => x.line === l).msgs; assert.match(msg(4), /before today/); assert.match(msg(5), /cannot be read/); assert.match(msg(6), /Penthouse.*not matched/); assert.match(msg(7), /already in this file/); assert.match(msg(8), /Cancelled/); assert.match(msg(9), /not after the arrival/);
+  assert.deepEqual(p.unknownTypes, [{ value: 'Penthouse', count: 1 }]); assert.equal(p.sample[0].type, 'NK'); assert.equal(p.sample[0].rate, 12000, 'rate per night worked out from the total'); assert.match(msg(2), /worked out from the total/);
+  assert.equal(core().one("SELECT COUNT(*) n FROM res WHERE data LIKE '%oldConf%'").n, 0);
+  const pm = await imp('importPreview', { kind: 'reservations', text: impRes, preset: 'cloudbeds', typeMap: { Penthouse: 'SNK' } }, { cookie: gm }); assert.equal(pm.ok, 3); assert.equal(pm.unknownTypes.length, 0);
+  const dm = csv([['Confirmation', 'Last Name', 'Arrival', 'Departure', 'Room Type'], ['X1', 'Day', '05/06/2030', '07/06/2030', 'King']]); assert.equal((await imp('importPreview', { kind: 'reservations', text: dm }, { cookie: gm })).sample[0].arrive, '2030-05-06'); assert.equal((await imp('importPreview', { kind: 'reservations', text: dm, order: 'dmy' }, { cookie: gm })).sample[0].arrive, '2030-06-05');
+  assert.equal((await imp('importPreview', { kind: 'reservations', text: csv([['Confirmation', 'Last Name', 'Arrival', 'Nights', 'Room Type'], ['X2', 'Night', '2030-05-06', '3', 'King']]) }, { cookie: gm })).sample[0].depart, '2030-05-09', 'nights work when there is no departure column');
+});
+await t('reservations: import keeps the old confirmation number, rate, source and history; Find finds it by the old number', async () => {
+  const r = await imp('importRun', { kind: 'reservations', text: impRes, preset: 'cloudbeds', typeMap: { Penthouse: 'SNK' }, file: 'reservations.csv' }, { cookie: gm }); assert.equal(r.created, 3); impRes = { id: r.importId, batch: r.batch };
+  const all = core().rows("SELECT data FROM res WHERE data LIKE '%oldConf%'").map(x => JSON.parse(x.data)), a = all.find(x => x.oldConf === 'CB-1001'); assert.equal(all.length, 3); assert.equal(a.last, 'Marsh'); assert.equal(a.first, 'Ivy'); assert.equal(a.rate, 12000); assert.equal(a.type, 'NK'); assert.equal(a.source, 'Booking.com'); assert.equal(a.guarantee, 'Imported'); assert.equal(a.arrive, addDays(D, 30)); assert.equal(a.notes, 'Late arrival'); assert.equal(a.status, 'reserved');
+  assert.notEqual(a.conf, 'CB-1001'); assert.match(a.conf, /^\d+$/); assert.match(a.history.at(-1).what, /Imported from "reservations.csv".*CB-1001/); assert.equal(all.find(x => x.oldConf === 'CB-1005').type, 'SNK');
+  const f = await findQ('CB-1001'); assert.equal(f.list.length, 1); assert.equal(f.list[0].oldConf, 'CB-1001'); assert.equal((await findQ('cb-1002')).list[0].last, 'Birch');
+  const rel = await imp('importPreview', { kind: 'reservations', text: csv([['Reservation Number', 'Guest Name', 'Check-In Date', 'Check-Out Date', 'Room Type'], ['CB-1001', 'Marsh, Ivy', mdy(addDays(D, 30)), mdy(addDays(D, 32)), 'King']]), preset: 'cloudbeds' }, { cookie: gm }); assert.equal(rel.ok, 0); assert.match(rel.problems[0].msgs, /already imported/);
+  assert.equal((await op('resSave', { id: a.id, adults: 1 })).status, 200, 'an imported reservation is a normal reservation'); assert.equal(rrow(a.id).oldConf, 'CB-1001');
+});
+await t('reservations: a full room type is reported, and "import even when full" overbooks on purpose', async () => {
+  const cfg = (await st()).config, count = {}; for (const r of cfg.rooms) count[r.type] = (count[r.type] || 0) + 1; const one = Object.keys(count).find(k => count[k] === 1); assert.ok(one, 'the starter has a type with one room'); const A = addDays(D, 70);
+  await okOp('resSave', { last: 'Holder', first: 'Hal', arrive: A, depart: addDays(A, 2), type: one, phone: '5025550120' });
+  const f = csv([['Conf', 'Last Name', 'First Name', 'Arrival', 'Departure', 'Room Type'], ['F-1', 'Late', 'Lou', A, addDays(A, 1), one], ['F-2', 'Later', 'Lee', A, addDays(A, 1), one]]);
+  let p = await imp('importPreview', { kind: 'reservations', text: f }, { cookie: gm }); assert.equal(p.ok, 0); assert.match(p.problems[0].msgs, /room is left/);
+  p = await imp('importPreview', { kind: 'reservations', text: f, overbook: true }, { cookie: gm }); assert.equal(p.ok, 2); assert.equal(p.warn, 2); const r = await imp('importRun', { kind: 'reservations', text: f, overbook: true }, { cookie: gm }); assert.equal(r.created, 2);
+  const x = await imp('importUndo', { id: r.importId }, { cookie: gm }); assert.equal(x.removed, 2);
+});
+await t('undo: removes what the import added and nobody has touched; keeps (and says why) what has charges or changed', async () => {
+  const mine = core().rows("SELECT id, data FROM res WHERE data LIKE '%oldConf%'").map(x => JSON.parse(x.data)), b = mine.find(x => x.oldConf === 'CB-1002'), c = mine.find(x => x.oldConf === 'CB-1005');
+  await okOp('post', { res: b.id, kind: 'charge', code: 'PET', amount: 2500, comment: 'deposit' }); await okOp('cancel', { id: c.id, reason: 'changed mind' });
+  const r = await imp('importUndo', { id: impRes.id }, { cookie: gm }); assert.equal(r.removed, 1); assert.equal(r.kept.length, 2); assert.match(r.kept.join('|'), /charges or payments/); assert.match(r.kept.join('|'), /it is now cancelled/);
+  assert.equal(core().rows("SELECT id FROM res WHERE data LIKE '%CB-1001%'").length, 0, 'the untouched one is gone'); assert.ok(core().one('SELECT 1 x FROM res WHERE id=?', b.id)); assert.equal((await op('importUndo', { id: impRes.id }, { cookie: gm })).status, 409, 'only once'); assert.equal((await op('importUndo', { id: 9999 }, { cookie: gm })).status, 404);
+  assert.equal((await op('importUndo', { id: impRes.id }, { cookie: desk })).status, 403);
+  const left = core().one("SELECT COUNT(*) n FROM res WHERE data LIKE '%\"oldConf\"%'").n; assert.equal(left, 2);
+});
+await t('companies: duplicates and bad e-mails are caught; undo keeps a company a reservation uses', async () => {
+  await okOp('companySave', { name: 'Acme Freight', contact: 'Al' });
+  const C = csv([['Company Name', 'Contact Person', 'Phone', 'Email', 'Address', 'Account No'], ['Acme Freight', 'Al', '', '', '', 'A1'], ['Birch Builders', 'Bo', '502-555-0130', 'bo@birch.example', '9 Pine St', 'A2'], ['Cedar Care', 'Cy', '', 'bad@', '', 'A3'], ['Cedar Care', 'Cy', '', '', '', ''], ['', 'Nobody', '', '', '', '']]);
+  const p = await imp('importPreview', { kind: 'companies', text: C, preset: 'ezee' }, { cookie: gm }); assert.equal(p.ok, 2); assert.equal(p.skipped, 2); assert.equal(p.errors, 1); assert.equal(p.warn, 1);
+  const r = await imp('importRun', { kind: 'companies', text: C, file: 'companies.csv' }, { cookie: gm }); assert.equal(r.created, 2); const cos = (await st()).companies; const birch = cos.find(x => x.name === 'Birch Builders'); assert.equal(birch.contact, 'Bo'); assert.equal(birch.oldId, 'A2'); assert.equal(cos.filter(x => x.name === 'Acme Freight').length, 1);
+  await okOp('resSave', { last: 'Corp', first: 'Cal', arrive: addDays(D, 80), depart: addDays(D, 81), type: 'NK', companyId: birch.id, phone: '5025550131' });
+  const u = await imp('importUndo', { id: r.importId }, { cookie: gm }); assert.equal(u.removed, 1); assert.equal(u.kept.length, 1); assert.match(u.kept[0], /Birch Builders/); assert.equal((await st()).companies.some(x => x.name === 'Cedar Care'), false);
+});
+await t('size limits: too many rows is refused with a plain sentence', async () => {
+  const big = csv([['Last Name'], ...Array.from({ length: 5001 }, (_, i) => ['L' + i])]); const r = await op('importPreview', { kind: 'guests', text: big }, { cookie: gm }); assert.equal(r.status, 400); assert.match(r.json.error, /at most 5000/);
+});

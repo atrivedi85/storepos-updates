@@ -680,6 +680,7 @@ export class HotelCore {
     if (p === '/find') {
       desk(); const q = clip(req.query.q, 60).toUpperCase(); if (q.length < 2) return { status: 200, json: { list: [] } };
       const digits = q.replace(/\D/g, ''), words = '%' + q.replace(/[%_]/g, '') + '%';
+      if (/[A-Z]/.test(q) && /\d/.test(q)) { const oc = this.rows('SELECT data FROM res WHERE data LIKE ? ORDER BY id DESC LIMIT 60', '%"oldConf":"' + q.replace(/[%_"\\]/g, '') + '%').map(x => { const { history, ...r } = JSON.parse(x.data); return r; }).filter(r => String(r.oldConf || '').toUpperCase().startsWith(q)); if (oc.length) return { status: 200, json: { list: oc, profiles: IM.findProfiles(this, q) } }; }   // an old confirmation number from another system, like CB-1001
       const rows = digits.length >= 3 ? this.rows('SELECT data FROM res WHERE name LIKE ? OR data LIKE ? OR data LIKE ? OR data LIKE ? ORDER BY id DESC LIMIT 60', words, '%"conf":"' + digits + '%', '%' + digits + '%', '%"oldConf":"' + q.toLowerCase().replace(/[%_"]/g, '') + '%') : this.rows('SELECT data FROM res WHERE name LIKE ? ORDER BY id DESC LIMIT 60', words);
       const list = rows.map(x => { const { history, ...r } = JSON.parse(x.data); return r; }).filter(r => digits.length >= 3 && !/[A-Z]/.test(q) ? r.conf.startsWith(digits) || (r.phone || '').replace(/\D/g, '').includes(digits) || String(r.oldConf || '').toLowerCase().startsWith(q.toLowerCase()) : true);
       return { status: 200, json: { list, profiles: IM.findProfiles(this, q) } };
