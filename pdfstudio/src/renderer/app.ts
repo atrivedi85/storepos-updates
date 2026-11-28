@@ -11,7 +11,7 @@ import {
 } from './pdfops';
 import { getSignature, dataUrlToBytes, SigKind } from './sign';
 import { openCloudPanel } from './cloud';
-import { setupEsign, startSend, requestsPanel } from './esign';
+import { setupEsign, startSend, requestsPanel, templatesPanel, settingsPanel } from './esign';
 import type { ToolName } from './types';
 import { Mobile } from './mobile';
 import { fromBase64, shareBytes } from './native';
@@ -666,6 +666,8 @@ export class App implements PageHooks {
       { sep: true },
       { label: 'Send for others to sign…', icon: 'sign', action: () => { void startSend(this); }, disabled: !has },
       { label: 'Signing requests…', icon: 'open', action: () => { void requestsPanel(this); } },
+      { label: 'Signing templates…', icon: 'open', action: () => { void templatesPanel(this); } },
+      { label: 'E-signature settings…', icon: 'open', action: () => { void settingsPanel(this); } },
     ], r.left, r.bottom + 4);
   }
 }

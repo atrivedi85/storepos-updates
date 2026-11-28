@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Check a signed PDF</title>
+<style>
+:root { --bg:#eef0f5; --card:#fff; --text:#1f2430; --muted:#6b7280; --line:#d9dce6; --accent:#5b3df0; --ok:#1d8a4e; --okbg:#e6f7ee; --bad:#c0392b; --badbg:#fdecea; --warn:#8a6100; --warnbg:#fff6d6; }
+@media (prefers-color-scheme: dark) { :root { --bg:#14161c; --card:#1d2029; --text:#eceef4; --muted:#9aa1b2; --line:#303544; --accent:#8c78ff; --okbg:#123322; --ok:#5fd493; --badbg:#3a1a17; --bad:#ff8d80; --warnbg:#3a2f0e; --warn:#f2c765; } }
+* { box-sizing:border-box; }
+html, body { margin:0; background:var(--bg); color:var(--text); font:16px/1.5 "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; }
+main { max-width:640px; margin:0 auto; padding:24px 16px 60px; }
+h1 { font-size:22px; margin:8px 0 6px; }
+p { margin:8px 0; }
+.muted { color:var(--muted); font-size:14px; }
+.drop { margin:18px 0; border:2px dashed var(--line); border-radius:14px; background:var(--card); padding:34px 16px; text-align:center; cursor:pointer; }
+.drop.over { border-color:var(--accent); }
+.drop b { display:block; font-size:17px; margin-bottom:4px; }
+button.pick { margin-top:12px; background:var(--accent); color:#fff; border:0; border-radius:9px; padding:11px 22px; font:inherit; font-weight:600; cursor:pointer; }
+.res { border-radius:12px; padding:16px 18px; margin:16px 0; border:1px solid var(--line); background:var(--card); }
+.res.ok { background:var(--okbg); border-color:var(--ok); }
+.res.bad { background:var(--badbg); border-color:var(--bad); }
+.res.warn { background:var(--warnbg); border-color:var(--warn); }
+.res h2 { margin:0 0 6px; font-size:18px; }
+.res ul { margin:8px 0 0; padding-left:20px; }
+code { font-size:12px; word-break:break-all; display:block; margin-top:8px; color:var(--muted); }
+.hidden { display:none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Check a signed PDF</h1>
+  <p>Drop a PDF here to see whether it is exactly a signed document that was completed with PdfStudio.</p>
+  <p class="muted">Your file stays on your device. Your browser works out the file's fingerprint (SHA-256) and sends only that fingerprint.</p>
+  <div class="drop" id="drop" tabindex="0" role="button" aria-label="Choose a PDF to check">
+    <b>Drop a PDF here</b>
+    <span class="muted">or tap to choose a file</span><br>
+    <button class="pick" type="button" id="pick">Choose a PDF</button>
+    <input type="file" id="file" accept="application/pdf,.pdf" class="hidden">
+  </div>
+  <div id="out" aria-live="polite"></div>
+  <p class="muted">If the answer is "not found", the file was changed after signing, or it was not signed through this service. A PDF reader such as Adobe Reader also shows whether a signed PDF was changed: look for the signature panel.</p>
+</main>
+<script>
+(function () {
+  var drop = document.getElementById('drop'), file = document.getElementById('file'), out = document.getElementById('out');
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function when(t) { return t ? new Date(t).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : ''; }
+  function show(cls, html) { out.innerHTML = '<div class="res ' + cls + '">' + html + '</div>'; }
+  async function check(f) {
+    if (!f) return;
+    show('', '<p>Checking <b>' + esc(f.name) + '</b>...</p>');
+    var hash;
+    try {
+      var buf = await f.arrayBuffer();
+      var d = await crypto.subtle.digest('SHA-256', buf);
+      hash = Array.prototype.map.call(new Uint8Array(d), function (b) { return b.toString(16).padStart(2, '0'); }).join('');
+    } catch (e) { show('bad', '<h2>Could not read that file</h2><p>Try again, or use a different browser.</p>'); return; }
+    var r, j;
+    try {
+      r = await fetch('/pdfstudio/api/esign/verify', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ hash: hash }) });
+      j = await r.json();
+    } catch (e) { show('bad', '<h2>Could not reach the server</h2><p>Check your internet connection and try again.</p>'); return; }
+    if (!r.ok) { show('bad', '<h2>Could not check</h2><p>' + esc(j.error || 'Try again in a moment.') + '</p>'); return; }
+    var fp = '<code>Fingerprint (SHA-256): ' + esc(hash) + '</code>';
+    if (!j.found) { show('bad', '<h2>No match</h2><p>This file is not a signed document from this service. It may have been changed after signing, or signed somewhere else.</p>' + fp); return; }
+    var names = (j.signers || []).map(function (s) { return '<li>' + esc(s.name) + (s.signedAt ? ' - signed ' + esc(when(s.signedAt)) : '') + '</li>'; }).join('');
+    if (j.kind === 'original') {
+      show('warn', '<h2>This is the original, unsigned document</h2><p><b>' + esc(j.title) + '</b> was sent for signature. This file is the copy that was sent out, not the signed result.</p>' + (names ? '<p>Signers:</p><ul>' + names + '</ul>' : '') + fp);
+      return;
+    }
+    show('ok', '<h2>Verified: this is the signed document</h2><p><b>' + esc(j.title) + '</b>' + (j.org ? ' (' + esc(j.org) + ')' : '') + '</p>' +
+      '<p>Completed ' + esc(when(j.completedAt)) + '. ' + (j.sealed ? 'It carries a digital seal.' : '') + '</p>' +
+      (names ? '<p>Signed by:</p><ul>' + names + '</ul>' : '') + '<p class="muted">Reference: ' + esc(j.id) + '</p>' + fp);
+  }
+  drop.addEventListener('click', function (e) { if (e.target.id !== 'file') file.click(); });
+  drop.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); file.click(); } });
+  file.addEventListener('change', function () { check(file.files[0]); file.value = ''; });
+  ['dragenter', 'dragover'].forEach(function (n) { drop.addEventListener(n, function (e) { e.preventDefault(); drop.classList.add('over'); }); });
+  ['dragleave', 'drop'].forEach(function (n) { drop.addEventListener(n, function (e) { e.preventDefault(); drop.classList.remove('over'); }); });
+  drop.addEventListener('drop', function (e) { var f = e.dataTransfer && e.dataTransfer.files[0]; check(f); });
+})();
+</script>
+</body>
+</html>

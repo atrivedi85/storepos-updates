@@ -13,9 +13,15 @@ export const FONT_CSS: Record<FontKey, string> = {
 const CAP_TOOLS: ToolName[] = ['draw', 'shape', 'note', 'textbox', 'field', 'place', 'erase', 'signfield'];
 /** one colour per signer in "Send for signature" */
 export const SIGNER_COLORS = ['#e3a400', '#2f80ed', '#27ae60', '#e5484d', '#8e44ad', '#16a085', '#d35400', '#c2185b', '#5d6d7e', '#00838f'];
-const SF_LABEL: Record<SignFieldObj['kind'], string> = { signature: 'Signature', initials: 'Initials', date: 'Date signed', text: 'Name' };
-const SF_SIZE: Record<SignFieldObj['kind'], [number, number]> = { signature: [170, 42], initials: [70, 36], date: [110, 22], text: [170, 22] };
-export interface EsignDraft { title: string; message: string; signers: { name: string; email: string }[]; cur: number; kind: SignFieldObj['kind'] }
+const SF_LABEL: Record<SignFieldObj['kind'], string> = { signature: 'Signature', initials: 'Initials', date: 'Date signed', text: 'Name', number: 'Number', checkbox: 'Checkbox', dropdown: 'Dropdown', radio: 'Choose one' };
+const SF_SIZE: Record<SignFieldObj['kind'], [number, number]> = { signature: [170, 42], initials: [70, 36], date: [110, 22], text: [170, 22], number: [110, 22], checkbox: [22, 22], dropdown: [150, 22], radio: [150, 64] };
+/** the box types a signer can be given, in the order they are listed (plain words) */
+export const SF_KINDS: [SignFieldObj['kind'], string][] = [['signature', 'Signature'], ['initials', 'Initials'], ['date', 'Date signed (automatic)'], ['text', 'Text'], ['number', 'Number'], ['checkbox', 'Checkbox'], ['dropdown', 'Dropdown list'], ['radio', 'Choose one (radio buttons)']];
+export interface EsignSigner { name: string; email: string; accessCode?: string; emailCode?: boolean }
+export interface EsignDraft {
+  title: string; message: string; signers: EsignSigner[]; cur: number; kind: SignFieldObj['kind'];
+  copies?: { name: string; email: string }[]; ordered?: boolean; deadlineDays?: number; reminderDays?: number; draftId?: string;
+}
 const SWATCHES = ['#ffe14d', '#ff9f43', '#ff5d73', '#2ed573', '#19c3b1', '#4da3ff', '#7c5cff', '#111111', '#ffffff'];
 
 export interface Options {
@@ -35,7 +41,7 @@ export class Editor {
   /** image waiting to be placed (insert image / signature) */
   pending: { asset: string; w: number; h: number; repeat?: boolean } | null = null;
   /** "Send for signature" in progress (signers + which box type is being placed) */
-  esign: EsignDraft | null = null;
+  esign: (EsignDraft & { required?: boolean }) | null = null;
   /** set by the esign module: opens the send dialog / signer list */
   onEsign: { send: () => void; editSigners: () => void; cancel: () => void } | null = null;
   private pvs = new Set<PageView>();
@@ -176,7 +182,7 @@ export class Editor {
         const col = SIGNER_COLORS[o.signer % SIGNER_COLORS.length];
         const who = this.esign?.signers[o.signer]?.name || `Signer ${o.signer + 1}`;
         e.style.cssText += `;border:1.5px dashed ${col};background:${col}22;color:${col};font-size:10px;font-weight:700`;
-        e.innerHTML = `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;text-align:center;line-height:1.1;overflow:hidden"><span>${esc(o.label || SF_LABEL[o.kind])}<br><span style="font-weight:400">${esc(who)}</span></span></div>`;
+        e.innerHTML = `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;text-align:center;line-height:1.1;overflow:hidden"><span>${esc(o.label || SF_LABEL[o.kind])}${o.required === false ? ' (optional)' : ''}<br><span style="font-weight:400">${esc(who)}</span></span></div>`;
         e.title = `${SF_LABEL[o.kind]} for ${who}`;
         break;
       }
@@ -435,7 +441,8 @@ export class Editor {
         const k = this.esign.kind, [dw, dh] = SF_SIZE[k];
         const bw = w < 8 ? dw : w, bh = h < 8 ? dh : h;
         const x = w < 8 ? p0.x - bw / 2 : Math.min(p0.x, cur.x), y = h < 8 ? p0.y - bh / 2 : Math.min(p0.y, cur.y);
-        const sf: SignFieldObj = { id: uid(), type: 'signfield', kind: k, signer: this.esign.cur, label: SF_LABEL[k],
+        const sf: SignFieldObj = { id: uid(), type: 'signfield', kind: k, signer: this.esign.cur, label: SF_LABEL[k], required: this.esign.required !== false,
+          ...(k === 'dropdown' || k === 'radio' ? { options: ['Option 1', 'Option 2'] } : {}),
           x: clamp(x, 0, Math.max(0, pv.info.w - bw)), y: clamp(y, 0, Math.max(0, pv.info.h - bh)), w: bw, h: bh };
         this.addObj(pv, sf, true);
         this.sfOrder.push(sf.id);
@@ -830,10 +837,27 @@ export class Editor {
         const signers = this.esign?.signers || [];
         const d = add(`<span>Who</span><select>${signers.map((x, i) => `<option value="${i}" ${i === so.signer ? 'selected' : ''}>${esc(x.name || `Signer ${i + 1}`)}</option>`).join('')}</select>`);
         (d.querySelector('select') as HTMLSelectElement).onchange = (e) => mod(() => { so.signer = Number((e.target as HTMLSelectElement).value); });
-        seg([['signature', 'Signature'], ['initials', 'Initials'], ['date', 'Date signed'], ['text', 'Text']], so.kind, (v) => mod(() => { so.kind = v as SignFieldObj['kind']; so.label = SF_LABEL[so.kind]; }));
-        if (so.kind === 'text') {
+        const kd = add(`<span>Type</span><select>${SF_KINDS.map(([k, n]) => `<option value="${k}" ${k === so.kind ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>`);
+        (kd.querySelector('select') as HTMLSelectElement).onchange = (e) => mod(() => {
+          so.kind = (e.target as HTMLSelectElement).value as SignFieldObj['kind']; so.label = SF_LABEL[so.kind];
+          if ((so.kind === 'dropdown' || so.kind === 'radio') && !so.options?.length) so.options = ['Option 1', 'Option 2'];
+          if (so.kind === 'date') so.required = true;
+        });
+        if (so.kind !== 'date') {
+          const rq = add(`<label class="chk"><input type="checkbox" ${so.required !== false ? 'checked' : ''}> Must be filled in</label>`);
+          (rq.querySelector('input') as HTMLInputElement).onchange = (e) => mod(() => { so.required = (e.target as HTMLInputElement).checked; });
+        }
+        if (so.kind === 'text' || so.kind === 'number' || so.kind === 'checkbox' || so.kind === 'dropdown' || so.kind === 'radio') {
           const t = add(`<span>Label</span><input value="${esc(so.label)}" style="width:140px">`);
-          (t.querySelector('input') as HTMLInputElement).onchange = (e) => mod(() => { so.label = (e.target as HTMLInputElement).value.trim().slice(0, 60) || 'Text'; });
+          (t.querySelector('input') as HTMLInputElement).onchange = (e) => mod(() => { so.label = (e.target as HTMLInputElement).value.trim().slice(0, 60) || SF_LABEL[so.kind]; });
+        }
+        if (so.kind === 'dropdown' || so.kind === 'radio') {
+          const o = add(`<span>Choices</span><input value="${esc((so.options || []).join(', '))}" style="width:220px" placeholder="Yes, No, Maybe">`);
+          (o.querySelector('input') as HTMLInputElement).onchange = (e) => mod(() => {
+            const list = [...new Set((e.target as HTMLInputElement).value.split(',').map((x) => x.trim().slice(0, 60)).filter(Boolean))].slice(0, 20);
+            so.options = list.length >= 2 ? list : (so.options?.length ? so.options : ['Option 1', 'Option 2']);
+            if (list.length < 2) toast('Give at least two choices, separated by commas', true);
+          });
         }
       }
       else if (so.type === 'field') {
@@ -892,7 +916,10 @@ export class Editor {
           chips.appendChild(b);
         });
         const eb = el('button', 'btn', {}, 'Edit signers…'); eb.style.padding = '4px 10px'; eb.onclick = () => this.onEsign?.editSigners(); chips.appendChild(eb);
-        seg([['signature', 'Signature'], ['initials', 'Initials'], ['date', 'Date signed'], ['text', 'Name / text']], d.kind, (v) => { d.kind = v as SignFieldObj['kind']; });
+        const kd = add(`<span>Box type</span><select>${SF_KINDS.map(([k, n]) => `<option value="${k}" ${k === d.kind ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>`);
+        (kd.querySelector('select') as HTMLSelectElement).onchange = (e) => { d.kind = (e.target as HTMLSelectElement).value as SignFieldObj['kind']; };
+        const rqd = add(`<label class="chk"><input type="checkbox" ${d.required !== false ? 'checked' : ''}> New boxes must be filled in</label>`);
+        (rqd.querySelector('input') as HTMLInputElement).onchange = (e) => { d.required = (e.target as HTMLInputElement).checked; };
         add('<span class="opt-hint">Click on the page where this person fills in. Click a box to move, resize or delete it.</span>');
         const fix = add('');
         const ub = el('button', 'btn', {}, 'Undo last box'); ub.style.padding = '4px 10px'; ub.onclick = () => this.undoLastBox();

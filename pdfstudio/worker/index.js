@@ -4,13 +4,19 @@ import appLoginHtml from './app-login.html';
 import { handleApi, authenticate } from './api.js';
 import { landingHtml } from './landing.js';
 import appsSwitcher from './apps-switcher.txt';
+import verifyHtml from './verify.html';
+import { connect } from 'cloudflare:sockets';
+import { setSocketConnect } from './esign-mail.js';
+import { runDaily } from './esign.js';
+
+setSocketConnect(connect);   // "Send for signature" email goes out over SMTP (Gmail app password), see esign-mail.js
 
 // Serves the PdfStudio installer + update files from R2 at trivedipos.com/pdfstudio/
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.pathname.startsWith('/pdfstudio/api/')) {
-      try { return await handleApi(request, env, url); }
+      try { return await handleApi(request, env, url, ctx); }
       catch (err) { return new Response(JSON.stringify({ error: 'Server error.' }), { status: 500, headers: { 'content-type': 'application/json' } }); }
     }
     // Web editor: every file under /pdfstudio/app/ needs a signed-in session. Signed-out visitors get the login page.
@@ -59,7 +65,7 @@ export default {
     if (url.pathname === '/pdfstudio/apps.js' && (request.method === 'GET' || request.method === 'HEAD')) {
       return new Response(request.method === 'HEAD' ? null : appsSwitcher, { headers: { 'content-type': 'application/javascript; charset=utf-8', 'cache-control': 'public, max-age=300', 'x-content-type-options': 'nosniff' } });
     }
-    const page = { '/pdfstudio/admin': adminHtml, '/pdfstudio/join': joinHtml }[url.pathname.replace(/\/$/, '')];
+    const page = { '/pdfstudio/admin': adminHtml, '/pdfstudio/join': joinHtml, '/pdfstudio/verify': verifyHtml }[url.pathname.replace(/\/$/, '')];
     if (page && (request.method === 'GET' || request.method === 'HEAD')) {
       return new Response(request.method === 'HEAD' ? null : page, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-frame-options': 'DENY', 'referrer-policy': 'no-referrer' } });
     }
@@ -96,5 +102,9 @@ export default {
       h.set('content-range', `bytes ${offset}-${offset + length - 1}/${obj.size}`);
     }
     return new Response(request.method === 'HEAD' ? null : obj.body, { status, headers: h });
+  },
+  // Once a day (see [triggers] in wrangler.toml): expire requests past their deadline, send automatic reminders, finish unfinished signed copies.
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(runDaily(env, env.PUBLIC_ORIGIN || 'https://trivedipos.com').catch(() => { /* tried again tomorrow */ }));
   },
 };
