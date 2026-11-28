@@ -2,6 +2,7 @@
 // Guests search by dates, see each room type with photos and the full price (taxes included), book, and later look at or cancel their booking
 // with a private link. Payment is AT THE HOTEL: no card is asked for or kept. Each hotel chooses Instant booking or Request to book.
 // publicHandle(core, req) is called by hotel.js for every public request of one hotel. It answers { status, json } or { status, raw:{type, body|bytes} }, plus `mails`.
+import * as RW from './hotel-rulesrun.js';
 import * as nc from 'node:crypto';
 import { offer, ctxFor, availAt, restrAt, nightRateFor, typeInfoOf, addDays, nightsBetween, isDay, dowOf, promoCheck } from './hotel-ari.js';
 import { icalExport } from './hotel-channels.js';
@@ -20,29 +21,34 @@ const ME = { username: 'Website', name: 'Website', role: 'desk' };
 function limited(core, key, max, ms) { core._rl = core._rl || {}; const t = now(), a = (core._rl[key] = (core._rl[key] || []).filter(x => x > t - ms)); if (a.length >= max) return true; a.push(t); if (Object.keys(core._rl).length > 4000) core._rl = {}; return false; }
 
 /* What the public page may know about the hotel. Nothing private: no staff, no e-mail settings, no secrets. */
+const profileOf = c => { const P = (c.rules || {}).profile || {}, M = (c.rules || {}).messages || {}, o = {}; for (const k of ['stars', 'directions', 'lat', 'lng', 'houseRules', 'childPolicy', 'petPolicy', 'bedPolicy', 'googleUrl', 'tripUrl', 'seoTitle', 'seoDesc', 'lang']) o[k] = P[k] == null ? '' : P[k]; o.faq = (P.faq || []).map(x => ({ q: x.q, a: x.a })); o.privacy = M.privacyContact || ''; return o; };
 export function pubInfo(core, c, hotel, origin) {
   const S = c.selling, b = S.brand, media = id => id ? '/hotel/book/' + hotel.slug + '/img/' + id : '';
   const city = [c.city, [c.state, c.zip].filter(Boolean).join(' ')].filter(Boolean).join(', ');
   return { name: c.name, slug: hotel.slug, origin, address: c.address || '', cityLine: city, city: c.city || '', state: c.state || '', zip: c.zip || '', phone: b.phone || c.resPhone || c.phone || '', email: b.email || '', color: b.color, tagline: b.tagline, about: b.about, mapUrl: b.mapUrl, logo: media(b.logoId), hero: media(b.heroId),
     checkin: t12(c.checkinTime), checkout: t12(c.checkoutTime), checkinRaw: c.checkinTime, checkoutRaw: c.checkoutTime, mode: S.mode, maxRooms: S.maxRooms, maxNights: S.maxNights, dayUse: S.dayUse.enabled ? { from: S.dayUse.from, to: S.dayUse.to } : null, today: c.bdate, arrivals: ARRIVALS,
+    sellMessage: ((c.rules || {}).stay || {}).sellMessage || '', showTaxInc: !!((c.rules || {}).stay || {}).showTaxInc, trackLinks: !!((c.rules || {}).profile || {}).trackLinks, profile: profileOf(c),
     policies: core.policyText(c), types: c.types.filter(t => typeInfoOf(c, t.code).online !== false && c.rooms.some(r => r.type === t.code)).map(t => { const i = typeInfoOf(c, t.code); return { code: t.code, name: t.name, desc: i.desc, amen: i.amen, maxOcc: i.maxOcc, photos: i.photos.map(media) }; }) };
 }
 export function renderBookPage(info) {
   const e = s => String(s == null ? '' : s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch])), url = info.origin + '/hotel/book/' + info.slug;
-  const desc = (info.tagline || info.about || ('Book a room at ' + info.name + (info.city ? ' in ' + info.city : '') + '. Pay at the hotel.')).replace(/\s+/g, ' ').slice(0, 155);
+  const P = info.profile || {}, desc = (P.seoDesc || info.tagline || info.about || ('Book a room at ' + info.name + (info.city ? ' in ' + info.city : '') + '. Pay at the hotel.')).replace(/\s+/g, ' ').slice(0, 155);
   const ld = { '@context': 'https://schema.org', '@type': 'Hotel', name: info.name, description: (info.about || desc).slice(0, 500), url, ...(info.phone ? { telephone: info.phone } : {}), ...(info.email ? { email: info.email } : {}),
     address: { '@type': 'PostalAddress', streetAddress: info.address, addressLocality: info.city, addressRegion: info.state, postalCode: info.zip }, ...(info.hero ? { image: info.origin + info.hero } : info.logo ? { image: info.origin + info.logo } : {}),
-    ...(info.checkinRaw ? { checkinTime: info.checkinRaw } : {}), ...(info.checkoutRaw ? { checkoutTime: info.checkoutRaw } : {}), ...(info.mapUrl ? { hasMap: info.mapUrl } : {}) };
+    ...(info.checkinRaw ? { checkinTime: info.checkinRaw } : {}), ...(info.checkoutRaw ? { checkoutTime: info.checkoutRaw } : {}), ...(info.mapUrl ? { hasMap: info.mapUrl } : {}), ...(P.stars ? { starRating: { '@type': 'Rating', ratingValue: String(P.stars) } } : {}), ...(P.lat && P.lng ? { geo: { '@type': 'GeoCoordinates', latitude: Number(P.lat), longitude: Number(P.lng) } } : {}), ...(P.houseRules ? { petsAllowed: /pets? (are )?(allowed|welcome)/i.test(P.petPolicy || '') } : {}) };
+  const sec = (h, t) => t ? `<section class="card"><h2>${e(h)}</h2><p>${e(t).replace(/\n/g, '<br>')}</p></section>` : '';
+  const more = (info.sellMessage ? `<div class="notice" role="status">${e(info.sellMessage)}</div>` : '') + sec('Directions', P.directions) + sec('House rules', P.houseRules) + sec('Children', P.childPolicy) + sec('Pets', P.petPolicy) + sec('Extra beds', P.bedPolicy)
+    + ((P.faq || []).length ? `<section class="card"><h2>Questions and answers</h2>${P.faq.map(x => `<details><summary>${e(x.q)}</summary><p>${e(x.a)}</p></details>`).join('')}</section>` : '') + ((P.googleUrl || P.tripUrl) ? `<p class="small">${P.googleUrl ? `<a href="${e(P.googleUrl)}" rel="noopener" target="_blank">Read our Google reviews</a>` : ''}${P.googleUrl && P.tripUrl ? ' · ' : ''}${P.tripUrl ? `<a href="${e(P.tripUrl)}" rel="noopener" target="_blank">Read our Tripadvisor reviews</a>` : ''}</p>` : '');
   const json = o => JSON.stringify(o).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026').replace(/\u2028|\u2029/g, '');
   return `<!doctype html>
-<html lang="en">
+<html lang="${e(['en', 'es', 'fr'].includes((info.profile || {}).lang) ? info.profile.lang : 'en')}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${e(info.name)} - Book direct${info.city ? ' | ' + e(info.city) : ''}</title>
+<title>${e(((info.profile || {}).seoTitle) || (info.name + ' - Book direct' + (info.city ? ' | ' + info.city : '')))}</title>
 <meta name="description" content="${e(desc)}">
 <link rel="canonical" href="${e(url)}">
-<meta property="og:type" content="website"><meta property="og:title" content="${e(info.name)} - Book direct"><meta property="og:description" content="${e(desc)}"><meta property="og:url" content="${e(url)}">${info.hero ? `<meta property="og:image" content="${e(info.origin + info.hero)}">` : ''}
+<meta property="og:type" content="website"><meta property="og:title" content="${e(P.seoTitle || (info.name + ' - Book direct'))}"><meta property="og:description" content="${e(desc)}"><meta property="og:url" content="${e(url)}">${info.hero ? `<meta property="og:image" content="${e(info.origin + info.hero)}">` : ''}
 <meta name="theme-color" content="${e(info.color)}">
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/hotel/book.css">
@@ -54,6 +60,7 @@ export function renderBookPage(info) {
   <div class="wrap">${info.logo ? `<img class="logo" src="${e(info.logo)}" alt="${e(info.name)} logo">` : ''}<h1>${e(info.name)}</h1>${info.tagline ? `<p class="tag">${e(info.tagline)}</p>` : ''}<p class="addr">${e([info.address, info.cityLine].filter(Boolean).join(', '))}</p></div>
 </header>
 <main class="wrap" id="app" data-slug="${e(info.slug)}"><noscript><p>Please turn on JavaScript to book online, or call ${e(info.phone || 'the hotel')}.</p></noscript></main>
+<div class="wrap" id="more">${more}</div>
 <footer class="wrap foot"><p><b>${e(info.name)}</b><br>${e([info.address, info.cityLine].filter(Boolean).join(', '))}${info.mapUrl ? ` · <a href="${e(info.mapUrl)}" rel="noopener" target="_blank">Map and directions</a>` : ''}${info.phone ? `<br>Phone: <a href="tel:${e(String(info.phone).replace(/[^+\d]/g, ''))}">${e(info.phone)}</a>` : ''}</p><p class="small">Check-in from ${e(info.checkin)} · Check-out by ${e(info.checkout)}</p></footer>
 <script type="application/json" id="hd-info">${json(info)}</script>
 <script src="/hotel/book.js" defer></script>
@@ -70,7 +77,7 @@ function stayFrom(core, c, q) {
   if (!dayUse && depart <= arrive) throw err(400, 'Your departure must be after your arrival.');
   const adults = Math.round(Number(q.adults) || 2), children = Math.round(Number(q.children) || 0), rooms = Math.round(Number(q.rooms) || 1);
   if (adults < 1 || adults > 20 || children < 0 || children > 10) throw err(400, 'Check the number of guests.'); if (rooms < 1 || rooms > S.maxRooms) throw err(400, 'You can book from 1 to ' + S.maxRooms + ' rooms online. Please call the hotel for more.');
-  return { arrive, depart, adults, children, rooms, dayUse, promo: clip(q.promo, 30).toUpperCase(), agent: clip(q.agent, 20).toUpperCase() };
+  return { arrive, depart, adults, children, rooms, dayUse, promo: clip(q.promo, 30).toUpperCase(), agent: clip(q.agent, 20).toUpperCase(), src: ((c.rules || {}).profile || {}).trackLinks ? clip(q.src, 30).replace(/[^A-Za-z0-9_.-]/g, '') : '' };
 }
 const dayOffer = (core, c, cx, type, st, plan) => {   // a day-use price: a percent of the nightly rate, no night is used up, taxes as for a room
   const S = c.selling, rate = nightRateFor(core, c, cx, type, st.arrive, 'BAR', 'web').v, v = Math.round(rate * S.dayUse.pct / 100), rm = c.codes.find(k => k.code === 'RM') || { tax: [] }, taxes = {}; let tax = 0;
@@ -102,7 +109,7 @@ export function createBooking(core, c, q, guest, extra) {
   if (!o.ok) throw err(409, (o.reasons[0] || 'That room is no longer available.') + ' Please search again.');
   const agent = st.agent ? S.agents.find(a => a.code === st.agent) : null, token = extra.token || nc.randomBytes(12).toString('hex'), confs = [], ids = [];
   for (let i = 0; i < st.rooms; i++) {
-    const a = { last: guest.last, first: guest.first, email: guest.email, phone: guest.phone, arrive: st.arrive, depart: st.depart, type: type.code, adults: Math.ceil(st.adults / st.rooms), children: Math.floor(st.children / st.rooms), source: 'Website', market: 'Online', guarantee: 'Pay at hotel', requests: clip((guest.arrivalTime ? 'Arrival: ' + guest.arrivalTime + '. ' : '') + (guest.requests || ''), 300), dayUse: st.dayUse, dayFrom: S.dayUse.from, dayTo: S.dayUse.to, rate: st.dayUse ? o.nights[0].rate : undefined, oversell: false };
+    const a = { last: guest.last, first: guest.first, email: guest.email, phone: guest.phone, arrive: st.arrive, depart: st.depart, type: type.code, adults: Math.ceil(st.adults / st.rooms), children: Math.floor(st.children / st.rooms), source: st.src ? 'Website: ' + st.src : 'Website', market: 'Online', guarantee: 'Pay at hotel', requests: clip((guest.arrivalTime ? 'Arrival: ' + guest.arrivalTime + '. ' : '') + (guest.requests || ''), 300), dayUse: st.dayUse, dayFrom: S.dayUse.from, dayTo: S.dayUse.to, rate: st.dayUse ? o.nights[0].rate : undefined, oversell: false };
     const r0 = core.resSave(a, ME, c), r = core.getRes(r0.id);
     if (!st.dayUse) { const rates = {}; o.nights.forEach(n => { rates[n.date] = n.rate; }); r.rates = rates; r.rate = o.nights[0].rate; r.rateManual = false; }
     r.channel = 'web'; r.bookingToken = token; r.planId = planId; r.refundable = o.refundable; if (o.promo) r.promoCode = o.promo; r.lock = { total: o.total / st.rooms, tax: o.tax / st.rooms, at: now(), plan: o.planName };   // rate lock: the price shown is the price kept
@@ -120,6 +127,7 @@ function foot(c) { return '\n' + c.name + (c.address ? '\n' + c.address : '') + 
 function stayLines(c, res) { return 'Arrival: ' + res.stay.arrive + (res.stay.dayUse ? ' (day use ' + c.selling.dayUse.from + ' to ' + c.selling.dayUse.to + ')' : ' (check-in from ' + t12(c.checkinTime) + ')') + (res.stay.dayUse ? '' : '\nDeparture: ' + res.stay.depart + ' (check-out by ' + t12(c.checkoutTime) + ')') + '\nRoom: ' + res.typeName + (res.stay.rooms > 1 ? ' x ' + res.stay.rooms : '') + '\nRate: ' + res.planName + '\nGuests: ' + res.stay.adults + ' adults' + (res.stay.children ? ', ' + res.stay.children + ' children' : ''); }
 function confirmMail(core, c, info, g, res) {
   const subject = 'Your reservation at ' + c.name + ' · ' + res.confs[0];
+  if (c.rules.messages.tplConfirm) { const m = RW.guestMail(core, c, { first: g.first, last: g.last, conf: res.confs.join(', '), arrive: res.stay.arrive, depart: res.stay.depart, email: g.email, guarantee: 'Pay at hotel' }, 'confirm'); m.subject = subject; m.text = m.text.replace(/\n\n$/, '\n') + '\nView or cancel your booking: ' + manageUrl(info, res.token) + '\n'; return m; }
   return { to: g.email, subject, fromName: c.name, text: 'Dear ' + g.first + ' ' + g.last + ',\n\nThank you for booking with ' + c.name + '. Your reservation is confirmed.\n\nConfirmation number' + (res.confs.length > 1 ? 's' : '') + ': ' + res.confs.join(', ') + '\n' + stayLines(c, res) + '\nTotal with tax: ' + usd(res.offer.total) + ' (the price is kept for you)\nPayment: at the hotel. No card was charged.\n\nHotel policies:\n' + core.policyText(c).join('\n') + '\n\nView or cancel your booking: ' + manageUrl(info, res.token) + '\n' + foot(c) };
 }
 const hotelMail = (c, info, subject, text) => info.email ? [{ to: info.email, subject, fromName: c.name, text }] : [];
@@ -129,7 +137,7 @@ export function bookNow(core, c, info, b, ip) {
   if (b.t0 && now() - Number(b.t0) < 1500) throw err(429, 'That was very quick. Please check your details and press Book again.');
   if (limited(core, 'book:' + ip, 8, 15 * 6e4)) throw err(429, 'Too many tries from your connection. Please wait a few minutes, or call the hotel.');
   if (!b.agree) throw err(400, 'Please tick the box to accept the hotel policies.');
-  const g = guestFrom(b), q = { type: b.type, plan: b.plan, arrive: b.arrive, depart: b.depart, adults: b.adults, children: b.children, rooms: b.rooms, promo: b.promo, agent: b.agent, dayUse: !!b.dayUse };
+  const g = guestFrom(b), q = { type: b.type, plan: b.plan, arrive: b.arrive, depart: b.depart, adults: b.adults, children: b.children, rooms: b.rooms, promo: b.promo, agent: b.agent, src: b.src, dayUse: !!b.dayUse };
   if (S.mode === 'request') {
     if (core.one("SELECT COUNT(*) n FROM breq WHERE status='pending'").n >= 100) throw err(429, 'The hotel has many requests waiting. Please call to book.');
     const dupe = core.rows("SELECT data FROM breq WHERE status='pending' ORDER BY id DESC LIMIT 200").map(x => JSON.parse(x.data)).filter(x => x.guest.email === g.email).length; if (dupe >= 3) throw err(429, 'You already have requests waiting. The hotel will answer them soon.');

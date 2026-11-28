@@ -40,7 +40,7 @@ export const PAGES = [
     time('hourStart', 'First hour for day-use stays', '00:00', 'Day-use stays must fit inside these hours.'), time('hourEnd', 'Last hour for day-use stays', '23:59'),
     sel('rateChange', 'When the rate changes after nights were charged', 'keep', [['keep', 'Keep the nights already charged'], ['credit', 'Credit the difference on today\'s folio'], ['correct', 'Correct each past night']], 'Applies when someone changes the rate of a guest who is already in the hotel.'),
     pct('overbookPct', 'Hotel-wide overbooking allowance (percent of rooms)', 0, 0, 50, 'Extra rooms that may be sold above what the hotel has, on top of any allowance set for a room type.'),
-    bool('showTaxInc', 'Show online prices with tax included', false, 'Only changes what the booking page shows. The folio still charges the room plus tax.'),
+    bool('showTaxInc', 'Show each night\'s price with tax included', false, 'Only changes the nightly prices on the booking page (the total always includes tax). The folio still charges the room plus tax.'),
   ] },
   { id: 'arrive', group: 'Front Desk Rules', name: 'Arrivals and No Shows', intro: 'What happens to guests who have not arrived, and how no shows are handled.', fields: [
     bool('releaseOn', 'Release arrivals that are not guaranteed', false, 'At the time below, a booking with no guarantee (the "6 PM hold") is cancelled so the room can be sold.'),

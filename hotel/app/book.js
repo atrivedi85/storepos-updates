@@ -37,7 +37,7 @@
     try { st.res = await call('search?' + qs(q)); showResults(); } catch (e) { g('results').innerHTML = ''; g('sf_err').textContent = e.message; }
   }
   function priceBlock(o, st0) {
-    const nl = o.nights.length ? `<details><summary>Price for each night</summary><table>${o.nights.map(n => `<tr><td>${esc(dshort(n.date))}</td><td>${usd(n.rate)}</td></tr>`).join('')}</table></details>` : '';
+    const nl = o.nights.length ? `<details><summary>Price for each night</summary><table>${o.nights.map(n => `<tr><td>${esc(dshort(n.date))}</td><td>${usd(n.rate + (info.showTaxInc ? (n.tax || 0) : 0))}</td></tr>`).join('')}</table></details>` : '';
     return `<div class="price"><div class="tot">${usd(o.total)}</div><div class="small">${o.nightCount ? o.nightCount + ' night' + (o.nightCount > 1 ? 's' : '') + ', ' : ''}taxes included${o.discount || o.promoOff ? ' · you save ' + usd((o.discount || 0) + (o.promoOff || 0)) : ''}</div>
       <div class="small">Room ${usd(o.room)}${(o.taxes || []).map(t => ` · ${esc(t.name)} ${usd(t.amount)}`).join('')}</div>${nl}</div>`;
   }
@@ -60,7 +60,7 @@
     document.getElementById('back').addEventListener('click', e => { e.preventDefault(); searchForm(); });
     document.getElementById('gf').addEventListener('submit', async e => {
       e.preventDefault(); const g = id => document.getElementById(id), er = g('gf_err'), btn = g('g_go'); er.textContent = '';
-      const body = { type, plan, arrive: s.arrive, depart: s.depart, adults: s.adults, children: s.children, rooms: s.rooms, dayUse: !!s.dayUse, promo: st.q.promo, agent: st.q.agent, agree: g('g_agree').checked, website: g('g_web').value, t0: st.t0, guest: { first: g('g_first').value.trim(), last: g('g_last').value.trim(), email: g('g_email').value.trim(), phone: g('g_phone').value.trim(), arrivalTime: g('g_arr').value, requests: g('g_req').value.trim() } };
+      const body = { type, plan, arrive: s.arrive, depart: s.depart, adults: s.adults, children: s.children, rooms: s.rooms, dayUse: !!s.dayUse, promo: st.q.promo, agent: st.q.agent, src: info.trackLinks ? (new URLSearchParams(location.search).get('src') || '') : '', agree: g('g_agree').checked, website: g('g_web').value, t0: st.t0, guest: { first: g('g_first').value.trim(), last: g('g_last').value.trim(), email: g('g_email').value.trim(), phone: g('g_phone').value.trim(), arrivalTime: g('g_arr').value, requests: g('g_req').value.trim() } };
       if (!body.agree) return (er.textContent = 'Please tick the box to accept the hotel policies.');
       btn.disabled = true; btn.textContent = 'One moment…';
       try { const r = await call('book', body); done(r, body.guest); } catch (x) { btn.disabled = false; btn.textContent = info.mode === 'request' ? 'Send request' : 'Book now'; er.textContent = x.message; }

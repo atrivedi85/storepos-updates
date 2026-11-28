@@ -428,6 +428,63 @@ await t('connecting rooms: the optimizer gives a guest who wants connecting room
   const plan = (await okOp('optimize', { date: A })).plan; const pa = plan.find(x => x.id === a).room, pb = plan.find(x => x.id === b).room; assert.deepEqual([pa, pb].sort(), nk.slice().sort());
 });
 
+
+/* ================= guests, e-mails, privacy, features, booking page ================= */
+const mailsSince = n => site.mails.slice(n);
+await t('guest e-mails: your own wording (with {guest}, {conf}...) replaces the standard confirmation; hotel details and the privacy contact are added', async () => {
+  D = (await cfg()).bdate; const id = (await okOp('resSave', { last: 'Mailer', first: 'Mia', arrive: addDays(D, 9), depart: addDays(D, 11), type: 'NK', rate: 8000, email: 'mia@guest.example', guarantee: 'Credit card' })).id;
+  await okRules('guestinfo', { wifiName: 'GammaGuest', wifiPass: 'sleepwell', breakfast: '6 to 10 am', emergency: '502-555-0100', infoWhere: 'both' }); await okRules('messages', { privacyContact: 'privacy@gamma.com' });
+  let m0 = site.mails.length; await okOp('emailConf', { id }); let m = mailsSince(m0).find(x => x.to === 'mia@guest.example'); assert.match(m.text, /Wi-Fi: GammaGuest \(password sleepwell\)/); assert.match(m.text, /Breakfast: 6 to 10 am/); assert.match(m.text, /Privacy questions: privacy@gamma\.com/);
+  await okRules('messages', { tplConfirm: 'Hi {guest}! Booking {conf} for {arrive} to {depart} at {hotel} is set.\n{info}' }); m0 = site.mails.length; await okOp('emailConf', { id }); m = mailsSince(m0).find(x => x.to === 'mia@guest.example');
+  assert.match(m.text, /^Hi Mia Mailer! Booking \d+ for /); assert.match(m.text, /Wi-Fi: GammaGuest/); assert.match(m.text, /Privacy questions: privacy@gamma\.com/); assert.doesNotMatch(m.text, /Thank you for choosing/);
+  await okRules('guestinfo', { infoWhere: 'card', infoGuaranteed: true }); assert.match((await folio(id)).info, /Wi-Fi: GammaGuest/); m0 = site.mails.length; await okOp('emailConf', { id }); assert.doesNotMatch(mailsSince(m0).find(x => x.to === 'mia@guest.example').text, /Wi-Fi/, 'card only: not in e-mails');
+  await okRules('guestinfo', { infoWhere: 'none' }); assert.equal((await folio(id)).info, ''); await okRules('messages', { tplConfirm: '' });
+});
+await t('payment request and "charge posted" e-mails: the desk can ask for a payment by e-mail (no card numbers); a charge e-mail goes out only when the hotel turned it on', async () => {
+  D = (await cfg()).bdate; const w = (await okOp('walkIn', { last: 'Mailed', first: 'Mo', depart: addDays(D, 2), type: 'NK', room: '214', rate: 8000, email: 'mo@guest.example' })).id;
+  let m0 = site.mails.length; await okOp('post', { res: w, kind: 'charge', code: 'MS', amount: 1500 }); assert.equal(mailsSince(m0).length, 0); await okRules('messages', { chargeMsg: true });
+  await okOp('post', { res: w, kind: 'charge', code: 'MS', amount: 1500, comment: 'Snacks' }); let m = mailsSince(m0).find(x => x.to === 'mo@guest.example'); assert.match(m.text, /charge of \$15\.00 was posted to your room/); assert.match(m.subject, /charge on your room/i);
+  m0 = site.mails.length; await okOp('post', { res: w, kind: 'payment', code: 'CA', amount: 500 }); assert.equal(mailsSince(m0).length, 0, 'payments do not send it'); await okRules('messages', { chargeMsg: false });
+  await okRules('messages', { tplPay: 'Please pay {amount} for {conf}.' }); m0 = site.mails.length; await okOp('emailPay', { id: w, amount: 4000 }); m = mailsSince(m0).find(x => x.to === 'mo@guest.example'); assert.match(m.text, /Please pay \$40\.00 for \d+\./);
+  assert.equal((await op('emailPay', { id: w, amount: 0 })).status, 400); assert.equal((await op('emailPay', { id: w, amount: 100, to: 'not-an-address' })).status, 400); await okRules('messages', { tplPay: '' }); m0 = site.mails.length; await okOp('emailPay', { id: w, amount: 4000 });
+  assert.match(mailsSince(m0).find(x => x.to === 'mo@guest.example').text, /Never send a card number by e-mail/);
+});
+await t('before-arrival e-mail: the timer sends it once, the set number of days ahead, with the hotel details', async () => {
+  D = (await cfg()).bdate; const id = (await okOp('resSave', { last: 'Early', first: 'Pre', arrive: addDays(D, 2), depart: addDays(D, 3), type: 'NK', rate: 8000, email: 'pre@guest.example', guarantee: 'Credit card' })).id;
+  await okRules('guestinfo', { preOn: true, preDays: 2, wifiName: 'GammaGuest', infoWhere: 'none' }); const m0 = site.mails.length; await site.cron(at(D, '09:00'), TZ);
+  const got = mailsSince(m0).filter(x => x.to === 'pre@guest.example'); assert.equal(got.length, 1); assert.match(got[0].text, /Wi-Fi: GammaGuest/); await site.cron(at(D, '09:15'), TZ); assert.equal(mailsSince(m0).filter(x => x.to === 'pre@guest.example').length, 1);
+  assert.match(JSON.stringify((await getRes(id)).history), /Welcome e-mail sent before arrival/); await okRules('guestinfo', { preOn: false });
+});
+await t('privacy: guest ID removed at check-out, or kept a number of days; old stays are erased after the set months by the timer; the money stays', async () => {
+  D = (await cfg()).bdate; await okRules('privacy', { idKeep: 'discard' }); const w = (await okOp('walkIn', { last: 'Private', first: 'Pat', depart: addDays(D, 1), type: 'NK', room: '218', rate: 8000, guestId: 'DL-9999', phone: '555-1212', email: 'pat@guest.example' })).id; assert.equal((await getRes(w)).guestId, 'DL-9999');
+  await okOp('checkOut', { id: w, ok: ['earlyFee'] }); assert.equal((await getRes(w)).guestId, ''); assert.match(JSON.stringify((await getRes(w)).history), /Guest ID removed at check-out/);
+  await okRules('privacy', { idKeep: 'keep', eraseMonths: 6 }); const k = coreG(), old = k.getRes(w); old.depart = addDays(D, -400); old.arrive = addDays(D, -402); k.putRes(old); const bal = k.balance(w);
+  await site.cron(at(D, '03:00'), TZ); const gone = await getRes(w); assert.equal(gone.last, 'ERASED'); assert.equal(gone.phone, ''); assert.equal(gone.email, ''); assert.equal(k.balance(w), bal, 'money is kept'); assert.ok((await setlog('?area=Privacy')).some(x => /erased/i.test(x.key)));
+  const recent = (await okOp('resSave', { last: 'Recent', first: 'R', arrive: D, depart: addDays(D, 1), type: 'NK', email: 'r@guest.example' })).id; assert.equal((await getRes(recent)).last, 'Recent'); await okRules('privacy', { eraseMonths: 0 });
+});
+await t('features switched off: groups, companies, work orders, Do Not Rent and packages are refused by the server; turning them back on restores them', async () => {
+  await okRules('modules', { groups: false, companies: false, workOrders: false, dnr: false, packages: false });
+  for (const [name, a] of [['groupSave', { name: 'G' }], ['companySave', { name: 'C' }], ['woAdd', { room: '218', reason: 'x' }], ['dnrAdd', { last: 'X', reason: 'y' }], ['resSave', { last: 'P', arrive: addDays(D, 30), depart: addDays(D, 31), type: 'NK', pkg: 'BF' }]]) { const r = await sev(name, a); assert.equal(r.status, 403, name); assert.match(r.json.error, /turned off at this hotel/); }
+  assert.equal((await call('GET', '/company?id=1')).status, 403); await okOp('dnrAdd', { last: 'X', reason: 'y' }).catch(() => 0);
+  await okRules('modules', { groups: true, companies: true, workOrders: true, dnr: true, packages: true }); assert.equal((await sev('companySave', { name: 'Back On Co' })).status, 200);
+});
+await t('travel agents: a company can be marked as a travel agent', async () => {
+  const id = (await okOp('companySave', { name: 'Trips R Us', type: 'agent' })).id; assert.equal((await get('/company?id=' + id)).company.type, 'agent'); assert.equal((await sev('companySave', { name: 'Trips R Us', id, type: 'airline' })).status, 400);
+});
+await t('booking page details: search-engine title and description, language, house rules, FAQ, directions, review links, selling message and tax-included nightly prices', async () => {
+  await okRules('profile', { stars: 3, directions: 'Exit 12, left at the light.', lat: '38.25', lng: '-85.76', houseRules: 'Quiet after 10 pm.', childPolicy: 'Kids stay free.', petPolicy: 'Pets are allowed.', faq: [{ q: 'Is there parking?', a: 'Yes, free.' }], googleUrl: 'https://g.page/gamma', seoTitle: 'Gamma Inn Louisville', seoDesc: 'Clean rooms by the highway.', lang: 'es' });
+  await okRules('stay', { sellMessage: 'Pool closed for repairs.', showTaxInc: true }); const html = (await pubGet('')).html;
+  assert.match(html, /<html lang="es">/); assert.match(html, /<title>Gamma Inn Louisville<\/title>/); assert.match(html, /<meta name="description" content="Clean rooms by the highway\.">/); assert.match(html, /Exit 12, left at the light\./); assert.match(html, /Quiet after 10 pm\./); assert.match(html, /Is there parking\?/); assert.match(html, /g\.page\/gamma/); assert.match(html, /Pool closed for repairs\./);
+  assert.match(html, /"starRating"/); assert.match(html, /"latitude":38\.25/); const info = (await pubGet('/api/info')).json; assert.equal(info.showTaxInc, true); assert.equal(info.sellMessage, 'Pool closed for repairs.'); assert.equal(info.profile.faq[0].a, 'Yes, free.');
+  assert.equal((await rulesSave('profile', { googleUrl: 'http://insecure' })).status, 400); await okRules('profile', { lang: 'en', seoTitle: '', seoDesc: '', stars: 0 }); await okRules('stay', { sellMessage: '', showTaxInc: false });
+});
+await t('link tracking: with it on, ?src=name from the booking link is saved on the booking; off, it is ignored', async () => {
+  const A = addDays(F0, 90), body = o => bookBody({ arrive: A, depart: addDays(A, 1), ...o });
+  let r = await pubPost('/api/book', body({ src: 'facebook' }), { ip: '2.2.2.1' }); assert.equal(r.status, 200, JSON.stringify(r.json)); let res = coreG().rows('SELECT data FROM res').map(x => JSON.parse(x.data)).find(x => x.conf === r.json.confs[0]); assert.equal(res.source, 'Website');
+  await okRules('profile', { trackLinks: true }); assert.equal((await pubGet('/api/info')).json.trackLinks, true); r = await pubPost('/api/book', body({ src: 'face book!<x>' }), { ip: '2.2.2.2' }); assert.equal(r.status, 200, JSON.stringify(r.json));
+  res = coreG().rows('SELECT data FROM res').map(x => JSON.parse(x.data)).find(x => x.conf === r.json.confs[0]); assert.equal(res.source, 'Website: facebookx'); await okRules('profile', { trackLinks: false });
+});
+
 /* RULES-TESTS-CONTINUE */
 console.log('\nrules: ' + n + ' passed');
 export const count = n;

@@ -40,3 +40,5 @@ form .btn{width:100%}
 a{color:var(--brand)}
 @media (min-width:700px){.offer{grid-template-columns:1fr auto auto;align-items:center}.offer .btn{min-width:170px}.hero h1{font-size:36px}}
 @media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+.notice{margin:12px 0;padding:12px 14px;border-radius:12px;background:#fff7e0;border:1px solid #f0d58a;color:#5a4300}
+#more details{margin:6px 0}#more summary{cursor:pointer;font-weight:600}

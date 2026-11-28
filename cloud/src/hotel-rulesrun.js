@@ -244,7 +244,7 @@ function preJob(core, c, ms, mails) {
 }
 export const isGuaranteed = r => !/no guarantee/i.test(r.guarantee || '');
 function retentionJob(core, c, ms) {
-  const P = R(c).privacy, t = localParts(core.hotelTz, ms); if (core.kv('lastClean', '') === t.date) return 0; core.setKv('lastClean', t.date); let n = 0;
+  const P = R(c).privacy, t = localParts(core.hotelTz, ms); if (P.idKeep !== 'days' && !(P.eraseMonths > 0) && !(P.clearMsgDays > 0)) return 0; if (core.kv('lastClean', '') === t.date) return 0; core.setKv('lastClean', t.date); let n = 0;
   if (P.idKeep === 'days') { const cut = addDays(c.bdate, -P.idDays); for (const x of core.rows("SELECT data FROM res WHERE status='out' AND depart<=?", cut)) { const r = JSON.parse(x.data); if (r.guestId) { r.guestId = ''; r.history.push({ at: now(), by: 'timer', what: 'Guest ID removed (kept ' + P.idDays + ' days)' }); core.putRes(r); n++; } } }
   if (P.eraseMonths > 0) n += eraseOld(core, c, P.eraseMonths);
   if (P.clearMsgDays > 0) { const cut = ms - P.clearMsgDays * 864e5; for (const x of core.rows("SELECT id, data FROM breq WHERE status<>'pending' AND created<?", cut)) { const d = JSON.parse(x.data); if (d.guest && (d.guest.requests || d.guest.email)) { d.guest = { first: d.guest.first, last: d.guest.last, email: '', phone: '', requests: '' }; d.reason = ''; core.sql.exec('UPDATE breq SET data=? WHERE id=?', JSON.stringify(d), x.id); n++; } } core.sql.exec('UPDATE chlog SET msg=? WHERE at<? AND msg<>?', '(cleared)', cut, '(cleared)'); }
@@ -404,4 +404,17 @@ export function hkStats(core, c, q) {
 export function woMeta(c, a, createdAt) {
   const H = R(c).hkrules, kind = a.kind === 'request' ? 'request' : 'task', prio = PRIO.includes(String(a.prio)) ? a.prio : 'medium', mins = H[(kind === 'request' ? 'rq' : 'dl') + prio[0].toUpperCase() + prio.slice(1)];
   return { kind, prio, due: createdAt + mins * 6e4 };
+}
+
+
+/* ---------- guest e-mail extras, features switched off, privacy at check-out ---------- */
+export const mailInfo = (c, r) => { const G = R(c).guestinfo; return (G.infoWhere === 'mail' || G.infoWhere === 'both') && (!G.infoGuaranteed || isGuaranteed(r)) ? infoBlock(c) : ''; };
+export const cardInfo = c => { const G = R(c).guestinfo; return G.infoWhere === 'card' || G.infoWhere === 'both' ? infoBlock(c) : ''; };
+const MOD = { groupSave: ['groups', 'Groups and room blocks'], groupImport: ['groups', 'Groups and room blocks'], companySave: ['companies', 'Companies and direct bill'], arPay: ['companies', 'Companies and direct bill'], woAdd: ['workOrders', 'Work orders'], woDone: ['workOrders', 'Work orders'], dnrAdd: ['dnr', 'The Do Not Rent list'], dnrRemove: ['dnr', 'The Do Not Rent list'] };
+export function moduleGate(c, op, a) {
+  const m = MOD[op]; if (m && R(c).modules[m[0]] === false) throw err(403, m[1] + ' ' + (/^The /.test(m[1]) ? 'is' : 'are') + ' turned off at this hotel (Setup > Features).');
+  if (R(c).modules.packages === false && op === 'resSave' && a && a.pkg) throw err(403, 'Packages are turned off at this hotel (Setup > Features).');
+}
+export function afterCheckOut(c, r, me) {
+  if (R(c).privacy.idKeep === 'discard' && r.guestId) { r.guestId = ''; r.history.push({ at: now(), by: me.username, what: 'Guest ID removed at check-out' }); }
 }
