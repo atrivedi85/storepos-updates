@@ -5,6 +5,8 @@ import * as RU from './hotel-rules.js';
 import { addDays, isDate, usd, clip, now, err, localParts, addMin } from './hotel-rules.js';
 import { declineRequest } from './hotel-book.js';
 import { chargeFee } from './hotel-sell.js';
+import { pcLine, pcCleanup } from './hotel-precheck.js';
+import { nightlyJob } from './hotel-backup.js';
 
 const nightsBetween = (a, b) => Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 864e5);
 const R = c => c.rules;
@@ -92,7 +94,7 @@ export const paidSoFar = (core, r) => -core.rows("SELECT COALESCE(SUM(l.amount),
 /* ---------- check-in rules ---------- */
 export function checkInRules(core, c, me, a, r) {
   const F = R(c).fees, K = R(c).checkin;
-  const have = { id: !!r.guestId, signature: !!r.signed || (a.ok || []).includes('signed'), payment: !!(r.cardLast4 || ['Cash', 'Check', 'Direct bill'].includes(r.payType) || r.guarantee === 'Direct bill' || r.guarantee === 'Cash deposit' || core.balance(r.id) < 0), phone: !!r.phone, email: !!r.email, vehicle: !!r.vehicle };
+  const have = { id: !!r.guestId || !!(r.pc && r.pc.idPhoto), signature: !!r.signed || (a.ok || []).includes('signed'), payment: !!(r.cardLast4 || ['Cash', 'Check', 'Direct bill'].includes(r.payType) || r.guarantee === 'Direct bill' || r.guarantee === 'Cash deposit' || core.balance(r.id) < 0), phone: !!r.phone, email: !!r.email, vehicle: !!r.vehicle };
   const lack = K.steps.filter(k => !have[k]);
   if (lack.includes('signature') && lack.length === 1) { guard(core, c, me, a, 'signed', 'Has the guest signed the registration card?'); r.signed = true; lack.length = 0; }
   else if (lack.includes('signature') && (a.ok || []).includes('signed')) { r.signed = true; lack.splice(lack.indexOf('signature'), 1); }
@@ -238,7 +240,7 @@ export function overdue(core, c, co) {
 function preJob(core, c, ms, mails) {
   const G = R(c).guestinfo; if (!G.preOn) return 0; let n = 0, target = addDays(c.bdate, G.preDays);
   for (const r of core.activeRes().filter(r => r.status === 'reserved' && r.arrive <= target && r.arrive >= c.bdate && r.email && EMAIL.test(r.email) && !r.preSent)) {
-    if (G.infoGuaranteed && !isGuaranteed(r)) continue; mails.push(guestMail(core, c, r, 'pre')); r.preSent = ms; r.history.push({ at: now(), by: 'timer', what: 'Welcome e-mail sent before arrival' }); core.putRes(r); n++;
+    if (G.infoGuaranteed && !isGuaranteed(r)) continue; { const m = guestMail(core, c, r, 'pre'), pl = pcLine(core, c, r); if (m && pl) m.text += pl; mails.push(m); } r.preSent = ms; r.history.push({ at: now(), by: 'timer', what: 'Welcome e-mail sent before arrival' }); core.putRes(r); n++;
   }
   return n;
 }
@@ -261,7 +263,8 @@ export function eraseOld(core, c, months) {
   if (n) { core.log('timer', 'erased guest details on ' + n + ' old stays'); RU.setLog(core, TIMER, 'Privacy and Data', 'Guest details erased', '', n + ' stays'); }
   return n;
 }
-const JOBS = [['release', releaseJob], ['audit', auditJob], ['requests', holdJob], ['reminders', remindJob], ['welcome', preJob], ['privacy', retentionJob]];
+const cleanPicsJob = (core, c, ms) => { const t = localParts(core.hotelTz, ms); if (core.kv('lastPicClean', '') === t.date) return 0; core.setKv('lastPicClean', t.date); return pcCleanup(core, c); };
+const JOBS = [['release', releaseJob], ['audit', auditJob], ['requests', holdJob], ['reminders', remindJob], ['welcome', preJob], ['privacy', retentionJob], ['pictures', cleanPicsJob], ['nightlyCopy', nightlyJob]];
 // Called by the hotel's 15-minute timer after the calendar links are read. ms = now (tests pass a pretend time). Returns { mails, done }.
 export function cronTick(core, hotel, ms) {
   ms = ms || core.clock(); core.hotelTz = (hotel && hotel.tz) || core.hotelTz || 'America/New_York'; const mails = [], done = []; if (!core.kv('config', null)) return { mails, done };

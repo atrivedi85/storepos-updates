@@ -11,6 +11,9 @@ import { offer as ariOffer, ctxFor as ariCtx } from './hotel-ari.js';
 import * as RW from './hotel-rulesrun.js';
 import * as RP from './hotel-reports.js';
 import { noteSignin } from './hotel-reports2.js';
+import * as PC from './hotel-precheck.js';
+import * as BK from './hotel-backup.js';
+import * as IM from './hotel-import.js';
 
 const now = () => Date.now();
 const sha = s => nc.createHash('sha256').update(s).digest('hex');
@@ -110,7 +113,12 @@ export class HotelCore {
       // reports (Nov 2026): the saved night audit pack, staff sign-ins, and the lost and found log
       'CREATE TABLE IF NOT EXISTS auditpack(bdate TEXT PRIMARY KEY, at INTEGER, by TEXT, data TEXT NOT NULL)',
       'CREATE TABLE IF NOT EXISTS signins(id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, user TEXT, kind TEXT, n INTEGER)', 'CREATE UNIQUE INDEX IF NOT EXISTS signins_u ON signins(user, at, kind)',
-      'CREATE TABLE IF NOT EXISTS lostfound(id INTEGER PRIMARY KEY AUTOINCREMENT, data TEXT NOT NULL)']) this.sql.exec(q);
+      'CREATE TABLE IF NOT EXISTS lostfound(id INTEGER PRIMARY KEY AUTOINCREMENT, data TEXT NOT NULL)',
+      // pre-check-in pictures (ID photo, signature), imported guest profiles and the list of imports (for Undo), nightly copies of the hotel (14 days)
+      'CREATE TABLE IF NOT EXISTS pcfiles(res INTEGER NOT NULL, kind TEXT NOT NULL, mime TEXT, data TEXT, at INTEGER, PRIMARY KEY(res, kind))',
+      'CREATE TABLE IF NOT EXISTS profiles(id INTEGER PRIMARY KEY AUTOINCREMENT, data TEXT NOT NULL)',
+      'CREATE TABLE IF NOT EXISTS imports(id INTEGER PRIMARY KEY AUTOINCREMENT, data TEXT NOT NULL)',
+      'CREATE TABLE IF NOT EXISTS backups(day TEXT NOT NULL, part INTEGER NOT NULL, data TEXT, PRIMARY KEY(day, part))']) this.sql.exec(q);
     // columns added later (a hotel that already exists keeps its data; the new columns start empty)
     const addCol = (t, d) => { try { if (!this.rows('PRAGMA table_info(' + t + ')').some(x => x.name === d.split(' ')[0])) this.sql.exec('ALTER TABLE ' + t + ' ADD COLUMN ' + d); } catch (e) { /* already there */ } };
     for (const d of ['par TEXT', 'rsn TEXT', 'appr TEXT', 'voided INTEGER']) addCol('lines', d);
@@ -261,6 +269,8 @@ export class HotelCore {
     if (was && act(was) && (was.status !== r.status || was.arrive !== r.arrive || was.depart !== r.depart || was.type !== r.type)) touchAri(this, c, was.type, was.arrive, was.depart);
     if (act(r) && (!was || !act(was) || was.arrive !== r.arrive || was.depart !== r.depart || was.type !== r.type)) touchAri(this, c, r.type, r.arrive, r.depart);
   }
+  // Removes a reservation completely (used by Undo import only). Channels that are on get the nights queued again.
+  dropRes(r) { this.sql.exec('DELETE FROM res WHERE id=?', r.id); this.sql.exec('DELETE FROM pcfiles WHERE res=?', r.id); const c = this.kv('config', null); if (c && (c.channels || []).some(x => x.enabled) && ['reserved', 'inhouse'].includes(r.status) && !r.dayUse) touchAri(this, c, r.type, r.arrive, r.depart); }
   touchRoom(c, room, start, endInclusive) { const rm = (c.rooms || []).find(x => x.no === room); if (rm) touchAri(this, c, rm.type, start, addDays(endInclusive, 1)); }
   activeRes() { return this.rows("SELECT data FROM res WHERE status IN ('reserved','inhouse')").map(x => JSON.parse(x.data)); }
   blocks() { return this.rows('SELECT * FROM blocks'); }
@@ -626,6 +636,28 @@ export class HotelCore {
 
   /* ---------- every request comes through here ---------- */
   // req: { method, path, query, body, cookie, ledgerAdmin }  →  { status, json, cookie? }
+  // Backup screens (owner or master). Download = the whole hotel as a .zip; restore is master only and only into an empty hotel.
+  backupGet(p, req, me, c) {
+    if (!(me.role === 'owner' || me.master)) throw err(403, 'Only the owner can download the hotel data.');
+    if (p === '/backup/info') return { status: 200, json: { nightly: BK.nightlyList(this), keepDays: 14, nightlyOn: c.rules.privacy.nightlyBackup !== false, master: !!me.master, empty: BK.isEmpty(this), counts: BK.summary(BK.readAll(this, { media: false })) } };
+    if (p === '/backup/nightly') return { status: 200, json: BK.nightlyZip(this, clip(req.query.day, 10)) };
+    this.log(me.username, 'downloaded all hotel data'); return { status: 200, json: BK.buildBackup(this) };
+  }
+  extraOp(name, a, me, c, P) {
+    const ok = x => ({ status: 200, json: { ok: true, ...(x || {}) } });
+    if (name === 'restorePreview' || name === 'restoreRun') {
+      if (!me.master) throw err(403, 'Only the website seller (master account) can restore a backup.');
+      if (!BK.isEmpty(this)) throw err(409, 'This hotel already has reservations, companies or other records. A backup can only be restored into an empty hotel, so nothing was changed.');
+      if (name === 'restorePreview') { const r = BK.restoreCheck(this, a.json); return ok({ summary: r.summary, warnings: r.warnings, name: r.name, created: r.created }); }
+      const r = BK.restoreRun(this, a.json, me); return ok({ summary: r.summary });
+    }
+    P.mgr(); const who = { username: me.username, name: me.name, role: me.role };
+    if (name === 'importHeaders') return ok(IM.headers(this, c, a));
+    if (name === 'importPreview') return ok(IM.preview(this, c, a));
+    if (name === 'importRun') return ok(IM.run(this, c, a, who));
+    if (name === 'importUndo') return ok(IM.undo(this, c, a, who));
+    throw err(400, 'Unknown action.');
+  }
   handle(req) {
     try { return this.route(req); }
     catch (e) { if (e.code) return { status: e.code, json: { error: e.message, ...(e.extra || {}) } }; return { status: 500, json: { error: 'Something went wrong on the server. ' + String(e && e.message || e).slice(0, 200) } }; }
@@ -639,7 +671,7 @@ export class HotelCore {
       try { c0.bdate = new Intl.DateTimeFormat('en-CA', { timeZone: h.tz || 'America/New_York' }).format(new Date()); } catch (e) { c0.bdate = new Date().toISOString().slice(0, 10); }
       this.setKv('config', c0);
     }
-    this.hotelTz = (req.hotel && req.hotel.tz) || this.hotelTz || 'America/New_York'; this.hotelSlug = (req.hotel && req.hotel.slug) || this.hotelSlug || '';
+    this.hotelTz = (req.hotel && req.hotel.tz) || this.hotelTz || 'America/New_York'; this.hotelSlug = (req.hotel && req.hotel.slug) || this.hotelSlug || ''; if (req.origin) this.origin = req.origin;
     const c = this.cfg(), boss = ['owner', 'manager'].includes(me.role), mgr = () => { if (!boss) throw err(403, 'Only the owner or a manager can do that.'); };
     const isHk = HK_ROLES.includes(me.role), desk = () => { if (isHk) throw err(403, 'Housekeeping logins can only use the housekeeping screen.'); };
     const aud = () => { if (!(boss || me.role === 'night')) throw err(403, 'Only the owner, a manager or the night auditor can do that.'); };
@@ -648,9 +680,9 @@ export class HotelCore {
     if (p === '/find') {
       desk(); const q = clip(req.query.q, 60).toUpperCase(); if (q.length < 2) return { status: 200, json: { list: [] } };
       const digits = q.replace(/\D/g, ''), words = '%' + q.replace(/[%_]/g, '') + '%';
-      const rows = digits.length >= 3 ? this.rows('SELECT data FROM res WHERE name LIKE ? OR data LIKE ? OR data LIKE ? ORDER BY id DESC LIMIT 60', words, '%"conf":"' + digits + '%', '%' + digits + '%') : this.rows('SELECT data FROM res WHERE name LIKE ? ORDER BY id DESC LIMIT 60', words);
-      const list = rows.map(x => { const { history, ...r } = JSON.parse(x.data); return r; }).filter(r => digits.length >= 3 && !/[A-Z]/.test(q) ? r.conf.startsWith(digits) || (r.phone || '').replace(/\D/g, '').includes(digits) : true);
-      return { status: 200, json: { list } };
+      const rows = digits.length >= 3 ? this.rows('SELECT data FROM res WHERE name LIKE ? OR data LIKE ? OR data LIKE ? OR data LIKE ? ORDER BY id DESC LIMIT 60', words, '%"conf":"' + digits + '%', '%' + digits + '%', '%"oldConf":"' + q.toLowerCase().replace(/[%_"]/g, '') + '%') : this.rows('SELECT data FROM res WHERE name LIKE ? ORDER BY id DESC LIMIT 60', words);
+      const list = rows.map(x => { const { history, ...r } = JSON.parse(x.data); return r; }).filter(r => digits.length >= 3 && !/[A-Z]/.test(q) ? r.conf.startsWith(digits) || (r.phone || '').replace(/\D/g, '').includes(digits) || String(r.oldConf || '').toLowerCase().startsWith(q.toLowerCase()) : true);
+      return { status: 200, json: { list, profiles: IM.findProfiles(this, q) } };
     }
     if (p === '/guest') { desk(); return { status: 200, json: this.guestHistory(req.query) }; }
     if (p === '/member') { desk(); const m = this.member(req.query.id); if (!m) throw err(404, 'That member was not found.'); const rw = c.rewards, t = this.tierOf(rw, m.earned), nx = rw.tiers.find(x => x.min > m.earned) || null;
@@ -669,6 +701,9 @@ export class HotelCore {
       return { status: 200, json: { quote: o } }; }
     if (p === '/hkstats') { desk(); return { status: 200, json: RW.hkStats(this, c, req.query) }; }
     if (p === '/budget') { desk(); return { status: 200, json: RW.budgetVsActual(this, c, req.query.month) }; }
+    if (p === '/pcfile') { desk(); return PC.pcFileGet(this, req.query, me); }
+    if (p === '/backup/info' || p === '/backup/download' || p === '/backup/nightly') { desk(); return this.backupGet(p, req, me, c); }
+    if (p === '/import/info') { mgr(); return { status: 200, json: IM.info(this, c) }; }
     if (SELL.isGet(p)) { desk(); return SELL.get(this, p, req, me, c, { boss, mgr }); }
     if (p !== '/op' || !POST) throw err(404, 'Not found.');
     const a = b.a || {}, ok = x => ({ status: 200, json: { ok: true, ...(x || {}) } });
@@ -717,7 +752,7 @@ export class HotelCore {
         const bal = this.balance(r.id);
         if (bal !== 0 && !(a.force && boss)) throw err(412, 'The folio balance is ' + (bal / 100).toFixed(2) + '. Post a payment (or a refund) to bring it to zero before checking out.' + (boss ? ' A manager can check out anyway.' : ''));
         r.status = 'out'; r.coAt = now(); r.coBy = me.username; if (r.depart > c.bdate) { r.origDepart = r.depart; r.depart = c.bdate > r.arrive ? c.bdate : addDays(r.arrive, 1); }
-        r.history.push({ at: now(), by: me.username, what: 'Checked out, balance ' + (bal / 100).toFixed(2) }); this.rwEarn(r, me, c); RW.afterCheckOut(c, r, me); this.putRes(r); this.setCond([r.room], { cond: 'D', dnd: false, due: RW.readyDue(c, this.clock()) }); this.log(me.username, 'check out ' + r.conf); return ok();
+        r.history.push({ at: now(), by: me.username, what: 'Checked out, balance ' + (bal / 100).toFixed(2) }); this.rwEarn(r, me, c); RW.afterCheckOut(c, r, me); this.putRes(r); PC.pcCleanup(this, c); this.setCond([r.room], { cond: 'D', dnd: false, due: RW.readyDue(c, this.clock()) }); this.log(me.username, 'check out ' + r.conf); return ok();
       }
       case 'undoCheckOut': { const r = this.getRes(a.id); if (r.status !== 'out') throw err(400, 'This guest is not checked out.'); if (r.depart < c.bdate) throw err(400, 'This stay ended before today, so it cannot be reopened.'); if (r.depart <= c.bdate) r.depart = addDays(c.bdate, 1); const pr = this.roomProblem(c, r.room, c.bdate, r.depart, r.id); if (pr) throw err(409, pr); r.status = 'inhouse'; r.history.push({ at: now(), by: me.username, what: 'Check-out undone' }); this.rwUndo(r, me, c); this.putRes(r); return ok(); }
       case 'cancel': { const r = this.getRes(a.id); if (r.status !== 'reserved') throw err(400, 'Only a reservation that is not checked in can be cancelled.'); const fee = this.doCancel(r, me, a.reason, { noFee: !!a.waiveFee && boss }, c); return ok({ cxlNo: r.cxlNo, fee }); }
@@ -768,12 +803,13 @@ export class HotelCore {
         const r = this.getRes(a.id); const to = clip(a.to || r.email, 100).toLowerCase(); if (!/^[^\s@<>()"',;:]+@[^\s@<>()"',;:]+\.[a-z]{2,}$/.test(to)) throw err(400, 'Type the guest\'s e-mail address in the reservation first.');
         const m = v => (v / 100).toFixed(2), tname = (c.types.find(t => t.code === r.type) || {}).name || r.type, foot = '\n' + c.name + (c.address ? '\n' + c.address : '') + (cityLine(c) ? '\n' + cityLine(c) : '') + (c.phone ? '\n' + c.phone : '') + '\n';
         let subject, text; const info = RW.mailInfo(c, r), priv = c.rules.messages.privacyContact ? 'Privacy questions: ' + c.rules.messages.privacyContact + '\n' : '';
-        if (b.op === 'emailConf' && r.status !== 'cancelled' && c.rules.messages.tplConfirm) { const gm = RW.guestMail(this, c, { ...r, email: to }, 'confirm'); r.history.push({ at: now(), by: me.username, what: 'E-mailed confirmation to ' + to }); r.history = r.history.slice(-60); this.putRes(r); return { status: 200, json: { ok: true, to }, mail: gm }; }
+        if (b.op === 'emailConf' && r.status !== 'cancelled' && c.rules.messages.tplConfirm) { const gm = RW.guestMail(this, c, { ...r, email: to }, 'confirm'); { const pl = PC.pcLine(this, c, r); if (gm && pl) gm.text += pl; } r.history.push({ at: now(), by: me.username, what: 'E-mailed confirmation to ' + to }); r.history = r.history.slice(-60); this.putRes(r); return { status: 200, json: { ok: true, to }, mail: gm }; }
         if (b.op === 'emailConf') { const cx = r.status === 'cancelled'; subject = (cx ? 'Cancellation' : 'Reservation confirmation') + ' ' + (cx ? r.cxlNo : r.conf) + ' · ' + c.name;
           text = 'Dear ' + (r.first ? r.first + ' ' : '') + r.last + ',\n\n' + (cx ? 'Your reservation at ' + c.name + ' has been cancelled.\n\nCancellation number: ' + r.cxlNo + '\nOriginal confirmation number: ' + r.conf + '\nDates: ' + r.arrive + ' to ' + r.depart + '\n'
             : 'Thank you for choosing ' + c.name + '. Your reservation is confirmed.\n\nConfirmation number: ' + r.conf + '\nArrival: ' + r.arrive + ' (check-in from ' + t12(c.checkinTime) + ')\nDeparture: ' + r.depart + ' (check-out by ' + t12(c.checkoutTime) + ')\nRoom type: ' + tname + '\nGuests: ' + r.adults + ' adults, ' + (r.children || 0) + ' children\nRate: ' + (r.suppressRate ? 'on file' : m(this.nightRate(r, r.arrive)) + ' plus tax, per night' + (r.rates && new Set(Object.values(r.rates)).size > 1 ? ' (the rate changes by night)' : '')) + '\nGuarantee: ' + (r.guarantee || '') + (policyLines(c).length ? '\n\nHotel Policies:\n' + policyLines(c).join('\n') : '') + (info ? '\n\n' + info : '') + '\n\nWe look forward to your stay.\n') + foot + priv; }
         else { const lines = this.rows('SELECT * FROM lines WHERE res=? ORDER BY id', r.id), pad = (x, n) => String(x).padEnd(n).slice(0, n); subject = 'Your folio · ' + c.name + ' · ' + r.conf;
           text = 'Dear ' + (r.first ? r.first + ' ' : '') + r.last + ',\n\nHere is your folio for room ' + (r.room || '') + ', ' + r.arrive + ' to ' + r.depart + ' (confirmation ' + r.conf + ').\n\n' + lines.map(l => pad(l.bdate, 12) + pad(l.descr, 28) + m(l.amount).padStart(10)).join('\n') + '\n' + pad('', 12) + pad('Balance', 28) + m(this.balance(r.id)).padStart(10) + '\n\n' + (RW.billFooter(c) ? RW.billFooter(c) + '\n\n' : '') + 'Thank you for staying with us.\n' + foot + priv; }
+        if (b.op === 'emailConf') { const pl = PC.pcLine(this, c, r); if (pl) text += pl; }
         r.history.push({ at: now(), by: me.username, what: (b.op === 'emailConf' ? 'E-mailed confirmation to ' : 'E-mailed folio to ') + to }); r.history = r.history.slice(-60); this.putRes(r);
         return { status: 200, json: { ok: true, to }, mail: { to, subject, text, fromName: c.name } };
       }
@@ -860,6 +896,8 @@ export class HotelCore {
         this.setKv('config', c); this.log(me.username, 'changed setup'); RU.logConfigDiff(this, me, before, c); SELL.afterConfig(this, c); return ok();
       }
     }
+    const po = PC.pcOp(this, b.op, a, me, c); if (po) return po;
+    if (/^(restore|import)/.test(b.op)) return this.extraOp(b.op, a, me, c, { boss, mgr });
     const so = SELL.op(this, b.op, a, me, c, { boss, mgr }); if (so) return so;
     throw err(400, 'Unknown action.');
   }

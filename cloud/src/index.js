@@ -92,7 +92,7 @@ async function hotelPublic(req, env) {
   const hotel = await hotelLookup(env, url.origin, { slug }); if (!hotel) return PAGE_MSG('That booking page is not available.', 404);
   if (!p[3]) {   // the page itself: written on the server so search engines see the hotel's name, address and description
     if (req.method !== 'GET') return PAGE_MSG('Not allowed.', 405);
-    const r = await hotelPub(env, req, hotel, '/pub/info'); if (!r.ok) return PAGE_MSG('Online booking is not available at this hotel right now. Please call the hotel.', 404);
+    const r = await hotelPub(env, req, hotel, '/pub/info', url.searchParams.get('pc') ? '?pc=1' : ''); if (!r.ok) return PAGE_MSG('Online booking is not available at this hotel right now. Please call the hotel.', 404);
     return new Response(renderBookPage(await r.json()), { status: 200, headers: BOOK_HEADERS });
   }
   if (p[3] === 'img' && p[4]) return hotelPub(env, req, hotel, '/pub/img', '?id=' + encodeURIComponent(p[4]));

@@ -7,6 +7,7 @@ import * as nc from 'node:crypto';
 import { offer, ctxFor, availAt, restrAt, nightRateFor, typeInfoOf, addDays, nightsBetween, isDay, dowOf, promoCheck } from './hotel-ari.js';
 import { icalExport } from './hotel-channels.js';
 import { mediaGet, roomTotal, feeAmount } from './hotel-sell.js';
+import { pcLine, pcView, pcSave } from './hotel-precheck.js';
 
 const now = () => Date.now();
 const clip = (s, n) => String(s == null ? '' : s).trim().slice(0, n);
@@ -125,7 +126,13 @@ function guestFrom(b) {
 const manageUrl = (info, token) => info.origin + '/hotel/book/' + info.slug + '?m=' + token;
 function foot(c) { return '\n' + c.name + (c.address ? '\n' + c.address : '') + (c.city ? '\n' + [c.city, [c.state, c.zip].filter(Boolean).join(' ')].filter(Boolean).join(', ') : '') + (c.phone ? '\n' + c.phone : '') + '\n'; }
 function stayLines(c, res) { return 'Arrival: ' + res.stay.arrive + (res.stay.dayUse ? ' (day use ' + c.selling.dayUse.from + ' to ' + c.selling.dayUse.to + ')' : ' (check-in from ' + t12(c.checkinTime) + ')') + (res.stay.dayUse ? '' : '\nDeparture: ' + res.stay.depart + ' (check-out by ' + t12(c.checkoutTime) + ')') + '\nRoom: ' + res.typeName + (res.stay.rooms > 1 ? ' x ' + res.stay.rooms : '') + '\nRate: ' + res.planName + '\nGuests: ' + res.stay.adults + ' adults' + (res.stay.children ? ', ' + res.stay.children + ' children' : ''); }
+// the confirmation e-mail, plus the guest's private pre-check-in link(s)
 function confirmMail(core, c, info, g, res) {
+  const m = confirmMail0(core, c, info, g, res); let add = '';
+  for (const id of res.ids || []) { const r = core.getRes(id), l = pcLine(core, c, r); if (l) add += (res.ids.length > 1 ? '\nConfirmation ' + r.conf + ':' : '') + l; }
+  if (add && m) m.text = m.text.replace(/\n*$/, '\n') + add; return m;
+}
+function confirmMail0(core, c, info, g, res) {
   const subject = 'Your reservation at ' + c.name + ' · ' + res.confs[0];
   if (c.rules.messages.tplConfirm) { const m = RW.guestMail(core, c, { first: g.first, last: g.last, conf: res.confs.join(', '), arrive: res.stay.arrive, depart: res.stay.depart, email: g.email, guarantee: 'Pay at hotel' }, 'confirm'); m.subject = subject; m.text = m.text.replace(/\n\n$/, '\n') + '\nView or cancel your booking: ' + manageUrl(info, res.token) + '\n'; return m; }
   return { to: g.email, subject, fromName: c.name, text: 'Dear ' + g.first + ' ' + g.last + ',\n\nThank you for booking with ' + c.name + '. Your reservation is confirmed.\n\nConfirmation number' + (res.confs.length > 1 ? 's' : '') + ': ' + res.confs.join(', ') + '\n' + stayLines(c, res) + '\nTotal with tax: ' + usd(res.offer.total) + ' (the price is kept for you)\nPayment: at the hotel. No card was charged.\n\nHotel policies:\n' + core.policyText(c).join('\n') + '\n\nView or cancel your booking: ' + manageUrl(info, res.token) + '\n' + foot(c) };
@@ -188,13 +195,17 @@ function cancelByGuest(core, c, info, token, ip) {
 // req: { method, path (after /pub), query, body, ip, origin, hotel:{id, name, slug, tz} }
 export function publicHandle(core, req) {
   try {
-    core.hotelTz = req.hotel.tz || core.hotelTz || 'America/New_York'; core.hotelSlug = req.hotel.slug; const c = core.cfg(), p = req.path, q = req.query || {}, b = req.body || {}, S = c.selling;
+    core.hotelTz = req.hotel.tz || core.hotelTz || 'America/New_York'; core.hotelSlug = req.hotel.slug; if (req.origin) core.origin = req.origin; const c = core.cfg(), p = req.path, q = req.query || {}, b = req.body || {}, S = c.selling;
     if (!core.kv('config', null)) throw err(404, 'This hotel is not set up yet.');
     const info = () => pubInfo(core, c, req.hotel, req.origin);
     if (p === '/pub/ical') { const text = icalExport(core, c, q.token); if (text == null) throw err(404, 'Not found.'); return { status: 200, raw: { type: 'text/calendar; charset=utf-8', body: text } }; }   // works even when online booking is off: the owner's calendar links
     if (p === '/pub/img') { const m = mediaGet(core, q.id); if (!m) throw err(404, 'Not found.'); return { status: 200, raw: { type: m.type, bytes: m.bytes, cache: 'public, max-age=86400' } }; }
-    if (!S.enabled) throw err(404, 'Online booking is not turned on for this hotel.');
-    if (limited(core, 'any:' + req.ip, 240, 10 * 6e4)) throw err(429, 'Too many requests. Please slow down.');
+    if (p === '/pub/pcview' || p === '/pub/pcsave') {   // online pre-check-in works even when online booking is off
+      if (p === '/pub/pcview') return { status: 200, json: pcView(core, c, req, q.token) };
+      if (req.method !== 'POST') throw err(404, 'Not found.'); return pcSave(core, c, req, b);
+    }
+    if (!S.enabled && !(p === '/pub/info' && q.pc)) throw err(404, 'Online booking is not turned on for this hotel.');
+    if (limited(core, 'any:' + req.ip, 240, 10 * 6e4) && p !== '/pub/info') throw err(429, 'Too many requests. Please slow down.');
     if (p === '/pub/info') return { status: 200, json: info() };
     if (p === '/pub/search') { if (limited(core, 'search:' + req.ip, 60, 10 * 6e4)) throw err(429, 'Too many searches. Please wait a few minutes.'); return { status: 200, json: search(core, c, q) }; }
     if (p === '/pub/manage') { const v = /^[a-f0-9]{24}$/.test(q.token || '') ? manageView(core, c, q.token) : null; if (!v) throw err(404, 'We could not find that booking. Check the link in your e-mail.'); return { status: 200, json: v }; }
