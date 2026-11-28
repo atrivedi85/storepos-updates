@@ -377,3 +377,31 @@ export function tillCheck(core, c, me, a, overShort) {
 export const billFooter = c => R(c).billing.invoiceFooter || '';
 // First day of the financial year that contains a date (Setup > Accounts and Invoices > Financial year).
 export function fyStartOf(c, d) { const m = R(c).billing.fyStart || 1, y = +d.slice(0, 4), mo = +d.slice(5, 7), yy = mo >= m ? y : y - 1; return yy + '-' + String(m).padStart(2, '0') + '-01'; }
+
+
+/* ---------- housekeeping: who marks a room Ready, inspections, deadlines ---------- */
+const PRIO = ['urgent', 'high', 'medium', 'low'];
+// A room's condition is being changed (R Ready, C Clean, D Dirty). Checks who may do it and keeps the history the pass-rate and "disagreement" numbers read.
+export function condChange(core, c, me, rooms, cond) {
+  const H = R(c).hkrules, st = core.roomState(), sup = me.role !== 'hk';
+  if (cond === 'R' && !sup && (H.inspect || H.readyBy === 'supervisor')) throw err(403, H.inspect ? 'A supervisor, the desk or a manager must check a room before it is marked Ready. Mark it Clean instead.' : 'Only a supervisor, the desk or a manager can mark a room Ready.');
+  for (const no of rooms) {
+    const from = (st[no] || {}).cond || 'R'; if (from === cond) continue; let kind = 'change';
+    if (H.inspect && H.passRateOn && from === 'C' && sup) kind = cond === 'R' ? 'pass' : cond === 'D' ? 'fail' : 'change';
+    if (H.caseOn && from === 'R' && cond === 'D' && !sup) kind = 'case';
+    core.sql.exec('INSERT INTO hklog(at,bdate,room,from_c,to_c,user,kind) VALUES(?,?,?,?,?,?,?)', now(), c.bdate, no, from, cond, me.username, kind);
+  }
+}
+export function caseNote(core, c, me, room) { if (R(c).hkrules.caseOn) core.sql.exec('INSERT INTO hklog(at,bdate,room,from_c,to_c,user,kind) VALUES(?,?,?,?,?,?,?)', now(), c.bdate, room, 'D', 'in', me.username, 'case'); }   // checked in to a room housekeeping had not finished
+// When a room should be ready: minutes to clean (+ minutes to check it when inspections are on) after the moment it is freed.
+export const readyDue = (c, ms) => ms + (R(c).hkrules.cleanMin + (R(c).hkrules.inspect ? R(c).hkrules.inspectMin : 0)) * 6e4;
+export function hkStats(core, c, q) {
+  const from = isDate(q.from) ? q.from : addDays(c.bdate, -30), to = isDate(q.to) ? q.to : c.bdate, rows = core.rows('SELECT * FROM hklog WHERE bdate>=? AND bdate<=? ORDER BY id', from, to), by = {};
+  let pass = 0, fail = 0, cases = 0; for (const x of rows) { if (x.kind === 'pass' || x.kind === 'fail') { const u = by[x.user] = by[x.user] || { user: x.user, pass: 0, fail: 0 }; if (x.kind === 'pass') { pass++; u.pass++; } else { fail++; u.fail++; } } else if (x.kind === 'case') cases++; }
+  return { from, to, on: { passRate: R(c).hkrules.passRateOn && R(c).hkrules.inspect, cases: R(c).hkrules.caseOn }, pass, fail, passRate: pass + fail ? Math.round(pass / (pass + fail) * 1000) / 10 : null, cases, people: Object.values(by), caseRows: rows.filter(x => x.kind === 'case').map(x => ({ room: x.room, bdate: x.bdate, user: x.user, from: x.from_c, to: x.to_c })) };
+}
+// Work orders and guest requests get a priority and a deadline from the minutes set above.
+export function woMeta(c, a, createdAt) {
+  const H = R(c).hkrules, kind = a.kind === 'request' ? 'request' : 'task', prio = PRIO.includes(String(a.prio)) ? a.prio : 'medium', mins = H[(kind === 'request' ? 'rq' : 'dl') + prio[0].toUpperCase() + prio.slice(1)];
+  return { kind, prio, due: createdAt + mins * 6e4 };
+}
