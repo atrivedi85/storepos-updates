@@ -10,10 +10,10 @@ export function turnEvents(core, from, to) {
   const out = [], st = {};
   for (const x of core.rows('SELECT * FROM hklog WHERE bdate>=? AND bdate<=? ORDER BY id', addDays(from, -4), to)) {
     const s = st[x.room];
-    if (x.to_c === 'D') { if (!s) st[x.room] = { at: x.at, clean: false }; else s.clean = false; }
+    if (x.to_c === 'D') { if (!s) st[x.room] = { at: x.at, orig: x.at, clean: false }; else { s.at = x.at; s.clean = false; } }   // a room sent back dirty starts a new clean
     else if ((x.to_c === 'C' || x.to_c === 'R') && s) {
       if (!s.clean) { s.clean = true; if (x.bdate >= from) out.push({ kind: 'clean', room: x.room, mins: Math.max(0, Math.round((x.at - s.at) / 6e4)), user: x.user, bdate: x.bdate, at: x.at }); }
-      if (x.to_c === 'R') { if (x.bdate >= from) out.push({ kind: 'ready', room: x.room, mins: Math.max(0, Math.round((x.at - s.at) / 6e4)), user: x.user, bdate: x.bdate, at: x.at }); delete st[x.room]; }
+      if (x.to_c === 'R') { if (x.bdate >= from) out.push({ kind: 'ready', room: x.room, mins: Math.max(0, Math.round((x.at - s.orig) / 6e4)), user: x.user, bdate: x.bdate, at: x.at }); delete st[x.room]; }
     }
   }
   return out;
@@ -182,7 +182,7 @@ function occTax(core, c, q) {
 
 export const RUN = { hkprod: hkProd, inspect, roomcases: roomCases, lostfound: lostFound, sla, guestjourney: guestJourney, prearrival: preArrival, repeatnoshow: repeatNoShow, unusual, reasons: reasonReport, actlog: activityLog, reprintlog: reprintLog, retention, ustax: usTax, occtax: occTax };
 export const CATALOG = [
-  { id: 'hkprod', cat: 'Housekeeping Reports', name: 'Housekeeping Productivity', desc: 'Rooms cleaned and minutes per room for each housekeeper, tasks closed and how many were late.', who: 'boss', opts: DATES, back: 7, top: 1 },
+  { id: 'hkprod', cat: 'Housekeeping Reports', name: 'Housekeeping Productivity', desc: 'Rooms cleaned and minutes per room for each housekeeper, tasks closed and how many were late.', who: 'boss', opts: DATES, back: 7 },
   { id: 'inspect', cat: 'Housekeeping Reports', name: 'Inspection Pass Rate and Turn Time', desc: 'Percent of cleans that passed inspection, by inspector and room type, and how long a room takes from check-out to ready.', who: 'boss', opts: DATES, back: 30 },
   { id: 'roomcases', cat: 'Housekeeping Reports', name: 'Room Status Mismatches', desc: 'Rooms where the desk and housekeeping disagreed, and rooms that need attention now.', who: 'desk', opts: DATES, back: 30 },
   { id: 'lostfound', cat: 'Housekeeping Reports', name: 'Lost and Found Log', desc: 'Items found, missing or damaged, with status, guest and when they were returned. Add items on the Lost and Found screen (Manage menu).', who: 'desk', opts: DATES.concat([{ k: 'kind', t: 'select', l: 'Kind:', o: [['', 'Select All'], ['found', 'Found'], ['missing', 'Reported missing'], ['damaged', 'Damaged']], d: '' }, { k: 'status', t: 'select', l: 'Status:', o: [['', 'Select All'], ['held', 'Held'], ['claimed', 'Claimed'], ['returned', 'Returned'], ['shipped', 'Shipped'], ['discarded', 'Discarded']], d: '' }]), back: 90 },
@@ -195,5 +195,5 @@ export const CATALOG = [
   { id: 'actlog', cat: 'Compliance and Tax Reports', name: 'Activity Log', desc: 'Who changed which setting (from what to what), what staff did at the desk, and staff sign-ins and failed tries.', who: 'boss', opts: DATES.concat([{ k: 'show', t: 'select', l: 'Show:', o: [['all', 'Everything'], ['settings', 'Setting changes'], ['actions', 'Desk actions'], ['signins', 'Sign-ins']], d: 'all' }, { k: 'user', t: 'text', l: 'Person (part of the name):' }]), back: 7, top: 1 },
   { id: 'reprintlog', cat: 'Compliance and Tax Reports', name: 'Folio Reprint Log', desc: 'Who printed which folio and when.', who: 'boss', opts: DATES, back: 30 },
   { id: 'retention', cat: 'Compliance and Tax Reports', name: 'Guest Data Retention', desc: 'Old stays that still hold guest names, contact details or IDs, against the hotel\'s privacy settings.', who: 'boss', opts: [{ k: 'months', t: 'num', l: 'Older than (months, blank = the hotel\'s setting):', d: '' }] },
-  { id: 'ustax', cat: 'Compliance and Tax Reports', name: 'US Tax Report', desc: 'Taxable and exempt room revenue, tax by each tax authority, and exempt stays by reason and certificate number.', who: 'boss', opts: DATES, monthStart: 1, top: 1 },
+  { id: 'ustax', cat: 'Compliance and Tax Reports', name: 'US Tax Report', desc: 'Taxable and exempt room revenue, tax by each tax authority, and exempt stays by reason and certificate number.', who: 'boss', opts: DATES, monthStart: 1 },
   { id: 'occtax', cat: 'Compliance and Tax Reports', name: 'Occupancy Tax Return Worksheet', desc: 'By month for a year: gross, exempt and taxable room revenue, tax due and tax collected, ready for the occupancy or lodging tax return.', who: 'boss', opts: [{ k: 'year', t: 'select', l: 'Year:', o: 'years', d: '' }, { k: 'tax', t: 'select', l: 'Tax:', o: 'taxes', d: '' }] }];

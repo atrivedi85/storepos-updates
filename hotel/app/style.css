@@ -673,3 +673,16 @@ main.ios .rutype{margin:18px 4px 6px;font-size:18px}
 main.ios .ruold{color:#8e1d16}main.ios .runew{color:#1b6b2f}
 #modal .ruask{margin:6px 0 12px;font-size:16px}
 main.ios .rurow select{flex-basis:300px}
+
+/* new reports (Nov 2026): documents drawn from the server, big number cards, the phone-friendly Owner View */
+.sheet .cards{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 12px}
+.sheet .card{flex:1 1 140px;border:1px solid #bbb;border-radius:6px;padding:8px 10px;min-width:120px}
+.sheet .card .cl{font-size:11px;color:#444;text-transform:uppercase;letter-spacing:.02em}
+.sheet .card .cv{font-size:20px;font-weight:700;margin-top:2px}
+.sheet .sh-h.pack{border-top:2px solid #000;padding-top:10px;margin-top:26px;font-size:15px}
+.docw{overflow-x:auto}
+.docw.owner .sheet{max-width:520px;min-height:0}
+.docw.owner .sheet .card{flex:1 1 44%}
+.docw.owner .sheet .cv{font-size:24px}
+@media (max-width:700px){.sheet{padding:14px}.sheet .sh-head{flex-wrap:wrap;gap:4px 16px}.sheet .card{flex:1 1 44%}}
+@media print{#print .sheet .cards{display:flex}#print .sheet .card{border:1px solid #000}#print .docw.owner .sheet{max-width:none}}
