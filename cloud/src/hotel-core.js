@@ -677,6 +677,14 @@ export class HotelCore {
     const aud = () => { if (!(boss || me.role === 'night')) throw err(403, 'Only the owner, a manager or the night auditor can do that.'); };
     if (p === '/state') { noteSignin(this, me); return { status: 200, json: { ...this.state(me), lastAudit: RP.lastAudited(this), reportCat: HK_ROLES.includes(me.role) ? [] : RP.metaFor(me) } }; }
     if (p === '/folio') { desk(); const r = this.getRes(req.query.id); return { status: 200, json: { res: r, lines: this.rows('SELECT * FROM lines WHERE res=? ORDER BY id', r.id), balance: this.balance(r.id), footer: RW.billFooter(c), info: RW.cardInfo(c) } }; }
+    if (p === '/find' && ['first', 'last', 'phone', 'email'].some(k => String(req.query[k] || '').trim())) {   // Guest Search panel: several boxes, all must match
+      desk(); const Q = req.query, lo = k => clip(Q[k], 60).trim().toLowerCase(), first = lo('first'), last = lo('last'), email = lo('email'), dg = s => { let d = String(s || '').replace(/\D/g, ''); return d.length === 11 && d[0] === '1' ? d.slice(1) : d; }, ph = dg(clip(Q.phone, 40));
+      const ok = g => (!first || String(g.first || '').toLowerCase().startsWith(first)) && (!last || String(g.last || '').toLowerCase().startsWith(last)) && (!email || String(g.email || '').toLowerCase().includes(email)) && (!ph || dg(g.phone).endsWith(ph));
+      if (Q.phone && String(Q.phone).trim() && !ph) return { status: 200, json: { list: [], profiles: [] } };
+      const list = this.rows('SELECT data FROM res ORDER BY id DESC LIMIT 4000').map(x => { const { history, ...r } = JSON.parse(x.data); return r; }).filter(ok).slice(0, 60);
+      const profiles = this.rows('SELECT id, data FROM profiles ORDER BY id DESC LIMIT 5000').map(x => ({ id: x.id, ...JSON.parse(x.data) })).filter(ok).slice(0, 30);
+      return { status: 200, json: { list, profiles } };
+    }
     if (p === '/find') {
       desk(); const q = clip(req.query.q, 60).toUpperCase(); if (q.length < 2) return { status: 200, json: { list: [] } };
       const digits = q.replace(/\D/g, ''), words = '%' + q.replace(/[%_]/g, '') + '%';

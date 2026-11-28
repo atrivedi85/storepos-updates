@@ -491,7 +491,7 @@ function stayCalc(r, type) {   // nights, nightly rates and the estimated total 
 }
 const rateHint = (r, c) => c.manual ? `Rate typed by hand: ${money(r.rate)} every night.` : c.varies ? 'The rate changes by night: ' + c.nightly.map((v, i) => dshort(addDays(r.arrive, i)).replace(/\/\d+$/, '') + ' ' + money(v)).join(', ') + '. Type a rate to charge one rate every night.' : 'Standard rate. Type a different rate to override it.';
 const grpOptHtml = r => `<option value="0">No group</option>` + S.groups.filter(g => g.status !== 'cancelled' && (g.id === +r.groupId || (g.arrive <= r.arrive && r.depart <= g.depart))).map(g => `<option value="${g.id}" ${g.id === +r.groupId ? 'selected' : ''}>${esc(g.name)}</option>`).join('');
-function startWiz(mode, r, chosen) { ED = { mode, step: 1, r, hi: chosen ? r.type : '', gs: [], gsq: '', gsby: 'name', gsDone: false }; drawRes(); }
+function startWiz(mode, r, chosen) { ED = { mode, step: 1, r, hi: chosen ? r.type : '', gs: [], gs_f: { first: '', last: '', phone: '', email: '' }, gsDone: false }; drawRes(); }
 function openNew(mode, room, date) {
   const rm = S.config.rooms.find(x => x.no === room), arrive = mode === 'walkin' ? B() : (date || B());
   startWiz(mode, { id: 0, status: 'reserved', arrive, depart: addDays(arrive, 1), type: rm ? rm.type : S.config.types[0].code, room: room || '', adults: 1, children: 0, rate: null, country: 'United States', guarantee: mode === 'walkin' ? 'Cash deposit' : 'Credit card', source: mode === 'walkin' ? 'Walk-In' : 'Phone' }, !!rm);
@@ -530,7 +530,8 @@ function wizForm() {
       <label>Rate Plan</label><div class="wzrp">BAR · Best Available Rate</div>
       <label for="r_pkg">Package</label><select id="r_pkg"><option value="">No package</option>${(S.config.packages || []).map(k => `<option value="${esc(k.code)}" ${k.code === r.pkg ? 'selected' : ''}>${esc(k.name)} · ${money(k.price)} / night</option>`).join('')}</select></div>
       <div class="err" id="r_err"></div><button class="btn blue wzbtn" data-act="wizNext">SEARCH AVAILABILITY</button>`;
-    side = `<h3>Guest Search</h3><div class="wzgs"><label for="gs_by">Search Guest By:</label><select id="gs_by"><option value="name" ${ED.gsby === 'name' ? 'selected' : ''}>Name</option><option value="phone" ${ED.gsby === 'phone' ? 'selected' : ''}>Phone</option></select><input id="gs_q" value="${esc(ED.gsq)}" autocomplete="off" aria-label="Guest search"><button class="btn blue" data-act="guestFind">FIND GUEST</button><div id="gs_res">${gsHtml()}</div></div>`;
+    const GB = (k, label) => `<label for="gs_${k}">${label}</label><input id="gs_${k}" value="${esc(ED.gs_f[k])}" autocomplete="off" ${k === 'phone' ? 'inputmode="tel"' : k === 'email' ? 'inputmode="email"' : ''}>`;
+    side = `<h3>Guest Search</h3><div class="wzgs">${GB('first', 'First Name')}${GB('last', 'Last Name')}${GB('phone', 'Phone')}${GB('email', 'E-mail')}<button class="btn blue" data-act="guestFind">FIND GUEST</button><div id="gs_res">${gsHtml()}</div></div>`;
   } else if (step === 2) {
     const hi = ED.hi, from = r.arrive, rooms = hi ? rlSort(S.config.rooms.filter(x => x.type === hi && (x.no === r.room || roomFree(x.no, from, r.depart, 0)))) : [];
     main = `<div class="wrap"><table class="wzt"><tr><th>Type</th><th>Description</th><th class="num">Available</th><th class="num">Rate</th><th class="num">Estimated Total</th><th></th></tr>${S.config.types.map(t => { const av = Math.max(0, availOfType(t.code, from, r.depart, 0, r.groupId)), q = stayCalc({ ...r, rateManual: false }, t.code); return `<tr class="click ${t.code === hi ? 'hi' : ''}" data-act="wizHi" data-type="${esc(t.code)}"><td><b>${esc(t.code)}</b></td><td>${esc(t.name)}</td><td class="num">${av}</td><td class="num">${money(q.nightly[0] || 0)}${q.varies ? ' <span class="hint">varies</span>' : ''}</td><td class="num">${money(q.est)}</td><td class="num"><button class="btn sm blue" data-act="wizType" data-type="${esc(t.code)}" ${av < 1 ? 'disabled' : ''}>SELECT</button></td></tr>`; }).join('')}</table></div>
@@ -574,10 +575,10 @@ function wizNext() {
   drawRes();
 }
 async function guestFind() {
-  const by = $('#gs_by').value, raw = $('#gs_q').value.trim(); ED.gsby = by; ED.gsq = raw; const q = by === 'phone' ? raw.replace(/\D/g, '') : raw;
-  if (q.length < (by === 'phone' ? 3 : 2)) { ED.gs = []; ED.gsDone = false; $('#gs_res').innerHTML = `<div class="hint">Type at least ${by === 'phone' ? '3 digits of the phone number' : '2 letters of the name'}.</div>`; return; }
-  const found = (await api('/find?q=' + encodeURIComponent(q))).list, seen = new Set(), out = [];
-  for (const g of found) { const key = [g.last, g.first, g.phone, g.city].join('|').toLowerCase(); if (!seen.has(key)) { seen.add(key); out.push(g); } }
+  const f = {}; for (const k of ['first', 'last', 'phone', 'email']) f[k] = $('#gs_' + k).value.trim(); ED.gs_f = f;
+  if (!Object.values(f).some(Boolean)) { ED.gs = []; ED.gsDone = false; $('#gs_res').innerHTML = '<div class="hint">Type a name, phone or e-mail.</div>'; return; }
+  const got = await api('/find?' + Object.entries(f).filter(([, v]) => v).map(([k, v]) => k + '=' + encodeURIComponent(v)).join('&')), seen = new Set(), out = [];
+  for (const g of (got.list || []).concat(got.profiles || [])) { const key = [g.last, g.first, g.phone, g.city].join('|').toLowerCase(); if (!seen.has(key)) { seen.add(key); out.push(g); } }
   if (!ED) return; ED.gs = out.slice(0, 8); ED.gsDone = true; $('#gs_res').innerHTML = gsHtml();
 }
 function guestPick(i) {
@@ -1728,7 +1729,7 @@ document.addEventListener('keydown', e => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const it = [...document.querySelectorAll('#condmenu .cmi')], n = it.indexOf(document.activeElement); return it[(n + (e.key === 'ArrowDown' ? 1 : -1) + it.length) % it.length].focus(); }
   }
   if (e.key === 'Enter' && (e.target.id === 'find' || e.target.id === 'find2')) return doFind(e.target.value);
-  if (e.key === 'Enter' && e.target.id === 'gs_q') return run(guestFind);
+  if (e.key === 'Enter' && /^gs_(first|last|phone|email)$/.test(e.target.id)) return run(guestFind);
   if (e.key === 'Enter' && e.target.id === 'listDate' && e.target.value) { view.listDate = e.target.value; return render(); }
   if (e.key === 'Enter' && e.target.id === 'roomJump') { const no = e.target.value.trim(); if (!no) return; const g = S.res.find(r => r.status === 'inhouse' && String(r.room).toLowerCase() === no.toLowerCase()); if (!g) return toast('Nobody is checked in to room ' + no, true); e.target.value = ''; return run(() => openRes(g.id)); }
   if (e.key === 'Escape' && $('#modal').innerHTML && !$('#linkTxt')) { if ($('#ask')) askDone(false); else if ($('#memwin')) $('#memwin').remove(); else if ($('#rwwin')) $('#rwwin').remove(); else if ($('#scan')) scanClose(); else if ($('#rcwin')) $('#rcwin').remove(); else if ($('#hist')) $('#hist').remove(); else if ($('#imp')) $('#imp').remove(); else { $('#modal').innerHTML = ''; ED = null; FO = null; } }
