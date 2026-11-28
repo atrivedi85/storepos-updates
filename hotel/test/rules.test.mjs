@@ -485,6 +485,56 @@ await t('link tracking: with it on, ?src=name from the booking link is saved on 
   res = coreG().rows('SELECT data FROM res').map(x => JSON.parse(x.data)).find(x => x.conf === r.json.confs[0]); assert.equal(res.source, 'Website: facebookx'); await okRules('profile', { trackLinks: false });
 });
 
+
+/* ================= the rest: stays, rates, budget, reports ================= */
+await t('rooms at booking: when the hotel gives rooms at check-in, the desk cannot pick a room when booking; walk-ins still pick one', async () => {
+  D = (await cfg()).bdate; await okRules('stay', { allowRoomAtBooking: false }); const A = addDays(D, 25); let r = await op('resSave', { last: 'Pick', arrive: A, depart: addDays(A, 1), type: 'NK', room: '202' }); assert.equal(r.status, 400); assert.match(r.json.error, /Rooms are given at check-in/);
+  await okOp('resSave', { last: 'Pick', arrive: A, depart: addDays(A, 1), type: 'NK' }); await okOp('walkIn', { last: 'Walk', first: 'W', depart: addDays(D, 1), type: 'NK', room: '223', rate: 8000 }); await okRules('stay', { allowRoomAtBooking: true });
+});
+await t('overbooking: the hotel-wide percent lets the desk sell above the rooms it has (the type has one room: 50% of one room rounds up to one extra)', async () => {
+  D = (await cfg()).bdate; const A = addDays(D, 26), mk = () => op('resSave', { last: 'Over', arrive: A, depart: addDays(A, 1), type: 'NQ' }); const ok1 = await mk(); assert.equal(ok1.status, 200); assert.equal((await mk()).status, 409, 'NQ has one room');
+  await okRules('stay', { overbookPct: 50 }); assert.equal((await mk()).status, 200, 'one extra is allowed now'); assert.equal((await mk()).status, 409); await okRules('stay', { overbookPct: 0 });
+});
+await t('day-use hours and pets: day-use times must be inside the hotel\'s hours; a pet at a no-pet hotel asks a manager', async () => {
+  D = (await cfg()).bdate; await okRules('stay', { hourStart: '09:00', hourEnd: '18:00' }); let r = await op('resSave', { last: 'Day', arrive: addDays(D, 3), depart: addDays(D, 3), type: 'NK', dayUse: true, dayFrom: '07:00', dayTo: '12:00', rate: 3000 }); assert.equal(r.status, 400); assert.match(r.json.error, /between 09:00 and 18:00/);
+  await okOp('configSave', { config: { policies: { pets: 'no' } } }); r = await op('resSave', { last: 'Pet', arrive: addDays(D, 3), depart: addDays(D, 4), type: 'NK', pets: 1 }); assert.equal(r.status, 409); assert.equal(need(r).key, 'pets'); assert.equal(need(r).mgr, true);
+  await okOp('resSave', { last: 'Pet', arrive: addDays(D, 3), depart: addDays(D, 4), type: 'NK', pets: 1, ok: ['pets'] }); await okRules('stay', { hourStart: '08:00', hourEnd: '20:00' });
+});
+await t('day-use overstay: a guest who stays past the day-use end is charged by the hour, a block, or a night', async () => {
+  D = (await cfg()).bdate; await okRules('fees', { dayUseOver: 'hour' }); const id = (await okOp('resSave', { last: 'Late', first: 'Day', arrive: D, depart: D, type: 'NK', room: '224', dayUse: true, dayFrom: '10:00', dayTo: '14:00', rate: 4000 })).id;
+  await okOp('checkIn', { id, dirtyOk: true }); await withClock(at(D, '16:00'), () => okOp('checkOut', { id, ok: ['earlyFee'] }).catch(e => e)); const f = await folio(id);
+  assert.equal(f.lines.filter(l => /Day-use overstay \(2 extra hours\)/.test(l.comment)).map(l => l.amount)[0], 2000, 'two hours over, one fourth of the 4-hour price each'); assert.equal(lineSum(f, 'RM'), 4000 + 2000);
+  await okRules('fees', { dayUseOver: 'night' }); const id2 = (await okOp('resSave', { last: 'Late', first: 'Night', arrive: D, depart: D, type: 'NK', room: '230', dayUse: true, dayFrom: '10:00', dayTo: '14:00', rate: 4000 })).id; await okOp('checkIn', { id: id2, dirtyOk: true }); await withClock(at(D, '16:00'), () => op('checkOut', { id: id2 }));
+  assert.ok((await folio(id2)).lines.some(l => /Day-use overstay \(a full night\)/.test(l.comment) && l.amount === 8000)); await okRules('fees', { dayUseOver: 'none' });
+});
+await t('a rate changed for a guest in the house: "keep" leaves past nights alone, "credit" credits the difference, "correct" re-posts each night; a reason is asked when there is a list', async () => {
+  D = (await cfg()).bdate; const w = (await okOp('walkIn', { last: 'Raise', first: 'R', depart: addDays(D, 5), type: 'NK', room: '225', rate: 8000 })).id; await okOp('nightAudit', { date: D }); D = (await cfg()).bdate; const rm = async () => lineSum(await folio(w), 'RM');
+  await okRules('stay', { rateChange: 'keep' }); await okOp('resSave', { id: w, rate: 9000, rateManual: true }); assert.equal(await rm(), 8000);
+  await okRules('stay', { rateChange: 'credit' }); await okRules('reasons', { rateChange: [{ name: 'Manager deal', active: true, sup: false }] }); let r = await op('resSave', { id: w, rate: 7000, rateManual: true }); assert.equal(r.status, 400); assert.deepEqual(need(r).choices, ['Manager deal']);
+  await okOp('resSave', { id: w, rate: 7000, rateManual: true, reasonCode: 'Manager deal' }); assert.equal(await rm(), 7000, 'the past night is credited down to the new rate');
+  await okRules('reasons', { rateChange: [] }); await okRules('stay', { rateChange: 'correct' }); const w2 = (await okOp('walkIn', { last: 'Raise', first: 'S', depart: addDays(D, 5), type: 'NK', room: '229', rate: 8000 })).id; await okOp('nightAudit', { date: D }); D = (await cfg()).bdate;
+  await okOp('resSave', { id: w2, rate: 6000, rateManual: true }); assert.equal(lineSum(await folio(w2), 'RM'), 6000); assert.ok((await folio(w2)).lines.some(l => /Rate corrected for/.test(l.comment)));
+  await okRules('stay', { rateChange: 'keep' });
+});
+await t('budget and reports: a monthly budget is kept and compared with what happened (room revenue, occupancy, ADR, RevPAR)', async () => {
+  D = (await cfg()).bdate; const m = D.slice(0, 7); await okRules('budget', { months: [{ month: m, roomRev: 500000, occ: 60, adr: 8500, revpar: 5100 }] }); const b = await get('/budget?month=' + m);
+  assert.equal(b.month, m); assert.equal(b.budget.roomRev, 500000); assert.ok(b.actual.roomRev > 0); assert.equal(b.variance.roomRev.diff, b.actual.roomRev - 500000); assert.equal((await get('/budget?month=' + addDays(D, 400).slice(0, 7))).variance, null);
+  assert.equal((await rulesSave('budget', { months: [{ month: m, roomRev: 1 }, { month: m, roomRev: 2 }] })).status, 400);
+});
+await t('tax rules: tax authorities can be named and attached to each tax; a tax cannot use an authority that is not listed', async () => {
+  await okRules('taxrules', { jurisdictions: [{ name: 'State of Kentucky', id: 'KY-1' }, { name: 'Louisville Metro', id: 'LM-2' }] }); const c = await cfg(), taxes = c.taxes.map(x => x.code === 'T1' ? { ...x, jur: 'State of Kentucky' } : x);
+  await okOp('configSave', { config: { taxes } }); assert.equal((await cfg()).taxes.find(x => x.code === 'T1').jur, 'State of Kentucky'); assert.equal((await sev('configSave', { config: { taxes: c.taxes.map(x => x.code === 'T2' ? { ...x, jur: 'Mars' } : x) } })).status, 400);
+});
+await t('retention days: a guest ID is removed the set number of days after check-out by the timer', async () => {
+  D = (await cfg()).bdate; await okRules('privacy', { idKeep: 'days', idDays: 10 }); const k = coreG(), w = (await okOp('walkIn', { last: 'Ident', first: 'I', depart: addDays(D, 1), type: 'NK', room: '228', rate: 8000, guestId: 'ID-1' })).id;
+  await okOp('checkOut', { id: w, ok: ['earlyFee'] }); const x = k.getRes(w); x.depart = addDays(D, -20); x.arrive = addDays(D, -21); k.putRes(x); await site.cron(at(D, '04:00'), TZ); assert.equal((await getRes(w)).guestId, ''); await okRules('privacy', { idKeep: 'keep' });
+});
+await t('held booking requests: a request nobody answers is released by the timer after the set minutes', async () => {
+  await okOp('sellSave', { online: { enabled: true, mode: 'request' } }); D = (await cfg()).bdate; const A = addDays(F0, 120); const r = await pubPost('/api/book', bookBody({ arrive: A, depart: addDays(A, 1) }), { ip: '3.3.3.3' }); assert.equal(r.status, 200, JSON.stringify(r.json)); assert.equal(r.json.pending, true);
+  await okRules('stay', { holdPendingMin: 30 }); const t0 = Date.now(); await site.cron(t0 + 10 * 6e4, TZ); assert.equal(coreG().rows("SELECT status FROM breq")[0].status, 'pending'); const m0 = site.mails.length; await site.cron(t0 + 45 * 6e4, TZ);
+  assert.equal(coreG().rows("SELECT status FROM breq").at(-1).status, 'declined'); assert.ok(site.mails.slice(m0).some(m => m.to === GB.email)); await okRules('stay', { holdPendingMin: 0 }); await okOp('sellSave', { online: { enabled: true, mode: 'instant' } });
+});
+
 /* RULES-TESTS-CONTINUE */
 console.log('\nrules: ' + n + ' passed');
 export const count = n;

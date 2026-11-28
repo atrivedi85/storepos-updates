@@ -60,7 +60,7 @@ export function approval(core, c, me, a, kind, over) {
 export function checkStay(core, c, me, a, r, isNew, chg) {   // minimum stay, rooms at booking, day-use hours, pets
   const S = R(c).stay, nts = r.dayUse ? 1 : nightsBetween(r.arrive, r.depart);
   if (!me.internal && !r.dayUse && (isNew || chg.dates) && nts < S.minStay) guard(core, c, me, a, 'minStay', 'This hotel\'s shortest stay is ' + S.minStay + ' nights. This stay is ' + nts + (nts === 1 ? ' night' : ' nights') + '. Book it anyway?', { mgr: true });
-  if (!me.internal && !S.allowRoomAtBooking && isNew && r.room && !a._walk) throw err(400, 'Rooms are given at check-in at this hotel. Leave the room empty.');
+  if (!me.internal && !S.allowRoomAtBooking && isNew && (r.room || a.room) && !a._walk) throw err(400, 'Rooms are given at check-in at this hotel. Leave the room empty.');
   if (r.dayUse) for (const k of ['dayFrom', 'dayTo']) if (/^\d{2}:\d{2}$/.test(r[k] || '') && (r[k] < S.hourStart || r[k] > S.hourEnd)) throw err(400, 'Day-use times must be between ' + S.hourStart + ' and ' + S.hourEnd + '.');
   if (r.pets > 0 && !me.internal && (c.policies || {}).pets !== 'yes' && (chg.pets || isNew)) guard(core, c, me, a, 'pets', 'This hotel does not allow pets. Allow them for this guest?', { mgr: true });
 }
