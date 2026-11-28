@@ -7,6 +7,7 @@ import * as nc from 'node:crypto';
 import * as SELL from './hotel-sell.js';
 import { touchAri } from './hotel-channels.js';
 import * as RU from './hotel-rules.js';
+import { offer as ariOffer, ctxFor as ariCtx } from './hotel-ari.js';
 import * as RW from './hotel-rulesrun.js';
 
 const now = () => Date.now();
@@ -647,6 +648,10 @@ export class HotelCore {
     if (p === '/report') { desk(); return { status: 200, json: this.report(req.query, c) }; }
     if (p === '/rules') { mgr(); return { status: 200, json: RW.rulesView(this, c) }; }
     if (p === '/setlog') { mgr(); return { status: 200, json: { rows: RU.historyList(this, req.query) } }; }
+    if (p === '/quote') { desk(); const q = req.query, ar = clip(q.arrive, 10), de = clip(q.depart, 10); if (!isDate(ar) || !isDate(de) || de <= ar) throw err(400, 'Check the dates.');
+      if (!c.types.some(t => t.code === q.type)) throw err(400, 'Pick a room type.'); const ages = String(q.ages || '').split(',').filter(Boolean).map(Number).filter(n => n >= 0 && n < 18);
+      const o = ariOffer(this, c, ariCtx(this, c, ar, de), { type: q.type, plan: clip(q.plan, 12) || 'BAR', arrive: ar, depart: de, adults: Math.max(1, +q.adults || 1), children: Math.max(0, +q.children || 0), childAges: ages.length ? ages : undefined, rooms: 1, channel: 'desk', desk: true });
+      return { status: 200, json: { quote: o } }; }
     if (p === '/budget') { desk(); return { status: 200, json: RW.budgetVsActual(this, c, req.query.month) }; }
     if (SELL.isGet(p)) { desk(); return SELL.get(this, p, req, me, c, { boss, mgr }); }
     if (p !== '/op' || !POST) throw err(404, 'Not found.');

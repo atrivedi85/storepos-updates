@@ -85,6 +85,61 @@ await t('a login can be allowed to open other hotels (set by the master only), s
   await ok('/master/status', { id: hotelH, status: 'off' }, { cookie: master }); assert.equal((await call('POST', '/auth/switch', { hotel: hotelH }, { cookie: gm })).status, 403); assert.deepEqual((await call('GET', '/auth/whoami', null, { cookie: gm })).json.user.hotels.map(h => h.name), ['Gamma Inn']); await ok('/master/status', { id: hotelH, status: 'active' }, { cookie: master });
 });
 
+
+/* ================= front desk rules ================= */
+const folio = async id => get('/folio?id=' + id);
+const lineSum = (f, code) => (f.lines || []).filter(l => l.code === code).reduce((a, l) => a + l.amount, 0);
+const need = r => (r.json || {}).need || {};
+let F0 = addDays(D, 40);   // far-away dates keep these tests out of each other's way
+await t('shortest stay: the desk is asked, a manager can go ahead; the booking page and the quote refuse it', async () => {
+  await okRules('stay', { minStay: 2 });
+  let r = await op('resSave', { last: 'Short', arrive: F0, depart: addDays(F0, 1), type: 'NK' }); assert.equal(r.status, 409); assert.equal(need(r).key, 'minStay');
+  r = await op('resSave', { last: 'Short', arrive: F0, depart: addDays(F0, 1), type: 'NK', ok: ['minStay'] }, { cookie: desk }); assert.equal(r.status, 403, 'desk needs a manager PIN for this'); assert.equal(need(r).pin, true);
+  await okOp('resSave', { last: 'Short', arrive: F0, depart: addDays(F0, 1), type: 'NK', ok: ['minStay'] });
+  await okOp('resSave', { last: 'Long', arrive: F0, depart: addDays(F0, 2), type: 'NK' });
+  const q = (await get('/quote?type=NK&arrive=' + F0 + '&depart=' + addDays(F0, 1))).quote; assert.equal(q.ok, true, 'the desk quote does not block');
+  await okRules('stay', { minStay: 1 });
+});
+await t('extra guests: the desk quote and the booking-page quote both add the room type\'s extra-person price', async () => {
+  await okRules('roomx', { NK: { baseOcc: 2, extraAdult: 1500, extraChild: 700, freeChildAge: 5 } });
+  const a = (await get('/quote?type=NK&arrive=' + F0 + '&depart=' + addDays(F0, 2) + '&adults=3&children=2&ages=3,9')).quote;
+  assert.equal(a.extra, 2 * (1500 + 700)); assert.equal(a.total, a.room + a.extra + a.tax); assert.match(a.extraText, /1 adult/);
+  const b = (await get('/quote?type=NK&arrive=' + F0 + '&depart=' + addDays(F0, 2) + '&adults=2')).quote; assert.equal(b.extra, 0);
+  await okRules('roomx', { NK: { baseOcc: 2, extraAdult: 0, extraChild: 0, freeChildAge: 0 } });
+});
+await t('price limits: a worked-out price is kept between the lowest and highest; a typed one outside needs a manager', async () => {
+  await okRules('pricing', { guardrails: [{ type: 'NK', days: [], floor: 9000, ceil: 12000 }] });
+  const q = (await get('/quote?type=NK&arrive=' + F0 + '&depart=' + addDays(F0, 2))).quote; assert.ok(q.nights.every(n => n.base >= 9000 && n.base <= 12000));
+  let r = await op('resSave', { last: 'Low', arrive: F0, depart: addDays(F0, 2), type: 'NK', rate: 5000 }); assert.equal(r.status, 409); assert.equal(need(r).key, 'guardrail');
+  await okOp('resSave', { last: 'Low', arrive: F0, depart: addDays(F0, 2), type: 'NK', rate: 5000, ok: ['guardrail'], why: 'Corporate deal' });
+  await okRules('pricing', { guardrails: [] });
+});
+await t('busy-night pricing: the quote goes up by the set percent once the hotel is fuller than the set level', async () => {
+  const base = (await get('/quote?type=NQ&arrive=' + addDays(F0, 10) + '&depart=' + addDays(F0, 11))).quote.nights[0].base;
+  await okRules('pricing', { hurdles: [{ occ: 1, pct: 10 }] });   // fuller than 1%
+  await okOp('resSave', { last: 'Fill', arrive: addDays(F0, 10), depart: addDays(F0, 11), type: 'NK' });
+  const q = (await get('/quote?type=NQ&arrive=' + addDays(F0, 10) + '&depart=' + addDays(F0, 11))).quote.nights[0]; assert.equal(q.base, Math.round(base * 1.1)); assert.ok(q.seasons.some(x => /Busy-night/.test(x)));
+  await okRules('pricing', { hurdles: [] });
+  assert.equal((await get('/quote?type=NQ&arrive=' + addDays(F0, 10) + '&depart=' + addDays(F0, 11))).quote.nights[0].base, base);
+});
+
+
+/* ---------- the hotel's own booking page ---------- */
+let SB, GB = { first: 'Gia', last: 'Webb', email: 'gia@guest.example', phone: '502-555-0188', arrivalTime: '' };
+const pubGet = (p, o) => site.pub(SB + p, o), pubPost = (p, body, o) => site.pub(SB + p, { method: 'POST', body, ...o });
+const bookBody = (o = {}) => ({ type: 'NK', plan: 'BAR', arrive: addDays(F0, 60), depart: addDays(F0, 62), adults: 2, children: 0, rooms: 1, guest: { ...GB }, agree: true, ...o });
+await t('booking page: switched on for these tests; min stay and extra guests show in its prices', async () => {
+  SB = '/hotel/book/' + (await call('GET', '/auth/whoami')).json.hotel.slug; await okOp('sellSave', { online: { enabled: true, mode: 'instant', brand: { email: 'front@gamma.com' } } });
+  await okRules('stay', { minStay: 2 }); const A = addDays(F0, 60);
+  let r = (await pubGet('/api/search?arrive=' + A + '&depart=' + addDays(A, 1) + '&adults=2&rooms=1')).json; assert.equal(r.results.find(x => x.type === 'NK').available, false);
+  assert.match(JSON.stringify(r.results.find(x => x.type === 'NK').options[0].reasons), /shortest stay is 2 nights/);
+  assert.equal((await pubPost('/api/book', bookBody({ depart: addDays(A, 1) }), { ip: '1.1.1.1' })).status, 409);
+  await okRules('stay', { minStay: 1 });
+  await okRules('roomx', { NK: { baseOcc: 2, extraAdult: 2500, extraChild: 0, freeChildAge: 5 } });
+  r = (await pubGet('/api/search?arrive=' + A + '&depart=' + addDays(A, 2) + '&adults=3&rooms=1')).json; const o = r.results.find(x => x.type === 'NK').options[0]; assert.equal(o.extra, 2 * 2500); assert.equal(o.total, o.room + o.extra + o.tax);
+  await okRules('roomx', { NK: { baseOcc: 2, extraAdult: 0, extraChild: 0, freeChildAge: 0 } });
+});
+
 /* RULES-TESTS-CONTINUE */
 console.log('\nrules: ' + n + ' passed');
 export const count = n;
