@@ -26,6 +26,7 @@ export function budgetVsActual(core, c, month) {
 }
 
 /* ---------- asking before a rule is bent: "are you sure", a manager PIN, a reason ---------- */
+const mp = a => a && (a.mpin != null && a.mpin !== '' ? a.mpin : a.pin);   // the manager's PIN (a.mpin), or a.pin when no PIN of the person's own is being asked for
 const isBoss = me => ['owner', 'manager'].includes(me.role);
 // The person (or the screen) answers a question by sending the same request again with a.ok = [key], and a.pin / a.why when asked.
 // o.mgr: a manager (or a manager's PIN) must agree. o.reason: a typed reason is needed. Returns { by, why } (who approved it, and why).
@@ -36,7 +37,7 @@ export function guard(core, c, me, a, key, msg, o) {
     throw err(o.code || 409, msg, { ...X, need });
   }
   let by = me.username;
-  if (o.mgr && !isBoss(me)) { const m = RU.managerPin(core, c, me, a.pin); if (!m) throw err(403, 'A manager must allow this. Type a manager PIN.', { need: { ...need, pin: true } }); by = m.name; }
+  if (o.mgr && !isBoss(me)) { const m = RU.managerPin(core, c, me, mp(a)); if (!m) throw err(403, 'A manager must allow this. Type a manager PIN.', { need: { ...need, pin: true } }); by = m.name; }
   const why = clip(a.why, 150); if (o.reason && !why) throw err(400, 'Type the reason.', { need: { ...need, reason: true } });
   return { by, why };
 }
@@ -45,14 +46,14 @@ export function reason(core, c, me, a, cat) {
   const L = (R(c).reasons[cat] || []).filter(x => x.active); if (!L.length) return { name: '', by: me.username, sup: false };
   const need = { key: 'reason:' + cat, choices: L.map(x => x.name) }, typed = clip(a.reasonCode, 60);
   if (!typed) throw err(400, 'Pick a reason.', { need }); const x = L.find(y => y.name.toLowerCase() === typed.toLowerCase()); if (!x) throw err(400, '"' + typed + '" is not on the list of reasons.', { need });
-  let by = me.username; if (x.sup && !isBoss(me)) { const m = RU.managerPin(core, c, me, a.pin); if (!m) throw err(403, 'The reason "' + x.name + '" needs a manager. Type a manager PIN.', { need: { ...need, pin: true } }); by = m.name; }
+  let by = me.username; if (x.sup && !isBoss(me)) { const m = RU.managerPin(core, c, me, mp(a)); if (!m) throw err(403, 'The reason "' + x.name + '" needs a manager. Type a manager PIN.', { need: { ...need, pin: true } }); by = m.name; }
   return { name: x.name, by, sup: x.sup };
 }
 // Manager approval for a money action (adjustments, voids). `over` is the amount in cents. Returns the approver's name or ''.
 export function approval(core, c, me, a, kind, over) {
   const Cs = R(c).cashier, mode = kind === 'void' ? Cs.voidApproval : Cs.approval; if (mode !== 'manager') return '';
   if (kind !== 'void' && Cs.approvalOver && over <= Cs.approvalOver) return ''; if (isBoss(me)) return me.username;
-  const m = RU.managerPin(core, c, me, a && a.pin); if (!m) throw err(403, 'A manager must approve this ' + (kind === 'void' ? 'void' : 'adjustment') + '. Type a manager PIN.', { need: { pin: true, key: 'approve' } }); return m.name;
+  const m = RU.managerPin(core, c, me, mp(a)); if (!m) throw err(403, 'A manager must approve this ' + (kind === 'void' ? 'void' : 'adjustment') + '. Type a manager PIN.', { need: { pin: true, key: 'approve' } }); return m.name;
 }
 
 /* ---------- stay rules ---------- */
@@ -74,7 +75,7 @@ export function ensureCodes(c) {
   const cl = c.codes.find(k => k.code === 'CLN'), want = R(c).fees.cleaningTax ? c.taxes.map(t => t.code) : []; if (cl && JSON.stringify(cl.tax || []) !== JSON.stringify(want)) { cl.tax = want; changed = true; }
   return changed;
 }
-export function afterRules(core, c, page) { if (['fees', 'roomx'].includes(page) && ensureCodes(c)) core.setKv('config', c); }
+export function afterRules(core, c, page) { if (['fees', 'roomx', 'currency'].includes(page) && ensureCodes(c)) core.setKv('config', c); }
 // Posts a charge to the folio with the code, creating the rule's own codes on first use.
 function post(core, c, r, code, amount, comment, user, extra) { if (!(amount > 0 || amount < 0)) return 0; if (ensureCodes(c)) core.setKv('config', c); core.postCharge(r, c, code, amount, comment, user, extra); return amount; }
 export const roomTotalOf = (core, r) => { let t = 0; for (let d = r.arrive; d < r.depart; d = addDays(d, 1)) t += core.nightRate(r, d); return r.dayUse ? r.rate : t; };
@@ -309,4 +310,41 @@ export function rateChangeFix(core, c, me, a, r, old) {
     if (mode === 'correct') core.postCharge(r, { ...c, bdate: d }, 'RM', diff, 'ADJ: Rate corrected for ' + d, me.username, { rsn: rs.name, appr: rs.by }); }
   if (mode === 'credit' && total) core.postCharge(r, c, 'RM', total, 'ADJ: Rate change on nights already charged (' + past[0] + (past.length > 1 ? ' to ' + past[past.length - 1] : '') + ')', me.username, { rsn: rs.name, appr: rs.by });
   if (total) r.history.push({ at: now(), by: me.username, what: (mode === 'credit' ? 'Credited' : 'Corrected') + ' ' + usd(Math.abs(total)) + ' on nights already charged' });
+}
+
+
+/* ---------- money: PINs, limits, approvals, reasons, foreign cash, express laundry ---------- */
+// Works out what a payment / refund / adjustment / charge needs before it is posted. Returns what to record on the line.
+export function moneyRules(core, c, me, a, k, amt, kind, isPay, refund) {
+  const Cs = R(c).cashier, boss = isBoss(me), out = { amt, comment: clip(a.comment, 150), meta: {}, extra: null };
+  if (me.internal) return out;
+  const isMoney = kind === 'adjust' || kind === 'payment'; if (isMoney) RU.needOwnPin(core, c, me, a);
+  if (kind === 'adjust') {
+    const rs = reason(core, c, me, a, 'adjust'); if (rs.name) { out.comment = rs.name + (out.comment ? ' · ' + out.comment : ''); out.meta.rsn = rs.name; } if (rs.by !== me.username) out.meta.appr = rs.by;
+    if (!boss && amt > Cs.deskAdjust) { const m = RU.managerPin(core, c, me, mp(a)); if (!m) throw err(403, 'An adjustment above ' + usd(Cs.deskAdjust) + ' needs a manager.', { need: { pin: true, key: 'approve', mgr: true } }); out.meta.appr = m.name; }
+    else if (Cs.approval === 'manager' && (!Cs.approvalOver || amt > Cs.approvalOver)) { const who = approval(core, c, me, a, 'adjust', amt); if (who && who !== me.username) out.meta.appr = who; }
+    if (!out.comment) throw err(400, 'Type the reason for the adjustment.', { need: { key: 'comment' } });
+  } else if (kind === 'payment' && refund) {
+    const rs = reason(core, c, me, a, k.code === 'PO' ? 'paidOut' : 'refund'); if (rs.name) { out.comment = rs.name + (out.comment ? ' · ' + out.comment : ''); out.meta.rsn = rs.name; } if (rs.by !== me.username) out.meta.appr = rs.by;
+    if (!boss && Cs.refundLimit > 0 && amt > Cs.refundLimit) { const m = RU.managerPin(core, c, me, mp(a)); if (!m) throw err(403, 'A refund above ' + usd(Cs.refundLimit) + ' needs a manager.', { need: { pin: true, key: 'approve', mgr: true } }); out.meta.appr = m.name; }
+  } else if (kind === 'payment' && a.currency) {
+    const cur = R(c).currency.list.find(x => x.code === String(a.currency).toUpperCase()); if (!cur) throw err(400, 'That currency is not on the hotel\'s list (Setup > Foreign Currency).');
+    if (k.type !== 'CASH') throw err(400, 'Foreign money is taken as cash only.'); const fx = Math.round(Number(a.foreign) * 100); if (!(fx > 0)) throw err(400, 'Type the amount in ' + cur.code + '.');
+    out.amt = Math.round(fx * cur.rate); out.fxMargin = Math.round(out.amt * cur.margin / 100); out.comment = cur.code + ' ' + (fx / 100).toFixed(2) + ' at ' + cur.rate + (out.comment ? ' · ' + out.comment : '');
+    if (!(out.amt > 0)) throw err(400, 'That is too small an amount.');
+  } else if (kind === 'charge' && a.express && /laundry|valet/i.test(k.name)) { out.amt = Math.round(amt * R(c).fees.laundryExpress / 100); out.comment = 'Express' + (out.comment ? ' · ' + out.comment : ''); }
+  return out;
+}
+// Undo a charge or payment with an opposite line (the original stays on the folio, marked void).
+export function voidLine(core, c, me, a) {
+  const L = core.one('SELECT * FROM lines WHERE id=?', Number(a.line)); if (!L) throw err(404, 'That line was not found.');
+  if (L.voided) throw err(400, 'That line was already voided.'); if (/^VOID:/.test(L.comment || '')) throw err(400, 'A void cannot be voided.'); if (L.par) throw err(400, 'Void the charge itself; its tax is voided with it.');
+  const r = core.getRes(L.res), boss = isBoss(me); if (r.status === 'out' && !boss) throw err(403, 'The guest has checked out. A manager must void this.'); if (L.bdate !== c.bdate && !boss) throw err(403, 'Only a manager can void a line from an earlier day.');
+  const k = c.codes.find(x => x.code === L.code), pay = !!k && (['CASH', 'CRED', 'AREC', 'GFTCRD'].includes(k.type) || k.type === 'ADMIN' && ['GR', 'PO'].includes(k.code));
+  RU.needOwnPin(core, c, me, a); const rs = reason(core, c, me, a, pay ? 'reversal' : 'void'), who = approval(core, c, me, a, 'void', Math.abs(L.amount));
+  if (L.code === 'RW') throw err(400, 'A rewards redemption cannot be voided here.');
+  const kids = []; for (const x of core.rows('SELECT * FROM lines WHERE res=? AND id>? ORDER BY id LIMIT 8', L.res, L.id)) { if (x.par === L.code && x.id === (kids.length ? kids[kids.length - 1].id : L.id) + 1 && !x.voided) kids.push(x); else break; }   // the tax lines posted right after it
+  const note = 'VOID: ' + (rs.name ? rs.name + ' · ' : '') + clip(a.comment, 100); let n = 0;
+  for (const x of [L, ...kids]) { core.sql.exec('INSERT INTO lines(res,bdate,at,code,descr,comment,amount,user,par,rsn,appr) VALUES(?,?,?,?,?,?,?,?,?,?,?)', x.res, c.bdate, now(), x.code, x.descr, clip(x.par ? '' : note, 200), -x.amount, me.username, x.par || '', clip(rs.name, 60), clip(who && who !== me.username ? who : '', 60)); core.sql.exec('UPDATE lines SET voided=1 WHERE id=?', x.id); n++; }
+  r.history.push({ at: now(), by: me.username, what: 'Voided ' + (L.descr || L.code) + ' ' + usd(Math.abs(L.amount)) + (rs.name ? ': ' + rs.name : '') }); core.putRes(r); core.log(me.username, 'void ' + L.code + ' ' + L.amount + ' on ' + r.conf); return { balance: core.balance(r.id), lines: n };
 }

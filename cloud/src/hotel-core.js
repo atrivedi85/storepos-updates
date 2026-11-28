@@ -107,7 +107,7 @@ export class HotelCore {
       'CREATE TABLE IF NOT EXISTS hklog(id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, bdate TEXT, room TEXT, from_c TEXT, to_c TEXT, user TEXT, kind TEXT)']) this.sql.exec(q);
     // columns added later (a hotel that already exists keeps its data; the new columns start empty)
     const addCol = (t, d) => { try { if (!this.rows('PRAGMA table_info(' + t + ')').some(x => x.name === d.split(' ')[0])) this.sql.exec('ALTER TABLE ' + t + ' ADD COLUMN ' + d); } catch (e) { /* already there */ } };
-    for (const d of ['par TEXT', 'rsn TEXT', 'appr TEXT']) addCol('lines', d);
+    for (const d of ['par TEXT', 'rsn TEXT', 'appr TEXT', 'voided INTEGER']) addCol('lines', d);
     for (const d of ['prio TEXT', 'due_at INTEGER', 'kind TEXT']) addCol('work_orders', d);
     this.clock = () => Date.now();   // tests may replace this to pretend it is another time
   }
@@ -395,7 +395,7 @@ export class HotelCore {
   post(a, me, c) {
     const r = this.getRes(a.res); const k = c.codes.find(x => x.code === a.code); if (!k) throw err(400, 'Pick what to post.');
     if (k.code === 'RW') return this.redeem(a, me, c, r, k);
-    const amt = cents(a.amount); if (!(amt > 0)) throw err(400, 'Type an amount above zero.'); if (amt > 5000000) throw err(400, 'That amount is too large.');
+    const amt = a.currency && a.amount == null ? 1 : cents(a.amount); if (!(amt > 0)) throw err(400, 'Type an amount above zero.'); if (amt > 5000000) throw err(400, 'That amount is too large.');
     const pay = PAY_TYPES.includes(k.type) || k.type === 'ADMIN', boss = ['owner', 'manager'].includes(me.role);
     if (r.status === 'cancelled' || r.status === 'noshow') { if (!pay && !['NS', 'CXL'].includes(k.code)) throw err(400, 'Only a no-show or cancellation charge, or a payment, can be posted here.'); }
     if (a.kind === 'payment' && c.requireShift && !boss && !this.openShift(me)) throw err(400, 'Open your cashier shift first (the Shift button at the top).');
@@ -404,9 +404,10 @@ export class HotelCore {
       if (co.limit > 0 && this.arBalance(co.id) + amt > co.limit && !boss) throw err(409, co.name + ' would go over its credit limit of ' + (co.limit / 100).toFixed(2) + '. A manager can post it.');
       this.sql.exec('INSERT INTO ar(company,res,bdate,at,kind,descr,amount,user) VALUES(?,?,?,?,?,?,?,?)', co.id, r.id, c.bdate, now(), 'invoice', (r.last + ', ' + r.first).toUpperCase() + ' · conf ' + r.conf + ' · ' + r.arrive + ' to ' + r.depart, amt, me.username);
     }
-    if (a.kind === 'payment') { if (!pay) throw err(400, 'That is not a payment type.'); const refund = !!a.refund || k.code === 'GR' || k.code === 'PO'; this.addLine(r.id, c, k.code, refund ? amt : -amt, (a.last4 ? '…' + String(a.last4).replace(/\D/g, '').slice(-4) + ' ' : '') + clip(a.comment, 150), me.username, refund && k.code !== 'GR' && k.code !== 'PO' ? k.name + ' refund' : ''); }
-    else if (a.kind === 'adjust') { if (pay) throw err(400, 'Pick the charge to adjust.'); if (!boss && amt > 20000) throw err(403, 'An adjustment above $200 needs a manager.'); if (!clip(a.comment, 150)) throw err(400, 'Type the reason for the adjustment.'); this.postCharge(r, c, k.code, -amt, 'ADJ: ' + clip(a.comment, 150), me.username); }
-    else { if (pay) throw err(400, 'Use Post Payment for payments.'); this.postCharge(r, c, k.code, amt, a.comment, me.username); }
+    const mrule = (kind, refund) => RW.moneyRules(this, c, me, a, k, amt, kind, pay, refund);
+    if (a.kind === 'payment') { if (!pay) throw err(400, 'That is not a payment type.'); const refund = !!a.refund || k.code === 'GR' || k.code === 'PO', m = mrule('payment', refund); this.addLine(r.id, c, k.code, refund ? m.amt : -m.amt, (a.last4 ? '…' + String(a.last4).replace(/\D/g, '').slice(-4) + ' ' : '') + m.comment, me.username, refund && k.code !== 'GR' && k.code !== 'PO' ? k.name + ' refund' : '', m.meta); if (m.fxMargin) { if (RW.ensureCodes(c)) this.setKv('config', c); this.postCharge(r, c, 'FXA', m.fxMargin, 'Currency margin on ' + m.comment, me.username); } }
+    else if (a.kind === 'adjust') { if (pay) throw err(400, 'Pick the charge to adjust.'); const m = mrule('adjust'); this.postCharge(r, c, k.code, -m.amt, 'ADJ: ' + m.comment, me.username, m.meta); }
+    else { if (pay) throw err(400, 'Use Post Payment for payments.'); const m = mrule('charge'); this.postCharge(r, c, k.code, m.amt, m.comment, me.username, m.meta); }
     this.log(me.username, 'post ' + a.kind + ' ' + k.code + ' ' + amt + ' on ' + r.conf);
     return { balance: this.balance(r.id) };
   }
@@ -698,6 +699,7 @@ export class HotelCore {
       case 'reinstate': { const r = this.getRes(a.id); if (!['cancelled', 'noshow'].includes(r.status)) throw err(400, 'This reservation is not cancelled.'); if (r.depart <= c.bdate) throw err(400, 'The stay dates have passed.'); if (r.arrive < c.bdate) r.arrive = c.bdate; r.status = 'reserved'; if (r.room && this.roomProblem(c, r.room, r.arrive, r.depart, r.id)) r.room = ''; if (!r.room && this.availOfType(c, r.type, r.arrive, r.depart, r.id) < 1) throw err(409, 'No ' + r.type + ' rooms are left for those dates.'); r.history.push({ at: now(), by: me.username, what: 'Reinstated' }); this.putRes(r); return ok(); }
       case 'noShow': { const r = this.getRes(a.id); if (r.status !== 'reserved' || r.arrive > c.bdate) throw err(400, 'Only today\'s arrivals can be marked as a no show.'); r.status = 'noshow'; r.history.push({ at: now(), by: me.username, what: 'No show' }); const fee = a.waiveFee && boss ? 0 : RW.noShowFee(this, c, r, me.username); this.putRes(r); return ok({ fee }); }
       case 'post': return ok(this.post(a, me, c));
+      case 'voidLine': { desk(); return ok(RW.voidLine(this, c, me, a)); }
       case 'memberSave': { const m = this.memberSave(a, me, c); return ok({ id: m.id, number: m.number }); }
       case 'memberAdjust': { mgr(); const m = this.memberAdjust(a, me, c); return ok({ points: m.points }); }
       case 'memberLink': { const r = this.getRes(a.res); if (!ACTIVE.includes(r.status)) throw err(400, 'This reservation is ' + r.status + '.'); if (!Number(a.member)) throw err(400, 'Pick a member.'); this.linkMember(r, Number(a.member), me, c); this.putRes(r); return ok({ memberId: r.memberId, memberNo: r.memberNo }); }
@@ -788,7 +790,7 @@ export class HotelCore {
         this.log(me.username, 'group import ' + g.name + ': ' + created + ' created, ' + problems.length + ' problems'); return ok({ created, problems, ids });
       }
       case 'blockRemove': { const bk = this.one('SELECT * FROM blocks WHERE id=?', Number(a.id) || 0); this.sql.exec('DELETE FROM blocks WHERE id=?', Number(a.id) || 0); if (bk) this.touchRoom(c, bk.room, bk.start, bk.end); return ok(); }
-      case 'rulesSave': { mgr(); const n = RU.savePage(this, c, me, clip(a.page, 20), a.values); SELL.afterConfig(this, c); return ok({ changed: n, rules: this.cfg().rules }); }
+      case 'rulesSave': { mgr(); const n = RU.savePage(this, c, me, clip(a.page, 20), a.values); RW.afterRules(this, c, clip(a.page, 20)); SELL.afterConfig(this, c); return ok({ changed: n, rules: this.cfg().rules }); }
       case 'pinSet': { RU.pinSet(this, me, a.pin); return ok(); }
       case 'pinReset': { mgr(); RU.pinReset(this, me, a.email); return ok({ pins: RU.pinList(this) }); }
       case 'nightAudit': {

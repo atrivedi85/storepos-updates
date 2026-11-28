@@ -288,8 +288,8 @@ export function pinReset(core, me, email) {
   const all = core.kv('pins', {}), k = clip(email, 120).toLowerCase(); if (!all[k]) throw err(404, 'That person has no PIN.'); delete all[k]; core.setKv('pins', all); setLog(core, me, 'Cashier Security', 'PIN', 'PIN of ' + k, 'cleared');
 }
 export const pinList = core => Object.entries(core.kv('pins', {})).map(([email, x]) => ({ email, name: x.name, role: x.role, at: x.at }));
-function pinLocked(core, c, who) { const R = c.rules.cashier, f = core.kv('pinfail', {})[who] || { n: 0, until: 0 }; return f.until > now() ? Math.ceil((f.until - now()) / 6e4) : 0; }
-function pinFail(core, c, who) { const R = c.rules.cashier, all = core.kv('pinfail', {}), f = all[who] || { n: 0, until: 0 }; f.n++; if (f.n >= R.pinTries) { f.until = now() + R.pinLockMin * 6e4; f.n = 0; } all[who] = f; core.setKv('pinfail', all); }
+function pinLocked(core, c, who) { const R = c.rules.cashier, f = core.kv('pinfail', {})[who] || { n: 0, until: 0 }; return f.until > (core.clock ? core.clock() : now()) ? Math.ceil((f.until - (core.clock ? core.clock() : now())) / 6e4) : 0; }
+function pinFail(core, c, who) { const R = c.rules.cashier, all = core.kv('pinfail', {}), f = all[who] || { n: 0, until: 0 }; f.n++; if (f.n >= R.pinTries) { f.until = (core.clock ? core.clock() : now()) + R.pinLockMin * 6e4; f.n = 0; } all[who] = f; core.setKv('pinfail', all); }
 function pinClear(core, who) { const all = core.kv('pinfail', {}); if (all[who]) { delete all[who]; core.setKv('pinfail', all); } }
 // Checks the person's own PIN (when the hotel asks for it on money actions).
 export function needOwnPin(core, c, me, a) {

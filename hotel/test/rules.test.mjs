@@ -264,6 +264,69 @@ await t('automatic night audit: runs by itself at the set time + wait; when some
   assert.equal((await st()).auditHeld, null); await okRules('audit', { auto: false, blockShifts: false });
 });
 
+
+/* ================= money rules ================= */
+let MR;   // a guest in the house the money tests post to
+await t('money setup: a guest in the house; the manager and the desk each set their own PIN (stored scrambled, never shown)', async () => {
+  D = (await cfg()).bdate; MR = (await okOp('walkIn', { last: 'Money', first: 'Mo', depart: addDays(D, 4), type: 'NQQ', room: '103', rate: 8000 })).id;
+  await okOp('pinSet', { pin: '4321' }, { cookie: gm }); await okOp('pinSet', { pin: '1111' }, { cookie: desk }); assert.equal((await sev('pinSet', { pin: 'ab' }, { cookie: desk })).status, 400);
+  const L = (await get('/rules')).pins; assert.ok(L.some(x => x.email === 'gm@gamma.com') && L.every(x => !('hash' in x) && !('pin' in x)));
+});
+await t('own PIN: with "PIN for money actions" on, payments and adjustments ask for the person\'s own PIN; too many wrong tries lock it', async () => {
+  await okRules('cashier', { pinOn: true, pinTries: 3, pinLockMin: 10 }); const pay1 = a => sev('post', { res: MR, kind: 'payment', code: 'CA', amount: 1000, ...a }, { cookie: desk });
+  let r = await pay1({}); assert.equal(r.status, 412); assert.equal(need(r).own, true);
+  r = await pay1({ pin: '9999' }); assert.equal(r.status, 403); assert.equal((await pay1({ pin: '1111' })).status, 200);
+  await pay1({ pin: '0000' }); await pay1({ pin: '0000' }); r = await pay1({ pin: '0000' }); r = await pay1({ pin: '1111' }); assert.equal(r.status, 423); assert.match(r.json.error, /locked/);
+  await withClock(Date.now() + 11 * 6e4, async () => assert.equal((await pay1({ pin: '1111' })).status, 200));
+  await okRules('cashier', { pinOn: false });
+});
+await t('adjustments: the desk limit is a setting; above it (or when approval is on) a manager PIN is needed and the approver is written on the line', async () => {
+  await okRules('cashier', { deskAdjust: 5000 }); const adj = (amount, o, who) => sev('post', { res: MR, kind: 'adjust', code: 'MS', amount, comment: 'Guest upset', ...o }, who ? { cookie: who } : { cookie: desk });
+  await okOp('post', { res: MR, kind: 'charge', code: 'MS', amount: 20000, comment: 'Mini bar' });
+  assert.equal((await adj(4000)).status, 200); let r = await adj(6000); assert.equal(r.status, 403); assert.equal(need(r).pin, true);
+  assert.equal((await adj(6000, { pin: '0000' })).status, 403); r = await adj(6000, { pin: '4321' }); assert.equal(r.status, 200, JSON.stringify(r.json)); const f = await folio(MR); assert.equal(f.lines.find(l => l.amount === -6000).appr, 'Gina GM');
+  await okRules('cashier', { deskAdjust: 20000, approval: 'manager', approvalOver: 1000 }); assert.equal((await adj(900)).status, 200); assert.equal((await adj(1500)).status, 403); assert.equal((await adj(1500, { pin: '4321' })).status, 200); assert.equal((await adj(1500, {}, gm)).status, 200, 'a manager needs no one else');
+  await okRules('cashier', { approval: 'off', approvalOver: 0 });
+});
+await t('reason codes: with a list, the desk must pick one; "needs a manager" reasons ask for a PIN; the reason is kept on the line', async () => {
+  await okRules('reasons', { adjust: [{ name: 'Noise', active: true, sup: false }, { name: 'Manager goodwill', active: true, sup: true }, { name: 'Old reason', active: false, sup: false }] });
+  const adj = (o, who) => sev('post', { res: MR, kind: 'adjust', code: 'MS', amount: 500, comment: '', ...o }, { cookie: who || desk });
+  let r = await adj({}); assert.equal(r.status, 400); assert.deepEqual(need(r).choices, ['Noise', 'Manager goodwill']); assert.equal((await adj({ reasonCode: 'Old reason' })).status, 400); assert.equal((await adj({ reasonCode: 'Whatever' })).status, 400);
+  r = await adj({ reasonCode: 'noise' }); assert.equal(r.status, 200, JSON.stringify(r.json)); assert.equal((await folio(MR)).lines.at(-2).rsn, 'Noise');
+  r = await adj({ reasonCode: 'Manager goodwill' }); assert.equal(r.status, 403); assert.equal((await adj({ reasonCode: 'Manager goodwill', pin: '4321' })).status, 200); assert.equal((await adj({ reasonCode: 'Manager goodwill' }, gm)).status, 200);
+  await okRules('reasons', { adjust: [] }); assert.equal((await adj({ comment: 'free text again' })).status, 200);
+});
+await t('refunds: reasons for refunds and paid-outs, and a refund limit for the desk', async () => {
+  await pay(MR, 30000); await okRules('cashier', { refundLimit: 2000 }); await okRules('reasons', { refund: [{ name: 'Overcharged', active: true, sup: false }] });
+  const rf = o => sev('post', { res: MR, kind: 'payment', code: 'GR', amount: 1500, ...o }, { cookie: desk });
+  assert.equal((await rf({})).status, 400); assert.equal((await rf({ reasonCode: 'Overcharged' })).status, 200);
+  let r = await rf({ amount: 3000, reasonCode: 'Overcharged' }); assert.equal(r.status, 403); assert.equal((await rf({ amount: 3000, reasonCode: 'Overcharged', pin: '4321' })).status, 200);
+  assert.equal((await sev('post', { res: MR, kind: 'payment', code: 'PO', amount: 500 }, { cookie: desk })).status, 200, 'paid out has its own (empty) list');
+  await okRules('cashier', { refundLimit: 0 }); await okRules('reasons', { refund: [] });
+});
+await t('voids: a line can be voided (original kept, opposite line added with its tax); needs approval and a reason when set; one void per line', async () => {
+  const before = (await folio(MR)).balance; await okOp('post', { res: MR, kind: 'charge', code: 'MS', amount: 1000, comment: 'Oops' }); let f = await folio(MR); const ln = f.lines.filter(l => l.code === 'MS').at(-1); assert.ok(f.balance > before);
+  await okRules('cashier', { voidApproval: 'manager' }); await okRules('reasons', { void: [{ name: 'Posted by mistake', active: true, sup: false }] });
+  let r = await sev('voidLine', { line: ln.id }, { cookie: desk }); assert.equal(r.status, 400); assert.deepEqual(need(r).choices, ['Posted by mistake']);
+  r = await sev('voidLine', { line: ln.id, reasonCode: 'Posted by mistake' }, { cookie: desk }); assert.equal(r.status, 403); assert.equal(need(r).pin, true);
+  r = await sev('voidLine', { line: ln.id, reasonCode: 'Posted by mistake', pin: '4321', comment: 'wrong room' }, { cookie: desk }); assert.equal(r.status, 200, JSON.stringify(r.json)); assert.equal((await folio(MR)).balance, before);
+  f = await folio(MR); assert.equal(f.lines.find(l => l.id === ln.id).voided, 1); assert.equal(f.lines.at(-1).appr, 'Gina GM'); assert.match(f.lines.filter(l => /^VOID:/.test(l.comment))[0].comment, /Posted by mistake · wrong room/);
+  assert.equal((await sev('voidLine', { line: ln.id, reasonCode: 'Posted by mistake' }, { cookie: gm })).status, 400, 'already voided');
+  assert.equal((await sev('voidLine', { line: f.lines.at(-1).id }, { cookie: gm })).status, 400, 'a void cannot be voided');
+  const tx = f.lines.find(l => l.par); assert.equal((await sev('voidLine', { line: tx.id, reasonCode: 'Posted by mistake' }, { cookie: gm })).status, 400, 'tax goes with its charge');
+  await okRules('cashier', { voidApproval: 'off' }); await okRules('reasons', { void: [] }); assert.equal((await sev('voidLine', { line: 999999 }, { cookie: desk })).status, 404);
+});
+await t('foreign cash: the desk types the foreign amount; the folio gets dollars at the hotel rate and the margin is shown as its own line', async () => {
+  await okRules('currency', { list: [{ code: 'CAD', name: 'Canadian dollar', rate: 0.73, margin: 2 }] }); const b0 = (await folio(MR)).balance;
+  let r = await sev('post', { res: MR, kind: 'payment', code: 'CA', currency: 'EUR', foreign: 100 }); assert.equal(r.status, 400); r = await sev('post', { res: MR, kind: 'payment', code: 'VI', currency: 'CAD', foreign: 100 }); assert.equal(r.status, 400, 'cash only');
+  r = await sev('post', { res: MR, kind: 'payment', code: 'CA', currency: 'CAD', foreign: 100 }); assert.equal(r.status, 200, JSON.stringify(r.json)); const f = await folio(MR);
+  assert.equal(f.balance, b0 - 7300 + 146); assert.match(f.lines.find(l => /^CAD 100\.00 at 0\.73/.test(l.comment)).comment, /CAD 100\.00 at 0\.73/); assert.equal(lineSum(f, 'FXA'), 146);
+});
+await t('express laundry: the charge is raised by the set percent when "express" is ticked', async () => {
+  await okRules('fees', { laundryExpress: 200 }); await okOp('post', { res: MR, kind: 'charge', code: 'LV', amount: 1000, express: true }); await okOp('post', { res: MR, kind: 'charge', code: 'LV', amount: 1000 });
+  assert.deepEqual((await folio(MR)).lines.filter(l => l.code === 'LV').map(l => l.amount), [2000, 1000]); await okRules('fees', { laundryExpress: 150 });
+});
+
 /* RULES-TESTS-CONTINUE */
 console.log('\nrules: ' + n + ' passed');
 export const count = n;
