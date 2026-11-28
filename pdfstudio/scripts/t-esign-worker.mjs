@@ -346,10 +346,10 @@ r = await call(`esign/templates/${T.id}`, { auth: OTHER }); check('template: pri
 r = await call(`esign/templates/${T.id}`, { method: 'DELETE' }); check('template: can be deleted (files too)', r.status === 200 && !env.FILES.store.has(`esign/tpl/${T.id}.pdf`));
 
 // ============ 8. dashboard bits ============
-const thumb = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(200, 1)]);
-r = await call(`esign/requests/${R4.id}/thumb`, { method: 'PUT', raw: thumb }); check('thumbnail: upload ok', r.status === 200);
+const thumb = 'data:image/jpeg;base64,' + Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(200, 1)]).toString('base64');
+r = await call(`esign/requests/${R4.id}/thumb`, { method: 'PUT', body: { thumb } }); check('thumbnail: upload ok', r.status === 200);
 r = await call(`esign/requests/${R4.id}/thumb`); check('thumbnail: owner can fetch it', r.status === 200 && r.res.headers.get('content-type') === 'image/jpeg');
-r = await call(`esign/requests/${R4.id}/thumb`, { method: 'PUT', raw: Buffer.from('not a jpeg') }); check('thumbnail: non-JPEG refused', r.status === 400);
+r = await call(`esign/requests/${R4.id}/thumb`, { method: 'PUT', body: { thumb: 'data:image/jpeg;base64,' + Buffer.from('not a jpeg').toString('base64') } }); check('thumbnail: non-JPEG refused', r.status === 400);
 r = await call('esign/requests'); const list = r.j.requests;
 check('dashboard: statuses present (sent, completed, expired->sent again, voided, declined...)', ['completed', 'voided'].every((s) => list.some((x) => x.status === s)) && list.every((x) => ['draft', 'sent', 'completed', 'declined', 'voided', 'expired'].includes(x.status)), [...new Set(list.map((x) => x.status))].join());
 check('dashboard: "waiting on" names the current signer(s)', list.find((x) => x.id === R2.id).waitingOn.join() === 'Bob Two');

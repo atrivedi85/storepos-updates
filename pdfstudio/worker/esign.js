@@ -569,8 +569,9 @@ export async function handleEsign(request, env, url, route, getAuth, ctx) {
       return obj ? new Response(obj.body, { headers: { 'content-type': 'image/jpeg', 'cache-control': 'private, max-age=3600' } }) : fail(404, 'No picture yet.');
     }
     if (sub === 'thumb' && (method === 'PUT' || method === 'POST')) {
-      const bytes = await readBody(request, MAX_THUMB);
-      if (!bytes || bytes[0] !== 0xff || bytes[1] !== 0xd8) return fail(400, 'That is not a small JPEG picture.');
+      let tb = {}; try { tb = await request.json(); } catch { /* none */ }
+      const bytes = jpegUrlBytes(tb.thumb);
+      if (!bytes) return fail(400, 'That is not a small JPEG picture.');
       await env.FILES.put(`esign/${rq.id}/thumb.jpg`, bytes, { httpMetadata: { contentType: 'image/jpeg' } });
       await env.DB.prepare('UPDATE esign_requests SET has_thumb = 1 WHERE id = ?').bind(rq.id).run();
       return json({ ok: true });
@@ -798,8 +799,9 @@ export async function handleTemplates(request, env, me, origin, route) {
   if (sub === 'pdf' && method === 'GET') { const o = await env.FILES.get(`esign/tpl/${t.id}.pdf`); return o ? new Response(o.body, { headers: { 'content-type': 'application/pdf', 'cache-control': 'no-store' } }) : fail(404, 'Missing.'); }
   if (sub === 'thumb' && method === 'GET') { const o = t.has_thumb ? await env.FILES.get(`esign/tpl/${t.id}.jpg`) : null; return o ? new Response(o.body, { headers: { 'content-type': 'image/jpeg', 'cache-control': 'private, max-age=3600' } }) : fail(404, 'No picture yet.'); }
   if (sub === 'thumb' && (method === 'PUT' || method === 'POST')) {
-    const bytes = await readBody(request, MAX_THUMB);
-    if (!bytes || bytes[0] !== 0xff || bytes[1] !== 0xd8) return fail(400, 'That is not a small JPEG picture.');
+    let tb = {}; try { tb = await request.json(); } catch { /* none */ }
+    const bytes = jpegUrlBytes(tb.thumb);
+    if (!bytes) return fail(400, 'That is not a small JPEG picture.');
     await env.FILES.put(`esign/tpl/${t.id}.jpg`, bytes, { httpMetadata: { contentType: 'image/jpeg' } });
     await env.DB.prepare('UPDATE esign_templates SET has_thumb = 1 WHERE id = ?').bind(t.id).run();
     return json({ ok: true });

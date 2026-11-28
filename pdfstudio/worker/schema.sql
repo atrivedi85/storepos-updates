@@ -51,3 +51,6 @@ CREATE TABLE IF NOT EXISTS files (
   updated_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS files_user ON files(user_id, updated_at);
+
+-- E-signature (2026-11-28): tables esign_settings, esign_copies, esign_templates, esign_otps, esign_tries and extra columns on
+-- esign_requests / esign_signers / esign_events are created or added automatically on first use (worker/esign-db.js ensureTables). Nothing to run by hand.

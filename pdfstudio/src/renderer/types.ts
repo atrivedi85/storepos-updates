@@ -29,7 +29,8 @@ export interface FieldObj extends Base {
 }
 export interface EraseObj extends Base { type: 'erase'; x: number; y: number; w: number; h: number; color: string; removeAnnots: boolean }
 /** "Send for signature": a box one signer fills in (never drawn into the PDF by the editor itself) */
-export interface SignFieldObj extends Base { type: 'signfield'; kind: 'signature' | 'initials' | 'date' | 'text'; signer: number; label: string; x: number; y: number; w: number; h: number }
+export type SignKind = 'signature' | 'initials' | 'date' | 'text' | 'number' | 'checkbox' | 'dropdown' | 'radio';
+export interface SignFieldObj extends Base { type: 'signfield'; kind: SignKind; signer: number; label: string; x: number; y: number; w: number; h: number; required?: boolean; options?: string[] }
 export type Obj = EraseObj | MarkupObj | InkObj | ShapeObj | NoteObj | TextObj | ImageObj | FieldObj | SignFieldObj;
 
 export type ObjectsByPage = Record<number, Obj[]>;

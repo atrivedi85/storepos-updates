@@ -9,6 +9,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 #top { position: sticky; top: 0; z-index: 50; background: #fff; border-bottom: 1px solid var(--line); padding: 10px 16px; }
 .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; }
 .brand .muted { font-weight: 400; }
+.brand img { max-height: 34px; max-width: 160px; display: block; }
 .logo { width: 26px; height: 26px; border-radius: 7px; background: linear-gradient(135deg,#7c5cff,#19c3b1); color: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: 14px; }
 #main { max-width: 920px; margin: 0 auto; padding: 16px 12px 220px; }
 .intro { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; margin-bottom: 16px; }
@@ -67,3 +68,24 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .toast { background: #1f2430; color: #fff; padding: 9px 16px; border-radius: 20px; box-shadow: 0 6px 20px #0004; max-width: 90vw; }
 .toast.err { background: var(--danger); }
 @media (min-width: 700px) { .bar-in { flex-direction: row; align-items: center; } .consent { flex: 1; } .prog { flex-direction: column; align-items: flex-start; min-width: 150px; } }
+
+/* more kinds of boxes */
+.fld.optional { border-color: #9aa1b2; background: #f3f4f8cc; }
+.fld.locked { cursor: default; border: 1px solid #b9c0cf; background: #f1f3f8cc; }
+.fld.locked .tick { color: #1d6e44; font-weight: 700; }
+.fld select, .fld .rad { width: 100%; height: 100%; font-size: inherit; }
+.fld select { border: 0; background: transparent; padding: 0 2px; }
+.fld .chk { display: flex; align-items: center; justify-content: center; gap: 4px; width: 100%; height: 100%; cursor: pointer; font-size: 11px; color: #5a4300; }
+.fld .chk input { flex: none; width: min(70%, 28px); min-width: 14px; aspect-ratio: 1; height: auto; margin: 0; }
+.fld .chk span { display: none; }
+.fld .chk i { font-style: normal; opacity: .7; }
+.fld .rad { display: flex; flex-direction: column; justify-content: space-around; overflow: auto; padding: 2px 4px; }
+.fld .rad label { display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: 12px; line-height: 1.2; color: #3a2d00; min-height: 18px; }
+.fld.radio, .fld.dropdown, .fld.checkbox { cursor: default; }
+.fld.done.optional { border-color: #2e9e5b; }
+.idl { display: block; margin: 12px 0; font-weight: 600; }
+.idl input { display: block; width: 100%; margin-top: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; font-size: 16px; background: #fff; }
+.idrow { display: flex; gap: 8px; margin-top: 6px; flex-wrap: wrap; }
+.idrow input { flex: 1; margin: 0; min-width: 130px; }
+.done-card .btn.primary { text-decoration: none; display: inline-block; }
+@media (max-width: 520px) { #main { padding: 10px 6px 240px; } .intro { padding: 12px 14px; } .btn { padding: 12px 16px; } .brand img { max-height: 28px; } }

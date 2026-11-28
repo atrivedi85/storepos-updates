@@ -26,17 +26,25 @@ so all the software (Store POS, Ledger Desk, Hotel Desk, PdfStudio, website) liv
 - **Desktop installer:** still built on a Windows PC: `npm install`, bump `version` in `package.json`,
   `npm run dist`, `npm run prepare-upload`, then upload to the R2 bucket as in `HANDOFF.md`. Only when the owner asks.
 
-## Send for signature (added 2026-11-22)
+## Send for signature (rebuilt 2026-11-28, branch esign-v2)
 
-Sign menu → **Send for others to sign…** / **Signing requests…**. Code: `src/renderer/esign.ts` (owner side, builds the signed PDF
-with a certificate page), `src/signer/` (public signing page at `/pdfstudio/s/<link>`), `worker/esign.js` (API, D1 tables `esign_*`
-created on first use, files in the FILES bucket under `esign/<id>/`). Emails go through Resend: the key is the GitHub secret
-`RESEND_API_KEY`, which `pdfstudio.yml` hands to the Worker on every deploy. Sender address: `SIGN_FROM` in `worker/wrangler.toml`.
+Sign menu: **Send for others to sign...**, **Signing requests...** (dashboard), **Signing templates...**, **E-signature settings...** (owner only).
+
+- **People:** up to 10 signers, in order or all at once, plus people who only get a copy. Box types: signature, initials, date (automatic), text, number, checkbox, dropdown, choose-one. Each box is required or optional and belongs to one signer. Later signers see earlier answers locked.
+- **Email:** sent from the owner's own Gmail through an app password (SMTP over a Cloudflare socket, port 465), set in *E-signature settings*. Resend is no longer used. Without email set up, "Copy link" still works. The password is stored encrypted (AES-GCM) in D1 table `esign_settings`; the key comes from the Worker secret `ESIGN_SECRET` if there is one, otherwise from the existing `SESSION_SECRET`. No new secret is needed.
+- **Deadline and reminders:** deadline 3-90 days (editable while out; after it the request shows "Expired"). Automatic reminders every 1/2/3/7 days or off, and "Remind now". A daily Worker cron (`[triggers]` in `worker/wrangler.toml`, 14:23 UTC) sends reminders, expires late requests and finishes any request whose last signer signed but whose final PDF was not made.
+- **Checks and proof:** per-signer access code (set by the sender) and/or one-time code by email; method, IP and browser are recorded. Every event goes in a hash-chained history (`esign_events`); the final PDF gets a PAdES-style digital seal made with a self-signed certificate that lives only in D1 (`esign_settings`). Public page `https://trivedipos.com/pdfstudio/verify` hashes a PDF in the browser and sends only the hash.
+- **Templates:** a finished or draft request can be saved with roles instead of names; "Use template" asks for the people and opens a draft in the editor.
+- **Branding:** company name, colour and logo (PNG/JPEG/WEBP up to 250 KB) show on the signing page and in emails.
+
+Code: `worker/esign.js` (API), `esign-core.js` (rules), `esign-db.js` (tables, audit chain), `esign-mail.js` (SMTP, emails, encryption), `esign-seal.js` (certificate + seal), `esign-pdf.js` (signed PDF + certificate page), `esign-admin.js` (settings), `verify.html`; `src/renderer/esign.ts` (owner screens), `src/signer/` (public signing page at `/pdfstudio/s/<link>`). Tables `esign_*` are created/extended on first use (additive, old requests keep working).
+Tests: `node scripts/t-esign-core.mjs`, `node scripts/t-esign-worker.mjs`, `node scripts/t-esign-ui.js` (needs Chrome + playwright).
+Idea source: the open-source SignuDoc project (MIT), see `THIRD_PARTY_NOTICES.md`.
 
 ## Never put in this repo
 
 - `keys/private.pem` (signs licence keys) and `keys/issued.log` — they stay on the PC and in the NAS private folder.
-- The Resend email key (it is a Worker secret: `npx wrangler secret put RESEND_API_KEY`).
+- The Gmail app password and the signing certificate (kept encrypted in D1, never in files).
 - `worker/seed-admin.sql` (contains a one-time invite).
 
 ## Who may use it
