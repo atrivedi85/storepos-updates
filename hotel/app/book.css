@@ -42,3 +42,14 @@ a{color:var(--brand)}
 @media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
 .notice{margin:12px 0;padding:12px 14px;border-radius:12px;background:#fff7e0;border:1px solid #f0d58a;color:#5a4300}
 #more details{margin:6px 0}#more summary{cursor:pointer;font-weight:600}
+
+/* online pre-check-in */
+.pc h3.grp{font-size:13px;letter-spacing:.04em;text-transform:uppercase;color:var(--mute);margin:18px 0 8px}
+.sigbox{position:relative;border:1px solid #c6c6c8;border-radius:12px;background:#fff;height:150px;overflow:hidden}
+.sigbox canvas{display:block;width:100%;height:100%;touch-action:none;cursor:crosshair}
+.sigbox .sigph{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);text-align:center;color:#c0c0c5;font-size:22px;pointer-events:none}
+.sigbox.has .sigph{display:none}
+.sigclear{position:absolute;right:8px;top:8px;background:#f2f2f7;border:0;border-radius:999px;padding:6px 12px;font:inherit;font-size:14px;color:var(--brand)}
+.idbox{display:grid;gap:10px}.idbox img{max-width:100%;border-radius:12px;border:1px solid var(--line)}
+.filebtn{display:block;text-align:center;border:2px dashed var(--brand);border-radius:12px;padding:14px;color:var(--brand);font-weight:700;cursor:pointer}
+.filebtn input{position:absolute;opacity:0;width:1px;height:1px}
