@@ -4,6 +4,9 @@
 //   owner   = the hotel's owner: everything in the hotel, makes manager / front desk / housekeeping logins
 //   manager = general manager: everything in the hotel, makes front desk / housekeeping logins
 //   desk, hk = front desk, housekeeping only
+//   night   = night auditor: the front desk's rights plus the night audit and the reports
+//   hks     = housekeeping supervisor: the housekeeping screen, and may mark rooms Ready after checking them
+// A login may also be allowed to open other hotels (u.access, set by the master): it works there with the same role.
 // People sign in with their e-mail address and can reset a forgotten password by e-mail.
 import * as nc from 'node:crypto';
 import { Buffer } from 'node:buffer';
@@ -17,8 +20,8 @@ const clip = (s, n) => String(s == null ? '' : s).trim().slice(0, n);
 const normEmail = e => String(e || '').trim().toLowerCase();
 const validEmail = s => s.length <= 120 && /^[^\s@<>()"',;:]+@[^\s@<>()"',;:]+\.[a-z]{2,}$/.test(s);
 function err(code, msg) { const e = new Error(msg); e.code = code; return e; }
-const HOTEL_ROLES = ['owner', 'manager', 'desk', 'hk'];
-const ROLE_NAME = { master: 'Master', owner: 'Owner', manager: 'Manager', desk: 'Front desk', hk: 'Housekeeping' };
+const HOTEL_ROLES = ['owner', 'manager', 'desk', 'night', 'hks', 'hk'];
+const ROLE_NAME = { master: 'Master', owner: 'Owner', manager: 'Manager', desk: 'Front desk', night: 'Night auditor', hks: 'Housekeeping supervisor', hk: 'Housekeeping' };
 
 export class DirectoryCore {
   // opts.scrypt(password, saltHex) → hex ; opts.sendMail(cfg, {to, subject, text, fromName}) → Promise
@@ -65,7 +68,7 @@ export class DirectoryCore {
   }
   hotelBySlug(slug) { const l = this.allHotels().find(x => x.slug === slug); return l || null; }
   saveHotel(h) { this.sql.exec('INSERT OR REPLACE INTO d_hotels(id,data) VALUES(?,?)', h.id, JSON.stringify(h)); }
-  pubUser(u) { return { email: u.email, name: u.name || u.email, role: u.role, disabled: !!u.disabled, hasPassword: !!u.hash, hasRecovery: !!u.rc, lastLogin: u.lastLogin || 0 }; }
+  pubUser(u) { return { email: u.email, name: u.name || u.email, title: u.title || '', access: u.access || [], role: u.role, disabled: !!u.disabled, hasPassword: !!u.hash, hasRecovery: !!u.rc, lastLogin: u.lastLogin || 0 }; }
   cookie(token, age) { return 'hd_s=' + token + '; Path=/hotel; HttpOnly; Secure; SameSite=Strict; Max-Age=' + age; }
   session(cookie) {
     const m = /(?:^|;\s*)hd_s=([a-f0-9]{64})/.exec(cookie || ''); if (!m) return null;
@@ -90,9 +93,12 @@ export class DirectoryCore {
       const h = this.hotel(s.as); if (!h) { this.sql.exec("UPDATE d_sessions SET as_hotel='' WHERE h=?", s.key); return { user: { email: u.email, name: u.name, role: 'master', master: true, recovery: !!u.rc }, hotel: null }; }
       return { user: { email: u.email, name: u.name, role: 'owner', master: true, recovery: !!u.rc }, hotel: { id: h.id, name: h.name, status: h.status, template: h.template, tz: h.tz, slug: this.ensureSlug(h).slug } };
     }
-    const h = this.hotel(u.hotel); if (!h) throw err(403, 'This login is not attached to a hotel any more.');
-    if (h.status !== 'active') throw err(403, this.offMessage(h));
-    return { user: { email: u.email, name: u.name, role: u.role, master: false, recovery: !!u.rc }, hotel: { id: h.id, name: h.name, status: h.status, template: h.template, tz: h.tz, slug: this.ensureSlug(h).slug } };
+    const home = this.hotel(u.hotel); if (!home) throw err(403, 'This login is not attached to a hotel any more.');
+    if (home.status !== 'active') throw err(403, this.offMessage(home));
+    // a login that may open other hotels (u.access) can switch; the session remembers which one it is in
+    let h = home; if (s.as && (u.access || []).includes(s.as)) { const o = this.hotel(s.as); if (o && o.status === 'active') h = o; }
+    const list = (u.access || []).length ? [home].concat((u.access || []).map(i => this.hotel(i)).filter(x => x && x.status === 'active')).map(x => ({ id: x.id, name: x.name })) : [];
+    return { user: { email: u.email, name: u.name, role: u.role, title: u.title || '', master: false, recovery: !!u.rc, hotels: list }, hotel: { id: h.id, name: h.name, status: h.status, template: h.template, tz: h.tz, slug: this.ensureSlug(h).slug } };
   }
   newToken(email, kind) {
     const token = nc.randomBytes(32).toString('hex');
@@ -182,6 +188,11 @@ export class DirectoryCore {
     }
     const s = this.session(req.cookie); if (!s) throw err(401, 'Please sign in.');
     const me = s.user;
+    if (p === '/auth/switch' && POST) {   // a login with access to more than one hotel moves to another one
+      const u = s.user; if (u.role === 'master') throw err(400, 'The master account uses Open.'); const id = String(b.hotel || '');
+      if (id !== u.hotel && !(u.access || []).includes(id)) throw err(403, 'This login cannot open that hotel.'); const h = this.hotel(id); if (!h || h.status !== 'active') throw err(403, this.offMessage(h));
+      this.sql.exec('UPDATE d_sessions SET as_hotel=? WHERE h=?', id === u.hotel ? '' : id, s.key); return { status: 200, json: { ok: true } };
+    }
     if (p === '/auth/logout' && POST) { this.sql.exec('DELETE FROM d_sessions WHERE h=?', s.key); return { status: 200, json: { ok: true }, cookie: this.cookie('', 0) }; }
     if (p === '/auth/whoami') return { status: 200, json: this.whoami(s) };
     if (p === '/account/password' && POST) { if (!this.pwOk(me, b.old)) throw err(400, 'The current password is wrong.'); this.setPw(me, b.new); this.saveUser(me); this.sql.exec('DELETE FROM d_sessions WHERE email=? AND h<>?', me.email, s.key); return ok(); }
@@ -192,7 +203,7 @@ export class DirectoryCore {
     if (p.startsWith('/account/')) {
       const w = this.whoami(s); if (!w.hotel) throw err(400, 'Open a hotel first.');
       const role = w.user.role; if (!['owner', 'manager'].includes(role)) throw err(403, 'Only the owner or a manager can change logins.');
-      const may = role === 'owner' ? (me.role === 'master' ? HOTEL_ROLES : ['manager', 'desk', 'hk']) : ['desk', 'hk'];
+      const may = role === 'owner' ? (me.role === 'master' ? HOTEL_ROLES : ['manager', 'desk', 'night', 'hks', 'hk']) : ['desk', 'night', 'hks', 'hk'];
       const list = () => this.rows('SELECT data FROM d_users WHERE hotel=?', w.hotel.id).map(x => this.pubUser(JSON.parse(x.data))).sort((a, b) => HOTEL_ROLES.indexOf(a.role) - HOTEL_ROLES.indexOf(b.role) || a.name.localeCompare(b.name));
       if (p === '/account/users') return { status: 200, json: { users: list(), may, mailOn: !!(this.kv('mail', null) || {}).user } };
       if (p === '/account/userSave' && POST) {
@@ -203,7 +214,12 @@ export class DirectoryCore {
         if (u && !may.includes(u.role)) throw err(403, 'You cannot change the ' + ROLE_NAME[u.role] + ' login.');
         if (u && u.email === me.email) throw err(400, 'You cannot change your own role or turn yourself off.');
         if (isNew) { if (this.one('SELECT COUNT(*) n FROM d_users WHERE hotel=?', w.hotel.id).n >= 200) throw err(400, 'This hotel has too many logins.'); u = { email, hotel: w.hotel.id, created: now(), createdBy: me.email }; }
-        u.name = clip(b.name, 80) || email; u.role = b.role; u.disabled = !!b.disabled; this.saveUser(u);
+        u.name = clip(b.name, 80) || email; u.role = b.role; u.disabled = !!b.disabled; if ('title' in b) u.title = clip(b.title, 60);
+        if ('access' in b) {   // only the master (the seller) can let a login open other hotels
+          if (me.role !== 'master') throw err(403, 'Only the Hotel Desk provider can give a login access to other hotels.'); const ids = [...new Set((Array.isArray(b.access) ? b.access : []).map(String))].filter(i => i !== w.hotel.id);
+          for (const i of ids) if (!this.hotel(i)) throw err(404, 'One of those hotels was not found.'); u.access = ids; this.sql.exec("UPDATE d_sessions SET as_hotel='' WHERE email=?", email);
+        }
+        this.saveUser(u);
         if (u.disabled) this.sql.exec('DELETE FROM d_sessions WHERE email=?', email);
         this.log(me.email, 'saved login ' + email + ' (' + u.role + ') at ' + w.hotel.id);
         return ok(isNew ? await this.invite(u, req.origin, me.name) : {});
