@@ -140,6 +140,130 @@ await t('booking page: switched on for these tests; min stay and extra guests sh
   await okRules('roomx', { NK: { baseOcc: 2, extraAdult: 0, extraChild: 0, freeChildAge: 0 } });
 });
 
+
+/* ---------- fees, deposits, check-in rules ---------- */
+const pay = (id, amount) => okOp('post', { res: id, kind: 'payment', code: 'CA', amount });
+await t('early departure: the fee (one night, or all the nights left) is asked for and posted to the folio; a manager can waive it', async () => {
+  await okRules('fees', { earlyDep: 'night' });
+  const w = await okOp('walkIn', { last: 'Early', first: 'Ed', depart: addDays(D, 3), type: 'NK', room: '201', rate: 8000 }); const id = w.id;
+  let r = await op('checkOut', { id }); assert.equal(r.status, 409); assert.equal(need(r).key, 'earlyFee'); assert.match(r.json.error, /early departure fee of \$80\.00/);
+  r = await op('checkOut', { id, ok: ['earlyFee'] }); assert.equal(r.status, 412, 'then the balance is asked for as usual'); const f = await folio(id); assert.equal(lineSum(f, 'CXL'), 8000);
+  await okRules('fees', { earlyDep: 'all' }); const w2 = await okOp('walkIn', { last: 'Early', first: 'Eve', depart: addDays(D, 3), type: 'NK', room: '202', rate: 8000 });
+  r = await op('checkOut', { id: w2.id }); assert.match(r.json.error, /\$240\.00/);
+  r = await op('checkOut', { id: w2.id, ok: ['earlyFee'], waiveFee: true }); assert.equal(r.status, 200, JSON.stringify(r.json)); assert.equal(lineSum(await folio(w2.id), 'CXL'), 0);
+  await pay(id, (await folio(id)).balance); await okOp('checkOut', { id, ok: ['earlyFee'] }); await okRules('fees', { earlyDep: 'none' });
+});
+await t('stay fees: cleaning fee, rollaway and crib posted with the stay; pet charge once per stay or per night', async () => {
+  await okRules('fees', { cleaningFee: 2500, cleaningTax: false, rollawayFee: 1000, cribFee: 500, petCharge: 'stay' });
+  await okOp('configSave', { config: { policies: { pets: 'yes', petFee: 1500 } } });
+  const w = await okOp('walkIn', { last: 'Fees', first: 'Fay', depart: addDays(D, 2), type: 'NK', room: '203', rate: 8000, pets: 2, rollaway: true, crib: true }); let f = await folio(w.id);
+  assert.equal(lineSum(f, 'CLN'), 2500); assert.equal(lineSum(f, 'PET'), 3000);
+  await okOp('nightAudit', { date: D }); f = await folio(w.id); assert.equal(lineSum(f, 'RL'), 1000); assert.equal(lineSum(f, 'CRB'), 500); assert.equal(lineSum(f, 'PET'), 3000, 'once per stay');
+  await okRules('fees', { cleaningFee: 0, rollawayFee: 0, cribFee: 0, petCharge: 'off' });
+});
+
+
+const TZ = 'America/New_York';
+const at = (date, time) => { const f = ms => new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).format(ms).replace(', ', ' ').replace(/ 24:/, ' 00:');
+  for (let ms = Date.parse(date + 'T00:00:00Z') - 12 * 36e5; ms < Date.parse(date + 'T00:00:00Z') + 36 * 36e5; ms += 6e4 * 15) if (f(ms) === date + ' ' + time) return ms; throw new Error('no time ' + date + ' ' + time); };
+const getRes = async id => (await folio(id)).res;
+await t('deposits: the amount is worked out from the stay, shown in the policy text, and can stop check-in until it is paid', async () => {
+  D = (await cfg()).bdate; await okRules('fees', { depMode: 'pct', depPct: 50, depBlock: true });
+  const id = (await okOp('resSave', { last: 'Dep', first: 'Dee', arrive: D, depart: addDays(D, 2), type: 'NK', room: '204', rate: 8000, guarantee: 'Credit card' })).id; assert.equal((await getRes(id)).depositDue, 8000);
+  assert.match(JSON.stringify((await pubGet('/api/info')).json.policies), /deposit of 50% of the stay/);
+  let r = await op('checkIn', { id, dirtyOk: true }); assert.equal(r.status, 409); assert.equal(need(r).key, 'deposit'); assert.equal(need(r).mgr, true);
+  await pay(id, 8000); r = await op('checkIn', { id, dirtyOk: true }); assert.equal(r.status, 200, JSON.stringify(r.json));
+  await okRules('fees', { depMode: 'fixed', depFixed: 3000, depBlock: false }); const id2 = (await okOp('resSave', { last: 'Dep', first: 'Dan', arrive: addDays(F0, 5), depart: addDays(F0, 7), type: 'NK', rate: 8000 })).id; assert.equal((await getRes(id2)).depositDue, 3000);
+  await okRules('fees', { depMode: 'none', depBlock: false }); await pay(id, 0).catch(() => 0);
+});
+await t('required check-in steps and the security hold: the desk is stopped until they are done (a manager can skip)', async () => {
+  D = (await cfg()).bdate; await okRules('checkin', { steps: ['phone', 'email', 'signature'] }); await okRules('fees', { secDeposit: 10000 });
+  const id = (await okOp('resSave', { last: 'Step', first: 'Sid', arrive: D, depart: addDays(D, 1), type: 'NK', room: '205', rate: 8000, guarantee: 'Cash deposit' })).id;
+  let r = await op('checkIn', { id, dirtyOk: true }); assert.equal(r.status, 409); assert.equal(need(r).key, 'steps'); assert.match(r.json.error, /phone.*e-?mail/i);
+  await okOp('resSave', { id, phone: '502-555-0111', email: 'sid@guest.example' });
+  r = await op('checkIn', { id, dirtyOk: true }); assert.equal(need(r).key, 'signed');
+  r = await op('checkIn', { id, dirtyOk: true, ok: ['signed'] }); assert.equal(need(r).key, 'secHold'); assert.match(r.json.error, /\$100\.00/);
+  r = await op('checkIn', { id, dirtyOk: true, ok: ['signed', 'secHold'] }); assert.equal(r.status, 200, JSON.stringify(r.json)); assert.equal((await getRes(id)).secHold.amount, 10000);
+  await okRules('checkin', { steps: [] }); await okRules('fees', { secDeposit: 0 });
+});
+await t('6 PM release: not-guaranteed arrivals are cancelled by the timer at the set time, once; company, paid and late-arrival bookings are kept as set', async () => {
+  D = (await cfg()).bdate; await okRules('arrive', { releaseOn: true, releaseTime: '18:00', releaseKeepCompany: true, releaseKeepPaid: true, holdLate: true });
+  const mk = async (last, extra) => (await okOp('resSave', { last, first: 'R', arrive: D, depart: addDays(D, 1), type: 'NQQ', guarantee: '6 PM hold (no guarantee)', ...extra })).id;
+  const a = await mk('Free'), b = await mk('Paid'), c2 = await mk('Late', { late: true }), d2 = await mk('Card', { guarantee: 'Credit card' }); await pay(b, 4000).catch(() => 0);
+  await site.cron(at(D, '17:45'), TZ); assert.equal((await getRes(a)).status, 'reserved', 'too early');
+  await site.cron(at(D, '18:15'), TZ);
+  assert.equal((await getRes(a)).status, 'cancelled'); assert.equal((await getRes(c2)).status, 'reserved'); assert.equal((await getRes(d2)).status, 'reserved');
+  assert.match(JSON.stringify((await getRes(a)).history), /Released at 6:00 PM/); assert.equal(lineSum(await folio(a), 'CXL'), 0, 'no fee');
+  await okRules('arrive', { releaseOn: false, holdLate: false });
+});
+
+
+const coreG = () => site.coreOf(hotelG);
+const withClock = async (ms, fn) => { const k = coreG(), old = k.clock; k.clock = () => ms; try { return await fn(); } finally { k.clock = old; } };
+await t('cancellation tiers: the fee depends on how close to arrival the guest cancels; the policy text on the booking page says so', async () => {
+  D = (await cfg()).bdate; const A = addDays(D, 5), arrMs = at(A, '15:00');
+  await okRules('cancel', { tiers: [{ hours: 48, kind: 'pct', value: 50 }, { hours: 24, kind: 'stay' }] });
+  const mk = async last => (await okOp('resSave', { last, first: 'T', arrive: A, depart: addDays(A, 2), type: 'NK', rate: 8000 })).id;
+  const [a, b, c3] = [await mk('TierA'), await mk('TierB'), await mk('TierC')];
+  assert.equal((await withClock(arrMs - 60 * 36e5, () => okOp('cancel', { id: a, reason: 'x' }))).fee, 0);
+  assert.equal((await withClock(arrMs - 30 * 36e5, () => okOp('cancel', { id: b, reason: 'x' }))).fee, 8000);
+  assert.equal((await withClock(arrMs - 10 * 36e5, () => okOp('cancel', { id: c3, reason: 'x' }))).fee, 16000);
+  assert.equal(lineSum(await folio(c3), 'CXL'), 16000);
+  assert.match(JSON.stringify((await pubGet('/api/info')).json.policies), /Within 24 hours of arrival, the whole stay is charged/);
+  await okRules('cancel', { tiers: [{ hours: 72, kind: 'night', value: 0 }] }); const e = await mk('TierE');
+  assert.equal((await withClock(arrMs - 60 * 36e5, () => okOp('cancel', { id: e, reason: 'x' }))).fee, 8000, 'one night');
+  await okRules('cancel', { tiers: [] });
+});
+await t('no shows: the fee, no fee for booking-site guests, and what happens to money paid beyond the fee', async () => {
+  D = (await cfg()).bdate; await okOp('configSave', { config: { policies: { noShowFeeType: 'night', noShowFeeValue: 0 } } });
+  const mk = async (last, extra) => (await okOp('resSave', { last, first: 'N', arrive: D, depart: addDays(D, 1), type: 'NQQ', rate: 8000, ...extra })).id;
+  const a = await mk('NsA'); await okOp('noShow', { id: a }); assert.equal(lineSum(await folio(a), 'NS'), 8000);
+  await okRules('arrive', { noFeeOta: true }); const o = await mk('NsOta'); { const k = coreG(), x = k.getRes(o); x.channel = 'booking'; k.putRes(x); } await okOp('noShow', { id: o }); assert.equal(lineSum(await folio(o), 'NS'), 0); assert.match(JSON.stringify((await getRes(o)).history), /no fee for a booking-site guest/);
+  await okRules('arrive', { noFeeOta: false, noShowOver: 'refund' }); const p1 = await mk('NsPaid'); await pay(p1, 20000); await okOp('noShow', { id: p1 }); let f = await folio(p1); assert.equal(f.balance, 0); assert.ok(lineSum(f, 'GR') > 11000 && lineSum(f, 'GR') < 12000, 'paid $200, owes the fee and its tax, the rest is refunded');
+  await okRules('arrive', { noShowOver: 'forfeit' }); const p2 = await mk('NsKeep'); await pay(p2, 20000); await okOp('noShow', { id: p2 }); f = await folio(p2); assert.equal(f.balance, 0); assert.match(JSON.stringify((await getRes(p2)).history), /Forfeited deposit of \$11\d\.\d\d/);
+  await okRules('arrive', { noShowOver: 'leave' });
+});
+await t('night audit timing of no shows: "next day" gives a late guest one more day; "keep late arrivals" holds them', async () => {
+  D = (await cfg()).bdate; await okRules('arrive', { noShowTiming: 'nextDay' }); const id = (await okOp('resSave', { last: 'Later', first: 'L', arrive: D, depart: addDays(D, 1), type: 'NQQ', rate: 8000 })).id;
+  let a = (await okOp('nightAudit', { date: D })).audit; assert.deepEqual(a.noShows, []); assert.equal((await getRes(id)).status, 'reserved');
+  D = (await cfg()).bdate; a = (await okOp('nightAudit', { date: D })).audit; assert.equal(a.noShows.length >= 1, true); assert.equal((await getRes(id)).status, 'noshow');
+  await okRules('arrive', { noShowTiming: 'audit', holdLate: true }); D = (await cfg()).bdate; const l = (await okOp('resSave', { last: 'Hold', first: 'L', arrive: D, depart: addDays(D, 1), type: 'NQQ', late: true })).id;
+  a = (await okOp('nightAudit', { date: D })).audit; assert.equal(a.held.length, 1); assert.equal((await getRes(l)).status, 'reserved'); await okRules('arrive', { holdLate: false });
+});
+
+
+/* ---------- night audit ---------- */
+await t('night audit blockers: an open cashier shift stops the audit; the desk cannot override, a manager can with a reason, and it is written down', async () => {
+  D = (await cfg()).bdate; await okRules('audit', { blockShifts: true }); await okOp('shiftOpen', { cash: 10000 }, { cookie: desk });
+  let r = await op('nightAudit', { date: D }, { cookie: night }); assert.equal(r.status, 409); assert.equal(need(r).key, 'audit'); assert.equal(need(r).mgr, true); assert.equal(r.json.blockers[0].key, 'shifts'); assert.match(r.json.blockers[0].items.join(), /desk@gamma\.com|Dee|desk/i);
+  r = await op('nightAudit', { date: D, ok: ['audit'], why: 'x' }, { cookie: night }); assert.equal(r.status, 403, 'the night auditor needs a manager PIN to go ahead');
+  r = await op('nightAudit', { date: D, ok: ['audit'] }, { cookie: gm }); assert.equal(r.status, 400); assert.equal(need(r).reason, true);
+  r = await op('nightAudit', { date: D, ok: ['audit'], why: 'Cashier went home sick' }, { cookie: gm }); assert.equal(r.status, 200, JSON.stringify(r.json)); assert.equal(r.json.audit.override.by.length > 0, true); assert.equal(r.json.audit.override.why, 'Cashier went home sick');
+  await okOp('shiftClose', { counted: 10000 }, { cookie: desk }); await okRules('audit', { blockShifts: false });
+});
+await t('night audit: a guest due out who is still in the room - add a night (default) or leave the stay alone; "block" stops the audit', async () => {
+  D = (await cfg()).bdate; const w = await okOp('walkIn', { last: 'Stays', first: 'S', depart: addDays(D, 1), type: 'NK', room: '206', rate: 8000 });
+  await okRules('audit', { extendDueOut: false }); let n = (await okOp('nightAudit', { date: D })).audit; assert.equal((await getRes(w.id)).depart, addDays(D, 1)); D = (await cfg()).bdate;
+  const w2 = await okOp('walkIn', { last: 'Stays', first: 'T', depart: addDays(D, 1), type: 'NK', room: '207', rate: 8000 }); await okRules('audit', { extendDueOut: false, blockDueOut: true }); D = (await cfg()).bdate;
+  await okOp('resSave', { id: w2.id, depart: D }).catch(() => 0);
+  const due = (await st()).res.filter(x => x.status === 'inhouse' && x.depart <= D); assert.ok(due.length >= 1);
+  let r = await op('nightAudit', { date: D }); assert.equal(r.status, 409); assert.ok(r.json.blockers.some(b => b.key === 'dueout'));
+  await okRules('audit', { extendDueOut: true, blockDueOut: false }); n = (await okOp('nightAudit', { date: D })).audit; assert.ok(n.extended.length >= 1);
+});
+await t('night audit warnings: balances over the limit and rates that differ from the booked rate are listed in the result', async () => {
+  D = (await cfg()).bdate; await okRules('audit', { highBalance: 5000, variance: 100, blockVariance: false });
+  const w = await okOp('walkIn', { last: 'Warn', first: 'W', depart: addDays(D, 3), type: 'NK', room: '208', rate: 8000 }); await okOp('resSave', { id: w.id, rate: 9500, rateManual: true, reasonCode: '' });
+  const n = (await okOp('nightAudit', { date: D })).audit; assert.ok(n.highBalances.some(x => x.room === '208')); assert.ok(n.variances.some(x => x.room === '208' && x.booked === 8000 && x.posted === 9500));
+  await okRules('audit', { highBalance: 0, variance: 0 });
+});
+await t('automatic night audit: runs by itself at the set time + wait; when something blocks it, it waits and e-mails the alert address', async () => {
+  D = (await cfg()).bdate; const m0 = site.mails.length; await okRules('audit', { auto: true, autoTime: '23:30', autoWait: 0, onBlock: 'hold', alertEmail: 'boss@gamma.com', blockShifts: true });
+  await okOp('shiftOpen', { cash: 5000 }, { cookie: desk }); await site.cron(at(D, '23:45'), TZ); assert.equal((await cfg()).bdate, D, 'held because the shift is open'); assert.ok(site.mails.slice(m0).some(m => m.to === 'boss@gamma.com' && /not run/i.test(m.subject)));
+  assert.equal((await st()).auditHeld.bdate, D); const m1 = site.mails.length; await site.cron(at(D, '23:45'), TZ); assert.equal(site.mails.length, m1, 'one alert per night');
+  await okOp('shiftClose', { counted: 5000 }, { cookie: desk }); await site.cron(at(D, '23:45'), TZ); assert.equal((await cfg()).bdate, addDays(D, 1), 'ran once the shift was closed');
+  assert.equal((await st()).auditHeld, null); await okRules('audit', { auto: false, blockShifts: false });
+});
+
 /* RULES-TESTS-CONTINUE */
 console.log('\nrules: ' + n + ' passed');
 export const count = n;
