@@ -353,6 +353,350 @@ await t('work orders: housekeeping opens one, only the desk can take the room ou
 await t('maintenance report: open ones, or all opened in a date range', async () => {
   const T0 = (await st()).config.bdate; let r = (await call('GET', `/report?name=maintenance&from=${T0}&to=${T0}&all=0`)).json; assert.deepEqual(r.rows.map(x => x.room), ['107']); r = (await call('GET', `/report?name=maintenance&from=${T0}&to=${T0}&all=1`)).json; assert.equal(r.rows.length, 3); assert.equal(r.rows.filter(x => x.status === 'done').length, 2);
   r = (await call('GET', `/report?name=maintenance&from=${addDays(T0, 5)}&to=${addDays(T0, 6)}&all=1`)).json; assert.equal(r.rows.length, 0); });
+/* ====================================================================================================================
+   Selling online and through channels (Nov 2026): rates and availability, calendar links, channel adapters, the public booking page, revenue rules
+   ==================================================================================================================== */
+cookie = ownerA;
+const pathR = await import('node:path'); const SRC = p => pathR.join(repo, 'cloud/src', p);
+const ICAL = await import(SRC('hotel-ical.js')), CH = await import(SRC('hotel-channels.js')), XML = await import(SRC('hotel-xml.js')), ARI = await import(SRC('hotel-ari.js'));
+const B0 = (await st()).config.bdate, X = addDays(B0, 40);   // far enough ahead that the earlier tests' bookings do not matter
+const slug = (await call('GET', '/auth/whoami')).json.hotel.slug, SB = '/hotel/book/' + slug, coreA = site.coreOf(hotelA);
+const pubGet = (p, o) => site.pub(SB + p, o), pubPost = (p, body, o) => site.pub(SB + p, { method: 'POST', body, ...o });
+const get = async p => (await call('GET', p)).json;
+const gridOf = async (from, days, type) => (await get('/ari?from=' + from + '&days=' + days)).types.find(t => t.code === type).rows;
+const sellSave = o => okOp('sellSave', o);
+const search = async (arrive, depart, extra = '') => (await pubGet('/api/search?arrive=' + arrive + '&depart=' + depart + '&adults=2&rooms=1' + extra)).json;
+const optOf = (res, type, plan = 'BAR') => res.results.find(r => r.type === type).options.find(o => o.plan === plan);
+const taxOn = r => Math.round(r * 6.24 / 100) + Math.round(r * 3 / 100) + Math.round(r * 1 / 100);   // the starter hotel's three taxes
+
+await t('slug: every hotel has a booking address; online booking is off until the owner turns it on', async () => {
+  assert.match(slug, /^alpha-inn/); assert.equal((await pubGet('')).status, 404); assert.equal((await pubGet('/api/info')).status, 404); assert.equal((await site.pub('/hotel/book/nope-nothing')).status, 404);
+  await sellSave({ online: { enabled: true, mode: 'instant', brand: { color: '#aa3300', about: 'A friendly hotel by the highway.', tagline: 'Clean rooms, fair prices', phone: '502-555-0100', email: 'front@alpha.com', mapUrl: 'https://maps.example.com/alpha' } } });
+  const r = await pubGet(''); assert.equal(r.status, 200); assert.match(r.html, /<title>Alpha Inn - Book direct/); assert.match(r.html, /application\/ld\+json/); assert.match(r.html, /"@type":"Hotel"/); assert.match(r.html, /<meta name="description"/); assert.match(r.html, /--brand:#aa3300/);
+  const info = (await pubGet('/api/info')).json; assert.equal(info.name, 'Alpha Inn'); assert.ok(info.types.length > 3); const leak = JSON.stringify(info); for (const bad of ['ann@alpha.com', 'passw', 'secret', 'chsecrets']) assert.equal(leak.includes(bad), false);
+  assert.equal((await op('sellSave', { online: { enabled: false } }, { cookie: desk })).status, 403); assert.equal((await op('sellSave', { online: { brand: { color: '#aa3300', mapUrl: 'http://insecure' } } })).status, 400); });
+
+await t('ARI: bulk edit by date range, weekdays and room types; the grid shows what was typed', async () => {
+  const days = [0, 1, 2, 3, 4, 5, 6];
+  await okOp('ariBulk', { from: X, to: addDays(X, 6), types: ['NQ', 'NK'], days, set: { rate: { mode: 'set', value: 9500 } } });
+  let g = await gridOf(X, 7, 'NQ'); assert.ok(g.every(x => x.rate === 9500 && x.typed)); assert.equal((await gridOf(X, 7, 'NK'))[0].rate, 9500); assert.equal((await gridOf(X, 7, 'NQQ'))[0].typed, false);
+  await okOp('ariBulk', { from: X, to: addDays(X, 6), types: ['NQ'], days: [6, 0], set: { rate: { mode: 'pct', value: 10 } } });   // weekends only
+  g = await gridOf(X, 7, 'NQ'); const dow = d => new Date(d + 'T00:00:00Z').getUTCDay(); for (const x of g) assert.equal(x.rate, [0, 6].includes(dow(x.d)) ? 10450 : 9500);
+  await okOp('ariBulk', { from: X, to: addDays(X, 6), types: ['NQ'], days, set: { rate: { mode: 'amt', value: -500 } } }); assert.equal((await gridOf(X, 1, 'NQ'))[0].rate, [0, 6].includes(dow(X)) ? 9950 : 9000);
+  await okOp('ariBulk', { from: X, to: addDays(X, 6), types: ['NQ', 'NK'], days, set: { rate: { mode: 'clear' } } }); assert.ok((await gridOf(X, 7, 'NQ')).every(x => !x.typed && x.rate === 8000));
+  assert.equal((await op('ariBulk', { from: X, to: X, types: [], days, set: { stop: true } })).status, 400); assert.equal((await op('ariBulk', { from: X, to: X, types: ['ZZ'], days, set: { stop: true } })).status, 400); assert.equal((await op('ariBulk', { from: X, to: addDays(X, 400), types: ['NQ'], days, set: { stop: true } })).status, 400);
+  assert.equal((await op('ariBulk', { from: X, to: X, types: ['NQ'], days: [], set: {} })).status, 400); assert.equal((await op('ariBulk', { from: X, to: X, types: ['NQ'], days: [], set: { stop: true } }, { cookie: desk })).status, 403); assert.equal((await op('ariBulk', { from: X, to: X, types: ['NQ'], days, set: { minstay: 5, maxstay: 2 } })).status, 400); });
+
+await t('ARI: availability comes from rooms minus bookings, blocks and group blocks; restrictions are stored per night', async () => {
+  const Y = addDays(X, 10); let g = await gridOf(Y, 3, 'NQ'); assert.deepEqual(g.map(x => [x.avail, x.sold]), [[1, 0], [1, 0], [1, 0]]);
+  const r = await okOp('resSave', { last: 'Arino', arrive: addDays(Y, 1), depart: addDays(Y, 3), type: 'NQ' }); g = await gridOf(Y, 4, 'NQ'); assert.deepEqual(g.map(x => x.avail), [1, 0, 0, 1]); assert.deepEqual(g.map(x => x.sold), [0, 1, 1, 0]);
+  await okOp('cancel', { id: r.id }); g = await gridOf(Y, 4, 'NQ'); assert.deepEqual(g.map(x => x.avail), [1, 1, 1, 1]);
+  await okOp('ariBulk', { from: Y, to: addDays(Y, 1), types: ['NQ'], days: [], set: { minstay: 2, maxstay: 7, cta: true, ctd: false, stop: false } }); g = await gridOf(Y, 3, 'NQ');
+  assert.deepEqual(g.map(x => [x.minstay, x.maxstay, x.cta, x.ctd, x.stop]), [[2, 7, true, false, false], [2, 7, true, false, false], [0, 0, false, false, false]]);
+  await okOp('ariBulk', { from: Y, to: addDays(Y, 1), types: ['NQ'], days: [], set: { minstay: 'clear', maxstay: 'clear', cta: 'clear', ctd: 'clear', stop: 'clear' } }); assert.ok((await gridOf(Y, 3, 'NQ')).every(x => !x.minstay && !x.cta));
+  assert.equal(coreA.one('SELECT COUNT(*) n FROM ari').n, 0, 'cleared rows are removed'); });
+
+await t('the booking page respects min stay, max stay, closed to arrival / departure and stop sell, and the allotment cap for the website', async () => {
+  const Y = addDays(X, 20);
+  await okOp('ariBulk', { from: Y, to: addDays(Y, 9), types: ['NQ'], days: [], set: { minstay: 2 } }); let s = await search(Y, addDays(Y, 1)); assert.equal(optOf(s, 'NQ').ok, false); assert.match(optOf(s, 'NQ').reasons[0], /minimum stay is 2 nights/); assert.equal(optOf(await search(Y, addDays(Y, 2)), 'NQ').ok, true);
+  await okOp('ariBulk', { from: Y, to: addDays(Y, 9), types: ['NQ'], days: [], set: { minstay: 'clear', maxstay: 3 } }); assert.match(optOf(await search(Y, addDays(Y, 5)), 'NQ').reasons[0], /maximum stay is 3/);
+  await okOp('ariBulk', { from: Y, to: addDays(Y, 9), types: ['NQ'], days: [], set: { maxstay: 'clear', cta: true } }); assert.match(optOf(await search(Y, addDays(Y, 2)), 'NQ').reasons[0], /Arrivals are not accepted/); assert.equal(optOf(await search(addDays(Y, 20), addDays(Y, 22)), 'NQ').ok, true);
+  await okOp('ariBulk', { from: Y, to: addDays(Y, 9), types: ['NQ'], days: [], set: { cta: 'clear', ctd: true } }); assert.match(optOf(await search(Y, addDays(Y, 2)), 'NQ').reasons[0], /Departures are not accepted/);
+  await okOp('ariBulk', { from: Y, to: addDays(Y, 9), types: ['NQ'], days: [], set: { ctd: 'clear', stop: true } }); assert.match(optOf(await search(addDays(Y, 1), addDays(Y, 3)), 'NQ').reasons.join(' '), /Not available on/); assert.equal((await search(addDays(Y, 1), addDays(Y, 3))).results.find(r => r.type === 'NQ').available, false);
+  await okOp('resSave', { last: 'Deskbook', arrive: addDays(Y, 1), depart: addDays(Y, 2), type: 'NQ' }); const del = (await get('/state')).res.find(r => r.last === 'Deskbook'); assert.ok(del, 'the desk can still sell a stop-sold night');   // the desk may override stop sell
+  await okOp('cancel', { id: del.id }); await okOp('ariBulk', { from: Y, to: addDays(Y, 9), types: ['NQ'], days: [], set: { stop: 'clear' } });
+  await okOp('ariBulk', { from: Y, to: addDays(Y, 1), types: ['NQ'], days: [], allot: { channel: 'web', cap: 0 } }); assert.equal((await search(Y, addDays(Y, 1))).results.find(r => r.type === 'NQ').available, false); assert.equal((await gridOf(Y, 1, 'NQ'))[0].allot.web, 0);
+  await okOp('ariBulk', { from: Y, to: addDays(Y, 1), types: ['NQ'], days: [], allot: { channel: 'web', cap: 'clear' } }); assert.equal((await search(Y, addDays(Y, 1))).results.find(r => r.type === 'NQ').available, true);
+  assert.equal((await op('ariBulk', { from: Y, to: Y, types: ['NQ'], days: [], allot: { channel: 'nope', cap: 1 } })).status, 400);
+  await okOp('ariBulk', { from: Y, to: addDays(Y, 9), types: ['NQ'], days: [], set: { minstay: 'clear' } }); });
+
+await t('revenue rules: seasons, rate plans with price guardrails, length-of-stay discount and promo codes work out the price the guest sees', async () => {
+  const S0 = addDays(X, 60), S1 = addDays(S0, 5);   // a season of 6 nights
+  const base = (await get('/state')).config.types.find(t => t.code === 'NK').rate, sea = Math.round(base * 1.2), nrRaw = Math.round(base * 1.2 * 0.9), nrMin = nrRaw + 100, promo10 = Math.round(sea * 0.9), los3 = Math.round(sea * 0.95);   // what the formulas should give for the starter hotel's King room
+  assert.equal((await op('sellSave', { seasons: [{ name: 'Bad', from: S1, to: S0, mode: 'pct', value: 10 }] })).status, 400);
+  await sellSave({ seasons: [{ name: 'Derby week', from: S0, to: S1, mode: 'pct', value: 20, types: ['NK', 'NQQ'] }] });
+  await sellSave({ plans: [{ id: 'BAR', name: 'Best Available Rate' }, { id: 'NR', name: 'Non-refundable', desc: 'Pay less, no changes', adj: -10, minPrice: nrMin, refundable: false }] });
+  await sellSave({ los: [{ minNights: 3, pct: 5 }], promos: [{ code: 'save10', name: 'Ten off', kind: 'pct', value: 10 }, { code: 'TWENTYOFF', kind: 'amt', value: 2000, maxUses: 1 }, { code: 'EARLY', kind: 'pct', value: 15, bookTo: addDays(B0, -1) }, { code: 'NQONLY', kind: 'pct', value: 50, types: ['NQ'] }, { code: 'LONGER', kind: 'pct', value: 5, minNights: 5 }] });
+  assert.deepEqual((await get('/state')).config.selling.promos.map(p => p.code), ['SAVE10', 'TWENTYOFF', 'EARLY', 'NQONLY', 'LONGER']);   // codes are made upper case
+  let s = await search(S0, addDays(S0, 2)); let bar = optOf(s, 'NK'); assert.deepEqual(bar.nights.map(n => n.rate), [sea, sea]); assert.equal(bar.room, 2 * sea); assert.equal(bar.tax, 2 * taxOn(sea)); assert.equal(bar.total, 2 * (sea + taxOn(sea)));
+  assert.equal(optOf(s, 'NQ').nights[0].rate, 8000, 'the season is only for NK and NQQ');
+  const nr = optOf(s, 'NK', 'NR'); assert.equal(nr.nights[0].rate, nrMin, 'the plan\'s 10% off would be ' + nrRaw + ', held up to the plan\'s lowest price'); assert.equal(nr.total, 2 * (nrMin + taxOn(nrMin))); assert.equal(nr.refundable, false);
+  s = await search(S0, addDays(S0, 2), '&promo=save10'); bar = optOf(s, 'NK'); assert.deepEqual(bar.nights.map(n => n.rate), [promo10, promo10]); assert.equal(bar.total, 2 * (promo10 + taxOn(promo10))); assert.equal(bar.promo, 'SAVE10');
+  assert.equal(optOf(s, 'NK', 'NR').nights[0].rate, nrMin, 'a promo can never go below the plan\'s lowest price');
+  s = await search(S0, addDays(S0, 3)); bar = optOf(s, 'NK'); assert.deepEqual(bar.nights.map(n => n.rate), [los3, los3, los3]); assert.equal(bar.total, 3 * (los3 + taxOn(los3)));   // 5% off for 3 nights
+  s = await search(S0, addDays(S0, 2), '&promo=TWENTYOFF'); bar = optOf(s, 'NK'); assert.equal(bar.room, 2 * sea - 2000); assert.equal(bar.promoOff, 2000);
+  for (const [code, msg] of [['NOPE', /not valid/], ['EARLY', /not valid today/], ['NQONLY', null], ['LONGER', null]]) { s = await search(S0, addDays(S0, 2), '&promo=' + code); if (msg) assert.match(s.promoError, msg); else assert.equal(optOf(s, 'NK').promo, ''); }
+  assert.match((await search(S0, addDays(S0, 2), '&promo=LONGER')).promoError, /at least 5 nights/);
+  s = await search(addDays(S0, 4), addDays(S0, 8)); assert.deepEqual(optOf(s, 'NK').nights.map(n => n.rate), [sea, sea, base, base].map(v => Math.round(v * 0.95)), 'only the nights inside the season cost more (and 4 nights earn the 5% length-of-stay discount)');
+  assert.equal((await op('sellSave', { plans: [{ id: 'NR', name: 'X' }] })).status, 400); assert.equal((await op('sellSave', { plans: [{ id: 'BAR', name: 'B' }, { id: 'Z', name: 'Z', minPrice: 9000, maxPrice: 8000 }] })).status, 400);
+  assert.equal((await op('ariBulk', { from: S0, to: S0, types: ['NK'], plan: 'NR', days: [], set: { rate: { mode: 'set', value: 5000 } } })).status, 400, 'a typed rate below the plan\'s lowest price is refused');
+  await okOp('ariBulk', { from: S0, to: S0, types: ['NK'], plan: 'NR', days: [], set: { rate: { mode: 'set', value: nrMin + 500 } } }); assert.equal(optOf(await search(S0, addDays(S0, 1)), 'NK', 'NR').nights[0].rate, nrMin + 500);
+  await okOp('ariBulk', { from: S0, to: S0, types: ['NK'], plan: 'NR', days: [], set: { rate: { mode: 'clear' } } }); });
+
+await t('overbooking allowance: a room type can be sold above its rooms by the allowance, never beyond it', async () => {
+  const overNQ = async () => (await get('/conflicts')).over.filter(o => o.type === 'NQ');   // other types may be overbooked by earlier tests
+  const Z = addDays(X, 90), mk = last => op('resSave', { last, arrive: Z, depart: addDays(Z, 1), type: 'NQ' });   // NQ has one room
+  assert.equal((await mk('One')).status, 200); assert.equal((await mk('Two')).status, 409);
+  await sellSave({ typeInfo: { NQ: { overbook: 1 } } }); assert.equal((await get('/state')).config.typeInfo.NQ.overbook, 1); assert.equal((await mk('Two')).status, 200); assert.equal((await mk('Three')).status, 409);
+  assert.equal((await gridOf(Z, 1, 'NQ'))[0].avail, 0); assert.equal((await overNQ()).length, 0, 'inside the allowance is not a conflict');
+  await sellSave({ typeInfo: { NQ: { overbook: 0 } } }); assert.deepEqual((await overNQ()).map(o => [o.type, o.from, o.over]), [['NQ', Z, 1]], 'lowering the allowance shows the overbooked night');
+  assert.equal((await op('sellSave', { typeInfo: { NQ: { overbook: 50 } } })).status, 400);
+  const all = (await get('/state')).res.filter(r => r.arrive === Z && r.type === 'NQ'); for (const r of all) await okOp('cancel', { id: r.id }); assert.equal((await overNQ()).length, 0); });
+
+await t('calendar links (iCal): reading dates, date-times and time zones, and writing a feed other sites can read', async () => {
+  const ics = 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:a-1@airbnb.com\r\nDTSTART;VALUE=DATE:20270105\r\nDTEND;VALUE=DATE:20270108\r\nSUMMARY:Reserved\\, Airbnb\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:u-2\r\nDTSTART:20270110T230000Z\r\nDTEND:20270112T150000Z\r\nSUMMARY:Guest\r\n with a folded line\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:t-3\r\nDTSTART;TZID=America/New_York:20270115T150000\r\nDTEND;TZID=America/New_York:20270117T110000\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:o-4\r\nDTSTART;VALUE=DATE:20270120\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:x-5\r\nDTSTART;VALUE=DATE:20270125\r\nDTEND;VALUE=DATE:20270127\r\nSTATUS:CANCELLED\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:d-6\r\nDTSTART;VALUE=DATE:20270201\r\nDURATION:P3D\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n';
+  const ev = ICAL.parseIcal(ics, { tz: 'America/New_York' }); const by = Object.fromEntries(ev.map(e => [e.uid, e]));
+  assert.deepEqual([by['a-1@airbnb.com'].start, by['a-1@airbnb.com'].end, by['a-1@airbnb.com'].summary], ['2027-01-05', '2027-01-08', 'Reserved, Airbnb']);
+  assert.deepEqual([by['u-2'].start, by['u-2'].end], ['2027-01-10', '2027-01-12'], '23:00 UTC is 6 PM in New York, the same day'); assert.equal(by['u-2'].summary, 'Guestwith a folded line');
+  assert.deepEqual([by['t-3'].start, by['t-3'].end], ['2027-01-15', '2027-01-17']); assert.deepEqual([by['o-4'].start, by['o-4'].end], ['2027-01-20', '2027-01-21'], 'no end: one night'); assert.equal(by['x-5'].cancelled, true); assert.deepEqual([by['d-6'].start, by['d-6'].end], ['2027-02-01', '2027-02-04']);
+  assert.equal(ICAL.parseIcal('hello', {}).length, 0); const out = ICAL.buildIcal('Test, hotel', [{ uid: 'e1', start: '2027-03-01', end: '2027-03-03', summary: 'Not available' }], { now: Date.UTC(2027, 0, 1) }); assert.match(out, /^BEGIN:VCALENDAR\r\n/); assert.match(out, /DTSTART;VALUE=DATE:20270301\r\nDTEND;VALUE=DATE:20270303/); assert.match(out, /X-WR-CALNAME:Test\\, hotel/);
+  const back = ICAL.parseIcal(out, { tz: 'UTC' }); assert.deepEqual([back[0].uid, back[0].start, back[0].end], ['e1', '2027-03-01', '2027-03-03'], 'round trip');
+  for (const [u, bad] of [['http://x.com/a.ics', true], ['https://localhost/a.ics', true], ['https://10.0.0.5/a.ics', true], ['https://nas.local/a.ics', true], ['https://user:pw@x.com/a.ics', true], ['nonsense', true], ['https://www.airbnb.com/calendar/ical/123.ics?s=abc', false]]) assert.equal(!!ICAL.feedUrlProblem(u), bad, u); });
+
+await t('calendar link export: a secret address per room type and per room, listing bookings and blocks but never guest names', async () => {
+  const Q = addDays(X, 120), r1 = await okOp('resSave', { last: 'Secretname', first: 'Sam', arrive: Q, depart: addDays(Q, 2), type: 'NQ', room: '210' });
+  const f = await get('/feeds?rooms=1'); const typeLink = f.links.find(l => l.kind === 'type' && l.key === 'NQ'), roomLink = f.links.find(l => l.kind === 'room' && l.key === '210'); assert.match(typeLink.token, /^[a-f0-9]{36}$/); assert.equal(f.links.filter(l => l.kind === 'room').length, 55);
+  const url = k => '/hotel/ical/' + f.hotelId + '/' + k.token + '.ics';
+  const room = await site.pub(url(roomLink)); assert.equal(room.status, 200); assert.match(room.raw.type, /text\/calendar/); assert.match(room.raw.body, new RegExp('DTSTART;VALUE=DATE:' + Q.replace(/-/g, ''))); assert.match(room.raw.body, new RegExp('DTEND;VALUE=DATE:' + addDays(Q, 2).replace(/-/g, ''))); assert.equal(/Secretname|Sam/.test(room.raw.body), false);
+  const type = await site.pub(url(typeLink)); assert.equal(type.status, 200); assert.match(type.raw.body, new RegExp('DTSTART;VALUE=DATE:' + Q.replace(/-/g, ''))); assert.equal((await site.pub(url({ token: 'a'.repeat(36) }))).status, 404); assert.equal((await site.pub('/hotel/ical/' + f.hotelId + '/nothex.ics')).status, 404);
+  const nk = await site.pub(url(f.links.find(l => l.kind === 'type' && l.key === 'NK'))); assert.equal(/BEGIN:VEVENT/.test(nk.raw.body), false, 'a type with rooms left shows no sold-out nights');
+  assert.equal((await op('icalNew', { kind: 'type', key: 'NQ' }, { cookie: desk })).status, 403); const nw = await okOp('icalNew', { kind: 'type', key: 'NQ' }); assert.notEqual(nw.links.find(l => l.key === 'NQ').token, typeLink.token); assert.equal((await site.pub(url(typeLink))).status, 404, 'the old address stops working');
+  await okOp('cancel', { id: r1.id }); });
+
+await t('calendar link import: holds block the nights, the same calendar twice changes nothing, a removed event releases them, a failed fetch keeps them', async () => {
+  const W = addDays(X, 150), cal = list => 'BEGIN:VCALENDAR\r\n' + list.map(([uid, a, b]) => `BEGIN:VEVENT\r\nUID:${uid}\r\nDTSTART;VALUE=DATE:${a.replace(/-/g, '')}\r\nDTEND;VALUE=DATE:${b.replace(/-/g, '')}\r\nSUMMARY:Reserved\r\nEND:VEVENT\r\n`).join('') + 'END:VCALENDAR\r\n';
+  let body = cal([['air-1', W, addDays(W, 2)], ['air-2', addDays(W, 10), addDays(W, 11)]]), status = 200, fetched = [];
+  site.fetchFn = async (url, o) => { fetched.push(url); return { ok: status < 300, status, text: async () => body }; };
+  assert.equal((await op('feedSave', { name: 'Airbnb NQ', scope: 'type', type: 'NQ', url: 'http://insecure.com/x.ics' })).status, 400); assert.equal((await op('feedSave', { name: 'x', scope: 'type', type: 'ZZ', url: 'https://www.airbnb.com/x.ics' })).status, 400); assert.equal((await op('feedSave', { name: 'x', scope: 'type', type: 'NQ', url: 'https://x.com/x.ics' }, { cookie: desk })).status, 403);
+  const fid = (await okOp('feedSave', { name: 'Airbnb NQ', scope: 'type', type: 'NQ', url: 'https://www.airbnb.com/calendar/ical/1.ics?s=abc' })).id;
+  let r = await okOp('feedSync', { id: fid }); assert.deepEqual(r.results.map(x => [x.ok, x.added, x.changed, x.removed]), [[true, 2, 0, 0]]); assert.equal(fetched.length, 1);
+  let g = await gridOf(W, 3, 'NQ'); assert.deepEqual(g.map(x => x.avail), [0, 0, 1]); assert.equal((await op('resSave', { last: 'Blocked', arrive: W, depart: addDays(W, 1), type: 'NQ' })).status, 409, 'the desk cannot sell a held night'); assert.equal((await search(W, addDays(W, 1))).results.find(x => x.type === 'NQ').available, false);
+  r = await okOp('feedSync', { id: fid }); assert.deepEqual(r.results.map(x => [x.added, x.changed, x.removed]), [[0, 0, 0]], 'the same calendar again changes nothing'); assert.equal(coreA.one('SELECT COUNT(*) n FROM holds').n, 2);
+  body = cal([['air-1', W, addDays(W, 3)]]); r = await okOp('feedSync', { id: fid }); assert.deepEqual(r.results.map(x => [x.added, x.changed, x.removed]), [[0, 1, 1]], 'one event longer, one removed'); assert.deepEqual((await gridOf(W, 4, 'NQ')).map(x => x.avail), [0, 0, 0, 1]); assert.equal((await gridOf(addDays(W, 10), 1, 'NQ'))[0].avail, 1, 'the removed event released its night');
+  status = 500; r = await okOp('feedSync', { id: fid }); assert.equal(r.results[0].ok, false); assert.match(r.results[0].error, /answered 500/); assert.equal(coreA.one('SELECT COUNT(*) n FROM holds').n, 1, 'a failed fetch keeps what we had'); status = 200;
+  body = '<html>not a calendar</html>'; r = await okOp('feedSync', { id: fid }); assert.equal(r.results[0].ok, false); assert.equal(coreA.one('SELECT COUNT(*) n FROM holds').n, 1);
+  const list = (await get('/feeds')).feeds; assert.equal(list[0].lastError.length > 0, true); assert.equal(list[0].holds, 1);
+  body = cal([]); await site.cron(); assert.equal(coreA.one('SELECT COUNT(*) n FROM holds').n, 0, 'the 15-minute timer reads every feed too'); assert.equal((await gridOf(W, 1, 'NQ'))[0].avail, 1);
+  // a per-room calendar blocks that one room; an overlapping booking is shown as a conflict
+  const rid = (await okOp('feedSave', { name: 'Vrbo room 210', scope: 'room', room: '210', url: 'https://www.vrbo.com/icalendar/x.ics' })).id; assert.equal((await op('feedSave', { name: 'x', scope: 'room', room: '999', url: 'https://x.com/a.ics' })).status, 400);
+  const bk = await okOp('resSave', { last: 'Early', arrive: addDays(W, 20), depart: addDays(W, 22), type: 'NQ', room: '210' });
+  body = cal([['vrbo-1', addDays(W, 21), addDays(W, 24)]]); await okOp('feedSync', { id: rid }); const cf = (await get('/conflicts')).holds; assert.equal(cf.length, 1); assert.deepEqual([cf[0].feed, cf[0].room, cf[0].nights], ['Vrbo room 210', '210', [addDays(W, 21)]]); assert.equal(cf[0].reservations[0].conf, bk.conf);
+  assert.match(coreA.roomProblem(coreA.cfg(), '210', addDays(W, 22), addDays(W, 23)), /held by a booking site calendar/);
+  await okOp('feedDelete', { id: rid }); assert.equal((await get('/conflicts')).holds.length, 0); assert.equal(coreA.one('SELECT COUNT(*) n FROM holds').n, 0); await okOp('cancel', { id: bk.id }); await okOp('feedDelete', { id: fid });
+  assert.ok((await get('/chlog?channel=ical')).rows.length >= 5); site.fetchFn = async () => { throw new Error('no network in tests'); }; });
+
+/* ---------- channels: Booking.com, Expedia and Agoda adapters (sample messages written from the channels' public documentation), the change queue, and the test channel ---------- */
+const QD = addDays(X, 200), qrows = () => coreA.rows('SELECT channel, type, start, end FROM chq ORDER BY id').map(r => ({ ...r }));
+const SAMPLE_BOOKING = (status, a = QD, b = addDays(QD, 2), id = '4705950059', room = '1296364403') => `<?xml version="1.0" encoding="UTF-8"?>
+<OTA_HotelResNotifRQ xmlns="http://www.opentravel.org/OTA/2003/05" Target="Production" Version="2.001">
+  <HotelReservations>
+    <HotelReservation CreateDateTime="2026-11-20T10:33:37" ResStatus="${status}">
+      <RoomStays>
+        <RoomStay IndexNumber="460">
+          <RoomTypes><RoomType RoomTypeCode="${room}"/></RoomTypes>
+          <RatePlans><RatePlan RatePlanCode="49111777"><Commission><CommissionPayableAmount Amount="3000" DecimalPlaces="2" CurrencyCode="USD"/></Commission></RatePlan></RatePlans>
+          <RoomRates>
+            <RoomRate EffectiveDate="${a}" RatePlanCode="49111777"><Rates><Rate><Total AmountBeforeTax="10000" DecimalPlaces="2" CurrencyCode="USD"/></Rate></Rates></RoomRate>
+            <RoomRate EffectiveDate="${addDays(a, 1)}" RatePlanCode="49111777"><Rates><Rate><Total AmountBeforeTax="10000" DecimalPlaces="2" CurrencyCode="USD"/></Rate></Rates></RoomRate>
+          </RoomRates>
+          <GuestCounts><GuestCount Count="2" AgeQualifyingCode="10"/><GuestCount Count="1" AgeQualifyingCode="8"/></GuestCounts>
+          <TimeSpan Start="${a}" End="${b}"/>
+          <Total AmountBeforeTax="20000" CurrencyCode="USD" DecimalPlaces="2"/>
+          <ResGuestRPHs><ResGuestRPH RPH="1"/></ResGuestRPHs>
+        </RoomStay>
+      </RoomStays>
+      <ResGuests><ResGuest ResGuestRPH="1"><Profiles><ProfileInfo><Profile><Customer>
+        <PersonName><GivenName>Maria</GivenName><Surname>Lopez</Surname></PersonName><Telephone PhoneNumber="+1 502 555 0199"/><Email>maria@guest.example</Email>
+      </Customer></Profile></ProfileInfo></Profiles></ResGuest></ResGuests>
+      <ResGlobalInfo>
+        <Guarantee><GuaranteesAccepted><GuaranteeAccepted><PaymentCard CardCode="MC" CardNumber="5555555555554444" ExpireDate="1228"><CardHolderName>Booking.com</CardHolderName></PaymentCard></GuaranteeAccepted></GuaranteesAccepted></Guarantee>
+        <HotelReservationIDs><HotelReservationID ResID_Value="${id}" ResID_Date="2026-11-20T10:33:37"/></HotelReservationIDs>
+        <Comments><Comment><Text>Late arrival, please keep the room.</Text></Comment></Comments>
+      </ResGlobalInfo>
+    </HotelReservation>
+  </HotelReservations>
+</OTA_HotelResNotifRQ>`;
+const SAMPLE_EXPEDIA = (type, a = QD, b = addDays(QD, 2)) => `<?xml version="1.0" encoding="UTF-8"?>
+<BookingRetrievalRS xmlns="http://www.expediaconnect.com/EQC/BR/2014/01">
+  <Bookings>
+    <Booking id="987654321" type="${type}" createDateTime="2026-11-20T10:00:00Z" source="Expedia" status="confirmed">
+      <Hotel id="12345"/>
+      <RoomStay roomTypeID="2001" ratePlanID="3001">
+        <StayDate arrival="${a}" departure="${b}"/>
+        <GuestCount adult="2" child="0"/>
+        <PerDayRates currency="USD"><PerDayRate stayDate="${a}" baseRate="100.00"/><PerDayRate stayDate="${addDays(a, 1)}" baseRate="100.00"/></PerDayRates>
+        <Total amountOfTaxes="26.00" amountAfterTaxes="226.00" currency="USD"/>
+        <PaymentCard cardCode="VI" cardNumber="4111111111111111" expireDate="1228"/>
+      </RoomStay>
+      <PrimaryGuest><Name givenName="John" surname="Smith"/><Phone countryCode="1" cityAreaCode="502" number="5550123"/><Email emailAddress="john@guest.example"/></PrimaryGuest>
+      <SpecialRequest code="1">Quiet room please</SpecialRequest>
+    </Booking>
+  </Bookings>
+</BookingRetrievalRS>`;
+const SAMPLE_AGODA_LIST = '<result timestamp="1780000000"><properties count="1"><property id="1234"><bookings><booking booking_id="777001" booking_date="2026-11-20T10:00:00" last_action="2026-11-20T10:00:00" arrival="2026-12-20" departure="2026-12-22" status="ConfirmBooking" acknowledge="0"/></bookings></property></properties></result>';
+const SAMPLE_AGODA = (status, a = QD, b = addDays(QD, 2)) => `<result timestamp="1780000001"><bookings count="1" iataid="0"><booking property_id="1234" booking_id="777001" booking_date="2026-11-20T10:00:00" last_action="2026-11-20T10:00:00" arrival="${a}" departure="${b}" status="${status}" acknowledge="0" room_id="55" room_type="Deluxe" room_count="1" adults="2" children="0" extrabeds="0" rateplan_id="66" rateplan_name="Standard">
+  <customer first_name="Aiko" last_name="Tanaka" email="aiko@guest.example" phone="+81 3 5550 0100" nationality="JP"/>
+  <requests><request request_name="NonSmoke"/></requests>
+  <payment card_type="Visa" card_number="4000056655665556" card_is_vcc="true"/>
+  <prices currency="USD" sell_inclusive_amt="230.00" net_inclusive_amt="200.00" tax_amt="0" paymentmodel="1"><price date="${a}" sell_inclusive_amt="115.00" type="Room"/><price date="${addDays(a, 1)}" sell_inclusive_amt="115.00" type="Room"/></prices>
+</booking></bookings></result>`;
+const transport = (...replies) => ({ sent: [], async send(m) { this.sent.push(m); return replies.length ? replies.shift() : { status: 200, text: '' }; } });
+const dumpAll = () => JSON.stringify(['res', 'lines', 'log', 'chlog', 'kv', 'breq', 'feeds'].map(tb => site.hotels.get(hotelA).db.prepare('SELECT * FROM ' + tb).all()));
+
+await t('message builders: Booking.com, Expedia and Agoda turn our ARI into their own XML; sign-in details are masked and the XML is well formed', async () => {
+  const ch = { ids: { hotelId: '8011855' }, map: { rooms: [], plans: [] }, currency: 'USD' }, ctx = { cfg: ch, now: Date.UTC(2026, 10, 28, 12, 0, 0) };
+  const chg = [{ type: 'NK', chRoom: '1296364403', plan: 'BAR', chRate: '49111777', from: '2026-12-20', to: '2026-12-26', avail: 3, rate: 10000, minstay: 2, maxstay: 14, cta: true, ctd: false, stop: false, currency: 'USD' }, { type: 'NK', chRoom: '1296364403', plan: 'BAR', chRate: '49111777', from: '2026-12-27', to: '2027-01-03', avail: 0, rate: 9000, minstay: 0, maxstay: 0, cta: false, ctd: false, stop: true, currency: 'USD' }];
+  const b = CH.ADAPTERS.booking.buildAri(ctx, chg); assert.deepEqual(b.map(m => m.kind), ['availability', 'rates']); for (const m of b) { XML.parseXml(m.body); assert.equal(m.method, 'POST'); assert.match(m.url, /^https:\/\/supply-xml\.booking\.com\/hotels\/ota\/OTA_Hotel/); }
+  assert.match(b[0].body, /<OTA_HotelAvailNotifRQ/); assert.match(b[0].body, /BookingLimit="3"[\s\S]*?Start="2026-12-20" End="2026-12-26" InvTypeCode="1296364403"/); assert.match(b[0].body, /SetMinLOS/); assert.match(b[0].body, /Time="2" MinMaxMessageType="SetMinLOS"/); assert.match(b[0].body, /Status="Close" Restriction="Arrival"/); assert.match(b[0].body, /BookingLimit="0"[\s\S]*?Start="2026-12-27" End="2026-12-31"/, 'cut at the end of the month: one month per message'); assert.match(b[0].body, /Start="2027-01-01" End="2027-01-03"/);
+  assert.match(b[1].body, /<OTA_HotelRateAmountNotifRQ/); assert.match(b[1].body, /RatePlanCode="49111777" InvTypeCode="1296364403"/); assert.match(b[1].body, /AmountBeforeTax="10000" DecimalPlaces="2"/); assert.match(b[1].body, /AmountBeforeTax="0"/, 'a closed night is sent as 0'); assert.match(b[1].headers.Authorization, /Basic/); assert.equal(CH.ADAPTERS.booking.mask(ctx, b[1]).headers.Authorization, 'Basic ***');
+  const e = CH.ADAPTERS.expedia.buildAri({ ...ctx, cfg: { ...ch, ids: { hotelId: '12345' } } }, chg.map(x => ({ ...x, chRoom: '2001', chRate: '3001' }))); assert.equal(e.length, 1); XML.parseXml(e[0].body); assert.equal(e[0].url, 'https://services.expediapartnercentral.com/eqc/ar');
+  assert.match(e[0].body, /<AvailRateUpdateRQ xmlns="http:\/\/www\.expediaconnect\.com\/EQC\/AR\/2011\/06">/); assert.match(e[0].body, /<Hotel id="12345"\/>/); assert.match(e[0].body, /<DateRange from="2026-12-20" to="2026-12-26"\/>/); assert.match(e[0].body, /<RoomType id="2001" closed="false">/); assert.match(e[0].body, /totalInventoryAvailable="3"/); assert.match(e[0].body, /<RatePlan id="3001" closed="false">/); assert.match(e[0].body, /<PerDay rate="100.00"\/>/); assert.match(e[0].body, /minLOS="2" maxLOS="14" closedToArrival="true" closedToDeparture="false"/); assert.match(e[0].body, /<RoomType id="2001" closed="true">/);
+  assert.equal(CH.ADAPTERS.expedia.mask(ctx, e[0]).body.includes('password="{password}"'), false);
+  const a = CH.ADAPTERS.agoda.buildAri({ ...ctx, cfg: { ...ch, ids: { hotelId: '1234' } } }, chg.map(x => ({ ...x, chRoom: '55', chRate: '66' }))); assert.equal(a.length, 1); XML.parseXml(a[0].body); assert.match(a[0].body, /<request timestamp="\d+" type="10">/); assert.match(a[0].body, /<criteria property_id="1234">/); assert.match(a[0].body, /<update room_id="55">\s*<date_range from="2026-12-20" to="2026-12-26"\/>\s*<allotment>3<\/allotment>/); assert.match(a[0].body, /<update room_id="55" rateplan_id="66">/); assert.match(a[0].body, /<normal default="100\.0"\/>/); assert.match(a[0].body, /<los>\s*<min>2<\/min>\s*<max>14<\/max>/); assert.match(a[0].body, /<cta>true<\/cta>/);
+  assert.match(CH.ADAPTERS.agoda.mask(ctx, a[0]).url, /apiKey=\*\*\*/); assert.match(a[0].url, /supply\.agoda\.com\/api\?apiKey=/);
+  assert.equal(CH.ADAPTERS.booking.buildAri(ctx, []).length, 0); });
+
+await t('reservation parsers: Booking.com, Expedia and Agoda messages become our reservations (source, their number, commission, card type and last 4 only)', async () => {
+  const ctx = { cfg: { ids: {}, commissionPct: 15 }, now: Date.now() };
+  let [bk] = CH.ADAPTERS.booking.parseReservations(SAMPLE_BOOKING('Book'), ctx); assert.deepEqual([bk.channel, bk.otaId, bk.status, bk.arrive, bk.depart, bk.chRoom, bk.chRate, bk.adults, bk.children, bk.total, bk.currency], ['booking', '4705950059', 'new', QD, addDays(QD, 2), '1296364403', '49111777', 2, 1, 20000, 'USD']);
+  assert.deepEqual([bk.guest.first, bk.guest.last, bk.guest.email, bk.guest.phone], ['Maria', 'Lopez', 'maria@guest.example', '+1 502 555 0199']); assert.deepEqual(bk.commission, { amount: 3000 }); assert.deepEqual(bk.vcc, { type: 'MC', last4: '4444' }); assert.equal(bk.payModel, 'ota'); assert.match(bk.remarks, /Late arrival/); assert.equal(JSON.stringify(bk).includes('5555555555554444'), false, 'the card number is never kept');
+  assert.equal(CH.ADAPTERS.booking.parseReservations(SAMPLE_BOOKING('Cancel'), ctx)[0].status, 'cancel'); assert.equal(CH.ADAPTERS.booking.parseReservations(SAMPLE_BOOKING('Modify'), ctx)[0].status, 'modify');
+  const ack = CH.ADAPTERS.booking.buildAck(ctx, [bk]); XML.parseXml(ack.body); assert.match(ack.body, /ResID_Value="4705950059"/); assert.equal(ack.method, 'POST');
+  const [ex] = CH.ADAPTERS.expedia.parseReservations(SAMPLE_EXPEDIA('Book'), ctx); assert.deepEqual([ex.channel, ex.otaId, ex.status, ex.arrive, ex.depart, ex.chRoom, ex.chRate, ex.adults, ex.children, ex.total], ['expedia', '987654321', 'new', QD, addDays(QD, 2), '2001', '3001', 2, 0, 22600]);
+  assert.deepEqual([ex.guest.first, ex.guest.last, ex.guest.email, ex.guest.phone], ['John', 'Smith', 'john@guest.example', '1 502 5550123']); assert.deepEqual(ex.commission, { pct: 15, amount: 3000 }, '15% of the 200.00 room rate'); assert.deepEqual(ex.vcc, { type: 'VI', last4: '1111' }); assert.equal(JSON.stringify(ex).includes('4111111111111111'), false); assert.match(ex.remarks, /Quiet room/);
+  assert.equal(CH.ADAPTERS.expedia.parseReservations(SAMPLE_EXPEDIA('Cancel'), ctx)[0].status, 'cancel'); const eAck = CH.ADAPTERS.expedia.buildAck(ctx, [ex], { confs: { 987654321: '10555' } }); XML.parseXml(eAck.body); assert.match(eAck.body, /bookingID="987654321" bookingType="Book" confirmNumber="10555"/); assert.equal(eAck.url, 'https://services.expediapartnercentral.com/eqc/bc');
+  const [ag] = CH.ADAPTERS.agoda.parseReservations(SAMPLE_AGODA('ConfirmBooking'), ctx); assert.deepEqual([ag.channel, ag.otaId, ag.status, ag.arrive, ag.depart, ag.chRoom, ag.chRate, ag.adults, ag.total, ag.payModel], ['agoda', '777001', 'new', QD, addDays(QD, 2), '55', '66', 2, 23000, 'ota']);
+  assert.deepEqual(ag.commission, { amount: 3000 }, 'sell minus net'); assert.deepEqual([ag.guest.first, ag.guest.last, ag.guest.email], ['Aiko', 'Tanaka', 'aiko@guest.example']); assert.deepEqual(ag.vcc, { type: 'Visa', last4: '5556' }); assert.equal(JSON.stringify(ag).includes('4000056655665556'), false); assert.equal(CH.ADAPTERS.agoda.parseReservations(SAMPLE_AGODA('CancelBooking'), ctx)[0].status, 'cancel');
+  assert.match(CH.ADAPTERS.agoda.buildPull(ctx).body, /type="3"/); assert.match(CH.ADAPTERS.agoda.buildDetail(ctx, ['1', '2']).body, /<booking id="1"\/>\s*<booking id="2"\/>/);
+  assert.throws(() => CH.ADAPTERS.booking.parseReservations('<a><b></a>', ctx)); assert.throws(() => XML.parseXml('<!DOCTYPE x [<!ENTITY a "b">]><x/>'), /DOCTYPE/); assert.deepEqual(CH.ADAPTERS.booking.parseReservations('<OTA_HotelResNotifRQ/>', ctx), []); });
+
+await t('channel settings: IDs and mapping are checked, passwords are kept on the server and never shown again', async () => {
+  const good = { id: 'booking', ids: { hotelId: '8011855', username: 'hd-user' }, secrets: { password: 's3cr3t-Pw-123' }, map: { rooms: [{ type: 'NK', room: '1296364403' }], plans: [{ plan: 'BAR', rate: '49111777' }] }, markup: 5, commissionPct: 15, currency: 'usd' };
+  for (const bad of [{ id: 'nope' }, { id: 'booking', map: { rooms: [{ type: 'ZZ', room: '1' }] } }, { id: 'booking', map: { rooms: [{ type: 'NK', room: '' }] } }, { id: 'booking', map: { rooms: [{ type: 'NK', room: '1' }, { type: 'NK', room: '2' }] } }, { id: 'booking', map: { plans: [{ plan: 'ZZZ', rate: '1' }] } }, { id: 'booking', markup: 500 }, { id: 'booking', commissionPct: 80 }, { id: 'booking', currency: 'dollars' }, { id: 'booking', enabled: true }]) assert.equal((await op('chSave', bad)).status, 400, JSON.stringify(bad));
+  assert.equal((await op('chSave', good, { cookie: desk })).status, 403); const r = await okOp('chSave', good); assert.equal(r.channel.currency, 'USD'); assert.equal(r.channel.status, 'not connected'); assert.equal(r.channel.approved, false); assert.equal(r.channel.fields.find(f => f.key === 'password').has, true);
+  for (const dump of [JSON.stringify(await get('/state')), JSON.stringify(await get('/sell')), JSON.stringify(r)]) assert.equal(dump.includes('s3cr3t-Pw-123'), false, 'the password never comes back to a screen');
+  const sel = (await get('/sell')).channels; assert.deepEqual(sel.map(c => c.id), ['booking', 'expedia', 'agoda']); assert.ok(sel.every(c => c.status === 'not connected')); assert.match(sel[0].partner, /Booking\.com connectivity partner approval/);
+  await okOp('chSave', { id: 'booking', ids: { hotelId: '8011855', username: 'hd-user' } }); assert.equal(coreA.kv('chsecrets', {}).booking.password, 's3cr3t-Pw-123', 'leaving the password box empty keeps the old one');
+  await okOp('chSave', { id: 'expedia', ids: { hotelId: '12345', username: 'eqc-user' }, secrets: { password: 'eqc-pass' }, map: { rooms: [{ type: 'NQQ', room: '2001' }], plans: [{ plan: 'BAR', rate: '3001' }] }, commissionPct: 15 });
+  await okOp('chSave', { id: 'agoda', ids: { hotelId: '1234' }, secrets: { apiKey: 'agoda-key-xyz' }, map: { rooms: [{ type: 'SNQQ', room: '55' }], plans: [{ plan: 'BAR', rate: '66' }] } }); });
+
+await t('the change queue: bookings, cancellations, blocks and rate changes queue the nights for each channel that is on; "Preview" shows the message without sending', async () => {
+  await okOp('chSave', { id: 'booking', enabled: true }); assert.equal((await op('chSave', { id: 'agoda', enabled: true, map: { rooms: [] } })).status, 400, 'a channel with no mapped room cannot be turned on');
+  assert.equal(CH.chStatus(coreA.cfg(), CH.chOf(coreA.cfg(), 'booking')), 'not connected'); assert.ok(qrows().some(r => r.channel === 'booking' && r.type === 'NK'), 'turning it on queues the next year');
+  await okOp('chClear', { id: 'booking' }); assert.equal(qrows().length, 0);
+  const bk = await okOp('resSave', { last: 'Queued', arrive: QD, depart: addDays(QD, 3), type: 'NK' }); assert.deepEqual(qrows(), [{ channel: 'booking', type: 'NK', start: QD, end: addDays(QD, 2) }]);
+  await okOp('resSave', { last: 'Other type', arrive: QD, depart: addDays(QD, 1), type: 'NQQ' }); assert.equal(qrows().length, 1, 'NQQ is not mapped to Booking.com, so nothing is queued for it');
+  await okOp('cancel', { id: bk.id }); assert.deepEqual(qrows(), [{ channel: 'booking', type: 'NK', start: QD, end: addDays(QD, 2) }], 'a cancel queues the same nights, merged');
+  await okOp('ariBulk', { from: addDays(QD, 10), to: addDays(QD, 12), types: ['NK'], days: [], set: { rate: { mode: 'set', value: 12345 }, minstay: 2 } }); assert.deepEqual(qrows().map(r => [r.start, r.end]), [[QD, addDays(QD, 2)], [addDays(QD, 10), addDays(QD, 12)]]);
+  await okOp('blockAdd', { room: '102', start: addDays(QD, 12), end: addDays(QD, 14), reason: 'AC' }); assert.deepEqual(qrows().map(r => [r.start, r.end]), [[QD, addDays(QD, 2)], [addDays(QD, 10), addDays(QD, 14)]], 'a block next to queued nights joins them'); const blk = (await get('/state')).blocks.find(b => b.room === '102' && b.reason === 'AC');
+  await okOp('blockRemove', { id: blk.id }); await okOp('configSave', { config: { rateRules: [{ name: 'Fri', from: addDays(QD, 30), to: addDays(QD, 30), type: 'NK', rate: 11111 }] } }); assert.ok(qrows().some(r => r.start <= addDays(QD, 30) && r.end >= addDays(QD, 30)), 'a rate rule queues its nights'); await okOp('configSave', { config: { rateRules: [] } });
+  const pv = (await okOp('chPreview', { id: 'booking', type: 'NK', from: addDays(QD, 10), to: addDays(QD, 12) })); assert.equal(pv.canSend, false); assert.match(pv.note, /Real sending is turned off\. Booking\.com must first give us Booking\.com connectivity partner approval/); assert.deepEqual(pv.messages.map(m => m.kind), ['availability', 'rates']);
+  const rates = pv.messages[1].body; assert.match(rates, /AmountBeforeTax="12962"/, '123.45 plus the 5% channel markup'); assert.match(pv.messages[0].body, /Time="2" MinMaxMessageType="SetMinLOS"/); assert.equal(pv.messages[0].headers.Authorization, 'Basic ***'); assert.equal(JSON.stringify(pv).includes('s3cr3t-Pw-123'), false); XML.parseXml(pv.messages[0].body);
+  const queued = await okOp('chPreview', { id: 'booking' }); assert.ok(queued.ranges >= 1 && queued.messages.length >= 1, 'with no dates it previews what is waiting'); assert.equal((await op('chPreview', { id: 'booking' }, { cookie: desk })).status, 403);
+  const sync = await okOp('chSync', { id: 'booking' }); assert.equal(sync.push.sent, false); assert.match(sync.push.reason, /Real sending is turned off/); assert.equal(sync.pull.pulled, false); assert.ok(qrows().length >= 1, 'nothing was sent, so the queue is kept');
+  assert.equal((await CH.pushAri(coreA, coreA.cfg(), 'booking', transport())).sent, false, 'even with a transport, an unapproved channel never sends'); assert.equal((await CH.pullReservations(coreA, coreA.cfg(), 'booking', transport())).pulled, false);
+  assert.ok((await get('/chlog?channel=booking')).rows.some(r => !r.ok && /Real sending is turned off/.test(r.msg))); await okOp('chClear', { id: 'booking' }); });
+
+await t('"test a message from the channel": a sample message is read and shown without touching the books', async () => {
+  const before = (await get('/state')).res.length; const r = await okOp('chParse', { id: 'booking', text: SAMPLE_BOOKING('Book') }); assert.equal(r.reservations[0].mapped, true); assert.equal(r.reservations[0].vcc.last4, '4444'); assert.equal(JSON.stringify(r).includes('5555555555554444'), false); assert.equal((await get('/state')).res.length, before);
+  assert.equal((await op('chParse', { id: 'booking', text: '<broken' })).status, 400); });
+
+await t('pulling bookings (with a pretend connection): Booking.com, Expedia and Agoda bookings land as reservations, once, and are acknowledged; changes and cancels follow', async () => {
+  for (const id of ['booking', 'expedia', 'agoda']) CH.ADAPTERS[id].approved = true;   // only inside this test, and only with a pretend transport: nothing real is called
+  try {
+    const cfgOf = () => coreA.cfg(), find = conf => coreA.rows('SELECT data FROM res').map(x => JSON.parse(x.data)).filter(r => r.otaRes === conf);
+    const ME = { username: 'Booking.com' };
+    let tr = transport({ status: 200, text: SAMPLE_BOOKING('Book') }), r = await CH.pullReservations(coreA, cfgOf(), 'booking', tr, ME); assert.deepEqual([r.pulled, r.imported, r.problems.length], [true, 1, 0]); assert.deepEqual(tr.sent.map(m => m.kind), ['pull', 'ack']); assert.match(tr.sent[1].body, /ResID_Value="4705950059"/);
+    let [res] = find('4705950059'); assert.deepEqual([res.source, res.channel, res.type, res.arrive, res.depart, res.status, res.rate, res.adults, res.children, res.last, res.first], ['Booking.com', 'booking', 'NK', QD, addDays(QD, 2), 'reserved', 10000, 2, 1, 'Lopez', 'Maria']);
+    assert.deepEqual([res.commission.amount, res.commission.who, res.vcc, res.payModel, res.otaTotal, res.cardLast4, res.cardType], [3000, 'Booking.com', { type: 'MC', last4: '4444' }, 'ota', 20000, '4444', 'MC']); assert.match(res.notes, /Late arrival/); assert.equal(res.guarantee, 'Prepaid by Booking.com');
+    tr = transport({ status: 200, text: SAMPLE_BOOKING('Book') }); r = await CH.pullReservations(coreA, cfgOf(), 'booking', tr, ME); assert.equal(find('4705950059').length, 1, 'the same booking again is not booked twice');
+    tr = transport({ status: 200, text: SAMPLE_BOOKING('Modify', addDays(QD, 1), addDays(QD, 4)) }); await CH.pullReservations(coreA, cfgOf(), 'booking', tr, ME); [res] = find('4705950059'); assert.deepEqual([res.arrive, res.depart], [addDays(QD, 1), addDays(QD, 4)]);
+    tr = transport({ status: 200, text: SAMPLE_BOOKING('Cancel') }); await CH.pullReservations(coreA, cfgOf(), 'booking', tr, ME); [res] = find('4705950059'); assert.equal(res.status, 'cancelled'); assert.equal((await folio(res.id)).balance, 0, 'a channel cancel posts no fee here');
+    tr = transport({ status: 200, text: SAMPLE_BOOKING('Book', QD, addDays(QD, 2), '555', '9999') }); r = await CH.pullReservations(coreA, cfgOf(), 'booking', tr, ME); assert.equal(r.imported, 0); assert.match(r.problems[0].error, /room ID 9999 is not mapped/); assert.equal(tr.sent.length, 1, 'a booking we could not read is not acknowledged'); assert.equal(find('555').length, 0);
+    assert.ok((await get('/chlog?channel=booking')).rows.some(x => !x.ok && /555/.test(x.msg)));
+    tr = transport({ status: 200, text: SAMPLE_EXPEDIA('Book') }); r = await CH.pullReservations(coreA, cfgOf(), 'expedia', tr, { username: 'Expedia' }); assert.equal(r.imported, 1); assert.match(tr.sent[1].body, /bookingID="987654321" bookingType="Book" confirmNumber="\d+"/);
+    [res] = find('987654321'); assert.deepEqual([res.source, res.type, res.rate, res.commission.amount, res.commission.pct, res.vcc.last4], ['Expedia', 'NQQ', 11300, 3000, 15, '1111']);
+    tr = transport({ status: 200, text: SAMPLE_AGODA_LIST }, { status: 200, text: SAMPLE_AGODA('ConfirmBooking') }); r = await CH.pullReservations(coreA, cfgOf(), 'agoda', tr, { username: 'Agoda' }); assert.equal(r.imported, 1); assert.deepEqual(tr.sent.map(m => m.kind), ['pull', 'detail', 'ack']); assert.match(tr.sent[1].body, /<booking id="777001"\/>/);
+    [res] = find('777001'); assert.deepEqual([res.source, res.type, res.rate, res.commission.amount, res.vcc.last4, res.payModel], ['Agoda', 'SNQQ', 11500, 3000, '5556', 'ota']);
+    const dump = dumpAll(); for (const card of ['5555555555554444', '4111111111111111', '4000056655665556']) assert.equal(dump.includes(card), false, 'no full card number anywhere in the hotel\'s data');
+    const rep = await get('/chbookings?from=' + QD + '&to=' + addDays(QD, 5)); assert.ok(rep.rows.some(x => x.source === 'Expedia' && x.commission === 3000)); const eb = rep.by.find(x => x.source === 'Expedia'); assert.deepEqual([eb.count, eb.commission], [1, 3000]);
+    for (const k of ['expedia', 'agoda']) for (const x of find(k === 'expedia' ? '987654321' : '777001')) await okOp('cancel', { id: x.id });
+    const hl = (await get('/state')).res.find(x => x.id === res.id); assert.equal(hl.status, 'cancelled'); assert.ok((await get('/chlog')).rows.some(x => x.kind === 'ack' && x.ok));
+  } finally { for (const id of ['booking', 'expedia', 'agoda']) CH.ADAPTERS[id].approved = false; } });
+
+await t('the test channel: pushes the queued nights as JSON, pulls bookings, and an unmapped room is reported, not booked', async () => {
+  CH.registerAdapter(CH.TEST_ADAPTER); await okOp('chSave', { id: 'test', ids: { hotelId: 'T1' }, map: { rooms: [{ type: 'NQQ', room: 'TQ' }], plans: [{ plan: 'BAR', rate: 'TR' }] }, enabled: true });
+  assert.ok(qrows().some(r => r.channel === 'test')); await okOp('chClear', { id: 'test' }); await okOp('resSave', { last: 'Pushy', arrive: QD, depart: addDays(QD, 2), type: 'NQQ' });
+  const tr = transport(); let r = await CH.pushAri(coreA, coreA.cfg(), 'test', tr); assert.deepEqual([r.sent, r.messages], [true, 1]); const msg = JSON.parse(tr.sent[0].body); assert.equal(msg.hotel, 'T1'); const c0 = msg.changes[0]; assert.deepEqual([c0.chRoom, c0.chRate, c0.from], ['TQ', 'TR', QD]); assert.ok(msg.changes.some(x => x.to === addDays(QD, 1)), 'covers both nights'); assert.equal(qrows().filter(x => x.channel === 'test').length, 0, 'a sent queue is emptied');
+  assert.equal((await CH.pushAri(coreA, coreA.cfg(), 'test', tr)).messages, 0, 'nothing waiting, nothing sent'); const fail = { async send() { return { status: 500, text: '' }; } }; await okOp('resSave', { last: 'Again', arrive: QD, depart: addDays(QD, 1), type: 'NQQ' }); r = await CH.pushAri(coreA, coreA.cfg(), 'test', fail); assert.equal(r.sent, false); assert.equal(qrows().filter(x => x.channel === 'test').length, 1, 'a failed send keeps the queue');
+  const pull = transport({ status: 200, text: JSON.stringify({ reservations: [{ otaId: 'T-1', status: 'new', arrive: QD, depart: addDays(QD, 2), chRoom: 'TQ', adults: 2, guest: { first: 'Tess', last: 'Tester', email: 't@x.com' }, total: 17000, commission: { amount: 1700 }, vcc: { type: 'VI', last4: '4242' }, payModel: 'ota' }, { otaId: 'T-2', status: 'new', arrive: QD, depart: addDays(QD, 2), chRoom: 'NOPE', guest: { last: 'Lost' }, total: 100 }] }) });
+  r = await CH.pullReservations(coreA, coreA.cfg(), 'test', pull, { username: 'Test channel' }); assert.deepEqual([r.imported, r.problems.length], [1, 1]); assert.match(r.problems[0].error, /not mapped/); const row = coreA.rows('SELECT data FROM res').map(x => JSON.parse(x.data)).find(x => x.otaRes === 'T-1'); assert.deepEqual([row.source, row.channel, row.rate, row.commission.amount, row.vcc.last4], ['Test channel', 'test', 8500, 1700, '4242']);
+  assert.match(pull.sent[1].body, /T-1/); assert.equal(pull.sent[1].body.includes('T-2'), false, 'only the booking we took is acknowledged'); await okOp('chSave', { id: 'test', enabled: false }); });
+
+await t('channel allotment: a cap per channel limits what that channel is shown; the same booking counts against it', async () => {
+  const A = addDays(QD, 40); await okOp('ariBulk', { from: A, to: A, types: ['NK'], days: [], allot: { channel: 'booking', cap: 1 } }); assert.equal((await gridOf(A, 1, 'NK'))[0].allot.booking, 1);
+  const cx = ARI.ctxFor(coreA, coreA.cfg(), A, addDays(A, 1)), c = coreA.cfg(); assert.equal(ARI.availAt(coreA, c, cx, 'NK', A, 'booking'), 1); assert.ok(ARI.availAt(coreA, c, cx, 'NK', A, '') > 5, 'the hotel itself still has all its rooms');
+  const ch = await okOp('resSave', { last: 'Cap', arrive: A, depart: addDays(A, 1), type: 'NK' }); const x = coreA.getRes(ch.id); x.channel = 'booking'; coreA.putRes(x);
+  const cx2 = ARI.ctxFor(coreA, c, A, addDays(A, 1)); assert.equal(ARI.availAt(coreA, c, cx2, 'NK', A, 'booking'), 0); assert.equal(ARI.availAt(coreA, c, cx2, 'NK', A, 'expedia'), ARI.availAt(coreA, c, cx2, 'NK', A, ''), 'no cap for Expedia on that night');
+  await okOp('cancel', { id: ch.id }); await okOp('ariBulk', { from: A, to: A, types: ['NK'], days: [], allot: { channel: 'booking', cap: 'clear' } }); await okOp('chSave', { id: 'booking', enabled: false }); await okOp('chClear', { id: 'booking' }); });
+
+/* ---------- the booking engine: book, mail, bots, guest cancel and fees, requests, promo, agents, day use ---------- */
+const GB = { first: 'Gina', last: 'Webb', email: 'gina@guest.example', phone: '502-555-0188', arrivalTime: '' };
+const bookBody = (o = {}) => ({ type: 'NK', plan: 'BAR', arrive: addDays(X, 300), depart: addDays(X, 302), adults: 2, children: 0, rooms: 1, guest: { ...GB }, agree: true, ...o });
+const resByConf = conf => coreA.rows('SELECT data FROM res').map(x => JSON.parse(x.data)).find(r => r.conf === conf);
+const mailsTo = to => site.mails.filter(m => m.to === to);
+
+await t('book online (instant): a normal reservation with source Website, a confirmation e-mail, the price kept, nothing charged', async () => {
+  await sellSave({ online: { enabled: true, mode: 'instant' } }); const A = addDays(X, 300), B = addDays(X, 302); const q = await search(A, B); const o = optOf(q, 'NK');
+  assert.equal(o.ok, true); assert.equal(o.nightCount, 2); assert.equal(o.total, o.room + o.tax); const n0 = site.mails.length;
+  assert.equal((await pubPost('/api/book', bookBody({ agree: false }), { ip: '9.0.0.1' })).status, 400, 'the policy box is needed'); assert.equal((await pubPost('/api/book', bookBody({ guest: { ...GB, email: 'bad' } }), { ip: '9.0.0.1' })).status, 400); assert.equal((await pubPost('/api/book', bookBody({ guest: { ...GB, phone: '12' } }), { ip: '9.0.0.1' })).status, 400);
+  const r = await pubPost('/api/book', bookBody(), { ip: '9.0.0.2' }); assert.equal(r.status, 200); assert.equal(r.json.pending, false); assert.equal(r.json.total, o.total); const conf = r.json.confs[0], res = resByConf(conf);
+  assert.deepEqual([res.source, res.status, res.guarantee, res.last, res.type, res.arrive, res.depart, res.channel], ['Website', 'reserved', 'Pay at hotel', 'Webb', 'NK', A, B, 'web']); assert.equal(res.lock.total, o.total, 'the price shown is the price kept'); assert.ok(res.policyAccepted.at);
+  assert.equal(JSON.stringify(res).includes('card'), false, 'no card details at all'); assert.equal(mailsTo('gina@guest.example').length, 1); const m = mailsTo('gina@guest.example')[0]; assert.match(m.text, new RegExp('Confirmation number: ' + conf)); assert.match(m.text, /Payment: at the hotel/); assert.match(m.text, /\?m=[a-f0-9]{24}/); assert.ok(mailsTo('front@alpha.com').length >= 1, 'the hotel is told too');
+  await okOp('configSave', { config: { rateRules: [{ name: 'Surge', from: A, to: A, type: 'NK', rate: o.nights[0].rate + 5000 }] } }); assert.equal(coreA.nightRate(resByConf(conf), A), o.nights[0].rate, 'a later price change does not touch a booked guest'); await okOp('configSave', { config: { rateRules: [] } });
+  assert.ok((await get('/state')).res.some(x => x.conf === conf && x.source === 'Website')); const mv = (await pubGet('/api/manage?token=' + r.json.token)).json; assert.equal(mv.rows[0].canCancel, true); assert.equal(mv.rows[0].fee, 0); assert.equal(mv.rows[0].total, o.total); assert.equal((await pubGet('/api/manage?token=' + 'a'.repeat(24))).status, 404); assert.equal((await pubGet('/api/manage?token=x')).status, 404);
+  const c = await pubPost('/api/cancel', { token: r.json.token }, { ip: '9.0.0.3' }); assert.equal(c.status, 200); assert.equal(c.json.fee, 0); assert.equal(resByConf(conf).status, 'cancelled'); assert.match(mailsTo('gina@guest.example').at(-1).subject, /cancelled/); assert.equal((await pubPost('/api/cancel', { token: r.json.token }, { ip: '9.0.0.3' })).status, 409, 'nothing left to cancel'); });
+
+await t('robots: a filled hidden box is ignored, a too-quick form is stopped, and the 9th booking from one connection is refused', async () => {
+  const n0 = coreA.rows('SELECT id FROM res').length; const h = await pubPost('/api/book', bookBody({ website: 'http://spam.example' }), { ip: '9.1.0.1' }); assert.equal(h.status, 200); assert.equal(coreA.rows('SELECT id FROM res').length, n0, 'pretends to work, books nothing');
+  assert.equal((await pubPost('/api/book', bookBody({ t0: Date.now() - 200 }), { ip: '9.1.0.2' })).status, 429); const slow = await pubPost('/api/book', bookBody({ t0: Date.now() - 5000, arrive: addDays(X, 310), depart: addDays(X, 311) }), { ip: '9.1.0.3' }); assert.equal(slow.status, 200);
+  let last; for (let i = 0; i < 9; i++) last = await pubPost('/api/book', bookBody({ agree: false }), { ip: '9.1.0.9' }); assert.equal(last.status, 429, 'tries are counted per connection'); assert.equal((await pubPost('/api/book', bookBody({ agree: false }), { ip: '9.1.0.10' })).status, 400, 'another connection is not affected'); });
+
+await t('cancelling inside the free window: the fee is shown first, posted to the folio, and a non-refundable rate keeps the whole stay', async () => {
+  const today = (await st()).config.bdate, clock0 = coreA.clock; coreA.clock = () => Date.parse(today + 'T16:00:00Z'); try { await okOp('configSave', { config: { policies: { cancelHours: 24, cancelFeeType: 'night', noShowFeeType: 'pct', noShowFeeValue: 100 } } });
+  const q = await search(today, addDays(today, 2)); const type = q.results.find(r => r.available).type, o = optOf(q, type); const r = await pubPost('/api/book', bookBody({ type, arrive: today, depart: addDays(today, 2), guest: { ...GB, email: 'fee@guest.example' } }), { ip: '9.2.0.1' }); assert.equal(r.status, 200, JSON.stringify(r.json));
+  const res = resByConf(r.json.confs[0]); const mv = (await pubGet('/api/manage?token=' + r.json.token)).json; assert.equal(mv.rows[0].fee, o.nights[0].rate, 'the first night'); assert.match(mv.policies.join(' '), /cancellation inside that time is charged the first night/);
+  const c = await pubPost('/api/cancel', { token: r.json.token }, { ip: '9.2.0.2' }); assert.equal(c.json.fee, o.nights[0].rate); assert.match(mailsTo('fee@guest.example').at(-1).text, /cancellation fee of/); const f = await folio(res.id); assert.ok(f.lines.some(l => l.code === 'CXL' && l.amount === o.nights[0].rate)); assert.equal(f.balance > 0, true, 'owed at the hotel, nothing was charged to a card');
+  const w = await okOp('resSave', { last: 'Waive', arrive: today, depart: addDays(today, 1), type }); await okOp('cancel', { id: w.id, waiveFee: true }); assert.equal((await folio(w.id)).balance, 0, 'the manager can waive it');
+  const ns = await okOp('resSave', { last: 'Nope', arrive: today, depart: addDays(today, 2), type }); const nsr = await okOp('noShow', { id: ns.id }); assert.ok(nsr.fee > 0, 'a no show is charged per the policy'); assert.ok((await folio(ns.id)).lines.some(l => l.code === 'NS'));
+  await okOp('configSave', { config: { policies: { cancelFeeType: 'none', noShowFeeType: 'none' } } }); } finally { coreA.clock = clock0; } });
+
+await t('request to book: the guest asks, the hotel accepts or declines from the Booking Requests inbox, and the guest is e-mailed', async () => {
+  await sellSave({ online: { mode: 'request' } }); const A = addDays(X, 320), B = addDays(X, 322), n0 = coreA.rows('SELECT id FROM res').length;
+  const r = await pubPost('/api/book', bookBody({ arrive: A, depart: B, guest: { ...GB, email: 'ask@guest.example' } }), { ip: '9.3.0.1' }); assert.equal(r.json.pending, true); assert.equal(coreA.rows('SELECT id FROM res').length, n0, 'nothing is booked yet'); assert.match(mailsTo('ask@guest.example').at(-1).text, /not confirmed until you hear from us/);
+  let list = (await get('/breqs?status=pending')).rows; const mine = list.find(x => x.guest.email === 'ask@guest.example'); assert.ok(mine); assert.equal(mine.guest.email, 'ask@guest.example'); assert.equal(JSON.stringify(list).includes(r.json.token), false, 'the guest\'s private link is not shown on the desk list');
+  const ok1 = await okOp('breqAccept', { id: mine.id }); assert.equal(ok1.confs.length, 1); assert.equal(resByConf(ok1.confs[0]).source, 'Website'); assert.match(mailsTo('ask@guest.example').at(-1).text, /reservation is confirmed/); assert.equal((await op('breqAccept', { id: mine.id })).status, 409, 'answered once');
+  const r2 = await pubPost('/api/book', bookBody({ arrive: addDays(X, 330), depart: addDays(X, 331), guest: { ...GB, email: 'no@guest.example' } }), { ip: '9.3.0.2' }); const p2 = (await get('/breqs?status=pending')).rows.find(x => x.guest.email === 'no@guest.example'); await okOp('breqDecline', { id: p2.id, reason: 'We are closed for painting.' }); assert.match(mailsTo('no@guest.example').at(-1).text, /closed for painting/); assert.equal((await get('/breqs?status=declined')).rows.length >= 1, true);
+  const A3 = addDays(X, 340); await okOp('ariBulk', { from: A3, to: A3, types: ['NK'], days: [], set: { stop: true } }); const wait = await pubPost('/api/book', bookBody({ arrive: A3, depart: addDays(A3, 1) }), { ip: '9.3.0.3' }); assert.equal(wait.status, 409, 'a stop-sold night cannot even be requested');
+  const A4 = addDays(X, 350), early = await pubPost('/api/book', bookBody({ arrive: A4, depart: addDays(A4, 1), guest: { ...GB, email: 'late@guest.example' } }), { ip: '9.3.0.4' }); assert.equal(early.status, 200); await okOp('ariBulk', { from: A4, to: A4, types: ['NK'], days: [], set: { stop: true } }); const p4 = (await get('/breqs?status=pending')).rows.find(x => x.guest.email === 'late@guest.example'); assert.equal((await op('breqAccept', { id: p4.id })).status, 200, 'the desk may accept even when the web has closed the night'); await okOp('ariBulk', { from: A3, to: A3, types: ['NK'], days: [], set: { stop: false } }); await okOp('ariBulk', { from: A4, to: A4, types: ['NK'], days: [], set: { stop: false } });
+  await sellSave({ online: { mode: 'instant' } }); });
+
+await t('promo codes and travel agents on the website: the discount shows in the price, the agent\'s commission is saved on the booking', async () => {
+  await sellSave({ promos: [{ code: 'WELCOME10', kind: 'pct', value: 10, name: 'Welcome' }], agents: [{ name: 'Sun Travel', pct: 12, code: 'SUNTRV' }] }); const A = addDays(X, 360), B = addDays(X, 362);
+  const base = optOf(await search(A, B), 'NK'), pr = await search(A, B, '&promo=welcome10'); const o = optOf(pr, 'NK'); assert.ok(o.total < base.total); assert.equal(o.promo, 'WELCOME10'); assert.equal(pr.promoError, ''); assert.notEqual((await search(A, B, '&promo=NOPE123')).promoError, '');
+  const ag = await search(A, B, '&agent=suntrv'); assert.equal(ag.agent, 'Sun Travel'); const r = await pubPost('/api/book', bookBody({ arrive: A, depart: B, promo: 'WELCOME10', agent: 'SUNTRV' }), { ip: '9.4.0.1' }); assert.equal(r.status, 200); assert.equal(r.json.total, o.total); const res = resByConf(r.json.confs[0]);
+  assert.deepEqual([res.promoCode, res.commission.who, res.commission.pct], ['WELCOME10', 'Sun Travel', 12]); assert.equal(res.commission.amount, Math.round(res.commission.pct * (o.room) / 100)); const m = await okOp('resSave', { last: 'Deskagent', arrive: addDays(A, 5), depart: addDays(A, 7), type: 'NK' }); const ra = await okOp('resAgent', { id: m.id, agentId: (await st()).config.selling.agents[0].id }); assert.equal(ra.commission.pct, 12); assert.equal((await okOp('resAgent', { id: m.id, agentId: '' })).commission, null); assert.equal((await op('resAgent', { id: m.id, agentId: 'A99' })).status, 404);
+  await sellSave({ promos: [], agents: [] }); assert.equal((await search(A, B, '&agent=suntrv')).agent, ''); });
+
+await t('day use: a few hours in a room for a part of the nightly rate; no night is used up; check-in and check-out the same day', async () => {
+  await sellSave({ dayUse: { enabled: true, pct: 40, from: '10:00', to: '16:00' } }); const today = (await st()).config.bdate; const q = (await pubGet('/api/search?arrive=' + today + '&dayuse=1&adults=2&rooms=1')).json; assert.equal(q.stay.dayUse, true); const o = q.results.find(r => r.available).options[0], type = q.results.find(r => r.available).type; assert.equal(o.plan, 'DAY'); assert.equal(o.nightCount, 0);
+  const left0 = coreA.availOfType ? null : null; const r = await pubPost('/api/book', bookBody({ type, dayUse: true, arrive: today, depart: today, guest: { ...GB, email: 'day@guest.example' } }), { ip: '9.5.0.1' }); assert.equal(r.status, 200, JSON.stringify(r.json)); const res = resByConf(r.json.confs[0]); assert.deepEqual([res.dayUse, res.arrive, res.depart], [true, today, today]); assert.equal(res.rate, o.nights[0] ? o.room : 0);
+  let pend; for (const rm of (await st()).config.rooms.filter(x => x.type === type)) { pend = await op('checkIn', { id: res.id, room: rm.no }); if (pend.status === 200) break; } assert.equal(pend.status, 200, JSON.stringify(pend.json)); assert.equal((await folio(res.id)).lines.filter(l => l.code === 'RM').length, 1, 'one room charge'); await okOp('post', { res: res.id, kind: 'payment', code: 'VI', amount: (await folio(res.id)).balance, last4: '4242' }); await okOp('checkOut', { id: res.id }); assert.equal((await get('/state')).res.find(x => x.id === res.id).status, 'out');
+  await sellSave({ dayUse: { enabled: false, pct: 40, from: '10:00', to: '16:00' } }); assert.equal((await pubGet('/api/search?arrive=' + today + '&dayuse=1&adults=2&rooms=1')).status, 400, 'off means it needs a departure date like any stay'); });
+
+await t('the public page goes dark when online booking is turned off', async () => {
+  assert.equal((await pubGet('')).status, 200); await sellSave({ online: { enabled: false } }); assert.equal((await pubGet('')).status, 404); assert.equal((await pubGet('/api/search?arrive=' + X + '&depart=' + addDays(X, 1))).status, 404); assert.equal((await pubPost('/api/book', bookBody(), { ip: '9.6.0.1' })).status, 404); await sellSave({ online: { enabled: true } }); });
+
 await t('KILL SWITCH: master turns Alpha off → everyone there is out and cannot sign in or reset; Beta keeps working', async () => { await ok('/master/status', { id: hotelA, status: 'off' }, { cookie: master });
   for (const c of [ownerA, gm, desk]) assert.equal((await call('GET', '/state', null, { cookie: c })).status, 401); const l = await call('POST', '/auth/login', { email: 'ann@alpha.com', password: 'annpassword1' }, { keep: true }); assert.equal(l.status, 403); assert.match(l.json.error, /turned off/);
   await ok('/auth/forgot', { email: 'ann@alpha.com' }, { cookie: '' }); assert.equal((await call('POST', '/auth/reset', { token: linkToken(site.mails.at(-1).text), password: 'sneakyback1' }, { keep: true })).status, 403);

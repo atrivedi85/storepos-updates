@@ -56,6 +56,14 @@ export class DirectoryCore {
   user(email) { const r = this.one('SELECT data FROM d_users WHERE email=?', normEmail(email)); return r ? JSON.parse(r.data) : null; }
   saveUser(u) { this.sql.exec('INSERT OR REPLACE INTO d_users(email,hotel,data) VALUES(?,?,?)', u.email, u.hotel || '', JSON.stringify(u)); }
   hotel(id) { const r = this.one('SELECT data FROM d_hotels WHERE id=?', String(id || '')); return r ? JSON.parse(r.data) : null; }
+  // The short name in the hotel's public booking address (trivedipos.com/hotel/book/<slug>). Made from the hotel's name; the master may change it.
+  allHotels() { return this.rows('SELECT data FROM d_hotels').map(x => JSON.parse(x.data)); }
+  ensureSlug(h) {
+    if (h.slug) return h; let base = String(h.name || 'hotel').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30).replace(/-+$/, '') || 'hotel'; if (base.length < 3) base += '-hotel';
+    const taken = new Set(this.allHotels().filter(x => x.id !== h.id).map(x => x.slug)); let s = base; while (taken.has(s)) s = base + '-' + nc.randomBytes(2).toString('hex');
+    h.slug = s; this.saveHotel(h); return h;
+  }
+  hotelBySlug(slug) { const l = this.allHotels().find(x => x.slug === slug); return l || null; }
   saveHotel(h) { this.sql.exec('INSERT OR REPLACE INTO d_hotels(id,data) VALUES(?,?)', h.id, JSON.stringify(h)); }
   pubUser(u) { return { email: u.email, name: u.name || u.email, role: u.role, disabled: !!u.disabled, hasPassword: !!u.hash, hasRecovery: !!u.rc, lastLogin: u.lastLogin || 0 }; }
   cookie(token, age) { return 'hd_s=' + token + '; Path=/hotel; HttpOnly; Secure; SameSite=Strict; Max-Age=' + age; }
@@ -80,11 +88,11 @@ export class DirectoryCore {
     if (u.role === 'master') {
       if (!s.as) return { user: { email: u.email, name: u.name, role: 'master', master: true, recovery: !!u.rc }, hotel: null };
       const h = this.hotel(s.as); if (!h) { this.sql.exec("UPDATE d_sessions SET as_hotel='' WHERE h=?", s.key); return { user: { email: u.email, name: u.name, role: 'master', master: true, recovery: !!u.rc }, hotel: null }; }
-      return { user: { email: u.email, name: u.name, role: 'owner', master: true, recovery: !!u.rc }, hotel: { id: h.id, name: h.name, status: h.status, template: h.template, tz: h.tz } };
+      return { user: { email: u.email, name: u.name, role: 'owner', master: true, recovery: !!u.rc }, hotel: { id: h.id, name: h.name, status: h.status, template: h.template, tz: h.tz, slug: this.ensureSlug(h).slug } };
     }
     const h = this.hotel(u.hotel); if (!h) throw err(403, 'This login is not attached to a hotel any more.');
     if (h.status !== 'active') throw err(403, this.offMessage(h));
-    return { user: { email: u.email, name: u.name, role: u.role, master: false, recovery: !!u.rc }, hotel: { id: h.id, name: h.name, status: h.status, template: h.template, tz: h.tz } };
+    return { user: { email: u.email, name: u.name, role: u.role, master: false, recovery: !!u.rc }, hotel: { id: h.id, name: h.name, status: h.status, template: h.template, tz: h.tz, slug: this.ensureSlug(h).slug } };
   }
   newToken(email, kind) {
     const token = nc.randomBytes(32).toString('hex');
@@ -117,6 +125,11 @@ export class DirectoryCore {
       this.lastMailError = ''; const sent = await this.mail(clip(b.to, 120), clip(b.subject, 200), String(b.text || '').slice(0, 20000), clip(b.fromName, 60)); if (!sent) throw err(502, 'The e-mail could not be sent: ' + (this.lastMailError || 'unknown reason'));
       this.sent[k] = (this.sent[k] || 0) + 1; return ok();
     }
+    if (p === '/internal/lookup') {   // the public booking page and calendar links: which hotel is this, and is it switched on? (only our own Worker can ask)
+      if (!req.internal) throw err(404, 'Not found.'); const q = req.query || {}; let h = q.slug ? this.hotelBySlug(String(q.slug)) : this.hotel(q.id); if (!h) throw err(404, 'Not found.'); this.ensureSlug(h);
+      return { status: 200, json: { hotel: { id: h.id, name: h.name, slug: h.slug, tz: h.tz, status: h.status } } };
+    }
+    if (p === '/internal/hotels') { if (!req.internal) throw err(404, 'Not found.'); return { status: 200, json: { hotels: this.allHotels().filter(h => h.status === 'active').map(h => ({ id: h.id, name: h.name, tz: h.tz, slug: this.ensureSlug(h).slug })) } }; }
     const hasMaster = !!this.one("SELECT 1 x FROM d_users WHERE hotel=''");
     if (p === '/auth/setup-needed') return { status: 200, json: { needed: !hasMaster, owner: !!req.ledgerAdmin } };
     if (p === '/master/setup' && POST) {
@@ -208,7 +221,7 @@ export class DirectoryCore {
     if (me.role !== 'master') throw err(403, 'Only the master account can do that.');
     if (p === '/master/hotels') {
       const cnt = {}; for (const r of this.rows("SELECT hotel, COUNT(*) n FROM d_users WHERE hotel<>'' GROUP BY hotel")) cnt[r.hotel] = r.n;
-      const hotels = this.rows('SELECT data FROM d_hotels').map(x => JSON.parse(x.data)).sort((a, b) => a.name.localeCompare(b.name)).map(h => { const o = h.ownerEmail ? this.user(h.ownerEmail) : null; return { ...h, users: cnt[h.id] || 0, ownerName: o ? o.name : '', ownerSignedIn: !!(o && o.lastLogin) }; });
+      const hotels = this.allHotels().map(h => this.ensureSlug(h)).sort((a, b) => a.name.localeCompare(b.name)).map(h => { const o = h.ownerEmail ? this.user(h.ownerEmail) : null; return { ...h, users: cnt[h.id] || 0, ownerName: o ? o.name : '', ownerSignedIn: !!(o && o.lastLogin) }; });
       const m = this.kv('mail', null) || {};
       return { status: 200, json: { hotels, mail: { host: m.host || 'smtp.gmail.com', port: m.port || 465, user: m.user || '', fromName: m.fromName || 'Hotel Desk', hasPass: !!m.pass } } };
     }
@@ -225,7 +238,9 @@ export class DirectoryCore {
         h = { id: nc.randomBytes(9).toString('hex'), status: 'active', created: now(), template: b.template === 'ky55' ? 'ky55' : 'blank', tz: clip(b.tz, 40) || 'America/New_York', ownerEmail: email };
         owner = { email, hotel: h.id, name: clip(b.ownerName, 80) || email, role: 'owner', created: now(), createdBy: me.email };
       }
-      h.name = name; h.paidThrough = b.paidThrough || ''; h.note = clip(b.note, 500); this.saveHotel(h);
+      h.name = name; h.paidThrough = b.paidThrough || ''; h.note = clip(b.note, 500);
+      if (b.slug !== undefined && b.slug !== '' && b.slug !== h.slug) { const sl = String(b.slug).toLowerCase(); if (!/^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/.test(sl) || /--/.test(sl)) throw err(400, 'The booking address can use letters, numbers and single dashes (3 to 40 characters).'); if (this.allHotels().some(x => x.slug === sl && x.id !== h.id)) throw err(409, 'Another hotel already uses that booking address.'); h.slug = sl; }
+      this.saveHotel(h); this.ensureSlug(h);
       if (owner) { this.saveUser(owner); out = await this.invite(owner, req.origin, me.name); }
       this.log(me.email, (isNew ? 'added hotel ' : 'changed hotel ') + h.name); return ok({ id: h.id, ...out });
     }

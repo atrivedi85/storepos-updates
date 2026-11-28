@@ -227,6 +227,45 @@ rows, columns, menu items or reports show, and the server refuses enrolling, lin
 - **Card numbers are never stored**: only the card type and last 4 digits. Cards are run on the card terminal.
 - A new hotel starts from `starterConfig()` (hotel-core.js): blank (3 sample room types, no rooms, taxes at 0%) or the 55-room template.
 
+## Online selling: booking page, channels, revenue rules (added Nov 28, 2026)
+
+All of it is in **Manage > Channels** (and Manage > Booking Requests), and in a new **Online selling** group on the Setup home. The Home screen and the top bar look are unchanged.
+Our own design and code; nothing was copied from any other program.
+
+**Your own booking page** - `https://trivedipos.com/hotel/book/<hotel-slug>` (no sign-in; the slug is made from the hotel name, the master can change it).
+Turn it on in Channels > Online booking. It is drawn on the server (good for Google: title, description, hotel markup), then `book.js` / `book.css` make it work on a phone.
+Guest: dates, adults, children, rooms, promo code > rooms with photos, description, features, sleeps, the price for each night, taxes and the total > details > must tick the policy box
+(cancellation and no-show text from Setup > Policies) > confirmation page and e-mail. **Payment is at the hotel. No card is ever asked for or kept.**
+A link in the e-mail (`?m=...`) lets the guest look at the booking and cancel; it shows the fee first when the cancellation is inside the free time.
+Two modes: **Confirm at once**, or **Ask first** (the guest sends a request; it waits in Manage > Booking Requests; Accept makes the reservation and e-mails the guest, Decline e-mails your note).
+Bookings are normal reservations with source "Website". Against robots: a hidden box, a minimum fill-in time, and limits per connection (8 bookings, 60 searches, 10 cancels in a few minutes); the page has strict security headers.
+Pictures are shrunk in the browser, checked on the server and kept inside the hotel's own data (40 pictures at most).
+
+**Rates and availability (the grid)** - rooms left are always worked out (rooms - bookings - blocks - calendar holds + the overbooking allowance for the type), never typed.
+A "typed" night can set the price, shortest/longest stay, no arrivals, no departures and stop-sell; a cap per channel limits what one channel is shown. The bulk editor changes a date range for chosen weekdays and room types.
+Price order for a night: typed price, else the normal price (room type, Rates by Date) > seasons > the rate plan's percent > the channel's markup > longer-stay discount > promo code, and last the plan's lowest/highest price.
+
+**Revenue rules** (Online booking tab): seasons, rate plans (Best Available Rate, non-refundable, ...) with a lowest and highest price, longer-stay discounts, promo codes and vouchers,
+an overbooking allowance per room type (default 0), day-use rooms (a few hours for a percent of the night; no night is used; checked in and out the same day), travel agents with a commission % and a booking code
+(the commission is saved on the reservation, and can be put on or taken off any reservation). The price a guest saw is kept on the reservation (rate lock).
+Cancellation and no-show **fees** (Setup > Policies: the first night, a percent, or a fixed amount) are posted to the folio automatically; a non-refundable rate keeps the whole stay; a manager can waive a fee.
+
+**Channels: Expedia, Booking.com, Agoda** - each has its own file (`cloud/src/hotel-ota-*.js`). For each: a settings form (hotel ID, user name, password; passwords stay on the server and are never shown again),
+the match between your room types and rates and theirs, a price markup, their commission %, a message builder (our availability/price changes become their XML), a reader for their booking messages
+(source, their number, commission, and for a virtual card only the type and last 4 digits), a **Preview** button (shows the exact message, with secrets hidden) and **Test a sample booking** (reads a pasted message, changes nothing).
+Changes to rooms, rates, blocks and bookings are put in a waiting list (`chq`) so only changed dates are sent. **Real sending is OFF**: each channel only lets a hotel's software talk to it after the channel's
+connectivity partner approval, so the adapters have no "approved" switch and the send and fetch steps refuse ("needs connectivity partner approval from ..."). When approval comes, the work left is: get the real end-point
+addresses and credentials from the channel, set `approved: true` in that adapter, and pass a transport that signs and posts the messages. A hidden "Test channel" adapter (tests only) proves the whole loop: push, pull, import, acknowledge.
+The sample messages in the tests were written from the channels' public documentation and must be checked against the real ones during certification.
+
+**Calendar links (iCal)** - a small extra. Each room type (and each room) has a secret link `/hotel/ical/<hotelId>/<token>.ics` that shows only nights that cannot be sold (no guest names); "Make a new link" kills the old one.
+You can add other sites' calendar links: their booked nights become **holds** that block those rooms, and are released when they disappear from the calendar. A failed read never releases anything.
+Links must be `https://` with a real site name. They are read by a Worker timer **every 15 minutes** (`[triggers] crons` in `cloud/wrangler.toml`; the Worker's `scheduled` handler in `index.js`), or with "Read now".
+Double bookings (a hold over a booking, or more booked than rooms) are listed on the Calendar links tab.
+
+**Tests** - `api.test.mjs` covers the availability and restriction maths, the bulk editor, the booking page and its limits, seasons / plans / discounts / promo codes, overbooking, iCal read/write and the hold lifecycle,
+the three channel message builders and readers (card numbers must never reach the database), the queue, the Test channel, booking-engine bookings, requests, fees, agents and day use. `ui.test.mjs` runs the Channels screens and a phone-size booking.
+
 ## Test before pushing
 
 ```

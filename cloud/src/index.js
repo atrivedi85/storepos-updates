@@ -5,6 +5,7 @@
 import { DurableObject } from 'cloudflare:workers';
 export { Ledger } from './ledger.js';
 export { Hotel } from './hotel.js';
+import { renderBookPage, BOOK_HEADERS } from './hotel-book.js';
 
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET,PUT,DELETE,OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type' };
 const J = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { 'Content-Type': 'application/json', ...CORS } });
@@ -69,7 +70,44 @@ async function iptvApk(env) {
   return new Response(r.body, { headers: h });
 }
 
+/* ---------- Hotel Desk, public side: the booking page (trivedipos.com/hotel/book/<slug>) and calendar links (/hotel/ical/<hotel id>/<token>.ics) ---------- */
+const HOTEL_DIR = env => env.HOTEL.get(env.HOTEL.idFromName('directory'));
+async function hotelLookup(env, origin, what) {   // -> the hotel (id, name, slug, tz, status) or null; only active hotels are shown to the public
+  try { const r = await HOTEL_DIR(env).fetch(new Request(origin + '/hotel/api/internal/lookup?' + new URLSearchParams(what), { headers: { 'x-hd-kind': 'dir', 'x-hd-internal': '1' } })); if (!r.ok) return null; const h = (await r.json()).hotel; return h && h.status === 'active' ? h : null; } catch (e) { return null; }
+}
+function hotelPub(env, req, hotel, path, search, body) {   // send one public request to that hotel's own object (fresh headers: nothing from the browser is passed on, except Origin for the same-site check)
+  const h = new Headers({ 'x-hd-kind': 'pub', 'x-hd-hotel': encodeURIComponent(JSON.stringify({ id: hotel.id, name: hotel.name, slug: hotel.slug, tz: hotel.tz })), 'x-hd-ip': req.headers.get('cf-connecting-ip') || '', 'Content-Type': 'application/json' });
+  if (req.headers.get('Origin')) h.set('Origin', req.headers.get('Origin'));
+  return env.HOTEL.get(env.HOTEL.idFromName('h:' + hotel.id)).fetch(new Request(new URL('/hotel/api' + path + (search || ''), req.url), { method: req.method, headers: h, body: req.method === 'POST' ? body : undefined }));
+}
+const PAGE_MSG = (msg, status) => new Response('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Booking</title><body style="font:16px system-ui;max-width:32em;margin:3em auto;padding:0 16px"><p>' + msg + '</p>', { status, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
+async function hotelPublic(req, env) {
+  const url = new URL(req.url), p = url.pathname.split('/').filter(Boolean);   // ['hotel','book',slug,...] or ['hotel','ical',id,'token.ics']
+  if (p[1] === 'ical') {
+    const m = /^([a-f0-9]{36})\.ics$/.exec(p[3] || ''); if (req.method !== 'GET' || !m || !/^[a-f0-9]{18}$/.test(p[2] || '')) return new Response('Not found', { status: 404 });
+    const hotel = await hotelLookup(env, url.origin, { id: p[2] }); if (!hotel) return new Response('Not found', { status: 404 });
+    const r = await hotelPub(env, req, hotel, '/pub/ical', '?token=' + m[1]); return r;
+  }
+  const slug = (p[2] || '').toLowerCase(); if (!/^[a-z0-9-]{3,40}$/.test(slug)) return PAGE_MSG('That booking page was not found.', 404);
+  const hotel = await hotelLookup(env, url.origin, { slug }); if (!hotel) return PAGE_MSG('That booking page is not available.', 404);
+  if (!p[3]) {   // the page itself: written on the server so search engines see the hotel's name, address and description
+    if (req.method !== 'GET') return PAGE_MSG('Not allowed.', 405);
+    const r = await hotelPub(env, req, hotel, '/pub/info'); if (!r.ok) return PAGE_MSG('Online booking is not available at this hotel right now. Please call the hotel.', 404);
+    return new Response(renderBookPage(await r.json()), { status: 200, headers: BOOK_HEADERS });
+  }
+  if (p[3] === 'img' && p[4]) return hotelPub(env, req, hotel, '/pub/img', '?id=' + encodeURIComponent(p[4]));
+  if (p[3] === 'api' && /^[a-z]{3,12}$/.test(p[4] || '')) { const r = await hotelPub(env, req, hotel, '/pub/' + p[4], url.search, req.method === 'POST' ? await req.text() : undefined); return r; }
+  return PAGE_MSG('That page was not found.', 404);
+}
+// Every 15 minutes: each active hotel reads the calendar links it imports (the hotel object does the work).
+async function hotelCron(env) {
+  let list = []; try { const r = await HOTEL_DIR(env).fetch(new Request('https://trivedipos.com/hotel/api/internal/hotels', { headers: { 'x-hd-kind': 'dir', 'x-hd-internal': '1' } })); list = (await r.json()).hotels || []; } catch (e) { return; }
+  for (const h of list) { try { await env.HOTEL.get(env.HOTEL.idFromName('h:' + h.id)).fetch(new Request('https://trivedipos.com/hotel/api/cron', { method: 'POST', headers: { 'x-hd-kind': 'cron', 'x-hd-hotel': encodeURIComponent(JSON.stringify(h)), 'Content-Type': 'application/json' }, body: '{}' })); } catch (e) { /* the next run tries again */ } }
+}
+
 export default {
+  // The timer (wrangler.toml [triggers] crons): Hotel Desk calendar imports. Add other timed jobs here, one after the other.
+  async scheduled(event, env, ctx) { ctx.waitUntil(hotelCron(env)); },
   async fetch(req, env) {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
     const p = new URL(req.url).pathname.split('/').filter(Boolean);
@@ -101,6 +139,7 @@ export default {
     }
     // Hotel Desk (trivedipos.com/hotel). Sign-in, logins and the master account go to the "directory" object; everything else
     // goes to the signed-in person's own hotel. Only the website owner (signed in to Ledger Desk as the owner) may make the master account.
+    if (path.startsWith('/hotel/book/') || path.startsWith('/hotel/ical/')) return hotelPublic(req, env);
     if (path.startsWith('/hotel/api/')) {
       const sub = path.slice(10), h = new Headers(req.headers); for (const k of [...h.keys()]) if (k.toLowerCase().startsWith('x-hd-')) h.delete(k);
       const dir = env.HOTEL.get(env.HOTEL.idFromName('directory'));

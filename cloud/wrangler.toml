@@ -8,6 +8,10 @@ routes = [
   { pattern = "www.trivedipos.com", custom_domain = true }
 ]
 
+# Every 15 minutes: Hotel Desk reads the calendar links (iCal) that hotels import. See scheduled() in src/index.js.
+[triggers]
+crons = ["*/15 * * * *"]
+
 [[durable_objects.bindings]]
 name = "HUB"
 class_name = "Hub"
