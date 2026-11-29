@@ -5,6 +5,11 @@ The owner also uses ChatGPT (Codex) on this repo; `AGENTS.md` has the same rules
 Read `README.md` first — it has the map of what is where and the "How to make a change" checklist.
 Then read the README in the folder you are changing (`source/`, `ledger/`, `hotel/`, `cloud/`, `pdfstudio/`).
 
+## HANDOFF.md (shared with ChatGPT)
+
+**Before starting:** read `HANDOFF.md` (the "Now" section and newest log entries).
+**After every change you push:** add a short entry at the top of its Log (date, who, what, where, what's left / NOT finished) and update "Now" if a status changed — in the same commit. Folder-level detail stays in the folder README or `pdfstudio/HANDOFF.md`.
+
 ## The owner works from more than one place
 
 Changes come from Claude in the claude.ai app (cloud) and from Claude in VS Code on the owner's PCs.

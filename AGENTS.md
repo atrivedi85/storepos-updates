@@ -7,6 +7,11 @@ Read `README.md` first. It has the map of what is where and the "How to make a c
 Then read the README in the folder you are changing: `source/` (Store POS), `ledger/` (Ledger Desk), `hotel/` (Hotel Desk),
 `cloud/` (website + server), `pdfstudio/` (PdfStudio).
 
+## HANDOFF.md (shared with ChatGPT)
+
+**Before starting:** read `HANDOFF.md` (the "Now" section and newest log entries).
+**After every change you push:** add a short entry at the top of its Log (date, who, what, where, what's left / NOT finished) and update "Now" if a status changed — in the same commit. Folder-level detail stays in the folder README or `pdfstudio/HANDOFF.md`.
+
 ## Working together without stepping on each other
 1. **Always `git pull` before starting.** Another AI may have pushed since you last looked.
 2. Work on a branch. Run the folder's tests (each README lists them). Only merge to `main` when the tests pass.

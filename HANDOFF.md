@@ -1,0 +1,56 @@
+# HANDOFF — read this first, update it last
+
+Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up where the other stopped.
+
+**Rules (both AIs):**
+1. Before starting: `git pull`, read this file (the "Now" section and the newest log entries), then the README of the folder you'll change.
+2. After every change you push: add an entry at the TOP of the "Log" (newest first) and update the "Now" section if
+   something changed status. Commit it together with the change. Keep entries short and in plain words.
+3. Unfinished work: say so in the log ("NOT finished: …, on branch X") so the other AI doesn't build on it by mistake.
+4. Never write passwords, keys, tokens, guest/customer data or card numbers here (this repo is public).
+5. Folder notes with more detail: `pdfstudio/HANDOFF.md`, `hotel/README.md`, `ledger/README.md`, `source/README.md`, `cloud/README.md`.
+
+---
+
+## Now (state of each product)
+
+**Store POS** (`source/`, Windows + Android tablet + web back office /pos)
+- Latest update 1.20.0 (Nov 25): non-owner account sign-ins get no staff PINs; "Reports only" can't change anything on the store PC.
+- Card terminal (PAX A35, processor Kurv): POSLink driver built and tested against a mock on branch `card-terminal`
+  (not released). Waiting on Kurv: BroadPOS installed?, terminal IP, EBT/surcharge settings, then a live test.
+
+**Ledger Desk** (`ledger/`, trivedipos.com/books)
+- Reads text PDF statements and, since Nov 28, scanned (picture-only) statements through the owner's AI PC
+  (vision model), with bookkeeper checks against the bank's totals. The AI PC program is `ledger/ai-pc/ledger-desk-ai.js`
+  — it is copied onto the AI PC by hand (it restarts itself when the file changes).
+- AI PC right now: the "arpitoffice" PC (temporary until a new PC arrives). Only one AI PC may connect at a time.
+
+**Hotel Desk** (`hotel/`, trivedipos.com/hotel) — owner's hotel is INDEPENDENT (not a franchise)
+- Live: booking engine (/hotel/book/<slug>, pay at hotel), Channels screen with Expedia/Booking.com/Agoda connectors
+  (sending OFF until approved as a connectivity partner), revenue rules, ~143 settings, 45 extra reports, online
+  pre-check-in, backup/restore, CSV import, 4-box Guest Search.
+- Waiting on owner: e-mail settings (Gmail app password), monthly budgets, door-lock brand (key encoder),
+  decision on Channex (reminder set for Dec 5).
+
+**PdfStudio** (`pdfstudio/`, web + Windows + Android) — see `pdfstudio/HANDOFF.md`
+- 1.2.2: hands-free camera scanning (Codex, Nov 28). 1.2.1: replace text on scanned pages. 1.2.0: e-signature upgrade
+  (Gmail sending, signing order, more field types, templates, dashboard, sealed PDF, /pdfstudio/verify).
+
+**Website** (`cloud/`) — trivedipos.com, Cloudflare Worker, deploys on push to main.
+- Download page has Store POS, Android apps and MD's IPTV (trivedipos.com/iptv, public download).
+
+**MD's IPTV** — separate private repo `atrivedi85/mds-iptv` (has its own HANDOFF/AGENTS notes).
+
+---
+
+## Log (newest first)
+
+- **2026-11-28 · Claude** · Added this HANDOFF.md and the rule to keep it updated (CLAUDE.md / AGENTS.md).
+- **2026-11-28 · Claude** · Hotel Desk: Guest Search has four boxes (First Name, Last Name, Phone, E-mail) + FIND GUEST/Enter.
+  Phone matches digits only (last 4 ok); several boxes = all must match. Tests: api 224, ui 56. Live.
+- **2026-11-28 · Codex** · PdfStudio 1.2.2: camera scanner follows the paper with a blue outline and captures by itself.
+  Live (web, Android, Windows update). Test: `pdfstudio/scripts/t-scan-camera.js` (uses playwright-core).
+- **2026-11-28 · Claude** · Hotel Desk: online pre-check-in, backup/restore, import data (CSV). Live.
+- **2026-11-28 · Claude** · Ledger Desk: scanned bank statements via the AI PC. Live; AI PC program updated on arpitoffice.
+- **2026-11-28 · Claude** · Hotel Desk: 45 reports, ~143 settings, booking engine + channels. Live.
+- **2026-11-28 · Claude** · PdfStudio 1.2.1 (scanned-page text replace) and 1.2.0 (e-signature upgrade). Live.
