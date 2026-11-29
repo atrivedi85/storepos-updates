@@ -336,7 +336,7 @@ food, point-of-sale and banquet settings. "Door lock system" is a record only (n
   and typing never redraws the page (so a click on the next button is never lost). The server is not called until the last button.
   1. **Stay Information**: *Arrival (fixed to the business date for a walk-in), *Nights, *Departure, *Rooms (always 1), *Adults, Children, Company, Pickup Group
      (groups that cover the dates), Rate Plan (BAR, or a package). **SEARCH AVAILABILITY** (needs a departure after the arrival). On the right, **Guest Search**:
-     Name or Phone, FIND GUEST (the `/find` API, up to 8 past guests); a click copies name, address, phone, e-mail, guest ID, vehicle and company, never the dates.
+     four boxes (First Name, Last Name, Phone, E-mail) and FIND GUEST (Enter in a box also searches). Boxes left empty are ignored, all filled ones must match: names start with, phone = digits only (ignores spaces, dashes, +1; the last digits are enough), e-mail contains. `/find?first=&last=&phone=&email=` (the old `/find?q=` still works) returns `list` (reservations) and `profiles` (imported guests); the panel shows up to 8 past guests; a click copies name, address, phone, e-mail, guest ID, vehicle and company, never the dates.
   2. **Room & Rate**: every room type with rooms available for the dates (respecting the group's block), first-night rate ("varies" when it changes), estimated total
      (nights × nightly rates + package, plus tax) and SELECT (off at 0 available). Click a row to see its free rooms in **Assigned Room**; **Rate / night** keeps the
      typed-rate override and "Use the standard rate". A room or group preset highlights its row and shows CONTINUE.

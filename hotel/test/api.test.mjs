@@ -694,6 +694,25 @@ await t('day use: a few hours in a room for a part of the nightly rate; no night
   let pend; for (const rm of (await st()).config.rooms.filter(x => x.type === type)) { pend = await op('checkIn', { id: res.id, room: rm.no }); if (pend.status === 200) break; } assert.equal(pend.status, 200, JSON.stringify(pend.json)); assert.equal((await folio(res.id)).lines.filter(l => l.code === 'RM').length, 1, 'one room charge'); await okOp('post', { res: res.id, kind: 'payment', code: 'VI', amount: (await folio(res.id)).balance, last4: '4242' }); await okOp('checkOut', { id: res.id }); assert.equal((await get('/state')).res.find(x => x.id === res.id).status, 'out');
   await sellSave({ dayUse: { enabled: false, pct: 40, from: '10:00', to: '16:00' } }); assert.equal((await pubGet('/api/search?arrive=' + today + '&dayuse=1&adults=2&rooms=1')).status, 400, 'off means it needs a departure date like any stay'); });
 
+await t('guest search: First/Last/Phone/E-mail boxes together (starts-with names, digits-only phone, e-mail contains, AND)', async () => {
+  const oo = async (n, a) => assert.equal((await op(n, a, { cookie: ownerA })).status, 200);
+  await oo('resSave', { last: 'Quillfeather', first: 'Marguerite', phone: '+1 (502) 555-4731', email: 'Marg.Q@Example.com', arrive: addDays(D, 40), depart: addDays(D, 41), type: 'NK' });
+  await oo('resSave', { last: 'Quillman', first: 'Zed', phone: '502-555-9999', arrive: addDays(D, 42), depart: addDays(D, 43), type: 'NK' });
+  const f = async q => (await call('GET', '/find?' + new URLSearchParams(q), null, { cookie: ownerA })).json, names = j => j.list.map(r => r.last).sort().join(',');
+  assert.equal(names(await f({ last: 'quill' })), 'Quillfeather,Quillman');            // case-insensitive, starts with
+  assert.equal(names(await f({ last: 'feather' })), '');                                 // not "contains" for names
+  assert.equal(names(await f({ first: 'MARG' })), 'Quillfeather');
+  assert.equal(names(await f({ phone: '5025554731' })), 'Quillfeather');                 // digits only, typed without the dashes
+  assert.equal(names(await f({ phone: '(502) 555-4731' })), 'Quillfeather');
+  assert.equal(names(await f({ phone: '4731' })), 'Quillfeather');                       // last 4 digits
+  assert.equal(names(await f({ phone: '+1 502 555 9999' })), 'Quillman');
+  assert.equal(names(await f({ email: 'example.COM' })), 'Quillfeather');                // contains
+  assert.equal(names(await f({ last: 'quill', phone: '9999' })), 'Quillman');            // AND
+  assert.equal(names(await f({ last: 'quill', first: 'zed', phone: '4731' })), '');      // one box fails, nobody matches
+  assert.equal(names(await f({ last: 'quill', email: 'marg.q' })), 'Quillfeather');
+  assert.equal(names(await f({ phone: '---' })), '');
+  assert.equal((await f({ q: 'walk' })).list.length >= 1, true);                                 // the old form still works
+});
 await t('the public page goes dark when online booking is turned off', async () => {
   assert.equal((await pubGet('')).status, 200); await sellSave({ online: { enabled: false } }); assert.equal((await pubGet('')).status, 404); assert.equal((await pubGet('/api/search?arrive=' + X + '&depart=' + addDays(X, 1))).status, 404); assert.equal((await pubPost('/api/book', bookBody(), { ip: '9.6.0.1' })).status, 404); await sellSave({ online: { enabled: true } }); });
 
