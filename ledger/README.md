@@ -19,6 +19,14 @@ The AI runs on the owner's own AI PC ("Ledger Desk AI", still to be built), whic
 - **Trial Balance** shows each account's debit or credit balance as of a date. Select an account to open **General Ledger**, which shows postings, opening and closing balances, and the running balance for the period. Both reports respect the store filter and export to CSV or Excel.
 - Browser test: `node --import ./cloud/test/hooks.mjs ledger/test/workspace-e2e.mjs` from the repository root with Chrome, `playwright-core`, and `ws` available.
 
+## Sales and purchases
+
+- Add customers and suppliers in **Customers & suppliers**. **Items** keeps reusable item names, optional SKUs, selling prices, and purchase costs. These items are for bookkeeping documents.
+- Make a quote, issue it, and turn it into an invoice. Make supplier bills from **Bills**. Documents support percentages off the total, due dates on invoices and bills, printing, and draft, issued, and void states. The dashboard shows paid and outstanding amounts for documents dated in the selected period.
+- Issuing an invoice or a bill does not affect the books. On an issued invoice, **Record payment** uses the existing Record income form. Pick the bank-deposit option when the deposit has already been imported. **Link recorded payment** attaches an existing income or expense entry without adding a second transaction. Record a supplier payment in Transactions before linking it to a bill. Partial payments are supported. Unlinking preserves the transaction.
+- **Store POS** lists the stores that your existing Trivedi account can access and opens each store's back office. The registers still handle checkout and stock. Ledger Desk currently has no automatic transfer of store sales or inventory into the books.
+- Documents use USD and have no invoice sales-tax calculation. Returns, stock reports, price lists, loyalty, custom print templates, and regional options remain to be built.
+
 ## Stores (one company, several stores — like QuickBooks Locations)
 
 - Company & Backup › Stores adds them (`S.stores = [{id, name}]`). Companies without stores see nothing new.

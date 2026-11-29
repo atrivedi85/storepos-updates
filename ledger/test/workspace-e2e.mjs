@@ -146,6 +146,128 @@ try {
   assert.equal(await page.evaluate(() => JSON.stringify(window.ledgerDeskApp.S)), seed.snapshot);
   assert.deepEqual(errors, []);
   console.log('PASS: signed-in desktop and phone navigation, account bar, dashboard periods, quick search, Trial Balance, General Ledger, exports, and unchanged books');
+
+  await page.setViewportSize({ width: 1440, height: 960 });
+  const nav = view => page.locator('#nav [data-view="' + view + '"]').click();
+  const button = name => page.getByRole('button', { name, exact: true });
+  const form = page.locator('#modalCard form');
+  const txnCount = () => page.evaluate(() => window.ledgerDeskApp.S.txns.length);
+
+  await nav('contacts');
+  for (const [name, kind] of [['Sample Customer', 'customer'], ['Sample Supplier', 'supplier']]) {
+    await button('New contact').click();
+    await form.getByLabel('Name', { exact: true }).fill(name);
+    await form.getByLabel('Type').selectOption(kind);
+    await button('Save contact').click();
+    await page.getByText(name, { exact: true }).waitFor();
+  }
+  await nav('items');
+  await button('New item').click();
+  await form.getByLabel('Name', { exact: true }).fill('Printer paper');
+  await form.getByLabel('SKU').fill('PAPER');
+  await form.getByLabel('Selling price').fill('10.00');
+  await form.getByLabel('Purchase cost').fill('6.00');
+  await button('Save item').click();
+  await page.getByText('Printer paper', { exact: true }).waitFor();
+  const item = await page.evaluate(() => window.ledgerDeskApp.S.business.items[0].id);
+  const initialTxnCount = await txnCount();
+
+  await nav('salesQuotes');
+  await button('New quote').click();
+  await form.locator('[data-catalog]').selectOption(item);
+  await form.getByLabel('Quantity').fill('3');
+  await form.getByLabel('Discount (%)').fill('10');
+  await button('Save draft').click();
+  await heading('QUO-0001').waitFor();
+  assert.match(await page.locator('[data-print-doc] tfoot').innerText(), /\$30\.00[\s\S]*\$3\.00[\s\S]*\$27\.00/);
+  await button('Issue quote').click();
+  await button('Create invoice').click();
+  await button('Save draft').click();
+  await heading('INV-0001').waitFor();
+  await button('Issue invoice').click();
+  assert.equal(await txnCount(), initialTxnCount, 'drafts and issued documents must not create a ledger entry');
+  assert.match(await page.locator('[data-print-doc] tfoot').innerText(), /\$27\.00/);
+
+  await button('Record payment').click();
+  assert.equal(await page.locator('#iAmt').inputValue(), '27.00');
+  await page.locator('#iAmt').fill('28.00');
+  await button('Save income').click();
+  await page.getByText('The payment is above the balance due.', { exact: true }).waitFor();
+  await page.locator('#iAmt').fill('12.00');
+  await button('Save income').click();
+  assert.match(await page.locator('[data-print-doc] tfoot').innerText(), /\$15\.00/);
+  const payment = await page.evaluate(() => {
+    const L = window.ledgerDeskApp;
+    const t = L.S.txns.find(txn => txn.businessDocument);
+    return { amount: t.amount, source: t.source, offset: L.acc(t.accountId).sys, category: L.acc(t.categoryId).type };
+  });
+  assert.deepEqual(payment, { amount: 12, source: 'income', offset: 'deposits', category: 'income' });
+  assert.equal(await txnCount(), initialTxnCount + 1);
+
+  await nav('dashboard');
+  await button('Record income').click();
+  await page.locator('#iPayee').fill('Second invoice payment');
+  await page.locator('#iAmt').fill('15.00');
+  await button('Save income').click();
+  await nav('salesInvoices');
+  await button('Link recorded payment').click();
+  await form.getByLabel('Transaction').selectOption({ label: await form.locator('select option').first().textContent() });
+  await button('Link payment').click();
+  assert.match(await page.locator('[data-print-doc] tfoot').innerText(), /\$0\.00/);
+  assert.equal(await txnCount(), initialTxnCount + 2, 'linking an already recorded payment must not post it again');
+
+  await nav('purchaseBills');
+  await button('New bill').click();
+  await form.locator('[data-catalog]').selectOption(item);
+  await form.getByLabel('Quantity').fill('10');
+  await button('Save draft').click();
+  await heading('BILL-0001').waitFor();
+  await button('Issue bill').click();
+  assert.match(await page.locator('[data-print-doc] tfoot').innerText(), /\$60\.00/);
+  await button('Link recorded payment').click();
+  await form.getByLabel('Transaction').selectOption('east-supplies');
+  await button('Link payment').click();
+  assert.match(await page.locator('[data-print-doc] tfoot').innerText(), /\$20\.00/);
+  assert.equal(await txnCount(), initialTxnCount + 2);
+  await nav('businessPayments');
+  assert.equal(await page.locator('#main tbody tr').count(), 3);
+  await button('INV-0001').first().click();
+  await heading('INV-0001').waitFor();
+  await screenshot('paid-invoice');
+  await page.emulateMedia({ media: 'print' });
+  await page.evaluate(() => { window.print = () => {}; });
+  await button('Print').click();
+  assert.equal(await page.locator('.workspace-top').isVisible(), false);
+  assert.equal(await page.locator('[data-print-doc]').isVisible(), true);
+  await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+  await page.emulateMedia({ media: 'screen' });
+  await page.locator('.business-payments button').first().click();
+  assert.equal(await txnCount(), initialTxnCount + 2, 'unlinking a payment must preserve its transaction');
+
+  await page.route('**/api/pos/stores', route => route.fulfill({ json: { stores: [
+    { name: 'Example Store', storeId: 'store_ok', pending: false, role: 'owner' },
+    { name: 'Waiting Store', storeId: 'store_waiting', pending: true, role: 'reports' },
+  ] } }));
+  await nav('storePos');
+  await heading('Store POS').waitFor();
+  const backoffice = page.getByRole('link', { name: 'Open back office' });
+  await backoffice.waitFor();
+  assert.equal(await backoffice.getAttribute('href'), '/pos/?store=store_ok');
+  assert.equal(await backoffice.count(), 1);
+  await page.getByText('Waiting for store access', { exact: true }).waitFor();
+
+  await nav('dashboard');
+  assert.match(await page.locator('.business-summary').innerText(), /Invoice payments received\s*\$15\.00[\s\S]*Open invoices\s*\$12\.00[\s\S]*Open bills\s*\$20\.00/);
+  await page.evaluate(() => window.ledgerServer.flushed());
+  await page.reload();
+  await heading('Chart of Accounts').waitFor();
+  await nav('salesInvoices');
+  await button('INV-0001').click();
+  await heading('INV-0001').waitFor();
+  assert.match(await page.locator('[data-print-doc] tfoot').innerText(), /\$12\.00/);
+  assert.deepEqual(errors, []);
+  console.log('PASS: contacts, items, discounts, quote conversion, cash-basis invoices, partial payments, bill payment linking, print, and Store POS access');
+
 } finally {
   await browser?.close();
   await h?.close();

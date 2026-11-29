@@ -485,6 +485,7 @@
       <div class="panel kpi"><div class="lbl">Expenses</div><div class="val">${money(exp)}</div></div>
       <div class="panel kpi"><div class="lbl">Net income</div><div class="val ${net < 0 ? 'neg' : 'pos'}">${money(net)}</div></div>
     </div>
+    ${window.ledgerDeskApp?.businessSummary?.(from, to) || ''}
     <div class="grid kpis">
       <div class="panel kpi"><div class="lbl">Owed on cards & loans</div><div class="val">${money(cards)}</div></div>
       <div class="panel kpi"><div class="lbl">Bank & assets</div><div class="val">${money(bank)}</div></div>
@@ -1139,10 +1140,10 @@
   }
 
   // ---------------- record income (separate from bank deposits) ----------------
-  function incomeModal(t) {
+  function incomeModal(t, draft = {}) {
     const isNew = !t;
     const incs = S.accounts.filter(a => a.type === 'income' && !a.sys);
-    t = t || { date: today(), payee: '', memo: '', amount: 0, accountId: depAcc().id, categoryId: (incs.find(a => a.name === 'Sales') || incs[0] || {}).id };
+    t = t || { date: today(), payee: draft.payee || '', memo: draft.memo || '', amount: draft.amount || 0, accountId: depAcc().id, categoryId: (incs.find(a => a.name === 'Sales') || incs[0] || {}).id };
     const banks = sortAccs(S.accounts.filter(a => a.type === 'asset' && !a.archived));
     modal(`<h2>${isNew ? 'Record income' : 'Edit income'}</h2>
       <p class="small muted" style="margin-top:0">Only income you record here shows on your Profit &amp; Loss. Imported bank deposits are never counted as income.</p>
@@ -1166,7 +1167,11 @@
         if (amt <= 0) { err.textContent = 'Enter the amount received.'; return; }
         if (!card.querySelector('#iCat').value) { err.textContent = 'Create an income category first (Chart of Accounts).'; return; }
         const x = isNew ? { id: uid(), seq: Date.now(), source: 'income' } : S.txns.find(z => z.id === t.id);
-        Object.assign(x, { date: card.querySelector('#iDate').value, payee: card.querySelector('#iPayee').value.trim() || 'Income', memo: card.querySelector('#iMemo').value.trim(), amount: amt, accountId: card.querySelector('#iWhere').value, categoryId: card.querySelector('#iCat').value });
+        if (!x) { err.textContent = 'This income entry is no longer available.'; return; }
+        const income = { ...x, date: card.querySelector('#iDate').value, payee: card.querySelector('#iPayee').value.trim() || 'Income', memo: card.querySelector('#iMemo').value.trim(), amount: amt, accountId: card.querySelector('#iWhere').value, categoryId: card.querySelector('#iCat').value };
+        const issue = isNew ? draft.prepare?.(income) : '';
+        if (issue) { err.textContent = issue; return; }
+        Object.assign(x, income);
         const is = card.querySelector('#iStore'); if (is) { if (is.value) x.store = is.value; else delete x.store; }
         if (isNew) S.txns.push(x);
         save(); closeModal(); render(); toast(isNew ? 'Income recorded' : 'Income saved');
@@ -1894,7 +1899,7 @@
   window.ledgerDeskApp = {
     get S() { return S; }, C, M, views, acts, afterRender, viewState, go, render, save, toast, modal, closeModal, confirmBox,
     acc, sysAcc, isUncat, live, allowedCat, defaultCat, isBankDeposit, catOptions, sortAccs, registers, memorized, suggestMatch,
-    esc, money, usDate, uid, today, ranges, TYPE_LABEL, similarKey, similarGroups, stores, storeOf, storeName, updateBadge, txnModal, doImport, readFiles, deleteTxns, ignoreTxns, matchTransfers, smartCategorizeExisting, applyRulesToUncat, get view() { return view; }
+    esc, money, usDate, uid, today, ranges, TYPE_LABEL, similarKey, similarGroups, stores, storeOf, storeName, updateBadge, txnModal, incomeModal, doImport, readFiles, deleteTxns, ignoreTxns, matchTransfers, smartCategorizeExisting, applyRulesToUncat, get view() { return view; }
   };
   if (FILE) FILE.onExternalChange(applyExternal);
   setInterval(() => { if (pendingExternal && $('#modal').hidden) { const t = pendingExternal; pendingExternal = null; applyExternal(t); } }, 1000);

@@ -25,8 +25,9 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
   — it is copied onto the AI PC by hand (it restarts itself when the file changes).
 - AI PC right now: the "arpitoffice" PC (temporary until a new PC arrives). Only one AI PC may connect at a time.
 - Ledger Desk's Frappe Books-inspired workspace adds quick search, phone tabs, dashboard periods, Trial Balance, and General Ledger.
-  Remaining work includes customers, suppliers, items, quotes, invoices, bills, payments, returns, pricing, stock reports, templates, and regional settings.
-  The owner chose cash-basis invoicing (recognize income when paid) and integration with the existing Store POS for checkout and stock.
+- Sales and purchases: customers, suppliers, items, quotes, cash-basis invoices, supplier bills, discount and print options, and partial payment links.
+  Store POS opens stores accessible to the current account. Store sales and stock are still handled there, and no sales or inventory data is posted automatically.
+- Remaining Frappe Books work includes journals, returns and credits, invoice taxes, multicurrency, stock reports and synchronization, price lists, loyalty, custom templates and numbering, and regional options.
 
 **Hotel Desk** (`hotel/`, trivedipos.com/hotel) — owner's hotel is INDEPENDENT (not a franchise)
 - Live: booking engine (/hotel/book/<slug>, pay at hotel), Channels screen with Expedia/Booking.com/Agoda connectors
@@ -47,6 +48,10 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 ---
 
 ## Log (newest first)
+
+- **2026-11-28 · Codex** · Ledger Desk: added customers, suppliers, items, printable quotes, invoices, bills, and partial payment links.
+  Cash-basis invoice payments use Record income. Existing payments link without a second posting. Added Store POS back-office links under the same login.
+  Tested with fictional books, including quote conversion, payment limits, print, saving and reopening, and store access. Remaining options are listed under Now.
 
 - **2026-11-28 · Codex** · Ledger Desk: refreshed the desktop and phone layout, added quick search, dashboard periods, Trial Balance, and General Ledger.
   Tested reports and exports with fictional books in Chrome and ran the existing statement tests. The remaining Frappe Books workflows are listed under Now.
