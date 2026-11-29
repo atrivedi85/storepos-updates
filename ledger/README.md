@@ -19,6 +19,12 @@ The AI runs on the owner's own AI PC ("Ledger Desk AI", still to be built), whic
 - **Trial Balance** shows each account's debit or credit balance as of a date. Select an account to open **General Ledger**, which shows postings, opening and closing balances, and the running balance for the period. Both reports respect the store filter and export to CSV or Excel.
 - Browser test: `node --import ./cloud/test/hooks.mjs ledger/test/workspace-e2e.mjs` from the repository root with Chrome, `playwright-core`, and `ws` available.
 
+## Journals
+
+- Open **Journals → New journal entry**. Pick a posting date, enter a description, and add a debit or credit to each line. You can select a store for the entire entry. Posting requires at least two active accounts and equal totals.
+- Journal entries affect the dashboard, Chart of Accounts, and financial reports. Open the description in General Ledger or Account Detail to see all lines. Bank activity stays in Transactions. Use General Ledger to see both bank activity and journals for an account.
+- To correct a posted journal, open it and post a reversal dated on or after the original. The original and reversal remain in the books. If needed, post a new entry with the correct amounts.
+
 ## Sales and purchases
 
 - Add customers and suppliers in **Customers & suppliers**. **Items** keeps reusable item names, optional SKUs, selling prices, and purchase costs. These items are for bookkeeping documents.

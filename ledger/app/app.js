@@ -89,14 +89,15 @@
       const text = JSON.stringify(S, null, 1);
       if (FILE) {
         const r = FILE.save(CUR, text, BASE);
-        if (r && r.conflict) { BASE = null; adoptExternal(r.text); setTimeout(() => toast('The books were updated outside the app, so your last change was not saved. Please make it again. (A copy is in ' + (SERVER ? 'the Conflicts folder on the server' : 'Documents\\Ledger Desk\\Conflicts') + '.)'), 50); return; }
-        if (r === 'error') throw new Error('save failed');
+        if (r && r.conflict) { BASE = null; adoptExternal(r.text); setTimeout(() => toast('The books were updated outside the app, so your last change was not saved. Please make it again. (A copy is in ' + (SERVER ? 'the Conflicts folder on the server' : 'Documents\\Ledger Desk\\Conflicts') + '.)'), 50); return false; }
+        if (r === 'error' || r === 'wrong-company') throw new Error('save failed');
         BASE = text;
       } else localStorage.setItem(KEY, text);
       saveFailed = false;
     }
-    catch (e) { if (!saveFailed) toast('Could not save ' + WHERE + '. Use Company & Backup → Save backup file.'); saveFailed = true; }
+    catch (e) { if (!saveFailed) toast('Could not save ' + WHERE + '. Use Company & Backup → Save backup file.'); saveFailed = true; return false; }
     updateBadge();
+    return true;
   }
   const acc = id => S.accounts.find(a => a.id === id);
   const sysAcc = k => S.accounts.find(a => a.sys === k);
@@ -107,7 +108,7 @@
   const depAcc = () => sysAcc('deposits');
   // A deposit into a bank/asset account. These never count as income; income is recorded separately.
   const isBankDeposit = t => { const a = acc(t.accountId); return !!a && a.type === 'asset' && t.amount > 0; };
-  // Income is only what the owner records with "Record income". Money coming into a bank or card account (deposits, refunds,
+  // For register transactions use "Record income". Money coming into a bank or card account (deposits, refunds,
   // payments) is never income. QuickBooks history keeps whatever QuickBooks had.
   const noIncome = t => { const a = acc(t.accountId); return !!a && t.amount > 0 && t.source !== 'income' && t.source !== 'qb' && t.source !== 'opening' && (a.type === 'asset' || a.type === 'liability'); };
   const allowedCat = (t, catId) => { const c = acc(catId); return !!c && catId !== t.accountId && !((isBankDeposit(t) || noIncome(t)) && c.type === 'income'); };
@@ -131,6 +132,9 @@
   const storeOptions = (selected, blankLabel) => `<option value="">${esc(blankLabel || 'No store')}</option>` + stores().map(x => `<option value="${x.id}"${x.id === selected ? ' selected' : ''}>${esc(x.name)}</option>`).join('');
   // Which transactions a report or list shows for the store picked: 'all' (or 'cols') = every one, '' = no store, else one store
   const inStore = (t, pick) => pick == null || pick === 'all' || pick === 'cols' || !hasStores() ? true : storeOf(t) === pick;
+  const journals = () => Array.isArray(S.journals) ? S.journals : [];
+  const journalUses = id => journals().some(j => j.lines.some(line => line.accountId === id));
+  const accountingRows = pick => live().concat(journals()).filter(entry => inStore(entry, pick));
   const tkey = t => t.accountId + '|' + (t.fitid ? 'f:' + t.fitid : 'k:' + t.date + '|' + t.amount + '|' + (t.origPayee || t.payee));
   function migrate() {
     if (!sysAcc('deposits')) S.accounts.push({ id: uid(), name: 'Bank Deposits (not income)', type: 'liability', detail: 'other', sys: 'deposits' });
@@ -146,7 +150,7 @@
     if (!S.migr3) {
       S.migr3 = true; let n = 0;
       S.txns.forEach(t => { const c = acc(t.categoryId); if (c && c.type === 'income' && noIncome(t) && !t.ignored) { t.categoryId = defaultCat(t); t.why = 'Moved out of ' + c.name + ': money coming in is not income'; n++; } });
-      if (n) setTimeout(() => toast(n + ' deposit' + (n === 1 ? ' was' : 's were') + ' under an income category and ' + (n === 1 ? 'was' : 'were') + ' moved out. Income only counts what you record with "Record income".'), 1500);
+      if (n) setTimeout(() => toast(n + ' deposit' + (n === 1 ? ' was' : 's were') + ' under an income category and ' + (n === 1 ? 'was' : 'were') + ' moved out. Use "Record income" to recognize income from bank deposits.'), 1500);
     }
   }
   const sortAccs = list => list.slice().sort((a, b) => a.name.localeCompare(b.name));
@@ -458,12 +462,13 @@
 
   // ======================= DASHBOARD =======================
   views.dashboard = () => {
-    if (!S.txns.length) return onboarding();
+    if (!S.txns.length && !journals().length) return onboarding();
     const range = viewState.dashboard.range, R = ranges();
     const [period, from, end] = R[range], asOf = today();
     const to = end < asOf ? end : asOf, transactions = live();
-    const all = C.debits(transactions, { to: asOf }), periodTotals = C.debits(transactions, { from, to });
-    const { ti: inc, te: exp, net } = plData(from, to, transactions);
+    const entries = accountingRows();
+    const all = C.debits(entries, { to: asOf }), periodTotals = C.debits(entries, { from, to });
+    const { ti: inc, te: exp, net } = plData(from, to, entries);
     let cards = 0, bank = 0;
     S.accounts.forEach(a => {
       if (a.type === 'liability' && a.sys !== 'deposits') cards += C.natural(a, all[a.id]);
@@ -536,9 +541,17 @@
     }
     const data = keys.map(k => ({ k, inc: 0, exp: 0 }));
     const idx = {}; keys.forEach((k, i) => idx[k] = i);
-    live().forEach(t => {
+    accountingRows(pick).forEach(t => {
       const i = idx[monthKey(t.date)];
-      if (i == null || (from && t.date < from) || (to && t.date > to) || !inStore(t, pick)) return;
+      if (i == null || (from && t.date < from) || (to && t.date > to)) return;
+      if (t.lines) {
+        for (const line of t.lines) {
+          const account = acc(line.accountId);
+          if (account?.type === 'income') data[i].inc -= line.cents / 100;
+          if (account?.type === 'expense') data[i].exp += line.cents / 100;
+        }
+        return;
+      }
       const c = acc(t.categoryId); if (!c) return;
       const v = C.categoryAmount(c, t);
       if (c.type === 'income') data[i].inc += v; else if (c.type === 'expense') data[i].exp += v;
@@ -632,7 +645,8 @@
     const isCat = !!single && single.type !== 'asset' && single.type !== 'liability'; // a category's transactions (from Chart of Accounts)
     const list = registerRows();
     // running balance (only meaningful for a single account with no other filters)
-    const showBal = single && !isCat && !st.q && !st.uncat && !st.from;
+    const hasJournalPostings = single && journalUses(single.id);
+    const showBal = single && !hasJournalPostings && !isCat && !st.q && !st.uncat && !st.from;
     let bal = 0; const balById = {};
     if (showBal) list.forEach(t => { if (t.ignored) return; const amt = t.accountId === single.id ? t.amount : -t.amount; bal += single.type === 'asset' ? amt : -amt; balById[t.id] = r2(bal); });
     const rows = list.slice().reverse();
@@ -649,9 +663,10 @@
     const nIgn = S.txns.filter(t => t.ignored).length;
     return sampleBanner() + `
     <div class="page-head"><div><h1>${single ? esc(single.name) : 'Transactions'}</h1>
-      <p class="sub">${isCat ? '<button class="link" data-act="goto" data-v="accounts">← Chart of Accounts</button> · ' : ''}${list.length} transaction${list.length === 1 ? '' : 's'} · ${isCat ? 'total ' + money(catTotal) + ' (for the dates picked)' : 'out ' + money(totalOut) + ' · in ' + money(totalIn)}${single && !isCat ? ' · balance ' + money(C.natural(single, C.debits(live())[single.id])) + (credit ? ' owed' : '') : ''}</p></div>
+      <p class="sub">${isCat ? '<button class="link" data-act="goto" data-v="accounts">← Chart of Accounts</button> · ' : ''}${list.length} transaction${list.length === 1 ? '' : 's'} · ${isCat ? 'total ' + money(catTotal) + ' (for the dates picked)' : 'out ' + money(totalOut) + ' · in ' + money(totalIn)}${single && !isCat ? (hasJournalPostings ? ' · ledger balance ' : ' · balance ') + money(C.natural(single, C.debits(accountingRows())[single.id])) + (credit ? ' owed' : '') : ''}</p></div>
       <div class="toolbar" style="margin:0"><button class="btn" data-act="exportRegister">Export CSV</button><button class="btn" data-act="autoAll" title="Categorize uncategorized transactions and match transfers">Auto-categorize</button><button class="btn" data-act="newIncome">Record income</button><button class="btn primary" data-act="newTxn">Add transaction</button></div></div>
     ${clearing ? `<div class="notice">Bank deposits land here instead of in income. Record your income with <b>Record income</b> and choose "Already in a bank deposit". This balance is deposits you haven't recorded as income or sorted yet.</div>` : ''}
+    ${hasJournalPostings ? `<div class="notice">Journal entries for this account appear in the <button class="link" data-act="journalLedger" data-acct="${esc(single.id)}">General Ledger</button>.</div>` : ''}
     <div class="toolbar">
       <select id="fAcct" data-change="fAcct" aria-label="Account">${isCat ? `<option value="${single.id}" selected>Category: ${esc(single.name)}</option>` : ''}${registerOptions(st.acct, true)}</select>
       <select id="fRange" data-change="fRange" aria-label="Date range">${Object.entries(R).map(([k, v]) => `<option value="${k}"${st.range === k ? ' selected' : ''}>${v[0]}</option>`).join('')}<option value="custom"${st.range === 'custom' ? ' selected' : ''}>Custom…</option></select>
@@ -1023,7 +1038,7 @@
 
   // ======================= ACCOUNTS =======================
   views.accounts = () => {
-    const d = C.debits(live());
+    const d = C.debits(accountingRows());
     const used = new Set(); S.txns.forEach(t => { used.add(t.accountId); used.add(t.categoryId); });
     const groups = ['asset', 'liability', 'equity', 'income', 'expense'];
     return sampleBanner() + `<div class="page-head"><div><h1>Chart of Accounts</h1><p class="sub">Balance sheet accounts show today's balance. Income and expense accounts show all-time totals.</p></div>
@@ -1215,10 +1230,10 @@
         ${st.tab !== 'trend' ? '<button class="btn primary" data-act="exportXlsx">Download Excel</button><button class="btn" data-act="exportReport">CSV</button>' : ''}</div></div>
       <div class="tabs">${REPORT_TABS.map(([k, l]) => `<button data-act="rTab" data-tab="${k}" class="${st.tab === k ? 'on' : ''}" aria-pressed="${st.tab === k}">${l}</button>`).join('')}</div>${body}`;
   };
-  function firstDate() { return S.txns.reduce((m, t) => t.date < m ? t.date : m, today()); }
+  function firstDate() { return S.txns.concat(journals()).reduce((m, t) => t.date < m ? t.date : m, today()); }
   let lastReportCSV = [];
   function plData(from, to, list) {
-    const d = C.debits(list || live(), { from, to });
+    const d = C.debits(list || accountingRows(), { from, to });
     const line = type => sortAccs(S.accounts.filter(a => a.type === type)).map(a => ({ a, v: C.natural(a, d[a.id]) })).filter(x => Math.abs(x.v) >= 0.005);
     const inc = line('income'), exp = line('expense');
     const ti = inc.reduce((s, x) => s + x.v, 0), te = exp.reduce((s, x) => s + x.v, 0);
@@ -1244,7 +1259,7 @@
   }
   // Rows of a QuickBooks-style Profit & Loss: sections, sub-accounts (Parent:Child) with "Parent - Other" and "Total Parent"
   function plRows(from, to, colTxns) {
-    colTxns = colTxns || [live()];
+    colTxns = colTxns || [accountingRows()];
     const ds = colTxns.map(l => C.debits(l, { from, to })), N = ds.length;
     const Z = () => new Array(N).fill(0), add = (a, b) => a.map((x, i) => x + b[i]), sub = (a, b) => a.map((x, i) => x - b[i]);
     const nz = vs => vs.some(x => Math.abs(x) >= 0.005);
@@ -1291,7 +1306,7 @@
   }
   // The store columns for a report: one per store (plus "No store" when it has activity) and TOTAL
   function storeCols(hasActivity) {
-    const lv = live(), cols = stores().map(x => ({ label: x.name, id: x.id, txns: lv.filter(t => storeOf(t) === x.id) }));
+    const lv = accountingRows(), cols = stores().map(x => ({ label: x.name, id: x.id, txns: lv.filter(t => storeOf(t) === x.id) }));
     const none = lv.filter(t => !storeOf(t));
     if (hasActivity(none)) cols.push({ label: 'No store', id: '', txns: none });
     cols.push({ label: 'TOTAL', id: 'all', txns: lv, total: true });
@@ -1301,9 +1316,10 @@
   let lastReportXLSX = null;
   function plReport(from, to, label) {
     const dt = qbDates(from, to), pick = hasStores() ? viewState.reports.store : 'all';
-    const isPL = t => { const c = acc(t.categoryId), a = acc(t.accountId); return (c && (c.type === 'income' || c.type === 'expense')) || (a && (a.type === 'income' || a.type === 'expense')); };
+    const isPLAccount = id => ['income', 'expense'].includes(acc(id)?.type);
+    const isPL = t => t.lines ? t.lines.some(line => isPLAccount(line.accountId)) : isPLAccount(t.categoryId) || isPLAccount(t.accountId);
     const cols = pick === 'cols' ? storeCols(list => list.some(t => isPL(t) && (!from || t.date >= from) && (!to || t.date <= to)))
-      : [{ label: dt.short, txns: live().filter(t => inStore(t, pick)) }];
+      : [{ label: dt.short, txns: accountingRows(pick) }];
     const p = plRows(from, to, cols.map(c => c.txns)), N = cols.length;
     const sub = pick === 'cols' ? 'By store' : pick !== 'all' && hasStores() ? 'Store: ' + (pick ? storeName(pick) : 'No store') : '';
     const heads = pick === 'cols' ? cols.map(c => c.label) : [dt.short];
@@ -1324,7 +1340,7 @@
   function bsReport(asOf) {
     const pick = hasStores() ? viewState.reports.store : 'all';
     if (pick !== 'all') return bsStores(asOf, pick);
-    const d = C.debits(live(), { to: asOf });
+    const d = C.debits(accountingRows(), { to: asOf });
     const line = type => sortAccs(S.accounts.filter(a => a.type === type)).map(a => ({ a, v: C.natural(a, d[a.id]) })).filter(x => Math.abs(x.v) >= 0.005);
     const as = line('asset'), li = line('liability'), eq = line('equity');
     let ni = 0; S.accounts.forEach(a => { if (a.type === 'income') ni += C.natural(a, d[a.id]); if (a.type === 'expense') ni -= C.natural(a, d[a.id]); });
@@ -1341,7 +1357,7 @@
   // Balance sheet by store: bank, card and loan accounts belong to their home store; accounts without a store are company-wide.
   // Each store's equity is what's left (money the owner put in or took out, and transfers between stores), so every column balances.
   function bsStores(asOf, pick) {
-    const lv = live().filter(t => t.date <= asOf), d = C.debits(lv);
+    const lv = accountingRows().filter(t => t.date <= asOf), d = C.debits(lv);
     const home = a => storeById(a.store) ? a.store : '';
     let cols = stores().map(x => ({ label: x.name, id: x.id })).concat([{ label: 'Company-wide', id: '' }]);
     if (pick !== 'cols') cols = cols.filter(c => c.id === pick);
@@ -1374,7 +1390,7 @@
       <p class="small muted" style="margin:10px 0 0">Bank, card and loan accounts count for the store set on them in Chart of Accounts › Rename; the rest are company-wide. Owner's equity and draws are company-wide and show in TOTAL. A store's "Store equity &amp; transfers between stores" is what's left: money put in or taken out of that store, and money moved between stores.</p></div>`;
   }
   function spendReport(from, to, label) {
-    const p = plData(from, to, live().filter(t => inStore(t, viewState.reports.store)));
+    const p = plData(from, to, accountingRows(viewState.reports.store));
     const list = p.exp.filter(x => x.v > 0).sort((a, b) => b.v - a.v);
     const max = list.length ? list[0].v : 1, tot = list.reduce((s, x) => s + x.v, 0);
     lastReportCSV = [['Spending by Category', label], ['Category', 'Amount', 'Share']].concat(list.map(x => [x.a.name, x.v.toFixed(2), (x.v / tot * 100).toFixed(1) + '%']));
@@ -1386,8 +1402,22 @@
   const ledgerBalance = value => value ? money(Math.abs(value)) + (value > 0 ? ' Dr' : ' Cr') : money(0);
   const reportStore = pick => hasStores() && pick !== 'all' && pick !== 'cols' ? (pick ? storeName(pick) : 'No store') : 'All stores';
 
+  function accountPostings(accountId, pick) {
+    return accountingRows(pick).flatMap(t => {
+      if (t.lines) return t.lines.filter(line => line.accountId === accountId).map(line => ({
+        t: { date: t.date, seq: t.seq, payee: t.memo }, amount: line.cents / 100, other: 'Journal entry', journalId: t.id,
+      }));
+      if (t.accountId === t.categoryId || (t.accountId !== accountId && t.categoryId !== accountId)) return [];
+      const isAccount = t.accountId === accountId;
+      return [{ t, amount: isAccount ? t.amount : -t.amount, other: acc(isAccount ? t.categoryId : t.accountId)?.name || 'Missing account' }];
+    });
+  }
+  const postingDescription = ({ t, journalId }) => journalId
+    ? `<button type="button" class="link" data-act="journalOpen" data-record="${esc(journalId)}">${esc(t.payee)}</button>`
+    : esc(t.payee) + (t.memo ? `<div class="memo">${esc(t.memo)}</div>` : '');
+
   function trialBalanceReport(asOf, pick) {
-    const totals = C.debits(live().filter(t => inStore(t, pick)), { to: asOf });
+    const totals = C.debits(accountingRows(pick), { to: asOf });
     const known = new Map(S.accounts.map(a => [a.id, a]));
     const rows = Object.entries(totals).map(([id, amount]) => {
       const a = known.get(id);
@@ -1413,16 +1443,14 @@
     lastReportCSV = [[S.company], ['General Ledger', label, reportStore(pick)]];
     if (!account) return '<div class="panel empty">Add an account to see its ledger.</div>';
     st.ledgerAcct = account.id;
-    const entries = live().filter(t => (t.accountId === account.id || t.categoryId === account.id) && inStore(t, pick));
-    const posting = t => t.accountId === t.categoryId ? 0 : t.accountId === account.id ? t.amount : -t.amount;
-    const opening = from ? r2(entries.filter(t => t.date < from && (!to || t.date <= to)).reduce((sum, t) => sum + posting(t), 0)) : 0;
+    const entries = accountPostings(account.id, pick);
+    const opening = from ? r2(entries.filter(({ t }) => t.date < from && (!to || t.date <= to)).reduce((sum, row) => sum + row.amount, 0)) : 0;
     let balance = opening;
-    const rows = entries.filter(t => (!from || t.date >= from) && (!to || t.date <= to) && t.accountId !== t.categoryId)
-      .sort((a, b) => a.date.localeCompare(b.date) || (a.seq || 0) - (b.seq || 0)).map(t => {
-        const [debit, credit] = debitCredit(r2(posting(t)));
+    const rows = entries.filter(({ t }) => (!from || t.date >= from) && (!to || t.date <= to))
+      .sort((a, b) => a.t.date.localeCompare(b.t.date) || (a.t.seq || 0) - (b.t.seq || 0)).map(row => {
+        const [debit, credit] = debitCredit(r2(row.amount));
         balance = r2(balance + debit - credit);
-        const other = acc(t.accountId === account.id ? t.categoryId : t.accountId);
-        return { t, debit, credit, balance, other: other?.name || 'Missing account' };
+        return { ...row, debit, credit, balance };
       });
     lastReportCSV = [...lastReportCSV, [account.name], ['Date', 'Payee', 'Memo', 'Other account', 'Debit', 'Credit', 'Balance (debit positive)'],
       ['', 'Opening balance', '', '', '', '', opening],
@@ -1433,7 +1461,7 @@
         `<option value="${esc(a.id)}"${a.id === account.id ? ' selected' : ''}>${esc(a.name)}${a.archived ? ' (archived)' : ''}</option>`).join('')}</select></label></div>
       <div class="table-wrap"><table><thead><tr><th>Date</th><th>Payee</th><th>Other account</th><th class="num">Debit</th><th class="num">Credit</th><th class="num">Balance</th></tr></thead><tbody>
       <tr><td></td><td colspan="4">Opening balance</td><td class="num">${ledgerBalance(opening)}</td></tr>
-      ${rows.map(r => `<tr><td>${usDate(r.t.date)}</td><td>${esc(r.t.payee)}${r.t.memo ? `<div class="memo">${esc(r.t.memo)}</div>` : ''}</td><td>${esc(r.other)}</td>${amountCell(r.debit)}${amountCell(r.credit)}<td class="num">${ledgerBalance(r.balance)}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">No activity in this period.</td></tr>'}
+      ${rows.map(r => `<tr><td>${usDate(r.t.date)}</td><td>${postingDescription(r)}</td><td>${esc(r.other)}</td>${amountCell(r.debit)}${amountCell(r.credit)}<td class="num">${ledgerBalance(r.balance)}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">No activity in this period.</td></tr>'}
       </tbody><tfoot><tr><th scope="row" colspan="5">Closing balance</th><td class="num">${ledgerBalance(balance)}</td></tr></tfoot></table></div></section>`;
   }
 
@@ -1441,13 +1469,13 @@
     const st = viewState.reports;
     if (!acc(st.detailAcct)) st.detailAcct = (S.accounts.find(a => a.type === 'expense') || S.accounts[0]).id;
     const a = acc(st.detailAcct);
-    const rows = live().filter(t => (t.accountId === a.id || t.categoryId === a.id) && (!from || t.date >= from) && (!to || t.date <= to) && inStore(t, viewState.reports.store)).sort((x, y) => x.date.localeCompare(y.date));
+    const rows = accountPostings(a.id, viewState.reports.store).filter(({ t }) => (!from || t.date >= from) && (!to || t.date <= to)).sort((x, y) => x.t.date.localeCompare(y.t.date));
     let run = 0;
-    const lines = rows.map(t => { const deb = t.accountId === a.id ? t.amount : -t.amount; const v = C.natural(a, deb); run += v; return { t, v, run: r2(run), other: acc(t.accountId === a.id ? t.categoryId : t.accountId) }; });
-    lastReportCSV = [['Account Detail', a.name, label], ['Date', 'Payee', 'Memo', 'Split', 'Amount', 'Running total']].concat(lines.map(l => [l.t.date, l.t.payee, l.t.memo || '', (l.other || {}).name || '', l.v.toFixed(2), l.run.toFixed(2)]));
+    const lines = rows.map(row => { const v = C.natural(a, row.amount); run += v; return { ...row, v, run: r2(run) }; });
+    lastReportCSV = [['Account Detail', a.name, label], ['Date', 'Payee', 'Memo', 'Split', 'Amount', 'Running total']].concat(lines.map(l => [l.t.date, l.t.payee, l.t.memo || '', l.other, l.v.toFixed(2), l.run.toFixed(2)]));
     return `<div class="toolbar"><label class="small muted" style="display:flex;gap:6px;align-items:center">Account <select id="rAcct" data-change="rAcct">${['expense', 'income', 'liability', 'asset', 'equity'].map(ty => `<optgroup label="${TYPE_LABEL[ty]}">${sortAccs(S.accounts.filter(x => x.type === ty)).map(x => `<option value="${x.id}"${x.id === a.id ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</optgroup>`).join('')}</select></label></div>
       <div class="panel" style="padding:0"><div class="table-wrap"><table><thead><tr><th>Date</th><th>Payee</th><th>Split</th><th class="num">Amount</th><th class="num">Running total</th></tr></thead><tbody>
-      ${lines.map(l => `<tr><td class="num small">${usDate(l.t.date)}</td><td>${esc(l.t.payee)}${l.t.memo ? `<div class="memo">${esc(l.t.memo)}</div>` : ''}</td><td class="small">${esc((l.other || {}).name || '')}</td><td class="num ${l.v < 0 ? 'neg' : ''}">${money(l.v)}</td><td class="num">${money(l.run)}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">No activity in this period.</td></tr>'}
+      ${lines.map(l => `<tr><td class="num small">${usDate(l.t.date)}</td><td>${postingDescription(l)}</td><td class="small">${esc(l.other)}</td><td class="num ${l.v < 0 ? 'neg' : ''}">${money(l.v)}</td><td class="num">${money(l.run)}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">No activity in this period.</td></tr>'}
       </tbody>${lines.length ? `<tfoot><tr><td colspan="3"><b>Total ${esc(a.name)}</b></td><td class="num"><b>${money(run)}</b></td><td></td></tr></tfoot>` : ''}</table></div></div>`;
   }
 
@@ -1526,7 +1554,7 @@
     const ids = new Set(S.accounts.filter(a => a.sample).map(a => a.id));
     S.txns = S.txns.filter(t => !t.sample && !ids.has(t.accountId));
     S.rules = S.rules.filter(r => !r.sample);
-    S.accounts = S.accounts.filter(a => !a.sample);
+    S.accounts = S.accounts.filter(a => !a.sample || journalUses(a.id));
     save(); render(); toast('Sample data removed');
   }
 
@@ -1637,10 +1665,12 @@
     openDetail: b => { Object.assign(viewState.reports, { tab: 'detail', detailAcct: b.closest('tr').dataset.acct }); go('reports'); },
     delAcct: async b => {
       const a = acc(b.closest('tr').dataset.acct);
+      if (journalUses(a.id)) { toast(a.name + ' is used in a posted journal and cannot be deleted.'); return; }
       const n = S.txns.filter(t => t.accountId === a.id || t.categoryId === a.id).length;
       if (n && a.type !== 'income' && a.type !== 'expense') { toast(a.name + ' has ' + n + ' transactions. Delete them from its register first.'); return; }
       const msg = n ? n + ' transaction' + (n === 1 ? '' : 's') + ' in this category will move to Uncategorized.' : 'This account has no transactions.';
       if (!(await confirmBox('Delete ' + a.name + '?', msg, 'Delete', true))) return;
+      if (journalUses(a.id)) { toast(a.name + ' is used in a posted journal and cannot be deleted.'); return; }
       S.txns.forEach(t => { if (t.categoryId === a.id) t.categoryId = defaultCat(t); });
       S.rules = S.rules.filter(r => r.categoryId !== a.id);
       S.accounts = S.accounts.filter(x => x.id !== a.id); save(); render(); toast('Account deleted');
@@ -1652,6 +1682,7 @@
     runRules: () => { const n = applyRulesToUncat(); save(); render(); toast(n ? n + ' transaction' + (n === 1 ? '' : 's') + ' categorized' : 'No uncategorized transactions matched a rule'); },
     rTab: b => { viewState.reports.tab = b.dataset.tab; render(); },
     openLedger: b => { viewState.reports.tab = 'ledger'; viewState.reports.ledgerAcct = b.dataset.acct; render(); },
+    journalLedger: b => go('reports', { tab: 'ledger', ledgerAcct: b.dataset.acct, store: 'all', range: 'all' }),
     drill: b => { Object.assign(viewState.reports, { tab: 'detail', detailAcct: b.dataset.acct }); render(); },
     exportXlsx: () => {
       if (!window.LedgerXLSX) { toast('Excel download is not available'); return; }
@@ -1899,7 +1930,7 @@
   window.ledgerDeskApp = {
     get S() { return S; }, C, M, views, acts, afterRender, viewState, go, render, save, toast, modal, closeModal, confirmBox,
     acc, sysAcc, isUncat, live, allowedCat, defaultCat, isBankDeposit, catOptions, sortAccs, registers, memorized, suggestMatch,
-    esc, money, usDate, uid, today, ranges, TYPE_LABEL, similarKey, similarGroups, stores, storeOf, storeName, updateBadge, txnModal, incomeModal, doImport, readFiles, deleteTxns, ignoreTxns, matchTransfers, smartCategorizeExisting, applyRulesToUncat, get view() { return view; }
+    esc, money, usDate, uid, today, ranges, TYPE_LABEL, similarKey, similarGroups, stores, storeOf, storeName, storeOptions, journals, updateBadge, txnModal, incomeModal, doImport, readFiles, deleteTxns, ignoreTxns, matchTransfers, smartCategorizeExisting, applyRulesToUncat, get view() { return view; }
   };
   if (FILE) FILE.onExternalChange(applyExternal);
   setInterval(() => { if (pendingExternal && $('#modal').hidden) { const t = pendingExternal; pendingExternal = null; applyExternal(t); } }, 1000);

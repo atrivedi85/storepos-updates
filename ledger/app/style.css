@@ -308,6 +308,18 @@ button.payee { text-align: left; font: inherit; font-weight: 500; }
 .business-payments { margin-top: 14px; max-width: 880px; }
 .business-summary .val { display: block; }
 .modal-card:has(.business-lines) { width: min(820px, 100%); }
+.modal-card:has(.journal-lines) { width: min(760px, 100%); }
+.journal-lines { display: grid; gap: 8px; margin: 12px 0; }
+.journal-line {
+  display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: end; gap: 8px; padding: 8px; border: 1px solid var(--line); border-radius: 8px;
+}
+.journal-line select, .journal-line input { width: 100%; min-width: 0; }
+.journal-totals { justify-content: space-between; }
+@media (max-width: 600px) {
+  .journal-line { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .journal-line > :first-child { grid-column: 1 / -1; }
+}
 .form-error:empty { display: none; }
 @media (max-width: 640px) {
   .business-line { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
