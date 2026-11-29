@@ -51,6 +51,14 @@ Idea source: the open-source SignuDoc project (MIT), see `THIRD_PARTY_NOTICES.md
 
 Anyone who can sign in to Ledger Desk. Ledger Desk is the only on/off switch (PdfStudio's own Disable button was removed 2026-11-21; old `disabled` flags in the database are ignored).
 
+## Automatic camera scanning
+
+Choose **Scan with the camera** and show all four corners of the paper. The blue outline follows the page. Hold still briefly and PdfStudio captures it on its own, then opens the usual crop and filter screens. After adding a page, move it out of view before scanning the next one. The manual shutter is available if the page is hard to detect.
+
+The scanner is shared by the Windows and web editors. The installed Android app loads the web editor and uses the same scanner.
+
+Tests: `node scripts/t-scan-math.mjs` for page detection and `node build.mjs` followed by `node scripts/t-scan-camera.js` for the live scanner (requires Chrome and `playwright-core`).
+
 ## Known open items
 
 - Home page: edited in ONE place, `cloud/site/index.html` (the PdfStudio tile is there). The old override route `trivedipos.com/` was removed on 2026-11-21.

@@ -374,7 +374,7 @@ export class App implements PageHooks {
     } catch (e: any) { toast(`Could not share: ${e?.message || e}`, true); }
   }
   async sendForSignature() { await startSend(this); }
-  /** Scan / Photos to PDF (desktop web menu item). */
+  /** Scan / Photos to PDF on the desktop layout. */
   scanMenu(b: HTMLElement) {
     const r = b.getBoundingClientRect();
     const host = { finish: (bytes: Uint8Array, name: string) => this.openBytes(bytes, name, 'scan') };

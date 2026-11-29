@@ -13,6 +13,12 @@ interface ScanPage { blob: Blob; w: number; h: number; thumb: string }
 const MAX_SRC = 2400;     // biggest side of a photo we keep while cropping
 const MAX_OUT = 2000;     // biggest side of a finished page
 const JPEG_Q = 0.85;
+const PREVIEW_SIZE = 320;
+const PREVIEW_INTERVAL = 120;
+const STEADY_TIME = 720;
+const PAGE_REMOVAL_TIME = 360;
+const FRAME_MARGIN = 0.015;
+const CORNER_TOLERANCE = 0.022;
 const FILTERS: { id: Filter; label: string }[] = [
   { id: 'color', label: 'Color' }, { id: 'gray', label: 'Grayscale' }, { id: 'bw', label: 'Black & White' }, { id: 'original', label: 'Original' },
 ];
@@ -48,9 +54,11 @@ export class Scanner {
   private stream: MediaStream | null = null;
   private video: HTMLVideoElement | null = null;
   private camError = '';
+  private previewTimer: number | undefined;
+  private waitForPageRemoval = false;
   private queue: File[] = [];
   private screen: 'base' | 'crop' | 'filter' | 'busy' = 'base';
-  private cur: { src: HTMLCanvasElement; img?: Img; quad: Quad; base?: Img; filter: Filter; fromCamera: boolean } | null = null;
+  private cur: { src: HTMLCanvasElement; img?: Img; quad: Quad; base?: Img; filter: Filter; fromCamera: boolean; detected: boolean } | null = null;
   private closed = false;
 
   constructor(private mode: ScanMode, private host: ScanHost) {}
@@ -76,33 +84,111 @@ export class Scanner {
     this.camError = '';
     if (!navigator.mediaDevices?.getUserMedia) { this.camError = 'This device has no camera we can use here.'; return; }
     try {
-      try { this.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 } }, audio: false }); }
-      catch (e: any) { if (e?.name === 'OverconstrainedError') this.stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false }); else throw e; }
+      let stream: MediaStream;
+      try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 } }, audio: false }); }
+      catch (e: any) { if (e?.name === 'OverconstrainedError') stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false }); else throw e; }
+      if (this.closed) { stream.getTracks().forEach((t) => t.stop()); return; }
+      this.stream = stream;
       const v = document.createElement('video');
       v.autoplay = true; v.muted = true; v.playsInline = true; v.setAttribute('playsinline', '');
       v.srcObject = this.stream;
       this.video = v;
       await v.play().catch(() => {});
     } catch (e: any) {
-      this.stream = null; this.video = null;
+      this.stopCamera();
       this.camError = e?.name === 'NotAllowedError' || e?.name === 'SecurityError'
         ? 'The camera is blocked. Allow the camera for PdfStudio in your phone settings, or take or choose photos instead.'
         : 'No camera was found. You can take or choose photos instead.';
     }
   }
-  private stopCamera() { this.stream?.getTracks().forEach((t) => t.stop()); this.stream = null; this.video = null; }
+  private stopCamera() {
+    this.stopPreview();
+    this.stream?.getTracks().forEach((t) => t.stop());
+    this.stream = null;
+    this.video = null;
+  }
+
+  private stopPreview() {
+    window.clearInterval(this.previewTimer);
+    this.previewTimer = undefined;
+  }
+
+  private startPreview(video: HTMLVideoElement, outline: SVGSVGElement, hint: HTMLElement) {
+    const page = outline.querySelector('polygon')!;
+    const sample = canvasOf(1, 1);
+    const ctx = sample.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return;
+
+    let anchor: Quad | null = null;
+    let steadySince = 0, clearSince: number | undefined;
+    let lastFrameTime = -1, lastSampleAt = -Infinity;
+    const reset = () => { anchor = null; clearSince = undefined; };
+    const paint = (quad: Quad | null, message: string, progress = 0) => {
+      page.setAttribute('points', (quad || insetQuad(video.videoWidth, video.videoHeight, 0.1)).map((p) => p.join(',')).join(' '));
+      outline.classList.toggle('detected', !!quad);
+      outline.style.setProperty('--scan-fill', String(0.08 + progress * 0.16));
+      if (hint.textContent !== message) hint.textContent = message;
+    };
+
+    this.previewTimer = window.setInterval(() => {
+      const now = performance.now();
+      const { videoWidth: w, videoHeight: h, currentTime } = video;
+      if (document.hidden || video.paused || video.readyState < 2 || !w || !h || currentTime === lastFrameTime) {
+        if (now - lastSampleAt > 2.5 * PREVIEW_INTERVAL) { reset(); outline.removeAttribute('viewBox'); page.removeAttribute('points'); }
+        return;
+      }
+      if (now - lastSampleAt > 2.5 * PREVIEW_INTERVAL) reset();
+      lastSampleAt = now;
+      lastFrameTime = currentTime;
+
+      const scale = Math.min(1, PREVIEW_SIZE / Math.max(w, h));
+      const sw = Math.max(1, Math.round(w * scale)), sh = Math.max(1, Math.round(h * scale));
+      if (sample.width !== sw || sample.height !== sh) { sample.width = sw; sample.height = sh; reset(); }
+      ctx.drawImage(video, 0, 0, sw, sh);
+      const detected = detectDocument(ctx.getImageData(0, 0, sw, sh));
+      const quad = detected?.every(([x, y]) => x > sw * FRAME_MARGIN && x < sw * (1 - FRAME_MARGIN)
+        && y > sh * FRAME_MARGIN && y < sh * (1 - FRAME_MARGIN))
+        ? detected.map(([x, y]): Pt => [x / sw, y / sh]) as Quad : null;
+      const visible = quad ? quad.map(([x, y]): Pt => [x * w, y * h]) as Quad : null;
+      outline.setAttribute('viewBox', `0 0 ${w} ${h}`);
+
+      if (this.waitForPageRemoval) {
+        if (quad) clearSince = undefined;
+        else clearSince ??= now;
+        if (clearSince !== undefined && now - clearSince >= PAGE_REMOVAL_TIME) this.waitForPageRemoval = false;
+        else { paint(visible, 'Move the scanned page out of view to scan the next one'); return; }
+      }
+      if (!quad) {
+        reset();
+        paint(null, 'Show all four corners of the page');
+        return;
+      }
+      const initial = anchor;
+      if (!initial || quad.some(([x, y], i) => Math.hypot(x - initial[i][0], y - initial[i][1]) > CORNER_TOLERANCE)) {
+        anchor = quad;
+        steadySince = now;
+      }
+      const progress = Math.min(1, (now - steadySince) / STEADY_TIME);
+      paint(visible, 'Page found. Hold still to scan.', progress);
+      if (progress === 1) this.shoot(quad);
+    }, PREVIEW_INTERVAL);
+  }
 
   // ---------- base screen: camera view (or the photo buttons when there is no camera) ----------
   private pickPhotos(capture: boolean) {
     const inp = document.createElement('input');
     inp.type = 'file'; inp.accept = 'image/*'; inp.multiple = true;
     if (capture) inp.setAttribute('capture', 'environment');
-    inp.onchange = () => { const f = [...(inp.files || [])]; if (f.length) void this.addFiles(f); };
+    const resume = () => { if (this.screen === 'base' && !this.closed) this.showBase(); };
+    inp.oncancel = resume;
+    inp.onchange = async () => { await this.addFiles([...(inp.files || [])]); resume(); };
+    this.stopPreview();
     inp.click();
   }
 
   private showBase() {
     if (this.closed) return;
+    this.stopPreview();
     this.screen = 'base'; this.cur = null;
     const r = this.root;
     r.className = 'scn scn-base';
@@ -112,11 +198,15 @@ export class Scanner {
     const photos = el('button', 'scn-btn txt', {}, `${icon('photos')}<span>Photos</span>`); photos.onclick = () => this.pickPhotos(false);
     top.append(x, title, photos);
     const mid = el('div', 'scn-mid');
-    if (this.video) {
+    const video = this.video;
+    const outline = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    const hint = el('div', 'scn-hint', { role: 'status' }, 'Show all four corners of the page');
+    if (video) {
       mid.classList.add('live');
-      mid.append(this.video);
-      void this.video.play().catch(() => {});
-      mid.append(el('div', 'scn-hint', {}, 'Put the page inside the frame, then tap the round button'));
+      outline.setAttribute('class', 'scn-live-outline');
+      outline.setAttribute('aria-hidden', 'true');
+      outline.append(document.createElementNS(outline.namespaceURI, 'polygon'));
+      mid.append(video, outline, hint);
     } else {
       const msg = this.camError || (this.mode === 'photos' ? 'Choose photos of your pages. Each one can be straightened and cleaned up before it goes into the PDF.' : '');
       mid.append(el('div', 'scn-nocam', {}, `${icon('camera')}<p>${esc(msg)}</p>`));
@@ -136,6 +226,10 @@ export class Scanner {
     done.onclick = () => void this.finish();
     bar.append(cnt, shut, done);
     r.replaceChildren(top, mid, strip, bar);
+    if (video) {
+      void video.play().catch(() => {});
+      this.startPreview(video, outline, hint);
+    }
   }
 
   private renderStrip(box: HTMLElement) {
@@ -161,33 +255,44 @@ export class Scanner {
     this.showBase();
   }
 
-  private shoot() {
+  private shoot(liveQuad?: Quad) {
+    if (this.closed || this.screen !== 'base') return;
     const v = this.video;
-    if (!v || !v.videoWidth) { toast('The camera is not ready yet', true); return; }
+    if (!v || v.readyState < 2 || !v.videoWidth || !v.videoHeight) { toast('The camera is not ready yet', true); return; }
     const s = Math.min(1, MAX_SRC / Math.max(v.videoWidth, v.videoHeight));
     const c = canvasOf(Math.round(v.videoWidth * s), Math.round(v.videoHeight * s));
     c.getContext('2d')!.drawImage(v, 0, 0, c.width, c.height);
-    void this.beginCrop(c, true);
+    const quad = liveQuad?.map(([x, y]): Pt => [x * c.width, y * c.height]) as Quad | undefined;
+    void this.beginCrop(c, true, quad);
   }
 
   private async nextFromQueue() {
     const f = this.queue.shift();
-    if (!f) { this.showBase(); return; }
+    if (!f || this.closed) { this.showBase(); return; }
+    this.stopPreview();
+    this.screen = 'busy';
     this.root.replaceChildren(el('div', 'scn-wait', {}, 'Opening photo…'));
     try { await this.beginCrop(await fileToCanvas(f), false); }
     catch { toast(`Could not open ${f.name || 'that photo'}`, true); await this.nextFromQueue(); }
   }
 
   // ---------- crop ----------
-  private async beginCrop(src: HTMLCanvasElement, fromCamera: boolean) {
+  private async beginCrop(src: HTMLCanvasElement, fromCamera: boolean, liveQuad?: Quad) {
+    if (this.closed) return;
+    this.stopPreview();
     this.screen = 'busy';
-    this.root.className = 'scn';
-    this.root.replaceChildren(el('div', 'scn-wait', {}, 'Looking for the page…'));
-    await wait(30);
-    const img = toImg(src);
-    let quad: Quad | null = null;
-    try { quad = detectDocument(img); } catch { quad = null; }
-    this.cur = { src, img, quad: quad || insetQuad(src.width, src.height, 0.05), filter: 'color', fromCamera };
+    if (liveQuad) {
+      this.cur = { src, quad: liveQuad, filter: 'color', fromCamera, detected: true };
+    } else {
+      this.root.className = 'scn';
+      this.root.replaceChildren(el('div', 'scn-wait', {}, 'Looking for the page…'));
+      await wait(30);
+      if (this.closed) return;
+      const img = toImg(src);
+      let quad: Quad | null = null;
+      try { quad = detectDocument(img); } catch { quad = null; }
+      this.cur = { src, img, quad: quad || insetQuad(src.width, src.height, 0.05), filter: 'color', fromCamera, detected: !!quad };
+    }
     this.showCrop();
   }
 
@@ -245,7 +350,11 @@ export class Scanner {
     };
     const bar = el('div', 'scn-bar crop');
     const full = el('button', 'btn', {}, 'Whole photo'); full.onclick = () => { cur.quad = [[0, 0], [src.width, 0], [src.width, src.height], [0, src.height]]; paint(); };
-    const auto = el('button', 'btn', {}, 'Auto'); auto.onclick = () => { cur.quad = (cur.img && detectDocument(cur.img)) || insetQuad(src.width, src.height, 0.05); paint(); };
+    const auto = el('button', 'btn', {}, 'Auto'); auto.onclick = () => {
+      cur.img ??= toImg(src);
+      cur.quad = detectDocument(cur.img) || insetQuad(src.width, src.height, 0.05);
+      paint();
+    };
     const next = el('button', 'btn primary', {}, 'Next'); next.onclick = () => void this.showFilter();
     bar.append(auto, full, next);
     r.replaceChildren(top, stage, bar);
@@ -294,7 +403,8 @@ export class Scanner {
 
   private async commit(): Promise<boolean> {
     const cur = this.cur;
-    if (!cur?.base) return false;
+    if (!cur?.base || this.screen !== 'filter') return false;
+    this.screen = 'busy';
     try {
       const f = applyFilter(cur.base, cur.filter);
       const c = canvasOf(f.width, f.height);
@@ -303,8 +413,13 @@ export class Scanner {
       const t = canvasOf(Math.max(1, Math.round(f.width * Math.min(1, 140 / Math.max(f.width, f.height)))), Math.max(1, Math.round(f.height * Math.min(1, 140 / Math.max(f.width, f.height)))));
       t.getContext('2d')!.drawImage(c, 0, 0, t.width, t.height);
       this.pages.push({ blob, w: f.width, h: f.height, thumb: t.toDataURL('image/jpeg', 0.7) });
+      if (cur.fromCamera && cur.detected) this.waitForPageRemoval = true;
       return true;
-    } catch (e: any) { toast(`Could not add the page: ${e?.message || e}`, true); return false; }
+    } catch (e: any) {
+      this.screen = 'filter';
+      toast(`Could not add the page: ${e?.message || e}`, true);
+      return false;
+    }
   }
   private async afterAdd() {
     this.cur = null;
@@ -317,7 +432,9 @@ export class Scanner {
 
   // ---------- finish ----------
   async finish() {
-    if (!this.pages.length) { toast('Take a picture first', true); return; }
+    if (!this.pages.length) { toast('Scan a page first', true); return; }
+    this.stopPreview();
+    this.screen = 'busy';
     this.root.replaceChildren(el('div', 'scn-wait', {}, 'Making your PDF…'));
     await wait(30);
     try {
@@ -337,9 +454,11 @@ export class Scanner {
     if (this.screen === 'crop') { await this.retake(); return true; }
     if (this.screen === 'busy') return true;
     if (this.pages.length || this.queue.length) {
+      this.stopPreview();
+      this.screen = 'busy';
       const r = await modal('Discard this scan?', `You have ${this.pages.length} scanned page${this.pages.length === 1 ? '' : 's'} that are not saved yet.`, [
         { label: 'Keep scanning', value: 'cancel' }, { label: 'Discard', kind: 'danger', value: 'discard' }]);
-      if (r !== 'discard') return true;
+      if (r !== 'discard') { this.showBase(); return true; }
     }
     this.close();
     return true;
