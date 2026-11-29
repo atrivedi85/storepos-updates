@@ -23,7 +23,8 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 - Reads text PDF statements and, since Nov 28, scanned (picture-only) statements through the owner's AI PC
   (vision model), with bookkeeper checks against the bank's totals. The AI PC program is `ledger/ai-pc/ledger-desk-ai.js`
   — it is copied onto the AI PC by hand (it restarts itself when the file changes).
-- AI PC right now: the "arpitoffice" PC (temporary until a new PC arrives). Only one AI PC may connect at a time.
+- AI PC right now: the new PC "trivediai" (RTX 5080, set up Nov 29 from the NAS folder "New PC setup (Ledger Desk AI)").
+  Only one AI PC may connect at a time; the AI on "arpitoffice" was turned off.
 - Ledger Desk's Frappe Books-inspired workspace adds quick search, phone tabs, dashboard periods, Trial Balance, and General Ledger.
 - Sales and purchases: customers, suppliers, items, quotes, cash-basis invoices, supplier bills, discount and print options, and partial payment links.
   Store POS opens stores accessible to the current account. Store sales and stock are still handled there, and no sales or inventory data is posted automatically.
@@ -34,7 +35,7 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
   (sending OFF until approved as a connectivity partner), revenue rules, ~143 settings, 45 extra reports, online
   pre-check-in, backup/restore, CSV import, 4-box Guest Search.
 - Waiting on owner: e-mail settings (Gmail app password), monthly budgets, door-lock brand (key encoder),
-  decision on Channex (reminder set for Dec 5).
+  decision on Channex (Claude reminder set for Dec 5).
 
 **PdfStudio** (`pdfstudio/`, web + Windows + Android) — see `pdfstudio/HANDOFF.md`
 - 1.2.2: hands-free camera scanning (Codex, Nov 28). 1.2.1: replace text on scanned pages. 1.2.0: e-signature upgrade
@@ -48,6 +49,9 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 ---
 
 ## Log (newest first)
+
+- **2026-11-29 · Claude** · Ledger Desk AI moved to the new PC "trivediai" (setup files also on the NAS in
+  "New PC setup (Ledger Desk AI)", including the newest AI program). Old AI on arpitoffice turned off.
 
 - **2026-11-28 · Codex** · Ledger Desk: added customers, suppliers, items, printable quotes, invoices, bills, and partial payment links.
   Cash-basis invoice payments use Record income. Existing payments link without a second posting. Added Store POS back-office links under the same login.
