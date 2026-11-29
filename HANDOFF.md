@@ -24,6 +24,9 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
   (vision model), with bookkeeper checks against the bank's totals. The AI PC program is `ledger/ai-pc/ledger-desk-ai.js`
   — it is copied onto the AI PC by hand (it restarts itself when the file changes).
 - AI PC right now: the "arpitoffice" PC (temporary until a new PC arrives). Only one AI PC may connect at a time.
+- Ledger Desk's Frappe Books-inspired workspace adds quick search, phone tabs, dashboard periods, Trial Balance, and General Ledger.
+  Remaining work includes customers, suppliers, items, quotes, invoices, bills, payments, returns, pricing, stock reports, templates, and regional settings.
+  The owner chose cash-basis invoicing (recognize income when paid) and integration with the existing Store POS for checkout and stock.
 
 **Hotel Desk** (`hotel/`, trivedipos.com/hotel) — owner's hotel is INDEPENDENT (not a franchise)
 - Live: booking engine (/hotel/book/<slug>, pay at hotel), Channels screen with Expedia/Booking.com/Agoda connectors
@@ -44,6 +47,9 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 ---
 
 ## Log (newest first)
+
+- **2026-11-28 · Codex** · Ledger Desk: refreshed the desktop and phone layout, added quick search, dashboard periods, Trial Balance, and General Ledger.
+  Tested reports and exports with fictional books in Chrome and ran the existing statement tests. The remaining Frappe Books workflows are listed under Now.
 
 - **2026-11-28 · Claude** · Added this HANDOFF.md and the rule to keep it updated (CLAUDE.md / AGENTS.md).
 - **2026-11-28 · Claude** · Hotel Desk: Guest Search has four boxes (First Name, Last Name, Phone, E-mail) + FIND GUEST/Enter.

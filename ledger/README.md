@@ -12,6 +12,13 @@ Free bookkeeping for our customers and friends, at **https://trivedipos.com/book
 Books are locked in each person's browser; the server only stores locked files.
 The AI runs on the owner's own AI PC ("Ledger Desk AI", still to be built), which connects out to the website.
 
+## Workspace and accounting reports
+
+- Use **Quick search** or **Ctrl+K** to jump to a page, a report, or an account. It can also send the words you typed to the transaction filter. The phone layout puts Dashboard, Transactions, and Reports at the bottom. **More** opens the rest of the pages.
+- The dashboard period controls income, expenses, net income, top spending, and recent activity. The bank, asset, card, loan, and deposit balances are as of today. **Chart of Accounts** remains the opening page.
+- **Trial Balance** shows each account's debit or credit balance as of a date. Select an account to open **General Ledger**, which shows postings, opening and closing balances, and the running balance for the period. Both reports respect the store filter and export to CSV or Excel.
+- Browser test: `node --import ./cloud/test/hooks.mjs ledger/test/workspace-e2e.mjs` from the repository root with Chrome, `playwright-core`, and `ws` available.
+
 ## Stores (one company, several stores — like QuickBooks Locations)
 
 - Company & Backup › Stores adds them (`S.stores = [{id, name}]`). Companies without stores see nothing new.

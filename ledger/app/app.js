@@ -338,25 +338,118 @@
   let view = 'accounts';   // the owner wants Chart of Accounts first when Ledger Desk opens
   const views = {};
   function go(v, opts) {
+    if (!Object.hasOwn(views, v)) return;
     view = v;
-    document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.view === v));
+    setMobileMenu(false);
+    document.querySelectorAll('#nav [data-view], #mobileNav [data-mobile-view]').forEach(b => {
+      const active = (b.dataset.view || b.dataset.mobileView) === v;
+      b.classList.toggle('on', active);
+      if (active) b.setAttribute('aria-current', 'page');
+      else b.removeAttribute('aria-current');
+    });
     if (opts) Object.assign(viewState[v] || {}, opts);
     render();
     main.scrollTop = 0;
   }
   function render() { applyTheme(); main.innerHTML = views[view](); if (afterRender[view]) afterRender[view](); }
   const afterRender = {};
-  $('#nav').addEventListener('click', e => { const b = e.target.closest('button'); if (b) go(b.dataset.view); });
+  const shell = $('.shell'), navToggle = $('#navToggle'), navBackdrop = $('#navBackdrop');
+  function setMobileMenu(open) {
+    shell.classList.toggle('nav-open', open);
+    $('.workspace').inert = open;
+    navToggle.setAttribute('aria-expanded', String(open));
+    navBackdrop.hidden = !open;
+  }
+  navToggle.onclick = () => {
+    const open = navToggle.getAttribute('aria-expanded') !== 'true';
+    setMobileMenu(open);
+    if (open) ($('#nav [aria-current="page"]') || $('#nav [data-view]'))?.focus();
+  };
+  navBackdrop.onclick = () => { setMobileMenu(false); navToggle.focus(); };
+  $('#nav').addEventListener('click', e => {
+    const button = e.target.closest('button[data-view]');
+    if (!button) return;
+    const wasMobile = !navBackdrop.hidden;
+    go(button.dataset.view);
+    if (wasMobile) main.focus();
+  });
+  $('#mobileNav').addEventListener('click', e => {
+    const button = e.target.closest('button[data-mobile-view]');
+    if (button) go(button.dataset.mobileView);
+  });
+  matchMedia('(max-width: 760px)').addEventListener('change', () => setMobileMenu(false));
   function updateBadge() {
     const n = live().filter(isUncat).length;
     const b = $('#uncatBadge'); b.hidden = !n; b.textContent = n;
   }
 
+  const REPORT_TABS = [
+    ['pl', 'Profit & Loss'], ['bs', 'Balance Sheet'], ['trial', 'Trial Balance'], ['ledger', 'General Ledger'],
+    ['spend', 'Spending by Category'], ['trend', 'Monthly Trend'], ['detail', 'Account Detail'],
+  ];
   const viewState = {
+    dashboard: { range: 'thisMonth' },
     register: { acct: 'all', q: '', range: 'all', from: '', to: '', uncat: false, limit: 300, sel: new Set(), store: 'all' },
-    reports: { tab: 'pl', range: 'ytd', from: '', to: '', detailAcct: '', store: 'all' },
+    reports: { tab: 'pl', range: 'ytd', from: '', to: '', detailAcct: '', ledgerAcct: '', store: 'all' },
     import: { pending: null, waiting: [], scan: null }
   };
+
+  const search = $('#quickSearch'), searchTrigger = $('#workspaceSearch');
+  const searchQuery = $('#quickQuery'), searchResults = $('#quickResults');
+  let searchChoices = [];
+  function filterQuickSearch() {
+    const query = searchQuery.value.trim();
+    const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
+    const pages = [...document.querySelectorAll('#nav button[data-view]')].map(button => ({
+      label: button.childNodes[0]?.textContent.trim() || button.textContent.trim(), kind: 'Page', run: () => button.click(),
+    }));
+    const reports = REPORT_TABS.map(([tab, label]) => ({ label, kind: 'Report', run: () => go('reports', { tab }) }));
+    const accounts = query ? sortAccs(S.accounts.filter(a => !a.archived)).map(a => ({
+      label: a.name, kind: 'Account', run: () => go('reports', { tab: 'ledger', ledgerAcct: a.id, store: 'all' }),
+    })) : [];
+    searchChoices = [...pages, ...reports, ...accounts].filter(item =>
+      terms.every(term => (item.label + ' ' + item.kind).toLowerCase().includes(term))).slice(0, query ? 12 : 8);
+    if (query) searchChoices.push({ label: 'Search transactions for “' + query + '”', kind: 'Transactions', run: () => {
+      viewState.register.sel.clear();
+      go('register', { q: query, acct: 'all', range: 'all', from: '', to: '', store: 'all', uncat: false, showIgn: false, limit: 300 });
+    } });
+    searchResults.innerHTML = searchChoices.map((item, i) =>
+      `<button type="button" data-jump="${i}"><span>${esc(item.label)}</span><small>${item.kind}</small></button>`).join('');
+  }
+  function openQuickSearch() {
+    if (search.open || !$('#modal').hidden || $('#ncBox')) return;
+    setMobileMenu(false);
+    searchQuery.value = '';
+    filterQuickSearch();
+    search.showModal();
+    searchQuery.focus();
+  }
+  function useSearchChoice(button) {
+    const item = searchChoices[Number(button.dataset.jump)];
+    if (!item) return;
+    search.close();
+    item.run();
+    main.focus();
+  }
+  searchTrigger.disabled = false;
+  searchTrigger.onclick = openQuickSearch;
+  $('#quickClose').onclick = () => search.close();
+  searchQuery.oninput = filterQuickSearch;
+  searchResults.onclick = e => {
+    const button = e.target.closest('[data-jump]');
+    if (button) useSearchChoice(button);
+  };
+  search.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && e.target === searchQuery && searchResults.firstElementChild) {
+      e.preventDefault();
+      useSearchChoice(searchResults.firstElementChild);
+    }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      const items = [searchQuery, ...searchResults.children];
+      const index = items.indexOf(document.activeElement) + (e.key === 'ArrowDown' ? 1 : -1);
+      if (items[index]) { e.preventDefault(); items[index].focus(); }
+    }
+  });
 
   function sampleBanner() {
     if (!S.accounts.some(a => a.sample)) return '';
@@ -366,42 +459,49 @@
   // ======================= DASHBOARD =======================
   views.dashboard = () => {
     if (!S.txns.length) return onboarding();
-    const R = ranges(), [, mFrom, mTo] = R.thisMonth;
-    const all = C.debits(live()), month = C.debits(live(), { from: mFrom, to: mTo });
-    let cards = 0, bank = 0, inc = 0, exp = 0;
+    const range = viewState.dashboard.range, R = ranges();
+    const [period, from, end] = R[range], asOf = today();
+    const to = end < asOf ? end : asOf, transactions = live();
+    const all = C.debits(transactions, { to: asOf }), periodTotals = C.debits(transactions, { from, to });
+    const { ti: inc, te: exp, net } = plData(from, to, transactions);
+    let cards = 0, bank = 0;
     S.accounts.forEach(a => {
       if (a.type === 'liability' && a.sys !== 'deposits') cards += C.natural(a, all[a.id]);
       if (a.type === 'asset') bank += C.natural(a, all[a.id]);
-      if (a.type === 'income') inc += C.natural(a, month[a.id]);
-      if (a.type === 'expense') exp += C.natural(a, month[a.id]);
+
     });
-    const uncat = live().filter(isUncat).length;
-    // top spending this month
-    const spend = S.accounts.filter(a => a.type === 'expense').map(a => ({ a, v: C.natural(a, month[a.id]) })).filter(x => x.v > 0).sort((x, y) => y.v - x.v).slice(0, 6);
+    const uncat = transactions.filter(isUncat).length;
+    const spend = S.accounts.filter(a => a.type === 'expense').map(a => ({ a, v: C.natural(a, periodTotals[a.id]) })).filter(x => x.v > 0).sort((x, y) => y.v - x.v).slice(0, 6);
     const maxS = spend.length ? spend[0].v : 1;
-    const recent = live().sort((a, b) => b.date.localeCompare(a.date)).slice(0, 8);
+    const recent = transactions.filter(t => t.date >= from && t.date <= to).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 8);
+    const periodOptions = ['thisMonth', 'lastMonth', 'thisQuarter', 'ytd', 'last12'];
     return sampleBanner() + `
-    <div class="page-head"><div><h1>Dashboard</h1><p class="sub">${esc(S.company)} · ${new Date().toLocaleString('en-US', { month: 'long', year: 'numeric' })}</p></div>
-      <div class="toolbar" style="margin:0"><button class="btn" data-act="goto" data-v="import">Import .QBO</button><button class="btn" data-act="newIncome">Record income</button><button class="btn primary" data-act="newTxn">Add transaction</button></div></div>
+    <div class="page-head"><div><h1>Dashboard</h1><p class="sub">${esc(S.company)}</p></div>
+      <div class="toolbar" style="margin:0"><button class="btn" data-act="goto" data-v="import">Import statement</button><button class="btn" data-act="newIncome">Record income</button><button class="btn primary" data-act="newTxn">Add transaction</button></div></div>
+    <div class="dashboard-heading"><h2>Financial overview</h2><select data-change="dashRange" aria-label="Dashboard period">${periodOptions.map(key =>
+      `<option value="${key}"${key === range ? ' selected' : ''}>${R[key][0]}</option>`).join('')}</select></div>
+    <div class="grid dashboard-summary">
+      <div class="panel kpi"><div class="lbl">Income</div><div class="val">${money(inc)}</div></div>
+      <div class="panel kpi"><div class="lbl">Expenses</div><div class="val">${money(exp)}</div></div>
+      <div class="panel kpi"><div class="lbl">Net income</div><div class="val ${net < 0 ? 'neg' : 'pos'}">${money(net)}</div></div>
+    </div>
     <div class="grid kpis">
       <div class="panel kpi"><div class="lbl">Owed on cards & loans</div><div class="val">${money(cards)}</div></div>
       <div class="panel kpi"><div class="lbl">Bank & assets</div><div class="val">${money(bank)}</div></div>
-      <div class="panel kpi" data-act="openClearing" style="cursor:pointer"><div class="lbl">Deposits not recorded as income</div><div class="val">${money(C.natural(depAcc(), all[depAcc().id]))}</div></div>
-      <div class="panel kpi"><div class="lbl">Income this month</div><div class="val pos">${money(inc)}</div></div>
-      <div class="panel kpi"><div class="lbl">Expenses this month</div><div class="val">${money(exp)}</div></div>
-      ${uncat ? `<div class="panel kpi attn" data-act="reviewUncat"><div class="lbl">Needs a category</div><div class="val">${uncat}</div><div class="small">Review now →</div></div>` : `<div class="panel kpi"><div class="lbl">Needs a category</div><div class="val pos">0</div></div>`}
+      <button type="button" class="panel kpi kpi-action" data-act="openClearing"><div class="lbl">Deposits not recorded as income</div><div class="val">${money(C.natural(depAcc(), all[depAcc().id]))}</div></button>
+      ${uncat ? `<button type="button" class="panel kpi kpi-action attn" data-act="reviewUncat"><div class="lbl">Needs a category</div><div class="val">${uncat}</div><div class="small">Review now →</div></button>` : `<div class="panel kpi"><div class="lbl">Needs a category</div><div class="val pos">0</div></div>`}
     </div>
     <div class="grid two">
-      <div class="panel chart"><div class="page-head" style="margin:0 0 8px"><h2 style="margin:0">Income vs. expenses, last 6 months</h2>
+      <div class="panel chart"><div class="page-head" style="margin:0 0 8px"><h2 style="margin:0">Income vs. expenses · ${period}</h2>
         <div class="legend"><span><i style="background:var(--bar-a)"></i>Income</span><span><i style="background:var(--bar-b)"></i>Expenses</span></div></div>
-        ${monthlyChart(6)}</div>
-      <div class="panel"><h2>Top spending this month</h2>
-        ${spend.length ? spend.map(x => `<div class="hbar"><span>${esc(x.a.name)}</span><span class="num">${money(x.v)}</span><div class="track"><div class="fill" style="width:${(x.v / maxS * 100).toFixed(1)}%"></div></div></div>`).join('') : '<p class="muted">No expenses recorded this month yet.</p>'}
+        ${monthlyChart(12, from, to)}</div>
+      <div class="panel"><h2>Top spending · ${period}</h2>
+        ${spend.length ? spend.map(x => `<div class="hbar"><span>${esc(x.a.name)}</span><span class="num">${money(x.v)}</span><div class="track"><div class="fill" style="width:${(x.v / maxS * 100).toFixed(1)}%"></div></div></div>`).join('') : '<p class="muted">No expenses recorded for this period.</p>'}
       </div>
     </div>
     <div class="panel" style="margin-top:16px"><div class="page-head" style="margin:0 0 6px"><h2 style="margin:0">Recent transactions</h2><button class="link" data-act="goto" data-v="register">View all</button></div>
       <div class="table-wrap"><table><thead><tr><th>Date</th><th>Payee</th><th>Account</th><th>Category</th><th class="num">Amount</th></tr></thead><tbody>
-      ${recent.map(t => `<tr><td class="num small">${usDate(t.date)}</td><td class="payee">${esc(t.payee)}</td><td><span class="chip">${esc((acc(t.accountId) || {}).name)}</span></td><td>${isUncat(t) ? '<span class="chip" style="background:var(--warn-soft);color:var(--warn)">Uncategorized</span>' : esc((acc(t.categoryId) || {}).name)}</td><td class="num ${t.amount < 0 ? '' : 'pos'}">${money(t.amount)}</td></tr>`).join('')}
+      ${recent.length ? recent.map(t => `<tr><td class="num small">${usDate(t.date)}</td><td class="payee">${esc(t.payee)}</td><td><span class="chip">${esc((acc(t.accountId) || {}).name)}</span></td><td>${isUncat(t) ? '<span class="chip" style="background:var(--warn-soft);color:var(--warn)">Uncategorized</span>' : esc((acc(t.categoryId) || {}).name)}</td><td class="num ${t.amount < 0 ? '' : 'pos'}">${money(t.amount)}</td></tr>`).join('') : '<tr><td colspan="5" class="empty">No transactions in this period.</td></tr>'}
       </tbody></table></div></div>`;
   };
   function onboarding() {
@@ -436,7 +536,8 @@
     const data = keys.map(k => ({ k, inc: 0, exp: 0 }));
     const idx = {}; keys.forEach((k, i) => idx[k] = i);
     live().forEach(t => {
-      const i = idx[monthKey(t.date)]; if (i == null || !inStore(t, pick)) return;
+      const i = idx[monthKey(t.date)];
+      if (i == null || (from && t.date < from) || (to && t.date > to) || !inStore(t, pick)) return;
       const c = acc(t.categoryId); if (!c) return;
       const v = C.categoryAmount(c, t);
       if (c.type === 'income') data[i].inc += v; else if (c.type === 'expense') data[i].exp += v;
@@ -1091,21 +1192,23 @@
     const st = viewState.reports, R = ranges();
     const [from, to] = reportRange();
     const label = st.range === 'custom' ? (usDate(from) || 'Start') + ' – ' + (usDate(to) || 'today') : R[st.range][0] + (from ? ' (' + usDate(from) + ' – ' + usDate(to) + ')' : '');
-    const tabs = [['pl', 'Profit & Loss'], ['bs', 'Balance Sheet'], ['spend', 'Spending by Category'], ['trend', 'Monthly Trend'], ['detail', 'Account Detail']];
+    const asOf = st.tab === 'bs' || st.tab === 'trial';
     let body = '';
     if (st.tab === 'pl') body = plReport(from, to, label);
     if (st.tab === 'bs') body = bsReport(to || '9999-12-31');
+    if (st.tab === 'trial') body = trialBalanceReport(to || today(), st.store);
+    if (st.tab === 'ledger') body = generalLedgerReport(from, to, label, st.store);
     if (st.tab === 'spend') body = spendReport(from, to, label);
     if (st.tab === 'trend') body = `<div class="panel chart"><div class="page-head" style="margin:0 0 8px"><h2 style="margin:0">Income vs. expenses · ${esc(label)}${hasStores() && st.store !== 'all' && st.store !== 'cols' ? ' · ' + esc(st.store ? storeName(st.store) : 'No store') : ''}</h2><div class="legend"><span><i style="background:var(--bar-a)"></i>Income</span><span><i style="background:var(--bar-b)"></i>Expenses</span></div></div>${monthlyChart(12, from || firstDate(), to || today(), st.store)}</div>`;
     if (st.tab === 'detail') body = detailReport(from, to, label);
     return sampleBanner() + `<div class="page-head"><div><h1>Reports</h1><p class="sub">${esc(S.company)}</p></div>
       <div class="toolbar" style="margin:0">
-        ${st.tab === 'bs' ? `<label class="small muted" style="display:flex;gap:6px;align-items:center">As of <input type="date" id="rTo" data-change="rAsOf" value="${to || today()}"></label>` :
+        ${asOf ? `<label class="small muted" style="display:flex;gap:6px;align-items:center">As of <input type="date" id="rTo" data-change="rAsOf" value="${to || today()}"></label>` :
         `<select id="rRange" data-change="rRange" aria-label="Report period">${Object.entries(R).map(([k, v]) => `<option value="${k}"${st.range === k ? ' selected' : ''}>${v[0]}</option>`).join('')}<option value="custom"${st.range === 'custom' ? ' selected' : ''}>Custom…</option></select>
         ${st.range === 'custom' ? `<input type="date" id="rFrom" data-change="rFrom" value="${st.from}" aria-label="From"><input type="date" id="rTo2" data-change="rTo" value="${st.to}" aria-label="To">` : ''}`}
         ${hasStores() ? `<select id="rStore" data-change="rStore" aria-label="Store"><option value="all"${st.store === 'all' ? ' selected' : ''}>All stores (total)</option>${st.tab === 'pl' || st.tab === 'bs' ? `<option value="cols"${st.store === 'cols' ? ' selected' : ''}>Each store in its own column</option>` : ''}${stores().map(x => `<option value="${x.id}"${st.store === x.id ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}<option value=""${st.store === '' ? ' selected' : ''}>No store</option></select>` : ''}
         ${st.tab !== 'trend' ? '<button class="btn primary" data-act="exportXlsx">Download Excel</button><button class="btn" data-act="exportReport">CSV</button>' : ''}</div></div>
-      <div class="tabs">${tabs.map(([k, l]) => `<button data-act="rTab" data-tab="${k}" class="${st.tab === k ? 'on' : ''}">${l}</button>`).join('')}</div>${body}`;
+      <div class="tabs">${REPORT_TABS.map(([k, l]) => `<button data-act="rTab" data-tab="${k}" class="${st.tab === k ? 'on' : ''}" aria-pressed="${st.tab === k}">${l}</button>`).join('')}</div>${body}`;
   };
   function firstDate() { return S.txns.reduce((m, t) => t.date < m ? t.date : m, today()); }
   let lastReportCSV = [];
@@ -1273,6 +1376,62 @@
     return `<div class="panel" style="max-width:760px"><h2>Spending by category · ${esc(label)}</h2><p class="muted small" style="margin-top:-6px">Total ${money(tot)}</p>
       ${list.map(x => `<div class="hbar"><button class="link" style="color:inherit;text-decoration:none;text-align:left" data-act="drill" data-acct="${x.a.id}">${esc(x.a.name)}</button><span class="num">${money(x.v)} <span class="muted small">${(x.v / tot * 100).toFixed(0)}%</span></span><div class="track"><div class="fill" style="width:${(x.v / max * 100).toFixed(1)}%"></div></div></div>`).join('') || '<p class="muted">No spending in this period.</p>'}</div>`;
   }
+  const debitCredit = value => [Math.max(0, value), Math.max(0, -value)];
+  const amountCell = value => `<td class="num">${value ? money(value) : '—'}</td>`;
+  const ledgerBalance = value => value ? money(Math.abs(value)) + (value > 0 ? ' Dr' : ' Cr') : money(0);
+  const reportStore = pick => hasStores() && pick !== 'all' && pick !== 'cols' ? (pick ? storeName(pick) : 'No store') : 'All stores';
+
+  function trialBalanceReport(asOf, pick) {
+    const totals = C.debits(live().filter(t => inStore(t, pick)), { to: asOf });
+    const known = new Map(S.accounts.map(a => [a.id, a]));
+    const rows = Object.entries(totals).map(([id, amount]) => {
+      const a = known.get(id);
+      const [debit, credit] = debitCredit(r2(amount));
+      return { id: a?.id, name: a?.name || 'Missing account (' + id + ')', type: TYPE_LABEL[a?.type] || 'Unknown', debit, credit };
+    }).filter(row => row.debit || row.credit).sort((a, b) => a.name.localeCompare(b.name));
+    const debits = r2(rows.reduce((sum, row) => sum + row.debit, 0));
+    const credits = r2(rows.reduce((sum, row) => sum + row.credit, 0));
+    const label = 'As of ' + usDate(asOf) + ' · ' + reportStore(pick);
+    lastReportCSV = [[S.company], ['Trial Balance', label], ['Account', 'Type', 'Debit', 'Credit'],
+      ...rows.map(row => [row.name, row.type, row.debit, row.credit]), ['Total', '', debits, credits]];
+    return `<section class="panel"><h2>Trial Balance</h2><p class="sub">${esc(label)}</p>
+      ${debits !== credits ? '<p class="notice">Debits and credits are out of balance.</p>' : ''}
+      <div class="table-wrap"><table><thead><tr><th>Account</th><th>Type</th><th class="num">Debit</th><th class="num">Credit</th></tr></thead><tbody>
+      ${rows.map(r => `<tr><td>${r.id ? `<button type="button" class="link" data-act="openLedger" data-acct="${esc(r.id)}">${esc(r.name)}</button>` : esc(r.name)}</td><td>${esc(r.type)}</td>${amountCell(r.debit)}${amountCell(r.credit)}</tr>`).join('') || '<tr><td colspan="4" class="empty">No posted balances as of this date.</td></tr>'}
+      </tbody><tfoot><tr><th scope="row" colspan="2">Total</th>${amountCell(debits)}${amountCell(credits)}</tr></tfoot></table></div></section>`;
+  }
+
+  function generalLedgerReport(from, to, label, pick) {
+    const st = viewState.reports;
+    const accounts = sortAccs(S.accounts);
+    const account = acc(st.ledgerAcct) || S.accounts.find(a => a.detail === 'bank' && !a.archived) || accounts[0];
+    lastReportCSV = [[S.company], ['General Ledger', label, reportStore(pick)]];
+    if (!account) return '<div class="panel empty">Add an account to see its ledger.</div>';
+    st.ledgerAcct = account.id;
+    const entries = live().filter(t => (t.accountId === account.id || t.categoryId === account.id) && inStore(t, pick));
+    const posting = t => t.accountId === t.categoryId ? 0 : t.accountId === account.id ? t.amount : -t.amount;
+    const opening = from ? r2(entries.filter(t => t.date < from && (!to || t.date <= to)).reduce((sum, t) => sum + posting(t), 0)) : 0;
+    let balance = opening;
+    const rows = entries.filter(t => (!from || t.date >= from) && (!to || t.date <= to) && t.accountId !== t.categoryId)
+      .sort((a, b) => a.date.localeCompare(b.date) || (a.seq || 0) - (b.seq || 0)).map(t => {
+        const [debit, credit] = debitCredit(r2(posting(t)));
+        balance = r2(balance + debit - credit);
+        const other = acc(t.accountId === account.id ? t.categoryId : t.accountId);
+        return { t, debit, credit, balance, other: other?.name || 'Missing account' };
+      });
+    lastReportCSV = [...lastReportCSV, [account.name], ['Date', 'Payee', 'Memo', 'Other account', 'Debit', 'Credit', 'Balance (debit positive)'],
+      ['', 'Opening balance', '', '', '', '', opening],
+      ...rows.map(r => [r.t.date, r.t.payee, r.t.memo || '', r.other, r.debit, r.credit, r.balance]),
+      ['', 'Closing balance', '', '', '', '', balance]];
+    return `<section class="panel"><div class="report-heading"><div><h2>General Ledger</h2><p class="sub">${esc(label)} · ${esc(reportStore(pick))}</p></div>
+      <label class="field">Account<select id="ledgerAcct" data-change="ledgerAcct">${accounts.map(a =>
+        `<option value="${esc(a.id)}"${a.id === account.id ? ' selected' : ''}>${esc(a.name)}${a.archived ? ' (archived)' : ''}</option>`).join('')}</select></label></div>
+      <div class="table-wrap"><table><thead><tr><th>Date</th><th>Payee</th><th>Other account</th><th class="num">Debit</th><th class="num">Credit</th><th class="num">Balance</th></tr></thead><tbody>
+      <tr><td></td><td colspan="4">Opening balance</td><td class="num">${ledgerBalance(opening)}</td></tr>
+      ${rows.map(r => `<tr><td>${usDate(r.t.date)}</td><td>${esc(r.t.payee)}${r.t.memo ? `<div class="memo">${esc(r.t.memo)}</div>` : ''}</td><td>${esc(r.other)}</td>${amountCell(r.debit)}${amountCell(r.credit)}<td class="num">${ledgerBalance(r.balance)}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">No activity in this period.</td></tr>'}
+      </tbody><tfoot><tr><th scope="row" colspan="5">Closing balance</th><td class="num">${ledgerBalance(balance)}</td></tr></tfoot></table></div></section>`;
+  }
+
   function detailReport(from, to, label) {
     const st = viewState.reports;
     if (!acc(st.detailAcct)) st.detailAcct = (S.accounts.find(a => a.type === 'expense') || S.accounts[0]).id;
@@ -1487,15 +1646,21 @@
     ruleUp: b => { const i = S.rules.findIndex(r => r.id === b.closest('tr').dataset.rule); if (i > 0) { [S.rules[i - 1], S.rules[i]] = [S.rules[i], S.rules[i - 1]]; save(); render(); } },
     runRules: () => { const n = applyRulesToUncat(); save(); render(); toast(n ? n + ' transaction' + (n === 1 ? '' : 's') + ' categorized' : 'No uncategorized transactions matched a rule'); },
     rTab: b => { viewState.reports.tab = b.dataset.tab; render(); },
+    openLedger: b => { viewState.reports.tab = 'ledger'; viewState.reports.ledgerAcct = b.dataset.acct; render(); },
     drill: b => { Object.assign(viewState.reports, { tab: 'detail', detailAcct: b.dataset.acct }); render(); },
     exportXlsx: () => {
       if (!window.LedgerXLSX) { toast('Excel download is not available'); return; }
       const st = viewState.reports;
       if (st.tab === 'pl' && lastReportXLSX) { window.LedgerXLSX.download(lastReportXLSX.name, lastReportXLSX); return; }
       const rows = lastReportCSV.map((r, i) => r.map(c => { const n = typeof c === 'string' && /^-?\d+(\.\d+)?$/.test(c) ? Number(c) : c; return typeof n === 'number' ? { v: n, s: 'money' } : { v: c, s: i < 1 ? 'bold' : /^total|^net /i.test(String(r[0])) ? 'bold' : '' }; }));
-      window.LedgerXLSX.download(S.company + ' ' + ({ bs: 'Balance Sheet', spend: 'Spending by Category', detail: 'Account Detail' }[st.tab] || 'Report') + ' ' + today(), { sheet: 'Report', cols: [40, 18, 18, 18, 16, 16], rows });
+      window.LedgerXLSX.download(S.company + ' ' + (REPORT_TABS.find(([key]) => key === st.tab)?.[1] || 'Report') + ' ' + today(), { sheet: 'Report', cols: [40, 18, 18, 18, 16, 16], rows });
     },
-    exportReport: () => downloadFile('report-' + viewState.reports.tab + '-' + today() + '.csv', toCSV(lastReportCSV), 'text/csv'),
+    exportReport: () => {
+      const tab = viewState.reports.tab;
+      const rows = tab === 'trial' || tab === 'ledger' ? lastReportCSV.map(row => row.map(value =>
+        typeof value === 'string' && /^\s*[=+@-]/.test(value) ? "'" + value : value)) : lastReportCSV;
+      downloadFile('report-' + tab + '-' + today() + '.csv', toCSV(rows), 'text/csv');
+    },
     saveCo: () => { S.company = $('#sCo').value.trim() || 'My Company'; save(); render(); fillCompanies(); toast('Saved'); },
     backup: () => downloadFile('LedgerDesk-backup-' + String(S.company || 'books').replace(/[\\/:*?"<>|]/g, '').trim() + '-' + today() + '.json', JSON.stringify(S, null, 1), 'application/json'),
     wipe: async () => { if (await confirmBox('Erase all data for ' + S.company + '?', 'This removes every account, transaction and rule in ' + S.company + '. Save a backup first if you might need it.', 'Erase everything', true)) { const keepName = S.company; S = freshBooks(); S.company = keepName; migrate(); save(); go('dashboard'); toast('All data erased'); } }
@@ -1666,6 +1831,8 @@
         t._fixed = true; scanRevalidate(s); break;
       }
       case 'impOpen': { const s = viewState.import.pending.find(x => x.key === el.closest('.stmt').dataset.key); s.setOpening = el.checked; return; }
+      case 'dashRange': viewState.dashboard.range = el.value; break;
+      case 'ledgerAcct': rp.ledgerAcct = el.value; break;
       case 'rRange': rp.range = el.value; if (el.value === 'custom' && !rp.from) { rp.from = firstDate(); rp.to = today(); } break;
       case 'rFrom': rp.from = el.value; break;
       case 'rTo': rp.to = el.value; break;
@@ -1689,7 +1856,9 @@
 
   // Keyboard: Ctrl+N new transaction, Ctrl+I import
   document.addEventListener('keydown', e => {
-    if (!e.ctrlKey || !$('#modal').hidden) return;
+    if (e.key === 'Escape' && !navBackdrop.hidden) { setMobileMenu(false); navToggle.focus(); return; }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openQuickSearch(); return; }
+    if (!e.ctrlKey || search.open || !$('#modal').hidden) return;
     if (e.key === 'n' || e.key === 'N') { e.preventDefault(); txnModal(null); }
     if (e.key === 'i' || e.key === 'I') { e.preventDefault(); go('import'); }
   });
