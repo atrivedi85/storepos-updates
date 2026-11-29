@@ -86,8 +86,14 @@
     txns.forEach(t => {
       if (opts.from && t.date < opts.from) return;
       if (opts.to && t.date > opts.to) return;
-      d[t.accountId] = (d[t.accountId] || 0) + t.amount;
-      d[t.categoryId] = (d[t.categoryId] || 0) - t.amount;
+      if (t.lines) {
+        for (const { accountId, cents } of t.lines) {
+          d[accountId] = (d[accountId] || 0) + cents / 100;
+        }
+      } else {
+        d[t.accountId] = (d[t.accountId] || 0) + t.amount;
+        d[t.categoryId] = (d[t.categoryId] || 0) - t.amount;
+      }
     });
     return d;
   }

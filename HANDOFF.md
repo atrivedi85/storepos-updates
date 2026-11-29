@@ -28,7 +28,8 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 - Ledger Desk's Frappe Books-inspired workspace adds quick search, phone tabs, dashboard periods, Trial Balance, and General Ledger.
 - Sales and purchases: customers, suppliers, items, quotes, cash-basis invoices, supplier bills, discount and print options, and partial payment links.
   Store POS opens stores accessible to the current account. Store sales and stock are still handled there, and no sales or inventory data is posted automatically.
-- Remaining Frappe Books work includes journals, returns and credits, invoice taxes, multicurrency, stock reports and synchronization, price lists, loyalty, custom templates and numbering, and regional options.
+- Manual journals are ready for review on `codex/ledger-journals`. They are on the feature branch and have yet to be released.
+- Remaining Frappe Books work includes returns and credits, invoice taxes, multicurrency, stock reports and synchronization, price lists, loyalty, custom templates and numbering, and regional options.
 
 **Hotel Desk** (`hotel/`, trivedipos.com/hotel) — owner's hotel is INDEPENDENT (not a franchise)
 - Live: booking engine (/hotel/book/<slug>, pay at hotel), Channels screen with Expedia/Booking.com/Agoda connectors
@@ -49,6 +50,9 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 ---
 
 ## Log (newest first)
+
+- **2026-11-29 · Codex** · Added balanced multi-line journals, optional store assignment, and dated reversals in Ledger Desk on `codex/ledger-journals`.
+  Tested posting, validation, saving and reopening, store filters, reports, and reversals with fictional books in Chrome. The scanned statement and PDF repair tests passed too. Awaiting review and merge to main.
 
 - **2026-11-29 · Claude** · Ledger Desk AI moved to the new PC "trivediai" (setup files also on the NAS in
   "New PC setup (Ledger Desk AI)", including the newest AI program). Old AI on arpitoffice turned off.
