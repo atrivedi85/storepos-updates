@@ -70,10 +70,10 @@ async function iptvKv(env, prefix, filename) {
   return new Response(readable, { headers: { 'content-type': 'application/vnd.android.package-archive', 'content-disposition': 'attachment; filename="' + filename + '"', 'cache-control': 'no-store' } });
 }
 async function iptvApk(env) {
-  // The owner's own signed build (KV prefix "iptv", uploaded by iptv-test-upload.yml) wins; otherwise the public release.
-  const own = await iptvKv(env, 'iptv', 'MDsIPTV.apk'); if (own) return own;
+  // The public release (the app's own update channel) first; the owner's signed copy in KV (prefix "iptv") if GitHub is unreachable.
   let r = null;
   try { r = await fetch(MDIPTV_APK, { redirect: 'follow', headers: { 'user-agent': 'trivedipos.com' } }); } catch (e) { r = null; }
+  if (!r || !r.ok || !r.body) { const own = await iptvKv(env, 'iptv', 'MDsIPTV.apk'); if (own) return own; }
   if (!r || !r.ok || !r.body) return new Response("MD's IPTV is not available right now. Please try again later.", { status: 503, headers: { 'content-type': 'text/plain; charset=utf-8' } });
   const h = { 'content-type': 'application/vnd.android.package-archive', 'content-disposition': 'attachment; filename="MDsIPTV.apk"', 'cache-control': 'private, no-store' };
   const len = r.headers.get('content-length'); if (len) h['content-length'] = len;
