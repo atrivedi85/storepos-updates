@@ -118,9 +118,12 @@ export default {
     if (path === '/iptv' || path === '/iptv/') return iptvApk(env);
     // Test build for the owner (unsigned debug APK; uninstall the normal app first): trivedipos.com/iptv/test
     if (path === '/iptv/test' || path === '/iptv/test/') {
-      const body = env.IPTV ? await env.IPTV.get('iptv-test.apk', { type: 'stream' }) : null;
-      if (!body) return new Response('No test build right now.', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' } });
-      return new Response(body, { headers: { 'content-type': 'application/vnd.android.package-archive', 'content-disposition': 'attachment; filename="MDsIPTV-test.apk"', 'cache-control': 'no-store' } });
+      // Stored in parts (KV values are limited to 25 MB): key iptv-test.parts = number of parts, iptv-test.apk.0, .1, ...
+      const n = env.IPTV ? parseInt(await env.IPTV.get('iptv-test.parts') || '0', 10) : 0;
+      if (!n) return new Response('No test build right now.', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' } });
+      const { readable, writable } = new TransformStream();
+      (async () => { for (let i = 0; i < n; i++) { const part = await env.IPTV.get('iptv-test.apk.' + i, { type: 'stream' }); if (!part) break; await part.pipeTo(writable, { preventClose: true }); } await writable.close(); })().catch(() => writable.abort());
+      return new Response(readable, { headers: { 'content-type': 'application/vnd.android.package-archive', 'content-disposition': 'attachment; filename="MDsIPTV-test.apk"', 'cache-control': 'no-store' } });
     }
     if (path === '/download') return env.ASSETS.fetch(new Request(new URL('/download.html', req.url), { method: 'GET' })).then(r => r.status >= 300 && r.status < 400 ? env.ASSETS.fetch(new Request(new URL(r.headers.get('Location') || '/download.html', req.url), { method: 'GET' })) : r).then(r => new Response(r.body, { status: 200, headers: r.headers }));
     // Privacy (PdfStudio) and Delete account pages: same asset trick as /account (Cloudflare redirects "x.html" to "x")

@@ -3,7 +3,7 @@ name: MD's IPTV test build to the website
 on:
   push:
     branches: [iptv-test-apk]
-    paths: ['iptv-test/MDsIPTV-test.apk']
+    paths: ['iptv-test/MDsIPTV-test.apk', '.github/workflows/iptv-test-upload.yml']
 permissions:
   contents: read
 jobs:
@@ -20,5 +20,8 @@ jobs:
         run: |
           set -o pipefail
           ls -la iptv-test/MDsIPTV-test.apk
-          npx -y wrangler@3 kv key put iptv-test.apk --path iptv-test/MDsIPTV-test.apk --namespace-id 3a131d80955e4eed9b4bdb5ef977e562
+          NS=3a131d80955e4eed9b4bdb5ef977e562
+          split -b 20000000 -d -a 1 iptv-test/MDsIPTV-test.apk part.
+          n=0; for f in part.*; do npx -y wrangler@3 kv key put "iptv-test.apk.$n" --path "$f" --namespace-id $NS; n=$((n+1)); done
+          npx -y wrangler@3 kv key put iptv-test.parts "$n" --namespace-id $NS
           echo "Live at https://trivedipos.com/iptv/test" >> "$GITHUB_STEP_SUMMARY"
