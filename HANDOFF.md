@@ -43,13 +43,15 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
   (Gmail sending, signing order, more field types, templates, dashboard, sealed PDF, /pdfstudio/verify).
 
 **Website** (`cloud/`) — trivedipos.com, Cloudflare Worker, deploys on push to main.
-- Download page has Store POS, Android apps and MD's IPTV (trivedipos.com/iptv, public download).
+- Download page has Store POS, Android apps and MD's IPTV (trivedipos.com/iptv, public download; 7.8 signed, served from KV).
 
 **MD's IPTV** — separate private repo `atrivedi85/mds-iptv` (has its own HANDOFF/AGENTS notes).
 
 ---
 
 ## Log (newest first)
+
+- **2026-11-29 · Claude** · MD's IPTV 7.8 (picture size: Fit/Zoom/Stretch/16:9/4:3) is now the official download: trivedipos.com/iptv serves the owner's SIGNED build from KV (prefix `iptv`; push `iptv-test/MDsIPTV.apk` to branch `iptv-test-apk`), falling back to the friend's public release. NOT done: in-app "Check for updates" still reads dalsaniamilan-cmd/mds-iptv releases, which needs the MDS_RELEASE_TOKEN secret in atrivedi85/mds-iptv (missing).
 
 - **2026-11-29 · Claude** · trivedipos.com/iptv/test now has MD's IPTV 7.8 SIGNED with the real key (installs over the current app; zoom/fit test). Not yet published as the public release (/iptv): waiting for the owner's test, then merge mds-iptv PR #1 and publish.
 
