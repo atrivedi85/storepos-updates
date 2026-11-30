@@ -37,6 +37,10 @@ tag = "v3"
 new_sqlite_classes = ["Hotel"]
 
 # PdfStudio has its own Worker (pdfstudio/worker). If a /pdfstudio request ever lands here, hand it over.
+[[kv_namespaces]]
+binding = "IPTV"   # MD's IPTV test build (key iptv-test.apk), written by .github/workflows/iptv-test-upload.yml
+id = "3a131d80955e4eed9b4bdb5ef977e562"
+
 [[services]]
 binding = "PDFSTUDIO"
 service = "pdfstudio-downloads"

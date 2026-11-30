@@ -116,6 +116,12 @@ export default {
     if (path === '/dl/info') return posInfo();
     // MD's IPTV download for anyone (owner's choice, Nov 27): trivedipos.com/iptv is short enough to type in Downloader on a TV.
     if (path === '/iptv' || path === '/iptv/') return iptvApk(env);
+    // Test build for the owner (unsigned debug APK; uninstall the normal app first): trivedipos.com/iptv/test
+    if (path === '/iptv/test' || path === '/iptv/test/') {
+      const body = env.IPTV ? await env.IPTV.get('iptv-test.apk', { type: 'stream' }) : null;
+      if (!body) return new Response('No test build right now.', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' } });
+      return new Response(body, { headers: { 'content-type': 'application/vnd.android.package-archive', 'content-disposition': 'attachment; filename="MDsIPTV-test.apk"', 'cache-control': 'no-store' } });
+    }
     if (path === '/download') return env.ASSETS.fetch(new Request(new URL('/download.html', req.url), { method: 'GET' })).then(r => r.status >= 300 && r.status < 400 ? env.ASSETS.fetch(new Request(new URL(r.headers.get('Location') || '/download.html', req.url), { method: 'GET' })) : r).then(r => new Response(r.body, { status: 200, headers: r.headers }));
     // Privacy (PdfStudio) and Delete account pages: same asset trick as /account (Cloudflare redirects "x.html" to "x")
     if (path === '/pdfstudio-privacy' || path === '/delete-account') {

@@ -51,6 +51,9 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 
 ## Log (newest first)
 
+- **2026-11-29 · Claude** · Website: trivedipos.com/iptv/test serves an MD's IPTV TEST build from KV (binding IPTV, key iptv-test.apk).
+  To update it, push the APK to branch `iptv-test-apk` at `iptv-test/MDsIPTV-test.apk` (workflow iptv-test-upload.yml stores it).
+
 - **2026-11-29 · Claude** · Reviewed Codex's manual journals (code read, ledger e2e + statement + PDF + cloud tests pass) and released them to main.
 
 - **2026-11-29 · Codex** · Added balanced multi-line journals, optional store assignment, and dated reversals in Ledger Desk on `codex/ledger-journals`.
