@@ -51,6 +51,8 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 
 ## Log (newest first)
 
+- **2026-11-29 · Claude** · trivedipos.com/iptv/test now has MD's IPTV 7.8 SIGNED with the real key (installs over the current app; zoom/fit test). Not yet published as the public release (/iptv): waiting for the owner's test, then merge mds-iptv PR #1 and publish.
+
 - **2026-11-29 · Claude** · Website: trivedipos.com/iptv/test serves an MD's IPTV TEST build from KV (binding IPTV, key iptv-test.apk).
   To update it, push the APK to branch `iptv-test-apk` at `iptv-test/MDsIPTV-test.apk` (workflow iptv-test-upload.yml stores it).
 
