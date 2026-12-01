@@ -2,10 +2,11 @@ name: MD's IPTV test build to the website
 # Push an APK to the branch "iptv-test-apk":
 #   iptv-test/MDsIPTV-test.apk -> trivedipos.com/iptv/test   (KV prefix iptv-test)
 #   iptv-test/MDsIPTV.apk      -> trivedipos.com/iptv        (KV prefix iptv; the official download, signed builds only)
+#   iptv-test/MDsIPTV.json     -> trivedipos.com/iptv/latest.json ({"version","notes"}; what the app's "Check for updates" reads)
 on:
   push:
     branches: [iptv-test-apk]
-    paths: ['iptv-test/*.apk', '.github/workflows/iptv-test-upload.yml']
+    paths: ['iptv-test/*', '.github/workflows/iptv-test-upload.yml']
 permissions:
   contents: read
 jobs:
@@ -30,4 +31,10 @@ jobs:
             npx -y wrangler@3 kv key put "$prefix.parts" "$n" --namespace-id $NS
             echo "$f -> $url ($n parts)" >> "$GITHUB_STEP_SUMMARY"; }
           echo "$changed" | grep -qx 'iptv-test/MDsIPTV-test.apk' && put iptv-test/MDsIPTV-test.apk iptv-test https://trivedipos.com/iptv/test || true
-          echo "$changed" | grep -qx 'iptv-test/MDsIPTV.apk' && put iptv-test/MDsIPTV.apk iptv https://trivedipos.com/iptv || true
+          if echo "$changed" | grep -qxE 'iptv-test/MDsIPTV\.(apk|json)'; then
+            echo "$changed" | grep -qx 'iptv-test/MDsIPTV.apk' && put iptv-test/MDsIPTV.apk iptv https://trivedipos.com/iptv
+            # version info last, so the app only sees the new version once the APK is fully stored
+            jq -c --argjson size "$(stat -c %s iptv-test/MDsIPTV.apk)" '{version, notes: (.notes // ""), size: $size}' iptv-test/MDsIPTV.json > meta.json
+            npx -y wrangler@3 kv key put iptv.meta --path meta.json --namespace-id $NS
+            echo "version info: $(cat meta.json)" >> "$GITHUB_STEP_SUMMARY"
+          fi
