@@ -94,8 +94,9 @@ select option { background: var(--panel); }
 
 #stage { flex: 1; position: relative; min-width: 0; background: var(--stage); }
 #docs, .docview { position: absolute; inset: 0; }
-.docview { overflow: auto; padding: 18px 0 60px; display: none; }
+.docview { overflow: auto; padding: 18px 0 60px; display: none; touch-action: pan-x pan-y; }
 .docview.active { display: block; }
+.docview.pinching { overflow-anchor: none; }
 .docinner { display: flex; flex-direction: column; align-items: center; gap: 14px; min-width: min-content; }
 .page { position: relative; background: #fff; box-shadow: 0 4px 18px #0007; flex: none; user-select: none; }
 .page canvas.pcanvas { position: absolute; left: 0; top: 0; display: block; }

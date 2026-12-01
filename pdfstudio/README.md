@@ -59,6 +59,13 @@ The scanner is shared by the Windows and web editors. The installed Android app 
 
 Tests: `node scripts/t-scan-math.mjs` for page detection and `node build.mjs` followed by `node scripts/t-scan-camera.js` for the live scanner (requires Chrome and `playwright-core`).
 
+## Zoom and keyboard shortcuts
+
+- On a phone, pinch on the PDF to zoom and drag with one finger to scroll when the Select tool is active. On a computer, hold **Ctrl** and scroll over the PDF to zoom around the pointer. The **+** and **−** toolbar buttons work too.
+- **Ctrl+=** and **Ctrl+−** zoom in and out. **Ctrl+0** fits the width. **Ctrl+Shift+↑** and **Ctrl+Shift+↓** go to the first and last pages. **Ctrl+F** finds text.
+- **Ctrl+Z** undoes a document edit. **Ctrl+Shift+Z** or **Ctrl+Y** redoes it. While typing in a text box, undo applies to your typing. Click back on the page or press **Esc** before undoing the document edit itself.
+- Run `node build.mjs` and `node scripts/t-pinch.js` with Chrome, Electron, and `playwright-core` to check phone gestures and desktop shortcuts.
+
 ## Known open items
 
 - Home page: edited in ONE place, `cloud/site/index.html` (the PdfStudio tile is there). The old override route `trivedipos.com/` was removed on 2026-11-21.

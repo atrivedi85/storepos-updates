@@ -40,6 +40,7 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
   decision on Channex (Claude reminder set for Dec 5).
 
 **PdfStudio** (`pdfstudio/`, web + Windows + Android) — see `pdfstudio/HANDOFF.md`
+- 1.2.3 adds pinch zoom to the phone editor and Ctrl+wheel zoom, undo, redo, and page shortcuts to the shared desktop editor. The public Windows installer is released separately.
 - 1.2.2: hands-free camera scanning (Codex, Nov 28). 1.2.1: replace text on scanned pages. 1.2.0: e-signature upgrade
   (Gmail sending, signing order, more field types, templates, dashboard, sealed PDF, /pdfstudio/verify).
 
@@ -55,6 +56,8 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 ---
 
 ## Log (newest first)
+
+- **2026-12-01 · Codex** · Added pinch-to-zoom on PDFs and Ctrl+wheel zoom around the mouse pointer. Fixed document undo when the zoom dropdown has focus and added first/last-page shortcuts. Mobile web, Android-shell, desktop web, Windows Electron, and camera regression checks passed. The web deploy updates the phone editor. The public Windows auto-update needs a separate release.
 
 - **2026-12-01 · Claude** · HANDOFF "Now" brought up to date for MD's IPTV (website pages, Play status). Details: atrivedi85/mds-iptv HANDOFF.md.
 

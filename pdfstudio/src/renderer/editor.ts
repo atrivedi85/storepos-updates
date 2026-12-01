@@ -47,6 +47,7 @@ export class Editor {
   /** set by the esign module: opens the send dialog / signer list */
   onEsign: { send: () => void; editSigners: () => void; cancel: () => void } | null = null;
   private pvs = new Set<PageView>();
+  private stopTouchEdit: (() => void) | null = null;
 
   constructor(private app: App) {
     document.addEventListener('selectionchange', () => { /* reserved */ });
@@ -55,6 +56,23 @@ export class Editor {
   }
 
   get tab() { return this.app.active; }
+
+  cancelTouchEdit() { this.stopTouchEdit?.(); }
+
+  private followPointer(start: PointerEvent, move: (e: PointerEvent) => void, finish: () => void, cancel: () => void = () => {}) {
+    const controller = new AbortController();
+    const stop = (commit: boolean) => {
+      controller.abort();
+      if (this.stopTouchEdit === abort) this.stopTouchEdit = null;
+      if (commit) finish(); else cancel();
+    };
+    const abort = () => stop(false);
+    if (start.pointerType === 'touch') this.stopTouchEdit = abort;
+    const options = { signal: controller.signal };
+    window.addEventListener('pointermove', (e) => { if (e.pointerId === start.pointerId) move(e); }, options);
+    window.addEventListener('pointerup', (e) => { if (e.pointerId === start.pointerId) stop(true); }, options);
+    window.addEventListener('pointercancel', (e) => { if (e.pointerId === start.pointerId) abort(); }, options);
+  }
 
   // ---------------- page hooks ----------------
   attach(pv: PageView) {
@@ -291,7 +309,7 @@ export class Editor {
     const move = (m: PointerEvent) => {
       const dx = (m.clientX - sx) / z, dy = (m.clientY - sy) / z;
       if (!moved && Math.hypot(dx, dy) * z < 3) return;
-      if (!moved) { tab.push(); moved = true; }
+      moved = true;
       o.x = ox + dx; o.y = oy + dy;
       if (o.type === 'signfield') { o.x = clamp(o.x, 0, Math.max(0, pv.info.w - o.w)); o.y = clamp(o.y, 0, Math.max(0, pv.info.h - o.h)); }
       const cur = pv.objLayer.querySelector(`.obj[data-id="${o.id}"]`) as HTMLElement;
@@ -302,11 +320,20 @@ export class Editor {
         if (cd) { cd.style.left = `${sc.cv.x}px`; cd.style.top = `${sc.cv.y}px`; }
       }
     };
-    const up = () => {
-      window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up);
-      if (moved) this.refresh(pv.index);
+    const restore = () => {
+      o.x = ox; o.y = oy;
+      if (sc) { sc.cv.x = sc.x; sc.cv.y = sc.y; }
     };
-    window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
+    this.followPointer(ev, move, () => {
+      if (!moved) return;
+      const x = o.x, y = o.y;
+      const cover = sc && { x: sc.cv.x, y: sc.cv.y };
+      restore();
+      tab.push();
+      o.x = x; o.y = y;
+      if (sc && cover) Object.assign(sc.cv, cover);
+      this.refresh(pv.index);
+    }, () => { if (moved) { restore(); this.renderPage(pv); } });
   }
 
   private resizeDown(pv: PageView, o: Obj, h: string, ev: PointerEvent) {
@@ -319,7 +346,7 @@ export class Editor {
     let started = false;
     const move = (m: PointerEvent) => {
       const dx = (m.clientX - sx) / z, dy = (m.clientY - sy) / z;
-      if (!started) { tab.push(); started = true; }
+      started = true;
       let { x, y, w, h: hh } = b;
       if (h.includes('e')) w = b.w + dx;
       if (h.includes('s')) hh = b.h + dy;
@@ -343,11 +370,14 @@ export class Editor {
       const old = pv.objLayer.querySelector(`.obj[data-id="${o.id}"]`);
       if (old) { const ne = this.buildEl(pv, o); old.replaceWith(ne); this.drawSelection(pv); }
     };
-    const up = () => {
-      window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up);
+    this.followPointer(ev, move, () => {
+      if (!started) return;
+      const next = { x: o.x, y: o.y, w: o.w, h: o.h };
+      Object.assign(o, b);
+      tab.push();
+      Object.assign(o, next);
       this.refresh(pv.index);
-    };
-    window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
+    }, () => { if (started) { Object.assign(o, b); this.renderPage(pv); } });
   }
 
   // ---------------- page-level pointer handling ----------------
@@ -389,12 +419,16 @@ export class Editor {
     if (e.button !== 0) return;
     e.preventDefault();
     const p0 = pv.toPage(e);
-    const tab = pv.tab;
-    if (this.tool === 'note') {
-      this.addNote(pv, p0.x, p0.y);
+    const tool = this.tool;
+    if (tool === 'note' || tool === 'textbox') {
+      const place = () => {
+        if (tool === 'note') this.addNote(pv, p0.x, p0.y);
+        else { this.createText(pv, p0.x, p0.y, true); this.setTool('select'); }
+      };
+      if (e.pointerType === 'touch') this.followPointer(e, () => {}, place);
+      else place();
       return;
     }
-    if (this.tool === 'textbox') { this.createText(pv, p0.x, p0.y, true); this.setTool('select'); return; }
     const draft = el('div', 'draft');
     pv.objLayer.appendChild(draft);
     const pts: [number, number][] = [[p0.x, p0.y]];
@@ -421,7 +455,6 @@ export class Editor {
       render();
     };
     const up = () => {
-      window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up);
       draft.remove();
       const w = Math.abs(cur.x - p0.x), h = Math.abs(cur.y - p0.y);
       if (this.tool === 'draw') {
@@ -482,8 +515,7 @@ export class Editor {
         this.createField(pv, x, y, fw, fh);
       }
     };
-    window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
-    void tab;
+    this.followPointer(e, move, up, () => draft.remove());
   }
 
   /** ids of signing boxes in the order they were placed (for "Undo last box") */

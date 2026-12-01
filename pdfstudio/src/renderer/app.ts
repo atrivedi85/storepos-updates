@@ -62,6 +62,7 @@ export class App implements PageHooks {
   // ---- hooks ----
   pageCreated(pv: PageView) { this.editor.attach(pv); this.editor.renderPage(pv); }
   pageLaidOut(_pv: PageView) {}
+  cancelTouchEdit() { this.editor.cancelTouchEdit(); }
   pageRendered(pv: PageView) { this.applySearchToPage(pv); }
 
   // ---- tabs ----
@@ -97,6 +98,7 @@ export class App implements PageHooks {
   async addTab(tab: DocTab) {
     this.tabs.push(tab);
     const v = new DocView(tab, this);
+    v.onZoomChange = () => { if (this.active === tab) this.updateZoomUi(); };
     this.views.set(tab.id, v);
     $('#docs').appendChild(v.root);
     v.onPageChange = (i) => { if (tab === this.active) this.onPageChanged(i); };
@@ -239,6 +241,14 @@ export class App implements PageHooks {
     $('#pageTotal').textContent = `/ ${t ? t.pages.length : 0}`;
     ($('#pageInput') as HTMLInputElement).value = t ? String(t.currentPage + 1) : '1';
     $('#stDoc').textContent = t ? (t.path?.startsWith('cloud://') ? `Cloud: ${t.name}` : (t.path || t.name)) : 'No document';
+    this.updateZoomUi();
+    const title = t ? `${t.name}${t.dirty ? ' •' : ''} — PdfStudio` : 'PdfStudio';
+    document.title = title;
+    api.setTitle(title);
+  }
+
+  private updateZoomUi() {
+    const t = this.active;
     $('#stZoom').textContent = t ? `${Math.round(t.zoom * 100)}%` : '';
     const sel = $('#zoomSelect') as HTMLSelectElement;
     if (t) {
@@ -247,9 +257,6 @@ export class App implements PageHooks {
       if (![...sel.options].some((o) => o.value === v)) sel.appendChild(el('option', '', { value: v, 'data-tmp': '1' }, `${Math.round(t.zoom * 100)}%`));
       sel.value = v;
     }
-    const title = t ? `${t.name}${t.dirty ? ' •' : ''} — PdfStudio` : 'PdfStudio';
-    document.title = title;
-    api.setTitle(title);
   }
 
   syncToolbar() {
@@ -267,12 +274,12 @@ export class App implements PageHooks {
   zoomBy(f: number) {
     const t = this.active; if (!t) return;
     this.view!.setZoom(Math.round(Math.min(6, Math.max(0.1, t.zoom * f)) * 100) / 100);
-    this.updateUi();
+    this.updateZoomUi();
   }
   setZoomMode(v: string) {
     if (!this.active) return;
     this.view!.setZoom(v === 'fitwidth' || v === 'fitpage' ? v : Number(v));
-    this.updateUi();
+    this.updateZoomUi();
   }
 
   // ---- search ----
@@ -411,11 +418,12 @@ export class App implements PageHooks {
   async undo(redo = false) {
     const t = this.active; if (!t) return;
     if (document.activeElement && (document.activeElement as HTMLElement).isContentEditable) return;
-    this.editor.select(null);
-    const r = redo ? await t.redo() : await t.undo();
-    if (r === null) return;
-    if (r) await this.rebuildView(t); else this.editor.refresh();
-    this.onDocChanged();
+    await this.runOp(async () => {
+      const r = redo ? await t.redo() : await t.undo();
+      if (r === null) return;
+      if (r) await this.rebuildView(t); else this.editor.refresh();
+      this.onDocChanged();
+    });
   }
 
   async rebuildView(t: DocTab) {
@@ -753,8 +761,9 @@ function bind() {
   ($('#searchCase') as HTMLInputElement).onchange = () => app.runSearch();
 
   document.addEventListener('keydown', (e) => {
-    if (document.querySelector('.modal-bg')) return;
-    const inField = !!(e.target as HTMLElement).matches?.('input,textarea,select,[contenteditable=true]');
+    if (e.defaultPrevented || e.altKey || document.querySelector('.modal-bg')) return;
+    const target = e.target as HTMLElement;
+    const inTextEntry = target.isContentEditable || target.matches?.('input:not([type=button],[type=checkbox],[type=radio],[type=range]),textarea');
     const ctrl = e.ctrlKey || e.metaKey;
     const k = e.key.toLowerCase();
     if (!ctrl) {
@@ -765,8 +774,14 @@ function bind() {
     else if (k === 'n') { e.preventDefault(); app.newBlank(); }
     else if (k === 's') { e.preventDefault(); app.save(e.shiftKey); }
     else if (k === 'f') { e.preventDefault(); app.openSearch(); }
-    else if (k === 'z' && !inField) { e.preventDefault(); app.undo(e.shiftKey); }
-    else if (k === 'y' && !inField) { e.preventDefault(); app.undo(true); }
+    else if ((k === 'z' || k === 'y') && !inTextEntry && app.active) {
+      e.preventDefault();
+      if (!e.repeat) void app.undo(k === 'y' || e.shiftKey);
+    }
+    else if (app.active && !inTextEntry && e.shiftKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+      e.preventDefault();
+      app.view?.scrollToPage(e.key === 'ArrowUp' ? 0 : app.active.pages.length - 1);
+    }
     else if (e.key === '=' || e.key === '+') { e.preventDefault(); app.zoomBy(1.2); }
     else if (e.key === '-') { e.preventDefault(); app.zoomBy(1 / 1.2); }
     else if (e.key === '0') { e.preventDefault(); app.setZoomMode('fitwidth'); }
@@ -776,9 +791,6 @@ function bind() {
       if (app.tabs.length > 1) { const i = app.tabs.indexOf(app.active!); app.activate(app.tabs[(i + (e.shiftKey ? -1 : 1) + app.tabs.length) % app.tabs.length]); }
     }
   });
-  document.addEventListener('wheel', (e) => {
-    if (e.ctrlKey && app.active) { e.preventDefault(); app.zoomBy(e.deltaY < 0 ? 1.1 : 1 / 1.1); }
-  }, { passive: false });
 
   const drop = $('#dropOverlay');
   let depth = 0;

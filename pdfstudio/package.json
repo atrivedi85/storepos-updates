@@ -1,6 +1,6 @@
 {
     "name":  "pdfstudio",
-    "version":  "1.2.2",
+    "version":  "1.2.3",
     "description":  "PdfStudio - a modern PDF editor",
     "main":  "dist/main/main.js",
     "author":  "PdfStudio",
@@ -67,7 +67,7 @@
                                   "url":  "https://trivedipos.com/pdfstudio/"
                               },
                   "releaseInfo":  {
-                                      "releaseNotes":  "Point the camera at a page and hold still. PdfStudio outlines the paper in blue and takes the picture automatically."
+                                      "releaseNotes":  "Pinch to zoom on touchscreens. On a computer, hold Ctrl and scroll over the PDF to zoom. Ctrl+Z undoes document edits, and Ctrl+Shift+Z or Ctrl+Y restores them."
                                   }
               }
 }
