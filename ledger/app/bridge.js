@@ -92,6 +92,7 @@
     // ----- saving: lock, then send; newest copy wins, one request at a time, retried if the connection drops -----
     let pristine = null;
     let want = null, busy = false, extCb = null, conflictCb = null, waiters = [], retry = 0, viewWarned = 0;
+    let deleting = false;
     const creates = {};
     function flushed() { return (busy || want) ? new Promise(r => waiters.push(r)) : Promise.resolve(); }
     async function adopt(envText) { try { const t = await V.openBooks(cks[cur], envText); text = t; if (extCb) extCb(t); } catch (e) {} }
@@ -137,7 +138,7 @@
 
     // ----- notice changes made elsewhere (another window, PC, or a partner working on the same company) -----
     setInterval(async () => {
-      if (busy || want || document.hidden || isNew) return;
+      if (busy || want || deleting || document.hidden || isNew) return;
       try {
         const v = await api('/api/books/version?file=' + enc(cur));
         if (v.version && v.version !== version && !busy && !want) {
@@ -195,7 +196,7 @@
     window.ledgerFile = {
       load: () => text,
       save: (file, json) => {
-        if (file !== cur) return 'wrong-company';
+        if (deleting || file !== cur) return 'wrong-company';
         if (curRole === 'view') { if (Date.now() - viewWarned > 8000) { viewWarned = Date.now(); banner('View only: ' + curEntry().ownerName + ' shared this company with you to look at. Changes are not saved.', 'warn'); setTimeout(() => banner(null), 6000); } return 'ok'; }
         // A brand-new, untouched company isn't written until something is added to it (so no empty "My Company" appears)
         if (isNew && firstName === 'My Company' && (pristine === null || json === pristine)) { if (pristine === null) pristine = json; return 'ok'; }
@@ -226,7 +227,20 @@
     };
     // Read another company's books (unlocked here) without opening it, e.g. to see how up to date its accounts are
     async function readCompany(file) { if (!cks[file]) throw new Error('No key for that company'); const b = await api('/api/books?file=' + enc(file)); return b.text ? V.openBooks(cks[file], b.text) : null; }
-    window.ledgerServer = { me, api, post, flushed, banner, onConflict: cb => { conflictCb = cb; }, dek, createLocked, readCompany, newFile: V.newCompanyFile, share, current: () => Object.assign({ file: cur }, curEntry(), { role: isNew ? 'owner' : curRole }), companies: () => co.list };
+    async function deleteCompany(file) {
+      if (deleting || file !== cur || isNew || curRole !== 'owner') throw new Error('Only the owner can delete a saved company.');
+      deleting = true;
+      try {
+        await flushed();
+        await post('/api/companies/delete', { file, version });
+      } catch (e) {
+        if (e.status !== 404 || e.message !== 'That company was not found.') { deleting = false; throw e; }
+        // A prior request may have deleted the company before its response reached this tab.
+      }
+      try { sessionStorage.setItem('ld-company-deleted', '1'); } catch (e) {}
+      location.reload();
+    }
+    window.ledgerServer = { me, api, post, flushed, banner, onConflict: cb => { conflictCb = cb; }, dek, createLocked, readCompany, deleteCompany, newFile: V.newCompanyFile, share, current: () => Object.assign({ file: cur, saved: !isNew }, curEntry(), { role: isNew ? 'owner' : curRole }), companies: () => co.list };
 
     if (co.list.some(x => x.role === 'owner')) {
       const run = async () => { const n = await share.finishPending(); if (n) { banner(n + ' waiting share' + (n === 1 ? '' : 's') + ' finished: the people you invited can now open those companies.', 'info'); setTimeout(() => banner(null), 7000); } };

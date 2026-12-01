@@ -479,12 +479,33 @@ export class Ledger extends DurableObject {
       const version = this.saveBooks(file, text); this.log(me.username, 'created company', file);
       return json(200, { file, version });
     }
+    if (p === '/api/companies/delete' && req.method === 'POST') {
+      const b = await jbody();
+      const a = this.access(me, b?.file);
+      if (a.role !== 'owner') return json(403, { error: 'Only the company owner can delete it.' });
+      if (typeof b.version !== 'string' || a.version !== b.version) {
+        return json(409, { error: 'The books changed. Reload Ledger Desk and review the company before deleting it.' });
+      }
+      this.ctx.storage.transactionSync(() => {
+        this.sql.exec("DELETE FROM blobs WHERE name=? OR name IN (SELECT 'conflict:' || id FROM conflicts WHERE file=?)", 'books:' + a.file, a.file);
+        this.sql.exec('DELETE FROM conflicts WHERE file=?', a.file);
+        this.sql.exec('DELETE FROM companies WHERE file=?', a.file);
+        this.sql.exec("UPDATE usettings SET data=json_remove(data,'$.current') WHERE json_extract(data,'$.current')=?", a.file);
+        this.log(me.username, 'deleted company', a.file);
+      });
+      return json(200, { ok: true });
+    }
     if (p === '/api/books') { const a = this.access(me, q('file')); return json(200, { text: this.getBlob('books:' + a.file), version: a.version || null, role: a.role }); }
     if (p === '/api/books/version') return json(200, { version: this.access(me, q('file')).version || null });
     if (p === '/api/books/save' && req.method === 'POST') {
-      const a = this.access(me, q('file'));
-      if (a.role === 'view') return json(403, { error: 'You can only view this company. Your change was not saved.' });
+      const editAccess = () => {
+        const a = this.access(me, q('file'));
+        if (a.role === 'view') throw httpErr(403, 'You can only view this company. Your change was not saved.');
+        return a;
+      };
+      editAccess();
       const text = await body(80e6);
+      const a = editAccess();
       if (!validEnvelope(text)) return json(400, { error: 'Only locked books can be saved.' });
       const have = a.version || null, want = q('if') || null;
       if (have !== want) {

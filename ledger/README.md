@@ -12,6 +12,10 @@ Free bookkeeping for our customers and friends, at **https://trivedipos.com/book
 Books are locked in each person's browser; the server only stores locked files.
 The AI runs on the owner's own AI PC ("Ledger Desk AI", still to be built), which connects out to the website.
 
+## Deleting a company
+
+Open a saved company you own and choose **Company & Backup → Delete company**. Save a backup first if you may need the books again. Confirming deletes the saved books and removes the company for everyone it was shared with. Ledger Desk opens another company you can access, or starts with an empty workspace if none remain.
+
 ## Workspace and accounting reports
 
 - Use **Quick search** or **Ctrl+K** to jump to a page, a report, or an account. It can also send the words you typed to the transaction filter. The phone layout puts Dashboard, Transactions, and Reports at the bottom. **More** opens the rest of the pages.
