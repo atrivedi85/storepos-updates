@@ -45,6 +45,7 @@
         <button class="tb tool" data-tool="erase" title="Erase an area, e.g. an old signature (X)"><i data-icon="eraser"></i><span>Erase</span></button>
         <button class="tb tool" data-tool="field" title="Create form fields"><i data-icon="form"></i><span>Form</span></button>
         <button class="tb" data-action="sign" title="Signature and initials"><i data-icon="sign"></i><span>Sign</span></button>
+        <button class="tb" data-action="pasteImage" title="Paste image (Ctrl+V)"><span>Paste image</span></button>
       </div>
       <div class="group" data-label="Pages">
         <button class="tb" data-action="pagesMenu" title="Page tools"><i data-icon="pages"></i><span>Pages</span></button>
@@ -126,7 +127,7 @@
       <div id="lockErr"></div>
       <button class="btn primary" id="lockGo" type="submit">Sign in</button>
     </form>
-    <p class="hint">PdfStudio uses the same account as Ledger Desk. Can't sign in? Ask the owner.</p>
+    <p class="hint"><a id="lockForgot" href="https://trivedipos.com/books/login?recover=1&amp;next=%2Fpdfstudio%2Fapp%2F" target="_blank" rel="noopener">Forgot your password?</a> Reset your Trivedi password with your Ledger Desk recovery code, then sign in here with the new password.</p>
   </div>
 </div><div id="menu-root"></div>
 <div id="modal-root"></div>

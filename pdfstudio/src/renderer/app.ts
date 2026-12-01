@@ -264,7 +264,7 @@ export class App implements PageHooks {
     document.querySelectorAll<HTMLButtonElement>('.tb.tool').forEach((b) => b.classList.toggle('active', !!t && b.dataset.tool === this.editor.tool));
     document.querySelectorAll<HTMLButtonElement>('#toolbar .tb').forEach((b) => {
       const a = b.dataset.action;
-      if (b.classList.contains('tool') || (a && ['image', 'save', 'saveAs', 'share', 'pagesMenu', 'zoomIn', 'zoomOut', 'search'].includes(a))) b.disabled = !t;
+      if (b.classList.contains('tool') || (a && ['image', 'pasteImage', 'save', 'saveAs', 'share', 'pagesMenu', 'zoomIn', 'zoomOut', 'search'].includes(a))) b.disabled = !t;
     });
     ($('[data-action=undo]') as HTMLButtonElement).disabled = !t || !t.past.length;
     ($('[data-action=redo]') as HTMLButtonElement).disabled = !t || !t.future.length;
@@ -620,7 +620,8 @@ export class App implements PageHooks {
   }
 
   // ---- images & signatures ----
-  async makeAsset(bytes: Uint8Array): Promise<{ id: string; w: number; h: number } | null> {
+  async makeAsset(bytes: Uint8Array, tab = this.active): Promise<{ id: string; w: number; h: number } | null> {
+    if (!tab) return null;
     let mime: 'image/png' | 'image/jpeg' = 'image/png';
     let data = bytes;
     const isPng = bytes[0] === 0x89 && bytes[1] === 0x50;
@@ -628,16 +629,20 @@ export class App implements PageHooks {
     let blob = new Blob([bytes as BlobPart]);
     let bmp: ImageBitmap;
     try { bmp = await createImageBitmap(blob); } catch { toast('Unsupported image file', true); return null; }
-    if (isJpg) mime = 'image/jpeg';
-    else if (!isPng) {
-      const c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height;
-      c.getContext('2d')!.drawImage(bmp, 0, 0);
-      blob = await new Promise<Blob>((res) => c.toBlob((b) => res(b!), 'image/png'));
-      data = new Uint8Array(await blob.arrayBuffer());
-    }
+    const { width: w, height: h } = bmp;
+    try {
+      if (isJpg) mime = 'image/jpeg';
+      else if (!isPng) {
+        const c = document.createElement('canvas'); c.width = w; c.height = h;
+        c.getContext('2d')!.drawImage(bmp, 0, 0);
+        blob = await new Promise<Blob>((res) => c.toBlob((b) => res(b!), 'image/png'));
+        data = new Uint8Array(await blob.arrayBuffer());
+      }
+    } finally { bmp.close(); }
+    if (this.active !== tab) return null;
     const id = uid('img');
-    this.active!.assets.set(id, { bytes: data, mime, url: URL.createObjectURL(new Blob([data as BlobPart], { type: mime })) });
-    return { id, w: bmp.width, h: bmp.height };
+    tab.assets.set(id, { bytes: data, mime, url: URL.createObjectURL(new Blob([data as BlobPart], { type: mime })) });
+    return { id, w, h };
   }
 
   startPlacing(a: { id: string; w: number; h: number }, targetW: number, repeat = false) {
@@ -737,6 +742,7 @@ function bind() {
     prevPage: () => app.view?.scrollToPage(Math.max(0, (app.active?.currentPage ?? 0) - 1)),
     nextPage: () => app.view?.scrollToPage(Math.min((app.active?.pages.length ?? 1) - 1, (app.active?.currentPage ?? 0) + 1)),
     image: () => app.insertImage(),
+    pasteImage: () => app.editor.pasteImage(),
     sign: (b) => app.signMenu(b),
     pagesMenu: (b) => app.pagesMenu(b),
   };
@@ -911,6 +917,11 @@ function promptLogin(message?: string): Promise<void> {
   if (prompting) return prompting;
   prompting = new Promise<void>((resolve) => {
     const lock = $('#lock');
+    const forgot = $('#lockForgot') as HTMLAnchorElement;
+    forgot.onclick = (e) => {
+      e.preventDefault();
+      openSiteApp(forgot.pathname + forgot.search);
+    };
     const form = $('#lockForm') as HTMLFormElement;
     const err = $('#lockErr'), go = $('#lockGo') as HTMLButtonElement;
     const user = $('#lockUser') as HTMLInputElement, pass = $('#lockPass') as HTMLInputElement;
@@ -968,6 +979,7 @@ async function main() {
   await ensureSignedIn();
   api.onAuthChanged((s) => {
     if (s.signedIn) { showAccount(s); return; }
+    app.editor.clearImageClipboard();
     $('#stLic').textContent = '';
     $('#acctBtn').classList.add('hidden');
     app.mobile.setUser(null);

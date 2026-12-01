@@ -100,10 +100,11 @@ export async function prompt(title: string, label: string, value = ''): Promise<
 
 export interface MenuItem { label?: string; icon?: string; kbd?: string; action?: () => void; sep?: boolean; disabled?: boolean }
 
-export function showMenu(items: MenuItem[], x: number, y: number) {
+export function showMenu(items: MenuItem[], x: number, y: number, keepFocus = false) {
   closeMenu();
   const root = document.getElementById('menu-root')!;
   const m = el('div', 'menu');
+  if (keepFocus) m.addEventListener('mousedown', (e) => e.preventDefault());
   import('./icons').then(({ icon }) => {
     for (const it of items) {
       if (it.sep) { m.appendChild(el('hr')); continue; }

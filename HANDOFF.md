@@ -40,7 +40,8 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
   decision on Channex (Claude reminder set for Dec 5).
 
 **PdfStudio** (`pdfstudio/`, web + Windows + Android) — see `pdfstudio/HANDOFF.md`
-- 1.2.3 adds pinch zoom to the phone editor and Ctrl+wheel zoom, undo, redo, and page shortcuts to the shared desktop editor. Windows auto-update now offers 1.2.3.
+- 1.2.4 combines password recovery using the Ledger Desk recovery code with right-click text and image tools. Web and Android publish from main. Windows needs the separate desktop publish workflow.
+- 1.2.3 adds pinch zoom to the phone editor and Ctrl+wheel zoom, undo, redo, and page shortcuts to the shared desktop editor. Previously released on Windows.
 - 1.2.2: hands-free camera scanning (Codex, Nov 28). 1.2.1: replace text on scanned pages. 1.2.0: e-signature upgrade
   (Gmail sending, signing order, more field types, templates, dashboard, sealed PDF, /pdfstudio/verify).
 
@@ -56,6 +57,8 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 ---
 
 ## Log (newest first)
+
+- **2026-12-01 · Codex** · Combined the owner-approved PdfStudio password recovery and right-click image branches for 1.2.4. Tested recovery, clipboard editing, and zoom in the combined build. Editing images already embedded in the source PDF and OCR remain open.
 
 - **2026-12-01 · Codex** · Published PdfStudio 1.2.3 for Windows after the owner approved the release. GitHub Actions completed and the public feed, installer SHA-512 checksum, and blockmap were verified. [Publishing run](https://github.com/atrivedi85/storepos-updates/actions/runs/46765619620)
 
