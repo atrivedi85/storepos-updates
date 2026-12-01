@@ -44,13 +44,19 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
   (Gmail sending, signing order, more field types, templates, dashboard, sealed PDF, /pdfstudio/verify).
 
 **Website** (`cloud/`) — trivedipos.com, Cloudflare Worker, deploys on push to main.
-- Download page has Store POS, Android apps and MD's IPTV (trivedipos.com/iptv, public download; 7.8 signed, served from KV).
+- Download page has Store POS, Android apps and MD's IPTV. MD's IPTV pages: /iptv (download, owner's signed copy from KV,
+  prefix `iptv`, fallback friend's GitHub release), /iptv/latest.json (what the app's updater reads), /iptv/test (test build),
+  /iptv/privacy, /iptv/demo.m3u (free sample list for the app's "Try demo"). Uploads go through branch `iptv-test-apk`.
 
-**MD's IPTV** — separate private repo `atrivedi85/mds-iptv` (has its own HANDOFF/AGENTS notes).
+**MD's IPTV** — separate private repo `atrivedi85/mds-iptv` (has its own HANDOFF/AGENTS notes; read its "Now").
+- Fully the owner's app now (friend's GitHub not needed). Released 8.1; 8.2 (Try demo) on branch demo-mode, not merged.
+- Google Play: app created in the owner's Play account, most forms done, NOT sent for review yet (details in that repo's HANDOFF).
 
 ---
 
 ## Log (newest first)
+
+- **2026-12-01 · Claude** · HANDOFF "Now" brought up to date for MD's IPTV (website pages, Play status). Details: atrivedi85/mds-iptv HANDOFF.md.
 
 - **2026-12-01 · Claude** · Website: trivedipos.com/iptv/demo.m3u (cloud/site/iptv-demo.m3u): free sample channels/movies for MD's IPTV "Try demo" (needed so Google Play reviewers can test without the owner's subscription). Play Console app "MD's IPTV" created (id 4973694987267661775), existing signing key uploaded, store listing drafted.
 
