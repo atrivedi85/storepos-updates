@@ -51,6 +51,8 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 
 ## Log (newest first)
 
+- **2026-11-30 · Claude** · Website: MD's IPTV privacy policy at trivedipos.com/iptv/privacy (cloud/site/iptv-privacy.html), for the Google Play listing. MD's IPTV is now fully the owner's (friend's GitHub not needed; app 7.9 updates from trivedipos.com/iptv/latest.json). Play version in progress in atrivedi85/mds-iptv (branch play-version, NOT merged).
+
 - **2026-11-30 · Claude** · MD's IPTV 7.8 published to dalsaniamilan-cmd/mds-iptv (MDS_RELEASE_TOKEN now set; owner is a collaborator there), so in-app "Check for updates" sees it. trivedipos.com/iptv serves that latest release again (KV copy only as a fallback). To release: raise versionCode/versionName, run "Build MD's IPTV" with publish ticked.
 
 - **2026-11-29 · Claude** · MD's IPTV 7.8 (picture size: Fit/Zoom/Stretch/16:9/4:3) is now the official download: trivedipos.com/iptv serves the owner's SIGNED build from KV (prefix `iptv`; push `iptv-test/MDsIPTV.apk` to branch `iptv-test-apk`), falling back to the friend's public release. NOT done: in-app "Check for updates" still reads dalsaniamilan-cmd/mds-iptv releases, which needs the MDS_RELEASE_TOKEN secret in atrivedi85/mds-iptv (missing).
