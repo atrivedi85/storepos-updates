@@ -58,6 +58,8 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 
 ## Log (newest first)
 
+- **2026-12-01 · Codex** · On `codex/ledger-email-links`, Ledger Desk can set up sender email from the invite dialog and retry the same link after a mail error. Verified with the real app and a test mail server. The live sender still needs an owner-configured email account and an inbox delivery check.
+
 - **2026-12-01 · Codex** · Combined the owner-approved PdfStudio password recovery and right-click image branches for 1.2.4. Tested recovery, clipboard editing, and zoom in the combined build. Editing images already embedded in the source PDF and OCR remain open.
 
 - **2026-12-01 · Codex** · Published PdfStudio 1.2.3 for Windows after the owner approved the release. GitHub Actions completed and the public feed, installer SHA-512 checksum, and blockmap were verified. [Publishing run](https://github.com/atrivedi85/storepos-updates/actions/runs/46765619620)

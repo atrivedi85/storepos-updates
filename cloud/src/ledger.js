@@ -85,18 +85,22 @@ export async function sendMail(cfg, msg) {
   let s = sock;
   let w = s.writable.getWriter(), rd = s.readable.getReader();
   const te = new TextEncoder(), td = new TextDecoder(); let buf = '';
+  let timer;
+  const deadline = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error('The email server did not answer in time.')), 15000);
+  });
   const read = async () => {
-    const t0 = Date.now();
     for (;;) {
       const lines = buf.split('\r\n'); const last = lines[lines.length - 2] || '';
       if (lines[lines.length - 1] === '' && /^\d{3} /.test(last)) { const r = buf; buf = ''; return r; }
-      if (Date.now() - t0 > 30000) throw new Error('The email server did not answer in time.');
-      const { value, done } = await rd.read(); if (done) throw new Error('The email server closed the connection.');
+      const { value, done } = await Promise.race([rd.read(), deadline]);
+      if (done) throw new Error('The email server closed the connection.');
       buf += td.decode(value);
     }
   };
   const cmd = async (line, ok, hide) => {
-    await w.write(te.encode(line + '\r\n')); const r = await read(), code = +r.slice(0, 3);
+    await Promise.race([w.write(te.encode(line + '\r\n')), deadline]);
+    const r = await read(), code = +r.slice(0, 3);
     if (!ok.includes(code)) throw new Error(code === 535 || code === 534 ? 'The email account or app password was not accepted. For Gmail, use an app password (myaccount.google.com/apppasswords), not your normal password.' : 'The email server refused ' + (hide ? '(login)' : line.split(' ')[0]) + ': ' + r.trim().split('\r\n').pop());
     return r;
   };
@@ -106,7 +110,14 @@ export async function sendMail(cfg, msg) {
   try {
     let r = await read(); if (!/^220/.test(r)) throw new Error('Unexpected greeting from the email server.');
     r = await cmd('EHLO trivedipos.com', [250]);
-    if (port !== 465 && /STARTTLS/i.test(r)) { await cmd('STARTTLS', [220]); w.releaseLock(); rd.releaseLock(); s = sock.startTls(); w = s.writable.getWriter(); rd = s.readable.getReader(); r = await cmd('EHLO trivedipos.com', [250]); }
+    if (port !== 465) {
+      if (!/^250[ -]STARTTLS(?:\s|$)/im.test(r)) throw new Error('The email server did not offer a secure connection. Check the outgoing server and port.');
+      await cmd('STARTTLS', [220]);
+      w.releaseLock(); rd.releaseLock();
+      s = sock.startTls();
+      w = s.writable.getWriter(); rd = s.readable.getReader();
+      r = await cmd('EHLO trivedipos.com', [250]);
+    }
     if (cfg.user) {
       if (/AUTH[ =][^\r\n]*PLAIN/i.test(r)) await cmd('AUTH PLAIN ' + Buffer.from('\0' + cfg.user + '\0' + cfg.pass, 'utf8').toString('base64'), [235], true);
       else { await cmd('AUTH LOGIN', [334]); await cmd(b64(cfg.user), [334], true); await cmd(b64(cfg.pass), [235], true); }
@@ -119,8 +130,12 @@ export async function sendMail(cfg, msg) {
     const head = ['From: ' + (msg.fromName ? encWord(clean(msg.fromName)) + ' ' : '') + '<' + from + '>', 'To: <' + clean(msg.to) + '>', 'Subject: ' + encWord(clean(msg.subject)),
       'Date: ' + new Date().toUTCString().replace('GMT', '+0000'), 'Message-ID: <' + rnd(12).toString('hex') + '@trivedipos.com>', 'MIME-Version: 1.0', 'Content-Type: text/plain; charset=utf-8', 'Content-Transfer-Encoding: base64'].join('\r\n');
     await cmd(head + '\r\n\r\n' + body + '.', [250]);
-    try { await w.write(te.encode('QUIT\r\n')); } catch (e) { /* closing anyway */ }
-  } finally { try { await s.close(); } catch (e) { /* closed */ } }
+    try { await Promise.race([w.write(te.encode('QUIT\r\n')), deadline]); } catch (e) { /* accepted already */ }
+  } finally {
+    clearTimeout(timer);
+    w.releaseLock(); rd.releaseLock();
+    try { await s.close(); } catch (e) { /* closed */ }
+  }
   return true;
 }
 

@@ -157,7 +157,8 @@
     if (!(await L.confirmBox('Stop sending invite emails?', 'Ledger Desk forgets the email account and app password. You can still make invite links and send them yourself.', 'Turn off', true))) return;
     try { await SV.post('/api/admin/mail', { off: true }); toast('Email sending turned off'); US.at = 0; loadUsers(); } catch (e) { toast(e.message); }
   };
-  acts.mailSetup = () => {
+  acts.mailSetup = () => mailSetup();
+  function mailSetup(onReturn) {
     modal(`<h2>Email for invites</h2>
       <ol class="steps" style="margin-top:0">
         <li>Open <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">myaccount.google.com/apppasswords</a> and sign in to your Google account. (It needs 2-Step Verification turned on. Google shows how if it isn't.)</li>
@@ -168,19 +169,21 @@
         <label class="field">App password (16 letters)<input type="password" id="mPass" autocomplete="new-password" placeholder="abcd efgh ijkl mnop"></label>
         <details><summary class="small">Not Gmail?</summary><div class="form-row" style="margin-top:8px"><label class="field">Outgoing (SMTP) server<input type="text" id="mHost" placeholder="smtp.example.com"></label><label class="field">Port<input type="number" id="mPort" value="465" style="width:90px"></label></div><p class="small muted">Port 465 (SSL) or 587 (STARTTLS). Use the app password your email service gives for "other apps".</p></details>
       </div>
-      <p class="small muted">The app password is kept on the server PC (Documents\\Ledger Desk Server\\config.json) and is used only to send invites. You can cancel it any time in your Google account.</p>
+      <p class="small muted">Ledger Desk stores the app password on its server to send invites and sign-in codes. You can cancel it any time in your Google account.</p>
       <p class="small" id="mErr" style="color:var(--neg)"></p>
       <div class="actions"><button class="btn" id="mCancel">Cancel</button><button class="btn primary" id="mSave">Save and send a test email</button></div>`, card => {
-      card.querySelector('#mCancel').onclick = closeModal;
+      card.querySelector('#mCancel').onclick = onReturn || closeModal;
       card.querySelector('#mSave').onclick = async () => {
         const b = card.querySelector('#mSave'); b.disabled = true; b.textContent = 'Sending test…'; card.querySelector('#mErr').textContent = '';
         try {
           await SV.post('/api/admin/mail', { email: card.querySelector('#mUser').value, password: card.querySelector('#mPass').value, host: card.querySelector('#mHost').value.trim() || undefined, port: card.querySelector('#mHost').value.trim() ? card.querySelector('#mPort').value : undefined });
-          closeModal(); toast('Email works. A test email is on its way to you.'); US.at = 0; loadUsers();
+          US.inv = { ...US.inv, mailFrom: card.querySelector('#mUser').value.trim() };
+          if (onReturn) onReturn(); else closeModal();
+          toast('Your email server accepted the test message.'); US.at = 0; loadUsers();
         } catch (e) { card.querySelector('#mErr').textContent = e.message; b.disabled = false; b.textContent = 'Save and send a test email'; }
       };
     });
-  };
+  }
   acts.u2faReset = async b => {
     const name = b.closest('tr').dataset.user;
     if (!(await L.confirmBox('Reset two-step sign-in for ' + name + '?', 'They can sign in with just their password once, then set up two-step again (by email if you require it).', 'Reset', true))) return;
@@ -195,31 +198,40 @@
   };
   // Invite someone. Optionally share some of my companies with them: they get access as soon as they've made their account.
   const mailFrom = () => (US.inv && US.inv.mailFrom) || '';
-  function inviteModal(opts) {
+  function inviteModal(opts, draft = {}) {
     opts = opts || {};
     const mine = SV.companies().filter(x => x.role === 'owner');
-    const pick = opts.withShare ? `<div class="field">Share these companies with them<div style="display:grid;gap:4px;margin-top:4px;max-height:180px;overflow:auto;color:var(--ink);font-size:14px">${mine.map(x => `<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" class="check" data-inv-co="${esc(x.file)}"${x.file === opts.file ? ' checked' : ''}> ${esc(x.plainName || x.name)}</label>`).join('')}</div></div>
+    const pick = opts.withShare ? `<div class="field">Share these companies with them<div style="display:grid;gap:4px;margin-top:4px;max-height:180px;overflow:auto;color:var(--ink);font-size:14px">${mine.map(x => `<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" class="check" data-inv-co="${esc(x.file)}"${(draft.files ? draft.files.includes(x.file) : x.file === opts.file) ? ' checked' : ''}> ${esc(x.plainName || x.name)}</label>`).join('')}</div></div>
         <label class="field">Their access<select id="iRole"><option value="edit">Can edit (partner, accountant)</option><option value="view">View only</option></select></label>` : '';
     modal(`<h2>${opts.withShare ? 'Invite someone new and share' : 'Invite someone'}</h2><p class="muted small" style="margin-top:0">You'll get a link to send them. Only the person with the link can create an account, and only once.${opts.withShare ? ' The companies you tick open for them right after they sign up.' : ''}</p>
       <div class="grid" style="gap:12px">
         <label class="field">Their name (optional, for you and their sign-up page)<input type="text" id="iName" maxlength="80" placeholder="e.g. Raj Patel"></label>
         <label class="field">Their email${mailFrom() ? ' (Ledger Desk emails the invite from ' + esc(mailFrom()) + ')' : ' (optional)'}<input type="email" id="iEmail" maxlength="120" placeholder="name@example.com" autocomplete="off"></label>
-        ${mailFrom() ? '' : '<p class="small muted" style="margin:-4px 0 0">To have Ledger Desk send the email for you, set up <b>Email for invites</b> on the Logins screen. Until then you get a message to copy or email yourself.</p>'}
+        ${mailFrom() ? '' : '<p class="small muted" style="margin:-4px 0 0">To have Ledger Desk send the email for you, set up <b>Email for invites</b> on the Logins screen. You can also make a link to send yourself.</p><button class="btn" id="iSetup" type="button">Set up invite email</button>'}
         ${pick}
         <label class="field">The link expires in<select id="iDays"><option value="1">1 day</option><option value="3">3 days</option><option value="7" selected>7 days</option><option value="14">14 days</option><option value="30">30 days</option></select></label>
       </div><p class="small" id="iErr" style="color:var(--neg)"></p>
       <div class="actions"><button class="btn" id="iCancel">Cancel</button><button class="btn primary" id="iMake">${mailFrom() ? 'Send invite' : 'Make invite link'}</button></div>`, card => {
       card.querySelector('#iCancel').onclick = closeModal;
       const emailIn = card.querySelector('#iEmail'), makeBtn = card.querySelector('#iMake');
-      emailIn.addEventListener('input', () => { makeBtn.textContent = mailFrom() && emailIn.value.trim() ? 'Send invite' : 'Make invite link'; });
-      makeBtn.textContent = 'Make invite link';
+      const nameIn = card.querySelector('#iName'), daysIn = card.querySelector('#iDays'), roleIn = card.querySelector('#iRole');
+      const shareFiles = () => Array.from(card.querySelectorAll('[data-inv-co]:checked'), x => x.dataset.invCo);
+      nameIn.value = draft.name || ''; emailIn.value = draft.email || ''; daysIn.value = draft.days || '7';
+      if (roleIn && draft.role) roleIn.value = draft.role;
+      const labelButton = () => { makeBtn.textContent = mailFrom() && emailIn.value.trim() ? 'Send invite' : 'Make invite link'; };
+      emailIn.addEventListener('input', labelButton);
+      labelButton();
+      const setup = card.querySelector('#iSetup');
+      if (setup) setup.onclick = () => {
+        const pending = { name: nameIn.value, email: emailIn.value, days: daysIn.value, role: roleIn?.value, files: shareFiles() };
+        mailSetup(() => inviteModal(opts, pending));
+      };
       card.querySelector('#iMake').onclick = async () => {
         const name = card.querySelector('#iName').value.trim(), email = emailIn.value.trim();
         if (email && !/^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$/.test(email)) { card.querySelector('#iErr').textContent = 'That email address doesn\'t look right.'; return; }
-        makeBtn.disabled = true; makeBtn.textContent = email && mailFrom() ? 'Sending…' : 'Making…';
-        const files = Array.from(card.querySelectorAll('[data-inv-co]:checked')).map(x => x.dataset.invCo);
-        const role = card.querySelector('#iRole') ? card.querySelector('#iRole').value : 'edit';
+        const files = shareFiles(), role = roleIn?.value || 'edit';
         if (opts.withShare && !files.length) { card.querySelector('#iErr').textContent = 'Tick at least one company to share.'; return; }
+        makeBtn.disabled = true; makeBtn.textContent = email && mailFrom() ? 'Sending…' : 'Making…';
         try {
           const r = await SV.post('/api/admin/invite', { name, days: card.querySelector('#iDays').value, share: files.length ? { files, role } : null });
           const base = baseUrl();
@@ -231,24 +243,31 @@
             'Create your Ledger Desk account here (the link works once, until ' + until + '):\n' + link + '\n\n' +
             (coNames.length ? 'The companies show up in the company list at the top left once you\'re signed in. ' : '') +
             'After that, sign in any time at ' + base + ' (bookmark it).\n';
-          let sent = '', sendErr = '';
-          if (email && mailFrom()) {
-            try { await SV.post('/api/admin/invite/email', { id: r.id, to: email, subject: coNames.length ? 'Ledger Desk: ' + coNames.join(', ') + ' shared with you' : 'Your Ledger Desk invite', text: msg }); sent = email; }
-            catch (e) { sendErr = e.message; }
+          const sender = r.mailFrom ?? mailFrom();
+          const message = { id: r.id, to: email, subject: coNames.length ? 'Ledger Desk: ' + coNames.join(', ') + ' shared with you' : 'Your Ledger Desk invite', text: msg };
+          async function sendInvite() {
+            try { await SV.post('/api/admin/invite/email', message); }
+            catch (e) { showInvite('', e.message); return; }
+            showInvite(email); loadUsers();
           }
-          modal(`<h2>${sent ? 'Invite sent ✓' : 'Invite ready'}</h2>
-            ${sent ? '<div class="notice" style="background:var(--accent-soft)">Emailed to <b>' + esc(sent) + '</b> from ' + esc(mailFrom()) + '. Ask them to check their spam folder if it doesn\'t arrive in a few minutes. The message below is a copy.</div>' : ''}
-            ${sendErr ? '<div class="notice">' + esc(sendErr) + ' Copy the message below and send it yourself instead.</div>' : ''}
-            <p class="small muted" style="margin-top:0">Send this to ${esc(name || 'them')}. The link is shown only now. If it gets lost, cancel it and make a new one.${coNames.length ? ' Keep Ledger Desk open now and then: your browser hands them the company keys after they sign up.' : ''}</p>
-            <textarea id="iMsg" readonly style="width:100%;min-height:230px;background:var(--panel-2);border:1px solid var(--line);border-radius:6px;padding:10px;font-size:13px">${esc(msg)}</textarea>
-            <div class="actions"><button class="btn" id="iCopyLink">Copy link only</button><a class="btn" id="iMail" href="mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent('Your Ledger Desk invite')}&body=${encodeURIComponent(msg)}">Email it…</a><button class="btn primary" id="iCopy">Copy message</button></div>`, c => {
-            const copy = (t, what) => navigator.clipboard.writeText(t).then(() => toast(what + ' copied'), () => { c.querySelector('#iMsg').select(); toast('Press Ctrl+C to copy'); });
-            c.querySelector('#iCopy').onclick = () => copy(msg, 'Message');
-            c.querySelector('#iCopyLink').onclick = () => copy(link, 'Link');
-            c.querySelector('#iMail').style.textDecoration = 'none';
-            c.querySelector('#iMail').style.color = 'inherit';
-          });
-          loadUsers();
+          function showInvite(sent = '', sendErr = '') {
+            modal(`<h2>${sent ? 'Invite sent ✓' : 'Invite ready'}</h2>
+              ${sent ? '<div class="notice" style="background:var(--accent-soft)">Emailed to <b>' + esc(sent) + '</b> from ' + esc(sender) + '. Ask them to check their spam folder if it doesn\'t arrive in a few minutes. The message below is a copy.</div>' : ''}
+              ${sendErr ? '<div class="notice">' + esc(sendErr) + ' Retry the email or copy the message to send it yourself.</div>' : ''}
+              <p class="small muted" style="margin-top:0">Send this to ${esc(name || 'them')}. The link is shown only now. If it gets lost, cancel it and make a new one.${coNames.length ? ' Keep Ledger Desk open now and then: your browser hands them the company keys after they sign up.' : ''}</p>
+              <textarea id="iMsg" readonly style="width:100%;min-height:230px;background:var(--panel-2);border:1px solid var(--line);border-radius:6px;padding:10px;font-size:13px">${esc(msg)}</textarea>
+              <div class="actions">${sendErr ? '<button class="btn" id="iRetry">Retry email</button>' : ''}<button class="btn" id="iCopyLink">Copy link only</button><a class="btn" id="iMail" href="mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent('Your Ledger Desk invite')}&body=${encodeURIComponent(msg)}">Email it…</a><button class="btn primary" id="iCopy">Copy message</button></div>`, c => {
+              const copy = (t, what) => navigator.clipboard.writeText(t).then(() => toast(what + ' copied'), () => { c.querySelector('#iMsg').select(); toast('Press Ctrl+C to copy'); });
+              c.querySelector('#iCopy').onclick = () => copy(msg, 'Message');
+              c.querySelector('#iCopyLink').onclick = () => copy(link, 'Link');
+              c.querySelector('#iMail').style.textDecoration = 'none';
+              c.querySelector('#iMail').style.color = 'inherit';
+              const retry = c.querySelector('#iRetry');
+              if (retry) retry.onclick = () => { retry.disabled = true; retry.textContent = 'Sending…'; sendInvite(); };
+            });
+          }
+          if (email && sender) await sendInvite();
+          else { showInvite(); loadUsers(); }
         } catch (e) { card.querySelector('#iErr').textContent = e.message; makeBtn.disabled = false; makeBtn.textContent = mailFrom() && emailIn.value.trim() ? 'Send invite' : 'Make invite link'; }
       };
     });
