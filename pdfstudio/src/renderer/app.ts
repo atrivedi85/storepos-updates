@@ -911,6 +911,11 @@ function promptLogin(message?: string): Promise<void> {
   if (prompting) return prompting;
   prompting = new Promise<void>((resolve) => {
     const lock = $('#lock');
+    const forgot = $('#lockForgot') as HTMLAnchorElement;
+    forgot.onclick = (e) => {
+      e.preventDefault();
+      openSiteApp(forgot.pathname + forgot.search);
+    };
     const form = $('#lockForm') as HTMLFormElement;
     const err = $('#lockErr'), go = $('#lockGo') as HTMLButtonElement;
     const user = $('#lockUser') as HTMLInputElement, pass = $('#lockPass') as HTMLInputElement;

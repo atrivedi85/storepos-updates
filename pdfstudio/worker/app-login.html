@@ -12,6 +12,7 @@ button{width:100%;padding:11px;border:0;border-radius:8px;background:var(--acc);
 button:disabled{opacity:.6;cursor:wait}
 #err{color:var(--err);min-height:1.4em;margin:2px 0 10px;font-size:14px}
 small{display:block;margin-top:14px;color:var(--mut)}
+a{color:var(--acc)}
 [hidden]{display:none!important}
 </style></head><body><main>
 <h1>Sign in to PdfStudio</h1>
@@ -27,7 +28,7 @@ small{display:block;margin-top:14px;color:var(--mut)}
   <div id="err"></div>
   <button id="go">Sign in</button>
 </form>
-<small>PdfStudio uses the same account as Ledger Desk. If you can sign in to Ledger Desk, you can sign in here. Your password is never sent to PdfStudio.</small>
+<small><a href="/books/login?recover=1&amp;next=%2Fpdfstudio%2Fapp%2F">Forgot your password?</a> Reset your Trivedi password with your Ledger Desk recovery code, then sign in with the new password.</small>
 </main>
 <script>
 const $=(id)=>document.getElementById(id);

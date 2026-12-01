@@ -3,9 +3,10 @@
   const $ = id => document.getElementById(id), V = window.LDVault;
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   let mode = 'login';
+  const params = new URLSearchParams(location.search);
   // After signing in, go back to the page that sent the person here (only places on this website)
-  const NEXT = (() => { const n = new URLSearchParams(location.search).get('next') || ''; return /^\/(?!\/)[A-Za-z0-9_\-./?=&%]*$/.test(n) && !/^\/(books\/(login|invite))/.test(n) ? n : '/books/'; })();
-  const code = location.pathname === '/books/invite' ? new URLSearchParams(location.search).get('code') || '' : '';
+  const NEXT = (() => { const n = params.get('next') || ''; return /^\/(?!\/)[A-Za-z0-9_\-./?=&%]*$/.test(n) && !/^\/(books\/(login|invite))/.test(n) ? n : '/books/'; })();
+  const code = location.pathname === '/books/invite' ? params.get('code') || '' : '';
   const post = (url, body) => fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-LD': '1' }, body: JSON.stringify(body) })
     .then(async r => { let d = {}; try { d = await r.json(); } catch (e) {} if (!r.ok) throw new Error(d.error || 'Could not reach the server'); return d; });
   // "Email or user name": the sign-in value is made with the user name, so an email is first turned into it
@@ -32,7 +33,9 @@
     }
     try {
       const d = await fetch('/api/setup-needed', { credentials: 'same-origin' }).then(r => r.json());
+      if (mode !== 'login') return;
       if (d.needed) { mode = 'setup'; $('setup').hidden = false; newPassword('Create my login', 'First-time setup'); $('name').focus(); }
+      else if (location.pathname === '/books/login' && params.get('recover') === '1') showForgot();
       else $('user').focus();
     } catch (e) { $('err').textContent = 'Could not reach the Ledger Desk server.'; }
   }
@@ -102,6 +105,8 @@
   function showForgot() {
     mode = 'recover';
     const typed = $('user').value;
+    const fromPdfStudio = NEXT === '/pdfstudio/app/';
+    const signInUrl = fromPdfStudio ? NEXT : '/books/login?next=' + encodeURIComponent(NEXT);
     $('f').innerHTML = `<div class="brand"><div class="mark" aria-hidden="true"><span></span><span></span><span></span></div><div><div class="brand-name">Ledger Desk</div><div class="brand-co" style="color:var(--muted)">Forgot your password</div></div></div>
       <h1 style="font-size:19px">Reset with your recovery code</h1>
       <p class="muted small" style="margin:6px 0 0">Type the recovery code you saved when you made your account, then choose a new password. Your books stay exactly as they are.</p>
@@ -111,7 +116,7 @@
       <label class="field">New password again<input type="password" id="rPw2" autocomplete="new-password"></label>
       <p class="err" id="err" role="alert"></p>
       <button class="btn primary" id="go" type="submit">Save new password</button>
-      <p class="tip">Lost the recovery code too? Ask the owner to reset your password. Without the code your old books can't be unlocked, and you'll start with empty books.<br><a href="/login">Back to sign in</a></p>`;
+      <p class="tip">Lost the recovery code too? Ask the owner to reset your password. Without the code your old books can't be unlocked, and you'll start with empty books.<br><a href="${signInUrl}">${fromPdfStudio ? 'Back to PdfStudio sign-in' : 'Back to sign in'}</a></p>`;
     const err = m => { $('err').textContent = m; $('go').disabled = false; $('go').textContent = 'Save new password'; };
     $('f').onsubmit = async e => {
       e.preventDefault(); $('err').textContent = '';

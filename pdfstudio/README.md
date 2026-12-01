@@ -51,6 +51,12 @@ Idea source: the open-source SignuDoc project (MIT), see `THIRD_PARTY_NOTICES.md
 
 Anyone who can sign in to Ledger Desk. Ledger Desk is the only on/off switch (PdfStudio's own Disable button was removed 2026-11-21; old `disabled` flags in the database are ignored).
 
+## Password recovery
+
+Choose **Forgot your password?** on the PdfStudio sign-in screen. Enter your Trivedi email or username and your saved Ledger Desk recovery code, then choose a new password. Windows opens the reset form in your browser. Use the new password to sign in to PdfStudio. If you also lost the recovery code, ask the account owner for help.
+
+After building PdfStudio, run `node --import ./cloud/test/hooks.mjs ledger/test/pdfstudio-recovery-e2e.mjs` from the repository root with Chrome, Electron, `playwright-core`, and `ws` available.
+
 ## Automatic camera scanning
 
 Choose **Scan with the camera** and show all four corners of the paper. The blue outline follows the page. Hold still briefly and PdfStudio captures it on its own, then opens the usual crop and filter screens. After adding a page, move it out of view before scanning the next one. The manual shutter is available if the page is hard to detect.
