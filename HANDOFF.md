@@ -52,6 +52,8 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 
 ## Log (newest first)
 
+- **2026-12-01 · Claude** · Website: trivedipos.com/iptv/demo.m3u (cloud/site/iptv-demo.m3u): free sample channels/movies for MD's IPTV "Try demo" (needed so Google Play reviewers can test without the owner's subscription). Play Console app "MD's IPTV" created (id 4973694987267661775), existing signing key uploaded, store listing drafted.
+
 - **2026-11-30 · Codex** · The owner approved publishing company deletion to the Ledger Desk website. The Cloud Sync workflow deploys the change from main.
 
 - **2026-11-30 · Codex** · Added **Company & Backup → Delete company** on `codex/ledger-delete-company`. The owner confirms before Ledger Desk removes the saved books and sharing access.
