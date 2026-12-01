@@ -40,6 +40,7 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
   decision on Channex (Claude reminder set for Dec 5).
 
 **PdfStudio** (`pdfstudio/`, web + Windows + Android) — see `pdfstudio/HANDOFF.md`
+- Right-click clipboard and image tools are on `codex/pdfstudio-image-editing`. The next priorities are original PDF image editing and OCR.
 - 1.2.3 adds pinch zoom to the phone editor and Ctrl+wheel zoom, undo, redo, and page shortcuts to the shared desktop editor. Windows auto-update now offers 1.2.3.
 - 1.2.2: hands-free camera scanning (Codex, Nov 28). 1.2.1: replace text on scanned pages. 1.2.0: e-signature upgrade
   (Gmail sending, signing order, more field types, templates, dashboard, sealed PDF, /pdfstudio/verify).
@@ -56,6 +57,8 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 ---
 
 ## Log (newest first)
+
+- **2026-12-01 · Codex** · Added right-click Copy for PDF text, text editing menus, and image cut, copy, paste, and drag on `codex/pdfstudio-image-editing`. Pictures added while editing can be moved within a page or pasted onto another page or PDF. Editing pictures already in the source PDF and OCR are open. Wait for the owner's approval before releasing.
 
 - **2026-12-01 · Codex** · Published PdfStudio 1.2.3 for Windows after the owner approved the release. GitHub Actions completed and the public feed, installer SHA-512 checksum, and blockmap were verified. [Publishing run](https://github.com/atrivedi85/storepos-updates/actions/runs/46765619620)
 

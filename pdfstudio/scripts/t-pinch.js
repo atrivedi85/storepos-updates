@@ -186,7 +186,7 @@ async function desktopChecks(page, pdf) {
   await page.mouse.click(draw.x, draw.y + 50);
   const text = page.locator('.obj[contenteditable=true]');
   await text.waitFor();
-  await text.pressSequentially('A draft');
+  await page.keyboard.insertText('A draft');
   await page.keyboard.press('Control+z');
   assert.equal(await text.innerText(), '');
   assert.equal(await objectCount(), 2, 'typing undo should preserve the document history');

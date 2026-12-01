@@ -66,9 +66,17 @@ Tests: `node scripts/t-scan-math.mjs` for page detection and `node build.mjs` fo
 - **Ctrl+Z** undoes a document edit. **Ctrl+Shift+Z** or **Ctrl+Y** redoes it. While typing in a text box, undo applies to your typing. Click back on the page or press **Esc** before undoing the document edit itself.
 - Run `node build.mjs` and `node scripts/t-pinch.js` with Chrome, Electron, and `playwright-core` to check phone gestures and desktop shortcuts.
 
+## Clipboard and image editing
+
+- Select text in the PDF, then right-click and choose **Copy text**. While editing a text box or typing in a form field, right-click for **Cut**, **Copy**, **Paste**, and **Select all**.
+- Choose **Image** to add a picture. Select the picture to drag or resize it, or use **Cut image** and **Copy image** in the options bar or right-click menu. Use **Paste image** on the current page or another open PDF. On a keyboard, use **Ctrl+X**, **Ctrl+C**, and **Ctrl+V**. **Ctrl+Z** undoes a cut, paste, or move.
+- These image commands apply to pictures added in the current editing session. Pictures already embedded in a PDF when it opens are a separate editing feature.
+- Run `node build.mjs` and `node scripts/t-clipboard.js` with Chrome, Electron, and `playwright-core` to check the clipboard and image tools.
+
 ## Known open items
 
 - Home page: edited in ONE place, `cloud/site/index.html` (the PdfStudio tile is there). The old override route `trivedipos.com/` was removed on 2026-11-21.
+- Next for PDF editing is selecting and modifying pictures already embedded in a PDF, and OCR that makes scanned documents searchable and selectable.
 
 ## Saved contacts (Send for signature)
 

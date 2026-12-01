@@ -132,6 +132,7 @@ select option { background: var(--panel); }
 .obj .rect { position: absolute; }
 .obj svg { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
 .obj.movable { cursor: move; }
+.page.tool-select .obj.image { touch-action: none; }
 .obj.text { white-space: pre; line-height: 1.2; outline: 1px dashed transparent; min-width: 8px; min-height: 8px; }
 .obj.text:hover { outline-color: #7c5cff88; }
 .obj.text.sel { outline-style: solid; outline-color: var(--accent); }

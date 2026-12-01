@@ -1,7 +1,7 @@
 import type { App } from './app';
 import type { PageView } from './viewer';
-import type { Box, EraseObj, FontKey, InkObj, MarkupObj, NoteObj, Obj, ShapeObj, TextObj, ToolName, ImageObj, FieldObj, SignFieldObj } from './types';
-import { el, uid, clamp, modal, esc, toast } from './util';
+import type { Asset, Box, EraseObj, FontKey, InkObj, MarkupObj, NoteObj, Obj, ShapeObj, TextObj, ToolName, ImageObj, FieldObj, SignFieldObj } from './types';
+import { el, uid, clamp, modal, esc, showMenu, toast } from './util';
 import { icon } from './icons';
 import { renderFormFields } from './forms';
 import { paperColor, inkColor, fontSizeForBox, rgbStr } from './scanedit';
@@ -48,14 +48,179 @@ export class Editor {
   onEsign: { send: () => void; editSigners: () => void; cancel: () => void } | null = null;
   private pvs = new Set<PageView>();
   private stopTouchEdit: (() => void) | null = null;
+  private imageClip: { asset: Omit<Asset, 'url'>; w: number; h: number; png?: Promise<Blob> } | null = null;
 
   constructor(private app: App) {
     document.addEventListener('selectionchange', () => { /* reserved */ });
     document.addEventListener('mouseup', (e) => this.onMouseUp(e));
     document.addEventListener('keydown', (e) => this.onKey(e));
+    document.addEventListener('contextmenu', (e) => this.contextMenu(e));
+    document.addEventListener('paste', (e) => this.onPaste(e));
   }
 
   get tab() { return this.app.active; }
+
+  clearImageClipboard() { this.imageClip = null; }
+
+  private textTarget(target: EventTarget | null) {
+    if (!(target instanceof HTMLElement)) return null;
+    if (target.matches('textarea, input:is([type=text],[type=search],[type=url],[type=tel],:not([type]))')) {
+      const field = target as HTMLInputElement | HTMLTextAreaElement;
+      return field.disabled ? null : field;
+    }
+    return target.isContentEditable ? target.closest<HTMLElement>('[contenteditable=true],[contenteditable=""]') : null;
+  }
+
+  private viewerText() {
+    const selection = window.getSelection(), root = this.app.view?.root;
+    if (!root || !selection || !root.contains(selection.anchorNode) || !root.contains(selection.focusNode)) return '';
+    return selection.toString();
+  }
+
+  private copyText(text: string) {
+    const fallback = () => { if (!document.execCommand('copy')) toast('Use Ctrl+C to copy the selected text.', true); };
+    if (navigator.clipboard?.writeText) void navigator.clipboard.writeText(text).catch(fallback);
+    else fallback();
+  }
+
+  private contextMenu(e: MouseEvent) {
+    const view = this.app.view, target = e.target;
+    if (!view || !(target instanceof HTMLElement)) return;
+    const field = this.textTarget(target);
+    if (field) {
+      e.preventDefault();
+      field.focus({ preventScroll: true });
+      const isInput = field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement;
+      const readOnly = isInput && field.readOnly;
+      const text = isInput ? field.value.slice(field.selectionStart ?? 0, field.selectionEnd ?? 0) : window.getSelection()?.toString() || '';
+      showMenu([
+        { label: 'Cut', kbd: 'Ctrl+X', disabled: readOnly || !text, action: () => { if (!document.execCommand('cut')) toast('Use Ctrl+X to cut the selected text.', true); } },
+        { label: 'Copy', kbd: 'Ctrl+C', disabled: !text, action: () => this.copyText(text) },
+        { label: 'Paste', kbd: 'Ctrl+V', disabled: readOnly, action: () => {
+          if (!navigator.clipboard?.readText) { toast('Use Ctrl+V to paste.', true); return; }
+          void navigator.clipboard.readText().then((value) => {
+            if (document.activeElement === field) document.execCommand('insertText', false, value);
+          }).catch(() => toast('Use Ctrl+V to paste.', true));
+        } },
+        { sep: true },
+        { label: 'Select all', kbd: 'Ctrl+A', action: () => {
+          if (isInput) field.select();
+          else {
+            const range = document.createRange();
+            range.selectNodeContents(field);
+            window.getSelection()?.removeAllRanges();
+            window.getSelection()?.addRange(range);
+          }
+        } },
+      ], e.clientX, e.clientY, true);
+      return;
+    }
+    if (!view.root.contains(target) || document.querySelector('.modal-bg')) return;
+    const image = target.closest<HTMLElement>('.obj.image');
+    const page = image?.closest<HTMLElement>('.page')?.dataset.page;
+    const id = image?.dataset.id;
+    const text = this.viewerText();
+    e.preventDefault();
+    if (page !== undefined && id && this.findObj(Number(page), id)?.type === 'image') {
+      this.select({ page: Number(page), id });
+      showMenu([
+        { label: 'Cut image', kbd: 'Ctrl+X', action: () => this.copyImage(true) },
+        { label: 'Copy image', kbd: 'Ctrl+C', action: () => this.copyImage() },
+        { label: 'Paste image', kbd: 'Ctrl+V', action: () => { void this.pasteImage(); } },
+      ], e.clientX, e.clientY, true);
+      return;
+    }
+    showMenu([
+      ...(text ? [{ label: 'Copy text', kbd: 'Ctrl+C', action: () => this.copyText(text) }] : []),
+      { label: 'Paste image', kbd: 'Ctrl+V', action: () => { void this.pasteImage(); } },
+    ], e.clientX, e.clientY, true);
+  }
+
+  private copyImage(cut = false) {
+    const image = this.selObj;
+    if (!image || image.type !== 'image') return;
+    const asset = this.tab?.assets.get(image.asset);
+    if (!asset) return;
+    this.imageClip = { asset: { bytes: asset.bytes, mime: asset.mime }, w: image.w, h: image.h };
+    if (navigator.clipboard?.write && typeof ClipboardItem !== 'undefined') {
+      const png = this.clipboardPng(asset);
+      this.imageClip.png = png;
+      try { void navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]).catch(() => {}); }
+      catch { void png.catch(() => {}); }
+    }
+    if (cut) this.deleteSelected();
+    toast(cut ? 'Image cut. Paste it into a PDF.' : 'Image copied. Paste it into a PDF.');
+  }
+
+  private async clipboardPng(asset: Asset): Promise<Blob> {
+    const blob = new Blob([asset.bytes as BlobPart], { type: asset.mime });
+    if (asset.mime === 'image/png') return blob;
+    const bitmap = await createImageBitmap(blob);
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = bitmap.width;
+      canvas.height = bitmap.height;
+      canvas.getContext('2d')!.drawImage(bitmap, 0, 0);
+      return new Promise((resolve, reject) => canvas.toBlob(value => value ? resolve(value) : reject(new Error('Could not copy the image'))));
+    } finally { bitmap.close(); }
+  }
+
+  async pasteImage(file?: Blob) {
+    const tab = this.tab, view = this.app.view;
+    const page = tab && view?.pages[tab.currentPage];
+    if (!tab || !view || !page) return;
+    try {
+      const clip = this.imageClip;
+      if (file && clip?.png) {
+        const copied = await clip.png.catch(() => null);
+        if (copied?.size === file.size) {
+          const a = new Uint8Array(await file.arrayBuffer()), b = new Uint8Array(await copied.arrayBuffer());
+          if (a.every((byte, i) => byte === b[i])) file = undefined;
+        }
+      }
+      if (!file && !this.imageClip && navigator.clipboard?.read) {
+        const items = await navigator.clipboard.read();
+        const item = items.find(i => i.types.some(type => type.startsWith('image/')));
+        const type = item?.types.find(type => type.startsWith('image/'));
+        if (item && type) file = await item.getType(type);
+      }
+      if (this.tab !== tab || this.app.view?.pages[page.index] !== page) return;
+      let id: string, width: number, height: number;
+      if (file) {
+        const image = await this.app.makeAsset(new Uint8Array(await file.arrayBuffer()), tab);
+        if (!image || this.tab !== tab || this.app.view?.pages[page.index] !== page) return;
+        id = image.id;
+        width = Math.min(260, image.w, page.info.w);
+        height = width * image.h / image.w;
+      } else if (clip) {
+        const { asset, w, h } = clip;
+        id = uid('img');
+        tab.assets.set(id, { ...asset, url: URL.createObjectURL(new Blob([asset.bytes as BlobPart], { type: asset.mime })) });
+        width = w; height = h;
+      } else { toast('Copy an image first, or use Ctrl+V to paste one from another app.'); return; }
+      const scale = Math.min(1, page.info.w / width, page.info.h / height);
+      const w = width * scale, h = height * scale;
+      const viewport = view.root.getBoundingClientRect();
+      const center = page.toPage({ clientX: viewport.left + viewport.width / 2, clientY: viewport.top + viewport.height / 2 });
+      const image: ImageObj = {
+        id: uid(), type: 'image', asset: id, w, h,
+        x: clamp(center.x - w / 2, 0, page.info.w - w), y: clamp(center.y - h / 2, 0, page.info.h - h),
+      };
+      this.addObj(page, image);
+      this.setTool('select');
+      this.select({ page: page.index, id: image.id });
+    } catch { toast('Could not read an image from the clipboard. Try Ctrl+V or use Add image.', true); }
+  }
+
+  private onPaste(e: ClipboardEvent) {
+    const target = e.target;
+    const inField = target instanceof HTMLElement && (target.isContentEditable || target.closest('input,textarea,select'));
+    if (e.defaultPrevented || !this.tab || inField || document.querySelector('.modal-bg')) return;
+    const image = Array.from(e.clipboardData?.files || []).find(file => file.type.startsWith('image/'));
+    if (!image && !this.imageClip) return;
+    e.preventDefault();
+    void this.pasteImage(image);
+  }
 
   cancelTouchEdit() { this.stopTouchEdit?.(); }
 
@@ -842,7 +1007,15 @@ export class Editor {
   // ---------------- keyboard ----------------
   private onKey(e: KeyboardEvent) {
     const t = e.target as HTMLElement;
-    if (t.matches?.('input,textarea,select,[contenteditable=true]')) return;
+    if (t.isContentEditable || t.matches?.('input,textarea,select')) return;
+    if (!e.altKey && (e.ctrlKey || e.metaKey) && !document.querySelector('.modal-bg')) {
+      const key = e.key.toLowerCase();
+      if ((key === 'c' || key === 'x') && this.selObj?.type === 'image' && !this.viewerText()) {
+        e.preventDefault();
+        this.copyImage(key === 'x');
+        return;
+      }
+    }
     if ((e.key === 'Delete' || e.key === 'Backspace') && this.sel) { e.preventDefault(); this.deleteSelected(); return; }
     if (e.key === 'Escape') {
       if (this.tool !== 'select') this.setTool('select'); else this.select(null);
@@ -944,6 +1117,11 @@ export class Editor {
         (cb.querySelector('input') as HTMLInputElement).onchange = (e) => mod(() => { so.removeAnnots = (e.target as HTMLInputElement).checked; });
       } else if (so.type === 'image') {
         title('Signature / image — drag to move, drag the corner squares to resize');
+        for (const [label, cut] of [['Cut image', true], ['Copy image', false]] as const) {
+          const button = el('button', 'btn', { type: 'button' }, label);
+          button.onclick = () => this.copyImage(cut);
+          add('').appendChild(button);
+        }
         const copy = el('button', 'btn', {}, 'Add another copy');
         copy.onclick = () => {
           this.pending = { asset: so.asset, w: so.w, h: so.h };
