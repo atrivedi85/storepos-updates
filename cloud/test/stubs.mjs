@@ -15,7 +15,20 @@ class Sql {
 export function makeCtx() {
   const sockets = new Set();
   const ctx = {
-    storage: { sql: new Sql(), setAlarm() {}, deleteAll() {} },
+    storage: {
+      sql: new Sql(), setAlarm() {}, deleteAll() {},
+      transactionSync(callback) {
+        this.sql.db.exec('BEGIN');
+        try {
+          const result = callback();
+          this.sql.db.exec('COMMIT');
+          return result;
+        } catch (error) {
+          this.sql.db.exec('ROLLBACK');
+          throw error;
+        }
+      },
+    },
     sockets, instance: null,
     waitUntil(p) { Promise.resolve(p).catch(() => {}); },
     blockConcurrencyWhile: f => f(),

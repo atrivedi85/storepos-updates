@@ -29,6 +29,7 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 - Sales and purchases: customers, suppliers, items, quotes, cash-basis invoices, supplier bills, discount and print options, and partial payment links.
   Store POS opens stores accessible to the current account. Store sales and stock are still handled there, and no sales or inventory data is posted automatically.
 - Manual journals (balanced multi-line, optional store, dated reversals): live since 2026-11-29.
+- The owner-only **Delete company** option is ready for review on `codex/ledger-delete-company` and has yet to be released.
 - Remaining Frappe Books work includes returns and credits, invoice taxes, multicurrency, stock reports and synchronization, price lists, loyalty, custom templates and numbering, and regional options.
 
 **Hotel Desk** (`hotel/`, trivedipos.com/hotel) — owner's hotel is INDEPENDENT (not a franchise)
@@ -50,6 +51,9 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 ---
 
 ## Log (newest first)
+
+- **2026-11-30 · Codex** · Added **Company & Backup → Delete company** on `codex/ledger-delete-company`. The owner confirms before Ledger Desk removes the saved books and sharing access.
+  Chrome tests covered cancel, deletion, the next company, and the last company. Cloud tests covered ownership, stale saves, and removing the stored books. Wait for the owner's approval before merging to main.
 
 - **2026-11-30 · Claude** · Website: MD's IPTV privacy policy at trivedipos.com/iptv/privacy (cloud/site/iptv-privacy.html), for the Google Play listing. MD's IPTV is now fully the owner's (friend's GitHub not needed; app 7.9 updates from trivedipos.com/iptv/latest.json). Play version in progress in atrivedi85/mds-iptv (branch play-version, NOT merged).
 

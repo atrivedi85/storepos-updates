@@ -359,6 +359,58 @@ try {
   assert.deepEqual(errors, []);
   console.log('PASS: journal posting, validation, store filters, persistence, ledger balances, dated reversal, and read-only access');
 
+  await page.reload();
+  await heading('Chart of Accounts').waitFor();
+  const companyPicker = page.locator('#coSel');
+  const keptCompany = await companyPicker.inputValue();
+  const deletedCompany = await page.evaluate(async () => {
+    const server = window.ledgerServer;
+    await server.flushed();
+    const file = server.newFile();
+    const books = { ...window.ledgerDeskApp.S, company: 'Temporary Test Company', txns: [], journals: [] };
+    await server.createLocked(file, JSON.stringify(books));
+    await server.post('/api/companies/current', { file });
+    return file;
+  });
+  await page.reload();
+  await page.waitForFunction(() => window.ledgerDeskApp?.S.company === 'Temporary Test Company');
+  assert.equal(await companyPicker.inputValue(), deletedCompany);
+  assert.notEqual(deletedCompany, keptCompany);
+  await nav('settings');
+  const deleteButton = button('Delete company…');
+  await deleteButton.click();
+  await heading('Delete Temporary Test Company?').waitFor();
+  await page.locator('#cNo').click();
+  assert.equal(await companyPicker.inputValue(), deletedCompany);
+  assert.equal(await deleteButton.isVisible(), true);
+  await deleteButton.click();
+  await heading('Delete Temporary Test Company?').waitFor();
+  await page.locator('#cYes').click();
+  await page.waitForFunction(() => window.ledgerDeskApp?.S.company === 'Harbor Street Supply');
+  await page.getByText('Company deleted.', { exact: true }).waitFor();
+  assert.equal(await companyPicker.inputValue(), keptCompany);
+  assert.equal(await companyPicker.locator(`option[value="${deletedCompany}"]`).count(), 0);
+
+  await nav('settings');
+  await page.evaluate(() => {
+    const current = window.ledgerServer.current;
+    window.ledgerServer.current = () => ({ ...current(), role: 'edit' });
+    window.ledgerDeskApp.render();
+  });
+  assert.equal(await deleteButton.count(), 0);
+  await page.reload();
+  await heading('Chart of Accounts').waitFor();
+  await nav('settings');
+  await deleteButton.click();
+  await page.locator('#cYes').click();
+  await page.getByText('Company deleted. No saved companies remain.', { exact: true }).waitFor();
+  const savedCompanies = await page.evaluate(() => window.ledgerServer.api('/api/companies'));
+  assert.deepEqual(savedCompanies, { list: [], current: null });
+  await nav('settings');
+  assert.equal(await deleteButton.count(), 0, 'the empty placeholder cannot be deleted');
+  assert.deepEqual(errors, []);
+  console.log('PASS: company deletion confirmation, cancellation, fallback company, last-company deletion, and hidden action for editors');
+
 } finally {
   await browser?.close();
   await h?.close();

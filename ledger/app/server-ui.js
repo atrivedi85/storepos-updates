@@ -417,8 +417,20 @@
   views.settings = () => {
     let h = baseSettings3();
     const c = SV.current();
-    if (c.role !== 'owner') h = h.replace('<button class="btn danger" data-act="wipe">Erase all data…</button>', '<p class="small muted">Only the owner can erase this company.</p>');
+    const eraseButton = '<button class="btn danger" data-act="wipe">Erase all data…</button>';
+    if (c.role !== 'owner') h = h.replace(eraseButton, '<p class="small muted">Only the owner can erase or delete this company.</p>');
+    else if (c.saved) h = h.replace(eraseButton, eraseButton + ' <button class="btn danger" data-act="deleteCompany">Delete company…</button>');
     return (c.role !== 'owner' ? `<div class="notice" style="background:var(--accent-soft)">🤝 ${esc(c.ownerName || c.owner)} shared this company with you (${(ROLE_LABEL[c.role] || '').toLowerCase()}). <button class="link" data-act="goto" data-v="share">Sharing</button></div>` : '') + h;
+  };
+  acts.deleteCompany = async button => {
+    const c = SV.current();
+    if (c.role !== 'owner' || !c.saved) return;
+    const name = L.S.company;
+    if (!(await L.confirmBox('Delete ' + name + '?', 'This permanently deletes its books and removes the company from everyone’s list. Save a backup first if you may need the books later.', 'Delete company', true))) return;
+    button.disabled = true;
+    SV.banner('Deleting ' + name + '…', 'info');
+    try { await SV.deleteCompany(c.file); }
+    catch (e) { button.disabled = false; SV.banner(e.message, 'err'); }
   };
   if (me.admin && !US.list) loadUsers();
   acts.shOpen = b => window.ledgerFile.companies.switchTo(b.closest('tr').dataset.file);
@@ -454,5 +466,11 @@
     if (!(await L.confirmBox('Leave ' + (c.plainName || L.S.company) + '?', 'You won\'t be able to open it any more unless ' + (c.ownerName || c.owner) + ' shares it with you again. Their books are not changed.', 'Leave', true))) return;
     try { await SV.share.leave(c.file); const other = SV.companies().find(x => x.file !== c.file); if (other) window.ledgerFile.companies.switchTo(other.file); else location.reload(); } catch (e) { toast(e.message); }
   };
+  try {
+    if (sessionStorage.getItem('ld-company-deleted')) {
+      sessionStorage.removeItem('ld-company-deleted');
+      toast(SV.current().saved ? 'Company deleted.' : 'Company deleted. No saved companies remain.');
+    }
+  } catch (e) {}
   if (L.view === 'settings') L.render();
 })();
