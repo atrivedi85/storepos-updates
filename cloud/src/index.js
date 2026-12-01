@@ -59,9 +59,10 @@ async function posInfo() {
   return J({ version: null });
 }
 
-// MD's IPTV: the latest release APK of github.com/dalsaniamilan-cmd/mds-iptv (the app's own update channel), passed through.
+// MD's IPTV: the owner's own copy lives in KV (prefix "iptv"; key iptv.meta = {"version","notes","size"}), uploaded by
+// iptv-test-upload.yml from branch iptv-test-apk. The friend's GitHub release is only a fallback (so nothing depends on that account).
 const MDIPTV_APK = 'https://github.com/dalsaniamilan-cmd/mds-iptv/releases/latest/download/MDsIPTV.apk';
-// An APK kept in KV in parts (values are limited to 25 MB): key <prefix>.parts = number of parts, <prefix>.apk.0, .1, ... (or null if none)
+async function iptvMeta(env) { try { const m = env.IPTV && await env.IPTV.get('iptv.meta'); return m ? JSON.parse(m) : null; } catch (e) { return null; } }
 async function iptvKv(env, prefix, filename) {
   const n = env.IPTV ? parseInt(await env.IPTV.get(prefix + '.parts') || '0', 10) : 0;
   if (!n) return null;
@@ -70,10 +71,9 @@ async function iptvKv(env, prefix, filename) {
   return new Response(readable, { headers: { 'content-type': 'application/vnd.android.package-archive', 'content-disposition': 'attachment; filename="' + filename + '"', 'cache-control': 'no-store' } });
 }
 async function iptvApk(env) {
-  // The public release (the app's own update channel) first; the owner's signed copy in KV (prefix "iptv") if GitHub is unreachable.
+  if (await iptvMeta(env)) { const own = await iptvKv(env, 'iptv', 'MDsIPTV.apk'); if (own) return own; }
   let r = null;
   try { r = await fetch(MDIPTV_APK, { redirect: 'follow', headers: { 'user-agent': 'trivedipos.com' } }); } catch (e) { r = null; }
-  if (!r || !r.ok || !r.body) { const own = await iptvKv(env, 'iptv', 'MDsIPTV.apk'); if (own) return own; }
   if (!r || !r.ok || !r.body) return new Response("MD's IPTV is not available right now. Please try again later.", { status: 503, headers: { 'content-type': 'text/plain; charset=utf-8' } });
   const h = { 'content-type': 'application/vnd.android.package-archive', 'content-disposition': 'attachment; filename="MDsIPTV.apk"', 'cache-control': 'private, no-store' };
   const len = r.headers.get('content-length'); if (len) h['content-length'] = len;
@@ -126,6 +126,12 @@ export default {
     if (path === '/dl/info') return posInfo();
     // MD's IPTV download for anyone (owner's choice, Nov 27): trivedipos.com/iptv is short enough to type in Downloader on a TV.
     if (path === '/iptv' || path === '/iptv/') return iptvApk(env);
+    // What the app (7.9+) reads for "Check for updates": the newest version on trivedipos.com
+    if (path === '/iptv/latest.json') {
+      const m = await iptvMeta(env);
+      if (!m || !m.version) return new Response(JSON.stringify({ error: 'none' }), { status: 404, headers: { 'content-type': 'application/json' } });
+      return new Response(JSON.stringify({ version: String(m.version), notes: String(m.notes || ''), size: Number(m.size) || 0, url: 'https://trivedipos.com/iptv' }), { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+    }
     // Test build for the owner: trivedipos.com/iptv/test (KV prefix "iptv-test")
     if (path === '/iptv/test' || path === '/iptv/test/') return (await iptvKv(env, 'iptv-test', 'MDsIPTV-test.apk')) || new Response('No test build right now.', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' } });
     if (path === '/download') return env.ASSETS.fetch(new Request(new URL('/download.html', req.url), { method: 'GET' })).then(r => r.status >= 300 && r.status < 400 ? env.ASSETS.fetch(new Request(new URL(r.headers.get('Location') || '/download.html', req.url), { method: 'GET' })) : r).then(r => new Response(r.body, { status: 200, headers: r.headers }));
