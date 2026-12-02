@@ -559,7 +559,7 @@ await step('ID photo on every reservation: a new reservation takes a photo in th
   await p.setInputFiles('#idpFile', { name: 'id2.jpg', mimeType: 'image/jpeg', buffer: jpg }); await p.waitForSelector('#toast:has-text("ID photo saved")');
   await p.click('#idpBox [data-aa=idView]'); await p.waitForSelector('#aiIdBox img.aiidimg'); await p.click('[data-aa=idClose]'); await p.click('[data-act=closeModal]');
   // a returning guest: a new reservation for the same name offers the earlier ID
-  await go(p, '[data-nav=arrivals]'); await go(p, '[data-act=newRes]'); await wiz(p, { step3: true, guest: { last: 'Idphotoer', first: 'Ida' } }); await p.waitForSelector('#histBan .idprep:has-text("ID on file from")'); await p.click('#histBan .idprep [data-aa=idView]'); await p.waitForSelector('#aiIdBox img.aiidimg'); await p.click('[data-aa=idClose]'); await p.click('[data-act=closeModal]');
+  await go(p, '[data-nav=arrivals]'); await go(p, '[data-act=newRes]'); await wiz(p, { step3: true }); await p.fill('#r_last', 'Idphotoer'); await p.fill('#r_first', 'Ida'); await p.press('#r_first', 'Tab'); await p.waitForSelector('#histBan .idprep:has-text("ID on file from")'); await p.click('#histBan .idprep [data-aa=idView]'); await p.waitForSelector('#aiIdBox img.aiidimg'); await p.click('[data-aa=idClose]'); await p.click('[data-act=closeModal]');
 });
 await step('Ask Hotel Desk (stand-in AI): the round button, examples, arrivals list opens the reservation, a report and numbers draw as tables, an unknown question is said plainly, AI off points to Find and Reports', async () => {
   const SHOT = process.env.ASKSHOT || ''; await go(p, '[data-nav=home]'); await p.waitForSelector('#asFab'); await p.click('#asFab'); await p.waitForSelector('#asBox .asx');

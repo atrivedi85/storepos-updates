@@ -39,6 +39,7 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 - Remaining Frappe Books work includes returns and credits, invoice taxes, multicurrency, stock reports and synchronization, price lists, loyalty, custom templates and numbering, and regional options.
 
 **Hotel Desk** (`hotel/`, trivedipos.com/hotel) — owner's hotel is INDEPENDENT (not a franchise)
+- NOT released (branch `hotel-id-photo`): ID photo on every reservation + optional housekeeping view of in-house guests' IDs (see Log, Dec 2).
 - NOT released (branch `hotel-ai-checkin`, waiting for Claude's review): **AI Check-in** from an ID photo (phone camera, Check in now / Save for the desk, ID photo kept, uses the AI PC's existing jobs). See `hotel/README.md`.
 - NOT released (branch `hotel-weekly-rate`, awaiting review): weekly price per room type for long stays (see Log, Dec 2).
 - NOT released (branch `hotel-weekly-extend`, awaiting review): weekly billing in complete weeks + automatic weekly extension (see Log, Dec 2).
@@ -79,6 +80,11 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 ---
 
 ## Log (newest first)
+
+### 2026-12-02 (Claude) Hotel Desk: ID photo on every reservation + housekeeping may check IDs — NOT released (branch `hotel-id-photo`)
+- Desk can add / view / replace an ID photo on any reservation (reservation window and new-reservation wizard); manager/owner can remove. Same storage and rules as AI Check-in photos (kind `aiid`: logged views, retention, backup, removed on cancel). Repeat guests show "ID on file from <date>". Setting renamed "Delete ID photos after check-out (days)", 0 = keep.
+- New setting Privacy and Data > "Housekeeping may look at ID photos" (default OFF): housekeepers see a "Guest ID" button on occupied rooms (view only, in-house guests only, every look recorded).
+- NOT finished/needs owner: not merged to main, not deployed; real phone-camera check not done (tested with generated pictures only). Details in `hotel/README.md`.
 
 ### 2026-12-02 (Claude) Hotel Desk: guest date of birth + minimum age — RELEASED after review (api 289, ui 62)
 - Merged branch hotel-dob. DOB read by AI Check-in and now also by the license barcode scan (AAMVA DBB, `licDob` in app.js). Check-In Rules `minAge` (default 21, 0 = off): under-age check-in needs a manager. DOB is cleared with the guest ID by the privacy timers.
