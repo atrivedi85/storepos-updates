@@ -2,6 +2,7 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, net, shell } from 'electron'
 import fs from 'node:fs';
 import path from 'node:path';
 import { SERVER, currentStatus, currentToken, login, login2fa, login2faEmail, logout, onAuthChange, startRevalidating } from './auth';
+import { scanAiRequest, type ScanAiTask } from '../shared/scan-ai';
 import { esignClient } from '../shared/esign';
 import * as cloud from './cloud';
 import { parseCloudPath } from '../shared/cloud';
@@ -116,6 +117,13 @@ ipcMain.handle('auth:login', (_e, u: string, p: string) => login(String(u || '')
 ipcMain.handle('auth:login2fa', (_e, t: string, c: string) => login2fa(String(t || ''), String(c || '')));
 ipcMain.handle('auth:login2faEmail', (_e, t: string) => login2faEmail(String(t || '')));
 ipcMain.handle('auth:logout', () => logout());
+gated('scan-ai', (_e, task?: ScanAiTask, image?: string) => {
+  if (task !== undefined && task !== 'extract' && task !== 'cleanup') throw new Error('Unknown scan task.');
+  return scanAiRequest((p, init) => net.fetch(`${SERVER}/api/${p}`, {
+    method: init?.method, headers: { ...init?.headers, authorization: `Bearer ${currentToken() || ''}` },
+    body: init?.body, signal: AbortSignal.timeout(120000),
+  }), task, image);
+});
 const pdfFilter = [{ name: 'PDF documents', extensions: ['pdf'] }];
 
 // "Send for signature" (server does the emailing; the app only talks to it)

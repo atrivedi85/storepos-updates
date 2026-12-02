@@ -1,7 +1,7 @@
 name: PdfStudio Android app
 on:
   push:
-    branches: [main]
+    branches: [main, 'codex/pdfstudio-local-ai']
     paths: ['android-pdfstudio/**', '.github/workflows/android-pdfstudio.yml']
   workflow_dispatch:
 permissions:
@@ -23,6 +23,9 @@ jobs:
           KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
         run: |
           if [ -n "$KS_B64" ]; then echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.jks"; echo "KS_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"; echo "SIGNED=release" >> "$GITHUB_ENV"; else echo "SIGNED=debug" >> "$GITHUB_ENV"; fi
+      - name: Require release signing for the Play candidate
+        if: github.ref == 'refs/heads/codex/pdfstudio-local-ai'
+        run: test "$SIGNED" = release
       - name: Build APK and Play Store bundle
         env:
           KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
@@ -31,7 +34,15 @@ jobs:
           export VERSION_NAME=$(python3 -c "import json;print(json.load(open('pdfstudio/package.json'))['version'])")
           set -o pipefail
           gradle -p android-pdfstudio assembleRelease bundleRelease --no-daemon --stacktrace 2>&1 | tee build.log
+      - name: Save the signed Google Play candidate
+        if: github.ref == 'refs/heads/codex/pdfstudio-local-ai'
+        uses: actions/upload-artifact@v4
+        with:
+          name: PdfStudio-Play-candidate
+          path: android-pdfstudio/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
       - name: Publish to the pdfstudio-android-latest release
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -42,7 +53,7 @@ jobs:
           gh release view pdfstudio-android-latest >/dev/null 2>&1 || gh release create pdfstudio-android-latest --title "PdfStudio for Android" --notes "Latest Android build of PdfStudio." --latest=false
           gh release upload pdfstudio-android-latest PdfStudio.apk PdfStudio.aab pdfstudio-android-build.json --clobber
       - name: Save the build log if something failed
-        if: failure()
+        if: failure() && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

@@ -4,6 +4,8 @@ import type { CloudEvent, CloudListing } from '../shared/cloud';
 export interface AuthStatus { signedIn: boolean; username?: string; email?: string; role?: string; offline?: boolean; daysLeft?: number; error?: string }
 export interface LoginResult extends AuthStatus { need2fa?: string; ticket?: string; to?: string; canEmail?: boolean }
 
+import type { ScanAiTask, ScanAiResult } from '../shared/scan-ai';
+
 const api = {
   checkUpdates: () => ipcRenderer.invoke('update:check'),
   installUpdate: () => ipcRenderer.invoke('update:install'),
@@ -19,6 +21,7 @@ const api = {
   cloudRename: (id: string, name: string): Promise<void> => ipcRenderer.invoke('cloud:rename', id, name),
   cloudDelete: (id: string): Promise<void> => ipcRenderer.invoke('cloud:delete', id),
   onCloudEvent: (cb: (e: CloudEvent) => void) => ipcRenderer.on('cloud:event', (_e, m) => cb(m)),
+  scanAi: (task?: ScanAiTask, image?: string): Promise<ScanAiResult> => ipcRenderer.invoke('scan-ai', task, image),
   esign: (method: string, path: string, body?: unknown): Promise<any> => ipcRenderer.invoke('esign:json', method, path, body),
   esignBytes: (path: string): Promise<Uint8Array> => ipcRenderer.invoke('esign:bytes', path),
   esignCreate: (meta: unknown, pdf: Uint8Array): Promise<any> => ipcRenderer.invoke('esign:create', meta, pdf),

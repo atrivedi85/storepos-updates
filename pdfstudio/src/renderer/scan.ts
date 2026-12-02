@@ -3,6 +3,7 @@
 import { PDFDocument } from 'pdf-lib';
 import { el, esc, modal, toast } from './util';
 import { icon } from './icons';
+import { canvasFromImage, suggestScanCleanup } from './scan-ai';
 import { applyFilter, detectDocument, insetQuad, outputSize, warpPerspective, type Filter, type Img, type Pt, type Quad } from './imgproc';
 
 export type ScanMode = 'scan' | 'photos';
@@ -404,6 +405,23 @@ export class Scanner {
     const add = el('button', 'btn', { 'data-act': 'add' }, 'Add page'); add.onclick = async () => { if (await this.commit()) await this.afterAdd(); };
     const done = el('button', 'btn primary', { 'data-act': 'done' }, 'Done'); done.onclick = async () => { if (await this.commit()) await this.finish(); };
     bar.append(retake, add, done);
+    if (typeof window.api?.scanAi === 'function') {
+      const ai = el('button', 'btn', { type: 'button' }, 'Suggest cleanup with AI PC');
+      ai.onclick = async () => {
+        ai.disabled = true;
+        const image = canvasFromImage(cur.base!);
+        try {
+          const result = await suggestScanCleanup(image);
+          if (result?.filter && ai.isConnected && this.cur === cur && this.screen === 'filter') {
+            const chip = chips.querySelector<HTMLButtonElement>('[data-filter="' + result.filter + '"]');
+            chip?.click();
+            toast('Review the suggested filter before adding the page.');
+          }
+        } catch (e) { if (ai.isConnected) toast((e as Error).message, true); }
+        finally { image.width = image.height = 1; ai.disabled = false; }
+      };
+      chips.append(ai);
+    }
     r.replaceChildren(top, stage, chips, bar);
     await draw();
   }

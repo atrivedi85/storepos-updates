@@ -6,6 +6,7 @@ import {
   cloudClient, cloudPath, conflictName, parseCloudPath,
   CloudConflict, CloudError, CloudOffline, type CloudEvent,
 } from '../shared/cloud';
+import { scanAiRequest, type ScanAiTask } from '../shared/scan-ai';
 import { esignClient } from '../shared/esign';
 import { androidSave, androidToken, isAndroid } from '../renderer/native';
 
@@ -173,6 +174,7 @@ const api: { [K in keyof Api]: (...a: Parameters<Api[K]>) => any } = {
   },
   onAuthChanged: (cb) => { authCb = cb; },
   initFiles: async () => [],
+  scanAi: (task?: ScanAiTask, image?: string) => scanAiRequest((p, init) => af(`${SERVER}/api/${p}`, init as RequestInit), task, image),
   esign: (method: string, path: string, body?: unknown) => esignApi.json(method, path, body),
   esignBytes: (path: string) => esignApi.bytes(path),
   esignCreate: (meta: unknown, pdf: Uint8Array) => esignApi.create(meta, pdf),
