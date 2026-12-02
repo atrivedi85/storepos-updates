@@ -81,6 +81,9 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 
 ## Log (newest first)
 
+### 2026-12-02 (Claude) Hotel Desk: red Cancel Reservation button at the bottom of a reserved stay; the old bottom 'Cancel' (close without saving) now says Close — RELEASED (ui 64)
+- MD's IPTV Play: store listing/category/contact/content rating/data safety done, 8.1 bundle uploaded to the closed-test draft, 176 countries. BLOCKED on the Foreground service declaration: Play wants a video link for FOREGROUND_SERVICE_DATA_SYNC (DownloadService) and MEDIA_PLAYBACK (PlaybackService/CastService). Owner chose 'do this later'.
+
 ### 2026-12-02 (Claude) PdfStudio 1.2.7 for Windows RELEASED (owner tested the installer: print, shrink, rotate, toolbar OK). Version raised -> pdfstudio-publish + Android rebuild. Next: upload the new PdfStudio.aab to Play.
 
 ### 2026-12-02 (Claude) Website home: direct Hotel Desk / Ledger Desk links in the top menu and sign-in buttons under the hero — RELEASED

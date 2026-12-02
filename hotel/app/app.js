@@ -454,7 +454,7 @@ function resForm(r, mode) {
     <label class="c6">Special requests<input id="r_requests" maxlength="300" value="${esc(r.requests || '')}" ${locked ? 'disabled' : ''}></label><label class="c6">Notes<input id="r_notes" maxlength="1000" value="${esc(r.notes || '')}" ${locked ? 'disabled' : ''}></label></div>
   <p class="hint" style="margin:10px 0 0">Card numbers are never saved here, only the card type and last 4 digits. Run the card on your card terminal.</p>
   <div class="err" id="r_err"></div>
-  <div class="mfoot"><button class="btn" data-act="closeModal">${locked ? 'Close' : 'Cancel'}</button>${locked ? '' : `<button class="btn ${mode === 'walkin' ? 'teal' : 'green'}" data-act="saveRes">${mode === 'walkin' ? 'Check In Now' : isNew ? 'Book Reservation' : 'Save Changes'}</button>`}</div></div>${side}</div></div></div>`;
+  <div class="mfoot">${!isNew && r.status === 'reserved' ? `<button class="btn red" data-act="cancelRes" style="margin-right:auto" title="Cancel this reservation (the room is freed; it stays in the records as cancelled)">Cancel Reservation</button>` : ''}<button class="btn" data-act="closeModal">${locked || !isNew ? 'Close' : 'Cancel'}</button>${locked ? '' : `<button class="btn ${mode === 'walkin' ? 'teal' : 'green'}" data-act="saveRes">${mode === 'walkin' ? 'Check In Now' : isNew ? 'Book Reservation' : 'Save Changes'}</button>`}</div></div>${side}</div></div></div>`;
 }
 // Date of birth: the age on today's business date, and a red note when the guest is under the hotel's youngest allowed age (Setup > Check-In Rules).
 const minAge = () => { const n = Number((((S.config || {}).rules || {}).checkin || {}).minAge); return Number.isFinite(n) ? n : 21; };
