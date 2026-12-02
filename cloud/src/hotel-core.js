@@ -342,17 +342,20 @@ export class HotelCore {
       if (rm.type !== r.type) r.type = rm.type;   // the room decides the type
     } else if (!a.oversell && this.availOfType(c, r.type, r.arrive > c.bdate ? r.arrive : c.bdate, r.dayUse ? addDays(r.arrive, 1) : r.depart, r.id, null, null, r.groupId) < 1) throw err(409, 'No ' + r.type + ' rooms are left for those dates. Pick another room type or dates.');
     if (r.status === 'inhouse' && !r.room) throw err(400, 'A checked-in guest needs a room.');
+    const wasWk = !!r.wk;   // was this stay priced with the weekly price? (see RW.weeklyFix)
     // The rate: typed by hand (one rate for every night), or worked out night by night from the group, the company or the rates by date.
-    if (r.dayUse) { r.rateManual = true; r.rates = {}; r.rate = a.rate !== '' && a.rate != null ? cents(a.rate) : Math.round(this.rateFor(c, r.type, r.arrive) * (((c.selling || {}).dayUse || {}).pct || 50) / 100); }
-    else if (a.rateManual !== false && a.rate !== '' && a.rate != null) { r.rate = cents(a.rate); r.rateManual = true; r.rates = null; }
+    if (r.dayUse) { r.wk = false; r.rateManual = true; r.rates = {}; r.rate = a.rate !== '' && a.rate != null ? cents(a.rate) : Math.round(this.rateFor(c, r.type, r.arrive) * (((c.selling || {}).dayUse || {}).pct || 50) / 100); }
+    else if (a.rateManual !== false && a.rate !== '' && a.rate != null) { r.rate = cents(a.rate); r.rateManual = true; r.rates = null; r.wk = false; }
     else if (a.rateManual === false || isNew || !r.rateManual && (r.rate == null || was.arrive !== r.arrive || was.depart !== r.depart || was.type !== r.type || was.groupId !== (r.groupId || 0) || was.companyId !== (r.companyId || 0))) {
       const g = r.groupId ? this.group(r.groupId) : null, co = r.companyId ? this.company(r.companyId) : null, old = r.rates || {}, rates = {};
       for (let d = r.arrive; d < r.depart; d = addDays(d, 1)) rates[d] = r.status === 'inhouse' && d < c.bdate && old[d] != null ? old[d] : g && g.rates && g.rates[r.type] > 0 ? g.rates[r.type] : co && co.rate > 0 ? co.rate : this.rateFor(c, r.type, d, nightsBetween(r.arrive, r.depart));
+      r.wk = !(g && g.rates && g.rates[r.type] > 0) && !(co && co.rate > 0) && this.weeklyApplies(c, r.type, nightsBetween(r.arrive, r.depart));
       r.rates = rates; r.rateManual = false; RW.priceNights(this, c, r, !!(g && g.rates && g.rates[r.type] > 0) || !!(co && co.rate > 0)); r.rate = r.rates[r.arrive > c.bdate || r.rates[c.bdate] == null ? r.arrive : c.bdate];
     }
     if (r.rate == null) r.rate = t.rate; if (r.rate < 0) throw err(400, 'The rate cannot be negative.');
     if ('memberId' in a) this.linkMember(r, Number(a.memberId) || 0, me, c);
     RW.rateGuard(this, c, me, a, r, isNew);
+    if (!isNew && r.status === 'inhouse') RW.weeklyFix(this, c, me, a, r, r.depart, wasWk);   // leaving before the weekly stay length: the nights already charged go to the normal price
     const dnrSeen = isNew && this.dnrCheck(r, a);
     if (isNew) { r.id = (this.one('SELECT COALESCE(MAX(id),0) n FROM res').n) + 1; r.conf = String(c.nextConf++); this.setKv('config', c); }
     const after = JSON.stringify([r.arrive, r.depart, r.type, r.room, r.rate]);
@@ -760,7 +763,7 @@ export class HotelCore {
       case 'undoCheckIn': { const r = this.getRes(a.id); if (r.status !== 'inhouse') throw err(400, 'This guest is not checked in.'); if (this.one('SELECT 1 x FROM lines WHERE res=? AND code=?', r.id, 'RM')) throw err(400, 'Room charges were already posted, so the check-in cannot be undone. Check the guest out instead.'); r.status = 'reserved'; r.history.push({ at: now(), by: me.username, what: 'Check-in undone' }); this.putRes(r); return ok(); }
       case 'checkOut': {
         const r = this.getRes(a.id); if (r.status !== 'inhouse') throw err(400, 'This guest is not checked in.');
-        RW.dayUseOverstay(this, c, me, r); RW.earlyDeparture(this, c, me, a, r); if (r.earlyFee || r.overstayPosted) this.putRes(r);   // fees first, so the balance below includes them
+        RW.dayUseOverstay(this, c, me, r); RW.earlyDeparture(this, c, me, a, r); const wkFix = RW.weeklyFix(this, c, me, a, r, r.depart > c.bdate ? (c.bdate > r.arrive ? c.bdate : addDays(r.arrive, 1)) : r.depart, !!r.wk); if (r.earlyFee || r.overstayPosted || wkFix) this.putRes(r);   // fees first, so the balance below includes them
         const bal = this.balance(r.id);
         if (bal !== 0 && !(a.force && boss)) throw err(412, 'The folio balance is ' + (bal / 100).toFixed(2) + '. Post a payment (or a refund) to bring it to zero before checking out.' + (boss ? ' A manager can check out anyway.' : ''));
         r.status = 'out'; r.coAt = now(); r.coBy = me.username; if (r.depart > c.bdate) { r.origDepart = r.depart; r.depart = c.bdate > r.arrive ? c.bdate : addDays(r.arrive, 1); }

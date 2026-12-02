@@ -303,6 +303,27 @@ export function rateGuard(core, c, me, a, r, isNew) {
   if (me.internal || !r.rateManual || r.dayUse || !(a.rate !== '' && a.rate != null) || !R(c).pricing.guardrails.length) return;
   for (let d = r.arrive; d < r.depart; d = addDays(d, 1)) { const g = RU.guardRange(c, r.type, d), v = r.rate; if ((g.floor && v < g.floor) || (g.ceil && v > g.ceil)) { guard(core, c, me, a, 'guardrail', 'The rate ' + usd(v) + ' is outside this hotel\'s price limits for ' + r.type + ' on ' + d + ' (' + (g.floor ? 'lowest ' + usd(g.floor) : '') + (g.floor && g.ceil ? ', ' : '') + (g.ceil ? 'highest ' + usd(g.ceil) : '') + '). Use it anyway?', { mgr: true }); break; } }
 }
+// Weekly price not reached: a stay priced with the weekly price that ends shorter than the hotel's weekly stay length goes back to the normal price.
+// Nights already charged get ONE extra room-charge line each (normal price minus the price posted, with the room's taxes); the original lines are never touched.
+// A typed rate, a group or company rate, and nights already adjusted are left alone. Nothing is refunded if the guest later stays long enough again.
+export function weeklyPlan(core, c, r, finalDepart, wasWk) {
+  const out = { nights: [], amt: 0, tax: 0, min: c.weeklyNights || 7 };
+  if (!wasWk || r.rateManual || r.dayUse || !r.rates || nightsBetween(r.arrive, finalDepart) >= out.min) return out;
+  const done = new Set(r.wkAdj || []);
+  for (let d = r.arrive; d < finalDepart; d = addDays(d, 1)) {
+    if (done.has(d) || !core.one("SELECT 1 x FROM lines WHERE res=? AND code='RM' AND bdate=? AND par='' AND voided IS NOT 1 AND amount>0", r.id, d)) continue;
+    const diff = core.rateFor(c, r.type, d) - core.nightRate(r, d); if (diff > 0) { out.nights.push({ d, diff }); out.amt += diff; out.tax += r.taxExempt ? 0 : taxOnRoom(c, diff); }
+  }
+  return out;
+}
+export function weeklyFix(core, c, me, a, r, finalDepart, wasWk) {
+  const P = weeklyPlan(core, c, r, finalDepart, wasWk); if (!P.nights.length) return false;
+  guard(core, c, me, a, 'weeklyEnd', 'Leaving before ' + P.min + ' nights: the weekly rate no longer applies. ' + usd(P.amt + P.tax) + ' will be added (' + P.nights.length + (P.nights.length === 1 ? ' night' : ' nights') + ' x the difference' + (P.tax ? ' + tax' : '') + '). Continue?');
+  let rs = { name: '', by: me.username }; if (!me.internal) rs = reason(core, c, me, a, 'rateChange');
+  for (const n of P.nights) { core.postCharge(r, c, 'RM', n.diff, 'Weekly rate not reached: night of ' + n.d + ' at normal rate', me.username, { rsn: rs.name, appr: rs.by }); (r.wkAdj = r.wkAdj || []).push(n.d); }
+  r.wk = false; r.history.push({ at: now(), by: me.username, what: 'Weekly rate not reached: ' + usd(P.amt + P.tax) + ' added for ' + P.nights.length + ' night' + (P.nights.length === 1 ? '' : 's') + ' already charged' + (rs.name ? ' · ' + rs.name : '') });
+  return true;
+}
 // An in-house guest's rate changed: ask for a reason code when the hotel keeps a list, and handle nights already charged (keep, credit, or correct each night).
 export function rateChangeFix(core, c, me, a, r, old) {
   const nw = rateSnapshot(core, r), diffDates = Object.keys(nw).filter(d => old[d] != null && old[d] !== nw[d]); if (!diffDates.length) return;
