@@ -38,7 +38,7 @@
   }
   function priceBlock(o, st0) {
     const nl = o.nights.length ? `<details><summary>Price for each night</summary><table>${o.nights.map(n => `<tr><td>${esc(dshort(n.date))}</td><td>${usd(n.rate + (info.showTaxInc ? (n.tax || 0) : 0))}</td></tr>`).join('')}</table></details>` : '';
-    return `<div class="price"><div class="tot">${usd(o.total)}</div><div class="small">${o.nightCount ? o.nightCount + ' night' + (o.nightCount > 1 ? 's' : '') + ', ' : ''}taxes included${o.discount || o.promoOff ? ' · you save ' + usd((o.discount || 0) + (o.promoOff || 0)) : ''}</div>
+    return `<div class="price"><div class="tot">${usd(o.total)}</div>${o.weekly ? '<div class="small wkTag"><b>Weekly rate</b></div>' : ''}<div class="small">${o.nightCount ? o.nightCount + ' night' + (o.nightCount > 1 ? 's' : '') + ', ' : ''}taxes included${o.discount || o.promoOff ? ' · you save ' + usd((o.discount || 0) + (o.promoOff || 0)) : ''}</div>
       <div class="small">Room ${usd(o.room)}${(o.taxes || []).map(t => ` · ${esc(t.name)} ${usd(t.amount)}`).join('')}</div>${nl}</div>`;
   }
   function showResults() {

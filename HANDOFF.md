@@ -39,6 +39,7 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 - Remaining Frappe Books work includes returns and credits, invoice taxes, multicurrency, stock reports and synchronization, price lists, loyalty, custom templates and numbering, and regional options.
 
 **Hotel Desk** (`hotel/`, trivedipos.com/hotel) — owner's hotel is INDEPENDENT (not a franchise)
+- NOT released (branch `hotel-weekly-rate`, awaiting review): weekly price per room type for long stays (see Log, Dec 2).
 - Live since Dec 2: owner can **Share this hotel** with any Hotel Desk login (any owner) with a role for that hotel only; per-hotel roles; the shared person is listed with a role drop-down and Remove. Details in `hotel/README.md`.
 - Live since Dec 2: one owner with several hotels (master: Add a hotel → existing owner) and per-person hotel access (owner ticks
   "Hotels this person can open" in Setup › Logins; new logins get only their own hotel; managers can't change access).
@@ -76,6 +77,8 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 ---
 
 ## Log (newest first)
+
+- **2026-12-02 · Claude (Opus)** · NOT released: branch `hotel-weekly-rate`, waiting for Claude's review. Hotel Desk **weekly price**: each room type gets an optional weekly price a night (Setup > Room Types and Rates) and the hotel sets the stay length it starts at (default 7 nights). A stay that long gets the weekly price on every night; a typed rate still wins; the longer-stay % is not added on top. Shows "Weekly rate" on the booking page, quote and new-reservation list. Room import accepts `TYPE NK = King | 60 | 35.71`. Backup and CSV carry the new fields. Tests: API 247, UI 60. Rules and early check-out behaviour are in `hotel/README.md` (pricing section). NOT finished: not merged, no real hotel set up with the prices yet; the channel price feed still sends the normal price.
 
 - **2026-12-02 · Claude** · PdfStudio Print / Shrink file size / Rotate menu / white readable toolbar (branch `pdfstudio-print-shrink-rotate`, reviewed) RELEASED to web + Android WebView (incl. native print bridge). **Windows NOT released yet:** package.json version deliberately kept at 1.2.6 so pdfstudio-publish skips; once the owner has tried Print in the Windows test installer (run 46934980437), raise version to 1.2.7 → Windows update + Android rebuild, then upload PdfStudio.aab to the Play Alpha track. Kept main's package-lock.json (the branch's lock had unrelated churn).
 

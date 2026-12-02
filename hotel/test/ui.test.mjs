@@ -311,6 +311,32 @@ await step('Setup > Rooms: Import rooms from a list (preview, problems, import, 
   for (const no of ['802', '803', '804', '873', '875']) await p.click(`#sdForm tr[data-i]:has(b:text-is("${no}")) [data-act=sdDel]`);
   await p.click('[data-act=setupSave]'); await p.waitForSelector('#toast:has-text("Saved")');
   await p.evaluate(async () => { await op('configSave', { config: { types: S.config.types.filter(t => !['ZK', 'ZQ'].includes(t.code)) } }); await refresh(); }); if (await p.evaluate(() => S.config.types.length) !== t0) throw new Error('test types not removed'); });
+await step('Setup > Room Types and Rates: Weekly price column, weekly stay length, a 7-night booking shows "Weekly rate"; room import with prices', async () => {
+  await go(p, '[data-nav=setup]'); await p.click('main [data-tab=types]'); await p.waitForSelector('#sdForm');
+  if (!/Weekly price \/ night/.test(await p.textContent('#sdForm table th:nth-child(4)'))) throw new Error('no Weekly price column: ' + await p.textContent('#sdForm table tr:first-child'));
+  if (!/used when the stay is 7 nights or more/.test(await p.textContent('#wkHint'))) throw new Error('hint: ' + await p.textContent('#wkHint'));
+  const nk = '#sdForm tr[data-i]:has(input[data-f=code][value="NK"])'; await p.fill(nk + ' [data-f=weekly]', '35.71'); await p.click('[data-act=setupSave]'); await p.waitForFunction(() => S.config.types.find(t => t.code === 'NK').weekly === 3571, null, { timeout: 5000 });
+  if (await p.inputValue(nk + ' [data-f=weekly]') !== '35.71') throw new Error('weekly not shown again after saving');
+  const w = await p.evaluate(() => { const a = addDays(B(), 40), c = n => stayCalc({ arrive: a, depart: addDays(a, n), type: 'NK' }); return [c(7).weekly, c(7).nightly[0], c(6).weekly, c(6).nightly[0], rateHint({ arrive: a, rateManual: false }, c(7))]; });
+  if (!w[0] || w[1] !== 3571 || w[2] || w[3] === 3571 || !/Weekly rate/.test(w[4])) throw new Error('stayCalc ' + JSON.stringify(w));
+  // the new reservation window: a 7-night stay shows "Weekly rate" in the room list and in the price note; 3 nights do not
+  await go(p, '[data-act=newRes]'); await p.waitForSelector('#r_nights'); await p.fill('#r_nights', '7'); await p.dispatchEvent('#r_nights', 'change'); await p.click('[data-act=wizNext]'); await p.waitForSelector('[data-act=wizType]');
+  if (!/Weekly rate/.test(await p.textContent('tr[data-type="NK"]'))) throw new Error('no Weekly rate tag on the NK row: ' + await p.textContent('tr[data-type="NK"]')); if (/Weekly rate/.test(await p.textContent('tr[data-type="NQQ"]'))) throw new Error('NQQ has no weekly price');
+  await p.screenshot({ path: shots + 'weekly-rate.png' }); await p.click('[data-act=closeModal]');
+  // import with prices (and the old format still works)
+  await go(p, '[data-nav=setup]'); await p.click('main [data-tab=rooms]'); await p.waitForSelector('[data-act=rmImport]'); const n0 = await p.evaluate(() => S.config.rooms.length);
+  await p.click('[data-act=rmImport]'); await p.waitForSelector('#im_text'); if (!/TYPE NK = King \| 60 \| 35\.71/.test(await p.textContent('#modal'))) throw new Error('help text does not explain the prices');
+  await p.fill('#im_text', 'TYPE ZW = Zed Weekly | x | 35.71\n901 ZW'); await p.waitForSelector('#im_probs'); if (!/normal price/.test(await p.textContent('#im_probs'))) throw new Error('bad price not flagged');
+  await p.fill('#im_text', 'TYPE ZW = Zed Weekly | 60 | 35.71\nTYPE ZO = Zed Old\n901 ZW\n902 ZO'); await p.waitForFunction(() => /2 room types \(2 new\), 2 rooms \(2 new/.test(document.querySelector('#im_sum').textContent)); if (await p.locator('#im_probs').count()) throw new Error('unexpected problems');
+  await p.click('#im_go'); await p.waitForSelector('#toast:has-text("Imported 2 rooms.")');
+  const got = await p.evaluate(() => ({ zw: S.config.types.find(t => t.code === 'ZW'), zo: S.config.types.find(t => t.code === 'ZO'), nk: S.config.types.find(t => t.code === 'NK') }));
+  if (got.zw.rate !== 6000 || got.zw.weekly !== 3571 || got.zo.rate !== 0 || !(got.zo.weekly > 0 === false) || got.nk.weekly !== 3571 || got.zw.name !== 'Zed Weekly') throw new Error('import prices ' + JSON.stringify(got));
+  // a line that only sets the weekly price keeps the normal one
+  await p.click('[data-act=rmImport]'); await p.fill('#im_text', 'TYPE ZW = Zed Weekly | | 40.00'); await p.waitForFunction(() => /1 room type \(0 new\)/.test(document.querySelector('#im_sum').textContent)); await p.click('#im_go'); await p.waitForSelector('#toast:has-text("Imported 0 rooms.")');
+  if (JSON.stringify(await p.evaluate(() => { const t = S.config.types.find(t => t.code === 'ZW'); return [t.rate, t.weekly]; })) !== '[6000,4000]') throw new Error('weekly-only line');
+  // clean up
+  for (const no of ['901', '902']) await p.click(`#sdForm tr[data-i]:has(b:text-is("${no}")) [data-act=sdDel]`); await p.click('[data-act=setupSave]'); await p.waitForSelector('#toast:has-text("Saved")');
+  await p.evaluate(async () => { await op('configSave', { config: { types: S.config.types.filter(t => !['ZW', 'ZO'].includes(t.code)).map(t => t.code === 'NK' ? { ...t, weekly: 0 } : t) } }); await refresh(); }); if (await p.evaluate(() => S.config.types.some(t => t.weekly > 0 || ['ZW', 'ZO'].includes(t.code)))) throw new Error('cleanup'); });
 await step('Setup: Cleaning Schedules (list, add, more days, save), the Rooms column, service words, delete rules', async () => {
   await go(p, '[data-nav=setup]'); await p.click('main [data-tab=schedules]'); await p.waitForSelector('.cslist');
   if (!/Traditional/.test(await p.textContent('.cslist a.on')) || !/Day 1: Full Day 2: Full/.test(await p.textContent('.cslist a.on'))) throw new Error('starter schedule: ' + await p.textContent('.cslist'));

@@ -898,5 +898,6 @@ await t('sign out ends the session; no password or mail password is stored in pl
 }
 { const RT = await import('./rules.test.mjs'); n += RT.count; }   // the settings and rules tests (their own website stand-in and hotel)
 { const RT2 = await import('./reports.test.mjs'); n += RT2.count; }   // the reports tests (their own website stand-in and hotel)
+{ const WT = await import('./weekly.test.mjs'); n += WT.count; }   // the weekly price tests (their own website stand-in and hotel)
 { const XT = await import('./extra.test.mjs'); n += XT.count; }   // pre-check-in, backup and restore, import from another system (their own website stand-in and hotels)
 console.log('\nALL ' + n + ' PASSED');
