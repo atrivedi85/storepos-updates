@@ -39,7 +39,7 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 - Remaining Frappe Books work includes returns and credits, invoice taxes, multicurrency, stock reports and synchronization, price lists, loyalty, custom templates and numbering, and regional options.
 
 **Hotel Desk** (`hotel/`, trivedipos.com/hotel) — owner's hotel is INDEPENDENT (not a franchise)
-- NOT released (branch `hotel-id-photo`): ID photo on every reservation + optional housekeeping view of in-house guests' IDs (see Log, Dec 2).
+- released (branch `hotel-id-photo`): ID photo on every reservation + optional housekeeping view of in-house guests' IDs (see Log, Dec 2).
 - NOT released (branch `hotel-ai-checkin`, waiting for Claude's review): **AI Check-in** from an ID photo (phone camera, Check in now / Save for the desk, ID photo kept, uses the AI PC's existing jobs). See `hotel/README.md`.
 - NOT released (branch `hotel-weekly-rate`, awaiting review): weekly price per room type for long stays (see Log, Dec 2).
 - NOT released (branch `hotel-weekly-extend`, awaiting review): weekly billing in complete weeks + automatic weekly extension (see Log, Dec 2).
@@ -80,6 +80,9 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 ---
 
 ## Log (newest first)
+
+### 2026-12-02 (Claude) Hotel Desk: ID photo on any reservation + housekeeping may view IDs (setting) — RELEASED after review (api 291, ui 63)
+- Merged hotel-id-photo. Kind 'aiid' for all desk ID photos. `hkSeeId` (Privacy and Data, default off): hk/hks view only, in-house only, logged. Not yet tried on a real phone camera.
 
 ### 2026-12-02 (Claude) Hotel Desk: ID photo on every reservation + housekeeping may check IDs — NOT released (branch `hotel-id-photo`)
 - Desk can add / view / replace an ID photo on any reservation (reservation window and new-reservation wizard); manager/owner can remove. Same storage and rules as AI Check-in photos (kind `aiid`: logged views, retention, backup, removed on cancel). Repeat guests show "ID on file from <date>". Setting renamed "Delete ID photos after check-out (days)", 0 = keep.
