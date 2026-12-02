@@ -319,6 +319,8 @@ await step('Setup > Room Types and Rates: Weekly price column, weekly stay lengt
   if (await p.inputValue(nk + ' [data-f=weekly]') !== '35.71') throw new Error('weekly not shown again after saving');
   const w = await p.evaluate(() => { const a = addDays(B(), 40), c = n => stayCalc({ arrive: a, depart: addDays(a, n), type: 'NK' }); return [c(7).weekly, c(7).nightly[0], c(6).weekly, c(6).nightly[0], rateHint({ arrive: a, rateManual: false }, c(7))]; });
   if (!w[0] || w[1] !== 3571 || w[2] || w[3] === 3571 || !/Weekly rate/.test(w[4])) throw new Error('stayCalc ' + JSON.stringify(w));
+  if (!await p.isChecked('#s_weeklyAuto')) throw new Error('auto-extend should be ON by default');
+  const note = await p.evaluate(() => wkNote({ arrive: addDays(B(), -8), depart: addDays(B(), 6), status: 'inhouse' })); if (!/Weekly stay \u2014 week 2 of 2, next auto-extend/.test(note)) throw new Error('week note: ' + note);
   // the new reservation window: a 7-night stay shows "Weekly rate" in the room list and in the price note; 3 nights do not
   await go(p, '[data-act=newRes]'); await p.waitForSelector('#r_nights'); await p.fill('#r_nights', '7'); await p.dispatchEvent('#r_nights', 'change'); await p.click('[data-act=wizNext]'); await p.waitForSelector('[data-act=wizType]');
   if (!/Weekly rate/.test(await p.textContent('tr[data-type="NK"]'))) throw new Error('no Weekly rate tag on the NK row: ' + await p.textContent('tr[data-type="NK"]')); if (/Weekly rate/.test(await p.textContent('tr[data-type="NQQ"]'))) throw new Error('NQQ has no weekly price');

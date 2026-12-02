@@ -39,7 +39,7 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 - Remaining Frappe Books work includes returns and credits, invoice taxes, multicurrency, stock reports and synchronization, price lists, loyalty, custom templates and numbering, and regional options.
 
 **Hotel Desk** (`hotel/`, trivedipos.com/hotel) — owner's hotel is INDEPENDENT (not a franchise)
-- NOT released (branch `hotel-weekly-rate`, awaiting review): weekly price per room type for long stays (see Log, Dec 2).
+- NOT released (branch `hotel-weekly-extend`, awaiting review): weekly billing in complete weeks + automatic weekly extension (see Log, Dec 2).
 - Live since Dec 2: owner can **Share this hotel** with any Hotel Desk login (any owner) with a role for that hotel only; per-hotel roles; the shared person is listed with a role drop-down and Remove. Details in `hotel/README.md`.
 - Live since Dec 2: one owner with several hotels (master: Add a hotel → existing owner) and per-person hotel access (owner ticks
   "Hotels this person can open" in Setup › Logins; new logins get only their own hotel; managers can't change access).
@@ -77,6 +77,8 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 ---
 
 ## Log (newest first)
+
+- **2026-12-02 · Claude (Opus)** · NOT released: branch `hotel-weekly-extend`, waiting for Claude's review. Hotel Desk weekly price, new owner rules: weekly billing in complete 7-night blocks (10 nights = 7 weekly + 3 daily; leaving in an unfinished week adds one "Weekly rate not reached" line per night, with the new confirmation wording); at the night audit a weekly guest whose week is up is auto-extended another week at the same price and room (setting on Room Types and Rates, default ON), or flagged on the audit report and Home when the room is booked next; typed rates are never re-priced or auto-extended. Desk note "Weekly stay — week X of Y, next auto-extend <date>". Tests: API 255, UI 60. Details in `hotel/README.md`. NOT finished: not merged; the extension keeps its price only until the desk re-saves the dates (a date change re-prices by the type's current weekly price).
 
 - **2026-12-02 · Claude** · Released Hotel Desk weekly price (branch `hotel-weekly-rate`). NEXT (owner asked): AI check-in from an ID photo (phone first, Save for the desk, ID kept on file) and an "Ask Hotel Desk" AI assistant for searches/reports, both via the owner's AI PC.
 

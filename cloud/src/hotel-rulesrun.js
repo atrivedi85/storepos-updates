@@ -308,21 +308,30 @@ export function rateGuard(core, c, me, a, r, isNew) {
 // A typed rate, a group or company rate, and nights already adjusted are left alone. Nothing is refunded if the guest later stays long enough again.
 export function weeklyPlan(core, c, r, finalDepart, wasWk) {
   const out = { nights: [], amt: 0, tax: 0, min: c.weeklyNights || 7 };
-  if (!wasWk || r.rateManual || r.dayUse || !r.rates || nightsBetween(r.arrive, finalDepart) >= out.min) return out;
-  const done = new Set(r.wkAdj || []);
-  for (let d = r.arrive; d < finalDepart; d = addDays(d, 1)) {
-    if (done.has(d) || !core.one("SELECT 1 x FROM lines WHERE res=? AND code='RM' AND bdate=? AND par='' AND voided IS NOT 1 AND amount>0", r.id, d)) continue;
+  if (!wasWk || r.rateManual || r.dayUse || !r.rates) return out;
+  const total = nightsBetween(r.arrive, finalDepart), keep = Math.floor(total / out.min) * out.min, done = new Set(r.wkAdj || []);   // only nights inside a COMPLETED block keep the weekly price
+  for (let d = r.arrive, i = 0; d < finalDepart; d = addDays(d, 1), i++) {
+    if (i < keep || done.has(d) || !core.one("SELECT 1 x FROM lines WHERE res=? AND code='RM' AND bdate=? AND par='' AND voided IS NOT 1 AND amount>0", r.id, d)) continue;
     const diff = core.rateFor(c, r.type, d) - core.nightRate(r, d); if (diff > 0) { out.nights.push({ d, diff }); out.amt += diff; out.tax += r.taxExempt ? 0 : taxOnRoom(c, diff); }
   }
   return out;
 }
 export function weeklyFix(core, c, me, a, r, finalDepart, wasWk) {
-  const P = weeklyPlan(core, c, r, finalDepart, wasWk); if (!P.nights.length) return false;
-  guard(core, c, me, a, 'weeklyEnd', 'Leaving before ' + P.min + ' nights: the weekly rate no longer applies. ' + usd(P.amt + P.tax) + ' will be added (' + P.nights.length + (P.nights.length === 1 ? ' night' : ' nights') + ' x the difference' + (P.tax ? ' + tax' : '') + '). Continue?');
+  const P = weeklyPlan(core, c, r, finalDepart, wasWk); if (!P.nights.length) return false; const k = P.nights.length;
+  guard(core, c, me, a, 'weeklyEnd', k + (k === 1 ? ' night is' : ' nights are') + ' in an unfinished week: ' + (k === 1 ? 'it is' : 'they are') + ' charged at the daily rate. ' + usd(P.amt + P.tax) + ' will be added. Continue?');
   let rs = { name: '', by: me.username }; if (!me.internal) rs = reason(core, c, me, a, 'rateChange');
   for (const n of P.nights) { core.postCharge(r, c, 'RM', n.diff, 'Weekly rate not reached: night of ' + n.d + ' at normal rate', me.username, { rsn: rs.name, appr: rs.by }); (r.wkAdj = r.wkAdj || []).push(n.d); }
-  r.wk = false; r.history.push({ at: now(), by: me.username, what: 'Weekly rate not reached: ' + usd(P.amt + P.tax) + ' added for ' + P.nights.length + ' night' + (P.nights.length === 1 ? '' : 's') + ' already charged' + (rs.name ? ' · ' + rs.name : '') });
+  r.history.push({ at: now(), by: me.username, what: 'Weekly rate not reached: ' + usd(P.amt + P.tax) + ' added for ' + k + ' night' + (k === 1 ? '' : 's') + ' in an unfinished week' + (rs.name ? ' · ' + rs.name : '') });
   return true;
+}
+// Night audit: a weekly guest whose block is up (leaves tomorrow, not checked out) gets another block at the SAME nightly price, in the same room.
+// Returns 'extended', 'blocked' (the room is booked next: nobody is moved, the desk decides) or '' (not a weekly guest / setting off).
+export function weeklyExtend(core, c, r, d) {
+  if (c.weeklyAuto === false || !r.wk || r.rateManual || r.dayUse || r.status !== 'inhouse' || !r.rates || r.depart !== addDays(d, 1)) return '';
+  const n = c.weeklyNights || 7, nd = addDays(r.depart, n), rate = r.rates[d] != null ? r.rates[d] : core.nightRate(r, d);
+  if (r.room && core.roomProblem(c, r.room, r.depart, nd, r.id)) { r.wkDue = true; r.history.push({ at: now(), by: 'night audit', what: 'Weekly guest due out: the room is booked next, so the stay was not extended' }); return 'blocked'; }
+  for (let x = r.depart; x < nd; x = addDays(x, 1)) r.rates[x] = rate;
+  r.depart = nd; delete r.wkDue; r.history.push({ at: now(), by: 'night audit', what: 'Weekly stay extended to ' + nd + ' (auto)' }); return 'extended';
 }
 // An in-house guest's rate changed: ask for a reason code when the hotel keeps a list, and handle nights already charged (keep, credit, or correct each night).
 export function rateChangeFix(core, c, me, a, r, old) {
