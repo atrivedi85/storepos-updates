@@ -81,6 +81,10 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 
 ## Log (newest first)
 
+### 2026-12-02 (Claude) PdfStudio 1.2.8: new Date tool (text box with today's date, six formats) — NOT released, on branch `pdfstudio-date`
+- A user asked for it. Toolbar "Date" button next to Text box; click the page to drop an editable text box with today's date; a format list (12/02/2026, 12/2/26, December 2nd, 2026, 2026-12-02, 02/12/2026, Dec 2, 2026) remembers the last choice. Test `pdfstudio/scripts/t-date-stamp.js` passes (43 checks, web build). Details in `pdfstudio/HANDOFF.md`.
+- NOT finished: not merged to `main` (merging publishes web + Android; Windows needs "pdfstudio-publish"). Not tried in real Electron or on Android.
+
 ### 2026-12-02 (Claude) Hotel Desk: red Cancel Reservation button at the bottom of a reserved stay; the old bottom 'Cancel' (close without saving) now says Close — RELEASED (ui 64)
 - MD's IPTV Play: store listing/category/contact/content rating/data safety done, 8.1 bundle uploaded to the closed-test draft, 176 countries. BLOCKED on the Foreground service declaration: Play wants a video link for FOREGROUND_SERVICE_DATA_SYNC (DownloadService) and MEDIA_PLAYBACK (PlaybackService/CastService). Owner chose 'do this later'.
 

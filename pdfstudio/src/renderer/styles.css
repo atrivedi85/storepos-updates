@@ -119,7 +119,7 @@ select option { background: var(--panel); }
 .capLayer { position: absolute; inset: 0; z-index: 6; display: none; }
 .page.capture .capLayer { display: block; }
 .page.tool-draw .capLayer, .page.tool-shape .capLayer { cursor: crosshair; }
-.page.tool-note .capLayer, .page.tool-textbox .capLayer, .page.tool-field .capLayer { cursor: copy; }
+.page.tool-note .capLayer, .page.tool-textbox .capLayer, .page.tool-date .capLayer, .page.tool-field .capLayer { cursor: copy; }
 .page.tool-edittext .textLayer span { cursor: text; }
 .page.tool-edittext .textLayer :is(span):hover { outline: 1px dashed var(--accent); background: rgba(124, 92, 255, .12); }
 

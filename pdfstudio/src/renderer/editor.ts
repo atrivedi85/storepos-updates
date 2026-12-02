@@ -4,6 +4,7 @@ import type { Asset, Box, EraseObj, FontKey, InkObj, MarkupObj, NoteObj, Obj, Sh
 import { el, uid, clamp, modal, esc, showMenu, toast } from './util';
 import { icon } from './icons';
 import { renderFormFields } from './forms';
+import { DATE_FORMATS, getDateFormat, setDateFormat, todayText, formatDate, type DateFormat } from './datestamp';
 import { paperColor, inkColor, fontSizeForBox, rgbStr } from './scanedit';
 
 export const FONT_CSS: Record<FontKey, string> = {
@@ -11,7 +12,7 @@ export const FONT_CSS: Record<FontKey, string> = {
   times: '"Times New Roman", Times, serif',
   courier: '"Courier New", Courier, monospace',
 };
-const CAP_TOOLS: ToolName[] = ['draw', 'shape', 'note', 'textbox', 'field', 'place', 'erase', 'signfield'];
+const CAP_TOOLS: ToolName[] = ['draw', 'shape', 'note', 'textbox', 'date', 'field', 'place', 'erase', 'signfield'];
 /** one colour per signer in "Send for signature" */
 export const SIGNER_COLORS = ['#e3a400', '#2f80ed', '#27ae60', '#e5484d', '#8e44ad', '#16a085', '#d35400', '#c2185b', '#5d6d7e', '#00838f'];
 const SF_LABEL: Record<SignFieldObj['kind'], string> = { signature: 'Signature', initials: 'Initials', date: 'Date signed', text: 'Name', number: 'Number', checkbox: 'Checkbox', dropdown: 'Dropdown', radio: 'Choose one' };
@@ -585,9 +586,10 @@ export class Editor {
     e.preventDefault();
     const p0 = pv.toPage(e);
     const tool = this.tool;
-    if (tool === 'note' || tool === 'textbox') {
+    if (tool === 'note' || tool === 'textbox' || tool === 'date') {
       const place = () => {
         if (tool === 'note') this.addNote(pv, p0.x, p0.y);
+        else if (tool === 'date') { this.setTool('select'); this.createDate(pv, p0.x, p0.y); }
         else { this.createText(pv, p0.x, p0.y, true); this.setTool('select'); }
       };
       if (e.pointerType === 'touch') this.followPointer(e, () => {}, place);
@@ -749,6 +751,20 @@ export class Editor {
       const e = pv.objLayer.querySelector(`.obj[data-id="${t.id}"]`) as HTMLElement;
       this.editText(pv, t, e, true);
     }
+    return t;
+  }
+
+  /** Date tool: a normal text box holding today's date (read now), left selected so it can be moved, resized or edited. */
+  createDate(pv: PageView, x: number, y: number) {
+    const t = this.createText(pv, x, y, false, { text: todayText() });
+    const e = pv.objLayer.querySelector(`.obj[data-id="${t.id}"]`) as HTMLElement | null;
+    if (e) {
+      const r = e.getBoundingClientRect();
+      t.w = Math.max(10, r.width / pv.tab.zoom); t.h = Math.max(t.size * 1.2, r.height / pv.tab.zoom);
+    }
+    this.refresh(pv.index);
+    // the click that placed the box is still finishing and would clear the selection, so select just after it
+    setTimeout(() => { if (this.findObj(pv.index, t.id)) this.select({ page: pv.index, id: t.id }); }, 0);
     return t;
   }
 
@@ -1189,6 +1205,19 @@ export class Editor {
           if (p.bold !== undefined) o.bold = p.bold; if (p.italic !== undefined) o.italic = p.italic;
         });
         break;
+      case 'date': {
+        title('Date');
+        const cur = getDateFormat();
+        const now = new Date();
+        const dd = add(`<span>Format</span><select aria-label="Date format">${DATE_FORMATS.map((f) => `<option value="${f.id}" ${f.id === cur ? 'selected' : ''}>${esc(formatDate(now, f.id))}</option>`).join('')}</select>`);
+        (dd.querySelector('select') as HTMLSelectElement).onchange = (ev) => setDateFormat((ev.target as HTMLSelectElement).value as DateFormat);
+        add('<span class="opt-hint">Click on the page to place today\u2019s date (you can edit it afterwards)</span>');
+        textControls(() => ({ size: o.fontSize, color: o.fontColor, font: o.font, bold: o.bold, italic: o.italic }), (p) => {
+          if (p.size) o.fontSize = p.size; if (p.color) o.fontColor = p.color; if (p.font) o.font = p.font;
+          if (p.bold !== undefined) o.bold = p.bold; if (p.italic !== undefined) o.italic = p.italic;
+        });
+        break;
+      }
       case 'field':
         title('Form field');
         seg([['text', 'Text field'], ['check', 'Checkbox'], ['dropdown', 'Dropdown']], o.fieldKind, (v) => { o.fieldKind = v as FieldObj['kind']; });

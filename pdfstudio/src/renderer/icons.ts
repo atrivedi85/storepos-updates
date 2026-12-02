@@ -16,6 +16,7 @@ const P: Record<string, string> = {
   shapes: 'M3 3h8v8H3z M17 21a4 4 0 1 0 0-8 4 4 0 0 0 0 8z',
   note: 'M4 4h16v11l-5 5H4z M15 20v-5h5',
   text: 'M4 6V4h16v2 M12 4v16 M9 20h6',
+  calendar: 'M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z M3 10h18 M8 3v4 M16 3v4',
   edittext: 'M4 7V5h12v2 M10 5v9 M8 14h4 M13 21l3-1 6-6-2-2-6 6z',
   image: 'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z M8.5 10a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z M21 15l-5-5L5 21',
   form: 'M4 4h16v16H4z M8 12l3 3 5-6',

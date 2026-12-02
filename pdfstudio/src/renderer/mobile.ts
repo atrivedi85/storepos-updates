@@ -38,6 +38,7 @@ const TOOLS: typeof TILES = [
   { id: 'highlight', label: 'Highlight', icon: 'highlight', color: '#d9a400' },
   { id: 'draw', label: 'Draw', icon: 'pen', color: '#c24bd6' },
   { id: 'textbox', label: 'Add text', icon: 'text', color: '#4aa3df' },
+  { id: 'date', label: 'Add date', icon: 'calendar', color: '#2f9e8f' },
   { id: 'image', label: 'Add image', icon: 'image', color: '#d9598a' },
   { id: 'erase', label: 'Erase', icon: 'eraser', color: '#8a8fa8' },
   { id: 'send', label: 'Send for signature', icon: 'share', color: '#2fa36b' },
@@ -195,7 +196,7 @@ export class Mobile {
       case 'cloud': return void app.cloudPanel();
       case 'sign': return void this.pickAnd(() => app.signMenu($('[data-action=sign]')));
       case 'edit': return void this.pickAnd(() => app.editor.setTool('edittext'));
-      case 'highlight': case 'draw': case 'textbox': case 'erase': return void this.pickAnd(() => app.editor.setTool(id as any));
+      case 'highlight': case 'draw': case 'textbox': case 'date': case 'erase': return void this.pickAnd(() => app.editor.setTool(id as any));
       case 'image': return void this.pickAnd(() => app.insertImage());
       case 'send': return void this.pickAnd(() => app.sendForSignature());
       case 'organize': return void this.pickAnd(() => {

@@ -48,7 +48,7 @@ export interface Snapshot {
 export interface PageInfo { w: number; h: number; rotation: number }
 
 export type ToolName =
-  | 'select' | 'highlight' | 'underline' | 'strike' | 'draw' | 'shape' | 'note' | 'textbox'
+  | 'select' | 'highlight' | 'underline' | 'strike' | 'draw' | 'shape' | 'note' | 'textbox' | 'date'
   | 'edittext' | 'field' | 'place' | 'erase' | 'signfield';
 
 export type FormValue = string | boolean;

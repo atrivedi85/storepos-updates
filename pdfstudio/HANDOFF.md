@@ -3,6 +3,17 @@
 Project: PDF editor for Windows, web, and Android. The live Windows version is listed at `https://trivedipos.com/pdfstudio/latest.yml`.
 Owner's site: trivedipos.com (Cloudflare). Installer/updates live in R2 bucket `pdfstudio-downloads`, served by the Worker in `worker/` at https://trivedipos.com/pdfstudio/.
 
+## December 2, 2026 — 1.2.8 on branch `pdfstudio-date` (NOT released)
+
+Asked for by a PdfStudio user (via the owner): a text box pre-filled with today's date. Built on `main` (which already has 1.2.7); nothing pushed to `main`, nothing published.
+
+- **Date tool** (toolbar, next to Text box, calendar icon; phone home list "Add date"): click the page and a normal text box (same object as the Text tool, so font, size, colour, move, delete and saving are identical) appears holding today's date, read from the computer's clock at that moment. Tool returns to Select and the box stays editable (double-click).
+- **Format picker** in the options bar: 12/02/2026 (default), 12/2/26, December 2nd, 2026, 2026-12-02, 02/12/2026, Dec 2, 2026 (the list shows today's date in each). Last choice is remembered in localStorage (`pdfstudio.dateFormat`).
+- Code: new `src/renderer/datestamp.ts` (pure formatter + remembered choice); `editor.ts` (`createDate`, `date` case in the options bar and capture tools); `types.ts` (ToolName), `index.html`, `icons.ts` (calendar), `mobile.ts`, one selector in `styles.css`. Version 1.2.8 and release note in `package.json`.
+- Test: `scripts/t-date-stamp.js` (43 checks: all six formats, ordinals, placement, remembered choice, editing, saved PDF contains the date). `NODE_PATH=$(npm root -g) xvfb-run -a node scripts/t-date-stamp.js` after `node build.mjs`.
+- Not tested: real Electron, the Android app (same renderer code, web build only). No keyboard shortcut for Date.
+- To release: merge to `main` (publishes web + Android build), then run "pdfstudio-publish" for Windows.
+
 ## December 2, 2026 — 1.2.7 on branch `pdfstudio-print-shrink-rotate` (NOT released)
 
 Asked for by Milan (uses PdfStudio as his default PDF app). Waiting for Claude's review; nothing pushed to `main`, nothing published.
