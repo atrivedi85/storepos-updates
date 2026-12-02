@@ -287,13 +287,14 @@ export class Ledger extends DurableObject {
 
   /* --- the AI PC (Ledger Desk AI connects here and answers AI requests) --- */
   aiSocket() { return this.ctx.getWebSockets('ai')[0] || null; }
-  async aiCall(path, body) {
+  async aiCall(path, body, timeout = 300e3) {
     const ws = this.aiSocket(); if (!ws) throw httpErr(503, 'The AI PC is not connected. Start Ledger Desk AI on your AI PC.');
     const id = rnd(8).toString('hex');
     return new Promise((resolve, reject) => {
-      const to = setTimeout(() => { this.ai.pending.delete(id); reject(httpErr(504, 'The AI took too long to answer.')); }, 300e3);
+      const to = setTimeout(() => { this.ai.pending.delete(id); reject(httpErr(504, 'The AI took too long to answer.')); }, timeout);
       this.ai.pending.set(id, { resolve, reject, to });
-      ws.send(JSON.stringify({ t: 'job', id, path, body }));
+      try { ws.send(JSON.stringify({ t: 'job', id, path, body })); }
+      catch { clearTimeout(to); this.ai.pending.delete(id); reject(httpErr(503, 'The AI PC disconnected. Try again.')); }
     });
   }
   async webSocketMessage(ws, raw) {
@@ -631,6 +632,22 @@ export class Ledger extends DurableObject {
         return json(200, { ok: true });
       }
       return json(400, { error: 'Bad request' });
+    }
+    if (p === '/api/ai/pdfstudio/status' || p === '/api/ai/pdfstudio/scan') {
+      if (!me.admin) return json(403, { error: 'Only the owner can use the AI PC in PdfStudio.' });
+      const scan = p.endsWith('/scan');
+      if (req.method !== (scan ? 'POST' : 'GET')) return json(405, { error: 'Method not allowed.' });
+      if (!this.aiSocket()) return json(503, { error: 'The AI PC is offline. Start Ledger Desk AI on the PC and try again.' });
+      if (!this.ai.status?.pdfstudioScan) return json(503, { error: 'Update Ledger Desk AI on the AI PC and make sure its local vision model is ready.' });
+      if (!scan) return json(200, { ok: true });
+      if (this.ai.pending.size) return json(409, { error: 'The AI PC is busy. Try again when its current job finishes.' });
+      const b = await jbody(1_600_000);
+      if (!b || !['cleanup', 'extract'].includes(b.task) || typeof b.image !== 'string' || b.image.length > 1_500_000
+          || !b.image.startsWith('/9j/') || !/^[A-Za-z0-9+/]+={0,2}$/.test(b.image) || b.image.length % 4) {
+        return json(400, { error: 'Send one JPEG page and choose cleanup or extraction.' });
+      }
+      if (this.ai.pending.size) return json(409, { error: 'The AI PC is busy. Try again when its current job finishes.' });
+      return json(200, await this.aiCall(p, { task: b.task, image: b.image }, 100e3));
     }
     if (p === '/api/me/ai' && req.method === 'POST') return json(200, { ok: true, provider: 'local' });
     if (p.startsWith('/api/ai/') && req.method === 'POST') {

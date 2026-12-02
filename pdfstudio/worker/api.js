@@ -40,6 +40,22 @@ async function readJson(request) {
   try { return await request.json(); } catch { return {}; }
 }
 
+async function readScanAiBody(request) {
+  const reader = request.body?.getReader();
+  if (!reader) return null;
+  const decoder = new TextDecoder();
+  let size = 0, text = '';
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) return JSON.parse(text + decoder.decode());
+      size += value.byteLength;
+      if (size > 1_600_000) { await reader.cancel(); throw new RangeError('too large'); }
+      text += decoder.decode(value, { stream: true });
+    }
+  } finally { reader.releaseLock(); }
+}
+
 function cookieToken(request) {
   const m = (request.headers.get('cookie') || '').match(/(?:^|;\s*)pdfs_session=([a-f0-9]{64})/);
   return m ? m[1] : null;
@@ -217,6 +233,28 @@ export async function handleApi(request, env, url, ctx) {
 
   // ---- signed-in ----
   const auth = await authenticate(request, env, url);
+
+  if (route === 'scan-ai/status' || route === 'scan-ai') {
+    if (!auth) return fail(401, 'Sign in to PdfStudio first.');
+    const scan = route === 'scan-ai';
+    if (method !== (scan ? 'POST' : 'GET')) return fail(405, 'Method not allowed.');
+    if (auth.user.role !== 'admin') return fail(403, 'Only the owner can use the AI PC in PdfStudio.');
+    const token = auth.via === 'ledger' ? ledgerTokenFromRequest(request) : await openToken(env, auth.sealed);
+    if (!token) return fail(401, 'Sign out and sign back in with your Trivedi account.');
+    let body;
+    if (scan) {
+      try {
+        body = await readScanAiBody(request);
+        if (!body || !['cleanup', 'extract'].includes(body.task) || typeof body.image !== 'string') return fail(400, 'Choose cleanup or extraction for one image.');
+      } catch (e) { return fail(e instanceof RangeError ? 413 : 400, 'This page could not be sent. Try a smaller scan.'); }
+    }
+    const r = await ledgerCall(env, scan ? '/api/ai/pdfstudio/scan' : '/api/ai/pdfstudio/status', {
+      method, body, token, timeout: scan ? 110000 : 10000, retry: !scan,
+    });
+    if (r.status === 0) return fail(503, 'The AI PC did not answer. Try again.');
+    if (r.status === 404) return fail(503, 'AI PC tools are not available on the server yet.');
+    return json(r.data, r.status);
+  }
 
   if (route === 'me' && method === 'GET') {
     if (!auth) return fail(401, 'Not signed in.');
