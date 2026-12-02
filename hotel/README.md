@@ -298,8 +298,17 @@ food, point-of-sale and banquet settings. "Door lock system" is a record only (n
   **Turn off / Turn on** (the kill switch: signs everyone at that hotel out at once and blocks sign-in and password reset;
   data is kept), Edit (paid-through date and a note, for the seller's records), Open (go in as the owner), Owner link, E-mail settings.
 - **Roles**: master → owner → manager (GM) → desk, hk. The owner makes manager, desk and hk logins; a manager makes desk and hk.
+- **One owner, several hotels (branch `hotel-multi-property`, not released yet).** An owner's hotels = every hotel whose owner e-mail is theirs, plus their home hotel.
+  Master: in Add a hotel, pick an EXISTING owner from the list instead of typing a new one; no new login and no invite, the hotel is added to what that owner can open.
+  The hotels list shows "N hotels" next to a shared owner. Owner (or master) on Setup > Logins: each login has "Hotels this person can open" (only the owner's hotels;
+  this hotel is ticked and fixed; a new login starts with none). Saving sets the list exactly; entries the editor may not touch (a hotel the master gave from another owner) stay.
+  Taking a hotel away signs that person out of it at once (their open session goes back to their home hotel). The Logins page of hotel B also lists people whose home is another
+  of the owner's hotels but who can open B ("home: Hotel A"): only "Remove from this hotel" is possible there; name and role are changed at their home hotel. Typing the e-mail
+  of such a person at hotel B adds B to what they can open ("Name already has a login at Hotel A; they can now also open this hotel."); an e-mail that belongs to another owner's hotel still says no (409).
+  Managers cannot change anyone's hotel access and do not see the boxes. Nobody can be given a turned-off hotel. The master can still give a hotel of ANOTHER owner by saving a login while inside a hotel (old way);
+  such grants are only removed by the master (`accessAll`). The name menu "Switch to ..." lists every other hotel the login can open.
 - **Sign-in is by e-mail address.** A new login gets a "choose your password" link (7 days, one use), e-mailed and also shown to copy.
-  "Forgot your password?" e-mails a link (60 minutes, one use, at most 3 an hour). One e-mail address = one login, in one hotel.
+  "Forgot your password?" e-mails a link (60 minutes, one use, at most 3 an hour). One e-mail address = one login, with one home hotel (it may be allowed to open others, see above).
 - **Recovery codes** (backup for people who cannot get e-mail). Every login, the master account too, can have ONE code like `K7Q2-M9XD-4TPA`
   (12 letters/digits without 0 O 1 I L). Only a salted scrypt hash is kept (`u.rc`), never the code. It is made and shown once (Copy, Print, "I wrote it down")
   when someone chooses a password from a link, after a successful recovery, and from My password › "Make a new recovery code" (needs the current password; replaces the old one).

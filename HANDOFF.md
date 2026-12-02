@@ -39,6 +39,7 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 - Remaining Frappe Books work includes returns and credits, invoice taxes, multicurrency, stock reports and synchronization, price lists, loyalty, custom templates and numbering, and regional options.
 
 **Hotel Desk** (`hotel/`, trivedipos.com/hotel) — owner's hotel is INDEPENDENT (not a franchise)
+- NOT released: branch `hotel-multi-property` = one owner with several hotels + per-person hotel access (waiting for Claude's review).
 - Live: booking engine (/hotel/book/<slug>, pay at hotel), Channels screen with Expedia/Booking.com/Agoda connectors
   (sending OFF until approved as a connectivity partner), revenue rules, ~143 settings, 45 extra reports, online
   pre-check-in, backup/restore, CSV import, 4-box Guest Search.
@@ -72,6 +73,8 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 ---
 
 ## Log (newest first)
+
+- **2026-12-02 · Claude (Opus)** · Hotel Desk: one owner with several hotels and per-person hotel access. **NOT finished / NOT released: on branch `hotel-multi-property`, waiting for Claude's review.** Master can add a hotel for an existing owner (no new login, no invite); owner ticks which of THEIR hotels each login can open (Setup > Logins); people from the owner's other hotels who can open this one are listed ("home: ...") and can be removed; adding an existing same-owner e-mail adds access instead of an error; the server enforces it all. API tests +8 (232 with the sub-suites), UI +1 (57). The test `rules.test.mjs` line 389 (year to date) already fails on the 1st-2nd of a month (not caused by this). Not merged, not pushed to main.
 
 - **2026-12-02 · Claude** · Ledger Desk: owner can Delete a login in Logins (only logins that own no books/store). Account tests 14/14. Live.
 
