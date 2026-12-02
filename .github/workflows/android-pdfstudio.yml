@@ -2,7 +2,8 @@ name: PdfStudio Android app
 on:
   push:
     branches: [main]
-    paths: ['android-pdfstudio/**', '.github/workflows/android-pdfstudio.yml']
+    # pdfstudio/package.json: a new PdfStudio version also rebuilds the Android app, so its version number keeps up
+    paths: ['android-pdfstudio/**', '.github/workflows/android-pdfstudio.yml', 'pdfstudio/package.json']
   workflow_dispatch:
 permissions:
   contents: write
