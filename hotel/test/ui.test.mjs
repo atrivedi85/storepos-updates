@@ -317,6 +317,11 @@ await step('Setup > Room Types and Rates: Weekly price column, weekly stay lengt
   if (!/used when the stay is 7 nights or more/.test(await p.textContent('#wkHint'))) throw new Error('hint: ' + await p.textContent('#wkHint'));
   const nk = '#sdForm tr[data-i]:has(input[data-f=code][value="NK"])'; await p.fill(nk + ' [data-f=weekly]', '35.71'); await p.click('[data-act=setupSave]'); await p.waitForFunction(() => S.config.types.find(t => t.code === 'NK').weekly === 3571, null, { timeout: 5000 });
   if (await p.inputValue(nk + ' [data-f=weekly]') !== '35.71') throw new Error('weekly not shown again after saving');
+  // Copy: duplicates the line right under it with an empty code, prices kept; save it as a new type, then remove it
+  const nt = await p.locator('#sdForm tr[data-i]').count(); await p.click(nk + ' [data-act=sdCopy]'); await p.waitForFunction(n => document.querySelectorAll('#sdForm tr[data-i]').length === n + 1, nt);
+  const cp = await p.evaluate(() => { const r = document.activeElement.closest('tr'); return [...r.querySelectorAll('input')].map(i => i.value); }); if (cp[0] !== '' || cp[1] !== 'King' || cp[3] !== '35.71') throw new Error('copy row ' + JSON.stringify(cp));
+  await p.fill('#sdForm tr[data-i]:has(input[data-f=code][value=""]) [data-f=code]', 'NKX'); await p.click('[data-act=setupSave]'); await p.waitForFunction(() => (S.config.types.find(t => t.code === 'NKX') || {}).weekly === 3571, null, { timeout: 5000 });
+  await p.click('#sdForm tr[data-i]:has(input[data-f=code][value="NKX"]) [data-act=sdDel]'); await p.click('[data-act=setupSave]'); await p.waitForFunction(() => !S.config.types.some(t => t.code === 'NKX'), null, { timeout: 5000 });
   const w = await p.evaluate(() => { const a = addDays(B(), 40), c = n => stayCalc({ arrive: a, depart: addDays(a, n), type: 'NK' }); return [c(7).weekly, c(7).nightly[0], c(6).weekly, c(6).nightly[0], rateHint({ arrive: a, rateManual: false }, c(7))]; });
   if (!w[0] || w[1] !== 3571 || w[2] || w[3] === 3571 || !/Weekly rate/.test(w[4])) throw new Error('stayCalc ' + JSON.stringify(w));
   // the new reservation window: a 7-night stay shows "Weekly rate" in the room list and in the price note; 3 nights do not

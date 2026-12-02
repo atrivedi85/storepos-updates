@@ -78,6 +78,13 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 
 ## Log (newest first)
 
+### 2026-12-02 (Claude) Hotel Desk: Copy button, weekly extra-guest fee, app cache refresh — RELEASED
+- Setup lists (Room Types and Rates, Rates by Date, Packages, Taxes, Posting Codes): **Copy** button next to Remove duplicates the line under it (code left empty). `sdCopy` in hotel/app/app.js.
+- Room Details and Extra Guests: new per-type `extraWeek` ("Extra guest on a weekly stay, per person, per week"). For a weekly-priced stay (`r.wk`) the night audit posts XP once every `weeklyNights` nights (night 0, 7, 14…) for each guest above "Guests the price covers", instead of the per-night extra amounts. Quote (hotel-ari.js) counts it too. Test in hotel/test/weekly.test.mjs.
+- hotel/app/index.html: scripts/CSS now load with ?v=… so browsers pick up a new version (bump the v= on each Hotel Desk release).
+- Found: the weekly-price release (ed4d879) never deployed (cloud.yml didn't run on that push); deployed by hand with workflow_dispatch. Check the cloud.yml run after each push.
+- Tests: api 250, ui 60. Still NOT merged: branch hotel-weekly-extend (auto-extend; reviewed, one fix, api 255). AI check-in agent was stopped; its work is on branch hotel-ai-checkin (worktree /home/claude/wt-ai), unfinished.
+
 - **2026-12-02 · Claude** · Released Hotel Desk weekly price (branch `hotel-weekly-rate`). NEXT (owner asked): AI check-in from an ID photo (phone first, Save for the desk, ID kept on file) and an "Ask Hotel Desk" AI assistant for searches/reports, both via the owner's AI PC.
 
 - **2026-12-02 · Claude (Opus)** · NOT released: branch `hotel-weekly-rate`, waiting for Claude's review. Hotel Desk **weekly price**: each room type gets an optional weekly price a night (Setup > Room Types and Rates) and the hotel sets the stay length it starts at (default 7 nights). A stay that long gets the weekly price on every night; a typed rate still wins; the longer-stay % is not added on top. Shows "Weekly rate" on the booking page, quote and new-reservation list. Room import accepts `TYPE NK = King | 60 | 35.71`. Backup and CSV carry the new fields. **Early leavers (owner decision):** a weekly-priced stay that ends shorter than the weekly length (early check-out, or shortened while in house) asks first, then adds one "Weekly rate not reached: night of <date> at normal rate" room-charge line per charged night (normal minus weekly, plus tax); original lines untouched; typed rates are never adjusted. Tests: API 249, UI 60. Rules are in `hotel/README.md` (pricing section). NOT finished: not merged, no real hotel set up with the prices yet; the channel price feed still sends the normal price.

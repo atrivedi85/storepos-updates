@@ -90,7 +90,7 @@ export const PAGES = [
     money('hurdleMin', 'Never go below ($)', 0, 'The lowest worked-out price when the lines above are used.'),
   ] },
   { id: 'roomx', group: 'Pricing', name: 'Room Details and Extra Guests', bytype: true, intro: 'For each room type: how many guests the price covers, and what extra people cost per night.', fields: [
-    int('baseOcc', 'Guests the price covers', 2, 1, 10), money('extraAdult', 'Extra adult (per night) ($)', 0), money('extraChild', 'Extra child (per night) ($)', 0), int('freeChildAge', 'Children up to this age are free', 0, 0, 17, 'Used when ages are typed on the reservation.'),
+    int('baseOcc', 'Guests the price covers', 2, 1, 10), money('extraAdult', 'Extra adult (per night) ($)', 0), money('extraChild', 'Extra child (per night) ($)', 0), money('extraWeek', 'Extra guest on a weekly stay (per person, per week) ($)', 0, 'For stays at the weekly price: charged once at the start of every week for each guest above "Guests the price covers", instead of the per-night amounts. Example: covers 1 guest, $10 a week: 2 guests pay $10 a week, 3 guests $20.'), int('freeChildAge', 'Children up to this age are free', 0, 0, 17, 'Used when ages are typed on the reservation.'),
     text('bedType', 'Beds', '', 40), text('view', 'View', '', 40), text('bathroom', 'Bathroom', '', 40), sel('smoking', 'Smoking', 'no', [['no', 'Non-smoking'], ['yes', 'Smoking'], ['either', 'Either']]),
     int('maxAdults', 'Most adults', 0, 0, 20, '0 means no limit.'), int('maxChildren', 'Most children', 0, 0, 20, '0 means no limit.'),
   ] },
@@ -321,7 +321,7 @@ export function extraPerson(c, r) {
   const x = typeX(c, r.type), adults = r.adults || 1, ages = Array.isArray(r.childAges) ? r.childAges : null; let kids = r.children || 0;
   if (ages && ages.length) kids = ages.filter(a => a > x.freeChildAge).length; else if (x.freeChildAge >= 17) kids = 0;
   const base = x.baseOcc || 2, exA = Math.max(0, adults - base), left = Math.max(0, base - adults), exC = Math.max(0, kids - left), total = exA * x.extraAdult + exC * x.extraChild;
-  return { exA, exC, total, text: [exA ? exA + ' adult' + (exA === 1 ? '' : 's') : '', exC ? exC + ' child' + (exC === 1 ? '' : 'ren') : ''].filter(Boolean).join(', ') };
+  return { exA, exC, n: exA + exC, week: (exA + exC) * (x.extraWeek || 0), total, text: [exA ? exA + ' adult' + (exA === 1 ? '' : 's') : '', exC ? exC + ' child' + (exC === 1 ? '' : 'ren') : ''].filter(Boolean).join(', ') };
 }
 export const extraPerNight = (c, type, adults, children, ages) => extraPerson(c, { type, adults, children, childAges: ages }).total;
 // The lowest and highest price allowed for a room type on a date (0 = no limit). The tightest line that covers the day wins.

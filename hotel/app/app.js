@@ -1079,7 +1079,7 @@ const sdIn = (i, f, v, ph, extra) => `<input data-f="${f}" value="${esc(v)}" ${p
 const sdSel = (f, v, opts) => `<select data-f="${f}" aria-label="${esc(f)}">${opts.map(o => `<option value="${esc(o[0])}" ${String(o[0]) === String(v) ? 'selected' : ''}>${esc(o[1])}</option>`).join('')}</select>`;
 const sdChk = (f, v, label) => `<input type="checkbox" data-f="${f}" ${v ? 'checked' : ''} aria-label="${esc(label || f)}">`;
 const sdTable = (head, rows, o) => `<div class="wrap"><table class="sdt"><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr>${rows.map((r, i) => `<tr data-i="${i}">${r}</tr>`).join('') || `<tr><td colspan="${head.length}" class="empty">${o.empty}</td></tr>`}</table></div>`;
-const sdDelBtn = (i, off) => `<td><button type="button" class="btn sm" data-act="sdDel" data-i="${i}" ${off ? 'disabled' : ''}>Remove</button></td>`;
+const sdDelBtn = (i, off) => `<td style="white-space:nowrap">${SD && sdBlank(SD.page) ? `<button type="button" class="btn sm" data-act="sdCopy" data-i="${i}" title="Make a copy of this line to edit">Copy</button> ` : ''}<button type="button" class="btn sm" data-act="sdDel" data-i="${i}" ${off ? 'disabled' : ''}>Remove</button></td>`;
 const sdFoot = add => `<div class="mfoot sdfoot" style="justify-content:flex-start">${add ? `<button type="button" class="btn blue" data-act="sdAdd">${add}</button>` : ''}<button class="btn green" data-act="setupSave">Save</button><span class="err" id="setupErr" role="alert"></span></div>`;
 function sdTypesPage(c) {
   const cnt = code => c.rooms.filter(r => r.type === code).length;
@@ -1231,6 +1231,11 @@ async function setupSave() {
 }
 /* ---------- Setup tables: add / remove a row, and the Add Room windows ---------- */
 function sdAdd() { sdRead(); if (!SD || !sdBlank(SD.page)) return; SD.rows.push({ ...sdBlank(SD.page), tax: [], days: [] }); const keep = $('#codeQ'); render(); const f = $('#sdForm'); const last = f && [...f.querySelectorAll('tr[data-i]')].pop(); if (last) { const i = last.querySelector('input:not([type=checkbox])'); if (i) i.focus(); last.scrollIntoView({ block: 'nearest' }); } }
+function sdCopy(i) {   // duplicate a line (room type, rate, tax...) right under it, with an empty code so it gets its own
+  sdRead(); const r = SD && SD.rows[i]; if (!r) return; const c = JSON.parse(JSON.stringify(r)); if ('code' in c) c.code = ''; delete c.id;
+  SD.rows.splice(i + 1, 0, c); const f = $('#sdForm'); if (f) f.dataset.page = ''; render();
+  const row = $('#sdForm') && $('#sdForm').querySelector('tr[data-i="' + (i + 1) + '"]'), inp = row && row.querySelector('input'); if (inp) inp.focus();
+}
 function sdDel(i) {
   sdRead(); const r = SD.rows[i]; if (!r) return;
   if (SD.page === 'types') { const n = S.config.rooms.filter(x => x.type === String(r.code).trim().toUpperCase()).length; if (n) return sdErr('Room type ' + r.code + ' still has ' + n + (n === 1 ? ' room' : ' rooms') + '. Change those rooms to another type (or remove them) in Rooms first.'); }
@@ -1651,6 +1656,7 @@ document.addEventListener('click', async e => {
   if (a === 'woSeg') { view.woFilter = el.dataset.v; return render(); }
   if (a === 'setupHome') { view.setup = ''; SD = null; return render(); }
   if (a === 'sdAdd') return sdAdd();
+  if (a === 'sdCopy') return sdCopy(+el.dataset.i);
   if (a === 'sdDel') return sdDel(+el.dataset.i);
   if (a === 'rmAdd') return rmAddOpen();
   if (a === 'rmMany') return rmManyOpen();

@@ -63,7 +63,7 @@ await t('night audit: a 7-night stay posts the weekly price for all 7 nights (fo
   assert.deepEqual(rmLines(ty.id).map(x => x.amount), Array(7).fill(5500));
 });
 await t('check out after 4 of 7 weekly nights: the guest is asked first, then each charged night gets one extra line (normal minus weekly, with tax); the original lines stay', async () => {
-  const a = (await cfg()).bdate, r = await okOp('resSave', { last: 'Leaver', first: 'Lee', arrive: a, depart: addDays(a, 7), type: 'NK', room: '128' }); assert.equal(core().getRes(r.id).wk, true);
+  const a = (await cfg()).bdate, nk = (await cfg()).rooms.filter(x => x.type === 'NK' && !core().activeRes().some(y => y.room === x.no && y.status === 'inhouse')).map(x => x.no), r = await okOp('resSave', { last: 'Leaver', first: 'Lee', arrive: a, depart: addDays(a, 7), type: 'NK', room: '128' }); assert.equal(core().getRes(r.id).wk, true);
   await okOp('checkIn', { id: r.id, dirtyOk: true, ok: IN }); for (let i = 0; i < 4; i++) await okOp('nightAudit', { date: addDays(a, i) });
   const before = core().rows("SELECT id, amount, comment FROM lines WHERE res=? ORDER BY id", r.id); assert.deepEqual(rmLines(r.id).map(x => x.amount), Array(4).fill(3571));
   const ask = await op('checkOut', { id: r.id, force: true }); assert.equal(ask.status, 409); assert.equal(ask.json.need.key, 'weeklyEnd'); const diff = 6000 - 3571, total = 4 * (diff + taxOf(diff));
@@ -115,5 +115,16 @@ await t('the booking page shows and charges the weekly price (7 nights) and the 
 });
 await t('the channel price feed and the Rates grid show the normal price (they have no stay length)', async () => {
   const g = await get('/ari?from=' + addDays(D, 20) + '&days=3'); assert.equal(g.types.find(x => x.code === 'NK').rows[0].rate, 6000);
+});
+await t('extra guests on a weekly stay: $10 per extra person, once a week (covers 1 guest: 3 guests = $20 a week); a short stay uses the per-night amount', async () => {
+  await okOp('rulesSave', { page: 'roomx', values: { NK: { baseOcc: 1, extraWeek: 1000, extraAdult: 500 } } });
+  const a = (await cfg()).bdate, busy = new Set(core().activeRes().filter(y => y.status === 'inhouse' || y.arrive <= '9999').map(y => y.room)), nk = (await cfg()).rooms.filter(x => x.type === 'NK' && !busy.has(x.no)).map(x => x.no), r = await okOp('resSave', { last: 'Party', first: 'Pat', arrive: a, depart: addDays(a, 14), type: 'NK', room: nk[0], adults: 3 }), s = await okOp('resSave', { last: 'Short', first: 'Sol', arrive: a, depart: addDays(a, 2), type: 'NK', room: nk[1], adults: 2 });
+  await okOp('checkIn', { id: r.id, dirtyOk: true, ok: IN }); await okOp('checkIn', { id: s.id, dirtyOk: true, ok: IN });
+  for (let i = 0; i < 9; i++) await okOp('nightAudit', { date: addDays(a, i) });
+  const xp = id => core().rows("SELECT bdate, amount, comment FROM lines WHERE res=? AND code='XP' AND voided IS NOT 1 ORDER BY bdate", id);
+  assert.deepEqual(xp(r.id).map(x => [x.bdate, x.amount]), [[a, 2000], [addDays(a, 7), 2000]]); assert.match(xp(r.id)[0].comment, /week 1: 2 adults/);
+  assert.deepEqual(xp(s.id).slice(0, 2).map(x => x.amount), [500, 500], 'not weekly: $5 a night for the 1 extra adult');
+  assert.equal((await quote('NK', addDays(a, 30), 14)).extra, 0, 'the quote is for 1 guest'); assert.equal((await get('/quote?type=NK&adults=3&arrive=' + addDays(a, 30) + '&depart=' + addDays(a, 44))).quote.extra, 4000);
+  await okOp('rulesSave', { page: 'roomx', values: { NK: { baseOcc: 2, extraWeek: 0, extraAdult: 0 } } });
 });
 export const count = n; console.log('\nweekly: ' + n + ' passed');
