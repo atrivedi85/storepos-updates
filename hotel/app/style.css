@@ -495,8 +495,9 @@ main.ios .cslist a.on{box-shadow:0 0 0 2px var(--ios-blue)}
 main.ios .cond button{border-radius:8px}
 main.ios .tape th{border-bottom:.5px solid var(--ios-sep)}
 /* Setup home: like the iPhone Settings app */
-main.ios h1:has(+.setcols){max-width:680px;margin-left:auto;margin-right:auto;padding:0 4px}
-main.ios .setcols{display:block;max-width:680px;margin:0 auto}
+main.ios h1:has(+.setcols){max-width:1500px;margin-left:auto;margin-right:auto;padding:0 4px}
+main.ios .setcols{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:0 22px;align-items:start;max-width:1500px;margin:0 auto}   /* side by side on a PC, one column on a phone */
+@media (min-width:900px){main.ios .setcol a{min-height:40px;font-size:15.5px}main.ios .setcol a::before{flex-basis:26px;width:26px;height:26px;font-size:15px}main.ios .setcol h2{margin-top:12px}}
 :is(main.ios,#modal) .setcol.card{background:none;box-shadow:none;padding:0;border-radius:0;margin:0 0 6px}
 main.ios .setcol h2{border:0;margin:18px 0 7px;padding:0 16px}
 main.ios .setcol a{display:flex;align-items:center;gap:14px;min-height:48px;padding:0 16px;font-size:17px;color:#000;text-decoration:none;background-color:#fff}

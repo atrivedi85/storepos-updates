@@ -333,7 +333,7 @@ await step('Setup > Room Types and Rates: Weekly price column, weekly stay lengt
   // the new reservation window: a 7-night stay shows "Weekly rate" in the room list and in the price note; 3 nights do not
   await go(p, '[data-act=newRes]'); await p.waitForSelector('#r_nights'); await p.fill('#r_nights', '7'); await p.dispatchEvent('#r_nights', 'change'); await p.click('[data-act=wizNext]'); await p.waitForSelector('[data-act=wizType]');
   if (!/Weekly rate/.test(await p.textContent('tr[data-type="NK"]'))) throw new Error('no Weekly rate tag on the NK row: ' + await p.textContent('tr[data-type="NK"]')); if (/Weekly rate/.test(await p.textContent('tr[data-type="NQQ"]'))) throw new Error('NQQ has no weekly price');
-  await p.screenshot({ path: shots + 'weekly-rate.png' }); await p.click('[data-act=closeModal]');
+  await p.screenshot({ path: shots + 'weekly-rate.png' }); await p.mouse.click(4, 400); await p.waitForFunction(() => !document.querySelector('#modal').innerHTML, null, { timeout: 3000 }).catch(() => { throw new Error('a click outside the window did not close it'); });
   // import with prices (and the old format still works)
   await go(p, '[data-nav=setup]'); await p.click('main [data-tab=rooms]'); await p.waitForSelector('[data-act=rmImport]'); const n0 = await p.evaluate(() => S.config.rooms.length);
   await p.click('[data-act=rmImport]'); await p.waitForSelector('#im_text'); if (!/TYPE NK = King \| 60 \| 35\.71/.test(await p.textContent('#modal'))) throw new Error('help text does not explain the prices');

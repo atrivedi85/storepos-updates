@@ -80,6 +80,9 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 
 ## Log (newest first)
 
+### 2026-12-02 (Claude) Hotel Desk: click outside a window closes it; Hotel Configuration in columns on a PC — RELEASED (ui 62)
+- app.js end: a mousedown+click on a `.mback` backdrop sends Escape (same close rules). style.css: `main.ios .setcols` is a grid (one column on phones). index.html ?v=20261202i. ID photo on any reservation + housekeeping ID view: branch hotel-id-photo, in progress.
+
 ### 2026-12-02 (Claude) Hotel Desk: guest date of birth + minimum age — RELEASED after review (api 289, ui 62)
 - Merged branch hotel-dob. DOB read by AI Check-in and now also by the license barcode scan (AAMVA DBB, `licDob` in app.js). Check-In Rules `minAge` (default 21, 0 = off): under-age check-in needs a manager. DOB is cleared with the guest ID by the privacy timers.
 
