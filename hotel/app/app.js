@@ -1769,3 +1769,7 @@ document.addEventListener('keydown', e => {
 // Keep every front-desk screen current: other computers' changes show up within 20 seconds.
 setInterval(() => { if (S && !M && !$('#modal').innerHTML && document.visibilityState === 'visible' && !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))) refresh().catch(e => { if (e.status === 401 || e.status === 403) { S = null; showLogin(e.status === 403 ? e.message : ''); } }); }, 20000);
 refresh().catch(e => showLogin(e.status === 403 ? e.message : ''));
+
+// A click on the dark area around a window closes it, the same as pressing Escape (the press AND the release must both be outside, so dragging a text selection out of a box does not close it).
+let bdDown = null; document.addEventListener('mousedown', e => { bdDown = e.target.classList && e.target.classList.contains('mback') ? e.target : null; }, true);
+document.addEventListener('click', e => { const t = e.target; if (!bdDown || t !== bdDown || !t.classList.contains('mback')) { bdDown = null; return; } bdDown = null; document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
