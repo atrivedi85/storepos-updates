@@ -307,6 +307,18 @@ food, point-of-sale and banquet settings. "Door lock system" is a record only (n
   of such a person at hotel B adds B to what they can open ("Name already has a login at Hotel A; they can now also open this hotel."); an e-mail that belongs to another owner's hotel still says no (409).
   Managers cannot change anyone's hotel access and do not see the boxes. Nobody can be given a turned-off hotel. The master can still give a hotel of ANOTHER owner by saving a login while inside a hotel (old way);
   such grants are only removed by the master (`accessAll`). The name menu "Switch to ..." lists every other hotel the login can open.
+- **Sharing a hotel between people (branch `hotel-logins-edit`, NOT released).** Like sharing a company in Ledger Desk. On Setup > Logins the OWNER (and the master) has a **Share this hotel**
+  box: e-mail + role for THIS hotel (manager, front desk, night auditor, housekeeping supervisor, housekeeping). If the e-mail already has a Hotel Desk login ANYWHERE (any owner's hotel),
+  this hotel is added to that person's `access` and `roles[thisHotel] = role` is saved ("Name can now open this hotel as Front desk."); no new login, no e-mail. If there is no login,
+  a new one is made with this hotel as its home and the usual choose-your-password link. Refused: the master account, a person whose home is this hotel, yourself, a turned-off hotel, the role Owner.
+  Managers cannot share (they can only add new people; an e-mail that already exists answers 409 as before).
+  - **Per-hotel role.** `u.roles = { hotelId: role }` (only for hotels in `u.access`). `whoami` (`roleAt` in `hotel-dir.js`) answers the role for the hotel the session is in:
+    home hotel = `u.role`; another hotel = `u.roles[id]`, else the home role. `index.js` passes that answer to the Hotel object as `me.role`, so every permission check follows it:
+    a manager at home who is shared as "desk" in another hotel has desk powers only there. Ticking a hotel in "Hotels this person can open" gives no role entry (home role); unticking deletes it.
+  - **The list** on the Logins page of the shared hotel shows every person who can open it but lives elsewhere: name, e-mail, the NAME of their home hotel and their role here, nothing more
+    (no recovery, last sign-in or other hotels). The owner gets a role drop-down (`/account/accessRole`) and **Remove from this hotel** (`/account/accessRemove`, also deletes the role entry); managers see it read-only.
+    Removing or changing a role moves that person's open session in this hotel back to their home hotel at once (`dropSessions`); they come back in with the new role.
+  - **Privacy.** Set password, Change e-mail, Send link and Turn off only work for people whose home is this hotel (`u.hotel === cur` on the server). The owner of the shared hotel cannot change the shared person's name, e-mail, password or home role.
 - **Sign-in is by e-mail address.** A new login gets a "choose your password" link (7 days, one use), e-mailed and also shown to copy.
   "Forgot your password?" e-mails a link (60 minutes, one use, at most 3 an hour). One e-mail address = one login, with one home hotel (it may be allowed to open others, see above).
 - **Recovery codes** (backup for people who cannot get e-mail). Every login, the master account too, can have ONE code like `K7Q2-M9XD-4TPA`
