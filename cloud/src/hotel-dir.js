@@ -23,6 +23,7 @@ const normEmail = e => String(e || '').trim().toLowerCase();
 const validEmail = s => s.length <= 120 && /^[^\s@<>()"',;:]+@[^\s@<>()"',;:]+\.[a-z]{2,}$/.test(s);
 function err(code, msg) { const e = new Error(msg); e.code = code; return e; }
 const HOTEL_ROLES = ['owner', 'manager', 'desk', 'night', 'hks', 'hk'];
+const ROLE_GIVE = ['manager', 'desk', 'night', 'hks', 'hk'];   // roles an owner may give a person in a hotel that is not their home
 const ROLE_NAME = { master: 'Master', owner: 'Owner', manager: 'Manager', desk: 'Front desk', night: 'Night auditor', hks: 'Housekeeping supervisor', hk: 'Housekeeping' };
 
 export class DirectoryCore {
@@ -79,7 +80,7 @@ export class DirectoryCore {
   }
   // Takes the hotels in `gone` away from login u at once: any session of theirs that is inside one of them goes back to their home hotel.
   dropSessions(email, gone) { if (!gone.length) return; this.sql.exec("UPDATE d_sessions SET as_hotel='' WHERE email=? AND as_hotel IN (" + gone.map(() => '?').join(',') + ')', email, ...gone); }
-  pubUser(u) { return { email: u.email, name: u.name || u.email, title: u.title || '', access: u.access || [], role: u.role, disabled: !!u.disabled, hasPassword: !!u.hash, hasRecovery: !!u.rc, lastLogin: u.lastLogin || 0 }; }
+  pubUser(u) { return { email: u.email, name: u.name || u.email, title: u.title || '', access: u.access || [], roles: u.roles || {}, role: u.role, disabled: !!u.disabled, hasPassword: !!u.hash, hasRecovery: !!u.rc, lastLogin: u.lastLogin || 0 }; }
   cookie(token, age) { return 'hd_s=' + token + '; Path=/hotel; HttpOnly; Secure; SameSite=Strict; Max-Age=' + age; }
   session(cookie) {
     const m = /(?:^|;\s*)hd_s=([a-f0-9]{64})/.exec(cookie || ''); if (!m) return null;
@@ -108,9 +109,13 @@ export class DirectoryCore {
     if (home.status !== 'active') throw err(403, this.offMessage(home));
     // a login that may open other hotels (u.access) can switch; the session remembers which one it is in
     let h = home; if (s.as && (u.access || []).includes(s.as)) { const o = this.hotel(s.as); if (o && o.status === 'active') h = o; }
+    // the role is per hotel: at home it is the login's own role; in a hotel it was shared into, it is what that hotel's owner gave (roles[hotel]), else the home role.
+    // This `role` is what the Hotel object (hotel.js > hotel-core.js) receives as me.role, so every permission check follows it.
+    const role = this.roleAt(u, h);
     const list = (u.access || []).length ? [home].concat((u.access || []).map(i => this.hotel(i)).filter(x => x && x.status === 'active')).map(x => ({ id: x.id, name: x.name, current: x.id === h.id })) : [];
-    return { user: { email: u.email, name: u.name, role: u.role, title: u.title || '', master: false, recovery: !!u.rc, hotels: list, lastLogin: u.lastLogin || 0, priorFails: u.priorFails || 0, priorFailAt: u.priorFailAt || 0 }, hotel: { id: h.id, name: h.name, status: h.status, template: h.template, tz: h.tz, slug: this.ensureSlug(h).slug } };
+    return { user: { email: u.email, name: u.name, role, title: u.title || '', master: false, recovery: !!u.rc, hotels: list, lastLogin: u.lastLogin || 0, priorFails: u.priorFails || 0, priorFailAt: u.priorFailAt || 0 }, hotel: { id: h.id, name: h.name, status: h.status, template: h.template, tz: h.tz, slug: this.ensureSlug(h).slug } };
   }
+  roleAt(u, h) { const r = h && h.id !== u.hotel && u.roles ? u.roles[h.id] : ''; return HOTEL_ROLES.includes(r) && r !== 'owner' ? r : u.role; }
   newToken(email, kind) {
     const token = nc.randomBytes(32).toString('hex');
     this.sql.exec('DELETE FROM d_tokens WHERE email=? AND kind=?', email, kind);
@@ -220,13 +225,14 @@ export class DirectoryCore {
       const canAccess = role === 'owner' && (me.role === 'master' || (!!ownerEmail && me.email === ownerEmail));
       const owned = canAccess ? [...new Set([cur, ...this.ownerHotelIds(ownerEmail)])] : [cur];
       const hname = id => { const x = this.hotel(id); return x ? x.name : 'another hotel'; };
-      const sameOwnerHome = u => canAccess && !!u.hotel && u.hotel !== cur && owned.includes(u.hotel);
-      const shown = u => { const x = this.pubUser(u); if (me.role !== 'master') x.access = x.access.filter(i => owned.includes(i)); return x; };
+            const shown = u => { const x = this.pubUser(u); if (me.role !== 'master') x.access = x.access.filter(i => owned.includes(i)); return x; };
+      // a person whose home is another hotel: show only what this hotel needs (name, e-mail, their role HERE, the name of their home hotel); nothing else about their login
+      const sharedView = u => ({ email: u.email, name: u.name || u.email, role: this.roleAt(u, curHotel), access: [], homeHotel: { name: hname(u.hotel) }, shared: true, disabled: !!u.disabled });
       const list = () => {
         const mine = this.rows('SELECT data FROM d_users WHERE hotel=?', cur).map(x => shown(JSON.parse(x.data)));
-        // people from another of the same owner's hotels who can open this one (the master sees every such person)
+        // everybody whose home is another hotel but who can open this one
         const others = this.rows("SELECT data FROM d_users WHERE hotel<>'' AND hotel<>? AND data LIKE ?", cur, '%"' + cur + '"%').map(x => JSON.parse(x.data))
-          .filter(u => u.email !== me.email && u.email !== ownerEmail && (u.access || []).includes(cur) && (me.role === 'master' || sameOwnerHome(u))).map(u => ({ ...shown(u), homeHotel: { id: u.hotel, name: hname(u.hotel) } }));
+          .filter(u => u.email !== me.email && u.email !== ownerEmail && (u.access || []).includes(cur)).map(sharedView);
         return mine.concat(others).sort((a, b) => (a.homeHotel ? 1 : 0) - (b.homeHotel ? 1 : 0) || HOTEL_ROLES.indexOf(a.role) - HOTEL_ROLES.indexOf(b.role) || a.name.localeCompare(b.name));
       };
       if (p === '/account/users') return { status: 200, json: { users: list(), may, canAccess, hotels: canAccess ? owned.map(i => this.hotel(i)).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name)).map(x => ({ id: x.id, name: x.name, active: x.status === 'active', current: x.id === cur })) : [], mailOn: !!(this.kv('mail', null) || {}).user } };
@@ -241,17 +247,40 @@ export class DirectoryCore {
           if (!old.includes(i) && x.status !== 'active') throw err(400, x.name + ' is turned off, so nobody can be given access to it.');
         }
         const next = [...new Set(old.filter(i => !touch.includes(i)).concat(want))], gone = old.filter(i => !next.includes(i));
-        u.access = next; return gone;
+        u.access = next; if (u.roles) for (const i of gone) delete u.roles[i]; return gone;
       };
+      // Share this hotel with a person who already has a login elsewhere: they get this hotel in their list, with the role the owner picks for HERE.
+      const shareWith = (u, role) => {
+        if (!canAccess) throw err(403, 'Only the owner can share this hotel.');
+        if (!ROLE_GIVE.includes(role)) throw err(403, 'Pick what they may do here: manager, front desk, night auditor, housekeeping supervisor or housekeeping.');
+        if (u.role === 'master') throw err(403, 'That e-mail address cannot be shared.');
+        if (u.email === me.email) throw err(400, 'You cannot share a hotel with yourself.');
+        if (u.hotel === cur) throw err(400, (u.name || u.email) + ' already works at this hotel. Change their role in the list.');
+        if (u.email === ownerEmail) throw err(400, 'That is the owner of this hotel.');
+        if (!curHotel || curHotel.status !== 'active') throw err(400, 'This hotel is turned off, so nobody can be given access to it.');
+        if (u.disabled) throw err(400, (u.name || u.email) + '\'s login is turned off.');
+        u.access = [...new Set([...(u.access || []), cur])]; u.roles = { ...(u.roles || {}), [cur]: role };
+        this.saveUser(u); this.dropSessions(u.email, [cur]); this.log(me.email, 'shared ' + cur + ' with ' + u.email + ' as ' + role);
+        return { shared: true, message: (u.name || u.email) + ' can now open this hotel as ' + ROLE_NAME[role] + '.' };
+      };
+      if (p === '/account/accessRole' && POST) {   // change what a shared person may do in THIS hotel only
+        if (!canAccess) throw err(403, 'Only the owner can do that.');
+        const u = this.user(b.email); if (!u || u.hotel === cur || !(u.access || []).includes(cur)) throw err(404, 'That login was not found.');
+        if (!ROLE_GIVE.includes(b.role)) throw err(403, 'You cannot give that role.');
+        u.roles = { ...(u.roles || {}), [cur]: b.role }; this.saveUser(u); this.dropSessions(u.email, [cur]); this.log(me.email, 'set ' + u.email + ' to ' + b.role + ' at ' + cur);
+        return ok();
+      }
       if (p === '/account/userSave' && POST) {
         const email = normEmail(b.email); if (!validEmail(email)) throw err(400, 'Type the person\'s e-mail address.');
         let u = this.user(email), isNew = !u;
-        if (u && u.hotel !== cur) {   // already has a login: another hotel of this same owner just gets added to what they can open
-          if (!sameOwnerHome(u)) throw err(409, 'That e-mail address already has a Hotel Desk login somewhere else. Use a different e-mail address.');
-          if (!may.includes(u.role)) throw err(403, 'You cannot change the ' + ROLE_NAME[u.role] + ' login.');
-          if ((u.access || []).includes(cur)) throw err(400, (u.name || email) + ' can already open this hotel. Change their name or role at ' + hname(u.hotel) + ', where their login lives.');
-          u.access = (u.access || []).concat(cur); this.saveUser(u); this.log(me.email, 'let ' + email + ' open ' + cur);
-          return ok({ addedAccess: true, message: (u.name || email) + ' already has a login at ' + hname(u.hotel) + '; they can now also open this hotel.' });
+        if (b.share === true) {   // the "Share this hotel" form: never edits a login, only shares or makes a new one
+          if (!canAccess) throw err(403, 'Only the owner can share this hotel.');
+          if (email === me.email) throw err(400, 'You cannot share a hotel with yourself.');
+          if (u && u.hotel === cur) throw err(400, (u.name || email) + ' already works at this hotel. Change their role in the list.');
+        }
+        if (u && u.hotel !== cur) {   // already has a login somewhere: only the owner can share this hotel with them (below); a manager cannot
+          if (!canAccess) throw err(409, 'That e-mail address already has a Hotel Desk login somewhere else. Use a different e-mail address.');
+          return ok(shareWith(u, b.role));
         }
         if (!may.includes(b.role)) throw err(403, 'You cannot make a ' + (ROLE_NAME[b.role] || 'login of that kind') + ' login.');
         if (u && !may.includes(u.role)) throw err(403, 'You cannot change the ' + ROLE_NAME[u.role] + ' login.');
@@ -267,9 +296,30 @@ export class DirectoryCore {
       }
       if (p === '/account/accessRemove' && POST) {   // take this hotel away from a person whose login lives at another hotel
         if (!canAccess) throw err(403, 'Only the owner can do that.');
-        const u = this.user(b.email); if (!u || u.hotel === cur || !(u.access || []).includes(cur) || !(me.role === 'master' || sameOwnerHome(u))) throw err(404, 'That login was not found.');
-        u.access = u.access.filter(i => i !== cur); this.saveUser(u); this.dropSessions(u.email, [cur]); this.log(me.email, 'took ' + u.email + ' out of ' + cur);
+        const u = this.user(b.email); if (!u || u.hotel === cur || !(u.access || []).includes(cur)) throw err(404, 'That login was not found.');
+        u.access = u.access.filter(i => i !== cur); if (u.roles) delete u.roles[cur]; this.saveUser(u); this.dropSessions(u.email, [cur]); this.log(me.email, 'took ' + u.email + ' out of ' + cur);
         return ok();
+      }
+      // the owner or a manager sets a new password for one of this hotel's people (for someone who can't get e-mail); they are signed out everywhere
+      if (p === '/account/userPassword' && POST) {
+        const u = this.user(b.email); if (!u || u.hotel !== cur) throw err(404, 'That login was not found.');
+        if (u.email === me.email) throw err(400, 'Change your own password with "My password".');
+        if (!may.includes(u.role)) throw err(403, 'You cannot change the ' + ROLE_NAME[u.role] + ' login.');
+        this.setPw(u, b.password); u.pwSetBy = me.email; u.pwSetAt = now(); this.saveUser(u);
+        this.sql.exec('DELETE FROM d_sessions WHERE email=?', u.email); this.sql.exec('DELETE FROM d_tokens WHERE email=?', u.email);
+        this.log(me.email, 'set a new password for ' + u.email); return ok();
+      }
+      // the owner or a manager changes the e-mail address (what the person signs in with) of one of this hotel's people
+      if (p === '/account/userEmail' && POST) {
+        const u = this.user(b.email); if (!u || u.hotel !== cur) throw err(404, 'That login was not found.');
+        if (u.email === me.email) throw err(400, 'You cannot change your own e-mail address here.');
+        if (!may.includes(u.role) || this.allHotels().some(h => h.ownerEmail === u.email)) throw err(403, 'You cannot change the ' + ROLE_NAME[u.role] + ' login.');
+        const to = normEmail(b.newEmail); if (!validEmail(to)) throw err(400, 'Type the new e-mail address.');
+        if (to === u.email) return ok();
+        if (this.user(to)) throw err(409, 'That e-mail address already has a Hotel Desk login.');
+        const old = u.email; u.email = to; this.sql.exec('DELETE FROM d_users WHERE email=?', old); this.saveUser(u);
+        this.sql.exec('DELETE FROM d_sessions WHERE email=?', old); this.sql.exec('DELETE FROM d_tokens WHERE email=?', old);
+        this.log(me.email, 'changed the login ' + old + ' to ' + to); return ok({ email: to });
       }
       if (p === '/account/userInvite' && POST) {   // send the "choose your password" link again (also resets a forgotten password)
         const u = this.user(b.email); if (!u || u.hotel !== w.hotel.id) throw err(404, 'That login was not found.');

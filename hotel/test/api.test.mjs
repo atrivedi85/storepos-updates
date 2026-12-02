@@ -38,7 +38,7 @@ await t('out of order: refused over a guest, blocks booking, lowers availability
 await t('cancel and reinstate', async () => { const x = await okOp('cancel', { id: id2, reason: 'changed plans' }); assert.equal(x.cxlNo, 'X10002'); assert.equal((await op('checkIn', { id: id2 })).status, 400); await okOp('reinstate', { id: id2 }); });
 await t('owner makes GM, front desk and housekeeping logins; each chooses a password from the link', async () => { const mk = async (email, name, role, pw) => { const r = await ok('/account/userSave', { email, name, role }); assert.equal(r.json.sent, true); return (await ok('/auth/reset', { token: linkToken(r.json.link), password: pw }, { keep: true })).token; };
   gm = await mk('gm@alpha.com', 'Gina GM', 'manager', 'gmpassword1'); desk = await mk('desk@alpha.com', 'Dee Desk', 'desk', 'deskpassword1'); hk = await mk('maid@alpha.com', 'May Maid', 'hk', 'maidpassword1');
-  assert.equal((await call('POST', '/account/userSave', { email: 'o2@alpha.com', role: 'owner' })).status, 403); assert.equal((await call('POST', '/account/userSave', { email: 'bob@beta.com', role: 'desk' })).status, 409); assert.equal((await call('POST', '/account/userSave', { email: 'ann@alpha.com', role: 'desk' })).status, 403);
+  assert.equal((await call('POST', '/account/userSave', { email: 'o2@alpha.com', role: 'owner' })).status, 403); assert.equal((await call('POST', '/account/userSave', { email: 'bob@beta.com', role: 'desk' })).status, 200); assert.equal((await call('POST', '/account/accessRemove', { email: 'bob@beta.com' })).status, 200);   // sharing with a login of another hotel (then undone) assert.equal((await call('POST', '/account/userSave', { email: 'ann@alpha.com', role: 'desk' })).status, 403);
   assert.equal((await call('GET', '/account/users')).json.users.length, 4); assert.equal((await call('GET', '/account/users', null, { cookie: ownerB })).json.users.length, 1); });
 await t('GM can make front desk but not managers, and cannot touch the owner; desk cannot manage logins', async () => { assert.equal((await call('POST', '/account/userSave', { email: 'd2@alpha.com', name: 'D2', role: 'desk' }, { cookie: gm })).status, 200); assert.equal((await call('POST', '/account/userSave', { email: 'm2@alpha.com', role: 'manager' }, { cookie: gm })).status, 403); assert.equal((await call('POST', '/account/userSave', { email: 'ann@alpha.com', role: 'desk' }, { cookie: gm })).status, 403); assert.equal((await call('POST', '/account/userInvite', { email: 'ann@alpha.com' }, { cookie: gm })).status, 403); assert.equal((await call('GET', '/account/users', null, { cookie: desk })).status, 403); assert.equal((await call('POST', '/account/userSave', { email: 'x@alpha.com', role: 'hk' }, { cookie: desk })).status, 403); });
 await t('roles inside the hotel: desk cannot run audit or setup; housekeeping can only set rooms', async () => { assert.equal((await op('nightAudit', { date: D }, { cookie: desk })).status, 403); assert.equal((await op('configSave', { config: { name: 'Hack' } }, { cookie: desk })).status, 403);
@@ -48,6 +48,24 @@ await t('forgot password: e-mail link works once, old password stops, no hint ab
   assert.equal((await call('POST', '/auth/reset', { token: tok, password: 'another1pass' }, { keep: true })).status, 410); assert.equal((await call('POST', '/auth/login', { email: 'desk@alpha.com', password: 'deskpassword1' }, { keep: true })).status, 401); assert.equal((await call('POST', '/auth/login', { email: 'desk@alpha.com', password: 'newdeskpass1' }, { keep: true })).status, 200);
   for (let i = 0; i < 5; i++) await ok('/auth/forgot', { email: 'gm@alpha.com' }, { cookie: '' }); assert.equal(site.mails.filter(x => x.to === 'gm@alpha.com' && /Reset/.test(x.subject)).length, 3); });
 await t('a login whose e-mail bounces still gets a link to copy', async () => { const r = await ok('/account/userSave', { email: 'bounce@alpha.com', name: 'B', role: 'hk' }); assert.equal(r.json.sent, false); assert.ok(r.json.link); });
+await t('owner and GM can set a new password and change the e-mail of their people; the person is signed out; nobody can touch the owner', async () => {
+  const d3 = await (async () => { const r = await ok('/account/userSave', { email: 'd3@alpha.com', name: 'Dot Three', role: 'desk' }); return (await ok('/auth/reset', { token: linkToken(r.json.link), password: 'd3password1' }, { keep: true })).token; })();
+  assert.equal((await call('GET', '/state', null, { cookie: d3 })).status, 200);
+  assert.equal((await call('POST', '/account/userPassword', { email: 'd3@alpha.com', password: 'short' }, { cookie: gm })).status, 400);
+  await ok('/account/userPassword', { email: 'd3@alpha.com', password: 'gmsetpass1' }, { cookie: gm });
+  assert.equal((await call('GET', '/state', null, { cookie: d3 })).status, 401);
+  assert.equal((await call('POST', '/auth/login', { email: 'd3@alpha.com', password: 'd3password1' }, { keep: true })).status, 401);
+  assert.equal((await call('POST', '/auth/login', { email: 'd3@alpha.com', password: 'gmsetpass1' }, { keep: true })).status, 200);
+  assert.equal((await call('POST', '/account/userPassword', { email: 'ann@alpha.com', password: 'gmsetpass1' }, { cookie: gm })).status, 403);   // GM cannot touch the owner
+  assert.equal((await call('POST', '/account/userPassword', { email: 'gm@alpha.com', password: 'deskset123' }, { cookie: desk })).status, 403); // desk cannot manage logins
+  assert.equal((await call('POST', '/account/userPassword', { email: 'bob@beta.com', password: 'whatever12' })).status, 404);               // another hotel's person
+  await ok('/account/userEmail', { email: 'd3@alpha.com', newEmail: 'Dot.New@Alpha.com' });
+  assert.equal((await call('POST', '/auth/login', { email: 'd3@alpha.com', password: 'gmsetpass1' }, { keep: true })).status, 401);
+  assert.equal((await call('POST', '/auth/login', { email: 'dot.new@alpha.com', password: 'gmsetpass1' }, { keep: true })).status, 200);
+  assert.equal((await call('POST', '/account/userEmail', { email: 'dot.new@alpha.com', newEmail: 'desk@alpha.com' })).status, 409);      // already taken
+  assert.equal((await call('POST', '/account/userEmail', { email: 'ann@alpha.com', newEmail: 'x@alpha.com' }, { cookie: gm })).status, 403);
+  const list = (await call('GET', '/account/users')).json.users; assert.ok(list.some(u => u.email === 'dot.new@alpha.com') && !list.some(u => u.email === 'd3@alpha.com'));
+});
 await t('change my own password; turned-off login is signed out', async () => { assert.equal((await call('POST', '/account/password', { old: 'wrong', new: 'whatever12' }, { cookie: hk })).status, 400); await ok('/account/password', { old: 'maidpassword1', new: 'maidpassword2' }, { cookie: hk }); await ok('/account/userSave', { email: 'maid@alpha.com', name: 'May Maid', role: 'hk', disabled: true }); assert.equal((await call('GET', '/state', null, { cookie: hk })).status, 401); assert.equal((await call('POST', '/auth/login', { email: 'maid@alpha.com', password: 'maidpassword2' }, { keep: true })).status, 401); });
 /* ---------- recovery codes ---------- */
 let rc1, rc2, rcUser;
@@ -772,7 +790,7 @@ await t('sign out ends the session; no password or mail password is stored in pl
   await t('a manager with all three hotels works in each one, but cannot change anybody\'s hotel access', async () => {
     assert.equal(await hotelName(mA), 'Omega One'); assert.equal((await sw(mA, hB)).status, 200); assert.equal(await hotelName(mA), 'Omega Two'); assert.equal((await call('GET', '/state', null, C(mA))).json.me.role, 'manager'); assert.equal((await sw(mA, hC)).status, 200); assert.equal(await hotelName(mA), 'Omega Three');
     assert.equal((await sw(mA, hB)).status, 200);
-    const mu = await users(mA); assert.equal(mu.canAccess, false); assert.deepEqual(mu.hotels, []); assert.deepEqual(mu.users.map(x => x.email).sort(), ['desk.b@own.com', 'hk.b@own.com', 'mgr.b@own.com']);
+    const mu = await users(mA); assert.equal(mu.canAccess, false); assert.deepEqual(mu.hotels, []); assert.deepEqual(mu.users.map(x => x.email).sort(), ['desk.b@own.com', 'hk.b@own.com', 'mgr.b@own.com', 'mgr.c@own.com']);   // a manager also sees shared people (read-only)
     assert.equal((await call('POST', '/account/userSave', { email: 'desk.b@own.com', name: 'Dee B', role: 'desk', access: [hA] }, C(mA))).status, 403);
     assert.equal((await call('POST', '/account/userSave', { email: 'new.b@own.com', name: 'New', role: 'desk', access: [hA] }, C(mA))).status, 403);
     assert.equal((await call('POST', '/account/accessRemove', { email: 'mgr.c@own.com' }, C(mA))).status, 403);
@@ -785,7 +803,7 @@ await t('sign out ends the session; no password or mail password is stored in pl
     assert.equal((await sw(dA, hB)).status, 200); assert.equal(await hotelName(dA), 'Omega Two'); assert.equal((await call('GET', '/state', null, C(dA))).json.me.role, 'desk');
     assert.deepEqual((await hotelsOf(dA)).map(h => h.name), ['Omega One', 'Omega Two']);
     await sw(olga, hB); assert.equal((await users(olga)).users.find(u => u.email === 'desk.a@own.com').homeHotel.name, 'Omega One');
-    assert.equal((await call('POST', '/account/userSave', { email: 'desk.a@own.com', name: 'Dan A', role: 'desk' }, C(olga))).status, 400);
+    assert.equal((await call('POST', '/account/userSave', { email: 'desk.a@own.com', name: 'Dan A', role: 'desk' }, C(olga))).status, 200);   // sharing again just sets the role for this hotel
     assert.equal((await call('POST', '/account/accessRemove', { email: 'hk.a@own.com' }, C(olga))).status, 404);
     await ok('/account/accessRemove', { email: 'desk.a@own.com' }, C(olga)); assert.equal(await hotelName(dA), 'Omega One'); assert.equal((await sw(dA, hB)).status, 403);
     assert.equal((await users(olga)).users.some(u => u.email === 'desk.a@own.com'), false); await sw(olga, hA);
@@ -795,8 +813,8 @@ await t('sign out ends the session; no password or mail password is stored in pl
   });
   await t('adding by e-mail someone who already has a login at another hotel of the SAME owner adds access instead of an error; a manager cannot', async () => {
     await sw(olga, hB); const m0 = site.mails.length;
-    const r = await ok('/account/userSave', { email: 'Desk.A@own.com', name: 'Ignored', role: 'manager' }, C(olga)); assert.equal(r.json.addedAccess, true); assert.equal(r.json.message, 'Dan A already has a login at Omega One; they can now also open this hotel.'); assert.equal(site.mails.length, m0);
-    assert.equal((await sw(dA, hB)).status, 200); assert.equal((await call('GET', '/state', null, C(dA))).json.me.role, 'desk');
+    const r = await ok('/account/userSave', { email: 'Desk.A@own.com', name: 'Ignored', role: 'manager' }, C(olga)); assert.equal(r.json.shared, true); assert.equal(r.json.message, 'Dan A can now open this hotel as Manager.'); assert.equal(site.mails.length, m0);
+    assert.equal((await sw(dA, hB)).status, 200); assert.equal((await call('GET', '/state', null, C(dA))).json.me.role, 'manager');   // the role given for THIS hotel
     assert.equal((await call('POST', '/account/userSave', { email: 'hk.a@own.com', name: 'Hal A', role: 'hk' }, C(mB))).status, 409);
     assert.equal((await call('POST', '/account/userSave', { email: 'mgr0@own.com', name: 'x', role: 'manager' }, C(olga))).status, 200);   // sanity: a new e-mail is simply made
     await sw(olga, hA);
@@ -808,15 +826,67 @@ await t('sign out ends the session; no password or mail password is stored in pl
     assert.equal((await call('POST', '/account/userSave', { email: 'c.desk@other.com', name: 'CD', role: 'desk', access: [hB, hC] }, C(carl))).status, 403);
     assert.equal((await call('POST', '/account/userSave', { email: 'c.desk@other.com', name: 'CD', role: 'desk', access: ['nope'] }, C(carl))).status, 404);
     const cd = await mk(carl, 'c.desk@other.com', 'CD', 'desk'); assert.equal((await sw(cd, hA)).status, 403);
-    for (const e of ['desk.a@own.com', 'mgr.b@own.com', 'olga@own.com']) assert.equal((await call('POST', '/account/userSave', { email: e, name: 'x', role: 'desk' }, C(carl))).status, 409);
+    for (const e of ['desk.a@own.com', 'mgr.b@own.com', 'olga@own.com']) { assert.equal((await call('POST', '/account/userSave', { email: e, name: 'x', role: 'desk' }, C(carl))).status, 200); assert.equal((await call('POST', '/account/accessRemove', { email: e }, C(carl))).status, 200); }   // an owner may now share with anyone who has a login
+    assert.equal((await call('POST', '/account/userSave', { email: 'cd2@other.com', name: 'x', role: 'desk' }, C(carl))).status, 200);
     assert.equal((await call('POST', '/account/accessRemove', { email: 'mgr.b@own.com' }, C(carl))).status, 404);
-    assert.equal((await call('POST', '/account/userSave', { email: 'c.desk@other.com', name: 'x', role: 'desk' }, C(olga))).status, 409);
+    assert.equal((await call('POST', '/account/userSave', { email: 'c.desk@other.com', name: 'x', role: 'desk' }, C(mB))).status, 409);   // a manager still cannot share
     assert.equal((await call('POST', '/account/userSave', { email: 'new.a@own.com', name: 'x', role: 'desk', access: [hX] }, C(olga))).status, 403);
     await ok('/master/open', { id: hA }, C(mst)); await ok('/account/userSave', { email: 'hk.a@own.com', name: 'Hal A', role: 'hk', access: [hX] }, C(mst)); await ok('/master/close', {}, C(mst));
     assert.deepEqual((await users(olga)).users.find(u => u.email === 'hk.a@own.com').access, []);
     await ok('/account/userSave', { email: 'hk.a@own.com', name: 'Hal A', role: 'hk', access: [hB] }, C(olga)); assert.equal((await sw(kA, hX)).status, 200); assert.equal((await sw(kA, hB)).status, 200);
     await ok('/account/userSave', { email: 'hk.a@own.com', name: 'Hal A', role: 'hk', access: [] }, C(olga)); assert.equal((await sw(kA, hX)).status, 200); assert.equal((await sw(kA, hB)).status, 403);
     await ok('/master/open', { id: hA }, C(mst)); await ok('/account/userSave', { email: 'hk.a@own.com', name: 'Hal A', role: 'hk', access: [], accessAll: true }, C(mst)); await ok('/master/close', {}, C(mst)); assert.equal((await sw(kA, hX)).status, 403);
+  });
+  await t('sharing a hotel with a person from ANOTHER owner: a per-hotel role, desk powers only there, change role, remove, privacy, refusals', async () => {
+    await sw(olga, hA); await sw(mA, hA);
+    const cdx = await mk(carl, 'carl.desk@other.com', 'Carl Desk', 'desk'), cmx = await mk(carl, 'carl.mgr@other.com', 'Carl Mgr', 'manager');
+    const share = (who, email, role, extra = {}) => call('POST', '/account/userSave', { email, name: 'x', role, share: true, ...extra }, C(who));
+    assert.equal((await call('POST', '/account/userSave', { email: 'carl.desk@other.com', name: 'x', role: 'desk', share: true }, C(mA))).status, 403);   // a manager cannot share
+    assert.equal((await call('POST', '/account/accessRole', { email: 'carl.desk@other.com', role: 'manager' }, C(mA))).status, 403);
+    const m0 = site.mails.length, r = await ok('/account/userSave', { email: 'Carl.Desk@other.com', name: 'x', role: 'desk', share: true }, C(olga));
+    assert.equal(r.json.shared, true); assert.equal(r.json.message, 'Carl Desk can now open this hotel as Front desk.'); assert.equal(site.mails.length, m0);
+    assert.equal(await hotelName(cdx), 'Other Owner Inn'); assert.deepEqual((await hotelsOf(cdx)).map(h => h.name), ['Other Owner Inn', 'Omega One']);
+    assert.equal((await sw(cdx, hA)).status, 200); assert.equal(await hotelName(cdx), 'Omega One'); assert.equal((await call('GET', '/state', null, C(cdx))).json.me.role, 'desk');
+    // a manager at home who is only "desk" here has no manager powers here, and keeps them at home
+    assert.equal((await share(olga, 'carl.mgr@other.com', 'desk')).status, 200); assert.equal((await sw(cmx, hA)).status, 200);
+    assert.equal((await call('GET', '/state', null, C(cmx))).json.me.role, 'desk'); assert.equal((await call('GET', '/account/users', null, C(cmx))).status, 403);
+    assert.equal((await call('POST', '/account/userSave', { email: 'sneak@other.com', name: 's', role: 'desk' }, C(cmx))).status, 403);
+    assert.equal((await sw(cmx, hX)).status, 200); assert.equal((await call('GET', '/state', null, C(cmx))).json.me.role, 'manager'); assert.equal((await call('GET', '/account/users', null, C(cmx))).status, 200);
+    // the owner's list: name, e-mail, role HERE, home hotel name only
+    { const u = (await users(olga)).users.find(x => x.email === 'carl.desk@other.com'); assert.equal(u.role, 'desk'); assert.equal(u.homeHotel.name, 'Other Owner Inn'); assert.deepEqual(Object.keys(u.homeHotel), ['name']); assert.deepEqual(u.access, []); assert.equal(u.hasPassword, undefined); assert.equal(u.lastLogin, undefined); assert.equal(JSON.stringify(u).includes(hX), false); }
+    { const u = (await users(mA)).users.find(x => x.email === 'carl.desk@other.com'); assert.equal(u.role, 'desk'); }   // a manager sees the shared person too (read only)
+    // the owner of A can neither change nor turn off the shared person's own login
+    assert.equal((await call('POST', '/account/userPassword', { email: 'carl.desk@other.com', password: 'hijack-pass1' }, C(olga))).status, 404);
+    assert.equal((await call('POST', '/account/userEmail', { email: 'carl.desk@other.com', newEmail: 'x@y.com' }, C(olga))).status, 404);
+    assert.equal((await call('POST', '/account/userInvite', { email: 'carl.desk@other.com' }, C(olga))).status, 404);
+    await call('POST', '/account/userSave', { email: 'carl.desk@other.com', name: 'Hijack', role: 'manager', disabled: true }, C(olga));   // goes through the share path: only the role HERE can change
+    assert.equal(site.dirDb.prepare("SELECT data FROM d_users WHERE email='carl.desk@other.com'").get().data.includes('Hijack'), false); assert.equal(site.dirDb.prepare("SELECT data FROM d_users WHERE email='carl.desk@other.com'").get().data.includes('"disabled":true'), false);
+    assert.equal((await share(olga, 'carl.desk@other.com', 'desk')).status, 200);
+    // change the role: manager powers in A, still desk at home; an open session in A is moved out so it comes back with the new role
+    await sw(cdx, hA); assert.equal((await call('POST', '/account/accessRole', { email: 'carl.desk@other.com', role: 'owner' }, C(olga))).status, 403);
+    await ok('/account/accessRole', { email: 'carl.desk@other.com', role: 'manager' }, C(olga)); assert.equal(await hotelName(cdx), 'Other Owner Inn');
+    await sw(cdx, hA); assert.equal((await call('GET', '/state', null, C(cdx))).json.me.role, 'manager'); assert.equal((await call('GET', '/account/users', null, C(cdx))).status, 200);
+    assert.equal((await call('POST', '/account/accessRemove', { email: 'carl.desk@other.com' }, C(cdx))).status, 403);   // a shared manager cannot unshare
+    assert.equal((await users(olga)).users.find(x => x.email === 'carl.desk@other.com').role, 'manager');
+    await sw(cdx, hX); assert.equal((await call('GET', '/state', null, C(cdx))).json.me.role, 'desk');
+    // refusals
+    assert.equal((await share(olga, 'me@seller.com', 'desk')).status, 403);   // the master account
+    assert.equal((await share(olga, 'desk.a@own.com', 'desk')).status, 400);   // their home is this hotel
+    assert.equal((await share(olga, 'olga@own.com', 'desk')).status, 400);   // yourself
+    assert.equal((await share(olga, 'carl.desk@other.com', 'owner')).status, 403);
+    assert.equal((await share(olga, 'carl@other.com', 'hk', { name: 'x' })).status, 200); await ok('/account/accessRemove', { email: 'carl@other.com' }, C(olga));
+    // a brand-new e-mail still makes a login at this hotel with a link
+    { const r2 = await ok('/account/userSave', { email: 'brand.new@own.com', name: 'Brand New', role: 'night', share: true }, C(olga)); assert.ok(r2.json.link); assert.equal(r2.json.shared, undefined); const bn = await newPw(r2.json.link, 'brandnewpass1'); assert.equal((await call('GET', '/state', null, C(bn))).json.me.role, 'night'); }
+    // remove: switching fails, an open session in A is moved out, the role entry is gone
+    await sw(cdx, hA); await ok('/account/accessRemove', { email: 'carl.desk@other.com' }, C(olga)); assert.equal(await hotelName(cdx), 'Other Owner Inn'); assert.equal((await sw(cdx, hA)).status, 403);
+    assert.equal(site.dirDb.prepare("SELECT data FROM d_users WHERE email='carl.desk@other.com'").get().data.includes(hA), false);
+    assert.equal((await users(olga)).users.some(x => x.email === 'carl.desk@other.com'), false);
+    // the same-owner tick boxes still work: no role entry means the home role; unticking removes any role entry
+    assert.equal((await sw(cmx, hX)).status, 200); await ok('/account/accessRemove', { email: 'carl.mgr@other.com' }, C(olga));
+    await ok('/account/userSave', { email: 'desk.a@own.com', name: 'Dan A', role: 'desk', access: [hB] }, C(olga)); await sw(olga, hB); await ok('/account/accessRole', { email: 'desk.a@own.com', role: 'manager' }, C(olga)); await sw(dA, hB); assert.equal((await call('GET', '/state', null, C(dA))).json.me.role, 'manager');
+    await sw(olga, hA); await ok('/account/userSave', { email: 'desk.a@own.com', name: 'Dan A', role: 'desk', access: [] }, C(olga)); assert.equal(site.dirDb.prepare("SELECT data FROM d_users WHERE email='desk.a@own.com'").get().data.includes('"roles":{"'), false);
+    await ok('/account/userSave', { email: 'desk.a@own.com', name: 'Dan A', role: 'desk', access: [hB] }, C(olga)); await sw(dA, hB); assert.equal((await call('GET', '/state', null, C(dA))).json.me.role, 'desk');   // re-ticked: home role again
+    await ok('/account/userSave', { email: 'desk.a@own.com', name: 'Dan A', role: 'desk', access: [] }, C(olga));
   });
   await t('nobody can be given access to a turned-off hotel; switching to it fails', async () => {
     await ok('/master/status', { id: hC, status: 'off' }, C(mst));
