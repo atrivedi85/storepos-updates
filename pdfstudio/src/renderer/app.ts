@@ -1,3 +1,5 @@
+import { printTab } from './print';
+import { shrinkDialog } from './shrink';
 import { DocTab } from './doc';
 import { DocView, PageView, PageHooks } from './viewer';
 import { Thumbs } from './thumbs';
@@ -266,7 +268,7 @@ export class App implements PageHooks {
     document.querySelectorAll<HTMLButtonElement>('.tb.tool').forEach((b) => b.classList.toggle('active', !!t && b.dataset.tool === this.editor.tool));
     document.querySelectorAll<HTMLButtonElement>('#toolbar .tb').forEach((b) => {
       const a = b.dataset.action;
-      if (b.classList.contains('tool') || (a && ['image', 'pasteImage', 'embeddedImage', 'ocr', 'scanAi', 'save', 'saveAs', 'share', 'pagesMenu', 'zoomIn', 'zoomOut', 'search'].includes(a))) b.disabled = !t;
+      if (b.classList.contains('tool') || (a && ['image', 'pasteImage', 'embeddedImage', 'ocr', 'scanAi', 'save', 'saveAs', 'share', 'print', 'rotateMenu', 'shrink', 'pagesMenu', 'zoomIn', 'zoomOut', 'search'].includes(a))) b.disabled = !t;
     });
     ($('[data-action=undo]') as HTMLButtonElement).disabled = !t || !t.past.length;
     ($('[data-action=redo]') as HTMLButtonElement).disabled = !t || !t.future.length;
@@ -469,6 +471,37 @@ export class App implements PageHooks {
       await applyDocChange(t, (d) => rotatePages(d, pages, deg));
       await this.rebuildView(t);
     });
+  }
+  printDoc() { if (this.active) { this.editor.select(null); void printTab(this.active); } }
+  /** Replace the open document with new bytes (Shrink). One undo step, and the document counts as changed. */
+  replaceWithBytes(bytes: Uint8Array) {
+    return this.runOp(async () => {
+      const t = this.active!;
+      t.push(); t.objects = {}; t.formValues = {};
+      await t.load(bytes);
+      await this.rebuildView(t);
+    });
+  }
+  shrinkDoc() { if (this.active) { this.editor.select(null); void shrinkDialog(this.active, (b) => this.replaceWithBytes(b)); } }
+  rotateMenu(b: HTMLElement) {
+    const t = this.active; if (!t) return;
+    const r = b.getBoundingClientRect();
+    const cur = t.currentPage;
+    const all = t.pages.map((_, i) => i);
+    const sel = [...t.selectedPages].sort((a, c) => a - c);
+    const items: MenuItem[] = [
+      { label: 'Rotate this page right 90\u00b0', icon: 'rotr', kbd: 'Ctrl+R', action: () => this.rotate([cur], 90) },
+      { label: 'Rotate this page left 90\u00b0', icon: 'rotl', kbd: 'Ctrl+Shift+R', action: () => this.rotate([cur], -90) },
+      { sep: true },
+      { label: 'Rotate all pages right 90\u00b0', icon: 'rotr', action: () => this.rotate(all, 90) },
+      { label: 'Rotate all pages left 90\u00b0', icon: 'rotl', action: () => this.rotate(all, -90) },
+    ];
+    if (sel.length && !(sel.length === 1 && sel[0] === cur)) {
+      items.push({ sep: true },
+        { label: `Rotate selected pages right (${sel.length})`, icon: 'rotr', action: () => this.rotate(sel, 90) },
+        { label: `Rotate selected pages left (${sel.length})`, icon: 'rotl', action: () => this.rotate(sel, -90) });
+    }
+    showMenu(items, r.left, r.bottom + 4);
   }
   deletePages(pages: number[]) {
     return this.runOp(async () => {
@@ -750,6 +783,9 @@ function bind() {
     scanAi: (button) => scanAiMenu(app, button),
     sign: (b) => app.signMenu(b),
     pagesMenu: (b) => app.pagesMenu(b),
+    print: () => app.printDoc(),
+    rotateMenu: (b) => app.rotateMenu(b),
+    shrink: () => app.shrinkDoc(),
   };
   document.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
@@ -785,6 +821,11 @@ function bind() {
     else if (k === 'n') { e.preventDefault(); app.newBlank(); }
     else if (k === 's') { e.preventDefault(); app.save(e.shiftKey); }
     else if (k === 'f') { e.preventDefault(); app.openSearch(); }
+    else if (k === 'p') { e.preventDefault(); app.printDoc(); }
+    else if (k === 'r') {   // never reload the window; rotate the current page
+      e.preventDefault();
+      if (app.active && !inTextEntry && !e.repeat) void app.rotate([app.active.currentPage], e.shiftKey ? -90 : 90);
+    }
     else if ((k === 'z' || k === 'y') && !inTextEntry && app.active) {
       e.preventDefault();
       if (!e.repeat) void app.undo(k === 'y' || e.shiftKey);

@@ -3,6 +3,20 @@
 Project: PDF editor for Windows, web, and Android. The live Windows version is listed at `https://trivedipos.com/pdfstudio/latest.yml`.
 Owner's site: trivedipos.com (Cloudflare). Installer/updates live in R2 bucket `pdfstudio-downloads`, served by the Worker in `worker/` at https://trivedipos.com/pdfstudio/.
 
+## December 2, 2026 — 1.2.7 on branch `pdfstudio-print-shrink-rotate` (NOT released)
+
+Asked for by Milan (uses PdfStudio as his default PDF app). Waiting for Claude's review; nothing pushed to `main`, nothing published.
+
+- **Print** (toolbar + Ctrl+P): prints the open document with unsaved edits (same bytes as Save). Code: `src/renderer/print.ts`.
+  Windows: pages are drawn as ~200 dpi pictures, sent over IPC `print:pages` to `src/main/print.ts`, which writes them to a temp folder, opens a hidden window and shows Windows' print dialog, then deletes the folder. (Electron's own PDF viewer in a hidden window was not chosen: it can't be driven from code reliably.)
+  Web: same pictures in a hidden frame + `print()`. Android: `PdfAndroid.printPdf(base64, name)` (new, `android-pdfstudio/.../MainActivity.java`) opens Android's print screen. NOT compiled or run here (no Android SDK).
+- **Shrink file size** (toolbar): Light/Medium/Strong dialog, shows current size, new size and % saved. Code: `src/renderer/shrink.ts`. Re-encodes JPEG and plain 8-bit RGB/grey pictures only; skips transparency, masks, palette, CMYK, files under 20 KB; replaces only if smaller. Result replaces the document (one undo step, marked unsaved).
+- **Rotate** (toolbar menu + Ctrl+R / Ctrl+Shift+R): this page, all pages, selected pages; reuses the thumbnail rotate code.
+- **Look**: appended block at the END of `src/renderer/styles.css` ("1.2.7 light, readable toolbar"): white bars, bold black labels, a colour per button group. The owner asked for this, so it replaces the dark look from Codex's unmerged `codex/pdfstudio-visual-refresh`; when merging that branch keep the dark refresh's layout changes but let this block win on colours (or drop its colour changes).
+- Small additions (not rewrites) also made to `index.html` (3 buttons) and `icons.ts` (2 icons).
+- Tests: `scripts/t-print-shrink-rotate.js` (web editor, 59 checks, also saves desktop and phone screenshots; set `SHOTS=<folder>`), `scripts/t-print-main.mjs` (Windows print handler with a fake window, 10 checks).
+- Not tested: real Electron (can't run here), a real printer / print dialog, the Android build. Phone (narrow) toolbar shows Print but not Rotate/Shrink (the phone toolbar is a short list; use Pages on a phone or the desktop layout). Before releasing: build the Windows app, try Print with a real printer, then raise nothing else (version is already 1.2.7) and run "pdfstudio-publish".
+
 ## November 28, 2026 — Hands-free camera scanning
 
 PdfStudio 1.2.2 follows the paper with a blue outline and captures it after it stays still briefly. Crop and filter review still follow each capture. Move the page out of view after adding it to rearm auto capture. The manual shutter remains available.

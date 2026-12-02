@@ -49,6 +49,7 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
   decision on Channex (Claude reminder set for Dec 5).
 
 **PdfStudio** (`pdfstudio/`, web + Windows + Android) — see `pdfstudio/HANDOFF.md`
+- 1.2.7 (Print, Shrink file size, Rotate, light toolbar) is built on branch `pdfstudio-print-shrink-rotate`, NOT released yet (awaiting review).
 - 1.2.6 (Dec 2, Codex): AI scan tools (extract fields from a page, cleaned copy, filter suggestion) using the owner's AI PC
   vision model through the website relay (details `pdfstudio/scan-ai/HANDOFF.md`). Live on web, Android (loads the web editor) and Windows.
   The AI PC program `ledger/ai-pc/ledger-desk-ai.js` changed for this (Dec 1); Codex reports the running AI PC reconnected and is ready.
@@ -76,7 +77,9 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 
 ## Log (newest first)
 
-- **2026-12-02 · Claude** · STARTED (NOT finished): PdfStudio Print, Shrink file size and Rotate (this page / all pages, toolbar) for Milan, on branch `pdfstudio-print-shrink-rotate`. Codex: please don't build the same; your `codex/pdfstudio-visual-refresh` is untouched (we'll merge carefully).
+- **2026-12-02 · Claude (Opus)** · NOT released: branch `pdfstudio-print-shrink-rotate`, waiting for Claude's review. PdfStudio 1.2.7 for Milan: **Print** (button + Ctrl+P, includes unsaved edits; Windows print dialog, browser print, Android print screen), **Shrink file size** (Light/Medium/Strong, shows size and % saved), **Rotate** menu (this page / all / selected, Ctrl+R) and a white, bold-label, colour-grouped toolbar (owner request; replaces the dark look of `codex/pdfstudio-visual-refresh`, so merge that branch carefully). Version raised to 1.2.7. Tests: web editor 59 checks and Windows print handler 10 checks pass; Electron, a real printer and the Android build could NOT be tested here. Not merged, not pushed to main, no publish run. Details: `pdfstudio/HANDOFF.md`.
+
+- **2026-12-02 · Claude** · (was "STARTED") PdfStudio 1.2.7 Print, Shrink file size, Rotate and a light, bold toolbar are built — see the entry above and `pdfstudio/HANDOFF.md`. NOT released, branch `pdfstudio-print-shrink-rotate`.
 
 - **2026-12-02 · Claude** · Reviewed and released branch `hotel-logins-edit`: Share this hotel (any login, per-hotel role via `u.roles` / `roleAt`), row Turn on/off, owner/manager Set password + Change e-mail. API 234, UI 59. Live.
 

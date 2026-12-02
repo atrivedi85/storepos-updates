@@ -175,6 +175,8 @@ const api: { [K in keyof Api]: (...a: Parameters<Api[K]>) => any } = {
   onAuthChanged: (cb) => { authCb = cb; },
   initFiles: async () => [],
   scanAi: (task?: ScanAiTask, image?: string) => scanAiRequest((p, init) => af(`${SERVER}/api/${p}`, init as RequestInit), task, image),
+  // Web and Android print inside the page (hidden frame / Android print screen), see renderer/print.ts
+  printPages: async () => ({ ok: false, error: 'web' }),
   esign: (method: string, path: string, body?: unknown) => esignApi.json(method, path, body),
   esignBytes: (path: string) => esignApi.bytes(path),
   esignCreate: (meta: unknown, pdf: Uint8Array) => esignApi.create(meta, pdf),
