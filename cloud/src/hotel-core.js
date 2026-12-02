@@ -317,6 +317,7 @@ export class HotelCore {
     const before = JSON.stringify([r.arrive, r.depart, r.type, r.room, r.rate]), was = { arrive: r.arrive, depart: r.depart, type: r.type, groupId: r.groupId || 0, companyId: r.companyId || 0 };
     for (const [k, n] of [['first', 60], ['last', 60], ['addr1', 100], ['addr2', 100], ['city', 60], ['state', 30], ['zip', 15], ['country', 40], ['phone', 30], ['email', 100], ['guestId', 40], ['vehicle', 40],
       ['company', 80], ['notes', 1000], ['requests', 300], ['market', 30], ['source', 30], ['guarantee', 40], ['payType', 10], ['cardType', 10]]) if (k in a) r[k] = clip(a[k], n);
+    if ('dob' in a) { const d = String(a.dob || '').trim(); if (d && !RU.dobOk(d, c.bdate)) throw err(400, 'Check the date of birth. It must be a real date in the past, not before 1900.'); r.dob = d; }
     if ('cardLast4' in a) r.cardLast4 = String(a.cardLast4 || '').replace(/\D/g, '').slice(-4);
     for (const k of ['vip', 'taxExempt', 'noPost', 'crib', 'rollaway', 'suppressRate', 'late']) if (k in a) r[k] = !!a[k];
     if ('connect' in a) r.connect = !!a.connect;

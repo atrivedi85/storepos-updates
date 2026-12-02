@@ -95,6 +95,8 @@ export const paidSoFar = (core, r) => -core.rows("SELECT COALESCE(SUM(l.amount),
 export function checkInRules(core, c, me, a, r) {
   const F = R(c).fees, K = R(c).checkin;
   const have = { id: !!r.guestId || !!(r.pc && r.pc.idPhoto), signature: !!r.signed || (a.ok || []).includes('signed'), payment: !!(r.cardLast4 || ['Cash', 'Check', 'Direct bill'].includes(r.payType) || r.guarantee === 'Direct bill' || r.guarantee === 'Cash deposit' || core.balance(r.id) < 0), phone: !!r.phone, email: !!r.email, vehicle: !!r.vehicle };
+  const age = r.dob ? RU.ageOn(r.dob, c.bdate) : '';
+  if (K.minAge > 0 && age !== '' && age < K.minAge) guard(core, c, me, a, 'underAge', 'This guest is ' + age + '. The youngest guest who may check in is ' + K.minAge + '. A manager can allow it.', { mgr: true });
   const lack = K.steps.filter(k => !have[k]);
   if (lack.includes('signature') && lack.length === 1) { guard(core, c, me, a, 'signed', 'Has the guest signed the registration card?'); r.signed = true; lack.length = 0; }
   else if (lack.includes('signature') && (a.ok || []).includes('signed')) { r.signed = true; lack.splice(lack.indexOf('signature'), 1); }
@@ -249,7 +251,7 @@ function preJob(core, c, ms, mails) {
 export const isGuaranteed = r => !/no guarantee/i.test(r.guarantee || '');
 function retentionJob(core, c, ms) {
   const P = R(c).privacy, t = localParts(core.hotelTz, ms); if (P.idKeep !== 'days' && !(P.eraseMonths > 0) && !(P.clearMsgDays > 0)) return 0; if (core.kv('lastClean', '') === t.date) return 0; core.setKv('lastClean', t.date); let n = 0;
-  if (P.idKeep === 'days') { const cut = addDays(c.bdate, -P.idDays); for (const x of core.rows("SELECT data FROM res WHERE status='out' AND depart<=?", cut)) { const r = JSON.parse(x.data); if (r.guestId) { r.guestId = ''; r.history.push({ at: now(), by: 'timer', what: 'Guest ID removed (kept ' + P.idDays + ' days)' }); core.putRes(r); n++; } } }
+  if (P.idKeep === 'days') { const cut = addDays(c.bdate, -P.idDays); for (const x of core.rows("SELECT data FROM res WHERE status='out' AND depart<=?", cut)) { const r = JSON.parse(x.data); if (r.guestId || r.dob) { r.guestId = ''; r.dob = ''; r.history.push({ at: now(), by: 'timer', what: 'Guest ID removed (kept ' + P.idDays + ' days)' }); core.putRes(r); n++; } } }
   if (P.eraseMonths > 0) n += eraseOld(core, c, P.eraseMonths);
   if (P.clearMsgDays > 0) { const cut = ms - P.clearMsgDays * 864e5; for (const x of core.rows("SELECT id, data FROM breq WHERE status<>'pending' AND created<?", cut)) { const d = JSON.parse(x.data); if (d.guest && (d.guest.requests || d.guest.email)) { d.guest = { first: d.guest.first, last: d.guest.last, email: '', phone: '', requests: '' }; d.reason = ''; core.sql.exec('UPDATE breq SET data=? WHERE id=?', JSON.stringify(d), x.id); n++; } } core.sql.exec('UPDATE chlog SET msg=? WHERE at<? AND msg<>?', '(cleared)', cut, '(cleared)'); }
   return n;
@@ -259,7 +261,7 @@ export function eraseOld(core, c, months) {
   const d = new Date(Date.parse(c.bdate + 'T00:00:00Z')); d.setUTCMonth(d.getUTCMonth() - months); const cut = d.toISOString().slice(0, 10); let n = 0;
   for (const x of core.rows("SELECT data FROM res WHERE status IN ('out','cancelled','noshow') AND depart<=?", cut)) {
     const r = JSON.parse(x.data); if (r.erased) continue;
-    for (const k of ['first', 'addr1', 'addr2', 'city', 'state', 'zip', 'country', 'phone', 'email', 'guestId', 'vehicle', 'notes', 'requests', 'cardLast4', 'exemptCert']) if (r[k]) r[k] = '';
+    for (const k of ['first', 'addr1', 'addr2', 'city', 'state', 'zip', 'country', 'phone', 'email', 'guestId', 'dob', 'vehicle', 'notes', 'requests', 'cardLast4', 'exemptCert']) if (r[k]) r[k] = '';
     r.last = 'ERASED'; r.erased = now(); r.history = [{ at: now(), by: 'timer', what: 'Guest details erased (older than ' + months + ' months)' }]; core.putRes(r); n++;
   }
   if (n) { core.log('timer', 'erased guest details on ' + n + ' old stays'); RU.setLog(core, TIMER, 'Privacy and Data', 'Guest details erased', '', n + ' stays'); }
@@ -451,5 +453,5 @@ export function moduleGate(c, op, a) {
   if (R(c).modules.packages === false && op === 'resSave' && a && a.pkg) throw err(403, 'Packages are turned off at this hotel (Setup > Features).');
 }
 export function afterCheckOut(c, r, me) {
-  if (R(c).privacy.idKeep === 'discard' && r.guestId) { r.guestId = ''; r.history.push({ at: now(), by: me.username, what: 'Guest ID removed at check-out' }); }
+  if (R(c).privacy.idKeep === 'discard' && (r.guestId || r.dob)) { r.guestId = ''; r.dob = ''; r.history.push({ at: now(), by: me.username, what: 'Guest ID removed at check-out' }); }
 }

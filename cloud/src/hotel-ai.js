@@ -7,8 +7,8 @@
 //   'vision' -> the AI PC's existing "read the fields on this page" job (PdfStudio's extract). {image: base64 JPEG}  ->  { title, summary, fields:[{label,value}], review }
 //   'text'   -> the AI PC's existing "ask" job. {question, context}  ->  { answer }
 // No program change on the AI PC is needed. Nothing here ever stores or logs the picture except the ID photo kept on purpose (table pcfiles, kind 'aiid').
-// The date of birth is never kept: any field whose label mentions birth, age, sex, height ... is dropped before anything else is done with the answer.
-import { addDays, clip, now, err } from './hotel-rules.js';
+// The date of birth IS read (so the desk can check the guest's age); sex, height, weight, eyes, hair, donor, veteran, race, organ and plain "age" are dropped before anything else is done with the answer.
+import { addDays, clip, now, err, dobOk } from './hotel-rules.js';
 import { priceNights } from './hotel-rulesrun.js';
 import { typeInfoOf } from './hotel-ari.js';
 import { picture, putFile, ID_MAX, ID_VIEW_ROLES } from './hotel-precheck.js';
@@ -53,19 +53,22 @@ export async function runAny(core, task, fetchFn, aiFn) {
 
 /* ---------- reading the ID ---------- */
 const lab = s => String(s || '').toLowerCase().replace(/[^a-z0-9#]+/g, ' ').trim();
-const NEVER = /birth|\bdob\b|\bborn\b|\bage\b|\bsex\b|gender|height|weight|\beyes?\b|\bhair\b|donor|veteran|race|organ/;   // dropped at once: the date of birth and body details are never kept
+const DOB = /birth|\bdob\b|\bborn\b/;   // the one body-related field that is kept
+const NEVER = /\bage\b|\bsex\b|gender|height|weight|\beyes?\b|\bhair\b|donor|veteran|race|organ/;   // dropped at once: body details and plain age are never kept
 const tidy = v => { v = String(v || '').trim().replace(/\s+/g, ' '); return v && v === v.toUpperCase() && /[A-Z]/.test(v) ? v.toLowerCase().replace(/(^|[\s'’.-])([a-z])/g, (m, a, b) => a + b.toUpperCase()) : v; };
 const isoDate = v => {
   v = String(v || '').trim(); let m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(v) || null, y, mo, d;
   if (m) { y = +m[1]; mo = +m[2]; d = +m[3]; } else if ((m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})$/.exec(v))) { mo = +m[1]; d = +m[2]; y = +m[3]; if (y < 100) y += 2000; } else return '';
   const s = String(y).padStart(4, '0') + '-' + String(mo).padStart(2, '0') + '-' + String(d).padStart(2, '0'); return isDate(s) && mo >= 1 && mo <= 12 && d >= 1 && d <= 31 ? s : '';
 };
+const dobOf = v => { const d = isoDate(v); if (!d) return ''; const m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2})$/.exec(String(v).trim()); let x = d; if (m && d > new Date().toISOString().slice(0, 10)) x = String(+d.slice(0, 4) - 100) + d.slice(4); return dobOk(x); }; // two-digit years: 2000s unless that is in the future
 const US_ADDR = /^(.*?)[,\n]\s*([^,\n]+?)[,\n]?\s+([A-Za-z]{2})\s+(\d{5}(?:-\d{4})?)\s*$/;
 export function mapId(v) {
-  v = v || {}; const g = { first: '', last: '', address1: '', city: '', state: '', zip: '', country: '', idNumber: '', idType: '', expires: '' }; let full = '', addr = '';
+  v = v || {}; const g = { first: '', last: '', address1: '', city: '', state: '', zip: '', country: '', idNumber: '', idType: '', expires: '', dob: '' }; let full = '', addr = '';
   const seen = []; for (const f of Array.isArray(v.fields) ? v.fields.slice(0, 40) : []) { const l = lab(f && f.label), val = clip(f && f.value, 160); if (l && val && !NEVER.test(l)) seen.push({ l, v: val }); }
   for (const { l, v: val } of seen) {
-    if (/^(last|family) ?name|^surname|^lname$|^ln$/.test(l)) g.last = g.last || tidy(val);
+    if (DOB.test(l)) { if (!/place|city|state|country|town/.test(l)) g.dob = g.dob || dobOf(val); }
+    else if (/^(last|family) ?name|^surname|^lname$|^ln$/.test(l)) g.last = g.last || tidy(val);
     else if (/^(first|given) ?name|^fname$|^fn$/.test(l)) g.first = g.first || tidy(val.split(/[\s,]+/)[0]);
     else if (/^(full |customer |holder |cardholder )?name$/.test(l)) full = full || val;
     else if (/e ?mail|phone|signature|restriction|endorse|class|issued|issue|\biss\b|donor|audit|discriminator|\bdd\b|\brev\b/.test(l)) continue;
@@ -148,7 +151,7 @@ export async function run(core, task, aiFn) {
   const c = core.cfg(), out = { ok: true, idRead: false, guest: {}, idType: '', expires: '', notes: [] };
   if (typeof aiFn !== 'function') return failure({ off: true });
   if (task.image) {
-    try { const v = await aiFn('vision', { image: task.image }), g = mapId(v); out.guest = { first: g.first, last: g.last, addr1: g.address1, city: g.city, state: g.state, zip: g.zip, country: g.country, guestId: g.idNumber }; out.idType = g.idType; out.expires = g.expires; out.idRead = !!(g.last || g.idNumber); if (!out.idRead) out.notes.push('The AI could not read the name on the ID. Type the guest\'s details.'); }
+    try { const v = await aiFn('vision', { image: task.image }), g = mapId(v); out.guest = { first: g.first, last: g.last, addr1: g.address1, city: g.city, state: g.state, zip: g.zip, country: g.country, guestId: g.idNumber, dob: g.dob }; out.idType = g.idType; out.expires = g.expires; out.idRead = !!(g.last || g.idNumber); if (!out.idRead) out.notes.push('The AI could not read the name on the ID. Type the guest\'s details.'); }
     catch (e) { return failure(e); }
   }
   let raw = null;
@@ -178,6 +181,7 @@ export function commit(core, a, me, c) {
   const p = { id: 0, arrive: c.bdate, depart: addDays(c.bdate, nights), type, room, adults: intOr(a.adults, 1, 20) || 1, children: intOr(a.children, 0, 20), source: 'Walk-In', rate: typed ? Math.round(Number(a.rate)) : '',
     ok: a.ok, pin: a.pin, mpin: a.mpin, why: a.why };
   for (const [k, n] of [['last', 60], ['first', 60], ['addr1', 100], ['city', 60], ['state', 30], ['zip', 15], ['country', 40], ['phone', 30], ['email', 100], ['guestId', 40]]) p[k] = clip(a[k], n);
+  if (a.dob != null && String(a.dob).trim() !== '') { if (!dobOk(a.dob, c.bdate)) throw err(400, 'Check the date of birth. It must be a real date in the past, not before 1900.'); p.dob = String(a.dob).trim(); }
   const mark = r => { r.ai = { at: now(), by: me.username, mode: a.mode, read: !!a.read, idType: clip(a.idType, 30), idExpires: isDate(a.idExpires) ? a.idExpires : '' }; if (pic) r.aiId = true; r.history.push({ at: now(), by: me.username, what: 'AI Check-in: ' + (a.read ? 'guest details read from an ID photo by the AI and checked by ' + me.username : 'prepared with AI Check-in by ' + me.username) + (a.mode === 'save' ? '. Saved for the desk (not checked in yet)' : '') }); };
   if (a.mode === 'save') {
     const r = core.resSave(p, me, c); mark(r); r.aiReady = true; if (pic) putFile(core, r.id, 'aiid', pic); core.putRes(r);

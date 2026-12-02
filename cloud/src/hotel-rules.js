@@ -68,6 +68,7 @@ export const PAGES = [
   ] },
   { id: 'checkin', group: 'Front Desk Rules', name: 'Check-In Rules', intro: 'What must be done before a guest can be checked in.', fields: [
     multi('steps', 'Required at check-in', [], STEPS, 'Check-in stops until each ticked item is done. A manager can allow it anyway.'),
+    int('minAge', 'Youngest guest who may check in (years)', 21, 0, 99, '0 means no age check. Uses the date of birth on the reservation (read from the ID by AI Check-in, or typed).'),
     sel('lockSystem', 'Door lock system', 'manual', [['manual', 'Keys cut by hand / not connected'], ['salto', 'Salto'], ['onity', 'Onity'], ['dormakaba', 'dormakaba'], ['vingcard', 'VingCard'], ['other', 'Other']], 'Recorded on the registration card. There is no live link to a key machine yet.'),
   ] },
   { id: 'audit', group: 'Night Audit', name: 'Night Audit Rules', intro: 'What the night audit checks and whether it can run by itself.', fields: [
@@ -342,4 +343,8 @@ export const localParts = (tz, ms) => {
   const g = k => f.find(x => x.type === k).value; return { date: g('year') + '-' + g('month') + '-' + g('day'), time: String(+g('hour') % 24).padStart(2, '0') + ':' + g('minute') };
 };
 export const addMin = (t, m) => { const [h, mi] = t.split(':').map(Number), x = h * 60 + mi + m; return String(Math.floor(x / 60) % 24).padStart(2, '0') + ':' + String(x % 60).padStart(2, '0'); };
-export { addDays, isDate, usd, clip, now };
+// Date of birth: a real date from 1900 up to the day before the given day (today / the business date). Returns the date or ''.
+const dobOk = (v, today) => { v = String(v || '').trim(); return isDate(v) && new Date(v + 'T00:00:00Z').toISOString().slice(0, 10) === v && v >= '1900-01-01' && v < (isDate(today) ? today : new Date().toISOString().slice(0, 10)) ? v : ''; };
+// Whole years old on a day (both YYYY-MM-DD). '' when there is no usable date of birth.
+const ageOn = (dob, day) => { if (!isDate(dob) || !isDate(day)) return ''; let a = +day.slice(0, 4) - +dob.slice(0, 4); if (day.slice(5) < dob.slice(5)) a--; return a < 0 ? '' : a; };
+export { addDays, isDate, usd, clip, now, dobOk, ageOn };

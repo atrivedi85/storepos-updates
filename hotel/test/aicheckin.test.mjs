@@ -18,7 +18,7 @@ const IN = ['buffer', 'signed', 'inspect'];
 // a made-up "photo": a few JPEG header bytes and filler. IMG_MARK is a piece of its text form that must never turn up in a log.
 const jpg = (n, fill = 9) => 'data:image/jpeg;base64,' + Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(n, fill)]).toString('base64');
 const IMG = jpg(6000, 0x41), IMG_B64 = IMG.split(',')[1], IMG_MARK = IMG_B64.slice(400, 480);
-// what the stand-in AI PC says. vision = the fields it "read" off a made-up ID (it also "reads" a birth date, which must be thrown away).
+// what the stand-in AI PC says. vision = the fields it "read" off a made-up ID (it also "reads" a birth date, which is now kept, and sex, which must be thrown away).
 const FIELDS = [{ label: 'Last Name', value: 'SAMPLEFIELD' }, { label: 'First Name', value: 'ALEXA' }, { label: 'Address', value: '100 TEST STREET, EXAMPLEVILLE, KY 40000' }, { label: 'DOB', value: '01/02/1990' }, { label: 'Date of Birth', value: '1990-01-02' }, { label: 'Sex', value: 'F' },
   { label: 'DLN', value: 'T123-456-789' }, { label: 'Exp', value: '12/31/2029' }, { label: 'Class', value: 'D' }];
 const script = { vision: () => ({ title: 'Kentucky Driver License', summary: 'A sample driver license', review: '', fields: FIELDS }), text: () => ({ answer: JSON.stringify({ roomType: 'NK', nights: 7, adults: 2, children: 0 }) }) };
@@ -48,13 +48,13 @@ await t('the AI PC is off: a clear message, nothing is made', async () => {
   site.ai = standIn;
 });
 
-await t('read an ID and "king for a week": guest fields, King, 7 nights, the weekly price, a ready room, tax and total; nothing is saved; the birth date is thrown away', async () => {
+await t('read an ID and "king for a week": guest fields, King, 7 nights, the weekly price, a ready room, tax and total; nothing is saved; the birth date is read, sex is thrown away', async () => {
   await okOp('roomCond', { rooms: ['102'], cond: 'D' }); await okOp('roomCond', { rooms: ['107'], cond: 'C' });   // 128 is the first Ready King room
   seen.length = 0; const c0 = counts(), r = await read({ image: IMG, text: 'King for a week' }); assert.equal(r.status, 200, JSON.stringify(r.json)); const j = r.json;
-  assert.equal(j.ok, true); assert.equal(j.idRead, true); assert.deepEqual(j.guest, { first: 'Alexa', last: 'Samplefield', addr1: '100 Test Street', city: 'Exampleville', state: 'KY', zip: '40000', country: 'United States', guestId: 'T123-456-789' });
+  assert.equal(j.ok, true); assert.equal(j.idRead, true); assert.deepEqual(j.guest, { first: 'Alexa', last: 'Samplefield', addr1: '100 Test Street', city: 'Exampleville', state: 'KY', zip: '40000', country: 'United States', guestId: 'T123-456-789', dob: '1990-01-02' });
   assert.equal(j.idType, 'Driver license'); assert.equal(j.expires, '2029-12-31');
-  assert.ok(!/1990|birth|dob|"sex"/i.test(JSON.stringify(j)), 'the date of birth is not in the answer');
-  assert.deepEqual(seen.map(x => x.kind), ['vision', 'text']); assert.equal(seen[0].body.image, IMG_B64); assert.ok(!/1990|birth/i.test(JSON.stringify(seen[1])), 'the text AI never sees the ID'); assert.match(seen[1].body.question, /King for a week/); assert.match(seen[1].body.context, /NK \| King \| sleeps/);
+  assert.ok(!/"sex"|"F"/i.test(JSON.stringify(j)), 'sex is not in the answer'); assert.equal(j.guest.dob, '1990-01-02');
+  assert.deepEqual(seen.map(x => x.kind), ['vision', 'text']); assert.equal(seen[0].body.image, IMG_B64); assert.ok(!/1990|birth/i.test(JSON.stringify(seen[1])), 'the text AI never sees the ID or the date of birth'); assert.match(seen[1].body.question, /King for a week/); assert.match(seen[1].body.context, /NK \| King \| sleeps/);
   const p = j.plan; assert.equal(p.type, 'NK'); assert.equal(p.nights, 7); assert.equal(p.arrive, D); assert.equal(p.depart, addDays(D, 7)); assert.equal(p.adults, 2); assert.equal(p.weekly, true); assert.equal(p.rate, 5000); assert.equal(p.subtotal, 35000);
   assert.equal(p.tax, 7 * (312 + 150 + 50)); assert.equal(p.total, 35000 + 3584); assert.equal(p.room, '128', 'a Ready room before the Clean and Dirty ones'); assert.deepEqual(p.rooms.slice(0, 3).map(x => [x.no, x.cond]), [['128', 'R'], ['131', 'R'], ['134', 'R']]); assert.ok(p.rooms.every(x => x.no !== '102' || x.cond === 'D'));
   assert.equal(p.rooms.at(-1).cond, 'D', 'the dirty room is last'); assert.deepEqual(counts(), c0, 'nothing is saved by reading');
@@ -137,7 +137,7 @@ await t('every look at an ID photo is written down (who, when) on the reservatio
 await t('every AI call is in the log (who, when, what kind) and no picture is in any log, history or setting', async () => {
   const lg = core().rows("SELECT user, line FROM log WHERE line LIKE 'AI Check-in:%'"); assert.ok(lg.some(x => x.user === 'Bea Owner' && /asked the AI PC to read an ID photo and an instruction/.test(x.line))); assert.ok(lg.some(x => x.user === 'Dot Desk')); assert.ok(lg.some(x => /checked in .* room 134/.test(x.line)) && lg.some(x => /saved for the desk .* room 103/.test(x.line)));
   const all = ['log', 'setlog', 'hklog', 'signins', 'chlog', 'kv', 'res', 'audits', 'auditpack'].map(tb => core().rows('SELECT * FROM ' + tb).map(r => JSON.stringify(r)).join('\n')).join('\n');
-  assert.ok(!all.includes(IMG_MARK) && !all.includes(IMG_B64.slice(0, 120)), 'no picture text anywhere but the stored ID photo'); assert.ok(!/1990-01-02|01\/02\/1990/.test(all), 'the birth date was never kept');
+  assert.ok(!all.includes(IMG_MARK) && !all.includes(IMG_B64.slice(0, 120)), 'no picture text anywhere but the stored ID photo'); assert.ok(!/01\/02\/1990/.test(all), 'the raw birth date text was never kept (only the clean date on a reservation that was saved with it)');
   assert.equal(core().rows('SELECT * FROM pcfiles').every(f => f.data === IMG_B64 || f.kind === 'sig'), true);
 });
 
@@ -191,6 +191,66 @@ await t('at most 30 AI readings a minute for one hotel (the website\'s own limit
 
 await t('the setting is on the Privacy and Data page, 0 = keep for ever', async () => {
   const v = await get('/rules', { cookie: owner }); const page = JSON.stringify(v); assert.match(page, /aiIdDays/); assert.match(page, /Delete ID photos from AI Check-in after \(days\)/);
+});
+
+/* ---------- date of birth and the youngest guest who may check in (minAge) ---------- */
+const yrs = (day, n) => String(+day.slice(0, 4) - n) + day.slice(4);   // the same day, n years earlier
+await t('mapId reads the date of birth (any common label, 2-digit years) and still drops sex, height, weight, eyes, hair, donor, veteran, race, organ and plain age', async () => {
+  const f = (label, value) => ({ label, value }), base = [f('Last Name', 'TESTER'), f('First Name', 'TINA')];
+  for (const [label, v, want] of [['Date of Birth', '1990-01-02', '1990-01-02'], ['DOB', '01/02/1990', '1990-01-02'], ['Birth Date', '3/4/1985', '1985-03-04'], ['Born', '12.31.1970', '1970-12-31'], ['DOB', '05/06/90', '1990-05-06'], ['DOB', '05/06/12', '2012-05-06']])
+    assert.equal(AI.mapId({ fields: [...base, f(label, v)] }).dob, want, label + ' ' + v);
+  for (const bad of ['02/30/1990', 'not a date', '1850-01-01', '12/31/2999', '']) assert.equal(AI.mapId({ fields: [...base, f('DOB', bad)] }).dob, '', 'refused: ' + bad);
+  assert.equal(AI.mapId({ fields: [...base, f('Place of Birth', 'LOUISVILLE')] }).dob, '', 'a birth place is not a date');
+  const g = AI.mapId({ fields: [...base, f('DOB', '01/02/1990'), f('Sex', 'F'), f('Height', "5'-06\""), f('Weight', '140 lb'), f('Eyes', 'BRO'), f('Hair', 'BLK'), f('Organ Donor', 'Y'), f('Veteran', 'Y'), f('Race', 'X'), f('Age', '36')] });
+  assert.equal(g.dob, '1990-01-02'); assert.equal(g.last, 'Tester'); assert.ok(!/F|5'|140|BRO|BLK|36/.test(JSON.stringify(g).replace(/Tester|Tina/g, '')), JSON.stringify(g));
+  assert.deepEqual(Object.keys(g).sort(), ['address1', 'city', 'country', 'dob', 'expires', 'first', 'idNumber', 'idType', 'last', 'state', 'zip']);
+});
+
+await t('resSave: dob is stored, changed, cleared; a made-up, future, too-old or non-date value is refused; the reservations CSV backup lists it', async () => {
+  const mk = { last: 'Dobby', first: 'Dee', type: 'NK', arrive: D, depart: addDays(D, 1), adults: 1 };
+  let r = await op('resSave', { ...mk, dob: '1990-02-03' }); assert.equal(r.status, 200, JSON.stringify(r.json)); const id = r.json.id; assert.equal(core().getRes(id).dob, '1990-02-03');
+  await okOp('resSave', { id, last: 'Dobby', type: 'NK' }); assert.equal(core().getRes(id).dob, '1990-02-03', 'not sent = not changed');
+  await okOp('resSave', { id, dob: '1991-04-05' }); assert.equal(core().getRes(id).dob, '1991-04-05');
+  const csv = BK.makeFiles(BK.readAll(core()), {}).find(x => x.name === 'reservations.csv'); assert.ok(csv && /Date of birth/.test(csv.text) && /1991-04-05/.test(csv.text), 'the CSV has a Date of birth column');
+  for (const bad of ['2030-01-01', D, '1899-12-31', '1990-02-30', '02/03/1990', 'abc']) { const x = await op('resSave', { id, dob: bad }); assert.equal(x.status, 400, bad); assert.match(x.json.error, /date of birth/i); }
+  assert.equal(core().getRes(id).dob, '1991-04-05'); await okOp('resSave', { id, dob: '' }); assert.equal(core().getRes(id).dob, ''); assert.equal((await op('resSave', { ...mk, last: 'Nodob' })).status, 200);
+  assert.equal((await op('resSave', { ...mk, last: 'Baddob', dob: '3000-01-01' })).status, 400);
+});
+
+const freeRoom = async () => (await get('/ai/plan?' + new URLSearchParams({ type: 'NK', nights: 1, adults: 1 }), { cookie: owner })).plan.rooms.filter(r => r.cond === 'R').pop().no;
+const mkRes = async (last, dob, room) => (await okOp('resSave', { last, first: 'Test', type: 'NK', room, arrive: D, depart: addDays(D, 1), adults: 1, dob, phone: '502-555-0101', email: 'x@y.example', vehicle: 'ABC123', guestId: 'ID-' + last, payType: 'Cash' })).id;
+await t('check-in of a guest under the minimum age asks a manager: desk needs a manager PIN, manager/owner can allow it; just old enough, no date of birth, or minAge 0 = no question', async () => {
+  await okOp('pinSet', { pin: '4321' }, { cookie: gm }); const set = v => okOp('rulesSave', { page: 'checkin', values: { minAge: v, steps: [] } });
+  assert.equal(core().cfg().rules.checkin.minAge, 21, 'the default is 21'); await set(21); const room = await freeRoom(), over = (extra, who) => op('checkIn', { room, ok: IN, ...extra }, who ? { cookie: who } : {});
+  const A19 = await mkRes('Teen', yrs(D, 19), room), body = x => ({ id: A19, ...x });
+  let r = await op('checkIn', body({ ok: IN })); assert.equal(r.status, 409, JSON.stringify(r.json)); assert.equal(r.json.need.key, 'underAge'); assert.equal(r.json.need.mgr, true); assert.equal(r.json.error, 'This guest is 19. The youngest guest who may check in is 21. A manager can allow it.'); assert.equal(core().getRes(A19).status, 'reserved');
+  r = await op('checkIn', body({ ok: [...IN, 'underAge'] }), { cookie: desk }); assert.equal(r.status, 403, 'the desk cannot allow it alone'); assert.equal(r.json.need.pin, true);
+  r = await op('checkIn', body({ ok: [...IN, 'underAge'], mpin: '0000' }), { cookie: desk }); assert.equal(r.status, 403, 'a wrong PIN');
+  r = await op('checkIn', body({ ok: [...IN, 'underAge'], mpin: '4321' }), { cookie: desk }); assert.equal(r.status, 200, JSON.stringify(r.json)); assert.equal(core().getRes(A19).status, 'inhouse');
+  // a manager (or the owner) may allow it without a PIN
+  const room2 = (await get('/ai/plan?' + new URLSearchParams({ type: 'NK', nights: 1, adults: 1 }), { cookie: owner })).plan.rooms.filter(x => x.cond === 'R' && x.no !== room).pop().no, B20 = await mkRes('Almost', yrs(addDays(D, 1), 21), room2);   // turns 21 tomorrow = still 20 today
+  r = await op('checkIn', { id: B20, ok: IN }); assert.equal(r.status, 409); assert.match(r.json.error, /This guest is 20\./);
+  r = await op('checkIn', { id: B20, ok: [...IN, 'underAge'], why: 'ok' }, { cookie: gm }); assert.equal(r.status, 200, JSON.stringify(r.json));
+  // exactly 21 today: no question; no date of birth: no question; minAge 0: no question
+  const room3 = (await get('/ai/plan?' + new URLSearchParams({ type: 'NK', nights: 1, adults: 1 }), { cookie: owner })).plan.rooms.filter(x => x.cond === 'R' && ![room, room2].includes(x.no)).pop().no;
+  const C21 = await mkRes('Exact', yrs(D, 21), room3); assert.equal((await op('checkIn', { id: C21, ok: IN })).status, 200, '21 today is old enough');
+  const rooms = (await get('/ai/plan?' + new URLSearchParams({ type: 'NK', nights: 1, adults: 1 }), { cookie: owner })).plan.rooms.filter(x => x.cond === 'R').map(x => x.no);
+  const E = await mkRes('Nodob', '', rooms.pop()); assert.equal((await op('checkIn', { id: E, ok: IN })).status, 200, 'no date of birth = no check');
+  await set(0); const F0 = await mkRes('Zerocheck', yrs(D, 5), rooms.pop()); assert.equal((await op('checkIn', { id: F0, ok: IN })).status, 200, 'minAge 0 = no check');
+  await set(18); const G = await mkRes('Eighteen', yrs(D, 19), rooms.pop()); assert.equal((await op('checkIn', { id: G, ok: IN })).status, 200, '19 is fine when the youngest is 18');
+  assert.equal((await op('rulesSave', { page: 'checkin', values: { minAge: 100 } })).status, 400); await set(21);
+  assert.ok(core().getRes(A19).history.some(h => /Checked in/.test(h.what)));
+});
+
+await t('AI Check-in keeps the date of birth: saved for the desk, checked in now, a bad date is refused, an under-age guest stops "Check in now" and leaves nothing behind', async () => {
+  const room = await freeRoom(); let r = await okOp('aiCheckIn', { mode: 'save', last: 'Keeper', first: 'Kay', type: 'NK', room, nights: 1, adults: 1, dob: '1990-01-02', read: true }); assert.equal(core().getRes(r.id).dob, '1990-01-02');
+  assert.equal((await op('aiCheckIn', { mode: 'save', last: 'Badd', type: 'NK', room, nights: 1, dob: '2999-01-01' })).status, 400); assert.equal((await op('aiCheckIn', { mode: 'save', last: 'Badd', type: 'NK', room, nights: 1, dob: 'junk' })).status, 400);
+  r = await okOp('aiCheckIn', { mode: 'save', last: 'Nodob', type: 'NK', room: await freeRoom(), nights: 1 }); assert.equal(core().getRes(r.id).dob || '', '');
+  const kid = { mode: 'now', last: 'Young', first: 'Yan', type: 'NK', room: await freeRoom(), nights: 1, adults: 1, dob: yrs(D, 18), ok: IN, idImage: IMG }, c0 = counts(), conf0 = core().cfg().nextConf;
+  r = await op('aiCheckIn', kid); assert.equal(r.status, 409, JSON.stringify(r.json)); assert.equal(r.json.need.key, 'underAge'); assert.match(r.json.error, /This guest is 18\. The youngest guest who may check in is 21/);
+  assert.deepEqual(counts(), { res: c0.res, files: c0.files }, 'nothing left behind'); assert.equal(core().cfg().nextConf, conf0);
+  r = await op('aiCheckIn', { ...kid, ok: [...IN, 'underAge'] }, { cookie: desk }); assert.equal(r.status, 403, 'the desk needs the manager PIN');
+  r = await okOp('aiCheckIn', { ...kid, ok: [...IN, 'underAge'], mpin: '4321' }, { cookie: desk }); const x = core().getRes(r.id); assert.equal(x.status, 'inhouse'); assert.equal(x.dob, yrs(D, 18));
 });
 
 export const count = n; console.log('\naicheckin: ' + n + ' passed');

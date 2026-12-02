@@ -45,7 +45,11 @@ await step('walk-in: four Guest Search boxes, FIND GUEST, pick fills the Guest s
   await p.click('[data-act=guestFind]'); await p.waitForSelector('#gs_res:has-text("Type a name, phone or e-mail")');
   await p.fill('#gs_last', 'rive'); await p.press('#gs_last', 'Enter'); await p.waitForSelector('#gs_res .gsrow:has-text("Rivera")'); await p.click('#gs_res .gsrow:has-text("Rivera")');
   await wiz(p, { type: 'NK', room: '102', step3: true }); if (await p.inputValue('#r_last') !== 'Rivera') throw new Error('guest not filled: ' + await p.inputValue('#r_last')); });
-await step('walk-in (wizard)', async () => { await go(p, '[data-act=walkIn]'); await p.waitForSelector('#r_arrive:disabled'); await wiz(p, { type: 'NK', room: '102', guest: { last: 'Okafor' }, final: false }); if (!/CHECK IN NOW/.test(await p.textContent('[data-act=saveRes]'))) throw new Error('walk-in final button'); await p.click('[data-act=saveRes]'); await p.waitForSelector('#toast:has-text("Confirmation")'); });
+await step('walk-in (wizard)', async () => { await go(p, '[data-act=walkIn]'); await p.waitForSelector('#r_arrive:disabled'); await wiz(p, { type: 'NK', room: '102', guest: { last: 'Okafor', dob: String(new Date().getFullYear() - 30) + '-01-01' }, step3: true });
+  await p.waitForSelector('#r_dobNote:has-text("(")'); if (await p.isVisible('#r_dobNote .dobbad')) throw new Error('a 30 year old is marked under age');
+  await p.fill('#r_dob', String(new Date().getFullYear() - 18) + '-01-01'); await p.waitForSelector('#r_dobNote .dobbad:has-text("Under 21")');
+  await p.fill('#r_dob', String(new Date().getFullYear() - 30) + '-01-01'); await p.click('[data-act=wizNext]'); await p.waitForSelector('[data-act=saveRes]');
+  if (!/CHECK IN NOW/.test(await p.textContent('[data-act=saveRes]'))) throw new Error('walk-in final button'); await p.click('[data-act=saveRes]'); await p.waitForSelector('#toast:has-text("Confirmation")'); });
 await step('arrivals: ▶ moves the date, UPDATE returns to the business date, Guest Name sorts descending', async () => {
   const bd = await p.evaluate(() => B()), nx = await p.evaluate(d => addDays(d, 1), bd);
   const dmdy = d => new Date(d + 'T00:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', month: 'long', day: 'numeric', year: 'numeric' });
@@ -531,7 +535,9 @@ await step('AI Check-in (stand-in AI): photo + "King for a week" -> card (read b
   await p.fill('#aiText', 'King for a week'); await p.click('#aiGo'); await p.waitForSelector('.aiban:has-text("Read by AI")');
   if (await p.inputValue('#ai_last') !== 'Samplefield' || await p.inputValue('#ai_first') !== 'Alexa' || await p.inputValue('#ai_guestId') !== 'T123-456-789') throw new Error('guest fields not filled');
   await p.waitForSelector('#aiTot .aigrand'); if (await p.inputValue('#ai_nights') !== '7' || await p.inputValue('#ai_type') !== 'NK') throw new Error('stay not filled'); if (!(await p.textContent('#aiTot')).includes('Total')) throw new Error('no total');
-  if ((await p.textContent('body')).match(/1990/)) throw new Error('the birth date is on screen');
+  if (await p.inputValue('#ai_dob') !== '1990-01-02') throw new Error('the date of birth box is not filled from the ID'); await p.waitForSelector('#aiDobNote:has-text("(")');
+  if (await p.isVisible('#aiDobNote .dobbad')) throw new Error('a guest over the youngest age is marked under age');
+  await p.fill('#ai_dob', String(new Date().getFullYear() - 18) + '-01-01'); await p.waitForSelector('#aiDobNote .dobbad:has-text("Under 21")'); await p.fill('#ai_dob', '1990-01-02');
   await p.fill('#ai_nights', '3'); await p.waitForSelector('#aiTot:has-text("3 night")'); await p.fill('#ai_nights', '7'); await p.waitForSelector('#aiTot:has-text("7 night")');
   if (SHOT) { await p.setViewportSize({ width: 390, height: 844 }); await p.screenshot({ path: SHOT, fullPage: false }); await p.setViewportSize({ width: 1400, height: 900 }); }
   await p.click('[data-aa=commit][data-mode=save]'); await p.waitForSelector('#toast:has-text("Saved for the desk")'); await p.waitForSelector('#aiBox', { state: 'detached' });

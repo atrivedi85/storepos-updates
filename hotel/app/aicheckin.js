@@ -59,7 +59,7 @@ async function aiRead() {
     const j = await api('/ai/read', { image: AIX.img || undefined, text: AIX.text.trim() });
     if (!j.ok) { AIX.busy = false; $('#aiBody').innerHTML = aiStep1(j.error, !!j.offline); return; }
     AIX.read = j; const g = j.guest || {};
-    AIX.f = { last: g.last || '', first: g.first || '', addr1: g.addr1 || '', city: g.city || '', state: g.state || '', zip: g.zip || '', country: g.country || '', guestId: g.guestId || '', phone: '', email: '',
+    AIX.f = { last: g.last || '', first: g.first || '', addr1: g.addr1 || '', city: g.city || '', state: g.state || '', zip: g.zip || '', country: g.country || '', guestId: g.guestId || '', dob: g.dob || '', phone: '', email: '',
       type: j.plan ? j.plan.type : '', room: j.plan ? j.plan.room : '', nights: j.plan ? j.plan.nights : (j.intent && j.intent.nights) || 1, adults: j.plan ? j.plan.adults : (j.intent && j.intent.adults) || 1, children: j.plan ? j.plan.children : (j.intent && j.intent.children) || 0, rate: '' };
     AIX.plan = j.plan; AIX.busy = false; $('#aiBody').innerHTML = aiCard();
   } catch (e) { AIX.busy = false; $('#aiBody').innerHTML = aiStep1(e.message, false); }
@@ -73,8 +73,9 @@ function aiCard() {
   ${read ? '<div class="aiban">Read by AI — please check each box against the ID.</div>' : ''}
   ${AIX.img ? `<img class="aithumb" src="${AIX.img}" alt="The ID photo">` : ''}
   <div class="sec">Guest${read ? ' <span class="badge a">read by AI</span>' : ''}</div><div class="grid">${aiField('last', 'Last name *', 'c6', 'maxlength="60"')}${aiField('first', 'First name', 'c6', 'maxlength="60"')}${aiField('addr1', 'Address', 'c8', 'maxlength="100"')}
-    ${aiField('city', 'City', 'c6', 'maxlength="60"')}${aiField('state', 'State', 'c3', 'maxlength="30"')}${aiField('zip', 'Postal code', 'c3', 'maxlength="15"')}${aiField('guestId', 'ID / license number', 'c6', 'maxlength="40"')}${aiField('phone', 'Phone', 'c6', 'maxlength="30" inputmode="tel"')}</div>
-  ${j.idType || j.expires ? `<p class="hint">${esc(j.idType || 'ID')}${j.expires ? ', expires ' + esc(dshort(j.expires)) : ''}. The date of birth is never kept.</p>` : ''}
+    ${aiField('city', 'City', 'c6', 'maxlength="60"')}${aiField('state', 'State', 'c3', 'maxlength="30"')}${aiField('zip', 'Postal code', 'c3', 'maxlength="15"')}${aiField('guestId', 'ID / license number', 'c6', 'maxlength="40"')}${aiField('phone', 'Phone', 'c6', 'maxlength="30" inputmode="tel"')}
+    <label class="c6">Date of birth <span id="aiDobNote">${dobNote(f.dob)}</span><input id="ai_dob" type="date" min="1900-01-01" max="${esc(addDays(B(), -1))}" value="${esc(f.dob)}"></label></div>
+  ${j.idType || j.expires ? `<p class="hint">${esc(j.idType || 'ID')}${j.expires ? ', expires ' + esc(dshort(j.expires)) : ''}. The date of birth is kept on the reservation so the desk can check the guest's age.</p>` : ''}
   <div class="sec">Stay · from today, ${esc(dshort(j.bdate || B()))}</div><div class="grid">
     <label class="c12">Room type<select id="ai_type">${f.type ? '' : '<option value="">Pick a room type</option>'}${types.map(t => `<option value="${esc(t.code)}" ${t.code === f.type ? 'selected' : ''}>${esc(t.code)} · ${esc(t.name)}</option>`).join('')}</select></label>
     <label class="c6">Room<select id="ai_room"></select></label><label class="c3">Nights<input id="ai_nights" type="number" min="1" max="365" value="${esc(f.nights)}"></label><label class="c3">Adults<input id="ai_adults" type="number" min="1" max="20" value="${esc(f.adults)}"></label>
@@ -99,7 +100,7 @@ function aiPaintPlan() {
   }, 0);
 }
 function aiGather() {   // what is in the boxes now
-  const f = AIX.f; for (const k of ['last', 'first', 'addr1', 'city', 'state', 'zip', 'guestId', 'phone']) { const e = $('#ai_' + k); if (e) f[k] = e.value.trim(); }
+  const f = AIX.f; for (const k of ['last', 'first', 'addr1', 'city', 'state', 'zip', 'guestId', 'dob', 'phone']) { const e = $('#ai_' + k); if (e) f[k] = e.value.trim(); }
   f.type = ($('#ai_type') || {}).value || ''; f.room = ($('#ai_room') || {}).value || f.room; f.nights = Math.round(Number(($('#ai_nights') || {}).value)) || 0; f.adults = Math.round(Number(($('#ai_adults') || {}).value)) || 1; f.children = Math.round(Number(($('#ai_children') || {}).value)) || 0; f.rate = ($('#ai_rate') || {}).value.trim();
 }
 function aiReplan(now) {
@@ -118,7 +119,7 @@ async function aiCommit(mode) {
   const rm = (p.rooms || []).find(r => r.no === f.room); let dirtyOk = false;
   if (mode === 'now' && rm && rm.cond === 'D') { if (!confirm('Room ' + f.room + ' is dirty. Check in anyway?')) return; dirtyOk = true; }
   if (mode === 'now' && !confirm('Check in ' + (f.first + ' ' + f.last).trim() + ' to room ' + f.room + ' now, for ' + f.nights + (f.nights === 1 ? ' night' : ' nights') + ' (total ' + money(p.total) + ')?')) return;
-  const a = { mode, last: f.last, first: f.first, addr1: f.addr1, city: f.city, state: f.state, zip: f.zip, country: f.country, guestId: f.guestId, phone: f.phone, type: f.type, room: f.room, nights: f.nights, adults: f.adults, children: f.children,
+  const a = { mode, last: f.last, first: f.first, addr1: f.addr1, city: f.city, state: f.state, zip: f.zip, country: f.country, guestId: f.guestId, dob: f.dob, phone: f.phone, type: f.type, room: f.room, nights: f.nights, adults: f.adults, children: f.children,
     rate: f.rate !== '' && Number.isFinite(toCents(f.rate)) ? toCents(f.rate) : null, idImage: AIX.img || undefined, idType: AIX.read.idType, idExpires: AIX.read.expires, read: !!AIX.read.idRead, dirtyOk };
   for (const b of document.querySelectorAll('#aiBox .aifoot .btn')) b.disabled = true;
   try {
@@ -140,7 +141,7 @@ document.addEventListener('change', e => {
   if (t.id === 'ai_type') { AIX.f.room = ''; }
   if (/^ai_(type|room|nights|adults|children|rate)$/.test(t.id)) aiReplan(true);
 });
-document.addEventListener('input', e => { const t = e.target; if (t && t.id && /^ai_(nights|adults|children|rate)$/.test(t.id) && t.closest && t.closest('#aiBox')) aiReplan(false); });
+document.addEventListener('input', e => { const t = e.target; if (t && t.id === 'ai_dob') { const n = $('#aiDobNote'); if (n) n.innerHTML = dobNote(t.value); } if (t && t.id && /^ai_(nights|adults|children|rate)$/.test(t.id) && t.closest && t.closest('#aiBox')) aiReplan(false); });
 document.addEventListener('click', e => {
   const el = e.target.closest && e.target.closest('[data-aa]'); if (!el) return; e.preventDefault(); const a = el.dataset.aa;
   if (a === 'open') return aiOpen();
