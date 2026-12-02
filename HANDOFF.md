@@ -28,6 +28,7 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 - Ledger Desk's Frappe Books-inspired workspace adds quick search, phone tabs, dashboard periods, Trial Balance, and General Ledger.
 - Sales and purchases: customers, suppliers, items, quotes, cash-basis invoices, supplier bills, discount and print options, and partial payment links.
   Store POS opens stores accessible to the current account. Store sales and stock are still handled there, and no sales or inventory data is posted automatically.
+- Invite email setup is available from the invite form, and **Retry email** reuses the same link after a sending error.
 - Manual journals (balanced multi-line, optional store, dated reversals): live since 2026-11-29.
 - The November 30 release adds **Delete company** under Company & Backup for saved companies. Only their owners can confirm deletion.
 - Remaining Frappe Books work includes returns and credits, invoice taxes, multicurrency, stock reports and synchronization, price lists, loyalty, custom templates and numbering, and regional options.
@@ -57,6 +58,8 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 ---
 
 ## Log (newest first)
+
+- **2026-12-01 · Codex** · The owner approved deploying the Ledger Desk invite email fix. Chrome with a simulated mail server and all 13 account tests passed. Live delivery still needs to be checked with the owner's sender.
 
 - **2026-12-01 · Codex** · Combined the owner-approved PdfStudio password recovery and right-click image branches for 1.2.4. Tested recovery, clipboard editing, and zoom in the combined build. Editing images already embedded in the source PDF and OCR remain open.
 

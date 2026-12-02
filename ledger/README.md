@@ -12,6 +12,10 @@ Free bookkeeping for our customers and friends, at **https://trivedipos.com/book
 Books are locked in each person's browser; the server only stores locked files.
 The AI runs on the owner's own AI PC ("Ledger Desk AI", still to be built), which connects out to the website.
 
+## Emailing invite links
+
+Open **Logins → Invite someone** and enter their email address. If email is not set up, choose **Set up invite email**. Ledger Desk sends a test message and keeps your invite details. Once the sender is connected, choose **Send invite**. If sending fails, **Retry email** uses the same invite link. You can also copy the link.
+
 ## Deleting a company
 
 Open a saved company you own and choose **Company & Backup → Delete company**. Save a backup first if you may need the books again. Confirming deletes the saved books and removes the company for everyone it was shared with. Ledger Desk opens another company you can access, or starts with an empty workspace if none remain.
