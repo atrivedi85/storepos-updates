@@ -81,6 +81,12 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 
 ## Log (newest first)
 
+### 2026-12-02 (Claude) Hotel Desk: computer webcam for ID photos + Ask Hotel Desk made obvious on PC — NOT released, on branch `hotel-webcam`
+- On a computer (Chrome/Edge, mouse, not the Android app, not phone screens) AI Check-in and the reservation "ID photo" box show "Use this computer's camera": live preview, camera picker (choice remembered), Take photo / Retake / Use this photo / Cancel. The frame goes through `aiShrink` (data: JPEG) like a file. "or choose a picture" stays. Code: `hotel/app/aicheckin.js` (`wc*`).
+- Ask Hotel Desk: first item in the Run menu, a "Ask Hotel Desk" button next to AI Check-in on Home, and a bigger round button that always says "Ask Hotel Desk". All `?v=` are 20261202p.
+- No Permissions-Policy header exists in the cloud code, so nothing needed there. Tests: api 291 passed, ui 65 steps ok (UI test now starts Chrome with a fake camera).
+- NOT finished: not merged, not deployed; not tried with a real webcam yet. Branch is based on main (hotel-ai-checkin / hotel-id-photo must already be in main for this to make sense).
+
 ### 2026-12-02 (Claude) PdfStudio 1.2.8: new Date tool (text box with today's date, six formats) — NOT released, on branch `pdfstudio-date`
 - A user asked for it. Toolbar "Date" button next to Text box; click the page to drop an editable text box with today's date; a format list (12/02/2026, 12/2/26, December 2nd, 2026, 2026-12-02, 02/12/2026, Dec 2, 2026) remembers the last choice. Test `pdfstudio/scripts/t-date-stamp.js` passes (43 checks, web build). Details in `pdfstudio/HANDOFF.md`.
 - NOT finished: not merged to `main` (merging publishes web + Android; Windows needs "pdfstudio-publish"). Not tried in real Electron or on Android.

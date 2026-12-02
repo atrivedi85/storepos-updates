@@ -707,7 +707,7 @@ main.ios .setcol a[data-tab=backup]::before{content:"\1F4BE";background:#34aadc}
 @media (max-width:700px){.aifoot{flex-direction:column-reverse}.aifoot .btn{width:100%}.aibox .grid label.c12{grid-column:span 12}.aibox .grid input,.aibox .grid select{font-size:16px}}
 
 /* Ask Hotel Desk (assistant.js) */
-.asfab{position:fixed;right:16px;bottom:16px;z-index:40;border:0;border-radius:28px;min-height:52px;padding:0 18px;background:#007aff;color:#fff;font-size:17px;font-weight:700;box-shadow:0 4px 14px rgba(0,0,0,.3);cursor:pointer;display:flex;align-items:center;gap:6px}.asfab span{font-size:16px}
+.asfab{position:fixed;right:20px;bottom:20px;z-index:40;border:0;border-radius:34px;min-height:64px;padding:0 26px;background:#007aff;color:#fff;font-size:24px;font-weight:700;box-shadow:0 6px 20px rgba(0,0,0,.35);cursor:pointer;display:flex;align-items:center;gap:10px}.asfab span{font-size:19px;display:inline}
 .aslog{max-height:55vh;overflow:auto;margin:0 0 10px}.asq{background:#007aff;color:#fff;border-radius:16px 16px 4px 16px;padding:8px 12px;margin:8px 0 6px 18%;word-wrap:break-word}.asa{background:#f2f2f7;border-radius:16px 16px 16px 4px;padding:8px 12px;margin:0 6% 8px 0}
 .assum{font-weight:700}.asbad{color:#b3261e}.aslist{display:flex;flex-direction:column;gap:6px;margin:8px 0}.asstay{text-align:left;border:1px solid #c6c6c8;background:#fff;border-radius:10px;padding:8px 10px;font-size:14px;cursor:pointer;min-height:44px}.asstay span{color:#6d6d72}
 .asex{display:flex;flex-direction:column;gap:6px}.asx{text-align:left;border:1px solid #c6c6c8;background:#fff;border-radius:18px;padding:8px 14px;font-size:15px;cursor:pointer;min-height:40px}.asform{display:flex;gap:8px}.asform input{flex:1;font-size:16px;min-height:44px;padding:0 12px}.asform .btn{min-height:44px}
@@ -735,3 +735,8 @@ body.phone .asfab{display:none!important}
 .phempty{padding:26px 10px;text-align:center;color:var(--mut)}
 .phfind{display:flex;gap:8px;margin-bottom:12px}.phfind input{flex:1;min-height:48px}.phfind .btn{min-height:48px}
 .phmenu{display:flex;flex-direction:column;gap:10px;margin-top:10px}.phmenu .btn{min-height:50px;font-size:16px}
+
+.wcbtn{cursor:pointer}.wcmbox{width:min(760px,100%)}.wcstage{position:relative;background:#000;border-radius:10px;overflow:hidden;aspect-ratio:16/9;display:flex;align-items:center;justify-content:center}.wcstage video,.wcstage img{width:100%;height:100%;object-fit:contain;display:block}.wcstage [hidden]{display:none}
+.wcguide{position:absolute;left:50%;top:50%;width:62%;aspect-ratio:1.586;transform:translate(-50%,-50%);border:3px dashed rgba(255,255,255,.9);border-radius:14px;box-shadow:0 0 0 9999px rgba(0,0,0,.25);pointer-events:none}.wcstage img:not([hidden])~.wcguide{display:none}
+.wcpick{display:flex;gap:8px;align-items:center;margin:8px 0}.wcpick select{flex:1;min-width:0}.wcpick[hidden]{display:none}
+.wcmbox [hidden]{display:none!important}

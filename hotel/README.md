@@ -642,3 +642,9 @@ A round blue **Ask** button on every screen (not on the sign-in page, not for ho
 node --no-warnings hotel/test/api.test.mjs "$PWD"
 OWNER=1 node --no-warnings hotel/test/server.mjs "$PWD" 8791 &   (another port: PORT=8795 on both commands)   then   node hotel/test/ui.test.mjs
 ```
+
+## Computer camera and Ask on PC (Dec 2, 2026; branch `hotel-webcam`, NOT released)
+
+- **Webcam**: `wcOk()` in `app/aicheckin.js` is true on a computer (getUserMedia exists, `pointer:fine`, not the Android app, not Phone screens). Then AI Check-in and the ID photo box show "Use this computer's camera" (`data-aa="wcam"`, `data-for="ai|idp"`). The window `#wcBox` shows a live `<video>` with a dashed card guide, a camera picker when there is more than one camera (saved in `localStorage` key `hotelWebcam`), Take photo / Retake / Use this photo / Cancel. The captured frame is a data: URL that goes through `aiShrink()` (the CSP blocks blob:), then `aiPick` or `idpPick` as for a file. Camera tracks are always stopped on close, Esc and by a 1-second watchdog. Errors are in plain words (`wcMsg`). The phone/Android keep the `capture` input. There is no Permissions-Policy header in the cloud code, so camera is allowed on /hotel.
+- **Ask on PC**: Run menu first item "Ask Hotel Desk", a button beside AI Check-in on Home (`#asHomeBtn`), and the round button is bigger and always says "Ask Hotel Desk".
+- `ui.test.mjs` starts Chrome with `--use-fake-ui-for-media-stream --use-fake-device-for-media-stream`; env `WCSHOT` / `ASKHOMESHOT` save screenshots.

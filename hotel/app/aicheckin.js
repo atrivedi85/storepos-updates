@@ -12,7 +12,7 @@ const aiClose = () => { const b = aiBox(); if (b) b.remove(); clearTimeout(AIX.t
 function aiHomeBar() {
   if (!aiOn()) return '';
   const ready = S.res.filter(r => r.aiReady && r.status === 'reserved');
-  return `<div class="aibar"><button type="button" class="btn blue aibig" data-aa="open">📷 AI Check-in</button>` + (ready.length ? `<div class="airdy"><b>Ready at desk (AI):</b> ${ready.map(r => `<a href="#" data-act="openRes" data-id="${r.id}">${esc(gname(r))}${r.room ? ' · ' + esc(r.room) : ''}</a>`).join(' ')}</div>` : '') + '</div>';
+  return `<div class="aibar"><button type="button" class="btn blue aibig" data-aa="open">📷 AI Check-in</button>${typeof asOn === 'function' && asOn() ? '<button type="button" class="btn blue aibig" data-as="open" id="asHomeBtn">💬 Ask Hotel Desk</button>' : ''}` + (ready.length ? `<div class="airdy"><b>Ready at desk (AI):</b> ${ready.map(r => `<a href="#" data-act="openRes" data-id="${r.id}">${esc(gname(r))}${r.room ? ' · ' + esc(r.room) : ''}</a>`).join(' ')}</div>` : '') + '</div>';
 }
 const aiResActs = r => r && r.id && r.aiId && aiOn() ? '<a href="#" data-aa="idView" data-id="' + r.id + '">ID on file</a>' : '';
 const aiHistLink = h => h && h.idRes && aiOn() ? ` <span class="idprep">ID on file${h.idOn ? ' from ' + esc(dshort(h.idOn)) : ''} — <a href="#" data-aa="idView" data-id="${h.idRes}">View</a></span>` : '';
@@ -26,7 +26,7 @@ const idBadge = r => r && r.aiId && aiOn() ? ' <span class="badge s idb" title="
 const idpBox = r => {
   if (!aiOn() || !r || (r.id && ['cancelled', 'noshow'].includes(r.status))) return '';
   const pend = !r.id && ED && ED.idPending, has = !!(r.id && r.aiId), canDel = !!(S.me.master || ['owner', 'manager'].includes(S.me.role));
-  const pick = (t, first) => `<label class="btn sm idpbtn">${t}<input id="idpFile" type="file" accept="image/*" capture="environment" hidden></label><label class="aigal">or choose a picture<input id="idpFile2" type="file" accept="image/*" hidden></label>`;
+  const pick = (t, first) => `${wcBtn('idp', 'sm')}<label class="btn sm idpbtn">${t}<input id="idpFile" type="file" accept="image/*" capture="environment" hidden></label><label class="aigal">or choose a picture<input id="idpFile2" type="file" accept="image/*" hidden></label>`;
   const body = has ? `<p class="hint idpok">An ID photo is on file for this stay.</p><div class="idprow"><button type="button" class="btn sm blue" data-aa="idView" data-id="${r.id}">View ID photo</button>${pick('Replace')}${canDel ? `<button type="button" class="btn sm red" data-aa="idpRemove" data-id="${r.id}">Remove</button>` : ''}</div>`
     : pend ? `<img class="aithumb" src="${ED.idPending}" alt="The ID photo you took"><p class="hint idpok">It is saved when you save the reservation.</p><div class="idprow">${pick('Replace')}<button type="button" class="btn sm" data-aa="idpDrop">Remove</button></div>`
     : `<div class="idprow">${pick('Take / add ID photo')}</div>`;
@@ -48,7 +48,7 @@ document.addEventListener('change', e => { const t = e.target; if (t && t.id && 
 /* ---------- the picture: small enough to send (about 1600 px on the long side, JPEG) ---------- */
 async function aiShrink(file) {
   // read the file as a data: address (the page's security rule allows data: pictures, not blob: ones)
-  const url = await new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(String(f.result)); f.onerror = () => no(new Error('That picture could not be opened. Take it again or choose another one.')); f.readAsDataURL(file); });
+  const url = typeof file === 'string' ? file : await new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(String(f.result)); f.onerror = () => no(new Error('That picture could not be opened. Take it again or choose another one.')); f.readAsDataURL(file); });
   try {
     const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('That picture could not be opened. Take it again or choose another one.')); i.src = url; });
     let side = 1600, q = 0.8;
@@ -62,13 +62,73 @@ async function aiShrink(file) {
   } finally { /* nothing to release */ }
 }
 
+
+/* ---------- the computer's own camera (Chrome / Edge on a PC or Mac) ---------- */
+// The phone and the Android app keep the old way (the camera input). On a computer with a camera this opens a live picture;
+// the frame goes through aiShrink() exactly like a file, so AI Check-in and the ID photo box carry on as before.
+const WC = { stream: null, shot: '', target: 'ai', seq: 0 };
+const wcOk = () => { try { return !window.HotelAndroid && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) && !!(window.matchMedia && matchMedia('(pointer:fine)').matches) && !(typeof phOn === 'function' && phOn()); } catch (e) { return false; } };
+const wcBtn = (target, cls) => wcOk() ? `<button type="button" class="btn ${cls || ''} wcbtn" data-aa="wcam" data-for="${target}">🎥 Use this computer's camera</button>` : '';
+const wcStop = () => { WC.seq++; const s = WC.stream; WC.stream = null; if (s) { try { s.getTracks().forEach(t => t.stop()); } catch (e) { /* already stopped */ } } const v = $('#wcVid'); if (v) { try { v.srcObject = null; } catch (e) { /* nothing */ } } };
+const wcClose = () => { wcStop(); const b = $('#wcBox'); if (b) b.remove(); };
+const wcErr = m => { const e = $('#wcErr'); if (e) e.textContent = m || ''; };
+const wcSaved = () => { try { return localStorage.getItem('hotelWebcam') || ''; } catch (e) { return ''; } };
+const wcSave = id => { try { localStorage.setItem('hotelWebcam', id); } catch (e) { /* private window: fine */ } };
+function wcMsg(e) {
+  const n = e && e.name;
+  if (n === 'NotAllowedError' || n === 'SecurityError' || n === 'PermissionDeniedError') return 'Chrome blocked the camera. Click the camera icon in the address bar and choose Allow.';
+  if (n === 'NotFoundError' || n === 'DevicesNotFoundError' || n === 'OverconstrainedError') return 'No camera was found on this computer. Plug one in, or choose a picture instead.';
+  if (n === 'NotReadableError' || n === 'TrackStartError' || n === 'AbortError') return 'The camera is busy. Close any other program or tab that is using it, then try again.';
+  return 'The camera could not be started. Choose a picture instead.';
+}
+function wcOpen(target) {
+  if (!wcOk() || $('#wcBox')) return; WC.target = target === 'idp' ? 'idp' : 'ai'; WC.shot = '';
+  $('#modal').insertAdjacentHTML('beforeend', `<div class="mback" id="wcBox"><div class="mbox aibox wcmbox"><div class="mtitle thin">Computer camera</div><div class="xbody">
+    <div class="wcstage"><video id="wcVid" autoplay playsinline muted></video><img id="wcImg" alt="The photo just taken" hidden><div class="wcguide" aria-hidden="true"></div></div>
+    <label class="wcpick" id="wcPickRow" hidden>Camera <select id="wcSel" aria-label="Which camera"></select></label>
+    <p class="hint">Hold the ID flat inside the dashed card and keep it still, then press Take photo.</p>
+    <div class="err" id="wcErr" role="alert"></div>
+    <div class="mfoot"><button type="button" class="btn" data-aa="wcCancel">Cancel</button><button type="button" class="btn" data-aa="wcRetake" id="wcRetake" hidden>Retake</button><button type="button" class="btn green" data-aa="wcUse" id="wcUse" hidden>Use this photo</button><button type="button" class="btn blue" data-aa="wcShot" id="wcShot" disabled>Take photo</button></div></div></div></div>`);
+  run(() => wcStart());
+}
+async function wcStart(deviceId) {
+  wcStop(); const my = WC.seq; wcErr(''); const shot = $('#wcShot'); if (shot) shot.disabled = true;
+  const md = navigator.mediaDevices, want = deviceId !== undefined ? deviceId : wcSaved(); let stream = null, lastErr = null;
+  const tries = [];
+  if (want) tries.push({ video: { deviceId: { exact: want }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
+  tries.push({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } }, { video: true });
+  for (const c of tries) { try { stream = await md.getUserMedia(c); break; } catch (e) { lastErr = e; if (/NotAllowed|Security|PermissionDenied|NotReadable|Abort/.test(e && e.name)) break; } }
+  if (my !== WC.seq || !$('#wcBox')) { if (stream) stream.getTracks().forEach(t => t.stop()); return; }   // the window was closed while Chrome was asking
+  if (!stream) return wcErr(wcMsg(lastErr));
+  WC.stream = stream; const v = $('#wcVid'); v.srcObject = stream; try { await v.play(); } catch (e) { /* autoplay starts it */ }
+  try {
+    const devs = (await md.enumerateDevices()).filter(d => d.kind === 'videoinput'), sel = $('#wcSel'), cur = (stream.getVideoTracks()[0].getSettings() || {}).deviceId;
+    if (my === WC.seq && sel && devs.length > 1) { sel.innerHTML = devs.map((d, i) => `<option value="${esc(d.deviceId)}" ${d.deviceId === cur ? 'selected' : ''}>${esc(d.label || 'Camera ' + (i + 1))}</option>`).join(''); $('#wcPickRow').hidden = false; }
+  } catch (e) { /* the picker is only a help */ }
+  if (my === WC.seq && $('#wcShot')) $('#wcShot').disabled = false;
+}
+function wcShot() {
+  const v = $('#wcVid'); if (!v || !WC.stream) return; if (!v.videoWidth) return wcErr('The camera is still starting. Wait a second and try again.');
+  const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight; c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+  WC.shot = c.toDataURL('image/jpeg', 0.92); const i = $('#wcImg'); i.src = WC.shot; i.hidden = false; v.hidden = true; $('#wcShot').hidden = true; $('#wcRetake').hidden = false; $('#wcUse').hidden = false; wcErr('');
+}
+function wcRetake() { WC.shot = ''; const i = $('#wcImg'), v = $('#wcVid'); if (i) { i.hidden = true; i.removeAttribute('src'); } if (v) v.hidden = false; const a = $('#wcShot'); if (a) a.hidden = false; const r = $('#wcRetake'); if (r) r.hidden = true; const u = $('#wcUse'); if (u) u.hidden = true; }
+async function wcUse() {
+  const img = WC.shot, target = WC.target; if (!img) return; wcClose();
+  if (target === 'idp') return idpPick(img);
+  return aiPick(img);
+}
+document.addEventListener('change', e => { if (e.target && e.target.id === 'wcSel') { wcSave(e.target.value); run(() => wcStart(e.target.value)); } });
+window.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#wcBox')) { e.preventDefault(); e.stopImmediatePropagation(); wcClose(); } }, true);
+setInterval(() => { if (WC.stream && !$('#wcBox')) wcStop(); }, 1000);   // never leave the camera light on
+
 /* ---------- step 1: photo + sentence ---------- */
 function aiOpen() {
   if (!aiOn()) return; aiClose(); Object.assign(AIX, { img: '', text: '', read: null, f: null, plan: null, busy: false });
   $('#modal').insertAdjacentHTML('beforeend', `<div class="mback" id="aiBox"><div class="mbox aibox"><div class="mtitle thin">AI Check-in</div><div class="xbody" id="aiBody">${aiStep1()}</div></div></div>`);
 }
 const aiStep1 = (msg, offline) => `<p class="hint">Take a photo of the guest's ID and say what the guest wants. The AI reads it and fills in a card for you to check. <b>Nothing is saved until you press a button.</b></p>
-  <div class="aipick"><label class="btn blue aishot">📷 Take a photo of the ID<input id="aiFile" type="file" accept="image/*" capture="environment" hidden></label><label class="aigal">or choose a picture<input id="aiFile2" type="file" accept="image/*" hidden></label></div>
+  <div class="aipick">${wcBtn('ai', 'blue aishot')}<label class="btn blue aishot">📷 Take a photo of the ID<input id="aiFile" type="file" accept="image/*" capture="environment" hidden></label><label class="aigal">or choose a picture<input id="aiFile2" type="file" accept="image/*" hidden></label></div>
   <div id="aiPrev">${AIX.img ? `<img class="aithumb" src="${AIX.img}" alt="The ID photo you took">` : ''}</div>
   <label class="aitxt">What does the guest want?<textarea id="aiText" rows="2" maxlength="300" placeholder="For example: King for a week, or king suite 2 weeks 2 adults, or NQQ 3 nights">${esc(AIX.text)}</textarea></label>
   <p class="hint">On a phone, tap the microphone on the keyboard to say it instead of typing.</p>
@@ -174,6 +234,11 @@ document.addEventListener('click', e => {
   const el = e.target.closest && e.target.closest('[data-aa]'); if (!el) return; e.preventDefault(); const a = el.dataset.aa;
   if (a === 'open') return aiOpen();
   if (a === 'close') return aiClose();
+  if (a === 'wcam') return wcOpen(el.dataset.for);
+  if (a === 'wcShot') return wcShot();
+  if (a === 'wcRetake') return wcRetake();
+  if (a === 'wcUse') return run(wcUse);
+  if (a === 'wcCancel') return wcClose();
   if (a === 'usual') { aiClose(); return openNew('walkin'); }
   if (a === 'read') return run(aiRead);
   if (a === 'commit') return run(() => aiCommit(el.dataset.mode));

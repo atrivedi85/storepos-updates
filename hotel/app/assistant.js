@@ -11,7 +11,7 @@ const ASK_EXAMPLES = ['Who was in room 155 in December?', 'Who checked out yeste
 // the round button: shown on every screen after sign-in, hidden for housekeeping and on the login page
 function asSync() {
   let b = $('#asFab'); const on = asOn();
-  if (!b && on) { document.body.insertAdjacentHTML('beforeend', '<button type="button" id="asFab" class="asfab" data-as="open" aria-label="Ask Hotel Desk">💬<span>Ask</span></button>'); b = $('#asFab'); }
+  if (!b && on) { document.body.insertAdjacentHTML('beforeend', '<button type="button" id="asFab" class="asfab" data-as="open" aria-label="Ask Hotel Desk">💬<span>Ask Hotel Desk</span></button>'); b = $('#asFab'); }
   if (b) b.style.display = on ? '' : 'none';
 }
 setInterval(asSync, 1000); document.addEventListener('DOMContentLoaded', asSync);

@@ -1,6 +1,6 @@
 import fs from 'node:fs'; import { createRequire } from 'node:module'; const require = createRequire('/opt/npm-tools/node_modules/'); const { chromium } = require('playwright');
 const base = 'http://localhost:' + (process.env.PORT || 8791) + '/hotel/'; const errs = [];
-const b = await chromium.launch({ channel: 'chrome', args: ['--no-sandbox'] }).catch(() => chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] }));
+const b = await chromium.launch({ channel: 'chrome', args: ['--no-sandbox', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] }).catch(() => chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] }));
 const p = await b.newPage({ viewport: { width: 1400, height: 900 } });
 p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); }); p.on('pageerror', e => errs.push('PAGE ' + e.message));
 p.on('dialog', d => d.accept(''));
@@ -571,6 +571,26 @@ await step('Ask Hotel Desk (stand-in AI): the round button, examples, arrivals l
   if (SHOT) { await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(300); await p.screenshot({ path: SHOT }); await p.setViewportSize({ width: 1400, height: 900 }); }
   await p.click('.asstay >> nth=0'); await p.waitForSelector('[data-act=checkIn], [data-act=checkOut], [data-act=closeModal]'); if (await p.locator('#asBox').count()) throw new Error('the box should close when a stay opens'); await p.click('[data-act=closeModal]');
   await go(p, '[data-nav=home]'); await p.waitForSelector('#asFab');
+});
+await step('Computer camera (Chrome fake webcam): AI Check-in and the ID photo box both offer "Use this computer\'s camera", Take photo / Retake / Use this photo give a picture, the camera is switched off after; Ask Hotel Desk is in the Run menu and on Home', async () => {
+  const WCSHOT = process.env.WCSHOT || '', ASKHOME = process.env.ASKHOMESHOT || '';
+  await go(p, '[data-nav=home]'); await p.waitForSelector('#asHomeBtn'); if (ASKHOME) { await p.waitForTimeout(300); await p.screenshot({ path: ASKHOME }); }
+  await p.click('#asHomeBtn'); await p.waitForSelector('#asBox #asQ'); await p.click('[data-as=close]'); await p.waitForSelector('#asBox', { state: 'detached' });
+  if (!(await p.textContent('#asFab')).includes('Ask Hotel Desk')) throw new Error('the round button should always say Ask Hotel Desk');
+  await go(p, '.menu .drop [data-as=open]'); await p.waitForSelector('#asBox #asQ'); await p.click('[data-as=close]');
+  await p.click('.aibar [data-aa=open]'); await p.waitForSelector('#aiBox [data-aa=wcam]'); await p.click('#aiBox [data-aa=wcam]'); await p.waitForSelector('#wcBox #wcShot:not([disabled])');
+  await p.waitForFunction(() => document.querySelector('#wcVid').videoWidth > 0); if (WCSHOT) { await p.waitForTimeout(500); await p.screenshot({ path: WCSHOT }); }
+  await p.click('#wcShot'); await p.waitForSelector('#wcUse:not([hidden])'); await p.click('#wcRetake'); await p.waitForSelector('#wcShot:not([hidden])'); await p.click('#wcShot'); await p.click('#wcUse');
+  await p.waitForSelector('#wcBox', { state: 'detached' }); await p.waitForSelector('#aiPrev img'); if (!(await p.getAttribute('#aiPrev img', 'src')).startsWith('data:image/jpeg')) throw new Error('the camera picture is not a data: JPEG');
+  if (await p.evaluate(() => WC.stream !== null)) throw new Error('the camera was not switched off');
+  await p.click('[data-aa=close]');
+  await p.click('.aibar [data-aa=open]'); await p.click('#aiBox [data-aa=wcam]'); await p.waitForSelector('#wcShot:not([disabled])'); const tracks = await p.evaluate(() => WC.stream.getTracks()); if (!tracks.length) throw new Error('no camera tracks');
+  await p.keyboard.press('Escape'); await p.waitForSelector('#wcBox', { state: 'detached' }); await p.waitForSelector('#aiBox'); if (await p.evaluate(() => WC.stream !== null)) throw new Error('Escape did not switch the camera off'); await p.click('[data-aa=close]');
+  await go(p, '[data-nav=arrivals]'); await p.click('tr.click:has-text("Idphotoer") td:first-child'); await p.waitForSelector('#idpBox [data-aa=wcam]'); await p.click('#idpBox [data-aa=wcam]'); await p.waitForSelector('#wcShot:not([disabled])');
+  await p.click('#wcShot'); await p.click('#wcUse'); await p.waitForSelector('#toast:has-text("ID photo saved")'); await p.waitForSelector('#wcBox', { state: 'detached' }); await p.click('[data-act=closeModal]');
+  // a blocked camera says so in plain words
+  await go(p, '[data-nav=home]'); await p.evaluate(() => { navigator.mediaDevices.getUserMedia = () => Promise.reject(Object.assign(new Error('x'), { name: 'NotAllowedError' })); });
+  await p.click('.aibar [data-aa=open]'); await p.click('#aiBox [data-aa=wcam]'); await p.waitForSelector('#wcErr:has-text("Chrome blocked the camera")'); await p.click('[data-aa=wcCancel]'); await p.click('[data-aa=close]'); await p.reload(); await p.waitForSelector('.tiles');
 });
 await step('Android app phone screens (stand-in HotelAndroid): phone home, Scan ID fills a new walk-in, Check out list and button, sign-in saved, menu, Full Hotel Desk and back', async () => {
   const st = await p.context().storageState(), cq = await b.newContext({ storageState: st }), q = await cq.newPage(); q.on('pageerror', e => errs.push('PHONE PAGE ' + e.message)); q.on('console', m => { if (m.type() === 'error') errs.push('PHONE ' + m.text()); }); q.on('dialog', d => d.accept(''));
