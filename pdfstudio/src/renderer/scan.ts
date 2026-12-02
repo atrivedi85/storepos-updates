@@ -406,7 +406,7 @@ export class Scanner {
     const done = el('button', 'btn primary', { 'data-act': 'done' }, 'Done'); done.onclick = async () => { if (await this.commit()) await this.finish(); };
     bar.append(retake, add, done);
     if (typeof window.api?.scanAi === 'function') {
-      const ai = el('button', 'btn', { type: 'button' }, 'Suggest cleanup with AI PC');
+      const ai = el('button', 'btn scn-ai-action', { type: 'button', 'data-tone': 'violet' }, 'Suggest cleanup with AI PC');
       ai.onclick = async () => {
         ai.disabled = true;
         const image = canvasFromImage(cur.base!);

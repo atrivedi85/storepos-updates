@@ -16,7 +16,12 @@
       <svg viewBox="0 0 64 64" width="26" height="26"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7c5cff"/><stop offset="1" stop-color="#19c3b1"/></linearGradient></defs><rect width="64" height="64" rx="15" fill="url(#lg)"/><path d="M19 12h17l11 11v29a3 3 0 0 1-3 3H19a3 3 0 0 1-3-3V15a3 3 0 0 1 3-3z" fill="#fff" fill-opacity=".95"/><path d="M36 12l11 11H39a3 3 0 0 1-3-3z" fill="#c9bfff"/><path d="M24 46V29h8.5a5.2 5.2 0 0 1 0 10.4H24" fill="none" stroke="#5b3df0" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
       <span>PdfStudio</span>
     </div>
-    <div id="toolbar">
+    <div id="toolbar" aria-label="PDF editing tools">
+      <div class="group featured-tools" data-label="Scan and recognize" role="group" aria-label="Scan and recognize">
+        <button class="tb featured" data-tone="violet" data-action="scanAi" title="Clean up a page or extract information with the AI PC"><i data-icon="spark" aria-hidden="true"></i><span>AI scan tools</span></button>
+        <button class="tb featured" data-tone="cyan" data-action="ocr" title="Make English text on scans selectable"><i data-icon="ocr" aria-hidden="true"></i><span>Recognize text</span></button>
+        <button class="tb featured" data-tone="mint" data-action="scanToolbar" title="Scan paper or turn photos into a PDF"><i data-icon="scan" aria-hidden="true"></i><span>Scan</span></button>
+      </div>
       <button id="sideToggle" class="tb" title="Show or hide the page thumbnails" aria-label="Pages"><i data-icon="pages"></i><span>Pages</span></button>
       <div class="group" data-label="File">
         <button class="tb" data-action="open" title="Open (Ctrl+O)"><i data-icon="open"></i><span>Open</span></button>
@@ -31,7 +36,7 @@
       </div>
       <div class="group" data-label="Annotate">
         <button class="tb tool" data-tool="select" title="Select (V)"><i data-icon="cursor"></i><span>Select</span></button>
-        <button class="tb tool" data-tool="highlight" title="Highlight (H)"><i data-icon="highlight"></i><span>Highlight</span></button>
+        <button class="tb tool" data-tool="highlight" data-tone="amber" title="Highlight (H)"><i data-icon="highlight"></i><span>Highlight</span></button>
         <button class="tb tool" data-tool="underline" title="Underline (U)"><i data-icon="underline"></i><span>Underline</span></button>
         <button class="tb tool" data-tool="strike" title="Strikethrough"><i data-icon="strike"></i><span>Strike</span></button>
         <button class="tb tool" data-tool="draw" title="Freehand draw (D)"><i data-icon="pen"></i><span>Draw</span></button>
@@ -40,15 +45,13 @@
         <button class="tb tool" data-tool="textbox" title="Text box (T)"><i data-icon="text"></i><span>Text box</span></button>
       </div>
       <div class="group" data-label="Edit">
-        <button class="tb" data-action="embeddedImage" title="Move, resize or remove an embedded image"><span>Edit images</span></button>
-        <button class="tb" data-action="scanAi" title="Clean up a page or extract information with the AI PC"><span>AI scan tools</span></button>
-        <button class="tb" data-action="ocr" title="Make English text on scans selectable"><span>Recognize text</span></button>
+        <button class="tb" data-action="embeddedImage" data-tone="blue" title="Move, resize or remove an embedded image"><i data-icon="image" aria-hidden="true"></i><span>Edit images</span></button>
         <button class="tb tool" data-tool="edittext" title="Edit existing text (E)"><i data-icon="edittext"></i><span>Edit text</span></button>
         <button class="tb" data-action="image" title="Insert image (I)"><i data-icon="image"></i><span>Image</span></button>
         <button class="tb tool" data-tool="erase" title="Erase an area, e.g. an old signature (X)"><i data-icon="eraser"></i><span>Erase</span></button>
         <button class="tb tool" data-tool="field" title="Create form fields"><i data-icon="form"></i><span>Form</span></button>
-        <button class="tb" data-action="sign" title="Signature and initials"><i data-icon="sign"></i><span>Sign</span></button>
-        <button class="tb" data-action="pasteImage" title="Paste image (Ctrl+V)"><span>Paste image</span></button>
+        <button class="tb" data-action="sign" data-tone="rose" title="Signature and initials"><i data-icon="sign"></i><span>Sign</span></button>
+        <button class="tb" data-action="pasteImage" title="Paste image (Ctrl+V)"><i data-icon="paste" aria-hidden="true"></i><span>Paste image</span></button>
       </div>
       <div class="group" data-label="Pages">
         <button class="tb" data-action="pagesMenu" title="Page tools"><i data-icon="pages"></i><span>Pages</span></button>
@@ -83,11 +86,10 @@
         <div class="welcome-card">
           <svg viewBox="0 0 64 64" width="72" height="72"><rect width="64" height="64" rx="15" fill="url(#lg)"/><path d="M19 12h17l11 11v29a3 3 0 0 1-3 3H19a3 3 0 0 1-3-3V15a3 3 0 0 1 3-3z" fill="#fff" fill-opacity=".95"/><path d="M36 12l11 11H39a3 3 0 0 1-3-3z" fill="#c9bfff"/><path d="M24 46V29h8.5a5.2 5.2 0 0 1 0 10.4H24" fill="none" stroke="#5b3df0" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
           <h1>PdfStudio</h1>
-          <p>View, annotate, edit, sign and organize your PDFs.</p>
           <div class="welcome-actions">
-            <button class="btn primary" data-action="open">Open PDF…</button>
-            <button class="btn" data-action="newBlank">New blank PDF</button>
-            <button class="btn" data-action="scan" title="Scan paper with the camera, or turn photos into a PDF">Scan / Photos to PDF…</button>
+            <button class="btn primary" data-action="open"><i data-icon="open" aria-hidden="true"></i>Open PDF…</button>
+            <button class="btn" data-action="newBlank"><i data-icon="addpage" aria-hidden="true"></i>New blank PDF</button>
+            <button class="btn" data-action="scan" data-tone="mint" title="Scan paper with the camera, or turn photos into a PDF"><i data-icon="scan" aria-hidden="true"></i>Scan / Photos to PDF…</button>
           </div>
           <p class="hint">…or drag &amp; drop a PDF anywhere in this window</p>
           <h3>Recent files</h3>

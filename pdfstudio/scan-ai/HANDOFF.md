@@ -9,3 +9,9 @@ The Trivedi owner can send one page through the website to the AI PC for analysi
 Tested the relay with a generated invoice and the installed Ollama vision model. Chrome and Android layout tests covered extraction and opening a cleaned copy. All 13 account regression tests passed.
 
 For Android, the owner selected Google Play production. The Play release is a separate step. Verify the signed bundle and the app's production entry in Play Console before releasing. The Android app loads the shared web editor, so coordinate the website and AI PC updates with the Play release.
+
+## December 2, 2026 - editor design refresh
+
+Codex prepared the shared editor refresh on codex/pdfstudio-visual-refresh. The toolbar highlights AI scan tools in violet, Recognize text in cyan, and Scan in green. The editor also has updated tabs, page thumbnails, the welcome screen, and keyboard focus styles. The phone editor keeps the three featured tools visible at 320 px.
+
+TypeScript and the build passed. Browser and Windows Electron regressions covered zoom, undo, OCR, image editing, and the camera outline. The AI scan tools test used a fixture for extraction and cleanup in desktop and Android layouts. The design is staged on the feature branch for review.

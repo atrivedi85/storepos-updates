@@ -733,6 +733,7 @@ function bind() {
     cloud: () => app.cloudPanel(),
     share: () => app.share(),
     scan: (b) => app.scanMenu(b),
+    scanToolbar: (b) => app.scanMenu(b),
     undo: () => app.undo(false),
     redo: () => app.undo(true),
     zoomIn: () => app.zoomBy(1.2),
