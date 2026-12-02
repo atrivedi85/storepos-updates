@@ -31,6 +31,9 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 - Sales and purchases: customers, suppliers, items, quotes, cash-basis invoices, supplier bills, discount and print options, and partial payment links.
   Store POS opens stores accessible to the current account. Store sales and stock are still handled there, and no sales or inventory data is posted automatically.
 - Invite email setup is available from the invite form, and **Retry email** reuses the same link after a sending error.
+- Logins screen (owner): "Delete" removes a login for good (Dec 2). Refused when the login owns any company of books or is an owner
+  of a Store POS store ("Turn off" instead). Removes them from shared companies and stores, signs them out everywhere. Their old
+  PdfStudio records stay but can't sign in. Endpoint `/api/admin/delete`; test in cloud/test/accounts.test.mjs.
 - Manual journals (balanced multi-line, optional store, dated reversals): live since 2026-11-29.
 - The November 30 release adds **Delete company** under Company & Backup for saved companies. Only their owners can confirm deletion.
 - Remaining Frappe Books work includes returns and credits, invoice taxes, multicurrency, stock reports and synchronization, price lists, loyalty, custom templates and numbering, and regional options.
@@ -69,6 +72,8 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 ---
 
 ## Log (newest first)
+
+- **2026-12-02 · Claude** · Ledger Desk: owner can Delete a login in Logins (only logins that own no books/store). Account tests 14/14. Live.
 
 - **2026-12-02 · Claude** · Checked everything after Codex's Dec 1–2 work: Store POS on Google Play was still 1.19.0 → uploaded 1.20.0 (code 121) to closed test Alpha and sent for review. PdfStudio: rebuilt the Android app as 1.2.6 (code 7) and sent it to the Alpha track for review (owner's phone showed the old 1.1.9); android-pdfstudio.yml now also runs on pdfstudio/package.json changes. Added 1.2.5/1.2.6 to "Now" (were missing) and removed a duplicated Log heading. Codex branch `codex/pdfstudio-visual-refresh` was in progress — not touched.
 

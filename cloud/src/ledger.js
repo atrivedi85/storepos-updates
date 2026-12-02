@@ -729,6 +729,25 @@ export class Ledger extends DurableObject {
         this.setPw(u, b.auth); u.mustChange = true; u.needRecovery = true; this.saveUser(u); this.dropSessionsOf(u.username);
         return json(200, { ok: true });
       }
+      if (p === '/api/admin/delete' && req.method === 'POST') {   // delete a login for good (only one that owns no books and no store)
+        if (u.username === me.username) return json(400, { error: 'You can\'t delete your own login.' });
+        if (u.admin) return json(400, { error: 'An owner login can\'t be deleted.' });
+        const owned = this.one('SELECT COUNT(*) n FROM companies WHERE owner=?', u.username).n;
+        if (owned) return json(409, { error: (u.name || u.username) + ' still owns ' + owned + ' compan' + (owned === 1 ? 'y' : 'ies') + ' of books. Those books would be lost, so the login can\'t be deleted. Turn the login off instead.' });
+        const stores = this.one("SELECT COUNT(*) n FROM store_members WHERE user=? AND role='owner'", u.username).n;
+        if (stores) return json(409, { error: (u.name || u.username) + ' is an owner of ' + stores + ' Store POS store' + (stores === 1 ? '' : 's') + '. Remove them from the store first, or turn the login off instead.' });
+        this.dropSessionsOf(u.username);   // signs them out everywhere, including store PCs
+        let shared = 0;
+        for (const r of this.rows('SELECT file, keys FROM companies')) {
+          const k = JSON.parse(r.keys); if (k.members && k.members[u.username]) { delete k.members[u.username]; this.writeKeys(r.file, k); shared++; }
+        }
+        this.sql.exec('DELETE FROM store_members WHERE user=?', u.username);
+        this.sql.exec('DELETE FROM sessions WHERE user=?', u.username);
+        this.sql.exec('DELETE FROM usettings WHERE username=?', u.username);
+        this.sql.exec('DELETE FROM users WHERE username=?', u.username);
+        this.log(me.username, 'deleted the login', u.username, '(removed from ' + shared + ' shared compan' + (shared === 1 ? 'y' : 'ies') + ')');
+        return json(200, { ok: true, shared });
+      }
       if (p === '/api/admin/disable' && req.method === 'POST') {
         if (u.username === me.username) return json(400, { error: 'You can\'t turn off your own login.' });
         u.disabled = !!b.disabled; this.saveUser(u); if (u.disabled) this.dropSessionsOf(u.username);

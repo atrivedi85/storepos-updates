@@ -346,3 +346,21 @@ test('invited staff are store-back-office only; the owner can switch Ledger Desk
   assert.equal((await owner.call('POST', '/api/admin/pos-only', { username: 'bob', value: true })).status, 200);
   assert.equal((await mk(bobIn)).status, 403);
 });
+
+test('the owner can delete a login that owns no books; it is signed out and removed from shared companies', async () => {
+  const L = h.inst('ledger|main');
+  await makeUser(L, 'dave', 'Dave Gone'); await makeUser(L, 'erin', 'Erin Books');
+  L.sql.exec('INSERT INTO companies(file,owner,keys) VALUES(?,?,?)', 'c-aaaaaaaaaaaaaaaa.json', 'raj', JSON.stringify({ owner: 'raj', members: { raj: { key: 'k', role: 'owner' }, dave: { key: 'k2', role: 'edit' } } }));
+  L.sql.exec('INSERT INTO companies(file,owner,keys) VALUES(?,?,?)', 'c-bbbbbbbbbbbbbbbb.json', 'erin', JSON.stringify({ owner: 'erin', members: { erin: { key: 'k', role: 'owner' } } }));
+  const dave = await loginAs('dave'); assert.equal((await dave.call('GET', '/api/me')).status, 200);
+  assert.equal((await carol.call('POST', '/api/admin/delete', { username: 'dave' })).status, 403);             // only the site owner
+  assert.equal((await owner.call('POST', '/api/admin/delete', { username: 'raj' })).status, 400);              // not yourself
+  const blocked = await owner.call('POST', '/api/admin/delete', { username: 'erin' });                          // owns books: refused, nothing lost
+  assert.equal(blocked.status, 409); assert.match(blocked.data.error, /owns 1 company/); assert.ok(L.findUser('erin'));
+  const r = await owner.call('POST', '/api/admin/delete', { username: 'dave' }); assert.equal(r.status, 200, JSON.stringify(r.data)); assert.equal(r.data.shared, 1);
+  assert.equal(L.findUser('dave'), null);
+  assert.equal((await dave.call('GET', '/api/me')).status, 401);
+  assert.equal(JSON.parse(L.one('SELECT keys FROM companies WHERE file=?', 'c-aaaaaaaaaaaaaaaa.json').keys).members.dave, undefined);
+  assert.ok(!(await owner.call('GET', '/api/admin/users')).data.users.some(u => u.username === 'dave'));
+  assert.equal((await owner.call('POST', '/api/admin/delete', { username: 'dave' })).status, 404);
+});
