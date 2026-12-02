@@ -58,11 +58,11 @@ export function availAt(core, c, cx, type, d, channel, exceptId) {
 const clamp = (v, p) => { if (p && p.minPrice > 0 && v < p.minPrice) v = p.minPrice; if (p && p.maxPrice > 0 && v > p.maxPrice) v = p.maxPrice; return v; };
 const seasonHits = (s, type, d) => s.from <= d && d <= s.to && (!s.types || !s.types.length || s.types.includes('*') || s.types.includes(type)) && (!s.days || !s.days.length || s.days.includes(dowOf(d)));
 /* The price of one night before discounts: the plan's rate in cents. `explicit` is true when it was typed in the ARI grid. */
-export function nightBase(core, c, cx, type, d, planId, nights) {   // `nights` (the whole stay) lets a room type's weekly price replace the normal price
+export function nightBase(core, c, cx, type, d, planId, nights, idx) {   // `nights` (the whole stay) lets a room type's weekly price replace the normal price
   const S = c.selling, plan = S.plans.find(p => p.id === planId) || S.plans[0], typed = rowAt(cx, type, d, plan.id) || rowAt(cx, type, d, '*');
   const gr = v => { const g = RU.guardRange(c, type, d); if (g.floor && v < g.floor) v = g.floor; if (g.ceil && v > g.ceil) v = g.ceil; return v; };   // Setup > Price Limits
   if (typed && typed.rate != null) return { v: gr(clamp(typed.rate, plan)), explicit: true, seasons: [] };
-  const weekly = nights != null && core.weeklyApplies(c, type, nights); let v = core.rateFor(c, type, d, nights); const hit = [];
+  let v = core.rateFor(c, type, d, nights, idx); const weekly = core.weeklyNight(c, type, nights, idx); const hit = [];
   for (const s of S.seasons) if (seasonHits(s, type, d)) { v = s.mode === 'amt' ? v + s.value : v * (1 + s.value / 100); hit.push(s.name); }
   v = v * (1 + (plan.adj || 0) / 100);
   const P = ((c.rules || {}).pricing || {});
@@ -70,7 +70,7 @@ export function nightBase(core, c, cx, type, d, planId, nights) {   // `nights` 
   return { v: gr(clamp(Math.round(v), plan)), explicit: false, weekly, seasons: hit };
 }
 const markupOf = (c, channel) => channel === 'web' ? (c.selling.webMarkup || 0) : ((channelOf(c, channel) || {}).markup || 0);
-export const nightRateFor = (core, c, cx, type, d, planId, channel, nights) => { const b = nightBase(core, c, cx, type, d, planId, nights), plan = c.selling.plans.find(p => p.id === planId) || c.selling.plans[0]; return { ...b, v: clamp(Math.round(b.v * (1 + markupOf(c, channel) / 100)), plan) }; };
+export const nightRateFor = (core, c, cx, type, d, planId, channel, nights, idx) => { const b = nightBase(core, c, cx, type, d, planId, nights, idx), plan = c.selling.plans.find(p => p.id === planId) || c.selling.plans[0]; return { ...b, v: clamp(Math.round(b.v * (1 + markupOf(c, channel) / 100)), plan) }; };
 
 /* ---------- promo codes ---------- */
 export function promoUses(core, code) { return core.one("SELECT COUNT(*) n FROM res WHERE status<>'cancelled' AND data LIKE ?", '%"promoCode":' + JSON.stringify(String(code).toUpperCase()) + '%').n; }
@@ -97,8 +97,8 @@ export function offer(core, c, cx, q) {
   const nts = nightsBetween(q.arrive, q.depart);
   if (!(nts >= 1)) return { ok: false, reasons: ['Check the dates.'], nights: [] };
   const per = [], left = []; let explicit = false;
-  for (let d = q.arrive; d < q.depart; d = addDays(d, 1)) {
-    const av = availAt(core, c, cx, q.type, d, channel), r = restrAt(cx, q.type, d, plan.id), nr = nightRateFor(core, c, cx, q.type, d, plan.id, channel, nts);
+  for (let d = q.arrive, i = 0; d < q.depart; d = addDays(d, 1), i++) {
+    const av = availAt(core, c, cx, q.type, d, channel), r = restrAt(cx, q.type, d, plan.id), nr = nightRateFor(core, c, cx, q.type, d, plan.id, channel, nts, i);
     left.push(av); if (nr.explicit) explicit = true;
     if (!q.desk && r.stop) reasons.push('Not available on ' + d + '.');
     per.push({ date: d, base: nr.v, seasons: nr.seasons, rate: nr.v, weekly: !!nr.weekly });

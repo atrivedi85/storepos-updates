@@ -37,7 +37,8 @@ await t('a configSave that leaves "weekly" out keeps it; an empty weekly clears 
 await t('quote: a 7-night stay uses the weekly price on every night; 6 nights use the normal price', async () => {
   const a = addDays(D, 20), q7 = await quote('NK', a, 7); assert.equal(q7.ok, true); assert.equal(q7.weekly, true); assert.deepEqual(q7.nights.map(x => x.rate), Array(7).fill(3571)); assert.equal(q7.room, 7 * 3571); assert.ok(q7.nights.every(x => x.weekly));
   const q6 = await quote('NK', a, 6); assert.equal(q6.weekly, false); assert.deepEqual(q6.nights.map(x => x.rate), Array(6).fill(6000)); assert.equal(q6.room, 36000);
-  const q30 = await quote('NQ', a, 30); assert.equal(q30.weekly, true); assert.equal(q30.avgNight, 4857); assert.equal((await quote('NQQ', a, 7)).weekly, false, 'a type with no weekly price keeps the normal price');
+  const q28 = await quote('NQ', a, 28); assert.equal(q28.weekly, true); assert.equal(q28.avgNight, 4857);
+  const q10 = await quote('NK', a, 10); assert.deepEqual(q10.nights.map(x => x.rate), [...Array(7).fill(3571), ...Array(3).fill(6000)], 'only the completed week is weekly: 10 nights = 7 weekly + 3 daily'); assert.equal(q10.weekly, true); const q14 = await quote('NK', a, 14); assert.deepEqual(q14.nights.map(x => x.rate), Array(14).fill(3571)); assert.deepEqual((await quote('NK', a, 3)).nights.map(x => x.rate), Array(3).fill(6000)); assert.equal((await quote('NQQ', a, 7)).weekly, false, 'a type with no weekly price keeps the normal price');
 });
 await t('Rates by Date: a weekly price replaces the normal price of every night, even a night with its own rate line', async () => {
   const a = addDays(D, 40); await okOp('configSave', { config: { rateRules: [{ name: 'Event', from: addDays(a, 2), to: addDays(a, 3), days: [], type: 'NK', rate: 9000 }] } });
@@ -67,7 +68,7 @@ await t('check out after 4 of 7 weekly nights: the guest is asked first, then ea
   await okOp('checkIn', { id: r.id, dirtyOk: true, ok: IN }); for (let i = 0; i < 4; i++) await okOp('nightAudit', { date: addDays(a, i) });
   const before = core().rows("SELECT id, amount, comment FROM lines WHERE res=? ORDER BY id", r.id); assert.deepEqual(rmLines(r.id).map(x => x.amount), Array(4).fill(3571));
   const ask = await op('checkOut', { id: r.id, force: true }); assert.equal(ask.status, 409); assert.equal(ask.json.need.key, 'weeklyEnd'); const diff = 6000 - 3571, total = 4 * (diff + taxOf(diff));
-  assert.ok(ask.json.error.includes('Leaving before 7 nights: the weekly rate no longer applies. $' + (total / 100).toFixed(2) + ' will be added (4 nights'), ask.json.error); assert.equal(adjLines(r.id).length, 0, 'asking changes nothing');
+  assert.ok(ask.json.error.includes('4 nights are in an unfinished week: they are charged at the daily rate. $' + (total / 100).toFixed(2) + ' will be added.'), ask.json.error); assert.equal(adjLines(r.id).length, 0, 'asking changes nothing');
   const bal0 = core().balance(r.id); await okOp('checkOut', { id: r.id, force: true, ok: ['weeklyEnd'] });
   const adj = adjLines(r.id); assert.equal(adj.length, 4); assert.deepEqual(adj.map(x => x.amount), Array(4).fill(diff)); assert.equal(adj[0].comment, 'Weekly rate not reached: night of ' + a + ' at normal rate');
   assert.deepEqual(core().rows("SELECT id, amount, comment FROM lines WHERE res=? ORDER BY id", r.id).slice(0, before.length), before, 'the lines posted before are untouched'); assert.equal(core().balance(r.id), bal0 + total);
@@ -77,7 +78,7 @@ await t('shorten an in-house weekly stay from 7 to 5 nights: asks first, posted 
   const bd = (await cfg()).bdate, a = bd; const r = await okOp('resSave', { last: 'Early', first: 'Eve', arrive: a, depart: addDays(a, 7), type: 'NQ', room: '210' });
   await okOp('checkIn', { id: r.id, dirtyOk: true, ok: IN }); await okOp('nightAudit', { date: a }); await okOp('nightAudit', { date: addDays(a, 1) });
   assert.deepEqual(rmLines(r.id).map(x => x.amount), [4857, 4857]);
-  const ask = await op('resSave', { id: r.id, depart: addDays(a, 5), ok: ['rateChange'] }); assert.equal(ask.status, 409, JSON.stringify(ask.json).slice(0, 200)); assert.equal(ask.json.need.key, 'weeklyEnd'); const diff = 6000 - 4857; assert.ok(ask.json.error.includes('$' + ((2 * (diff + taxOf(diff))) / 100).toFixed(2) + ' will be added (2 nights'), ask.json.error);
+  const ask = await op('resSave', { id: r.id, depart: addDays(a, 5), ok: ['rateChange'] }); assert.equal(ask.status, 409, JSON.stringify(ask.json).slice(0, 200)); assert.equal(ask.json.need.key, 'weeklyEnd'); const diff = 6000 - 4857; assert.ok(ask.json.error.includes('2 nights are in an unfinished week') && ask.json.error.includes('$' + ((2 * (diff + taxOf(diff))) / 100).toFixed(2) + ' will be added.'), ask.json.error);
   assert.equal(core().getRes(r.id).depart, addDays(a, 7), 'nothing saved while it asks'); assert.equal(adjLines(r.id).length, 0);
   const sh = await op('resSave', { id: r.id, depart: addDays(a, 5), ok: ['rateChange', 'earlyFee', 'weeklyEnd'] }); assert.equal(sh.status, 200, JSON.stringify(sh.json).slice(0, 300));
   const after = core().getRes(r.id), ds = Object.keys(after.rates).sort(); assert.equal(ds.length, 5); assert.deepEqual(ds.slice(2).map(d => after.rates[d]), [6000, 6000, 6000], 'nights still to come use the normal price');
@@ -112,6 +113,47 @@ await t('the booking page shows and charges the weekly price (7 nights) and the 
   await okOp('sellSave', { online: { enabled: true } }); const a = addDays(D, 100);
   const s7 = await pubSearch(a, 7), o7 = s7.results.find(x => x.type === 'NK').options[0]; assert.equal(o7.weekly, true); assert.deepEqual(o7.nights.map(x => x.rate), Array(7).fill(3571)); assert.equal(o7.room, 7 * 3571);
   const s6 = await pubSearch(a, 6), o6 = s6.results.find(x => x.type === 'NK').options[0]; assert.equal(!!o6.weekly, false); assert.deepEqual(o6.nights.map(x => x.rate), Array(6).fill(6000));
+});
+// ---- Dec 2026: weekly billing in complete blocks, and the automatic extension at the night audit ----
+for (const r of core().activeRes().filter(x => x.status === 'inhouse')) await okOp('checkOut', { id: r.id, force: true, ok: ['weeklyEnd'] });   // earlier tests left guests in house
+const audits = async (from, n) => { let last; for (let i = 0; i < n; i++) last = (await okOp('nightAudit', { date: addDays(from, i) })).audit; return last; };
+const stayIn = async (o) => { const a = (await cfg()).bdate, r = await okOp('resSave', { last: o.last, first: 'Wk', arrive: a, depart: addDays(a, o.nights), type: o.type || 'NK', room: o.room, ...(o.rate ? { rate: o.rate } : {}) }); await okOp('checkIn', { id: r.id, dirtyOk: true, ok: IN }); return { id: r.id, a }; };
+await t('10 nights: the 7-night week stays weekly, the 3 nights after it go to the daily price; the stay was auto-extended at night 7 at the same price even though the room type\'s weekly price changed', async () => {
+  const { id, a } = await stayIn({ last: 'Ten', nights: 7, room: '203' });
+  await audits(a, 6); await types({ NK: { weekly: 4000 } }); const au = await okOp('nightAudit', { date: addDays(a, 6) });   // the 7th night: the block is up
+  const r = core().getRes(id); assert.equal(r.depart, addDays(a, 14), 'one more block'); assert.deepEqual(au.audit.weeklyExtended, ['203 Ten']); assert.ok(r.history.some(h => h.what === 'Weekly stay extended to ' + addDays(a, 14) + ' (auto)'));
+  assert.deepEqual(Object.keys(r.rates).sort().slice(7).map(d => r.rates[d]), Array(7).fill(3571), 'same rate per night, not the new 40.00'); await types({ NK: { weekly: 3571 } });
+  await audits(addDays(a, 7), 3); assert.deepEqual(rmLines(id).map(x => x.amount), Array(10).fill(3571));
+  const ask = await op('checkOut', { id, force: true }); const diff = 6000 - 3571, total = 3 * (diff + taxOf(diff)); assert.equal(ask.status, 409); assert.ok(ask.json.error.includes('3 nights are in an unfinished week: they are charged at the daily rate. $' + (total / 100).toFixed(2) + ' will be added.'), ask.json.error);
+  const before = core().rows('SELECT id, amount FROM lines WHERE res=? ORDER BY id', id); await okOp('checkOut', { id, force: true, ok: ['weeklyEnd'] });
+  assert.deepEqual(adjLines(id).map(x => [x.amount, x.comment]), [0, 1, 2].map(i => [diff, 'Weekly rate not reached: night of ' + addDays(a, 7 + i) + ' at normal rate'])); assert.deepEqual(core().rows('SELECT id, amount FROM lines WHERE res=? ORDER BY id', id).slice(0, before.length), before);
+  assert.equal(core().balance(id), 10 * (3571 + taxOf(3571)) + total);
+});
+await t('exactly 14 nights: all weekly, no extra charge; a 10-night booking is already 7 weekly + 3 daily and leaves with no extra charge', async () => {
+  const { id, a } = await stayIn({ last: 'Fourteen', nights: 7, room: '205' }); await audits(a, 14); assert.equal(core().getRes(id).depart, addDays(a, 21)); assert.deepEqual(rmLines(id).map(x => x.amount), Array(14).fill(3571));
+  await okOp('checkOut', { id, force: true }); assert.equal(adjLines(id).length, 0); assert.equal(core().getRes(id).depart, addDays(a, 14));
+  const b = (await cfg()).bdate, w = await stayIn({ last: 'TenBook', nights: 10, room: '211' }); assert.deepEqual(Object.values(core().getRes(w.id).rates), [...Array(7).fill(3571), ...Array(3).fill(6000)]); await audits(b, 9);
+  await okOp('checkOut', { id: w.id, force: true }); assert.equal(adjLines(w.id).length, 0, 'the 3 nights were priced daily from the start');
+});
+await t('3 nights: every night is the daily price and there is nothing to adjust', async () => {
+  const { id, a } = await stayIn({ last: 'Three', nights: 3, room: '213' }); assert.equal(core().getRes(id).wk, false); await audits(a, 2); assert.deepEqual(rmLines(id).map(x => x.amount), [6000, 6000]); await okOp('checkOut', { id, force: true }); assert.equal(adjLines(id).length, 0);
+});
+await t('the room is booked next: the weekly guest is NOT extended or moved; the audit flags it and the reservation says so', async () => {
+  const { id, a } = await stayIn({ last: 'Blocked', nights: 7, room: '214' }); await okOp('resSave', { last: 'Next', first: 'Nina', arrive: addDays(a, 7), depart: addDays(a, 9), type: 'NK', room: '214' });
+  const au = await audits(a, 7); assert.deepEqual(au.weeklyBlocked, ['214 Blocked']); assert.deepEqual(au.weeklyExtended || [], []); const r = core().getRes(id); assert.equal(r.depart, addDays(a, 7)); assert.equal(r.wkDue, true); assert.ok(r.history.some(h => /room is booked next/.test(h.what)));
+  assert.equal((await call('GET', '/state')).json.res.find(x => x.id === id).wkDue, true, 'the desk screens get the flag (Home shows "Weekly guest due out")');
+  await okOp('checkOut', { id, force: true }); assert.equal(adjLines(id).length, 0);
+});
+await t('setting off: no automatic extension; setting on again: it extends', async () => {
+  await okOp('configSave', { config: { weeklyAuto: false } }); assert.equal((await cfg()).weeklyAuto, false);
+  const { id, a } = await stayIn({ last: 'NoAuto', nights: 7, room: '218' }); const au = await audits(a, 7); assert.equal(core().getRes(id).depart, addDays(a, 7)); assert.deepEqual(au.weeklyExtended || [], []); assert.deepEqual(au.weeklyBlocked || [], []); await okOp('checkOut', { id, force: true });
+  await okOp('configSave', { config: { weeklyAuto: true } }); const y = await stayIn({ last: 'AutoOn', nights: 7, room: '223' }); await audits(y.a, 7); assert.equal(core().getRes(y.id).depart, addDays(y.a, 14)); await okOp('checkOut', { id: y.id, force: true });
+});
+await t('a typed rate is always kept: not re-priced at check-out, not auto-extended, and a desk extension keeps the typed rate; a weekly stay that later gets a typed rate becomes a typed-rate stay', async () => {
+  const c1 = await stayIn({ last: 'Custom', nights: 7, room: '228', rate: 5500 }); assert.equal(core().getRes(c1.id).wk, false); await audits(c1.a, 7); assert.equal(core().getRes(c1.id).depart, addDays(c1.a, 7), 'typed-rate stays are not auto-extended');
+  await okOp('resSave', { id: c1.id, depart: addDays(c1.a, 10) }); await audits(addDays(c1.a, 7), 2); assert.deepEqual(rmLines(c1.id).map(x => x.amount), Array(9).fill(5500)); await okOp('checkOut', { id: c1.id, force: true }); assert.equal(adjLines(c1.id).length, 0);
+  const w = await stayIn({ last: 'Became', nights: 14, room: '230' }); assert.equal(core().getRes(w.id).wk, true); await audits(w.a, 2); await okOp('resSave', { id: w.id, rate: 5000 }); assert.equal(core().getRes(w.id).wk, false);
+  await okOp('checkOut', { id: w.id, force: true }); assert.equal(adjLines(w.id).length, 0, 'a typed rate is never re-priced'); assert.deepEqual(rmLines(w.id).map(x => x.amount), [3571, 3571], 'nights charged before stay as charged');
 });
 await t('the channel price feed and the Rates grid show the normal price (they have no stay length)', async () => {
   const g = await get('/ari?from=' + addDays(D, 20) + '&days=3'); assert.equal(g.types.find(x => x.code === 'NK').rows[0].rate, 6000);
