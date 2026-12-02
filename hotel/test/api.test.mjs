@@ -48,6 +48,24 @@ await t('forgot password: e-mail link works once, old password stops, no hint ab
   assert.equal((await call('POST', '/auth/reset', { token: tok, password: 'another1pass' }, { keep: true })).status, 410); assert.equal((await call('POST', '/auth/login', { email: 'desk@alpha.com', password: 'deskpassword1' }, { keep: true })).status, 401); assert.equal((await call('POST', '/auth/login', { email: 'desk@alpha.com', password: 'newdeskpass1' }, { keep: true })).status, 200);
   for (let i = 0; i < 5; i++) await ok('/auth/forgot', { email: 'gm@alpha.com' }, { cookie: '' }); assert.equal(site.mails.filter(x => x.to === 'gm@alpha.com' && /Reset/.test(x.subject)).length, 3); });
 await t('a login whose e-mail bounces still gets a link to copy', async () => { const r = await ok('/account/userSave', { email: 'bounce@alpha.com', name: 'B', role: 'hk' }); assert.equal(r.json.sent, false); assert.ok(r.json.link); });
+await t('owner and GM can set a new password and change the e-mail of their people; the person is signed out; nobody can touch the owner', async () => {
+  const d3 = await (async () => { const r = await ok('/account/userSave', { email: 'd3@alpha.com', name: 'Dot Three', role: 'desk' }); return (await ok('/auth/reset', { token: linkToken(r.json.link), password: 'd3password1' }, { keep: true })).token; })();
+  assert.equal((await call('GET', '/state', null, { cookie: d3 })).status, 200);
+  assert.equal((await call('POST', '/account/userPassword', { email: 'd3@alpha.com', password: 'short' }, { cookie: gm })).status, 400);
+  await ok('/account/userPassword', { email: 'd3@alpha.com', password: 'gmsetpass1' }, { cookie: gm });
+  assert.equal((await call('GET', '/state', null, { cookie: d3 })).status, 401);
+  assert.equal((await call('POST', '/auth/login', { email: 'd3@alpha.com', password: 'd3password1' }, { keep: true })).status, 401);
+  assert.equal((await call('POST', '/auth/login', { email: 'd3@alpha.com', password: 'gmsetpass1' }, { keep: true })).status, 200);
+  assert.equal((await call('POST', '/account/userPassword', { email: 'ann@alpha.com', password: 'gmsetpass1' }, { cookie: gm })).status, 403);   // GM cannot touch the owner
+  assert.equal((await call('POST', '/account/userPassword', { email: 'gm@alpha.com', password: 'deskset123' }, { cookie: desk })).status, 403); // desk cannot manage logins
+  assert.equal((await call('POST', '/account/userPassword', { email: 'bob@beta.com', password: 'whatever12' })).status, 404);               // another hotel's person
+  await ok('/account/userEmail', { email: 'd3@alpha.com', newEmail: 'Dot.New@Alpha.com' });
+  assert.equal((await call('POST', '/auth/login', { email: 'd3@alpha.com', password: 'gmsetpass1' }, { keep: true })).status, 401);
+  assert.equal((await call('POST', '/auth/login', { email: 'dot.new@alpha.com', password: 'gmsetpass1' }, { keep: true })).status, 200);
+  assert.equal((await call('POST', '/account/userEmail', { email: 'dot.new@alpha.com', newEmail: 'desk@alpha.com' })).status, 409);      // already taken
+  assert.equal((await call('POST', '/account/userEmail', { email: 'ann@alpha.com', newEmail: 'x@alpha.com' }, { cookie: gm })).status, 403);
+  const list = (await call('GET', '/account/users')).json.users; assert.ok(list.some(u => u.email === 'dot.new@alpha.com') && !list.some(u => u.email === 'd3@alpha.com'));
+});
 await t('change my own password; turned-off login is signed out', async () => { assert.equal((await call('POST', '/account/password', { old: 'wrong', new: 'whatever12' }, { cookie: hk })).status, 400); await ok('/account/password', { old: 'maidpassword1', new: 'maidpassword2' }, { cookie: hk }); await ok('/account/userSave', { email: 'maid@alpha.com', name: 'May Maid', role: 'hk', disabled: true }); assert.equal((await call('GET', '/state', null, { cookie: hk })).status, 401); assert.equal((await call('POST', '/auth/login', { email: 'maid@alpha.com', password: 'maidpassword2' }, { keep: true })).status, 401); });
 /* ---------- recovery codes ---------- */
 let rc1, rc2, rcUser;

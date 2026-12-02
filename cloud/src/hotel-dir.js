@@ -271,6 +271,27 @@ export class DirectoryCore {
         u.access = u.access.filter(i => i !== cur); this.saveUser(u); this.dropSessions(u.email, [cur]); this.log(me.email, 'took ' + u.email + ' out of ' + cur);
         return ok();
       }
+      // the owner or a manager sets a new password for one of this hotel's people (for someone who can't get e-mail); they are signed out everywhere
+      if (p === '/account/userPassword' && POST) {
+        const u = this.user(b.email); if (!u || u.hotel !== cur) throw err(404, 'That login was not found.');
+        if (u.email === me.email) throw err(400, 'Change your own password with "My password".');
+        if (!may.includes(u.role)) throw err(403, 'You cannot change the ' + ROLE_NAME[u.role] + ' login.');
+        this.setPw(u, b.password); u.pwSetBy = me.email; u.pwSetAt = now(); this.saveUser(u);
+        this.sql.exec('DELETE FROM d_sessions WHERE email=?', u.email); this.sql.exec('DELETE FROM d_tokens WHERE email=?', u.email);
+        this.log(me.email, 'set a new password for ' + u.email); return ok();
+      }
+      // the owner or a manager changes the e-mail address (what the person signs in with) of one of this hotel's people
+      if (p === '/account/userEmail' && POST) {
+        const u = this.user(b.email); if (!u || u.hotel !== cur) throw err(404, 'That login was not found.');
+        if (u.email === me.email) throw err(400, 'You cannot change your own e-mail address here.');
+        if (!may.includes(u.role) || this.allHotels().some(h => h.ownerEmail === u.email)) throw err(403, 'You cannot change the ' + ROLE_NAME[u.role] + ' login.');
+        const to = normEmail(b.newEmail); if (!validEmail(to)) throw err(400, 'Type the new e-mail address.');
+        if (to === u.email) return ok();
+        if (this.user(to)) throw err(409, 'That e-mail address already has a Hotel Desk login.');
+        const old = u.email; u.email = to; this.sql.exec('DELETE FROM d_users WHERE email=?', old); this.saveUser(u);
+        this.sql.exec('DELETE FROM d_sessions WHERE email=?', old); this.sql.exec('DELETE FROM d_tokens WHERE email=?', old);
+        this.log(me.email, 'changed the login ' + old + ' to ' + to); return ok({ email: to });
+      }
       if (p === '/account/userInvite' && POST) {   // send the "choose your password" link again (also resets a forgotten password)
         const u = this.user(b.email); if (!u || u.hotel !== w.hotel.id) throw err(404, 'That login was not found.');
         if (!may.includes(u.role)) throw err(403, 'You cannot change the ' + ROLE_NAME[u.role] + ' login.');
