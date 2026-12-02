@@ -1039,7 +1039,12 @@ function parseLicense(t) {   // AAMVA format used by US and Canadian licenses
   const get = code => { const m = new RegExp('(?:^|[\\n\\r\\x1e]|DL|ID)' + code + '([^\\n\\r\\x1e]*)').exec(t); return m ? m[1].trim() : ''; };
   const tidy = x => x.toLowerCase().replace(/(^|[\s'-])([a-z])/g, (m, a, b) => a + b.toUpperCase());
   let last = get('DCS'), first = get('DAC') || get('DCT'); if (!last && get('DAA')) { const p = get('DAA').split(','); last = p[0] || ''; first = p[1] || ''; }
-  const zip = get('DAK').replace(/\s/g, ''); return { last: tidy(last), first: tidy(first.split(/[ ,]/)[0] || ''), addr1: tidy(get('DAG')), city: tidy(get('DAI')), state: get('DAJ').toUpperCase(), zip: /^\d{9}$/.test(zip) ? (zip.slice(5) === '0000' ? zip.slice(0, 5) : zip.slice(0, 5) + '-' + zip.slice(5)) : zip.slice(0, 10), guestId: get('DAQ') };
+  const zip = get('DAK').replace(/\s/g, ''); return { last: tidy(last), first: tidy(first.split(/[ ,]/)[0] || ''), addr1: tidy(get('DAG')), city: tidy(get('DAI')), state: get('DAJ').toUpperCase(), zip: /^\d{9}$/.test(zip) ? (zip.slice(5) === '0000' ? zip.slice(0, 5) : zip.slice(0, 5) + '-' + zip.slice(5)) : zip.slice(0, 10), guestId: get('DAQ'), dob: licDob(get('DBB')) };
+}
+function licDob(v) {   // DBB: MMDDCCYY on US licenses, CCYYMMDD on Canadian ones
+  v = String(v || '').replace(/\D/g, ''); if (v.length !== 8) return ''; const ymd = /^(19|20)\d{2}(0[1-9]|1[0-2])/.test(v) && !/^(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])(19|20)\d{2}$/.test(v);
+  const d = ymd ? v.slice(0, 4) + '-' + v.slice(4, 6) + '-' + v.slice(6) : v.slice(4) + '-' + v.slice(0, 2) + '-' + v.slice(2, 4); const t = Date.parse(d + 'T00:00:00Z');
+  return Number.isFinite(t) && new Date(t).toISOString().slice(0, 10) === d && d >= '1900-01-01' && d < B() ? d : '';
 }
 
 /* ---------- Setup (managers) ---------- */

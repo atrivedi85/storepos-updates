@@ -80,6 +80,9 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 
 ## Log (newest first)
 
+### 2026-12-02 (Claude) Hotel Desk: guest date of birth + minimum age — RELEASED after review (api 289, ui 62)
+- Merged branch hotel-dob. DOB read by AI Check-in and now also by the license barcode scan (AAMVA DBB, `licDob` in app.js). Check-In Rules `minAge` (default 21, 0 = off): under-age check-in needs a manager. DOB is cleared with the guest ID by the privacy timers.
+
 ### 2026-12-02 (Claude) Hotel Desk: guest date of birth + minimum age check — NOT released (branch `hotel-dob`, awaiting review)
 - AI Check-in now keeps the date of birth read from the ID (`mapId` -> `g.dob`; still drops sex, height, weight, eyes, hair, donor, veteran, race, organ, plain age). Reservations have `dob` (resSave validates: real past date, 1900 or later, '' clears). Reservation form, walk-in wizard and AI card have a Date of birth box with the age and a red "Under N" note.
 - New setting Check-In Rules > "Youngest guest who may check in (years)" (`minAge`, default 21, 0 = off). Check-in of an under-age guest asks a manager (`underAge`, same override as other check-in rules). No date of birth = no check.
