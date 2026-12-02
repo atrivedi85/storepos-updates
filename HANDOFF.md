@@ -40,7 +40,7 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 
 **Hotel Desk** (`hotel/`, trivedipos.com/hotel) — owner's hotel is INDEPENDENT (not a franchise)
 - released (branch `hotel-id-photo`): ID photo on every reservation + optional housekeeping view of in-house guests' IDs (see Log, Dec 2).
-- NOT released (branch `hotel-ai-checkin`, waiting for Claude's review): **AI Check-in** from an ID photo (phone camera, Check in now / Save for the desk, ID photo kept, uses the AI PC's existing jobs). See `hotel/README.md`.
+- released (APK built by android-hotel.yml) (branch `hotel-ai-checkin`, waiting for Claude's review): **AI Check-in** from an ID photo (phone camera, Check in now / Save for the desk, ID photo kept, uses the AI PC's existing jobs). See `hotel/README.md`.
 - NOT released (branch `hotel-weekly-rate`, awaiting review): weekly price per room type for long stays (see Log, Dec 2).
 - NOT released (branch `hotel-weekly-extend`, awaiting review): weekly billing in complete weeks + automatic weekly extension (see Log, Dec 2).
 - Live since Dec 2: owner can **Share this hotel** with any Hotel Desk login (any owner) with a role for that hotel only; per-hotel roles; the shared person is listed with a role drop-down and Remove. Details in `hotel/README.md`.
