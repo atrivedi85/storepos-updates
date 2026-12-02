@@ -1,0 +1,51 @@
+name: Publish PdfStudio to Google Play
+on:
+  push:
+    branches: [main]
+    paths: ['android-pdfstudio/play-release.json']
+concurrency:
+  group: pdfstudio-google-play-production
+  cancel-in-progress: false
+permissions:
+  contents: read
+  actions: read
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: google-play-production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Verify the approved Android build
+        id: build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node android-pdfstudio/play/publish.mjs verify android-pdfstudio/play-release.json
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.build.outputs.run_id }}
+          name: PdfStudio-Play-candidate
+          path: play-bundle
+      - name: Verify the bundle signature
+        run: |
+          set -o pipefail
+          jarsigner -J-Duser.language=en -verify play-bundle/app-release.aab | grep -Fx 'jar verified.'
+      - name: Connect to Google Play
+        uses: google-github-actions/auth@v3
+        id: google
+        with:
+          workload_identity_provider: ${{ vars.PLAY_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.PLAY_PUBLISHER_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/androidpublisher
+          create_credentials_file: false
+          export_environment_variables: false
+      - name: Submit the approved bundle to production
+        env:
+          PLAY_ACCESS_TOKEN: ${{ steps.google.outputs.access_token }}
+        run: node android-pdfstudio/play/publish.mjs upload android-pdfstudio/play-release.json play-bundle/app-release.aab
