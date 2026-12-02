@@ -1,10 +1,17 @@
 name: PdfStudio publish desktop update
 # Builds the Windows installer and uploads it to trivedipos.com/pdfstudio (R2), latest.yml LAST.
-# Run by hand only. The live latest.yml is saved as an artifact first, so it can be rolled back.
+# Publish a new version after its package version is pushed to main. A manual retry is also available.
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['pdfstudio/package.json', '.github/workflows/pdfstudio-publish.yml']
+concurrency:
+  group: pdfstudio-windows-publish
+  cancel-in-progress: false
 jobs:
   publish:
+    if: github.ref == 'refs/heads/main'
     runs-on: windows-latest
     defaults:
       run:
@@ -18,24 +25,43 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Save the live latest.yml (for rollback)
+      - name: Check the live version and save its manifest
+        id: version
         run: |
           mkdir -p ../backup
-          curl -fsS --retry 5 --retry-all-errors --retry-delay 6 https://trivedipos.com/pdfstudio/latest.yml -o ../backup/latest.yml
-          cat ../backup/latest.yml
+          curl -fsS --retry 5 --retry-all-errors --retry-delay 6 "https://trivedipos.com/pdfstudio/latest.yml?run=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" -o ../backup/latest.yml
+          node <<'NODE'
+          const fs = require('node:fs');
+          const version = value => {
+            if (!/^\d+\.\d+\.\d+$/.test(value || '')) throw Error('Expected a stable PdfStudio version in package.json and the live manifest');
+            return value.split('.').map(Number);
+          };
+          const published = fs.readFileSync('../backup/latest.yml', 'utf8').match(/^version:\s*(\S+)/m)?.[1];
+          const target = require('./package.json').version;
+          const current = version(published);
+          const newer = version(target).reduce((delta, part, i) => delta || part - current[i], 0) > 0;
+          console.log(newer ? 'Publishing ' + target : 'The live feed already offers ' + published + '; skipping ' + target);
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, 'publish=' + newer + '\n');
+          NODE
       - uses: actions/upload-artifact@v4
+        if: steps.version.outputs.publish == 'true'
         with:
           name: previous-latest-yml
           path: backup/latest.yml
           retention-days: 90
       - run: npm ci --no-audit --no-fund
+        if: steps.version.outputs.publish == 'true'
       - run: npm run dist
+        if: steps.version.outputs.publish == 'true'
       - run: npm run prepare-upload
+        if: steps.version.outputs.publish == 'true'
       - name: Upload installer and blockmap, then latest.yml last
+        if: steps.version.outputs.publish == 'true'
         run: |
           V=$(node -p "require('./package.json').version")
           npx wrangler r2 object put "pdfstudio-downloads/PdfStudio-Setup-$V.exe" --file "upload/PdfStudio-Setup-$V.exe" --content-type application/octet-stream --remote
           npx wrangler r2 object put "pdfstudio-downloads/PdfStudio-Setup-$V.exe.blockmap" --file "upload/PdfStudio-Setup-$V.exe.blockmap" --content-type application/octet-stream --remote
           npx wrangler r2 object put "pdfstudio-downloads/latest.yml" --file upload/latest.yml --content-type "text/yaml" --remote
       - name: Check what people will now get
+        if: steps.version.outputs.publish == 'true'
         run: curl -fsS --retry 5 --retry-all-errors --retry-delay 6 https://trivedipos.com/pdfstudio/latest.yml
