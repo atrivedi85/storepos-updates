@@ -81,6 +81,9 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 
 ## Log (newest first)
 
+### 2026-12-02 (Claude) Website home: direct Hotel Desk / Ledger Desk links in the top menu and sign-in buttons under the hero — RELEASED
+- cloud/site/index.html + site.css only.
+
 ### 2026-12-02 (Claude) Hotel Desk: ID photo on any reservation + housekeeping may view IDs (setting) — RELEASED after review (api 291, ui 63)
 - Merged hotel-id-photo. Kind 'aiid' for all desk ID photos. `hkSeeId` (Privacy and Data, default off): hk/hks view only, in-house only, logged. Not yet tried on a real phone camera.
 
