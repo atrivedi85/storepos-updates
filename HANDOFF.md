@@ -39,6 +39,7 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 - Remaining Frappe Books work includes returns and credits, invoice taxes, multicurrency, stock reports and synchronization, price lists, loyalty, custom templates and numbering, and regional options.
 
 **Hotel Desk** (`hotel/`, trivedipos.com/hotel) — owner's hotel is INDEPENDENT (not a franchise)
+- NOT released (branch `hotel-ai-checkin`, waiting for Claude's review): **AI Check-in** from an ID photo (phone camera, Check in now / Save for the desk, ID photo kept, uses the AI PC's existing jobs). See `hotel/README.md`.
 - NOT released (branch `hotel-weekly-rate`, awaiting review): weekly price per room type for long stays (see Log, Dec 2).
 - Live since Dec 2: owner can **Share this hotel** with any Hotel Desk login (any owner) with a role for that hotel only; per-hotel roles; the shared person is listed with a role drop-down and Remove. Details in `hotel/README.md`.
 - Live since Dec 2: one owner with several hotels (master: Add a hotel → existing owner) and per-person hotel access (owner ticks
@@ -77,6 +78,8 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 ---
 
 ## Log (newest first)
+
+- **2026-12-02 · Claude (Opus)** · NOT released: branch `hotel-ai-checkin`, waiting for Claude's review. Hotel Desk **AI Check-in** (Part 1 of the owner's request): photo of the ID + a sentence ("King for a week") -> a card to check -> **Check in now** or **Save for the desk** (green "Ready at desk (AI)" badge). Uses the AI PC's EXISTING jobs (picture: PdfStudio's field extractor; text: ask), so the AI PC program is NOT changed. ID photo kept with the stay (desk/night/manager/owner only, every view logged, setting "delete after N days", 0 = keep, in backups but not the nightly copies). Internal path `/api/pos/internal/hotel-ai`, 30 a minute per hotel. Tests: api 249 + 18 new, cloud hotel-ai 5, UI +1 step. NOT finished: not tried on the real AI PC (reading quality of a real license unknown); "Ask Hotel Desk" chat (Part 2) not started; the weekly-in-blocks work on branch `hotel-weekly-extend` changes `rateFor`, so `plan()` in `hotel-ai.js` must be rechecked after that merges.
 
 - **2026-12-02 · Claude** · Released Hotel Desk weekly price (branch `hotel-weekly-rate`). NEXT (owner asked): AI check-in from an ID photo (phone first, Save for the desk, ID kept on file) and an "Ask Hotel Desk" AI assistant for searches/reports, both via the owner's AI PC.
 

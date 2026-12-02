@@ -1,0 +1,153 @@
+// Hotel Desk: AI Check-in (desk side). Loaded after app.js, so it shares its helpers: S, api, op, run, esc, money, toast, $, refresh, openRes, openNew, dshort, boss.
+// The desk takes a photo of the ID (the phone's camera, or a file on a computer), says what the guest wants, and the website asks the owner's AI PC to read it.
+// What comes back is a CARD for a person to check: nothing is saved until they press "Check in now" or "Save for the desk".
+// Every button here uses data-aa="..." (not data-act), so the main click handler never sees it. The server side is cloud/src/hotel-ai.js.
+'use strict';
+const AIX = { img: '', text: '', read: null, f: null, plan: null, busy: false, timer: 0, seq: 0 };
+const aiOn = () => !!S && !!S.me && (S.me.master || ['owner', 'manager', 'desk', 'night'].includes(S.me.role));
+const aiBox = () => $('#aiBox');
+const aiClose = () => { const b = aiBox(); if (b) b.remove(); clearTimeout(AIX.timer); AIX.busy = false; };
+
+/* ---------- what the rest of the screens show ---------- */
+function aiHomeBar() {
+  if (!aiOn()) return '';
+  const ready = S.res.filter(r => r.aiReady && r.status === 'reserved');
+  return `<div class="aibar"><button type="button" class="btn blue aibig" data-aa="open">📷 AI Check-in</button>` + (ready.length ? `<div class="airdy"><b>Ready at desk (AI):</b> ${ready.map(r => `<a href="#" data-act="openRes" data-id="${r.id}">${esc(gname(r))}${r.room ? ' · ' + esc(r.room) : ''}</a>`).join(' ')}</div>` : '') + '</div>';
+}
+const aiResActs = r => r && r.id && r.aiId && aiOn() ? '<a href="#" data-aa="idView" data-id="' + r.id + '">ID on file</a>' : '';
+const aiHistLink = h => h && h.idRes && aiOn() ? ` <a href="#" data-aa="idView" data-id="${h.idRes}">ID on file${h.idOn ? ' (' + esc(dshort(h.idOn)) + ')' : ''}</a>` : '';
+
+/* ---------- the picture: small enough to send (about 1600 px on the long side, JPEG) ---------- */
+async function aiShrink(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('That picture could not be opened. Take it again or choose another one.')); i.src = url; });
+    let side = 1600, q = 0.8;
+    for (let k = 0; k < 6; k++) {
+      const w0 = img.naturalWidth || img.width, h0 = img.naturalHeight || img.height, m = Math.min(1, side / Math.max(w0, h0)), c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(w0 * m)); c.height = Math.max(1, Math.round(h0 * m)); const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height);
+      const out = c.toDataURL('image/jpeg', q); if (out.length * 0.75 <= 700 * 1024) return out;   // the website accepts up to 800 KB
+      q = Math.max(0.5, q - 0.1); side = Math.round(side * 0.85);
+    }
+    throw new Error('That picture is too big even after shrinking it. Take it again closer to the ID.');
+  } finally { URL.revokeObjectURL(url); }
+}
+
+/* ---------- step 1: photo + sentence ---------- */
+function aiOpen() {
+  if (!aiOn()) return; aiClose(); Object.assign(AIX, { img: '', text: '', read: null, f: null, plan: null, busy: false });
+  $('#modal').insertAdjacentHTML('beforeend', `<div class="mback" id="aiBox"><div class="mbox aibox"><div class="mtitle thin">AI Check-in</div><div class="xbody" id="aiBody">${aiStep1()}</div></div></div>`);
+}
+const aiStep1 = (msg, offline) => `<p class="hint">Take a photo of the guest's ID and say what the guest wants. The AI reads it and fills in a card for you to check. <b>Nothing is saved until you press a button.</b></p>
+  <div class="aipick"><label class="btn blue aishot">📷 Take a photo of the ID<input id="aiFile" type="file" accept="image/*" capture="environment" hidden></label><label class="aigal">or choose a picture<input id="aiFile2" type="file" accept="image/*" hidden></label></div>
+  <div id="aiPrev">${AIX.img ? `<img class="aithumb" src="${AIX.img}" alt="The ID photo you took">` : ''}</div>
+  <label class="aitxt">What does the guest want?<textarea id="aiText" rows="2" maxlength="300" placeholder="For example: King for a week, or king suite 2 weeks 2 adults, or NQQ 3 nights">${esc(AIX.text)}</textarea></label>
+  <p class="hint">On a phone, tap the microphone on the keyboard to say it instead of typing.</p>
+  <div class="err" id="aiErr" role="alert">${esc(msg || '')}</div>
+  <div class="mfoot">${offline ? '<button type="button" class="btn blue" data-aa="usual">Check in the usual way</button>' : ''}<button type="button" class="btn" data-aa="close">Cancel</button><button type="button" class="btn green" data-aa="read" id="aiGo">Read and prepare</button></div>`;
+async function aiPick(file) {
+  if (!file) return; const err = $('#aiErr'); err.textContent = '';
+  try { AIX.img = await aiShrink(file); $('#aiPrev').innerHTML = `<img class="aithumb" src="${AIX.img}" alt="The ID photo you took">`; }
+  catch (e) { AIX.img = ''; $('#aiPrev').innerHTML = ''; err.textContent = e.message; }
+}
+async function aiRead() {
+  if (AIX.busy) return; AIX.text = ($('#aiText') || {}).value || ''; const err = $('#aiErr');
+  if (!AIX.img && !AIX.text.trim()) { err.textContent = 'Take a photo of the ID, or type what the guest wants.'; return; }
+  AIX.busy = true; const go = $('#aiGo'); go.disabled = true; go.textContent = 'Reading… (up to a minute)'; err.textContent = '';
+  try {
+    const j = await api('/ai/read', { image: AIX.img || undefined, text: AIX.text.trim() });
+    if (!j.ok) { AIX.busy = false; $('#aiBody').innerHTML = aiStep1(j.error, !!j.offline); return; }
+    AIX.read = j; const g = j.guest || {};
+    AIX.f = { last: g.last || '', first: g.first || '', addr1: g.addr1 || '', city: g.city || '', state: g.state || '', zip: g.zip || '', country: g.country || '', guestId: g.guestId || '', phone: '', email: '',
+      type: j.plan ? j.plan.type : '', room: j.plan ? j.plan.room : '', nights: j.plan ? j.plan.nights : (j.intent && j.intent.nights) || 1, adults: j.plan ? j.plan.adults : (j.intent && j.intent.adults) || 1, children: j.plan ? j.plan.children : (j.intent && j.intent.children) || 0, rate: '' };
+    AIX.plan = j.plan; AIX.busy = false; $('#aiBody').innerHTML = aiCard();
+  } catch (e) { AIX.busy = false; $('#aiBody').innerHTML = aiStep1(e.message, false); }
+}
+
+/* ---------- step 2: the card ---------- */
+const aiField = (k, label, cls, extra) => `<label class="${cls || ''}">${label}<input id="ai_${k}" value="${esc(AIX.f[k])}" ${extra || ''}></label>`;
+function aiCard() {
+  const j = AIX.read, f = AIX.f, types = j.types || S.config.types.map(t => ({ code: t.code, name: t.name })), read = j.idRead;
+  return `${(j.notes || []).map(x => `<div class="ainote">${esc(x)}</div>`).join('')}
+  ${read ? '<div class="aiban">Read by AI — please check each box against the ID.</div>' : ''}
+  ${AIX.img ? `<img class="aithumb" src="${AIX.img}" alt="The ID photo">` : ''}
+  <div class="sec">Guest${read ? ' <span class="badge a">read by AI</span>' : ''}</div><div class="grid">${aiField('last', 'Last name *', 'c6', 'maxlength="60"')}${aiField('first', 'First name', 'c6', 'maxlength="60"')}${aiField('addr1', 'Address', 'c8', 'maxlength="100"')}
+    ${aiField('city', 'City', 'c6', 'maxlength="60"')}${aiField('state', 'State', 'c3', 'maxlength="30"')}${aiField('zip', 'Postal code', 'c3', 'maxlength="15"')}${aiField('guestId', 'ID / license number', 'c6', 'maxlength="40"')}${aiField('phone', 'Phone', 'c6', 'maxlength="30" inputmode="tel"')}</div>
+  ${j.idType || j.expires ? `<p class="hint">${esc(j.idType || 'ID')}${j.expires ? ', expires ' + esc(dshort(j.expires)) : ''}. The date of birth is never kept.</p>` : ''}
+  <div class="sec">Stay · from today, ${esc(dshort(j.bdate || B()))}</div><div class="grid">
+    <label class="c12">Room type<select id="ai_type">${f.type ? '' : '<option value="">Pick a room type</option>'}${types.map(t => `<option value="${esc(t.code)}" ${t.code === f.type ? 'selected' : ''}>${esc(t.code)} · ${esc(t.name)}</option>`).join('')}</select></label>
+    <label class="c6">Room<select id="ai_room"></select></label><label class="c3">Nights<input id="ai_nights" type="number" min="1" max="365" value="${esc(f.nights)}"></label><label class="c3">Adults<input id="ai_adults" type="number" min="1" max="20" value="${esc(f.adults)}"></label>
+    <label class="c3">Children<input id="ai_children" type="number" min="0" max="20" value="${esc(f.children)}"></label><label class="c6">Rate a night <span id="aiWk"></span><input id="ai_rate" inputmode="decimal" placeholder="standard rate" value="${esc(f.rate)}"></label><label class="c3">Departure<input id="ai_depart" disabled></label></div>
+  <div id="aiTot" class="aitot"></div><div id="aiWarn"></div>
+  <div class="err" id="aiErr" role="alert"></div>
+  <p class="hint">Payment is the normal step: after checking in, take the card on the guest folio. No card number is read or kept here.</p>
+  <div class="mfoot aifoot"><button type="button" class="btn" data-aa="close">Cancel</button><button type="button" class="btn blue" data-aa="commit" data-mode="save">Save for the desk</button><button type="button" class="btn green" data-aa="commit" data-mode="now">Check in now</button></div>${(aiPaintPlan(), '')}`;
+}
+// Fills in what depends on the plan (rooms, rate, total) without touching the boxes the desk is typing in.
+function aiPaintPlan() {
+  setTimeout(() => {
+    const p = AIX.plan, f = AIX.f, room = $('#ai_room'); if (!room) return;
+    if (!p) { room.innerHTML = '<option value="">Pick a room type first</option>'; $('#aiTot').innerHTML = ''; $('#aiWarn').innerHTML = ''; $('#aiWk').innerHTML = ''; $('#ai_depart').value = ''; return; }
+    const cw = { R: 'Ready', C: 'Clean', D: 'Dirty' };
+    room.innerHTML = p.rooms.length ? p.rooms.map(r => `<option value="${esc(r.no)}" ${r.no === f.room ? 'selected' : ''}>${esc(r.no)} · ${cw[r.cond] || ''}${r.accessible ? ' ♿' : ''}</option>`).join('') : '<option value="">No free room</option>';
+    f.room = room.value; $('#ai_depart').value = dshort(p.depart);
+    $('#ai_rate').placeholder = money(p.custom ? p.rate : p.rate) + (p.rateVaries && !p.custom ? ' (changes by night)' : '');
+    $('#aiWk').innerHTML = p.weekly ? '<span class="badge g">Weekly rate</span>' : p.custom ? '<span class="badge a">typed</span>' : '';
+    $('#aiTot').innerHTML = `<div><b>${p.nights}</b> night${p.nights === 1 ? '' : 's'} × <b>${money(p.rate)}</b>${p.rateVaries ? ' (average; it changes by night)' : ''} = ${money(p.subtotal)}</div><div>Tax ${money(p.tax)}</div><div class="aigrand">Total ${money(p.total)}</div>` + (p.weekly ? `<div class="hint">Weekly rate: stays of ${p.weeklyNights} nights or more get the weekly price on every night.</div>` : '');
+    $('#aiWarn').innerHTML = (p.warnings || []).map(x => `<div class="ainote">${esc(x)}</div>`).join('');
+  }, 0);
+}
+function aiGather() {   // what is in the boxes now
+  const f = AIX.f; for (const k of ['last', 'first', 'addr1', 'city', 'state', 'zip', 'guestId', 'phone']) { const e = $('#ai_' + k); if (e) f[k] = e.value.trim(); }
+  f.type = ($('#ai_type') || {}).value || ''; f.room = ($('#ai_room') || {}).value || f.room; f.nights = Math.round(Number(($('#ai_nights') || {}).value)) || 0; f.adults = Math.round(Number(($('#ai_adults') || {}).value)) || 1; f.children = Math.round(Number(($('#ai_children') || {}).value)) || 0; f.rate = ($('#ai_rate') || {}).value.trim();
+}
+function aiReplan(now) {
+  clearTimeout(AIX.timer); const go = async () => {
+    aiGather(); const f = AIX.f, my = ++AIX.seq;
+    if (!f.type || !(f.nights >= 1 && f.nights <= 365)) { AIX.plan = null; return aiPaintPlan(); }
+    const q = { type: f.type, nights: f.nights, adults: f.adults, children: f.children, room: f.room }; if (f.rate !== '') { const c = toCents(f.rate); if (Number.isFinite(c) && c >= 0) q.rate = c; }
+    try { const j = await api('/ai/plan?' + new URLSearchParams(q)); if (my !== AIX.seq || !aiBox()) return; AIX.plan = j.plan; $('#aiErr').textContent = ''; } catch (e) { if (my !== AIX.seq) return; AIX.plan = null; $('#aiErr').textContent = e.message; }
+    aiPaintPlan();
+  };
+  if (now) return go(); AIX.timer = setTimeout(go, 350);
+}
+async function aiCommit(mode) {
+  aiGather(); const f = AIX.f, p = AIX.plan, err = $('#aiErr'); err.textContent = '';
+  if (!f.last) { err.textContent = 'Type the guest\'s last name.'; return; } if (!f.type || !p) { err.textContent = 'Pick a room type and the number of nights.'; return; } if (!f.room) { err.textContent = 'There is no free room to pick. Choose another room type or fewer nights.'; return; }
+  const rm = (p.rooms || []).find(r => r.no === f.room); let dirtyOk = false;
+  if (mode === 'now' && rm && rm.cond === 'D') { if (!confirm('Room ' + f.room + ' is dirty. Check in anyway?')) return; dirtyOk = true; }
+  if (mode === 'now' && !confirm('Check in ' + (f.first + ' ' + f.last).trim() + ' to room ' + f.room + ' now, for ' + f.nights + (f.nights === 1 ? ' night' : ' nights') + ' (total ' + money(p.total) + ')?')) return;
+  const a = { mode, last: f.last, first: f.first, addr1: f.addr1, city: f.city, state: f.state, zip: f.zip, country: f.country, guestId: f.guestId, phone: f.phone, type: f.type, room: f.room, nights: f.nights, adults: f.adults, children: f.children,
+    rate: f.rate !== '' && Number.isFinite(toCents(f.rate)) ? toCents(f.rate) : null, idImage: AIX.img || undefined, idType: AIX.read.idType, idExpires: AIX.read.expires, read: !!AIX.read.idRead, dirtyOk };
+  for (const b of document.querySelectorAll('#aiBox .aifoot .btn')) b.disabled = true;
+  try {
+    const r = await op('aiCheckIn', a); aiClose(); S = null; await refresh();
+    if (r.mode === 'now') { toast('Checked in to room ' + r.room + '. Take the payment on the guest folio.'); await openRes(r.id); }
+    else toast('Saved for the desk (room ' + r.room + '). It shows as "Ready at desk (AI)" on Arrivals and Home.');
+  } catch (e) { for (const b of document.querySelectorAll('#aiBox .aifoot .btn')) b.disabled = false; if (!e.cancelled) err.textContent = e.message; }
+}
+
+/* ---------- the ID photo kept on file ---------- */
+async function aiIdView(id) {
+  const f = await api('/pcfile?id=' + id + '&kind=aiid');
+  $('#modal').insertAdjacentHTML('beforeend', `<div class="mback" id="aiIdBox"><div class="mbox aibox"><div class="mtitle thin">ID on file</div><div class="xbody"><img class="aiidimg" src="${f.dataUrl}" alt="The guest's ID photo"><p class="hint">Looking at this picture is written down on the reservation (who and when). Only the front desk, night auditor, manager and owner can see it.</p>
+    <div class="mfoot"><button type="button" class="btn red" data-aa="idDel" data-id="${id}">Delete this ID photo</button><button type="button" class="btn" data-aa="idClose">Close</button></div></div></div></div>`);
+}
+document.addEventListener('change', e => {
+  const t = e.target; if (!t || !t.closest || !t.closest('#aiBox')) return;
+  if (t.id === 'aiFile' || t.id === 'aiFile2') return run(() => aiPick(t.files && t.files[0]));
+  if (t.id === 'ai_type') { AIX.f.room = ''; }
+  if (/^ai_(type|room|nights|adults|children|rate)$/.test(t.id)) aiReplan(true);
+});
+document.addEventListener('input', e => { const t = e.target; if (t && t.id && /^ai_(nights|adults|children|rate)$/.test(t.id) && t.closest && t.closest('#aiBox')) aiReplan(false); });
+document.addEventListener('click', e => {
+  const el = e.target.closest && e.target.closest('[data-aa]'); if (!el) return; e.preventDefault(); const a = el.dataset.aa;
+  if (a === 'open') return aiOpen();
+  if (a === 'close') return aiClose();
+  if (a === 'usual') { aiClose(); return openNew('walkin'); }
+  if (a === 'read') return run(aiRead);
+  if (a === 'commit') return run(() => aiCommit(el.dataset.mode));
+  if (a === 'idView') return run(() => aiIdView(el.dataset.id));
+  if (a === 'idClose') { const b = $('#aiIdBox'); if (b) b.remove(); return; }
+  if (a === 'idDel') return run(async () => { if (!confirm('Delete this ID photo for good?')) return; await op('pcClear', { id: +el.dataset.id, kind: 'aiid' }); const b = $('#aiIdBox'); if (b) b.remove(); toast('ID photo deleted.'); S = null; await refresh(); });
+});

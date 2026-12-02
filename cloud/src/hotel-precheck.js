@@ -11,7 +11,8 @@ const clip = (s, n) => String(s == null ? '' : s).trim().slice(0, n);
 function err(code, msg) { const e = new Error(msg); e.code = code; return e; }
 const validEmail = s => s.length <= 100 && /^[^\s@<>()"',;:]+@[^\s@<>()"',;:]+\.[a-z]{2,}$/i.test(s);
 const PC = c => (c.rules || {}).precheck || {};
-export const ID_MAX = 800 * 1024, SIG_MAX = 150 * 1024;   // bytes after the picture is decoded
+export const ID_MAX = 800 * 1024, SIG_MAX = 150 * 1024;
+export const ID_VIEW_ROLES = ['owner', 'manager', 'desk', 'night'];   // who may look at an ID photo kept by AI Check-in (never housekeeping)   // bytes after the picture is decoded
 
 function limited(core, key, max, ms) { core._rl = core._rl || {}; const t = now(), a = (core._rl[key] = (core._rl[key] || []).filter(x => x > t - ms)); if (a.length >= max) return true; a.push(t); if (Object.keys(core._rl).length > 4000) core._rl = {}; return false; }
 
@@ -50,14 +51,14 @@ export function pcView(core, c, req, token) {
     done: pc.at ? { at: pc.at, id: !!pc.idPhoto, sig: !!pc.sig } : null };
 }
 
-function picture(dataUrl, max, what) {
+export function picture(dataUrl, max, what) {
   const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(dataUrl || '')); if (!m) throw err(400, 'The ' + what + ' must be a JPEG, PNG or WebP picture.');
   const buf = Buffer.from(m[2], 'base64'); if (buf.length > max) throw err(413, 'The ' + what + ' is too big (the limit is ' + Math.round(max / 1024) + ' KB). Try again with a smaller picture.');
   const ok = (m[1] === 'image/jpeg' && buf[0] === 0xff && buf[1] === 0xd8) || (m[1] === 'image/png' && buf.slice(1, 4).toString() === 'PNG') || (m[1] === 'image/webp' && buf.slice(0, 4).toString() === 'RIFF' && buf.slice(8, 12).toString() === 'WEBP');
   if (!ok) throw err(400, 'That ' + what + ' is not a real picture.'); return { mime: m[1], data: m[2], bytes: buf.length };
 }
 export const pcFile = (core, id, kind) => core.one('SELECT mime, data, at FROM pcfiles WHERE res=? AND kind=?', id, kind);
-function putFile(core, id, kind, p) { core.sql.exec('INSERT OR REPLACE INTO pcfiles(res,kind,mime,data,at) VALUES(?,?,?,?,?)', id, kind, p.mime, p.data, now()); }
+export function putFile(core, id, kind, p) { core.sql.exec('INSERT OR REPLACE INTO pcfiles(res,kind,mime,data,at) VALUES(?,?,?,?,?)', id, kind, p.mime, p.data, now()); }
 
 export function pcSave(core, c, req, b) {
   const r = open(core, c, req, b.token), P = PC(c), ip = req.ip || '';
@@ -103,16 +104,18 @@ export function pcOp(core, name, a, me, c) {
     return { status: 200, json: { ok: true, to, url }, mail: { to, subject: 'Check in online · ' + c.name + ' · ' + r.conf, fromName: c.name, text: 'Dear ' + (r.first ? r.first + ' ' : '') + r.last + ',\n\nWe look forward to welcoming you at ' + c.name + ' on ' + r.arrive + '. To make check-in quick, please confirm your details online before you arrive. It takes about 2 minutes on your phone.\n\n' + url + '\n\nThis link is private to your reservation (' + r.conf + ') and stops working after your stay.\n' + (c.phone ? '\n' + c.name + '\n' + c.phone + '\n' : '') } };
   }
   if (name === 'pcClear') {   // the desk removes a stored picture (for example after checking the ID)
-    const r = core.getRes(a.id), kind = a.kind === 'sig' ? 'sig' : 'id'; if (!pcFile(core, r.id, kind)) throw err(404, 'There is no ' + (kind === 'id' ? 'ID photo' : 'signature') + ' on this reservation.');
-    core.sql.exec('DELETE FROM pcfiles WHERE res=? AND kind=?', r.id, kind); r.pc = { ...(r.pc || {}), [kind === 'id' ? 'idPhoto' : 'sig']: false }; if (kind === 'sig') r.signed = false;
-    r.history.push({ at: now(), by: me.username, what: (kind === 'id' ? 'ID photo' : 'Online signature') + ' removed' }); core.putRes(r); return ok();
+    const r = core.getRes(a.id), kind = a.kind === 'sig' ? 'sig' : a.kind === 'aiid' ? 'aiid' : 'id'; if (kind === 'aiid' && !(me.master || ID_VIEW_ROLES.includes(me.role))) throw err(403, 'Only the front desk, night auditor, manager or owner can remove an ID photo.'); if (!pcFile(core, r.id, kind)) throw err(404, 'There is no ' + (kind === 'sig' ? 'signature' : 'ID photo') + ' on this reservation.');
+    core.sql.exec('DELETE FROM pcfiles WHERE res=? AND kind=?', r.id, kind); if (kind === 'aiid') r.aiId = false; else r.pc = { ...(r.pc || {}), [kind === 'id' ? 'idPhoto' : 'sig']: false }; if (kind === 'sig') r.signed = false;
+    r.history.push({ at: now(), by: me.username, what: (kind === 'sig' ? 'Online signature' : 'ID photo') + ' removed' }); core.log(me.username, 'removed ' + (kind === 'sig' ? 'signature' : 'ID photo') + ' of ' + r.conf); core.putRes(r); return ok();
   }
   return null;
 }
 // GET /pcfile?id=&kind=id|sig  (signed-in desk): the picture as a data URL. Looking at an ID photo is written on the reservation.
 export function pcFileGet(core, q, me) {
-  const r = core.getRes(q.id), kind = q.kind === 'sig' ? 'sig' : 'id', f = pcFile(core, r.id, kind); if (!f) throw err(404, 'There is no picture to show.');
-  if (kind === 'id') { r.history.push({ at: now(), by: me.username, what: 'Looked at the ID photo' }); r.history = r.history.slice(-60); core.putRes(r); }
+  const r = core.getRes(q.id), kind = q.kind === 'sig' ? 'sig' : q.kind === 'aiid' ? 'aiid' : 'id';
+  if (kind !== 'sig' && !(me.master || ID_VIEW_ROLES.includes(me.role))) throw err(403, 'Only the front desk, night auditor, manager or owner can look at an ID photo.');
+  const f = pcFile(core, r.id, kind); if (!f) throw err(404, 'There is no picture to show.');
+  if (kind !== 'sig') { r.history.push({ at: now(), by: me.username, what: 'Looked at the ID photo' + (kind === 'aiid' ? ' (AI Check-in)' : '') }); r.history = r.history.slice(-60); core.putRes(r); core.log(me.username, 'looked at the ID photo of ' + r.conf); }   // every look is written down: who, when
   return { status: 200, json: { dataUrl: 'data:' + f.mime + ';base64,' + f.data, at: f.at } };
 }
 
@@ -123,12 +126,14 @@ export function pcCleanup(core, c) {
   const P = (c.rules || {}).privacy || {}; let n = 0;
   for (const f of core.rows('SELECT res, kind FROM pcfiles')) {
     const x = core.one('SELECT data FROM res WHERE id=?', f.res), r = x ? JSON.parse(x.data) : null; let why = '';
-    if (!r || r.erased) why = 'the guest details were erased'; else if (f.kind === 'id') {
+    if (!r || r.erased) why = 'the guest details were erased'; else if (f.kind === 'aiid') {   // the ID photo kept by AI Check-in: its own rule (Setup > Privacy and Data), 0 days = keep
+      if (r.status === 'cancelled' || r.status === 'noshow') why = 'the stay was cancelled'; else if (r.status === 'out' && P.aiIdDays > 0 && r.depart <= addDays(c.bdate, -P.aiIdDays)) why = 'the ID photo was kept ' + P.aiIdDays + ' days after check-out';
+    } else if (f.kind === 'id') {
       if (r.status === 'cancelled' || r.status === 'noshow') why = 'the stay was cancelled'; else if (r.status === 'out' && P.idKeep === 'discard') why = 'the hotel removes IDs at check-out'; else if (r.status === 'out' && P.idKeep === 'days' && r.depart <= addDays(c.bdate, -(P.idDays || 30))) why = 'the ID was kept ' + P.idDays + ' days';
     }
     if (!why) continue;
     core.sql.exec('DELETE FROM pcfiles WHERE res=? AND kind=?', f.res, f.kind); n++;
-    if (r) { r.pc = { ...(r.pc || {}), [f.kind === 'id' ? 'idPhoto' : 'sig']: false }; r.history.push({ at: now(), by: 'timer', what: (f.kind === 'id' ? 'ID photo' : 'Online signature') + ' removed (' + why + ')' }); r.history = r.history.slice(-60); core.putRes(r); }
+    if (r) { if (f.kind === 'aiid') { r.aiId = false; r.aiReady = false; } else r.pc = { ...(r.pc || {}), [f.kind === 'id' ? 'idPhoto' : 'sig']: false }; r.history.push({ at: now(), by: 'timer', what: (f.kind === 'sig' ? 'Online signature' : 'ID photo') + ' removed (' + why + ')' }); r.history = r.history.slice(-60); core.putRes(r); }
   }
   return n;
 }

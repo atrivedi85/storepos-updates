@@ -45,6 +45,25 @@ export async function posPublic(L, req, url, H) {
     if (!sess || sess.user !== user || sess.exp < H.now() || !u || u.disabled || !m) return H.json(200, { ok: false });
     return H.json(200, { ok: true, role: m.role });
   }
+  // Hotel Desk's AI Check-in (hotel-ai.js) asks the owner's AI PC through here. Same rule as above: index.js refuses /api/pos/internal/* from the internet, so only the Hotel Desk object can call it.
+  // Two kinds only, both jobs the AI PC already has: 'vision' (read the fields of a picture) and 'text' (answer one question). The picture is passed on and forgotten; only who/when/what kind is logged.
+  if (p === '/api/pos/internal/hotel-ai') {
+    if (req.method !== 'POST') return H.json(405, { error: 'Method not allowed.' });
+    const b = await H.jbody(2e6), hotel = String(b.hotel || ''), kind = b.kind, inp = b.body || {};
+    if (!/^[A-Za-z0-9_-]{1,64}$/.test(hotel) || !['vision', 'text'].includes(kind)) return H.json(400, { error: 'Bad request.' });
+    const t = H.now(); L.hotelAi = L.hotelAi || {}; const hits = L.hotelAi[hotel] = (L.hotelAi[hotel] || []).filter(x => x > t - 60e3);
+    if (hits.length >= 30) return H.json(429, { error: 'Too many AI requests from this hotel this minute. Wait a moment and try again.' });
+    const ai = L.aiSocket(); if (!ai) return H.json(503, { error: 'The AI PC is off. Check in the usual way.', off: true });
+    hits.push(t);
+    if (kind === 'vision') {
+      if (ai.deserializeAttachment()?.pdfstudioScan !== true) return H.json(503, { error: 'The AI PC needs its program updated before it can read pictures.', update: true });
+      const img = inp.image;
+      if (typeof img !== 'string' || img.length > 1_500_000 || !img.startsWith('/9j/') || !/^[A-Za-z0-9+/]+={0,2}$/.test(img) || img.length % 4) return H.json(400, { error: 'Send one JPEG picture.' });
+      L.log('hotel AI', hotel, 'vision'); return H.json(200, { ok: true, result: await L.aiCall('/api/ai/pdfstudio/scan', { task: 'extract', image: img }, 100e3) });
+    }
+    const q = H.clip(inp.question, 2000), ctx = H.clip(inp.context, 6000); if (!q) return H.json(400, { error: 'Bad request.' });
+    L.log('hotel AI', hotel, 'text'); return H.json(200, { ok: true, result: await L.aiCall('/api/ai/ask', { question: q, context: ctx, history: [] }, 100e3) });
+  }
   if (!p.startsWith('/api/pos/device/')) return null;
   // the store PC, with the device token it was given when it was linked (never a password)
   const tok = req.headers.get('x-pos-device') || '';

@@ -14,6 +14,7 @@ import { noteSignin } from './hotel-reports2.js';
 import * as PC from './hotel-precheck.js';
 import * as BK from './hotel-backup.js';
 import * as IM from './hotel-import.js';
+import * as AI from './hotel-ai.js';
 
 const now = () => Date.now();
 const sha = s => nc.createHash('sha256').update(s).digest('hex');
@@ -370,7 +371,8 @@ export class HotelCore {
   // Cancels a reservation that is not checked in. A cancellation inside the policy's free-cancel window posts the fee (Setup > Policies); `noFee` skips it.
   doCancel(r, me, reason, o, c) {
     c = c || this.cfg(); const fee = o && o.noFee ? 0 : SELL.chargeFee(this, c, r, 'cancel', me.username);   // worked out while it is still a live booking
-    r.status = 'cancelled'; r.cxlAt = now(); r.cxlNo = 'X' + r.conf; r.cxlReason = clip(reason, 200); r.history.push({ at: now(), by: me.username, what: 'Cancelled' + (r.cxlReason ? ': ' + r.cxlReason : '') });
+    r.status = 'cancelled'; delete r.aiReady; if (r.aiId) { this.sql.exec("DELETE FROM pcfiles WHERE res=? AND kind='aiid'", r.id); r.aiId = false; r.history.push({ at: now(), by: me.username, what: 'ID photo removed (the stay was cancelled)' }); }   // an ID photo from AI Check-in goes with a cancelled stay
+    r.cxlAt = now(); r.cxlNo = 'X' + r.conf; r.cxlReason = clip(reason, 200); r.history.push({ at: now(), by: me.username, what: 'Cancelled' + (r.cxlReason ? ': ' + r.cxlReason : '') });
     this.putRes(r); this.log(me.username, 'cancel ' + r.conf); return fee;
   }
   roomState() { return this.kv('roomstate', {}); }
@@ -389,7 +391,7 @@ export class HotelCore {
     if (cond === 'C' && c.rules.hkrules.inspect && !me.internal) RW.guard(this, c, me, a, 'inspect', 'Room ' + r.room + ' was cleaned but nobody has checked it yet. Check in anyway?');
     RW.checkInRules(this, c, me, a, r); if (cond === 'D') RW.caseNote(this, c, me, r.room);
     if (dnrSeen) r.history.push({ at: now(), by: me.username, what: 'Do Not Rent warning accepted' });
-    r.status = 'inhouse'; r.ciAt = now(); r.ciBy = me.username; r.history.push({ at: now(), by: me.username, what: 'Checked in to ' + r.room });
+    r.status = 'inhouse'; delete r.aiReady; r.ciAt = now(); r.ciBy = me.username; r.history.push({ at: now(), by: me.username, what: 'Checked in to ' + r.room });
     if (r.dayUse) this.postCharge(r, c, 'RM', r.rate, 'Day use ' + (r.dayFrom || '') + (r.dayTo ? ' to ' + r.dayTo : ''), me.username);   // a day-use stay is one charge, posted at check-in
     RW.afterCheckIn(this, c, me, a, r);
     if (a.amenityGiven) { const m = r.memberId && this.member(r.memberId), am = m ? this.tierOf(c.rewards, m.earned).amenity : ''; r.amenityGiven = true; r.history.push({ at: now(), by: me.username, what: 'Welcome amenity given' + (am ? ': ' + am : '') }); }
@@ -490,7 +492,7 @@ export class HotelCore {
     const real = all.filter(r => r.status === 'out' || r.status === 'inhouse');   // stays that happened (or are happening); cancelled, no show and future bookings are listed but not counted
     const l = real[0] || null, note = r => [r.notes, r.requests].filter(Boolean).join(' / ');
     return { stays: all.slice(0, 20).map(r => ({ id: r.id, conf: r.conf, arrive: r.arrive, depart: r.depart, room: r.room || '', type: r.type, rate: r.rate, status: r.status, notes: r.notes || '', requests: r.requests || '', balance: this.balance(r.id) })),
-      count: real.length, nights: real.reduce((s, r) => s + nightsBetween(r.arrive, r.depart), 0), total: all.length, lastNote: l ? note(l) : '', last: l ? { arrive: l.arrive, depart: l.depart, room: l.room || '', conf: l.conf } : null };
+      idRes: (all.find(r => r.aiId) || {}).id || 0, idOn: (all.find(r => r.aiId) || {}).arrive || '', count: real.length, nights: real.reduce((s, r) => s + nightsBetween(r.arrive, r.depart), 0), total: all.length, lastNote: l ? note(l) : '', last: l ? { arrive: l.arrive, depart: l.depart, room: l.room || '', conf: l.conf } : null };
   }
   /* ---------- room assignment optimizer ---------- */
   // Proposes a room for every reserved, unassigned arrival on `date`: Ready before Clean before Dirty, then the room used least (fewest past stays), then the one empty longest. Nothing out of order, nothing overlapping.
@@ -547,7 +549,7 @@ export class HotelCore {
     this.sql.exec('INSERT OR REPLACE INTO audits(bdate,data) VALUES(?,?)', d, JSON.stringify({ ...snap, roomRev: out.revenue, adr: out.posted ? Math.round(out.revenue / out.posted) : 0, revpar: snap.total ? Math.round(out.revenue / snap.total) : 0, noShows: out.noShows.length, totals: tot, by: me.username, at: now(), flags: { highBalances: out.highBalances || [], variances: out.variances, zeroRate: out.zeroRate, unusual: out.unusual || [], notCheckedOut: out.notCheckedOut, held: out.held, override: o.override || null, auto: !!o.auto } }));
     try { RP.savePack(this, c, me, d, out); } catch (e) { this.log('system', 'could not save the night audit pack: ' + String(e && e.message || e).slice(0, 120)); }
     this.sql.exec('DELETE FROM blocks WHERE end<?', d);
-    c.bdate = addDays(d, 1); this.setKv('config', c); this.log(me.username, 'night audit for ' + d + (o.override ? ' (went ahead with problems: ' + o.override.why + ')' : '')); out.newDate = c.bdate; return out;
+    c.bdate = addDays(d, 1); this.setKv('config', c); this.log(me.username, 'night audit for ' + d + (o.override ? ' (went ahead with problems: ' + o.override.why + ')' : '')); try { PC.pcCleanup(this, c); } catch (e) { /* the daily timer tries again */ } out.newDate = c.bdate; return out;
   }
   report(q, c) {
     const from = isDate(q.from) ? q.from : c.bdate, to = isDate(q.to) && q.to >= from ? q.to : from;
@@ -717,6 +719,8 @@ export class HotelCore {
     if (p === '/hkstats') { desk(); return { status: 200, json: RW.hkStats(this, c, req.query) }; }
     if (p === '/budget') { desk(); return { status: 200, json: RW.budgetVsActual(this, c, req.query.month) }; }
     if (p === '/pcfile') { desk(); return PC.pcFileGet(this, req.query, me); }
+    if (p === '/ai/plan') { desk(); return AI.planGet(this, c, me, req.query); }   // AI Check-in: free rooms, rate and total for what is on the card (the card asks again whenever the desk changes something)
+    if (p === '/ai/read' && POST) { desk(); return AI.prepare(this, c, me, b); }   // AI Check-in: the website then asks the owner's AI PC (see hotel.js) and builds the card
     if (p === '/backup/info' || p === '/backup/download' || p === '/backup/nightly') { desk(); return this.backupGet(p, req, me, c); }
     if (p === '/import/info') { mgr(); return { status: 200, json: IM.info(this, c) }; }
     if (SELL.isGet(p)) { desk(); return SELL.get(this, p, req, me, c, { boss, mgr }); }
@@ -756,6 +760,7 @@ export class HotelCore {
       case 'walkIn': { a.id = 0; a.arrive = c.bdate; a.source = a.source || 'Walk-In'; if (!a.room) throw err(400, 'Pick a room for the walk-in.'); this.dnrCheck(a, a); const cond = (this.roomState()[a.room] || {}).cond || 'R'; if (cond === 'D' && !a.dirtyOk) throw err(412, 'Room ' + a.room + ' is dirty. Check in anyway?'); a._walk = true; const conf0 = c.nextConf, r = this.resSave(a, me, c);
         try { this.checkIn(r, me, c, { dirtyOk: true, dnrDone: true, ok: a.ok, pin: a.pin, mpin: a.mpin, why: a.why }); } catch (e) { this.sql.exec('DELETE FROM res WHERE id=?', r.id); c.nextConf = conf0; this.setKv('config', c); throw e; }   // a question at check-in: nothing is left half done
         return ok({ id: r.id, conf: r.conf }); }
+      case 'aiCheckIn': return AI.commit(this, a, me, c);
       case 'checkIn': { const r = this.getRes(a.id); if (a.room && a.room !== r.room) { this.resSave({ id: r.id, room: a.room }, me, c); Object.assign(r, this.getRes(r.id)); } this.checkIn(r, me, c, a); return ok(); }
       case 'dnrAdd': { const e = { last: clip(a.last, 60), first: clip(a.first, 60), guestId: clip(a.guestId, 40), phone: clip(a.phone, 30), reason: clip(a.reason, 300) }; if (!e.last && !e.guestId) throw err(400, 'Type the last name or the guest ID.'); if (!e.reason) throw err(400, 'Type the reason.'); e.by = me.username; e.at = now(); e.bdate = c.bdate;
         this.sql.exec('INSERT INTO dnr(data) VALUES(?)', JSON.stringify(e)); const id = this.one('SELECT MAX(id) n FROM dnr').n; this.log(me.username, 'do not rent add ' + (e.last || e.guestId)); return ok({ id }); }

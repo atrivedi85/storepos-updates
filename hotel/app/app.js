@@ -69,7 +69,8 @@ function availOfType(type, from, to, exceptId, forGroup) {
   for (let d = from; d < to; d = addDays(d, 1)) { const sold = active().filter(r => r.id !== exceptId && r.type === type && r.arrive <= d && d < r.depart).length; min = Math.min(min, rooms.length - sold - rooms.filter(no => isOOO(no, d)).length - groupHold(type, d, +forGroup || 0)); }
   return min;
 }
-const statusBadge = r => ({ reserved: '<span class="badge b">Reserved</span>', inhouse: r.depart <= B() ? '<span class="badge a">Due out</span>' : '<span class="badge g">In House</span>', out: '<span class="badge s">Checked out</span>', cancelled: '<span class="badge r">Cancelled</span>', noshow: '<span class="badge r">No show</span>' }[r.status] || '') + (r.pc && r.status === 'reserved' ? ' <span class="badge g" title="The guest sent their details online">Pre-checked in</span>' : '');
+const aiBadge = r => r.aiReady && r.status === 'reserved' ? ' <span class="badge g aib" title="AI Check-in saved this for the desk: check the ID, take payment, then Check In">Ready at desk (AI)</span>' : '';
+const statusBadge = r => ({ reserved: '<span class="badge b">Reserved</span>', inhouse: r.depart <= B() ? '<span class="badge a">Due out</span>' : '<span class="badge g">In House</span>', out: '<span class="badge s">Checked out</span>', cancelled: '<span class="badge r">Cancelled</span>', noshow: '<span class="badge r">No show</span>' }[r.status] || '') + (r.pc && r.status === 'reserved' ? ' <span class="badge g" title="The guest sent their details online">Pre-checked in</span>' : '') + aiBadge(r);
 const condBtns = no => `<span class="cond">${['R', 'C', 'D'].map(k => `<button class="${k} ${cond(no) === k ? 'on' : ''}" data-act="cond" data-room="${esc(no)}" data-cond="${k}" title="${{ R: 'Ready', C: 'Clean', D: 'Dirty' }[k]}">${k}</button>`).join('')}</span>`;
 
 const CONDW = { R: { w: '✓ Ready', tip: 'Ready – clean and checked, can be rented', menu: 'Ready', more: 'clean and checked, can be rented' }, C: { w: 'Inspect', tip: 'Cleaned – a supervisor should check it', menu: 'Cleaned', more: 'needs a check' }, D: { w: '🧹 Dirty', tip: 'Dirty – needs cleaning', menu: 'Dirty', more: 'needs cleaning' } };
@@ -178,7 +179,7 @@ function paint(hk, nav) {
   const menus = hk ? '<button type="button" class="on" data-nav="hk">Housekeeping</button>' : `<button type="button" data-nav="home" class="${view.name === 'home' ? 'on' : ''}">Home</button>` +
     menu('Find', [A('findOpen', 'Reservation'), A('findOpen', 'Guest Profile'), N('companies', 'Company Profile'), N('companies', 'Direct Bill Account'), N('groups', 'Group Master')]) +
     menu('View', [N('inhouse', 'In House'), N('arrivals', 'Arrivals'), N('departures', 'Departures'), N('departures', "Today's Checked Out Guests"), N('stats', 'Quick Statistics'), A('repGo', 'Future Availability', 'data-rep="future"'), N('companies', 'Company Profiles'), A('repGo', 'Night Audit', 'data-rep="stats"')]) +
-    menu('Create', [A('newRes', 'Reservation'), A('walkIn', 'Walk-In'), A('coNew', 'Company Profile'), A('coNew', 'Direct Bill Account'), A('grpNew', 'Group Master')]) +
+    menu('Create', [A('newRes', 'Reservation'), A('walkIn', 'Walk-In'), aiOn() && it('AI Check-in (photo of ID)', 'data-aa="open"'), A('coNew', 'Company Profile'), A('coNew', 'Direct Bill Account'), A('grpNew', 'Group Master')]) +
     menu('Manage', [A('shift', 'Cashier Shift' + (S.shift ? ' (open)' : '')), A('repGo', 'No Show Reservations', 'data-rep="noshow"'), N('hk', 'Housekeeping Center'), N('wo', 'Work Orders'), N('lf', 'Lost and Found'), A('blockNew', 'Room Blocking'), N('dnr', 'Do Not Rent List'), rwOn() && N('members', 'Rewards Members'), boss() && A('setupGo', 'Packages', 'data-tab="packages"'), boss() && N('setup', 'Hotel Configuration'), boss() && A('setupGo', 'Manage Rates', 'data-tab="rates"'), boss() && A('setupGo', 'Logins', 'data-tab="users"'), boss() && it('Channels', 'data-ca="chGo" data-tab="ari"'), boss() && it('Booking Requests', 'data-ca="chGo" data-tab="req"'), N('tape', 'Tape Chart')]) +
     menu('Run', [N('reports', 'Reports'), canAudit() && A('nightAudit', 'Night Audit')]);
   $('#app').innerHTML = `<header class="${hk ? 'hkbar' : ''}"><div class="brand"><img src="icon.png" alt="">${esc(S.config.name)}</div><nav class="menus">${menus}</nav>
@@ -210,7 +211,7 @@ function vHome() {
   const dirtyVacant = S.config.rooms.filter(r => !inRoom(r.no) && cond(r.no) === 'D').length, arrToday = s.checkedIn + s.arrivalsLeft;
   const outToday = S.res.filter(r => r.status === 'out' && r.depart === d).length;
   const T = k => { const t = TILES[k]; return `<button class="tile" ${t[0]}><span class="ic">${t[1]}</span><span>${t[2]}</span></button>`; };
-  return `<div class="tiles">${quickKeys().map(T).join('')}</div>
+  return `${aiHomeBar()}<div class="tiles">${quickKeys().map(T).join('')}</div>
   <div class="band">${boss() ? '<button class="btn sm blue qledit" data-act="qlEdit">EDIT</button>' : ''}<div class="greet">${hello},<br>${esc(String(S.me.name).split(' ')[0])}!</div>
     <div class="bigs"><div><b>${s.occ}%</b><span>Today's Occupancy</span></div><div><b>${money(s.adr)}</b><span>Expected ADR</span></div></div>
     <div class="trio"><div><b>${arrToday}</b><span>Total Arrivals Today</span></div><div><b>${s.checkedIn}</b><span>Check Ins Completed</span></div><div><b>${s.arrivalsLeft}</b><span>Check Ins Remaining</span></div></div>
@@ -275,7 +276,7 @@ const condWord = r => r.room ? ({ R: 'Ready', C: 'Clean', D: 'Dirty' })[cond(r.r
 const condBadge = r => r.room ? ({ R: '<span class="badge g">Ready</span>', C: '<span class="badge a">Clean</span>', D: '<span class="badge r">Dirty</span>' })[cond(r.room)] || '' : '';
 // Every column the three list screens can show: heading, sort value, kind (text | num | room) and cell HTML.
 const LC = {
-  guest: { head: 'Guest Name', val: gname, cell: r => `<b>${esc(gname(r))}</b>${r.vip ? ' <span class="badge a">VIP</span>' : ''}${r.pc && r.status === 'reserved' ? ' <span class="badge g" title="The guest sent their details online">Pre-checked in</span>' : ''}` },
+  guest: { head: 'Guest Name', val: gname, cell: r => `<b>${esc(gname(r))}</b>${r.vip ? ' <span class="badge a">VIP</span>' : ''}${r.pc && r.status === 'reserved' ? ' <span class="badge g" title="The guest sent their details online">Pre-checked in</span>' : ''}${aiBadge(r)}` },
   city: { head: 'City', val: r => r.city || '', cell: r => esc(r.city) },
   zip: { head: 'Postal Code', val: r => r.zip || '', cell: r => esc(r.zip) },
   gtd: { head: 'Guarantee', val: r => r.guarantee || '', cell: r => esc(r.guarantee) },
@@ -419,7 +420,7 @@ function resForm(r, mode) {
   const bal = S.bal[r.id] || 0;
   const A = (act, label) => `<a href="#" data-act="${act}">${label}</a>`;
   const listed = !isNew && dnrMatchC(r), dnrAct = isNew || locked && !listed ? '' : listed ? (boss() ? A('dnrRemoveRes', 'Remove from Do Not Rent List') : '') : A('dnrAddRes', 'Add to Do Not Rent List');
-  const acts = `<a href="#" data-act="closeModal">${isNew ? 'Cancel' : 'Back'}</a>` + (locked ? '' : `<a href="#" data-act="saveRes">${mode === 'walkin' ? 'Check In Now' : isNew ? 'Book Reservation' : 'Save Changes'}</a>`) + (isNew ? '' : `${A('folio', 'Guest Folio')}${r.status === 'reserved' ? A('checkIn', 'Check In') + A('cancelRes', 'Cancel Reservation') + (r.arrive <= B() ? A('noShow', 'No Show') : '') : ''}${r.status === 'inhouse' ? A('checkOut', 'Check Out') + A('undoCheckIn', 'Undo Check In') : ''}${r.status === 'out' ? A('undoCheckOut', 'Undo Check Out') : ''}${['cancelled', 'noshow'].includes(r.status) ? A('reinstate', 'Reinstate') : ''}${xResActs(r)}${A('printReg', 'Print Registration Card')}${A('printConf', 'Print Confirmation')}${A('emailConf', 'E-mail Confirmation')}${A('viewChanges', 'View Changes')}${A('recurring', 'Recurring Charges').replace('<a ', '<a data-src="ed" ')}`) + (rwOn() && !isNew && (!locked || r.memberId) ? A('rwMember', 'Rewards Member') + (r.memberId && !locked ? A('rwRemove', 'Remove from Rewards') : '') : '') + dnrAct;
+  const acts = `<a href="#" data-act="closeModal">${isNew ? 'Cancel' : 'Back'}</a>` + (locked ? '' : `<a href="#" data-act="saveRes">${mode === 'walkin' ? 'Check In Now' : isNew ? 'Book Reservation' : 'Save Changes'}</a>`) + (isNew ? '' : `${A('folio', 'Guest Folio')}${r.status === 'reserved' ? A('checkIn', 'Check In') + A('cancelRes', 'Cancel Reservation') + (r.arrive <= B() ? A('noShow', 'No Show') : '') : ''}${r.status === 'inhouse' ? A('checkOut', 'Check Out') + A('undoCheckIn', 'Undo Check In') : ''}${r.status === 'out' ? A('undoCheckOut', 'Undo Check Out') : ''}${['cancelled', 'noshow'].includes(r.status) ? A('reinstate', 'Reinstate') : ''}${xResActs(r)}${A('printReg', 'Print Registration Card')}${aiResActs(r)}${A('printConf', 'Print Confirmation')}${A('emailConf', 'E-mail Confirmation')}${A('viewChanges', 'View Changes')}${A('recurring', 'Recurring Charges').replace('<a ', '<a data-src="ed" ')}`) + (rwOn() && !isNew && (!locked || r.memberId) ? A('rwMember', 'Rewards Member') + (r.memberId && !locked ? A('rwRemove', 'Remove from Rewards') : '') : '') + dnrAct;
   const side = `<aside class="pside"><h3>Overview</h3><dl><dt>Status:</dt><dd class="big">${isNew ? 'New' : { reserved: 'Reserved', inhouse: 'In House', out: 'Checked Out', cancelled: 'Cancelled', noshow: 'No Show' }[r.status]}</dd><dt>Guest Name:</dt><dd>${esc(((r.first || '') + ' ' + (r.last || '')).trim().toUpperCase())}</dd>${r.groupId ? `<dt>Group Master:</dt><dd>${esc((S.groups.find(g => g.id === +r.groupId) || {}).name || '')}</dd>` : ''}<dt>Account Number:</dt><dd>${esc(r.conf || '')}</dd>${r.oldConf ? `<dt>Old Confirmation #:</dt><dd>${esc(r.oldConf)}</dd>` : ''}<dt>Balance:</dt><dd>${bal < 0 ? '(' + money(-bal) + ')' : money(bal)}</dd></dl><h3>Actions</h3><div class="alinks">${acts}</div></aside>`;
   return `<div class="mback"><div class="mbox page"><div class="pg"><div class="pgmain">${dnrBanner(r)}${histBanner()}<div class="mtitle">${isNew ? (mode === 'walkin' ? 'Walk-In' : 'Create Reservation') : 'Reservation Information: ' + esc(((r.first || '') + ' ' + (r.last || '')).trim().toUpperCase())} ${isNew ? '' : statusBadge(r)}</div>
   <div class="sec">Stay</div><div class="grid">
@@ -1399,9 +1400,10 @@ function histQuery() {
 const histBanner = () => '<div class="infoban" id="histBan" hidden></div>';
 function histPaint() {
   const b = $('#histBan'); if (!b || !ED) return; const h = ED.hist;
-  if (!h || !h.count || !h.last) { b.hidden = true; b.innerHTML = ''; return; }
+  if (!h || ((!h.count || !h.last) && !h.idRes)) { b.hidden = true; b.innerHTML = ''; return; }
   const pl = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
-  b.hidden = false; b.innerHTML = `<b>Returning guest:</b> ${pl(h.count, 'stay')}, ${pl(h.nights, 'night')}. Last stay ${esc(dshort(h.last.arrive))}${h.last.room ? ', room ' + esc(h.last.room) : ''}. <a href="#" data-act="histOpen">View history</a>${h.lastNote ? `<div class="histnote">“${esc(h.lastNote)}”</div>` : ''}`;
+  if (!h.count || !h.last) { b.hidden = false; b.innerHTML = aiHistLink(h); return; }
+  b.hidden = false; b.innerHTML = `<b>Returning guest:</b> ${pl(h.count, 'stay')}, ${pl(h.nights, 'night')}. Last stay ${esc(dshort(h.last.arrive))}${h.last.room ? ', room ' + esc(h.last.room) : ''}. <a href="#" data-act="histOpen">View history</a>${aiHistLink(h)}${h.lastNote ? `<div class="histnote">“${esc(h.lastNote)}”</div>` : ''}`;
 }
 async function histLoad() {
   if (!ED) return; const key = histQuery(); if (key === ED.histKey) return histPaint();

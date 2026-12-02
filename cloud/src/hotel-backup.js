@@ -12,6 +12,7 @@ const money = c => c == null || c === '' ? '' : (Number(c) / 100).toFixed(2);
 export const SECRET_KV = ['chsecrets', 'mail', 'pins', 'pinfail', 'icalTokens'];
 const SKIP_KV = ['backupDays', 'lastNightly'];   // about the nightly copies themselves, which are not part of a backup
 // every table that holds the hotel's own records, in the order they are put back
+export const ID_BACKUP_MAX = 30e6;   // characters of ID photos (AI Check-in) in one backup file; the restore accepts files up to 40 MB
 export const TABLES = ['kv', 'res', 'lines', 'blocks', 'audits', 'companies', 'ar', 'grps', 'shifts', 'dnr', 'members', 'work_orders', 'log', 'ari', 'allot', 'media', 'breq', 'setlog', 'hklog', 'auditpack', 'signins', 'lostfound', 'profiles', 'imports', 'pcfiles'];
 const JSON_COL = { kv: 'v' };   // tables whose column named here (or "data") holds JSON text
 const jcol = t => JSON_COL[t] || 'data';
@@ -24,16 +25,17 @@ function scrub(v) { if (typeof v === 'string') return v.length > 12 ? maskCards(
 
 /* ---------- reading everything ---------- */
 export function readAll(core, o) {
-  o = o || {}; const tables = {}, counts = {};
+  o = o || {}; const tables = {}, counts = {}; let skippedIds = 0;
   for (const t of TABLES) {
     if (t === 'media' && o.media === false) { tables[t] = []; counts[t] = 0; continue; }
-    let rows; try { rows = core.rows('SELECT * FROM ' + t + (t === 'pcfiles' ? " WHERE kind='sig'" : '')); } catch (e) { rows = []; }
+    let rows; try { rows = core.rows('SELECT * FROM ' + t + (t === 'pcfiles' ? (o.ids === false ? " WHERE kind='sig'" : " WHERE kind IN ('sig','aiid') ORDER BY at DESC") : '')); } catch (e) { rows = []; }
     if (t === 'kv') rows = rows.filter(r => !SECRET_KV.includes(r.k) && !SKIP_KV.includes(r.k));
+    if (t === 'pcfiles') { let tot = 0; rows = rows.filter(r => { if (r.kind !== 'aiid') return true; tot += String(r.data || '').length; if (tot > ID_BACKUP_MAX) { skippedIds++; return false; } return true; }); }   // newest ID photos first; a very large pile is cut so the file can still be made and restored
     if (t === 'media') { tables[t] = rows; counts[t] = rows.length; continue; }
     tables[t] = rows.map(r => { const x = { ...r }; if (HAS_JSON.has(t)) { try { x[jcol(t)] = JSON.parse(x[jcol(t)]); } catch (e) { /* kept as text */ } } return t === 'pcfiles' || t === 'media' ? x : scrub(x); }); counts[t] = rows.length;
   }
   const cfg = (tables.kv.find(k => k.k === 'config') || {}).v || {};
-  return { format: 'hotel-desk-backup', version: 1, created: new Date(o.at || now()).toISOString(), hotel: { name: cfg.name || '', businessDate: cfg.bdate || '' }, counts, tables };
+  return { format: 'hotel-desk-backup', version: 1, created: new Date(o.at || now()).toISOString(), idPhotosLeftOut: skippedIds, hotel: { name: cfg.name || '', businessDate: cfg.bdate || '' }, counts, tables };
 }
 
 /* ---------- the files ---------- */
@@ -130,7 +132,7 @@ export function restoreCheck(core, text) {
   const resIds = new Set(); for (const r of T.res) { if (!r.data || typeof r.data !== 'object' || r.data.id !== r.id) throw err(400, 'Reservation ' + r.id + ' does not match its record.'); if (resIds.has(r.id)) throw err(400, 'Reservation ' + r.id + ' is in the backup twice.'); resIds.add(r.id); if (!(kv.v.types || []).some(t => t.code === r.data.type)) warnings.push('Reservation ' + r.data.conf + ' uses room type ' + r.data.type + ', which is not in the setup.'); }
   for (const l of T.lines) if (!resIds.has(l.res)) throw err(400, 'A folio line belongs to reservation ' + l.res + ', which is not in the backup.');
   const coIds = new Set(T.companies.map(c => c.id)); for (const a of T.ar) if (!coIds.has(a.company)) throw err(400, 'A company ledger line belongs to company ' + a.company + ', which is not in the backup.');
-  for (const f of T.pcfiles) if (!resIds.has(f.res)) throw err(400, 'A signature belongs to reservation ' + f.res + ', which is not in the backup.');
+  for (const f of T.pcfiles) if (!resIds.has(f.res)) throw err(400, 'A signature or ID photo belongs to reservation ' + f.res + ', which is not in the backup.');
   return { data, counts, summary: summary(data), warnings: warnings.slice(0, 20), name: (data.hotel || {}).name || '', created: data.created || '' };
 }
 const ins = (core, t, row) => { const ks = Object.keys(row); if (!ks.length) return; const vals = ks.map(k => { const v = row[k]; return k === jcol(t) && HAS_JSON.has(t) && typeof v === 'object' && v !== null ? JSON.stringify(scrub(v)) : typeof v === 'boolean' ? (v ? 1 : 0) : v; }); core.sql.exec('INSERT INTO ' + t + '(' + ks.join(',') + ') VALUES(' + ks.map(() => '?').join(',') + ')', ...vals); };
@@ -152,7 +154,7 @@ export function nightlyJob(core, c, ms) {
   return nightlySave(core, day, ms);
 }
 export function nightlySave(core, day, ms) {
-  const text = JSON.stringify(readAll(core, { media: false, at: ms })); core.sql.exec('DELETE FROM backups WHERE day=?', day);
+  const text = JSON.stringify(readAll(core, { media: false, ids: false, at: ms }));   // the nightly copy leaves the ID photos out (14 copies of them would fill the hotel's storage); the owner's download has them core.sql.exec('DELETE FROM backups WHERE day=?', day);
   for (let i = 0, p = 0; i < text.length; i += PART, p++) core.sql.exec('INSERT INTO backups(day,part,data) VALUES(?,?,?)', day, p, text.slice(i, i + PART));
   const list = core.kv('backupDays', []).filter(x => x.day !== day); list.push({ day, at: ms || now(), chars: text.length }); list.sort((a, b) => a.day < b.day ? -1 : 1);
   while (list.length > KEEP) { const o = list.shift(); core.sql.exec('DELETE FROM backups WHERE day=?', o.day); }

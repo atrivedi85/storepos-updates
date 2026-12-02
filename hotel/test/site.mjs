@@ -3,27 +3,27 @@
 import path from 'node:path'; import { DatabaseSync } from 'node:sqlite';
 export async function makeSite(repo) {
   const { HotelCore, addDays } = await import(path.join(repo, 'cloud/src/hotel-core.js')); const { DirectoryCore } = await import(path.join(repo, 'cloud/src/hotel-dir.js'));
-  const { publicHandle, renderBookPage, BOOK_HEADERS } = await import(path.join(repo, 'cloud/src/hotel-book.js')); const { runTask } = await import(path.join(repo, 'cloud/src/hotel-sell.js')); const { syncAllFeeds } = await import(path.join(repo, 'cloud/src/hotel-channels.js'));
+  const { publicHandle, renderBookPage, BOOK_HEADERS } = await import(path.join(repo, 'cloud/src/hotel-book.js')); const { runAny } = await import(path.join(repo, 'cloud/src/hotel-ai.js')); const { syncAllFeeds } = await import(path.join(repo, 'cloud/src/hotel-channels.js'));
   const sqlOf = db => ({ exec(q, ...p) { const rows = db.prepare(q).all(...p); return { toArray: () => rows }; } });
   const mails = [], dirDb = new DatabaseSync(':memory:'), hotels = new Map();
   const dir = new DirectoryCore(sqlOf(dirDb), { sendMail: async (cfg, m) => { if (/bounce/.test(m.to)) throw new Error('The email server refused RCPT'); mails.push(m); return true; } });
-  const site = { fetchFn: async () => { throw new Error('no network in tests'); } };   // tests replace this to give calendar links
+  const site = { fetchFn: async () => { throw new Error('no network in tests'); }, ai: async () => { const e = new Error('The AI PC is off. Check in the usual way.'); e.off = true; throw e; }, aiCalls: [] };   // tests replace these: fetchFn gives calendar links, ai(kind, body) is the stand-in AI PC (default: switched off)
   const coreOf = id => { if (!hotels.has(id)) { const db = new DatabaseSync(':memory:'); hotels.set(id, { db, core: new HotelCore(sqlOf(db)) }); } return hotels.get(id).core; };
-  const sendMails = async (id, list) => { let all = true; for (const m of list) { const r = await dir.handle({ method: 'POST', path: '/internal/mail', query: {}, body: { hotel: id, ...m }, internal: true, origin: 'http://localhost:8791' }); if (r.status !== 200) all = false; } return all; };
+  const sendMails = async (id, list) => { let all = true; for (const m of list) { const r = await dir.handle({ method: 'POST', path: '/internal/mail', query: {}, body: { hotel: id, ...m }, internal: true, origin: 'http://localhost:' + (process.env.PORT || 8791) }); if (r.status !== 200) all = false; } return all; };
   async function handle({ method, path: p, query, body, cookie, owner, ip }) {
-    const origin = 'http://localhost:8791';
+    const origin = 'http://localhost:' + (process.env.PORT || 8791);
     if (/^\/(auth|master|account)\//.test(p)) return dir.handle({ method, path: p, query: query || {}, body, cookie: cookie || '', origin, ip, ledgerAdmin: !!owner });
     const w = await dir.handle({ method: 'GET', path: '/auth/whoami', query: {}, cookie: cookie || '', origin }); if (w.status !== 200) return w;
     if (!w.json.hotel) return { status: 400, json: { error: 'Open a hotel first.' } };
     const id = w.json.hotel.id; const core = coreOf(id);
     const r = core.handle({ method, path: p, query: query || {}, body, me: w.json.user, hotel: w.json.hotel, origin });
-    if (r.task && r.status === 200) r.json = { ...r.json, ...(await runTask(core, core.cfg(), r.task, site.fetchFn)) };
+    if (r.task && r.status === 200) r.json = { ...r.json, ...(await runAny(core, r.task, site.fetchFn, async (kind, b) => { site.aiCalls.push({ kind, hotel: id }); return site.ai(kind, b); })) };
     if (r.mails && r.status === 200) { if (!(await sendMails(id, r.mails))) r.json = { ...r.json, mailSent: false }; }
     if (r.mail && r.status === 200) { const m = await dir.handle({ method: 'POST', path: '/internal/mail', query: {}, body: { hotel: id, ...r.mail }, internal: true, origin }); if (m.status !== 200) return m; }
     return r;
   }
   // The public side (what index.js does for /hotel/book/<slug>/... and /hotel/ical/<id>/<token>.ics). url: path + query. -> { status, json | html | raw }
-  async function pub(url, { method = 'GET', body = null, ip = '1.2.3.4', origin = 'http://localhost:8791' } = {}) {
+  async function pub(url, { method = 'GET', body = null, ip = '1.2.3.4', origin = 'http://localhost:' + (process.env.PORT || 8791) } = {}) {
     const u = new URL(url, origin), p = u.pathname.split('/').filter(Boolean), lookup = async q => { const r = await dir.handle({ method: 'GET', path: '/internal/lookup', query: q, internal: true, cookie: '', origin }); return r.status === 200 && r.json.hotel.status === 'active' ? r.json.hotel : null; };
     const ask = async (hotel, path, query, b) => { const core = coreOf(hotel.id); const r = publicHandle(core, { method, path, query, body: b, ip, origin, hotel }); const mailed = await sendMails(hotel.id, r.mails || []); if (r.json && mailed === false) r.json = { ...r.json, mailSent: false }; return r; };
     if (p[1] === 'ical') { const m = /^([a-f0-9]{36})\.ics$/.exec(p[3] || ''); const hotel = m && await lookup({ id: p[2] }); if (!hotel) return { status: 404, json: { error: 'Not found' } }; return ask(hotel, '/pub/ical', { token: m[1] }); }
@@ -34,6 +34,6 @@ export async function makeSite(repo) {
     return { status: 404, json: { error: 'Not found' } };
   }
   // The 15-minute timer (hotel.js, cron): calendar links, then the hotel's own timed rules. `ms` pretends it is another time; mails go through the directory like the real thing.
-  const cron = async (ms, tz) => { const done = []; for (const [id, h] of hotels) { if (!h.core.kv('config', null)) continue; h.core.origin = 'http://localhost:8791'; await syncAllFeeds(h.core, h.core.cfg(), site.fetchFn); const t = h.core.cronTick({ id, tz: tz || 'America/New_York' }, ms); await sendMails(id, t.mails); done.push(...t.done); } return done; };
+  const cron = async (ms, tz) => { const done = []; for (const [id, h] of hotels) { if (!h.core.kv('config', null)) continue; h.core.origin = 'http://localhost:' + (process.env.PORT || 8791); await syncAllFeeds(h.core, h.core.cfg(), site.fetchFn); const t = h.core.cronTick({ id, tz: tz || 'America/New_York' }, ms); await sendMails(id, t.mails); done.push(...t.done); } return done; };
   return Object.assign(site, { handle, pub, cron, mails, dirDb, hotels, addDays, coreOf });
 }

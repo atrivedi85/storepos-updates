@@ -8,7 +8,7 @@ import { HotelCore } from './hotel-core.js';
 import { DirectoryCore } from './hotel-dir.js';
 import { _test as ledgerCrypto, sendMail } from './ledger.js';
 import { publicHandle } from './hotel-book.js';
-import { runTask } from './hotel-sell.js';
+import { runAny, viaLedger } from './hotel-ai.js';
 import { syncAllFeeds } from './hotel-channels.js';
 
 const SEC = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY', 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' };
@@ -51,7 +51,7 @@ export class Hotel extends DurableObject {
     if (!who || !who.user || !who.hotel) return out(401, { error: 'Please sign in.' });
     this.core = this.core || new HotelCore(this.ctx.storage.sql);
     const r = this.core.handle({ ...base, me: who.user, hotel: who.hotel, origin: u.origin });
-    if (r.task && r.status === 200) { try { r.json = { ...r.json, ...(await runTask(this.core, this.core.cfg(), r.task, (a, b) => fetch(a, b))) }; } catch (e) { return out(502, { error: String(e && e.message || e).slice(0, 200) }); } }   // fetching calendars and the like
+    if (r.task && r.status === 200) { try { r.json = { ...r.json, ...(await runAny(this.core, r.task, (a, b) => fetch(a, b), viaLedger(this.env, who.hotel.id))) }; } catch (e) { return out(502, { error: String(e && e.message || e).slice(0, 200) }); } }   // fetching calendars and the like
     if (r.mails && r.status === 200) { const sent = await this.sendMails(u, who.hotel.id, r.mails); if (sent === false) r.json = { ...r.json, mailSent: false }; }
     if (r.mail && r.status === 200) {   // guest e-mails (confirmation, folio) go out through the directory's e-mail account
       try { const m = await this.env.HOTEL.get(this.env.HOTEL.idFromName('directory')).fetch(new Request(u.origin + '/hotel/api/internal/mail', { method: 'POST', headers: { 'x-hd-kind': 'dir', 'x-hd-internal': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ hotel: who.hotel.id, ...r.mail }) })); const j = await m.json(); if (!m.ok) return out(m.status, j); }

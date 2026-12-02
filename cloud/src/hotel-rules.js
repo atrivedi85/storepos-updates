@@ -153,7 +153,7 @@ export const PAGES = [
   ] },
   { id: 'privacy', group: 'People', name: 'Privacy and Data', intro: 'How long guest details are kept.', fields: [
     sel('idKeep', 'Guest ID number', 'keep', [['keep', 'Keep it with the reservation'], ['discard', 'Verify, then remove it at check-out'], ['days', 'Keep it for a number of days after check-out']]),
-    int('idDays', 'Days to keep it', 30, 1, 3650), int('eraseMonths', 'Erase guest details after (months)', 0, 0, 240, 'Old stays lose names, phone, e-mail, address and notes; the money stays. 0 means never.'),
+    int('idDays', 'Days to keep it', 30, 1, 3650), int('aiIdDays', 'Delete ID photos from AI Check-in after (days)', 0, 0, 3650, 'The ID picture taken by AI Check-in is kept with the stay. It is deleted this many days after the guest checks out (or at once if the stay is cancelled). 0 means keep it for ever.'), int('eraseMonths', 'Erase guest details after (months)', 0, 0, 240, 'Old stays lose names, phone, e-mail, address and notes; the money stays. 0 means never.'),
     int('clearMsgDays', 'Clear booking messages after (days)', 0, 0, 3650, '0 means never.'),
     bool('nightlyBackup', 'Keep a nightly copy of all hotel data', true, 'A copy is saved inside the hotel\'s own storage every night and kept for 14 days (without room photos). The owner can download it in Setup > Backup and Restore.'),
   ] },

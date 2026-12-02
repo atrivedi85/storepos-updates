@@ -3,6 +3,12 @@
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { makeSite } from './site.mjs';
 const repo = process.argv[2], port = +process.argv[3] || 8791, site = await makeSite(repo);
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png' };
+// A stand-in AI PC for AI Check-in (made-up ID fields, no real guest). The words OFFLINE in the instruction act as "the AI PC is off".
+site.ai = async (kind, b) => {
+  if (kind === 'vision') return { title: 'Sample Driver License', summary: '', review: '', fields: [{ label: 'Last Name', value: 'SAMPLEFIELD' }, { label: 'First Name', value: 'ALEXA' }, { label: 'Address', value: '100 TEST STREET, EXAMPLEVILLE, KY 40000' }, { label: 'DOB', value: '01/02/1990' }, { label: 'DLN', value: 'T123-456-789' }, { label: 'Exp', value: '12/31/2029' }] };
+  if (/OFFLINE/.test(b.question)) { const e = new Error('off'); e.off = true; throw e; }
+  return { answer: JSON.stringify({ roomType: 'NK', nights: 7, adults: 2, children: 0 }) };
+};
 http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x');
   if (u.pathname === '/_mails') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify(site.mails)); }
