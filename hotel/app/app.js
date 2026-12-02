@@ -56,9 +56,10 @@ function roomFree(no, from, to, exceptId) {
   if (S.blocks.some(b => b.room === no && b.start < to && from <= b.end)) return false;
   return !active().some(r => r.id !== exceptId && r.room === no && r.arrive < to && from < r.depart);
 }
-function rateFor(type, d) { const t = S.config.types.find(x => x.code === type); let v = t ? t.rate : 0; const dow = new Date(d + 'T00:00:00Z').getUTCDay(); for (const r of S.config.rateRules || []) if (r.from <= d && d <= r.to && (r.type === '*' || r.type === type) && (!r.days || !r.days.length || r.days.includes(dow))) v = r.rate; return v; }
+const weeklyOn = (type, n) => { const t = S.config.types.find(x => x.code === type); return !!(t && t.weekly > 0 && n >= (S.config.weeklyNights || 7)); };   // the type's weekly price is used when the whole stay is this many nights or more
+function rateFor(type, d, n) { const t = S.config.types.find(x => x.code === type); if (n != null && weeklyOn(type, n)) return t.weekly; let v = t ? t.rate : 0; const dow = new Date(d + 'T00:00:00Z').getUTCDay(); for (const r of S.config.rateRules || []) if (r.from <= d && d <= r.to && (r.type === '*' || r.type === type) && (!r.days || !r.days.length || r.days.includes(dow))) v = r.rate; return v; }
 // What the nights of a stay cost at the standard rate (group rate first, then the company's rate, then rates by date).
-function quote(r) { const g = r.groupId && S.groups.find(x => x.id === +r.groupId), co = r.companyId && S.companies.find(x => x.id === +r.companyId), out = []; for (let d = r.arrive; d < r.depart; d = addDays(d, 1)) out.push(g && g.rates && g.rates[r.type] > 0 ? g.rates[r.type] : co && co.rate > 0 ? co.rate : rateFor(r.type, d)); return out; }
+function quote(r) { const g = r.groupId && S.groups.find(x => x.id === +r.groupId), co = r.companyId && S.companies.find(x => x.id === +r.companyId), out = [], n = nights(r.arrive, r.depart), neg = !!((g && g.rates && g.rates[r.type] > 0) || (co && co.rate > 0)); for (let d = r.arrive; d < r.depart; d = addDays(d, 1)) out.push(g && g.rates && g.rates[r.type] > 0 ? g.rates[r.type] : co && co.rate > 0 ? co.rate : rateFor(r.type, d, n)); out.weekly = !neg && weeklyOn(r.type, n); return out; }
 // Has the group let go of its unsold rooms for night d? Rolling cut-off: each night goes back on sale cutoffDays before it. Otherwise the fixed date.
 const grpGone = (g, d) => g.cutoffDays != null ? B() > addDays(d, -g.cutoffDays) : !!g.cutoff && g.cutoff < B();
 const cutTxt = g => g.cutoffDays != null ? 'Rolling, ' + g.cutoffDays + (g.cutoffDays === 1 ? ' day' : ' days') : dshort(g.cutoff);
@@ -427,7 +428,7 @@ function resForm(r, mode) {
     <label class="c3">Departure<input type="date" id="r_depart" value="${r.depart}" ${locked ? 'disabled' : ''}></label>
     <label class="c2">Adults<input type="number" id="r_adults" min="1" value="${r.adults || 1}" ${locked ? 'disabled' : ''}></label>
     <label class="c2">Children<input type="number" id="r_children" min="0" value="${r.children || 0}" ${locked ? 'disabled' : ''}></label>
-    <label>Room type<select id="r_type" ${locked ? 'disabled' : ''}>${types.map(x => `<option value="${esc(x.code)}" ${x.code === r.type ? 'selected' : ''}>${esc(x.code)} · ${esc(x.name)} · ${availOfType(x.code, from, r.depart, r.id, r.groupId)} left · ${money(rateFor(x.code, r.arrive))}</option>`).join('')}</select></label>
+    <label>Room type<select id="r_type" ${locked ? 'disabled' : ''}>${types.map(x => `<option value="${esc(x.code)}" ${x.code === r.type ? 'selected' : ''}>${esc(x.code)} · ${esc(x.name)} · ${availOfType(x.code, from, r.depart, r.id, r.groupId)} left · ${money(rateFor(x.code, r.arrive, n))}${weeklyOn(x.code, n) ? ' (weekly rate)' : ''}</option>`).join('')}</select></label>
     <label>Room<select id="r_room" ${locked ? 'disabled' : ''}><option value="">${mode === 'walkin' ? 'Pick a room' : 'Not assigned yet'}</option>${freeRooms.filter(x => x.type === r.type || x.no === r.room).map(x => `<option value="${esc(x.no)}" ${x.no === r.room ? 'selected' : ''}>${esc(x.no)}${x.accessible ? ' ♿' : ''}${woOpen(x.no) ? ' 🔧' : ''} · ${esc(x.type)} · ${{ R: 'Ready', C: 'Clean', D: 'Dirty' }[cond(x.no)]}${inRoom(x.no) && inRoom(x.no).id !== r.id ? ' · occupied' : ''}</option>`).join('')}</select></label>
     <label class="c2">Rate / night<input id="r_rate" inputmode="decimal" value="${(nightly[0] / 100).toFixed(2)}" ${locked ? 'disabled' : ''}></label>
     <label class="c2">Estimated total<input value="${money(est)}" disabled></label>
@@ -487,9 +488,9 @@ function stayCalc(r, type) {   // nights, nightly rates and the estimated total 
   const n = Math.max(0, nights(r.arrive, r.depart)), taxPct = r.taxExempt ? 0 : S.config.taxes.filter(x => ((S.config.codes.find(k => k.code === 'RM') || {}).tax || []).includes(x.code)).reduce((s, x) => s + x.pct, 0);
   const r2 = { ...r, type: type || r.type }, std = r.arrive < r.depart ? quote(r2) : [rateFor(r2.type, r.arrive)], manual = !!r.rateManual && r.rate != null, nightly = manual ? std.map(() => r.rate) : std;
   const pk = r.pkg && (S.config.packages || []).find(x => x.code === r.pkg);
-  return { n, nightly, manual, pk, varies: new Set(nightly).size > 1, est: Math.round((nightly.reduce((a, b) => a + b, 0) + (pk ? pk.price * n : 0)) * (1 + taxPct / 100)) };
+  return { n, nightly, manual, weekly: !manual && !!std.weekly, pk, varies: new Set(nightly).size > 1, est: Math.round((nightly.reduce((a, b) => a + b, 0) + (pk ? pk.price * n : 0)) * (1 + taxPct / 100)) };
 }
-const rateHint = (r, c) => c.manual ? `Rate typed by hand: ${money(r.rate)} every night.` : c.varies ? 'The rate changes by night: ' + c.nightly.map((v, i) => dshort(addDays(r.arrive, i)).replace(/\/\d+$/, '') + ' ' + money(v)).join(', ') + '. Type a rate to charge one rate every night.' : 'Standard rate. Type a different rate to override it.';
+const rateHint = (r, c) => c.manual ? `Rate typed by hand: ${money(r.rate)} every night.` : c.weekly ? 'Weekly rate: ' + money(c.nightly[0]) + ' a night for a stay of ' + (S.config.weeklyNights || 7) + ' nights or more. Type a rate to charge a different one.' : c.varies ? 'The rate changes by night: ' + c.nightly.map((v, i) => dshort(addDays(r.arrive, i)).replace(/\/\d+$/, '') + ' ' + money(v)).join(', ') + '. Type a rate to charge one rate every night.' : 'Standard rate. Type a different rate to override it.';
 const grpOptHtml = r => `<option value="0">No group</option>` + S.groups.filter(g => g.status !== 'cancelled' && (g.id === +r.groupId || (g.arrive <= r.arrive && r.depart <= g.depart))).map(g => `<option value="${g.id}" ${g.id === +r.groupId ? 'selected' : ''}>${esc(g.name)}</option>`).join('');
 function startWiz(mode, r, chosen) { ED = { mode, step: 1, r, hi: chosen ? r.type : '', gs: [], gs_f: { first: '', last: '', phone: '', email: '' }, gsDone: false }; drawRes(); }
 function openNew(mode, room, date) {
@@ -534,7 +535,7 @@ function wizForm() {
     side = `<h3>Guest Search</h3><div class="wzgs">${GB('first', 'First Name')}${GB('last', 'Last Name')}${GB('phone', 'Phone')}${GB('email', 'E-mail')}<button class="btn blue" data-act="guestFind">FIND GUEST</button><div id="gs_res">${gsHtml()}</div></div>`;
   } else if (step === 2) {
     const hi = ED.hi, from = r.arrive, rooms = hi ? rlSort(S.config.rooms.filter(x => x.type === hi && (x.no === r.room || roomFree(x.no, from, r.depart, 0)))) : [];
-    main = `<div class="wrap"><table class="wzt"><tr><th>Type</th><th>Description</th><th class="num">Available</th><th class="num">Rate</th><th class="num">Estimated Total</th><th></th></tr>${S.config.types.map(t => { const av = Math.max(0, availOfType(t.code, from, r.depart, 0, r.groupId)), q = stayCalc({ ...r, rateManual: false }, t.code); return `<tr class="click ${t.code === hi ? 'hi' : ''}" data-act="wizHi" data-type="${esc(t.code)}"><td><b>${esc(t.code)}</b></td><td>${esc(t.name)}</td><td class="num">${av}</td><td class="num">${money(q.nightly[0] || 0)}${q.varies ? ' <span class="hint">varies</span>' : ''}</td><td class="num">${money(q.est)}</td><td class="num"><button class="btn sm blue" data-act="wizType" data-type="${esc(t.code)}" ${av < 1 ? 'disabled' : ''}>SELECT</button></td></tr>`; }).join('')}</table></div>
+    main = `<div class="wrap"><table class="wzt"><tr><th>Type</th><th>Description</th><th class="num">Available</th><th class="num">Rate</th><th class="num">Estimated Total</th><th></th></tr>${S.config.types.map(t => { const av = Math.max(0, availOfType(t.code, from, r.depart, 0, r.groupId)), q = stayCalc({ ...r, rateManual: false }, t.code); return `<tr class="click ${t.code === hi ? 'hi' : ''}" data-act="wizHi" data-type="${esc(t.code)}"><td><b>${esc(t.code)}</b></td><td>${esc(t.name)}</td><td class="num">${av}</td><td class="num">${money(q.nightly[0] || 0)}${q.weekly ? ' <span class="hint wkTag">Weekly rate</span>' : ''}${q.varies ? ' <span class="hint">varies</span>' : ''}</td><td class="num">${money(q.est)}</td><td class="num"><button class="btn sm blue" data-act="wizType" data-type="${esc(t.code)}" ${av < 1 ? 'disabled' : ''}>SELECT</button></td></tr>`; }).join('')}</table></div>
       <p class="hint" style="margin:6px 0 0">Estimated Total is the room nights${c.pk ? ' and the package' : ''} plus tax. ${walk ? 'For a walk-in, click a room type, pick the room below, then SELECT.' : 'Click a row to see its rooms below.'}</p>
       <div class="wzf" style="margin-top:12px"><label for="r_room">Assigned Room:</label><select id="r_room" ${hi ? '' : 'disabled'}><option value="">${hi ? (walk ? 'Pick a room' : 'Not assigned yet') : 'Click a room type above'}</option>${rooms.map(x => `<option value="${esc(x.no)}" ${x.no === r.room ? 'selected' : ''}>${esc(x.no)}${x.accessible ? ' ♿' : ''}${woOpen(x.no) ? ' 🔧' : ''} · ${{ R: 'Ready', C: 'Clean', D: 'Dirty' }[cond(x.no)]}${inRoom(x.no) && inRoom(x.no).id !== r.id ? ' · occupied' : ''}</option>`).join('')}</select>
       <label for="r_rate">Rate / night</label><input id="r_rate" inputmode="decimal" value="${((c.nightly[0] || 0) / 100).toFixed(2)}"></div>
@@ -1056,7 +1057,7 @@ const makeCode = (name, used, max) => {   // "Two Queens" -> "TQ"; made unique b
 let SD = null;   // the table being edited: { page, rows } (kept when a row is added or removed, dropped after Save)
 function sdRows(page) {
   const c = S.config;
-  if (page === 'types') return c.types.map(t => ({ code: t.code, name: t.name, rate: dollars(t.rate) }));
+  if (page === 'types') return c.types.map(t => ({ code: t.code, name: t.name, rate: dollars(t.rate), weekly: t.weekly > 0 ? dollars(t.weekly) : '' }));
   if (page === 'rooms') return c.rooms.map(r => ({ no: r.no, type: r.type, floor: r.floor, nosmoke: !!r.nosmoke, accessible: !!r.accessible, rentLast: !!r.rentLast, sched: r.sched })).sort(roomSort);
   if (page === 'taxes') return c.taxes.map(t => ({ code: t.code, name: t.name, pct: String(t.pct) }));
   if (page === 'codes') return c.codes.map(k => ({ code: k.code, name: k.name, type: k.type, tax: (k.tax || []).slice() }));
@@ -1066,7 +1067,7 @@ function sdRows(page) {
   if (page === 'hks') return c.housekeepers.map(n => ({ name: n }));
   return null;
 }
-const sdBlank = page => ({ types: { code: '', name: '', rate: '' }, taxes: { code: '', name: '', pct: '' }, codes: { code: '', name: '', type: 'MISC', tax: [] }, rates: { name: '', from: '', to: '', days: [], type: '*', rate: '' }, packages: { code: '', name: '', price: '', charge: 'MS' }, hks: { name: '' }, woreasons: { active: true, name: '' } }[page]);
+const sdBlank = page => ({ types: { code: '', name: '', rate: '', weekly: '' }, taxes: { code: '', name: '', pct: '' }, codes: { code: '', name: '', type: 'MISC', tax: [] }, rates: { name: '', from: '', to: '', days: [], type: '*', rate: '' }, packages: { code: '', name: '', price: '', charge: 'MS' }, hks: { name: '' }, woreasons: { active: true, name: '' } }[page]);
 function sdStart() { SD = sdRows(view.setup) ? { page: view.setup, rows: sdRows(view.setup) } : null; }
 function sdRead() {   // copy what is typed in the table into SD.rows
   const f = $('#sdForm'); if (!SD || !f || f.dataset.page !== SD.page) return;
@@ -1083,7 +1084,7 @@ const sdFoot = add => `<div class="mfoot sdfoot" style="justify-content:flex-sta
 function sdTypesPage(c) {
   const cnt = code => c.rooms.filter(r => r.type === code).length;
   return `<p class="hint">Your kinds of rooms and what each costs per night. Leave Code empty and one is made from the name (Two Queens becomes TQ). A type that still has rooms cannot be removed.</p>` +
-    sdTable(['Code', 'Name', 'Price per night', 'Rooms', ''], SD.rows.map((t, i) => `<td>${sdIn(i, 'code', t.code, 'auto', 'maxlength="8" style="width:90px;text-transform:uppercase"')}</td><td>${sdIn(i, 'name', t.name, 'King', 'maxlength="60"')}</td><td>${sdIn(i, 'rate', t.rate, '0.00', 'inputmode="decimal" style="width:110px"')}</td><td class="num">${cnt(t.code)}</td>${sdDelBtn(i)}`), { empty: 'No room types.' }) + sdFoot('+ Add Room Type');
+    sdTable(['Code', 'Name', 'Price per night', 'Weekly price / night', 'Rooms', ''], SD.rows.map((t, i) => `<td>${sdIn(i, 'code', t.code, 'auto', 'maxlength="8" style="width:90px;text-transform:uppercase"')}</td><td>${sdIn(i, 'name', t.name, 'King', 'maxlength="60"')}</td><td>${sdIn(i, 'rate', t.rate, '0.00', 'inputmode="decimal" style="width:110px"')}</td><td>${sdIn(i, 'weekly', t.weekly, 'none', 'inputmode="decimal" style="width:110px"')}</td><td class="num">${cnt(t.code)}</td>${sdDelBtn(i)}`), { empty: 'No room types.' }) + `<p class="hint" id="wkHint">Weekly price / night: used when the stay is <b>${esc(String(c.weeklyNights || 7))}</b> nights or more (leave empty for none). A rate typed on a reservation still wins, and the longer-stay % is not taken off a weekly price.</p><label class="chk" style="display:block">Weekly price starts at a stay of <input id="s_weeklyNights" type="number" min="2" max="365" value="${esc(String(c.weeklyNights || 7))}" style="width:70px"> nights</label>` + sdFoot('+ Add Room Type');
 }
 function sdRoomsPage(c) {
   const opts = c.types.map(t => [t.code, t.code + ' - ' + t.name]), sopts = (c.cleanSchedules || []).map(x => [x.id, x.name]);
@@ -1215,7 +1216,7 @@ async function setupSave() {
     if (view.setup === 'property') { for (const k of ['name', 'gm', 'phone', 'resPhone', 'fax', 'taxId', 'address', 'city', 'state', 'zip', 'checkinTime', 'checkoutTime']) c[k] = v('s_' + k); c.requireShift = $('#s_requireShift').checked; }
     if (view.setup === 'policies') { const h = v('s_cancelHours').trim() === '' ? 24 : Math.round(Number(v('s_cancelHours'))); if (!Number.isFinite(h) || h < 0 || h > 720) throw new Error('Guests can cancel free up to a number of hours from 0 to 720.'); const txt = v('s_cancelText').trim();
       c.regText = v('s_regText'); c.policies = { cancelHours: h, cancelText: txt === defaultCancel(h) ? '' : txt, deposit: needMoney(v('s_deposit'), 'the deposit', true), hold: needMoney(v('s_hold'), 'the card hold', true), pets: v('s_pets'), petFee: needMoney(v('s_petFee'), 'the pet fee', true), smokingFee: needMoney(v('s_smokingFee'), 'the smoking fee', true), other: v('s_other') }; }
-    if (view.setup === 'types') { c.types = sdCoded(rows, 8, 'room type', (code, name, r) => ({ code, name, rate: needMoney(r.rate, 'a price per night for ' + name) })); if (!c.types.length) throw new Error('Keep at least one room type.'); }
+    if (view.setup === 'types') { c.types = sdCoded(rows, 8, 'room type', (code, name, r) => ({ code, name, rate: needMoney(r.rate, 'a price per night for ' + name), weekly: needMoney(r.weekly, 'the weekly price for ' + name, true) })); if (!c.types.length) throw new Error('Keep at least one room type.'); const wn = Math.round(Number(v('s_weeklyNights'))); if (!(wn >= 2 && wn <= 365)) throw new Error('The weekly price starts at a stay of 2 to 365 nights.'); c.weeklyNights = wn; }
     if (view.setup === 'rooms') { const seen = new Set(); c.rooms = rows.filter(r => String(r.no).trim()).map(r => { const no = String(r.no).trim(); if (seen.has(no)) throw new Error('Room ' + no + ' is in the list twice.'); seen.add(no); return { no, type: r.type, floor: String(r.floor || '').trim() || no[0], nosmoke: !!r.nosmoke, accessible: !!r.accessible, rentLast: !!r.rentLast, sched: r.sched }; }); }
     if (view.setup === 'taxes') c.taxes = sdCoded(rows, 6, 'tax', (code, name, r) => { const p = parseFloat(String(r.pct).replace(/[^0-9.]/g, '')); if (String(r.pct).trim() && !Number.isFinite(p)) throw new Error('Check the percent for ' + name + '.'); if (p > 50) throw new Error('The percent for ' + name + ' cannot be more than 50.'); return { code, name, pct: p || 0 }; });
     if (view.setup === 'codes') { c.codes = sdCoded(rows, 8, 'posting code', (code, name, r) => ({ code, name, type: r.type || 'MISC', tax: r.tax || [] })); if (!c.codes.some(k => k.code === 'RM')) throw new Error('Keep the RM (Room Charge) code. The night audit needs it.'); }
@@ -1263,9 +1264,11 @@ function rmManyGo() {
 function rimParse(text) {   // -> { types:[{code,name}], rooms:[{no,type,floor,nosmoke,accessible,rentLast}], problems:[] }
   const out = { types: [], rooms: [], problems: [] }, tl = new Map(), seen = new Set(), known = new Set(S.config.types.map(t => t.code));
   const lines = String(text || '').split(/\r?\n/).map((l, i) => ({ l: l.trim(), n: i + 1 })).filter(x => x.l && x.l[0] !== '#');
-  for (const { l, n } of lines) { const m = /^type\s+([A-Za-z0-9]{1,8})\s*[=:]\s*(.*)$/i.exec(l); if (!m) continue; const code = m[1].toUpperCase(), name = m[2].trim().slice(0, 60);
-    if (!name) { out.problems.push('Line ' + n + ': type ' + code + ' has no name after the = sign.'); continue; } if (tl.has(code)) out.problems.push('Line ' + n + ': type ' + code + ' is defined twice.'); tl.set(code, name); known.add(code); }
-  out.types = [...tl].map(([code, name]) => ({ code, name }));
+  for (const { l, n } of lines) { const m = /^type\s+([A-Za-z0-9]{1,8})\s*[=:]\s*(.*)$/i.exec(l); if (!m) continue; const code = m[1].toUpperCase(), parts = m[2].split('|').map(x => x.trim()), name = parts[0].slice(0, 60), pr = {};
+    for (const [k, i, lab] of [['rate', 1, 'normal price'], ['weekly', 2, 'weekly price']]) if (parts[i]) { const c = toCents(parts[i].replace(/^\$/, '')); if (!Number.isFinite(c) || c < 0) out.problems.push('Line ' + n + ': the ' + lab + ' for ' + code + ' ("' + parts[i].slice(0, 12) + '") is not an amount like 60 or 35.71.'); else pr[k] = c; }
+    if (parts.length > 3) out.problems.push('Line ' + n + ': type ' + code + ' has too many | parts. Use TYPE ' + code + ' = Name | normal price | weekly price.');
+    if (!name) { out.problems.push('Line ' + n + ': type ' + code + ' has no name after the = sign.'); continue; } if (tl.has(code)) out.problems.push('Line ' + n + ': type ' + code + ' is defined twice.'); tl.set(code, { name, ...pr }); known.add(code); }
+  out.types = [...tl].map(([code, o]) => ({ code, ...o }));
   for (const { l, n } of lines) {
     if (/^type\s+[A-Za-z0-9]{1,8}\s*[=:]/i.test(l)) continue;
     const t = l.split(/[\s,\-–—]+/).filter(Boolean), no = t[0];
@@ -1288,8 +1291,8 @@ function rimPlan() {
 }
 function rimOpen() {
   sdRead(); $('#modal').innerHTML = `<div class="mback" id="rmwin"><div class="mbox"><div class="mtitle thin">Import rooms from a list</div>
-    <p class="hint" style="margin:0 0 8px">Paste your room list, one per line. Describe a room type with <b>TYPE NK = King</b>. Then list rooms as <b>room number, type code, extras</b>, such as <b>102 NDD</b>, <b>102 - NDD</b>, <b>175 NHK accessible</b> or <b>173 Q smoking</b>. Extras: <b>smoking</b> (rooms are No Smoking unless you say so), <b>accessible</b> (or ada), <b>rentlast</b>. Blank lines and lines starting with # are ignored. New room types start at price 0.00; set prices in Room Types and Rates. The floor is taken from the room number.</p>
-    <textarea id="im_text" rows="9" spellcheck="false" style="width:100%;font-family:ui-monospace,Consolas,monospace" placeholder="TYPE NK = King&#10;TYPE Q = Two Queens&#10;102 NK&#10;173 Q smoking"></textarea>
+    <p class="hint" style="margin:0 0 8px">Paste your room list, one per line. Describe a room type with <b>TYPE NK = King</b>, or with its prices: <b>TYPE NK = King | 60 | 35.71</b> (name, normal price a night, weekly price a night; the prices are optional, and <b>TYPE NK = King | | 35.71</b> sets only the weekly price). Then list rooms as <b>room number, type code, extras</b>, such as <b>102 NDD</b>, <b>102 - NDD</b>, <b>175 NHK accessible</b> or <b>173 Q smoking</b>. Extras: <b>smoking</b> (rooms are No Smoking unless you say so), <b>accessible</b> (or ada), <b>rentlast</b>. Blank lines and lines starting with # are ignored. New room types start at price 0.00 unless you give a price; you can also set prices in Room Types and Rates. The floor is taken from the room number.</p>
+    <textarea id="im_text" rows="9" spellcheck="false" style="width:100%;font-family:ui-monospace,Consolas,monospace" placeholder="TYPE NK = King | 60 | 35.71&#10;TYPE Q = Two Queens&#10;102 NK&#10;173 Q smoking"></textarea>
     <label class="chk" style="margin:8px 0"><input type="checkbox" id="im_rm">Remove rooms that are not in this list</label>
     <div id="im_prev" aria-live="polite"></div><div class="err" id="im_err" role="alert"></div>
     <p class="hint" style="margin:6px 0 0"><b>Import saves right away.</b></p>
@@ -1304,7 +1307,7 @@ function rimPreview() {
 }
 function rimGo() {
   const x = rimPlan(), P = x.P; if (P.problems.length || !(P.types.length || P.rooms.length)) return;
-  const types = S.config.types.map(t => ({ code: t.code, name: t.name, rate: t.rate })); for (const t of P.types) { const o = types.find(y => y.code === t.code); if (o) o.name = t.name; else types.push({ code: t.code, name: t.name, rate: 0 }); }
+  const types = S.config.types.map(t => ({ code: t.code, name: t.name, rate: t.rate, weekly: t.weekly || 0 })); for (const t of P.types) { const o = types.find(y => y.code === t.code); if (o) { o.name = t.name; if (t.rate != null) o.rate = t.rate; if (t.weekly != null) o.weekly = t.weekly; } else types.push({ code: t.code, name: t.name, rate: t.rate || 0, weekly: t.weekly || 0 }); }
   const sched0 = ((S.config.cleanSchedules || [])[0] || {}).id, byNo = new Map(SD.rows.map(r => [String(r.no), r])), listed = new Set(P.rooms.map(r => r.no));
   let rooms = SD.rows.filter(r => x.rm ? listed.has(String(r.no)) : true).map(r => ({ ...r }));
   for (const r of P.rooms) { const o = byNo.get(r.no), cur = o && rooms.find(y => String(y.no) === r.no); if (cur) Object.assign(cur, { type: r.type, floor: r.floor, nosmoke: r.nosmoke, accessible: r.accessible, rentLast: r.rentLast }); else rooms.push({ ...r, sched: sched0 }); }

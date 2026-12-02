@@ -131,7 +131,7 @@ export class HotelCore {
   one(q, ...p) { const r = this.rows(q, ...p); return r.length ? r[0] : null; }
   kv(k, d) { const r = this.one('SELECT v FROM kv WHERE k=?', k); return r ? JSON.parse(r.v) : d; }
   setKv(k, v) { this.sql.exec('INSERT OR REPLACE INTO kv(k,v) VALUES(?,?)', k, JSON.stringify(v)); }
-  cfg() { const c = this.kv('config', null) || starterConfig(); c.packages = c.packages || []; c.rateRules = c.rateRules || []; c.rewards = { ...defaultRewards(), ...(c.rewards || {}) };
+  cfg() { const c = this.kv('config', null) || starterConfig(); c.packages = c.packages || []; c.rateRules = c.rateRules || []; c.weeklyNights = c.weeklyNights >= 2 ? c.weeklyNights : 7; c.rewards = { ...defaultRewards(), ...(c.rewards || {}) };
     if (!Array.isArray(c.cleanSchedules) || !c.cleanSchedules.length) c.cleanSchedules = defaultSchedules();
     if (!Array.isArray(c.woReasons)) c.woReasons = defaultReasons();
     SELL.fillConfig(c); RU.fillRules(c);
@@ -146,7 +146,10 @@ export class HotelCore {
   groups() { return this.rows('SELECT id, data FROM grps').map(r => ({ ...JSON.parse(r.data), id: r.id })); }
   arBalance(id) { return this.one('SELECT COALESCE(SUM(amount),0) n FROM ar WHERE company=?', id).n; }
   // The standard rate for a room type on a date: the type's rate, unless a "rates by date" line covers that day (the last matching line wins).
-  rateFor(c, type, d) {
+  // `nights` = how long the whole stay is. When it reaches the hotel's weekly-stay length (Setup > Room Types and Rates) and the type has a weekly price, that price replaces the normal one.
+  weeklyApplies(c, type, nights) { const t = c.types.find(x => x.code === type); return !!(t && t.weekly > 0 && nights >= (c.weeklyNights || 7)); }
+  rateFor(c, type, d, nights) {
+    if (nights != null && this.weeklyApplies(c, type, nights)) return c.types.find(x => x.code === type).weekly;
     const t = c.types.find(x => x.code === type); let v = t ? t.rate : 0; const dow = new Date(d + 'T00:00:00Z').getUTCDay();
     for (const r of c.rateRules) if (r.from <= d && d <= r.to && (r.type === '*' || r.type === type) && (!r.days || !r.days.length || r.days.includes(dow))) v = r.rate;
     return v;
@@ -339,17 +342,20 @@ export class HotelCore {
       if (rm.type !== r.type) r.type = rm.type;   // the room decides the type
     } else if (!a.oversell && this.availOfType(c, r.type, r.arrive > c.bdate ? r.arrive : c.bdate, r.dayUse ? addDays(r.arrive, 1) : r.depart, r.id, null, null, r.groupId) < 1) throw err(409, 'No ' + r.type + ' rooms are left for those dates. Pick another room type or dates.');
     if (r.status === 'inhouse' && !r.room) throw err(400, 'A checked-in guest needs a room.');
+    const wasWk = !!r.wk;   // was this stay priced with the weekly price? (see RW.weeklyFix)
     // The rate: typed by hand (one rate for every night), or worked out night by night from the group, the company or the rates by date.
-    if (r.dayUse) { r.rateManual = true; r.rates = {}; r.rate = a.rate !== '' && a.rate != null ? cents(a.rate) : Math.round(this.rateFor(c, r.type, r.arrive) * (((c.selling || {}).dayUse || {}).pct || 50) / 100); }
-    else if (a.rateManual !== false && a.rate !== '' && a.rate != null) { r.rate = cents(a.rate); r.rateManual = true; r.rates = null; }
+    if (r.dayUse) { r.wk = false; r.rateManual = true; r.rates = {}; r.rate = a.rate !== '' && a.rate != null ? cents(a.rate) : Math.round(this.rateFor(c, r.type, r.arrive) * (((c.selling || {}).dayUse || {}).pct || 50) / 100); }
+    else if (a.rateManual !== false && a.rate !== '' && a.rate != null) { r.rate = cents(a.rate); r.rateManual = true; r.rates = null; r.wk = false; }
     else if (a.rateManual === false || isNew || !r.rateManual && (r.rate == null || was.arrive !== r.arrive || was.depart !== r.depart || was.type !== r.type || was.groupId !== (r.groupId || 0) || was.companyId !== (r.companyId || 0))) {
       const g = r.groupId ? this.group(r.groupId) : null, co = r.companyId ? this.company(r.companyId) : null, old = r.rates || {}, rates = {};
-      for (let d = r.arrive; d < r.depart; d = addDays(d, 1)) rates[d] = r.status === 'inhouse' && d < c.bdate && old[d] != null ? old[d] : g && g.rates && g.rates[r.type] > 0 ? g.rates[r.type] : co && co.rate > 0 ? co.rate : this.rateFor(c, r.type, d);
+      for (let d = r.arrive; d < r.depart; d = addDays(d, 1)) rates[d] = r.status === 'inhouse' && d < c.bdate && old[d] != null ? old[d] : g && g.rates && g.rates[r.type] > 0 ? g.rates[r.type] : co && co.rate > 0 ? co.rate : this.rateFor(c, r.type, d, nightsBetween(r.arrive, r.depart));
+      r.wk = !(g && g.rates && g.rates[r.type] > 0) && !(co && co.rate > 0) && this.weeklyApplies(c, r.type, nightsBetween(r.arrive, r.depart));
       r.rates = rates; r.rateManual = false; RW.priceNights(this, c, r, !!(g && g.rates && g.rates[r.type] > 0) || !!(co && co.rate > 0)); r.rate = r.rates[r.arrive > c.bdate || r.rates[c.bdate] == null ? r.arrive : c.bdate];
     }
     if (r.rate == null) r.rate = t.rate; if (r.rate < 0) throw err(400, 'The rate cannot be negative.');
     if ('memberId' in a) this.linkMember(r, Number(a.memberId) || 0, me, c);
     RW.rateGuard(this, c, me, a, r, isNew);
+    if (!isNew && r.status === 'inhouse') RW.weeklyFix(this, c, me, a, r, r.depart, wasWk);   // leaving before the weekly stay length: the nights already charged go to the normal price
     const dnrSeen = isNew && this.dnrCheck(r, a);
     if (isNew) { r.id = (this.one('SELECT COALESCE(MAX(id),0) n FROM res').n) + 1; r.conf = String(c.nextConf++); this.setKv('config', c); }
     const after = JSON.stringify([r.arrive, r.depart, r.type, r.room, r.rate]);
@@ -757,7 +763,7 @@ export class HotelCore {
       case 'undoCheckIn': { const r = this.getRes(a.id); if (r.status !== 'inhouse') throw err(400, 'This guest is not checked in.'); if (this.one('SELECT 1 x FROM lines WHERE res=? AND code=?', r.id, 'RM')) throw err(400, 'Room charges were already posted, so the check-in cannot be undone. Check the guest out instead.'); r.status = 'reserved'; r.history.push({ at: now(), by: me.username, what: 'Check-in undone' }); this.putRes(r); return ok(); }
       case 'checkOut': {
         const r = this.getRes(a.id); if (r.status !== 'inhouse') throw err(400, 'This guest is not checked in.');
-        RW.dayUseOverstay(this, c, me, r); RW.earlyDeparture(this, c, me, a, r); if (r.earlyFee || r.overstayPosted) this.putRes(r);   // fees first, so the balance below includes them
+        RW.dayUseOverstay(this, c, me, r); RW.earlyDeparture(this, c, me, a, r); const wkFix = RW.weeklyFix(this, c, me, a, r, r.depart > c.bdate ? (c.bdate > r.arrive ? c.bdate : addDays(r.arrive, 1)) : r.depart, !!r.wk); if (r.earlyFee || r.overstayPosted || wkFix) this.putRes(r);   // fees first, so the balance below includes them
         const bal = this.balance(r.id);
         if (bal !== 0 && !(a.force && boss)) throw err(412, 'The folio balance is ' + (bal / 100).toFixed(2) + '. Post a payment (or a refund) to bring it to zero before checking out.' + (boss ? ' A manager can check out anyway.' : ''));
         r.status = 'out'; r.coAt = now(); r.coBy = me.username; if (r.depart > c.bdate) { r.origDepart = r.depart; r.depart = c.bdate > r.arrive ? c.bdate : addDays(r.arrive, 1); }
@@ -875,7 +881,8 @@ export class HotelCore {
       case 'configSave': {
         mgr(); const n = a.config || {}, before = JSON.parse(JSON.stringify(c));
         for (const [k, len] of [['name', 80], ['address', 200], ['phone', 40], ['checkoutTime', 10], ['checkinTime', 10], ['regText', 1500], ['gm', 60], ['city', 60], ['state', 30], ['zip', 15], ['resPhone', 40], ['fax', 40], ['taxId', 30]]) if (k in n) c[k] = clip(n[k], len);
-        if (Array.isArray(n.types)) { c.types = n.types.map(t => ({ code: clip(t.code, 8).toUpperCase(), name: clip(t.name, 60), rate: cents(t.rate) })).filter(t => t.code); if (!c.types.length) throw err(400, 'Keep at least one room type.'); }
+        if (Array.isArray(n.types)) { c.types = n.types.map(t => ({ code: clip(t.code, 8).toUpperCase(), name: clip(t.name, 60), rate: cents(t.rate), weekly: 'weekly' in t ? (t.weekly === '' || t.weekly == null ? 0 : Math.max(0, cents(t.weekly))) : ((c.types.find(x => x.code === clip(t.code, 8).toUpperCase()) || {}).weekly || 0) })).filter(t => t.code); if (!c.types.length) throw err(400, 'Keep at least one room type.'); }
+        if ('weeklyNights' in n) { const w = Math.round(Number(n.weeklyNights)); if (!(w >= 2 && w <= 365)) throw err(400, 'The weekly price starts at a stay of 2 to 365 nights.'); c.weeklyNights = w; }
         const oldSched = c.cleanSchedules.slice();
         if (Array.isArray(n.cleanSchedules)) {
           if (!n.cleanSchedules.length) throw err(400, 'Keep at least one cleaning schedule.'); if (n.cleanSchedules.length > 20) throw err(400, 'At most 20 cleaning schedules.');
