@@ -13,13 +13,14 @@ import { priceNights } from './hotel-rulesrun.js';
 import { typeInfoOf } from './hotel-ari.js';
 import { picture, putFile, ID_MAX, ID_VIEW_ROLES } from './hotel-precheck.js';
 import { runTask } from './hotel-sell.js';
+import * as AS from './hotel-assist.js';
 
 export const OFF_TEXT = 'The AI PC is off. Check in the usual way.';
 export const aiAllowed = me => !!(me && (me.master || ID_VIEW_ROLES.includes(me.role)));
 const need = me => { if (!aiAllowed(me)) throw err(403, 'AI Check-in is for the front desk, the night auditor, a manager or the owner.'); };
 const nightsBetween = (a, b) => Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 864e5);
 const isDate = d => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && !isNaN(Date.parse(d + 'T00:00:00Z'));
-function limited(core, key, max, ms) { core._rl = core._rl || {}; const t = now(), a = (core._rl[key] = (core._rl[key] || []).filter(x => x > t - ms)); if (a.length >= max) return true; a.push(t); return false; }
+export function limited(core, key, max, ms) { core._rl = core._rl || {}; const t = now(), a = (core._rl[key] = (core._rl[key] || []).filter(x => x > t - ms)); if (a.length >= max) return true; a.push(t); return false; }
 
 /* ---------- reaching the AI PC (called from hotel.js with the Worker's env) ---------- */
 export function viaLedger(env, hotelId) {
@@ -46,6 +47,7 @@ export function prepare(core, c, me, b) {
 // hotel.js and the test site call this for every task: the AI one here, the others in hotel-sell.js.
 export async function runAny(core, task, fetchFn, aiFn) {
   if (task.kind === 'aiRead') return run(core, task, aiFn);
+  if (task.kind === 'assistAsk') return AS.run(core, task, aiFn, failure);
   return runTask(core, core.cfg(), task, fetchFn);
 }
 
