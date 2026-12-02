@@ -299,7 +299,12 @@ export class Ledger extends DurableObject {
   }
   async webSocketMessage(ws, raw) {
     let m; try { m = JSON.parse(typeof raw === 'string' ? raw : new TextDecoder().decode(raw)); } catch (e) { return; }
-    if (m.t === 'status') { this.ai.status = m.status || null; this.ai.statusAt = now(); return; }
+    if (m.t === 'status') {
+      this.ai.status = m.status || null;
+      this.ai.statusAt = now();
+      ws.serializeAttachment({ pdfstudioScan: m.status?.pdfstudioScan === true });
+      return;
+    }
     if (m.t === 'ping') { ws.send('{"t":"pong"}'); return; }
     if (m.t === 'done') { const w = this.ai.pending.get(m.id); if (!w) return; this.ai.pending.delete(m.id); clearTimeout(w.to); if (m.error) w.reject(httpErr(502, m.error)); else w.resolve(m.result); }
   }
@@ -637,8 +642,9 @@ export class Ledger extends DurableObject {
       if (!me.admin) return json(403, { error: 'Only the owner can use the AI PC in PdfStudio.' });
       const scan = p.endsWith('/scan');
       if (req.method !== (scan ? 'POST' : 'GET')) return json(405, { error: 'Method not allowed.' });
-      if (!this.aiSocket()) return json(503, { error: 'The AI PC is offline. Start Ledger Desk AI on the PC and try again.' });
-      if (!this.ai.status?.pdfstudioScan) return json(503, { error: 'Update Ledger Desk AI on the AI PC and make sure its local vision model is ready.' });
+      const ai = this.aiSocket();
+      if (!ai) return json(503, { error: 'The AI PC is offline. Start Ledger Desk AI on the PC and try again.' });
+      if (ai.deserializeAttachment()?.pdfstudioScan !== true) return json(503, { error: 'Update Ledger Desk AI on the AI PC and make sure its local vision model is ready.' });
       if (!scan) return json(200, { ok: true });
       if (this.ai.pending.size) return json(409, { error: 'The AI PC is busy. Try again when its current job finishes.' });
       const b = await jbody(1_600_000);

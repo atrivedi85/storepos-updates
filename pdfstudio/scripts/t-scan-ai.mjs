@@ -92,7 +92,11 @@ try {
   assert.equal((await call('scan-ai/status', null, '')).status, 401);
   assert.equal((await call('scan-ai/status', null, tokens[1].client)).status, 403, 'stale PdfStudio role cannot grant Ledger owner access');
   assert.equal((await call('scan-ai/status')).status, 503);
-  const fake = { send(raw) {
+  let attachment = null;
+  const fake = {
+    serializeAttachment: value => { attachment = structuredClone(value); },
+    deserializeAttachment: () => structuredClone(attachment),
+    send(raw) {
     const { id, path, body } = JSON.parse(raw);
     assert.equal(path, '/api/ai/pdfstudio/scan');
     queueMicrotask(async () => {
@@ -102,7 +106,8 @@ try {
   } };
   ledger.aiSocket = () => fake;
   assert.equal((await call('scan-ai/status')).status, 503, 'old PC connector has no advertised feature');
-  ledger.ai.status = { pdfstudioScan: true };
+  await ledger.webSocketMessage(fake, JSON.stringify({ t: 'status', status: { pdfstudioScan: true } }));
+  ledger.ai = { pending: new Map() }; // Cloudflare wakes an idle relay without the old in-memory status.
   assert.equal((await call('scan-ai/status')).status, 200);
   assert.equal((await call('scan-ai', { task: 'untrusted', image })).status, 400);
   assert.equal((await call('scan-ai', { task: 'extract', image: 'not a JPEG' })).status, 400);
