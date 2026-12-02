@@ -16,6 +16,8 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 
 **Store POS** (`source/`, Windows + Android tablet + web back office /pos)
 - Latest update 1.20.0 (Nov 25): non-owner account sign-ins get no staff PINs; "Reports only" can't change anything on the store PC.
+- Google Play (closed test Alpha): 1.20.0 (code 121) uploaded and sent for review on Dec 2 (Play had 1.19.0). After each Android
+  release, upload `StorePOS.aab` from release `android-latest` to the Alpha track.
 - Card terminal (PAX A35, processor Kurv): POSLink driver built and tested against a mock on branch `card-terminal`
   (not released). Waiting on Kurv: BroadPOS installed?, terminal IP, EBT/surcharge settings, then a live test.
 
@@ -41,6 +43,13 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
   decision on Channex (Claude reminder set for Dec 5).
 
 **PdfStudio** (`pdfstudio/`, web + Windows + Android) — see `pdfstudio/HANDOFF.md`
+- 1.2.6 (Dec 2, Codex): AI scan tools (extract fields from a page, cleaned copy, filter suggestion) using the owner's AI PC
+  vision model through the website relay (details `pdfstudio/scan-ai/HANDOFF.md`). Live on web, Android (loads the web editor) and Windows.
+  The AI PC program `ledger/ai-pc/ledger-desk-ai.js` changed for this (Dec 1); Codex reports the running AI PC reconnected and is ready.
+- 1.2.5: move/resize/remove images already in a PDF, offline English OCR for scans, camera outline follows the page.
+- Google Play: PdfStudio closed test (Alpha) has the Android app 1.1.9 (the app itself loads the newest web editor, so Play users
+  already get 1.2.6). Production can be requested from Dec 9 (14 days of closed testing). Branch `codex/pdfstudio-play-publishing`
+  (automatic Play uploads; needs Google Cloud setup by the owner) is NOT merged.
 - 1.2.4 combines password recovery using the Ledger Desk recovery code with right-click text and image tools. Live on web and Android. Windows auto-update offers 1.2.4.
 - 1.2.3 adds pinch zoom to the phone editor and Ctrl+wheel zoom, undo, redo, and page shortcuts to the shared desktop editor. Previously released on Windows.
 - 1.2.2: hands-free camera scanning (Codex, Nov 28). 1.2.1: replace text on scanned pages. 1.2.0: e-signature upgrade
@@ -58,6 +67,8 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 ---
 
 ## Log (newest first)
+
+- **2026-12-02 · Claude** · Checked everything after Codex's Dec 1–2 work: Store POS on Google Play was still 1.19.0 → uploaded 1.20.0 (code 121) to closed test Alpha and sent for review. PdfStudio Play app needs no upload (WebView loads web 1.2.6). Added 1.2.5/1.2.6 to "Now" (were missing) and removed a duplicated Log heading. Codex branch `codex/pdfstudio-visual-refresh` was in progress — not touched.
 
 - **2026-12-01 · Codex** · On `codex/pdfstudio-editing-ocr`, PdfStudio can move, resize or remove direct embedded images and add selectable English text to scans on the device. The live camera outline tracks the moving page and clears when the page leaves view. Tested in Chrome, Android’s browser layout, and Windows Electron. Work is on the feature branch. Inline or nested images and additional OCR languages remain open.
 
