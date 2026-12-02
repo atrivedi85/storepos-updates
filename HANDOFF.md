@@ -81,6 +81,8 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 
 ## Log (newest first)
 
+### 2026-12-02 (Claude) Website home: direct Hotel Desk / Ledger Desk links in the top menu and sign-in buttons under the hero — RELEASED
+- cloud/site/index.html + site.css only.
 - **Dec 2, 2026 - Claude (cloud) - Hotel Desk Android app + Phone screens. Branch `hotel-android`, NOT released (not merged to main, workflow not run).**
   New `android-hotel/` app (WebView, stay signed in via the `hd_s` cookie, fingerprint/face/PIN lock, Google code scanner for the license barcode, camera for ID photos), workflow `.github/workflows/android-hotel.yml`
   (release `hoteldesk-android-latest`, version from `android-hotel/version.txt`), download route `/hotel/app` in `cloud/src/index.js`, and simple Phone screens in `hotel/app/phone.js` (?v= 20261202m).
