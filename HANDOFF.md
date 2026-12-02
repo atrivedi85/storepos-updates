@@ -80,6 +80,9 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 
 ## Log (newest first)
 
+### 2026-12-02 (Claude) Hotel Desk AI Check-in + "Ask Hotel Desk" — RELEASED after review (api 285, ui 62, cloud 19)
+- Merged branch hotel-ai-checkin to main. Uses the AI PC's existing jobs (pdfstudio scan for the ID picture, /api/ai/ask for text) through /api/pos/internal/hotel-ai, so the AI PC program needs no update. Not yet tried against the real AI PC: watch the first real uses (JSON from qwen, real licences). DOB is not kept (privacy); ask the owner if he needs it for an age check. The assistant has no follow-up memory.
+
 ### 2026-12-02 (Claude) Hotel Desk: weekly auto-extend + complete weekly blocks — RELEASED (api 256, ui 60)
 
 - **2026-12-02 · Claude (Opus)** · RELEASED (merged from branch `hotel-weekly-extend` after review; review fix: an auto-extended week uses the stay's weekly price from its first night). Hotel Desk weekly price, new owner rules: weekly billing in complete 7-night blocks (10 nights = 7 weekly + 3 daily; leaving in an unfinished week adds one "Weekly rate not reached" line per night, with the new confirmation wording); at the night audit a weekly guest whose week is up is auto-extended another week at the same price and room (setting on Room Types and Rates, default ON), or flagged on the audit report and Home when the room is booked next; typed rates are never re-priced or auto-extended. Desk note "Weekly stay — week X of Y, next auto-extend <date>". Tests: API 255, UI 60. Details in `hotel/README.md`. NOT finished: not merged; the extension keeps its price only until the desk re-saves the dates (a date change re-prices by the type's current weekly price).
