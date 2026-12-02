@@ -59,6 +59,8 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 
 ## Log (newest first)
 
+- **2026-12-01 · Codex** · On `codex/pdfstudio-editing-ocr`, PdfStudio can move, resize or remove direct embedded images and add selectable English text to scans on the device. The live camera outline tracks the moving page and clears when the page leaves view. Tested in Chrome, Android’s browser layout, and Windows Electron. Work is on the feature branch. Inline or nested images and additional OCR languages remain open.
+
 - **2026-12-01 · Codex** · Published PdfStudio 1.2.4 for Windows. Verified the public update feed, installer SHA-512 checksum, and blockmap. The owner also confirmed a live Ledger Desk invite arrived. [Windows publishing run](https://github.com/atrivedi85/storepos-updates/actions/runs/46781097873)
 
 - **2026-12-01 · Codex** · The owner approved deploying the Ledger Desk invite email fix. Chrome with a simulated mail server and all 13 account tests passed. The owner later confirmed they received a live invite.

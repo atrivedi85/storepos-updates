@@ -14,7 +14,8 @@ const MAX_SRC = 2400;     // biggest side of a photo we keep while cropping
 const MAX_OUT = 2000;     // biggest side of a finished page
 const JPEG_Q = 0.85;
 const PREVIEW_SIZE = 320;
-const PREVIEW_INTERVAL = 120;
+const PREVIEW_INTERVAL = 56;
+const STALE_FRAME = 300;
 const STEADY_TIME = 720;
 const PAGE_REMOVAL_TIME = 360;
 const FRAME_MARGIN = 0.015;
@@ -54,7 +55,7 @@ export class Scanner {
   private stream: MediaStream | null = null;
   private video: HTMLVideoElement | null = null;
   private camError = '';
-  private previewTimer: number | undefined;
+  private previewFrame: number | undefined;
   private waitForPageRemoval = false;
   private queue: File[] = [];
   private screen: 'base' | 'crop' | 'filter' | 'busy' = 'base';
@@ -109,8 +110,8 @@ export class Scanner {
   }
 
   private stopPreview() {
-    window.clearInterval(this.previewTimer);
-    this.previewTimer = undefined;
+    if (this.previewFrame !== undefined) window.cancelAnimationFrame(this.previewFrame);
+    this.previewFrame = undefined;
   }
 
   private startPreview(video: HTMLVideoElement, outline: SVGSVGElement, hint: HTMLElement) {
@@ -124,20 +125,25 @@ export class Scanner {
     let lastFrameTime = -1, lastSampleAt = -Infinity;
     const reset = () => { anchor = null; clearSince = undefined; };
     const paint = (quad: Quad | null, message: string, progress = 0) => {
-      page.setAttribute('points', (quad || insetQuad(video.videoWidth, video.videoHeight, 0.1)).map((p) => p.join(',')).join(' '));
+      if (quad) page.setAttribute('points', quad.map(p => p.join(',')).join(' '));
+      else page.removeAttribute('points');
       outline.classList.toggle('detected', !!quad);
       outline.style.setProperty('--scan-fill', String(0.08 + progress * 0.16));
       if (hint.textContent !== message) hint.textContent = message;
     };
 
-    this.previewTimer = window.setInterval(() => {
-      const now = performance.now();
+    const trackFrame = (now: number) => {
+      this.previewFrame = window.requestAnimationFrame(trackFrame);
       const { videoWidth: w, videoHeight: h, currentTime } = video;
       if (document.hidden || video.paused || video.readyState < 2 || !w || !h || currentTime === lastFrameTime) {
-        if (now - lastSampleAt > 2.5 * PREVIEW_INTERVAL) { reset(); outline.removeAttribute('viewBox'); page.removeAttribute('points'); }
+        if (now - lastSampleAt > STALE_FRAME) {
+          reset();
+          paint(null, 'Show all four corners of the page');
+        }
         return;
       }
-      if (now - lastSampleAt > 2.5 * PREVIEW_INTERVAL) reset();
+      if (now - lastSampleAt < PREVIEW_INTERVAL) return;
+      if (now - lastSampleAt > STALE_FRAME) reset();
       lastSampleAt = now;
       lastFrameTime = currentTime;
 
@@ -171,7 +177,8 @@ export class Scanner {
       const progress = Math.min(1, (now - steadySince) / STEADY_TIME);
       paint(visible, 'Page found. Hold still to scan.', progress);
       if (progress === 1) this.shoot(quad);
-    }, PREVIEW_INTERVAL);
+    };
+    this.previewFrame = window.requestAnimationFrame(trackFrame);
   }
 
   // ---------- base screen: camera view (or the photo buttons when there is no camera) ----------

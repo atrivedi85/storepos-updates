@@ -1,6 +1,6 @@
 {
     "name":  "pdfstudio",
-    "version":  "1.2.4",
+    "version":  "1.2.5",
     "description":  "PdfStudio - a modern PDF editor",
     "main":  "dist/main/main.js",
     "author":  "PdfStudio",
@@ -18,12 +18,14 @@
                          "pdfjs-dist":  "^6.5.438"
                      },
     "devDependencies":  {
+                    "@tesseract.js-data/eng":  "1.0.0",
                             "@types/node":  "^26.6.6",
                             "electron":  "^45.4.1",
                             "electron-builder":  "^26.18.0",
                             "esbuild":  "^0.28.2",
                             "png-to-ico":  "^3.0.2",
                             "sharp":  "^0.35.5",
+                    "tesseract.js":  "7.0.0",
                             "typescript":  "^7.0.2",
                             "wrangler":  "^4.165.0"
                         },
@@ -67,7 +69,7 @@
                                   "url":  "https://trivedipos.com/pdfstudio/"
                               },
                   "releaseInfo":  {
-                                      "releaseNotes":  "Pinch to zoom on touchscreens. On a computer, hold Ctrl and scroll over the PDF to zoom. Ctrl+Z undoes document edits, and Ctrl+Shift+Z or Ctrl+Y restores them."
+                                      "releaseNotes":  "Move, resize, or remove embedded images. Recognize English text in scans and save it as selectable text. The blue camera outline follows the page as it moves."
                                   }
               }
 }

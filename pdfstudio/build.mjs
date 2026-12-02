@@ -46,6 +46,17 @@ fs.copyFileSync(`${pj}/build/pdf.worker.min.mjs`, `${web}/pdf.worker.min.mjs`);
 for (const d of ['cmaps', 'standard_fonts', 'wasm', 'iccs']) {
   if (fs.existsSync(`${pj}/${d}`)) fs.cpSync(`${pj}/${d}`, `${web}/${d}`, { recursive: true });
 }
+for (const target of [`${out}/renderer`, web]) {
+  const ocr = path.join(target, 'ocr');
+  fs.mkdirSync(ocr, { recursive: true });
+  fs.copyFileSync('node_modules/tesseract.js/dist/worker.min.js', path.join(ocr, 'worker.min.js'));
+  fs.copyFileSync('node_modules/tesseract.js/dist/worker.min.js.LICENSE.txt', path.join(ocr, 'worker.LICENSE.txt'));
+  for (const file of fs.readdirSync('node_modules/tesseract.js-core').filter(f => f.endsWith('-lstm.wasm.js'))) {
+    fs.copyFileSync(path.join('node_modules/tesseract.js-core', file), path.join(ocr, file));
+  }
+  fs.copyFileSync('node_modules/tesseract.js-core/LICENSE', path.join(ocr, 'core.LICENSE.txt'));
+  fs.copyFileSync('node_modules/@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz', path.join(ocr, 'eng.traineddata.gz'));
+}
 // public signing page (people sent a document to sign; no account): served by the Worker at /pdfstudio/s/<token>
 fs.mkdirSync(`${web}/signer`, { recursive: true });
 await esbuild.build({

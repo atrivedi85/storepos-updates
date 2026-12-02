@@ -100,10 +100,19 @@ async function exercise(browser, platform) {
     await page.waitForTimeout(1000);
     assert.equal(await crop.count(), 0, 'a clipped page must not auto-capture');
     assert.equal(await outline.count(), 0, 'a clipped page must not show the detected outline');
+    assert.equal(await page.locator('.scn-live-outline polygon').getAttribute('points'), null, 'no fixed rectangle when the detector has no page');
 
     await scene('moving');
     await waitForOutline();
-    await page.waitForTimeout(1000);
+    const tracked = await page.evaluate(() => new Promise(resolve => {
+      const xs = [];
+      const polygon = document.querySelector('.scn-live-outline polygon');
+      const observer = new MutationObserver(() => { if (polygon.points.length === 4) xs.push(polygon.points[0].x); });
+      observer.observe(polygon, { attributes: true, attributeFilter: ['points'] });
+      setTimeout(() => { observer.disconnect(); resolve(xs); }, 1100);
+    }));
+    assert.ok(tracked.length >= 7, 'tracking updates several times a second');
+    assert.ok(Math.min(...tracked) < 116 && Math.max(...tracked) > 195, 'outline follows both positions of the moving paper');
     assert.equal(await crop.count(), 0, 'a moving page must not auto-capture');
 
     await scene('steady');
