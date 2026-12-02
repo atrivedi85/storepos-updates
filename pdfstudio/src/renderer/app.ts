@@ -16,6 +16,7 @@ import type { ToolName } from './types';
 import { Mobile } from './mobile';
 import { fromBase64, shareBytes } from './native';
 import { openScanner } from './scan';
+import { editEmbeddedImage, readScanText } from './pdf-editing';
 import type { Api } from '../main/preload';
 
 declare global { interface Window { api: Api; app: App } }
@@ -264,7 +265,7 @@ export class App implements PageHooks {
     document.querySelectorAll<HTMLButtonElement>('.tb.tool').forEach((b) => b.classList.toggle('active', !!t && b.dataset.tool === this.editor.tool));
     document.querySelectorAll<HTMLButtonElement>('#toolbar .tb').forEach((b) => {
       const a = b.dataset.action;
-      if (b.classList.contains('tool') || (a && ['image', 'pasteImage', 'save', 'saveAs', 'share', 'pagesMenu', 'zoomIn', 'zoomOut', 'search'].includes(a))) b.disabled = !t;
+      if (b.classList.contains('tool') || (a && ['image', 'pasteImage', 'embeddedImage', 'ocr', 'save', 'saveAs', 'share', 'pagesMenu', 'zoomIn', 'zoomOut', 'search'].includes(a))) b.disabled = !t;
     });
     ($('[data-action=undo]') as HTMLButtonElement).disabled = !t || !t.past.length;
     ($('[data-action=redo]') as HTMLButtonElement).disabled = !t || !t.future.length;
@@ -743,6 +744,8 @@ function bind() {
     nextPage: () => app.view?.scrollToPage(Math.min((app.active?.pages.length ?? 1) - 1, (app.active?.currentPage ?? 0) + 1)),
     image: () => app.insertImage(),
     pasteImage: () => app.editor.pasteImage(),
+    embeddedImage: () => editEmbeddedImage(app),
+    ocr: () => readScanText(app),
     sign: (b) => app.signMenu(b),
     pagesMenu: (b) => app.pagesMenu(b),
   };

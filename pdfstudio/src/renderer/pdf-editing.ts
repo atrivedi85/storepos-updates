@@ -1,0 +1,141 @@
+import { PDFDocument } from 'pdf-lib';
+import type { App } from './app';
+import { pdfjsLib, type DocTab } from './doc';
+import { changeEmbeddedImage, embeddedImages } from './embedded-images';
+import { renderPageCanvas } from './pagecanvas';
+import { el, modal, toast } from './util';
+
+async function loadEditedBytes(app: App, tab: DocTab, before: Uint8Array, after: Uint8Array) {
+  if (app.active !== tab || tab.bytes !== before) return false;
+  tab.push();
+  await tab.load(after);
+  await app.rebuildView(tab);
+  return true;
+}
+
+export async function editEmbeddedImage(app: App) {
+  const tab = app.active;
+  if (!tab) return;
+  await app.runOp(async () => {
+    const before = tab.bytes, index = tab.currentPage;
+    const view = await tab.getPage(index);
+    const doc = await PDFDocument.load(before);
+    const page = doc.getPage(index);
+    const { source, placements, ocrLayers } = embeddedImages(page, view);
+    if (!placements.length) { toast('No editable embedded images on this page.'); return; }
+    const { canvas } = await renderPageCanvas(view, 1, 280_000, pdfjsLib.AnnotationMode.DISABLE);
+    if (app.active !== tab || tab.bytes !== before) return;
+    const wrap = el('div', 'image-editor');
+    const select = el('select', '', { 'aria-label': 'Embedded image' });
+    const preview = el('div', 'embedded-preview');
+    const boxes = el('div', 'embedded-boxes');
+    const dims = view.getViewport({ scale: 1 });
+    preview.style.width = Math.min(canvas.width, 430) + 'px';
+    preview.append(canvas, boxes);
+    const details = el('div', 'embedded-fields');
+    const field = (label: string, id: string) => {
+      const row = el('label', '', {}, label);
+      const input = el('input', '', { id, type: 'number', step: '0.1' });
+      row.append(input);
+      details.append(row);
+      return input;
+    };
+    const x = field('Left (pt)', 'embedded-x');
+    const y = field('Top (pt)', 'embedded-y');
+    const width = field('Width (pt)', 'embedded-width');
+    const markers = placements.map((image, i) => {
+      const number = String(i + 1);
+      select.append(el('option', '', { value: String(i) }, 'Image ' + number + ' · ' + Math.round(image.width) + ' × ' + Math.round(image.height) + ' pt'));
+      const marker = el('button', 'embedded-hit', { type: 'button', 'aria-label': 'Select image ' + number }, number);
+      const choose = () => { if (Number(select.value) !== i) { select.value = String(i); updateInputs(); } };
+      marker.onclick = choose;
+      marker.onpointerdown = event => {
+        if (!event.isPrimary || event.button !== 0) return;
+        choose();
+        const start = { x: x.valueAsNumber, y: y.valueAsNumber, clientX: event.clientX, clientY: event.clientY };
+        const rect = preview.getBoundingClientRect();
+        marker.setPointerCapture(event.pointerId);
+        marker.onpointermove = move => {
+          if (move.pointerId !== event.pointerId) return;
+          x.value = (start.x + (move.clientX - start.clientX) * dims.width / rect.width).toFixed(2);
+          y.value = (start.y + (move.clientY - start.clientY) * dims.height / rect.height).toFixed(2);
+          drawBoxes();
+        };
+        marker.onlostpointercapture = () => { marker.onpointermove = null; };
+      };
+      boxes.append(marker);
+      return marker;
+    });
+    function drawBoxes() {
+      const active = Number(select.value);
+      placements.forEach((image, i) => {
+        const editing = i === active;
+        const scale = editing ? width.valueAsNumber / image.width : 1;
+        const box = markers[i];
+        box.classList.toggle('active', editing);
+        box.style.left = ((editing ? x.valueAsNumber : image.x) / dims.width * 100) + '%';
+        box.style.top = ((editing ? y.valueAsNumber : image.y) / dims.height * 100) + '%';
+        box.style.width = (image.width * scale / dims.width * 100) + '%';
+        box.style.height = (image.height * scale / dims.height * 100) + '%';
+      });
+    }
+    function updateInputs() {
+      const image = placements[Number(select.value)];
+      x.value = String(+image.x.toFixed(2)); y.value = String(+image.y.toFixed(2));
+      width.value = String(+image.width.toFixed(2));
+      drawBoxes();
+    }
+    select.onchange = updateInputs;
+    for (const input of [x, y, width]) input.oninput = drawBoxes;
+    const tips = el('div', '', {}, 'Drag a picture’s outline, enter its position or width, or remove it from this page.' +
+      (ocrLayers.length ? ' Image changes clear recognized text on this page. Run Recognize text again afterward.' : ''));
+    wrap.append(tips, select, preview, details);
+    updateInputs();
+    const action = await modal('Edit embedded images', wrap, [
+      { label: 'Cancel', value: 'cancel' }, { label: 'Remove image', value: 'remove', kind: 'danger' },
+      { label: 'Apply', value: 'apply', kind: 'primary' },
+    ]);
+    if (action === 'cancel' || app.active !== tab || tab.bytes !== before) return;
+    const image = placements[Number(select.value)];
+    const edit = { x: x.valueAsNumber, y: y.valueAsNumber, scale: width.valueAsNumber / image.width };
+    if (action === 'apply') {
+      if (![edit.x, edit.y, edit.scale].every(Number.isFinite) || edit.scale < 0.01 || edit.scale > 100
+        || edit.x >= dims.width || edit.y >= dims.height || edit.x + image.width * edit.scale <= 0 || edit.y + image.height * edit.scale <= 0) {
+        toast('Enter a positive width and keep at least part of the image on the page.', true); return;
+      }
+      if (Math.abs(edit.x - image.x) < 0.006 && Math.abs(edit.y - image.y) < 0.006 && Math.abs(width.valueAsNumber - image.width) < 0.006) return;
+    }
+    changeEmbeddedImage(doc, page, source, image, view, action === 'remove' ? null : edit, ocrLayers);
+    if (await loadEditedBytes(app, tab, before, await doc.save())) {
+      toast(action === 'remove' ? 'Image removed.' : 'Image updated.');
+    }
+  });
+}
+
+export async function readScanText(app: App) {
+  const tab = app.active;
+  if (!tab) return;
+  const indices = app.targetPages();
+  await app.runOp(async () => {
+    const before = tab.bytes;
+    const count = indices.length === 1 ? 'page ' + (indices[0] + 1) : indices.length + ' selected pages';
+    const action = await modal('Recognize scanned text', 'Read English text on ' + count + '. You can select, search and copy the text, and keep it by saving the PDF.', [
+      { label: 'Cancel', value: 'cancel' }, { label: 'Recognize text', value: 'recognize', kind: 'primary' },
+    ]);
+    if (action !== 'recognize' || app.active !== tab || tab.bytes !== before) return;
+    const status = el('div', 'ocr-progress', { role: 'status', 'aria-live': 'polite' }, 'Starting text recognition…');
+    document.body.append(status);
+    try {
+      const { recognizePages } = await import('./ocr');
+      const result = await recognizePages(tab, indices, label => { status.textContent = label; });
+      if (result.bytes) {
+        if (await loadEditedBytes(app, tab, before, result.bytes)) {
+          app.editor.setTool('select');
+          toast('Text is ready to select and copy on ' + result.pages + (result.pages === 1 ? ' page.' : ' pages.'));
+        }
+      } else {
+        toast(result.skipped === indices.length ? 'The selected pages already have selectable text.' : 'No English text was found.');
+      }
+    } finally { status.remove(); }
+  });
+}

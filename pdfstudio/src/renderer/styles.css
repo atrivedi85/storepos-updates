@@ -204,6 +204,17 @@ select option { background: var(--panel); }
 .modal .row label.wide { min-width: 150px; max-width: 170px; }
 .modal .row input, .modal .row select { flex: 1; }
 .modal .footer { display: flex; justify-content: flex-end; gap: 8px; }
+.modal:has(.image-editor) { max-height: calc(100dvh - 24px); overflow: auto; }
+.image-editor { display: grid; gap: 10px; }
+.embedded-preview { position: relative; margin: auto; max-width: 100%; overflow: hidden; }
+.embedded-preview canvas { display: block; width: 100%; }
+.embedded-boxes { position: absolute; inset: 0; }
+.embedded-hit { position: absolute; border: 1px dashed #318ef4; color: #fff; text-shadow: 0 1px 3px #000; background: #318ef421; text-align: left; padding: 2px; cursor: grab; touch-action: none; }
+.embedded-hit.active { border: 2px solid #318ef4; background: #318ef434; }
+.embedded-fields { display: flex; gap: 8px; flex-wrap: wrap; }
+.embedded-fields label { display: grid; flex: 1 1 88px; gap: 3px; }
+.embedded-fields input { width: 100%; }
+.ocr-progress { position: fixed; z-index: 290; bottom: 64px; left: 50%; transform: translateX(-50%); color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; }
 .tabs2 { display: flex; gap: 4px; margin-bottom: 10px; }
 .tabs2 button { padding: 6px 14px; background: var(--panel2); border: 1px solid var(--line); border-radius: 7px; cursor: pointer; }
 .tabs2 button.sel { background: var(--accent); border-color: var(--accent); color: #fff; }
@@ -442,8 +453,7 @@ body.scanning #mhome { visibility: hidden; }
 .scn-mid { flex: 1; min-height: 0; position: relative; display: flex; align-items: center; justify-content: center; overflow: hidden; background: #0b0d16; }
 .scn-mid video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
 .scn-live-outline { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.scn-live-outline polygon { fill: none; stroke: #4d8dff; stroke-width: 2; stroke-dasharray: 7 6; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
-.scn-live-outline.detected polygon { fill: rgb(77 141 255 / var(--scan-fill)); stroke-width: 3; stroke-dasharray: none; }
+.scn-live-outline polygon { fill: rgb(77 141 255 / var(--scan-fill, 0.08)); stroke: #4d8dff; stroke-width: 3; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .scn-hint { position: absolute; bottom: 12px; max-width: calc(100% - 24px); padding: 6px 12px; border-radius: 12px; background: rgba(0,0,0,.76); text-align: center; font-size: 13px; color: #fff; pointer-events: none; }
 .scn-nocam { max-width: 340px; padding: 24px; text-align: center; display: flex; flex-direction: column; gap: 12px; align-items: stretch; color: #cfd5ee; }
 .scn-nocam > svg { width: 56px; height: 56px; align-self: center; color: #7c86b3; }

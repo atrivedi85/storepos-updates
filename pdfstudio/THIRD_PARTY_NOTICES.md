@@ -1,5 +1,12 @@
 # Third-party notices
 
+## Tesseract OCR
+
+PdfStudio bundles the Tesseract.js browser worker, Tesseract.js Core, and the English language model from `@tesseract.js-data/eng`. They run on the device. The bundled runtime license files are in the app’s `ocr/` directory.
+
+- [Tesseract.js](https://github.com/naptha/tesseract.js) and [Tesseract.js Core](https://github.com/naptha/tesseract.js-core), Apache License 2.0.
+- [Tesseract English model](https://github.com/naptha/tessdata), derived from the Tesseract project’s language data.
+
 ## SignuDoc
 
 Ideas and feature list for the e-signature upgrade (signing order, field types, templates, reminders, audit trail, verification page)

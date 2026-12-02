@@ -59,11 +59,23 @@ After building PdfStudio, run `node --import ./cloud/test/hooks.mjs ledger/test/
 
 ## Automatic camera scanning
 
-Choose **Scan with the camera** and show all four corners of the paper. The blue outline follows the page. Hold still briefly and PdfStudio captures it on its own, then opens the usual crop and filter screens. After adding a page, move it out of view before scanning the next one. The manual shutter is available if the page is hard to detect.
+Choose **Scan with the camera** and show all four corners of the paper. The blue outline follows the page as you move and clears if any corner leaves the frame. Hold still briefly and PdfStudio captures it on its own, then opens the usual crop and filter screens. After adding a page, move it out of view before scanning the next one. The manual shutter is available if the page is hard to detect.
 
 The scanner is shared by the Windows and web editors. The installed Android app loads the web editor and uses the same scanner.
 
 Tests: `node scripts/t-scan-math.mjs` for page detection and `node build.mjs` followed by `node scripts/t-scan-camera.js` for the live scanner (requires Chrome and `playwright-core`).
+
+## Edit images already in a PDF
+
+Choose **Edit images** on the page. Pick a picture from the preview or list, drag its outline to move it, or enter a new width to resize it. **Remove image** takes the selected picture off the page. The original image data can remain in the file. You can undo these edits and save the result to a PDF.
+
+Direct embedded images are supported, including repeated placements. Some images inside other PDF objects, clipped images, and inline images are unavailable for editing. Use **Recognize text** again on the page if you change an image after recognizing its text.
+
+## Select and copy text from scans
+
+Open a scanned page or select pages in the page list and choose **Recognize text**. PdfStudio reads English on your device and adds selectable, searchable text while keeping the original scan visible. Pages that already have selectable text are skipped. Use the Select tool to highlight and copy text. Save the PDF to keep the recognized text when you reopen or share it.
+
+Regression test: build PdfStudio, then run `node scripts/t-pdf-editing.js` with Chrome, Electron and `playwright-core` available.
 
 ## Zoom and keyboard shortcuts
 

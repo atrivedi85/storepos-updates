@@ -18,12 +18,14 @@
                          "pdfjs-dist":  "^6.5.438"
                      },
     "devDependencies":  {
+                    "@tesseract.js-data/eng":  "1.0.0",
                             "@types/node":  "^26.6.6",
                             "electron":  "^45.4.1",
                             "electron-builder":  "^26.18.0",
                             "esbuild":  "^0.28.2",
                             "png-to-ico":  "^3.0.2",
                             "sharp":  "^0.35.5",
+                    "tesseract.js":  "7.0.0",
                             "typescript":  "^7.0.2",
                             "wrangler":  "^4.165.0"
                         },
