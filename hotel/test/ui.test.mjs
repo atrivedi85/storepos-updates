@@ -572,5 +572,47 @@ await step('Ask Hotel Desk (stand-in AI): the round button, examples, arrivals l
   await p.click('.asstay >> nth=0'); await p.waitForSelector('[data-act=checkIn], [data-act=checkOut], [data-act=closeModal]'); if (await p.locator('#asBox').count()) throw new Error('the box should close when a stay opens'); await p.click('[data-act=closeModal]');
   await go(p, '[data-nav=home]'); await p.waitForSelector('#asFab');
 });
+await step('Android app phone screens (stand-in HotelAndroid): phone home, Scan ID fills a new walk-in, Check out list and button, sign-in saved, menu, Full Hotel Desk and back', async () => {
+  const st = await p.context().storageState(), cq = await b.newContext({ storageState: st }), q = await cq.newPage(); q.on('pageerror', e => errs.push('PHONE PAGE ' + e.message)); q.on('console', m => { if (m.type() === 'error') errs.push('PHONE ' + m.text()); }); q.on('dialog', d => d.accept(''));
+  await q.addInitScript(code => {
+    window.__calls = []; window.__lock = false;
+    window.HotelAndroid = { getVersion: () => '1.0.0', biometricStatus: () => 'ok', setAppLock: v => { window.__lock = !!v; window.__calls.push('lock:' + v); }, getAppLock: () => window.__lock,
+      saveSession: () => window.__calls.push('save'), clearSession: () => window.__calls.push('clear'), scanId: () => { window.__calls.push('scan'); setTimeout(() => window.hotelAndroidScan(code, ''), 60); } };
+  }, BARCODE);
+  await q.setViewportSize({ width: 390, height: 844 }); await q.goto(base);
+  await q.waitForSelector('.phgrid .phtile'); if (!await q.evaluate(() => document.body.classList.contains('phone'))) throw new Error('phone class missing');
+  for (const t of ['AI Check-in', 'Walk-in', 'Check out', 'Scan ID', 'Arrivals', 'In house', 'Find guest', 'Ask']) if (!await q.locator('.phtile:has(b:text-is("' + t + '"))').count()) throw new Error('missing tile ' + t);
+  if (await q.locator('#asFab').isVisible().catch(() => false)) throw new Error('round Ask button should be hidden on the phone home');
+  if (process.env.PHONESHOT) await q.screenshot({ path: process.env.PHONESHOT });
+  // Scan ID -> new walk-in, the guest step is filled
+  await q.click('.phtile:has(b:text-is("Scan ID"))'); await q.waitForSelector('#r_nights'); await q.waitForSelector('#toast:has-text("ID read: Jordan Sample")');
+  const free = await q.evaluate(() => { const d = B(); const r = S.config.rooms.find(x => x.type === 'NK' && roomFree(x.no, d, addDays(d, 1)) && !inRoom(x.no)); return r ? r.no : ''; }); if (!free) throw new Error('no free NK room for the phone test');
+  await wiz(q, { type: 'NK', room: free, step3: true });
+  const g = await q.evaluate(() => ['last', 'first', 'addr1', 'city', 'state', 'zip', 'guestId'].map(k => document.querySelector('#r_' + k).value).join('|')); if (g !== 'Sample|Jordan|123 Main St|Louisville|KY|40202|D12345678') throw new Error('phone scan parsed as ' + g);
+  // the Scan ID button inside the reservation uses the app scanner too (no scanner window)
+  await q.fill('#r_last', ''); await q.click('[data-act=scanId]'); await q.waitForFunction(() => document.querySelector('#r_last').value === 'Sample'); if (await q.locator('#scan').count()) throw new Error('browser scan box opened inside the app');
+  await q.click('[data-act=wizNext]'); await q.waitForSelector('[data-act=saveRes]'); await q.click('[data-act=saveRes]'); await q.waitForSelector('#toast:has-text("Confirmation")', { timeout: 8000 }).catch(async e => { throw new Error('walk-in did not save: ' + await q.evaluate(() => (document.querySelector('#r_err') || {}).textContent)); });
+  // Check out list: the walk-in just made is in house, shown with a Check out button
+  await q.click('.phtile:has(b:text-is("Check out"))'); await q.waitForSelector('.phcard:has-text("Sample") [data-ph=co]');
+  await q.click('.phcard:has-text("Sample") [data-ph=co]'); await q.waitForSelector('#toast:has-text("Checked out")'); if (await q.locator('.phcard:has-text("Sample") [data-ph=co]').count()) throw new Error('still listed after check out');
+  await q.click('[data-ph=home]'); await q.click('.phtile:has(b:text-is("Find guest"))'); await q.fill('#pfq', 'Sample'); await q.press('#pfq', 'Enter'); await q.waitForSelector('.phcard:has-text("Sample")');
+  await q.click('[data-ph=home]'); await q.click('.phtile:has(b:text-is("In house"))'); await q.waitForSelector('.phcard, .phempty'); await q.click('[data-ph=home]');
+  await q.click('[data-ph=more]'); await q.waitForSelector('[data-ph=lock2]'); await q.click('[data-ph=lock2]'); await q.waitForFunction(() => window.__lock === true);
+  if (await q.locator('.phmenu a[download]').count()) throw new Error('app download link should be hidden inside the app');
+  await q.click('.phmenu [data-ph=full]'); await q.waitForSelector('header.menus, nav.menus'); if (await q.evaluate(() => document.body.classList.contains('phone'))) throw new Error('still phone after Full Hotel Desk');
+  if (await q.evaluate(() => localStorage.getItem('hd_screen')) !== 'full') throw new Error('choice not remembered');
+  await q.hover('.menu.user'); if (!/Lock the app|Turn off the fingerprint/.test(await q.textContent('.menu.user .drop'))) throw new Error('no lock item in the user menu'); if (await q.locator('.menu.user .drop a[href="/hotel/app"]').count()) throw new Error('download link in app menu');
+  await q.evaluate(() => { document.querySelector('.menu.user [data-ph=phone]').click(); }); await q.waitForSelector('.phgrid');
+  // back button: from a phone list screen it goes home
+  await q.click('.phtile:has(b:text-is("Arrivals"))'); await q.waitForSelector('h1:has-text("Arrivals today")'); if (await q.evaluate(() => window.hotelAndroidBack()) !== true) throw new Error('back not handled'); await q.waitForSelector('.phgrid');
+  if (await q.evaluate(() => window.hotelAndroidBack()) !== false) throw new Error('back at home should be left to the app');
+  // sign out tells the app to forget; sign-in tells it to keep
+  await q.click('[data-ph=more]'); await q.click('.phmenu [data-act=logout]'); await q.waitForSelector('#lf'); if (!(await q.evaluate(() => window.__calls)).includes('clear')) throw new Error('clearSession not called'); if (await q.locator('#lf a[href="/hotel/app"]').count()) throw new Error('download link on sign-in inside the app');
+  await q.fill('#lu', 'olive@demo.com'); await q.fill('#lp', 'ownerpassword4'); await q.click('#lf button[type=submit]'); await q.waitForSelector('.phgrid'); if (!(await q.evaluate(() => window.__calls)).includes('save')) throw new Error('saveSession not called');
+  const st2 = await cq.storageState(); await cq.close();
+  // a plain browser on a phone-size screen: the normal Home with an offer, and a Get-the-Android-app link on the menu
+  const cw = await b.newContext({ storageState: st2 }), w = await cw.newPage(); w.on('pageerror', e => errs.push('WEB PHONE ' + e.message)); await w.addInitScript(() => { try { localStorage.removeItem('hd_screen'); } catch (e) { /* none */ } }); await w.setViewportSize({ width: 390, height: 844 }); await w.goto(base); await w.waitForSelector('.tiles', { timeout: 8000 }).catch(async e => { throw new Error('web phone home: ' + (await w.evaluate(async () => { const r = await fetch('/hotel/api/auth/whoami'); return document.body.className + ' | ' + localStorage.getItem('hd_screen') + ' | ' + document.body.innerText.slice(0, 250).replace(/\n/g, ' / '); }))); }); await w.waitForSelector('.phoffer a');
+  if (await w.locator('.menu.user .drop a[href="/hotel/app"]').count() !== 1) throw new Error('no download link in the menu'); await w.click('.phoffer a'); await w.waitForSelector('.phgrid'); await cw.close();
+});
 await p.setViewportSize({ width: 390, height: 800 }); await go(p, '[data-nav=tape]'); await p.screenshot({ path: 'phone.png' });
 console.log(errs.length ? 'CONSOLE ERRORS:\n' + errs.join('\n') : 'no console errors'); await b.close();

@@ -81,6 +81,12 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 
 ## Log (newest first)
 
+- **Dec 2, 2026 - Claude (cloud) - Hotel Desk Android app + Phone screens. Branch `hotel-android`, NOT released (not merged to main, workflow not run).**
+  New `android-hotel/` app (WebView, stay signed in via the `hd_s` cookie, fingerprint/face/PIN lock, Google code scanner for the license barcode, camera for ID photos), workflow `.github/workflows/android-hotel.yml`
+  (release `hoteldesk-android-latest`, version from `android-hotel/version.txt`), download route `/hotel/app` in `cloud/src/index.js`, and simple Phone screens in `hotel/app/phone.js` (?v= 20261202m).
+  NOT finished: the APK was never built (no Android SDK here) - after merging, run the workflow and fix any Gradle/Java error from the log (`ci-logs-hotel` branch); test on a real phone (scanner, lock, stay-signed-in);
+  CSV save and Print do not work inside the app. Details: `android-hotel/README.md`, `hotel/README.md`.
+
 ### 2026-12-02 (Claude) Hotel Desk: ID photo on any reservation + housekeeping may view IDs (setting) — RELEASED after review (api 291, ui 63)
 - Merged hotel-id-photo. Kind 'aiid' for all desk ID photos. `hkSeeId` (Privacy and Data, default off): hk/hks view only, in-house only, logged. Not yet tried on a real phone camera.
 

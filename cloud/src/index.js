@@ -59,6 +59,24 @@ async function posInfo() {
   return J({ version: null });
 }
 
+// Hotel Desk for Android: the signed app is built by .github/workflows/android-hotel.yml and kept in this GitHub release. Staff download it from trivedipos.com/hotel/app.
+const HOTELDESK_REL = 'https://github.com/atrivedi85/storepos-updates/releases/download/hoteldesk-android-latest/';
+async function hotelAppApk() {
+  let r = null;
+  try { r = await fetch(HOTELDESK_REL + 'HotelDesk.apk', { redirect: 'follow', headers: { 'user-agent': 'trivedipos.com' } }); } catch (e) { r = null; }
+  if (!r || !r.ok || !r.body) return new Response('The Hotel Desk app is not available right now. Please try again later.', { status: 503, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
+  const h = { 'content-type': 'application/vnd.android.package-archive', 'content-disposition': 'attachment; filename="HotelDesk.apk"', 'cache-control': 'no-store' };
+  const len = r.headers.get('content-length'); if (len) h['content-length'] = len;
+  return new Response(r.body, { headers: h });
+}
+async function hotelAppInfo() {
+  let r = null;
+  try { r = await fetch(HOTELDESK_REL + 'hoteldesk-android-build.json', { redirect: 'follow', headers: { 'user-agent': 'trivedipos.com' } }); } catch (e) { r = null; }
+  let j = null; try { j = r && r.ok ? await r.json() : null; } catch (e) { j = null; }
+  if (!j || !j.version) return new Response(JSON.stringify({ error: 'none' }), { status: 404, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+  return new Response(JSON.stringify({ version: String(j.version), build: j.build || 0, url: 'https://trivedipos.com/hotel/app' }), { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+}
+
 // MD's IPTV: the owner's own copy lives in KV (prefix "iptv"; key iptv.meta = {"version","notes","size"}), uploaded by
 // iptv-test-upload.yml from branch iptv-test-apk. The friend's GitHub release is only a fallback (so nothing depends on that account).
 const MDIPTV_APK = 'https://github.com/dalsaniamilan-cmd/mds-iptv/releases/latest/download/MDsIPTV.apk';
@@ -158,6 +176,8 @@ export default {
       if (r.status >= 300 && r.status < 400) { const r2 = await env.ASSETS.fetch(new Request(new URL(r.headers.get('Location') || '/books/login.html', req.url), { method: 'GET' })); return new Response(r2.body, { status: 200, headers: r2.headers }); }
       return r;
     }
+    if (path === '/hotel/app' || path === '/hotel/app/') return hotelAppApk();
+    if (path === '/hotel/app/latest.json') return hotelAppInfo();
     // Hotel Desk (trivedipos.com/hotel). Sign-in, logins and the master account go to the "directory" object; everything else
     // goes to the signed-in person's own hotel. Only the website owner (signed in to Ledger Desk as the owner) may make the master account.
     if (path.startsWith('/hotel/book/') || path.startsWith('/hotel/ical/')) return hotelPublic(req, env);

@@ -101,7 +101,7 @@ async function showLogin(msg, mode) {
   else if (mode === 'recover') h = `<p class="hint">Type your e-mail address, the recovery code you wrote down when you chose your password, and a new password.</p><label>E-mail address<input id="lu" type="email" autocomplete="username" required></label><label>Recovery code<input id="lc" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="K7Q2-M9XD-4TPA" required></label>${pw('New password (at least 8 characters)', 'new-password')}<label>Repeat new password<input id="lp2" type="password" autocomplete="new-password" required></label><button class="btn blue" type="submit">Choose the new password</button><p class="hint" style="margin-top:14px"><a href="#" data-act="loginBack">Back to sign in</a></p>`;
   else if (mode === 'sent') h = `<p>If <b>${esc(msg)}</b> has a Hotel Desk login, a link is on its way. It works for 60 minutes. Check the spam folder too.</p><p class="hint">No e-mail after a few minutes? Ask your manager (or the hotel's owner) to send you a new link from Setup › Logins.</p><p class="hint" style="margin-top:14px"><a href="#" data-act="loginBack">Back to sign in</a></p>`;
   else if (mode === 'token') h = `<p class="hint">${tk.kind === 'invite' ? 'Welcome, ' + esc(tk.name) + '. Choose a password for your Hotel Desk login.' : 'Choose a new password.'}</p><label>E-mail address<input value="${esc(tk.email)}" autocomplete="username" disabled></label>${pw('New password (at least 8 characters)', 'new-password')}<label>Type it again<input id="lp2" type="password" autocomplete="new-password" required></label><button class="btn blue" type="submit">Save password and sign in</button>`;
-  else h = `<p class="hint">Sign in to the front desk.</p><label>E-mail address<input id="lu" type="email" autocomplete="username" required></label>${pw('Password', 'current-password')}<button class="btn blue" type="submit">Sign in</button><p class="hint" style="margin-top:14px"><a href="#" data-act="forgot">Forgot your password?</a></p>`;
+  else h = `<p class="hint">Sign in to the front desk.</p><label>E-mail address<input id="lu" type="email" autocomplete="username" required></label>${pw('Password', 'current-password')}<button class="btn blue" type="submit">Sign in</button><p class="hint" style="margin-top:14px"><a href="#" data-act="forgot">Forgot your password?</a></p>${window.HotelAndroid ? '' : '<p class="hint"><a href="/hotel/app" download>Get the Android app</a></p>'}`;
   $('#app').innerHTML = `<form class="login" id="lf"><h1>Hotel Desk</h1>${h}<div class="err" id="le">${mode === 'sent' ? '' : esc(msg || '')}</div></form>`;
   $('#lf').onsubmit = async e => {
     e.preventDefault(); $('#le').textContent = '';
@@ -111,7 +111,7 @@ async function showLogin(msg, mode) {
       else if (mode === 'recover') { if ($('#lp').value !== $('#lp2').value) throw new Error('The two passwords are not the same.'); const r = await api('/auth/recover', { email: $('#lu').value, code: $('#lc').value, password: $('#lp').value, password2: $('#lp2').value }); return showRecovery(r.recoveryCode, $('#lu').value.trim().toLowerCase(), true); }
       else if (mode === 'token') { if ($('#lp').value !== $('#lp2').value) throw new Error('The two passwords are not the same.'); const r = await api('/auth/reset', { token, password: $('#lp').value }); history.replaceState(null, '', location.pathname); if (r.recoveryCode) return showRecovery(r.recoveryCode, tk.email, true); }
       else await api('/auth/login', { email: $('#lu').value, password: $('#lp').value });
-      await refresh();
+      await refresh(); if (typeof phSaveSession === 'function') phSaveSession();   // the Android app keeps the sign-in so staff stay signed in
     } catch (x) { if (x.status === 403 && /turned off/.test(x.message)) history.replaceState(null, '', location.pathname); $('#le').textContent = x.message; }
   };
 }
@@ -175,6 +175,7 @@ const IC_BUILD = '<svg class="ico" viewBox="0 0 24 24" width="18" height="18" fi
 // Every screen that goes in <main>. Home has no "ios" class on <main>, so the iOS look in style.css can never reach it.
 const VIEWS = () => ({ home: vHome, tape: vTape, arrivals: vArrivals, inhouse: vInHouse, departures: vDepartures, hk: vHk, wo: vWo, reports: vReports, setup: vSetup, find: vFind, dnr: vDnr, lf: vLf, members: vMembers, groups: vGroups, companies: vCompanies, stats: vStats, channels: vChannels });
 function paint(hk, nav) {
+  if (typeof phOn === 'function') { const on = phOn(); document.body.classList.toggle('phone', on); if (on) return phPaint(); }   // the simple Phone screens (phone.js)
   const it = (label, attr) => `<a href="#" ${attr}>${label}</a>`, N = (v, label) => it(label, `data-nav="${v}"`), A = (a, label, x) => it(label, `data-act="${a}" ${x || ''}`);
   const menu = (name, items, cls) => `<div class="menu ${cls || ''}"><button type="button">${name}</button><div class="drop">${items.filter(Boolean).join('')}</div></div>`;
   const menus = hk ? '<button type="button" class="on" data-nav="hk">Housekeeping</button>' : `<button type="button" data-nav="home" class="${view.name === 'home' ? 'on' : ''}">Home</button>` +
@@ -185,7 +186,7 @@ function paint(hk, nav) {
     menu('Run', [N('reports', 'Reports'), canAudit() && A('nightAudit', 'Night Audit')]);
   $('#app').innerHTML = `<header class="${hk ? 'hkbar' : ''}"><div class="brand"><img src="icon.png" alt="">${esc(S.config.name)}</div><nav class="menus">${menus}</nav>
     <div class="hright">${S.me.master ? '<button class="btn sm amber" data-act="mClose">◀ All hotels</button>' : ''}${hk ? '' : '<span class="rj"><input id="roomJump" placeholder="Room #" autocomplete="off" aria-label="Room number"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg></span><input class="find" id="find" placeholder="Find guest or conf. #">'}
-    ${menu(IC_PERSON + ' ' + esc(S.me.name), [A('myPw', 'My password'), ...((S.me.hotels || []).length > 1 ? S.me.hotels.filter(h => !h.current).map(h => A('switchHotel', 'Switch to ' + esc(h.name), 'data-h="' + esc(h.id) + '"')) : []), A('logout', 'Logout')], 'user')}<span class="bdate">${esc(dshort(B()))}</span>${hk ? '<button type="button" class="btn sm hklogout" data-act="logout">Logout</button>' : ''}</div></header>
+    ${menu(IC_PERSON + ' ' + esc(S.me.name), [A('myPw', 'My password'), ...(typeof phMenuItems === 'function' ? phMenuItems() : []), ...((S.me.hotels || []).length > 1 ? S.me.hotels.filter(h => !h.current).map(h => A('switchHotel', 'Switch to ' + esc(h.name), 'data-h="' + esc(h.id) + '"')) : []), A('logout', 'Logout')], 'user')}<span class="bdate">${esc(dshort(B()))}</span>${hk ? '<button type="button" class="btn sm hklogout" data-act="logout">Logout</button>' : ''}</div></header>
     <main class="${view.name === 'home' || !VIEWS()[view.name] ? '' : 'ios'}">${rcBanner()}<div class="hline">${IC_BUILD}<span>${esc(S.config.name)}</span></div>${(VIEWS()[view.name] || vHome)()}</main>`;
 }
 
@@ -213,7 +214,7 @@ function vHome() {
   const outToday = S.res.filter(r => r.status === 'out' && r.depart === d).length;
   const T = k => { const t = TILES[k]; return `<button class="tile" ${t[0]}><span class="ic">${t[1]}</span><span>${t[2]}</span></button>`; };
   const wkDue = S.res.filter(r => r.status === 'inhouse' && r.wkDue && r.depart <= addDays(d, 1));
-  return `${wkDue.length ? `<div class="err" id="wkDue" role="alert" style="margin:8px 0">Weekly guest due out \u2014 room is booked next: ${wkDue.map(r => esc(r.room + ' ' + r.last)).join(', ')}</div>` : ''}${aiHomeBar()}<div class="tiles">${quickKeys().map(T).join('')}</div>
+  return `${typeof phBanner === 'function' ? phBanner() : ''}${wkDue.length ? `<div class="err" id="wkDue" role="alert" style="margin:8px 0">Weekly guest due out \u2014 room is booked next: ${wkDue.map(r => esc(r.room + ' ' + r.last)).join(', ')}</div>` : ''}${aiHomeBar()}<div class="tiles">${quickKeys().map(T).join('')}</div>
   <div class="band">${boss() ? '<button class="btn sm blue qledit" data-act="qlEdit">EDIT</button>' : ''}<div class="greet">${hello},<br>${esc(String(S.me.name).split(' ')[0])}!</div>
     <div class="bigs"><div><b>${s.occ}%</b><span>Today's Occupancy</span></div><div><b>${money(s.adr)}</b><span>Expected ADR</span></div></div>
     <div class="trio"><div><b>${arrToday}</b><span>Total Arrivals Today</span></div><div><b>${s.checkedIn}</b><span>Check Ins Completed</span></div><div><b>${s.arrivalsLeft}</b><span>Check Ins Remaining</span></div></div>
@@ -1575,7 +1576,7 @@ document.addEventListener('click', async e => {
   if (a === 'condMenu') { const was = el.getAttribute('aria-expanded') === 'true'; e.stopPropagation(); return was ? condMenuClose() : condMenuOpen(el); }
   if (a === 'cond') return run(async () => { e.stopPropagation(); condMenuClose(); await op('roomCond', { rooms: [el.dataset.room], cond: el.dataset.cond }); await refresh(); });
   if (a === 'switchHotel') return run(async () => { await api('/auth/switch', { hotel: el.dataset.h }); S = null; view.setup = ''; await refresh(); });
-  if (a === 'logout') return run(async () => { await api('/auth/logout', {}); S = null; M = null; showLogin(); });
+  if (a === 'logout') return run(async () => { await api('/auth/logout', {}); if (typeof phClearSession === 'function') phClearSession(); S = null; M = null; showLogin(); });
   if (a === 'forgot') return showLogin('', 'forgot');
   if (a === 'loginBack') return showLogin('', 'signin');
   if (a === 'myPw') return pwBox();
@@ -1610,7 +1611,7 @@ document.addEventListener('click', async e => {
   if (a === 'saveRes') return saveRes();
   if (['checkIn', 'checkOut', 'undoCheckIn', 'undoCheckOut', 'cancelRes', 'noShow', 'reinstate', 'folio', 'viewChanges', 'printReg', 'printConf'].includes(a)) return resAction(a);
   if (a === 'rateStd') { readForm(); ED.r.rateManual = false; return drawRes(); }
-  if (a === 'scanId') return scanBox();
+  if (a === 'scanId') return typeof phScanFill === 'function' && phScanFill() ? undefined : scanBox();
   if (a === 'scanCancel') return scanClose();
   if (a === 'scanType') { scanState.manual = true; clearTimeout(scanState.t); $('#scanTxt').classList.remove('scancap'); $('#scanManual').hidden = false; el.hidden = true; $('#scanTxt').focus(); return; }
   if (a === 'scanUse') { const g = parseLicense($('#scanTxt').value); if (!g.last) { $('#scanErr').textContent = 'That did not read as an ID barcode. Scan the large barcode on the back of the card.'; return; } return scanFill(g); }
@@ -1768,7 +1769,8 @@ document.addEventListener('keydown', e => {
 });
 // Keep every front-desk screen current: other computers' changes show up within 20 seconds.
 setInterval(() => { if (S && !M && !$('#modal').innerHTML && document.visibilityState === 'visible' && !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))) refresh().catch(e => { if (e.status === 401 || e.status === 403) { S = null; showLogin(e.status === 403 ? e.message : ''); } }); }, 20000);
-refresh().catch(e => showLogin(e.status === 403 ? e.message : ''));
+// Start when every script (aicheckin.js, assistant.js, phone.js ...) has loaded: the first screen uses their helpers.
+document.addEventListener('DOMContentLoaded', () => refresh().catch(e => { if (e.status === 401 && typeof phClearSession === 'function') phClearSession(); showLogin(e.status === 403 ? e.message : ''); }));
 
 // A click on the dark area around a window closes it, the same as pressing Escape (the press AND the release must both be outside, so dragging a text selection out of a box does not close it).
 let bdDown = null; document.addEventListener('mousedown', e => { bdDown = e.target.classList && e.target.classList.contains('mback') ? e.target : null; }, true);

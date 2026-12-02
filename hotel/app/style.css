@@ -715,3 +715,23 @@ main.ios .setcol a[data-tab=backup]::before{content:"\1F4BE";background:#34aadc}
 @media print{.asfab{display:none!important}}
 
 .idpbox{margin:10px 0;padding:10px;border:1px dashed var(--line);border-radius:8px}.idprow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0}.idpbtn{cursor:pointer}.idpbox .idpok{margin:4px 0}.badge.idb{margin-left:4px}.idprep{margin-left:6px}
+
+/* ---------- Phone screens (phone.js): big buttons for the Android app and small screens ---------- */
+.phoffer{margin:0 0 10px}.phoffer a{display:block;text-align:center;padding:12px;border-radius:12px;background:#d8e6ff;color:#1f5fbf;font-weight:700;text-decoration:none}
+body.phone .asfab{display:none!important}
+.phhead{background:#0b1424;color:#cfd8e6;display:flex;align-items:center;gap:8px;padding:8px 10px}
+.phhead .brand{flex:1;min-width:0;font-weight:800;color:#fff;font-size:18px;display:flex;align-items:center;gap:8px}.phhead .brand span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.phhead .brand img{width:30px;height:30px;border-radius:7px}
+.phhead .btn{background:#1b2a42;color:#fff;min-height:44px}
+.phmain{padding:12px 12px 28px}.phmain h1{font-size:26px;margin:4px 0 10px}.phmain h2{font-size:17px;margin:16px 0 6px;color:var(--mut)}
+.phgreet{margin:2px 0 14px}.phgreet b{display:block;font-size:26px}.phgreet span{color:var(--mut);font-size:15px}
+.phgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.phtile{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:2px;min-height:116px;padding:14px;border-radius:16px;background:#fff;color:var(--ink);text-align:left;box-shadow:0 1px 4px rgba(15,27,45,.18);border-left:6px solid var(--slate)}
+.phtile.ph-blue{border-left-color:var(--blue)}.phtile.ph-teal{border-left-color:var(--teal)}.phtile.ph-red{border-left-color:var(--red)}.phtile.ph-green{border-left-color:var(--green)}
+.phtile .phic{font-size:30px;line-height:1.1}.phtile b{font-size:19px}.phtile .phsub{font-size:13px;color:var(--mut)}
+.phfull{text-align:center;margin:22px 0 4px}.phfull a{color:var(--blue);font-weight:700;padding:12px;display:inline-block}
+.phcard{display:flex;align-items:center;gap:10px;background:#fff;border-radius:14px;padding:10px 10px 10px 14px;margin:0 0 10px;box-shadow:0 1px 3px rgba(15,27,45,.15)}
+.phinfo{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;color:var(--ink);text-decoration:none;min-height:48px;justify-content:center}.phinfo b{font-size:17px}.phinfo span{font-size:14px;color:var(--mut)}.phbal{color:var(--red);font-style:normal;font-weight:700}
+.phbtn{min-height:48px;padding:0 16px;color:#fff;flex-shrink:0}
+.phempty{padding:26px 10px;text-align:center;color:var(--mut)}
+.phfind{display:flex;gap:8px;margin-bottom:12px}.phfind input{flex:1;min-height:48px}.phfind .btn{min-height:48px}
+.phmenu{display:flex;flex-direction:column;gap:10px;margin-top:10px}.phmenu .btn{min-height:50px;font-size:16px}

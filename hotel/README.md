@@ -621,6 +621,21 @@ A round blue **Ask** button on every screen (not on the sign-in page, not for ho
 - Files: `cloud/src/hotel-assist.js`, `hotel/app/assistant.js` (all buttons use `data-as`), CSS at the end of `style.css`, tests `hotel/test/assist.test.mjs` (11 checks, also run by api.test.mjs) and one step in `ui.test.mjs`.
 - **Needs the real AI PC to verify**: that qwen3.5 returns the JSON for real sentences (dates such as "last week" are worked out by the model from `TODAY`, then checked by the website).
 
+## Android app and the Phone screens (added Dec 2, 2026; branch `hotel-android`, NOT released)
+
+- **The app**: `android-hotel/` (plain Java WebView, package `com.trivedipos.hoteldesk`). Staff download it at `trivedipos.com/hotel/app` (the website streams `HotelDesk.apk` from the GitHub release
+  `hoteldesk-android-latest`, route in `cloud/src/index.js`; `/hotel/app/latest.json` gives the version). Link "Get the Android app" is on the sign-in page and in the user menu (hidden inside the app).
+  Everything about the app and the `window.HotelAndroid` calls is in `android-hotel/README.md`.
+- **Phone screens** (`hotel/app/phone.js`, styles at the end of `style.css`): big buttons - AI Check-in, Walk-in, Check out, Scan ID, Arrivals, In house, Find guest, Ask. On by default inside the app;
+  on a phone-size browser (600 px or less) the normal Home shows "Use the simple Phone screen". The user menu has "Phone screen (simple)", and the phone Menu has "Full Hotel Desk". The choice is kept in localStorage `hd_screen` (`phone` / `full`).
+  `app.js` only has small hooks: `paint()` hands over to `phPaint()` when `phOn()`, the sign-in saves the session (`phSaveSession`), Sign out clears it, the user menu gets `phMenuItems()`.
+  Housekeeping logins and the master account never get the phone screens.
+- **Check out** (phone): lists "Leaving today" and "Staying longer"; the button uses the same `checkOut` op as the reservation window (balance question for managers, folio opens if a balance is blocking).
+- **Scan ID**: in the app `HotelAndroid.scanId()` opens Google's code scanner; the text comes back to `window.hotelAndroidScan(text, error)`, goes through `parseLicense()`, and for the phone home's Scan ID a new walk-in opens and `scanFill()` puts the guest on it (pick the room, then the guest step is already filled).
+  The Scan ID button inside any reservation uses the app scanner too (a browser still gets the barcode-gun box).
+- **Stay signed in / lock**: the app keeps only the `hd_s` session cookie (never the password); the lock is optional (user menu: "Lock the app with fingerprint / face").
+- Test: `hotel/test/ui.test.mjs` step "Android app phone screens" uses a stand-in `window.HotelAndroid`; `cloud/test/hotel-app.test.mjs` tests the download route.
+
 ## Test before pushing
 
 ```

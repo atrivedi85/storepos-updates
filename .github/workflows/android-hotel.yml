@@ -1,0 +1,53 @@
+name: Hotel Desk Android app
+on:
+  push:
+    branches: [main]
+    paths: ['android-hotel/**', '.github/workflows/android-hotel.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Signing key (from repository secrets, if set)
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KS_B64" ]; then echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.jks"; echo "KS_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"; echo "SIGNED=release" >> "$GITHUB_ENV"; else echo "SIGNED=debug" >> "$GITHUB_ENV"; fi
+      - name: Build APK and Play Store bundle
+        env:
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          VERSION_CODE: ${{ github.run_number }}
+        run: |
+          export VERSION_NAME=$(tr -d ' \r\n' < android-hotel/version.txt)
+          set -o pipefail
+          gradle -p android-hotel assembleRelease bundleRelease --no-daemon --stacktrace 2>&1 | tee build.log
+      - name: Publish to the hoteldesk-android-latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android-hotel/app/build/outputs/apk/release/app-release.apk HotelDesk.apk
+          cp android-hotel/app/build/outputs/bundle/release/app-release.aab HotelDesk.aab
+          V=$(tr -d ' \r\n' < android-hotel/version.txt)
+          printf '{"version":"%s","build":%s,"signed":"%s","commit":"%s"}\n' "$V" "${{ github.run_number }}" "$SIGNED" "${{ github.sha }}" > hoteldesk-android-build.json
+          gh release view hoteldesk-android-latest >/dev/null 2>&1 || gh release create hoteldesk-android-latest --title "Hotel Desk for Android" --notes "Latest Android build of Hotel Desk." --latest=false
+          gh release upload hoteldesk-android-latest HotelDesk.apk HotelDesk.aab hoteldesk-android-build.json --clobber
+      - name: Save the build log if something failed
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ -f build.log ] || echo "no build log (failed before the build step)" > build.log
+          mkdir -p /tmp/logrepo && cp build.log /tmp/logrepo/build.log && cd /tmp/logrepo
+          echo "run ${{ github.run_number }} commit ${{ github.sha }}" > info.txt
+          git init -q && git add . && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "build log ${{ github.run_number }}"
+          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" HEAD:ci-logs-hotel
