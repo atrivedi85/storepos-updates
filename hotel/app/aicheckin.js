@@ -19,7 +19,8 @@ const aiHistLink = h => h && h.idRes && aiOn() ? ` <a href="#" data-aa="idView" 
 
 /* ---------- the picture: small enough to send (about 1600 px on the long side, JPEG) ---------- */
 async function aiShrink(file) {
-  const url = URL.createObjectURL(file);
+  // read the file as a data: address (the page's security rule allows data: pictures, not blob: ones)
+  const url = await new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(String(f.result)); f.onerror = () => no(new Error('That picture could not be opened. Take it again or choose another one.')); f.readAsDataURL(file); });
   try {
     const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('That picture could not be opened. Take it again or choose another one.')); i.src = url; });
     let side = 1600, q = 0.8;
@@ -30,7 +31,7 @@ async function aiShrink(file) {
       q = Math.max(0.5, q - 0.1); side = Math.round(side * 0.85);
     }
     throw new Error('That picture is too big even after shrinking it. Take it again closer to the ID.');
-  } finally { URL.revokeObjectURL(url); }
+  } finally { /* nothing to release */ }
 }
 
 /* ---------- step 1: photo + sentence ---------- */

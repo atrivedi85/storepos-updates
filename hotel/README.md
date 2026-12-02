@@ -607,6 +607,18 @@ The desk (best on a phone) takes a photo of the guest's ID, says or types what t
 - Tests: `hotel/test/aicheckin.test.mjs` (stand-in AI PC, 18 checks; also run by api.test.mjs), `cloud/test/hotel-ai.test.mjs` (the internal path with a fake AI PC on the real WebSocket: `node --import ./cloud/test/hooks.mjs --test cloud/test/hotel-ai.test.mjs`), one UI step in `ui.test.mjs` (the dev server `hotel/test/server.mjs` has a stand-in AI; `PORT=` env picks another port).
 - **Needs the real AI PC to verify**: that the generic "extract fields" job reads a real license well enough (labels vary), that qwen3.5 answers the JSON request, timings (picture job allows 100 s). If it reads badly, add a dedicated `/api/ai/id` job to `ledger-desk-ai.js` (backward compatible) and point `viaLedger` at it.
 
+## Ask Hotel Desk (added Dec 2, 2026; branch `hotel-ai-checkin`, NOT released)
+
+A round blue **Ask** button on every screen (not on the sign-in page, not for housekeeping) opens a small chat box. Type a question in plain words ("Who was in room 155 in December?", "Who checked out yesterday?", "Guests with a balance", "Customers who stayed from Dec 1 to Dec 15", "Run the night audit report for Dec 1"). The answer is a list of stays (tap one to open the reservation) or a table.
+- **Safe design**: the AI PC (same text job AI Check-in uses, through `viaLedger`) only turns the sentence into ONE request from the fixed list `TOOLS` in `cloud/src/hotel-assist.js`: `find_stays`, `find_guests`, `day_list`, `balances`, `hotel_numbers`, `run_report`. The AI sees only the question, today's date, the tool list and the names of the reports that person may open: never guest data, never the answer. The website checks every parameter (dates, status words, report id must be on the person's own list), runs the lookup itself on this hotel's own database (read only; the AI never writes SQL; nothing can be changed from the chat) and builds the table and the one-line summary itself, so a number always comes from the data.
+- **Roles**: route `/assist/ask` needs a desk-level login (housekeeping and supervisor get 403). Reports go through the same `RP.run` as the Reports screen, so "voids" or "night audit" are refused for a login that may not open them. A login only ever reaches its own hotel's database (one Durable Object per hotel).
+- **No card data**: only the named fields leave the database (stay fields, no card fields), and `scrub()` blanks any run of 13 to 19 digits in everything sent back.
+- **Logging**: every question is written in the hotel log ("Ask Hotel Desk" + who + the text) and the tool used. Limit: 20 questions a minute per person (`ai:assist:<name>`), plus the AI PC path's 30 a minute per hotel.
+- **AI PC off**: "The AI PC is off, so I cannot answer questions now. Use Find and Reports in the menu for now." The lookups are not run without the AI PC (no guessing).
+- **Not done on purpose**: no actions from the chat (check-in stays in AI Check-in), no follow-up questions that remember the last answer, no second AI call to word the answer.
+- Files: `cloud/src/hotel-assist.js`, `hotel/app/assistant.js` (all buttons use `data-as`), CSS at the end of `style.css`, tests `hotel/test/assist.test.mjs` (11 checks, also run by api.test.mjs) and one step in `ui.test.mjs`.
+- **Needs the real AI PC to verify**: that qwen3.5 returns the JSON for real sentences (dates such as "last week" are worked out by the model from `TODAY`, then checked by the website).
+
 ## Test before pushing
 
 ```

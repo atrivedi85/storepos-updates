@@ -1,0 +1,55 @@
+// Hotel Desk: "Ask Hotel Desk" (the assistant). Loaded after app.js and aicheckin.js, so it shares S, api, run, esc, money, dshort, docHtml, openRes, view, render, repDefaults.
+// A round button on every screen opens a small chat box. The question goes to the website, the owner's AI PC picks one read-only lookup, and the website answers from the hotel's own data.
+// Nothing here can change anything: it only shows lists and tables. Every button uses data-as="..." (not data-act). The server side is cloud/src/hotel-assist.js.
+'use strict';
+const ASK = { items: [], busy: false };
+const asOn = () => !!S && !!S.me && S.me.role !== 'hk' && S.me.role !== 'hks';
+const asBox = () => $('#asBox');
+const asClose = () => { const b = asBox(); if (b) b.remove(); };
+const ASK_EXAMPLES = ['Who was in room 155 in December?', 'Who checked out yesterday?', 'How many rooms did we sell last week, and the revenue?', 'Guests with a balance', 'Customers who stayed from Dec 1 to Dec 15', 'Run the night audit report for Dec 1'];
+
+// the round button: shown on every screen after sign-in, hidden for housekeeping and on the login page
+function asSync() {
+  let b = $('#asFab'); const on = asOn();
+  if (!b && on) { document.body.insertAdjacentHTML('beforeend', '<button type="button" id="asFab" class="asfab" data-as="open" aria-label="Ask Hotel Desk">💬<span>Ask</span></button>'); b = $('#asFab'); }
+  if (b) b.style.display = on ? '' : 'none';
+}
+setInterval(asSync, 1000); document.addEventListener('DOMContentLoaded', asSync);
+
+function asOpen() {
+  if (!asOn()) return; if (asBox()) return;
+  $('#modal').insertAdjacentHTML('beforeend', `<div class="mback" id="asBox"><div class="mbox aibox asbox"><div class="mtitle thin">Ask Hotel Desk</div><div class="xbody"><div id="asLog" class="aslog"></div>
+    <form id="asForm" class="asform"><input id="asQ" maxlength="300" autocomplete="off" placeholder="Type your question" aria-label="Your question"><button type="submit" class="btn blue" id="asGo">Ask</button></form>
+    <p class="hint">It only looks things up in this hotel's own records. It cannot change anything and never shows card numbers. On a phone, tap the microphone on the keyboard to speak.</p>
+    <div class="mfoot"><button type="button" class="btn" data-as="close">Close</button></div></div></div></div>`);
+  asDraw(); setTimeout(() => { const q = $('#asQ'); if (q) q.focus(); }, 50);
+}
+function asDraw() {
+  const log = $('#asLog'); if (!log) return;
+  log.innerHTML = ASK.items.length ? ASK.items.map(asItem).join('') : `<p class="hint">Ask in plain words, for example:</p><div class="asex">${ASK_EXAMPLES.map(x => `<button type="button" class="asx" data-as="ex" data-q="${esc(x)}">${esc(x)}</button>`).join('')}</div>`;
+  log.scrollTop = log.scrollHeight;
+}
+const asStatus = s => ({ 'Checked out': 'g', 'In house': 'b', Reserved: 'a', Cancelled: 'r', 'No show': 'r' })[s] || 'a';
+function asItem(it) {
+  const q = `<div class="asq">${esc(it.q)}</div>`; if (it.wait) return q + '<div class="asa"><i>Looking it up… (this can take up to a minute)</i></div>';
+  const j = it.a || {}; if (j.ok === false) return q + `<div class="asa asbad">${esc(j.error || 'That did not work.')}</div>`;
+  let h = `<div class="asa">`; if (j.asked) h += `<div class="hint">${esc(j.asked)}</div>`; h += `<div class="assum${j.problem || j.understood === false ? ' asbad' : ''}">${esc(j.summary || '')}</div>`;
+  if (j.stays && j.stays.length) h += `<div class="aslist">${j.stays.map(s => `<button type="button" class="asstay" data-as="res" data-id="${s.id}"><b>${esc(s.name)}</b> <span class="badge ${asStatus(s.status)}">${esc(s.status)}</span><br><span>${s.room ? 'Room ' + esc(s.room) + ' · ' : ''}${esc(dshort(s.arrive))} to ${esc(dshort(s.depart))} (${s.nights} ${s.nights === 1 ? 'night' : 'nights'})${s.company ? ' · ' + esc(s.company) : ''}${s.balance ? ' · owes ' + money(s.balance) : ''} · #${esc(s.conf)}</span></button>`).join('')}</div>` + (j.total > j.stays.length ? `<div class="hint">Showing ${j.stays.length} of ${j.total}.</div>` : '');
+  if (j.doc && j.doc.blocks) h += `<div class="wrap asdoc">${docHtml(j.doc)}</div>` + (j.report ? `<button type="button" class="btn sm" data-as="rep" data-rep="${esc(j.report)}" data-from="${esc(j.from || '')}" data-to="${esc(j.to || '')}">Open this report in Reports</button>` : '');
+  return q + h + '</div>';
+}
+async function asSend(text) {
+  text = String(text || '').trim(); if (ASK.busy) return; const inp = $('#asQ'); if (text.length < 3) { if (inp) inp.focus(); return; }
+  ASK.busy = true; if (inp) inp.value = ''; const it = { q: text, wait: true }; ASK.items.push(it); asDraw(); const go = $('#asGo'); if (go) go.disabled = true;
+  try { it.a = await api('/assist/ask', { q: text }); } catch (e) { it.a = { ok: false, error: e.message }; }
+  it.wait = false; ASK.busy = false; asDraw(); const g = $('#asGo'); if (g) g.disabled = false;
+}
+document.addEventListener('submit', e => { if (e.target && e.target.id === 'asForm') { e.preventDefault(); run(() => asSend(($('#asQ') || {}).value)); } });
+document.addEventListener('click', e => {
+  const el = e.target.closest && e.target.closest('[data-as]'); if (!el) return; e.preventDefault(); const a = el.dataset.as;
+  if (a === 'open') return asOpen();
+  if (a === 'close') return asClose();
+  if (a === 'ex') return run(() => asSend(el.dataset.q));
+  if (a === 'res') { asClose(); return run(() => openRes(el.dataset.id)); }
+  if (a === 'rep') { asClose(); view.name = 'reports'; view.rep = el.dataset.rep; view.repLabel = ''; view.repStage = 'result'; view.opt = {}; repDefaults(); if (el.dataset.from) { view.from = el.dataset.from; view.to = el.dataset.to || el.dataset.from; } return render(); }
+});

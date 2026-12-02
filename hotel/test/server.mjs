@@ -6,6 +6,14 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
 // A stand-in AI PC for AI Check-in (made-up ID fields, no real guest). The words OFFLINE in the instruction act as "the AI PC is off".
 site.ai = async (kind, b) => {
   if (kind === 'vision') return { title: 'Sample Driver License', summary: '', review: '', fields: [{ label: 'Last Name', value: 'SAMPLEFIELD' }, { label: 'First Name', value: 'ALEXA' }, { label: 'Address', value: '100 TEST STREET, EXAMPLEVILLE, KY 40000' }, { label: 'DOB', value: '01/02/1990' }, { label: 'DLN', value: 'T123-456-789' }, { label: 'Exp', value: '12/31/2029' }] };
+  if (/A hotel employee asked/.test(b.question)) {   // Ask Hotel Desk: the stand-in picks a lookup from the words
+    const today = (/TODAY: (\d{4}-\d{2}-\d{2})/.exec(b.context) || [])[1] || '';
+    if (/OFFLINE/.test(b.question)) { const e = new Error('off'); e.off = true; throw e; }
+    if (/report|flash/i.test(b.question)) return { answer: JSON.stringify({ tool: 'run_report', params: { report: 'flash', from: today } }) };
+    if (/numbers|sold/i.test(b.question)) return { answer: JSON.stringify({ tool: 'hotel_numbers', params: { from: today, to: today } }) };
+    if (/arriv/i.test(b.question)) return { answer: JSON.stringify({ tool: 'day_list', params: { kind: 'arrivals', date: today } }) };
+    return { answer: JSON.stringify({ tool: 'nothing_like_this' }) };
+  }
   if (/OFFLINE/.test(b.question)) { const e = new Error('off'); e.off = true; throw e; }
   return { answer: JSON.stringify({ roomType: 'NK', nights: 7, adults: 2, children: 0 }) };
 };

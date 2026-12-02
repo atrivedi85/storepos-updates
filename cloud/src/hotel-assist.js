@@ -89,7 +89,7 @@ const RUNNERS = {
     const q = { name: e.id }, { from, to } = range(p, c, e.takes === 'none' ? null : [c.bdate, c.bdate]); if (from) { q.from = from; q.to = to; q.date = from; q.month = from.slice(0, 7); }
     const d = RP.run(core, c, q, me); if (!d || !d.blocks) throw err(400, 'That report cannot be shown here. Open it from the Reports menu.');
     const blocks = d.blocks.map(b => b.type === 'table' && b.rows.length > 200 ? { ...b, rows: b.rows.slice(0, 200), note: ((b.note || '') + ' Showing the first 200 lines. Open the report for all of them.').trim() } : b);
-    return { asked: e.name + (from ? ' · ' + said({ from, to }) : ''), doc: { ...d, blocks }, report: e.id, summary: e.name + (from ? ', ' + said({ from, to }) : '') + '.' };
+    return { asked: e.name + (from ? ' · ' + said({ from, to }) : ''), doc: { ...d, blocks }, report: e.id, from, to, summary: e.name + (from ? ', ' + said({ from, to }) : '') + '.' };
   },
 };
 const RP_table = (heading, cols, rows) => ({ type: 'table', heading, cols: cols.map(x => ({ h: x[0], k: x[1] || 't' })), rows, foot: null, note: '' });

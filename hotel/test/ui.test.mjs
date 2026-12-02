@@ -522,7 +522,7 @@ await step('master opens the hotel, comes back, then the KILL SWITCH signs the h
 await step('front desk Home hides the manager-only quick links and has no EDIT button', async () => { await d.reload(); await d.waitForSelector('.tiles'); const n = await tileNames(d); if (n.length !== 12 || n.some(x => /Night Audit|Hotel Configuration/.test(x)) || !n.some(x => /View Arrivals/.test(x))) throw new Error('desk tiles: ' + n.join(' | ')); if (await d.locator('[data-act=qlEdit]').count()) throw new Error('desk sees EDIT'); });
 await p.goto(base); await p.fill('#lu', 'dee@demo.com'); await p.fill('#lp', 'deskpassword1'); await p.click('button[type=submit]'); await p.waitForSelector('.tiles');
 await step('AI Check-in (stand-in AI): photo + "King for a week" -> card (read by AI, weekly total) -> Save for the desk -> green badge on Arrivals and Home; AI off shows the plain message', async () => {
-  const SHOT = process.env.AISHOT || ''; await go(p, '[data-nav=home]'); await p.waitForSelector('.aibar [data-aa=open]'); await p.click('.aibar [data-aa=open]'); await p.waitForSelector('#aiFile');
+  const SHOT = process.env.AISHOT || ''; await go(p, '[data-nav=home]'); await p.waitForSelector('.aibar [data-aa=open]'); await p.click('.aibar [data-aa=open]'); await p.waitForSelector('#aiFile', { state: 'attached' });
   const cap = await p.getAttribute('#aiFile', 'capture'); if (cap !== 'environment') throw new Error('the camera input should use capture=environment');
   const jpg = Buffer.from((await p.evaluate(() => { const c = document.createElement('canvas'); c.width = 2400; c.height = 1500; const x = c.getContext('2d'); x.fillStyle = '#ddd'; x.fillRect(0, 0, 2400, 1500); x.fillStyle = '#123'; x.font = '90px sans-serif'; x.fillText('SAMPLE ID - NOT REAL', 200, 600); return c.toDataURL('image/jpeg', 0.9).split(',')[1]; })), 'base64');
   await p.setInputFiles('#aiFile', { name: 'id.jpg', mimeType: 'image/jpeg', buffer: jpg }); await p.waitForSelector('#aiPrev img');
@@ -538,6 +538,17 @@ await step('AI Check-in (stand-in AI): photo + "King for a week" -> card (read b
   await p.waitForSelector('.airdy a:has-text("Samplefield")'); await go(p, '[data-nav=arrivals]'); await p.waitForSelector('tr.click:has-text("Samplefield") .badge.aib:has-text("Ready at desk (AI)")');
   await p.click('tr.click:has-text("Samplefield") td:first-child'); await p.waitForSelector('[data-aa=idView]'); await p.click('[data-aa=idView]'); await p.waitForSelector('#aiIdBox img.aiidimg'); await p.click('[data-aa=idClose]');
   await p.waitForSelector('[data-act=checkIn]'); await p.click('[data-act=closeModal]');
+});
+await step('Ask Hotel Desk (stand-in AI): the round button, examples, arrivals list opens the reservation, a report and numbers draw as tables, an unknown question is said plainly, AI off points to Find and Reports', async () => {
+  const SHOT = process.env.ASKSHOT || ''; await go(p, '[data-nav=home]'); await p.waitForSelector('#asFab'); await p.click('#asFab'); await p.waitForSelector('#asBox .asx');
+  await p.fill('#asQ', 'OFFLINE who arrives today'); await p.click('#asGo'); await p.waitForSelector('.asa.asbad:has-text("AI PC is off")'); if (!(await p.textContent('.asbad')).includes('Find and Reports')) throw new Error('no pointer to Find and Reports');
+  await p.fill('#asQ', 'tell me a joke'); await p.click('#asGo'); await p.waitForSelector('.assum.asbad:has-text("could not match")');
+  await p.fill('#asQ', 'Show the hotel numbers for today'); await p.click('#asGo'); await p.waitForSelector('.asdoc table:has-text("Rooms sold")');
+  await p.fill('#asQ', 'Who arrives today?'); await p.click('#asGo'); await p.waitForSelector('.asstay'); const first = await p.textContent('.asstay:last-of-type');
+  await p.fill('#asQ', 'run the manager flash report'); await p.click('#asGo'); await p.waitForSelector('.asdoc table'); await p.waitForSelector('[data-as=rep]');
+  if (SHOT) { await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(300); await p.screenshot({ path: SHOT }); await p.setViewportSize({ width: 1400, height: 900 }); }
+  await p.click('.asstay >> nth=0'); await p.waitForSelector('[data-act=checkIn], [data-act=checkOut], [data-act=closeModal]'); if (await p.locator('#asBox').count()) throw new Error('the box should close when a stay opens'); await p.click('[data-act=closeModal]');
+  await go(p, '[data-nav=home]'); await p.waitForSelector('#asFab');
 });
 await p.setViewportSize({ width: 390, height: 800 }); await go(p, '[data-nav=tape]'); await p.screenshot({ path: 'phone.png' });
 console.log(errs.length ? 'CONSOLE ERRORS:\n' + errs.join('\n') : 'no console errors'); await b.close();
