@@ -278,7 +278,7 @@ const condWord = r => r.room ? ({ R: 'Ready', C: 'Clean', D: 'Dirty' })[cond(r.r
 const condBadge = r => r.room ? ({ R: '<span class="badge g">Ready</span>', C: '<span class="badge a">Clean</span>', D: '<span class="badge r">Dirty</span>' })[cond(r.room)] || '' : '';
 // Every column the three list screens can show: heading, sort value, kind (text | num | room) and cell HTML.
 const LC = {
-  guest: { head: 'Guest Name', val: gname, cell: r => `<b>${esc(gname(r))}</b>${r.vip ? ' <span class="badge a">VIP</span>' : ''}${r.pc && r.status === 'reserved' ? ' <span class="badge g" title="The guest sent their details online">Pre-checked in</span>' : ''}${aiBadge(r)}` },
+  guest: { head: 'Guest Name', val: gname, cell: r => `<b>${esc(gname(r))}</b>${r.vip ? ' <span class="badge a">VIP</span>' : ''}${r.pc && r.status === 'reserved' ? ' <span class="badge g" title="The guest sent their details online">Pre-checked in</span>' : ''}${aiBadge(r)}${idBadge(r)}` },
   city: { head: 'City', val: r => r.city || '', cell: r => esc(r.city) },
   zip: { head: 'Postal Code', val: r => r.zip || '', cell: r => esc(r.zip) },
   gtd: { head: 'Guarantee', val: r => r.guarantee || '', cell: r => esc(r.guarantee) },
@@ -440,7 +440,7 @@ function resForm(r, mode) {
     <label>Package<select id="r_pkg" ${locked ? 'disabled' : ''}><option value="">No package</option>${(S.config.packages || []).map(k => `<option value="${esc(k.code)}" ${k.code === r.pkg ? 'selected' : ''}>${esc(k.name)} · ${money(k.price)} / night</option>`).join('')}</select></label></div>
   <p class="hint" style="margin:6px 0 0">${manual ? `Rate typed by hand: ${money(r.rate)} every night. <a href="#" data-act="rateStd">Use the standard rate</a>` : varies ? 'The rate changes by night: ' + nightly.map((v, i) => dshort(addDays(r.arrive, i)).replace(/\/\d+$/, '') + ' ' + money(v)).join(', ') + '. Type a rate to charge one rate every night.' : 'Standard rate. Type a different rate to override it.'}</p>
   <div class="sec">Guest ${locked ? '' : '<button class="btn sm" data-act="scanId" style="float:right;margin-top:-8px">Scan ID</button>'}</div><div class="grid">${f('last', 'Last name *', '', 'maxlength="60"')}${f('first', 'First name', '', 'maxlength="60"')}${f('phone', 'Phone', '', 'maxlength="30" inputmode="tel"')}${f('email', 'E-mail', 'c8', 'maxlength="100"')}
-    ${f('addr1', 'Address', 'c6', 'maxlength="100"')}${f('city', 'City', 'c3', 'maxlength="60"')}${f('state', 'State', 'c2', 'maxlength="30"')}${f('zip', 'Postal code', 'c2', 'maxlength="15"')}${f('guestId', 'Guest ID (license #)', '', 'maxlength="40"')}<label>Date of birth <span id="r_dobNote">${dobNote(r.dob)}</span><input id="r_dob" type="date" min="1900-01-01" max="${esc(addDays(B(), -1))}" value="${esc(r.dob || '')}" ${locked ? 'disabled' : ''}></label>${f('vehicle', 'Vehicle / plate', '', 'maxlength="40"')}</div>${rwRow()}
+    ${f('addr1', 'Address', 'c6', 'maxlength="100"')}${f('city', 'City', 'c3', 'maxlength="60"')}${f('state', 'State', 'c2', 'maxlength="30"')}${f('zip', 'Postal code', 'c2', 'maxlength="15"')}${f('guestId', 'Guest ID (license #)', '', 'maxlength="40"')}<label>Date of birth <span id="r_dobNote">${dobNote(r.dob)}</span><input id="r_dob" type="date" min="1900-01-01" max="${esc(addDays(B(), -1))}" value="${esc(r.dob || '')}" ${locked ? 'disabled' : ''}></label>${f('vehicle', 'Vehicle / plate', '', 'maxlength="40"')}</div>${idpBox(r)}${rwRow()}
   <div class="sec">Payment and notes</div><div class="grid">
     <label>Guarantee<select id="r_guarantee" ${locked ? 'disabled' : ''}>${['Credit card', 'Cash deposit', 'Direct bill', '6 PM hold (no guarantee)'].map(x => `<option ${r.guarantee === x ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
     <label class="c3">Pays with<select id="r_payType" ${locked ? 'disabled' : ''}>${['', 'Card', 'Cash', 'Check', 'Direct bill'].map(x => `<option ${r.payType === x ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
@@ -553,7 +553,7 @@ function wizForm() {
   } else if (step === 3) {
     main = `<div class="wz3"><div class="wzcol"><div class="wzf cmp">${F('last', '*Last Name', 'maxlength="60"')}${F('first', 'First Name', 'maxlength="60"')}${F('addr1', 'Address 1', 'maxlength="100"')}${F('addr2', 'Address 2', 'maxlength="100"')}${F('country', 'Country', 'maxlength="40"')}${F('zip', 'Postal Code', 'maxlength="15"')}${F('city', 'City', 'maxlength="60"')}${F('state', 'State', 'maxlength="30"')}${F('phone', 'Phone', 'maxlength="30" inputmode="tel"')}${F('email', 'E-mail', 'maxlength="100"')}${F('guestId', 'Guest ID', 'maxlength="40"')}<label for="r_dob">Date of Birth <span id="r_dobNote">${dobNote(r.dob)}</span></label><input id="r_dob" type="date" min="1900-01-01" max="${esc(addDays(B(), -1))}" value="${esc(r.dob || '')}">${CK('taxExempt', 'Tax Exempt')}${F('vehicle', 'Vehicle ID', 'maxlength="40"')}${CK('vip', 'VIP')}</div>${rwRow()}
       <div class="err" id="r_err"></div><button class="btn blue wzbtn" data-act="wizNext">CONTINUE</button></div>
-      <div class="wzcol"><h3>Notes and Special Requests</h3><div class="wzf cmp">${CK('crib', 'Crib')}${CK('rollaway', 'Rollaway')}${CK('suppressRate', 'Suppress Rate')}${CK('noPost', 'No room charge')}${F('requests', 'Special requests', 'maxlength="300"')}${F('notes', 'Notes', 'maxlength="1000"')}</div><button class="btn wzbtn" data-act="scanId">SCAN ID</button></div></div>`;
+      <div class="wzcol">${idpBox(r)}<h3>Notes and Special Requests</h3><div class="wzf cmp">${CK('crib', 'Crib')}${CK('rollaway', 'Rollaway')}${CK('suppressRate', 'Suppress Rate')}${CK('noPost', 'No room charge')}${F('requests', 'Special requests', 'maxlength="300"')}${F('notes', 'Notes', 'maxlength="1000"')}</div><button class="btn wzbtn" data-act="scanId">SCAN ID</button></div></div>`;
     side = wizSide(3);
   } else {
     main = `<div class="wzf">${SEL('guarantee', 'Guarantee', ['Credit card', 'Cash deposit', 'Direct bill', '6 PM hold (no guarantee)'])}${SEL('payType', 'Pays with', ['', 'Card', 'Cash', 'Check', 'Direct bill'])}${SEL('cardType', 'Card type', ['', 'Visa', 'MC', 'Amex', 'Discover'])}
@@ -628,7 +628,8 @@ async function saveRes() {
     for (;;) {   // the server may ask first: dirty room (412), Do Not Rent guest (428). OK tries again with the answer; Cancel stays on the form.
       try { res = await go(); break; } catch (e) { if (e.status === 412 && !flags.dirtyOk && confirm(e.message)) flags.dirtyOk = true; else if (e.status === 428 && !flags.dnrOk && confirm(e.message)) flags.dnrOk = true; else throw e; }
     }
-    $('#modal').innerHTML = ''; ED = null; await refresh(); toast(r.id ? 'Saved.' : (res.conf ? 'Booked. Confirmation # ' + res.conf : 'Saved.'));
+    const pend = ED.idPending; let idMsg = ''; if (pend && res && res.id) idMsg = await idpSendPending(res.id, pend);
+    $('#modal').innerHTML = ''; ED = null; await refresh(); toast((r.id ? 'Saved.' : (res.conf ? 'Booked. Confirmation # ' + res.conf : 'Saved.')) + idMsg, !!idMsg);
   } catch (e) { const el = $('#r_err'); if (el) el.textContent = e.message; }
 }
 async function resAction(act) {

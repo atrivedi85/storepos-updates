@@ -545,6 +545,22 @@ await step('AI Check-in (stand-in AI): photo + "King for a week" -> card (read b
   await p.click('tr.click:has-text("Samplefield") td:first-child'); await p.waitForSelector('[data-aa=idView]'); await p.click('[data-aa=idView]'); await p.waitForSelector('#aiIdBox img.aiidimg'); await p.click('[data-aa=idClose]');
   await p.waitForSelector('[data-act=checkIn]'); await p.click('[data-act=closeModal]');
 });
+await step('ID photo on every reservation: a new reservation takes a photo in the wizard (saved with it), the reservation window shows View (an <img>) and Replace, a desk user has no Remove, the Arrivals row has an ID badge', async () => {
+  const SHOT = process.env.IDSHOT || ''; const jpg = Buffer.from((await p.evaluate(() => { const c = document.createElement('canvas'); c.width = 800; c.height = 500; const x = c.getContext('2d'); x.fillStyle = '#cde'; x.fillRect(0, 0, 800, 500); x.fillStyle = '#123'; x.font = '50px sans-serif'; x.fillText('SAMPLE ID - NOT REAL', 60, 250); return c.toDataURL('image/jpeg', 0.9).split(',')[1]; })), 'base64');
+  await go(p, '[data-nav=arrivals]'); await go(p, '[data-act=newRes]'); await wiz(p, { step3: true, guest: { last: 'Idphotoer', first: 'Ida' } });
+  await p.waitForSelector('#idpBox #idpFile', { state: 'attached' }); if (await p.getAttribute('#idpFile', 'capture') !== 'environment') throw new Error('the ID photo camera input should use capture=environment');
+  await p.setInputFiles('#idpFile', { name: 'id.jpg', mimeType: 'image/jpeg', buffer: jpg }); await p.waitForSelector('#idpBox img.aithumb');
+  await p.click('[data-act=wizNext]'); await p.waitForSelector('[data-act=saveRes]'); await p.click('[data-act=saveRes]'); await p.waitForSelector('#toast:has-text("Booked")');
+  await go(p, '[data-nav=arrivals]'); await p.waitForSelector('tr.click:has-text("Idphotoer") .badge.idb:has-text("ID")');
+  await p.click('tr.click:has-text("Idphotoer") td:first-child'); await p.waitForSelector('#idpBox [data-aa=idView]');
+  if (SHOT) { await p.setViewportSize({ width: 390, height: 844 }); await p.evaluate(() => document.querySelector('#idpBox').scrollIntoView()); await p.waitForTimeout(300); await p.screenshot({ path: SHOT }); await p.setViewportSize({ width: 1400, height: 900 }); }
+  await p.click('#idpBox [data-aa=idView]'); await p.waitForSelector('#aiIdBox img.aiidimg'); if (await p.locator('#aiIdBox [data-aa=idDel]').count()) throw new Error('a desk user should not see the delete button'); await p.click('[data-aa=idClose]');
+  if (await p.locator('#idpBox [data-aa=idpRemove]').count()) throw new Error('a desk user should not see Remove');
+  await p.setInputFiles('#idpFile', { name: 'id2.jpg', mimeType: 'image/jpeg', buffer: jpg }); await p.waitForSelector('#toast:has-text("ID photo saved")');
+  await p.click('#idpBox [data-aa=idView]'); await p.waitForSelector('#aiIdBox img.aiidimg'); await p.click('[data-aa=idClose]'); await p.click('[data-act=closeModal]');
+  // a returning guest: a new reservation for the same name offers the earlier ID
+  await go(p, '[data-nav=arrivals]'); await go(p, '[data-act=newRes]'); await wiz(p, { step3: true, guest: { last: 'Idphotoer', first: 'Ida' } }); await p.waitForSelector('#histBan .idprep:has-text("ID on file from")'); await p.click('#histBan .idprep [data-aa=idView]'); await p.waitForSelector('#aiIdBox img.aiidimg'); await p.click('[data-aa=idClose]'); await p.click('[data-act=closeModal]');
+});
 await step('Ask Hotel Desk (stand-in AI): the round button, examples, arrivals list opens the reservation, a report and numbers draw as tables, an unknown question is said plainly, AI off points to Find and Reports', async () => {
   const SHOT = process.env.ASKSHOT || ''; await go(p, '[data-nav=home]'); await p.waitForSelector('#asFab'); await p.click('#asFab'); await p.waitForSelector('#asBox .asx');
   await p.fill('#asQ', 'OFFLINE who arrives today'); await p.click('#asGo'); await p.waitForSelector('.asa.asbad:has-text("AI PC is off")'); if (!(await p.textContent('.asbad')).includes('Find and Reports')) throw new Error('no pointer to Find and Reports');

@@ -103,8 +103,15 @@ export function pcOp(core, name, a, me, c) {
     r.history.push({ at: now(), by: me.username, what: 'Sent the pre-check-in link to ' + to }); r.history = r.history.slice(-60); core.putRes(r);
     return { status: 200, json: { ok: true, to, url }, mail: { to, subject: 'Check in online · ' + c.name + ' · ' + r.conf, fromName: c.name, text: 'Dear ' + (r.first ? r.first + ' ' : '') + r.last + ',\n\nWe look forward to welcoming you at ' + c.name + ' on ' + r.arrive + '. To make check-in quick, please confirm your details online before you arrive. It takes about 2 minutes on your phone.\n\n' + url + '\n\nThis link is private to your reservation (' + r.conf + ') and stops working after your stay.\n' + (c.phone ? '\n' + c.name + '\n' + c.phone + '\n' : '') } };
   }
+  if (name === 'idPhotoSave') {   // the desk adds (or replaces) the ID photo of any reservation: same storage, viewing, log, retention and backup as the AI Check-in photo (kind 'aiid')
+    if (!(me.master || ID_VIEW_ROLES.includes(me.role))) throw err(403, 'Only the front desk, night auditor, manager or owner can add an ID photo.');
+    const r = core.getRes(a.id), p = picture(a.image, ID_MAX, 'ID photo'); if (p.mime !== 'image/jpeg') throw err(400, 'The ID photo must be a JPEG picture.');
+    if (r.erased) throw err(400, 'The guest details of this stay were erased, so no ID photo can be added.'); if (r.status === 'cancelled' || r.status === 'noshow') throw err(400, 'A cancelled stay cannot keep an ID photo.');
+    const had = !!pcFile(core, r.id, 'aiid'); putFile(core, r.id, 'aiid', p); r.aiId = true;
+    r.history.push({ at: now(), by: me.username, what: 'ID photo ' + (had ? 'replaced' : 'added') + ' by ' + me.username }); r.history = r.history.slice(-60); core.log(me.username, 'ID photo ' + (had ? 'replaced' : 'added') + ' on ' + r.conf); core.putRes(r); return ok({ id: r.id });
+  }
   if (name === 'pcClear') {   // the desk removes a stored picture (for example after checking the ID)
-    const r = core.getRes(a.id), kind = a.kind === 'sig' ? 'sig' : a.kind === 'aiid' ? 'aiid' : 'id'; if (kind === 'aiid' && !(me.master || ID_VIEW_ROLES.includes(me.role))) throw err(403, 'Only the front desk, night auditor, manager or owner can remove an ID photo.'); if (!pcFile(core, r.id, kind)) throw err(404, 'There is no ' + (kind === 'sig' ? 'signature' : 'ID photo') + ' on this reservation.');
+    const r = core.getRes(a.id), kind = a.kind === 'sig' ? 'sig' : a.kind === 'aiid' ? 'aiid' : 'id'; if (kind === 'aiid' && !(me.master || ['owner', 'manager'].includes(me.role))) throw err(403, 'Only the manager or owner can remove an ID photo.'); if (!pcFile(core, r.id, kind)) throw err(404, 'There is no ' + (kind === 'sig' ? 'signature' : 'ID photo') + ' on this reservation.');
     core.sql.exec('DELETE FROM pcfiles WHERE res=? AND kind=?', r.id, kind); if (kind === 'aiid') r.aiId = false; else r.pc = { ...(r.pc || {}), [kind === 'id' ? 'idPhoto' : 'sig']: false }; if (kind === 'sig') r.signed = false;
     r.history.push({ at: now(), by: me.username, what: (kind === 'sig' ? 'Online signature' : 'ID photo') + ' removed' }); core.log(me.username, 'removed ' + (kind === 'sig' ? 'signature' : 'ID photo') + ' of ' + r.conf); core.putRes(r); return ok();
   }

@@ -712,3 +712,5 @@ main.ios .setcol a[data-tab=backup]::before{content:"\1F4BE";background:#34aadc}
 .asex{display:flex;flex-direction:column;gap:6px}.asx{text-align:left;border:1px solid #c6c6c8;background:#fff;border-radius:18px;padding:8px 14px;font-size:15px;cursor:pointer;min-height:40px}.asform{display:flex;gap:8px}.asform input{flex:1;font-size:16px;min-height:44px;padding:0 12px}.asform .btn{min-height:44px}
 .asdoc{max-height:40vh;overflow:auto;margin:6px 0}
 @media print{.asfab{display:none!important}}
+
+.idpbox{margin:10px 0;padding:10px;border:1px dashed var(--line);border-radius:8px}.idprow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0}.idpbtn{cursor:pointer}.idpbox .idpok{margin:4px 0}.badge.idb{margin-left:4px}.idprep{margin-left:6px}

@@ -15,7 +15,33 @@ function aiHomeBar() {
   return `<div class="aibar"><button type="button" class="btn blue aibig" data-aa="open">📷 AI Check-in</button>` + (ready.length ? `<div class="airdy"><b>Ready at desk (AI):</b> ${ready.map(r => `<a href="#" data-act="openRes" data-id="${r.id}">${esc(gname(r))}${r.room ? ' · ' + esc(r.room) : ''}</a>`).join(' ')}</div>` : '') + '</div>';
 }
 const aiResActs = r => r && r.id && r.aiId && aiOn() ? '<a href="#" data-aa="idView" data-id="' + r.id + '">ID on file</a>' : '';
-const aiHistLink = h => h && h.idRes && aiOn() ? ` <a href="#" data-aa="idView" data-id="${h.idRes}">ID on file${h.idOn ? ' (' + esc(dshort(h.idOn)) + ')' : ''}</a>` : '';
+const aiHistLink = h => h && h.idRes && aiOn() ? ` <span class="idprep">ID on file${h.idOn ? ' from ' + esc(dshort(h.idOn)) : ''} — <a href="#" data-aa="idView" data-id="${h.idRes}">View</a></span>` : '';
+const idBadge = r => r && r.aiId && aiOn() ? ' <span class="badge s idb" title="An ID photo is on file for this stay">ID</span>' : '';
+
+/* ---------- the ID photo area on every reservation (reservation window and the new reservation / walk-in wizard) ---------- */
+// Saves as the same kind of file AI Check-in uses (server op idPhotoSave), so viewing, the log, clean-up and backup follow the same rules.
+// A NEW reservation holds the picture in ED.idPending until the reservation is saved, then sends it.
+const idpBox = r => {
+  if (!aiOn() || !r || (r.id && ['cancelled', 'noshow'].includes(r.status))) return '';
+  const pend = !r.id && ED && ED.idPending, has = !!(r.id && r.aiId), canDel = !!(S.me.master || ['owner', 'manager'].includes(S.me.role));
+  const pick = (t, first) => `<label class="btn sm idpbtn">${t}<input id="idpFile" type="file" accept="image/*" capture="environment" hidden></label><label class="aigal">or choose a picture<input id="idpFile2" type="file" accept="image/*" hidden></label>`;
+  const body = has ? `<p class="hint idpok">An ID photo is on file for this stay.</p><div class="idprow"><button type="button" class="btn sm blue" data-aa="idView" data-id="${r.id}">View ID photo</button>${pick('Replace')}${canDel ? `<button type="button" class="btn sm red" data-aa="idpRemove" data-id="${r.id}">Remove</button>` : ''}</div>`
+    : pend ? `<img class="aithumb" src="${ED.idPending}" alt="The ID photo you took"><p class="hint idpok">It is saved when you save the reservation.</p><div class="idprow">${pick('Replace')}<button type="button" class="btn sm" data-aa="idpDrop">Remove</button></div>`
+    : `<div class="idprow">${pick('Take / add ID photo')}</div>`;
+  return `<div class="idpbox" id="idpBox"><div class="idpt"><b>ID photo</b></div>${body}<div class="err" id="idpErr" role="alert"></div><p class="hint">Only the front desk, night auditor, manager and owner can see it. Every look is written down on the reservation.</p></div>`;
+};
+const idpPaint = () => { const b = $('#idpBox'); if (b && ED) b.outerHTML = idpBox(ED.r); };
+async function idpPick(file) {
+  if (!file || !ED) return; const err = $('#idpErr'); if (err) err.textContent = '';
+  let img; try { img = await aiShrink(file); } catch (e) { if (err) err.textContent = e.message; return; }
+  const r = ED.r; if (!r.id) { ED.idPending = img; toast('ID photo ready. It is saved with the reservation.'); }
+  else { await op('idPhotoSave', { id: r.id, image: img }); r.aiId = true; const row = S.res.find(x => x.id === r.id); if (row) row.aiId = true; toast('ID photo saved.'); }
+  idpPaint();
+}
+async function idpSendPending(id, img) {   // after a new reservation is saved
+  try { await op('idPhotoSave', { id, image: img }); return ''; } catch (e) { return ' The ID photo could not be saved (' + e.message + '). Open the reservation and add it again.'; }
+}
+document.addEventListener('change', e => { const t = e.target; if (t && t.id && /^idpFile2?$/.test(t.id)) { const f = t.files && t.files[0]; t.value = ''; run(() => idpPick(f)); } });
 
 /* ---------- the picture: small enough to send (about 1600 px on the long side, JPEG) ---------- */
 async function aiShrink(file) {
@@ -133,7 +159,7 @@ async function aiCommit(mode) {
 async function aiIdView(id) {
   const f = await api('/pcfile?id=' + id + '&kind=aiid');
   $('#modal').insertAdjacentHTML('beforeend', `<div class="mback" id="aiIdBox"><div class="mbox aibox"><div class="mtitle thin">ID on file</div><div class="xbody"><img class="aiidimg" src="${f.dataUrl}" alt="The guest's ID photo"><p class="hint">Looking at this picture is written down on the reservation (who and when). Only the front desk, night auditor, manager and owner can see it.</p>
-    <div class="mfoot"><button type="button" class="btn red" data-aa="idDel" data-id="${id}">Delete this ID photo</button><button type="button" class="btn" data-aa="idClose">Close</button></div></div></div></div>`);
+    <div class="mfoot">${S.me.master || ['owner', 'manager'].includes(S.me.role) ? `<button type="button" class="btn red" data-aa="idDel" data-id="${id}">Delete this ID photo</button>` : ''}<button type="button" class="btn" data-aa="idClose">Close</button></div></div></div></div>`);
 }
 document.addEventListener('change', e => {
   const t = e.target; if (!t || !t.closest || !t.closest('#aiBox')) return;
@@ -151,5 +177,7 @@ document.addEventListener('click', e => {
   if (a === 'commit') return run(() => aiCommit(el.dataset.mode));
   if (a === 'idView') return run(() => aiIdView(el.dataset.id));
   if (a === 'idClose') { const b = $('#aiIdBox'); if (b) b.remove(); return; }
-  if (a === 'idDel') return run(async () => { if (!confirm('Delete this ID photo for good?')) return; await op('pcClear', { id: +el.dataset.id, kind: 'aiid' }); const b = $('#aiIdBox'); if (b) b.remove(); toast('ID photo deleted.'); S = null; await refresh(); });
+  if (a === 'idDel') return run(async () => { if (!confirm('Delete this ID photo for good?')) return; await op('pcClear', { id: +el.dataset.id, kind: 'aiid' }); const b = $('#aiIdBox'); if (b) b.remove(); toast('ID photo deleted.'); if (ED && ED.r.id === +el.dataset.id) { ED.r.aiId = false; idpPaint(); } S = null; await refresh(); });
+  if (a === 'idpRemove') return run(async () => { if (!confirm('Remove this ID photo for good?')) return; await op('pcClear', { id: +el.dataset.id, kind: 'aiid' }); if (ED && ED.r.id === +el.dataset.id) ED.r.aiId = false; const row = S.res.find(x => x.id === +el.dataset.id); if (row) row.aiId = false; toast('ID photo removed.'); idpPaint(); });
+  if (a === 'idpDrop') { if (ED) ED.idPending = ''; return idpPaint(); }
 });

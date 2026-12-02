@@ -190,7 +190,7 @@ await t('at most 30 AI readings a minute for one hotel (the website\'s own limit
 });
 
 await t('the setting is on the Privacy and Data page, 0 = keep for ever', async () => {
-  const v = await get('/rules', { cookie: owner }); const page = JSON.stringify(v); assert.match(page, /aiIdDays/); assert.match(page, /Delete ID photos from AI Check-in after \(days\)/);
+  const v = await get('/rules', { cookie: owner }); const page = JSON.stringify(v); assert.match(page, /aiIdDays/); assert.match(page, /Delete ID photos after check-out \(days\)/);
 });
 
 /* ---------- date of birth and the youngest guest who may check in (minAge) ---------- */
@@ -251,6 +251,36 @@ await t('AI Check-in keeps the date of birth: saved for the desk, checked in now
   assert.deepEqual(counts(), { res: c0.res, files: c0.files }, 'nothing left behind'); assert.equal(core().cfg().nextConf, conf0);
   r = await op('aiCheckIn', { ...kid, ok: [...IN, 'underAge'] }, { cookie: desk }); assert.equal(r.status, 403, 'the desk needs the manager PIN');
   r = await okOp('aiCheckIn', { ...kid, ok: [...IN, 'underAge'], mpin: '4321' }, { cookie: desk }); const x = core().getRes(r.id); assert.equal(x.status, 'inhouse'); assert.equal(x.dob, yrs(D, 18));
+});
+
+await t('ID photo on any reservation (op idPhotoSave): save, replace, every look is logged, housekeeping 403, the desk cannot remove but a manager can, bad pictures 400, cancel removes it, kept for ever at 0 days, repeat guest shows the earlier ID', async () => {
+  const IMG2 = jpg(5000, 0x42), room = await freeRoom(), id = await mkRes('Walkerson', '', room), has = i => !!core().one("SELECT 1 x FROM pcfiles WHERE res=? AND kind='aiid'", i);
+  assert.equal(core().getRes(id).aiId || false, false); assert.equal(has(id), false);
+  const L0 = core().rows('SELECT * FROM log').length;
+  await okOp('idPhotoSave', { id, image: IMG }, { cookie: desk }); assert.equal(has(id), true); assert.equal(core().getRes(id).aiId, true);
+  assert.ok(core().getRes(id).history.some(h => h.what === 'ID photo added by Dot Desk'), 'history line names the user');
+  const lg = core().rows('SELECT * FROM log').slice(L0); assert.ok(lg.some(x => /ID photo added on /.test(x.line)), 'a log line'); assert.ok(!JSON.stringify(lg).includes(IMG_MARK) && !JSON.stringify(core().getRes(id).history).includes(IMG_MARK), 'the picture is in neither');
+  assert.equal(core().one("SELECT COUNT(*) n FROM pcfiles WHERE res=? AND kind='aiid'", id).n, 1);
+  assert.equal((await st()).res.find(q => q.id === id).aiId, true, 'the screens get aiId (ID badge)');
+  const v0 = core().getRes(id).history.filter(h => /Looked at the ID photo/.test(h.what)).length; assert.equal((await get('/pcfile?id=' + id + '&kind=aiid', { cookie: night })).dataUrl, IMG);
+  assert.equal(core().getRes(id).history.filter(h => /Looked at the ID photo/.test(h.what)).length, v0 + 1, 'the view is logged');
+  await okOp('idPhotoSave', { id, image: IMG2 }, { cookie: night }); assert.equal((await get('/pcfile?id=' + id + '&kind=aiid', { cookie: gm })).dataUrl, IMG2, 'replaced'); assert.equal(core().one("SELECT COUNT(*) n FROM pcfiles WHERE res=? AND kind='aiid'", id).n, 1);
+  assert.ok(core().getRes(id).history.some(h => h.what === 'ID photo replaced by Nan Night'));
+  for (const [who, c] of [['hk', hk], ['hks', hks]]) assert.equal((await op('idPhotoSave', { id, image: IMG }, { cookie: c })).status, 403, who + ' cannot add one');
+  assert.equal((await op('pcClear', { id, kind: 'aiid' }, { cookie: desk })).status, 403, 'the desk cannot remove'); assert.equal((await op('pcClear', { id, kind: 'aiid' }, { cookie: night })).status, 403); assert.equal(has(id), true);
+  for (const bad of ['', 'nonsense', 'data:image/jpeg;base64,AAAA', 'data:image/png;base64,iVBORw0KGgo=', jpg(900 * 1024)]) { const r = await op('idPhotoSave', { id, image: bad }, { cookie: desk }); assert.ok([400, 413].includes(r.status), 'bad picture refused: ' + r.status); }
+  assert.equal((await op('idPhotoSave', { id, image: 'data:image/png;base64,' + Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47]), Buffer.alloc(50)]).toString('base64') }, { cookie: desk })).status, 400, 'PNG is not accepted (JPEG only, like AI Check-in)');
+  assert.equal((await get('/pcfile?id=' + id + '&kind=aiid', { cookie: desk })).dataUrl, IMG2, 'still the good picture');
+  // kept for ever at 0 days
+  await okOp('checkIn', { id, ok: IN }).catch(() => {}); const D0 = core().cfg().bdate; { const cc = core().cfg(); cc.bdate = addDays(D0, 400); core().setKv('config', cc); } PC.pcCleanup(core(), core().cfg()); { const cc = core().cfg(); cc.bdate = D0; core().setKv('config', cc); } assert.equal(has(id), true, 'aiIdDays 0 keeps it');
+  await okOp('pcClear', { id, kind: 'aiid' }, { cookie: gm }); assert.equal(has(id), false); assert.equal(core().getRes(id).aiId, false); assert.ok(core().getRes(id).history.some(h => /ID photo removed/.test(h.what)));
+  assert.equal((await op('pcClear', { id, kind: 'aiid' }, { cookie: owner })).status, 404, 'nothing left to remove');
+  // a cancelled stay loses it, and cannot take a new one
+  const room2 = await freeRoom(), c2 = await mkRes('Cancelone', '', room2); await okOp('idPhotoSave', { id: c2, image: IMG }, { cookie: desk }); assert.equal(has(c2), true); await okOp('cancel', { id: c2, reason: 'test' }); assert.equal(has(c2), false, 'cancel removes it'); assert.equal((await op('idPhotoSave', { id: c2, image: IMG })).status, 400);
+  // a repeat guest: the earlier stay's ID is offered
+  const earlier = await mkRes('Repeater', '', await freeRoom()); await okOp('idPhotoSave', { id: earlier, image: IMG }, { cookie: desk });
+  const h = await get('/guest?last=Repeater&first=Test'); assert.equal(h.idRes, earlier); assert.equal(h.idOn, D);
+  const none = await get('/guest?last=Walkerson&first=Test'); assert.equal(none.idRes, 0, 'a removed photo is not offered');
 });
 
 export const count = n; console.log('\naicheckin: ' + n + ' passed');
