@@ -23,6 +23,6 @@ http.createServer(async (req, res) => {
     const h = { 'Content-Type': 'application/json' }; if (r.cookie) h['Set-Cookie'] = r.cookie; res.writeHead(r.status, h); return res.end(JSON.stringify(r.json));
   }
   let f = u.pathname.replace(/^\/hotel\/?/, '') || 'index.html'; f = path.join(repo, 'hotel/app', path.normalize(f));
-  if (!fs.existsSync(f)) { res.writeHead(404); return res.end('no'); }
+  if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); return res.end('no'); }
   res.writeHead(200, { 'Content-Type': types[path.extname(f)] || 'text/plain' }); res.end(fs.readFileSync(f));
 }).listen(port, () => console.log('ready', port));

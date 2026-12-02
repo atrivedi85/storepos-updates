@@ -79,6 +79,13 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 
 ## Log (newest first)
 
+### 2026-12-02 (Claude) Hotel Desk: Copy button, weekly extra-guest fee, app cache refresh — RELEASED
+- Setup lists (Room Types and Rates, Rates by Date, Packages, Taxes, Posting Codes): **Copy** button next to Remove duplicates the line under it (code left empty). `sdCopy` in hotel/app/app.js.
+- Room Details and Extra Guests: new per-type `extraWeek` ("Extra guest on a weekly stay, per person, per week"). For a weekly-priced stay (`r.wk`) the night audit posts XP once every `weeklyNights` nights (night 0, 7, 14…) for each guest above "Guests the price covers", instead of the per-night extra amounts. Quote (hotel-ari.js) counts it too. Test in hotel/test/weekly.test.mjs.
+- hotel/app/index.html: scripts/CSS now load with ?v=… so browsers pick up a new version (bump the v= on each Hotel Desk release).
+- Found: the weekly-price release (ed4d879) never deployed (cloud.yml didn't run on that push); deployed by hand with workflow_dispatch. Check the cloud.yml run after each push.
+- Tests: api 250, ui 60. Still NOT merged: branch hotel-weekly-extend (auto-extend; reviewed, one fix, api 255). AI check-in agent was stopped; its work is on branch hotel-ai-checkin (worktree /home/claude/wt-ai), unfinished.
+
 - **2026-12-02 · Claude (Opus)** · NOT released: branch `hotel-ai-checkin`, waiting for Claude's review. Hotel Desk **AI Check-in** (Part 1 of the owner's request): photo of the ID + a sentence ("King for a week") -> a card to check -> **Check in now** or **Save for the desk** (green "Ready at desk (AI)" badge). Uses the AI PC's EXISTING jobs (picture: PdfStudio's field extractor; text: ask), so the AI PC program is NOT changed. ID photo kept with the stay (desk/night/manager/owner only, every view logged, setting "delete after N days", 0 = keep, in backups but not the nightly copies). Internal path `/api/pos/internal/hotel-ai`, 30 a minute per hotel. Tests: api 249 + 18 new, cloud hotel-ai 5, UI +1 step. NOT finished: not tried on the real AI PC (reading quality of a real license unknown); "Ask Hotel Desk" chat (Part 2) not started; the weekly-in-blocks work on branch `hotel-weekly-extend` changes `rateFor`, so `plan()` in `hotel-ai.js` must be rechecked after that merges.
 
 - **2026-12-02 · Claude** · Released Hotel Desk weekly price (branch `hotel-weekly-rate`). NEXT (owner asked): AI check-in from an ID photo (phone first, Save for the desk, ID kept on file) and an "Ask Hotel Desk" AI assistant for searches/reports, both via the owner's AI PC.

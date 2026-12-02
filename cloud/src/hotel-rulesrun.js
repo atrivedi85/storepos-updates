@@ -135,7 +135,9 @@ export function nightExtras(core, c, r, d, user) {
   if (F.petCharge === 'night' && r.pets > 0 && (c.policies || {}).petFee > 0) { post(core, c, r, 'PET', c.policies.petFee * r.pets, 'Pet fee (' + r.pets + ')', user); n++; }
   if (F.rollawayFee > 0 && r.rollaway) { post(core, c, r, 'RL', F.rollawayFee, 'Rollaway bed', user); n++; }
   if (F.cribFee > 0 && r.crib) { post(core, c, r, 'CRB', F.cribFee, 'Crib', user); n++; }
-  const xp = extraPerson(c, r); if (xp.total > 0) { post(core, c, r, 'XP', xp.total, 'Extra guests: ' + xp.text, user); n++; }
+  const xp = extraPerson(c, r);
+  if (r.wk && xp.week > 0) { const N = c.weeklyNights || 7, i = Math.round((Date.parse(d) - Date.parse(r.arrive)) / 864e5); if (i >= 0 && i % N === 0) { post(core, c, r, 'XP', xp.week, 'Extra guests, week ' + (i / N + 1) + ': ' + xp.text, user); n++; } }   // weekly stay: once a week, per extra person
+  else if (xp.total > 0) { post(core, c, r, 'XP', xp.total, 'Extra guests: ' + xp.text, user); n++; }
   return n;
 }
 export const extraPerson = RU.extraPerson, extraPerNight = RU.extraPerNight;
