@@ -81,6 +81,8 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 
 ## Log (newest first)
 
+### 2026-12-02 (Claude) PdfStudio 1.2.7 for Windows RELEASED (owner tested the installer: print, shrink, rotate, toolbar OK). Version raised -> pdfstudio-publish + Android rebuild. Next: upload the new PdfStudio.aab to Play.
+
 ### 2026-12-02 (Claude) Website home: direct Hotel Desk / Ledger Desk links in the top menu and sign-in buttons under the hero — RELEASED
 - cloud/site/index.html + site.css only.
 - **Dec 2, 2026 - Claude (cloud) - Hotel Desk Android app + Phone screens. Branch `hotel-android`, NOT released (not merged to main, workflow not run).**
