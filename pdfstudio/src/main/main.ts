@@ -7,6 +7,8 @@ import { esignClient } from '../shared/esign';
 import * as cloud from './cloud';
 import { parseCloudPath } from '../shared/cloud';
 import { autoUpdater } from 'electron-updater';
+import os from 'node:os';
+import { printPages, type PrintPageData } from './print';
 
 const isDev = !app.isPackaged;
 let win: BrowserWindow | null = null;
@@ -218,3 +220,17 @@ ipcMain.handle('update:check', async () => {
 });
 ipcMain.handle('update:install', () => { forceClose = true; autoUpdater.quitAndInstall(false, true); });
 ipcMain.handle('app:version', () => app.getVersion());
+
+// Print: the editor sends one picture per page; a hidden window shows them and Windows opens its print dialog (see print.ts).
+gated('print:pages', (_e, pages: PrintPageData[]) => printPages(pages, {
+  tmpdir: os.tmpdir(), fs, join: path.join,
+  createWindow: () => {
+    const w = new BrowserWindow({ show: false, webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true } });
+    w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    return {
+      loadFile: (f: string) => w.loadFile(f),
+      print: (o, cb) => w.webContents.print(o, cb),
+      destroy: () => { if (!w.isDestroyed()) w.destroy(); },
+    };
+  },
+}, 'PdfStudio'));

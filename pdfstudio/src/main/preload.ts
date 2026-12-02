@@ -26,6 +26,7 @@ const api = {
   esignBytes: (path: string): Promise<Uint8Array> => ipcRenderer.invoke('esign:bytes', path),
   esignCreate: (meta: unknown, pdf: Uint8Array): Promise<any> => ipcRenderer.invoke('esign:create', meta, pdf),
   esignPutFinal: (id: string, pdf: Uint8Array): Promise<void> => ipcRenderer.invoke('esign:final', id, pdf),
+  printPages: (pages: { jpeg: Uint8Array; wPt: number; hPt: number }[]): Promise<{ ok: boolean; cancelled?: boolean; error?: string }> => ipcRenderer.invoke('print:pages', pages),
   initFiles:(): Promise<string[]> => ipcRenderer.invoke('init:files'),
   readFile: (p: string): Promise<Uint8Array> => ipcRenderer.invoke('file:read', p),
   writeFile: (p: string, d: Uint8Array): Promise<boolean> => ipcRenderer.invoke('file:write', p, d),

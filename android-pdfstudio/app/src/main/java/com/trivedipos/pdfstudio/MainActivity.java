@@ -21,7 +21,13 @@ import android.os.CancellationSignal;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.ParcelFileDescriptor;
 import android.os.SystemClock;
+import android.print.PageRange;
+import android.print.PrintAttributes;
+import android.print.PrintDocumentAdapter;
+import android.print.PrintDocumentInfo;
+import android.print.PrintManager;
 import android.provider.MediaStore;
 import android.provider.OpenableColumns;
 import android.util.Base64;
@@ -410,6 +416,29 @@ public class MainActivity extends Activity {
             } });
         }
 
+        /** Opens Android's print screen (pick a printer or "Save as PDF") for these PDF bytes. */
+        @JavascriptInterface
+        public void printPdf(final String base64, final String name) {
+            final String nm = safeName(name, "document.pdf");
+            io.submit(new Runnable() { @Override public void run() {
+                try {
+                    final byte[] bytes = decode(base64);
+                    ui.post(new Runnable() { @Override public void run() {
+                        try {
+                            PrintManager pm = (PrintManager) getSystemService(Context.PRINT_SERVICE);
+                            pm.print(nm, new BytesPrintAdapter(nm, bytes), new PrintAttributes.Builder().build());
+                        } catch (Exception e) {
+                            Toast.makeText(MainActivity.this, "Could not print.", Toast.LENGTH_LONG).show();
+                        }
+                    } });
+                } catch (Throwable e) {
+                    ui.post(new Runnable() { @Override public void run() {
+                        Toast.makeText(MainActivity.this, "Could not print.", Toast.LENGTH_LONG).show();
+                    } });
+                }
+            } });
+        }
+
         /** Returns {"name","b64","mime"} for the file the app was opened with (then forgets it), or "". */
         @JavascriptInterface
         public String takeOpenedFile() {
@@ -458,6 +487,32 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public boolean getAppLock() { return prefs.getBoolean(KEY_LOCK, false) && "ok".equals(lockStatus()); }
+    }
+
+    /** Hands the PDF bytes we already have to Android's print system (it does the page layout itself). */
+    private static class BytesPrintAdapter extends PrintDocumentAdapter {
+        private final String name;
+        private final byte[] bytes;
+        BytesPrintAdapter(String name, byte[] bytes) { this.name = name; this.bytes = bytes; }
+        @Override public void onLayout(PrintAttributes oldA, PrintAttributes newA, CancellationSignal cancel, LayoutResultCallback cb, Bundle extras) {
+            if (cancel.isCanceled()) { cb.onLayoutCancelled(); return; }
+            cb.onLayoutFinished(new PrintDocumentInfo.Builder(name)
+                .setContentType(PrintDocumentInfo.CONTENT_TYPE_DOCUMENT).build(), true);
+        }
+        @Override public void onWrite(PageRange[] pages, ParcelFileDescriptor dest, CancellationSignal cancel, WriteResultCallback cb) {
+            OutputStream out = null;
+            try {
+                out = new FileOutputStream(dest.getFileDescriptor());
+                out.write(bytes);
+                out.flush();
+                cb.onWriteFinished(new PageRange[] { PageRange.ALL_PAGES });
+            } catch (Exception e) {
+                cb.onWriteFailed(e.getMessage());
+            } finally {
+                try { if (out != null) out.close(); } catch (Exception ignored) { }
+                try { dest.close(); } catch (Exception ignored) { }
+            }
+        }
     }
 
     /** Only our own PdfStudio pages may read or change the token and the lock setting. */

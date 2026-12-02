@@ -505,3 +505,76 @@ body.scanning #mhome { visibility: hidden; }
 .page.capture .capLayer { touch-action: none; }
 .page.scanedit .capLayer { cursor: crosshair; }
 .opt-hint.scanhint { color: var(--accent2); }
+
+/* 1.2.7 light, readable toolbar
+   Owner request: white bars, bold black labels, a colour for each group of buttons. Appended on purpose (nothing above was edited) so a
+   merge with the dark visual refresh stays simple; where the two differ, this block wins. The grey stage behind the pages is unchanged. */
+#topbar, #optionsbar, #tabbar, #sidebar, #status, #searchbar, #menu-root, #modal-root {
+  --bg: #f7f8fa; --panel: #ffffff; --panel2: #f7f8fa; --line: #d6dae1;
+  --text: #111111; --muted: #374151; --accent: #7c3aed; --accent2: #0d9488; --danger: #b91c1c; --hover: #eef0f4;
+  color: #111;
+}
+#sidebar { --accent: #0d9488; }
+#topbar { background: #fff; border-bottom: 1px solid #d6dae1; }
+.brand { color: #111; font-weight: 800; }
+#tabbar { background: #f7f8fa; }
+.tab { background: #fff; color: #111; font-weight: 600; border-color: #d6dae1; }
+.tab.active { background: #fff; color: #111; font-weight: 700; border-color: #d6dae1; box-shadow: inset 0 3px 0 #2563eb; }
+.tab .dot { background: #ea580c; }
+.side-head { color: #111; font-weight: 700; font-size: 13px; background: #f7f8fa; }
+#status { background: #f7f8fa; color: #111; font-weight: 600; font-size: 12px; }
+#status .tb span { color: #111; }
+.swatch.sel { border-color: #111; }
+
+/* toolbar groups: --g is the group's colour (icons, hover tint, underline), --gd a darker shade for solid fills with white text */
+#toolbar .group { --g: #374151; --gd: #1f2937; border-left: 1px solid #d6dae1; padding: 0 8px; }
+#toolbar .group:first-child, #sideToggle + .group { border-left: 0; }
+#toolbar .group[data-label="File"] { --g: #2563eb; --gd: #1d4ed8; }
+#toolbar .group[data-label="History"] { --g: #374151; --gd: #1f2937; }
+#toolbar .group[data-label="Annotate"], #toolbar .group[data-label="Edit"] { --g: #7c3aed; --gd: #6d28d9; }
+#toolbar .group[data-label="Pages"] { --g: #0d9488; --gd: #0f766e; }
+#toolbar .group[data-label="View"] { --g: #475569; --gd: #334155; }
+#toolbar [data-action="sign"] { --g: #16a34a; --gd: #15803d; }
+#toolbar [data-action="scanAi"], #toolbar [data-action="ocr"] { --g: #db2777; --gd: #be185d; }
+#toolbar [data-action="shrink"] { --g: #ea580c; --gd: #c2410c; }
+#toolbar [data-action="print"], #toolbar [data-action="share"] { --g: #2563eb; --gd: #1d4ed8; }
+#sideToggle { --g: #0d9488; --gd: #0f766e; }
+#topbar .tb { color: #111; }
+#topbar .tb svg { color: var(--g, #1f2937); stroke: var(--g, #1f2937); opacity: 1; stroke-width: 2; }
+#topbar .tb span { font-size: 12px; font-weight: 700; color: #111; }
+#topbar .tb:hover:not(:disabled) { background: color-mix(in srgb, var(--g, #1f2937) 12%, #fff); box-shadow: inset 0 -3px 0 var(--g, #1f2937); }
+#topbar .tb.active, #topbar .tb.tool.active { background: var(--gd, #1f2937); border-color: var(--gd, #1f2937); color: #fff; box-shadow: none; }
+#topbar .tb.active span { color: #fff; }
+#topbar .tb.active svg { stroke: #fff; color: #fff; }
+#topbar .tb:disabled { opacity: .45; }
+#topbar #zoomSelect { color: #111; font-weight: 600; background: #fff; }
+#topbar #acctBtn { color: #111; font-weight: 600; }
+#updDot { background: #dc2626; }
+.share-btn, html.mob #toolbar .share-btn, html.mob #toolbar .share-btn span { color: #111; }
+html.mob #toolbar .share-btn svg { stroke: #2563eb; }
+
+/* menus and dialogs opened from the bars */
+#menu-root .menu { background: #fff; border-color: #d6dae1; box-shadow: 0 10px 30px #0003; color: #111; }
+.menu button { color: #111; font-weight: 600; font-size: 13px; }
+.menu button svg { stroke: #374151; }
+.menu button:hover { background: #eef0f4; }
+.menu button:disabled { opacity: .45; }
+.menu button:has(svg path[d^="M3 6h18"]), .menu button:has(svg path[d^="M3 6h18"]) svg { color: #b91c1c; stroke: #b91c1c; }
+.menu hr { border-top-color: #d6dae1; }
+.menu .kbd { color: #4b5563; font-weight: 600; }
+.modal { background: #fff; color: #111; border-color: #d6dae1; box-shadow: 0 20px 60px #0005; }
+.modal h2 { color: #111; font-weight: 800; }
+.modal .body { color: #1f2937; }
+.modal .footer .btn, #optionsbar .btn { color: #111; font-weight: 600; background: #f7f8fa; }
+.modal .footer .btn:hover { background: #eef0f4; }
+.modal .btn.primary { color: #fff; background: #2563eb; }
+.modal .btn.danger { background: #b91c1c; }
+.chk { color: #1f2937; font-weight: 600; }
+.modal-bg { background: #0006; }
+select option { color: #111; }
+#sidebar .thumb .tools button { color: #111; }
+#sidebar .thumb .tools button:last-child { color: #b91c1c; }
+#toolbar { gap: 2px; }
+#toolbar .group { padding: 0 5px; gap: 1px; }
+#topbar .tb { min-width: 42px; padding: 4px 4px; }
+#topbar .tb.icon-only { min-width: 32px; padding: 7px; }
