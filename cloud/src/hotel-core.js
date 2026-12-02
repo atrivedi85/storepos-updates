@@ -723,7 +723,7 @@ export class HotelCore {
       return { status: 200, json: { quote: o } }; }
     if (p === '/hkstats') { desk(); return { status: 200, json: RW.hkStats(this, c, req.query) }; }
     if (p === '/budget') { desk(); return { status: 200, json: RW.budgetVsActual(this, c, req.query.month) }; }
-    if (p === '/pcfile') { desk(); return PC.pcFileGet(this, req.query, me); }
+    if (p === '/pcfile') { if (isHk && req.query.kind !== 'aiid') desk(); return PC.pcFileGet(this, req.query, me, this.cfg()); }   // housekeeping may only ask for an ID photo, and pcFileGet checks the hotel's setting
     if (p === '/ai/plan') { desk(); return AI.planGet(this, c, me, req.query); }   // AI Check-in: free rooms, rate and total for what is on the card (the card asks again whenever the desk changes something)
     if (p === '/assist/ask' && POST) { desk(); return AS.prepare(this, c, me, b, AI.limited); }   // Ask Hotel Desk: the website then asks the owner's AI PC to pick a read-only lookup (see hotel.js)
     if (p === '/ai/read' && POST) { desk(); return AI.prepare(this, c, me, b); }   // AI Check-in: the website then asks the owner's AI PC (see hotel.js) and builds the card

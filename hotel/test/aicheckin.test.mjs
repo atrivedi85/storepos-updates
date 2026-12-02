@@ -283,4 +283,24 @@ await t('ID photo on any reservation (op idPhotoSave): save, replace, every look
   const none = await get('/guest?last=Walkerson&first=Test'); assert.equal(none.idRes, 0, 'a removed photo is not offered');
 });
 
+await t('housekeeping looking at an ID photo (Privacy and Data > hkSeeId): refused when off; when on only for a guest in the house, every look logged, never add / replace / remove', async () => {
+  const rooms = (await get('/ai/plan?' + new URLSearchParams({ type: 'NK', nights: 1, adults: 1 }), { cookie: owner })).plan.rooms.filter(r => r.cond === 'R'), room = rooms[rooms.length - 2].no;
+  const id = await mkRes('Hkseen', '', room), view = (c, i = id) => call('GET', '/pcfile?id=' + i + '&kind=aiid', null, { cookie: c });
+  await okOp('idPhotoSave', { id, image: IMG }, { cookie: desk }); assert.equal(core().cfg().rules.privacy.hkSeeId, false, 'off by default');
+  const page = JSON.stringify(await get('/rules', { cookie: owner })); assert.match(page, /Housekeeping may look at ID photos/); assert.match(page, /Every look is recorded/);
+  for (const [w, c] of [['hk', hk], ['hks', hks]]) { assert.equal((await view(c)).status, 403, w + ' off'); }
+  await okOp('rulesSave', { page: 'privacy', values: { hkSeeId: true } }); assert.equal(core().cfg().rules.privacy.hkSeeId, true);
+  for (const [w, c] of [['hk', hk], ['hks', hks]]) assert.equal((await view(c)).status, 403, w + ' on, but the guest has not arrived yet');
+  await okOp('roomCond', { rooms: [room], cond: 'R' }); await okOp('checkIn', { id, ok: IN }); assert.equal(core().getRes(id).status, 'inhouse');
+  const n0 = core().getRes(id).history.filter(h => /Looked at the ID photo \(housekeeping\)/.test(h.what)).length;
+  for (const [w, c] of [['hk', hk], ['hks', hks]]) { const r = await view(c); assert.equal(r.status, 200, w + ' in house'); assert.equal(r.json.dataUrl, IMG); }
+  const hist = core().getRes(id).history.filter(h => /Looked at the ID photo \(housekeeping\)/.test(h.what)); assert.equal(hist.length, n0 + 2, 'both looks logged'); assert.ok(core().rows("SELECT * FROM log WHERE line LIKE 'looked at the ID photo of %'").length >= 2);
+  assert.equal((await call('GET', '/pcfile?id=' + id + '&kind=id', null, { cookie: hk })).status, 403, 'only the kept ID photo, not the online pre-check-in one');
+  assert.equal((await call('GET', '/pcfile?id=' + id + '&kind=sig', null, { cookie: hk })).status, 403);
+  for (const [w, c] of [['hk', hk], ['hks', hks]]) { assert.equal((await op('idPhotoSave', { id, image: IMG }, { cookie: c })).status, 403, w + ' cannot add'); assert.equal((await op('pcClear', { id, kind: 'aiid' }, { cookie: c })).status, 403, w + ' cannot remove'); }
+  const s = await st(hk); assert.equal(s.res.find(q => q.id === id).aiId, true, 'the housekeeping screen knows there is a photo'); assert.equal(s.config.rules.privacy.hkSeeId, true, 'and that the setting is on');
+  await okOp('checkOut', { id }).catch(() => {}); if (core().getRes(id).status === 'out') assert.equal((await view(hk)).status, 403, 'after check-out housekeeping cannot look');
+  await okOp('rulesSave', { page: 'privacy', values: { hkSeeId: false } });
+});
+
 export const count = n; console.log('\naicheckin: ' + n + ' passed');

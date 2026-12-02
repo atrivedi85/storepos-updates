@@ -118,11 +118,14 @@ export function pcOp(core, name, a, me, c) {
   return null;
 }
 // GET /pcfile?id=&kind=id|sig  (signed-in desk): the picture as a data URL. Looking at an ID photo is written on the reservation.
-export function pcFileGet(core, q, me) {
-  const r = core.getRes(q.id), kind = q.kind === 'sig' ? 'sig' : q.kind === 'aiid' ? 'aiid' : 'id';
-  if (kind !== 'sig' && !(me.master || ID_VIEW_ROLES.includes(me.role))) throw err(403, 'Only the front desk, night auditor, manager or owner can look at an ID photo.');
+export function pcFileGet(core, q, me, c) {
+  const r = core.getRes(q.id), kind = q.kind === 'sig' ? 'sig' : q.kind === 'aiid' ? 'aiid' : 'id', hk = ['hk', 'hks'].includes(me.role);
+  if (hk) {   // housekeeping may LOOK at the ID photo of a guest who is in the house now, only when the hotel turned it on (Setup > Privacy and Data)
+    if (kind !== 'aiid' || !(((c || {}).rules || {}).privacy || {}).hkSeeId) throw err(403, 'Housekeeping cannot look at ID photos.');
+    if (r.status !== 'inhouse') throw err(403, 'Housekeeping can only look at the ID photo of a guest who is in the house now.');
+  } else if (kind !== 'sig' && !(me.master || ID_VIEW_ROLES.includes(me.role))) throw err(403, 'Only the front desk, night auditor, manager or owner can look at an ID photo.');
   const f = pcFile(core, r.id, kind); if (!f) throw err(404, 'There is no picture to show.');
-  if (kind !== 'sig') { r.history.push({ at: now(), by: me.username, what: 'Looked at the ID photo' + (kind === 'aiid' ? ' (AI Check-in)' : '') }); r.history = r.history.slice(-60); core.putRes(r); core.log(me.username, 'looked at the ID photo of ' + r.conf); }   // every look is written down: who, when
+  if (kind !== 'sig') { r.history.push({ at: now(), by: me.username, what: 'Looked at the ID photo' + (hk ? ' (housekeeping)' : kind === 'aiid' ? ' (AI Check-in)' : '') }); r.history = r.history.slice(-60); core.putRes(r); core.log(me.username, 'looked at the ID photo of ' + r.conf); }   // every look is written down: who, when
   return { status: 200, json: { dataUrl: 'data:' + f.mime + ';base64,' + f.data, at: f.at } };
 }
 

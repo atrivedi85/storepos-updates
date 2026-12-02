@@ -16,6 +16,8 @@ function aiHomeBar() {
 }
 const aiResActs = r => r && r.id && r.aiId && aiOn() ? '<a href="#" data-aa="idView" data-id="' + r.id + '">ID on file</a>' : '';
 const aiHistLink = h => h && h.idRes && aiOn() ? ` <span class="idprep">ID on file${h.idOn ? ' from ' + esc(dshort(h.idOn)) : ''} — <a href="#" data-aa="idView" data-id="${h.idRes}">View</a></span>` : '';
+const hkSeeOn = () => !!S && !!S.me && ['hk', 'hks'].includes(S.me.role) && !!(((S.config || {}).rules || {}).privacy || {}).hkSeeId;
+const hkIdBtn = (no, cls) => { if (!hkSeeOn()) return ''; const g = inRoom(no); return g && g.aiId ? `<button type="button" class="btn sm ${cls || ''}" data-aa="idView" data-id="${g.id}" data-name="${esc(gname(g))}">Guest ID</button>` : ''; };
 const idBadge = r => r && r.aiId && aiOn() ? ' <span class="badge s idb" title="An ID photo is on file for this stay">ID</span>' : '';
 
 /* ---------- the ID photo area on every reservation (reservation window and the new reservation / walk-in wizard) ---------- */
@@ -156,9 +158,9 @@ async function aiCommit(mode) {
 }
 
 /* ---------- the ID photo kept on file ---------- */
-async function aiIdView(id) {
+async function aiIdView(id, name) {
   const f = await api('/pcfile?id=' + id + '&kind=aiid');
-  $('#modal').insertAdjacentHTML('beforeend', `<div class="mback" id="aiIdBox"><div class="mbox aibox"><div class="mtitle thin">ID on file</div><div class="xbody"><img class="aiidimg" src="${f.dataUrl}" alt="The guest's ID photo"><p class="hint">Looking at this picture is written down on the reservation (who and when). Only the front desk, night auditor, manager and owner can see it.</p>
+  $('#modal').insertAdjacentHTML('beforeend', `<div class="mback" id="aiIdBox"><div class="mbox aibox"><div class="mtitle thin">ID on file${name ? ' · ' + esc(name) : ''}</div><div class="xbody"><img class="aiidimg" src="${f.dataUrl}" alt="The guest's ID photo"><p class="hint">Looking at this picture is written down on the reservation (who and when). ${hkSeeOn() ? 'It is shown to you because the hotel allows it while the guest is in the house.' : 'Only the front desk, night auditor, manager and owner can see it.'}</p>
     <div class="mfoot">${S.me.master || ['owner', 'manager'].includes(S.me.role) ? `<button type="button" class="btn red" data-aa="idDel" data-id="${id}">Delete this ID photo</button>` : ''}<button type="button" class="btn" data-aa="idClose">Close</button></div></div></div></div>`);
 }
 document.addEventListener('change', e => {
@@ -175,7 +177,7 @@ document.addEventListener('click', e => {
   if (a === 'usual') { aiClose(); return openNew('walkin'); }
   if (a === 'read') return run(aiRead);
   if (a === 'commit') return run(() => aiCommit(el.dataset.mode));
-  if (a === 'idView') return run(() => aiIdView(el.dataset.id));
+  if (a === 'idView') return run(() => aiIdView(el.dataset.id, el.dataset.name));
   if (a === 'idClose') { const b = $('#aiIdBox'); if (b) b.remove(); return; }
   if (a === 'idDel') return run(async () => { if (!confirm('Delete this ID photo for good?')) return; await op('pcClear', { id: +el.dataset.id, kind: 'aiid' }); const b = $('#aiIdBox'); if (b) b.remove(); toast('ID photo deleted.'); if (ED && ED.r.id === +el.dataset.id) { ED.r.aiId = false; idpPaint(); } S = null; await refresh(); });
   if (a === 'idpRemove') return run(async () => { if (!confirm('Remove this ID photo for good?')) return; await op('pcClear', { id: +el.dataset.id, kind: 'aiid' }); if (ED && ED.r.id === +el.dataset.id) ED.r.aiId = false; const row = S.res.find(x => x.id === +el.dataset.id); if (row) row.aiId = false; toast('ID photo removed.'); idpPaint(); });
