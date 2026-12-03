@@ -93,8 +93,6 @@ test('the question-list hand-over: a request file makes this program ask the web
   AI.onTrainData({ t: 'train-data', id: q.id, kind: 'hotel', ok: true, hotels: 2, rows: [{ q: 'ready rooms', tool: 'housekeeping', params: { kind: 'ready' }, today: '2026-12-02', up: 0, n: 1 }] });
   const out = JSON.parse(fs.readFileSync(path.join(dir, 'export-hotel.json'), 'utf8')); assert.equal(out.ok, true); assert.equal(out.rows.length, 1);
 });
-  setTimeout(() => {}, 0); AI.onTrainData({ t: 'train-data', id: 'nope', ok: false });
-});
 
 // a client frame (masked) -> the JSON that was sent
 function decode(buf) {
