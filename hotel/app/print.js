@@ -42,7 +42,7 @@ function pfRates(r) {
 function regPrintHtml(r, sig) {
   const c = S.config, rates = pfRates(r), pay = r.payType === 'Card' || r.cardLast4 ? 'Credit card' + (r.cardType ? ' ' + r.cardType : '') + (r.cardLast4 ? ' XXXXXXXXXXXX' + r.cardLast4 : '') : (r.payType || r.guarantee || '');
   const tp = (c.types || []).find(t => t.code === r.type), p2 = (a, b) => `<div>${a}</div><div>${b}</div>`;
-  const kv = (k, v) => `<tr><td class="k">${k}</td><td>${v}</td></tr>`, ai = r.ai || {}, dl = /licen/i.test(ai.idType || ''), hasId = !!(r.guestId || '').trim();
+  const kv = (k, v) => String(v || '').trim() ? `<tr><td class="k">${k}</td><td>${v}</td></tr>` : '', ai = r.ai || {}, dl = /licen/i.test(ai.idType || ''), hasId = !!(r.guestId || '').trim();
   const notice = String(c.regText || '').split(/\n+/).filter(x => x.trim()).map(x => `<p>${esc(x)}</p>`).join('') || '<p>By signing below, I acknowledge that I have read, understood, and agree to abide by the hotel\u2019s terms and conditions.</p>';
   const expiry = ai.idExpires ? mdy(ai.idExpires) : '';
   const box = inner => `<div class="reg-box">${inner || ''}</div>`;
@@ -55,7 +55,7 @@ function regPrintHtml(r, sig) {
     <p class="reg-id">ID #: ${esc(r.guestId || '')}<br>ID Expiry Date: ${esc(expiry)}<br>ID Country: ${esc(hasId ? r.country || '' : '')}<br>License No.#: ${esc(dl ? r.guestId || '' : '')}<br>State: ${esc(dl ? r.state || '' : '')}</p>
     <p>Remark: ${esc(r.requests || '')}</p></div>
     <div class="reg-r2">${pfLogo()}<table class="fol-kv">${kv('Your Room Number is:', esc(r.room || ''))}${kv('Our telephone number is:', esc(c.phone || c.resPhone || ''))}${c.fax ? kv('Our fax number is:', esc(c.fax)) : ''}${kv('Check Out Time:', esc(t12(c.checkoutTime)))}${kv('Our mailing address is:', pfLines([c.address, cityLineC(c)]))}${kv('Our email address is:', esc(pfEmail()))}</table>
-    <p class="reg-call">For reservations at this hotel please call ${esc(c.resPhone || c.phone || '')}.</p></div></div>
+    ${c.resPhone || c.phone ? `<p class="reg-call">For reservations at this hotel please call ${esc(c.resPhone || c.phone)}.</p>` : ''}</div></div>
     <div class="reg-pol">${pfPolicies()}</div><div class="reg-note"><p class="reg-nh"><b>Notice:</b></p>${notice}</div>
     <div class="reg-sigs"><div><div class="reg-sl">Guest Signature</div>${box(sigImg)}<div class="tiny">By Signing above, I agree to these terms and conditions.${sig ? ' (signed online' + (r.pc && r.pc.sigAt ? ' on ' + new Date(r.pc.sigAt).toLocaleDateString('en-US') : '') + ')' : ''}</div></div><div><div class="reg-sl">Desk Clerk Signature</div>${box('')}</div></div>
     <div class="reg-foot"><span>Printed On: ${pfNow()}</span><span>Checked In By : ${esc(r.ciBy || r.createdBy || '')}</span></div></div>`;
@@ -74,6 +74,6 @@ function confPrintHtml(r) {
     ${r.suppressRate ? '' : `<p>Your rate(s) are as follows based on the night(s) of your stay:</p><table class="cnf-r"><tr><th>From</th><th>Through</th><th>Rate</th></tr>${rates.map(x => `<tr><td>${mdy(x.from)}</td><td>${mdy(addDays(x.to, -1))}</td><td>${money(x.v)}</td></tr>`).join('')}</table>`}
     <p>Rates quoted are per day and exclude applicable taxes.</p><p>If you are exempt from any of these taxes, please contact the hotel directly and present all required documentation at time of check in.</p>
     <p>Your reservation has been placed on a ${esc(g)} hold. If you will be arriving later than ${esc(rel)} local hotel time on the day of arrival please call the hotel to guarantee your reservation.${cancel ? ' ' + esc(cancel) : ''}</p>
-    <p>If you have any questions, please do not hesitate to call our hotel staff at ${esc(c.phone || c.resPhone || '')}.</p><p class="cnf-sin">Sincerely,<br><br>${esc(c.gm || '')}<br>General Manager</p></div>`;
+    ${c.phone || c.resPhone ? `<p>If you have any questions, please do not hesitate to call our hotel staff at ${esc(c.phone || c.resPhone)}.</p>` : ''}<p class="cnf-sin">Sincerely,<br><br>${esc(c.gm || '')}<br>General Manager</p></div>`;
 }
 async function printConf(r) { $('#print').innerHTML = confPrintHtml(r); await pfWaitImages(); window.print(); }
