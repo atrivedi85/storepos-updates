@@ -59,6 +59,19 @@ def new_tag():
     return datetime.datetime.now().strftime("%Y%m%d-%H%M")
 
 
+def file_sha(path):
+    """A fingerprint of a file ('' when it is not there). Tells whether the practice material is the same as last time."""
+    import hashlib
+    h = hashlib.sha256()
+    try:
+        with open(path, "rb") as f:
+            for chunk in iter(lambda: f.read(1 << 20), b""):
+                h.update(chunk)
+    except OSError:
+        return ""
+    return h.hexdigest()
+
+
 # ------------------------------------------------------------------ the practice run (tiny model, CPU)
 def dry_run_skill(skill, root, out_root, steps=6, max_len=4096):
     rows = load_split(root, skill)
@@ -257,13 +270,30 @@ def real_skill(skill, root, out_root, args):
     if unloaded:
         say("Stopped the loaded AI models to free the graphics card: " + ", ".join(unloaded))
     left = os.path.join(out_root, skill, "merged")
-    if os.path.exists(os.path.join(left, "config.json")):   # a finished practice whose Ollama model could not be made last time (a successful run deletes this folder)
+    mark_path = os.path.join(out_root, skill, "practice.json")      # what the last practice was done on (so a left-over practice is never used for different material)
+    data_sha = file_sha(os.path.join(root, skill, "train.jsonl"))
+    have_left = os.path.exists(os.path.join(left, "config.json"))   # a finished practice whose Ollama model could not be made last time (a successful run deletes this folder)
+    if have_left:
+        mark = common.read_json(mark_path, None) or {}
+        why = ""
+        if getattr(args, "fresh", False):
+            why = "a fresh practice was asked for"
+        elif mark.get("train_sha") and data_sha and mark["train_sha"] != data_sha:
+            why = "the practice material changed since then"
+        if why:
+            say(f"{info['name']}: not using the practice finished last time ({why}).")
+            have_left = False
+    if have_left:
         say(f"{info['name']}: using the practice already finished last time. Making the new Ollama model...")
         merged, st = left, {"reused": True}
     else:
+        import shutil
+        shutil.rmtree(left, ignore_errors=True)                                      # an old practice and its packed files are never mixed with a new one
+        shutil.rmtree(os.path.join(out_root, skill, "gguf"), ignore_errors=True)
         say(f"{info['name']}: practicing on {len(rows)} examples. This can take an hour or more.")
         t0 = time.time()
         merged, st = (train_vision if skill == "id" else train_text)(skill, root, out_root, args)
+        common.write_json(mark_path, {"train_sha": data_sha, "examples": len(rows), "at": int(time.time())})
         say(f"{info['name']}: practice finished in {round((time.time() - t0) / 60)} minutes. Making the new Ollama model...")
     try:
         name = make_ollama_model(skill, merged, out_root, args) if args.export != "none" else ""
@@ -291,6 +321,7 @@ def main(argv=None):
     ap.add_argument("--vision-size", choices=["auto", "3b", "7b"], default="auto", help="auto: 7b on a card with 14 GB or more, else 3b")
     ap.add_argument("--export", choices=["auto", "ollama", "llamacpp", "none"], default="auto", help="how the new model reaches Ollama")
     ap.add_argument("--keep-merged", action="store_true", help="keep the big merged folder after making the Ollama model")
+    ap.add_argument("--fresh", action="store_true", help="throw away a practice left over from last time and practice again")
     a = ap.parse_args(argv)
     skills = list(common.SKILLS) if a.skill == "all" else [a.skill]
     common.ensure_dirs()

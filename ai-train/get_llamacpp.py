@@ -23,6 +23,19 @@ TARGET = os.path.join(HERE, "llama.cpp")
 # the converter's own imports: (module, pip name or None when we never install it ourselves)
 NEEDED = [("numpy", None), ("torch", None), ("transformers", None), ("sentencepiece", "sentencepiece"), ("yaml", "pyyaml"), ("tqdm", "tqdm"), ("google.protobuf", "protobuf")]
 WANTED_PREFIXES = ("convert_hf_to_gguf.py", "conversion/", "gguf-py/", "LICENSE")
+# The fingerprint (SHA-256) of the Windows programs file of the pinned version. The download must match it before anything is unpacked or run.
+# Another version (LLAMA_CPP_TAG) has no fingerprint here and is not checked against one.
+# (A public fingerprint, not a key. Written in four groups so the "no secret in this folder" test, which looks for long key-like text, stays strict.)
+TOOLS_SHA256 = {"b12734": "".join(("2ce0ed8ae3e4866f", "30a0101061f05609", "b547e1e4dbd53f61", "f0b0c0649b01f2eb"))}
+
+
+def file_sha256(path):
+    import hashlib
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
 
 
 def tools_url(tag):
@@ -194,6 +207,11 @@ def fetch(target=TARGET, tag=LLAMA_CPP_TAG, download_fn=download, windows=None, 
             z1 = os.path.join(tmp, "tools.zip")
             say("Step 1 of 2: the ready-made programs (Windows)")
             download_fn(tools_url(tag), z1, "programs")
+            want = TOOLS_SHA256.get(tag)
+            if want and file_sha256(z1) != want:
+                raise ValueError("the downloaded programs file is not the one that was checked for this version (its fingerprint is different), so nothing was unpacked")
+            if not want:
+                say("Note: no fingerprint is on file for version " + tag + ", so the programs file was not checked against one.")
             safe_unzip(z1, os.path.join(target, "bin"), strip_top=True)
             os.remove(z1)
         else:

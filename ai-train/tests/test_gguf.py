@@ -302,6 +302,19 @@ class GetLlamaCpp(unittest.TestCase):
                 self.assertEqual(gl.fetch(self.target, "b9", download_fn=lambda *a: self.fail("no download expected"), windows=True), 0)
             self.assertFalse(gl.is_complete(self.target, "b10"))
 
+    def test_programs_file_must_match_its_fingerprint(self):
+        dl, _ = self.fake_download()
+        good = gl.file_sha256(os.path.join(self.tmp, "tools.zip"))
+        with mock.patch.object(gl, "check_imports", return_value=[]), mock.patch.object(gl, "self_check", return_value=(True, "ok")):
+            with mock.patch.dict(gl.TOOLS_SHA256, {"b9": "0" * 64}):
+                self.assertEqual(gl.fetch(self.target, "b9", download_fn=dl, windows=True), 1)
+                self.assertFalse(os.path.exists(os.path.join(self.target, "bin", "llama-quantize.exe")))     # nothing unpacked
+                self.assertFalse(os.path.exists(os.path.join(self.target, ".tag")))
+            with mock.patch.dict(gl.TOOLS_SHA256, {"b9": good}):
+                self.assertEqual(gl.fetch(self.target, "b9", download_fn=dl, windows=True), 0)
+                self.assertTrue(os.path.exists(os.path.join(self.target, "bin", "llama-quantize.exe")))
+        self.assertEqual(len(gl.TOOLS_SHA256["b12734"]), 64)
+
     def test_fetch_failure_writes_no_tag_and_returns_1(self):
         def dl(url, dest, label):
             raise OSError("no internet")
@@ -383,6 +396,100 @@ class MakeOllamaModel(unittest.TestCase):
             with self.assertRaises(ot.OllamaError) as cm:
                 train.make_ollama_model("hotel", self.merged, self.out, self.args)
         self.assertIn("Get AI tools.cmd", str(cm.exception))
+
+
+def put(path, text):
+    with open(path, "w") as f:
+        f.write(text)
+
+
+class RealSkill(unittest.TestCase):
+    """A practice left over from last time is only used again for the same practice material."""
+    def setUp(self):
+        self.base = tempfile.mkdtemp(prefix="aitrain real ")
+        self.root, self.out = os.path.join(self.base, "data"), os.path.join(self.base, "out")
+        os.makedirs(os.path.join(self.root, "ledger"))
+        self.train_file = os.path.join(self.root, "ledger", "train.jsonl")
+        with open(self.train_file, "w") as f:
+            f.write('{"messages": [{"role": "user", "content": "made-up"}, {"role": "assistant", "content": "{}"}]}\n')
+        self.merged = os.path.join(self.out, "ledger", "merged")
+        self.practiced, self.packed, self.fail = [], [], None
+        self.args = argparse.Namespace(export="auto", keep_merged=True, fresh=False)
+
+        def fake_train(skill, root, out_root, args):
+            self.practiced.append(skill)
+            os.makedirs(self.merged, exist_ok=True)
+            put(os.path.join(self.merged, "config.json"), "{}")
+            return self.merged, {"steps": 1}
+
+        def fake_make(skill, merged, out_root, args):
+            self.packed.append(os.path.exists(os.path.join(out_root, skill, "gguf", "old.gguf")))
+            if self.fail:
+                raise ot.OllamaError(self.fail)
+            return "trivedi-ledger:test"
+        for obj, name, repl in ((train, "train_text", fake_train), (train, "make_ollama_model", fake_make), (train, "say", lambda m="", quiet=False: None),
+                                (common, "set_training_lock", lambda *a, **k: None), (ot, "unload_all", lambda url: [])):
+            p = mock.patch.object(obj, name, repl)
+            p.start()
+            self.addCleanup(p.stop)
+
+    def leftover(self, mark=None, old_gguf=False):
+        os.makedirs(self.merged, exist_ok=True)
+        put(os.path.join(self.merged, "config.json"), '{"old": 1}')
+        if mark is not None:
+            common.write_json(os.path.join(self.out, "ledger", "practice.json"), mark)
+        if old_gguf:
+            os.makedirs(os.path.join(self.out, "ledger", "gguf"), exist_ok=True)
+            put(os.path.join(self.out, "ledger", "gguf", "old.gguf"), "old")
+
+    def test_first_practice_writes_the_marker(self):
+        r = train.real_skill("ledger", self.root, self.out, self.args)
+        self.assertTrue(r["ok"])
+        self.assertEqual(self.practiced, ["ledger"])
+        mark = common.read_json(os.path.join(self.out, "ledger", "practice.json"), None)
+        self.assertEqual(mark["train_sha"], train.file_sha(self.train_file))
+        self.assertEqual(len(mark["train_sha"]), 64)
+
+    def test_leftover_without_marker_is_reused(self):
+        self.leftover()
+        r = train.real_skill("ledger", self.root, self.out, self.args)
+        self.assertEqual(self.practiced, [])
+        self.assertTrue(r["reused"])
+
+    def test_leftover_same_material_is_reused(self):
+        self.leftover({"train_sha": train.file_sha(self.train_file)}, old_gguf=True)
+        train.real_skill("ledger", self.root, self.out, self.args)
+        self.assertEqual(self.practiced, [])
+        self.assertEqual(self.packed, [True])          # its packed file may be used again too
+
+    def test_leftover_other_material_is_practiced_again(self):
+        self.leftover({"train_sha": "0" * 64}, old_gguf=True)
+        train.real_skill("ledger", self.root, self.out, self.args)
+        self.assertEqual(self.practiced, ["ledger"])
+        self.assertEqual(self.packed, [False])         # the old packed file was thrown away with the old practice
+        with open(os.path.join(self.merged, "config.json")) as f:
+            self.assertEqual(f.read(), "{}")
+
+    def test_fresh_throws_the_leftover_away(self):
+        self.leftover(old_gguf=True)
+        self.args.fresh = True
+        train.real_skill("ledger", self.root, self.out, self.args)
+        self.assertEqual(self.practiced, ["ledger"])
+        self.assertEqual(self.packed, [False])
+
+    def test_packing_failure_keeps_the_practice_and_says_why(self):
+        self.fail = "llama.cpp said no"
+        with self.assertRaises(ot.OllamaError):
+            train.real_skill("ledger", self.root, self.out, self.args)
+        cand = common.read_json(os.path.join(self.out, "ledger", "candidate.json"), None)
+        self.assertEqual(cand["model"], "")
+        self.assertIn("llama.cpp said no", cand["error"])
+        self.assertTrue(os.path.exists(os.path.join(self.merged, "config.json")))
+
+    def test_run_all_passes_the_options_on(self):
+        import run_all
+        self.assertEqual(run_all.train_args("hotel"), ["--skill", "hotel"])
+        self.assertEqual(run_all.train_args("ledger", 5, True, True), ["--skill", "ledger", "--max-steps", "5", "--fresh", "--keep-merged"])
 
 
 if __name__ == "__main__":
