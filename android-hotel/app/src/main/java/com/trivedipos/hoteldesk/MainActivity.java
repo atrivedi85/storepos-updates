@@ -58,6 +58,8 @@ import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.regex.Pattern;
 
 /**
@@ -286,6 +288,62 @@ public class MainActivity extends Activity {
             if (!trustedPage()) { jsScan("", "The scanner is not allowed on this page."); return; }
             ui.post(new Runnable() { @Override public void run() { startScan(); } });
         }
+
+        // ---- card terminal (PAX A35 on the same Wi-Fi, POSLink over TCP; see PaxLink.java). Each call takes a JSON text
+        //      {"ecr","ip","port","version","timeoutSec","cents","tranNo"}; the answer comes back through window.hotelCardResult(json). ----
+        @JavascriptInterface public void cardSale(String json) { cardRun("sale", json); }
+        @JavascriptInterface public void cardRefund(String json) { cardRun("refund", json); }
+        @JavascriptInterface public void cardVoid(String json) { cardRun("void", json); }
+        @JavascriptInterface public void cardTest(String json) { cardRun("test", json); }
+        @JavascriptInterface public void cardBatch(String json) { cardRun("batch", json); }
+        @JavascriptInterface public void cardCancel(String json) { cardRun("cancel", json); }
+        @JavascriptInterface public void cardLookup(String json) { cardRun("lookup", json); }
+    }
+
+    private final ExecutorService cardPool = Executors.newCachedThreadPool();
+
+    /** Runs one card request on a background thread and sends only the safe answer (PaxLink.Res) back to the page. */
+    private void cardRun(final String op, String json) {
+        final PaxLink.Req q = new PaxLink.Req();
+        q.op = op;
+        try {
+            if (!trustedPage()) { cardAnswer(op, "", errorRes(op, "", "The card terminal is not allowed on this page.")); return; }
+            JSONObject j = new JSONObject(json == null ? "{}" : json);
+            q.ecr = j.optString("ecr", ""); q.ip = j.optString("ip", ""); q.port = j.optInt("port", 10009); q.version = j.optString("version", "1.28");
+            q.timeoutSec = j.optInt("timeoutSec", 300); q.cents = j.optLong("cents", 0); q.tranNo = j.optString("tranNo", "");
+        } catch (Throwable e) { cardAnswer(op, "", errorRes(op, "", "The card request was not understood.")); return; }
+        if (locked) { cardAnswer(op, q.ecr, errorRes(op, q.ecr, "Unlock the app first.")); return; }
+        cardPool.execute(new Runnable() {
+            @Override public void run() {
+                PaxLink.Res r;
+                try { r = PaxLink.run(q); }
+                catch (Throwable e) { r = errorRes(op, q.ecr, "The card request failed."); }
+                cardAnswer(op, q.ecr, r);
+            }
+        });
+    }
+
+    private static PaxLink.Res errorRes(String op, String ecr, String message) {
+        PaxLink.Res r = new PaxLink.Res(); r.op = op; r.ecr = ecr; r.status = "error"; r.message = message; return r;
+    }
+
+    /** window.hotelCardResult('{"ecr":..,"op":..,"result":{...}}'): only the fields Hotel Desk needs, never a card number. */
+    private void cardAnswer(String op, String ecr, PaxLink.Res r) {
+        try {
+            JSONObject o = new JSONObject();
+            o.put("status", r.status); o.put("message", r.message); o.put("ecr", r.ecr); o.put("op", r.op); o.put("approvedCents", r.approvedCents);
+            if (r.status.equals("approved") || r.status.equals("partial")) { o.put("brand", r.brand); o.put("last4", r.last4); o.put("entry", r.entry); o.put("authCode", r.authCode); o.put("tranNo", r.tranNo); }
+            if (r.recovered) o.put("recovered", true);
+            if (r.notFound) o.put("notFound", true);
+            if (r.busy) o.put("busy", true);
+            if (r.unreachable) o.put("unreachable", true);
+            if (op.equals("batch") && r.status.equals("ok")) { o.put("batchNo", r.batchNo); o.put("batchTotalCents", r.batchTotalCents); o.put("batchCount", r.batchCount); }
+            if (op.equals("test")) { o.put("model", r.model); o.put("serial", r.serial); o.put("firmware", r.firmware); }
+            JSONObject m = new JSONObject();
+            m.put("ecr", ecr); m.put("op", op); m.put("result", o);
+            final String js = "window.hotelCardResult && window.hotelCardResult(" + JSONObject.quote(m.toString()) + ")";
+            ui.post(new Runnable() { @Override public void run() { web.evaluateJavascript(js, null); } });
+        } catch (Throwable ignored) { }
     }
 
     /** Opens Google's code scanner for the PDF417 barcode on the back of a US / Canadian driver license. */
