@@ -193,7 +193,7 @@ function aiPaintPlan() {
     room.innerHTML = p.rooms.length ? p.rooms.map(r => `<option value="${esc(r.no)}" ${r.no === f.room ? 'selected' : ''}>${esc(r.no)} · ${cw[r.cond] || ''}${r.accessible ? ' ♿' : ''}</option>`).join('') : '<option value="">No free room</option>';
     f.room = room.value; $('#ai_depart').value = dshort(p.depart);
     $('#ai_rate').placeholder = money(p.custom ? p.rate : p.rate) + (p.rateVaries && !p.custom ? ' (changes by night)' : '');
-    $('#aiWk').innerHTML = p.weekly ? '<span class="badge g">Weekly rate</span>' : p.custom ? '<span class="badge a">typed</span>' : '';
+    $('#aiWk').innerHTML = p.weekly ? '<span class="badge g">Weekly rate</span>' : p.short ? '<span class="badge g">' + p.shortNights + '-night price</span>' : p.custom ? '<span class="badge a">typed</span>' : '';
     $('#aiTot').innerHTML = `<div><b>${p.nights}</b> night${p.nights === 1 ? '' : 's'} × <b>${money(p.rate)}</b>${p.rateVaries ? ' (average; it changes by night)' : ''} = ${money(p.subtotal)}</div><div>Tax ${money(p.tax)}</div><div class="aigrand">Total ${money(p.total)}</div>` + (p.weekly ? `<div class="hint">Weekly rate: stays of ${p.weeklyNights} nights or more get the weekly price on every night.</div>` : '');
     $('#aiWarn').innerHTML = (p.warnings || []).map(x => `<div class="ainote">${esc(x)}</div>`).join('');
   }, 0);

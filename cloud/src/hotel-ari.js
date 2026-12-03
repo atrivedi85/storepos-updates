@@ -2,6 +2,7 @@
 // Plain functions that take the hotel's HotelCore (`core`) and its config (`c`). No Cloudflare code.
 // Money is in cents. A night's price is worked out like this, in this order:
 //   0. a room type's weekly price (when the stay is long enough) replaces the normal price; then the longer-stay % is NOT taken off it
+//      (the short-stay price, "4-night price", works the same way for the nights left after the full weeks)
 //   1. an ARI rate typed for that room type, date and rate plan (Channels > Rates and Availability), or else
 //      the room type's rate (and "Rates by date" lines) changed by every season that covers the night, then the rate plan's % change
 //   2. the channel's markup (booking page and each channel can have its own)
@@ -62,12 +63,12 @@ export function nightBase(core, c, cx, type, d, planId, nights, idx) {   // `nig
   const S = c.selling, plan = S.plans.find(p => p.id === planId) || S.plans[0], typed = rowAt(cx, type, d, plan.id) || rowAt(cx, type, d, '*');
   const gr = v => { const g = RU.guardRange(c, type, d); if (g.floor && v < g.floor) v = g.floor; if (g.ceil && v > g.ceil) v = g.ceil; return v; };   // Setup > Price Limits
   if (typed && typed.rate != null) return { v: gr(clamp(typed.rate, plan)), explicit: true, seasons: [] };
-  let v = core.rateFor(c, type, d, nights, idx); const weekly = core.weeklyNight(c, type, nights, idx); const hit = [];
+  let v = core.rateFor(c, type, d, nights, idx); const weekly = core.weeklyNight(c, type, nights, idx), short = core.shortNight(c, type, nights, idx); const hit = [];
   for (const s of S.seasons) if (seasonHits(s, type, d)) { v = s.mode === 'amt' ? v + s.value : v * (1 + s.value / 100); hit.push(s.name); }
   v = v * (1 + (plan.adj || 0) / 100);
   const P = ((c.rules || {}).pricing || {});
   if ((P.hurdles || []).length && cx.act) { const h = RU.hurdleAdd(c, RU.occOn(c, cx.act, cx.blks || [], d)); if (h.add > 0) { v = v * (1 + h.add / 100); hit.push('Busy-night price +' + h.add + '%'); } if (h.min && h.add > 0 && v < h.min) v = h.min; }
-  return { v: gr(clamp(Math.round(v), plan)), explicit: false, weekly, seasons: hit };
+  return { v: gr(clamp(Math.round(v), plan)), explicit: false, weekly, short, seasons: hit };
 }
 const markupOf = (c, channel) => channel === 'web' ? (c.selling.webMarkup || 0) : ((channelOf(c, channel) || {}).markup || 0);
 export const nightRateFor = (core, c, cx, type, d, planId, channel, nights, idx) => { const b = nightBase(core, c, cx, type, d, planId, nights, idx), plan = c.selling.plans.find(p => p.id === planId) || c.selling.plans[0]; return { ...b, v: clamp(Math.round(b.v * (1 + markupOf(c, channel) / 100)), plan) }; };
@@ -101,7 +102,7 @@ export function offer(core, c, cx, q) {
     const av = availAt(core, c, cx, q.type, d, channel), r = restrAt(cx, q.type, d, plan.id), nr = nightRateFor(core, c, cx, q.type, d, plan.id, channel, nts, i);
     left.push(av); if (nr.explicit) explicit = true;
     if (!q.desk && r.stop) reasons.push('Not available on ' + d + '.');
-    per.push({ date: d, base: nr.v, seasons: nr.seasons, rate: nr.v, weekly: !!nr.weekly });
+    per.push({ date: d, base: nr.v, seasons: nr.seasons, rate: nr.v, weekly: !!nr.weekly, short: !!nr.short });
   }
   const minLeft = Math.min(...left); if (minLeft < 1) reasons.unshift('Sold out for some of those nights.'); else if (minLeft < rooms) reasons.unshift('Only ' + minLeft + (minLeft === 1 ? ' room is' : ' rooms are') + ' left.');
   if (!q.desk) {
@@ -117,7 +118,8 @@ export function offer(core, c, cx, q) {
   if (q.promo) { const pc = promoCheck(core, c, q.promo, q); if (pc.ok) promo = pc.promo; else promoError = pc.error; }
   const pct = x => per.forEach(n => { n.rate = Math.round(n.rate * (1 - x / 100)); });
   const weekly = per.some(n => n.weekly);   // a weekly price already is the long-stay price, so the longer-stay % is not taken off it again
-  if (los && !explicit && !weekly) { pct(los.pct); }
+  const short = per.some(n => n.short);   // the short-stay price is a long-stay price too: the longer-stay % is not taken off it either
+  if (los && !explicit && !weekly && !short) { pct(los.pct); }
   let promoOff = 0; if (promo) {
     if (promo.kind === 'amt') { const cuts = spread(per.map(n => n.rate), Math.min(promo.value, per.reduce((s, n) => s + n.rate, 0))); per.forEach((n, i) => { n.rate -= cuts[i]; promoOff += cuts[i]; }); }
     else { const before = per.reduce((s, n) => s + n.rate, 0); pct(promo.value); promoOff = before - per.reduce((s, n) => s + n.rate, 0); }
@@ -129,7 +131,7 @@ export function offer(core, c, cx, q) {
   const xpOne = RU.extraPerson(c, { type: q.type, adults: Math.ceil((q.adults || 1) / rooms), children: Math.ceil((q.children || 0) / rooms), childAges: q.childAges }), extra = (weekly && xpOne.week > 0 ? xpOne.week * Math.ceil(nts / (c.weeklyNights || 7)) : xpOne.total * nts) * rooms;   // a weekly stay pays the per-week extra-guest fee instead
   const room = per.reduce((s, n) => s + n.rate, 0) * rooms, tax = per.reduce((s, n) => s + n.tax, 0) * rooms, base = per.reduce((s, n) => s + n.base, 0) * rooms;
   return { ok: !reasons.length, reasons, type: q.type, plan: plan.id, planName: plan.name, refundable: plan.refundable !== false, nights: per, nightCount: nts, rooms, roomsLeft: minLeft, room, extra, extraText: xpOne.text, tax, total: room + extra + tax, perRoomTotal: (room + extra + tax) / rooms,
-    taxes: Object.values(taxes), base, discount: Math.max(0, base - room), los: los && !explicit && !weekly ? los.pct : 0, weekly, promo: promo ? promo.code : '', promoOff: promoOff * rooms, promoError, avgNight: Math.round(per.reduce((s, n) => s + n.rate, 0) / nts) };
+    taxes: Object.values(taxes), base, discount: Math.max(0, base - room), los: los && !explicit && !weekly && !short ? los.pct : 0, weekly, short, shortNights: c.midNights || 0, promo: promo ? promo.code : '', promoOff: promoOff * rooms, promoError, avgNight: Math.round(per.reduce((s, n) => s + n.rate, 0) / nts) };
 }
 
 /* ---------- the grid on the Channels screen ---------- */
