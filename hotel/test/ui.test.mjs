@@ -358,6 +358,26 @@ await step('Setup > Room Types and Rates: Weekly price column, weekly stay lengt
   // clean up
   for (const no of ['901', '902']) await p.click(`#sdForm tr[data-i]:has(b:text-is("${no}")) [data-act=sdDel]`); await p.click('[data-act=setupSave]'); await p.waitForSelector('#toast:has-text("Saved")');
   await p.evaluate(async () => { await op('configSave', { config: { types: S.config.types.filter(t => !['ZW', 'ZO'].includes(t.code)).map(t => t.code === 'NK' ? { ...t, weekly: 0 } : t) } }); await refresh(); }); if (await p.evaluate(() => S.config.types.some(t => t.weekly > 0 || ['ZW', 'ZO'].includes(t.code)))) throw new Error('cleanup'); });
+await step('Setup > Room Types and Rates: short-stay (4-night) price and card price settings; a 4-night walk-in shows the 4-night price; "Pays with" Card raises it to the card price with the note', async () => {
+  await go(p, '[data-nav=setup]'); await p.click('main [data-tab=types]'); await p.waitForSelector('#sdForm');
+  if (/-night price \(per night\)/.test(await p.textContent('#sdForm table'))) throw new Error('the short-stay column must be hidden while the setting is off');
+  if (!/Not used/.test(await p.textContent('#midHint')) || !/Not used/.test(await p.textContent('#cardHint'))) throw new Error('hints while off');
+  await p.fill('#s_midNights', '4'); await p.fill('#s_cardPct', '11'); await p.click('[data-act=setupSave]'); await p.waitForFunction(() => /0 to 10 percent/.test($('#setupErr').textContent), null, { timeout: 5000 });
+  await p.fill('#s_cardPct', '4'); await p.click('[data-act=setupSave]'); await p.waitForFunction(() => S.config.midNights === 4 && S.config.cardPct === 4, null, { timeout: 5000 });
+  await p.waitForFunction(() => /4-night price \(per night\)/.test(document.querySelector('#sdForm table').textContent)); const hint = await p.textContent('#midHint'); if (!/A stay of 4 nights or more gets this price for every night\./.test(hint)) throw new Error('hint: ' + hint);
+  const nk = '#sdForm tr[data-i]:has(input[data-f=code][value="NK"])'; await p.fill(nk + ' [data-f=mid]', '46.74'); await p.click('[data-act=setupSave]'); await p.waitForFunction(() => S.config.types.find(t => t.code === 'NK').mid === 4674, null, { timeout: 5000 });
+  if (await p.inputValue(nk + ' [data-f=mid]') !== '46.74') throw new Error('short-stay price not shown again after saving');
+  await go(p, '[data-act=walkIn]'); await p.waitForSelector('#r_arrive:disabled'); await p.fill('#r_nights', '4'); await p.dispatchEvent('#r_nights', 'change'); await p.click('[data-act=wizNext]'); await p.waitForSelector('[data-act=wizType]');
+  const row = await p.textContent('tr[data-type="NK"]'); if (!/46\.74/.test(row) || !/4-night price/.test(row)) throw new Error('NK row: ' + row);
+  const room = await p.evaluate(() => S.config.rooms.find(r => r.type === 'NK' && roomFree(r.no, B(), addDays(B(), 4), 0)).no);
+  await p.click('tr[data-type="NK"] td:nth-child(2)'); await p.waitForSelector('tr.hi[data-type="NK"]'); await p.selectOption('#r_room', room); await p.click('[data-act=wizType][data-type="NK"]'); await p.waitForSelector('#r_last');
+  await p.fill('#r_last', 'Pricetest'); await p.click('[data-act=wizNext]'); await p.waitForSelector('[data-act=saveRes]');
+  if (!/46\.74/.test(await p.textContent('#wzRate')) || await p.locator('#cardTag').count()) throw new Error('cash rate: ' + await p.textContent('#wzRate'));
+  await p.selectOption('#r_payType', 'Card'); await p.waitForFunction(() => /48\.61/.test($('#wzRate').textContent) && /Card price \(\+4%\)/.test($('#wzRate').textContent), null, { timeout: 3000 });
+  await p.screenshot({ path: shots + 'card-price.png' }); await p.selectOption('#r_payType', 'Cash'); await p.waitForFunction(() => /46\.74/.test($('#wzRate').textContent) && !$('#cardTag'), null, { timeout: 3000 });
+  await p.click('[data-act=closeModal]');
+  await p.evaluate(async () => { await op('configSave', { config: { midNights: 0, cardPct: 0, types: S.config.types.map(t => ({ code: t.code, name: t.name, rate: t.rate, weekly: t.weekly || 0, mid: '' })) } }); await refresh(); });
+});
 await step('Setup: Cleaning Schedules (list, add, more days, save), the Rooms column, service words, delete rules', async () => {
   await go(p, '[data-nav=setup]'); await p.click('main [data-tab=schedules]'); await p.waitForSelector('.cslist');
   if (!/Traditional/.test(await p.textContent('.cslist a.on')) || !/Day 1: Full Day 2: Full/.test(await p.textContent('.cslist a.on'))) throw new Error('starter schedule: ' + await p.textContent('.cslist'));
@@ -502,7 +522,7 @@ await step('Setup: Stay Rules page draws from the server list, saves a number an
 await step('Setup: a list page (Cancellation Tiers) adds and removes lines, and shows the server\'s plain-English error', async () => {
   await ruOpen('cancel'); await p.click('[data-ru=add]'); await p.waitForSelector('[data-p="k:tiers:0:hours"]'); await p.fill('[data-p="k:tiers:0:hours"]', '48'); await p.selectOption('[data-p="k:tiers:0:kind"]', 'pct');
   await p.click('[data-ru=save]'); await p.waitForSelector('#ruErr:has-text("percent")'); await p.fill('[data-p="k:tiers:0:value"]', '50'); await p.click('[data-ru=add]'); await p.fill('[data-p="k:tiers:1:hours"]', '24'); await p.selectOption('[data-p="k:tiers:1:kind"]', 'stay');
-  await p.click('[data-ru=save]'); await p.waitForSelector('#toast:has-text("Saved")'); if ((await p.$$('[data-ru=del]')).length !== 2) throw new Error('two tiers expected'); await p.click('[data-ru=del] >> nth=1'); await p.click('[data-ru=del]'); await p.click('[data-ru=save]'); await p.waitForSelector('#toast:has-text("Saved")'); });
+  await p.click('[data-ru=save]'); await p.waitForSelector('#toast:has-text("Saved")'); { const nd = (await p.$$('[data-ru=del]')).length; if (nd !== 2) throw new Error('two tiers expected, found ' + nd + ' / ' + await p.textContent('#ruErr').catch(() => '')); } await p.click('[data-ru=del] >> nth=1'); await p.click('[data-ru=del]'); await p.click('[data-ru=save]'); await p.waitForSelector('#toast:has-text("Saved")'); });
 await step('Setup: Room Details and Extra Guests has a card for every room type', async () => {
   await ruOpen('roomx'); const n = await p.$$eval('#ruBox .rutype', e => e.length); const types = await p.evaluate(() => S.config.types.length); if (n !== types) throw new Error('cards ' + n + ' types ' + types);
   await p.fill('[data-p="t:NK:extraAdult"]', '15'); await p.click('[data-ru=save]'); await p.waitForSelector('#toast:has-text("Saved")'); await p.fill('[data-p="t:NK:extraAdult"]', '0'); await p.click('[data-ru=save]'); await p.waitForSelector('#toast:has-text("Saved")'); });
