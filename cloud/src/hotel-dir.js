@@ -12,6 +12,7 @@
 // People sign in with their e-mail address and can reset a forgotten password by e-mail.
 import * as nc from 'node:crypto';
 import { Buffer } from 'node:buffer';
+import { dnrClean, dnrCanRemove } from './hotel-dnr.js';
 
 const SESSION_DAYS = 14, RESET_MIN = 60, INVITE_DAYS = 7;
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';   // no 0 O 1 I L: nothing that looks like something else
@@ -35,6 +36,8 @@ export class DirectoryCore {
       'CREATE TABLE IF NOT EXISTS d_users(email TEXT PRIMARY KEY, hotel TEXT, data TEXT NOT NULL)',
       'CREATE TABLE IF NOT EXISTS d_sessions(h TEXT PRIMARY KEY, email TEXT NOT NULL, exp INTEGER NOT NULL, as_hotel TEXT)',
       'CREATE TABLE IF NOT EXISTS d_tokens(h TEXT PRIMARY KEY, email TEXT NOT NULL, kind TEXT, exp INTEGER NOT NULL)',
+      'CREATE TABLE IF NOT EXISTS d_dnr(id INTEGER PRIMARY KEY AUTOINCREMENT, owner TEXT NOT NULL, src TEXT, gone INTEGER NOT NULL DEFAULT 0, data TEXT NOT NULL)',
+      'CREATE INDEX IF NOT EXISTS d_dnr_owner ON d_dnr(owner)', 'CREATE UNIQUE INDEX IF NOT EXISTS d_dnr_src ON d_dnr(src)',
       'CREATE TABLE IF NOT EXISTS d_log(id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, who TEXT, line TEXT)']) this.sql.exec(q);
   }
   rows(q, ...p) { return this.sql.exec(q, ...p).toArray(); }
@@ -77,6 +80,43 @@ export class DirectoryCore {
     const ids = this.allHotels().filter(h => h.ownerEmail === email).map(h => h.id), u = this.user(email);
     if (u && u.hotel && this.hotel(u.hotel) && !ids.includes(u.hotel)) ids.push(u.hotel);
     return ids;
+  }
+
+  // ---- the shared Do Not Rent list (hotel-dnr.js): one list per owner, shared by all hotels with that ownerEmail ----
+  dnrGroupOf(hotelId) {
+    const h = this.hotel(hotelId), key = h ? normEmail(h.ownerEmail) : ''; if (!key) return { key: '', hotels: [] };
+    return { key, hotels: this.allHotels().filter(x => normEmail(x.ownerEmail) === key).map(x => ({ id: x.id, name: x.name })) };
+  }
+  dnrView(hotelId) {
+    const g = this.dnrGroupOf(hotelId); if (!g.key) return { group: false };
+    const names = Object.fromEntries(g.hotels.map(x => [x.id, x.name]));
+    const list = this.rows('SELECT id, data FROM d_dnr WHERE owner=? AND gone=0 ORDER BY id', g.key).map(r => { const e = JSON.parse(r.data); return { ...e, id: r.id, hotelName: names[e.hotelId] || e.hotelName }; });
+    return { group: true, hotelId, hotelName: names[hotelId] || '', hotels: g.hotels, list };
+  }
+  dnrImport(hotelId, entries) {
+    const g = this.dnrGroupOf(hotelId); if (!g.key) return { group: false };
+    let n = 0; const hn = (this.hotel(hotelId) || {}).name || '';
+    for (const o of (entries || []).slice(0, 5000)) {
+      const src = hotelId + ':' + Number(o.oldId); if (!Number.isFinite(Number(o.oldId)) || this.one('SELECT 1 x FROM d_dnr WHERE src=?', src)) continue;
+      const e = { last: clip(o.last, 60), first: clip(o.first, 60), guestId: clip(o.guestId, 40), dob: '', phone: clip(o.phone, 30), reason: clip(o.reason, 300), category: 'Other', note: '', hotelId, hotelName: hn, by: clip(o.by, 60), byEmail: '', at: Number(o.at) || now(), bdate: clip(o.bdate, 10) };
+      e.history = [{ at: e.at, by: e.by, hotelId, hotelName: hn, what: 'Added (moved here from the hotel\'s own list)' }];
+      this.sql.exec('INSERT INTO d_dnr(owner, src, data) VALUES(?,?,?)', g.key, src, JSON.stringify(e)); n++;
+    }
+    if (n) this.log('dnr', 'moved ' + n + ' Do Not Rent entries of ' + hn + ' into the shared list');
+    return { ...this.dnrView(hotelId), imported: n };
+  }
+  dnrAdd(hotelId, e0, actor) {
+    const g = this.dnrGroupOf(hotelId); if (!g.key) throw err(409, 'This hotel has no owner group.');
+    const h = this.hotel(hotelId), e = dnrClean(e0 || {}, { name: clip(actor.name, 60), email: clip(actor.email, 120), hotelId, hotelName: h.name }, clip(e0.bdate, 10), now());
+    this.sql.exec('INSERT INTO d_dnr(owner, data) VALUES(?,?)', g.key, JSON.stringify(e)); const id = this.one('SELECT MAX(id) n FROM d_dnr').n;
+    return { ...this.dnrView(hotelId), id };
+  }
+  dnrRemove(hotelId, id, actor) {
+    const g = this.dnrGroupOf(hotelId), row = g.key && this.one('SELECT data FROM d_dnr WHERE id=? AND owner=? AND gone=0', Number(id) || 0, g.key); if (!row) throw err(404, 'That entry was not found. It may have been removed already.');
+    const e = JSON.parse(row.data), why = dnrCanRemove(e, { role: actor.role, master: !!actor.master, hotelId }); if (why) throw err(403, why);
+    const hn = (this.hotel(hotelId) || {}).name || ''; e.history = (e.history || []).concat({ at: now(), by: clip(actor.name, 60), hotelId, hotelName: hn, what: 'Removed' }); e.removed = { at: now(), by: clip(actor.name, 60), hotelId, hotelName: hn };
+    this.sql.exec('UPDATE d_dnr SET gone=1, data=? WHERE id=?', JSON.stringify(e), Number(id));   // kept (not erased) so the history can still be looked up
+    return this.dnrView(hotelId);
   }
   // Takes the hotels in `gone` away from login u at once: any session of theirs that is inside one of them goes back to their home hotel.
   dropSessions(email, gone) { if (!gone.length) return; this.sql.exec("UPDATE d_sessions SET as_hotel='' WHERE email=? AND as_hotel IN (" + gone.map(() => '?').join(',') + ')', email, ...gone); }
@@ -152,6 +192,13 @@ export class DirectoryCore {
       return { status: 200, json: { hotel: { id: h.id, name: h.name, slug: h.slug, tz: h.tz, status: h.status } } };
     }
     if (p === '/internal/hotels') { if (!req.internal) throw err(404, 'Not found.'); return { status: 200, json: { hotels: this.allHotels().filter(h => h.status === 'active').map(h => ({ id: h.id, name: h.name, tz: h.tz, slug: this.ensureSlug(h).slug })) } }; }
+    if (p === '/internal/dnr/list' || p === '/internal/dnr/import' || p === '/internal/dnr/add' || p === '/internal/dnr/remove') {   // the shared Do Not Rent list (only our own hotel objects can ask)
+      if (!req.internal) throw err(404, 'Not found.'); const hid = String((p === '/internal/dnr/list' ? (req.query || {}).hotel : b.hotel) || ''); if (!this.hotel(hid)) throw err(404, 'Not found.');
+      if (p === '/internal/dnr/list') return ok(this.dnrView(hid)); if (!POST) throw err(404, 'Not found.');
+      if (p === '/internal/dnr/import') return ok(this.dnrImport(hid, b.entries));
+      if (p === '/internal/dnr/add') return ok(this.dnrAdd(hid, b.entry, b.actor || {}));
+      return ok(this.dnrRemove(hid, b.id, b.actor || {}));
+    }
     const hasMaster = !!this.one("SELECT 1 x FROM d_users WHERE hotel=''");
     if (p === '/auth/setup-needed') return { status: 200, json: { needed: !hasMaster, owner: !!req.ledgerAdmin } };
     if (p === '/master/setup' && POST) {

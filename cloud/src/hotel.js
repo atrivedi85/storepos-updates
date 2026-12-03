@@ -10,6 +10,7 @@ import { _test as ledgerCrypto, sendMail } from './ledger.js';
 import { publicHandle } from './hotel-book.js';
 import { runAny, viaLedger } from './hotel-ai.js';
 import { syncAllFeeds } from './hotel-channels.js';
+import { dnrPrepare, dnrFinish } from './hotel-dnr.js';
 
 const SEC = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY', 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' };
 const RAW_SEC = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY' };
@@ -32,11 +33,13 @@ export class Hotel extends DurableObject {
       if (!hotel || !hotel.id) return out(400, { error: 'Not found.' });
       this.core = this.core || new HotelCore(this.ctx.storage.sql); this.core.origin = u.origin; this.core.hotelSlug = hotel.slug || this.core.hotelSlug;
       if (kind === 'cron') {
+        await dnrPrepare(this.core, this.dirCall(u), hotel, { path: '/cron' });   // a hotel nobody opens still moves its old Do Not Rent entries into the shared list
         if (!this.core.kv('config', null)) return out(200, { skipped: true });
         this.core.hotelTz = hotel.tz || 'America/New_York'; const r = await syncAllFeeds(this.core, this.core.cfg(), (a, b) => fetch(a, b));
         const t = this.core.cronTick(hotel); if (t.mails.length) await this.sendMails(u, hotel.id, t.mails);   // the hotel's own timed rules (release at 6 pm, automatic night audit, reminders, data clean-up)
         return out(200, { feeds: r.length, jobs: t.done });
       }
+      await dnrPrepare(this.core, this.dirCall(u), hotel, { path: '/op', body: { op: 'resSave' } });   // the booking page must not book a guest who is on the shared Do Not Rent list
       const r = publicHandle(this.core, { ...base, ip: req.headers.get('x-hd-ip') || '', origin: u.origin, hotel });
       const mailed = await this.sendMails(u, hotel.id, r.mails || (r.mail ? [r.mail] : []));
       if (r.raw) return outRaw(r.status, r.raw);
@@ -50,7 +53,9 @@ export class Hotel extends DurableObject {
     let who = null; try { who = JSON.parse(decodeURIComponent(req.headers.get('x-hd-who') || '')); } catch (e) { /* not signed in */ }
     if (!who || !who.user || !who.hotel) return out(401, { error: 'Please sign in.' });
     this.core = this.core || new HotelCore(this.ctx.storage.sql);
-    const r = this.core.handle({ ...base, me: who.user, hotel: who.hotel, origin: u.origin });
+    await dnrPrepare(this.core, this.dirCall(u), who.hotel, base);   // a recent copy of the owner group's Do Not Rent list (hotel-dnr.js)
+    let r = this.core.handle({ ...base, me: who.user, hotel: who.hotel, origin: u.origin });
+    if (r.dnrWrite) r = await dnrFinish(this.core, this.dirCall(u), who.hotel, who.user, r);
     if (r.task && r.status === 200) { try { r.json = { ...r.json, ...(await runAny(this.core, r.task, (a, b) => fetch(a, b), viaLedger(this.env, who.hotel.id))) }; } catch (e) { return out(502, { error: String(e && e.message || e).slice(0, 200) }); } }   // fetching calendars and the like
     if (r.mails && r.status === 200) { const sent = await this.sendMails(u, who.hotel.id, r.mails); if (sent === false) r.json = { ...r.json, mailSent: false }; }
     if (r.mail && r.status === 200) {   // guest e-mails (confirmation, folio) go out through the directory's e-mail account
@@ -58,6 +63,13 @@ export class Hotel extends DurableObject {
       catch (e) { return out(502, { error: 'The e-mail could not be sent. Try again.' }); }
     }
     return out(r.status, r.json);
+  }
+  // Asks the directory object (hotel-dir.js) something, for our own hotel logic: (path, method, body) -> { status, json }
+  dirCall(u) {
+    return async (path, method, body) => {
+      const x = await this.env.HOTEL.get(this.env.HOTEL.idFromName('directory')).fetch(new Request(u.origin + '/hotel/api' + path, { method, headers: { 'x-hd-kind': 'dir', 'x-hd-internal': '1', 'Content-Type': 'application/json' }, ...(method === 'POST' ? { body: JSON.stringify(body || {}) } : {}) }));
+      return { status: x.status, json: await x.json() };
+    };
   }
   // Guest e-mails from the booking page and the request inbox. Best effort: a booking is not undone because an e-mail failed (the answer says mailSent:false).
   async sendMails(u, hotelId, list) {

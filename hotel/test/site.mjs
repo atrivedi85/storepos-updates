@@ -3,6 +3,7 @@
 import path from 'node:path'; import { DatabaseSync } from 'node:sqlite';
 export async function makeSite(repo) {
   const { HotelCore, addDays } = await import(path.join(repo, 'cloud/src/hotel-core.js')); const { DirectoryCore } = await import(path.join(repo, 'cloud/src/hotel-dir.js'));
+  const { dnrPrepare, dnrFinish } = await import(path.join(repo, 'cloud/src/hotel-dnr.js'));
   const { publicHandle, renderBookPage, BOOK_HEADERS } = await import(path.join(repo, 'cloud/src/hotel-book.js')); const { runAny } = await import(path.join(repo, 'cloud/src/hotel-ai.js')); const { syncAllFeeds } = await import(path.join(repo, 'cloud/src/hotel-channels.js'));
   const sqlOf = db => ({ exec(q, ...p) { const rows = db.prepare(q).all(...p); return { toArray: () => rows }; } });
   const mails = [], dirDb = new DatabaseSync(':memory:'), hotels = new Map();
@@ -10,13 +11,16 @@ export async function makeSite(repo) {
   const site = { fetchFn: async () => { throw new Error('no network in tests'); }, ai: async () => { const e = new Error('The AI PC is off. Check in the usual way.'); e.off = true; throw e; }, aiCalls: [] };   // tests replace these: fetchFn gives calendar links, ai(kind, body) is the stand-in AI PC (default: switched off)
   const coreOf = id => { if (!hotels.has(id)) { const db = new DatabaseSync(':memory:'); hotels.set(id, { db, core: new HotelCore(sqlOf(db)) }); } return hotels.get(id).core; };
   const sendMails = async (id, list) => { let all = true; for (const m of list) { const r = await dir.handle({ method: 'POST', path: '/internal/mail', query: {}, body: { hotel: id, ...m }, internal: true, origin: 'http://localhost:' + (process.env.PORT || 8791) }); if (r.status !== 200) all = false; } return all; };
+  const dirOf = origin => async (p, method, body) => { const [pp, qs] = p.split('?'); const r = await dir.handle({ method, path: pp, query: Object.fromEntries(new URLSearchParams(qs || '')), body, internal: true, cookie: '', origin }); return { status: r.status, json: r.json }; };
   async function handle({ method, path: p, query, body, cookie, owner, ip }) {
     const origin = 'http://localhost:' + (process.env.PORT || 8791);
     if (/^\/(auth|master|account)\//.test(p)) return dir.handle({ method, path: p, query: query || {}, body, cookie: cookie || '', origin, ip, ledgerAdmin: !!owner });
     const w = await dir.handle({ method: 'GET', path: '/auth/whoami', query: {}, cookie: cookie || '', origin }); if (w.status !== 200) return w;
     if (!w.json.hotel) return { status: 400, json: { error: 'Open a hotel first.' } };
     const id = w.json.hotel.id; const core = coreOf(id);
-    const r = core.handle({ method, path: p, query: query || {}, body, me: w.json.user, hotel: w.json.hotel, origin });
+    await dnrPrepare(core, dirOf(origin), w.json.hotel, { path: p, body });   // same as hotel.js: a recent copy of the owner group's Do Not Rent list
+    let r = core.handle({ method, path: p, query: query || {}, body, me: w.json.user, hotel: w.json.hotel, origin });
+    if (r.dnrWrite) r = await dnrFinish(core, dirOf(origin), w.json.hotel, w.json.user, r);
     if (r.task && r.status === 200) r.json = { ...r.json, ...(await runAny(core, r.task, site.fetchFn, async (kind, b) => { site.aiCalls.push({ kind, hotel: id }); return site.ai(kind, b); })) };
     if (r.mails && r.status === 200) { if (!(await sendMails(id, r.mails))) r.json = { ...r.json, mailSent: false }; }
     if (r.mail && r.status === 200) { const m = await dir.handle({ method: 'POST', path: '/internal/mail', query: {}, body: { hotel: id, ...r.mail }, internal: true, origin }); if (m.status !== 200) return m; }
@@ -25,7 +29,7 @@ export async function makeSite(repo) {
   // The public side (what index.js does for /hotel/book/<slug>/... and /hotel/ical/<id>/<token>.ics). url: path + query. -> { status, json | html | raw }
   async function pub(url, { method = 'GET', body = null, ip = '1.2.3.4', origin = 'http://localhost:' + (process.env.PORT || 8791) } = {}) {
     const u = new URL(url, origin), p = u.pathname.split('/').filter(Boolean), lookup = async q => { const r = await dir.handle({ method: 'GET', path: '/internal/lookup', query: q, internal: true, cookie: '', origin }); return r.status === 200 && r.json.hotel.status === 'active' ? r.json.hotel : null; };
-    const ask = async (hotel, path, query, b) => { const core = coreOf(hotel.id); const r = publicHandle(core, { method, path, query, body: b, ip, origin, hotel }); const mailed = await sendMails(hotel.id, r.mails || []); if (r.json && mailed === false) r.json = { ...r.json, mailSent: false }; return r; };
+    const ask = async (hotel, path, query, b) => { const core = coreOf(hotel.id); await dnrPrepare(core, dirOf(origin), hotel, { path: '/op', body: { op: 'resSave' } }); const r = publicHandle(core, { method, path, query, body: b, ip, origin, hotel }); const mailed = await sendMails(hotel.id, r.mails || []); if (r.json && mailed === false) r.json = { ...r.json, mailSent: false }; return r; };
     if (p[1] === 'ical') { const m = /^([a-f0-9]{36})\.ics$/.exec(p[3] || ''); const hotel = m && await lookup({ id: p[2] }); if (!hotel) return { status: 404, json: { error: 'Not found' } }; return ask(hotel, '/pub/ical', { token: m[1] }); }
     const hotel = await lookup({ slug: p[2] }); if (!hotel) return { status: 404, json: { error: 'That booking page is not available.' } };
     if (!p[3]) { const r = await ask(hotel, '/pub/info', Object.fromEntries(u.searchParams)); return r.status === 200 ? { status: 200, html: renderBookPage(r.json), headers: BOOK_HEADERS } : { status: 404, json: r.json }; }

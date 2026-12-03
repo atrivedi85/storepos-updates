@@ -16,6 +16,7 @@ import * as BK from './hotel-backup.js';
 import * as IM from './hotel-import.js';
 import * as AI from './hotel-ai.js';
 import * as AS from './hotel-assist.js';
+import * as DNR from './hotel-dnr.js';
 
 const now = () => Date.now();
 const sha = s => nc.createHash('sha256').update(s).digest('hex');
@@ -252,18 +253,22 @@ export class HotelCore {
   }
 
   /* ---------- Do Not Rent list ---------- */
-  dnrList() { return this.rows('SELECT id, data FROM dnr ORDER BY id').map(r => ({ ...JSON.parse(r.data), id: r.id })); }
-  // The first list entry that fits this guest: same guest ID (letters and digits only, any case), or the same last AND first name.
-  dnrMatch(r) {
-    const idn = x => String(x || '').replace(/[^a-z0-9]/gi, '').toLowerCase(), nm = x => String(x || '').trim().toLowerCase();
-    return this.dnrList().find(e => (idn(e.guestId) && idn(e.guestId) === idn(r.guestId)) || (nm(e.last) && nm(e.first) && nm(e.last) === nm(r.last) && nm(e.first) === nm(r.first))) || null;
+  // The list this hotel warns from: the owner group's shared list (a copy from the directory, see hotel-dnr.js) or, for a hotel with no owner group, its own `dnr` table.
+  dnrLegacy() { return this.rows('SELECT id, data FROM dnr ORDER BY id').map(r => ({ ...JSON.parse(r.data), oldId: r.id })); }
+  dnrSet(v) { if (v && v.group) { this.dnrGroup = { hotelId: v.hotelId, hotelName: v.hotelName, hotels: v.hotels, list: v.list, at: Date.now() }; this.dnrNoGroup = 0; } else { this.dnrGroup = null; this.dnrNoGroup = Date.now(); } }
+  dnrList() {
+    if (this.dnrGroup) return this.dnrGroup.list;
+    return this.dnrLegacy().map(({ oldId, ...e }) => ({ category: 'Other', dob: '', note: '', ...e, id: oldId }));
   }
+  // Is the shared list the one in use? (When the directory could not be asked yet and the hotel may have a group, nothing is added to the old list: that would be lost.)
+  dnrShared() { return !!this.dnrGroup; }
+  dnrMatch(r) { return DNR.dnrMatchIn(this.dnrList(), r); }
   // Throws 428 when the guest is listed and the desk has not said "continue anyway" (dnrOk). Returns true when the warning was accepted.
   dnrCheck(r, a) {
     if (this.cfg().rules.modules.dnr === false) return false;
     const e = this.dnrMatch(r); if (!e) return false; if (a && a.dnrOk) return true;
-    const d = e.bdate || new Date(e.at).toISOString().slice(0, 10), [y, m, dd] = d.split('-').map(Number), who = e.last ? (e.last + (e.first ? ', ' + e.first : '')).toUpperCase() : 'GUEST ID ' + e.guestId;
-    throw err(428, 'DO NOT RENT: ' + who + '. Reason: ' + e.reason + '. Added by ' + e.by + ' on ' + m + '/' + dd + '/' + y + '. Continue anyway?');
+    const who = e.last ? (e.last + (e.first ? ', ' + e.first : '')).toUpperCase() : 'GUEST ID ' + e.guestId;
+    throw err(428, 'DO NOT RENT: ' + who + '. Reason: ' + e.reason + (e.category && e.category !== 'Other' ? ' (' + e.category + ')' : '') + '. Added by ' + e.by + (e.hotelName ? ' at ' + e.hotelName : '') + ' on ' + DNR.dnrDay(e) + '. Continue anyway?');
   }
 
   /* ---------- reservations ---------- */
@@ -460,7 +465,7 @@ export class HotelCore {
     const slim = r => { const { history, ...x } = r; return x; };
     const arBal = {}; for (const x of this.rows('SELECT company, SUM(amount) n FROM ar GROUP BY company')) arBal[x.company] = x.n;
     const hk = HK_ROLES.includes(me.role), rwShow = !hk && c.rewards.enabled;
-    return { rewards: c.rewards, ...(rwShow ? { members: this.members().slice(-2000).map(m => this.slimMember(m, c.rewards)) } : { members: [] }), me: { email: me.email, name: me.name, role: me.role, master: !!me.master, title: me.title || '', hotels: me.hotels || [] }, auditHeld: this.kv("auditHeld", null), rulesMeta: RU.META(), companies: hk ? [] : this.companies(), arBal: hk ? {} : arBal, groups: hk ? [] : this.groups().filter(g => g.depart >= addDays(c.bdate || '2000-01-01', -3)), shift: hk ? null : this.openShift({ username: clip(me.name || me.email, 60) }), config: c, roomstate: this.roomState(), res: act.concat(recent).map(slim), blocks: blks, bal, workorders: this.woList(), lostfound: hk ? [] : this.lfList(), ...(hk ? {} : { dnr: this.dnrList() }), stats: c.bdate ? this.stats(c, act, blks) : null, at: now() };
+    return { rewards: c.rewards, ...(rwShow ? { members: this.members().slice(-2000).map(m => this.slimMember(m, c.rewards)) } : { members: [] }), me: { email: me.email, name: me.name, role: me.role, master: !!me.master, title: me.title || '', hotels: me.hotels || [] }, auditHeld: this.kv("auditHeld", null), rulesMeta: RU.META(), companies: hk ? [] : this.companies(), arBal: hk ? {} : arBal, groups: hk ? [] : this.groups().filter(g => g.depart >= addDays(c.bdate || '2000-01-01', -3)), shift: hk ? null : this.openShift({ username: clip(me.name || me.email, 60) }), config: c, roomstate: this.roomState(), res: act.concat(recent).map(slim), blocks: blks, bal, workorders: this.woList(), lostfound: hk ? [] : this.lfList(), ...(hk ? {} : { dnr: this.dnrList(), dnrGroup: this.dnrGroup ? { shared: true, hotelId: this.dnrGroup.hotelId, hotelName: this.dnrGroup.hotelName, hotels: this.dnrGroup.hotels } : { shared: false, hotelId: this.hotelId || '', hotelName: this.hotelName || '' }, dnrCategories: DNR.DNR_CATEGORIES }), stats: c.bdate ? this.stats(c, act, blks) : null, at: now() };
   }
   /* ---------- work orders ---------- */
   woRow(x) { return { id: x.id, room: x.room, reason: x.reason, notes: x.notes, status: x.status, createdAt: x.created_at, createdBy: x.created_by, bdate: x.created_bdate, doneAt: x.done_at, doneBy: x.done_by, blockId: x.ooo_block_id, prio: x.prio || 'medium', kind: x.kind || 'task', dueAt: x.due_at || 0, late: x.status === 'open' ? !!x.due_at && x.due_at < this.clock() : !!x.due_at && !!x.done_at && x.done_at > x.due_at }; }
@@ -684,6 +689,7 @@ export class HotelCore {
       try { c0.bdate = new Intl.DateTimeFormat('en-CA', { timeZone: h.tz || 'America/New_York' }).format(new Date()); } catch (e) { c0.bdate = new Date().toISOString().slice(0, 10); }
       this.setKv('config', c0);
     }
+    if (req.hotel && req.hotel.id) { this.hotelId = req.hotel.id; this.hotelName = clip(req.hotel.name, 80) || this.hotelName || ''; }
     this.hotelTz = (req.hotel && req.hotel.tz) || this.hotelTz || 'America/New_York'; this.hotelSlug = (req.hotel && req.hotel.slug) || this.hotelSlug || ''; if (req.origin) this.origin = req.origin;
     const c = this.cfg(), boss = ['owner', 'manager'].includes(me.role), mgr = () => { if (!boss) throw err(403, 'Only the owner or a manager can do that.'); };
     const isHk = HK_ROLES.includes(me.role), desk = () => { if (isHk) throw err(403, 'Housekeeping logins can only use the housekeeping screen.'); };
@@ -768,9 +774,16 @@ export class HotelCore {
         return ok({ id: r.id, conf: r.conf }); }
       case 'aiCheckIn': return AI.commit(this, a, me, c);
       case 'checkIn': { const r = this.getRes(a.id); if (a.room && a.room !== r.room) { this.resSave({ id: r.id, room: a.room }, me, c); Object.assign(r, this.getRes(r.id)); } this.checkIn(r, me, c, a); return ok(); }
-      case 'dnrAdd': { const e = { last: clip(a.last, 60), first: clip(a.first, 60), guestId: clip(a.guestId, 40), phone: clip(a.phone, 30), reason: clip(a.reason, 300) }; if (!e.last && !e.guestId) throw err(400, 'Type the last name or the guest ID.'); if (!e.reason) throw err(400, 'Type the reason.'); e.by = me.username; e.at = now(); e.bdate = c.bdate;
-        this.sql.exec('INSERT INTO dnr(data) VALUES(?)', JSON.stringify(e)); const id = this.one('SELECT MAX(id) n FROM dnr').n; this.log(me.username, 'do not rent add ' + (e.last || e.guestId)); return ok({ id }); }
-      case 'dnrRemove': { mgr(); const id = Number(a.id) || 0; if (!this.one('SELECT 1 x FROM dnr WHERE id=?', id)) throw err(404, 'That entry was not found.'); this.sql.exec('DELETE FROM dnr WHERE id=?', id); this.log(me.username, 'do not rent remove ' + id); return ok(); }
+      case 'dnrAdd': {
+        if (!this.dnrShared() && this.dnrWrapped && this.dnrNoGroup == null) throw err(503, 'The shared Do Not Rent list could not be reached. Try again in a moment.');
+        const e = DNR.dnrClean(a, { name: me.username, email: me.email, hotelId: this.hotelId, hotelName: this.hotelName }, c.bdate, now()), lg = 'do not rent add ' + (e.last || e.guestId) + ' (' + e.category + ')';
+        if (this.dnrShared()) return { status: 200, json: { ok: true }, dnrWrite: { op: 'add', entry: e, log: lg } };
+        const { history, ...e1 } = e; this.sql.exec('INSERT INTO dnr(data) VALUES(?)', JSON.stringify(e1)); const id = this.one('SELECT MAX(id) n FROM dnr').n; this.log(me.username, lg); return ok({ id }); }
+      case 'dnrRemove': {
+        mgr(); const id = Number(a.id) || 0, e = this.dnrList().find(x => x.id === id); if (!e) throw err(404, 'That entry was not found.');
+        const why = DNR.dnrCanRemove(e, { role: me.role, master: !!me.master, hotelId: this.hotelId }); if (why) throw err(403, why);
+        if (this.dnrShared()) return { status: 200, json: { ok: true }, dnrWrite: { op: 'remove', id, log: 'do not rent remove ' + (e.last || e.guestId) + (e.hotelName ? ' (added by ' + e.hotelName + ')' : '') } };
+        this.sql.exec('DELETE FROM dnr WHERE id=?', id); this.log(me.username, 'do not rent remove ' + id); return ok(); }
       case 'undoCheckIn': { const r = this.getRes(a.id); if (r.status !== 'inhouse') throw err(400, 'This guest is not checked in.'); if (this.one('SELECT 1 x FROM lines WHERE res=? AND code=?', r.id, 'RM')) throw err(400, 'Room charges were already posted, so the check-in cannot be undone. Check the guest out instead.'); r.status = 'reserved'; r.history.push({ at: now(), by: me.username, what: 'Check-in undone' }); this.putRes(r); return ok(); }
       case 'checkOut': {
         const r = this.getRes(a.id); if (r.status !== 'inhouse') throw err(400, 'This guest is not checked in.');

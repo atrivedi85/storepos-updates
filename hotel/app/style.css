@@ -740,3 +740,5 @@ body.phone .asfab{display:none!important}
 .wcguide{position:absolute;left:50%;top:50%;width:62%;aspect-ratio:1.586;transform:translate(-50%,-50%);border:3px dashed rgba(255,255,255,.9);border-radius:14px;box-shadow:0 0 0 9999px rgba(0,0,0,.25);pointer-events:none}.wcstage img:not([hidden])~.wcguide{display:none}
 .wcpick{display:flex;gap:8px;align-items:center;margin:8px 0}.wcpick select{flex:1;min-width:0}.wcpick[hidden]{display:none}
 .wcmbox [hidden]{display:none!important}
+.dnrby{font-weight:400;font-size:14px}.dnrwhy{display:block;max-width:240px;color:#9a3b3b}.dnrhist{margin-top:4px;font-size:13px;color:var(--mut)}.dnrhist summary{cursor:pointer}
+.lst-q select{min-height:36px}#dnrf textarea{width:100%}

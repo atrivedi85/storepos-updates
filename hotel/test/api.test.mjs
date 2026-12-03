@@ -179,7 +179,7 @@ await t('Do Not Rent: add needs a reason and a name or ID; new reservation and w
   assert.equal((await op('dnrAdd', { last: 'Trouble', first: 'Tim' })).status, 400); assert.equal((await op('dnrAdd', { reason: 'Damage' })).status, 400); assert.equal((await op('dnrAdd', { last: 'Trouble', first: 'Tim', reason: 'Left a mess' }, { cookie: hk })).status, 403);
   const add = await okOp('dnrAdd', { last: 'Trouble', first: 'Tim', guestId: 'D-123 456', phone: '555-0100', reason: 'Left the room damaged' }); assert.ok(add.id > 0);
   let s = await st(); assert.equal(s.dnr.length, 1); assert.deepEqual([s.dnr[0].last, s.dnr[0].reason, s.dnr[0].by], ['Trouble', 'Left the room damaged', 'Ann Owner']);
-  let r = await op('resSave', { last: ' trouble ', first: 'TIM', arrive: bd, depart: n2, type: 'NK' }); assert.equal(r.status, 428); assert.match(r.json.error, /^DO NOT RENT: TROUBLE, TIM\. Reason: Left the room damaged\. Added by Ann Owner on \d+\/\d+\/\d{4}\. Continue anyway\?$/);
+  let r = await op('resSave', { last: ' trouble ', first: 'TIM', arrive: bd, depart: n2, type: 'NK' }); assert.equal(r.status, 428); assert.match(r.json.error, /^DO NOT RENT: TROUBLE, TIM\. Reason: Left the room damaged\. Added by Ann Owner at Alpha Inn on \d+\/\d+\/\d{4}\. Continue anyway\?$/);
   const before = (await st()).res.length; assert.equal((await op('resSave', { last: 'Trouble', first: 'Tim', arrive: bd, depart: n2, type: 'NK' })).status, 428); assert.equal((await st()).res.length, before);
   r = await op('resSave', { last: 'Trouble', first: 'Tim', arrive: bd, depart: n2, type: 'NK', dnrOk: true }); assert.equal(r.status, 200); assert.ok((await folio(r.json.id)).res.history.some(h => h.what === 'Do Not Rent warning accepted'));
   assert.equal((await op('resSave', { last: 'Trouble', first: 'Tom', arrive: bd, depart: n2, type: 'NK' })).status, 200);   // first name differs: no match
@@ -900,6 +900,7 @@ await t('sign out ends the session; no password or mail password is stored in pl
 { const RT2 = await import('./reports.test.mjs'); n += RT2.count; }   // the reports tests (their own website stand-in and hotel)
 { const WT = await import('./weekly.test.mjs'); n += WT.count; }   // the weekly price tests (their own website stand-in and hotel)
 { const XT = await import('./extra.test.mjs'); n += XT.count; }   // pre-check-in, backup and restore, import from another system (their own website stand-in and hotels)
+{ const DT = await import('./dnr.test.mjs'); n += DT.count; }   // the shared Do Not Rent list: owner groups, move of old entries, warnings across hotels, who may remove (their own website stand-in and hotels)
 { const AT = await import('./aicheckin.test.mjs'); n += AT.count; }   // AI Check-in: ID photo + sentence -> card, Check in now / Save for the desk, ID photo storage, who may look, backup, clean-up (stand-in AI PC)
 { const AS = await import('./assist.test.mjs'); n += AS.count; }   // Ask Hotel Desk: question -> one read-only lookup, roles, no card data, AI PC off (stand-in AI PC)
 console.log('\nALL ' + n + ' PASSED');

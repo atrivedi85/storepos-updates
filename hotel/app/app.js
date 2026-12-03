@@ -479,15 +479,15 @@ function drawRes() {
 async function openRes(id) { let r = S.res.find(x => x.id === +id); if (!r) { const f = await api('/folio?id=' + id); r = f.res; S.bal[r.id] = f.balance; } ED = { mode: 'edit', r: JSON.parse(JSON.stringify(r)) }; drawRes(); }
 
 /* ---------- Do Not Rent: does this guest match a list entry? (guest ID letters and digits, or last AND first name) ---------- */
-function dnrMatchC(r) {
+function dnrMatchC(r) {   // same rule as the server (cloud/src/hotel-dnr.js): guest ID, or last AND first name; two different birthdays are two different people
   const idn = x => String(x || '').replace(/[^a-z0-9]/gi, '').toLowerCase(), nm = x => String(x || '').trim().toLowerCase();
-  return (S.dnr || []).find(e => (idn(e.guestId) && idn(e.guestId) === idn(r.guestId)) || (nm(e.last) && nm(e.first) && nm(e.last) === nm(r.last) && nm(e.first) === nm(r.first))) || null;
+  return (S.dnr || []).find(e => (idn(e.guestId) && idn(e.guestId) === idn(r.guestId)) || (nm(e.last) && nm(e.first) && nm(e.last) === nm(r.last) && nm(e.first) === nm(r.first) && !(e.dob && r.dob && e.dob !== r.dob))) || null;
 }
-const dnrBanHtml = r => { const e = dnrMatchC(r); return e ? 'DO NOT RENT: ' + esc(e.reason) : ''; };
+const dnrBanHtml = r => { const e = dnrMatchC(r); return e ? 'DO NOT RENT: ' + esc(e.reason) + (e.hotelName && S.dnrGroup && S.dnrGroup.shared ? ' <span class="dnrby">(added by ' + esc(e.hotelName) + ')</span>' : '') : ''; };
 const dnrBanner = r => `<div class="dnrban" id="dnrBan" ${dnrMatchC(r) ? '' : 'hidden'}>${dnrBanHtml(r)}</div>`;
 function dnrBanUpdate() {   // follows what is typed, without redrawing the page
   const b = $('#dnrBan'); if (!b || !ED) return; const v = k => { const el = $('#r_' + k); return el ? el.value : ED.r[k]; };
-  const t = { last: v('last'), first: v('first'), guestId: v('guestId') }; b.innerHTML = dnrBanHtml(t); b.hidden = !dnrMatchC(t);
+  const t = { last: v('last'), first: v('first'), guestId: v('guestId'), dob: v('dob') }; b.innerHTML = dnrBanHtml(t); b.hidden = !dnrMatchC(t);
 }
 const dnrDate = e => { const d = e.bdate || new Date(e.at).toISOString().slice(0, 10); return +d.slice(5, 7) + '/' + +d.slice(8, 10) + '/' + d.slice(0, 4); };
 
@@ -1005,11 +1005,32 @@ function lfBox(id) {
     <label class="c6">Returned on<input type="date" id="lf_returnedOn" value="${f('returnedOn')}"></label><label class="c12">Notes<input id="lf_notes" maxlength="300" value="${f('notes')}"></label></div>
     <div class="err" id="lf_err"></div><div class="mfoot"><button class="btn" data-act="closeModal">Cancel</button>${id && boss() ? `<button class="btn red" data-act="lfDel" data-id="${id}">Delete</button>` : ''}<button class="btn green" data-act="lfSave" data-id="${id}">Save</button></div></div></div>`;
 }
+// Why this login may not remove an entry ('' = may). Same rule as the server: owner (and the master account) any entry; a manager only entries their own hotel added.
+function dnrWhy(e) {
+  if (S.me.master || S.me.role === 'owner') return ''; if (S.me.role !== 'manager') return 'Only the owner or a manager can remove an entry.';
+  const mine = S.dnrGroup && S.dnrGroup.hotelId; return !e.hotelId || e.hotelId === mine ? '' : 'Added by ' + (e.hotelName || 'another hotel') + '. Only the owner, or a manager of ' + (e.hotelName || 'that hotel') + ', can remove it.';
+}
+function dnrFiltered() {
+  const q = view.q.trim().toUpperCase(), qn = q.replace(/[^A-Z0-9]/g, ''), hot = view.dnrHotel || '', cat = view.dnrCat || '';
+  return (S.dnr || []).filter(e => {
+    if (hot && e.hotelId !== hot) return false; if (cat && (e.category || 'Other') !== cat) return false; if (!q) return true;
+    const hay = [e.last, e.first, e.first + ' ' + e.last, e.last + ', ' + e.first, e.guestId, e.phone, e.reason, e.note, e.by, e.hotelName].join(' ').toUpperCase(), n = (String(e.guestId || '') + String(e.phone || '')).toUpperCase().replace(/[^A-Z0-9]/g, '');
+    return hay.includes(q) || (qn.length >= 3 && n.includes(qn));
+  }).sort((a, b) => (b.at || 0) - (a.at || 0) || b.id - a.id);
+}
 function vDnr() {
-  const q = view.q.trim().toUpperCase(), all = S.dnr || [], list = all.filter(e => !q || [e.last, e.first, e.guestId, e.phone, e.reason, e.by].join(' ').toUpperCase().includes(q));
-  return `<h1 class="pgt-c">Do Not Rent List</h1>${all.length ? '' : '<div class="lst-empty">Nobody is on the Do Not Rent list.</div>'}
-  <div class="lst-bar"><span>Entries: <b>${list.length}</b></span><button class="btn sm green" data-act="dnrNew">+ Add</button><button class="btn sm" data-act="dnrCsv">Export .CSV</button><span class="flex"></span><label class="lst-q">Quick Search: <input id="q" value="${esc(view.q)}"></label></div>
-  <div class="wrap"><table class="lst"><tr><th>Name</th><th>Guest ID</th><th>Phone</th><th>Reason</th><th>Added By</th><th>Date</th><th></th></tr>${list.map(e => `<tr><td><b>${esc(gname(e).toUpperCase())}</b></td><td>${esc(e.guestId)}</td><td>${esc(e.phone)}</td><td>${esc(e.reason)}</td><td>${esc(e.by)}</td><td>${esc(dnrDate(e))}</td><td>${boss() ? `<button class="btn sm red" data-act="dnrDel" data-id="${e.id}">Remove</button>` : ''}</td></tr>`).join('')}</table></div>`;
+  const all = S.dnr || [], list = dnrFiltered(), g = S.dnrGroup || {}, shared = !!g.shared, cats = S.dnrCategories || [], hotels = g.hotels || [];
+  const hsel = shared && hotels.length > 1 ? `<label class="lst-q">Hotel: <select id="dnrHotel"><option value="">All hotels</option>${hotels.map(h => `<option value="${esc(h.id)}" ${view.dnrHotel === h.id ? 'selected' : ''}>${esc(h.name)}</option>`).join('')}</select></label>` : '';
+  const csel = `<label class="lst-q">Reason: <select id="dnrCat"><option value="">All</option>${cats.map(c => `<option ${view.dnrCat === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>`;
+  return `<h1 class="pgt-c">Do Not Rent List</h1>${shared && hotels.length > 1 ? `<div class="hint">One list for all your hotels (${hotels.map(h => esc(h.name)).join(', ')}). Anything added here is seen by every one of them.</div>` : ''}${all.length ? '' : '<div class="lst-empty">Nobody is on the Do Not Rent list.</div>'}
+  <div class="lst-bar"><span>Entries: <b>${list.length}</b>${list.length !== all.length ? ' of ' + all.length : ''}</span><button class="btn sm green" data-act="dnrNew">+ Add</button><button class="btn sm" data-act="dnrCsv">Export .CSV</button><span class="flex"></span>${hsel}${csel}<label class="lst-q">Search: <input id="q" placeholder="name, license # or phone" value="${esc(view.q)}"></label></div>
+  <div class="wrap"><table class="lst"><tr><th>Name</th><th>License #</th><th>Birth date</th><th>Phone</th><th>Reason</th><th>Added</th><th></th></tr>${list.map(e => { const why = dnrWhy(e); return `<tr><td><b>${esc(gname(e).toUpperCase())}</b></td><td>${esc(e.guestId)}</td><td>${esc(e.dob)}</td><td>${esc(e.phone)}</td><td><b>${esc(e.category || 'Other')}</b>: ${esc(e.reason)}${e.note ? `<div class="hint">${esc(e.note)}</div>` : ''}${(e.history || []).length > 1 ? `<details class="dnrhist"><summary>History</summary>${e.history.map(h => `<div>${esc(h.what)} by ${esc(h.by)}${h.hotelName ? ', ' + esc(h.hotelName) : ''}, ${esc(new Date(h.at).toLocaleDateString())}</div>`).join('')}</details>` : ''}</td><td>${e.hotelName ? 'Added by <b>' + esc(e.hotelName) + '</b> on ' : 'Added on '}${esc(dnrDate(e))}<div class="hint">${esc(e.by)}</div></td><td>${boss() ? (why ? `<span class="hint dnrwhy" title="${esc(why)}">${esc(why)}</span>` : `<button class="btn sm red" data-act="dnrDel" data-id="${e.id}">Remove</button>`) : ''}</td></tr>`; }).join('')}</table></div>`;
+}
+// The "Add to the Do Not Rent list" form: on the list screen, or from a reservation (then the guest's details are filled in).
+function dnrForm(p) {
+  p = p || {}; const cats = S.dnrCategories || ['Other'], g = S.dnrGroup || {}, f = (k, label, cls, attr) => `<label class="${cls}">${label}<input id="dn_${k}" value="${esc(p[k] || '')}" ${attr || ''}></label>`;
+  $('#modal').insertAdjacentHTML('beforeend', `<div class="mback" id="dnrf"><div class="mbox sm"><div class="mtitle">Add to the Do Not Rent list</div>${g.shared && (g.hotels || []).length > 1 ? `<div class="hint">Added by ${esc(g.hotelName || '')}. Every hotel of your group will see it.</div>` : ''}<div class="grid">${f('last', 'Last name', 'c6', 'maxlength="60"')}${f('first', 'First name', 'c6', 'maxlength="60"')}${f('guestId', 'License # (ID number)', 'c6', 'maxlength="40"')}${f('dob', 'Birth date', 'c6', 'type="date"')}${f('phone', 'Phone', 'c6', 'maxlength="30"')}<label class="c6">Category<select id="dn_category">${cats.map(c => `<option ${c === 'Other' ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
+  <label class="c12">Reason *<input id="dn_reason" maxlength="300"><span class="hint">Write facts only (what happened and when). Other hotels in your group will see this.</span></label><label class="c12">Note (optional)<textarea id="dn_note" maxlength="500" rows="2"></textarea></label></div><div class="err" id="dn_err"></div><div class="mfoot"><button class="btn" data-act="dnrFormX">Cancel</button><button class="btn red" data-act="dnrSave">Add to the list</button></div></div></div>`); $(p.last || p.guestId ? '#dn_reason' : '#dn_last').focus();
 }
 
 /* ---------- Cashier shift ---------- */
@@ -1464,7 +1485,7 @@ function impParse() {
     else if (row.depart <= row.arrive) row.error = 'The departure must be after the arrival.';
     else if (row.arrive < g.arrive || row.depart > g.depart) row.error = 'Outside the group\'s dates (' + dshort(g.arrive) + ' to ' + dshort(g.depart) + ').';
     else if (row.arrive < B()) row.error = 'The arrival is before today\'s business date.';
-    else if (dnrMatchC(row)) row.error = 'DO NOT RENT: ' + dnrMatchC(row).reason;
+    else if (dnrMatchC(row)) row.error = 'DO NOT RENT: ' + dnrMatchC(row).reason + (dnrMatchC(row).hotelName ? ' (added by ' + dnrMatchC(row).hotelName + ')' : '');
     else { for (let d = row.arrive; d < row.depart && !row.error; d = addDays(d, 1)) if (night(d) < 1) row.error = 'No ' + row.type + ' rooms left on ' + dshort(d) + '.'; }
     if (!row.error) taken.push(row); rows.push(row);
   });
@@ -1621,15 +1642,16 @@ document.addEventListener('click', async e => {
   if (a === 'wizType') { readForm(); ED.hi = el.dataset.type; return wizNext(); }
   if (a === 'guestFind') return run(guestFind);
   if (a === 'guestPick') return guestPick(el.dataset.i);
-  if (a === 'dnrAddRes') return run(async () => { readForm(); const r = ED.r, reason = prompt('Add ' + gname(r) + ' to the Do Not Rent list.\nReason:', ''); if (reason === null) return; await op('dnrAdd', { last: r.last, first: r.first, guestId: r.guestId, phone: r.phone, reason }); await refresh(); if (ED) drawRes(); toast('Added to the Do Not Rent list.'); });
+  if (a === 'dnrAddRes') { readForm(); const r = ED.r; return dnrForm({ last: r.last, first: r.first, guestId: r.guestId, dob: r.dob, phone: r.phone }); }
   if (a === 'dnrRemoveRes') return run(async () => { readForm(); const e0 = dnrMatchC(ED.r); if (!e0 || !confirm('Remove ' + gname(ED.r) + ' from the Do Not Rent list?')) return; await op('dnrRemove', { id: e0.id }); await refresh(); if (ED) drawRes(); toast('Removed from the Do Not Rent list.'); });
   if (a === 'lfEdit') return lfBox(+el.dataset.id || 0);
   if (a === 'lfSave') { try { const v = {}; for (const k of ['kind', 'foundOn', 'item', 'room', 'foundBy', 'cond', 'status', 'location', 'guest', 'contact', 'returnedOn', 'notes']) v[k] = $('#lf_' + k).value; await op('lfSave', { id: +el.dataset.id || 0, ...v }); $('#modal').innerHTML = ''; await refresh(); toast('Saved.'); } catch (x) { $('#lf_err').textContent = x.message; } return; }
   if (a === 'lfDel') return run(async () => { if (!confirm('Delete this item from the log?')) return; await op('lfDelete', { id: +el.dataset.id }); $('#modal').innerHTML = ''; await refresh(); toast('Deleted.'); });
-  if (a === 'dnrNew') { $('#modal').innerHTML = `<div class="mback"><div class="mbox sm"><div class="mtitle">Add to the Do Not Rent list</div><div class="grid"><label class="c6">Last name<input id="dn_last" maxlength="60"></label><label class="c6">First name<input id="dn_first" maxlength="60"></label><label class="c6">Guest ID<input id="dn_guestId" maxlength="40"></label><label class="c6">Phone<input id="dn_phone" maxlength="30"></label><label class="c12">Reason *<input id="dn_reason" maxlength="300"></label></div><div class="err" id="dn_err"></div><div class="mfoot"><button class="btn" data-act="closeModal">Cancel</button><button class="btn red" data-act="dnrSave">Add to the list</button></div></div></div>`; $('#dn_last').focus(); return; }
-  if (a === 'dnrSave') { try { await op('dnrAdd', Object.fromEntries(['last', 'first', 'guestId', 'phone', 'reason'].map(k => [k, $('#dn_' + k).value]))); $('#modal').innerHTML = ''; await refresh(); toast('Added to the Do Not Rent list.'); } catch (x) { $('#dn_err').textContent = x.message; } return; }
+  if (a === 'dnrNew') return dnrForm();
+  if (a === 'dnrFormX') { const b = $('#dnrf'); if (b) b.remove(); return; }
+  if (a === 'dnrSave') { try { await op('dnrAdd', Object.fromEntries(['last', 'first', 'guestId', 'dob', 'phone', 'category', 'reason', 'note'].map(k => [k, $('#dn_' + k).value]))); const b = $('#dnrf'); if (b) b.remove(); await refresh(); if (ED) drawRes(); toast('Added to the Do Not Rent list.'); } catch (x) { $('#dn_err').textContent = x.message; } return; }
   if (a === 'dnrDel') return run(async () => { const e0 = (S.dnr || []).find(x => x.id === +el.dataset.id); if (!e0 || !confirm('Remove ' + gname(e0) + ' from the Do Not Rent list?')) return; await op('dnrRemove', { id: e0.id }); await refresh(); toast('Removed.'); });
-  if (a === 'dnrCsv') return downloadCsv('do-not-rent-list-' + B() + '.csv', [['Last name', 'First name', 'Guest ID', 'Phone', 'Reason', 'Added by', 'Date']].concat((S.dnr || []).map(e => [e.last, e.first, e.guestId, e.phone, e.reason, e.by, dnrDate(e)])));
+  if (a === 'dnrCsv') return downloadCsv('do-not-rent-list-' + B() + '.csv', [['Last name', 'First name', 'License #', 'Birth date', 'Phone', 'Category', 'Reason', 'Note', 'Hotel', 'Added by', 'Date']].concat(dnrFiltered().map(e => [e.last, e.first, e.guestId, e.dob, e.phone, e.category, e.reason, e.note, e.hotelName, e.by, dnrDate(e)])));
   if (a === 'emailFolio') return run(async () => { const to = prompt('Send the folio to this e-mail address:', FO.res.email || ''); if (to) { const x = await op('emailFolio', { id: FO.res.id, to }); toast('Folio e-mailed to ' + x.to + '.'); } });
   if (a === 'shift') return run(shiftBox);
   if (a === 'shiftOpen') return run(async () => { await op('shiftOpen', { cash: toCents($('#sh_cash').value) || 0 }); $('#modal').innerHTML = ''; await refresh(); toast('Shift opened.'); });
@@ -1740,6 +1762,8 @@ document.addEventListener('change', e => {
   const t = e.target; if (t.id === 'rm_floor') t.dataset.t = '1';
   if (t.dataset.hk) return run(async () => { await op('hkSet', { room: t.dataset.room, [t.dataset.hk]: t.type === 'checkbox' ? t.checked : t.value }); S.roomstate[t.dataset.room] = { ...(S.roomstate[t.dataset.room] || {}), [t.dataset.hk]: t.type === 'checkbox' ? t.checked : t.value }; });
   if (t.dataset.shareRole) return run(async () => { await api('/account/accessRole', { email: t.dataset.shareRole, role: t.value }); toast('Saved. They will see the new role next time they open this hotel.'); });
+  if (t.id === 'dnrHotel') { view.dnrHotel = t.value; return render(); }
+  if (t.id === 'dnrCat') { view.dnrCat = t.value; return render(); }
   if (t.id === 'woFilter') { view.woFilter = t.value; return render(); }
   if (t.id === 'tapeDate' && t.value) { view.tapeStart = t.value; return render(); }
   if (t.id === 'tapeFloor' || t.id === 'hkFloor') { view.floor = t.value; return render(); }
@@ -1750,7 +1774,7 @@ document.addEventListener('change', e => {
   if (t.closest && t.closest('.rform')) { readOpts(); if (t.id === 'repFrom') fillShiftUsers(); return; }
   resFieldChanged(t.id);
 });
-document.addEventListener('input', e => { if (e.target.id === 'r_dob') { const n = $('#r_dobNote'); if (n) n.innerHTML = dobNote(e.target.value); } if (e.target.id === 'im_text') return rimPreview(); if (e.target.id === 's_cancelHours') { const ta = $('#s_cancelText'), h = e.target.value.trim(); if (ta && /^\d+$/.test(h) && ta.value.trim() === ta.dataset.def) { ta.value = defaultCancel(h); ta.dataset.def = ta.value; } } if (e.target.id === 'codeQ') { const q = e.target.value.toLowerCase(); document.querySelectorAll('#sdForm tr[data-i]').forEach(tr => { const t = [...tr.querySelectorAll('[data-f=code],[data-f=name]')].map(x => x.value).join(' ').toLowerCase(); tr.hidden = !!q && !t.includes(q); }); } if (e.target.id === 'rm_no' && $('#rm_floor') && !$('#rm_floor').dataset.t) { const d = e.target.value.trim()[0]; $('#rm_floor').value = d && +d >= 1 ? d : ''; } if (e.target.id === 'rm_from' || e.target.id === 'rm_to') rmPreview(); if (e.target.id === 'rw_q') rwSearchDraw(e.target.value); if (e.target.id === 'p_pts') rwPostVal(); if (ED && ['r_last', 'r_first', 'r_guestId', 'r_phone'].includes(e.target.id)) rwRowUpdate(); if (e.target.id === 'g_cutoff' && $('#g_cm_fixed')) $('#g_cm_fixed').checked = true; if (e.target.id === 'g_cutoffDays' && $('#g_cm_roll')) $('#g_cm_roll').checked = true; if (e.target.id === 'imp_txt' && $('#imp_out')) $('#imp_out').innerHTML = ''; if (e.target.id === 'scanTxt' && !scanState.manual) { clearTimeout(scanState.t); scanState.t = setTimeout(scanRead, 400); } if (['r_last', 'r_first', 'r_guestId'].includes(e.target.id)) dnrBanUpdate(); if (e.target.closest && e.target.closest('.rform')) readOpts(); if (e.target.id === 'q') { view.q = e.target.value; render(); } if (e.target.id === 'repSearch') { view.repQ = e.target.value; repFilter(); } });
+document.addEventListener('input', e => { if (e.target.id === 'r_dob') { const n = $('#r_dobNote'); if (n) n.innerHTML = dobNote(e.target.value); } if (e.target.id === 'im_text') return rimPreview(); if (e.target.id === 's_cancelHours') { const ta = $('#s_cancelText'), h = e.target.value.trim(); if (ta && /^\d+$/.test(h) && ta.value.trim() === ta.dataset.def) { ta.value = defaultCancel(h); ta.dataset.def = ta.value; } } if (e.target.id === 'codeQ') { const q = e.target.value.toLowerCase(); document.querySelectorAll('#sdForm tr[data-i]').forEach(tr => { const t = [...tr.querySelectorAll('[data-f=code],[data-f=name]')].map(x => x.value).join(' ').toLowerCase(); tr.hidden = !!q && !t.includes(q); }); } if (e.target.id === 'rm_no' && $('#rm_floor') && !$('#rm_floor').dataset.t) { const d = e.target.value.trim()[0]; $('#rm_floor').value = d && +d >= 1 ? d : ''; } if (e.target.id === 'rm_from' || e.target.id === 'rm_to') rmPreview(); if (e.target.id === 'rw_q') rwSearchDraw(e.target.value); if (e.target.id === 'p_pts') rwPostVal(); if (ED && ['r_last', 'r_first', 'r_guestId', 'r_phone'].includes(e.target.id)) rwRowUpdate(); if (e.target.id === 'g_cutoff' && $('#g_cm_fixed')) $('#g_cm_fixed').checked = true; if (e.target.id === 'g_cutoffDays' && $('#g_cm_roll')) $('#g_cm_roll').checked = true; if (e.target.id === 'imp_txt' && $('#imp_out')) $('#imp_out').innerHTML = ''; if (e.target.id === 'scanTxt' && !scanState.manual) { clearTimeout(scanState.t); scanState.t = setTimeout(scanRead, 400); } if (['r_last', 'r_first', 'r_guestId', 'r_dob'].includes(e.target.id)) dnrBanUpdate(); if (e.target.closest && e.target.closest('.rform')) readOpts(); if (e.target.id === 'q') { view.q = e.target.value; render(); } if (e.target.id === 'repSearch') { view.repQ = e.target.value; repFilter(); } });
 document.addEventListener('focusout', e => { if (ED && ['r_last', 'r_first', 'r_phone', 'r_guestId'].includes(e.target.id)) histLoad(); if (e.target.id === 'scanTxt' && !scanState.manual) setTimeout(() => { const t = $('#scanTxt'); if (t && !scanState.manual) t.focus(); }, 0); });   // the scanner types into this box, so keep it focused
 document.addEventListener('mousemove', () => { const h = $('header'); if (h && h.classList.contains('nohover')) h.classList.remove('nohover'); });
 const doFind = q => run(async () => { view.findQ = String(q || '').trim(); { const f = view.findQ ? await api('/find?q=' + encodeURIComponent(view.findQ)) : { list: [], profiles: [] }; view.found = f.list; view.foundProfiles = f.profiles || []; } view.name = 'find'; render(); });
