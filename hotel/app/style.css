@@ -843,3 +843,164 @@ body.phone .asfab{display:none!important}
 #print .cnf-r{margin:0 auto 12px;border-collapse:collapse}#print .cnf-r th{background:none;text-decoration:underline;border:0;padding:2px 22px;font-weight:700;text-align:center}#print .cnf-r td{border:0;text-align:center;padding:2px 22px}
 #print .cnf-sin{margin-top:18px}
 #r_cardEdit[hidden],#gsPanel[hidden],.wzf[hidden]{display:none}
+
+/* =====================================================================================================
+   Clean page look (Dec 2026). ONLY the three page windows: Reservation Information, Guest Folio and the
+   New Reservation / Walk-In steps (everything inside <div class="mbox page">). One calm white page, thin type,
+   small flat controls. Small pop-ups (.mbox.sm, ask boxes, check-out window), Home and the lists are not touched.
+   Every rule starts with  #modal .mbox.page  so it beats the iOS look above; the iOS block stays as it is.
+   RULE for new fields on these windows: text boxes and drop-downs 28px high (34px on a phone), 13.5px text,
+   labels 13px grey ending with a colon, one row about 26px, checkboxes are the browser's own small box (never a switch),
+   buttons small flat UPPERCASE (blue = main action, white = other). Do not add boxes, cards or toggles here.
+   ===================================================================================================== */
+#modal .mback:has(> .mbox.page){background:#fff;-webkit-backdrop-filter:none;backdrop-filter:none;padding:0;align-items:stretch;justify-content:center;overflow:auto}
+#modal .mbox.page{width:min(1240px,100%);min-height:100vh;min-height:100dvh;max-height:none;margin:0 auto;padding:0;border-radius:0;box-shadow:none;animation:none;background:#fff;overflow:visible;position:static;font-size:13.5px;color:#1f2328}
+#modal .mbox.page::before{display:none}
+#modal .mbox.page .pg{display:flex;align-items:stretch;min-height:100vh;min-height:100dvh}
+#modal .mbox.page .pgmain{flex:1;min-width:0;background:#fff;border-radius:0;margin:0;padding:22px 28px 24px;display:flex;flex-direction:column}
+#modal .mbox.page .pside{width:250px;flex-shrink:0;background:#fff;border:0;border-left:1px solid #e3e6ea;border-radius:0;margin:0;padding:22px 20px}
+#modal .mbox.page .pside.wz{width:290px}
+/* type */
+#modal .mbox.page .mtitle,#modal .mbox.page .pgmain.wz .mtitle,#modal .mbox.page .pgmain .mtitle{display:block;font-size:28px;font-weight:300;letter-spacing:0;color:#33383f;margin:0 0 14px;line-height:1.2}
+#modal .mbox.page .pside h3,#modal .mbox.page .pside.wz h3{font-size:22px;font-weight:300;letter-spacing:0;color:#33383f;margin:0 0 10px}
+#modal .mbox.page .pgmain h3,#modal .mbox.page .wz3 h3{font-size:15px;font-weight:400;color:#33383f;margin:12px 0 6px}
+#modal .mbox.page .hint,#modal .mbox.page .empty{color:#6b7280;font-size:12.5px}
+#modal .mbox.page .empty{padding:14px}
+#modal .mbox.page a{color:#1a6fd6;text-decoration:none}#modal .mbox.page a:hover{text-decoration:underline}
+#modal .mbox.page .err{font-size:13px;font-weight:400;min-height:0;margin:8px 0 0;color:#c0392b}#modal .mbox.page .err:empty{display:none}
+#modal .mbox.page .pside dl{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;margin:0 0 20px;align-items:baseline}
+#modal .mbox.page .pside dt{font-size:13px;color:#6b7280;text-align:right}
+#modal .mbox.page .pside dd{margin:0;font-size:13.5px;font-weight:400;color:#1f2328;overflow-wrap:anywhere}
+#modal .mbox.page .pside dd.big{font-size:13.5px;font-weight:400}
+/* actions: plain links, no lines between them */
+#modal .mbox.page .alinks a{display:block;padding:0;line-height:26px;font-size:13.5px;border:0;color:#1a6fd6}
+#modal .mbox.page .alinks-more[hidden],#modal .mbox.page .alinks a[hidden]{display:none}
+#modal .mbox.page .alinks.groups .ag{padding:6px 0;border-bottom:1px solid #e3e6ea}#modal .mbox.page .alinks.groups .ag:first-child{padding-top:0}#modal .mbox.page .alinks.groups .ag:last-child{border-bottom:0}
+/* fields */
+#modal .mbox.page :is(input,select,textarea):not([type=checkbox]):not([type=radio]):not(.scancap){height:28px;min-height:28px;padding:2px 6px;border:1px solid #c5cad1;border-radius:2px;background-color:#fff;font-size:13.5px;color:#1f2328;width:100%}
+#modal .mbox.page select:not(.scancap){-webkit-appearance:menulist;appearance:auto;background-image:none;padding-right:2px}
+#modal .mbox.page textarea:not(.scancap){height:auto;min-height:56px;line-height:1.35}
+#modal .mbox.page :is(input,select,textarea):not([type=checkbox]):not([type=radio]):not(.scancap):focus{outline:0;border-color:#1a73e8;box-shadow:0 0 0 2px rgba(26,115,232,.18)}
+#modal .mbox.page :is(input,select,textarea)[disabled]{background:#f5f6f8;color:#6b7280}
+#modal .mbox.page input[type=checkbox]:not([data-f=tax]):not([data-f=days]):not(.swk input){-webkit-appearance:checkbox;appearance:auto;width:15px;height:15px;min-height:0;padding:0;margin:0;border:0;border-radius:0;background:none;position:static;transition:none;justify-self:start}
+#modal .mbox.page input[type=checkbox]:not([data-f=tax]):not([data-f=days]):not(.swk input)::after{content:none;display:none}
+#modal .mbox.page input[type=checkbox]:not([data-f=tax]):not([data-f=days]):not(.swk input):checked{background:none}
+/* buttons: small, flat, UPPERCASE */
+#modal .mbox.page .btn{background:#fff;color:#33383f;border:1px solid #c5cad1;border-radius:2px;padding:7px 14px;min-height:0;height:auto;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;box-shadow:none}
+#modal .mbox.page .btn.sm{padding:4px 10px;font-size:11.5px;min-height:0}
+#modal .mbox.page .btn.blue,#modal .mbox.page .btn.green,#modal .mbox.page .btn.teal,#modal .mbox.page .btn.slate{background:#1a73e8!important;border-color:#1a73e8;color:#fff!important}
+#modal .mbox.page .btn.red{background:#fff!important;border-color:#d93a3a;color:#c0392b!important}
+#modal .mbox.page .btn[disabled]{opacity:.4}
+#modal .mbox.page .acts{display:flex;gap:6px;flex-wrap:wrap}
+#modal .mbox.page .gtop{margin:0 0 12px}
+/* tabs */
+#modal .mbox.page .rtabs{display:flex;gap:3px;flex-wrap:wrap;border-bottom:1px solid #d5d9df;margin:0 0 16px;padding:0}
+#modal .mbox.page .rtabs button{padding:6px 14px;min-height:0;font-size:13.5px;font-weight:400;color:#1a6fd6;background:#f5f7fa;border:1px solid #d5d9df;border-bottom:0;border-radius:0;margin-bottom:-1px}
+#modal .mbox.page .rtabs button.on{background:#fff;color:#1f2328;border-bottom:1px solid #fff}
+/* rows: label right, value left, about 26px a row */
+#modal .mbox.page .r3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 24px;align-items:start}
+#modal .mbox.page .r2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 28px;align-items:start}
+#modal .mbox.page .sgrid{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:0 10px;align-items:center}
+#modal .mbox.page .sgrid.wide{grid-template-columns:128px minmax(0,640px)}
+#modal .mbox.page .sgrid>label,#modal .mbox.page .wzf>label{font-size:13px;font-weight:400;color:#6b7280;text-align:right;min-height:26px;display:flex;align-items:center;justify-content:flex-end;white-space:nowrap}
+#modal .mbox.page .sgrid>.sc{min-height:26px;display:flex;align-items:center;flex-wrap:wrap;gap:2px 8px;font-size:13.5px;color:#1f2328;min-width:0}
+#modal .mbox.page .sgrid.wide>.sc,#modal .mbox.page .sgrid.wide>input,#modal .mbox.page .sgrid.wide>textarea{margin:2px 0}
+#modal .mbox.page .sgrid>textarea{margin:3px 0}
+#modal .mbox.page .sc .sv{color:#1f2328}
+#modal .mbox.page .sc .sv[data-act]{cursor:pointer;border-bottom:1px dotted transparent}#modal .mbox.page .sc .sv[data-act]:hover{border-bottom-color:#9aa3ad}
+#modal .mbox.page .sc .sv[data-focus=r_room]{color:#1a6fd6}
+#modal .mbox.page .sc .sm{font-size:12.5px}
+#modal .mbox.page .sc.rinl{flex-wrap:nowrap}
+#modal .mbox.page .sc.rinl .se{flex:1;min-width:0}
+#modal .mbox.page .stayw:not(.edit) .se,#modal .mbox.page .stayw.edit .sv{display:none}
+#modal .mbox.page .stayw:not(.edit):not(.rate) .rse,#modal .mbox.page .stayw.edit .rsv,#modal .mbox.page .stayw.rate .rsv{display:none}
+#modal .mbox.page .stayw .rse{display:inline-flex;align-items:center;gap:8px}
+#modal .mbox.page .stayw:not(.edit):not(.rate) .rse{display:none}
+#modal .mbox.page .sc .se,#modal .mbox.page .sc .rse{min-width:0;display:inline-block}
+#modal .mbox.page .sc .rse{display:inline-flex}
+#modal .mbox.page .stayw:not(.edit):not(.rate) .sc .rse{display:none}
+#modal .mbox.page .stayw .sc .se{width:100%;max-width:230px}
+#modal .mbox.page .stayw .sc input[type=number]{max-width:90px}
+#modal .mbox.page .stayw .sc .rse input{width:90px}
+#modal .mbox.page .sc.rinl .se{max-width:none}
+#modal .mbox.page .payw:not(.edit) .se,#modal .mbox.page .payw.edit .sv,#modal .mbox.page .payw.edit .pv,#modal .mbox.page .payw:not(.edit) .pe{display:none}
+#modal .mbox.page .payw .sc .se{width:100%;max-width:230px;display:block}
+#modal .mbox.page .payw .sc.pe select,#modal .mbox.page .payw .sc.pe input{max-width:230px}
+#modal .mbox.page .rnote{font-size:12.5px;color:#6b7280;margin:6px 0 0;line-height:1.4}
+#modal .mbox.page .small{margin:12px 0 0}
+#modal .mbox.page .alsobox{margin:14px 0 0;padding:8px 12px;background:#f5f6f8;font-size:12.5px;color:#4b5563;line-height:1.7}
+#modal .mbox.page .alsobox b{display:block;font-weight:600;color:#4b5563;margin-bottom:2px}
+#modal .mbox.page .alsobox a{margin-left:8px;font-size:12.5px}
+#modal .mbox.page .wzf,#modal .mbox.page .wzf.cmp{grid-template-columns:130px minmax(0,1fr);gap:4px 10px;align-items:center}
+#modal .mbox.page .pgmain.wz .wzf{grid-template-columns:150px minmax(0,300px)}
+#modal .mbox.page .pgmain.wz .wzf>label::after{content:":"}
+#modal .mbox.page .r2 .wzf.cmp{grid-template-columns:128px minmax(0,1fr)}
+#modal .mbox.page .wzf.cmp>label{font-size:13px;font-weight:400}
+#modal .mbox.page .wzf.cmp input:not([type=checkbox]),#modal .mbox.page .wzf.cmp select{min-height:28px;padding:2px 6px}
+#modal .mbox.page .wzf.cmp input[type=checkbox]{justify-self:start}
+#modal .mbox.page .r4{display:grid;grid-template-columns:90px minmax(0,1fr);gap:4px 10px;align-items:center}
+#modal .mbox.page .r4>label{font-size:13px;color:#6b7280;text-align:right;font-weight:400}
+#modal .mbox.page .gspanel{margin:0 0 14px;padding:10px 0;border-top:1px solid #e3e6ea;border-bottom:1px solid #e3e6ea;background:none}
+#modal .mbox.page .wzgs{gap:6px}#modal .mbox.page .wzgs>label{font-size:13px;font-weight:400;color:#6b7280}
+#modal .mbox.page .gsrow{border-bottom:1px solid #eef0f3;border-radius:0;font-size:13.5px;padding:5px 4px}
+#modal .mbox.page .rdl{gap:4px 14px}#modal .mbox.page .rdl dt{color:#6b7280;font-size:13px}#modal .mbox.page .rdl dd{font-weight:400}
+/* ID photo: one tidy line, no frame */
+#modal .mbox.page .idpbox{border:0;border-radius:0;padding:0;margin:12px 0;display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}
+#modal .mbox.page .idpbox .idpt b{font-weight:400;color:#6b7280;font-size:13px}
+#modal .mbox.page .idpbox .idprow{margin:0}
+#modal .mbox.page .idpbox .hint{margin:0;flex-basis:100%;font-size:12px}
+#modal .mbox.page .idpbox .idpok{flex-basis:auto}
+/* banners: one slim line */
+#modal .mbox.page .infoban,#modal .mbox.page .rwrow{background:#eef4fd;border:0;border-radius:0;padding:5px 12px;margin:0 0 10px;font-size:13px;line-height:1.4;color:#1f3a5f}
+#modal .mbox.page .dnrban{background:#c0392b;color:#fff;font-size:13px;font-weight:600;padding:5px 12px;border-radius:0;margin:0 0 10px}
+#modal .mbox.page .rwrow{margin:10px 0}#modal .mbox.page .rwlbl{font-weight:400;color:#6b7280}
+/* Save button: bottom left of the main part, stays in view */
+#modal .mbox.page .savebar{position:sticky;bottom:0;margin-top:auto;padding:12px 0;background:#fff;border-top:1px solid #e3e6ea;z-index:2}
+#modal .mbox.page .rtp{padding-bottom:16px}
+/* steps (New Reservation / Walk-In) */
+#modal .mbox.page .wztrack{font-size:12.5px;color:#6b7280;gap:4px 16px;margin:0 0 14px;padding-bottom:8px;border-bottom:1px solid #e3e6ea}
+#modal .mbox.page .wztrack b{font-weight:400;color:#33383f}#modal .mbox.page .wztrack span.on{color:#1a6fd6;font-weight:600}
+#modal .mbox.page .wzbtn{margin-top:14px;min-width:0;align-self:flex-start}
+#modal .mbox.page .wz3{gap:28px}
+#modal .mbox.page .wzb b{font-size:14px;font-weight:400}
+#modal .mbox.page .wzn{width:20px;height:20px;font-size:11.5px;background:#8a94a3}
+#modal .mbox.page .wzrp{font-size:13.5px}
+#modal .mbox.page .wzt tr.hi td{background:#eef4fd}
+/* folio and other tables inside the page windows */
+#modal .mbox.page table:not(.rt):not(.tape){background:#fff;border-collapse:collapse;font-size:13.5px}
+#modal .mbox.page table:not(.rt):not(.tape) th{background:none;color:#6b7280;font-size:13px;font-weight:400;text-align:left;padding:4px 8px;border-bottom:1px dashed #b8bec6}
+#modal .mbox.page table:not(.rt):not(.tape) td{padding:3px 8px;height:auto;border-bottom:0}
+#modal .mbox.page table:not(.rt):not(.tape) th.num,#modal .mbox.page table:not(.rt):not(.tape) td.num{text-align:right}
+#modal .mbox.page .foltab .folbalrow td{border-top:1px dashed #b8bec6;padding-top:7px}
+#modal .mbox.page .wrap{border-radius:0;background:none;border:0}
+#modal .mbox.page .folwrap{max-height:none;overflow:visible}
+#modal .mbox.page .folview{text-align:center;font-size:12.5px;color:#6b7280;margin:4px 0 8px}
+#modal .mbox.page .postcard{margin:0 0 12px;padding:10px 0 12px;background:none;border:0;border-top:1px solid #e3e6ea;border-bottom:1px solid #e3e6ea;border-radius:0;box-shadow:none}
+#modal .mbox.page .postcard>b{font-weight:400;font-size:15px;color:#33383f}
+#modal .mbox.page .postcard .grid{gap:6px 12px}
+#modal .mbox.page .postcard .grid label{font-size:13px;font-weight:400;color:#6b7280;gap:2px}
+#modal .mbox.page .postcard .mfoot{position:static;justify-content:flex-start;margin-top:10px;padding:0;gap:6px}
+#modal .mbox.page .postcard .mfoot .btn{min-width:0;flex:0 0 auto}
+@media (max-width:900px){
+  #modal .mbox.page .r3,#modal .mbox.page .r2,#modal .mbox.page .wz3{grid-template-columns:1fr}
+}
+@media (max-width:860px){
+  #modal .mbox.page,#modal .mbox.page .pg{min-height:0}
+  #modal .mbox.page .pg{flex-direction:column}
+  #modal .mbox.page .pgmain{padding:16px 16px 12px;display:block}
+  #modal .mbox.page .pside,#modal .mbox.page .pside.wz{width:auto;border-left:0;border-top:1px solid #e3e6ea;padding:16px}
+  #modal .mbox.page .mtitle,#modal .mbox.page .pgmain.wz .mtitle,#modal .mbox.page .pgmain .mtitle{font-size:22px}
+  #modal .mbox.page :is(input,select,textarea):not([type=checkbox]):not([type=radio]):not(.scancap){height:34px;min-height:34px;font-size:14px}
+  #modal .mbox.page .sgrid,#modal .mbox.page .sgrid.wide,#modal .mbox.page .wzf,#modal .mbox.page .wzf.cmp,#modal .mbox.page .pgmain.wz .wzf,#modal .mbox.page .r2 .wzf.cmp,#modal .mbox.page .r4{grid-template-columns:40% minmax(0,1fr);gap:0 8px}
+  #modal .mbox.page .sgrid>label,#modal .mbox.page .wzf>label{min-height:34px;white-space:normal;line-height:1.2}
+  #modal .mbox.page .sgrid>.sc{min-height:34px}
+  #modal .mbox.page .wzf>*{margin:2px 0}
+  #modal .mbox.page .stayw .sc .se,#modal .mbox.page .payw .sc .se{max-width:none}
+  #modal .mbox.page .alinks a{line-height:30px}
+  #modal .mbox.page .savebar{position:static;margin-top:8px}
+  #modal .mbox.page .btn{padding:9px 14px}
+  #modal .mbox.page .rtabs button{padding:8px 12px}
+  #modal .mbox.page .foltab{display:block;overflow-x:auto}
+  #modal .mbox.page .foltab td,#modal .mbox.page .foltab th{padding-left:5px;padding-right:5px}
+  #modal .mbox.page .wrap{overflow-x:auto}
+}
