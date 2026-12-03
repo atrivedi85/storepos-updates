@@ -35,10 +35,11 @@ export class Hotel extends DurableObject {
       if (!hotel || !hotel.id) return out(400, { error: 'Not found.' });
       this.core = this.core || new HotelCore(this.ctx.storage.sql); this.core.origin = u.origin; this.core.hotelSlug = hotel.slug || this.core.hotelSlug;
       if (kind === 'cron') {
-        await dnrPrepare(this.core, this.dirCall(u), hotel, { path: '/cron' });   // a hotel nobody opens still moves its old Do Not Rent entries into the shared list
+        // Each step on its own: a calendar link or the shared Do Not Rent list that fails must never stop the hotel's timed rules (the automatic night audit above all).
+        try { await dnrPrepare(this.core, this.dirCall(u), hotel, { path: '/cron' }); } catch (e) { /* the next run tries again */ }   // a hotel nobody opens still moves its old Do Not Rent entries into the shared list
         if (!this.core.kv('config', null)) return out(200, { skipped: true });
-        this.core.hotelTz = hotel.tz || 'America/New_York'; const r = await syncAllFeeds(this.core, this.core.cfg(), (a, b) => fetch(a, b));
-        const t = this.core.cronTick(hotel); if (t.mails.length) await this.sendMails(u, hotel.id, t.mails);   // the hotel's own timed rules (release at 6 pm, automatic night audit, reminders, data clean-up)
+        this.core.hotelTz = hotel.tz || 'America/New_York'; let r = []; try { r = await syncAllFeeds(this.core, this.core.cfg(), (a, b) => fetch(a, b)); } catch (e) { /* calendar links are not allowed to stop the timer */ }
+        const t = this.core.cronTick(hotel); if (t.mails.length) { try { await this.sendMails(u, hotel.id, t.mails); } catch (e) { /* mail trouble is not an audit problem */ } }   // the hotel's own timed rules (release at 6 pm, automatic night audit, reminders, data clean-up)
         return out(200, { feeds: r.length, jobs: t.done });
       }
       await dnrPrepare(this.core, this.dirCall(u), hotel, { path: '/op', body: { op: 'resSave' } });   // the booking page must not book a guest who is on the shared Do Not Rent list

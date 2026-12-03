@@ -212,15 +212,31 @@ function releaseJob(core, c, ms) {
   }
   if (n) core.log('timer', 'released ' + n + ' reservations that were not guaranteed'); return n;
 }
+// The automatic night audit (ON unless the hotel turned it off). It does nothing when staff already ran the audit: it only runs when the business date is
+// behind the hotel's own date and the set time has come. One audit per timer run, so a hotel 1 or 2 days behind catches up by itself in the next runs.
+// More than AUTO_MAX_BEHIND days behind it does NOT run (that would post many nights at once): it tells the bell (and the audit e-mail) once a day instead.
+export const AUTO_MAX_BEHIND = 2;
 function auditJob(core, c, ms, mails) {
   const A = R(c).audit; if (!A.auto) return 0; const t = localParts(core.hotelTz, ms), when = RU.addMin(A.autoTime, A.autoWait), early = A.autoTime < '12:00';
-  const due = early ? (t.date > c.bdate && t.time >= when) || t.date > addDays(c.bdate, 1) : (t.date === c.bdate && t.time >= when) || t.date > c.bdate; if (!due) return 0;
+  const due = early ? t.date > c.bdate && t.time >= when : (t.date === c.bdate && t.time >= when) || t.date > c.bdate; if (!due) return 0;
+  const behind = nightsBetween(c.bdate, t.date);
+  if (behind > AUTO_MAX_BEHIND) {
+    if (core.kv('auditBehind', '') !== t.date) {
+      core.setKv('auditBehind', t.date); const text = "The hotel's date is " + behind + ' days behind, so the automatic night audit is waiting. Run the night audit, or ask the owner to fix the date.';
+      core.note('alerts', 'Night audit', '', text);
+      if (A.alertEmail) mails.push(sendTo(c, A.alertEmail, 'Night audit is waiting \u00b7 ' + c.name, text + '\n\nThe business date is ' + c.bdate + ' and the date at the hotel is ' + t.date + '.\n'));
+    }
+    return 0;
+  }
   const blockers = auditBlockers(core, c);
   if (blockers.length && A.onBlock === 'hold') {
     const held = core.kv('auditHeld', null); if (!held || held.bdate !== c.bdate) { core.setKv('auditHeld', { bdate: c.bdate, at: now(), blockers }); core.note('alerts', 'Night audit', '', 'The automatic night audit for ' + c.bdate + ' did not run: ' + blockers.length + ' problem' + (blockers.length > 1 ? 's' : '') + ' to fix first.'); if (A.alertEmail) mails.push(sendTo(c, A.alertEmail, 'Night audit not run for ' + c.bdate + ' · ' + c.name, 'The automatic night audit did not run because:\n\n' + blockers.map(b => '- ' + b.label + ': ' + b.items.join(', ')).join('\n') + '\n\nSolve these and run the night audit by hand (Run > Night Audit).\n')); }
     return 0;
   }
-  core.nightAudit({ username: 'automatic audit', role: 'owner', internal: true }, c, { override: blockers.length ? { by: 'automatic audit', why: 'Ran by itself with problems: ' + blockers.map(b => b.label).join('; ') } : null, auto: true }); core.setKv('auditHeld', null); return 1;
+  const d = c.bdate;
+  core.nightAudit({ username: 'automatic audit', role: 'owner', internal: true }, c, { override: blockers.length ? { by: 'automatic audit', why: 'Ran by itself with problems: ' + blockers.map(b => b.label).join('; ') } : null, auto: true }); core.setKv('auditHeld', null);
+  const saved = !!core.one('SELECT 1 x FROM auditpack WHERE bdate=?', d);
+  core.note('alerts', 'Night audit', 'auditpack:' + d, 'Night audit for ' + d + ' ran automatically at ' + t12(t.time) + '. ' + (saved ? 'Paperwork saved.' : 'The paperwork could not be saved. Ask the owner.')); return 1;
 }
 function holdJob(core, c, ms, mails) {
   const m = R(c).stay.holdPendingMin; if (!m) return 0; let n = 0;
@@ -276,8 +292,16 @@ function dirtyJob(core, c, ms) {
 }
 const JOBS = [['release', releaseJob], ['dirty', dirtyJob], ['audit', auditJob], ['requests', holdJob], ['reminders', remindJob], ['welcome', preJob], ['privacy', retentionJob], ['pictures', cleanPicsJob], ['nightlyCopy', nightlyJob]];
 // Called by the hotel's 15-minute timer after the calendar links are read. ms = now (tests pass a pretend time). Returns { mails, done }.
+// Hotels that never chose are switched to the new default (automatic audit ON) once. A hotel that saved its own choice (it is in the change history) keeps it.
+export function migrateAutoAudit(core) {
+  if (core.kv('autoAuditOn', null)) return; const c = core.kv('config', null); if (!c) return; const A = c.rules && c.rules.audit;
+  if (A && A.auto === false && !core.rows('SELECT 1 x FROM setlog WHERE area=? AND key=? LIMIT 1', 'Night Audit Rules', 'Run the night audit automatically').length) {
+    A.auto = true; core.setKv('config', c); RU.setLog(core, { username: 'system', role: 'system' }, 'Night Audit Rules', 'Run the night audit automatically', 'Off', 'On');
+  }
+  core.setKv('autoAuditOn', { at: now() });
+}
 export function cronTick(core, hotel, ms) {
-  ms = ms || core.clock(); core.hotelTz = (hotel && hotel.tz) || core.hotelTz || 'America/New_York'; const mails = [], done = []; if (!core.kv('config', null)) return { mails, done };
+  ms = ms || core.clock(); try { migrateAutoAudit(core); } catch (e) { /* the next run tries again */ } core.hotelTz = (hotel && hotel.tz) || core.hotelTz || 'America/New_York'; const mails = [], done = []; if (!core.kv('config', null)) return { mails, done };
   for (const [name, fn] of JOBS) { try { const n = fn(core, core.cfg(), ms, mails); if (n) done.push(name + ':' + n); } catch (e) { core.log('timer', name + ' failed: ' + String(e && e.message || e).slice(0, 150)); } }
   return { mails, done };
 }

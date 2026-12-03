@@ -20,6 +20,7 @@ import * as LR from './hotel-learn.js';
 import * as DNR from './hotel-dnr.js';
 import * as CARD from './hotel-card.js';
 import * as NF from './hotel-notify.js';
+import * as AH from './hotel-audithist.js';
 
 const now = () => Date.now();
 const sha = s => nc.createHash('sha256').update(s).digest('hex');
@@ -764,6 +765,7 @@ export class HotelCore {
     }
     if (req.hotel && req.hotel.id) { this.hotelId = req.hotel.id; this.hotelName = clip(req.hotel.name, 80) || this.hotelName || ''; }
     this.hotelTz = (req.hotel && req.hotel.tz) || this.hotelTz || 'America/New_York'; this.hotelSlug = (req.hotel && req.hotel.slug) || this.hotelSlug || ''; if (req.origin) this.origin = req.origin;
+    try { RW.migrateAutoAudit(this); } catch (e) { /* the timer tries again */ }   // once: the automatic night audit is ON for hotels that never chose
     const c = this.cfg(), boss = ['owner', 'manager'].includes(me.role), mgr = () => { if (!boss) throw err(403, 'Only the owner or a manager can do that.'); };
     const isHk = HK_ROLES.includes(me.role), desk = () => { if (isHk) throw err(403, 'Housekeeping logins can only use the housekeeping screen.'); };
     const aud = () => { if (!(boss || me.role === 'night')) throw err(403, 'Only the owner, a manager or the night auditor can do that.'); };
@@ -833,6 +835,7 @@ export class HotelCore {
         this.sql.exec("UPDATE work_orders SET status='done', done_at=?, done_by=? WHERE id=?", this.clock(), clip(me.name || me.username, 60), w.id); this.log(me.username, 'work order done ' + w.room); return ok({ backInOrder: back });
       }
     }
+    if (AH.isOp(b.op)) return AH.op(this, b.op, a, me, c);   // Night Audit History and the folios of one night (hotel-audithist.js): the role is checked there
     if (NF.isOp(b.op)) return NF.op(this, b.op, a, me);   // the bell and the activity log (hotel-notify.js): each action checks the role itself; housekeeping may only say it signed out
     desk();
     switch (b.op) {
