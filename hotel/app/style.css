@@ -760,3 +760,31 @@ body.phone .asfab{display:none!important}
 .aiweak input{background:#fff4b8;border-color:#d9a400}.aichk{background:#ffd84d;color:#5a4300;font-size:11px;font-weight:700;padding:1px 6px;border-radius:8px;margin-left:4px;white-space:nowrap}
 .asrate{margin-top:8px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}.asrate .aswant{width:100%;max-width:340px}.asrate .btn.sm{min-height:36px}
 .alwin{margin:8px 0}.alask td,.alid td{vertical-align:top}.alwarn{background:#fff4b8}.alid th.n,.alid td.n{text-align:center}
+
+/* ---------- the notification bell (notify.js) ---------- */
+.nfbell{position:relative;background:none;border:0;color:#fff;font-size:20px;cursor:pointer;min-width:44px;min-height:40px;align-self:center;display:inline-flex;align-items:center;justify-content:center}
+.nfbell:hover{background:rgba(255,255,255,.12);border-radius:8px}
+.nfbadge{background:#d32f2f;color:#fff;border-radius:10px;font-size:11px;font-weight:800;line-height:1;padding:3px 5px;min-width:18px;text-align:center}
+.nfbell .nfbadge{position:absolute;top:2px;right:2px}
+.nfbadge.sm{margin-left:6px;font-size:10px;padding:2px 5px}
+#modal .mback.nfback{background:transparent;-webkit-backdrop-filter:none;backdrop-filter:none;justify-content:flex-end;align-items:flex-start;padding:48px 12px 0}
+.nfpanel{background:#fff;color:#1a2433;width:min(420px,100%);max-height:80vh;display:flex;flex-direction:column;border-radius:12px;box-shadow:0 10px 40px rgba(0,0,0,.35);overflow:hidden}
+.nftabs{display:flex;border-bottom:1px solid #d5ddea;background:#f3f6fb}
+.nftab{flex:1;background:none;border:0;padding:11px 4px;font-weight:700;font-size:14px;color:#44546a;cursor:pointer;border-bottom:3px solid transparent;display:flex;align-items:center;justify-content:center}
+.nftab.on{color:#0b4fb3;border-bottom-color:#0b4fb3;background:#fff}
+.nflist{overflow:auto;flex:1;min-height:80px}
+.nfcard{padding:10px 14px;border-bottom:1px solid #eef1f6;cursor:pointer}
+.nfcard:hover,.nfcard:focus{background:#f3f6fb;outline:0}
+.nfcard.new{background:#eef5ff;border-left:4px solid #0b4fb3}
+.nftx{font-size:14px;line-height:1.35;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.nfdt{font-size:12px;color:#7a8799;margin-top:2px}
+.nfempty{padding:26px 14px;text-align:center;color:#7a8799}
+.nffoot{padding:8px;text-align:center;border-top:1px solid #d5ddea}
+.nflist.full .nfcard .nftx{display:block;-webkit-line-clamp:unset}
+.nffil{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin:6px 0 12px}.nffil label{display:flex;flex-direction:column;font-size:12px;font-weight:700;gap:2px}.nffil input,.nffil select{min-height:36px}.nffil .nfq{flex:1 1 180px}
+.nfpage .nflist.full{border:1px solid #d5ddea;border-radius:8px}
+@media (max-width:600px){
+  #modal .mback.nfback{padding:0;align-items:flex-start}
+  .nfpanel{width:100%;max-height:85vh;border-radius:0 0 12px 12px}
+  .phhead .nfbell{min-height:44px}
+}

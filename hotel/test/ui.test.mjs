@@ -649,6 +649,22 @@ await step('the owner opens Setup > AI: what staff asked (the joke question, num
   await o.click('[data-al=win][data-w="90"]'); await o.waitForSelector('#alBox .alid'); if (process.env.ALSHOT) { await o.screenshot({ path: process.env.ALSHOT, fullPage: true }); }
   if (await p.locator('[data-nav=setup]').count()) throw new Error('a desk login should not see Hotel Configuration'); await o.close();
 });
+await step('the bell: owner sees 4 tabs, Esc and a click outside close it, See all pages, Activity page filters and downloads a CSV; the desk login has 2 tabs; sign out is in the log book', async () => {
+  const o = await b.newPage({ viewport: { width: 1400, height: 900 } }); o.on('pageerror', e => errs.push('BELL ' + e.message)); o.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
+  await o.goto(base); await o.fill('#lu', 'olive@demo.com'); await o.fill('#lp', 'ownerpassword4'); await o.click('button[type=submit]'); await o.waitForSelector('.tiles'); await o.waitForSelector('.nfbell');
+  await o.click('.nfbell'); await o.waitForSelector('#nfwin .nftab'); if (await o.locator('#nfwin .nftab').count() !== 4) throw new Error('owner should see 4 tabs');
+  await o.press('body', 'Escape'); await o.waitForFunction(() => !document.querySelector('#nfwin'));
+  await o.click('.nfbell'); await o.waitForSelector('#nfwin .nftab'); await o.mouse.click(20, 500); await o.waitForFunction(() => !document.querySelector('#nfwin'));
+  await o.click('.nfbell'); await o.click('#nfwin [data-tab=activity]'); await o.waitForSelector('#nfwin .nfcard:has-text("Signed in")'); await o.click('#nfwin [data-nf=all]');
+  await o.waitForSelector('.nfpage table.nftbl tr td'); if (!/Signed in/.test(await o.textContent('.nfpage table'))) throw new Error('no sign in in the log book');
+  await o.selectOption('#nf_type', 'signins'); await o.click('[data-nf=filter]'); await o.waitForSelector('.nfpage table.nftbl tr td');
+  const dl = o.waitForEvent('download'); await o.click('[data-nf=csv]'); const f = await dl; if (!/^activity-.*\.csv$/.test(f.suggestedFilename())) throw new Error('csv name ' + f.suggestedFilename());
+  await o.press('body', 'Escape'); await o.click('.nfbell'); await o.click('#nfwin [data-tab=changes]'); await o.waitForSelector('#nfwin .nflist'); await o.press('body', 'Escape');
+  if (await p.locator('.nfbell').count()) { await p.click('.nfbell'); await p.waitForSelector('#nfwin .nftab'); if (await p.locator('#nfwin .nftab').count() !== 2) throw new Error('desk should see 2 tabs'); await p.press('body', 'Escape'); }
+  await go(o, '[data-act=logout]'); await o.waitForSelector('#lf'); await o.fill('#lu', 'olive@demo.com'); await o.fill('#lp', 'ownerpassword4'); await o.click('button[type=submit]'); await o.waitForSelector('.nfbell');
+  await o.click('.nfbell'); await o.click('#nfwin [data-tab=activity]'); await o.click('#nfwin [data-nf=all]'); await o.fill('#nf_q', 'Signed out'); await o.click('[data-nf=filter]'); await o.waitForSelector('.nfpage td:has-text("Signed out")');
+  await o.close();
+});
 await step('Computer camera (Chrome fake webcam): AI Check-in and the ID photo box both offer "Use this computer\'s camera", Take photo / Retake / Use this photo give a picture, the camera is switched off after; Ask Hotel Desk is in the Run menu and on Home', async () => {
   const WCSHOT = process.env.WCSHOT || '', ASKHOME = process.env.ASKHOMESHOT || '';
   await go(p, '[data-nav=home]'); await p.waitForSelector('#asHomeBtn'); if (ASKHOME) { await p.waitForTimeout(300); await p.screenshot({ path: ASKHOME }); }
