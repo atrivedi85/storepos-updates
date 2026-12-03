@@ -82,6 +82,12 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 
 ## Log (newest first)
 
+### 2026-12-02 (Claude) Hotel Desk Android sent to Google Play closed testing (Alpha) — IN REVIEW
+- Bundle 1.0.0 (version code 4) on the Alpha track, 178 countries, testers = "Friends and family" list, feedback atrivedi2508@gmail.com. Advertising ID declared "No". Owner clicked Send for review.
+- Only warning: no deobfuscation file (harmless). Temporary bundle removed from branch iptv-test-apk.
+- PC webcam check-in confirmed working in real Chrome (the Claude app's browser panel blocks cameras by design — not a bug).
+- NOT finished: 12 testers x 14 days before production; iOS TestFlight (needs Mac + Apple secrets).
+
 ### 2026-12-02 (Claude) Hotel Configuration on a PC: CSS columns (groups flow with no gaps) and tighter rows so it fits one screen — RELEASED (CSS only)
 
 ### 2026-12-02 (Claude) Hotel Desk: on a PC the main ID photo button opens the computer camera (file-picker button hidden there; 'or choose a picture' stays); webcam check uses any-pointer:fine — RELEASED (ui 76)
