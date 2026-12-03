@@ -29,6 +29,14 @@ def ensure_dirs():
         os.makedirs(d, exist_ok=True)
 
 
+def safe_print(text=""):
+    """print() that never crashes on an old Windows console that can not show an arrow or an accent."""
+    try:
+        print(text, flush=True)
+    except UnicodeEncodeError:
+        print(str(text).encode("ascii", "replace").decode("ascii"), flush=True)
+
+
 def say(msg="", quiet=False):
     """Print a plain-English line and keep it in train.log (never any private data: only counts and names of steps)."""
     line = time.strftime("%Y-%m-%d %H:%M:%S ") + str(msg)
@@ -38,7 +46,7 @@ def say(msg="", quiet=False):
     except OSError:
         pass
     if not quiet:
-        print(msg, flush=True)
+        safe_print(msg)
 
 
 def rng(salt=""):

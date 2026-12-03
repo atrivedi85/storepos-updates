@@ -3,7 +3,7 @@
 
   A. Bookkeeping    -> trivedi-ledger     (from unsloth/Qwen2.5-7B-Instruct-bnb-4bit)
   B. Ask Hotel Desk -> trivedi-hotel-ask  (from unsloth/Qwen2.5-7B-Instruct-bnb-4bit)
-  C. Reading IDs    -> trivedi-idread     (from unsloth/Qwen2.5-VL-3B-Instruct-bnb-4bit; --vision-size 7b to try the 7B one)
+  C. Reading IDs    -> trivedi-idread     (Qwen2.5-VL 7B on a card with 14 GB or more, else 3B; --vision-size to choose)
 
 The new model is NOT switched on here. evaluate.py compares it with the model in use and only switches when it is clearly better.
 
@@ -168,13 +168,23 @@ def train_text(skill, root, out_root, args):
     return merged, {"steps": getattr(stats, "global_step", 0), "loss": round(float(getattr(stats, "training_loss", 0.0)), 4)}
 
 
+def vision_size(choice):
+    if choice != "auto":
+        return choice
+    try:
+        import torch
+        return "7b" if torch.cuda.get_device_properties(0).total_memory >= 14 * 2 ** 30 else "3b"
+    except Exception:
+        return "3b"
+
+
 def train_vision(skill, root, out_root, args):
     from unsloth import FastVisionModel
     from unsloth.trainer import UnslothVisionDataCollator
     from trl import SFTTrainer
     from PIL import Image
     rows = load_split(root, skill)
-    model, tok = FastVisionModel.from_pretrained(VISION_BASE[args.vision_size], load_in_4bit=True, use_gradient_checkpointing="unsloth")
+    model, tok = FastVisionModel.from_pretrained(VISION_BASE[vision_size(args.vision_size)], load_in_4bit=True, use_gradient_checkpointing="unsloth")
     model = FastVisionModel.get_peft_model(model, finetune_vision_layers=True, finetune_language_layers=True, finetune_attention_modules=True, finetune_mlp_modules=True, r=16, lora_alpha=16, lora_dropout=0, bias="none", random_state=3407)
 
     def convert(r):
@@ -246,7 +256,7 @@ def main(argv=None):
     ap.add_argument("--max-steps", type=int, default=0, help="stop after this many steps (0 = a full pass)")
     ap.add_argument("--epochs", type=float, default=1.0)
     ap.add_argument("--max-seq", type=int, default=4096, help="longest example in tokens (4096 fits an 8 GB card)")
-    ap.add_argument("--vision-size", choices=["3b", "7b"], default="3b")
+    ap.add_argument("--vision-size", choices=["auto", "3b", "7b"], default="auto", help="auto: 7b on a card with 14 GB or more, else 3b")
     ap.add_argument("--export", choices=["auto", "ollama", "llamacpp", "none"], default="auto", help="how the new model reaches Ollama")
     ap.add_argument("--keep-merged", action="store_true", help="keep the big merged folder after making the Ollama model")
     a = ap.parse_args(argv)
@@ -271,7 +281,8 @@ def main(argv=None):
                 say(f"{common.SKILL_INFO[s]['name']}: training stopped: {common.plain_error(e)}")
                 res.append({"skill": s, "ok": False, "error": common.plain_error(e)})
     finally:
-        common.clear_training_lock()
+        if not os.environ.get("AITRAIN_KEEP_LOCK"):      # run_all.py keeps the lock until the exam is over
+            common.clear_training_lock()
     return 0 if any(r.get("ok") for r in res) else 1
 
 
