@@ -270,6 +270,7 @@ export function savePage(core, c, me, pageId, patch) {
 }
 const shown = v => Array.isArray(v) ? JSON.stringify(v) : typeof v === 'boolean' ? (v ? 'On' : 'Off') : v;
 /* Compares the Setup config before and after Save and writes a history line for each changed piece (rates, taxes, codes, policies, property...). */
+const SETUP_NAMES = { midNights: 'Short-stay price starts at a stay of (nights, 0 = not used)', cardPct: 'Card price: percent added when the guest pays by card (0 = not used)' };   // readable names in the change history
 export function logConfigDiff(core, me, before, after, area, skipKeys) {
   const skip = skipKeys || new Set(['nextConf', 'bdate', 'rules', 'selling', 'typeInfo', 'channels']), AREA = area || 'Setup', short = v => { const s = typeof v === 'string' ? v : JSON.stringify(v == null ? '' : v); return s.length > 300 ? s.slice(0, 300) + '…' : s; };
   const byCode = (a, k) => Object.fromEntries((a || []).map(x => [x[k], x]));
@@ -278,7 +279,7 @@ export function logConfigDiff(core, me, before, after, area, skipKeys) {
     if (Array.isArray(a) && Array.isArray(b) && a.every(x => x && typeof x === 'object') && b.every(x => x && typeof x === 'object')) {
       const key = ['code', 'no', 'id', 'name'].find(kk => a.concat(b).every(x => x[kk] != null)); if (key) { const A = byCode(a, key), B = byCode(b, key);
         for (const id of new Set([...Object.keys(A), ...Object.keys(B)])) if (JSON.stringify(A[id]) !== JSON.stringify(B[id])) setLog(core, me, AREA + ' ' + k, id, A[id] ? short(A[id]) : '(new)', B[id] ? short(B[id]) : '(removed)'); continue; } }
-    setLog(core, me, AREA, k, short(a), short(b));
+    setLog(core, me, AREA, SETUP_NAMES[k] || k, short(a), short(b));
   }
 }
 export function historyList(core, q) {
