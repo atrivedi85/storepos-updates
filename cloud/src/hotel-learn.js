@@ -15,12 +15,13 @@ export const FLAG_PCT = 30, FLAG_LAST = 10, FLAG_MIN_FILLED = 3, FLAG_MIN_WRONG 
 const DAY = 864e5;
 const PRIVATE_KEYS = new Set(['guest', 'company', 'name', 'phone', 'email', 'q', 'query']);   // words a person typed: only "given" is kept
 const STOP = new Set('a an the of is was were are in on at to for me my us our please show tell give get list find who what which how many much did do does we i you it this that with and or from by about any all'.split(' '));
+const SHORT = new Set('am an as at be by do go he hi if in is it me my no of ok on or so to up us we id ac tv'.split(' '));   // everyday two-letter words are never treated as a guest's name
 const KEEP_WORDS = new Set('room rooms guest guests stay stays arrive arrives arrival arrivals depart departs departure departures report night audit balance balances today yesterday tomorrow week month year revenue dirty clean ready'.split(' '));
 
 /* ---------- masking ---------- */
 function nameWords(core) {
   const t = now(); if (core._nameSet && t - core._nameSet.at < 60e3) return core._nameSet.set;
-  const set = new Set(), add = s => { for (const w of String(s || '').toLowerCase().split(/[^a-z]+/)) if (w.length >= 3 && !KEEP_WORDS.has(w) && !STOP.has(w)) set.add(w); };
+  const set = new Set(), add = s => { for (const w of String(s || '').toLowerCase().split(/[^a-z]+/)) if (w.length >= 2 && !KEEP_WORDS.has(w) && !STOP.has(w) && !(w.length === 2 && SHORT.has(w))) set.add(w); };
   try {
     for (const x of core.rows('SELECT DISTINCT name FROM res LIMIT 20000')) add(x.name);
     for (const t2 of ['profiles', 'members']) for (const x of core.rows('SELECT data FROM ' + t2 + ' LIMIT 20000')) { try { const d = JSON.parse(x.data); add(d.last); add(d.first); } catch (e) { /* skip */ } }
@@ -28,12 +29,13 @@ function nameWords(core) {
   core._nameSet = { at: t, set }; return set;
 }
 // The text that may be stored. `max` characters, digits runs of 4+ gone, e-mails gone, guest names gone.
+// A name with an apostrophe or dash ("O'Brien", "Smith-Jones") is matched whole and part by part; two-letter names ("Wu", "Li") are matched too.
 export function maskText(core, text, max = 300) {
   let s = String(text == null ? '' : text).slice(0, max);
   s = s.replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/g, '[email]');
   s = s.replace(/\(?\d[\d \t().-]{5,}\d/g, m => (m.replace(/\D/g, '').length >= 6 ? '[#]' : m));   // phone-like groups ("502-555-0101", "4111 1111 ...")
   s = s.replace(/\d{4,}/g, '[#]');
-  const names = nameWords(core); if (names.size) s = s.replace(/[A-Za-z][A-Za-z'’-]{2,}/g, w => (names.has(w.toLowerCase().replace(/['’-]/g, '')) || names.has(w.toLowerCase()) ? '[name]' : w));
+  const names = nameWords(core); if (names.size) s = s.replace(/[A-Za-z][A-Za-z'’-]+/g, w => { const lw = w.toLowerCase(); return names.has(lw) || names.has(lw.replace(/['’-]/g, '')) || lw.split(/['’-]+/).some(x => x.length >= 2 && names.has(x)) ? '[name]' : w; });
   return s;
 }
 // A simple "same question" key: lower case, numbers and names as #, filler words dropped, words sorted. "Who was in room 155?" and "room 155 who was in" meet.
