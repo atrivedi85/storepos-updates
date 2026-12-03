@@ -51,13 +51,13 @@ function regPrintHtml(r, sig) {
     <div class="reg-g">${p2('Arrival: ' + mdy(r.arrive), 'Account: <b>' + esc(r.conf) + '</b>')}${p2('Departure: ' + mdy(r.depart), 'Adults: ' + (r.adults || 1))}${p2('Room Type: ' + esc(tp ? tp.name : r.type), 'Children: ' + (r.children || 0))}</div>
     ${r.suppressRate ? '' : `<p>Your rate(s) are as follows</p><table class="reg-r"><tr><th>From</th><th>To</th><th class="num">Rate</th></tr>${rates.map(x => `<tr><td>${mdy(x.from)}</td><td>${mdy(x.to)}</td><td class="num">${money(x.v)}</td></tr>`).join('')}</table>${rates.length > 1 ? '<p class="tiny">*Additional rate changes apply</p>' : ''}`}
     <p>Rate is based on length of stay. Additional charges may apply for early departure.</p><p>Rate Acceptance: ______________</p>
-    <p>GTD/Payment: ${esc(pay)}</p><p>Address: ${pfLines([r.addr1, r.addr2, [r.city, [r.state, r.zip].filter(Boolean).join(' ')].filter(Boolean).join(', ')])}</p><p>Company: ${esc(r.company || '')}</p>
+    <p>GTD/Payment: ${esc(pay)}</p><p>Address: ${pfLines([r.addr1, r.addr2, [r.city, [r.state, r.zip].filter(Boolean).join(' ')].filter(Boolean).join(', ')])}</p><p>Company: ${esc(r.company || '')}</p>${r.vehicle ? `<p>Vehicle: ${esc(r.vehicle)}</p>` : ''}
     <p class="reg-id">ID #: ${esc(r.guestId || '')}<br>ID Expiry Date: ${esc(expiry)}<br>ID Country: ${esc(hasId ? r.country || '' : '')}<br>License No.#: ${esc(dl ? r.guestId || '' : '')}<br>State: ${esc(dl ? r.state || '' : '')}</p>
     <p>Remark: ${esc(r.requests || '')}</p></div>
     <div class="reg-r2">${pfLogo()}<table class="fol-kv">${kv('Your Room Number is:', esc(r.room || ''))}${kv('Our telephone number is:', esc(c.phone || c.resPhone || ''))}${c.fax ? kv('Our fax number is:', esc(c.fax)) : ''}${kv('Check Out Time:', esc(t12(c.checkoutTime)))}${kv('Our mailing address is:', pfLines([c.address, cityLineC(c)]))}${kv('Our email address is:', esc(pfEmail()))}</table>
     <p class="reg-call">For reservations at this hotel please call ${esc(c.resPhone || c.phone || '')}.</p></div></div>
     <div class="reg-pol">${pfPolicies()}</div><div class="reg-note"><p class="reg-nh"><b>Notice:</b></p>${notice}</div>
-    <div class="reg-sigs"><div><div class="reg-sl">Guest Signature</div>${box(sigImg)}<div class="tiny">By Signing above, I agree to these terms and conditions.</div></div><div><div class="reg-sl">Desk Clerk Signature</div>${box('')}</div></div>
+    <div class="reg-sigs"><div><div class="reg-sl">Guest Signature</div>${box(sigImg)}<div class="tiny">By Signing above, I agree to these terms and conditions.${sig ? ' (signed online' + (r.pc && r.pc.sigAt ? ' on ' + new Date(r.pc.sigAt).toLocaleDateString('en-US') : '') + ')' : ''}</div></div><div><div class="reg-sl">Desk Clerk Signature</div>${box('')}</div></div>
     <div class="reg-foot"><span>Printed On: ${pfNow()}</span><span>Checked In By : ${esc(r.ciBy || r.createdBy || '')}</span></div></div>`;
 }
 async function printReg(r, sig) { const br = S.brand || {}; $('#print').innerHTML = regPrintHtml(r, sig); await pfWaitImages(); window.print(); }
