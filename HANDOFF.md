@@ -82,6 +82,8 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 
 ## Log (newest first)
 
+### 2026-12-02 (Claude) Hotel Desk: on a PC the main ID photo button opens the computer camera (file-picker button hidden there; 'or choose a picture' stays); webcam check uses any-pointer:fine — RELEASED (ui 76)
+
 ### 2026-12-02 (Claude) Website /download: Hotel Desk Android app card (APK from /hotel/app) + Card Helper link — RELEASED. AI PC trivediai got the new ledger-desk-ai.js (ID hints), restarted fine; NAS setup folder copy updated too.
 
 ### 2026-12-02 (Claude) Hotel Desk: card payments on the PAX A35. NOT released (branch `hotel-pax`, not merged to main, not deployed, never tried on a real terminal)

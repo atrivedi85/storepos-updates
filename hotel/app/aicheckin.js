@@ -26,7 +26,7 @@ const idBadge = r => r && r.aiId && aiOn() ? ' <span class="badge s idb" title="
 const idpBox = r => {
   if (!aiOn() || !r || (r.id && ['cancelled', 'noshow'].includes(r.status))) return '';
   const pend = !r.id && ED && ED.idPending, has = !!(r.id && r.aiId), canDel = !!(S.me.master || ['owner', 'manager'].includes(S.me.role));
-  const pick = (t, first) => `${wcBtn('idp', 'sm')}<label class="btn sm idpbtn">${t}<input id="idpFile" type="file" accept="image/*" capture="environment" hidden></label><label class="aigal">or choose a picture<input id="idpFile2" type="file" accept="image/*" hidden></label>`;
+  const pick = (t, first) => `${wcBtn('idp', 'sm')}<label class="btn sm idpbtn" ${wcOk() ? 'hidden' : ''}>${t}<input id="idpFile" type="file" accept="image/*" capture="environment" hidden></label><label class="aigal">or choose a picture<input id="idpFile2" type="file" accept="image/*" hidden></label>`;
   const body = has ? `<p class="hint idpok">An ID photo is on file for this stay.</p><div class="idprow"><button type="button" class="btn sm blue" data-aa="idView" data-id="${r.id}">View ID photo</button>${pick('Replace')}${canDel ? `<button type="button" class="btn sm red" data-aa="idpRemove" data-id="${r.id}">Remove</button>` : ''}</div>`
     : pend ? `<img class="aithumb" src="${ED.idPending}" alt="The ID photo you took"><p class="hint idpok">It is saved when you save the reservation.</p><div class="idprow">${pick('Replace')}<button type="button" class="btn sm" data-aa="idpDrop">Remove</button></div>`
     : `<div class="idprow">${pick('Take / add ID photo')}</div>`;
@@ -67,8 +67,8 @@ async function aiShrink(file) {
 // The phone and the Android app keep the old way (the camera input). On a computer with a camera this opens a live picture;
 // the frame goes through aiShrink() exactly like a file, so AI Check-in and the ID photo box carry on as before.
 const WC = { stream: null, shot: '', target: 'ai', seq: 0 };
-const wcOk = () => { try { return !appBridge() && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) && !!(window.matchMedia && matchMedia('(pointer:fine)').matches) && !(typeof phOn === 'function' && phOn()); } catch (e) { return false; } };
-const wcBtn = (target, cls) => wcOk() ? `<button type="button" class="btn ${cls || ''} wcbtn" data-aa="wcam" data-for="${target}">🎥 Use this computer's camera</button>` : '';
+const wcOk = () => { try { return !appBridge() && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) && !!(window.matchMedia && (matchMedia('(any-pointer:fine)').matches || matchMedia('(pointer:fine)').matches)) && !(typeof phOn === 'function' && phOn()); } catch (e) { return false; } };
+const wcBtn = (target, cls) => wcOk() ? `<button type="button" class="btn ${cls || ''} wcbtn" data-aa="wcam" data-for="${target}">📷 Take a photo with this computer's camera</button>` : '';
 const wcStop = () => { WC.seq++; const s = WC.stream; WC.stream = null; if (s) { try { s.getTracks().forEach(t => t.stop()); } catch (e) { /* already stopped */ } } const v = $('#wcVid'); if (v) { try { v.srcObject = null; } catch (e) { /* nothing */ } } };
 const wcClose = () => { wcStop(); const b = $('#wcBox'); if (b) b.remove(); };
 const wcErr = m => { const e = $('#wcErr'); if (e) e.textContent = m || ''; };
@@ -128,7 +128,7 @@ function aiOpen() {
   $('#modal').insertAdjacentHTML('beforeend', `<div class="mback" id="aiBox"><div class="mbox aibox"><div class="mtitle thin">AI Check-in</div><div class="xbody" id="aiBody">${aiStep1()}</div></div></div>`);
 }
 const aiStep1 = (msg, offline) => `<p class="hint">Take a photo of the guest's ID and say what the guest wants. The AI reads it and fills in a card for you to check. <b>Nothing is saved until you press a button.</b></p>
-  <div class="aipick">${wcBtn('ai', 'blue aishot')}<label class="btn blue aishot">📷 Take a photo of the ID<input id="aiFile" type="file" accept="image/*" capture="environment" hidden></label><label class="aigal">or choose a picture<input id="aiFile2" type="file" accept="image/*" hidden></label></div>
+  <div class="aipick">${wcBtn('ai', 'blue aishot')}<label class="btn blue aishot" ${wcOk() ? 'hidden' : ''}>📷 Take a photo of the ID<input id="aiFile" type="file" accept="image/*" capture="environment" hidden></label><label class="aigal">or choose a picture<input id="aiFile2" type="file" accept="image/*" hidden></label></div>
   <div id="aiPrev">${AIX.img ? `<img class="aithumb" src="${AIX.img}" alt="The ID photo you took">` : ''}</div>
   <label class="aitxt">What does the guest want?<textarea id="aiText" rows="2" maxlength="300" placeholder="For example: King for a week, or king suite 2 weeks 2 adults, or NQQ 3 nights">${esc(AIX.text)}</textarea></label>
   <p class="hint">On a phone, tap the microphone on the keyboard to say it instead of typing.</p>
