@@ -915,6 +915,13 @@ export class HotelCore {
         const bl = RW.auditBlockers(this, c); let ov = null;
         if (bl.length) { const g = RW.guard(this, c, me, a, 'audit', 'The night audit found problems:\n' + bl.map(b => '- ' + b.label + ': ' + b.items.slice(0, 8).join(', ') + (b.items.length > 8 ? ' and ' + (b.items.length - 8) + ' more' : '')).join('\n') + '\n\nA manager can run it anyway.', { mgr: true, reason: true, extra: { blockers: bl } }); ov = { by: g.by, why: g.why }; }
         const au = this.nightAudit(me, c, { override: ov }); this.setKv('auditHeld', null); return ok({ audit: au }); }
+      case 'bdateCatchUp': {   // owner only: a hotel whose night audit was never run moves its business date forward to a real date WITHOUT posting the skipped nights (logged)
+        if (me.role !== 'owner' && !me.master) throw err(403, 'Only the owner can move the business date.');
+        let today = ''; try { today = new Intl.DateTimeFormat('en-CA', { timeZone: this.hotelTz || 'America/New_York' }).format(new Date(this.clock ? this.clock() : now())); } catch (e) { today = new Date().toISOString().slice(0, 10); }
+        const to = String(a.to || ''); if (!isDate(to)) throw err(400, 'Pick a date.'); if (to <= c.bdate) throw err(400, 'The business date is already ' + c.bdate + '.'); if (to > today) throw err(400, 'The business date cannot be after today (' + today + ').');
+        const from = c.bdate; c.bdate = to; this.setKv('config', c); this.setKv('auditHeld', null);
+        this.log(me.username, 'moved the business date from ' + from + ' to ' + to + ' without a night audit (no charges posted for the skipped nights)'); this.note('changes', 'Business date', 'audit', 'Business date moved from ' + from + ' to ' + to + ' by ' + clip(me.username, 30) + ' (no charges posted for the skipped nights).');
+        return ok({ bdate: to }); }
       case 'configSave': {
         mgr(); const n = a.config || {}, before = JSON.parse(JSON.stringify(c));
         for (const [k, len] of [['name', 80], ['address', 200], ['phone', 40], ['checkoutTime', 10], ['checkinTime', 10], ['regText', 1500], ['gm', 60], ['city', 60], ['state', 30], ['zip', 15], ['resPhone', 40], ['fax', 40], ['taxId', 30]]) if (k in n) c[k] = clip(n[k], len);
