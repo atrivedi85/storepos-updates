@@ -7,6 +7,7 @@
 // No card data: only the fields named below leave the database, and any long run of digits in a report is blanked as a last safety net.
 import { addDays, clip, now, err, isDate } from './hotel-rules.js';
 import * as RP from './hotel-reports.js';
+import * as LR from './hotel-learn.js';
 
 const HK = ['hk', 'hks'];
 export const assistAllowed = me => !!(me && me.role && !HK.includes(me.role));
@@ -22,6 +23,10 @@ export const TOOLS = {
   day_list: { about: 'Who arrives, leaves, is in house or checked out on one day.', params: 'kind (arrivals | departures | in_house | checked_out), date' },
   balances: { about: 'Guests who owe money (a balance on the folio).', params: 'scope (in_house | all)' },
   hotel_numbers: { about: 'Rooms sold, occupancy, ADR, RevPAR and revenue for a date range. Use for "how many rooms did we sell last week and the revenue".', params: 'from, to' },
+  housekeeping: { about: 'Room cleaning status. Use for "which rooms are dirty", "rooms that are clean but not ready", "ready rooms", "rooms out of order", "who cleaned rooms yesterday".', params: 'kind (dirty | clean | ready | out_of_order | cleaned), date (only for cleaned)' },
+  dnr_search: { about: 'Search the hotel\'s Do Not Rent list by a guest name. Use for "is John Smith on the do not rent list", "who is on the do not rent list". Leave name out to list everyone (first 100).', params: 'name' },
+  weekly_due: { about: 'Weekly (long stay) guests in house whose stay ends within the next few days, so they are due to extend or leave. Use for "which weekly guests are due this week".', params: 'days (1 to 14, default 7)' },
+  revenue_by_type: { about: 'Room revenue and room nights for each room type for a date range. Use for "revenue by room type last month".', params: 'from, to' },
   run_report: { about: 'Open one of the hotel\'s reports (the list is under REPORTS). Use for "run the night audit report for Dec 1", "manager flash for yesterday".', params: 'report (an id from REPORTS), from, to' },
 };
 const clipDate = (v, name) => { if (v == null || v === '') return ''; if (!isDate(v)) throw err(400, 'I could not understand the date for "' + name + '". Try writing it like 2026-12-01.'); return v; };
@@ -84,6 +89,40 @@ const RUNNERS = {
     const { from, to } = range(p, c, [c.bdate, c.bdate]); const a = RP.agg(core, c, from, to);
     return { asked: 'Hotel numbers · ' + said({ from, to }), doc: { title: 'Hotel numbers', sub: said({ from, to }), blocks: [{ type: 'kv', heading: '', rows: [['Rooms sold', a.sold, 'n'], ['Rooms available', a.avail, 'n'], ['Occupancy', a.occ, '%'], ['ADR (average room rate)', a.adr, '$'], ['RevPAR', a.revpar, '$'], ['Room revenue', a.roomRev, '$'], ['Other revenue', a.otherRev, '$'], ['Tax', a.tax, '$'], ['Payments taken', a.payments, '$']] }, ...(a.estimated ? [{ type: 'note', text: 'Today is not audited yet, so today\'s room revenue is what the night audit is expected to post.' }] : [])] }, summary: a.sold + ' room nights sold, occupancy ' + a.occ + '%, room revenue $' + (a.roomRev / 100).toFixed(2) + ' (' + said({ from, to }) + ').' };
   },
+  housekeeping(core, c, me, p) {
+    const kind = ['dirty', 'clean', 'ready', 'out_of_order', 'cleaned'].includes(p.kind) ? p.kind : ''; if (!kind) throw err(400, 'Ask for dirty, clean or ready rooms, rooms out of order, or who cleaned rooms.');
+    if (kind === 'cleaned') {
+      const d = clipDate(p.date, 'date') || c.bdate, by = new Map(), seen = new Set();
+      for (const x of core.rows("SELECT room, user FROM hklog WHERE bdate=? AND from_c='D' AND to_c IN ('C','R') AND kind IN ('change','pass') ORDER BY id", d)) { const k = x.user + '|' + x.room; if (seen.has(k)) continue; seen.add(k); const g = by.get(x.user) || { rooms: [] }; g.rooms.push(x.room); by.set(x.user, g); }
+      const rows = [...by.entries()].map(([u, g]) => [u, g.rooms.length, g.rooms.join(', ')]).sort((a, b) => b[1] - a[1]);
+      return { asked: 'Who cleaned rooms · ' + dshort(d), doc: { title: 'Rooms cleaned', sub: dshort(d), blocks: [RP_table('Rooms marked clean or ready', [['Staff'], ['Rooms', 'n'], ['Room numbers']], rows)] }, total: rows.length, summary: rows.length ? rows.reduce((s, r) => s + r[1], 0) + ' rooms marked clean or ready by ' + rows.length + (rows.length === 1 ? ' person' : ' people') + ' on ' + dshort(d) + '.' : 'No cleaning was written down for ' + dshort(d) + '.' };
+    }
+    if (kind === 'out_of_order') {
+      const list = core.blocks().filter(b => b.start <= c.bdate && b.end >= c.bdate).sort((a, b) => String(a.room).localeCompare(String(b.room), 'en', { numeric: true }));
+      return { asked: 'Rooms out of order', doc: { title: 'Out of order', sub: dshort(c.bdate), blocks: [RP_table('Out of order today', [['Room'], ['From', 'd'], ['Through', 'd'], ['Reason']], list.slice(0, MAX_ROWS).map(b => [b.room, b.start, b.end, clip(b.reason, 80)]))] }, total: list.length, summary: list.length ? list.length + (list.length === 1 ? ' room is' : ' rooms are') + ' out of order today.' : 'No room is out of order today.' };
+    }
+    const want = { dirty: 'D', clean: 'C', ready: 'R' }[kind], st = core.roomState(), inh = new Set(core.activeRes().filter(r => r.status === 'inhouse' && r.room).map(r => r.room)), CW = { D: 'Dirty', C: 'Clean', R: 'Ready' };
+    const rooms = c.rooms.filter(r => ((st[r.no] || {}).cond || 'R') === want).sort((a, b) => String(a.no).localeCompare(String(b.no), 'en', { numeric: true }));
+    return { asked: CW[want] + ' rooms', doc: { title: CW[want] + ' rooms', sub: dshort(c.bdate), blocks: [RP_table(CW[want] + ' rooms', [['Room'], ['Type'], ['Guest in room']], rooms.slice(0, MAX_ROWS).map(r => [r.no, (c.types.find(t => t.code === r.type) || {}).name || r.type, inh.has(r.no) ? 'In house' : 'Empty']))] }, total: rooms.length, summary: rooms.length + (rooms.length === 1 ? ' room is ' : ' rooms are ') + CW[want].toLowerCase() + '.' };
+  },
+  dnr_search(core, c, me, p) {
+    if (c.rules && c.rules.modules && c.rules.modules.dnr === false) throw err(403, 'The Do Not Rent list is switched off for this hotel.');
+    const name = clip(p.name, 60), ok = guestOk(name), all = core.dnrList().filter(e => ok({ last: e.last, first: e.first, company: '', phone: '' }));
+    const rows = all.slice(0, MAX_ROWS).map(e => [(e.last || '') + (e.first ? ', ' + e.first : '') || '(by ID only)', e.category || 'Other', clip(e.reason, 120), e.bdate || '', e.hotelName || '']);   // never the ID number, birth date or phone
+    return { asked: 'Do Not Rent' + (name ? ' · "' + name + '"' : ''), doc: { title: 'Do Not Rent', sub: name ? '"' + name + '"' : 'all entries', blocks: [RP_table('Do Not Rent list', [['Name'], ['Reason type'], ['Reason'], ['Added', 'd'], ['Hotel']], rows)] }, total: all.length, summary: all.length ? all.length + (all.length === 1 ? ' entry' : ' entries') + (name ? ' match "' + name + '".' : ' on the list.') + (all.length > MAX_ROWS ? ' Showing the first ' + MAX_ROWS + '.' : '') : (name ? 'Nobody called "' + name + '" is on the Do Not Rent list.' : 'The Do Not Rent list is empty.') };
+  },
+  weekly_due(core, c, me, p) {
+    const days = Math.max(1, Math.min(14, Math.round(Number(p.days)) || 7)), last = addDays(c.bdate, days);
+    const list = core.rows("SELECT data FROM res WHERE status='inhouse' AND depart>=? AND depart<=? ORDER BY depart, room", c.bdate, last).map(x => JSON.parse(x.data)).filter(r => r.wk || nightsBetween(r.arrive, r.depart) >= (c.weeklyNights || 7));
+    return { asked: 'Weekly guests due · next ' + days + ' days', stays: list.slice(0, MAX_ROWS).map(r => ({ ...stayRow(core, r, true), note: r.wkDue ? 'Could not extend: the room is booked next' : '' })), total: list.length, summary: list.length ? list.length + (list.length === 1 ? ' weekly guest is' : ' weekly guests are') + ' due to extend or leave by ' + dshort(last) + '.' : 'No weekly guest is due in the next ' + days + ' days.' };
+  },
+  revenue_by_type(core, c, me, p) {
+    const { from, to } = range(p, c, [addDays(c.bdate, -6), c.bdate]), kinds = core.kindOf(c), codes = Object.keys(kinds).filter(k => kinds[k] === 'ROOM'); if (!codes.length) return { asked: 'Revenue by room type', total: 0, summary: 'This hotel has no room charge code.' };
+    const per = core.rows('SELECT res, SUM(amount) n, COUNT(*) k FROM lines WHERE bdate>=? AND bdate<=? AND code IN (' + codes.map(() => '?').join(',') + ') GROUP BY res LIMIT 20000', from, to, ...codes), by = {};
+    for (let i = 0; i < per.length; i += 200) { const ch = per.slice(i, i + 200), ty = new Map(core.rows('SELECT id, data FROM res WHERE id IN (' + ch.map(() => '?').join(',') + ')', ...ch.map(x => x.res)).map(x => [x.id, JSON.parse(x.data).type])); for (const x of ch) { const t = ty.get(x.res) || '?'; const g = by[t] = by[t] || { rev: 0, nights: 0 }; g.rev += x.n; g.nights += x.k; } }
+    const rows = Object.entries(by).map(([t, g]) => [(c.types.find(x => x.code === t) || {}).name || t, g.nights, g.rev, g.nights ? Math.round(g.rev / g.nights) : 0]).sort((a, b) => b[2] - a[2]); const tot = rows.reduce((s, r) => s + r[2], 0);
+    return { asked: 'Revenue by room type · ' + said({ from, to }), doc: { title: 'Revenue by room type', sub: said({ from, to }), blocks: [RP_table('Room charges posted', [['Room type'], ['Room nights', 'n'], ['Room revenue', '$'], ['Average rate', '$']], rows), { type: 'note', text: 'Posted room charges only. Tonight\'s room charge posts at the night audit.' }] }, total: rows.length, summary: rows.length ? 'Room revenue $' + (tot / 100).toFixed(2) + ' across ' + rows.length + (rows.length === 1 ? ' room type' : ' room types') + ' (' + said({ from, to }) + ').' : 'No room charges were posted for that time.' };
+  },
   run_report(core, c, me, p) {
     const e = allowedReports(me).find(x => x.id === p.report); if (!e) throw err(403, 'I cannot open that report for you. Pick it from the Reports menu, or ask for something else.');
     const q = { name: e.id }, { from, to } = range(p, c, e.takes === 'none' ? null : [c.bdate, c.bdate]); if (from) { q.from = from; q.to = to; q.date = from; q.month = from.slice(0, 7); }
@@ -108,12 +147,14 @@ export function prepare(core, c, me, b, limited) {
 }
 // Step 2 (hotel.js): the AI turns the sentence into a tool + parameters; the tool runs here. `fail` turns an AI PC trouble into plain words.
 export async function run(core, task, aiFn, fail) {
-  const c = core.cfg(), me = task.me; if (typeof aiFn !== 'function') return fail({ off: true });
-  let raw; try { const a = await aiFn('text', promptFor(c, me, task.q)); raw = parseJson(a && a.answer); } catch (e) { const f = fail(e); return { ...f, error: f.offline ? 'The AI PC is off, so I cannot answer questions now. Use Find and Reports in the menu for now.' : f.error }; }
+  const c = core.cfg(), me = task.me, rec = (o, resp) => ({ ...resp, qid: LR.recordAsk(core, c, me, { q: task.q, ...o }) });   // the question is kept (masked) for "What staff asked"; never the answer
+  if (typeof aiFn !== 'function') return rec({ outcome: 'ai_off' }, fail({ off: true }));
+  let raw; try { const a = await aiFn('text', promptFor(c, me, task.q)); raw = parseJson(a && a.answer); } catch (e) { const f = fail(e); return rec({ outcome: f.offline ? 'ai_off' : 'error' }, { ...f, error: f.offline ? 'The AI PC is off, so I cannot answer questions now. Use Find and Reports in the menu for now.' : f.error }); }
   const tool = raw && typeof raw === 'object' && typeof raw.tool === 'string' ? raw.tool : '', params = raw && raw.params && typeof raw.params === 'object' && !Array.isArray(raw.params) ? raw.params : {};
-  if (!tool || tool === 'none' || !Object.prototype.hasOwnProperty.call(RUNNERS, tool)) return { ok: true, understood: false, summary: 'I could not match that to something I can look up. I can find stays by room, date, guest or company, list arrivals and departures, show balances, give hotel numbers and open reports. Try again with one of those, or use Find and Reports in the menu.' };
+  if (!tool || tool === 'none' || !Object.prototype.hasOwnProperty.call(RUNNERS, tool)) return rec({ outcome: 'none', tool: '' }, { ok: true, understood: false, summary: 'I could not match that to something I can look up. I can find stays by room, date, guest or company, list arrivals and departures, show balances, give hotel numbers, check housekeeping and Do Not Rent, show weekly guests due and revenue by room type, and open reports. Try again with one of those, or use Find and Reports in the menu.' });
   try {
     const out = RUNNERS[tool](core, c, me, params); core.log(task.who, 'Ask Hotel Desk answered with ' + tool);
-    return scrub({ ok: true, understood: true, tool, ...out });
-  } catch (e) { if (e && e.code) return { ok: true, understood: true, tool, problem: true, summary: e.message }; throw e; }
+    const empty = out.total === 0 || (out.total == null && !out.doc && !(out.stays && out.stays.length));
+    return scrub(rec({ outcome: empty ? 'empty' : 'answered', tool, params, total: out.total }, { ok: true, understood: true, tool, ...out }));
+  } catch (e) { if (e && e.code) return rec({ outcome: 'problem', tool, params }, { ok: true, understood: true, tool, problem: true, summary: e.message }); throw e; }
 }

@@ -203,7 +203,7 @@ await t('mapId reads the date of birth (any common label, 2-digit years) and sti
   assert.equal(AI.mapId({ fields: [...base, f('Place of Birth', 'LOUISVILLE')] }).dob, '', 'a birth place is not a date');
   const g = AI.mapId({ fields: [...base, f('DOB', '01/02/1990'), f('Sex', 'F'), f('Height', "5'-06\""), f('Weight', '140 lb'), f('Eyes', 'BRO'), f('Hair', 'BLK'), f('Organ Donor', 'Y'), f('Veteran', 'Y'), f('Race', 'X'), f('Age', '36')] });
   assert.equal(g.dob, '1990-01-02'); assert.equal(g.last, 'Tester'); assert.ok(!/F|5'|140|BRO|BLK|36/.test(JSON.stringify(g).replace(/Tester|Tina/g, '')), JSON.stringify(g));
-  assert.deepEqual(Object.keys(g).sort(), ['address1', 'city', 'country', 'dob', 'expires', 'first', 'idNumber', 'idType', 'last', 'state', 'zip']);
+  assert.deepEqual(Object.keys(g).sort(), ['address1', 'city', 'country', 'dob', 'expires', 'first', 'idNumber', 'idType', 'issuer', 'last', 'state', 'zip']);
 });
 
 await t('resSave: dob is stored, changed, cleared; a made-up, future, too-old or non-date value is refused; the reservations CSV backup lists it', async () => {

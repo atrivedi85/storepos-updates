@@ -147,14 +147,23 @@ async function aiRead() {
     const j = await api('/ai/read', { image: AIX.img || undefined, text: AIX.text.trim() });
     if (!j.ok) { AIX.busy = false; $('#aiBody').innerHTML = aiStep1(j.error, !!j.offline); return; }
     AIX.read = j; const g = j.guest || {};
-    AIX.f = { last: g.last || '', first: g.first || '', addr1: g.addr1 || '', city: g.city || '', state: g.state || '', zip: g.zip || '', country: g.country || '', guestId: g.guestId || '', dob: g.dob || '', phone: '', email: '',
+    AIX.f = { last: g.last || '', first: g.first || '', addr1: g.addr1 || '', city: g.city || '', state: g.state || '', zip: g.zip || '', country: g.country || '', guestId: g.guestId || '', dob: g.dob || '', expires: j.expires || '', phone: '', email: '',
       type: j.plan ? j.plan.type : '', room: j.plan ? j.plan.room : '', nights: j.plan ? j.plan.nights : (j.intent && j.intent.nights) || 1, adults: j.plan ? j.plan.adults : (j.intent && j.intent.adults) || 1, children: j.plan ? j.plan.children : (j.intent && j.intent.children) || 0, rate: '' };
+    AIX.f0 = j.idRead ? Object.fromEntries(AI_TRACK.map(k => [k, AIX.f[k]])) : null;   // what the AI filled (kept only in this window, only to count which boxes the person changes: names, never values, are sent)
     AIX.plan = j.plan; AIX.busy = false; $('#aiBody').innerHTML = aiCard();
   } catch (e) { AIX.busy = false; $('#aiBody').innerHTML = aiStep1(e.message, false); }
 }
 
 /* ---------- step 2: the card ---------- */
-const aiField = (k, label, cls, extra) => `<label class="${cls || ''}">${label}<input id="ai_${k}" value="${esc(AIX.f[k])}" ${extra || ''}></label>`;
+const AI_TRACK = ['last', 'first', 'addr1', 'city', 'state', 'zip', 'guestId', 'dob', 'expires'];
+const aiWeak = k => !!(AIX.read && AIX.read.idRead && (AIX.read.check || []).includes(k));   // this box is often wrong for this state (counted from past corrections): shown yellow
+const aiField = (k, label, cls, extra) => `<label class="${cls || ''}${aiWeak(k) ? ' aiweak' : ''}">${label}${aiWeak(k) ? ' <span class="aichk">check this</span>' : ''}<input id="ai_${k}" value="${esc(AIX.f[k])}" ${extra || ''}></label>`;
+const aiNorm = v => String(v == null ? '' : v).toLowerCase().replace(/\s+/g, ' ').trim();
+// Which AI-filled boxes did the person change? Only the box names and the issuing state go to the website.
+function aiCorr() {
+  if (!AIX.f0 || !AIX.read || !AIX.read.idRead) return undefined; const filled = AI_TRACK.filter(k => aiNorm(AIX.f0[k]) !== ''), wrong = filled.filter(k => aiNorm(AIX.f[k]) !== aiNorm(AIX.f0[k]));
+  return { issuer: AIX.read.issuer || '', idType: AIX.read.idType || '', filled, wrong };
+}
 function aiCard() {
   const j = AIX.read, f = AIX.f, types = j.types || S.config.types.map(t => ({ code: t.code, name: t.name })), read = j.idRead;
   return `${(j.notes || []).map(x => `<div class="ainote">${esc(x)}</div>`).join('')}
@@ -162,8 +171,10 @@ function aiCard() {
   ${AIX.img ? `<img class="aithumb" src="${AIX.img}" alt="The ID photo">` : ''}
   <div class="sec">Guest${read ? ' <span class="badge a">read by AI</span>' : ''}</div><div class="grid">${aiField('last', 'Last name *', 'c6', 'maxlength="60"')}${aiField('first', 'First name', 'c6', 'maxlength="60"')}${aiField('addr1', 'Address', 'c8', 'maxlength="100"')}
     ${aiField('city', 'City', 'c6', 'maxlength="60"')}${aiField('state', 'State', 'c3', 'maxlength="30"')}${aiField('zip', 'Postal code', 'c3', 'maxlength="15"')}${aiField('guestId', 'ID / license number', 'c6', 'maxlength="40"')}${aiField('phone', 'Phone', 'c6', 'maxlength="30" inputmode="tel"')}
-    <label class="c6">Date of birth <span id="aiDobNote">${dobNote(f.dob)}</span><input id="ai_dob" type="date" min="1900-01-01" max="${esc(addDays(B(), -1))}" value="${esc(f.dob)}"></label></div>
-  ${j.idType || j.expires ? `<p class="hint">${esc(j.idType || 'ID')}${j.expires ? ', expires ' + esc(dshort(j.expires)) : ''}. The date of birth is kept on the reservation so the desk can check the guest's age.</p>` : ''}
+    <label class="c6${aiWeak('dob') ? ' aiweak' : ''}">Date of birth ${aiWeak('dob') ? '<span class="aichk">check this</span> ' : ''}<span id="aiDobNote">${dobNote(f.dob)}</span><input id="ai_dob" type="date" min="1900-01-01" max="${esc(addDays(B(), -1))}" value="${esc(f.dob)}"></label>
+    <label class="c6${aiWeak('expires') ? ' aiweak' : ''}">ID expires ${aiWeak('expires') ? '<span class="aichk">check this</span>' : ''}<input id="ai_expires" type="date" value="${esc(f.expires)}"></label></div>
+  ${j.idType || j.issuer ? `<p class="hint">${esc(j.idType || 'ID')}${j.issuer ? ' · ' + esc(j.issuer) : ''}. The date of birth is kept on the reservation so the desk can check the guest's age.</p>` : ''}
+  ${(j.hints || []).length && j.idRead ? `<div class="ainote">Tip for ${esc(j.issuer)} IDs: ${(j.hints || []).map(h => esc(h.text)).join(' ')}</div>` : ''}
   <div class="sec">Stay · from today, ${esc(dshort(j.bdate || B()))}</div><div class="grid">
     <label class="c12">Room type<select id="ai_type">${f.type ? '' : '<option value="">Pick a room type</option>'}${types.map(t => `<option value="${esc(t.code)}" ${t.code === f.type ? 'selected' : ''}>${esc(t.code)} · ${esc(t.name)}</option>`).join('')}</select></label>
     <label class="c6">Room<select id="ai_room"></select></label><label class="c3">Nights<input id="ai_nights" type="number" min="1" max="365" value="${esc(f.nights)}"></label><label class="c3">Adults<input id="ai_adults" type="number" min="1" max="20" value="${esc(f.adults)}"></label>
@@ -188,7 +199,7 @@ function aiPaintPlan() {
   }, 0);
 }
 function aiGather() {   // what is in the boxes now
-  const f = AIX.f; for (const k of ['last', 'first', 'addr1', 'city', 'state', 'zip', 'guestId', 'dob', 'phone']) { const e = $('#ai_' + k); if (e) f[k] = e.value.trim(); }
+  const f = AIX.f; for (const k of ['last', 'first', 'addr1', 'city', 'state', 'zip', 'guestId', 'dob', 'expires', 'phone']) { const e = $('#ai_' + k); if (e) f[k] = e.value.trim(); }
   f.type = ($('#ai_type') || {}).value || ''; f.room = ($('#ai_room') || {}).value || f.room; f.nights = Math.round(Number(($('#ai_nights') || {}).value)) || 0; f.adults = Math.round(Number(($('#ai_adults') || {}).value)) || 1; f.children = Math.round(Number(($('#ai_children') || {}).value)) || 0; f.rate = ($('#ai_rate') || {}).value.trim();
 }
 function aiReplan(now) {
@@ -208,7 +219,7 @@ async function aiCommit(mode) {
   if (mode === 'now' && rm && rm.cond === 'D') { if (!confirm('Room ' + f.room + ' is dirty. Check in anyway?')) return; dirtyOk = true; }
   if (mode === 'now' && !confirm('Check in ' + (f.first + ' ' + f.last).trim() + ' to room ' + f.room + ' now, for ' + f.nights + (f.nights === 1 ? ' night' : ' nights') + ' (total ' + money(p.total) + ')?')) return;
   const a = { mode, last: f.last, first: f.first, addr1: f.addr1, city: f.city, state: f.state, zip: f.zip, country: f.country, guestId: f.guestId, dob: f.dob, phone: f.phone, type: f.type, room: f.room, nights: f.nights, adults: f.adults, children: f.children,
-    rate: f.rate !== '' && Number.isFinite(toCents(f.rate)) ? toCents(f.rate) : null, idImage: AIX.img || undefined, idType: AIX.read.idType, idExpires: AIX.read.expires, read: !!AIX.read.idRead, dirtyOk };
+    rate: f.rate !== '' && Number.isFinite(toCents(f.rate)) ? toCents(f.rate) : null, idImage: AIX.img || undefined, idType: AIX.read.idType, idExpires: f.expires || '', read: !!AIX.read.idRead, corr: aiCorr(), dirtyOk };
   for (const b of document.querySelectorAll('#aiBox .aifoot .btn')) b.disabled = true;
   try {
     let r; for (;;) { try { r = await op('aiCheckIn', a); break; } catch (e) { if (e.status === 428 && !a.dnrOk && await dnrAlert(e.message)) a.dnrOk = true; else { if (e.status === 428) e.message = 'Not rented: this guest is on the Do Not Rent list.'; throw e; } } }

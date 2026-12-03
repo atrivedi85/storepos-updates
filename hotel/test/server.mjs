@@ -9,6 +9,7 @@ site.ai = async (kind, b) => {
   if (/A hotel employee asked/.test(b.question)) {   // Ask Hotel Desk: the stand-in picks a lookup from the words
     const today = (/TODAY: (\d{4}-\d{2}-\d{2})/.exec(b.context) || [])[1] || '';
     if (/OFFLINE/.test(b.question)) { const e = new Error('off'); e.off = true; throw e; }
+    if (/dirty|housekeep/i.test(b.question)) return { answer: JSON.stringify({ tool: 'housekeeping', params: { kind: 'dirty' } }) };
     if (/report|flash/i.test(b.question)) return { answer: JSON.stringify({ tool: 'run_report', params: { report: 'flash', from: today } }) };
     if (/numbers|sold/i.test(b.question)) return { answer: JSON.stringify({ tool: 'hotel_numbers', params: { from: today, to: today } }) };
     if (/arriv/i.test(b.question)) return { answer: JSON.stringify({ tool: 'day_list', params: { kind: 'arrivals', date: today } }) };

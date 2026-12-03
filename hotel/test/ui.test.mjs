@@ -620,6 +620,35 @@ await step('Ask Hotel Desk (stand-in AI): the round button, examples, arrivals l
   await p.click('.asstay >> nth=0'); await p.waitForSelector('[data-act=checkIn], [data-act=checkOut], [data-act=closeModal]'); if (await p.locator('#asBox').count()) throw new Error('the box should close when a stay opens'); await p.click('[data-act=closeModal]');
   await go(p, '[data-nav=home]'); await p.waitForSelector('#asFab');
 });
+await step('Ask Hotel Desk learns: thumbs up / thumbs down under each answer (the down one asks "what did you want?"), the new housekeeping lookup draws a table', async () => {
+  await go(p, '[data-nav=home]'); await p.waitForSelector('#asFab'); await p.click('#asFab'); await p.waitForSelector('#asBox #asQ');
+  await p.fill('#asQ', 'Which rooms are dirty?'); await p.click('#asGo'); await p.waitForSelector('.asdoc table'); await p.waitForSelector('.asrate:has-text("Was this helpful?")');
+  await p.click('.asrate .asup'); await p.waitForSelector('.asrate:has-text("Thanks")');
+  await p.fill('#asQ', 'tell me a joke 5025550101'); await p.click('#asGo'); await p.waitForSelector('.asa .asrate .asdn'); await p.click('.asa .asrate .asdn'); await p.waitForSelector('#asWant'); await p.fill('#asWant', 'a joke for the lobby'); await p.click('.asrate [data-as=rate]'); await p.waitForSelector('.asrate:has-text("The owner can see")');
+  await p.click('#asBox [data-as=close]');
+});
+await step('AI Check-in learns: three IDs where the desk fixes the ZIP; the next read marks the ZIP yellow ("check this") with the state tip; boxes the desk did not change are not marked', async () => {
+  const jpg = Buffer.from((await p.evaluate(() => { const c = document.createElement('canvas'); c.width = 800; c.height = 500; const x = c.getContext('2d'); x.fillStyle = '#ddd'; x.fillRect(0, 0, 800, 500); x.fillStyle = '#123'; x.font = '40px sans-serif'; x.fillText('SAMPLE ID - NOT REAL', 60, 250); return c.toDataURL('image/jpeg', 0.9).split(',')[1]; })), 'base64');
+  const round = async fix => {
+    await go(p, '[data-nav=home]'); await p.waitForSelector('.aibar [data-aa=open]'); await p.click('.aibar [data-aa=open]'); await p.setInputFiles('#aiFile', { name: 'id.jpg', mimeType: 'image/jpeg', buffer: jpg }); await p.waitForSelector('#aiPrev img');
+    await p.fill('#aiText', 'King for a week'); await p.click('#aiGo'); await p.waitForSelector('.aiban:has-text("Read by AI")'); await p.waitForSelector('#aiTot .aigrand');
+    if (fix) { await p.fill('#ai_zip', '40001'); await p.click('[data-aa=commit][data-mode=save]'); await p.waitForSelector('#toast:has-text("Saved for the desk")'); await p.waitForSelector('#aiBox', { state: 'detached' }); }
+  };
+  for (let i = 0; i < 3; i++) await round(true);
+  await round(false);
+  await p.waitForSelector('#ai_zip'); const weak = await p.evaluate(() => [...document.querySelectorAll('#aiBox label.aiweak input')].map(x => x.id)); if (weak.join() !== 'ai_zip') throw new Error('yellow boxes: ' + weak.join());
+  await p.waitForSelector('#aiBox label.aiweak .aichk:has-text("check this")'); await p.waitForSelector('#aiBox .ainote:has-text("Tip for KY IDs")');
+  await p.click('[data-aa=close]');
+});
+await step('the owner opens Setup > AI: what staff asked (the joke question, numbers removed) and how well IDs are read (KY, ZIP 3 of 3 changed, yellow); a desk login cannot', async () => {
+  const o = await b.newPage({ viewport: { width: 1400, height: 900 } }); o.on('pageerror', e => errs.push('OWNER ' + e.message)); o.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
+  await o.goto(base); await o.fill('#lu', 'olive@demo.com'); await o.fill('#lp', 'ownerpassword4'); await o.click('button[type=submit]'); await o.waitForSelector('.tiles');
+  await go(o, '[data-nav=setup]'); await o.waitForSelector('[data-act=setupTab][data-tab=ailearn]'); await o.click('[data-act=setupTab][data-tab=ailearn]'); await o.waitForSelector('#alBox .alask');
+  const txt = await o.textContent('#alBox'); if (!/tell me a joke/.test(txt) || /5025550101/.test(txt) || !/a joke for the lobby/.test(txt)) throw new Error('what staff asked: ' + txt.slice(0, 400));
+  if (!(await o.textContent('#alBox .alid')).includes('KY') || !/KY: ZIP code/.test(txt) && !/KY<\/b>: ZIP/.test(await o.innerHTML('#alBox'))) throw new Error('the ID table or the yellow list is missing');
+  await o.click('[data-al=win][data-w="90"]'); await o.waitForSelector('#alBox .alid'); if (process.env.ALSHOT) { await o.screenshot({ path: process.env.ALSHOT, fullPage: true }); }
+  if (await p.locator('[data-nav=setup]').count()) throw new Error('a desk login should not see Hotel Configuration'); await o.close();
+});
 await step('Computer camera (Chrome fake webcam): AI Check-in and the ID photo box both offer "Use this computer\'s camera", Take photo / Retake / Use this photo give a picture, the camera is switched off after; Ask Hotel Desk is in the Run menu and on Home', async () => {
   const WCSHOT = process.env.WCSHOT || '', ASKHOME = process.env.ASKHOMESHOT || '';
   await go(p, '[data-nav=home]'); await p.waitForSelector('#asHomeBtn'); if (ASKHOME) { await p.waitForTimeout(300); await p.screenshot({ path: ASKHOME }); }

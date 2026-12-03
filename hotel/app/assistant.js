@@ -6,7 +6,7 @@ const ASK = { items: [], busy: false };
 const asOn = () => !!S && !!S.me && S.me.role !== 'hk' && S.me.role !== 'hks';
 const asBox = () => $('#asBox');
 const asClose = () => { const b = asBox(); if (b) b.remove(); };
-const ASK_EXAMPLES = ['Who was in room 155 in December?', 'Who checked out yesterday?', 'How many rooms did we sell last week, and the revenue?', 'Guests with a balance', 'Customers who stayed from Dec 1 to Dec 15', 'Run the night audit report for Dec 1'];
+const ASK_EXAMPLES = ['Who was in room 155 in December?', 'Who checked out yesterday?', 'How many rooms did we sell last week, and the revenue?', 'Guests with a balance', 'Customers who stayed from Dec 1 to Dec 15', 'Run the night audit report for Dec 1', 'Which rooms are dirty?', 'Revenue by room type last week'];
 
 // the round button: shown on every screen after sign-in, hidden for housekeeping and on the login page
 function asSync() {
@@ -34,9 +34,21 @@ function asItem(it) {
   const q = `<div class="asq">${esc(it.q)}</div>`; if (it.wait) return q + '<div class="asa"><i>Looking it up… (this can take up to a minute)</i></div>';
   const j = it.a || {}; if (j.ok === false) return q + `<div class="asa asbad">${esc(j.error || 'That did not work.')}</div>`;
   let h = `<div class="asa">`; if (j.asked) h += `<div class="hint">${esc(j.asked)}</div>`; h += `<div class="assum${j.problem || j.understood === false ? ' asbad' : ''}">${esc(j.summary || '')}</div>`;
-  if (j.stays && j.stays.length) h += `<div class="aslist">${j.stays.map(s => `<button type="button" class="asstay" data-as="res" data-id="${s.id}"><b>${esc(s.name)}</b> <span class="badge ${asStatus(s.status)}">${esc(s.status)}</span><br><span>${s.room ? 'Room ' + esc(s.room) + ' · ' : ''}${esc(dshort(s.arrive))} to ${esc(dshort(s.depart))} (${s.nights} ${s.nights === 1 ? 'night' : 'nights'})${s.company ? ' · ' + esc(s.company) : ''}${s.balance ? ' · owes ' + money(s.balance) : ''} · #${esc(s.conf)}</span></button>`).join('')}</div>` + (j.total > j.stays.length ? `<div class="hint">Showing ${j.stays.length} of ${j.total}.</div>` : '');
+  if (j.stays && j.stays.length) h += `<div class="aslist">${j.stays.map(s => `<button type="button" class="asstay" data-as="res" data-id="${s.id}"><b>${esc(s.name)}</b> <span class="badge ${asStatus(s.status)}">${esc(s.status)}</span><br><span>${s.room ? 'Room ' + esc(s.room) + ' · ' : ''}${esc(dshort(s.arrive))} to ${esc(dshort(s.depart))} (${s.nights} ${s.nights === 1 ? 'night' : 'nights'})${s.company ? ' · ' + esc(s.company) : ''}${s.balance ? ' · owes ' + money(s.balance) : ''} · #${esc(s.conf)}${s.note ? ' · ' + esc(s.note) : ''}</span></button>`).join('')}</div>` + (j.total > j.stays.length ? `<div class="hint">Showing ${j.stays.length} of ${j.total}.</div>` : '');
   if (j.doc && j.doc.blocks) h += `<div class="wrap asdoc">${docHtml(j.doc)}</div>` + (j.report ? `<button type="button" class="btn sm" data-as="rep" data-rep="${esc(j.report)}" data-from="${esc(j.from || '')}" data-to="${esc(j.to || '')}">Open this report in Reports</button>` : '');
-  return q + h + '</div>';
+  return q + h + asRate(it) + '</div>';
+}
+// "Was this helpful?" under every answer. A thumbs down opens one optional line: what did you want?
+function asRate(it) {
+  if (!it.a || !it.a.qid) return '';
+  if (it.rated === 'up') return '<div class="asrate hint">Thanks.</div>'; if (it.rated === 'down') return '<div class="asrate hint">Thanks. The owner can see what you were looking for.</div>';
+  const i = ASK.items.indexOf(it);
+  if (it.askWant) return `<div class="asrate"><label class="hint">What did you want? (optional)<br><input class="aswant" id="asWant" maxlength="140" placeholder="For example: rooms that need a deep clean"></label> <button type="button" class="btn sm" data-as="rate" data-i="${i}" data-v="-1">Send</button></div>`;
+  return `<div class="asrate"><span class="hint">Was this helpful?</span> <button type="button" class="btn sm asup" data-as="rate" data-i="${i}" data-v="1" aria-label="Helpful">👍</button> <button type="button" class="btn sm asdn" data-as="ask-want" data-i="${i}" aria-label="Not helpful">👎</button></div>`;
+}
+async function asRateSend(i, v) {
+  const it = ASK.items[i]; if (!it || !it.a || !it.a.qid) return; const want = v === -1 ? (($('#asWant') || {}).value || '') : '';
+  try { await api('/assist/vote', { id: it.a.qid, vote: v, want }); it.rated = v === 1 ? 'up' : 'down'; it.askWant = false; } catch (e) { toast(e.message); } asDraw();
 }
 async function asSend(text) {
   text = String(text || '').trim(); if (ASK.busy) return; const inp = $('#asQ'); if (text.length < 3) { if (inp) inp.focus(); return; }
@@ -50,6 +62,8 @@ document.addEventListener('click', e => {
   if (a === 'open') return asOpen();
   if (a === 'close') return asClose();
   if (a === 'ex') return run(() => asSend(el.dataset.q));
+  if (a === 'rate') return run(() => asRateSend(+el.dataset.i, +el.dataset.v));
+  if (a === 'ask-want') { const it = ASK.items[+el.dataset.i]; if (it) { it.askWant = true; asDraw(); const w = $('#asWant'); if (w) w.focus(); } return; }
   if (a === 'res') { asClose(); return run(() => openRes(el.dataset.id)); }
   if (a === 'rep') { asClose(); view.name = 'reports'; view.rep = el.dataset.rep; view.repLabel = ''; view.repStage = 'result'; view.opt = {}; repDefaults(); if (el.dataset.from) { view.from = el.dataset.from; view.to = el.dataset.to || el.dataset.from; } return render(); }
 });
