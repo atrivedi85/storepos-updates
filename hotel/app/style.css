@@ -496,8 +496,8 @@ main.ios .cond button{border-radius:8px}
 main.ios .tape th{border-bottom:.5px solid var(--ios-sep)}
 /* Setup home: like the iPhone Settings app */
 main.ios h1:has(+.setcols){max-width:1500px;margin-left:auto;margin-right:auto;padding:0 4px}
-main.ios .setcols{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:0 22px;align-items:start;max-width:1500px;margin:0 auto}   /* side by side on a PC, one column on a phone */
-@media (min-width:900px){main.ios .setcol a{min-height:40px;font-size:15.5px}main.ios .setcol a::before{flex-basis:26px;width:26px;height:26px;font-size:15px}main.ios .setcol h2{margin-top:12px}}
+main.ios .setcols{display:block;columns:300px 4;column-gap:22px;max-width:1500px;margin:0 auto}main.ios .setcols>.setcol{break-inside:avoid;display:inline-block;width:100%;margin:0 0 4px}   /* side by side on a PC, one column on a phone */
+@media (min-width:900px){main.ios .setcol a{min-height:34px;font-size:15px;gap:11px}main.ios .setcol a::before{flex-basis:22px;width:22px;height:22px;font-size:13px;border-radius:6px}main.ios .setcol a::after{font-size:22px}main.ios .setcol h2{margin:8px 0 4px}main.ios .setcol a+a{background-position:49px 0;background-size:calc(100% - 49px) .5px}main.ios h1:has(+.setcols){margin-bottom:4px}}
 :is(main.ios,#modal) .setcol.card{background:none;box-shadow:none;padding:0;border-radius:0;margin:0 0 6px}
 main.ios .setcol h2{border:0;margin:18px 0 7px;padding:0 16px}
 main.ios .setcol a{display:flex;align-items:center;gap:14px;min-height:48px;padding:0 16px;font-size:17px;color:#000;text-decoration:none;background-color:#fff}

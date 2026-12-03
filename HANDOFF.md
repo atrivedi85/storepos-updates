@@ -82,6 +82,8 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 
 ## Log (newest first)
 
+### 2026-12-02 (Claude) Hotel Configuration on a PC: CSS columns (groups flow with no gaps) and tighter rows so it fits one screen — RELEASED (CSS only)
+
 ### 2026-12-02 (Claude) Hotel Desk: on a PC the main ID photo button opens the computer camera (file-picker button hidden there; 'or choose a picture' stays); webcam check uses any-pointer:fine — RELEASED (ui 76)
 
 ### 2026-12-02 (Claude) Website /download: Hotel Desk Android app card (APK from /hotel/app) + Card Helper link — RELEASED. AI PC trivediai got the new ledger-desk-ai.js (ID hints), restarted fine; NAS setup folder copy updated too.
