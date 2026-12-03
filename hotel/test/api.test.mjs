@@ -145,6 +145,7 @@ await t('setup forms: room flags, policies, property fields, posting code types,
   assert.equal((await op('configSave', { config: { policies: { cancelHours: 24, deposit: -5 } } })).status, 400); assert.equal((await op('configSave', { config: { policies: { cancelHours: 'x' } } })).status, 400);
   await okOp('configSave', { config: { policies: { cancelHours: 48, deposit: 2500, hold: 5000, pets: 'yes', petFee: 1500, smokingFee: 25000.4, other: 'Quiet hours 10 PM.', cancelText: 'x'.repeat(2000) } } });
   const p = (await st()).config.policies; assert.deepEqual([p.cancelHours, p.deposit, p.hold, p.pets, p.petFee, p.smokingFee, p.other, p.cancelText.length], [48, 2500, 5000, 'yes', 1500, 25000, 'Quiet hours 10 PM.', 1500]);
+  await okOp('configSave', { config: { regText: 'Terms. '.repeat(700) } }); assert.equal((await st()).config.regText.length, 4000);
   await okOp('configSave', { config: { policies: { cancelText: '', pets: 'weird' } } }); assert.equal((await st()).config.policies.pets, 'no'); });
 let co, grp;
 await t('rates by date: a weekend line changes the quote night by night; a typed rate overrides', async () => { const F = addDays(D, 20), c = (await st()).config; await okOp('configSave', { config: { rateRules: [{ name: 'Event', from: addDays(F, 1), to: addDays(F, 1), type: 'NQQ', rate: 15000 }, { name: 'bad', from: F, to: F, type: 'ZZZ', rate: 1 }].slice(0, 1) } }); assert.equal((await op('configSave', { config: { rateRules: [{ name: 'bad', from: F, to: F, type: 'ZZZ', rate: 1 }] } })).status, 400);

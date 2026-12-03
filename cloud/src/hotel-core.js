@@ -928,7 +928,7 @@ export class HotelCore {
         const au = this.nightAudit(me, c, { override: ov }); this.setKv('auditHeld', null); return ok({ audit: au }); }
       case 'configSave': {
         mgr(); const n = a.config || {}, before = JSON.parse(JSON.stringify(c));
-        for (const [k, len] of [['name', 80], ['address', 200], ['phone', 40], ['checkoutTime', 10], ['checkinTime', 10], ['regText', 1500], ['gm', 60], ['city', 60], ['state', 30], ['zip', 15], ['resPhone', 40], ['fax', 40], ['taxId', 30]]) if (k in n) c[k] = clip(n[k], len);
+        for (const [k, len] of [['name', 80], ['address', 200], ['phone', 40], ['checkoutTime', 10], ['checkinTime', 10], ['regText', 4000], ['gm', 60], ['city', 60], ['state', 30], ['zip', 15], ['resPhone', 40], ['fax', 40], ['taxId', 30]]) if (k in n) c[k] = clip(n[k], len);
         if (Array.isArray(n.types)) { c.types = n.types.map(t => ({ code: clip(t.code, 8).toUpperCase(), name: clip(t.name, 60), rate: cents(t.rate), weekly: 'weekly' in t ? (t.weekly === '' || t.weekly == null ? 0 : Math.max(0, cents(t.weekly))) : ((c.types.find(x => x.code === clip(t.code, 8).toUpperCase()) || {}).weekly || 0) })).filter(t => t.code); if (!c.types.length) throw err(400, 'Keep at least one room type.'); }
         if ('weeklyAuto' in n) c.weeklyAuto = !!n.weeklyAuto;
         if ('weeklyNights' in n) { const w = Math.round(Number(n.weeklyNights)); if (!(w >= 2 && w <= 365)) throw err(400, 'The weekly price starts at a stay of 2 to 365 nights.'); c.weeklyNights = w; }

@@ -6,7 +6,8 @@ const pfToday = () => { const d = new Date(); return String(d.getMonth() + 1).pa
 const pfLines = list => list.filter(Boolean).map(esc).join('<br>');
 const pfLogo = () => { const b = (typeof FO !== 'undefined' && FO && FO.brand) || S.brand || {}; return b.logo ? `<img class="pf-logo" src="${esc(b.logo)}" alt="">` : ''; };
 const pfEmail = () => ((typeof FO !== 'undefined' && FO && FO.brand) || S.brand || {}).email || '';
-const pfPolicies = () => policyLines().map(x => `<p>${esc(x)}</p>`).join('') + (S.config.regText ? String(S.config.regText).split(/\n+/).filter(x => x.trim()).map(x => `<p>${esc(x)}</p>`).join('') : '');
+const pfPolicies = () => policyLines().map(x => `<p>${esc(x)}</p>`).join('');
+const pfNow = () => { const d = new Date(), z = n => String(n).padStart(2, '0'), h = d.getHours(); return z(d.getMonth() + 1) + '-' + z(d.getDate()) + '-' + d.getFullYear() + ' ' + z((h % 12) || 12) + ':' + z(d.getMinutes()) + ':' + z(d.getSeconds()) + ' ' + (h < 12 ? 'AM' : 'PM'); };
 // Card payments keep only the last 4 digits (as "…7306" at the start of the comment). The print shows them masked on a second line.
 function pfComment(l, r) {
   const code = (S.config.codes || []).find(k => k.code === l.code), m = /…(\d{4})/.exec(l.comment || '');
@@ -41,16 +42,23 @@ function pfRates(r) {
 function regPrintHtml(r, sig) {
   const c = S.config, rates = pfRates(r), pay = r.payType === 'Card' || r.cardLast4 ? 'Credit card' + (r.cardType ? ' ' + r.cardType : '') + (r.cardLast4 ? ' XXXXXXXXXXXX' + r.cardLast4 : '') : (r.payType || r.guarantee || '');
   const tp = (c.types || []).find(t => t.code === r.type), p2 = (a, b) => `<div>${a}</div><div>${b}</div>`;
-  const kv = (k, v) => `<tr><td class="k">${k}</td><td>${v}</td></tr>`;
-  return `<div class="reg"><div class="reg-l"><p class="reg-n"><b>${esc(gname(r))}</b> <span class="reg-room">Room: ${esc(r.room || '')}</span></p>
+  const kv = (k, v) => `<tr><td class="k">${k}</td><td>${v}</td></tr>`, ai = r.ai || {}, dl = /licen/i.test(ai.idType || ''), hasId = !!(r.guestId || '').trim();
+  const notice = String(c.regText || '').split(/\n+/).filter(x => x.trim()).map(x => `<p>${esc(x)}</p>`).join('') || '<p>By signing below, I acknowledge that I have read, understood, and agree to abide by the hotel\u2019s terms and conditions.</p>';
+  const expiry = ai.idExpires ? mdy(ai.idExpires) : '';
+  const box = inner => `<div class="reg-box">${inner || ''}</div>`;
+  const sigImg = sig ? `<img src="${sig}" alt="Guest signature">` : '';
+  return `<div class="reg"><div class="reg-top"><div class="reg-l"><p class="reg-n"><b>${esc(gname(r))}</b> <span class="reg-room">Room: ${esc(r.room || '')}</span></p>
     <div class="reg-g">${p2('Arrival: ' + mdy(r.arrive), 'Account: <b>' + esc(r.conf) + '</b>')}${p2('Departure: ' + mdy(r.depart), 'Adults: ' + (r.adults || 1))}${p2('Room Type: ' + esc(tp ? tp.name : r.type), 'Children: ' + (r.children || 0))}</div>
-    <p>Your rate(s) are as follows</p><table class="reg-r"><tr><th>From</th><th>To</th><th class="num">Rate</th></tr>${rates.map(x => `<tr><td>${mdy(x.from)}</td><td>${mdy(x.to)}</td><td class="num">${r.suppressRate ? 'on file' : money(x.v)}</td></tr>`).join('')}</table>${rates.length > 1 ? '<p class="tiny">*Additional rate changes apply</p>' : ''}
+    ${r.suppressRate ? '' : `<p>Your rate(s) are as follows</p><table class="reg-r"><tr><th>From</th><th>To</th><th class="num">Rate</th></tr>${rates.map(x => `<tr><td>${mdy(x.from)}</td><td>${mdy(x.to)}</td><td class="num">${money(x.v)}</td></tr>`).join('')}</table>${rates.length > 1 ? '<p class="tiny">*Additional rate changes apply</p>' : ''}`}
     <p>Rate is based on length of stay. Additional charges may apply for early departure.</p><p>Rate Acceptance: ______________</p>
-    <p>GTD/Payment: ${esc(pay)}</p><p>Address: ${pfLines([r.addr1, r.addr2, [r.city, [r.state, r.zip].filter(Boolean).join(' ')].filter(Boolean).join(', ')])}</p><p>Company: ${esc(r.company || '')}</p><p>Guest ID: ${esc(r.guestId || '')}</p>${r.vehicle ? `<p>Vehicle: ${esc(r.vehicle)}</p>` : ''}
-    <div class="reg-pol">${pfPolicies()}</div><p>I agree that my liability for this bill is not waived and agree to be held personally liable in the event that the indicated person, company, or association fails to pay the full amount of these charges.</p>
-    ${sig ? `<p>Guest Signature (signed online${r.pc && r.pc.sigAt ? ' on ' + new Date(r.pc.sigAt).toLocaleDateString('en-US') : ''}): <img src="${sig}" alt="Guest signature" style="height:60px;border-bottom:1px solid #000"></p>` : '<p class="reg-sig">Guest Signature: ______________________________</p>'}</div>
+    <p>GTD/Payment: ${esc(pay)}</p><p>Address: ${pfLines([r.addr1, r.addr2, [r.city, [r.state, r.zip].filter(Boolean).join(' ')].filter(Boolean).join(', ')])}</p><p>Company: ${esc(r.company || '')}</p>
+    <p class="reg-id">ID #: ${esc(r.guestId || '')}<br>ID Expiry Date: ${esc(expiry)}<br>ID Country: ${esc(hasId ? r.country || '' : '')}<br>License No.#: ${esc(dl ? r.guestId || '' : '')}<br>State: ${esc(dl ? r.state || '' : '')}</p>
+    <p>Remark: ${esc(r.requests || '')}</p></div>
     <div class="reg-r2">${pfLogo()}<table class="fol-kv">${kv('Your Room Number is:', esc(r.room || ''))}${kv('Our telephone number is:', esc(c.phone || c.resPhone || ''))}${c.fax ? kv('Our fax number is:', esc(c.fax)) : ''}${kv('Check Out Time:', esc(t12(c.checkoutTime)))}${kv('Our mailing address is:', pfLines([c.address, cityLineC(c)]))}${kv('Our email address is:', esc(pfEmail()))}</table>
-    <p class="reg-call">For reservations at this hotel please call ${esc(c.resPhone || c.phone || '')}.</p></div></div>`;
+    <p class="reg-call">For reservations at this hotel please call ${esc(c.resPhone || c.phone || '')}.</p></div></div>
+    <div class="reg-pol">${pfPolicies()}</div><div class="reg-note"><p class="reg-nh"><b>Notice:</b></p>${notice}</div>
+    <div class="reg-sigs"><div><div class="reg-sl">Guest Signature</div>${box(sigImg)}<div class="tiny">By Signing above, I agree to these terms and conditions.</div></div><div><div class="reg-sl">Desk Clerk Signature</div>${box('')}</div></div>
+    <div class="reg-foot"><span>Printed On: ${pfNow()}</span><span>Checked In By : ${esc(r.ciBy || r.createdBy || '')}</span></div></div>`;
 }
 async function printReg(r, sig) { const br = S.brand || {}; $('#print').innerHTML = regPrintHtml(r, sig); await pfWaitImages(); window.print(); }
 

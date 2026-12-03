@@ -1243,7 +1243,7 @@ function vSetup() {
     <label class="c3">Pets allowed<select id="s_pets"><option value="no" ${p.pets === 'yes' ? '' : 'selected'}>No</option><option value="yes" ${p.pets === 'yes' ? 'selected' : ''}>Yes</option></select></label><label class="c3">Pet fee per night ($)<input id="s_petFee" inputmode="decimal" value="${dollars(p.petFee)}"></label>
     <label class="c3">Smoking fee ($)<input id="s_smokingFee" inputmode="decimal" value="${dollars(p.smokingFee)}"></label>
     <label class="c12">Other house rules<textarea id="s_other" rows="3" maxlength="1500">${esc(p.other)}</textarea></label>
-    <label class="c12">Words on the registration card<textarea id="s_regText" rows="3" maxlength="1500">${esc(c.regText)}</textarea></label></div>${save}`; }
+    <label class="c12">Words on the registration card<textarea id="s_regText" rows="8" maxlength="4000">${esc(c.regText)}</textarea></label></div>${save}`; }
   else if (view.setup === 'types') body = sdTypesPage(c);
   else if (view.setup === 'rooms') body = sdRoomsPage(c);
   else if (view.setup === 'taxes') body = sdTaxesPage();
