@@ -38,3 +38,13 @@ test('/hotel/app/latest.json says the version; a missing release is a plain 503 
   assert.equal((await fetch(h.url + '/hotel/app/latest.json')).status, 404);
   delete process.env.APK_DOWN;
 });
+
+test('/hotel/privacy serves the Hotel Desk privacy policy as a plain HTML page (no sign-in)', async () => {
+  const site = await start({ publicDir: new URL('../site', import.meta.url).pathname });
+  try {
+    for (const p of ['/hotel/privacy', '/hotel/privacy/']) {
+      const r = await fetch(site.url + p); assert.equal(r.status, 200); assert.match(r.headers.get('content-type'), /text\/html/);
+      const t = await r.text(); assert.match(t, /Hotel Desk Privacy Policy/); assert.match(t, /atrivedi2508@gmail\.com/);
+    }
+  } finally { site.close(); }
+});
