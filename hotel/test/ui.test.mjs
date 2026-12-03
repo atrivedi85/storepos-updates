@@ -2,7 +2,7 @@ import fs from 'node:fs'; import { createRequire } from 'node:module'; const req
 const base = 'http://localhost:' + (process.env.PORT || 8791) + '/hotel/'; const errs = [];
 const b = await chromium.launch({ channel: 'chrome', args: ['--no-sandbox', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] }).catch(() => chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] }));
 const p = await b.newPage({ viewport: { width: 1400, height: 900 } });
-p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); }); p.on('pageerror', e => errs.push('PAGE ' + e.message));
+p.on('console', m => { if (m.type() === 'error') { errs.push(m.text()); if (process.env.UI_DEBUG) console.log('  [console] ' + m.text().slice(0, 300)); } }); p.on('pageerror', e => { errs.push('PAGE ' + e.message); if (process.env.UI_DEBUG) console.log('  [PAGE ERROR] ' + e.message + ' | ' + String(e.stack || '').split('\n').slice(0, 3).join(' <- ').slice(0, 400)); });
 p.on('dialog', d => d.accept(''));
 const go = (pg, sel) => pg.evaluate(q => document.querySelector(q).click(), sel);
 // Reports: back to the list, click the report link (options page), SUBMIT, wait for the sheet. Returns the link's text (= the sheet title).
