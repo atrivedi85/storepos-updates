@@ -15,10 +15,9 @@ async function ahOpen() {
   if (!ahCan()) return; AH.rows = null; $('#modal').innerHTML = ahWin(ahTable());
   const r = await op('auditHistory', { limit: 400 }); AH.rows = r.rows; if ($('#ahwin')) $('#modal').innerHTML = ahWin(ahTable());
 }
-// The ONE place that turns a folio into print HTML. When the new folio print (print.js, folioPrintHtml) is merged, call it from here.
+// The ONE place that turns a folio into print HTML: the same printed folio the desk gets (print.js, folioPrintHtml), with one line on top saying which night it is.
 function ahFolioHtml(f, date) {
-  const r = f.res;
-  return letterHead() + `<h2>Guest Folio</h2><p>Balance as it stood at the end of ${esc(dlong(date))}</p><p><b>${esc(gname(r))}</b><br>${esc([r.addr1, r.city, r.state, r.zip].filter(Boolean).join(', '))}<br>Room ${esc(r.room)} · ${dshort(r.arrive)} to ${dshort(r.depart)} · Conf. # ${esc(r.conf)}${r.company ? '<br>' + esc(r.company) : ''}</p>` + folioTable({ lines: f.lines, balance: f.balance }) + '<p style="margin-top:30px">Guest signature: ______________________________________</p>';
+  return `<p class="ah-asof" style="margin:0 0 8px;font:11px Arial,Helvetica,sans-serif;color:#000">Folio as it stood at the end of ${esc(dlong(date))}</p>` + folioPrintHtml(f);
 }
 async function ahPaper(d) {
   const R = await api('/report?name=auditpack&from=' + encodeURIComponent(d));
@@ -27,7 +26,8 @@ async function ahPaper(d) {
 async function ahFolios(d) {
   const r = await op('auditFolios', { date: d });
   if (!r.folios.length) return toast('No guest was in house that night.');
-  printHtml(r.folios.map((f, i) => `<div style="${i < r.folios.length - 1 ? 'page-break-after:always;break-after:page' : ''}">${ahFolioHtml(f, d)}</div>`).join(''));
+  $('#print').innerHTML = r.folios.map((f, i) => `<div style="${i < r.folios.length - 1 ? 'page-break-after:always;break-after:page' : ''}">${ahFolioHtml(f, d)}</div>`).join('');
+  await pfWaitImages(); window.print();   // the logo has to be loaded before the page is printed
   if (r.more) toast('Only the first ' + r.folios.length + ' folios were printed.');
 }
 document.addEventListener('click', e => {
