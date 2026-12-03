@@ -82,6 +82,7 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 
 ## Log (newest first)
 
+- **2026-12-03, Claude (Opus): Hotel Desk notification bell + Activity log book. NOT merged, NOT pushed (worktree branch).** 🔔 in the top bar and phone header with red count (9+); panel with tabs Bookings / Changes / Alerts / Activity (managers see all four, front desk Bookings + Alerts, housekeeping no bell); "See all" pages; Activity page has date, user, type, search filters, paging and Download CSV. Server `cloud/src/hotel-notify.js` (ops notifyList, notifySeen, activityList, activityCsv, signedOut; `notes` table kept to 5000 rows; read-marks per login in kv `nfseen`); client `hotel/app/notify.js`. New log lines: rate changed, room moved, no show, block removed, sign out. Tests: notify 13 (also run at end of api.test.mjs), cloud 31, ui 77 steps. `assist.test.mjs` line 81 fails on Dec 3 only (date-dependent, same kind as the Dec 1-2 year-to-date test); not caused by this. Not done: hotel filter in Activity (a master/owner account does not see other hotels cheaply), so skipped.
 ### 2026-12-02 (Claude) Hotel Desk Android sent to Google Play closed testing (Alpha) — IN REVIEW
 - Bundle 1.0.0 (version code 4) on the Alpha track, 178 countries, testers = "Friends and family" list, feedback atrivedi2508@gmail.com. Advertising ID declared "No". Owner clicked Send for review.
 - Only warning: no deobfuscation file (harmless). Temporary bundle removed from branch iptv-test-apk.
