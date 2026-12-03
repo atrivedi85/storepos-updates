@@ -71,9 +71,9 @@ export const PAGES = [
     int('minAge', 'Youngest guest who may check in (years)', 21, 0, 99, '0 means no age check. Uses the date of birth on the reservation (read from the ID by AI Check-in, or typed).'),
     sel('lockSystem', 'Door lock system', 'manual', [['manual', 'Keys cut by hand / not connected'], ['salto', 'Salto'], ['onity', 'Onity'], ['dormakaba', 'dormakaba'], ['vingcard', 'VingCard'], ['other', 'Other']], 'Recorded on the registration card. There is no live link to a key machine yet.'),
   ] },
-  { id: 'audit', group: 'Night Audit', name: 'Night Audit Rules', intro: 'What the night audit checks and whether it can run by itself.', fields: [
-    bool('auto', 'Run the night audit automatically', false, 'The timer runs it for you at the time below.'),
-    time('autoTime', 'Run it at', '03:00', 'The hotel\'s own time. Before noon it closes the day before.'), int('autoWait', 'Then wait (minutes)', 0, 0, 120),
+  { id: 'audit', group: 'Night Audit', name: 'Night Audit Rules', intro: 'The system runs the night audit by itself if your staff forgot, then saves the paperwork. If staff already ran it, it does nothing that night.', fields: [
+    bool('auto', 'Run the night audit automatically', true, 'On: if nobody has run the night audit by the time below, the system runs it and saves the receipts and paperwork. Turn it off only if your staff always run it themselves.'),
+    time('autoTime', 'Run it at', '03:00', 'The hotel\'s own time. Before noon it closes the day before. If the hotel\'s date is more than 2 days behind, it waits and tells you instead.'), int('autoWait', 'Then wait (minutes)', 0, 0, 120),
     sel('onBlock', 'If a check finds a problem', 'run', [['run', 'Run anyway and list the problems'], ['hold', 'Do not run; e-mail the manager']], 'Only for the automatic run. A person running the audit always gets to decide.'),
     text('alertEmail', 'E-mail for audit problems', '', 100, 'Who gets the message when the automatic audit is held.'),
     bool('blockShifts', 'A cashier shift still open stops the audit', false), bool('blockDueOut', 'A guest due out and still in the room stops the audit', false), bool('blockVariance', 'A room rate that differs from the booked rate stops the audit', false),

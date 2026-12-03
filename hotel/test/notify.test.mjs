@@ -49,7 +49,7 @@ await t('a settings change shows up on Changes for managers (who, area, old to n
 });
 
 await t('one Save that changes several settings is one card, not a flood', async () => {
-  const before = (await items('changes', { cookie: gm })).length; await okOp('rulesSave', { page: 'audit', values: { auto: true, autoTime: '02:30' } }); const l = await items('changes', { cookie: gm });
+  const before = (await items('changes', { cookie: gm })).length; await okOp('rulesSave', { page: 'audit', values: { auto: false, autoTime: '02:30' } }); const l = await items('changes', { cookie: gm });
   assert.equal(l.length, before + 1); assert.match(l[0].text, /and 1 more change/);
 });
 

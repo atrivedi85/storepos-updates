@@ -236,12 +236,49 @@ export function savePack(core, c, me, d, out) {
   for (const [id] of PACK) { try { const x = RUN[id](core, c, id === 'bookscheck' ? { from: addDays(d, -6), to: d } : q); docs.push({ id, ...x }); } catch (e) { docs.push({ id, title: id, sub: '', blocks: [note('This report could not be saved: ' + String(e.message || e).slice(0, 120))] }); } }
   const run = { title: 'Night Audit Run', sub: d, blocks: [kv('What the audit did', [['Room charges posted', out.posted, 'n'], ['Room revenue posted', out.revenue, '$'], ['Recurring charges posted', out.recurring || 0, 'n'], ['Extra-person, rollaway, crib and pet charges', out.extras || 0, '$'], ['No shows', (out.noShows || []).length, 'n'], ['Stays extended (not checked out)', (out.extended || []).length, 'n'], ['Late arrivals kept', (out.held || []).length, 'n'], ['Run by', me.username, 't']]),
     table('No shows', ['Guest'], (out.noShows || []).map(x => [x])), table('Not checked out', ['Room and guest'], (out.extended || []).concat(out.notCheckedOut || []).map(x => [x])), table('Late arrivals kept for the next night', ['Guest'], (out.held || []).map(x => [x])), table('Weekly guests extended another week (automatic)', ['Room and guest'], (out.weeklyExtended || []).map(x => [x])), table('Weekly guest due out \u2014 room is booked next', ['Room and guest'], (out.weeklyBlocked || []).map(x => [x]))] };
-  core.sql.exec('INSERT OR REPLACE INTO auditpack(bdate, at, by, data) VALUES(?,?,?,?)', d, core.clock(), me.username, JSON.stringify({ docs: [run].concat(docs) }));
+  storePack(core, d, me.username, [run].concat(docs));
+}
+// One row of the auditpack table stays under PACK_ROW_MAX bytes (a Durable Object row may hold 2 MB). A bigger pack goes over several rows, the way the backups table does it:
+// the first row is the night itself, the next ones are "<night>#01", "<night>#02" ... whole reports in each. One single report that is too big on its own loses its last lines.
+export const PACK_ROW_MAX = 900000;
+const bytes = s => new TextEncoder().encode(s).length;
+function fitDoc(dd, max) {
+  dd = JSON.parse(JSON.stringify(dd)); let cut = false;
+  while (bytes(JSON.stringify(dd)) > max) {
+    let big = null; for (const b of dd.blocks || []) if (Array.isArray(b.rows) && b.rows.length > 1 && (!big || b.rows.length > big.rows.length)) big = b;
+    if (!big) { dd.blocks = [note('This report was too big to keep.')]; cut = true; break; }
+    big.rows = big.rows.slice(0, Math.floor(big.rows.length / 2)); cut = true;
+  }
+  if (cut) dd.blocks.push(note('The end of this report was left out because it was too big to keep. Run the report for this date to see everything.'));
+  return dd;
+}
+export function packRows(docs, max) {
+  max = max || PACK_ROW_MAX; const rows = []; let cur = [], len = 20;
+  for (let dd of docs) {
+    let n = bytes(JSON.stringify(dd)); if (n > max - 40) { dd = fitDoc(dd, max - 40); n = bytes(JSON.stringify(dd)); }
+    if (cur.length && len + n + 1 > max) { rows.push(cur); cur = []; len = 20; }
+    cur.push(dd); len += n + 1;
+  }
+  if (cur.length) rows.push(cur); return rows;
+}
+export function storePack(core, d, by, docs) {
+  const rows = packRows(docs), at = core.clock();
+  core.sql.exec('DELETE FROM auditpack WHERE bdate=? OR (bdate>? AND bdate<?)', d, d + '#', d + '$');
+  try { for (let i = rows.length - 1; i >= 1; i--) core.sql.exec('INSERT INTO auditpack(bdate, at, by, data) VALUES(?,?,?,?)', d + '#' + String(i).padStart(2, '0'), at, by, JSON.stringify({ docs: rows[i] }));
+    core.sql.exec('INSERT INTO auditpack(bdate, at, by, data) VALUES(?,?,?,?)', d, at, by, JSON.stringify({ docs: rows[0] || [], parts: rows.length })); }
+  catch (e) { core.sql.exec('DELETE FROM auditpack WHERE bdate=? OR (bdate>? AND bdate<?)', d, d + '#', d + '$'); throw e; }   // no half pack is left behind
+}
+// The saved pack of one night: { at, by, docs } (all the rows put together), or null.
+export function readPack(core, d) {
+  const p = core.one('SELECT at, by, data FROM auditpack WHERE bdate=?', d); if (!p) return null;
+  const x = JSON.parse(p.data), docs = (x.docs || []).slice();
+  for (const r of core.rows('SELECT data FROM auditpack WHERE bdate>? AND bdate<? ORDER BY bdate', d + '#', d + '$')) docs.push(...(JSON.parse(r.data).docs || []));
+  return { at: p.at, by: p.by, docs };
 }
 function auditPack(core, c, q) {
-  const d = K.isDate(q.from) ? q.from : morningDate(core, c), p = core.one('SELECT at, by, data FROM auditpack WHERE bdate=?', d);
+  const d = K.isDate(q.from) ? q.from : morningDate(core, c), p = readPack(core, d);
   if (!p) { const a = core.one('SELECT data FROM audits WHERE bdate=?', d); const base = a ? nightAudit(core, c, { from: d }) : null; return doc('Saved Night Audit Pack', d, [note(a ? 'No pack was saved for this night (it was audited before packs were kept). The Night Audit Report below is worked out again from the stored postings, so it can differ from what was printed then.' : 'There is no night audit for ' + d + '.')].concat(base ? base.blocks : [])); }
-  const x = JSON.parse(p.data), blocks = [kv('Saved when the audit ran', [['Night', d, 'd'], ['Saved at', p.at, 'dt'], ['Run by', p.by, 't']])];
+  const x = p, blocks = [kv('Saved when the audit ran', [['Night', d, 'd'], ['Saved at', p.at, 'dt'], ['Run by', p.by, 't']])];
   for (const dd of x.docs) { blocks.push({ type: 'note', text: dd.title.toUpperCase(), head: true }); for (const b of dd.blocks) blocks.push(b); }
   return doc('Saved Night Audit Pack', d + ' (frozen when the audit ran)', blocks);
 }
