@@ -144,11 +144,11 @@ export function plan(core, c, q) {
   const typed = q.rate != null && q.rate !== '' && Number.isFinite(Number(q.rate)) && Number(q.rate) >= 0, rates = {};
   for (let d = arrive, i = 0; d < depart; d = addDays(d, 1), i++) rates[d] = typed ? Math.round(Number(q.rate)) : core.rateFor(c, type, d, nights, i);
   if (!typed) priceNights(core, c, { id: 0, type, rates, dayUse: false }, false);
-  const weekly = !typed && core.weeklyApplies(c, type, nights), rm = c.codes.find(k => k.code === 'RM') || { tax: [] }, taxes = {}; let sub = 0, tax = 0;
+  const weekly = !typed && core.weeklyApplies(c, type, nights), short = !typed && core.shortNight(c, type, nights, nights - 1), rm = c.codes.find(k => k.code === 'RM') || { tax: [] }, taxes = {}; let sub = 0, tax = 0;
   for (const d of Object.keys(rates)) { sub += rates[d]; for (const tc of rm.tax || []) { const t = c.taxes.find(x => x.code === tc); const a = t ? Math.round(rates[d] * t.pct / 100) : 0; if (a) { tax += a; (taxes[t.code] = taxes[t.code] || { code: t.code, name: t.name, pct: t.pct, amount: 0 }).amount += a; } } }
   const warnings = [], max = typeInfoOf(c, type).maxOcc; if (max && adults + children > max) warnings.push('This room type sleeps ' + max + (max === 1 ? ' guest' : ' guests') + '; you typed ' + (adults + children) + '.');
   if (!rooms.length) warnings.push('No ' + ty.name + ' room is free for ' + nights + (nights === 1 ? ' night' : ' nights') + ' from today. Pick another room type or fewer nights.');
-  return { type, typeName: ty.name, arrive, depart, nights, adults, children, rooms, room, rate: rates[arrive], rateVaries: new Set(Object.values(rates)).size > 1, weekly, weeklyNights: c.weeklyNights || 7, custom: typed, subtotal: sub, tax, taxes: Object.values(taxes), total: sub + tax, warnings };
+  return { type, typeName: ty.name, arrive, depart, nights, adults, children, rooms, room, rate: rates[arrive], rateVaries: new Set(Object.values(rates)).size > 1, weekly, short, shortNights: c.midNights || 0, weeklyNights: c.weeklyNights || 7, custom: typed, subtotal: sub, tax, taxes: Object.values(taxes), total: sub + tax, warnings };
 }
 export function planGet(core, c, me, qy) { need(me); return { status: 200, json: { ok: true, plan: plan(core, c, { type: qy.type, nights: qy.nights, adults: qy.adults, children: qy.children, room: clip(qy.room, 10), rate: qy.rate === '' ? null : qy.rate }) } }; }
 

@@ -337,25 +337,34 @@ export function rateGuard(core, c, me, a, r, isNew) {
   if (me.internal || !r.rateManual || r.dayUse || !(a.rate !== '' && a.rate != null) || !R(c).pricing.guardrails.length) return;
   for (let d = r.arrive; d < r.depart; d = addDays(d, 1)) { const g = RU.guardRange(c, r.type, d), v = r.rate; if ((g.floor && v < g.floor) || (g.ceil && v > g.ceil)) { guard(core, c, me, a, 'guardrail', 'The rate ' + usd(v) + ' is outside this hotel\'s price limits for ' + r.type + ' on ' + d + ' (' + (g.floor ? 'lowest ' + usd(g.floor) : '') + (g.floor && g.ceil ? ', ' : '') + (g.ceil ? 'highest ' + usd(g.ceil) : '') + '). Use it anyway?', { mgr: true }); break; } }
 }
-// Weekly price not reached: a stay priced with the weekly price that ends shorter than the hotel's weekly stay length goes back to the normal price.
-// Nights already charged get ONE extra room-charge line each (normal price minus the price posted, with the room's taxes); the original lines are never touched.
+// Weekly price not reached: a stay priced with the weekly price (or the short-stay price) that ends shorter than the price needs goes to the price its REAL length earns:
+// the weekly price -> the short-stay price (when the type has one and the stay is long enough) or the normal price; the short-stay price -> the normal price.
+// Nights already charged get ONE extra room-charge line each (the new price minus the price posted, with the room's taxes); the original lines are never touched.
 // A typed rate, a group or company rate, and nights already adjusted are left alone. Nothing is refunded if the guest later stays long enough again.
-export function weeklyPlan(core, c, r, finalDepart, wasWk) {
-  const out = { nights: [], amt: 0, tax: 0, min: c.weeklyNights || 7 };
-  if (!wasWk || r.rateManual || r.dayUse || !r.rates) return out;
-  const total = nightsBetween(r.arrive, finalDepart), keep = Math.floor(total / out.min) * out.min, done = new Set(r.wkAdj || []);   // only nights inside a COMPLETED block keep the weekly price
+// A card-priced night is compared with the CARD version of the new price (r.cardNights lists the nights that were priced with the card price).
+// `was` = { wk, sp }: the stay was priced weekly / with the short-stay price (a plain true counts as weekly).
+export function weeklyPlan(core, c, r, finalDepart, was) {
+  const out = { nights: [], amt: 0, tax: 0, min: c.weeklyNights || 7, mid: false };
+  const w = was && typeof was === 'object' ? was : { wk: !!was };
+  if (!(w.wk || w.sp) || r.rateManual || r.dayUse || !r.rates) return out;
+  const t = c.types.find(x => x.code === r.type); out.mid = !!(t && t.mid > 0 && c.midNights >= 2);   // does this hotel use the short-stay price for this room type? (decides the words)
+  const total = nightsBetween(r.arrive, finalDepart), keep = Math.floor(total / out.min) * out.min, done = new Set(r.wkAdj || []), card = new Set(r.cardNights || []);   // only nights inside a COMPLETED block keep the weekly price
   for (let d = r.arrive, i = 0; d < finalDepart; d = addDays(d, 1), i++) {
     if (i < keep || done.has(d) || !core.one("SELECT 1 x FROM lines WHERE res=? AND code='RM' AND bdate=? AND par='' AND voided IS NOT 1 AND amount>0", r.id, d)) continue;
-    const diff = core.rateFor(c, r.type, d) - core.nightRate(r, d); if (diff > 0) { out.nights.push({ d, diff }); out.amt += diff; out.tax += r.taxExempt ? 0 : taxOnRoom(c, diff); }
+    const mid = core.shortNight(c, r.type, total, i), cash = core.rateFor(c, r.type, d, total, i), diff = (card.has(d) ? core.cardUp(c, cash) : cash) - core.nightRate(r, d);
+    if (diff > 0) { out.nights.push({ d, diff, to: mid ? 'mid' : 'normal' }); out.amt += diff; out.tax += r.taxExempt ? 0 : taxOnRoom(c, diff); }
   }
   return out;
 }
-export function weeklyFix(core, c, me, a, r, finalDepart, wasWk) {
-  const P = weeklyPlan(core, c, r, finalDepart, wasWk); if (!P.nights.length) return false; const k = P.nights.length;
-  guard(core, c, me, a, 'weeklyEnd', k + (k === 1 ? ' night is' : ' nights are') + ' in an unfinished week: ' + (k === 1 ? 'it is' : 'they are') + ' charged at the daily rate. ' + usd(P.amt + P.tax) + ' will be added. Continue?');
+const toWords = (c, kinds) => (kinds.has('mid') ? 'the ' + c.midNights + '-night price' : '') + (kinds.has('mid') && kinds.has('normal') ? ' or ' : '') + (kinds.has('normal') ? 'the daily rate' : '');
+export function weeklyFix(core, c, me, a, r, finalDepart, was) {
+  const P = weeklyPlan(core, c, r, finalDepart, was); if (!P.nights.length) return false; const k = P.nights.length, kinds = new Set(P.nights.map(n => n.to));
+  // A hotel that does not use the short-stay price keeps the old words exactly. With it, the words say what price the nights go to.
+  guard(core, c, me, a, 'weeklyEnd', P.mid ? k + (k === 1 ? ' night was' : ' nights were') + ' charged at a price this stay no longer earns, because it is shorter now: ' + (k === 1 ? 'it is' : 'they are') + ' charged at ' + toWords(c, kinds) + '. ' + usd(P.amt + P.tax) + ' will be added. Continue?'
+    : k + (k === 1 ? ' night is' : ' nights are') + ' in an unfinished week: ' + (k === 1 ? 'it is' : 'they are') + ' charged at the daily rate. ' + usd(P.amt + P.tax) + ' will be added. Continue?');
   let rs = { name: '', by: me.username }; if (!me.internal) rs = reason(core, c, me, a, 'rateChange');
-  for (const n of P.nights) { core.postCharge(r, c, 'RM', n.diff, 'Weekly rate not reached: night of ' + n.d + ' at normal rate', me.username, { rsn: rs.name, appr: rs.by }); (r.wkAdj = r.wkAdj || []).push(n.d); }
-  r.history.push({ at: now(), by: me.username, what: 'Weekly rate not reached: ' + usd(P.amt + P.tax) + ' added for ' + k + ' night' + (k === 1 ? '' : 's') + ' in an unfinished week' + (rs.name ? ' · ' + rs.name : '') });
+  for (const n of P.nights) { core.postCharge(r, c, 'RM', n.diff, P.mid ? 'Stay is shorter: night of ' + n.d + ' at ' + (n.to === 'mid' ? 'the ' + c.midNights + '-night price' : 'normal rate') : 'Weekly rate not reached: night of ' + n.d + ' at normal rate', me.username, { rsn: rs.name, appr: rs.by }); (r.wkAdj = r.wkAdj || []).push(n.d); }
+  r.history.push({ at: now(), by: me.username, what: (P.mid ? 'Stay is shorter than its price needs: ' + usd(P.amt + P.tax) + ' added for ' + k + ' night' + (k === 1 ? '' : 's') + ' (' + toWords(c, kinds) + ')' : 'Weekly rate not reached: ' + usd(P.amt + P.tax) + ' added for ' + k + ' night' + (k === 1 ? '' : 's') + ' in an unfinished week') + (rs.name ? ' · ' + rs.name : '') });
   return true;
 }
 // Night audit: a weekly guest whose block is up (leaves tomorrow, not checked out) gets another block at the SAME nightly price, in the same room.
@@ -365,6 +374,7 @@ export function weeklyExtend(core, c, r, d) {
   const n = c.weeklyNights || 7, nd = addDays(r.depart, n), rate = r.rates[r.arrive] != null ? r.rates[r.arrive] : core.nightRate(r, r.arrive);   // the stay's weekly price (first night), not a daily-rate tail night
   if (r.room && core.roomProblem(c, r.room, r.depart, nd, r.id)) { r.wkDue = true; r.history.push({ at: now(), by: 'night audit', what: 'Weekly guest due out: the room is booked next, so the stay was not extended' }); return 'blocked'; }
   for (let x = r.depart; x < nd; x = addDays(x, 1)) r.rates[x] = rate;
+  if ((r.cardNights || []).includes(r.arrive)) r.cardNights = r.cardNights.concat(Array.from({ length: n }, (_, k) => addDays(r.depart, k)));   // the same price per night, so the card price carries on too
   r.depart = nd; delete r.wkDue; r.history.push({ at: now(), by: 'night audit', what: 'Weekly stay extended to ' + nd + ' (auto)' }); return 'extended';
 }
 // An in-house guest's rate changed: ask for a reason code when the hotel keeps a list, and handle nights already charged (keep, credit, or correct each night).
