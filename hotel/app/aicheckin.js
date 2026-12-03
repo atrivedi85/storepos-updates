@@ -211,7 +211,8 @@ async function aiCommit(mode) {
     rate: f.rate !== '' && Number.isFinite(toCents(f.rate)) ? toCents(f.rate) : null, idImage: AIX.img || undefined, idType: AIX.read.idType, idExpires: AIX.read.expires, read: !!AIX.read.idRead, dirtyOk };
   for (const b of document.querySelectorAll('#aiBox .aifoot .btn')) b.disabled = true;
   try {
-    const r = await op('aiCheckIn', a); aiClose(); S = null; await refresh();
+    let r; for (;;) { try { r = await op('aiCheckIn', a); break; } catch (e) { if (e.status === 428 && !a.dnrOk && await dnrAlert(e.message)) a.dnrOk = true; else { if (e.status === 428) e.message = 'Not rented: this guest is on the Do Not Rent list.'; throw e; } } }
+    aiClose(); S = null; await refresh();
     if (r.mode === 'now') { toast('Checked in to room ' + r.room + '. Take the payment on the guest folio.'); await openRes(r.id); }
     else toast('Saved for the desk (room ' + r.room + '). It shows as "Ready at desk (AI)" on Arrivals and Home.');
   } catch (e) { for (const b of document.querySelectorAll('#aiBox .aifoot .btn')) b.disabled = false; if (!e.cancelled) err.textContent = e.message; }
