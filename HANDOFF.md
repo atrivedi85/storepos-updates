@@ -82,6 +82,14 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 
 ## Log (newest first)
 
+### 2026-12-03 (Claude) Hotel Desk: fix for a business date that is stuck because the night audit was never run — RELEASED (server only)
+- New owner/master-only ops in `cloud/src/hotel-core.js`: `bdateCatchUp {to, shiftStays, dry}` moves the business date forward WITHOUT posting the skipped nights; with `shiftStays` it moves in-house stays that were entered against the stuck date to their real check-in date (`r.ciAt`), same number of nights (bookRates / rates / recur / wkAdj dates move too); `dry` only reports. `postMissedNights {id, dates}` posts what the audit would have posted for past nights that were never charged (never twice for a night). The audit's per-guest posting is now one shared function `postNight`.
+- No screen yet: run it from the browser console as owner or master, dry run first: `op('bdateCatchUp', {to:'YYYY-MM-DD', shiftStays:true, dry:true})`. Tests: `hotel/test/catchup.test.mjs` (API total 358, cloud 43).
+- Why: Evansville Inn & Suites (stuck on 2026-11-24) and One life studio & Suites (stuck on 2026-11-23) never ran a night audit; the walk-ins of Dec 2-3 were saved with November dates and nothing was charged.
+- Earlier pushes today that had no entry: Ledger Desk "+ Add a company..." opened the New category box (fixed); "Teach my AI PC from these books" uses the in-app confirm box and shows errors; "Group by payee" button on Transactions; ai-train makes the Ollama model from a short relative path, shows Ollama's real error and reuses a finished practice.
+- NOT finished: AI training run 2 on the AI PC failed at `ollama create --quantize q4_K_M` (that Ollama accepts int4, int8, nvfp4, mxfp4, mxfp8). Branches in progress, not merged: `hotel-auto-audit` (automatic 3 AM night audit ON by default, guard for a date far behind, Night Audit History with print) and `hotel-folio-redesign` (new printed folio, registration card, confirmation letter, Guest Folio and Reservation screens; the owner approves screenshots first).
+- Live settings changed today (not code): the owner's registration notice is saved as the registration text (regText) of Evansville, One life studio & Suites and Onelife North; the OneLife logo is on both OneLife hotels.
+
 ### 2026-12-03 (Claude) AI self-training system — on branch `worktree-agent-a6b9e1d2c3797a1d6`, NOT pushed, NOT merged
 - New `ai-train/` folder (`Train AI.cmd`, `Train AI weekly.cmd`, README): the AI PC trains its own bookkeeping, Ask Hotel Desk and ID-reading models, takes an exam old vs new, and switches (via `config.json`) only if the new one wins by 2+ points.
 - Website: owner-only hotel question export (anonymous, re-masked), "Teach my AI PC from these books" button (books go to the AI PC only), stricter name masking in `cloud/src/hotel-learn.js`. AI PC program `ledger/ai-pc/ledger-desk-ai.js` reads per-skill model names from `config.json`.
