@@ -150,7 +150,7 @@ function ariBulk(core, c, a, me) {
     touchAri(core, c, t, from, addDays(to, 1));
   }
   if (!touched) throw err(400, 'None of those dates fall on the weekdays you picked.');
-  core.log(me.username, 'rates and availability changed ' + from + ' to ' + to + ' (' + types.join(',') + ')'); return { changed: touched };
+  core.log(me.username, 'rates and availability changed ' + from + ' to ' + to + ' (' + types.join(',') + ')'); core.note('changes', 'Rates', 'rates', 'Prices or limits changed for ' + types.join(', ') + ', ' + from + ' to ' + to + ' (' + clip(me.username, 30) + ')'); return { changed: touched };
 }
 
 /* ---------- the routes ---------- */

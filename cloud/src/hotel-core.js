@@ -769,6 +769,7 @@ export class HotelCore {
         this.sql.exec("UPDATE work_orders SET status='done', done_at=?, done_by=? WHERE id=?", this.clock(), clip(me.name || me.username, 60), w.id); this.log(me.username, 'work order done ' + w.room); return ok({ backInOrder: back });
       }
     }
+    if (NF.isOp(b.op)) return NF.op(this, b.op, a, me);   // the bell and the activity log (hotel-notify.js): each action checks the role itself; housekeeping may only say it signed out
     desk();
     switch (b.op) {
       case 'lfSave': {   // the lost and found log
@@ -951,7 +952,6 @@ export class HotelCore {
     }
     const po = PC.pcOp(this, b.op, a, me, c); if (po) return po;
     if (/^(restore|import)/.test(b.op)) return this.extraOp(b.op, a, me, c, { boss, mgr });
-    if (NF.isOp(b.op)) return NF.op(this, b.op, a, me);
     if (CARD.isOp(b.op)) { desk(); return CARD.op(this, b.op, a, me, c, { boss }); }
     const so = SELL.op(this, b.op, a, me, c, { boss, mgr }); if (so) return so;
     throw err(400, 'Unknown action.');
