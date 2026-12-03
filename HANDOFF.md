@@ -82,6 +82,8 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 
 ## Log (newest first)
 
+### 2026-12-02 (Claude) Website /download: Hotel Desk Android app card (APK from /hotel/app) + Card Helper link — RELEASED. AI PC trivediai got the new ledger-desk-ai.js (ID hints), restarted fine; NAS setup folder copy updated too.
+
 ### 2026-12-02 (Claude) Hotel Desk: card payments on the PAX A35. NOT released (branch `hotel-pax`, not merged to main, not deployed, never tried on a real terminal)
 - Built: shared driver `terminal/poslink.js` (copy of the `card-terminal` driver idea; Store POS keeps its own copy, to be unified later), the **Hotel Desk Card Helper** (`hotel-cardhelper/`, Windows .exe by `.github/workflows/hotel-cardhelper.yml` to release `hotel-cardhelper-latest`, download at `/hotel/cardhelper`, pairing code, unpair), server relay `cloud/src/hotel-card.js` (one request at a time, ECR reference as the key, one payment line only once), the Android twin `PaxLink.java` (bridge `cardSale` etc., answer through `window.hotelCardResult`), the **Card Terminal** window on the folio and Setup > Money > Card Terminal. A money request is never sent twice; a lost answer becomes "unknown" after Cancel and 3 look-ups. Only status, amount, brand, last 4, entry mode, auth code, terminal number and ECR reference are kept: no card numbers.
 - Tests: api 339, cloud 31, terminal + helper 16, Java 23, UI 76 steps (all against a pretend terminal). Details in `hotel/README.md`, `hotel-cardhelper/README.md`, `android-hotel/README.md`.
