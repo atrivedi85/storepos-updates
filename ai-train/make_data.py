@@ -27,7 +27,7 @@ import synth_ledger
 from common import say
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-MAX_CHARS = {"ledger": 14000, "hotel": 12000}   # about 3.5 characters per token: keeps one practice example under about 4000 tokens (fits an 8 GB card)
+MAX_CHARS = {"ledger": 14000, "hotel": 12000}   # about 3.5 characters per token: keeps one practice example under about 4000 tokens
 
 
 def split_eval(items, rnd, key=None, fraction=common.EVAL_FRACTION):

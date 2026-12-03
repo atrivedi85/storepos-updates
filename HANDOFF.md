@@ -82,6 +82,11 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 
 ## Log (newest first)
 
+### 2026-12-03 (Claude) AI self-training system — on branch `worktree-agent-a6b9e1d2c3797a1d6`, NOT pushed, NOT merged
+- New `ai-train/` folder (`Train AI.cmd`, `Train AI weekly.cmd`, README): the AI PC trains its own bookkeeping, Ask Hotel Desk and ID-reading models, takes an exam old vs new, and switches (via `config.json`) only if the new one wins by 2+ points.
+- Website: owner-only hotel question export (anonymous, re-masked), "Teach my AI PC from these books" button (books go to the AI PC only), stricter name masking in `cloud/src/hotel-learn.js`. AI PC program `ledger/ai-pc/ledger-desk-ai.js` reads per-skill model names from `config.json`.
+- Tested here: node tests, Python tests (`python3 -m unittest discover -s ai-train/tests`), CPU practice run. NOT tested: real GPU training (Unsloth), `ollama create`, the `.cmd` files on Windows, real exam against Ollama. NAS copy not done.
+
 ### 2026-12-03 (Claude) Hotel Desk notification bell + Activity log book — RELEASED (?v=20261203a)
 - 🔔 in the top bar (and phone header) with tabs Bookings / Changes / Alerts / Activity; per-login unread counts; See all; Activity page with date/user/type/search filters and CSV. Housekeeping: no bell; front desk: Bookings + Alerts; managers/owner: all 4.
 - Server cloud/src/hotel-notify.js (ops notifyList, notifySeen, activityList, activityCsv, signedOut; notes table, last 5000). New log lines: rate changed, room moved, no show, block removed, sign out.

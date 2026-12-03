@@ -255,7 +255,7 @@ def main(argv=None):
     ap.add_argument("--data", help="folder with ledger/ hotel/ id/ (default data/, or data/dry-run/ for a dry run)")
     ap.add_argument("--max-steps", type=int, default=0, help="stop after this many steps (0 = a full pass)")
     ap.add_argument("--epochs", type=float, default=1.0)
-    ap.add_argument("--max-seq", type=int, default=4096, help="longest example in tokens (4096 fits an 8 GB card)")
+    ap.add_argument("--max-seq", type=int, default=4096, help="longest example in tokens (4096 is plenty; also fits smaller cards)")
     ap.add_argument("--vision-size", choices=["auto", "3b", "7b"], default="auto", help="auto: 7b on a card with 14 GB or more, else 3b")
     ap.add_argument("--export", choices=["auto", "ollama", "llamacpp", "none"], default="auto", help="how the new model reaches Ollama")
     ap.add_argument("--keep-merged", action="store_true", help="keep the big merged folder after making the Ollama model")
