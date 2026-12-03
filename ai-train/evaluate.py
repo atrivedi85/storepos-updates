@@ -157,7 +157,8 @@ def evaluate_skill(skill, root, out_root, margin, answer_for, dry, switch, cfg):
     cand = common.read_json(os.path.join(out_root, skill, "candidate.json"), None)
     if not cand or not cand.get("model"):
         if not dry:
-            return {"skipped": "no new model to test (training did not make one)."}
+            why = (cand or {}).get("error")
+            return {"skipped": "no new model to test (training did not make one)." + (" Why: " + str(why) if why else "")}
     rows = common.read_jsonl(os.path.join(root, skill, "eval.jsonl"))
     new_name = cand["model"] if cand else "practice-new"
     old_name = common.current_model(skill, cfg) if not dry else "practice-old"

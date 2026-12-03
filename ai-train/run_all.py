@@ -65,6 +65,9 @@ def main(argv=None):
             say("Ollama is not answering on this PC: " + common.plain_error(e))
             return 3
         say("Ollama is running with " + str(len(have)) + " models.")
+        if not ot.find_llamacpp()["conv"] and ot.ollama_version(common.ollama_url()) >= (0, 40):    # only a hint: nothing is downloaded from here
+            say("Note: the llama.cpp tools are not on this PC yet. The practice will run, but packing the new model for Ollama will stop with a message. "
+                "Run 'Get AI tools.cmd' once (it downloads the free tools, about 100 MB) before or after; the practice is kept either way.")
     ok = True
     if a.dry_run:
         ok &= step("Making practice material (made up)", "make_data.py", ["--dry-run", "--skills", skills]) == 0
