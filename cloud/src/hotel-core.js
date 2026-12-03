@@ -17,6 +17,7 @@ import * as IM from './hotel-import.js';
 import * as AI from './hotel-ai.js';
 import * as AS from './hotel-assist.js';
 import * as DNR from './hotel-dnr.js';
+import * as CARD from './hotel-card.js';
 
 const now = () => Date.now();
 const sha = s => nc.createHash('sha256').update(s).digest('hex');
@@ -86,7 +87,7 @@ const nameNorm = x => String(x || '').trim().toLowerCase();
 export class HotelCore {
   constructor(sql) {
     this.sql = sql;
-    for (const q of ['CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT)',
+    for (const q of ['CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT)', CARD.TABLE, 'CREATE INDEX IF NOT EXISTS cardtx_res ON cardtx(res)', 'CREATE INDEX IF NOT EXISTS cardtx_idem ON cardtx(idem)',
       'CREATE TABLE IF NOT EXISTS res(id INTEGER PRIMARY KEY, status TEXT, arrive TEXT, depart TEXT, room TEXT, name TEXT, data TEXT NOT NULL)',
       'CREATE TABLE IF NOT EXISTS lines(id INTEGER PRIMARY KEY AUTOINCREMENT, res INTEGER NOT NULL, bdate TEXT, at INTEGER, code TEXT, descr TEXT, comment TEXT, amount INTEGER NOT NULL, user TEXT)',
       'CREATE INDEX IF NOT EXISTS lines_res ON lines(res)', 'CREATE INDEX IF NOT EXISTS lines_bdate ON lines(bdate)',
@@ -735,6 +736,7 @@ export class HotelCore {
     if (p === '/ai/read' && POST) { desk(); return AI.prepare(this, c, me, b); }   // AI Check-in: the website then asks the owner's AI PC (see hotel.js) and builds the card
     if (p === '/backup/info' || p === '/backup/download' || p === '/backup/nightly') { desk(); return this.backupGet(p, req, me, c); }
     if (p === '/import/info') { mgr(); return { status: 200, json: IM.info(this, c) }; }
+    if (CARD.isGet(p)) { desk(); return CARD.get(this, p, req, me, c, { boss }); }   // card terminal (hotel-card.js)
     if (SELL.isGet(p)) { desk(); return SELL.get(this, p, req, me, c, { boss, mgr }); }
     if (p !== '/op' || !POST) throw err(404, 'Not found.');
     const a = b.a || {}, ok = x => ({ status: 200, json: { ok: true, ...(x || {}) } });
@@ -939,6 +941,7 @@ export class HotelCore {
     }
     const po = PC.pcOp(this, b.op, a, me, c); if (po) return po;
     if (/^(restore|import)/.test(b.op)) return this.extraOp(b.op, a, me, c, { boss, mgr });
+    if (CARD.isOp(b.op)) { desk(); return CARD.op(this, b.op, a, me, c, { boss }); }
     const so = SELL.op(this, b.op, a, me, c, { boss, mgr }); if (so) return so;
     throw err(400, 'Unknown action.');
   }

@@ -77,6 +77,33 @@ async function hotelAppInfo() {
   return new Response(JSON.stringify({ version: String(j.version), build: j.build || 0, url: 'https://trivedipos.com/hotel/app' }), { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
 }
 
+// Hotel Desk Card Helper (Windows program for the front-desk PC): built by .github/workflows/hotel-cardhelper.yml into the release hotel-cardhelper-latest. Streamed from trivedipos.com/hotel/cardhelper.
+const CARDHELPER_REL = 'https://github.com/atrivedi85/storepos-updates/releases/download/hotel-cardhelper-latest/';
+const CARDHELPER_FILES = { exe: ['HotelDeskCardHelper.exe', 'application/vnd.microsoft.portable-executable'], zip: ['HotelDeskCardHelper-node.zip', 'application/zip'] };
+async function cardHelperFile(kind) {
+  const [name, type] = CARDHELPER_FILES[kind] || CARDHELPER_FILES.exe; let r = null;
+  try { r = await fetch(CARDHELPER_REL + name, { redirect: 'follow', headers: { 'user-agent': 'trivedipos.com' } }); } catch (e) { r = null; }
+  if (!r || !r.ok || !r.body) return new Response('The Card Helper is not available right now. Please try again later.', { status: 503, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
+  const h = { 'content-type': type, 'content-disposition': 'attachment; filename="' + name + '"', 'cache-control': 'no-store' };
+  const len = r.headers.get('content-length'); if (len) h['content-length'] = len;
+  return new Response(r.body, { headers: h });
+}
+async function cardHelperInfo() {
+  let r = null; try { r = await fetch(CARDHELPER_REL + 'hotel-cardhelper-build.json', { redirect: 'follow', headers: { 'user-agent': 'trivedipos.com' } }); } catch (e) { r = null; }
+  let j = null; try { j = r && r.ok ? await r.json() : null; } catch (e) { j = null; }
+  if (!j || !j.version) return new Response(JSON.stringify({ error: 'none' }), { status: 404, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+  return new Response(JSON.stringify({ version: String(j.version), build: j.build || 0, url: 'https://trivedipos.com/hotel/cardhelper' }), { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+}
+// The helper's own door (no sign-in; the hotel's object checks the pairing code or the device token): /hotel/cardhelper/pair and /hotel/cardhelper/ws?hotel=<id>&token=...
+async function cardHelperDoor(req, env, url, hotelId) {
+  if (!/^[a-f0-9]{18}$/.test(hotelId || '')) return new Response(JSON.stringify({ error: 'Not found.' }), { status: 404, headers: { 'content-type': 'application/json' } });
+  const hotel = await hotelLookup(env, url.origin, { id: hotelId }); if (!hotel) return new Response(JSON.stringify({ error: 'That hotel is not available.' }), { status: 404, headers: { 'content-type': 'application/json' } });
+  const h = new Headers({ 'x-hd-kind': 'card', 'x-hd-hotel': encodeURIComponent(JSON.stringify({ id: hotel.id, name: hotel.name, slug: hotel.slug, tz: hotel.tz })), 'Content-Type': 'application/json' });
+  if (req.headers.get('Upgrade')) h.set('Upgrade', req.headers.get('Upgrade'));
+  let body; if (req.method === 'POST') { body = await req.text(); if (body.length > 2000) return new Response('{"error":"Too big."}', { status: 413 }); }
+  return env.HOTEL.get(env.HOTEL.idFromName('h:' + hotel.id)).fetch(new Request(req.url, { method: req.method, headers: h, body }));
+}
+
 // MD's IPTV: the owner's own copy lives in KV (prefix "iptv"; key iptv.meta = {"version","notes","size"}), uploaded by
 // iptv-test-upload.yml from branch iptv-test-apk. The friend's GitHub release is only a fallback (so nothing depends on that account).
 const MDIPTV_APK = 'https://github.com/dalsaniamilan-cmd/mds-iptv/releases/latest/download/MDsIPTV.apk';
@@ -179,6 +206,11 @@ export default {
     if (path === '/hotel/privacy' || path === '/hotel/privacy/') { const r = await env.ASSETS.fetch(new Request(new URL('/hotel-privacy', req.url), { method: 'GET' })); if (r.status >= 300 && r.status < 400) { const r2 = await env.ASSETS.fetch(new Request(new URL(r.headers.get('Location') || '/hotel-privacy.html', req.url), { method: 'GET' })); return new Response(r2.body, { status: 200, headers: r2.headers }); } return new Response(r.body, { status: r.status, headers: r.headers }); }
     if (path === '/hotel/app' || path === '/hotel/app/') return hotelAppApk();
     if (path === '/hotel/app/latest.json') return hotelAppInfo();
+    if (path === '/hotel/cardhelper' || path === '/hotel/cardhelper/') return cardHelperFile('exe');
+    if (path === '/hotel/cardhelper/node') return cardHelperFile('zip');
+    if (path === '/hotel/cardhelper/latest.json') return cardHelperInfo();
+    if (path === '/hotel/cardhelper/pair' && req.method === 'POST') { let b = {}; const t = await req.text(); try { b = JSON.parse(t || '{}'); } catch (e) { return J({ error: 'Bad request.' }, 400); } const code = String(b.code || '').trim().toLowerCase(); return cardHelperDoor(new Request(req.url, { method: 'POST', headers: req.headers, body: JSON.stringify({ code, name: b.name }) }), env, new URL(req.url), code.slice(0, 18)); }
+    if (path === '/hotel/cardhelper/ws') { const tok = new URL(req.url).searchParams.get('token') || ''; return cardHelperDoor(req, env, new URL(req.url), tok.slice(0, 18)); }
     // Hotel Desk (trivedipos.com/hotel). Sign-in, logins and the master account go to the "directory" object; everything else
     // goes to the signed-in person's own hotel. Only the website owner (signed in to Ledger Desk as the owner) may make the master account.
     if (path.startsWith('/hotel/book/') || path.startsWith('/hotel/ical/')) return hotelPublic(req, env);

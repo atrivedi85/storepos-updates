@@ -11,6 +11,7 @@ import { publicHandle } from './hotel-book.js';
 import { runAny, viaLedger } from './hotel-ai.js';
 import { syncAllFeeds } from './hotel-channels.js';
 import { dnrPrepare, dnrFinish } from './hotel-dnr.js';
+import * as CARD from './hotel-card.js';
 
 const SEC = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY', 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' };
 const RAW_SEC = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY' };
@@ -45,6 +46,23 @@ export class Hotel extends DurableObject {
       if (r.raw) return outRaw(r.status, r.raw);
       return out(r.status, mailed === false ? { ...r.json, mailSent: false } : r.json);
     }
+    if (kind === 'card') {   // the Hotel Desk Card Helper on the front-desk PC: it has no sign-in, only a one-time pairing code and then its own device token (index.js checked the hotel exists)
+      let hotel = null; try { hotel = JSON.parse(decodeURIComponent(req.headers.get('x-hd-hotel') || '')); } catch (e) { /* none */ }
+      if (!hotel || !hotel.id) return out(400, { error: 'Not found.' });
+      this.core = this.core || new HotelCore(this.ctx.storage.sql); this.core.hotelId = hotel.id;
+      try {
+        if (u.pathname === '/hotel/cardhelper/pair' && req.method === 'POST') return out(200, { ok: true, ...CARD.pairClaim(this.core, body.code, body.name) });
+        if (u.pathname === '/hotel/cardhelper/ws') {
+          if (req.headers.get('Upgrade') !== 'websocket') return out(426, { error: 'WebSocket expected.' });
+          const h = CARD.helperAuth(this.core, u.searchParams.get('token') || ''); if (!h) return out(403, { error: 'This helper is not paired (or was removed). Pair it again in Hotel Desk, Setup, Card Terminal.' });
+          for (const w of this.ctx.getWebSockets('hid:' + h.id)) { try { w.close(4000, 'Another copy of this helper connected'); } catch (e) { /* gone */ } }
+          const [client, server] = Object.values(new WebSocketPair()); this.ctx.acceptWebSocket(server, ['card', 'hid:' + h.id]); server.serializeAttachment({ hid: h.id, hotel: hotel.id });
+          CARD.helperSeen(this.core, h.id);
+          return new Response(null, { status: 101, webSocket: client });
+        }
+      } catch (e) { return out(typeof e.code === 'number' ? e.code : 500, { error: typeof e.code === 'number' ? e.message : 'Something went wrong on the server.' }); }
+      return out(404, { error: 'Not found.' });
+    }
     if (kind === 'dir') {
       this.dir = this.dir || new DirectoryCore(this.ctx.storage.sql, { scrypt: ledgerCrypto.scrypt64, sendMail });
       const r = await this.dir.handle({ ...base, cookie: req.headers.get('cookie') || '', origin: u.origin, ledgerAdmin: req.headers.get('x-hd-owner') === '1', internal: req.headers.get('x-hd-internal') === '1', ip: req.headers.get('cf-connecting-ip') || '' });
@@ -53,8 +71,10 @@ export class Hotel extends DurableObject {
     let who = null; try { who = JSON.parse(decodeURIComponent(req.headers.get('x-hd-who') || '')); } catch (e) { /* not signed in */ }
     if (!who || !who.user || !who.hotel) return out(401, { error: 'Please sign in.' });
     this.core = this.core || new HotelCore(this.ctx.storage.sql);
+    this.cardWire();
     await dnrPrepare(this.core, this.dirCall(u), who.hotel, base);   // a recent copy of the owner group's Do Not Rent list (hotel-dnr.js)
     let r = this.core.handle({ ...base, me: who.user, hotel: who.hotel, origin: u.origin });
+    if (r.cardKick) for (const id of r.cardKick) for (const w of this.ctx.getWebSockets('hid:' + id)) { try { w.close(4001, 'This helper was removed in Hotel Desk'); } catch (e) { /* gone */ } }
     if (r.dnrWrite) r = await dnrFinish(this.core, this.dirCall(u), who.hotel, who.user, r);
     if (r.task && r.status === 200) { try { r.json = { ...r.json, ...(await runAny(this.core, r.task, (a, b) => fetch(a, b), viaLedger(this.env, who.hotel.id))) }; } catch (e) { return out(502, { error: String(e && e.message || e).slice(0, 200) }); } }   // fetching calendars and the like
     if (r.mails && r.status === 200) { const sent = await this.sendMails(u, who.hotel.id, r.mails); if (sent === false) r.json = { ...r.json, mailSent: false }; }
@@ -64,6 +84,21 @@ export class Hotel extends DurableObject {
     }
     return out(r.status, r.json);
   }
+  // Card Helper websockets (hibernating): what the card rules need to know about them and to say to them
+  cardWire() {
+    this.core.cardLive = () => this.ctx.getWebSockets('card').map(w => { try { return (w.deserializeAttachment() || {}).hid; } catch (e) { return null; } }).filter(Boolean);
+    this.core.cardSend = (hid, m) => { const w = this.ctx.getWebSockets('hid:' + hid)[0]; if (!w) return false; try { w.send(JSON.stringify(m)); return true; } catch (e) { return false; } };
+  }
+  async webSocketMessage(ws, raw) {
+    let m; try { m = JSON.parse(typeof raw === 'string' ? raw : new TextDecoder().decode(raw)); } catch (e) { return; }
+    const att = ws.deserializeAttachment() || {}; if (!att.hid) return;
+    this.core = this.core || new HotelCore(this.ctx.storage.sql); this.core.hotelId = att.hotel || this.core.hotelId; this.cardWire();
+    const h = ((this.core.kv('cardsecrets', null) || {}).helpers || []).find(x => x.id === att.hid);
+    if (!h) { try { ws.close(4001, 'This helper was removed in Hotel Desk'); } catch (e) { /* gone */ } return; }
+    let outMsgs = []; try { outMsgs = CARD.onHelperMessage(this.core, { id: h.id, name: h.name }, m); } catch (e) { outMsgs = []; }
+    for (const x of outMsgs) { try { ws.send(JSON.stringify(x)); } catch (e) { /* gone */ } }
+  }
+  async webSocketClose(ws, code) { try { ws.close(code === 1005 ? 1000 : code, 'bye'); } catch (e) { /* closed */ } }
   // Asks the directory object (hotel-dir.js) something, for our own hotel logic: (path, method, body) -> { status, json }
   dirCall(u) {
     return async (path, method, body) => {

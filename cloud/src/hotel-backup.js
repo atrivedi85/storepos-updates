@@ -9,11 +9,11 @@ import { csvOut, zipStore } from './hotel-csv.js';
 const now = () => Date.now();
 function err(code, msg) { const e = new Error(msg); e.code = code; return e; }
 const money = c => c == null || c === '' ? '' : (Number(c) / 100).toFixed(2);
-export const SECRET_KV = ['chsecrets', 'mail', 'pins', 'pinfail', 'icalTokens'];
+export const SECRET_KV = ['cardsecrets', 'chsecrets', 'mail', 'pins', 'pinfail', 'icalTokens'];
 const SKIP_KV = ['backupDays', 'lastNightly'];   // about the nightly copies themselves, which are not part of a backup
 // every table that holds the hotel's own records, in the order they are put back
 export const ID_BACKUP_MAX = 30e6;   // characters of ID photos (AI Check-in) in one backup file; the restore accepts files up to 40 MB
-export const TABLES = ['kv', 'res', 'lines', 'blocks', 'audits', 'companies', 'ar', 'grps', 'shifts', 'dnr', 'members', 'work_orders', 'log', 'ari', 'allot', 'media', 'breq', 'setlog', 'hklog', 'auditpack', 'signins', 'lostfound', 'profiles', 'imports', 'pcfiles'];
+export const TABLES = ['kv', 'res', 'lines', 'blocks', 'audits', 'companies', 'ar', 'grps', 'shifts', 'dnr', 'members', 'work_orders', 'log', 'ari', 'allot', 'media', 'breq', 'setlog', 'hklog', 'auditpack', 'signins', 'lostfound', 'cardtx', 'profiles', 'imports', 'pcfiles'];
 const JSON_COL = { kv: 'v' };   // tables whose column named here (or "data") holds JSON text
 const jcol = t => JSON_COL[t] || 'data';
 const HAS_JSON = new Set(['kv', 'res', 'audits', 'companies', 'grps', 'shifts', 'dnr', 'members', 'breq', 'auditpack', 'lostfound', 'profiles', 'imports']);

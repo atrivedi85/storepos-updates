@@ -903,4 +903,5 @@ await t('sign out ends the session; no password or mail password is stored in pl
 { const DT = await import('./dnr.test.mjs'); n += DT.count; }   // the shared Do Not Rent list: owner groups, move of old entries, warnings across hotels, who may remove (their own website stand-in and hotels)
 { const AT = await import('./aicheckin.test.mjs'); n += AT.count; }   // AI Check-in: ID photo + sentence -> card, Check in now / Save for the desk, ID photo storage, who may look, backup, clean-up (stand-in AI PC)
 { const AS = await import('./assist.test.mjs'); n += AS.count; }   // Ask Hotel Desk: question -> one read-only lookup, roles, no card data, AI PC off (stand-in AI PC)
+{ const CT = await import('./card.test.mjs'); n += CT.count; }   // card terminal (PAX A35): pairing, sale/void/refund, unknown, one at a time, no card data (fake Card Helper on the real POSLink driver + pretend terminal)
 console.log('\nALL ' + n + ' PASSED');

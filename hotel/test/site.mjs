@@ -8,7 +8,7 @@ export async function makeSite(repo) {
   const sqlOf = db => ({ exec(q, ...p) { const rows = db.prepare(q).all(...p); return { toArray: () => rows }; } });
   const mails = [], dirDb = new DatabaseSync(':memory:'), hotels = new Map();
   const dir = new DirectoryCore(sqlOf(dirDb), { sendMail: async (cfg, m) => { if (/bounce/.test(m.to)) throw new Error('The email server refused RCPT'); mails.push(m); return true; } });
-  const site = { fetchFn: async () => { throw new Error('no network in tests'); }, ai: async () => { const e = new Error('The AI PC is off. Check in the usual way.'); e.off = true; throw e; }, aiCalls: [] };   // tests replace these: fetchFn gives calendar links, ai(kind, body) is the stand-in AI PC (default: switched off)
+  const site = { cardLive: new Map(), jobs: [], onJob: null, fetchFn: async () => { throw new Error('no network in tests'); }, ai: async () => { const e = new Error('The AI PC is off. Check in the usual way.'); e.off = true; throw e; }, aiCalls: [] };   // tests replace these: fetchFn gives calendar links, ai(kind, body) is the stand-in AI PC (default: switched off)
   const coreOf = id => { if (!hotels.has(id)) { const db = new DatabaseSync(':memory:'); hotels.set(id, { db, core: new HotelCore(sqlOf(db)) }); } return hotels.get(id).core; };
   const sendMails = async (id, list) => { let all = true; for (const m of list) { const r = await dir.handle({ method: 'POST', path: '/internal/mail', query: {}, body: { hotel: id, ...m }, internal: true, origin: 'http://localhost:' + (process.env.PORT || 8791) }); if (r.status !== 200) all = false; } return all; };
   const dirOf = origin => async (p, method, body) => { const [pp, qs] = p.split('?'); const r = await dir.handle({ method, path: pp, query: Object.fromEntries(new URLSearchParams(qs || '')), body, internal: true, cookie: '', origin }); return { status: r.status, json: r.json }; };
@@ -18,8 +18,10 @@ export async function makeSite(repo) {
     const w = await dir.handle({ method: 'GET', path: '/auth/whoami', query: {}, cookie: cookie || '', origin }); if (w.status !== 200) return w;
     if (!w.json.hotel) return { status: 400, json: { error: 'Open a hotel first.' } };
     const id = w.json.hotel.id; const core = coreOf(id);
+    core.hotelId = id; core.cardLive = () => [...(site.cardLive.get(id) || [])]; core.cardSend = (hid, m) => { if (!(site.cardLive.get(id) || new Set()).has(hid)) return false; site.jobs.push({ hotel: id, hid, msg: m }); if (site.onJob) Promise.resolve().then(() => site.onJob(id, hid, m)); return true; };   // the Card Helper's websocket: hotel-card.js asks who is online and sends them jobs
     await dnrPrepare(core, dirOf(origin), w.json.hotel, { path: p, body });   // same as hotel.js: a recent copy of the owner group's Do Not Rent list
     let r = core.handle({ method, path: p, query: query || {}, body, me: w.json.user, hotel: w.json.hotel, origin });
+    if (r.cardKick) for (const k of r.cardKick) (site.cardLive.get(id) || new Set()).delete(k);
     if (r.dnrWrite) r = await dnrFinish(core, dirOf(origin), w.json.hotel, w.json.user, r);
     if (r.task && r.status === 200) r.json = { ...r.json, ...(await runAny(core, r.task, site.fetchFn, async (kind, b) => { site.aiCalls.push({ kind, hotel: id }); return site.ai(kind, b); })) };
     if (r.mails && r.status === 200) { if (!(await sendMails(id, r.mails))) r.json = { ...r.json, mailSent: false }; }
@@ -39,5 +41,14 @@ export async function makeSite(repo) {
   }
   // The 15-minute timer (hotel.js, cron): calendar links, then the hotel's own timed rules. `ms` pretends it is another time; mails go through the directory like the real thing.
   const cron = async (ms, tz) => { const done = []; for (const [id, h] of hotels) { if (!h.core.kv('config', null)) continue; h.core.origin = 'http://localhost:' + (process.env.PORT || 8791); await syncAllFeeds(h.core, h.core.cfg(), site.fetchFn); const t = h.core.cronTick({ id, tz: tz || 'America/New_York' }, ms); await sendMails(id, t.mails); done.push(...t.done); } return done; };
-  return Object.assign(site, { handle, pub, cron, mails, dirDb, hotels, addDays, coreOf });
+  // The helper's own door (hotel.js kind 'card'): pair with a code, connect with a token, send a message.
+  const CARD = await import(path.join(repo, 'cloud/src/hotel-card.js'));
+  const helperCore = id => { const c = coreOf(id); c.hotelId = id; return c; };
+  const helper = {
+    pair: (code, name) => { const m = /^([a-f0-9]{18})-/.exec(String(code).toLowerCase()); if (!m) return { status: 404, json: { error: 'Not found.' } }; try { return { status: 200, json: { ok: true, ...CARD.pairClaim(helperCore(m[1]), code, name) } }; } catch (e) { return { status: e.code || 500, json: { error: e.message } }; } },
+    connect: token => { const id = String(token).slice(0, 18); if (!hotels.has(id)) return null; const h = CARD.helperAuth(helperCore(id), token); if (!h) return null; if (!site.cardLive.has(id)) site.cardLive.set(id, new Set()); site.cardLive.get(id).add(h.id); return { hotel: id, id: h.id, name: h.name }; },
+    drop: h => { (site.cardLive.get(h.hotel) || new Set()).delete(h.id); },
+    send: (h, m) => { const core = helperCore(h.hotel); core.cardLive = () => [...(site.cardLive.get(h.hotel) || [])]; core.cardSend = (hid, x) => { if (!(site.cardLive.get(h.hotel) || new Set()).has(hid)) return false; site.jobs.push({ hotel: h.hotel, hid, msg: x }); if (site.onJob) Promise.resolve().then(() => site.onJob(h.hotel, hid, x)); return true; }; return CARD.onHelperMessage(core, { id: h.id, name: h.name }, m); }
+  };
+  return Object.assign(site, { helper, handle, pub, cron, mails, dirDb, hotels, addDays, coreOf });
 }

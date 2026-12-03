@@ -17,8 +17,25 @@ site.ai = async (kind, b) => {
   if (/OFFLINE/.test(b.question)) { const e = new Error('off'); e.off = true; throw e; }
   return { answer: JSON.stringify({ roomType: 'NK', nights: 7, adults: 2, children: 0 }) };
 };
+// A stand-in Card Helper for the card terminal screens (no terminal, no card): GET /_card?code=<pairing code> pairs and connects it, GET /_card?say=approve|partial|decline|unknown|wait|offline chooses what it answers.
+const helperState = { say: 'approve', conn: null, jobs: [] };
+site.onJob = (hotelId, hid, m) => {
+  helperState.jobs.push(m); const h = helperState.conn; if (!h) return; const send = (op, result) => site.helper.send(h, { t: 'result', ecr: m.ecr, op, result: { ecr: m.ecr, op, ...result } });
+  if (m.op === 'cancel') return send('sale', { status: 'cancelled', message: 'Cancelled on the terminal.', approvedCents: 0 });
+  if (m.op === 'test') return setTimeout(() => send('test', { status: 'ok', message: 'Terminal answered. PAX A35, serial MOCK0001' }), 200);
+  if (m.op === 'batch') return setTimeout(() => send('batch', { status: 'ok', message: 'Batch closed' }), 200);
+  const card = { brand: 'VISA', last4: '5103', entry: 'TAP', authCode: 'TAS777', tranNo: '42' }, say = helperState.say;
+  if (say === 'wait') return;
+  setTimeout(() => send(m.op, say === 'approve' ? { status: 'approved', approvedCents: m.cents, message: 'Approved', ...card } : say === 'partial' ? { status: 'partial', approvedCents: Math.floor(m.cents / 2), message: 'Partially approved', ...card } : say === 'decline' ? { status: 'declined', message: 'DO NOT HONOR', approvedCents: 0 } : { status: 'unknown', message: 'The terminal reported "RECEIVE ERROR". Look at the terminal screen.', approvedCents: 0 }), 700);
+};
 http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x');
+  if (u.pathname === '/_card') {
+    const code = u.searchParams.get('code'), say = u.searchParams.get('say'); let out = { ok: true };
+    if (say) { if (say === 'offline') { if (helperState.conn) site.helper.drop(helperState.conn); } else if (helperState.conn) site.cardLive.get(helperState.conn.hotel).add(helperState.conn.id); helperState.say = say === 'offline' ? helperState.say : say; }
+    if (code) { const r = site.helper.pair(code, 'Stand-in PC'); if (r.status !== 200) out = { ok: false, error: r.json.error }; else { helperState.conn = site.helper.connect(r.json.token); site.helper.send(helperState.conn, { t: 'hello', name: 'Stand-in PC', v: '1' }); } }
+    res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ ...out, jobs: helperState.jobs.length, last: helperState.jobs[helperState.jobs.length - 1] || null }));
+  }
   if (u.pathname === '/_mails') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify(site.mails)); }
   if (u.pathname.startsWith('/hotel/book/') || u.pathname.startsWith('/hotel/ical/')) {   // the public booking page and calendar links
     let t = ''; for await (const c of req) t += c; const r = await site.pub(u.pathname + u.search, { method: req.method, body: t ? JSON.parse(t) : null, ip: req.socket.remoteAddress });

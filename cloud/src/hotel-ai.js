@@ -14,6 +14,7 @@ import { typeInfoOf } from './hotel-ari.js';
 import { picture, putFile, ID_MAX, ID_VIEW_ROLES } from './hotel-precheck.js';
 import { runTask } from './hotel-sell.js';
 import * as AS from './hotel-assist.js';
+import * as CARD from './hotel-card.js';
 
 export const OFF_TEXT = 'The AI PC is off. Check in the usual way.';
 export const aiAllowed = me => !!(me && (me.master || ID_VIEW_ROLES.includes(me.role)));
@@ -47,6 +48,7 @@ export function prepare(core, c, me, b) {
 // hotel.js and the test site call this for every task: the AI one here, the others in hotel-sell.js.
 export async function runAny(core, task, fetchFn, aiFn) {
   if (task.kind === 'aiRead') return run(core, task, aiFn);
+  if (task.kind === 'cardSend') return CARD.runTask(core, task);
   if (task.kind === 'assistAsk') return AS.run(core, task, aiFn, failure);
   return runTask(core, core.cfg(), task, fetchFn);
 }

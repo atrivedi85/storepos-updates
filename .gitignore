@@ -3,3 +3,5 @@ ios-hotel/Generated/
 ios-hotel/*.xcodeproj/
 ios-pdfstudio/Generated/
 ios-pdfstudio/*.xcodeproj/
+
+hotel-cardhelper/dist/
