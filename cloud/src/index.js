@@ -176,6 +176,7 @@ export default {
       if (r.status >= 300 && r.status < 400) { const r2 = await env.ASSETS.fetch(new Request(new URL(r.headers.get('Location') || '/books/login.html', req.url), { method: 'GET' })); return new Response(r2.body, { status: 200, headers: r2.headers }); }
       return r;
     }
+    if (path === '/hotel/privacy' || path === '/hotel/privacy/') { const r = await env.ASSETS.fetch(new Request(new URL('/hotel-privacy', req.url), { method: 'GET' })); if (r.status >= 300 && r.status < 400) { const r2 = await env.ASSETS.fetch(new Request(new URL(r.headers.get('Location') || '/hotel-privacy.html', req.url), { method: 'GET' })); return new Response(r2.body, { status: 200, headers: r2.headers }); } return new Response(r.body, { status: r.status, headers: r.headers }); }
     if (path === '/hotel/app' || path === '/hotel/app/') return hotelAppApk();
     if (path === '/hotel/app/latest.json') return hotelAppInfo();
     // Hotel Desk (trivedipos.com/hotel). Sign-in, logins and the master account go to the "directory" object; everything else

@@ -53,7 +53,7 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
   decision on Channex (Claude reminder set for Dec 5).
 
 **PdfStudio** (`pdfstudio/`, web + Windows + Android) — see `pdfstudio/HANDOFF.md`
-- 1.2.7 (Print, Shrink file size, Rotate, light toolbar) is built on branch `pdfstudio-print-shrink-rotate`, NOT released yet (awaiting review).
+- 1.2.7 (Print, Shrink file size, Rotate, light toolbar) is built on branch `pdfstudio-print-shrink-rotate`, privacy page released; Play listing material ready for Dec 3 yet (awaiting review).
 - 1.2.6 (Dec 2, Codex): AI scan tools (extract fields from a page, cleaned copy, filter suggestion) using the owner's AI PC
   vision model through the website relay (details `pdfstudio/scan-ai/HANDOFF.md`). Live on web, Android (loads the web editor) and Windows.
   The AI PC program `ledger/ai-pc/ledger-desk-ai.js` changed for this (Dec 1); Codex reports the running AI PC reconnected and is ready.
@@ -80,6 +80,8 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 ---
 
 ## Log (newest first)
+
+- **2026-12-02, Claude (Opus): Hotel Desk Google Play prep. NOT released, NOT merged (branch `hotel-play-prep`).** Added `cloud/site/hotel-privacy.html` + route `/hotel/privacy` in `cloud/src/index.js` (test in `cloud/test/hotel-app.test.mjs`), and `android-hotel/play/` (listing.md, data-safety.md, reviewer-access.md, icon, feature graphic, 6 screenshots) plus `hotel/test/play-shots.mjs`. NOT finished: owner must read the UNSURE items in data-safety.md, create the "Demo Inn" reviewer login (reviewer-access.md) and type its password into Play Console himself; the privacy page only goes live when the branch is merged to main; no Play Console steps done.
 
 ### 2026-12-02 (Claude) Hotel Desk: computer webcam for ID photos + Ask Hotel Desk made obvious on PC — NOT released, on branch `hotel-webcam`
 - On a computer (Chrome/Edge, mouse, not the Android app, not phone screens) AI Check-in and the reservation "ID photo" box show "Use this computer's camera": live preview, camera picker (choice remembered), Take photo / Retake / Use this photo / Cancel. The frame goes through `aiShrink` (data: JPEG) like a file. "or choose a picture" stays. Code: `hotel/app/aicheckin.js` (`wc*`).
