@@ -742,3 +742,13 @@ body.phone .asfab{display:none!important}
 .wcmbox [hidden]{display:none!important}
 .dnrby{font-weight:400;font-size:14px}.dnrwhy{display:block;max-width:240px;color:#9a3b3b}.dnrhist{margin-top:4px;font-size:13px;color:var(--mut)}.dnrhist summary{cursor:pointer}
 .lst-q select{min-height:36px}#dnrf textarea{width:100%}
+
+/* Do Not Rent stop sign */
+.dnrstopbk{background:rgba(120,0,0,.55);z-index:90}
+.dnrstop{border:4px solid #d32626;text-align:center;padding:22px 20px 16px;background:#fff!important;color:#111!important;opacity:1!important;animation:none!important;backdrop-filter:none!important}
+.dnrsign{font-size:64px;line-height:1;margin-bottom:6px}
+.dnrstopt{color:#d32626;font-weight:800;font-size:30px;letter-spacing:.02em;margin-bottom:10px}
+.dnrstopm{font-size:17px;font-weight:600;margin:0 0 10px;overflow-wrap:anywhere}
+.dnrstop .mfoot{justify-content:center;gap:12px}
+.dnrstop #dnrNo{font-size:17px;padding:12px 22px}
+.dnrban::before{content:"🚫 ";font-size:20px}

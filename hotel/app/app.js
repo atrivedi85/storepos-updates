@@ -631,7 +631,7 @@ async function saveRes() {
   try {
     let res;
     for (;;) {   // the server may ask first: dirty room (412), Do Not Rent guest (428). OK tries again with the answer; Cancel stays on the form.
-      try { res = await go(); break; } catch (e) { if (e.status === 412 && !flags.dirtyOk && confirm(e.message)) flags.dirtyOk = true; else if (e.status === 428 && !flags.dnrOk && confirm(e.message)) flags.dnrOk = true; else throw e; }
+      try { res = await go(); break; } catch (e) { if (e.status === 412 && !flags.dirtyOk && confirm(e.message)) flags.dirtyOk = true; else if (e.status === 428 && !flags.dnrOk && await dnrAlert(e.message)) flags.dnrOk = true; else throw e; }
     }
     const pend = ED.idPending; let idMsg = ''; if (pend && res && res.id) idMsg = await idpSendPending(res.id, pend);
     $('#modal').innerHTML = ''; ED = null; await refresh(); toast((r.id ? 'Saved.' : (res.conf ? 'Booked. Confirmation # ' + res.conf : 'Saved.')) + idMsg, !!idMsg);
@@ -640,7 +640,7 @@ async function saveRes() {
 async function resAction(act) {
   const r = ED.r, done = async msg => { await refresh(); toast(msg); const fresh = S.res.find(x => x.id === r.id); if (fresh) { ED.r = JSON.parse(JSON.stringify(fresh)); drawRes(); } else { $('#modal').innerHTML = ''; ED = null; } };
   try {
-    if (act === 'checkIn') { readForm(); if (!r.room) throw new Error('Pick a room first.'); const rwm = rwOn() && r.memberId ? rwMem(r.memberId) : null; ciAmen = false; if (r.notes || r.requests || rwm || r.pc) { const yes = await askBox('Guest notes', (r.pc ? xCheckInInfo(r) : '') + ((r.notes || r.requests) ? `<div class="gnotes">${r.requests ? `<p><b>Special requests</b><br>${esc(r.requests)}</p>` : ''}${r.notes ? `<p><b>Notes</b><br>${esc(r.notes)}</p>` : ''}</div>` : '') + (rwm ? rwCheckInHtml(rwm) : ''), 'Continue check-in'); if (!yes) return; } await op('resSave', (({ status, history, rates, ...a }) => { a.rateManual = !!a.rateManual; if (!a.rateManual) delete a.rate; return a; })(r)); const fl = {}; for (;;) { try { await op('checkIn', { id: r.id, ...fl, ...(ciAmen ? { amenityGiven: true } : {}) }); break; } catch (e) { if (e.status === 412 && !fl.dirtyOk && confirm(e.message)) fl.dirtyOk = true; else if (e.status === 428 && !fl.dnrOk && confirm(e.message)) fl.dnrOk = true; else throw e; } } await done('Checked in to room ' + r.room + '.'); }
+    if (act === 'checkIn') { readForm(); if (!r.room) throw new Error('Pick a room first.'); const rwm = rwOn() && r.memberId ? rwMem(r.memberId) : null; ciAmen = false; if (r.notes || r.requests || rwm || r.pc) { const yes = await askBox('Guest notes', (r.pc ? xCheckInInfo(r) : '') + ((r.notes || r.requests) ? `<div class="gnotes">${r.requests ? `<p><b>Special requests</b><br>${esc(r.requests)}</p>` : ''}${r.notes ? `<p><b>Notes</b><br>${esc(r.notes)}</p>` : ''}</div>` : '') + (rwm ? rwCheckInHtml(rwm) : ''), 'Continue check-in'); if (!yes) return; } await op('resSave', (({ status, history, rates, ...a }) => { a.rateManual = !!a.rateManual; if (!a.rateManual) delete a.rate; return a; })(r)); const fl = {}; for (;;) { try { await op('checkIn', { id: r.id, ...fl, ...(ciAmen ? { amenityGiven: true } : {}) }); break; } catch (e) { if (e.status === 412 && !fl.dirtyOk && confirm(e.message)) fl.dirtyOk = true; else if (e.status === 428 && !fl.dnrOk && await dnrAlert(e.message)) fl.dnrOk = true; else throw e; } } await done('Checked in to room ' + r.room + '.'); }
     else if (act === 'checkOut') { try { await op('checkOut', { id: r.id }); } catch (e) { if (e.status === 412 && boss() && confirm(e.message + '\n\nCheck out anyway and leave the balance on the folio?')) await op('checkOut', { id: r.id, force: true }); else if (e.status === 412) { toast(e.message, true); return openFolio(r.id); } else throw e; } await done('Checked out.'); }
     else if (act === 'undoCheckIn') { if (confirm('Undo the check-in for ' + gname(r) + '?')) { await op('undoCheckIn', { id: r.id }); await done('Check-in undone.'); } }
     else if (act === 'undoCheckOut') { await op('undoCheckOut', { id: r.id }); await done('Guest is back in house.'); }
@@ -1803,3 +1803,23 @@ document.addEventListener('DOMContentLoaded', () => refresh().catch(e => { if (e
 // A click on the dark area around a window closes it, the same as pressing Escape (the press AND the release must both be outside, so dragging a text selection out of a box does not close it).
 let bdDown = null; document.addEventListener('mousedown', e => { bdDown = e.target.classList && e.target.classList.contains('mback') ? e.target : null; }, true);
 document.addEventListener('click', e => { const t = e.target; if (!bdDown || t !== bdDown || !t.classList.contains('mback')) { bdDown = null; return; } bdDown = null; document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+
+/* ---------- Do Not Rent: a big red stop sign before renting to a listed guest ----------
+   msg is the server's 428 text ("DO NOT RENT: name. Reason: ... Added by ... Continue anyway?"). Resolves true only for "Rent anyway". */
+function dnrAlert(msg) {
+  return new Promise(done => {
+    const old = $('#dnrStop'); if (old) old.remove();
+    const body = String(msg || '').replace(/^DO NOT RENT:\s*/i, '').replace(/\s*Continue anyway\?\s*$/i, '');
+    $('#modal').insertAdjacentHTML('beforeend', `<div class="mback dnrstopbk" id="dnrStop"><div class="mbox sm dnrstop" role="alertdialog" aria-labelledby="dnrStopT" aria-describedby="dnrStopM">
+      <div class="dnrsign" aria-hidden="true">🚫</div><div class="dnrstopt" id="dnrStopT">DO NOT RENT</div>
+      <p class="dnrstopm" id="dnrStopM">${esc(body)}</p><p class="hint">This guest is on your Do Not Rent list. Do not give them a room unless a manager says it is OK.</p>
+      <div class="mfoot"><button type="button" class="btn" id="dnrAnyway">Rent anyway</button><button type="button" class="btn red" id="dnrNo">Do not rent</button></div></div></div>`);
+    const box = $('#dnrStop'), fin = v => { box.remove(); document.removeEventListener('keydown', key, true); done(v); };
+    const key = e => { if (e.key === 'Escape' || e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); fin(false); } };
+    document.addEventListener('keydown', key, true);
+    $('#dnrNo').onclick = () => fin(false);
+    $('#dnrAnyway').onclick = () => { if (confirm('Rent to this guest anyway? This is written on the reservation.')) fin(true); };
+    box.addEventListener('click', e => { if (e.target === box) { e.stopPropagation(); } });
+    setTimeout(() => { const b = $('#dnrNo'); if (b) b.focus(); }, 30);
+  });
+}

@@ -113,8 +113,10 @@ await step('scan ID (type or paste), Do Not Rent: add from a reservation, red ba
   await go(p, '[data-act=newRes]'); await p.waitForSelector('#r_nights'); await p.click('[data-act=wizNext]'); await p.click('[data-act=wizType]:not([disabled])'); await p.waitForSelector('#r_last'); if (await p.locator('#dnrBan:not([hidden])').count()) throw new Error('banner shown before any name');
   await p.fill('#r_last', 'sample'); await p.fill('#r_first', 'jordan'); await p.waitForSelector('#dnrBan:not([hidden])'); if (!/DO NOT RENT/.test(await p.textContent('#dnrBan'))) throw new Error('no banner text'); await p.screenshot({ path: 'dnr-banner.png' });
   await p.click('[data-act=wizNext]'); await p.waitForSelector('[data-act=saveRes]'); let said = '';
-  p.removeAllListeners('dialog'); p.once('dialog', x => { said = x.type() + ': ' + x.message(); x.dismiss(); }); await p.click('[data-act=saveRes]'); await p.waitForSelector('#r_err:has-text("DO NOT RENT")'); if (!/^confirm: DO NOT RENT: SAMPLE, JORDAN\. Reason: Left without paying \(Non-payment\)\. Added by Olive Owner at .+ on \d+\/\d+\/\d{4}\. Continue anyway\?$/.test(said)) throw new Error('confirm said: ' + said);
-  p.on('dialog', x => x.accept('')); await p.click('[data-act=saveRes]'); await p.waitForSelector('#toast:has-text("Confirmation")'); });
+  await p.click('[data-act=saveRes]'); await p.waitForSelector('#dnrStop .dnrstopt:has-text("DO NOT RENT")'); said = await p.textContent('#dnrStopM'); if (!/^SAMPLE, JORDAN\. Reason: Left without paying \(Non-payment\)\. Added by Olive Owner at .+ on \d+\/\d+\/\d{4}\.$/.test(said.trim())) throw new Error('stop sign said: ' + said);
+  await p.waitForFunction(() => document.activeElement && document.activeElement.id === 'dnrNo', null, { timeout: 2000 }).catch(() => { throw new Error('Do not rent is not the focused button'); }); await p.screenshot({ path: 'dnr-stop.png' });
+  await p.click('#dnrNo'); await p.waitForSelector('#dnrStop', { state: 'detached' }); await p.waitForSelector('#r_err:has-text("DO NOT RENT")');
+  p.removeAllListeners('dialog'); p.on('dialog', x => x.accept('')); await p.click('[data-act=saveRes]'); await p.click('#dnrAnyway'); await p.waitForSelector('#toast:has-text("Confirmation")'); });
 // ---- Nov 16, 2026 additions: one or more steps for each of the eight new features. Screenshots go to /tmp/hd-shots5/.
 await p.setViewportSize({ width: 1500, height: 900 });
 const shots = '/tmp/hd-shots5/'; fs.mkdirSync(shots, { recursive: true });
@@ -613,7 +615,8 @@ await step('Android app phone screens (stand-in HotelAndroid): phone home, Scan 
   const g = await q.evaluate(() => ['last', 'first', 'addr1', 'city', 'state', 'zip', 'guestId'].map(k => document.querySelector('#r_' + k).value).join('|')); if (g !== 'Sample|Jordan|123 Main St|Louisville|KY|40202|D12345678') throw new Error('phone scan parsed as ' + g);
   // the Scan ID button inside the reservation uses the app scanner too (no scanner window)
   await q.fill('#r_last', ''); await q.click('[data-act=scanId]'); await q.waitForFunction(() => document.querySelector('#r_last').value === 'Sample'); if (await q.locator('#scan').count()) throw new Error('browser scan box opened inside the app');
-  await q.click('[data-act=wizNext]'); await q.waitForSelector('[data-act=saveRes]'); await q.click('[data-act=saveRes]'); await q.waitForSelector('#toast:has-text("Confirmation")', { timeout: 8000 }).catch(async e => { throw new Error('walk-in did not save: ' + await q.evaluate(() => (document.querySelector('#r_err') || {}).textContent)); });
+  await q.click('[data-act=wizNext]'); await q.waitForSelector('[data-act=saveRes]'); await q.click('[data-act=saveRes]'); await q.waitForSelector('#dnrStop'); await q.click('#dnrAnyway');   /* Jordan Sample is on the Do Not Rent list from an earlier step: the red stop sign shows on the phone too */
+  await q.waitForSelector('#toast:has-text("Confirmation")', { timeout: 8000 }).catch(async e => { throw new Error('walk-in did not save: ' + await q.evaluate(() => (document.querySelector('#r_err') || {}).textContent)); });
   // Check out list: the walk-in just made is in house, shown with a Check out button
   await q.click('.phtile:has(b:text-is("Check out"))'); await q.waitForSelector('.phcard:has-text("Sample") [data-ph=co]');
   await q.click('.phcard:has-text("Sample") [data-ph=co]'); await q.waitForSelector('#toast:has-text("Checked out")'); if (await q.locator('.phcard:has-text("Sample") [data-ph=co]').count()) throw new Error('still listed after check out');
