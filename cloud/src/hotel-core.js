@@ -538,6 +538,74 @@ export class HotelCore {
     }
     return plan;
   }
+  // What the night audit posts for ONE in-house guest for the night c.bdate: room charge (with its taxes), package, recurring charges, extras.
+  // Shared by the night audit and by postMissedNights (which passes a copy of c whose bdate is the missed night), so the two always post the same things.
+  // `tag` is added to the comments (empty for the night audit itself).
+  postNight(r, c, grps, tag) {
+    const d = c.bdate, out = { room: null, pkg: 0, recurring: 0, extras: 0 };
+    if (!r.noPost) { const amt = this.nightRate(r, d); this.postCharge(r, c, 'RM', amt, '#' + r.room + ' ' + (r.last + ', ' + r.first).toUpperCase() + tag, 'night audit'); out.room = amt; }
+    const pk = r.pkg && c.packages.find(x => x.code === r.pkg); if (pk && pk.price > 0) { this.postCharge(r, c, c.codes.some(k => k.code === pk.charge) ? pk.charge : 'MS', pk.price, 'Package: ' + pk.name + tag, 'night audit'); out.pkg = 1; }
+    const g = r.groupId && grps[r.groupId] && grps[r.groupId].status !== 'cancelled' ? grps[r.groupId] : null;   // the guest's own recurring charges, then the group's
+    for (const x of (r.recur || []).concat(g ? g.recur || [] : [])) if ((!x.from || x.from <= d) && (!x.to || d <= x.to) && c.codes.some(k => k.code === x.code)) { const nm = (c.codes.find(k => k.code === x.code) || {}).name || x.code; this.postCharge(r, c, x.code, x.amount, 'Recurring: ' + (x.comment || nm) + tag, 'night audit'); out.recurring++; }
+    if (!r.noPost) out.extras = RW.nightExtras(this, c, r, d, 'night audit');   // extra guests, rollaway, crib, pets
+    return out;
+  }
+  /* ---------- a hotel whose night audit was never run (Dec 2026) ---------- */
+  localDay(ms) { try { return new Intl.DateTimeFormat('en-CA', { timeZone: this.hotelTz || 'America/New_York' }).format(new Date(ms)); } catch (e) { return new Date(ms).toISOString().slice(0, 10); } }
+  hasRoomNight(id, d) { return !!this.one("SELECT 1 x FROM lines WHERE res=? AND code='RM' AND bdate=? AND par='' AND voided IS NOT 1 AND amount>0", id, d); }
+  // Moves the business date forward to `to` (not after today) WITHOUT posting the skipped nights. shiftStays: an in-house guest who really checked in
+  // later than the stay's arrival date (walk-ins entered against the stuck date) gets the stay moved to the real check-in date, same number of nights,
+  // with every date on the stay moved the same way. dry: changes nothing and says what would happen.
+  bdateCatchUp(me, c, a) {
+    const today = this.localDay(this.clock()), to = String(a.to || ''), from = c.bdate, dry = !!a.dry;
+    if (!isDate(to)) throw err(400, 'Pick a date.'); if (to <= from) throw err(400, 'The business date is already ' + from + '. Pick a later date.'); if (to > today) throw err(400, 'The business date cannot be after today (' + today + ').');
+    const moved = [], skipped = [], unposted = [], act = this.activeRes(), inh = act.filter(r => r.status === 'inhouse' && !r.dayUse), ciDay = r => r.ciAt ? (x => x > to ? to : x)(this.localDay(r.ciAt)) : '';
+    const sh = (d, n) => d ? addDays(d, n) : d, shKeys = (o, n) => { const x = {}; for (const [k, v] of Object.entries(o)) x[isDate(k) ? addDays(k, n) : k] = v; return x; };
+    for (const r0 of inh) {
+      const ci = ciDay(r0); if (!a.shiftStays || !ci || ci <= r0.arrive) continue;
+      const n = nightsBetween(r0.arrive, ci), na = ci, nd = addDays(r0.depart, n), base = { id: r0.id, conf: r0.conf, room: r0.room };
+      if (this.one("SELECT 1 x FROM lines WHERE res=? AND code='RM' AND par='' AND voided IS NOT 1", r0.id)) { skipped.push({ ...base, why: 'A room charge is already posted on this stay, so its dates were not moved.' }); continue; }
+      const p = this.roomProblem(c, r0.room, na, nd, r0.id); if (p) { skipped.push({ ...base, why: 'Not moved: ' + p }); continue; }
+      const r = JSON.parse(JSON.stringify(r0));
+      r.arrive = na; r.depart = nd;
+      if (r.bookRates && typeof r.bookRates === 'object') r.bookRates = shKeys(r.bookRates, n);
+      if (r.rates && typeof r.rates === 'object') r.rates = shKeys(r.rates, n);
+      if (Array.isArray(r.recur)) r.recur = r.recur.map(x => ({ ...x, from: sh(x.from, n), to: sh(x.to, n) }));
+      if (Array.isArray(r.wkAdj)) r.wkAdj = r.wkAdj.map(d => sh(d, n));
+      r.history = (r.history || []).concat({ at: now(), by: me.username, what: 'Stay dates corrected: was ' + r0.arrive + ' to ' + r0.depart + ', now ' + na + ' to ' + nd + ' (business date fixed)' }).slice(-60);
+      moved.push({ ...base, was: [r0.arrive, r0.depart], now: [na, nd] }); Object.assign(r0, r);   // r0 now holds the stay as it will be (for the unposted list)
+      if (!dry) this.putRes(r);
+    }
+    for (const r of act.filter(r => r.status === 'reserved' && r.arrive < to)) skipped.push({ id: r.id, conf: r.conf, room: r.room || '', why: 'Not checked in yet and the arrival date (' + r.arrive + ') is before ' + to + '. Check the guest in, change the dates or cancel it.' });
+    for (const r of inh) {   // the real nights before `to` with no room charge
+      const ci = ciDay(r), start = ci && ci > r.arrive ? ci : r.arrive, end = r.depart < to ? r.depart : to, nights = [];
+      if (r.noPost) continue; for (let d = start; d < end; d = addDays(d, 1)) if (!this.hasRoomNight(r.id, d)) nights.push(d);
+      if (nights.length) unposted.push({ id: r.id, conf: r.conf, room: r.room, nights });
+    }
+    if (!dry) {
+      c.bdate = to; this.setKv('config', c); this.setKv('auditHeld', null);
+      const what = 'moved the business date from ' + from + ' to ' + to + ' without a night audit (no charges posted for the skipped nights); ' + moved.length + ' stay' + (moved.length === 1 ? '' : 's') + ' moved to the real check-in date, ' + skipped.length + ' not moved, ' + unposted.length + ' with nights not charged';
+      this.log(me.username, what); this.note('changes', 'Business date', 'audit', 'Business date moved from ' + from + ' to ' + to + ' by ' + clip(me.username, 30) + ' (no night audit, no charges posted for the skipped nights). Stays moved to the real check-in date: ' + moved.length + '. Not moved: ' + skipped.length + '. Guests with nights not charged: ' + unposted.length + '.');
+    }
+    return { bdate: dry ? from : to, from, dry, moved, skipped, unposted };
+  }
+  // Posts what the night audit would have posted for past nights of an in-house stay that were never charged (after bdateCatchUp). Never twice for a night.
+  postMissedNights(me, c, a) {
+    const r = this.getRes(a.id); if (r.status !== 'inhouse') throw err(400, 'This guest is not checked in.'); if (r.dayUse) throw err(400, 'A day-use stay has no nights to post.'); if (r.noPost) throw err(400, 'This stay is set to post no room charges.');
+    const dates = [...new Set(Array.isArray(a.dates) ? a.dates.map(String) : [])].sort(); if (!dates.length) throw err(400, 'Pick the nights to post.'); if (dates.length > 60) throw err(400, 'At most 60 nights at a time.');
+    for (const d of dates) {
+      if (!isDate(d)) throw err(400, 'Check the dates.');
+      if (d < r.arrive || d >= r.depart) throw err(400, 'The night of ' + d + ' is not part of this stay (' + r.arrive + ' to ' + r.depart + ').');
+      if (d >= c.bdate) throw err(400, 'The night of ' + d + ' is not in the past. The night audit posts it.');
+      if (this.hasRoomNight(r.id, d)) throw err(409, 'The night of ' + d + ' already has a room charge. Nothing was posted.');
+    }
+    if (RW.ensureCodes(c)) this.setKv('config', c);   // so posting below never saves a copy of the setup with the old date
+    const grps = {}; for (const g of this.groups()) grps[g.id] = g; let total = 0;
+    for (const d of dates) { const p = this.postNight(r, { ...c, bdate: d }, grps, ' (night of ' + d + ')'); total += p.room || 0; }
+    r.history.push({ at: now(), by: me.username, what: 'Missed nights posted: ' + dates.join(', ') }); r.history = r.history.slice(-60); this.putRes(r);
+    this.log(me.username, 'posted missed nights for ' + r.conf + ' room ' + r.room + ': ' + dates.join(', ') + ' (room ' + usd(total) + ' plus tax)');
+    return { id: r.id, conf: r.conf, posted: dates, room: total, balance: this.balance(r.id) };
+  }
   // o.override = { by, why } when the audit's checks (Setup > Night Audit Rules) found problems and a manager said to go ahead.
   nightAudit(me, c, o) {
     o = o || {}; const d = c.bdate, act = this.activeRes(), out = { date: d, posted: 0, noShows: [], extended: [], revenue: 0, held: [], notCheckedOut: [], extras: 0, recurring: 0 };
@@ -550,11 +618,7 @@ export class HotelCore {
         if (!A.extendDueOut) { out.notCheckedOut.push(r.room + ' ' + r.last); r.history.push({ at: now(), by: 'night audit', what: 'Not checked out: no night added' }); this.putRes(r); continue; }
         r.depart = addDays(d, 1); r.history.push({ at: now(), by: 'night audit', what: 'Not checked out: stay extended to ' + r.depart }); out.extended.push(r.room + ' ' + r.last); this.putRes(r);
       }
-      if (!r.noPost) { const amt = this.nightRate(r, d); this.postCharge(r, c, 'RM', amt, '#' + r.room + ' ' + (r.last + ', ' + r.first).toUpperCase(), 'night audit'); out.posted++; out.revenue += amt; }
-      const pk = r.pkg && c.packages.find(x => x.code === r.pkg); if (pk && pk.price > 0) { this.postCharge(r, c, c.codes.some(k => k.code === pk.charge) ? pk.charge : 'MS', pk.price, 'Package: ' + pk.name, 'night audit'); out.packages = (out.packages || 0) + 1; }
-      const g = r.groupId && grps[r.groupId] && grps[r.groupId].status !== 'cancelled' ? grps[r.groupId] : null;   // the guest's own recurring charges, then the group's
-      for (const x of (r.recur || []).concat(g ? g.recur || [] : [])) if ((!x.from || x.from <= d) && (!x.to || d <= x.to) && c.codes.some(k => k.code === x.code)) { const nm = (c.codes.find(k => k.code === x.code) || {}).name || x.code; this.postCharge(r, c, x.code, x.amount, 'Recurring: ' + (x.comment || nm), 'night audit'); out.recurring++; }
-      if (!r.noPost) out.extras += RW.nightExtras(this, c, r, d, 'night audit');   // extra guests, rollaway, crib, pets
+      { const p = this.postNight(r, c, grps, ''); if (p.room != null) { out.posted++; out.revenue += p.room; } if (p.pkg) out.packages = (out.packages || 0) + 1; out.recurring += p.recurring; if (!r.noPost) out.extras += p.extras; }
       { const wx = RW.weeklyExtend(this, c, r, d); if (wx) { this.putRes(r); (out[wx === 'extended' ? 'weeklyExtended' : 'weeklyBlocked'] = out[wx === 'extended' ? 'weeklyExtended' : 'weeklyBlocked'] || []).push(r.room + ' ' + r.last); } }   // weekly guests: another block, or flag
     }
     for (const r of act.filter(r => r.status === 'reserved' && r.arrive <= d)) {
@@ -915,13 +979,8 @@ export class HotelCore {
         const bl = RW.auditBlockers(this, c); let ov = null;
         if (bl.length) { const g = RW.guard(this, c, me, a, 'audit', 'The night audit found problems:\n' + bl.map(b => '- ' + b.label + ': ' + b.items.slice(0, 8).join(', ') + (b.items.length > 8 ? ' and ' + (b.items.length - 8) + ' more' : '')).join('\n') + '\n\nA manager can run it anyway.', { mgr: true, reason: true, extra: { blockers: bl } }); ov = { by: g.by, why: g.why }; }
         const au = this.nightAudit(me, c, { override: ov }); this.setKv('auditHeld', null); return ok({ audit: au }); }
-      case 'bdateCatchUp': {   // owner only: a hotel whose night audit was never run moves its business date forward to a real date WITHOUT posting the skipped nights (logged)
-        if (me.role !== 'owner' && !me.master) throw err(403, 'Only the owner can move the business date.');
-        let today = ''; try { today = new Intl.DateTimeFormat('en-CA', { timeZone: this.hotelTz || 'America/New_York' }).format(new Date(this.clock ? this.clock() : now())); } catch (e) { today = new Date().toISOString().slice(0, 10); }
-        const to = String(a.to || ''); if (!isDate(to)) throw err(400, 'Pick a date.'); if (to <= c.bdate) throw err(400, 'The business date is already ' + c.bdate + '.'); if (to > today) throw err(400, 'The business date cannot be after today (' + today + ').');
-        const from = c.bdate; c.bdate = to; this.setKv('config', c); this.setKv('auditHeld', null);
-        this.log(me.username, 'moved the business date from ' + from + ' to ' + to + ' without a night audit (no charges posted for the skipped nights)'); this.note('changes', 'Business date', 'audit', 'Business date moved from ' + from + ' to ' + to + ' by ' + clip(me.username, 30) + ' (no charges posted for the skipped nights).');
-        return ok({ bdate: to }); }
+      case 'bdateCatchUp': { if (me.role !== 'owner' && !me.master) throw err(403, 'Only the owner can move the business date.'); return ok(this.bdateCatchUp(me, c, a)); }
+      case 'postMissedNights': { if (me.role !== 'owner' && !me.master) throw err(403, 'Only the owner can post missed nights.'); return ok(this.postMissedNights(me, c, a)); }
       case 'configSave': {
         mgr(); const n = a.config || {}, before = JSON.parse(JSON.stringify(c));
         for (const [k, len] of [['name', 80], ['address', 200], ['phone', 40], ['checkoutTime', 10], ['checkinTime', 10], ['regText', 1500], ['gm', 60], ['city', 60], ['state', 30], ['zip', 15], ['resPhone', 40], ['fax', 40], ['taxId', 30]]) if (k in n) c[k] = clip(n[k], len);
