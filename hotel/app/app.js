@@ -1853,7 +1853,15 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && $('#modal').innerHTML && !$('#linkTxt')) { if ($('#ask')) askDone(false); else if ($('#kcm')) kEsc(); else if ($('#memwin')) $('#memwin').remove(); else if ($('#rwwin')) $('#rwwin').remove(); else if ($('#scan')) scanClose(); else if ($('#rcwin')) $('#rcwin').remove(); else if ($('#hist')) $('#hist').remove(); else if ($('#imp')) $('#imp').remove(); else { $('#modal').innerHTML = ''; ED = null; FO = null; } }
 });
 // Keep every front-desk screen current: other computers' changes show up within 20 seconds.
-setInterval(() => { if (S && !M && !$('#modal').innerHTML && document.visibilityState === 'visible' && !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))) refresh().catch(e => { if (e.status === 401 || e.status === 403) { S = null; showLogin(e.status === 403 ? e.message : ''); } }); }, 20000);
+// Not while a Setup page is open. Those pages hold what the manager typed, added or checked until Save, and a redraw loads them again from
+// the server: an unsaved Cancellation Tiers line, a typed Stay Rules number and a checked Import Data file were silently lost after 20 seconds.
+// The Card Terminal page is the one exception: it has to redraw to show "Connected" while a helper is being paired (its unsaved rows are in K.terms).
+function autoRefresh() {
+  if (!S || M || $('#modal').innerHTML || document.visibilityState !== 'visible' || (document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))) return;
+  if (view.name === 'setup' && view.setup && view.setup !== 'card') return;
+  return refresh().catch(e => { if (e.status === 401 || e.status === 403) { S = null; showLogin(e.status === 403 ? e.message : ''); } });
+}
+setInterval(autoRefresh, 20000);
 // Start when every script (aicheckin.js, assistant.js, phone.js ...) has loaded: the first screen uses their helpers.
 document.addEventListener('DOMContentLoaded', () => refresh().catch(e => { if (e.status === 401 && typeof phClearSession === 'function') phClearSession(); showLogin(e.status === 403 ? e.message : ''); }));
 

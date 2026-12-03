@@ -111,11 +111,14 @@ function kPollUnknown(ecr, n) {   // after "Look up this payment": the answer ar
 
 /* ---------- Setup > Card Terminal ---------- */
 function kSetupPage() {
-  setTimeout(kSetupLoad, 0);
+  kKeepTyped(); setTimeout(kSetupLoad, 0);
   return `<p class="backl"><a href="#" data-act="setupHome">‹ Setup</a></p><h1>Card Terminal</h1><div id="kSetup"><div class="hint">Loading…</div></div>`;
 }
 async function kSetupLoad() { await run(async () => { if (!boss()) { $('#kSetup').innerHTML = '<div class="card"><p>Only the owner or a manager can set up the card terminal.</p></div>'; return; } K.setup = await api('/card/setup'); kSetupDraw(); }); }
 function kSetupMsg(tx) { K.setup.last = tx; kSetupDraw(); }
+// This page is redrawn every 20 seconds (so a helper shows as "Connected" while it is being paired). What is typed in the terminal rows and not
+// saved yet has to survive that: when the rows on screen are not what was drawn, they become the unsaved rows (K.terms) before the redraw.
+function kKeepTyped() { if (!K.drawn || !document.querySelector('#kSetup tr[data-i]')) return; const rows = kTermRead(); if (JSON.stringify(rows) !== K.drawn) K.terms = rows; }
 function kTermRow(t, i) {
   const S2 = K.setup;
   return `<tr data-i="${i}" data-id="${esc(t.id || '')}"><td><input class="kt_name" value="${esc(t.name)}" maxlength="30" placeholder="Front desk"></td><td><input class="kt_ip" value="${esc(t.ip)}" maxlength="15" inputmode="decimal" placeholder="192.168.1.50"></td><td><input class="kt_port" value="${esc(t.port || 10009)}" maxlength="5" inputmode="numeric" style="width:70px"></td><td>TCP</td>
@@ -136,6 +139,7 @@ function kSetupDraw() {
       <p class="hint">Download it to the front-desk PC, double-click it, and type the code shown here. Nothing has to be opened on the router. Details: hotel-cardhelper/README.md on GitHub.</p></div>
     <div class="card"><h2>How to set up the PAX A35</h2><ol class="kguide"><li>Connect the terminal to the hotel Wi-Fi or network cable, and find its IP address (type it above).</li><li>On the terminal, tap the four corners of the screen to open the settings menu and type the terminal password (ask Kurv).</li><li>Go to <b>ECR Comm Settings</b> › <b>Ethernet</b> › <b>TCP/IP</b>, set the port to <b>10009</b>, and save.</li><li>Back here press <b>Test connection</b>. It should say the terminal answered with its model and serial number.</li><li>Do a real $1.00 payment on a folio before the first guest, then void it.</li></ol>
     <p class="hint">Give the terminal a fixed ("static") address in the router so it does not change. Ask Kurv to confirm: tips off, receipts, surcharge, batch closing. See hotel/README.md.</p></div>`;
+  K.drawn = JSON.stringify(kTermRead());   // what the rows look like untouched (see kKeepTyped)
 }
 function kTermRead() {
   return [...document.querySelectorAll('#kSetup tr[data-i]')].map(tr => ({ id: tr.dataset.id || '', name: tr.querySelector('.kt_name').value.trim(), ip: tr.querySelector('.kt_ip').value.trim(), port: tr.querySelector('.kt_port').value.trim(), version: tr.querySelector('.kt_ver').value.trim(), helper: tr.querySelector('.kt_helper').value }));

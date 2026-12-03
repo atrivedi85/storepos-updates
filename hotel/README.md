@@ -520,6 +520,13 @@ Tests: `hotel/test/reports.test.mjs` (35 checks on seeded numbers, the role rule
 - Inside a hotel: owner and manager can do everything; `desk` has no setup, no night audit, adjustments up to $200; `hk` only housekeeping.
 - **Card numbers are never stored**: only the card type and last 4 digits. Cards are run on the card terminal.
 - A new hotel starts from `starterConfig()` (hotel-core.js): blank (3 sample room types, no rooms, taxes at 0%) or the 55-room template.
+- **The screen refreshes itself every 20 seconds** (`autoRefresh()` at the end of `hotel/app/app.js`): it fetches the state and redraws the whole
+  screen, so another computer's changes show up. It does not run while a window (modal) is open, while the cursor is in a field, or (since Dec 3)
+  while a **Setup page** is open. A Setup page loads itself again from the server when it is redrawn, so the refresh used to throw away work
+  that was not saved yet (an added Cancellation Tiers line, a typed Stay Rules number, a checked Import Data file) once the cursor left the
+  field. The Setup home list still refreshes. The Card Terminal page is the exception (it must redraw to show a helper as "Connected"); it
+  keeps typed, unsaved terminal rows through the redraw itself (`kKeepTyped()` in `card.js`; the "Wait for the terminal" seconds are not
+  kept). A new screen that keeps unsaved work outside a window must survive a redraw, or be added to the check in `autoRefresh()`.
 
 ## Online selling: booking page, channels, revenue rules (added Nov 28, 2026)
 
@@ -701,6 +708,10 @@ Hotel Desk can take a card payment on the PAX A35 (BroadPOS, POSLink over TCP, p
 node --no-warnings hotel/test/api.test.mjs "$PWD"
 OWNER=1 node --no-warnings hotel/test/server.mjs "$PWD" 8791 &   (another port: PORT=8795 on both commands)   then   node hotel/test/ui.test.mjs
 ```
+
+Writing UI steps: the "Saved." message stays on screen for 2.6 seconds, so a step that saves twice in a row must not wait for the
+message with a plain `waitForSelector` (it can see the older one and look at the page too early). Use `savedBy('<button selector>')`,
+which wipes the old message, clicks, and waits for the new one. `UI_DEBUG=1` prints page errors as they happen.
 
 ## Computer camera and Ask on PC (Dec 2, 2026; branch `hotel-webcam`, NOT released)
 
