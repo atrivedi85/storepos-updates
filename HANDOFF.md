@@ -53,7 +53,7 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
   decision on Channex (Claude reminder set for Dec 5).
 
 **PdfStudio** (`pdfstudio/`, web + Windows + Android) — see `pdfstudio/HANDOFF.md`
-- 1.2.7 (Print, Shrink file size, Rotate, light toolbar) is built on branch `pdfstudio-print-shrink-rotate`, NOT released yet (awaiting review).
+- 1.2.7 (Print, Shrink file size, Rotate, light toolbar) is built on branch `pdfstudio-print-shrink-rotate`, privacy page released; Play listing material ready for Dec 3 yet (awaiting review).
 - 1.2.6 (Dec 2, Codex): AI scan tools (extract fields from a page, cleaned copy, filter suggestion) using the owner's AI PC
   vision model through the website relay (details `pdfstudio/scan-ai/HANDOFF.md`). Live on web, Android (loads the web editor) and Windows.
   The AI PC program `ledger/ai-pc/ledger-desk-ai.js` changed for this (Dec 1); Codex reports the running AI PC reconnected and is ready.
