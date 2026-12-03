@@ -165,9 +165,10 @@ export function importOta(core, c, ch, n, me) {
   try {
     if (n.status === 'cancel') {
       if (!existing.length) return { ok: true, conf: '', note: 'cancel for a booking we never had' };
-      for (const r of existing) if (r.status === 'reserved') core.doCancel(r, me, name + ' cancelled the booking', { noFee: true });
+      for (const r of existing) if (r.status === 'reserved') { core.doCancel(r, me, name + ' cancelled the booking', { noFee: true }); core.note('bookings', name, 'res:' + r.id, 'Cancelled: reservation ' + r.conf + ', ' + clip(r.last, 40) + (r.first ? ', ' + clip(r.first, 30) : '') + '.'); }
       return { ok: true, conf: existing[0].conf };
     }
+    if (!mapped) core.note('bookings', name, '', 'Reservation ' + clip(n.otaId, 30) + ' from ' + name + ' has a room type or rate we could not match. Check it.');
     if (!mapped) return { ok: false, error: 'The room ID ' + n.chRoom + ' is not mapped to one of our room types. Map it in Channels, then fetch again.' };
     if (!isDay(n.arrive) || !isDay(n.depart) || n.depart <= n.arrive) return { ok: false, error: 'The dates in the booking are not usable.' };
     const nts = nightsBetween(n.arrive, n.depart), rooms = Math.max(1, n.rooms || 1), each = Math.round((n.total || 0) / nts / rooms), g = n.guest || {};
@@ -176,13 +177,13 @@ export function importOta(core, c, ch, n, me) {
       const r0 = existing[0]; if (r0.status !== 'reserved') return { ok: true, conf: r0.conf, note: 'not changed (' + r0.status + ')' };
       const old = JSON.stringify([r0.arrive, r0.depart, r0.type]);
       const r = core.resSave({ id: r0.id, arrive: n.arrive, depart: n.depart, type: mapped.type, adults: n.adults, children: n.children || 0, rate: each, oversell: true, last: g.last || r0.last, first: g.first || r0.first, phone: g.phone || r0.phone, email: g.email || r0.email, room: '' }, me, c);
-      const x = core.getRes(r.id); fill(x); x.history.push({ at: now(), by: me.username, what: name + ' changed the booking (was ' + old + ')' }); core.putRes(x); return { ok: true, conf: x.conf };
+      const x = core.getRes(r.id); fill(x); x.history.push({ at: now(), by: me.username, what: name + ' changed the booking (was ' + old + ')' }); core.putRes(x); core.note('bookings', name, 'res:' + x.id, 'Changed: reservation ' + x.conf + ', ' + clip(x.last, 40) + (x.first ? ', ' + clip(x.first, 30) : '') + ', now ' + x.arrive + ' to ' + x.depart + '.'); return { ok: true, conf: x.conf };
     }
     if (existing.length) return { ok: true, conf: existing[0].conf, note: 'already on the books' };
     let first = ''; for (let i = 0; i < rooms; i++) {
       const r = core.resSave({ last: clip(g.last, 60) || 'Guest', first: clip(g.first, 60), phone: clip(g.phone, 30), email: clip(g.email, 100), arrive: n.arrive, depart: n.depart, type: mapped.type, adults: n.adults || 1, children: n.children || 0, rate: each,
         source: name, market: 'OTA', guarantee: n.payModel === 'ota' ? 'Prepaid by ' + name : 'Credit card', payType: n.vcc && n.vcc.last4 ? 'Card' : '', cardType: n.vcc ? clip(n.vcc.type, 10) : '', cardLast4: n.vcc ? n.vcc.last4 : '', notes: n.remarks || '', oversell: true, room: '' }, me, c);
-      const x = core.getRes(r.id); fill(x); x.history.push({ at: now(), by: me.username, what: 'Booked by ' + name + ' (their number ' + n.otaId + ')' }); core.putRes(x); first = first || x.conf;
+      const x = core.getRes(r.id); fill(x); x.history.push({ at: now(), by: me.username, what: 'Booked by ' + name + ' (their number ' + n.otaId + ')' }); core.putRes(x); first = first || x.conf; core.note('bookings', name, 'res:' + x.id, 'New: reservation ' + x.conf + ', ' + clip(x.last, 40) + (x.first ? ', ' + clip(x.first, 30) : '') + ', ' + x.arrive + ' to ' + x.depart + '.');
     }
     return { ok: true, conf: first };
   } catch (e) { if (e.code) return { ok: false, error: e.message }; throw e; }
@@ -227,7 +228,7 @@ export async function syncFeed(core, c, f, fetchFn, at) {
     let r; try { r = await fetchFn(f.url, { signal: ctl.signal, headers: { 'User-Agent': 'HotelDesk-calendar/1.0', Accept: 'text/calendar' }, redirect: 'follow' }); } finally { clearTimeout(timer); }
     if (!r.ok) throw new Error('The other site answered ' + r.status + '.');
     const text = await r.text(); if (text.length > 2e6) throw new Error('The calendar is too big.');
-    const x = applyFeed(core, c, f, text, at); f.lastOk = at; f.lastError = ''; f.count = x.total; res = { ok: true, ...x };
+    const x = applyFeed(core, c, f, text, at); if (x.added || x.changed || x.removed) core.note('bookings', 'Calendar', '', clip(f.name, 40) + ': ' + x.added + ' new, ' + x.changed + ' changed, ' + x.removed + ' released.'); f.lastOk = at; f.lastError = ''; f.count = x.total; res = { ok: true, ...x };
     logAdd(core, 'ical', 'import', true, f.name + ': ' + x.added + ' new, ' + x.changed + ' changed, ' + x.removed + ' released');
   } catch (e) { f.lastError = String(e && e.message || e).slice(0, 200); res = { ok: false, error: f.lastError }; logAdd(core, 'ical', 'import', false, f.name + ': ' + f.lastError); }   // a failed fetch never releases anything
   f.lastSync = at; feedPut(core, f); return res;

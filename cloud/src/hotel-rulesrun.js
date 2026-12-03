@@ -217,7 +217,7 @@ function auditJob(core, c, ms, mails) {
   const due = early ? (t.date > c.bdate && t.time >= when) || t.date > addDays(c.bdate, 1) : (t.date === c.bdate && t.time >= when) || t.date > c.bdate; if (!due) return 0;
   const blockers = auditBlockers(core, c);
   if (blockers.length && A.onBlock === 'hold') {
-    const held = core.kv('auditHeld', null); if (!held || held.bdate !== c.bdate) { core.setKv('auditHeld', { bdate: c.bdate, at: now(), blockers }); if (A.alertEmail) mails.push(sendTo(c, A.alertEmail, 'Night audit not run for ' + c.bdate + ' · ' + c.name, 'The automatic night audit did not run because:\n\n' + blockers.map(b => '- ' + b.label + ': ' + b.items.join(', ')).join('\n') + '\n\nSolve these and run the night audit by hand (Run > Night Audit).\n')); }
+    const held = core.kv('auditHeld', null); if (!held || held.bdate !== c.bdate) { core.setKv('auditHeld', { bdate: c.bdate, at: now(), blockers }); core.note('alerts', 'Night audit', '', 'The automatic night audit for ' + c.bdate + ' did not run: ' + blockers.length + ' problem' + (blockers.length > 1 ? 's' : '') + ' to fix first.'); if (A.alertEmail) mails.push(sendTo(c, A.alertEmail, 'Night audit not run for ' + c.bdate + ' · ' + c.name, 'The automatic night audit did not run because:\n\n' + blockers.map(b => '- ' + b.label + ': ' + b.items.join(', ')).join('\n') + '\n\nSolve these and run the night audit by hand (Run > Night Audit).\n')); }
     return 0;
   }
   core.nightAudit({ username: 'automatic audit', role: 'owner', internal: true }, c, { override: blockers.length ? { by: 'automatic audit', why: 'Ran by itself with problems: ' + blockers.map(b => b.label).join('; ') } : null, auto: true }); core.setKv('auditHeld', null); return 1;
@@ -268,7 +268,13 @@ export function eraseOld(core, c, months) {
   return n;
 }
 const cleanPicsJob = (core, c, ms) => { const t = localParts(core.hotelTz, ms); if (core.kv('lastPicClean', '') === t.date) return 0; core.setKv('lastPicClean', t.date); return pcCleanup(core, c); };
-const JOBS = [['release', releaseJob], ['audit', auditJob], ['requests', holdJob], ['reminders', remindJob], ['welcome', preJob], ['privacy', retentionJob], ['pictures', cleanPicsJob], ['nightlyCopy', nightlyJob]];
+// Once a day, after check-in time: tell the Alerts list if rooms are still dirty.
+function dirtyJob(core, c, ms) {
+  const t = localParts(core.hotelTz, ms); if (core.kv('nfDirty', '') === c.bdate || t.date !== c.bdate || t.time < (c.checkinTime || '15:00')) return 0;
+  const st = core.roomState(), rooms = (c.rooms || []).map(r => r.no).filter(no => ((st[no] || {}).cond || 'R') === 'D'); core.setKv('nfDirty', c.bdate); if (!rooms.length) return 0;
+  core.note('alerts', 'Housekeeping', '', rooms.length + ' room' + (rooms.length > 1 ? 's are' : ' is') + ' still dirty after check-in time: ' + rooms.slice(0, 12).join(', ') + (rooms.length > 12 ? ' and more' : '') + '.'); return 1;
+}
+const JOBS = [['release', releaseJob], ['dirty', dirtyJob], ['audit', auditJob], ['requests', holdJob], ['reminders', remindJob], ['welcome', preJob], ['privacy', retentionJob], ['pictures', cleanPicsJob], ['nightlyCopy', nightlyJob]];
 // Called by the hotel's 15-minute timer after the calendar links are read. ms = now (tests pass a pretend time). Returns { mails, done }.
 export function cronTick(core, hotel, ms) {
   ms = ms || core.clock(); core.hotelTz = (hotel && hotel.tz) || core.hotelTz || 'America/New_York'; const mails = [], done = []; if (!core.kv('config', null)) return { mails, done };

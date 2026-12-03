@@ -215,7 +215,7 @@ export function finish(core, row, op, rr) {
   } else {
     if (status === 'unknown' && !msg) msg = MSG_UNKNOWN; if (status === 'declined' && !msg) msg = 'Declined'; if (status === 'error' && !msg) msg = 'Nothing was charged.';
     core.sql.exec('UPDATE cardtx SET status=?, msg=?, done=? WHERE ecr=?', status, msg, status === 'unknown' ? 0 : t, row.ecr);
-    core.log(row.user, 'card ' + row.kind + ' ' + status + ' ' + row.ecr);
+    core.log(row.user, 'card ' + row.kind + ' ' + status + ' ' + row.ecr); core.note('alerts', 'Card terminal', '', 'Card ' + row.kind + ' ' + status + (row.res ? ' on folio ' + row.res : '') + (msg ? ': ' + String(msg).slice(0, 100) : '') + '.');
   }
   return view(core, getTx(core, row.ecr));
 }
