@@ -12,6 +12,7 @@ import { runAny, viaLedger } from './hotel-ai.js';
 import { syncAllFeeds } from './hotel-channels.js';
 import { dnrPrepare, dnrFinish } from './hotel-dnr.js';
 import * as CARD from './hotel-card.js';
+import { exportAsks } from './hotel-train.js';
 
 const SEC = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY', 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' };
 const RAW_SEC = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY' };
@@ -62,6 +63,11 @@ export class Hotel extends DurableObject {
         }
       } catch (e) { return out(typeof e.code === 'number' ? e.code : 500, { error: typeof e.code === 'number' ? e.message : 'Something went wrong on the server.' }); }
       return out(404, { error: 'Not found.' });
+    }
+    if (kind === 'train') {   // the masked "what staff asked" list for the owner's AI PC (hotel-train.js). Only ledger.js asks; index.js removes every x-hd-* header a browser sends.
+      if (u.pathname !== '/hotel/api/train' || req.method !== 'GET') return out(404, { error: 'Not found.' });
+      this.core = this.core || new HotelCore(this.ctx.storage.sql);
+      return out(200, { rows: exportAsks(this.core) });
     }
     if (kind === 'dir') {
       this.dir = this.dir || new DirectoryCore(this.ctx.storage.sql, { scrypt: ledgerCrypto.scrypt64, sendMail });

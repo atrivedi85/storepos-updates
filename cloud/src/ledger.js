@@ -8,6 +8,7 @@ import { Buffer } from 'node:buffer';
 import * as nodeCrypto from 'node:crypto';
 import { connect } from 'cloudflare:sockets';
 import { posInit, posPublic, posUser, posAcceptInvite, posKick } from './pos.js';
+import { mergeAsks } from './hotel-train.js';
 
 const VERSION = '3.0.0-web';
 // The very first login (the owner) needs this one-time code, so nobody else can claim the owner login on the public website.
@@ -297,6 +298,29 @@ export class Ledger extends DurableObject {
       catch { clearTimeout(to); this.ai.pending.delete(id); reject(httpErr(503, 'The AI PC disconnected. Try again.')); }
     });
   }
+  // The AI PC asks for the list it may train on (see ai-train/README.md). Only the AI PC's own key gets a socket here, so only the owner's PC can ask.
+  //   kind 'hotel'  -> the masked "what staff asked" lists of every active hotel, merged (hotel-train.js: no names, no numbers, no hotel names, no answers)
+  //   kind 'ledger' -> never from here: the books are locked in the owner's browser and this server cannot read them. The owner sends them from the Ledger Desk AI screen instead (/api/ai/train-books).
+  // At most once a minute and 12 times an hour; the answer is capped (6000 questions). Nothing is kept here and no content is logged.
+  async trainExport(ws, m) {
+    const reply = o => { try { ws.send(JSON.stringify({ t: 'train-data', id: String(m.id || '').slice(0, 40), kind: m.kind, ...o })); } catch (e) { /* gone */ } };
+    if (m.kind === 'ledger') return reply({ ok: false, error: 'The books are locked on the website, so it cannot list them. In Ledger Desk open the AI screen and press "Teach my AI PC from these books".' });
+    if (m.kind !== 'hotel') return reply({ ok: false, error: 'Unknown kind.' });
+    const t = now(), st = (() => { try { return JSON.parse((this.one("SELECT v FROM cfg WHERE k='train_rl'") || { v: '[]' }).v).filter(x => x > t - 36e5); } catch (e) { return []; } })();
+    if (st.length && t - st[st.length - 1] < 60e3) return reply({ ok: false, error: 'Asked too often. Wait a minute.' });
+    if (st.length >= 12) return reply({ ok: false, error: 'Asked too often. Try again in an hour.' });
+    st.push(t); this.sql.exec("INSERT OR REPLACE INTO cfg(k,v) VALUES('train_rl',?)", JSON.stringify(st));
+    const lists = [];
+    try {
+      const dr = await this.env.HOTEL.get(this.env.HOTEL.idFromName('directory')).fetch(new Request('https://trivedipos.com/hotel/api/internal/hotels', { headers: { 'x-hd-kind': 'dir', 'x-hd-internal': '1' } }));
+      for (const h of ((await dr.json()).hotels || []).slice(0, 500)) {
+        try { const r = await this.env.HOTEL.get(this.env.HOTEL.idFromName('h:' + h.id)).fetch(new Request('https://trivedipos.com/hotel/api/train', { headers: { 'x-hd-kind': 'train' } })); if (r.ok) lists.push((await r.json()).rows || []); } catch (e) { /* that hotel is skipped */ }
+      }
+    } catch (e) { return reply({ ok: false, error: 'Hotel Desk could not be reached.' }); }
+    const out = mergeAsks(lists);
+    this.log('AI PC fetched the masked question list for training:', out.rows.length, 'questions');
+    reply({ ok: true, rows: out.rows, hotels: out.hotels });
+  }
   async webSocketMessage(ws, raw) {
     let m; try { m = JSON.parse(typeof raw === 'string' ? raw : new TextDecoder().decode(raw)); } catch (e) { return; }
     if (m.t === 'status') {
@@ -306,6 +330,7 @@ export class Ledger extends DurableObject {
       return;
     }
     if (m.t === 'ping') { ws.send('{"t":"pong"}'); return; }
+    if (m.t === 'train-export') { await this.trainExport(ws, m); return; }
     if (m.t === 'done') { const w = this.ai.pending.get(m.id); if (!w) return; this.ai.pending.delete(m.id); clearTimeout(w.to); if (m.error) w.reject(httpErr(502, m.error)); else w.resolve(m.result); }
   }
   async webSocketClose(ws, code) { try { ws.close(code === 1005 ? 1000 : code, 'bye'); } catch (e) { /* closed */ } }
@@ -656,6 +681,20 @@ export class Ledger extends DurableObject {
       return json(200, await this.aiCall(p, { task: b.task, image: b.image }, 100e3));
     }
     if (p === '/api/me/ai' && req.method === 'POST') return json(200, { ok: true, provider: 'local' });
+    // The owner (in the browser, with the books unlocked) sends his own categorized transactions to HIS AI PC so it can learn his bookkeeping.
+    // This server only passes them along (like /api/ai/categorize): nothing is stored here, only the count is logged. The AI PC keeps them in a local folder.
+    if (p === '/api/ai/train-books' && req.method === 'POST') {
+      if (!me.admin) return json(403, { error: 'Only the owner can teach the AI PC from the books.' });
+      const b = await jbody(3e6), t = now(); this.trainHits = (this.trainHits || []).filter(x => x > t - 36e5);
+      if (this.trainHits.length >= 40) return json(429, { error: 'Too many sends this hour. Try again later.' });
+      const company = clip(b.company, 80), cats = (Array.isArray(b.categories) ? b.categories : []).slice(0, 400).map(c => ({ name: clip(c && c.name, 80), type: clip(c && c.type, 12) })).filter(c => c.name);
+      const pairs = (Array.isArray(b.pairs) ? b.pairs : []).slice(0, 3000).map(x => ({ date: /^\d{4}-\d{2}-\d{2}$/.test(String(x && x.date)) ? x.date : '', payee: clip(x && x.payee, 120), memo: clip(x && x.memo, 160), amount: Math.round((Number(x && x.amount) || 0) * 100) / 100, account: clip(x && x.account, 80), accountKind: clip(x && x.accountKind, 20), bankDeposit: !!(x && x.bankDeposit), category: clip(x && x.category, 80) })).filter(x => x.payee && x.category);
+      if (!pairs.length || !cats.length) return json(400, { error: 'There are no categorized transactions to send.' });
+      this.trainHits.push(t);
+      const out = await this.aiCall('/api/ai/train-collect', { company, categories: cats, pairs, reset: !!b.reset }, 90e3);
+      this.log(me.username, 'sent', pairs.length, 'categorized transactions to the AI PC for training (not kept on the website)');
+      return json(200, { ok: true, saved: Number(out && out.saved) || 0, total: Number(out && out.total) || 0 });
+    }
     if (p.startsWith('/api/ai/') && req.method === 'POST') {
       const b = await jbody(p === '/api/ai/check' || p === '/api/ai/document' || p === '/api/ai/statement-page' ? 15e6 : 3e6);
       if (!['/api/ai/categorize', '/api/ai/ask', '/api/ai/check', '/api/ai/explain', '/api/ai/review', '/api/ai/document', '/api/ai/statement-page'].includes(p)) return json(404, { error: 'Not found' });

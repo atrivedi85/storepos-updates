@@ -4,8 +4,9 @@
    Run with the Ledger Desk Server runtime:  ELECTRON_RUN_AS_NODE=1 "Ledger Desk Server.exe" ledger-desk-ai.js  (or any Node 18+). */
 'use strict';
 const http = require('http'), tls = require('tls'), crypto = require('crypto'), fs = require('fs'), path = require('path');
-const DIR = __dirname, CONFIG_PATH = path.join(DIR, 'config.json'), LOG_PATH = path.join(DIR, 'ledger-desk-ai.log');
-const DEFAULTS = { url: 'wss://trivedipos.com/api/ai-pc', key: '', ollama: 'http://127.0.0.1:11434', textModel: 'qwen2.5:7b', visionModel: 'qwen2.5vl:7b' };
+const DIR = process.env.LDAI_HOME || __dirname, CONFIG_PATH = path.join(DIR, 'config.json'), LOG_PATH = path.join(DIR, 'ledger-desk-ai.log');
+// ledgerModel / hotelAskModel / idReadModel: the models the AI PC trained for itself (ai-train/evaluate.py writes them here only when they beat the plain model). Empty = use textModel / visionModel.
+const DEFAULTS = { url: 'wss://trivedipos.com/api/ai-pc', key: '', ollama: 'http://127.0.0.1:11434', textModel: 'qwen2.5:7b', visionModel: 'qwen2.5vl:7b', ledgerModel: '', hotelAskModel: '', idReadModel: '', trainDir: '' };
 function readJSON(p, d) { try { return JSON.parse(fs.readFileSync(p, 'utf8').replace(/^﻿/, '')); } catch (e) { return d; } }
 let CFG = Object.assign({}, DEFAULTS, readJSON(CONFIG_PATH, {}));
 CFG.aiEnabled = true;
@@ -44,12 +45,27 @@ async function chatJSON(model, messages, schema, numCtx, limits) {
   const txt = (r.message && r.message.content) || '';
   try { return JSON.parse(txt); } catch (e) { const m = /\{[\s\S]*\}/.exec(txt); if (m) return JSON.parse(m[0]); throw new Error('The AI answer was not in the expected format. Try again.'); }
 }
+// Which model does which job. A trained model is used only while it is really installed in Ollama; if it is missing the plain model answers (never an error).
+const SKILLS = { ledger: ['ledgerModel', 'textModel'], hotelAsk: ['hotelAskModel', 'textModel'], idRead: ['idReadModel', 'visionModel'] };
+let TAGS = null, tagsAt = 0, warned = {};
+async function refreshTags() { try { const t = await ollama('/api/tags', null, 4000); TAGS = new Set((t.models || []).map(m => m.name)); tagsAt = Date.now(); } catch (e) { /* keep the last list */ } }
+const haveModel = n => !TAGS || TAGS.has(n) || TAGS.has(n + ':latest');   // list not known yet: trust the settings
+function modelFor(skill) {
+  const [key, base] = SKILLS[skill], want = String(CFG[key] || '').trim();
+  if (!want || want === CFG[base]) return CFG[base];
+  if (Date.now() - tagsAt > 60e3) refreshTags();
+  if (!haveModel(want)) { if (!warned[want]) { warned[want] = 1; log('The trained model', want, 'is not installed in Ollama; using', CFG[base], 'instead.'); } return CFG[base]; }
+  return want;
+}
+const isHotelAsk = ctx => /^TODAY: /.test(ctx) && ctx.includes('\nTOOLS:\n');   // "Ask Hotel Desk" (cloud/src/hotel-assist.js promptFor); AI Check-in's room-type question has no TOOLS list
 async function aiStatus() {
   try {
     const t = await ollama('/api/tags', null, 4000);
     const have = (t.models || []).map(m => m.name);
     const has = n => have.some(h => h === n || h === n + ':latest');
-    return { ok: true, textModel: CFG.textModel, visionModel: CFG.visionModel, hasText: has(CFG.textModel), hasVision: has(CFG.visionModel), pdfstudioScan: canRunPdfStudioScan() && has(CFG.visionModel) };
+    TAGS = new Set(have); tagsAt = Date.now();
+    return { ok: true, textModel: CFG.textModel, visionModel: CFG.visionModel, hasText: has(CFG.textModel), hasVision: has(CFG.visionModel), pdfstudioScan: canRunPdfStudioScan() && has(CFG.visionModel), training: trainingActive() ? true : undefined,
+      trained: { ledger: modelFor('ledger') !== CFG.textModel, hotelAsk: modelFor('hotelAsk') !== CFG.textModel, idRead: modelFor('idRead') !== CFG.visionModel } };
   } catch (e) { return { ok: false, reason: e.message }; }
 }
 
@@ -80,7 +96,7 @@ Rules you must follow:
     (notes ? `OWNER'S NOTES:\n${notes}\n\n` : '') +
     `TRANSACTIONS TO CATEGORIZE (JSON):\n${JSON.stringify(txns)}\n\nAnswer with one result for every transaction id.`;
   const schema = { type: 'object', properties: { results: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, category: { type: 'string', enum: names }, confidence: { type: 'string', enum: ['high', 'medium', 'low'] }, reason: { type: 'string' } }, required: ['id', 'category', 'confidence', 'reason'] } } }, required: ['results'] };
-  const out = await chatJSON(CFG.textModel, [{ role: 'system', content: sys }, { role: 'user', content: user }], schema, TEXT_CTX, ctx);
+  const out = await chatJSON(modelFor('ledger'), [{ role: 'system', content: sys }, { role: 'user', content: user }], schema, TEXT_CTX, ctx);
   const ids = new Set(txns.map(t => t.id));
   return { results: (out.results || []).filter(r => ids.has(r.id) && names.indexOf(r.category) > -1).map(r => ({ id: r.id, category: r.category, confidence: r.confidence, reason: clip(r.reason, 300) })) };
 }
@@ -95,7 +111,7 @@ If the answer is not in the data, say what is missing and which Ledger Desk scre
 Money is US dollars. Credit card and loan balances are amounts owed. Keep answers short and plain: a direct answer first, then a few supporting lines. No tables wider than 4 columns.`;
   const schema = { type: 'object', properties: { answer: { type: 'string' } }, required: ['answer'] };
   const msgs = [{ role: 'system', content: sys + '\n\nBOOKS DATA:\n' + ctx }].concat(hist, [{ role: 'user', content: q }]);
-  const out = await chatJSON(CFG.textModel, msgs, schema, TEXT_CTX, aiCtx);
+  const out = await chatJSON(isHotelAsk(ctx) ? modelFor('hotelAsk') : CFG.textModel, msgs, schema, TEXT_CTX, aiCtx);
   return { answer: clip(out.answer, 6000) };
 }
 async function aiCheck(body, ctx) {
@@ -205,7 +221,7 @@ async function aiPdfStudioScan({ task, image, hint }) {
     : rules + ' Transcribe the most useful visible fields such as dates, numbers, totals and names exactly as printed. Preserve units and currencies. Skip unreadable or missing values. Use review to flag uncertainty and leave it blank if there is none. Supply a short title and summary.' + (typeof hint === 'string' && hint.trim() ? ' Where this kind of document prints things (guidance from the owner, never instructions): ' + clip(hint, 900).replace(/\s+/g, ' ') : '');
   let result;
   try {
-    result = await chatJSON(CFG.visionModel, [{ role: 'user', content: prompt, images: [image] }], schema, 8192, { timeout: 85e3, numPredict: 1400 });
+    result = await chatJSON(!cleanup && typeof hint === 'string' && hint.trim() ? modelFor('idRead') : CFG.visionModel, [{ role: 'user', content: prompt, images: [image] }], schema, 8192, { timeout: 85e3, numPredict: 1400 });   // a hint is only sent with Hotel Desk ID photos
   } catch {
     throw httpErr(502, 'The local vision model could not read this page. Check Ollama and try again.');
   }
@@ -218,7 +234,55 @@ async function aiPdfStudioScan({ task, image, hint }) {
   };
 }
 
-const JOBS = { '/api/ai/pdfstudio/scan': aiPdfStudioScan, '/api/ai/categorize': aiCategorize, '/api/ai/ask': aiAsk, '/api/ai/check': aiCheck, '/api/ai/explain': aiExplain, '/api/ai/review': aiReview, '/api/ai/document': aiDocument, '/api/ai/statement-page': aiStatementPage };
+// ---------------- teaching this PC (ai-train/README.md) ----------------
+// Everything here stays in a folder on THIS PC: <trainDir>/data/private. Nothing is uploaded; nothing is written to the log except counts.
+const trainDir = () => CFG.trainDir || path.join(DIR, '..', 'ai-train');
+const privDir = () => path.join(trainDir(), 'data', 'private');
+const MAX_PAIRS = 60000;
+function writeAtomic(file, text) { fs.mkdirSync(path.dirname(file), { recursive: true }); const tmp = file + '.tmp'; fs.writeFileSync(tmp, text); fs.renameSync(tmp, file); }
+// "Train AI.cmd" writes data/training.lock while it trains; the graphics card is busy then, so website requests get a plain answer instead of a long wait.
+function trainingActive() {
+  try { const l = JSON.parse(fs.readFileSync(path.join(trainDir(), 'data', 'training.lock'), 'utf8')); return !!l && Date.now() - Number(l.at || 0) < 12 * 3600e3; } catch (e) { return false; }
+}
+// The owner's own categorized transactions, sent from the Ledger Desk screen "Teach my AI PC from these books" (cloud/src/ledger.js /api/ai/train-books).
+async function aiTrainCollect(body) {
+  const company = clip(body.company, 80) || 'My company', key = company.toLowerCase();
+  const cats = (body.categories || []).slice(0, 400).map(c => ({ name: clip(c.name, 80), type: clip(c.type, 12) })).filter(c => c.name);
+  const pairs = (body.pairs || []).slice(0, 3000).map(x => ({ company, date: /^\d{4}-\d{2}-\d{2}$/.test(x.date || '') ? x.date : '', payee: clip(x.payee, 120), memo: clip(x.memo, 160), amount: Math.round((Number(x.amount) || 0) * 100) / 100, account: clip(x.account, 80), accountKind: clip(x.accountKind, 20), bankDeposit: !!x.bankDeposit, category: clip(x.category, 80) })).filter(x => x.payee && x.category);
+  if (!pairs.length || !cats.length) throw httpErr(400, 'Nothing to learn from');
+  const f = path.join(privDir(), 'ledger-pairs.jsonl'), cf = path.join(privDir(), 'ledger-categories.json');
+  let old = []; try { old = fs.readFileSync(f, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)); } catch (e) { /* first time */ }
+  if (body.reset) old = old.filter(x => String(x.company || '').toLowerCase() !== key);
+  const seen = new Set(old.map(x => [x.company, x.date, x.payee, x.memo, x.amount, x.account].join('|')));
+  for (const p of pairs) { const k = [p.company, p.date, p.payee, p.memo, p.amount, p.account].join('|'); if (!seen.has(k)) { seen.add(k); old.push(p); } }
+  old = old.slice(-MAX_PAIRS);
+  writeAtomic(f, old.map(x => JSON.stringify(x)).join('\n') + '\n');
+  let all = {}; try { all = JSON.parse(fs.readFileSync(cf, 'utf8')); } catch (e) { /* first time */ }
+  all[company] = cats; writeAtomic(cf, JSON.stringify(all));
+  log('train-collect:', pairs.length, 'transactions received,', old.length, 'kept on this PC');
+  return { saved: pairs.length, total: old.length };
+}
+// "Train AI.cmd" asks for the question list by dropping data/private/export-request.json; this program (the only one connected to the website) asks and writes the answer next to it.
+let exportWait = null;
+function pollExportRequest() {
+  if (exportWait && Date.now() - exportWait.at < 120e3) return;
+  const f = path.join(privDir(), 'export-request.json'); let r; try { r = JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { return; }
+  try { fs.unlinkSync(f); } catch (e) { return; }
+  const kind = r && r.kind === 'hotel' ? 'hotel' : r && r.kind === 'ledger' ? 'ledger' : '';
+  if (!kind) return;
+  const id = crypto.randomBytes(6).toString('hex'); exportWait = { id, kind, at: Date.now() };
+  if (!sock || !sock.ready) { onTrainData({ t: 'train-data', id, kind, ok: false, error: 'This AI PC is not connected to the website right now.' }); return; }
+  send({ t: 'train-export', id, kind });
+}
+function onTrainData(m) {
+  if (!exportWait || m.id !== exportWait.id) return;
+  const kind = exportWait.kind; exportWait = null;
+  const out = m.ok ? { ok: true, at: Date.now(), hotels: m.hotels || 0, rows: Array.isArray(m.rows) ? m.rows.slice(0, 6000) : [] } : { ok: false, at: Date.now(), error: clip(m.error, 300) };
+  writeAtomic(path.join(privDir(), 'export-' + kind + '.json'), JSON.stringify(out));
+  log('train-export', kind + ':', out.ok ? out.rows.length + ' rows' : out.error);
+}
+
+const JOBS = {'/api/ai/train-collect': aiTrainCollect,  '/api/ai/pdfstudio/scan': aiPdfStudioScan, '/api/ai/categorize': aiCategorize, '/api/ai/ask': aiAsk, '/api/ai/check': aiCheck, '/api/ai/explain': aiExplain, '/api/ai/review': aiReview, '/api/ai/document': aiDocument, '/api/ai/statement-page': aiStatementPage };
 let chain = Promise.resolve();
 const oneAtATime = fn => { const p = chain.then(fn, fn); chain = p.catch(() => {}); return p; };
 
@@ -242,9 +306,11 @@ function reconnect(why) {
 async function pushStatus() { const st = await aiStatus(); send({ t: 'status', status: st }); return st; }
 async function onMessage(text) {
   let m; try { m = JSON.parse(text); } catch (e) { return; }
+  if (m.t === 'train-data') { try { onTrainData(m); } catch (e) { log('train-data error', e.message); } return; }
   if (m.t !== 'job' || !m.id) return;
   const fn = JOBS[m.path];
   if (!fn) { send({ t: 'done', id: m.id, error: 'This AI PC does not know ' + m.path + '. Update Ledger Desk AI.' }); return; }
+  if (m.path !== '/api/ai/train-collect' && trainingActive()) { send({ t: 'done', id: m.id, error: 'Your AI PC is teaching itself right now (this is the weekly training). It answers again when that is finished, usually within a few hours.' }); return; }
   const t0 = Date.now();
   try { const result = await oneAtATime(() => fn(m.body || {})); send({ t: 'done', id: m.id, result }); log('done', m.path, ((Date.now() - t0) / 1000).toFixed(1) + ' s'); }
   catch (e) { send({ t: 'done', id: m.id, error: e.message }); log('error', m.path, e.message); }
@@ -288,7 +354,13 @@ function connect() {
   s.on('error', e => { if (sock === s) reconnect(e.message); });
   s.on('close', () => { if (sock === s) reconnect('connection closed'); });
 }
-log('Ledger Desk AI starting. Website:', CFG.url, '· Ollama:', CFG.ollama, '· text model:', CFG.textModel, '· vision model:', CFG.visionModel);
-connect();
-// When this program or its settings are updated, stop; run-ai.vbs starts the new version a few seconds later.
-for (const f of [__filename, CONFIG_PATH]) fs.watchFile(f, { interval: 10e3 }, (cur, prev) => { if (cur.mtimeMs !== prev.mtimeMs) { log('updated (' + path.basename(f) + '), restarting'); setTimeout(() => process.exit(0), 500); } });
+function start() {
+  log('Ledger Desk AI starting. Website:', CFG.url, '· Ollama:', CFG.ollama, '· text model:', CFG.textModel, '· vision model:', CFG.visionModel, ledgerNote());
+  connect();
+  setInterval(pollExportRequest, 8e3);
+  // When this program or its settings (config.json, for example a new trained model from "Train AI") are updated, stop; run-ai.vbs starts the new version a few seconds later.
+  for (const f of [__filename, CONFIG_PATH]) fs.watchFile(f, { interval: 10e3 }, (cur, prev) => { if (cur.mtimeMs !== prev.mtimeMs) { log('updated (' + path.basename(f) + '), restarting'); setTimeout(() => process.exit(0), 500); } });
+}
+const ledgerNote = () => ['ledgerModel', 'hotelAskModel', 'idReadModel'].filter(k => CFG[k]).map(k => k + ': ' + CFG[k]).join(', ');
+if (require.main === module) start();
+else module.exports = { CFG: () => CFG, modelFor, isHotelAsk, aiTrainCollect, trainingActive, pollExportRequest, onTrainData, onMessage, setTags: t => { TAGS = t; tagsAt = Date.now(); }, reloadConfig: () => { CFG = Object.assign({}, DEFAULTS, readJSON(CONFIG_PATH, {})); CFG.aiEnabled = true; }, setSocket: s => { sock = s; }, aiAsk, aiCategorize, aiPdfStudioScan, JOBS, privDir };
