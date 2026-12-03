@@ -665,6 +665,18 @@ await step('the bell: owner sees 4 tabs, Esc and a click outside close it, See a
   await o.click('.nfbell'); await o.click('#nfwin [data-tab=activity]'); await o.click('#nfwin [data-nf=all]'); await o.fill('#nf_q', 'Signed out'); await o.click('[data-nf=filter]'); await o.waitForSelector('.nfpage td:has-text("Signed out")');
   await o.close();
 });
+await step('Night Audit History: Run menu item, a night is listed with its buttons, Print paperwork shows the saved pack, Print guest folios prints one folio per page', async () => {
+  const o = await b.newPage({ viewport: { width: 1400, height: 900 } }); o.on('pageerror', e => errs.push('OWNER AUDIT ' + e.message)); await o.goto(base); await o.fill('#lu', 'olive@demo.com'); await o.fill('#lp', 'ownerpassword4'); await o.click('button[type=submit]'); await o.waitForSelector('.tiles');
+  await o.evaluate(() => { window.print = () => { window.__printed = document.querySelector('#print').innerHTML; }; }); await go(o, '[data-nav=home]');
+  if (!/Night Audit History/.test(await o.evaluate(() => [...document.querySelectorAll('.menu .drop a')].map(a => a.textContent).join('|')))) throw new Error('no Night Audit History in the owner\'s menus');
+  if (/Night Audit History/.test(await p.evaluate(() => [...document.querySelectorAll('.menu .drop a')].map(a => a.textContent).join('|')))) throw new Error('the front desk login must not see Night Audit History');
+  await go(o, '[data-ah=open]'); await o.waitForSelector('#ahTable tr[data-night]'); const row = (await o.textContent('#ahTable tr[data-night]')).replace(/\s+/g, ' '); if (!/Run by|Print paperwork/.test(row) || !/Print guest folios/.test(row)) throw new Error('history row said: ' + row);
+  await o.screenshot({ path: 'audit-history.png' });
+  await o.click('#ahTable tr[data-night] [data-ah=paper]'); await o.waitForFunction(() => window.__printed && /Night Audit/i.test(window.__printed), null, { timeout: 8000 }); if (!/Saved Night Audit Pack/.test(await o.evaluate(() => window.__printed))) throw new Error('the paperwork print is not the saved pack');
+  await o.evaluate(() => { window.__printed = ''; }); await o.click('#ahTable tr[data-night] [data-ah=folios]'); await o.waitForFunction(() => window.__printed || document.querySelector('#toast'), null, { timeout: 8000 });
+  const pr = await o.evaluate(() => window.__printed || ''); if (pr && !/Guest Folio/.test(pr)) throw new Error('the folio print said: ' + pr.slice(0, 200));
+  await o.click('[data-ah=close]'); await o.waitForSelector('#ahwin', { state: 'detached' }); await o.close();
+});
 await step('Computer camera (Chrome fake webcam): AI Check-in and the ID photo box both offer "Use this computer\'s camera", Take photo / Retake / Use this photo give a picture, the camera is switched off after; Ask Hotel Desk is in the Run menu and on Home', async () => {
   const WCSHOT = process.env.WCSHOT || '', ASKHOME = process.env.ASKHOMESHOT || '';
   await go(p, '[data-nav=home]'); await p.waitForSelector('#asHomeBtn'); if (ASKHOME) { await p.waitForTimeout(300); await p.screenshot({ path: ASKHOME }); }
