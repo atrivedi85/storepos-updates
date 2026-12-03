@@ -94,11 +94,12 @@
   acts.aiForget = b => { const k = b.dataset.k; log().forEach(e => { if (e.p + '|' + e.s === k && !e.ok) e.forgot = 1; }); L.save(); L.render(); toast('Forgotten. The AI won\'t use that fix any more.'); };
   acts.aiLearned = () => { ST.showLearned = !ST.showLearned; L.render(); };
   // Owner only: send this company's categorized transactions to HIS AI PC (kept in a folder there, not on the website) so the AI PC can train its own bookkeeping model (ai-train/README.md).
-  acts.aiTeachPc = async () => {
+  acts.aiTeachPc = async () => { try { await teachPc(); } catch (e) { ST.teaching = false; toast('Could not send: ' + (e && e.message || e)); L.render(); } };
+  async function teachPc() {
     if (ST.teaching) return;
     const list = L.live().filter(t => !t.ignored && !L.isUncat(t) && t.source !== 'income' && t.source !== 'opening' && acc(t.categoryId) && acc(t.categoryId).sys !== 'deposits');
     if (!list.length) { toast('There are no categorized transactions to learn from yet.'); return; }
-    if (!window.confirm('Send ' + list.length + ' categorized transactions of ' + S().company + ' to YOUR AI PC so it can learn your bookkeeping?\n\nThey are saved only in a folder on your AI PC (not on the website) and are never put on the internet. Nothing is sent to any other company.')) return;
+    if (!(await L.confirmBox('Teach your AI PC', 'Send ' + list.length + ' categorized transactions of ' + (S().company || 'this company') + ' to YOUR AI PC so it can learn your bookkeeping? They are saved only in a folder on your AI PC (not on the website) and are never put on the internet. Nothing is sent to any other company.', 'Send to my AI PC'))) return;
     ST.teaching = true; toast('Sending to your AI PC…'); L.render();
     try {
       const cats = categoryList().map(c => ({ name: c.name, type: c.type })), pairs = list.map(t => { const a = acc(t.accountId) || {}; return { date: t.date, payee: t.payee, memo: t.memo || '', amount: t.amount, account: a.name || '', accountKind: a.detail === 'credit' ? 'credit card' : a.detail === 'loan' ? 'loan' : 'bank', bankDeposit: !!L.isBankDeposit(t), category: acc(t.categoryId).name }; });
@@ -107,7 +108,7 @@
       toast('Sent ' + saved + ' transactions to your AI PC. It will learn from them the next time you run "Train AI" there.');
     } catch (e) { toast('Could not send: ' + e.message); }
     ST.teaching = false; L.render();
-  };
+  }
 
   function examples() {
     const seen = new Set(), out = [];
