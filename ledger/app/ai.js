@@ -93,6 +93,21 @@
   acts.aiNoRule = b => { dism().push('rule:' + b.dataset.k); L.save(); L.render(); };
   acts.aiForget = b => { const k = b.dataset.k; log().forEach(e => { if (e.p + '|' + e.s === k && !e.ok) e.forgot = 1; }); L.save(); L.render(); toast('Forgotten. The AI won\'t use that fix any more.'); };
   acts.aiLearned = () => { ST.showLearned = !ST.showLearned; L.render(); };
+  // Owner only: send this company's categorized transactions to HIS AI PC (kept in a folder there, not on the website) so the AI PC can train its own bookkeeping model (ai-train/README.md).
+  acts.aiTeachPc = async () => {
+    if (ST.teaching) return;
+    const list = L.live().filter(t => !t.ignored && !L.isUncat(t) && t.source !== 'income' && t.source !== 'opening' && acc(t.categoryId) && acc(t.categoryId).sys !== 'deposits');
+    if (!list.length) { toast('There are no categorized transactions to learn from yet.'); return; }
+    if (!window.confirm('Send ' + list.length + ' categorized transactions of ' + S().company + ' to YOUR AI PC so it can learn your bookkeeping?\n\nThey are saved only in a folder on your AI PC (not on the website) and are never put on the internet. Nothing is sent to any other company.')) return;
+    ST.teaching = true; toast('Sending to your AI PC…'); L.render();
+    try {
+      const cats = categoryList().map(c => ({ name: c.name, type: c.type })), pairs = list.map(t => { const a = acc(t.accountId) || {}; return { date: t.date, payee: t.payee, memo: t.memo || '', amount: t.amount, account: a.name || '', accountKind: a.detail === 'credit' ? 'credit card' : a.detail === 'loan' ? 'loan' : 'bank', bankDeposit: !!L.isBankDeposit(t), category: acc(t.categoryId).name }; });
+      let saved = 0, total = 0;
+      for (let i = 0; i < pairs.length; i += 1000) { const r = await SV.post('/api/ai/train-books', { company: S().company, categories: cats, pairs: pairs.slice(i, i + 1000), reset: i === 0 }); saved += r.saved || 0; total = r.total || total; }
+      toast('Sent ' + saved + ' transactions to your AI PC. It will learn from them the next time you run "Train AI" there.');
+    } catch (e) { toast('Could not send: ' + e.message); }
+    ST.teaching = false; L.render();
+  };
 
   function examples() {
     const seen = new Set(), out = [];
@@ -480,7 +495,7 @@
     const g = null, prov = g ? `<div class="seg" style="display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;margin-right:8px" title="Which AI does the work for you">
       <button class="btn sm${g.on ? '' : ' primary'}" style="border:0;border-radius:0" data-act="aiProv" data-p="local">This PC's AI</button><button class="btn sm${g.on ? ' primary' : ''}" style="border:0;border-radius:0" data-act="aiProv" data-p="gemini">Google Gemini</button></div>` : '';
     const head = `<div class="page-head"><div><h1>AI Assistant</h1><p class="sub">${statusLine}</p></div>
-      <div class="toolbar" style="margin:0">${prov}<button class="btn" data-act="aiNotes">Notes for the AI${S().aiNotes ? ' ✓' : ''}</button></div></div>
+      <div class="toolbar" style="margin:0">${prov}<button class="btn" data-act="aiNotes">Notes for the AI${S().aiNotes ? ' ✓' : ''}</button>${SV.me && SV.me.admin ? `<button class="btn" data-act="aiTeachPc" title="Let your AI PC learn from this company's categorized transactions (owner only)"${ST.teaching ? ' disabled' : ''}>Teach my AI PC from these books</button>` : ''}</div></div>
       <div class="tabs">${TABS.map(([k, n]) => `<button data-act="aiTab" data-tab="${k}" class="${ST.tab === k ? 'on' : ''}">${n}${(k === 'sort' || k === 'chat') && waiting ? ' (' + waiting + ')' : ''}</button>`).join('')}</div>`;
     return head + (TAB_VIEW[ST.tab] || (ST.tabViews && ST.tabViews[ST.tab]) || TAB_VIEW.sort)();
   };

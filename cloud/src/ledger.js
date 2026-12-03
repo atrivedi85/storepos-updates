@@ -688,7 +688,7 @@ export class Ledger extends DurableObject {
       const b = await jbody(3e6), t = now(); this.trainHits = (this.trainHits || []).filter(x => x > t - 36e5);
       if (this.trainHits.length >= 40) return json(429, { error: 'Too many sends this hour. Try again later.' });
       const company = clip(b.company, 80), cats = (Array.isArray(b.categories) ? b.categories : []).slice(0, 400).map(c => ({ name: clip(c && c.name, 80), type: clip(c && c.type, 12) })).filter(c => c.name);
-      const pairs = (Array.isArray(b.pairs) ? b.pairs : []).slice(0, 3000).map(x => ({ payee: clip(x && x.payee, 120), memo: clip(x && x.memo, 160), amount: Math.round((Number(x && x.amount) || 0) * 100) / 100, account: clip(x && x.account, 80), accountKind: clip(x && x.accountKind, 20), bankDeposit: !!(x && x.bankDeposit), category: clip(x && x.category, 80) })).filter(x => x.payee && x.category);
+      const pairs = (Array.isArray(b.pairs) ? b.pairs : []).slice(0, 3000).map(x => ({ date: /^\d{4}-\d{2}-\d{2}$/.test(String(x && x.date)) ? x.date : '', payee: clip(x && x.payee, 120), memo: clip(x && x.memo, 160), amount: Math.round((Number(x && x.amount) || 0) * 100) / 100, account: clip(x && x.account, 80), accountKind: clip(x && x.accountKind, 20), bankDeposit: !!(x && x.bankDeposit), category: clip(x && x.category, 80) })).filter(x => x.payee && x.category);
       if (!pairs.length || !cats.length) return json(400, { error: 'There are no categorized transactions to send.' });
       this.trainHits.push(t);
       const out = await this.aiCall('/api/ai/train-collect', { company, categories: cats, pairs, reset: !!b.reset }, 90e3);
