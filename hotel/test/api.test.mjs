@@ -909,4 +909,5 @@ await t('sign out ends the session; no password or mail password is stored in pl
 { const AT = await import('./autoaudit.test.mjs'); n += AT.count; }   // the automatic night audit (on by default), its safety guard, the saved paperwork and Night Audit History
 { const NT = await import('./notify.test.mjs'); n += NT.count; }   // the notification bell and the Activity log book
 { const CU = await import('./catchup.test.mjs'); n += CU.count; }   // a hotel whose night audit was never run: move the business date to today, stays to the real check-in date, post missed nights
+{ const PT = await import('./pricing.test.mjs'); n += PT.count; }   // the short-stay price (4-night price) and the card price
 console.log('\nALL ' + n + ' PASSED');
