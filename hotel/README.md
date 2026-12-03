@@ -371,13 +371,23 @@ food, point-of-sale and banquet settings. "Door lock system" is a record only (n
 - **Crib, Rollaway, Suppress Rate**: booleans on the reservation (`resSave`). With Suppress Rate on, the registration card, the confirmation letter and the e-mailed
   confirmation say "Rate: on file" instead of the amount. The Housekeeping screen (and its check-off list) shows "Crib" / "Rollaway" in front of the Notes text of a room whose
   in-house guest has them (read-only).
-- **Do Not Rent list** (`dnr` table; Manage › Do Not Rent List): name, guest ID, phone, reason, who and when. Owner, manager and front desk add (a reason and a last name or
-  guest ID are needed); only owner and manager remove; housekeeping gets no list at all. **A match** is the same guest ID (letters and digits only, any case, both not empty)
-  or the same last name AND first name (trimmed, any case, both not empty). Making a new reservation, a walk-in or a check-in for a match answers **428** with
-  "DO NOT RENT: LAST, FIRST. Reason: … Added by … on M/D/YYYY. Continue anyway?"; the same request with `dnrOk: true` goes through and adds the history line
-  "Do Not Rent warning accepted". The wizard's guest step and the existing-reservation page show a red "DO NOT RENT: reason" banner while the typed or saved name / guest ID
-  matches. The reservation page has "Add to Do Not Rent List" (asks for the reason) and, for owner and manager, "Remove from Do Not Rent List". The list screen has Quick Search,
-  "+ Add" and "Export .CSV".
+- **Do Not Rent list is ONE list for all hotels of the same owner** (Dec 2026, branch `hotel-dnr-shared`, NOT released). "Same owner" = hotels in the directory with the same
+  `ownerEmail` (not other owners' hotels, not hotels merely shared with a login). Where it lives: the **directory object** (`cloud/src/hotel-dir.js`, table `d_dnr`, one row per entry
+  tagged with the owner; removed rows are kept with `gone=1` and a history line). Glue and rules: `cloud/src/hotel-dnr.js` (clean/validate, match, who may remove, `dnrPrepare` before a request,
+  `dnrFinish` after). Each hotel object keeps a copy for at most 60 s (`core.dnrGroup`); any op that can warn or change the list (`resSave` for new, `walkIn`, `checkIn`, `aiCheckIn`,
+  `groupImport`, `dnrAdd`, `dnrRemove`) and the booking page ask the directory for a fresh copy first. Why this design: the directory already knows who owns which hotel, so there is no second
+  place to keep in step. A hotel with no owner group keeps using its own old `dnr` table. **Migration:** the first time a hotel is opened (or its cron runs) its old `dnr` rows are copied into the group list
+  (`/internal/dnr/import`, key `<hotelId>:<old id>` so it is safe to repeat), keeping who, when and the hotel; the old table stays as a backup; marker kv `dnrMigrated`.
+  **Entry:** last, first, guestId (license #), dob (optional), phone, reason (required, 300), category (Non-payment, Damage, Theft, Violence or threats, Smoking, Too many people, Other), note (optional),
+  hotel name + id, added by, date, history. **Match:** guest ID, or last + first name; when both the entry and the guest have a birth date and they differ, a name match is dropped (an ID match stays).
+  The 428 warning says "... Reason: ... (Category). Added by NAME at HOTEL on M/D/YYYY. Continue anyway?". **Remove:** owner and the master account any entry; a manager only entries their own hotel
+  added (otherwise the answer says which hotel and who can); front desk and housekeeping never; logged in the acting hotel's log ("do not rent add / remove ..."). `rules.modules.dnr === false`
+  skips every warning, refuses add/remove, and hides the menu item, tile and reservation buttons. Housekeeping gets no list. **Screen** (Manage › Do Not Rent List): combined list newest first, search (name, license #,
+  phone, reason, hotel), Hotel and Reason filters, "Added by <hotel> on <date>", history, Remove (or the reason it is not allowed), "+ Add" form with the hint "Write facts only (what happened and when). Your other hotels will
+  see this.", and "Add to Do Not Rent List" on the reservation (form pre-filled). Tests: `hotel/test/dnr.test.mjs` (also run at the end of `api.test.mjs`) and the Do Not Rent step in `ui.test.mjs`.
+  Older notes (still true for the screen basics): owner, manager and front desk add; match is the same guest ID (letters and digits only, any case) or the same last AND first name;
+  a new reservation, walk-in or check-in for a match answers **428** and the same request with `dnrOk: true` goes through and adds the history line "Do Not Rent warning accepted"; the wizard and reservation page
+  show a red "DO NOT RENT" banner; the list has "Export .CSV".
 
 ## Recurring charges, rooming lists, quick links and more (added Nov 16, 2026)
 
