@@ -82,6 +82,12 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 
 ## Log (newest first)
 
+### 2026-12-03 (Claude) Hotel Desk notification bell + Activity log book — RELEASED (?v=20261203a)
+- 🔔 in the top bar (and phone header) with tabs Bookings / Changes / Alerts / Activity; per-login unread counts; See all; Activity page with date/user/type/search filters and CSV. Housekeeping: no bell; front desk: Bookings + Alerts; managers/owner: all 4.
+- Server cloud/src/hotel-notify.js (ops notifyList, notifySeen, activityList, activityCsv, signedOut; notes table, last 5000). New log lines: rate changed, room moved, no show, block removed, sign out.
+- Fixed date-dependent asserts in hotel/test/assist.test.mjs (Seed, Sam is in house "today"). Tests: API 352, cloud 31, UI 77.
+- NOT done: hotel filter across hotels in Activity; a session that just expires records no sign-out.
+
 ### 2026-12-03 (Claude) Notes: iPad test build, OneLife North set up, bell waiting for review
 - Hotel Desk iOS: installed on the owner's iPad 9th gen (iPadOS 27.2.1) with a free personal team from the Mac (Xcode project zip now published by ios.yml to release ios-xcode-latest). The free install expires after 7 days. Apple Developer Program enrollment was started on Dec 3 (atrivedi85@gmail.com); TestFlight setup waits for approval.
 - OneLife Studio & Suites North configured in Hotel Desk: 90 rooms, types NK/NK1/NDD/HNK/HNK1, daily + weekly rates, NDD extra person $5/night ($35/week), 7%+8% tax, $50 deposit, pets $15/day, night audit 06:00, blocks 101/127/141/207/213/232. Card surcharge on weekly stays: owner will decide Dec 3.

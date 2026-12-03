@@ -97,7 +97,7 @@ function phBody() {
 }
 function phPaint() {
   const home = PH.screen === 'home';
-  $('#app').innerHTML = `<header class="phhead">${home ? '' : '<button type="button" class="btn sm" data-ph="home">◀ Home</button>'}<div class="brand"><img src="icon.png" alt=""><span>${esc(S.config.name)}</span></div><button type="button" class="btn sm" data-ph="more" aria-label="Menu">☰ Menu</button></header>
+  $('#app').innerHTML = `<header class="phhead">${home ? '' : '<button type="button" class="btn sm" data-ph="home">◀ Home</button>'}<div class="brand"><img src="icon.png" alt=""><span>${esc(S.config.name)}</span></div>${typeof nfBell === 'function' ? nfBell() : ''}<button type="button" class="btn sm" data-ph="more" aria-label="Menu">☰ Menu</button></header>
   <main class="phmain">${rcBanner()}${phBody()}</main>`;
 }
 function phMore() {
