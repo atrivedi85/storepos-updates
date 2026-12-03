@@ -29,6 +29,21 @@ After training, it gives the old and new AI the same exam. **It only switches to
 
 **Every week by itself (optional):** double-click `Train AI weekly.cmd` and press 1. It runs Sundays at 3:00 AM if the PC is on and not asleep. Press 2 to turn it off. It only runs between 10 PM and 7 AM.
 
+## How the new model reaches Ollama (packing)
+
+After practice, the new AI sits in `out\<skill>\merged` as big files (about 15 GB). Newer Ollama (0.40 and later) can no longer pack these by itself, so this folder does it with the free **llama.cpp** tools:
+
+1. **Once:** double-click **`Get AI tools.cmd`**. It downloads about 100 MB from github.com into the `llama.cpp` folder here (one fixed version, the same one Ollama uses). It changes nothing else on the PC. `Train AI.cmd` never downloads these by itself. If you forget, the training still runs; packing then stops with a message that says what to do, and the finished practice is kept so the next run only has to pack it.
+2. Each training then makes a model file (`.gguf`), for Reading IDs also a small "picture-reading" file, and gives them to Ollama together with the chat layout the AI was taught. The big temporary files are deleted afterwards.
+
+Two sizes (the file is made smaller so it fits the graphics card):
+- **q4_k_m**: smallest (about 5 GB), the normal choice.
+- **q8_0**: larger (about 8 GB), almost the same quality. Used automatically if the shrinking program is missing or the disk has less than about 22 GB free (it needs about 10 GB).
+
+Packing needs free disk space on the drive that holds this folder: about 22 GB for q4_k_m. If there is not enough, the message says how much is free.
+
+Where to look when something goes wrong: `train.log` (plain sentences, also what `out\report.txt` shows for a skill that could not be packed) and `out\<skill>\gguf\convert.log` (the technical output of the packing, for the next AI that works here).
+
 ## Going back
 
 Open `%LOCALAPPDATA%\Programs\Ledger Desk Server\ledger-ai\config.json` and delete the lines `ledgerModel`, `hotelAskModel` or `idReadModel` (or make them empty). The AI restarts by itself and uses the plain models again.
@@ -40,4 +55,4 @@ Open `%LOCALAPPDATA%\Programs\Ledger Desk Server\ledger-ai\config.json` and dele
 ## For the next AI that works here
 
 Tests: `python3 -m unittest discover -s ai-train/tests` (from the repo root; needs node for the checks against the website code). If the prompts in `ledger/ai-pc/ledger-desk-ai.js` or the hotel tools change, the drift tests fail: update `prompts.py` and run `node --import ./cloud/test/hooks.mjs ai-train/tools/dump_hotel_prompt.mjs` to refresh `hotel_prompt.json`.
-Not yet tested on a real GPU: Unsloth training, `ollama create`, the `.cmd` files on Windows, the real exam. Training time is a guess, not measured.
+Not yet tested on the AI PC: `get_llamacpp.py` (downloads), the real llama.cpp converter on Qwen 2.5 / Qwen 2.5-VL weights, `ollama create` from the GGUF files. Also not tested on a real GPU: Unsloth training, the `.cmd` files on Windows, the real exam. Training time is a guess, not measured.

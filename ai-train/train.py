@@ -59,6 +59,19 @@ def new_tag():
     return datetime.datetime.now().strftime("%Y%m%d-%H%M")
 
 
+def file_sha(path):
+    """A fingerprint of a file ('' when it is not there). Tells whether the practice material is the same as last time."""
+    import hashlib
+    h = hashlib.sha256()
+    try:
+        with open(path, "rb") as f:
+            for chunk in iter(lambda: f.read(1 << 20), b""):
+                h.update(chunk)
+    except OSError:
+        return ""
+    return h.hexdigest()
+
+
 # ------------------------------------------------------------------ the practice run (tiny model, CPU)
 def dry_run_skill(skill, root, out_root, steps=6, max_len=4096):
     rows = load_split(root, skill)
@@ -204,22 +217,44 @@ def train_vision(skill, root, out_root, args):
     return merged, {"steps": getattr(stats, "global_step", 0), "loss": round(float(getattr(stats, "training_loss", 0.0)), 4)}
 
 
+NEED_TOOLS_HINT = ("This PC's Ollama can no longer pack this kind of model by itself. Run 'Get AI tools.cmd' once (it downloads the free llama.cpp tools, about 100 MB), "
+                   "then start the training again. The practice already done is kept.")
+
+
 def make_ollama_model(skill, merged, out_root, args):
-    """merged 16-bit weights -> an Ollama model 'trivedi-xxx:<date-time>' (q4_K_M). Returns its name."""
+    """merged 16-bit weights -> GGUF file(s) with llama.cpp -> an Ollama model 'trivedi-xxx:<date-time>'. Returns its name.
+    Ollama 0.40 and newer can not import Qwen 2.5 weights folders, so the GGUF way is the normal one; the old folder way stays for older Ollama."""
     import ollama_tools as ot
     info = common.SKILL_INFO[skill]
     url = common.ollama_url()
     name = f"{info['model']}:{new_tag()}"
     base = common.base_model(skill)
-    source = merged
-    if args.export in ("auto", "llamacpp") and skill != "id":
-        gguf = ot.export_gguf_llamacpp(merged, os.path.join(out_root, skill, "gguf"))
-        if gguf:
-            source = gguf
-            say(f"{info['name']}: made the q4_k_m GGUF file with llama.cpp.")
-        elif args.export == "llamacpp":
-            raise ot.OllamaError("llama.cpp was not found (set LLAMA_CPP_DIR). Use --export ollama instead.")
-    ot.create_model(url, name, source, base, os.path.join(out_root, skill), quantize="q4_K_M")
+    work = os.path.join(out_root, skill)
+    gguf_dir = os.path.join(work, "gguf")
+    g = None
+    if args.export in ("auto", "llamacpp"):
+        g = ot.export_gguf_llamacpp(merged, gguf_dir, vision=(skill == "id"), say=lambda m: say(f"{info['name']}: {m}"))
+    if g:
+        say(f"{info['name']}: packed the model with llama.cpp ({g['quant']}" + (", with its picture-reading part" if g["projector"] else "") + "). Giving it to Ollama...")
+        ot.create_model(url, name, g["model"], base, work, projector=g["projector"], template=ot.CHATML_TEMPLATE, stops=ot.CHATML_STOPS)
+        if not getattr(args, "keep_merged", False):
+            import shutil
+            shutil.rmtree(gguf_dir, ignore_errors=True)
+        return name
+    if args.export == "llamacpp":
+        raise ot.OllamaError(NEED_TOOLS_HINT)
+    if args.export == "auto":
+        ver = ot.ollama_version(url)
+        if ver >= (0, 40):
+            raise ot.OllamaError(NEED_TOOLS_HINT)
+        try:
+            ot.create_model(url, name, merged, base, work, quantize="q4_K_M")   # older Ollama: it packs the weights folder itself
+        except ot.OllamaError as e:
+            if not ver:       # the version could not be read: it may be a new Ollama that can not do this
+                raise ot.OllamaError(NEED_TOOLS_HINT + " (Ollama said: " + common.plain_error(e)[:120] + ")")
+            raise
+        return name
+    ot.create_model(url, name, merged, base, work, quantize="q4_K_M")
     return name
 
 
@@ -235,15 +270,37 @@ def real_skill(skill, root, out_root, args):
     if unloaded:
         say("Stopped the loaded AI models to free the graphics card: " + ", ".join(unloaded))
     left = os.path.join(out_root, skill, "merged")
-    if os.path.exists(os.path.join(left, "config.json")):   # a finished practice whose Ollama model could not be made last time (a successful run deletes this folder)
+    mark_path = os.path.join(out_root, skill, "practice.json")      # what the last practice was done on (so a left-over practice is never used for different material)
+    data_sha = file_sha(os.path.join(root, skill, "train.jsonl"))
+    have_left = os.path.exists(os.path.join(left, "config.json"))   # a finished practice whose Ollama model could not be made last time (a successful run deletes this folder)
+    if have_left:
+        mark = common.read_json(mark_path, None) or {}
+        why = ""
+        if getattr(args, "fresh", False):
+            why = "a fresh practice was asked for"
+        elif mark.get("train_sha") and data_sha and mark["train_sha"] != data_sha:
+            why = "the practice material changed since then"
+        if why:
+            say(f"{info['name']}: not using the practice finished last time ({why}).")
+            have_left = False
+    if have_left:
         say(f"{info['name']}: using the practice already finished last time. Making the new Ollama model...")
         merged, st = left, {"reused": True}
     else:
+        import shutil
+        shutil.rmtree(left, ignore_errors=True)                                      # an old practice and its packed files are never mixed with a new one
+        shutil.rmtree(os.path.join(out_root, skill, "gguf"), ignore_errors=True)
         say(f"{info['name']}: practicing on {len(rows)} examples. This can take an hour or more.")
         t0 = time.time()
         merged, st = (train_vision if skill == "id" else train_text)(skill, root, out_root, args)
+        common.write_json(mark_path, {"train_sha": data_sha, "examples": len(rows), "at": int(time.time())})
         say(f"{info['name']}: practice finished in {round((time.time() - t0) / 60)} minutes. Making the new Ollama model...")
-    name = make_ollama_model(skill, merged, out_root, args) if args.export != "none" else ""
+    try:
+        name = make_ollama_model(skill, merged, out_root, args) if args.export != "none" else ""
+    except Exception as e:     # the practice is kept (merged folder) so the next run only has to pack it; the exam reports why
+        why = common.plain_error(e)
+        common.write_json(os.path.join(out_root, skill, "candidate.json"), {"skill": skill, "model": "", "trained_at": int(time.time()), "error": why})
+        raise
     if name and not args.keep_merged:
         import shutil
         shutil.rmtree(merged, ignore_errors=True)
@@ -264,6 +321,7 @@ def main(argv=None):
     ap.add_argument("--vision-size", choices=["auto", "3b", "7b"], default="auto", help="auto: 7b on a card with 14 GB or more, else 3b")
     ap.add_argument("--export", choices=["auto", "ollama", "llamacpp", "none"], default="auto", help="how the new model reaches Ollama")
     ap.add_argument("--keep-merged", action="store_true", help="keep the big merged folder after making the Ollama model")
+    ap.add_argument("--fresh", action="store_true", help="throw away a practice left over from last time and practice again")
     a = ap.parse_args(argv)
     skills = list(common.SKILLS) if a.skill == "all" else [a.skill]
     common.ensure_dirs()

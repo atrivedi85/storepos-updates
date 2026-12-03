@@ -35,6 +35,11 @@ def lock_busy():
     return bool(l) and time.time() * 1000 - float(l.get("at", 0)) < 12 * 3600e3
 
 
+def train_args(skill, max_steps=0, fresh=False, keep_merged=False):
+    """The command-line words train.py gets for one skill."""
+    return ["--skill", skill] + (["--max-steps", str(max_steps)] if max_steps else []) + (["--fresh"] if fresh else []) + (["--keep-merged"] if keep_merged else [])
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--skills", default="ledger,hotel,id")
@@ -42,6 +47,9 @@ def main(argv=None):
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--skip-export", action="store_true")
     ap.add_argument("--max-steps", type=int, default=0)
+    ap.add_argument("--fresh", default="", help="skills whose left-over practice is thrown away and done again, e.g. ledger (or: all)")
+    ap.add_argument("--no-switch", action="store_true", help="exam and report only: the models in use stay as they are")
+    ap.add_argument("--keep-merged", action="store_true", help="keep the big practice folders after the Ollama models were made")
     a = ap.parse_args(argv)
     common.ensure_dirs()
     hour = time.localtime().tm_hour
@@ -65,6 +73,9 @@ def main(argv=None):
             say("Ollama is not answering on this PC: " + common.plain_error(e))
             return 3
         say("Ollama is running with " + str(len(have)) + " models.")
+        if not ot.find_llamacpp()["conv"] and ot.ollama_version(common.ollama_url()) >= (0, 40):    # only a hint: nothing is downloaded from here
+            say("Note: the llama.cpp tools are not on this PC yet. The practice will run, but packing the new model for Ollama will stop with a message. "
+                "Run 'Get AI tools.cmd' once (it downloads the free tools, about 100 MB) before or after; the practice is kept either way.")
     ok = True
     if a.dry_run:
         ok &= step("Making practice material (made up)", "make_data.py", ["--dry-run", "--skills", skills]) == 0
@@ -82,10 +93,13 @@ def main(argv=None):
             say("Making the practice material failed. Details are in train.log.")
             return 1
         rc = 0
+        fresh = set(common.SKILLS) if a.fresh.strip() == "all" else {x.strip() for x in a.fresh.split(",") if x.strip()}
         for s in skills.split(","):
-            rc |= step(f"Training: {common.SKILL_INFO[s]['name']}", "train.py", ["--skill", s] + (["--max-steps", str(a.max_steps)] if a.max_steps else []))
+            rc |= step(f"Training: {common.SKILL_INFO[s]['name']}", "train.py", train_args(s, a.max_steps, s in fresh, a.keep_merged))
         common.set_training_lock("exam")
-        step("Exam: old model against new model", "evaluate.py", ["--skills", skills])
+        if a.no_switch:
+            say("Report only this time: the models in use stay as they are, whatever the exam says.")
+        step("Exam: old model against new model", "evaluate.py", ["--skills", skills] + (["--no-switch"] if a.no_switch else []))
         common.clear_training_lock()
     rep = os.path.join(common.OUT, "dry-run" if a.dry_run else "", "report.txt")
     print()
