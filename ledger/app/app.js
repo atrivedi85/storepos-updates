@@ -260,7 +260,7 @@
   // "+ New category…" in any category list: make the category right there, then pick it (no trip to Chart of Accounts)
   document.addEventListener('focusin', e => { const el = e.target; if (el && el.tagName === 'SELECT' && el.value !== '__new') el.dataset.prev = el.value; }, true);
   document.addEventListener('change', e => {
-    const sel = e.target; if (!sel || sel.tagName !== 'SELECT' || sel.value !== '__new') return;
+    const sel = e.target; if (!sel || sel.tagName !== 'SELECT' || sel.value !== '__new' || sel.id === 'coSel') return;   // the company list has its own "+ Add a company…"
     e.stopImmediatePropagation();
     const prev = sel.dataset.prev && sel.dataset.prev !== '__new' ? sel.dataset.prev : '';
     sel.value = prev; if (sel.value !== prev) sel.selectedIndex = -1;
