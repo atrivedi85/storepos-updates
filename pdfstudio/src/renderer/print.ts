@@ -6,7 +6,7 @@ import { pdfjsLib } from './doc';
 import { buildPdf } from './pdfops';
 import type { DocTab } from './doc';
 import { buildPrintHtml, type PrintPage } from '../shared/print-html';
-import { toBase64 } from './native';
+import { appBridge, toBase64 } from './native';
 import { toast } from './util';
 
 const w = window as any;
@@ -71,8 +71,8 @@ export function printInFrame(pics: PrintPicture[]): Promise<HTMLIFrameElement> {
 export async function printTab(tab: DocTab): Promise<void> {
   let bytes: Uint8Array;
   try { bytes = (await buildPdf(tab)).bytes; } catch (e: any) { toast(`Could not print: ${e?.message || e}`, true); return; }
-  if (typeof w.PdfAndroid?.printPdf === 'function') {
-    try { w.PdfAndroid.printPdf(toBase64(bytes), tab.name); } catch (e: any) { toast(`Could not print: ${e?.message || e}`, true); }
+  if (typeof appBridge()?.printPdf === 'function') {
+    try { appBridge().printPdf(toBase64(bytes), tab.name); } catch (e: any) { toast(`Could not print: ${e?.message || e}`, true); }
     return;
   }
   toast('Getting the pages ready to print...');

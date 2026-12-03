@@ -1,15 +1,15 @@
 // Hotel Desk: the simple "Phone" screens. Loaded last, so it shares app.js's helpers: S, M, ED, api, op, run, esc, money, balTxt, toast, $, B, refresh, render, view, openRes, openNew,
 // resAction, openFolio, parseLicense, scanFill, scanBox, readForm, aiOn, asOn, boss, isHkRole, gname, dshort, rcBanner.
-// Inside the Android app (window.HotelAndroid exists) the Phone screens are the default; on any other phone-size screen they are an option. "Full Hotel Desk" goes back to the normal screens.
+// Inside the Android or iPhone/iPad app (window.HotelAndroid or window.HotelIOS exists, see appBridge() in app.js) the Phone screens are the default; on any other phone-size screen they are an option. "Full Hotel Desk" goes back to the normal screens.
 // The choice is remembered in localStorage (it only ever holds the word phone or full). Buttons here use data-ph="..." (not data-act), so the main click handler never sees them.
 // The app side is android-hotel/ (see its README for the HotelAndroid contract).
 'use strict';
 const PH = { screen: 'home', q: '', found: null, scanMode: '' };
-const phApp = () => { try { return !!window.HotelAndroid; } catch (e) { return false; } };
+const phApp = () => { try { return !!appBridge(); } catch (e) { return false; } };
 const phSmall = () => { try { return window.matchMedia('(max-width:600px)').matches; } catch (e) { return false; } };
 const phPref = () => { try { return localStorage.getItem('hd_screen') || ''; } catch (e) { return ''; } };
 const phSetPref = v => { try { localStorage.setItem('hd_screen', v); } catch (e) { /* the choice just is not remembered */ } };
-const phCall = (fn, ...a) => { try { return window.HotelAndroid[fn](...a); } catch (e) { return undefined; } };
+const phCall = (fn, ...a) => { try { return appBridge()[fn](...a); } catch (e) { return undefined; } };
 // Phone screens are on when chosen, or by default inside the app. Housekeeping logins and the master account keep their own screens.
 const phOn = () => { if (!S || M || isHkRole()) return false; const p = phPref(); return p === 'phone' || (p !== 'full' && phApp()); };
 
@@ -29,7 +29,7 @@ function phMenuItems() {
   const it = (label, attr) => `<a href="#" ${attr}>${label}</a>`, out = [];
   if (phApp() || phSmall()) out.push(it('Phone screen (simple)', 'data-ph="phone"'));
   if (phApp() && phCall('biometricStatus') !== 'unavailable') out.push(it(phLockOn() ? 'Turn off the fingerprint / face lock' : 'Lock the app with fingerprint / face', 'data-ph="lock"'));
-  if (!phApp()) out.push('<a href="/hotel/app" download>Get the Android app</a>');
+  if (!phApp() && !/iPhone|iPad|iPod/.test(navigator.userAgent)) out.push('<a href="/hotel/app" download>Get the Android app</a>');
   return out;
 }
 // A line on the full Home screen of a small browser window: offer the phone screens.
@@ -50,11 +50,11 @@ window.hotelAndroidScan = (text, err) => {
 };
 // The Scan ID button inside a reservation: the phone's camera instead of a barcode gun. Returns false when this is not the app.
 function phScanFill() {
-  if (!phApp() || typeof window.HotelAndroid.scanId === 'undefined') return false;
+  if (!phApp() || typeof appBridge().scanId === 'undefined') return false;
   if (ED) readForm(); PH.scanMode = 'fill'; phCall('scanId'); return true;
 }
 function phScanNew() {
-  if (phApp() && typeof window.HotelAndroid.scanId !== 'undefined') { PH.scanMode = 'walk'; phCall('scanId'); return; }
+  if (phApp() && typeof appBridge().scanId !== 'undefined') { PH.scanMode = 'walk'; phCall('scanId'); return; }
   openNew('walkin'); scanBox();   // a browser: type or paste the barcode text, or use a scanner gun
 }
 
@@ -106,7 +106,7 @@ function phMore() {
     <button type="button" class="btn" data-ph="full">Full Hotel Desk</button>
     ${lock ? `<button type="button" class="btn" data-ph="lock2">${phLockOn() ? 'Turn off the fingerprint / face lock' : 'Lock the app with fingerprint / face'}</button>` : ''}
     <button type="button" class="btn" data-act="myPw">My password</button>
-    ${phApp() ? '' : '<a class="btn" href="/hotel/app" download>Get the Android app</a>'}
+    ${phApp() || /iPhone|iPad|iPod/.test(navigator.userAgent) ? '' : '<a class="btn" href="/hotel/app" download>Get the Android app</a>'}
     <button type="button" class="btn red" data-act="logout">Sign out</button>
     <button type="button" class="btn" data-act="closeModal">Close</button></div></div></div>`;
 }

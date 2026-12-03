@@ -67,7 +67,7 @@ async function aiShrink(file) {
 // The phone and the Android app keep the old way (the camera input). On a computer with a camera this opens a live picture;
 // the frame goes through aiShrink() exactly like a file, so AI Check-in and the ID photo box carry on as before.
 const WC = { stream: null, shot: '', target: 'ai', seq: 0 };
-const wcOk = () => { try { return !window.HotelAndroid && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) && !!(window.matchMedia && matchMedia('(pointer:fine)').matches) && !(typeof phOn === 'function' && phOn()); } catch (e) { return false; } };
+const wcOk = () => { try { return !appBridge() && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) && !!(window.matchMedia && matchMedia('(pointer:fine)').matches) && !(typeof phOn === 'function' && phOn()); } catch (e) { return false; } };
 const wcBtn = (target, cls) => wcOk() ? `<button type="button" class="btn ${cls || ''} wcbtn" data-aa="wcam" data-for="${target}">🎥 Use this computer's camera</button>` : '';
 const wcStop = () => { WC.seq++; const s = WC.stream; WC.stream = null; if (s) { try { s.getTracks().forEach(t => t.stop()); } catch (e) { /* already stopped */ } } const v = $('#wcVid'); if (v) { try { v.srcObject = null; } catch (e) { /* nothing */ } } };
 const wcClose = () => { wcStop(); const b = $('#wcBox'); if (b) b.remove(); };

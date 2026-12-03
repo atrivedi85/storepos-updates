@@ -16,7 +16,7 @@ import { openCloudPanel } from './cloud';
 import { setupEsign, startSend, requestsPanel, templatesPanel, settingsPanel } from './esign';
 import type { ToolName } from './types';
 import { Mobile } from './mobile';
-import { fromBase64, shareBytes } from './native';
+import { appBridge, fromBase64, shareBytes } from './native';
 import { scanAiMenu } from './scan-ai';
 import { openScanner } from './scan';
 import { editEmbeddedImage, readScanText } from './pdf-editing';
@@ -359,7 +359,7 @@ export class App implements PageHooks {
       tab.path = path; tab.name = baseName(path); tab.dirty = false;
       this.renderTabs(); this.updateUi();
       void this.mobile?.record(tab, bytes);
-      if (!path.startsWith('cloud://') && typeof (window as any).PdfAndroid?.saveFile === 'function') {
+      if (!path.startsWith('cloud://') && typeof appBridge()?.saveFile === 'function') {
         // Android: the phone's "Save as" screen is still open; the app tells us how it went (pdfAndroidSaved below).
         pendingNativeSave = { tab, bytes, name: tab.name };
       } else if (this.mobile?.mob) {
@@ -729,8 +729,8 @@ let ready = false;
 const pendingOpen: { name: string; b64: string }[] = [];
 /** The wrapper calls this when a PDF is opened while the app is running. With no arguments (what the app does) the file is fetched from the app. */
 w.pdfAndroidOpen = (name?: string, b64?: string) => {
-  if (!b64 && typeof w.PdfAndroid?.takeOpenedFile === 'function') {
-    try { const j = JSON.parse(w.PdfAndroid.takeOpenedFile() || 'null'); if (j?.b64) { name = j.name; b64 = j.b64; } } catch (e) { console.warn('opened file not read', e); }
+  if (!b64 && typeof appBridge()?.takeOpenedFile === 'function') {
+    try { const j = JSON.parse(appBridge().takeOpenedFile() || 'null'); if (j?.b64) { name = j.name; b64 = j.b64; } } catch (e) { console.warn('opened file not read', e); }
   }
   if (!b64) return;
   if (!ready) { pendingOpen.push({ name: name || 'Document.pdf', b64 }); return; }
@@ -1040,7 +1040,7 @@ async function main() {
   if (files.length) await app.openPaths(files);
   // Android: a PDF that was opened from another app ("Open with PdfStudio") before we were ready
   try {
-    const s = w.PdfAndroid?.takeOpenedFile?.();
+    const s = appBridge()?.takeOpenedFile?.();
     if (s) { const j = JSON.parse(s); if (j?.b64) await app.openBytes(fromBase64(j.b64), j.name || 'Document.pdf', 'device'); }
   } catch (e) { console.warn('opened file not read', e); }
   ready = true;
