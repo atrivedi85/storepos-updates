@@ -85,6 +85,13 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 
 ## Log (newest first)
 
+### 2026-12-03 (Claude) Hotel Desk: the hotel's logo on every printout — RELEASED (?v=20261203h)
+- The owner wants the logo on everything that is printed. The folio, registration card and confirmation letter had it (`pfLogo` in `hotel/app/print.js`); now `letterHead()` (shift report, company statement, rooming list) and `sheet()` (every report, the night audit paperwork, the housekeeping list) in `hotel/app/app.js` carry it too (`.lh-logo`, `.sh-logo` in `style.css`, small on report sheets).
+- `printHtml` waits for a logo that is not loaded yet before it prints. `pfBrand()` takes the logo of the hotel that is open now (`S.brand`) first; a folio opened earlier is only the fallback, so a master who switches hotels can not get another hotel's logo on paper.
+- The logo is the one saved under Sell Online (`sellSave {online:{brand:{logoId}}}`, served at `/hotel/book/<slug>/img/<id>`). Both OneLife hotels have theirs. **Evansville Inn & Suites has none yet: the owner was asked for the file.**
+- Tests: API 371, cloud 43, UI 85 steps (new step: logo on report sheets and letterhead, none when the hotel has no logo).
+- In progress: branch `hotel-pricing-tiers` (helper): the short-stay "4-day price" and the card price (+4%), brief in the Dec 3 entry below.
+
 ### 2026-12-03 (Claude) Hotel Desk: new look for the folio, registration card, confirmation letter, Guest Folio and Reservation screens — RELEASED (?v=20261203g); AI training run 3 finished (report only)
 - **New look** (branch `hotel-folio-redesign`, merged after the owner approved pictures): `hotel/app/print.js` (`folioPrintHtml(f)`, `regPrintHtml(r, sig)`, `confPrintHtml(r)`, `pfWaitImages`), new Guest Folio screen and a tabbed Reservation window (Stay Info / Guest Info / Payment Info / Notes) in `app.js`, styles in `style.css`. The registration card prints the policy lines, **Notice:** with the whole `config.regText` (limit raised from 1500 to 4000 characters), Guest Signature and Desk Clerk Signature boxes, Printed On and Checked In By. Rows and sentences whose value is empty (phone, fax, e-mail) are left out. The folio prints `policyLines()` only, not the Notice.
 - **Night Audit History** now prints the same new folio (`ahFolioHtml` calls `folioPrintHtml`, with one line on top saying which night it is) and waits for the logo before printing.

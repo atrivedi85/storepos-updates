@@ -4,8 +4,10 @@ const pfAmt = c => c < 0 ? '(' + money(-c) + ')' : money(c);
 const pfWhen = t => t ? new Date(t).toLocaleString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
 const pfToday = () => { const d = new Date(); return String(d.getMonth() + 1).padStart(2, '0') + '/' + String(d.getDate()).padStart(2, '0') + '/' + d.getFullYear(); };
 const pfLines = list => list.filter(Boolean).map(esc).join('<br>');
-const pfLogo = () => { const b = (typeof FO !== 'undefined' && FO && FO.brand) || S.brand || {}; return b.logo ? `<img class="pf-logo" src="${esc(b.logo)}" alt="">` : ''; };
-const pfEmail = () => ((typeof FO !== 'undefined' && FO && FO.brand) || S.brand || {}).email || '';
+// The logo and e-mail of the hotel that is open NOW (S.brand). A folio opened earlier (FO.brand) is only the fallback, so it can never put another hotel's logo on paper.
+const pfBrand = () => S.brand || (typeof FO !== 'undefined' && FO && FO.brand) || {};
+const pfLogo = () => { const b = pfBrand(); return b.logo ? `<img class="pf-logo" src="${esc(b.logo)}" alt="">` : ''; };
+const pfEmail = () => pfBrand().email || '';
 const pfPolicies = () => policyLines().map(x => `<p>${esc(x)}</p>`).join('');
 const pfNow = () => { const d = new Date(), z = n => String(n).padStart(2, '0'), h = d.getHours(); return z(d.getMonth() + 1) + '-' + z(d.getDate()) + '-' + d.getFullYear() + ' ' + z((h % 12) || 12) + ':' + z(d.getMinutes()) + ':' + z(d.getSeconds()) + ' ' + (h < 12 ? 'AM' : 'PM'); };
 // Card payments keep only the last 4 digits (as "…7306" at the start of the comment). The print shows them masked on a second line.

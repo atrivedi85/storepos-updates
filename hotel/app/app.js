@@ -718,8 +718,9 @@ async function postSave(kind) {
 }
 
 /* ---------- printing ---------- */
-function printHtml(html) { $('#print').innerHTML = html; window.print(); }
-const letterHead = () => { const c = S.config, a = [c.address, cityLineC(c)].filter(Boolean).join(', '); return `<h1>${esc(c.name)}</h1><div>${esc(a)}${c.phone ? (a ? ' · ' : '') + esc(c.phone) : ''}${c.fax ? ' · Fax ' + esc(c.fax) : ''}</div><hr>`; };
+// Every printout carries the hotel's logo (Setup > Sell Online > logo). A logo that is not loaded yet is waited for, so it is never missing on paper.
+function printHtml(html) { const el = $('#print'); el.innerHTML = html; if ([...el.querySelectorAll('img')].every(i => i.complete)) return window.print(); return pfWaitImages().then(() => window.print()); }
+const letterHead = () => { const c = S.config, a = [c.address, cityLineC(c)].filter(Boolean).join(', '), logo = pfLogo(); return `${logo ? '<div class="lh-logo">' + logo + '</div>' : ''}<h1>${esc(c.name)}</h1><div>${esc(a)}${c.phone ? (a ? ' · ' : '') + esc(c.phone) : ''}${c.fax ? ' · Fax ' + esc(c.fax) : ''}</div><hr>`; };
 
 /* ---------- Reports ---------- */
 const REPORTS = [['arrivals', 'Arrival List'], ['departures', 'Departure List'], ['inhouse', 'In House List'], ['vacant', 'Vacant Room List'], ['hkcheck', 'Housekeeping Check-off List'], ['ledger', 'Guest Ledger (balances)'], ['future', 'Future Availability (14 days)'],
@@ -825,8 +826,8 @@ const mm = c => c < 0 ? '(' + money(-c) + ')' : money(c);   // money, negative i
 const mdy = d => d ? d.slice(5, 7) + '/' + d.slice(8, 10) + '/' + d.slice(0, 4) : '';
 const printedAt = () => new Date().toLocaleString('en-US', { month: 'numeric', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }).replace(',', '');
 function sheet(title, bodyHtml, o) {
-  o = o || {};
-  return `<div class="sheet"><div class="sh-title">${esc(title)}</div>
+  o = o || {}; const logo = pfLogo();
+  return `<div class="sheet">${logo ? '<div class="sh-logo">' + logo + '</div>' : ''}<div class="sh-title">${esc(title)}</div>
     <div class="sh-head"><span>Business Date: ${esc(mdy(o.date || B()))}</span><span>Property: ${esc(S.config.name)}</span><span>Shift: ${esc(o.shift || 'All')}</span><span>User: ${esc(o.user || S.me.name)}</span></div>
     <div class="sh-body">${bodyHtml}</div>
     <div class="sh-foot"><span>Date/Time of Printing: ${esc(printedAt())}</span><span>Page 1 of 1</span></div></div>`;
