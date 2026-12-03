@@ -664,7 +664,7 @@
     return sampleBanner() + `
     <div class="page-head"><div><h1>${single ? esc(single.name) : 'Transactions'}</h1>
       <p class="sub">${isCat ? '<button class="link" data-act="goto" data-v="accounts">← Chart of Accounts</button> · ' : ''}${list.length} transaction${list.length === 1 ? '' : 's'} · ${isCat ? 'total ' + money(catTotal) + ' (for the dates picked)' : 'out ' + money(totalOut) + ' · in ' + money(totalIn)}${single && !isCat ? (hasJournalPostings ? ' · ledger balance ' : ' · balance ') + money(C.natural(single, C.debits(accountingRows())[single.id])) + (credit ? ' owed' : '') : ''}</p></div>
-      <div class="toolbar" style="margin:0"><button class="btn" data-act="exportRegister">Export CSV</button><button class="btn" data-act="autoAll" title="Categorize uncategorized transactions and match transfers">Auto-categorize</button><button class="btn" data-act="newIncome">Record income</button><button class="btn primary" data-act="newTxn">Add transaction</button></div></div>
+      <div class="toolbar" style="margin:0">${nUncat ? `<button class="btn${st.uncat && st.group !== false ? ' primary' : ''}" data-act="groupPayees" title="Show the uncategorized transactions grouped by payee: pick a category once for the whole group">Group by payee (${nUncat} to sort)</button>` : ''}<button class="btn" data-act="exportRegister">Export CSV</button><button class="btn" data-act="autoAll" title="Categorize uncategorized transactions and match transfers">Auto-categorize</button><button class="btn" data-act="newIncome">Record income</button><button class="btn primary" data-act="newTxn">Add transaction</button></div></div>
     ${clearing ? `<div class="notice">Bank deposits land here instead of in income. Record your income with <b>Record income</b> and choose "Already in a bank deposit". This balance is deposits you haven't recorded as income or sorted yet.</div>` : ''}
     ${hasJournalPostings ? `<div class="notice">Journal entries for this account appear in the <button class="link" data-act="journalLedger" data-acct="${esc(single.id)}">General Ledger</button>.</div>` : ''}
     <div class="toolbar">
@@ -1570,6 +1570,7 @@
     selAll: b => { const s = viewState.register.sel; const rows = registerRows().reverse().slice(0, viewState.register.limit); if (b.checked) rows.forEach(t => s.add(t.id)); else s.clear(); render(); },
     clearSel: () => { viewState.register.sel.clear(); render(); },
     selGroup: b => { const ids = b.closest('tr').dataset.ids.split(','), s = viewState.register.sel; ids.forEach(id => b.checked ? s.add(id) : s.delete(id)); render(); },
+    groupPayees: () => { const st = viewState.register; if (st.uncat && st.group !== false) { st.uncat = false; } else { st.uncat = true; st.group = true; } st.sel.clear(); render(); },
     toggleGroup: b => { const st = viewState.register, o = st.openGroups || (st.openGroups = new Set()), k = b.closest('tr').dataset.gk; o.has(k) ? o.delete(k) : o.add(k); render(); },
     groupIgnore: b => { const ids = b.closest('tr').dataset.ids.split(','); ignoreTxns(ids, true); },
     bulkStore: () => {
