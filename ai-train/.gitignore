@@ -1,0 +1,11 @@
+# Everything private or big stays on the AI PC and never goes into the repo.
+data/
+out/
+.venv/
+train.log
+*.gguf
+*.safetensors
+*.jpg
+__pycache__/
+*.pyc
+.env

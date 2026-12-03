@@ -1,0 +1,950 @@
+{
+ "tools": {
+  "find_stays": {
+   "about": "Stays (reservations) that touch a date range. Use for \"who was in room 155 in December\", \"stays for John Smith\", \"stays for company Acme\".",
+   "params": "room, from, to, guest (name or phone), company, status (stayed | any | in_house | checked_out | reserved | cancelled | no_show)"
+  },
+  "find_guests": {
+   "about": "Customers (guests) who stayed in a date range, with how many stays and nights. Use for \"customers who stayed between Dec 1 and Dec 15\".",
+   "params": "from, to, guest (name or phone)"
+  },
+  "day_list": {
+   "about": "Who arrives, leaves, is in house or checked out on one day.",
+   "params": "kind (arrivals | departures | in_house | checked_out), date"
+  },
+  "balances": {
+   "about": "Guests who owe money (a balance on the folio).",
+   "params": "scope (in_house | all)"
+  },
+  "hotel_numbers": {
+   "about": "Rooms sold, occupancy, ADR, RevPAR and revenue for a date range. Use for \"how many rooms did we sell last week and the revenue\".",
+   "params": "from, to"
+  },
+  "housekeeping": {
+   "about": "Room cleaning status. Use for \"which rooms are dirty\", \"rooms that are clean but not ready\", \"ready rooms\", \"rooms out of order\", \"who cleaned rooms yesterday\".",
+   "params": "kind (dirty | clean | ready | out_of_order | cleaned), date (only for cleaned)"
+  },
+  "dnr_search": {
+   "about": "Search the hotel's Do Not Rent list by a guest name. Use for \"is John Smith on the do not rent list\", \"who is on the do not rent list\". Leave name out to list everyone (first 100).",
+   "params": "name"
+  },
+  "weekly_due": {
+   "about": "Weekly (long stay) guests in house whose stay ends within the next few days, so they are due to extend or leave. Use for \"which weekly guests are due this week\".",
+   "params": "days (1 to 14, default 7)"
+  },
+  "revenue_by_type": {
+   "about": "Room revenue and room nights for each room type for a date range. Use for \"revenue by room type last month\".",
+   "params": "from, to"
+  },
+  "run_report": {
+   "about": "Open one of the hotel's reports (the list is under REPORTS). Use for \"run the night audit report for Dec 1\", \"manager flash for yesterday\".",
+   "params": "report (an id from REPORTS), from, to"
+  }
+ },
+ "roles": {
+  "desk": {
+   "question": "A hotel employee asked: \"@Q@\"\nPick the ONE tool from TOOLS that answers it and reply with ONLY one JSON object and no other words, like {\"tool\":\"find_stays\",\"params\":{\"room\":\"155\",\"from\":\"2026-12-01\",\"to\":\"2026-12-31\"}}. Dates are written YYYY-MM-DD; work them out from TODAY (\"last week\" is the 7 days before this week, \"December\" with no year is the nearest December, \"in December\" is the 1st to the 31st). Leave out a param that was not asked for. If no tool fits, reply {\"tool\":\"none\"}. Never invent a tool name.",
+   "context": "TODAY: @TODAY@\nTOOLS:\n- find_stays: Stays (reservations) that touch a date range. Use for \"who was in room 155 in December\", \"stays for John Smith\", \"stays for company Acme\". Params: room, from, to, guest (name or phone), company, status (stayed | any | in_house | checked_out | reserved | cancelled | no_show)\n- find_guests: Customers (guests) who stayed in a date range, with how many stays and nights. Use for \"customers who stayed between Dec 1 and Dec 15\". Params: from, to, guest (name or phone)\n- day_list: Who arrives, leaves, is in house or checked out on one day. Params: kind (arrivals | departures | in_house | checked_out), date\n- balances: Guests who owe money (a balance on the folio). Params: scope (in_house | all)\n- hotel_numbers: Rooms sold, occupancy, ADR, RevPAR and revenue for a date range. Use for \"how many rooms did we sell last week and the revenue\". Params: from, to\n- housekeeping: Room cleaning status. Use for \"which rooms are dirty\", \"rooms that are clean but not ready\", \"ready rooms\", \"rooms out of order\", \"who cleaned rooms yesterday\". Params: kind (dirty | clean | ready | out_of_order | cleaned), date (only for cleaned)\n- dnr_search: Search the hotel's Do Not Rent list by a guest name. Use for \"is John Smith on the do not rent list\", \"who is on the do not rent list\". Leave name out to list everyone (first 100). Params: name\n- weekly_due: Weekly (long stay) guests in house whose stay ends within the next few days, so they are due to extend or leave. Use for \"which weekly guests are due this week\". Params: days (1 to 14, default 7)\n- revenue_by_type: Room revenue and room nights for each room type for a date range. Use for \"revenue by room type last month\". Params: from, to\n- run_report: Open one of the hotel's reports (the list is under REPORTS). Use for \"run the night audit report for Dec 1\", \"manager flash for yesterday\". Params: report (an id from REPORTS), from, to\nREPORTS:\nflash = Manager Flash (day)\nearlydep = Early Departures (dates)\narrsource = Arrivals by Source (dates)\ninhtype = In House by Room Type (day)\nhandover = Shift Handover (dates)\nroominsight = Room Insights (dates)\nroomstatus = Room Status Now (none)\nforecast = Occupancy Forecast (7 / 30 / 90 days) (none)\nmonthgrid = Occupancy and Revenue by Day (dates)\ndepledger = Guest Ledger and Deposit Ledger (none)\nfolios = Folio History (dates)\nlaundry = Laundry and Valet (dates)\nroomcases = Room Status Mismatches (dates)\nlostfound = Lost and Found Log (dates)\nsla = Service Tickets and SLA (dates)\nguestjourney = Guest Journey (none)\nprearrival = Pre-Arrival Readiness (none)",
+   "reports": [
+    {
+     "id": "flash",
+     "name": "Manager Flash",
+     "takes": "day"
+    },
+    {
+     "id": "earlydep",
+     "name": "Early Departures",
+     "takes": "dates"
+    },
+    {
+     "id": "arrsource",
+     "name": "Arrivals by Source",
+     "takes": "dates"
+    },
+    {
+     "id": "inhtype",
+     "name": "In House by Room Type",
+     "takes": "day"
+    },
+    {
+     "id": "handover",
+     "name": "Shift Handover",
+     "takes": "dates"
+    },
+    {
+     "id": "roominsight",
+     "name": "Room Insights",
+     "takes": "dates"
+    },
+    {
+     "id": "roomstatus",
+     "name": "Room Status Now",
+     "takes": "none"
+    },
+    {
+     "id": "forecast",
+     "name": "Occupancy Forecast (7 / 30 / 90 days)",
+     "takes": "none"
+    },
+    {
+     "id": "monthgrid",
+     "name": "Occupancy and Revenue by Day",
+     "takes": "dates"
+    },
+    {
+     "id": "depledger",
+     "name": "Guest Ledger and Deposit Ledger",
+     "takes": "none"
+    },
+    {
+     "id": "folios",
+     "name": "Folio History",
+     "takes": "dates"
+    },
+    {
+     "id": "laundry",
+     "name": "Laundry and Valet",
+     "takes": "dates"
+    },
+    {
+     "id": "roomcases",
+     "name": "Room Status Mismatches",
+     "takes": "dates"
+    },
+    {
+     "id": "lostfound",
+     "name": "Lost and Found Log",
+     "takes": "dates"
+    },
+    {
+     "id": "sla",
+     "name": "Service Tickets and SLA",
+     "takes": "dates"
+    },
+    {
+     "id": "guestjourney",
+     "name": "Guest Journey",
+     "takes": "none"
+    },
+    {
+     "id": "prearrival",
+     "name": "Pre-Arrival Readiness",
+     "takes": "none"
+    }
+   ]
+  },
+  "night": {
+   "question": "A hotel employee asked: \"@Q@\"\nPick the ONE tool from TOOLS that answers it and reply with ONLY one JSON object and no other words, like {\"tool\":\"find_stays\",\"params\":{\"room\":\"155\",\"from\":\"2026-12-01\",\"to\":\"2026-12-31\"}}. Dates are written YYYY-MM-DD; work them out from TODAY (\"last week\" is the 7 days before this week, \"December\" with no year is the nearest December, \"in December\" is the 1st to the 31st). Leave out a param that was not asked for. If no tool fits, reply {\"tool\":\"none\"}. Never invent a tool name.",
+   "context": "TODAY: @TODAY@\nTOOLS:\n- find_stays: Stays (reservations) that touch a date range. Use for \"who was in room 155 in December\", \"stays for John Smith\", \"stays for company Acme\". Params: room, from, to, guest (name or phone), company, status (stayed | any | in_house | checked_out | reserved | cancelled | no_show)\n- find_guests: Customers (guests) who stayed in a date range, with how many stays and nights. Use for \"customers who stayed between Dec 1 and Dec 15\". Params: from, to, guest (name or phone)\n- day_list: Who arrives, leaves, is in house or checked out on one day. Params: kind (arrivals | departures | in_house | checked_out), date\n- balances: Guests who owe money (a balance on the folio). Params: scope (in_house | all)\n- hotel_numbers: Rooms sold, occupancy, ADR, RevPAR and revenue for a date range. Use for \"how many rooms did we sell last week and the revenue\". Params: from, to\n- housekeeping: Room cleaning status. Use for \"which rooms are dirty\", \"rooms that are clean but not ready\", \"ready rooms\", \"rooms out of order\", \"who cleaned rooms yesterday\". Params: kind (dirty | clean | ready | out_of_order | cleaned), date (only for cleaned)\n- dnr_search: Search the hotel's Do Not Rent list by a guest name. Use for \"is John Smith on the do not rent list\", \"who is on the do not rent list\". Leave name out to list everyone (first 100). Params: name\n- weekly_due: Weekly (long stay) guests in house whose stay ends within the next few days, so they are due to extend or leave. Use for \"which weekly guests are due this week\". Params: days (1 to 14, default 7)\n- revenue_by_type: Room revenue and room nights for each room type for a date range. Use for \"revenue by room type last month\". Params: from, to\n- run_report: Open one of the hotel's reports (the list is under REPORTS). Use for \"run the night audit report for Dec 1\", \"manager flash for yesterday\". Params: report (an id from REPORTS), from, to\nREPORTS:\nflash = Manager Flash (day)\nearlydep = Early Departures (dates)\narrsource = Arrivals by Source (dates)\ninhtype = In House by Room Type (day)\nhandover = Shift Handover (dates)\nroominsight = Room Insights (dates)\nroomstatus = Room Status Now (none)\nforecast = Occupancy Forecast (7 / 30 / 90 days) (none)\nmonthgrid = Occupancy and Revenue by Day (dates)\nratevar = Rate Variance and Zero-Rate Rooms (dates)\nnightaudit = Night Audit Report (day)\nauditlist = Night Audit History (dates)\nbookscheck = Books Check (dates)\ndepledger = Guest Ledger and Deposit Ledger (none)\nfolios = Folio History (dates)\nlaundry = Laundry and Valet (dates)\nroomcases = Room Status Mismatches (dates)\nlostfound = Lost and Found Log (dates)\nsla = Service Tickets and SLA (dates)\nguestjourney = Guest Journey (none)\nprearrival = Pre-Arrival Readiness (none)",
+   "reports": [
+    {
+     "id": "flash",
+     "name": "Manager Flash",
+     "takes": "day"
+    },
+    {
+     "id": "earlydep",
+     "name": "Early Departures",
+     "takes": "dates"
+    },
+    {
+     "id": "arrsource",
+     "name": "Arrivals by Source",
+     "takes": "dates"
+    },
+    {
+     "id": "inhtype",
+     "name": "In House by Room Type",
+     "takes": "day"
+    },
+    {
+     "id": "handover",
+     "name": "Shift Handover",
+     "takes": "dates"
+    },
+    {
+     "id": "roominsight",
+     "name": "Room Insights",
+     "takes": "dates"
+    },
+    {
+     "id": "roomstatus",
+     "name": "Room Status Now",
+     "takes": "none"
+    },
+    {
+     "id": "forecast",
+     "name": "Occupancy Forecast (7 / 30 / 90 days)",
+     "takes": "none"
+    },
+    {
+     "id": "monthgrid",
+     "name": "Occupancy and Revenue by Day",
+     "takes": "dates"
+    },
+    {
+     "id": "ratevar",
+     "name": "Rate Variance and Zero-Rate Rooms",
+     "takes": "dates"
+    },
+    {
+     "id": "nightaudit",
+     "name": "Night Audit Report",
+     "takes": "day"
+    },
+    {
+     "id": "auditlist",
+     "name": "Night Audit History",
+     "takes": "dates"
+    },
+    {
+     "id": "bookscheck",
+     "name": "Books Check",
+     "takes": "dates"
+    },
+    {
+     "id": "depledger",
+     "name": "Guest Ledger and Deposit Ledger",
+     "takes": "none"
+    },
+    {
+     "id": "folios",
+     "name": "Folio History",
+     "takes": "dates"
+    },
+    {
+     "id": "laundry",
+     "name": "Laundry and Valet",
+     "takes": "dates"
+    },
+    {
+     "id": "roomcases",
+     "name": "Room Status Mismatches",
+     "takes": "dates"
+    },
+    {
+     "id": "lostfound",
+     "name": "Lost and Found Log",
+     "takes": "dates"
+    },
+    {
+     "id": "sla",
+     "name": "Service Tickets and SLA",
+     "takes": "dates"
+    },
+    {
+     "id": "guestjourney",
+     "name": "Guest Journey",
+     "takes": "none"
+    },
+    {
+     "id": "prearrival",
+     "name": "Pre-Arrival Readiness",
+     "takes": "none"
+    }
+   ]
+  },
+  "boss": {
+   "question": "A hotel employee asked: \"@Q@\"\nPick the ONE tool from TOOLS that answers it and reply with ONLY one JSON object and no other words, like {\"tool\":\"find_stays\",\"params\":{\"room\":\"155\",\"from\":\"2026-12-01\",\"to\":\"2026-12-31\"}}. Dates are written YYYY-MM-DD; work them out from TODAY (\"last week\" is the 7 days before this week, \"December\" with no year is the nearest December, \"in December\" is the 1st to the 31st). Leave out a param that was not asked for. If no tool fits, reply {\"tool\":\"none\"}. Never invent a tool name.",
+   "context": "TODAY: @TODAY@\nTOOLS:\n- find_stays: Stays (reservations) that touch a date range. Use for \"who was in room 155 in December\", \"stays for John Smith\", \"stays for company Acme\". Params: room, from, to, guest (name or phone), company, status (stayed | any | in_house | checked_out | reserved | cancelled | no_show)\n- find_guests: Customers (guests) who stayed in a date range, with how many stays and nights. Use for \"customers who stayed between Dec 1 and Dec 15\". Params: from, to, guest (name or phone)\n- day_list: Who arrives, leaves, is in house or checked out on one day. Params: kind (arrivals | departures | in_house | checked_out), date\n- balances: Guests who owe money (a balance on the folio). Params: scope (in_house | all)\n- hotel_numbers: Rooms sold, occupancy, ADR, RevPAR and revenue for a date range. Use for \"how many rooms did we sell last week and the revenue\". Params: from, to\n- housekeeping: Room cleaning status. Use for \"which rooms are dirty\", \"rooms that are clean but not ready\", \"ready rooms\", \"rooms out of order\", \"who cleaned rooms yesterday\". Params: kind (dirty | clean | ready | out_of_order | cleaned), date (only for cleaned)\n- dnr_search: Search the hotel's Do Not Rent list by a guest name. Use for \"is John Smith on the do not rent list\", \"who is on the do not rent list\". Leave name out to list everyone (first 100). Params: name\n- weekly_due: Weekly (long stay) guests in house whose stay ends within the next few days, so they are due to extend or leave. Use for \"which weekly guests are due this week\". Params: days (1 to 14, default 7)\n- revenue_by_type: Room revenue and room nights for each room type for a date range. Use for \"revenue by room type last month\". Params: from, to\n- run_report: Open one of the hotel's reports (the list is under REPORTS). Use for \"run the night audit report for Dec 1\", \"manager flash for yesterday\". Params: report (an id from REPORTS), from, to\nREPORTS:\nflash = Manager Flash (day)\nownerview = Owner View (phone page) (none)\nearlydep = Early Departures (dates)\narrsource = Arrivals by Source (dates)\ninhtype = In House by Room Type (day)\nhandover = Shift Handover (dates)\nroominsight = Room Insights (dates)\nroomstatus = Room Status Now (none)\nforecast = Occupancy Forecast (7 / 30 / 90 days) (none)\nmonthgrid = Occupancy and Revenue by Day (dates)\nbudget = Budget vs Actual (none)\nsourcemix = Business Source Mix (dates)\ndeptrev = Revenue by Department (dates)\nlinksrc = Booking Link Sources (dates)\nratevar = Rate Variance and Zero-Rate Rooms (dates)\nnightaudit = Night Audit Report (day)\nauditlist = Night Audit History (dates)\nbookscheck = Books Check (dates)\ndepledger = Guest Ledger and Deposit Ledger (none)\nvoids = Voids, Allowances and Adjustments (dates)\njournalcode = Journal by Cashier and Code (dates)\nfolios = Folio History (dates)\nacctexport = Accounting Export (dates)\ncashoutlook = Cash Outlook (money coming in) (none)\nfxlog = Foreign Currency Log (dates)\nlaundry = Laundry and Valet (dates)\noverdue = Overdue by Company (none)\nreminders = Payment Reminders (none)\nhkprod = Housekeeping Productivity (dates)\ninspect = Inspection Pass Rate and Turn Time (dates)\nroomcases = Room Status Mismatches (dates)\nlostfound = Lost and Found Log (dates)\nsla = Service Tickets and SLA (dates)\nguestjourney = Guest Journey (none)\nprearrival = Pre-Arrival Readiness (none)\nrepeatnoshow = Repeat No-Show Source Check (dates)\nunusual = Unusual Activity (dates)\nreasons = Reason-Coded Voids and Refunds (dates)\nactlog = Activity Log (dates)\nreprintlog = Folio Reprint Log (dates)\nretention = Guest Data Retention (none)\nustax = US Tax Report (dates)\nocctax = Occupancy Tax Return Worksheet (none)",
+   "reports": [
+    {
+     "id": "flash",
+     "name": "Manager Flash",
+     "takes": "day"
+    },
+    {
+     "id": "ownerview",
+     "name": "Owner View (phone page)",
+     "takes": "none"
+    },
+    {
+     "id": "earlydep",
+     "name": "Early Departures",
+     "takes": "dates"
+    },
+    {
+     "id": "arrsource",
+     "name": "Arrivals by Source",
+     "takes": "dates"
+    },
+    {
+     "id": "inhtype",
+     "name": "In House by Room Type",
+     "takes": "day"
+    },
+    {
+     "id": "handover",
+     "name": "Shift Handover",
+     "takes": "dates"
+    },
+    {
+     "id": "roominsight",
+     "name": "Room Insights",
+     "takes": "dates"
+    },
+    {
+     "id": "roomstatus",
+     "name": "Room Status Now",
+     "takes": "none"
+    },
+    {
+     "id": "forecast",
+     "name": "Occupancy Forecast (7 / 30 / 90 days)",
+     "takes": "none"
+    },
+    {
+     "id": "monthgrid",
+     "name": "Occupancy and Revenue by Day",
+     "takes": "dates"
+    },
+    {
+     "id": "budget",
+     "name": "Budget vs Actual",
+     "takes": "none"
+    },
+    {
+     "id": "sourcemix",
+     "name": "Business Source Mix",
+     "takes": "dates"
+    },
+    {
+     "id": "deptrev",
+     "name": "Revenue by Department",
+     "takes": "dates"
+    },
+    {
+     "id": "linksrc",
+     "name": "Booking Link Sources",
+     "takes": "dates"
+    },
+    {
+     "id": "ratevar",
+     "name": "Rate Variance and Zero-Rate Rooms",
+     "takes": "dates"
+    },
+    {
+     "id": "nightaudit",
+     "name": "Night Audit Report",
+     "takes": "day"
+    },
+    {
+     "id": "auditlist",
+     "name": "Night Audit History",
+     "takes": "dates"
+    },
+    {
+     "id": "bookscheck",
+     "name": "Books Check",
+     "takes": "dates"
+    },
+    {
+     "id": "depledger",
+     "name": "Guest Ledger and Deposit Ledger",
+     "takes": "none"
+    },
+    {
+     "id": "voids",
+     "name": "Voids, Allowances and Adjustments",
+     "takes": "dates"
+    },
+    {
+     "id": "journalcode",
+     "name": "Journal by Cashier and Code",
+     "takes": "dates"
+    },
+    {
+     "id": "folios",
+     "name": "Folio History",
+     "takes": "dates"
+    },
+    {
+     "id": "acctexport",
+     "name": "Accounting Export",
+     "takes": "dates"
+    },
+    {
+     "id": "cashoutlook",
+     "name": "Cash Outlook (money coming in)",
+     "takes": "none"
+    },
+    {
+     "id": "fxlog",
+     "name": "Foreign Currency Log",
+     "takes": "dates"
+    },
+    {
+     "id": "laundry",
+     "name": "Laundry and Valet",
+     "takes": "dates"
+    },
+    {
+     "id": "overdue",
+     "name": "Overdue by Company",
+     "takes": "none"
+    },
+    {
+     "id": "reminders",
+     "name": "Payment Reminders",
+     "takes": "none"
+    },
+    {
+     "id": "hkprod",
+     "name": "Housekeeping Productivity",
+     "takes": "dates"
+    },
+    {
+     "id": "inspect",
+     "name": "Inspection Pass Rate and Turn Time",
+     "takes": "dates"
+    },
+    {
+     "id": "roomcases",
+     "name": "Room Status Mismatches",
+     "takes": "dates"
+    },
+    {
+     "id": "lostfound",
+     "name": "Lost and Found Log",
+     "takes": "dates"
+    },
+    {
+     "id": "sla",
+     "name": "Service Tickets and SLA",
+     "takes": "dates"
+    },
+    {
+     "id": "guestjourney",
+     "name": "Guest Journey",
+     "takes": "none"
+    },
+    {
+     "id": "prearrival",
+     "name": "Pre-Arrival Readiness",
+     "takes": "none"
+    },
+    {
+     "id": "repeatnoshow",
+     "name": "Repeat No-Show Source Check",
+     "takes": "dates"
+    },
+    {
+     "id": "unusual",
+     "name": "Unusual Activity",
+     "takes": "dates"
+    },
+    {
+     "id": "reasons",
+     "name": "Reason-Coded Voids and Refunds",
+     "takes": "dates"
+    },
+    {
+     "id": "actlog",
+     "name": "Activity Log",
+     "takes": "dates"
+    },
+    {
+     "id": "reprintlog",
+     "name": "Folio Reprint Log",
+     "takes": "dates"
+    },
+    {
+     "id": "retention",
+     "name": "Guest Data Retention",
+     "takes": "none"
+    },
+    {
+     "id": "ustax",
+     "name": "US Tax Report",
+     "takes": "dates"
+    },
+    {
+     "id": "occtax",
+     "name": "Occupancy Tax Return Worksheet",
+     "takes": "none"
+    }
+   ]
+  }
+ },
+ "vocab": [
+  "a",
+  "about",
+  "accessible",
+  "accounting",
+  "activity",
+  "actual",
+  "ada",
+  "address",
+  "adjustments",
+  "adr",
+  "after",
+  "again",
+  "all",
+  "allowances",
+  "also",
+  "am",
+  "an",
+  "and",
+  "any",
+  "apr",
+  "april",
+  "are",
+  "arrival",
+  "arrivals",
+  "arrive",
+  "arrived",
+  "arrives",
+  "arriving",
+  "ask",
+  "at",
+  "audit",
+  "audits",
+  "aug",
+  "august",
+  "availability",
+  "available",
+  "average",
+  "balance",
+  "balances",
+  "banned",
+  "be",
+  "been",
+  "before",
+  "best",
+  "between",
+  "biggest",
+  "bill",
+  "blacklist",
+  "blacklisted",
+  "blocked",
+  "booking",
+  "bookings",
+  "books",
+  "bring",
+  "broken",
+  "budget",
+  "business",
+  "but",
+  "by",
+  "can",
+  "canceled",
+  "cancellation",
+  "cancellations",
+  "cancelled",
+  "cash",
+  "cashier",
+  "cashiers",
+  "charge",
+  "charges",
+  "check",
+  "checked",
+  "checkin",
+  "checkins",
+  "checkout",
+  "checkouts",
+  "clean",
+  "cleaned",
+  "cleaning",
+  "close",
+  "closeout",
+  "code",
+  "coded",
+  "coming",
+  "companies",
+  "company",
+  "corporate",
+  "could",
+  "currency",
+  "current",
+  "currently",
+  "customer",
+  "customers",
+  "d",
+  "daily",
+  "data",
+  "date",
+  "day",
+  "days",
+  "dec",
+  "december",
+  "depart",
+  "departed",
+  "departing",
+  "department",
+  "departs",
+  "departure",
+  "departures",
+  "deposit",
+  "did",
+  "dirty",
+  "display",
+  "dnr",
+  "do",
+  "does",
+  "done",
+  "double",
+  "double-queen",
+  "dq",
+  "due",
+  "during",
+  "each",
+  "earlier",
+  "early",
+  "eight",
+  "eleven",
+  "email",
+  "empty",
+  "ends",
+  "evening",
+  "ever",
+  "every",
+  "everyone",
+  "export",
+  "extend",
+  "extending",
+  "extension",
+  "extensions",
+  "feb",
+  "february",
+  "few",
+  "fifteen",
+  "fifth",
+  "find",
+  "first",
+  "five",
+  "flash",
+  "folio",
+  "folios",
+  "for",
+  "forecast",
+  "foreign",
+  "found",
+  "four",
+  "fourth",
+  "free",
+  "fri",
+  "friday",
+  "from",
+  "get",
+  "give",
+  "guest",
+  "guests",
+  "had",
+  "handover",
+  "has",
+  "have",
+  "having",
+  "hello",
+  "here",
+  "hi",
+  "highest",
+  "history",
+  "hotel",
+  "house",
+  "housekeeper",
+  "housekeepers",
+  "housekeeping",
+  "how",
+  "i",
+  "in",
+  "income",
+  "inhouse",
+  "insights",
+  "inspection",
+  "is",
+  "it",
+  "its",
+  "jan",
+  "january",
+  "journal",
+  "journey",
+  "jul",
+  "july",
+  "jun",
+  "june",
+  "just",
+  "king",
+  "know",
+  "last",
+  "later",
+  "laundry",
+  "least",
+  "leave",
+  "leaves",
+  "leaving",
+  "ledger",
+  "less",
+  "let",
+  "like",
+  "link",
+  "list",
+  "lists",
+  "log",
+  "long",
+  "longterm",
+  "look",
+  "lost",
+  "lowest",
+  "m",
+  "maintenance",
+  "make",
+  "manager",
+  "many",
+  "mar",
+  "march",
+  "may",
+  "me",
+  "mismatches",
+  "mix",
+  "mon",
+  "monday",
+  "money",
+  "month",
+  "monthly",
+  "months",
+  "more",
+  "morning",
+  "most",
+  "much",
+  "my",
+  "name",
+  "named",
+  "names",
+  "nd",
+  "need",
+  "never",
+  "next",
+  "night",
+  "nightly",
+  "nights",
+  "nine",
+  "nk",
+  "no",
+  "no-show",
+  "no-shows",
+  "nonsmoking",
+  "noshow",
+  "noshows",
+  "not",
+  "nov",
+  "november",
+  "now",
+  "nq",
+  "number",
+  "numbers",
+  "occupancy",
+  "occupied",
+  "oct",
+  "october",
+  "of",
+  "on",
+  "one",
+  "only",
+  "open",
+  "or",
+  "order",
+  "our",
+  "out",
+  "outlook",
+  "over",
+  "overdue",
+  "owe",
+  "owed",
+  "owes",
+  "owing",
+  "owner",
+  "pack",
+  "page",
+  "paid",
+  "pass",
+  "past",
+  "payment",
+  "payments",
+  "per",
+  "phone",
+  "please",
+  "pm",
+  "pre",
+  "previous",
+  "print",
+  "productivity",
+  "pull",
+  "queen",
+  "range",
+  "rate",
+  "rates",
+  "rd",
+  "readiness",
+  "ready",
+  "reason",
+  "recent",
+  "recently",
+  "refunds",
+  "reminders",
+  "rent",
+  "repeat",
+  "report",
+  "reports",
+  "reprint",
+  "reservation",
+  "reservations",
+  "reserved",
+  "retention",
+  "return",
+  "revenue",
+  "revpar",
+  "room",
+  "rooms",
+  "run",
+  "s",
+  "sales",
+  "sat",
+  "saturday",
+  "saved",
+  "search",
+  "second",
+  "see",
+  "sell",
+  "send",
+  "sep",
+  "sept",
+  "september",
+  "service",
+  "seven",
+  "shift",
+  "should",
+  "show",
+  "shows",
+  "since",
+  "single",
+  "six",
+  "sla",
+  "smoking",
+  "so",
+  "sold",
+  "some",
+  "soon",
+  "source",
+  "sources",
+  "st",
+  "statement",
+  "statistics",
+  "stats",
+  "status",
+  "stay",
+  "stayed",
+  "staying",
+  "stays",
+  "still",
+  "suite",
+  "suites",
+  "summary",
+  "sun",
+  "sunday",
+  "tax",
+  "taxes",
+  "tell",
+  "ten",
+  "term",
+  "th",
+  "thank",
+  "thanks",
+  "that",
+  "the",
+  "there",
+  "these",
+  "they",
+  "third",
+  "thirty",
+  "this",
+  "those",
+  "three",
+  "through",
+  "thru",
+  "thu",
+  "thur",
+  "thurs",
+  "thursday",
+  "tickets",
+  "till",
+  "time",
+  "to",
+  "today",
+  "tomorrow",
+  "tonight",
+  "top",
+  "total",
+  "totals",
+  "touch",
+  "tue",
+  "tues",
+  "tuesday",
+  "turn",
+  "twelve",
+  "twenty",
+  "twin",
+  "two",
+  "type",
+  "types",
+  "under",
+  "unpaid",
+  "until",
+  "unusual",
+  "upcoming",
+  "us",
+  "use",
+  "vacant",
+  "valet",
+  "variance",
+  "view",
+  "voids",
+  "vs",
+  "want",
+  "was",
+  "we",
+  "wed",
+  "wednesday",
+  "week",
+  "weekend",
+  "weekly",
+  "weeks",
+  "were",
+  "what",
+  "when",
+  "where",
+  "which",
+  "who",
+  "whom",
+  "whose",
+  "why",
+  "will",
+  "with",
+  "within",
+  "without",
+  "worksheet",
+  "worst",
+  "would",
+  "y",
+  "year",
+  "years",
+  "yes",
+  "yesterday",
+  "yet",
+  "you",
+  "zero"
+ ],
+ "idHints": {
+  "general": [
+   "On most US licenses the small numbers print next to the values: 1 = last name, 2 = first and middle name, 3 = date of birth, 4a = date issued, 4b = date it expires, 4d = license number, 8 = address.",
+   "The expiry date is the one labelled EXP or 4b. The ISS or 4a date is when it was issued: never use it as the expiry.",
+   "Copy the license number exactly as printed, with its dashes and letters. Do not add or remove characters.",
+   "The address is printed under the name: street on the first line, then city, state and ZIP on the next line."
+  ],
+  "states": {
+   "KY": {
+    "zip": "In Kentucky licenses the ZIP is after the city, on line 3 of the address block.",
+    "guestId": "Kentucky license numbers are a letter followed by digits (for example A12-345-678). Keep the dashes."
+   }
+  }
+ }
+}
