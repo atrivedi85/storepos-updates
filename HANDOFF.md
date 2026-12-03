@@ -19,7 +19,7 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 - Google Play (closed test Alpha): 1.20.0 (code 121) uploaded and sent for review on Dec 2 (Play had 1.19.0). After each Android
   release, upload `StorePOS.aab` from release `android-latest` to the Alpha track.
 - Card terminal (PAX A35, processor Kurv): POSLink driver built and tested against a mock on branch `card-terminal`
-  (not released). Waiting on Kurv: BroadPOS installed?, terminal IP, EBT/surcharge settings, then a live test.
+  RELEASED after review (api 303, cloud 23, ui 65). Waiting on Kurv: BroadPOS installed?, terminal IP, EBT/surcharge settings, then a live test.
 
 **Ledger Desk** (`ledger/`, trivedipos.com/books)
 - Reads text PDF statements and, since Nov 28, scanned (picture-only) statements through the owner's AI PC
