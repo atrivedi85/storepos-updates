@@ -215,14 +215,17 @@ function vHome() {
   const dirtyVacant = S.config.rooms.filter(r => !inRoom(r.no) && cond(r.no) === 'D').length, arrToday = s.checkedIn + s.arrivalsLeft;
   const outToday = S.res.filter(r => r.status === 'out' && r.depart === d).length;
   const T = k => { const t = TILES[k]; return `<button class="tile" ${t[0]}><span class="ic">${t[1]}</span><span>${t[2]}</span></button>`; };
-  const wkDue = S.res.filter(r => r.status === 'inhouse' && r.wkDue && r.depart <= addDays(d, 1));
+  // Every number on the home screen is a shortcut: one click (or Enter) opens the list behind it (stayovers -> In House, vacant -> Tape Chart ...).
+  const GO = { arrivals: 'the arrivals list', inhouse: 'the In House list', departures: 'the departures list', tape: 'the Tape Chart', hk: 'Housekeeping', stats: 'Quick Statistics' };
+  const go = k => `data-nav="${k}" role="link" tabindex="0" title="Open ${GO[k]}"`;
+  const wkDue =S.res.filter(r => r.status === 'inhouse' && r.wkDue && r.depart <= addDays(d, 1));
   return `${typeof phBanner === 'function' ? phBanner() : ''}${wkDue.length ? `<div class="err" id="wkDue" role="alert" style="margin:8px 0">Weekly guest due out \u2014 room is booked next: ${wkDue.map(r => esc(r.room + ' ' + r.last)).join(', ')}</div>` : ''}${aiHomeBar()}<div class="tiles">${quickKeys().map(T).join('')}</div>
   <div class="band">${boss() ? '<button class="btn sm blue qledit" data-act="qlEdit">EDIT</button>' : ''}<div class="greet">${hello},<br>${esc(String(S.me.name).split(' ')[0])}!</div>
-    <div class="bigs"><div><b>${s.occ}%</b><span>Today's Occupancy</span></div><div><b>${money(s.adr)}</b><span>Expected ADR</span></div></div>
-    <div class="trio"><div><b>${arrToday}</b><span>Total Arrivals Today</span></div><div><b>${s.checkedIn}</b><span>Check Ins Completed</span></div><div><b>${s.arrivalsLeft}</b><span>Check Ins Remaining</span></div></div>
-    <div class="trio"><div><b>${s.dueOut + outToday}</b><span>Total Departures Today</span></div><div><b>${dirtyVacant}</b><span>Vacant/Dirty Rooms Remaining</span></div><div><b>${s.vacant}</b><span>Total Rooms Available</span></div></div>
-    <div class="stack">${[[s.arrivalsLeft, '#1c1c1c', 'check ins', 't'], [s.stayovers, '#6b6b6b', 'stayovers', 'b'], [s.vacant, '#4a4a4a', 'vacant', 't'], [s.ooo, 'var(--red)', 'OOO', 'b']].map(x => `<div class="seg" style="flex:${x[0]} 1 0"><span class="sl">${x[3] === 't' ? x[2] : ''}</span><div class="sb" style="background:${x[1]}">${x[0]}</div><span class="sl">${x[3] === 'b' ? x[2] : ''}</span></div>`).join('')}</div></div>
-  <div class="availrow"><div class="availtot"><b>${s.vacant}</b><span>Available</span></div>${types.map(x => `<div class="availtype"><span>${esc(x.t.code)}<br>${money(rateFor(x.t.code, d))}</span><b>${x.n}</b></div>`).join('')}</div>`;
+    <div class="bigs"><div ${go('stats')}><b>${s.occ}%</b><span>Today's Occupancy</span></div><div ${go('stats')}><b>${money(s.adr)}</b><span>Expected ADR</span></div></div>
+    <div class="trio"><div ${go('arrivals')}><b>${arrToday}</b><span>Total Arrivals Today</span></div><div ${go('inhouse')}><b>${s.checkedIn}</b><span>Check Ins Completed</span></div><div ${go('arrivals')}><b>${s.arrivalsLeft}</b><span>Check Ins Remaining</span></div></div>
+    <div class="trio"><div ${go('departures')}><b>${s.dueOut + outToday}</b><span>Total Departures Today</span></div><div ${go('hk')}><b>${dirtyVacant}</b><span>Vacant/Dirty Rooms Remaining</span></div><div ${go('tape')}><b>${s.vacant}</b><span>Total Rooms Available</span></div></div>
+    <div class="stack">${[[s.arrivalsLeft, '#1c1c1c', 'check ins', 't', 'arrivals'], [s.stayovers, '#6b6b6b', 'stayovers', 'b', 'inhouse'], [s.vacant, '#4a4a4a', 'vacant', 't', 'tape'], [s.ooo, 'var(--red)', 'OOO', 'b', 'tape']].map(x => `<div class="seg" ${go(x[4])} style="flex:${x[0]} 1 0"><span class="sl">${x[3] === 't' ? x[2] : ''}</span><div class="sb" style="background:${x[1]}">${x[0]}</div><span class="sl">${x[3] === 'b' ? x[2] : ''}</span></div>`).join('')}</div></div>
+  <div class="availrow"><div class="availtot" ${go('tape')}><b>${s.vacant}</b><span>Available</span></div>${types.map(x => `<div class="availtype" ${go('tape')}><span>${esc(x.t.code)}<br>${money(rateFor(x.t.code, d))}</span><b>${x.n}</b></div>`).join('')}</div>`;
 }
 function vStats() {
   const s = S.stats, d = B(), act = active(), inh = act.filter(r => r.status === 'inhouse'), arr = act.filter(r => r.status === 'reserved' && r.arrive <= d);
@@ -1786,6 +1789,7 @@ document.addEventListener('mousemove', () => { const h = $('header'); if (h && h
 const doFind = q => run(async () => { view.findQ = String(q || '').trim(); { const f = view.findQ ? await api('/find?q=' + encodeURIComponent(view.findQ)) : { list: [], profiles: [] }; view.found = f.list; view.foundProfiles = f.profiles || []; } view.name = 'find'; render(); });
 window.addEventListener('scroll', () => condMenuClose(), true); window.addEventListener('resize', () => condMenuClose());
 document.addEventListener('keydown', e => {
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('.band [data-nav], .availrow [data-nav]')) { e.preventDefault(); return e.target.click(); }   // the home numbers work from the keyboard too
   if ($('#condmenu')) {
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); return condMenuClose(true); }
     if (e.key === 'Tab') return condMenuClose();
