@@ -88,15 +88,20 @@ def ollama_bin():
     return os.environ.get("OLLAMA_BIN") or shutil.which("ollama") or "ollama"
 
 
-def run_cli(args, timeout=7200):
+_ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
+
+
+def run_cli(args, timeout=7200, cwd=None):
     try:
-        p = subprocess.run([ollama_bin()] + args, capture_output=True, text=True, timeout=timeout)
+        p = subprocess.run([ollama_bin()] + args, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout, cwd=cwd)
     except FileNotFoundError:
         raise OllamaError("The 'ollama' program was not found on this PC. Install Ollama (ollama.com) and try again.")
     except subprocess.TimeoutExpired:
         raise OllamaError("Ollama took too long to finish: " + " ".join(args[:2]))
     if p.returncode != 0:
-        raise OllamaError("ollama " + " ".join(args[:2]) + " failed: " + (p.stderr or p.stdout or "").strip()[-300:])
+        msg = _ANSI.sub("", (p.stderr or "") + "\n" + (p.stdout or "")).replace("\r", "\n")
+        msg = " | ".join(x.strip() for x in msg.splitlines() if x.strip())[-600:]
+        raise OllamaError("ollama " + " ".join(args[:2]) + " failed: " + (msg or "no message (exit code " + str(p.returncode) + ")"))
     return p.stdout
 
 
@@ -124,14 +129,21 @@ def modelfile_text(source, template, params, system=""):
 
 def create_model(url, name, source, base_model, work_dir, quantize="q4_K_M"):
     """ollama create <name> from a folder of merged weights (or a .gguf file). The layout of the chat words is copied from base_model."""
-    info = show(url, base_model) if base_model else {}
+    # Copy the chat layout only from a model of the same family (Qwen 2.5). Otherwise Ollama reads the layout from the new weights themselves.
+    info = show(url, base_model) if base_model and "qwen2.5" in str(base_model).lower().replace("qwen2.5vl", "qwen2.5") else {}
+    try:
+        rel = os.path.relpath(source, work_dir)
+        if not rel.startswith(".."):
+            source = "./" + rel.replace("\\", "/")
+    except ValueError:
+        pass
     mf = modelfile_text(source, info.get("template", ""), parse_parameters(info.get("parameters", "")), "")
     os.makedirs(work_dir, exist_ok=True)
     path = os.path.join(work_dir, "Modelfile")
     with open(path, "w", encoding="utf-8") as f:
         f.write(mf)
-    args = ["create", name, "-f", path] + (["--quantize", quantize] if quantize and not str(source).lower().endswith(".gguf") else [])
-    run_cli(args)
+    args = ["create", name, "-f", "Modelfile"] + (["--quantize", quantize] if quantize and not str(source).lower().endswith(".gguf") else [])
+    run_cli(args, cwd=work_dir)   # run inside the folder: the Modelfile names its weights with a short path (the full one has spaces)
     return path
 
 

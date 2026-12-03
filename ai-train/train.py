@@ -234,10 +234,15 @@ def real_skill(skill, root, out_root, args):
     unloaded = ot.unload_all(common.ollama_url())
     if unloaded:
         say("Stopped the loaded AI models to free the graphics card: " + ", ".join(unloaded))
-    say(f"{info['name']}: practicing on {len(rows)} examples. This can take an hour or more.")
-    t0 = time.time()
-    merged, st = (train_vision if skill == "id" else train_text)(skill, root, out_root, args)
-    say(f"{info['name']}: practice finished in {round((time.time() - t0) / 60)} minutes. Making the new Ollama model...")
+    left = os.path.join(out_root, skill, "merged")
+    if os.path.exists(os.path.join(left, "config.json")):   # a finished practice whose Ollama model could not be made last time (a successful run deletes this folder)
+        say(f"{info['name']}: using the practice already finished last time. Making the new Ollama model...")
+        merged, st = left, {"reused": True}
+    else:
+        say(f"{info['name']}: practicing on {len(rows)} examples. This can take an hour or more.")
+        t0 = time.time()
+        merged, st = (train_vision if skill == "id" else train_text)(skill, root, out_root, args)
+        say(f"{info['name']}: practice finished in {round((time.time() - t0) / 60)} minutes. Making the new Ollama model...")
     name = make_ollama_model(skill, merged, out_root, args) if args.export != "none" else ""
     if name and not args.keep_merged:
         import shutil
