@@ -834,3 +834,4 @@ body.phone .asfab{display:none!important}
 #print .cnf-ad{border-collapse:collapse;width:100%;margin:0 0 9px}#print .cnf-ad td{border:0;padding:0 0 0}
 #print .cnf-r{margin:0 auto 12px;border-collapse:collapse}#print .cnf-r th{background:none;text-decoration:underline;border:0;padding:2px 22px;font-weight:700;text-align:center}#print .cnf-r td{border:0;text-align:center;padding:2px 22px}
 #print .cnf-sin{margin-top:18px}
+#r_cardEdit[hidden],#gsPanel[hidden],.wzf[hidden]{display:none}
