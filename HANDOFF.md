@@ -82,6 +82,12 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 
 ## Log (newest first)
 
+### 2026-12-03 (Claude) Notes: iPad test build, OneLife North set up, bell waiting for review
+- Hotel Desk iOS: installed on the owner's iPad 9th gen (iPadOS 27.2.1) with a free personal team from the Mac (Xcode project zip now published by ios.yml to release ios-xcode-latest). The free install expires after 7 days. Apple Developer Program enrollment was started on Dec 3 (atrivedi85@gmail.com); TestFlight setup waits for approval.
+- OneLife Studio & Suites North configured in Hotel Desk: 90 rooms, types NK/NK1/NDD/HNK/HNK1, daily + weekly rates, NDD extra person $5/night ($35/week), 7%+8% tax, $50 deposit, pets $15/day, night audit 06:00, blocks 101/127/141/207/213/232. Card surcharge on weekly stays: owner will decide Dec 3.
+- Notification bell + Activity log book: built on branch worktree-agent-a2c3b9409a6a80396, NOT merged yet (owner paused). Before merging: fix the date-dependent assert in hotel/test/assist.test.mjs line ~81 ("customers on Dec 3" also lists Seed, Sam when run on Dec 3), run all tests, drop the branch's *.png changes.
+- REMINDER (no scheduled task, it blocks switching computers): on Dec 5 ask the owner about Channex vs waiting for direct OTA connectivity.
+
 ### 2026-12-02 (Claude) Hotel Desk Android sent to Google Play closed testing (Alpha) — IN REVIEW
 - Bundle 1.0.0 (version code 4) on the Alpha track, 178 countries, testers = "Friends and family" list, feedback atrivedi2508@gmail.com. Advertising ID declared "No". Owner clicked Send for review.
 - Only warning: no deobfuscation file (harmless). Temporary bundle removed from branch iptv-test-apk.
