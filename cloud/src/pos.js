@@ -59,7 +59,7 @@ export async function posPublic(L, req, url, H) {
       if (ai.deserializeAttachment()?.pdfstudioScan !== true) return H.json(503, { error: 'The AI PC needs its program updated before it can read pictures.', update: true });
       const img = inp.image;
       if (typeof img !== 'string' || img.length > 1_500_000 || !img.startsWith('/9j/') || !/^[A-Za-z0-9+/]+={0,2}$/.test(img) || img.length % 4) return H.json(400, { error: 'Send one JPEG picture.' });
-      L.log('hotel AI', hotel, 'vision'); return H.json(200, { ok: true, result: await L.aiCall('/api/ai/pdfstudio/scan', { task: 'extract', image: img }, 100e3) });
+      L.log('hotel AI', hotel, 'vision'); return H.json(200, { ok: true, result: await L.aiCall('/api/ai/pdfstudio/scan', { task: 'extract', image: img, ...(typeof inp.hint === 'string' && inp.hint ? { hint: H.clip(inp.hint, 900) } : {}) }, 100e3) });
     }
     const q = H.clip(inp.question, 2000), ctx = H.clip(inp.context, 6000); if (!q) return H.json(400, { error: 'Bad request.' });
     L.log('hotel AI', hotel, 'text'); return H.json(200, { ok: true, result: await L.aiCall('/api/ai/ask', { question: q, context: ctx, history: [] }, 100e3) });

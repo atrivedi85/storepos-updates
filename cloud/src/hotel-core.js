@@ -16,6 +16,7 @@ import * as BK from './hotel-backup.js';
 import * as IM from './hotel-import.js';
 import * as AI from './hotel-ai.js';
 import * as AS from './hotel-assist.js';
+import * as LR from './hotel-learn.js';
 import * as DNR from './hotel-dnr.js';
 
 const now = () => Date.now();
@@ -121,6 +122,8 @@ export class HotelCore {
       'CREATE TABLE IF NOT EXISTS pcfiles(res INTEGER NOT NULL, kind TEXT NOT NULL, mime TEXT, data TEXT, at INTEGER, PRIMARY KEY(res, kind))',
       'CREATE TABLE IF NOT EXISTS profiles(id INTEGER PRIMARY KEY AUTOINCREMENT, data TEXT NOT NULL)',
       'CREATE TABLE IF NOT EXISTS imports(id INTEGER PRIMARY KEY AUTOINCREMENT, data TEXT NOT NULL)',
+      'CREATE TABLE IF NOT EXISTS asklog(id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, bdate TEXT, role TEXT, q TEXT, norm TEXT, tool TEXT, params TEXT, outcome TEXT, total INTEGER, vote INTEGER DEFAULT 0, want TEXT)',   // Ask Hotel Desk questions (masked text, never the answer): hotel-learn.js
+      'CREATE TABLE IF NOT EXISTS aireads(id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, bdate TEXT, state TEXT, idtype TEXT, filled TEXT, wrong TEXT)',   // AI Check-in: which boxes staff changed, per issuing state (names only): hotel-learn.js
       'CREATE TABLE IF NOT EXISTS backups(day TEXT NOT NULL, part INTEGER NOT NULL, data TEXT, PRIMARY KEY(day, part))']) this.sql.exec(q);
     // columns added later (a hotel that already exists keeps its data; the new columns start empty)
     const addCol = (t, d) => { try { if (!this.rows('PRAGMA table_info(' + t + ')').some(x => x.name === d.split(' ')[0])) this.sql.exec('ALTER TABLE ' + t + ' ADD COLUMN ' + d); } catch (e) { /* already there */ } };
@@ -732,6 +735,8 @@ export class HotelCore {
     if (p === '/pcfile') { if (isHk && req.query.kind !== 'aiid') desk(); return PC.pcFileGet(this, req.query, me, this.cfg()); }   // housekeeping may only ask for an ID photo, and pcFileGet checks the hotel's setting
     if (p === '/ai/plan') { desk(); return AI.planGet(this, c, me, req.query); }   // AI Check-in: free rooms, rate and total for what is on the card (the card asks again whenever the desk changes something)
     if (p === '/assist/ask' && POST) { desk(); return AS.prepare(this, c, me, b, AI.limited); }   // Ask Hotel Desk: the website then asks the owner's AI PC to pick a read-only lookup (see hotel.js)
+    if (p === '/assist/vote' && POST) { desk(); return LR.vote(this, c, me, b, AI.limited, AS.assistAllowed); }   // "Was this helpful?" thumbs (hotel-learn.js)
+    if (p === '/ailearn') { mgr(); return { status: 200, json: LR.report(this, c) }; }   // owner / manager: What staff asked + How well the AI reads IDs
     if (p === '/ai/read' && POST) { desk(); return AI.prepare(this, c, me, b); }   // AI Check-in: the website then asks the owner's AI PC (see hotel.js) and builds the card
     if (p === '/backup/info' || p === '/backup/download' || p === '/backup/nightly') { desk(); return this.backupGet(p, req, me, c); }
     if (p === '/import/info') { mgr(); return { status: 200, json: IM.info(this, c) }; }

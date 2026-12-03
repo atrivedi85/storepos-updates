@@ -752,3 +752,6 @@ body.phone .asfab{display:none!important}
 .dnrstop .mfoot{justify-content:center;gap:12px}
 .dnrstop #dnrNo{font-size:17px;padding:12px 22px}
 .dnrban::before{content:"🚫 ";font-size:20px}
+.aiweak input{background:#fff4b8;border-color:#d9a400}.aichk{background:#ffd84d;color:#5a4300;font-size:11px;font-weight:700;padding:1px 6px;border-radius:8px;margin-left:4px;white-space:nowrap}
+.asrate{margin-top:8px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}.asrate .aswant{width:100%;max-width:340px}.asrate .btn.sm{min-height:36px}
+.alwin{margin:8px 0}.alask td,.alid td{vertical-align:top}.alwarn{background:#fff4b8}.alid th.n,.alid td.n{text-align:center}

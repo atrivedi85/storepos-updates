@@ -1075,9 +1075,9 @@ function licDob(v) {   // DBB: MMDDCCYY on US licenses, CCYYMMDD on Canadian one
 }
 
 /* ---------- Setup (managers) ---------- */
-const SETUP_GROUPS = [['Hotel Settings', ['property', 'policies', 'types', 'rooms', 'rates', 'packages', 'rewards', 'import']], ['Money', ['taxes', 'codes']], ['Housekeeping', ['hks', 'schedules', 'woreasons', 'ooo']], ['People', ['users', 'backup']]];
+const SETUP_GROUPS = [['Hotel Settings', ['property', 'policies', 'types', 'rooms', 'rates', 'packages', 'rewards', 'import']], ['Money', ['taxes', 'codes']], ['Housekeeping', ['hks', 'schedules', 'woreasons', 'ooo']], ['People', ['users', 'backup', 'ailearn']]];
 const SETUP_ONLINE = [['Rates and availability', 'ari'], ['Channels (Expedia, Booking.com, Agoda)', 'chan'], ['Calendar links', 'feeds'], ['Booking requests', 'req'], ['Online booking page', 'web']];
-const SETUP_NAMES = { property: 'Property', policies: 'Policies', types: 'Room Types and Rates', rooms: 'Rooms', rates: 'Rates by Date', packages: 'Packages', rewards: 'Rewards', taxes: 'Taxes', codes: 'Posting Codes', hks: 'Housekeepers', schedules: 'Cleaning Schedules', woreasons: 'Work Order Reasons', ooo: 'Out of Order Rooms', users: 'Logins', import: 'Import Data', backup: 'Backup and Restore' };
+const SETUP_NAMES = { property: 'Property', policies: 'Policies', types: 'Room Types and Rates', rooms: 'Rooms', rates: 'Rates by Date', packages: 'Packages', rewards: 'Rewards', taxes: 'Taxes', codes: 'Posting Codes', hks: 'Housekeepers', schedules: 'Cleaning Schedules', woreasons: 'Work Order Reasons', ooo: 'Out of Order Rooms', users: 'Logins', import: 'Import Data', backup: 'Backup and Restore', ailearn: 'AI: what staff asked and how well IDs are read' };
 const CODE_TYPES = [['ROOM', 'ROOM - room charge'], ['MISC', 'MISC - other charge'], ['CASH', 'CASH - cash payment'], ['CRED', 'CRED - card payment'], ['AREC', 'AREC - direct bill'], ['GFTCRD', 'GFTCRD - gift card'], ['ADMIN', 'ADMIN - write-off']];
 const t12 = t => { const m = /^(\d{1,2}):(\d{2})$/.exec(String(t || '')); if (!m) return String(t || ''); const h = +m[1]; return ((h % 12) || 12) + ':' + m[2] + ' ' + (h < 12 ? 'AM' : 'PM'); };
 const timeOpts = cur => { const l = []; for (let i = 0; i < 48; i++) l.push(String(Math.floor(i / 2)).padStart(2, '0') + ':' + (i % 2 ? '30' : '00')); if (cur && !l.includes(cur)) l.unshift(cur); return l.map(v => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(t12(v))}</option>`).join(''); };
@@ -1202,6 +1202,7 @@ function vSetup() {
     return `<h1>Hotel Configuration</h1><div class="setcols">${names.map(g => `<div class="card setcol"><h2>${esc(g)}</h2>${(own[g] || []).map(k => `<a href="#" data-act="setupTab" data-tab="${k}">${SETUP_NAMES[k]}</a>`).join('')}${ruHomeLinks(g)}</div>`).join('')}${boss() ? `<div class="card setcol"><h2>Online selling</h2>${ruHomeLinks('Online selling')}${SETUP_ONLINE.map(o => `<a href="#" data-ca="chGo" data-tab="${o[1]}" data-ico="online">${o[0]}</a>`).join('')}</div>` : ''}</div>`;
   }
   if (view.setup === 'import' || view.setup === 'backup') return xSetup(view.setup);
+  if (view.setup === 'ailearn') return alSetup();
   if (ruIs(view.setup) || view.setup === 'history') return ruSetup(view.setup);
   if (view.setup !== 'schedules') CS = null; else if (!CS) csStart();
   sdRead(); if (!SD || SD.page !== view.setup) sdStart();

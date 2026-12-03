@@ -14,6 +14,8 @@ import { typeInfoOf } from './hotel-ari.js';
 import { picture, putFile, ID_MAX, ID_VIEW_ROLES } from './hotel-precheck.js';
 import { runTask } from './hotel-sell.js';
 import * as AS from './hotel-assist.js';
+import * as LR from './hotel-learn.js';
+import { visionHint, hintsFor } from './hotel-ai-hints.js';
 
 export const OFF_TEXT = 'The AI PC is off. Check in the usual way.';
 export const aiAllowed = me => !!(me && (me.master || ID_VIEW_ROLES.includes(me.role)));
@@ -63,10 +65,17 @@ const isoDate = v => {
 };
 const dobOf = v => { const d = isoDate(v); if (!d) return ''; const m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2})$/.exec(String(v).trim()); let x = d; if (m && d > new Date().toISOString().slice(0, 10)) x = String(+d.slice(0, 4) - 100) + d.slice(4); return dobOk(x); }; // two-digit years: 2000s unless that is in the future
 const US_ADDR = /^(.*?)[,\n]\s*([^,\n]+?)[,\n]?\s+([A-Za-z]{2})\s+(\d{5}(?:-\d{4})?)\s*$/;
+const STATE_NAMES = { alabama: 'AL', alaska: 'AK', arizona: 'AZ', arkansas: 'AR', california: 'CA', colorado: 'CO', connecticut: 'CT', delaware: 'DE', 'district of columbia': 'DC', florida: 'FL', georgia: 'GA', hawaii: 'HI', idaho: 'ID', illinois: 'IL', indiana: 'IN', iowa: 'IA', kansas: 'KS', kentucky: 'KY', louisiana: 'LA', maine: 'ME', maryland: 'MD', massachusetts: 'MA', michigan: 'MI', minnesota: 'MN', mississippi: 'MS', missouri: 'MO', montana: 'MT', nebraska: 'NE', nevada: 'NV', 'new hampshire': 'NH', 'new jersey': 'NJ', 'new mexico': 'NM', 'new york': 'NY', 'north carolina': 'NC', 'north dakota': 'ND', ohio: 'OH', oklahoma: 'OK', oregon: 'OR', pennsylvania: 'PA', 'rhode island': 'RI', 'south carolina': 'SC', 'south dakota': 'SD', tennessee: 'TN', texas: 'TX', utah: 'UT', vermont: 'VT', virginia: 'VA', washington: 'WA', 'west virginia': 'WV', wisconsin: 'WI', wyoming: 'WY' };
+// "Kentucky" / "KY" / "Commonwealth of Kentucky Driver License" -> "KY" ('' when no state can be told)
+export function stateCode(x) {
+  const t = String(x || '').trim(); if (/^[A-Za-z]{2}$/.test(t) && Object.values(STATE_NAMES).includes(t.toUpperCase())) return t.toUpperCase();
+  const l = ' ' + lab(t) + ' '; let best = '', n = 0; for (const [k, v] of Object.entries(STATE_NAMES)) if (l.includes(' ' + k + ' ') && k.length > n) { best = v; n = k.length; } return best;
+}
 export function mapId(v) {
-  v = v || {}; const g = { first: '', last: '', address1: '', city: '', state: '', zip: '', country: '', idNumber: '', idType: '', expires: '', dob: '' }; let full = '', addr = '';
+  v = v || {}; const g = { first: '', last: '', address1: '', city: '', state: '', zip: '', country: '', idNumber: '', idType: '', expires: '', dob: '', issuer: '' }; let full = '', addr = '';
   const seen = []; for (const f of Array.isArray(v.fields) ? v.fields.slice(0, 40) : []) { const l = lab(f && f.label), val = clip(f && f.value, 160); if (l && val && !NEVER.test(l)) seen.push({ l, v: val }); }
   for (const { l, v: val } of seen) {
+    if (/issuing (state|authority|jurisdiction)|state of issue|issued by|^issuer$/.test(l)) { g.issuer = g.issuer || stateCode(val); continue; }
     if (DOB.test(l)) { if (!/place|city|state|country|town/.test(l)) g.dob = g.dob || dobOf(val); }
     else if (/^(last|family) ?name|^surname|^lname$|^ln$/.test(l)) g.last = g.last || tidy(val);
     else if (/^(first|given) ?name|^fname$|^fn$/.test(l)) g.first = g.first || tidy(val.split(/[\s,]+/)[0]);
@@ -84,6 +93,7 @@ export function mapId(v) {
   if (addr) { const m = US_ADDR.exec(addr.trim()); if (m && !g.city && !g.state) { g.address1 = tidy(m[1]); g.city = tidy(m[2]); g.state = m[3].toUpperCase(); g.zip = g.zip || m[4]; } else g.address1 = tidy(addr.replace(/\n+/g, ', ')); }
   const t = lab((v.title || '') + ' ' + (v.summary || ''));
   g.idType = /passport/.test(t) ? 'Passport' : /driver|licen[sc]e|operator/.test(t) ? 'Driver license' : /identification|state id|\bid card|identity/.test(t) ? 'ID card' : '';
+  if (!g.issuer) g.issuer = stateCode(v.title) || stateCode(v.summary) || (/^[A-Z]{2}$/.test(g.state) && g.idType !== 'Passport' ? g.state : '');   // the state that issued the ID (for the "how well the AI reads IDs" counts); the address state is only the last guess
   if (!g.country && /^[A-Z]{2}$/.test(g.state)) g.country = 'United States';
   for (const k of Object.keys(g)) g[k] = clip(g[k], k === 'address1' ? 100 : 60);
   return g;
@@ -148,10 +158,10 @@ function failure(e) {
   return { ok: false, error: 'The AI could not read this just now (' + clip(e && e.message, 120) + '). Check in the usual way, or try again.' };
 }
 export async function run(core, task, aiFn) {
-  const c = core.cfg(), out = { ok: true, idRead: false, guest: {}, idType: '', expires: '', notes: [] };
+  const c = core.cfg(), out = { ok: true, idRead: false, guest: {}, idType: '', expires: '', issuer: '', check: [], hints: [], notes: [] };
   if (typeof aiFn !== 'function') return failure({ off: true });
   if (task.image) {
-    try { const v = await aiFn('vision', { image: task.image }), g = mapId(v); out.guest = { first: g.first, last: g.last, addr1: g.address1, city: g.city, state: g.state, zip: g.zip, country: g.country, guestId: g.idNumber, dob: g.dob }; out.idType = g.idType; out.expires = g.expires; out.idRead = !!(g.last || g.idNumber); if (!out.idRead) out.notes.push('The AI could not read the name on the ID. Type the guest\'s details.'); }
+    try { const v = await aiFn('vision', { image: task.image, hint: visionHint([c.state, ...LR.weakStates(core)]) }), g = mapId(v); out.guest = { first: g.first, last: g.last, addr1: g.address1, city: g.city, state: g.state, zip: g.zip, country: g.country, guestId: g.idNumber, dob: g.dob }; out.idType = g.idType; out.expires = g.expires; out.issuer = g.issuer; out.check = LR.weakFields(core, g.issuer); out.hints = hintsFor(g.issuer); out.idRead = !!(g.last || g.idNumber); if (!out.idRead) out.notes.push('The AI could not read the name on the ID. Type the guest\'s details.'); }
     catch (e) { return failure(e); }
   }
   let raw = null;
@@ -184,7 +194,7 @@ export function commit(core, a, me, c) {
   if (a.dob != null && String(a.dob).trim() !== '') { if (!dobOk(a.dob, c.bdate)) throw err(400, 'Check the date of birth. It must be a real date in the past, not before 1900.'); p.dob = String(a.dob).trim(); }
   const mark = r => { r.ai = { at: now(), by: me.username, mode: a.mode, read: !!a.read, idType: clip(a.idType, 30), idExpires: isDate(a.idExpires) ? a.idExpires : '' }; if (pic) r.aiId = true; r.history.push({ at: now(), by: me.username, what: 'AI Check-in: ' + (a.read ? 'guest details read from an ID photo by the AI and checked by ' + me.username : 'prepared with AI Check-in by ' + me.username) + (a.mode === 'save' ? '. Saved for the desk (not checked in yet)' : '') }); };
   if (a.mode === 'save') {
-    const r = core.resSave(p, me, c); mark(r); r.aiReady = true; if (pic) putFile(core, r.id, 'aiid', pic); core.putRes(r);
+    const r = core.resSave(p, me, c); mark(r); r.aiReady = true; if (pic) putFile(core, r.id, 'aiid', pic); core.putRes(r); LR.recordRead(core, c, a);   // counts only: which boxes the person changed, and the issuing state (hotel-learn.js)
     core.log(me.username, 'AI Check-in: saved for the desk ' + r.conf + ' room ' + r.room); return { status: 200, json: { ok: true, id: r.id, conf: r.conf, room: r.room, mode: 'save' } };
   }
   // check in now: the same steps as a Walk-In (nothing is left half done if the hotel's rules stop it)
@@ -192,5 +202,5 @@ export function commit(core, a, me, c) {
   p._walk = true; const conf0 = c.nextConf, r = core.resSave(p, me, c);
   try { mark(r); if (pic) putFile(core, r.id, 'aiid', pic); core.checkIn(r, me, c, { dirtyOk: true, dnrDone: true, ok: a.ok, pin: a.pin, mpin: a.mpin, why: a.why }); }
   catch (e) { core.sql.exec('DELETE FROM res WHERE id=?', r.id); core.sql.exec('DELETE FROM pcfiles WHERE res=?', r.id); c.nextConf = conf0; core.setKv('config', c); throw e; }
-  core.log(me.username, 'AI Check-in: checked in ' + r.conf + ' room ' + r.room); return { status: 200, json: { ok: true, id: r.id, conf: r.conf, room: r.room, mode: 'now' } };
+  LR.recordRead(core, c, a); core.log(me.username, 'AI Check-in: checked in ' + r.conf + ' room ' + r.room); return { status: 200, json: { ok: true, id: r.id, conf: r.conf, room: r.room, mode: 'now' } };
 }
