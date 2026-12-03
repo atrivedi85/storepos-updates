@@ -81,7 +81,7 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 
 ## Log (newest first)
 
-### 2026-12-02 (Claude) Hotel Desk: AI that learns from counts, no training on guest data. NOT released, NOT merged (branch `hotel-ai-learn`) (api 323, ui +3 steps, cloud 23)
+### 2026-12-02 (Claude) Hotel Desk: AI that learns from counts, no training on guest data. RELEASED after review (api 323, cloud 23, ui 68); AI PC file ledger/ai-pc/ledger-desk-ai.js still to copy by hand for the ID hints, NOT merged (branch `hotel-ai-learn`) (api 323, ui +3 steps, cloud 23)
 - Ask Hotel Desk now keeps each question per hotel (masked: digits of 4+, e-mails, guest names removed; lookup name and checked params; outcome; thumbs; optional "what did you want?"), never the answer. Thumbs 👍/👎 under every answer. Owner/manager screen: Setup > People > "AI: what staff asked and how well IDs are read". 4 new read-only lookups: `housekeeping`, `dnr_search`, `weekly_due`, `revenue_by_type`.
 - AI Check-in counts which AI-filled boxes the desk changed, per issuing state (names only, no values, no picture); boxes wrong in 30%+ of the last 10 reads of a state show yellow "check this" with a state tip. Hints table: `cloud/src/hotel-ai-hints.js`. Privacy page has a new "Improving the AI features" paragraph.
 - NOT finished / before release: (1) `ledger/ai-pc/ledger-desk-ai.js` changed (optional `hint` in the picture job) and `cloud/src/pos.js` forwards it: copy the file to the AI PC by hand; (2) not tried with the real AI PC; (3) the Kentucky hint comes from the owner's example, check it on a real card; (4) `?v=` in `hotel/app/index.html` is `20261202t`, resolve with `hotel-pax` at merge; (5) details in `hotel/README.md`.
