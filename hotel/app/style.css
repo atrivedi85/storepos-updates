@@ -996,6 +996,7 @@ body.phone .asfab{display:none!important}
   #modal .mbox.page .pside,#modal .mbox.page .pside.wz{width:auto;border-left:0;border-top:1px solid #e3e6ea;padding:16px}
   #modal .mbox.page .mtitle,#modal .mbox.page .pgmain.wz .mtitle,#modal .mbox.page .pgmain .mtitle{font-size:22px}
   #modal .mbox.page :is(input,select,textarea):not([type=checkbox]):not([type=radio]):not(.scancap){height:34px;min-height:34px;font-size:14px}
+  #modal .mbox.page :is(textarea):not([type=checkbox]):not([type=radio]):not(.scancap){height:auto;min-height:60px}
   #modal .mbox.page .sgrid,#modal .mbox.page .sgrid.wide,#modal .mbox.page .wzf,#modal .mbox.page .wzf.cmp,#modal .mbox.page .pgmain.wz .wzf,#modal .mbox.page .r2 .wzf.cmp,#modal .mbox.page .r4{grid-template-columns:40% minmax(0,1fr);gap:0 8px}
   #modal .mbox.page .sgrid>label,#modal .mbox.page .wzf>label{min-height:34px;white-space:normal;line-height:1.2}
   #modal .mbox.page .sgrid>.sc{min-height:34px}
