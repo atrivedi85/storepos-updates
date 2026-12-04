@@ -551,7 +551,7 @@ function resForm(r, mode) {
   const payP = `<div class="payw${payEdit ? ' edit' : ''}" id="payW">${locked ? '' : '<div class="acts gtop pv"><button type="button" class="btn blue" data-act="payEdit">EDIT PAYMENT INFORMATION</button></div>'}<div class="sgrid wide">${PR('Payment', 'r_payType', esc(r.payType || 'Not set'), selF('payType', ['', 'Card', 'Cash', 'Check', 'Direct bill']))}${PR('Source', 'r_source', esc(r.source || ''), selF('source', ['Phone', 'Walk-In', 'Website', 'Travel agent', 'Company', 'Other']))}
       <label>Card on file:</label><div class="sc" id="r_cardSum">${card}</div>
       <label class="pe" for="r_cardType">Card type:</label><div class="sc pe">${selF('cardType', ['', 'Visa', 'MC', 'Amex', 'Discover'])}</div><label class="pe" for="r_cardLast4">Card last 4:</label><div class="sc pe"><input id="r_cardLast4" value="${esc(r.cardLast4 || '')}" maxlength="4" inputmode="numeric" ${ro}></div></div>
-    <p class="hint small">Card numbers are never saved here, only the card type and last 4 digits. Run the card on your card terminal.</p></div>`;
+    ${r.id && !isNew ? `<p class="hint small" style="color:#b3261e">"Payment" here only says how the guest will pay. It does not record money. To take money, use <a href="#" data-act="postPay">Post Payment</a>.</p>` : ''}<p class="hint small">Card numbers are never saved here, only the card type and last 4 digits. Run the card on your card terminal.</p></div>`;
   const notesP = `<div id="r_notesBox"><p class="hint">Loading…</p></div>`;
   return `<div class="mback pgback"><div class="mbox page"><div class="pg"><div class="pgmain">${dnrBanner(r)}${histBanner()}<div class="mtitle">${isNew ? (mode === 'walkin' ? 'Walk-In' : 'Create Reservation') : 'Reservation Information: ' + esc(who)}</div>
   <div class="rtabs" role="tablist">${[['stay', 'Stay Info'], ['guest', 'Guest Info'], ['pay', 'Payment Info'], ['notes', 'Notes']].map(([k, l]) => `<button type="button" role="tab" class="${tab === k ? 'on' : ''}" data-act="resTab" data-tab="${k}">${l}</button>`).join('')}</div>
@@ -870,7 +870,10 @@ function payPage(codes, bal, canRw, rwDef) {
       ${R('Refund to', `<select id="p_rfTo">${S.config.codes.filter(k => k.code === 'CA' || k.type === 'CRED' || k.code === 'CK').map(k => `<option value="${esc(k.code)}">${esc(k.name)}</option>`).join('')}</select>`, 'p_rfRow', 1)}
       ${R('Card last 4', '<input id="p_last4" maxlength="4" inputmode="numeric" class="short">', 'p_l4row')}
       ${R('Cash Tendered', '<input id="p_got" inputmode="decimal" placeholder="0.00" autocomplete="off">', 'p_gotRow', 1)}
-      <div class="trow" id="p_chgRow"><span>Change Due:</span><b id="p_chg" class="cbchg"></b></div></div>
+      <div class="trow" id="p_chgRow"><span>Change Due:</span><b id="p_chg" class="cbchg"></b></div>
+      ${S.me && S.me.role === 'owner' ? (() => { const names = [...new Set([S.me.name].concat(S.res.flatMap(x => (x.history || []).map(h => h.by))).filter(n => n && !/night audit|^system$/i.test(n)))];
+        return R('Posting date', `<input type="date" id="p_bdate" value="${B()}" min="${addDays(B(), -14)}" max="${B()}">`, 'p_bdRow') + R('Posted for', `<select id="p_for">${names.map(n => `<option ${n === S.me.name ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>`, 'p_forRow')
+          + '<p class="hint" style="margin:0;max-width:520px">Owner only: for a payment that was taken but not entered. Pick the day it was taken and the clerk who took it, so it shows on that day\'s and that clerk\'s shift report. The folio line notes that you entered it.</p>'; })() : ''}</div>
     <div class="savebar txbar"><button class="btn blue" data-act="postCancel">CANCEL</button><button class="btn blue" data-act="postSave" data-kind="payment">SAVE</button></div>
     <p class="hint" style="text-align:center">Run the card on your terminal first. "Guest Refund" and "Cash Paid Out" give money back.</p></div>
     <aside class="pside"><h3>Overview</h3><dl><dt>Guest Status:</dt><dd class="big">${{ reserved: 'Reserved', inhouse: 'In House', out: 'Checked Out', cancelled: 'Cancelled', noshow: 'No Show' }[r.status]}</dd><dt>Guest Name:</dt><dd>${esc(gname(r))}</dd><dt>Account #:</dt><dd>${esc(r.conf)}</dd><dt>Room:</dt><dd>${esc(r.room || '')}</dd><dt>Balance:</dt><dd>${bal < 0 ? '(' + money(-bal) + ')' : money(bal)}</dd></dl>
@@ -915,7 +918,8 @@ async function postSave(kind) {
     const cash = got ? { got, keep: amount, change: got - amount } : null, note = $('#p_note').value + (cash ? ($('#p_note').value ? ' · ' : '') + 'Cash received ' + money(got) + (cash.change ? ', change ' + money(cash.change) : '') : '');
     const rfTo = $('#p_code').value === 'GR' && $('#p_rfTo') ? $('#p_rfTo').value : '', rfCard = rfTo && rfTo !== 'CA';
     if (rfCard && (S.config.codes.find(x => x.code === rfTo) || {}).type === 'CRED' && !/^\d{4}$/.test(($('#p_last4').value || '').trim())) return fixBox([['#p_last4', 'Type the last 4 digits of the card the money goes back to.']]);
-    await op('post', { res: FO.res.id, kind, code: rfCard ? rfTo : $('#p_code').value, refund: rfCard || undefined, amount, comment: note.slice(0, 150), last4: $('#p_last4') && !($('#p_l4row') && $('#p_l4row').hidden) ? $('#p_last4').value : '' }); await changeBox(cash); FO = await api('/folio?id=' + FO.res.id); drawFolio(); refresh(); toast('Posted.'); });
+    const late = kind === 'payment' && $('#p_bdate') ? { bdate: $('#p_bdate').value !== B() ? $('#p_bdate').value : undefined, asUser: $('#p_for').value !== S.me.name ? $('#p_for').value : undefined } : {};
+    await op('post', { ...late, res: FO.res.id, kind, code: rfCard ? rfTo : $('#p_code').value, refund: rfCard || undefined, amount, comment: note.slice(0, 150), last4: $('#p_last4') && !($('#p_l4row') && $('#p_l4row').hidden) ? $('#p_last4').value : '' }); await changeBox(cash); FO = await api('/folio?id=' + FO.res.id); drawFolio(); refresh(); toast('Posted.'); });
 }
 
 /* ---------- printing ---------- */

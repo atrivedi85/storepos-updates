@@ -499,7 +499,16 @@ export class HotelCore {
       this.sql.exec('INSERT INTO ar(company,res,bdate,at,kind,descr,amount,user) VALUES(?,?,?,?,?,?,?,?)', co.id, r.id, c.bdate, now(), 'invoice', (r.last + ', ' + r.first).toUpperCase() + ' · conf ' + r.conf + ' · ' + r.arrive + ' to ' + r.depart, amt, me.username);
     }
     const mrule = (kind, refund) => RW.moneyRules(this, c, me, a, k, amt, kind, pay, refund);
-    if (a.kind === 'payment') { if (!pay) throw err(400, 'That is not a payment type.'); const refund = !!a.refund || k.code === 'GR' || k.code === 'PO', m = mrule('payment', refund); this.addLine(r.id, c, k.code, refund ? m.amt : -m.amt, (a.last4 ? '…' + String(a.last4).replace(/\D/g, '').slice(-4) + ' ' : '') + m.comment, me.username, refund && k.code !== 'GR' && k.code !== 'PO' ? k.name + ' refund' : '', m.meta); if (m.fxMargin) { if (RW.ensureCodes(c)) this.setKv('config', c); this.postCharge(r, c, 'FXA', m.fxMargin, 'Currency margin on ' + m.comment, me.username); } }
+    // Owner only (Dec 4): a payment that was taken but not entered can be posted to an earlier business date (up to 14 days back)
+    // and for the clerk who took it, so it shows on that day's and that clerk's shift report. The line says the owner entered it.
+    let pc = c, who = me.username, late = '';
+    if (a.kind === 'payment' && (a.bdate || a.asUser)) {
+      if (me.role !== 'owner') throw err(403, 'Only the owner can post a payment to an earlier date or for someone else.');
+      if (a.bdate && a.bdate !== c.bdate) { if (!/^\d{4}-\d{2}-\d{2}$/.test(a.bdate) || a.bdate > c.bdate || a.bdate < addDays(c.bdate, -14)) throw err(400, 'The posting date can be today\'s business date or up to 14 days back.'); pc = { ...c, bdate: a.bdate }; }
+      if (a.asUser) who = clip(String(a.asUser).trim(), 60) || me.username;
+      late = ' [entered by ' + me.username + ' on ' + c.bdate + (pc !== c ? ' for ' + pc.bdate : '') + ']';
+    }
+    if (a.kind === 'payment') { if (!pay) throw err(400, 'That is not a payment type.'); const refund = !!a.refund || k.code === 'GR' || k.code === 'PO', m = mrule('payment', refund); this.addLine(r.id, pc, k.code, refund ? m.amt : -m.amt, (a.last4 ? '…' + String(a.last4).replace(/\D/g, '').slice(-4) + ' ' : '') + m.comment + late, who, refund && k.code !== 'GR' && k.code !== 'PO' ? k.name + ' refund' : '', m.meta); if (m.fxMargin) { if (RW.ensureCodes(c)) this.setKv('config', c); this.postCharge(r, c, 'FXA', m.fxMargin, 'Currency margin on ' + m.comment, me.username); } }
     else if (a.kind === 'adjust') { if (pay) throw err(400, 'Pick the charge to adjust.'); const m = mrule('adjust'); this.postCharge(r, c, k.code, -m.amt, 'ADJ: ' + m.comment, me.username, m.meta); }
     else { if (pay) throw err(400, 'Use Post Payment for payments.'); const m = mrule('charge'); this.postCharge(r, c, k.code, m.amt, m.comment, me.username, m.meta); }
     this.log(me.username, 'post ' + a.kind + ' ' + k.code + ' ' + amt + ' on ' + r.conf);

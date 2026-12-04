@@ -93,6 +93,11 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 
 ## Log (newest first)
 
+### 2026-12-04 (Claude) Hotel Desk: owner can post a missed payment to an earlier day for the clerk; Payment Info explains it is not a payment — RELEASED (?v=20261204f)
+- **Why:** Evansville (Rhonda) believed she posted John Cates' cash on Dec 3; the activity log shows only "Changed reservation 10009": she set Payment = Cash on the Payment Info tab, which only says how the guest pays.
+- **What:** `post()` (hotel-core.js) takes `bdate` (up to 14 days back) and `asUser` for payments, owner only; the line gets "[entered by <owner> on <today> for <day>]". Transaction Detail shows "Posting date" and "Posted for" (names from reservation histories) to the owner. The reservation's Payment Info tab now says in red that "Payment" there records no money, with a Post Payment link.
+- **Tests:** API 393 (new: back-dated payment shows on that day's report for that clerk; 2000-01-01 refused), UI 105.
+
 ### 2026-12-04 (Claude) Hotel Desk: line edit for managers, HOME on every window, walk-in must pick a room, Tape Chart history, Cash always on the shift report — RELEASED (?v=20261204e)
 - **Asked by:** the owner and Erin (One life manager), from the desks.
 - **Line edit** (owner/manager): folio charge lines have an "Edit" link -> new amount and/or "No tax on this line" + a reason. Server op `lineEdit` (hotel-core.js) reverses the line and its tax lines (`EDIT #<id>: reason`) and posts it again; the old line cannot be edited twice (edit the newer one). Nothing is deleted. Reservation history gets a line.
