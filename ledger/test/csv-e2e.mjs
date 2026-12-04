@@ -3,7 +3,7 @@
 //   bash cloud/build-public.sh && PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers node --import ./cloud/test/hooks.mjs ledger/test/csv-e2e.mjs [screenshot-folder]
 // Checks: no account is ever pre-picked unless the file names it; rows and totals; import with source 'csv'; the same file again, an overlapping file,
 // a .QBO of the same period (and the other way round), deleted rows not coming back; plus-charges on a card and the swap button; Change columns;
-// a file that is not a statement; the phone width; a loan payment list (never imported); an account number that belongs to another company;
+// a file that is not a statement; the phone width; a loan payment list (nothing changes until Enter); an account number that belongs to another company;
 // the opening balance for a new account.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -154,22 +154,26 @@ await load(csv('rent.csv', `Date,Description,Amount\n01/04/2025,STORAGE UNIT,-75
 ok(/Import 1 transaction/.test(await txt()) && /1 transaction was imported or deleted before/.test(await txt()), 'a repeating $75.00: the Jan 4 row is matched to Jan 4, and Jan 7 is offered as new');
 await doImp(); R = await rowsOf('rent'); ok(R.length === 3 && R.filter(x => x.d === '2025-01-07' && x.s === 'csv').length === 1, 'only the Jan 7 row was added');
 
-// 11. a loan's payment list is shown with its totals and never imported
+// 11. a loan's payment list gets its own card; dropping it changes NOTHING until Enter is clicked (the entering itself is tested in loan-e2e.mjs)
 const LOAN = `Date, Type, Description, Amount, Principal, Interest, Escrow, Late Charge, Balance, Note
 03-20-2025,"Payment","Payment",1000,400.5,599.5,0,0,98899,""
 02-18-2025,"Payment","Payment",1000,0,1000,0,0,99299.5,""
 01-20-2025,"Payment","Payment",1000,700.5,299.5,0,0,99299.5,""
 `;
-const nBefore = await page.evaluate(() => window.ledgerDeskApp.S.txns.length + '/' + window.ledgerDeskApp.S.accounts.length);
+const snapBooks = () => page.evaluate(() => JSON.stringify([window.ledgerDeskApp.S.accounts, window.ledgerDeskApp.S.txns, window.ledgerDeskApp.S.deleted]));
+const nBefore = await snapBooks();
 await load(csv('Transactions.csv', LOAN)); t = await txt();
-ok(/Loan payment list \(not a statement\)/.test(t) && /Nothing was imported from this file/.test(t), 'a loan payment list gets its own card and says nothing was imported');
-ok(/3 payments/.test(t) && /\$3,000\.00 paid/.test(t) && /Interest \$1,899\.00/.test(t) && /loan paid down \$1,101\.00/.test(t) && /balance after the last payment \$98,899\.00/.test(t), 'the loan card adds up payments, interest, pay-down and the last balance');
-ok(await card().locator('[data-act=doImport]').count() === 0 && await card().locator('[data-change=impTarget]').count() === 0, 'the loan card has no Import button and no account picker');
+ok(/Loan payment list \(not a statement\)/.test(t) && /It is not imported like a statement/.test(t) && /Nothing changes until you click/.test(t), 'a loan payment list gets its own card and says it is not a statement');
+ok(/3 payments/.test(t) && /\$3,000\.00 paid/.test(t) && /interest \$1,899\.00/.test(t), 'the loan card adds up payments and interest');
+ok(await card().locator('[data-act=doImport]').count() === 0 && await card().locator('[data-change=impTarget]').count() === 0 && await card().locator('[data-change=loanTarget]').count() === 1, 'the loan card has no statement Import button and no statement account picker, but a loan account picker');
+ok(await card().locator('[data-act=loanEnter]').isDisabled() && /Choose the loan account first/.test(await card().locator('[data-act=loanEnter]').innerText()), 'Enter is disabled until a loan account is chosen');
 ok(await card().locator('tbody tr').count() === 3 && /01\/20\/2025/.test(await card().locator('tbody tr').first().innerText()), 'each payment is listed with its interest, oldest first');
+await card().locator('[data-change=loanTarget]').selectOption('new'); await page.waitForTimeout(150);
 await page.screenshot({ path: OUT + '/loan.png', fullPage: true });
+ok(await snapBooks() === nBefore, 'dropping the file and choosing a loan account changes NOTHING in the books');
 await card().locator('[data-act=csvLoanClose]').click(); await page.waitForTimeout(200);
 ok(await page.locator('.stmt').count() === 0 && await page.locator('#csvIn').count() === 1, 'Close takes the loan card away');
-ok(await page.evaluate(() => window.ledgerDeskApp.S.txns.length + '/' + window.ledgerDeskApp.S.accounts.length) === nBefore, 'the books are unchanged by a loan payment list');
+ok(await snapBooks() === nBefore, 'the books are unchanged by a loan payment list that was never entered');
 // a loan list dropped together with a statement: the statement still works, and closing the loan card keeps it
 await goImport(); await page.setInputFiles('#csvIn', [csv('Transactions.csv', LOAN), csv('sample3.csv', `Date,Description,Amount\n02/01/2025,Hardware Store,-11.00\n`)]); await page.waitForSelector('.stmt');
 ok(await page.locator('.stmt').count() === 2, 'a loan list and a statement together: two cards');
