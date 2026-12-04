@@ -93,6 +93,14 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 
 ## Log (newest first)
 
+### 2026-12-04 (Claude) Hotel Desk: Switch hotel button, Recurring / One time on Post Charge, "By" initials on the folio, Chrome stops saving guest addresses — RELEASED (?v=20261204m)
+- **Switch hotel** (top bar, orange, for any login with more than one hotel; not the master, who has "All hotels"): drop-down of their hotels, current one ticked. Removed the duplicate "Switch to ..." items from the name menu.
+- **Post a charge:** "One time (post it now)" (default) or "Recurring (every night at the night audit, first one tonight, until check-out)" -> `recurAdd` from today's business date; nothing posted now.
+- **By column** on the folio: initials of who posted/changed the line (RHONDA -> RH, JENIFER REFFETT -> JR, automatic audit -> AUD). Blank for the owner: new column `lines.own` set by `addLine` when `this.curOwner` (owner or master doing the action; reset per request and in the timer); older lines are blanked when their user is in kv `ownerNames` (names of owners who have acted since this release). Row hover no longer says "Posted by <owner>".
+- **No Chrome "Save address?":** `noBrowserSave()` gives every guest/payment field (ids r_, ai_, gs_, g_, co_, p_, le_, cb_, dnr_, rw_, sh_, u_ and anything in #modal) an unknown autocomplete word, so Chrome neither offers to save nor fills guest details. Owner was also told the per-PC Chrome setting.
+- **Line edit stays GM/owner only** (owner reminded): server `lineEdit` refuses other roles; moving a payment to another day/clerk is owner only.
+- **Tests:** API 397, UI 106.
+
 ### 2026-12-04 (Claude) Hotel Desk: staff see a clean folio (no edit trail); master sees every hotel in "Other hotels" — RELEASED (?v=20261204l)
 - **Clean folio (owner):** `cleanFolioLines()` (app.js, and the same in hotel-core.js for the e-mailed folio) leaves out an edited line, its reversal and their tax lines, and takes off "[edited by ...]", "[entered by ...]" and "Corrected (was line N)". Used for front desk / night / housekeeping screens, every printed folio (print.js) and the e-mailed folio. Owners and managers still see the whole trail on screen. Balance unchanged.
 - **Other hotels:** the master login now gets all hotels in `/account/users` `hotels` (hotel-dir.js), and the screen saves with `accessAll` so unticking takes a hotel away. Before, only hotels under this hotel's owner e-mail showed.

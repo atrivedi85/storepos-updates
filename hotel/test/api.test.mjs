@@ -150,6 +150,10 @@ await t('payment line edit (owner): move a payment posted today to yesterday for
   assert.equal((await call('GET', `/report?name=shift2&date=${bd}`)).json.codes.find(g => g.code === 'CA').total, today0 + 36000);
   assert.ok((await call('GET', `/report?name=shift2&date=${prev}&user=RHONDA`)).json.codes.find(g => g.code === 'CA').rows.some(z => z.amount === -36000));
   assert.equal((await op('lineEdit', { res: r.id, id: L.id, amount: 1, reason: 'again' })).status, 400); });
+await t('lines posted by the owner are marked own (the folio By column stays blank for them)', async () => {
+  const st = (await call('GET', '/state')).json, r = st.res.find(x => x.status === 'inhouse') || st.res[0];
+  assert.equal((await op('post', { res: r.id, kind: 'charge', code: 'PET', amount: 500, comment: '' })).status, 200);
+  const L = (await call('GET', '/folio?id=' + r.id)).json.lines; const ch = L.filter(l => l.code === 'PET').pop(); assert.equal(ch.own, 1); });
 await t('tapehist: past stays for the Tape Chart, at most 62 days at a time', async () => { const x = (await call('GET', `/tapehist?from=2000-01-01&to=2100-01-01`)).json; assert.ok(Array.isArray(x.res)); assert.ok((Date.parse(x.to) - Date.parse(x.from)) / 864e5 <= 62); for (const r of x.res) { assert.equal(r.status, 'out'); assert.ok(r.room); assert.equal(r.phone, undefined); } });
 await t('shift2: payments by code with the lines behind them, user filter', async () => { const x = (await call('GET', `/report?name=shift2&date=${D}`)).json; assert.deepEqual(x.codes.map(g => g.code), ['CA', 'VI', 'GR']); assert.equal(x.codes[0].total, 0);   // Cash is always listed, 0.00 when none assert.equal(x.grand, -8929 + 1102); assert.deepEqual(x.users, ['Ann Owner']);
   const vi = x.codes.find(g => g.code === 'VI'); assert.equal(vi.total, -8929); assert.equal(vi.rows.length, 1); assert.deepEqual([vi.rows[0].accType, vi.rows[0].account, vi.rows[0].name, vi.rows[0].room, vi.rows[0].amount, vi.rows[0].adj, vi.rows[0].user], ['Guest', '10001', 'SMITH, ANN', '103', -8929, 0, 'Ann Owner']); assert.match(vi.rows[0].comment, /4242/);

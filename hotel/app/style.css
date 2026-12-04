@@ -1058,3 +1058,4 @@ table.lst td.lst-btn{width:1%;white-space:nowrap}table.lst td.lst-btn .btn{min-w
 #modal .mbox.page{position:relative}
 #modal .mbox.page .pgmain{padding-top:34px}
 table.foltab a.ledit{font-size:12px;margin-left:6px}
+.menu.hotelsw>button{background:#f29d38;color:#fff;font-weight:700;border-radius:8px;padding:6px 12px}.menu.hotelsw .drop a.on{font-weight:700;color:#188038;pointer-events:none}

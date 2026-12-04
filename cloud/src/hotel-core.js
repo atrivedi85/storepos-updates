@@ -139,12 +139,12 @@ export class HotelCore {
       'CREATE TABLE IF NOT EXISTS backups(day TEXT NOT NULL, part INTEGER NOT NULL, data TEXT, PRIMARY KEY(day, part))', NF.TABLE, ...NF.INDEXES]) this.sql.exec(q);
     // columns added later (a hotel that already exists keeps its data; the new columns start empty)
     const addCol = (t, d) => { try { if (!this.rows('PRAGMA table_info(' + t + ')').some(x => x.name === d.split(' ')[0])) this.sql.exec('ALTER TABLE ' + t + ' ADD COLUMN ' + d); } catch (e) { /* already there */ } };
-    for (const d of ['par TEXT', 'rsn TEXT', 'appr TEXT', 'voided INTEGER']) addCol('lines', d);
+    for (const d of ['par TEXT', 'rsn TEXT', 'appr TEXT', 'voided INTEGER', 'own INTEGER']) addCol('lines', d);
     for (const d of ['prio TEXT', 'due_at INTEGER', 'kind TEXT']) addCol('work_orders', d);
     this.clock = () => Date.now();   // tests may replace this to pretend it is another time
   }
   // The 15-minute timer's work for this hotel (see hotel-rulesrun.js). `ms` is a pretend time for tests.
-  cronTick(hotel, ms) { return RW.cronTick(this, hotel, ms); }
+  cronTick(hotel, ms) { this.curOwner = false; return RW.cronTick(this, hotel, ms); }
   rows(q, ...p) { return this.sql.exec(q, ...p).toArray(); }
   one(q, ...p) { const r = this.rows(q, ...p); return r.length ? r[0] : null; }
   kv(k, d) { const r = this.one('SELECT v FROM kv WHERE k=?', k); return r ? JSON.parse(r.v) : d; }
@@ -468,7 +468,8 @@ export class HotelCore {
   // meta (optional): { par: the code a tax line belongs to, rsn: the reason picked, appr: who approved it }
   addLine(resId, c, code, amount, comment, user, descr, meta) {
     const k = c.codes.find(x => x.code === code) || c.taxes.find(x => x.code === code), m = meta || {};
-    this.sql.exec('INSERT INTO lines(res,bdate,at,code,descr,comment,amount,user,par,rsn,appr) VALUES(?,?,?,?,?,?,?,?,?,?,?)', resId, c.bdate, now(), code, descr || (k ? k.name : code), clip(comment, 200), amount, user, m.par || '', clip(m.rsn, 60), clip(m.appr, 60));
+    // own = 1: posted or changed by the owner. The folio's "By" column stays blank for these (owner, Dec 4).
+    this.sql.exec('INSERT INTO lines(res,bdate,at,code,descr,comment,amount,user,par,rsn,appr,own) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)', resId, c.bdate, now(), code, descr || (k ? k.name : code), clip(comment, 200), amount, user, m.par || '', clip(m.rsn, 60), clip(m.appr, 60), this.curOwner ? 1 : 0);
   }
   postCharge(r, c, code, amount, comment, user, meta) {   // a charge (or a negative adjustment) plus its taxes
     const k = c.codes.find(x => x.code === code); if (!k) throw err(400, 'Pick what to post.');
@@ -837,7 +838,7 @@ export class HotelCore {
     if (name === 'importUndo') return ok(IM.undo(this, c, a, who));
     throw err(400, 'Unknown action.');
   }
-  handle(req) {
+  handle(req) { this.curOwner = false;
     try { return this.route(req); }
     catch (e) { if (e.code) return { status: e.code, json: { error: e.message, ...(e.extra || {}) } }; return { status: 500, json: { error: 'Something went wrong on the server. ' + String(e && e.message || e).slice(0, 200) } }; }
   }
@@ -864,7 +865,7 @@ export class HotelCore {
       const res = this.rows("SELECT data FROM res WHERE status='out' AND arrive<? AND depart>? ORDER BY id LIMIT 3000", to, from).map(x => JSON.parse(x.data)).filter(r => r.room)
         .map(r => ({ id: r.id, room: r.room, arrive: r.arrive, depart: r.depart, status: r.status, last: r.last, first: r.first, type: r.type, conf: r.conf, adults: r.adults, children: r.children, hist: true }));
       return { status: 200, json: { from, to, res } }; }
-    if (p === '/folio') { desk(); const r = this.getRes(req.query.id); return { status: 200, json: { res: r, lines: this.rows('SELECT * FROM lines WHERE res=? ORDER BY id', r.id), balance: this.balance(r.id), footer: RW.billFooter(c), info: RW.cardInfo(c), brand: this.folioBrand(c) } }; }
+    if (p === '/folio') { desk(); const r = this.getRes(req.query.id), on = this.kv('ownerNames', []); return { status: 200, json: { res: r, lines: this.rows('SELECT * FROM lines WHERE res=? ORDER BY id', r.id).map(l => l.own || !on.includes(l.user) ? l : { ...l, own: 1 }), balance: this.balance(r.id), footer: RW.billFooter(c), info: RW.cardInfo(c), brand: this.folioBrand(c) } }; }
     if (p === '/find' && ['first', 'last', 'phone', 'email'].some(k => String(req.query[k] || '').trim())) {   // Guest Search panel: several boxes, all must match
       desk(); const Q = req.query, lo = k => clip(Q[k], 60).trim().toLowerCase(), first = lo('first'), last = lo('last'), email = lo('email'), dg = s => { let d = String(s || '').replace(/\D/g, ''); return d.length === 11 && d[0] === '1' ? d.slice(1) : d; }, ph = dg(clip(Q.phone, 40));
       const ok = g => (!first || String(g.first || '').toLowerCase().startsWith(first)) && (!last || String(g.last || '').toLowerCase().startsWith(last)) && (!email || String(g.email || '').toLowerCase().includes(email)) && (!ph || dg(g.phone).endsWith(ph));
@@ -929,6 +930,8 @@ export class HotelCore {
         this.sql.exec("UPDATE work_orders SET status='done', done_at=?, done_by=? WHERE id=?", this.clock(), clip(me.name || me.username, 60), w.id); this.log(me.username, 'work order done ' + w.room); return ok({ backInOrder: back });
       }
     }
+    this.curOwner = !me.internal && (me.role === 'owner' || !!me.master);   // lines written by this action are the owner's (see addLine)
+    if (this.curOwner && me.username) { const on = this.kv('ownerNames', []); if (!on.includes(me.username)) this.setKv('ownerNames', on.concat(me.username).slice(-10)); }   // lines from before the own column: the owner's name marks them
     if (AH.isOp(b.op)) return AH.op(this, b.op, a, me, c);   // Night Audit History and the folios of one night (hotel-audithist.js): the role is checked there
     if (NF.isOp(b.op)) return NF.op(this, b.op, a, me);   // the bell and the activity log (hotel-notify.js): each action checks the role itself; housekeeping may only say it signed out
     desk();
