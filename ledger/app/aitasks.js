@@ -137,7 +137,7 @@
     const ids = hits.map(t => t.id), out = hits.filter(t => t.amount < 0).reduce((a, t) => a - t.amount, 0), inn = hits.filter(t => t.amount > 0).reduce((a, t) => a + t.amount, 0);
     TASKS[id] = { p, ids, done: false };
     const d = describe(p), accts = Array.from(new Set(hits.map(t => (acc(t.accountId) || {}).name).filter(Boolean)));
-    const fromStmt = hits.filter(t => t.source === 'qbo' || t.source === 'pdf');
+    const fromStmt = hits.filter(t => t.source === 'qbo' || t.source === 'pdf' || t.source === 'csv');
     const matched = hits.filter(t => t.transferWith || t.matchOf);
     let warn = '';
     if ((p.action === 'delete' || p.action === 'ignore') && fromStmt.length) warn = `⚠️ ${fromStmt.length + ' of these'} came from your bank or card statements (${esc(accts.join(', '))}). ${p.action === 'delete' ? 'Deleting' : 'Ignoring'} them makes those account balances stop matching the statements. ${hits.every(t => { const c = acc(t.categoryId); return c && (c.type === 'equity' || c.type === 'asset' || c.type === 'liability'); }) ? ' They\'re already off the Profit &amp; Loss (they\'re under ' + esc(Array.from(new Set(hits.map(t => acc(t.categoryId).name))).join(', ')) + ').' : ' If you only want them off the Profit &amp; Loss, move them to a transfers or owner\'s draw category instead.'}`;

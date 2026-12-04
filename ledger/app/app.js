@@ -803,19 +803,20 @@
   // ======================= IMPORT =======================
   views.import = () => {
     const p = viewState.import.pending;
-    return sampleBanner() + `<div class="page-head"><div><h1>Import statements</h1><p class="sub">${CO ? 'Importing into <b>' + esc(S.company) + '</b>. ' : ''}QuickBooks Web Connect (.qbo), Quicken (.qfx) and Money (.ofx) statement files, or the <b>PDF statement</b> from your bank or card (a scanned PDF is read by your AI PC).</p></div></div>
+    return sampleBanner() + `<div class="page-head"><div><h1>Import statements</h1><p class="sub">${CO ? 'Importing into <b>' + esc(S.company) + '</b>. ' : ''}QuickBooks Web Connect (.qbo), Quicken (.qfx) and Money (.ofx) statement files, a <b>CSV</b> download, or the <b>PDF statement</b> from your bank or card (a scanned PDF is read by your AI PC). A CSV is read in this browser.</p></div></div>
     ${scanPanel()}${p ? importReview(p) : `
-    <div class="drop" id="drop"><strong>Drop your .QBO or PDF statement here</strong><span class="muted">or</span>
-      <div style="margin-top:10px;display:flex;gap:10px;justify-content:center;flex-wrap:wrap"><label class="btn primary" for="fileIn" style="display:inline-block">📄 Choose .QBO file…</label><input type="file" id="fileIn" accept=".qbo,.qfx,.ofx,.QBO,.QFX,.OFX" multiple hidden><label class="btn primary" for="pdfIn" style="display:inline-block">📑 Upload PDF statement…</label><input type="file" id="pdfIn" accept="application/pdf,.pdf,.PDF" multiple hidden></div>
+    <div class="drop" id="drop"><strong>Drop your .QBO, .CSV or PDF statement here</strong><span class="muted">or</span>
+      <div style="margin-top:10px;display:flex;gap:10px;justify-content:center;flex-wrap:wrap"><label class="btn primary" for="fileIn" style="display:inline-block">📄 Choose .QBO file…</label><input type="file" id="fileIn" accept=".qbo,.qfx,.ofx,.QBO,.QFX,.OFX" multiple hidden><label class="btn primary" for="pdfIn" style="display:inline-block">📑 Upload PDF statement…</label><input type="file" id="pdfIn" accept="application/pdf,.pdf,.PDF" multiple hidden><label class="btn primary" for="csvIn" style="display:inline-block">📊 Choose .CSV file…</label><input type="file" id="csvIn" accept=".csv,text/csv,.txt" multiple hidden></div>
       ${viewState.import.busy ? `<p class="small" style="margin-top:12px"><span class="spin"></span>${esc(viewState.import.busy)}</p>` : ''}
       <p class="small muted" style="margin-top:12px">Duplicates are skipped automatically, so it is safe to import overlapping date ranges.</p></div>
     <div class="panel" style="margin-top:16px"><h2>Where to get the file</h2>
-      <ol class="steps"><li>Log in to your credit card or bank website.</li><li>Open the account, then look for <b>Download</b>, <b>Export</b> or the download icon above the transaction list.</li><li>Pick a date range and the format <b>QuickBooks Web Connect</b> or <b>QuickBooks (.QBO)</b>. Quicken (.QFX) works too.</li><li>No .QBO download? Use the monthly <b>PDF statement</b> instead. Ledger Desk reads the transactions from it in this browser and checks them against the statement's own beginning and ending balance. It must be the PDF from the bank, not a scan or photo.</li></ol></div>`}`;
+      <ol class="steps"><li>Log in to your credit card or bank website.</li><li>Open the account, then look for <b>Download</b>, <b>Export</b> or the download icon above the transaction list.</li><li>Pick a date range and the format <b>QuickBooks Web Connect</b> or <b>QuickBooks (.QBO)</b>. Quicken (.QFX) works too.</li><li>No .QBO download? Use the monthly <b>PDF statement</b> instead. Ledger Desk reads the transactions from it in this browser and checks them against the statement's own beginning and ending balance. It must be the PDF from the bank, not a scan or photo.</li><li>No .QBO download? A CSV (sometimes called Excel or spreadsheet) works too. It is read in this browser. A CSV does not say which account it belongs to, so you pick the account before importing.</li></ol></div>`}`;
   };
   afterRender.import = () => {
     const drop = $('#drop'), inp = $('#fileIn');
     if (inp) inp.addEventListener('change', () => readFiles(inp.files));
     const pin = $('#pdfIn'); if (pin) pin.addEventListener('change', () => readFiles(pin.files));
+    const cin = $('#csvIn'); if (cin) cin.addEventListener('change', () => readFiles(cin.files));
     if (drop) {
       ['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
       ['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
@@ -841,7 +842,8 @@
       }
       try {
         const text = await f.text();
-        C.parseOFX(text).forEach(s => { s.fileName = f.name; stmts.push(s); });
+        if (!/\.(qbo|qfx|ofx)$/i.test(f.name) && window.LedgerCsv && window.LedgerCsv.looksLikeCsv(f.name, f.type, text) && !/<OFX>|OFXHEADER/i.test(text.slice(0, 2000))) csvToStmts(f, text).forEach(x => stmts.push(x));
+        else C.parseOFX(text).forEach(s => { s.fileName = f.name; stmts.push(s); });
       } catch (e) { errors.push(f.name + ': ' + e.message); }
     }
     if (errors.length) toast(errors.join(' · '));
@@ -849,6 +851,7 @@
     if (view !== 'import' && stmts.some(x => x.scan)) toast('A scanned statement is ready to review on the Import page.', 'Open', () => go('import'));
     stmts.forEach((s, i) => {
       s.key = 'st' + i;
+      if (s.source === 'csv') { csvPickTarget(s); return; }
       const last4 = (s.acctId || '').replace(/\D/g, '').slice(-4);
       const existing = S.accounts.find(a => a.ofxId && a.ofxId === s.acctId) || (s.source === 'pdf' && s.last4 ? S.accounts.find(a => !a.archived && a.detail === (s.kind === 'credit' ? 'credit' : 'bank') && (String(a.ofxId || '').replace(/\D/g, '').endsWith(s.last4) || a.name.includes(s.last4))) : null);
       s.target = existing ? existing.id : 'new';
@@ -860,6 +863,55 @@
     });
     viewState.import.pending = stmts;
     render();
+  }
+
+  // ---- CSV statements (csvstmt.js does the reading; nothing is imported until the owner picks the account and clicks Import) ----
+  function csvToStmts(f, text) {
+    const CV = window.LedgerCsv; if (!CV) throw new Error('the CSV reader did not load. Refresh the page and try again.');
+    const o = CV.open(text), many = o.parts.length > 1;
+    return o.parts.map(part => {
+      const s = { source: 'csv', kind: 'bank', acctId: '', last4: '', org: '', txns: [], fileName: f.name + (many ? ' · account ' + (part.value.replace(/\D/g, '').slice(-4) ? 'ending ' + part.value.replace(/\D/g, '').slice(-4) : part.value) : ''), target: '', newName: '', setOpening: false, otherCo: null,
+        csv: { rows: part.rows, header: o.header, map: Object.assign({}, o.map), swap: false, newKind: 'bank', open: !o.map.sure, built: null, err: '', nameEdited: false } };
+      csvRebuild(s); return s;
+    });
+  }
+  // which way to read the file depends on the account kind, so this runs again whenever the account or kind changes
+  function csvKindOf(s) { if (!s.target) return ''; if (s.target === 'new') return s.csv.newKind; const a = acc(s.target); return a && a.detail === 'credit' ? 'credit' : 'bank'; }
+  function csvRebuild(s) {
+    const c = s.csv, kind = csvKindOf(s);
+    try { c.built = window.LedgerCsv.build(c.rows, c.header, c.map, { kind, swap: c.swap }); c.err = ''; }
+    catch (e) { c.built = null; c.err = e.message === window.LedgerCsv.NO_STMT ? 'Pick which column is the Amount, or which are Money out and Money in.' : e.message; }
+    const b = c.built;
+    s.txns = b ? b.txns : []; s.last4 = b ? b.last4 : ''; s.kind = kind === 'credit' ? 'credit' : 'bank';
+    s.ledgerBalance = b && b.check.state === 'pass' ? b.check.end : null;
+    s.ledgerDate = s.txns.length ? s.txns[s.txns.length - 1].date : '';
+    if (!c.nameEdited) s.newName = (s.kind === 'credit' ? 'Credit Card' : 'Checking') + (s.last4 ? ' •' + s.last4 : '');
+    if (s.target === 'new') s.setOpening = s.ledgerBalance != null;
+  }
+  // an account is picked for the owner ONLY when the file itself names it and exactly one open bank or card account ends with it
+  function csvPickTarget(s) {
+    s.target = '';
+    if (s.last4) {
+      const m = S.accounts.filter(a => !a.archived && (a.detail === 'bank' || a.detail === 'credit') && (String(a.ofxId || '').replace(/\D/g, '').endsWith(s.last4) || a.name.includes(s.last4)));
+      if (m.length === 1) { s.target = m[0].id; s.csvAuto = true; csvRebuild(s); }
+    }
+  }
+  function csvPanel(s) {
+    const c = s.csv, b = c.built, h = c.header, M = c.map;
+    const opt = (sel, none) => (none ? `<option value="-1"${sel < 0 ? ' selected' : ''}>${esc(none)}</option>` : '') + h.names.map((n, i) => `<option value="${i}"${i === sel ? ' selected' : ''}>${esc(n)}</option>`).join('');
+    const role = (r, label, none) => `<label class="field" style="min-width:150px;flex:1">${label}<select data-change="csvCol" data-role="${r}">${opt(M[r], none)}</select></label>`;
+    let html = `<div class="notice">A CSV file does not say which company or account it belongs to. You are importing into <b>${esc(S.company)}</b>. Pick the account, then compare the first and last rows with your bank's page.</div>`;
+    html += `<div class="small" style="margin:8px 0">Read as: ${esc(window.LedgerCsv.readAs(h, M))} · <button class="link" data-act="csvCols">${c.open ? 'Hide columns' : 'Change columns'}</button></div>`;
+    if (c.open) html += `<div class="notice">${M.sure ? '' : '<b>Please check these columns.</b> '}<div class="form-row" style="margin-top:8px">${role('date', 'Date')}${role('payee', 'Description', 'none')}${role('amount', 'Amount (one column, minus = out)', 'none')}${role('debit', 'Money out column', 'none')}${role('credit', 'Money in column', 'none')}${role('check', 'Check number', 'none')}${role('balance', 'Balance', 'none')}</div><div class="small muted" style="margin-top:6px">Use either one Amount column, or a Money out and a Money in column.</div></div>`;
+    if (c.err) return html + `<div class="notice" style="border-color:var(--neg,#b42318);color:var(--neg,#b42318)">${esc(c.err)}</div>`;
+    html += `<div class="small" style="margin:8px 0">${s.target ? '' : 'Which way is money moving is decided once you pick the account. '}${esc(b.assumed)} <button class="btn sm" data-act="csvSwap">These are backwards: swap money in and money out</button></div>`;
+    (b.warn || []).forEach(w => { html += `<div class="notice" style="border-color:var(--neg,#b42318);color:var(--neg,#b42318)">${esc(w)}</div>`; });
+    if (b.check.state === 'pass') html += `<div class="notice" style="border-color:var(--pos,#177245);color:var(--pos,#177245)"><b>✓ Checked against the running balance in the file: ${money(b.check.begin)} to ${money(b.check.end)}.</b></div>`;
+    else if (b.check.state === 'fail') html += `<div class="notice" style="border-color:var(--neg,#b42318);color:var(--neg,#b42318)"><b>The running balance in the file does not follow the rows.</b> The first rows that do not follow are on file line${b.check.breaks.length > 1 ? 's' : ''} ${b.check.breaks.slice(0, 5).join(', ')}. A row may be missing or have the wrong sign. Look through the list before importing.</div>`;
+    else html += `<div class="notice">This file has no running balance to check against, so compare the totals with your bank's page before importing.</div>`;
+    if (b.skipped.length) html += `<div class="notice">${b.skipped.length} row${b.skipped.length === 1 ? ' had' : 's had'} no date or amount and ${b.skipped.length === 1 ? 'was' : 'were'} left out${b.skipped.slice(0, 3).map(k => `<div class="small">Line ${k.line}: ${esc(k.text)}</div>`).join('')}</div>`;
+    if (b.pending) html += `<div class="notice">${b.pending} pending transaction${b.pending === 1 ? ' was' : 's were'} left out: import ${b.pending === 1 ? 'it' : 'them'} after ${b.pending === 1 ? 'it posts' : 'they post'}.</div>`;
+    return html;
   }
 
   // a bank or card PDF statement → the same shape as a .QBO statement (read in this browser, no AI needed)
@@ -968,7 +1020,7 @@
       return dup;
     }
     // the same transaction may already be here from the other kind of file (a PDF statement vs. the bank's QBO file)
-    const other = S.txns.filter(t => t.accountId === targetId && (s.source === 'pdf' ? t.source !== 'pdf' : t.source === 'pdf'));
+    const other = S.txns.filter(t => t.accountId === targetId && (s.source === 'csv' ? (t.source === 'qbo' || t.source === 'pdf') : s.source === 'pdf' ? t.source !== 'pdf' : (t.source === 'pdf' || t.source === 'csv')));
     const used = new Set();
     const sameAs = t => other.find(o => !used.has(o.id) && Math.abs(o.amount - t.amount) < 0.005 && Math.abs(dayNum(o.date) - dayNum(t.date)) <= 3);
     s.txns.forEach(t => { const k = tkey(Object.assign({}, t, { accountId: targetId })); t._dup = existing.has(k); if (!t._dup) { const o = sameAs(t); if (o) { used.add(o.id); t._dup = true; } } if (t._dup) dup++; existing.add(k); });
@@ -976,40 +1028,41 @@
   }
   function importReview(stmts) {
     return stmts.map(s => {
-      const dup = s.target === 'new' ? dupCheck(s, '__none__') : dupCheck(s, s.target);
+      const dup = s.target === 'new' || !s.target ? dupCheck(s, '__none__') : dupCheck(s, s.target);
       const fresh = s.txns.length - dup;
       const charges = s.txns.filter(t => t.amount < 0).reduce((a, t) => a - t.amount, 0), credits = s.txns.filter(t => t.amount > 0).reduce((a, t) => a + t.amount, 0);
       const dates = s.txns.map(t => t.date).sort();
       const owed = s.ledgerBalance == null ? '' : (s.kind === 'credit' ? Math.abs(s.ledgerBalance) : s.ledgerBalance).toFixed(2);
       return `<div class="stmt" data-key="${s.key}">
-        <div class="stmt-head"><div><h2 style="margin:0">${s.kind === 'credit' ? 'Credit card' : 'Bank'} statement${s.source === 'pdf' ? ' (PDF)' : ''}${s.org ? ' · ' + esc(s.org) : ''}</h2>
-          <div class="muted small">${esc(s.fileName)} · account ending ${esc(s.source === 'pdf' ? (s.last4 || '—') : ((s.acctId || '').slice(-4) || '—'))} · ${dates.length ? usDate(dates[0]) + ' – ' + usDate(dates[dates.length - 1]) : 'no transactions'}</div></div>
+        <div class="stmt-head"><div><h2 style="margin:0">${s.source === 'csv' ? (!s.target ? 'CSV file' : s.kind === 'credit' ? 'Credit card statement (CSV)' : 'Bank statement (CSV)') : (s.kind === 'credit' ? 'Credit card' : 'Bank') + ' statement' + (s.source === 'pdf' ? ' (PDF)' : '')}${s.org ? ' · ' + esc(s.org) : ''}</h2>
+          <div class="muted small">${esc(s.fileName)} · account ending ${esc(s.source === 'pdf' || s.source === 'csv' ? (s.last4 || '—') : ((s.acctId || '').slice(-4) || '—'))} · ${dates.length ? usDate(dates[0]) + ' – ' + usDate(dates[dates.length - 1]) : 'no transactions'}</div></div>
           <div class="num"><div>${s.txns.length} transactions</div><div class="small muted">${money(charges)} out · ${money(credits)} in</div></div></div>
         <div class="form-row" style="margin-top:12px">
-          <label class="field">Import into<select data-change="impTarget"><option value="new"${s.target === 'new' ? ' selected' : ''}>New account…</option>${sortAccs(registers()).map(a => `<option value="${a.id}"${s.target === a.id ? ' selected' : ''}>${esc(a.name)}</option>`).join('')}</select></label>
+          <label class="field">Import into<select data-change="impTarget">${s.source === 'csv' ? `<option value=""${!s.target ? ' selected' : ''}>Choose the account…</option>` : ''}<option value="new"${s.target === 'new' ? ' selected' : ''}>New account…</option>${sortAccs(registers()).map(a => `<option value="${a.id}"${s.target === a.id ? ' selected' : ''}>${esc(a.name)}</option>`).join('')}</select></label>
           ${s.target === 'new' ? `<label class="field" style="flex:1;min-width:200px">New account name<input type="text" data-input="impName" value="${esc(s.newName)}"></label>` : ''}
+          ${s.source === 'csv' && s.target === 'new' ? `<label class="field" style="min-width:160px">This is a<select data-change="csvKind"><option value="bank"${s.csv.newKind === 'bank' ? ' selected' : ''}>Bank account</option><option value="credit"${s.csv.newKind === 'credit' ? ' selected' : ''}>Credit card</option></select></label>` : ''}
         </div>
         ${s.target === 'new' && s.ledgerBalance != null ? `<div class="form-row" style="margin-top:10px">
           <label class="small" style="display:flex;gap:8px;align-items:center"><input type="checkbox" class="check" data-change="impOpen"${s.setOpening ? ' checked' : ''}> Match the statement balance of</label>
           <input type="number" step="0.01" data-input="impBal" value="${owed}" style="width:130px" aria-label="Statement balance"><span class="small muted">${s.kind === 'credit' ? 'owed' : ''} on ${usDate(s.ledgerDate)} (adds an opening balance entry)</span></div>` : ''}
         ${s.otherCo ? `<div class="notice" style="border-color:var(--neg,#b42318);color:var(--neg,#b42318)"><b>This account belongs to ${esc(s.otherCo)}.</b> It can't be imported into ${esc(S.company)}. Switch to ${esc(s.otherCo)} (top left) and import the file there.</div>` : ''}
-        ${pdfNotice(s)}
+        ${s.source === 'csv' ? csvPanel(s) : pdfNotice(s)}
         ${dup ? `<div class="notice">${dup} transaction${dup === 1 ? ' was' : 's were'} imported or deleted before and will be skipped.</div>` : ''}
         <div class="table-wrap" style="max-height:${s.scan ? 520 : 260}px;overflow:auto;margin-top:10px;border:1px solid var(--line);border-radius:6px"><table><thead><tr><th>Date</th><th>Payee</th><th class="num">${s.scan ? 'Amount (minus = money out)' : 'Amount'}</th><th></th></tr></thead><tbody>
           ${s.scan ? scanRows(s) : s.txns.slice(0, 200).map(t => `<tr${t._dup ? ' style="opacity:.45"' : ''}><td class="num small">${usDate(t.date)}</td><td>${esc(t.payee)}${t.memo ? `<div class="memo">${esc(t.memo)}</div>` : ''}</td><td class="num ${t.amount >= 0 ? 'pos' : ''}">${money(t.amount)}</td><td class="small muted">${t._dup ? 'already imported or deleted' : ''}</td></tr>`).join('')}
         </tbody></table></div>
         ${s.txns.length > 200 && !s.scan ? `<p class="small muted">Showing first 200 of ${s.txns.length}.</p>` : ''}
         ${s.scan ? `<div class="toolbar" style="margin:8px 0 0"><button class="btn sm" data-act="scanAdd">+ Add a missing transaction</button></div>` : ''}
-        <div class="toolbar" style="margin-top:12px;margin-bottom:0"><button class="btn primary" data-act="doImport"${fresh && !s.otherCo && !(s.scan && s.scan.v.needsConfirm && !s.scan.confirmed) ? '' : ' disabled'}>${s.otherCo ? 'Belongs to ' + esc(s.otherCo) : s.scan && s.scan.v.needsConfirm && !s.scan.confirmed ? 'Tick the box above to import' : fresh ? 'Import ' + fresh + ' transaction' + (fresh === 1 ? '' : 's') : 'Nothing new to import'}</button><button class="btn" data-act="cancelImport">Cancel</button></div>
+        <div class="toolbar" style="margin-top:12px;margin-bottom:0"><button class="btn primary" data-act="doImport"${fresh && !s.otherCo && s.target && !(s.csv && s.csv.err) && !(s.scan && s.scan.v.needsConfirm && !s.scan.confirmed) ? '' : ' disabled'}>${s.otherCo ? 'Belongs to ' + esc(s.otherCo) : s.source === 'csv' && !s.target ? 'Choose the account first' : s.scan && s.scan.v.needsConfirm && !s.scan.confirmed ? 'Tick the box above to import' : fresh ? 'Import ' + fresh + ' transaction' + (fresh === 1 ? '' : 's') : 'Nothing new to import'}</button><button class="btn" data-act="cancelImport">Cancel</button></div>
       </div>`;
     }).join('');
   }
   function doImport(s) {
     let target;
     if (s.target === 'new') {
-      target = { id: uid(), name: (s.newName || 'Imported account').trim(), type: s.kind === 'credit' ? 'liability' : 'asset', detail: s.kind === 'credit' ? 'credit' : 'bank', ofxId: s.acctId, sys: '' };
+      target = { id: uid(), name: (s.newName || 'Imported account').trim(), type: s.kind === 'credit' ? 'liability' : 'asset', detail: s.kind === 'credit' ? 'credit' : 'bank', ofxId: s.source === 'csv' ? '' : s.acctId, sys: '' };
       S.accounts.push(target);
-    } else { target = acc(s.target); if (!target.ofxId) target.ofxId = s.acctId; }
+    } else { target = acc(s.target); if (!target.ofxId && s.source !== 'csv') target.ofxId = s.acctId; }
     dupCheck(s, target.id);
     const memo = memorized();
     let n = 0, auto = 0, seq = Date.now();
@@ -1137,7 +1190,7 @@
     const set = new Set(ids);
     const gone = S.txns.filter(t => set.has(t.id));
     if (!gone.length) return;
-    const keys = gone.filter(t => t.source === 'qbo').map(tkey);
+    const keys = gone.filter(t => t.source === 'qbo' || t.source === 'csv').map(tkey);
     gone.forEach(g => {
       const partner = S.txns.find(x => !set.has(x.id) && (x.id === g.transferWith || x.id === g.matchOf));
       if (partner && g.transferWith) { delete partner.matchOf; partner.ignored = false; }
@@ -1634,6 +1687,7 @@
     doImport: b => {
       const s = viewState.import.pending.find(x => x.key === b.closest('.stmt').dataset.key);
       if (s.otherCo) return;
+      if (s.source === 'csv' && (!s.target || s.csv.err)) { toast('Choose the account first.'); return; }
       if (s.scan) {
         if (s.txns.some(t => !t.date || !t.amount)) { toast('Some rows have no date or no amount. Fix them or remove them (✕) first.'); return; }
         if (s.scan.v.needsConfirm && !s.scan.confirmed) { toast('This statement does not balance. Tick the box to confirm before importing.'); return; }
@@ -1652,6 +1706,8 @@
       if (!viewState.import.pending) { Object.assign(viewState.register, { acct: target.id, uncat: false, q: '', range: 'all', from: '', to: '' }); go('register'); }
       else render();
     },
+    csvSwap: b => { const s = viewState.import.pending.find(x => x.key === b.closest('.stmt').dataset.key); s.csv.swap = !s.csv.swap; csvRebuild(s); render(); },
+    csvCols: b => { const s = viewState.import.pending.find(x => x.key === b.closest('.stmt').dataset.key); s.csv.open = !s.csv.open; render(); },
     cancelImport: () => { viewState.import.pending = null; render(); },
     scanCancel: () => { if (viewState.import.scan) { viewState.import.scan.cancel = true; render(); } },
     scanRetry: b => { const w = viewState.import.waiting, i = w.findIndex(x => x.id === b.closest('[data-wid]').dataset.wid); if (i < 0) return; const x = w.splice(i, 1)[0]; readFiles([x.file]); },
@@ -1860,7 +1916,13 @@
         if (st.uncat) setTimeout(render, 250); else { el.classList.toggle('uncat', isUncat(t)); updateBadge(); }
         return;
       }
-      case 'impTarget': { const s = viewState.import.pending.find(x => x.key === el.closest('.stmt').dataset.key); s.target = el.value; break; }
+      case 'impTarget': { const s = viewState.import.pending.find(x => x.key === el.closest('.stmt').dataset.key); s.target = el.value; if (s.source === 'csv') { s.csvAuto = false; csvRebuild(s); } break; }
+      case 'csvKind': { const s = viewState.import.pending.find(x => x.key === el.closest('.stmt').dataset.key); s.csv.newKind = el.value; csvRebuild(s); break; }
+      case 'csvCol': {
+        const s = viewState.import.pending.find(x => x.key === el.closest('.stmt').dataset.key), r = el.dataset.role, M = s.csv.map; M[r] = +el.value;
+        if (r === 'amount' && M.amount >= 0) { M.debit = -1; M.credit = -1; } else if ((r === 'debit' || r === 'credit') && M[r] >= 0) M.amount = -1;
+        csvRebuild(s); break;
+      }
       case 'scanDate': case 'scanPayee': case 'scanAmt': case 'scanConfirm': {
         const s = viewState.import.pending.find(x => x.key === el.closest('.stmt').dataset.key);
         if (k === 'scanConfirm') { s.scan.confirmed = el.checked; break; }
@@ -1887,7 +1949,7 @@
     const el = e.target, k = el.dataset.input; if (!k) return;
     if (k === 'fQ') { clearTimeout(qTimer); qTimer = setTimeout(() => { viewState.register.q = el.value; render(); const q = $('#fQ'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }, 200); }
     if (k === 'qbCo') viewState.qb.company = el.value;
-    if (k === 'impName') viewState.import.pending.find(x => x.key === el.closest('.stmt').dataset.key).newName = el.value;
+    if (k === 'impName') { const s = viewState.import.pending.find(x => x.key === el.closest('.stmt').dataset.key); s.newName = el.value; if (s.csv) s.csv.nameEdited = true; }
     if (k === 'impBal') viewState.import.pending.find(x => x.key === el.closest('.stmt').dataset.key).balInput = parseFloat(el.value);
   });
 
