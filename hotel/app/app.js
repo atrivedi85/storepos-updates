@@ -830,15 +830,27 @@ const folDescr = l => { const k = S.config.codes.find(x => x.code === l.code); r
 // managers see all of it; front desk staff, printed folios and e-mailed folios show only how it should look: the old line and its
 // reversal (with their tax lines) are left out and the "[edited by ...]" / "[entered by ...]" notes are taken off. The balance is the same.
 function cleanFolioLines(lines) {
-  const edited = new Set(), hide = new Set(); for (const l of lines) { const m = String(l.comment || '').match(/^EDIT #(\d+):/); if (m) edited.add(+m[1]); }
-  lines.forEach((l, i) => { if (!(edited.has(l.id) || /^EDIT #\d+:/.test(l.comment || ''))) return; hide.add(l.id); if (l.par) return;
-    for (let j = i + 1; j < lines.length && lines[j].par === l.code && !/^EDIT #|^Corrected/.test(lines[j].comment || ''); j++) hide.add(lines[j].id); });
-  return lines.filter(l => !hide.has(l.id)).map(l => ({ ...l, comment: String(l.comment || '').replace(/\s*\[(edited|entered) by [^\]]*\]/g, '').replace(/^Corrected \(was line \d+\)$/, '').trim() }));
+  const isEd = l => /^EDIT #\d+:/.test(l.comment || ''), byId = new Map(lines.map(l => [l.id, l])), rev = new Map(), hide = new Set(), taxOf = new Map();
+  for (const l of lines) { const m = String(l.comment || '').match(/^EDIT #(\d+):/); if (m && byId.has(+m[1])) rev.set(+m[1], l); }
+  const taxesAfter = i => { const out = [], l = lines[i]; for (let j = i + 1; j < lines.length && lines[j].par === l.code && !isEd(lines[j]) && !/^Corrected/.test(lines[j].comment || ''); j++) out.push(lines[j]); return out; };
+  lines.forEach((l, i) => { if (!(rev.has(l.id) || isEd(l))) return; hide.add(l.id); if (l.par) return; const t = taxesAfter(i); t.forEach(x => hide.add(x.id)); if (rev.has(l.id)) taxOf.set(l.id, t); });
+  // the corrected line takes the old line's place (owner, Dec 4: "keep it at the same one"): same item number, same spot, same date unless it was moved to another day
+  const repl = new Map(), used = new Set();
+  for (const [id, R] of rev) { const o = byId.get(id); let n = lines.find(l => l.repl === id); if (!n) n = lines.find(l => l.id > R.id && !isEd(l) && !used.has(l.id) && !hide.has(l.id) && (l.rsn || '') === (R.rsn || '') && (o.par ? l.code === o.code && l.par === o.par : !l.par)); if (n) { repl.set(n.id, id); used.add(n.id); } }
+  const ov = new Map(), key = new Map(), sub = new Map(), shown = new Map(), info = new Map(), money = v => (Math.abs(v) / 100).toFixed(2);
+  const rootOf = id => { let k = id, seen = 0; while (repl.has(k) && seen++ < 50) k = repl.get(k); return k; };
+  lines.forEach((l, i) => { if (hide.has(l.id) || key.has(l.id)) return; const k = rootOf(l.id); if (k === l.id) { key.set(l.id, l.id); sub.set(l.id, 0); return; }
+    const o = byId.get(repl.get(l.id)), R = rev.get(o.id), root = byId.get(k); key.set(l.id, k); sub.set(l.id, l.id); shown.set(l.id, k);
+    const d = root && R && l.bdate === R.bdate ? { bdate: root.bdate, at: root.at } : { bdate: l.bdate, at: l.at }; ov.set(l.id, d);
+    info.set(l.id, 'Changed from ' + (o.descr || o.code) + ' ' + money(o.amount) + ' by ' + (R.appr || R.user || '') + ': ' + (R.rsn || String(R.comment || '').replace(/^EDIT #\d+:\s*/, '')));
+    if (!l.par) { const ot = taxOf.get(o.id) || []; taxesAfter(i).forEach((t, j) => { if (hide.has(t.id)) return; key.set(t.id, k); sub.set(t.id, t.id); if (ot[j]) shown.set(t.id, rootOf(ot[j].id) === ot[j].id ? ot[j].id : shown.get(ot[j].id) || ot[j].id); ov.set(t.id, d); }); } });
+  return lines.filter(l => !hide.has(l.id)).sort((a, b) => key.get(a.id) - key.get(b.id) || sub.get(a.id) - sub.get(b.id))
+    .map(l => ({ ...l, ...(ov.get(l.id) || {}), shown: shown.get(l.id) || l.id, edInfo: info.get(l.id) || '', comment: String(l.comment || '').replace(/\s*\[(edited|entered) by [^\]]*\]/g, '').replace(/^Corrected \(was line \d+\)$/, '').trim() }));
 }
 // Things that look wrong on a folio are marked red with a note, but never stop the desk (owner, Dec 4: "highlight it, don't stop the work").
 function folioIssues(f) {
   const r = f.res || {}, code = c => S.config.codes.find(x => x.code === c) || {}, bad = new Map(), notes = [];
-  const pays = (f.lines || []).filter(l => l.amount < 0 && PAYTYPES.includes(code(l.code).type));
+  const pays = cleanFolioLines(f.lines || []).filter(l => l.amount < 0 && PAYTYPES.includes(code(l.code).type));
   for (const l of pays) if (code(l.code).type === 'CASH' && /^…\d{4}/.test(l.comment || '')) bad.set(l.id, 'Posted as ' + code(l.code).name + ' but it has a card\'s last 4 digits. Check how the guest paid.');
   const cashOnly = pays.length && pays.every(l => code(l.code).type === 'CASH'), cardOnly = pays.length && pays.every(l => code(l.code).type === 'CRED');
   if (r.payType === 'Card' && cashOnly) notes.push('"Pays with" says Card, but every payment is posted as cash or check.');
@@ -847,17 +859,19 @@ function folioIssues(f) {
   return { bad, notes };
 }
 const folioWarnHtml = f => { const n = folioIssues(f).notes; return n.length ? `<div class="folwarn" role="note"><b>Please check:</b> ${n.map(esc).join(' ')}</div>` : ''; };
-function folioTable(f) { if (!boss()) f = { ...f, lines: cleanFolioLines(f.lines) }; return folioTableAll(f); }
+// Since Dec 4 (owner: "keep it at the same one") everyone sees the clean folio: an edited line keeps its number and place. Owners and managers
+// see a small "edited" mark on it (hover shows what it was). The full trail stays in the reports and the reservation history.
+function folioTable(f) { return folioTableAll({ ...f, lines: cleanFolioLines(f.lines) }); }
 // "By" on the folio (owner, Dec 4): the initials of who posted or changed the line (JENIFER REFFETT -> JR, RHONDA -> RH).
 // Blank for anything the owner posted or changed (own = 1); "AUD" for the automatic night audit.
 const byInit = l => { if (l.own) return ''; const u = String(l.user || '').trim(); if (!u) return ''; if (/^automatic audit$/i.test(u)) return 'AUD'; const w = u.split(/[\s.@_-]+/).filter(Boolean); return (w.length > 1 ? w[0][0] + w[w.length - 1][0] : w[0].slice(0, 2)).toUpperCase(); };
 function folioTableAll(f) { const n = v => v < 0 ? '(' + money(-v) + ')' : money(v); return `<table class="foltab"><tr><th>Item #</th><th>Date</th><th>Posting Date</th><th>Description</th><th>Comments</th><th>By</th><th class="num">Amount</th></tr>${f.lines.map(l => { const why = folioIssues(f).bad.get(l.id); const k = S.config.codes.find(x => x.code === l.code), isTax = !!l.par && S.config.taxes.some(t => t.code === l.code), edited = f.lines.some(x => String(x.comment || '').startsWith('EDIT #' + l.id + ':'));
     const isPay = !!k && PAYTYPES.includes(k.type) && !l.par && !/^EDIT #/.test(l.comment || '');
     const canEd = boss() && !edited && (isPay ? l.amount !== 0 : l.amount > 0 && (isTax || (k && !PAYTYPES.includes(k.type) && k.type !== 'ADMIN' && !l.par)));
-    return `<tr class="${why ? 'folbad' : ''}" title="${why ? esc(why) + ' · ' : ''}${l.own ? '' : 'Posted by ' + esc(l.user)}"><td>${l.id}${canEd ? ` <a href="#" class="ledit" data-act="lineEdit" data-id="${l.id}" title="Edit this line (manager)">Edit</a>` : ''}</td><td class="fdate">${dshort(l.bdate)}</td><td>${fstamp(l.at)}</td><td>${esc(folDescr(l))}</td><td>${esc(l.comment)}</td><td class="by" title="${l.own ? '' : esc(l.user || '')}">${esc(byInit(l))}</td><td class="num">${n(l.amount)}</td></tr>`; }).join('') || '<tr><td colspan="7" class="empty">Nothing is posted yet.</td></tr>'}<tr class="folbalrow"><td colspan="6" class="num">Balance:</td><td class="num" id="folBal">${n(f.balance)}</td></tr></table>`; }
+    return `<tr class="${why ? 'folbad' : ''}" title="${why ? esc(why) + ' · ' : ''}${l.own ? '' : 'Posted by ' + esc(l.user)}"><td>${l.shown || l.id}${canEd ? ` <a href="#" class="ledit" data-act="lineEdit" data-id="${l.id}" title="Edit this line (manager)">Edit</a>` : ''}</td><td class="fdate">${dshort(l.bdate)}</td><td>${fstamp(l.at)}</td><td>${esc(folDescr(l))}</td><td>${esc(l.comment)}${l.edInfo && boss() ? ` <span class="edmark" title="${esc(l.edInfo)}">edited</span>` : ''}</td><td class="by" title="${l.own ? '' : esc(l.user || '')}">${esc(byInit(l))}</td><td class="num">${n(l.amount)}</td></tr>`; }).join('') || '<tr><td colspan="7" class="empty">Nothing is posted yet.</td></tr>'}<tr class="folbalrow"><td colspan="6" class="num">Balance:</td><td class="num" id="folBal">${n(f.balance)}</td></tr></table>`; }
 function drawFolio() {
   const r = FO.res, b = FO.balance, L = (act, label, x) => `<a href="#" data-act="${act}" ${x || ''}>${label}</a>`, G = h => `<div class="ag">${h}</div>`;
-  const nShown = boss() ? FO.lines.length : cleanFolioLines(FO.lines).length, view = `Viewing lines 1 through ${nShown} of ${nShown}`;
+  const nShown = cleanFolioLines(FO.lines).length, view = `Viewing lines 1 through ${nShown} of ${nShown}`;
   $('#modal').innerHTML = `<div class="mback pgback"><div class="mbox page"><div class="pg"><div class="pgmain"><div class="mtitle folt" id="folTitle">Guest Folio${S.shift ? ' - Shift: ' + esc(S.shift.id) : ''}</div>
     <div id="postBox"></div>${folioWarnHtml(FO)}<div class="folview">${view}</div><div class="wrap folwrap">${folioTable(FO)}</div><div class="folview">${view}</div></div>
     <aside class="pside"><h3>Overview</h3><dl><dt>Guest Status:</dt><dd class="big">${{ reserved: 'Reserved', inhouse: 'In House', out: 'Checked Out', cancelled: 'Cancelled', noshow: 'No Show' }[r.status]}</dd><dt>First Name:</dt><dd>${esc(r.first || '')}</dd><dt>Last Name:</dt><dd>${esc(r.last || '')}</dd><dt>Account #:</dt><dd>${esc(r.conf)}</dd><dt>Room #:</dt><dd>${esc(r.room || '')}</dd><dt>Balance:</dt><dd>${b < 0 ? '(' + money(-b) + ')' : money(b)}</dd></dl>

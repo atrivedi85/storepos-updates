@@ -122,6 +122,8 @@ await step('line edit (manager): take the taxes off a charge, then change its am
   if (await p.evaluate(lid => { const tx = FO.lines.filter(l => l.par === 'PET'); return tx.reduce((s, l) => s + l.amount, 0); }) !== 0) throw new Error('taxes came back or went negative');
   const cl = await p.evaluate(() => { const c = cleanFolioLines(FO.lines); return { edits: c.filter(l => /EDIT #|edited by|Corrected/.test(l.comment || '')).length, pets: c.filter(l => l.code === 'PET').length, same: c.reduce((s, l) => s + l.amount, 0) === FO.lines.reduce((s, l) => s + l.amount, 0) }; });
   if (cl.edits || cl.pets !== 1 || !cl.same) throw new Error('staff view of the folio still shows the edit trail: ' + JSON.stringify(cl));
+  const row = await p.evaluate(lid => { const tr = [...document.querySelectorAll('.foltab tr')].find(t => t.textContent.includes('Pet')); return tr ? { first: tr.cells[0].textContent.trim(), mark: !!tr.querySelector('.edmark'), trail: /EDIT #/.test(document.querySelector('.foltab').textContent) } : null; }, lid);
+  if (!row || !row.first.startsWith(String(lid)) || !row.mark || row.trail) throw new Error('the corrected line should keep the old item number and place, with an "edited" mark and no trail: ' + JSON.stringify(row));
   await p.evaluate(() => { document.querySelector('#modal').innerHTML = ''; FO = null; ED = null; }); });
 await step('Post a charge: Recurring saves it on the stay in one step (posted by the night audit), One time posts now', async () => {
   const id = await p.evaluate(() => S.res.find(r => r.last === 'Cashman').id); await p.evaluate(id => openFolio(id), id); await p.click('[data-act=postOpen][data-kind=charge]'); await p.waitForSelector('#p_recur');

@@ -94,6 +94,8 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 
 ## Log (newest first)
 
+- **2026-12-04 (Claude, cloud)** Hotel Desk: (1) an edited folio line now **keeps its item number and place** for everyone (owner: no extra lines); the reversal and the old line are hidden on screen, print and e-mail; owners/managers see a small "edited" mark (hover = what it was). New `lines.repl` column links the corrected line to the one it replaces; older edits are matched by their reason. The full trail is still in the reports and reservation history. (2) **Print** button on "ID on file" (desk, night, manager, owner; never housekeeping); each print is written on the reservation (op `idPrinted` in hotel-precheck.js). Cache tag 20261204p. Nothing left.
+
 ### 2026-12-04 (Claude) PdfStudio 1.2.9: scroll bars when zoomed in, sharper scans and printing (released)
 - Milan: zoomed-in pages need scroll bars to move up/down/left/right; scanned PDFs print badly. Page area now has 16 px bars with arrows (desktop; phones keep thin bars). Scans: 4K camera, full-resolution still photo when the phone offers it, pages kept at 300 dpi (was ~180), JPEG 92%, Black & White as PNG; printing at 300 dpi (was 200). Details in `pdfstudio/HANDOFF.md`.
 - Tests: t-scrollbars.js (10), t-scan-quality.mjs (9), t-scan-camera.js, t-print-shrink-rotate.js (59), t-scan-math.mjs. NOT tested on a real phone camera or printer. Upload the new PdfStudio.aab to the Play Alpha track.

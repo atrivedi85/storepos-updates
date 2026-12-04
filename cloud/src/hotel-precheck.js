@@ -110,6 +110,11 @@ export function pcOp(core, name, a, me, c) {
     const had = !!pcFile(core, r.id, 'aiid'); putFile(core, r.id, 'aiid', p); r.aiId = true;
     r.history.push({ at: now(), by: me.username, what: 'ID photo ' + (had ? 'replaced' : 'added') + ' by ' + me.username }); r.history = r.history.slice(-60); core.log(me.username, 'ID photo ' + (had ? 'replaced' : 'added') + ' on ' + r.conf); core.putRes(r); return ok({ id: r.id });
   }
+  if (name === 'idPrinted') {   // the desk printed the ID photo (owner, Dec 4): written down like a look, never by housekeeping
+    if (!(me.master || ID_VIEW_ROLES.includes(me.role))) throw err(403, 'Only the front desk, night auditor, manager or owner can print an ID photo.');
+    const r = core.getRes(a.id); if (!pcFile(core, r.id, 'aiid')) throw err(404, 'There is no ID photo on this reservation.');
+    r.history.push({ at: now(), by: me.username, what: 'Printed the ID photo' }); r.history = r.history.slice(-60); core.putRes(r); core.log(me.username, 'printed the ID photo of ' + r.conf); return ok();
+  }
   if (name === 'pcClear') {   // the desk removes a stored picture (for example after checking the ID)
     const r = core.getRes(a.id), kind = a.kind === 'sig' ? 'sig' : a.kind === 'aiid' ? 'aiid' : 'id'; if (kind === 'aiid' && !(me.master || ['owner', 'manager'].includes(me.role))) throw err(403, 'Only the manager or owner can remove an ID photo.'); if (!pcFile(core, r.id, kind)) throw err(404, 'There is no ' + (kind === 'sig' ? 'signature' : 'ID photo') + ' on this reservation.');
     core.sql.exec('DELETE FROM pcfiles WHERE res=? AND kind=?', r.id, kind); if (kind === 'aiid') r.aiId = false; else r.pc = { ...(r.pc || {}), [kind === 'id' ? 'idPhoto' : 'sig']: false }; if (kind === 'sig') r.signed = false;

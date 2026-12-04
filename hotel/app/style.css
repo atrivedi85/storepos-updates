@@ -1059,3 +1059,5 @@ table.lst td.lst-btn{width:1%;white-space:nowrap}table.lst td.lst-btn .btn{min-w
 #modal .mbox.page .pgmain{padding-top:34px}
 table.foltab a.ledit{font-size:12px;margin-left:6px}
 .menu.hotelsw>button{background:#f29d38;color:#fff;font-weight:700;border-radius:8px;padding:6px 12px}.menu.hotelsw .drop a.on{font-weight:700;color:#188038;pointer-events:none}
+.foltab .edmark{font-size:11px;color:#8a6d00;background:#fff4c2;border-radius:4px;padding:0 4px;margin-left:4px;cursor:help}
+#print .idprint img{display:block;max-width:100%;max-height:7.5in;margin:12px auto;border:1px solid #999}#print .idprint .small{font-size:10pt;color:#444}

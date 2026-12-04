@@ -25,10 +25,22 @@ import * as NM from './hotel-nightmail.js';
 // The folio a guest gets by e-mail shows how it should look: an edited line and its reversal (with their taxes) are left out and the
 // "[edited by ...]" notes taken off (same rule as cleanFolioLines in hotel/app/app.js). The balance does not change.
 function cleanFolioLines(lines) {
-  const edited = new Set(), hide = new Set(); for (const l of lines) { const m = String(l.comment || '').match(/^EDIT #(\d+):/); if (m) edited.add(+m[1]); }
-  lines.forEach((l, i) => { if (!(edited.has(l.id) || /^EDIT #\d+:/.test(l.comment || ''))) return; hide.add(l.id); if (l.par) return;
-    for (let j = i + 1; j < lines.length && lines[j].par === l.code && !/^EDIT #|^Corrected/.test(lines[j].comment || ''); j++) hide.add(lines[j].id); });
-  return lines.filter(l => !hide.has(l.id)).map(l => ({ ...l, comment: String(l.comment || '').replace(/\s*\[(edited|entered) by [^\]]*\]/g, '').replace(/^Corrected \(was line \d+\)$/, '').trim() }));
+  const isEd = l => /^EDIT #\d+:/.test(l.comment || ''), byId = new Map(lines.map(l => [l.id, l])), rev = new Map(), hide = new Set(), taxOf = new Map();
+  for (const l of lines) { const m = String(l.comment || '').match(/^EDIT #(\d+):/); if (m && byId.has(+m[1])) rev.set(+m[1], l); }
+  const taxesAfter = i => { const out = [], l = lines[i]; for (let j = i + 1; j < lines.length && lines[j].par === l.code && !isEd(lines[j]) && !/^Corrected/.test(lines[j].comment || ''); j++) out.push(lines[j]); return out; };
+  lines.forEach((l, i) => { if (!(rev.has(l.id) || isEd(l))) return; hide.add(l.id); if (l.par) return; const t = taxesAfter(i); t.forEach(x => hide.add(x.id)); if (rev.has(l.id)) taxOf.set(l.id, t); });
+  // the corrected line takes the old line's place (owner, Dec 4: "keep it at the same one"): same item number, same spot, same date unless it was moved to another day
+  const repl = new Map(), used = new Set();
+  for (const [id, R] of rev) { const o = byId.get(id); let n = lines.find(l => l.repl === id); if (!n) n = lines.find(l => l.id > R.id && !isEd(l) && !used.has(l.id) && !hide.has(l.id) && (l.rsn || '') === (R.rsn || '') && (o.par ? l.code === o.code && l.par === o.par : !l.par)); if (n) { repl.set(n.id, id); used.add(n.id); } }
+  const ov = new Map(), key = new Map(), sub = new Map(), shown = new Map(), info = new Map(), money = v => (Math.abs(v) / 100).toFixed(2);
+  const rootOf = id => { let k = id, seen = 0; while (repl.has(k) && seen++ < 50) k = repl.get(k); return k; };
+  lines.forEach((l, i) => { if (hide.has(l.id) || key.has(l.id)) return; const k = rootOf(l.id); if (k === l.id) { key.set(l.id, l.id); sub.set(l.id, 0); return; }
+    const o = byId.get(repl.get(l.id)), R = rev.get(o.id), root = byId.get(k); key.set(l.id, k); sub.set(l.id, l.id); shown.set(l.id, k);
+    const d = root && R && l.bdate === R.bdate ? { bdate: root.bdate, at: root.at } : { bdate: l.bdate, at: l.at }; ov.set(l.id, d);
+    info.set(l.id, 'Changed from ' + (o.descr || o.code) + ' ' + money(o.amount) + ' by ' + (R.appr || R.user || '') + ': ' + (R.rsn || String(R.comment || '').replace(/^EDIT #\d+:\s*/, '')));
+    if (!l.par) { const ot = taxOf.get(o.id) || []; taxesAfter(i).forEach((t, j) => { if (hide.has(t.id)) return; key.set(t.id, k); sub.set(t.id, t.id); if (ot[j]) shown.set(t.id, rootOf(ot[j].id) === ot[j].id ? ot[j].id : shown.get(ot[j].id) || ot[j].id); ov.set(t.id, d); }); } });
+  return lines.filter(l => !hide.has(l.id)).sort((a, b) => key.get(a.id) - key.get(b.id) || sub.get(a.id) - sub.get(b.id))
+    .map(l => ({ ...l, ...(ov.get(l.id) || {}), shown: shown.get(l.id) || l.id, edInfo: info.get(l.id) || '', comment: String(l.comment || '').replace(/\s*\[(edited|entered) by [^\]]*\]/g, '').replace(/^Corrected \(was line \d+\)$/, '').trim() }));
 }
 
 const now = () => Date.now();
@@ -139,7 +151,7 @@ export class HotelCore {
       'CREATE TABLE IF NOT EXISTS backups(day TEXT NOT NULL, part INTEGER NOT NULL, data TEXT, PRIMARY KEY(day, part))', NF.TABLE, ...NF.INDEXES]) this.sql.exec(q);
     // columns added later (a hotel that already exists keeps its data; the new columns start empty)
     const addCol = (t, d) => { try { if (!this.rows('PRAGMA table_info(' + t + ')').some(x => x.name === d.split(' ')[0])) this.sql.exec('ALTER TABLE ' + t + ' ADD COLUMN ' + d); } catch (e) { /* already there */ } };
-    for (const d of ['par TEXT', 'rsn TEXT', 'appr TEXT', 'voided INTEGER', 'own INTEGER']) addCol('lines', d);
+    for (const d of ['par TEXT', 'rsn TEXT', 'appr TEXT', 'voided INTEGER', 'own INTEGER', 'repl INTEGER']) addCol('lines', d);
     for (const d of ['prio TEXT', 'due_at INTEGER', 'kind TEXT']) addCol('work_orders', d);
     this.clock = () => Date.now();   // tests may replace this to pretend it is another time
   }
@@ -469,7 +481,7 @@ export class HotelCore {
   addLine(resId, c, code, amount, comment, user, descr, meta) {
     const k = c.codes.find(x => x.code === code) || c.taxes.find(x => x.code === code), m = meta || {};
     // own = 1: posted or changed by the owner. The folio's "By" column stays blank for these (owner, Dec 4).
-    this.sql.exec('INSERT INTO lines(res,bdate,at,code,descr,comment,amount,user,par,rsn,appr,own) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)', resId, c.bdate, now(), code, descr || (k ? k.name : code), clip(comment, 200), amount, user, m.par || '', clip(m.rsn, 60), clip(m.appr, 60), this.curOwner ? 1 : 0);
+    this.sql.exec('INSERT INTO lines(res,bdate,at,code,descr,comment,amount,user,par,rsn,appr,own,repl) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)', resId, c.bdate, now(), code, descr || (k ? k.name : code), clip(comment, 200), amount, user, m.par || '', clip(m.rsn, 60), clip(m.appr, 60), this.curOwner ? 1 : 0, m.repl || null);
   }
   postCharge(r, c, code, amount, comment, user, meta) {   // a charge (or a negative adjustment) plus its taxes
     const k = c.codes.find(x => x.code === code); if (!k) throw err(400, 'Pick what to post.');
@@ -486,7 +498,7 @@ export class HotelCore {
       if (lines.some(l => String(l.comment || '').startsWith('EDIT #' + L.id + ':'))) throw err(400, 'This tax line was already edited. Edit the newer line instead.');
       const v = a.amount === '' || a.amount == null ? 0 : cents(a.amount); if (!(v >= 0) || v === L.amount) throw err(400, 'Type the new tax amount (0 takes the tax off).');
       this.addLine(r.id, c, L.code, -L.amount, 'EDIT #' + L.id + ': ' + why, me.username, L.descr, { par: L.par, rsn: why });
-      if (v > 0) this.addLine(r.id, c, L.code, v, 'Corrected (was line ' + L.id + ')', me.username, L.descr, { par: L.par, rsn: why });
+      if (v > 0) this.addLine(r.id, c, L.code, v, 'Corrected (was line ' + L.id + ')', me.username, L.descr, { par: L.par, rsn: why, repl: L.id });
       r.history = r.history || []; r.history.push({ at: now(), by: me.username, what: 'Tax line ' + L.id + ' (' + (L.descr || L.code) + ' ' + (L.amount / 100).toFixed(2) + ') ' + (v ? 'changed to ' + (v / 100).toFixed(2) : 'taken off') + ' · ' + why }); this.putRes(r); return;
     }
     const pk = L && !L.par && c.codes.find(x => x.code === L.code && PAY_TYPES.includes(x.type));
@@ -503,7 +515,7 @@ export class HotelCore {
       const sign = L.amount < 0 ? -1 : 1, same = v === Math.abs(L.amount) && pc === c && who === L.user && nk === pk && cm === String(L.comment || ''); if (same) throw err(400, 'Nothing to change: type a new amount, or pick another payment type, day or clerk.');
       const ndescr = nk === pk ? L.descr : L.amount > 0 && !['GR', 'PO'].includes(nk.code) ? nk.name + ' refund' : '';
       this.addLine(r.id, c, L.code, -L.amount, 'EDIT #' + L.id + ': ' + why, L.user, L.descr, { rsn: why, appr: me.username });   // taken off on today's date, on the clerk who posted it
-      if (v > 0) this.addLine(r.id, pc, nk.code, sign * v, clip((cm || 'Corrected (was line ' + L.id + ')') + ' [edited by ' + me.username + ']', 200), who, ndescr, { rsn: why });
+      if (v > 0) this.addLine(r.id, pc, nk.code, sign * v, clip((cm || 'Corrected (was line ' + L.id + ')') + ' [edited by ' + me.username + ']', 200), who, ndescr, { rsn: why, repl: L.id });
       r.history = r.history || []; r.history.push({ at: now(), by: me.username, what: 'Payment line ' + L.id + ' (' + (L.descr || pk.name || L.code) + ' ' + (Math.abs(L.amount) / 100).toFixed(2) + ') ' + (v ? 'now ' + (nk !== pk ? nk.name + ' ' : '') + (v / 100).toFixed(2) + (pc !== c ? ' on ' + pc.bdate : '') + (who !== L.user ? ' for ' + who : '') : 'taken off') + ' · ' + why }); this.putRes(r); return;
     }
     const k = L && c.codes.find(x => x.code === L.code); if (!L || !k || PAY_TYPES.includes(k.type) || k.type === 'ADMIN' || L.par) throw err(400, 'Only a charge, tax or payment line can be edited.');
@@ -516,7 +528,7 @@ export class HotelCore {
     // reverse the line and its taxes, then post it again (new amount, with or without taxes): the newest line is the one to edit next time
     this.addLine(r.id, c, L.code, -L.amount, tag, me.username, L.descr, { rsn: why });
     for (const t of taxes) this.addLine(r.id, c, t.code, -t.amount, '', me.username, t.descr, { par: L.code });
-    if (amt > 0) { this.addLine(r.id, c, L.code, amt, (L.comment ? L.comment.replace(/^EDIT #\d+: .*$/, '') : '') || 'Corrected (was line ' + L.id + ')', me.username, L.descr, { rsn: why });
+    if (amt > 0) { this.addLine(r.id, c, L.code, amt, (L.comment ? L.comment.replace(/^EDIT #\d+: .*$/, '') : '') || 'Corrected (was line ' + L.id + ')', me.username, L.descr, { rsn: why, repl: L.id });
       if (keepTax) for (const tc of k.tax || []) { const t = c.taxes.find(x => x.code === tc); if (!t || RW.taxExempt(this, c, r, t)) continue; const v = Math.round(amt * t.pct / 100); if (v) this.addLine(r.id, c, t.code, v, '', me.username, '', { par: L.code }); } }
     r.history = r.history || []; r.history.push({ at: now(), by: me.username, what: 'Line ' + L.id + ' (' + (L.descr || L.code) + ' ' + (L.amount / 100).toFixed(2) + ') edited: ' + (amt !== L.amount ? 'now ' + (amt / 100).toFixed(2) : 'same amount') + (keepTax ? '' : ', no tax') + ' · ' + why });
     this.putRes(r);

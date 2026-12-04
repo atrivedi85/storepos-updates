@@ -242,7 +242,14 @@ async function aiCommit(mode) {
 async function aiIdView(id, name) {
   const f = await api('/pcfile?id=' + id + '&kind=aiid');
   $('#modal').insertAdjacentHTML('beforeend', `<div class="mback" id="aiIdBox"><div class="mbox aibox"><div class="mtitle thin">ID on file${name ? ' · ' + esc(name) : ''}</div><div class="xbody"><img class="aiidimg" src="${f.dataUrl}" alt="The guest's ID photo"><p class="hint">Looking at this picture is written down on the reservation (who and when). ${hkSeeOn() ? 'It is shown to you because the hotel allows it while the guest is in the house.' : 'Only the front desk, night auditor, manager and owner can see it.'}</p>
-    <div class="mfoot">${S.me.master || ['owner', 'manager'].includes(S.me.role) ? `<button type="button" class="btn red" data-aa="idDel" data-id="${id}">Delete this ID photo</button>` : ''}<button type="button" class="btn" data-aa="idClose">Close</button></div></div></div></div>`);
+    <div class="mfoot">${S.me.master || ['owner', 'manager'].includes(S.me.role) ? `<button type="button" class="btn red" data-aa="idDel" data-id="${id}">Delete this ID photo</button>` : ''}${S.me.master || ['owner', 'manager', 'desk', 'night'].includes(S.me.role) ? `<button type="button" class="btn blue" data-aa="idPrint" data-id="${id}">Print</button>` : ''}<button type="button" class="btn" data-aa="idClose">Close</button></div></div></div></div>`);
+}
+// Print the ID photo (owner, Dec 4): the hotel's letterhead, the guest and stay, and the picture; the print is written on the reservation
+async function aiIdPrint(id) {
+  const img = $('#aiIdBox .aiidimg'); if (!img) return; await op('idPrinted', { id: +id });
+  const r = (S.res || []).find(x => x.id === +id) || (ED && ED.r && ED.r.id === +id ? ED.r : null) || {};
+  const who = [r.first, r.last].filter(Boolean).join(' '), stay = r.arrive ? dshort(r.arrive) + ' to ' + dshort(r.depart) : '';
+  printHtml(`<div class="idprint">${letterHead()}<h2>Guest ID on file</h2><p>${who ? '<b>' + esc(who) + '</b>' : ''}${r.conf ? ' · Account ' + esc(r.conf) : ''}${r.room ? ' · Room ' + esc(r.room) : ''}${stay ? ' · ' + esc(stay) : ''}</p><img src="${img.src}" alt="Guest ID"><p class="small">Printed ${esc(new Date().toLocaleString())} by ${esc(S.me.name || S.me.username || '')}. Keep this page safe and shred it when it is no longer needed.</p></div>`);
 }
 document.addEventListener('change', e => {
   const t = e.target; if (!t || !t.closest || !t.closest('#aiBox')) return;
@@ -264,6 +271,7 @@ document.addEventListener('click', e => {
   if (a === 'read') return run(aiRead);
   if (a === 'commit') return run(() => aiCommit(el.dataset.mode));
   if (a === 'idView') return run(() => aiIdView(el.dataset.id, el.dataset.name));
+  if (a === 'idPrint') return run(() => aiIdPrint(el.dataset.id));
   if (a === 'idClose') { const b = $('#aiIdBox'); if (b) b.remove(); return; }
   if (a === 'idDel') return run(async () => { if (!confirm('Delete this ID photo for good?')) return; await op('pcClear', { id: +el.dataset.id, kind: 'aiid' }); const b = $('#aiIdBox'); if (b) b.remove(); toast('ID photo deleted.'); if (ED && ED.r.id === +el.dataset.id) { ED.r.aiId = false; idpPaint(); } S = null; await refresh(); });
   if (a === 'idpRemove') return run(async () => { if (!confirm('Remove this ID photo for good?')) return; await op('pcClear', { id: +el.dataset.id, kind: 'aiid' }); if (ED && ED.r.id === +el.dataset.id) ED.r.aiId = false; const row = S.res.find(x => x.id === +el.dataset.id); if (row) row.aiId = false; toast('ID photo removed.'); idpPaint(); });

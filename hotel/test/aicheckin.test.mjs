@@ -267,6 +267,8 @@ await t('ID photo on any reservation (op idPhotoSave): save, replace, every look
   await okOp('idPhotoSave', { id, image: IMG2 }, { cookie: night }); assert.equal((await get('/pcfile?id=' + id + '&kind=aiid', { cookie: gm })).dataUrl, IMG2, 'replaced'); assert.equal(core().one("SELECT COUNT(*) n FROM pcfiles WHERE res=? AND kind='aiid'", id).n, 1);
   assert.ok(core().getRes(id).history.some(h => h.what === 'ID photo replaced by Nan Night'));
   for (const [who, c] of [['hk', hk], ['hks', hks]]) assert.equal((await op('idPhotoSave', { id, image: IMG }, { cookie: c })).status, 403, who + ' cannot add one');
+  await okOp('idPrinted', { id }, { cookie: desk }); assert.ok(core().getRes(id).history.some(h => h.what === 'Printed the ID photo'), 'the print is written down');
+  for (const c of [hk, hks]) assert.equal((await op('idPrinted', { id }, { cookie: c })).status, 403, 'housekeeping cannot print');
   assert.equal((await op('pcClear', { id, kind: 'aiid' }, { cookie: desk })).status, 403, 'the desk cannot remove'); assert.equal((await op('pcClear', { id, kind: 'aiid' }, { cookie: night })).status, 403); assert.equal(has(id), true);
   for (const bad of ['', 'nonsense', 'data:image/jpeg;base64,AAAA', 'data:image/png;base64,iVBORw0KGgo=', jpg(900 * 1024)]) { const r = await op('idPhotoSave', { id, image: bad }, { cookie: desk }); assert.ok([400, 413].includes(r.status), 'bad picture refused: ' + r.status); }
   assert.equal((await op('idPhotoSave', { id, image: 'data:image/png;base64,' + Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47]), Buffer.alloc(50)]).toString('base64') }, { cookie: desk })).status, 400, 'PNG is not accepted (JPEG only, like AI Check-in)');
