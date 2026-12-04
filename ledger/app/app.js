@@ -976,7 +976,7 @@
       <div class="notice" data-loan="count">${countLine}</div>
       ${c.enter === 0 && c.done === 0 ? `<div class="notice" style="${red}"><b>None of these payments are in this company's bank accounts.</b> Check that you are in the right company, or import the bank statement first.</div>` : ''}
       ${plan.escrow ? `<div class="notice" style="${red}">This list has escrow amounts. Entering those is not built yet, so those payments are left out.</div>` : ''}
-      ${!U.done && chosen && plan.check ? `<div class="notice" data-loan="check" style="${plan.check.match ? green : red}">${loanCheckText(plan.check, false)}</div>` : ''}
+      ${!U.done && chosen && plan.check ? `<div class="notice" data-loan="check" style="${plan.check.match ? green : red}">${loanCheckText(plan.check, !plan.todo)}</div>` : ''}
       <div class="table-wrap" style="max-height:340px;overflow:auto;margin-top:10px;border:1px solid var(--line);border-radius:6px"><table><thead><tr><th>Date</th><th class="num">Payment</th><th class="num">Interest</th><th class="num">Paid down</th><th class="num">Balance after</th><th>In your bank account</th><th>What happens</th></tr></thead><tbody>
         ${plan.rows.slice(0, 200).map(r => `<tr${r.state === 'enter' ? '' : ' style="opacity:.7"'}><td class="num small">${usDate(r.date)}</td><td class="num">${money(r.paid)}</td><td class="num">${money(r.interest)}</td><td class="num">${money(r.principal)}</td><td class="num">${r.balance == null ? '' : money(r.balance)}</td><td class="small">${bankText(r)}</td><td class="small">${doText(r)}</td></tr>`).join('')}
       </tbody></table></div>

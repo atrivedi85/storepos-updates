@@ -105,7 +105,7 @@ await card().locator('[data-act=loanEnter]').click(); await page.waitForTimeout(
 await load(csv('Loan.csv', HEAD + F1)); t = await txt(); const LID2 = await loanId();
 ok(await card().locator('[data-change=loanTarget]').inputValue() === LID2 && /The file's balance agrees with Sample Home Loan, so it was picked\. Check that it is the right loan\./.test(t), 'the same file again: the loan is picked because its balance agrees');
 ok(/0 will be entered · 3 already entered/.test(t) && /Nothing new to enter/.test(await card().locator('[data-act=loanEnter]').innerText()) && await card().locator('[data-act=loanEnter]').isDisabled(), 'everything is "Already entered"; nothing is offered');
-ok(/After this the loan will show \$97,893\.69/.test(t), 'and the check still agrees');
+ok(/✓ The loan shows \$97,893\.69 owed after the 03\/05\/2025 payment, the same as the bank's list/.test(t) && !/After this/.test(t), 'and the check agrees, worded for a loan that is already in ("The loan shows", not "After this")');
 await card().locator('[data-act=csvLoanClose]').click(); await page.waitForTimeout(200);
 ok(await S(() => window.ledgerDeskApp.S.txns.filter(t => t.source === 'loan').length) === 3, 'still exactly 3 interest lines');
 // 6. next month's file: overlap plus one new payment (its bank line arrived)
