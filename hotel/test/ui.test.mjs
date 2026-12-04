@@ -1002,5 +1002,12 @@ await step('the 20-second check leaves the screen alone when nothing changed; it
   if (await same()) throw new Error("another computer's booking did not draw the screen again"); if (!await p.evaluate(c => S.res.some(r => String(r.conf) === c), conf)) throw new Error('the new booking did not arrive');
   if (await at() !== before) throw new Error('the chart lost its place after a real change: ' + before + ' -> ' + await at());
   p.off('request', count); await p.evaluate(c => op('cancel', { id: S.res.find(r => String(r.conf) === c).id, reason: '' }).then(refresh), conf); });
+await step('after a release the open screen moves to the new version by itself: at once when nothing is open, after the window is closed when one is', async () => {
+  await p.setViewportSize({ width: 1400, height: 900 }); await go(p, '[data-nav=home]');
+  await p.route(u => u.searchParams.has('_vc'), async r => { const res = await r.fetch(); const t = (await res.text()).replace(/\?v=[\w.-]+/g, '?v=TESTNEW'); await r.fulfill({ response: res, body: t }); });
+  await go(p, '[data-act=newRes]'); await p.waitForSelector('#r_nights'); await p.evaluate(() => verCheck(true)); await p.waitForSelector('#verBar');
+  if (p.url().includes('_v=TESTNEW')) throw new Error('reloaded while a window was open');
+  await p.click('[data-act=closeModal]'); await p.evaluate(() => { document.activeElement && document.activeElement.blur(); verCheck(true); }); await p.waitForURL(/_v=TESTNEW/); await p.waitForSelector('.tiles');
+  await p.unroute(u => u.searchParams.has('_vc')); });
 await p.setViewportSize({ width: 390, height: 800 }); await go(p, '[data-nav=tape]'); await p.screenshot({ path: 'phone.png' });
 console.log(errs.length ? 'CONSOLE ERRORS:\n' + errs.join('\n') : 'no console errors'); await b.close();

@@ -2007,6 +2007,23 @@ async function autoRefresh() {
   } catch (e) { if (e.status === 401 || e.status === 403) { S = null; showLogin(e.status === 403 ? e.message : ''); } }
 }
 setInterval(autoRefresh, 20000);
+// After each release every open screen moves to the new version by itself (owner, Dec 4: people stayed on the old screens).
+// Every 2 minutes, and when the tab comes back, the page asks the server for index.html and compares its ?v= tag with the one
+// this page loaded. A newer one: the page reloads at once when nothing is open; while a window is open or a Setup page holds
+// typed work, a bar says so and the reload happens as soon as it is closed (at the latest after 30 minutes). The sign-in stays.
+const MY_V = ((document.querySelector('script[src*="app.js?v="]') || {}).src || '').replace(/.*[?&]v=([\w.-]+).*/, '$1');
+let newV = '', newVAt = 0, lastVCheck = 0;
+const verReload = () => { const u = new URL(location.href); u.searchParams.set('_v', newV); location.replace(u.toString()); };
+async function verCheck(force) {
+  if (!MY_V || (!force && Date.now() - lastVCheck < 120000)) return; lastVCheck = Date.now();
+  if (!newV) { try { const t = await (await fetch(location.pathname + '?_vc=' + Date.now(), { cache: 'no-store' })).text(), m = t.match(/app\.js\?v=([\w.-]+)/); if (m && m[1] !== MY_V) { newV = m[1]; newVAt = Date.now(); } } catch (e) { return; } }
+  if (!newV) return;
+  const busy = !!$('#modal').innerHTML || holdsWork() || !!(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName));
+  if (!busy || Date.now() - newVAt > 30 * 60000) return verReload();
+  if (!$('#verBar')) document.body.insertAdjacentHTML('beforeend', '<div id="verBar" role="status">Hotel Desk was updated. The screen switches to the new version as soon as you save and close this window.</div>');
+}
+setInterval(() => { verCheck(false); if (newV) verCheck(true); }, 20000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') verCheck(true); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') autoRefresh(); });   // back on this tab: catch up now instead of up to 20 seconds later
 // Start when every script (aicheckin.js, assistant.js, phone.js ...) has loaded: the first screen uses their helpers.
 document.addEventListener('DOMContentLoaded', () => refresh().catch(e => { if (e.status === 401 && typeof phClearSession === 'function') phClearSession(); showLogin(e.status === 403 ? e.message : ''); }));

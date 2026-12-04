@@ -93,6 +93,12 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 
 ## Log (newest first)
 
+### 2026-12-04 (Claude) Hotel Desk: open screens switch to a new release by themselves — RELEASED (?v=20261204b)
+- **Why (owner):** after a release some desks stayed on the old screens. He asked for everyone to be logged out on every update; done as an automatic page reload instead (same result, the sign-in stays, nobody types the password again). Told the owner.
+- **What (end of hotel/app/app.js, `verCheck`):** every 2 minutes and when the tab comes back, fetch the page's own index.html (`?_vc=`, no-store) and compare its `app.js?v=` tag with the loaded one (`MY_V`). Newer: reload at once (`_v=<tag>` added to the URL) when no window is open and nothing is being typed; otherwise a red bar ("Hotel Desk was updated ...") and the reload as soon as the window is closed, at the latest after 30 minutes. So bumping the `?v=` tag in index.html is what makes desks move.
+- **Note:** desks still on a version older than 20261204b do not have this code: they need one manual refresh (F5, or close and reopen the app).
+- **Tests:** UI 99 steps (new: release while a window is open -> bar, close -> reload).
+
 ### 2026-12-04 (Claude) Hotel Desk: cash and change, Transaction Detail payment page, CHECK OUT on Departures, Cancel next to Save — RELEASED (?v=20261204a), owner approved the pictures
 - **Why (owner, with photos of the desk system he likes):** Cancel next to Save and both in the middle; "Cash deposit" should read "Cash"; know how much cash was handed over and the change to give back (rent 60, pays 100 -> 40 back); payment screen and Departures list "should look like this".
 - **What (hotel/app/app.js, style.css):**

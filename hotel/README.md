@@ -540,6 +540,9 @@ Tests: `hotel/test/reports.test.mjs` (35 checks on seeded numbers, the role rule
 ## Cash, change and the payment page (Dec 4, 2026)
 - Guarantee "Cash deposit" is stored as before but shown as "Cash" (`gtdTxt`). Cash at check-in: `cashBox` / `cashCalc` / `changeBox`; only the amount due is posted (`CA`), the rest is change. Post Payment = `payPage` (Transaction Detail). Departures CHECK OUT = `quickOut`.
 
+## New release reaches every open screen
+- Bump the `?v=` tag in index.html on every release: `verCheck()` (end of app.js) sees the new tag within 2 minutes and reloads the page (right away when nothing is open, after the open window is closed otherwise, at most 30 minutes).
+
 ## Rules worth knowing
 
 - Money is kept in cents. Each tax is `round(amount × percent)`, per line.

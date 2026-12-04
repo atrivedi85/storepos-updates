@@ -1044,3 +1044,4 @@ label.fixme{color:#b3261e}
 #modal #txPage .savebar.txbar{position:static;border-top:none;margin-top:16px !important;padding:0}
 #txPage .txmeta{border-top:1px dashed #999;padding-top:10px;margin-top:10px}
 table.lst td.lst-btn{width:1%;white-space:nowrap}table.lst td.lst-btn .btn{min-width:110px}
+#verBar{position:fixed;left:50%;top:8px;transform:translateX(-50%);z-index:9999;background:#b3261e;color:#fff;padding:8px 16px;border-radius:6px;font-weight:600;box-shadow:0 2px 8px rgba(0,0,0,.25)}
