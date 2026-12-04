@@ -93,6 +93,17 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 
 ## Log (newest first)
 
+### 2026-12-04 (Claude) Hotel Desk: cash and change, Transaction Detail payment page, CHECK OUT on Departures, Cancel next to Save — RELEASED (?v=20261204a), owner approved the pictures
+- **Why (owner, with photos of the desk system he likes):** Cancel next to Save and both in the middle; "Cash deposit" should read "Cash"; know how much cash was handed over and the change to give back (rent 60, pays 100 -> 40 back); payment screen and Departures list "should look like this".
+- **What (hotel/app/app.js, style.css):**
+  - Reservation window: SAVE CHANGES + CANCEL centered (`.savebar`); last wizard step: CHECK IN NOW / BOOK RESERVATION + CANCEL centered (`.wzbar`).
+  - Guarantee "Cash deposit" is still the stored value (server checks, old stays) but shows as "Cash" (`GTD`, `gtdTxt`), also in the Arrivals/Guarantee report columns.
+  - Walk-in / new reservation with Cash (Pays with = Cash or guarantee Cash): `cashBox()` shows the amount due (stay estimate with tax), Cash received, Change to give back / Still owed. On save the amount kept (received minus change, at most the amount due) is posted as a `CA` payment with the comment "Cash received X, change Y", then a big "Give the guest change" box (`changeBox`, one button "Change given"). If posting fails the stay is still saved and a box says to post it on the folio.
+  - Post Payment is its own page "Transaction Detail" (`payPage`, `payPageRows`): Payment Method, Comments, Amount (balance), Card last 4 (card types only), Cash Tendered + Change Due (Cash only), CANCEL / SAVE centered, Overview with Post Date, Shift, User ID. Same field ids as the old small form, so `postSave` is shared. Charges and adjustments keep the small form.
+  - Departures: columns like the owner's photo (Guest Name, City, Postal Code, Room #, Type, Condition, Rate Plan, Company, Group, Balance) and a CHECK OUT button per in-house row (`quickOut`): money owed opens the folio (owner/manager may check out anyway).
+- **Tests:** API 391; UI 98 steps (new: cash walk-in + change box + folio Cash payment + Save/Cancel bar; Departures CHECK OUT). Pictures were in /tmp only (made-up data).
+- **Not done:** opening a physical cash drawer (a browser cannot; needs a helper program on the desk PC and the drawer's connection — asked the owner what drawer he has). The UI step "the 20-second check leaves the screen alone" fails now and then on timing (about half the runs on Dec 4); traced twice, no redraw from the new code; not fixed yet.
+
 ### 2026-12-04 (Claude) Ledger Desk: lines named only with the bank's wording take their real name from the memo — RELEASED
 - **Why:** the owner was shown a picture of his Transactions screen where every line was named "On-Us Check" and the payee was only in the small memo text, and said yes to using the memo text as the name.
 - **What** (`C.isBankWording`, `C.realPayee` in `ledger/app/core.js`; `nameFromMemo` and `migr4` in `ledger/app/app.js`): when a line's name is only banking words and its memo starts with that same wording followed by a real name, the line takes the rest of the memo as its name. The bank's own name stays in `origPayee`, the memo is untouched, and duplicate checks still go by `origPayee`.

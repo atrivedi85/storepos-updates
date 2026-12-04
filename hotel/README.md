@@ -537,6 +537,9 @@ Tests: `hotel/test/reports.test.mjs` (35 checks on seeded numbers, the role rule
 ## Boxes to fix (red mark)
 - `fixBox([[selector, message], ...], '#errBox', 'text')` (app.js) marks boxes red with a message under each, scrolls to the first and focuses it; changing the box removes the mark. Use it for any check that stops a save. Error text that appears in a window (`.err` inside `#modal`) is scrolled into view by itself.
 
+## Cash, change and the payment page (Dec 4, 2026)
+- Guarantee "Cash deposit" is stored as before but shown as "Cash" (`gtdTxt`). Cash at check-in: `cashBox` / `cashCalc` / `changeBox`; only the amount due is posted (`CA`), the rest is change. Post Payment = `payPage` (Transaction Detail). Departures CHECK OUT = `quickOut`.
+
 ## Rules worth knowing
 
 - Money is kept in cents. Each tax is `round(amount × percent)`, per line.
