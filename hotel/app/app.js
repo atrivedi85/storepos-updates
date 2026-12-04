@@ -162,11 +162,18 @@ function mMailBox() {
 }
 
 /* ---------- the frame ---------- */
+/* ---------- Switched-off features (hidden unless the hotel has data) ----------
+   No hotel uses Groups or Packages today, so the screens do not offer them: not in the menus, the Home tiles, the quick-link editor,
+   the Setup home, the Reports list or the two report tables. The code and the server still work. A hotel that already has a group or a
+   package sees everything again by itself. To switch a feature back on for everybody, make its check return true (one line each).
+   The crib / rollaway fee and "keep a late-arrival booking" settings are handled the same way in rules.js (RU_RETIRED). */
+const usesGroups = () => !!(S && (S.groups || []).length);                         // any group, past or cancelled too (its history must stay reachable)
+const usesPackages = () => !!(S && ((S.config || {}).packages || []).length);
 const NAV = [['home', 'Home'], ['tape', 'Tape Chart'], ['arrivals', 'Arrivals'], ['inhouse', 'In House'], ['departures', 'Departures'], ['groups', 'Groups'], ['companies', 'Companies'], ['hk', 'Housekeeping'], ['reports', 'Reports'], ['setup', 'Setup']];
 function render() {
   if (!S || drawing) return;
   const hk = isHkRole(); if (hk && view.name !== 'wo') view.name = 'hk';
-  const nav = NAV.filter(n => hk ? n[0] === 'hk' : n[0] !== 'setup' || boss());
+  const nav = NAV.filter(n => hk ? n[0] === 'hk' : (n[0] !== 'setup' || boss()) && (n[0] !== 'groups' || usesGroups()));
   if (!boss() && view.name === 'setup') view.name = 'home';
   if (view.name === 'members' && !rwOn()) view.name = 'home';
   const keep = $('main') ? $('main').scrollTop : 0, keepX = $('main') ? $('main').scrollLeft : 0, focusId = document.activeElement && document.activeElement.id;
@@ -189,10 +196,10 @@ function paint(hk, nav) {
   const it = (label, attr) => `<a href="#" ${attr}>${label}</a>`, N = (v, label) => it(label, `data-nav="${v}"`), A = (a, label, x) => it(label, `data-act="${a}" ${x || ''}`);
   const menu = (name, items, cls) => `<div class="menu ${cls || ''}"><button type="button">${name}</button><div class="drop">${items.filter(Boolean).join('')}</div></div>`;
   const menus = hk ? '<button type="button" class="on" data-nav="hk">Housekeeping</button>' : `<button type="button" data-nav="home" class="${view.name === 'home' ? 'on' : ''}">Home</button>` +
-    menu('Find', [A('findOpen', 'Reservation'), A('findOpen', 'Guest Profile'), N('companies', 'Company Profile'), N('companies', 'Direct Bill Account'), N('groups', 'Group Master')]) +
+    menu('Find', [A('findOpen', 'Reservation'), A('findOpen', 'Guest Profile'), N('companies', 'Company Profile'), N('companies', 'Direct Bill Account'), usesGroups() && N('groups', 'Group Master')]) +
     menu('View', [N('inhouse', 'In House'), N('arrivals', 'Arrivals'), N('departures', 'Departures'), N('departures', "Today's Checked Out Guests"), N('stats', 'Quick Statistics'), A('repGo', 'Future Availability', 'data-rep="future"'), N('companies', 'Company Profiles'), A('repGo', 'Night Audit', 'data-rep="stats"'), canAudit() && it('Night Audit History', 'data-ah="open"')]) +
-    menu('Create', [A('newRes', 'Reservation'), A('walkIn', 'Walk-In'), aiOn() && it('AI Check-in (photo of ID)', 'data-aa="open"'), A('coNew', 'Company Profile'), A('coNew', 'Direct Bill Account'), A('grpNew', 'Group Master')]) +
-    menu('Manage', [A('shift', 'Cashier Shift' + (S.shift ? ' (open)' : '')), A('repGo', 'No Show Reservations', 'data-rep="noshow"'), N('hk', 'Housekeeping Center'), N('wo', 'Work Orders'), N('lf', 'Lost and Found'), A('blockNew', 'Room Blocking'), dnrOn() && N('dnr', 'Do Not Rent List'), rwOn() && N('members', 'Rewards Members'), boss() && A('setupGo', 'Packages', 'data-tab="packages"'), boss() && N('setup', 'Hotel Configuration'), boss() && A('setupGo', 'Manage Rates', 'data-tab="rates"'), boss() && A('setupGo', 'Logins', 'data-tab="users"'), boss() && it('Channels', 'data-ca="chGo" data-tab="ari"'), boss() && it('Booking Requests', 'data-ca="chGo" data-tab="req"'), N('tape', 'Tape Chart')]) +
+    menu('Create', [A('newRes', 'Reservation'), A('walkIn', 'Walk-In'), aiOn() && it('AI Check-in (photo of ID)', 'data-aa="open"'), A('coNew', 'Company Profile'), A('coNew', 'Direct Bill Account'), usesGroups() && A('grpNew', 'Group Master')]) +
+    menu('Manage', [A('shift', 'Cashier Shift' + (S.shift ? ' (open)' : '')), A('repGo', 'No Show Reservations', 'data-rep="noshow"'), N('hk', 'Housekeeping Center'), N('wo', 'Work Orders'), N('lf', 'Lost and Found'), A('blockNew', 'Room Blocking'), dnrOn() && N('dnr', 'Do Not Rent List'), rwOn() && N('members', 'Rewards Members'), boss() && usesPackages() && A('setupGo', 'Packages', 'data-tab="packages"'), boss() && N('setup', 'Hotel Configuration'), boss() && A('setupGo', 'Manage Rates', 'data-tab="rates"'), boss() && A('setupGo', 'Logins', 'data-tab="users"'), boss() && it('Channels', 'data-ca="chGo" data-tab="ari"'), boss() && it('Booking Requests', 'data-ca="chGo" data-tab="req"'), N('tape', 'Tape Chart')]) +
     menu('Run', [typeof asOn === 'function' && asOn() && it('💬 Ask Hotel Desk', 'data-as="open"'), N('reports', 'Reports'), canAudit() && A('nightAudit', 'Night Audit'), canAudit() && it('Night Audit History', 'data-ah="open"')]);
   $('#app').innerHTML = `<header class="${hk ? 'hkbar' : ''}"><div class="brand"><img src="icon.png" alt="">${esc(S.config.name)}</div><nav class="menus">${menus}</nav>
     <div class="hright">${S.me.master ? '<button class="btn sm amber" data-act="mClose">◀ All hotels</button>' : ''}${typeof nfBell === 'function' ? nfBell() : ''}${hk ? '' : '<span class="rj"><input id="roomJump" placeholder="Room #" autocomplete="off" aria-label="Room number"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg></span><input class="find" id="find" placeholder="Find guest or conf. #">'}
@@ -215,7 +222,8 @@ const TILES = {
 };
 const QL_DEFAULT = ['shift', 'arrivals', 'inhouse', 'departures', 'stats', 'tape', 'hk', 'newres', 'walkin', 'find', 'blocking', 'groups', 'companies', 'reports'];
 const qlSaved = () => (S.config.quickLinks && S.config.quickLinks.length ? S.config.quickLinks : QL_DEFAULT).filter(k => TILES[k]);
-const quickKeys = () => qlSaved().filter(k => (TILES[k][3] !== 'boss' || boss()) && (k !== 'dnr' || dnrOn()));   // tiles a role cannot use (or a switched-off feature) are hidden
+const tileOff = k => (k === 'groups' && !usesGroups()) || (k === 'packages' && !usesPackages());   // a switched-off feature's tile
+const quickKeys = () => qlSaved().filter(k => (TILES[k][3] !== 'boss' || boss()) && (k !== 'dnr' || dnrOn()) && !tileOff(k));   // tiles a role cannot use (or a switched-off feature) are hidden
 const tileName = k => TILES[k][2].replace(/<br>/g, ' ');
 function vHome() {
   const s = S.stats, d = B(), hr = new Date().getHours(), hello = hr < 12 ? 'Good Morning' : hr < 18 ? 'Good Afternoon' : 'Good Evening';
@@ -248,7 +256,7 @@ function vStats() {
   <div><h2>Housekeeping</h2><div class="wrap"><table><tr><th>Housekeeping</th><th class="num">Occupied</th><th class="num">Vacant</th></tr>${row('Dirty:', occOf('D'), vacOf('D'))}${row('Clean:', occOf('C'), vacOf('C'))}${row('Ready:', occOf('R'), vacOf('R'))}</table></div>
     <h2>Today's Activity</h2><div class="wrap"><table><tr><th></th><th class="num">Count</th></tr>${row('New Reservations:', madeToday)}${row('Cancellations:', cxlToday)}${row('Checked In Today:', s.checkedIn)}</table></div>
     <h2>Statistics</h2><div class="wrap"><table><tr><th></th><th class="num">Today</th></tr>${row('Occupancy % with OOO:', s.occAll + '%')}${row('Occupancy % w/o OOO:', s.occ + '%')}${row('ADR:', money(s.adr))}${row('Rev PAR:', money(s.revpar))}</table></div></div></div>
-  <div class="acts" style="margin-top:14px"><button class="btn sm" data-act="findOpen">Find Guest</button><button class="btn sm" data-act="newRes">Create Reservation</button><button class="btn sm" data-act="walkIn">Walk-In</button><button class="btn sm" data-nav="groups">Find Group Master</button></div>`;
+  <div class="acts" style="margin-top:14px"><button class="btn sm" data-act="findOpen">Find Guest</button><button class="btn sm" data-act="newRes">Create Reservation</button><button class="btn sm" data-act="walkIn">Walk-In</button>${usesGroups() ? '<button class="btn sm" data-nav="groups">Find Group Master</button>' : ''}</div>`;
 }
 
 /* ---------- Tape chart ---------- */
@@ -762,11 +770,11 @@ const REPORT_CATS = [
   ['Front Desk Reports', [['Cancellation List', 'cancel'], ['No Show Report', 'noshow']]],
   ['Housekeeping Reports', [['Housekeeping Check-off List', 'hkcheck'], ['Maintenance Report', 'maintenance']]],
   ['Reservation Reports', [['Reservation Activity Report', 'activity'], ['10 Day Availability', 'future'], ['No Show Report', 'noshow']]],
-  ['Group Reports', [['Group Pickup Summary', 'grouppickup']]],
+  ['Group Reports', [['Group Pickup Summary', 'grouppickup']]],   // hidden by repCats() unless the hotel has a group
   ['Accounts Receivable Reports', [['Accounts Receivable Aging Report', 'araging']]]];
 const NEWREP = id => ((S && S.reportCat) || []).find(x => x.id === id);   // the reports added in Nov 2026 come from the server (hotel-reports.js) so the list and the numbers cannot drift apart
 const repCats = () => {
-  const base = REPORT_CATS.map(c => c[0] === 'Front Desk Reports' && rwOn() ? [c[0], c[1].concat([['Rewards Program Members', 'rwmembers'], ['Rewards Program Statistics', 'rwstats']])] : [c[0], c[1].slice()]);
+  const base = REPORT_CATS.filter(c => c[0] !== 'Group Reports' || usesGroups()).map(c => c[0] === 'Front Desk Reports' && rwOn() ? [c[0], c[1].concat([['Rewards Program Members', 'rwmembers'], ['Rewards Program Statistics', 'rwstats']])] : [c[0], c[1].slice()]);
   const add = (cat, name, id) => { let x = base.find(b => b[0] === cat); if (!x) { x = [cat, []]; base.push(x); } x[1].push([name, id]); };
   for (const e of (S.reportCat || [])) { add(e.cat, e.name, e.id); if (e.top) add('TOP 10 LIST', e.name, e.id); }
   return base;
@@ -929,7 +937,7 @@ async function buildReport() {
     const l = S.res.filter(r => r.status === 'inhouse' && (!opt.type || r.type === opt.type)).sort(opt.sort === 'room' ? sortRoom : opt.sort === 'account' ? (a, b) => String(a.conf).localeCompare(String(b.conf), 'en', { numeric: true }) : byName);
     const guest = r => { const g = r.groupId && (S.groups || []).find(x => x.id === +r.groupId); return `<b>${esc(gname(r))}</b>` + [r.company, g && g.name, r.vehicle].filter(Boolean).map(x => `<div class="sub">${esc(x)}</div>`).join(''); };
     const rwc = rwOn(), ins = (a, v) => { if (rwc) a.splice(4, 0, v); return a; };
-    h = T(ins(['Room', 'Account', 'VIP', 'Guest Name', 'Notes', 'Arrive', 'Depart', 'Adults/ Children', 'Room Type', 'Package', '#Rate', 'GTD', 'Source', '#Balance'], 'Rewards'), l.map(r => ins([esc(r.room), esc(r.conf), r.vip ? 'VIP' : '', guest(r), `<div class="note">${esc(r.notes)}</div>`, dshort(r.arrive), dshort(r.depart), (r.adults || 0) + '/' + (r.children || 0), esc(r.type), esc(r.pkg), money(rateOf(r)), gtd(r.guarantee), esc(r.source), money(S.bal[r.id] || 0)], esc(rwTierOf(r)))), 'inh')
+    h = T(ins(['Room', 'Account', 'VIP', 'Guest Name', 'Notes', 'Arrive', 'Depart', 'Adults/ Children', 'Room Type', ...(usesPackages() ? ['Package'] : []), '#Rate', 'GTD', 'Source', '#Balance'], 'Rewards'), l.map(r => ins([esc(r.room), esc(r.conf), r.vip ? 'VIP' : '', guest(r), `<div class="note">${esc(r.notes)}</div>`, dshort(r.arrive), dshort(r.depart), (r.adults || 0) + '/' + (r.children || 0), esc(r.type), ...(usesPackages() ? [esc(r.pkg)] : []), money(rateOf(r)), gtd(r.guarantee), esc(r.source), money(S.bal[r.id] || 0)], esc(rwTierOf(r)))), 'inh')
       + `<div class="sh-total">Total Guests: ${l.reduce((s, r) => s + (r.adults || 0) + (r.children || 0), 0)} &nbsp; &nbsp;Total Rooms: ${l.length}</div>`;
   }
   else if (view.rep === 'vacant') {
@@ -982,7 +990,7 @@ async function buildReport() {
   }
   else if (view.rep === 'activity') {
     const R = await api2('activity', `&sort=${encodeURIComponent(opt.sort || 'arrive')}&type=${encodeURIComponent(opt.type || '')}&tz=${encodeURIComponent((Intl.DateTimeFormat().resolvedOptions() || {}).timeZone || '')}`);
-    h = T(['Account', 'Guest Name', 'Arrive', 'Depart', '#Nights', 'Status', '#Rate', 'Package', 'Type', 'Room', 'Source', 'Pay', 'Created', 'User'], R.rows.map(x => [esc(x.conf), esc(x.name), dshort(x.arrive), dshort(x.depart), x.nights, x.status, money(x.rate), esc(x.pkg), esc(x.type), esc(x.room), esc(x.source), x.pay, shortDate(x.created), esc(x.user)]), 'act')
+    h = T(['Account', 'Guest Name', 'Arrive', 'Depart', '#Nights', 'Status', '#Rate', ...(usesPackages() ? ['Package'] : []), 'Type', 'Room', 'Source', 'Pay', 'Created', 'User'], R.rows.map(x => [esc(x.conf), esc(x.name), dshort(x.arrive), dshort(x.depart), x.nights, x.status, money(x.rate), ...(usesPackages() ? [esc(x.pkg)] : []), esc(x.type), esc(x.room), esc(x.source), x.pay, shortDate(x.created), esc(x.user)]), 'act')
       + `<div class="sh-total">Total Reservations: ${R.count}</div><div class="sh-total">Total Room Nights: ${R.roomNights}</div>`;
   }
   else {
@@ -1136,6 +1144,7 @@ function licDob(v) {   // DBB: MMDDCCYY on US licenses, CCYYMMDD on Canadian one
 }
 
 /* ---------- Setup (managers) ---------- */
+const setupKeys = l => l.filter(k => k !== 'packages' || usesPackages());   // Packages is hidden from the Setup home unless the hotel has one
 const SETUP_GROUPS = [['Hotel Settings', ['property', 'policies', 'types', 'rooms', 'rates', 'packages', 'rewards', 'import']], ['Money', ['taxes', 'codes', 'card']], ['Housekeeping', ['hks', 'schedules', 'woreasons', 'ooo']], ['People', ['users', 'backup', 'ailearn']]];
 const SETUP_ONLINE = [['Rates and availability', 'ari'], ['Channels (Expedia, Booking.com, Agoda)', 'chan'], ['Calendar links', 'feeds'], ['Booking requests', 'req'], ['Online booking page', 'web']];
 const SETUP_NAMES = { property: 'Property', policies: 'Policies', types: 'Room Types and Rates', rooms: 'Rooms', rates: 'Rates by Date', packages: 'Packages', rewards: 'Rewards', taxes: 'Taxes', codes: 'Posting Codes', card: 'Card Terminal', hks: 'Housekeepers', schedules: 'Cleaning Schedules', woreasons: 'Work Order Reasons', ooo: 'Out of Order Rooms', users: 'Logins', import: 'Import Data', backup: 'Backup and Restore', ailearn: 'AI: what staff asked and how well IDs are read' };
@@ -1264,7 +1273,7 @@ function vSetup() {
   const c = S.config; let body = '';
   if (!view.setup) {   // the Setup home: links in columns
     const own = Object.fromEntries(SETUP_GROUPS.map(g => [g[0], g[1]])), names = RU_GROUP_ORDER.filter(g => g !== 'Online selling' && (own[g] || ruMeta().some(m => m.group === g)));
-    return `<h1>Hotel Configuration</h1><div class="setcols">${names.map(g => `<div class="card setcol"><h2>${esc(g)}</h2>${(own[g] || []).map(k => `<a href="#" data-act="setupTab" data-tab="${k}">${SETUP_NAMES[k]}</a>`).join('')}${ruHomeLinks(g)}</div>`).join('')}${boss() ? `<div class="card setcol"><h2>Online selling</h2>${ruHomeLinks('Online selling')}${SETUP_ONLINE.map(o => `<a href="#" data-ca="chGo" data-tab="${o[1]}" data-ico="online">${o[0]}</a>`).join('')}</div>` : ''}</div>`;
+    return `<h1>Hotel Configuration</h1><div class="setcols">${names.map(g => `<div class="card setcol"><h2>${esc(g)}</h2>${setupKeys(own[g] || []).map(k => `<a href="#" data-act="setupTab" data-tab="${k}">${SETUP_NAMES[k]}</a>`).join('')}${ruHomeLinks(g)}</div>`).join('')}${boss() ? `<div class="card setcol"><h2>Online selling</h2>${ruHomeLinks('Online selling')}${SETUP_ONLINE.map(o => `<a href="#" data-ca="chGo" data-tab="${o[1]}" data-ico="online">${o[0]}</a>`).join('')}</div>` : ''}</div>`;
   }
   if (view.setup === 'import' || view.setup === 'backup') return xSetup(view.setup);
   if (view.setup === 'card') return kSetupPage();
@@ -1499,7 +1508,7 @@ function optDraw() {
 /* ---------- Quick links on Home ---------- */
 let QL = null;
 function qlDraw() {
-  const avail = Object.keys(TILES).filter(k => !QL.includes(k)), full = QL.length >= 14, nm = k => esc(tileName(k)) + (TILES[k][3] === 'boss' ? ' <span class="hint">(managers only)</span>' : '');
+  const avail = Object.keys(TILES).filter(k => !QL.includes(k) && !tileOff(k)), full = QL.length >= 14, nm = k => esc(tileName(k)) + (TILES[k][3] === 'boss' ? ' <span class="hint">(managers only)</span>' : '');
   $('#modal').innerHTML = `<div class="mback"><div class="mbox"><div class="mtitle thin">Edit Quick Links</div><p class="hint" style="text-align:center">The tiles at the top of Home, in this order. Up to 14. A tile a person's login cannot use is hidden for that person.</p>
   <div class="qlcols"><div><h3>Shown (${QL.length} of 14)</h3><ul class="qllist" id="qlShown">${QL.map((k, i) => `<li><span>${nm(k)}</span><span class="qlb"><button type="button" class="btn sm" data-act="qlUp" data-i="${i}" ${i ? '' : 'disabled'} aria-label="Move up">▲</button><button type="button" class="btn sm" data-act="qlDown" data-i="${i}" ${i < QL.length - 1 ? '' : 'disabled'} aria-label="Move down">▼</button><button type="button" class="btn sm" data-act="qlRemove" data-i="${i}">Remove</button></span></li>`).join('')}</ul></div>
   <div><h3>Available</h3><ul class="qllist" id="qlAvail">${avail.map(k => `<li><span>${nm(k)}</span><span class="qlb"><button type="button" class="btn sm blue" data-act="qlAdd" data-k="${k}" ${full ? 'disabled' : ''}>Add</button></span></li>`).join('') || '<li class="hint">Everything is shown.</li>'}</ul></div></div>
@@ -1818,7 +1827,7 @@ document.addEventListener('click', async e => {
   if (a === 'grcDel') { GR.group.recur.splice(+el.dataset.i, 1); $('#grRecur').innerHTML = grRecur(); return; }
   if (a === 'optRun') return run(async () => { const date = $('#optDate').value || B(); view.optDate = date; const x = await op('optimize', { date }); OPT = { date, plan: x.plan }; optDraw(); });
   if (a === 'optApply') return run(async () => { const x = await op('optimize', { date: OPT.date, apply: true }); $('#modal').innerHTML = ''; OPT = null; await refresh(); toast(x.assigned + (x.assigned === 1 ? ' room' : ' rooms') + ' assigned.'); });
-  if (a === 'qlEdit') { QL = qlSaved().slice(); return qlDraw(); }
+  if (a === 'qlEdit') { QL = qlSaved().filter(k => !tileOff(k)); return qlDraw(); }
   if (a === 'qlUp' || a === 'qlDown') { const i = +el.dataset.i, j = a === 'qlUp' ? i - 1 : i + 1; if (j >= 0 && j < QL.length) [QL[i], QL[j]] = [QL[j], QL[i]]; return qlDraw(); }
   if (a === 'qlRemove') { QL.splice(+el.dataset.i, 1); return qlDraw(); }
   if (a === 'qlAdd') { if (QL.length < 14 && TILES[el.dataset.k]) QL.push(el.dataset.k); return qlDraw(); }
