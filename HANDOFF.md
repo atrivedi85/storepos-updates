@@ -93,6 +93,9 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 
 ## Log (newest first)
 
+### 2026-12-04 (Claude) Hotel Desk Android 1.0.2: androidx.fragment brought to 1.8.5 (Play "outdated SDK" notice)
+- Play Console notice (Dec 4): "androidx.fragment:fragment has reported fragment:1.0.0 as outdated". It came in through play-services-code-scanner 16.1.0; `android-hotel/app/build.gradle` now asks for androidx.fragment 1.8.5. Version 1.0.2. Also: 1.0.1 had passed Play's quick checks but was never sent for review; sent on Dec 4 12:35 CT.
+
 ### 2026-12-04 (Claude) Hotel Desk: Switch hotel button, Recurring / One time on Post Charge, "By" initials on the folio, Chrome stops saving guest addresses — RELEASED (?v=20261204m)
 - **Switch hotel** (top bar, orange, for any login with more than one hotel; not the master, who has "All hotels"): drop-down of their hotels, current one ticked. Removed the duplicate "Switch to ..." items from the name menu.
 - **Post a charge:** "One time (post it now)" (default) or "Recurring (every night at the night audit, first one tonight, until check-out)" -> `recurAdd` from today's business date; nothing posted now.
