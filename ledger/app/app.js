@@ -936,7 +936,8 @@
     const ic = expenseAccounts(), pick = ic.find(a => a.name.toLowerCase() === 'interest paid') || ic.find(a => /interest/i.test(a.name));
     s.loanUi = { target: '', newName: 'Loan', intCat: pick ? pick.id : '', openOn: true, done: null, auto: '' };
     // pick a loan account for the owner ONLY on proof: exactly one loan account where the bank's own balance agrees with the books
-    const hits = loanAccounts().filter(a => { const c = loanPlanFor(s, a.id).check; return c && c.match; });
+    // (an account with nothing in it proves nothing: its starting balance would come from this very file)
+    const hits = loanAccounts().filter(a => { const p = loanPlanFor(s, a.id); return p.check && p.check.match && !p.opening; });
     if (hits.length === 1) { s.loanUi.target = hits[0].id; s.loanUi.auto = hits[0].name; }
   }
   const loanFeeCat = s => { const f = expenseAccounts().find(a => a.name.toLowerCase() === 'bank & card fees'); return f ? f.id : s.loanUi.intCat; };
@@ -954,7 +955,7 @@
   function loanCard(s) {
     const L = s.loan, U = s.loanUi, plan = loanPlanFor(s), c = plan.counts, red = 'border-color:var(--neg,#b42318);color:var(--neg,#b42318)', green = 'border-color:var(--pos,#067647);color:var(--pos,#067647)';
     const block = U.done ? '' : loanBlock(s, plan), chosen = !!U.target, ex = U.target === 'new' || !U.target ? null : acc(U.target);
-    const bankText = r => !r.bank ? 'not found' : `${esc((acc(r.bank.accountId) || { name: '' }).name)} · ${usDate(r.bank.date)}${(() => { const t = S.txns.find(x => x.id === r.bank.id); const w = t ? (t.payee || t.memo || '') : ''; return w ? ' · ' + esc(w.length > 28 ? w.slice(0, 28) + '…' : w) : ''; })()}${r.bank.was === 'other' ? `<div class="small" style="color:var(--neg,#b42318)">now under ${esc(r.bank.catName)}</div>` : ''}`;
+    const bankText = r => !r.bank ? 'not found' : `${esc((acc(r.bank.accountId) || { name: '' }).name)} · ${usDate(r.bank.date)}${(() => { const t = S.txns.find(x => x.id === r.bank.id); const w = !t ? '' : t.memo && t.memo.length > (t.payee || '').length ? t.memo : (t.payee || t.memo || ''); return w ? ' · ' + esc(w.length > 44 ? w.slice(0, 44) + '…' : w) : ''; })()}${r.bank.was === 'other' ? `<div class="small" style="color:var(--neg,#b42318)">now under ${esc(r.bank.catName)}</div>` : ''}`;
     const doText = r => r.state === 'enter' ? 'Will be entered: ' + r.does.join(', ') : r.state === 'done' ? (r.payMissing ? 'Interest is entered; the payment is not in your bank account yet' : 'Already entered')
       : r.state === 'missing' ? 'Not in your bank account yet: left out' : r.state === 'before' ? (r.beforeWhy === 'loan' ? 'Before this loan account starts: left out' : 'Before your books start: left out') : 'Left out: ' + (r.escrow !== 0 ? 'escrow' : 'a reversed payment') + ' is not built yet';
     const countLine = `${L.count} payment${L.count === 1 ? '' : 's'}: ${c.enter} will be entered · ${c.done} already entered · ${c.missing} not in your bank account yet` + (c.before ? ` · ${c.before} before your books start` : '') + (c.unsupported ? ` · ${c.unsupported} left out` : '');
@@ -971,7 +972,7 @@
         <label class="field">Interest goes to<select data-change="loanIntCat"${U.done ? ' disabled' : ''}><option value=""${!U.intCat ? ' selected' : ''}>Choose…</option>${expenseAccounts().map(a => `<option value="${a.id}"${U.intCat === a.id ? ' selected' : ''}>${esc(a.name)}</option>`).join('')}</select></label>
       </div>
       ${U.auto && ex && ex.name === U.auto ? `<div class="notice">The file's balance agrees with <b>${esc(U.auto)}</b>, so it was picked. Check that it is the right loan.</div>` : ''}
-      ${U.target === 'new' && plan.opening && !U.done ? `<label class="small" style="display:flex;gap:8px;align-items:center;margin:8px 0"><input type="checkbox" class="check" data-change="loanOpen"${U.openOn ? ' checked' : ''}> Start the loan at ${money(plan.opening.amount)} owed on ${usDate(plan.opening.date)} (what was owed before the first payment entered)</label>` : ''}
+      ${chosen && plan.opening && !U.done ? `<label class="small" style="display:flex;gap:8px;align-items:center;margin:8px 0"><input type="checkbox" class="check" data-change="loanOpen"${U.openOn ? ' checked' : ''}> Start the loan at ${money(plan.opening.amount)} owed on ${usDate(plan.opening.date)} (what was owed before the first payment entered)${ex ? '. ' + esc(ex.name) + ' has nothing in it yet.' : ''}</label>` : ''}
       <div class="notice" data-loan="count">${countLine}</div>
       ${c.enter === 0 && c.done === 0 ? `<div class="notice" style="${red}"><b>None of these payments are in this company's bank accounts.</b> Check that you are in the right company, or import the bank statement first.</div>` : ''}
       ${plan.escrow ? `<div class="notice" style="${red}">This list has escrow amounts. Entering those is not built yet, so those payments are left out.</div>` : ''}
@@ -980,7 +981,7 @@
         ${plan.rows.slice(0, 200).map(r => `<tr${r.state === 'enter' ? '' : ' style="opacity:.7"'}><td class="num small">${usDate(r.date)}</td><td class="num">${money(r.paid)}</td><td class="num">${money(r.interest)}</td><td class="num">${money(r.principal)}</td><td class="num">${r.balance == null ? '' : money(r.balance)}</td><td class="small">${bankText(r)}</td><td class="small">${doText(r)}</td></tr>`).join('')}
       </tbody></table></div>
       ${L.payments.length > 200 ? `<p class="small muted">Showing first 200 of ${L.payments.length}.</p>` : ''}
-      <div class="toolbar" style="margin-top:12px;margin-bottom:0">${U.done ? `<button class="btn primary" data-act="loanOpenAcct">Open the loan account</button>` : `<button class="btn primary" data-act="loanEnter"${block ? ' disabled' : ''}>${esc(label)}</button>`}<button class="btn" data-act="csvLoanClose">Close</button></div>
+      <div class="toolbar" style="margin-top:12px;margin-bottom:0">${U.done ? `<button class="btn primary" data-act="loanOpenAcct">Open the loan account</button><button class="btn" data-act="loanUndo">Undo</button>` : `<button class="btn primary" data-act="loanEnter"${block ? ' disabled' : ''}>${esc(label)}</button>`}<button class="btn" data-act="csvLoanClose">Close</button></div>
     </div>`;
   }
   // enter the plan: built again from the books as they are NOW, then everything in one go and one save
@@ -992,7 +993,7 @@
     if (made) S.accounts.push(made);
     let seq = Date.now(), n = 0;
     const add = t => { S.txns.push(t); undo.added.push(t.id); };
-    if (made && U.openOn && plan.opening) add({ id: uid(), seq: 0, date: plan.opening.date, payee: 'Opening balance', memo: 'What was owed before the first payment in the bank\'s list', amount: -plan.opening.amount, accountId: Lid, categoryId: sysAcc('obe').id, source: 'opening' });
+    if (U.openOn && plan.opening) add({ id: uid(), seq: 0, date: plan.opening.date, payee: 'Opening balance', memo: 'What was owed before the first payment in the bank\'s list', amount: -plan.opening.amount, accountId: Lid, categoryId: sysAcc('obe').id, source: 'opening' });
     plan.rows.filter(r => r.state === 'enter').forEach(r => {
       n++;
       if (r.payPart === 'point') { const t = S.txns.find(x => x.id === r.bank.id); undo.moved.push({ id: t.id, categoryId: t.categoryId, hadWhy: 'why' in t, why: t.why }); t.categoryId = Lid; delete t.why; }
@@ -1010,8 +1011,9 @@
     const U = s.loanUi, d = U && U.done; if (!d) return;
     d.undo.moved.forEach(m => { const t = S.txns.find(x => x.id === m.id); if (!t) return; t.categoryId = m.categoryId; if (m.hadWhy) t.why = m.why; else delete t.why; });
     const gone = new Set(d.undo.added); S.txns = S.txns.filter(t => !gone.has(t.id));
-    if (d.undo.made) S.accounts = S.accounts.filter(a => a.id !== d.undo.made);
-    save(); U.done = null; if (d.undo.made) U.target = 'new';   // back to "New loan account…" with the name as typed
+    const inUse = d.undo.made && S.txns.some(t => t.accountId === d.undo.made || t.categoryId === d.undo.made);   // something else was put in the new account meanwhile: keep it
+    if (d.undo.made && !inUse) S.accounts = S.accounts.filter(a => a.id !== d.undo.made);
+    save(); U.done = null; if (d.undo.made && !inUse) U.target = 'new';   // back to "New loan account…" with the name as typed
     render(); toast('Undone. The books are as they were.');
   }
   function csvPanel(s) {
@@ -1840,6 +1842,7 @@
     },
     csvSwap: b => { const s = viewState.import.pending.find(x => x.key === b.closest('.stmt').dataset.key); s.csv.swap = !s.csv.swap; csvRebuild(s); render(); },
     loanEnter: b => { const s = viewState.import.pending.find(x => x.key === b.closest('.stmt').dataset.key); if (s) loanEnter(s); },
+    loanUndo: b => { const s = viewState.import.pending.find(x => x.key === b.closest('.stmt').dataset.key); if (s) loanUndo(s); },
     loanOpenAcct: b => { const s = viewState.import.pending.find(x => x.key === b.closest('.stmt').dataset.key), id = s && s.loanUi.done && s.loanUi.done.accountId; if (!id) return; Object.assign(viewState.register, { acct: id, uncat: false, q: '', range: 'all', from: '', to: '', limit: 300 }); viewState.register.sel = new Set(); go('register'); },
     csvLoanClose: b => { const key = b.closest('.stmt').dataset.key, left = viewState.import.pending.filter(x => x.key !== key); viewState.import.pending = left.length ? left : null; render(); },
     csvCols: b => { const s = viewState.import.pending.find(x => x.key === b.closest('.stmt').dataset.key); s.csv.open = !s.csv.open; render(); },

@@ -447,12 +447,15 @@
     const cands = txns.filter(t => cents.has(-Math.round(t.amount * 100)) && bankIds.includes(t.accountId) && !t.ignored && !t.transferWith && !t.matchOf && t.source !== 'opening' && kindOf(t))
       .map(t => ({ t, was: kindOf(t), n: dayN(t.date) })).sort((a, b) => a.n - b.n || (a.t.id < b.t.id ? -1 : 1));
     const used = new Set();
-    for (let gap = 0; gap <= 3; gap++) rows.forEach(r => {
+    const pairUp = only => { for (let gap = 0; gap <= 3; gap++) rows.forEach(r => {
       if (r.bank || r.unsupported) return;
       let best = null;
-      cands.forEach(c => { if (used.has(c.t.id) || Math.abs(c.t.amount + r.paid) >= 0.005 || Math.abs(c.n - dayN(r.date)) !== gap) return; if (!best || rank[c.was] < rank[best.was]) best = c; });
+      cands.forEach(c => { if (used.has(c.t.id) || (only && c.was !== only) || Math.abs(c.t.amount + r.paid) >= 0.005 || Math.abs(c.n - dayN(r.date)) !== gap) return; if (!best || rank[c.was] < rank[best.was]) best = c; });
       if (best) { used.add(best.t.id); r.bank = { id: best.t.id, date: best.t.date, accountId: best.t.accountId, was: best.was, catName: best.was === 'loan' ? catName(best.t.categoryId) : best.was === 'uncat' ? 'Uncategorized' : catName(best.t.categoryId) }; }
-    });
+    }); };
+    // lines that already point at this loan are claimed first (even a day or two off), so a payment entered before is never entered again
+    // through another line that happens to have the same amount; then the rest, same day first
+    pairUp('loan'); pairUp('');
     // 2. interest and late lines already on the loan: ours (by fitid) first, then ones typed by hand (same day and amount). Each is used for one payment only.
     const onLoan = L ? txns.filter(t => t.accountId === L && !t.ignored && t.source !== 'opening') : [], taken = new Set();
     const find = fit => { const a = onLoan.find(t => !taken.has(t.id) && t.fitid === fit); if (a) { taken.add(a.id); return true; } return false; };
@@ -478,13 +481,16 @@
     });
     const counts = { enter: 0, done: 0, missing: 0, before: 0, unsupported: 0 };
     rows.forEach(r => { counts[r.state]++; });
-    // 4. a new loan account starts with what was owed before the first payment that is entered
+    // 4. a new loan account, or one that has nothing in it yet, starts with what was owed before the first payment that is entered
     let opening = null;
-    if (!L) {
+    if (!L || !loanStart) {
       const F = rows.find(r => r.state === 'enter');
       if (F && F.balance != null) {
-        const miss = rows.some(r => r.date < F.date && r.state === 'missing');
-        opening = { amount: r2(F.balance + F.principal), date: B.openingDate && B.openingDate < F.date && !miss ? B.openingDate : dayBefore(F.date) };
+        const miss = rows.some(r => r.date < F.date && (r.state === 'missing' || r.state === 'unsupported'));   // those must stay before the loan's start for good
+        // dated at the start of the books only when that is within about one payment period before F (the loan was already there when the
+        // books began, and no payment can lie in between); otherwise the day before F, so earlier balance sheets do not show a loan too soon
+        const near = B.openingDate && B.openingDate < F.date && dayN(F.date) - dayN(B.openingDate) <= 35;
+        opening = { amount: r2(F.balance + F.principal), date: near && !miss ? B.openingDate : dayBefore(F.date) };
       }
     }
     // 5. the check: after the last payment that can be trusted, do the books owe what the bank's list says?

@@ -128,6 +128,15 @@ ok(/After this the loan will show \$97,187\.35 owed after the 04\/05\/2025 payme
 await card().locator('[data-act=loanEnter]').click(); await page.waitForTimeout(500);
 LL = await loanLines();
 ok(LL.some(x => x.d === '2025-06-05' && x.s === 'loan') && !LL.some(x => x.d === '2025-05-05'), 'only June was entered; nothing at all for the missing May payment');
+// 7b. the done card keeps an Undo button (the toast is gone after a few seconds)
+await page.evaluate(() => { document.querySelector('#toast').hidden = true; });
+ok(await card().locator('[data-act=loanUndo]').count() === 1, 'the done card has its own Undo button');
+await card().locator('[data-act=loanUndo]').click(); await page.waitForTimeout(400);
+LL = await loanLines();
+ok(!LL.some(x => x.d === '2025-06-05') && await S(() => { const A = window.ledgerDeskApp; return A.isUncat(A.S.txns.find(t => t.id === 'b6')); }), 'Undo on the card takes the June entry back out and frees its bank line');
+ok(/Enter 1 payment\b/.test(await card().locator('[data-act=loanEnter]').innerText()), 'and the card is back at the plan');
+await card().locator('[data-act=loanEnter]').click(); await page.waitForTimeout(500);
+LL = await loanLines(); ok(LL.filter(x => x.d === '2025-06-05' && x.s === 'loan').length === 1, 'entered again, once');
 // 8. a deleted interest line comes back when the file is dropped again
 const del = LL.find(x => x.d === '2025-03-05' && x.s === 'loan');
 await S(() => { const A = window.ledgerDeskApp, t = A.S.txns.find(x => x.source === 'loan' && x.date === '2025-03-05'); A.deleteTxns([t.id]); });
@@ -144,6 +153,17 @@ ok(await card().locator('[data-act=loanEnter]').isDisabled(), 'and there is noth
 // 10. nothing in this company's bank accounts
 await load(csv('Elsewhere.csv', HEAD + line('03/05/2019', 777, 500, 277, 50000)));
 ok(/None of these payments are in this company's bank accounts\. Check that you are in the right company, or import the bank statement first\./.test(await txt()), 'a file with no payment in this company\'s bank accounts says so in red');
+// 10b. a loan account that exists but has nothing in it yet: it is not picked by itself, and it gets the starting balance
+await S(() => { const A = window.ledgerDeskApp, S = A.S, uo = S.accounts.find(a => a.sys === 'uncatOut').id; S.accounts.push({ id: 'ln2', name: 'Sample Second Loan', type: 'liability', detail: 'loan', sys: '' });
+  S.txns.push({ id: 'b7', seq: 1, date: '2025-02-10', payee: 'SAMPLE BANK LOAN PMT', memo: '', amount: -500, accountId: 'ckg', categoryId: uo, source: 'csv' }, { id: 'b8', seq: 1, date: '2025-03-10', payee: 'SAMPLE BANK LOAN PMT', memo: '', amount: -500, accountId: 'ckg', categoryId: uo, source: 'csv' }); });
+await load(csv('Second.csv', HEAD + line('03/10/2025', 500, 382.28, 117.72, 19237.72) + line('02/10/2025', 500, 380.00, 120.00, 19620.00)));
+ok(await card().locator('[data-change=loanTarget]').inputValue() === '', 'an empty loan account is not picked by itself (it proves nothing)');
+await card().locator('[data-change=loanTarget]').selectOption('ln2'); await page.waitForTimeout(150); t = await txt();
+ok(/Start the loan at \$20,000\.00 owed on 02\/09\/2025/.test(t) && /Sample Second Loan has nothing in it yet/.test(t) && await card().locator('[data-change=loanOpen]').isChecked(), 'picked by hand: the starting balance is offered because the account is empty');
+ok(/After this the loan will show \$19,237\.72 owed after the 03\/10\/2025 payment/.test(t), 'the check before entering');
+await card().locator('[data-act=loanEnter]').click(); await page.waitForTimeout(500);
+ok(await owedOn('ln2') === 19237.72 && await S(() => window.ledgerDeskApp.S.txns.filter(t => t.accountId === 'ln2' && t.source === 'opening').length) === 1 && /2 payments entered/.test(await txt()), 'entered: one starting line, and the loan owes $19,237.72');
+ok(Math.abs(await owedOn(await loanId()) - 96478.31) < 0.005, 'the first loan was not touched (it still lacks only the May payment: $96,478.31)');
 // 11. a CSV dropped in the AI Assistant chat lands on the Import page
 await S(() => { window.ledgerDeskApp.viewState.ai.tab = 'chat'; window.ledgerDeskApp.go('ai'); }); await page.waitForTimeout(500);
 const hasChat = await page.locator('#bkIn').count();

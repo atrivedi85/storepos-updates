@@ -143,4 +143,34 @@ console.log('a real file through open()');
 { const o = X.open('Date,Description,Amount,Principal,Interest,Escrow,Late Charge,Balance\n03/05/2025,Pmt,1000,704.21,295.79,0,0,97893.69\n02/05/2025,Pmt,1000,702.10,297.90,0,0,98597.90\n01/05/2025,Pmt,1000,700.00,300.00,0,0,99300.00\n');
   const plan = X.loanPlan(o.loan, books(allBank())); eq([plan.counts.enter, plan.opening.amount, plan.check.match], [3, 100000, true], 'file to plan'); }
 
+console.log('reviewer: a payment entered before is claimed by its own line first, even a day off');
+{ // payment of 02/05 was entered earlier: its bank line (dated 02/06) points at the loan and its interest line exists. Another line of the same amount sits on 02/05 itself.
+  const t = [{ id: 'op', date: '2025-01-04', payee: 'Opening balance', memo: '', amount: -100000, accountId: 'ln', categoryId: 'obe', source: 'opening' },
+    bk('2025-01-05', -1000, 'ln'), { id: 'i1', date: '2025-01-05', payee: 'Loan interest', memo: '', amount: -300, accountId: 'ln', categoryId: 'int', fitid: 'loan:2025-01-05:1000.00:300.00:1', source: 'loan' },
+    bk('2025-02-06', -1000, 'ln'), { id: 'i2', date: '2025-02-05', payee: 'Loan interest', memo: '', amount: -297.9, accountId: 'ln', categoryId: 'int', fitid: 'loan:2025-02-05:1000.00:297.90:1', source: 'loan' },
+    bk('2025-02-05', -1000, 'office')];
+  const snap = JSON.stringify(t), plan = X.loanPlan(file(P.slice(0, 2)), books(t, { loanId: 'ln' }));
+  eq(plan.rows.map(r => [r.state, r.payPart, r.bank && r.bank.date]), [['done', 'have', '2025-01-05'], ['done', 'have', '2025-02-06']], 'both payments are already entered; the same-amount line under Office Supplies is left alone');
+  eq([plan.todo, plan.check && plan.check.match, plan.check && plan.check.book], [0, true, 98597.9], 'nothing to enter and the balance agrees'); ok(JSON.stringify(t) === snap, 'the books were not touched'); }
+
+console.log('reviewer: a loan account with nothing in it yet gets the starting balance');
+{ const t = allBank(), plan = X.loanPlan(file(P), books(t, { loanId: 'ln' }));
+  eq([plan.opening, plan.todo, plan.check && plan.check.match], [{ amount: 100000, date: '2025-01-04' }, 3, true], 'an empty existing account: starting balance the day before the first payment, and the check will match');
+  const after = apply(plan, t, 'ln', 'int'), again = X.loanPlan(file(P), books(after, { loanId: 'ln' }));
+  eq([owed(after, 'ln'), again.todo, again.opening, again.check && again.check.match], [97893.69, 0, null, true], 'entered: owes what the bank says; the same file again does nothing and offers no second starting balance'); }
+
+console.log('reviewer: a payment that is left out before the first entered one keeps the loan start right before it');
+{ const esc = [pay('2025-01-05', 1050, 300, 99300, { escrow: 50 }), P[1], P[2]];
+  const t = [{ id: 'ob', date: '2024-12-31', payee: 'Opening balance', memo: '', amount: 500, accountId: 'ck', categoryId: 'obe', source: 'opening' }, bk('2025-01-05', -1050), bk('2025-02-05', -1000), bk('2025-03-05', -1000)];
+  const plan = X.loanPlan(file(esc), books(t));
+  eq([plan.rows.map(r => r.state), plan.opening], [['unsupported', 'enter', 'enter'], { amount: 99300, date: '2025-02-04' }], 'the escrow payment is left out, and the loan starts the day before the next one (not at the books\' opening date)');
+  const after = apply(plan, t, 'ln', 'int'); eq(owed(after, 'ln'), 97893.69, 'after entering the other two the loan owes what the bank says');
+  const again = X.loanPlan(file(esc), books(after, { loanId: 'ln' })); eq([again.rows[0].state, again.todo], ['before', 0], 'later the left-out payment counts as before the loan account starts'); }
+
+console.log('reviewer: where the starting line is dated');
+{ const withOpen = d => allBank().concat([{ id: 'ob', date: d, payee: 'Opening balance', memo: '', amount: 500, accountId: 'ck', categoryId: 'obe', source: 'opening' }]);
+  eq(X.loanPlan(file(P), books(withOpen('2024-12-31'))).opening, { amount: 100000, date: '2024-12-31' }, 'books that began just before the first payment: the loan starts when the books start');
+  eq(X.loanPlan(file(P), books(withOpen('2023-06-01'))).opening, { amount: 100000, date: '2025-01-04' }, 'books that began long before: the loan starts the day before its first payment, not years earlier');
+  eq(X.loanPlan(file(P), books(allBank())).opening, { amount: 100000, date: '2025-01-04' }, 'no opening lines in the books at all: the day before the first payment'); }
+
 console.log(fail ? fail + ' FAILED' : 'ALL OK'); process.exit(fail ? 1 : 0);
