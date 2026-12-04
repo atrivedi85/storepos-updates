@@ -31,7 +31,7 @@
     return rows;
   }
   function parseTable(text) {
-    text = String(text == null ? '' : text).replace(/^﻿/, '');
+    text = String(text == null ? '' : text).replace(/^\uFEFF/, '');
     let best = null;
     [',', ';', '\t', '|'].forEach((d, k) => {
       const rows = parseWith(text.slice(0, 80000), d).slice(0, 30);
@@ -98,7 +98,7 @@
   }
 
   // ---------- the header ----------
-  const DATE_WORD = /date|posted|posting|\bpost\b/, MONEY_WORD = /amount|debit|credit|withdraw|deposit|money (in|out)|paid (in|out)|charge/;
+  const DATE_WORD = /date|posted|posting|\bpost\b/, MONEY_WORD = /amount|debit|credit|withdraw|deposit|money (in|out)|paid (in|out)|charge|principal/;   // principal: a loan payment list with no Amount column still has a header
   function findHeader(rows) {
     for (let i = 0; i < Math.min(rows.length, 40); i++) {
       const r = rows[i];
@@ -167,11 +167,11 @@
     f = tier([/check|cheque|slip/], i => !/amount/.test(names[i]));
     if (f) { map.check = f.i; used.add(f.i); }
     f = tier([/^status$/], () => true); if (f) { map.status = f.i; used.add(f.i); }
-    f = tier([/^(account|acct)( ?(#|no\.?|number|num))?$/, /card (no\.?|number|#|num)$/, /^card$/], () => true); if (f) { map.account = f.i; used.add(f.i); }
+    f = tier([/^(account|acct)( ?(#|no\.?|number|num|name))?$/, /card (no\.?|number|#|num)$/, /^card$/], () => true); if (f) { map.account = f.i; used.add(f.i); }
 
     // type: a column called details / type whose values are a few short words
     const typeLike = i => { const v = Array.from(new Set(vals(i).map(norm))); return v.length > 0 && v.length <= 12 && v.every(x => x.length <= 20 && x.split(' ').length <= 2 && !/\d{3}/.test(x)); };
-    f = tier([/^(details|type|transaction type|trans\.? type|dr\/cr|cr\/dr|debit\/credit)$/], typeLike);
+    f = tier([/^(dr ?\/ ?cr|cr ?\/ ?dr|dr cr|cr dr|debit ?\/ ?credit|credit ?\/ ?debit|credit debit indicator|debit credit indicator|(credit|debit) or (debit|credit)|indicator)$/, /^(details|type|transaction type|trans\.? type|tran\.? type|transaction)$/], typeLike);
     if (f) { map.type = f.i; used.add(f.i); }
 
     // payee
@@ -237,6 +237,19 @@
       const bal = map.balance >= 0 ? parseMoney(cellOf(r, map.balance)) : null;
       recs.push({ line, r, date, a, bal, zero: a === 0, type: cellOf(r, map.type) });
     });
+
+    // ---- amounts with no minus sign anywhere, and a type column (Debit / Credit) on every row: the type gives the direction row by row ----
+    let perRow = false, typeGaps = null;
+    if (!useDC && map.type >= 0) {
+      const nz = recs.filter(x => !x.zero), dirs = nz.map(x => typeDir(x.type));
+      const oneSign = nz.length >= 2 && (nz.every(x => x.a > 0) || nz.every(x => x.a < 0));
+      if (oneSign && dirs.some(d => d < 0) && dirs.some(d => d > 0)) {
+        const unknown = nz.filter((x, k) => !dirs[k]), plus = nz[0].a > 0;
+        nz.forEach((x, k) => { if (dirs[k]) x.a = r2(dirs[k] * Math.abs(x.a)); });   // rows whose type word is not known keep the sign they have in the file
+        perRow = true;
+        if (unknown.length) typeGaps = { n: unknown.length, words: Array.from(new Set(unknown.map(x => String(x.type || '').trim() || '(blank)'))).slice(0, 4), as: plus ? 'money in' : 'money out' };
+      }
+    }
 
     // ---- running balance: which way is the file, and which way does money move the balance ----
     let check = { state: 'none' }, balDir = null, chrono = recs.slice(), topDown = null, s = 1, balneg = false;
@@ -306,7 +319,12 @@
         assumed = 'Minus amounts in this file are money out.' + (kind === '' && recs.length && recs.every(x => x.a > 0) ? ' Every amount is plus: if this is a credit card, pick the credit card account.' : '');
       }
     }
+    if (perRow) { if (how === 'type') how = 'typeRow'; assumed = 'No amount in this file has a minus sign, so the "' + header.names[map.type] + '" column says for each row whether it is money out or money in.' + (how === 'balance' ? ' The running balance agrees.' : ''); }
+    if (typeGaps) warn.push('The "' + header.names[map.type] + '" column does not say which way the money went for ' + typeGaps.n + ' row' + (typeGaps.n === 1 ? '' : 's') + ' (' + typeGaps.words.join(', ') + '). ' + (typeGaps.n === 1 ? 'It is' : 'They are') + ' read as ' + typeGaps.as + ': check ' + (typeGaps.n === 1 ? 'it' : 'them') + ' before importing.');
+    if (!useDC && !perRow && !typeGaps && kind === 'bank' && how === 'minus' && recs.filter(x => !x.zero).length >= 3 && recs.every(x => x.a >= 0)) assumed += ' Every amount is plus, so every row is read as money in. If these are payments or purchases, use the swap button.';
     if (opts.swap) { f = -f; assumed += ' You asked to swap money in and money out.'; }
+    // does the money, the way it will be imported, move the file's own running balance the right way for this kind of account?
+    check.follows = balDir ? f === balDir.s * (kind === 'credit' && !balneg ? -1 : 1) : null;
 
     // ---- the transactions (oldest first) ----
     const list = chrono.filter(x => !x.zero).map(x => ({ x, amount: r2(f * x.a) }));
@@ -362,10 +380,54 @@
     return groups;
   }
 
+  // ---------- a ledger or journal export (QuickBooks and the like) is not a statement ----------
+  // Those list accounts by NAME with a Debit and a Credit column (a debit to a bank account there is money IN), or have a Split column.
+  const LEDGER_EXPORT = 'This file lists several accounts by name with debit and credit columns, like a ledger or journal export. In those a debit to a bank account means money in, so it is not read as a bank download. To bring over a QuickBooks company, use Company & Backup › Restore from QuickBooks. If it did come from your bank, download one account at a time.';
+  function looksLikeLedgerExport(rows, header, map) {
+    if (header.at < 0) return false;
+    const names = header.names.map(norm);
+    if (names.some(n => /^split( account)?$/.test(n))) return true;
+    if (map.account < 0 || map.debit < 0 || map.credit < 0) return false;
+    const v = Array.from(new Set(dataOf(rows, header).map(r => (r[map.account] || '').trim()).filter(Boolean)));
+    return v.length >= 2 && v.every(x => !/\d{3}/.test(x));
+  }
+
+  // ---------- a loan's payment list is not a statement ----------
+  // A file with both a Principal and an Interest column lists loan payments. Each payment is partly interest and partly paying the loan
+  // down, so its rows are never offered as statement transactions. This only adds the numbers up for the Import page to show.
+  function loanInfo(rows, header, map) {
+    if (header.at < 0 || map.date < 0) return null;
+    const names = header.names.map(norm), find = re => names.findIndex(n => re.test(n));
+    const pi = find(/principal/), ii = names.findIndex((n, k) => k !== pi && /interest/.test(n) && !/rate|%|apr/.test(n));
+    if (pi < 0 || ii < 0) return null;
+    const ei = find(/escrow/), li = names.findIndex((n, k) => k !== pi && k !== ii && /late|\bfees?\b/.test(n)), bi = map.balance >= 0 ? map.balance : find(/balance/);
+    const ai = map.amount >= 0 && ![pi, ii, ei, li, bi].includes(map.amount) ? map.amount : -1;
+    const data = dataOf(rows, header), cell = (r, i) => (i >= 0 && r[i] != null ? r[i] : '');
+    const order = detectOrder(data.map(r => cell(r, map.date)));
+    const num = (r, i) => { const v = i >= 0 ? parseMoney(cell(r, i)) : null; return v === null ? 0 : v; };
+    let list = [];
+    data.forEach(r => {
+      const date = parseDate(cell(r, map.date), order); if (!date) return;
+      if (parseMoney(cell(r, pi)) === null && parseMoney(cell(r, ii)) === null) return;
+      const x = { date, principal: num(r, pi), interest: num(r, ii), escrow: num(r, ei), late: num(r, li), balance: bi >= 0 ? parseMoney(cell(r, bi)) : null };
+      x.paid = ai >= 0 && parseMoney(cell(r, ai)) !== null ? num(r, ai) : r2(x.principal + x.interest + x.escrow + x.late);
+      list.push(x);
+    });
+    if (!list.length) return null;
+    if (list[0].date > list[list.length - 1].date) list.reverse();   // newest first in the file
+    list = list.map((x, k) => ({ x, k })).sort((p, q) => (p.x.date < q.x.date ? -1 : p.x.date > q.x.date ? 1 : p.k - q.k)).map(o => o.x);
+    const sum = k => r2(list.reduce((a, x) => a + x[k], 0));
+    const flip = sum('paid') < 0 ? -1 : 1;   // some banks show every payment as a minus
+    if (flip < 0) list.forEach(x => { ['paid', 'principal', 'interest', 'escrow', 'late'].forEach(k => { x[k] = r2(-x[k]); }); });
+    const withBal = list.filter(x => x.balance !== null);
+    return { count: list.length, from: list[0].date, to: list[list.length - 1].date, paid: sum('paid'), principal: sum('principal'), interest: sum('interest'), escrow: sum('escrow'), late: sum('late'),
+      balance: withBal.length ? Math.abs(withBal[withBal.length - 1].balance) : null, payments: list.map(x => Object.assign({}, x, { balance: x.balance === null ? null : Math.abs(x.balance) })) };
+  }
+
   function looksLikeCsv(name, type, text) {
     if (/\.csv$/i.test(name || '') || /csv/i.test(type || '')) return true;
     if (/\.(txt|tsv)$/i.test(name || '') || !name) {
-      const t = parseTable(String(text || '').replace(/^﻿/, '').slice(0, 6000));
+      const t = parseTable(String(text || '').replace(/^\uFEFF/, '').slice(0, 6000));
       const rs = t.rows.slice(0, 6);
       return rs.length >= 2 && rs.filter(r => r.length >= 2).length >= Math.min(rs.length, 3) && !/^\s*(OFXHEADER|<OFX)/i.test(text);
     }
@@ -378,9 +440,12 @@
     if (t.rows.length < 2) throw new Error(NO_STMT);
     const header = findHeader(t.rows), map = guess(t.rows, header);
     if (map.date < 0 || (map.amount < 0 && map.debit < 0 && map.credit < 0)) throw new Error(NO_STMT);
+    if (looksLikeLedgerExport(t.rows, header, map)) throw new Error(LEDGER_EXPORT);
+    const loan = loanInfo(t.rows, header, map);
+    if (loan) return { rows: t.rows, delimiter: t.delimiter, header, map, parts: [], loan };   // a loan payment list: nothing to import as a statement
     const parts = split(t.rows, header, map);
-    return { rows: t.rows, delimiter: t.delimiter, header, map, parts };
+    return { rows: t.rows, delimiter: t.delimiter, header, map, parts, loan: null };
   }
 
-  root.LedgerCsv = { parseTable, findHeader, guess, build, split, looksLikeCsv, open, parseDate, parseMoney, readAs, NO_STMT };
+  root.LedgerCsv = { parseTable, findHeader, guess, build, split, looksLikeCsv, open, loanInfo, looksLikeLedgerExport, parseDate, parseMoney, readAs, NO_STMT, LEDGER_EXPORT };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -107,7 +107,7 @@ console.log('layout 10');
 
 // extras
 console.log('extras');
-{ const t = X.parseTable('﻿Date,Note\r\n"a ""quoted"", thing","line one\nline two"\r\n="0012",x\r\n'); eq(t.rows[1], ['a "quoted", thing', 'line one\nline two'], 'quotes, "" and line break in a cell'); eq(t.rows[2][0], '0012', 'Excel ="0012"'); eq(t.rows[0][0], 'Date', 'BOM removed'); eq(t.delimiter, ',', 'comma'); eq(X.parseTable('a\tb\tc\n1\t2\t3').delimiter, '\t', 'tab'); eq(X.parseTable('a|b|c\n1|2|3').delimiter, '|', 'pipe'); }
+{ const t = X.parseTable('\uFEFFDate,Note\r\n"a ""quoted"", thing","line one\nline two"\r\n="0012",x\r\n'); eq(t.rows[1], ['a "quoted", thing', 'line one\nline two'], 'quotes, "" and line break in a cell'); eq(t.rows[2][0], '0012', 'Excel ="0012"'); eq(t.rows[0][0], 'Date', 'BOM removed'); eq(t.delimiter, ',', 'comma'); eq(X.parseTable('a\tb\tc\n1\t2\t3').delimiter, '\t', 'tab'); eq(X.parseTable('a|b|c\n1|2|3').delimiter, '|', 'pipe'); }
 { const csv = 'Date,Description,Amount\r\n01/05/2025,Hardware Store,-20.00\r\n01/05/2025,Hardware Store,-20.00\r\n01/06/2025,Cafe,-3.00\r\nTotal,,-43.00\r\n';
   const a = run(csv, { kind: 'bank' }); eq(a.txns.map(t => t.fitid.slice(-2)), [':1', ':2', ':1'], 'identical rows get n = 1, 2');
   eq(a.skipped.length, 1, 'Total line skipped'); eq(a.txns[0].fitid, 'csv:2025-01-05:-20.00:HARDWARE STORE:1', 'fitid format');
@@ -132,4 +132,69 @@ console.log('extras');
 { const csv = 'Date,Description,Amount,Balance\n01/03/2025,A,-10.00,90.00\n01/04/2025,B,-20.00,70.00\n01/05/2025,C,5.00,99.00\n01/06/2025,D,5.00,104.00\n'; const r = run(csv, { kind: 'bank' }); eq(r.check.state, 'fail', 'balance break found'); ok(r.check.breaks.length >= 1 && r.check.breaks.includes(4), 'break line given'); }
 { const r = run('Date,Description,Amount\n01/03/2025,A,0.00\n01/04/2025,B,-1.00\n', {}); eq([r.zero, r.txns.length], [1, 1], 'zero rows counted'); }
 { eq([X.looksLikeCsv('a.csv', '', ''), X.looksLikeCsv('a.txt', 'text/plain', 'a,b\n1,2\n3,4\n'), X.looksLikeCsv('a.txt', 'text/plain', 'hello world'), X.looksLikeCsv('a.qbo', '', 'x')], [true, true, false, false], 'looksLikeCsv'); }
+// amounts with no minus sign: the type column decides row by row
+console.log('unsigned amounts');
+{ const U1 = `Account Number,Transaction Description,Transaction Date,Transaction Type,Transaction Amount,Balance
+1234,Payroll,01/02/2025,Credit,500.00,1500.00
+1234,Hardware Store,01/05/2025,Debit,40.25,1459.75
+1234,Cafe,01/09/2025,Debit,9.75,1450.00
+1234,Refund Hardware Store,01/12/2025,Credit,20.00,1470.00`;
+  const r = run(U1, { kind: 'bank' }); eq(am(r), [500, -40.25, -9.75, 20], 'Debit / Credit words give the sign of each row'); eq([r.check.state, r.check.begin, r.check.end, r.check.follows], ['pass', 1000, 1470, true], 'and the running balance agrees');
+  eq(r.o.map.type, 3, 'Transaction Type is the type column'); eq(r.o.map.payee, 1, 'Transaction Description is the payee'); ok(/has a minus sign/.test(r.assumed), 'the notice says how it was decided');
+  const U2 = `Posting Date,Transaction Date,Amount,Credit Debit Indicator,type,Description
+01/02/2025,01/01/2025,500.00,Credit,ACH,Payroll
+01/05/2025,01/04/2025,40.25,Debit,POS,Hardware Store
+01/09/2025,01/08/2025,9.75,Debit,POS,Cafe`;
+  const q = run(U2, { kind: 'bank' }); eq(q.o.map.type, 3, 'the indicator column wins over a plain "type" column'); eq(am(q), [500, -40.25, -9.75], 'indicator gives the sign, no balance needed'); eq(q.how, 'typeRow', 'decided row by row');
+  eq(am(run(U2, { kind: 'credit' })), [500, -40.25, -9.75], 'the same on a card: Debit is a charge');
+  eq(am(run(U2, { kind: 'bank', swap: true })), [-500, 40.25, 9.75], 'swap still turns everything round');
+  const U3 = `Date,Transaction,Name,Memo,Amount
+1/2/2025,CREDIT,PAYROLL,Download from the bank,500.00
+1/5/2025,DEBIT,HARDWARE STORE,Download from the bank,-40.25`;
+  const u = run(U3, { kind: 'bank' }); eq([u.o.map.type, u.o.map.payee, u.o.map.memo], [1, 2, 3], 'a "Transaction" column of DEBIT / CREDIT is the type and "Name" is the payee'); eq(am(u), [500, -40.25], 'signed amounts are left alone'); eq(u.txns[1].payee, 'HARDWARE STORE', 'payee from Name');
+  const U4 = `Date,Type,Description,Amount
+01/02/2025,Deposit,Payroll,500.00
+01/05/2025,Withdrawal,Hardware Store,40.25
+01/09/2025,Transfer,To savings,100.00`;
+  const g = run(U4, { kind: 'bank' }); eq(am(g), [500, -40.25, 100], 'known words give the sign; a row with an unknown word keeps the file\'s sign');
+  ok(g.warn.some(w => /does not say which way the money went for 1 row \(Transfer\)\. It is read as money in/.test(w)), 'and a red warning names the row type that could not be told');
+  const U5 = 'Date,Description,Amount\n01/03/2025,A,10.00\n01/04/2025,B,20.00\n01/05/2025,C,30.00\n'; ok(/every row is read as money in/.test(run(U5, { kind: 'bank' }).assumed), 'all-plus bank file: the notice says every row is money in'); }
+
+// a ledger or journal export is refused; a money app's export with account names is split per account
+console.log('ledger exports and account names');
+{ const J = `Date,Transaction Type,Num,Name,Memo/Description,Account,Debit,Credit
+01/05/2025,Check,1001,Hardware Store,supplies,Sample Checking,,40.25
+01/05/2025,Check,1001,Hardware Store,supplies,Office Supplies,40.25,
+01/06/2025,Deposit,,Customer,sale,Sample Checking,500.00,
+01/06/2025,Deposit,,Customer,sale,Sales,,500.00`;
+  let msg = ''; try { X.open(J); } catch (e) { msg = e.message; } ok(/ledger or journal export/.test(msg) && /Restore from QuickBooks/.test(msg), 'a journal export (accounts by name, debit and credit) is refused with a pointer to Restore from QuickBooks');
+  msg = ''; try { X.open('Date,Transaction Type,Num,Name,Memo/Description,Account,Split,Amount,Balance\n01/05/2025,Check,1001,Hardware Store,supplies,Sample Checking,Office Supplies,-40.25,959.75\n01/06/2025,Deposit,,Customer,sale,Sample Checking,Sales,500.00,1459.75\n'); } catch (e) { msg = e.message; } ok(/ledger or journal export/.test(msg), 'a transaction list with a Split column is refused too');
+  const o9 = X.open('Account Number,Post Date,Check,Description,Debit,Credit\n000099887766,01/02/2025,,Payroll,,500.00\n000011112222,01/03/2025,,Store,25.00,\n'); eq(o9.parts.length, 2, 'two account NUMBERS with debit and credit columns are still a bank download');
+  const MM = `Date,Description,Original Description,Amount,Transaction Type,Category,Account Name,Labels,Notes
+1/05/2025,Hardware Store,HARDWARE STORE 12,40.25,debit,Home,Sample Checking,,
+1/06/2025,Payroll,PAYROLL ACH,500.00,credit,Income,Sample Checking,,
+1/07/2025,Cafe,CAFE 9,9.75,debit,Food,Sample Card,,
+1/08/2025,Payment,PAYMENT THANK YOU,50.00,credit,Transfer,Sample Card,,`;
+  const o = X.open(MM); eq(o.parts.map(p => p.value), ['Sample Checking', 'Sample Card'], 'a money app export is split by account name');
+  eq(am(X.build(o.parts[0].rows, o.header, o.map, { kind: 'bank' })), [-40.25, 500], 'first account, signs from the debit / credit words');
+  eq(am(X.build(o.parts[1].rows, o.header, o.map, { kind: 'credit' })), [-9.75, 50], 'second account'); eq(X.build(o.parts[1].rows, o.header, o.map, { kind: 'credit' }).last4, '', 'a name gives no last 4 digits'); }
+
+// a loan's payment list (Principal and Interest columns) is never offered as a statement
+console.log('loan payment list');
+{ const LOAN = '﻿Date, Type, Description, Amount, Principal, Interest, Escrow, Late Charge, Balance, Note\r\n03-20-2025,"Payment","Payment",1000,400.5,599.5,0,0,98899,""\r\n02-18-2025,"Payment","Payment",1000,0,1000,0,0,99299.5,""\r\n01-20-2025,"Payment","Payment",1025,700.5,299.5,0,25,99299.5,""\r\n';
+  const o = X.open(LOAN); ok(!!o.loan && o.parts.length === 0, 'Principal + Interest columns: a loan list, no statement parts');
+  eq([o.loan.count, o.loan.from, o.loan.to], [3, '2025-01-20', '2025-03-20'], 'payments counted, oldest to newest');
+  eq([o.loan.paid, o.loan.principal, o.loan.interest, o.loan.late, o.loan.escrow, o.loan.balance], [3025, 1101, 1899, 25, 0, 98899], 'paid, principal, interest, late charge, escrow and the last balance');
+  eq(o.loan.payments.map(x => [x.date, x.paid, x.interest, x.principal, x.balance]), [['2025-01-20', 1025, 299.5, 700.5, 99299.5], ['2025-02-18', 1000, 1000, 0, 99299.5], ['2025-03-20', 1000, 599.5, 400.5, 98899]], 'each payment with its interest, oldest first');
+  const neg = X.open('Payment Date,Payment Amount,Principal,Interest,Ending Balance\n1/5/2025,-500.00,-300.00,-200.00,9700.00\n2/5/2025,-500.00,-310.00,-190.00,9390.00\n').loan;
+  eq([neg.paid, neg.principal, neg.interest, neg.balance], [1000, 610, 390, 9390], 'a file that shows every payment as a minus');
+  const noAmt = X.open('Date,Principal,Interest,Balance\n01/05/2025,300.00,200.00,9700.00\n02/05/2025,310.00,190.00,9390.00\n').loan;
+  eq([noAmt.paid, noAmt.principal, noAmt.interest], [1000, 610, 390], 'no payment column: paid = principal + interest');
+  ok(X.open('Date,Description,Amount,Interest Rate\n01/02/2025,Deposit,5.00,1.5\n01/05/2025,Interest,0.10,1.5\n').loan === null, 'an Interest Rate column alone does not make a loan list');
+  ok(X.open('Date,Description,Amount\n01/02/2025,LOAN PRINCIPAL AND INTEREST,-500.00\n01/05/2025,Cafe,-3.00\n').loan === null, 'the words in a description do not make a loan list'); }
+// the opening balance is only trusted when the rows, as imported, move the file's own balance the right way
+{ const csv = 'Date,Description,Amount,Balance\n01/02/2025,Payroll,500.00,1500.00\n01/05/2025,Store,-40.25,1459.75\n01/09/2025,Cafe,-9.75,1450.00\n';
+  eq([run(csv, { kind: 'bank' }).check.follows, run(csv, { kind: 'bank', swap: true }).check.follows], [true, false], 'follows the balance; not after a swap');
+  eq(run('Date,Description,Amount\n01/02/2025,A,-1.00\n01/03/2025,B,-2.00\n', { kind: 'bank' }).check.follows, null, 'no balance column: nothing to follow');
+  const card = 'Date,Description,Amount,Balance\n01/03/2025,A,10.00,10.00\n01/04/2025,B,20.00,30.00\n01/05/2025,PAYMENT,-30.00,0.00\n'; eq(run(card, { kind: 'credit' }).check.follows, true, 'a card whose balance is the amount owed follows too'); }
 console.log(fail ? fail + ' FAILED' : 'all passed'); process.exit(fail ? 1 : 0);

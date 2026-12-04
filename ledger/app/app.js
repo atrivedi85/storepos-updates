@@ -851,6 +851,7 @@
     if (view !== 'import' && stmts.some(x => x.scan)) toast('A scanned statement is ready to review on the Import page.', 'Open', () => go('import'));
     stmts.forEach((s, i) => {
       s.key = 'st' + i;
+      if (s.loan) return;
       if (s.source === 'csv') { csvPickTarget(s); return; }
       const last4 = (s.acctId || '').replace(/\D/g, '').slice(-4);
       const existing = S.accounts.find(a => a.ofxId && a.ofxId === s.acctId) || (s.source === 'pdf' && s.last4 ? S.accounts.find(a => !a.archived && a.detail === (s.kind === 'credit' ? 'credit' : 'bank') && (String(a.ofxId || '').replace(/\D/g, '').endsWith(s.last4) || a.name.includes(s.last4))) : null);
@@ -869,6 +870,7 @@
   function csvToStmts(f, text) {
     const CV = window.LedgerCsv; if (!CV) throw new Error('the CSV reader did not load. Refresh the page and try again.');
     const o = CV.open(text), many = o.parts.length > 1;
+    if (o.loan) return [{ source: 'csv', loan: o.loan, kind: 'bank', acctId: '', last4: '', org: '', txns: [], fileName: f.name, target: '', newName: '', setOpening: false, otherCo: null }];
     return o.parts.map(part => {
       const s = { source: 'csv', kind: 'bank', acctId: '', last4: '', org: '', txns: [], fileName: f.name + (many ? ' · account ' + (part.value.replace(/\D/g, '').slice(-4) ? 'ending ' + part.value.replace(/\D/g, '').slice(-4) : part.value) : ''), target: '', newName: '', setOpening: false, otherCo: null,
         csv: { rows: part.rows, header: o.header, map: Object.assign({}, o.map), swap: false, newKind: 'bank', open: !o.map.sure, built: null, err: '', nameEdited: false } };
@@ -883,7 +885,7 @@
     catch (e) { c.built = null; c.err = e.message === window.LedgerCsv.NO_STMT ? 'Pick which column is the Amount, or which are Money out and Money in.' : e.message; }
     const b = c.built;
     s.txns = b ? b.txns : []; s.last4 = b ? b.last4 : ''; s.kind = kind === 'credit' ? 'credit' : 'bank';
-    s.ledgerBalance = b && b.check.state === 'pass' ? b.check.end : null;
+    s.ledgerBalance = b && b.check.state === 'pass' && b.check.follows ? b.check.end : null;   // not after a swap, or with too few rows to tell: the balance would not match the rows
     s.ledgerDate = s.txns.length ? s.txns[s.txns.length - 1].date : '';
     if (!c.nameEdited) s.newName = (s.kind === 'credit' ? 'Credit Card' : 'Checking') + (s.last4 ? ' •' + s.last4 : '');
     if (s.target === 'new') s.setOpening = s.ledgerBalance != null;
@@ -896,15 +898,41 @@
       if (m.length === 1) { s.target = m[0].id; s.csvAuto = true; csvRebuild(s); }
     }
   }
+  const endsWith4 = (a, last4) => String(a.ofxId || '').replace(/\D/g, '').endsWith(last4) || a.name.includes(last4);
+  // the file names an account that this company does not have, but another of the owner's companies does (by its last 4 digits)
+  function csvOtherCompany(s) {
+    if (!CO || !s.last4 || S.accounts.some(a => !a.archived && endsWith4(a, s.last4))) return null;
+    const hit = CO.list().list.find(c => c.file !== CUR && (c.ofxIds || []).some(id => String(id).replace(/\D/g, '').endsWith(s.last4)));
+    return hit ? hit.name : null;
+  }
+  // a loan's payment list: shown with its totals, never imported as a statement
+  function loanCard(s) {
+    const L = s.loan;
+    return `<div class="stmt" data-key="${s.key}">
+      <div class="stmt-head"><div><h2 style="margin:0">Loan payment list (not a statement)</h2>
+        <div class="muted small">${esc(s.fileName)} · ${usDate(L.from)} – ${usDate(L.to)}</div></div>
+        <div class="num"><div>${L.count} payment${L.count === 1 ? '' : 's'}</div><div class="small muted">${money(L.paid)} paid</div></div></div>
+      <div class="notice" style="border-color:var(--neg,#b42318);color:var(--neg,#b42318)"><b>Nothing was imported from this file.</b> It lists a loan's payments (it has Principal and Interest columns). Each payment is partly interest and partly paying the loan down, so importing it like a bank statement would make the loan balance and the interest wrong.</div>
+      <div class="notice">Interest <b>${money(L.interest)}</b> · loan paid down <b>${money(L.principal)}</b>${L.escrow ? ' · escrow <b>' + money(L.escrow) + '</b>' : ''}${L.late ? ' · late charges <b>' + money(L.late) + '</b>' : ''}${L.balance != null ? ' · balance after the last payment <b>' + money(L.balance) + '</b>' : ''}
+        <div class="small" style="margin-top:6px">How it goes into the books: each payment in your bank account is pointed at the loan account (so it counts as a transfer, not an expense), and one line per payment is added to the loan account for its interest, with the category Interest Paid.</div></div>
+      <div class="table-wrap" style="max-height:260px;overflow:auto;margin-top:10px;border:1px solid var(--line);border-radius:6px"><table><thead><tr><th>Date</th><th class="num">Payment</th><th class="num">Interest</th><th class="num">Paid down</th><th class="num">Balance after</th></tr></thead><tbody>
+        ${L.payments.slice(0, 200).map(x => `<tr><td class="num small">${usDate(x.date)}</td><td class="num">${money(x.paid)}</td><td class="num">${money(x.interest)}</td><td class="num">${money(x.principal)}</td><td class="num">${x.balance == null ? '' : money(x.balance)}</td></tr>`).join('')}
+      </tbody></table></div>
+      ${L.payments.length > 200 ? `<p class="small muted">Showing first 200 of ${L.payments.length}.</p>` : ''}
+      <div class="toolbar" style="margin-top:12px;margin-bottom:0"><button class="btn" data-act="csvLoanClose">Close</button></div>
+    </div>`;
+  }
   function csvPanel(s) {
     const c = s.csv, b = c.built, h = c.header, M = c.map;
     const opt = (sel, none) => (none ? `<option value="-1"${sel < 0 ? ' selected' : ''}>${esc(none)}</option>` : '') + h.names.map((n, i) => `<option value="${i}"${i === sel ? ' selected' : ''}>${esc(n)}</option>`).join('');
     const role = (r, label, none) => `<label class="field" style="min-width:150px;flex:1">${label}<select data-change="csvCol" data-role="${r}">${opt(M[r], none)}</select></label>`;
-    let html = `<div class="notice">A CSV file does not say which company or account it belongs to. You are importing into <b>${esc(S.company)}</b>. Pick the account, then compare the first and last rows with your bank's page.</div>`;
+    const auto = s.csvAuto && acc(s.target), oc = csvOtherCompany(s);
+    let html = `<div class="notice">${auto ? 'The file names an account ending <b>' + esc(s.last4) + '</b>, so <b>' + esc(auto.name) + '</b> was picked. Check that it is the right one. ' : 'A CSV file does not say which company or account it belongs to. '}You are importing into <b>${esc(S.company)}</b>. ${auto ? 'Compare' : 'Pick the account, then compare'} the first and last rows with your bank's page.</div>`;
+    if (oc) html += `<div class="notice" style="border-color:var(--neg,#b42318);color:var(--neg,#b42318)"><b>This may be ${esc(oc)}'s file.</b> It names an account ending ${esc(s.last4)}. ${esc(S.company)} has no account ending ${esc(s.last4)}, but ${esc(oc)} does. If the file is theirs, switch to ${esc(oc)} (top left) and import it there.</div>`;
     html += `<div class="small" style="margin:8px 0">Read as: ${esc(window.LedgerCsv.readAs(h, M))} · <button class="link" data-act="csvCols">${c.open ? 'Hide columns' : 'Change columns'}</button></div>`;
     if (c.open) html += `<div class="notice">${M.sure ? '' : '<b>Please check these columns.</b> '}<div class="form-row" style="margin-top:8px">${role('date', 'Date')}${role('payee', 'Description', 'none')}${role('amount', 'Amount (one column, minus = out)', 'none')}${role('debit', 'Money out column', 'none')}${role('credit', 'Money in column', 'none')}${role('check', 'Check number', 'none')}${role('balance', 'Balance', 'none')}</div><div class="small muted" style="margin-top:6px">Use either one Amount column, or a Money out and a Money in column.</div></div>`;
     if (c.err) return html + `<div class="notice" style="border-color:var(--neg,#b42318);color:var(--neg,#b42318)">${esc(c.err)}</div>`;
-    html += `<div class="small" style="margin:8px 0">${s.target ? '' : 'Which way is money moving is decided once you pick the account. '}${esc(b.assumed)} <button class="btn sm" data-act="csvSwap">These are backwards: swap money in and money out</button></div>`;
+    html += `<div class="small" style="margin:8px 0">${s.target ? '' : 'Pick the account first: a credit card file is read the other way round from a bank file. For now: '}${esc(b.assumed)} <button class="btn sm" data-act="csvSwap">These are backwards: swap money in and money out</button></div>`;
     (b.warn || []).forEach(w => { html += `<div class="notice" style="border-color:var(--neg,#b42318);color:var(--neg,#b42318)">${esc(w)}</div>`; });
     if (b.check.state === 'pass') html += `<div class="notice" style="border-color:var(--pos,#177245);color:var(--pos,#177245)"><b>✓ Checked against the running balance in the file: ${money(b.check.begin)} to ${money(b.check.end)}.</b></div>`;
     else if (b.check.state === 'fail') html += `<div class="notice" style="border-color:var(--neg,#b42318);color:var(--neg,#b42318)"><b>The running balance in the file does not follow the rows.</b> The first rows that do not follow are on file line${b.check.breaks.length > 1 ? 's' : ''} ${b.check.breaks.slice(0, 5).join(', ')}. A row may be missing or have the wrong sign. Look through the list before importing.</div>`;
@@ -1021,13 +1049,24 @@
     }
     // the same transaction may already be here from the other kind of file (a PDF statement vs. the bank's QBO file)
     const other = S.txns.filter(t => t.accountId === targetId && (s.source === 'csv' ? (t.source === 'qbo' || t.source === 'pdf') : s.source === 'pdf' ? t.source !== 'pdf' : (t.source === 'pdf' || t.source === 'csv')));
+    // one for one, same amount: first the rows on the very same day, then what is left within 3 days (the nearest day wins),
+    // so a payment that repeats every few days is not mistaken for the one before it
     const used = new Set();
-    const sameAs = t => other.find(o => !used.has(o.id) && Math.abs(o.amount - t.amount) < 0.005 && Math.abs(dayNum(o.date) - dayNum(t.date)) <= 3);
-    s.txns.forEach(t => { const k = tkey(Object.assign({}, t, { accountId: targetId })); t._dup = existing.has(k); if (!t._dup) { const o = sameAs(t); if (o) { used.add(o.id); t._dup = true; } } if (t._dup) dup++; existing.add(k); });
+    const pair = (t, maxGap) => {
+      let best = null, gap = 99;
+      for (const o of other) { if (used.has(o.id) || Math.abs(o.amount - t.amount) >= 0.005) continue; const g = Math.abs(dayNum(o.date) - dayNum(t.date)); if (g <= maxGap && g < gap) { best = o; gap = g; } }
+      if (best) used.add(best.id);
+      return best;
+    };
+    s.txns.forEach(t => { const k = tkey(Object.assign({}, t, { accountId: targetId })); t._dup = existing.has(k); existing.add(k); });
+    s.txns.forEach(t => { if (!t._dup && pair(t, 0)) t._dup = true; });
+    s.txns.forEach(t => { if (!t._dup && pair(t, 3)) t._dup = true; });
+    dup = s.txns.filter(t => t._dup).length;
     return dup;
   }
   function importReview(stmts) {
     return stmts.map(s => {
+      if (s.loan) return loanCard(s);
       const dup = s.target === 'new' || !s.target ? dupCheck(s, '__none__') : dupCheck(s, s.target);
       const fresh = s.txns.length - dup;
       const charges = s.txns.filter(t => t.amount < 0).reduce((a, t) => a - t.amount, 0), credits = s.txns.filter(t => t.amount > 0).reduce((a, t) => a + t.amount, 0);
@@ -1687,6 +1726,7 @@
     doImport: b => {
       const s = viewState.import.pending.find(x => x.key === b.closest('.stmt').dataset.key);
       if (s.otherCo) return;
+      if (s.loan) return;
       if (s.source === 'csv' && (!s.target || s.csv.err)) { toast('Choose the account first.'); return; }
       if (s.scan) {
         if (s.txns.some(t => !t.date || !t.amount)) { toast('Some rows have no date or no amount. Fix them or remove them (✕) first.'); return; }
@@ -1707,6 +1747,7 @@
       else render();
     },
     csvSwap: b => { const s = viewState.import.pending.find(x => x.key === b.closest('.stmt').dataset.key); s.csv.swap = !s.csv.swap; csvRebuild(s); render(); },
+    csvLoanClose: b => { const key = b.closest('.stmt').dataset.key, left = viewState.import.pending.filter(x => x.key !== key); viewState.import.pending = left.length ? left : null; render(); },
     csvCols: b => { const s = viewState.import.pending.find(x => x.key === b.closest('.stmt').dataset.key); s.csv.open = !s.csv.open; render(); },
     cancelImport: () => { viewState.import.pending = null; render(); },
     scanCancel: () => { if (viewState.import.scan) { viewState.import.scan.cancel = true; render(); } },

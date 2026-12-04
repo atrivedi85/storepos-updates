@@ -3,7 +3,8 @@
 //   bash cloud/build-public.sh && PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers node --import ./cloud/test/hooks.mjs ledger/test/csv-e2e.mjs [screenshot-folder]
 // Checks: no account is ever pre-picked unless the file names it; rows and totals; import with source 'csv'; the same file again, an overlapping file,
 // a .QBO of the same period (and the other way round), deleted rows not coming back; plus-charges on a card and the swap button; Change columns;
-// a file that is not a statement; the phone width.
+// a file that is not a statement; the phone width; a loan payment list (never imported); an account number that belongs to another company;
+// the opening balance for a new account.
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -140,6 +141,60 @@ ok(await card().locator('[data-change=impTarget]').inputValue() === '', 'two acc
 // 10. not a statement
 await goImport(); await page.setInputFiles('#csvIn', csv('junk.csv', 'Name,City\nAnn,Paris\nBob,Rome\n')); await page.waitForTimeout(800);
 ok(/does not look like a bank or card download/.test(await page.locator('body').innerText()) && await page.locator('.stmt').count() === 0, 'a non-statement CSV: the plain error and nothing pending');
+
+// 10b. a ledger or journal export is refused in plain words
+await goImport(); await page.setInputFiles('#csvIn', csv('journal.csv', `Date,Transaction Type,Num,Name,Memo/Description,Account,Debit,Credit\n01/05/2025,Check,1001,Hardware Store,supplies,Sample Checking,,40.25\n01/05/2025,Check,1001,Hardware Store,supplies,Office Supplies,40.25,\n`)); await page.waitForTimeout(800);
+ok(/ledger or journal export/.test(await page.locator('body').innerText()) && await page.locator('.stmt').count() === 0, 'a journal export: refused, nothing pending');
+
+// 10c. a payment that repeats every few days: the same-day row is matched first, so the new one is not mistaken for an old one
+await page.evaluate(() => window.ledgerDeskApp.S.accounts.push({ id: 'rent', name: 'Sample Rent Checking', type: 'asset', detail: 'bank', ofxId: '', sys: '' }));
+await goImport(); await page.setInputFiles('#fileIn', { name: 'rent.qbo', mimeType: 'application/octet-stream', buffer: Buffer.from(qbo([['20250101', 'STORAGE UNIT', '-75.00'], ['20250104', 'STORAGE UNIT', '-75.00']], '99005678')) }); await page.waitForSelector('.stmt');
+await pick('rent'); await doImp();
+await load(csv('rent.csv', `Date,Description,Amount\n01/04/2025,STORAGE UNIT,-75.00\n01/07/2025,STORAGE UNIT,-75.00\n`)); await pick('rent');
+ok(/Import 1 transaction/.test(await txt()) && /1 transaction was imported or deleted before/.test(await txt()), 'a repeating $75.00: the Jan 4 row is matched to Jan 4, and Jan 7 is offered as new');
+await doImp(); R = await rowsOf('rent'); ok(R.length === 3 && R.filter(x => x.d === '2025-01-07' && x.s === 'csv').length === 1, 'only the Jan 7 row was added');
+
+// 11. a loan's payment list is shown with its totals and never imported
+const LOAN = `Date, Type, Description, Amount, Principal, Interest, Escrow, Late Charge, Balance, Note
+03-20-2025,"Payment","Payment",1000,400.5,599.5,0,0,98899,""
+02-18-2025,"Payment","Payment",1000,0,1000,0,0,99299.5,""
+01-20-2025,"Payment","Payment",1000,700.5,299.5,0,0,99299.5,""
+`;
+const nBefore = await page.evaluate(() => window.ledgerDeskApp.S.txns.length + '/' + window.ledgerDeskApp.S.accounts.length);
+await load(csv('Transactions.csv', LOAN)); t = await txt();
+ok(/Loan payment list \(not a statement\)/.test(t) && /Nothing was imported from this file/.test(t), 'a loan payment list gets its own card and says nothing was imported');
+ok(/3 payments/.test(t) && /\$3,000\.00 paid/.test(t) && /Interest \$1,899\.00/.test(t) && /loan paid down \$1,101\.00/.test(t) && /balance after the last payment \$98,899\.00/.test(t), 'the loan card adds up payments, interest, pay-down and the last balance');
+ok(await card().locator('[data-act=doImport]').count() === 0 && await card().locator('[data-change=impTarget]').count() === 0, 'the loan card has no Import button and no account picker');
+ok(await card().locator('tbody tr').count() === 3 && /01\/20\/2025/.test(await card().locator('tbody tr').first().innerText()), 'each payment is listed with its interest, oldest first');
+await page.screenshot({ path: OUT + '/loan.png', fullPage: true });
+await card().locator('[data-act=csvLoanClose]').click(); await page.waitForTimeout(200);
+ok(await page.locator('.stmt').count() === 0 && await page.locator('#csvIn').count() === 1, 'Close takes the loan card away');
+ok(await page.evaluate(() => window.ledgerDeskApp.S.txns.length + '/' + window.ledgerDeskApp.S.accounts.length) === nBefore, 'the books are unchanged by a loan payment list');
+// a loan list dropped together with a statement: the statement still works, and closing the loan card keeps it
+await goImport(); await page.setInputFiles('#csvIn', [csv('Transactions.csv', LOAN), csv('sample3.csv', `Date,Description,Amount\n02/01/2025,Hardware Store,-11.00\n`)]); await page.waitForSelector('.stmt');
+ok(await page.locator('.stmt').count() === 2, 'a loan list and a statement together: two cards');
+await page.locator('[data-act=csvLoanClose]').click(); await page.waitForTimeout(200);
+ok(await page.locator('.stmt').count() === 1 && /CSV file/.test(await txt()), 'closing the loan card keeps the statement card');
+
+// 12. the file names an account this company does not have, and another company does
+await page.evaluate(() => { const co = window.ledgerFile.companies, orig = co.list.bind(co); co.list = () => { const r = orig(); return { list: r.list.concat([{ file: 'other.ldb', name: 'Sample Other Co', plainName: 'Sample Other Co', ofxIds: ['000055509911'], role: 'owner' }]), current: r.current }; }; });
+await load(csv('other.csv', `Account Number,Post Date,Description,Debit,Credit\n000055509911,01/03/2025,Interest,,1.00\n`)); t = await txt();
+ok(/This may be Sample Other Co's file/.test(t) && await card().locator('[data-change=impTarget]').inputValue() === '', 'an account number that belongs to another company: a red warning, and nothing is picked');
+await load(csv('sav.csv', `Account Number,Post Date,Description,Debit,Credit\n000099887766,01/03/2025,Interest,,1.00\n`));
+ok(!/This may be/.test(await txt()), 'no warning when this company has an account ending the same');
+
+// 13. the opening balance is offered for a new account only while the rows follow the file's balance
+await page.evaluate(() => { const S = window.ledgerDeskApp.S; S.accounts = S.accounts.filter(a => a.id !== 'sav2'); });
+await load(csv('sav.csv', `Account Number,Post Date,Description,Debit,Credit\n000099887766,01/03/2025,Interest,,1.00\n`)); t = await txt();
+ok(/The file names an account ending 7766, so Sample Savings 7766 was picked/.test(t), 'a pre-picked account is explained');
+await load(csv('new.csv', A)); await pick('new');
+ok(await card().locator('[data-change=impOpen]').count() === 1 && await card().locator('[data-input=impBal]').inputValue() === '1430.00', 'a new account from a CSV with a running balance offers the opening balance');
+await card().locator('[data-act=csvSwap]').click(); await page.waitForTimeout(150);
+ok(await card().locator('[data-change=impOpen]').count() === 0, 'after a swap the opening balance is no longer offered');
+await card().locator('[data-act=csvSwap]').click(); await page.waitForTimeout(150);
+await card().locator('[data-input=impName]').fill('Sample New Checking'); await doImp();
+R = await page.evaluate(() => { const S = window.ledgerDeskApp.S, a = S.accounts.find(x => x.name === 'Sample New Checking'); return a ? S.txns.filter(t => t.accountId === a.id).map(t => [t.source, t.amount, t.date]) : null; });
+ok(R && R.length === 5 && R.filter(x => x[0] === 'opening').length === 1 && R.find(x => x[0] === 'opening')[1] === 1000 && Math.abs(R.reduce((a, x) => a + x[1], 0) - 1430) < 0.005, 'the new account gets an opening balance of $1,000.00 and ends at the file\'s $1,430.00');
 
 await browser.close(); h.close && h.close();
 console.log(fails ? fails + ' FAILED' : 'ALL OK'); process.exit(fails ? 1 : 0);
