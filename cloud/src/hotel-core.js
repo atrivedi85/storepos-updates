@@ -22,6 +22,14 @@ import * as CARD from './hotel-card.js';
 import * as NF from './hotel-notify.js';
 import * as AH from './hotel-audithist.js';
 import * as NM from './hotel-nightmail.js';
+// The folio a guest gets by e-mail shows how it should look: an edited line and its reversal (with their taxes) are left out and the
+// "[edited by ...]" notes taken off (same rule as cleanFolioLines in hotel/app/app.js). The balance does not change.
+function cleanFolioLines(lines) {
+  const edited = new Set(), hide = new Set(); for (const l of lines) { const m = String(l.comment || '').match(/^EDIT #(\d+):/); if (m) edited.add(+m[1]); }
+  lines.forEach((l, i) => { if (!(edited.has(l.id) || /^EDIT #\d+:/.test(l.comment || ''))) return; hide.add(l.id); if (l.par) return;
+    for (let j = i + 1; j < lines.length && lines[j].par === l.code && !/^EDIT #|^Corrected/.test(lines[j].comment || ''); j++) hide.add(lines[j].id); });
+  return lines.filter(l => !hide.has(l.id)).map(l => ({ ...l, comment: String(l.comment || '').replace(/\s*\[(edited|entered) by [^\]]*\]/g, '').replace(/^Corrected \(was line \d+\)$/, '').trim() }));
+}
 
 const now = () => Date.now();
 const sha = s => nc.createHash('sha256').update(s).digest('hex');
@@ -1013,7 +1021,7 @@ export class HotelCore {
         if (b.op === 'emailConf') { const cx = r.status === 'cancelled'; subject = (cx ? 'Cancellation' : 'Reservation confirmation') + ' ' + (cx ? r.cxlNo : r.conf) + ' · ' + c.name;
           text = 'Dear ' + (r.first ? r.first + ' ' : '') + r.last + ',\n\n' + (cx ? 'Your reservation at ' + c.name + ' has been cancelled.\n\nCancellation number: ' + r.cxlNo + '\nOriginal confirmation number: ' + r.conf + '\nDates: ' + r.arrive + ' to ' + r.depart + '\n'
             : this.confLetter(c, r, tname) + (policyLines(c).length ? '\n\nHotel Policies:\n' + policyLines(c).join('\n') : '') + (info ? '\n\n' + info : '') + '\n') + foot + priv; }
-        else { const lines = this.rows('SELECT * FROM lines WHERE res=? ORDER BY id', r.id), pad = (x, n) => String(x).padEnd(n).slice(0, n); subject = 'Your folio · ' + c.name + ' · ' + r.conf;
+        else { const lines = cleanFolioLines(this.rows('SELECT * FROM lines WHERE res=? ORDER BY id', r.id)), pad = (x, n) => String(x).padEnd(n).slice(0, n); subject = 'Your folio · ' + c.name + ' · ' + r.conf;
           text = 'Dear ' + (r.first ? r.first + ' ' : '') + r.last + ',\n\nHere is your folio for room ' + (r.room || '') + ', ' + r.arrive + ' to ' + r.depart + ' (confirmation ' + r.conf + ').\n\n' + lines.map(l => pad(l.bdate, 12) + pad(l.descr, 28) + m(l.amount).padStart(10)).join('\n') + '\n' + pad('', 12) + pad('Balance', 28) + m(this.balance(r.id)).padStart(10) + '\n\n' + (RW.billFooter(c) ? RW.billFooter(c) + '\n\n' : '') + 'Thank you for staying with us.\n' + foot + priv; }
         if (b.op === 'emailConf') { const pl = PC.pcLine(this, c, r); if (pl) text += pl; }
         r.history.push({ at: now(), by: me.username, what: (b.op === 'emailConf' ? 'E-mailed confirmation to ' : 'E-mailed folio to ') + to }); r.history = r.history.slice(-60); this.putRes(r);

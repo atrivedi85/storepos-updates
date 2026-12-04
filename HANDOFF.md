@@ -93,6 +93,11 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 
 ## Log (newest first)
 
+### 2026-12-04 (Claude) Hotel Desk: staff see a clean folio (no edit trail); master sees every hotel in "Other hotels" — RELEASED (?v=20261204l)
+- **Clean folio (owner):** `cleanFolioLines()` (app.js, and the same in hotel-core.js for the e-mailed folio) leaves out an edited line, its reversal and their tax lines, and takes off "[edited by ...]", "[entered by ...]" and "Corrected (was line N)". Used for front desk / night / housekeeping screens, every printed folio (print.js) and the e-mailed folio. Owners and managers still see the whole trail on screen. Balance unchanged.
+- **Other hotels:** the master login now gets all hotels in `/account/users` `hotels` (hotel-dir.js), and the screen saves with `accessAll` so unticking takes a hotel away. Before, only hotels under this hotel's owner e-mail showed.
+- **Tests:** API 396, UI 105 (line-edit step checks the clean view).
+
 ### 2026-12-04 (Claude) Hotel Desk: Edit on payment lines (owner/manager) — RELEASED (?v=20261204k)
 - **Why:** the owner wanted to fix a cash payment (360.00) that was posted on the wrong day.
 - **What:** `lineEdit` on a payment: new amount (0 = take it off); the owner can also move it to another business date (14 days back) and another clerk. The old payment is reversed on today's date under the clerk who posted it (so that clerk's day nets out), the corrected one goes on the chosen date and clerk, marked "[edited by ...]". Edited once only (edit the newer line).

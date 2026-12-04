@@ -18,7 +18,7 @@ function pfComment(l, r) {
   return esc(l.comment || '');
 }
 function folioPrintHtml(f) {
-  const r = f.res, c = S.config, lines = f.lines, type = (c.types || []).find(t => t.code === r.type);
+  const r = f.res, c = S.config, lines = typeof cleanFolioLines === 'function' ? cleanFolioLines(f.lines) : f.lines, type = (c.types || []).find(t => t.code === r.type);
   const sum = []; for (const l of lines) { let s = sum.find(x => x.d === l.descr); if (!s) sum.push(s = { d: l.descr, a: 0 }); s.a += l.amount; }
   const first = lines.length ? lines[0].bdate : r.arrive, last = lines.length ? lines[lines.length - 1].bdate : r.depart;
   const kv = (k, v, b) => `<tr><td class="k">${k}</td><td${b ? ' class="b"' : ''}>${v}</td></tr>`;

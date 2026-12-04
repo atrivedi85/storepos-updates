@@ -120,6 +120,8 @@ await step('line edit (manager): take the taxes off a charge, then change its am
   await p.click(`[data-act=lineEdit][data-id="${lid2}"]`); await p.fill('#le_amt', '20'); await p.check('#le_notax'); await p.fill('#le_why', 'Price was 20'); await p.click('[data-act=leSave]'); await p.waitForFunction(() => !document.querySelector('#leBox') && FO.lines.filter(l => l.code === 'PET').reduce((s, l) => s + l.amount, 0) === 2000);
   if (await p.evaluate(() => FO.lines.filter(l => l.code === 'PET').reduce((s, l) => s + l.amount, 0)) !== 2000) throw new Error('pet total is not 20.00');
   if (await p.evaluate(lid => { const tx = FO.lines.filter(l => l.par === 'PET'); return tx.reduce((s, l) => s + l.amount, 0); }) !== 0) throw new Error('taxes came back or went negative');
+  const cl = await p.evaluate(() => { const c = cleanFolioLines(FO.lines); return { edits: c.filter(l => /EDIT #|edited by|Corrected/.test(l.comment || '')).length, pets: c.filter(l => l.code === 'PET').length, same: c.reduce((s, l) => s + l.amount, 0) === FO.lines.reduce((s, l) => s + l.amount, 0) }; });
+  if (cl.edits || cl.pets !== 1 || !cl.same) throw new Error('staff view of the folio still shows the edit trail: ' + JSON.stringify(cl));
   await p.evaluate(() => { document.querySelector('#modal').innerHTML = ''; FO = null; ED = null; }); });
 await step('Departures: CHECK OUT button on each in-house row; it checks the guest out (or opens the folio when money is owed)', async () => {
   await go(p, '[data-nav=departures]'); const id = await p.evaluate(() => S.res.find(r => r.last === 'Cashman').id), dep = await p.evaluate(id => S.res.find(r => r.id === id).depart, id);

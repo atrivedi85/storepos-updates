@@ -282,7 +282,7 @@ export class DirectoryCore {
           .filter(u => u.email !== me.email && u.email !== ownerEmail && (u.access || []).includes(cur)).map(sharedView);
         return mine.concat(others).sort((a, b) => (a.homeHotel ? 1 : 0) - (b.homeHotel ? 1 : 0) || HOTEL_ROLES.indexOf(a.role) - HOTEL_ROLES.indexOf(b.role) || a.name.localeCompare(b.name));
       };
-      if (p === '/account/users') return { status: 200, json: { users: list(), may, canAccess, hotels: canAccess ? owned.map(i => this.hotel(i)).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name)).map(x => ({ id: x.id, name: x.name, active: x.status === 'active', current: x.id === cur })) : [], mailOn: !!(this.kv('mail', null) || {}).user } };
+      if (p === '/account/users') return { status: 200, json: { users: list(), may, canAccess, hotels: canAccess ? (me.role === 'master' ? [...new Set([cur, ...this.allHotels().map(x => x.id)])] : owned).map(i => this.hotel(i)).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name)).map(x => ({ id: x.id, name: x.name, active: x.status === 'active', current: x.id === cur })) : [], mailOn: !!(this.kv('mail', null) || {}).user } };
       // Sets u.access to exactly `chosen` for the hotels the editor owns; entries the editor may not touch stay as they were.
       // The master may also give a hotel of another owner (the old behaviour); such entries are only removed when the master sends accessAll: true.
       const setAccess = (u, chosen, all) => {
