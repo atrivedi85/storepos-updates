@@ -93,6 +93,9 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 
 ## Log (newest first)
 
+### 2026-12-04 (Claude) Hotel Desk: "Other hotels" button on each login (owner) — RELEASED (?v=20261204j)
+- Setup > Logins: owners with more than one hotel get "Other hotels" on each person's row: tick the hotels they may open (same role), Save -> `/account/userSave` with `access` (same call the form below already used). UI 105 passed.
+
 ### 2026-12-04 (Claude) Hotel Desk: "Posted for" lists every login of the hotel — RELEASED (?v=20261204i)
 - The owner's "Posted for" list on the payment page was built from reservation histories, which /state does not carry, so only the owner showed. Now filled from `/account/users` (names match the user on posted lines, e.g. RHONDA).
 
