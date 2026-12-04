@@ -91,6 +91,12 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 
 ## Log (newest first)
 
+### 2026-12-03 (Claude) Hotel Desk: the box to fix is marked red and the screen jumps to it; Android app opens the camera straight away — RELEASED (?v=20261203m), Android 1.0.1 built
+- **Why (owner, with phone photos):** AI Check-in said "Pick the room type" at the top but the Room type box was far down the page, and nothing showed which box to fix. On the Android app every "Take a photo" asked "Camera or Files" (and Personal / Private) first.
+- **What:** `fixBox(list, errSel, msg)` in `hotel/app/app.js`: marks each box red (`.fixme`) with a short message under it (`.fixmsg`), scrolls to the first one and puts the cursor in it; the mark goes away when the box is changed. Used by AI Check-in (when the card opens and on Save / Check in: last name, room type, nights, no free room; `aiProblems()` in aicheckin.js) and by the New Reservation / Walk-In steps (dates, last name, room type). Plus: any error text that appears in a window is scrolled into view (a MutationObserver on `#modal`).
+- **Android:** `MainActivity.launchChooser` opens `ACTION_IMAGE_CAPTURE` directly when the page's input asks for the camera (`capture=`); "or choose a picture" still opens the file picker. Version 1.0.1. The new .aab must still be uploaded to Google Play by the owner (closed testing); the APK at trivedipos.com/hotel/app updates by itself.
+- **Tests:** API 391, UI 96 steps (2 new: wizard last name, AI Check-in unknown room type; the test's stand-in AI answers no room type for "spaceship").
+- **Not done:** other windows (Setup pages, folio pop-ups) still show their error text only at the bottom (now scrolled into view) without marking a box.
 ### 2026-12-03 (Claude) Ledger Desk: Auto-categorize no longer "remembers" a bank's general wording as a payee — RELEASED
 - **Found while entering a loan by hand:** one bank puts general words ("On-Us Check", "Miscellaneous Charge") in the payee of most lines; the real text is in the memo. "Same as before for this payee" (`memorized()`) went by the payee alone and took the category of whichever line came last. In real books that meant: one click on **Auto-categorize** would have sent about 500 unrelated lines to one category, the next statement import would have done the same to new lines, and after categorizing one such line the toast offered "Also do 496 more".
 - **Fix** (`ledger/app/app.js`):

@@ -150,7 +150,7 @@ async function aiRead() {
     AIX.f = { last: g.last || '', first: g.first || '', addr1: g.addr1 || '', city: g.city || '', state: g.state || '', zip: g.zip || '', country: g.country || '', guestId: g.guestId || '', dob: g.dob || '', expires: j.expires || '', phone: '', email: '',
       type: j.plan ? j.plan.type : '', room: j.plan ? j.plan.room : '', nights: j.plan ? j.plan.nights : (j.intent && j.intent.nights) || 1, adults: j.plan ? j.plan.adults : (j.intent && j.intent.adults) || 1, children: j.plan ? j.plan.children : (j.intent && j.intent.children) || 0, rate: '' };
     AIX.f0 = j.idRead ? Object.fromEntries(AI_TRACK.map(k => [k, AIX.f[k]])) : null;   // what the AI filled (kept only in this window, only to count which boxes the person changes: names, never values, are sent)
-    AIX.plan = j.plan; AIX.busy = false; $('#aiBody').innerHTML = aiCard();
+    AIX.plan = j.plan; AIX.busy = false; $('#aiBody').innerHTML = aiCard(); setTimeout(() => { if (!aiBox()) return; aiGather(); const bad = aiProblems(); if (bad.length) fixBox(bad); }, 60);
   } catch (e) { AIX.busy = false; $('#aiBody').innerHTML = aiStep1(e.message, false); }
 }
 
@@ -198,6 +198,15 @@ function aiPaintPlan() {
     $('#aiWarn').innerHTML = (p.warnings || []).map(x => `<div class="ainote">${esc(x)}</div>`).join('');
   }, 0);
 }
+// The boxes that stop a check-in, top to bottom: [box, what to do].
+function aiProblems() {
+  const f = AIX.f, p = AIX.plan, out = [];
+  if (!f.last) out.push(['#ai_last', 'Type the guest\'s last name.']);
+  if (!f.type) out.push(['#ai_type', 'Pick the room type.']);
+  else if (!(f.nights >= 1 && f.nights <= 365)) out.push(['#ai_nights', 'Type 1 to 365 nights.']);
+  else if (p && !f.room) out.push(['#ai_room', 'No free room. Choose another room type or fewer nights.']);
+  return out;
+}
 function aiGather() {   // what is in the boxes now
   const f = AIX.f; for (const k of ['last', 'first', 'addr1', 'city', 'state', 'zip', 'guestId', 'dob', 'expires', 'phone']) { const e = $('#ai_' + k); if (e) f[k] = e.value.trim(); }
   f.type = ($('#ai_type') || {}).value || ''; f.room = ($('#ai_room') || {}).value || f.room; f.nights = Math.round(Number(($('#ai_nights') || {}).value)) || 0; f.adults = Math.round(Number(($('#ai_adults') || {}).value)) || 1; f.children = Math.round(Number(($('#ai_children') || {}).value)) || 0; f.rate = ($('#ai_rate') || {}).value.trim();
@@ -214,7 +223,7 @@ function aiReplan(now) {
 }
 async function aiCommit(mode) {
   aiGather(); const f = AIX.f, p = AIX.plan, err = $('#aiErr'); err.textContent = '';
-  if (!f.last) { err.textContent = 'Type the guest\'s last name.'; return; } if (!f.type || !p) { err.textContent = 'Pick a room type and the number of nights.'; return; } if (!f.room) { err.textContent = 'There is no free room to pick. Choose another room type or fewer nights.'; return; }
+  const bad = aiProblems(); if (bad.length) return fixBox(bad, '#aiErr', bad.length > 1 ? 'Fix the boxes marked in red.' : bad[0][1]);
   const rm = (p.rooms || []).find(r => r.no === f.room); let dirtyOk = false;
   if (mode === 'now' && rm && rm.cond === 'D') { if (!confirm('Room ' + f.room + ' is dirty. Check in anyway?')) return; dirtyOk = true; }
   if (mode === 'now' && !confirm('Check in ' + (f.first + ' ' + f.last).trim() + ' to room ' + f.room + ' now, for ' + f.nights + (f.nights === 1 ? ' night' : ' nights') + ' (total ' + money(p.total) + ')?')) return;

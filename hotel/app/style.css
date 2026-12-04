@@ -1011,3 +1011,10 @@ body.phone .asfab{display:none!important}
   #modal .mbox.page .foltab td,#modal .mbox.page .foltab th{padding-left:5px;padding-right:5px}
   #modal .mbox.page .wrap{overflow-x:auto}
 }
+
+/* A box to fix before going on (fixBox in app.js): red frame, light red inside, a short message under it. */
+.fixme input,.fixme select,.fixme textarea,input.fixme,select.fixme,textarea.fixme,#modal .mbox.page input.fixme,#modal .mbox.page select.fixme{border:2px solid #d93025 !important;background:#fff0ef !important;box-shadow:0 0 0 3px rgba(217,48,37,.18) !important;animation:fixpulse 1s ease-out 2}
+table.fixme{outline:2px solid #d93025;outline-offset:2px;animation:fixpulse 1s ease-out 2}
+label.fixme{color:#b3261e}
+.fixmsg{color:#b3261e;font-size:13px;font-weight:600;margin-top:4px}
+@keyframes fixpulse{0%{box-shadow:0 0 0 0 rgba(217,48,37,.55)}100%{box-shadow:0 0 0 10px rgba(217,48,37,0)}}

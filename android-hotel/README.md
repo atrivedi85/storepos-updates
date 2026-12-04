@@ -16,6 +16,7 @@ a barcode scanner for the back of a driver license, the camera for ID photos, an
 - If the page cannot load (or the server answers 5xx) the app shows `assets/offline.html` with a Try again button.
 - Only `https://trivedipos.com` (and subdomains) opens inside the app; every other link opens in the phone's browser.
 - Launcher icons come from `hotel/app/icon.png` through `gen_icons.py` (needs Python + Pillow; run from this folder). Only re-run if the icon changes.
+- A page input with `capture=` ("Take a photo") opens the camera app straight away (no Camera / Files chooser, since 1.0.1); an input without it opens the file picker.
 - Only one library is added: Google's code scanner (`com.google.android.gms:play-services-code-scanner`). The scanner screen lives in Google Play services.
   `android.useAndroidX=true` is set because that library brings AndroidX along. The app's own code uses only the Android framework (the lock is the framework `BiometricPrompt`, like PdfStudio).
 - Not supported inside the app (same as the browser limits of a web view): saving CSV files from Reports (they are `blob:` downloads) and printing with the page's Print button.

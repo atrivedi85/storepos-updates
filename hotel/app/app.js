@@ -37,6 +37,30 @@ const op = async (name, a) => {
 };
 function toast(msg, bad) { const t = $('#toast'); t.textContent = msg; t.className = bad ? 'bad' : ''; t.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => t.style.display = 'none', bad ? 6000 : 2600); }
 async function run(fn) { try { return await fn(); } catch (e) { if (e.cancelled) return; if (e.status === 401 || (e.status === 403 && /turned off/.test(e.message))) { S = null; M = null; return showLogin(e.status === 403 ? e.message : ''); } toast(e.message, true); } }
+// A box the desk must fix before going on: the screen jumps to it, marks it red with a short message under it, and puts the
+// cursor in it. The mark goes away as soon as the box is changed. Several boxes: all are marked, the screen goes to the first.
+function fixBox(list, errSel, errMsg) {
+  const items = (Array.isArray(list) ? list : [list]).map(x => Array.isArray(x) ? x : [x, '']).map(([sel, msg]) => [typeof sel === 'string' ? $(sel) : sel, msg]).filter(([el]) => el);
+  if (errSel) { const e = $(errSel); if (e) e.textContent = errMsg || ''; }
+  fixBox.at = Date.now();   // keeps the "go to the error text" helper below from scrolling away again
+  for (const [el, msg] of items) {
+    const lab = el.closest('label'), host = lab && lab.contains(el) ? lab : el; host.classList.add('fixme'); el.classList.add('fixme');
+    let m = host.nextElementSibling && host.nextElementSibling.classList.contains('fixmsg') ? host.nextElementSibling : (lab === host ? host.querySelector('.fixmsg') : null);
+    if (msg) { if (!m) { m = document.createElement('div'); m.className = 'fixmsg'; m.setAttribute('role', 'alert'); if (lab === host) host.appendChild(m); else host.insertAdjacentElement('afterend', m); } m.textContent = msg; }
+    const clear = () => { host.classList.remove('fixme'); el.classList.remove('fixme'); if (m) m.remove(); el.removeEventListener('input', clear); el.removeEventListener('change', clear); el.removeEventListener('click', clickClear); };
+    const clickClear = () => { if (el.tagName === 'TABLE' || el.tagName === 'DIV') clear(); };
+    el.addEventListener('input', clear); el.addEventListener('change', clear); el.addEventListener('click', clickClear);
+  }
+  const first = items[0] && items[0][0];
+  if (first) { first.scrollIntoView({ block: 'center', behavior: 'smooth' }); if (/^(INPUT|SELECT|TEXTAREA)$/.test(first.tagName) && !first.disabled) try { first.focus({ preventScroll: true }); } catch (e) {} }
+  else if (errSel && $(errSel)) $(errSel).scrollIntoView({ block: 'center', behavior: 'smooth' });
+  return false;
+}
+// Any error text that appears in a window is brought into view, so a message at the bottom of a long page is never missed.
+new MutationObserver(recs => {
+  if (Date.now() - (fixBox.at || 0) < 1500) return;
+  for (const r of recs) { const t = r.target.nodeType === 1 ? r.target : r.target.parentElement; const e = t && t.closest && t.closest('.err'); if (e && e.textContent.trim() && e.closest('#modal')) { e.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return; } }
+}).observe(document.getElementById('modal') || document.body, { childList: true, characterData: true, subtree: true });
 let M = null;                       // the master account's list of hotels (only for the seller)
 async function refresh() {
   if (!S) { const w = await api('/auth/whoami'); if (w.user.role === 'master' && !w.hotel) { S = null; return masterLoad(w.user); } M = null; }
@@ -625,18 +649,18 @@ const wizErr = m => { const e = $('#r_err'); if (e) e.textContent = m; return fa
 function wizNext() {
   readForm(); const r = ED.r, okD = d => /^\d{4}-\d{2}-\d{2}$/.test(d || '') && !isNaN(Date.parse(d + 'T00:00:00Z'));
   if (ED.step === 1) {
-    if (!okD(r.arrive) || !okD(r.depart) || r.depart <= r.arrive) return wizErr('Check the dates: the departure must be after the arrival.');
-    if (r.arrive < B()) return wizErr('The arrival date is before today\'s business date (' + dshort(B()) + ').');
-    if (nights(r.arrive, r.depart) > 365) return wizErr('A stay can be at most 365 nights.');
+    if (!okD(r.arrive) || !okD(r.depart) || r.depart <= r.arrive) return fixBox([[!okD(r.arrive) ? '#r_arrive' : '#r_depart', 'Check this date.']], '#r_err', 'Check the dates: the departure must be after the arrival.');
+    if (r.arrive < B()) return fixBox([['#r_arrive', 'Before today\'s business date.']], '#r_err', 'The arrival date is before today\'s business date (' + dshort(B()) + ').');
+    if (nights(r.arrive, r.depart) > 365) return fixBox([['#r_depart', 'At most 365 nights.']], '#r_err', 'A stay can be at most 365 nights.');
     if (r.room && !roomFree(r.room, r.arrive, r.depart, 0)) r.room = '';
     ED.step = 2;
   } else if (ED.step === 2) {
-    const type = ED.hi; if (!type) return wizErr('Pick a room type: click SELECT on a row.');
+    const type = ED.hi; if (!type) return fixBox([['.wzt', '']], '#r_err', 'Pick a room type: click SELECT on a row.');
     const rm = r.room && S.config.rooms.find(x => x.no === r.room); if (rm && rm.type !== type) r.room = '';
-    if (!r.room && availOfType(type, r.arrive, r.depart, 0, r.groupId) < 1) return wizErr('No ' + type + ' rooms are left for those dates. Pick another room type.');
+    if (!r.room && availOfType(type, r.arrive, r.depart, 0, r.groupId) < 1) return fixBox([['.wzt', '']], '#r_err', 'No ' + type + ' rooms are left for those dates. Pick another room type.');
     r.type = type; ED.step = 3;
   } else if (ED.step === 3) {
-    if (!String(r.last || '').trim()) return wizErr('Type the guest\'s last name.');
+    if (!String(r.last || '').trim()) return fixBox([['#r_last', 'Type the last name.']], '#r_err', 'Type the guest\'s last name.');
     ED.step = 4;
   }
   drawRes();

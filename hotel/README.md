@@ -534,6 +534,9 @@ Compliance and Tax: Reason-Coded Voids and Refunds, Activity Log, Folio Reprint 
 Left out on purpose: restaurant/F&B reports (there is no restaurant POS), banquets, unit-owner statements, profit and loss, balance sheet and payables (Ledger Desk does the books), and the India/Saudi tax reports (the US Tax Report and Occupancy Tax Worksheet replace them).
 Tests: `hotel/test/reports.test.mjs` (35 checks on seeded numbers, the role rules, every report opening, and a 100-room, one-year speed test); it also runs at the end of `api.test.mjs`.
 
+## Boxes to fix (red mark)
+- `fixBox([[selector, message], ...], '#errBox', 'text')` (app.js) marks boxes red with a message under each, scrolls to the first and focuses it; changing the box removes the mark. Use it for any check that stops a save. Error text that appears in a window (`.err` inside `#modal`) is scrolled into view by itself.
+
 ## Rules worth knowing
 
 - Money is kept in cents. Each tax is `round(amount × percent)`, per line.

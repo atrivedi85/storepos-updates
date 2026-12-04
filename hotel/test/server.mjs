@@ -16,6 +16,7 @@ site.ai = async (kind, b) => {
     return { answer: JSON.stringify({ tool: 'nothing_like_this' }) };
   }
   if (/OFFLINE/.test(b.question)) { const e = new Error('off'); e.off = true; throw e; }
+  if (/spaceship/.test(b.question)) return { answer: JSON.stringify({ roomType: '', said: 'spaceship', nights: 2, adults: 1, children: 0 }) };   // a room type the hotel does not have
   return { answer: JSON.stringify({ roomType: 'NK', nights: 7, adults: 2, children: 0 }) };
 };
 // A stand-in Card Helper for the card terminal screens (no terminal, no card): GET /_card?code=<pairing code> pairs and connects it, GET /_card?say=approve|partial|decline|unknown|wait|offline chooses what it answers.

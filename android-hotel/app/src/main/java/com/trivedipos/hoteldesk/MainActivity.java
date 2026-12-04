@@ -71,6 +71,7 @@ public class MainActivity extends Activity {
     static final String APP_URL = "https://trivedipos.com/hotel/";
     static final String OFFLINE_URL = "file:///android_asset/offline.html";
     static final String BASE_HOST = "trivedipos.com";
+    private boolean cameraDirect = false;   // the last picker was the camera itself (not the Camera / Files chooser)
     static final int REQ_FILE = 2, REQ_CAM_WEB = 3, REQ_CAM_CHOOSER = 4, REQ_UNLOCK = 5;
     static final String PREFS = "hoteldesk_app", KEY_SESSION = "session", KEY_LOCK = "applock";
     static final Pattern SESSION_RE = Pattern.compile("[a-f0-9]{64}");
@@ -702,8 +703,13 @@ public class MainActivity extends Activity {
                 cam.putExtra(MediaStore.EXTRA_OUTPUT, out);
                 cam.setClipData(ClipData.newRawUri("photo", out));
                 cam.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                // The page asked for the camera (a "Take a photo" button): open the camera straight away, no "Camera or Files?"
+                // question. "Choose a picture" buttons do not ask for the camera, so they still get the file picker.
+                try { cameraDirect = true; startActivityForResult(cam, REQ_FILE); return; }
+                catch (Exception noCameraApp) { cameraDirect = false; }
                 chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS, new Intent[]{cam});
             }
+            cameraDirect = false;
             startActivityForResult(chooser, REQ_FILE);
         } catch (Exception e) {
             if (fileCb != null) { fileCb.onReceiveValue(null); fileCb = null; }
@@ -725,7 +731,10 @@ public class MainActivity extends Activity {
             fileCb = null;
             if (cb == null) return;
             Uri[] out = null;
-            if (res == RESULT_OK) {
+            boolean direct = cameraDirect; cameraDirect = false;
+            if (res == RESULT_OK && direct) {
+                if (cameraFile != null && cameraFile.length() > 0) out = new Uri[]{Uri.fromFile(cameraFile)};
+            } else if (res == RESULT_OK) {
                 if (data != null) {
                     ClipData clip = data.getClipData();
                     if (clip != null && clip.getItemCount() > 0) {
