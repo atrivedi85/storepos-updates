@@ -93,6 +93,12 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 
 ## Log (newest first)
 
+### 2026-12-04 (Claude) Hotel Desk: folio marks what looks wrong in red, never blocks — RELEASED (?v=20261204d)
+- **Owner rule (Dec 4):** when something looks wrong, highlight it red so the desk fixes it, but do not stop check-in or any other work.
+- **What:** `folioIssues()` / `folioWarnHtml()` in app.js: a Cash or Check payment carrying a card's last 4 is a red row with a note; "Pays with" Card but every payment cash/check (or the other way round) gives a red "Please check" note above the lines. Nothing is refused.
+- **Evansville, Dec 4 (read only, nothing changed):** room 109 Cates (id 9) has no payment in Hotel Desk at all (history: created, checked in, dates corrected); the hotel has no Cash payments posted at all; on Dec 3 the only payment was Visa 270.00 room 168. 13 of 15 active stays there are marked tax exempt with weekly prices typed per night (e.g. 340/7 = 48.58), so no tax lines post. Reported to the owner.
+- **Tests:** UI 102 steps passed.
+
 ### 2026-12-04 (Claude) Hotel Desk: refunds to a card, deposit returns, Post Payment in the reservation window, folio like the owner's example — RELEASED (?v=20261204c); One life card price OFF
 - **Owner asked:** refund to a credit card, not only cash; deposit returns at check-out (cash or card, the way it was paid); Post Payment reachable from the reservation (Evansville); the folio to look like his desk system (photo); keep pet and recurring fees and taxes on their own lines (they already are).
 - **What (hotel/app/app.js):** Transaction Detail page: Guest Refund shows "Refund to" (Cash, the card types, Check) and Card last 4 for cards (required). A card or check refund is posted on that card's code with `refund: true` (server already supported it: positive line "Visa refund"), so the shift report takes it off the card total; Cash refund stays code GR. Picking Guest Refund fills the amount with the credit balance and "Refund to" (and last 4) from the guest's latest payment. Reservation Actions: Post Payment (`postPay` -> folio -> payment page). Folio: centered title, grey "Viewing lines" bars, striped rows, posting time 12/4/26 03:11 (`fstamp`), payments named "<type> Payment" (`folDescr`), big balance.

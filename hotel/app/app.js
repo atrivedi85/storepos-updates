@@ -796,12 +796,24 @@ const stampDT = t => t ? new Date(t).toLocaleString('en-US', { month: 'numeric',
 // "<type> Payment", posting time as 12/4/26 03:11, striped rows and the balance large at the bottom right.
 const PAYTYPES = ['CASH', 'CRED', 'AREC', 'GFTCRD'], fstamp = at => { if (!at) return ''; const d = new Date(at), z = n => String(n).padStart(2, '0'); return `${d.getMonth() + 1}/${d.getDate()}/${String(d.getFullYear()).slice(2)} ${z(d.getHours())}:${z(d.getMinutes())}`; };
 const folDescr = l => { const k = S.config.codes.find(x => x.code === l.code); return k && PAYTYPES.includes(k.type) && l.amount < 0 && l.descr === k.name && !/payment/i.test(k.name) ? k.name + ' Payment' : l.descr; };
-function folioTable(f) { const n = v => v < 0 ? '(' + money(-v) + ')' : money(v); return `<table class="foltab"><tr><th>Item #</th><th>Date</th><th>Posting Date</th><th>Description</th><th>Comments</th><th class="num">Amount</th></tr>${f.lines.map(l => `<tr title="Posted by ${esc(l.user)}"><td>${l.id}</td><td class="fdate">${dshort(l.bdate)}</td><td>${fstamp(l.at)}</td><td>${esc(folDescr(l))}</td><td>${esc(l.comment)}</td><td class="num">${n(l.amount)}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">Nothing is posted yet.</td></tr>'}<tr class="folbalrow"><td colspan="5" class="num">Balance:</td><td class="num" id="folBal">${n(f.balance)}</td></tr></table>`; }
+// Things that look wrong on a folio are marked red with a note, but never stop the desk (owner, Dec 4: "highlight it, don't stop the work").
+function folioIssues(f) {
+  const r = f.res || {}, code = c => S.config.codes.find(x => x.code === c) || {}, bad = new Map(), notes = [];
+  const pays = (f.lines || []).filter(l => l.amount < 0 && PAYTYPES.includes(code(l.code).type));
+  for (const l of pays) if (code(l.code).type === 'CASH' && /^…\d{4}/.test(l.comment || '')) bad.set(l.id, 'Posted as ' + code(l.code).name + ' but it has a card\'s last 4 digits. Check how the guest paid.');
+  const cashOnly = pays.length && pays.every(l => code(l.code).type === 'CASH'), cardOnly = pays.length && pays.every(l => code(l.code).type === 'CRED');
+  if (r.payType === 'Card' && cashOnly) notes.push('"Pays with" says Card, but every payment is posted as cash or check.');
+  if (r.payType === 'Cash' && cardOnly) notes.push('"Pays with" says Cash, but every payment is posted on a card.');
+  for (const [, m] of bad) if (!notes.includes(m)) notes.push(m);
+  return { bad, notes };
+}
+const folioWarnHtml = f => { const n = folioIssues(f).notes; return n.length ? `<div class="folwarn" role="note"><b>Please check:</b> ${n.map(esc).join(' ')}</div>` : ''; };
+function folioTable(f) { const n = v => v < 0 ? '(' + money(-v) + ')' : money(v); return `<table class="foltab"><tr><th>Item #</th><th>Date</th><th>Posting Date</th><th>Description</th><th>Comments</th><th class="num">Amount</th></tr>${f.lines.map(l => { const why = folioIssues(f).bad.get(l.id); return `<tr class="${why ? 'folbad' : ''}" title="${why ? esc(why) + ' · ' : ''}Posted by ${esc(l.user)}"><td>${l.id}</td><td class="fdate">${dshort(l.bdate)}</td><td>${fstamp(l.at)}</td><td>${esc(folDescr(l))}</td><td>${esc(l.comment)}</td><td class="num">${n(l.amount)}</td></tr>`; }).join('') || '<tr><td colspan="6" class="empty">Nothing is posted yet.</td></tr>'}<tr class="folbalrow"><td colspan="5" class="num">Balance:</td><td class="num" id="folBal">${n(f.balance)}</td></tr></table>`; }
 function drawFolio() {
   const r = FO.res, b = FO.balance, L = (act, label, x) => `<a href="#" data-act="${act}" ${x || ''}>${label}</a>`, G = h => `<div class="ag">${h}</div>`;
   const view = `Viewing lines 1 through ${FO.lines.length} of ${FO.lines.length}`;
   $('#modal').innerHTML = `<div class="mback pgback"><div class="mbox page"><div class="pg"><div class="pgmain"><div class="mtitle folt" id="folTitle">Guest Folio${S.shift ? ' - Shift: ' + esc(S.shift.id) : ''}</div>
-    <div id="postBox"></div><div class="folview">${view}</div><div class="wrap folwrap">${folioTable(FO)}</div><div class="folview">${view}</div></div>
+    <div id="postBox"></div>${folioWarnHtml(FO)}<div class="folview">${view}</div><div class="wrap folwrap">${folioTable(FO)}</div><div class="folview">${view}</div></div>
     <aside class="pside"><h3>Overview</h3><dl><dt>Guest Status:</dt><dd class="big">${{ reserved: 'Reserved', inhouse: 'In House', out: 'Checked Out', cancelled: 'Cancelled', noshow: 'No Show' }[r.status]}</dd><dt>First Name:</dt><dd>${esc(r.first || '')}</dd><dt>Last Name:</dt><dd>${esc(r.last || '')}</dd><dt>Account #:</dt><dd>${esc(r.conf)}</dd><dt>Room #:</dt><dd>${esc(r.room || '')}</dd><dt>Balance:</dt><dd>${b < 0 ? '(' + money(-b) + ')' : money(b)}</dd></dl>
     <h3>Actions</h3><div class="alinks groups">${G(L('folioBack', 'Back'))}${G(L('postOpen', 'Post Charge', 'data-kind="charge"') + L('postOpen', 'Post Payment', 'data-kind="payment"') + L('postOpen', 'Post Adjustment', 'data-kind="adjust"'))}${G(L('printFolio', 'Print'))}${r.status === 'inhouse' ? G(L('folioCheckOut', 'Check Out')) : ''}${G(L('recurring', 'Recurring Charges', 'data-src="fo"'))}${G(L('emailFolio', 'Email Folio'))}${G('<a href="#" data-ka="open">Card Terminal</a>')}</div></aside></div></div></div>`;
 }

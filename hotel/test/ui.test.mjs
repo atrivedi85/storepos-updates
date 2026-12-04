@@ -95,6 +95,10 @@ await step('Guest Refund on the payment page: Refund to a card needs its last 4 
   await p.waitForFunction(() => FO && !document.querySelector('#txPage') && FO.balance === 0); const ln = await p.evaluate(() => FO.lines[FO.lines.length - 1]);
   if (ln.code !== 'VI' || !(ln.amount > 0) || !/refund/i.test(JSON.stringify(ln))) throw new Error('card refund line: ' + JSON.stringify(ln));
   await p.evaluate(() => { document.querySelector('#modal').innerHTML = ''; FO = null; ED = null; }); });
+await step('a cash payment that carries a card\'s last 4 is marked red on the folio, nothing is blocked', async () => {
+  const id = await p.evaluate(() => S.res.find(r => r.last === 'Cashman').id); await p.evaluate(id => op('post', { res: id, kind: 'payment', code: 'CA', amount: 100, last4: '9775', comment: '' }), id);
+  await p.evaluate(id => openFolio(id), id); await p.waitForSelector('tr.folbad'); await p.waitForSelector('.folwarn:has-text("card")');
+  await p.evaluate(() => { document.querySelector('#modal').innerHTML = ''; FO = null; ED = null; }); });
 await step('Departures: CHECK OUT button on each in-house row; it checks the guest out (or opens the folio when money is owed)', async () => {
   await go(p, '[data-nav=departures]'); const id = await p.evaluate(() => S.res.find(r => r.last === 'Cashman').id), dep = await p.evaluate(id => S.res.find(r => r.id === id).depart, id);
   await p.fill('#listDate', dep); await p.click('[data-act=listDateGo]'); await p.waitForSelector(`[data-act=quickOut][data-id="${id}"]`);

@@ -1052,3 +1052,5 @@ table.lst td.lst-btn{width:1%;white-space:nowrap}table.lst td.lst-btn .btn{min-w
 #modal .mbox.page table.foltab td.fdate{color:#1a73e8}
 #modal .mbox.page table.foltab tr.folbalrow td{background:#fff;border-top:1px dashed #999;padding-top:10px;color:#6b7280}
 #modal .mbox.page table.foltab #folBal{font-size:20px;color:#111}
+#modal .mbox.page .folwarn{background:#fdecea;border:1px solid #f5c2c0;color:#b3261e;padding:8px 12px;border-radius:6px;margin:6px 0}
+#modal .mbox.page table.foltab tr.folbad td{background:#fdecea !important;color:#b3261e}
