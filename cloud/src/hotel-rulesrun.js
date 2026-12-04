@@ -7,6 +7,7 @@ import { declineRequest } from './hotel-book.js';
 import { chargeFee } from './hotel-sell.js';
 import { pcLine, pcCleanup } from './hotel-precheck.js';
 import { nightlyJob } from './hotel-backup.js';
+import * as NM from './hotel-nightmail.js';
 
 const nightsBetween = (a, b) => Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 864e5);
 const R = c => c.rules;
@@ -235,6 +236,7 @@ function auditJob(core, c, ms, mails) {
   }
   const d = c.bdate;
   core.nightAudit({ username: 'automatic audit', role: 'owner', internal: true }, c, { override: blockers.length ? { by: 'automatic audit', why: 'Ran by itself with problems: ' + blockers.map(b => b.label).join('; ') } : null, auto: true }); core.setKv('auditHeld', null);
+  try { for (const m of NM.mails(core, core.cfg(), d)) mails.push(m); } catch (e) { /* the report e-mail must never stop the audit */ }
   const saved = !!core.one('SELECT 1 x FROM auditpack WHERE bdate=?', d);
   core.note('alerts', 'Night audit', 'auditpack:' + d, 'Night audit for ' + d + ' ran automatically at ' + t12(t.time) + '. ' + (saved ? 'Paperwork saved.' : 'The paperwork could not be saved. Ask the owner.')); return 1;
 }

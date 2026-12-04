@@ -93,6 +93,13 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 
 ## Log (newest first)
 
+### 2026-12-04 (Claude) Hotel Desk: nightly Night Audit report by e-mail — RELEASED (?v=20261204h)
+- **Why (owner, with the old system's night audit PDF):** the GM / manager should get the night's report by e-mail every night.
+- **What:** `cloud/src/hotel-nightmail.js` builds the report for a business date from what is posted: Room Charges per room (type, folio, guest, source, rate type, normal rate, charged, tax, total, company, var %, checked in by), Complimentary / no room charge, Daily Sales, Receipts by pay method with the clerk, totals by clerk and method, Misc. Charges, Adjustments and Line Edits, Room Status, Guests (Pax). Sent as HTML (plus a short text part) after every night audit (manual op `nightAudit` returns `mails`; automatic one in `auditJob`) to `config.auditMail` (up to 5, saved with `configSave`). Ops: `auditMailSend {date, to?}` (send again), `auditMailPreview {date}` (HTML). `ledger.js sendMail` now sends multipart/alternative when `msg.html` is given (plain text unchanged otherwise); the directory's /internal/mail passes `html` (up to 400 KB).
+- **Screen:** Run > Night Audit History: "Nightly report by e-mail" box (owner/manager save the addresses), and per night "View report" / "E-mail report".
+- **Not tried live yet:** a real HTML e-mail through the hotel's Gmail (multipart). Addresses not set for any hotel yet.
+- **Tests:** API 395, cloud 43, UI 105.
+
 ### 2026-12-04 (Claude) Hotel Desk: line edit on tax lines — RELEASED (?v=20261204g)
 - **Why (Erin, One life):** besides the charge, managers need to change or remove a single tax (tax-exempt guests).
 - **What:** tax lines get the Edit link too (owner/manager). `lineEdit` on a tax line reverses it (`EDIT #<id>: reason`) and posts the new amount, 0 takes it off. Once a tax was edited on its own, its charge line can no longer be edited (no double reversal); the "No tax on this line" box on the charge still takes all its taxes off in one step.

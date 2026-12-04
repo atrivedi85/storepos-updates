@@ -133,6 +133,13 @@ await t('line edit on a tax line: type 0 to take that one tax off; the charge it
   assert.equal((await call('GET', '/folio?id=' + r.id)).json.balance, before - tx[0].amount);
   assert.equal((await op('lineEdit', { res: r.id, id: tx[0].id, amount: 0, reason: 'again' })).status, 400);
   assert.equal((await op('lineEdit', { res: r.id, id: ch.id, amount: 500, reason: 'x' })).status, 400); });
+await t('night audit report e-mail: addresses saved, report has every section, sending again prepares one mail per address', async () => {
+  assert.equal((await op('configSave', { config: { auditMail: 'gm@example.com, Mgr@Example.com' } })).status, 200);
+  const st = (await call('GET', '/state')).json; assert.equal(st.config.auditMail, 'gm@example.com, mgr@example.com');
+  assert.equal((await op('configSave', { config: { auditMail: 'not an address' } })).status, 400);
+  const v = await op('auditMailPreview', { date: D }); assert.equal(v.status, 200, JSON.stringify(v.json)); for (const sec of ['Night Audit', 'Room Charges', 'Daily Sales', 'Receipts - Detail', 'Room Status', 'Guests (Pax)']) assert.ok(v.json.html.includes(sec), sec);
+  const x = await op('auditMailSend', { date: D }); assert.equal(x.status, 200); assert.equal(x.json.sent, 2);
+  assert.equal((await op('auditMailSend', { date: '1999-01-01' })).status, 404); });
 await t('tapehist: past stays for the Tape Chart, at most 62 days at a time', async () => { const x = (await call('GET', `/tapehist?from=2000-01-01&to=2100-01-01`)).json; assert.ok(Array.isArray(x.res)); assert.ok((Date.parse(x.to) - Date.parse(x.from)) / 864e5 <= 62); for (const r of x.res) { assert.equal(r.status, 'out'); assert.ok(r.room); assert.equal(r.phone, undefined); } });
 await t('shift2: payments by code with the lines behind them, user filter', async () => { const x = (await call('GET', `/report?name=shift2&date=${D}`)).json; assert.deepEqual(x.codes.map(g => g.code), ['CA', 'VI', 'GR']); assert.equal(x.codes[0].total, 0);   // Cash is always listed, 0.00 when none assert.equal(x.grand, -8929 + 1102); assert.deepEqual(x.users, ['Ann Owner']);
   const vi = x.codes.find(g => g.code === 'VI'); assert.equal(vi.total, -8929); assert.equal(vi.rows.length, 1); assert.deepEqual([vi.rows[0].accType, vi.rows[0].account, vi.rows[0].name, vi.rows[0].room, vi.rows[0].amount, vi.rows[0].adj, vi.rows[0].user], ['Guest', '10001', 'SMITH, ANN', '103', -8929, 0, 'Ann Owner']); assert.match(vi.rows[0].comment, /4242/);

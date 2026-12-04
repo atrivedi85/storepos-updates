@@ -21,6 +21,7 @@ import * as DNR from './hotel-dnr.js';
 import * as CARD from './hotel-card.js';
 import * as NF from './hotel-notify.js';
 import * as AH from './hotel-audithist.js';
+import * as NM from './hotel-nightmail.js';
 
 const now = () => Date.now();
 const sha = s => nc.createHash('sha256').update(s).digest('hex');
@@ -1055,7 +1056,15 @@ export class HotelCore {
         aud(); if (a.date !== c.bdate) throw err(409, 'The business date changed. Reload and try again.');
         const bl = RW.auditBlockers(this, c); let ov = null;
         if (bl.length) { const g = RW.guard(this, c, me, a, 'audit', 'The night audit found problems:\n' + bl.map(b => '- ' + b.label + ': ' + b.items.slice(0, 8).join(', ') + (b.items.length > 8 ? ' and ' + (b.items.length - 8) + ' more' : '')).join('\n') + '\n\nA manager can run it anyway.', { mgr: true, reason: true, extra: { blockers: bl } }); ov = { by: g.by, why: g.why }; }
-        const au = this.nightAudit(me, c, { override: ov }); this.setKv('auditHeld', null); return ok({ audit: au }); }
+        const au = this.nightAudit(me, c, { override: ov }); this.setKv('auditHeld', null);
+        let mails = []; try { mails = NM.mails(this, this.cfg(), au.date); } catch (e) { /* the report e-mail must never stop the audit */ }
+        return { status: 200, json: { ok: true, audit: au, reportMailed: mails.length }, mails }; }
+      case 'auditMailSend': {   // Night Audit History: send the report of an audited date again (to the saved addresses or the one typed)
+        if (!['owner', 'manager', 'night'].includes(me.role) && !me.master) throw err(403, 'Only the owner, a manager or the night auditor can send the night audit report.');
+        const d = String(a.date || ''); if (!this.one('SELECT 1 x FROM audits WHERE bdate=?', d)) throw err(404, 'There is no night audit for that date.');
+        const to = a.to ? NM.cleanList(a.to) : ''; const mails = NM.mails(this, c, d, to); if (!mails.length) throw err(400, 'Type an e-mail address (or save one for the nightly report).');
+        return { status: 200, json: { ok: true, sent: mails.length }, mails }; }
+      case 'auditMailPreview': { if (!['owner', 'manager', 'night'].includes(me.role) && !me.master) throw err(403, 'Not allowed.'); return ok({ html: NM.build(this, c, String(a.date || '')).html }); }
       case 'bdateCatchUp': { if (me.role !== 'owner' && !me.master) throw err(403, 'Only the owner can move the business date.'); return ok(this.bdateCatchUp(me, c, a)); }
       case 'postMissedNights': { if (me.role !== 'owner' && !me.master) throw err(403, 'Only the owner can post missed nights.'); return ok(this.postMissedNights(me, c, a)); }
       case 'configSave': {
@@ -1065,6 +1074,7 @@ export class HotelCore {
         if ('weeklyAuto' in n) c.weeklyAuto = !!n.weeklyAuto;
         if ('weeklyNights' in n) { const w = Math.round(Number(n.weeklyNights)); if (!(w >= 2 && w <= 365)) throw err(400, 'The weekly price starts at a stay of 2 to 365 nights.'); c.weeklyNights = w; }
         if ('midNights' in n) { const m = n.midNights === '' || n.midNights == null ? 0 : Math.round(Number(n.midNights)); if (!(m === 0 || (m >= 2 && m <= 364))) throw err(400, 'The short-stay price starts at a stay of 2 to 364 nights (type 0 to not use it).'); c.midNights = m; }
+        if ('auditMail' in n) c.auditMail = NM.cleanList(n.auditMail);   // who gets the night audit report e-mail (up to 5)
         if ('cardPct' in n) { const p = n.cardPct === '' || n.cardPct == null ? 0 : Math.round(Number(n.cardPct) * 100) / 100; if (!(p >= 0 && p <= 10)) throw err(400, 'The card price adds 0 to 10 percent (for example 4). Type 0 to not use it.'); c.cardPct = p; }
         if (c.midNights > 0 && c.types.some(t => t.weekly > 0) && c.midNights >= (c.weeklyNights || 7)) throw err(400, 'The short-stay price must start at fewer nights than the weekly price (' + (c.weeklyNights || 7) + ' nights). Change one of the two.');
         const oldSched = c.cleanSchedules.slice();

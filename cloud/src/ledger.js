@@ -127,9 +127,11 @@ export async function sendMail(cfg, msg) {
     await cmd('MAIL FROM:<' + from + '>', [250]);
     await cmd('RCPT TO:<' + clean(msg.to) + '>', [250, 251]);
     await cmd('DATA', [354]);
-    const body = b64(msg.text.replace(/\r?\n/g, '\r\n')).replace(/.{1,76}/g, '$&\r\n');
+    const part = t => b64(String(t).replace(/\r?\n/g, '\r\n')).replace(/.{1,76}/g, '$&\r\n'), bnd = 'hd' + rnd(10).toString('hex');
+    // With msg.html (Hotel Desk's night audit report) the mail carries a plain-text part and an HTML part; otherwise plain text as before.
+    const body = msg.html ? '--' + bnd + '\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n' + part(msg.text || '') + '--' + bnd + '\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n' + part(msg.html) + '--' + bnd + '--\r\n' : part(msg.text);
     const head = ['From: ' + (msg.fromName ? encWord(clean(msg.fromName)) + ' ' : '') + '<' + from + '>', 'To: <' + clean(msg.to) + '>', 'Subject: ' + encWord(clean(msg.subject)),
-      'Date: ' + new Date().toUTCString().replace('GMT', '+0000'), 'Message-ID: <' + rnd(12).toString('hex') + '@trivedipos.com>', 'MIME-Version: 1.0', 'Content-Type: text/plain; charset=utf-8', 'Content-Transfer-Encoding: base64'].join('\r\n');
+      'Date: ' + new Date().toUTCString().replace('GMT', '+0000'), 'Message-ID: <' + rnd(12).toString('hex') + '@trivedipos.com>', 'MIME-Version: 1.0'].concat(msg.html ? ['Content-Type: multipart/alternative; boundary="' + bnd + '"'] : ['Content-Type: text/plain; charset=utf-8', 'Content-Transfer-Encoding: base64']).join('\r\n');
     await cmd(head + '\r\n\r\n' + body + '.', [250]);
     try { await Promise.race([w.write(te.encode('QUIT\r\n')), deadline]); } catch (e) { /* accepted already */ }
   } finally {
