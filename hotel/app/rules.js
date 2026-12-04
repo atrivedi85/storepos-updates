@@ -6,6 +6,11 @@
 const RU = { data: null, id: '', draft: null, err: '', hist: null, extra: null };
 const RU_ICONS = { stay: ['\u{1F4C5}', '#007aff'], arrive: ['\u{1F6AC}', '#34c759'], fees: ['\u{1F4B5}', '#ff9500'], cancel: ['\u{1F6AB}', '#ff3b30'], checkin: ['\u{2705}', '#30b0c7'], audit: ['\u{1F319}', '#5856d6'], budget: ['\u{1F4C8}', '#af52de'], pricing: ['\u{1F4B2}', '#34c759'], roomx: ['\u{1F6CF}️', '#ff9500'], taxrules: ['\u{1F9FE}', '#8e8e93'], billing: ['\u{1F3E2}', '#007aff'], cashier: ['\u{1F510}', '#ff3b30'], reasons: ['\u{1F4DD}', '#a2845e'], currency: ['\u{1F4B1}', '#32ade6'], hkrules: ['\u{1F9F9}', '#30b0c7'], guestinfo: ['\u{2139}️', '#007aff'], messages: ['\u{2709}️', '#5856d6'], privacy: ['\u{1F512}', '#636366'], modules: ['\u{1F39B}️', '#8e8e93'], profile: ['\u{1F310}', '#34c759'], history: ['\u{1F55B}', '#636366'] };
 const RU_GROUP_ORDER = ['Hotel Settings', 'Front Desk Rules', 'Night Audit', 'Pricing', 'Money', 'Housekeeping', 'Guests', 'People', 'Online selling'];
+// Retired settings (crib / rollaway fee, keep a late-arrival booking): no hotel uses them, so the page does not draw them
+// unless this hotel's saved value is in use. They are NOT removed from the draft, so Save sends their saved value back unchanged.
+// To bring one back for everybody, delete its line here.
+const RU_RETIRED = { rollawayFee: v => v > 0, cribFee: v => v > 0, holdLate: v => !!v };
+const ruShown = (f, v) => !RU_RETIRED[f.k] || RU_RETIRED[f.k](v);
 const ruMeta = () => (S && S.rulesMeta) || [];
 const ruIs = id => ruMeta().some(m => m.id === id);
 const ruName = id => (ruMeta().find(m => m.id === id) || {}).name || id;
@@ -38,7 +43,7 @@ function ruDraw() {
   const box = $('#ruBox'); if (!box || RU.id !== view.setup) return;
   if (RU.id === 'history') { box.innerHTML = ruHistory(); return; }
   const p = RU.data.pages.find(x => x.id === RU.id); if (!p) return;
-  const rows = p.bytype ? RU.data.types.map(t => ruTypeCard(p, t)).join('') : `<div class="rugroup">${p.fields.map(f => ruField(f, RU.draft[f.k], 'k:' + f.k)).join('')}</div>`;
+  const rows = p.bytype ? RU.data.types.map(t => ruTypeCard(p, t)).join('') : `<div class="rugroup">${p.fields.filter(f => ruShown(f, RU.draft[f.k])).map(f => ruField(f, RU.draft[f.k], 'k:' + f.k)).join('')}</div>`;
   box.innerHTML = `${p.intro ? `<p class="hint ruintro">${esc(p.intro)}</p>` : ''}${RU.id === 'audit' && S.auditHeld ? `<div class="infoban">The automatic night audit is waiting since ${esc(S.auditHeld.bdate)}: ${esc((S.auditHeld.blockers || []).map(b => b.label).join('; '))}.</div>` : ''}${rows}
     <div class="err" id="ruErr" role="alert">${esc(RU.err)}</div><div class="rubar"><button class="btn green" data-ru="save">Save</button></div>${ruExtra(p)}`;
 }
