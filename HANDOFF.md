@@ -22,8 +22,9 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
   RELEASED after review (api 303, cloud 23, ui 65). Waiting on Kurv: BroadPOS installed?, terminal IP, EBT/surcharge settings, then a live test.
 
 **Ledger Desk** (`ledger/`, trivedipos.com/books)
-- Import page reads **CSV downloads** since Dec 3 (`ledger/app/csvstmt.js`, in the browser, no AI): the account is never guessed; a loan's payment list
-  and a ledger / journal export are recognised and not imported. NOT built: entering a loan payment list automatically.
+- Import page reads **CSV downloads** since Dec 3 (`ledger/app/csvstmt.js`, in the browser, no AI): the account is never guessed; a ledger / journal export is refused.
+  A **loan's payment list** (Principal and Interest columns) is entered with one click: bank payments pointed at the loan, an interest line per payment, checked against the bank's balance, Undo.
+- Auto-categorize never "remembers" a bank's general wording ("On-Us Check") or a payee that went to 3+ categories (Dec 3).
 - Reads text PDF statements and, since Nov 28, scanned (picture-only) statements through the owner's AI PC
   (vision model), with bookkeeper checks against the bank's totals. The AI PC program is `ledger/ai-pc/ledger-desk-ai.js`
   — it is copied onto the AI PC by hand (it restarts itself when the file changes).
@@ -90,6 +91,18 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 ---
 
 ## Log (newest first)
+
+### 2026-12-03 (Claude) Ledger Desk: a loan's payment list is entered with one click — RELEASED
+- **Why:** after CSV import went live the owner asked that loan payment lists be handled inside Ledger Desk, without sending the file to anybody.
+- **What:** drop the bank's loan payment CSV (Principal and Interest columns) on the Import page or into the AI Assistant chat. The card "Loan payment list" shows a plan and, after **Enter**, does the house method: each payment already in a bank account is **pointed at the loan** (category = the loan account; payee, memo, date, amount untouched), and **one line per payment is added on the loan account for its interest** (Interest Paid, `source: 'loan'`, `fitid` `loan:date:paid:interest:n`). A late charge is one more line (Bank & Card Fees). No AI model is involved: every amount comes from the file or the books.
+- **Nothing changes until Enter**, and the same file again changes nothing ("Already entered"; lines typed by hand before this feature count too).
+- **The check:** before and after Enter the card says whether the loan in the books owes what the bank's list says after the last payment it could follow (green / red with the difference).
+- **Loan account:** never guessed. Pre-picked only when exactly one loan account's balance agrees with the file (an empty account proves nothing). "New loan account…" makes one on Enter. A new or empty account gets a **starting line** (what was owed before the first payment entered, against Opening Balance Equity): dated at the books' earliest opening line when that is within 35 days before that payment, else the day before it.
+- **Left out, in words:** a payment that is not in a bank account yet (nothing at all is entered for it; import the bank statement and drop the file again), payments before the books or the loan account start, escrow amounts and reversed payments (not built).
+- **Undo:** in the toast and as a button on the card while it is open. There is still no history of the books on the server.
+- Code: `LedgerCsv.loanPlan` in `ledger/app/csvstmt.js` (pure, unit-tested), `loanBooks` / `loanInit` / `loanCard` / `loanEnter` / `loanUndo` in `ledger/app/app.js`, `.csv` hand-over in `ledger/app/aichat.js`, `source:'loan'` in `ledger/app/aitasks.js`. README: "Loan payment lists".
+- Tests: `ledger/test/loanplan.test.mjs` (82 checks), `ledger/test/loan-e2e.mjs` (54 checks), plus the whole Ledger set. Built by a helper on branch `ledger-loan-import`, reviewed and extended by Claude.
+- **NOT built:** escrow, reversals, payments made from an account that is not in these books, loan statements that are PDFs, and taking the payee from the memo for banks that name every line the same (asked of the owner, no answer yet).
 
 ### 2026-12-03 (Claude) Hotel Desk: the box to fix is marked red and the screen jumps to it; Android app opens the camera straight away — RELEASED (?v=20261203m), Android 1.0.1 built
 - **Why (owner, with phone photos):** AI Check-in said "Pick the room type" at the top but the Room type box was far down the page, and nothing showed which box to fix. On the Android app every "Take a photo" asked "Camera or Files" (and Personal / Private) first.
