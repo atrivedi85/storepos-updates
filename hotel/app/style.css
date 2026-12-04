@@ -1045,3 +1045,10 @@ label.fixme{color:#b3261e}
 #txPage .txmeta{border-top:1px dashed #999;padding-top:10px;margin-top:10px}
 table.lst td.lst-btn{width:1%;white-space:nowrap}table.lst td.lst-btn .btn{min-width:110px}
 #verBar{position:fixed;left:50%;top:8px;transform:translateX(-50%);z-index:9999;background:#b3261e;color:#fff;padding:8px 16px;border-radius:6px;font-weight:600;box-shadow:0 2px 8px rgba(0,0,0,.25)}
+/* Guest Folio like the owner's example */
+#modal .mbox.page .mtitle.folt{text-align:center;font-size:36px;font-weight:300}
+#modal .mbox.page .folview{background:#f1f2f4;padding:9px 0;margin:6px 0;color:#6b7280}
+#modal .mbox.page table.foltab tr:nth-child(even) td{background:#f4f5f7}
+#modal .mbox.page table.foltab td.fdate{color:#1a73e8}
+#modal .mbox.page table.foltab tr.folbalrow td{background:#fff;border-top:1px dashed #999;padding-top:10px;color:#6b7280}
+#modal .mbox.page table.foltab #folBal{font-size:20px;color:#111}

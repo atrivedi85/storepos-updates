@@ -79,6 +79,22 @@ await step('walk-in paid in Cash: "Cash" in the list, cash box with the change, 
   await p.evaluate(id => openFolio(id), id); await p.click('[data-act=postOpen][data-kind=payment]'); await p.selectOption('#p_code', 'CA'); await p.waitForSelector('#p_got'); await p.fill('#p_amt', '10'); await p.fill('#p_got', '20'); await p.waitForSelector('#p_chg:has-text("10.00")'); const bb = await p.$eval('#txPage .txbar', b => [getComputedStyle(b).justifyContent, b.textContent]); if (bb[0] !== 'center' || !/CANCEL/.test(bb[1]) || !/SAVE/.test(bb[1])) throw new Error('payment buttons: ' + bb.join(' | '));
   if (process.env.HOTEL_SHOTS_DIR) await p.screenshot({ path: process.env.HOTEL_SHOTS_DIR + '/cash-folio.png' });
   await p.click('[data-act=postSave]'); await p.waitForSelector('#ask .chgbig:has-text("10.00")'); await p.click('[data-act=askYes]'); await p.waitForSelector('#toast:has-text("Posted")'); await p.evaluate(() => { document.querySelector('#modal').innerHTML = ''; FO = null; ED = null; }); });
+await step('Post Payment straight from the reservation window opens the Transaction Detail page; CANCEL shows the folio', async () => {
+  const id = await p.evaluate(() => S.res.find(r => r.last === 'Cashman').id); await p.evaluate(id => openRes(id), id); await p.click('.pside [data-act=postPay]');
+  await p.waitForSelector('#txPage .mtitle:has-text("Transaction Detail")'); await p.click('[data-act=postCancel]'); await p.waitForSelector('#folTitle');
+  await p.evaluate(() => { document.querySelector('#modal').innerHTML = ''; FO = null; ED = null; }); });
+await step('Guest Refund on the payment page: Refund to a card needs its last 4 and is posted as a card refund (not cash)', async () => {
+  const id = await p.evaluate(() => S.res.find(r => r.last === 'Cashman').id); await p.evaluate(id => openFolio(id), id); await p.waitForSelector('[data-act=postOpen][data-kind=payment]');
+  const owed = await p.evaluate(() => -FO.balance); if (!(owed > 0)) throw new Error('test needs a credit balance, got ' + owed);
+  await p.click('[data-act=postOpen][data-kind=payment]'); await p.selectOption('#p_code', 'GR'); await p.waitForSelector('#p_rfTo');
+  if (await p.inputValue('#p_amt') !== (owed / 100).toFixed(2)) throw new Error('refund amount not filled: ' + await p.inputValue('#p_amt'));
+  if (await p.inputValue('#p_rfTo') !== 'CA') throw new Error('refund method should follow the last payment (cash): ' + await p.inputValue('#p_rfTo'));
+  if (await p.isVisible('#p_last4')) throw new Error('card last 4 shown for a cash refund'); await p.selectOption('#p_rfTo', 'VI'); await p.waitForSelector('#p_last4', { state: 'visible' });
+  if (process.env.HOTEL_SHOTS_DIR) await p.screenshot({ path: process.env.HOTEL_SHOTS_DIR + '/refund-card.png' });
+  await p.click('[data-act=postSave]'); await p.waitForSelector('#p_last4.fixme'); await p.fill('#p_last4', '4242'); await p.click('[data-act=postSave]');
+  await p.waitForFunction(() => FO && !document.querySelector('#txPage') && FO.balance === 0); const ln = await p.evaluate(() => FO.lines[FO.lines.length - 1]);
+  if (ln.code !== 'VI' || !(ln.amount > 0) || !/refund/i.test(JSON.stringify(ln))) throw new Error('card refund line: ' + JSON.stringify(ln));
+  await p.evaluate(() => { document.querySelector('#modal').innerHTML = ''; FO = null; ED = null; }); });
 await step('Departures: CHECK OUT button on each in-house row; it checks the guest out (or opens the folio when money is owed)', async () => {
   await go(p, '[data-nav=departures]'); const id = await p.evaluate(() => S.res.find(r => r.last === 'Cashman').id), dep = await p.evaluate(id => S.res.find(r => r.id === id).depart, id);
   await p.fill('#listDate', dep); await p.click('[data-act=listDateGo]'); await p.waitForSelector(`[data-act=quickOut][data-id="${id}"]`);
