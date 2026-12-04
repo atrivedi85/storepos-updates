@@ -244,12 +244,61 @@ async function aiIdView(id, name) {
   $('#modal').insertAdjacentHTML('beforeend', `<div class="mback" id="aiIdBox"><div class="mbox aibox"><div class="mtitle thin">ID on file${name ? ' · ' + esc(name) : ''}</div><div class="xbody"><img class="aiidimg" src="${f.dataUrl}" alt="The guest's ID photo"><p class="hint">Looking at this picture is written down on the reservation (who and when). ${hkSeeOn() ? 'It is shown to you because the hotel allows it while the guest is in the house.' : 'Only the front desk, night auditor, manager and owner can see it.'}</p>
     <div class="mfoot">${S.me.master || ['owner', 'manager'].includes(S.me.role) ? `<button type="button" class="btn red" data-aa="idDel" data-id="${id}">Delete this ID photo</button>` : ''}${S.me.master || ['owner', 'manager', 'desk', 'night'].includes(S.me.role) ? `<button type="button" class="btn blue" data-aa="idPrint" data-id="${id}">Print</button>` : ''}<button type="button" class="btn" data-aa="idClose">Close</button></div></div></div></div>`);
 }
-// Print the ID photo (owner, Dec 4): the hotel's letterhead, the guest and stay, and the picture; the print is written on the reservation
-async function aiIdPrint(id) {
-  const img = $('#aiIdBox .aiidimg'); if (!img) return; await op('idPrinted', { id: +id });
+// Print the ID photo (owner, Dec 4): only the card, not the desk around it (saves ink). The card is found in the picture by itself
+// (the card is lighter than what it lies on); the desk can drag a box to fix it. Printed at about real card size, black and white by default.
+// The print is written on the reservation.
+// find the ID card in a photo: returns {x,y,w,h} as fractions of the picture (0..1), or null
+function idFindCard(px, W, H) {
+  const g = new Float32Array(W * H), hist = new Array(256).fill(0);
+  for (let i = 0; i < W * H; i++) { const v = (px[i * 4] * 0.3 + px[i * 4 + 1] * 0.59 + px[i * 4 + 2] * 0.11) | 0; g[i] = v; hist[v]++; }
+  let sum = 0, sumB = 0, wB = 0, best = 0, t = 128; for (let i = 0; i < 256; i++) sum += i * hist[i];
+  for (let i = 0; i < 256; i++) { wB += hist[i]; if (!wB) continue; const wF = W * H - wB; if (!wF) break; sumB += i * hist[i]; const mB = sumB / wB, mF = (sum - sumB) / wF, v = wB * wF * (mB - mF) ** 2; if (v > best) { best = v; t = i; } }
+  const lab = new Int32Array(W * H), q = new Int32Array(W * H); let bestN = 0, bestL = 0, L = 0;
+  for (let s = 0; s < W * H; s++) { if (lab[s] || g[s] <= t) continue; L++; let h = 0, e = 0; q[e++] = s; lab[s] = L; let n = 0;
+    while (h < e) { const p = q[h++]; n++; const x = p % W, y = (p / W) | 0; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = x + dx, ny = y + dy; if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue; const np = ny * W + nx; if (!lab[np] && g[np] > t) { lab[np] = L; q[e++] = np; } } }
+    if (n > bestN) { bestN = n; bestL = L; } }
+  if (bestN < W * H * 0.04) return null;
+  const rows = new Array(H).fill(0), cols = new Array(W).fill(0); for (let i = 0; i < W * H; i++) if (lab[i] === bestL) { rows[(i / W) | 0]++; cols[i % W]++; }
+  const span = (a, f) => { const m = Math.max(...a), k = m * f; let lo = 0, hi = a.length - 1; while (lo < hi && a[lo] < k) lo++; while (hi > lo && a[hi] < k) hi--; return [lo, hi]; };
+  const [y0, y1] = span(rows, 0.35), [x0, x1] = span(cols, 0.35), pad = 0.015;
+  const b = { x: Math.max(0, x0 / W - pad), y: Math.max(0, y0 / H - pad), w: 0, h: 0 }; b.w = Math.min(1, (x1 + 1) / W + pad) - b.x; b.h = Math.min(1, (y1 + 1) / H + pad) - b.y;
+  if (b.w * b.h > 0.92 || b.w < 0.15 || b.h < 0.1) return null; return b;
+}
+const IDPR = { box: null, full: null };
+function aiIdPrint(id) {
+  const img = $('#aiIdBox .aiidimg'); if (!img) return;
+  const W0 = img.naturalWidth, H0 = img.naturalHeight, sc = Math.min(1, 240 / Math.max(W0, H0)), w = Math.max(1, Math.round(W0 * sc)), h = Math.max(1, Math.round(H0 * sc));
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const cx = cv.getContext('2d'); cx.drawImage(img, 0, 0, w, h);
+  let found = null; try { found = idFindCard(cx.getImageData(0, 0, w, h).data, w, h); } catch (e) { found = null; }
+  IDPR.full = { x: 0, y: 0, w: 1, h: 1 }; IDPR.box = found || IDPR.full; IDPR.id = id; IDPR.img = img;
+  $('#modal').insertAdjacentHTML('beforeend', `<div class="mback" id="idprBox"><div class="mbox aibox"><div class="mtitle thin">Print the ID</div><div class="xbody">
+    <p class="hint">${found ? 'The card is marked with the blue box. If it is not right, drag a new box around the card.' : 'Drag a box around the card so only the card prints.'}</p>
+    <div class="idprwrap"><canvas id="idprCanvas"></canvas></div>
+    <label class="chk"><input type="checkbox" id="idprBw" checked> Black and white (saves ink)</label>
+    <div class="mfoot"><button type="button" class="btn" data-aa="idprWhole">Whole photo</button><button type="button" class="btn" data-aa="idprCancel">Cancel</button><button type="button" class="btn blue" data-aa="idprGo">Print</button></div></div></div></div>`);
+  idprDraw(); idprDragInit();
+}
+function idprDraw() {
+  const c = $('#idprCanvas'), img = IDPR.img; if (!c) return; const maxW = Math.min(520, window.innerWidth - 80), sc = Math.min(maxW / img.naturalWidth, 420 / img.naturalHeight);
+  c.width = Math.round(img.naturalWidth * sc); c.height = Math.round(img.naturalHeight * sc); const x = c.getContext('2d'); x.drawImage(img, 0, 0, c.width, c.height);
+  const b = IDPR.box, bx = b.x * c.width, by = b.y * c.height, bw = b.w * c.width, bh = b.h * c.height;
+  x.fillStyle = 'rgba(0,0,0,.45)'; x.fillRect(0, 0, c.width, by); x.fillRect(0, by + bh, c.width, c.height - by - bh); x.fillRect(0, by, bx, bh); x.fillRect(bx + bw, by, c.width - bx - bw, bh);
+  x.strokeStyle = '#1a73e8'; x.lineWidth = 3; x.strokeRect(bx, by, bw, bh);
+}
+function idprDragInit() {
+  const c = $('#idprCanvas'); let st = null; const pt = e => { const r = c.getBoundingClientRect(), t = e.touches ? e.touches[0] : e; return { x: Math.min(1, Math.max(0, (t.clientX - r.left) / r.width)), y: Math.min(1, Math.max(0, (t.clientY - r.top) / r.height)) }; };
+  const down = e => { e.preventDefault(); st = pt(e); }, move = e => { if (!st) return; e.preventDefault(); const p = pt(e), b = { x: Math.min(st.x, p.x), y: Math.min(st.y, p.y), w: Math.abs(p.x - st.x), h: Math.abs(p.y - st.y) }; if (b.w > 0.03 && b.h > 0.03) { IDPR.box = b; idprDraw(); } }, up = () => { st = null; };
+  c.addEventListener('mousedown', down); c.addEventListener('mousemove', move); window.addEventListener('mouseup', up); c.addEventListener('touchstart', down, { passive: false }); c.addEventListener('touchmove', move, { passive: false }); c.addEventListener('touchend', up);
+}
+async function idprGo() {
+  const img = IDPR.img, b = IDPR.box, sx = Math.round(b.x * img.naturalWidth), sy = Math.round(b.y * img.naturalHeight), sw = Math.max(1, Math.round(b.w * img.naturalWidth)), sh = Math.max(1, Math.round(b.h * img.naturalHeight));
+  const c = document.createElement('canvas'); c.width = sw; c.height = sh; const x = c.getContext('2d'); x.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
+  if ($('#idprBw').checked) { const d = x.getImageData(0, 0, sw, sh), p = d.data; for (let i = 0; i < p.length; i += 4) { const v = p[i] * 0.3 + p[i + 1] * 0.59 + p[i + 2] * 0.11; p[i] = p[i + 1] = p[i + 2] = v; } x.putImageData(d, 0, 0); }
+  const src = c.toDataURL('image/jpeg', 0.92), id = IDPR.id; await op('idPrinted', { id: +id });
   const r = (S.res || []).find(x => x.id === +id) || (ED && ED.r && ED.r.id === +id ? ED.r : null) || {};
-  const who = [r.first, r.last].filter(Boolean).join(' '), stay = r.arrive ? dshort(r.arrive) + ' to ' + dshort(r.depart) : '';
-  printHtml(`<div class="idprint">${letterHead()}<h2>Guest ID on file</h2><p>${who ? '<b>' + esc(who) + '</b>' : ''}${r.conf ? ' · Account ' + esc(r.conf) : ''}${r.room ? ' · Room ' + esc(r.room) : ''}${stay ? ' · ' + esc(stay) : ''}</p><img src="${img.src}" alt="Guest ID"><p class="small">Printed ${esc(new Date().toLocaleString())} by ${esc(S.me.name || S.me.username || '')}. Keep this page safe and shred it when it is no longer needed.</p></div>`);
+  const who = [r.first, r.last].filter(Boolean).join(' '), stay = r.arrive ? dshort(r.arrive) + ' to ' + dshort(r.depart) : '', wide = sw >= sh;
+  $('#idprBox').remove();
+  printHtml(`<div class="idprint"><h2>${esc(S.config.name || '')} · Guest ID on file</h2><p>${who ? '<b>' + esc(who) + '</b>' : ''}${r.conf ? ' · Account ' + esc(r.conf) : ''}${r.room ? ' · Room ' + esc(r.room) : ''}${stay ? ' · ' + esc(stay) : ''}</p><img class="${wide ? 'idw' : 'idt'}" src="${src}" alt="Guest ID"><p class="small">Printed ${esc(new Date().toLocaleString())} by ${esc(S.me.name || S.me.username || '')}. Keep this page safe and shred it when it is no longer needed.</p></div>`);
 }
 document.addEventListener('change', e => {
   const t = e.target; if (!t || !t.closest || !t.closest('#aiBox')) return;
@@ -272,6 +321,9 @@ document.addEventListener('click', e => {
   if (a === 'commit') return run(() => aiCommit(el.dataset.mode));
   if (a === 'idView') return run(() => aiIdView(el.dataset.id, el.dataset.name));
   if (a === 'idPrint') return run(() => aiIdPrint(el.dataset.id));
+  if (a === 'idprGo') return run(idprGo);
+  if (a === 'idprCancel') { const b = $('#idprBox'); if (b) b.remove(); return; }
+  if (a === 'idprWhole') { IDPR.box = IDPR.full; return idprDraw(); }
   if (a === 'idClose') { const b = $('#aiIdBox'); if (b) b.remove(); return; }
   if (a === 'idDel') return run(async () => { if (!confirm('Delete this ID photo for good?')) return; await op('pcClear', { id: +el.dataset.id, kind: 'aiid' }); const b = $('#aiIdBox'); if (b) b.remove(); toast('ID photo deleted.'); if (ED && ED.r.id === +el.dataset.id) { ED.r.aiId = false; idpPaint(); } S = null; await refresh(); });
   if (a === 'idpRemove') return run(async () => { if (!confirm('Remove this ID photo for good?')) return; await op('pcClear', { id: +el.dataset.id, kind: 'aiid' }); if (ED && ED.r.id === +el.dataset.id) ED.r.aiId = false; const row = S.res.find(x => x.id === +el.dataset.id); if (row) row.aiId = false; toast('ID photo removed.'); idpPaint(); });
