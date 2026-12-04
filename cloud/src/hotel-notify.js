@@ -128,11 +128,26 @@ function activity(core, a, lim) {
   for (const r of rowsOf(core, 'SELECT id, at, user, line FROM log WHERE ' + win + ' ORDER BY id DESC LIMIT ' + CAP, ...wa)) { const h = human(r.line); items.push({ at: r.at, rank: 2, id: r.id, user: r.user, type: h.type, text: h.text }); }
   for (const r of rowsOf(core, 'SELECT id, at, user, area, key, old, new FROM setlog WHERE ' + win + ' ORDER BY id DESC LIMIT ' + CAP, ...wa)) items.push({ at: r.at, rank: 1, id: r.id, user: r.user, type: 'settings', text: 'Changed setting ' + short(r.area, 40) + ' / ' + short(r.key, 40) + ': ' + short(r.old, 50) + ' → ' + short(r.new, 50) });
   for (const r of rowsOf(core, 'SELECT id, at, user, kind, n FROM signins WHERE ' + win + ' ORDER BY id DESC LIMIT ' + CAP, ...wa)) items.push({ at: r.at, rank: 0, id: r.id, user: r.user, type: 'signins', text: r.kind === 'fail' ? (r.n || 1) + ' wrong password attempt' + (r.n > 1 ? 's' : '') + ' before signing in' : 'Signed in' });
+  nameRes(core, items);
   let cur = null; if (a.before) { const m = /^(\d+)\.(\d)\.(\d+)$/.exec(String(a.before)); if (m) cur = [Number(m[1]), Number(m[2]), Number(m[3])]; }
   const less = x => !cur || x.at < cur[0] || (x.at === cur[0] && (x.rank < cur[1] || (x.rank === cur[1] && x.id < cur[2])));
   return items.filter(x => (!from || localDay(x.at, tz) >= from) && (!to || localDay(x.at, tz) <= to) && (!user || String(x.user).toLowerCase().includes(user)) && (!type || x.type === type) && (!q || (x.text + ' ' + x.user).toLowerCase().includes(q)) && less(x))
     .sort((x, y) => y.at - x.at || y.rank - x.rank || y.id - x.id).slice(0, lim)
-    .map(x => ({ key: 'a' + x.rank + '_' + x.id, at: x.at, cur: x.at + '.' + x.rank + '.' + x.id, user: x.user, hotel, type: x.type, label: x.user || 'System', text: x.text, ref: '' }));
+    .map(x => ({ key: 'a' + x.rank + '_' + x.id, at: x.at, cur: x.at + '.' + x.rank + '.' + x.id, user: x.user, hotel, type: x.type, label: x.user || 'System', text: x.text, ref: x.ref || '' }));
+}
+// Room and last name in place of the reservation number (owner, Dec 4), and where a click goes: money lines open the guest folio,
+// other reservation lines open the reservation. Reservation numbers are found by looking them up (only numbers that are real reservations change).
+function nameRes(core, items) {
+  const want = new Set(); for (const x of items) if (x.rank === 2) for (const m of String(x.text).matchAll(/\b\d{5,}\b/g)) want.add(m[0]);
+  const map = new Map(), list = [...want];
+  for (let i = 0; i < list.length; i += 200) { const part = list.slice(i, i + 200); if (!part.length) break;
+    for (const r of rowsOf(core, "SELECT id, room, json_extract(data,'$.conf') conf, json_extract(data,'$.last') last FROM res WHERE json_extract(data,'$.conf') IN (" + part.map(() => '?').join(',') + ')', ...part)) map.set(String(r.conf), r); }
+  if (!map.size) return;
+  const tc = v => String(v || '').toLowerCase().replace(/(^|[\s'-])\S/g, c => c.toUpperCase());
+  for (const x of items) { if (x.rank !== 2) continue; let hit = null;
+    x.text = String(x.text).replace(/(reservation )?\b(\d{5,})\b( room (\S+))?/g, (all, rw, conf, rm, rno) => { const r = map.get(conf); if (!r) return all; hit = hit || r; const room = r.room || rno || '';
+      return (room ? 'Room ' + room : 'Res #' + conf) + (r.last ? ' · ' + tc(r.last) : ''); });
+    if (hit) x.ref = (x.type === 'money' || /^Print folio/i.test(x.text) ? 'folio:' : 'res:') + hit.id; }
 }
 const csvCell = v => { let s = String(v == null ? '' : v); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
 const TYPE_NAME = { signins: 'Sign in / out', money: 'Money', rates: 'Rates', reservations: 'Reservations', settings: 'Settings', other: 'Other' };

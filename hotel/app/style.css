@@ -1063,3 +1063,4 @@ table.foltab a.ledit{font-size:12px;margin-left:6px}
 #print .idprint img{display:block;margin:14px 0;border:1px solid #999}#print .idprint img.idw{width:4.25in}#print .idprint img.idt{height:4.25in}#print .idprint h2{font-size:14pt;margin:0 0 4px}#print .idprint .small{font-size:10pt;color:#444}
 
 .idprwrap{text-align:center;margin:8px 0}.idprwrap canvas{max-width:100%;cursor:crosshair;touch-action:none;border-radius:4px}
+.nftbl tr.nfrow{cursor:pointer}.nftbl tr.nfrow:hover td{background:#f3f6fb}

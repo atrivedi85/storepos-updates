@@ -119,9 +119,12 @@ await t('activity: sign in, money, rates, reservations and settings are all in t
   await okOp('checkIn', { id: r.id }, { cookie: desk }); await okOp('post', { res: r.id, kind: 'charge', code: 'RM', amount: 9000 }, { cookie: desk }); await okOp('post', { res: r.id, kind: 'payment', code: 'CA', amount: 500 }, { cookie: desk });
   const A = await act({ limit: 200 }); assert.equal(A.hotel, 'Notify Inn'); assert.ok(A.items.every(x => x.hotel === 'Notify Inn' && x.user && x.at && x.text));
   const has = (type, re) => assert.ok(A.items.some(x => x.type === type && re.test(x.text)), type + ' ' + re + '\n' + A.items.map(x => x.type + ': ' + x.text).join('\n'));
-  has('reservations', new RegExp('Made reservation ' + conf)); has('rates', /Changed the rate on reservation \d+: \$80\.00 to \$90\.00/); has('reservations', /Moved the guest on reservation \d+ from 103 to 104/); has('reservations', /Checked in reservation/);
-  has('money', /Posted a charge RM of \$90\.00/); has('money', /Posted a payment CA of \$5\.00/); has('settings', /Changed setting Stay Rules/); has('signins', /Signed in/);
-  assert.equal(A.items.find(x => /Made reservation/.test(x.text)).user, 'Dee Desk');
+  // room and last name in place of the reservation number (owner, Dec 4); money lines open the folio, the others the reservation
+  has('reservations', /Made Room 104 · Activity/); has('rates', /Changed the rate on Room 104 · Activity: \$80\.00 to \$90\.00/); has('reservations', /Moved the guest on Room 104 · Activity from 103 to 104/); has('reservations', /Checked in Room 104 · Activity/);
+  has('money', /Posted a charge RM of \$90\.00 on Room 104 · Activity/); has('money', /Posted a payment CA of \$5\.00/);
+  assert.ok(!A.items.some(x => x.text.includes(conf)), 'no reservation number left'); assert.equal(A.items.find(x => /Posted a payment CA of \$5\.00/.test(x.text)).ref, 'folio:' + r.id); assert.equal(A.items.find(x => /^Made Room/.test(x.text)).ref, 'res:' + r.id);
+  assert.ok((await act({ q: 'activity', limit: 200 })).items.some(x => /Posted a charge/.test(x.text)), 'search by last name'); has('settings', /Changed setting Stay Rules/); has('signins', /Signed in/);
+  assert.equal(A.items.find(x => /^Made Room/.test(x.text)).user, 'Dee Desk');
   await okOp('checkOut', { id: r.id, force: true }, { cookie: gm }).catch(() => 0);
 });
 await t('activity: sign out is recorded; refunds, voids and cancels too', async () => {
@@ -134,7 +137,7 @@ await t('activity: sign out is recorded; refunds, voids and cancels too', async 
   const A = await act({ limit: 200 }), tx = A.items.map(x => x.type + ': ' + x.text);
   assert.ok(A.items.some(x => x.user === 'Dee Desk' && x.type === 'signins' && x.text === 'Signed out'), tx.join('\n')); assert.ok(A.items.some(x => x.user === 'May Maid' && x.text === 'Signed out'));
   if (refund.status === 200) assert.ok(A.items.some(x => x.type === 'money' && /refund/.test(x.text)));
-  assert.ok(A.items.some(x => /Cancelled reservation/.test(x.text)));
+  assert.ok(A.items.some(x => /Cancelled Res #\d+ · Gone/.test(x.text)));
 });
 await t('activity: filters (type, user, dates, search), newest first, paging, and the CSV download', async () => {
   const all = await act({ limit: 200 }); assert.ok(all.items.every((x, i) => !i || all.items[i - 1].at >= x.at));

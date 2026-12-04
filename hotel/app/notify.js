@@ -17,8 +17,10 @@ function nfBell() {
   return `<button type="button" class="nfbell" data-nf="bell" aria-label="Notifications${n ? ', ' + n + ' new' : ''}" title="Notifications"><span class="nfic">🔔</span>${n ? `<span class="nfbadge" id="nfBadge">${nfBadge(n)}</span>` : ''}</button>`;
 }
 function nfTabsOf() { const c = nfCounts() || {}; return ['bookings', 'changes', 'alerts'].filter(t => t in c).concat(boss() ? ['activity'] : []); }
+// Where a click on a line goes (owner, Dec 4): res:<id> opens the reservation, folio:<id> opens the guest folio (payments and charges)
+const nfTarget = x => { const ref = String(x.ref || ''), m = /^(res|folio):(\d+)$/.exec(ref); return m ? (m[1] === 'res' ? `data-act="openRes" data-id="${m[2]}"` : `data-nf="folio" data-id="${m[2]}"`) : ref ? `data-nf="go" data-ref="${esc(ref)}"` : ''; };
 const nfCard = (x, tab) => {
-  const ref = String(x.ref || ''), m = /^res:(\d+)$/.exec(ref), act = m ? `data-act="openRes" data-id="${m[1]}"` : `data-nf="go" data-ref="${esc(ref)}"`;
+  const act = nfTarget(x);
   const label = tab === 'activity' ? (x.label || 'System') : x.label;
   return `<div class="nfcard${x.unread ? ' new' : ''}" role="button" tabindex="0" ${act}><div class="nftx"><b>${esc(label)}</b> ${esc(x.text)}</div><div class="nfdt">${esc(nfWhen(x.at))}${tab === 'activity' && x.hotel ? ' · ' + esc(x.hotel) : ''}</div></div>`;
 };
@@ -57,7 +59,7 @@ function nfPageHtml() {
     <label>Type<select id="nf_type"><option value="">All</option>${(P.types || []).map(([k, v]) => `<option value="${k}"${f.type === k ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select></label>
     <label class="nfq">Search<input id="nf_q" maxlength="60" placeholder="Words, room, reservation #" value="${esc(f.q || '')}"></label>
     <button type="button" class="btn blue sm" data-nf="filter">Show</button> <button type="button" class="btn sm" data-nf="csv">Download CSV</button></div>` : '';
-  const rows = act ? `<div class="wrap"><table class="lst nftbl"><tr><th>Date</th><th>Time</th><th>User</th><th>Hotel</th><th>What they did</th></tr>${P.items.map(x => `<tr><td>${esc(new Date(x.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }))}</td><td>${esc(new Date(x.at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', second: '2-digit' }))}</td><td>${esc(x.user || 'System')}</td><td>${esc(x.hotel || '')}</td><td>${esc(x.text)}</td></tr>`).join('')}</table></div>`
+  const rows = act ? `<div class="wrap"><table class="lst nftbl"><tr><th>Date</th><th>Time</th><th>User</th><th>Hotel</th><th>What they did</th></tr>${P.items.map(x => `<tr${x.ref ? ` class="click nfrow" ${nfTarget(x)} title="Open"` : ''}><td>${esc(new Date(x.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }))}</td><td>${esc(new Date(x.at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', second: '2-digit' }))}</td><td>${esc(x.user || 'System')}</td><td>${esc(x.hotel || '')}</td><td>${esc(x.text)}</td></tr>`).join('')}</table></div>`
     : `<div class="nflist full">${P.items.map(x => nfCard(x, P.tab)).join('')}</div>`;
   return `<div class="mback"><div class="mbox wide nfpage"><div class="mtitle">${act ? 'Activity log book' : esc(NF_NAMES[P.tab])}</div>${filters}${P.loading ? '<p class="hint">Loading…</p>' : P.items.length ? rows : `<p class="hint">${esc(NF_EMPTY[P.tab])}</p>`}${P.more ? '<p><button type="button" class="btn" data-nf="more">Show older</button></p>' : ''}<div class="btns"><button type="button" class="btn" data-act="closeModal">Close</button></div></div></div>`;
 }
@@ -81,7 +83,7 @@ function nfGo(ref) {
   view.name = to[0]; if (to[1]) view.setup = to[1]; if (typeof SD !== 'undefined') SD = null; render();
 }
 document.addEventListener('click', e => {
-  const c = e.target.closest('.nfcard[data-act=openRes]'); if (c && $('#nfwin')) { $('#nfwin').remove(); }   // the reservation window then opens in its place
+  const c = e.target.closest('.nfcard[data-act=openRes], .nfrow[data-act=openRes]'); if (c) { if ($('#nfwin')) $('#nfwin').remove(); else if (c.classList.contains('nfrow')) { const w = c.closest('.mback'); if (w) w.remove(); } }   // the reservation window then opens in its place
   const el = e.target.closest('[data-nf]'); if (!el) return; e.preventDefault(); const a = el.dataset.nf;
   if (a === 'bell') { if ($('#nfwin')) { $('#modal').innerHTML = ''; return; } if (!$('#modal').innerHTML.trim()) return run(() => nfOpen('')); return; }
   if (a === 'tab') { NF.tab = el.dataset.tab; $('#nfwin').outerHTML = nfPanelHtml(); return run(() => nfLoad(NF.tab)); }
@@ -90,5 +92,6 @@ document.addEventListener('click', e => {
   if (a === 'more') return run(() => nfAll(NF.page.tab, true));
   if (a === 'csv') return run(nfCsv);
   if (a === 'go') return nfGo(el.dataset.ref);
+  if (a === 'folio') { $('#modal').innerHTML = ''; return openFolio(+el.dataset.id); }
 });
 document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('nfcard')) { e.preventDefault(); e.target.click(); } });

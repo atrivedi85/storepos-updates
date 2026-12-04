@@ -825,6 +825,8 @@ await step('the bell: owner sees 4 tabs, Esc and a click outside close it, See a
   await o.waitForSelector('.nfpage table.nftbl tr td'); if (!/Signed in/.test(await o.textContent('.nfpage table'))) throw new Error('no sign in in the log book');
   await o.selectOption('#nf_type', 'signins'); await o.click('[data-nf=filter]'); await o.waitForSelector('.nfpage table.nftbl tr td');
   const dl = o.waitForEvent('download'); await o.click('[data-nf=csv]'); const f = await dl; if (!/^activity-.*\.csv$/.test(f.suggestedFilename())) throw new Error('csv name ' + f.suggestedFilename());
+  await o.press('body', 'Escape'); await o.evaluate(async () => { const r = S.res.find(x => x.status === 'inhouse'); await op('post', { res: r.id, kind: 'payment', code: 'CA', amount: 100, comment: '' }); });
+  await o.click('.nfbell'); await o.click('#nfwin [data-tab=activity]'); await o.waitForSelector('#nfwin .nfcard[data-nf=folio]:has-text("Room")'); await o.click('#nfwin .nfcard[data-nf=folio]'); await o.waitForSelector('.foltab'); await o.evaluate(() => { document.querySelector('#modal').innerHTML = ''; FO = null; });
   await o.press('body', 'Escape'); await o.click('.nfbell'); await o.click('#nfwin [data-tab=changes]'); await o.waitForSelector('#nfwin .nflist'); await o.press('body', 'Escape');
   if (await p.locator('.nfbell').count()) { await p.click('.nfbell'); await p.waitForSelector('#nfwin .nftab'); if (await p.locator('#nfwin .nftab').count() !== 2) throw new Error('desk should see 2 tabs'); await p.press('body', 'Escape'); }
   await go(o, '[data-act=logout]'); await o.waitForSelector('#lf'); await o.fill('#lu', 'olive@demo.com'); await o.fill('#lp', 'ownerpassword4'); await o.click('button[type=submit]'); await o.waitForSelector('.nfbell');

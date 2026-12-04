@@ -94,6 +94,8 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 
 ## Log (newest first)
 
+- **2026-12-04 (Claude, cloud)** Hotel Desk Activity (bell panel and "See all"): reservation numbers are shown as **Room ### · Last name** (or "Res #… · Name" when no room yet); search finds room and last name too. Clicking a line opens it: money lines (payments, charges, voids, print folio) open the **guest folio**, other reservation lines open the reservation. `nameRes()` in cloud/src/hotel-notify.js, `nfTarget()` in hotel/app/notify.js. Cache tag 20261204r. Nothing left.
+
 - **2026-12-04 (Claude, cloud)** Hotel Desk: (1) the "edited" tag on a folio line is now a small gold star ★ (hover still shows what it was). (2) ID print: the card is found in the photo by itself (lighter than the desk; Otsu threshold + biggest bright area, `idFindCard` in aicheckin.js) and only the card prints, at about 4.25 in wide, black and white by default; a "Print the ID" window lets the desk drag a new box or use the whole photo. Cache tag 20261204q. Nothing left.
 
 - **2026-12-04 (Claude, cloud)** Hotel Desk: (1) an edited folio line now **keeps its item number and place** for everyone (owner: no extra lines); the reversal and the old line are hidden on screen, print and e-mail; owners/managers see a small "edited" mark (hover = what it was). New `lines.repl` column links the corrected line to the one it replaces; older edits are matched by their reason. The full trail is still in the reports and reservation history. (2) **Print** button on "ID on file" (desk, night, manager, owner; never housekeeping); each print is written on the reservation (op `idPrinted` in hotel-precheck.js). Cache tag 20261204p. Nothing left.
