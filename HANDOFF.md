@@ -24,7 +24,8 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 **Ledger Desk** (`ledger/`, trivedipos.com/books)
 - Import page reads **CSV downloads** since Dec 3 (`ledger/app/csvstmt.js`, in the browser, no AI): the account is never guessed; a ledger / journal export is refused.
   A **loan's payment list** (Principal and Interest columns) is entered with one click: bank payments pointed at the loan, an interest line per payment, checked against the bank's balance, Undo.
-- Auto-categorize never "remembers" a bank's general wording ("On-Us Check") or a payee that went to 3+ categories (Dec 3).
+- Auto-categorize never "remembers" a bank's general wording ("On-Us Check") or a payee that went to 3+ categories (Dec 3). Lines named only with such wording take
+  their real name from the memo when the memo repeats the wording and then names the payee (Dec 4; existing lines once per company, `migr4`).
 - Reads text PDF statements and, since Nov 28, scanned (picture-only) statements through the owner's AI PC
   (vision model), with bookkeeper checks against the bank's totals. The AI PC program is `ledger/ai-pc/ledger-desk-ai.js`
   — it is copied onto the AI PC by hand (it restarts itself when the file changes).
@@ -91,6 +92,17 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 ---
 
 ## Log (newest first)
+
+### 2026-12-04 (Claude) Ledger Desk: lines named only with the bank's wording take their real name from the memo — RELEASED
+- **Why:** the owner was shown a picture of his Transactions screen where every line was named "On-Us Check" and the payee was only in the small memo text, and said yes to using the memo text as the name.
+- **What** (`C.isBankWording`, `C.realPayee` in `ledger/app/core.js`; `nameFromMemo` and `migr4` in `ledger/app/app.js`): when a line's name is only banking words and its memo starts with that same wording followed by a real name, the line takes the rest of the memo as its name. The bank's own name stays in `origPayee`, the memo is untouched, and duplicate checks still go by `origPayee`.
+  - New statements: at read time, so the review already shows who was paid.
+  - **Lines already in the books: once, when each company is opened** (`migr4`), only lines from bank files whose name nobody changed. A toast says how many. No category, amount or date is changed.
+  - "CK # 1176", "TRANSFER TO LOANS …", a bare fee: the rest is banking words too, so those stay as the bank wrote them.
+- **Effect:** those lines can now be grouped ("Group by payee"), remembered ("Same as before for this payee"), searched and used in a rule by their real name. Checked beforehand on real books, read-only: 1,087 of 1,507 lines get a name, 58 different names, no line renamed by hand is touched.
+- `BANK_WORDS` / `isBankWording` moved from `app.js` to `core.js` (so Node tests can load them).
+- Tests: `ledger/test/realpayee.test.mjs` (new, 17 checks), `ledger/test/categorize-e2e.mjs` (now 24 checks: import, group, memory, same file again, the one-time update and that it is saved and not repeated).
+- **NOT built:** a name for check lines from the check number ("CHECK 1176"), names for banks whose memo does not repeat the wording, and stripping bank wording from the FRONT of a name that also holds the payee ("POS PURCHASE SAMPLE STORE").
 
 ### 2026-12-03 (Claude) Ledger Desk: a loan's payment list is entered with one click — RELEASED
 - **Why:** after CSV import went live the owner asked that loan payment lists be handled inside Ledger Desk, without sending the file to anybody.

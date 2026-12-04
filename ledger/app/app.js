@@ -69,7 +69,7 @@
     return {
       ver: 1, company: 'My Company', theme: 'system',
       accounts: DEFAULT_ACCOUNTS.map(([name, type, detail, sys]) => ({ id: uid(), name, type, detail, sys: sys || '' })),
-      txns: [], rules: [], deleted: [], migr1: true, migr2: true, migr3: true
+      txns: [], rules: [], deleted: [], migr1: true, migr2: true, migr3: true, migr4: true
     };
   }
   // Desktop app: one file per company in Documents\Ledger Desk\Companies. Browser: localStorage.
@@ -151,6 +151,12 @@
       S.migr3 = true; let n = 0;
       S.txns.forEach(t => { const c = acc(t.categoryId); if (c && c.type === 'income' && noIncome(t) && !t.ignored) { t.categoryId = defaultCat(t); t.why = 'Moved out of ' + c.name + ': money coming in is not income'; n++; } });
       if (n) setTimeout(() => toast(n + ' deposit' + (n === 1 ? ' was' : 's were') + ' under an income category and ' + (n === 1 ? 'was' : 'were') + ' moved out. Use "Record income" to recognize income from bank deposits.'), 1500);
+    }
+    // Lines from bank files whose name is only the bank's wording get the real name from their memo (never lines typed or renamed by hand)
+    if (!S.migr4) {
+      S.migr4 = true; let n = 0;
+      S.txns.forEach(t => { if (/^(qbo|pdf|csv)$/.test(t.source || 'qbo') && nameFromMemo(t)) n++; });
+      if (n) setTimeout(() => toast(n + ' line' + (n === 1 ? ' now shows' : 's now show') + ' who was paid instead of the bank\'s wording. The name was in the memo; the bank\'s text is still under it.'), 1800);
     }
   }
   const sortAccs = list => list.slice().sort((a, b) => a.name.localeCompare(b.name));
@@ -307,16 +313,11 @@
   }
 
   // ---------------- categorization (rules → memorized payees → uncategorized) ----------------
-  // A bank's general wording is not a payee: "On-Us Check", "Miscellaneous Charge", "POS Purchase", "CHECK 1234", "Online Transfer to CHK".
-  // Every word in it is a banking word (or it has no words at all). Such a line says nothing about who was paid, so nothing is
-  // remembered for it and it is never grouped with others. (The real text of those lines is usually in the memo.)
-  const BANK_WORDS = new Set(('on us check checks chk ck debit debits credit credits charge charges miscellaneous misc deposit deposits dep withdrawal withdrawals withdraw wd ' +
-    'transfer transfers xfer trf trsf payment payments pmt pymt purchase purchases pos ach atm wire fee fees service svc item items electronic elec preauthorized preauth ' +
-    'online mobile internet web branch counter teller cash returned return reversal adjustment adj interest int memo priority post posted posting override hold ' +
-    'to from and of the for in at by aod dda lns loan loans ln savings sav checking account acct bill pay paid card visa mastercard point sale recurring external internal ' +
-    'incoming outgoing domestic international other unknown transaction trans tran entry bank banking automatic direct overdraft od nsf stop monthly annual maintenance analysis ' +
-    'statement paper thank you received ref reference number no id conf confirmation substitute image inclearing clearing cashed presented').split(' '));
-  const isBankWording = p => { const w = String(p || '').toLowerCase().replace(/[’']/g, '').split(/[^a-z&]+/).filter(x => x.length > 1); return !w.length || w.every(x => BANK_WORDS.has(x)); };
+  // A bank's general wording is not a payee ("On-Us Check", "POS Purchase", "CHECK 1234"): see C.isBankWording in core.js.
+  const isBankWording = C.isBankWording;
+  // The bank's wording in the name and the real name after it in the memo: the line takes the real name (C.realPayee). The bank's own
+  // name is kept in origPayee, which is also what duplicate checks go by (tkey), so the same statement is still recognised later.
+  const nameFromMemo = t => { if (t.origPayee && t.origPayee !== t.payee) return false; const n = C.realPayee(t.payee, t.memo); if (!n) return false; t.origPayee = t.payee; t.payee = n; return true; };
   // "Same as before for this payee": the category of the newest line with that payee. Not remembered at all: a bank's general wording
   // (above), and a payee whose lines went to three or more different categories. Otherwise one click on Auto-categorize, or the next
   // import, sends hundreds of unrelated lines to one category.
@@ -865,6 +866,7 @@
     if (view !== 'import' && stmts.some(x => x.scan)) toast('A scanned statement is ready to review on the Import page.', 'Open', () => go('import'));
     stmts.forEach((s, i) => {
       s.key = 'st' + i;
+      (s.txns || []).forEach(nameFromMemo);   // the review already shows who was paid
       if (s.loan) { loanInit(s); return; }
       if (s.source === 'csv') { csvPickTarget(s); return; }
       const last4 = (s.acctId || '').replace(/\D/g, '').slice(-4);
@@ -898,7 +900,7 @@
     try { c.built = window.LedgerCsv.build(c.rows, c.header, c.map, { kind, swap: c.swap }); c.err = ''; }
     catch (e) { c.built = null; c.err = e.message === window.LedgerCsv.NO_STMT ? 'Pick which column is the Amount, or which are Money out and Money in.' : e.message; }
     const b = c.built;
-    s.txns = b ? b.txns : []; s.last4 = b ? b.last4 : ''; s.kind = kind === 'credit' ? 'credit' : 'bank';
+    s.txns = b ? b.txns : []; s.txns.forEach(nameFromMemo); s.last4 = b ? b.last4 : ''; s.kind = kind === 'credit' ? 'credit' : 'bank';
     s.ledgerBalance = b && b.check.state === 'pass' && b.check.follows ? b.check.end : null;   // not after a swap, or with too few rows to tell: the balance would not match the rows
     s.ledgerDate = s.txns.length ? s.txns[s.txns.length - 1].date : '';
     if (!c.nameEdited) s.newName = (s.kind === 'credit' ? 'Credit Card' : 'Checking') + (s.last4 ? ' •' + s.last4 : '');
@@ -1202,7 +1204,8 @@
     const added = [];
     s.txns.forEach(t => {
       if (t._dup) return;
-      const x = { id: uid(), seq: seq++, date: t.date, payee: t.payee, memo: t.memo, amount: t.amount, accountId: target.id, categoryId: '', fitid: t.fitid, origPayee: t.payee, sic: t.sic || '', checkNum: t.checkNum || '', source: s.source || 'qbo' };
+      nameFromMemo(t);   // also for lines added or edited in the review (scanned statements)
+      const x = { id: uid(), seq: seq++, date: t.date, payee: t.payee, memo: t.memo, amount: t.amount, accountId: target.id, categoryId: '', fitid: t.fitid, origPayee: t.origPayee || t.payee, sic: t.sic || '', checkNum: t.checkNum || '', source: s.source || 'qbo' };
       if (autoCategorize(x, memo)) auto++;
       S.txns.push(x); added.push(x); n++;
     });

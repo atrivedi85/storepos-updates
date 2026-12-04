@@ -87,17 +87,25 @@ Import › **Upload PDF statement** (next to the .QBO button) reads a bank or ca
 shows the same review card as a .QBO file, and checks the transactions against the statement's beginning and ending balance.
 After the import, if the PDF has checks and the AI PC is on, `window.LedgerAfterPdfImport` (aichat.js) reads the check pictures and asks who each check was paid to.
 
-## Auto-categorize: what "Same as before for this payee" remembers (Dec 2026)
+## Auto-categorize: what "Same as before for this payee" remembers, and the name taken from the memo (Dec 2026)
 `autoCategorize` in `app/app.js` goes in this order: the owner's Bank Rules, then payees categorized before (`memorized()`), then the built-in merchant list.
 `memorized()` gives each payee (first two words, `C.normPayee`) the category of its newest categorized line, with two exceptions that are **never remembered**:
-- **A bank's general wording** (`isBankWording`): a payee in which every word is a banking word (`BANK_WORDS`), or that has no words: "On-Us Check", "Miscellaneous Charge",
-  "POS Purchase", "CHECK 1234", "Online Transfer to CHK". Some banks put such words in the payee of most lines and the real text in the memo.
-  These lines are also never grouped as "similar" (`similarKey`), so the Uncategorized groups and the "Also do N more from …" offer leave them alone.
+- **A bank's general wording** (`C.isBankWording` in `core.js`): a payee in which every word is a banking word (`BANK_WORDS`), or that has no words: "On-Us Check", "Miscellaneous Charge",
+  "POS Purchase", "CHECK 1234", "Online Transfer to CHK". These lines are also never grouped as "similar" (`similarKey`), so the Uncategorized groups and the "Also do N more from …" offer leave them alone.
 - **A payee whose lines went to three or more different categories.**
 
 Without these rules one click on Auto-categorize, one tap on "Also do N more", or the next import sent hundreds of unrelated lines to one category.
-Not built yet: taking the payee from the memo for such banks, so that those lines can be grouped and remembered by their real text.
-Test: `bash cloud/build-public.sh && PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers node --import ./cloud/test/hooks.mjs ledger/test/categorize-e2e.mjs`.
+
+**The name taken from the memo** (`C.realPayee`, `nameFromMemo` in `app.js`): some banks put only their own wording in the name of every line and who was really paid in the memo,
+right after the same wording (name "On-Us Check", memo "On-Us Check A SAMPLE PAYROLL"). Such a line takes the rest of the memo as its name, so it can be grouped, remembered, searched and
+used in a rule like any other payee. Rules of the rule:
+- Only when the name is bank wording, the memo starts with that very wording, and what follows has at least one word that is not a banking word. "CK # 1176" or "TRANSFER TO LOANS 123" stay as the bank wrote them.
+- The bank's own name is kept in `origPayee` and the memo is not touched. Duplicate checks go by `origPayee` (`tkey`), so the same statement is still recognised.
+- Applied to every statement that is read (`readFiles`, `csvRebuild`, and again in `doImport`), and **once to the lines already in the books** when a company is opened (`migr4` in `migrate()`):
+  only lines from bank files (`source` qbo / pdf / csv) whose name was never changed by hand or by a rule. A toast says how many lines got a name. No category is changed by it.
+- To see the bank's wording again: it is the start of the memo under the name. To put a name back by hand: edit the line.
+
+Tests: `node ledger/test/realpayee.test.mjs`; browser: `bash cloud/build-public.sh && PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers node --import ./cloud/test/hooks.mjs ledger/test/categorize-e2e.mjs`.
 
 ## CSV statements (Dec 2026)
 Import › **Choose .CSV file…** (or drop a `.csv`) reads a bank or card CSV / "Excel" download in the browser with `app/csvstmt.js` (plain logic, no AI). It makes the same review card as a .QBO or PDF file, with `source: 'csv'`.

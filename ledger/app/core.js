@@ -124,5 +124,28 @@
     return words.slice(0, 2).join(' ');
   }
 
-  root.LedgerCore = { parseOFX, debits, natural, categoryAmount, matchRule, normPayee, ofxDate, ofxAmount };
+  // ---------- a bank's general wording is not a payee ----------
+  // "On-Us Check", "Miscellaneous Charge", "POS Purchase", "CHECK 1234", "Online Transfer to CHK": every word is a banking word (or there
+  // are no words at all). Such a name says nothing about who was paid, so nothing is remembered for it and it is never grouped with others.
+  const BANK_WORDS = new Set(('on us check checks chk ck debit debits credit credits charge charges miscellaneous misc deposit deposits dep withdrawal withdrawals withdraw wd ' +
+    'transfer transfers xfer trf trsf payment payments pmt pymt purchase purchases pos ach atm wire fee fees service svc item items electronic elec preauthorized preauth ' +
+    'online mobile internet web branch counter teller cash returned return reversal adjustment adj interest int memo priority post posted posting override hold ' +
+    'to from and of the for in at by aod dda lns loan loans ln savings sav checking account acct bill pay paid card visa mastercard point sale recurring external internal ' +
+    'incoming outgoing domestic international other unknown transaction trans tran entry bank banking automatic direct overdraft od nsf stop monthly annual maintenance analysis ' +
+    'statement paper thank you received ref reference number no id conf confirmation substitute image inclearing clearing cashed presented ' +
+    'made via with your our this that was is are be been has have had will please call questions question about if or not see per as').split(' '));   // last line: filler words of bank notices
+  const isBankWording = p => { const w = String(p || '').toLowerCase().replace(/[’']/g, '').split(/[^a-z&]+/).filter(x => x.length > 1); return !w.length || w.every(x => BANK_WORDS.has(x)); };
+
+  // Some banks put only their own wording in the name of every line and who was really paid in the memo, right after the same wording:
+  // name "On-Us Check", memo "On-Us Check A RAJU PAYROLL". Then the rest of the memo is the real name. Returns '' when there is nothing better:
+  // the name is a real payee already, the memo does not start with it, or the rest is banking words too ("CK # 1176", "TRANSFER TO LOANS 123").
+  function realPayee(payee, memo) {
+    const p = String(payee || '').replace(/\s+/g, ' ').trim(), m = String(memo || '').replace(/\s+/g, ' ').trim();
+    if (!p || !m || !isBankWording(p)) return '';
+    if (m.length <= p.length || m.slice(0, p.length).toLowerCase() !== p.toLowerCase() || !/[\s\-–—:;,.*\/|#]/.test(m.charAt(p.length))) return '';
+    const rest = m.slice(p.length).replace(/^[\s\-–—:;,.*\/|]+/, '').trim();
+    return !rest || isBankWording(rest) ? '' : rest.slice(0, 120);
+  }
+
+  root.LedgerCore = { parseOFX, debits, natural, categoryAmount, matchRule, normPayee, ofxDate, ofxAmount, isBankWording, realPayee };
 })(typeof window !== 'undefined' ? window : globalThis);
