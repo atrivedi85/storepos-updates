@@ -853,7 +853,7 @@ body.phone .asfab{display:none!important}
    labels 13px grey ending with a colon, one row about 26px, checkboxes are the browser's own small box (never a switch),
    buttons small flat UPPERCASE (blue = main action, white = other). Do not add boxes, cards or toggles here.
    ===================================================================================================== */
-#modal .mback:has(> .mbox.page){background:#fff;-webkit-backdrop-filter:none;backdrop-filter:none;padding:0;align-items:stretch;justify-content:center;overflow:auto}
+#modal .mback.pgback,#modal .mback:has(> .mbox.page){background:#fff;-webkit-backdrop-filter:none;backdrop-filter:none;padding:0;align-items:stretch;justify-content:center;overflow:auto}
 #modal .mbox.page{width:min(1240px,100%);min-height:100vh;min-height:100dvh;max-height:none;margin:0 auto;padding:0;border-radius:0;box-shadow:none;animation:none;background:#fff;overflow:visible;position:static;font-size:13.5px;color:#1f2328}
 #modal .mbox.page::before{display:none}
 #modal .mbox.page .pg{display:flex;align-items:stretch;min-height:100vh;min-height:100dvh}
@@ -871,7 +871,8 @@ body.phone .asfab{display:none!important}
 #modal .mbox.page .pside dl{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;margin:0 0 20px;align-items:baseline}
 #modal .mbox.page .pside dt{font-size:13px;color:#6b7280;text-align:right}
 #modal .mbox.page .pside dd{margin:0;font-size:13.5px;font-weight:400;color:#1f2328;overflow-wrap:anywhere}
-#modal .mbox.page .pside dd.big{font-size:13.5px;font-weight:400}
+#modal .mbox.page .pside dd.big{font-size:20px;font-weight:300;line-height:1.25;color:#1f2328}
+#modal .mbox.page .pside dd.big .badge{font-size:11px;font-weight:600;vertical-align:middle}
 /* actions: plain links, no lines between them */
 #modal .mbox.page .alinks a{display:block;padding:0;line-height:26px;font-size:13.5px;border:0;color:#1a6fd6}
 #modal .mbox.page .alinks-more[hidden],#modal .mbox.page .alinks a[hidden]{display:none}
@@ -879,7 +880,7 @@ body.phone .asfab{display:none!important}
 /* fields */
 #modal .mbox.page :is(input,select,textarea):not([type=checkbox]):not([type=radio]):not(.scancap){height:28px;min-height:28px;padding:2px 6px;border:1px solid #c5cad1;border-radius:2px;background-color:#fff;font-size:13.5px;color:#1f2328;width:100%}
 #modal .mbox.page select:not(.scancap){-webkit-appearance:menulist;appearance:auto;background-image:none;padding-right:2px}
-#modal .mbox.page textarea:not(.scancap){height:auto;min-height:56px;line-height:1.35}
+#modal .mbox.page :is(textarea):not([type=checkbox]):not([type=radio]):not(.scancap){height:auto;min-height:62px;line-height:1.35;padding:4px 6px;resize:vertical}
 #modal .mbox.page :is(input,select,textarea):not([type=checkbox]):not([type=radio]):not(.scancap):focus{outline:0;border-color:#1a73e8;box-shadow:0 0 0 2px rgba(26,115,232,.18)}
 #modal .mbox.page :is(input,select,textarea)[disabled]{background:#f5f6f8;color:#6b7280}
 #modal .mbox.page input[type=checkbox]:not([data-f=tax]):not([data-f=days]):not(.swk input){-webkit-appearance:checkbox;appearance:auto;width:15px;height:15px;min-height:0;padding:0;margin:0;border:0;border-radius:0;background:none;position:static;transition:none;justify-self:start}
@@ -920,7 +921,7 @@ body.phone .asfab{display:none!important}
 #modal .mbox.page .stayw.edit .sc .rse,#modal .mbox.page .stayw.rate .sc .rse{display:inline-flex}
 #modal .mbox.page .stayw.edit .sc .rsv,#modal .mbox.page .stayw.rate .sc .rsv{display:none}
 #modal .mbox.page .stayw .sc .rse input{width:90px}
-#modal .mbox.page input.num2{width:60px}
+#modal .mbox.page :is(input).num2:not([type=checkbox]):not([type=radio]):not(.scancap){width:64px}
 #modal .mbox.page .payw:not(.edit) .se,#modal .mbox.page .payw.edit .sv,#modal .mbox.page .payw.edit .pv,#modal .mbox.page .payw:not(.edit) .pe{display:none}
 #modal .mbox.page .payw.edit .sc .se{width:100%;max-width:230px;display:block}
 #modal .mbox.page .payw .sc.pe select,#modal .mbox.page .payw .sc.pe input{max-width:230px}
@@ -948,6 +949,12 @@ body.phone .asfab{display:none!important}
 #modal .mbox.page .idpbox .idprow{margin:0}
 #modal .mbox.page .idpbox .hint{margin:0;flex-basis:100%;font-size:12px}
 #modal .mbox.page .idpbox .idpok{flex-basis:auto}
+#modal .mbox.page .idpbox .btn,#modal .mbox.page .idpbox .btn.blue,#modal .mbox.page .idpbox .btn.sm{border:0;background:none!important;padding:0;color:#1a6fd6!important;text-transform:none;letter-spacing:0;font-weight:400;font-size:13.5px}
+#modal .mbox.page .idpbox .btn.red{color:#c0392b!important}
+#modal .mbox.page .idpbox .idprow{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center}
+#modal .mbox.page .idpbox .btn:hover{text-decoration:underline}
+#modal .mbox.page .idpbox a,#modal .mbox.page .idpbox .aigal{font-size:13.5px;text-decoration:none;color:#1a6fd6;cursor:pointer}
+#modal .mbox.page .idpbox .aigal:hover{text-decoration:underline}
 /* banners: one slim line */
 #modal .mbox.page .infoban,#modal .mbox.page .rwrow{background:#eef4fd;border:0;border-radius:0;padding:5px 12px;margin:0 0 10px;font-size:13px;line-height:1.4;color:#1f3a5f}
 #modal .mbox.page .dnrban{background:#c0392b;color:#fff;font-size:13px;font-weight:600;padding:5px 12px;border-radius:0;margin:0 0 10px}
@@ -962,7 +969,7 @@ body.phone .asfab{display:none!important}
 #modal .mbox.page .wz3{gap:28px}
 #modal .mbox.page .wzb b{font-size:14px;font-weight:400}
 #modal .mbox.page .wzn{width:20px;height:20px;font-size:11.5px;background:#8a94a3}
-#modal .mbox.page .wzrp{font-size:13.5px}
+#modal .mbox.page .wzrp{font-size:13.5px;font-weight:400}
 #modal .mbox.page .wzt tr.hi td{background:#eef4fd}
 /* folio and other tables inside the page windows */
 #modal .mbox.page table:not(.rt):not(.tape){background:#fff;border-collapse:collapse;font-size:13.5px}

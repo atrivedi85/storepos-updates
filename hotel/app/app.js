@@ -495,7 +495,7 @@ function resForm(r, mode) {
       <label class="pe" for="r_cardType">Card type:</label><div class="sc pe">${selF('cardType', ['', 'Visa', 'MC', 'Amex', 'Discover'])}</div><label class="pe" for="r_cardLast4">Card last 4:</label><div class="sc pe"><input id="r_cardLast4" value="${esc(r.cardLast4 || '')}" maxlength="4" inputmode="numeric" ${ro}></div></div>
     <p class="hint small">Card numbers are never saved here, only the card type and last 4 digits. Run the card on your card terminal.</p></div>`;
   const notesP = `<div id="r_notesBox"><p class="hint">Loading…</p></div>`;
-  return `<div class="mback"><div class="mbox page"><div class="pg"><div class="pgmain">${dnrBanner(r)}${histBanner()}<div class="mtitle">${isNew ? (mode === 'walkin' ? 'Walk-In' : 'Create Reservation') : 'Reservation Information: ' + esc(who)}</div>
+  return `<div class="mback pgback"><div class="mbox page"><div class="pg"><div class="pgmain">${dnrBanner(r)}${histBanner()}<div class="mtitle">${isNew ? (mode === 'walkin' ? 'Walk-In' : 'Create Reservation') : 'Reservation Information: ' + esc(who)}</div>
   <div class="rtabs" role="tablist">${[['stay', 'Stay Info'], ['guest', 'Guest Info'], ['pay', 'Payment Info'], ['notes', 'Notes']].map(([k, l]) => `<button type="button" role="tab" class="${tab === k ? 'on' : ''}" data-act="resTab" data-tab="${k}">${l}</button>`).join('')}</div>
   ${TP('stay', stayP)}${TP('guest', guestP)}${TP('pay', payP)}${TP('notes', notesP)}
   <div class="err" id="r_err"></div>${locked ? '' : `<div class="savebar"><button class="btn blue" data-act="saveRes">${mode === 'walkin' ? 'CHECK IN NOW' : isNew ? 'BOOK RESERVATION' : 'SAVE CHANGES'}</button></div>`}</div>${side}</div></div></div>`;
@@ -608,7 +608,7 @@ function wizForm() {
       <button class="btn blue wzbtn" data-act="saveRes">${walk ? 'CHECK IN NOW' : 'BOOK RESERVATION'}</button>`;
     side = wizSide(4);
   }
-  return `<div class="mback"><div class="mbox page"><div class="pg"><div class="pgmain wz">${step >= 3 ? dnrBanner(r) : ''}${step === 3 ? histBanner() : ''}<div class="mtitle">${titles[step - 1]}</div>${track}${main}</div><aside class="pside wz">${side}<h3>Actions</h3><div class="alinks"><a href="#" data-act="closeModal">Cancel</a></div></aside></div></div></div>`;
+  return `<div class="mback pgback"><div class="mbox page"><div class="pg"><div class="pgmain wz">${step >= 3 ? dnrBanner(r) : ''}${step === 3 ? histBanner() : ''}<div class="mtitle">${titles[step - 1]}</div>${track}${main}</div><aside class="pside wz">${side}<h3>Actions</h3><div class="alinks"><a href="#" data-act="closeModal">Cancel</a></div></aside></div></div></div>`;
 }
 const wizErr = m => { const e = $('#r_err'); if (e) e.textContent = m; return false; };
 function wizNext() {
@@ -720,7 +720,7 @@ function folioTable(f) { const n = v => v < 0 ? '(' + money(-v) + ')' : money(v)
 function drawFolio() {
   const r = FO.res, b = FO.balance, L = (act, label, x) => `<a href="#" data-act="${act}" ${x || ''}>${label}</a>`, G = h => `<div class="ag">${h}</div>`;
   const view = `Viewing lines 1 through ${FO.lines.length} of ${FO.lines.length}`;
-  $('#modal').innerHTML = `<div class="mback"><div class="mbox page"><div class="pg"><div class="pgmain"><div class="mtitle" id="folTitle">Guest Folio${S.shift ? ' - Shift: ' + esc(S.shift.id) : ''}</div>
+  $('#modal').innerHTML = `<div class="mback pgback"><div class="mbox page"><div class="pg"><div class="pgmain"><div class="mtitle" id="folTitle">Guest Folio${S.shift ? ' - Shift: ' + esc(S.shift.id) : ''}</div>
     <div id="postBox"></div><div class="folview">${view}</div><div class="wrap folwrap">${folioTable(FO)}</div><div class="folview">${view}</div></div>
     <aside class="pside"><h3>Overview</h3><dl><dt>Guest Status:</dt><dd class="big">${{ reserved: 'Reserved', inhouse: 'In House', out: 'Checked Out', cancelled: 'Cancelled', noshow: 'No Show' }[r.status]}</dd><dt>First Name:</dt><dd>${esc(r.first || '')}</dd><dt>Last Name:</dt><dd>${esc(r.last || '')}</dd><dt>Account #:</dt><dd>${esc(r.conf)}</dd><dt>Room #:</dt><dd>${esc(r.room || '')}</dd><dt>Balance:</dt><dd>${b < 0 ? '(' + money(-b) + ')' : money(b)}</dd></dl>
     <h3>Actions</h3><div class="alinks groups">${G(L('folioBack', 'Back'))}${G(L('postOpen', 'Post Charge', 'data-kind="charge"') + L('postOpen', 'Post Payment', 'data-kind="payment"') + L('postOpen', 'Post Adjustment', 'data-kind="adjust"'))}${G(L('printFolio', 'Print'))}${r.status === 'inhouse' ? G(L('folioCheckOut', 'Check Out')) : ''}${G(L('recurring', 'Recurring Charges', 'data-src="fo"'))}${G(L('emailFolio', 'Email Folio'))}${G('<a href="#" data-ka="open">Card Terminal</a>')}</div></aside></div></div></div>`;
