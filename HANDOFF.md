@@ -41,7 +41,8 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 **Hotel Desk** (`hotel/`, trivedipos.com/hotel) — owner's hotel is INDEPENDENT (not a franchise)
 - Live since Dec 3: the **night audit runs by itself at 03:00** (hotel time) when staff did not run it, the paperwork of every audit is saved, and **Run > Night Audit History** reprints the paperwork and the guest folios of any night. The owner's three hotels (Evansville Inn & Suites, One life studio & Suites, Onelife Studio & Suites North) are ON at 03:00; Demo Inn is OFF on purpose. Every number on the Home screen is a shortcut to its list.
 - Live since Dec 3 afternoon: the **new look** (printed folio, registration card with the hotel's Notice and two signature boxes, confirmation letter, Guest Folio screen, tabbed Reservation screen; `hotel/app/print.js`). The owner approved the pictures.
-- Live since Dec 3 (evening): the 20-second check redraws the screen **only when something changed** (no more "refreshes on its own", Tape Chart keeps its place; see Log). Cache tag `?v=20261203k`.
+- Live since Dec 3 (evening): the **Groups screen, Packages and the crib / rollaway / late-arrival settings are hidden** unless a hotel already has data for them (owner's yes; see Log). Cache tag `?v=20261203l`.
+- Live since Dec 3 (evening): the 20-second check redraws the screen **only when something changed** (no more "refreshes on its own", Tape Chart keeps its place; see Log).
 - Live since Dec 3 (evening): **clean Reservation / check-in and Guest Folio screens** (plain white page, Stay Info as text with Change Stay, 11 fields removed, "Also on this stay" lines; see Log).
 - Live since Dec 3 (late afternoon): Setup pages no longer lose unsaved work to the 20-second screen refresh (`autoRefresh()` skips Setup pages; see Log).
 - Live since Dec 3 (late afternoon): the **short-stay price** ("4-night price" per room type: a stay of 4 to 6 nights gets it for every night, 7+ stays weekly) and the **card price** (room price plus a percent when "Pays with" is Card). Both are settings in Setup > Room Types and Rates and are OFF unless a hotel turns them on. Only One life studio & Suites uses them (owner's decision); Evansville and Onelife North leave them off.
@@ -87,6 +88,18 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 ---
 
 ## Log (newest first)
+
+### 2026-12-03 (Claude) Hotel Desk: Groups screen, Packages and three settings hidden unless a hotel uses them — RELEASED (?v=20261203l)
+- **Why:** after the 11 fields were deleted from the reservation screens the owner was asked whether the rest of those features should go from the screens too. His answer: yes.
+- **Rule: hidden everywhere unless this hotel already has data for it.** Nothing was deleted and the server is not changed, so a hotel that has such data still sees and can manage it. On Dec 3 none of the six hotels on the system (three real, Demo Inn, two test hotels) had a group, a package, a crib / rollaway fee or the late-arrival rule on.
+- **Groups** (`usesGroups()` = the hotel has any group, cancelled or past too): the Groups tab, "Group Master" in the Find and Create menus, "Find Group Master" on Home, the Groups Home tile (also in the quick-link editor and in a saved list), the "Group Reports" category.
+- **Packages** (`usesPackages()` = the hotel has a package): "Packages" in the Manage menu and on the Setup home, the Packages Home tile, the "Package" column of the In House list and of the Reservation Activity report.
+- **Settings** (`RU_RETIRED` in `hotel/app/rules.js`): `rollawayFee` and `cribFee` (Setup > fees) show only when above 0, `holdLate` ("keep a booking with a late arrival note", Setup > Arrivals and No Shows) only when on. A hidden setting keeps its saved value when the page is saved.
+- **To switch one back on for everybody:** make `usesGroups` / `usesPackages` (one block above `NAV` in `hotel/app/app.js`) return true, or delete the line in `RU_RETIRED`. To make a first group or package in a hotel that has none: open the screen from the browser console (`view.name = 'groups'; render()` or `view.name = 'setup'; view.setup = 'packages'; render()`), or create it with `op(...)`; the links come back by themselves once it exists.
+- Not hidden (harmless, show nothing or "BAR" without data): the "Rate Plan" and "Group Name" columns of the reservation lists, the `grouppickup` report when opened directly.
+- Files: `hotel/app/app.js`, `hotel/app/rules.js`, `hotel/app/index.html` (tag), `hotel/test/ui.test.mjs` (two new steps), `hotel/README.md` (paragraph "Switched-off features"). Built by a helper on branch `hotel-hide-unused`, reviewed by Claude.
+- Tests: API 391, cloud 43, UI 94 steps.
+- Still waiting on the owner: the Evansville Inn & Suites logo file (he is looking for it).
 
 ### 2026-12-03 (Claude) Hotel Desk: the screen no longer "refreshes on its own" — RELEASED (?v=20261203k)
 - **Owner's report:** "whenever they're using the system on the web page it just wants to refresh on its own every now and then." Cause: the 20-second check (`autoRefresh()` at the end of `hotel/app/app.js`, there since Nov 16) fetched the state and **redrew the whole screen every time, even when nothing had changed**. Measured on the old code: every screen was redrawn every 20 seconds; the **Tape Chart jumped back to its first room** (the chart has its own scrollbars and their place was not kept), highlighted text was dropped, an open menu closed.
