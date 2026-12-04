@@ -158,6 +158,14 @@ await t('payment line edit: change Cash to a card (paid by) with the last 4; the
   const x = await op('lineEdit', { res: r.id, id: L.id, amount: 7000, code: card.code, last4: '9416', reason: 'Guest paid by card' }); assert.equal(x.status, 200, JSON.stringify(x.json));
   const F = (await call('GET', '/folio?id=' + r.id)).json, nl = F.lines.filter(l => l.code === card.code).pop(); assert.equal(F.balance, b0);
   assert.equal(nl.amount, -7000); assert.equal(nl.repl, L.id); assert.ok(nl.comment.startsWith('…9416 Friday Night'), nl.comment); assert.equal(F.lines.filter(l => l.code === 'CA' && String(l.comment).startsWith('EDIT #' + L.id)).length, 1); });
+await t('adjustment line edit (Erin): change the size of an ADJ credit with its taxes, then take it off; a plain negative line cannot be edited', async () => {
+  const st = (await call('GET', '/state')).json, r = st.res.find(x => x.status === 'inhouse') || st.res[0], F = async () => (await call('GET', '/folio?id=' + r.id)).json;
+  const b0 = (await F()).balance; assert.equal((await op('post', { res: r.id, kind: 'adjust', code: 'RM', amount: 5000, comment: 'meant to refund' })).status, 200);
+  const f1 = await F(), A = f1.lines.filter(l => l.code === 'RM' && l.amount === -5000).pop(), tax1 = b0 - f1.balance - 5000; assert.ok(/^ADJ:/.test(A.comment)); assert.ok(tax1 > 0, 'room tax came off too');
+  const x = await op('lineEdit', { res: r.id, id: A.id, amount: 2000, reason: 'only 20 was owed back' }); assert.equal(x.status, 200, JSON.stringify(x.json));
+  const f2 = await F(), N = f2.lines.find(l => l.repl === A.id); assert.equal(N.amount, -2000); assert.ok(/^ADJ:/.test(N.comment)); assert.equal(b0 - f2.balance, 2000 + Math.round(tax1 * 2000 / 5000));
+  assert.equal((await op('lineEdit', { res: r.id, id: N.id, amount: 0, reason: 'not needed' })).status, 200); assert.equal((await F()).balance, b0);
+  assert.equal((await op('lineEdit', { res: r.id, id: A.id, amount: 1000, reason: 'again' })).status, 400); });
 await t('lines posted by the owner are marked own (the folio By column stays blank for them)', async () => {
   const st = (await call('GET', '/state')).json, r = st.res.find(x => x.status === 'inhouse') || st.res[0];
   assert.equal((await op('post', { res: r.id, kind: 'charge', code: 'PET', amount: 500, comment: '' })).status, 200);

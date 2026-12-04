@@ -518,19 +518,22 @@ export class HotelCore {
       if (v > 0) this.addLine(r.id, pc, nk.code, sign * v, clip((cm || 'Corrected (was line ' + L.id + ')') + ' [edited by ' + me.username + ']', 200), who, ndescr, { rsn: why, repl: L.id });
       r.history = r.history || []; r.history.push({ at: now(), by: me.username, what: 'Payment line ' + L.id + ' (' + (L.descr || pk.name || L.code) + ' ' + (Math.abs(L.amount) / 100).toFixed(2) + ') ' + (v ? 'now ' + (nk !== pk ? nk.name + ' ' : '') + (v / 100).toFixed(2) + (pc !== c ? ' on ' + pc.bdate : '') + (who !== L.user ? ' for ' + who : '') : 'taken off') + ' · ' + why }); this.putRes(r); return;
     }
-    const k = L && c.codes.find(x => x.code === L.code); if (!L || !k || PAY_TYPES.includes(k.type) || k.type === 'ADMIN' || L.par) throw err(400, 'Only a charge, tax or payment line can be edited.');
+    const k = L && c.codes.find(x => x.code === L.code); if (!L || !k || PAY_TYPES.includes(k.type) || k.type === 'ADMIN' || L.par) throw err(400, 'Only a charge, adjustment, tax or payment line can be edited.');
+    // an adjustment (a credit taken off a charge, "ADJ: ...") can be edited the same way (Erin, Dec 4): the amount typed is the size of the credit
+    const adj = L.amount < 0 && /^ADJ:/.test(String(L.comment || '')); if (L.amount < 0 && !adj) throw err(400, 'Only a charge, adjustment, tax or payment line can be edited.');
+    const sg = adj ? -1 : 1, mag = Math.abs(L.amount);
     const taxes = []; for (let j = i + 1; j < lines.length && lines[j].par === L.code; j++) taxes.push(lines[j]);
-    const amt = a.amount === '' || a.amount == null ? L.amount : cents(a.amount); if (!(amt >= 0) || amt > 5000000) throw err(400, 'Type the new amount (0 or more).');
-    const keepTax = !a.noTax, tag = 'EDIT #' + L.id + ': ' + why;
-    if (amt === L.amount && keepTax) throw err(400, 'Nothing to change: type a new amount or tick "No tax".');
+    const amt = a.amount === '' || a.amount == null ? mag : Math.abs(cents(a.amount)); if (!(amt >= 0) || amt > 5000000) throw err(400, 'Type the new amount (0 or more).');
+    const keepTax = !a.noTax && (!adj || taxes.length > 0), tag = 'EDIT #' + L.id + ': ' + why;
+    if (amt === mag && (keepTax || (adj && !taxes.length))) throw err(400, 'Nothing to change: type a new amount' + (adj && !taxes.length ? '.' : ' or tick "No tax".'));
     if (lines.some(l => String(l.comment || '').startsWith('EDIT #' + L.id + ':'))) throw err(400, 'This line was already edited. Edit the newer line instead.');
     if (taxes.some(t => lines.some(l => String(l.comment || '').startsWith('EDIT #' + t.id + ':')))) throw err(400, 'A tax of this charge was already edited on its own. Edit the tax lines instead.');
     // reverse the line and its taxes, then post it again (new amount, with or without taxes): the newest line is the one to edit next time
     this.addLine(r.id, c, L.code, -L.amount, tag, me.username, L.descr, { rsn: why });
     for (const t of taxes) this.addLine(r.id, c, t.code, -t.amount, '', me.username, t.descr, { par: L.code });
-    if (amt > 0) { this.addLine(r.id, c, L.code, amt, (L.comment ? L.comment.replace(/^EDIT #\d+: .*$/, '') : '') || 'Corrected (was line ' + L.id + ')', me.username, L.descr, { rsn: why, repl: L.id });
-      if (keepTax) for (const tc of k.tax || []) { const t = c.taxes.find(x => x.code === tc); if (!t || RW.taxExempt(this, c, r, t)) continue; const v = Math.round(amt * t.pct / 100); if (v) this.addLine(r.id, c, t.code, v, '', me.username, '', { par: L.code }); } }
-    r.history = r.history || []; r.history.push({ at: now(), by: me.username, what: 'Line ' + L.id + ' (' + (L.descr || L.code) + ' ' + (L.amount / 100).toFixed(2) + ') edited: ' + (amt !== L.amount ? 'now ' + (amt / 100).toFixed(2) : 'same amount') + (keepTax ? '' : ', no tax') + ' · ' + why });
+    if (amt > 0) { this.addLine(r.id, c, L.code, sg * amt, (L.comment ? L.comment.replace(/^EDIT #\d+: .*$/, '') : '') || 'Corrected (was line ' + L.id + ')', me.username, L.descr, { rsn: why, repl: L.id });
+      if (keepTax) for (const tc of k.tax || []) { const t = c.taxes.find(x => x.code === tc); if (!t || RW.taxExempt(this, c, r, t)) continue; const v = Math.round(amt * t.pct / 100); if (v) this.addLine(r.id, c, t.code, sg * v, '', me.username, '', { par: L.code }); } }
+    r.history = r.history || []; r.history.push({ at: now(), by: me.username, what: (adj ? 'Adjustment line ' : 'Line ') + L.id + ' (' + (L.descr || L.code) + ' ' + (L.amount / 100).toFixed(2) + ') edited: ' + (amt !== mag ? 'now ' + (sg * amt / 100).toFixed(2) : 'same amount') + (keepTax ? '' : ', no tax') + ' · ' + why });
     this.putRes(r);
   }
   post(a, me, c) {
