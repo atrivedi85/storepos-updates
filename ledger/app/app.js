@@ -865,7 +865,7 @@
     if (view !== 'import' && stmts.some(x => x.scan)) toast('A scanned statement is ready to review on the Import page.', 'Open', () => go('import'));
     stmts.forEach((s, i) => {
       s.key = 'st' + i;
-      if (s.loan) return;
+      if (s.loan) { loanInit(s); return; }
       if (s.source === 'csv') { csvPickTarget(s); return; }
       const last4 = (s.acctId || '').replace(/\D/g, '').slice(-4);
       const existing = S.accounts.find(a => a.ofxId && a.ofxId === s.acctId) || (s.source === 'pdf' && s.last4 ? S.accounts.find(a => !a.archived && a.detail === (s.kind === 'credit' ? 'credit' : 'bank') && (String(a.ofxId || '').replace(/\D/g, '').endsWith(s.last4) || a.name.includes(s.last4))) : null);
@@ -919,22 +919,100 @@
     const hit = CO.list().list.find(c => c.file !== CUR && (c.ofxIds || []).some(id => String(id).replace(/\D/g, '').endsWith(s.last4)));
     return hit ? hit.name : null;
   }
-  // a loan's payment list: shown with its totals, never imported as a statement
+  // ---- a loan's payment list: entered with one click by the plan in csvstmt.js (loanPlan). Nothing in the books changes until the owner clicks Enter. ----
+  const loanAccounts = () => sortAccs(S.accounts.filter(a => a.type === 'liability' && !a.archived && a.detail !== 'credit' && a.sys !== 'deposits'));
+  const expenseAccounts = () => sortAccs(S.accounts.filter(a => a.type === 'expense' && !a.archived && !a.sys));   // not "Uncategorized Expense"
+  // the books as plain data for the planner (journals count for the loan's balance; only bank lines are matched)
+  function loanBooks(loanId) {
+    const bankIds = S.accounts.filter(a => a.type === 'asset' && !a.archived).map(a => a.id), rows = live();
+    const dates = pred => rows.filter(pred).map(t => t.date).sort()[0] || '';
+    const la = loanId && acc(loanId);
+    return { txns: S.txns, bankIds, registerIds: registers(true).map(a => a.id), uncatIds: S.accounts.filter(a => a.sys === 'uncatIn' || a.sys === 'uncatOut').map(a => a.id), loanId, catName: id => (acc(id) || { name: 'another account' }).name,
+      balanceAt: d => (la ? C.natural(la, C.debits(accountingRows(), { to: d })[loanId]) : 0),
+      booksStart: dates(t => bankIds.includes(t.accountId)), openingDate: dates(t => t.source === 'opening'), loanStart: loanId ? dates(t => t.accountId === loanId || t.categoryId === loanId) : '' };
+  }
+  const loanPlanFor = (s, loanId) => window.LedgerCsv.loanPlan(s.loan, loanBooks(loanId === undefined ? (s.loanUi.target === 'new' ? '' : s.loanUi.target) : loanId));
+  function loanInit(s) {
+    const ic = expenseAccounts(), pick = ic.find(a => a.name.toLowerCase() === 'interest paid') || ic.find(a => /interest/i.test(a.name));
+    s.loanUi = { target: '', newName: 'Loan', intCat: pick ? pick.id : '', openOn: true, done: null, auto: '' };
+    // pick a loan account for the owner ONLY on proof: exactly one loan account where the bank's own balance agrees with the books
+    const hits = loanAccounts().filter(a => { const c = loanPlanFor(s, a.id).check; return c && c.match; });
+    if (hits.length === 1) { s.loanUi.target = hits[0].id; s.loanUi.auto = hits[0].name; }
+  }
+  const loanFeeCat = s => { const f = expenseAccounts().find(a => a.name.toLowerCase() === 'bank & card fees'); return f ? f.id : s.loanUi.intCat; };
+  // why the Enter button cannot be used yet ('' = it can)
+  function loanBlock(s, plan) {
+    const U = s.loanUi;
+    if (!U.target) return 'Choose the loan account first';
+    if (U.target === 'new') { const n = U.newName.trim(); if (!n) return 'Give the new loan account a name'; if (S.accounts.some(a => a.name.toLowerCase() === n.toLowerCase())) return 'That account name is already used'; }
+    if (!plan.todo) return 'Nothing new to enter';
+    if (!U.intCat && plan.rows.some(r => r.state === 'enter' && (r.intPart === 'add' || r.latePart === 'add'))) return 'Choose where the interest goes';
+    return '';
+  }
+  const loanCheckText = (c, past) => c.match ? `${past ? '✓ ' : ''}${past ? 'The loan shows' : 'After this the loan will show'} <b>${money(c.book)}</b> owed after the ${usDate(c.at)} payment, the same as the bank's list.`
+    : `${past ? 'The loan shows' : 'After this the books would show'} <b>${money(c.book)}</b> owed after the ${usDate(c.at)} payment, but the bank's list shows <b>${money(c.bank)}</b> (difference ${money(Math.abs(r2(c.book - c.bank)))}).${past ? ' Check the starting balance and the earlier payments.' : ' The starting balance or earlier payments may be missing. You can still enter these payments.'}`;
   function loanCard(s) {
-    const L = s.loan;
+    const L = s.loan, U = s.loanUi, plan = loanPlanFor(s), c = plan.counts, red = 'border-color:var(--neg,#b42318);color:var(--neg,#b42318)', green = 'border-color:var(--pos,#067647);color:var(--pos,#067647)';
+    const block = U.done ? '' : loanBlock(s, plan), chosen = !!U.target, ex = U.target === 'new' || !U.target ? null : acc(U.target);
+    const bankText = r => !r.bank ? 'not found' : `${esc((acc(r.bank.accountId) || { name: '' }).name)} · ${usDate(r.bank.date)}${(() => { const t = S.txns.find(x => x.id === r.bank.id); const w = t ? (t.payee || t.memo || '') : ''; return w ? ' · ' + esc(w.length > 28 ? w.slice(0, 28) + '…' : w) : ''; })()}${r.bank.was === 'other' ? `<div class="small" style="color:var(--neg,#b42318)">now under ${esc(r.bank.catName)}</div>` : ''}`;
+    const doText = r => r.state === 'enter' ? 'Will be entered: ' + r.does.join(', ') : r.state === 'done' ? (r.payMissing ? 'Interest is entered; the payment is not in your bank account yet' : 'Already entered')
+      : r.state === 'missing' ? 'Not in your bank account yet: left out' : r.state === 'before' ? (r.beforeWhy === 'loan' ? 'Before this loan account starts: left out' : 'Before your books start: left out') : 'Left out: ' + (r.escrow !== 0 ? 'escrow' : 'a reversed payment') + ' is not built yet';
+    const countLine = `${L.count} payment${L.count === 1 ? '' : 's'}: ${c.enter} will be entered · ${c.done} already entered · ${c.missing} not in your bank account yet` + (c.before ? ` · ${c.before} before your books start` : '') + (c.unsupported ? ` · ${c.unsupported} left out` : '');
+    const label = U.done ? '' : block || 'Enter ' + plan.todo + ' payment' + (plan.todo === 1 ? '' : 's');
     return `<div class="stmt" data-key="${s.key}">
       <div class="stmt-head"><div><h2 style="margin:0">Loan payment list (not a statement)</h2>
         <div class="muted small">${esc(s.fileName)} · ${usDate(L.from)} – ${usDate(L.to)}</div></div>
-        <div class="num"><div>${L.count} payment${L.count === 1 ? '' : 's'}</div><div class="small muted">${money(L.paid)} paid</div></div></div>
-      <div class="notice" style="border-color:var(--neg,#b42318);color:var(--neg,#b42318)"><b>Nothing was imported from this file.</b> It lists a loan's payments (it has Principal and Interest columns). Each payment is partly interest and partly paying the loan down, so importing it like a bank statement would make the loan balance and the interest wrong.</div>
-      <div class="notice">Interest <b>${money(L.interest)}</b> · loan paid down <b>${money(L.principal)}</b>${L.escrow ? ' · escrow <b>' + money(L.escrow) + '</b>' : ''}${L.late ? ' · late charges <b>' + money(L.late) + '</b>' : ''}${L.balance != null ? ' · balance after the last payment <b>' + money(L.balance) + '</b>' : ''}
-        <div class="small" style="margin-top:6px">How it goes into the books: each payment in your bank account is pointed at the loan account (so it counts as a transfer, not an expense), and one line per payment is added to the loan account for its interest, with the category Interest Paid.</div></div>
-      <div class="table-wrap" style="max-height:260px;overflow:auto;margin-top:10px;border:1px solid var(--line);border-radius:6px"><table><thead><tr><th>Date</th><th class="num">Payment</th><th class="num">Interest</th><th class="num">Paid down</th><th class="num">Balance after</th></tr></thead><tbody>
-        ${L.payments.slice(0, 200).map(x => `<tr><td class="num small">${usDate(x.date)}</td><td class="num">${money(x.paid)}</td><td class="num">${money(x.interest)}</td><td class="num">${money(x.principal)}</td><td class="num">${x.balance == null ? '' : money(x.balance)}</td></tr>`).join('')}
+        <div class="num"><div>${L.count} payment${L.count === 1 ? '' : 's'}</div><div class="small muted">${money(L.paid)} paid · interest ${money(L.interest)}</div></div></div>
+      ${U.done ? `<div class="notice" style="${U.done.check && !U.done.check.match ? red : green}" data-loan="done"><b>${U.done.n} payment${U.done.n === 1 ? '' : 's'} entered.</b> ${U.done.check ? loanCheckText(U.done.check, true).replace(/^✓ /, U.done.check.match ? '✓ ' : '') : ''}</div>` : ''}
+      ${U.done ? '' : `<div class="notice">This file lists a loan's payments. It is not imported like a statement. Each payment in your bank account is pointed at the loan, and one line is added for that payment's interest, so the loan goes down only by the part that paid it down. Nothing changes until you click the button below.</div>`}
+      <div class="form-row" style="margin-top:12px">
+        <label class="field">Loan account<select data-change="loanTarget"${U.done ? ' disabled' : ''}><option value=""${!U.target ? ' selected' : ''}>Choose the loan account…</option>${loanAccounts().map(a => `<option value="${a.id}"${U.target === a.id ? ' selected' : ''}>${esc(a.name)}</option>`).join('')}<option value="new"${U.target === 'new' ? ' selected' : ''}>New loan account…</option></select></label>
+        ${U.target === 'new' ? `<label class="field" style="flex:1;min-width:200px">New loan account name<input type="text" data-input="loanName" value="${esc(U.newName)}"${U.done ? ' disabled' : ''}></label>` : ''}
+        <label class="field">Interest goes to<select data-change="loanIntCat"${U.done ? ' disabled' : ''}><option value=""${!U.intCat ? ' selected' : ''}>Choose…</option>${expenseAccounts().map(a => `<option value="${a.id}"${U.intCat === a.id ? ' selected' : ''}>${esc(a.name)}</option>`).join('')}</select></label>
+      </div>
+      ${U.auto && ex && ex.name === U.auto ? `<div class="notice">The file's balance agrees with <b>${esc(U.auto)}</b>, so it was picked. Check that it is the right loan.</div>` : ''}
+      ${U.target === 'new' && plan.opening && !U.done ? `<label class="small" style="display:flex;gap:8px;align-items:center;margin:8px 0"><input type="checkbox" class="check" data-change="loanOpen"${U.openOn ? ' checked' : ''}> Start the loan at ${money(plan.opening.amount)} owed on ${usDate(plan.opening.date)} (what was owed before the first payment entered)</label>` : ''}
+      <div class="notice" data-loan="count">${countLine}</div>
+      ${c.enter === 0 && c.done === 0 ? `<div class="notice" style="${red}"><b>None of these payments are in this company's bank accounts.</b> Check that you are in the right company, or import the bank statement first.</div>` : ''}
+      ${plan.escrow ? `<div class="notice" style="${red}">This list has escrow amounts. Entering those is not built yet, so those payments are left out.</div>` : ''}
+      ${!U.done && chosen && plan.check ? `<div class="notice" data-loan="check" style="${plan.check.match ? green : red}">${loanCheckText(plan.check, false)}</div>` : ''}
+      <div class="table-wrap" style="max-height:340px;overflow:auto;margin-top:10px;border:1px solid var(--line);border-radius:6px"><table><thead><tr><th>Date</th><th class="num">Payment</th><th class="num">Interest</th><th class="num">Paid down</th><th class="num">Balance after</th><th>In your bank account</th><th>What happens</th></tr></thead><tbody>
+        ${plan.rows.slice(0, 200).map(r => `<tr${r.state === 'enter' ? '' : ' style="opacity:.7"'}><td class="num small">${usDate(r.date)}</td><td class="num">${money(r.paid)}</td><td class="num">${money(r.interest)}</td><td class="num">${money(r.principal)}</td><td class="num">${r.balance == null ? '' : money(r.balance)}</td><td class="small">${bankText(r)}</td><td class="small">${doText(r)}</td></tr>`).join('')}
       </tbody></table></div>
       ${L.payments.length > 200 ? `<p class="small muted">Showing first 200 of ${L.payments.length}.</p>` : ''}
-      <div class="toolbar" style="margin-top:12px;margin-bottom:0"><button class="btn" data-act="csvLoanClose">Close</button></div>
+      <div class="toolbar" style="margin-top:12px;margin-bottom:0">${U.done ? `<button class="btn primary" data-act="loanOpenAcct">Open the loan account</button>` : `<button class="btn primary" data-act="loanEnter"${block ? ' disabled' : ''}>${esc(label)}</button>`}<button class="btn" data-act="csvLoanClose">Close</button></div>
     </div>`;
+  }
+  // enter the plan: built again from the books as they are NOW, then everything in one go and one save
+  function loanEnter(s) {
+    const U = s.loanUi; if (!U || U.done) return;
+    const plan = loanPlanFor(s), why = loanBlock(s, plan); if (why) { toast(why + '.'); return; }
+    const made = U.target === 'new' ? { id: uid(), name: U.newName.trim(), type: 'liability', detail: 'loan', sys: '' } : null;
+    const Lid = made ? made.id : U.target, fee = loanFeeCat(s), undo = { moved: [], added: [], made: made ? made.id : '' };
+    if (made) S.accounts.push(made);
+    let seq = Date.now(), n = 0;
+    const add = t => { S.txns.push(t); undo.added.push(t.id); };
+    if (made && U.openOn && plan.opening) add({ id: uid(), seq: 0, date: plan.opening.date, payee: 'Opening balance', memo: 'What was owed before the first payment in the bank\'s list', amount: -plan.opening.amount, accountId: Lid, categoryId: sysAcc('obe').id, source: 'opening' });
+    plan.rows.filter(r => r.state === 'enter').forEach(r => {
+      n++;
+      if (r.payPart === 'point') { const t = S.txns.find(x => x.id === r.bank.id); undo.moved.push({ id: t.id, categoryId: t.categoryId, hadWhy: 'why' in t, why: t.why }); t.categoryId = Lid; delete t.why; }
+      const memo = `Interest part of the ${usDate(r.date)} payment of ${money(r.paid)} (${money(r.principal)} paid the loan down).` + (r.balance != null ? ' Balance after: ' + money(r.balance) : '');
+      if (r.intPart === 'add') add({ id: uid(), seq: seq++, date: r.date, payee: 'Loan interest', memo, amount: -r.interest, accountId: Lid, categoryId: U.intCat, fitid: r.key, source: 'loan' });
+      if (r.latePart === 'add') add({ id: uid(), seq: seq++, date: r.date, payee: 'Loan late charge', memo: 'Late charge of the ' + usDate(r.date) + ' payment of ' + money(r.paid), amount: -r.late, accountId: Lid, categoryId: fee, fitid: r.key + ':late', source: 'loan' });
+    });
+    save();
+    const after = loanPlanFor(s, Lid);   // the books as they are now: does the loan owe what the bank's list says?
+    U.done = { n, check: after.check, accountId: Lid, undo }; U.target = Lid; U.auto = '';   // the new account is now a real one
+    render();
+    toast(n + ' loan payment' + (n === 1 ? '' : 's') + ' entered', 'Undo', () => loanUndo(s));
+  }
+  function loanUndo(s) {
+    const U = s.loanUi, d = U && U.done; if (!d) return;
+    d.undo.moved.forEach(m => { const t = S.txns.find(x => x.id === m.id); if (!t) return; t.categoryId = m.categoryId; if (m.hadWhy) t.why = m.why; else delete t.why; });
+    const gone = new Set(d.undo.added); S.txns = S.txns.filter(t => !gone.has(t.id));
+    if (d.undo.made) S.accounts = S.accounts.filter(a => a.id !== d.undo.made);
+    save(); U.done = null; if (d.undo.made) U.target = 'new';   // back to "New loan account…" with the name as typed
+    render(); toast('Undone. The books are as they were.');
   }
   function csvPanel(s) {
     const c = s.csv, b = c.built, h = c.header, M = c.map;
@@ -1761,6 +1839,8 @@
       else render();
     },
     csvSwap: b => { const s = viewState.import.pending.find(x => x.key === b.closest('.stmt').dataset.key); s.csv.swap = !s.csv.swap; csvRebuild(s); render(); },
+    loanEnter: b => { const s = viewState.import.pending.find(x => x.key === b.closest('.stmt').dataset.key); if (s) loanEnter(s); },
+    loanOpenAcct: b => { const s = viewState.import.pending.find(x => x.key === b.closest('.stmt').dataset.key), id = s && s.loanUi.done && s.loanUi.done.accountId; if (!id) return; Object.assign(viewState.register, { acct: id, uncat: false, q: '', range: 'all', from: '', to: '', limit: 300 }); viewState.register.sel = new Set(); go('register'); },
     csvLoanClose: b => { const key = b.closest('.stmt').dataset.key, left = viewState.import.pending.filter(x => x.key !== key); viewState.import.pending = left.length ? left : null; render(); },
     csvCols: b => { const s = viewState.import.pending.find(x => x.key === b.closest('.stmt').dataset.key); s.csv.open = !s.csv.open; render(); },
     cancelImport: () => { viewState.import.pending = null; render(); },
@@ -1972,6 +2052,9 @@
         return;
       }
       case 'impTarget': { const s = viewState.import.pending.find(x => x.key === el.closest('.stmt').dataset.key); s.target = el.value; if (s.source === 'csv') { s.csvAuto = false; csvRebuild(s); } break; }
+      case 'loanTarget': { const s = viewState.import.pending.find(x => x.key === el.closest('.stmt').dataset.key); s.loanUi.target = el.value; s.loanUi.auto = ''; break; }
+      case 'loanIntCat': { const s = viewState.import.pending.find(x => x.key === el.closest('.stmt').dataset.key); s.loanUi.intCat = el.value; break; }
+      case 'loanOpen': { const s = viewState.import.pending.find(x => x.key === el.closest('.stmt').dataset.key); s.loanUi.openOn = el.checked; break; }
       case 'csvKind': { const s = viewState.import.pending.find(x => x.key === el.closest('.stmt').dataset.key); s.csv.newKind = el.value; csvRebuild(s); break; }
       case 'csvCol': {
         const s = viewState.import.pending.find(x => x.key === el.closest('.stmt').dataset.key), r = el.dataset.role, M = s.csv.map; M[r] = +el.value;
@@ -2005,6 +2088,7 @@
     if (k === 'fQ') { clearTimeout(qTimer); qTimer = setTimeout(() => { viewState.register.q = el.value; render(); const q = $('#fQ'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }, 200); }
     if (k === 'qbCo') viewState.qb.company = el.value;
     if (k === 'impName') { const s = viewState.import.pending.find(x => x.key === el.closest('.stmt').dataset.key); s.newName = el.value; if (s.csv) s.csv.nameEdited = true; }
+    if (k === 'loanName') { const s = viewState.import.pending.find(x => x.key === el.closest('.stmt').dataset.key); s.loanUi.newName = el.value; const b = el.closest('.stmt').querySelector('[data-act=loanEnter]'); if (b) { const why = loanBlock(s, loanPlanFor(s)); b.disabled = !!why; if (why) b.textContent = why; else { const p = loanPlanFor(s); b.textContent = 'Enter ' + p.todo + ' payment' + (p.todo === 1 ? '' : 's'); } } }
     if (k === 'impBal') viewState.import.pending.find(x => x.key === el.closest('.stmt').dataset.key).balInput = parseFloat(el.value);
   });
 

@@ -33,13 +33,16 @@
     me('📎 ' + files.map(f => f.name).join(', '));
     const kind = f => /\.(qbo|qfx|ofx)$/i.test(f.name) ? 'stmt' : /\.pdf$/i.test(f.name) || f.type === 'application/pdf' ? 'pdf'
       : /\.(heic|heif)$/i.test(f.name) ? 'heic' : /^image\//.test(f.type) || /\.(jpe?g|png|webp|gif|bmp)$/i.test(f.name) ? 'img'
-      : /\.(csv|xlsx|xls|iif|qbb|qbw|txt)$/i.test(f.name) ? 'qb' : 'other';
+      : /\.csv$/i.test(f.name) ? 'csv' : /\.(xlsx|xls|iif|qbb|qbw|txt)$/i.test(f.name) ? 'qb' : 'other';
     const by = {}; files.forEach(f => (by[kind(f)] = by[kind(f)] || []).push(f));
     if (by.heic) say(`${esc(by.heic.map(f => f.name).join(', '))}: that's an iPhone HEIC photo, which browsers can't open. On the iPhone, go to Settings › Camera › Formats › <b>Most Compatible</b>, or send the photo as a screenshot, and drop it again.`);
-    if (by.qb) say(`${esc(by.qb.map(f => f.name).join(', '))}: spreadsheets and QuickBooks files aren't bank statements. To bring over a whole QuickBooks company, use <b>Company &amp; Backup › Restore from QuickBooks</b>. For bank or card transactions, download the <b>QuickBooks Web Connect (.QBO)</b> file from the bank instead (see <b>Get statements</b> for where), or import the bank's CSV download on the <b>Import</b> page.`);
+    if (by.qb) say(`${esc(by.qb.map(f => f.name).join(', '))}: spreadsheets and QuickBooks files aren't bank statements. To bring over a whole QuickBooks company, use <b>Company &amp; Backup › Restore from QuickBooks</b>. For bank or card transactions, download the <b>QuickBooks Web Connect (.QBO)</b> file from the bank instead (see <b>Get statements</b> for where).`);
+    if (by.csv && L.readFiles) say('CSV files are read on the Import page. I opened it for you: pick the account there.');
     if (by.other) say(`I can't read ${esc(by.other.map(f => f.name).join(', '))}. I can read bank and card statements (.QBO, .QFX, .OFX), PDF statements with check pictures, and pictures or PDFs of receipts, bills and invoices.`);
-    if (!ready() && by.pdf && !by.img && !by.stmt && L.readFiles) { BK.busy = ''; L.go('import'); await L.readFiles(by.pdf); return; } // no AI: PDF statements still import on their own
+    if (!ready() && by.pdf && !by.img && !by.stmt && L.readFiles) { BK.busy = ''; L.go('import'); await L.readFiles(by.pdf.concat(by.csv || [])); return; } // no AI: PDF statements still import on their own
     if (!ready() && (by.pdf || by.img)) { say('The AI isn\'t ready right now, so I can\'t read PDFs or pictures. Check that Ledger Desk AI is running on your AI PC.', 'err'); delete by.pdf; delete by.img; }
+    const csvLast = async () => { if (by.csv && L.readFiles) { L.go('import'); await L.readFiles(by.csv); } };   // a CSV is read on the Import page, after the other files here
+    if (by.csv && !by.stmt && !by.pdf && !by.img) { BK.busy = ''; await csvLast(); return; }
     try {
       if (by.stmt) { const goOn = await statements(by.stmt); if (!goOn) { BK.later = { pdf: by.pdf || [], img: by.img || [] }; busy(''); next(); return; } }
       for (const f of by.pdf || []) await pdfFile(f);
@@ -48,6 +51,7 @@
     busy('');
     if (by.stmt || L.live().some(L.isUncat)) { await sortWaiting(true); busy(''); }
     next();
+    await csvLast();
   }
 
   // bank and card statements (.QBO/.QFX/.OFX), for any company

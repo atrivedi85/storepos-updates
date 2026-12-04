@@ -424,6 +424,82 @@
       balance: withBal.length ? Math.abs(withBal[withBal.length - 1].balance) : null, payments: list.map(x => Object.assign({}, x, { balance: x.balance === null ? null : Math.abs(x.balance) })) };
   }
 
+  // ---------- entering a loan's payment list: the plan (pure; nothing here changes the books) ----------
+  // The house method: each payment in the bank account is pointed at the loan, and one line per payment is added on the loan account for
+  // its interest, so the loan goes down only by the part that paid it down. This function only WORKS OUT what would happen.
+  // Every amount comes from the file or from the books. Nothing is guessed. The page shows the plan and enters it when the owner clicks.
+  const dayN = d => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)) / 86400000;
+  const dayBefore = d => { const t = new Date((dayN(d) - 1) * 86400000); return t.getUTCFullYear() + '-' + String(t.getUTCMonth() + 1).padStart(2, '0') + '-' + String(t.getUTCDate()).padStart(2, '0'); };
+  function loanPlan(loan, books) {
+    const B = books || {}, L = B.loanId || '', txns = B.txns || [], bankIds = B.bankIds || [], regIds = B.registerIds || [], uncatIds = B.uncatIds || [];
+    const catName = B.catName || (x => x || ''), balanceAt = B.balanceAt || (() => 0), booksStart = B.booksStart || '', loanStart = B.loanStart || '';
+    const seen = {};
+    const rows = loan.payments.map(p => {
+      const key0 = p.date + ':' + p.paid.toFixed(2) + ':' + p.interest.toFixed(2); seen[key0] = (seen[key0] || 0) + 1;
+      return Object.assign({}, p, { key: 'loan:' + key0 + ':' + seen[key0], bank: null, payPart: 'missing', intPart: 'none', latePart: 'none', state: 'enter', does: [] });
+    });
+    // a reversal, a negative part or escrow is not built: the row is left out and never takes a bank line
+    rows.forEach(r => { r.unsupported = r.paid <= 0 || r.escrow !== 0 || r.principal < 0 || r.interest < 0 || r.late < 0; });
+    // 1. the bank lines a payment could be: right amount, within 3 days, in a bank register, and under the loan, uncategorized or an ordinary category (never another account)
+    const kindOf = t => (L && t.categoryId === L ? 'loan' : !t.categoryId || uncatIds.includes(t.categoryId) ? 'uncat' : regIds.includes(t.categoryId) ? '' : 'other');
+    const rank = { loan: 0, uncat: 1, other: 2 };
+    const cents = new Set(rows.map(r => Math.round(r.paid * 100)));   // only lines with an amount some payment has: keeps a big book fast
+    const cands = txns.filter(t => cents.has(-Math.round(t.amount * 100)) && bankIds.includes(t.accountId) && !t.ignored && !t.transferWith && !t.matchOf && t.source !== 'opening' && kindOf(t))
+      .map(t => ({ t, was: kindOf(t), n: dayN(t.date) })).sort((a, b) => a.n - b.n || (a.t.id < b.t.id ? -1 : 1));
+    const used = new Set();
+    for (let gap = 0; gap <= 3; gap++) rows.forEach(r => {
+      if (r.bank || r.unsupported) return;
+      let best = null;
+      cands.forEach(c => { if (used.has(c.t.id) || Math.abs(c.t.amount + r.paid) >= 0.005 || Math.abs(c.n - dayN(r.date)) !== gap) return; if (!best || rank[c.was] < rank[best.was]) best = c; });
+      if (best) { used.add(best.t.id); r.bank = { id: best.t.id, date: best.t.date, accountId: best.t.accountId, was: best.was, catName: best.was === 'loan' ? catName(best.t.categoryId) : best.was === 'uncat' ? 'Uncategorized' : catName(best.t.categoryId) }; }
+    });
+    // 2. interest and late lines already on the loan: ours (by fitid) first, then ones typed by hand (same day and amount). Each is used for one payment only.
+    const onLoan = L ? txns.filter(t => t.accountId === L && !t.ignored && t.source !== 'opening') : [], taken = new Set();
+    const find = fit => { const a = onLoan.find(t => !taken.has(t.id) && t.fitid === fit); if (a) { taken.add(a.id); return true; } return false; };
+    const hand = (r, amt) => { const a = onLoan.find(t => !taken.has(t.id) && !/^loan:/.test(t.fitid || '') && t.date === r.date && Math.abs(t.amount + amt) < 0.005); if (a) { taken.add(a.id); return true; } return false; };
+    rows.forEach(r => { r.intPart = r.interest > 0 ? (find(r.key) ? 'have' : 'add') : 'none'; r.latePart = r.late > 0 ? (find(r.key + ':late') ? 'have' : 'add') : 'none'; });
+    rows.forEach(r => { if (r.intPart === 'add' && hand(r, r.interest)) r.intPart = 'have'; });
+    rows.forEach(r => { if (r.latePart === 'add' && hand(r, r.late)) r.latePart = 'have'; });
+    // 3. what happens to each payment
+    rows.forEach(r => {
+      r.payPart = r.bank ? (r.bank.was === 'loan' ? 'have' : 'point') : 'missing';
+      if (!r.bank && booksStart && dayN(r.date) < dayN(booksStart) - 3) { r.state = 'before'; r.beforeWhy = 'books'; }
+      else if (L && loanStart && r.date < loanStart && r.payPart !== 'have' && r.intPart !== 'have') { r.state = 'before'; r.beforeWhy = 'loan'; }
+      else if (r.unsupported) r.state = 'unsupported';
+      else if (r.payPart === 'missing' && r.intPart !== 'have') r.state = 'missing';
+      else if (r.payPart === 'missing') { r.state = 'done'; r.payMissing = true; }
+      else {
+        if (r.payPart === 'point') r.does.push('point the payment at the loan');
+        if (r.intPart === 'add') r.does.push('add the interest line');
+        if (r.latePart === 'add') r.does.push('add the late charge line');
+        r.state = r.does.length ? 'enter' : 'done';
+      }
+      if (r.state !== 'enter') r.does = [];
+    });
+    const counts = { enter: 0, done: 0, missing: 0, before: 0, unsupported: 0 };
+    rows.forEach(r => { counts[r.state]++; });
+    // 4. a new loan account starts with what was owed before the first payment that is entered
+    let opening = null;
+    if (!L) {
+      const F = rows.find(r => r.state === 'enter');
+      if (F && F.balance != null) {
+        const miss = rows.some(r => r.date < F.date && r.state === 'missing');
+        opening = { amount: r2(F.balance + F.principal), date: B.openingDate && B.openingDate < F.date && !miss ? B.openingDate : dayBefore(F.date) };
+      }
+    }
+    // 5. the check: after the last payment that can be trusted, do the books owe what the bank's list says?
+    let check = null;
+    const live = rows.filter(r => r.state !== 'before'), stop = live.findIndex(r => r.state === 'missing' || r.state === 'unsupported' || r.payMissing);
+    const upto = stop < 0 ? live : live.slice(0, stop), K = upto[upto.length - 1];
+    if (K && K.balance != null && !rows.some((r, i) => i > rows.indexOf(K) && r.date === K.date)) {
+      let D = K.date, sum = opening ? opening.amount : 0;
+      upto.forEach(r => { if (r.bank && r.bank.date > D) D = r.bank.date; sum += (r.intPart === 'add' ? r.interest : 0) + (r.latePart === 'add' ? r.late : 0) - (r.payPart === 'point' ? r.paid : 0); });
+      const book = r2(balanceAt(D) + sum);
+      check = { at: K.date, book, bank: K.balance, match: Math.abs(book - K.balance) < 0.005 };
+    }
+    return { rows, todo: counts.enter, counts, opening, check, escrow: rows.some(r => r.escrow !== 0) };
+  }
+
   function looksLikeCsv(name, type, text) {
     if (/\.csv$/i.test(name || '') || /csv/i.test(type || '')) return true;
     if (/\.(txt|tsv)$/i.test(name || '') || !name) {
@@ -447,5 +523,5 @@
     return { rows: t.rows, delimiter: t.delimiter, header, map, parts, loan: null };
   }
 
-  root.LedgerCsv = { parseTable, findHeader, guess, build, split, looksLikeCsv, open, loanInfo, looksLikeLedgerExport, parseDate, parseMoney, readAs, NO_STMT, LEDGER_EXPORT };
+  root.LedgerCsv = { parseTable, findHeader, guess, build, split, looksLikeCsv, open, loanInfo, loanPlan, looksLikeLedgerExport, parseDate, parseMoney, readAs, NO_STMT, LEDGER_EXPORT };
 })(typeof window !== 'undefined' ? window : globalThis);
