@@ -536,13 +536,22 @@ Tests: `hotel/test/reports.test.mjs` (35 checks on seeded numbers, the role rule
 - Inside a hotel: owner and manager can do everything; `desk` has no setup, no night audit, adjustments up to $200; `hk` only housekeeping.
 - **Card numbers are never stored**: only the card type and last 4 digits. Cards are run on the card terminal.
 - A new hotel starts from `starterConfig()` (hotel-core.js): blank (3 sample room types, no rooms, taxes at 0%) or the 55-room template.
-- **The screen refreshes itself every 20 seconds** (`autoRefresh()` at the end of `hotel/app/app.js`): it fetches the state and redraws the whole
-  screen, so another computer's changes show up. It does not run while a window (modal) is open, while the cursor is in a field, or (since Dec 3)
-  while a **Setup page** is open. A Setup page loads itself again from the server when it is redrawn, so the refresh used to throw away work
-  that was not saved yet (an added Cancellation Tiers line, a typed Stay Rules number, a checked Import Data file) once the cursor left the
-  field. The Setup home list still refreshes. The Card Terminal page is the exception (it must redraw to show a helper as "Connected"); it
-  keeps typed, unsaved terminal rows through the redraw itself (`kKeepTyped()` in `card.js`; the "Wait for the terminal" seconds are not
-  kept). A new screen that keeps unsaved work outside a window must survive a redraw, or be added to the check in `autoRefresh()`.
+- **The 20-second check** (`autoRefresh()` at the end of `hotel/app/app.js`): every 20 seconds the screen asks the server for the state and
+  **draws itself again only when something really changed** (another computer, the night audit, a booking from the website). It compares
+  the answer with what it has (`stateSig()`, everything except the server clock `at`). Before Dec 3 it redrew every time, and staff saw
+  "the page refreshes on its own": the Tape Chart jumped back to its first room every 20 seconds, highlighted text was dropped, an open
+  menu closed. When it does redraw the same screen, `render()` keeps the place of the boxes that scroll by themselves (`main .wrap`,
+  `main .tside`: the Tape Chart, its side list, wide tables) as well as `<main>` itself.
+  It does not run while a window (modal) is open, while the cursor is in a field, or while a **Setup page** or the **Online selling**
+  screen is open (`holdsWork()`; Online selling's two plain lists, Booking requests and Channel bookings, are checked normally). Those
+  pages load themselves again from the server when they are redrawn, so the refresh used to throw away work that was not saved yet (an
+  added Cancellation Tiers line, a typed Stay Rules number, a checked Import Data file, typed Online booking settings) once the cursor
+  left the field. The Setup home list is checked like any
+  screen. The Card Terminal page is the exception: it is redrawn every time (it reads its own data, which is how a helper shows as
+  "Connected"); it keeps typed, unsaved terminal rows through the redraw itself (`kKeepTyped()` in `card.js`; the "Wait for the terminal"
+  seconds are not kept). A screen that reads data which is NOT in `/state` and must stay live needs its own refresh (it no longer gets a
+  free redraw every 20 seconds). A new screen that keeps unsaved work outside a window must survive a redraw, or be added to the check
+  in `autoRefresh()`.
 
 ## Online selling: booking page, channels, revenue rules (added Nov 28, 2026)
 

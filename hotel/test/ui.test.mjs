@@ -914,5 +914,24 @@ if (fshots) await step('pictures of the clean screens (computer 1400x900 at 2x, 
   await q.evaluate(id => openFolio(id), folioId); await q.waitForSelector('#folTitle'); await sh('phone-folio.png');
   if (await q.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)) throw new Error('the phone page scrolls sideways');
   await q.evaluate(id => op('cancel', { id, reason: '' }).then(refresh), alsoId); await ctx.close(); });
+await step('the 20-second check leaves the screen alone when nothing changed; it shows what another computer did and the Tape Chart keeps its place', async () => {
+  // autoRefresh() is what the timer runs. A mark on <main> tells whether the screen was drawn again (a redraw makes a new <main>).
+  const mark = () => p.evaluate(() => { document.querySelector('main').dataset.mark = '1'; }), same = () => p.evaluate(() => document.querySelector('main').dataset.mark === '1');
+  const at = () => p.evaluate(() => { const w = document.querySelector('main .wrap'); return w.scrollTop + ',' + w.scrollLeft; });
+  await p.setViewportSize({ width: 1100, height: 700 }); await go(p, '[data-nav=tape]'); await p.waitForSelector('h1.pgt');
+  await p.evaluate(() => { const w = document.querySelector('main .wrap'); w.scrollTop = 140; w.scrollLeft = 120; getSelection().selectAllChildren(document.querySelector('main td.rm')); });
+  const before = await at(), picked = await p.evaluate(() => String(getSelection())); if (before.startsWith('0,') || !picked) throw new Error('the test could not scroll the chart or highlight text: ' + before + ' / ' + picked);
+  let fetched = 0; const count = r => { if (/\/api\/state$/.test(r.url())) fetched++; }; p.on('request', count);
+  await mark(); await p.evaluate(() => autoRefresh());
+  if (fetched < 1) throw new Error('the check did not ask the server'); if (!await same()) throw new Error('the screen was drawn again although nothing changed');
+  if (await at() !== before) throw new Error('the chart moved: ' + before + ' -> ' + await at()); if (await p.evaluate(() => String(getSelection())) !== picked) throw new Error('the highlighted text was dropped');
+  for (const v of ['home', 'arrivals', 'inhouse', 'departures', 'hk', 'stats']) { await go(p, `[data-nav=${v}]`); await p.waitForTimeout(150); await mark(); await p.evaluate(() => autoRefresh()); if (!await same()) throw new Error(v + ' was drawn again although nothing changed'); }
+  // another computer books a room (the server is told, this screen is not): the next check draws the screen again, with the booking, at the same place
+  await go(p, '[data-nav=tape]'); await p.waitForSelector('h1.pgt'); await p.evaluate(() => { const w = document.querySelector('main .wrap'); w.scrollTop = 140; w.scrollLeft = 120; });
+  const conf = await p.evaluate(async () => { const bd = B(), a = addDays(bd, 40), d = addDays(bd, 42), rm = S.config.rooms.find(x => roomFree(x.no, a, d, 0)); const x = await op('resSave', { last: 'Elsewhere', first: 'Edna', type: rm.type, room: rm.no, arrive: a, depart: d, adults: 1, guarantee: 'Cash deposit' }); return String(x.conf); });
+  await mark(); await p.evaluate(() => autoRefresh());
+  if (await same()) throw new Error("another computer's booking did not draw the screen again"); if (!await p.evaluate(c => S.res.some(r => String(r.conf) === c), conf)) throw new Error('the new booking did not arrive');
+  if (await at() !== before) throw new Error('the chart lost its place after a real change: ' + before + ' -> ' + await at());
+  p.off('request', count); await p.evaluate(c => op('cancel', { id: S.res.find(r => String(r.conf) === c).id, reason: '' }).then(refresh), conf); });
 await p.setViewportSize({ width: 390, height: 800 }); await go(p, '[data-nav=tape]'); await p.screenshot({ path: 'phone.png' });
 console.log(errs.length ? 'CONSOLE ERRORS:\n' + errs.join('\n') : 'no console errors'); await b.close();

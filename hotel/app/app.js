@@ -170,8 +170,11 @@ function render() {
   if (!boss() && view.name === 'setup') view.name = 'home';
   if (view.name === 'members' && !rwOn()) view.name = 'home';
   const keep = $('main') ? $('main').scrollTop : 0, keepX = $('main') ? $('main').scrollLeft : 0, focusId = document.activeElement && document.activeElement.id;
+  // boxes that scroll by themselves (the Tape Chart and its side list, wide tables): the same screen drawn again keeps their place too
+  const SCR = 'main .wrap, main .tside', vkey = [view.name, view.setup || '', view.rep || '', view.repStage || ''].join('|'), inner = render.vkey === vkey ? [...document.querySelectorAll(SCR)].map(el => [el.scrollTop, el.scrollLeft]) : null;
   drawing = true; try { paint(hk, nav); } finally { drawing = false; }
-  $('main').scrollTop = keep; $('main').scrollLeft = keepX;
+  $('main').scrollTop = keep; $('main').scrollLeft = keepX; render.vkey = vkey;
+  if (inner) { const now = document.querySelectorAll(SCR); if (now.length === inner.length) now.forEach((el, i) => { if (inner[i][0]) el.scrollTop = inner[i][0]; if (inner[i][1]) el.scrollLeft = inner[i][1]; }); }
   if (focusId && $('#' + focusId)) { const el = $('#' + focusId); el.focus(); if (el.setSelectionRange && el.type === 'text') el.setSelectionRange(el.value.length, el.value.length); }
   if (view.name === 'reports' && view.rep && view.repStage === 'result') drawReport();
   if (view.name === 'reports' && view.repStage !== 'options' && view.repStage !== 'result') repFilter();
@@ -1877,15 +1880,30 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && $('#modal').innerHTML && !$('#linkTxt')) { if ($('#ask')) askDone(false); else if ($('#kcm')) kEsc(); else if ($('#memwin')) $('#memwin').remove(); else if ($('#rwwin')) $('#rwwin').remove(); else if ($('#scan')) scanClose(); else if ($('#rcwin')) $('#rcwin').remove(); else if ($('#hist')) $('#hist').remove(); else if ($('#imp')) $('#imp').remove(); else { $('#modal').innerHTML = ''; ED = null; FO = null; } }
 });
 // Keep every front-desk screen current: other computers' changes show up within 20 seconds.
-// Not while a Setup page is open. Those pages hold what the manager typed, added or checked until Save, and a redraw loads them again from
-// the server: an unsaved Cancellation Tiers line, a typed Stay Rules number and a checked Import Data file were silently lost after 20 seconds.
-// The Card Terminal page is the one exception: it has to redraw to show "Connected" while a helper is being paired (its unsaved rows are in K.terms).
-function autoRefresh() {
-  if (!S || M || $('#modal').innerHTML || document.visibilityState !== 'visible' || (document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))) return;
-  if (view.name === 'setup' && view.setup && view.setup !== 'card') return;
-  return refresh().catch(e => { if (e.status === 401 || e.status === 403) { S = null; showLogin(e.status === 403 ? e.message : ''); } });
+// The check fetches the state and redraws ONLY when something really changed on the server (another computer, the night audit, a booking
+// from the website). It used to redraw every time, which staff saw as "the page refreshes on its own": the Tape Chart jumped back to its
+// first room, highlighted text was dropped, an open menu closed, all for nothing.
+// Not while a Setup page or the Online selling screen is open (holdsWork). Those pages hold what the manager typed, added or checked until
+// Save, and a redraw loads them again from the server: an unsaved Cancellation Tiers line, a typed Stay Rules number, a checked Import Data
+// file and typed Online booking settings were silently lost. The Card Terminal page is the one exception: it is redrawn every time,
+// because it reads its own data and that is how a helper shows as "Connected" while it is being paired (its unsaved rows are in K.terms).
+const stateSig = s => { const o = { ...s }; delete o.at; return JSON.stringify(o); };   // "at" is the server's clock: it is different in every answer
+const autoBusy = () => !S || M || !!$('#modal').innerHTML || document.visibilityState !== 'visible' || !!(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName));
+// Screens that hold unsaved work outside a window. A redraw loads them again from the server, so the check leaves them alone: every Setup
+// page except Card Terminal, and Online selling except its two plain lists (Booking requests, Channel bookings).
+const holdsWork = () => (view.name === 'setup' && !!view.setup && view.setup !== 'card') || (view.name === 'channels' && typeof CHN !== 'undefined' && !['req', 'cb'].includes(CHN.tab));
+async function autoRefresh() {
+  if (autoBusy() || holdsWork()) return;
+  try {
+    const s = await api('/state');
+    if (autoBusy() || holdsWork()) return;   // a window was opened or typing started while the answer was on its way: leave the screen alone, the next check catches up
+    const always = view.name === 'setup' && view.setup === 'card';   // Card Terminal reads its own data: drawn every time
+    if (!always && stateSig(s) === stateSig(S)) return;   // nothing changed: do not touch the screen
+    S = s; if (!view.tapeStart) view.tapeStart = S.config.bdate; render();
+  } catch (e) { if (e.status === 401 || e.status === 403) { S = null; showLogin(e.status === 403 ? e.message : ''); } }
 }
 setInterval(autoRefresh, 20000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') autoRefresh(); });   // back on this tab: catch up now instead of up to 20 seconds later
 // Start when every script (aicheckin.js, assistant.js, phone.js ...) has loaded: the first screen uses their helpers.
 document.addEventListener('DOMContentLoaded', () => refresh().catch(e => { if (e.status === 401 && typeof phClearSession === 'function') phClearSession(); showLogin(e.status === 403 ? e.message : ''); }));
 

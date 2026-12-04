@@ -41,7 +41,8 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 **Hotel Desk** (`hotel/`, trivedipos.com/hotel) — owner's hotel is INDEPENDENT (not a franchise)
 - Live since Dec 3: the **night audit runs by itself at 03:00** (hotel time) when staff did not run it, the paperwork of every audit is saved, and **Run > Night Audit History** reprints the paperwork and the guest folios of any night. The owner's three hotels (Evansville Inn & Suites, One life studio & Suites, Onelife Studio & Suites North) are ON at 03:00; Demo Inn is OFF on purpose. Every number on the Home screen is a shortcut to its list.
 - Live since Dec 3 afternoon: the **new look** (printed folio, registration card with the hotel's Notice and two signature boxes, confirmation letter, Guest Folio screen, tabbed Reservation screen; `hotel/app/print.js`). The owner approved the pictures.
-- Live since Dec 3 (evening): **clean Reservation / check-in and Guest Folio screens** (plain white page, Stay Info as text with Change Stay, 11 fields removed, "Also on this stay" lines; see Log). Cache tag `?v=20261203j`.
+- Live since Dec 3 (evening): the 20-second check redraws the screen **only when something changed** (no more "refreshes on its own", Tape Chart keeps its place; see Log). Cache tag `?v=20261203k`.
+- Live since Dec 3 (evening): **clean Reservation / check-in and Guest Folio screens** (plain white page, Stay Info as text with Change Stay, 11 fields removed, "Also on this stay" lines; see Log).
 - Live since Dec 3 (late afternoon): Setup pages no longer lose unsaved work to the 20-second screen refresh (`autoRefresh()` skips Setup pages; see Log).
 - Live since Dec 3 (late afternoon): the **short-stay price** ("4-night price" per room type: a stay of 4 to 6 nights gets it for every night, 7+ stays weekly) and the **card price** (room price plus a percent when "Pays with" is Card). Both are settings in Setup > Room Types and Rates and are OFF unless a hotel turns them on. Only One life studio & Suites uses them (owner's decision); Evansville and Onelife North leave them off.
 - released (branch `hotel-id-photo`): ID photo on every reservation + optional housekeeping view of in-house guests' IDs (see Log, Dec 2).
@@ -86,6 +87,17 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 ---
 
 ## Log (newest first)
+
+### 2026-12-03 (Claude) Hotel Desk: the screen no longer "refreshes on its own" — RELEASED (?v=20261203k)
+- **Owner's report:** "whenever they're using the system on the web page it just wants to refresh on its own every now and then." Cause: the 20-second check (`autoRefresh()` at the end of `hotel/app/app.js`, there since Nov 16) fetched the state and **redrew the whole screen every time, even when nothing had changed**. Measured on the old code: every screen was redrawn every 20 seconds; the **Tape Chart jumped back to its first room** (the chart has its own scrollbars and their place was not kept), highlighted text was dropped, an open menu closed.
+- **Fix 1:** the check now compares the answer with the state it already has (`stateSig()`, everything except the server clock `at`) and **does nothing when they are the same**. It redraws only when another computer, the night audit or a website booking really changed something. It checks again after the answer arrives (a window opened or typing started meanwhile: leave the screen alone, the next check catches up). When the tab comes back to the front it checks at once.
+- **Fix 2:** when the same screen is redrawn, `render()` keeps the place of the boxes that scroll by themselves (`main .wrap`, `main .tside`: the Tape Chart, its side list, wide tables), not only `<main>`.
+- **Fix 3:** the **Online selling** screen had the same lost-work problem as Setup (typed Online booking settings went back to the saved value on a redraw). `holdsWork()` now covers every Setup page except Card Terminal and Online selling except its two plain lists (Booking requests, Channel bookings): the check leaves those screens alone.
+- The Card Terminal setup page is still redrawn every 20 seconds (it reads its own data: that is how a helper shows as "Connected").
+- Measured after the fix (script with 16 screens): nothing is redrawn when nothing changed; a booking made "on another computer" shows up at the next check and the Tape Chart stays where it was.
+- Files: `hotel/app/app.js` (`autoRefresh`, `stateSig`, `autoBusy`, `holdsWork`, `render`), `hotel/app/index.html` (tag), `hotel/test/ui.test.mjs` (new last step), `hotel/README.md` ("Rules worth knowing": the 20-second check).
+- Tests: API 391, cloud 43, UI 92 steps.
+- To know: a screen that reads data which is NOT in `/state` and must stay live needs its own refresh now (no more free redraw every 20 seconds). Known: Online selling's lists reload when a real change redraws them or when their tab is clicked. Clock-only things (the "Good Morning" greeting) change at the next real redraw or click.
 
 ### 2026-12-03 (Claude) Hotel Desk: clean Reservation / check-in and Guest Folio screens, 11 fields removed — RELEASED (?v=20261203j)
 - **Why:** the owner found the Reservation window and the Guest Folio "too busy" and showed photos of a classic desk system he finds clean ("make it look just like this"), then marked the fields to delete on his phone. He saw pictures of the result and said go live.
