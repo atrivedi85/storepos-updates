@@ -999,7 +999,7 @@ body.phone .asfab{display:none!important}
   #modal .mbox.page .btn{padding:9px 14px}
   #modal .mbox.page .rtabs button{padding:8px 12px}
   #modal .mbox.page .foltab :is(th,td):nth-child(1),#modal .mbox.page .foltab :is(th,td):nth-child(3){display:none}
-  #modal .mbox.page .foltab .folbalrow td:first-child{display:table-cell}
+  #modal .mbox.page .foltab{width:100%}
   #modal .mbox.page .foltab td,#modal .mbox.page .foltab th{padding-left:5px;padding-right:5px}
   #modal .mbox.page .wrap{overflow-x:auto}
 }
