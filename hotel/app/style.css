@@ -1018,3 +1018,29 @@ table.fixme{outline:2px solid #d93025;outline-offset:2px;animation:fixpulse 1s e
 label.fixme{color:#b3261e}
 .fixmsg{color:#b3261e;font-size:13px;font-weight:600;margin-top:4px}
 @keyframes fixpulse{0%{box-shadow:0 0 0 0 rgba(217,48,37,.55)}100%{box-shadow:0 0 0 10px rgba(217,48,37,0)}}
+
+/* Save / Cancel bar in the middle of the page window; the cash box with the change to give back. */
+#modal .mbox.page .savebar{display:flex;justify-content:center;gap:12px}
+#modal .mbox.page .savebar .btn{min-width:150px}
+#modal .mbox.page .savebar.wzbar{position:static;border-top:none;margin-top:16px !important;padding:0}
+.cashbox{margin:14px 0 0;max-width:460px;border:1px solid #d6dbe1;border-radius:6px;padding:10px 14px;background:#fafbfc}
+.cashbox .cbrow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:5px 0}
+.cashbox .cbrow input{max-width:160px;text-align:right;font-size:16px}
+.cbchg b{font-size:20px;margin-left:8px}.cbchg.ok b{color:#188038}.cbchg.owe b{color:#b3261e}
+.chgbig{font-size:44px;font-weight:700;color:#188038;text-align:center;margin:10px 0 0}
+
+/* Post Payment page ("Transaction Detail") */
+#txPage .txd{align-items:center}
+#txPage .mtitle.txt{text-align:center;font-size:40px;margin-bottom:6px}
+#txPage .txsub{text-align:center;font-size:26px;font-weight:300;margin:8px 0 4px}
+#txPage .txreq{text-align:right;color:#666;font-size:13px;margin-bottom:6px}
+#txPage .req{color:#d93025;font-style:normal}
+#txPage .txf{display:flex;flex-direction:column;gap:8px;align-items:center;margin:4px 0 6px}
+#txPage .trow{display:grid;grid-template-columns:200px 300px;align-items:center;gap:6px;margin:0}
+#txPage .trow[hidden]{display:none}
+#txPage .trow>span{text-align:right;color:#555}
+#txPage .trow input,#txPage .trow select{width:100%}
+#txPage .trow input.short{width:110px}
+#modal #txPage .savebar.txbar{position:static;border-top:none;margin-top:16px !important;padding:0}
+#txPage .txmeta{border-top:1px dashed #999;padding-top:10px;margin-top:10px}
+table.lst td.lst-btn{width:1%;white-space:nowrap}table.lst td.lst-btn .btn{min-width:110px}

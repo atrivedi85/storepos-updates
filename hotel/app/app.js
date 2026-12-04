@@ -327,7 +327,7 @@ const LC = {
   guest: { head: 'Guest Name', val: gname, cell: r => `<b>${esc(gname(r))}</b>${r.vip ? ' <span class="badge a">VIP</span>' : ''}${r.pc && r.status === 'reserved' ? ' <span class="badge g" title="The guest sent their details online">Pre-checked in</span>' : ''}${aiBadge(r)}${idBadge(r)}` },
   city: { head: 'City', val: r => r.city || '', cell: r => esc(r.city) },
   zip: { head: 'Postal Code', val: r => r.zip || '', cell: r => esc(r.zip) },
-  gtd: { head: 'Guarantee', val: r => r.guarantee || '', cell: r => esc(r.guarantee) },
+  gtd: { head: 'Guarantee', val: r => gtdTxt(r.guarantee), cell: r => esc(gtdTxt(r.guarantee)) },
   nights: { head: '# Nights', kind: 'num', val: r => nights(r.arrive, r.depart), cell: r => nights(r.arrive, r.depart) },
   room: { head: 'Room #', kind: 'room', val: r => r.room || '', cell: r => r.room ? `<b>${esc(r.room)}</b>` : '<span class="badge r">None</span>' },
   type: { head: 'Type', val: r => r.type || '', cell: r => esc(r.type) },
@@ -352,7 +352,7 @@ function listScreen(o) {
   list = list.slice().sort((a, b) => { const c = cmp(L.val(a), L.val(b)); return s.dir === 'desc' ? -c : c; });
   const guests = list.reduce((n, r) => n + (r.adults || 0) + (r.children || 0), 0);
   const th = k => { const c = LC[k], on = s.col === k; return `<th class="sortable${c.kind === 'num' ? ' num' : ''}" data-act="listSort" data-col="${k}">${c.head} <span class="sarr${on ? ' on' : ''}">${on ? (s.dir === 'desc' ? '▼' : '▲') : '⇅'}</span></th>`; };
-  const table = `<div class="wrap"><table class="lst"><tr>${o.cols.map(th).join('')}</tr>${list.map(r => `<tr class="click" data-act="openRes" data-id="${r.id}">${o.cols.map(k => `<td class="${LC[k].kind === 'num' ? 'num' : ''}">${LC[k].cell(r)}</td>`).join('')}</tr>`).join('')}</table></div>`;
+  const table = `<div class="wrap"><table class="lst"><tr>${o.btn ? '<th></th>' : ''}${o.cols.map(th).join('')}</tr>${list.map(r => `<tr class="click" data-act="openRes" data-id="${r.id}">${o.btn ? `<td class="lst-btn">${o.btn(r)}</td>` : ''}${o.cols.map(k => `<td class="${LC[k].kind === 'num' ? 'num' : ''}">${LC[k].cell(r)}</td>`).join('')}</tr>`).join('')}</table></div>`;
   return `<h1 class="pgt-c">${o.title}</h1>` + (all.length ? '' : `<div class="lst-empty">${esc(o.empty)}</div>`) + (o.dateRow || '') +
     `<div class="lst-bar"><span>Guest Count: <b>${guests}</b></span><span>Room Count: <b>${list.length}</b></span><span class="flex"></span><label class="lst-q">Quick Search: <input id="q" value="${esc(view.q)}"></label></div>` +
     table;
@@ -370,7 +370,8 @@ const vInHouse = () => listScreen({ title: 'In House List', empty: 'Nobody is ch
 const vDepartures = () => {
   const day = view.listDate || B(), today = day === B();
   const rows = S.res.filter(r => today ? r.status === 'inhouse' && r.depart <= B() : r.depart === day && ['reserved', 'inhouse', 'out'].includes(r.status));
-  return listScreen({ title: 'Departures: ' + esc(dmdy(day)), empty: 'No scheduled departures found.', rows, cols: ['room', 'guest', 'city', 'type', 'arrive', 'depart', 'pay', 'bal', 'company', 'group', 'conf'], sort: { col: 'room', dir: 'asc' }, dateRow: listDateRow('Departure Date:', day) }) +
+  return listScreen({ title: 'Departures: ' + esc(dmdy(day)), empty: 'No scheduled departures found.', rows, cols: ['guest', 'city', 'zip', 'room', 'type', 'cond', 'rate', 'company', 'group', 'bal'], sort: { col: 'room', dir: 'asc' }, dateRow: listDateRow('Departure Date:', day),
+    btn: r => r.status === 'inhouse' ? `<button class="btn sm blue" data-act="quickOut" data-id="${r.id}">CHECK OUT</button>` : '' }) +
     (today ? '<h2>Checked out today</h2>' + (() => { const l = S.res.filter(r => r.status === 'out' && r.coAt && new Date(r.coAt).getTime() > Date.now() - 36 * 36e5 && r.depart >= addDays(B(), -1)); return l.length ? `<div class="wrap"><table><tr><th>Room</th><th>Guest</th><th>Checked out</th><th class="num">Balance</th></tr>${l.map(r => `<tr class="click" data-act="openRes" data-id="${r.id}"><td><b>${esc(r.room)}</b></td><td>${esc(gname(r))}</td><td>${stamp(r.coAt)}</td><td class="num">${balTxt(S.bal[r.id] || 0)}</td></tr>`).join('')}</table></div>` : '<div class="hint">Nobody yet.</div>'; })() : '');
 };
 function vFind() {
@@ -506,7 +507,7 @@ function resForm(r, mode) {
       ${SR('Room' + (locked ? ' <span title="This reservation is locked">🔒</span>' : ''), 'r_room', roomTxt, `<select id="r_room" ${ro}><option value="">Not assigned yet</option>${freeRooms.filter(x => x.type === r.type || x.no === r.room).map(x => `<option value="${esc(x.no)}" ${x.no === r.room ? 'selected' : ''}>${esc(x.no)}${x.accessible ? ' ♿' : ''}${woOpen(x.no) ? ' 🔧' : ''} · ${esc(x.type)} · ${{ R: 'Ready', C: 'Clean', D: 'Dirty' }[cond(x.no)]}${inRoom(x.no) && inRoom(x.no).id !== r.id ? ' · occupied' : ''}</option>`).join('')}</select>`, 'r_room')}
       ${SR('Adults', 'r_adults', r.adults || 1, `<input type="number" id="r_adults" min="1" value="${r.adults || 1}" ${ro}>`, 'r_nights')}
       ${SR('Children', 'r_children', r.children || 0, `<input type="number" id="r_children" min="0" value="${r.children || 0}" ${ro}>`, 'r_nights')}</div>
-    <div class="sgrid">${SR('Guarantee Policy', 'r_guarantee', esc(r.guarantee || ''), `<select id="r_guarantee" ${ro}>${['Credit card', 'Cash deposit', 'Direct bill', '6 PM hold (no guarantee)'].map(x => `<option ${(r.guarantee || '') === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>`, 'r_nights')}${TX('Cancel Policy', esc(cancelTxt), 'r_cancelPol')}</div>
+    <div class="sgrid">${SR('Guarantee Policy', 'r_guarantee', esc(gtdTxt(r.guarantee)), `<select id="r_guarantee" ${ro}>${GTD.map(x => `<option value="${esc(x)}" ${(r.guarantee || '') === x ? 'selected' : ''}>${esc(gtdTxt(x))}</option>`).join('')}</select>`, 'r_nights')}${TX('Cancel Policy', esc(cancelTxt), 'r_cancelPol')}</div>
     <div class="sgrid">${TX('Plan', esc(pk ? pk.code : 'BAR'), 'r_planCode')}${TX('Plan name', esc(pk ? pk.name : 'Best Available Rate'))}
       <label for="r_rate">Rate:</label><div class="sc"><a href="#" class="rsv" data-act="rateOpen" title="Standard rate. Type a different rate to override it.">${(nightly[0] / 100).toFixed(2)}</a><span class="rse"><input id="r_rate" inputmode="decimal" value="${(nightly[0] / 100).toFixed(2)}" ${ro}> <a href="#" data-act="rateList" title="See the rate for each night">nightly rates</a></span></div>
       ${TX('Estimated Total Cost', `${money(est)} <span class="hint">with tax</span>`, 'r_est')}</div></div>
@@ -533,7 +534,7 @@ function resForm(r, mode) {
   return `<div class="mback pgback"><div class="mbox page"><div class="pg"><div class="pgmain">${dnrBanner(r)}${histBanner()}<div class="mtitle">${isNew ? (mode === 'walkin' ? 'Walk-In' : 'Create Reservation') : 'Reservation Information: ' + esc(who)}</div>
   <div class="rtabs" role="tablist">${[['stay', 'Stay Info'], ['guest', 'Guest Info'], ['pay', 'Payment Info'], ['notes', 'Notes']].map(([k, l]) => `<button type="button" role="tab" class="${tab === k ? 'on' : ''}" data-act="resTab" data-tab="${k}">${l}</button>`).join('')}</div>
   ${TP('stay', stayP)}${TP('guest', guestP)}${TP('pay', payP)}${TP('notes', notesP)}
-  <div class="err" id="r_err"></div>${locked ? '' : `<div class="savebar"><button class="btn blue" data-act="saveRes">${mode === 'walkin' ? 'CHECK IN NOW' : isNew ? 'BOOK RESERVATION' : 'SAVE CHANGES'}</button></div>`}</div>${side}</div></div></div>`;
+  <div class="err" id="r_err"></div>${locked ? '' : `<div class="savebar"><button class="btn blue" data-act="saveRes">${mode === 'walkin' ? 'CHECK IN NOW' : isNew ? 'BOOK RESERVATION' : 'SAVE CHANGES'}</button><button class="btn" data-act="closeModal">CANCEL</button></div>`}</div>${side}</div></div></div>`;
 }
 // Date of birth: the age on today's business date, and a red note when the guest is under the hotel's youngest allowed age (Setup > Check-In Rules).
 const minAge = () => { const n = Number((((S.config || {}).rules || {}).checkin || {}).minAge); return Number.isFinite(n) ? n : 21; };
@@ -589,6 +590,27 @@ function openNew(mode, room, date) {
   const rm = S.config.rooms.find(x => x.no === room), arrive = mode === 'walkin' ? B() : (date || B());
   startWiz(mode, { id: 0, status: 'reserved', arrive, depart: addDays(arrive, 1), type: rm ? rm.type : S.config.types[0].code, room: room || '', adults: 1, children: 0, rate: null, country: 'United States', guarantee: mode === 'walkin' ? 'Cash deposit' : 'Credit card', source: mode === 'walkin' ? 'Walk-In' : 'Phone' }, !!rm);
 }
+// "Cash deposit" is stored as before (old stays, server checks), but the desk sees just "Cash".
+const GTD = ['Credit card', 'Cash deposit', 'Direct bill', '6 PM hold (no guarantee)'], gtdTxt = v => v === 'Cash deposit' ? 'Cash' : (v || '');
+// Cash taken at the desk: what is due, what the guest handed over, and the change to give back.
+const isCashPay = r => r.payType === 'Cash' || r.guarantee === 'Cash deposit';
+function cashBox(due) {
+  return `<div class="cashbox" id="cashBox"><div class="cbrow"><span>Amount due</span><b id="cb_due" data-due="${due}">${money(due)}</b></div>
+    <div class="cbrow"><label for="cb_got">Cash received</label><input id="cb_got" inputmode="decimal" placeholder="0.00" autocomplete="off"></div>
+    <div class="cbrow cbchg" id="cb_chgRow"><span id="cb_chgLbl">Change to give back</span><b id="cb_chg">${money(0)}</b></div>
+    <p class="hint" style="margin:6px 0 0">Type what the guest hands you. Only the amount due is posted to the folio as Cash; the rest is change.</p></div>`;
+}
+function cashCalc() {
+  const box = $('#cashBox'); if (!box) return null; const due = +$('#cb_due').dataset.due || 0, got = toCents($('#cb_got').value) || 0;
+  const chg = got - due, lbl = $('#cb_chgLbl'), out = $('#cb_chg'), row = $('#cb_chgRow');
+  if (!got) { lbl.textContent = 'Change to give back'; out.textContent = money(0); row.className = 'cbrow cbchg'; }
+  else if (chg >= 0) { lbl.textContent = 'Change to give back'; out.textContent = money(chg); row.className = 'cbrow cbchg ok'; }
+  else { lbl.textContent = 'Still owed'; out.textContent = money(-chg); row.className = 'cbrow cbchg owe'; }
+  return { due, got, keep: Math.min(got, due), change: Math.max(0, chg) };
+}
+function folioCashCalc() { const o = $('#p_chg'); if (!o || !$('#p_got')) return; const amt = toCents($('#p_amt').value) || 0, got = toCents($('#p_got').value) || 0; o.className = 'cbchg' + (got ? (got >= amt ? ' ok' : ' owe') : ''); o.textContent = got ? (got >= amt ? money(got - amt) : money(amt - got) + ' short') : ''; }
+// After the payment is posted: a big box with the change to hand back (the desk presses OK when it is given).
+const changeBox = (cash) => { if (!(cash && cash.change > 0)) return Promise.resolve(true); const pr = askBox('Give the guest change', `<div class="chgbig">${money(cash.change)}</div><p style="text-align:center;margin:6px 0 0">Received ${money(cash.got)} · Paid ${money(cash.keep)}</p>`, 'Change given'); const no = document.querySelector('#ask [data-act=askNo]'); if (no) no.remove(); return pr; };
 const wzRateHtml = c => money(c.nightly[0] || 0) + (c.varies ? ' <span class="hint">varies</span>' : '') + (c.card ? ' <span class="hint cardTag" id="cardTag">Card price (+' + (S.config.cardPct || 0) + '%)</span>' : '');
 function wizSide(step) {
   const r = ED.r, c = stayCalc(r), tp = S.config.types.find(t => t.code === r.type), co = r.companyId && S.companies.find(x => x.id === +r.companyId), g = r.groupId && S.groups.find(x => x.id === +r.groupId);
@@ -608,7 +630,7 @@ function wizForm() {
   const track = `<div class="wztrack"><b>${walk ? 'Walk-In' : 'New Reservation'}</b>` + ['Stay', 'Room & Rate', 'Guest', 'Payment'].map((x, i) => `<span class="${i + 1 === step ? 'on' : ''}">${i + 1} ${esc(x)}</span>`).join('') + '</div>';
   const F = (k, label, extra) => `<label for="r_${k}">${label}</label><input id="r_${k}" value="${esc(r[k] == null ? '' : r[k])}" ${extra || ''}>`;
   const CK = (k, label) => `<label for="r_${k}">${label}</label><input type="checkbox" id="r_${k}" ${r[k] ? 'checked' : ''}>`;
-  const SEL = (k, label, list) => `<label for="r_${k}">${label}</label><select id="r_${k}">${list.map(x => `<option ${r[k] === x ? 'selected' : ''}>${x}</option>`).join('')}</select>`;
+  const SEL = (k, label, list, txt) => `<label for="r_${k}">${label}</label><select id="r_${k}">${list.map(x => `<option value="${esc(x)}" ${r[k] === x ? 'selected' : ''}>${esc(txt ? txt(x) : x)}</option>`).join('')}</select>`;
   let main = '', side = '';
   if (step === 1) {
     const n = nights(r.arrive, r.depart);
@@ -637,10 +659,11 @@ function wizForm() {
       <div class="wzcol">${idpBox(r)}<h3>Notes and Special Requests</h3><div class="wzf cmp">${F('requests', 'Special requests', 'maxlength="300"')}${F('notes', 'Notes', 'maxlength="1000"')}</div><button class="btn wzbtn" data-act="scanId">SCAN ID</button></div></div>`;
     side = wizSide(3);
   } else {
-    main = `<div class="wzf">${SEL('guarantee', 'Guarantee', ['Credit card', 'Cash deposit', 'Direct bill', '6 PM hold (no guarantee)'])}${SEL('payType', 'Pays with', ['', 'Card', 'Cash', 'Check', 'Direct bill'])}${SEL('cardType', 'Card type', ['', 'Visa', 'MC', 'Amex', 'Discover'])}
+    main = `<div class="wzf">${SEL('guarantee', 'Guarantee', GTD, gtdTxt)}${SEL('payType', 'Pays with', ['', 'Card', 'Cash', 'Check', 'Direct bill'])}${SEL('cardType', 'Card type', ['', 'Visa', 'MC', 'Amex', 'Discover'])}
       <label for="r_cardLast4">Card last 4</label><input id="r_cardLast4" maxlength="4" inputmode="numeric" value="${esc(r.cardLast4 || '')}">${SEL('source', 'Source', ['Phone', 'Walk-In', 'Website', 'Travel agent', 'Company', 'Other'])}</div>
+      <div id="cashWrap">${isCashPay(r) ? cashBox(stayCalc(r).est) : ''}</div>
       <p class="hint" style="margin:10px 0 0">Card numbers are never saved here, only the card type and last 4 digits. Run the card on your card terminal.</p><div class="err" id="r_err"></div>
-      <button class="btn blue wzbtn" data-act="saveRes">${walk ? 'CHECK IN NOW' : 'BOOK RESERVATION'}</button>`;
+      <div class="savebar wzbar"><button class="btn blue" data-act="saveRes">${walk ? 'CHECK IN NOW' : 'BOOK RESERVATION'}</button><button class="btn" data-act="closeModal">CANCEL</button></div>`;
     side = wizSide(4);
   }
   return `<div class="mback pgback"><div class="mbox page"><div class="pg"><div class="pgmain wz">${step >= 3 ? dnrBanner(r) : ''}${step === 3 ? histBanner() : ''}<div class="mtitle">${titles[step - 1]}</div>${track}${main}</div><aside class="pside wz">${side}<h3>Actions</h3><div class="alinks"><a href="#" data-act="closeModal">Cancel</a></div></aside></div></div></div>`;
@@ -697,7 +720,8 @@ function resFieldChanged(id) {
   if (['r_nights', 'r_arrive', 'r_depart', 'r_type', 'r_taxExempt', 'r_rate', 'r_room', 'r_companyId'].concat(cardPctOn() ? ['r_payType'] : []).includes(id)) { if (r.room && !(r.arrive < r.depart && (roomFree(r.room, r.status === 'inhouse' && B() > r.arrive ? B() : r.arrive, r.depart, r.id)))) r.room = ''; drawRes(); }
 }
 async function saveRes() {
-  readForm(); const r = ED.r, wiz = ED.mode !== 'edit';
+  readForm(); const r = ED.r, wiz = ED.mode !== 'edit', cash = wiz && isCashPay(r) ? cashCalc() : null;
+  if (cash && cash.got && cash.got < cash.due && !confirm('The guest gave ' + money(cash.got) + ' but ' + money(cash.due) + ' is due. ' + money(cash.due - cash.got) + ' will still be owed on the folio. Go on?')) return fixBox([['#cb_got', 'Less than the amount due.']]);
   if (wiz) {
     if (!String(r.last || '').trim()) return wizErr('Type the guest\'s last name (click EDIT beside Guest Info).');
     if (!(r.arrive < r.depart)) return wizErr('Check the dates: the departure must be after the arrival.');
@@ -711,8 +735,24 @@ async function saveRes() {
       try { res = await go(); break; } catch (e) { if (e.status === 412 && !flags.dirtyOk && confirm(e.message)) flags.dirtyOk = true; else if (e.status === 428 && !flags.dnrOk && await dnrAlert(e.message)) flags.dnrOk = true; else throw e; }
     }
     const pend = ED.idPending; let idMsg = ''; if (pend && res && res.id) idMsg = await idpSendPending(res.id, pend);
+    if (cash && cash.keep > 0 && res && res.id) {   // the cash the guest paid at the desk goes on the folio as a Cash payment
+      try { await op('post', { res: res.id, kind: 'payment', code: 'CA', amount: cash.keep, comment: 'Cash received ' + money(cash.got) + (cash.change ? ', change ' + money(cash.change) : '') }); }
+      catch (e) { await askBox('Cash not posted', `<p>The stay was saved, but the cash payment could not be posted: ${esc(e.message)}</p><p>Post it on the Guest Folio (Payment, Cash ${money(cash.keep)}).</p>`); cash.change = 0; }
+      await changeBox(cash);
+    }
     $('#modal').innerHTML = ''; ED = null; await refresh(); toast((r.id ? 'Saved.' : (res.conf ? 'Booked. Confirmation # ' + res.conf : 'Saved.')) + idMsg, !!idMsg);
   } catch (e) { const el = $('#r_err'); if (el) el.textContent = e.message; }
+}
+// CHECK OUT on the Departures list: checks the guest out right there. A balance still owed opens the folio to take the payment
+// (an owner or manager may check out anyway and leave the balance, as in the reservation window).
+async function quickOut(id) {
+  const r = S.res.find(x => x.id === +id); if (!r) return;
+  try { await op('checkOut', { id: r.id }); }
+  catch (e) {
+    if (e.status === 412 && boss() && confirm(e.message + '\n\nCheck out anyway and leave the balance on the folio?')) await op('checkOut', { id: r.id, force: true });
+    else if (e.status === 412) { toast(e.message, true); return openFolio(r.id); } else return toast(e.message, true);
+  }
+  await refresh(); toast('Checked out ' + gname(r) + (r.room ? ', room ' + r.room : '') + '.');
 }
 async function resAction(act) {
   const r = ED.r, done = async msg => { await refresh(); toast(msg); const fresh = S.res.find(x => x.id === r.id); if (fresh) { ED.r = JSON.parse(JSON.stringify(fresh)); drawRes(); } else { $('#modal').innerHTML = ''; ED = null; } };
@@ -764,6 +804,7 @@ function postOpen(kind) {
   const bal = FO.balance, pay = ['CASH', 'CRED', 'AREC', 'GFTCRD'], rwm = kind === 'payment' && rwOn() && FO.res.memberId ? rwMem(FO.res.memberId) : null, rwc = S.rewards, pv = rwc.pointValue;
   const canRw = !!rwm && pv >= 1 && rwm.points >= rwc.minRedeem && Math.floor(bal / pv) >= rwc.minRedeem, rwDef = canRw ? Math.min(rwm.points, Math.floor(bal / pv)) : 0;
   const codes = S.config.codes.filter(k => k.code === 'RW' ? canRw : kind === 'payment' ? pay.includes(k.type) : !pay.includes(k.type) && k.type !== 'ADMIN');
+  if (kind === 'payment') return payPage(codes, bal, canRw, rwDef);
   $('#postBox').innerHTML = `<div class="postcard"><b>${{ charge: 'Post a charge', payment: 'Post a payment', adjust: 'Post an adjustment (takes a charge off)' }[kind]}</b><div class="grid" style="margin-top:8px">
     <label>${kind === 'payment' ? 'Payment type' : 'Charge'}<select id="p_code">${codes.map(k => `<option value="${esc(k.code)}">${esc(k.name)}</option>`).join('')}</select></label>
     <label class="c3" id="p_amtWrap">Amount<input id="p_amt" inputmode="decimal" value="${kind === 'payment' && bal > 0 ? (bal / 100).toFixed(2) : ''}"></label>
@@ -774,9 +815,36 @@ function postOpen(kind) {
     <div class="mfoot" style="margin-top:8px"><button class="btn sm" data-act="postCancel">Cancel</button><button class="btn sm green" data-act="postSave" data-kind="${kind}">Post</button></div></div>`;
   $('#p_amt').focus();
 }
+// Post Payment is its own page ("Transaction Detail"): payment method, comments, amount, cash tendered and the change due,
+// CANCEL and SAVE in the middle, the guest on the right. The ids are the same as the small form, so postSave() works for both.
+function payPage(codes, bal, canRw, rwDef) {
+  const r = FO.res, R = (lab, inner, id, req) => `<label class="trow"${id ? ` id="${id}"` : ''}><span>${req ? '<i class="req">*</i> ' : ''}${lab}:</span>${inner}</label>`;
+  $('#modal').innerHTML = `<div class="mback pgback"><div class="mbox page" id="txPage"><div class="pg"><div class="pgmain txd"><div class="mtitle txt">Transaction Detail</div>
+    <div class="txsub">${S.shift ? 'Shift: ' + esc(S.shift.id) + ' - ' : ''}User ID: ${esc((S.me && S.me.name) || '')}</div><div class="txreq"><i class="req">*</i> Required</div>
+    <div class="txf">${R('Payment Method', `<select id="p_code">${codes.map(k => `<option value="${esc(k.code)}">${esc(k.name)}</option>`).join('')}</select>`, '', 1)}
+      ${R('Comments', '<input id="p_note" maxlength="150">')}
+      ${R('Amount', `<input id="p_amt" inputmode="decimal" value="${bal > 0 ? (bal / 100).toFixed(2) : ''}">`, 'p_amtWrap', 1)}
+      ${canRw ? R('Points to redeem', `<input id="p_pts" inputmode="numeric" value="${rwDef}" data-max="${rwDef}">`, 'p_ptsWrap') + '<span class="hint rwval" id="p_ptsVal" hidden></span>' : ''}
+      ${R('Card last 4', '<input id="p_last4" maxlength="4" inputmode="numeric" class="short">', 'p_l4row')}
+      ${R('Cash Tendered', '<input id="p_got" inputmode="decimal" placeholder="0.00" autocomplete="off">', 'p_gotRow', 1)}
+      <div class="trow" id="p_chgRow"><span>Change Due:</span><b id="p_chg" class="cbchg"></b></div></div>
+    <div class="savebar txbar"><button class="btn blue" data-act="postCancel">CANCEL</button><button class="btn blue" data-act="postSave" data-kind="payment">SAVE</button></div>
+    <p class="hint" style="text-align:center">Run the card on your terminal first. "Guest Refund" and "Cash Paid Out" give money back.</p></div>
+    <aside class="pside"><h3>Overview</h3><dl><dt>Guest Status:</dt><dd class="big">${{ reserved: 'Reserved', inhouse: 'In House', out: 'Checked Out', cancelled: 'Cancelled', noshow: 'No Show' }[r.status]}</dd><dt>Guest Name:</dt><dd>${esc(gname(r))}</dd><dt>Account #:</dt><dd>${esc(r.conf)}</dd><dt>Room:</dt><dd>${esc(r.room || '')}</dd><dt>Balance:</dt><dd>${bal < 0 ? '(' + money(-bal) + ')' : money(bal)}</dd></dl>
+    <dl class="txmeta"><dt>Post Date:</dt><dd>${esc(dmdy(B()))}</dd>${S.shift ? `<dt>Shift:</dt><dd>${esc(S.shift.id)}</dd>` : ''}<dt>User ID:</dt><dd>${esc((S.me && S.me.name) || '')}</dd><dt>Transaction Status:</dt><dd>Post</dd></dl></aside></div></div></div>`;
+  payPageRows(); $('#p_amt').focus();
+}
+// Which rows show for the chosen payment method: Cash Tendered and Change Due for cash, Card last 4 for cards.
+function payPageRows() {
+  const pc = $('#p_code'); if (!pc || !$('#txPage')) return; const k = S.config.codes.find(x => x.code === pc.value) || {}, cash = pc.value === 'CA';
+  $('#p_gotRow').hidden = !cash; $('#p_chgRow').hidden = !cash; $('#p_l4row').hidden = k.type !== 'CRED'; if ($('#p_ptsWrap')) rwPostToggle(); folioCashCalc();
+}
 async function postSave(kind) {
   await run(async () => { if ($('#p_code').value === 'RW') { const points = parseInt($('#p_pts').value, 10); if (!(points > 0)) throw new Error('Type the points to redeem.'); await op('post', { res: FO.res.id, kind, code: 'RW', points, comment: $('#p_note').value }); FO = await api('/folio?id=' + FO.res.id); drawFolio(); await refresh(); return toast('Redeemed ' + points.toLocaleString('en-US') + ' points.'); }
-    const amount = toCents($('#p_amt').value); if (!(amount > 0)) throw new Error('Type an amount above zero.'); await op('post', { res: FO.res.id, kind, code: $('#p_code').value, amount, comment: $('#p_note').value, last4: $('#p_last4') ? $('#p_last4').value : '' }); FO = await api('/folio?id=' + FO.res.id); drawFolio(); refresh(); toast('Posted.'); });
+    const amount = toCents($('#p_amt').value); if (!(amount > 0)) throw new Error('Type an amount above zero.');
+    const got = kind === 'payment' && $('#p_code').value === 'CA' && $('#p_got') ? toCents($('#p_got').value) || 0 : 0; if (got && got < amount) throw new Error('The cash received is less than the amount. Type the amount the guest is paying.');
+    const cash = got ? { got, keep: amount, change: got - amount } : null, note = $('#p_note').value + (cash ? ($('#p_note').value ? ' · ' : '') + 'Cash received ' + money(got) + (cash.change ? ', change ' + money(cash.change) : '') : '');
+    await op('post', { res: FO.res.id, kind, code: $('#p_code').value, amount, comment: note.slice(0, 150), last4: $('#p_last4') ? $('#p_last4').value : '' }); await changeBox(cash); FO = await api('/folio?id=' + FO.res.id); drawFolio(); refresh(); toast('Posted.'); });
 }
 
 /* ---------- printing ---------- */
@@ -954,7 +1022,7 @@ async function buildReport() {
   }
   let date = DATED[view.rep] ? view.from : B(), user = '';
   const api2 = (name, extra) => api(`/report?name=${name}&from=${view.from}&to=${view.to}${extra || ''}`);
-  if (view.rep === 'arrivals') h = T(['Guest', 'Room', 'Type', '#Nights', '#Rate', 'Guarantee', 'Phone', 'Conf. #'], S.res.filter(r => r.status === 'reserved' && r.arrive <= B()).sort(sorter(opt.sort || 'name')).map(r => [esc(gname(r)), esc(r.room), esc(r.type), nights(r.arrive, r.depart), money(r.rate), esc(r.guarantee), esc(r.phone), esc(r.conf)]));
+  if (view.rep === 'arrivals') h = T(['Guest', 'Room', 'Type', '#Nights', '#Rate', 'Guarantee', 'Phone', 'Conf. #'], S.res.filter(r => r.status === 'reserved' && r.arrive <= B()).sort(sorter(opt.sort || 'name')).map(r => [esc(gname(r)), esc(r.room), esc(r.type), nights(r.arrive, r.depart), money(r.rate), esc(gtdTxt(r.guarantee)), esc(r.phone), esc(r.conf)]));
   else if (view.rep === 'departures') h = T(['Room', 'Guest', 'Arrival', 'Departure', '#Balance'], S.res.filter(r => r.status === 'inhouse' && r.depart <= B()).sort(sorter(opt.sort || 'room')).map(r => [esc(r.room), esc(gname(r)), dshort(r.arrive), dshort(r.depart), money(S.bal[r.id] || 0)]));
   else if (view.rep === 'inhouse') {
     const gtd = g => /credit/i.test(g || '') ? 'CC' : /cash/i.test(g || '') ? 'CA' : /direct/i.test(g || '') ? 'DB' : /6 ?pm/i.test(g || '') ? '6PM' : '';
@@ -1788,8 +1856,9 @@ document.addEventListener('click', async e => {
   if (a === 'grpSave' || a === 'grpStatus') { try { const g = GR.group, v = k => $('#g_' + k).value, blocks = {}, rates = {}; document.querySelectorAll('[data-gb]').forEach(i => blocks[i.dataset.gb] = i.value); document.querySelectorAll('[data-gr]').forEach(i => rates[i.dataset.gr] = i.value.trim() ? toCents(i.value) : ''); if (a === 'grpStatus' && el.dataset.to === 'cancelled' && !confirm('Cancel this group? Its unsold rooms go back on sale. Reservations already made stay as they are.')) return; const r = await op('groupSave', { id: g.id || 0, name: v('name'), contact: v('contact'), phone: v('phone'), email: v('email'), notes: v('notes'), arrive: v('arrive'), depart: v('depart'), ...cutoffFields(), recur: g.recur || [], companyId: +v('companyId') || 0, blocks, rates, ...(a === 'grpStatus' ? { status: el.dataset.to } : {}) }); await refresh(); await grpOpen(r.id); toast('Saved.'); } catch (x) { $('#g_err').textContent = x.message; } return; }
   if (a === 'grpAddRes') { const g = GR.group, t = S.config.types.find(t => (g.blocks || {})[t.code]) || S.config.types[0]; const arrive = g.arrive > B() ? g.arrive : B(); startWiz('new', { id: 0, status: 'reserved', arrive, depart: g.depart > arrive ? g.depart : addDays(arrive, 1), type: t.code, room: '', adults: 1, children: 0, rate: null, country: 'United States', guarantee: 'Credit card', source: 'Phone', groupId: g.id, companyId: g.companyId || 0 }, true); return; }
   if (a === 'grpPrint') return printHtml(letterHead() + `<h2>Rooming list: ${esc(GR.group.name)}</h2><p>${dlong(GR.group.arrive)} to ${dlong(GR.group.depart)}</p>` + grpMembers());
+  if (a === 'quickOut') return quickOut(el.dataset.id);
   if (a === 'postOpen') return postOpen(el.dataset.kind);
-  if (a === 'postCancel') { $('#postBox').innerHTML = ''; return; }
+  if (a === 'postCancel') { if ($('#txPage')) return drawFolio(); $('#postBox').innerHTML = ''; return; }
   if (a === 'postSave') return postSave(el.dataset.kind);
   if (a === 'printFolio') return printFolio();
   if (a === 'folioBack') return run(() => openRes(FO.res.id));
@@ -1878,6 +1947,8 @@ document.addEventListener('click', async e => {
   if (a === 'impGo') return impGo();
 });
 document.addEventListener('change', e => {
+  if (ED && ED.mode !== 'edit' && ['r_payType', 'r_guarantee'].includes(e.target.id) && $('#cashWrap')) { readForm(); const w = $('#cashWrap'), on = isCashPay(ED.r); if (on && !$('#cashBox')) w.innerHTML = cashBox(stayCalc(ED.r).est); else if (!on) w.innerHTML = ''; }
+  if (e.target.id === 'p_code' && $('#txPage')) payPageRows();
   if (e.target.id === 'im_rm') return rimPreview();
   const t = e.target; if (t.id === 'rm_floor') t.dataset.t = '1';
   if (t.dataset.hk) return run(async () => { await op('hkSet', { room: t.dataset.room, [t.dataset.hk]: t.type === 'checkbox' ? t.checked : t.value }); S.roomstate[t.dataset.room] = { ...(S.roomstate[t.dataset.room] || {}), [t.dataset.hk]: t.type === 'checkbox' ? t.checked : t.value }; });
@@ -1894,7 +1965,7 @@ document.addEventListener('change', e => {
   if (t.closest && t.closest('.rform')) { readOpts(); if (t.id === 'repFrom') fillShiftUsers(); return; }
   resFieldChanged(t.id);
 });
-document.addEventListener('input', e => { if (e.target.id === 'r_dob') { const n = $('#r_dobNote'); if (n) n.innerHTML = dobNote(e.target.value); } if (e.target.id === 'im_text') return rimPreview(); if (e.target.id === 's_cancelHours') { const ta = $('#s_cancelText'), h = e.target.value.trim(); if (ta && /^\d+$/.test(h) && ta.value.trim() === ta.dataset.def) { ta.value = defaultCancel(h); ta.dataset.def = ta.value; } } if (e.target.id === 'codeQ') { const q = e.target.value.toLowerCase(); document.querySelectorAll('#sdForm tr[data-i]').forEach(tr => { const t = [...tr.querySelectorAll('[data-f=code],[data-f=name]')].map(x => x.value).join(' ').toLowerCase(); tr.hidden = !!q && !t.includes(q); }); } if (e.target.id === 'rm_no' && $('#rm_floor') && !$('#rm_floor').dataset.t) { const d = e.target.value.trim()[0]; $('#rm_floor').value = d && +d >= 1 ? d : ''; } if (e.target.id === 'rm_from' || e.target.id === 'rm_to') rmPreview(); if (e.target.id === 'rw_q') rwSearchDraw(e.target.value); if (e.target.id === 'p_pts') rwPostVal(); if (ED && ['r_last', 'r_first', 'r_guestId', 'r_phone'].includes(e.target.id)) rwRowUpdate(); if (e.target.id === 'g_cutoff' && $('#g_cm_fixed')) $('#g_cm_fixed').checked = true; if (e.target.id === 'g_cutoffDays' && $('#g_cm_roll')) $('#g_cm_roll').checked = true; if (e.target.id === 'imp_txt' && $('#imp_out')) $('#imp_out').innerHTML = ''; if (e.target.id === 'scanTxt' && !scanState.manual) { clearTimeout(scanState.t); scanState.t = setTimeout(scanRead, 400); } if (['r_last', 'r_first', 'r_guestId', 'r_dob'].includes(e.target.id)) dnrBanUpdate(); if (e.target.closest && e.target.closest('.rform')) readOpts(); if (e.target.id === 'q') { view.q = e.target.value; render(); } if (e.target.id === 'repSearch') { view.repQ = e.target.value; repFilter(); } });
+document.addEventListener('input', e => { if (e.target.id === 'cb_got') cashCalc(); if (e.target.id === 'p_got' || (e.target.id === 'p_amt' && $('#p_got'))) folioCashCalc(); if (e.target.id === 'r_dob') { const n = $('#r_dobNote'); if (n) n.innerHTML = dobNote(e.target.value); } if (e.target.id === 'im_text') return rimPreview(); if (e.target.id === 's_cancelHours') { const ta = $('#s_cancelText'), h = e.target.value.trim(); if (ta && /^\d+$/.test(h) && ta.value.trim() === ta.dataset.def) { ta.value = defaultCancel(h); ta.dataset.def = ta.value; } } if (e.target.id === 'codeQ') { const q = e.target.value.toLowerCase(); document.querySelectorAll('#sdForm tr[data-i]').forEach(tr => { const t = [...tr.querySelectorAll('[data-f=code],[data-f=name]')].map(x => x.value).join(' ').toLowerCase(); tr.hidden = !!q && !t.includes(q); }); } if (e.target.id === 'rm_no' && $('#rm_floor') && !$('#rm_floor').dataset.t) { const d = e.target.value.trim()[0]; $('#rm_floor').value = d && +d >= 1 ? d : ''; } if (e.target.id === 'rm_from' || e.target.id === 'rm_to') rmPreview(); if (e.target.id === 'rw_q') rwSearchDraw(e.target.value); if (e.target.id === 'p_pts') rwPostVal(); if (ED && ['r_last', 'r_first', 'r_guestId', 'r_phone'].includes(e.target.id)) rwRowUpdate(); if (e.target.id === 'g_cutoff' && $('#g_cm_fixed')) $('#g_cm_fixed').checked = true; if (e.target.id === 'g_cutoffDays' && $('#g_cm_roll')) $('#g_cm_roll').checked = true; if (e.target.id === 'imp_txt' && $('#imp_out')) $('#imp_out').innerHTML = ''; if (e.target.id === 'scanTxt' && !scanState.manual) { clearTimeout(scanState.t); scanState.t = setTimeout(scanRead, 400); } if (['r_last', 'r_first', 'r_guestId', 'r_dob'].includes(e.target.id)) dnrBanUpdate(); if (e.target.closest && e.target.closest('.rform')) readOpts(); if (e.target.id === 'q') { view.q = e.target.value; render(); } if (e.target.id === 'repSearch') { view.repQ = e.target.value; repFilter(); } });
 document.addEventListener('focusout', e => { if (ED && ['r_last', 'r_first', 'r_phone', 'r_guestId'].includes(e.target.id)) histLoad(); if (e.target.id === 'scanTxt' && !scanState.manual) setTimeout(() => { const t = $('#scanTxt'); if (t && !scanState.manual) t.focus(); }, 0); });   // the scanner types into this box, so keep it focused
 document.addEventListener('mousemove', () => { const h = $('header'); if (h && h.classList.contains('nohover')) h.classList.remove('nohover'); });
 const doFind = q => run(async () => { view.findQ = String(q || '').trim(); { const f = view.findQ ? await api('/find?q=' + encodeURIComponent(view.findQ)) : { list: [], profiles: [] }; view.found = f.list; view.foundProfiles = f.profiles || []; } view.name = 'find'; render(); });
