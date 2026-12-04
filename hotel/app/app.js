@@ -880,6 +880,8 @@ function payPage(codes, bal, canRw, rwDef) {
     <aside class="pside"><h3>Overview</h3><dl><dt>Guest Status:</dt><dd class="big">${{ reserved: 'Reserved', inhouse: 'In House', out: 'Checked Out', cancelled: 'Cancelled', noshow: 'No Show' }[r.status]}</dd><dt>Guest Name:</dt><dd>${esc(gname(r))}</dd><dt>Account #:</dt><dd>${esc(r.conf)}</dd><dt>Room:</dt><dd>${esc(r.room || '')}</dd><dt>Balance:</dt><dd>${bal < 0 ? '(' + money(-bal) + ')' : money(bal)}</dd></dl>
     <dl class="txmeta"><dt>Post Date:</dt><dd>${esc(dmdy(B()))}</dd>${S.shift ? `<dt>Shift:</dt><dd>${esc(S.shift.id)}</dd>` : ''}<dt>User ID:</dt><dd>${esc((S.me && S.me.name) || '')}</dd><dt>Transaction Status:</dt><dd>Post</dd></dl></aside></div></div></div>`;
   payPageRows(); $('#p_amt').focus();
+  // "Posted for" (owner): every login of this hotel, so a payment can go on the clerk who took it
+  if ($('#p_for')) api('/account/users').then(R => { const sel = $('#p_for'); if (!sel) return; const have = new Set([...sel.options].map(o => o.value)); for (const u of R.users || []) if (u.name && !have.has(u.name)) { sel.insertAdjacentHTML('beforeend', `<option>${esc(u.name)}</option>`); have.add(u.name); } }).catch(() => { /* the owner's own name stays */ });
 }
 // Which rows show for the chosen payment method: Cash Tendered and Change Due for cash, Card last 4 for cards.
 function payPageRows() {

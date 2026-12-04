@@ -93,6 +93,9 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 
 ## Log (newest first)
 
+### 2026-12-04 (Claude) Hotel Desk: "Posted for" lists every login of the hotel — RELEASED (?v=20261204i)
+- The owner's "Posted for" list on the payment page was built from reservation histories, which /state does not carry, so only the owner showed. Now filled from `/account/users` (names match the user on posted lines, e.g. RHONDA).
+
 ### 2026-12-04 (Claude) Hotel Desk: nightly Night Audit report by e-mail — RELEASED (?v=20261204h)
 - **Why (owner, with the old system's night audit PDF):** the GM / manager should get the night's report by e-mail every night.
 - **What:** `cloud/src/hotel-nightmail.js` builds the report for a business date from what is posted: Room Charges per room (type, folio, guest, source, rate type, normal rate, charged, tax, total, company, var %, checked in by), Complimentary / no room charge, Daily Sales, Receipts by pay method with the clerk, totals by clerk and method, Misc. Charges, Adjustments and Line Edits, Room Status, Guests (Pax). Sent as HTML (plus a short text part) after every night audit (manual op `nightAudit` returns `mails`; automatic one in `auditJob`) to `config.auditMail` (up to 5, saved with `configSave`). Ops: `auditMailSend {date, to?}` (send again), `auditMailPreview {date}` (HTML). `ledger.js sendMail` now sends multipart/alternative when `msg.html` is given (plain text unchanged otherwise); the directory's /internal/mail passes `html` (up to 400 KB).
