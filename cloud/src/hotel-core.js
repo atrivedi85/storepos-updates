@@ -472,12 +472,20 @@ export class HotelCore {
     if (!['owner', 'manager'].includes(me.role)) throw err(403, 'Only an owner or a manager can edit a line.');
     const r = this.getRes(a.res), why = clip(String(a.reason || '').trim(), 120); if (!why) throw err(400, 'Type why the line is changed.');
     const lines = this.rows('SELECT * FROM lines WHERE res=? ORDER BY id', r.id), i = lines.findIndex(l => l.id === Number(a.id)), L = lines[i];
-    const k = L && c.codes.find(x => x.code === L.code); if (!L || !k || PAY_TYPES.includes(k.type) || k.type === 'ADMIN' || L.par) throw err(400, 'Only a charge line can be edited (not a payment or a tax line).');
+    if (L && L.par && c.taxes.some(t => t.code === L.code)) {   // a tax line (Erin, Dec 4): change it or type 0 to take it off; only that tax changes
+      if (lines.some(l => String(l.comment || '').startsWith('EDIT #' + L.id + ':'))) throw err(400, 'This tax line was already edited. Edit the newer line instead.');
+      const v = a.amount === '' || a.amount == null ? 0 : cents(a.amount); if (!(v >= 0) || v === L.amount) throw err(400, 'Type the new tax amount (0 takes the tax off).');
+      this.addLine(r.id, c, L.code, -L.amount, 'EDIT #' + L.id + ': ' + why, me.username, L.descr, { par: L.par, rsn: why });
+      if (v > 0) this.addLine(r.id, c, L.code, v, 'Corrected (was line ' + L.id + ')', me.username, L.descr, { par: L.par, rsn: why });
+      r.history = r.history || []; r.history.push({ at: now(), by: me.username, what: 'Tax line ' + L.id + ' (' + (L.descr || L.code) + ' ' + (L.amount / 100).toFixed(2) + ') ' + (v ? 'changed to ' + (v / 100).toFixed(2) : 'taken off') + ' · ' + why }); this.putRes(r); return;
+    }
+    const k = L && c.codes.find(x => x.code === L.code); if (!L || !k || PAY_TYPES.includes(k.type) || k.type === 'ADMIN' || L.par) throw err(400, 'Only a charge or a tax line can be edited (not a payment).');
     const taxes = []; for (let j = i + 1; j < lines.length && lines[j].par === L.code; j++) taxes.push(lines[j]);
     const amt = a.amount === '' || a.amount == null ? L.amount : cents(a.amount); if (!(amt >= 0) || amt > 5000000) throw err(400, 'Type the new amount (0 or more).');
     const keepTax = !a.noTax, tag = 'EDIT #' + L.id + ': ' + why;
     if (amt === L.amount && keepTax) throw err(400, 'Nothing to change: type a new amount or tick "No tax".');
     if (lines.some(l => String(l.comment || '').startsWith('EDIT #' + L.id + ':'))) throw err(400, 'This line was already edited. Edit the newer line instead.');
+    if (taxes.some(t => lines.some(l => String(l.comment || '').startsWith('EDIT #' + t.id + ':')))) throw err(400, 'A tax of this charge was already edited on its own. Edit the tax lines instead.');
     // reverse the line and its taxes, then post it again (new amount, with or without taxes): the newest line is the one to edit next time
     this.addLine(r.id, c, L.code, -L.amount, tag, me.username, L.descr, { rsn: why });
     for (const t of taxes) this.addLine(r.id, c, t.code, -t.amount, '', me.username, t.descr, { par: L.code });

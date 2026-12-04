@@ -93,6 +93,11 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 
 ## Log (newest first)
 
+### 2026-12-04 (Claude) Hotel Desk: line edit on tax lines — RELEASED (?v=20261204g)
+- **Why (Erin, One life):** besides the charge, managers need to change or remove a single tax (tax-exempt guests).
+- **What:** tax lines get the Edit link too (owner/manager). `lineEdit` on a tax line reverses it (`EDIT #<id>: reason`) and posts the new amount, 0 takes it off. Once a tax was edited on its own, its charge line can no longer be edited (no double reversal); the "No tax on this line" box on the charge still takes all its taxes off in one step.
+- **Tests:** API 394, UI 105.
+
 ### 2026-12-04 (Claude) Hotel Desk: owner can post a missed payment to an earlier day for the clerk; Payment Info explains it is not a payment — RELEASED (?v=20261204f)
 - **Why:** Evansville (Rhonda) believed she posted John Cates' cash on Dec 3; the activity log shows only "Changed reservation 10009": she set Payment = Cash on the Payment Info tab, which only says how the guest pays.
 - **What:** `post()` (hotel-core.js) takes `bdate` (up to 14 days back) and `asUser` for payments, owner only; the line gets "[entered by <owner> on <today> for <day>]". Transaction Detail shows "Posting date" and "Posted for" (names from reservation histories) to the owner. The reservation's Payment Info tab now says in red that "Payment" there records no money, with a Post Payment link.
