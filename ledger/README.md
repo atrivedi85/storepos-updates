@@ -87,6 +87,18 @@ Import › **Upload PDF statement** (next to the .QBO button) reads a bank or ca
 shows the same review card as a .QBO file, and checks the transactions against the statement's beginning and ending balance.
 After the import, if the PDF has checks and the AI PC is on, `window.LedgerAfterPdfImport` (aichat.js) reads the check pictures and asks who each check was paid to.
 
+## Auto-categorize: what "Same as before for this payee" remembers (Dec 2026)
+`autoCategorize` in `app/app.js` goes in this order: the owner's Bank Rules, then payees categorized before (`memorized()`), then the built-in merchant list.
+`memorized()` gives each payee (first two words, `C.normPayee`) the category of its newest categorized line, with two exceptions that are **never remembered**:
+- **A bank's general wording** (`isBankWording`): a payee in which every word is a banking word (`BANK_WORDS`), or that has no words: "On-Us Check", "Miscellaneous Charge",
+  "POS Purchase", "CHECK 1234", "Online Transfer to CHK". Some banks put such words in the payee of most lines and the real text in the memo.
+  These lines are also never grouped as "similar" (`similarKey`), so the Uncategorized groups and the "Also do N more from …" offer leave them alone.
+- **A payee whose lines went to three or more different categories.**
+
+Without these rules one click on Auto-categorize, one tap on "Also do N more", or the next import sent hundreds of unrelated lines to one category.
+Not built yet: taking the payee from the memo for such banks, so that those lines can be grouped and remembered by their real text.
+Test: `bash cloud/build-public.sh && PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers node --import ./cloud/test/hooks.mjs ledger/test/categorize-e2e.mjs`.
+
 ## CSV statements (Dec 2026)
 Import › **Choose .CSV file…** (or drop a `.csv`) reads a bank or card CSV / "Excel" download in the browser with `app/csvstmt.js` (plain logic, no AI). It makes the same review card as a .QBO or PDF file, with `source: 'csv'`.
 

@@ -91,6 +91,16 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 
 ## Log (newest first)
 
+### 2026-12-03 (Claude) Ledger Desk: Auto-categorize no longer "remembers" a bank's general wording as a payee — RELEASED
+- **Found while entering a loan by hand:** one bank puts general words ("On-Us Check", "Miscellaneous Charge") in the payee of most lines; the real text is in the memo. "Same as before for this payee" (`memorized()`) went by the payee alone and took the category of whichever line came last. In real books that meant: one click on **Auto-categorize** would have sent about 500 unrelated lines to one category, the next statement import would have done the same to new lines, and after categorizing one such line the toast offered "Also do 496 more".
+- **Fix** (`ledger/app/app.js`):
+  - `isBankWording(payee)`: every word is a banking word (`BANK_WORDS`), or there are no words ("On-Us Check", "POS Purchase", "CHECK 1234", "Online Transfer to CHK"). Such a payee is **never remembered** (`memorized()`, `autoCategorize`) and **never grouped as similar** (`similarKey`: no big group under Uncategorized, no "Also do N more").
+  - A payee whose lines went to **three or more different categories** is not remembered either. A payee with one or two categories works as before (the newest line wins).
+  - Bank Rules and the built-in merchant list are unchanged, so "SERVICE CHARGE" and the like are still filled in by the merchant list.
+- Test: `ledger/test/categorize-e2e.mjs` (12 checks: Auto-categorize, groups, an import). Paragraph in `ledger/README.md`.
+- What the owner may notice: lines whose payee is only banking words, and stores whose lines went to 3+ categories, now stay uncategorized after Auto-categorize instead of getting a guess. The AI Assistant's Sort still suggests categories for them.
+- **NOT built:** taking the payee from the memo for such banks, so those lines can be grouped and remembered by their real text. Until then they are sorted one by one or with the AI.
+
 ### 2026-12-03 (Claude) Ledger Desk: the Import page reads CSV downloads — RELEASED
 - **Why:** the owner asked "can we have ledger desk read the csv file as well".
 - **What:** Import › **Choose .CSV file…** (or drop a `.csv`) reads a bank or card CSV in the browser (`ledger/app/csvstmt.js`, no AI) and shows the same review card as a .QBO or PDF, with `source: 'csv'`. The menu entry is now "Import .QBO / CSV / PDF".
@@ -103,7 +113,7 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 - Tests run: both CSV tests, `scanstmt.test.mjs`, `pdfrepair.test.mjs`, cloud tests, `scanned-e2e.mjs`, `workspace-e2e.mjs` (needs `NODE_PATH=/opt/npm-tools/node_modules` on the cloud machine), `invite-email-e2e.mjs`.
 - **NOT built:** an importer that enters a loan payment list by itself. The house method, done by hand for now: point each bank payment at the loan account (a transfer), and add one line per payment on the loan account for its interest (category Interest Paid); a new loan account starts with what was owed before the first payment, against Opening Balance Equity. The owner has been asked whether he wants it built.
 - Limits (also in `ledger/README.md`): a decimal comma (`1.234,56`), a date or amount spread over several columns, several accounts with no account column.
-- Noticed, not changed: some banks put the same generic words (such as "On-Us Check") in the payee of most lines and the real text in the memo. "Same as before for this payee" (`memorized()` in `app.js`) goes by the payee alone, so Auto-categorize can guess wrong for such lines. Worth fixing before Auto-categorize is run on books from such a bank.
+- Noticed during this work and fixed in the entry above: "Same as before for this payee" and a bank's general wording such as "On-Us Check".
 
 ### 2026-12-03 (Claude) Hotel Desk: Groups screen, Packages and three settings hidden unless a hotel uses them — RELEASED (?v=20261203l)
 - **Why:** after the 11 fields were deleted from the reservation screens the owner was asked whether the rest of those features should go from the screens too. His answer: yes.

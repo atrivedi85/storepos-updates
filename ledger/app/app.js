@@ -307,9 +307,23 @@
   }
 
   // ---------------- categorization (rules → memorized payees → uncategorized) ----------------
+  // A bank's general wording is not a payee: "On-Us Check", "Miscellaneous Charge", "POS Purchase", "CHECK 1234", "Online Transfer to CHK".
+  // Every word in it is a banking word (or it has no words at all). Such a line says nothing about who was paid, so nothing is
+  // remembered for it and it is never grouped with others. (The real text of those lines is usually in the memo.)
+  const BANK_WORDS = new Set(('on us check checks chk ck debit debits credit credits charge charges miscellaneous misc deposit deposits dep withdrawal withdrawals withdraw wd ' +
+    'transfer transfers xfer trf trsf payment payments pmt pymt purchase purchases pos ach atm wire fee fees service svc item items electronic elec preauthorized preauth ' +
+    'online mobile internet web branch counter teller cash returned return reversal adjustment adj interest int memo priority post posted posting override hold ' +
+    'to from and of the for in at by aod dda lns loan loans ln savings sav checking account acct bill pay paid card visa mastercard point sale recurring external internal ' +
+    'incoming outgoing domestic international other unknown transaction trans tran entry bank banking automatic direct overdraft od nsf stop monthly annual maintenance analysis ' +
+    'statement paper thank you received ref reference number no id conf confirmation substitute image inclearing clearing cashed presented').split(' '));
+  const isBankWording = p => { const w = String(p || '').toLowerCase().replace(/[’']/g, '').split(/[^a-z&]+/).filter(x => x.length > 1); return !w.length || w.every(x => BANK_WORDS.has(x)); };
+  // "Same as before for this payee": the category of the newest line with that payee. Not remembered at all: a bank's general wording
+  // (above), and a payee whose lines went to three or more different categories. Otherwise one click on Auto-categorize, or the next
+  // import, sends hundreds of unrelated lines to one category.
   function memorized() {
-    const map = {};
-    S.txns.forEach(t => { if (!isUncat(t) && !t.ignored) map[C.normPayee(t.payee)] = t.categoryId; });
+    const map = {}, cats = {};
+    S.txns.forEach(t => { if (isUncat(t) || t.ignored || isBankWording(t.payee)) return; const k = C.normPayee(t.payee); map[k] = t.categoryId; (cats[k] = cats[k] || new Set()).add(t.categoryId); });
+    Object.keys(cats).forEach(k => { if (cats[k].size >= 3) delete map[k]; });
     return map;
   }
   // Order: your rules → payees you've categorized before → built-in merchant directory → bank's business type / codes
@@ -318,7 +332,7 @@
     delete t.why;
     const r = C.matchRule(S.rules, t);
     if (r && allowedCat(t, r.categoryId)) { if (r.rename) t.payee = r.rename; if (storeById(r.store)) t.store = r.store; t.categoryId = r.categoryId; t.why = 'Your rule: “' + r.match + '”'; return 'rule'; }
-    const m = memo[C.normPayee(t.payee)];
+    const m = isBankWording(t.payee) ? null : memo[C.normPayee(t.payee)];
     if (m && allowedCat(t, m)) { t.categoryId = m; t.why = 'Same as before for this payee'; return 'memo'; }
     const moneyIn = t.amount > 0;
     if (S.smartCats !== false && !isBankDeposit(t) && !(moneyIn && M.looksLikeTransfer(t.payee, t.memo))) {
@@ -603,7 +617,7 @@
     const words = String(t.payee || t.origPayee || '').toUpperCase().replace(/\b\d{1,2}\/\d{1,2}(\/\d{2,4})?\b/g, ' ').replace(/#\s*\d+/g, ' ')
       .split(/[\s,]+/).map(w => w.replace(/^[^A-Z0-9*&]+|[^A-Z0-9*&]+$/g, '')).filter(w => w && !/^\d+$/.test(w) && !(/\d/.test(w) && w.length >= 7));
     const k = words.slice(0, 6).join(' ');
-    if (!k || GENERIC.test(k)) return 'one:' + t.id;
+    if (!k || GENERIC.test(k) || isBankWording(t.payee || t.origPayee)) return 'one:' + t.id;
     return k + '|' + (t.amount < 0 ? 'o' : 'i');
   }
   function similarGroups(list) {
