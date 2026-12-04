@@ -496,10 +496,15 @@ export class HotelCore {
       let pc = c, who = L.user; const owner = me.role === 'owner';
       if (a.bdate && a.bdate !== c.bdate) { if (!owner) throw err(403, 'Only the owner can move a payment to another day.'); if (!/^\d{4}-\d{2}-\d{2}$/.test(a.bdate) || a.bdate > c.bdate || a.bdate < addDays(c.bdate, -14)) throw err(400, 'The posting date can be today\'s business date or up to 14 days back.'); pc = { ...c, bdate: a.bdate }; }
       if (a.asUser) { if (!owner) throw err(403, 'Only the owner can post a payment for someone else.'); who = clip(String(a.asUser).trim(), 60) || who; }
-      const sign = L.amount < 0 ? -1 : 1, same = v === Math.abs(L.amount) && pc === c && who === L.user; if (same) throw err(400, 'Nothing to change: type a new amount, or pick another day or clerk.');
+      // paid by (owner, Dec 4): a payment posted as the wrong type (Cash for a card) can be moved to another payment type. Direct bill is not offered: it also moves money to a company account.
+      let nk = pk, cm = String(L.comment || '').replace(/^EDIT #\d+: .*$/, '');
+      if (a.code && a.code !== L.code) { if (pk.type === 'AREC') throw err(400, 'A direct-bill payment cannot be changed to another type here.'); nk = c.codes.find(x => x.code === a.code && PAY_TYPES.includes(x.type) && x.type !== 'AREC'); if (!nk) throw err(400, 'Pick how the guest paid.'); }
+      if (a.last4 != null && String(a.last4).trim() !== '') { const d4 = String(a.last4).replace(/\D/g, ''); if (d4.length !== 4) throw err(400, 'Type the last 4 digits of the card.'); cm = '…' + d4 + ' ' + cm.replace(/^(\.\.\.|…)\d{4}\s*/, ''); }
+      const sign = L.amount < 0 ? -1 : 1, same = v === Math.abs(L.amount) && pc === c && who === L.user && nk === pk && cm === String(L.comment || ''); if (same) throw err(400, 'Nothing to change: type a new amount, or pick another payment type, day or clerk.');
+      const ndescr = nk === pk ? L.descr : L.amount > 0 && !['GR', 'PO'].includes(nk.code) ? nk.name + ' refund' : '';
       this.addLine(r.id, c, L.code, -L.amount, 'EDIT #' + L.id + ': ' + why, L.user, L.descr, { rsn: why, appr: me.username });   // taken off on today's date, on the clerk who posted it
-      if (v > 0) this.addLine(r.id, pc, L.code, sign * v, (String(L.comment || '').replace(/^EDIT #\d+: .*$/, '') || 'Corrected (was line ' + L.id + ')') + ' [edited by ' + me.username + ']', who, L.descr, { rsn: why });
-      r.history = r.history || []; r.history.push({ at: now(), by: me.username, what: 'Payment line ' + L.id + ' (' + (L.descr || L.code) + ' ' + (Math.abs(L.amount) / 100).toFixed(2) + ') ' + (v ? 'now ' + (v / 100).toFixed(2) + (pc !== c ? ' on ' + pc.bdate : '') + (who !== L.user ? ' for ' + who : '') : 'taken off') + ' · ' + why }); this.putRes(r); return;
+      if (v > 0) this.addLine(r.id, pc, nk.code, sign * v, clip((cm || 'Corrected (was line ' + L.id + ')') + ' [edited by ' + me.username + ']', 200), who, ndescr, { rsn: why });
+      r.history = r.history || []; r.history.push({ at: now(), by: me.username, what: 'Payment line ' + L.id + ' (' + (L.descr || pk.name || L.code) + ' ' + (Math.abs(L.amount) / 100).toFixed(2) + ') ' + (v ? 'now ' + (nk !== pk ? nk.name + ' ' : '') + (v / 100).toFixed(2) + (pc !== c ? ' on ' + pc.bdate : '') + (who !== L.user ? ' for ' + who : '') : 'taken off') + ' · ' + why }); this.putRes(r); return;
     }
     const k = L && c.codes.find(x => x.code === L.code); if (!L || !k || PAY_TYPES.includes(k.type) || k.type === 'ADMIN' || L.par) throw err(400, 'Only a charge, tax or payment line can be edited.');
     const taxes = []; for (let j = i + 1; j < lines.length && lines[j].par === L.code; j++) taxes.push(lines[j]);

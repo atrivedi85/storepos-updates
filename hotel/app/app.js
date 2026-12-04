@@ -922,18 +922,25 @@ function payPageRows() {
 // line and posts the corrected one, so the trail stays on the folio.
 function lineEditOpen(id) {
   const l = FO.lines.find(x => x.id === +id); if (!l) return; const k = S.config.codes.find(x => x.code === l.code), isPay = !!k && PAYTYPES.includes(k.type) && !l.par, own = S.me && S.me.role === 'owner';
-  const payExtra = isPay ? `<p class="hint c12">Payment posted ${esc(dshort(l.bdate))} by ${esc(l.user)}. Type the right amount, or 0 to take it off.</p>` + (own ? `<label class="c6">Business date<input type="date" id="le_bdate" value="${esc(l.bdate >= addDays(B(), -14) ? l.bdate : B())}" min="${addDays(B(), -14)}" max="${B()}"></label><label class="c6">Clerk<select id="le_for"><option>${esc(l.user)}</option></select></label>` : '') : '';
+  // Paid by (owner, Dec 4): a payment posted as Cash that was really a card (or the other way) can be changed here
+  const payOpts = isPay && k.type !== 'AREC' ? S.config.codes.filter(x => PAYTYPES.includes(x.type) && x.type !== 'AREC' && !x.inactive && !['GR', 'PO'].includes(x.code) || x.code === l.code) : [];
+  const l4 = (String(l.comment || '').match(/(?:\.\.\.|…)(\d{4})/) || [])[1] || '';
+  const payExtra = isPay ? `<p class="hint c12">Payment posted ${esc(dshort(l.bdate))} by ${esc(l.user)}. Type the right amount, or 0 to take it off.</p>` + (payOpts.length > 1 ? `<label class="c8">Paid by<select id="le_code">${payOpts.map(x => `<option value="${esc(x.code)}"${x.code === l.code ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label><label class="c4" id="le_l4row">Card last 4<input id="le_l4" inputmode="numeric" maxlength="4" value="${esc(l4)}"></label>` : '') + (own ? `<label class="c6">Business date<input type="date" id="le_bdate" value="${esc(l.bdate >= addDays(B(), -14) ? l.bdate : B())}" min="${addDays(B(), -14)}" max="${B()}"></label><label class="c6">Clerk<select id="le_for"><option>${esc(l.user)}</option></select></label>` : '') : '';
   $('#modal').insertAdjacentHTML('beforeend', `<div class="mback" id="leBox"><div class="mbox sm"><div class="mtitle thin">Edit line ${l.id}: ${esc(folDescr(l))}</div>
     <div class="grid"><label class="c12">Amount (now ${money(Math.abs(l.amount))})<input id="le_amt" inputmode="decimal" value="${(Math.abs(l.amount) / 100).toFixed(2)}"></label>${payExtra}
     ${isPay ? '' : l.par ? '<p class="hint c12">This is a tax line. Type the right tax amount, or 0 to take this tax off.</p>' : '<label class="c12 chk"><input type="checkbox" id="le_notax"> No tax on this line (takes its taxes off)</label>'}
     <label class="c12">Why * <input id="le_why" maxlength="120" placeholder="For example: Booking.com prepaid, tax exempt"></label></div>
     <div class="err" id="le_err"></div><div class="mfoot"><button class="btn" data-act="leCancel">Cancel</button><button class="btn blue" data-act="leSave" data-id="${l.id}">Save</button></div></div></div>`);
   $('#le_amt').focus();
+  const leL4 = () => { const sel = $('#le_code'); if (!sel) return; $('#le_l4row').hidden = (S.config.codes.find(x => x.code === sel.value) || {}).type !== 'CRED'; }; if ($('#le_code')) { $('#le_code').addEventListener('change', leL4); leL4(); }
   if ($('#le_for')) api('/account/users').then(R => { const sel = $('#le_for'); if (!sel) return; const have = new Set([...sel.options].map(o => o.value)); for (const u of R.users || []) if (u.name && !have.has(u.name)) { sel.insertAdjacentHTML('beforeend', `<option>${esc(u.name)}</option>`); have.add(u.name); } }).catch(() => {});
 }
 async function lineEditSave(id) {
   const why = $('#le_why').value.trim(); if (!why) return fixBox([['#le_why', 'Type why the line is changed.']]);
-  try { await op('lineEdit', { res: FO.res.id, id: +id, amount: toCents($('#le_amt').value), noTax: !!($('#le_notax') && $('#le_notax').checked), reason: why, ...($('#le_bdate') ? { bdate: $('#le_bdate').value !== B() ? $('#le_bdate').value : undefined, asUser: $('#le_for').value } : {}) }); }
+  const lc = $('#le_code'), l4on = lc && !$('#le_l4row').hidden, l4v = l4on ? $('#le_l4').value.trim() : '';
+  if (l4on && l4v && !/^\d{4}$/.test(l4v)) return fixBox([['#le_l4', 'Type the last 4 digits of the card.']]);
+  const orig = FO.lines.find(x => x.id === +id) || {}, origL4 = (String(orig.comment || '').match(/(?:\.\.\.|…)(\d{4})/) || [])[1] || '';
+  try { await op('lineEdit', { res: FO.res.id, id: +id, amount: toCents($('#le_amt').value), ...(lc ? { code: lc.value, last4: l4on && l4v && l4v !== origL4 ? l4v : undefined } : {}), noTax: !!($('#le_notax') && $('#le_notax').checked), reason: why, ...($('#le_bdate') ? { bdate: $('#le_bdate').value !== B() ? $('#le_bdate').value : undefined, asUser: $('#le_for').value } : {}) }); }
   catch (e) { $('#le_err').textContent = e.message; return; }
   $('#leBox').remove(); FO = await api('/folio?id=' + FO.res.id); drawFolio(); refresh(); toast('Line changed.');
 }

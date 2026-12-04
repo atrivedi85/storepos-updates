@@ -93,6 +93,8 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 
 ## Log (newest first)
 
+- **2026-12-04 (Claude, cloud)** Hotel Desk: editing a payment line now has **Paid by** (Cash ↔ card / other payment types, not direct bill) and **Card last 4**. The old line is reversed and the payment is posted again under the new type, so the shift report moves it from cash to the card. Files: `cloud/src/hotel-core.js` (lineEdit), `hotel/app/app.js` (lineEditOpen/Save), test in `hotel/test/api.test.mjs`. Cache tag 20261204n. Nothing left.
+
 ### 2026-12-04 (Claude) Hotel Desk Android 1.0.2: androidx.fragment brought to 1.8.5 (Play "outdated SDK" notice)
 - Play Console notice (Dec 4): "androidx.fragment:fragment has reported fragment:1.0.0 as outdated". It came in through play-services-code-scanner 16.1.0; `android-hotel/app/build.gradle` now asks for androidx.fragment 1.8.5. Version 1.0.2. Also: 1.0.1 had passed Play's quick checks but was never sent for review; sent on Dec 4 12:35 CT.
 

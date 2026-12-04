@@ -150,6 +150,14 @@ await t('payment line edit (owner): move a payment posted today to yesterday for
   assert.equal((await call('GET', `/report?name=shift2&date=${bd}`)).json.codes.find(g => g.code === 'CA').total, today0 + 36000);
   assert.ok((await call('GET', `/report?name=shift2&date=${prev}&user=RHONDA`)).json.codes.find(g => g.code === 'CA').rows.some(z => z.amount === -36000));
   assert.equal((await op('lineEdit', { res: r.id, id: L.id, amount: 1, reason: 'again' })).status, 400); });
+await t('payment line edit: change Cash to a card (paid by) with the last 4; the old cash comes off, the card takes its place', async () => {
+  const st = (await call('GET', '/state')).json, r = st.res.find(x => x.status === 'inhouse') || st.res[0], card = st.config.codes.find(k => k.type === 'CRED');
+  assert.equal((await op('post', { res: r.id, kind: 'payment', code: 'CA', amount: 7000, comment: '...9416 Friday Night' })).status, 200);
+  const L = (await call('GET', '/folio?id=' + r.id)).json.lines.pop(), b0 = (await call('GET', '/folio?id=' + r.id)).json.balance;
+  assert.equal((await op('lineEdit', { res: r.id, id: L.id, amount: 7000, code: 'DB', reason: 'x' })).status, 400);
+  const x = await op('lineEdit', { res: r.id, id: L.id, amount: 7000, code: card.code, last4: '9416', reason: 'Guest paid by card' }); assert.equal(x.status, 200, JSON.stringify(x.json));
+  const F = (await call('GET', '/folio?id=' + r.id)).json, nl = F.lines.filter(l => l.code === card.code).pop(); assert.equal(F.balance, b0);
+  assert.equal(nl.amount, -7000); assert.ok(nl.comment.startsWith('…9416 Friday Night'), nl.comment); assert.equal(F.lines.filter(l => l.code === 'CA' && String(l.comment).startsWith('EDIT #' + L.id)).length, 1); });
 await t('lines posted by the owner are marked own (the folio By column stays blank for them)', async () => {
   const st = (await call('GET', '/state')).json, r = st.res.find(x => x.status === 'inhouse') || st.res[0];
   assert.equal((await op('post', { res: r.id, kind: 'charge', code: 'PET', amount: 500, comment: '' })).status, 200);
