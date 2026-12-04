@@ -93,6 +93,15 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 
 ## Log (newest first)
 
+### 2026-12-04 (Claude) Hotel Desk: line edit for managers, HOME on every window, walk-in must pick a room, Tape Chart history, Cash always on the shift report — RELEASED (?v=20261204e)
+- **Asked by:** the owner and Erin (One life manager), from the desks.
+- **Line edit** (owner/manager): folio charge lines have an "Edit" link -> new amount and/or "No tax on this line" + a reason. Server op `lineEdit` (hotel-core.js) reverses the line and its tax lines (`EDIT #<id>: reason`) and posts it again; the old line cannot be edited twice (edit the newer one). Nothing is deleted. Reservation history gets a line.
+- **HOME** button (top left of every page window, added by the #modal MutationObserver): a reservation/walk-in with changes asks Save / Discard / Stay here (`goHome`, `homeAsk`); unchanged ones and other windows go straight Home.
+- **Walk-in Room & Rate:** SELECT on a type with no room picked stays on the step, fills the room list and marks Assigned Room red.
+- **Tape Chart:** opens one day before the business date (today's departures show); scrolling back loads past stays from the new `/tapehist` (out stays, 62 days at a time, up to 400 days back). Stays are never deleted after check-out.
+- **Shift Reconciliation:** Cash (CA) is always listed, 0.00 with "No cash payments were posted on this day", and the summary has "Cash Taken".
+- **Tests:** API 392, UI 105 (new: walk-in room, HOME, line edit, refunds).
+
 ### 2026-12-04 (Claude) Hotel Desk: folio marks what looks wrong in red, never blocks — RELEASED (?v=20261204d)
 - **Owner rule (Dec 4):** when something looks wrong, highlight it red so the desk fixes it, but do not stop check-in or any other work.
 - **What:** `folioIssues()` / `folioWarnHtml()` in app.js: a Cash or Check payment carrying a card's last 4 is a red row with a note; "Pays with" Card but every payment cash/check (or the other way round) gives a red "Please check" note above the lines. Nothing is refused.

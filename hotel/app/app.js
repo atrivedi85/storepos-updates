@@ -56,15 +56,33 @@ function fixBox(list, errSel, errMsg) {
   else if (errSel && $(errSel)) $(errSel).scrollIntoView({ block: 'center', behavior: 'smooth' });
   return false;
 }
+// HOME on every page window (owner, Dec 4): back to the Home screen from anywhere. A reservation or walk-in being typed asks first:
+// save it, throw it away, or stay. Other windows (folio, reports, payment page) just close; a payment page with an amount asks.
+function homeAsk(saveLabel) {
+  return new Promise(res => { askRes = v => res(v === true ? 'save' : v === 'discard' ? 'discard' : 'stay');
+    $('#modal').insertAdjacentHTML('beforeend', `<div class="mback" id="ask"><div class="mbox sm"><div class="mtitle thin">Go to the Home screen?</div><p>Do you want to keep what you typed here?</p><div class="mfoot"><button class="btn" data-act="askNo">Stay here</button><button class="btn" data-act="homeDiscard">Discard</button>${saveLabel ? `<button class="btn blue" data-act="askYes">${esc(saveLabel)}</button>` : ''}</div></div></div>`); });
+}
+async function goHome() {
+  const toHome = () => { clearTimeout(scanState.t); $('#modal').innerHTML = ''; ED = null; FO = null; CO = null; GR = null; view.name = 'home'; view.q = ''; render(); window.scrollTo(0, 0); };
+  if (ED && ED.mode === 'edit') { try { readForm(); } catch (e) { /* not on a tab with fields */ } const o = S.res.find(x => x.id === ED.r.id), nv = v => v === undefined || v === null || v === false || v === 0 ? '' : String(v);
+    const same = o && ['last', 'first', 'phone', 'email', 'addr1', 'addr2', 'country', 'city', 'state', 'zip', 'guestId', 'dob', 'vehicle', 'guarantee', 'payType', 'cardType', 'cardLast4', 'source', 'requests', 'notes', 'arrive', 'depart', 'type', 'room', 'adults', 'children', 'companyId', 'rate', 'taxExempt', 'vip', 'pets', 'guestType', 'exemptCert'].every(k => nv(ED.r[k]) === nv(o[k])); if (same) return toHome(); }   // nothing changed: no question
+  if (ED) { const ans = await homeAsk(ED.mode === 'walkin' ? 'Check in and go Home' : ED.mode === 'edit' ? 'Save and go Home' : 'Book and go Home');
+    if (ans === 'stay') return; if (ans === 'discard') return toHome();
+    if (ED.mode !== 'edit' && ED.step < 4) { ED.step = 4; drawRes(); }   // the booking is made on the last step; anything missing is marked there
+    await saveRes(); if (!$('#modal').innerHTML.trim()) toHome(); return; }
+  if ($('#txPage') && ($('#p_got') && $('#p_got').value.trim())) { if (!confirm('Leave this payment without saving it?')) return; }
+  toHome();
+}
 // Any error text that appears in a window is brought into view, so a message at the bottom of a long page is never missed.
 new MutationObserver(recs => {
+  for (const pg of document.querySelectorAll('#modal .mbox.page')) if (!pg.querySelector(':scope > .homeBtn')) pg.insertAdjacentHTML('afterbegin', '<button class="homeBtn" data-act="goHome" title="Back to the Home screen">⌂ HOME</button>');
   if (Date.now() - (fixBox.at || 0) < 1500) return;
   for (const r of recs) { const t = r.target.nodeType === 1 ? r.target : r.target.parentElement; const e = t && t.closest && t.closest('.err'); if (e && e.textContent.trim() && e.closest('#modal')) { e.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return; } }
 }).observe(document.getElementById('modal') || document.body, { childList: true, characterData: true, subtree: true });
 let M = null;                       // the master account's list of hotels (only for the seller)
 async function refresh() {
   if (!S) { const w = await api('/auth/whoami'); if (w.user.role === 'master' && !w.hotel) { S = null; return masterLoad(w.user); } M = null; }
-  S = await api('/state'); if (!view.tapeStart) view.tapeStart = S.config.bdate; render();
+  S = await api('/state'); if (!view.tapeStart) view.tapeStart = addDays(S.config.bdate, -1); render();
 }
 
 /* ---------- helpers on the data ---------- */
@@ -284,12 +302,16 @@ function vStats() {
 }
 
 /* ---------- Tape chart ---------- */
+const TAPEH = {};   // Tape Chart history per start day
 function vTape() {
   const days = []; for (let i = 0; i < 14; i++) days.push(addDays(view.tapeStart, i));
   const end = addDays(view.tapeStart, 14);
   const rooms = S.config.rooms.filter(r => !view.floor || r.floor === view.floor);
   const floors = [...new Set(S.config.rooms.map(r => r.floor))].sort();
-  const shown = S.res.filter(r => r.room && r.status !== 'cancelled' && r.status !== 'noshow');
+  // Older weeks: past stays come from /tapehist (cached per start day), so the chart shows who stayed where, up to a year back.
+  if (view.tapeStart < addDays(B(), -2) && !TAPEH[view.tapeStart]) { TAPEH[view.tapeStart] = { res: [] }; api('/tapehist?from=' + view.tapeStart + '&to=' + end).then(x => { TAPEH[view.tapeStart] = x; if (view.name === 'tape') render(); }).catch(() => { delete TAPEH[view.tapeStart]; }); }
+  const have = new Set(S.res.map(r => r.id)), old = ((TAPEH[view.tapeStart] || {}).res || []).filter(r => !have.has(r.id));
+  const shown = S.res.concat(old).filter(r => r.room && r.status !== 'cancelled' && r.status !== 'noshow');
   const rows = rooms.map(rm => {
     let tds = '', i = 0;
     while (i < days.length) {
@@ -681,6 +703,8 @@ function wizNext() {
     const type = ED.hi; if (!type) return fixBox([['.wzt', '']], '#r_err', 'Pick a room type: click SELECT on a row.');
     const rm = r.room && S.config.rooms.find(x => x.no === r.room); if (rm && rm.type !== type) r.room = '';
     if (!r.room && availOfType(type, r.arrive, r.depart, 0, r.groupId) < 1) return fixBox([['.wzt', '']], '#r_err', 'No ' + type + ' rooms are left for those dates. Pick another room type.');
+    // A walk-in goes into a room now: stay on this step with that room type picked, the Assigned Room list filled and marked red.
+    if (ED.mode === 'walkin' && !r.room) { r.type = type; drawRes(); return fixBox([['#r_room', 'Pick the room for this guest, then click SELECT or CONTINUE.']], '#r_err', 'Pick the room to assign.'); }
     r.type = type; ED.step = 3;
   } else if (ED.step === 3) {
     if (!String(r.last || '').trim()) return fixBox([['#r_last', 'Type the last name.']], '#r_err', 'Type the guest\'s last name.');
@@ -808,7 +832,8 @@ function folioIssues(f) {
   return { bad, notes };
 }
 const folioWarnHtml = f => { const n = folioIssues(f).notes; return n.length ? `<div class="folwarn" role="note"><b>Please check:</b> ${n.map(esc).join(' ')}</div>` : ''; };
-function folioTable(f) { const n = v => v < 0 ? '(' + money(-v) + ')' : money(v); return `<table class="foltab"><tr><th>Item #</th><th>Date</th><th>Posting Date</th><th>Description</th><th>Comments</th><th class="num">Amount</th></tr>${f.lines.map(l => { const why = folioIssues(f).bad.get(l.id); return `<tr class="${why ? 'folbad' : ''}" title="${why ? esc(why) + ' · ' : ''}Posted by ${esc(l.user)}"><td>${l.id}</td><td class="fdate">${dshort(l.bdate)}</td><td>${fstamp(l.at)}</td><td>${esc(folDescr(l))}</td><td>${esc(l.comment)}</td><td class="num">${n(l.amount)}</td></tr>`; }).join('') || '<tr><td colspan="6" class="empty">Nothing is posted yet.</td></tr>'}<tr class="folbalrow"><td colspan="5" class="num">Balance:</td><td class="num" id="folBal">${n(f.balance)}</td></tr></table>`; }
+function folioTable(f) { const n = v => v < 0 ? '(' + money(-v) + ')' : money(v); return `<table class="foltab"><tr><th>Item #</th><th>Date</th><th>Posting Date</th><th>Description</th><th>Comments</th><th class="num">Amount</th></tr>${f.lines.map(l => { const why = folioIssues(f).bad.get(l.id); const k = S.config.codes.find(x => x.code === l.code), canEd = boss() && k && !PAYTYPES.includes(k.type) && k.type !== 'ADMIN' && !l.par && l.amount > 0 && !f.lines.some(x => String(x.comment || '').startsWith('EDIT #' + l.id + ':'));
+    return `<tr class="${why ? 'folbad' : ''}" title="${why ? esc(why) + ' · ' : ''}Posted by ${esc(l.user)}"><td>${l.id}${canEd ? ` <a href="#" class="ledit" data-act="lineEdit" data-id="${l.id}" title="Edit this line (manager)">Edit</a>` : ''}</td><td class="fdate">${dshort(l.bdate)}</td><td>${fstamp(l.at)}</td><td>${esc(folDescr(l))}</td><td>${esc(l.comment)}</td><td class="num">${n(l.amount)}</td></tr>`; }).join('') || '<tr><td colspan="6" class="empty">Nothing is posted yet.</td></tr>'}<tr class="folbalrow"><td colspan="5" class="num">Balance:</td><td class="num" id="folBal">${n(f.balance)}</td></tr></table>`; }
 function drawFolio() {
   const r = FO.res, b = FO.balance, L = (act, label, x) => `<a href="#" data-act="${act}" ${x || ''}>${label}</a>`, G = h => `<div class="ag">${h}</div>`;
   const view = `Viewing lines 1 through ${FO.lines.length} of ${FO.lines.length}`;
@@ -865,6 +890,23 @@ function payPageRows() {
   $('#p_gotRow').hidden = !cash; $('#p_chgRow').hidden = !cash; $('#p_rfRow').hidden = !rf; $('#p_l4row').hidden = k.type !== 'CRED';
   const amt = $('#p_amt'), owed = -(FO.balance || 0); if (rf && owed > 0 && (!amt.value.trim() || amt.dataset.auto)) { amt.value = (owed / 100).toFixed(2); amt.dataset.auto = '1'; }
   if ($('#p_ptsWrap')) rwPostToggle(); folioCashCalc();
+}
+// Line edit (owner / manager, Erin's request): change a charge's amount and/or take its taxes off. The server reverses the old
+// line and posts the corrected one, so the trail stays on the folio.
+function lineEditOpen(id) {
+  const l = FO.lines.find(x => x.id === +id); if (!l) return;
+  $('#modal').insertAdjacentHTML('beforeend', `<div class="mback" id="leBox"><div class="mbox sm"><div class="mtitle thin">Edit line ${l.id}: ${esc(l.descr)}</div>
+    <div class="grid"><label class="c12">Amount (now ${money(l.amount)})<input id="le_amt" inputmode="decimal" value="${(l.amount / 100).toFixed(2)}"></label>
+    <label class="c12 chk"><input type="checkbox" id="le_notax"> No tax on this line (takes its taxes off)</label>
+    <label class="c12">Why * <input id="le_why" maxlength="120" placeholder="For example: Booking.com prepaid, tax exempt"></label></div>
+    <div class="err" id="le_err"></div><div class="mfoot"><button class="btn" data-act="leCancel">Cancel</button><button class="btn blue" data-act="leSave" data-id="${l.id}">Save</button></div></div></div>`);
+  $('#le_amt').focus();
+}
+async function lineEditSave(id) {
+  const why = $('#le_why').value.trim(); if (!why) return fixBox([['#le_why', 'Type why the line is changed.']]);
+  try { await op('lineEdit', { res: FO.res.id, id: +id, amount: toCents($('#le_amt').value), noTax: $('#le_notax').checked, reason: why }); }
+  catch (e) { $('#le_err').textContent = e.message; return; }
+  $('#leBox').remove(); FO = await api('/folio?id=' + FO.res.id); drawFolio(); refresh(); toast('Line changed.');
 }
 async function postSave(kind) {
   await run(async () => { if ($('#p_code').value === 'RW') { const points = parseInt($('#p_pts').value, 10); if (!(points > 0)) throw new Error('Type the points to redeem.'); await op('post', { res: FO.res.id, kind, code: 'RW', points, comment: $('#p_note').value }); FO = await api('/folio?id=' + FO.res.id); drawFolio(); await refresh(); return toast('Redeemed ' + points.toLocaleString('en-US') + ' points.'); }
@@ -1086,9 +1128,10 @@ async function buildReport() {
     const drawer = String(opt.drawer || '').trim() ? toCents(opt.drawer) || 0 : 0;
     h = `<div class="sh-sub"><span>Shift: All</span><span>User: ${esc(R.user || 'All')}</span></div>`
       + T(['Transaction Code', '#Total'], R.codes.map(g => [esc(g.name) + ' (' + esc(g.code) + ')', money(g.total)]).concat([tot('Grand Total:', [money(R.grand)])]))
-      + `<div class="sh-h">Summary:</div><table class="rt kv">${kv('Grand Total:', money(R.grand))}${kv('Beginning Bank:', money(R.beginBank))}${kv('Drawer Total:', money(drawer))}${kv(R.overShort < 0 ? 'Short:' : 'Over:', money(R.overShort), 'b')}</table>`;
+      + `<div class="sh-h">Summary:</div><table class="rt kv">${kv('Grand Total:', money(R.grand))}${kv('Cash Taken:', money(R.cashIn || 0))}${kv('Beginning Bank:', money(R.beginBank))}${kv('Drawer Total:', money(drawer))}${kv(R.overShort < 0 ? 'Short:' : 'Over:', money(R.overShort), 'b')}</table>`;
     if (opt.details !== false) for (const g of R.codes) h += `<div class="sh-h">Transaction Code: ${esc(g.name)} (${esc(g.code)})</div>`
       + `<table class="rt det"><colgroup>${[10, 11, 6, 9, 8, 11, 22, 5, 9, 9].map(w => `<col style="width:${w}%">`).join('')}</colgroup><tr>${['Posting Date', 'User ID', 'Shift ID', 'Room/ Invoice', 'Account Type', 'Account', 'Name Comment', 'Type', '#Amount', '#Adjustment'].map(x => `<th class="${/^#/.test(x) ? 'num' : ''}">${x.replace(/^#/, '')}</th>`).join('')}</tr>`
+      + (g.rows.length ? '' : `<tr><td colspan="10" class="sub">No ${esc(g.name.toLowerCase())} payments were posted on this day.</td></tr>`)
       + g.rows.map(x => `<tr><td>${mdy(x.bdate)}</td><td>${esc(x.user)}</td><td>${esc(x.shift)}</td><td>${esc(x.room)}</td><td>${esc(x.accType)}</td><td>${esc(x.account)}</td><td><div>${esc(x.name)}</div>${x.comment ? `<div class="sub">${esc(x.comment)}</div>` : ''}</td><td></td><td class="num">${money(x.amount)}</td><td class="num">${money(x.adj)}</td></tr>`).join('')
       + tot('Total For: ' + esc(g.name) + ' (' + esc(g.code) + ')', [money(g.total), money(0)], 8) + '</table>';
     if (!R.codes.length) h += '<div class="empty">No payments were posted on this date.</div>';
@@ -1133,7 +1176,7 @@ const hkCheckHtml = () => `<table class="rt"><tr><th>Room</th><th>Type</th><th>S
 async function nightAudit() {
   const s = S.stats;
   if (!confirm(`Run the night audit for ${dlong(B())}?\n\n• Posts tonight's room charge and tax to ${s.sold} in-house rooms\n• Marks ${s.arrivalsLeft} arrivals that did not check in as no shows\n• Extends ${s.dueOut} guests who were due out but are still checked in\n• Moves the business date to ${dlong(addDays(B(), 1))}\n\nThis cannot be undone.`)) return;
-  await run(async () => { const x = (await op('nightAudit', { date: B() })).audit; view.tapeStart = x.newDate; view.from = x.date; view.to = x.newDate; await refresh(); alert(`Night audit finished for ${dshort(x.date)}.\n\nRoom charges posted: ${x.posted} (${money(x.revenue)})\nRecurring charges posted: ${x.recurring || 0}\nNo shows: ${x.noShows.length}${x.noShows.length ? '\n  ' + x.noShows.join('\n  ') : ''}\nStays extended: ${x.extended.length}${x.extended.length ? '\n  ' + x.extended.join('\n  ') : ''}\n\nThe business date is now ${dlong(x.newDate)}.`); });
+  await run(async () => { const x = (await op('nightAudit', { date: B() })).audit; view.tapeStart = addDays(x.newDate, -1); view.from = x.date; view.to = x.newDate; await refresh(); alert(`Night audit finished for ${dshort(x.date)}.\n\nRoom charges posted: ${x.posted} (${money(x.revenue)})\nRecurring charges posted: ${x.recurring || 0}\nNo shows: ${x.noShows.length}${x.noShows.length ? '\n  ' + x.noShows.join('\n  ') : ''}\nStays extended: ${x.extended.length}${x.extended.length ? '\n  ' + x.extended.join('\n  ') : ''}\n\nThe business date is now ${dlong(x.newDate)}.`); });
 }
 
 /* ---------- Companies and direct-bill accounts ---------- */
@@ -1886,6 +1929,11 @@ document.addEventListener('click', async e => {
   if (a === 'grpAddRes') { const g = GR.group, t = S.config.types.find(t => (g.blocks || {})[t.code]) || S.config.types[0]; const arrive = g.arrive > B() ? g.arrive : B(); startWiz('new', { id: 0, status: 'reserved', arrive, depart: g.depart > arrive ? g.depart : addDays(arrive, 1), type: t.code, room: '', adults: 1, children: 0, rate: null, country: 'United States', guarantee: 'Credit card', source: 'Phone', groupId: g.id, companyId: g.companyId || 0 }, true); return; }
   if (a === 'grpPrint') return printHtml(letterHead() + `<h2>Rooming list: ${esc(GR.group.name)}</h2><p>${dlong(GR.group.arrive)} to ${dlong(GR.group.depart)}</p>` + grpMembers());
   if (a === 'quickOut') return quickOut(el.dataset.id);
+  if (a === 'goHome') return goHome();
+  if (a === 'lineEdit') return lineEditOpen(el.dataset.id);
+  if (a === 'leCancel') { const b = $('#leBox'); if (b) b.remove(); return; }
+  if (a === 'leSave') return lineEditSave(el.dataset.id);
+  if (a === 'homeDiscard') return askDone('discard');
   if (a === 'postOpen') return postOpen(el.dataset.kind);
   if (a === 'postCancel') { if ($('#txPage')) return drawFolio(); $('#postBox').innerHTML = ''; return; }
   if (a === 'postSave') return postSave(el.dataset.kind);
@@ -1893,7 +1941,7 @@ document.addEventListener('click', async e => {
   if (a === 'folioBack') return run(() => openRes(FO.res.id));
   if (a === 'folioCheckOut') { ED = { mode: 'edit', r: FO.res }; await resAction('checkOut'); if (ED && FO) { const st = (S.res.find(x => x.id === FO.res.id) || {}).status; if (st === 'out') { $('#modal').innerHTML = ''; ED = null; FO = null; } } return; }
   if (a === 'tapeMove') { view.tapeStart = addDays(view.tapeStart, +el.dataset.n); return render(); }
-  if (a === 'tapeToday') { view.tapeStart = B(); return render(); }
+  if (a === 'tapeToday') { view.tapeStart = addDays(B(), -1); return render(); }   // one day back, so today's departures show (Erin, Dec 4)
   if (a === 'listSort') { const c = el.dataset.col, s = view.listSort; view.listSort = s && s.col === c && s.dir === 'asc' ? { col: c, dir: 'desc' } : { col: c, dir: 'asc' }; return render(); }
   if (a === 'listDateStep') { view.listDate = addDays(view.listDate || B(), +el.dataset.n); return render(); }
   if (a === 'listDateGo') { const v = $('#listDate').value; if (!v) return toast('Pick a date.', true); view.listDate = v; return render(); }
@@ -2032,7 +2080,7 @@ async function autoRefresh() {
     if (autoBusy() || holdsWork()) return;   // a window was opened or typing started while the answer was on its way: leave the screen alone, the next check catches up
     const always = view.name === 'setup' && view.setup === 'card';   // Card Terminal reads its own data: drawn every time
     if (!always && stateSig(s) === stateSig(S)) return;   // nothing changed: do not touch the screen
-    S = s; if (!view.tapeStart) view.tapeStart = S.config.bdate; render();
+    S = s; if (!view.tapeStart) view.tapeStart = addDays(S.config.bdate, -1); render();
   } catch (e) { if (e.status === 401 || e.status === 403) { S = null; showLogin(e.status === 403 ? e.message : ''); } }
 }
 setInterval(autoRefresh, 20000);

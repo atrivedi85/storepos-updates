@@ -99,6 +99,28 @@ await step('a cash payment that carries a card\'s last 4 is marked red on the fo
   const id = await p.evaluate(() => S.res.find(r => r.last === 'Cashman').id); await p.evaluate(id => op('post', { res: id, kind: 'payment', code: 'CA', amount: 100, last4: '9775', comment: '' }), id);
   await p.evaluate(id => openFolio(id), id); await p.waitForSelector('tr.folbad'); await p.waitForSelector('.folwarn:has-text("card")');
   await p.evaluate(() => { document.querySelector('#modal').innerHTML = ''; FO = null; ED = null; }); });
+await step('walk-in: SELECT on a room type without a room stays on the step and marks Assigned Room red', async () => {
+  await go(p, '[data-act=walkIn]'); await p.waitForSelector('#r_nights'); await p.click('[data-act=wizNext]'); await p.waitForSelector('[data-act=wizType]');
+  await p.click('[data-act=wizType][data-type="NK"]'); await p.waitForSelector('#r_room.fixme'); if (await p.locator('#r_last').count()) throw new Error('went on to the Guest step without a room');
+  const rm = await p.evaluate(() => [...document.querySelectorAll('#r_room option')].map(o => o.value).find(Boolean)); await p.selectOption('#r_room', rm); await p.click('[data-act=wizType][data-type="NK"]'); await p.waitForSelector('#r_last');
+  await p.click('.homeBtn'); await p.waitForSelector('#ask:has-text("Go to the Home screen")'); await p.click('[data-act=homeDiscard]'); await p.waitForSelector('.tiles'); if (await p.evaluate(() => !!ED)) throw new Error('walk-in still open'); });
+await step('HOME on a reservation: nothing changed goes straight home; a change asks, Stay keeps it, Save saves and goes home', async () => {
+  const id = await p.evaluate(() => S.res.find(r => r.last === 'Cashman').id); await p.evaluate(id => openRes(id), id); await p.waitForSelector('.homeBtn');
+  await p.click('.homeBtn'); await p.waitForSelector('.tiles'); if (await p.locator('#ask').count()) throw new Error('asked although nothing changed');
+  await p.evaluate(id => openRes(id), id); await p.waitForSelector('#r_requests'); await p.fill('#r_requests', 'Extra towels'); await p.click('.homeBtn'); await p.waitForSelector('#ask'); await p.click('#ask [data-act=askNo]');
+  if (await p.inputValue('#r_requests') !== 'Extra towels') throw new Error('Stay lost the typing'); await p.click('.homeBtn'); await p.waitForSelector('#ask'); await p.click('#ask [data-act=askYes]'); await p.waitForSelector('.tiles');
+  await p.waitForFunction(id => S.res.find(r => r.id === id).requests === 'Extra towels', id); });
+await step('line edit (manager): take the taxes off a charge, then change its amount; the old lines are reversed, not deleted', async () => {
+  const id = await p.evaluate(() => S.res.find(r => r.last === 'Cashman').id); await p.evaluate(id => op('post', { res: id, kind: 'charge', code: 'PET', amount: 2500, comment: '' }), id);
+  await p.evaluate(id => openFolio(id), id); const lid = await p.evaluate(() => FO.lines.filter(l => l.code === 'PET').pop().id), n0 = await p.evaluate(() => FO.lines.length), b0 = await p.evaluate(() => FO.balance);
+  const tax = await p.evaluate(lid => { const i = FO.lines.findIndex(l => l.id === lid); let t = 0; for (let j = i + 1; j < FO.lines.length && FO.lines[j].par === 'PET'; j++) t += FO.lines[j].amount; return t; }, lid);
+  await p.click(`[data-act=lineEdit][data-id="${lid}"]`); await p.check('#le_notax'); await p.click('[data-act=leSave]'); await p.waitForSelector('#le_why.fixme'); await p.fill('#le_why', 'Booking.com prepaid, tax exempt'); await p.click('[data-act=leSave]');
+  await p.waitForFunction(n => FO.lines.length > n, n0); if (await p.evaluate(() => FO.balance) !== b0 - tax) throw new Error('taxes not taken off: ' + b0 + ' -> ' + await p.evaluate(() => FO.balance) + ' tax ' + tax);
+  if (await p.locator(`[data-act=lineEdit][data-id="${lid}"]`).count()) throw new Error('the old line can still be edited'); const lid2 = await p.evaluate(() => FO.lines.filter(l => l.code === 'PET' && l.amount > 0).pop().id);
+  await p.click(`[data-act=lineEdit][data-id="${lid2}"]`); await p.fill('#le_amt', '20'); await p.check('#le_notax'); await p.fill('#le_why', 'Price was 20'); await p.click('[data-act=leSave]'); await p.waitForFunction(() => !document.querySelector('#leBox') && FO.lines.filter(l => l.code === 'PET').reduce((s, l) => s + l.amount, 0) === 2000);
+  if (await p.evaluate(() => FO.lines.filter(l => l.code === 'PET').reduce((s, l) => s + l.amount, 0)) !== 2000) throw new Error('pet total is not 20.00');
+  if (await p.evaluate(lid => { const tx = FO.lines.filter(l => l.par === 'PET'); return tx.reduce((s, l) => s + l.amount, 0); }) !== 0) throw new Error('taxes came back or went negative');
+  await p.evaluate(() => { document.querySelector('#modal').innerHTML = ''; FO = null; ED = null; }); });
 await step('Departures: CHECK OUT button on each in-house row; it checks the guest out (or opens the folio when money is owed)', async () => {
   await go(p, '[data-nav=departures]'); const id = await p.evaluate(() => S.res.find(r => r.last === 'Cashman').id), dep = await p.evaluate(id => S.res.find(r => r.id === id).depart, id);
   await p.fill('#listDate', dep); await p.click('[data-act=listDateGo]'); await p.waitForSelector(`[data-act=quickOut][data-id="${id}"]`);

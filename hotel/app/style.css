@@ -1054,3 +1054,7 @@ table.lst td.lst-btn{width:1%;white-space:nowrap}table.lst td.lst-btn .btn{min-w
 #modal .mbox.page table.foltab #folBal{font-size:20px;color:#111}
 #modal .mbox.page .folwarn{background:#fdecea;border:1px solid #f5c2c0;color:#b3261e;padding:8px 12px;border-radius:6px;margin:6px 0}
 #modal .mbox.page table.foltab tr.folbad td{background:#fdecea !important;color:#b3261e}
+#modal .mbox.page .homeBtn{position:absolute;top:10px;left:12px;z-index:5;background:#1a73e8;color:#fff;border:0;border-radius:4px;padding:6px 12px;font-weight:700;font-size:13px;cursor:pointer}
+#modal .mbox.page{position:relative}
+#modal .mbox.page .pgmain{padding-top:34px}
+table.foltab a.ledit{font-size:12px;margin-left:6px}

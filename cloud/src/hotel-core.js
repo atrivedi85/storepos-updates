@@ -466,6 +466,26 @@ export class HotelCore {
     this.addLine(r.id, c, code, amount, comment, user, '', meta);
     for (const tc of k.tax || []) { const t = c.taxes.find(x => x.code === tc); if (!t || RW.taxExempt(this, c, r, t)) continue; const amt = Math.round(amount * t.pct / 100); if (amt) this.addLine(r.id, c, t.code, amt, '', user, '', { par: code }); }
   }
+  // Line edit (owner or manager): correct one posted charge. The old line and its taxes are reversed with lines that say why, then the
+  // charge is posted again at the new amount, with or without its taxes. Nothing is deleted, so the folio and the reports keep the trail.
+  lineEdit(a, me, c) {
+    if (!['owner', 'manager'].includes(me.role)) throw err(403, 'Only an owner or a manager can edit a line.');
+    const r = this.getRes(a.res), why = clip(String(a.reason || '').trim(), 120); if (!why) throw err(400, 'Type why the line is changed.');
+    const lines = this.rows('SELECT * FROM lines WHERE res=? ORDER BY id', r.id), i = lines.findIndex(l => l.id === Number(a.id)), L = lines[i];
+    const k = L && c.codes.find(x => x.code === L.code); if (!L || !k || PAY_TYPES.includes(k.type) || k.type === 'ADMIN' || L.par) throw err(400, 'Only a charge line can be edited (not a payment or a tax line).');
+    const taxes = []; for (let j = i + 1; j < lines.length && lines[j].par === L.code; j++) taxes.push(lines[j]);
+    const amt = a.amount === '' || a.amount == null ? L.amount : cents(a.amount); if (!(amt >= 0) || amt > 5000000) throw err(400, 'Type the new amount (0 or more).');
+    const keepTax = !a.noTax, tag = 'EDIT #' + L.id + ': ' + why;
+    if (amt === L.amount && keepTax) throw err(400, 'Nothing to change: type a new amount or tick "No tax".');
+    if (lines.some(l => String(l.comment || '').startsWith('EDIT #' + L.id + ':'))) throw err(400, 'This line was already edited. Edit the newer line instead.');
+    // reverse the line and its taxes, then post it again (new amount, with or without taxes): the newest line is the one to edit next time
+    this.addLine(r.id, c, L.code, -L.amount, tag, me.username, L.descr, { rsn: why });
+    for (const t of taxes) this.addLine(r.id, c, t.code, -t.amount, '', me.username, t.descr, { par: L.code });
+    if (amt > 0) { this.addLine(r.id, c, L.code, amt, (L.comment ? L.comment.replace(/^EDIT #\d+: .*$/, '') : '') || 'Corrected (was line ' + L.id + ')', me.username, L.descr, { rsn: why });
+      if (keepTax) for (const tc of k.tax || []) { const t = c.taxes.find(x => x.code === tc); if (!t || RW.taxExempt(this, c, r, t)) continue; const v = Math.round(amt * t.pct / 100); if (v) this.addLine(r.id, c, t.code, v, '', me.username, '', { par: L.code }); } }
+    r.history = r.history || []; r.history.push({ at: now(), by: me.username, what: 'Line ' + L.id + ' (' + (L.descr || L.code) + ' ' + (L.amount / 100).toFixed(2) + ') edited: ' + (amt !== L.amount ? 'now ' + (amt / 100).toFixed(2) : 'same amount') + (keepTax ? '' : ', no tax') + ' · ' + why });
+    this.putRes(r);
+  }
   post(a, me, c) {
     const r = this.getRes(a.res); const k = c.codes.find(x => x.code === a.code); if (!k) throw err(400, 'Pick what to post.');
     if (k.code === 'RW') return this.redeem(a, me, c, r, k);
@@ -723,7 +743,7 @@ export class HotelCore {
       all.push({ bdate: date, at: a.at, code, user: a.user, shift: shiftOf(a.user, a.at), room: '', accType: 'Company', account: co.corpId || co.name || '', name: String(co.name || '').toUpperCase(), comment: String(a.descr).split(' ').slice(2).join(' ').replace(/^· /, ''), amount: a.amount, adj: 0 });
     }
     const users = [...new Set(all.map(x => x.user))].sort(), lines = user ? all.filter(x => x.user === user) : all;
-    const codes = pay.map(k => ({ code: k.code, name: k.name, rows: lines.filter(x => x.code === k.code) })).filter(g => g.rows.length).map(g => ({ ...g, total: g.rows.reduce((s, x) => s + x.amount, 0) }));
+    const codes = pay.map(k => ({ code: k.code, name: k.name, rows: lines.filter(x => x.code === k.code) })).filter(g => g.rows.length || g.code === 'CA').map(g => ({ ...g, total: g.rows.reduce((s, x) => s + x.amount, 0) }));   // Cash is always listed (0.00 when none), so a missing cash payment is easy to spot
     const grand = codes.reduce((s, g) => s + g.total, 0), cashIn = -codes.filter(g => kinds[g.code] === 'CASH').reduce((s, g) => s + g.total, 0);
     const beginBank = shifts.filter(x => x.bdate === date && (!user || x.user === user)).reduce((s, x) => s + (x.openCash || 0), 0);
     const drawer = q.drawer === undefined || q.drawer === '' ? 0 : Math.round(Number(q.drawer)) || 0;
@@ -799,6 +819,13 @@ export class HotelCore {
     const isHk = HK_ROLES.includes(me.role), desk = () => { if (isHk) throw err(403, 'Housekeeping logins can only use the housekeeping screen.'); };
     const aud = () => { if (!(boss || me.role === 'night')) throw err(403, 'Only the owner, a manager or the night auditor can do that.'); };
     if (p === '/state') { noteSignin(this, me); return { status: 200, json: { ...this.state(me), notify: NF.counts(this, me), lastAudit: RP.lastAudited(this), reportCat: HK_ROLES.includes(me.role) ? [] : RP.metaFor(me) } }; }
+    // Tape Chart history (Dec 4): past stays for the weeks the desk scrolls back to. Stays are never deleted after check-out; /state only
+    // carries the last 3 days, so older ones come from here, slimmed to what a bar shows. At most 62 days at a time, up to 400 days back.
+    if (p === '/tapehist') { desk(); const c = this.cfg(), isD = d => /^\d{4}-\d{2}-\d{2}$/.test(d || ''); let from = isD(req.query.from) ? req.query.from : addDays(c.bdate, -14), to = isD(req.query.to) ? req.query.to : c.bdate;
+      if (from < addDays(c.bdate, -400)) from = addDays(c.bdate, -400); if (to > addDays(from, 62)) to = addDays(from, 62);
+      const res = this.rows("SELECT data FROM res WHERE status='out' AND arrive<? AND depart>? ORDER BY id LIMIT 3000", to, from).map(x => JSON.parse(x.data)).filter(r => r.room)
+        .map(r => ({ id: r.id, room: r.room, arrive: r.arrive, depart: r.depart, status: r.status, last: r.last, first: r.first, type: r.type, conf: r.conf, adults: r.adults, children: r.children, hist: true }));
+      return { status: 200, json: { from, to, res } }; }
     if (p === '/folio') { desk(); const r = this.getRes(req.query.id); return { status: 200, json: { res: r, lines: this.rows('SELECT * FROM lines WHERE res=? ORDER BY id', r.id), balance: this.balance(r.id), footer: RW.billFooter(c), info: RW.cardInfo(c), brand: this.folioBrand(c) } }; }
     if (p === '/find' && ['first', 'last', 'phone', 'email'].some(k => String(req.query[k] || '').trim())) {   // Guest Search panel: several boxes, all must match
       desk(); const Q = req.query, lo = k => clip(Q[k], 60).trim().toLowerCase(), first = lo('first'), last = lo('last'), email = lo('email'), dg = s => { let d = String(s || '').replace(/\D/g, ''); return d.length === 11 && d[0] === '1' ? d.slice(1) : d; }, ph = dg(clip(Q.phone, 40));
@@ -906,6 +933,7 @@ export class HotelCore {
       case 'cancel': { const r = this.getRes(a.id); if (r.status !== 'reserved') throw err(400, 'Only a reservation that is not checked in can be cancelled.'); const fee = this.doCancel(r, me, a.reason, { noFee: !!a.waiveFee && boss }, c); return ok({ cxlNo: r.cxlNo, fee }); }
       case 'reinstate': { const r = this.getRes(a.id); if (!['cancelled', 'noshow'].includes(r.status)) throw err(400, 'This reservation is not cancelled.'); if (r.depart <= c.bdate) throw err(400, 'The stay dates have passed.'); if (r.arrive < c.bdate) r.arrive = c.bdate; r.status = 'reserved'; if (r.room && this.roomProblem(c, r.room, r.arrive, r.depart, r.id)) r.room = ''; if (!r.room && this.availOfType(c, r.type, r.arrive, r.depart, r.id) < 1) throw err(409, 'No ' + r.type + ' rooms are left for those dates.'); r.history.push({ at: now(), by: me.username, what: 'Reinstated' }); this.putRes(r); this.log(me.username, 'reinstated ' + r.conf); return ok(); }
       case 'noShow': { const r = this.getRes(a.id); if (r.status !== 'reserved' || r.arrive > c.bdate) throw err(400, 'Only today\'s arrivals can be marked as a no show.'); r.status = 'noshow'; r.history.push({ at: now(), by: me.username, what: 'No show' }); this.log(me.username, 'no show ' + r.conf); const fee = a.waiveFee && boss ? 0 : RW.noShowFee(this, c, r, me.username); this.putRes(r); return ok({ fee }); }
+      case 'lineEdit': { this.lineEdit(a, me, c); return { status: 200, json: { ok: true } }; }
       case 'post': { const out = this.post(a, me, c), res = { status: 200, json: { ok: true, ...out } }, M = c.rules.messages; if (M.chargeMsg && a.kind === 'charge' && !me.internal) { const r = this.getRes(a.res), k = c.codes.find(x => x.code === a.code); if (r.email && k) { const ln = this.one('SELECT amount, descr FROM lines WHERE res=? AND code=? ORDER BY id DESC LIMIT 1', r.id, k.code); res.mails = [RW.guestMail(this, c, r, 'charge', { amount: ln ? ln.amount : 0, what: k.name })]; } } return res; }
       case 'emailPay': { const r = this.getRes(a.id), amt = cents(a.amount); if (!(amt > 0)) throw err(400, 'Type the amount to ask for.'); const to = clip(a.to || r.email, 100).toLowerCase(); if (!/^[^\s@<>()"',;:]+@[^\s@<>()"',;:]+\.[a-z]{2,}$/.test(to)) throw err(400, 'Type the guest\'s e-mail address in the reservation first.'); const m = RW.guestMail(this, c, { ...r, email: to }, 'pay', { amount: amt }); r.history.push({ at: now(), by: me.username, what: 'Asked for a payment of ' + usd(amt) + ' by e-mail' }); this.putRes(r); return { status: 200, json: { ok: true, to }, mail: m }; }
       case 'voidLine': { desk(); return ok(RW.voidLine(this, c, me, a)); }
