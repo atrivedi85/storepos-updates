@@ -22,6 +22,8 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
   RELEASED after review (api 303, cloud 23, ui 65). Waiting on Kurv: BroadPOS installed?, terminal IP, EBT/surcharge settings, then a live test.
 
 **Ledger Desk** (`ledger/`, trivedipos.com/books)
+- Import page reads **CSV downloads** since Dec 3 (`ledger/app/csvstmt.js`, in the browser, no AI): the account is never guessed; a loan's payment list
+  and a ledger / journal export are recognised and not imported. NOT built: entering a loan payment list automatically.
 - Reads text PDF statements and, since Nov 28, scanned (picture-only) statements through the owner's AI PC
   (vision model), with bookkeeper checks against the bank's totals. The AI PC program is `ledger/ai-pc/ledger-desk-ai.js`
   — it is copied onto the AI PC by hand (it restarts itself when the file changes).
@@ -88,6 +90,20 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 ---
 
 ## Log (newest first)
+
+### 2026-12-03 (Claude) Ledger Desk: the Import page reads CSV downloads — RELEASED
+- **Why:** the owner asked "can we have ledger desk read the csv file as well".
+- **What:** Import › **Choose .CSV file…** (or drop a `.csv`) reads a bank or card CSV in the browser (`ledger/app/csvstmt.js`, no AI) and shows the same review card as a .QBO or PDF, with `source: 'csv'`. The menu entry is now "Import .QBO / CSV / PDF".
+- **The account is never guessed.** A CSV does not say whose it is, so "Choose the account…" is shown and Import stays off until one is picked. It is pre-picked only when the file itself names an account and exactly one open bank or card account ends with those 4 digits (the card says so). If the file names an account that another of the owner's companies has and this one does not, a red notice says so.
+- **Money in or money out:** Debit / Credit columns need no guessing. With one Amount column: the file's running balance decides, else a type column, else (for a card) mostly-plus means charges, else minus is money out. Amounts with no minus sign anywhere take their direction row by row from a Debit / Credit column; rows it cannot tell are named in a red warning. The card says in words what was decided, and "These are backwards" swaps it.
+- **Never imported:** a **loan's payment list** (a file with Principal and Interest columns) gets its own card with the totals and each payment's interest, and only a Close button; a **ledger or journal export** (accounts by name with Debit and Credit columns, or a Split column) is refused with a pointer to Restore from QuickBooks.
+- **Duplicates:** an overlapping CSV gives the same ids and is skipped; CSV rows are matched against QBO / PDF rows already in the account (and the other way round) by amount and date. That matching now pairs **same-day rows first, then the nearest day within 3 days** (`dupCheck`; it also changes PDF-against-QBO matching, for the better: a payment that repeats every few days is no longer mistaken for the one before it). Deleted CSV rows are remembered.
+- **Opening balance** for a new account from a CSV is offered only while the rows follow the file's own running balance (not after a swap).
+- Files: `ledger/app/csvstmt.js` (new), `ledger/app/app.js`, `ledger/app/bridge.js` (script list), `ledger/app/aitasks.js`, `ledger/app/aichat.js` (hint text), `ledger/app/index.html` (menu word), `ledger/README.md` ("CSV statements"), tests `ledger/test/csvstmt.test.mjs` (119 checks) and `ledger/test/csv-e2e.mjs` (49 checks). Built by a helper on branch `ledger-csv-import`, reviewed and extended by Claude.
+- Tests run: both CSV tests, `scanstmt.test.mjs`, `pdfrepair.test.mjs`, cloud tests, `scanned-e2e.mjs`, `workspace-e2e.mjs` (needs `NODE_PATH=/opt/npm-tools/node_modules` on the cloud machine), `invite-email-e2e.mjs`.
+- **NOT built:** an importer that enters a loan payment list by itself. The house method, done by hand for now: point each bank payment at the loan account (a transfer), and add one line per payment on the loan account for its interest (category Interest Paid); a new loan account starts with what was owed before the first payment, against Opening Balance Equity. The owner has been asked whether he wants it built.
+- Limits (also in `ledger/README.md`): a decimal comma (`1.234,56`), a date or amount spread over several columns, several accounts with no account column.
+- Noticed, not changed: some banks put the same generic words (such as "On-Us Check") in the payee of most lines and the real text in the memo. "Same as before for this payee" (`memorized()` in `app.js`) goes by the payee alone, so Auto-categorize can guess wrong for such lines. Worth fixing before Auto-categorize is run on books from such a bank.
 
 ### 2026-12-03 (Claude) Hotel Desk: Groups screen, Packages and three settings hidden unless a hotel uses them — RELEASED (?v=20261203l)
 - **Why:** after the 11 fields were deleted from the reservation screens the owner was asked whether the rest of those features should go from the screens too. His answer: yes.
