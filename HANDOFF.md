@@ -65,6 +65,7 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
   decision on Channex (Claude reminder set for Dec 5).
 
 **PdfStudio** (`pdfstudio/`, web + Windows + Android) — see `pdfstudio/HANDOFF.md`
+- 1.2.9 (Dec 4): scroll bars with arrows on the page area; sharper scans (4K camera / full-resolution still, 300 dpi pages, PNG for Black & White) and 300 dpi printing. Web + Android on push, Windows via pdfstudio-publish.
 - 1.2.7 (Print, Shrink file size, Rotate, light toolbar) is built on branch `pdfstudio-print-shrink-rotate`, privacy page released; Play listing material ready for Dec 3 yet (awaiting review).
 - 1.2.6 (Dec 2, Codex): AI scan tools (extract fields from a page, cleaned copy, filter suggestion) using the owner's AI PC
   vision model through the website relay (details `pdfstudio/scan-ai/HANDOFF.md`). Live on web, Android (loads the web editor) and Windows.
@@ -92,6 +93,10 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 ---
 
 ## Log (newest first)
+
+### 2026-12-04 (Claude) PdfStudio 1.2.9: scroll bars when zoomed in, sharper scans and printing (released)
+- Milan: zoomed-in pages need scroll bars to move up/down/left/right; scanned PDFs print badly. Page area now has 16 px bars with arrows (desktop; phones keep thin bars). Scans: 4K camera, full-resolution still photo when the phone offers it, pages kept at 300 dpi (was ~180), JPEG 92%, Black & White as PNG; printing at 300 dpi (was 200). Details in `pdfstudio/HANDOFF.md`.
+- Tests: t-scrollbars.js (10), t-scan-quality.mjs (9), t-scan-camera.js, t-print-shrink-rotate.js (59), t-scan-math.mjs. NOT tested on a real phone camera or printer. Upload the new PdfStudio.aab to the Play Alpha track.
 
 - **2026-12-04 (Claude, cloud)** Hotel Desk: editing a payment line now has **Paid by** (Cash ↔ card / other payment types, not direct bill) and **Card last 4**. The old line is reversed and the payment is posted again under the new type, so the shift report moves it from cash to the card. Files: `cloud/src/hotel-core.js` (lineEdit), `hotel/app/app.js` (lineEditOpen/Save), test in `hotel/test/api.test.mjs`. Cache tag 20261204n. Nothing left.
 

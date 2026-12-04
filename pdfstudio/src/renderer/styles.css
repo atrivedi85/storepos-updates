@@ -578,3 +578,25 @@ select option { color: #111; }
 #toolbar .group { padding: 0 5px; gap: 1px; }
 #topbar .tb { min-width: 42px; padding: 4px 4px; }
 #topbar .tb.icon-only { min-width: 32px; padding: 7px; }
+
+/* 1.2.9 scroll bars you can see and grab (Milan: "when you zoom in, the lines can move up, down, left and right").
+   Only the page area: wide bars on both sides with arrow buttons, a light track and a dark handle. */
+.docview { scrollbar-gutter: stable; }
+.docview::-webkit-scrollbar { width: 16px; height: 16px; background: #e5e7eb; }
+.docview::-webkit-scrollbar-track { background: #e5e7eb; }
+.docview::-webkit-scrollbar-thumb { background: #6b7280; border: 3px solid #e5e7eb; border-radius: 8px; background-clip: padding-box; min-height: 40px; min-width: 40px; }
+.docview::-webkit-scrollbar-thumb:hover { background: #374151; border: 3px solid #e5e7eb; background-clip: padding-box; }
+.docview::-webkit-scrollbar-thumb:active { background: #2563eb; border: 3px solid #e5e7eb; background-clip: padding-box; }
+.docview::-webkit-scrollbar-corner { background: #e5e7eb; }
+.docview::-webkit-scrollbar-button:single-button { display: block; width: 16px; height: 16px; background-color: #e5e7eb; background-repeat: no-repeat; background-position: center; background-size: 10px 10px; }
+.docview::-webkit-scrollbar-button:single-button:hover { background-color: #d1d5db; }
+.docview::-webkit-scrollbar-button:single-button:vertical:decrement { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M5 2 9 8H1z' fill='%23374151'/%3E%3C/svg%3E"); }
+.docview::-webkit-scrollbar-button:single-button:vertical:increment { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M5 8 9 2H1z' fill='%23374151'/%3E%3C/svg%3E"); }
+.docview::-webkit-scrollbar-button:single-button:horizontal:decrement { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M2 5 8 1v8z' fill='%23374151'/%3E%3C/svg%3E"); }
+.docview::-webkit-scrollbar-button:single-button:horizontal:increment { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M8 5 2 1v8z' fill='%23374151'/%3E%3C/svg%3E"); }
+.docview::-webkit-scrollbar-button:vertical:start:increment, .docview::-webkit-scrollbar-button:vertical:end:decrement,
+.docview::-webkit-scrollbar-button:horizontal:start:increment, .docview::-webkit-scrollbar-button:horizontal:end:decrement { display: none; }
+/* phones and tablets scroll with a finger: keep the thin overlay bars there */
+html.mob .docview { scrollbar-gutter: auto; }
+html.mob .docview::-webkit-scrollbar { width: 6px; height: 6px; background: transparent; }
+html.mob .docview::-webkit-scrollbar-button { display: none; }

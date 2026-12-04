@@ -10,12 +10,12 @@ import { appBridge, toBase64 } from './native';
 import { toast } from './util';
 
 const w = window as any;
-const DPI = 200;
+const DPI = 300;   // 1.2.9: was 200; scanned pages printed soft
 const MAX_SIDE = 4200;   // px; keeps one page picture to a sane size
 
 export interface PrintPicture { jpeg: Blob; wPt: number; hPt: number }
 
-/** Draws every page of these PDF bytes to a JPEG at about 200 dpi. */
+/** Draws every page of these PDF bytes to a JPEG at about 300 dpi. */
 export async function renderPagesForPrint(bytes: Uint8Array, onProgress?: (done: number, total: number) => void): Promise<PrintPicture[]> {
   const base = (d: string) => new URL(`./${d}/`, location.href).href;
   const pdf = await pdfjsLib.getDocument({
@@ -33,7 +33,7 @@ export async function renderPagesForPrint(bytes: Uint8Array, onProgress?: (done:
       const ctx = c.getContext('2d')!;
       ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
       await page.render({ canvas: c, canvasContext: ctx, viewport: vp } as any).promise;
-      const jpeg = await new Promise<Blob>((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('Could not draw the page'))), 'image/jpeg', 0.92));
+      const jpeg = await new Promise<Blob>((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('Could not draw the page'))), 'image/jpeg', 0.95));
       out.push({ jpeg, wPt: v1.width, hPt: v1.height });
       c.width = c.height = 0;
       page.cleanup();

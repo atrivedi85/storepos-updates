@@ -11,9 +11,14 @@ export interface ScanHost { finish(bytes: Uint8Array, name: string): Promise<voi
 
 interface ScanPage { blob: Blob; w: number; h: number; thumb: string }
 
-const MAX_SRC = 2400;     // biggest side of a photo we keep while cropping
-const MAX_OUT = 2000;     // biggest side of a finished page
-const JPEG_Q = 0.85;
+/** Black & White pages are saved as PNG: pure black/white text stays crisp (JPEG blurs the letter edges). */
+const pageType = (f: Filter) => (f === 'bw' ? 'image/png' : 'image/jpeg');
+
+// 1.2.9: sharper scans for printing. A Letter page is 3300 px tall at 300 dpi (was 2000 px, about 180 dpi).
+const MAX_SRC = 4200;     // biggest side of a photo we keep while cropping
+const MAX_OUT = 3300;     // biggest side of a finished page (300 dpi on Letter)
+const JPEG_Q = 0.92;
+const PHOTO_WAIT = 4000;  // ms we wait for the camera's full-resolution still before using the video frame
 const PREVIEW_SIZE = 320;
 const PREVIEW_INTERVAL = 56;
 const STALE_FRAME = 300;
@@ -87,7 +92,7 @@ export class Scanner {
     if (!navigator.mediaDevices?.getUserMedia) { this.camError = 'This device has no camera we can use here.'; return; }
     try {
       let stream: MediaStream;
-      try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 } }, audio: false }); }
+      try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 3840 }, height: { ideal: 2160 } }, audio: false }); }
       catch (e: any) { if (e?.name === 'OverconstrainedError') stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false }); else throw e; }
       if (this.closed) { stream.getTracks().forEach((t) => t.stop()); return; }
       this.stream = stream;
@@ -263,15 +268,41 @@ export class Scanner {
     this.showBase();
   }
 
+  private shooting = false;
   private shoot(liveQuad?: Quad) {
-    if (this.closed || this.screen !== 'base') return;
+    if (this.closed || this.screen !== 'base' || this.shooting) return;
     const v = this.video;
     if (!v || v.readyState < 2 || !v.videoWidth || !v.videoHeight) { toast('The camera is not ready yet', true); return; }
+    // the video frame, kept as the fallback (and taken first so a moving hand cannot change it)
     const s = Math.min(1, MAX_SRC / Math.max(v.videoWidth, v.videoHeight));
-    const c = canvasOf(Math.round(v.videoWidth * s), Math.round(v.videoHeight * s));
-    c.getContext('2d')!.drawImage(v, 0, 0, c.width, c.height);
-    const quad = liveQuad?.map(([x, y]): Pt => [x * c.width, y * c.height]) as Quad | undefined;
-    void this.beginCrop(c, true, quad);
+    const frame = canvasOf(Math.round(v.videoWidth * s), Math.round(v.videoHeight * s));
+    frame.getContext('2d')!.drawImage(v, 0, 0, frame.width, frame.height);
+    this.shooting = true;
+    void this.stillPhoto(v.videoWidth / v.videoHeight).then((photo) => {
+      this.shooting = false;
+      if (this.closed || this.screen !== 'base') return;
+      // a still with the same shape as the preview keeps the corners found live; otherwise the video frame is used
+      const c = photo || frame;
+      const quad = liveQuad?.map(([x, y]): Pt => [x * c.width, y * c.height]) as Quad | undefined;
+      void this.beginCrop(c, true, quad);
+    });
+  }
+
+  /** The camera's full-resolution still (often 12 MP against 2-8 MP for video), when the phone offers one with the
+   *  same shape and orientation as the preview. Anything else (no support, slow, other shape) gives null. */
+  private async stillPhoto(videoAspect: number): Promise<HTMLCanvasElement | null> {
+    const track = this.stream?.getVideoTracks()[0];
+    const IC = (window as any).ImageCapture;
+    if (!track || typeof IC !== 'function') return null;
+    try {
+      const cap = new IC(track);
+      const blob: Blob | null = await Promise.race([cap.takePhoto(), wait(PHOTO_WAIT).then(() => null)]);
+      if (!blob || this.closed) return null;
+      const c = await fileToCanvas(blob);
+      const a = c.width / c.height;
+      if ((a > 1) !== (videoAspect > 1) || Math.abs(a - videoAspect) / videoAspect > 0.03) return null;
+      return c.width > Math.round(this.video!.videoWidth * Math.min(1, MAX_SRC / Math.max(this.video!.videoWidth, this.video!.videoHeight))) ? c : null;
+    } catch { return null; }
   }
 
   private async nextFromQueue() {
@@ -434,7 +465,7 @@ export class Scanner {
       const f = applyFilter(cur.base, cur.filter);
       const c = canvasOf(f.width, f.height);
       c.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(f.data), f.width, f.height), 0, 0);
-      const blob = await blobOf(c);
+      const blob = await blobOf(c, pageType(cur.filter));
       const t = canvasOf(Math.max(1, Math.round(f.width * Math.min(1, 140 / Math.max(f.width, f.height)))), Math.max(1, Math.round(f.height * Math.min(1, 140 / Math.max(f.width, f.height)))));
       t.getContext('2d')!.drawImage(c, 0, 0, t.width, t.height);
       this.pages.push({ blob, w: f.width, h: f.height, thumb: t.toDataURL('image/jpeg', 0.7) });
@@ -503,7 +534,8 @@ export async function buildPdfFromPages(pages: { blob: Blob; w: number; h: numbe
   const doc = await PDFDocument.create();
   const LW = 612, LH = 792;
   for (const p of pages) {
-    const img = await doc.embedJpg(new Uint8Array(await p.blob.arrayBuffer()));
+    const bytes = new Uint8Array(await p.blob.arrayBuffer());
+    const img = bytes[0] === 0x89 && bytes[1] === 0x50 ? await doc.embedPng(bytes) : await doc.embedJpg(bytes);
     const aspect = p.w / p.h;
     const portrait = aspect <= 1;
     const letter = portrait ? LW / LH : LH / LW;

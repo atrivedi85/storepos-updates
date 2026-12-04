@@ -3,6 +3,16 @@
 Project: PDF editor for Windows, web, and Android. The live Windows version is listed at `https://trivedipos.com/pdfstudio/latest.yml`.
 Owner's site: trivedipos.com (Cloudflare). Installer/updates live in R2 bucket `pdfstudio-downloads`, served by the Worker in `worker/` at https://trivedipos.com/pdfstudio/.
 
+## December 4, 2026 — 1.2.9: scroll bars and sharper scans (released)
+
+Asked for by Milan (via the owner): "add scrolling lines so that when you zoom in, the page can move up, down, left and right", and "scanned PDFs look very bad when printed".
+
+- **Scroll bars** (`styles.css`, block "1.2.9" at the end): the page area has 16 px bars on the right and bottom, light track, dark handle, arrow buttons, always room for the right bar. Phones keep thin overlay bars (`html.mob`). Test `scripts/t-scrollbars.js` (10 checks; Chrome must run without `--hide-scrollbars`, the test does that).
+- **Scan quality** (`scan.ts`): camera asks for 4K video (was 1920 wide); the shutter takes the camera's full-resolution still (`ImageCapture.takePhoto`, up to 4 s) when it has the same shape and orientation as the preview, else the video frame as before; photos kept up to 4200 px while cropping (was 2400); finished page up to 3300 px = 300 dpi on Letter (was 2000); colour JPEG quality 92% (was 85%); **Black & White pages saved as PNG** (sharp letters; `buildPdfFromPages` embeds PNG or JPEG).
+- **Printing** (`print.ts`): pages drawn at 300 dpi (was 200), JPEG 95%.
+- Scanned files are bigger than before (about 2-3x); Shrink file size still works on them.
+- Tests: `t-scan-quality.mjs` (9), `t-scan-camera.js`, `t-print-shrink-rotate.js` (59), `t-scan-math.mjs` all pass. Not tested on a real phone camera (takePhoto) or a real printer.
+
 ## December 2, 2026 — 1.2.8 on branch `pdfstudio-date` (NOT released)
 
 Asked for by a PdfStudio user (via the owner): a text box pre-filled with today's date. Built on `main` (which already has 1.2.7); nothing pushed to `main`, nothing published.

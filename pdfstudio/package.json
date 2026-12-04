@@ -1,6 +1,6 @@
 {
     "name":  "pdfstudio",
-    "version":  "1.2.8",
+    "version":  "1.2.9",
     "description":  "PdfStudio - a modern PDF editor",
     "main":  "dist/main/main.js",
     "author":  "PdfStudio",
@@ -69,7 +69,7 @@
                                   "url":  "https://trivedipos.com/pdfstudio/"
                               },
                   "releaseInfo":  {
-                                      "releaseNotes":  "New Print button (Ctrl+P) that prints your edits too, Shrink file size, Rotate this page or all pages (Ctrl+R), and a brighter, easier-to-read toolbar. New: Date tool — a text box with today's date, in the format you pick."
+                                      "releaseNotes":  "Scroll bars with arrows on the right and bottom of the page, so a zoomed-in page moves up, down, left and right. Sharper scans: pages are now kept at print quality (300 dpi), Black & White scans stay crisp, and printing is sharper."
                                   }
               }
 }
