@@ -140,6 +140,16 @@ await t('night audit report e-mail: addresses saved, report has every section, s
   const v = await op('auditMailPreview', { date: D }); assert.equal(v.status, 200, JSON.stringify(v.json)); for (const sec of ['Night Audit', 'Room Charges', 'Daily Sales', 'Receipts - Detail', 'Room Status', 'Guests (Pax)']) assert.ok(v.json.html.includes(sec), sec);
   const x = await op('auditMailSend', { date: D }); assert.equal(x.status, 200); assert.equal(x.json.sent, 2);
   assert.equal((await op('auditMailSend', { date: '1999-01-01' })).status, 404); });
+await t('payment line edit (owner): move a payment posted today to yesterday for the clerk; today nets to 0, yesterday shows it', async () => {
+  const st = (await call('GET', '/state')).json, bd = st.config.bdate, r = st.res.find(x => x.status === 'inhouse') || st.res[0], prev = new Date(Date.parse(bd) - 864e5).toISOString().slice(0, 10);
+  assert.equal((await op('post', { res: r.id, kind: 'payment', code: 'CA', amount: 36000, comment: 'Cash received 360.00' })).status, 200);
+  const L = (await call('GET', '/folio?id=' + r.id)).json.lines.pop(); const b0 = (await call('GET', '/folio?id=' + r.id)).json.balance;
+  const today0 = (await call('GET', `/report?name=shift2&date=${bd}`)).json.codes.find(g => g.code === 'CA').total;
+  const x = await op('lineEdit', { res: r.id, id: L.id, amount: 36000, bdate: prev, asUser: 'RHONDA', reason: 'Taken yesterday by Rhonda' }); assert.equal(x.status, 200, JSON.stringify(x.json));
+  assert.equal((await call('GET', '/folio?id=' + r.id)).json.balance, b0);
+  assert.equal((await call('GET', `/report?name=shift2&date=${bd}`)).json.codes.find(g => g.code === 'CA').total, today0 + 36000);
+  assert.ok((await call('GET', `/report?name=shift2&date=${prev}&user=RHONDA`)).json.codes.find(g => g.code === 'CA').rows.some(z => z.amount === -36000));
+  assert.equal((await op('lineEdit', { res: r.id, id: L.id, amount: 1, reason: 'again' })).status, 400); });
 await t('tapehist: past stays for the Tape Chart, at most 62 days at a time', async () => { const x = (await call('GET', `/tapehist?from=2000-01-01&to=2100-01-01`)).json; assert.ok(Array.isArray(x.res)); assert.ok((Date.parse(x.to) - Date.parse(x.from)) / 864e5 <= 62); for (const r of x.res) { assert.equal(r.status, 'out'); assert.ok(r.room); assert.equal(r.phone, undefined); } });
 await t('shift2: payments by code with the lines behind them, user filter', async () => { const x = (await call('GET', `/report?name=shift2&date=${D}`)).json; assert.deepEqual(x.codes.map(g => g.code), ['CA', 'VI', 'GR']); assert.equal(x.codes[0].total, 0);   // Cash is always listed, 0.00 when none assert.equal(x.grand, -8929 + 1102); assert.deepEqual(x.users, ['Ann Owner']);
   const vi = x.codes.find(g => g.code === 'VI'); assert.equal(vi.total, -8929); assert.equal(vi.rows.length, 1); assert.deepEqual([vi.rows[0].accType, vi.rows[0].account, vi.rows[0].name, vi.rows[0].room, vi.rows[0].amount, vi.rows[0].adj, vi.rows[0].user], ['Guest', '10001', 'SMITH, ANN', '103', -8929, 0, 'Ann Owner']); assert.match(vi.rows[0].comment, /4242/);

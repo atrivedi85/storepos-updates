@@ -93,6 +93,11 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 
 ## Log (newest first)
 
+### 2026-12-04 (Claude) Hotel Desk: Edit on payment lines (owner/manager) — RELEASED (?v=20261204k)
+- **Why:** the owner wanted to fix a cash payment (360.00) that was posted on the wrong day.
+- **What:** `lineEdit` on a payment: new amount (0 = take it off); the owner can also move it to another business date (14 days back) and another clerk. The old payment is reversed on today's date under the clerk who posted it (so that clerk's day nets out), the corrected one goes on the chosen date and clerk, marked "[edited by ...]". Edited once only (edit the newer line).
+- **Tests:** API 396 (new: move today's payment to yesterday for RHONDA), UI 105.
+
 ### 2026-12-04 (Claude) Hotel Desk: "Other hotels" button on each login (owner) — RELEASED (?v=20261204j)
 - Setup > Logins: owners with more than one hotel get "Other hotels" on each person's row: tick the hotels they may open (same role), Save -> `/account/userSave` with `access` (same call the form below already used). UI 105 passed.
 

@@ -480,7 +480,19 @@ export class HotelCore {
       if (v > 0) this.addLine(r.id, c, L.code, v, 'Corrected (was line ' + L.id + ')', me.username, L.descr, { par: L.par, rsn: why });
       r.history = r.history || []; r.history.push({ at: now(), by: me.username, what: 'Tax line ' + L.id + ' (' + (L.descr || L.code) + ' ' + (L.amount / 100).toFixed(2) + ') ' + (v ? 'changed to ' + (v / 100).toFixed(2) : 'taken off') + ' · ' + why }); this.putRes(r); return;
     }
-    const k = L && c.codes.find(x => x.code === L.code); if (!L || !k || PAY_TYPES.includes(k.type) || k.type === 'ADMIN' || L.par) throw err(400, 'Only a charge or a tax line can be edited (not a payment).');
+    const pk = L && !L.par && c.codes.find(x => x.code === L.code && PAY_TYPES.includes(x.type));
+    if (pk) {   // a payment line (owner, Dec 4): new amount (0 = take it off), and for the owner also the business date and the clerk it belongs to
+      if (lines.some(l => String(l.comment || '').startsWith('EDIT #' + L.id + ':'))) throw err(400, 'This payment was already edited. Edit the newer line instead.');
+      const v = a.amount === '' || a.amount == null ? Math.abs(L.amount) : cents(a.amount); if (!(v >= 0) || v > 5000000) throw err(400, 'Type the amount (0 takes the payment off).');
+      let pc = c, who = L.user; const owner = me.role === 'owner';
+      if (a.bdate && a.bdate !== c.bdate) { if (!owner) throw err(403, 'Only the owner can move a payment to another day.'); if (!/^\d{4}-\d{2}-\d{2}$/.test(a.bdate) || a.bdate > c.bdate || a.bdate < addDays(c.bdate, -14)) throw err(400, 'The posting date can be today\'s business date or up to 14 days back.'); pc = { ...c, bdate: a.bdate }; }
+      if (a.asUser) { if (!owner) throw err(403, 'Only the owner can post a payment for someone else.'); who = clip(String(a.asUser).trim(), 60) || who; }
+      const sign = L.amount < 0 ? -1 : 1, same = v === Math.abs(L.amount) && pc === c && who === L.user; if (same) throw err(400, 'Nothing to change: type a new amount, or pick another day or clerk.');
+      this.addLine(r.id, c, L.code, -L.amount, 'EDIT #' + L.id + ': ' + why, L.user, L.descr, { rsn: why, appr: me.username });   // taken off on today's date, on the clerk who posted it
+      if (v > 0) this.addLine(r.id, pc, L.code, sign * v, (String(L.comment || '').replace(/^EDIT #\d+: .*$/, '') || 'Corrected (was line ' + L.id + ')') + ' [edited by ' + me.username + ']', who, L.descr, { rsn: why });
+      r.history = r.history || []; r.history.push({ at: now(), by: me.username, what: 'Payment line ' + L.id + ' (' + (L.descr || L.code) + ' ' + (Math.abs(L.amount) / 100).toFixed(2) + ') ' + (v ? 'now ' + (v / 100).toFixed(2) + (pc !== c ? ' on ' + pc.bdate : '') + (who !== L.user ? ' for ' + who : '') : 'taken off') + ' · ' + why }); this.putRes(r); return;
+    }
+    const k = L && c.codes.find(x => x.code === L.code); if (!L || !k || PAY_TYPES.includes(k.type) || k.type === 'ADMIN' || L.par) throw err(400, 'Only a charge, tax or payment line can be edited.');
     const taxes = []; for (let j = i + 1; j < lines.length && lines[j].par === L.code; j++) taxes.push(lines[j]);
     const amt = a.amount === '' || a.amount == null ? L.amount : cents(a.amount); if (!(amt >= 0) || amt > 5000000) throw err(400, 'Type the new amount (0 or more).');
     const keepTax = !a.noTax, tag = 'EDIT #' + L.id + ': ' + why;

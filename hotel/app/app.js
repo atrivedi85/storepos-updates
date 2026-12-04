@@ -834,7 +834,8 @@ function folioIssues(f) {
 }
 const folioWarnHtml = f => { const n = folioIssues(f).notes; return n.length ? `<div class="folwarn" role="note"><b>Please check:</b> ${n.map(esc).join(' ')}</div>` : ''; };
 function folioTable(f) { const n = v => v < 0 ? '(' + money(-v) + ')' : money(v); return `<table class="foltab"><tr><th>Item #</th><th>Date</th><th>Posting Date</th><th>Description</th><th>Comments</th><th class="num">Amount</th></tr>${f.lines.map(l => { const why = folioIssues(f).bad.get(l.id); const k = S.config.codes.find(x => x.code === l.code), isTax = !!l.par && S.config.taxes.some(t => t.code === l.code), edited = f.lines.some(x => String(x.comment || '').startsWith('EDIT #' + l.id + ':'));
-    const canEd = boss() && l.amount > 0 && !edited && (isTax || (k && !PAYTYPES.includes(k.type) && k.type !== 'ADMIN' && !l.par));
+    const isPay = !!k && PAYTYPES.includes(k.type) && !l.par && !/^EDIT #/.test(l.comment || '');
+    const canEd = boss() && !edited && (isPay ? l.amount !== 0 : l.amount > 0 && (isTax || (k && !PAYTYPES.includes(k.type) && k.type !== 'ADMIN' && !l.par)));
     return `<tr class="${why ? 'folbad' : ''}" title="${why ? esc(why) + ' · ' : ''}Posted by ${esc(l.user)}"><td>${l.id}${canEd ? ` <a href="#" class="ledit" data-act="lineEdit" data-id="${l.id}" title="Edit this line (manager)">Edit</a>` : ''}</td><td class="fdate">${dshort(l.bdate)}</td><td>${fstamp(l.at)}</td><td>${esc(folDescr(l))}</td><td>${esc(l.comment)}</td><td class="num">${n(l.amount)}</td></tr>`; }).join('') || '<tr><td colspan="6" class="empty">Nothing is posted yet.</td></tr>'}<tr class="folbalrow"><td colspan="5" class="num">Balance:</td><td class="num" id="folBal">${n(f.balance)}</td></tr></table>`; }
 function drawFolio() {
   const r = FO.res, b = FO.balance, L = (act, label, x) => `<a href="#" data-act="${act}" ${x || ''}>${label}</a>`, G = h => `<div class="ag">${h}</div>`;
@@ -901,17 +902,19 @@ function payPageRows() {
 // Line edit (owner / manager, Erin's request): change a charge's amount and/or take its taxes off. The server reverses the old
 // line and posts the corrected one, so the trail stays on the folio.
 function lineEditOpen(id) {
-  const l = FO.lines.find(x => x.id === +id); if (!l) return;
-  $('#modal').insertAdjacentHTML('beforeend', `<div class="mback" id="leBox"><div class="mbox sm"><div class="mtitle thin">Edit line ${l.id}: ${esc(l.descr)}</div>
-    <div class="grid"><label class="c12">Amount (now ${money(l.amount)})<input id="le_amt" inputmode="decimal" value="${(l.amount / 100).toFixed(2)}"></label>
-    ${l.par ? '<p class="hint c12">This is a tax line. Type the right tax amount, or 0 to take this tax off.</p>' : '<label class="c12 chk"><input type="checkbox" id="le_notax"> No tax on this line (takes its taxes off)</label>'}
+  const l = FO.lines.find(x => x.id === +id); if (!l) return; const k = S.config.codes.find(x => x.code === l.code), isPay = !!k && PAYTYPES.includes(k.type) && !l.par, own = S.me && S.me.role === 'owner';
+  const payExtra = isPay ? `<p class="hint c12">Payment posted ${esc(dshort(l.bdate))} by ${esc(l.user)}. Type the right amount, or 0 to take it off.</p>` + (own ? `<label class="c6">Business date<input type="date" id="le_bdate" value="${esc(l.bdate >= addDays(B(), -14) ? l.bdate : B())}" min="${addDays(B(), -14)}" max="${B()}"></label><label class="c6">Clerk<select id="le_for"><option>${esc(l.user)}</option></select></label>` : '') : '';
+  $('#modal').insertAdjacentHTML('beforeend', `<div class="mback" id="leBox"><div class="mbox sm"><div class="mtitle thin">Edit line ${l.id}: ${esc(folDescr(l))}</div>
+    <div class="grid"><label class="c12">Amount (now ${money(Math.abs(l.amount))})<input id="le_amt" inputmode="decimal" value="${(Math.abs(l.amount) / 100).toFixed(2)}"></label>${payExtra}
+    ${isPay ? '' : l.par ? '<p class="hint c12">This is a tax line. Type the right tax amount, or 0 to take this tax off.</p>' : '<label class="c12 chk"><input type="checkbox" id="le_notax"> No tax on this line (takes its taxes off)</label>'}
     <label class="c12">Why * <input id="le_why" maxlength="120" placeholder="For example: Booking.com prepaid, tax exempt"></label></div>
     <div class="err" id="le_err"></div><div class="mfoot"><button class="btn" data-act="leCancel">Cancel</button><button class="btn blue" data-act="leSave" data-id="${l.id}">Save</button></div></div></div>`);
   $('#le_amt').focus();
+  if ($('#le_for')) api('/account/users').then(R => { const sel = $('#le_for'); if (!sel) return; const have = new Set([...sel.options].map(o => o.value)); for (const u of R.users || []) if (u.name && !have.has(u.name)) { sel.insertAdjacentHTML('beforeend', `<option>${esc(u.name)}</option>`); have.add(u.name); } }).catch(() => {});
 }
 async function lineEditSave(id) {
   const why = $('#le_why').value.trim(); if (!why) return fixBox([['#le_why', 'Type why the line is changed.']]);
-  try { await op('lineEdit', { res: FO.res.id, id: +id, amount: toCents($('#le_amt').value), noTax: !!($('#le_notax') && $('#le_notax').checked), reason: why }); }
+  try { await op('lineEdit', { res: FO.res.id, id: +id, amount: toCents($('#le_amt').value), noTax: !!($('#le_notax') && $('#le_notax').checked), reason: why, ...($('#le_bdate') ? { bdate: $('#le_bdate').value !== B() ? $('#le_bdate').value : undefined, asUser: $('#le_for').value } : {}) }); }
   catch (e) { $('#le_err').textContent = e.message; return; }
   $('#leBox').remove(); FO = await api('/folio?id=' + FO.res.id); drawFolio(); refresh(); toast('Line changed.');
 }
