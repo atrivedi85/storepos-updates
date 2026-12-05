@@ -18,7 +18,11 @@ function ufDraw() {
     <label class="chk"><input type="checkbox" id="uf_portal" ${u.portal ? 'checked' : ''}> Guests can also sign in with their room number and last name</label>
     <div class="grid"><label class="c4">Devices per room<input id="uf_dev" type="number" min="1" max="10" value="${esc(u.devices)}"></label><label class="c4">Speed limit per device (Kbps, 0 = UniFi's own)<input id="uf_kbps" type="number" min="0" value="${esc(u.kbps)}"></label></div>
     <div class="mfoot"><button type="button" class="btn green" data-uf="save">Save</button></div></div>
-    <div class="card"><h2>3. Room number + last name sign-in (once, in UniFi)</h2>
+    <div class="card"><h2>3. Room number + last name on UniFi's own sign-in page (UniFi 11.1 or newer)</h2>
+    <p class="hint">Keeps the password and the Wi-Fi codes. In UniFi: the guest Wi-Fi → <b>Edit Landing Page</b> → tick <b>External Authorization</b> → fields <b>Last Name</b> and <b>Room Number</b> → <b>Send Submission To</b>:</p>
+    <p><input readonly value="${esc(location.origin + '/hotel/wifiauth/' + slug)}" style="width:100%" onclick="this.select()"></p>
+    <p><button type="button" class="btn sm" data-uf="log">Show what UniFi sent</button></p><pre id="ufLog" class="uflog" hidden></pre></div>
+    <div class="card"><h2>4. Or: Hotel Desk's own sign-in page (replaces UniFi's page)</h2>
     <p class="hint">Only if you ticked the room number sign-in above. In UniFi: <b>Settings → Hotspot</b> (or Insights → Hotspot) on the guest Wi-Fi: choose <b>External Portal Server</b> and put this address. Add <b>trivedipos.com</b> to the allowed sites before sign-in (Pre-Authorization Allowances).</p>
     <p><input readonly value="${esc(portal)}" style="width:100%" onclick="this.select()"></p>
     <p class="hint">Two hotels on the same Wi-Fi (Evansville and North): put both in one address, with a + between them, for example <b>${esc(location.origin)}/hotel/wifi/evansville-inn-suites+onelife-studio-suites-north</b>. The page then asks the guest which hotel.</p>
@@ -45,6 +49,7 @@ document.addEventListener('click', e => {
   const el = e.target.closest && e.target.closest('[data-uf]'); if (!el) return; e.preventDefault(); const a = el.dataset.uf;
   if (a === 'test') return run(ufTest);
   if (a === 'save') return run(() => ufSave());
+  if (a === 'log') return run(async () => { const j = await api('/unifi/authlog'), el = $('#ufLog'); el.hidden = false; el.textContent = j.log.length ? JSON.stringify(j.log.slice().reverse(), null, 1) : 'Nothing has come from UniFi yet. Press Test in UniFi\'s External Authorization, then click this again.'; });
   if (a === 'pick') return run(() => ufSave({ console: el.dataset.c, consoleName: el.dataset.cn, site: el.dataset.s, siteName: el.dataset.sn }));
   if (a === 'code' || a === 'again') return run(async () => {
     const id = +el.dataset.id; el.disabled = true; const j = await api('/unifi/code', { res: id, again: a === 'again' }); el.disabled = false;

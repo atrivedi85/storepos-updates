@@ -939,6 +939,7 @@ export class HotelCore {
     // UniFi guest Wi-Fi (hotel-unifi.js): settings for owner / manager; the desk can make a guest's Wi-Fi code. Calls to UniFi run as tasks (hotel.js).
     if (p === '/unifi') { mgr(); return { status: 200, json: { ok: true, unifi: UF.screenCfg(UF.cfgOf(this)), slug: this.hotelSlug || '' } }; }
     if (p === '/unifi/save' && POST) { mgr(); const u = UF.save(this, b); this.log(me.username, 'changed the UniFi Wi-Fi settings'); return { status: 200, json: { ok: true, unifi: u } }; }
+    if (p === '/unifi/authlog') { mgr(); return { status: 200, json: { ok: true, log: this.kv('wifiauthlog', []) } }; }   // what UniFi's External Authorization really sent (last 2 days)
     if (p === '/unifi/test' && POST) { mgr(); return { status: 200, json: { ok: true }, task: { kind: 'unifi', act: 'test' } }; }
     if (p === '/unifi/code' && POST) { desk(); const r = this.getRes(b.res); return { status: 200, json: { ok: true }, task: { kind: 'unifi', act: 'code', res: r.id, again: !!b.again, who: me.username } }; }
     if (p === '/auditcheck') { desk(); return { status: 200, json: { ok: true, items: AC.checks(this, c), kinds: AC.KIND_NAMES } }; }   // Fix before the night audit (hotel-auditcheck.js): plain rules, read only

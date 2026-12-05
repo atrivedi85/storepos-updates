@@ -215,6 +215,12 @@ export default {
     if (path === '/hotel/cardhelper/ws') { const tok = new URL(req.url).searchParams.get('token') || ''; return cardHelperDoor(req, env, new URL(req.url), tok.slice(0, 18)); }
     // Hotel Desk (trivedipos.com/hotel). Sign-in, logins and the master account go to the "directory" object; everything else
     // goes to the signed-in person's own hotel. Only the website owner (signed in to Ledger Desk as the owner) may make the master account.
+    if (path.startsWith('/hotel/wifiauth/')) {   // UniFi External Authorization: UniFi's sign-in page sends the guest's room number + last name here (JSON, form or query)
+      const url = new URL(req.url), slug = path.slice(16).toLowerCase().replace(/\/+$/, ''); if (!/^[a-z0-9-]{3,40}$/.test(slug)) return new Response('Not found', { status: 404 });
+      const hotel = await hotelLookup(env, url.origin, { slug }); if (!hotel) return new Response(JSON.stringify({ success: false, message: 'Not found' }), { status: 404, headers: { 'content-type': 'application/json' } });
+      let obj = Object.fromEntries(url.searchParams); if (req.method === 'POST') { const t = await req.text(); let j = null; try { j = JSON.parse(t); } catch (e) { j = Object.fromEntries(new URLSearchParams(t)); } obj = { ...obj, ...(j && typeof j === 'object' ? j : {}) }; }
+      const fwd = new Request(req.url, { method: 'POST', headers: req.headers }); return hotelPub(env, fwd, hotel, '/pub/wifiauth', '', JSON.stringify(obj));
+    }
     if (path.startsWith('/hotel/wifi/')) {   // the hotel Wi-Fi sign-in page (UniFi external portal): /hotel/wifi/<slug> or <slug>+<slug> for hotels that share one network
       const sl = decodeURIComponent(path.slice(12)).toLowerCase().replace(/\/+$/, '').split(/[+ ,]/).filter(Boolean);
       if (!sl.length || sl.length > 5 || sl.some(x => !/^[a-z0-9-]{3,40}$/.test(x))) return new Response('Not found', { status: 404 });

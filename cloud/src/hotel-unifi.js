@@ -65,7 +65,7 @@ export function minutesLeft(core, c, depart) {
 const nm = r => (r.room ? 'Room ' + r.room + ' ' : '') + (r.last || '');
 
 // A check-in / check-out that made or removed a code by itself must never look failed: its answer only adds "wifi" or "wifiError".
-export async function run(core, task, fetchFn) { const x = await run1(core, task, fetchFn); if (!task.auto) return x; return x.ok === false ? { wifiError: x.error } : x.wifi ? { wifi: x.wifi } : {}; }
+export async function run(core, task, fetchFn) { const x = await run1(core, task, fetchFn); if (task.ext) return x.ok === false ? { wifiNote: x.error } : {}; if (!task.auto) return x; return x.ok === false ? { wifiError: x.error } : x.wifi ? { wifi: x.wifi } : {}; }
 async function run1(core, task, fetchFn) {
   const u = cfgOf(core), c = core.cfg();
   try {
@@ -161,4 +161,36 @@ document.getElementById('f').addEventListener('submit',async ev=>{ev.preventDefa
   document.getElementById('f').hidden=true;const d=document.getElementById('done');d.hidden=false;d.textContent='You are online until check-out. Enjoy your stay!';if(/^https?:/.test(go))setTimeout(()=>{location.href=go;},2500);}
  catch(x){e.textContent=x.message;b.disabled=false;b.textContent='Connect';}});
 </script></body></html>`;
+}
+
+/* ---------- UniFi "External Authorization" (UniFi 11.1+, owner, Dec 4) ----------
+   UniFi's own sign-in page shows Room Number + Last Name boxes and sends what the guest typed to /hotel/wifiauth/<slug>.
+   Ubiquiti does not publish the exact shape of that message, so the fields are looked for by name anywhere in it, and the last few
+   messages are kept (in this hotel's storage, for 2 days) so the owner/Claude can see what UniFi really sends: Setup > UniFi Wi-Fi.
+   On a match: Hotel Desk itself tells UniFi to let the device on (AUTHORIZE_GUEST_ACCESS) AND answers 200 {success:true}; no match: 403. */
+function pick(obj, names, depth) {
+  if (obj == null || depth > 5) return '';
+  if (Array.isArray(obj)) { for (const x of obj) { if (x && typeof x === 'object' && ('name' in x || 'key' in x || 'label' in x || 'id' in x) && 'value' in x) { const k = String(x.name || x.key || x.label || x.id).toLowerCase().replace(/[^a-z]/g, ''); if (names.includes(k)) return String(x.value == null ? '' : x.value); } const v = pick(x, names, depth + 1); if (v) return v; } return ''; }
+  if (typeof obj === 'object') { for (const [k, v] of Object.entries(obj)) { const n = k.toLowerCase().replace(/[^a-z]/g, ''); if (names.includes(n) && v != null && typeof v !== 'object') return String(v); } for (const v of Object.values(obj)) { if (v && typeof v === 'object') { const x = pick(v, names, depth + 1); if (x) return x; } } }
+  return '';
+}
+export function extAuthFields(b) {
+  const room = pick(b, ['room', 'roomnumber', 'roomno', 'roomnum', 'roomid'], 0), last = pick(b, ['lastname', 'last', 'surname', 'familyname', 'lname'], 0);
+  const mac = pick(b, ['mac', 'macaddress', 'clientmac', 'clientmacaddress', 'devicemac', 'stamac', 'usermac', 'id'], 0).toLowerCase().replace(/-/g, ':');
+  return { room, last, mac: /^([0-9a-f]{2}:){5}[0-9a-f]{2}$/.test(mac) ? mac : '' };
+}
+const maskBody = b => { try { return JSON.parse(JSON.stringify(b, (k, v) => typeof v === 'string' && v.length > 120 ? v.slice(0, 120) + '…' : v)); } catch (e) { return {}; } };
+export function extAuth(core, c, req, limited) {
+  const u = cfgOf(core), b = req.body || {}, f = extAuthFields(b), ip = req.ip || '?';
+  const log = core.kv('wifiauthlog', []).filter(x => x.at > now() - 2 * 864e5).slice(-7); log.push({ at: now(), method: req.method, keys: Object.keys(b).slice(0, 30), body: maskBody(b), got: { room: f.room, last: f.last ? f.last[0] + '…' : '', mac: f.mac } }); core.setKv('wifiauthlog', log);
+  if (!(u.on && u.key)) return { status: 403, json: { success: false, authorized: false, message: 'Wi-Fi sign-in is not set up at this hotel. Ask the front desk.' } };
+  if (limited(core, 'wifiauth:' + ip + ':' + f.mac, 15, 10 * 6e4)) return { status: 429, json: { success: false, authorized: false, message: 'Too many tries. Wait 10 minutes or ask the front desk.' } };
+  const room = String(f.room).trim().toUpperCase(), last = String(f.last).trim().toLowerCase().replace(/\s+/g, ' ');
+  if (!room || !last) return { status: 400, json: { success: false, authorized: false, message: 'Type your room number and last name.' } };
+  const r = core.activeRes().find(x => x.status === 'inhouse' && String(x.room || '').toUpperCase() === room && String(x.last || '').trim().toLowerCase().replace(/\s+/g, ' ') === last);
+  if (!r) { core.log('Wi-Fi', 'room sign-in did not match for room ' + clip(room, 10)); return { status: 403, json: { success: false, authorized: false, message: 'That room number and last name do not match a guest staying now. Check the spelling or ask the front desk.' } }; }
+  if (f.mac && !(r.wifiDevices || []).includes(f.mac) && (r.wifiDevices || []).length >= u.devices) return { status: 403, json: { success: false, authorized: false, message: 'This room already has ' + u.devices + ' devices online. Ask the front desk.' } };
+  core.log('Wi-Fi', 'room ' + room + ' signed in a device');
+  const mins = minutesLeft(core, c, r.depart), ok = { success: true, authorized: true, status: 'authorized', timeLimitMinutes: mins, minutes: mins, message: 'Welcome! You are online until check-out.' };
+  return f.mac ? { status: 200, json: ok, task: { kind: 'unifi', act: 'login', res: r.id, mac: f.mac, ext: true } } : { status: 200, json: ok };
 }

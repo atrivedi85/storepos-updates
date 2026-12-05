@@ -229,6 +229,12 @@ await t('UniFi Wi-Fi: key saved but never shown; test lists consoles and sites; 
   r = await site.pub('/hotel/book/' + slug + '/api/wifilogin', { method: 'POST', body: { room: free[0], last: "o'wifi", mac: 'AA-BB-CC-DD-EE-FF' } }); assert.equal(r.status, 200, JSON.stringify(r.json)); assert.equal(r.json.ok, true, JSON.stringify(r.json));
   assert.equal(authorized.action, 'AUTHORIZE_GUEST_ACCESS'); assert.ok(authorized.timeLimitMinutes > 60); assert.deepEqual(core().getRes(R.id).wifiDevices, ['aa:bb:cc:dd:ee:ff']);
   r = await site.pub('/hotel/book/' + slug + '/api/wifilogin', { method: 'POST', body: { room: free[0], last: "O'Wifi", mac: 'not-a-mac' } }); assert.equal(r.status, 400);
+  // UniFi External Authorization: the fields are found by name in JSON or form-like shapes; a match authorizes the device and answers 200, no match 403
+  authorized = null; r = await site.pub('/hotel/book/' + slug + '/api/wifiauth', { method: 'POST', body: { client: { mac: 'AA:BB:CC:DD:EE:FF' }, form: [{ name: 'Room Number', value: free[0] }, { name: 'Last Name', value: "O'WIFI" }] } });
+  assert.equal(r.status, 200, JSON.stringify(r.json)); assert.equal(r.json.success, true); assert.equal(authorized.action, 'AUTHORIZE_GUEST_ACCESS');
+  r = await site.pub('/hotel/book/' + slug + '/api/wifiauth', { method: 'POST', body: { roomNumber: free[0], lastName: 'Wrong', mac: 'aa:bb:cc:dd:ee:01' } }); assert.equal(r.status, 403); assert.equal(r.json.success, false);
+  const lg = (await call('GET', '/unifi/authlog', null, { cookie: owner })).json.log; assert.ok(lg.length >= 2); assert.equal(lg[0].got.room, free[0]); assert.ok(!JSON.stringify(lg).includes(KEY));
+  assert.equal((await call('GET', '/unifi/authlog', null, { cookie: desk })).status, 403);
   // check-out removes the code
   await okOp('checkOut', { id: R.id, force: true }, { cookie: gm }); assert.equal(vouchers.size, 0, 'the voucher was deleted'); assert.equal(core().getRes(R.id).wifi.id, undefined);
   await call('POST', '/unifi/save', { on: false }, { cookie: owner }); site.fetchFn = async () => { throw new Error('no network in tests'); };
