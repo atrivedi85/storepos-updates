@@ -70,9 +70,16 @@ export class Hotel extends DurableObject {
       this.core = this.core || new HotelCore(this.ctx.storage.sql);
       return out(200, { rows: exportAsks(this.core) });
     }
+    if (kind === 'wipe') {   // only the directory sends this, after the master deleted the hotel (index.js removes every x-hd-* header a browser sends)
+      if (req.headers.get('x-hd-internal') !== '1' || u.pathname !== '/hotel/api/wipe') return out(404, { error: 'Not found.' });
+      await this.ctx.storage.deleteAll(); this.core = null; return out(200, { ok: true });
+    }
     if (kind === 'dir') {
       this.dir = this.dir || new DirectoryCore(this.ctx.storage.sql, { scrypt: ledgerCrypto.scrypt64, sendMail });
       const r = await this.dir.handle({ ...base, cookie: req.headers.get('cookie') || '', origin: u.origin, ledgerAdmin: req.headers.get('x-hd-owner') === '1', internal: req.headers.get('x-hd-internal') === '1', ip: req.headers.get('cf-connecting-ip') || '' });
+      if (r.json && r.json.wipe) {   // a deleted hotel: its own stored data is wiped too (master only, see /master/hotelDelete)
+        const id = r.json.wipe; delete r.json.wipe; try { await this.env.HOTEL.get(this.env.HOTEL.idFromName('h:' + id)).fetch(new Request(u.origin + '/hotel/api/wipe', { method: 'POST', headers: { 'x-hd-kind': 'wipe', 'x-hd-internal': '1' } })); r.json.wiped = true; } catch (e) { r.json.wiped = false; }
+      }
       return out(r.status, r.json, r.cookie);
     }
     let who = null; try { who = JSON.parse(decodeURIComponent(req.headers.get('x-hd-who') || '')); } catch (e) { /* not signed in */ }

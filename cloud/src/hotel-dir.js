@@ -412,6 +412,19 @@ export class DirectoryCore {
       if (existing) { this.saveUser(existing); out = { existingOwner: existing.name || existing.email }; }
       this.log(me.email, (isNew ? 'added hotel ' : 'changed hotel ') + h.name); return ok({ id: h.id, ...out });
     }
+    // Delete a hotel for good (owner, Dec 4: the old test hotels). The master must type the hotel's name exactly. The hotel, its logins and their
+    // sign-ins are removed here; other logins lose access to it; hotel.js then wipes the hotel's own stored data (reservations, folios, setup).
+    if (p === '/master/hotelDelete' && POST) {
+      const h = this.hotel(b.id); if (!h) throw err(404, 'That hotel was not found.');
+      if (String(b.confirm || '').trim() !== h.name) throw err(400, 'Type the hotel\'s name exactly (' + h.name + ') to delete it.');
+      for (const u of this.rows('SELECT data FROM d_users').map(x => JSON.parse(x.data))) {
+        const acc = (u.access || []).filter(x => x !== h.id);
+        if (u.hotel === h.id) { if (acc.length) { u.hotel = acc[0]; u.access = acc.filter(x => x !== acc[0]); this.saveUser(u); } else { this.sql.exec('DELETE FROM d_sessions WHERE email=?', u.email); this.sql.exec('DELETE FROM d_tokens WHERE email=?', u.email); this.sql.exec('DELETE FROM d_users WHERE email=?', u.email); } }
+        else if ((u.access || []).includes(h.id)) { u.access = acc; this.saveUser(u); }
+      }
+      this.sql.exec("UPDATE d_sessions SET as_hotel='' WHERE as_hotel=?", h.id); this.sql.exec('DELETE FROM d_hotels WHERE id=?', h.id);
+      this.log(me.email, 'deleted hotel ' + h.name + ' (' + h.id + ')'); return ok({ wipe: h.id, name: h.name });
+    }
     if (p === '/master/status' && POST) {   // the kill switch
       const h = this.hotel(b.id); if (!h) throw err(404, 'That hotel was not found.'); if (!['active', 'off'].includes(b.status)) throw err(400, 'Pick on or off.');
       h.status = b.status; h.statusAt = now(); this.saveHotel(h);

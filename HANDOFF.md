@@ -94,6 +94,8 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 
 ## Log (newest first)
 
+- **2026-12-05 (Claude, cloud)** Master: **Delete this hotel** (Edit hotel window, red button; type the name exactly). `/master/hotelDelete` in hotel-dir.js removes the hotel, its logins/sign-ins and others' access; hotel.js then wipes that hotel's stored data (kind 'wipe', internal only). Used to delete the old "Test" and "Test Hotel" (owner's request). Demo Inn kept (Google Play reviewers). Cache tag 20261205b.
+
 - **2026-12-05 (Claude, cloud)** Hotel Desk AI helpers (owner: "do everything"):
   (1) **Ask Hotel Desk does the job**: orders ("check out 202", "refund $40 to the Visa on 108", "$10 pet fee every night on 214", "move 112 to 115", "extend 108 two nights", "214 and 215 clean", "301 out of order 3 days because leak", "cancel … Smith", "no show 302", "take $120 cash on 202") come back as a CARD; only the person's Confirm runs the normal op (all rules apply). `cloud/src/hotel-act.js` (plain-rule parser first, AI tool `do_action` second). Questions ("is 214 clean?") are never orders.
   (2) **Before-audit check** `cloud/src/hotel-auditcheck.js` (rules, no AI): arrivals not in, due out still in, no room, two in a room, leaving and owes, checked out with balance, cash with card last 4, tax exempt no reason, $0 rate no reason, weekly guest on daily price. Shown before Night Audit (Run anyway / Fix), Run → Before-audit check, GET /auditcheck; "Things to check" section in the nightly e-mail (without arrivals/departures/balances).
