@@ -3,6 +3,7 @@
 //   the object named "h:<hotel id>" keeps one hotel's rooms, reservations and folios (hotel-core.js)
 // index.js decides which one a request goes to and says so in the x-hd-kind header (browsers cannot set x-hd-* headers:
 // index.js removes them from every incoming request).
+import { prepare as pushPrepare } from './hotel-push.js';
 import { DurableObject } from 'cloudflare:workers';
 import { HotelCore } from './hotel-core.js';
 import { DirectoryCore } from './hotel-dir.js';
@@ -92,6 +93,7 @@ export class Hotel extends DurableObject {
     let r = this.core.handle({ ...base, me: who.user, hotel: who.hotel, origin: u.origin });
     if (r.cardKick) for (const id of r.cardKick) for (const w of this.ctx.getWebSockets('hid:' + id)) { try { w.close(4001, 'This helper was removed in Hotel Desk'); } catch (e) { /* gone */ } }
     if (r.dnrWrite) r = await dnrFinish(this.core, this.dirCall(u), who.hotel, who.user, r);
+    if (r.task && r.status === 200 && r.task.kind === 'push') { try { await pushPrepare(this.core, this.dirCall(u)); } catch (e) { /* no notifications this time */ } }   // Staff Chat notifications: the shared sending key (hotel-push.js)
     if (r.task && r.status === 200) { try { r.json = { ...r.json, ...(await runAny(this.core, r.task, (a, b) => fetch(a, b), viaLedger(this.env, who.hotel.id))) }; } catch (e) { return out(502, { error: String(e && e.message || e).slice(0, 200) }); } }   // fetching calendars and the like
     if (r.mails && r.status === 200) { const sent = await this.sendMails(u, who.hotel.id, r.mails); if (sent === false) r.json = { ...r.json, mailSent: false }; }
     if (r.mail && r.status === 200) {   // guest e-mails (confirmation, folio) go out through the directory's e-mail account

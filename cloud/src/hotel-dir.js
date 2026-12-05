@@ -191,6 +191,11 @@ export class DirectoryCore {
       if (!req.internal) throw err(404, 'Not found.'); const q = req.query || {}; let h = q.slug ? this.hotelBySlug(String(q.slug)) : this.hotel(q.id); if (!h) throw err(404, 'Not found.'); this.ensureSlug(h);
       return { status: 200, json: { hotel: { id: h.id, name: h.name, slug: h.slug, tz: h.tz, status: h.status } } };
     }
+    if (p === '/internal/pushkey') {   // Staff Chat notifications (hotel-push.js): one sending key for all hotels; the first one offered is kept (only our own hotel objects can ask)
+      if (!req.internal || !POST) throw err(404, 'Not found.'); let k = this.kv('pushkey', null); const cnd = b.candidate || {};
+      if (!k && typeof cnd.pub === 'string' && cnd.pub.length < 200 && cnd.jwk && cnd.jwk.kty === 'EC' && cnd.jwk.crv === 'P-256' && cnd.jwk.d) { k = { pub: cnd.pub, jwk: cnd.jwk }; this.setKv('pushkey', k); }
+      return { status: 200, json: { key: k } };
+    }
     if (p === '/internal/hotels') { if (!req.internal) throw err(404, 'Not found.'); return { status: 200, json: { hotels: this.allHotels().filter(h => h.status === 'active').map(h => ({ id: h.id, name: h.name, tz: h.tz, slug: this.ensureSlug(h).slug })) } }; }
     if (p === '/internal/dnr/list' || p === '/internal/dnr/import' || p === '/internal/dnr/add' || p === '/internal/dnr/remove') {   // the shared Do Not Rent list (only our own hotel objects can ask)
       if (!req.internal) throw err(404, 'Not found.'); const hid = String((p === '/internal/dnr/list' ? (req.query || {}).hotel : b.hotel) || ''); if (!this.hotel(hid)) throw err(404, 'Not found.');

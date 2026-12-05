@@ -93,6 +93,37 @@ await t('delete: your own, or any as a manager; the words and the photo are gone
   await okOp('chatDelete', { id: m2.id }, hk); assert.equal((await st(owner)).chat.todo, 0, 'a deleted to-do is no longer pinned');
 });
 
+await t('notifications when Hotel Desk is closed (Web Push): only known push services, the message is encrypted for each browser and signed, the writer gets none, a gone browser is forgotten', async () => {
+  const PU = await import(path.join(repo, 'cloud/src/hotel-push.js')), b64u = b => Buffer.from(b).toString('base64url'), sent = []; core._chatRl = {};
+  const mkBrowser = async () => { const kp = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']), auth = crypto.getRandomValues(new Uint8Array(16)); return { kp, auth, pub: new Uint8Array(await crypto.subtle.exportKey('raw', kp.publicKey)) }; };
+  const gmB = await mkBrowser(), hkB = await mkBrowser(), subOf = (B, ep) => ({ endpoint: ep, keys: { p256dh: b64u(B.pub), auth: b64u(B.auth) } });
+  const key = (await okOp('chatPushKey', {}, gm)).pushKey; assert.equal(Buffer.from(key, 'base64url').length, 65); assert.equal((await okOp('chatPushKey', {}, desk)).pushKey, key, 'made once'); assert.equal((await okOp('chatPushKey', {}, other)).pushKey, key, 'the same key at every hotel: one browser can hear from all of an owner\'s hotels');
+  assert.equal((await call('POST', '/internal/pushkey', { candidate: { pub: 'x', jwk: { kty: 'EC', crv: 'P-256', d: 'x' } } }, { cookie: owner })).status, 404, 'nobody outside can ask the directory for the key');
+  assert.ok(!BK.TABLES.some(x => /^chat/.test(x)) && !JSON.stringify(core.rows('SELECT k FROM kv')).includes('vapid'), 'the sending key is not in the backups');
+  for (const bad of ['https://evil.example.com/push', 'http://fcm.googleapis.com/x', 'https://user@fcm.googleapis.com/x', 'https://fcm.googleapis.com.evil.com/x', 'https://127.0.0.1/x']) assert.equal((await op('chatPushSub', { sub: subOf(gmB, bad) }, gm)).status, 400, bad);
+  assert.equal((await op('chatPushSub', { sub: { endpoint: 'https://fcm.googleapis.com/fcm/send/abc', keys: { p256dh: 'AAAA', auth: 'AAAA' } } }, gm)).status, 400);
+  site.fetchFn = async (url, o) => { sent.push({ url, o }); return { status: /gone/.test(url) ? 410 : 201 }; };
+  await okOp('chatPost', { text: 'nobody subscribed yet' }, desk); assert.equal(sent.length, 0);
+  await okOp('chatPushSub', { sub: subOf(gmB, 'https://fcm.googleapis.com/fcm/send/gm-browser') }, gm); await okOp('chatPushSub', { sub: subOf(hkB, 'https://updates.push.services.mozilla.com/wpush/v2/gone-browser') }, hk);
+  await okOp('chatPost', { text: 'Master key is in the safe', todo: true }, gm); assert.deepEqual(sent.map(x => x.url), ['https://updates.push.services.mozilla.com/wpush/v2/gone-browser'], 'the writer gets no notification; the others do');
+  assert.equal(core.one('SELECT COUNT(*) n FROM chatsub').n, 1, 'a browser that answered "gone" is forgotten'); sent.length = 0;
+  await okOp('chatPost', { text: 'Pool towels are low' }, desk); assert.equal(sent.length, 1); const { url, o } = sent[0]; assert.equal(url, 'https://fcm.googleapis.com/fcm/send/gm-browser');
+  assert.equal(o.headers['Content-Encoding'], 'aes128gcm'); const m = /^vapid t=([\w-]+)\.([\w-]+)\.([\w-]+), k=([\w-]+)$/.exec(o.headers.Authorization); assert.ok(m); assert.equal(m[4], key);
+  const claims = JSON.parse(Buffer.from(m[2], 'base64url')); assert.equal(claims.aud, 'https://fcm.googleapis.com'); assert.ok(claims.exp > Date.now() / 1000 && claims.exp < Date.now() / 1000 + 86400 * 62);
+  const vk = await crypto.subtle.importKey('raw', Buffer.from(key, 'base64url'), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+  assert.ok(await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, vk, Buffer.from(m[3], 'base64url'), new TextEncoder().encode(m[1] + '.' + m[2])), 'signed with the hotel key');
+  // the browser's side: open the message with its own private key (RFC 8291)
+  const body = new Uint8Array(o.body), salt = body.slice(0, 16), idlen = body[20], asPub = body.slice(21, 21 + idlen), ct = body.slice(21 + idlen), te = new TextEncoder(), cat = (...a) => Uint8Array.from(a.flatMap(x => [...x]));
+  const hk2 = async (salt, ikm, info, len) => new Uint8Array(await crypto.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt, info }, await crypto.subtle.importKey('raw', ikm, 'HKDF', false, ['deriveBits']), len * 8));
+  const secret = new Uint8Array(await crypto.subtle.deriveBits({ name: 'ECDH', public: await crypto.subtle.importKey('raw', asPub, { name: 'ECDH', namedCurve: 'P-256' }, false, []) }, gmB.kp.privateKey, 256));
+  const ikm = await hk2(gmB.auth, secret, cat(te.encode('WebPush: info\0'), gmB.pub, asPub), 32), cek = await hk2(salt, ikm, te.encode('Content-Encoding: aes128gcm\0'), 16), nonce = await hk2(salt, ikm, te.encode('Content-Encoding: nonce\0'), 12);
+  const plain = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: nonce }, await crypto.subtle.importKey('raw', cek, 'AES-GCM', false, ['decrypt']), ct)); assert.equal(plain[plain.length - 1], 2);
+  const msg = JSON.parse(new TextDecoder().decode(plain.slice(0, -1))); assert.equal(msg.title, 'Dee Desk · Chat Inn'); assert.equal(msg.body, 'Pool towels are low'); assert.equal(msg.url, '/hotel/#chat');
+  assert.ok(!Buffer.from(body).toString('latin1').includes('Pool towels'), 'the words are not readable on the way');
+  await okOp('chatPushOff', { endpoint: 'https://fcm.googleapis.com/fcm/send/gm-browser' }, gm); sent.length = 0; await okOp('chatPost', { text: 'after sign out' }, desk); assert.equal(sent.length, 0);
+  assert.ok(PU.okEndpoint('https://web.push.apple.com/abc') && PU.okEndpoint('https://wns2-by3p.notify.windows.com/w/?token=x'));
+});
+
 await t('everything is deleted after 60 days: messages, photos, read marks; the chat is not in the backups', async () => {
   assert.ok(!BK.TABLES.some(x => /^chat/.test(x)), 'chat tables are never backed up');
   const before = core.one('SELECT COUNT(*) n FROM chat').n; assert.ok(before > 40);

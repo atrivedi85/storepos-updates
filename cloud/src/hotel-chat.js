@@ -6,6 +6,7 @@
 //   - Who has read up to where is kept per login (chatread), so the same person sees the same unread count on every device.
 //   - A deleted message leaves "This message was deleted" (its words and its photo are removed at once).
 // Never put card numbers or ID pictures in the chat; the screen says so. Nothing here is sent anywhere outside the hotel's own storage.
+import * as PU from './hotel-push.js';
 const clip = (s, n) => String(s == null ? '' : s).trim().slice(0, n);
 function err(code, msg) { const e = new Error(msg); e.code = code; return e; }
 
@@ -16,8 +17,8 @@ export const TABLES = [
   'CREATE TABLE IF NOT EXISTS chat(id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, upd INTEGER, user TEXT, name TEXT, role TEXT, text TEXT, pic INTEGER, pw INTEGER, ph INTEGER, reply INTEGER, todo INTEGER, done_at INTEGER, done_by TEXT, del INTEGER, react TEXT)',
   'CREATE TABLE IF NOT EXISTS chatfile(id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, mime TEXT, thumb TEXT, data TEXT)',
   'CREATE TABLE IF NOT EXISTS chatread(user TEXT PRIMARY KEY, name TEXT, last INTEGER, at INTEGER)',
-  'CREATE INDEX IF NOT EXISTS chat_upd ON chat(upd)', 'CREATE INDEX IF NOT EXISTS chat_at ON chat(at)'];
-const OPS = ['chatCount', 'chatList', 'chatPost', 'chatSeen', 'chatTodo', 'chatDone', 'chatDelete', 'chatPhoto', 'chatReact'];
+  'CREATE INDEX IF NOT EXISTS chat_upd ON chat(upd)', 'CREATE INDEX IF NOT EXISTS chat_at ON chat(at)', ...PU.TABLES];
+const OPS = ['chatPushKey', 'chatPushSub', 'chatPushOff', 'chatCount', 'chatList', 'chatPost', 'chatSeen', 'chatTodo', 'chatDone', 'chatDelete', 'chatPhoto', 'chatReact'];
 export const isOp = n => OPS.includes(n);
 
 const who = me => String(me.email || me.username || me.name || '').toLowerCase();
@@ -66,6 +67,10 @@ const ok = x => ({ status: 200, json: { ok: true, ...(x || {}) } });
 export function op(core, name, a, me) {
   a = a || {}; const now = clock(core), u = who(me), boss = ['owner', 'manager'].includes(me.role) || !!me.master;
   purge(core, now);
+  // Notifications when Hotel Desk is closed (hotel-push.js): the screen asks for the public key, then says which browser wants them.
+  if (name === 'chatPushKey') return { status: 200, json: { ok: true }, task: { kind: 'push', act: 'key' } };
+  if (name === 'chatPushSub') { if (!PU.saveSub(core, u, a.sub, now)) throw err(400, 'This browser cannot get notifications.'); return ok(); }
+  if (name === 'chatPushOff') { PU.dropSub(core, a.endpoint); return ok(); }
   if (name === 'chatCount') return ok({ counts: counts(core, me) });   // the closed chat asks this every few seconds: two numbers and the newest unread line
   if (name === 'chatList') {
     // since: everything that is new or changed after that time (the open chat asks every few seconds). before: one older page. Neither: the newest page.
@@ -96,7 +101,9 @@ export function op(core, name, a, me) {
     core.sql.exec('INSERT INTO chat(at,upd,user,name,role,text,pic,pw,ph,reply,todo,done_at,done_by,del,react) VALUES(?,?,?,?,?,?,?,?,?,?,?,0,\'\',0,\'\')', now, now, u, nameOf(me), clip(me.role, 12), text, pic, pw, ph, reply, a.todo ? 1 : 0);
     const id = core.one('SELECT MAX(id) n FROM chat').n;
     core.sql.exec('INSERT OR REPLACE INTO chatread(user,name,last,at) VALUES(?,?,?,?)', u, nameOf(me), id, now);   // what I wrote, I have read (and everything above it)
-    return ok({ msg: shape(core, core.one('SELECT * FROM chat WHERE id=?', id), me), push: { from: nameOf(me), text: text ? short(text, 140) : '📷 Photo', todo: !!a.todo, id } });
+    const res = ok({ msg: shape(core, core.one('SELECT * FROM chat WHERE id=?', id), me) });
+    if (PU.hasOthers(core, u, now)) res.task = { kind: 'push', act: 'send', from: nameOf(me), text: text ? short(text, 140) : '📷 Photo', todo: !!a.todo, except: u };   // other people's browsers hear about it (hotel.js runs this)
+    return res;
   }
   if (name === 'chatTodo') { const x = getMsg(core, a.id); core.sql.exec('UPDATE chat SET todo=?, done_at=0, done_by=\'\' WHERE id=?', a.on === false ? 0 : 1, x.id); touch(core, x.id); return ok({ msg: shape(core, getMsg(core, x.id), me), counts: counts(core, me) }); }
   if (name === 'chatDone') {

@@ -96,7 +96,7 @@ function chBanner() {
   // one small offer at a time: the fingerprint lock (inside the phone app), then pop-up notifications (in a browser)
   try {
     if (typeof phApp === 'function' && phApp() && phCall('biometricStatus') === 'ok' && !phLockOn() && !chLs('chLockAsked')) return `<div class="chbanner"><span>🔒 <b>Lock Hotel Desk</b> with your fingerprint or face, so nobody else can open it on this phone.</span><button type="button" data-ch="lockOn">Turn on</button><button type="button" class="q" data-ch="lockNo">Not now</button></div>`;
-    if ('Notification' in window && Notification.permission === 'default' && !(typeof phApp === 'function' && phApp()) && !chLs('chNotifAsked')) return `<div class="chbanner"><span>🔔 <b>Get a pop-up</b> when someone writes in the chat.</span><button type="button" data-ch="notifOn">Turn on</button><button type="button" class="q" data-ch="notifNo">Not now</button></div>`;
+    if ('Notification' in window && Notification.permission === 'default' && !(typeof phApp === 'function' && phApp()) && !chLs('chNotifAsked')) return `<div class="chbanner"><span>🔔 <b>Get notified</b> when someone writes, even when Hotel Desk is closed.</span><button type="button" data-ch="notifOn">Turn on</button><button type="button" class="q" data-ch="notifNo">Not now</button></div>`;
   } catch (e) { /* no offer */ }
   return '';
 }
@@ -169,6 +169,8 @@ async function chPoll() {
 // While the chat is closed: ask for the two numbers every 15 seconds; a new message makes the sound, the badge and (if allowed) a pop-up.
 async function chWatch() {
   if (!S || !S.me || CH.open || typeof M !== 'undefined' && M) return;
+  if (CH.pushFor !== S.me.name + '|' + S.config.name) { CH.pushFor = S.me.name + '|' + S.config.name; CH.pushOn = false; chPushOn().catch(() => {}); }   // once per login and hotel: this browser's notifications belong to who is signed in now
+  if (location.hash === '#chat') { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* stays */ } return run(chOpen); }   // opened from a notification
   try {
     const d = await api('/op', { op: 'chatCount', a: {} }), c = d.counts, was = CH.lastCount; CH.lastCount = c.unread; S.chat = c; chPaintBtn();
     if (c.unread > was && was >= 0 && c.last && c.last.id !== CH.lastNotified) { CH.lastNotified = c.last.id; chBeep(); chNotify({ name: c.last.name, text: c.last.text, pic: !c.last.text }); chToast(c.last); }
@@ -182,11 +184,31 @@ function chToast(x) {
 }
 function chNotify(m) {
   try {
+    if (CH.pushOn) return;   // this browser gets real notifications from the server (chPushOn): not twice
     if (!m || !('Notification' in window) || Notification.permission !== 'granted') return;
     const n = new Notification(m.name + ' · ' + S.config.name, { body: m.text || '📷 Photo', icon: 'icon.png', tag: 'hotel-desk-chat', renotify: true });
     n.onclick = () => { window.focus(); n.close(); run(chOpen); };
   } catch (e) { /* pop-ups are a convenience */ }
 }
+
+// Real notifications, also when Hotel Desk is closed (Chrome, Edge, Firefox; Chrome on an Android phone). The Android app cannot do this.
+const chPushCan = () => { try { return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window && !(typeof phApp === 'function' && phApp()); } catch (e) { return false; } };
+const chB64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const chUnB64 = s => { s = s.replace(/-/g, '+').replace(/_/g, '/'); return Uint8Array.from(atob(s + '='.repeat((4 - s.length % 4) % 4)), c => c.charCodeAt(0)); };
+async function chPushOn() {
+  if (!chPushCan() || Notification.permission !== 'granted' || !S || !S.me) return false;
+  const reg = await navigator.serviceWorker.register('sw.js'); await navigator.serviceWorker.ready;
+  const d = await api('/op', { op: 'chatPushKey', a: {} }); if (!d.pushKey) return false;
+  let sub = await reg.pushManager.getSubscription();
+  if (sub && sub.options && sub.options.applicationServerKey && chB64(sub.options.applicationServerKey) !== d.pushKey) { await sub.unsubscribe(); sub = null; }
+  if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: chUnB64(d.pushKey) });
+  await api('/op', { op: 'chatPushSub', a: { sub: sub.toJSON() } }); CH.pushOn = true; return true;
+}
+// Signing out on this computer: its notifications stop (the next person who signs in here gets their own).
+async function chPushOff() {
+  try { if (!chPushCan()) return; const reg = await navigator.serviceWorker.getRegistration(); const sub = reg && await reg.pushManager.getSubscription(); CH.pushOn = false; if (sub) await api('/op', { op: 'chatPushOff', a: { endpoint: sub.endpoint } }); } catch (e) { /* signed out anyway */ }
+}
+try { if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.hdChat === 'open' && S && S.me && !CH.open) run(chOpen); }); } catch (e) { /* no notifications in this browser */ }
 
 /* ---------- sending ---------- */
 async function chSend() {
@@ -276,7 +298,7 @@ document.addEventListener('click', e => {
   if (a === 'replyX') { CH.reply = null; return chPaintFoot(); }
   if (a === 'lockOn') { chLs('chLockAsked', '1'); if (typeof phLockToggle === 'function') phLockToggle(); $('#chBanner').innerHTML = chBanner(); return; }
   if (a === 'lockNo') { chLs('chLockAsked', '1'); $('#chBanner').innerHTML = chBanner(); return; }
-  if (a === 'notifOn') { chLs('chNotifAsked', '1'); try { Notification.requestPermission().then(p => { if (p === 'granted') toast('Pop-ups are on for this browser.'); $('#chBanner').innerHTML = chBanner(); }); } catch (er) { /* old browser */ } return; }
+  if (a === 'notifOn') { chLs('chNotifAsked', '1'); try { Notification.requestPermission().then(p => { if (p === 'granted') { toast('Notifications are on for this browser.'); chPushOn().catch(() => {}); } const bn = $('#chBanner'); if (bn) bn.innerHTML = chBanner(); }); } catch (er) { /* old browser */ } return; }
   if (a === 'notifNo') { chLs('chNotifAsked', '1'); $('#chBanner').innerHTML = chBanner(); return; }
   // the rest come from the message menu (or the buttons on a bubble)
   if (a === 'react') { $('#chOver').innerHTML = ''; return run(() => chAct('chatReact', { id, emoji: el.dataset.e })); }

@@ -1935,7 +1935,7 @@ document.addEventListener('click', async e => {
   if (a === 'condMenu') { const was = el.getAttribute('aria-expanded') === 'true'; e.stopPropagation(); return was ? condMenuClose() : condMenuOpen(el); }
   if (a === 'cond') return run(async () => { e.stopPropagation(); condMenuClose(); await op('roomCond', { rooms: [el.dataset.room], cond: el.dataset.cond }); await refresh(); });
   if (a === 'switchHotel') return run(async () => { await api('/auth/switch', { hotel: el.dataset.h }); S = null; view.setup = ''; await refresh(); });
-  if (a === 'logout') return run(async () => { try { await api('/op', { op: 'signedOut', a: {} }); } catch (e) { /* signing out still works */ } await api('/auth/logout', {}); if (typeof phClearSession === 'function') phClearSession(); S = null; M = null; showLogin(); });
+  if (a === 'logout') return run(async () => { if (typeof chPushOff === 'function') { chClose(); await chPushOff(); CH.pushFor = ''; CH.lastCount = -1; CH.greeted = false; } try { await api('/op', { op: 'signedOut', a: {} }); } catch (e) { /* signing out still works */ } await api('/auth/logout', {}); if (typeof phClearSession === 'function') phClearSession(); S = null; M = null; showLogin(); });
   if (a === 'forgot') return showLogin('', 'forgot');
   if (a === 'loginBack') return showLogin('', 'signin');
   if (a === 'myPw') return pwBox();
