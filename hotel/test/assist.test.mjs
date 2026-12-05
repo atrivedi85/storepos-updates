@@ -124,6 +124,21 @@ await t('only this hotel: another hotel\'s logins and data never mix; every ques
   assert.equal(core().rows("SELECT COUNT(*) n FROM res WHERE name LIKE 'Seed%'")[0].n, 1, 'asking changes nothing');
 });
 
+await t('"how do I ..." gets written steps without the AI (even when it is off); a check-in order gets the AI Check-in button; manager-only topics stay hidden; the AI can pick how_to', async () => {
+  core()._rl = {}; const before = asked.length, offAi = site.ai; site.ai = undefined;
+  let j = (await ask('how do I give a refund to balance a guest ledger to zero', { cookie: desk })).json; assert.equal(j.tool, 'how_to', JSON.stringify(j)); assert.equal(j.help.id, 'refund'); assert.ok(j.help.steps.some(x => /Guest Refund/.test(x))); assert.ok(j.qid);
+  j = (await ask('how do I refund a guests balance', { cookie: desk })).json; assert.equal(j.help.id, 'refund');
+  j = (await ask('where do I close my shift?', { cookie: desk })).json; assert.equal(j.help.id, 'shift');
+  j = (await ask('check them in for the NK 2 nights', { cookie: desk })).json; assert.equal(j.help.id, 'aicheckin'); assert.equal(j.help.aiText, 'check them in for the NK 2 nights'); assert.match(j.help.note, /cannot check guests in from this chat/);
+  j = (await ask('how do I move a guest to another room', { cookie: desk })).json; assert.equal(j.help.id, 'changestay');
+  j = (await ask('how do I add an employee login', { cookie: desk })).json; assert.notEqual(j.help && j.help.id, 'logins', 'desk does not get manager steps');
+  j = (await ask('how do I add an employee login', { cookie: gm })).json; assert.equal(j.help.id, 'logins');
+  site.ai = offAi; assert.equal(asked.length, before, 'the AI PC was not asked');
+  say = tool('how_to', { topic: 'nightaudit' }); j = (await ask('the end of day thing, what are the steps for that', { cookie: night })).json; assert.equal(j.help.id, 'nightaudit');
+  say = tool('how_to', { topic: 'nightaudit' }); j = (await ask('the end of day thing, what are the steps for that', { cookie: desk })).json; assert.equal(j.problem, true, 'desk cannot get the night audit steps');
+  assert.match(asked[asked.length - 1].body.context, /HELP:\nrefund = /);
+  say = tool('find_stays', { room: '155' }); j = (await ask('who checked out of room 155', { cookie: desk })).json; assert.equal(j.tool, 'find_stays', 'a question about data is not taken for a how-to');
+});
 await t('rate limit: 20 questions a minute for one person', async () => {
   say = tool('balances', {}); let last = 200; for (let i = 0; i < 25 && last === 200; i++) last = (await ask('balances please ' + i, { cookie: gm })).status; assert.equal(last, 429);
 });

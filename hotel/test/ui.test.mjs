@@ -781,6 +781,13 @@ await step('Ask Hotel Desk (stand-in AI): the round button, examples, arrivals l
   await p.fill('#asQ', 'tell me a joke'); await p.click('#asGo'); await p.waitForSelector('.assum.asbad:has-text("could not match")');
   await p.fill('#asQ', 'Show the hotel numbers for today'); await p.click('#asGo'); await p.waitForSelector('.asdoc table:has-text("Rooms sold")');
   await p.fill('#asQ', 'Who arrives today?'); await p.click('#asGo'); await p.waitForSelector('.asstay'); const first = await p.textContent('.asstay:last-of-type');
+  await p.fill('#asQ', 'how do I give a refund?'); await p.click('#asGo'); await p.waitForSelector('ol.ashelp li:has-text("Guest Refund")');
+  await p.fill('#asQ', 'check them in for the NK 2 nights'); await p.click('#asGo'); await p.waitForSelector('[data-as=aigo]'); await p.click('[data-as=aigo] >> nth=-1'); await p.waitForSelector('#aiBox #aiText');
+  if ((await p.inputValue('#aiText')) !== 'check them in for the NK 2 nights') throw new Error('AI Check-in should open with the words');
+  // the ID scanner in AI Check-in: one long line with no breaks (made-up person)
+  await p.click('#aiBox [data-aa=scan]'); await p.waitForSelector('#aiScanTxt'); await p.fill('#aiScanTxt', '@ANSI 636037090102DL00410279ZI03200024DLDAQX1234567DCSTESTERDDEUDACTESSDDFUDBA01152031DBB02031990DAG12 MAIN STDAIEVANSVILLEDAJINDAK477130000DCGUSA');
+  await p.waitForSelector('#aiScanOk:has-text("Tess Tester")'); await p.click('#aiGo'); await p.waitForSelector('#ai_last'); if ((await p.inputValue('#ai_last')) !== 'Tester' || (await p.inputValue('#ai_guestId')) !== 'X1234567' || (await p.inputValue('#ai_expires')) !== '2031-01-15' || (await p.inputValue('#ai_type')) !== 'NK') throw new Error('scan + words did not fill the card');
+  await p.click('#aiBox [data-aa=close]'); await p.click('#asFab');
   await p.fill('#asQ', 'run the manager flash report'); await p.click('#asGo'); await p.waitForSelector('.asdoc table'); await p.waitForSelector('[data-as=rep]');
   if (SHOT) { await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(300); await p.screenshot({ path: SHOT }); await p.setViewportSize({ width: 1400, height: 900 }); }
   await p.click('.asstay >> nth=0'); await p.waitForSelector('[data-act=checkIn], [data-act=checkOut], [data-act=closeModal]'); if (await p.locator('#asBox').count()) throw new Error('the box should close when a stay opens'); await p.click('[data-act=closeModal]');

@@ -106,9 +106,12 @@ const WORDNUM = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 
 const numOf = s => { s = String(s || '').toLowerCase(); return /^\d+$/.test(s) ? +s : WORDNUM[s] || 0; };
 const norm = s => ' ' + String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim() + ' ';
 // What the sentence says, by plain rules (no AI). Used when the AI's answer is missing or does not fit the hotel's room types.
+// Room types that have at least one room (owner, Dec 4: One life has an empty old type "K · King" with the same name as "NK · King", so "check them in
+// for the NK" ended on "No King room is free"). Types with no rooms are never offered, matched or sent to the AI. If no type has rooms, all are used.
+export function liveTypes(c) { const has = new Set((c.rooms || []).map(r => r.type)), l = (c.types || []).filter(t => has.has(t.code)); return l.length ? l : (c.types || []); }
 export function localIntent(text, c) {
   const t = norm(text), out = { type: '', nights: 0, adults: 0, children: 0 };
-  let best = 0; for (const ty of c.types) for (const w of [ty.name, ty.code]) { const k = norm(w); if (k.trim().length >= 2 && t.includes(k) && k.length > best) { best = k.length; out.type = ty.code; } }
+  let best = 0; for (const ty of liveTypes(c)) for (const w of [ty.name, ty.code]) { const k = norm(w); if (k.trim().length >= 2 && t.includes(k) && k.length > best) { best = k.length; out.type = ty.code; } }
   const NUM = '(\\d+|a|an|one|two|three|four|five|six|seven|eight|nine|ten)';
   let m = new RegExp(NUM + ' (?:night|nights|nt|nts)\\b').exec(t); if (m) out.nights = numOf(m[1]);
   else if ((m = new RegExp(NUM + ' (?:week|weeks|wk|wks)\\b').exec(t))) out.nights = numOf(m[1]) * 7;
@@ -118,11 +121,12 @@ export function localIntent(text, c) {
   return out;
 }
 const intOr = (v, lo, hi) => { const n = Math.round(Number(v)); return Number.isFinite(n) && n >= lo && n <= hi ? n : 0; };
-const typeOf = (c, s) => { s = String(s == null ? '' : s).trim().toLowerCase(); if (!s) return ''; return (c.types.find(t => t.code.toLowerCase() === s) || c.types.find(t => t.name.toLowerCase() === s) || {}).code || ''; };
+const typeOf = (c, s) => { s = String(s == null ? '' : s).trim().toLowerCase(); if (!s) return ''; const L = liveTypes(c); return (L.find(t => t.code.toLowerCase() === s) || L.find(t => t.name.toLowerCase() === s) || {}).code || ''; };
 // The AI's answer, checked strictly: only a room type this hotel has, whole numbers in sensible limits. Anything else is ignored (and the card asks).
 export function checkIntent(raw, c, text) {
   raw = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}; const loc = localIntent(text, c), assumed = [];
-  const said = clip(raw.roomType, 40); let type = typeOf(c, said) || loc.type;
+  // a room type code the clerk typed or said word for word ("NK") wins over the AI's guess
+  const said = clip(raw.roomType, 40), exact = liveTypes(c).find(ty => new RegExp('(^|[^a-z0-9])' + ty.code.toLowerCase().replace(/[^a-z0-9]/g, '') + '($|[^a-z0-9])').test(String(text || '').toLowerCase())); let type = (exact && exact.code) || typeOf(c, said) || loc.type;
   let nights = intOr(raw.nights, 1, 365); if (!nights && isDate(raw.departure) && raw.departure > c.bdate) nights = intOr(nightsBetween(c.bdate, raw.departure), 1, 365);
   if (!nights) nights = intOr(loc.nights, 1, 365); if (!nights) { nights = 1; assumed.push('nights'); }
   let adults = intOr(raw.adults, 1, 20) || intOr(loc.adults, 1, 20); if (!adults) { adults = 1; assumed.push('adults'); }
@@ -168,13 +172,13 @@ export async function run(core, task, aiFn) {
   }
   let raw = null;
   if (task.text) {
-    const list = c.types.map(t => t.code + ' | ' + t.name + ' | sleeps ' + (typeInfoOf(c, t.code).maxOcc || '?')).join('\n');
+    const list = liveTypes(c).map(t => t.code + ' | ' + t.name + ' | sleeps ' + (typeInfoOf(c, t.code).maxOcc || '?')).join('\n');
     try {
       const a = await aiFn('text', { question: 'A hotel front desk clerk typed or said this about a guest who is checking in now: "' + String(task.text).replace(/"/g, "'") + '"\nReply with ONLY one JSON object and no other words, like {"roomType":"NK","nights":7,"adults":2,"children":0}. roomType must be a code from ROOM TYPES: match what the clerk said to a code or a name (for example "king suite" is the type whose name says king suite). nights: a whole number ("a week" is 7, "2 weeks" is 14, "a month" is 30); use null if not said. adults: use 1 if not said. children: use 0 if not said. If you cannot tell the room type, use "". Never invent a room type.', context: 'TODAY: ' + c.bdate + '\nROOM TYPES (code | name | sleeps):\n' + list });
       raw = parseJson(a && a.answer);
     } catch (e) { if (e && (e.off || e.update)) return failure(e); /* any other AI trouble: the plain reading of the sentence below still works */ }
   }
-  const it = checkIntent(raw, c, task.text || ''); out.types = c.types.map(t => ({ code: t.code, name: t.name }));
+  const it = checkIntent(raw, c, task.text || ''); out.types = liveTypes(c).map(t => ({ code: t.code, name: t.name }));
   out.intent = { type: it.type, nights: it.nights, adults: it.adults, children: it.children, assumed: it.assumed, text: clip(task.text, 300) };
   if (task.text && it.assumed.includes('nights')) out.notes.push('The number of nights was not clear. I used 1 night; change it if needed.');
   if (!it.type) { out.needType = true; out.notes.push(task.text ? 'I could not match ' + (it.said ? '"' + it.said + '"' : 'what you said') + ' to one of this hotel\'s room types. Pick the room type.' : 'Pick the room type.'); out.plan = null; }

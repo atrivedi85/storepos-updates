@@ -6,7 +6,7 @@ const ASK = { items: [], busy: false };
 const asOn = () => !!S && !!S.me && S.me.role !== 'hk' && S.me.role !== 'hks';
 const asBox = () => $('#asBox');
 const asClose = () => { const b = asBox(); if (b) b.remove(); };
-const ASK_EXAMPLES = ['Who was in room 155 in December?', 'Who checked out yesterday?', 'How many rooms did we sell last week, and the revenue?', 'Guests with a balance', 'Customers who stayed from Dec 1 to Dec 15', 'Run the night audit report for Dec 1', 'Which rooms are dirty?', 'Revenue by room type last week'];
+const ASK_EXAMPLES = ['How do I give a refund?', 'How do I close my shift?', 'Who was in room 155 in December?', 'Who checked out yesterday?', 'How many rooms did we sell last week, and the revenue?', 'Guests with a balance', 'Customers who stayed from Dec 1 to Dec 15', 'Run the night audit report for Dec 1', 'Which rooms are dirty?', 'Revenue by room type last week'];
 
 // the round button: shown on every screen after sign-in, hidden for housekeeping and on the login page
 function asSync() {
@@ -35,6 +35,10 @@ function asItem(it) {
   const j = it.a || {}; if (j.ok === false) return q + `<div class="asa asbad">${esc(j.error || 'That did not work.')}</div>`;
   let h = `<div class="asa">`; if (j.asked) h += `<div class="hint">${esc(j.asked)}</div>`; h += `<div class="assum${j.problem || j.understood === false ? ' asbad' : ''}">${esc(j.summary || '')}</div>`;
   if (j.stays && j.stays.length) h += `<div class="aslist">${j.stays.map(s => `<button type="button" class="asstay" data-as="res" data-id="${s.id}"><b>${esc(s.name)}</b> <span class="badge ${asStatus(s.status)}">${esc(s.status)}</span><br><span>${s.room ? 'Room ' + esc(s.room) + ' · ' : ''}${esc(dshort(s.arrive))} to ${esc(dshort(s.depart))} (${s.nights} ${s.nights === 1 ? 'night' : 'nights'})${s.company ? ' · ' + esc(s.company) : ''}${s.balance ? ' · owes ' + money(s.balance) : ''} · #${esc(s.conf)}${s.note ? ' · ' + esc(s.note) : ''}</span></button>`).join('')}</div>` + (j.total > j.stays.length ? `<div class="hint">Showing ${j.stays.length} of ${j.total}.</div>` : '');
+  // "How do I ...?" (hotel-help.js): numbered steps, a tip, and a button that opens that screen
+  if (j.help) { const hp = j.help, GO = { arrivals: 'Open Arrivals', departures: 'Open Departures', walkin: 'Open Walk-In', newres: 'Open Create Reservation', reports: 'Open Reports', hk: 'Open Housekeeping', tape: 'Open the Tape Chart', ai: 'Open AI Check-in' };
+    h += (hp.note ? `<div class="ainote">${esc(hp.note)}</div>` : '') + `<ol class="ashelp">${hp.steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol>` + (hp.tip ? `<div class="hint">💡 ${esc(hp.tip)}</div>` : '')
+      + (hp.aiText ? `<button type="button" class="btn sm blue" data-as="aigo" data-t="${esc(hp.aiText)}">📷 Open AI Check-in with "${esc(hp.aiText.slice(0, 40))}"</button> ` : '') + (hp.go && GO[hp.go] && !hp.aiText ? `<button type="button" class="btn sm" data-as="go" data-go="${esc(hp.go)}">${GO[hp.go]}</button>` : ''); }
   if (j.doc && j.doc.blocks) h += `<div class="wrap asdoc">${docHtml(j.doc)}</div>` + (j.report ? `<button type="button" class="btn sm" data-as="rep" data-rep="${esc(j.report)}" data-from="${esc(j.from || '')}" data-to="${esc(j.to || '')}">Open this report in Reports</button>` : '');
   return q + h + asRate(it) + '</div>';
 }
@@ -65,5 +69,7 @@ document.addEventListener('click', e => {
   if (a === 'rate') return run(() => asRateSend(+el.dataset.i, +el.dataset.v));
   if (a === 'ask-want') { const it = ASK.items[+el.dataset.i]; if (it) { it.askWant = true; asDraw(); const w = $('#asWant'); if (w) w.focus(); } return; }
   if (a === 'res') { asClose(); return run(() => openRes(el.dataset.id)); }
+  if (a === 'aigo') { asClose(); if (typeof aiOpen !== 'function') return; aiOpen(); const t = $('#aiText'); if (t) { t.value = el.dataset.t || ''; AIX.text = t.value; } return; }
+  if (a === 'go') { asClose(); const g = el.dataset.go; if (g === 'ai') return typeof aiOpen === 'function' && aiOpen(); if (g === 'walkin') return typeof openNew === 'function' && openNew('walkin'); if (g === 'newres') return typeof openNew === 'function' && openNew('new'); const nav = document.querySelector(`header [data-nav="${g}"]`); if (nav) return nav.click(); view.name = g; return render(); }
   if (a === 'rep') { asClose(); view.name = 'reports'; view.rep = el.dataset.rep; view.repLabel = ''; view.repStage = 'result'; view.opt = {}; repDefaults(); if (el.dataset.from) { view.from = el.dataset.from; view.to = el.dataset.to || el.dataset.from; } return render(); }
 });

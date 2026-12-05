@@ -124,16 +124,37 @@ setInterval(() => { if (WC.stream && !$('#wcBox')) wcStop(); }, 1000);   // neve
 
 /* ---------- step 1: photo + sentence ---------- */
 function aiOpen() {
-  if (!aiOn()) return; aiClose(); Object.assign(AIX, { img: '', text: '', read: null, f: null, plan: null, busy: false });
+  if (!aiOn()) return; aiClose(); Object.assign(AIX, { img: '', text: '', read: null, f: null, plan: null, busy: false, scan: null });
   $('#modal').insertAdjacentHTML('beforeend', `<div class="mback" id="aiBox"><div class="mbox aibox"><div class="mtitle thin">AI Check-in</div><div class="xbody" id="aiBody">${aiStep1()}</div></div></div>`);
 }
 const aiStep1 = (msg, offline) => `<p class="hint">Take a photo of the guest's ID and say what the guest wants. The AI reads it and fills in a card for you to check. <b>Nothing is saved until you press a button.</b></p>
   <div class="aipick">${wcBtn('ai', 'blue aishot')}<label class="btn blue aishot" ${wcOk() ? 'hidden' : ''}>📷 Take a photo of the ID<input id="aiFile" type="file" accept="image/*" capture="environment" hidden></label><label class="aigal">or choose a picture<input id="aiFile2" type="file" accept="image/*" hidden></label></div>
+  <div class="aipick"><button type="button" class="btn aiscanbtn" data-aa="scan">🪪 Scan the barcode on the back of the ID</button></div>
+  <div id="aiScanOk">${aiScanLine()}</div>
   <div id="aiPrev">${AIX.img ? `<img class="aithumb" src="${AIX.img}" alt="The ID photo you took">` : ''}</div>
   <label class="aitxt">What does the guest want?<textarea id="aiText" rows="2" maxlength="300" placeholder="For example: King for a week, or king suite 2 weeks 2 adults, or NQQ 3 nights">${esc(AIX.text)}</textarea></label>
   <p class="hint">On a phone, tap the microphone on the keyboard to say it instead of typing.</p>
   <div class="err" id="aiErr" role="alert">${esc(msg || '')}</div>
   <div class="mfoot">${offline ? '<button type="button" class="btn blue" data-aa="usual">Check in the usual way</button>' : ''}<button type="button" class="btn" data-aa="close">Cancel</button><button type="button" class="btn green" data-aa="read" id="aiGo">Read and prepare</button></div>`;
+// The ID scanner (owner, Dec 4): the barcode on the back of a US or Canadian ID holds the exact name, address, license number and dates, so it is
+// better than reading the photo. A scanner gun types it into a box here; on the Android app the phone's camera reads it. Parsing: parseLicense in app.js.
+// A photo is still useful (it is kept as the ID on file); the barcode only fills the guest boxes.
+const aiScanLine = () => AIX.scan ? `<div class="ainote aiscanok">✔ ID scanned: <b>${esc([AIX.scan.first, AIX.scan.last].filter(Boolean).join(' '))}</b>. The guest boxes will be filled from the barcode. <a href="#" data-aa="scanClear">Remove</a></div>` : '';
+function aiScanGot(g) { AIX.scan = g; const t = $('#aiScanX'); if (t) t.remove(); const o = $('#aiScanOk'); if (o) o.innerHTML = aiScanLine(); const e = $('#aiErr'); if (e) e.textContent = ''; }
+function aiScanOpen() {
+  if (typeof phApp === 'function' && phApp() && typeof appBridge().scanId !== 'undefined') { PH.scanMode = 'ai'; phCall('scanId'); return; }
+  if ($('#aiScanX')) return;
+  $('#modal').insertAdjacentHTML('beforeend', `<div class="scanov" id="aiScanX"><div class="scanbox"><div class="scantxt">SCAN THE BARCODE ON THE BACK OF THE ID…</div><div class="scanbar"><i></i></div><div class="err scanerr" id="aiScanErr"></div>
+    <textarea id="aiScanTxt" class="scancap" rows="5" autocomplete="off" spellcheck="false" aria-label="Scanned ID text"></textarea>
+    <div class="scanlinks"><a href="#" data-aa="scanX">Cancel</a><a href="#" data-aa="scanUse">Use what is in the box</a></div></div></div>`);
+  $('#aiScanTxt').focus();
+}
+function aiScanTry(final) {
+  const t = $('#aiScanTxt'); if (!t || !t.value.trim()) return; const g = parseLicense(t.value);
+  if (g.last) return aiScanGot(g);
+  if (final) { $('#aiScanErr').textContent = 'That did not read as an ID barcode. Scan the large barcode on the back of the card.'; t.value = ''; t.focus(); }
+}
+document.addEventListener('input', e => { if (e.target && e.target.id === 'aiScanTxt') { clearTimeout(AIX.scanT); AIX.scanT = setTimeout(() => aiScanTry(true), 500); } });
 async function aiPick(file) {
   if (!file) return; const err = $('#aiErr'); err.textContent = '';
   try { AIX.img = await aiShrink(file); $('#aiPrev').innerHTML = `<img class="aithumb" src="${AIX.img}" alt="The ID photo you took">`; }
@@ -141,11 +162,13 @@ async function aiPick(file) {
 }
 async function aiRead() {
   if (AIX.busy) return; AIX.text = ($('#aiText') || {}).value || ''; const err = $('#aiErr');
-  if (!AIX.img && !AIX.text.trim()) { err.textContent = 'Take a photo of the ID, or type what the guest wants.'; return; }
+  if (!AIX.img && !AIX.text.trim() && !AIX.scan) { err.textContent = 'Take a photo of the ID, scan its barcode, or type what the guest wants.'; return; }
   AIX.busy = true; const go = $('#aiGo'); go.disabled = true; go.textContent = 'Reading… (up to a minute)'; err.textContent = '';
   try {
-    const j = await api('/ai/read', { image: AIX.img || undefined, text: AIX.text.trim() });
+    // with a scanned barcode the photo is not sent to be read (the barcode is exact); only the sentence goes to the AI, if there is one
+    const sc = AIX.scan, j = sc && !AIX.text.trim() ? { ok: true, idRead: false, guest: {}, notes: ['Pick the room type.'], needType: true, plan: null, bdate: B(), types: null } : await api('/ai/read', { image: sc ? undefined : AIX.img || undefined, text: AIX.text.trim() });
     if (!j.ok) { AIX.busy = false; $('#aiBody').innerHTML = aiStep1(j.error, !!j.offline); return; }
+    if (sc) { j.guest = { last: sc.last, first: sc.first, addr1: sc.addr1, city: sc.city, state: sc.state, zip: sc.zip, country: sc.state ? 'United States' : '', guestId: sc.guestId, dob: sc.dob }; j.expires = sc.expires || ''; j.idType = sc.idType || ''; j.issuer = sc.state || ''; j.scanned = true; j.idRead = false; j.check = []; j.hints = []; }
     AIX.read = j; const g = j.guest || {};
     AIX.f = { last: g.last || '', first: g.first || '', addr1: g.addr1 || '', city: g.city || '', state: g.state || '', zip: g.zip || '', country: g.country || '', guestId: g.guestId || '', dob: g.dob || '', expires: j.expires || '', phone: '', email: '',
       type: j.plan ? j.plan.type : '', room: j.plan ? j.plan.room : '', nights: j.plan ? j.plan.nights : (j.intent && j.intent.nights) || 1, adults: j.plan ? j.plan.adults : (j.intent && j.intent.adults) || 1, children: j.plan ? j.plan.children : (j.intent && j.intent.children) || 0, rate: '' };
@@ -165,9 +188,9 @@ function aiCorr() {
   return { issuer: AIX.read.issuer || '', idType: AIX.read.idType || '', filled, wrong };
 }
 function aiCard() {
-  const j = AIX.read, f = AIX.f, types = j.types || S.config.types.map(t => ({ code: t.code, name: t.name })), read = j.idRead;
+  const j = AIX.read, f = AIX.f, types = j.types || (S.config.types.filter(t => S.config.rooms.some(r => r.type === t.code)).length ? S.config.types.filter(t => S.config.rooms.some(r => r.type === t.code)) : S.config.types).map(t => ({ code: t.code, name: t.name })), read = j.idRead;
   return `${(j.notes || []).map(x => `<div class="ainote">${esc(x)}</div>`).join('')}
-  ${read ? '<div class="aiban">Read by AI — please check each box against the ID.</div>' : ''}
+  ${read ? '<div class="aiban">Read by AI — please check each box against the ID.</div>' : j.scanned ? '<div class="aiban aiscanned">Filled from the ID barcode. Check that it is the guest\'s own ID.</div>' : ''}
   ${AIX.img ? `<img class="aithumb" src="${AIX.img}" alt="The ID photo">` : ''}
   <div class="sec">Guest${read ? ' <span class="badge a">read by AI</span>' : ''}</div><div class="grid">${aiField('last', 'Last name *', 'c6', 'maxlength="60"')}${aiField('first', 'First name', 'c6', 'maxlength="60"')}${aiField('addr1', 'Address', 'c8', 'maxlength="100"')}
     ${aiField('city', 'City', 'c6', 'maxlength="60"')}${aiField('state', 'State', 'c3', 'maxlength="30"')}${aiField('zip', 'Postal code', 'c3', 'maxlength="15"')}${aiField('guestId', 'ID / license number', 'c6', 'maxlength="40"')}${aiField('phone', 'Phone', 'c6', 'maxlength="30" inputmode="tel"')}
@@ -318,6 +341,10 @@ document.addEventListener('click', e => {
   if (a === 'wcCancel') return wcClose();
   if (a === 'usual') { aiClose(); return openNew('walkin'); }
   if (a === 'read') return run(aiRead);
+  if (a === 'scan') return aiScanOpen();
+  if (a === 'scanX') { const b = $('#aiScanX'); if (b) b.remove(); return; }
+  if (a === 'scanUse') return aiScanTry(true);
+  if (a === 'scanClear') { AIX.scan = null; const o = $('#aiScanOk'); if (o) o.innerHTML = ''; return; }
   if (a === 'commit') return run(() => aiCommit(el.dataset.mode));
   if (a === 'idView') return run(() => aiIdView(el.dataset.id, el.dataset.name));
   if (a === 'idPrint') return run(() => aiIdPrint(el.dataset.id));

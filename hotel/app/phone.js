@@ -43,6 +43,7 @@ window.hotelAndroidScan = (text, err) => {
   if (!S) return;
   const g = parseLicense(text);
   if (!g.last) return toast('That did not read as an ID barcode. Scan the large barcode on the back of the card.', true);
+  if (mode === 'ai') { if (typeof aiScanGot === 'function') aiScanGot(g); return; }
   if (mode === 'walk') openNew('walkin');
   else if (!ED) return;
   scanFill(g);

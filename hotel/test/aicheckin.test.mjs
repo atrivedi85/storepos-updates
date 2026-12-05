@@ -72,6 +72,15 @@ await t('the same sentence for 6 nights: normal price, no weekly flag; a typed r
   const w = (await plan({ type: 'NK', nights: 2, adults: 5 })).json.plan; assert.equal(w.warnings.length, 0, 'no limit set for this type, so no warning');
 });
 
+await t('room types with no rooms are never picked (One life: old empty "K · King" next to "NK · King"); a code the clerk typed wins over the AI', async () => {
+  const c = { bdate: '2026-12-04', types: [{ code: 'K', name: 'King' }, { code: 'QQ', name: 'Two Queens' }, { code: 'NK', name: 'King' }, { code: 'NDD', name: 'Two Doubles' }, { code: 'NKS', name: 'King Suite' }], rooms: [{ no: '101', type: 'NK' }, { no: '102', type: 'NDD' }, { no: '103', type: 'NKS' }] };
+  assert.deepEqual(AI.liveTypes(c).map(t => t.code), ['NK', 'NDD', 'NKS']);
+  assert.equal(AI.checkIntent({ roomType: 'King', nights: 2 }, c, 'check them in for the NK').type, 'NK');
+  assert.equal(AI.checkIntent({ roomType: 'K', nights: 2 }, c, 'check them in for the NK').type, 'NK', 'the typed code beats the AI');
+  assert.equal(AI.checkIntent({ roomType: 'King', nights: 2 }, c, 'a king for two nights').type, 'NK', 'the name finds the type that has rooms');
+  assert.equal(AI.checkIntent({ roomType: 'NK' }, c, 'NKS for a week').type, 'NKS', 'NKS is not read as NK');
+  assert.equal(AI.checkIntent({}, c, 'two queens 3 nights').type, '', 'an empty type is not offered');
+});
 await t('an unknown room type is not guessed: the card asks; plain-rule reading of the sentence works when the AI answers badly', async () => {
   const keep = script.text;
   script.text = () => ({ answer: JSON.stringify({ roomType: 'PRESIDENTIAL', nights: 3, adults: 1, children: 0 }) }); let j = (await read({ text: 'presidential 3 nights' })).json; assert.equal(j.ok, true); assert.equal(j.needType, true); assert.equal(j.plan, null); assert.match(j.notes.join(' '), /could not match "PRESIDENTIAL"/); assert.equal(j.intent.nights, 3);

@@ -1343,17 +1343,34 @@ function scanBox() {
   $('#scanTxt').focus();
 }
 function scanClose() { clearTimeout(scanState.t); const b = $('#scan'); if (b) b.remove(); }
-function scanFill(g) { scanClose(); if (!ED) return; Object.assign(ED.r, Object.fromEntries(Object.entries(g).filter(x => x[1]))); drawRes(); }   // guest fields only: the stay is not touched
+function scanFill(g) { scanClose(); if (!ED) return; Object.assign(ED.r, Object.fromEntries(Object.entries(g).filter(x => x[1] && x[0] !== 'expires' && x[0] !== 'idType'))); drawRes(); }   // guest fields only: the stay is not touched
 function scanRead() {   // 400 ms after the last character from the scanner
   const t = $('#scanTxt'); if (!t || scanState.manual || !t.value.trim()) return;
   const g = parseLicense(t.value); if (g.last) return scanFill(g);
   $('#scanErr').textContent = 'That did not read as an ID barcode. Scan the large barcode on the back of the card.'; t.value = '';
 }
-function parseLicense(t) {   // AAMVA format used by US and Canadian licenses
-  const get = code => { const m = new RegExp('(?:^|[\\n\\r\\x1e]|DL|ID)' + code + '([^\\n\\r\\x1e]*)').exec(t); return m ? m[1].trim() : ''; };
+// AAMVA text from the barcode on the back of US and Canadian licenses and ID cards.
+// Scanner guns differ (owner, Dec 4): many type the data on one line with no line breaks, some send odd separators. So the text is cleaned first and,
+// when it has no line breaks, split again before each field code (DCS last name, DAC first name, DAQ license number ...).
+const AAMVA_CODES = 'DAA DAB DAC DAD DAE DAF DAG DAH DAI DAJ DAK DAL DAM DAN DAO DAP DAQ DAR DAS DAT DAU DAV DAW DAX DAY DAZ DBA DBB DBC DBD DBE DBF DBG DBH DBK DBL DBM DBN DBO DBP DBQ DBR DBS DCA DCB DCD DCE DCF DCG DCH DCK DCL DCS DCT DCU DDA DDB DDC DDD DDE DDF DDG DDH DDI DDJ DDK DDL ZIA ZIB ZIC ZID ZIE ZIF ZIG'.split(' ');
+function aamvaLines(t) {
+  t = String(t || '').replace(/\r\n?/g, '\n').replace(/[\x1c\x1d\x1e\x1f]/g, '\n');
+  if ((t.match(/\n/g) || []).length < 4) t = t.replace(new RegExp('(' + AAMVA_CODES.join('|') + ')', 'g'), '\n$1');
+  return t;
+}
+function parseLicense(t) {
+  t = aamvaLines(t);
+  const get = code => { const m = new RegExp('(?:^|\\n|DL|ID)' + code + '([^\\n]*)').exec(t); return m ? m[1].trim() : ''; };
   const tidy = x => x.toLowerCase().replace(/(^|[\s'-])([a-z])/g, (m, a, b) => a + b.toUpperCase());
   let last = get('DCS'), first = get('DAC') || get('DCT'); if (!last && get('DAA')) { const p = get('DAA').split(','); last = p[0] || ''; first = p[1] || ''; }
-  const zip = get('DAK').replace(/\s/g, ''); return { last: tidy(last), first: tidy(first.split(/[ ,]/)[0] || ''), addr1: tidy(get('DAG')), city: tidy(get('DAI')), state: get('DAJ').toUpperCase(), zip: /^\d{9}$/.test(zip) ? (zip.slice(5) === '0000' ? zip.slice(0, 5) : zip.slice(0, 5) + '-' + zip.slice(5)) : zip.slice(0, 10), guestId: get('DAQ'), dob: licDob(get('DBB')) };
+  const zip = get('DAK').replace(/\s/g, ''), exp = licDate(get('DBA'), true);
+  return { last: tidy(last), first: tidy(first.split(/[ ,]/)[0] || ''), addr1: tidy(get('DAG')), city: tidy(get('DAI')), state: get('DAJ').toUpperCase().slice(0, 2), zip: /^\d{9}$/.test(zip) ? (zip.slice(5) === '0000' ? zip.slice(0, 5) : zip.slice(0, 5) + '-' + zip.slice(5)) : zip.slice(0, 10), guestId: get('DAQ'), dob: licDob(get('DBB')), expires: exp, idType: /ID\d{8}/.test(t.slice(0, 80)) && !/DL\d{8}/.test(t.slice(0, 80)) ? 'ID card' : 'Driver license' };
+}
+// DBA (expires): MMDDCCYY on US cards, CCYYMMDD on Canadian ones; a future date is fine here
+function licDate(v) {
+  v = String(v || '').replace(/\D/g, ''); if (v.length !== 8) return ''; const ymd = /^(19|20)\d{2}(0[1-9]|1[0-2])/.test(v) && !/^(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])(19|20)\d{2}$/.test(v);
+  const d = ymd ? v.slice(0, 4) + '-' + v.slice(4, 6) + '-' + v.slice(6) : v.slice(4) + '-' + v.slice(0, 2) + '-' + v.slice(2, 4); const x = Date.parse(d + 'T00:00:00Z');
+  return Number.isFinite(x) && new Date(x).toISOString().slice(0, 10) === d ? d : '';
 }
 function licDob(v) {   // DBB: MMDDCCYY on US licenses, CCYYMMDD on Canadian ones
   v = String(v || '').replace(/\D/g, ''); if (v.length !== 8) return ''; const ymd = /^(19|20)\d{2}(0[1-9]|1[0-2])/.test(v) && !/^(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])(19|20)\d{2}$/.test(v);

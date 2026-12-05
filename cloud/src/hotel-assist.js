@@ -8,6 +8,7 @@
 import { addDays, clip, now, err, isDate } from './hotel-rules.js';
 import * as RP from './hotel-reports.js';
 import * as LR from './hotel-learn.js';
+import * as HP from './hotel-help.js';
 
 const HK = ['hk', 'hks'];
 export const assistAllowed = me => !!(me && me.role && !HK.includes(me.role));
@@ -27,6 +28,7 @@ export const TOOLS = {
   dnr_search: { about: 'Search the hotel\'s Do Not Rent list by a guest name. Use for "is John Smith on the do not rent list", "who is on the do not rent list". Leave name out to list everyone (first 100).', params: 'name' },
   weekly_due: { about: 'Weekly (long stay) guests in house whose stay ends within the next few days, so they are due to extend or leave. Use for "which weekly guests are due this week".', params: 'days (1 to 14, default 7)' },
   revenue_by_type: { about: 'Room revenue and room nights for each room type for a date range. Use for "revenue by room type last month".', params: 'from, to' },
+  how_to: { about: 'The employee asks HOW to do something in Hotel Desk ("how do I refund", "where do I close my shift", "how to move a guest"). Pick the topic id from HELP.', params: 'topic (an id from HELP)' },
   run_report: { about: 'Open one of the hotel\'s reports (the list is under REPORTS). Use for "run the night audit report for Dec 1", "manager flash for yesterday".', params: 'report (an id from REPORTS), from, to' },
 };
 const clipDate = (v, name) => { if (v == null || v === '') return ''; if (!isDate(v)) throw err(400, 'I could not understand the date for "' + name + '". Try writing it like 2026-12-01.'); return v; };
@@ -42,7 +44,7 @@ export function promptFor(c, me, text) {
   const tools = Object.entries(TOOLS).map(([k, t]) => '- ' + k + ': ' + t.about + ' Params: ' + t.params).join('\n');
   const reps = allowedReports(me).map(x => x.id + ' = ' + x.name + ' (' + x.takes + ')').join('\n');
   return { question: 'A hotel employee asked: "' + String(text).replace(/"/g, "'") + '"\nPick the ONE tool from TOOLS that answers it and reply with ONLY one JSON object and no other words, like {"tool":"find_stays","params":{"room":"155","from":"2026-12-01","to":"2026-12-31"}}. Dates are written YYYY-MM-DD; work them out from TODAY ("last week" is the 7 days before this week, "December" with no year is the nearest December, "in December" is the 1st to the 31st). Leave out a param that was not asked for. If no tool fits, reply {"tool":"none"}. Never invent a tool name.',
-    context: 'TODAY: ' + c.bdate + '\nTOOLS:\n' + tools + '\nREPORTS:\n' + reps };
+    context: 'TODAY: ' + c.bdate + '\nTOOLS:\n' + tools + '\nREPORTS:\n' + reps + '\nHELP:\n' + HP.topicsFor(me).map(t => t.id + ' = ' + t.title).join('\n') };
 }
 const parseJson = t => { t = String(t || ''); try { return JSON.parse(t); } catch (e) { const m = /\{[\s\S]*\}/.exec(t); if (m) { try { return JSON.parse(m[0]); } catch (x) { /* none */ } } return null; } };
 
@@ -53,6 +55,7 @@ function staysIn(core, f, t) { return (f ? core.rows('SELECT data FROM res WHERE
 const STATUS_MAP = { stayed: ['reserved', 'inhouse', 'out'], any: null, in_house: ['inhouse'], checked_out: ['out'], reserved: ['reserved'], cancelled: ['cancelled'], no_show: ['noshow'] };
 
 const RUNNERS = {
+  how_to(core, c, me, p) { const tp = HP.topicsFor(me).find(t => t.id === p.topic); if (!tp) throw err(400, 'I do not have steps for that yet. Ask a manager, or try other words.'); return { ...HP.answer(tp), total: 1 }; },
   find_stays(core, c, me, p) {
     const { from, to } = range(p, c), room = clip(p.room, 10), guest = clip(p.guest, 60), company = clip(p.company, 60).toLowerCase(), st = Object.prototype.hasOwnProperty.call(STATUS_MAP, p.status) ? p.status : 'stayed', allow = STATUS_MAP[st];
     if (!room && !guest && !company && !from) throw err(400, 'Tell me a room, a guest, a company or a date.');
@@ -148,10 +151,16 @@ export function prepare(core, c, me, b, limited) {
 // Step 2 (hotel.js): the AI turns the sentence into a tool + parameters; the tool runs here. `fail` turns an AI PC trouble into plain words.
 export async function run(core, task, aiFn, fail) {
   const c = core.cfg(), me = task.me, rec = (o, resp) => ({ ...resp, qid: LR.recordAsk(core, c, me, { q: task.q, ...o }) });   // the question is kept (masked) for "What staff asked"; never the answer
+  // "How do I ...?" and orders this chat cannot carry out ("check them in for the NK", "refund room 202") get the written steps at once,
+  // without the AI PC (so they work even when it is off). Check-in orders also get a button that opens AI Check-in with the same words.
+  const how = HP.isHowTo(task.q), cmd = HP.isCommand(task.q), hm = (how || cmd) && HP.match(task.q, me);
+  if (hm) { const ci = cmd && ['checkin', 'walkin', 'aicheckin'].includes(hm.topic.id), out = HP.answer(ci ? HP.TOPICS.find(t => t.id === 'aicheckin') : hm.topic, cmd ? { note: ci ? 'I cannot check guests in from this chat: I only look things up. Open AI Check-in with what you typed, or follow these steps.' : 'I cannot do that from this chat: I only look things up. Here is how to do it.', aiText: ci ? task.q : '' } : {});
+    core.log(task.who, 'Ask Hotel Desk answered with how_to'); return rec({ outcome: 'answered', tool: 'how_to', params: { topic: out.help.id }, total: 1 }, out); }
   if (typeof aiFn !== 'function') return rec({ outcome: 'ai_off' }, fail({ off: true }));
   let raw; try { const a = await aiFn('text', promptFor(c, me, task.q)); raw = parseJson(a && a.answer); } catch (e) { const f = fail(e); return rec({ outcome: f.offline ? 'ai_off' : 'error' }, { ...f, error: f.offline ? 'The AI PC is off, so I cannot answer questions now. Use Find and Reports in the menu for now.' : f.error }); }
   const tool = raw && typeof raw === 'object' && typeof raw.tool === 'string' ? raw.tool : '', params = raw && raw.params && typeof raw.params === 'object' && !Array.isArray(raw.params) ? raw.params : {};
-  if (!tool || tool === 'none' || !Object.prototype.hasOwnProperty.call(RUNNERS, tool)) return rec({ outcome: 'none', tool: '' }, { ok: true, understood: false, summary: 'I could not match that to something I can look up. I can find stays by room, date, guest or company, list arrivals and departures, show balances, give hotel numbers, check housekeeping and Do Not Rent, show weekly guests due and revenue by room type, and open reports. Try again with one of those, or use Find and Reports in the menu.' });
+  if (!tool || tool === 'none' || !Object.prototype.hasOwnProperty.call(RUNNERS, tool)) { const m = HP.match(task.q, me); if (m && m.score >= 4) return rec({ outcome: 'answered', tool: 'how_to', params: { topic: m.topic.id }, total: 1 }, HP.answer(m.topic)); }
+  if (!tool || tool === 'none' || !Object.prototype.hasOwnProperty.call(RUNNERS, tool)) return rec({ outcome: 'none', tool: '' }, { ok: true, understood: false, summary: 'I could not match that to something I can look up or explain. You can ask me how to do things ("how do I give a refund"). I can also find stays by room, date, guest or company, list arrivals and departures, show balances, give hotel numbers, check housekeeping and Do Not Rent, show weekly guests due and revenue by room type, and open reports. Try again with one of those, or use Find and Reports in the menu.' });
   try {
     const out = RUNNERS[tool](core, c, me, params); core.log(task.who, 'Ask Hotel Desk answered with ' + tool);
     const empty = out.total === 0 || (out.total == null && !out.doc && !(out.stays && out.stays.length));
