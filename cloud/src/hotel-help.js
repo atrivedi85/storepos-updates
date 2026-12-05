@@ -87,6 +87,9 @@ export const TOPICS = [
   { id: 'askdo', title: 'Tell Ask Hotel Desk what to do', words: ['ask hotel desk', 'chat', 'tell it', 'talk', 'microphone', 'voice', 'speak', 'say it'],
     steps: ['Click 💬 Ask Hotel Desk.', 'Type or say (🎤) what to do, for example "check out 202", "refund $40 to the Visa on 108", "add a $10 pet fee every night on 214", "move 112 to 115", "extend 108 two nights", "214 clean".', 'Read the card it shows, then press the green button. Nothing changes until you press it.'],
     tip: 'It can also write a reply to a guest review ("reply to this review: ...") or translate ("translate to Spanish: ...").' },
+  { id: 'wifi', title: 'Give a guest the Wi-Fi', words: ['wifi', 'wi-fi', 'internet', 'wifi code', 'wifi password', 'voucher', 'cannot connect', 'connect to the internet'],
+    steps: ['Open the guest\'s reservation. The Wi-Fi code is at the top of Guest Info (it is made at check-in and printed on the registration card and folio).', 'No code yet? Click Make Wi-Fi code. Lost or not working? Click New code.', 'The guest connects to the guest Wi-Fi and types the code. Or, on the sign-in page, types the room number and last name.'],
+    tip: 'The code stops working at check-out. Managers set this up in Setup → UniFi Wi-Fi.' },
   { id: 'lostfound', title: 'Log a lost and found item', words: ['lost and found', 'lost', 'found', 'left behind', 'forgot item'],
     steps: ['Click Manage → Lost and Found.', 'Click + Add item, type what it is, where it was found and the room.', 'Click Save.'] },
 ];

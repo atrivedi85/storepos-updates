@@ -26,7 +26,7 @@ function folioPrintHtml(f) {
     <div class="fol-hot"><b class="fol-name">${esc(c.name)}</b><br>${pfLines([c.address, cityLineC(c), c.phone || c.resPhone, pfEmail()])}</div>
     <table class="fol-kv">${kv('Account:', esc(r.conf))}${kv('Date:', pfToday())}${kv('Room:', esc(r.room || '') + (r.type ? ` <small>${esc(r.type)}</small>` : ''))}${kv('Arrival Date:', mdy(r.arrive))}${kv('Departure Date:', mdy(r.depart))}${kv('Check In Time:', esc(pfWhen(r.ciAt)))}${kv('Check Out Time:', esc(pfWhen(r.coAt)))}${kv('You were checked in by:', esc(r.ciBy || ''))}${kv('You were checked out by:', esc(r.coBy || ''))}${kv('Total Balance Due:', pfAmt(f.balance), true)}</table></div>
     <table class="fol-t"><tr><th>Post Date</th><th>Description</th><th>Comment</th><th class="num">Amount</th></tr>${lines.map(l => `<tr><td>${mdy(l.bdate)}</td><td>${esc(l.descr)}</td><td>${pfComment(l, r)}</td><td class="num">${pfAmt(l.amount)}</td></tr>`).join('') || '<tr><td colspan="4">Nothing is posted yet.</td></tr>'}</table>
-    <div class="fol-band">Folio Summary ${mdy(first)} - ${mdy(last)}</div>
+    ${typeof wifiPrint === 'function' && r.status === 'inhouse' ? wifiPrint(r) : ''}<div class="fol-band">Folio Summary ${mdy(first)} - ${mdy(last)}</div>
     <table class="fol-s">${sum.map(s => `<tr><td>${esc(s.d)}</td><td class="num">${pfAmt(s.a)}</td></tr>`).join('')}<tr class="rule"><td><b>Balance Due:</b></td><td class="num"><b>${pfAmt(f.balance)}</b></td></tr></table>
     <div class="fol-pol">${pfPolicies()}</div><p class="fol-sig">x______________________________________</p></div>`;
 }
@@ -62,7 +62,7 @@ function regPrintHtml(r, sig) {
     <div class="reg-sigs"><div><div class="reg-sl">Guest Signature</div>${box(sigImg)}<div class="tiny">By Signing above, I agree to these terms and conditions.${sig ? ' (signed online' + (r.pc && r.pc.sigAt ? ' on ' + new Date(r.pc.sigAt).toLocaleDateString('en-US') : '') + ')' : ''}</div></div><div><div class="reg-sl">Desk Clerk Signature</div>${box('')}</div></div>
     <div class="reg-foot"><span>Printed On: ${pfNow()}</span><span>Checked In By : ${esc(r.ciBy || r.createdBy || '')}</span></div></div>`;
 }
-async function printReg(r, sig) { const br = S.brand || {}; $('#print').innerHTML = regPrintHtml(r, sig); await pfWaitImages(); window.print(); }
+async function printReg(r, sig) { const br = S.brand || {}; $('#print').innerHTML = regPrintHtml(r, sig) + (typeof wifiPrint === 'function' ? wifiPrint(r) : ''); await pfWaitImages(); window.print(); }
 
 // The confirmation letter (same words as the e-mailed confirmation, see cloud/src/hotel-core.js emailConf).
 function confPrintHtml(r) {

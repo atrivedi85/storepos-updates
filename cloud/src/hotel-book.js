@@ -2,6 +2,7 @@
 // Guests search by dates, see each room type with photos and the full price (taxes included), book, and later look at or cancel their booking
 // with a private link. Payment is AT THE HOTEL: no card is asked for or kept. Each hotel chooses Instant booking or Request to book.
 // publicHandle(core, req) is called by hotel.js for every public request of one hotel. It answers { status, json } or { status, raw:{type, body|bytes} }, plus `mails`.
+import * as UF from './hotel-unifi.js';
 import * as RW from './hotel-rulesrun.js';
 import * as nc from 'node:crypto';
 import { offer, ctxFor, availAt, restrAt, nightRateFor, typeInfoOf, addDays, nightsBetween, isDay, dowOf, promoCheck } from './hotel-ari.js';
@@ -204,6 +205,8 @@ export function publicHandle(core, req) {
       if (p === '/pub/pcview') return { status: 200, json: pcView(core, c, req, q.token) };
       if (req.method !== 'POST') throw err(404, 'Not found.'); return pcSave(core, c, req, b);
     }
+    if (p === '/pub/wifiinfo') return { status: 200, json: UF.portalInfo(core, c, req.hotel) };   // the hotel Wi-Fi sign-in page (hotel-unifi.js); works without online booking
+    if (p === '/pub/wifilogin') { if (req.method !== 'POST') throw err(404, 'Not found.'); return UF.portalLogin(core, c, req, limited); }
     if (!S.enabled && !(p === '/pub/info' && q.pc)) throw err(404, 'Online booking is not turned on for this hotel.');
     if (limited(core, 'any:' + req.ip, 240, 10 * 6e4) && p !== '/pub/info') throw err(429, 'Too many requests. Please slow down.');
     if (p === '/pub/info') return { status: 200, json: info() };

@@ -8,6 +8,7 @@ import { HotelCore } from './hotel-core.js';
 import { DirectoryCore } from './hotel-dir.js';
 import { _test as ledgerCrypto, sendMail } from './ledger.js';
 import { publicHandle } from './hotel-book.js';
+import * as UF from './hotel-unifi.js';
 import { runAny, viaLedger } from './hotel-ai.js';
 import { syncAllFeeds } from './hotel-channels.js';
 import { dnrPrepare, dnrFinish } from './hotel-dnr.js';
@@ -44,6 +45,7 @@ export class Hotel extends DurableObject {
       }
       await dnrPrepare(this.core, this.dirCall(u), hotel, { path: '/op', body: { op: 'resSave' } });   // the booking page must not book a guest who is on the shared Do Not Rent list
       const r = publicHandle(this.core, { ...base, ip: req.headers.get('x-hd-ip') || '', origin: u.origin, hotel });
+      if (r.task && r.status === 200 && r.task.kind === 'unifi') { try { r.json = { ...r.json, ...(await UF.run(this.core, r.task, (x, y) => fetch(x, y))) }; } catch (e) { r.json = { ok: false, error: 'The Wi-Fi did not answer. Ask the front desk.' }; } }   // the Wi-Fi sign-in page (hotel-unifi.js)
       const mailed = await this.sendMails(u, hotel.id, r.mails || (r.mail ? [r.mail] : []));
       if (r.raw) return outRaw(r.status, r.raw);
       return out(r.status, mailed === false ? { ...r.json, mailSent: false } : r.json);

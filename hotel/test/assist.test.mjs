@@ -200,6 +200,39 @@ await t('returning guest: found by ID number or by last name + birth date, phone
   j = (await ask('Reply to this review: the room was clean but the wifi was slow and my card 4111 1111 1111 1111 was charged twice', { cookie: desk })).json; assert.equal(j.tool, 'write'); assert.match(j.draft, /sorry about the wifi/);
   assert.match(asked[asked.length - 1].body.question, /Never promise refunds/); assert.ok(!/4111 1111 1111 1111/.test(JSON.stringify(j)), 'a card number never comes back');
 });
+await t('UniFi Wi-Fi: key saved but never shown; test lists consoles and sites; check-in makes a code (until check-out, N devices), check-out deletes it; room + last name sign-in authorizes the device; wrong name refused', async () => {
+  const calls = [], vouchers = new Map(); let nextV = 1, authorized = null;
+  site.fetchFn = async (url, o) => { calls.push({ url, method: o.method, body: o.body, key: o.headers['X-API-Key'] }); const J = (x, st) => ({ ok: (st || 200) < 300, status: st || 200, text: async () => JSON.stringify(x) });
+    if (url.endsWith('/v1/hosts?pageSize=100')) return J({ data: [{ id: 'CONSOLE1:1', reportedState: { name: 'Birch UDM' } }] });
+    if (/\/connector\/consoles\/CONSOLE1%3A1\/network\/integration\/v1\/sites\?/.test(url)) return J({ data: [{ id: 'SITE-1', name: 'Default' }] });
+    if (/\/hotspot\/vouchers$/.test(url) && o.method === 'POST') { const b = JSON.parse(o.body), id = 'v' + nextV++; vouchers.set(id, b); return J({ vouchers: [{ id, code: '1234567890', name: b.name }] }); }
+    if (/\/hotspot\/vouchers\/v\d+$/.test(url) && o.method === 'DELETE') { vouchers.delete(url.split('/').pop()); return J({ vouchersDeleted: 1 }); }
+    if (/\/clients\?limit=10&filter=/.test(url)) return J({ data: [{ id: 'CL-9', macAddress: 'aa:bb:cc:dd:ee:ff' }] });
+    if (/\/clients\/CL-9\/actions$/.test(url)) { authorized = JSON.parse(o.body); return J({ success: true }); }
+    return J({ message: 'not found' }, 404); };
+  const KEY = 'abcDEF1234567890xyzKEY99';
+  assert.equal((await call('POST', '/unifi/save', { key: KEY }, { cookie: desk })).status, 403, 'the desk cannot change it');
+  let j = (await call('POST', '/unifi/save', { key: KEY }, { cookie: owner })).json; assert.equal(j.unifi.hasKey, true); assert.equal(j.unifi.key, undefined); assert.equal(j.unifi.keyEnd, 'EY99');
+  assert.ok(!JSON.stringify((await call('GET', '/unifi', null, { cookie: owner })).json).includes(KEY), 'the key is never sent back');
+  j = (await call('POST', '/unifi/test', {}, { cookie: owner })).json; assert.equal(j.ok, true, JSON.stringify(j)); assert.deepEqual(j.consoles[0].sites, [{ id: 'SITE-1', name: 'Default' }]); assert.equal(calls[0].key, KEY);
+  j = (await call('POST', '/unifi/save', { console: 'CONSOLE1:1', consoleName: 'Birch UDM', site: 'SITE-1', siteName: 'Default', on: true, autoCode: true, portal: true, devices: 2 }, { cookie: owner })).json; assert.equal(j.unifi.on, true);
+  assert.equal((await st()).config.wifiOn, true);
+  const S0 = await st(), free = S0.config.rooms.filter(r => r.type === 'NK' && !S0.res.some(x => x.room === r.no && ['inhouse', 'reserved'].includes(x.status))).map(r => r.no);
+  const R = await okOp('resSave', { last: "O'Wifi", first: 'Wes', arrive: D, depart: addDays(D, 2), type: 'NK', room: free[0] }, { cookie: desk });
+  const ci = await okOp('checkIn', { id: R.id, dirtyOk: true }, { cookie: desk }); assert.equal(ci.wifi.code, '12345-67890', JSON.stringify(ci));
+  const v = [...vouchers.values()][0]; assert.equal(v.authorizedGuestLimit, 2); assert.ok(v.timeLimitMinutes > 60 * 24 && v.timeLimitMinutes <= 60 * 24 * 3, 'until check-out time: ' + v.timeLimitMinutes); assert.match(v.name, new RegExp('Room ' + free[0]));
+  assert.equal(core().getRes(R.id).wifi.code, '12345-67890');
+  // sign-in page
+  const slug = (await call('GET', '/master/hotels', null, { cookie: master })).json.hotels.find(h => h.id === hotelA).slug;
+  let r = await site.pub('/hotel/book/' + slug + '/api/wifiinfo'); assert.equal(r.json.on, true);
+  r = await site.pub('/hotel/book/' + slug + '/api/wifilogin', { method: 'POST', body: { room: free[0], last: 'Nobody', mac: 'aa:bb:cc:dd:ee:ff' } }); assert.equal(r.status, 403); assert.equal(authorized, null);
+  r = await site.pub('/hotel/book/' + slug + '/api/wifilogin', { method: 'POST', body: { room: free[0], last: "o'wifi", mac: 'AA-BB-CC-DD-EE-FF' } }); assert.equal(r.status, 200, JSON.stringify(r.json)); assert.equal(r.json.ok, true, JSON.stringify(r.json));
+  assert.equal(authorized.action, 'AUTHORIZE_GUEST_ACCESS'); assert.ok(authorized.timeLimitMinutes > 60); assert.deepEqual(core().getRes(R.id).wifiDevices, ['aa:bb:cc:dd:ee:ff']);
+  r = await site.pub('/hotel/book/' + slug + '/api/wifilogin', { method: 'POST', body: { room: free[0], last: "O'Wifi", mac: 'not-a-mac' } }); assert.equal(r.status, 400);
+  // check-out removes the code
+  await okOp('checkOut', { id: R.id, force: true }, { cookie: gm }); assert.equal(vouchers.size, 0, 'the voucher was deleted'); assert.equal(core().getRes(R.id).wifi.id, undefined);
+  await call('POST', '/unifi/save', { on: false }, { cookie: owner }); site.fetchFn = async () => { throw new Error('no network in tests'); };
+});
 await t('rate limit: 20 questions a minute for one person', async () => {
   say = tool('balances', {}); let last = 200; for (let i = 0; i < 25 && last === 200; i++) last = (await ask('balances please ' + i, { cookie: gm })).status; assert.equal(last, 429);
 });

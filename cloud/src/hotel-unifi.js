@@ -1,0 +1,162 @@
+// Hotel Desk + UniFi guest Wi-Fi (owner, Dec 4). Two ways for a guest to get online, both through the official UniFi Network API:
+//  1. Wi-Fi codes: at check-in Hotel Desk makes a UniFi hotspot voucher that lasts until check-out time, for N devices. The code is printed on the
+//     registration card and the folio and shown on the reservation. At check-out the voucher is deleted.
+//  2. Room number + last name: the hotel's UniFi hotspot sends guests to Hotel Desk's sign-in page (trivedipos.com/hotel/wifi/<slug>[+<slug>]).
+//     The guest types the room number and last name; when they match a guest checked in now, Hotel Desk tells UniFi to let that device on until
+//     check-out time (AUTHORIZE_GUEST_ACCESS). At most N devices per stay.
+// How Hotel Desk reaches the hotel's UniFi box: through UniFi's cloud (api.ui.com "connector"), with an API key the owner makes at unifi.ui.com > API.
+// The key is kept in this hotel's own storage (kv 'unifi'), is never sent back to any screen, and is never written to a log.
+// Network calls happen only in tasks (hotel.js gives them fetch); everything else here is plain checks.
+import { clip, err, now } from './hotel-rules.js';
+
+export const DEF = { on: false, key: '', console: '', consoleName: '', site: '', siteName: '', prefix: null, autoCode: true, devices: 3, portal: false, kbps: 0 };
+export const cfgOf = core => ({ ...DEF, ...(core.kv('unifi', null) || {}) });
+export const screenCfg = u => { const { key, ...rest } = u; return { ...rest, hasKey: !!key, keyEnd: key ? key.slice(-4) : '' }; };
+const API = 'https://api.ui.com';
+
+// POST /unifi/save (owner / manager)
+export function save(core, b) {
+  const u = cfgOf(core);
+  if (typeof b.key === 'string' && b.key.trim()) { const k = b.key.trim(); if (!/^[A-Za-z0-9_\-.]{16,200}$/.test(k)) throw err(400, 'That does not look like a UniFi API key. Copy it again from unifi.ui.com > API.'); u.key = k; u.prefix = null; }
+  if (b.removeKey) { u.key = ''; u.on = false; }
+  for (const k of ['console', 'consoleName', 'site', 'siteName']) if (k in b) u[k] = clip(b[k], k === 'console' ? 120 : 80);
+  if ('console' in b) u.prefix = null;
+  for (const k of ['on', 'autoCode', 'portal']) if (k in b) u[k] = !!b[k];
+  if ('devices' in b) u.devices = Math.max(1, Math.min(10, Math.round(Number(b.devices)) || 3));
+  if ('kbps' in b) u.kbps = Math.max(0, Math.min(1000000, Math.round(Number(b.kbps)) || 0));
+  if (u.on && !(u.key && u.console && u.site)) throw err(400, 'Add the API key and pick the UniFi site first (Test the connection).');
+  core.setKv('unifi', u); return screenCfg(u);
+}
+
+/* ---------- talking to UniFi (tasks only) ---------- */
+async function raw(fetchFn, key, method, url, body) {
+  let r; try { r = await fetchFn(url, { method, headers: { 'X-API-Key': key, Accept: 'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined }); }
+  catch (e) { throw Object.assign(new Error('UniFi could not be reached. Try again in a minute.'), { code: 502 }); }
+  const t = await r.text(); let j = null; try { j = t ? JSON.parse(t) : null; } catch (e) { j = null; }
+  return { status: r.status, ok: r.ok, j, t };
+}
+function why(x) {
+  if (x.status === 401 || x.status === 403) return 'UniFi refused the API key. Make a new key at unifi.ui.com > API and paste it in again.';
+  if (x.status === 429) return 'UniFi says too many requests. Wait a minute and try again.';
+  const m = x.j && (x.j.message || x.j.error || (x.j.errors && JSON.stringify(x.j.errors))); return 'UniFi answered ' + x.status + (m ? ': ' + clip(String(m), 160) : '') + '.';
+}
+// a call to the Network app on the hotel's console, through the cloud. UniFi documents the path without "/proxy"; some consoles answer only with it: both are tried once and the one that works is kept.
+async function net(core, u, fetchFn, method, path, body) {
+  const tries = u.prefix != null ? [u.prefix] : ['', '/proxy'];
+  let last = null;
+  for (const pre of tries) {
+    const x = await raw(fetchFn, u.key, method, API + '/v1/connector/consoles/' + encodeURIComponent(u.console) + pre + '/network/integration/v1' + path, body);
+    if (x.status === 404 && u.prefix == null && pre === '') { last = x; continue; }
+    if (!x.ok) throw Object.assign(new Error(why(x)), { code: x.status === 401 || x.status === 403 ? 400 : 502 });
+    if (u.prefix == null) { const s = cfgOf(core); s.prefix = pre; core.setKv('unifi', s); u.prefix = pre; }
+    return x.j;
+  }
+  throw Object.assign(new Error(why(last || { status: 404 })), { code: 502 });
+}
+const list = j => Array.isArray(j) ? j : j && Array.isArray(j.data) ? j.data : j && Array.isArray(j.vouchers) ? j.vouchers : j && Array.isArray(j.items) ? j.items : [];
+
+// minutes from now until check-out time on the departure day, in the hotel's time zone (at least 60, at most 60 days)
+export function minutesLeft(core, c, depart) {
+  const tz = core.hotelTz || 'America/Chicago', t = /^(\d{1,2}):(\d{2})/.exec(String(c.checkoutTime || '11:00')) || [0, 11, 0];
+  const guess = Date.parse(depart + 'T' + String(t[1]).padStart(2, '0') + ':' + t[2] + ':00Z');
+  let off = 0; try { const p = new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(new Date(guess)); const g = k => +p.find(x => x.type === k).value; off = Date.UTC(g('year'), g('month') - 1, g('day'), g('hour'), g('minute')) - guess; } catch (e) { off = -6 * 36e5; }
+  const at = guess - off; return Math.max(60, Math.min(60 * 24 * 60, Math.round((at - now()) / 6e4)));
+}
+const nm = r => (r.room ? 'Room ' + r.room + ' ' : '') + (r.last || '');
+
+export async function run(core, task, fetchFn) {
+  const u = cfgOf(core), c = core.cfg();
+  try {
+    if (!u.key) return { ok: false, error: 'Add the UniFi API key first (Setup > UniFi Wi-Fi).' };
+    if (task.act === 'test') {   // list the consoles this key can see and the Network sites on each, so the manager can pick the right one
+      const h = await raw(fetchFn, u.key, 'GET', API + '/v1/hosts?pageSize=100'); if (!h.ok) return { ok: false, error: why(h) };
+      const hosts = list(h.j).slice(0, 30).map(x => ({ id: String(x.id || ''), name: String((x.reportedState && (x.reportedState.name || x.reportedState.hostname)) || x.name || x.id || '') })).filter(x => x.id);
+      const out = [];
+      for (const ho of hosts) { try { const s = await net(core, { ...u, console: ho.id, prefix: null }, fetchFn, 'GET', '/sites?limit=50'); out.push({ console: ho.id, consoleName: ho.name, sites: list(s).map(x => ({ id: String(x.id || ''), name: String(x.name || x.internalReference || 'Default') })) }); }
+        catch (e) { out.push({ console: ho.id, consoleName: ho.name, sites: [], error: e.message }); } }
+      const s0 = cfgOf(core); s0.prefix = null; core.setKv('unifi', s0);   // the right path is found again with the console picked
+      return { ok: true, consoles: out };
+    }
+    if (!u.on || !u.console || !u.site) return { ok: false, error: 'UniFi Wi-Fi is not turned on for this hotel.' };
+    const S = '/sites/' + encodeURIComponent(u.site);
+    if (task.act === 'code') {   // make (or remake) the Wi-Fi code of one stay
+      const r = core.getRes(task.res); if (r.status !== 'inhouse' && !task.force) return { ok: false, error: 'Wi-Fi codes are made for guests who are checked in.' };
+      if (r.wifi && r.wifi.id && !task.again) return { ok: true, wifi: r.wifi, kept: true };
+      if (r.wifi && r.wifi.id) { try { await net(core, u, fetchFn, 'DELETE', S + '/hotspot/vouchers/' + encodeURIComponent(r.wifi.id)); } catch (e) { /* already gone */ } }
+      const mins = minutesLeft(core, c, r.depart), name = clip(nm(r) + ' ' + r.conf, 60);
+      const j = await net(core, u, fetchFn, 'POST', S + '/hotspot/vouchers', { count: 1, name, timeLimitMinutes: mins, authorizedGuestLimit: u.devices, ...(u.kbps ? { rxRateLimitKbps: u.kbps, txRateLimitKbps: u.kbps } : {}) });
+      let v = list(j)[0] || (j && j.code ? j : null);
+      if (!v || !v.code) { const l = list(await net(core, u, fetchFn, 'GET', S + '/hotspot/vouchers?limit=100')); v = l.filter(x => x.name === name).sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))[0]; }
+      if (!v || !v.code) return { ok: false, error: 'UniFi made the code but did not send it back. Look in UniFi > Hotspot > Vouchers for "' + name + '".' };
+      const code = String(v.code).replace(/\D/g, '').length === 10 ? String(v.code).replace(/\D/g, '').replace(/^(\d{5})(\d{5})$/, '$1-$2') : String(v.code);
+      const r2 = core.getRes(r.id); r2.wifi = { code, id: String(v.id || ''), until: r.depart, devices: u.devices, at: now() }; r2.history.push({ at: now(), by: task.who || 'Hotel Desk', what: 'Wi-Fi code made (' + u.devices + ' devices, until check-out)' }); core.putRes(r2);
+      return { ok: true, wifi: r2.wifi };
+    }
+    if (task.act === 'remove') {   // check-out: the code stops working
+      const r = core.getRes(task.res); if (!(r.wifi && r.wifi.id)) return { ok: true };
+      try { await net(core, u, fetchFn, 'DELETE', S + '/hotspot/vouchers/' + encodeURIComponent(r.wifi.id)); } catch (e) { return { ok: true, wifiError: e.message }; }
+      const r2 = core.getRes(r.id); r2.wifi = { ...r2.wifi, removed: now() }; delete r2.wifi.id; core.putRes(r2); return { ok: true };
+    }
+    if (task.act === 'login') {   // room + last name sign-in page: let this device on
+      const r = core.getRes(task.res), mac = task.mac, mins = minutesLeft(core, c, r.depart);
+      let cl = null;
+      try { cl = list(await net(core, u, fetchFn, 'GET', S + '/clients?limit=10&filter=' + encodeURIComponent("macAddress.eq('" + mac + "')")))[0]; } catch (e) { cl = null; }
+      for (let off = 0; !cl && off < 1000; off += 200) { const l = list(await net(core, u, fetchFn, 'GET', S + '/clients?limit=200&offset=' + off)); cl = l.find(x => String(x.macAddress || x.mac || '').toLowerCase() === mac); if (l.length < 200) break; }
+      if (!cl) return { ok: false, error: 'Your device was not found on the hotel Wi-Fi. Make sure you are connected to the guest Wi-Fi and try again.' };
+      await net(core, u, fetchFn, 'POST', S + '/clients/' + encodeURIComponent(cl.id) + '/actions', { action: 'AUTHORIZE_GUEST_ACCESS', timeLimitMinutes: mins, ...(u.kbps ? { rxRateLimitKbps: u.kbps, txRateLimitKbps: u.kbps } : {}) });
+      const r2 = core.getRes(r.id), devs = (r2.wifiDevices || []).filter(x => x !== mac); devs.push(mac); r2.wifiDevices = devs.slice(-10); core.putRes(r2);
+      return { ok: true, until: r.depart, minutes: mins };
+    }
+    return { ok: false, error: 'Unknown Wi-Fi job.' };
+  } catch (e) { return { ok: false, error: e.message || 'UniFi did not answer.' }; }
+}
+
+// After a check-in / check-out on any screen: make or remove the Wi-Fi code by itself (only when the hotel turned it on).
+export function afterReq(core, req, res) {
+  if (!res || res.status !== 200 || res.task || !req || req.path !== '/op') return null;
+  const u = cfgOf(core); if (!u.on || !u.key) return null; const op = (req.body || {}).op, a = (req.body || {}).a || {}, j = res.json || {};
+  if (u.autoCode && (op === 'checkIn' || op === 'walkIn' || (op === 'aiCheckIn' && j.mode === 'now'))) { const id = op === 'checkIn' ? a.id : j.id; if (id) return { kind: 'unifi', act: 'code', res: Number(id), who: clip(req.me && (req.me.name || req.me.email), 60) }; }
+  if (op === 'checkOut' && a.id) { try { const r = core.getRes(a.id); if (r.wifi && r.wifi.id) return { kind: 'unifi', act: 'remove', res: r.id }; } catch (e) { /* none */ } }
+  return null;
+}
+
+/* ---------- the sign-in page (public) ---------- */
+// POST /pub/wifilogin { room, last, mac }  -> checks, then the task authorizes the device. No guest data is sent back: only "you are online until ...".
+export function portalLogin(core, c, req, limited) {
+  const u = cfgOf(core); if (!(u.on && u.portal)) throw err(404, 'Wi-Fi sign-in is not turned on for this hotel.');
+  const b = req.body || {}, ip = req.ip || '?';
+  if (limited(core, 'wifi:' + ip, 12, 10 * 6e4)) throw err(429, 'Too many tries. Wait 10 minutes and try again, or ask the front desk.');
+  const mac = String(b.mac || '').toLowerCase().replace(/-/g, ':'); if (!/^([0-9a-f]{2}:){5}[0-9a-f]{2}$/.test(mac)) throw err(400, 'Open this page from the hotel guest Wi-Fi (connect to it first, then open any web page).');
+  const room = clip(b.room, 10).trim().toUpperCase(), last = clip(b.last, 60).trim().toLowerCase().replace(/\s+/g, ' ');
+  if (!room || !last) throw err(400, 'Type your room number and your last name.');
+  const r = core.activeRes().find(x => x.status === 'inhouse' && String(x.room || '').toUpperCase() === room && String(x.last || '').trim().toLowerCase().replace(/\s+/g, ' ') === last);
+  if (!r) { core.log('Wi-Fi', 'sign-in failed for room ' + room); throw err(403, 'That room number and last name do not match a guest staying now. Check the spelling, or ask the front desk.'); }
+  if (!(r.wifiDevices || []).includes(mac) && (r.wifiDevices || []).length >= u.devices) throw err(403, 'This room already has ' + u.devices + ' devices online. Ask the front desk for more.');
+  core.log('Wi-Fi', 'room ' + room + ' signed in a device');
+  return { status: 200, json: { ok: true }, task: { kind: 'unifi', act: 'login', res: r.id, mac } };
+}
+export function portalInfo(core, c, hotel) { const u = cfgOf(core); return { name: c.name || hotel.name, on: !!(u.on && u.portal), devices: u.devices }; }
+
+// The page itself (served by index.js at /hotel/wifi/<slug>[+<slug>...]). Plain HTML, no outside files.
+export function portalPage(slugs) {
+  const esc = s => String(s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Hotel Wi-Fi</title>
+<style>body{font:17px system-ui,-apple-system,Segoe UI,Roboto,sans-serif;margin:0;background:#f3f6fb;color:#1c2430}main{max-width:420px;margin:0 auto;padding:28px 18px}h1{font-size:24px;margin:0 0 4px}p{color:#4a5566}label{display:block;margin:14px 0 4px;font-weight:600}input,select{width:100%;box-sizing:border-box;font:inherit;padding:12px;border:1px solid #c8d2e0;border-radius:10px;background:#fff}button{margin-top:18px;width:100%;padding:14px;font:inherit;font-weight:700;color:#fff;background:#0b57d0;border:0;border-radius:10px}button:disabled{opacity:.6}.err{color:#b3261e;margin-top:12px;min-height:1em}.ok{background:#e3f5e8;color:#1d6b35;padding:16px;border-radius:10px;font-weight:600}.small{font-size:13px;color:#6b7686;margin-top:22px}</style></head>
+<body><main><h1 id="t">Hotel Wi-Fi</h1><p>Sign in with your room number and the last name on your reservation.</p>
+<form id="f"><div id="hw" hidden><label for="h">Hotel</label><select id="h"></select></div>
+<label for="room">Room number</label><input id="room" inputmode="numeric" autocomplete="off" required>
+<label for="last">Last name</label><input id="last" autocomplete="family-name" required>
+<button id="go" type="submit">Connect</button><div class="err" id="e" role="alert"></div></form><div id="done" hidden class="ok"></div>
+<p class="small">Only guests staying at the hotel can sign in. Your name is used only to check your stay.</p></main>
+<script>
+const SL=${JSON.stringify(slugs.map(esc))},Q=new URLSearchParams(location.search),mac=(Q.get('id')||Q.get('mac')||'').toLowerCase(),go=(Q.get('url')||'');
+const api=(s,n,b)=>fetch('/hotel/book/'+s+'/api/'+n,b?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}:{}).then(async r=>{const j=await r.json().catch(()=>({}));if(!r.ok||j.ok===false)throw new Error(j.error||'Something went wrong. Ask the front desk.');return j;});
+(async()=>{const hs=[];for(const s of SL){try{const i=await api(s,'wifiinfo');if(i.on)hs.push({s,n:i.name});}catch(e){}}
+ if(!hs.length){document.getElementById('e').textContent='Wi-Fi sign-in is not available right now. Ask the front desk.';document.getElementById('go').disabled=true;return;}
+ document.getElementById('t').textContent=hs.length===1?hs[0].n+' Wi-Fi':'Hotel Wi-Fi';const sel=document.getElementById('h');sel.innerHTML=hs.map(x=>'<option value="'+x.s+'">'+x.n.replace(/[<>&"]/g,'')+'</option>').join('');document.getElementById('hw').hidden=hs.length<2;})();
+document.getElementById('f').addEventListener('submit',async ev=>{ev.preventDefault();const e=document.getElementById('e'),b=document.getElementById('go');e.textContent='';b.disabled=true;b.textContent='Connecting…';
+ try{const j=await api(document.getElementById('h').value,'wifilogin',{room:document.getElementById('room').value,last:document.getElementById('last').value,mac});
+  document.getElementById('f').hidden=true;const d=document.getElementById('done');d.hidden=false;d.textContent='You are online until check-out. Enjoy your stay!';if(/^https?:/.test(go))setTimeout(()=>{location.href=go;},2500);}
+ catch(x){e.textContent=x.message;b.disabled=false;b.textContent='Connect';}});
+</script></body></html>`;
+}

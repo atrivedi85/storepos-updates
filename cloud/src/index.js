@@ -2,6 +2,7 @@
 // Every store has one "Hub" (a Durable Object). The store PC connects as the host; home PCs and tablets
 // connect as clients. Everything they send each other is encrypted on the registers with a key this server
 // never sees — the server only passes sealed messages along, and keeps them for the store PC while it is off.
+import { portalPage } from './hotel-unifi.js';
 import { DurableObject } from 'cloudflare:workers';
 export { Ledger } from './ledger.js';
 export { Hotel } from './hotel.js';
@@ -214,6 +215,11 @@ export default {
     if (path === '/hotel/cardhelper/ws') { const tok = new URL(req.url).searchParams.get('token') || ''; return cardHelperDoor(req, env, new URL(req.url), tok.slice(0, 18)); }
     // Hotel Desk (trivedipos.com/hotel). Sign-in, logins and the master account go to the "directory" object; everything else
     // goes to the signed-in person's own hotel. Only the website owner (signed in to Ledger Desk as the owner) may make the master account.
+    if (path.startsWith('/hotel/wifi/')) {   // the hotel Wi-Fi sign-in page (UniFi external portal): /hotel/wifi/<slug> or <slug>+<slug> for hotels that share one network
+      const sl = decodeURIComponent(path.slice(12)).toLowerCase().replace(/\/+$/, '').split(/[+ ,]/).filter(Boolean);
+      if (!sl.length || sl.length > 5 || sl.some(x => !/^[a-z0-9-]{3,40}$/.test(x))) return new Response('Not found', { status: 404 });
+      return new Response(portalPage(sl), { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex' } });
+    }
     if (path.startsWith('/hotel/book/') || path.startsWith('/hotel/ical/')) return hotelPublic(req, env);
     if (path.startsWith('/hotel/api/')) {
       const sub = path.slice(10), h = new Headers(req.headers); for (const k of [...h.keys()]) if (k.toLowerCase().startsWith('x-hd-')) h.delete(k);

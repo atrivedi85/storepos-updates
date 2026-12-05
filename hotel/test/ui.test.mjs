@@ -1080,7 +1080,8 @@ await step('housekeeping "say it" box: "<room> dirty" asks first, Yes marks it; 
   await p.fill('#cuText', free + '  CATCHUP, CARL   ' + arr + '  ' + dep + '  55.00  165.00  CASH'); await p.click('#cuGo'); await p.waitForSelector('.cutbl');
   await p.click('#cuAdd'); await p.waitForSelector('.cutbl tr.cudone'); const r = await p.evaluate(() => S.res.find(x => x.last === 'Catchup'));
   if (!r || r.status !== 'inhouse' || r.room !== free) throw new Error('catch up did not add and check in: ' + JSON.stringify(r && { s: r.status, room: r.room }));
-  await p.click('[data-act=closeModal]'); await p.evaluate(id => op('checkOut', { id, force: true }).then(refresh), r.id); });
+  await p.click('[data-act=closeModal]'); await p.evaluate(id => op('checkOut', { id, force: true }).then(refresh), r.id);
+  await p.evaluate(() => { view.name = 'setup'; view.setup = 'wifi'; render(); }); await p.waitForSelector('#uf_key'); await p.waitForSelector('input[value*="/hotel/wifi/"]'); await go(p, '[data-nav=home]'); });
 await step('after a release the open screen moves to the new version by itself: at once when nothing is open, after the window is closed when one is', async () => {
   await p.setViewportSize({ width: 1400, height: 900 }); await go(p, '[data-nav=home]');
   await p.route(u => u.searchParams.has('_vc'), async r => { const res = await r.fetch(); const t = (await res.text()).replace(/\?v=[\w.-]+/g, '?v=TESTNEW'); await r.fulfill({ response: res, body: t }); });

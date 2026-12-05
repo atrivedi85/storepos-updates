@@ -19,6 +19,7 @@ import * as AS from './hotel-assist.js';
 import * as LR from './hotel-learn.js';
 import * as AC from './hotel-auditcheck.js';
 import * as CU from './hotel-catchup.js';
+import * as UF from './hotel-unifi.js';
 import * as DNR from './hotel-dnr.js';
 import * as CARD from './hotel-card.js';
 import * as NF from './hotel-notify.js';
@@ -861,7 +862,7 @@ export class HotelCore {
     throw err(400, 'Unknown action.');
   }
   handle(req) { this.curOwner = false;
-    try { return this.route(req); }
+    try { const res = this.route(req); try { const t = UF.afterReq(this, req, res); if (t) res.task = t; } catch (e) { /* Wi-Fi never stops a check-in */ } return res; }
     catch (e) { if (e.code) return { status: e.code, json: { error: e.message, ...(e.extra || {}) } }; return { status: 500, json: { error: 'Something went wrong on the server. ' + String(e && e.message || e).slice(0, 200) } }; }
   }
   route(req) {
@@ -879,7 +880,7 @@ export class HotelCore {
     const c = this.cfg(), boss = ['owner', 'manager'].includes(me.role), mgr = () => { if (!boss) throw err(403, 'Only the owner or a manager can do that.'); };
     const isHk = HK_ROLES.includes(me.role), desk = () => { if (isHk) throw err(403, 'Housekeeping logins can only use the housekeeping screen.'); };
     const aud = () => { if (!(boss || me.role === 'night')) throw err(403, 'Only the owner, a manager or the night auditor can do that.'); };
-    if (p === '/state') { noteSignin(this, me); return { status: 200, json: { ...this.state(me), notify: NF.counts(this, me), lastAudit: RP.lastAudited(this), reportCat: HK_ROLES.includes(me.role) ? [] : RP.metaFor(me) } }; }
+    if (p === '/state') { noteSignin(this, me); const st0 = this.state(me); try { const u = UF.cfgOf(this); if (st0.config) st0.config = { ...st0.config, wifiOn: !!(u.on && u.key) }; } catch (e) { /* no Wi-Fi */ } return { status: 200, json: { ...st0, notify: NF.counts(this, me), lastAudit: RP.lastAudited(this), reportCat: HK_ROLES.includes(me.role) ? [] : RP.metaFor(me) } }; }
     // Tape Chart history (Dec 4): past stays for the weeks the desk scrolls back to. Stays are never deleted after check-out; /state only
     // carries the last 3 days, so older ones come from here, slimmed to what a bar shows. At most 62 days at a time, up to 400 days back.
     if (p === '/tapehist') { desk(); const c = this.cfg(), isD = d => /^\d{4}-\d{2}-\d{2}$/.test(d || ''); let from = isD(req.query.from) ? req.query.from : addDays(c.bdate, -14), to = isD(req.query.to) ? req.query.to : c.bdate;
@@ -935,6 +936,11 @@ export class HotelCore {
       if (!L.length) return { status: 200, json: { ok: true, found: 0 } };
       const pick = k => (L.find(r => String(r[k] || '').trim()) || {})[k] || '', z = L.find(r => r.status !== 'reserved') || L[0];
       return { status: 200, json: { ok: true, found: L.length, stays: L.filter(r => r.status !== 'reserved').length, last: { arrive: z.arrive, depart: z.depart, room: z.room || '', type: z.type || '', id: z.id }, phone: pick('phone'), email: pick('email'), vip: L.some(r => r.vip), types: [...new Set(L.map(r => r.type).filter(Boolean))].slice(0, 3) } }; }
+    // UniFi guest Wi-Fi (hotel-unifi.js): settings for owner / manager; the desk can make a guest's Wi-Fi code. Calls to UniFi run as tasks (hotel.js).
+    if (p === '/unifi') { mgr(); return { status: 200, json: { ok: true, unifi: UF.screenCfg(UF.cfgOf(this)), slug: this.hotelSlug || '' } }; }
+    if (p === '/unifi/save' && POST) { mgr(); const u = UF.save(this, b); this.log(me.username, 'changed the UniFi Wi-Fi settings'); return { status: 200, json: { ok: true, unifi: u } }; }
+    if (p === '/unifi/test' && POST) { mgr(); return { status: 200, json: { ok: true }, task: { kind: 'unifi', act: 'test' } }; }
+    if (p === '/unifi/code' && POST) { desk(); const r = this.getRes(b.res); return { status: 200, json: { ok: true }, task: { kind: 'unifi', act: 'code', res: r.id, again: !!b.again, who: me.username } }; }
     if (p === '/auditcheck') { desk(); return { status: 200, json: { ok: true, items: AC.checks(this, c), kinds: AC.KIND_NAMES } }; }   // Fix before the night audit (hotel-auditcheck.js): plain rules, read only
     if (p === '/ailearn') { mgr(); return { status: 200, json: LR.report(this, c) }; }   // owner / manager: What staff asked + How well the AI reads IDs
     if (p === '/ai/read' && POST) { desk(); return AI.prepare(this, c, me, b); }   // AI Check-in: the website then asks the owner's AI PC (see hotel.js) and builds the card
