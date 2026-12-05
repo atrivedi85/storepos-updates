@@ -216,10 +216,13 @@ export default {
     // Hotel Desk (trivedipos.com/hotel). Sign-in, logins and the master account go to the "directory" object; everything else
     // goes to the signed-in person's own hotel. Only the website owner (signed in to Ledger Desk as the owner) may make the master account.
     if (path.startsWith('/hotel/wifiauth/')) {   // UniFi External Authorization: UniFi's sign-in page sends the guest's room number + last name here (JSON, form or query)
-      const url = new URL(req.url), slug = path.slice(16).toLowerCase().replace(/\/+$/, ''); if (!/^[a-z0-9-]{3,40}$/.test(slug)) return new Response('Not found', { status: 404 });
-      const hotel = await hotelLookup(env, url.origin, { slug }); if (!hotel) return new Response(JSON.stringify({ success: false, message: 'Not found' }), { status: 404, headers: { 'content-type': 'application/json' } });
+      // several hotels on one Wi-Fi (Evansville + North): /hotel/wifiauth/<slug>+<slug>; each is asked in turn and the first that knows the guest answers
+      const url = new URL(req.url), slugs = decodeURIComponent(path.slice(16)).toLowerCase().replace(/\/+$/, '').split(/[+ ,]/).filter(Boolean);
+      if (!slugs.length || slugs.length > 5 || slugs.some(x => !/^[a-z0-9-]{3,40}$/.test(x))) return new Response('Not found', { status: 404 });
       let obj = Object.fromEntries(url.searchParams); if (req.method === 'POST') { const t = await req.text(); let j = null; try { j = JSON.parse(t); } catch (e) { j = Object.fromEntries(new URLSearchParams(t)); } obj = { ...obj, ...(j && typeof j === 'object' ? j : {}) }; }
-      const fwd = new Request(req.url, { method: 'POST', headers: req.headers }); return hotelPub(env, fwd, hotel, '/pub/wifiauth', '', JSON.stringify(obj));
+      let last = null;
+      for (const slug of slugs) { const hotel = await hotelLookup(env, url.origin, { slug }); if (!hotel) continue; const r = await hotelPub(env, new Request(req.url, { method: 'POST', headers: req.headers }), hotel, '/pub/wifiauth', '', JSON.stringify(obj)); if (r.status === 200) return r; last = r; }
+      return last || new Response(JSON.stringify({ success: false, message: 'Not found' }), { status: 404, headers: { 'content-type': 'application/json' } });
     }
     if (path.startsWith('/hotel/wifi/')) {   // the hotel Wi-Fi sign-in page (UniFi external portal): /hotel/wifi/<slug> or <slug>+<slug> for hotels that share one network
       const sl = decodeURIComponent(path.slice(12)).toLowerCase().replace(/\/+$/, '').split(/[+ ,]/).filter(Boolean);
