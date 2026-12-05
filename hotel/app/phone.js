@@ -93,12 +93,12 @@ function phBody() {
   <div class="phgrid">${aiOn() ? tile('data-aa="open"', '📷', 'AI Check-in', 'photo of the ID', 'ph-blue') : ''}${tile('data-ph="walk"', '🚶', 'Walk-in', 'new guest, no booking', 'ph-teal')}
   ${tile('data-ph="out"', '🚗', 'Check out', out.length + ' leaving today', 'ph-red')}${tile('data-ph="scan"', '🪪', 'Scan ID', 'barcode on the back', 'ph-green')}
   ${tile('data-ph="arr"', '🛎', 'Arrivals', arr.length + ' today')}${tile('data-ph="in"', '🧳', 'In house', inn.length + ' guests')}
-  ${tile('data-ph="find"', '🔎', 'Find guest', '')}${asOn() ? tile('data-as="open"', '💬', 'Ask', 'ask in plain words') : ''}</div>
+  ${tile('data-ph="find"', '🔎', 'Find guest', '')}${asOn() ? tile('data-as="open"', '💬', 'Ask', 'ask in plain words') : ''}${typeof chTileSub === 'function' ? tile('data-ch="open"', '👥', 'Staff Chat', `<span data-chsub>${chTileSub()}</span>`) : ''}</div>
   <p class="phfull"><a href="#" data-ph="full">Full Hotel Desk</a></p>`;
 }
 function phPaint() {
   const home = PH.screen === 'home';
-  $('#app').innerHTML = `<header class="phhead">${home ? '' : '<button type="button" class="btn sm" data-ph="home">◀ Home</button>'}<div class="brand"><img src="icon.png" alt=""><span>${esc(S.config.name)}</span></div>${typeof nfBell === 'function' ? nfBell() : ''}<button type="button" class="btn sm" data-ph="more" aria-label="Menu">☰ Menu</button></header>
+  $('#app').innerHTML = `<header class="phhead">${home ? '' : '<button type="button" class="btn sm" data-ph="home">◀ Home</button>'}<div class="brand"><img src="icon.png" alt=""><span>${esc(S.config.name)}</span></div>${typeof chBtn === 'function' ? chBtn() : ''}${typeof nfBell === 'function' ? nfBell() : ''}<button type="button" class="btn sm" data-ph="more" aria-label="Menu">☰ Menu</button></header>
   <main class="phmain">${rcBanner()}${phBody()}</main>`;
 }
 function phMore() {

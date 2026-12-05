@@ -23,6 +23,7 @@ import * as UF from './hotel-unifi.js';
 import * as DNR from './hotel-dnr.js';
 import * as CARD from './hotel-card.js';
 import * as NF from './hotel-notify.js';
+import * as CH from './hotel-chat.js';
 import * as AH from './hotel-audithist.js';
 import * as NM from './hotel-nightmail.js';
 // The folio a guest gets by e-mail shows how it should look: an edited line and its reversal (with their taxes) are left out and the
@@ -151,7 +152,7 @@ export class HotelCore {
       'CREATE TABLE IF NOT EXISTS imports(id INTEGER PRIMARY KEY AUTOINCREMENT, data TEXT NOT NULL)',
       'CREATE TABLE IF NOT EXISTS asklog(id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, bdate TEXT, role TEXT, q TEXT, norm TEXT, tool TEXT, params TEXT, outcome TEXT, total INTEGER, vote INTEGER DEFAULT 0, want TEXT)',   // Ask Hotel Desk questions (masked text, never the answer): hotel-learn.js
       'CREATE TABLE IF NOT EXISTS aireads(id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, bdate TEXT, state TEXT, idtype TEXT, filled TEXT, wrong TEXT)',   // AI Check-in: which boxes staff changed, per issuing state (names only): hotel-learn.js
-      'CREATE TABLE IF NOT EXISTS backups(day TEXT NOT NULL, part INTEGER NOT NULL, data TEXT, PRIMARY KEY(day, part))', NF.TABLE, ...NF.INDEXES]) this.sql.exec(q);
+      'CREATE TABLE IF NOT EXISTS backups(day TEXT NOT NULL, part INTEGER NOT NULL, data TEXT, PRIMARY KEY(day, part))', NF.TABLE, ...NF.INDEXES, ...CH.TABLES]) this.sql.exec(q);
     // columns added later (a hotel that already exists keeps its data; the new columns start empty)
     const addCol = (t, d) => { try { if (!this.rows('PRAGMA table_info(' + t + ')').some(x => x.name === d.split(' ')[0])) this.sql.exec('ALTER TABLE ' + t + ' ADD COLUMN ' + d); } catch (e) { /* already there */ } };
     for (const d of ['par TEXT', 'rsn TEXT', 'appr TEXT', 'voided INTEGER', 'own INTEGER', 'repl INTEGER']) addCol('lines', d);
@@ -159,7 +160,7 @@ export class HotelCore {
     this.clock = () => Date.now();   // tests may replace this to pretend it is another time
   }
   // The 15-minute timer's work for this hotel (see hotel-rulesrun.js). `ms` is a pretend time for tests.
-  cronTick(hotel, ms) { this.curOwner = false; return RW.cronTick(this, hotel, ms); }
+  cronTick(hotel, ms) { this.curOwner = false; CH.purge(this, ms); return RW.cronTick(this, hotel, ms); }   // Staff Chat: everything older than 60 days is deleted
   rows(q, ...p) { return this.sql.exec(q, ...p).toArray(); }
   one(q, ...p) { const r = this.rows(q, ...p); return r.length ? r[0] : null; }
   kv(k, d) { const r = this.one('SELECT v FROM kv WHERE k=?', k); return r ? JSON.parse(r.v) : d; }
@@ -880,7 +881,7 @@ export class HotelCore {
     const c = this.cfg(), boss = ['owner', 'manager'].includes(me.role), mgr = () => { if (!boss) throw err(403, 'Only the owner or a manager can do that.'); };
     const isHk = HK_ROLES.includes(me.role), desk = () => { if (isHk) throw err(403, 'Housekeeping logins can only use the housekeeping screen.'); };
     const aud = () => { if (!(boss || me.role === 'night')) throw err(403, 'Only the owner, a manager or the night auditor can do that.'); };
-    if (p === '/state') { noteSignin(this, me); const st0 = this.state(me); try { const u = UF.cfgOf(this); if (st0.config) st0.config = { ...st0.config, wifiOn: !!(u.on && u.key) }; } catch (e) { /* no Wi-Fi */ } return { status: 200, json: { ...st0, notify: NF.counts(this, me), lastAudit: RP.lastAudited(this), reportCat: HK_ROLES.includes(me.role) ? [] : RP.metaFor(me) } }; }
+    if (p === '/state') { noteSignin(this, me); const st0 = this.state(me); try { const u = UF.cfgOf(this); if (st0.config) st0.config = { ...st0.config, wifiOn: !!(u.on && u.key) }; } catch (e) { /* no Wi-Fi */ } return { status: 200, json: { ...st0, notify: NF.counts(this, me), chat: CH.counts(this, me), lastAudit: RP.lastAudited(this), reportCat: HK_ROLES.includes(me.role) ? [] : RP.metaFor(me) } }; }
     // Tape Chart history (Dec 4): past stays for the weeks the desk scrolls back to. Stays are never deleted after check-out; /state only
     // carries the last 3 days, so older ones come from here, slimmed to what a bar shows. At most 62 days at a time, up to 400 days back.
     if (p === '/tapehist') { desk(); const c = this.cfg(), isD = d => /^\d{4}-\d{2}-\d{2}$/.test(d || ''); let from = isD(req.query.from) ? req.query.from : addDays(c.bdate, -14), to = isD(req.query.to) ? req.query.to : c.bdate;
@@ -973,6 +974,7 @@ export class HotelCore {
     this.curOwner = !me.internal && (me.role === 'owner' || !!me.master);   // lines written by this action are the owner's (see addLine)
     if (this.curOwner && me.username) { const on = this.kv('ownerNames', []); if (!on.includes(me.username)) this.setKv('ownerNames', on.concat(me.username).slice(-10)); }   // lines from before the own column: the owner's name marks them
     if (AH.isOp(b.op)) return AH.op(this, b.op, a, me, c);   // Night Audit History and the folios of one night (hotel-audithist.js): the role is checked there
+    if (CH.isOp(b.op)) return CH.op(this, b.op, a, me);   // Staff Chat (hotel-chat.js): everyone who can sign in to this hotel, housekeeping too
     if (NF.isOp(b.op)) return NF.op(this, b.op, a, me);   // the bell and the activity log (hotel-notify.js): each action checks the role itself; housekeeping may only say it signed out
     desk();
     switch (b.op) {

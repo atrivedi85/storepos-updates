@@ -1,0 +1,121 @@
+// Hotel Desk: Staff Chat (owner, Dec 5 2026). One group chat per hotel for everyone who can sign in to that hotel (housekeeping too).
+// hotel-core.js calls: TABLES, isOp, op, counts, purge.   Screen: hotel/app/chat.js.
+//   - Messages, photos and to-dos are DELETED 60 days after they were written (purge, run on every chat request and by the 15-minute timer).
+//     The chat tables are not part of the backups (hotel-backup.js lists its tables), so nothing lives on after the 60 days.
+//   - A message can be a "to do": it stays pinned at the top of the chat until somebody taps Done.
+//   - Who has read up to where is kept per login (chatread), so the same person sees the same unread count on every device.
+//   - A deleted message leaves "This message was deleted" (its words and its photo are removed at once).
+// Never put card numbers or ID pictures in the chat; the screen says so. Nothing here is sent anywhere outside the hotel's own storage.
+const clip = (s, n) => String(s == null ? '' : s).trim().slice(0, n);
+function err(code, msg) { const e = new Error(msg); e.code = code; return e; }
+
+export const KEEP_DAYS = 60;
+const KEEP_MS = KEEP_DAYS * 864e5, TEXT_MAX = 2000, PIC_MAX = 1400 * 1024, THUMB_MAX = 90 * 1024, PAGE = 40, PER_MIN = 40;
+const REACTS = ['👍', '❤️', '😂', '😮', '🙏', '✅'];
+export const TABLES = [
+  'CREATE TABLE IF NOT EXISTS chat(id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, upd INTEGER, user TEXT, name TEXT, role TEXT, text TEXT, pic INTEGER, pw INTEGER, ph INTEGER, reply INTEGER, todo INTEGER, done_at INTEGER, done_by TEXT, del INTEGER, react TEXT)',
+  'CREATE TABLE IF NOT EXISTS chatfile(id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, mime TEXT, thumb TEXT, data TEXT)',
+  'CREATE TABLE IF NOT EXISTS chatread(user TEXT PRIMARY KEY, name TEXT, last INTEGER, at INTEGER)',
+  'CREATE INDEX IF NOT EXISTS chat_upd ON chat(upd)', 'CREATE INDEX IF NOT EXISTS chat_at ON chat(at)'];
+const OPS = ['chatCount', 'chatList', 'chatPost', 'chatSeen', 'chatTodo', 'chatDone', 'chatDelete', 'chatPhoto', 'chatReact'];
+export const isOp = n => OPS.includes(n);
+
+const who = me => String(me.email || me.username || me.name || '').toLowerCase();
+const nameOf = me => clip(me.name || me.username || me.email, 60);
+const clock = core => (typeof core.clock === 'function' ? core.clock() : Date.now());
+
+// Everything older than 60 days goes: messages, their photos, and the read marks of people who have not opened the chat for that long.
+export function purge(core, at) {
+  const cut = (at || clock(core)) - KEEP_MS;
+  try { core.sql.exec('DELETE FROM chat WHERE at < ?', cut); core.sql.exec('DELETE FROM chatfile WHERE at < ?', cut); core.sql.exec('DELETE FROM chatread WHERE at < ?', cut); } catch (e) { /* the next run tries again */ }
+}
+
+const lastRead = (core, me) => { const r = core.one('SELECT last FROM chatread WHERE user=?', who(me)); return r ? r.last : 0; };
+// The numbers for the chat button: messages from other people I have not read yet, and to-dos nobody has done.
+export function counts(core, me) {
+  try {
+    const u = who(me), last = lastRead(core, me);
+    const unread = core.one('SELECT COUNT(*) n FROM chat WHERE id > ? AND user <> ? AND del = 0', last, u).n, out = { unread, todo: core.one('SELECT COUNT(*) n FROM chat WHERE todo = 1 AND done_at = 0 AND del = 0').n };
+    if (unread) { const x = core.one('SELECT id, name, text, pic FROM chat WHERE id > ? AND user <> ? AND del = 0 ORDER BY id DESC LIMIT 1', last, u); if (x) out.last = { id: x.id, name: x.name, text: x.text ? short(x.text, 120) : (x.pic ? 'Photo' : '') }; }   // for the pop-up notification
+    return out;
+  } catch (e) { return { unread: 0, todo: 0 }; }
+}
+
+function picture(dataUrl, max, what) {
+  const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(dataUrl || '')); if (!m) throw err(400, 'The ' + what + ' must be a JPEG, PNG or WebP picture.');
+  if (m[2].length * 0.75 > max) throw err(413, 'The ' + what + ' is too big. Try again with a smaller picture.');
+  return { mime: m[1], data: m[2] };
+}
+function short(s, n) { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; }
+
+// One message the way the screen wants it. `me` decides "mine"; photos travel as a small preview (the full picture is asked for when it is opened).
+function shape(core, x, me, thumbs) {
+  const u = who(me), del = !!x.del, o = { id: x.id, at: x.at, upd: x.upd, mine: x.user === u, name: x.name, role: x.role, del };
+  if (del) return o;
+  o.text = x.text || ''; o.todo = !!x.todo; if (x.done_at) o.done = { at: x.done_at, by: x.done_by };
+  if (x.pic) { o.pic = { id: x.pic, w: x.pw, h: x.ph }; if (thumbs !== false) { const f = core.one('SELECT thumb, mime FROM chatfile WHERE id=?', x.pic); if (f) o.pic.thumb = 'data:image/jpeg;base64,' + f.thumb; else delete o.pic; } }
+  if (x.reply) { const r = core.one('SELECT id, name, text, pic, del FROM chat WHERE id=?', x.reply); o.reply = r && !r.del ? { id: r.id, name: r.name, text: short(r.text, 120), pic: !!r.pic } : { id: x.reply, gone: true }; }
+  if (x.react) { try { const R = JSON.parse(x.react), out = {}; for (const k of Object.keys(R)) if (R[k].length) out[k] = R[k].map(p => ({ name: p.n, mine: p.u === u })); if (Object.keys(out).length) o.react = out; } catch (e) { /* no reactions */ } }
+  return o;
+}
+const reads = (core, me) => core.rows('SELECT user, name, last FROM chatread ORDER BY name').filter(r => r.user !== who(me)).map(r => ({ name: r.name, last: r.last }));
+const touch = (core, id) => core.sql.exec('UPDATE chat SET upd=? WHERE id=?', clock(core), id);
+const getMsg = (core, id) => { const x = core.one('SELECT * FROM chat WHERE id=?', Number(id) || 0); if (!x || x.del) throw err(404, 'That message is no longer there.'); return x; };
+const ok = x => ({ status: 200, json: { ok: true, ...(x || {}) } });
+
+export function op(core, name, a, me) {
+  a = a || {}; const now = clock(core), u = who(me), boss = ['owner', 'manager'].includes(me.role) || !!me.master;
+  purge(core, now);
+  if (name === 'chatCount') return ok({ counts: counts(core, me) });   // the closed chat asks this every few seconds: two numbers and the newest unread line
+  if (name === 'chatList') {
+    // since: everything that is new or changed after that time (the open chat asks every few seconds). before: one older page. Neither: the newest page.
+    let rows;
+    if (a.since) rows = core.rows('SELECT * FROM chat WHERE upd >= ? ORDER BY id LIMIT 300', Number(a.since) || 0);
+    else if (a.before) rows = core.rows('SELECT * FROM chat WHERE id < ? ORDER BY id DESC LIMIT ?', Number(a.before) || 0, PAGE + 1).reverse();
+    else rows = core.rows('SELECT * FROM chat ORDER BY id DESC LIMIT ?', PAGE + 1).reverse();
+    let more = false; if (!a.since && rows.length > PAGE) { more = true; rows = rows.slice(1); }
+    const todos = a.since ? undefined : core.rows('SELECT * FROM chat WHERE todo = 1 AND done_at = 0 AND del = 0 ORDER BY id').map(x => shape(core, x, me, false));
+    return ok({ msgs: rows.map(x => shape(core, x, me)), more, todos, reads: reads(core, me), myLast: lastRead(core, me), now, keepDays: KEEP_DAYS, reacts: REACTS, counts: counts(core, me) });
+  }
+  if (name === 'chatSeen') {
+    const top = core.one('SELECT MAX(id) n FROM chat').n || 0, upTo = Math.min(Math.max(0, Number(a.upTo) || 0), top), was = lastRead(core, me);
+    core.sql.exec('INSERT OR REPLACE INTO chatread(user,name,last,at) VALUES(?,?,?,?)', u, nameOf(me), Math.max(was, upTo), now);
+    return ok({ counts: counts(core, me) });
+  }
+  if (name === 'chatPhoto') { const x = getMsg(core, a.id), f = x.pic ? core.one('SELECT mime, data FROM chatfile WHERE id=?', x.pic) : null; if (!f) throw err(404, 'That photo is no longer there.'); return ok({ dataUrl: 'data:' + f.mime + ';base64,' + f.data, name: x.name, at: x.at }); }
+  if (name === 'chatPost') {
+    const text = clip(a.text, TEXT_MAX); if (!text && !a.photo) throw err(400, 'Type a message first.');
+    core._chatRl = core._chatRl || {}; const rl = (core._chatRl[u] || []).filter(t => t > now - 60000); if (rl.length >= PER_MIN) throw err(429, 'That is a lot of messages. Wait a minute and try again.'); rl.push(now); core._chatRl[u] = rl;
+    let pic = 0, pw = 0, ph = 0;
+    if (a.photo) {
+      const full = picture(a.photo, PIC_MAX, 'photo'), th = picture(a.thumb, THUMB_MAX, 'photo preview');
+      core.sql.exec('INSERT INTO chatfile(at,mime,thumb,data) VALUES(?,?,?,?)', now, full.mime, th.data, full.data); pic = core.one('SELECT MAX(id) n FROM chatfile').n;
+      pw = Math.min(8000, Math.max(1, Number(a.w) || 0)); ph = Math.min(8000, Math.max(1, Number(a.h) || 0));
+    }
+    let reply = 0; if (a.reply) { const r = core.one('SELECT id, del FROM chat WHERE id=?', Number(a.reply) || 0); if (r && !r.del) reply = r.id; }
+    core.sql.exec('INSERT INTO chat(at,upd,user,name,role,text,pic,pw,ph,reply,todo,done_at,done_by,del,react) VALUES(?,?,?,?,?,?,?,?,?,?,?,0,\'\',0,\'\')', now, now, u, nameOf(me), clip(me.role, 12), text, pic, pw, ph, reply, a.todo ? 1 : 0);
+    const id = core.one('SELECT MAX(id) n FROM chat').n;
+    core.sql.exec('INSERT OR REPLACE INTO chatread(user,name,last,at) VALUES(?,?,?,?)', u, nameOf(me), id, now);   // what I wrote, I have read (and everything above it)
+    return ok({ msg: shape(core, core.one('SELECT * FROM chat WHERE id=?', id), me), push: { from: nameOf(me), text: text ? short(text, 140) : '📷 Photo', todo: !!a.todo, id } });
+  }
+  if (name === 'chatTodo') { const x = getMsg(core, a.id); core.sql.exec('UPDATE chat SET todo=?, done_at=0, done_by=\'\' WHERE id=?', a.on === false ? 0 : 1, x.id); touch(core, x.id); return ok({ msg: shape(core, getMsg(core, x.id), me), counts: counts(core, me) }); }
+  if (name === 'chatDone') {
+    const x = getMsg(core, a.id); if (!x.todo) throw err(400, 'That message is not a to-do.');
+    if (a.undo) core.sql.exec('UPDATE chat SET done_at=0, done_by=\'\' WHERE id=?', x.id); else core.sql.exec('UPDATE chat SET done_at=?, done_by=? WHERE id=?', now, nameOf(me), x.id);
+    touch(core, x.id); return ok({ msg: shape(core, getMsg(core, x.id), me), counts: counts(core, me) });
+  }
+  if (name === 'chatReact') {
+    const x = getMsg(core, a.id), e = REACTS.includes(a.emoji) ? a.emoji : ''; let R = {}; try { R = JSON.parse(x.react || '{}') || {}; } catch (er) { R = {}; }
+    const had = e && (R[e] || []).some(p => p.u === u); for (const k of Object.keys(R)) R[k] = R[k].filter(p => p.u !== u);   // one reaction per person; the same one again takes it off
+    if (e && !had) (R[e] = R[e] || []).push({ u, n: nameOf(me) });
+    core.sql.exec('UPDATE chat SET react=? WHERE id=?', JSON.stringify(R), x.id); touch(core, x.id); return ok({ msg: shape(core, getMsg(core, x.id), me) });
+  }
+  if (name === 'chatDelete') {
+    const x = getMsg(core, a.id); if (x.user !== u && !boss) throw err(403, 'You can only delete your own messages. A manager can delete any message.');
+    if (x.pic) core.sql.exec('DELETE FROM chatfile WHERE id=?', x.pic);
+    core.sql.exec('UPDATE chat SET del=1, text=\'\', pic=0, todo=0, react=\'\', upd=? WHERE id=?', now, x.id);
+    if (x.user !== u) core.log(me.username, 'staff chat: deleted a message written by ' + x.name);
+    return ok({ id: x.id, counts: counts(core, me) });
+  }
+  throw err(400, 'Unknown action.');
+}

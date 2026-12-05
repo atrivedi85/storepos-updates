@@ -330,6 +330,7 @@ input[type=radio]{width:20px;height:20px;min-height:0;padding:0;vertical-align:m
   header{padding:6px 8px 0;height:auto;min-height:0;gap:4px 0}
   header .brand{margin:0;font-size:17px;flex:1 1 100%}
   header .hright{order:2;flex:1 1 100%;flex-wrap:nowrap;align-items:center;padding:0;gap:6px;min-width:0}
+  header:not(.hkbar):not(.phhead){position:relative}header:not(.hkbar):not(.phhead) .chbtn{position:absolute;top:1px;right:6px}   /* Staff Chat sits on the name row: the second row is full */
   header .hright>.btn{margin:0}
   header .rj{margin:0;flex:0 0 92px}.rj input{width:100%}
   header .find{flex:1 1 0;min-width:0;width:auto;margin:0}
