@@ -1,0 +1,109 @@
+/* Hotel Desk: the new look (Dec 2026). Everything here only applies when <html> has the class "look2" (look2.js sets it).
+   Same screens, same buttons in the same places: only colors, shapes, spacing and icons change. */
+html.look2{--l2-navy:#0b1424;--l2-navy2:#13233d;--l2-ink:#0f1a2e;--l2-mut:#64748b;--l2-line:#e2e8f0;--l2-bg:#f3f5f9;--l2-blue:#2563eb;--l2-blue2:#1d4ed8;--l2-green:#12a150;--l2-card:0 1px 2px rgba(15,26,46,.06),0 8px 24px rgba(15,26,46,.07);--blue:#2563eb}
+html.look2 body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,"Helvetica Neue",Arial,sans-serif;-webkit-font-smoothing:antialiased;background:var(--l2-navy)}
+
+/* top bar */
+html.look2 header:not(.hkbar):not(.phhead){background:linear-gradient(180deg,#13233d,#0b1424);height:64px;min-height:64px;box-shadow:0 1px 0 rgba(255,255,255,.05),0 6px 18px rgba(4,10,22,.28);position:relative;z-index:30}
+html.look2 header .brand{font-weight:700;letter-spacing:-.2px;font-size:17px}
+html.look2 header .brand img{width:32px;height:32px;border-radius:9px;box-shadow:0 2px 6px rgba(0,0,0,.35)}
+html.look2 header nav.menus{align-items:center;gap:2px}
+html.look2 header nav.menus>button,html.look2 header .menu>button{font-size:15.5px;font-weight:500;padding:0 15px;height:40px;min-height:40px;border-radius:10px;color:#d5deeb;transition:background .15s,color .15s}
+html.look2 header nav.menus>*+*::before,html.look2 header .hright .menu::before,html.look2 header .hright .bdate::before{display:none}
+html.look2 header .menu{align-items:center}
+html.look2 header nav.menus>button:hover{background:rgba(255,255,255,.08);color:#fff}
+html.look2 header nav.menus>button.on{background:rgba(37,99,235,.9);color:#fff;box-shadow:0 2px 8px rgba(37,99,235,.45)}
+html.look2 header .menu:hover>button,html.look2 header .menu:focus-within>button{background:rgba(255,255,255,.12);color:#fff}
+html.look2 header.nohover .menu:not(:focus-within)>button{background:none;color:#d5deeb}
+html.look2 header .menu .drop{top:calc(100% + 6px);border-radius:14px;padding:8px;min-width:230px;box-shadow:0 18px 48px rgba(4,10,22,.32),0 0 0 1px rgba(15,26,46,.06)}
+html.look2 header .menu .drop::before{content:"";position:absolute;left:0;right:0;top:-8px;height:8px}
+html.look2 header .menu .drop a{line-height:1.2;padding:9px 12px;border-radius:9px;color:var(--l2-ink);font-size:15px;font-weight:500}
+html.look2 header .menu .drop a:hover{background:#eef3fd;color:var(--l2-blue2);text-decoration:none}
+html.look2 header .hright{align-items:center;gap:4px}
+html.look2 header .find,html.look2 header .rj input{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);border-radius:999px;color:#fff;min-height:36px}
+html.look2 header .find:focus,html.look2 header .rj input:focus{background:rgba(255,255,255,.14);border-color:#5b8def;outline:0;box-shadow:0 0 0 3px rgba(37,99,235,.35)}
+html.look2 header .bdate{font-size:14.5px;color:#aebbd0;font-variant-numeric:tabular-nums;padding:0 6px 0 10px;align-self:center}
+html.look2 header .menu.user>button{font-size:14.5px}
+
+/* home */
+html.look2 main:not(.ios){background:var(--l2-bg);padding:18px 22px 26px}
+html.look2 main:not(.ios) .hline{color:var(--l2-mut);font-size:14px;margin:0 0 12px}
+html.look2 .aibar .btn,html.look2 .aibig{border-radius:14px;box-shadow:0 4px 14px rgba(37,99,235,.28);font-weight:650}
+html.look2 .tiles{grid-template-columns:repeat(auto-fill,minmax(176px,1fr));gap:12px;background:none;margin:6px 0 0}
+html.look2 .tile{background:#fff;color:var(--l2-ink);border-radius:16px;box-shadow:var(--l2-card);min-height:84px;padding:14px 16px;font-size:15.5px;font-weight:600;gap:13px;line-height:1.22;border:1px solid rgba(15,26,46,.04);transition:transform .14s,box-shadow .14s}
+html.look2 .tile:hover{background:#fff;transform:translateY(-2px);box-shadow:0 2px 4px rgba(15,26,46,.06),0 14px 34px rgba(15,26,46,.13)}
+html.look2 .tile:active{transform:none;filter:none}
+html.look2 .tile .ic{width:46px;height:46px;flex:none;border-radius:13px;background:#e8f0fe;color:#2563eb;display:flex;align-items:center;justify-content:center;font-size:24px}
+html.look2 .tile .ic svg{width:24px;height:24px}
+html.look2 .tile:nth-child(6n+2) .ic{background:#e3f8ea;color:#0b8a43}
+html.look2 .tile:nth-child(6n+3) .ic{background:#fff1dc;color:#c26a00}
+html.look2 .tile:nth-child(6n+4) .ic{background:#fde8e8;color:#c62828}
+html.look2 .tile:nth-child(6n+5) .ic{background:#efe9fe;color:#6d28d9}
+html.look2 .tile:nth-child(6n+6) .ic{background:#dff6f6;color:#0e7490}
+html.look2 .band{background:radial-gradient(1200px 400px at 85% -20%,rgba(37,99,235,.35),transparent 60%),linear-gradient(135deg,#13233d,#0b1424);border-radius:22px 22px 0 0;margin-top:18px;padding:28px 32px 22px;gap:22px 46px;box-shadow:var(--l2-card)}
+html.look2 .band .greet{font-size:36px;font-weight:700;letter-spacing:-.8px;line-height:1.12}
+html.look2 .band b{font-weight:650;letter-spacing:-.5px}
+html.look2 .band span{color:#9fb0c9;font-size:14.5px}
+html.look2 .band .bigs b{font-size:38px}
+html.look2 .band .trio b{font-size:34px;min-width:50px}
+html.look2 .band .stack{gap:4px;margin-top:8px}
+html.look2 .band .seg .sb{height:40px;border-radius:10px;font-size:17px;font-weight:650}
+html.look2 .band .seg:nth-child(1) .sb{background:#2563eb!important}
+html.look2 .band .seg:nth-child(2) .sb{background:#12a150!important}
+html.look2 .band .seg:nth-child(3) .sb{background:rgba(255,255,255,.13)!important}
+html.look2 .band .seg .sl{font-size:12px;color:#9fb0c9;text-transform:uppercase;letter-spacing:.6px}
+html.look2 .qledit{border-radius:999px;background:rgba(255,255,255,.12)!important;font-size:12px;letter-spacing:.5px}
+html.look2 .availrow{background:#0b1424;border-top:1px solid rgba(255,255,255,.08);border-radius:0 0 22px 22px;padding:6px 32px 22px;gap:8px 12px;box-shadow:var(--l2-card)}
+html.look2 .availrow>div{padding-top:14px}
+html.look2 .availrow b{font-weight:650;font-size:26px}
+html.look2 .availrow .availtot{margin-right:14px}.look2 .availrow .availtot b{font-size:40px}
+html.look2 .availrow .availtype{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.07);border-radius:14px;padding:9px 14px;margin-top:14px;gap:14px}
+html.look2 .availrow span{color:#9fb0c9;font-size:13px}
+html.look2 .asfab{background:linear-gradient(135deg,#2f6df0,#1d4ed8);font-size:17px;min-height:54px;padding:0 22px;box-shadow:0 10px 28px rgba(29,78,216,.45)}
+
+/* buttons and boxes everywhere */
+html.look2 .btn{border-radius:11px;font-weight:650;letter-spacing:.1px;transition:filter .12s,transform .12s,box-shadow .12s}
+html.look2 .btn:hover{filter:brightness(1.05)}
+html.look2 .btn.blue,html.look2 .blue{background:var(--l2-blue)!important}
+html.look2 input:focus,html.look2 select:focus,html.look2 textarea:focus{outline:0;border-color:#5b8def;box-shadow:0 0 0 3px rgba(37,99,235,.18)}
+html.look2 #toast{border-radius:14px;background:#0f1a2e}
+
+/* the reservation, folio and wizard pages */
+html.look2 #modal .mback.pgback{background:var(--l2-bg)}
+html.look2 #modal .mbox.page{background:transparent;box-shadow:none}
+html.look2 #modal .mbox.page .pg{gap:18px;padding:18px 22px;align-items:flex-start}
+html.look2 #modal .mbox.page .pgmain{background:#fff;border-radius:18px;box-shadow:var(--l2-card);padding:22px 26px;min-height:74vh;display:flex;flex-direction:column}
+html.look2 #modal .mbox.page .pgmain .mtitle{font-size:25px;font-weight:700;letter-spacing:-.4px;color:var(--l2-ink);margin-bottom:12px}
+html.look2 #modal .mbox.page .pside{background:#fff;border:0;border-radius:18px;box-shadow:var(--l2-card);padding:20px 20px 14px;position:sticky;top:14px}
+html.look2 #modal .mbox.page .pside h3,html.look2 #modal .mbox.page .pside.wz h3{font-size:12.5px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;color:var(--l2-mut);margin:4px 0 12px}
+html.look2 #modal .mbox.page .pside dl{gap:7px 12px}
+html.look2 #modal .mbox.page .pside dt{color:var(--l2-mut);font-size:13.5px;text-align:left}
+html.look2 #modal .mbox.page .pside dd{font-weight:600;color:var(--l2-ink)}
+html.look2 #modal .mbox.page .pside dd.big{font-size:17px;font-weight:700;color:var(--l2-green)}
+html.look2 #modal .mbox.page .alinks{display:flex;flex-direction:column;gap:2px;margin:0 -8px}
+html.look2 #modal .mbox.page .alinks a{display:flex;align-items:center;justify-content:space-between;padding:9px 10px;border-radius:10px;color:var(--l2-ink);font-weight:550;font-size:14.5px;text-decoration:none;line-height:1.2}
+html.look2 #modal .mbox.page .alinks a::after{content:"›";color:#a3b0c2;font-size:18px;line-height:1}
+html.look2 #modal .mbox.page .alinks a:hover{background:#eef3fd;color:var(--l2-blue2)}
+html.look2 #modal .mbox.page .rtabs{border:0;background:#eef1f6;border-radius:12px;padding:4px;gap:2px;display:inline-flex;align-self:flex-start;margin:0 0 18px}
+html.look2 #modal .mbox.page .rtabs button{border:0;border-radius:9px;background:none;color:#475569;font-weight:600;font-size:14px;padding:8px 16px;margin:0}
+html.look2 #modal .mbox.page .rtabs button.on{background:#fff;color:var(--l2-ink);border:0;box-shadow:0 1px 3px rgba(15,26,46,.16)}
+html.look2 #modal .mbox.page .savebar{border-top:1px solid var(--l2-line);border-radius:0 0 18px 18px}
+html.look2 #modal .mbox.page .savebar .btn{border-radius:11px;min-width:170px}
+
+@media (max-width:700px){
+  html.look2 header:not(.hkbar):not(.phhead){height:auto;min-height:0}
+  html.look2 main:not(.ios){padding:12px}
+  html.look2 header nav.menus{gap:0;flex-wrap:nowrap;padding-bottom:6px}
+  html.look2 header nav.menus>button,html.look2 header nav.menus .menu>button{padding:0 9px;font-size:14.5px;height:36px;min-height:36px}
+  html.look2 .aibar{flex-wrap:nowrap;gap:8px}html.look2 .aibar .btn,html.look2 .aibig{flex:1 1 0;min-width:0;font-size:15px;padding:10px 8px;white-space:nowrap}
+  html.look2 .tiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  html.look2 .tile{min-height:70px;padding:11px 12px;font-size:14.5px;gap:10px}
+  html.look2 .tile .ic{width:40px;height:40px;font-size:21px}
+  html.look2 .band{padding:44px 18px 18px;border-radius:18px 18px 0 0}.look2 .band .greet{font-size:28px}
+  html.look2 .availrow{padding:4px 18px 18px;border-radius:0 0 18px 18px}
+  html.look2 #modal .mbox.page .pg{padding:10px;flex-direction:column}
+  html.look2 #modal .mbox.page .pside{position:static;width:auto}
+}
+@media print{html.look2 body{background:#fff}}
+html.look2 #modal .mbox.page>.homeBtn{position:static;display:inline-flex;margin:14px 0 -6px 22px;border-radius:999px;background:#fff;color:var(--l2-blue2);box-shadow:var(--l2-card);padding:7px 14px;font-weight:650;font-size:13px}
+html.look2 #modal .mbox.page .pside dl{grid-template-columns:auto minmax(0,1fr)}

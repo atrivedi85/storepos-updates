@@ -277,7 +277,7 @@ function vHome() {
   const types = S.config.types.map(t => ({ t, n: availOfType(t.code, d, addDays(d, 1)) })).sort((a, b) => b.n - a.n);
   const dirtyVacant = S.config.rooms.filter(r => !inRoom(r.no) && cond(r.no) === 'D').length, arrToday = s.checkedIn + s.arrivalsLeft;
   const outToday = S.res.filter(r => r.status === 'out' && r.depart === d).length;
-  const T = k => { const t = TILES[k]; return `<button class="tile" ${t[0]}><span class="ic">${t[1]}</span><span>${t[2]}</span></button>`; };
+  const T = k => { const t = TILES[k]; return `<button class="tile" ${t[0]}><span class="ic">${typeof l2Icon === 'function' ? l2Icon(k, t[1]) : t[1]}</span><span>${t[2]}</span></button>`; };
   // Every number on the home screen is a shortcut: one click (or Enter) opens the list behind it (stayovers -> In House, vacant -> Tape Chart ...).
   const GO = { arrivals: 'the arrivals list', inhouse: 'the In House list', departures: 'the departures list', tape: 'the Tape Chart', hk: 'Housekeeping', stats: 'Quick Statistics' };
   const go = k => `data-nav="${k}" role="link" tabindex="0" title="Open ${GO[k]}"`;
