@@ -64,7 +64,9 @@ export function minutesLeft(core, c, depart) {
 }
 const nm = r => (r.room ? 'Room ' + r.room + ' ' : '') + (r.last || '');
 
-export async function run(core, task, fetchFn) {
+// A check-in / check-out that made or removed a code by itself must never look failed: its answer only adds "wifi" or "wifiError".
+export async function run(core, task, fetchFn) { const x = await run1(core, task, fetchFn); if (!task.auto) return x; return x.ok === false ? { wifiError: x.error } : x.wifi ? { wifi: x.wifi } : {}; }
+async function run1(core, task, fetchFn) {
   const u = cfgOf(core), c = core.cfg();
   try {
     if (!u.key) return { ok: false, error: 'Add the UniFi API key first (Setup > UniFi Wi-Fi).' };
@@ -115,8 +117,8 @@ export async function run(core, task, fetchFn) {
 export function afterReq(core, req, res) {
   if (!res || res.status !== 200 || res.task || !req || req.path !== '/op') return null;
   const u = cfgOf(core); if (!u.on || !u.key) return null; const op = (req.body || {}).op, a = (req.body || {}).a || {}, j = res.json || {};
-  if (u.autoCode && (op === 'checkIn' || op === 'walkIn' || (op === 'aiCheckIn' && j.mode === 'now'))) { const id = op === 'checkIn' ? a.id : j.id; if (id) return { kind: 'unifi', act: 'code', res: Number(id), who: clip(req.me && (req.me.name || req.me.email), 60) }; }
-  if (op === 'checkOut' && a.id) { try { const r = core.getRes(a.id); if (r.wifi && r.wifi.id) return { kind: 'unifi', act: 'remove', res: r.id }; } catch (e) { /* none */ } }
+  if (u.autoCode && (op === 'checkIn' || op === 'walkIn' || (op === 'aiCheckIn' && j.mode === 'now'))) { const id = op === 'checkIn' ? a.id : j.id; if (id) return { kind: 'unifi', act: 'code', res: Number(id), auto: true, who: clip(req.me && (req.me.name || req.me.email), 60) }; }
+  if (op === 'checkOut' && a.id) { try { const r = core.getRes(a.id); if (r.wifi && r.wifi.id) return { kind: 'unifi', act: 'remove', res: r.id, auto: true }; } catch (e) { /* none */ } }
   return null;
 }
 
