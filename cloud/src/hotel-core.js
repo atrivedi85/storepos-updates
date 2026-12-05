@@ -17,6 +17,8 @@ import * as IM from './hotel-import.js';
 import * as AI from './hotel-ai.js';
 import * as AS from './hotel-assist.js';
 import * as LR from './hotel-learn.js';
+import * as AC from './hotel-auditcheck.js';
+import * as CU from './hotel-catchup.js';
 import * as DNR from './hotel-dnr.js';
 import * as CARD from './hotel-card.js';
 import * as NF from './hotel-notify.js';
@@ -923,6 +925,17 @@ export class HotelCore {
     if (p === '/ai/plan') { desk(); return AI.planGet(this, c, me, req.query); }   // AI Check-in: free rooms, rate and total for what is on the card (the card asks again whenever the desk changes something)
     if (p === '/assist/ask' && POST) { desk(); return AS.prepare(this, c, me, b, AI.limited); }   // Ask Hotel Desk: the website then asks the owner's AI PC to pick a read-only lookup (see hotel.js)
     if (p === '/assist/vote' && POST) { desk(); return LR.vote(this, c, me, b, AI.limited, AS.assistAllowed); }   // "Was this helpful?" thumbs (hotel-learn.js)
+    if (p === '/ai/catchup' && POST) { mgr(); return CU.prepare(this, c, me, b, PC.picture, AI.limited); }   // Catch up from a photo or pasted report (hotel-catchup.js): read only, the screen adds the rows with the ordinary operations
+    // Returning guest (owner, Dec 4): after an ID is scanned or read, the earlier stays of the same person (same ID number, or same last name and birth date)
+    // so the desk does not type the phone and e-mail again. Only what the desk could already see by opening those reservations.
+    if (p === '/guest/lookup') { desk(); const q = req.query || {}, gid = String(q.gid || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase(), last = String(q.last || '').trim().toLowerCase(), dob = String(q.dob || '');
+      if (gid.length < 4 && !(last && /^\d{4}-\d{2}-\d{2}$/.test(dob))) return { status: 200, json: { ok: true, found: 0 } };
+      const L = this.rows("SELECT data FROM res WHERE status IN ('inhouse','out','reserved') ORDER BY arrive DESC LIMIT 6000").map(x => JSON.parse(x.data))
+        .filter(r => (gid.length >= 4 && String(r.guestId || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase() === gid) || (last && dob && String(r.last || '').trim().toLowerCase() === last && r.dob === dob));
+      if (!L.length) return { status: 200, json: { ok: true, found: 0 } };
+      const pick = k => (L.find(r => String(r[k] || '').trim()) || {})[k] || '', z = L.find(r => r.status !== 'reserved') || L[0];
+      return { status: 200, json: { ok: true, found: L.length, stays: L.filter(r => r.status !== 'reserved').length, last: { arrive: z.arrive, depart: z.depart, room: z.room || '', type: z.type || '', id: z.id }, phone: pick('phone'), email: pick('email'), vip: L.some(r => r.vip), types: [...new Set(L.map(r => r.type).filter(Boolean))].slice(0, 3) } }; }
+    if (p === '/auditcheck') { desk(); return { status: 200, json: { ok: true, items: AC.checks(this, c), kinds: AC.KIND_NAMES } }; }   // Fix before the night audit (hotel-auditcheck.js): plain rules, read only
     if (p === '/ailearn') { mgr(); return { status: 200, json: LR.report(this, c) }; }   // owner / manager: What staff asked + How well the AI reads IDs
     if (p === '/ai/read' && POST) { desk(); return AI.prepare(this, c, me, b); }   // AI Check-in: the website then asks the owner's AI PC (see hotel.js) and builds the card
     if (p === '/backup/info' || p === '/backup/download' || p === '/backup/nightly') { desk(); return this.backupGet(p, req, me, c); }

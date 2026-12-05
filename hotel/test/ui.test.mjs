@@ -5,6 +5,8 @@ const p = await b.newPage({ viewport: { width: 1400, height: 900 } });
 p.on('console', m => { if (m.type() === 'error') { errs.push(m.text()); if (process.env.UI_DEBUG) console.log('  [console] ' + m.text().slice(0, 300)); } }); p.on('pageerror', e => { errs.push('PAGE ' + e.message); if (process.env.UI_DEBUG) console.log('  [PAGE ERROR] ' + e.message + ' | ' + String(e.stack || '').split('\n').slice(0, 3).join(' <- ').slice(0, 400)); });
 p.on('dialog', d => d.accept(''));
 const go = (pg, sel) => pg.evaluate(q => document.querySelector(q).click(), sel);
+// the night audit first shows "Before the night audit" (hotel-auditcheck.js); this goes on to the audit itself
+const audit = async pg => { await go(pg, '[data-act=nightAudit]'); await pg.waitForSelector('[data-act=acRun]'); await go(pg, '[data-act=acRun]'); };
 // Reports: back to the list, click the report link (options page), SUBMIT, wait for the sheet. Returns the link's text (= the sheet title).
 // A report whose link is hidden because the hotel has no data for it (Group Pickup with no groups) is opened the way the app does it.
 const openRep = async r => { await go(p, '[data-nav=reports]'); if (!await p.locator(`main [data-act=rep][data-rep=${r}]`).count()) { await p.evaluate(k => { view.name = 'reports'; view.rep = k; view.repLabel = ''; view.repStage = 'options'; view.opt = {}; repDefaults(); render(); }, r); await p.waitForSelector('[data-act=repRun]'); return (await p.textContent('main h1')).trim(); } const label = (await p.textContent(`main [data-act=rep][data-rep=${r}]`)).trim(); await p.click(`main [data-act=rep][data-rep=${r}]`); await p.waitForSelector('[data-act=repRun]'); return label; };
@@ -177,7 +179,7 @@ await step('reports: every report opens from its options page and draws the shee
   // CSV: tick the box, SUBMIT downloads a .csv file and stays on the options page
   await openRep('closeout'); await p.check('#opt_csv'); const [dl] = await Promise.all([p.waitForEvent('download'), p.click('[data-act=repRun]')]); if (!/\.csv$/.test(dl.suggestedFilename())) throw new Error('csv name ' + dl.suggestedFilename()); await p.waitForSelector('#toast:has-text("Saved")'); if (await p.locator('#repOut').count()) throw new Error('sheet shown after CSV submit'); if (await p.locator('.err:not(:empty)').count()) throw new Error('error after CSV');
   await runRep('closeout'); await p.waitForSelector('#repOut td:has-text("Pet Charge (PET)")'); await p.waitForSelector('#repOut td:has-text("Transaction Type: MISCELLANEOUS")'); await p.waitForSelector('#repOut td:has-text("Grand Total:")');
-  await go(p, '[data-act=nightAudit]'); await p.waitForTimeout(800); await runRep('stats'); await p.waitForSelector('#repOut .sh-note:has-text("today so far")'); await p.waitForSelector('#repOut tr.ssec td'); await p.screenshot({ path: 'reports.png' }); });
+  await audit(p); await p.waitForTimeout(800); await runRep('stats'); await p.waitForSelector('#repOut .sh-note:has-text("today so far")'); await p.waitForSelector('#repOut tr.ssec td'); await p.screenshot({ path: 'reports.png' }); });
 await step('new reports: found in the list by search, Manager Flash draws its cards, the .CSV downloads, a different report draws a table; Lost and Found saves an item', async () => {
   await go(p, '[data-nav=reports]'); await p.fill('#repSearch', 'flash'); await p.waitForSelector('main [data-act=rep][data-rep=flash]'); if (await p.locator('main [data-act=rep][data-rep=monthgrid]').isVisible()) throw new Error('search did not narrow the list');
   await p.fill('#repSearch', ''); await p.waitForSelector('main [data-act=rep][data-rep=voids]'); await p.waitForSelector('main [data-act=rep][data-rep=ustax]');
@@ -282,7 +284,7 @@ await step('recurring charges: add on a reservation and from its folio, remove; 
   await go(p, '[data-nav=inhouse]'); await p.click('tr.click:has-text("Okafor")'); await p.click('.alinks [data-act=recurring]'); await p.waitForSelector('#rcwin'); await p.selectOption('#rc_code', 'PET'); await p.fill('#rc_amt', '10'); await p.fill('#rc_note', 'Pet fee'); await p.click('[data-act=rcAdd]'); await p.waitForSelector('#rcwin td:has-text("Pet fee")');
   await p.selectOption('#rc_code', 'MS'); await p.fill('#rc_amt', '3'); await p.fill('#rc_from', plus(bdate, 1)); await p.fill('#rc_to', plus(bdate, 4)); await p.fill('#rc_note', 'Later charge'); await p.click('[data-act=rcAdd]'); await p.waitForSelector('#rcwin td:has-text("Later charge")'); await p.screenshot({ path: shots + 'recurring.png' });
   await p.click('#rcwin [data-act=rcDel][data-i="1"]'); await p.waitForFunction(() => !document.querySelector('#rcwin').textContent.includes('Later charge')); await p.click('[data-act=rcClose]'); await p.click('.alinks [data-act=folio]'); await p.click('.alinks [data-act=recurring][data-src=fo]'); await p.waitForSelector('#rcwin td:has-text("Pet fee")'); await p.click('[data-act=rcClose]'); await folioOut(p);
-  const said = []; p.removeAllListeners('dialog'); p.on('dialog', x => { said.push(x.message()); x.accept(''); }); await go(p, '[data-act=nightAudit]'); for (let i = 0; i < 80 && said.length < 2; i++) await p.waitForTimeout(100);
+  const said = []; p.removeAllListeners('dialog'); p.on('dialog', x => { said.push(x.message()); x.accept(''); }); await audit(p); for (let i = 0; i < 80 && said.length < 2; i++) await p.waitForTimeout(100);
   p.removeAllListeners('dialog'); p.on('dialog', x => x.accept('')); if (!/Recurring charges posted: 2\b/.test(said[1] || '')) throw new Error('night audit said: ' + said.join(' // '));
   await go(p, '[data-nav=inhouse]'); await p.click('tr.click:has-text("Groupy")'); await p.click('.alinks [data-act=folio]'); await p.waitForSelector('td:has-text("Recurring: Welcome drink")'); await folioOut(p);
   await p.click('tr.click:has-text("Okafor")'); await p.click('.alinks [data-act=folio]'); await p.waitForSelector('td:has-text("Recurring: Pet fee")'); await folioOut(p); });
@@ -667,7 +669,7 @@ await step('switched-off features come back when the hotel has data; the three s
 await step('Night Audit: a rule that stops the audit asks first (pop-up), Cancel leaves everything as it was', async () => {
   await ruOpen('audit'); await p.check('[data-p="k:blockShifts"]'); await savedBy('[data-ru=save]');
   await go(p, '[data-nav=home]'); await p.waitForSelector('.tiles'); await p.evaluate(() => op('shiftOpen', { cash: 5000 })).catch(() => {}); await p.reload(); await p.waitForSelector('.tiles');
-  await go(p, '[data-act=nightAudit]'); await p.waitForSelector('.ruask:has-text("cashier shift")'); await p.waitForSelector('#ak_why'); await p.screenshot({ path: 'rules-ask.png' }); await p.click('#ak_no'); await p.waitForTimeout(300);
+  await audit(p); await p.waitForSelector('.ruask:has-text("cashier shift")'); await p.waitForSelector('#ak_why'); await p.screenshot({ path: 'rules-ask.png' }); await p.click('#ak_no'); await p.waitForTimeout(300);
   const bd = await p.evaluate(() => S.config.bdate); await p.evaluate(() => refresh()); const bd2 = await p.evaluate(() => S.config.bdate); if (bd !== bd2) throw new Error('the audit ran after Cancel');
   await p.evaluate(() => op('shiftClose', { counted: 5000 })).catch(() => {}); await ruOpen('audit'); await p.uncheck('[data-p="k:blockShifts"]'); await savedBy('[data-ru=save]'); });
 // ----- card terminal: Setup > Card Terminal, then the "Card terminal" window on a folio (a stand-in Card Helper answers: see /_card in server.mjs) -----
@@ -788,6 +790,9 @@ await step('Ask Hotel Desk (stand-in AI): the round button, examples, arrivals l
   await p.click('#aiBox [data-aa=scan]'); await p.waitForSelector('#aiScanTxt'); await p.fill('#aiScanTxt', '@ANSI 636037090102DL00410279ZI03200024DLDAQX1234567DCSTESTERDDEUDACTESSDDFUDBA01152031DBB02031990DAG12 MAIN STDAIEVANSVILLEDAJINDAK477130000DCGUSA');
   await p.waitForSelector('#aiScanOk:has-text("Tess Tester")'); await p.click('#aiGo'); await p.waitForSelector('#ai_last'); if ((await p.inputValue('#ai_last')) !== 'Tester' || (await p.inputValue('#ai_guestId')) !== 'X1234567' || (await p.inputValue('#ai_expires')) !== '2031-01-15' || (await p.inputValue('#ai_type')) !== 'NK') throw new Error('scan + words did not fill the card');
   await p.click('#aiBox [data-aa=close]'); await p.click('#asFab');
+  // an order comes back as a card; Cancel changes nothing
+  const inRm = await p.evaluate(() => (S.res.find(r => r.status === 'inhouse' && r.room) || {}).room); if (inRm) { await p.fill('#asQ', 'check out ' + inRm); await p.click('#asGo'); await p.waitForSelector('.ascard [data-as=do]'); await p.click('.ascard [data-as=nodo] >> nth=-1'); await p.waitForSelector('.assum:has-text("Nothing was changed")'); }
+  await p.fill('#asQ', 'Translate to Spanish: Checkout is at 11 AM'); await p.click('#asGo'); await p.waitForSelector('.asdraft, .asbad');
   await p.fill('#asQ', 'run the manager flash report'); await p.click('#asGo'); await p.waitForSelector('.asdoc table'); await p.waitForSelector('[data-as=rep]');
   if (SHOT) { await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(300); await p.screenshot({ path: SHOT }); await p.setViewportSize({ width: 1400, height: 900 }); }
   await p.click('.asstay >> nth=0'); await p.waitForSelector('[data-act=checkIn], [data-act=checkOut], [data-act=closeModal]'); if (await p.locator('#asBox').count()) throw new Error('the box should close when a stay opens'); await p.click('[data-act=closeModal]');
@@ -1064,6 +1069,18 @@ await step('the 20-second check leaves the screen alone when nothing changed; it
   if (await same()) throw new Error("another computer's booking did not draw the screen again"); if (!await p.evaluate(c => S.res.some(r => String(r.conf) === c), conf)) throw new Error('the new booking did not arrive');
   if (await at() !== before) throw new Error('the chart lost its place after a real change: ' + before + ' -> ' + await at());
   p.off('request', count); await p.evaluate(c => op('cancel', { id: S.res.find(r => String(r.conf) === c).id, reason: '' }).then(refresh), conf); });
+await step('housekeeping "say it" box: "<room> dirty" asks first, Yes marks it; before-audit check opens from the Run menu; catch up from a pasted report adds and checks in a guest', async () => {
+  await p.setViewportSize({ width: 1400, height: 900 }); await go(p, '[data-nav=hk]'); await p.waitForSelector('#hkSay');
+  const rm = await p.evaluate(() => S.config.rooms.find(r => !inRoom(r.no)).no); await p.fill('#hkSay', rm + ' dirty'); await p.press('#hkSay', 'Enter'); await p.waitForSelector('[data-act=hkSayYes]');
+  await p.click('[data-act=hkSayYes]'); await p.waitForFunction(r => cond(r) === 'D', rm);
+  await go(p, '[data-nav=home]'); await go(p, '[data-act=acOpen]'); await p.waitForSelector('.mtitle:has-text("Before the night audit")'); await p.click('[data-act=closeModal]');
+  const free = await p.evaluate(() => { const d = B(), busy = new Set(S.res.filter(r => ['inhouse', 'reserved'].includes(r.status) && r.arrive <= addDays(d, 3) && r.depart > d).map(r => r.room)); return S.config.rooms.find(r => !busy.has(r.no) && !isOOO(r.no, d)).no; });
+  const [arr, dep] = await p.evaluate(() => [B(), addDays(B(), 3)].map(x => x.slice(5, 7) + '/' + x.slice(8)));
+  await p.evaluate(() => { const b = document.querySelector('[data-cu=open]'); b.click(); }); await p.waitForSelector('#cuText');
+  await p.fill('#cuText', free + '  CATCHUP, CARL   ' + arr + '  ' + dep + '  55.00  165.00  CASH'); await p.click('#cuGo'); await p.waitForSelector('.cutbl');
+  await p.click('#cuAdd'); await p.waitForSelector('.cutbl tr.cudone'); const r = await p.evaluate(() => S.res.find(x => x.last === 'Catchup'));
+  if (!r || r.status !== 'inhouse' || r.room !== free) throw new Error('catch up did not add and check in: ' + JSON.stringify(r && { s: r.status, room: r.room }));
+  await p.click('[data-act=closeModal]'); await p.evaluate(id => op('checkOut', { id, force: true }).then(refresh), r.id); });
 await step('after a release the open screen moves to the new version by itself: at once when nothing is open, after the window is closed when one is', async () => {
   await p.setViewportSize({ width: 1400, height: 900 }); await go(p, '[data-nav=home]');
   await p.route(u => u.searchParams.has('_vc'), async r => { const res = await r.fetch(); const t = (await res.text()).replace(/\?v=[\w.-]+/g, '?v=TESTNEW'); await r.fulfill({ response: res, body: t }); });

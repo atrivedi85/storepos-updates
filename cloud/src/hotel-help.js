@@ -81,6 +81,12 @@ export const TOPICS = [
   { id: 'tape', title: 'See which rooms are free (tape chart)', words: ['tape chart', 'available', 'availability', 'free rooms', 'vacant', 'open rooms', 'what rooms'],
     steps: ['Click Tape Chart on the Home screen.', 'Each row is a room and each column a day. Empty boxes are free.', 'Click an empty box to make a reservation in that room.', 'Use TODAY and the arrows to move between days.'],
     go: 'tape' },
+  { id: 'catchup', title: 'Add guests from the old system\'s report (catch up)', words: ['catch up', 'old system', 'old report', 'missing guests', 'not in the system', 'not in hotel desk', 'enter all the guests', 'import guests'],
+    steps: ['Managers: click Create → Catch up from a report (AI).', 'Take a photo of the old in-house list or paper log, or copy the report\'s text and paste it.', 'Click Read and make the list.', 'Check every line against the report and fix anything wrong. Tick the guests to add.', 'Click Add the ticked guests. Each one is made, checked in, and what they paid is posted.'],
+    tip: 'Guests who arrived before today are added from today; the old arrival date goes in the notes.', who: 'boss' },
+  { id: 'askdo', title: 'Tell Ask Hotel Desk what to do', words: ['ask hotel desk', 'chat', 'tell it', 'talk', 'microphone', 'voice', 'speak', 'say it'],
+    steps: ['Click 💬 Ask Hotel Desk.', 'Type or say (🎤) what to do, for example "check out 202", "refund $40 to the Visa on 108", "add a $10 pet fee every night on 214", "move 112 to 115", "extend 108 two nights", "214 clean".', 'Read the card it shows, then press the green button. Nothing changes until you press it.'],
+    tip: 'It can also write a reply to a guest review ("reply to this review: ...") or translate ("translate to Spanish: ...").' },
   { id: 'lostfound', title: 'Log a lost and found item', words: ['lost and found', 'lost', 'found', 'left behind', 'forgot item'],
     steps: ['Click Manage → Lost and Found.', 'Click + Add item, type what it is, where it was found and the room.', 'Click Save.'] },
 ];

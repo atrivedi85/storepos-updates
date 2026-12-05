@@ -16,6 +16,7 @@ import { runTask } from './hotel-sell.js';
 import * as AS from './hotel-assist.js';
 import * as CARD from './hotel-card.js';
 import * as LR from './hotel-learn.js';
+import * as CU from './hotel-catchup.js';
 import { visionHint, hintsFor } from './hotel-ai-hints.js';
 
 export const OFF_TEXT = 'The AI PC is off. Check in the usual way.';
@@ -52,6 +53,7 @@ export async function runAny(core, task, fetchFn, aiFn) {
   if (task.kind === 'aiRead') return run(core, task, aiFn);
   if (task.kind === 'cardSend') return CARD.runTask(core, task);
   if (task.kind === 'assistAsk') return AS.run(core, task, aiFn, failure);
+  if (task.kind === 'catchupRead') return CU.run(core, task, aiFn, failure);
   return runTask(core, core.cfg(), task, fetchFn);
 }
 

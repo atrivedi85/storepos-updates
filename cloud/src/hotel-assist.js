@@ -9,6 +9,7 @@ import { addDays, clip, now, err, isDate } from './hotel-rules.js';
 import * as RP from './hotel-reports.js';
 import * as LR from './hotel-learn.js';
 import * as HP from './hotel-help.js';
+import * as ACT from './hotel-act.js';
 
 const HK = ['hk', 'hks'];
 export const assistAllowed = me => !!(me && me.role && !HK.includes(me.role));
@@ -28,6 +29,7 @@ export const TOOLS = {
   dnr_search: { about: 'Search the hotel\'s Do Not Rent list by a guest name. Use for "is John Smith on the do not rent list", "who is on the do not rent list". Leave name out to list everyone (first 100).', params: 'name' },
   weekly_due: { about: 'Weekly (long stay) guests in house whose stay ends within the next few days, so they are due to extend or leave. Use for "which weekly guests are due this week".', params: 'days (1 to 14, default 7)' },
   revenue_by_type: { about: 'Room revenue and room nights for each room type for a date range. Use for "revenue by room type last month".', params: 'from, to' },
+  do_action: { about: 'The employee wants something DONE (not looked up): check in or check out a guest, extend a stay, move a guest to another room, post a charge (one time or every night), take a payment, give a refund, mark rooms clean/dirty/ready, take a room out of order, cancel a reservation, mark a no show. Nothing is changed until the employee presses Confirm.', params: 'action (check_in | check_out | extend | move | post_charge | take_payment | refund | room_status | out_of_order | cancel_res | no_show), room, to (new room for move), rooms (list, for room_status / out_of_order), nights, days, amount (dollars), method (payment type code or name), code (charge code or name), last4, recurring (true/false), cond (clean | dirty | ready), reason, name (guest name when no room)' },
   how_to: { about: 'The employee asks HOW to do something in Hotel Desk ("how do I refund", "where do I close my shift", "how to move a guest"). Pick the topic id from HELP.', params: 'topic (an id from HELP)' },
   run_report: { about: 'Open one of the hotel\'s reports (the list is under REPORTS). Use for "run the night audit report for Dec 1", "manager flash for yesterday".', params: 'report (an id from REPORTS), from, to' },
 };
@@ -55,6 +57,7 @@ function staysIn(core, f, t) { return (f ? core.rows('SELECT data FROM res WHERE
 const STATUS_MAP = { stayed: ['reserved', 'inhouse', 'out'], any: null, in_house: ['inhouse'], checked_out: ['out'], reserved: ['reserved'], cancelled: ['cancelled'], no_show: ['noshow'] };
 
 const RUNNERS = {
+  do_action(core, c, me, p) { const x = ACT.fromAi(p, c); if (!x) throw err(400, 'I did not understand what to do. Try for example "check out 202" or "refund $40 on 108".'); return { ...ACT.card(core, c, me, x), total: 1 }; },
   how_to(core, c, me, p) { const tp = HP.topicsFor(me).find(t => t.id === p.topic); if (!tp) throw err(400, 'I do not have steps for that yet. Ask a manager, or try other words.'); return { ...HP.answer(tp), total: 1 }; },
   find_stays(core, c, me, p) {
     const { from, to } = range(p, c), room = clip(p.room, 10), guest = clip(p.guest, 60), company = clip(p.company, 60).toLowerCase(), st = Object.prototype.hasOwnProperty.call(STATUS_MAP, p.status) ? p.status : 'stayed', allow = STATUS_MAP[st];
@@ -144,8 +147,8 @@ export function scrub(v) { if (typeof v === 'string') return v.replace(CARDISH, 
 export function prepare(core, c, me, b, limited) {
   if (!assistAllowed(me)) throw err(403, 'Ask Hotel Desk is for the front desk, the night auditor, a manager or the owner. Housekeeping logins use the housekeeping screen.');
   if (limited(core, 'ai:assist:' + me.username, 20, 60e3)) throw err(429, 'Too many questions this minute. Wait a moment and ask again.');
-  const text = clip(b.q, 300); if (text.length < 3) throw err(400, 'Type your question.');
-  core.log(me.username, 'Ask Hotel Desk: "' + text + '"');
+  const text = clip(b.q, /^\s*(?:please\s+)?(translate|reply|respond|answer|draft|write)\b/i.test(String(b.q || '')) ? 2000 : 300); if (text.length < 3) throw err(400, 'Type your question.');
+  core.log(me.username, 'Ask Hotel Desk: "' + clip(text, 120) + '"');
   return { status: 200, json: { ok: true }, task: { kind: 'assistAsk', q: text, who: me.username, me: { username: me.username, role: me.role, master: !!me.master, name: me.name, email: me.email } } };
 }
 // Step 2 (hotel.js): the AI turns the sentence into a tool + parameters; the tool runs here. `fail` turns an AI PC trouble into plain words.
@@ -153,6 +156,23 @@ export async function run(core, task, aiFn, fail) {
   const c = core.cfg(), me = task.me, rec = (o, resp) => ({ ...resp, qid: LR.recordAsk(core, c, me, { q: task.q, ...o }) });   // the question is kept (masked) for "What staff asked"; never the answer
   // "How do I ...?" and orders this chat cannot carry out ("check them in for the NK", "refund room 202") get the written steps at once,
   // without the AI PC (so they work even when it is off). Check-in orders also get a button that opens AI Check-in with the same words.
+  // Writing help (owner, Dec 4): "reply to this review: ...", "write a reply to this guest e-mail: ...", "translate to Spanish: ...".
+  // The AI PC writes a draft; it is shown with a Copy button. Nothing is sent: the person copies it into the e-mail or the review site.
+  const wm = /^\s*(?:please\s+)?(translate|reply|respond|answer|draft|write)\b/i.exec(task.q);
+  if (wm) {
+    if (typeof aiFn !== 'function') return rec({ outcome: 'ai_off' }, fail({ off: true }));
+    const tr = wm[1].toLowerCase() === 'translate', lang = (/\b(?:to|into|in)\s+(spanish|english|french|german|portuguese|chinese|vietnamese|arabic|hindi|gujarati|korean|japanese|russian|haitian creole|tagalog)\b/i.exec(task.q) || [])[1] || (tr ? 'Spanish' : '');
+    const body = task.q.replace(/^[^:]*:\s*/, '') || task.q;
+    const question = tr ? 'Translate this into ' + lang + '. Reply with ONLY the translation, nothing else:\n' + body
+      : 'You work at the front desk of ' + c.name + ', a hotel. Write a short, friendly and professional reply to the guest message or online review below. If it is a complaint, thank them, say sorry for the trouble without arguing, and invite them to contact the hotel. Never promise refunds or money. Reply with ONLY the reply text, ready to paste, signed "' + c.name + ' Front Desk".\n\nMESSAGE:\n' + body;
+    try { const a = await aiFn('text', { question, context: '' }); const draft = String((a && a.answer) || '').trim().slice(0, 3000); if (!draft) throw new Error('The AI gave no text.');
+      core.log(task.who, 'Ask Hotel Desk wrote a ' + (tr ? 'translation' : 'draft reply')); return rec({ outcome: 'answered', tool: tr ? 'translate' : 'draft_reply', total: 1 }, scrub({ ok: true, understood: true, tool: 'write', asked: tr ? 'Translation into ' + lang : 'Draft reply', summary: tr ? 'Translation into ' + lang + ':' : 'Here is a draft. Read it, change anything you like, then copy it:', draft })); }
+    catch (e) { const f = fail(e); return rec({ outcome: f.offline ? 'ai_off' : 'error' }, f); }
+  }
+  // An order ("check out 202", "refund $40 on 108", "214 clean"): plain rules read it and a CARD comes back; nothing changes until Confirm (hotel-act.js).
+  const asking = /^\s*(who|which|what|whats|is|are|was|were|how|does|did|do|when|where|show|list|find|any)\b/i.test(task.q) || /\?\s*$/.test(task.q);
+  const px = !asking && ACT.parseLocal(task.q, c);
+  if (px) { const out = ACT.card(core, c, me, px); if (!(px.action === 'check_in' && !px.room && out.problem)) { core.log(task.who, 'Ask Hotel Desk prepared ' + px.action); return rec({ outcome: out.problem ? 'problem' : 'answered', tool: 'do_' + px.action, total: 1 }, out); } }
   const how = HP.isHowTo(task.q), cmd = HP.isCommand(task.q), hm = (how || cmd) && HP.match(task.q, me);
   if (hm) { const ci = cmd && ['checkin', 'walkin', 'aicheckin'].includes(hm.topic.id), out = HP.answer(ci ? HP.TOPICS.find(t => t.id === 'aicheckin') : hm.topic, cmd ? { note: ci ? 'I cannot check guests in from this chat: I only look things up. Open AI Check-in with what you typed, or follow these steps.' : 'I cannot do that from this chat: I only look things up. Here is how to do it.', aiText: ci ? task.q : '' } : {});
     core.log(task.who, 'Ask Hotel Desk answered with how_to'); return rec({ outcome: 'answered', tool: 'how_to', params: { topic: out.help.id }, total: 1 }, out); }

@@ -5,6 +5,7 @@
 // clerk who took them, totals by clerk and by method, Misc. Charges, Adjustments and Edits, Room Status and Guests (Pax).
 // Everything is read from what is posted for that business date, so a payment posted later for that date shows in a re-sent copy.
 
+import * as AC from './hotel-auditcheck.js';
 const isDate = d => /^\d{4}-\d{2}-\d{2}$/.test(d || '');
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
 const usd = v => (v < 0 ? '(' : '') + (Math.abs(v || 0) / 100).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (v < 0 ? ')' : '');
@@ -90,13 +91,16 @@ export function build(core, c, date) {
   if (edits.length) h += H('Adjustments and Line Edits') + T(['Room', 'Guest', 'Line', '#Amount', 'User', 'Entered on', 'Remark'], edits.map(x => [esc(x.room), esc(x.guest), esc(x.what), usd(x.amount), esc(x.user), esc(x.at), esc(x.remark)]));
   h += H('Room Status') + T(['#Total Rooms', '#Occupied', '#Arrivals', '#Departed', '#Vacant', '#Out of Order', '#Occupancy %'], [[total, occ.length, arrivals, departed, Math.max(0, total - occ.length - ooo), ooo, total ? (occ.length / total * 100).toFixed(1) : '0.0']]);
   h += H('Guests (Pax)') + T(['Rate Type', '#Rooms', '#Adults', '#Children'], Object.entries(pax).map(([t, v]) => [esc(t), occ.filter(r => rateType(r) === t).length, v.a, v.k]), ['Total', occ.length, adults, kids]);
+  // Things to check now (hotel-auditcheck.js), without arrivals and departures: the audit itself has just handled those
+  let chk = { html: '', text: '' }; try { chk = AC.mailBlock(AC.checks(core, c).filter(x => !['arrival', 'departure', 'owes', 'outbal'].includes(x.kind)), esc); } catch (e) { /* the report is still sent */ }
+  h += chk.html;
   h += `<p style="color:#777;font-size:11px;margin-top:16px">Sent by Hotel Desk after the night audit. Amounts in $. A payment posted later for this date shows in a copy sent again from Night Audit History.</p></div>`;
 
   // ---- plain text (for mail apps that do not show HTML) ----
   const t = [c.name + ' Night Audit · business date ' + mdy(date), '',
     'Rooms occupied: ' + occ.length + ' of ' + total + ' · Room charges ' + usd(S.room) + ' · Room tax ' + usd(S.roomTax) + ' · Extra ' + usd(S.extra) + ' · Total sales ' + usd(S.total),
     'Receipts: ' + (pays.length ? Object.entries(byMethod).map(([m, l]) => m + ' ' + usd(sum(l, 'amount'))).join(' · ') + ' · Total ' + usd(payTotal) : 'none posted'),
-    'By clerk: ' + (Object.entries(byUser).map(([u, v]) => u + ' ' + usd(v)).join(' · ') || 'none'), '', 'The full report with every room is in the HTML version of this e-mail.'].join('\n');
+    'By clerk: ' + (Object.entries(byUser).map(([u, v]) => u + ' ' + usd(v)).join(' · ') || 'none'), '', chk.text, '', 'The full report with every room is in the HTML version of this e-mail.'].join('\n');
   return { subject: 'Night Audit · ' + c.name + ' · ' + mdy(date), html: h, text: t, rooms: roomRows.length, receipts: payTotal };
 }
 

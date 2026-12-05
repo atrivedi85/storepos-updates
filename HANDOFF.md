@@ -94,6 +94,13 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 
 ## Log (newest first)
 
+- **2026-12-05 (Claude, cloud)** Hotel Desk AI helpers (owner: "do everything"):
+  (1) **Ask Hotel Desk does the job**: orders ("check out 202", "refund $40 to the Visa on 108", "$10 pet fee every night on 214", "move 112 to 115", "extend 108 two nights", "214 and 215 clean", "301 out of order 3 days because leak", "cancel … Smith", "no show 302", "take $120 cash on 202") come back as a CARD; only the person's Confirm runs the normal op (all rules apply). `cloud/src/hotel-act.js` (plain-rule parser first, AI tool `do_action` second). Questions ("is 214 clean?") are never orders.
+  (2) **Before-audit check** `cloud/src/hotel-auditcheck.js` (rules, no AI): arrivals not in, due out still in, no room, two in a room, leaving and owes, checked out with balance, cash with card last 4, tax exempt no reason, $0 rate no reason, weekly guest on daily price. Shown before Night Audit (Run anyway / Fix), Run → Before-audit check, GET /auditcheck; "Things to check" section in the nightly e-mail (without arrivals/departures/balances).
+  (3) **Voice** `hotel/app/voice.js`: 🎤 (Chrome/Edge speech) in Ask Hotel Desk (auto-sends), AI Check-in, housekeeping "say it" box ("214 clean, 215 dirty" → asks Yes/No → roomCond).
+  (4) **Catch up from a report** (managers, Create menu) `cloud/src/hotel-catchup.js` + `hotel/app/catchup.js`: photo or pasted report → rows (rules or AI) → check/tick → Add (resSave, checkIn, post payment). Past arrivals are added from today with the old date in notes.
+  (5) Extras: returning guest (GET /guest/lookup by ID number or last+DOB; fills phone/e-mail, shows past stays) after SCAN ID and in AI Check-in; end-of-shift note prefilled; Ask Hotel Desk writes reply drafts / translations ("reply to this review: …", "translate to Spanish: …") with Copy. Help topics added (catchup, askdo). Cache tag 20261205a.
+
 - **2026-12-04 (Claude, cloud)** Hotel Desk AI (owner: "train the AI"; nothing is trained, these are rules and a written guide):
   (1) **NK error fixed**: One life has empty old types (K "King", QQ, STE) next to NK "King"; the AI said "King" and got K (no rooms). Now only room types that have rooms are offered/matched/sent to the AI (`liveTypes` in hotel-ai.js), and a type code typed word for word ("NK") wins over the AI.
   (2) **ID scanner**: `parseLicense` (app.js) cleans scanner text and splits run-together AAMVA lines (guns that send no line breaks), reads expiry (DBA) and ID vs license. AI Check-in has "Scan the barcode on the back of the ID" (gun box, or the phone camera in the Android app, mode 'ai'); the barcode fills the guest boxes exactly, the photo is then not sent to the AI.

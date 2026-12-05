@@ -245,9 +245,9 @@ function paint(hk, nav) {
   const menus = hk ? '<button type="button" class="on" data-nav="hk">Housekeeping</button>' : `<button type="button" data-nav="home" class="${view.name === 'home' ? 'on' : ''}">Home</button>` +
     menu('Find', [A('findOpen', 'Reservation'), A('findOpen', 'Guest Profile'), N('companies', 'Company Profile'), N('companies', 'Direct Bill Account'), usesGroups() && N('groups', 'Group Master')]) +
     menu('View', [N('inhouse', 'In House'), N('arrivals', 'Arrivals'), N('departures', 'Departures'), N('departures', "Today's Checked Out Guests"), N('stats', 'Quick Statistics'), A('repGo', 'Future Availability', 'data-rep="future"'), N('companies', 'Company Profiles'), A('repGo', 'Night Audit', 'data-rep="stats"'), canAudit() && it('Night Audit History', 'data-ah="open"')]) +
-    menu('Create', [A('newRes', 'Reservation'), A('walkIn', 'Walk-In'), aiOn() && it('AI Check-in (photo of ID)', 'data-aa="open"'), A('coNew', 'Company Profile'), A('coNew', 'Direct Bill Account'), usesGroups() && A('grpNew', 'Group Master')]) +
+    menu('Create', [A('newRes', 'Reservation'), A('walkIn', 'Walk-In'), aiOn() && it('AI Check-in (photo of ID)', 'data-aa="open"'), boss() && it('Catch up from a report (AI)', 'data-cu="open"'), A('coNew', 'Company Profile'), A('coNew', 'Direct Bill Account'), usesGroups() && A('grpNew', 'Group Master')]) +
     menu('Manage', [A('shift', 'Cashier Shift' + (S.shift ? ' (open)' : '')), A('repGo', 'No Show Reservations', 'data-rep="noshow"'), N('hk', 'Housekeeping Center'), N('wo', 'Work Orders'), N('lf', 'Lost and Found'), A('blockNew', 'Room Blocking'), dnrOn() && N('dnr', 'Do Not Rent List'), rwOn() && N('members', 'Rewards Members'), boss() && usesPackages() && A('setupGo', 'Packages', 'data-tab="packages"'), boss() && N('setup', 'Hotel Configuration'), boss() && A('setupGo', 'Manage Rates', 'data-tab="rates"'), boss() && A('setupGo', 'Logins', 'data-tab="users"'), boss() && it('Channels', 'data-ca="chGo" data-tab="ari"'), boss() && it('Booking Requests', 'data-ca="chGo" data-tab="req"'), N('tape', 'Tape Chart')]) +
-    menu('Run', [typeof asOn === 'function' && asOn() && it('💬 Ask Hotel Desk', 'data-as="open"'), N('reports', 'Reports'), canAudit() && A('nightAudit', 'Night Audit'), canAudit() && it('Night Audit History', 'data-ah="open"')]);
+    menu('Run', [typeof asOn === 'function' && asOn() && it('💬 Ask Hotel Desk', 'data-as="open"'), N('reports', 'Reports'), A('acOpen', 'Before-audit check'), canAudit() && A('nightAudit', 'Night Audit'), canAudit() && it('Night Audit History', 'data-ah="open"')]);
   $('#app').innerHTML = `<header class="${hk ? 'hkbar' : ''}"><div class="brand"><img src="icon.png" alt="">${esc(S.config.name)}</div><nav class="menus">${menus}</nav>
     <div class="hright">${S.me.master ? '<button class="btn sm amber" data-act="mClose">◀ All hotels</button>' : (S.me.hotels || []).length > 1 ? menu('⇄ Switch hotel', S.me.hotels.map(h => h.current ? `<a href="#" class="on" aria-current="true">✓ ${esc(h.name)}</a>` : A('switchHotel', esc(h.name), 'data-h="' + esc(h.id) + '"')), 'hotelsw') : ''}${typeof nfBell === 'function' ? nfBell() : ''}${hk ? '' : '<span class="rj"><input id="roomJump" placeholder="Room #" autocomplete="off" aria-label="Room number"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg></span><input class="find" id="find" placeholder="Find guest or conf. #">'}
     ${menu(IC_PERSON + ' ' + esc(S.me.name), [A('myPw', 'My password'), ...(typeof phMenuItems === 'function' ? phMenuItems() : []), A('logout', 'Logout')], 'user')}<span class="bdate">${esc(dshort(B()))}</span>${hk ? '<button type="button" class="btn sm hklogout" data-act="logout">Logout</button>' : ''}</div></header>
@@ -434,7 +434,7 @@ function vHk() {
     <div class="hkbtns">${['R', 'C', 'D'].map(k => `<button type="button" class="hkb ${k} ${cond(rm.no) === k ? 'on' : ''}" data-act="cond" data-room="${n}" data-cond="${k}">${{ R: 'Ready', C: 'Clean', D: 'Dirty' }[k]}</button>`).join('')}</div>
     <label class="swk"><input type="checkbox" data-hk="dnd" data-room="${n}" ${st.dnd ? 'checked' : ''}><i></i><span>Do not disturb</span></label>
     <div class="hknote">${hkPre(rm.no)}<input data-hk="note" data-room="${n}" value="${esc(st.note || '')}" maxlength="200" placeholder="Notes" aria-label="Notes for room ${n}"></div></div>`; };
-  return `<h1>Housekeeping</h1><div class="bar hkfilter"><select id="hkFloor" aria-label="Floor"><option value="">All floors</option>${floors.map(f => `<option ${view.floor === f ? 'selected' : ''} value="${esc(f)}">Floor ${esc(f)}</option>`).join('')}</select>
+  return `<h1>Housekeeping</h1>${typeof hkSayBar === 'function' ? hkSayBar() : ''}<div class="bar hkfilter"><select id="hkFloor" aria-label="Floor"><option value="">All floors</option>${floors.map(f => `<option ${view.floor === f ? 'selected' : ''} value="${esc(f)}">Floor ${esc(f)}</option>`).join('')}</select>
     <label class="swk hkdirty"><input type="checkbox" id="hkDirty" ${view.hkDirty ? 'checked' : ''}><i></i><span>Dirty only</span></label>
     <span class="hkcnt"><span class="badge r">${cnt('D')} dirty</span><span class="badge a">${cnt('C')} clean</span><span class="badge g">${cnt('R')} ready</span></span><span class="flex hkdesk"></span>
     <span class="hkdesk hint">Rooms</span><input class="hkdesk" id="hkFrom" placeholder="from" style="width:80px"><input class="hkdesk" id="hkTo" placeholder="to" style="width:80px"><button class="btn sm red hkdesk" data-act="hkRange" data-cond="D">Dirty</button><button class="btn sm amber hkdesk" data-act="hkRange" data-cond="C">Clean</button><button class="btn sm green hkdesk" data-act="hkRange" data-cond="R">Ready</button><button class="btn sm hkdesk" data-act="printHk">Print check-off list</button><button class="btn sm" data-nav="wo">🔧 Work Orders${(S.workorders || []).filter(w => w.status === 'open').length ? ' (' + (S.workorders || []).filter(w => w.status === 'open').length + ')' : ''}</button></div>
@@ -1227,7 +1227,15 @@ async function drawReport() {
   catch (e) { out.innerHTML = sheet(repTitle(), `<div class="err">${esc(e.message)}</div>`); }
 }
 const hkCheckHtml = () => `<table class="rt"><tr><th>Room</th><th>Type</th><th>Status</th><th>Condition</th><th>Service</th><th>Housekeeper</th><th>Notes</th><th>Done</th></tr>${S.config.rooms.map(rm => { const st = S.roomstate[rm.no] || {}; return `<tr><td><b>${esc(rm.no)}</b>${woOpen(rm.no) ? ' 🔧' : ''}</td><td>${esc(rm.type)}</td><td>${inRoom(rm.no) ? 'Occupied' : 'Vacant'}</td><td>${{ R: 'Ready', C: 'Clean', D: 'Dirty' }[cond(rm.no)]}</td><td>${service(rm.no)}${st.dnd ? ' (DND)' : ''}</td><td>${esc(st.hk || '')}</td><td>${esc([hkPreText(rm.no), st.note].filter(Boolean).join(' · '))}</td><td>☐</td></tr>`; }).join('')}</table>`;
-async function nightAudit() {
+// Fix before the night audit (owner, Dec 4): the list from /auditcheck (plain rules), each with a button to the guest; then the audit or not
+async function auditCheck(thenAudit) {
+  const x = await api('/auditcheck'), items = x.items || [], by = {}; for (const it of items) (by[it.kind] = by[it.kind] || []).push(it);
+  $('#modal').innerHTML = `<div class="mback"><div class="mbox"><div class="mtitle">Before the night audit</div><div class="xbody">
+    ${items.length ? `<p class="hint">${items.length} thing${items.length === 1 ? '' : 's'} to look at. Click a line to open the guest.</p>` + Object.entries(by).map(([k, l]) => `<div class="sec">${esc((x.kinds || {})[k] || k)} (${l.length})</div><div class="acl">${l.map(it => `<button type="button" class="aclrow" data-act="acGo" data-id="${it.resId}" data-go="${esc(it.go)}">${esc(it.text)}</button>`).join('')}</div>`).join('') : '<p class="asok">✔ Nothing to fix. Everything looks right.</p>'}
+    <div class="mfoot"><button type="button" class="btn" data-act="closeModal">Close</button>${thenAudit && canAudit() ? `<button type="button" class="btn ${items.length ? 'amber' : 'green'}" data-act="acRun">${items.length ? 'Run the night audit anyway' : 'Run the night audit'}</button>` : ''}</div></div></div></div>`;
+}
+async function nightAudit(skipCheck) {
+  if (!skipCheck) return run(() => auditCheck(true));
   const s = S.stats;
   if (!confirm(`Run the night audit for ${dlong(B())}?\n\n• Posts tonight's room charge and tax to ${s.sold} in-house rooms\n• Marks ${s.arrivalsLeft} arrivals that did not check in as no shows\n• Extends ${s.dueOut} guests who were due out but are still checked in\n• Moves the business date to ${dlong(addDays(B(), 1))}\n\nThis cannot be undone.`)) return;
   await run(async () => { const x = (await op('nightAudit', { date: B() })).audit; view.tapeStart = addDays(x.newDate, -1); view.from = x.date; view.to = x.newDate; await refresh(); alert(`Night audit finished for ${dshort(x.date)}.\n\nRoom charges posted: ${x.posted} (${money(x.revenue)})\nRecurring charges posted: ${x.recurring || 0}\nNo shows: ${x.noShows.length}${x.noShows.length ? '\n  ' + x.noShows.join('\n  ') : ''}\nStays extended: ${x.extended.length}${x.extended.length ? '\n  ' + x.extended.join('\n  ') : ''}\n\nThe business date is now ${dlong(x.newDate)}.`); });
@@ -1329,6 +1337,15 @@ async function shiftBox() {
   if (!S.shift) { $('#modal').innerHTML = `<div class="mback"><div class="mbox sm"><div class="mtitle">Open my cashier shift</div><div class="grid"><label class="c12">Cash in the drawer now<input id="sh_cash" inputmode="decimal" value="0.00"></label></div><div class="mfoot"><button class="btn" data-act="closeModal">Cancel</button><button class="btn green" data-act="shiftOpen">Open shift</button></div></div></div>`; $('#sh_cash').select(); return; }
   const x = await op('shiftPeek', {});
   $('#modal').innerHTML = `<div class="mback"><div class="mbox"><div class="mtitle">My cashier shift <span class="hint">opened ${stamp(x.shift.openAt)}</span></div>${shiftTable(x, x.shift.openCash)}<div class="grid" style="margin-top:12px"><label class="c6">Cash counted in the drawer<input id="sh_counted" inputmode="decimal" placeholder="${(x.expected / 100).toFixed(2)}"></label><label class="c12">Note for the next person (optional)<input id="sh_note" maxlength="300"></label></div><div class="mfoot"><button class="btn" data-act="closeModal">Keep working</button><button class="btn amber" data-act="shiftClose">Close shift</button></div></div></div>`;
+  // End-of-shift note (owner, Dec 4): filled in for the next person from what is open right now; the clerk can change it
+  shiftNote(x).then(t => { const n = $('#sh_note'); if (n && !n.value && t) n.value = t; }).catch(() => {});
+}
+async function shiftNote(x) {
+  const ck = await api('/auditcheck'), it = ck.items || [], n = k => it.filter(i => i.kind === k).length, d = B();
+  const dirty = S.config.rooms.filter(r => !inRoom(r.no) && cond(r.no) === 'D').length, pay = (x.by || []).reduce((s, b) => s + b.total, 0);
+  const parts = [n('arrival') ? n('arrival') + ' arrival' + (n('arrival') === 1 ? '' : 's') + ' still to check in' : '', n('departure') ? n('departure') + ' due out still in' : '', dirty ? dirty + ' vacant dirty room' + (dirty === 1 ? '' : 's') : '',
+    pay ? 'my payments ' + money(pay) : '', it.length - n('arrival') - n('departure') ? (it.length - n('arrival') - n('departure')) + ' other thing(s) in Run → Before-audit check' : ''].filter(Boolean);
+  return parts.length ? ('Shift note ' + dshort(d) + ': ' + parts.join('; ') + '.').slice(0, 300) : 'All quiet: nothing open.';
 }
 const shiftTable = (x, openCash) => `<div class="wrap"><table><tr><th>Payment type</th><th class="num">Count</th><th class="num">Total</th></tr>${x.by.map(b => `<tr><td>${esc(b.name)}</td><td class="num">${b.cnt}</td><td class="num">${money(b.total)}</td></tr>`).join('') || '<tr><td colspan="3" class="empty">No payments taken yet.</td></tr>'}<tr><td colspan="2" class="num">Opening cash</td><td class="num">${money(openCash)}</td></tr><tr><td colspan="2" class="num">Cash taken in</td><td class="num">${money(x.cashIn)}</td></tr><tr><td colspan="2" class="num"><b>Cash that should be in the drawer</b></td><td class="num"><b>${money(x.expected)}</b></td></tr></table></div>`;
 
@@ -1343,7 +1360,8 @@ function scanBox() {
   $('#scanTxt').focus();
 }
 function scanClose() { clearTimeout(scanState.t); const b = $('#scan'); if (b) b.remove(); }
-function scanFill(g) { scanClose(); if (!ED) return; Object.assign(ED.r, Object.fromEntries(Object.entries(g).filter(x => x[1] && x[0] !== 'expires' && x[0] !== 'idType'))); drawRes(); }   // guest fields only: the stay is not touched
+function scanFill(g) { scanClose(); if (!ED) return; Object.assign(ED.r, Object.fromEntries(Object.entries(g).filter(x => x[1] && x[0] !== 'expires' && x[0] !== 'idType'))); drawRes();
+  if (typeof rgCheck === 'function') rgCheck(g, (ph, em, msg) => { if (!ED) return; readForm(); if (!ED.r.phone && ph) ED.r.phone = ph; if (!ED.r.email && em) ED.r.email = em; drawRes(); toast(msg); }); }   // guest fields only: the stay is not touched
 function scanRead() {   // 400 ms after the last character from the scanner
   const t = $('#scanTxt'); if (!t || scanState.manual || !t.value.trim()) return;
   const g = parseLicense(t.value); if (g.last) return scanFill(g);
@@ -2062,6 +2080,9 @@ document.addEventListener('click', async e => {
   if (a === 'woAddGo') return woAddGo();
   if (a === 'woDone') return woDone(+el.dataset.id);
   if (a === 'woDoneGo') return woDoneGo(+el.dataset.id, el.dataset.back === '1');
+  if (a === 'acGo') { const id = +el.dataset.id; if (!id) return; $('#modal').innerHTML = ''; return run(() => el.dataset.go === 'folio' ? openFolio(id) : openRes(id)); }
+  if (a === 'acRun') { $('#modal').innerHTML = ''; return nightAudit(true); }
+  if (a === 'acOpen') return run(() => auditCheck(false));
   if (a === 'blockSave') return blockSave();
   if (a === 'blockRemove') return blockBack([el.dataset.id]);
   if (a === 'blockRemoveAll') return blockBack(el.dataset.ids.split(','));

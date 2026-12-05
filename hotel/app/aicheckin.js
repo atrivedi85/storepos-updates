@@ -116,6 +116,7 @@ function wcRetake() { WC.shot = ''; const i = $('#wcImg'), v = $('#wcVid'); if (
 async function wcUse() {
   const img = WC.shot, target = WC.target; if (!img) return; wcClose();
   if (target === 'idp') return idpPick(img);
+  if (target === 'cu' && typeof cuPick === 'function') return cuPick(img);
   return aiPick(img);
 }
 document.addEventListener('change', e => { if (e.target && e.target.id === 'wcSel') { wcSave(e.target.value); run(() => wcStart(e.target.value)); } });
@@ -132,7 +133,7 @@ const aiStep1 = (msg, offline) => `<p class="hint">Take a photo of the guest's I
   <div class="aipick"><button type="button" class="btn aiscanbtn" data-aa="scan">🪪 Scan the barcode on the back of the ID</button></div>
   <div id="aiScanOk">${aiScanLine()}</div>
   <div id="aiPrev">${AIX.img ? `<img class="aithumb" src="${AIX.img}" alt="The ID photo you took">` : ''}</div>
-  <label class="aitxt">What does the guest want?<textarea id="aiText" rows="2" maxlength="300" placeholder="For example: King for a week, or king suite 2 weeks 2 adults, or NQQ 3 nights">${esc(AIX.text)}</textarea></label>
+  <label class="aitxt">What does the guest want?<textarea id="aiText" rows="2" maxlength="300" placeholder="For example: King for a week, or king suite 2 weeks 2 adults, or NQQ 3 nights">${esc(AIX.text)}</textarea></label>${typeof micBtn === 'function' && voiceOk() ? `<div class="aimic">${micBtn('aiText')} <span class="hint">Click 🎤 and say it</span></div>` : ''}
   <p class="hint">On a phone, tap the microphone on the keyboard to say it instead of typing.</p>
   <div class="err" id="aiErr" role="alert">${esc(msg || '')}</div>
   <div class="mfoot">${offline ? '<button type="button" class="btn blue" data-aa="usual">Check in the usual way</button>' : ''}<button type="button" class="btn" data-aa="close">Cancel</button><button type="button" class="btn green" data-aa="read" id="aiGo">Read and prepare</button></div>`;
@@ -173,10 +174,17 @@ async function aiRead() {
     AIX.f = { last: g.last || '', first: g.first || '', addr1: g.addr1 || '', city: g.city || '', state: g.state || '', zip: g.zip || '', country: g.country || '', guestId: g.guestId || '', dob: g.dob || '', expires: j.expires || '', phone: '', email: '',
       type: j.plan ? j.plan.type : '', room: j.plan ? j.plan.room : '', nights: j.plan ? j.plan.nights : (j.intent && j.intent.nights) || 1, adults: j.plan ? j.plan.adults : (j.intent && j.intent.adults) || 1, children: j.plan ? j.plan.children : (j.intent && j.intent.children) || 0, rate: '' };
     AIX.f0 = j.idRead ? Object.fromEntries(AI_TRACK.map(k => [k, AIX.f[k]])) : null;   // what the AI filled (kept only in this window, only to count which boxes the person changes: names, never values, are sent)
-    AIX.plan = j.plan; AIX.busy = false; $('#aiBody').innerHTML = aiCard(); setTimeout(() => { if (!aiBox()) return; aiGather(); const bad = aiProblems(); if (bad.length) fixBox(bad); }, 60);
+    AIX.plan = j.plan; AIX.busy = false; $('#aiBody').innerHTML = aiCard(); rgCheck(AIX.f, (ph, em, msg) => { if (!aiBox()) return; const p = $('#ai_phone'); if (p && !p.value && ph) { p.value = ph; AIX.f.phone = ph; } if (em && !AIX.f.email) AIX.f.email = em; $('#aiBody').insertAdjacentHTML('afterbegin', `<div class="ainote aiscanok">${esc(msg)}</div>`); }); setTimeout(() => { if (!aiBox()) return; aiGather(); const bad = aiProblems(); if (bad.length) fixBox(bad); }, 60);
   } catch (e) { AIX.busy = false; $('#aiBody').innerHTML = aiStep1(e.message, false); }
 }
 
+// Returning guest (owner, Dec 4): after an ID is read or scanned, look for the same person's earlier stays (same ID number, or last name + birth date)
+async function rgCheck(g, fill) {
+  if (!g || !(String(g.guestId || '').replace(/\W/g, '').length >= 4 || (g.last && g.dob))) return;
+  try { const x = await api('/guest/lookup?gid=' + encodeURIComponent(g.guestId || '') + '&last=' + encodeURIComponent(g.last || '') + '&dob=' + encodeURIComponent(g.dob || '')); if (!x.found) return;
+    const l = x.last || {}, msg = 'Returning guest' + (x.vip ? ' (VIP)' : '') + ': ' + (x.stays ? x.stays + (x.stays === 1 ? ' stay before' : ' stays before') + (l.arrive ? ', last ' + dshort(l.arrive) + (l.room ? ' in room ' + l.room : '') + (l.type ? ' (' + l.type + ')' : '') : '') : 'has a reservation') + '.' + (x.phone || x.email ? ' Phone and e-mail filled in from the last stay.' : '');
+    fill(x.phone || '', x.email || '', msg, x); } catch (e) { /* not important */ }
+}
 /* ---------- step 2: the card ---------- */
 const AI_TRACK = ['last', 'first', 'addr1', 'city', 'state', 'zip', 'guestId', 'dob', 'expires'];
 const aiWeak = k => !!(AIX.read && AIX.read.idRead && (AIX.read.check || []).includes(k));   // this box is often wrong for this state (counted from past corrections): shown yellow
@@ -250,7 +258,7 @@ async function aiCommit(mode) {
   const rm = (p.rooms || []).find(r => r.no === f.room); let dirtyOk = false;
   if (mode === 'now' && rm && rm.cond === 'D') { if (!confirm('Room ' + f.room + ' is dirty. Check in anyway?')) return; dirtyOk = true; }
   if (mode === 'now' && !confirm('Check in ' + (f.first + ' ' + f.last).trim() + ' to room ' + f.room + ' now, for ' + f.nights + (f.nights === 1 ? ' night' : ' nights') + ' (total ' + money(p.total) + ')?')) return;
-  const a = { mode, last: f.last, first: f.first, addr1: f.addr1, city: f.city, state: f.state, zip: f.zip, country: f.country, guestId: f.guestId, dob: f.dob, phone: f.phone, type: f.type, room: f.room, nights: f.nights, adults: f.adults, children: f.children,
+  const a = { mode, last: f.last, first: f.first, addr1: f.addr1, city: f.city, state: f.state, zip: f.zip, country: f.country, guestId: f.guestId, dob: f.dob, phone: f.phone, email: f.email || '', type: f.type, room: f.room, nights: f.nights, adults: f.adults, children: f.children,
     rate: f.rate !== '' && Number.isFinite(toCents(f.rate)) ? toCents(f.rate) : null, idImage: AIX.img || undefined, idType: AIX.read.idType, idExpires: f.expires || '', read: !!AIX.read.idRead, corr: aiCorr(), dirtyOk };
   for (const b of document.querySelectorAll('#aiBox .aifoot .btn')) b.disabled = true;
   try {

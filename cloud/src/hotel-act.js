@@ -1,0 +1,160 @@
+// Hotel Desk: Ask Hotel Desk DOES the job (owner, Dec 4: "so people don't have to type so much").
+// A person types or says "check out 202", "refund $40 to the Visa on 108", "add a $10 pet fee every night on 214", "move 112 to 115",
+// "extend 108 two nights", "214 and 215 clean", "put 301 out of order 3 days, leak", "cancel the reservation for Smith", "check in Jones".
+// THIS FILE NEVER CHANGES ANYTHING. It reads the sentence (plain rules first, the AI PC only when the rules do not understand it), finds the guest,
+// and builds a CARD: what will happen, any warning, and the ordinary operation (op name + its arguments) that the person's own Confirm button runs.
+// The Confirm button calls the same op the screens use, so every rule of the hotel (who may do it, balances, dirty rooms, Do Not Rent ...) still applies.
+import { addDays, clip, err } from './hotel-rules.js';
+
+export const ACTIONS = ['check_in', 'check_out', 'extend', 'move', 'post_charge', 'take_payment', 'refund', 'room_status', 'out_of_order', 'cancel_res', 'no_show'];
+const money = n => (n < 0 ? '-' : '') + '$' + (Math.abs(n) / 100).toFixed(2);
+const WN = { one: 1, a: 1, an: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, fourteen: 14, thirty: 30 };
+const lc = s => ' ' + String(s || '').toLowerCase().replace(/[‘’]/g, "'").replace(/[^a-z0-9$.#' -]+/g, ' ').replace(/\s+/g, ' ').trim() + ' ';
+const amt = t => { const m = /\$\s*(\d{1,5}(?:\.\d{1,2})?)\b/.exec(t) || /\b(\d{1,5}(?:\.\d{1,2})?) ?(?:dollars|bucks|usd)\b/.exec(t); return m ? Math.round(parseFloat(m[1]) * 100) : 0; };
+const num = (t, re) => { const m = re.exec(t); if (!m) return 0; return /^\d+$/.test(m[1]) ? +m[1] : WN[m[1]] || 0; };
+const N = '(\\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fourteen|thirty|a|an)';
+
+// "check out 202" -> { action: 'check_out', room: '202' } ; null when the rules cannot tell
+export function parseLocal(text, c) {
+  const t = lc(text), rooms = new Map((c.rooms || []).map(r => [String(r.no).toLowerCase(), String(r.no)]));
+  const roomList = s => { const out = []; for (const m of String(s).replace(/\b(?:ending(?: in)?|last 4|last four|x+|\.\.\.|…)\s*\d{4}\b/g, ' ').matchAll(/#?\b([a-z]?\d{1,4}[a-z]?)\b/g)) { const no = rooms.get(m[1]); if (no && !out.includes(no)) out.push(no); } return out; };
+  const after = (re) => { const m = re.exec(t); return m ? roomList(m[1])[0] || '' : ''; };
+  const allRooms = roomList(t.replace(/\$\s*\d+(\.\d+)?/g, ' ').replace(/\b\d+(\.\d+)? ?(dollars|bucks|nights?|days?|weeks?)\b/g, ' '));
+  const room1 = allRooms[0] || '';
+  const last4 = (/\b(?:ending(?: in)?|last 4|last four|x+|\.\.\.|…)\s*(\d{4})\b/.exec(t) || [])[1] || '';
+  // room status: "214 clean", "mark 214 and 215 dirty", "rooms 301-305 ready"
+  let m = /\b(clean|dirty|ready|inspected)\b/.exec(t);
+  if (m && allRooms.length && !/\b(check|refund|charge|fee|payment|pay)\b/.test(t)) return { action: 'room_status', rooms: allRooms, cond: { clean: 'C', dirty: 'D', ready: 'R', inspected: 'R' }[m[1]] };
+  if (/\bout of order\b|\booo\b/.test(t) && allRooms.length) { const days = num(t, new RegExp(N + ' (?:days?|nights?)')) || (num(t, new RegExp(N + ' weeks?')) * 7) || 1; const why = (/\b(?:because|for|reason|,|-)\s+([a-z][a-z ,'-]{2,60})$/.exec(t.trim()) || [])[1] || ''; return { action: 'out_of_order', rooms: allRooms, days, reason: why.replace(/\b\d+ (days?|nights?|weeks?)\b/g, '').trim() }; }
+  if (/\bno ?show\b/.test(t)) return { action: 'no_show', room: room1, name: nameIn(t) };
+  if (/\bcancel\b/.test(t)) return { action: 'cancel_res', room: room1, name: nameIn(t), reason: (/\b(?:because|reason)\s+(.+)$/.exec(t.trim()) || [])[1] || '' };
+  if (/\bcheck ?out\b|\bcheck (?:room )?#?[a-z]?\d+[a-z]? out\b|\bcheck \w+ out\b/.test(t)) return { action: 'check_out', room: room1, name: room1 ? '' : nameIn(t) };
+  if (/\bcheck ?in\b|\bcheck (?:them|him|her|\w+) in\b/.test(t)) return { action: 'check_in', room: room1, name: room1 ? '' : nameIn(t) };
+  if (/\b(move|switch|transfer|change room|upgrade)\b/.test(t)) { const to = after(/\bto (?:room )?(#?[a-z]?\d{1,4}[a-z]?)\b/); const from = allRooms.find(r => r !== to) || ''; if (from || to) return { action: 'move', room: from, to }; }
+  if (/\b(extend|add (?:a |another |more )?(?:\d+ |one |two |three |four |five |six |seven )?(?:more )?nights?|stay(?:ing)? (?:longer|another|\d+ more|one more|two more)|another night|more nights?)\b/.test(t)) {
+    const n = num(t, new RegExp(N + ' (?:more )?nights?')) || (num(t, new RegExp(N + ' (?:more )?weeks?')) * 7) || (/\banother night\b|\bone more night\b/.test(t) ? 1 : 0) || 1; return { action: 'extend', room: room1, nights: n }; }
+  if (/\brefund|give back|pay back|money back\b/.test(t)) return { action: 'refund', room: room1, amount: amt(t), method: payWord(t, c) || '', last4 };
+  if (/\b(payment|paid|pays|pay|deposit|collect|take)\b/.test(t) && (amt(t) || payWord(t, c))) return { action: 'take_payment', room: room1, amount: amt(t), method: payWord(t, c), last4 };
+  if (/\b(fee|charge|post|add)\b/.test(t) && (amt(t) || chargeWord(t, c))) return { action: 'post_charge', room: room1, amount: amt(t), code: chargeWord(t, c), recurring: /\b(every (night|day)|nightly|per night|a night|each night|daily|recurring)\b/.test(t) };
+  return null;
+}
+const STOP = new Set('the a an for of to in out on reservation guest guests room please check them him her mr mrs ms miss is are and with who that this cancel no show noshow named name called'.split(' '));
+function nameIn(t) { const w = t.trim().split(' ').filter(x => /^[a-z][a-z'-]{1,}$/.test(x) && !STOP.has(x)); return w.slice(-2).join(' '); }
+// a payment type named in the sentence -> its code ('' when none)
+function payWord(t, c) {
+  const pays = (c.codes || []).filter(k => ['CASH', 'CRED'].includes(k.type) && !['GR', 'PO'].includes(k.code) && !k.inactive);
+  const ALIAS = { visa: /\bvisa\b/, mc: /\bmaster ?card\b|\bmc\b/, amex: /\bamex\b|\bamerican express\b/, disc: /\bdiscover\b/, cash: /\bcash\b/, check: /\bcheck\b(?! (in|out))/ };
+  for (const k of pays) { const n = k.name.toLowerCase(); for (const [a, re] of Object.entries(ALIAS)) if (re.test(t) && (n.includes(a === 'mc' ? 'master' : a === 'disc' ? 'discover' : a) || (a === 'amex' && n.includes('american')))) return k.code; if (t.includes(' ' + n + ' ')) return k.code; }
+  return /\bcard\b|\bcredit\b/.test(t) ? '?card' : '';
+}
+function chargeWord(t, c) {
+  const ch = (c.codes || []).filter(k => k.type === 'MISC' && !k.inactive), WORDS = { pet: /\bpets?\b|\bdog\b|\bcat\b/, damage: /\bdamage|broke|broken|missing\b/, smok: /\bsmok/, late: /\blate check ?out\b|\blate fee\b/, early: /\bearly check ?in\b/, laundry: /\blaundry\b/, key: /\bkey\b/, park: /\bpark/, roll: /\brollaway|roll away\b/, clean: /\bcleaning fee|deep clean\b/ };
+  for (const [w, re] of Object.entries(WORDS)) if (re.test(t)) { const k = ch.find(x => x.name.toLowerCase().includes(w)); if (k) return k.code; }
+  for (const k of ch) if (t.includes(' ' + k.name.toLowerCase() + ' ') || t.includes(' ' + k.code.toLowerCase() + ' ')) return k.code;
+  return '';
+}
+
+// the AI's answer (tool do_action) -> the same shape; anything odd is dropped
+export function fromAi(p, c) {
+  p = p && typeof p === 'object' ? p : {}; const a = ACTIONS.includes(p.action) ? p.action : ''; if (!a) return null;
+  const rooms = new Set((c.rooms || []).map(r => String(r.no))), rm = v => (rooms.has(String(v || '').replace(/^#/, '').trim().toUpperCase()) ? String(v).replace(/^#/, '').trim().toUpperCase() : rooms.has(String(v || '').trim()) ? String(v).trim() : '');
+  const cents = v => { const n = Math.round(Number(String(v == null ? '' : v).replace(/[$,]/g, '')) * 100); return Number.isFinite(n) && n > 0 && n < 10000000 ? n : 0; };
+  const codeOk = (v, types) => { const k = (c.codes || []).find(x => (x.code.toLowerCase() === String(v || '').toLowerCase() || x.name.toLowerCase() === String(v || '').toLowerCase()) && types.includes(x.type)); return k ? k.code : ''; };
+  return { action: a, room: rm(p.room), to: rm(p.to), rooms: (Array.isArray(p.rooms) ? p.rooms : p.room ? [p.room] : []).map(rm).filter(Boolean).slice(0, 40), nights: Math.max(0, Math.min(60, Math.round(Number(p.nights)) || 0)), days: Math.max(0, Math.min(60, Math.round(Number(p.days)) || 0)),
+    amount: cents(p.amount), method: codeOk(p.method, ['CASH', 'CRED']), code: codeOk(p.code, ['MISC']), last4: /^\d{4}$/.test(String(p.last4 || '')) ? String(p.last4) : '', recurring: !!p.recurring,
+    cond: { clean: 'C', dirty: 'D', ready: 'R', C: 'C', D: 'D', R: 'R' }[String(p.cond || '')] || '', reason: clip(p.reason, 80), name: clip(p.name, 40) };
+}
+
+/* ---------- finding the guest ---------- */
+const nm = r => (r.last || '') + (r.first ? ', ' + r.first : '');
+function findRes(core, c, x, want) {   // want: 'inhouse' | 'arriving' | 'reserved'
+  const act = core.activeRes(), d = c.bdate;
+  let list = want === 'inhouse' ? act.filter(r => r.status === 'inhouse') : want === 'arriving' ? act.filter(r => r.status === 'reserved' && r.arrive <= d) : act.filter(r => r.status === 'reserved');
+  if (x.room) list = list.filter(r => String(r.room || '').toLowerCase() === String(x.room).toLowerCase());
+  else if (x.name) { const w = String(x.name).toLowerCase().split(/\s+/).filter(Boolean); list = list.filter(r => w.every(k => (' ' + [r.last, r.first].join(' ').toLowerCase() + ' ').includes(k))); }
+  else return { error: 'Tell me the room number' + (want === 'inhouse' ? '' : ' or the guest\'s name') + '.' };
+  if (!list.length) return { error: x.room ? (want === 'inhouse' ? 'Nobody is checked in to room ' + x.room + '.' : 'No reservation ' + (want === 'arriving' ? 'arriving today ' : '') + 'for room ' + x.room + '.') : 'I could not find "' + x.name + '"' + (want === 'arriving' ? ' among today\'s arrivals' : want === 'reserved' ? ' among the reservations' : ' in house') + '.' };
+  if (list.length > 1) return { error: 'More than one guest fits: ' + list.slice(0, 5).map(r => nm(r) + (r.room ? ' (room ' + r.room + ')' : '')).join('; ') + '. Say the room number.', pick: list.slice(0, 5).map(r => ({ id: r.id, name: nm(r), room: r.room || '' })) };
+  return { r: list[0] };
+}
+const who = r => (r.room ? 'Room ' + r.room + ' · ' : '') + nm(r);
+
+// The card. Nothing is changed here.
+export function card(core, c, me, x) {
+  const C = (title, lines, op, args, label, extra) => ({ ok: true, understood: true, tool: 'action', summary: title, card: { action: x.action, title, lines: lines.filter(Boolean), warnings: [], op, args, label: label || 'Confirm', ...(extra || {}) } });
+  const bad = (msg, extra) => ({ ok: true, understood: true, tool: 'action', problem: true, summary: msg, ...(extra || {}) });
+  const nameOf = code => ((c.codes || []).find(k => k.code === code) || {}).name || code;
+  const boss = me.master || ['owner', 'manager'].includes(me.role);
+  switch (x.action) {
+    case 'room_status': {
+      if (!x.rooms || !x.rooms.length || !x.cond) return bad('Tell me the room(s) and Clean, Dirty or Ready.');
+      const W = { C: 'Clean', D: 'Dirty', R: 'Ready' }; return C('Mark ' + (x.rooms.length === 1 ? 'room ' + x.rooms[0] : x.rooms.length + ' rooms') + ' ' + W[x.cond], ['Rooms: ' + x.rooms.join(', ')], 'roomCond', { rooms: x.rooms, cond: x.cond }, 'Mark ' + W[x.cond]);
+    }
+    case 'out_of_order': {
+      if (!x.rooms || !x.rooms.length) return bad('Tell me which room to take out of order.');
+      const days = x.days || 1, end = addDays(c.bdate, days - 1), clash = x.rooms.map(no => core.activeRes().find(r => r.room === no && r.status === 'inhouse')).filter(Boolean);
+      const out = C('Take ' + (x.rooms.length === 1 ? 'room ' + x.rooms[0] : x.rooms.length + ' rooms') + ' out of order', ['Rooms: ' + x.rooms.join(', '), 'From today through ' + end + ' (' + days + (days === 1 ? ' day' : ' days') + ')', 'Reason: ' + (x.reason || '(none given — add one in Room Blocking later)')], 'blockAddMany', { rooms: x.rooms, start: c.bdate, end, reason: x.reason || 'Out of order' }, 'Take out of order');
+      if (clash.length) out.card.warnings.push('A guest is checked in to ' + clash.map(r => r.room).join(', ') + '. Move them first.'); return out;
+    }
+    case 'check_out': {
+      const f = findRes(core, c, x, 'inhouse'); if (f.error) return bad(f.error, f.pick ? { pick: f.pick } : {}); const r = f.r, bal = core.balance(r.id);
+      const out = C('Check out ' + who(r), ['Stay: ' + r.arrive + ' to ' + r.depart, 'Balance: ' + money(bal) + (bal === 0 ? ' ✔' : '')], 'checkOut', { id: r.id }, 'Check out', { resId: r.id });
+      if (r.depart > c.bdate) out.card.warnings.push('Leaving early: the stay was booked until ' + r.depart + '.');
+      if (bal > 0) { out.card.warnings.push('The guest owes ' + money(bal) + '. Take the payment first (say "take ' + money(bal) + ' cash on ' + r.room + '"), or open the folio.'); if (!boss) out.card.blocked = true; }
+      if (bal < 0) { out.card.warnings.push('The hotel owes the guest ' + money(-bal) + '. Give the refund first (say "refund ' + money(-bal) + ' on ' + r.room + '").'); if (!boss) out.card.blocked = true; }
+      if (bal !== 0 && boss) { out.card.args.force = true; out.card.warnings.push('As a manager you can check out anyway with the balance left on the folio.'); }
+      return out;
+    }
+    case 'check_in': {
+      const f = findRes(core, c, x, 'arriving'); if (f.error) return bad(f.error, f.pick ? { pick: f.pick } : {}); const r = f.r, st = (core.roomState()[r.room] || {}).cond || 'R';
+      const out = C('Check in ' + who(r), ['Stay: ' + r.arrive + ' to ' + r.depart + ' (' + Math.round((Date.parse(r.depart) - Date.parse(r.arrive)) / 864e5) + ' nights)', 'Room type: ' + r.type, r.room ? 'Room ' + r.room + ' is ' + ({ R: 'Ready', C: 'Clean', D: 'Dirty' }[st]) : ''], 'checkIn', { id: r.id }, 'Check in', { resId: r.id });
+      if (!r.room) { out.card.warnings.push('No room is assigned yet. Open the reservation and pick a room.'); out.card.blocked = true; }
+      if (st === 'D') out.card.warnings.push('The room is dirty. You will be asked before it checks in.');
+      return out;
+    }
+    case 'extend': {
+      const f = findRes(core, c, x, 'inhouse'); if (f.error) return bad(f.error, f.pick ? { pick: f.pick } : {}); const r = f.r, n = x.nights || 1, dep = addDays(r.depart, n), prob = r.room ? core.roomProblem(c, r.room, r.depart, dep, r.id) : '';
+      const out = C('Extend ' + who(r) + ' by ' + n + (n === 1 ? ' night' : ' nights'), ['Leaves now: ' + r.depart, 'Will leave: ' + dep], 'resSave', { id: r.id, depart: dep }, 'Extend the stay', { resId: r.id });
+      if (prob) { out.card.warnings.push(prob + ' Move the guest or pick fewer nights.'); out.card.blocked = true; } return out;
+    }
+    case 'move': {
+      if (!x.to) return bad('Tell me the new room, for example "move 112 to 115".');
+      const f = findRes(core, c, x, 'inhouse'); if (f.error) return bad(f.error, f.pick ? { pick: f.pick } : {}); const r = f.r, to = c.rooms.find(z => String(z.no) === String(x.to));
+      const from = r.arrive > c.bdate ? r.arrive : c.bdate, prob = core.roomProblem(c, to.no, from, r.depart, r.id), st = (core.roomState()[to.no] || {}).cond || 'R';
+      const out = C('Move ' + who(r) + ' to room ' + to.no, ['From room ' + r.room + ' (' + r.type + ') to room ' + to.no + ' (' + to.type + ')', 'Room ' + to.no + ' is ' + ({ R: 'Ready', C: 'Clean', D: 'Dirty' }[st])], 'resSave', { id: r.id, room: to.no, ...(to.type !== r.type ? { type: to.type } : {}) }, 'Move the guest', { resId: r.id });
+      if (prob) { out.card.warnings.push(prob); out.card.blocked = true; } if (to.type !== r.type) out.card.warnings.push('Room ' + to.no + ' is a different room type (' + to.type + '). Check the rate after the move.'); if (st === 'D') out.card.warnings.push('Room ' + to.no + ' is dirty.');
+      return out;
+    }
+    case 'post_charge': {
+      const f = findRes(core, c, x, 'inhouse'); if (f.error) return bad(f.error, f.pick ? { pick: f.pick } : {}); const r = f.r;
+      if (!x.code) return bad('Which charge? For example: pet fee, damages, late check out.'); if (!x.amount) return bad('How much? For example: "$10 pet fee on ' + (r.room || 'the room') + '".');
+      return x.recurring ? C('Add a recurring ' + nameOf(x.code) + ' of ' + money(x.amount) + ' every night on ' + who(r), ['Starts tonight and posts with each night\'s room charge until the guest leaves', 'Tax is added the usual way'], 'recurAdd', { id: r.id, code: x.code, amount: x.amount, comment: '', from: c.bdate, to: '' }, 'Add the recurring charge', { resId: r.id })
+        : C('Post ' + nameOf(x.code) + ' ' + money(x.amount) + ' on ' + who(r), ['One time charge', 'Tax is added the usual way'], 'post', { res: r.id, kind: 'charge', code: x.code, amount: x.amount, comment: '' }, 'Post the charge', { resId: r.id });
+    }
+    case 'take_payment': {
+      const f = findRes(core, c, x, 'inhouse'); if (f.error) return bad(f.error, f.pick ? { pick: f.pick } : {}); const r = f.r, bal = core.balance(r.id), a = x.amount || (bal > 0 ? bal : 0);
+      if (!x.method || x.method === '?card') return bad('How did the guest pay? Say cash, Visa, Master Card, Amex or Discover.');
+      if (!a) return bad('How much? The balance is ' + money(bal) + '.');
+      const k = (c.codes || []).find(z => z.code === x.method) || {};
+      if (k.type === 'CRED' && !x.last4) return bad('Say the card\'s last 4 digits too, for example "' + money(a) + ' Visa ending 1234 on ' + (r.room || '') + '".');
+      return C('Take ' + money(a) + ' ' + nameOf(x.method) + ' from ' + who(r), ['Balance now: ' + money(bal), 'Balance after: ' + money(bal - a), k.type === 'CRED' ? 'Card ending ' + x.last4 + ' (run it on the card terminal too)' : ''], 'post', { res: r.id, kind: 'payment', code: x.method, amount: a, comment: '', last4: x.last4 || '' }, 'Post the payment', { resId: r.id });
+    }
+    case 'refund': {
+      const f = findRes(core, c, x, x.room || x.name ? 'inhouse' : 'inhouse'); if (f.error) return bad(f.error, f.pick ? { pick: f.pick } : {}); const r = f.r, bal = core.balance(r.id), owed = bal < 0 ? -bal : 0, a = x.amount || owed;
+      if (!a) return bad('The hotel does not owe this guest anything (balance ' + money(bal) + '). How much should go back?');
+      const lines = core.rows('SELECT code, comment, amount FROM lines WHERE res=? AND amount<0 ORDER BY id DESC', r.id), lastPay = lines.find(l => (c.codes || []).some(k => k.code === l.code && ['CASH', 'CRED'].includes(k.type) && !['GR', 'PO'].includes(k.code)));
+      let to = x.method && x.method !== '?card' ? x.method : lastPay ? lastPay.code : 'CA'; const k = (c.codes || []).find(z => z.code === to) || {}; let l4 = x.last4 || (lastPay && lastPay.code === to ? ((String(lastPay.comment || '').match(/(?:…|\.\.\.)(\d{4})/) || [])[1] || '') : '');
+      if (k.type === 'CRED' && !l4) return bad('Which card does the money go back to? Say its last 4 digits.');
+      const out = C('Refund ' + money(a) + ' to ' + (k.name || to) + (l4 ? ' ending ' + l4 : '') + ' · ' + who(r), ['Balance now: ' + money(bal), 'Balance after: ' + money(bal + a), k.type === 'CRED' ? 'Do the refund on the card terminal too' : 'Give the guest the cash'],
+        'post', to === 'CA' ? { res: r.id, kind: 'payment', code: 'GR', amount: a, comment: 'Refund' } : { res: r.id, kind: 'payment', code: to, refund: true, amount: a, comment: 'Refund', last4: l4 }, 'Give the refund', { resId: r.id });
+      if (a > owed) out.card.warnings.push(owed ? 'That is more than the ' + money(owed) + ' the hotel owes.' : 'The hotel does not owe this guest money; the folio will show a balance after this.');
+      return out;
+    }
+    case 'cancel_res': case 'no_show': {
+      const f = findRes(core, c, x, x.action === 'no_show' ? 'arriving' : 'reserved'); if (f.error) return bad(f.error, f.pick ? { pick: f.pick } : {}); const r = f.r;
+      return x.action === 'no_show' ? C('Mark ' + who(r) + ' as a no show', ['Arrival: ' + r.arrive], 'noShow', { id: r.id }, 'Mark no show', { resId: r.id })
+        : C('Cancel the reservation of ' + who(r), ['Stay: ' + r.arrive + ' to ' + r.depart, 'Reason: ' + (x.reason || 'Guest cancelled')], 'cancel', { id: r.id, reason: x.reason || 'Guest cancelled' }, 'Cancel the reservation', { resId: r.id });
+    }
+  }
+  return bad('I did not understand what to do.');
+}

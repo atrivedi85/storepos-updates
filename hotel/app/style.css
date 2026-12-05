@@ -1066,3 +1066,8 @@ table.foltab a.ledit{font-size:12px;margin-left:6px}
 .nftbl tr.nfrow{cursor:pointer}.nftbl tr.nfrow:hover td{background:#f3f6fb}
 .aiban.aiscanned{background:#e3f5e8;color:#1d6b35}.aiscanok{background:#e3f5e8;color:#1d6b35}
 .ashelp{margin:6px 0 6px 20px;padding:0}.ashelp li{margin:3px 0}
+.ascard{border:1px solid #cfd8e3;border-radius:10px;padding:10px 12px;margin:6px 0;background:#f8fbff}.ascard ul{margin:6px 0 6px 18px;padding:0}.ascard.done{background:#eef8f0;border-color:#9fd3ad}.asok{color:#1d6b35;font-weight:700}.ascardb{margin-top:6px}
+.acl{display:flex;flex-direction:column;gap:4px;margin:4px 0 10px}.aclrow{text-align:left;background:#fff7e8;border:1px solid #f0d9a8;border-radius:8px;padding:8px 10px;cursor:pointer;font:inherit}.aclrow:hover{background:#ffefcf}
+.micbtn{min-width:40px;padding:6px 8px}.micbtn.on{background:#d93025;color:#fff;border-color:#d93025;animation:micp 1s infinite}@keyframes micp{50%{opacity:.6}}.hksay{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0 10px}.hksay input{flex:1;min-width:200px;padding:8px;font-size:16px}#hkSayAsk{flex-basis:100%}.aimic{margin:4px 0}.asform{display:flex;gap:6px}
+.cutbl input,.cutbl select{padding:4px;font-size:13px}.cutbl tr.cudone{background:#eef8f0}.cunote span{display:block;margin:2px 0;padding:2px 6px;font-size:12px}.mbox.wide{max-width:1100px}
+.asdraft{width:100%;font:inherit;padding:8px;border-radius:8px;border:1px solid #cfd8e3;margin:6px 0}
