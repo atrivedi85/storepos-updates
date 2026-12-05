@@ -1,7 +1,7 @@
 // Hotel Desk: the new look (Dec 2026). Loaded before app.js. It only switches the look on (styles in look2.css) and gives the Home tiles
 // drawn icons instead of emoji. Nothing about how the screens work changes.
 'use strict';
-const LOOK2 = (() => { try { return localStorage.getItem('hdLook') === '2'; } catch (e) { return false; } })();
+const LOOK2 = (() => { try { return localStorage.getItem('hdLook') !== '1'; } catch (e) { return true; } })();   // on for everyone; hdLook=1 in a browser's storage brings the old look back there
 if (LOOK2) document.documentElement.classList.add('look2');
 const l2svg = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const L2_IC = {

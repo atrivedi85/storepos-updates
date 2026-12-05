@@ -75,7 +75,7 @@ await t('reactions: one per person, the same one again takes it off', async () =
 });
 
 await t('keeping up: "since" returns only what is new or changed; older pages load 40 at a time', async () => {
-  const a = await okOp('chatList', {}, owner); core.clock = () => Date.now() + 5; const none = await okOp('chatList', { since: a.now }, owner); assert.deepEqual(none.msgs, []);
+  await new Promise(r => setTimeout(r, 3)); const a = await okOp('chatList', {}, owner); core.clock = () => Date.now() + 5; const none = await okOp('chatList', { since: a.now }, owner); assert.deepEqual(none.msgs, []);
   await okOp('chatReact', { id: m1.id, emoji: '✅' }, desk); const ch = await okOp('chatList', { since: a.now }, owner); assert.deepEqual(ch.msgs.map(x => x.id), [m1.id]); assert.ok(ch.msgs[0].react['✅']);
   core._chatRl = {}; for (let i = 0; i < 39; i++) await okOp('chatPost', { text: 'line ' + i }, owner);
   assert.equal((await op('chatPost', { text: 'one more' }, owner)).status, 200); assert.equal((await op('chatPost', { text: 'too many' }, owner)).status, 429, '40 a minute for one person'); core._chatRl = {};
