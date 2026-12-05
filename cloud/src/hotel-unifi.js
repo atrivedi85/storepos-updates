@@ -183,6 +183,7 @@ const maskBody = b => { try { return JSON.parse(JSON.stringify(b, (k, v) => type
 export function extAuth(core, c, req, limited) {
   const u = cfgOf(core), b = req.body || {}, f = extAuthFields(b), ip = req.ip || '?';
   const log = core.kv('wifiauthlog', []).filter(x => x.at > now() - 2 * 864e5).slice(-7); log.push({ at: now(), method: req.method, keys: Object.keys(b).slice(0, 30), body: maskBody(b), got: { room: f.room, last: f.last ? f.last[0] + '…' : '', mac: f.mac } }); core.setKv('wifiauthlog', log);
+  if (b.event === 'test') return { status: 200, json: { success: true, message: 'Hotel Desk received the test.' } };   // UniFi's Test button sends {event:'test', site_id, sent_at}
   if (!(u.on && u.key)) return { status: 403, json: { success: false, authorized: false, message: 'Wi-Fi sign-in is not set up at this hotel. Ask the front desk.' } };
   if (limited(core, 'wifiauth:' + ip + ':' + f.mac, 15, 10 * 6e4)) return { status: 429, json: { success: false, authorized: false, message: 'Too many tries. Wait 10 minutes or ask the front desk.' } };
   const room = String(f.room).trim().toUpperCase(), last = String(f.last).trim().toLowerCase().replace(/\s+/g, ' ');
