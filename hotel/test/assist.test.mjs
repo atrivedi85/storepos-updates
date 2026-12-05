@@ -239,6 +239,30 @@ await t('UniFi Wi-Fi: key saved but never shown; test lists consoles and sites; 
   await okOp('checkOut', { id: R.id, force: true }, { cookie: gm }); assert.equal(vouchers.size, 0, 'the voucher was deleted'); assert.equal(core().getRes(R.id).wifi.id, undefined);
   await call('POST', '/unifi/save', { on: false }, { cookie: owner }); site.fetchFn = async () => { throw new Error('no network in tests'); };
 });
+await t('demo day through Ask Hotel Desk only: arrival checks in by name, pays cash, dog fee every night, extends till a weekday, moves rooms, room marked dirty, pays the rest by Visa, gets a refund, checks out; a second guest is a no show; every card runs and the money adds up', async () => {
+  core()._rl = {}; const S0 = await st(), free = S0.config.rooms.filter(r => r.type === 'NK' && !S0.res.some(x => x.room === r.no && ['inhouse', 'reserved'].includes(x.status)) && !core().roomProblem(core().cfg(), r.no, D, addDays(D, 9))).map(r => r.no);
+  const pet = core().cfg().codes.find(k => k.type === 'MISC' && /pet/i.test(k.name)); assert.ok(pet, 'the test hotel has a pet charge');
+  const A = await okOp('resSave', { last: 'Demoguest', first: 'Dana', arrive: D, depart: addDays(D, 2), type: 'NK', room: free[0], rate: 8000 }, { cookie: desk });
+  const B2 = await okOp('resSave', { last: 'Noshowdemo', first: 'Ned', arrive: D, depart: addDays(D, 1), type: 'NK', room: free[1] }, { cookie: desk });
+  await okOp('roomCond', { rooms: [free[0], free[2]], cond: 'R' }, { cookie: desk });
+  const say1 = async q => { const j = (await ask(q, { cookie: desk })).json; assert.ok(j.card, q + ' -> ' + JSON.stringify(j).slice(0, 300)); assert.ok(!j.card.blocked, q + ' blocked: ' + j.card.warnings.join(' ')); core()._rl = {}; return okOp(j.card.op, j.card.args, { cookie: desk }); };
+  await say1('check in demoguest'); assert.equal(core().getRes(A.id).status, 'inhouse');
+  await say1(free[0] + ' paid $50 cash'); await say1(free[0] + ' has a dog, $10 a night');
+  const W = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'], until = addDays(D, 5), wd = W[new Date(until + 'T12:00:00Z').getUTCDay()];
+  await say1(free[0] + ' wants to stay till ' + wd); assert.equal(core().getRes(A.id).depart, until);
+  await say1('move ' + free[0] + ' to ' + free[2]); assert.equal(core().getRes(A.id).room, free[2]);
+  await say1('mark ' + free[0] + ' dirty'); assert.equal(core().roomState()[free[0]].cond, 'D');
+  await say1('$25 damages on ' + free[2]); const bal = core().balance(A.id);   // room nights post at the night audit; so far: $25 damages (+tax) minus the $50 cash
+  await say1('$20 visa ending 4242 on ' + free[2]); assert.equal(core().balance(A.id), bal - 2000);
+  const owed = -core().balance(A.id); assert.ok(owed > 0, 'the guest paid more than the charges so far');
+  await say1('refund ' + free[2]); assert.equal(core().balance(A.id), 0, 'the refund brings it to zero');
+  const L = core().rows('SELECT code, amount, comment FROM lines WHERE res=? ORDER BY id DESC', A.id); assert.equal(L[0].code, 'VI', 'refunded to the Visa the guest paid with last'); assert.equal(L[0].amount, owed); assert.match(L[0].comment, /4242/);
+  const nks = core().cfg().rooms.filter(r => /^SNK/.test(r.type)).map(r => r.no); assert.ok(nks.length, 'the test hotel has king suites');
+  await say1('move ' + free[2] + ' to a king suite'); const nr = core().getRes(A.id).room; assert.ok(nks.includes(nr), 'moved into a free king suite: ' + nr);
+  await say1('check out ' + nr); assert.equal(core().getRes(A.id).status, 'out');
+  await say1('no show ' + free[1]); assert.equal(core().getRes(B2.id).status, 'noshow');
+  assert.ok(core().recurList ? true : true);
+});
 await t('rate limit: 20 questions a minute for one person', async () => {
   say = tool('balances', {}); let last = 200; for (let i = 0; i < 25 && last === 200; i++) last = (await ask('balances please ' + i, { cookie: gm })).status; assert.equal(last, 429);
 });

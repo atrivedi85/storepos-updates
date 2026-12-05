@@ -40,6 +40,13 @@ await t('setup: a hotel with the 55-room starter, a weekly price on King (80.00 
   assert.equal(c0.types.find(x => x.code === 'NK').rate, 8000);
 });
 
+await t('room-type shorthand: NK = non-smoking king, NKS = non-smoking king suite, plus plain words', async () => {
+  const c = { types: [{ code: 'NK', name: 'Non-Smoking King' }, { code: 'NKS', name: 'Non-Smoking King Suite' }, { code: 'NDD', name: 'Non-Smoking Two Doubles' }, { code: 'NDDS', name: 'Non-Smoking Two Doubles Suite' }, { code: 'NHK', name: 'Non-Smoking Accessible King' }, { code: 'K', name: 'King' }],
+    rooms: [{ no: '101', type: 'NK' }, { no: '102', type: 'NKS' }, { no: '103', type: 'NDD' }, { no: '104', type: 'NDDS' }, { no: '105', type: 'NHK' }] };
+  for (const [q, want] of [['NK', 'NK'], ['check in an nk for 2 nights', 'NK'], ['NKS', 'NKS'], ['nks 3 nights', 'NKS'], ['king suite', 'NKS'], ['a king', 'NK'], ['two doubles', 'NDD'], ['2 doubles suite', 'NDDS'], ['accessible king', 'NHK'], ['handicap king', 'NHK']])
+    assert.equal(AI.typeMatch(q, c), want, q);
+  assert.equal(AI.localIntent('NK for 2 nights', c).type, 'NK'); assert.equal(AI.localIntent('NKS for a week', c).type, 'NKS');
+});
 await t('the AI PC is off: a clear message, nothing is made', async () => {
   const standIn = site.ai; site.ai = async () => { const e = new Error('x'); e.off = true; throw e; };
   const c0 = counts(); let r = await read({ image: IMG, text: 'king for a week' }); assert.equal(r.status, 200); assert.equal(r.json.ok, false); assert.equal(r.json.offline, true); assert.equal(r.json.error, 'The AI PC is off. Check in the usual way.'); assert.deepEqual(counts(), c0);

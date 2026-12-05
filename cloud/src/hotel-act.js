@@ -5,37 +5,50 @@
 // and builds a CARD: what will happen, any warning, and the ordinary operation (op name + its arguments) that the person's own Confirm button runs.
 // The Confirm button calls the same op the screens use, so every rule of the hotel (who may do it, balances, dirty rooms, Do Not Rent ...) still applies.
 import { addDays, clip, err } from './hotel-rules.js';
+import { typeMatch } from './hotel-types.js';
 
 export const ACTIONS = ['check_in', 'check_out', 'extend', 'move', 'post_charge', 'take_payment', 'refund', 'room_status', 'out_of_order', 'cancel_res', 'no_show'];
 const money = n => (n < 0 ? '-' : '') + '$' + (Math.abs(n) / 100).toFixed(2);
-const WN = { one: 1, a: 1, an: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, fourteen: 14, thirty: 30 };
+const WN = { one: 1, a: 1, an: 1, another: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, fourteen: 14, thirty: 30 };
 const lc = s => ' ' + String(s || '').toLowerCase().replace(/[‘’]/g, "'").replace(/[^a-z0-9$.#' -]+/g, ' ').replace(/\s+/g, ' ').trim() + ' ';
 const amt = t => { const m = /\$\s*(\d{1,5}(?:\.\d{1,2})?)\b/.exec(t) || /\b(\d{1,5}(?:\.\d{1,2})?) ?(?:dollars|bucks|usd)\b/.exec(t); return m ? Math.round(parseFloat(m[1]) * 100) : 0; };
 const num = (t, re) => { const m = re.exec(t); if (!m) return 0; return /^\d+$/.test(m[1]) ? +m[1] : WN[m[1]] || 0; };
-const N = '(\\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fourteen|thirty|a|an)';
+const N = '(\\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fourteen|thirty|a|an|another)';
 
 // "check out 202" -> { action: 'check_out', room: '202' } ; null when the rules cannot tell
-export function parseLocal(text, c) {
+// An order with no room (and no name where a name is enough) is not taken as an order: "refunds this week" is a question for the reports.
+export function parseLocal(text, c) { const x = parse0(text, c); if (!x) return null; const needRoom = ['extend', 'move', 'post_charge', 'take_payment', 'refund'].includes(x.action), byName = ['check_in', 'check_out', 'cancel_res', 'no_show'].includes(x.action);
+  if (needRoom && !x.room) return null; if (byName && !x.room && !x.name) return null; if (['room_status', 'out_of_order'].includes(x.action) && !(x.rooms || []).length) return null; return x; }
+function parse0(text, c) {
   const t = lc(text), rooms = new Map((c.rooms || []).map(r => [String(r.no).toLowerCase(), String(r.no)]));
   const roomList = s => { const out = []; for (const m of String(s).replace(/\b(?:ending(?: in)?|last 4|last four|x+|\.\.\.|…)\s*\d{4}\b/g, ' ').matchAll(/#?\b([a-z]?\d{1,4}[a-z]?)\b/g)) { const no = rooms.get(m[1]); if (no && !out.includes(no)) out.push(no); } return out; };
   const after = (re) => { const m = re.exec(t); return m ? roomList(m[1])[0] || '' : ''; };
   const allRooms = roomList(t.replace(/\$\s*\d+(\.\d+)?/g, ' ').replace(/\b\d+(\.\d+)? ?(dollars|bucks|nights?|days?|weeks?)\b/g, ' '));
   const room1 = allRooms[0] || '';
-  const last4 = (/\b(?:ending(?: in)?|last 4|last four|x+|\.\.\.|…)\s*(\d{4})\b/.exec(t) || [])[1] || '';
+  const pw = payWord(t, c), cw = chargeWord(t, c);
+  const last4 = (/\b(?:ending(?: in)?|last 4|last four|x+|\.\.\.|…)\s*(\d{4})\b/.exec(t) || [])[1] || (pw && pw !== '?card' ? ((new RegExp('(?:visa|master ?card|mc|amex|american express|discover|card)\\W+(\\d{4})\\b').exec(t) || [])[1] || '') : '');
+  // money without a $ ("202 paid 120 cash"): a number that is not the room, not the card's last 4 and not a count of nights
+  const loose = () => { const nums = [...t.matchAll(/(?<![\w.$])(\d{1,5}(?:\.\d{1,2})?)(?![\w.])/g)].map(m => m[1]).filter(n => n !== room1 && n !== last4 && !rooms.has(n.toLowerCase())); const n = nums.find(x => !new RegExp('\\b' + x.replace('.', '\\.') + ' (?:nights?|days?|weeks?|devices?|people|adults?)\\b').test(t)); return n ? Math.round(parseFloat(n) * 100) : 0; };
+  const money = () => amt(t) || loose();
+  const days = () => num(t, new RegExp(N + ' (?:more |extra )?(?:nights?|days?)')) || (num(t, new RegExp(N + ' (?:more |extra )?weeks?')) * 7);
   // room status: "214 clean", "mark 214 and 215 dirty", "rooms 301-305 ready"
   let m = /\b(clean|dirty|ready|inspected)\b/.exec(t);
-  if (m && allRooms.length && !/\b(check|refund|charge|fee|payment|pay)\b/.test(t)) return { action: 'room_status', rooms: allRooms, cond: { clean: 'C', dirty: 'D', ready: 'R', inspected: 'R' }[m[1]] };
-  if (/\bout of order\b|\booo\b/.test(t) && allRooms.length) { const days = num(t, new RegExp(N + ' (?:days?|nights?)')) || (num(t, new RegExp(N + ' weeks?')) * 7) || 1; const why = (/\b(?:because|for|reason|,|-)\s+([a-z][a-z ,'-]{2,60})$/.exec(t.trim()) || [])[1] || ''; return { action: 'out_of_order', rooms: allRooms, days, reason: why.replace(/\b\d+ (days?|nights?|weeks?)\b/g, '').trim() }; }
-  if (/\bno ?show\b/.test(t)) return { action: 'no_show', room: room1, name: nameIn(t) };
-  if (/\bcancel\b/.test(t)) return { action: 'cancel_res', room: room1, name: nameIn(t), reason: (/\b(?:because|reason)\s+(.+)$/.exec(t.trim()) || [])[1] || '' };
-  if (/\bcheck ?out\b|\bcheck (?:room )?#?[a-z]?\d+[a-z]? out\b|\bcheck \w+ out\b/.test(t)) return { action: 'check_out', room: room1, name: room1 ? '' : nameIn(t) };
-  if (/\bcheck ?in\b|\bcheck (?:them|him|her|\w+) in\b/.test(t)) return { action: 'check_in', room: room1, name: room1 ? '' : nameIn(t) };
-  if (/\b(move|switch|transfer|change room|upgrade)\b/.test(t)) { const to = after(/\bto (?:room )?(#?[a-z]?\d{1,4}[a-z]?)\b/); const from = allRooms.find(r => r !== to) || ''; if (from || to) return { action: 'move', room: from, to }; }
-  if (/\b(extend|add (?:a |another |more )?(?:\d+ |one |two |three |four |five |six |seven )?(?:more )?nights?|stay(?:ing)? (?:longer|another|\d+ more|one more|two more)|another night|more nights?)\b/.test(t)) {
-    const n = num(t, new RegExp(N + ' (?:more )?nights?')) || (num(t, new RegExp(N + ' (?:more )?weeks?')) * 7) || (/\banother night\b|\bone more night\b/.test(t) ? 1 : 0) || 1; return { action: 'extend', room: room1, nights: n }; }
-  if (/\brefund|give back|pay back|money back\b/.test(t)) return { action: 'refund', room: room1, amount: amt(t), method: payWord(t, c) || '', last4 };
-  if (/\b(payment|paid|pays|pay|deposit|collect|take)\b/.test(t) && (amt(t) || payWord(t, c))) return { action: 'take_payment', room: room1, amount: amt(t), method: payWord(t, c), last4 };
-  if (/\b(fee|charge|post|add)\b/.test(t) && (amt(t) || chargeWord(t, c))) return { action: 'post_charge', room: room1, amount: amt(t), code: chargeWord(t, c), recurring: /\b(every (night|day)|nightly|per night|a night|each night|daily|recurring)\b/.test(t) };
+  if (m && allRooms.length && !/\b(check|refund|charge|fee|payment|pay|paid)\b/.test(t) && !/\bcleaning fee|deep clean\b/.test(t)) return { action: 'room_status', rooms: allRooms, cond: { clean: 'C', dirty: 'D', ready: 'R', inspected: 'R' }[m[1]] };
+  if ((/\bout of order\b|\booo\b|\bblock(?:ed)?\b|\bmaintenance\b|\bbroken\b|\brepair\b/.test(t)) && allRooms.length && !money()) { const d = days() || 1; const why = (/\b(?:because|reason|,|-)\s+([a-z][a-z ,'-]{2,60})$/.exec(t.trim()) || /\bfor ([a-z][a-z ,'-]{2,60})$/.exec(t.trim()) || [])[1] || (/\bmaintenance\b/.test(t) ? 'maintenance' : ''); return { action: 'out_of_order', rooms: allRooms, days: d, reason: why.replace(/\b\d+ (days?|nights?|weeks?)\b/g, '').trim() }; }
+  if (/\bno ?show\b|\bdid ?n'?t show\b|\bdid not show\b|\bnever (?:showed|came|arrived)\b/.test(t)) return { action: 'no_show', room: room1, name: room1 ? '' : nameIn(t) };
+  if (/\bcancel\b/.test(t) && !/\b(including|incl|with|show|list|all)\b/.test(t)) return { action: 'cancel_res', room: room1, name: room1 ? '' : nameIn(t), reason: (/\b(?:because|reason)\s+(.+)$/.exec(t.trim()) || [])[1] || '' };
+  // money first: a charge or a payment can contain words like "late checkout" or "check"
+  if (/\brefund|\bgive (?:\w+ ){0,3}(?:back|deposit back)\b|\bmoney back\b|\bpay (?:\w+ )?back\b|\bdeposit back\b|\breturn (?:the |their |his |her )?deposit\b/.test(t)) return { action: 'refund', room: room1, amount: money(), method: pw || '', last4 };
+  if (cw && (money() || /\b(fee|charge|post|add)\b/.test(t)) && !/\b(paid|pays|payment)\b/.test(t)) return { action: 'post_charge', room: room1, amount: money(), code: cw, recurring: /\b(every (night|day)|nightly|per night|a night|each night|daily|recurring|per day|a day)\b/.test(t) };
+  if ((/\b(payment|paid|pays|pay|deposit|collect|take|took)\b/.test(t) && (money() || pw)) || (pw && pw !== '?card' && amt(t))) return { action: 'take_payment', room: room1, amount: money(), method: pw, last4 };
+  if (/\b(fee|charge|post|add)\b/.test(t) && amt(t) && !/\bnights?\b/.test(t)) return { action: 'post_charge', room: room1, amount: amt(t), code: cw, recurring: /\b(every (night|day)|nightly|per night|a night|each night|daily|recurring)\b/.test(t) };
+  if (/\bcheck(?:ed|ing|s)?[ -]?out\b|\bcheck (?:room )?#?[a-z]?\d+[a-z]? out\b|\bcheck \w+ out\b|\b(?:is |has )?(?:leaving|left|departing|departed|gone)\b|^ c\/?o\b/.test(t)) return { action: 'check_out', room: room1, name: room1 ? '' : nameIn(t) };
+  if (/\bcheck(?:ed|ing|s)?[ -]?in\b|\bcheck (?:them|him|her|\w+) in\b|\b(?:is|are) here\b|\b(?:has )?arrived\b|\bjust got here\b/.test(t)) return { action: 'check_in', room: room1, name: room1 ? '' : nameIn(t) };
+  if (/\b(move|moving|switch|transfer|change room|room change|upgrade|downgrade|into)\b/.test(t)) { const to = after(/\b(?:to|into) (?:room )?(#?[a-z]?\d{1,4}[a-z]?)\b/); const from = allRooms.find(r => r !== to) || ''; const toType = to ? '' : typeMatch(t.replace(/#?\b[a-z]?\d{1,4}[a-z]?\b/g, ' '), c); if (from || to) return { action: 'move', room: from, to, toType }; }   // "move 112 to an NKS": any free room of that type
+  const wd = /\b(?:till|until|to|through|thru) (monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/.exec(t);
+  if (/\b(extend|extra nights?|more nights?|another night|one more night|stay(?:ing)? (?:longer|another|\d+ more|one more|two more|till|until|through)|add (?:a |another |more )?(?:\d+ |one |two |three |four |five |six |seven )?(?:more )?nights?|add (?:a |another )?(?:week|day)|wants? (?:\w+ )?(?:more|another|extra) (?:nights?|days?|weeks?))\b/.test(t) || (wd && /\bstay/.test(t))) {
+    if (wd) return { action: 'extend', room: room1, until: wd[1] };
+    const n = days() || (/\banother night\b|\bone more night\b/.test(t) ? 1 : 0) || 1; return { action: 'extend', room: room1, nights: n }; }
   return null;
 }
 const STOP = new Set('the a an for of to in out on reservation guest guests room please check them him her mr mrs ms miss is are and with who that this cancel no show noshow named name called'.split(' '));
@@ -48,7 +61,7 @@ function payWord(t, c) {
   return /\bcard\b|\bcredit\b/.test(t) ? '?card' : '';
 }
 function chargeWord(t, c) {
-  const ch = (c.codes || []).filter(k => k.type === 'MISC' && !k.inactive), WORDS = { pet: /\bpets?\b|\bdog\b|\bcat\b/, damage: /\bdamage|broke|broken|missing\b/, smok: /\bsmok/, late: /\blate check ?out\b|\blate fee\b/, early: /\bearly check ?in\b/, laundry: /\blaundry\b/, key: /\bkey\b/, park: /\bpark/, roll: /\brollaway|roll away\b/, clean: /\bcleaning fee|deep clean\b/ };
+  const ch = (c.codes || []).filter(k => k.type === 'MISC' && !k.inactive), WORDS = { pet: /\bpets?\b|\bdog\b|\bcat\b/, damage: /\bdamage|broke|broken|missing\b/, smok: /\bsmok/, late: /\blate check ?out\b|\blate fee\b/, early: /\bearly check ?in\b/, laundry: /\blaundry\b/, key: /\bkey\b/, park: /\bpark/, roll: /\brollaway|roll away\b/, clean: /\bcleaning fee|deep clean\b/, misc: /\bmisc/, other: /\bother charge\b/ };
   for (const [w, re] of Object.entries(WORDS)) if (re.test(t)) { const k = ch.find(x => x.name.toLowerCase().includes(w)); if (k) return k.code; }
   for (const k of ch) if (t.includes(' ' + k.name.toLowerCase() + ' ') || t.includes(' ' + k.code.toLowerCase() + ' ')) return k.code;
   return '';
@@ -60,8 +73,8 @@ export function fromAi(p, c) {
   const rooms = new Set((c.rooms || []).map(r => String(r.no))), rm = v => (rooms.has(String(v || '').replace(/^#/, '').trim().toUpperCase()) ? String(v).replace(/^#/, '').trim().toUpperCase() : rooms.has(String(v || '').trim()) ? String(v).trim() : '');
   const cents = v => { const n = Math.round(Number(String(v == null ? '' : v).replace(/[$,]/g, '')) * 100); return Number.isFinite(n) && n > 0 && n < 10000000 ? n : 0; };
   const codeOk = (v, types) => { const k = (c.codes || []).find(x => (x.code.toLowerCase() === String(v || '').toLowerCase() || x.name.toLowerCase() === String(v || '').toLowerCase()) && types.includes(x.type)); return k ? k.code : ''; };
-  return { action: a, room: rm(p.room), to: rm(p.to), rooms: (Array.isArray(p.rooms) ? p.rooms : p.room ? [p.room] : []).map(rm).filter(Boolean).slice(0, 40), nights: Math.max(0, Math.min(60, Math.round(Number(p.nights)) || 0)), days: Math.max(0, Math.min(60, Math.round(Number(p.days)) || 0)),
-    amount: cents(p.amount), method: codeOk(p.method, ['CASH', 'CRED']), code: codeOk(p.code, ['MISC']), last4: /^\d{4}$/.test(String(p.last4 || '')) ? String(p.last4) : '', recurring: !!p.recurring,
+  return { action: a, room: rm(p.room), to: rm(p.to), toType: '', rooms: (Array.isArray(p.rooms) ? p.rooms : p.room ? [p.room] : []).map(rm).filter(Boolean).slice(0, 40), nights: Math.max(0, Math.min(60, Math.round(Number(p.nights)) || 0)), days: Math.max(0, Math.min(60, Math.round(Number(p.days)) || 0)),
+    until: ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'].includes(String(p.until || '').toLowerCase()) ? String(p.until).toLowerCase() : '', amount: cents(p.amount), method: codeOk(p.method, ['CASH', 'CRED']), code: codeOk(p.code, ['MISC']), last4: /^\d{4}$/.test(String(p.last4 || '')) ? String(p.last4) : '', recurring: !!p.recurring,
     cond: { clean: 'C', dirty: 'D', ready: 'R', C: 'C', D: 'D', R: 'R' }[String(p.cond || '')] || '', reason: clip(p.reason, 80), name: clip(p.name, 40) };
 }
 
@@ -113,13 +126,22 @@ export function card(core, c, me, x) {
       return out;
     }
     case 'extend': {
-      const f = findRes(core, c, x, 'inhouse'); if (f.error) return bad(f.error, f.pick ? { pick: f.pick } : {}); const r = f.r, n = x.nights || 1, dep = addDays(r.depart, n), prob = r.room ? core.roomProblem(c, r.room, r.depart, dep, r.id) : '';
+      const f = findRes(core, c, x, 'inhouse'); if (f.error) return bad(f.error, f.pick ? { pick: f.pick } : {}); const r = f.r;
+      let dep = addDays(r.depart, x.nights || 1);
+      if (x.until) { const W = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'], want = W.indexOf(x.until); let d = addDays(c.bdate, 1); for (let k = 0; k < 7 && new Date(d + 'T12:00:00Z').getUTCDay() !== want; k++) d = addDays(d, 1); dep = d; if (dep <= r.depart) return bad('The guest already stays until ' + r.depart + '. To shorten the stay, open the reservation and click Change Stay.'); }
+      const n = Math.round((Date.parse(dep) - Date.parse(r.depart)) / 864e5), prob = r.room ? core.roomProblem(c, r.room, r.depart, dep, r.id) : '';
       const out = C('Extend ' + who(r) + ' by ' + n + (n === 1 ? ' night' : ' nights'), ['Leaves now: ' + r.depart, 'Will leave: ' + dep], 'resSave', { id: r.id, depart: dep }, 'Extend the stay', { resId: r.id });
       if (prob) { out.card.warnings.push(prob + ' Move the guest or pick fewer nights.'); out.card.blocked = true; } return out;
     }
     case 'move': {
-      if (!x.to) return bad('Tell me the new room, for example "move 112 to 115".');
-      const f = findRes(core, c, x, 'inhouse'); if (f.error) return bad(f.error, f.pick ? { pick: f.pick } : {}); const r = f.r, to = c.rooms.find(z => String(z.no) === String(x.to));
+      const f = findRes(core, c, x, 'inhouse'); if (f.error) return bad(f.error, f.pick ? { pick: f.pick } : {}); const r = f.r;
+      if (!x.to && x.toType) {   // a free room of the asked type: ready rooms first, then clean, then dirty
+        const st = core.roomState(), fr = r.arrive > c.bdate ? r.arrive : c.bdate, rank = no => ({ R: 0, C: 1, D: 2 }[(st[no] || {}).cond || 'R']);
+        const cand = c.rooms.filter(z => z.type === x.toType && String(z.no) !== String(r.room) && !core.roomProblem(c, z.no, fr, r.depart, r.id)).sort((a, b) => rank(a.no) - rank(b.no) || String(a.no).localeCompare(String(b.no), undefined, { numeric: true }));
+        if (!cand.length) return bad('No ' + x.toType + ' room is free from ' + fr + ' to ' + r.depart + '.'); x.to = cand[0].no;
+      }
+      if (!x.to) return bad('Tell me the new room, for example "move 112 to 115" or "move 112 to an NKS".');
+      const to = c.rooms.find(z => String(z.no) === String(x.to));
       const from = r.arrive > c.bdate ? r.arrive : c.bdate, prob = core.roomProblem(c, to.no, from, r.depart, r.id), st = (core.roomState()[to.no] || {}).cond || 'R';
       const out = C('Move ' + who(r) + ' to room ' + to.no, ['From room ' + r.room + ' (' + r.type + ') to room ' + to.no + ' (' + to.type + ')', 'Room ' + to.no + ' is ' + ({ R: 'Ready', C: 'Clean', D: 'Dirty' }[st])], 'resSave', { id: r.id, room: to.no, ...(to.type !== r.type ? { type: to.type } : {}) }, 'Move the guest', { resId: r.id });
       if (prob) { out.card.warnings.push(prob); out.card.blocked = true; } if (to.type !== r.type) out.card.warnings.push('Room ' + to.no + ' is a different room type (' + to.type + '). Check the rate after the move.'); if (st === 'D') out.card.warnings.push('Room ' + to.no + ' is dirty.');

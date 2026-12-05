@@ -110,12 +110,10 @@ const WORDNUM = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 
 const numOf = s => { s = String(s || '').toLowerCase(); return /^\d+$/.test(s) ? +s : WORDNUM[s] || 0; };
 const norm = s => ' ' + String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim() + ' ';
 // What the sentence says, by plain rules (no AI). Used when the AI's answer is missing or does not fit the hotel's room types.
-// Room types that have at least one room (owner, Dec 4: One life has an empty old type "K · King" with the same name as "NK · King", so "check them in
-// for the NK" ended on "No King room is free"). Types with no rooms are never offered, matched or sent to the AI. If no type has rooms, all are used.
-export function liveTypes(c) { const has = new Set((c.rooms || []).map(r => r.type)), l = (c.types || []).filter(t => has.has(t.code)); return l.length ? l : (c.types || []); }
+export { liveTypes, typePhrases, typeMatch } from './hotel-types.js';
+import { liveTypes, typeMatch } from './hotel-types.js';
 export function localIntent(text, c) {
-  const t = norm(text), out = { type: '', nights: 0, adults: 0, children: 0 };
-  let best = 0; for (const ty of liveTypes(c)) for (const w of [ty.name, ty.code]) { const k = norm(w); if (k.trim().length >= 2 && t.includes(k) && k.length > best) { best = k.length; out.type = ty.code; } }
+  const t = norm(text), out = { type: typeMatch(text, c), nights: 0, adults: 0, children: 0 };
   const NUM = '(\\d+|a|an|one|two|three|four|five|six|seven|eight|nine|ten)';
   let m = new RegExp(NUM + ' (?:night|nights|nt|nts)\\b').exec(t); if (m) out.nights = numOf(m[1]);
   else if ((m = new RegExp(NUM + ' (?:week|weeks|wk|wks)\\b').exec(t))) out.nights = numOf(m[1]) * 7;
@@ -125,7 +123,7 @@ export function localIntent(text, c) {
   return out;
 }
 const intOr = (v, lo, hi) => { const n = Math.round(Number(v)); return Number.isFinite(n) && n >= lo && n <= hi ? n : 0; };
-const typeOf = (c, s) => { s = String(s == null ? '' : s).trim().toLowerCase(); if (!s) return ''; const L = liveTypes(c); return (L.find(t => t.code.toLowerCase() === s) || L.find(t => t.name.toLowerCase() === s) || {}).code || ''; };
+const typeOf = (c, s) => { s = String(s == null ? '' : s).trim().toLowerCase(); if (!s) return ''; const L = liveTypes(c); return (L.find(t => t.code.toLowerCase() === s) || L.find(t => t.name.toLowerCase() === s) || {}).code || typeMatch(s, c); };
 // The AI's answer, checked strictly: only a room type this hotel has, whole numbers in sensible limits. Anything else is ignored (and the card asks).
 export function checkIntent(raw, c, text) {
   raw = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}; const loc = localIntent(text, c), assumed = [];
