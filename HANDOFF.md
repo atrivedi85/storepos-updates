@@ -94,6 +94,8 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 
 ## Log (newest first)
 
+- **2026-12-05 · Claude (cloud) · Hotel Desk: Staff Chat sits beside the screens on a computer (owner asked).** Width 1100+ : `body.chdock` gives the chat its 440px (`#app` and `#modal .mback` shrink) so staff work and chat together; it stays open across pages and after a reload (localStorage chDockOpen), closes only with its X (Escape belongs to the screen). Chat button removed from the top bar (the green round button is on every page, above windows; the phone header keeps its button). Cache tag 20261205k.
+
 - **2026-12-05 · Claude (cloud) · Hotel Desk: the round bottom-right button is now "Staff Chat"** (owner asked), green, with the unread count. `chat.js` chFabSync, `chat.css`. The Ask Hotel Desk round button (#asFab) is hidden by CSS but still in the page; Ask stays on the Home button and Run menu. Cache tag 20261205j.
 
 - **2026-12-05 · Claude (cloud) · Hotel Desk: Staff Chat suggestions for the front desk.** `hotel-chat.js` hintFor: plain rules, no AI call, nothing leaves the hotel. A message naming a room + smoking / a pet (guest in house) shows "Suggestion: charge the smoking / pet fee" under it for desk, night, manager, owner (not housekeeping); a room + leak / broken / not working shows "Open a work order". Tapping opens Ask Hotel Desk with the order filled in (amount from Setup > Policies smokingFee / petFee; if none, the desk types it); the usual card asks before anything posts. A hotel without a "Smoking" charge code posts it as Damages with the comment "Smoking fee" (hotel-act.js). Tests in chat.test.mjs. Cache tag 20261205i. Ideas not built: late check-out, lost and found, noise complaints, a daily AI summary of the chat.

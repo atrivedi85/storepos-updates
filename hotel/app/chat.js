@@ -22,6 +22,10 @@ const CH_IC = {
   undo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h10a5.5 5.5 0 0 1 0 11H8"/><path d="M8 5L4 9l4 4"/></svg>',
   lock: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>'
 };
+// On a computer the chat sits beside Hotel Desk (the screens get narrower) so staff can keep working while it is open; on a phone it covers the screen.
+const chDocked = () => window.innerWidth >= 1100;
+const chDockSync = () => document.body.classList.toggle('chdock', CH.open && chDocked());
+window.addEventListener('resize', chDockSync);
 const chCounts = () => (S && S.chat) || { unread: 0, todo: 0 };
 const chBadge = n => n > 99 ? '99+' : String(n);
 const chLs = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { /* private mode */ } return null; };
@@ -142,7 +146,7 @@ function chMerge(list) {
 }
 async function chOpen() {
   if (CH.open) return; CH.open = true; CH.loading = true; CH.msgs = []; CH.todos = []; CH.reply = null; CH.todo = false; CH.pend = null; CH.todoOpen = false; CH.firstUnread = 0;
-  document.body.insertAdjacentHTML('beforeend', chHtml()); document.body.classList.add('chopen'); requestAnimationFrame(() => { const w = $('#chwin'); if (w) w.classList.add('in'); });
+  document.body.insertAdjacentHTML('beforeend', chHtml()); document.body.classList.add('chopen'); chDockSync(); chLs('chDockOpen', '1'); requestAnimationFrame(() => { const w = $('#chwin'); if (w) w.classList.add('in'); });
   try {
     const d = await api('/op', { op: 'chatList', a: {} });
     CH.loading = false; CH.msgs = d.msgs; CH.todos = d.todos || []; CH.reads = d.reads; CH.since = d.now; CH.more = d.more; CH.myLast = d.myLast; CH.keepDays = d.keepDays || 60; CH.reacts = d.reacts || CH.reacts;
@@ -153,7 +157,7 @@ async function chOpen() {
   } catch (e) { chClose(); throw e; }
   clearInterval(CH.timer); CH.timer = setInterval(chPoll, 4000);
 }
-function chClose() { CH.open = false; clearInterval(CH.timer); CH.timer = 0; if (typeof micStop === 'function') micStop(); const w = $('#chwin'); if (w) w.remove(); document.body.classList.remove('chopen'); chPaintBtn(); }
+function chClose(keep) { if (!keep) chLs('chDockOpen', '0'); CH.open = false; document.body.classList.remove('chdock'); clearInterval(CH.timer); CH.timer = 0; if (typeof micStop === 'function') micStop(); const w = $('#chwin'); if (w) w.remove(); document.body.classList.remove('chopen'); chPaintBtn(); }
 function chScroll() {
   const j = $('#chJump'); if (!j) return; const near = chNearBottom(); j.hidden = near; if (near) { const n = $('#chJumpN'); if (n) n.hidden = true; CH.newBelow = 0; chSeen(); }
 }
@@ -177,6 +181,7 @@ async function chPoll() {
 async function chWatch() {
   if (!S || !S.me || CH.open || typeof M !== 'undefined' && M) return;
   if (CH.pushFor !== S.me.name + '|' + S.config.name) { CH.pushFor = S.me.name + '|' + S.config.name; CH.pushOn = false; chPushOn().catch(() => {}); }   // once per login and hotel: this browser's notifications belong to who is signed in now
+  if (!CH.restored) { CH.restored = true; if (chLs('chDockOpen') === '1' && chDocked() && !(typeof phApp === 'function' && phApp())) return run(chOpen); }   // it was open before the page reloaded: open again
   if (location.hash === '#chat') { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* stays */ } return run(chOpen); }   // opened from a notification
   try {
     const d = await api('/op', { op: 'chatCount', a: {} }), c = d.counts, was = CH.lastCount; CH.lastCount = c.unread; S.chat = c; chPaintBtn();
@@ -279,7 +284,7 @@ async function chOlder() {
 }
 function chRoom(no) {
   const g = S.res.find(r => r.status === 'inhouse' && String(r.room).toLowerCase() === String(no).toLowerCase());
-  if (!g) return toast('Nobody is checked in to room ' + no + ' right now.'); chClose(); if (typeof openRes === 'function') run(() => openRes(g.id));
+  if (!g) return toast('Nobody is checked in to room ' + no + ' right now.'); if (!chDocked()) chClose(); else if (document.activeElement) document.activeElement.blur(); if (typeof openRes === 'function') run(() => openRes(g.id));
 }
 
 document.addEventListener('click', e => {
@@ -300,7 +305,7 @@ document.addEventListener('click', e => {
   if (a === 'bottom') { chToBottom(true); return; }
   if (a === 'todos') { CH.todoOpen = !CH.todoOpen; $('#chTodoBar').innerHTML = chTodoBar(); return; }
   if (a === 'jump') { CH.todoOpen = false; $('#chTodoBar').innerHTML = chTodoBar(); return chJumpTo(id); }
-  if (a === 'hint') { const m = CH.msgs.find(x => x.id === id), h = m && m.hint; if (!h) return; chClose();
+  if (a === 'hint') { const m = CH.msgs.find(x => x.id === id), h = m && m.hint; if (!h) return; if (!chDocked()) chClose();
     if (h.wo) { view.name = 'wo'; render(); return toast('Work Orders: tap "+ New" to open one for room ' + h.room + '.'); }
     if (typeof asOpen === 'function' && typeof asOn === 'function' && asOn()) { asOpen(); if (/\$\d/.test(h.ask)) return run(() => asSend(h.ask)); setTimeout(() => { const q = $('#asQ'); if (q) { q.value = h.ask + ' $'; q.focus(); } toast('Type the amount, then press Ask.'); }, 80); return; }   // no fee amount in Setup > Policies: the desk types it
     return toast('Open the guest in room ' + h.room + ' and post the charge.'); }
@@ -326,7 +331,8 @@ document.addEventListener('change', e => { if (e.target.id === 'chFile') { const
 document.addEventListener('input', e => { if (e.target.id === 'chIn') chGrow(); if (e.target.id === 'chCap') { e.target.style.height = 'auto'; e.target.style.height = Math.min(110, e.target.scrollHeight) + 'px'; } });
 document.addEventListener('keydown', e => {
   if (!CH.open) return;
-  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); const o = $('#chOver'); if (o && o.innerHTML) { o.innerHTML = ''; CH.pend = null; return; } if (CH.reply) { CH.reply = null; return chPaintFoot(); } return chClose(); }
+  if (e.key === 'Escape') { const w = $('#chwin'), o0 = $('#chOver'); if (chDocked() && !(o0 && o0.innerHTML) && !(w && w.contains(document.activeElement))) return;   // beside Hotel Desk: Escape belongs to the screen being worked on
+    e.preventDefault(); e.stopPropagation(); const o = $('#chOver'); if (o && o.innerHTML) { o.innerHTML = ''; CH.pend = null; return; } if (CH.reply) { CH.reply = null; return chPaintFoot(); } if (chDocked()) { if (document.activeElement) document.activeElement.blur(); return; } return chClose(); }   // beside Hotel Desk it only closes with its X
   if (e.key === 'Enter' && !e.shiftKey && !matchMedia('(pointer:coarse)').matches) { if (e.target.id === 'chIn') { e.preventDefault(); run(chSend); } else if (e.target.id === 'chCap') { e.preventDefault(); run(chSendPic); } }
   if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('chbub')) { e.preventDefault(); chMenu(+e.target.dataset.id); }
 }, true);

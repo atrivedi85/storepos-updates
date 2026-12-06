@@ -214,3 +214,11 @@
 .chfab svg{width:24px;height:24px}
 .chfab .chbadge{position:absolute;top:-6px;right:-4px;background:#ef4444;color:#fff;font-style:normal;font-size:12.5px;padding:4px 7px;min-width:24px;box-shadow:0 0 0 2px #fff}
 @media (max-width:700px){.chfab span{display:none}.chfab{padding:0;width:56px;justify-content:center;right:14px;bottom:14px}}
+
+/* beside Hotel Desk on a computer: the screens (and their windows) give the chat its 440px instead of being covered */
+body.chdock #app{margin-right:440px}
+body.chdock #modal .mback{right:440px}
+body.chdock #toast{left:calc(50% - 220px)}
+body.chdock .chwin{box-shadow:-1px 0 0 rgba(15,26,46,.12),-8px 0 24px rgba(4,10,22,.12)}
+body.chdock .asfab:not(.chfab){right:460px}
+.chfab{z-index:70}

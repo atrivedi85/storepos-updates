@@ -1083,12 +1083,13 @@ await step('housekeeping "say it" box: "<room> dirty" asks first, Yes marks it; 
   await p.click('[data-act=closeModal]'); await p.evaluate(id => op('checkOut', { id, force: true }).then(refresh), r.id);
   await p.evaluate(() => { view.name = 'setup'; view.setup = 'wifi'; render(); }); await p.waitForSelector('#uf_key'); await p.waitForSelector('input[value*="/hotel/wifi/"]'); await go(p, '[data-nav=home]'); });
 await step('Staff Chat: opens from the top bar, a message is sent with Enter and shows as mine, it can be pinned as a to-do and marked done, Escape closes it', async () => {
-  await go(p, '[data-nav=home]'); await p.waitForSelector('.chbtn'); await p.click('.chbtn'); await p.waitForSelector('.chwin.ready');
+  await go(p, '[data-nav=home]'); await p.waitForSelector('#chFab'); await p.click('#chFab'); await p.waitForSelector('.chwin.ready'); if (!await p.evaluate(() => document.body.classList.contains('chdock') && document.querySelector('#app').getBoundingClientRect().right <= innerWidth - 439)) throw new Error('the chat should sit beside Hotel Desk, not over it'); if (await p.locator('header .chbtn').count()) throw new Error('the chat button should not be in the top bar');
   await p.fill('#chIn', 'UI test: towels for 102'); await p.keyboard.press('Enter'); await p.waitForSelector('.chrow.me .chtxt:has-text("towels for")');
   if (await p.inputValue('#chIn')) throw new Error('the box was not cleared after sending');
   await p.click('.chrow.me .chmeta'); await p.waitForSelector('.chsheet'); await p.click('.chsheet [data-ch=todo]'); await p.waitForSelector('.chpinbar'); await p.waitForSelector('.chrow.me.istodo');
   await p.click('.chrow.me .chdone'); await p.waitForFunction(() => !document.querySelector('.chpinbar') && /Done by/.test(document.querySelector('.chrow.me .chtodo').textContent));
-  await p.keyboard.press('Escape'); await p.waitForFunction(() => !document.querySelector('.chwin')); });
+  await go(p, '[data-nav=inhouse]'); await p.waitForSelector('main h1'); if (!await p.locator('.chwin').count()) throw new Error('the chat should stay open when the page changes');
+  await p.click('.chhead .chhb.x'); await p.waitForFunction(() => !document.querySelector('.chwin') && !document.body.classList.contains('chdock')); });
 await step('after a release the open screen moves to the new version by itself: at once when nothing is open, after the window is closed when one is', async () => {
   await p.setViewportSize({ width: 1400, height: 900 }); await go(p, '[data-nav=home]');
   await p.route(u => u.searchParams.has('_vc'), async r => { const res = await r.fetch(); const t = (await res.text()).replace(/\?v=[\w.-]+/g, '?v=TESTNEW'); await r.fulfill({ response: res, body: t }); });
