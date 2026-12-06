@@ -9,6 +9,7 @@ import { appLock, isAndroid, shareBytes } from './native';
 import { getBytes, fmtSize, fmtWhen, listRecents, putRecent, recordRecent, removeRecent, type RecentEntry } from './recents';
 import { openScanner, scannerBack, scannerOpen } from './scan';
 import { appendPdfs } from './pdfops';
+import { unlockForAppend } from './protect';
 import { PDFDocument } from 'pdf-lib';
 
 const NARROW = '(max-width: 820px)';
@@ -43,6 +44,7 @@ const TOOLS: typeof TILES = [
   { id: 'erase', label: 'Erase', icon: 'eraser', color: '#8a8fa8' },
   { id: 'send', label: 'Send for signature', icon: 'share', color: '#2fa36b' },
   { id: 'cloud', label: 'Cloud files', icon: 'cloud', color: '#3b82f6' },
+  { id: 'password', label: 'Password', icon: 'lock', color: '#6b7280' },
 ];
 
 export class Mobile {
@@ -176,7 +178,9 @@ export class Mobile {
     if (!paths.length) return;
     if (paths.length < 2) { toast('Choose two or more PDFs to merge', true); return; }
     try {
-      const files = await Promise.all(paths.map((p) => this.app.api.readFile(p)));
+      const files: Uint8Array[] = [];
+      for (const p of paths) { const f = await unlockForAppend(await this.app.api.readFile(p), baseName(p)); if (f) files.push(f); }   // protected files ask for their password
+      if (files.length < 2) { toast('Two or more PDFs are needed to merge', true); return; }
       const doc = await PDFDocument.create();
       await appendPdfs(doc, files);
       const d = new Date(), pad = (n: number) => String(n).padStart(2, '0');
@@ -199,6 +203,7 @@ export class Mobile {
       case 'highlight': case 'draw': case 'textbox': case 'date': case 'erase': return void this.pickAnd(() => app.editor.setTool(id as any));
       case 'image': return void this.pickAnd(() => app.insertImage());
       case 'send': return void this.pickAnd(() => app.sendForSignature());
+      case 'password': return void this.pickAnd(() => app.passwordScreen());
       case 'organize': return void this.pickAnd(() => {
         if (this.mq.matches) document.body.classList.add('side-open'); else app.pagesMenu($('[data-action=pagesMenu]'));
       });

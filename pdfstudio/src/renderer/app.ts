@@ -20,6 +20,7 @@ import { appBridge, fromBase64, shareBytes } from './native';
 import { scanAiMenu } from './scan-ai';
 import { openScanner } from './scan';
 import { editEmbeddedImage, readScanText } from './pdf-editing';
+import { PasswordCancelled, commitSaved, finalizeForSave, passwordDialog, protStatus, unlockForAppend } from './protect';
 import type { Api } from '../main/preload';
 
 declare global { interface Window { api: Api; app: App } }
@@ -80,6 +81,7 @@ export class App implements PageHooks {
         await this.addTab(tab);
         void this.mobile?.record(tab, bytes, p.startsWith('cloud://') ? 'cloud' : 'device');
       } catch (e: any) {
+        if (e instanceof PasswordCancelled) continue;   // the person closed the password box
         toast(`Could not open ${baseName(p)}: ${e?.message || e}`, true);
       }
     }
@@ -91,7 +93,7 @@ export class App implements PageHooks {
       const tab = await DocTab.create(bytes, path, name);
       await this.addTab(tab);
       void this.mobile?.record(tab, bytes, source);
-    } catch (e: any) { toast(`Could not open ${name}: ${e?.message || e}`, true); }
+    } catch (e: any) { if (!(e instanceof PasswordCancelled)) toast(`Could not open ${name}: ${e?.message || e}`, true); }
   }
 
   async newBlank() {
@@ -244,6 +246,7 @@ export class App implements PageHooks {
     const t = this.active;
     $('#pageTotal').textContent = `/ ${t ? t.pages.length : 0}`;
     ($('#pageInput') as HTMLInputElement).value = t ? String(t.currentPage + 1) : '1';
+    $('#stProt').textContent = protStatus(t);
     $('#stDoc').textContent = t ? (t.path?.startsWith('cloud://') ? `Cloud: ${t.name}` : (t.path || t.name)) : 'No document';
     this.updateZoomUi();
     const title = t ? `${t.name}${t.dirty ? ' •' : ''} — PdfStudio` : 'PdfStudio';
@@ -268,7 +271,7 @@ export class App implements PageHooks {
     document.querySelectorAll<HTMLButtonElement>('.tb.tool').forEach((b) => b.classList.toggle('active', !!t && b.dataset.tool === this.editor.tool));
     document.querySelectorAll<HTMLButtonElement>('#toolbar .tb').forEach((b) => {
       const a = b.dataset.action;
-      if (b.classList.contains('tool') || (a && ['image', 'pasteImage', 'embeddedImage', 'ocr', 'scanAi', 'save', 'saveAs', 'share', 'print', 'rotateMenu', 'shrink', 'pagesMenu', 'zoomIn', 'zoomOut', 'search'].includes(a))) b.disabled = !t;
+      if (b.classList.contains('tool') || (a && ['image', 'pasteImage', 'embeddedImage', 'ocr', 'scanAi', 'save', 'saveAs', 'share', 'print', 'rotateMenu', 'shrink', 'password', 'pagesMenu', 'zoomIn', 'zoomOut', 'search'].includes(a))) b.disabled = !t;
     });
     ($('[data-action=undo]') as HTMLButtonElement).disabled = !t || !t.past.length;
     ($('[data-action=redo]') as HTMLButtonElement).disabled = !t || !t.future.length;
@@ -354,8 +357,12 @@ export class App implements PageHooks {
     }
     try {
       this.editor.select(null);
-      const { bytes, warnings } = await buildPdf(tab);
+      const built = await buildPdf(tab);
+      const bytes = await finalizeForSave(tab, built.bytes);   // password: keep / set / remove (see protect.ts)
+      if (!bytes) return false;
+      const warnings = built.warnings;
       await api.writeFile(path, bytes);
+      commitSaved(tab);
       tab.path = path; tab.name = baseName(path); tab.dirty = false;
       this.renderTabs(); this.updateUi();
       void this.mobile?.record(tab, bytes);
@@ -379,10 +386,18 @@ export class App implements PageHooks {
     const t = this.active; if (!t) return;
     try {
       this.editor.select(null);
-      const { bytes } = await buildPdf(t);
+      const built = await buildPdf(t);
+      const bytes = await finalizeForSave(t, built.bytes);
+      if (!bytes) return;
       const r = await shareBytes(t.name, bytes);
+      commitSaved(t); this.updateUi();
       if (r === 'downloaded') toast(`Saved ${t.name} to your downloads`);
     } catch (e: any) { toast(`Could not share: ${e?.message || e}`, true); }
+  }
+  /** "Password..." : set, change or remove the password; it is applied when the file is saved */
+  async passwordScreen() {
+    const t = this.active; if (!t) return;
+    if (await passwordDialog(t)) { this.renderTabs(); this.updateUi(); toast(t.prot.next?.action === 'remove' ? 'The password will be taken off when you save' : 'The password will be put on when you save'); }
   }
   async sendForSignature() { await startSend(this); }
   /** Scan / Photos to PDF on the desktop layout. */
@@ -399,8 +414,12 @@ export class App implements PageHooks {
   async saveToCloud(tab: DocTab) {
     try {
       this.editor.select(null);
-      const { bytes, warnings } = await buildPdf(tab);
+      const built = await buildPdf(tab);
+      const bytes = await finalizeForSave(tab, built.bytes);
+      if (!bytes) return;
+      const warnings = built.warnings;
       const path = await api.cloudCreate(tab.name, bytes);
+      commitSaved(tab);
       tab.path = path; tab.name = baseName(path); tab.dirty = false;
       this.renderTabs(); this.updateUi();
       void this.mobile?.record(tab, bytes, 'cloud');
@@ -531,7 +550,7 @@ export class App implements PageHooks {
       const path = await api.saveDialog(t.name.replace(/\.pdf$/i, '') + '_extract.pdf');
       if (!path) return;
       await api.writeFile(path, await extractPages(t, pages));
-      toast(`Extracted ${pages.length} page${pages.length > 1 ? 's' : ''} to ${baseName(path)}`);
+      toast(`Extracted ${pages.length} page${pages.length > 1 ? 's' : ''} to ${baseName(path)}` + (t.prot.had !== 'none' || t.prot.next ? ' (the new file has no password)' : ''));
     });
   }
   merge() {
@@ -539,11 +558,13 @@ export class App implements PageHooks {
       const t = this.active!;
       const paths = await api.openDialog(true);
       if (!paths.length) return;
-      const files = await Promise.all(paths.map((p) => api.readFile(p)));
+      const files: Uint8Array[] = [];
+      for (const p of paths) { const f = await unlockForAppend(await api.readFile(p), baseName(p)); if (f) files.push(f); }   // protected files ask for their password
+      if (!files.length) return;
       await applyDocChange(t, (d) => appendPdfs(d, files));
       t.currentPage = Math.max(0, t.pages.length - 1);
       await this.rebuildView(t);
-      toast(`Merged ${paths.length} file${paths.length > 1 ? 's' : ''} (appended at the end)`);
+      toast(`Merged ${files.length} file${files.length > 1 ? 's' : ''} (appended at the end)`);
     });
   }
   split() {
@@ -786,6 +807,7 @@ function bind() {
     print: () => app.printDoc(),
     rotateMenu: (b) => app.rotateMenu(b),
     shrink: () => app.shrinkDoc(),
+    password: () => app.passwordScreen(),   // password protection (see protect.ts)
   };
   document.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
