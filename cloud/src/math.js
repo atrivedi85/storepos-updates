@@ -20,7 +20,7 @@ const cleanName = s => String(s || '').replace(/[^A-Za-z0-9 .'\-]/g, '').replace
 export async function mathUser(L, req, p, me, H) {
   if (!p.startsWith('/api/math/')) return null;
   const j = H.json;
-  if (me.posOnly) return j(403, { error: 'This login can\'t use the math game. Ask the owner to turn on Ledger Desk for it.' });
+  if (!H.appOn(me, 'math')) return j(403, { error: 'Kids Math is turned off for this login. Ask the owner to turn it on.' });
 
   if (p === '/api/math/scores' && req.method === 'GET') {
     const rows = L.rows('SELECT id, at, name, nkey, grade, topic, points, correct, user FROM math_scores ORDER BY id DESC LIMIT 3000');

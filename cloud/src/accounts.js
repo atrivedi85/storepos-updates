@@ -1,0 +1,165 @@
+// One Trivedi account (Dec 2026): sign up with an email, the owner approves, per-app switches, password reset by email.
+import { Buffer } from 'node:buffer';
+// Runs inside the Ledger Durable Object (ledger.js), next to the existing logins.
+//
+// - Sign-up: anyone can make an account with their email as the user name. They confirm the email (link), then the
+//   owner approves or denies it in Ledger Desk > Logins. Until approved the login can't sign in.
+// - Apps: each login has switches (u.apps) for Ledger Desk, Store POS back office, PdfStudio, Kids Math (and Hotel Desk later).
+//   Logins made before the switches existed keep what they had (posOnly = no Ledger Desk / Kids Math).
+// - Reset by email: a one-time link (30 minutes). Owner's choice (Dec 5): the website keeps a copy of each person's books key
+//   (u.escrow, locked with a key only this server has), so after an email reset the books open with the new password.
+//   People whose copy isn't stored yet (they haven't signed in since) are asked for their recovery code, as before.
+
+export const APPS = ['books', 'pos', 'pdf', 'math', 'hotel'];
+const LEGACY = u => ({ books: !u.posOnly, pos: true, pdf: true, math: !u.posOnly, hotel: false });
+export function appsOf(u) { const d = LEGACY(u), a = u.apps || {}; const o = {}; for (const k of APPS) o[k] = u.admin ? true : (k in a ? !!a[k] : d[k]); return o; }
+export const appOn = (u, app) => !!appsOf(u)[app];
+const cleanApps = (x, base) => { const o = { ...base }; for (const k of APPS) if (x && typeof x[k] === 'boolean') o[k] = x[k]; return o; };
+export const DEFAULT_APPS = { books: false, pos: false, pdf: true, math: false, hotel: false };   // owner's choice for approved sign-ups: PdfStudio only
+const SITE = 'https://trivedipos.com';
+const TOKEN_MIN = { verify: 24 * 60, reset: 30 };
+
+export function acctInit(sql) {
+  sql.exec('CREATE TABLE IF NOT EXISTS acct_tokens(h TEXT PRIMARY KEY, user TEXT NOT NULL, kind TEXT NOT NULL, exp INTEGER NOT NULL)');
+}
+
+/* --- the books-key copy (escrow) --- */
+function escrowKey(L, H) {
+  const c = L.cfg(); if (c.escrowKey && /^[a-f0-9]{64}$/.test(c.escrowKey)) return Buffer.from(c.escrowKey, 'hex');
+  c.escrowKey = H.rnd(32).toString('hex'); L.setCfg(c); return Buffer.from(c.escrowKey, 'hex');
+}
+function escrowSeal(L, H, dekB64) {
+  const raw = Buffer.from(String(dekB64 || ''), 'base64'); if (raw.length !== 32) return null;
+  const iv = H.rnd(12), ci = H.crypto.createCipheriv('aes-256-gcm', escrowKey(L, H), iv);
+  const ct = Buffer.concat([ci.update(raw), ci.final(), ci.getAuthTag()]);
+  return { iv: iv.toString('base64'), ct: ct.toString('base64') };
+}
+function escrowOpen(L, H, box) {
+  try {
+    const all = Buffer.from(box.ct, 'base64'), de = H.crypto.createDecipheriv('aes-256-gcm', escrowKey(L, H), Buffer.from(box.iv, 'base64'));
+    de.setAuthTag(all.subarray(all.length - 16)); return Buffer.concat([de.update(all.subarray(0, all.length - 16)), de.final()]).toString('base64');
+  } catch (e) { return null; }
+}
+
+/* --- one-time links --- */
+function newToken(L, H, user, kind) {
+  L.sql.exec('DELETE FROM acct_tokens WHERE exp < ? OR (user=? AND kind=?)', H.now(), user, kind);
+  const t = H.rnd(32).toString('hex'); L.sql.exec('INSERT INTO acct_tokens(h,user,kind,exp) VALUES(?,?,?,?)', H.sha(t), user, kind, H.now() + TOKEN_MIN[kind] * 60e3); return t;
+}
+function readToken(L, H, t, kind) {
+  if (typeof t !== 'string' || !/^[a-f0-9]{64}$/.test(t)) return null;
+  const r = L.one('SELECT user, kind, exp FROM acct_tokens WHERE h=?', H.sha(t));
+  return r && r.kind === kind && r.exp > H.now() ? r : null;
+}
+const useToken = (L, H, t) => L.sql.exec('DELETE FROM acct_tokens WHERE h=?', H.sha(t));
+
+async function mail(L, H, to, subject, text) {
+  const C = L.cfg(); if (!C.mail || !C.mail.user || !H.validEmail(to)) return false;
+  try { await H.sendMail(C.mail, { to, fromName: 'Trivedi POS', subject, text }); return true; } catch (e) { L.log('email to', to, 'failed:', e && e.message); return false; }
+}
+function limit(L, key, max, ms, H) {
+  L.acctHits = L.acctHits || {}; const t = H.now(), a = L.acctHits[key] = (L.acctHits[key] || []).filter(x => x > t - ms);
+  if (a.length >= max) return true; a.push(t); return false;
+}
+
+/* --- no sign-in needed: sign up, confirm email, forgot / reset password --- */
+export async function acctPublic(L, req, p, H, ip) {
+  if (req.method !== 'POST' || !/^\/api\/(signup|signup\/verify|forgot|reset|reset\/check)$/.test(p)) return null;
+  const j = H.json, b = await H.jbody(20000);
+
+  if (p === '/api/signup') {
+    const email = String(b.email || '').trim().toLowerCase(), username = email;
+    if (!H.validEmail(email) || email.length > 100) return j(400, { error: 'Type your full email address.' });
+    if (limit(L, 'su:' + ip, 5, 36e5, H) || limit(L, 'su:all', 60, 864e5, H)) return j(429, { error: 'Too many sign-ups right now. Try again later.' });
+    const name = H.clip(b.name, 80).trim(); if (name.length < 2) return j(400, { error: 'Type your name.' });
+    const old = L.findUser(username);
+    if ((old && !(old.pending && !old.emailVerified)) || L.emailTaken(email, username)) return j(409, { error: 'There is already an account with this email. Sign in, or use "Forgot your password?".' });
+    const bad = H.pwProblem(b.auth); if (bad) return j(400, { error: bad });
+    if (!H.validVault(b.vault) || H.pwProblem(b.recAuth)) return j(400, { error: 'Bad key data. Reload the page and try again.' });
+    const u = { username, email, name, admin: false, created: new Date().toISOString(), pending: true, emailVerified: false, signup: true, apps: { ...DEFAULT_APPS }, vault: { pw: H.cleanWrap(b.vault.pw), rec: H.cleanWrap(b.vault.rec) } };
+    const esc = escrowSeal(L, H, b.dek); if (esc) u.escrow = esc;
+    L.setPw(u, b.auth); L.setRec(u, b.recAuth); L.saveUser(u);
+    const t = newToken(L, H, username, 'verify');
+    const sent = await mail(L, H, email, 'Confirm your email for Trivedi POS', 'Hello ' + name + ',\n\nThanks for signing up for a Trivedi POS account. Open this link to confirm your email address (it works for 24 hours):\n\n' + SITE + '/books/login?verify=' + t + '\n\nAfter that, the owner will approve your account and you\'ll get another email.\n\nIf you didn\'t sign up, you can ignore this email.\n');
+    L.log('sign-up:', username, sent ? '(confirm email sent)' : '(confirm email NOT sent)');
+    return j(200, { ok: true, sent });
+  }
+
+  if (p === '/api/signup/verify') {
+    const t = readToken(L, H, b.token, 'verify'), u = t && L.findUser(t.user);
+    if (!u) return j(410, { error: 'This link has expired or was already used.' });
+    useToken(L, H, b.token);
+    if (!u.emailVerified) {
+      u.emailVerified = true; L.saveUser(u); L.log('sign-up email confirmed:', u.username);
+      for (const o of L.users().filter(x => x.admin && x.email && !x.disabled))
+        await mail(L, H, o.email, 'New sign-up waiting: ' + u.name, u.name + ' (' + u.email + ') signed up for a Trivedi POS account and confirmed their email.\n\nApprove or deny it in Ledger Desk > Logins:\n' + SITE + '/books/\n');
+    }
+    return j(200, { ok: true, pending: !!u.pending, name: u.name });
+  }
+
+  if (p === '/api/forgot') {
+    const id = String(b.email || '').trim().toLowerCase();
+    if (!L.cfg().mail || !L.cfg().mail.user) return j(200, { ok: true, mailOff: true });
+    if (limit(L, 'fg:' + ip, 10, 36e5, H)) return j(429, { error: 'Too many tries. Wait an hour and try again.' });
+    let u = id.includes('@') ? (L.usersWithEmail(id)[0] || L.findUser(id)) : L.findUser(id);
+    if (u && !u.disabled && !u.pending && u.email && !limit(L, 'fg:' + u.username, 3, 36e5, H)) {
+      const t = newToken(L, H, u.username, 'reset');
+      await mail(L, H, u.email, 'Reset your Trivedi POS password', 'Hello ' + (u.name || '') + ',\n\nSomeone asked to reset the password for your Trivedi POS account (' + u.email + ').\nOpen this link to choose a new password. It works for 30 minutes, one time:\n\n' + SITE + '/books/login?reset=' + t + '\n\nIf you didn\'t ask for this, ignore this email: your password stays the same.\n');
+      L.log('password reset link sent:', u.username);
+    }
+    return j(200, { ok: true });   // the same answer either way, so nobody can test which emails have an account
+  }
+
+  if (p === '/api/reset/check' || p === '/api/reset') {
+    if (limit(L, 'rs:' + ip, 30, 36e5, H)) return j(429, { error: 'Too many tries. Wait a while and try again.' });
+    const t = readToken(L, H, b.token, 'reset'), u = t && L.findUser(t.user);
+    if (!u || u.disabled || u.pending) return j(410, { error: 'This link has expired or was already used. Ask for a new one with "Forgot your password?".' });
+    if (p === '/api/reset/check') return j(200, { username: u.username, name: u.name || u.username, dek: u.escrow ? escrowOpen(L, H, u.escrow) : null });
+    const bad = H.pwProblem(b.auth); if (bad) return j(400, { error: bad });
+    if (b.vaultPw !== undefined && !H.validWrap(b.vaultPw)) return j(400, { error: 'Bad key data. Reload the page and try again.' });
+    useToken(L, H, b.token);
+    L.setPw(u, b.auth); delete u.mustChange;
+    if (b.vaultPw) { u.vault = { pw: H.cleanWrap(b.vaultPw), rec: u.vault.rec }; delete u.needRecovery; }
+    else u.needRecovery = true;   // no copy of the books key: the recovery code (or starting over) opens the books
+    if (u.tfa && u.tfa.trusted) u.tfa.trusted = [];
+    L.saveUser(u); L.dropSessionsOf(u.username); L.log(u.username, 'reset their password by email', b.vaultPw ? '(books reopened)' : '(books need the recovery code)');
+    return j(200, { ok: true, username: u.username });   // the page then signs in normally (two-step sign-in still applies)
+  }
+  return null;
+}
+
+/* --- signed in: keep the books-key copy; app switches --- */
+export async function acctUser(L, req, p, me, H) {
+  if (p === '/api/me/escrow' && req.method === 'POST') {
+    const b = await H.jbody(2000), box = escrowSeal(L, H, b.dek);
+    if (!box) return H.json(400, { error: 'Bad key data' });
+    me.escrow = box; L.saveUser(me); return H.json(200, { ok: true });
+  }
+  if (/^\/api\/(companies|books|share)(\/|$)/.test(p) && !appOn(me, 'books')) return H.json(403, { error: 'Ledger Desk is turned off for this login. Ask the owner to turn it on.' });
+  if (p.startsWith('/api/pos/') && !appOn(me, 'pos')) return H.json(403, { error: 'The Store POS back office is turned off for this login. Ask the owner to turn it on.' });
+  return null;
+}
+
+/* --- owner: approve / deny sign-ups, app switches --- */
+export async function acctAdmin(L, req, p, me, H) {
+  if (req.method !== 'POST' || !/^\/api\/admin\/(approve|deny|apps)$/.test(p)) return null;
+  const j = H.json, b = await H.jbody(4000), u = L.findUser(b.username);
+  if (!u) return j(404, { error: 'No such login' });
+  if (u.admin) return j(400, { error: 'An owner login always has every app.' });
+  if (p === '/api/admin/deny') {
+    if (!u.pending) return j(400, { error: 'Only a sign-up that is waiting can be denied. Use "Turn off" or "Delete" instead.' });
+    L.sql.exec('DELETE FROM users WHERE username=?', u.username); L.sql.exec('DELETE FROM acct_tokens WHERE user=?', u.username);
+    L.log(me.username, 'denied sign-up', u.username); return j(200, { ok: true });
+  }
+  const apps = cleanApps(b.apps, appsOf(u));
+  u.apps = apps; if (apps.books) delete u.posOnly; else u.posOnly = true;
+  if (p === '/api/admin/approve') {
+    if (!u.pending) return j(400, { error: 'This login is already approved.' });
+    delete u.pending; u.approvedBy = me.username; u.approvedAt = new Date().toISOString(); L.saveUser(u);
+    const names = { books: 'Ledger Desk', pos: 'Store POS back office', pdf: 'PdfStudio', math: 'Kids Math', hotel: 'Hotel Desk' };
+    const on = APPS.filter(k => apps[k]).map(k => names[k]);
+    await mail(L, H, u.email, 'Your Trivedi POS account is ready', 'Hello ' + u.name + ',\n\nYour Trivedi POS account was approved' + (on.length ? '. You can use: ' + on.join(', ') : '') + '.\n\nSign in with your email and password here:\n' + SITE + '/books/login?next=/account\n');
+    L.log(me.username, 'approved sign-up', u.username, 'apps:', on.join(', ')); return j(200, { ok: true });
+  }
+  L.saveUser(u); L.log(me.username, 'changed apps for', u.username); return j(200, { ok: true, apps: appsOf(u) });
+}

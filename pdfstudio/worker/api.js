@@ -74,6 +74,7 @@ function sessionCookie(token, maxAgeSec) {
 async function upsertLedgerUser(env, me) {
   const username = String((me && me.username) || '').trim().toLowerCase();
   if (!username || me.disabled) return null;
+  if (me.apps && me.apps.pdf === false) return null;   // the owner turned PdfStudio off for this login (Ledger Desk > Logins)
   const wantAdmin = me.admin === true;
   let u = await env.DB.prepare('SELECT id, username, email, role, disabled FROM users WHERE username = ?').bind(username).first();
   if (!u) {

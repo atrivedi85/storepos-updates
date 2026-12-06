@@ -21,6 +21,7 @@
     return;
   }
   async function start() {
+    if (params.get('reset') || params.get('verify')) return;
     if (code) {
       try {
         const d = await post('/api/invite/check', { code });
@@ -40,13 +41,116 @@
     } catch (e) { $('err').textContent = 'Could not reach the Ledger Desk server.'; }
   }
   start();
+  const HEAD = sub => `<div class="brand"><div class="mark" aria-hidden="true"><span></span><span></span><span></span></div><div><div class="brand-name">Trivedi POS</div><div class="brand-co" style="color:var(--muted)">${esc(sub)}</div></div></div>`;
+  const rawKey = async dek => { const b = new Uint8Array(await crypto.subtle.exportKey('raw', dek)); let s = ''; for (const x of b) s += String.fromCharCode(x); return btoa(s); };
+  const keepCopy = async dek => { try { await post('/api/me/escrow', { dek: await rawKey(dek) }); } catch (e) { /* tried again next time */ } };
+  const backLink = () => '<a href="/books/login' + (NEXT !== '/books/' ? '?next=' + encodeURIComponent(NEXT) : '') + '">Back to sign in</a>';
+
+  // ----- new account: email + password; the owner approves it -----
+  function showSignup() {
+    mode = 'recover';
+    $('f').innerHTML = HEAD('Create your account') + `
+      <h1 style="font-size:19px">Create your Trivedi account</h1>
+      <p class="muted small" style="margin:6px 0 0">One account for the Trivedi POS apps. After you confirm your email, the owner approves your account and turns on the apps you need.</p>
+      <label class="field">Your name<input type="text" id="sName" autocomplete="name" maxlength="80"></label>
+      <label class="field">Email (this is your sign-in name)<input type="email" id="sEmail" autocomplete="email" autocapitalize="off" spellcheck="false" maxlength="100"></label>
+      <label class="field">Password (at least 10 characters)<input type="password" id="sPw" autocomplete="new-password"></label>
+      <label class="field">Type the password again<input type="password" id="sPw2" autocomplete="new-password"></label>
+      <p class="err" id="err" role="alert"></p>
+      <button class="btn primary" id="go" type="submit">Create my account</button>
+      <p class="tip">Already have an account? ${backLink()}</p>`;
+    const err = m => { $('err').textContent = m; $('go').disabled = false; $('go').textContent = 'Create my account'; };
+    $('f').onsubmit = async e => {
+      e.preventDefault(); $('err').textContent = '';
+      const name = $('sName').value.trim(), email = $('sEmail').value.trim().toLowerCase(), pw = $('sPw').value;
+      if (name.length < 2) return err('Type your name.');
+      if (!/^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$/.test(email)) return err('Type your full email address.');
+      if (pw !== $('sPw2').value) return err('The two passwords are not the same.');
+      const bad = V.passwordProblem(pw); if (bad) return err(bad);
+      $('go').disabled = true; $('go').textContent = 'Making your account…';
+      try {
+        const nv = await V.newVault(pw);
+        const r = await post('/api/signup', { name, email, auth: await V.authFor(email, pw), recAuth: await V.recAuthFor(email, nv.recovery), vault: nv.vault, dek: await rawKey(nv.dek) });
+        showRecovery(nv.recovery, email, 'Your account is made.', r.sent
+          ? 'Next: open the link we just emailed to <b>' + esc(email) + '</b> to confirm your address (check spam if you don\'t see it). The owner then approves your account and you get an email.'
+          : 'The owner will approve your account. You\'ll get an email when it\'s ready.');
+      } catch (x) { err(x.message); }
+    };
+    $('sName').focus();
+  }
+  $('signup').onclick = showSignup;
+
+  // ----- forgot password: email a reset link -----
+  function showForgotEmail() {
+    mode = 'recover';
+    const typed = $('user') ? $('user').value : '';
+    $('f').innerHTML = HEAD('Forgot your password') + `
+      <h1 style="font-size:19px">Reset your password</h1>
+      <p class="muted small" style="margin:6px 0 0">Type the email of your account. We'll email you a link to choose a new password.</p>
+      <label class="field">Email<input type="email" id="fEmail" autocomplete="email" autocapitalize="off" spellcheck="false" value="${esc(typed.includes('@') ? typed : '')}"></label>
+      <p class="err" id="err" role="alert"></p>
+      <button class="btn primary" id="go" type="submit">Email me a reset link</button>
+      <p class="tip"><button class="link" type="button" id="useCode">Use my recovery code instead</button><br>${backLink()}</p>`;
+    $('useCode').onclick = showForgot;
+    $('f').onsubmit = async e => {
+      e.preventDefault(); $('err').textContent = ''; $('go').disabled = true;
+      try {
+        const r = await post('/api/forgot', { email: $('fEmail').value.trim() });
+        if (r.mailOff) { $('err').textContent = 'Email isn\'t set up on this website yet. Use your recovery code instead, or ask the owner.'; $('go').disabled = false; return; }
+        $('f').innerHTML = HEAD('Forgot your password') + `<h1 style="font-size:19px">Check your email</h1><p class="muted small" style="margin:6px 0 0">If an account uses <b>${esc($('fEmail') ? $('fEmail').value : '')}</b>, we sent it a link to choose a new password. It works for 30 minutes. Check spam if you don't see it.</p><p class="tip">${backLink()}</p>`;
+      } catch (x) { $('err').textContent = x.message; $('go').disabled = false; }
+    };
+    $('fEmail').focus();
+  }
+
+  // ----- the link from the reset email -----
+  async function showReset(token) {
+    mode = 'recover';
+    let info; try { info = await post('/api/reset/check', { token }); } catch (x) { $('f').innerHTML = HEAD('Reset your password') + `<p class="err">${esc(x.message)}</p><p class="tip">${backLink()}</p>`; return; }
+    $('f').innerHTML = HEAD(info.username) + `
+      <h1 style="font-size:19px">Choose a new password</h1>
+      <p class="muted small" style="margin:6px 0 0">Hi ${esc(info.name)}. ${info.dek ? 'Your books stay as they are.' : 'After this, you\'ll be asked for your recovery code to open your books.'}</p>
+      <label class="field">New password (at least 10 characters)<input type="password" id="rPw" autocomplete="new-password"></label>
+      <label class="field">New password again<input type="password" id="rPw2" autocomplete="new-password"></label>
+      <p class="err" id="err" role="alert"></p>
+      <button class="btn primary" id="go" type="submit">Save new password</button>`;
+    const err = m => { $('err').textContent = m; $('go').disabled = false; $('go').textContent = 'Save new password'; };
+    $('f').onsubmit = async e => {
+      e.preventDefault(); $('err').textContent = '';
+      const pw = $('rPw').value; if (pw !== $('rPw2').value) return err('The two passwords are not the same.');
+      const bad = V.passwordProblem(pw); if (bad) return err(bad);
+      $('go').disabled = true; $('go').textContent = 'Saving…';
+      try {
+        const username = info.username, auth = await V.authFor(username, pw);
+        const body = { token, auth };
+        if (info.dek) { const dek = await crypto.subtle.importKey('raw', Uint8Array.from(atob(info.dek), c => c.charCodeAt(0)), { name: 'AES-GCM', length: 256 }, true, ['encrypt', 'decrypt']); body.vaultPw = await V.passwordWrap(dek, pw); }
+        await post('/api/reset', body);
+        $('go').textContent = 'Signing in…';
+        const r = await post('/api/login', { username, auth });   // a normal sign-in, so two-step sign-in still applies
+        if (r.need2fa) { show2fa(r, username, pw, auth); return; }
+        await finishSignIn(r, username, pw, auth);
+      } catch (x) { err(x.message); }
+    };
+    $('rPw').focus();
+  }
+
+  // ----- the link from the confirm-email message -----
+  async function showVerify(token) {
+    mode = 'recover';
+    try {
+      const r = await post('/api/signup/verify', { token });
+      $('f').innerHTML = HEAD('Email confirmed') + `<h1 style="font-size:19px">Thanks${r.name ? ', ' + esc(r.name) : ''}!</h1><p class="muted small" style="margin:6px 0 0">Your email is confirmed. ${r.pending ? 'The owner will approve your account; you\'ll get an email when it\'s ready.' : 'You can sign in now.'}</p><p class="tip">${backLink()}</p>`;
+    } catch (x) { $('f').innerHTML = HEAD('Confirm your email') + `<p class="err">${esc(x.message)}</p><p class="tip">${backLink()}</p>`; }
+  }
+  if (params.get('reset')) showReset(params.get('reset'));
+  else if (params.get('verify')) showVerify(params.get('verify'));
 
   // ----- show the recovery code once -----
-  function showRecovery(rec, username, note) {
+  function showRecovery(rec, username, note, after) {
     $('f').onsubmit = e => e.preventDefault();
     $('f').innerHTML = `<div class="brand"><div class="mark" aria-hidden="true"><span></span><span></span><span></span></div><div><div class="brand-name">Ledger Desk</div><div class="brand-co" style="color:var(--muted)">${esc(username)}</div></div></div>
       <h1 style="font-size:19px">Save your recovery code</h1>
-      <p class="muted small" style="margin:6px 0 0">${note || 'Your books are locked with your password.'} If you ever forget your password, <b>only this code can unlock your books</b> (use "Forgot your password?" on the sign-in page). Nobody else has it, not even the owner of the server, and it won't be shown again.</p>
+      <p class="muted small" style="margin:6px 0 0">${note || 'Your books are locked with your password.'} If you forget your password, "Forgot your password?" emails you a reset link. Keep this code as a backup: it also unlocks your books if email ever can't. It won't be shown again.</p>
       <div class="code" id="rc">${esc(rec)}</div>
       <div class="row2"><button class="btn" type="button" id="rcCopy">Copy</button><button class="btn" type="button" id="rcSave">Save as a file</button></div>
       <p class="small" style="margin:12px 0 4px"><b>Email it to yourself</b> (it opens your own email with the code filled in; the server never sees it):</p>
@@ -61,7 +165,8 @@
     };
     { const m = V.recoveryMail(username, rec); $('rcGmail').href = m.gmail; $('rcOutlook').href = m.outlook; $('rcMail').href = m.mailto; }
     $('rcOk').onchange = () => { $('rcGo').disabled = !$('rcOk').checked; };
-    $('rcGo').onclick = () => { location.href = NEXT; };
+    if (after) { $('rcGo').textContent = 'Done'; $('rcGo').onclick = () => { $('f').innerHTML = HEAD('Account made') + `<h1 style="font-size:19px">Almost there</h1><p class="muted small" style="margin:6px 0 0">${after}</p><p class="tip">${backLink()}</p>`; }; }
+    else $('rcGo').onclick = () => { location.href = NEXT; };
   }
 
   // ----- after a password reset: unlock with the recovery code -----
@@ -134,7 +239,7 @@
     };
     ($('fUser').value ? $('rCode') : $('fUser')).focus();
   }
-  $('forgot').onclick = showForgot;
+  $('forgot').onclick = showForgotEmail;
 
   // Two-step sign-in: after the password, a 6-digit code (email or authenticator app)
   async function finishSignIn(r, username, pw, auth) {
@@ -142,6 +247,7 @@
     if (r.needRecovery) { showRecover(username, auth, r.vault); return; }
     let dek; try { dek = await V.unlockWithPassword(r.vault, pw); } catch (x) { throw new Error('Your books could not be unlocked with this password.'); }
     await V.keepKey(username, dek);
+    if (!r.escrow) await keepCopy(dek);
     location.href = NEXT;
   }
   function show2fa(r, username, pw, auth) {

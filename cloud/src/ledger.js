@@ -10,6 +10,7 @@ import { connect } from 'cloudflare:sockets';
 import { posInit, posPublic, posUser, posAcceptInvite, posKick } from './pos.js';
 import { mergeAsks } from './hotel-train.js';
 import { mathInit, mathUser } from './math.js';
+import { acctInit, acctPublic, acctUser, acctAdmin, appsOf, appOn } from './accounts.js';
 
 const VERSION = '3.0.0-web';
 // The very first login (the owner) needs this one-time code, so nobody else can claim the owner login on the public website.
@@ -180,7 +181,7 @@ export class Ledger extends DurableObject {
       CREATE TABLE IF NOT EXISTS usettings(username TEXT PRIMARY KEY, data TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS conflicts(id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT, file TEXT, at INTEGER);
       CREATE TABLE IF NOT EXISTS log(id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, line TEXT);`);
-    posInit(this.sql); mathInit(this.sql);
+    posInit(this.sql); mathInit(this.sql); acctInit(this.sql);
     this.tickets = {}; this.setup2fa = {}; this.fails = {}; this.globalFails = []; this.ipFails = {};
     this.ai = { pending: new Map() };
   }
@@ -219,7 +220,7 @@ export class Ledger extends DurableObject {
     const m = /(?:^|;\s*)ld_s=([a-f0-9]{64})/.exec(req.headers.get('cookie') || ''); if (!m) return null;
     const k = sha(m[1]), s = this.one('SELECT user, exp FROM sessions WHERE h=?', k);
     if (!s || s.exp < now()) { if (s) this.sql.exec('DELETE FROM sessions WHERE h=?', k); return null; }
-    const u = this.findUser(s.user); if (!u || u.disabled) return null;
+    const u = this.findUser(s.user); if (!u || u.disabled || u.pending) return null;
     // Sliding session: people who keep using it stay signed in. Renewed to 30 days from now, written at most once a day.
     if (s.exp - now() < (SESSION_DAYS - 1) * 864e5) this.sql.exec('UPDATE sessions SET exp=? WHERE h=?', now() + SESSION_DAYS * 864e5, k);
     return { user: u, key: k };
@@ -361,8 +362,9 @@ export class Ledger extends DurableObject {
     if (req.method === 'POST' && req.headers.get('x-ld') !== '1') return json(403, { error: 'Blocked' });
 
     // Trivedi accounts for Store POS: the relay's own check and the store PC's device token (see pos.js)
-    const H = { json, jbody, now, sha, rnd, clip, normUser, validEmail, sendMail };
+    const H = { json, jbody, now, sha, rnd, clip, normUser, validEmail, sendMail, pwProblem, validVault, validWrap, cleanWrap, crypto: nodeCrypto, appOn };
     { const r = await posPublic(this, req, url, H); if (r) return r; }
+    { const r = await acctPublic(this, req, p, H, ip); if (r) return r; }   // sign up, confirm email, forgot / reset password (accounts.js)
 
     // ----- sign-in (no session needed) -----
     if (p === '/api/login/resolve' && req.method === 'POST') {   // "Email or user name": turns an email into the user name the sign-in value is made with (needs no session)
@@ -436,6 +438,7 @@ export class Ledger extends DurableObject {
       const u = this.findUser(username);
       if (!this.checkPw(u, b.auth) || u.disabled) { this.noteFail(username); this.noteIpFail(ip); this.log('sign-in failed:', username, 'from', ip); return json(401, { error: u && u.disabled ? 'This login is turned off. Ask the owner.' : 'Wrong user name or password.' }); }
       delete this.fails[username];
+      if (u.pending) return json(403, { error: u.emailVerified ? 'Your account is waiting for the owner\'s approval. You\'ll get an email when it\'s ready.' : 'First confirm your email: open the link we emailed you when you signed up.' });
       if (this.tfaRequired(u) && !this.isTrusted(req, u)) {
         const id = rnd(24).toString('hex'), t = this.tickets[id] = { id, user: u.username, exp: now() + 15 * 60e3, tries: 0 };
         const method = u.tfa && u.tfa.method === 'app' ? 'app' : u.email ? 'email' : 'setup';
@@ -444,7 +447,7 @@ export class Ledger extends DurableObject {
         return json(200, { need2fa: method, ticket: id, to: method === 'email' ? maskEmail(u.email) : '', canEmail: !!u.email });
       }
       u.lastLogin = new Date().toISOString(); this.saveUser(u); this.log('signed in:', username);
-      return json(200, { ok: true, vault: u.vault, needRecovery: !!u.needRecovery }, { 'Set-Cookie': cookie(this.newSession(username, req), SESSION_DAYS * 86400) });
+      return json(200, { ok: true, vault: u.vault, needRecovery: !!u.needRecovery, escrow: !!u.escrow }, { 'Set-Cookie': cookie(this.newSession(username, req), SESSION_DAYS * 86400) });
     }
     if (p.startsWith('/api/login/2fa') && req.method === 'POST') {
       const b = await jbody(); const ipl = this.ipLocked(ip); if (ipl) return json(429, { error: ipl });
@@ -471,7 +474,7 @@ export class Ledger extends DurableObject {
         const heads = [cookie(this.newSession(u.username, req), SESSION_DAYS * 86400)];
         if (b.trust) { const tok = rnd(32).toString('hex'); u.tfa.trusted.push({ h: sha(tok), exp: now() + 30 * 864e5, at: new Date().toISOString() }); u.tfa.trusted = u.tfa.trusted.slice(-10); heads.push(trustedCookie(tok, 30 * 86400)); }
         u.lastLogin = new Date().toISOString(); this.saveUser(u); this.log('signed in (two-step):', u.username);
-        return json(200, { ok: true, vault: u.vault, needRecovery: !!u.needRecovery }, { 'Set-Cookie': heads });
+        return json(200, { ok: true, vault: u.vault, needRecovery: !!u.needRecovery, escrow: !!u.escrow }, { 'Set-Cookie': heads });
       }
       return json(404, { error: 'Not found' });
     }
@@ -481,7 +484,7 @@ export class Ledger extends DurableObject {
     const me = s.user;
 
     if (p === '/api/logout' && req.method === 'POST') { this.sql.exec('DELETE FROM sessions WHERE h=?', s.key); this.ctx.waitUntil(posKick(this, me.username).catch(() => {})); return json(200, { ok: true }, { 'Set-Cookie': cookie('', 0) }); }
-    if (p === '/api/me') return json(200, { ...publicUser(me), version: VERSION, vault: me.vault, needRecovery: !!me.needRecovery, pub: me.pub || null, priv: me.priv || null, web: true, email: me.email || '', posOnly: !!me.posOnly });
+    if (p === '/api/me') return json(200, { ...publicUser(me), version: VERSION, vault: me.vault, needRecovery: !!me.needRecovery, pub: me.pub || null, priv: me.priv || null, web: true, email: me.email || '', posOnly: !!me.posOnly, apps: appsOf(me), escrow: !!me.escrow });
     if (p === '/api/password' && req.method === 'POST') {
       const b = await jbody();
       if (!this.checkPw(me, b.old)) return json(400, { error: 'Your current password is not right.' });
@@ -508,10 +511,11 @@ export class Ledger extends DurableObject {
       // old books can't be opened any more: set them aside (renamed owner), not deleted
       this.sql.exec("UPDATE companies SET owner = '#locked:' || owner || ':' || ? WHERE owner=?", stamp(), me.username);
       this.setPw(me, b.auth); this.setRec(me, b.recAuth); me.vault = { pw: cleanWrap(b.vault.pw), rec: cleanWrap(b.vault.rec) };
-      delete me.mustChange; delete me.needRecovery; this.saveUser(me); this.dropSessionsOf(me.username, s.key); this.log(me.username, 'started over with a new key (lost recovery code)');
+      delete me.mustChange; delete me.needRecovery; delete me.escrow; this.saveUser(me); this.dropSessionsOf(me.username, s.key); this.log(me.username, 'started over with a new key (lost recovery code)');
       return json(200, { ok: true });
     }
     if (me.needRecovery && p !== '/api/ai/status') return json(403, { error: 'Unlock your books with your recovery code first.' });
+    { const r = await acctUser(this, req, p, me, H); if (r) return r; }   // books-key copy, app switches (accounts.js)
     { const r = await posUser(this, req, url, me, s, H); if (r) return r; }
     { const r = await mathUser(this, req, p, me, H); if (r) return r; }   // Number Hop Math (trivedipos.com/math)
 
@@ -709,8 +713,9 @@ export class Ledger extends DurableObject {
     // ----- owner only: manage logins -----
     if (p.startsWith('/api/admin/')) {
       if (!me.admin) return json(403, { error: 'Only the owner can do this.' });
+      { const r = await acctAdmin(this, req, p, me, { ...H, json, jbody }); if (r) return r; }   // approve / deny sign-ups, app switches
       const C = this.cfg();
-      if (p === '/api/admin/users') return json(200, { users: this.users().map(u => ({ ...publicUser(u), companies: this.one('SELECT COUNT(*) n FROM companies WHERE owner=?', u.username).n, posOnly: !!u.posOnly, email: u.email || '', tfa: u.tfa && u.tfa.method || '' })) });
+      if (p === '/api/admin/users') return json(200, { users: this.users().map(u => ({ ...publicUser(u), companies: this.one('SELECT COUNT(*) n FROM companies WHERE owner=?', u.username).n, posOnly: !!u.posOnly, email: u.email || '', tfa: u.tfa && u.tfa.method || '', pending: !!u.pending, emailVerified: !!u.emailVerified, apps: appsOf(u) })) });
       if (p === '/api/admin/invites') return json(200, { require2fa: !!C.require2fa, mailFrom: C.mail && C.mail.user ? C.mail.user : '', publicUrl: '', tailscaleInvite: '', aiPc: { connected: !!this.aiSocket(), hasKey: !!C.aiKeyHash, status: this.ai.status || null }, invites: this.invites().reverse().map(i => ({ id: i.id, name: i.name, note: i.note, sentTo: i.sentTo || '', shares: i.share ? i.share.files.length : 0, shareRole: i.share ? i.share.role : '', created: i.created, expires: i.expires, status: invStatus(i), usedBy: i.usedBy || '', usedAt: i.usedAt || '' })) });
       if (p === '/api/admin/invite' && req.method === 'POST') {
         const b = await jbody();
@@ -761,7 +766,7 @@ export class Ledger extends DurableObject {
         for (const w of this.ctx.getWebSockets('ai')) { try { w.close(4001, 'New AI PC key made'); } catch (e) { /* gone */ } }
         this.log(me.username, 'made a new AI PC key'); return json(200, { key });
       }
-      if (p === '/api/admin/pos-only' && req.method === 'POST') { const b = await jbody(); const u = this.findUser(b.username); if (!u) return json(404, { error: 'No such login' }); if (b.value) u.posOnly = true; else delete u.posOnly; this.saveUser(u); return json(200, { ok: true }); }
+      if (p === '/api/admin/pos-only' && req.method === 'POST') { const b = await jbody(); const u = this.findUser(b.username); if (!u) return json(404, { error: 'No such login' }); if (b.value) u.posOnly = true; else delete u.posOnly; u.apps = { ...(u.apps || {}), books: !b.value }; this.saveUser(u); return json(200, { ok: true }); }
       if (p === '/api/admin/log') return json(200, { lines: this.rows('SELECT at, line FROM log ORDER BY id DESC LIMIT 300') });
       const b = req.method === 'POST' ? await jbody() : {};
       const u = this.findUser(b.username); if (!u) return json(404, { error: 'No such login' });

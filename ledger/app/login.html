@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'">
-<title>Sign in · Ledger Desk</title>
+<title>Sign in · Trivedi POS</title>
 <link rel="stylesheet" href="style.css">
 <link rel="icon" href="icon.png">
 <style>
@@ -29,7 +29,7 @@
 <form class="card" id="f" autocomplete="on">
   <div class="brand">
     <div class="mark" aria-hidden="true"><span></span><span></span><span></span></div>
-    <div><div class="brand-name">Ledger Desk</div><div class="brand-co" id="sub" style="color:var(--muted)">Sign in to your books</div></div>
+    <div><div class="brand-name">Ledger Desk</div><div class="brand-co" id="sub" style="color:var(--muted)">Sign in with your Trivedi account</div></div>
   </div>
   <div id="setup" hidden>
     <h1 style="font-size:19px">Set up the owner login</h1>
@@ -48,8 +48,8 @@
   <label class="field" id="pw2Row" hidden>Type the password again<input type="password" id="pw2" autocomplete="new-password"></label>
   <p class="err" id="err" role="alert"></p>
   <button class="btn primary" id="go" type="submit">Sign in</button>
-  <p class="tip" id="tip"><button class="link" type="button" id="forgot">Forgot your password?</button> Reset it with the recovery code you saved.</p>
-  <p class="lock" id="lockNote" hidden>🔒 Your books are locked with a key made from your password, right here in your browser. The server only stores locked files, so nobody else, including the server's owner, can open them.</p>
+  <p class="tip" id="tip"><button class="link" type="button" id="forgot">Forgot your password?</button> We'll email you a link.<br>New here? <button class="link" type="button" id="signup">Create an account</button></p>
+  <p class="lock" id="lockNote" hidden>🔒 Your books are locked with a key made from your password, right here in your browser. The server stores only locked files, plus a locked copy of your key so a forgotten password can be reset by email.</p>
 </form>
 <script src="vault.js"></script>
 <script src="login.js"></script>

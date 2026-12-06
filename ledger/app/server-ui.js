@@ -112,7 +112,7 @@
   if (me.mustChange) setTimeout(() => pwModal(true), 300);
 
   // ----- owner: Logins screen -----
-  const US = { list: null, err: '', inv: null };
+  const US = { list: null, err: '', inv: null, pick: {} };
   async function loadUsers() {
     try { US.list = (await SV.api('/api/admin/users')).users; US.inv = await SV.api('/api/admin/invites'); US.err = ''; } catch (e) { US.err = e.message; }
     US.at = Date.now();
@@ -123,17 +123,25 @@
   const isLocal = () => /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
   const baseUrl = () => location.origin + '/books';
   const INV_LABEL = { waiting: 'Waiting', used: 'Used', expired: 'Expired', cancelled: 'Cancelled' };
+
+  const APP_NAMES = [['books', 'Ledger Desk'], ['pos', 'Store POS back office'], ['pdf', 'PdfStudio'], ['math', 'Kids Math']];
+  const appBoxes = (u, act) => APP_NAMES.map(([k, n]) => `<label class="small" style="margin-right:10px;white-space:nowrap"><input type="checkbox" class="check" data-app="${k}"${act ? ' data-act="' + act + '"' : ''} ${(US.pick[u.username] && k in US.pick[u.username] ? US.pick[u.username][k] : u.apps && u.apps[k]) ? 'checked' : ''}> ${n}</label>`).join('');
   views.users = () => {
     if (!US.busy && Date.now() - (US.at || 0) > 4000) { US.busy = true; US.at = Date.now(); loadUsers().finally(() => { US.busy = false; }); }
     const inv = US.inv || { invites: [] }, base = baseUrl();
-    return `<div class="page-head"><div><h1>Logins</h1><p class="sub">Only people you invite can create an account. Each person sees only their own companies; yours stay private.</p></div>
+    return `<div class="page-head"><div><h1>Logins</h1><p class="sub">Anyone can sign up at the sign-in page with their email. You approve or deny each sign-up and choose which apps they can use. Each person sees only their own companies; yours stay private.</p></div>
       <button class="btn primary" data-act="uInvite">Invite someone</button></div>
-      <div class="notice" style="background:var(--accent-soft)">🔒 Everyone's books are locked with their own key, made from their password in their own browser. The server only stores locked files, so you can't open your friends' books, and they can't open yours.</div>
+      <div class="notice" style="background:var(--accent-soft)">🔒 Everyone's books are locked with their own key, made from their password in their own browser. The website also keeps a locked copy of each key so a forgotten password can be reset by email. You can't open other people's books from Ledger Desk.</div>
       ${US.err ? '<div class="notice">' + esc(US.err) + '</div>' : ''}
-      <div class="panel" style="padding:0"><div class="table-wrap"><table><thead><tr><th>Name</th><th>User name</th><th class="num">Companies</th><th>Last sign-in</th><th></th></tr></thead><tbody>
-      ${(US.list || []).map(u => `<tr data-user="${esc(u.username)}"><td>${esc(u.name)}${u.admin ? ' <span class="chip cc">owner</span>' : ''}${u.disabled ? ' <span class="chip">turned off</span>' : ''}${u.mustChange ? ' <span class="chip">password was reset</span>' : ''}</td>
+      ${(US.list || []).some(u => u.pending) ? `<div class="panel" style="padding:0;margin-bottom:16px;border:2px solid var(--accent)"><div style="padding:16px 16px 4px"><h2 style="margin:0">Waiting for your approval</h2><p class="small muted" style="margin:4px 0 0">Tick the apps this person may use, then Approve. They get an email when you approve them.</p></div>
+        <div class="table-wrap"><table><thead><tr><th>Name</th><th>Email</th><th>Signed up</th><th>Apps</th><th></th></tr></thead><tbody>
+        ${US.list.filter(u => u.pending).map(u => `<tr data-user="${esc(u.username)}"><td>${esc(u.name)}</td><td class="small">${esc(u.email)}<div class="small ${u.emailVerified ? '' : 'muted'}">${u.emailVerified ? '✓ email confirmed' : 'email not confirmed yet'}</div></td><td class="small">${esc(fmtDay(u.created))}</td>
+          <td>${appBoxes(u, 'uPick')}</td><td style="text-align:right;white-space:nowrap"><button class="btn sm primary" data-act="uApprove">Approve</button> <button class="btn sm danger" data-act="uDeny">Deny</button></td></tr>`).join('')}
+        </tbody></table></div></div>` : ''}
+      <div class="panel" style="padding:0"><div class="table-wrap"><table><thead><tr><th>Name</th><th>Sign-in name</th><th class="num">Companies</th><th>Last sign-in</th><th></th></tr></thead><tbody>
+      ${(US.list || []).filter(u => !u.pending).map(u => `<tr data-user="${esc(u.username)}"><td>${esc(u.name)}${u.admin ? ' <span class="chip cc">owner</span>' : ''}${u.disabled ? ' <span class="chip">turned off</span>' : ''}${u.mustChange ? ' <span class="chip">password was reset</span>' : ''}</td>
         <td class="num" style="text-align:left">${esc(u.username)}${u.email ? '<div class="small muted">' + esc(u.email) + '</div>' : ''}</td><td class="num">${u.companies}</td><td class="small">${esc(fmtWhen(u.lastLogin))}</td>
-        <td style="text-align:right;white-space:nowrap">${u.admin ? '' : `<label class="small" style="margin-right:8px" title="Off = this person can only use the Store POS back office"><input type="checkbox" class="check" data-act="uLedger" ${u.posOnly ? '' : 'checked'}> Can use Ledger Desk</label>`}${u.tfa ? '<button class="btn sm" data-act="u2faReset" title="For someone who lost their phone or email access">Reset two-step</button> ' : ''}<button class="btn sm" data-act="uReset">Reset password</button>${u.admin ? '' : ` <button class="btn sm${u.disabled ? '' : ' danger'}" data-act="uToggle">${u.disabled ? 'Turn on' : 'Turn off'}</button> <button class="btn sm danger" data-act="uDelete" title="Delete this login for good">Delete</button>`}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">Loading…</td></tr>'}
+        <td style="text-align:right;white-space:nowrap">${u.admin ? '<span class="small muted" style="margin-right:8px">All apps</span>' : '<div style="margin-bottom:6px">' + appBoxes(u, 'uApp') + '</div>'}${u.tfa ? '<button class="btn sm" data-act="u2faReset" title="For someone who lost their phone or email access">Reset two-step</button> ' : ''}<button class="btn sm" data-act="uReset">Reset password</button>${u.admin ? '' : ` <button class="btn sm${u.disabled ? '' : ' danger'}" data-act="uToggle">${u.disabled ? 'Turn on' : 'Turn off'}</button> <button class="btn sm danger" data-act="uDelete" title="Delete this login for good">Delete</button>`}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">Loading…</td></tr>'}
       </tbody></table></div></div>
 
       <div class="panel" style="margin-top:16px;padding:0"><div style="padding:16px 16px 4px"><h2 style="margin:0">Invites</h2><p class="small muted" style="margin:4px 0 0">Each invite link works once, for one person, and stops working when it expires or you cancel it.</p></div>
@@ -143,7 +151,7 @@
         <td style="text-align:right">${i.status === 'waiting' ? '<button class="btn sm danger" data-act="uInvCancel">Cancel</button>' : ''}</td></tr>`).join('')}
       </tbody></table></div>` : '<p class="muted small" style="padding:0 16px 16px">No invites yet. Click <b>Invite someone</b>.</p>'}</div>
 
-      <div class="panel" style="margin-top:16px"><h2>Email for invites</h2>
+      <div class="panel" style="margin-top:16px"><h2>Email for invites, sign-ups and password resets</h2>
         ${inv.mailFrom ? `<p style="margin:0 0 10px">✓ Invites are emailed from <b>${esc(inv.mailFrom)}</b>.</p><div class="toolbar" style="margin:0"><button class="btn" data-act="mailSetup">Change</button><button class="btn danger" data-act="mailOff">Turn off</button></div>`
           : `<p class="muted small" style="margin-top:0">Let Ledger Desk send invite emails for you. Use your Gmail with a Google <b>app password</b>: a separate 16-letter password just for Ledger Desk, which you can cancel any time. Your normal Gmail password won't work and isn't needed.</p><button class="btn primary" data-act="mailSetup">Set up email</button>`}
       </div>
@@ -159,7 +167,7 @@
   };
   acts.mailSetup = () => mailSetup();
   function mailSetup(onReturn) {
-    modal(`<h2>Email for invites</h2>
+    modal(`<h2>Email for invites, sign-ups and password resets</h2>
       <ol class="steps" style="margin-top:0">
         <li>Open <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">myaccount.google.com/apppasswords</a> and sign in to your Google account. (It needs 2-Step Verification turned on. Google shows how if it isn't.)</li>
         <li>Type a name like <b>Ledger Desk</b> and click <b>Create</b>. Google shows a 16-letter password.</li>
@@ -303,6 +311,24 @@
     try { await SV.post('/api/admin/delete', { username }); toast('Login deleted: ' + username); loadUsers(); } catch (e) { toast(e.message); }
   };
 
+  acts.uApp = async el => {   // owner: turn one app on or off for one person
+    const username = el.closest('tr').dataset.user, k = el.dataset.app, on = el.checked, n = (APP_NAMES.find(x => x[0] === k) || [k, k])[1];
+    try { await SV.post('/api/admin/apps', { username, apps: { [k]: on } }); toast(n + (on ? ' turned on for ' : ' turned off for ') + username); } catch (e) { el.checked = !on; toast(e.message); }
+    loadUsers();
+  };
+  acts.uPick = el => { const username = el.closest('tr').dataset.user; (US.pick[username] = US.pick[username] || {})[el.dataset.app] = el.checked; };   // remembered across the 4-second refresh
+  acts.uApprove = async el => {
+    const tr = el.closest('tr'), username = tr.dataset.user, apps = {};
+    tr.querySelectorAll('input[data-app]').forEach(c => { apps[c.dataset.app] = c.checked; });
+    try { await SV.post('/api/admin/approve', { username, apps }); toast('Approved: ' + username); } catch (e) { toast(e.message); }
+    loadUsers();
+  };
+  acts.uDeny = async el => {
+    const username = el.closest('tr').dataset.user;
+    if (!(await L.confirmBox('Deny ' + username + '?', 'Their sign-up is removed. They can sign up again later if they want.', 'Deny', true))) return;
+    try { await SV.post('/api/admin/deny', { username }); toast('Sign-up denied: ' + username); } catch (e) { toast(e.message); }
+    loadUsers();
+  };
   acts.uLedger = async el => {   // owner only: lets a store-back-office-only person use Ledger Desk too (or takes it away again)
     const username = el.closest('tr').dataset.user, can = el.checked;
     try { await SV.post('/api/admin/pos-only', { username, value: !can }); toast(can ? 'Ledger Desk turned on for ' + username : 'Ledger Desk turned off for ' + username); } catch (e) { el.checked = !can; toast(e.message); }
