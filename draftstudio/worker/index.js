@@ -31,6 +31,8 @@ export default {
       if (me.status !== 200) return page(503, 'One moment', '<p>DraftStudio could not check your sign-in just now. Please try again in a minute.</p><a href="/draft/">Try again</a>');
       if (!me.admin && me.apps.draft === false) return page(403, 'DraftStudio is turned off', '<p>DraftStudio is turned off for this login. Ask the owner to turn it on in Ledger Desk, under Logins.</p><a href="/">Back to trivedipos.com</a>');
     }
+    if (p === '/wasm.json' || p.startsWith('/wasm.br.part')) return new Response('Not found', { status: 404 });   // the pieces are only sent put together (below)
+    if (p.endsWith('_bg.wasm')) return program(env, url, request, p);
     const r = await env.ASSETS.fetch(new Request(new URL(p === '/' ? '/index.html' : p, url.origin), { method: request.method, headers: request.headers }));
     if (r.status >= 300 && r.status < 400) { const loc = r.headers.get('Location') || '/'; const r2 = await env.ASSETS.fetch(new Request(new URL(loc, url.origin), { method: request.method })); return wrap(r2, p); }
     return wrap(r, p);
@@ -41,4 +43,21 @@ function wrap(r, p) {
   h.set('cache-control', /\.(wasm|js|css)$/.test(p) && /-[0-9a-f]{8,}/.test(p) ? 'private, max-age=31536000, immutable' : 'no-cache');   // hashed files never change; the page itself is always checked
   h.set('x-content-type-options', 'nosniff'); h.set('referrer-policy', 'same-origin'); h.set('cross-origin-opener-policy', 'same-origin');
   return new Response(r.body, { status: r.status, headers: h });
+}
+
+// The program itself (about 48 MB) is stored packed (brotli) in 20 MB pieces, because Cloudflare takes at most 25 MB per file.
+// They are sent one after the other as a single packed file; the browser unpacks it while it downloads.
+async function program(env, url, request, p) {
+  const get = path => env.ASSETS.fetch(new Request(new URL(path, url.origin), { method: 'GET' }));
+  const mr = await get('/wasm.json'); if (mr.status !== 200) return new Response('Not found', { status: 404 });
+  const man = await mr.json(); if ('/' + man.wasm !== p || !Array.isArray(man.parts) || !man.parts.length) return new Response('Not found', { status: 404 });
+  if (!/\bbr\b/.test(request.headers.get('accept-encoding') || '')) return new Response('This browser is too old for DraftStudio. Please use a current Chrome, Edge or Firefox.', { status: 406 });
+  const headers = { 'content-type': 'application/wasm', 'content-encoding': 'br', 'cache-control': 'private, max-age=31536000, immutable', 'x-content-type-options': 'nosniff', vary: 'accept-encoding' };
+  if (request.method === 'HEAD') return new Response(null, { status: 200, headers });
+  const { readable, writable } = new TransformStream();
+  (async () => {
+    try { for (const part of man.parts) { const r = await get('/' + part); if (r.status !== 200 || !r.body) throw new Error('missing ' + part); await r.body.pipeTo(writable, { preventClose: true }); } await writable.close(); }
+    catch (e) { try { await writable.abort(e); } catch (e2) { /* already closed */ } }
+  })();
+  return new Response(readable, { status: 200, headers, encodeBody: 'manual' });
 }
