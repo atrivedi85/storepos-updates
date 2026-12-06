@@ -1,6 +1,6 @@
 {
     "name":  "pdfstudio",
-    "version":  "1.2.9",
+    "version":  "1.3.0",
     "description":  "PdfStudio - a modern PDF editor",
     "main":  "dist/main/main.js",
     "author":  "PdfStudio",
@@ -70,7 +70,7 @@
                                   "url":  "https://trivedipos.com/pdfstudio/"
                               },
                   "releaseInfo":  {
-                                      "releaseNotes":  "Scroll bars with arrows on the right and bottom of the page, so a zoomed-in page moves up, down, left and right. Sharper scans: pages are now kept at print quality (300 dpi), Black & White scans stay crisp, and printing is sharper."
+                                      "releaseNotes":  "Open and add passwords on PDFs. New Organize pages screen (big page cards to drag, rotate, copy and delete). New Combine files and easier Split. Comments list and file attachments panel. Find any tool by name with Ctrl+K."
                                   }
               }
 }

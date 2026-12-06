@@ -802,6 +802,7 @@ function bind() {
     pagesMenu: (b) => app.pagesMenu(b),
     organize: () => app.openOrganize(),
     combine: () => void app.combineFiles(),
+    split: () => app.split(),
     print: () => app.printDoc(),
     rotateMenu: (b) => app.rotateMenu(b),
     shrink: () => app.shrinkDoc(),

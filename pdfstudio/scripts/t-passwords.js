@@ -209,5 +209,6 @@ async function run(browser, base, label, viewport, plain, files) {
     await run(browser, base, 'desktop', { width: 1400, height: 860 }, plain, files);
     await run(browser, base, 'phone', { width: 390, height: 800 }, plain, files);
     console.log(`\n${passed} checks passed. Screenshots: ${SHOTS}`);
+    process.exitCode = 0;   // qpdf (used above to make the test files) leaves its own exit code behind in Node
   } finally { await browser.close(); server.close(); }
 })().catch((e) => { console.error(e); process.exit(1); });

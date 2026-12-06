@@ -3,6 +3,18 @@
 Project: PDF editor for Windows, web, and Android. The live Windows version is listed at `https://trivedipos.com/pdfstudio/latest.yml`.
 Owner's site: trivedipos.com (Cloudflare). Installer/updates live in R2 bucket `pdfstudio-downloads`, served by the Worker in `worker/` at https://trivedipos.com/pdfstudio/.
 
+## December 6, 2026 — 1.3.0: passwords, Organize pages, Combine/Split, comments and attachments, Find a tool (released)
+
+Owner asked to "upgrade our app" with ideas from the open-source PdfCraft (github.com/storytold/pdfcraft, MIT/Apache, written in Rust, so no code was copied, only ideas; its ArtCraft name/logo are not used). Built by three helpers (branches pdf-passwords, pdf-organize, pdf-panels), merged in pdf-130.
+
+- **Passwords** (`protect.ts`, `qpdf-glue.ts`): uses qpdf compiled to WebAssembly (`@neslinesli93/qpdf-wasm` 0.3.1; qpdf Apache-2.0, wrapper ISC; 1.3 MB wasm in `qpdf/`, loaded only when needed; `build.mjs` copies it to dist and dist-web). Opening a protected PDF asks for its password; restriction-only files open by themselves; the tab works on an unlocked copy; first save asks "Keep the password?"; the Password button sets AES-256 password + no print / copy / change limits, or removes it; applied at save. Passwords live only in memory. Checked inside Electron (file://) too. Extract / Split copies come out without a password.
+- **Organize pages** (`organize.ts`, `dragsort.ts`): full-window page cards; select, drag (long-press on phones), move, rotate, duplicate, blank page, insert from a PDF/picture, delete, save chosen pages, undo/redo, size slider.
+- **Combine files** (start screen + Pages menu; dropping 2+ files on the start screen; the phone "Merge PDFs" tile now opens it): PDFs and pictures in a chosen order -> new tab "Combined <date>.pdf". **Split** dialog: every N pages / each page / before picked pages / ranges, with a preview.
+- **Comments panel + Attachments** (`panels.ts`): lists notes and highlights (PdfStudio's and ones already in the PDF, read-only for the latter), jump, edit, reply, delete, filter; attachments list / save / open / attach / remove (25 MB warning).
+- **Find a tool** (`findtool.ts`, Ctrl+K): typo-tolerant, synonyms (merge, compress, turn, signature), built from the toolbar + one command list.
+- Tests: t-passwords.js (59), t-organize.js (100), t-panels.js (89) plus all existing tests pass (t-tabs, t-mobile, t-print-shrink-rotate, t-scan-camera, t-date-stamp, t-boxes, t-clipboard, t-esign-ui, t-pdf-editing incl. Electron, t-scrollbars, scan/esign unit tests).
+- Not tested on a real phone (long-press drag, qpdf in Android WebView). Known gaps: PdfStudio highlights are drawn into the page on save, so after reopening they are no longer listed as comments; existing PDF comments cannot be edited from the panel; pictures in Combine ignore phone rotation (EXIF).
+
 ## December 4, 2026 — 1.2.9: scroll bars and sharper scans (released)
 
 Asked for by Milan (via the owner): "add scrolling lines so that when you zoom in, the page can move up, down, left and right", and "scanned PDFs look very bad when printed".

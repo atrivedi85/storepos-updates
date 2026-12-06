@@ -71,6 +71,7 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 - Owner sees "Remove" on the board (takes a kid off that grade's board). Removing a kid from an account deletes their scores.
 
 **PdfStudio** (`pdfstudio/`, web + Windows + Android) — see `pdfstudio/HANDOFF.md`
+- 1.3.0 (Dec 6): passwords (open / add / remove, qpdf wasm), Organize pages screen, Combine files and new Split, Comments + Attachments panel, Find a tool (Ctrl+K). Ideas from PdfCraft (no code copied).
 - 1.2.9 (Dec 4): scroll bars with arrows on the page area; sharper scans (4K camera / full-resolution still, 300 dpi pages, PNG for Black & White) and 300 dpi printing. Web + Android on push, Windows via pdfstudio-publish.
 - 1.2.7 (Print, Shrink file size, Rotate, light toolbar) is built on branch `pdfstudio-print-shrink-rotate`, privacy page released; Play listing material ready for Dec 3 yet (awaiting review).
 - 1.2.6 (Dec 2, Codex): AI scan tools (extract fields from a page, cleaned copy, filter suggestion) using the owner's AI PC
@@ -99,6 +100,9 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 ---
 
 ## Log (newest first)
+
+### 2026-12-06 (Claude) PdfStudio 1.3.0 released: passwords, Organize pages, Combine/Split, comments + attachments, Find a tool
+- Owner asked to upgrade PdfStudio with ideas from github.com/storytold/pdfcraft (Rust app, MIT/Apache; ideas only, no code). Details and known gaps in `pdfstudio/HANDOFF.md`. New dependency `@neslinesli93/qpdf-wasm` (password engine, loaded only when needed). All PdfStudio tests pass. NOT tested on a real phone. Upload the new PdfStudio.aab to the Play Alpha track.
 
 - **2026-12-06 · Claude (cloud) · Kids Math 2 (trivedipos.com/math): bigger game + parent dashboard + kid codes.** Owner's choices: game + parent dashboard first, kid code from the parent, Indiana standards (area names, not code numbers, since 2026 standards are rolling in), in-game reward plus a note for a real one. Server `cloud/src/math.js`: skills per question (`math_skill`, last 20 answers → needs help < 60% / mastered ≥ 90% over 8+ / practicing), days (`math_days`), kid codes (`math_kids.code`, 8 characters; `POST /api/math/kid/login` sets `mk_s`, a kid-only session handled in `mathPublic` before the account sign-in: play, shop, save rounds, nothing else; a new code or Kids Math off for the family stops it), coins = points/10, XP = points, level = floor(sqrt(xp/500))+1, worlds Sunny Hill / Whisper Woods (3) / Sandy Shore (5) / Snow Peak (7) / Star Garden (9), shop of hats and pets (`SHOP`), goal (10–120 right answers + a shop item + optional note) and cheers (5 set phrases). Parent: `GET /api/math/report` (skills by area, week, this/last month, strongest/weakest area, recent rounds), `/goal`, `/cheer`, `/kid/code`. Page `cloud/site/math/index.html`: coins/level/world/goal strip, world scenes, hat + pet on Pip, Shop window, cheer pop-up, "I'm a kid" code box, Parents section; "All topics" picks weak skills more often. Tests: `cloud/test/math2.test.mjs` + all cloud tests; browser run (18 checks: real round answered, coins, level up, skills saved, shop, dashboard, goal, cheer, code, kid device, reward won, world change, phone width).
   NOT done: teacher classes / class codes; more game content (only re-coloured worlds, two mini games).
