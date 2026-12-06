@@ -123,7 +123,7 @@
       </div><p class="small" id="mvErr" style="color:var(--neg)"></p>
       <div class="actions"><button class="btn" id="mvLater">Later</button><button class="btn primary" id="mvGo">Use my email</button></div>`, card => {
       const q = s => card.querySelector(s), er = m => { q('#mvErr').textContent = m || ''; };
-      q('#mvLater').onclick = () => { try { sessionStorage.setItem('ld-move-later', '1'); } catch (e) {} closeModal(); };
+      q('#mvLater').onclick = () => closeModal();
       q('#mvGo').onclick = async () => {
         er(); const email = q('#mvEmail').value.trim().toLowerCase(), pw = q('#mvPw').value, btn = q('#mvGo');
         if (!/^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$/.test(email)) return er('Type your full email address.');
@@ -151,7 +151,16 @@
     });
   }
   let moveLater = false; try { moveLater = !!sessionStorage.getItem('ld-move-later'); } catch (e) {}
-  if (!String(me.username).includes('@') && !me.mustChange && !moveLater) setTimeout(moveModal, 900);
+  if (!String(me.username).includes('@') && !me.mustChange && !moveLater) {   // a small notice above the page (not a pop-up: it never blocks the screen)
+    const m0 = document.getElementById('main');
+    if (m0 && !document.getElementById('mvBar')) {
+      const bar = document.createElement('div'); bar.id = 'mvBar'; bar.className = 'notice'; bar.style.cssText = 'margin:12px 16px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap';
+      bar.innerHTML = '<span style="flex:1;min-width:220px"><b>Sign in with your email.</b> Trivedi POS now uses your email as your sign-in name for every app.</span><button class="btn sm primary" type="button" id="mvOpen">Use my email</button><button class="btn sm" type="button" id="mvHide">Not now</button>';
+      m0.parentNode.insertBefore(bar, m0);
+      bar.querySelector('#mvOpen').onclick = moveModal;
+      bar.querySelector('#mvHide').onclick = () => { try { sessionStorage.setItem('ld-move-later', '1'); } catch (e) {} bar.remove(); };
+    }
+  }
 
   // ----- owner: Logins screen -----
   const US = { list: null, err: '', inv: null, pick: {} };
