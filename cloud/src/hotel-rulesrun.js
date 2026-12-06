@@ -302,8 +302,15 @@ export function migrateAutoAudit(core) {
   }
   core.setKv('autoAuditOn', { at: now() });
 }
+// Owner, Dec 6 2026: the automatic night audit runs at 6:00 in the morning instead of 3:00, at every hotel. Once per hotel: a hotel still on
+// the old 3:00 (or that never saved a time) moves to 6:00; a hotel that picked its own different time keeps it. The change is in the history.
+export function migrateAuditTime6(core) {
+  if (core.kv('auditTime6', null)) return; const c = core.kv('config', null); if (!c) return;
+  const A = c.rules && c.rules.audit; if (A && A.autoTime === '03:00') { A.autoTime = '06:00'; core.setKv('config', c); RU.setLog(core, { username: 'system', role: 'system' }, 'Night Audit Rules', 'Run it at', '03:00', '06:00'); }
+  core.setKv('auditTime6', { at: now() });
+}
 export function cronTick(core, hotel, ms) {
-  ms = ms || core.clock(); try { migrateAutoAudit(core); } catch (e) { /* the next run tries again */ } core.hotelTz = (hotel && hotel.tz) || core.hotelTz || 'America/New_York'; const mails = [], done = []; if (!core.kv('config', null)) return { mails, done };
+  ms = ms || core.clock(); try { migrateAutoAudit(core); } catch (e) { /* the next run tries again */ } try { migrateAuditTime6(core); } catch (e) { /* the next run tries again */ } core.hotelTz = (hotel && hotel.tz) || core.hotelTz || 'America/New_York'; const mails = [], done = []; if (!core.kv('config', null)) return { mails, done };
   for (const [name, fn] of JOBS) { try { const n = fn(core, core.cfg(), ms, mails); if (n) done.push(name + ':' + n); } catch (e) { core.log('timer', name + ' failed: ' + String(e && e.message || e).slice(0, 150)); } }
   return { mails, done };
 }

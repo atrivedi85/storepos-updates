@@ -879,7 +879,7 @@ export class HotelCore {
     }
     if (req.hotel && req.hotel.id) { this.hotelId = req.hotel.id; this.hotelName = clip(req.hotel.name, 80) || this.hotelName || ''; }
     this.hotelTz = (req.hotel && req.hotel.tz) || this.hotelTz || 'America/New_York'; this.hotelSlug = (req.hotel && req.hotel.slug) || this.hotelSlug || ''; if (req.origin) this.origin = req.origin;
-    try { RW.migrateAutoAudit(this); } catch (e) { /* the timer tries again */ }   // once: the automatic night audit is ON for hotels that never chose
+    try { RW.migrateAutoAudit(this); } catch (e) { /* the timer tries again */ } try { RW.migrateAuditTime6(this); } catch (e) { /* the timer tries again */ }   // once: the automatic night audit is ON for hotels that never chose
     const c = this.cfg(), boss = ['owner', 'manager'].includes(me.role), mgr = () => { if (!boss) throw err(403, 'Only the owner or a manager can do that.'); };
     const isHk = HK_ROLES.includes(me.role), desk = () => { if (isHk) throw err(403, 'Housekeeping logins can only use the housekeeping screen.'); };
     const aud = () => { if (!(boss || me.role === 'night')) throw err(403, 'Only the owner, a manager or the night auditor can do that.'); };

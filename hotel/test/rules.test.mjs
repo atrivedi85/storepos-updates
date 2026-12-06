@@ -51,7 +51,7 @@ await t('change history: every changed setting is kept with who, when, old and n
   const n0 = (await setlog()).length; await okRules('stay', { minStay: 2, sellMessage: 'Pool closed' }); let L = await setlog(); assert.equal(L.length, n0 + 1); const x = L[0];
   assert.equal(x.user, 'Gus Owner'); assert.equal(x.role, 'owner'); assert.equal(x.area, 'Stay Rules'); assert.match(x.key, /Shortest stay/); assert.equal(x.old, '1'); assert.equal(x.new, '2'); assert.ok(x.at > 0); assert.equal(x.bdate, D);
   await okRules('stay', { minStay: 2 }); assert.equal((await setlog()).length, n0 + 1);
-  await rulesSave('audit', { auto: false, autoTime: '02:30' }, { cookie: gm }); L = await setlog(); assert.equal(L[0].user, 'Gina GM'); assert.equal(L[0].new, '02:30'); assert.equal(L[0].old, '03:00'); assert.equal(L[1].new, 'Off'); assert.equal(L[1].old, 'On');
+  await rulesSave('audit', { auto: false, autoTime: '02:30' }, { cookie: gm }); L = await setlog(); assert.equal(L[0].user, 'Gina GM'); assert.equal(L[0].new, '02:30'); assert.equal(L[0].old, '06:00'); assert.equal(L[1].new, 'Off'); assert.equal(L[1].old, 'On');
   await okRules('audit', { auto: true }); await okRules('audit', { auto: false }); assert.equal((await setlog('?area=Night')).length >= 3, true); assert.equal((await setlog('?user=Gina%20GM')).length, 3);
   await okRules('stay', { minStay: 1 });
 });

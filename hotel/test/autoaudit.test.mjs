@@ -34,7 +34,7 @@ await t('setup: a hotel with an owner, manager, front desk, night auditor and ho
 });
 
 await t('the automatic night audit is ON by default, at 3:00, and the page says so', async () => {
-  const R = (await st()).config.rules.audit; assert.equal(R.auto, true); assert.equal(R.autoTime, '03:00'); assert.equal(R.alertEmail, '');
+  const R = (await st()).config.rules.audit; assert.equal(R.auto, true); assert.equal(R.autoTime, '06:00'); assert.equal(R.alertEmail, '');
   const page = RW.PAGES.find(p => p.id === 'audit'); assert.match(page.intro, /by itself if your staff forgot/); assert.equal(page.fields.find(f => f.k === 'auto' || f.key === 'auto').def ?? true, true);
 });
 
@@ -47,38 +47,38 @@ await t('existing hotels: one that never chose is switched ON once; one that sav
 });
 
 await t('it runs at 3:00 hotel time and not before, saves the paperwork, and the bell says so', async () => {
-  const n0 = nAudits(); await site.cron(at(addDays(D0, 1), '02:45'), TZ); assert.equal(bdate(), D0, 'too early'); assert.equal(nAudits(), n0);
-  await site.cron(at(addDays(D0, 1), '03:00'), TZ); assert.equal(bdate(), addDays(D0, 1), 'ran at 3:00'); assert.equal(nAudits(), n0 + 1);
+  const n0 = nAudits(); await site.cron(at(addDays(D0, 1), '05:45'), TZ); assert.equal(bdate(), D0, 'too early'); assert.equal(nAudits(), n0);
+  await site.cron(at(addDays(D0, 1), '06:00'), TZ); assert.equal(bdate(), addDays(D0, 1), 'ran at 6:00'); assert.equal(nAudits(), n0 + 1);
   assert.ok(core.one('SELECT 1 x FROM auditpack WHERE bdate=?', D0), 'the paperwork is saved'); const p = RP.readPack(core, D0); assert.equal(p.by, 'automatic audit'); assert.ok(p.docs.length >= 5);
-  const l = (await alerts()).find(x => x.label === 'Night audit'); assert.ok(l, 'a bell line'); assert.equal(l.text, 'Night audit for ' + D0 + ' ran automatically at 3:00 AM. Paperwork saved.'); assert.equal(l.ref, 'auditpack:' + D0);
+  const l = (await alerts()).find(x => x.label === 'Night audit'); assert.ok(l, 'a bell line'); assert.equal(l.text, 'Night audit for ' + D0 + ' ran automatically at 6:00 AM. Paperwork saved.'); assert.equal(l.ref, 'auditpack:' + D0);
   const rep = await call('GET', '/report?name=auditpack&from=' + D0); assert.equal(rep.status, 200); assert.match(JSON.stringify(rep.json), /NIGHT AUDIT RUN/);
-  await site.cron(at(addDays(D0, 1), '03:15'), TZ); assert.equal(bdate(), addDays(D0, 1), 'only once for a night');
+  await site.cron(at(addDays(D0, 1), '06:15'), TZ); assert.equal(bdate(), addDays(D0, 1), 'only once for a night');
 });
 
 await t('when staff already ran the audit, the automatic one does nothing that night', async () => {
   const D1 = bdate(); await okOp('post', { res: B, kind: 'payment', code: 'CA', amount: core.balance(B) }); await okOp('checkOut', { id: B, force: true });
   await okOp('nightAudit', { date: D1 }); assert.equal(bdate(), addDays(D1, 1)); const n0 = nAudits(), notes0 = (await alerts()).length;
-  await site.cron(at(addDays(D1, 1), '03:00'), TZ); await site.cron(at(addDays(D1, 1), '03:15'), TZ); assert.equal(bdate(), addDays(D1, 1)); assert.equal(nAudits(), n0); assert.equal((await alerts()).length, notes0);
+  await site.cron(at(addDays(D1, 1), '06:00'), TZ); await site.cron(at(addDays(D1, 1), '06:15'), TZ); assert.equal(bdate(), addDays(D1, 1)); assert.equal(nAudits(), n0); assert.equal((await alerts()).length, notes0);
   assert.equal(JSON.parse(core.one('SELECT data FROM audits WHERE bdate=?', D1).data).by, 'Ora Owner');
 });
 
 await t('the hotel is turned off in Setup: the timer leaves it alone', async () => {
-  await okOp('rulesSave', { page: 'audit', values: { auto: false } }); const d = bdate(), n0 = nAudits(); await site.cron(at(addDays(d, 1), '04:00'), TZ); assert.equal(bdate(), d); assert.equal(nAudits(), n0);
+  await okOp('rulesSave', { page: 'audit', values: { auto: false } }); const d = bdate(), n0 = nAudits(); await site.cron(at(addDays(d, 1), '07:00'), TZ); assert.equal(bdate(), d); assert.equal(nAudits(), n0);
   await okOp('rulesSave', { page: 'audit', values: { auto: true } });
 });
 
 await t('1 or 2 days behind: it catches up by itself, one night per timer run', async () => {
-  const d = bdate(), P = at(addDays(d, 2), '03:00'), n0 = nAudits();
+  const d = bdate(), P = at(addDays(d, 2), '06:00'), n0 = nAudits();
   await site.cron(P, TZ); assert.equal(bdate(), addDays(d, 1), 'first night'); await site.cron(P + 9e5, TZ); assert.equal(bdate(), addDays(d, 2), 'second night'); await site.cron(P + 18e5, TZ); assert.equal(bdate(), addDays(d, 2), 'caught up'); assert.equal(nAudits(), n0 + 2);
   assert.ok(core.one('SELECT 1 x FROM auditpack WHERE bdate=?', d) && core.one('SELECT 1 x FROM auditpack WHERE bdate=?', addDays(d, 1)), 'paperwork for both nights');
 });
 
 await t('more than 2 days behind: it does not run, tells the bell once a day and e-mails once a day', async () => {
-  await okOp('rulesSave', { page: 'audit', values: { alertEmail: 'boss@auto.com' } }); const d = bdate(), n0 = nAudits(), m0 = site.mails.length, P = at(addDays(d, 4), '03:00');
+  await okOp('rulesSave', { page: 'audit', values: { alertEmail: 'boss@auto.com' } }); const d = bdate(), n0 = nAudits(), m0 = site.mails.length, P = at(addDays(d, 4), '06:00');
   await site.cron(P, TZ); await site.cron(P + 9e5, TZ); await site.cron(P + 18e5, TZ); assert.equal(bdate(), d); assert.equal(nAudits(), n0);
   const w = (await alerts()).filter(x => x.label === 'Night audit' && /days behind/.test(x.text)); assert.equal(w.length, 1, JSON.stringify(w)); assert.equal(w[0].text, "The hotel's date is 4 days behind, so the automatic night audit is waiting. Run the night audit, or ask the owner to fix the date.");
   const mm = site.mails.slice(m0).filter(m => m.to === 'boss@auto.com'); assert.equal(mm.length, 1); assert.match(mm[0].subject, /waiting/);
-  await site.cron(at(addDays(d, 5), '03:00'), TZ); assert.equal((await alerts()).filter(x => /days behind/.test(x.text)).length, 2, 'a new day, a new line'); assert.equal(site.mails.slice(m0).filter(m => m.to === 'boss@auto.com').length, 2); assert.equal(bdate(), d);
+  await site.cron(at(addDays(d, 5), '06:00'), TZ); assert.equal((await alerts()).filter(x => /days behind/.test(x.text)).length, 2, 'a new day, a new line'); assert.equal(site.mails.slice(m0).filter(m => m.to === 'boss@auto.com').length, 2); assert.equal(bdate(), d);
   const c = core.cfg(); c.bdate = addDays(d, 4); core.setKv('config', c);   // somebody fixes the date: the staff run of the day is normal again
 });
 
@@ -120,8 +120,15 @@ await t('the pack stays under one row: a big pack is split over rows and read ba
 
 await t('a pack that cannot be saved never blocks the audit; the bell then says so', async () => {
   const d = bdate(), orig = core.sql.exec.bind(core.sql); let boom = true; core.sql = new Proxy(core.sql, { get: (o, k) => k === 'exec' ? (q, ...a) => { if (boom && /INSERT INTO auditpack/.test(q)) throw new Error('disk full'); return orig(q, ...a); } : o[k] });
-  try { await site.cron(at(addDays(d, 1), '03:00'), TZ); } finally { boom = false; }
+  try { await site.cron(at(addDays(d, 1), '06:00'), TZ); } finally { boom = false; }
   assert.equal(bdate(), addDays(d, 1), 'the audit ran'); assert.ok(!core.one('SELECT 1 x FROM auditpack WHERE bdate=?', d)); assert.ok((await alerts()).some(x => /could not be saved/.test(x.text)));
+});
+
+await t('a hotel still on the old 3:00 moves to 6:00 once (its own different time is kept); the change is in the history', async () => {
+  const RW = await import(path.join(repo, 'cloud/src/hotel-rulesrun.js')), set = v => { const c = core.kv('config', null); c.rules = c.rules || {}; c.rules.audit = { ...(c.rules.audit || {}), autoTime: v }; core.setKv('config', c); core.sql.exec("DELETE FROM kv WHERE k='auditTime6'"); };
+  set('03:00'); RW.migrateAuditTime6(core); assert.equal(core.kv('config').rules.audit.autoTime, '06:00'); assert.ok(core.rows("SELECT 1 x FROM setlog WHERE key='Run it at' AND new='06:00'").length);
+  set('03:00'); core.setKv('auditTime6', { at: 1 }); RW.migrateAuditTime6(core); assert.equal(core.kv('config').rules.audit.autoTime, '03:00', 'only once: a hotel that later goes back to 3:00 keeps it');
+  set('23:30'); RW.migrateAuditTime6(core); assert.equal(core.kv('config').rules.audit.autoTime, '23:30');
 });
 
 console.log('\nautoaudit: ' + n + ' passed');

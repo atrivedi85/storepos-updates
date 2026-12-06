@@ -102,6 +102,8 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 
 ## Log (newest first)
 
+- **2026-12-06 · Claude (cloud) · Hotel Desk: the automatic night audit runs at 6:00 AM instead of 3:00 AM, at every hotel (owner asked).** Default of Setup > Rules > Night Audit Rules > "Run it at" is now 06:00 (`cloud/src/hotel-rules.js`), and `migrateAuditTime6` (`hotel-rulesrun.js`, called from the timer and when a hotel is opened) moves a hotel that had 03:00 saved to 06:00 once (kv `auditTime6`), logged in the change history. A hotel with its own different time keeps it; any hotel can still change the time in Setup. Tests: autoaudit.test.mjs (times moved to 6:00, new migration test). Server-only. NOT checked on the live hotels: look at each hotel's Night Audit Rules, or wait for tomorrow's 6:00 run.
+
 - **2026-12-06 · Claude (cloud) · Hotel Desk: split payment (a clerk asked how).** Post Payment page: tick "Split payment" -> a "Second payment" box (method, amount that fills itself with the rest of the balance, card last 4, "Total paid now"). SAVE posts two ordinary payments ("Split 1 of 2" / "Split 2 of 2" in the comments), each on its own method, so the shift report is right. New `hotel/app/split.js` (+ three small hooks in app.js payPage / payPageRows / postSave), styles in style.css. Ask Hotel Desk how-to topic `split` in `cloud/src/hotel-help.js`. Not offered for Guest Refund, Cash Paid Out, reward points. If the second post fails, the message says the first one went through. Cache tag 20261206s. Tried in a real browser on the test copy (cash 40 + Visa 70.24 -> balance 0); no step for it in ui.test.mjs yet.
 
 ### 2026-12-06 — Claude (cloud) — Kids Math: LED Pinball game
