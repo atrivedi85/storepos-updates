@@ -1054,6 +1054,7 @@ await step('the 20-second check leaves the screen alone when nothing changed; it
   // autoRefresh() is what the timer runs. A mark on <main> tells whether the screen was drawn again (a redraw makes a new <main>).
   const mark = () => p.evaluate(() => { document.querySelector('main').dataset.mark = '1'; }), same = () => p.evaluate(() => document.querySelector('main').dataset.mark === '1');
   const at = () => p.evaluate(() => { const w = document.querySelector('main .wrap'); return w.scrollTop + ',' + w.scrollLeft; });
+  await p.evaluate(() => autoRefresh()); await p.waitForTimeout(600);   // first catch up with anything an earlier step saved a moment ago, so only a change made DURING this step can redraw
   await p.setViewportSize({ width: 1100, height: 700 }); await go(p, '[data-nav=tape]'); await p.waitForSelector('h1.pgt');
   await p.evaluate(() => { const w = document.querySelector('main .wrap'); w.scrollTop = 140; w.scrollLeft = 120; getSelection().selectAllChildren(document.querySelector('main td.rm')); });
   const before = await at(), picked = await p.evaluate(() => String(getSelection())); if (before.startsWith('0,') || !picked) throw new Error('the test could not scroll the chart or highlight text: ' + before + ' / ' + picked);
@@ -1097,5 +1098,27 @@ await step('after a release the open screen moves to the new version by itself: 
   if (p.url().includes('_v=TESTNEW')) throw new Error('reloaded while a window was open');
   await p.click('[data-act=closeModal]'); await p.evaluate(() => { document.activeElement && document.activeElement.blur(); verCheck(true); }); await p.waitForURL(/_v=TESTNEW/); await p.waitForSelector('.tiles');
   await p.unroute(u => u.searchParams.has('_vc')); });
+const shot = async (pg, name) => { if (process.env.HOTEL_SHOTS_DIR) await pg.screenshot({ path: process.env.HOTEL_SHOTS_DIR + '/' + name }); };
+const chxHit = async what => (await fetch('http://localhost:' + (process.env.PORT || 8791) + '/_chx?do=' + what)).json();
+await step('Booking sites (Channex): the master sees the panel OFF, switches it on and the rooms are connected; guest messages are switched on', async () => {
+  const mctx = await b.newContext({ viewport: { width: 1400, height: 900 } }); const mm = await mctx.newPage(); mm.on('dialog', x => x.accept()); mm.on('pageerror', e => errs.push('MASTER3 PAGE ' + e.message));
+  await mm.goto(base); await mm.fill('#lu', 'seller@example.com'); await mm.fill('#lp', 'masterpassword1'); await mm.click('button[type=submit]'); await mm.waitForSelector('[data-act=mOpen]'); await mm.click('[data-act=mOpen]'); await mm.waitForSelector('.tiles');
+  await go(mm, '[data-ca=chGo][data-tab=ari]'); await mm.waitForSelector('[data-ca=tab][data-tab=chx]'); await go(mm, '[data-ca=tab][data-tab=chx]'); await mm.waitForSelector('.chxbox');
+  if (!await mm.isVisible('.chxbox:has-text("OFF for this hotel")') || !await mm.isVisible('.chxbox:has-text("Test server")')) throw new Error('panel should say OFF and test server: ' + await mm.textContent('.chxbox'));
+  if (await mm.locator('input[data-ca=chxMsg]:not([disabled])').count()) throw new Error('guest messages can be switched on before Channex'); await shot(mm, 'channex-panel-off.png');
+  await mm.click('input[data-ca=chxOn]'); await mm.waitForSelector('.chxbox:has-text("ON for this hotel")'); await mm.waitForSelector('.chxbox table td:has-text("Connected")'); if (await mm.locator('.chxbox b.err:has-text("missing")').count()) throw new Error('a room type is missing');
+  await mm.click('input[data-ca=chxMsg]:not([disabled])'); await mm.waitForSelector('input[data-ca=chxMsg]:checked'); await mm.waitForSelector('.chxbox:has-text("Last send")'); await mm.waitForSelector('[data-ca=chxFull]');
+  await mm.click('[data-ca=chxFull]'); await mm.waitForSelector('#toast:has-text("Full sync")'); await mm.fill('#chx_since', new Date(Date.now() - 864e5).toISOString().slice(0, 10)); await mm.click('[data-ca=chxRecover]'); await mm.waitForSelector('#chxOut:has-text("Checked")'); await shot(mm, 'channex-panel-on.png'); await mctx.close(); });
+await step('Booking sites (Channex): the owner sees the status only ("Your provider manages this connection.")', async () => {
+  const octx = await b.newContext({ viewport: { width: 1400, height: 900 } }); const o = await octx.newPage(); o.on('pageerror', e => errs.push('OWNER3 PAGE ' + e.message)); await o.goto(base); await o.fill('#lu', 'olive@demo.com'); await o.fill('#lp', 'ownerpassword4'); await o.click('button[type=submit]'); await o.waitForSelector('.tiles');
+  await go(o, '[data-ca=chGo][data-tab=ari]'); await o.waitForSelector('[data-ca=tab][data-tab=chx]'); await go(o, '[data-ca=tab][data-tab=chx]'); await o.waitForSelector('.chxbox:has-text("ON for this hotel")');
+  if (!await o.isVisible('.chxbox:has-text("Your provider manages this connection.")') || await o.locator('input[data-ca=chxOn], [data-ca=chxFull], [data-ca=chxSync], [data-ca=chxRecover]').count()) throw new Error('owner sees switches'); await shot(o, 'channex-panel-owner.png'); await octx.close(); });
+await step('Guest Messages: a booking and a guest message arrive; the unread badge shows; the desk reads it (card number hidden), replies, and the reservation has a Messages link', async () => {
+  const a1 = await chxHit('booking'); if (a1.result !== 'acked') throw new Error('booking: ' + JSON.stringify(a1)); const a2 = await chxHit('msg'); if (a2.error) throw new Error('message: ' + JSON.stringify(a2));
+  await p.reload(); await p.waitForSelector('.tiles'); await p.waitForSelector('[data-gm=open] .badge:has-text("1")', { state: 'attached' }); await go(p, '[data-gm=open]'); await p.waitForSelector('.gmrow:has-text("Sample")'); await go(p, '.gmrow'); await p.waitForSelector('.gmm.in');
+  const txt = await p.textContent('#gmMsgs'); if (!txt.includes('•••• 1111') || txt.includes('4111')) throw new Error('card text: ' + txt); if (!await p.isVisible('.gmconv:has-text("Do not send card numbers or ID pictures here.")')) throw new Error('no card note');
+  await shot(p, 'channex-guest-messages.png'); await p.fill('#gmText', 'Yes, parking is free. See you soon!'); await p.click('[data-gm=send]'); await p.waitForSelector('.gmm.out:has-text("sent")'); await p.waitForSelector('.gmm.out:has-text("parking is free")');
+  await p.fill('#gmText', 'My card is 4111 1111 1111 1111'); await p.click('[data-gm=send]'); await p.waitForSelector('#gmErr:has-text("card")'); await shot(p, 'channex-guest-messages-reply.png');
+  const rid = await p.evaluate(() => Object.keys(S.gm.byRes)[0]); await p.evaluate(id => openRes(+id), rid); await p.waitForSelector('[data-gm=res]:has-text("Messages (")'); await go(p, '[data-gm=res]'); await p.waitForSelector('.gmm.in'); await p.click('[data-act=closeModal]').catch(() => {}); });
 await p.setViewportSize({ width: 390, height: 800 }); await go(p, '[data-nav=tape]'); await p.screenshot({ path: 'phone.png' });
 console.log(errs.length ? 'CONSOLE ERRORS:\n' + errs.join('\n') : 'no console errors'); await b.close();

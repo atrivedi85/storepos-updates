@@ -5,7 +5,9 @@
 // One of these runs per hotel. Logins live in hotel-dir.js (the directory); every request arrives with `me` already checked.
 import * as nc from 'node:crypto';
 import * as SELL from './hotel-sell.js';
-import { touchAri } from './hotel-channels.js';
+import { touchAri, queueWanted } from './hotel-channels.js';
+import * as CX from './hotel-channex.js';
+import * as GM from './hotel-guestmsg.js';
 import * as RU from './hotel-rules.js';
 import { offer as ariOffer, ctxFor as ariCtx } from './hotel-ari.js';
 import * as RW from './hotel-rulesrun.js';
@@ -152,7 +154,7 @@ export class HotelCore {
       'CREATE TABLE IF NOT EXISTS imports(id INTEGER PRIMARY KEY AUTOINCREMENT, data TEXT NOT NULL)',
       'CREATE TABLE IF NOT EXISTS asklog(id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, bdate TEXT, role TEXT, q TEXT, norm TEXT, tool TEXT, params TEXT, outcome TEXT, total INTEGER, vote INTEGER DEFAULT 0, want TEXT)',   // Ask Hotel Desk questions (masked text, never the answer): hotel-learn.js
       'CREATE TABLE IF NOT EXISTS aireads(id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, bdate TEXT, state TEXT, idtype TEXT, filled TEXT, wrong TEXT)',   // AI Check-in: which boxes staff changed, per issuing state (names only): hotel-learn.js
-      'CREATE TABLE IF NOT EXISTS backups(day TEXT NOT NULL, part INTEGER NOT NULL, data TEXT, PRIMARY KEY(day, part))', NF.TABLE, ...NF.INDEXES, ...CH.TABLES]) this.sql.exec(q);
+      'CREATE TABLE IF NOT EXISTS backups(day TEXT NOT NULL, part INTEGER NOT NULL, data TEXT, PRIMARY KEY(day, part))', NF.TABLE, ...NF.INDEXES, ...CH.TABLES, ...GM.TABLES, ...CX.TABLES]) this.sql.exec(q);
     // columns added later (a hotel that already exists keeps its data; the new columns start empty)
     const addCol = (t, d) => { try { if (!this.rows('PRAGMA table_info(' + t + ')').some(x => x.name === d.split(' ')[0])) this.sql.exec('ALTER TABLE ' + t + ' ADD COLUMN ' + d); } catch (e) { /* already there */ } };
     for (const d of ['par TEXT', 'rsn TEXT', 'appr TEXT', 'voided INTEGER', 'own INTEGER', 'repl INTEGER']) addCol('lines', d);
@@ -319,13 +321,13 @@ export class HotelCore {
   putRes(r) {
     const old = this.one('SELECT status, arrive, depart, data FROM res WHERE id=?', r.id);
     this.sql.exec('INSERT OR REPLACE INTO res(id,status,arrive,depart,room,name,data) VALUES(?,?,?,?,?,?,?)', r.id, r.status, r.arrive, r.depart, r.room || '', (r.last + ', ' + r.first).toUpperCase(), JSON.stringify(r));
-    const c = this.kv('config', null); if (!c || !(c.channels || []).some(x => x.enabled)) return;   // channels that are on get the changed nights queued
+    const c = this.kv('config', null); if (!c || !queueWanted(this, c)) return;   // channels that are on get the changed nights queued
     const was = old ? JSON.parse(old.data) : null, act = x => x && ['reserved', 'inhouse'].includes(x.status) && !x.dayUse;
     if (was && act(was) && (was.status !== r.status || was.arrive !== r.arrive || was.depart !== r.depart || was.type !== r.type)) touchAri(this, c, was.type, was.arrive, was.depart);
     if (act(r) && (!was || !act(was) || was.arrive !== r.arrive || was.depart !== r.depart || was.type !== r.type)) touchAri(this, c, r.type, r.arrive, r.depart);
   }
   // Removes a reservation completely (used by Undo import only). Channels that are on get the nights queued again.
-  dropRes(r) { this.sql.exec('DELETE FROM res WHERE id=?', r.id); this.sql.exec('DELETE FROM pcfiles WHERE res=?', r.id); const c = this.kv('config', null); if (c && (c.channels || []).some(x => x.enabled) && ['reserved', 'inhouse'].includes(r.status) && !r.dayUse) touchAri(this, c, r.type, r.arrive, r.depart); }
+  dropRes(r) { this.sql.exec('DELETE FROM res WHERE id=?', r.id); this.sql.exec('DELETE FROM pcfiles WHERE res=?', r.id); const c = this.kv('config', null); if (c && queueWanted(this, c) && ['reserved', 'inhouse'].includes(r.status) && !r.dayUse) touchAri(this, c, r.type, r.arrive, r.depart); }
   touchRoom(c, room, start, endInclusive) { const rm = (c.rooms || []).find(x => x.no === room); if (rm) touchAri(this, c, rm.type, start, addDays(endInclusive, 1)); }
   activeRes() { return this.rows("SELECT data FROM res WHERE status IN ('reserved','inhouse')").map(x => JSON.parse(x.data)); }
   blocks() { return this.rows('SELECT * FROM blocks'); }
@@ -881,7 +883,7 @@ export class HotelCore {
     const c = this.cfg(), boss = ['owner', 'manager'].includes(me.role), mgr = () => { if (!boss) throw err(403, 'Only the owner or a manager can do that.'); };
     const isHk = HK_ROLES.includes(me.role), desk = () => { if (isHk) throw err(403, 'Housekeeping logins can only use the housekeeping screen.'); };
     const aud = () => { if (!(boss || me.role === 'night')) throw err(403, 'Only the owner, a manager or the night auditor can do that.'); };
-    if (p === '/state') { noteSignin(this, me); const st0 = this.state(me); try { const u = UF.cfgOf(this); if (st0.config) st0.config = { ...st0.config, wifiOn: !!(u.on && u.key) }; } catch (e) { /* no Wi-Fi */ } return { status: 200, json: { ...st0, notify: NF.counts(this, me), chat: CH.counts(this, me), lastAudit: RP.lastAudited(this), reportCat: HK_ROLES.includes(me.role) ? [] : RP.metaFor(me) } }; }
+    if (p === '/state') { noteSignin(this, me); const st0 = this.state(me); try { const u = UF.cfgOf(this); if (st0.config) st0.config = { ...st0.config, wifiOn: !!(u.on && u.key) }; } catch (e) { /* no Wi-Fi */ } return { status: 200, json: { ...st0, notify: NF.counts(this, me), chat: CH.counts(this, me), gm: GM.counts(this, me), lastAudit: RP.lastAudited(this), reportCat: HK_ROLES.includes(me.role) ? [] : RP.metaFor(me) } }; }
     // Tape Chart history (Dec 4): past stays for the weeks the desk scrolls back to. Stays are never deleted after check-out; /state only
     // carries the last 3 days, so older ones come from here, slimmed to what a bar shows. At most 62 days at a time, up to 400 days back.
     if (p === '/tapehist') { desk(); const c = this.cfg(), isD = d => /^\d{4}-\d{2}-\d{2}$/.test(d || ''); let from = isD(req.query.from) ? req.query.from : addDays(c.bdate, -14), to = isD(req.query.to) ? req.query.to : c.bdate;
@@ -975,6 +977,8 @@ export class HotelCore {
     if (this.curOwner && me.username) { const on = this.kv('ownerNames', []); if (!on.includes(me.username)) this.setKv('ownerNames', on.concat(me.username).slice(-10)); }   // lines from before the own column: the owner's name marks them
     if (AH.isOp(b.op)) return AH.op(this, b.op, a, me, c);   // Night Audit History and the folios of one night (hotel-audithist.js): the role is checked there
     if (CH.isOp(b.op)) return CH.op(this, b.op, a, me);   // Staff Chat (hotel-chat.js): everyone who can sign in to this hotel, housekeeping too
+    if (CX.isOp(b.op)) return CX.op(this, b.op, a, me, c);   // Channex panel (hotel-channex.js): the master switches it, owners and managers look
+    if (GM.isOp(b.op)) return GM.op(this, b.op, a, me);   // Guest Messages (hotel-guestmsg.js): everyone who can open reservations
     if (NF.isOp(b.op)) return NF.op(this, b.op, a, me);   // the bell and the activity log (hotel-notify.js): each action checks the role itself; housekeeping may only say it signed out
     desk();
     switch (b.op) {

@@ -10,6 +10,7 @@
 import { adapter as booking } from './hotel-ota-booking.js';
 import { adapter as expedia } from './hotel-ota-expedia.js';
 import { adapter as agoda } from './hotel-ota-agoda.js';
+import { adapter as channex } from './hotel-ota-channex.js';
 import { parseIcal, buildIcal, feedUrlProblem } from './hotel-ical.js';
 import { ctxFor, availAt, nightRateFor, restrAt, addDays, nightsBetween, isDay, typeInfoOf } from './hotel-ari.js';
 import { parseXml, deepAll } from './hotel-xml.js';
@@ -20,7 +21,7 @@ const clip = (s, n) => String(s == null ? '' : s).trim().slice(0, n);
 function err(code, msg) { const e = new Error(msg); e.code = code; return e; }
 
 /* ---------- the adapters ---------- */
-export const ADAPTERS = { booking, expedia, agoda };
+export const ADAPTERS = { booking, expedia, agoda, channex };   // channex is hidden from the Channels list: it has its own panel (hotel-channex.js) and a switch only the master login can turn on
 export const registerAdapter = a => { ADAPTERS[a.id] = a; };
 export const adapterList = () => Object.values(ADAPTERS).filter(a => !a.hidden);
 // A channel that only exists for tests: JSON instead of XML, and it may "send" through a transport the test gives it.
@@ -83,10 +84,15 @@ function enqueueFor(core, c, ch, type, from, to) {
   core.sql.exec('INSERT INTO chq(channel,type,start,end,at) VALUES(?,?,?,?,?)', ch.id, type, from, to, now());
   if (core.one('SELECT COUNT(*) n FROM chq WHERE channel=?', ch.id).n > 400) { const r = core.one('SELECT MIN(start) a, MAX(end) b FROM chq WHERE channel=? AND type=?', ch.id, type); core.sql.exec('DELETE FROM chq WHERE channel=? AND type=?', ch.id, type); core.sql.exec('INSERT INTO chq(channel,type,start,end,at) VALUES(?,?,?,?,?)', ch.id, type, r.a, r.b, now()); }
 }
+// Channex (hotel-channex.js) keeps its own on/off switch and room type mapping in the hotel's kv "channex"; its waiting changes use the same queue (channel "channex").
+export const chxLive = core => { try { const k = core.kv('channex', null); return !!(k && k.on && k.propertyId); } catch (e) { return false; } };
+export const queueWanted = (core, c) => (c.channels || []).some(x => x.enabled) || chxLive(core);
+export const chxPseudo = core => { const k = core.kv('channex', null) || {}; return { id: 'channex', enabled: true, map: { rooms: Object.keys((k.map || {}).roomTypes || {}).map(type => ({ type, room: k.map.roomTypes[type] })), plans: [] }, markup: 0, currency: 'USD' }; };
 // "These nights of this room type changed" -> a delta for every channel that is on. `toExclusive` is the departure day.
 export function touchAri(core, c, type, from, toExclusive) {
-  if (!(c.channels || []).some(x => x.enabled)) return;
-  const to = addDays(toExclusive, -1); for (const ch of c.channels) if (ch.enabled) enqueueFor(core, c, ch, type, from, to < from ? from : to);
+  const chx = chxLive(core); if (!chx && !(c.channels || []).some(x => x.enabled)) return;
+  const to = addDays(toExclusive, -1); for (const ch of (c.channels || [])) if (ch.enabled) enqueueFor(core, c, ch, type, from, to < from ? from : to);
+  if (chx) enqueueFor(core, c, chxPseudo(core), type, from, to < from ? from : to);
 }
 export const touchAll = (core, c) => { for (const t of c.types) touchAri(core, c, t.code, c.bdate, addDays(c.bdate, 365)); };
 

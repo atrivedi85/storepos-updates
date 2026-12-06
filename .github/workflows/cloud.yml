@@ -9,6 +9,8 @@ jobs:
     runs-on: ubuntu-latest
     env:
       HAS_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
+      HAS_CHANNEX_KEY: ${{ secrets.CHANNEX_API_KEY != '' }}
+      HAS_CHANNEX_HOOK: ${{ secrets.CHANNEX_WEBHOOK_SECRET != '' }}
     steps:
       - uses: actions/checkout@v4
       - name: Waiting for the Cloudflare key
@@ -24,6 +26,28 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: cloud
+      # Channex (Hotel Desk): the account-wide key and the webhook secret are Worker secrets. Each is set only when its GitHub secret is not empty,
+      # so the deploy never fails when they are absent. (CHANNEX_BASE is a plain setting: the test server until it is changed in cloud/wrangler.toml.)
+      - name: Set the Channex key on the server (only when it exists)
+        if: env.HAS_TOKEN == 'true' && env.HAS_CHANNEX_KEY == 'true'
+        uses: cloudflare/wrangler-action@v3
+        env:
+          CHANNEX_API_KEY: ${{ secrets.CHANNEX_API_KEY }}
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: cloud
+          secrets: CHANNEX_API_KEY
+      - name: Set the Channex webhook secret on the server (only when it exists)
+        if: env.HAS_TOKEN == 'true' && env.HAS_CHANNEX_HOOK == 'true'
+        uses: cloudflare/wrangler-action@v3
+        env:
+          CHANNEX_WEBHOOK_SECRET: ${{ secrets.CHANNEX_WEBHOOK_SECRET }}
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: cloud
+          secrets: CHANNEX_WEBHOOK_SECRET
       - name: Check it answers
         if: env.HAS_TOKEN == 'true'
         run: |

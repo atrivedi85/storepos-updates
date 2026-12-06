@@ -246,3 +246,9 @@ body.chdock .clwin{right:460px}
 .clring .clb{width:50px;height:50px}
 @media (max-width:700px){.clwin{inset:0;width:auto;max-height:none;aspect-ratio:auto;border-radius:0;right:0;bottom:0}.clbar{bottom:calc(22px + env(safe-area-inset-bottom))}}
 @media print{.clwin,.clring{display:none!important}}
+/* Guest Messages (gmsg.js) */
+.gmwrap{display:grid;grid-template-columns:minmax(220px,300px) 1fr;gap:12px;align-items:start}
+.gmlist{max-height:70vh;overflow:auto;padding:6px}.gmrow{display:block;padding:8px;border-radius:8px;color:inherit;text-decoration:none;border-bottom:1px solid #e3e8f0}.gmrow.on{background:#dbe8ff}
+.gmmsgs{max-height:48vh;overflow:auto;display:flex;flex-direction:column;gap:8px;margin:8px 0}.gmm{max-width:80%;padding:8px 10px;border-radius:12px;background:#eef1f6}.gmm.out{align-self:flex-end;background:#dbe8ff}
+.gmconv textarea{width:100%;box-sizing:border-box}
+@media(max-width:700px){.gmwrap{grid-template-columns:1fr}}

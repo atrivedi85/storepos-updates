@@ -59,7 +59,7 @@ function fromChlog(core, after, before, lim) {
   const rows = rowsOf(core, 'SELECT id, at, channel, kind, msg FROM chlog WHERE ' + w.join(' AND ') + ' ORDER BY id DESC LIMIT ' + (lim * 4 + 20), ...a), last = new Map(), out = [];
   for (const r of rows) {
     const k = r.channel + '|' + r.kind + '|' + short(r.msg, 60), prev = last.get(k); if (prev != null && prev - r.at < REPEAT_MS) continue; last.set(k, r.at);
-    const name = { ical: 'Calendar link', booking: 'Booking.com', expedia: 'Expedia', agoda: 'Agoda', test: 'Test channel' }[r.channel] || short(r.channel, 20);
+    const name = { ical: 'Calendar link', booking: 'Booking.com', expedia: 'Expedia', agoda: 'Agoda', channex: 'Channex', test: 'Test channel' }[r.channel] || short(r.channel, 20);
     out.push({ key: 'c' + r.id, label: name, text: short(r.msg, 160), at: r.at, cur: r.at, ref: 'channels' });
   }
   return out;

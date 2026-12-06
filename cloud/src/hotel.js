@@ -15,6 +15,8 @@ import { syncAllFeeds } from './hotel-channels.js';
 import { dnrPrepare, dnrFinish } from './hotel-dnr.js';
 import * as CARD from './hotel-card.js';
 import { exportAsks } from './hotel-train.js';
+import * as CX from './hotel-channex.js';
+import * as CXO from './hotel-ota-channex.js';
 
 const SEC = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY', 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' };
 const RAW_SEC = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY' };
@@ -23,7 +25,7 @@ const out = (status, json, cookie) => { const h = new Headers(SEC); if (cookie) 
 
 export class Hotel extends DurableObject {
   async fetch(req) {
-    const u = new URL(req.url); let body = null;
+    const u = new URL(req.url); let body = null; CXO.configure(this.env);
     if (req.method === 'POST') {
       // Browsers send an Origin on POST: only this website may post here.
       const o = req.headers.get('Origin'); if (o && new URL(o).host !== u.host) return out(403, { error: 'Not allowed.' });
@@ -41,8 +43,9 @@ export class Hotel extends DurableObject {
         try { await dnrPrepare(this.core, this.dirCall(u), hotel, { path: '/cron' }); } catch (e) { /* the next run tries again */ }   // a hotel nobody opens still moves its old Do Not Rent entries into the shared list
         if (!this.core.kv('config', null)) return out(200, { skipped: true });
         this.core.hotelTz = hotel.tz || 'America/New_York'; let r = []; try { r = await syncAllFeeds(this.core, this.core.cfg(), (a, b) => fetch(a, b)); } catch (e) { /* calendar links are not allowed to stop the timer */ }
+        this.chxFlags(this.core); try { await CX.tick(this.core, this.chxDeps(u), hotel); } catch (e) { /* Channex is tried again in 15 minutes */ }   // Channex: send what is waiting, a full send after the night audit, read guest messages
         const t = this.core.cronTick(hotel); if (t.mails.length) { try { await this.sendMails(u, hotel.id, t.mails); } catch (e) { /* mail trouble is not an audit problem */ } }   // the hotel's own timed rules (release at 6 pm, automatic night audit, reminders, data clean-up)
-        return out(200, { feeds: r.length, jobs: t.done });
+        this.chxAlarm(); return out(200, { feeds: r.length, jobs: t.done });
       }
       await dnrPrepare(this.core, this.dirCall(u), hotel, { path: '/op', body: { op: 'resSave' } });   // the booking page must not book a guest who is on the shared Do Not Rent list
       const r = publicHandle(this.core, { ...base, ip: req.headers.get('x-hd-ip') || '', origin: u.origin, hotel });
@@ -73,6 +76,14 @@ export class Hotel extends DurableObject {
       this.core = this.core || new HotelCore(this.ctx.storage.sql);
       return out(200, { rows: exportAsks(this.core) });
     }
+    if (kind === 'chx') {   // Channex hands us a booking or a guest message (hotel-channex-hub.js). Only our own Worker sends this (index.js removes every x-hd-* header a browser sends).
+      if (req.headers.get('x-hd-internal') !== '1' || u.pathname !== '/hotel/api/channex' || req.method !== 'POST') return out(404, { error: 'Not found.' });
+      let hotel = null; try { hotel = JSON.parse(decodeURIComponent(req.headers.get('x-hd-hotel') || '')); } catch (e) { /* none */ }
+      if (!hotel || !hotel.id) return out(400, { error: 'Not found.' });
+      this.core = this.core || new HotelCore(this.ctx.storage.sql); if (!this.core.kv('config', null)) return out(200, { ok: true, skipped: 'no hotel' });
+      const meta = this.core.kv('chxhotel', {}); this.core.hotelId = hotel.id; this.core.hotelTz = meta.tz || this.core.hotelTz || 'America/New_York'; this.core.origin = u.origin; this.chxFlags(this.core);
+      const r = await CX.hotelAct(this.core, this.chxDeps(u), body || {}); this.chxAlarm(); return out(200, r);
+    }
     if (kind === 'wipe') {   // only the directory sends this, after the master deleted the hotel (index.js removes every x-hd-* header a browser sends)
       if (req.headers.get('x-hd-internal') !== '1' || u.pathname !== '/hotel/api/wipe') return out(404, { error: 'Not found.' });
       await this.ctx.storage.deleteAll(); this.core = null; return out(200, { ok: true });
@@ -87,20 +98,31 @@ export class Hotel extends DurableObject {
     }
     let who = null; try { who = JSON.parse(decodeURIComponent(req.headers.get('x-hd-who') || '')); } catch (e) { /* not signed in */ }
     if (!who || !who.user || !who.hotel) return out(401, { error: 'Please sign in.' });
-    this.core = this.core || new HotelCore(this.ctx.storage.sql);
+    this.core = this.core || new HotelCore(this.ctx.storage.sql); this.chxFlags(this.core);
     this.cardWire();
     await dnrPrepare(this.core, this.dirCall(u), who.hotel, base);   // a recent copy of the owner group's Do Not Rent list (hotel-dnr.js)
     let r = this.core.handle({ ...base, me: who.user, hotel: who.hotel, origin: u.origin });
     if (r.cardKick) for (const id of r.cardKick) for (const w of this.ctx.getWebSockets('hid:' + id)) { try { w.close(4001, 'This helper was removed in Hotel Desk'); } catch (e) { /* gone */ } }
     if (r.dnrWrite) r = await dnrFinish(this.core, this.dirCall(u), who.hotel, who.user, r);
     if (r.task && r.status === 200 && r.task.kind === 'push') { try { await pushPrepare(this.core, this.dirCall(u)); } catch (e) { /* no notifications this time */ } }   // Staff Chat notifications: the shared sending key (hotel-push.js)
-    if (r.task && r.status === 200) { try { r.json = { ...r.json, ...(await runAny(this.core, r.task, (a, b) => fetch(a, b), viaLedger(this.env, who.hotel.id))) }; } catch (e) { return out(502, { error: String(e && e.message || e).slice(0, 200) }); } }   // fetching calendars and the like
+    if (r.task && r.status === 200) { try { r.json = { ...r.json, ...(await runAny(this.core, r.task, (a, b) => fetch(a, b), viaLedger(this.env, who.hotel.id), this.chxDeps(u))) }; } catch (e) { return out(502, { error: String(e && e.message || e).slice(0, 200) }); } }   // fetching calendars and the like
+    this.chxAlarm();   // a change that Channex must hear about: send it a few seconds from now (and the 15-minute timer is the backstop)
     if (r.mails && r.status === 200) { const sent = await this.sendMails(u, who.hotel.id, r.mails); if (sent === false) r.json = { ...r.json, mailSent: false }; }
     if (r.mail && r.status === 200) {   // guest e-mails (confirmation, folio) go out through the directory's e-mail account
       try { const m = await this.env.HOTEL.get(this.env.HOTEL.idFromName('directory')).fetch(new Request(u.origin + '/hotel/api/internal/mail', { method: 'POST', headers: { 'x-hd-kind': 'dir', 'x-hd-internal': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ hotel: who.hotel.id, ...r.mail }) })); const j = await m.json(); if (!m.ok) return out(m.status, j); }
       catch (e) { return out(502, { error: 'The e-mail could not be sent. Try again.' }); }
     }
     return out(r.status, r.json);
+  }
+  // Channex (hotel-channex.js): what the screens need to know (no secret), the helpers the module works with, and the short-delay send after a change.
+  chxFlags(core) { const e = CXO.envOf(this.env); core.chxKey = !!e.key; core.chxHook = !!e.secret; core.chxStaging = CXO.isStaging(e.base); }
+  chxDeps(u) { const e = CXO.envOf(this.env); return { client: e.key ? CXO.makeClient({ key: e.key, base: e.base, fetchFn: (a, b) => fetch(a, b) }) : null, hasKey: !!e.key, secret: e.secret, base: e.base, origin: u.origin, dir: this.dirCall(u) }; }
+  chxAlarm() { try { if (this.core && this.env.CHANNEX_API_KEY && CX.wantSend(this.core)) this.ctx.storage.getAlarm().then(a => { if (!a) return this.ctx.storage.setAlarm(Date.now() + 15000); }).catch(() => {}); } catch (e) { /* the 15-minute timer sends it */ } }
+  async alarm() {
+    CXO.configure(this.env); this.core = this.core || new HotelCore(this.ctx.storage.sql); const meta = this.core.kv('chxhotel', null); if (!meta || !this.core.kv('config', null)) return;
+    this.core.hotelId = meta.id; this.core.hotelTz = meta.tz || 'America/New_York'; this.core.origin = meta.origin || 'https://trivedipos.com'; this.chxFlags(this.core);
+    let r = null; try { r = await CX.sendNow(this.core, this.chxDeps(new URL(this.core.origin))); } catch (e) { r = null; }
+    const att = (this.core.kv('chxalarm', { n: 0 }).n || 0) + 1; if (CX.wantSend(this.core) && att < 6) { this.core.setKv('chxalarm', { n: att }); await this.ctx.storage.setAlarm(Date.now() + 65000); } else this.core.setKv('chxalarm', { n: 0 });   // waiting for Channex's 10-a-minute limit, or a failed send: a few more tries, then the 15-minute timer
   }
   // Card Helper websockets (hibernating): what the card rules need to know about them and to say to them
   cardWire() {
