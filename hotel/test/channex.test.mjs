@@ -39,7 +39,7 @@ await t('no key: Channex stays idle everywhere and the screen says it is not set
   assert.equal(CXO.configure({}), false); assert.equal(CXO.adapter.approved, false);
   const s = (await mokOp(A, 'chxStatus', {})).channex; assert.deepEqual([s.configured, s.on, s.msgOn, s.canSwitch], [false, false, false, true]);
   const r = await mop(A, 'chxSwitch', { on: true }); assert.equal(r.status, 400); assert.match(r.json.error, /not set up yet/);
-  await site.cron(); assert.deepEqual(await site.chxPoll(), { acked: 0, skipped: 0, failed: 0, pages: 0, idle: true }); assert.equal(mock.calls.length, 0, 'nothing was sent anywhere');
+  await site.cron(); assert.deepEqual(await site.chxPoll(), { acked: 0, skipped: 0, failed: 0, held: 0, pages: 0, idle: true }); assert.equal(mock.calls.length, 0, 'nothing was sent anywhere');
   assert.equal((await site.chxWebhook('{}', {})).status, 401, 'no secret set: nothing is accepted');
   assert.equal(core.kv('channex', null), null, 'nothing was saved either');
 });
@@ -183,19 +183,21 @@ await t('the feed is read once for the whole account and drained over several pa
   mock.revs.length = 0; mock.reset(); const bad = mock.addRevision({ bookingId: 'bk-bad', propertyId: PA, roomTypeId: RT.NK, arrive: addDays(D, 61), depart: addDays(D, 60), code: 'bad' });
   const good = []; for (let i = 0; i < 24; i++) good.push(mock.addRevision({ bookingId: 'bk-f' + i, propertyId: PA, roomTypeId: i % 2 ? RT.NQQ : RT.NK, arrive: addDays(D, 80 + i), depart: addDays(D, 81 + i), last: 'Feed' + i, mail: 'f' + i + '@example.com' }));
   const other = mock.addRevision({ bookingId: 'bk-other', propertyId: 'a-property-we-do-not-know', roomTypeId: 'x', arrive: addDays(D, 80), depart: addDays(D, 81) });
-  const r = await site.chxPoll(); assert.deepEqual([r.acked, r.skipped, r.failed], [24, 1, 1]); assert.ok(r.pages >= 4, 'several pages of 10'); assert.equal(mock.reqs('/booking_revisions/feed', 'GET').every(c => /pagination\[limit\]=10/.test(c.path)), true);
-  assert.ok(good.every(x => x.acked) && other.acked && !bad.acked, 'the one that failed stays in the feed'); for (const i of [0, 7, 23]) { const [x] = resOf(core, 'bk-f' + i); assert.equal(x.email, 'f' + i + '@example.com', 'saved before the ack hid it'); }
+  const r = await site.chxPoll(); assert.deepEqual([r.acked, r.skipped, r.failed, r.held], [24, 0, 1, 1]); assert.ok(r.pages >= 4, 'several pages of 10'); assert.equal(mock.reqs('/booking_revisions/feed', 'GET').every(c => /pagination\[limit\]=10/.test(c.path)), true);
+  assert.ok(good.every(x => x.acked) && !other.acked && !bad.acked, 'the one that failed stays in the feed, and the one for a property we do not know is held, not acknowledged'); for (const i of [0, 7, 23]) { const [x] = resOf(core, 'bk-f' + i); assert.equal(x.email, 'f' + i + '@example.com', 'saved before the ack hid it'); }
   assert.equal(resOf(core, 'bk-bad').length, 0); assert.ok(notes(core, 'alerts').some(x => /booking could not be put on the books/.test(x)), 'a bell alert for the failure'); assert.equal(CX.cxGet(core).lastError.length > 0, true);
   const ack = mock.reqs('/booking_revisions/' + good[0].id + '/ack'); assert.equal(ack.length, 1); const i1 = mock.calls.findIndex(c => c.path.endsWith('/' + good[0].id + '/ack')); assert.ok(i1 > 0);
-  const again = await site.chxPoll(); assert.deepEqual([again.acked, again.skipped, again.failed], [0, 0, 1], 'the failing one is tried again, nothing is lost or doubled'); assert.equal(core.one("SELECT COUNT(*) n FROM notes WHERE tab='alerts' AND text LIKE '%could not be put on the books%'").n, 1, 'the same alert is not repeated');
+  const again = await site.chxPoll(); assert.deepEqual([again.acked, again.skipped, again.failed, again.held], [0, 0, 1, 1], 'the failing one is tried again, nothing is lost or doubled'); assert.equal(core.one("SELECT COUNT(*) n FROM notes WHERE tab='alerts' AND text LIKE '%could not be put on the books%'").n, 1, 'the same alert is not repeated');
   bad.attributes.arrival_date = addDays(D, 60); bad.attributes.departure_date = addDays(D, 61); bad.attributes.rooms[0].checkin_date = addDays(D, 60); bad.attributes.rooms[0].checkout_date = addDays(D, 61); bad.attributes.rooms[0].days = { [addDays(D, 60)]: '90.00' }; bad.attributes.amount = bad.attributes.rooms[0].amount = '90.00'; const fix = await site.chxPoll(); assert.deepEqual([fix.acked, fix.failed], [1, 0]); assert.equal(resOf(core, 'bk-bad').length, 1);
 });
 
-await t('a hotel that is off: its revisions are acknowledged and skipped, nothing is booked; a revision for a property we do not know too', async () => {
+await t('a hotel that is off: its revisions are held (NOT acknowledged, so the guest details stay), nothing is booked; once it is switched on the booking comes in', async () => {
   await mokOp(B, 'chxSwitch', { on: true }); const PB0 = CX.cxGet(coreB).propertyId; assert.ok(PB0); assert.equal(mock.props.size, 2); PB = PB0; await mokOp(B, 'chxSwitch', { on: false });
   assert.deepEqual(await site.chxIo().route(PB), { hotel: B, on: false }); const rbefore = coreB.one('SELECT COUNT(*) n FROM res').n;
-  const off = mock.addRevision({ bookingId: 'bk-b', propertyId: PB, roomTypeId: CX.cxGet(coreB).map.roomTypes.NK, arrive: addDays(D, 9), depart: addDays(D, 10) }); const r = await site.chxPoll(); assert.deepEqual([r.skipped, r.acked, r.failed], [1, 0, 0]); assert.equal(off.acked, true); assert.equal(coreB.one('SELECT COUNT(*) n FROM res').n, rbefore);
+  const off = mock.addRevision({ bookingId: 'bk-b', propertyId: PB, roomTypeId: CX.cxGet(coreB).map.roomTypes.NK, arrive: addDays(D, 9), depart: addDays(D, 10) }); mock.revs.splice(0, mock.revs.length, off); const r = await site.chxPoll(); assert.deepEqual([r.held, r.acked, r.failed], [1, 0, 0]); assert.equal(off.acked, false, 'not acknowledged while off'); assert.equal(coreB.one('SELECT COUNT(*) n FROM res').n, rbefore);
   await site.cron(); freshMinute(); mock.reset(); await okOp('resSave', { last: 'Quiet', arrive: addDays(D, 5), depart: addDays(D, 6), type: 'NK' }, ownerB); await site.cron(); assert.equal(mock.calls.length, 0, 'B sends nothing while it is off'); assert.equal(coreB.one("SELECT COUNT(*) n FROM chq WHERE channel='channex'").n, 0);
+  const rb2 = coreB.one('SELECT COUNT(*) n FROM res').n; await mokOp(B, 'chxSwitch', { on: true }); const r2 = await site.chxPoll(); assert.deepEqual([r2.acked, r2.held], [1, 0], 'switched on: the held booking comes in'); assert.equal(off.acked, true); assert.equal(coreB.one('SELECT COUNT(*) n FROM res').n, rb2 + 1);
+  await mokOp(B, 'chxSwitch', { on: false });
 });
 
 await t('no room free: the booking is still created (no room, overbooked) and a bell alert says so; the rooms sent never go below 0', async () => {
