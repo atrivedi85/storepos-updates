@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>DraftStudio</title>
+  <link rel="icon" href="/icon.png">
+  <link data-trunk rel="rust" data-bin="cadcraft-web" data-wasm-opt="z" data-weak-refs />
+  <style>
+    html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #0b1424; }
+    #cadcraft_canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+    #cadcraft_loading { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+      color: #c9d4e5; font: 15px -apple-system, "Segoe UI", Roboto, Arial, sans-serif; text-align: center; padding: 24px;
+      background: radial-gradient(900px 500px at 50% 20%, rgba(37,99,235,.28), transparent 70%), #0b1424; }
+    #cadcraft_loading b { font-size: 30px; color: #fff; letter-spacing: -.5px; }
+    #cadcraft_loading small { color: #8fa1bd; font-size: 12.5px; max-width: 460px; line-height: 1.5; }
+    #cadcraft_loading a { color: #9ec1ff; pointer-events: auto; }
+    .bar { width: 220px; height: 4px; border-radius: 4px; background: rgba(255,255,255,.12); overflow: hidden; }
+    .bar i { display: block; width: 40%; height: 100%; border-radius: 4px; background: #2f6df0; animation: slide 1.2s infinite ease-in-out; }
+    @keyframes slide { 0% { margin-left: -40%; } 100% { margin-left: 100%; } }
+  </style>
+</head>
+<body>
+  <canvas id="cadcraft_canvas"></canvas>
+  <div id="cadcraft_loading"><b>DraftStudio</b><span>Loading the drawing program&hellip; the first time takes a little longer.</span><div class="bar"><i></i></div>
+    <small>Built on the open-source CADCraft (MIT / Apache-2.0). <a href="licenses/NOTICE.txt">Licences and credits</a>. Your drawings stay on your computer: Open reads a file, Save downloads one.</small></div>
+</body>
+</html>

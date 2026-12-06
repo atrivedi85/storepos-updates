@@ -61,12 +61,12 @@ test('sign up → confirm email → owner approves with apps → apps enforced',
   // owner list shows the waiting sign-up; only the owner approves
   assert.equal((await boss.login('atrivedi85')).status, 200);
   const list = (await boss.call('GET', '/api/admin/users')).data.users, k = list.find(u => u.username === 'kim@example.com');
-  assert.equal(k.pending, true); assert.equal(k.emailVerified, true); assert.deepEqual(k.apps, { books: false, pos: false, pdf: true, math: false, hotel: false });
+  assert.equal(k.pending, true); assert.equal(k.emailVerified, true); assert.deepEqual(k.apps, { books: false, pos: false, pdf: true, draft: true, math: false, hotel: false });
   assert.equal((await boss.call('POST', '/api/admin/approve', { username: 'kim@example.com', apps: { pdf: true, math: true } })).status, 200);
   lg = await kim.login('kim@example.com'); assert.equal(lg.status, 200, JSON.stringify(lg.data)); assert.equal(lg.data.escrow, true);
   assert.ok(await V.unlockWithPassword(lg.data.vault, PW));
   const me = (await kim.call('GET', '/api/me')).data;
-  assert.deepEqual(me.apps, { books: false, pos: false, pdf: true, math: true, hotel: false });
+  assert.deepEqual(me.apps, { books: false, pos: false, pdf: true, draft: true, math: true, hotel: false });
   assert.equal((await kim.call('GET', '/api/companies')).status, 403, 'Ledger Desk off');
   assert.equal((await kim.call('GET', '/api/pos/stores')).status, 403, 'POS back office off');
   assert.equal((await kim.call('GET', '/api/math/scores')).status, 200, 'Kids Math on');
@@ -76,7 +76,7 @@ test('sign up → confirm email → owner approves with apps → apps enforced',
   assert.equal((await kim.call('GET', '/api/math/scores')).status, 403);
   // old logins keep what they had (no switches stored yet)
   const old = (await boss.call('GET', '/api/admin/users')).data.users.find(u => u.username === 'oldfriend');
-  assert.deepEqual(old.apps, { books: true, pos: true, pdf: true, math: true, hotel: true });
+  assert.deepEqual(old.apps, { books: true, pos: true, pdf: true, draft: true, math: true, hotel: true });
   // a denied sign-up is removed
   await signup(new B(h.url), 'spam@example.com', 'Spammer');
   { const rr = await kim.call('GET', '/api/companies'); assert.equal(rr.status, 200, JSON.stringify(rr.data)); }

@@ -10,12 +10,12 @@ import { Buffer } from 'node:buffer';
 //   (u.escrow, locked with a key only this server has), so after an email reset the books open with the new password.
 //   People whose copy isn't stored yet (they haven't signed in since) are asked for their recovery code, as before.
 
-export const APPS = ['books', 'pos', 'pdf', 'math', 'hotel'];
-const LEGACY = u => ({ books: !u.posOnly, pos: true, pdf: true, math: !u.posOnly, hotel: true });   // hotel: Hotel Desk still needs a Hotel Desk login with the same e-mail
+export const APPS = ['books', 'pos', 'pdf', 'draft', 'math', 'hotel'];   // draft = DraftStudio (trivedipos.com/draft, its own Worker asks /api/me)
+const LEGACY = u => ({ books: !u.posOnly, pos: true, pdf: true, draft: true, math: !u.posOnly, hotel: true });   // hotel: Hotel Desk still needs a Hotel Desk login with the same e-mail
 export function appsOf(u) { const d = LEGACY(u), a = u.apps || {}; const o = {}; for (const k of APPS) o[k] = u.admin ? true : (k in a ? !!a[k] : d[k]); return o; }
 export const appOn = (u, app) => !!appsOf(u)[app];
 const cleanApps = (x, base) => { const o = { ...base }; for (const k of APPS) if (x && typeof x[k] === 'boolean') o[k] = x[k]; return o; };
-export const DEFAULT_APPS = { books: false, pos: false, pdf: true, math: false, hotel: false };   // owner's choice for approved sign-ups: PdfStudio only
+export const DEFAULT_APPS = { books: false, pos: false, pdf: true, draft: true, math: false, hotel: false };   // owner's choice for approved sign-ups: PdfStudio only
 const SITE = 'https://trivedipos.com';
 const TOKEN_MIN = { verify: 24 * 60, reset: 30 };
 
@@ -78,7 +78,7 @@ export async function acctPublic(L, req, p, H, ip) {
     if (L.findUser(email) || L.emailTaken(email)) return j(200, { ok: true, existed: true });   // already has a Trivedi account: nothing to do
     const bad = H.pwProblem(b.auth); if (bad || !H.validVault(b.vault) || H.pwProblem(b.recAuth)) return j(400, { error: 'Bad key data' });
     let name = ''; try { name = decodeURIComponent(req.headers.get('x-tp-hotel-name') || ''); } catch (e) { /* none */ }
-    const u = { username: email, email, name: H.clip(name, 80) || email, admin: false, created: new Date().toISOString(), emailVerified: true, fromHotel: true, apps: { ...DEFAULT_APPS, pdf: false, hotel: true }, vault: { pw: H.cleanWrap(b.vault.pw), rec: H.cleanWrap(b.vault.rec) } };
+    const u = { username: email, email, name: H.clip(name, 80) || email, admin: false, created: new Date().toISOString(), emailVerified: true, fromHotel: true, apps: { ...DEFAULT_APPS, pdf: false, draft: false, hotel: true }, vault: { pw: H.cleanWrap(b.vault.pw), rec: H.cleanWrap(b.vault.rec) } };
     const esc = await escrowSeal(L, H, b.dek); if (esc) u.escrow = esc;
     L.setPw(u, b.auth); L.setRec(u, b.recAuth); L.saveUser(u); L.log('Trivedi account made from a Hotel Desk login:', email);
     return j(200, { ok: true, made: true });
@@ -121,7 +121,7 @@ export async function acctPublic(L, req, p, H, ip) {
     let u = id.includes('@') ? (L.usersWithEmail(id)[0] || L.findUser(id)) : L.findUser(id);
     if (u && !u.disabled && !u.pending && u.email && !limit(L, 'fg:' + u.username, 3, 36e5, H)) {
       const t = newToken(L, H, u.username, 'reset');
-      const want = String(b.next || ''), next = /^\/(hotel|books|math|pdfstudio)\/[A-Za-z0-9_\-./]*$/.test(want) ? want : !appOn(u, 'books') && appOn(u, 'hotel') ? '/hotel/' : '';
+      const want = String(b.next || ''), next = /^\/(hotel|books|math|pdfstudio|draft)\/[A-Za-z0-9_\-./]*$/.test(want) ? want : !appOn(u, 'books') && appOn(u, 'hotel') ? '/hotel/' : '';
       await mail(L, H, u.email, 'Reset your Trivedi POS password', 'Hello ' + (u.name || '') + ',\n\nSomeone asked to reset the password for your Trivedi POS account (' + u.email + ').\nOpen this link to choose a new password. It works for 30 minutes, one time:\n\n' + SITE + '/books/login?reset=' + t + (next ? '&next=' + encodeURIComponent(next) : '') + '\n\nIf you didn\'t ask for this, ignore this email: your password stays the same.\n');
       L.log('password reset link sent:', u.username);
     }
@@ -233,7 +233,7 @@ export async function acctAdmin(L, req, p, me, H) {
   if (p === '/api/admin/approve') {
     if (!u.pending) return j(400, { error: 'This login is already approved.' });
     delete u.pending; u.approvedBy = me.username; u.approvedAt = new Date().toISOString(); L.saveUser(u);
-    const names = { books: 'Ledger Desk', pos: 'Store POS back office', pdf: 'PdfStudio', math: 'Kids Math', hotel: 'Hotel Desk' };
+    const names = { books: 'Ledger Desk', pos: 'Store POS back office', pdf: 'PdfStudio', draft: 'DraftStudio', math: 'Kids Math', hotel: 'Hotel Desk' };
     const on = APPS.filter(k => apps[k]).map(k => names[k]);
     await mail(L, H, u.email, 'Your Trivedi POS account is ready', 'Hello ' + u.name + ',\n\nYour Trivedi POS account was approved' + (on.length ? '. You can use: ' + on.join(', ') : '') + '.\n\nSign in with your email and password here:\n' + SITE + '/books/login?next=/account\n');
     L.log(me.username, 'approved sign-up', u.username, 'apps:', on.join(', ')); return j(200, { ok: true });

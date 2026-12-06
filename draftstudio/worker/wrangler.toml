@@ -1,0 +1,23 @@
+# DraftStudio (trivedipos.com/draft): the built CADCraft web app behind the Trivedi account sign-in. See ../README.md.
+name = "draftstudio"
+main = "index.js"
+compatibility_date = "2025-06-01"
+workers_dev = false
+
+[[routes]]
+pattern = "trivedipos.com/draft/*"
+zone_name = "trivedipos.com"
+
+[[routes]]
+pattern = "trivedipos.com/draft"
+zone_name = "trivedipos.com"
+
+# Ledger Desk (the account system), reached inside Cloudflare
+[[services]]
+binding = "LEDGER_SVC"
+service = "storepos-sync"
+
+[assets]
+directory = "../dist"
+binding = "ASSETS"
+run_worker_first = true

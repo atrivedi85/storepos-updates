@@ -44,7 +44,7 @@ test('Hotel Desk login joins the Trivedi account; Trivedi account opens Hotel De
   assert.equal((await dana.call('POST', '/hotel/api/auth/join', { auth: await V.authFor('desk@example.com', PW), recAuth: await V.recAuthFor('desk@example.com', nv.recovery), vault: nv.vault })).data.existed, true, 'only once');
   // same e-mail and password sign in to the Trivedi account, and that opens Hotel Desk
   const t = new B(h.url); const lg = await t.ldLogin('desk@example.com', PW); assert.equal(lg.status, 200);
-  assert.deepEqual((await t.call('GET', '/api/me')).data.apps, { books: false, pos: false, pdf: false, math: false, hotel: true });
+  assert.deepEqual((await t.call('GET', '/api/me')).data.apps, { books: false, pos: false, pdf: false, draft: false, math: false, hotel: true });
   const s = await t.call('POST', '/hotel/api/auth/sso', {}); assert.equal(s.status, 200, JSON.stringify(s.data)); assert.ok(t.jar.hd_s);
   assert.equal((await t.call('GET', '/hotel/api/auth/whoami')).data.user.email, 'desk@example.com');
   // one password: after the Trivedi sign-in, Hotel Desk's own password is gone
