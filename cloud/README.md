@@ -9,6 +9,8 @@ A tiny relay on Cloudflare Workers (free plan). One Durable Object per store.
 
 Deployed by `.github/workflows/cloud.yml` when `cloud/**` changes (needs repo secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`).
 The Cloudflare key ("Edit Cloudflare Workers" token) was rolled on 2026-11-21 after the old one was found in a public repo; if it is ever rolled again, paste the new one into the `CLOUDFLARE_API_TOKEN` secret.
+
+Channex (Hotel Desk booking sites, Dec 2026) adds two optional repo secrets, `CHANNEX_API_KEY` and `CHANNEX_WEBHOOK_SECRET`. `cloud.yml` sets them on the Worker after deploy only when they are not empty; if they are empty nothing changes and Channex stays idle. The plain setting `CHANNEX_BASE` is in `wrangler.toml` (staging by default). Details: `hotel/README.md`, section "Channex".
 The registers learn the server address from `cloudUrl` in `latest.json`.
 
 ## Hotel Desk (`/hotel`)

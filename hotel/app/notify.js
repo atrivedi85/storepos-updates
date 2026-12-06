@@ -79,6 +79,7 @@ async function nfCsv() {
 }
 // A card that is not a reservation: go to the screen it is about.
 function nfGo(ref) {
+  if (/^gm:\d+$/.test(ref) && typeof GM !== 'undefined') { GM.open = +ref.slice(3); GM.cur = null; $('#modal').innerHTML = ''; view.name = 'gmsg'; return render(); }
   const to = { setlog: ['setup', 'history'], rates: ['setup', 'rates'], channels: ['channels', ''], wo: ['wo', ''], blocks: ['home', ''] }[ref]; $('#modal').innerHTML = ''; if (!to) return;
   view.name = to[0]; if (to[1]) view.setup = to[1]; if (typeof SD !== 'undefined') SD = null; render();
 }

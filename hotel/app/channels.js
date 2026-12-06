@@ -2,8 +2,8 @@
 // Tabs: Rates and availability (grid + bulk editor), Channels (Expedia, Booking.com, Agoda), Calendar links (iCal), Channel bookings, Booking requests, Online booking (settings).
 // Every button here uses data-ca="..." (not data-act) so the main screen's click handler never sees it.
 'use strict';
-const CHN = { tab: 'ari', from: '', days: 14, sell: null, ari: null, feeds: null, bk: null, req: null, log: null, open: '', msg: '', web: null, reqFilter: 'pending' };
-const CH_TABS = [['ari', 'Rates and availability'], ['chan', 'Channels'], ['feeds', 'Calendar links'], ['cb', 'Channel bookings'], ['req', 'Booking requests'], ['web', 'Online booking']];
+const CHN = { tab: 'ari', from: '', days: 14, sell: null, ari: null, feeds: null, bk: null, req: null, log: null, chx: null, open: '', msg: '', web: null, reqFilter: 'pending' };
+const CH_TABS = [['ari', 'Rates and availability'], ['chan', 'Channels'], ['feeds', 'Calendar links'], ['cb', 'Channel bookings'], ['req', 'Booking requests'], ['web', 'Online booking'], ['chx', 'Booking sites (Channex)']];
 const cm = v => v === '' || v == null ? '' : (Math.round(toCents(v)) / 100).toFixed(2);   // dollars text -> normalised dollars text
 const dol = c => c ? (c / 100).toFixed(2) : '';
 const WEEK = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -16,6 +16,7 @@ async function chLoad() {
   await run(async () => {
     const T = CHN.tab; CHN.sell = await api('/sell');
     if (T === 'ari') { CHN.from = CHN.from || S.config.bdate; CHN.ari = await api('/ari?from=' + CHN.from + '&days=' + CHN.days); }
+    if (T === 'chx') CHN.chx = (await op('chxStatus', {})).channex;
     if (T === 'feeds') CHN.feeds = await api('/feeds');
     if (T === 'cb') CHN.bk = await api('/chbookings');
     if (T === 'req') CHN.req = await api('/breqs?status=' + CHN.reqFilter);
@@ -27,7 +28,7 @@ async function chLoad() {
 const chReload = async () => { const b = $('#chBox'); if (b) await chLoad(); };
 
 function chBody() {
-  switch (CHN.tab) { case 'ari': return chAri(); case 'chan': return chChan(); case 'feeds': return chFeeds(); case 'cb': return chCb(); case 'req': return chReq(); case 'web': return chWeb(); }
+  switch (CHN.tab) { case 'ari': return chAri(); case 'chan': return chChan(); case 'feeds': return chFeeds(); case 'cb': return chCb(); case 'req': return chReq(); case 'web': return chWeb(); case 'chx': return chChx(); }
   return '';
 }
 
@@ -63,6 +64,22 @@ async function chBulkSave() {
   for (const k of ['cta', 'ctd', 'stop']) { const x = v(k); if (x !== 'keep') set[k] = x === 'clear' ? 'clear' : x === '1'; }
   if (Object.keys(set).length) a.set = set; if (v('ach')) a.allot = { channel: v('ach'), cap: /^clear$/i.test(v('acap').trim()) ? 'clear' : Number(v('acap')) };
   try { const r = await op('ariBulk', a); $('#modal').innerHTML = ''; toast('Saved (' + r.changed + ' days changed).'); chReload(); } catch (e) { $('#bk_err').textContent = e.message; }
+}
+
+/* ---------- Booking sites through Channex (the master switches it; owners and managers only look) ---------- */
+function chChx() {
+  const x = CHN.chx; if (!x) return '<p class="hint">Loading...</p>'; const m = x.canSwitch, when = t => t ? stamp(t) : 'never';
+  if (!x.configured) return `<div class="card"><h2>Booking sites through Channex</h2><p><b>Channex is not set up yet.</b></p><p class="hint">${m ? 'Add the Channex key in GitHub, then this page lets you switch it on for this hotel.' : 'Your provider manages this connection.'}</p></div>`;
+  const rows = x.rows.map(r => `<tr><td>${esc(r.name)} <span class="hint">(${esc(r.type)})</span></td><td>${r.rooms}</td><td>${r.ok ? 'Connected' : '<b class="err">missing</b>'}</td><td class="hint">${esc(r.roomTypeId ? r.roomTypeId.slice(0, 8) : '')}</td></tr>`).join('') + x.gone.map(r => `<tr><td>${esc(r.type)}</td><td></td><td class="hint">no longer in Hotel Desk</td><td class="hint">${esc((r.roomTypeId || '').slice(0, 8))}</td></tr>`).join('');
+  return `<div class="card chxbox"><h2>Booking sites through Channex</h2>
+    <p><span class="badge ${x.on ? 'g' : ''}">${x.on ? 'ON for this hotel' : 'OFF for this hotel'}</span> <span class="badge">${x.staging ? 'Test server (staging)' : 'Live server'}</span>${x.propertyId ? ' <span class="hint">Channex property: ' + esc(x.propertyId) + '</span>' : ''}</p>
+    ${m ? `<div class="bar"><label class="sw"><input type="checkbox" data-ca="chxOn" ${x.on ? 'checked' : ''}> Send rooms and prices to Channex and take its bookings</label></div>
+      <div class="bar"><label class="sw"><input type="checkbox" data-ca="chxMsg" ${x.msgOn ? 'checked' : ''} ${x.on ? '' : 'disabled'}> Guest messages (extra $7 a month)</label></div>` : `<p class="hint">Your provider manages this connection.</p>`}
+    ${x.on ? `<div class="grid"><div class="c6"><b>Last send</b><div>${when(x.lastPush)}</div></div><div class="c6"><b>Last booking</b><div>${when(x.lastBooking)}</div></div><div class="c6"><b>Changes waiting</b><div>${x.pending}</div></div><div class="c6"><b>Last error</b><div ${x.lastError ? 'class="err"' : ''}>${x.lastError ? esc(x.lastError) : 'none'}</div></div></div>
+      <h3>Rooms and rates</h3><div class="wrap"><table><tr><th>Room type</th><th>Rooms</th><th>At Channex</th><th>Id</th></tr>${rows}</table></div>${x.unmapped ? '<p class="err">Some room types are missing at Channex. Press Sync now.</p>' : ''}` : ''}
+    ${m && x.on ? `<div class="bar"><button class="btn blue" data-ca="chxSync">Sync now</button> <button class="btn" data-ca="chxFull">Full sync</button> <label>Price markup % <input id="chx_mk" size="4" value="${esc(x.markup)}"></label> <button class="btn" data-ca="chxMk">Save</button></div>
+      <div class="bar"><label>Recover bookings since <input id="chx_since" type="date" value="${esc(addDays(S.config.bdate, -7))}"></label> <button class="btn" data-ca="chxRecover">Recover bookings</button></div><div id="chxOut" class="hint"></div>` : ''}
+    <h3>How to connect your booking sites</h3><ol class="hint"><li>In the Channex dashboard, connect Booking.com and Expedia to this property.</li><li>Map each Channex room and rate to the Hotel Desk rate plans listed above.</li><li>In the Booking.com extranet and in Expedia Partner Central, pick Channex as your connectivity provider.</li></ol></div>`;
 }
 
 /* ---------- channels ---------- */
@@ -180,6 +197,10 @@ function chShrink(file) { return new Promise((ok, no) => { const img = new Image
 
 document.addEventListener('click', async e => {
   const el = e.target.closest('[data-ca]'); if (!el) return; const a = el.dataset.ca, d = el.dataset; if (el.tagName === 'A') e.preventDefault();
+  if (a === 'chxOn' || a === 'chxMsg') { el.checked = !el.checked; const want = !el.checked; return run(async () => { const r = await op('chxSwitch', a === 'chxOn' ? { on: want } : { msgOn: want }); CHN.chx = r.channex || CHN.chx; S = await api('/state'); toast(want ? 'Switched on.' : 'Switched off.'); await chLoad(); }); }
+  if (a === 'chxSync' || a === 'chxFull') return run(async () => { toast('Working...'); const r = await op(a, {}); CHN.chx = r.channex || CHN.chx; toast(a === 'chxFull' ? 'Full sync sent.' : 'Synced.'); await chLoad(); });
+  if (a === 'chxMk') return run(async () => { const r = await op('chxSwitch', { markup: Number($('#chx_mk').value || 0) }); CHN.chx = r.channex || CHN.chx; toast('Saved.'); await chLoad(); });
+  if (a === 'chxRecover') return run(async () => { const r = await op('chxRecover', { since: $('#chx_since').value }); CHN.chx = r.channex || CHN.chx; const o = r.recovered || {}; toast((o.created || 0) + ' missing booking(s) added.'); await chLoad(); const b = $('#chxOut'); if (b) b.textContent = 'Checked ' + o.checked + ', added ' + o.created + ', already here ' + o.have + '.'; });
   if (a === 'chGo') { CHN.tab = d.tab; CHN.open = ''; view.name = 'channels'; return render(); }
   if (a === 'close') { $('#modal').innerHTML = ''; return; }
   if (a === 'tab') { CHN.tab = d.tab; CHN.open = ''; return render(); }

@@ -1,7 +1,9 @@
 // Local test server: the real Hotel Desk rules on node's SQLite, plus the screens. E-mails are not sent: GET /_mails lists them.
 //   OWNER=1 node --no-warnings hotel/test/server.mjs "$PWD" 8791
-import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { makeSite } from './site.mjs';
+import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { makeSite } from './site.mjs'; import { makeMock } from './channex-mock.mjs';
 const repo = process.argv[2], port = +process.argv[3] || 8791, site = await makeSite(repo);
+// A stand-in Channex (no network): the key and secret are made up. A hotel only uses it when the master switches it on (the Booking sites panel).
+const CXM = makeMock('ui-test-key'); site.chx.env = { CHANNEX_API_KEY: 'ui-test-key', CHANNEX_WEBHOOK_SECRET: 'ui-test-secret', CHANNEX_BASE: '' }; site.chx.fetch = CXM.fetch;
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png' };
 // A stand-in AI PC for AI Check-in (made-up ID fields, no real guest). The words OFFLINE in the instruction act as "the AI PC is off".
 site.ai = async (kind, b) => {
@@ -37,6 +39,13 @@ http.createServer(async (req, res) => {
     if (say) { if (say === 'offline') { if (helperState.conn) site.helper.drop(helperState.conn); } else if (helperState.conn) site.cardLive.get(helperState.conn.hotel).add(helperState.conn.id); helperState.say = say === 'offline' ? helperState.say : say; }
     if (code) { const r = site.helper.pair(code, 'Stand-in PC'); if (r.status !== 200) out = { ok: false, error: r.json.error }; else { helperState.conn = site.helper.connect(r.json.token); site.helper.send(helperState.conn, { t: 'hello', name: 'Stand-in PC', v: '1' }); } }
     res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ ...out, jobs: helperState.jobs.length, last: helperState.jobs[helperState.jobs.length - 1] || null }));
+  }
+  if (u.pathname === '/_chx') {   // GET /_chx?do=booking|msg: a made-up booking, or a made-up guest message, arrives as if Channex called the webhook
+    const id = [...site.hotels.keys()][0], core = site.coreOf(id), CXH = await import(path.join(repo, 'cloud/src/hotel-channex.js')), k = CXH.cxGet(core), D = core.cfg().bdate, add = (d, n) => new Date(Date.parse(d) + n * 864e5).toISOString().slice(0, 10); CXM.minDate = D; let out = { ok: true };
+    const hook = (event, payload) => site.chxWebhook(JSON.stringify({ event, payload }), { 'x-channex-webhook-secret': 'ui-test-secret' });
+    if (u.searchParams.get('do') === 'booking') { const rev = CXM.addRevision({ bookingId: 'bk-ui', propertyId: k.propertyId, roomTypeId: Object.values(k.map.roomTypes)[0], arrive: add(D, 10), depart: add(D, 12), code: '8800123', first: 'Pat', last: 'Sample' }); out = await hook('booking_new', { booking_id: 'bk-ui', property_id: k.propertyId, revision_id: rev.id }).then(r => r.json); }
+    if (u.searchParams.get('do') === 'msg') { CXM.addThread({ id: 'th-ui', booking: 'bk-ui', provider: 'BookingCom' }); out = await hook('message', { id: 'ui-msg-' + Date.now(), message: 'Hello, is parking free? Card 4111 1111 1111 1111', sender: 'guest', property_id: k.propertyId, booking_id: 'bk-ui', message_thread_id: 'th-ui' }).then(r => r.json); }
+    res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify(out));
   }
   if (u.pathname === '/_mails') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify(site.mails)); }
   if (u.pathname.startsWith('/hotel/book/') || u.pathname.startsWith('/hotel/ical/')) {   // the public booking page and calendar links
