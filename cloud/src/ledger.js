@@ -373,6 +373,7 @@ export class Ledger extends DurableObject {
       if (hits.length >= 60) return json(429, { error: 'Too many tries. Wait a few minutes.' }); hits.push(t0);
       let username = normUser(id);
       if (id.includes('@')) { const m = this.usersWithEmail(id); if (m.length === 1) username = m[0].username; }
+      else if (!this.findUser(username)) { const m = this.users().filter(u => (u.formerUsernames || []).includes(username)); if (m.length === 1) username = m[0].username; }   // moved to an email sign-in name
       return json(200, { username });
     }
     if (p === '/api/setup-needed') return json(200, { needed: !this.one('SELECT 1 x FROM users LIMIT 1') });
@@ -484,7 +485,7 @@ export class Ledger extends DurableObject {
     const me = s.user;
 
     if (p === '/api/logout' && req.method === 'POST') { this.sql.exec('DELETE FROM sessions WHERE h=?', s.key); this.ctx.waitUntil(posKick(this, me.username).catch(() => {})); return json(200, { ok: true }, { 'Set-Cookie': cookie('', 0) }); }
-    if (p === '/api/me') return json(200, { ...publicUser(me), version: VERSION, vault: me.vault, needRecovery: !!me.needRecovery, pub: me.pub || null, priv: me.priv || null, web: true, email: me.email || '', posOnly: !!me.posOnly, apps: appsOf(me), escrow: !!me.escrow });
+    if (p === '/api/me') return json(200, { ...publicUser(me), version: VERSION, vault: me.vault, needRecovery: !!me.needRecovery, pub: me.pub || null, priv: me.priv || null, web: true, email: me.email || '', posOnly: !!me.posOnly, apps: appsOf(me), escrow: !!me.escrow, formerUsernames: me.formerUsernames || [] });
     if (p === '/api/password' && req.method === 'POST') {
       const b = await jbody();
       if (!this.checkPw(me, b.old)) return json(400, { error: 'Your current password is not right.' });

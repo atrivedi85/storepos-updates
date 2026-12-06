@@ -77,6 +77,12 @@ async function upsertLedgerUser(env, me) {
   if (me.apps && me.apps.pdf === false) return null;   // the owner turned PdfStudio off for this login (Ledger Desk > Logins)
   const wantAdmin = me.admin === true;
   let u = await env.DB.prepare('SELECT id, username, email, role, disabled FROM users WHERE username = ?').bind(username).first();
+  if (!u && Array.isArray(me.formerUsernames)) {   // the person moved to an email sign-in name: keep their PdfStudio files
+    for (const old of me.formerUsernames.slice().reverse()) {
+      const o = await env.DB.prepare('SELECT id FROM users WHERE username = ?').bind(String(old).toLowerCase()).first();
+      if (o) { await env.DB.prepare('UPDATE users SET username = ?, email = ? WHERE id = ?').bind(username, `${username}@ledger.invalid`, o.id).run(); u = await env.DB.prepare('SELECT id, username, email, role, disabled FROM users WHERE id = ?').bind(o.id).first(); break; }
+    }
+  }
   if (!u) {
     const id = rand(8);
     const email = `${username}@ledger.invalid`;

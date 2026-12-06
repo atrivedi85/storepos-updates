@@ -111,6 +111,48 @@
   }
   if (me.mustChange) setTimeout(() => pwModal(true), 300);
 
+  // ----- old user name (e.g. "raj"): offer to sign in with the email from now on -----
+  function moveModal() {
+    const V = window.LDVault;
+    modal(`<h2>Sign in with your email</h2>
+      <p class="muted small" style="margin-top:0">Trivedi POS now uses your email as your sign-in name for every app. Your books, companies, stores and files stay exactly as they are. You'll get a <b>new recovery code</b> to save.</p><p class="muted small">Store POS tablets, the store PC's account link and the online back office may ask you to sign in or link again, this time with your email.</p>
+      <div class="grid" style="gap:12px">
+        <label class="field">Your email<input type="email" id="mvEmail" autocomplete="email" value="${esc(me.email || '')}"></label>
+        <label class="field" id="mvCodeRow" hidden>6-digit code we emailed you<input type="text" id="mvCode" inputmode="numeric" maxlength="7" autocomplete="one-time-code"></label>
+        <label class="field">Your password<input type="password" id="mvPw" autocomplete="current-password"></label>
+      </div><p class="small" id="mvErr" style="color:var(--neg)"></p>
+      <div class="actions"><button class="btn" id="mvLater">Later</button><button class="btn primary" id="mvGo">Use my email</button></div>`, card => {
+      const q = s => card.querySelector(s), er = m => { q('#mvErr').textContent = m || ''; };
+      q('#mvLater').onclick = () => { try { sessionStorage.setItem('ld-move-later', '1'); } catch (e) {} closeModal(); };
+      q('#mvGo').onclick = async () => {
+        er(); const email = q('#mvEmail').value.trim().toLowerCase(), pw = q('#mvPw').value, btn = q('#mvGo');
+        if (!/^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$/.test(email)) return er('Type your full email address.');
+        if (email !== String(me.email || '').toLowerCase() && q('#mvCodeRow').hidden) {
+          btn.disabled = true;
+          try { await SV.post('/api/me/rename/code', { email }); q('#mvCodeRow').hidden = false; q('#mvEmail').readOnly = true; er(''); toast('We emailed a code to ' + email); q('#mvCode').focus(); } catch (e) { er(e.message); }
+          btn.disabled = false; return;
+        }
+        if (!pw) return er('Type your password.');
+        btn.disabled = true; btn.textContent = 'Moving…';
+        try {
+          const nr = await V.newRecovery(SV.dek);
+          await SV.post('/api/me/rename', { email, code: q('#mvCode').value, auth: await V.authFor(me.username, pw), newAuth: await V.authFor(email, pw), recAuth: await V.recAuthFor(email, nr.recovery), vaultRec: nr.rec });
+          await V.keepKey(email, SV.dek);
+          modal(`<h2>Done: you now sign in with ${esc(email)}</h2>
+            <p class="small" style="margin-top:0">Save your <b>new recovery code</b>. Your old one no longer works.</p>
+            <div style="font:600 18px/1.4 var(--f-num);letter-spacing:.04em;background:var(--panel-2);border:1px dashed var(--muted);border-radius:8px;padding:12px;text-align:center;user-select:all;word-break:break-all">${esc(nr.recovery)}</div>
+            <div class="actions"><button class="btn" id="mvCopy">Copy</button><button class="btn primary" id="mvOk">I saved it</button></div>`, c2 => {
+            c2.querySelector('#mvCopy').onclick = () => navigator.clipboard.writeText(nr.recovery).then(() => toast('Copied'));
+            c2.querySelector('#mvOk').onclick = () => location.reload();
+          });
+        } catch (e) { er(e.message); btn.disabled = false; btn.textContent = 'Use my email'; }
+      };
+      (q('#mvEmail').value ? q('#mvPw') : q('#mvEmail')).focus();
+    });
+  }
+  let moveLater = false; try { moveLater = !!sessionStorage.getItem('ld-move-later'); } catch (e) {}
+  if (!String(me.username).includes('@') && !me.mustChange && !moveLater) setTimeout(moveModal, 900);
+
   // ----- owner: Logins screen -----
   const US = { list: null, err: '', inv: null, pick: {} };
   async function loadUsers() {

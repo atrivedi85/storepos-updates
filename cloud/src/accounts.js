@@ -128,8 +128,67 @@ export async function acctPublic(L, req, p, H, ip) {
   return null;
 }
 
+/* --- move an old user name (e.g. "raj") to the person's email as the sign-in name --- */
+// The password check and the recovery-code check are both made with the user name, so the browser sends new ones
+// (made with the same password and a NEW recovery code). Everything owned under the old name moves to the new one.
+function renameEverywhere(L, from, to) {
+  const x = (q, ...a) => L.sql.exec(q, ...a);
+  x('UPDATE sessions SET user=? WHERE user=?', to, from);
+  x('UPDATE usettings SET username=? WHERE username=?', to, from);
+  x('UPDATE companies SET owner=? WHERE owner=?', to, from);
+  for (const r of L.rows('SELECT file, keys FROM companies')) {
+    const k = JSON.parse(r.keys); let ch = false;
+    if (k.owner === from) { k.owner = to; ch = true; }
+    if (k.members && k.members[from]) { k.members[to] = k.members[from]; delete k.members[from]; ch = true; }
+    if (k.members) for (const m of Object.values(k.members)) if (m && m.by === from) { m.by = to; ch = true; }
+    if (ch) x('UPDATE companies SET keys=? WHERE file=?', JSON.stringify(k), r.file);
+  }
+  x('UPDATE store_members SET user=? WHERE user=?', to, from);
+  x('UPDATE store_members SET added_by=? WHERE added_by=?', to, from);
+  x('UPDATE stores SET owner=? WHERE owner=?', to, from);
+  x('UPDATE conflicts SET username=? WHERE username=?', to, from);
+  try { x('UPDATE math_scores SET user=? WHERE user=?', to, from); x('UPDATE math_kids SET user=? WHERE user=?', to, from); } catch (e) { /* no math tables */ }
+  x('DELETE FROM acct_tokens WHERE user=?', from);
+  for (const r of L.rows('SELECT id, hash, data FROM invites')) {
+    const i = JSON.parse(r.data); let ch = false;
+    if (i.by === from) { i.by = to; ch = true; } if (i.usedBy === from) { i.usedBy = to; ch = true; }
+    if (ch) x('UPDATE invites SET data=? WHERE id=?', JSON.stringify(i), r.id);
+  }
+  for (const u of L.users()) if (u.invitedBy === from || u.approvedBy === from) { if (u.invitedBy === from) u.invitedBy = to; if (u.approvedBy === from) u.approvedBy = to; L.saveUser(u); }
+}
+
 /* --- signed in: keep the books-key copy; app switches --- */
 export async function acctUser(L, req, p, me, H) {
+  if (p === '/api/me/rename/code' && req.method === 'POST') {   // a different email than the one on file: prove it with a code
+    const b = await H.jbody(2000), email = String(b.email || '').trim().toLowerCase();
+    if (!H.validEmail(email) || email.length > 100) return H.json(400, { error: 'Type your full email address.' });
+    if (L.findUser(email) || L.emailTaken(email, me.username)) return H.json(409, { error: 'Another account already uses this email.' });
+    if (limit(L, 'rn:' + me.username, 5, 36e5, H)) return H.json(429, { error: 'Too many codes. Wait an hour and try again.' });
+    const code = String(100000 + (H.rnd(4).readUInt32BE(0) % 900000));
+    L.renameCodes = L.renameCodes || {}; L.renameCodes[me.username] = { email, h: H.sha(code + '|' + me.username), exp: H.now() + 15 * 60e3, tries: 0 };
+    if (!(await mail(L, H, email, 'Your Trivedi POS code: ' + code, 'Your code to make ' + email + ' your Trivedi POS sign-in name is ' + code + '\n\nIt works for 15 minutes. If you didn\'t ask for this, ignore this email.\n'))) return H.json(502, { error: 'The email could not be sent. Try again later.' });
+    return H.json(200, { ok: true });
+  }
+  if (p === '/api/me/rename' && req.method === 'POST') {
+    const b = await H.jbody(8000), from = me.username, email = String(b.email || '').trim().toLowerCase();
+    if (from.includes('@')) return H.json(400, { error: 'You already sign in with your email.' });
+    if (!H.validEmail(email) || email.length > 100) return H.json(400, { error: 'Type your full email address.' });
+    if (!L.checkPw(me, b.auth)) return H.json(400, { error: 'Your password is not right.' });
+    if (H.pwProblem(b.newAuth) || H.pwProblem(b.recAuth) || !H.validWrap(b.vaultRec)) return H.json(400, { error: 'Bad key data. Reload the page and try again.' });
+    if (L.findUser(email) || L.emailTaken(email, from)) return H.json(409, { error: 'Another account already uses this email.' });
+    if (email !== String(me.email || '').toLowerCase()) {   // not the email on file: needs the emailed code
+      const c = (L.renameCodes || {})[from];
+      if (!c || c.exp < H.now() || c.email !== email) return H.json(400, { error: 'Ask for a code first (it works for 15 minutes).' });
+      if (H.sha(String(b.code || '').replace(/\D/g, '') + '|' + from) !== c.h) { if (++c.tries >= 5) delete L.renameCodes[from]; return H.json(400, { error: 'That code isn\'t right.' }); }
+      delete L.renameCodes[from];
+    }
+    const u = { ...me, username: email, email, formerUsernames: [...(me.formerUsernames || []), from].slice(-5) };
+    L.setPw(u, b.newAuth); L.setRec(u, b.recAuth); u.vault = { pw: u.vault.pw, rec: H.cleanWrap(b.vaultRec) };
+    L.sql.exec('DELETE FROM users WHERE username=?', from); L.saveUser(u);
+    renameEverywhere(L, from, email);
+    L.log(from, 'now signs in as', email);
+    return H.json(200, { ok: true, username: email });
+  }
   if (p === '/api/me/escrow' && req.method === 'POST') {
     const b = await H.jbody(2000), box = escrowSeal(L, H, b.dek);
     if (!box) return H.json(400, { error: 'Bad key data' });

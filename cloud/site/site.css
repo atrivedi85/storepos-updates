@@ -143,3 +143,4 @@ table.t{width:100%;border-collapse:collapse;margin-top:10px;font-size:15px}table
 
 .cta.quick{margin-top:12px}.cta.quick .btn{padding:11px 16px;font-size:15px}
 .nav{flex-wrap:wrap}@media(max-width:700px){.nav a{padding:8px 9px;font-size:14px}}
+.btn[hidden]{display:none}

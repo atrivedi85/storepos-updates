@@ -32,7 +32,7 @@
     <span class="eyebrow">For small stores</span>
     <h1>Point of sale, bookkeeping and PDF tools in one place.</h1>
     <p class="lead">Store POS runs your register. Ledger Desk keeps your books. PdfStudio handles your paperwork. One Trivedi account opens all three.</p>
-    <div class="cta"><a class="btn pri" href="/download">Download Store POS</a><a class="btn ghost" id="heroSign" href="/books/login?next=/">Sign in</a></div>
+    <div class="cta"><a class="btn pri" href="/download">Download Store POS</a><a class="btn ghost" id="heroSign" href="/books/login?next=/">Sign in</a><a class="btn ghost" id="heroJoin" href="/books/login?signup=1">Create an account</a></div>
     <div class="cta quick"><a class="btn ghost sm" href="/hotel/">Hotel Desk sign in</a><a class="btn ghost sm" href="/books/">Ledger Desk sign in</a><a class="btn ghost sm" href="/pdfstudio/">PdfStudio</a></div>
     <p class="note">Store POS runs on Windows PCs and Android tablets, with a back office you can open from any browser.</p>
   </div>
@@ -85,7 +85,7 @@
 </div></section>
 
 <section class="s alt"><div class="wrap">
-  <div class="band"><div><h2>One Trivedi account for everything.</h2><p>Sign in once to open your stores, Ledger Desk and PdfStudio. Add your team to a store from the back office, each with their own role.</p></div><a class="btn pri" id="bandSign" href="/books/login?next=/account">Sign in</a></div>
+  <div class="band"><div><h2>One Trivedi account for everything.</h2><p>Sign in once with your email to open the apps that are turned on for you: stores, Ledger Desk, PdfStudio and Kids Math. New here? Create an account; the owner approves it and you get an email.</p></div><div class="cta" style="margin:0"><a class="btn pri" id="bandJoin" href="/books/login?signup=1">Create an account</a><a class="btn line" id="bandSign" href="/books/login?next=/account">Sign in</a></div></div>
 </div></section>
 </main>
 
@@ -96,7 +96,7 @@
   <div class="legal">© <span id="y"></span> Indo American LLC. All rights reserved.</div>
 </div></footer>
 <script>document.getElementById('y').textContent=new Date().getFullYear();
-document.addEventListener('tp-account',function(e){var m=e.detail,h=document.getElementById('heroSign'),b=document.getElementById('bandSign');if(m){h.textContent='My account';h.href='/account';b.textContent='Open my account';b.href='/account'}else{h.textContent='Sign in';h.href='/books/login?next=/';b.textContent='Sign in';b.href='/books/login?next=/account'}});</script>
+document.addEventListener('tp-account',function(e){var m=e.detail,h=document.getElementById('heroSign'),b=document.getElementById('bandSign');['heroJoin','bandJoin'].forEach(function(id){var j=document.getElementById(id);if(j)j.hidden=!!m});if(m){h.textContent='My account';h.href='/account';b.textContent='Open my account';b.href='/account'}else{h.textContent='Sign in';h.href='/books/login?next=/';b.textContent='Sign in';b.href='/books/login?next=/account'}});</script>
 <script src="/account-bar.js" defer></script>
 </body>
 </html>

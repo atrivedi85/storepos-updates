@@ -10,7 +10,7 @@
   const post = (url, body) => fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-LD': '1' }, body: JSON.stringify(body) })
     .then(async r => { let d = {}; try { d = await r.json(); } catch (e) {} if (!r.ok) throw new Error(d.error || 'Could not reach the server'); return d; });
   // "Email or user name": the sign-in value is made with the user name, so an email is first turned into it
-  const resolveName = async id => { const t = String(id || '').trim().toLowerCase(); if (t.indexOf('@') < 0) return t; try { return (await post('/api/login/resolve', { id: t })).username || t; } catch (e) { return t; } };
+  const resolveName = async id => { const t = String(id || '').trim().toLowerCase(); if (!t) return t; try { return (await post('/api/login/resolve', { id: t })).username || t; } catch (e) { return t; } };
   function newPassword(btn, sub) {
     $('pw2Row').hidden = false; $('tip').hidden = true; $('lockNote').hidden = false; $('go').textContent = btn; $('pw').autocomplete = 'new-password'; $('sub').textContent = sub;
     $('pw').parentElement.firstChild.textContent = 'Password (at least 10 characters)';
@@ -21,7 +21,7 @@
     return;
   }
   async function start() {
-    if (params.get('reset') || params.get('verify')) return;
+    if (params.get('reset') || params.get('verify') || params.get('signup') === '1') return;
     if (code) {
       try {
         const d = await post('/api/invite/check', { code });
@@ -144,6 +144,7 @@
   }
   if (params.get('reset')) showReset(params.get('reset'));
   else if (params.get('verify')) showVerify(params.get('verify'));
+  else if (params.get('signup') === '1') showSignup();
 
   // ----- show the recovery code once -----
   function showRecovery(rec, username, note, after) {
@@ -239,7 +240,7 @@
     };
     ($('fUser').value ? $('rCode') : $('fUser')).focus();
   }
-  $('forgot').onclick = showForgotEmail;
+  if ($('forgot')) $('forgot').onclick = showForgotEmail;
 
   // Two-step sign-in: after the password, a 6-digit code (email or authenticator app)
   async function finishSignIn(r, username, pw, auth) {
