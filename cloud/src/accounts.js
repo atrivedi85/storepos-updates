@@ -28,17 +28,17 @@ function escrowKey(L, H) {
   const c = L.cfg(); if (c.escrowKey && /^[a-f0-9]{64}$/.test(c.escrowKey)) return Buffer.from(c.escrowKey, 'hex');
   c.escrowKey = H.rnd(32).toString('hex'); L.setCfg(c); return Buffer.from(c.escrowKey, 'hex');
 }
-function escrowSeal(L, H, dekB64) {
+// WebCrypto (crypto.subtle), not node:crypto ciphers: Cloudflare Workers don't have createCipheriv (found live Dec 5).
+const subtle = globalThis.crypto.subtle;
+const escrowAes = (L, H) => subtle.importKey('raw', escrowKey(L, H), 'AES-GCM', false, ['encrypt', 'decrypt']);
+async function escrowSeal(L, H, dekB64) {
   const raw = Buffer.from(String(dekB64 || ''), 'base64'); if (raw.length !== 32) return null;
-  const iv = H.rnd(12), ci = H.crypto.createCipheriv('aes-256-gcm', escrowKey(L, H), iv);
-  const ct = Buffer.concat([ci.update(raw), ci.final(), ci.getAuthTag()]);
+  const iv = H.rnd(12), ct = Buffer.from(await subtle.encrypt({ name: 'AES-GCM', iv }, await escrowAes(L, H), raw));   // ciphertext with the 16-byte tag at the end
   return { iv: iv.toString('base64'), ct: ct.toString('base64') };
 }
-function escrowOpen(L, H, box) {
-  try {
-    const all = Buffer.from(box.ct, 'base64'), de = H.crypto.createDecipheriv('aes-256-gcm', escrowKey(L, H), Buffer.from(box.iv, 'base64'));
-    de.setAuthTag(all.subarray(all.length - 16)); return Buffer.concat([de.update(all.subarray(0, all.length - 16)), de.final()]).toString('base64');
-  } catch (e) { return null; }
+async function escrowOpen(L, H, box) {
+  try { return Buffer.from(await subtle.decrypt({ name: 'AES-GCM', iv: Buffer.from(box.iv, 'base64') }, await escrowAes(L, H), Buffer.from(box.ct, 'base64'))).toString('base64'); }
+  catch (e) { return null; }
 }
 
 /* --- one-time links --- */
@@ -79,7 +79,7 @@ export async function acctPublic(L, req, p, H, ip) {
     const bad = H.pwProblem(b.auth); if (bad || !H.validVault(b.vault) || H.pwProblem(b.recAuth)) return j(400, { error: 'Bad key data' });
     let name = ''; try { name = decodeURIComponent(req.headers.get('x-tp-hotel-name') || ''); } catch (e) { /* none */ }
     const u = { username: email, email, name: H.clip(name, 80) || email, admin: false, created: new Date().toISOString(), emailVerified: true, fromHotel: true, apps: { ...DEFAULT_APPS, pdf: false, hotel: true }, vault: { pw: H.cleanWrap(b.vault.pw), rec: H.cleanWrap(b.vault.rec) } };
-    const esc = escrowSeal(L, H, b.dek); if (esc) u.escrow = esc;
+    const esc = await escrowSeal(L, H, b.dek); if (esc) u.escrow = esc;
     L.setPw(u, b.auth); L.setRec(u, b.recAuth); L.saveUser(u); L.log('Trivedi account made from a Hotel Desk login:', email);
     return j(200, { ok: true, made: true });
   }
@@ -94,7 +94,7 @@ export async function acctPublic(L, req, p, H, ip) {
     const bad = H.pwProblem(b.auth); if (bad) return j(400, { error: bad });
     if (!H.validVault(b.vault) || H.pwProblem(b.recAuth)) return j(400, { error: 'Bad key data. Reload the page and try again.' });
     const u = { username, email, name, admin: false, created: new Date().toISOString(), pending: true, emailVerified: false, signup: true, apps: { ...DEFAULT_APPS }, vault: { pw: H.cleanWrap(b.vault.pw), rec: H.cleanWrap(b.vault.rec) } };
-    const esc = escrowSeal(L, H, b.dek); if (esc) u.escrow = esc;
+    const esc = await escrowSeal(L, H, b.dek); if (esc) u.escrow = esc;
     L.setPw(u, b.auth); L.setRec(u, b.recAuth); L.saveUser(u);
     const t = newToken(L, H, username, 'verify');
     const sent = await mail(L, H, email, 'Confirm your email for Trivedi POS', 'Hello ' + name + ',\n\nThanks for signing up for a Trivedi POS account. Open this link to confirm your email address (it works for 24 hours):\n\n' + SITE + '/books/login?verify=' + t + '\n\nAfter that, the owner will approve your account and you\'ll get another email.\n\nIf you didn\'t sign up, you can ignore this email.\n');
@@ -132,7 +132,7 @@ export async function acctPublic(L, req, p, H, ip) {
     if (limit(L, 'rs:' + ip, 30, 36e5, H)) return j(429, { error: 'Too many tries. Wait a while and try again.' });
     const t = readToken(L, H, b.token, 'reset'), u = t && L.findUser(t.user);
     if (!u || u.disabled || u.pending) return j(410, { error: 'This link has expired or was already used. Ask for a new one with "Forgot your password?".' });
-    if (p === '/api/reset/check') return j(200, { username: u.username, name: u.name || u.username, dek: u.escrow ? escrowOpen(L, H, u.escrow) : null });
+    if (p === '/api/reset/check') return j(200, { username: u.username, name: u.name || u.username, dek: u.escrow ? await escrowOpen(L, H, u.escrow) : null });
     const bad = H.pwProblem(b.auth); if (bad) return j(400, { error: bad });
     if (b.vaultPw !== undefined && !H.validWrap(b.vaultPw)) return j(400, { error: 'Bad key data. Reload the page and try again.' });
     useToken(L, H, b.token);
@@ -208,7 +208,7 @@ export async function acctUser(L, req, p, me, H) {
     return H.json(200, { ok: true, username: email });
   }
   if (p === '/api/me/escrow' && req.method === 'POST') {
-    const b = await H.jbody(2000), box = escrowSeal(L, H, b.dek);
+    const b = await H.jbody(2000), box = await escrowSeal(L, H, b.dek);
     if (!box) return H.json(400, { error: 'Bad key data' });
     me.escrow = box; L.saveUser(me); return H.json(200, { ok: true });
   }

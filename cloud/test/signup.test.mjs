@@ -38,6 +38,14 @@ before(async () => {
 });
 after(() => h.close());
 
+test('the server code uses no node:crypto ciphers (Cloudflare Workers do not have createCipheriv; found live Dec 5)', async () => {
+  const fs = await import('node:fs');
+  for (const f of fs.readdirSync(new URL('../src/', import.meta.url))) {
+    const t = fs.readFileSync(new URL('../src/' + f, import.meta.url), 'utf8');
+    assert.ok(!/create(De)?[Cc]ipher(iv)?\(/.test(t), f + ' uses createCipheriv / createDecipheriv');
+  }
+});
+
 test('sign up → confirm email → owner approves with apps → apps enforced', async () => {
   const kim = new B(h.url), boss = new B(h.url);
   const { r, nv } = await signup(kim, 'Kim@Example.com', 'Kim Lee');
