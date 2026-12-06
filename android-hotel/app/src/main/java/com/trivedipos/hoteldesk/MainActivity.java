@@ -251,6 +251,10 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public String getVersion() { return versionName(); }
 
+        /** Video calls: this version of the app can hand the microphone to the page (call.js looks for this). */
+        @JavascriptInterface
+        public boolean micOk() { return true; }
+
         // ---- stay signed in: the Hotel Desk session cookie (hd_s) is kept in the app's private storage. The password is never stored. ----
         @JavascriptInterface
         public void saveSession() {
@@ -593,17 +597,28 @@ public class MainActivity extends Activity {
 
     // ---------------------------------------------------------------- camera permission for the web scanner
 
+    // The web page may ask for the camera (ID scanner, video calls) and the microphone (video calls in Staff Chat). Only our own site gets them,
+    // and only what the user allowed on the phone is passed on.
     private void handleWebPermission(PermissionRequest req) {
-        boolean video = false;
-        for (String r : req.getResources()) if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(r)) video = true;
-        if (!video || !isOurHost(req.getOrigin().getHost())) { req.deny(); return; }
-        if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
-            req.grant(new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE});
-        } else {
-            if (pendingPerm != null) pendingPerm.deny();
-            pendingPerm = req;
-            requestPermissions(new String[]{Manifest.permission.CAMERA}, REQ_CAM_WEB);
+        boolean video = false, audio = false;
+        for (String r : req.getResources()) { if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(r)) video = true; if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(r)) audio = true; }
+        if ((!video && !audio) || !isOurHost(req.getOrigin().getHost())) { req.deny(); return; }
+        java.util.ArrayList<String> need = new java.util.ArrayList<>();
+        if (video && checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) need.add(Manifest.permission.CAMERA);
+        if (audio && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) need.add(Manifest.permission.RECORD_AUDIO);
+        if (need.isEmpty()) { grantWeb(req); return; }
+        if (pendingPerm != null) pendingPerm.deny();
+        pendingPerm = req;
+        requestPermissions(need.toArray(new String[0]), REQ_CAM_WEB);
+    }
+
+    private void grantWeb(PermissionRequest req) {
+        java.util.ArrayList<String> ok = new java.util.ArrayList<>();
+        for (String r : req.getResources()) {
+            if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(r) && checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) ok.add(r);
+            if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(r) && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) ok.add(r);
         }
+        if (ok.isEmpty()) req.deny(); else req.grant(ok.toArray(new String[0]));
     }
 
     @Override
@@ -615,7 +630,7 @@ public class MainActivity extends Activity {
             pendingPerm = null;
             if (r != null) {
                 try {
-                    if (ok) r.grant(new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE}); else r.deny();
+                    grantWeb(r);   // passes on whatever was allowed (camera, microphone or both); nothing allowed = denied
                 } catch (Exception ignored) { }
             }
         } else if (code == REQ_CAM_CHOOSER) {

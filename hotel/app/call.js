@@ -11,7 +11,7 @@ const CL_IC = {
   cam: '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="13" height="12" rx="3"/><path d="M15.5 10.5l6-3.500v10l-6-3.500"/></svg>'.replace(/(\d)\.(\d)00/g, '$1.$2')
 };
 // Inside the Android app the microphone is not allowed yet (it comes with the next app version, which will have micOk): no call button there for now.
-const clCan = () => { try { if (typeof phApp === 'function' && phApp() && typeof appBridge().micOk === 'undefined') return false; return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.RTCPeerConnection); } catch (e) { return false; } };
+const clCan = () => { try { if (typeof phApp === 'function' && phApp() && typeof appBridge().micOk !== 'function') return false; return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.RTCPeerConnection); } catch (e) { return false; } };
 const clOp = (name, a) => api('/op', { op: name, a: a || {} });
 const clBtn = () => clCan() ? `<button type="button" class="chhb" data-cl="start" aria-label="Video call" title="Video call: rings everyone at this hotel who has Hotel Desk open">${CL_IC.video}</button>` : '';
 function clTone(kind) {   // a soft ring (incoming) or ring-back (calling); stops with clToneStop
