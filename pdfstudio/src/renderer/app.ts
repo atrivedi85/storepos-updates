@@ -3,6 +3,7 @@ import { shrinkDialog } from './shrink';
 import { DocTab } from './doc';
 import { DocView, PageView, PageHooks } from './viewer';
 import { Thumbs } from './thumbs';
+import { Organize, combineDialog, splitDialog, isCombinable } from './organize';
 import { searchDoc, Hit } from './search';
 import { hydrateIcons, icon } from './icons';
 import { $, baseName, el, esc, toast, toastAction, modal, showMenu, uid, type MenuItem } from './util';
@@ -48,6 +49,7 @@ export class App implements PageHooks {
   busy = false;
   api = api;
   mobile!: Mobile;
+  organize = new Organize(this);   // 'Organize pages' screen
 
   constructor() {
     this.editor = new Editor(this);
@@ -130,6 +132,7 @@ export class App implements PageHooks {
     this.updateUi();
     this.syncToolbar();
     this.editor.buildOptions();
+    this.organize?.refresh();
   }
 
   async closeTab(tab: DocTab) {
@@ -268,7 +271,7 @@ export class App implements PageHooks {
     document.querySelectorAll<HTMLButtonElement>('.tb.tool').forEach((b) => b.classList.toggle('active', !!t && b.dataset.tool === this.editor.tool));
     document.querySelectorAll<HTMLButtonElement>('#toolbar .tb').forEach((b) => {
       const a = b.dataset.action;
-      if (b.classList.contains('tool') || (a && ['image', 'pasteImage', 'embeddedImage', 'ocr', 'scanAi', 'save', 'saveAs', 'share', 'print', 'rotateMenu', 'shrink', 'pagesMenu', 'zoomIn', 'zoomOut', 'search'].includes(a))) b.disabled = !t;
+      if (b.classList.contains('tool') || (a && ['image', 'pasteImage', 'embeddedImage', 'ocr', 'scanAi', 'save', 'saveAs', 'share', 'print', 'rotateMenu', 'shrink', 'pagesMenu', 'organize', 'zoomIn', 'zoomOut', 'search'].includes(a))) b.disabled = !t;
     });
     ($('[data-action=undo]') as HTMLButtonElement).disabled = !t || !t.past.length;
     ($('[data-action=redo]') as HTMLButtonElement).disabled = !t || !t.future.length;
@@ -438,6 +441,7 @@ export class App implements PageHooks {
     v.scrollToPage(Math.min(keep, t.pages.length - 1));
     this.editor.setTool(this.editor.tool);
     this.onDocChanged();
+    this.organize.refresh();
   }
 
   // ---- page operations ----
@@ -546,33 +550,10 @@ export class App implements PageHooks {
       toast(`Merged ${paths.length} file${paths.length > 1 ? 's' : ''} (appended at the end)`);
     });
   }
-  split() {
-    return this.runOp(async () => {
-      const t = this.active!;
-      const n = t.pages.length;
-      const wrap = el('div');
-      wrap.style.cssText = 'display:flex;flex-direction:column;gap:10px;min-width:380px';
-      wrap.innerHTML = `
-        <label class="chk"><input type="radio" name="sm" value="every" checked> Split every <input id="sn" type="number" min="1" max="${n}" value="1" style="width:60px"> page(s)</label>
-        <label class="chk"><input type="radio" name="sm" value="ranges"> Custom ranges <input id="sr" placeholder="e.g. 1-3, 4, 5-8" style="flex:1"></label>
-        <span>Document has ${n} pages. Each part is saved as its own PDF.</span>`;
-      const r = await modal('Split document', wrap, [{ label: 'Cancel', value: 'cancel' }, { label: 'Choose folder & split', kind: 'primary', value: 'ok' }]);
-      if (r !== 'ok') return;
-      const mode = (wrap.querySelector('input[name=sm]:checked') as HTMLInputElement).value;
-      let groups: number[][] | null;
-      if (mode === 'every') {
-        const k = Math.max(1, Number((wrap.querySelector('#sn') as HTMLInputElement).value) || 1);
-        groups = [];
-        for (let i = 0; i < n; i += k) groups.push(Array.from({ length: Math.min(k, n - i) }, (_, j) => i + j));
-      } else groups = parseRanges((wrap.querySelector('#sr') as HTMLInputElement).value, n);
-      if (!groups) { toast('Invalid page ranges', true); return; }
-      const folder = await api.folderDialog();
-      if (!folder) return;
-      const files = await splitDoc(t, groups, t.name.replace(/\.pdf$/i, ''));
-      await api.writeMany(folder, files);
-      toast(`Created ${files.length} files in ${folder}`);
-    });
-  }
+  split() { if (this.active) void splitDialog(this); }
+  // ---- organize pages / combine files (organize.ts) ----
+  openOrganize() { if (this.active) this.organize.open(); }
+  combineFiles(files: File[] = []) { return combineDialog(this, files); }
 
   pagesMenu(b: HTMLElement) {
     if (!this.active) return;
@@ -580,6 +561,8 @@ export class App implements PageHooks {
     const pg = this.targetPages();
     const label = pg.length === 1 ? `page ${pg[0] + 1}` : `${pg.length} pages`;
     showMenu([
+      { label: 'Organize pages…', icon: 'pages', action: () => this.openOrganize() },
+      { sep: true },
       { label: `Rotate left (${label})`, icon: 'rotl', action: () => this.rotate(pg, -90) },
       { label: `Rotate right (${label})`, icon: 'rotr', action: () => this.rotate(pg, 90) },
       { label: `Delete ${label}`, icon: 'trash', action: () => this.deletePages(pg) },
@@ -588,6 +571,7 @@ export class App implements PageHooks {
       { label: `Extract ${label}…`, icon: 'extract', action: () => this.extract() },
       { sep: true },
       { label: 'Merge PDFs into this document…', icon: 'merge', action: () => this.merge() },
+      { label: 'Combine files into a new PDF…', icon: 'merge', action: () => void this.combineFiles() },
       { label: 'Split document…', icon: 'split', action: () => this.split() },
     ], r.left, r.bottom + 4);
   }
@@ -783,6 +767,8 @@ function bind() {
     scanAi: (button) => scanAiMenu(app, button),
     sign: (b) => app.signMenu(b),
     pagesMenu: (b) => app.pagesMenu(b),
+    organize: () => app.openOrganize(),
+    combine: () => void app.combineFiles(),
     print: () => app.printDoc(),
     rotateMenu: (b) => app.rotateMenu(b),
     shrink: () => app.shrinkDoc(),
@@ -853,6 +839,9 @@ function bind() {
     depth = 0; drop.classList.add('hidden');
     if (!e.dataTransfer?.files.length) return;
     e.preventDefault();
+    // several PDFs / pictures dropped on the empty start screen: offer to combine them
+    const dropped = [...e.dataTransfer.files];
+    if (!app.active && dropped.length > 1 && dropped.every(isCombinable)) { void app.combineFiles(dropped); return; }
     const paths = [...e.dataTransfer.files].map((f) => api.pathForFile(f)).filter((p) => /\.pdf$/i.test(p));
     if (paths.length) await app.openPaths(paths);
   });

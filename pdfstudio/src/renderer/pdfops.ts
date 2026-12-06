@@ -458,7 +458,7 @@ export function parseRanges(spec: string, n: number): number[][] | null {
   return out.length ? out : null;
 }
 
-export async function splitDoc(tab: DocTab, groups: number[][], baseName: string) {
+export async function splitDoc(tab: DocTab, groups: number[][], baseName: string, nameFor?: (k: number, group: number[]) => string) {
   const { bytes } = await buildPdf(tab);
   const src = await PDFDocument.load(bytes, { ignoreEncryption: true });
   const files: { name: string; data: Uint8Array }[] = [];
@@ -468,7 +468,7 @@ export async function splitDoc(tab: DocTab, groups: number[][], baseName: string
     const pages = await out.copyPages(src, g);
     pages.forEach((p) => out.addPage(p));
     const label = g.length === 1 ? `p${g[0] + 1}` : `p${g[0] + 1}-${g[g.length - 1] + 1}`;
-    files.push({ name: `${baseName}_part${k++}_${label}.pdf`, data: await out.save() });
+    files.push({ name: nameFor ? nameFor(k++, g) : `${baseName}_part${k++}_${label}.pdf`, data: await out.save() });
   }
   return files;
 }
@@ -478,3 +478,106 @@ export async function blankPdf(): Promise<Uint8Array> {
   d.addPage([612, 792]);
   return d.save();
 }
+
+// ---------------- organize / combine / split helpers ----------------
+
+/** Put the pages in a new order. `order` lists the old page numbers in their new places (every page exactly once). */
+export function applyPageOrder(doc: PDFDocument, order: number[]) {
+  const pages = doc.getPages();
+  for (let i = pages.length - 1; i >= 0; i--) doc.removePage(i);
+  for (const i of order) doc.addPage(pages[i]);
+}
+
+/** New order after moving the chosen pages one place left (-1) or right (+1). Returns the order and where the chosen pages end up. */
+export function shiftOrder(n: number, chosen: number[], dir: -1 | 1): { order: number[]; moved: number[] } {
+  const sel = new Set(chosen);
+  const order = Array.from({ length: n }, (_, i) => i);
+  if (dir < 0) { for (let i = 1; i < n; i++) if (sel.has(order[i]) && !sel.has(order[i - 1])) [order[i - 1], order[i]] = [order[i], order[i - 1]]; }
+  else { for (let i = n - 2; i >= 0; i--) if (sel.has(order[i]) && !sel.has(order[i + 1])) [order[i + 1], order[i]] = [order[i], order[i + 1]]; }
+  return { order, moved: order.map((o, i) => (sel.has(o) ? i : -1)).filter((i) => i >= 0) };
+}
+
+/** Copy each chosen page right after itself. Returns where the copies are. */
+export async function duplicatePages(doc: PDFDocument, idx: number[]): Promise<number[]> {
+  const list = [...new Set(idx)].sort((a, b) => a - b);
+  const copies = await doc.copyPages(doc, list);
+  for (let k = list.length - 1; k >= 0; k--) doc.insertPage(list[k] + 1, copies[k]);
+  return list.map((p, k) => p + 1 + k);
+}
+
+export interface PickedFile { name: string; bytes: Uint8Array; kind: 'pdf' | 'image' }
+
+const isJpg = (b: Uint8Array) => b.length > 3 && b[0] === 0xff && b[1] === 0xd8;
+const isPng = (b: Uint8Array) => b.length > 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47;
+
+/** Photos that are not JPG or PNG (WebP, GIF, BMP...) are turned into PNG first, using the browser. */
+async function toPngBytes(bytes: Uint8Array): Promise<Uint8Array> {
+  const bmp = await createImageBitmap(new Blob([bytes as BlobPart]));
+  const c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height;
+  c.getContext('2d')!.drawImage(bmp, 0, 0);
+  const blob: Blob = await new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('Could not read that picture'))), 'image/png'));
+  return new Uint8Array(await blob.arrayBuffer());
+}
+
+/** A picture becomes one page that fits a Letter sheet (turned sideways for wide pictures). */
+export async function addImagePage(doc: PDFDocument, bytes: Uint8Array, at: number): Promise<void> {
+  let img;
+  if (isJpg(bytes)) img = await doc.embedJpg(bytes);
+  else if (isPng(bytes)) img = await doc.embedPng(bytes);
+  else img = await doc.embedPng(await toPngBytes(bytes));
+  const maxW = img.width >= img.height ? 792 : 612, maxH = img.width >= img.height ? 612 : 792;
+  const k = Math.min(maxW / img.width, maxH / img.height);
+  const w = Math.max(1, img.width * k), h = Math.max(1, img.height * k);
+  const page = doc.insertPage(at, [w, h]);
+  page.drawImage(img, { x: 0, y: 0, width: w, height: h });
+}
+
+/** Put the pages of several PDFs and pictures into `doc` starting at page number `at`. Returns how many pages were added. */
+export async function insertFilesAt(doc: PDFDocument, files: PickedFile[], at: number): Promise<number> {
+  let pos = at;
+  for (const f of files) {
+    if (f.kind === 'image') { await addImagePage(doc, f.bytes, pos); pos++; continue; }
+    const src = await PDFDocument.load(f.bytes, { ignoreEncryption: true });
+    const pages = await doc.copyPages(src, src.getPageIndices());
+    pages.forEach((p) => doc.insertPage(pos++, p));
+  }
+  return pos - at;
+}
+
+/** Join PDFs and pictures, in the order given, into one new PDF. */
+export async function combineFiles(files: PickedFile[]): Promise<Uint8Array> {
+  const out = await PDFDocument.create();
+  await insertFilesAt(out, files, 0);
+  return out.save();
+}
+
+/** Page count of a PDF (0 when it cannot be read). */
+export async function pdfPageCount(bytes: Uint8Array): Promise<number> {
+  try { return (await PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false })).getPageCount(); } catch { return 0; }
+}
+
+export type SplitPlan = { mode: 'every'; n: number } | { mode: 'single' } | { mode: 'before'; at: number[] } | { mode: 'ranges'; spec: string };
+
+/** Which pages go in which file. null = the choice is not usable (bad ranges, nothing picked...). */
+export function planSplit(total: number, plan: SplitPlan): number[][] | null {
+  if (total < 1) return null;
+  const run = (from: number, to: number) => Array.from({ length: to - from }, (_, j) => from + j);
+  if (plan.mode === 'single') return Array.from({ length: total }, (_, i) => [i]);
+  if (plan.mode === 'every') {
+    const k = Math.floor(plan.n);
+    if (!(k >= 1)) return null;
+    const out: number[][] = [];
+    for (let i = 0; i < total; i += k) out.push(run(i, Math.min(total, i + k)));
+    return out;
+  }
+  if (plan.mode === 'before') {
+    const cuts = [...new Set(plan.at)].filter((c) => c > 0 && c < total).sort((a, b) => a - b);
+    if (!cuts.length) return null;
+    const edges = [0, ...cuts, total];
+    return edges.slice(0, -1).map((s, i) => run(s, edges[i + 1]));
+  }
+  return parseRanges(plan.spec, total);
+}
+
+/** "pages 1-4" / "page 5" */
+export function rangeLabel(g: number[]) { return g.length === 1 ? `page ${g[0] + 1}` : `pages ${g[0] + 1}-${g[g.length - 1] + 1}`; }

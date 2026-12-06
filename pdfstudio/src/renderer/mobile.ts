@@ -192,7 +192,7 @@ export class Mobile {
       case 'create': return this.scan('photos');
       case 'open': return void this.pickAnd();
       case 'blank': return void app.newBlank();
-      case 'merge': return void this.merge();
+      case 'merge': return void app.combineFiles();
       case 'cloud': return void app.cloudPanel();
       case 'sign': return void this.pickAnd(() => app.signMenu($('[data-action=sign]')));
       case 'edit': return void this.pickAnd(() => app.editor.setTool('edittext'));
@@ -200,7 +200,7 @@ export class Mobile {
       case 'image': return void this.pickAnd(() => app.insertImage());
       case 'send': return void this.pickAnd(() => app.sendForSignature());
       case 'organize': return void this.pickAnd(() => {
-        if (this.mq.matches) document.body.classList.add('side-open'); else app.pagesMenu($('[data-action=pagesMenu]'));
+        app.openOrganize();
       });
     }
   }
