@@ -7,6 +7,7 @@
 // The numbered boxes below (1 family name, 2 given name, 3 date of birth, 4a issued, 4b expires, 4d number, 8 address) are the standard
 // numbers printed on most modern US licenses (AAMVA / ISO 18013). Older cards may not show them.
 export const GENERAL = [
+  'Return the name as two fields: "Last name" = family name (box 1, first name line), "First name" = given names (box 2, next line). A middle name is never the last name.',
   'On most US licenses the small numbers print next to the values: 1 = last name, 2 = first and middle name, 3 = date of birth, 4a = date issued, 4b = date it expires, 4d = license number, 8 = address.',
   'The expiry date is the one labelled EXP or 4b. The ISS or 4a date is when it was issued: never use it as the expiry.',
   'Copy the license number exactly as printed, with its dashes and letters. Do not add or remove characters.',

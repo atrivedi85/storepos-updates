@@ -89,6 +89,7 @@ export function mapId(v) {
     if (DOB.test(l)) { if (!/place|city|state|country|town/.test(l)) g.dob = g.dob || dobOf(val); }
     else if (/^(last|family) ?name|^surname|^lname$|^ln$/.test(l)) g.last = g.last || tidy(val);
     else if (/^(first|given) ?name|^fname$|^fn$/.test(l)) g.first = g.first || tidy(val.split(/[\s,]+/)[0]);
+    else if (/^middle/.test(l)) continue;   // a middle name is not kept (and must never land in the last name)
     else if (/^(full |customer |holder |cardholder )?name$/.test(l)) full = full || val;
     else if (/e ?mail|phone|signature|restriction|endorse|class|issued|issue|\biss\b|donor|audit|discriminator|\bdd\b|\brev\b/.test(l)) continue;
     else if (/^(zip|postal)/.test(l)) g.zip = g.zip || val.replace(/\s+/g, '').slice(0, 10);
@@ -99,7 +100,16 @@ export function mapId(v) {
     else if (/^exp|expir|valid (until|thru|through)/.test(l)) g.expires = g.expires || isoDate(val);
     else if (/licen[sc]e|\bdl\b|\bdln\b|\bid (no|number|num|#)|identification (no|number)|document (no|number)|passport (no|number)|^(no|number|id)$/.test(l) && /\d/.test(val)) g.idNumber = g.idNumber || val.replace(/[^A-Za-z0-9 -]/g, '').trim().slice(0, 30);
   }
-  if (full && !(g.first && g.last)) { const n = full.replace(/\s+/g, ' ').trim(); if (n.includes(',')) { const [l, f] = n.split(','); g.last = g.last || tidy(l); g.first = g.first || tidy((f || '').trim().split(' ')[0]); } else { const p = n.split(' '); g.last = g.last || tidy(p[p.length - 1]); g.first = g.first || tidy(p[0] === g.last ? '' : p[0]); } }
+  // One "Name" value. A US license or ID card prints the family name first (box 1), then the first and middle names (box 2):
+  // "TRIVEDI ARPIT DILIPKUMAR" or two lines "TRIVEDI / ARPIT DILIPKUMAR" is last = Trivedi, first = Arpit (owner, Dec 6: it was read the other
+  // way round). A passport reads the usual way (first ... last). With a comma it is always "last, first".
+  if (full && !(g.first && g.last)) {
+    const lines = full.split(/\s*[\n\r\/|]+\s*/).map(x => x.replace(/\s+/g, ' ').trim()).filter(Boolean), n = full.replace(/[\n\r\/|]+/g, ' ').replace(/\s+/g, ' ').trim();
+    const passport = /passport/.test(lab((v.title || '') + ' ' + (v.summary || '')));
+    if (n.includes(',')) { const [l, f] = n.split(','); g.last = g.last || tidy(l); g.first = g.first || tidy((f || '').trim().split(' ')[0]); }
+    else if (!passport && lines.length >= 2) { g.last = g.last || tidy(lines[0]); g.first = g.first || tidy(lines[1].split(' ')[0]); }
+    else { const p = n.split(' '); if (!passport && p.length >= 2) { g.last = g.last || tidy(p[0]); g.first = g.first || tidy(p[1]); } else { g.last = g.last || tidy(p[p.length - 1]); g.first = g.first || tidy(p[0] === g.last ? '' : p[0]); } }
+  }
   if (addr) { const m = US_ADDR.exec(addr.trim()); if (m && !g.city && !g.state) { g.address1 = tidy(m[1]); g.city = tidy(m[2]); g.state = m[3].toUpperCase(); g.zip = g.zip || m[4]; } else g.address1 = tidy(addr.replace(/\n+/g, ', ')); }
   const t = lab((v.title || '') + ' ' + (v.summary || ''));
   g.idType = /passport/.test(t) ? 'Passport' : /driver|licen[sc]e|operator/.test(t) ? 'Driver license' : /identification|state id|\bid card|identity/.test(t) ? 'ID card' : '';

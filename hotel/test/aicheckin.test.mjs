@@ -40,6 +40,12 @@ await t('setup: a hotel with the 55-room starter, a weekly price on King (80.00 
   assert.equal(c0.types.find(x => x.code === 'NK').rate, 8000);
 });
 
+await t('a license prints the family name first: "TRIVEDI ARPIT DILIPKUMAR" is last Trivedi, first Arpit (not the other way round)', async () => {
+  const lic = { title: 'Indiana Operator License', summary: 'driver license' }, nm = (name, x) => { const g = AI.mapId({ ...(x || lic), fields: [{ label: 'Name', value: name }] }); return g.last + '|' + g.first; };
+  assert.equal(nm('TRIVEDI ARPIT DILIPKUMAR'), 'Trivedi|Arpit'); assert.equal(nm('TRIVEDI\nARPIT DILIPKUMAR'), 'Trivedi|Arpit'); assert.equal(nm('VAN DYKE / MARY ANN'), 'Van Dyke|Mary'); assert.equal(nm('SMITH JOHN'), 'Smith|John');
+  assert.equal(nm('Trivedi, Arpit Dilipkumar'), 'Trivedi|Arpit'); assert.equal(nm('JOHN MICHAEL SMITH', { title: 'United States Passport' }), 'Smith|John');
+  const g = AI.mapId({ ...lic, fields: [{ label: 'Last Name', value: 'TRIVEDI' }, { label: 'First Name', value: 'ARPIT DILIPKUMAR' }, { label: 'Middle Name', value: 'DILIPKUMAR' }] }); assert.equal(g.last + '|' + g.first, 'Trivedi|Arpit');
+});
 await t('room-type shorthand: NK = non-smoking king, NKS = non-smoking king suite, plus plain words', async () => {
   const c = { types: [{ code: 'NK', name: 'Non-Smoking King' }, { code: 'NKS', name: 'Non-Smoking King Suite' }, { code: 'NDD', name: 'Non-Smoking Two Doubles' }, { code: 'NDDS', name: 'Non-Smoking Two Doubles Suite' }, { code: 'NHK', name: 'Non-Smoking Accessible King' }, { code: 'K', name: 'King' }],
     rooms: [{ no: '101', type: 'NK' }, { no: '102', type: 'NKS' }, { no: '103', type: 'NDD' }, { no: '104', type: 'NDDS' }, { no: '105', type: 'NHK' }] };
