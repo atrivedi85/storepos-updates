@@ -11,7 +11,7 @@ import { Buffer } from 'node:buffer';
 //   People whose copy isn't stored yet (they haven't signed in since) are asked for their recovery code, as before.
 
 export const APPS = ['books', 'pos', 'pdf', 'math', 'hotel'];
-const LEGACY = u => ({ books: !u.posOnly, pos: true, pdf: true, math: !u.posOnly, hotel: false });
+const LEGACY = u => ({ books: !u.posOnly, pos: true, pdf: true, math: !u.posOnly, hotel: true });   // hotel: Hotel Desk still needs a Hotel Desk login with the same e-mail
 export function appsOf(u) { const d = LEGACY(u), a = u.apps || {}; const o = {}; for (const k of APPS) o[k] = u.admin ? true : (k in a ? !!a[k] : d[k]); return o; }
 export const appOn = (u, app) => !!appsOf(u)[app];
 const cleanApps = (x, base) => { const o = { ...base }; for (const k of APPS) if (x && typeof x[k] === 'boolean') o[k] = x[k]; return o; };
@@ -64,8 +64,25 @@ function limit(L, key, max, ms, H) {
 
 /* --- no sign-in needed: sign up, confirm email, forgot / reset password --- */
 export async function acctPublic(L, req, p, H, ip) {
-  if (req.method !== 'POST' || !/^\/api\/(signup|signup\/verify|forgot|reset|reset\/check)$/.test(p)) return null;
+  if (req.method !== 'POST' || !/^\/api\/(signup|signup\/verify|forgot|reset|reset\/check|hotel-join|hotel-allowed)$/.test(p)) return null;
   const j = H.json, b = await H.jbody(20000);
+
+  if (p === '/api/hotel-allowed') {   // only index.js: is Hotel Desk switched off for the Trivedi account with this e-mail?
+    const email = String(req.headers.get('x-tp-hotel-email') || '').trim().toLowerCase(); if (!H.validEmail(email)) return j(404, { error: 'Not found' });
+    const u = L.findUser(email) || L.usersWithEmail(email)[0];
+    return j(200, { allowed: !u || u.disabled ? true : appOn(u, 'hotel') });   // only the owner's "off" blocks; logins without a Trivedi account are not affected
+  }
+  if (p === '/api/hotel-join') {   // only index.js reaches this (it removes x-tp-hotel-* from browsers): a Hotel Desk login, already checked by Hotel Desk
+    const email = String(req.headers.get('x-tp-hotel-email') || '').trim().toLowerCase();
+    if (!H.validEmail(email)) return j(404, { error: 'Not found' });
+    if (L.findUser(email) || L.emailTaken(email)) return j(200, { ok: true, existed: true });   // already has a Trivedi account: nothing to do
+    const bad = H.pwProblem(b.auth); if (bad || !H.validVault(b.vault) || H.pwProblem(b.recAuth)) return j(400, { error: 'Bad key data' });
+    let name = ''; try { name = decodeURIComponent(req.headers.get('x-tp-hotel-name') || ''); } catch (e) { /* none */ }
+    const u = { username: email, email, name: H.clip(name, 80) || email, admin: false, created: new Date().toISOString(), emailVerified: true, fromHotel: true, apps: { ...DEFAULT_APPS, pdf: false, hotel: true }, vault: { pw: H.cleanWrap(b.vault.pw), rec: H.cleanWrap(b.vault.rec) } };
+    const esc = escrowSeal(L, H, b.dek); if (esc) u.escrow = esc;
+    L.setPw(u, b.auth); L.setRec(u, b.recAuth); L.saveUser(u); L.log('Trivedi account made from a Hotel Desk login:', email);
+    return j(200, { ok: true, made: true });
+  }
 
   if (p === '/api/signup') {
     const email = String(b.email || '').trim().toLowerCase(), username = email;

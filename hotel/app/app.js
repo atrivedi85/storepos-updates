@@ -142,6 +142,37 @@ function condMenuOpen(btn) {
   (m.querySelector('.cmi.on') || m.querySelector('.cmi')).focus();
 }
 
+/* ---------- one Trivedi account (Dec 2026) ----------
+   The same e-mail and password work in every Trivedi app. Sign-in tries Hotel Desk's own login first (nothing changes for staff),
+   then the Trivedi account. After a Hotel Desk sign-in, a Trivedi account with the same e-mail and password is made in the background
+   (the key for it is made here in the browser) so the person can use "Forgot password" by e-mail and the other apps the owner turns on. */
+const noAutoSso = () => { try { return sessionStorage.getItem('hd-no-sso') === '1'; } catch (e) { return false; } };
+const setNoAutoSso = on => { try { if (on) sessionStorage.setItem('hd-no-sso', '1'); else sessionStorage.removeItem('hd-no-sso'); } catch (e) { /* private window */ } };
+async function tryTrivedi() {   // already signed in to the Trivedi account in this browser: open Hotel Desk without asking again
+  if (noAutoSso()) return false;
+  try { await api('/auth/sso', {}); await refresh(); return true; } catch (e) { return false; }
+}
+const ldPost = (url, body) => fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-LD': '1' }, body: JSON.stringify(body) }).then(async r => { let d = {}; try { d = await r.json(); } catch (e) { /* none */ } if (!r.ok) { const x = new Error(d.error || 'Could not reach the server'); x.status = r.status; throw x; } return d; });
+async function joinTrivedi(email, pw) {   // quietly: never stops the front desk
+  const V = window.LDVault; if (!V || !crypto.subtle || V.passwordProblem(pw)) return;
+  try {
+    const em = String(email).trim().toLowerCase(), nv = await V.newVault(pw), raw = new Uint8Array(await crypto.subtle.exportKey('raw', nv.dek)); let s = ''; for (const x of raw) s += String.fromCharCode(x);
+    await api('/auth/join', { auth: await V.authFor(em, pw), recAuth: await V.recAuthFor(em, nv.recovery), vault: nv.vault, dek: btoa(s) });
+  } catch (e) { /* tried again at the next sign-in */ }
+}
+async function signInBoth(email, pw) {
+  let first;
+  try { await api('/auth/login', { email, password: pw }); setNoAutoSso(false); joinTrivedi(email, pw); return; }
+  catch (e) { first = e; if (e.status !== 401 || !window.LDVault) throw e; }
+  // Hotel Desk's own password did not match: maybe the Trivedi account's password (changed or reset there)
+  const V = window.LDVault; let username = String(email).trim().toLowerCase();
+  try { username = (await ldPost('/api/login/resolve', { id: username })).username || username; } catch (e) { /* use as typed */ }
+  let r; try { r = await ldPost('/api/login', { username, auth: await V.authFor(username, pw) }); } catch (e) { throw (e.status === 401 ? first : e); }
+  if (r.need2fa) throw new Error('Your Trivedi account uses two-step sign-in. Sign in at trivedipos.com/books/login first, then open Hotel Desk again.');
+  if (!r.escrow && r.vault) { try { const dek = await V.unlockWithPassword(r.vault, pw), raw = new Uint8Array(await crypto.subtle.exportKey('raw', dek)); let s = ''; for (const x of raw) s += String.fromCharCode(x); await ldPost('/api/me/escrow', { dek: btoa(s) }); } catch (e) { /* next time */ } }
+  await api('/auth/sso', {}); setNoAutoSso(false);
+}
+
 /* ---------- sign in, forgot password, choose a password from an e-mailed link ---------- */
 const urlToken = () => { const t = new URLSearchParams(location.search).get('t'); return t && /^[a-f0-9]{64}$/.test(t) ? t : ''; };
 async function showLogin(msg, mode) {
@@ -155,7 +186,7 @@ async function showLogin(msg, mode) {
   else if (mode === 'recover') h = `<p class="hint">Type your e-mail address, the recovery code you wrote down when you chose your password, and a new password.</p><label>E-mail address<input id="lu" type="email" autocomplete="username" required></label><label>Recovery code<input id="lc" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="K7Q2-M9XD-4TPA" required></label>${pw('New password (at least 8 characters)', 'new-password')}<label>Repeat new password<input id="lp2" type="password" autocomplete="new-password" required></label><button class="btn blue" type="submit">Choose the new password</button><p class="hint" style="margin-top:14px"><a href="#" data-act="loginBack">Back to sign in</a></p>`;
   else if (mode === 'sent') h = `<p>If <b>${esc(msg)}</b> has a Hotel Desk login, a link is on its way. It works for 60 minutes. Check the spam folder too.</p><p class="hint">No e-mail after a few minutes? Ask your manager (or the hotel's owner) to send you a new link from Setup › Logins.</p><p class="hint" style="margin-top:14px"><a href="#" data-act="loginBack">Back to sign in</a></p>`;
   else if (mode === 'token') h = `<p class="hint">${tk.kind === 'invite' ? 'Welcome, ' + esc(tk.name) + '. Choose a password for your Hotel Desk login.' : 'Choose a new password.'}</p><label>E-mail address<input value="${esc(tk.email)}" autocomplete="username" disabled></label>${pw('New password (at least 8 characters)', 'new-password')}<label>Type it again<input id="lp2" type="password" autocomplete="new-password" required></label><button class="btn blue" type="submit">Save password and sign in</button>`;
-  else h = `<p class="hint">Sign in to the front desk.</p><label>E-mail address<input id="lu" type="email" autocomplete="username" required></label>${pw('Password', 'current-password')}<button class="btn blue" type="submit">Sign in</button><p class="hint" style="margin-top:14px"><a href="#" data-act="forgot">Forgot your password?</a></p>${appBridge() || /iPhone|iPad|iPod/.test(navigator.userAgent) ? '' : '<p class="hint"><a href="/hotel/app" download>Get the Android app</a></p>'}`;
+  else h = `<p class="hint">Sign in to the front desk. Your Trivedi account e-mail and password work here too.</p><label>E-mail address<input id="lu" type="email" autocomplete="username" required></label>${pw('Password', 'current-password')}<button class="btn blue" type="submit">Sign in</button><p class="hint" style="margin-top:14px"><a href="#" data-act="forgot">Forgot your password?</a></p>${appBridge() || /iPhone|iPad|iPod/.test(navigator.userAgent) ? '' : '<p class="hint"><a href="/hotel/app" download>Get the Android app</a></p>'}`;
   $('#app').innerHTML = `<form class="login" id="lf"><h1>Hotel Desk</h1>${h}<div class="err" id="le">${mode === 'sent' ? '' : esc(msg || '')}</div></form>`;
   $('#lf').onsubmit = async e => {
     e.preventDefault(); $('#le').textContent = '';
@@ -164,7 +195,7 @@ async function showLogin(msg, mode) {
       else if (mode === 'forgot') { const em = $('#lu').value.trim(); await api('/auth/forgot', { email: em }); return showLogin(em, 'sent'); }
       else if (mode === 'recover') { if ($('#lp').value !== $('#lp2').value) throw new Error('The two passwords are not the same.'); const r = await api('/auth/recover', { email: $('#lu').value, code: $('#lc').value, password: $('#lp').value, password2: $('#lp2').value }); return showRecovery(r.recoveryCode, $('#lu').value.trim().toLowerCase(), true); }
       else if (mode === 'token') { if ($('#lp').value !== $('#lp2').value) throw new Error('The two passwords are not the same.'); const r = await api('/auth/reset', { token, password: $('#lp').value }); history.replaceState(null, '', location.pathname); if (r.recoveryCode) return showRecovery(r.recoveryCode, tk.email, true); }
-      else await api('/auth/login', { email: $('#lu').value, password: $('#lp').value });
+      else await signInBoth($('#lu').value, $('#lp').value);
       await refresh(); if (typeof phSaveSession === 'function') phSaveSession();   // the Android app keeps the sign-in so staff stay signed in
     } catch (x) { if (x.status === 403 && /turned off/.test(x.message)) history.replaceState(null, '', location.pathname); $('#le').textContent = x.message; }
   };
@@ -1935,7 +1966,7 @@ document.addEventListener('click', async e => {
   if (a === 'condMenu') { const was = el.getAttribute('aria-expanded') === 'true'; e.stopPropagation(); return was ? condMenuClose() : condMenuOpen(el); }
   if (a === 'cond') return run(async () => { e.stopPropagation(); condMenuClose(); await op('roomCond', { rooms: [el.dataset.room], cond: el.dataset.cond }); await refresh(); });
   if (a === 'switchHotel') return run(async () => { await api('/auth/switch', { hotel: el.dataset.h }); S = null; view.setup = ''; await refresh(); });
-  if (a === 'logout') return run(async () => { if (typeof chPushOff === 'function') { if (typeof clHang === 'function') { clHang(); clRingHide(); } chClose(); await chPushOff(); CH.pushFor = ''; CH.lastCount = -1; CH.greeted = false; } try { await api('/op', { op: 'signedOut', a: {} }); } catch (e) { /* signing out still works */ } await api('/auth/logout', {}); if (typeof phClearSession === 'function') phClearSession(); S = null; M = null; showLogin(); });
+  if (a === 'logout') return run(async () => { setNoAutoSso(true); if (typeof chPushOff === 'function') { if (typeof clHang === 'function') { clHang(); clRingHide(); } chClose(); await chPushOff(); CH.pushFor = ''; CH.lastCount = -1; CH.greeted = false; } try { await api('/op', { op: 'signedOut', a: {} }); } catch (e) { /* signing out still works */ } await api('/auth/logout', {}); if (typeof phClearSession === 'function') phClearSession(); S = null; M = null; showLogin(); });
   if (a === 'forgot') return showLogin('', 'forgot');
   if (a === 'loginBack') return showLogin('', 'signin');
   if (a === 'myPw') return pwBox();
@@ -2207,7 +2238,7 @@ setInterval(() => { verCheck(false); if (newV) verCheck(true); }, 20000);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') verCheck(true); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') autoRefresh(); });   // back on this tab: catch up now instead of up to 20 seconds later
 // Start when every script (aicheckin.js, assistant.js, phone.js ...) has loaded: the first screen uses their helpers.
-document.addEventListener('DOMContentLoaded', () => refresh().catch(e => { if (e.status === 401 && typeof phClearSession === 'function') phClearSession(); showLogin(e.status === 403 ? e.message : ''); }));
+document.addEventListener('DOMContentLoaded', () => refresh().catch(async e => { if (e.status === 401 && typeof phClearSession === 'function') phClearSession(); if (e.status === 401 && await tryTrivedi()) return; showLogin(e.status === 403 ? e.message : ''); }));
 
 // A click on the dark area around a window closes it, the same as pressing Escape (the press AND the release must both be outside, so dragging a text selection out of a box does not close it).
 let bdDown = null; document.addEventListener('mousedown', e => { bdDown = e.target.classList && e.target.classList.contains('mback') ? e.target : null; }, true);

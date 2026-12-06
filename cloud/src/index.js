@@ -233,6 +233,29 @@ export default {
     if (path.startsWith('/hotel/api/')) {
       const sub = path.slice(10), h = new Headers(req.headers); for (const k of [...h.keys()]) if (k.toLowerCase().startsWith('x-hd-')) h.delete(k);
       const dir = env.HOTEL.get(env.HOTEL.idFromName('directory'));
+      if (sub === '/auth/sso' && req.method === 'POST') {   // Hotel Desk opened by someone signed in with their Trivedi account (one account, Dec 2026)
+        let me = null; try { const r = await env.LEDGER.get(env.LEDGER.idFromName('main')).fetch(new Request(new URL('/api/me', req.url), { headers: { cookie: req.headers.get('cookie') || '' } })); if (r.ok) me = await r.json(); } catch (e) { /* not signed in */ }
+        if (!me) return J({ error: 'Sign in first.' }, 401);
+        if (!me.apps || !me.apps.hotel) return J({ error: 'Hotel Desk is turned off for this Trivedi account. Ask the owner to turn it on.' }, 403);
+        const email = String(me.email || (String(me.username).includes('@') ? me.username : '')).trim().toLowerCase();
+        if (!email) return J({ error: 'Your Trivedi account has no e-mail address yet.' }, 403);
+        h.set('x-hd-kind', 'dir'); h.set('x-hd-sso', email); return dir.fetch(new Request(req, { headers: h }));
+      }
+      if (sub === '/auth/join' && req.method === 'POST') {   // a Hotel Desk login gets a Trivedi account with the same e-mail and password (made in the browser)
+        const w = await dir.fetch(new Request(new URL('/hotel/api/auth/whoami', req.url), { headers: { cookie: req.headers.get('cookie') || '', 'x-hd-kind': 'dir' } }));
+        if (!w.ok) return J({ error: 'Sign in first.' }, 401);
+        const who = await w.json(), email = String((who.user && who.user.email) || '').toLowerCase();
+        return env.LEDGER.get(env.LEDGER.idFromName('main')).fetch(new Request(new URL('/api/hotel-join', req.url), { method: 'POST', headers: { 'content-type': 'application/json', 'x-ld': '1', 'x-tp-hotel-email': email, 'x-tp-hotel-name': encodeURIComponent((who.user && who.user.name) || '') }, body: await req.text() }));
+      }
+      if ((sub === '/auth/login' || sub === '/auth/reset' || sub === '/auth/recover') && req.method === 'POST') {   // the owner's Hotel Desk switch (Ledger Desk > Logins) also stops Hotel Desk's own sign-in
+        const body = await req.text(); h.set('x-hd-kind', 'dir');
+        const r = await dir.fetch(new Request(req.url, { method: 'POST', headers: h, body }));
+        if (!r.ok) return r;
+        let email = ''; try { email = String(JSON.parse(body).email || '').trim().toLowerCase(); } catch (e) { /* none */ }
+        if (sub === '/auth/reset') { try { const w = await dir.fetch(new Request(new URL('/hotel/api/auth/whoami', req.url), { headers: { cookie: (r.headers.get('set-cookie') || '').split(';')[0], 'x-hd-kind': 'dir' } })); if (w.ok) email = String(((await w.json()).user || {}).email || '').toLowerCase(); } catch (e) { /* keep going */ } }
+        if (email) { try { const a = await env.LEDGER.get(env.LEDGER.idFromName('main')).fetch(new Request(new URL('/api/hotel-allowed', req.url), { method: 'POST', headers: { 'content-type': 'application/json', 'x-ld': '1', 'x-tp-hotel-email': email }, body: '{}' })); if (a.ok && (await a.json()).allowed === false) return J({ error: 'Hotel Desk is turned off for ' + email + '. Ask the owner to turn it on.' }, 403); } catch (e) { /* Ledger Desk unreachable: don't lock the front desk out */ } }
+        return r;
+      }
       if (/^\/(auth|master|account)\//.test(sub)) {
         if (sub === '/master/setup' || sub === '/auth/setup-needed') {
           try { const r = await env.LEDGER.get(env.LEDGER.idFromName('main')).fetch(new Request(new URL('/api/me', req.url), { headers: { cookie: req.headers.get('cookie') || '' } })); if (r.ok && (await r.json()).admin === true) h.set('x-hd-owner', '1'); } catch (e) { /* not the owner */ }
@@ -246,7 +269,7 @@ export default {
       return env.HOTEL.get(env.HOTEL.idFromName('h:' + who.hotel.id)).fetch(new Request(req, { headers: h }));
     }
     if (path.startsWith('/api/pos/internal')) return J({ error: 'Not found' }, 404);   // only the relay and Ledger Desk talk to each other here
-    if (path.startsWith('/api/')) return env.LEDGER.get(env.LEDGER.idFromName('main')).fetch(req);
+    if (path.startsWith('/api/')) { if (req.headers.has('x-tp-hotel-email') || req.headers.has('x-tp-hotel-name')) { const hh = new Headers(req.headers); hh.delete('x-tp-hotel-email'); hh.delete('x-tp-hotel-name'); req = new Request(req, { headers: hh }); } return env.LEDGER.get(env.LEDGER.idFromName('main')).fetch(req); }   // x-tp-hotel-* is only ever set by /hotel/api/auth/join above
     // Safety net: PdfStudio normally answers /pdfstudio itself (its own route). If Cloudflare ever sends it here instead, pass it on.
     if (p[0] === 'pdfstudio' && env.PDFSTUDIO) {
       try { return await env.PDFSTUDIO.fetch(req); }

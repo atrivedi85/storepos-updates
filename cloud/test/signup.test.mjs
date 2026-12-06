@@ -68,7 +68,7 @@ test('sign up → confirm email → owner approves with apps → apps enforced',
   assert.equal((await kim.call('GET', '/api/math/scores')).status, 403);
   // old logins keep what they had (no switches stored yet)
   const old = (await boss.call('GET', '/api/admin/users')).data.users.find(u => u.username === 'oldfriend');
-  assert.deepEqual(old.apps, { books: true, pos: true, pdf: true, math: true, hotel: false });
+  assert.deepEqual(old.apps, { books: true, pos: true, pdf: true, math: true, hotel: true });
   // a denied sign-up is removed
   await signup(new B(h.url), 'spam@example.com', 'Spammer');
   { const rr = await kim.call('GET', '/api/companies'); assert.equal(rr.status, 200, JSON.stringify(rr.data)); }

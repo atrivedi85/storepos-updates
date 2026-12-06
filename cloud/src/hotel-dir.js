@@ -222,6 +222,13 @@ export class DirectoryCore {
       if (u.role !== 'master') { const h = this.hotel(u.hotel); if (!h || h.status !== 'active') throw err(403, this.offMessage(h)); }
       this.log(email, 'signed in'); return { status: 200, json: { ok: true }, cookie: this.startSession(u) };
     }
+    if (p === '/auth/sso' && POST) {   // signed in with a Trivedi account (index.js asked Ledger Desk and vouches for the e-mail in x-hd-sso)
+      const email = normEmail(req.ssoEmail); if (!email) throw err(401, 'Sign in first.');
+      const u = this.user(email);
+      if (!u || u.disabled) throw err(403, 'Your Trivedi account (' + email + ') has no Hotel Desk login. Ask your manager to add this e-mail in Setup › Logins.');
+      if (u.role !== 'master') { const h = this.hotel(u.hotel); if (!h || h.status !== 'active') throw err(403, this.offMessage(h)); }
+      this.log(email, 'signed in with the Trivedi account'); return { status: 200, json: { ok: true }, cookie: this.startSession(u) };
+    }
     if (p === '/auth/forgot' && POST) {   // always the same answer, so nobody can test which e-mail addresses have a login
       const email = normEmail(b.email), f = this.forgot[email] || (this.forgot[email] = []); const hour = now() - 36e5;
       while (f.length && f[0] < hour) f.shift();
