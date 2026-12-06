@@ -5,7 +5,7 @@
 //   (cookie mk_s) that can play, shop and save rounds for that one kid, nothing else.
 // - Skills: every topic is a skill, grouped by its Indiana Academic Standards area. Each round sends what happened per question,
 //   so skills are "needs help" / "practicing" / "mastered" (last 10 answers) and the parent sees a report.
-// - Game: coins and XP per round, levels open new worlds, a shop of pets and hats, goals with a reward (set by the parent), cheers.
+// - Game: game tickets (2 per round) for the Games room, coins and XP per round, levels open new worlds, a shop of pets and hats, goals with a reward (set by the parent), cheers.
 // Tables: math_scores (one row per round, newest 5000), math_kids (+ data JSON, code), math_skill, math_days, math_ksess.
 
 export function mathInit(sql) {
@@ -44,7 +44,7 @@ const GOALS = [10, 20, 30, 40, 50, 60, 80, 100, 120];
 
 const cleanName = s => String(s || '').replace(/[^A-Za-z0-9 .'\-]/g, '').replace(/\s+/g, ' ').trim().slice(0, 16);
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-const kidData = k => { let d = {}; try { d = JSON.parse(k.data || '{}') || {}; } catch (e) { d = {}; } return { coins: 0, xp: 0, items: [], wear: {}, goal: null, cheers: [], ...d }; };
+const kidData = k => { let d = {}; try { d = JSON.parse(k.data || '{}') || {}; } catch (e) { d = {}; } return { coins: 0, xp: 0, items: [], wear: {}, goal: null, cheers: [], tickets: 0, ...d }; };
 const saveData = (L, id, d) => L.sql.exec('UPDATE math_kids SET data=? WHERE id=?', JSON.stringify(d), id);
 const dayOf = (t, tz) => new Date(t - 6 * 36e5).toISOString().slice(0, 10);   // the day in US Central time (good enough for a weekly chart)
 function statusOf(s) {
@@ -63,12 +63,16 @@ function kidView(L, k) {
   const weights = {}; for (const t of Object.keys(SKILLS[k.grade] || {})) weights[t] = WEIGHT[statusOf(stats[k.grade + ':' + t])];
   const nextLv = 500 * lv * lv;
   return { id: k.id, name: k.name, grade: k.grade, coins: d.coins, xp: d.xp, level: lv, levelAt: 500 * (lv - 1) * (lv - 1), nextLevel: nextLv, world: w, worldName: WORLDS[w][1],
-    items: d.items, wear: d.wear, goal: d.goal, cheers: d.cheers.filter(c => !c.seen), weights };
+    items: d.items, wear: d.wear, goal: d.goal, cheers: d.cheers.filter(c => !c.seen), tickets: d.tickets || 0, weights };
 }
 async function kidOps(L, req, p, H, k, who) {
   const j = H.json;
   if (p === '/api/math/play' && req.method === 'GET') return j(200, { kid: kidView(L, k), shop: SHOP, worlds: WORLDS });
   if (p === '/api/math/seen' && req.method === 'POST') { const d = kidData(k); d.cheers.forEach(c => { c.seen = true; }); d.cheers = d.cheers.slice(-20); saveData(L, k.id, d); return j(200, { ok: true }); }
+  if (p === '/api/math/ticket' && req.method === 'POST') {   // Games room: one game ticket per 5 questions answered (a round of 10 gives 2)
+    const d = kidData(k); if ((d.tickets || 0) < 1) return j(400, { error: 'Answer 5 more questions to earn a game ticket!' });
+    d.tickets -= 1; saveData(L, k.id, d); return j(200, { ok: true, kid: kidView(L, { ...k, data: JSON.stringify(d) }) });
+  }
   if (p === '/api/math/buy' && req.method === 'POST') {
     const b = await H.jbody(1000), it = SHOP.find(x => x.id === b.item), d = kidData(k);
     if (!it) return j(400, { error: 'Unknown item.' }); if (d.items.includes(it.id)) return j(400, { error: 'You already have it.' });
@@ -99,7 +103,7 @@ async function kidOps(L, req, p, H, k, who) {
     const day = dayOf(t), dd = L.one('SELECT n, ok FROM math_days WHERE kid=? AND day=?', k.id, day) || { n: 0, ok: 0 };
     L.sql.exec('INSERT OR REPLACE INTO math_days(kid,day,n,ok) VALUES(?,?,?,?)', k.id, day, dd.n + 10, dd.ok + correct);
     const d = kidData(k), lvBefore = levelOf(d.xp), coins = Math.round(points / 10);
-    d.coins += coins; d.xp += points; let reward = null;
+    d.coins += coins; d.xp += points; d.tickets = Math.min(20, (d.tickets || 0) + 2); let reward = null;
     if (d.goal && !d.goal.done) { d.goal.progress = (d.goal.progress || 0) + correct; if (d.goal.progress >= d.goal.target) { d.goal.done = true; d.goal.doneAt = t; reward = SHOP.find(x => x.id === d.goal.reward) || null; if (reward && !d.items.includes(reward.id)) d.items.push(reward.id); } }
     saveData(L, k.id, d);
     const lvAfter = levelOf(d.xp);
@@ -137,7 +141,7 @@ export async function mathPublic(L, req, p, H, ip) {
   const owner = L.findUser(k.user); if (!owner || owner.disabled || !H.appOn(owner, 'math')) return j(403, { error: 'Kids Math is turned off for this family. Ask your grown-up.' });
   if (p === '/api/math/scores' && req.method === 'GET') return j(200, { kidMode: true, admin: false, kids: [{ id: k.id, name: k.name, grade: k.grade }], scores: boardRows(L, '') });
   const url = new URL(req.url), q = Number(url.searchParams.get('kid'));
-  if (p === '/api/math/play' || p === '/api/math/seen' || p === '/api/math/buy' || p === '/api/math/wear' || p === '/api/math/score') {
+  if (p === '/api/math/play' || p === '/api/math/seen' || p === '/api/math/buy' || p === '/api/math/wear' || p === '/api/math/score' || p === '/api/math/ticket') {
     if (req.method === 'POST') { /* the kid is the session's kid whatever the body says */ }
     else if (q && q !== k.id) return j(403, { error: 'Not your game.' });
     const r = await kidOps(L, req, p, H, k, 'kid'); if (r) return r;
@@ -209,7 +213,7 @@ export async function mathUser(L, req, p, me, H) {
       mastered: skills.filter(s => s.status === 'mastered').length, total: skills.length, rounds, goal: d.goal, cheers: CHEERS, goals: GOALS, shop: SHOP });
   }
   const k = (() => { if (req.method === 'GET') return mine(new URL(req.url).searchParams.get('kid')); return null; })();
-  if (req.method === 'POST' && /^\/api\/math\/(seen|buy|wear|score)$/.test(p)) {   // the parent playing for one of their kids
+  if (req.method === 'POST' && /^\/api\/math\/(seen|buy|wear|score|ticket)$/.test(p)) {   // the parent playing for one of their kids
     const raw = await req.clone().json().catch(() => ({})), kk = mine(raw.kid);
     if (!kk) return j(400, { error: 'Pick who is playing first.' });
     const r = await kidOps(L, req, p, H, kk, 'parent'); if (r) return r;

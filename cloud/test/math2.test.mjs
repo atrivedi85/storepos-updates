@@ -55,6 +55,11 @@ test('kid code, skills, coins, shop, goal reward, cheers, report', async () => {
   assert.equal(r.data.reward.id, 'fox'); assert.equal(r.data.goal.done, true); assert.ok(r.data.kid.items.includes('fox')); assert.equal(r.data.levelUp, 0);
   play = (await kid.call('GET', '/api/math/play')).data; assert.equal(play.kid.coins, 150); assert.equal(play.kid.xp, 1500); assert.equal(play.kid.level, 2); assert.equal(play.kid.worldName, 'Sunny Hill'); assert.equal(play.kid.nextLevel, 2000);
   assert.ok(play.kid.weights.vol > play.kid.weights.dec, 'weak skill comes up more often');
+  // game tickets: 2 per round, one per game
+  assert.equal(play.kid.tickets, 4);
+  for (let i = 0; i < 4; i++) assert.equal((await kid.call('POST', '/api/math/ticket', {})).status, 200);
+  const nt = await kid.call('POST', '/api/math/ticket', {}); assert.equal(nt.status, 400); assert.match(nt.data.error, /5 more questions/);
+  assert.equal((await mom.call('POST', '/api/math/ticket', { kid: maya })).status, 400, 'the parent playing for the kid uses the same tickets');
   // shop
   assert.equal((await kid.call('POST', '/api/math/buy', { item: 'dragon' })).status, 400, 'too expensive');
   const buy = await kid.call('POST', '/api/math/buy', { item: 'tophat' }); assert.equal(buy.status, 200); assert.equal(buy.data.kid.coins, 0); assert.equal(buy.data.kid.wear.hat, 'tophat');
