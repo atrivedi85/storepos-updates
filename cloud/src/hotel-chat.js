@@ -7,6 +7,7 @@
 //   - A deleted message leaves "This message was deleted" (its words and its photo are removed at once).
 // Never put card numbers or ID pictures in the chat; the screen says so. Nothing here is sent anywhere outside the hotel's own storage.
 import * as PU from './hotel-push.js';
+import * as CALL from './hotel-call.js';
 const clip = (s, n) => String(s == null ? '' : s).trim().slice(0, n);
 function err(code, msg) { const e = new Error(msg); e.code = code; return e; }
 
@@ -19,7 +20,7 @@ export const TABLES = [
   'CREATE TABLE IF NOT EXISTS chatread(user TEXT PRIMARY KEY, name TEXT, last INTEGER, at INTEGER)',
   'CREATE INDEX IF NOT EXISTS chat_upd ON chat(upd)', 'CREATE INDEX IF NOT EXISTS chat_at ON chat(at)', ...PU.TABLES];
 const OPS = ['chatPushKey', 'chatPushSub', 'chatPushOff', 'chatCount', 'chatList', 'chatPost', 'chatSeen', 'chatTodo', 'chatDone', 'chatDelete', 'chatPhoto', 'chatReact'];
-export const isOp = n => OPS.includes(n);
+export const isOp = n => OPS.includes(n) || CALL.isOp(n);
 
 const who = me => String(me.email || me.username || me.name || '').toLowerCase();
 const nameOf = me => clip(me.name || me.username || me.email, 60);
@@ -38,6 +39,7 @@ export function counts(core, me) {
     const u = who(me), last = lastRead(core, me);
     const unread = core.one('SELECT COUNT(*) n FROM chat WHERE id > ? AND user <> ? AND del = 0', last, u).n, out = { unread, todo: core.one('SELECT COUNT(*) n FROM chat WHERE todo = 1 AND done_at = 0 AND del = 0').n };
     if (unread) { const x = core.one('SELECT id, name, text, pic FROM chat WHERE id > ? AND user <> ? AND del = 0 ORDER BY id DESC LIMIT 1', last, u); if (x) out.last = { id: x.id, name: x.name, text: x.text ? short(x.text, 120) : (x.pic ? 'Photo' : '') }; }   // for the pop-up notification
+    const ring = CALL.ringFor(core, u, clock(core)); if (ring) out.ring = ring;   // somebody is calling (hotel-call.js)
     return out;
   } catch (e) { return { unread: 0, todo: 0 }; }
 }
@@ -90,6 +92,7 @@ const ok = x => ({ status: 200, json: { ok: true, ...(x || {}) } });
 
 export function op(core, name, a, me) {
   a = a || {}; const now = clock(core), u = who(me), boss = ['owner', 'manager'].includes(me.role) || !!me.master;
+  if (CALL.isOp(name)) return CALL.op(core, name, a, me, u, nameOf, now);   // video calls (hotel-call.js): nothing is stored
   purge(core, now); core._chatHintFor = null;
   // Notifications when Hotel Desk is closed (hotel-push.js): the screen asks for the public key, then says which browser wants them.
   if (name === 'chatPushKey') return { status: 200, json: { ok: true }, task: { kind: 'push', act: 'key' } };

@@ -123,7 +123,7 @@ function chHtml() {
   const members = new Set(CH.reads.map(r => r.name)); members.add(S.me.name);
   return `<div class="chwin" id="chwin" role="dialog" aria-label="Staff Chat"><div class="chhead"><button type="button" class="chhb" data-ch="close" aria-label="Close the chat">${CH_IC.back}</button>
     <span class="chlogo">${esc(chInitials(S.config.name))}</span><div class="chtitle"><b>Staff Chat</b><span>${esc(S.config.name)}${members.size > 1 ? ' · ' + members.size + ' people' : ''}</span></div>
-    <button type="button" class="chhb x" data-ch="close" aria-label="Close the chat">${CH_IC.close}</button></div>
+    ${typeof clBtn === 'function' ? clBtn() : ''}<button type="button" class="chhb x" data-ch="close" aria-label="Close the chat">${CH_IC.close}</button></div>
     <div id="chTodoBar">${chTodoBar()}</div><div id="chBanner">${chBanner()}</div>
     <div class="chlist" id="chList">${CH.loading ? '<div class="chloading"><i></i><i></i><i></i></div>' : chListHtml()}</div>
     <button type="button" class="chjump" id="chJump" data-ch="bottom" hidden aria-label="Go to the newest message">${CH_IC.down}<span class="chbadge" id="chJumpN" hidden></span></button>
@@ -168,7 +168,8 @@ async function chSeen() {
 async function chPoll() {
   if (!CH.open || CH.busy || CH.loading) return; CH.busy = true;
   try {
-    const d = await api('/op', { op: 'chatList', a: { since: CH.since } }); if (!CH.open) return;
+    if (document.visibilityState !== 'visible' && Date.now() - (CH.lastPoll || 0) < 30000) return; CH.lastPoll = Date.now();   // a tab nobody is looking at checks every 30 seconds
+    const d = await api('/op', { op: 'chatList', a: { since: CH.since } }); if (!CH.open) return; if (typeof clCheck === 'function') clCheck(d.counts);
     const have = new Map(CH.msgs.map(m => [m.id, m.upd])); d.msgs = d.msgs.filter(m => have.get(m.id) !== m.upd);   // the server sends the newest once more (same millisecond): only real changes count
     const readsChanged = JSON.stringify(d.reads) !== JSON.stringify(CH.reads); CH.reads = d.reads; CH.since = d.now;
     if (d.msgs.length || readsChanged) {
@@ -184,7 +185,7 @@ async function chWatch() {
   if (!CH.restored) { CH.restored = true; if (chLs('chDockOpen') === '1' && chDocked() && !(typeof phApp === 'function' && phApp())) return run(chOpen); }   // it was open before the page reloaded: open again
   if (location.hash === '#chat') { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* stays */ } return run(chOpen); }   // opened from a notification
   try {
-    const d = await api('/op', { op: 'chatCount', a: {} }), c = d.counts, was = CH.lastCount; CH.lastCount = c.unread; S.chat = c; chPaintBtn();
+    const d = await api('/op', { op: 'chatCount', a: {} }), c = d.counts, was = CH.lastCount; CH.lastCount = c.unread; S.chat = c; chPaintBtn(); if (typeof clCheck === 'function') clCheck(c);
     if (c.unread > was && was >= 0 && c.last && c.last.id !== CH.lastNotified) { CH.lastNotified = c.last.id; chBeep(); chNotify({ name: c.last.name, text: c.last.text, pic: !c.last.text }); chToast(c.last); }
     else if (was < 0 && c.unread && !CH.greeted) { CH.greeted = true; chToast({ name: '', text: c.unread + ' new message' + (c.unread === 1 ? '' : 's') + ' in Staff Chat' + (c.todo ? ' · ' + c.todo + ' to do' : '') }); }
   } catch (e) { /* signed out or offline: the main screen handles it */ }
@@ -220,7 +221,7 @@ async function chPushOn() {
 async function chPushOff() {
   try { if (!chPushCan()) return; const reg = await navigator.serviceWorker.getRegistration(); const sub = reg && await reg.pushManager.getSubscription(); CH.pushOn = false; if (sub) await api('/op', { op: 'chatPushOff', a: { endpoint: sub.endpoint } }); } catch (e) { /* signed out anyway */ }
 }
-try { if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.hdChat === 'open' && S && S.me && !CH.open) run(chOpen); }); } catch (e) { /* no notifications in this browser */ }
+try { if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.hdChat === 'open' && S && S.me && !CH.open) run(chOpen); if (e.data && e.data.hdChat === 'poke' && S && S.me) { if (CH.open) { CH.lastPoll = 0; chPoll(); } else chWatch(); } }); } catch (e) { /* no notifications in this browser */ }
 
 /* ---------- sending ---------- */
 async function chSend() {

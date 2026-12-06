@@ -222,3 +222,27 @@ body.chdock #toast{left:calc(50% - 220px)}
 body.chdock .chwin{box-shadow:-1px 0 0 rgba(15,26,46,.12),-8px 0 24px rgba(4,10,22,.12)}
 body.chdock .asfab:not(.chfab){right:460px}
 .chfab{z-index:70}
+
+/* video calls (call.js) */
+.chhead .chhb[data-cl]{display:inline-flex}
+.clwin{position:fixed;right:20px;bottom:20px;width:min(420px,calc(100vw - 24px));aspect-ratio:3/4;max-height:calc(100vh - 40px);z-index:95;background:#0a111d;border-radius:22px;overflow:hidden;box-shadow:0 24px 70px rgba(4,10,22,.55),0 0 0 1px rgba(255,255,255,.08);color:#fff;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;animation:chdrop .25s ease-out}
+body.chdock .clwin{right:460px}
+.clwin video{background:#0a111d}
+#clRemote{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#clLocal{position:absolute;right:12px;top:12px;width:27%;aspect-ratio:3/4;object-fit:cover;border-radius:14px;box-shadow:0 6px 20px rgba(0,0,0,.5),0 0 0 2px rgba(255,255,255,.25);transform:scaleX(-1);z-index:2}
+.clwait{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;padding:24px;background:radial-gradient(600px 400px at 50% 20%,rgba(37,99,235,.35),transparent 70%),#0a111d;z-index:1}
+.clwin.live .clwait{background:none;justify-content:flex-start;padding-top:14px;pointer-events:none}.clwin.live .clwait .chav,.clwin.live .clwait #clStatus:empty{display:none}
+.clwin.live .clwait b{font-size:15px;background:rgba(8,16,30,.55);padding:4px 12px;border-radius:999px;backdrop-filter:blur(4px)}
+.clwait .chav{width:92px;height:92px;font-size:32px;align-self:center;box-shadow:0 0 0 8px rgba(255,255,255,.06);animation:clpulse 1.8s infinite}
+@keyframes clpulse{0%,100%{box-shadow:0 0 0 6px rgba(255,255,255,.07)}50%{box-shadow:0 0 0 16px rgba(255,255,255,.02)}}
+.clwait b{font-size:22px}.clwait span{color:#9fb0c9;font-size:14.5px}
+.clbar{position:absolute;left:0;right:0;bottom:16px;display:flex;justify-content:center;gap:16px;z-index:3}
+.clb{width:56px;height:56px;border-radius:50%;border:0;display:inline-flex;align-items:center;justify-content:center;background:rgba(255,255,255,.16);color:#fff;backdrop-filter:blur(6px);cursor:pointer;transition:transform .12s,background .15s;flex:none}
+.clb:hover{transform:scale(1.06)}.clb.off{background:#fff;color:#0a111d}
+.clb.red{background:#ef4444}.clb.green{background:#16b364;animation:clpulse 1.4s infinite}
+.clring{position:fixed;top:18px;left:0;right:0;margin:0 auto;z-index:96;display:flex;align-items:center;gap:12px;background:#0f1a2e;color:#fff;border-radius:22px;padding:12px 14px 12px 12px;box-shadow:0 20px 60px rgba(4,10,22,.55);width:min(420px,calc(100vw - 20px));font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;animation:chdrop .25s ease-out}
+.clring .chav{width:46px;height:46px;font-size:15px;align-self:center;margin:0}
+.clringtx{flex:1;min-width:0;display:flex;flex-direction:column}.clringtx b{font-size:16.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.clringtx span{font-size:13px;color:#9fb0c9}
+.clring .clb{width:50px;height:50px}
+@media (max-width:700px){.clwin{inset:0;width:auto;max-height:none;aspect-ratio:auto;border-radius:0;right:0;bottom:0}.clbar{bottom:calc(22px + env(safe-area-inset-bottom))}}
+@media print{.clwin,.clring{display:none!important}}

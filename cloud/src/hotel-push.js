@@ -62,7 +62,7 @@ export async function run(core, task, fetchFn) {
   try {
     core.sql.exec('DELETE FROM chatsub WHERE at < ?', now - SUB_KEEP_MS);
     const subs = core.rows('SELECT * FROM chatsub WHERE user <> ? LIMIT 200', String(task.except || '')); if (!subs.length) return {};
-    const k = await keys(core); if (!k) return {}; const payload = JSON.stringify({ title: String(task.from || 'Staff Chat').slice(0, 60) + (core.hotelName ? ' · ' + core.hotelName : ''), body: (task.todo ? '📌 ' : '') + String(task.text || '').slice(0, 160), tag: 'hotel-desk-chat', url: '/hotel/#chat' });
+    const k = await keys(core); if (!k) return {}; const payload = JSON.stringify({ title: String(task.from || 'Staff Chat').slice(0, 60) + (core.hotelName ? ' · ' + core.hotelName : ''), body: (task.todo ? '📌 ' : '') + String(task.text || '').slice(0, 160), tag: task.call ? 'hotel-desk-call' : 'hotel-desk-chat', url: '/hotel/#chat', call: !!task.call });
     await Promise.all(subs.map(async s => {
       try {
         if (!okEndpoint(s.endpoint)) { dropSub(core, s.endpoint); return; }
