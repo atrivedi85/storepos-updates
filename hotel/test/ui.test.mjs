@@ -778,7 +778,7 @@ await step('ID photo on every reservation: a new reservation takes a photo in th
   await go(p, '[data-nav=arrivals]'); await go(p, '[data-act=newRes]'); await wiz(p, { step3: true }); await p.fill('#r_last', 'Idphotoer'); await p.fill('#r_first', 'Ida'); await p.press('#r_first', 'Tab'); await p.waitForSelector('#histBan .idprep:has-text("ID on file from")'); await p.click('#histBan .idprep [data-aa=idView]'); await p.waitForSelector('#aiIdBox img.aiidimg'); await p.click('[data-aa=idClose]'); await p.click('[data-act=closeModal]');
 });
 await step('Ask Hotel Desk (stand-in AI): the round button, examples, arrivals list opens the reservation, a report and numbers draw as tables, an unknown question is said plainly, AI off points to Find and Reports', async () => {
-  const SHOT = process.env.ASKSHOT || ''; await go(p, '[data-nav=home]'); await p.waitForSelector('#asFab'); await p.click('#asFab'); await p.waitForSelector('#asBox .asx');
+  const SHOT = process.env.ASKSHOT || ''; await go(p, '[data-nav=home]'); await p.waitForSelector('#asFab', { state: 'attached' }); await go(p, '#asFab'); await p.waitForSelector('#asBox .asx');
   await p.fill('#asQ', 'OFFLINE who arrives today'); await p.click('#asGo'); await p.waitForSelector('.asa.asbad:has-text("AI PC is off")'); if (!(await p.textContent('.asbad')).includes('Find and Reports')) throw new Error('no pointer to Find and Reports');
   await p.fill('#asQ', 'tell me a joke'); await p.click('#asGo'); await p.waitForSelector('.assum.asbad:has-text("could not match")');
   await p.fill('#asQ', 'Show the hotel numbers for today'); await p.click('#asGo'); await p.waitForSelector('.asdoc table:has-text("Rooms sold")');
@@ -789,17 +789,17 @@ await step('Ask Hotel Desk (stand-in AI): the round button, examples, arrivals l
   // the ID scanner in AI Check-in: one long line with no breaks (made-up person)
   await p.click('#aiBox [data-aa=scan]'); await p.waitForSelector('#aiScanTxt'); await p.fill('#aiScanTxt', '@ANSI 636037090102DL00410279ZI03200024DLDAQX1234567DCSTESTERDDEUDACTESSDDFUDBA01152031DBB02031990DAG12 MAIN STDAIEVANSVILLEDAJINDAK477130000DCGUSA');
   await p.waitForSelector('#aiScanOk:has-text("Tess Tester")'); await p.click('#aiGo'); await p.waitForSelector('#ai_last'); if ((await p.inputValue('#ai_last')) !== 'Tester' || (await p.inputValue('#ai_guestId')) !== 'X1234567' || (await p.inputValue('#ai_expires')) !== '2031-01-15' || (await p.inputValue('#ai_type')) !== 'NK') throw new Error('scan + words did not fill the card');
-  await p.click('#aiBox [data-aa=close]'); await p.click('#asFab');
+  await p.click('#aiBox [data-aa=close]'); await go(p, '#asFab');
   // an order comes back as a card; Cancel changes nothing
   const inRm = await p.evaluate(() => (S.res.find(r => r.status === 'inhouse' && r.room) || {}).room); if (inRm) { await p.fill('#asQ', 'check out ' + inRm); await p.click('#asGo'); await p.waitForSelector('.ascard [data-as=do]'); await p.click('.ascard [data-as=nodo] >> nth=-1'); await p.waitForSelector('.assum:has-text("Nothing was changed")'); }
   await p.fill('#asQ', 'Translate to Spanish: Checkout is at 11 AM'); await p.click('#asGo'); await p.waitForSelector('.asdraft, .asbad');
   await p.fill('#asQ', 'run the manager flash report'); await p.click('#asGo'); await p.waitForSelector('.asdoc table'); await p.waitForSelector('[data-as=rep]');
   if (SHOT) { await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(300); await p.screenshot({ path: SHOT }); await p.setViewportSize({ width: 1400, height: 900 }); }
   await p.click('.asstay >> nth=0'); await p.waitForSelector('[data-act=checkIn], [data-act=checkOut], [data-act=closeModal]'); if (await p.locator('#asBox').count()) throw new Error('the box should close when a stay opens'); await p.click('[data-act=closeModal]');
-  await go(p, '[data-nav=home]'); await p.waitForSelector('#asFab');
+  await go(p, '[data-nav=home]'); await p.waitForSelector('#asFab', { state: 'attached' });
 });
 await step('Ask Hotel Desk learns: thumbs up / thumbs down under each answer (the down one asks "what did you want?"), the new housekeeping lookup draws a table', async () => {
-  await go(p, '[data-nav=home]'); await p.waitForSelector('#asFab'); await p.click('#asFab'); await p.waitForSelector('#asBox #asQ');
+  await go(p, '[data-nav=home]'); await p.waitForSelector('#asFab', { state: 'attached' }); await go(p, '#asFab'); await p.waitForSelector('#asBox #asQ');
   await p.fill('#asQ', 'Which rooms are dirty?'); await p.click('#asGo'); await p.waitForSelector('.asdoc table'); await p.waitForSelector('.asrate:has-text("Was this helpful?")');
   await p.click('.asrate .asup'); await p.waitForSelector('.asrate:has-text("Thanks")');
   await p.fill('#asQ', 'tell me a joke 5025550101'); await p.click('#asGo'); await p.waitForSelector('.asa .asrate .asdn'); await p.click('.asa .asrate .asdn'); await p.waitForSelector('#asWant'); await p.fill('#asWant', 'a joke for the lobby'); await p.click('.asrate [data-as=rate]'); await p.waitForSelector('.asrate:has-text("The owner can see")');

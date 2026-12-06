@@ -207,3 +207,10 @@
 .chhint span{font-size:11px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:#6d4fd6}
 .chhint:hover{filter:brightness(.97)}
 .chrow.me .chhint{margin:5px 0 0 auto}
+
+/* Staff Chat is the round button at the bottom right; the Ask Hotel Desk one is hidden (Ask stays on Home and in the Run menu) */
+#asFab{display:none!important}
+.chfab{display:inline-flex;align-items:center;gap:10px;background:linear-gradient(135deg,#16b364,#0e8f66)!important;box-shadow:0 10px 28px rgba(14,143,102,.45)!important;font-size:17px;min-height:54px;padding:0 22px}
+.chfab svg{width:24px;height:24px}
+.chfab .chbadge{position:absolute;top:-6px;right:-4px;background:#ef4444;color:#fff;font-style:normal;font-size:12.5px;padding:4px 7px;min-width:24px;box-shadow:0 0 0 2px #fff}
+@media (max-width:700px){.chfab span{display:none}.chfab{padding:0;width:56px;justify-content:center;right:14px;bottom:14px}}

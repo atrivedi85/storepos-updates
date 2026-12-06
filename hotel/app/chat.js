@@ -30,7 +30,14 @@ function chBtn() {
   if (!S || !S.me) return ''; const n = chCounts().unread;
   return `<button type="button" class="chbtn" data-ch="open" aria-label="Staff Chat${n ? ', ' + n + ' new' : ''}" title="Staff Chat">${CH_IC.chat}${n ? `<span class="chbadge">${chBadge(n)}</span>` : ''}</button>`;
 }
-function chPaintBtn() { document.querySelectorAll('.chbtn').forEach(b => { b.outerHTML = chBtn(); }); const t = document.querySelector('.phtile [data-chsub], [data-chsub]'); if (t) t.textContent = chTileSub(); }
+// The round button at the bottom right of every screen (owner, Dec 5: Staff Chat sits there instead of Ask Hotel Desk, which stays on Home and in Run).
+function chFabSync() {
+  let b = $('#chFab'); const on = !!(S && S.me) && !(typeof M !== 'undefined' && M) && !CH.open, n = on ? chCounts().unread : 0, sig = on + '|' + n; if (!b && !on) return;
+  if (!b) { document.body.insertAdjacentHTML('beforeend', '<button type="button" id="chFab" class="asfab chfab" data-ch="open"></button>'); b = $('#chFab'); }
+  if (b.dataset.sig !== sig) { b.dataset.sig = sig; b.style.display = on ? '' : 'none'; b.setAttribute('aria-label', 'Staff Chat' + (n ? ', ' + n + ' new' : '')); b.innerHTML = CH_IC.chat + '<span>Staff Chat</span>' + (n ? `<i class="chbadge">${chBadge(n)}</i>` : ''); }
+}
+setInterval(chFabSync, 1000);
+function chPaintBtn() { chFabSync(); document.querySelectorAll('.chbtn').forEach(b => { b.outerHTML = chBtn(); }); const t = document.querySelector('.phtile [data-chsub], [data-chsub]'); if (t) t.textContent = chTileSub(); }
 const chTileSub = () => { const c = chCounts(); return c.unread ? c.unread + ' new' : c.todo ? c.todo + ' to do' : 'team messages'; };
 
 /* ---------- small helpers ---------- */
