@@ -34,12 +34,31 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:4px solid 
 .top p{margin:0;color:var(--soft);font-weight:800}
 .tools{display:flex;gap:8px;flex-wrap:wrap}
 .tools button,.tools a{padding:0 14px;font-weight:800}
+.tools [hidden]{display:none!important}
 .tools a{display:inline-flex;align-items:center;min-height:48px;border:3px solid var(--line);border-radius:16px;background:var(--card);box-shadow:0 4px 0 var(--line);color:inherit;text-decoration:none}
 </style>
 <header class="top">
   <div><h1>Number Hop Math</h1><p>4th, 5th and 6th grade. Each grade has its own problems and its own leaderboard.</p></div>
-  <div class="tools"><button id="soundBtn" aria-pressed="true">🔊 Sound on</button><a href="#board">🏆 Leaderboard</a><button id="setBtn">New game</button></div>
+  <div class="tools"><button id="soundBtn" aria-pressed="true">🔊 Sound on</button><button id="shopBtn" hidden>🛍️ Shop</button><a href="#board">🏆 Leaderboard</a><a href="#parents" id="parLink" hidden>👪 Parents</a><button id="setBtn">New game</button><button id="kidOut" hidden>Sign out</button></div>
 </header>
+
+<style>
+.strip{max-width:1240px;margin:0 auto;padding:6px max(4vw,16px) 0;display:flex;flex-wrap:wrap;gap:10px;align-items:stretch}
+.strip[hidden]{display:none}
+.chip{display:flex;align-items:center;gap:10px;background:var(--card);border:3px solid var(--line);border-radius:18px;box-shadow:0 4px 0 var(--line);padding:6px 14px;font-weight:800;min-height:48px}
+.chip b{font-family:"Baloo 2",sans-serif;font-size:22px}
+.lvbar{width:110px;height:12px;border:2px solid var(--line);border-radius:8px;overflow:hidden;background:var(--field)}
+.lvbar i{display:block;height:100%;background:var(--grass)}
+.goalChip{flex:1 1 260px}
+.chip[hidden]{display:none}
+@media(max-width:600px){.strip{gap:6px}.chip{min-height:40px;padding:4px 10px;font-size:15px;border-radius:14px}.chip b{font-size:18px}.lvbar{width:60px}}
+</style>
+<div class="strip" id="strip" hidden>
+  <div class="chip" title="Coins: spend them in the Shop">🪙 <b id="coinN">0</b> coins</div>
+  <div class="chip" title="Level: every round gives XP">⭐ Level <b id="lvN">1</b><span class="lvbar" aria-hidden="true"><i id="lvBar" style="width:0%"></i></span></div>
+  <div class="chip" id="worldChip">🗺️ <span id="worldN">Sunny Hill</span></div>
+  <div class="chip goalChip" id="goalChip" hidden>🎯 <span id="goalTxt"></span></div>
+</div>
 
 <style>
 .wrap{max-width:1240px;margin:0 auto;padding:10px max(4vw,16px) 30px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:22px;align-items:start}
@@ -88,16 +107,16 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:4px solid 
     <div class="panel hillbox">
       <svg viewBox="0 0 400 320" role="img" aria-label="Pip hopping up a hill of ten stones">
         <defs>
-          <radialGradient id="sun" cx=".4" cy=".4"><stop offset="0" stop-color="#fff6b0"/><stop offset="1" stop-color="#ffb800"/></radialGradient>
-          <linearGradient id="hillG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7fdc7a"/><stop offset="1" stop-color="#3a9f4e"/></linearGradient>
-          <linearGradient id="hill2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a7e9a0"/><stop offset="1" stop-color="#5cbf68"/></linearGradient>
+          <radialGradient id="sun" cx=".4" cy=".4"><stop id="sunA" offset="0" stop-color="#fff6b0"/><stop id="sunB" offset="1" stop-color="#ffb800"/></radialGradient>
+          <linearGradient id="hillG" x1="0" y1="0" x2="0" y2="1"><stop id="h1a" offset="0" stop-color="#7fdc7a"/><stop id="h1b" offset="1" stop-color="#3a9f4e"/></linearGradient>
+          <linearGradient id="hill2" x1="0" y1="0" x2="0" y2="1"><stop id="h2a" offset="0" stop-color="#a7e9a0"/><stop id="h2b" offset="1" stop-color="#5cbf68"/></linearGradient>
           <g id="cloud"><ellipse cx="0" cy="0" rx="26" ry="14" fill="#fff"/><ellipse cx="20" cy="-8" rx="18" ry="14" fill="#fff"/><ellipse cx="-18" cy="-4" rx="14" ry="10" fill="#fff"/></g>
         </defs>
         <circle cx="62" cy="58" r="34" fill="url(#sun)"/>
-        <use href="#cloud" x="200" y="50" opacity=".95"/><use href="#cloud" x="330" y="34" opacity=".8"/>
+        <g id="clouds"><use href="#cloud" x="200" y="50" opacity=".95"/><use href="#cloud" x="330" y="34" opacity=".8"/></g><g id="decoBack"></g>
         <path d="M0 230 Q90 170 190 205 T400 175 V320 H0Z" fill="url(#hill2)"/>
         <path d="M0 320 V300 Q140 290 250 250 Q370 205 360 110 Q350 70 300 78 Q260 86 250 120 L250 320Z" fill="url(#hillG)"/>
-        <path d="M250 320 V250 Q370 205 360 110 L400 140 V320Z" fill="#3a9f4e"/>
+        <path id="hSide" d="M250 320 V250 Q370 205 360 110 L400 140 V320Z" fill="#3a9f4e"/><g id="decoFront"></g>
         <g id="stones"></g>
         <g transform="translate(300 98)"><rect x="-2" y="-46" width="4" height="46" fill="#5a3a1a"/><path d="M2 -46 L34 -36 L2 -26Z" fill="#ff5a36" stroke="#2a1d0e" stroke-width="2"/></g>
         <g id="pip"><g id="pipBody">
@@ -108,7 +127,8 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:4px solid 
           <circle cx="-5" cy="-19" r="1" fill="#fff"/><circle cx="7" cy="-19" r="1" fill="#fff"/>
           <path d="M-5 -11 Q0 -6 5 -11" stroke="#2a1d0e" stroke-width="2.2" fill="none" stroke-linecap="round"/>
           <path d="M0 -36 Q4 -46 10 -44" stroke="#2a1d0e" stroke-width="2.5" fill="none" stroke-linecap="round"/>
-        </g></g>
+          <text id="pipHat" x="0" y="-33" font-size="22" text-anchor="middle"></text>
+        </g><text id="pipPet" x="-30" y="0" font-size="20" text-anchor="middle"></text></g>
       </svg>
       <div class="hud"><span id="who">Player: ?</span><span id="hopLbl">Hops: 0 / 10</span><span class="pts" id="pts">0 pts</span></div>
     </div>
@@ -157,6 +177,70 @@ select{min-height:50px;border:3px solid var(--line);border-radius:16px;backgroun
     </details>
   </div>
 </section>
+
+
+<style>
+.par{max-width:1240px;margin:0 auto;padding:0 max(4vw,16px) 50px}
+.par[hidden]{display:none}
+.pkids{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 16px}
+.pkids button{padding:0 16px;font-weight:800}
+.pkids button[aria-pressed=true]{background:var(--sky);color:#fff}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px}
+.pbox{border:3px solid var(--line);border-radius:20px;padding:14px 16px;background:var(--field)}
+.pbox h3{font-family:"Baloo 2",sans-serif;font-size:22px;margin:0 0 8px}
+.buckets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.bk{border:3px solid var(--line);border-radius:14px;padding:8px;text-align:center}
+.bk b{display:block;font-family:"Baloo 2",sans-serif;font-size:30px;line-height:1}
+.bk.help{background:light-dark(#ffe2d9,#4a2a26)}.bk.prac{background:light-dark(#fff1b8,#4a3d1a)}.bk.mast{background:light-dark(#d8f3dc,#1f3d2a)}
+.slist{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:4px;font-size:15px}
+.slist li{display:flex;justify-content:space-between;align-items:center;gap:8px;border-bottom:1px dashed var(--soft);padding:3px 0}
+.tag{font-size:13px;font-weight:800;border-radius:10px;padding:2px 8px;white-space:nowrap;flex:none;align-self:center}
+.tag.help{background:#ff5a36;color:#fff}.tag.practicing,.tag.new{background:#ffd23f;color:#2a1d0e}.tag.mastered{background:#2f9e4a;color:#fff}
+.bars{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;align-items:end;height:140px;margin-top:8px}
+.bars div{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;font-size:12px;font-weight:800}
+.bars i{display:block;width:70%;background:var(--sky);border:2px solid var(--line);border-radius:6px 6px 0 0;min-height:2px}
+.big2{font-family:"Baloo 2",sans-serif;font-size:40px;font-weight:800;line-height:1}
+.prog{height:16px;border:3px solid var(--line);border-radius:10px;overflow:hidden;background:var(--card);margin:6px 0}
+.prog i{display:block;height:100%;background:var(--grass)}
+.prow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}
+.prow select,.prow input{flex:1 1 140px;min-height:48px}
+.prow input{border:3px solid var(--line);border-radius:14px;padding:0 10px;background:var(--card);font-size:16px}
+.cheers{display:flex;flex-wrap:wrap;gap:6px}.cheers button{font-weight:700;font-size:15px;padding:4px 10px}
+.code{font-family:"Baloo 2",sans-serif;font-size:34px;letter-spacing:4px;font-weight:800;text-align:center;border:3px dashed var(--line);border-radius:14px;padding:6px;background:var(--card);user-select:all}
+</style>
+<section class="par" id="parents" hidden>
+  <div class="panel">
+    <div class="bhead"><div><h2>👪 For parents</h2><p class="note">How each kid is doing, goals and rewards, cheers, and the kid code for their own device.</p></div></div>
+    <div class="pkids" id="pKids"></div>
+    <div id="pRep"><p class="note">Pick a kid.</p></div>
+  </div>
+</section>
+
+<style>
+.shopgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px;margin-top:10px}
+.item{border:3px solid var(--line);border-radius:18px;padding:10px;text-align:center;background:var(--field);display:grid;gap:6px}
+.item .ic{font-size:42px;line-height:1.1}
+.item button{min-height:42px;font-weight:800;font-size:15px}
+.item.on{background:light-dark(#dff0ff,#2f3f78)}
+#shop,#cheer{z-index:20}
+</style>
+<div class="veil" id="shop" hidden>
+  <div class="panel sheet" role="dialog" aria-modal="true" aria-labelledby="shopT" style="width:min(760px,100%)">
+    <div class="bhead" style="margin:0"><h2 id="shopT">🛍️ Pip's shop</h2><div class="chip">🪙 <b id="shopCoins">0</b></div></div>
+    <p class="note">Earn coins by answering questions. Pets walk with Pip, hats go on Pip's head.</p>
+    <div class="shopgrid" id="shopGrid"></div>
+    <div class="err" id="shopErr"></div>
+    <button class="startBtn" id="shopClose" style="margin-top:6px">Done</button>
+  </div>
+</div>
+<div class="veil" id="cheer" hidden>
+  <div class="panel sheet" role="dialog" aria-modal="true" aria-labelledby="cheerT" style="text-align:center">
+    <div style="font-size:56px">💌</div>
+    <h2 id="cheerT">A message from your grown-up</h2>
+    <p id="cheerTxt" style="font-size:22px;font-weight:800"></p>
+    <button class="startBtn" id="cheerOk">Thanks! 😊</button>
+  </div>
+</div>
 
 <style>
 .veil{position:fixed;inset:0;background:rgb(20 12 30 / .55);display:grid;place-items:center;padding:16px;z-index:9}
@@ -237,7 +321,14 @@ select{min-height:50px;border:3px solid var(--line);border-radius:16px;backgroun
   <div class="panel sheet" role="dialog" aria-modal="true" aria-labelledby="gateT" style="text-align:center">
     <h2 id="gateT">Sign in to play</h2>
     <p id="gateP">Use your Trivedi account (the same login as Ledger Desk). Your scores go on the class leaderboard.</p>
-    <a id="gateA" class="startBtn" href="/books/login?next=/math/" style="display:grid;place-items:center;text-decoration:none;border:3px solid var(--line);border-radius:16px;box-shadow:0 4px 0 var(--line)">Sign in</a>
+    <a id="gateA" class="startBtn" href="/books/login?next=/math/" style="display:grid;place-items:center;text-decoration:none;border:3px solid var(--line);border-radius:16px;box-shadow:0 4px 0 var(--line)">Grown-ups: sign in</a>
+    <div id="kidGate" style="margin-top:22px;border-top:3px dashed var(--line);padding-top:16px">
+      <h2 style="font-size:26px">I'm a kid</h2>
+      <p style="margin:6px 0">Type the code your grown-up gave you.</p>
+      <input class="name" id="kcIn" maxlength="9" autocomplete="off" autocapitalize="characters" placeholder="ABCD-2345" style="text-align:center;letter-spacing:3px;text-transform:uppercase" aria-label="Kid code">
+      <div class="err" id="kcErr"></div>
+      <button class="startBtn" id="kcGo" style="background:var(--sky)">Let's play! 🎮</button>
+    </div>
   </div>
 </div>
 <div class="veil" id="end" hidden>
@@ -246,6 +337,7 @@ select{min-height:50px;border:3px solid var(--line);border-radius:16px;backgroun
     <div class="endPts" id="endPts">0</div>
     <p id="endTxt"></p>
     <p id="endRank" style="font-weight:800"></p>
+    <div id="endGain" style="font-weight:800;display:grid;gap:6px;margin-bottom:8px"></div>
     <div class="row"><button id="againBtn" class="startBtn" style="font-size:22px">Play again</button><button id="boardBtn" style="font-weight:800">See leaderboard</button></div>
     <div class="row"><button id="endFun" style="font-weight:800">🎈 Play a bonus game</button></div>
   </div>
@@ -306,9 +398,14 @@ const N=10,WEEK=7*864e5;
 const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 let st=Object.assign({gr:4,tp:'mix',name:''},store.get('nh-set3',{}));if(!G[st.gr])st.gr=4;
 let sound=store.get('nh-sound',true),q=null,typed='',tries=0,idx=0,pts=0,correct=0,hops=0,busy=false,qStart=0,usedTip=false,roundStart=0,playing=false;
-let kids=[],db=null,canDel=false,rows=[],live=false,lb={g:st.gr,t:'week',tp:st.tp};
+let ITEMS=[],PLAY=null,SHOPLIST=[],KIDMODE=false,kids=[],db=null,canDel=false,rows=[],live=false,lb={g:st.gr,t:'week',tp:st.tp};
 
-function make(){const list=G[st.gr],tp=st.tp==='mix'?pick(list):(list.find(x=>x.k===st.tp)||list[0]);return tp.g()}
+function make(){   // "All topics" picks weak skills more often (weights from the server: needs help 3, new / practicing 2, mastered 1)
+  const list=G[st.gr];let tp;
+  if(st.tp==='mix'){const w=PLAY&&PLAY.grade===st.gr&&PLAY.weights;if(w){const tot=list.reduce((a,x)=>a+(w[x.k]||1),0);let r0=Math.random()*tot;tp=list.find(x=>(r0-=(w[x.k]||1))<0)||list[0]}else tp=pick(list)}
+  else tp=list.find(x=>x.k===st.tp)||list[0];
+  return {...tp.g(),s:tp.k};
+}
 const reveal=()=>{const i=q.t.lastIndexOf('?');return i<0?`${q.t} = ${f(q.a)}`:q.t.slice(0,i)+f(q.a)+q.t.slice(i+1)};
 const cleanName=s=>String(s||'').replace(/[^A-Za-z0-9 .'\-]/g,'').replace(/\s+/g,' ').trim().slice(0,16);
 
@@ -356,6 +453,7 @@ function check(){
   if(Math.abs(v-q.a)<1e-6){
     box.className='ans ok';yay();
     let gain;
+    ITEMS.push({s:q.s,ok:tries===0});
     if(tries===0){const sec=(performance.now()-qStart)/1000;const bonus=usedTip?0:Math.max(0,Math.round(50-sec*50/15));gain=100+bonus;correct++}
     else gain=30;
     pts+=gain;hops++;
@@ -364,11 +462,11 @@ function check(){
   }else{
     tries++;oops();box.className='ans no';
     if(tries<2){$('msg').textContent='Almost! Try again 💪';setTimeout(()=>{typed='';box.textContent='';box.className='ans'},700)}
-    else{$('msg').textContent=`The answer is ${f(q.a)}.`;$('q').textContent=reveal();$('tip').textContent='💡 '+q.tip;$('tip').hidden=false;next(2600)}
+    else{ITEMS.push({s:q.s,ok:false});$('msg').textContent=`The answer is ${f(q.a)}.`;$('q').textContent=reveal();$('tip').textContent='💡 '+q.tip;$('tip').hidden=false;next(2600)}
   }
 }
 function next(ms){busy=true;setTimeout(()=>{busy=false;idx++;if(idx>=N)finish();else if(idx===5)fun(()=>show());else show()},ms||1300)}
-$('skipBtn').addEventListener('click',()=>{if(busy||!playing)return;$('msg').textContent=`It was ${f(q.a)}.`;$('q').textContent=reveal();next(1800)});
+$('skipBtn').addEventListener('click',()=>{if(busy||!playing)return;ITEMS.push({s:q.s,ok:false});$('msg').textContent=`It was ${f(q.a)}.`;$('q').textContent=reveal();next(1800)});
 $('hintBtn').addEventListener('click',()=>{if(!playing)return;usedTip=true;$('tip').textContent='💡 '+q.tip;$('tip').hidden=false});
 
 /* setup */
@@ -390,26 +488,26 @@ function start(){
   const nm=cleanName($('nameIn').value);
   if(nm.length<2){$('nameErr').textContent='Please type your name (at least 2 letters).';$('nameIn').focus();return}
   st.name=nm;$('nameIn').value=nm;$('nameErr').textContent='';store.set('nh-set3',st);
-  idx=0;pts=0;correct=0;hops=0;busy=false;playing=true;roundStart=Date.now();
+  idx=0;pts=0;correct=0;hops=0;busy=false;playing=true;roundStart=Date.now();ITEMS=[];
   $('modeLbl').textContent=`Grade ${st.gr} · ${tname(st.gr,st.tp)}`;
   $('setup').hidden=true;$('end').hidden=true;place();show();
 }
 function drawKids(){
   if(!SITE)return;
-  $('kidBox').hidden=false;$('nameBox').hidden=true;
+  $('kidBox').hidden=false;$('nameBox').hidden=true;$('kidMgr').hidden=KIDMODE;
   if(!kids.some(k=>k.id===st.kid))st.kid=kids.length===1?kids[0].id:null;
   const k=kids.find(x=>x.id===st.kid);if(k)st.gr=k.grade;
   $('kidOpts').innerHTML=kids.length?kids.map(k=>`<button data-kid="${k.id}" aria-pressed="${k.id===st.kid}"><span class="s">${esc(k.name)}</span>${ord(k.grade)} grade</button>`).join(''):'<div class="empty" style="grid-column:1/-1">No kids yet. Add each kid once with their grade.</div>';
   $('kidList').innerHTML=kids.map(k=>`<li><span>${esc(k.name)} · ${ord(k.grade)} grade</span><button data-rm="${k.id}">Remove</button></li>`).join('');
-  if(!kids.length)$('kidMgr').open=true;
+  if(!kids.length&&!KIDMODE)$('kidMgr').open=true;
 }
-$('kidOpts').addEventListener('click',e=>{const b=e.target.closest('button[data-kid]');if(!b)return;st.kid=+b.dataset.kid;beep(600,.05);drawKids();drawOpts()});
+$('kidOpts').addEventListener('click',e=>{const b=e.target.closest('button[data-kid]');if(!b)return;st.kid=+b.dataset.kid;beep(600,.05);drawKids();drawOpts();loadPlay()});
 $('kidAdd').addEventListener('click',async()=>{
   const name=cleanName($('kidName').value),grade=+$('kidGrade').value;
   if(name.length<2){$('kidErr').textContent='Type the kid’s name (at least 2 letters).';return}
   $('kidAdd').disabled=true;
   try{const res=await fetch('/api/math/kid',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json','x-ld':'1'},body:JSON.stringify({name,grade})});const d=await res.json().catch(()=>({}));
-    if(!res.ok){$('kidErr').textContent=d.error||'Could not add.';}else{$('kidErr').textContent='';$('kidName').value='';st.kid=d.id;await loadSite();drawKids();drawOpts()}}
+    if(!res.ok){$('kidErr').textContent=d.error||'Could not add.';}else{$('kidErr').textContent='';$('kidName').value='';st.kid=d.id;await loadSite();drawKids();drawOpts();drawParents();loadPlay()}}
   catch(e){$('kidErr').textContent='Could not add. Check the internet and try again.'}
   $('kidAdd').disabled=false;
 });
@@ -418,7 +516,7 @@ $('kidList').addEventListener('click',async e=>{
   const b=e.target.closest('button[data-rm]');if(!b)return;
   if(b.dataset.confirm!=='1'){b.dataset.confirm='1';b.textContent='Tap again: removes their scores too';return}
   b.disabled=true;
-  try{await fetch('/api/math/kid/remove',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json','x-ld':'1'},body:JSON.stringify({id:+b.dataset.rm})});await loadSite();drawKids();drawOpts()}catch(err){b.textContent='Could not remove'}
+  try{await fetch('/api/math/kid/remove',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json','x-ld':'1'},body:JSON.stringify({id:+b.dataset.rm})});await loadSite();drawKids();drawOpts();drawParents();loadPlay()}catch(err){b.textContent='Could not remove'}
 });
 function openSetup(){$('nameIn').value=st.name||'';drawKids();drawOpts();$('setup').hidden=false;setTimeout(()=>{if(!st.name)$('nameIn').focus()},50)}
 $('startBtn').addEventListener('click',start);
@@ -436,8 +534,19 @@ async function finish(){
   $('endTxt').textContent=`${st.name}, you got ${correct} of ${N} right on the first try.`;
   $('endRank').textContent='Saving your score…';
   $('end').hidden=false;[523,659,784,1046].forEach((fr,i)=>setTimeout(()=>beep(fr,.2),i*140));
-  const rec={kid:st.kid,name:st.name,key:SITE?'k'+st.kid:st.name.toLowerCase(),grade:st.gr,topic:st.tp,points:pts,correct,secs:Math.round((Date.now()-roundStart)/1000),at:Date.now()};
+  const rec={items:ITEMS.slice(0,10),kid:st.kid,name:st.name,key:SITE?'k'+st.kid:st.name.toLowerCase(),grade:st.gr,topic:st.tp,points:pts,correct,secs:Math.round((Date.now()-roundStart)/1000),at:Date.now()};
   const ok=await saveScore(rec);
+  $('endGain').innerHTML='';
+  if(ok&&ok.kid){
+    const g=[];applyPlay(ok.kid);
+    g.push(`<div>🪙 +${ok.coins} coins (you have ${ok.kid.coins})</div>`);
+    if(ok.levelUp)g.push(`<div>⭐ Level up! You are level ${ok.levelUp}.</div>`);
+    if(ok.newWorld)g.push(`<div>🗺️ New world: ${esc(ok.newWorld)}!</div>`);
+    if(ok.reward){const it=ok.reward;g.push(`<div style="font-size:20px">🎯 Goal done! You won ${esc(it.icon)} ${esc(it.name)}.${ok.goal&&ok.goal.note?' Ask your grown-up about: '+esc(ok.goal.note):''}</div>`)}
+    else if(ok.goal&&!ok.goal.done)g.push(`<div>🎯 Goal: ${ok.goal.progress} of ${ok.goal.target} right answers</div>`);
+    $('endGain').innerHTML=g.join('');
+    if(!KIDMODE){if(PK!==st.kid)PK=st.kid;drawParents()}   // the parent's dashboard shows this round at once
+  }
   lb.g=st.gr;lb.tp=st.tp;drawFilters();render();
   const list=ranked(st.gr,st.tp,'week'),pos=list.findIndex(x=>x.key===rec.key)+1;
   $('endRank').textContent=!ok?'Your score could not be saved to the class board this time.':pos?`You are #${pos} this week in ${st.gr}th grade · ${tname(st.gr,st.tp)}!`:'Score saved!';
@@ -446,7 +555,7 @@ async function finish(){
 /* scores: shared board when available, this device otherwise */
 async function saveScore(rec){
   if(SITE){
-    try{const res=await fetch('/api/math/score',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json','x-ld':'1'},body:JSON.stringify(rec)});if(!res.ok)return false;await loadSite();return true}catch(e){return false}
+    try{const res=await fetch('/api/math/score',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json','x-ld':'1'},body:JSON.stringify(rec)});if(!res.ok)return false;const d=await res.json().catch(()=>null);await loadSite();return d||true}catch(e){return false}
   }
   if(db){
     for(let i=0;i<2;i++){try{await db.collection('scores').add(rec);return true}catch(e){if(e&&e.code==='unavailable'&&i===0){await new Promise(z=>setTimeout(z,600+Math.random()*600));continue}break}}
@@ -492,10 +601,10 @@ $('lb').addEventListener('click',async e=>{
 const SITE=/(^|\.)trivedipos\.com$/.test(location.hostname)||location.pathname.startsWith('/math');
 async function loadSite(){
   const res=await fetch('/api/math/scores',{credentials:'same-origin'});
-  if(res.status===401)throw{gate:'signin'};
+  if(res.status===401)throw{gate:'signin'};   // (a kid whose code was changed also lands here)
   if(res.status===403)throw{gate:'blocked',msg:(await res.json().catch(()=>({}))).error};
   if(!res.ok)throw{};
-  const d=await res.json();canDel=!!d.admin;kids=Array.isArray(d.kids)?d.kids.map(k=>({id:Number(k.id),name:String(k.name),grade:Number(k.grade)})).filter(k=>G[k.grade]):[];rows=Array.isArray(d.scores)?d.scores:[];
+  const d=await res.json();canDel=!!d.admin;KIDMODE=!!d.kidMode;kids=Array.isArray(d.kids)?d.kids.map(k=>({id:Number(k.id),name:String(k.name),grade:Number(k.grade)})).filter(k=>G[k.grade]):[];rows=Array.isArray(d.scores)?d.scores:[];
   live=true;$('boardNote').textContent='Class board · best round per player · updates every 20 seconds';render();return d;
 }
 function gate(kind,msg){
@@ -503,7 +612,7 @@ function gate(kind,msg){
   if(kind==='blocked'){$('gateT').textContent='This login can’t play yet';$('gateP').textContent=msg||'Ask the owner to turn on Ledger Desk for this login.';$('gateA').hidden=true}
 }
 async function connectSite(){
-  try{await loadSite();drawKids();drawOpts()}
+  try{await loadSite();drawKids();drawOpts();if(KIDMODE&&kids[0])st.kid=kids[0].id;$('kidOut').hidden=!KIDMODE;$('parLink').hidden=KIDMODE;$('parents').hidden=KIDMODE;if(!KIDMODE)drawParents();loadPlay()}
   catch(e){if(e&&e.gate){gate(e.gate,e.msg);return}$('boardNote').textContent='The class board is not available right now. Try reloading.';return}
   setInterval(()=>{if(!document.hidden&&!playing)loadSite().catch(()=>{})},20000);
 }
@@ -554,6 +663,121 @@ function memory(){
       if(a.textContent===c.textContent){a.className=c.className='card done';open=[];found++;yay();if(found===sy.length)$('funP').textContent=`You found them all in ${flips} flips!`}
       else{lock=true;funTimers.push(setTimeout(()=>{a.classList.remove('up');c.classList.remove('up');open=[];lock=false},800))}
       stat()}});
+}
+
+
+/* ---------- Kids Math 2: worlds, coins, shop, goals, cheers (server: cloud/src/math.js) ---------- */
+const api=async(u,b)=>{const r=await fetch(u,b===undefined?{credentials:'same-origin',cache:'no-store'}:{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json','x-ld':'1'},body:JSON.stringify(b)});const d=await r.json().catch(()=>({}));if(!r.ok){const e=new Error(d.error||'Something went wrong.');e.status=r.status;throw e}return d};
+const WORLD_LOOK=[
+  {sky:'#bfe6ff',sun:['#fff6b0','#ffb800'],h2:['#a7e9a0','#5cbf68'],h1:['#7fdc7a','#3a9f4e'],side:'#3a9f4e',clouds:1,back:'',front:''},
+  {sky:'#d4ecd9',sun:['#fff6b0','#ffcf40'],h2:['#6fbf73','#2f7d3a'],h1:['#4caf50','#1f6b2a'],side:'#1f6b2a',clouds:1,
+    back:[20,70,120,165,215].map((x,i)=>`<g transform="translate(${x} ${215-i%2*12})"><rect x="-3" y="0" width="6" height="16" fill="#5a3a1a"/><path d="M-18 4 L0 -34 L18 4Z" fill="#2e7d32" stroke="#1b4d20" stroke-width="2"/></g>`).join(''),front:''},
+  {sky:'#9fdcff',sun:['#fff6b0','#ffb800'],h2:['#4fc3f7','#0277bd'],h1:['#ffe08a','#e0b54a'],side:'#d39e2f',clouds:1,
+    back:[0,1,2].map(i=>`<path d="M0 ${248+i*16} q25 -8 50 0 t50 0 t50 0 t50 0 t50 0" fill="none" stroke="#e1f5fe" stroke-width="3" opacity=".8"/>`).join(''),front:`<g transform="translate(372 300)"><rect x="-3" y="-60" width="6" height="60" fill="#8d6e3f"/><path d="M0 -60 q-26 -6 -34 8 M0 -60 q26 -6 34 8 M0 -60 q-14 -20 -30 -18 M0 -60 q14 -20 30 -18" stroke="#2e7d32" stroke-width="7" fill="none" stroke-linecap="round"/></g>`},
+  {sky:'#dfe9f5',sun:['#ffffff','#ffe9a8'],h2:['#ffffff','#cfd8e3'],h1:['#f7fbff','#b9c7d8'],side:'#a9b8cc',clouds:1,
+    back:[[40,40],[140,30],[250,60],[330,90],[90,120],[190,110],[370,150],[20,170]].map(([x,y])=>`<text x="${x}" y="${y}" font-size="14" fill="#fff" stroke="#9fb3cc" stroke-width=".5">❄</text>`).join(''),front:''},
+  {sky:'#1d1a4a',sun:['#fffde7','#cfc6ff'],h2:['#5b4b9a','#2e2563'],h1:['#7e6bd1','#3d2f86'],side:'#2e2563',clouds:0,
+    back:[[30,30],[110,20],[170,70],[240,25],[300,60],[360,30],[130,120],[210,140],[380,110],[60,150]].map(([x,y],i)=>`<circle cx="${x}" cy="${y}" r="${i%3?1.6:2.6}" fill="#fff8c4"/>`).join(''),front:''},
+];
+function applyWorld(w){
+  const L0=WORLD_LOOK[w]||WORLD_LOOK[0],set=(id,c)=>{const e=$(id);if(e)e.setAttribute('stop-color',c)};
+  document.querySelector('.hillbox').style.background=L0.sky;set('sunA',L0.sun[0]);set('sunB',L0.sun[1]);set('h1a',L0.h1[0]);set('h1b',L0.h1[1]);set('h2a',L0.h2[0]);set('h2b',L0.h2[1]);
+  $('hSide').setAttribute('fill',L0.side);$('clouds').style.display=L0.clouds?'':'none';$('decoBack').innerHTML=L0.back;$('decoFront').innerHTML=L0.front;
+}
+const itemOf=id=>SHOPLIST.find(x=>x.id===id);
+function applyPlay(k){
+  PLAY=k;if(!k){$('strip').hidden=true;$('shopBtn').hidden=true;return}
+  $('strip').hidden=false;$('shopBtn').hidden=false;
+  $('coinN').textContent=k.coins;$('lvN').textContent=k.level;$('worldN').textContent=k.worldName;
+  $('lvBar').style.width=Math.max(0,Math.min(100,Math.round(100*(k.xp-k.levelAt)/Math.max(1,k.nextLevel-k.levelAt))))+'%';
+  const g=k.goal;$('goalChip').hidden=!g;
+  if(g){const it=itemOf(g.reward);$('goalTxt').textContent=g.done?`Goal done! You won ${it?it.icon+' '+it.name:'the reward'}.`:`Goal: ${g.progress||0} of ${g.target} right answers → ${it?it.icon+' '+it.name:''}${g.note?' + '+g.note:''}`}
+  applyWorld(k.world);
+  const hat=itemOf(k.wear&&k.wear.hat),pet=itemOf(k.wear&&k.wear.pet);$('pipHat').textContent=hat?hat.icon:'';$('pipPet').textContent=pet?pet.icon:'';
+  $('who').textContent='Player: '+k.name;
+}
+let cheerQ=[];
+async function loadPlay(){
+  if(!SITE||!st.kid){applyPlay(null);return}
+  try{const d=await api(KIDMODE?'/api/math/play':'/api/math/play?kid='+st.kid);SHOPLIST=d.shop||[];applyPlay(d.kid);cheerQ=(d.kid.cheers||[]).slice();showCheer()}catch(e){applyPlay(null)}
+}
+function showCheer(){if(!cheerQ.length||playing)return;const c=cheerQ.shift();$('cheerTxt').textContent=c.text;$('cheer').hidden=false;try{[784,988].forEach((fr,i)=>setTimeout(()=>beep(fr,.15),i*120))}catch(e){}}
+$('cheerOk').addEventListener('click',async()=>{$('cheer').hidden=true;if(cheerQ.length)return showCheer();try{await api('/api/math/seen',{kid:st.kid})}catch(e){}});
+function drawShop(){
+  const k=PLAY;if(!k)return;$('shopCoins').textContent=k.coins;$('shopErr').textContent='';
+  $('shopGrid').innerHTML=SHOPLIST.map(it=>{const own=k.items.includes(it.id),on=k.wear&&k.wear[it.kind]===it.id;
+    return `<div class="item${on?' on':''}"><div class="ic" aria-hidden="true">${esc(it.icon)}</div><b>${esc(it.name)}</b><span class="note" style="margin:0">${it.kind==='hat'?'Hat':'Pet'}</span>${own?`<button data-wear="${esc(it.id)}" data-kind="${it.kind}">${on?'Take off':'Wear'}</button>`:`<button data-buy="${esc(it.id)}"${k.coins<it.cost?' disabled':''}>🪙 ${it.cost}</button>`}</div>`}).join('');
+}
+$('shopBtn').addEventListener('click',async()=>{if(!PLAY)return;if(!SHOPLIST.length)await loadPlay();drawShop();$('shop').hidden=false});
+$('shopClose').addEventListener('click',()=>{$('shop').hidden=true});
+$('shopGrid').addEventListener('click',async e=>{
+  const b=e.target.closest('button');if(!b||b.disabled)return;b.disabled=true;
+  try{let d;if(b.dataset.buy){d=await api('/api/math/buy',{kid:st.kid,item:b.dataset.buy});yay()}else{const on=PLAY.wear&&PLAY.wear[b.dataset.kind]===b.dataset.wear;d=await api('/api/math/wear',{kid:st.kid,kind:b.dataset.kind,item:on?'':b.dataset.wear});beep(600,.06)}applyPlay(d.kid);drawShop()}
+  catch(x){$('shopErr').textContent=x.message;b.disabled=false}
+});
+// kid code sign-in (no e-mail for kids)
+$('kcGo').addEventListener('click',async()=>{
+  $('kcErr').textContent='';$('kcGo').disabled=true;
+  try{await api('/api/math/kid/login',{code:$('kcIn').value});location.reload()}catch(x){$('kcErr').textContent=x.message;$('kcGo').disabled=false}
+});
+$('kcIn').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('kcGo').click()}});
+$('kidOut').addEventListener('click',async()=>{try{await api('/api/math/kid/logout',{})}catch(e){}location.reload()});
+
+/* ---------- for parents ---------- */
+let PK=null;
+function drawParents(){
+  if(!SITE||KIDMODE)return;
+  if(!kids.some(k=>k.id===PK))PK=kids[0]?kids[0].id:null;
+  $('pKids').innerHTML=kids.length?kids.map(k=>`<button data-pk="${k.id}" aria-pressed="${k.id===PK}">${esc(k.name)} · ${ord(k.grade)}</button>`).join(''):'<p class="note">Add a kid first: New game → Add or remove kids.</p>';
+  if(PK)loadReport();else $('pRep').innerHTML='';
+}
+$('parLink').addEventListener('click',()=>{if(PK)loadReport()});
+$('pKids').addEventListener('click',e=>{const b=e.target.closest('button[data-pk]');if(!b)return;PK=+b.dataset.pk;drawParents()});
+const pct=(a,b)=>b?Math.round(100*a/b):0;
+const DAYL=d=>new Date(d+'T12:00:00Z').toLocaleDateString('en-US',{weekday:'short',timeZone:'UTC'});
+async function loadReport(){
+  const id=PK;let d;try{d=await api('/api/math/report?kid='+id)}catch(x){$('pRep').innerHTML=`<p class="err">${esc(x.message)}</p>`;return}
+  if(id!==PK)return;
+  const k=d.kid,g=k.grade,sk=d.skills,by=st0=>sk.filter(x=>st0==='practicing'?(x.status==='practicing'||x.status==='new'):x.status===st0);
+  const help=by('help'),prac=by('practicing'),mast=by('mastered');
+  const wk=d.week,max=Math.max(10,...wk.map(x=>x.n)),wTot=wk.reduce((a,x)=>a+x.n,0);
+  const ar=d.areas.filter(a=>a.n>0).map(a=>({...a,acc:pct(a.ok,a.n)})).sort((a,b)=>b.acc-a.acc);
+  const accM=pct(d.month.ok,d.month.n),accL=pct(d.lastMonth.ok,d.lastMonth.n);
+  const goal=d.goal,git=goal&&d.shop.find(x=>x.id===goal.reward);
+  const statusWord={help:'Needs help',new:'Not tried yet',practicing:'Practicing',mastered:'Mastered'};
+  $('pRep').innerHTML=`<div class="pgrid">
+    <div class="pbox"><h3>${esc(k.name)} · ${ord(g)} grade</h3>
+      <p style="margin:0 0 6px">⭐ Level ${k.level} · 🗺️ ${esc(k.worldName)} · 🪙 ${k.coins} coins</p>
+      <p style="margin:8px 0 0"><b>Indiana ${ord(g)} grade standards:</b> ${d.mastered} of ${d.total} skills mastered</p>
+      <div class="prog" aria-hidden="true"><i style="width:${pct(d.mastered,d.total)}%"></i></div>
+      <p class="note" style="margin:0">A skill is mastered after 8+ answers with 9 in 10 right lately.</p></div>
+    <div class="pbox"><h3>Practice areas</h3>
+      <div class="buckets"><div class="bk help"><b>${help.length}</b>Needs help</div><div class="bk prac"><b>${prac.length}</b>Practicing</div><div class="bk mast"><b>${mast.length}</b>Mastered</div></div>
+      <ul class="slist">${sk.slice().sort((a,b)=>({help:0,practicing:1,new:2,mastered:3}[a.status])-({help:0,practicing:1,new:2,mastered:3}[b.status])).map(x=>`<li><span>${esc(x.name)}<br><span class="note" style="margin:0">${esc(x.area)}${x.recentAcc!=null?' · '+x.recentAcc+'% lately':''}</span></span><span class="tag ${x.status}">${statusWord[x.status]}</span></li>`).join('')}</ul></div>
+    <div class="pbox"><h3>This week</h3><p style="margin:0">${wTot} questions answered</p>
+      <div class="bars">${wk.map(x=>`<div title="${x.n} questions, ${x.ok} right"><span>${x.n||''}</span><i style="height:${Math.round(100*x.n/max)}%"></i><span>${DAYL(x.day)}</span></div>`).join('')}</div></div>
+    <div class="pbox"><h3>Report card · ${esc(d.month.label)}</h3>
+      <div class="big2">${d.month.n?accM+'%':'–'}</div><p style="margin:2px 0 8px">right on the first try · ${d.month.n} questions</p>
+      <p style="margin:0">${d.lastMonth.n?`Last month: ${accL}% of ${d.lastMonth.n} questions (${d.month.n-d.lastMonth.n>=0?'+':''}${d.month.n-d.lastMonth.n} questions).`:'No questions last month.'}</p>
+      ${ar.length>1?`<p style="margin:8px 0 0">Strongest: <b>${esc(ar[0].area)}</b> (${ar[0].acc}%). Weakest: <b>${esc(ar[ar.length-1].area)}</b> (${ar[ar.length-1].acc}%).</p>`:''}
+      <h3 style="font-size:18px;margin:12px 0 4px">Recent rounds</h3>
+      <ul class="slist">${d.rounds.length?d.rounds.map(r=>`<li><span>${esc(tname(g,r.topic))} · ${new Date(r.at).toLocaleDateString('en-US',{month:'short',day:'numeric'})}</span><span>${r.correct}/10 · ${r.points} pts</span></li>`).join(''):'<li>No rounds yet.</li>'}</ul></div>
+    <div class="pbox"><h3>🎯 Goal and reward</h3>
+      <p style="margin:0">${goal?(goal.done?`Done! ${esc(k.name)} won ${git?esc(git.icon+' '+git.name):'the reward'}${goal.note?' and: '+esc(goal.note):''}.`:`Now: ${goal.progress||0} of ${goal.target} right answers → ${git?esc(git.icon+' '+git.name):''}${goal.note?' + '+esc(goal.note):''}`):'No goal yet.'}</p>
+      <div class="prow"><select id="gT" aria-label="Right answers">${d.goals.map(n=>`<option value="${n}">${n} right answers</option>`).join('')}</select>
+      <select id="gR" aria-label="Reward in the game">${d.shop.map(it=>`<option value="${esc(it.id)}">${esc(it.icon+' '+it.name)}</option>`).join('')}</select></div>
+      <div class="prow"><input id="gN" maxlength="80" placeholder="Real reward too? e.g. ice cream on Friday" aria-label="Real reward note"><button class="btn" id="gSet" style="font-weight:800;padding:0 14px">Set goal</button></div>
+      <div class="note" id="gMsg"></div></div>
+    <div class="pbox"><h3>💌 Send a cheer</h3><p class="note" style="margin:0 0 8px">${esc(k.name)} sees it the next time they play.</p>
+      <div class="cheers">${d.cheers.map(c=>`<button data-cheer="${esc(c)}">${esc(c)}</button>`).join('')}</div><div class="note" id="cMsg"></div>
+      <h3 style="margin-top:16px">🔑 Kid code</h3><p class="note" style="margin:0 0 8px">${esc(k.name)} types this at trivedipos.com/math (“I'm a kid”) to play on their own tablet or computer. No email needed.</p>
+      <div id="codeBox"></div><div class="prow"><button class="btn" id="cShow" style="font-weight:800;padding:0 14px">${k.hasCode?'Show code':'Make a code'}</button>${k.hasCode?'<button class="btn" id="cNew" style="font-weight:800;padding:0 14px">Make a new code</button>':''}</div></div>
+  </div>`;
+  $('gSet').onclick=async()=>{try{await api('/api/math/goal',{kid:id,target:+$('gT').value,reward:$('gR').value,note:$('gN').value});$('gMsg').textContent='Goal set!';loadReport();if(st.kid===id)loadPlay()}catch(x){$('gMsg').textContent=x.message}};
+  $('pRep').querySelectorAll('[data-cheer]').forEach(b=>b.onclick=async()=>{try{await api('/api/math/cheer',{kid:id,text:b.dataset.cheer});$('cMsg').textContent='Sent: '+b.dataset.cheer}catch(x){$('cMsg').textContent=x.message}});
+  const showCode=async renew=>{try{const c=await api('/api/math/kid/code',{id,renew:!!renew});$('codeBox').innerHTML=`<div class="code">${esc(c.code)}</div>`;k.hasCode=true;$('cShow').textContent='Show code'}catch(x){$('codeBox').innerHTML=`<p class="err">${esc(x.message)}</p>`}};
+  $('cShow').onclick=()=>showCode(false);
+  if($('cNew'))$('cNew').onclick=e=>{const b=e.currentTarget;if(b.dataset.confirm!=='1'){b.dataset.confirm='1';b.textContent='Tap again: the old code stops working';return}showCode(true);b.dataset.confirm='';b.textContent='Make a new code'};
 }
 
 /* sound toggle */

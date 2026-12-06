@@ -9,7 +9,7 @@ import * as nodeCrypto from 'node:crypto';
 import { connect } from 'cloudflare:sockets';
 import { posInit, posPublic, posUser, posAcceptInvite, posKick } from './pos.js';
 import { mergeAsks } from './hotel-train.js';
-import { mathInit, mathUser } from './math.js';
+import { mathInit, mathUser, mathPublic } from './math.js';
 import { acctInit, acctPublic, acctUser, acctAdmin, appsOf, appOn } from './accounts.js';
 
 const VERSION = '3.0.0-web';
@@ -364,7 +364,8 @@ export class Ledger extends DurableObject {
     // Trivedi accounts for Store POS: the relay's own check and the store PC's device token (see pos.js)
     const H = { json, jbody, now, sha, rnd, clip, normUser, validEmail, sendMail, pwProblem, validVault, validWrap, cleanWrap, crypto: nodeCrypto, appOn };
     { const r = await posPublic(this, req, url, H); if (r) return r; }
-    { const r = await acctPublic(this, req, p, H, ip); if (r) return r; }   // sign up, confirm email, forgot / reset password (accounts.js)
+    { const r = await acctPublic(this, req, p, H, ip); if (r) return r; }
+    { const r = await mathPublic(this, req, p, H, ip); if (r) return r; }   // Kids Math: kid code sign-in and kid-only sessions (math.js)   // sign up, confirm email, forgot / reset password (accounts.js)
 
     // ----- sign-in (no session needed) -----
     if (p === '/api/login/resolve' && req.method === 'POST') {   // "Email or user name": turns an email into the user name the sign-in value is made with (needs no session)
