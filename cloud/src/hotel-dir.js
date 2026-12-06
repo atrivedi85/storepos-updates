@@ -197,6 +197,15 @@ export class DirectoryCore {
       return { status: 200, json: { key: k } };
     }
     if (p === '/internal/hotels') { if (!req.internal) throw err(404, 'Not found.'); return { status: 200, json: { hotels: this.allHotels().filter(h => h.status === 'active').map(h => ({ id: h.id, name: h.name, tz: h.tz, slug: this.ensureSlug(h).slug })) } }; }
+    // Channex (hotel-channex.js): which hotel owns which Channex property, so the account-wide booking feed and the webhook can be sent to the right hotel. Only our own hotel objects and the Worker can ask.
+    if (p === '/internal/channex/set') {
+      if (!req.internal || !POST) throw err(404, 'Not found.'); const hid = String(b.hotel || ''), pid = clip(b.propertyId, 60); if (!this.hotel(hid) || !pid) throw err(404, 'Not found.');
+      const m = this.kv('chxmap', {}); if (m[pid] && m[pid].hotel !== hid) throw err(409, 'That Channex property belongs to another hotel.');
+      for (const k of Object.keys(m)) if (m[k].hotel === hid && k !== pid) delete m[k];
+      m[pid] = { hotel: hid, on: !!b.on }; this.setKv('chxmap', m); this.log('channex', (b.on ? 'on ' : 'off ') + hid); return ok();
+    }
+    if (p === '/internal/channex/route') { if (!req.internal) throw err(404, 'Not found.'); const e = this.kv('chxmap', {})[String((req.query || {}).property || '')]; const h = e && this.hotel(e.hotel); return { status: 200, json: { hotel: e && h && h.status === 'active' ? e.hotel : '', on: !!(e && h && h.status === 'active' && e.on) } }; }
+    if (p === '/internal/channex/hook') { if (!req.internal) throw err(404, 'Not found.'); if (POST) { this.setKv('chxhook', { id: clip(b.id, 60), url: clip(b.url, 300) }); return ok(); } return { status: 200, json: { hook: this.kv('chxhook', null) } }; }
     if (p === '/internal/dnr/list' || p === '/internal/dnr/import' || p === '/internal/dnr/add' || p === '/internal/dnr/remove') {   // the shared Do Not Rent list (only our own hotel objects can ask)
       if (!req.internal) throw err(404, 'Not found.'); const hid = String((p === '/internal/dnr/list' ? (req.query || {}).hotel : b.hotel) || ''); if (!this.hotel(hid)) throw err(404, 'Not found.');
       if (p === '/internal/dnr/list') return ok(this.dnrView(hid)); if (!POST) throw err(404, 'Not found.');
@@ -437,7 +446,7 @@ export class DirectoryCore {
         if (u.hotel === h.id) { if (acc.length) { u.hotel = acc[0]; u.access = acc.filter(x => x !== acc[0]); this.saveUser(u); } else { this.sql.exec('DELETE FROM d_sessions WHERE email=?', u.email); this.sql.exec('DELETE FROM d_tokens WHERE email=?', u.email); this.sql.exec('DELETE FROM d_users WHERE email=?', u.email); } }
         else if ((u.access || []).includes(h.id)) { u.access = acc; this.saveUser(u); }
       }
-      this.sql.exec("UPDATE d_sessions SET as_hotel='' WHERE as_hotel=?", h.id); this.sql.exec('DELETE FROM d_hotels WHERE id=?', h.id);
+      this.sql.exec("UPDATE d_sessions SET as_hotel='' WHERE as_hotel=?", h.id); this.sql.exec('DELETE FROM d_hotels WHERE id=?', h.id); { const m = this.kv('chxmap', {}); for (const k of Object.keys(m)) if (m[k].hotel === h.id) delete m[k]; this.setKv('chxmap', m); }
       this.log(me.email, 'deleted hotel ' + h.name + ' (' + h.id + ')'); return ok({ wipe: h.id, name: h.name });
     }
     if (p === '/master/status' && POST) {   // the kill switch

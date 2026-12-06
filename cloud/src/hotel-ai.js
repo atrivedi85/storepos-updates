@@ -18,6 +18,7 @@ import * as CARD from './hotel-card.js';
 import * as LR from './hotel-learn.js';
 import * as CU from './hotel-catchup.js';
 import * as UF from './hotel-unifi.js';
+import * as CX from './hotel-channex.js';
 import * as PU from './hotel-push.js';
 import { visionHint, hintsFor } from './hotel-ai-hints.js';
 
@@ -51,7 +52,8 @@ export function prepare(core, c, me, b) {
   return { status: 200, json: { ok: true }, task: { kind: 'aiRead', image, text, who: me.username } };
 }
 // hotel.js and the test site call this for every task: the AI one here, the others in hotel-sell.js.
-export async function runAny(core, task, fetchFn, aiFn) {
+export async function runAny(core, task, fetchFn, aiFn, chxDeps) {
+  if (task.kind === 'channex') return CX.run(core, task, chxDeps);   // Channex (hotel-channex.js): sending, bookings, messages
   if (task.kind === 'aiRead') return run(core, task, aiFn);
   if (task.kind === 'cardSend') return CARD.runTask(core, task);
   if (task.kind === 'assistAsk') return AS.run(core, task, aiFn, failure);

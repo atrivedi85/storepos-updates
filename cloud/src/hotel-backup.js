@@ -13,7 +13,7 @@ export const SECRET_KV = ['cardsecrets', 'chsecrets', 'mail', 'pins', 'pinfail',
 const SKIP_KV = ['backupDays', 'lastNightly'];   // about the nightly copies themselves, which are not part of a backup
 // every table that holds the hotel's own records, in the order they are put back
 export const ID_BACKUP_MAX = 30e6;   // characters of ID photos (AI Check-in) in one backup file; the restore accepts files up to 40 MB
-export const TABLES = ['kv', 'res', 'lines', 'blocks', 'audits', 'companies', 'ar', 'grps', 'shifts', 'dnr', 'members', 'work_orders', 'log', 'ari', 'allot', 'media', 'breq', 'setlog', 'hklog', 'auditpack', 'signins', 'lostfound', 'cardtx', 'profiles', 'imports', 'pcfiles'];
+export const TABLES = ['kv', 'res', 'lines', 'blocks', 'audits', 'companies', 'ar', 'grps', 'shifts', 'dnr', 'members', 'work_orders', 'log', 'ari', 'allot', 'media', 'breq', 'setlog', 'hklog', 'auditpack', 'signins', 'lostfound', 'cardtx', 'profiles', 'imports', 'pcfiles', 'gthreads', 'gmsgs'];   // gthreads / gmsgs = Guest Messages (hotel-guestmsg.js)
 const JSON_COL = { kv: 'v' };   // tables whose column named here (or "data") holds JSON text
 const jcol = t => JSON_COL[t] || 'data';
 const HAS_JSON = new Set(['kv', 'res', 'audits', 'companies', 'grps', 'shifts', 'dnr', 'members', 'breq', 'auditpack', 'lostfound', 'profiles', 'imports']);
@@ -142,6 +142,7 @@ export function restoreRun(core, text, me) {
   const chk = restoreCheck(core, text), T = chk.data.tables;
   try { for (const t of TABLES) { if (t === 'kv') { core.sql.exec("DELETE FROM kv WHERE k NOT IN ('" + SECRET_KV.join("','") + "')"); } for (const row of T[t]) ins(core, t, row); } }
   catch (e) { for (const t of TABLES) { try { core.sql.exec(t === 'kv' ? "DELETE FROM kv WHERE k NOT IN ('" + SECRET_KV.join("','") + "')" : 'DELETE FROM ' + t); } catch (x) { /* best effort */ } } throw err(500, 'The restore stopped and was undone, so the hotel is empty again. ' + String(e && e.message || e).slice(0, 150)); }
+  { const k = core.kv('channex', null); if (k) { k.on = false; k.msgOn = false; core.setKv('channex', k); } }   // a restored hotel never starts sending to Channex by itself: the master switches it on again
   core.log(me.username, 'restored a backup made ' + chk.created + ': ' + chk.summary.reservations + ' reservations'); return { counts: chk.counts, summary: chk.summary };
 }
 

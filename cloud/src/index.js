@@ -7,6 +7,8 @@ import { DurableObject } from 'cloudflare:workers';
 export { Ledger } from './ledger.js';
 export { Hotel } from './hotel.js';
 import { renderBookPage, BOOK_HEADERS } from './hotel-book.js';
+import { workerIo, pollFeed, handleWebhook } from './hotel-channex-hub.js';
+import { configure as chxConfigure } from './hotel-ota-channex.js';
 
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET,PUT,DELETE,OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type' };
 const J = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { 'Content-Type': 'application/json', ...CORS } });
@@ -164,7 +166,8 @@ async function hotelCron(env) {
 
 export default {
   // The timer (wrangler.toml [triggers] crons): Hotel Desk calendar imports. Add other timed jobs here, one after the other.
-  async scheduled(event, env, ctx) { ctx.waitUntil(hotelCron(env)); },
+  // Channex (one account for every hotel): its booking feed is read ONCE for the whole account, then each hotel does its own timed work.
+  async scheduled(event, env, ctx) { ctx.waitUntil((async () => { try { chxConfigure(env); await pollFeed(workerIo(env, 'https://trivedipos.com')); } catch (e) { /* the hotels' own work must still run */ } await hotelCron(env); })()); },
   async fetch(req, env) {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
     const p = new URL(req.url).pathname.split('/').filter(Boolean);
@@ -228,6 +231,12 @@ export default {
       const sl = decodeURIComponent(path.slice(12)).toLowerCase().replace(/\/+$/, '').split(/[+ ,]/).filter(Boolean);
       if (!sl.length || sl.length > 5 || sl.some(x => !/^[a-z0-9-]{3,40}$/.test(x))) return new Response('Not found', { status: 404 });
       return new Response(portalPage(sl), { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex' } });
+    }
+    if (path === '/hotel/channex/webhook') {   // Channex calls this when a booking or a guest message arrives (hotel-channex-hub.js). Not signed in: the secret or Channex's signature is checked instead.
+      if (req.method !== 'POST') return new Response(null, { status: 405 });
+      chxConfigure(env); const raw = await req.text(); if (raw.length > 2e6) return new Response(null, { status: 413 });
+      const r = await handleWebhook(workerIo(env, new URL(req.url).origin), raw, req.headers);
+      return new Response(r.status === 401 ? null : JSON.stringify(r.json), { status: r.status, headers: r.status === 401 ? {} : { 'content-type': 'application/json', 'cache-control': 'no-store' } });
     }
     if (path.startsWith('/hotel/book/') || path.startsWith('/hotel/ical/')) return hotelPublic(req, env);
     if (path.startsWith('/hotel/api/')) {

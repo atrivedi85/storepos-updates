@@ -12,6 +12,10 @@ routes = [
 [triggers]
 crons = ["*/15 * * * *"]
 
+# Channex (Hotel Desk): the test server until the owner changes this line to https://app.channex.io/api/v1. The key and the webhook secret are Worker secrets (GitHub secrets, see .github/workflows/cloud.yml), never here.
+[vars]
+CHANNEX_BASE = "https://staging.channex.io/api/v1"
+
 [[durable_objects.bindings]]
 name = "HUB"
 class_name = "Hub"
