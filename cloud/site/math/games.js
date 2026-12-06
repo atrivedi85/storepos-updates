@@ -238,7 +238,7 @@
       const W = cv.W, H = cv.H, R = Math.min(W, H) / 2 - 14, cx = W / 2, cy = H / 2 + 6; ctx.setTransform(cv.S, 0, 0, cv.S, 0, 0); ctx.clearRect(0, 0, W, H);
       for (let i = 0; i < n; i++) { const a0 = ang + i * 2 * Math.PI / n - Math.PI / 2 - Math.PI / n, a1 = a0 + 2 * Math.PI / n;
         ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, R, a0, a1); ctx.closePath(); ctx.fillStyle = cols[i % cols.length]; ctx.fill(); ctx.strokeStyle = '#2a1d0e'; ctx.lineWidth = 3; ctx.stroke();
-        ctx.save(); ctx.translate(cx, cy); ctx.rotate((a0 + a1) / 2); ctx.textAlign = 'right'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#2a1d0e'; ctx.font = '800 ' + Math.round(R / 7) + 'px "Baloo 2",Nunito,sans-serif'; ctx.fillText(slots[i].tickets ? slots[i].label : '🪙' + slots[i].label, R - 12, 0); ctx.restore(); }
+        ctx.save(); ctx.translate(cx, cy); ctx.rotate((a0 + a1) / 2); ctx.textAlign = 'right'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#2a1d0e'; ctx.font = '800 ' + Math.round(R / 7) + 'px "Baloo 2",Nunito,sans-serif'; ctx.fillText(slots[i].mins ? '🎮' + slots[i].label : '🪙' + slots[i].label, R - 12, 0); ctx.restore(); }
       ctx.beginPath(); ctx.arc(cx, cy, R * 0.14, 0, 7); ctx.fillStyle = '#fffaf0'; ctx.fill(); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(cx - 16, cy - R - 12); ctx.lineTo(cx + 16, cy - R - 12); ctx.lineTo(cx, cy - R + 18); ctx.closePath(); ctx.fillStyle = '#ff5a36'; ctx.fill(); ctx.stroke();
       if (result) { ctx.font = '800 ' + Math.round(R / 5.5) + 'px "Baloo 2",Nunito,sans-serif'; const tw = ctx.measureText(result).width + 30; ctx.fillStyle = 'rgba(255,250,240,.96)'; rr(ctx, cx - tw / 2, cy - R / 6, tw, R / 3, 14); ctx.fill(); ctx.stroke(); ctx.fillStyle = '#2a1d0e'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(result, cx, cy); }
@@ -249,7 +249,7 @@
       const from = ang, target = -res.slot * 2 * Math.PI / n, turns = 5 * 2 * Math.PI, delta = ((from - target) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI), to = from - delta - turns;   // ends with the prize slot under the pointer
       const t0 = performance.now(), dur = 3600; let lastTick = 0;
       const anim = t => { const p = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - p, 3); ang = from + (to - from) * e; const tick = Math.floor(ang / (2 * Math.PI / n)); if (tick !== lastTick) { lastTick = tick; o.sound.beep(900, 0.02); } draw();
-        if (p < 1) raf = requestAnimationFrame(anim); else { const pz = res.prize; result = pz.tickets ? '+' + pz.tickets + ' ticket' + (pz.tickets > 1 ? 's' : '') + '!' : '+' + pz.coins + ' coins!'; draw(); o.sound.yay(); spinning = false; btn.disabled = false; btn.textContent = 'Spin again (🎟️ 1)'; o.onEnd(res); } };
+        if (p < 1) raf = requestAnimationFrame(anim); else { const pz = res.prize; result = pz.mins ? '+' + pz.mins + ' game minutes!' : '+' + pz.coins + ' coins!'; draw(); o.sound.yay(); spinning = false; btn.disabled = false; btn.textContent = 'Spin again'; o.onEnd(res); } };
       raf = requestAnimationFrame(anim);
     });
     const ro = new ResizeObserver(draw); ro.observe(cv.wrap); draw();

@@ -55,22 +55,34 @@ test('kid code, skills, coins, shop, goal reward, cheers, report', async () => {
   assert.equal(r.data.reward.id, 'fox'); assert.equal(r.data.goal.done, true); assert.ok(r.data.kid.items.includes('fox')); assert.equal(r.data.levelUp, 0);
   play = (await kid.call('GET', '/api/math/play')).data; assert.equal(play.kid.coins, 150); assert.equal(play.kid.xp, 1500); assert.equal(play.kid.level, 2); assert.equal(play.kid.worldName, 'Sunny Hill'); assert.equal(play.kid.nextLevel, 2000);
   assert.ok(play.kid.weights.vol > play.kid.weights.dec, 'weak skill comes up more often');
-  // game tickets: 2 per round, one per game
-  assert.equal(play.kid.tickets, 4);
-  { const t1 = await kid.call('POST', '/api/math/ticket', {}); assert.ok(t1.data.gid);
+  // game minutes: 15 free per day + 5 per 5 questions (2 rounds = 20 earned)
+  assert.equal(play.kid.freeMin, 15); assert.equal(play.kid.earnedMin, 20); assert.equal(play.kid.gameLeft, 35 * 60);
+  { const g1 = await kid.call('POST', '/api/math/gamestart', {}); assert.equal(g1.status, 200); assert.ok(g1.data.gid);
+    const tk = await kid.call('POST', '/api/math/gametick', { gid: g1.data.gid, s: 999 }); assert.ok(tk.data.left >= 35 * 60 - 3 && tk.data.left < 35 * 60, 'a tick counts at most the real time passed: ' + tk.data.left);
     const c0 = (await kid.call('GET', '/api/math/play')).data.kid.coins;
-    const ge = await kid.call('POST', '/api/math/gameend', { gid: t1.data.gid, coins: 999 }); assert.equal(ge.data.coins, 25, 'capped at 25');
-    assert.equal((await kid.call('POST', '/api/math/gameend', { gid: t1.data.gid, coins: 10 })).data.coins, 0, 'once per ticket');
-    assert.equal((await kid.call('GET', '/api/math/play')).data.kid.coins, c0 + 25);
-    const sp = await kid.call('POST', '/api/math/spin', {}); assert.equal(sp.status, 200); assert.ok(sp.data.slot >= 0 && sp.data.slot < 8); assert.ok(sp.data.prize.label);
-    const c1 = (await kid.call('GET', '/api/math/play')).data.kid; assert.equal(c1.coins, c0 + 25 + (sp.data.prize.coins || 0));
-    const back = sp.data.prize.tickets || 0;
-    for (let i = 0; i < 2 + back; i++) assert.equal((await kid.call('POST', '/api/math/ticket', {})).status, 200);
-    // the spent coins/tickets keep the rest of this test the same as before
-    const dd = JSON.parse(L.one('SELECT data FROM math_kids WHERE id=?', maya).data); dd.coins = c0; dd.tickets = 0; L.sql.exec('UPDATE math_kids SET data=? WHERE id=?', JSON.stringify(dd), maya); }
-  assert.equal((await kid.call('POST', '/api/math/spin', {})).status, 400, 'no ticket, no spin');
-  const nt = await kid.call('POST', '/api/math/ticket', {}); assert.equal(nt.status, 400); assert.match(nt.data.error, /5 more questions/);
-  assert.equal((await mom.call('POST', '/api/math/ticket', { kid: maya })).status, 400, 'the parent playing for the kid uses the same tickets');
+    assert.equal((await kid.call('POST', '/api/math/gameend', { gid: g1.data.gid, coins: 999 })).data.coins, 25, 'capped at 25');
+    assert.equal((await kid.call('POST', '/api/math/gameend', { gid: g1.data.gid, coins: 10 })).data.coins, 0, 'once per game');
+    const sp = await kid.call('POST', '/api/math/spin', {}); assert.equal(sp.status, 200); assert.ok(sp.data.slot >= 0 && sp.data.slot < 8);
+    const after = (await kid.call('GET', '/api/math/play')).data.kid; assert.equal(after.coins, c0 + 25 + (sp.data.prize.coins || 0));
+    // used up: free time first, then earned; with none left the games say so
+    const dd = JSON.parse(L.one('SELECT data FROM math_kids WHERE id=?', maya).data); dd.mins = 0; dd.freeDay = { day: dd.freeDay.day, used: 15 * 60 }; dd.coins = c0; L.sql.exec('UPDATE math_kids SET data=? WHERE id=?', JSON.stringify(dd), maya);
+    const no = await kid.call('POST', '/api/math/gamestart', {}); assert.equal(no.status, 400); assert.match(no.data.error, /No game time left/);
+    assert.equal((await kid.call('POST', '/api/math/spin', {})).status, 400);
+    // the parent gives more free minutes per day
+    assert.equal((await mom.call('POST', '/api/math/freemin', { kid: maya, minutes: 30 })).data.kid.gameLeft, 15 * 60);
+    assert.equal((await kid.call('POST', '/api/math/freemin', { kid: maya, minutes: 120 })).status, 403, 'kids cannot change it');
+    assert.equal((await kid.call('POST', '/api/math/gamestart', {})).status, 200);
+    // owner test mode: the owner plays free with no time left, and test games give nothing
+    const d0 = JSON.parse(L.one('SELECT data FROM math_kids WHERE id=?', maya).data); d0.freeMin = 0; d0.mins = 0; delete d0.game; L.sql.exec('UPDATE math_kids SET data=? WHERE id=?', JSON.stringify(d0), maya);
+    const u = L.findUser('mom@example.com'); u.admin = true; L.saveUser(u);
+    const cc = (await mom.call('GET', '/api/math/play?kid=' + maya)).data.kid.coins;
+    const t = await mom.call('POST', '/api/math/gamestart', { kid: maya }); assert.equal(t.status, 200); assert.equal(t.data.test, true);
+    assert.equal((await mom.call('POST', '/api/math/gameend', { kid: maya, gid: 'test', coins: 25 })).data.coins, 0);
+    assert.equal((await mom.call('POST', '/api/math/spin', { kid: maya })).data.test, true);
+    assert.equal((await mom.call('GET', '/api/math/play?kid=' + maya)).data.kid.coins, cc, 'test games give no coins');
+    assert.equal((await kid.call('POST', '/api/math/gamestart', {})).status, 400, 'the kid still needs game time');
+    u.admin = false; L.saveUser(u);
+    const d2 = JSON.parse(L.one('SELECT data FROM math_kids WHERE id=?', maya).data); d2.freeMin = 15; d2.freeDay = null; d2.mins = 0; d2.coins = c0; L.sql.exec('UPDATE math_kids SET data=? WHERE id=?', JSON.stringify(d2), maya); }
   // shop
   assert.equal((await kid.call('POST', '/api/math/buy', { item: 'dragon' })).status, 400, 'too expensive');
   const buy = await kid.call('POST', '/api/math/buy', { item: 'tophat' }); assert.equal(buy.status, 200); assert.equal(buy.data.kid.coins, 0); assert.equal(buy.data.kid.wear.hat, 'tophat');

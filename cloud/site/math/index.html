@@ -57,7 +57,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:4px solid 
   <div class="chip" title="Coins: spend them in the Shop">🪙 <b id="coinN">0</b> coins</div>
   <div class="chip" title="Level: every round gives XP">⭐ Level <b id="lvN">1</b><span class="lvbar" aria-hidden="true"><i id="lvBar" style="width:0%"></i></span></div>
   <div class="chip" id="worldChip">🗺️ <span id="worldN">Sunny Hill</span></div>
-  <div class="chip" title="Game tickets: every 5 questions gives one">🎟️ <b id="tixStrip">0</b></div>
+  <div class="chip" title="Game time left today: free minutes + minutes earned with math">🎮 <b id="tixStrip">0</b> min</div>
   <div class="chip goalChip" id="goalChip" hidden>🎯 <span id="goalTxt"></span></div>
 </div>
 
@@ -354,8 +354,8 @@ select{min-height:50px;border:3px solid var(--line);border-radius:16px;backgroun
 </div>
 <div class="veil" id="games" hidden>
   <div class="panel sheet" role="dialog" aria-modal="true" aria-labelledby="gamesT" style="width:min(760px,100%)">
-    <div class="bhead" style="margin:0"><h2 id="gamesT">🎮 Games room</h2><div class="chip" id="tixChip">🎟️ <b id="tixN">0</b> tickets</div></div>
-    <p class="note" id="gamesNote">Every 5 questions you answer gives you a game ticket. One ticket = one game.</p>
+    <div class="bhead" style="margin:0"><h2 id="gamesT">🎮 Games room</h2><div class="chip" id="tixChip">🎮 <b id="tixN">0</b> min left</div></div>
+    <p class="note" id="gamesNote"></p>
     <div class="groom" id="groom"></div>
     <div class="err" id="gamesErr"></div>
     <button class="startBtn" id="gamesClose" style="margin-top:6px">Back</button>
@@ -387,7 +387,7 @@ select{min-height:50px;border:3px solid var(--line);border-radius:16px;backgroun
   </div>
 </div>
 
-<script src="games.js?v=4" defer></script>
+<script src="games.js?v=5" defer></script>
 <style>
 /* tablets: a little smaller so the problem, keypad and hill fit on one screen */
 @media (min-width:600px) and (max-height:1100px), (min-width:600px) and (max-width:1100px){
@@ -601,7 +601,7 @@ async function finish(){
   $('endGain').innerHTML='';
   if(ok&&ok.kid){
     const g=[];applyPlay(ok.kid);
-    g.push(`<div>🪙 +${ok.coins} coins (you have ${ok.kid.coins}) · 🎟️ +2 game tickets</div>`);
+    g.push(`<div>🪙 +${ok.coins} coins (you have ${ok.kid.coins})${ok.minsEarned?` · 🎮 +${ok.minsEarned} game minutes`:''}</div>`);
     if(ok.levelUp)g.push(`<div>⭐ Level up! You are level ${ok.levelUp}.</div>`);
     if(ok.newWorld)g.push(`<div>🗺️ New world: ${esc(ok.newWorld)}!</div>`);
     if(ok.reward){const it=ok.reward;g.push(`<div style="font-size:20px">🎯 Goal done! You won ${esc(it.icon)} ${esc(it.name)}.${ok.goal&&ok.goal.note?' Ask your grown-up about: '+esc(ok.goal.note):''}</div>`)}
@@ -701,7 +701,7 @@ const clearFun=()=>{funTimers.forEach(t=>{clearTimeout(t);clearInterval(t)});fun
 const GAMES=[
   {k:'adventure',n:"Pip's Adventure",ic:'🏃',d:'Run, jump over gaps, stomp snails, grab coins. Bump the block with the right answer!',big:1},
   {k:'blocks',n:'Block Stack',ic:'🧱',d:'Turn and drop the falling blocks to clear lines. Bonus math every 2 lines!',big:1},
-  {k:'wheel',n:'Spin the Wheel',ic:'🎡',d:'Spin for coins or extra tickets. One ticket per spin.',big:1},
+  {k:'wheel',n:'Spin the Wheel',ic:'🎡',d:'Spin for coins or extra game minutes. A spin uses 3 minutes.',big:1},
   {k:'balloons',n:'Balloon pop',ic:'🎈',d:'Pop as many balloons as you can in 15 seconds.'},
   {k:'memory',n:'Memory match',ic:'🃏',d:'Flip two cards at a time and find all the pairs.'},
   {k:'catcher',n:'Number catch',ic:'🔢',d:'Tap only the numbers that fit the rule. Watch out for the others!'},
@@ -722,35 +722,55 @@ function bigGame(g){
   if(!NG){$('funT').textContent='Games';$('funP').textContent='This game needs the website version (trivedipos.com/math).';return}
   const hat=PLAY&&itemOf(PLAY.wear&&PLAY.wear.hat),pet=PLAY&&itemOf(PLAY.wear&&PLAY.wear.pet);
   const opts={question:quickFact,world:PLAY?PLAY.world:0,hat:hat?hat.icon:'',pet:pet?pet.icon:'',sound:{beep:(f,d)=>beep(f,d),yay,oops}};
-  const finish=async res=>{   // coins from the game (at most 25, once per ticket; the server checks)
+  const finish=async res=>{   // coins from the game (at most 25, once per game; the server checks)
     let txt=res.win!==undefined?(res.win?'🏁 You made it! ':'Game over. ')+`🪙 ${res.coins} coins · ${res.right} right answers.`:`Score ${res.score} · ${res.lines} lines.`;
-    if(PLAY&&funGid){try{const d=await api('/api/math/gameend',{kid:st.kid,gid:funGid,coins:res.coins});funGid=null;applyPlay(d.kid);txt+=` You earned 🪙 ${d.coins} coins!`}catch(e){}}
+    if(PLAY&&funGid&&funGid!=='test'){const g0=funGid;await tickGame(true);try{const d=await api('/api/math/gameend',{kid:st.kid,gid:g0,coins:res.coins});funGid=null;stopTick();applyPlay(d.kid);txt+=` You earned 🪙 ${d.coins} coins!`}catch(e){}}
+    else if(funGid==='test')txt+=' (Owner test: no coins.)';
     $('funP').textContent=txt+' Press the button to go back.';
   };
   if(g==='adventure'){$('funT').textContent="🏃 Pip's Adventure";$('funP').textContent='◀ ▶ to run, ⤒ to jump (keyboard: arrows + space). Bump the block with the right answer!';funStop=NG.adventure($('funArea'),{...opts,onEnd:finish})}
   else if(g==='blocks'){$('funT').textContent='🧱 Block Stack';$('funP').textContent='◀ ▶ move, ⟳ turn, ▼ down, ⤓ drop (keyboard: arrows, up = turn, space = drop).';funStop=NG.blocks($('funArea'),{...opts,onEnd:finish})}
-  else{$('funT').textContent='🎡 Spin the Wheel';$('funP').textContent=PLAY?`You have 🎟️ ${PLAY.tickets} ticket${PLAY.tickets===1?'':'s'}. One ticket per spin.`:'Spin for fun!';
-    const slots=WHEEL.length?WHEEL:[{label:'10',coins:10},{label:'20',coins:20},{label:'🎟️ +2',tickets:2},{label:'15',coins:15},{label:'50',coins:50},{label:'10',coins:10},{label:'🎟️ +1',tickets:1},{label:'30',coins:30}];
+  else{$('funT').textContent='🎡 Spin the Wheel';$('funP').textContent=PLAY?(OWNER_TEST()?'Owner test: spins are free and give nothing.':`You have 🎮 ${minsLeft()} game minutes. A spin uses 3.`):'Spin for fun!';
+    const slots=WHEEL.length?WHEEL:[{label:'10',coins:10},{label:'20',coins:20},{label:'+5 min',mins:5},{label:'15',coins:15},{label:'50',coins:50},{label:'10',coins:10},{label:'+3 min',mins:3},{label:'30',coins:30}];
     funStop=NG.wheel($('funArea'),{...opts,slots,spin:async()=>{if(!PLAY){const slot=r(0,slots.length-1);return{slot,prize:slots[slot]}}const d=await api('/api/math/spin',{kid:st.kid});applyPlay(d.kid);return d},
-      onEnd:res=>{if(res.error){$('funP').textContent=res.error;return}$('funP').textContent=PLAY?`You won ${res.prize.tickets?res.prize.tickets+' ticket'+(res.prize.tickets>1?'s':''):res.prize.coins+' coins'}! You have 🪙 ${PLAY.coins} coins and 🎟️ ${PLAY.tickets} ticket${PLAY.tickets===1?'':'s'}.`:'Nice spin!'}})}
+      onEnd:res=>{if(res.error){$('funP').textContent=res.error;return}$('funP').textContent=res.test?'Owner test spin: nothing was given.':PLAY?`You won ${res.prize.mins?res.prize.mins+' game minutes':res.prize.coins+' coins'}! You have 🪙 ${PLAY.coins} coins and 🎮 ${minsLeft()} game minutes.`:'Nice spin!'}})}
 }
 function endFun(){clearFun();$('fun').hidden=true;$('funArea').innerHTML='';const d=funDone;funDone=null;if(d)d()}
 $('funGo').addEventListener('click',endFun);
 $('endGames').addEventListener('click',()=>{$('end').hidden=true;$('gamesBtn').click()});
 $('endFun').addEventListener('click',()=>{$('end').hidden=true;fun(()=>{$('end').hidden=false})});
-/* Games room: tickets come from answering questions (server); without the class board (artifact copy) games are free */
+/* Games room: game minutes (free minutes per day set by the parent + 5 minutes per 5 questions). The clock runs only while a game is open.
+   The owner can always play free to test (no coins). Without the class board (artifact copy) games are free. */
+const minsLeft=()=>PLAY?Math.floor((PLAY.gameLeft||0)/60):0;
+const OWNER_TEST=()=>SITE&&!KIDMODE&&canDel&&PLAY&&(PLAY.gameLeft||0)<60;
+let gameTick=null,gameTickAt=0;
 function drawGames(){
-  const t=PLAY?PLAY.tickets||0:null;$('tixChip').hidden=t===null;$('tixN').textContent=t;$('gamesErr').textContent='';
-  $('gamesNote').textContent=t===null?'Pick a game!':t?'Every 5 questions you answer gives you a game ticket. One ticket = one game.':'No tickets yet: answer 5 questions in a round to earn one (a round of 10 gives 2).';
-  $('groom').innerHTML=GAMES.map(g=>`<div class="gcard"><div class="ic" aria-hidden="true">${g.ic}</div><b>${g.n}</b><p>${g.d}</p><button data-game="${g.k}"${t===0?' disabled':''}>${t===null?'Play':'Play · 🎟️ 1'}</button></div>`).join('');
+  const has=!PLAY||(PLAY.gameLeft||0)>=60||OWNER_TEST();$('tixChip').hidden=!PLAY;if(PLAY)$('tixN').textContent=minsLeft();$('gamesErr').textContent='';
+  $('gamesNote').textContent=!PLAY?'Pick a game!':OWNER_TEST()?'Owner test: you can play every game free (no coins). Kids use their game minutes.':
+    (PLAY.gameLeft||0)>=60?`${minsLeft()} game minutes left today (${Math.floor((PLAY.freeLeft||0)/60)} free + ${PLAY.earnedMin||0} earned). Every 5 questions you answer gives 5 more minutes.`:
+    'No game time left today. Answer 5 questions in a round to earn 5 more minutes!';
+  $('groom').innerHTML=GAMES.map(g=>`<div class="gcard"><div class="ic" aria-hidden="true">${g.ic}</div><b>${g.n}</b><p>${g.d}</p><button data-game="${g.k}"${has?'':' disabled'}>Play</button></div>`).join('');
 }
-$('gamesBtn').addEventListener('click',async()=>{if(playing&&!busy){/* finish the round first */}if(SITE&&st.kid&&!PLAY)await loadPlay();if(SITE&&!PLAY){openSetup();return}drawGames();$('games').hidden=false});
+$('gamesBtn').addEventListener('click',async()=>{if(SITE&&st.kid&&!PLAY)await loadPlay();if(SITE&&!PLAY){openSetup();return}drawGames();$('games').hidden=false});
 $('gamesClose').addEventListener('click',()=>{$('games').hidden=true});
 $('setupGames').addEventListener('click',async()=>{if(SITE&&!st.kid){$('bestLbl').textContent='Tap who is playing first.';return}if(SITE&&!PLAY)await loadPlay();drawGames();$('games').hidden=false});
+async function tickGame(final){   // tell the server how long the game has been open; stop the game when time is up
+  if(!PLAY||!funGid)return;const s0=Math.round((Date.now()-gameTickAt)/1000);gameTickAt=Date.now();
+  try{const d=await api('/api/math/gametick',{kid:st.kid,gid:funGid,s:s0});if(d.kid)applyPlay(d.kid);if(d.over&&!final)timeUp()}catch(e){}
+}
+function timeUp(){
+  stopTick();const coinsGid=funGid;clearFun();
+  $('funArea').innerHTML='<div class="pq" style="padding:30px 0">⏰ Time’s up!</div>';$('funStat').textContent='';
+  $('funP').textContent='Your game time for now is used up. Answer 5 questions in a math round to earn 5 more minutes!';
+  if(coinsGid)api('/api/math/gameend',{kid:st.kid,gid:coinsGid,coins:0}).catch(()=>{});funGid=null;
+}
+function stopTick(){if(gameTick){clearInterval(gameTick);gameTick=null}}
 $('groom').addEventListener('click',async e=>{
   const b=e.target.closest('button[data-game]');if(!b||b.disabled)return;b.disabled=true;
-  funGid=null;if(PLAY&&b.dataset.game!=='wheel'){try{const d=await api('/api/math/ticket',{kid:st.kid});funGid=d.gid;applyPlay(d.kid)}catch(x){$('gamesErr').textContent=x.message;b.disabled=false;return}}
-  $('games').hidden=true;const back=()=>{drawGames();$('games').hidden=false};back.games=true;fun(back,b.dataset.game);
+  funGid=null;
+  if(PLAY&&b.dataset.game!=='wheel'){try{const d=await api('/api/math/gamestart',{kid:st.kid});funGid=d.gid;applyPlay(d.kid)}catch(x){$('gamesErr').textContent=x.message;b.disabled=false;return}
+    gameTickAt=Date.now();stopTick();gameTick=setInterval(()=>tickGame(false),15000);}
+  $('games').hidden=true;const back=()=>{stopTick();if(funGid){tickGame(true);if(!['adventure','blocks'].includes(b.dataset.game))api('/api/math/gameend',{kid:st.kid,gid:funGid,coins:0}).catch(()=>{})}drawGames();$('games').hidden=false};back.games=true;fun(back,b.dataset.game);
 });
 // Number catch: tap the numbers that fit the rule (multiples of n), 20 seconds
 function catcher(){
@@ -836,7 +856,7 @@ const itemOf=id=>SHOPLIST.find(x=>x.id===id);
 function applyPlay(k){
   PLAY=k;if(!k){$('strip').hidden=true;$('shopBtn').hidden=true;return}
   $('strip').hidden=false;$('shopBtn').hidden=false;
-  $('coinN').textContent=k.coins;$('tixStrip').textContent=k.tickets||0;$('lvN').textContent=k.level;$('worldN').textContent=k.worldName;
+  $('coinN').textContent=k.coins;$('tixStrip').textContent=Math.floor((k.gameLeft||0)/60);$('lvN').textContent=k.level;$('worldN').textContent=k.worldName;
   $('lvBar').style.width=Math.max(0,Math.min(100,Math.round(100*(k.xp-k.levelAt)/Math.max(1,k.nextLevel-k.levelAt))))+'%';
   const g=k.goal;$('goalChip').hidden=!g;
   if(g){const it=itemOf(g.reward);$('goalTxt').textContent=g.done?`Goal done! You won ${it?it.icon+' '+it.name:'the reward'}.`:`Goal: ${g.progress||0} of ${g.target} right answers → ${it?it.icon+' '+it.name:''}${g.note?' + '+g.note:''}`}
@@ -918,6 +938,8 @@ async function loadReport(){
       <div class="note" id="gMsg"></div></div>
     <div class="pbox"><h3>💌 Send a cheer</h3><p class="note" style="margin:0 0 8px">${esc(k.name)} sees it the next time they play.</p>
       <div class="cheers">${d.cheers.map(c=>`<button data-cheer="${esc(c)}">${esc(c)}</button>`).join('')}</div><div class="note" id="cMsg"></div>
+      <h3 style="margin-top:16px">🎮 Game time</h3><p class="note" style="margin:0 0 8px">Free game minutes every day (no math needed). Every 5 questions answered adds 5 more minutes. Today ${esc(k.name)} has ${Math.floor((k.gameLeft||0)/60)} minutes left.</p>
+      <div class="prow"><select id="fmSel" aria-label="Free game minutes per day">${[0,5,10,15,20,30,45,60,90,120].map(m=>`<option value="${m}"${m===k.freeMin?' selected':''}>${m} free minutes a day</option>`).join('')}</select><button class="btn" id="fmSave" style="font-weight:800;padding:0 14px">Save</button></div><div class="note" id="fmMsg"></div>
       <h3 style="margin-top:16px">🔑 Kid code</h3><p class="note" style="margin:0 0 8px">${esc(k.name)} types this at trivedipos.com/math (“I'm a kid”) to play on their own tablet or computer. No email needed.</p>
       <div id="codeBox"></div><div class="prow"><button class="btn" id="cShow" style="font-weight:800;padding:0 14px">${k.hasCode?'Show code':'Make a code'}</button>${k.hasCode?'<button class="btn" id="cNew" style="font-weight:800;padding:0 14px">Make a new code</button>':''}</div></div>
   </div>`;
@@ -925,6 +947,7 @@ async function loadReport(){
   $('pRep').querySelectorAll('[data-cheer]').forEach(b=>b.onclick=async()=>{try{await api('/api/math/cheer',{kid:id,text:b.dataset.cheer});$('cMsg').textContent='Sent: '+b.dataset.cheer}catch(x){$('cMsg').textContent=x.message}});
   const showCode=async renew=>{try{const c=await api('/api/math/kid/code',{id,renew:!!renew});$('codeBox').innerHTML=`<div class="code">${esc(c.code)}</div>`;k.hasCode=true;$('cShow').textContent='Show code'}catch(x){$('codeBox').innerHTML=`<p class="err">${esc(x.message)}</p>`}};
   $('cShow').onclick=()=>showCode(false);
+  $('fmSave').onclick=async()=>{try{await api('/api/math/freemin',{kid:id,minutes:+$('fmSel').value});$('fmMsg').textContent='Saved.';if(st.kid===id)loadPlay()}catch(x){$('fmMsg').textContent=x.message}};
   if($('cNew'))$('cNew').onclick=e=>{const b=e.currentTarget;if(b.dataset.confirm!=='1'){b.dataset.confirm='1';b.textContent='Tap again: the old code stops working';return}showCode(true);b.dataset.confirm='';b.textContent='Make a new code'};
 }
 

@@ -5,7 +5,7 @@
 //   (cookie mk_s) that can play, shop and save rounds for that one kid, nothing else.
 // - Skills: every topic is a skill, grouped by its Indiana Academic Standards area. Each round sends what happened per question,
 //   so skills are "needs help" / "practicing" / "mastered" (last 10 answers) and the parent sees a report.
-// - Game: game tickets (2 per round) for the Games room, coins and XP per round, levels open new worlds, a shop of pets and hats, goals with a reward (set by the parent), cheers.
+// - Game: game minutes for the Games room (free minutes per day set by the parent + 5 per 5 questions), coins and XP per round, levels open new worlds, a shop of pets and hats, goals with a reward (set by the parent), cheers.
 // Tables: math_scores (one row per round, newest 5000), math_kids (+ data JSON, code), math_skill, math_days, math_ksess.
 
 export function mathInit(sql) {
@@ -36,8 +36,8 @@ export const SHOP = [
   { id: 'owl', name: 'Owl', kind: 'pet', icon: '🦉', cost: 400 }, { id: 'panda', name: 'Panda', kind: 'pet', icon: '🐼', cost: 500 },
   { id: 'unicorn', name: 'Unicorn', kind: 'pet', icon: '🦄', cost: 800 }, { id: 'dragon', name: 'Dragon', kind: 'pet', icon: '🐉', cost: 1200 },
 ];
-// Spin the Wheel slots (8, equal chance): average about 26 coins per spin
-export const WHEEL = [{ label: '10', coins: 10 }, { label: '20', coins: 20 }, { label: '🎟️ +2', tickets: 2 }, { label: '15', coins: 15 }, { label: '50', coins: 50 }, { label: '10', coins: 10 }, { label: '🎟️ +1', tickets: 1 }, { label: '30', coins: 30 }];
+// Spin the Wheel slots (8, equal chance): coins or extra game minutes
+export const WHEEL = [{ label: '10', coins: 10 }, { label: '20', coins: 20 }, { label: '+5 min', mins: 5 }, { label: '15', coins: 15 }, { label: '50', coins: 50 }, { label: '10', coins: 10 }, { label: '+3 min', mins: 3 }, { label: '30', coins: 30 }];
 export const WORLDS = [[1, 'Sunny Hill'], [3, 'Whisper Woods'], [5, 'Sandy Shore'], [7, 'Snow Peak'], [9, 'Star Garden']];
 const levelOf = xp => Math.floor(Math.sqrt(Math.max(0, xp) / 500)) + 1;   // 500 XP for level 2, 2000 for 3, 4500 for 4 … (a strong round is about 1200)
 const worldOf = lv => WORLDS.filter(w => lv >= w[0]).length - 1;
@@ -46,7 +46,19 @@ const GOALS = [10, 20, 30, 40, 50, 60, 80, 100, 120];
 
 const cleanName = s => String(s || '').replace(/[^A-Za-z0-9 .'\-]/g, '').replace(/\s+/g, ' ').trim().slice(0, 16);
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-const kidData = k => { let d = {}; try { d = JSON.parse(k.data || '{}') || {}; } catch (e) { d = {}; } return { coins: 0, xp: 0, items: [], wear: {}, goal: null, cheers: [], tickets: 0, ...d }; };
+const kidData = k => { let d = {}; try { d = JSON.parse(k.data || '{}') || {}; } catch (e) { d = {}; }
+  const o = { coins: 0, xp: 0, items: [], wear: {}, goal: null, cheers: [], mins: 0, freeMin: 15, freeDay: null, ...d };
+  if (o.tickets) { o.mins = Math.min(MAX_MINS, (o.mins || 0) + o.tickets * 5); delete o.tickets; }   // game tickets became game minutes (Dec 6)
+  return o; };
+// Game time (Dec 6): free minutes every day (the parent sets them, default 15) + earned minutes (5 per 5 questions, up to 120).
+const MAX_MINS = 120, SPIN_MIN = 3;
+const freeLeftSec = (d, day) => Math.max(0, (d.freeMin || 0) * 60 - (d.freeDay && d.freeDay.day === day ? d.freeDay.used : 0));
+const gameLeftSec = (d, day) => freeLeftSec(d, day) + Math.round((d.mins || 0) * 60);
+function useGameSec(d, day, sec) {   // free time first, then earned time
+  if (!d.freeDay || d.freeDay.day !== day) d.freeDay = { day, used: 0 };
+  const f = Math.min(sec, freeLeftSec(d, day)); d.freeDay.used += f; sec -= f;
+  if (sec > 0) d.mins = Math.max(0, Math.round(((d.mins || 0) - sec / 60) * 100) / 100);
+}
 const saveData = (L, id, d) => L.sql.exec('UPDATE math_kids SET data=? WHERE id=?', JSON.stringify(d), id);
 const dayOf = (t, tz) => new Date(t - 6 * 36e5).toISOString().slice(0, 10);   // the day in US Central time (good enough for a weekly chart)
 function statusOf(s) {
@@ -65,27 +77,40 @@ function kidView(L, k) {
   const weights = {}; for (const t of Object.keys(SKILLS[k.grade] || {})) weights[t] = WEIGHT[statusOf(stats[k.grade + ':' + t])];
   const nextLv = 500 * lv * lv;
   return { id: k.id, name: k.name, grade: k.grade, coins: d.coins, xp: d.xp, level: lv, levelAt: 500 * (lv - 1) * (lv - 1), nextLevel: nextLv, world: w, worldName: WORLDS[w][1],
-    items: d.items, wear: d.wear, goal: d.goal, cheers: d.cheers.filter(c => !c.seen), tickets: d.tickets || 0, weights };
+    items: d.items, wear: d.wear, goal: d.goal, cheers: d.cheers.filter(c => !c.seen), gameLeft: gameLeftSec(d, dayOf(Date.now())), freeLeft: freeLeftSec(d, dayOf(Date.now())), freeMin: d.freeMin, earnedMin: Math.floor(d.mins || 0), weights };
 }
 async function kidOps(L, req, p, H, k, who) {
   const j = H.json;
   if (p === '/api/math/play' && req.method === 'GET') return j(200, { kid: kidView(L, k), shop: SHOP, worlds: WORLDS, wheel: WHEEL });
   if (p === '/api/math/seen' && req.method === 'POST') { const d = kidData(k); d.cheers.forEach(c => { c.seen = true; }); d.cheers = d.cheers.slice(-20); saveData(L, k.id, d); return j(200, { ok: true }); }
-  if (p === '/api/math/ticket' && req.method === 'POST') {   // Games room: one game ticket per 5 questions answered (a round of 10 gives 2)
-    const d = kidData(k); if ((d.tickets || 0) < 1) return j(400, { error: 'Answer 5 more questions to earn a game ticket!' });
-    d.tickets -= 1; d.game = { gid: H.rnd(8).toString('hex'), at: H.now() }; saveData(L, k.id, d);
+  // games: start (needs game time left), tick (every ~15 s while a game is open), end (coins, at most 25 once per game)
+  if (p === '/api/math/gamestart' && req.method === 'POST') {
+    const d = kidData(k), day = dayOf(H.now());
+    if (who === 'owner' && gameLeftSec(d, day) < 1) return j(200, { ok: true, gid: 'test', test: true, kid: kidView(L, k) });   // owner test: free, no coins
+    if (gameLeftSec(d, day) < 1) return j(400, { error: 'No game time left today. Answer 5 questions to earn 5 more minutes!' });
+    d.game = { gid: H.rnd(8).toString('hex'), at: H.now(), tick: H.now() }; saveData(L, k.id, d);
     return j(200, { ok: true, gid: d.game.gid, kid: kidView(L, { ...k, data: JSON.stringify(d) }) });
   }
-  if (p === '/api/math/gameend' && req.method === 'POST') {   // coins collected in a ticket game: at most 25, once per ticket, within 15 minutes
+  if (p === '/api/math/gametick' && req.method === 'POST') {
+    const b = await H.jbody(500), d = kidData(k), g = d.game, t = H.now(), day = dayOf(t);
+    if (b.gid === 'test' && who === 'owner') return j(200, { ok: true, left: 3600, test: true });
+    if (!g || g.gid !== String(b.gid || '')) return j(200, { ok: true, left: gameLeftSec(d, day), over: gameLeftSec(d, day) < 1 });
+    const sec = Math.max(0, Math.min(30, Math.round(Number(b.s) || 0), Math.round((t - (g.tick || g.at)) / 1000) + 2)); g.tick = t;
+    useGameSec(d, day, sec); saveData(L, k.id, d); const left = gameLeftSec(d, day);
+    return j(200, { ok: true, left, over: left < 1, kid: kidView(L, { ...k, data: JSON.stringify(d) }) });
+  }
+  if (p === '/api/math/gameend' && req.method === 'POST') {   // coins collected in a game: at most 25, once per game
     const b = await H.jbody(500), d = kidData(k), g = d.game;
-    if (!g || g.gid !== String(b.gid || '') || H.now() - g.at > 15 * 60e3) return j(200, { ok: true, coins: 0, kid: kidView(L, k) });
+    if (!g || g.gid !== String(b.gid || '') || H.now() - g.at > 60 * 60e3) return j(200, { ok: true, coins: 0, kid: kidView(L, k) });
     const c = Math.max(0, Math.min(25, Math.round(Number(b.coins) || 0))); d.coins += c; delete d.game; saveData(L, k.id, d);
     return j(200, { ok: true, coins: c, kid: kidView(L, { ...k, data: JSON.stringify(d) }) });
   }
-  if (p === '/api/math/spin' && req.method === 'POST') {   // Spin the Wheel: costs a ticket; the server picks the prize
-    const d = kidData(k); if ((d.tickets || 0) < 1) return j(400, { error: 'Answer 5 more questions to earn a ticket for the wheel!' });
-    const n = H.rnd(1)[0] % WHEEL.length, w = WHEEL[n]; d.tickets -= 1;
-    if (w.coins) d.coins += w.coins; if (w.tickets) d.tickets = Math.min(20, d.tickets + w.tickets); saveData(L, k.id, d);
+  if (p === '/api/math/spin' && req.method === 'POST') {   // Spin the Wheel: costs 3 game minutes; the server picks the prize
+    const d = kidData(k), day = dayOf(H.now());
+    if (gameLeftSec(d, day) < SPIN_MIN * 60 && who === 'owner') { const n = H.rnd(1)[0] % WHEEL.length; return j(200, { ok: true, test: true, slot: n, prize: WHEEL[n], kid: kidView(L, k) }); }   // owner test: shows a prize, gives nothing
+    if (gameLeftSec(d, day) < SPIN_MIN * 60) return j(400, { error: 'A spin needs 3 game minutes. Answer 5 questions to earn 5 more!' });
+    const n = H.rnd(1)[0] % WHEEL.length, w = WHEEL[n]; useGameSec(d, day, SPIN_MIN * 60);
+    if (w.coins) d.coins += w.coins; if (w.mins) d.mins = Math.min(MAX_MINS, (d.mins || 0) + w.mins); saveData(L, k.id, d);
     return j(200, { ok: true, slot: n, prize: w, kid: kidView(L, { ...k, data: JSON.stringify(d) }) });
   }
   if (p === '/api/math/buy' && req.method === 'POST') {
@@ -118,11 +143,11 @@ async function kidOps(L, req, p, H, k, who) {
     const day = dayOf(t), dd = L.one('SELECT n, ok FROM math_days WHERE kid=? AND day=?', k.id, day) || { n: 0, ok: 0 };
     L.sql.exec('INSERT OR REPLACE INTO math_days(kid,day,n,ok) VALUES(?,?,?,?)', k.id, day, dd.n + 10, dd.ok + correct);
     const d = kidData(k), lvBefore = levelOf(d.xp), coins = Math.round(points / 10);
-    d.coins += coins; d.xp += points; d.tickets = Math.min(20, (d.tickets || 0) + 2); let reward = null;
+    d.coins += coins; d.xp += points; d.mins = Math.min(MAX_MINS, (d.mins || 0) + Math.floor(items.length / 5) * 5); let reward = null;
     if (d.goal && !d.goal.done) { d.goal.progress = (d.goal.progress || 0) + correct; if (d.goal.progress >= d.goal.target) { d.goal.done = true; d.goal.doneAt = t; reward = SHOP.find(x => x.id === d.goal.reward) || null; if (reward && !d.items.includes(reward.id)) d.items.push(reward.id); } }
     saveData(L, k.id, d);
     const lvAfter = levelOf(d.xp);
-    return j(200, { ok: true, coins, levelUp: lvAfter > lvBefore ? lvAfter : 0, newWorld: worldOf(lvAfter) > worldOf(lvBefore) ? WORLDS[worldOf(lvAfter)][1] : '', reward, goal: d.goal, kid: kidView(L, { ...k, data: JSON.stringify(d) }) });
+    return j(200, { ok: true, coins, minsEarned: Math.floor(items.length / 5) * 5, levelUp: lvAfter > lvBefore ? lvAfter : 0, newWorld: worldOf(lvAfter) > worldOf(lvBefore) ? WORLDS[worldOf(lvAfter)][1] : '', reward, goal: d.goal, kid: kidView(L, { ...k, data: JSON.stringify(d) }) });
   }
   return null;
 }
@@ -156,7 +181,7 @@ export async function mathPublic(L, req, p, H, ip) {
   const owner = L.findUser(k.user); if (!owner || owner.disabled || !H.appOn(owner, 'math')) return j(403, { error: 'Kids Math is turned off for this family. Ask your grown-up.' });
   if (p === '/api/math/scores' && req.method === 'GET') return j(200, { kidMode: true, admin: false, kids: [{ id: k.id, name: k.name, grade: k.grade }], scores: boardRows(L, '') });
   const url = new URL(req.url), q = Number(url.searchParams.get('kid'));
-  if (p === '/api/math/play' || p === '/api/math/seen' || p === '/api/math/buy' || p === '/api/math/wear' || p === '/api/math/score' || p === '/api/math/ticket' || p === '/api/math/gameend' || p === '/api/math/spin') {
+  if (p === '/api/math/play' || p === '/api/math/seen' || p === '/api/math/buy' || p === '/api/math/wear' || p === '/api/math/score' || p === '/api/math/gamestart' || p === '/api/math/gametick' || p === '/api/math/gameend' || p === '/api/math/spin') {
     if (req.method === 'POST') { /* the kid is the session's kid whatever the body says */ }
     else if (q && q !== k.id) return j(403, { error: 'Not your game.' });
     const r = await kidOps(L, req, p, H, k, 'kid'); if (r) return r;
@@ -208,6 +233,11 @@ export async function mathUser(L, req, p, me, H) {
     const d = kidData(k); d.goal = { target, reward: reward.id, note: H.clip(b.note, 80), progress: 0, done: false, at: H.now() }; saveData(L, k.id, d);
     return j(200, { ok: true, goal: d.goal });
   }
+  if (p === '/api/math/freemin' && req.method === 'POST') {   // free game minutes per day for one kid (0-120)
+    const b = await H.jbody(500), k = mine(b.kid); if (!k) return j(404, { error: 'No such kid on this account.' });
+    const m = Math.round(Number(b.minutes)); if (!(m >= 0 && m <= 120)) return j(400, { error: 'Pick 0 to 120 minutes.' });
+    const d = kidData(k); d.freeMin = m; saveData(L, k.id, d); return j(200, { ok: true, kid: kidView(L, { ...k, data: JSON.stringify(d) }) });
+  }
   if (p === '/api/math/cheer' && req.method === 'POST') {
     const b = await H.jbody(1000), k = mine(b.kid); if (!k) return j(404, { error: 'No such kid on this account.' });
     if (!CHEERS.includes(b.text)) return j(400, { error: 'Pick a cheer.' });
@@ -228,10 +258,10 @@ export async function mathUser(L, req, p, me, H) {
       mastered: skills.filter(s => s.status === 'mastered').length, total: skills.length, rounds, goal: d.goal, cheers: CHEERS, goals: GOALS, shop: SHOP });
   }
   const k = (() => { if (req.method === 'GET') return mine(new URL(req.url).searchParams.get('kid')); return null; })();
-  if (req.method === 'POST' && /^\/api\/math\/(seen|buy|wear|score|ticket|gameend|spin)$/.test(p)) {   // the parent playing for one of their kids
+  if (req.method === 'POST' && /^\/api\/math\/(seen|buy|wear|score|gamestart|gametick|gameend|spin)$/.test(p)) {   // the parent playing for one of their kids
     const raw = await req.clone().json().catch(() => ({})), kk = mine(raw.kid);
     if (!kk) return j(400, { error: 'Pick who is playing first.' });
-    const r = await kidOps(L, req, p, H, kk, 'parent'); if (r) return r;
+    const r = await kidOps(L, req, p, H, kk, me.admin ? 'owner' : 'parent'); if (r) return r;
   }
   if (req.method === 'GET' && p === '/api/math/play') { if (!k) return j(404, { error: 'No such kid on this account.' }); return kidOps(L, req, p, H, k, 'parent'); }
 
