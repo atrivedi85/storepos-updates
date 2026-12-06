@@ -9,7 +9,7 @@ names or logos, which are their trademarks). Its licence files are published wit
 
 | What | Where |
 |---|---|
-| Which CADCraft version is built | `cadcraft.rev` (a full commit id). To update: put a newer commit id there and push. |
+| Which CADCraft version is built | `cadcraft.rev` (a full commit id; now release v0.21.0). To update: put the commit id of a newer **release tag** there and push (the tip of their main branch did not compile for the web on Dec 5). |
 | The page around the program | `web/index.html` |
 | The sign-in check + file server | `worker/index.js` (Cloudflare Worker `draftstudio`, routes `trivedipos.com/draft*`) |
 | Build + publish | `.github/workflows/draftstudio.yml` (runs on a push that changes `draftstudio/**`; about 15-25 minutes) |
