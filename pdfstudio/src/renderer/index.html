@@ -25,6 +25,7 @@
         <button class="tb" data-action="print" title="Print (Ctrl+P)" aria-keyshortcuts="Control+P"><i data-icon="print"></i><span>Print</span></button>
         <button class="tb mobonly share-btn" data-action="share" title="Share this PDF (with your edits)" aria-label="Share"><i data-icon="share"></i><span>Share</span></button>
         <button class="tb" data-action="cloud" title="My files in the cloud"><i data-icon="cloud"></i><span>Cloud</span></button>
+        <button class="tb" data-action="password" title="Put a password on this PDF, change it or take it off"><i data-icon="lock"></i><span>Password</span></button>
       </div>
       <div class="group" data-label="History">
         <button class="tb icon-only" data-action="undo" aria-label="Undo" aria-keyshortcuts="Control+Z" title="Undo (Ctrl+Z)"><i data-icon="undo"></i></button>
@@ -110,7 +111,7 @@
     </section>
   </div>
   <footer id="status">
-    <span id="stDoc"></span><span id="stLic"></span><span id="stCloud"></span><span id="stVer"></span><button class="tb small" id="stUpdate" title="Check for updates" style="flex-direction:row;gap:4px;min-width:0;padding:2px 8px"><span id="stUpdateText" style="color:inherit">Check for updates</span></button><span class="spacer"></span>
+    <span id="stDoc"></span><span id="stLic"></span><span id="stCloud"></span><span id="stProt"></span><span id="stVer"></span><button class="tb small" id="stUpdate" title="Check for updates" style="flex-direction:row;gap:4px;min-width:0;padding:2px 8px"><span id="stUpdateText" style="color:inherit">Check for updates</span></button><span class="spacer"></span>
     <button class="tb icon-only small" data-action="prevPage"><i data-icon="up"></i></button>
     <input id="pageInput" type="number" min="1" value="1" /> <span id="pageTotal">/ 0</span>
     <button class="tb icon-only small" data-action="nextPage"><i data-icon="down"></i></button>

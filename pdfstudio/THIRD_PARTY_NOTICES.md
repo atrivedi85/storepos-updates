@@ -19,3 +19,9 @@ Permission is hereby granted, free of charge, to any person obtaining a copy of 
 publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so,
 subject to the following conditions: The above copyright notice and this permission notice shall be included in all copies or
 substantial portions of the Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
+
+## qpdf (password-protected PDFs)
+
+Opening, unlocking and password-protecting PDFs uses qpdf compiled to WebAssembly (`@neslinesli93/qpdf-wasm`, ISC License). It runs on the device and is only loaded when a password is involved. The files are in the app's `qpdf/` folder.
+
+- [qpdf](https://github.com/qpdf/qpdf), Copyright (c) Jay Berkenbilt, Apache License 2.0.

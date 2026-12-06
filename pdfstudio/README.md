@@ -41,6 +41,13 @@ Code: `worker/esign.js` (API), `esign-core.js` (rules), `esign-db.js` (tables, a
 Tests: `node scripts/t-esign-core.mjs`, `node scripts/t-esign-worker.mjs`, `node scripts/t-esign-ui.js` (needs Chrome + playwright).
 Idea source: the open-source SignuDoc project (MIT), see `THIRD_PARTY_NOTICES.md`.
 
+## Password-protected PDFs
+
+A PDF that needs a password asks for it when opened (from disk, cloud, drag and drop, Merge or the phone). A file that only has limits (no printing, copying) opens by itself. The tab then works on an unlocked copy, so every tool works. On the first save of such a tab PdfStudio asks "Keep the password on this file?" once. **Password** (File group; on the phone also under Tools) sets, changes or removes a password and the "do not allow printing / copying / changing" limits; it is applied when the file is saved and the status bar shows "Password on save". New passwords use AES 256-bit.
+
+Code: `src/renderer/protect.ts` (screens and rules), `src/renderer/qpdf-glue.ts` (runs qpdf; built on its own into `qpdf/qpdf-glue.js` with `qpdf/qpdf.wasm` by `build.mjs`, loaded only when needed). Passwords live in memory of the tab only; they are never stored, logged or sent. Extract/Split copies are not password-protected.
+Test: `node build.mjs` then `node scripts/t-passwords.js` (Chrome + playwright).
+
 ## Never put in this repo
 
 - `keys/private.pem` (signs licence keys) and `keys/issued.log` — they stay on the PC and in the NAS private folder.

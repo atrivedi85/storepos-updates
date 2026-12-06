@@ -13,6 +13,7 @@
                     "prepare-upload":  "node scripts/prepare-upload.mjs"
                 },
     "dependencies":  {
+                         "@neslinesli93/qpdf-wasm":  "^0.3.1",
                          "electron-updater":  "^6.8.11",
                          "pdf-lib":  "^1.17.1",
                          "pdfjs-dist":  "^6.5.438"

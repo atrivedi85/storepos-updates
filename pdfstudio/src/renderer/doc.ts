@@ -3,6 +3,7 @@ import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
 import type { Asset, Box, FormFieldInfo, FormValue, ObjectsByPage, PageInfo, Snapshot } from './types';
 import { uid, toast } from './util';
 import { openWithRepair, REPAIR_NOTICE } from './pdfrepair';
+import { newProt, unlockOpen, type ProtState } from './protect';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = new URL('./pdf.worker.min.mjs', location.href).href;
 const base = (d: string) => new URL(`./${d}/`, location.href).href;
@@ -47,12 +48,16 @@ export class DocTab {
   private badPages = new Set<number>();
   /** true when this document was damaged and PdfStudio opened a repaired copy */
   repairedNote = false;
+  /** password / limits state (the tab always works on an unlocked copy; see protect.ts) */
+  prot: ProtState = newProt();
 
   static async create(bytes: Uint8Array, path: string | null, name?: string) {
     const t = new DocTab();
     t.path = path;
     t.name = name || (path ? path.split(/[\\/]/).pop()! : 'Untitled.pdf');
-    await t.load(bytes);
+    const un = await unlockOpen(bytes, t.name);   // protected file: asks for the password, then we work on an unlocked copy
+    t.prot = un.prot;
+    await t.load(un.bytes);
     return t;
   }
 

@@ -57,6 +57,17 @@ for (const target of [`${out}/renderer`, web]) {
   fs.copyFileSync('node_modules/tesseract.js-core/LICENSE', path.join(ocr, 'core.LICENSE.txt'));
   fs.copyFileSync('node_modules/@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz', path.join(ocr, 'eng.traineddata.gz'));
 }
+// password support (qpdf compiled to WebAssembly): loaded only when a protected PDF is opened or a password is set
+for (const target of [`${out}/renderer`, web]) {
+  fs.mkdirSync(path.join(target, 'qpdf'), { recursive: true });
+  await esbuild.build({
+    entryPoints: ['src/renderer/qpdf-glue.ts'], outfile: path.join(target, 'qpdf/qpdf-glue.js'),
+    bundle: true, platform: 'browser', target: 'chrome110', format: 'esm', sourcemap: false, minify: true,
+    external: ['fs', 'path', 'crypto'],
+  });
+  fs.copyFileSync('node_modules/@neslinesli93/qpdf-wasm/dist/qpdf.wasm', path.join(target, 'qpdf/qpdf.wasm'));
+  fs.writeFileSync(path.join(target, 'qpdf/LICENSE.txt'), 'qpdf is Copyright (c) Jay Berkenbilt, Apache License 2.0 (https://github.com/qpdf/qpdf).\nThe WebAssembly build is from @neslinesli93/qpdf-wasm (ISC License).\n');
+}
 // public signing page (people sent a document to sign; no account): served by the Worker at /pdfstudio/s/<token>
 fs.mkdirSync(`${web}/signer`, { recursive: true });
 await esbuild.build({
