@@ -256,5 +256,121 @@
     return () => { cancelAnimationFrame(raf); ro.disconnect(); cv.stop(); };
   }
 
-  window.NHGames = { adventure, blocks, wheel };
+
+  /* ================= LED Pinball ================= */
+  // Table in its own units (400 × 700), drawn scaled. Walls are segments; the ball is a circle; flippers are moving segments.
+  function pinball(host, o) {
+    const TW = 400, TH = 700, BR = 9, cv = canvasIn(host, 0.62), ctx = cv.ctx, keys = {};
+    const offKeys = keyboard({ ArrowLeft: 'L', z: 'L', Z: 'L', ArrowRight: 'R', m: 'R', M: 'R', '/': 'R', ' ': 'P', ArrowDown: 'P', Enter: 'P' }, keys);
+    controls(host, [{ k: 'L', icon: '◀ Flip', label: 'Left flipper', cls: 'flip' }, { k: 'P', icon: '🚀', label: 'Launch the ball', cls: 'jump' }, { k: 'R', icon: 'Flip ▶', label: 'Right flipper', cls: 'flip' }], keys);
+    const seg = (x1, y1, x2, y2, kick = 0, tag = '') => ({ x1, y1, x2, y2, kick, tag });
+    const walls = [
+      seg(20, 700, 20, 120), seg(20, 120, 50, 60), seg(50, 60, 110, 28), seg(110, 28, 200, 16), seg(200, 16, 290, 28), seg(290, 28, 350, 52), seg(350, 52, 384, 110), seg(384, 110, 384, 700),
+      seg(350, 700, 350, 180),                 // the launch lane wall
+      seg(20, 520, 112, 598), seg(350, 520, 258, 598),   // in-lane guides to the flippers
+      seg(72, 420, 104, 500, 520, 'sl'), seg(104, 500, 72, 500), seg(72, 500, 72, 420),       // left slingshot
+      seg(298, 420, 266, 500, 520, 'sr'), seg(266, 500, 298, 500), seg(298, 500, 298, 420), // right slingshot
+    ];
+    const bumpers = [{ x: 135, y: 235, r: 28, c: '#ff5a36', lit: 0 }, { x: 240, y: 235, r: 28, c: '#4fc3f7', lit: 0 }, { x: 188, y: 320, r: 28, c: '#ffd23f', lit: 0 }];
+    const lanes = [{ x: 92, y: 128, on: false, t: 0 }, { x: 152, y: 104, on: false, t: 0 }, { x: 222, y: 104, on: false, t: 0 }, { x: 282, y: 128, on: false, t: 0 }];   // M A T H
+    const FL = [{ px: 112, py: 604, len: 66, rest: 0.52, up: -0.48, dir: 1, a: 0.52, w: 0, key: 'L' }, { px: 258, py: 604, len: 66, rest: Math.PI - 0.52, up: Math.PI + 0.48, dir: -1, a: Math.PI - 0.52, w: 0, key: 'R' }];
+    let ball = null, balls = 3, score = 0, bonus = 0, power = 0, done = false, raf = 0, last = performance.now(), quiz = null, msg = 'Press 🚀 to launch!', msgT = 4, tclock = 0, flash = 0, stuck = 0;
+    const newBall = () => { ball = { x: 367, y: 660, vx: 0, vy: 0, inLane: true }; power = 0; };
+    newBall();
+    const say = (m, t = 1.8) => { msg = m; msgT = t; };
+    function collideSeg(b, x1, y1, x2, y2, rad, svx = 0, svy = 0, e = 0.55) {
+      const dx = x2 - x1, dy = y2 - y1, L2 = dx * dx + dy * dy; let t = ((b.x - x1) * dx + (b.y - y1) * dy) / L2; t = Math.max(0, Math.min(1, t));
+      const cx = x1 + t * dx, cy = y1 + t * dy; let nx = b.x - cx, ny = b.y - cy; const d = Math.hypot(nx, ny), min = BR + rad;
+      if (d >= min || d === 0) return false; nx /= d; ny /= d; b.x = cx + nx * min; b.y = cy + ny * min;
+      const rvx = b.vx - svx, rvy = b.vy - svy, vn = rvx * nx + rvy * ny; if (vn < 0) { b.vx = svx + rvx - (1 + e) * vn * nx; b.vy = svy + rvy - (1 + e) * vn * ny; }
+      return { nx, ny, t };
+    }
+    function askQuiz() {
+      const q = o.question(), ch = choicesFor(q.a), box = document.createElement('div'); box.className = 'nhquiz';
+      box.innerHTML = `<div><b>⭐ Bonus question! ⭐</b><div class="qq">${q.t} = ?</div><div class="qc">${ch.map(v => `<button type="button" data-v="${v}">${v}</button>`).join('')}</div></div>`;
+      cv.wrap.appendChild(box); quiz = box;
+      box.addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (!b) return; const good = +b.dataset.v === q.a; if (good) { score += 1000; bonus++; o.sound.yay(); flash = 1.2; } else o.sound.oops();
+        box.querySelector('.qq').textContent = good ? 'Right! +1000 ✨' : q.t + ' = ' + q.a; setTimeout(() => { box.remove(); quiz = null; last = performance.now(); }, good ? 700 : 1400); });
+    }
+    function drain() {
+      balls--; o.sound.oops(); if (balls <= 0) { done = true; say('Game over!', 99); setTimeout(() => o.onEnd({ score, coins: Math.min(25, Math.floor(score / 400)), bonus }), 1500); ball = null; return; }
+      say('Ball lost! ' + balls + ' left', 2); newBall();
+    }
+    function step(dt) {
+      tclock += dt; if (msgT > 0) msgT -= dt; if (flash > 0) flash -= dt;
+      bumpers.forEach(b => { if (b.lit > 0) b.lit -= dt; }); lanes.forEach(l => { if (l.t > 0) l.t -= dt; });
+      for (const f of FL) { const target = keys[f.key] ? f.up : f.rest, prev = f.a, sp = 22 * dt; f.a = Math.abs(target - f.a) < sp ? target : f.a + Math.sign(target - f.a) * sp; f.w = (f.a - prev) / dt; if (keys['tap_' + f.key]) { keys['tap_' + f.key] = false; o.sound.beep(180, 0.03); } }
+      if (done || quiz || !ball) return;
+      if (ball.inLane) {   // plunger: hold to pull back, let go to launch
+        if (keys.P) { power = Math.min(1, power + dt * 1.2); ball.y = 660 + power * 22; }
+        else if (power > 0) { ball.vy = -(820 + 520 * power); ball.inLane = false; power = 0; o.sound.beep(300, 0.12); }
+        else if (keys.tap_P) { keys.tap_P = false; }
+        return;
+      }
+      const N = 8, h = dt / N;
+      for (let i = 0; i < N; i++) {
+        ball.vy += 820 * h; const sp = Math.hypot(ball.vx, ball.vy); if (sp > 1500) { ball.vx *= 1500 / sp; ball.vy *= 1500 / sp; }
+        ball.x += ball.vx * h; ball.y += ball.vy * h;
+        for (const w of walls) { const c = collideSeg(ball, w.x1, w.y1, w.x2, w.y2, 3, 0, 0, w.kick ? 0.2 : 0.55); if (c && w.kick && i === 0) { ball.vx += c.nx * w.kick; ball.vy += c.ny * w.kick; score += 50; o.sound.beep(420, 0.04); flash = 0.15; } }
+        for (const b of bumpers) { const dx = ball.x - b.x, dy = ball.y - b.y, d = Math.hypot(dx, dy); if (d < b.r + BR) { const nx = dx / d, ny = dy / d; ball.x = b.x + nx * (b.r + BR); ball.y = b.y + ny * (b.r + BR); const vn = ball.vx * nx + ball.vy * ny; ball.vx -= 2 * vn * nx; ball.vy -= 2 * vn * ny; ball.vx += nx * 260; ball.vy += ny * 260; if (b.lit < 0.15) { score += 100; o.sound.beep(600 + Math.random() * 300, 0.05); } b.lit = 0.35; } }
+        for (const f of FL) {
+          const tx = f.px + Math.cos(f.a) * f.len, ty = f.py + Math.sin(f.a) * f.len;
+          const dx = tx - f.px, dy = ty - f.py, L2 = dx * dx + dy * dy; let t = ((ball.x - f.px) * dx + (ball.y - f.py) * dy) / L2; t = Math.max(0, Math.min(1, t));
+          const rx = t * dx, ry = t * dy;   // contact point relative to the pivot: surface speed = w × r
+          collideSeg(ball, f.px, f.py, tx, ty, 7 - 3 * t, -f.w * ry, f.w * rx, 0.35);
+        }
+        // the ball leaving the launch lane at the top goes into play
+        if (ball.y > 712) { drain(); return; }
+      }
+      // stuck ball (barely moving for 2 seconds, not on a flipper): give it a little nudge
+      if (Math.hypot(ball.vx, ball.vy) < 40 && ball.y < 590) { stuck += dt; if (stuck > 2) { stuck = 0; ball.vy = -260; ball.vx = ball.x < 185 ? 140 : -140; say('Nudge!', 0.8); } } else stuck = 0;
+      for (const l of lanes) if (!l.on && Math.hypot(ball.x - l.x, ball.y - l.y) < 20) { l.on = true; l.t = 0.6; score += 250; o.sound.beep(988, 0.08); if (lanes.every(x => x.on)) { lanes.forEach(x => { x.on = false; }); say('⭐ All lights on! Bonus! ⭐', 2); askQuiz(); } }
+      if (ball.x > 350 && ball.y > 180 && ball.vy > 0 && ball.y > 640) { ball.inLane = true; ball.x = 367; ball.y = 660; ball.vx = 0; ball.vy = 0; }   // rolled back into the lane: launch again
+    }
+    // ---- drawing (bright and friendly, lots of lights) ----
+    const LEDC = ['#ff5a36', '#ffd23f', '#2f9e4a', '#4fc3f7', '#b65cff', '#ff8fc7'];
+    function led(x, y, rad, color, on) { ctx.beginPath(); ctx.arc(x, y, rad, 0, 7); ctx.fillStyle = on ? color : '#3a2c5a'; if (on) { ctx.shadowColor = color; ctx.shadowBlur = 12; } ctx.fill(); ctx.shadowBlur = 0; }
+    function draw() {
+      const W = cv.W, H = cv.H, k = Math.min(W / TW, H / TH), ox = (W - TW * k) / 2, oy = (H - TH * k) / 2;
+      ctx.setTransform(cv.S, 0, 0, cv.S, 0, 0); ctx.clearRect(0, 0, W, H); ctx.translate(ox, oy); ctx.scale(k, k);
+      const g = ctx.createLinearGradient(0, 0, 0, TH); g.addColorStop(0, '#2b1d5c'); g.addColorStop(1, '#14102e'); ctx.fillStyle = g; rr(ctx, 6, 4, TW - 12, TH - 6, 28); ctx.fill();
+      if (flash > 0) { ctx.fillStyle = `rgba(255,255,255,${Math.min(0.25, flash)})`; rr(ctx, 6, 4, TW - 12, TH - 6, 28); ctx.fill(); }
+      // chasing LED strips along both sides
+      const ph = Math.floor(tclock * 10);
+      for (let i = 0; i < 24; i++) { const y = 140 + i * 22; led(10, y, 3.5, LEDC[i % 6], (i + ph) % 4 === 0); led(TW - 10, y, 3.5, LEDC[(i + 3) % 6], (i + ph) % 4 === 2); }
+      for (let i = 0; i < 14; i++) { const a = Math.PI + (i + 0.5) * Math.PI / 14, x = 200 + Math.cos(a) * 172, y = 120 + Math.sin(a) * 98; led(x, y, 3.5, LEDC[i % 6], (i + ph) % 3 === 0); }
+      // stars
+      ctx.fillStyle = '#fff8c4'; for (let i = 0; i < 18; i++) { const x = (i * 71) % 320 + 40, y = (i * 113) % 380 + 150; if ((i + ph) % 7) ctx.fillRect(x, y, 2, 2); }
+      // walls
+      ctx.lineCap = 'round'; ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 6;
+      for (const w of walls) { ctx.strokeStyle = w.tag ? '#ff8fc7' : '#ffd23f'; ctx.beginPath(); ctx.moveTo(w.x1, w.y1); ctx.lineTo(w.x2, w.y2); ctx.stroke(); }
+      // slingshot faces glow
+      [[72, 420, 104, 500], [298, 420, 266, 500]].forEach(([a, b, c, d]) => { ctx.strokeStyle = flash > 0 ? '#fff' : '#ff5a36'; ctx.lineWidth = 9; ctx.beginPath(); ctx.moveTo(a, b); ctx.lineTo(c, d); ctx.stroke(); });
+      // rollover lights at the top
+      lanes.forEach((l, i) => { led(l.x, l.y, 13, LEDC[[0, 1, 3, 4][i]], l.on || l.t > 0 || (Math.floor(tclock * 3) % 2 && !l.on && lanes.some(x => x.on))); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(l.x, l.y, 13, 0, 7); ctx.stroke(); ctx.fillStyle = '#fff'; ctx.font = '800 11px Nunito,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('MATH'[i], l.x, l.y + 25); });
+      // smiley bumpers with LED rings
+      bumpers.forEach(b => {
+        for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6 + tclock * (b.lit > 0 ? 6 : 1); led(b.x + Math.cos(a) * (b.r + 9), b.y + Math.sin(a) * (b.r + 9), 3.2, b.c, b.lit > 0 || (i + ph) % 3 === 0); }
+        ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, 7); ctx.fillStyle = b.lit > 0 ? '#fff' : b.c; ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = '#2a1d0e'; ctx.stroke();
+        ctx.fillStyle = '#2a1d0e'; ctx.beginPath(); ctx.arc(b.x - 9, b.y - 6, 3.5, 0, 7); ctx.arc(b.x + 9, b.y - 6, 3.5, 0, 7); ctx.fill();
+        ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(b.x, b.y + 2, b.lit > 0 ? 12 : 10, 0.2, Math.PI - 0.2); ctx.stroke();
+      });
+      // flippers
+      FL.forEach(f => { const tx = f.px + Math.cos(f.a) * f.len, ty = f.py + Math.sin(f.a) * f.len; ctx.strokeStyle = '#2a1d0e'; ctx.lineWidth = 18; ctx.beginPath(); ctx.moveTo(f.px, f.py); ctx.lineTo(tx, ty); ctx.stroke(); ctx.strokeStyle = keys[f.key] ? '#ffd23f' : '#4fc3f7'; ctx.lineWidth = 12; ctx.stroke(); led(f.px, f.py, 4, '#fff', true); });
+      // plunger
+      ctx.fillStyle = '#ff5a36'; rr(ctx, 358, 672 + power * 22, 18, 26, 4); ctx.fill(); led(367, 692 - 40 * power, 3, '#ffd23f', power > 0);
+      // ball
+      if (ball) { const bg = ctx.createRadialGradient(ball.x - 3, ball.y - 3, 1, ball.x, ball.y, BR); bg.addColorStop(0, '#ffffff'); bg.addColorStop(1, '#9aa7b8'); ctx.fillStyle = bg; ctx.beginPath(); ctx.arc(ball.x, ball.y, BR, 0, 7); ctx.fill(); ctx.strokeStyle = '#2a1d0e'; ctx.lineWidth = 1.5; ctx.stroke(); }
+      // LED scoreboard
+      ctx.fillStyle = '#0b0820'; rr(ctx, 120, 40, 160, 40, 10); ctx.fill(); ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 2; ctx.stroke();
+      ctx.fillStyle = '#ffdf5e'; ctx.shadowColor = '#ffd23f'; ctx.shadowBlur = 10; ctx.font = '800 24px "Baloo 2",Nunito,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(score).padStart(6, '0'), 200, 61); ctx.shadowBlur = 0;
+      ctx.font = '800 13px Nunito,sans-serif'; ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.fillText('Balls ' + '●'.repeat(Math.max(0, balls)), 30, 690); ctx.textAlign = 'right'; ctx.fillText('🪙 ' + Math.min(25, Math.floor(score / 400)), 340, 690);
+      if (msgT > 0 && msg) { ctx.font = '800 17px "Baloo 2",Nunito,sans-serif'; const tw = ctx.measureText(msg).width + 26; ctx.fillStyle = 'rgba(255,250,240,.95)'; rr(ctx, 185 - tw / 2, 400, tw, 34, 12); ctx.fill(); ctx.fillStyle = '#2a1d0e'; ctx.textAlign = 'center'; ctx.fillText(msg, 185, 418); }
+    }
+    function loop(t) { const dt = Math.min(0.033, (t - last) / 1000); last = t; step(dt); draw(); if (o.debug) o.debug({ ball, score, balls, lanes: lanes.map(l => l.on) }); raf = requestAnimationFrame(loop); }
+    raf = requestAnimationFrame(loop);
+    return () => { cancelAnimationFrame(raf); offKeys(); cv.stop(); done = true; if (quiz) quiz.remove(); };
+  }
+
+  window.NHGames = { adventure, blocks, wheel, pinball };
 })();

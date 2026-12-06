@@ -102,6 +102,11 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 
 ## Log (newest first)
 
+### 2026-12-06 — Claude (cloud) — Kids Math: LED Pinball game
+- New game in the Kids Math Games room: 🎰 LED Pinball (`cloud/site/math/games.js` `pinball()`, hooked in `cloud/site/math/index.html`, games.js?v=6). Chasing LED strips, smiley bumpers with LED rings, M-A-T-H rollover lights (all lit = bonus question, +1000), 3 balls, coins = score/400 (max 25). Uses game minutes like the other games.
+- Controls: ◀ Flip / 🚀 (hold to pull, let go to launch) / Flip ▶ on screen; keys ← → or Z M, Space to launch.
+- Not done: not tried on a real tablet yet.
+
 - **2026-12-06 · Claude (cloud) · Kids Math: game minutes instead of tickets; owner test mode.** Owner: kids may just play games without math, by the minute. Each kid gets free game minutes per day (parent sets 0–120 in Parents → Game time; default 15) plus earned minutes (5 per 5 questions, up to 120 banked). Free time is used first. The clock runs only while a game window is open: `POST /api/math/gamestart` (needs time left; returns a game id), `/gametick` every 15 s (server counts at most the real time since the last tick), `/gameend` (coins ≤ 25 once per game), `/spin` uses 3 minutes. When time runs out the game stops ("Time's up!"). Old tickets were turned into 5 minutes each. **Owner test:** the owner (admin) playing for any kid with no time left plays every game free and gets nothing (`gid: 'test'`). Tests: math2.test.mjs + browser run (clock, time's up, locked games, parent setting, owner test).
 - **2026-12-06 · Claude (cloud) · Hotel Desk AI Check-in: names from an ID photo were swapped** (owner's Indiana license read as last "Dilipkumar", first "Trivedi"). `cloud/src/hotel-ai.js` mapId: a single "Name" value from a license / ID card is now read in printed order (family name first, also when it comes as two lines); a passport keeps first ... last; "Middle name" is ignored. `hotel-ai-hints.js` GENERAL: new first sentence asking the AI for separate Last name / First name fields (hint text stays under 900). Test in aicheckin.test.mjs. Server-only change (no cache tag). NOT verified with a real photo through the AI PC: the owner should try his license again.
 
