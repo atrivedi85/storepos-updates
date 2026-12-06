@@ -5,6 +5,7 @@ export async function makeSite(repo) {
   const { HotelCore, addDays } = await import(path.join(repo, 'cloud/src/hotel-core.js')); const { DirectoryCore } = await import(path.join(repo, 'cloud/src/hotel-dir.js'));
   const { dnrPrepare, dnrFinish } = await import(path.join(repo, 'cloud/src/hotel-dnr.js')); const PUSH = await import(path.join(repo, 'cloud/src/hotel-push.js'));
   const { publicHandle, renderBookPage, BOOK_HEADERS } = await import(path.join(repo, 'cloud/src/hotel-book.js')); const { runAny } = await import(path.join(repo, 'cloud/src/hotel-ai.js')); const { syncAllFeeds } = await import(path.join(repo, 'cloud/src/hotel-channels.js'));
+  const CX = await import(path.join(repo, 'cloud/src/hotel-channex.js')), CXO = await import(path.join(repo, 'cloud/src/hotel-ota-channex.js')), HUB = await import(path.join(repo, 'cloud/src/hotel-channex-hub.js'));
   const sqlOf = db => ({ exec(q, ...p) { const rows = db.prepare(q).all(...p); return { toArray: () => rows }; } });
   const mails = [], dirDb = new DatabaseSync(':memory:'), hotels = new Map();
   const dir = new DirectoryCore(sqlOf(dirDb), { sendMail: async (cfg, m) => { if (/bounce/.test(m.to)) throw new Error('The email server refused RCPT'); mails.push(m); return true; } });
@@ -12,19 +13,28 @@ export async function makeSite(repo) {
   const coreOf = id => { if (!hotels.has(id)) { const db = new DatabaseSync(':memory:'); hotels.set(id, { db, core: new HotelCore(sqlOf(db)) }); } return hotels.get(id).core; };
   const sendMails = async (id, list) => { let all = true; for (const m of list) { const r = await dir.handle({ method: 'POST', path: '/internal/mail', query: {}, body: { hotel: id, ...m }, internal: true, origin: 'http://localhost:' + (process.env.PORT || 8791) }); if (r.status !== 200) all = false; } return all; };
   const dirOf = origin => async (p, method, body) => { const [pp, qs] = p.split('?'); const r = await dir.handle({ method, path: pp, query: Object.fromEntries(new URLSearchParams(qs || '')), body, internal: true, cookie: '', origin }); return { status: r.status, json: r.json }; };
+  // Channex stand-in: tests put a key in site.chx.env and a mock Channex in site.chx.fetch (hotel/test/channex-mock.mjs). No key = Channex stays idle, like the real Worker.
+  site.chx = { env: { CHANNEX_API_KEY: '', CHANNEX_WEBHOOK_SECRET: '', CHANNEX_BASE: '' }, fetch: async () => { throw new Error('no network in tests'); }, sleep: async () => {} };
+  const chxFlags = (core, id) => { const e = CXO.envOf(site.chx.env); CXO.configure(site.chx.env); core.chxKey = !!e.key; core.chxHook = !!e.secret; core.chxStaging = CXO.isStaging(e.base); core.hotelId = id; };
+  const chxDeps = (origin) => { const e = CXO.envOf(site.chx.env); CXO.configure(site.chx.env); return { client: e.key ? CXO.makeClient({ key: e.key, base: e.base, fetchFn: (a, b) => site.chx.fetch(a, b), sleep: site.chx.sleep }) : null, hasKey: !!e.key, secret: e.secret, base: e.base, origin, dir: dirOf(origin), sleep: site.chx.sleep }; };
+  const chxIo = () => { const origin = 'http://localhost:' + (process.env.PORT || 8791), d = chxDeps(origin);
+    const hotelDo = async (id, body) => { const core = coreOf(id); chxFlags(core, id); const meta = core.kv('chxhotel', {}); core.hotelTz = meta.tz || 'America/New_York'; core.origin = origin; return CX.hotelAct(core, d, body); };
+    return { client: d.client, secret: d.secret, route: async pid => { const r = await dir.handle({ method: 'GET', path: '/internal/channex/route', query: { property: pid }, internal: true, cookie: '', origin }); return r.json; }, apply: (id, rev) => hotelDo(id, { act: 'apply', rev }), message: (id, payload) => hotelDo(id, { act: 'message', payload }) }; };
+  site.chxPoll = () => HUB.pollFeed(chxIo());
+  site.chxWebhook = (raw, headers, now) => HUB.handleWebhook(chxIo(), raw, headers, now);
   async function handle({ method, path: p, query, body, cookie, owner, ip }) {
     const origin = 'http://localhost:' + (process.env.PORT || 8791);
     if (/^\/(auth|master|account)\//.test(p)) return dir.handle({ method, path: p, query: query || {}, body, cookie: cookie || '', origin, ip, ledgerAdmin: !!owner });
     const w = await dir.handle({ method: 'GET', path: '/auth/whoami', query: {}, cookie: cookie || '', origin }); if (w.status !== 200) return w;
     if (!w.json.hotel) return { status: 400, json: { error: 'Open a hotel first.' } };
-    const id = w.json.hotel.id; const core = coreOf(id);
+    const id = w.json.hotel.id; const core = coreOf(id); chxFlags(core, id);
     core.hotelId = id; core.cardLive = () => [...(site.cardLive.get(id) || [])]; core.cardSend = (hid, m) => { if (!(site.cardLive.get(id) || new Set()).has(hid)) return false; site.jobs.push({ hotel: id, hid, msg: m }); if (site.onJob) Promise.resolve().then(() => site.onJob(id, hid, m)); return true; };   // the Card Helper's websocket: hotel-card.js asks who is online and sends them jobs
     await dnrPrepare(core, dirOf(origin), w.json.hotel, { path: p, body });   // same as hotel.js: a recent copy of the owner group's Do Not Rent list
     let r = core.handle({ method, path: p, query: query || {}, body, me: w.json.user, hotel: w.json.hotel, origin });
     if (r.cardKick) for (const k of r.cardKick) (site.cardLive.get(id) || new Set()).delete(k);
     if (r.dnrWrite) r = await dnrFinish(core, dirOf(origin), w.json.hotel, w.json.user, r);
     if (r.task && r.status === 200 && r.task.kind === 'push') await PUSH.prepare(core, dirOf(origin));   // same as hotel.js
-    if (r.task && r.status === 200) r.json = { ...r.json, ...(await runAny(core, r.task, site.fetchFn, async (kind, b) => { site.aiCalls.push({ kind, hotel: id }); return site.ai(kind, b); })) };
+    if (r.task && r.status === 200) r.json = { ...r.json, ...(await runAny(core, r.task, site.fetchFn, async (kind, b) => { site.aiCalls.push({ kind, hotel: id }); return site.ai(kind, b); }, chxDeps(origin))) };
     if (r.mails && r.status === 200) { if (!(await sendMails(id, r.mails))) r.json = { ...r.json, mailSent: false }; }
     if (r.mail && r.status === 200) { const m = await dir.handle({ method: 'POST', path: '/internal/mail', query: {}, body: { hotel: id, ...r.mail }, internal: true, origin }); if (m.status !== 200) return m; }
     return r;
@@ -41,7 +51,7 @@ export async function makeSite(repo) {
     return { status: 404, json: { error: 'Not found' } };
   }
   // The 15-minute timer (hotel.js, cron): calendar links, then the hotel's own timed rules. `ms` pretends it is another time; mails go through the directory like the real thing.
-  const cron = async (ms, tz) => { const done = []; for (const [id, h] of hotels) { if (!h.core.kv('config', null)) continue; h.core.origin = 'http://localhost:' + (process.env.PORT || 8791); await syncAllFeeds(h.core, h.core.cfg(), site.fetchFn); const t = h.core.cronTick({ id, tz: tz || 'America/New_York' }, ms); await sendMails(id, t.mails); done.push(...t.done); } return done; };
+  const cron = async (ms, tz) => { const done = []; for (const [id, h] of hotels) { if (!h.core.kv('config', null)) continue; h.core.origin = 'http://localhost:' + (process.env.PORT || 8791); await syncAllFeeds(h.core, h.core.cfg(), site.fetchFn); chxFlags(h.core, id); try { await CX.tick(h.core, chxDeps(h.core.origin), { id, name: h.core.cfg().name, tz: tz || 'America/New_York' }); } catch (e) { /* tried again next time */ } const t = h.core.cronTick({ id, tz: tz || 'America/New_York' }, ms); await sendMails(id, t.mails); done.push(...t.done); } return done; };
   // The helper's own door (hotel.js kind 'card'): pair with a code, connect with a token, send a message.
   const CARD = await import(path.join(repo, 'cloud/src/hotel-card.js'));
   const helperCore = id => { const c = coreOf(id); c.hotelId = id; return c; };
@@ -51,5 +61,5 @@ export async function makeSite(repo) {
     drop: h => { (site.cardLive.get(h.hotel) || new Set()).delete(h.id); },
     send: (h, m) => { const core = helperCore(h.hotel); core.cardLive = () => [...(site.cardLive.get(h.hotel) || [])]; core.cardSend = (hid, x) => { if (!(site.cardLive.get(h.hotel) || new Set()).has(hid)) return false; site.jobs.push({ hotel: h.hotel, hid, msg: x }); if (site.onJob) Promise.resolve().then(() => site.onJob(h.hotel, hid, x)); return true; }; return CARD.onHelperMessage(core, { id: h.id, name: h.name }, m); }
   };
-  return Object.assign(site, { helper, handle, pub, cron, mails, dirDb, hotels, addDays, coreOf });
+  return Object.assign(site, { chxDeps, chxIo, helper, handle, pub, cron, mails, dirDb, hotels, addDays, coreOf });
 }

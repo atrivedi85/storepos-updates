@@ -971,4 +971,5 @@ await t('sign out ends the session; no password or mail password is stored in pl
 { const NT = await import('./notify.test.mjs'); n += NT.count; }   // the notification bell and the Activity log book
 { const CU = await import('./catchup.test.mjs'); n += CU.count; }   // a hotel whose night audit was never run: move the business date to today, stays to the real check-in date, post missed nights
 { const PT = await import('./pricing.test.mjs'); n += PT.count; }   // the short-stay price (4-night price) and the card price
+{ const CXT = await import('./channex.test.mjs'); n += CXT.count; }   // Channex (booking sites): per-hotel master switch, content sync, ARI deltas + 10/min limit, webhook + feed, bookings in, guest messages, recovery (fake Channex, no network)
 console.log('\nALL ' + n + ' PASSED');

@@ -152,6 +152,7 @@ export function applyRevision(core, item, o) {
   if (n.propertyId && n.propertyId !== k.propertyId) return { ok: true, skipped: 'other property' };
   if (!n.bookingId) return { ok: false, error: 'The booking has no number.' };
   const c = core.cfg(), name = n.siteName, rev = n.revId || '', existing = findExisting(core, n.bookingId), mark = () => { const k2 = cxGet(core); k2.lastBooking = clock(core); cxPut(core, k2); };
+  if (o.onlyMissing && existing.length) return { ok: true, action: 'have' };
   if (existing.length && rev && existing.every(r => r.otaRev === rev)) return { ok: true, conf: existing[0].conf, action: 'same' };
   if (n.status === 'cancel') {
     if (!existing.length) return { ok: true, action: 'none', note: 'cancel for a booking we never had' };
@@ -162,7 +163,6 @@ export function applyRevision(core, item, o) {
     }
     mark(); return { ok: true, conf: existing[0].conf, action: 'cancelled' };
   }
-  if (o.onlyMissing && existing.length) return { ok: true, action: 'have' };
   const rooms = n.rooms.length ? n.rooms : [{ typeId: '', planId: '', arrive: n.arrive, depart: n.depart, adults: 1, children: 0, amount: n.total, days: {}, guests: [] }];
   const g = n.guest, last = g.last || g.first || 'Guest', first = g.last ? g.first : '';
   if (n.status === 'modify' && existing.length) return modifyBooking(core, c, k, n, rooms, existing, mark);
@@ -263,6 +263,7 @@ export function op(core, name, a, me, c) {
   if (!core.chxKey) throw err(400, 'Channex is not set up yet.'); if (!k.on) throw err(400, 'Channex is off for this hotel.');
   if (name === 'chxSync') return { ...ok(), task: { kind: 'channex', act: 'sync' } };
   if (name === 'chxFull') return { ...ok(), task: { kind: 'channex', act: 'full' } };
+  if (name === 'chxRecover') { const w = String(a.since || '').trim(); if (!/^\d{4}-\d{2}-\d{2}([ T]\d{2}:\d{2}.*)?$/.test(w) || isNaN(Date.parse(w.slice(0, 10) + 'T00:00:00Z'))) throw err(400, 'Type the date to look from, like 2026-12-01.'); }
   if (name === 'chxRecover') return { ...ok(), task: { kind: 'channex', act: 'recover', since: clip(a.since, 30) } };
   throw err(400, 'Unknown action.');
 }
