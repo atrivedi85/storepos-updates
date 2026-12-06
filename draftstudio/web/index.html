@@ -25,5 +25,10 @@
   <canvas id="cadcraft_canvas"></canvas>
   <div id="cadcraft_loading"><b>DraftStudio</b><span>Loading the drawing program&hellip; the first time takes a little longer.</span><div class="bar"><i></i></div>
     <small>Built on the open-source CADCraft (MIT / Apache-2.0). <a href="licenses/NOTICE.txt">Licences and credits</a>. Your drawings stay on your computer: Open reads a file, Save downloads one.</small></div>
+  <script>
+    // The program names the browser tab after itself ("Drawing1 — CADCraft"); here it is called DraftStudio.
+    (function () { var t = document.querySelector('title'), fix = function () { var n = document.title.replace(/CADCraft/g, 'DraftStudio'); if (n !== document.title) document.title = n; };
+      new MutationObserver(fix).observe(t, { childList: true, characterData: true, subtree: true }); fix(); })();
+  </script>
 </body>
 </html>

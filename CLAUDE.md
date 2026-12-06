@@ -3,7 +3,7 @@
 The owner also uses ChatGPT (Codex) on this repo; `AGENTS.md` has the same rules for it. Keep both files in step.
 
 Read `README.md` first — it has the map of what is where and the "How to make a change" checklist.
-Then read the README in the folder you are changing (`source/`, `ledger/`, `hotel/`, `cloud/`, `pdfstudio/`).
+Then read the README in the folder you are changing (`source/`, `ledger/`, `hotel/`, `cloud/`, `pdfstudio/`, `draftstudio/`).
 
 ## HANDOFF.md (shared with ChatGPT)
 
