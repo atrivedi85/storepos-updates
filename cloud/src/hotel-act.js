@@ -39,7 +39,7 @@ function parse0(text, c) {
   if (/\bcancel\b/.test(t) && !/\b(including|incl|with|show|list|all)\b/.test(t)) return { action: 'cancel_res', room: room1, name: room1 ? '' : nameIn(t), reason: (/\b(?:because|reason)\s+(.+)$/.exec(t.trim()) || [])[1] || '' };
   // money first: a charge or a payment can contain words like "late checkout" or "check"
   if (/\brefund|\bgive (?:\w+ ){0,3}(?:back|deposit back)\b|\bmoney back\b|\bpay (?:\w+ )?back\b|\bdeposit back\b|\breturn (?:the |their |his |her )?deposit\b/.test(t)) return { action: 'refund', room: room1, amount: money(), method: pw || '', last4 };
-  if (cw && (money() || /\b(fee|charge|post|add)\b/.test(t)) && !/\b(paid|pays|payment)\b/.test(t)) return { action: 'post_charge', room: room1, amount: money(), code: cw, recurring: /\b(every (night|day)|nightly|per night|a night|each night|daily|recurring|per day|a day)\b/.test(t) };
+  if (cw && (money() || /\b(fee|charge|post|add)\b/.test(t)) && !/\b(paid|pays|payment)\b/.test(t)) return { action: 'post_charge', room: room1, amount: money(), code: cw, note: /\bsmok/.test(t) && !(c.codes || []).some(k => k.code === cw && /smok/i.test(k.name)) ? 'Smoking fee' : '', recurring: /\b(every (night|day)|nightly|per night|a night|each night|daily|recurring|per day|a day)\b/.test(t) };
   if ((/\b(payment|paid|pays|pay|deposit|collect|take|took)\b/.test(t) && (money() || pw)) || (pw && pw !== '?card' && amt(t))) return { action: 'take_payment', room: room1, amount: money(), method: pw, last4 };
   if (/\b(fee|charge|post|add)\b/.test(t) && amt(t) && !/\bnights?\b/.test(t)) return { action: 'post_charge', room: room1, amount: amt(t), code: cw, recurring: /\b(every (night|day)|nightly|per night|a night|each night|daily|recurring)\b/.test(t) };
   if (/\bcheck(?:ed|ing|s)?[ -]?out\b|\bcheck (?:room )?#?[a-z]?\d+[a-z]? out\b|\bcheck \w+ out\b|\b(?:is |has )?(?:leaving|left|departing|departed|gone)\b|^ c\/?o\b/.test(t)) return { action: 'check_out', room: room1, name: room1 ? '' : nameIn(t) };
@@ -63,6 +63,7 @@ function payWord(t, c) {
 function chargeWord(t, c) {
   const ch = (c.codes || []).filter(k => k.type === 'MISC' && !k.inactive), WORDS = { pet: /\bpets?\b|\bdog\b|\bcat\b/, damage: /\bdamage|broke|broken|missing\b/, smok: /\bsmok/, late: /\blate check ?out\b|\blate fee\b/, early: /\bearly check ?in\b/, laundry: /\blaundry\b/, key: /\bkey\b/, park: /\bpark/, roll: /\brollaway|roll away\b/, clean: /\bcleaning fee|deep clean\b/, misc: /\bmisc/, other: /\bother charge\b/ };
   for (const [w, re] of Object.entries(WORDS)) if (re.test(t)) { const k = ch.find(x => x.name.toLowerCase().includes(w)); if (k) return k.code; }
+  if (WORDS.smok.test(t)) { const k = ch.find(x => /damage/i.test(x.name)) || ch.find(x => /misc/i.test(x.name)); if (k) return k.code; }   // a hotel with no "Smoking fee" charge posts it as Damages (or Miscellaneous)
   for (const k of ch) if (t.includes(' ' + k.name.toLowerCase() + ' ') || t.includes(' ' + k.code.toLowerCase() + ' ')) return k.code;
   return '';
 }
@@ -151,7 +152,7 @@ export function card(core, c, me, x) {
       const f = findRes(core, c, x, 'inhouse'); if (f.error) return bad(f.error, f.pick ? { pick: f.pick } : {}); const r = f.r;
       if (!x.code) return bad('Which charge? For example: pet fee, damages, late check out.'); if (!x.amount) return bad('How much? For example: "$10 pet fee on ' + (r.room || 'the room') + '".');
       return x.recurring ? C('Add a recurring ' + nameOf(x.code) + ' of ' + money(x.amount) + ' every night on ' + who(r), ['Starts tonight and posts with each night\'s room charge until the guest leaves', 'Tax is added the usual way'], 'recurAdd', { id: r.id, code: x.code, amount: x.amount, comment: '', from: c.bdate, to: '' }, 'Add the recurring charge', { resId: r.id })
-        : C('Post ' + nameOf(x.code) + ' ' + money(x.amount) + ' on ' + who(r), ['One time charge', 'Tax is added the usual way'], 'post', { res: r.id, kind: 'charge', code: x.code, amount: x.amount, comment: '' }, 'Post the charge', { resId: r.id });
+        : C('Post ' + nameOf(x.code) + ' ' + money(x.amount) + ' on ' + who(r), ['One time charge', 'Tax is added the usual way'], 'post', { res: r.id, kind: 'charge', code: x.code, amount: x.amount, comment: x.note || '' }, 'Post the charge', { resId: r.id });
     }
     case 'take_payment': {
       const f = findRes(core, c, x, 'inhouse'); if (f.error) return bad(f.error, f.pick ? { pick: f.pick } : {}); const r = f.r, bal = core.balance(r.id), a = x.amount || (bal > 0 ? bal : 0);

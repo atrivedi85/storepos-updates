@@ -75,7 +75,7 @@ function chBubble(m, prev) {
   const todo = m.todo ? (m.done ? `<div class="chtodo done">${CH_IC.check}<span>Done by ${esc(m.done.by)} · ${chTime(m.done.at)}</span></div>` : `<div class="chtodo"><span class="chtodotag">${CH_IC.pin} To do</span><button type="button" class="chdone" data-ch="done" data-id="${m.id}">${CH_IC.check} Done</button></div>`) : '';
   const react = m.react ? `<div class="chreacts">${Object.keys(m.react).map(e => `<button type="button" class="chreact${m.react[e].some(p => p.mine) ? ' mine' : ''}" data-ch="react" data-id="${m.id}" data-e="${e}" title="${esc(m.react[e].map(p => p.name).join(', '))}">${e}${m.react[e].length > 1 ? `<b>${m.react[e].length}</b>` : ''}</button>`).join('')}</div>` : '';
   const av = !m.mine ? (joined ? '<span class="chav sp"></span>' : `<span class="chav" style="background:${chColor(m.name)}">${esc(chInitials(m.name))}</span>`) : '';
-  return `<div class="chrow${m.mine ? ' me' : ''}${joined ? ' joined' : ''}${m.todo && !m.done ? ' istodo' : ''}" data-id="${m.id}">${av}<div class="chbub${m.pic ? ' haspic' : ''}${m.pic && !m.text ? ' piconly' : ''}" data-ch="menu" data-id="${m.id}" tabindex="0">${who}${rep}${pic}${m.text ? `<div class="chtxt">${chText(m.text)}</div>` : ''}${todo}<span class="chmeta">${chTime(m.at)}${chTicks(m)}</span>${react}</div></div>`;
+  return `<div class="chrow${m.mine ? ' me' : ''}${joined ? ' joined' : ''}${m.todo && !m.done ? ' istodo' : ''}" data-id="${m.id}">${av}<div class="chbub${m.pic ? ' haspic' : ''}${m.pic && !m.text ? ' piconly' : ''}" data-ch="menu" data-id="${m.id}" tabindex="0">${who}${rep}${pic}${m.text ? `<div class="chtxt">${chText(m.text)}</div>` : ''}${todo}<span class="chmeta">${chTime(m.at)}${chTicks(m)}</span>${react}</div>${m.hint ? `<button type="button" class="chhint" data-ch="hint" data-id="${m.id}"><span>✨ Suggestion</span>${esc(m.hint.label)}</button>` : ''}</div>`;
 }
 function chListHtml() {
   if (!CH.msgs.length) return `<div class="chempty"><div class="chemptyic">${CH_IC.chat}</div><b>Start the conversation</b><p>Leave a note for the next shift, share a photo, or pin a to-do so it is not forgotten.</p></div>`;
@@ -293,6 +293,10 @@ document.addEventListener('click', e => {
   if (a === 'bottom') { chToBottom(true); return; }
   if (a === 'todos') { CH.todoOpen = !CH.todoOpen; $('#chTodoBar').innerHTML = chTodoBar(); return; }
   if (a === 'jump') { CH.todoOpen = false; $('#chTodoBar').innerHTML = chTodoBar(); return chJumpTo(id); }
+  if (a === 'hint') { const m = CH.msgs.find(x => x.id === id), h = m && m.hint; if (!h) return; chClose();
+    if (h.wo) { view.name = 'wo'; render(); return toast('Work Orders: tap "+ New" to open one for room ' + h.room + '.'); }
+    if (typeof asOpen === 'function' && typeof asOn === 'function' && asOn()) { asOpen(); if (/\$\d/.test(h.ask)) return run(() => asSend(h.ask)); setTimeout(() => { const q = $('#asQ'); if (q) { q.value = h.ask + ' $'; q.focus(); } toast('Type the amount, then press Ask.'); }, 80); return; }   // no fee amount in Setup > Policies: the desk types it
+    return toast('Open the guest in room ' + h.room + ' and post the charge.'); }
   if (a === 'older') return run(chOlder);
   if (a === 'room') return chRoom(el.dataset.no);
   if (a === 'replyX') { CH.reply = null; return chPaintFoot(); }

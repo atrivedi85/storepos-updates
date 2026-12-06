@@ -49,11 +49,35 @@ function picture(dataUrl, max, what) {
 }
 function short(s, n) { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; }
 
+// The chat "listens" for things the front desk should act on (owner, Dec 5): plain rules, nothing leaves the hotel and nothing happens by itself.
+// A message that names a room and smoking, a pet, or something broken gets a suggestion under it for the desk; tapping it opens Ask Hotel Desk
+// with the order filled in, and the usual card still asks before anything is charged. Housekeeping logins see no suggestions.
+const HINTS = [
+  { k: 'smoke', re: /\b(smok(e|es|ed|ing)|cigar(ette)?s?|weed|marijuana|vap(e|ing))\b/i, not: /\b(non[- ]?smoking|no smoking|smoke (detector|alarm))\b/i, fee: 'smokingFee', word: 'smoking fee', label: 'Charge the smoking fee' },
+  { k: 'pet', re: /\b(dogs?|cats?|pets?|pupp(y|ies)|animals?)\b/i, not: /\b(service (dog|animal))\b/i, fee: 'petFee', word: 'pet fee', label: 'Charge the pet fee' },
+  { k: 'fix', re: /\b(leak(s|ing)?|broken|broke|not working|doesn'?t work|won'?t (turn on|flush|lock|open)|clogged|no hot water|no heat|ac (is )?(out|down)|tv (is )?(out|down))\b/i, wo: true, label: 'Open a work order' }];
+export function hintFor(text, ctx) {
+  const t = String(text || ''); if (!t || !ctx) return null;
+  const room = (t.match(/\b\d{2,4}[a-z]?\b/gi) || []).map(x => ctx.rooms.get(x.toLowerCase())).find(Boolean); if (!room) return null;
+  for (const h of HINTS) {
+    if (!h.re.test(t) || (h.not && h.not.test(t))) continue;
+    if (h.wo) return { kind: h.k, room, label: h.label + ' for room ' + room, wo: true };
+    const g = ctx.inhouse.get(String(room)); if (!g) continue;   // a fee needs a guest in that room right now
+    const amt = Number((ctx.policies || {})[h.fee]) || 0, usd = amt ? '$' + (amt / 100).toFixed(2).replace(/\.00$/, '') : '';
+    return { kind: h.k, room, label: h.label + (usd ? ' (' + usd + ')' : '') + ' to room ' + room + ' · ' + g, ask: 'charge ' + room + (usd ? ' ' + usd : '') + ' ' + h.word };
+  }
+  return null;
+}
+function hintCtx(core, me) {
+  if (!me || ['hk', 'hks'].includes(me.role)) return null;
+  try { const c = core.cfg(); return { policies: c.policies || {}, rooms: new Map((c.rooms || []).map(r => [String(r.no).toLowerCase(), r.no])), inhouse: new Map(core.rows("SELECT room, name, data FROM res WHERE status='inhouse'").map(r => { let last = ''; try { last = JSON.parse(r.data).last || ''; } catch (e) { /* no name */ } return [String(r.room), last || r.name || 'guest']; })) }; } catch (e) { return null; }
+}
+
 // One message the way the screen wants it. `me` decides "mine"; photos travel as a small preview (the full picture is asked for when it is opened).
 function shape(core, x, me, thumbs) {
   const u = who(me), del = !!x.del, o = { id: x.id, at: x.at, upd: x.upd, mine: x.user === u, name: x.name, role: x.role, del };
   if (del) return o;
-  o.text = x.text || ''; o.todo = !!x.todo; if (x.done_at) o.done = { at: x.done_at, by: x.done_by };
+  o.text = x.text || ''; o.todo = !!x.todo; if (!x.done_at && x.user !== 'system') { if (core._chatHintFor !== me) { core._chatHintFor = me; core._chatHint = hintCtx(core, me); } const h = hintFor(o.text, core._chatHint); if (h) o.hint = h; } if (x.done_at) o.done = { at: x.done_at, by: x.done_by };
   if (x.pic) { o.pic = { id: x.pic, w: x.pw, h: x.ph }; if (thumbs !== false) { const f = core.one('SELECT thumb, mime FROM chatfile WHERE id=?', x.pic); if (f) o.pic.thumb = 'data:image/jpeg;base64,' + f.thumb; else delete o.pic; } }
   if (x.reply) { const r = core.one('SELECT id, name, text, pic, del FROM chat WHERE id=?', x.reply); o.reply = r && !r.del ? { id: r.id, name: r.name, text: short(r.text, 120), pic: !!r.pic } : { id: x.reply, gone: true }; }
   if (x.react) { try { const R = JSON.parse(x.react), out = {}; for (const k of Object.keys(R)) if (R[k].length) out[k] = R[k].map(p => ({ name: p.n, mine: p.u === u })); if (Object.keys(out).length) o.react = out; } catch (e) { /* no reactions */ } }
@@ -66,7 +90,7 @@ const ok = x => ({ status: 200, json: { ok: true, ...(x || {}) } });
 
 export function op(core, name, a, me) {
   a = a || {}; const now = clock(core), u = who(me), boss = ['owner', 'manager'].includes(me.role) || !!me.master;
-  purge(core, now);
+  purge(core, now); core._chatHintFor = null;
   // Notifications when Hotel Desk is closed (hotel-push.js): the screen asks for the public key, then says which browser wants them.
   if (name === 'chatPushKey') return { status: 200, json: { ok: true }, task: { kind: 'push', act: 'key' } };
   if (name === 'chatPushSub') { if (!PU.saveSub(core, u, a.sub, now)) throw err(400, 'This browser cannot get notifications.'); return ok(); }

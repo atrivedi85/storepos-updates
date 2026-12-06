@@ -93,6 +93,20 @@ await t('delete: your own, or any as a manager; the words and the photo are gone
   await okOp('chatDelete', { id: m2.id }, hk); assert.equal((await st(owner)).chat.todo, 0, 'a deleted to-do is no longer pinned');
 });
 
+await t('suggestions: "102 is smoking in the room" suggests the smoking fee to the desk (with the hotel\'s amount), a leak suggests a work order; housekeeping sees none; nothing is charged by itself', async () => {
+  core._chatRl = {}; const S0 = await st(owner), D = S0.config.bdate, c0 = core.cfg(); c0.policies = { ...(c0.policies || {}), smokingFee: 25000, petFee: 2000 }; core.setKv('config', c0);
+  const r = await okOp('resSave', { last: 'Smokey', first: 'Sam', arrive: D, depart: site.addDays(D, 2), type: 'NK', room: '102', rate: 8000 }, desk); await okOp('roomCond', { rooms: ['102'], cond: 'R' }, desk); await okOp('checkIn', { id: r.id, dirtyOk: true }, desk);
+  const m = (await okOp('chatPost', { text: '102 is smoking in the room' }, hk)).msg; assert.equal(m.hint, undefined, 'housekeeping gets no suggestion');
+  const seen = (await okOp('chatList', {}, desk)).msgs.find(x => x.id === m.id); assert.equal(seen.hint.kind, 'smoke'); assert.equal(seen.hint.ask, 'charge 102 $250 smoking fee'); assert.match(seen.hint.label, /Charge the smoking fee \(\$250\) to room 102 · Smokey/);
+  assert.equal(core.balance(r.id), 0, 'a suggestion charges nothing');
+  const card = (await call('POST', '/assist/ask', { q: seen.hint.ask }, { cookie: desk })).json.card; assert.ok(card && !card.blocked, 'tapping the suggestion gives the usual card: ' + JSON.stringify(card).slice(0, 200)); assert.equal(card.args.amount, 25000); assert.equal(card.args.comment, 'Smoking fee');
+  assert.equal(core.balance(r.id), 0, 'still nothing until the desk confirms'); await okOp(card.op, card.args, desk); assert.ok(core.balance(r.id) >= 25000);
+  const hint = async q => ((await okOp('chatPost', { text: q }, gm)).msg.hint || {});
+  assert.equal((await hint('guest in 102 has a dog')).ask, 'charge 102 $20 pet fee'); assert.equal((await hint('102 has a service dog')).kind, undefined);
+  assert.equal((await hint('107 smells like smoke')).kind, undefined, 'nobody is in 107: no fee to suggest'); assert.equal((await hint('102 is a non-smoking room')).kind, undefined); assert.equal((await hint('somebody is smoking outside')).kind, undefined, 'no room named');
+  const w = await hint('toilet in 204 is leaking'); assert.equal(w.kind, 'fix'); assert.equal(w.room, '204'); assert.ok(w.wo);
+});
+
 await t('notifications when Hotel Desk is closed (Web Push): only known push services, the message is encrypted for each browser and signed, the writer gets none, a gone browser is forgotten', async () => {
   const PU = await import(path.join(repo, 'cloud/src/hotel-push.js')), b64u = b => Buffer.from(b).toString('base64url'), sent = []; core._chatRl = {};
   const mkBrowser = async () => { const kp = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']), auth = crypto.getRandomValues(new Uint8Array(16)); return { kp, auth, pub: new Uint8Array(await crypto.subtle.exportKey('raw', kp.publicKey)) }; };
