@@ -64,6 +64,12 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 - Waiting on owner: e-mail settings (Gmail app password), monthly budgets, door-lock brand (key encoder),
   decision on Channex (Claude reminder set for Dec 5).
 
+**Number Hop Math** (`cloud/site/math/`, `cloud/src/math.js`, trivedipos.com/math) — kids' math game, live since Dec 5
+- 4th, 5th and 6th grade kept apart: each grade has its own problem types and its own leaderboard (owner: "don't mix and match").
+- Sign in with a Trivedi account that can use Ledger Desk ("Store POS only" logins get a message). Each account adds its own kids (name + grade); a kid taps their name to play. The kid's grade decides the problems and the board (the server takes the grade from the kid, never from the page).
+- 10-question rounds; 100 points per first-try answer + up to 50 speed points, 30 for a second try. A bonus game (balloon pop or memory match) after question 5 and from the end screen; games give no points.
+- Owner sees "Remove" on the board (takes a kid off that grade's board). Removing a kid from an account deletes their scores.
+
 **PdfStudio** (`pdfstudio/`, web + Windows + Android) — see `pdfstudio/HANDOFF.md`
 - 1.2.9 (Dec 4): scroll bars with arrows on the page area; sharper scans (4K camera / full-resolution still, 300 dpi pages, PNG for Black & White) and 300 dpi printing. Web + Android on push, Windows via pdfstudio-publish.
 - 1.2.7 (Print, Shrink file size, Rotate, light toolbar) is built on branch `pdfstudio-print-shrink-rotate`, privacy page released; Play listing material ready for Dec 3 yet (awaiting review).
@@ -93,6 +99,8 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 ---
 
 ## Log (newest first)
+
+- **2026-12-05 · Claude (cloud) · Number Hop Math at trivedipos.com/math (new).** Page `cloud/site/math/index.html` (one self-contained file; on trivedipos.com it uses `/api/math/*`, elsewhere it falls back to a Claude artifact database or this-device scores). Server `cloud/src/math.js` inside the Ledger DO: tables `math_kids`, `math_scores`; endpoints `GET /api/math/scores` (also returns this account's kids), `POST /api/math/kid`, `/api/math/kid/remove`, `/api/math/score` (checks: kid belongs to the account, grade/topic match, points possible, 4 rounds a minute max), `/api/math/remove` (owner). Build script adds the apps + account buttons and `Disallow: /math/`. Test `cloud/test/math.test.mjs`; browser-checked locally (sign-in screen, add kids, play, bonus game, board per grade, phone). NOT done: a link to /math on the home page (owner to decide), real teacher/class groups (today every account sees the same board per grade).
 
 - **2026-12-05 · Claude (cloud) · Google Play: Hotel Desk 8 (1.0.3) uploaded to the closed test (Alpha) and sent for review** (Dec 5, about 8:57 PM CT; quick checks were running). Release notes: Staff Chat, video calls (microphone), new look. Only warning: no deobfuscation file (harmless). Temporary branch `play-upload-tmp` (holds only HotelDesk.aab, the same file as the public release) could NOT be deleted from the cloud session: delete it on GitHub. Watch for: a Data safety question about the microphone (the owner saves declarations). The 14-day tester clock is not affected by a new release. NOT built: Firebase push for a closed app.
 

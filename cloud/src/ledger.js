@@ -9,6 +9,7 @@ import * as nodeCrypto from 'node:crypto';
 import { connect } from 'cloudflare:sockets';
 import { posInit, posPublic, posUser, posAcceptInvite, posKick } from './pos.js';
 import { mergeAsks } from './hotel-train.js';
+import { mathInit, mathUser } from './math.js';
 
 const VERSION = '3.0.0-web';
 // The very first login (the owner) needs this one-time code, so nobody else can claim the owner login on the public website.
@@ -179,7 +180,7 @@ export class Ledger extends DurableObject {
       CREATE TABLE IF NOT EXISTS usettings(username TEXT PRIMARY KEY, data TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS conflicts(id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT, file TEXT, at INTEGER);
       CREATE TABLE IF NOT EXISTS log(id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, line TEXT);`);
-    posInit(this.sql);
+    posInit(this.sql); mathInit(this.sql);
     this.tickets = {}; this.setup2fa = {}; this.fails = {}; this.globalFails = []; this.ipFails = {};
     this.ai = { pending: new Map() };
   }
@@ -512,6 +513,7 @@ export class Ledger extends DurableObject {
     }
     if (me.needRecovery && p !== '/api/ai/status') return json(403, { error: 'Unlock your books with your recovery code first.' });
     { const r = await posUser(this, req, url, me, s, H); if (r) return r; }
+    { const r = await mathUser(this, req, p, me, H); if (r) return r; }   // Number Hop Math (trivedipos.com/math)
 
     // ----- books (only locked files go in or out) -----
     if (p === '/api/companies') { const list = this.listCompanies(me); return json(200, { list, current: this.currentFile(me, list) }); }

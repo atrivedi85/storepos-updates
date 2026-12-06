@@ -1,0 +1,567 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Number Hop Math</title>
+<meta name="description" content="Math practice and class competition for 4th, 5th and 6th grade: multiplying, dividing, fractions, decimals, percents, integers and more.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Nunito:wght@600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: cheerful, short words a 4th or 6th grader can read alone; fair and clear about points.
+   IDEA: a board-game hill race: every right answer is one hop up a stone path to the flag.
+   PICTURE: a sunny hill with 10 stepping stones and Pip climbing; below, a podium-style leaderboard.
+   COLOUR and TYPE: sunshine yellow ground, sky blue support, tomato accent; Baloo 2 headings, Nunito body.
+   LAYOUT: problem card + big keypad beside the hill, leaderboard band below; phones stack hill, problem, keypad, board. */
+:root{color-scheme:light dark;--bg:light-dark(#ffd23f,#1d1530);--card:light-dark(#fffaf0,#2c2245);--ink:light-dark(#2a1d0e,#fff4dc);--soft:light-dark(#6b5530,#cbbbe6);--sky:light-dark(#2f8fe8,#5b8cff);--tom:light-dark(#ff5a36,#ff7a5c);--grass:light-dark(#2f9e4a,#3f9a55);--line:light-dark(#2a1d0e,#0e0a18);--field:light-dark(#fff,#1d1530)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 Nunito,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.big{font-family:"Baloo 2",Nunito,system-ui,sans-serif;line-height:1.05;margin:0}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer;border:3px solid var(--line);border-radius:16px;background:var(--card);min-height:48px;box-shadow:0 4px 0 var(--line);transition:transform .08s,box-shadow .08s}
+button:active{transform:translateY(3px);box-shadow:0 1px 0 var(--line)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:4px solid var(--sky);outline-offset:3px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding:18px max(4vw,16px) 6px;max-width:1240px;margin:0 auto}
+@media(max-width:600px){.top{padding-top:60px}}
+.top h1{font-size:clamp(34px,6vw,52px);font-weight:800;letter-spacing:-.5px}
+.top p{margin:0;color:var(--soft);font-weight:800}
+.tools{display:flex;gap:8px;flex-wrap:wrap}
+.tools button,.tools a{padding:0 14px;font-weight:800}
+.tools a{display:inline-flex;align-items:center;min-height:48px;border:3px solid var(--line);border-radius:16px;background:var(--card);box-shadow:0 4px 0 var(--line);color:inherit;text-decoration:none}
+</style>
+<header class="top">
+  <div><h1>Number Hop Math</h1><p>4th, 5th and 6th grade. Each grade has its own problems and its own leaderboard.</p></div>
+  <div class="tools"><button id="soundBtn" aria-pressed="true">🔊 Sound on</button><a href="#board">🏆 Leaderboard</a><button id="setBtn">New game</button></div>
+</header>
+
+<style>
+.wrap{max-width:1240px;margin:0 auto;padding:10px max(4vw,16px) 30px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:22px;align-items:start}
+.panel{background:var(--card);border:4px solid var(--line);border-radius:28px;box-shadow:0 8px 0 var(--line);padding:clamp(16px,2.6vw,28px)}
+.hillbox{padding:0;overflow:hidden;background:light-dark(#bfe6ff,#241a44)}
+.hillbox svg{display:block;width:100%;height:auto}
+.hud{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 18px;border-top:4px solid var(--line);background:var(--card);font-weight:800;flex-wrap:wrap}
+.pts{font-family:"Baloo 2",sans-serif;font-size:26px;white-space:nowrap}
+#pip{transition:transform .55s cubic-bezier(.3,1.6,.5,1)}
+.hop{animation:hop .55s ease}
+@keyframes hop{40%{transform:translateY(-26px)}}
+@media(max-width:760px){.wrap{grid-template-columns:minmax(0,1fr)}.hillwrap{order:-1}}
+</style>
+<main class="wrap">
+  <section class="panel" id="play" aria-live="polite">
+    <style>
+    .meta{display:flex;justify-content:space-between;gap:10px;font-weight:800;color:var(--soft);flex-wrap:wrap}
+    .q{font-size:clamp(44px,8vw,80px);font-weight:800;text-align:center;margin:12px 0 6px;text-wrap:balance;min-height:1.2em}
+    .q.mid{font-size:clamp(32px,5.5vw,50px)}
+    .q.long{font-size:clamp(24px,3.8vw,34px);line-height:1.2}
+    .ans{margin:0 auto 10px;width:min(280px,85%);height:84px;border:4px dashed var(--line);border-radius:20px;display:grid;place-items:center;font-family:"Baloo 2",sans-serif;font-size:clamp(40px,7vw,56px);font-weight:800;background:var(--field);white-space:nowrap}
+    .ans.ok{border-style:solid;background:var(--grass);color:#fff}
+    .ans.no{border-style:solid;background:var(--tom);color:#fff;animation:shake .35s}
+    @keyframes shake{25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
+    .msg{text-align:center;min-height:30px;font-weight:800;font-size:20px}
+    .pad{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:12px}
+    .pad button{font-family:"Baloo 2",sans-serif;font-size:30px;font-weight:800;min-height:62px}
+    .pad .go{background:var(--grass);color:#fff;grid-column:span 2}
+    .pad .zero{grid-column:span 2}
+    .pad .fn{background:light-dark(#ffe9a8,#43355f)}
+    .row{display:flex;gap:10px;margin-top:12px}
+    .row button{flex:1;font-weight:800;padding:0 10px}
+    .tip{margin-top:12px;padding:12px 16px;border:3px dashed var(--sky);border-radius:16px;font-weight:700}
+    .tip[hidden]{display:none}
+    </style>
+    <div class="meta"><span id="modeLbl">Grade 4 · All topics</span><span id="countLbl">Question 1 of 10</span></div>
+    <div class="q big" id="q"></div>
+    <div class="ans" id="ans" aria-label="Your answer"></div>
+    <div class="msg" id="msg">Type your answer!</div>
+    <div class="pad" id="pad"></div>
+    <div class="row"><button id="hintBtn">💡 Tip (no speed bonus)</button><button id="skipBtn">Skip ➜</button></div>
+    <div class="tip" id="tip" hidden></div>
+  </section>
+
+  <section class="hillwrap">
+    <div class="panel hillbox">
+      <svg viewBox="0 0 400 320" role="img" aria-label="Pip hopping up a hill of ten stones">
+        <defs>
+          <radialGradient id="sun" cx=".4" cy=".4"><stop offset="0" stop-color="#fff6b0"/><stop offset="1" stop-color="#ffb800"/></radialGradient>
+          <linearGradient id="hillG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7fdc7a"/><stop offset="1" stop-color="#3a9f4e"/></linearGradient>
+          <linearGradient id="hill2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a7e9a0"/><stop offset="1" stop-color="#5cbf68"/></linearGradient>
+          <g id="cloud"><ellipse cx="0" cy="0" rx="26" ry="14" fill="#fff"/><ellipse cx="20" cy="-8" rx="18" ry="14" fill="#fff"/><ellipse cx="-18" cy="-4" rx="14" ry="10" fill="#fff"/></g>
+        </defs>
+        <circle cx="62" cy="58" r="34" fill="url(#sun)"/>
+        <use href="#cloud" x="200" y="50" opacity=".95"/><use href="#cloud" x="330" y="34" opacity=".8"/>
+        <path d="M0 230 Q90 170 190 205 T400 175 V320 H0Z" fill="url(#hill2)"/>
+        <path d="M0 320 V300 Q140 290 250 250 Q370 205 360 110 Q350 70 300 78 Q260 86 250 120 L250 320Z" fill="url(#hillG)"/>
+        <path d="M250 320 V250 Q370 205 360 110 L400 140 V320Z" fill="#3a9f4e"/>
+        <g id="stones"></g>
+        <g transform="translate(300 98)"><rect x="-2" y="-46" width="4" height="46" fill="#5a3a1a"/><path d="M2 -46 L34 -36 L2 -26Z" fill="#ff5a36" stroke="#2a1d0e" stroke-width="2"/></g>
+        <g id="pip"><g id="pipBody">
+          <ellipse cx="0" cy="2" rx="16" ry="5" fill="#000" opacity=".18"/>
+          <path d="M-17 -8 Q-17 -36 0 -36 Q17 -36 17 -8 Q17 2 0 2 Q-17 2 -17 -8Z" fill="#ff5a36" stroke="#2a1d0e" stroke-width="2.5"/>
+          <ellipse cx="-6" cy="-29" rx="5" ry="3" fill="#fff" opacity=".55"/>
+          <circle cx="-6" cy="-18" r="3.2" fill="#2a1d0e"/><circle cx="6" cy="-18" r="3.2" fill="#2a1d0e"/>
+          <circle cx="-5" cy="-19" r="1" fill="#fff"/><circle cx="7" cy="-19" r="1" fill="#fff"/>
+          <path d="M-5 -11 Q0 -6 5 -11" stroke="#2a1d0e" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+          <path d="M0 -36 Q4 -46 10 -44" stroke="#2a1d0e" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+        </g></g>
+      </svg>
+      <div class="hud"><span id="who">Player: ?</span><span id="hopLbl">Hops: 0 / 10</span><span class="pts" id="pts">0 pts</span></div>
+    </div>
+  </section>
+</main>
+
+<style>
+.board{max-width:1240px;margin:0 auto;padding:0 max(4vw,16px) 50px}
+.board .panel{padding:clamp(16px,2.6vw,28px)}
+.bhead{display:flex;flex-wrap:wrap;gap:12px;align-items:end;justify-content:space-between;margin-bottom:12px}
+.bhead h2{font-size:clamp(30px,4.5vw,44px)}
+.filters{display:flex;flex-wrap:wrap;gap:8px}
+.seg{display:flex;border:3px solid var(--line);border-radius:16px;overflow:hidden;box-shadow:0 4px 0 var(--line)}
+.seg button{border:0;border-radius:0;box-shadow:none;padding:0 14px;font-weight:800;min-height:44px}
+.seg button+button{border-left:3px solid var(--line)}
+.seg button[aria-pressed=true]{background:var(--sky);color:#fff}
+select{min-height:50px;border:3px solid var(--line);border-radius:16px;background:var(--field);padding:0 12px;font-weight:800;font-size:16px;box-shadow:0 4px 0 var(--line)}
+.note{color:var(--soft);font-weight:700;font-size:15px;margin:6px 0 0}
+.lb{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:8px}
+.lb li{display:grid;grid-template-columns:52px minmax(0,1fr) auto auto;gap:12px;align-items:center;padding:10px 14px;border:3px solid var(--line);border-radius:18px;background:var(--field)}
+.lb li.me{background:light-dark(#dff0ff,#2f3f78)}
+.lb .rk{font-family:"Baloo 2",sans-serif;font-size:28px;font-weight:800;text-align:center}
+.lb .nm{font-weight:800;font-size:19px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lb .sub{display:block;font-size:14px;color:var(--soft);font-weight:700}
+.lb .sc{font-family:"Baloo 2",sans-serif;font-size:26px;font-weight:800;white-space:nowrap;text-align:right}
+.lb .del{min-height:40px;padding:0 10px;font-size:14px;box-shadow:0 2px 0 var(--line)}
+.lb li.top1{background:light-dark(#fff1b8,#4a3d1a)}
+.empty{padding:24px;text-align:center;color:var(--soft);font-weight:800;border:3px dashed var(--line);border-radius:18px}
+.how{margin-top:16px;font-size:15px;color:var(--soft)}
+.how summary{cursor:pointer;font-weight:800;color:var(--ink);min-height:44px;display:flex;align-items:center}
+@media(max-width:520px){.lb li{grid-template-columns:40px minmax(0,1fr) auto;gap:8px}.lb .del{grid-column:2/-1;justify-self:start}}
+</style>
+<section class="board" id="board">
+  <div class="panel">
+    <div class="bhead">
+      <div><h2>🏆 Leaderboard</h2><p class="note" id="boardNote">Loading scores…</p></div>
+      <div class="filters">
+        <div class="seg" id="lbGrade" role="group" aria-label="Grade"><button data-g="4" aria-pressed="true">4th grade</button><button data-g="5" aria-pressed="false">5th grade</button><button data-g="6" aria-pressed="false">6th grade</button></div>
+        <div class="seg" id="lbTime" role="group" aria-label="Time"><button data-t="week" aria-pressed="true">This week</button><button data-t="all" aria-pressed="false">All time</button></div>
+        <label><span class="note" style="display:block;margin:0 0 2px">Topic</span><select id="lbTopic" aria-label="Topic"></select></label>
+      </div>
+    </div>
+    <ol class="lb" id="lb"></ol>
+    <details class="how"><summary>How points work</summary>
+      <p>Each round has 10 questions. Right on the first try: 100 points, plus up to 50 speed points if you answer within about 15 seconds. Right on the second try: 30 points. Using a tip takes away the speed points. Your best round counts on the board, and each player's name shows once.</p>
+    </details>
+  </div>
+</section>
+
+<style>
+.veil{position:fixed;inset:0;background:rgb(20 12 30 / .55);display:grid;place-items:center;padding:16px;z-index:9}
+.veil[hidden]{display:none}
+.sheet{width:min(640px,100%);max-height:92vh;overflow:auto}
+.sheet h2{font-size:clamp(28px,5vw,40px);margin-bottom:8px}
+.opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:8px 0 16px}
+.opts button{font-weight:800;padding:8px;min-height:60px;line-height:1.2}
+.opts button .s{display:block;font-family:"Baloo 2",sans-serif;font-size:24px;line-height:1.1}
+.opts button[aria-pressed=true]{background:var(--sky);color:#fff}
+.lab{font-weight:800;color:var(--soft);display:block}
+.name{width:100%;min-height:54px;border:3px solid var(--line);border-radius:16px;padding:0 14px;font-size:20px;font-weight:800;background:var(--field);margin:6px 0 4px}
+.err{color:var(--tom);font-weight:800;min-height:24px;font-size:15px;margin-bottom:8px}
+.startBtn{width:100%;background:var(--tom);color:#fff;font-family:"Baloo 2",sans-serif;font-size:28px;font-weight:800;min-height:64px}
+.best{font-size:15px;color:var(--soft);margin-top:10px;text-align:center}
+.kids{margin:0 0 14px}.kids summary{cursor:pointer;font-weight:800;min-height:44px;display:flex;align-items:center}
+.kidAdd{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.kidAdd .name{flex:1 1 180px;margin:0}
+.kidList{list-style:none;padding:0;margin:6px 0 0;display:grid;gap:6px}
+.kidList li{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 10px;border:2px solid var(--line);border-radius:12px;background:var(--field);font-weight:800}
+.kidList button{min-height:40px;padding:0 10px;font-size:14px;box-shadow:0 2px 0 var(--line)}
+.endPts{font-family:"Baloo 2",sans-serif;font-size:clamp(48px,10vw,72px);font-weight:800;text-align:center;line-height:1}
+</style>
+<div class="veil" id="setup">
+  <div class="panel sheet" role="dialog" aria-modal="true" aria-labelledby="setT">
+    <h2 id="setT">Ready to play?</h2>
+    <div id="kidBox" hidden>
+      <div class="lab">Who’s playing?</div>
+      <div class="opts" id="kidOpts"></div>
+      <details class="kids" id="kidMgr"><summary>Add or remove kids</summary>
+        <div class="kidAdd"><input class="name" id="kidName" maxlength="16" autocomplete="off" placeholder="Kid's name" aria-label="Kid's name">
+        <select id="kidGrade" aria-label="Grade"><option value="4">4th grade</option><option value="5">5th grade</option><option value="6">6th grade</option></select>
+        <button id="kidAdd" style="font-weight:800;padding:0 16px">Add</button></div>
+        <div class="err" id="kidErr"></div>
+        <ul class="kidList" id="kidList"></ul>
+      </details>
+    </div>
+    <div id="nameBox">
+    <label class="lab" for="nameIn">Your name for the leaderboard</label>
+    <input class="name" id="nameIn" maxlength="16" autocomplete="off" placeholder="First name and last initial">
+    <div class="err" id="nameErr"></div>
+    <div class="lab">Your grade</div>
+    <div class="opts" id="grOpts"></div>
+    </div>
+    <div class="lab">Topic</div>
+    <div class="opts" id="tpOpts"></div>
+    <button class="startBtn" id="startBtn">Let's hop! 🚀</button>
+    <div class="best" id="bestLbl"></div>
+  </div>
+</div>
+<style>
+.fun{width:min(720px,100%)}
+.funTop{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.funTop h2{font-size:clamp(26px,4.5vw,36px)}
+.funStat{font-family:"Baloo 2",sans-serif;font-size:24px;font-weight:800;white-space:nowrap}
+.sky{position:relative;height:min(380px,55vh);border:4px solid var(--line);border-radius:22px;overflow:hidden;background:linear-gradient(light-dark(#bfe6ff,#241a44),light-dark(#e9f7ff,#3a2b66));touch-action:manipulation}
+.bal{position:absolute;bottom:-90px;width:58px;height:72px;border:0;padding:0;border-radius:50% 50% 48% 48%;box-shadow:inset -8px -10px 0 rgb(0 0 0 / .15);animation:rise linear forwards;cursor:pointer;min-height:0}
+.bal::after{content:"";position:absolute;left:50%;top:100%;width:2px;height:26px;background:#2a1d0e;opacity:.5}
+.bal::before{content:"";position:absolute;left:14px;top:12px;width:12px;height:18px;border-radius:50%;background:#fff;opacity:.5}
+.bal:active{transform:none;box-shadow:inset -8px -10px 0 rgb(0 0 0 / .15)}
+@keyframes rise{to{transform:translateY(calc(-1 * (min(380px,55vh) + 120px)))}}
+.pop{position:absolute;font-family:"Baloo 2",sans-serif;font-weight:800;font-size:24px;pointer-events:none;animation:fade .6s forwards}
+@keyframes fade{to{opacity:0;transform:translateY(-30px)}}
+.cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.card{aspect-ratio:1;min-height:0;font-size:clamp(30px,8vw,48px);font-weight:800;background:var(--sky);color:transparent}
+.card.up,.card.done{background:var(--field)}
+.card.up{color:var(--ink)}.card.done{color:var(--grass);opacity:.75}
+.funGo{margin-top:14px}
+</style>
+<div class="veil" id="fun" hidden>
+  <div class="panel sheet fun" role="dialog" aria-modal="true" aria-labelledby="funT">
+    <div class="funTop"><h2 id="funT">Bonus game!</h2><span class="funStat" id="funStat"></span></div>
+    <p id="funP" style="margin:0 0 10px;font-weight:700"></p>
+    <div id="funArea"></div>
+    <button class="startBtn funGo" id="funGo">Back to math ➜</button>
+  </div>
+</div>
+<div class="veil" id="gate" hidden>
+  <div class="panel sheet" role="dialog" aria-modal="true" aria-labelledby="gateT" style="text-align:center">
+    <h2 id="gateT">Sign in to play</h2>
+    <p id="gateP">Use your Trivedi account (the same login as Ledger Desk). Your scores go on the class leaderboard.</p>
+    <a id="gateA" class="startBtn" href="/books/login?next=/math/" style="display:grid;place-items:center;text-decoration:none;border:3px solid var(--line);border-radius:16px;box-shadow:0 4px 0 var(--line)">Sign in</a>
+  </div>
+</div>
+<div class="veil" id="end" hidden>
+  <div class="panel sheet" role="dialog" aria-modal="true" aria-labelledby="endT" style="text-align:center">
+    <h2 id="endT">You did it!</h2>
+    <div class="endPts" id="endPts">0</div>
+    <p id="endTxt"></p>
+    <p id="endRank" style="font-weight:800"></p>
+    <div class="row"><button id="againBtn" class="startBtn" style="font-size:22px">Play again</button><button id="boardBtn" style="font-weight:800">See leaderboard</button></div>
+    <div class="row"><button id="endFun" style="font-weight:800">🎈 Play a bonus game</button></div>
+  </div>
+</div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const r=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
+const pick=a=>a[r(0,a.length-1)];
+const rd=x=>Math.round(x*1000)/1000;
+const f=n=>(n<0?'−':'')+Math.abs(n).toLocaleString('en-US',{maximumFractionDigits:3});
+const fp=n=>n<0?`(${f(n)})`:f(n);
+const gcd=(a,b)=>b?gcd(b,a%b):a;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+/* Each topic returns {t: text with ?, a: answer, tip} */
+const G={
+ 4:[
+  {k:'mul',n:'Multiplying',s:'×',g(){if(Math.random()<.5){const a=r(12,99),b=r(3,9);return{t:`${a} × ${b} = ?`,a:a*b,tip:`Split ${a} into tens and ones: ${Math.floor(a/10)*10} × ${b} plus ${a%10} × ${b}. Then add.`}}const a=r(11,25),b=r(11,19);return{t:`${a} × ${b} = ?`,a:a*b,tip:`Try ${a} × 10 = ${a*10}, then ${a} × ${b-10}, and add them together.`}}},
+  {k:'div',n:'Dividing',s:'÷',g(){const d=r(2,9),q=r(12,120);return{t:`${f(d*q)} ÷ ${d} = ?`,a:q,tip:`How many groups of ${d} fit? Make a guess, then check it with ${d} × your guess.`}}},
+  {k:'facts',n:'Times tables',s:'⚡',g(){const a=r(2,12),b=r(2,12);if(Math.random()<.5)return{t:`${a} × ${b} = ?`,a:a*b,tip:`Count by ${a}s, ${b} times.`};return{t:`${a*b} ÷ ${a} = ?`,a:b,tip:`What times ${a} makes ${a*b}?`}}},
+  {k:'add',n:'Big adding',s:'+',g(){const a=r(1000,8999),b=r(100,9999-a);return{t:`${f(a)} + ${f(b)} = ?`,a:a+b,tip:'Line up the places. Add from the right and carry when a column makes 10 or more.'}}},
+  {k:'sub',n:'Big subtracting',s:'−',g(){const a=r(1000,9999),b=r(100,a-1);return{t:`${f(a)} − ${f(b)} = ?`,a:a-b,tip:'Line up the places. Start on the right. If the top digit is smaller, borrow from the next place.'}}},
+  {k:'frac',n:'Fraction of a number',s:'¾',g(){const d=pick([2,3,4,5,6,8,10]),n=r(1,d-1),w=d*r(2,10);return{t:`${n}/${d} of ${w} = ?`,a:w/d*n,tip:`Split ${w} into ${d} equal parts (${w} ÷ ${d}). Then take ${n} of those parts.`}}},
+  {k:'round',n:'Rounding',s:'≈',g(){const v=r(1001,9999),p=pick([10,100,1000]),nm={10:'ten',100:'hundred',1000:'thousand'}[p];return{t:`Round ${f(v)} to the nearest ${nm}`,a:Math.round(v/p)*p,tip:`Look at the digit just right of the ${nm}s place. 5 or more rounds up; 4 or less stays.`}}},
+  {k:'dec',n:'Decimals (tenths)',s:'0.1',g(){const a=r(1,99)/10,b=r(1,99)/10;return{t:`${f(a)} + ${f(b)} = ?`,a:rd(a+b),tip:'Line up the decimal points. Add the tenths first, then the ones. Use the . key for the point.'}}}
+ ],
+ 5:[
+  {k:'mul',n:'Multiplying',s:'×',g(){const a=r(102,499),b=r(12,39);return{t:`${a} × ${b} = ?`,a:a*b,tip:`Break ${b} apart: ${a} × ${Math.floor(b/10)*10} plus ${a} × ${b%10}. Then add.`}}},
+  {k:'div',n:'Dividing',s:'÷',g(){const d=r(11,32),q=r(21,199);return{t:`${f(d*q)} ÷ ${d} = ?`,a:q,tip:`Estimate first: ${d} is close to ${Math.round(d/10)*10}. Guess, then check with ${d} × your guess.`}}},
+  {k:'dec',n:'Decimals',s:'0.01',g(){const a=r(101,999)/100,b=r(11,a*100-1)/100;if(Math.random()<.5)return{t:`${f(a)} + ${f(b)} = ?`,a:rd(a+b),tip:'Line up the decimal points. Add hundredths, then tenths, then ones.'};return{t:`${f(a)} − ${f(b)} = ?`,a:rd(a-b),tip:'Line up the decimal points. Subtract from the right and borrow when you need to.'}}},
+  {k:'pow',n:'Times and ÷ by 10, 100, 1000',s:'×10',g(){const n=r(11,999)/10,p=pick([10,100,1000]);if(Math.random()<.5)return{t:`${f(n)} × ${f(p)} = ?`,a:rd(n*p),tip:`Times ${f(p)}: move the decimal point ${String(p).length-1} place${p>10?'s':''} to the right.`};const w=r(2,999)*pick([1,10]);return{t:`${f(w)} ÷ ${f(p)} = ?`,a:rd(w/p),tip:`Divide by ${f(p)}: move the decimal point ${String(p).length-1} place${p>10?'s':''} to the left.`}}},
+  {k:'frac',n:'Fractions',s:'⅖',g(){const d=pick([2,3,4,5,6,8,10,12]);if(Math.random()<.5){const n=r(1,d-1),w=d*r(3,15);return{t:`${n}/${d} × ${w} = ?`,a:w/d*n,tip:`${w} ÷ ${d} = ${w/d}, then times ${n}.`}}const a=r(1,d-1),b=r(1,d-1);return{t:`${a}/${d} + ${b}/${d} = ?/${d}`,a:a+b,tip:'Same bottom number: just add the top numbers. The answer can be more than the bottom number.'}}},
+  {k:'vol',n:'Volume of a box',s:'▣',g(){const l=r(2,12),w=r(2,9),h=r(2,8);return{t:`A box is ${l} × ${w} × ${h} cm. Volume = ? cubic cm`,a:l*w*h,tip:`Volume = length × width × height: ${l} × ${w} = ${l*w}, then × ${h}.`}}},
+  {k:'ops',n:'Parentheses',s:'( )',g(){const a=r(2,9),b=r(2,9),c=r(2,9),d=r(2,9);if(Math.random()<.5)return{t:`(${a} + ${b}) × ${c} = ?`,a:(a+b)*c,tip:'Do what is inside the ( ) first.'};const x=c*d;return{t:`${a*b} − ${x} ÷ ${c} = ?`,a:a*b-d,tip:'Divide before you subtract.'}}},
+  {k:'round',n:'Rounding decimals',s:'≈',g(){const v=r(101,9999)/100,p=pick(['whole number','tenth']);return{t:`Round ${f(v)} to the nearest ${p}`,a:p==='tenth'?Math.round(v*10)/10:Math.round(v),tip:p==='tenth'?'Look at the hundredths digit. 5 or more rounds the tenths up.':'Look at the tenths digit. 5 or more rounds up.'}}}
+ ],
+ 6:[
+  {k:'mul',n:'Multiplying',s:'×',g(){const a=r(23,99),b=r(12,48);return{t:`${a} × ${b} = ?`,a:a*b,tip:`Break it up: ${a} × ${Math.floor(b/10)*10} plus ${a} × ${b%10}.`}}},
+  {k:'div',n:'Long division',s:'÷',g(){const d=r(11,25),q=r(12,99);return{t:`${f(d*q)} ÷ ${d} = ?`,a:q,tip:`Estimate: ${d} is about ${Math.round(d/10)*10}. Guess, then check with ${d} × your guess.`}}},
+  {k:'int',n:'Negative numbers',s:'±',g(){const a=r(-20,20),b=r(-20,20),o=pick(['+','−','×']);const ans=o==='+'?a+b:o==='−'?a-b:a*b;return{t:`${fp(a)} ${o} ${fp(b)} = ?`,a:ans,tip:o==='×'?'Same signs make a positive. Different signs make a negative. Use the ± key for a negative answer.':'Subtracting a negative is the same as adding. Picture a number line.'}}},
+  {k:'dec',n:'Decimals',s:'0.5',g(){const t=r(0,2);if(t===0){const a=r(101,999)/100,b=r(11,99)/10;return{t:`${f(a)} + ${f(b)} = ?`,a:rd(a+b),tip:'Line up the decimal points, then add like whole numbers.'}}if(t===1){const a=r(11,99)/10,b=r(2,9);return{t:`${f(a)} × ${b} = ?`,a:rd(a*b),tip:'Multiply as if there were no point, then put back one digit after the point.'}}const b=r(2,9),q=r(11,99)/10;return{t:`${f(rd(q*b))} ÷ ${b} = ?`,a:q,tip:'Divide like whole numbers and keep the decimal point in the same spot.'}}},
+  {k:'pct',n:'Percents',s:'%',g(){const p=pick([5,10,15,20,25,30,40,50,60,75]),step=100/gcd(p,100),n=step*r(1,Math.max(2,Math.floor(200/step)));return{t:`${p}% of ${f(n)} = ?`,a:rd(p*n/100),tip:`Find 10% first (${f(n)} ÷ 10 = ${f(n/10)}), then build up to ${p}%.`}}},
+  {k:'exp',n:'Exponents',s:'x²',g(){if(Math.random()<.6){const b=r(2,15);return{t:`${b}² = ?`,a:b*b,tip:`${b}² means ${b} × ${b}.`}}const b=r(2,6);return{t:`${b}³ = ?`,a:b**3,tip:`${b}³ means ${b} × ${b} × ${b}.`}}},
+  {k:'ops',n:'Order of operations',s:'( )',g(){const t=r(0,2),a=r(2,12),b=r(2,9),c=r(2,9);if(t===0)return{t:`${a} + ${b} × ${c} = ?`,a:a+b*c,tip:'Multiply before you add.'};if(t===1)return{t:`(${a} + ${b}) × ${c} = ?`,a:(a+b)*c,tip:'Do what is inside the ( ) first.'};const d=r(2,6),e=d*r(2,9);return{t:`${a} × ${b} − ${e} ÷ ${d} = ?`,a:a*b-e/d,tip:'Do × and ÷ first, left to right, then subtract.'}}},
+  {k:'ratio',n:'Ratios',s:':',g(){const a=r(1,9),b=r(2,12),k=r(2,9);return{t:`${a} : ${b} = ${a*k} : ?`,a:b*k,tip:`${a} became ${a*k}. What did you multiply by? Do the same to ${b}.`}}},
+  {k:'rate',n:'Unit rates',s:'$',g(){const it=pick(['notebooks','apples','pencils','tickets','juice boxes']),n=r(2,9),u=r(2,15);return{t:`${n} ${it} cost $${n*u}. Dollars for 1?`,a:u,tip:`Divide the total cost by how many: $${n*u} ÷ ${n}.`}}}
+ ]
+};
+const MIX={k:'mix',n:'All topics',s:'🎲'};
+const GR=[4,5,6],ord=g=>g+'th';
+const topics=g=>[MIX,...G[g]];
+const tname=(g,k)=>(topics(g).find(x=>x.k===k)||MIX).n;
+const STONES=[[40,292],[92,284],[146,274],[196,262],[244,246],[290,226],[328,200],[344,170],[340,140],[322,112],[300,98]];
+const CHEERS=['Great job!','You got it!','Super!','Awesome!','Yes! Nice work!','Wow, smart!','Hop hop hooray!'];
+const N=10,WEEK=7*864e5;
+const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+let st=Object.assign({gr:4,tp:'mix',name:''},store.get('nh-set3',{}));if(!G[st.gr])st.gr=4;
+let sound=store.get('nh-sound',true),q=null,typed='',tries=0,idx=0,pts=0,correct=0,hops=0,busy=false,qStart=0,usedTip=false,roundStart=0,playing=false;
+let kids=[],db=null,canDel=false,rows=[],live=false,lb={g:st.gr,t:'week',tp:st.tp};
+
+function make(){const list=G[st.gr],tp=st.tp==='mix'?pick(list):(list.find(x=>x.k===st.tp)||list[0]);return tp.g()}
+const reveal=()=>{const i=q.t.lastIndexOf('?');return i<0?`${q.t} = ${f(q.a)}`:q.t.slice(0,i)+f(q.a)+q.t.slice(i+1)};
+const cleanName=s=>String(s||'').replace(/[^A-Za-z0-9 .'\-]/g,'').replace(/\s+/g,' ').trim().slice(0,16);
+
+/* sound */
+let ac=null;
+function beep(fr,d,type){if(!sound)return;try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();const o=ac.createOscillator(),g=ac.createGain();o.type=type||'sine';o.frequency.value=fr;g.gain.setValueAtTime(.15,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+d)}catch(e){}}
+const yay=()=>{beep(660,.15);setTimeout(()=>beep(880,.2),110)};
+const oops=()=>beep(200,.25,'triangle');
+
+/* hill */
+$('stones').innerHTML=STONES.slice(0,N).map((p,i)=>`<g><ellipse cx="${p[0]}" cy="${p[1]+3}" rx="17" ry="6" fill="#000" opacity=".15"/><ellipse id="st${i}" cx="${p[0]}" cy="${p[1]}" rx="16" ry="7" fill="#e9e2d0" stroke="#2a1d0e" stroke-width="2"/></g>`).join('');
+function place(){const p=STONES[hops];$('pip').style.transform=`translate(${p[0]}px,${p[1]-4}px)`;
+  for(let i=0;i<N;i++)$('st'+i).setAttribute('fill',i<hops?'#ffd23f':'#e9e2d0');
+  $('hopLbl').textContent=`Hops: ${hops} / ${N}`;$('pts').textContent=`${pts} pts`;$('who').textContent=`Player: ${st.name||'?'}`}
+function hopAnim(){place();const b=$('pipBody');b.classList.remove('hop');void b.getBoundingClientRect();b.classList.add('hop')}
+
+/* keypad */
+const KEYS=[['7'],['8'],['9'],['del','⌫','fn','Delete'],['4'],['5'],['6'],['neg','±','fn','Make negative'],['1'],['2'],['3'],['.','.','fn','Decimal point'],['0','0','zero'],['go','Check ✓','go','Check answer']];
+$('pad').innerHTML=KEYS.map(k=>`<button data-k="${k[0]}" class="${k[2]||''}"${k[3]?` aria-label="${k[3]}"`:''}>${k[1]||k[0]}</button>`).join('');
+$('pad').addEventListener('click',e=>{const b=e.target.closest('button');if(b)key(b.dataset.k)});
+document.addEventListener('keydown',e=>{if(!$('setup').hidden||!$('end').hidden||!$('fun').hidden||!playing)return;if(e.target.closest&&e.target.closest('input,select'))return;if(/^\d$/.test(e.key))key(e.key);else if(e.key==='.')key('.');else if(e.key==='-')key('neg');else if(e.key==='Backspace')key('del');else if(e.key==='Enter'){e.preventDefault();key('go')}});
+function key(k){
+  if(busy||!playing)return;
+  const box=$('ans');box.className='ans';
+  if(k==='go'){check();return}
+  if(k==='del')typed=typed.slice(0,-1);
+  else if(k==='neg')typed=typed.startsWith('-')?typed.slice(1):'-'+typed;
+  else if(k==='.'){if(!typed.includes('.'))typed+=(/\d$/.test(typed)?'':'0')+'.'}
+  else if(typed.replace(/[-.]/g,'').length<7){typed=(typed==='0'?'':typed==='-0'?'-':typed)+k}
+  beep(520,.04);box.textContent=typed.replace('-','−');
+}
+
+function show(){
+  q=make();typed='';tries=0;usedTip=false;qStart=performance.now();
+  $('q').textContent=q.t;$('q').className='q big'+(q.t.length>26?' long':q.t.length>14?' mid':'');
+  $('ans').textContent='';$('ans').className='ans';
+  $('msg').textContent=idx===0?'Type your answer!':'Next one!';
+  $('countLbl').textContent=`Question ${idx+1} of ${N}`;
+  $('tip').hidden=true;
+}
+function check(){
+  const v=parseFloat(typed);
+  if(typed===''||isNaN(v)){$('msg').textContent='Type a number first 🙂';return}
+  const box=$('ans');
+  if(Math.abs(v-q.a)<1e-6){
+    box.className='ans ok';yay();
+    let gain;
+    if(tries===0){const sec=(performance.now()-qStart)/1000;const bonus=usedTip?0:Math.max(0,Math.round(50-sec*50/15));gain=100+bonus;correct++}
+    else gain=30;
+    pts+=gain;hops++;
+    $('msg').textContent=`${pick(CHEERS)} +${gain}`;
+    $('q').textContent=reveal();hopAnim();next();
+  }else{
+    tries++;oops();box.className='ans no';
+    if(tries<2){$('msg').textContent='Almost! Try again 💪';setTimeout(()=>{typed='';box.textContent='';box.className='ans'},700)}
+    else{$('msg').textContent=`The answer is ${f(q.a)}.`;$('q').textContent=reveal();$('tip').textContent='💡 '+q.tip;$('tip').hidden=false;next(2600)}
+  }
+}
+function next(ms){busy=true;setTimeout(()=>{busy=false;idx++;if(idx>=N)finish();else if(idx===5)fun(()=>show());else show()},ms||1300)}
+$('skipBtn').addEventListener('click',()=>{if(busy||!playing)return;$('msg').textContent=`It was ${f(q.a)}.`;$('q').textContent=reveal();next(1800)});
+$('hintBtn').addEventListener('click',()=>{if(!playing)return;usedTip=true;$('tip').textContent='💡 '+q.tip;$('tip').hidden=false});
+
+/* setup */
+function drawOpts(){
+  $('grOpts').innerHTML=GR.map(g=>`<button data-gr="${g}" aria-pressed="${st.gr===g}"><span class="s">${ord(g)}</span>grade</button>`).join('');
+  if(!topics(st.gr).some(x=>x.k===st.tp))st.tp='mix';
+  $('tpOpts').innerHTML=topics(st.gr).map(o=>`<button data-tp="${o.k}" aria-pressed="${st.tp===o.k}"><span class="s">${o.s}</span>${o.n}</button>`).join('');
+  const best=store.get('nh-best3',{})[st.gr+st.tp];
+  $('bestLbl').textContent=best!=null?`Your best here on this device: ${best} points`:'Tip: “All topics” is the main class challenge for your grade.';
+}
+$('grOpts').addEventListener('click',e=>{const b=e.target.closest('button');if(b){st.gr=+b.dataset.gr;beep(600,.05);drawOpts()}});
+$('tpOpts').addEventListener('click',e=>{const b=e.target.closest('button');if(b){st.tp=b.dataset.tp;beep(600,.05);drawOpts()}});
+function start(){
+  if(SITE){
+    const k=kids.find(x=>x.id===st.kid);
+    if(!k){$('kidErr').textContent='';$('nameErr').textContent='';$('bestLbl').textContent='Tap who is playing first (or add a kid below).';$('kidMgr').open=!kids.length;return}
+    st.name=k.name;st.gr=k.grade;$('nameIn').value=k.name;
+  }
+  const nm=cleanName($('nameIn').value);
+  if(nm.length<2){$('nameErr').textContent='Please type your name (at least 2 letters).';$('nameIn').focus();return}
+  st.name=nm;$('nameIn').value=nm;$('nameErr').textContent='';store.set('nh-set3',st);
+  idx=0;pts=0;correct=0;hops=0;busy=false;playing=true;roundStart=Date.now();
+  $('modeLbl').textContent=`Grade ${st.gr} · ${tname(st.gr,st.tp)}`;
+  $('setup').hidden=true;$('end').hidden=true;place();show();
+}
+function drawKids(){
+  if(!SITE)return;
+  $('kidBox').hidden=false;$('nameBox').hidden=true;
+  if(!kids.some(k=>k.id===st.kid))st.kid=kids.length===1?kids[0].id:null;
+  const k=kids.find(x=>x.id===st.kid);if(k)st.gr=k.grade;
+  $('kidOpts').innerHTML=kids.length?kids.map(k=>`<button data-kid="${k.id}" aria-pressed="${k.id===st.kid}"><span class="s">${esc(k.name)}</span>${ord(k.grade)} grade</button>`).join(''):'<div class="empty" style="grid-column:1/-1">No kids yet. Add each kid once with their grade.</div>';
+  $('kidList').innerHTML=kids.map(k=>`<li><span>${esc(k.name)} · ${ord(k.grade)} grade</span><button data-rm="${k.id}">Remove</button></li>`).join('');
+  if(!kids.length)$('kidMgr').open=true;
+}
+$('kidOpts').addEventListener('click',e=>{const b=e.target.closest('button[data-kid]');if(!b)return;st.kid=+b.dataset.kid;beep(600,.05);drawKids();drawOpts()});
+$('kidAdd').addEventListener('click',async()=>{
+  const name=cleanName($('kidName').value),grade=+$('kidGrade').value;
+  if(name.length<2){$('kidErr').textContent='Type the kid’s name (at least 2 letters).';return}
+  $('kidAdd').disabled=true;
+  try{const res=await fetch('/api/math/kid',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json','x-ld':'1'},body:JSON.stringify({name,grade})});const d=await res.json().catch(()=>({}));
+    if(!res.ok){$('kidErr').textContent=d.error||'Could not add.';}else{$('kidErr').textContent='';$('kidName').value='';st.kid=d.id;await loadSite();drawKids();drawOpts()}}
+  catch(e){$('kidErr').textContent='Could not add. Check the internet and try again.'}
+  $('kidAdd').disabled=false;
+});
+$('kidName').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('kidAdd').click()}});
+$('kidList').addEventListener('click',async e=>{
+  const b=e.target.closest('button[data-rm]');if(!b)return;
+  if(b.dataset.confirm!=='1'){b.dataset.confirm='1';b.textContent='Tap again: removes their scores too';return}
+  b.disabled=true;
+  try{await fetch('/api/math/kid/remove',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json','x-ld':'1'},body:JSON.stringify({id:+b.dataset.rm})});await loadSite();drawKids();drawOpts()}catch(err){b.textContent='Could not remove'}
+});
+function openSetup(){$('nameIn').value=st.name||'';drawKids();drawOpts();$('setup').hidden=false;setTimeout(()=>{if(!st.name)$('nameIn').focus()},50)}
+$('startBtn').addEventListener('click',start);
+$('nameIn').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();start()}});
+$('setBtn').addEventListener('click',openSetup);
+$('againBtn').addEventListener('click',start);
+$('boardBtn').addEventListener('click',()=>{$('end').hidden=true;location.hash='board';$('board').scrollIntoView({behavior:'smooth'})});
+
+async function finish(){
+  playing=false;
+  const bests=store.get('nh-best3',{}),k=st.gr+st.tp,old=bests[k];
+  if(old==null||pts>old){bests[k]=pts;store.set('nh-best3',bests)}
+  $('endT').textContent=correct>=9?'Superstar! 🌟':correct>=6?'Great climbing!':'Nice try!';
+  $('endPts').textContent=`${pts} pts`;
+  $('endTxt').textContent=`${st.name}, you got ${correct} of ${N} right on the first try.`;
+  $('endRank').textContent='Saving your score…';
+  $('end').hidden=false;[523,659,784,1046].forEach((fr,i)=>setTimeout(()=>beep(fr,.2),i*140));
+  const rec={kid:st.kid,name:st.name,key:SITE?'k'+st.kid:st.name.toLowerCase(),grade:st.gr,topic:st.tp,points:pts,correct,secs:Math.round((Date.now()-roundStart)/1000),at:Date.now()};
+  const ok=await saveScore(rec);
+  lb.g=st.gr;lb.tp=st.tp;drawFilters();render();
+  const list=ranked(st.gr,st.tp,'week'),pos=list.findIndex(x=>x.key===rec.key)+1;
+  $('endRank').textContent=!ok?'Your score could not be saved to the class board this time.':pos?`You are #${pos} this week in ${st.gr}th grade · ${tname(st.gr,st.tp)}!`:'Score saved!';
+}
+
+/* scores: shared board when available, this device otherwise */
+async function saveScore(rec){
+  if(SITE){
+    try{const res=await fetch('/api/math/score',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json','x-ld':'1'},body:JSON.stringify(rec)});if(!res.ok)return false;await loadSite();return true}catch(e){return false}
+  }
+  if(db){
+    for(let i=0;i<2;i++){try{await db.collection('scores').add(rec);return true}catch(e){if(e&&e.code==='unavailable'&&i===0){await new Promise(z=>setTimeout(z,600+Math.random()*600));continue}break}}
+    return false;
+  }
+  const loc=store.get('nh-local',[]);loc.push(rec);store.set('nh-local',loc.slice(-400));rows=loc;return true;
+}
+function ranked(g,tp,t){
+  const since=t==='week'?Date.now()-WEEK:0,by={};
+  for(const x of rows){
+    if(!x||x.grade!==g||x.topic!==tp||!(x.at>=since))continue;
+    const k=String(x.key||x.name||'').toLowerCase();if(!k)continue;
+    const p=Number(x.points)||0,b=by[k];
+    if(!b)by[k]={key:k,name:String(x.name||k),best:p,correct:Number(x.correct)||0,rounds:1,at:x.at};
+    else{b.rounds++;if(p>b.best||(p===b.best&&x.at<b.at)){b.best=p;b.correct=Number(x.correct)||0;b.name=String(x.name||k);b.at=x.at}}
+  }
+  return Object.values(by).sort((a,b)=>b.best-a.best||a.at-b.at);
+}
+const MED=['🥇','🥈','🥉'];
+function render(){
+  const list=ranked(lb.g,lb.tp,lb.t).slice(0,25),me=SITE?'k'+st.kid:(st.name||'').toLowerCase();
+  if(!list.length){$('lb').innerHTML=`<li class="empty" style="display:block">No scores yet for ${lb.g}th grade · ${esc(tname(lb.g,lb.tp))}${lb.t==='week'?' this week':''}. Be the first!</li>`;return}
+  $('lb').innerHTML=list.map((x,i)=>`<li class="${i===0?'top1':''}${x.key===me?' me':''}"><span class="rk">${MED[i]||i+1}</span><span class="nm">${esc(x.name)}<span class="sub">${x.correct}/10 first try · ${x.rounds} round${x.rounds>1?'s':''}</span></span><span class="sc">${x.best}</span>${canDel?`<button class="del" data-key="${esc(x.key)}" aria-label="Remove ${esc(x.name)}">Remove</button>`:''}</li>`).join('');
+}
+function drawFilters(){
+  for(const b of $('lbGrade').children)b.setAttribute('aria-pressed',+b.dataset.g===lb.g);
+  for(const b of $('lbTime').children)b.setAttribute('aria-pressed',b.dataset.t===lb.t);
+  $('lbTopic').innerHTML=topics(lb.g).map(o=>`<option value="${o.k}"${o.k===lb.tp?' selected':''}>${o.n}</option>`).join('');
+  if(!topics(lb.g).some(o=>o.k===lb.tp)){lb.tp='mix';$('lbTopic').value='mix'}
+}
+$('lbGrade').addEventListener('click',e=>{const b=e.target.closest('button');if(b){lb.g=+b.dataset.g;drawFilters();render()}});
+$('lbTime').addEventListener('click',e=>{const b=e.target.closest('button');if(b){lb.t=b.dataset.t;drawFilters();render()}});
+$('lbTopic').addEventListener('change',e=>{lb.tp=e.target.value;render()});
+$('lb').addEventListener('click',async e=>{
+  const b=e.target.closest('.del');if(!b||!(db||SITE))return;
+  if(b.dataset.confirm!=='1'){b.dataset.confirm='1';b.textContent='Tap again to remove';return}
+  b.disabled=true;b.textContent='Removing…';
+  const k=b.dataset.key;
+  if(SITE){try{const res=await fetch('/api/math/remove',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json','x-ld':'1'},body:JSON.stringify({key:k,grade:lb.g})});if(!res.ok)throw 0;await loadSite()}catch(err){b.textContent='Could not remove'}return}
+  try{const snap=await db.collection('scores').where('key','==',k).where('grade','==',lb.g).get();for(const d of snap.docs){await db.collection('scores').doc(d.id).delete()}}catch(err){b.textContent='Could not remove'}
+});
+
+const SITE=/(^|\.)trivedipos\.com$/.test(location.hostname)||location.pathname.startsWith('/math');
+async function loadSite(){
+  const res=await fetch('/api/math/scores',{credentials:'same-origin'});
+  if(res.status===401)throw{gate:'signin'};
+  if(res.status===403)throw{gate:'blocked',msg:(await res.json().catch(()=>({}))).error};
+  if(!res.ok)throw{};
+  const d=await res.json();canDel=!!d.admin;kids=Array.isArray(d.kids)?d.kids.map(k=>({id:Number(k.id),name:String(k.name),grade:Number(k.grade)})).filter(k=>G[k.grade]):[];rows=Array.isArray(d.scores)?d.scores:[];
+  live=true;$('boardNote').textContent='Class board · best round per player · updates every 20 seconds';render();return d;
+}
+function gate(kind,msg){
+  $('setup').hidden=true;$('gate').hidden=false;
+  if(kind==='blocked'){$('gateT').textContent='This login can’t play yet';$('gateP').textContent=msg||'Ask the owner to turn on Ledger Desk for this login.';$('gateA').hidden=true}
+}
+async function connectSite(){
+  try{await loadSite();drawKids();drawOpts()}
+  catch(e){if(e&&e.gate){gate(e.gate,e.msg);return}$('boardNote').textContent='The class board is not available right now. Try reloading.';return}
+  setInterval(()=>{if(!document.hidden&&!playing)loadSite().catch(()=>{})},20000);
+}
+async function connect(){
+  if(SITE)return connectSite();
+  let timer=setTimeout(()=>{if(!live)$('boardNote').textContent='Still connecting to the class board…'},10000);
+  try{
+    db=await window.claude?.use?.('db')||null;
+    const user=await window.claude?.use?.('user')||null;
+    canDel=user?(await user.canEdit().catch(()=>false))||false:false;
+  }catch(e){db=null}
+  if(!db){clearTimeout(timer);rows=store.get('nh-local',[]);$('boardNote').textContent='Scores on this device only. Open the class link to compete with everyone.';render();return}
+  db.collection('scores').orderBy('at','desc').limit(1000).onSnapshot(snap=>{
+    rows=snap.docs.map(d=>d.data()).filter(Boolean);
+    if(!snap.metadata.fromCache){live=true;clearTimeout(timer);$('boardNote').textContent='Class board · updates live · best round per player'}
+    render();
+  },err=>{clearTimeout(timer);$('boardNote').textContent='The class board is not available right now.'});
+}
+
+
+/* bonus games (just for fun, no leaderboard points) */
+let funDone=null,funTimers=[];
+const clearFun=()=>{funTimers.forEach(t=>{clearTimeout(t);clearInterval(t)});funTimers=[]};
+function fun(after){
+  funDone=after||null;$('fun').hidden=false;$('funGo').textContent=after?'Back to math ➜':'Close';
+  (Math.random()<.5?balloons:memory)();
+}
+function endFun(){clearFun();$('fun').hidden=true;$('funArea').innerHTML='';const d=funDone;funDone=null;if(d)d()}
+$('funGo').addEventListener('click',endFun);
+$('endFun').addEventListener('click',()=>{$('end').hidden=true;fun(()=>{$('end').hidden=false})});
+function balloons(){
+  $('funT').textContent='🎈 Balloon pop!';$('funP').textContent='Tap as many balloons as you can in 15 seconds.';
+  $('funArea').innerHTML='<div class="sky" id="sky"></div>';
+  const sky=$('sky'),cols=['#ff5a36','#2f8fe8','#ffd23f','#2f9e4a','#b65cff','#ff8fc7'];let n=0,left=15;
+  const stat=()=>$('funStat').textContent=`Popped ${n} · ${left}s`;stat();
+  sky.addEventListener('pointerdown',e=>{const b=e.target.closest('.bal');if(!b)return;n++;beep(500+Math.random()*500,.08);const x=document.createElement('span');x.className='pop';x.textContent='POP!';x.style.left=b.offsetLeft+'px';x.style.top=(b.getBoundingClientRect().top-sky.getBoundingClientRect().top)+'px';sky.appendChild(x);setTimeout(()=>x.remove(),600);b.remove();stat()});
+  funTimers.push(setInterval(()=>{if(left<=0)return;const b=document.createElement('button');b.className='bal';b.setAttribute('aria-label','Balloon');b.style.background=pick(cols);b.style.left=r(2,Math.max(3,sky.clientWidth-64))+'px';b.style.animationDuration=r(30,55)/10+'s';b.addEventListener('animationend',()=>b.remove());sky.appendChild(b)},420));
+  funTimers.push(setInterval(()=>{left--;stat();if(left<=0){clearFun();sky.querySelectorAll('.bal').forEach(b=>b.remove());$('funP').textContent=`Time’s up! You popped ${n} balloons.`;[523,784].forEach((fr,i)=>setTimeout(()=>beep(fr,.15),i*120))}},1000));
+}
+function memory(){
+  $('funT').textContent='🃏 Memory match!';$('funP').textContent='Flip two cards at a time. Find all the pairs.';
+  const sy=['★','●','▲','◆','♥','✿'],deck=[...sy,...sy].sort(()=>Math.random()-.5);let open=[],found=0,flips=0,lock=false;
+  $('funArea').innerHTML='<div class="cards" id="cards">'+deck.map((c,i)=>`<button class="card" data-i="${i}" aria-label="Card ${i+1}">${c}</button>`).join('')+'</div>';
+  const stat=()=>$('funStat').textContent=`Pairs ${found}/${sy.length} · Flips ${flips}`;stat();
+  $('cards').addEventListener('click',e=>{const b=e.target.closest('.card');if(!b||lock||b.classList.contains('up')||b.classList.contains('done'))return;
+    b.classList.add('up');open.push(b);beep(600,.05);
+    if(open.length===2){flips++;const[a,c]=open;
+      if(a.textContent===c.textContent){a.className=c.className='card done';open=[];found++;yay();if(found===sy.length)$('funP').textContent=`You found them all in ${flips} flips!`}
+      else{lock=true;funTimers.push(setTimeout(()=>{a.classList.remove('up');c.classList.remove('up');open=[];lock=false},800))}
+      stat()}});
+}
+
+/* sound toggle */
+function drawSound(){$('soundBtn').textContent=sound?'🔊 Sound on':'🔇 Sound off';$('soundBtn').setAttribute('aria-pressed',sound)}
+$('soundBtn').addEventListener('click',()=>{sound=!sound;store.set('nh-sound',sound);drawSound();beep(600,.08)});
+
+drawSound();drawFilters();place();q=make();$('q').textContent=q.t;$('q').className='q big'+(q.t.length>26?' long':q.t.length>14?' mid':'');render();openSetup();connect();
+}
+</script>
+</body>
+</html>
