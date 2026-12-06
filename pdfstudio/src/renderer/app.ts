@@ -20,6 +20,8 @@ import { appBridge, fromBase64, shareBytes } from './native';
 import { scanAiMenu } from './scan-ai';
 import { openScanner } from './scan';
 import { editEmbeddedImage, readScanText } from './pdf-editing';
+import { Panels } from './panels';
+import { FindTool } from './findtool';
 import type { Api } from '../main/preload';
 
 declare global { interface Window { api: Api; app: App } }
@@ -48,6 +50,11 @@ export class App implements PageHooks {
   busy = false;
   api = api;
   mobile!: Mobile;
+  /** comments + attachments panel, and the Ctrl+K box (see panels.ts, findtool.ts) */
+  panels!: Panels;
+  findTool!: FindTool;
+  /** every toolbar action by name (filled in bind(); the Ctrl+K box runs commands through it) */
+  actions: Record<string, (b: HTMLElement) => void> = {};
 
   constructor() {
     this.editor = new Editor(this);
@@ -130,6 +137,7 @@ export class App implements PageHooks {
     this.updateUi();
     this.syncToolbar();
     this.editor.buildOptions();
+    this.panels?.refresh();
   }
 
   async closeTab(tab: DocTab) {
@@ -235,6 +243,7 @@ export class App implements PageHooks {
 
   /** called after any content mutation */
   onDocChanged() {
+    this.panels?.refresh();
     this.renderTabs();
     this.updateUi();
     this.syncToolbar();
@@ -272,6 +281,7 @@ export class App implements PageHooks {
     });
     ($('[data-action=undo]') as HTMLButtonElement).disabled = !t || !t.past.length;
     ($('[data-action=redo]') as HTMLButtonElement).disabled = !t || !t.future.length;
+    this.panels?.sync();
   }
 
   // ---- zoom ----
@@ -723,6 +733,8 @@ export class App implements PageHooks {
 const app = new App();
 window.app = app;
 app.mobile = new Mobile(app);
+app.panels = new Panels(app);
+app.findTool = new FindTool(app);
 
 // ---- Android wrapper hooks (harmless in a normal browser) ----
 let ready = false;
@@ -786,7 +798,11 @@ function bind() {
     print: () => app.printDoc(),
     rotateMenu: (b) => app.rotateMenu(b),
     shrink: () => app.shrinkDoc(),
+    // panels (comments / attachments) and the find-a-tool box
+    comments: () => app.panels.toggle(),
+    findTool: () => app.findTool.toggle(),
   };
+  app.actions = actions;
   document.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
     const tool = t.closest('[data-tool]') as HTMLElement | null;
@@ -808,7 +824,7 @@ function bind() {
   ($('#searchCase') as HTMLInputElement).onchange = () => app.runSearch();
 
   document.addEventListener('keydown', (e) => {
-    if (e.defaultPrevented || e.altKey || document.querySelector('.modal-bg')) return;
+    if (e.defaultPrevented || e.altKey || document.querySelector('.modal-bg, .ft-bg')) return;
     const target = e.target as HTMLElement;
     const inTextEntry = target.isContentEditable || target.matches?.('input:not([type=button],[type=checkbox],[type=radio],[type=range]),textarea');
     const ctrl = e.ctrlKey || e.metaKey;
@@ -817,7 +833,8 @@ function bind() {
       if (e.key === 'Escape' && !$('#searchbar').classList.contains('hidden')) app.closeSearch();
       return;
     }
-    if (k === 'o') { e.preventDefault(); app.openDialog(); }
+    if (k === 'k') { e.preventDefault(); app.findTool.toggle(); }
+    else if (k === 'o') { e.preventDefault(); app.openDialog(); }
     else if (k === 'n') { e.preventDefault(); app.newBlank(); }
     else if (k === 's') { e.preventDefault(); app.save(e.shiftKey); }
     else if (k === 'f') { e.preventDefault(); app.openSearch(); }

@@ -223,6 +223,9 @@ export class Mobile {
       scroll.append(this.tabsRow(), this.listBox = el('div', 'mh-list'));
     } else {
       scroll.append(el('h1', 'mh-title', {}, 'Tools'));
+      const ft = el('button', 'mh-find', { 'data-id': 'findTool' }, `${icon('finder')}<span>Find a tool…</span>`);
+      ft.onclick = () => this.app.findTool.open();
+      scroll.append(ft);
       scroll.append(this.tilesRow(TOOLS, 'grid'));
       const set = this.settingsBox(); if (set) scroll.append(set);
     }
@@ -444,6 +447,8 @@ export class Mobile {
       return true;
     }
     if (document.querySelector('#menu-root .menu')) { closeMenu(); return true; }
+    if (this.app.findTool?.isOpen) { this.app.findTool.close(); return true; }
+    if (this.app.panels?.isOpen) { this.app.panels.hide(); return true; }
     if (scannerOpen()) { void scannerBack(); return true; }
     if (!$('#searchbar').classList.contains('hidden')) { this.app.closeSearch(); return true; }
     if (document.body.classList.contains('side-open')) { document.body.classList.remove('side-open'); return true; }

@@ -67,6 +67,9 @@
         </select>
         <button class="tb icon-only" data-action="zoomIn" aria-label="Zoom in" title="Zoom in (Ctrl+= or Ctrl+mouse wheel)"><i data-icon="zoomin"></i></button>
         <button class="tb icon-only" data-action="search" title="Find (Ctrl+F)"><i data-icon="search"></i></button>
+        <!-- panels: comments list, attachments, find-a-tool box -->
+        <button class="tb" data-action="comments" title="Comments and attachments in this PDF"><i data-icon="comment"></i><span>Comments</span><b class="cbadge hidden"></b></button>
+        <button class="tb icon-only" data-action="findTool" title="Find a tool (Ctrl+K)" aria-label="Find a tool" aria-keyshortcuts="Control+K"><i data-icon="finder"></i></button>
         <button class="tb" id="tbUpdate" data-action="checkUpdate" title="Check for updates"><i data-icon="update"></i><span id="tbUpdateText">Updates</span><b id="updDot" class="hidden"></b></button>
       </div>
     </div>
@@ -108,6 +111,7 @@
       </div>
       <div id="dropOverlay" class="hidden">Drop PDF to open</div>
     </section>
+    <aside id="cpanel" class="hidden" aria-label="Comments and attachments"></aside>
   </div>
   <footer id="status">
     <span id="stDoc"></span><span id="stLic"></span><span id="stCloud"></span><span id="stVer"></span><button class="tb small" id="stUpdate" title="Check for updates" style="flex-direction:row;gap:4px;min-width:0;padding:2px 8px"><span id="stUpdateText" style="color:inherit">Check for updates</span></button><span class="spacer"></span>
