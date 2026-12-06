@@ -120,7 +120,7 @@ export class DirectoryCore {
   }
   // Takes the hotels in `gone` away from login u at once: any session of theirs that is inside one of them goes back to their home hotel.
   dropSessions(email, gone) { if (!gone.length) return; this.sql.exec("UPDATE d_sessions SET as_hotel='' WHERE email=? AND as_hotel IN (" + gone.map(() => '?').join(',') + ')', email, ...gone); }
-  pubUser(u) { return { email: u.email, name: u.name || u.email, title: u.title || '', access: u.access || [], roles: u.roles || {}, role: u.role, disabled: !!u.disabled, hasPassword: !!u.hash, hasRecovery: !!u.rc, lastLogin: u.lastLogin || 0 }; }
+  pubUser(u) { return { email: u.email, name: u.name || u.email, title: u.title || '', access: u.access || [], roles: u.roles || {}, role: u.role, disabled: !!u.disabled, hasPassword: !!u.hash || !!u.trivedi, hasRecovery: !!u.rc, trivedi: !!u.trivedi, lastLogin: u.lastLogin || 0 }; }
   cookie(token, age) { return 'hd_s=' + token + '; Path=/hotel; HttpOnly; Secure; SameSite=Strict; Max-Age=' + age; }
   session(cookie) {
     const m = /(?:^|;\s*)hd_s=([a-f0-9]{64})/.exec(cookie || ''); if (!m) return null;
@@ -141,9 +141,9 @@ export class DirectoryCore {
   whoami(s) {
     const u = s.user;
     if (u.role === 'master') {
-      if (!s.as) return { user: { email: u.email, name: u.name, role: 'master', master: true, recovery: !!u.rc }, hotel: null };
-      const h = this.hotel(s.as); if (!h) { this.sql.exec("UPDATE d_sessions SET as_hotel='' WHERE h=?", s.key); return { user: { email: u.email, name: u.name, role: 'master', master: true, recovery: !!u.rc }, hotel: null }; }
-      return { user: { email: u.email, name: u.name, role: 'owner', master: true, recovery: !!u.rc }, hotel: { id: h.id, name: h.name, status: h.status, template: h.template, tz: h.tz, slug: this.ensureSlug(h).slug } };
+      if (!s.as) return { user: { email: u.email, name: u.name, role: 'master', master: true, recovery: !!u.rc, trivedi: !!u.trivedi }, hotel: null };
+      const h = this.hotel(s.as); if (!h) { this.sql.exec("UPDATE d_sessions SET as_hotel='' WHERE h=?", s.key); return { user: { email: u.email, name: u.name, role: 'master', master: true, recovery: !!u.rc, trivedi: !!u.trivedi }, hotel: null }; }
+      return { user: { email: u.email, name: u.name, role: 'owner', master: true, recovery: !!u.rc, trivedi: !!u.trivedi }, hotel: { id: h.id, name: h.name, status: h.status, template: h.template, tz: h.tz, slug: this.ensureSlug(h).slug } };
     }
     const home = this.hotel(u.hotel); if (!home) throw err(403, 'This login is not attached to a hotel any more.');
     if (home.status !== 'active') throw err(403, this.offMessage(home));
@@ -153,7 +153,7 @@ export class DirectoryCore {
     // This `role` is what the Hotel object (hotel.js > hotel-core.js) receives as me.role, so every permission check follows it.
     const role = this.roleAt(u, h);
     const list = (u.access || []).length ? [home].concat((u.access || []).map(i => this.hotel(i)).filter(x => x && x.status === 'active')).map(x => ({ id: x.id, name: x.name, current: x.id === h.id })) : [];
-    return { user: { email: u.email, name: u.name, role, title: u.title || '', master: false, recovery: !!u.rc, hotels: list, lastLogin: u.lastLogin || 0, priorFails: u.priorFails || 0, priorFailAt: u.priorFailAt || 0 }, hotel: { id: h.id, name: h.name, status: h.status, template: h.template, tz: h.tz, slug: this.ensureSlug(h).slug } };
+    return { user: { email: u.email, name: u.name, role, title: u.title || '', master: false, recovery: !!u.rc, trivedi: !!u.trivedi, hotels: list, lastLogin: u.lastLogin || 0, priorFails: u.priorFails || 0, priorFailAt: u.priorFailAt || 0 }, hotel: { id: h.id, name: h.name, status: h.status, template: h.template, tz: h.tz, slug: this.ensureSlug(h).slug } };
   }
   roleAt(u, h) { const r = h && h.id !== u.hotel && u.roles ? u.roles[h.id] : ''; return HOTEL_ROLES.includes(r) && r !== 'owner' ? r : u.role; }
   newToken(email, kind) {
@@ -217,6 +217,7 @@ export class DirectoryCore {
       const email = normEmail(b.email), f = this.fails[email] || (this.fails[email] = { n: 0, until: 0 });
       if (f.until > now()) throw err(429, 'Too many wrong tries. Wait 10 minutes, or use "Forgot password".');
       const u = this.user(email);
+      if (u && u.trivedi && !u.disabled) throw err(401, 'Use your Trivedi account password.');   // no Hotel Desk password any more: the screen signs in with the Trivedi account (not counted as a wrong try)
       if (!this.pwOk(u, b.password) || u.disabled) { if (u && !u.disabled) { u.fails = (u.fails || 0) + 1; u.lastFail = now(); try { this.saveUser(u); } catch (e) { /* keep going */ } } f.n++; if (f.n >= 8) { f.n = 0; f.until = now() + 6e5; } throw err(401, 'The e-mail address or password is wrong.'); }
       delete this.fails[email];
       if (u.role !== 'master') { const h = this.hotel(u.hotel); if (!h || h.status !== 'active') throw err(403, this.offMessage(h)); }
@@ -227,13 +228,14 @@ export class DirectoryCore {
       const u = this.user(email);
       if (!u || u.disabled) throw err(403, 'Your Trivedi account (' + email + ') has no Hotel Desk login. Ask your manager to add this e-mail in Setup › Logins.');
       if (u.role !== 'master') { const h = this.hotel(u.hotel); if (!h || h.status !== 'active') throw err(403, this.offMessage(h)); }
+      if (!u.trivedi || u.hash || u.rc) { u.trivedi = true; delete u.hash; delete u.salt; delete u.rc; this.log(email, 'now uses only the Trivedi account password (Hotel Desk password removed)'); }   // one account, one password
       this.log(email, 'signed in with the Trivedi account'); return { status: 200, json: { ok: true }, cookie: this.startSession(u) };
     }
     if (p === '/auth/forgot' && POST) {   // always the same answer, so nobody can test which e-mail addresses have a login
       const email = normEmail(b.email), f = this.forgot[email] || (this.forgot[email] = []); const hour = now() - 36e5;
       while (f.length && f[0] < hour) f.shift();
       const u = validEmail(email) ? this.user(email) : null;
-      if (u && !u.disabled && f.length < 3) {
+      if (u && !u.disabled && !u.trivedi && f.length < 3) {   // a login that uses the Trivedi account gets the Trivedi reset e-mail instead (the screen asks for both)
         f.push(now()); const link = req.origin + '/hotel/?t=' + this.newToken(email, 'reset');
         await this.mail(email, 'Reset your Hotel Desk password', 'Hello ' + (u.name || '') + ',\n\nSomeone asked to reset the Hotel Desk password for ' + email + '.\nOpen this link to choose a new password (it works for ' + RESET_MIN + ' minutes, one time):\n\n' + link + '\n\nIf you did not ask for this, ignore this e-mail. Your password stays the same.\n');
         this.log(email, 'asked for a password reset');
@@ -270,6 +272,7 @@ export class DirectoryCore {
     }
     if (p === '/auth/logout' && POST) { this.sql.exec('DELETE FROM d_sessions WHERE h=?', s.key); return { status: 200, json: { ok: true }, cookie: this.cookie('', 0) }; }
     if (p === '/auth/whoami') return { status: 200, json: this.whoami(s) };
+    if ((p === '/account/password' || p === '/account/recovery') && POST && me.trivedi) throw err(400, 'Your password is your Trivedi account password. Change it at trivedipos.com/account.');
     if (p === '/account/password' && POST) { if (!this.pwOk(me, b.old)) throw err(400, 'The current password is wrong.'); this.setPw(me, b.new); this.saveUser(me); this.sql.exec('DELETE FROM d_sessions WHERE email=? AND h<>?', me.email, s.key); return ok(); }
 
     if (p === '/account/recovery' && POST) { if (!this.pwOk(me, b.password)) throw err(400, 'The current password is wrong.'); const recoveryCode = this.makeCode(me); this.saveUser(me); this.log(me.email, 'made a new recovery code'); return ok({ recoveryCode }); }

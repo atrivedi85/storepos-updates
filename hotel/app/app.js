@@ -153,24 +153,69 @@ async function tryTrivedi() {   // already signed in to the Trivedi account in t
   try { await api('/auth/sso', {}); await refresh(); return true; } catch (e) { return false; }
 }
 const ldPost = (url, body) => fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-LD': '1' }, body: JSON.stringify(body) }).then(async r => { let d = {}; try { d = await r.json(); } catch (e) { /* none */ } if (!r.ok) { const x = new Error(d.error || 'Could not reach the server'); x.status = r.status; throw x; } return d; });
-async function joinTrivedi(email, pw) {   // quietly: never stops the front desk
-  const V = window.LDVault; if (!V || !crypto.subtle || V.passwordProblem(pw)) return;
+async function joinTrivedi(email, pw) {   // makes the Trivedi account with this e-mail and password (if there is none yet); never stops the front desk
+  const V = window.LDVault; if (!V || !crypto.subtle || V.passwordProblem(pw)) return null;
   try {
     const em = String(email).trim().toLowerCase(), nv = await V.newVault(pw), raw = new Uint8Array(await crypto.subtle.exportKey('raw', nv.dek)); let s = ''; for (const x of raw) s += String.fromCharCode(x);
-    await api('/auth/join', { auth: await V.authFor(em, pw), recAuth: await V.recAuthFor(em, nv.recovery), vault: nv.vault, dek: btoa(s) });
-  } catch (e) { /* tried again at the next sign-in */ }
+    return await api('/auth/join', { auth: await V.authFor(em, pw), recAuth: await V.recAuthFor(em, nv.recovery), vault: nv.vault, dek: btoa(s) });
+  } catch (e) { return null; }
+}
+// The 6-digit code of two-step sign-in, asked right here on the Hotel Desk screen
+function askCode(msg) {
+  return new Promise((res, rej) => {
+    $('#modal').innerHTML = `<div class="mback"><div class="mbox sm"><div class="mtitle">Two-step sign-in</div><p class="hint">${msg}</p><div class="grid"><label class="c12">6-digit code<input id="tf_code" inputmode="numeric" maxlength="7" autocomplete="one-time-code"></label></div><div class="err" id="tf_err"></div><div class="mfoot"><button class="btn" id="tf_no">Cancel</button><button class="btn blue" id="tf_ok">Sign in</button></div></div></div>`;
+    $('#tf_ok').onclick = () => { const c = $('#tf_code').value.replace(/\D/g, ''); if (c.length !== 6) { $('#tf_err').textContent = 'Type the 6 digits.'; return; } $('#modal').innerHTML = ''; res(c); };
+    $('#tf_no').onclick = () => { $('#modal').innerHTML = ''; const x = new Error('Sign-in cancelled.'); rej(x); };
+    $('#tf_code').focus();
+  });
+}
+// Sign in to the Trivedi account with this e-mail and password, then open Hotel Desk with it (that also retires the Hotel Desk password)
+async function trivediIn(email, pw) {
+  const V = window.LDVault; let username = String(email).trim().toLowerCase();
+  try { username = (await ldPost('/api/login/resolve', { id: username })).username || username; } catch (e) { /* use as typed */ }
+  let r = await ldPost('/api/login', { username, auth: await V.authFor(username, pw) });
+  if (r.need2fa) {
+    let ticket = r.ticket, msg;
+    if (r.need2fa === 'setup') { const x = await ldPost('/api/login/2fa/email', { ticket, email }); msg = 'We e-mailed a code to <b>' + esc(x.to) + '</b>.'; }
+    else msg = r.need2fa === 'email' ? 'We e-mailed a code to <b>' + esc(r.to) + '</b>. It works for 10 minutes.' : 'Type the code from your authenticator app.';
+    for (let i = 0; i < 5; i++) {
+      const code = await askCode(msg + (i ? ' <b>That code wasn\'t right.</b> Try again.' : ''));
+      try { r = await ldPost('/api/login/2fa', { ticket, code, trust: false }); break; } catch (e) { if (e.status !== 401 || /Sign in again/.test(e.message)) throw e; }
+    }
+    if (r.need2fa || !r.ok) throw new Error('Too many wrong codes. Sign in again.');
+  }
+  if (!r.escrow && r.vault) { try { const dek = await V.unlockWithPassword(r.vault, pw), raw = new Uint8Array(await crypto.subtle.exportKey('raw', dek)); let s = ''; for (const x of raw) s += String.fromCharCode(x); await ldPost('/api/me/escrow', { dek: btoa(s) }); } catch (e) { /* next time */ } }
+  await api('/auth/sso', {}); setNoAutoSso(false);
+}
+// A Hotel Desk password shorter than the Trivedi rule (10): choose a new one now; it becomes the one password for everything
+function choosePassword(email) {
+  return new Promise(res => {
+    $('#modal').innerHTML = `<div class="mback"><div class="mbox sm"><div class="mtitle">Choose a new password</div><p class="hint">Hotel Desk now uses one password for all Trivedi apps. Yours is too short: pick one with at least 10 characters. You'll use it from now on.</p><div class="grid"><label class="c12">New password (10 or more)<input type="password" id="cp_new" autocomplete="new-password"></label><label class="c12">New password again<input type="password" id="cp_new2" autocomplete="new-password"></label></div><div class="err" id="cp_err"></div><div class="mfoot"><button class="btn" id="cp_later">Later</button><button class="btn blue" id="cp_ok">Save</button></div></div></div>`;
+    $('#cp_later').onclick = () => { $('#modal').innerHTML = ''; res(false); };
+    $('#cp_ok').onclick = async () => {
+      const n = $('#cp_new').value; if (n !== $('#cp_new2').value) { $('#cp_err').textContent = 'The two passwords are not the same.'; return; }
+      const bad = window.LDVault.passwordProblem(n); if (bad) { $('#cp_err').textContent = bad; return; }
+      $('#cp_ok').disabled = true; $('#cp_err').textContent = '';
+      const j = await joinTrivedi(email, n);
+      if (!j || j.skipped || j.existed) { $('#cp_err').textContent = j && j.existed ? 'You already have a Trivedi account with this e-mail. Sign in with that password next time.' : 'That did not work. Try again later.'; $('#cp_ok').disabled = false; return; }
+      try { await trivediIn(email, n); $('#modal').innerHTML = ''; toast('New password saved. Use it for every Trivedi app.'); res(true); } catch (e) { $('#cp_err').textContent = e.message; $('#cp_ok').disabled = false; }
+    };
+    $('#cp_new').focus();
+  });
 }
 async function signInBoth(email, pw) {
   let first;
-  try { await api('/auth/login', { email, password: pw }); setNoAutoSso(false); joinTrivedi(email, pw); return; }
+  try { await api('/auth/login', { email, password: pw }); setNoAutoSso(false); }
   catch (e) { first = e; if (e.status !== 401 || !window.LDVault) throw e; }
-  // Hotel Desk's own password did not match: maybe the Trivedi account's password (changed or reset there)
-  const V = window.LDVault; let username = String(email).trim().toLowerCase();
-  try { username = (await ldPost('/api/login/resolve', { id: username })).username || username; } catch (e) { /* use as typed */ }
-  let r; try { r = await ldPost('/api/login', { username, auth: await V.authFor(username, pw) }); } catch (e) { throw (e.status === 401 ? first : e); }
-  if (r.need2fa) throw new Error('Your Trivedi account uses two-step sign-in. Sign in at trivedipos.com/books/login first, then open Hotel Desk again.');
-  if (!r.escrow && r.vault) { try { const dek = await V.unlockWithPassword(r.vault, pw), raw = new Uint8Array(await crypto.subtle.exportKey('raw', dek)); let s = ''; for (const x of raw) s += String.fromCharCode(x); await ldPost('/api/me/escrow', { dek: btoa(s) }); } catch (e) { /* next time */ } }
-  await api('/auth/sso', {}); setNoAutoSso(false);
+  if (!first) {   // signed in with the (old) Hotel Desk password: move to the one Trivedi password
+    let w = null; try { w = await api('/auth/whoami'); } catch (e) { /* keep going */ }
+    const boss = w && w.user && (w.user.master || w.user.role === 'owner');
+    if (pw.length >= 10) { const j = await joinTrivedi(email, pw); if (j && (j.made || j.existed || j.skipped)) { try { await trivediIn(email, pw); } catch (e) { /* different Trivedi password: stays as it is for now */ } } }
+    else if (!boss) await choosePassword(email);
+    return;
+  }
+  // the Hotel Desk password did not match (or there is none any more): the Trivedi account's password
+  try { await trivediIn(email, pw); } catch (e) { throw (e.status === 401 ? first : e); }
 }
 
 /* ---------- sign in, forgot password, choose a password from an e-mailed link ---------- */
@@ -192,9 +237,9 @@ async function showLogin(msg, mode) {
     e.preventDefault(); $('#le').textContent = '';
     try {
       if (mode === 'setup') await api('/master/setup', { email: $('#lu').value, password: $('#lp').value, name: $('#ln').value });
-      else if (mode === 'forgot') { const em = $('#lu').value.trim(); await api('/auth/forgot', { email: em }); return showLogin(em, 'sent'); }
+      else if (mode === 'forgot') { const em = $('#lu').value.trim(); await api('/auth/forgot', { email: em }); try { await ldPost('/api/forgot', { email: em, next: '/hotel/' }); } catch (e) { /* the Hotel Desk link still goes out */ } return showLogin(em, 'sent'); }
       else if (mode === 'recover') { if ($('#lp').value !== $('#lp2').value) throw new Error('The two passwords are not the same.'); const r = await api('/auth/recover', { email: $('#lu').value, code: $('#lc').value, password: $('#lp').value, password2: $('#lp2').value }); return showRecovery(r.recoveryCode, $('#lu').value.trim().toLowerCase(), true); }
-      else if (mode === 'token') { if ($('#lp').value !== $('#lp2').value) throw new Error('The two passwords are not the same.'); const r = await api('/auth/reset', { token, password: $('#lp').value }); history.replaceState(null, '', location.pathname); if (r.recoveryCode) return showRecovery(r.recoveryCode, tk.email, true); }
+      else if (mode === 'token') { if ($('#lp').value !== $('#lp2').value) throw new Error('The two passwords are not the same.'); if ($('#lp').value.length < 10) throw new Error('Choose a password with at least 10 characters (it will work in every Trivedi app).'); const r = await api('/auth/reset', { token, password: $('#lp').value }); history.replaceState(null, '', location.pathname); const pw0 = $('#lp').value, j = await joinTrivedi(tk.email, pw0); if (j && (j.made || j.existed)) { try { await trivediIn(tk.email, pw0); await refresh(); return; } catch (e) { /* keep the Hotel Desk password for now */ } } if (r.recoveryCode) return showRecovery(r.recoveryCode, tk.email, true); }
       else await signInBoth($('#lu').value, $('#lp').value);
       await refresh(); if (typeof phSaveSession === 'function') phSaveSession();   // the Android app keeps the sign-in so staff stay signed in
     } catch (x) { if (x.status === 403 && /turned off/.test(x.message)) history.replaceState(null, '', location.pathname); $('#le').textContent = x.message; }
@@ -206,13 +251,13 @@ function showRecovery(code, email, signIn) {
   $('#rcOk').onchange = () => { $('#rcGo').disabled = !$('#rcOk').checked; }; RCODE = { code, email, signIn };
 }
 let RCODE = null, rcLater = false;
-const needCode = () => { const u = S ? S.me : M && M.user; return !!(u && u.recovery === false && !rcLater); };
+const needCode = () => { const u = S ? S.me : M && M.user; return !!(u && u.recovery === false && !u.trivedi && !rcLater); };
 const rcBanner = () => needCode() ? '<div class="rcbanner"><span><b>Make a recovery code.</b> It lets you choose a new password if you cannot get e-mail.</span><span><button class="btn sm blue" data-act="rcAsk">Make it now</button> <button class="btn sm" data-act="rcLater">Later</button></span></div>' : '';
 function rcBox() { $('#modal').innerHTML = `<div class="mback"><div class="mbox sm"><div class="mtitle">Make a new recovery code</div><p class="hint">A new code replaces the old one. Type your current password to go on.</p><div class="grid"><label class="c12">Current password<input type="password" id="rc_pw" autocomplete="current-password"></label></div><div class="mfoot"><button class="btn" data-act="closeModal">Cancel</button><button class="btn green" data-act="rcMake">Make a new recovery code</button></div></div></div>`; }
 function linkBox(title, r, email) {   // shows the "choose your password" link after a login is made
   $('#modal').innerHTML = `<div class="mback"><div class="mbox"><div class="mtitle">${esc(title)}</div><p>${r.sent ? 'We e-mailed the link to <b>' + esc(email) + '</b>.' : '<b>The e-mail could not be sent</b> (e-mail is not set up yet, or the address refused it).'} ${r.sent ? 'You can also copy it and send it yourself:' : 'Copy this link and send it to ' + esc(email) + ' yourself:'}</p><textarea id="linkTxt" rows="3" readonly style="font-family:Consolas,monospace;font-size:13px">${esc(r.link)}</textarea><p class="hint">The link lets that person choose their password. It works for 7 days, one time. Send it only to them.</p><div class="mfoot"><button class="btn blue" data-act="copyLink">Copy link</button><button class="btn" data-act="closeModal">Done</button></div></div></div>`;
 }
-function pwBox() { $('#modal').innerHTML = `<div class="mback"><div class="mbox sm"><div class="mtitle">My password</div><div class="grid"><label class="c12">Current password<input type="password" id="pw_old" autocomplete="current-password"></label><label class="c12">New password (8 or more)<input type="password" id="pw_new" autocomplete="new-password"></label></div><div class="mfoot"><button class="btn" data-act="closeModal">Cancel</button><button class="btn green" data-act="pwSave">Change password</button></div><p class="hint" style="margin-top:14px">Recovery code: <b>${(S ? S.me : M.user).recovery ? 'you have one' : 'not made yet'}</b> · <a href="#" data-act="rcAsk">Make a new recovery code</a></p></div></div>`; }
+function pwBox() { const me0 = S ? S.me : M && M.user; if (me0 && me0.trivedi) { $('#modal').innerHTML = `<div class="mback"><div class="mbox sm"><div class="mtitle">My password</div><p>Your password is your <b>Trivedi account</b> password. It's the same in every Trivedi app.</p><p class="hint">Change it on your account page. Forgot it? Use "Forgot password" on the sign-in screen: we e-mail you a link.</p><div class="mfoot"><button class="btn" data-act="closeModal">Close</button><a class="btn blue" href="/account" target="_blank" rel="noopener">Open my account</a></div></div></div>`; return; } $('#modal').innerHTML = `<div class="mback"><div class="mbox sm"><div class="mtitle">My password</div><div class="grid"><label class="c12">Current password<input type="password" id="pw_old" autocomplete="current-password"></label><label class="c12">New password (8 or more)<input type="password" id="pw_new" autocomplete="new-password"></label></div><div class="mfoot"><button class="btn" data-act="closeModal">Cancel</button><button class="btn green" data-act="pwSave">Change password</button></div><p class="hint" style="margin-top:14px">Recovery code: <b>${(S ? S.me : M.user).recovery ? 'you have one' : 'not made yet'}</b> · <a href="#" data-act="rcAsk">Make a new recovery code</a></p></div></div>`; }
 
 /* ---------- master account: the hotels you sell to ---------- */
 async function masterLoad(user) { const r = await api('/master/hotels'); M = { user: user || (M && M.user), hotels: r.hotels, owners: r.owners, mail: r.mail }; masterDraw(); }

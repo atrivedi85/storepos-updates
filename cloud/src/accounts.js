@@ -121,7 +121,8 @@ export async function acctPublic(L, req, p, H, ip) {
     let u = id.includes('@') ? (L.usersWithEmail(id)[0] || L.findUser(id)) : L.findUser(id);
     if (u && !u.disabled && !u.pending && u.email && !limit(L, 'fg:' + u.username, 3, 36e5, H)) {
       const t = newToken(L, H, u.username, 'reset');
-      await mail(L, H, u.email, 'Reset your Trivedi POS password', 'Hello ' + (u.name || '') + ',\n\nSomeone asked to reset the password for your Trivedi POS account (' + u.email + ').\nOpen this link to choose a new password. It works for 30 minutes, one time:\n\n' + SITE + '/books/login?reset=' + t + '\n\nIf you didn\'t ask for this, ignore this email: your password stays the same.\n');
+      const want = String(b.next || ''), next = /^\/(hotel|books|math|pdfstudio)\/[A-Za-z0-9_\-./]*$/.test(want) ? want : !appOn(u, 'books') && appOn(u, 'hotel') ? '/hotel/' : '';
+      await mail(L, H, u.email, 'Reset your Trivedi POS password', 'Hello ' + (u.name || '') + ',\n\nSomeone asked to reset the password for your Trivedi POS account (' + u.email + ').\nOpen this link to choose a new password. It works for 30 minutes, one time:\n\n' + SITE + '/books/login?reset=' + t + (next ? '&next=' + encodeURIComponent(next) : '') + '\n\nIf you didn\'t ask for this, ignore this email: your password stays the same.\n');
       L.log('password reset link sent:', u.username);
     }
     return j(200, { ok: true });   // the same answer either way, so nobody can test which emails have an account

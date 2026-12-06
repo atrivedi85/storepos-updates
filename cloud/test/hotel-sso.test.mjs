@@ -47,6 +47,11 @@ test('Hotel Desk login joins the Trivedi account; Trivedi account opens Hotel De
   assert.deepEqual((await t.call('GET', '/api/me')).data.apps, { books: false, pos: false, pdf: false, math: false, hotel: true });
   const s = await t.call('POST', '/hotel/api/auth/sso', {}); assert.equal(s.status, 200, JSON.stringify(s.data)); assert.ok(t.jar.hd_s);
   assert.equal((await t.call('GET', '/hotel/api/auth/whoami')).data.user.email, 'desk@example.com');
+  // one password: after the Trivedi sign-in, Hotel Desk's own password is gone
+  const dd = D.user('desk@example.com'); assert.equal(dd.trivedi, true); assert.ok(!dd.hash); assert.ok(!dd.rc);
+  assert.equal((await t.call('GET', '/hotel/api/auth/whoami')).data.user.trivedi, true);
+  for (let i = 0; i < 10; i++) { const x = await new B(h.url).call('POST', '/hotel/api/auth/login', { email: 'desk@example.com', password: PW }); assert.equal(x.status, 401); assert.match(x.data.error, /Trivedi account password/); }
+  assert.equal((await t.call('POST', '/hotel/api/account/password', { old: PW, new: 'whatever12345' })).status, 400, 'changed in the Trivedi account instead');
   // the owner (Trivedi admin) has no Hotel Desk login with that e-mail: refused with a clear message
   const o = new B(h.url); await o.ldLogin('atrivedi85', OWNER_PW);
   const so = await o.call('POST', '/hotel/api/auth/sso', {}); assert.equal(so.status, 403); assert.match(so.data.error, /no Hotel Desk login/);
@@ -55,10 +60,9 @@ test('Hotel Desk login joins the Trivedi account; Trivedi account opens Hotel De
   assert.equal((await o.call('POST', '/api/admin/apps', { username: 'desk@example.com', apps: { hotel: false } })).status, 200);
   const t2 = new B(h.url); await t2.ldLogin('desk@example.com', PW);
   assert.equal((await t2.call('POST', '/hotel/api/auth/sso', {})).status, 403);
-  const own = await new B(h.url).call('POST', '/hotel/api/auth/login', { email: 'desk@example.com', password: PW });
-  assert.equal(own.status, 403); assert.match(own.data.error, /turned off/);
+  // (Hotel Desk's own sign-in for a login that still has its own password is covered below with night@)
   await o.call('POST', '/api/admin/apps', { username: 'desk@example.com', apps: { hotel: true } });
-  assert.equal((await new B(h.url).call('POST', '/hotel/api/auth/login', { email: 'desk@example.com', password: PW })).status, 200, 'on again');
+  const t3 = new B(h.url); await t3.ldLogin('desk@example.com', PW); assert.equal((await t3.call('POST', '/hotel/api/auth/sso', {})).status, 200, 'on again');
   // a hotel owner / the master is never given a second account automatically
   const ow = { email: 'boss@example.com', name: 'Boss', hotel: 'h1', role: 'owner', created: Date.now() }; D.setPw(ow, 'owner password 1'); D.saveUser(ow);
   const bo = new B(h.url); await bo.call('POST', '/hotel/api/auth/login', { email: 'boss@example.com', password: 'owner password 1' });
@@ -69,4 +73,10 @@ test('Hotel Desk login joins the Trivedi account; Trivedi account opens Hotel De
   const u2 = { email: 'night@example.com', name: 'Nick', hotel: 'h1', role: 'night', created: Date.now() }; D.setPw(u2, 'short123'); D.saveUser(u2);
   assert.equal((await new B(h.url).call('POST', '/hotel/api/auth/login', { email: 'night@example.com', password: 'short123' })).status, 200);
   assert.equal((await new B(h.url).call('POST', '/hotel/api/auth/login', { email: 'night@example.com', password: 'wrong pass' })).status, 401);
+  // a login with its own Hotel Desk password AND a Trivedi account that the owner turned off: refused
+  const nl = new B(h.url); await nl.call('POST', '/hotel/api/auth/login', { email: 'night@example.com', password: 'short123' });
+  const nv3 = await V.newVault('night shift pass'); assert.equal((await nl.call('POST', '/hotel/api/auth/join', { auth: await V.authFor('night@example.com', 'night shift pass'), recAuth: await V.recAuthFor('night@example.com', nv3.recovery), vault: nv3.vault })).data.made, true);
+  await o.call('POST', '/api/admin/apps', { username: 'night@example.com', apps: { hotel: false } });
+  const own = await new B(h.url).call('POST', '/hotel/api/auth/login', { email: 'night@example.com', password: 'short123' });
+  assert.equal(own.status, 403); assert.match(own.data.error, /turned off/);
 });
