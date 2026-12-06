@@ -59,6 +59,12 @@ test('Hotel Desk login joins the Trivedi account; Trivedi account opens Hotel De
   assert.equal(own.status, 403); assert.match(own.data.error, /turned off/);
   await o.call('POST', '/api/admin/apps', { username: 'desk@example.com', apps: { hotel: true } });
   assert.equal((await new B(h.url).call('POST', '/hotel/api/auth/login', { email: 'desk@example.com', password: PW })).status, 200, 'on again');
+  // a hotel owner / the master is never given a second account automatically
+  const ow = { email: 'boss@example.com', name: 'Boss', hotel: 'h1', role: 'owner', created: Date.now() }; D.setPw(ow, 'owner password 1'); D.saveUser(ow);
+  const bo = new B(h.url); await bo.call('POST', '/hotel/api/auth/login', { email: 'boss@example.com', password: 'owner password 1' });
+  const nv2 = await V.newVault('owner password 1');
+  assert.equal((await bo.call('POST', '/hotel/api/auth/join', { auth: await V.authFor('boss@example.com', 'owner password 1'), recAuth: await V.recAuthFor('boss@example.com', nv2.recovery), vault: nv2.vault })).data.skipped, 'owner');
+  assert.equal(L.findUser('boss@example.com'), null);
   // a Hotel Desk login without a Trivedi account is never blocked by the switch
   const u2 = { email: 'night@example.com', name: 'Nick', hotel: 'h1', role: 'night', created: Date.now() }; D.setPw(u2, 'short123'); D.saveUser(u2);
   assert.equal((await new B(h.url).call('POST', '/hotel/api/auth/login', { email: 'night@example.com', password: 'short123' })).status, 200);

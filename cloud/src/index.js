@@ -245,6 +245,7 @@ export default {
         const w = await dir.fetch(new Request(new URL('/hotel/api/auth/whoami', req.url), { headers: { cookie: req.headers.get('cookie') || '', 'x-hd-kind': 'dir' } }));
         if (!w.ok) return J({ error: 'Sign in first.' }, 401);
         const who = await w.json(), email = String((who.user && who.user.email) || '').toLowerCase();
+        if (who.user && (who.user.master || who.user.role === 'owner')) return J({ ok: true, skipped: 'owner' });   // owners often already have a Trivedi account under another name: they move it to this e-mail themselves (Ledger Desk > "Sign in with your email")
         return env.LEDGER.get(env.LEDGER.idFromName('main')).fetch(new Request(new URL('/api/hotel-join', req.url), { method: 'POST', headers: { 'content-type': 'application/json', 'x-ld': '1', 'x-tp-hotel-email': email, 'x-tp-hotel-name': encodeURIComponent((who.user && who.user.name) || '') }, body: await req.text() }));
       }
       if ((sub === '/auth/login' || sub === '/auth/reset' || sub === '/auth/recover') && req.method === 'POST') {   // the owner's Hotel Desk switch (Ledger Desk > Logins) also stops Hotel Desk's own sign-in

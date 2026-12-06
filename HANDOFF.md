@@ -100,6 +100,8 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 
 ## Log (newest first)
 
+- **2026-12-05 · Claude (cloud) · Hotel Desk: no automatic Trivedi account for hotel owners / the master.** Found on the owner's own logins: Ledger Desk `atrivedi85` (no e-mail on file) and Hotel Desk master `atrivedi85@gmail.com` are the same person; the background join would have made a second account. `/hotel/api/auth/join` now skips `master` and `owner` (they move their existing account to the e-mail with Ledger Desk's "Sign in with your email"). Checked live: no duplicate had been made. Test added to hotel-sso.test.mjs.
+
 - **2026-12-05 (late) · Claude (cloud) · One Trivedi account, stage 2: Hotel Desk.** Hotel Desk keeps its own logins, hotels and roles (`hotel-dir.js`, unchanged data) but now works with the Trivedi account:
   1) **Sign in on Hotel Desk** (`hotel/app/app.js` `signInBoth`): Hotel Desk's own password first (nothing changes for staff), then the Trivedi account's password (resolve + `/api/login`, then `POST /hotel/api/auth/sso`). Two-step Trivedi accounts are told to sign in at /books/login first.
   2) **Already signed in to the Trivedi account** (e.g. from /books/login?next=/hotel/): Hotel Desk opens by itself (`/hotel/api/auth/sso`: index.js asks Ledger `/api/me`, needs `apps.hotel` and an e-mail, puts it in `x-hd-sso`; the directory starts a session for the Hotel Desk login with that e-mail). After "Sign out" in Hotel Desk it doesn't sign back in by itself in that tab (`hd-no-sso`).
