@@ -57,7 +57,18 @@ test('kid code, skills, coins, shop, goal reward, cheers, report', async () => {
   assert.ok(play.kid.weights.vol > play.kid.weights.dec, 'weak skill comes up more often');
   // game tickets: 2 per round, one per game
   assert.equal(play.kid.tickets, 4);
-  for (let i = 0; i < 4; i++) assert.equal((await kid.call('POST', '/api/math/ticket', {})).status, 200);
+  { const t1 = await kid.call('POST', '/api/math/ticket', {}); assert.ok(t1.data.gid);
+    const c0 = (await kid.call('GET', '/api/math/play')).data.kid.coins;
+    const ge = await kid.call('POST', '/api/math/gameend', { gid: t1.data.gid, coins: 999 }); assert.equal(ge.data.coins, 25, 'capped at 25');
+    assert.equal((await kid.call('POST', '/api/math/gameend', { gid: t1.data.gid, coins: 10 })).data.coins, 0, 'once per ticket');
+    assert.equal((await kid.call('GET', '/api/math/play')).data.kid.coins, c0 + 25);
+    const sp = await kid.call('POST', '/api/math/spin', {}); assert.equal(sp.status, 200); assert.ok(sp.data.slot >= 0 && sp.data.slot < 8); assert.ok(sp.data.prize.label);
+    const c1 = (await kid.call('GET', '/api/math/play')).data.kid; assert.equal(c1.coins, c0 + 25 + (sp.data.prize.coins || 0));
+    const back = sp.data.prize.tickets || 0;
+    for (let i = 0; i < 2 + back; i++) assert.equal((await kid.call('POST', '/api/math/ticket', {})).status, 200);
+    // the spent coins/tickets keep the rest of this test the same as before
+    const dd = JSON.parse(L.one('SELECT data FROM math_kids WHERE id=?', maya).data); dd.coins = c0; dd.tickets = 0; L.sql.exec('UPDATE math_kids SET data=? WHERE id=?', JSON.stringify(dd), maya); }
+  assert.equal((await kid.call('POST', '/api/math/spin', {})).status, 400, 'no ticket, no spin');
   const nt = await kid.call('POST', '/api/math/ticket', {}); assert.equal(nt.status, 400); assert.match(nt.data.error, /5 more questions/);
   assert.equal((await mom.call('POST', '/api/math/ticket', { kid: maya })).status, 400, 'the parent playing for the kid uses the same tickets');
   // shop

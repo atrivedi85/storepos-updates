@@ -36,6 +36,8 @@ export const SHOP = [
   { id: 'owl', name: 'Owl', kind: 'pet', icon: '🦉', cost: 400 }, { id: 'panda', name: 'Panda', kind: 'pet', icon: '🐼', cost: 500 },
   { id: 'unicorn', name: 'Unicorn', kind: 'pet', icon: '🦄', cost: 800 }, { id: 'dragon', name: 'Dragon', kind: 'pet', icon: '🐉', cost: 1200 },
 ];
+// Spin the Wheel slots (8, equal chance): average about 26 coins per spin
+export const WHEEL = [{ label: '10', coins: 10 }, { label: '20', coins: 20 }, { label: '🎟️ +2', tickets: 2 }, { label: '15', coins: 15 }, { label: '50', coins: 50 }, { label: '10', coins: 10 }, { label: '🎟️ +1', tickets: 1 }, { label: '30', coins: 30 }];
 export const WORLDS = [[1, 'Sunny Hill'], [3, 'Whisper Woods'], [5, 'Sandy Shore'], [7, 'Snow Peak'], [9, 'Star Garden']];
 const levelOf = xp => Math.floor(Math.sqrt(Math.max(0, xp) / 500)) + 1;   // 500 XP for level 2, 2000 for 3, 4500 for 4 … (a strong round is about 1200)
 const worldOf = lv => WORLDS.filter(w => lv >= w[0]).length - 1;
@@ -67,11 +69,24 @@ function kidView(L, k) {
 }
 async function kidOps(L, req, p, H, k, who) {
   const j = H.json;
-  if (p === '/api/math/play' && req.method === 'GET') return j(200, { kid: kidView(L, k), shop: SHOP, worlds: WORLDS });
+  if (p === '/api/math/play' && req.method === 'GET') return j(200, { kid: kidView(L, k), shop: SHOP, worlds: WORLDS, wheel: WHEEL });
   if (p === '/api/math/seen' && req.method === 'POST') { const d = kidData(k); d.cheers.forEach(c => { c.seen = true; }); d.cheers = d.cheers.slice(-20); saveData(L, k.id, d); return j(200, { ok: true }); }
   if (p === '/api/math/ticket' && req.method === 'POST') {   // Games room: one game ticket per 5 questions answered (a round of 10 gives 2)
     const d = kidData(k); if ((d.tickets || 0) < 1) return j(400, { error: 'Answer 5 more questions to earn a game ticket!' });
-    d.tickets -= 1; saveData(L, k.id, d); return j(200, { ok: true, kid: kidView(L, { ...k, data: JSON.stringify(d) }) });
+    d.tickets -= 1; d.game = { gid: H.rnd(8).toString('hex'), at: H.now() }; saveData(L, k.id, d);
+    return j(200, { ok: true, gid: d.game.gid, kid: kidView(L, { ...k, data: JSON.stringify(d) }) });
+  }
+  if (p === '/api/math/gameend' && req.method === 'POST') {   // coins collected in a ticket game: at most 25, once per ticket, within 15 minutes
+    const b = await H.jbody(500), d = kidData(k), g = d.game;
+    if (!g || g.gid !== String(b.gid || '') || H.now() - g.at > 15 * 60e3) return j(200, { ok: true, coins: 0, kid: kidView(L, k) });
+    const c = Math.max(0, Math.min(25, Math.round(Number(b.coins) || 0))); d.coins += c; delete d.game; saveData(L, k.id, d);
+    return j(200, { ok: true, coins: c, kid: kidView(L, { ...k, data: JSON.stringify(d) }) });
+  }
+  if (p === '/api/math/spin' && req.method === 'POST') {   // Spin the Wheel: costs a ticket; the server picks the prize
+    const d = kidData(k); if ((d.tickets || 0) < 1) return j(400, { error: 'Answer 5 more questions to earn a ticket for the wheel!' });
+    const n = H.rnd(1)[0] % WHEEL.length, w = WHEEL[n]; d.tickets -= 1;
+    if (w.coins) d.coins += w.coins; if (w.tickets) d.tickets = Math.min(20, d.tickets + w.tickets); saveData(L, k.id, d);
+    return j(200, { ok: true, slot: n, prize: w, kid: kidView(L, { ...k, data: JSON.stringify(d) }) });
   }
   if (p === '/api/math/buy' && req.method === 'POST') {
     const b = await H.jbody(1000), it = SHOP.find(x => x.id === b.item), d = kidData(k);
@@ -141,7 +156,7 @@ export async function mathPublic(L, req, p, H, ip) {
   const owner = L.findUser(k.user); if (!owner || owner.disabled || !H.appOn(owner, 'math')) return j(403, { error: 'Kids Math is turned off for this family. Ask your grown-up.' });
   if (p === '/api/math/scores' && req.method === 'GET') return j(200, { kidMode: true, admin: false, kids: [{ id: k.id, name: k.name, grade: k.grade }], scores: boardRows(L, '') });
   const url = new URL(req.url), q = Number(url.searchParams.get('kid'));
-  if (p === '/api/math/play' || p === '/api/math/seen' || p === '/api/math/buy' || p === '/api/math/wear' || p === '/api/math/score' || p === '/api/math/ticket') {
+  if (p === '/api/math/play' || p === '/api/math/seen' || p === '/api/math/buy' || p === '/api/math/wear' || p === '/api/math/score' || p === '/api/math/ticket' || p === '/api/math/gameend' || p === '/api/math/spin') {
     if (req.method === 'POST') { /* the kid is the session's kid whatever the body says */ }
     else if (q && q !== k.id) return j(403, { error: 'Not your game.' });
     const r = await kidOps(L, req, p, H, k, 'kid'); if (r) return r;
@@ -213,7 +228,7 @@ export async function mathUser(L, req, p, me, H) {
       mastered: skills.filter(s => s.status === 'mastered').length, total: skills.length, rounds, goal: d.goal, cheers: CHEERS, goals: GOALS, shop: SHOP });
   }
   const k = (() => { if (req.method === 'GET') return mine(new URL(req.url).searchParams.get('kid')); return null; })();
-  if (req.method === 'POST' && /^\/api\/math\/(seen|buy|wear|score|ticket)$/.test(p)) {   // the parent playing for one of their kids
+  if (req.method === 'POST' && /^\/api\/math\/(seen|buy|wear|score|ticket|gameend|spin)$/.test(p)) {   // the parent playing for one of their kids
     const raw = await req.clone().json().catch(() => ({})), kk = mine(raw.kid);
     if (!kk) return j(400, { error: 'Pick who is playing first.' });
     const r = await kidOps(L, req, p, H, kk, 'parent'); if (r) return r;
