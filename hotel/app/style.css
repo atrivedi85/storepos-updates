@@ -1074,3 +1074,11 @@ table.foltab a.ledit{font-size:12px;margin-left:6px}
 .asdraft{width:100%;font:inherit;padding:8px;border-radius:8px;border:1px solid #cfd8e3;margin:6px 0}
 .wifiline{margin:6px 0 10px;padding:8px 10px;background:#eef5ff;border-radius:8px}.wificode{font-size:18px;letter-spacing:1px}.ufc{margin:6px 0}
 .uflog{max-height:300px;overflow:auto;background:#f6f8fb;padding:8px;font-size:12px;white-space:pre-wrap}
+
+/* split payment on the Post Payment page (split.js) */
+.splitck{display:flex;align-items:center;gap:8px;font-size:14.5px;color:#334155;cursor:pointer}
+.splitck input{width:20px;height:20px;flex:none}
+#p_splitBox{border:1.5px solid #cfe0ff;background:#f5f9ff;border-radius:12px;padding:10px 0 8px;margin:6px -14px 10px;box-shadow:0 0 0 14px #f5f9ff inset}
+#p_splitBox .trow{padding-left:14px;padding-right:14px}
+.splitck{text-align:left}
+.splithead{padding:0 14px;font-weight:700;color:#1d4ed8;font-size:13px;text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px}

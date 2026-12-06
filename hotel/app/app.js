@@ -978,6 +978,7 @@ function payPage(codes, bal, canRw, rwDef) {
     <div class="txf">${R('Payment Method', `<select id="p_code">${codes.map(k => `<option value="${esc(k.code)}">${esc(k.name)}</option>`).join('')}</select>`, '', 1)}
       ${R('Comments', '<input id="p_note" maxlength="150">')}
       ${R('Amount', `<input id="p_amt" inputmode="decimal" value="${bal > 0 ? (bal / 100).toFixed(2) : ''}">`, 'p_amtWrap', 1)}
+      ${typeof splitHtml === 'function' ? splitHtml(codes, R) : ''}
       ${canRw ? R('Points to redeem', `<input id="p_pts" inputmode="numeric" value="${rwDef}" data-max="${rwDef}">`, 'p_ptsWrap') + '<span class="hint rwval" id="p_ptsVal" hidden></span>' : ''}
       ${R('Refund to', `<select id="p_rfTo">${S.config.codes.filter(k => k.code === 'CA' || k.type === 'CRED' || k.code === 'CK').map(k => `<option value="${esc(k.code)}">${esc(k.name)}</option>`).join('')}</select>`, 'p_rfRow', 1)}
       ${R('Card last 4', '<input id="p_last4" maxlength="4" inputmode="numeric" class="short">', 'p_l4row')}
@@ -1006,7 +1007,7 @@ function payPageRows() {
   const k = S.config.codes.find(x => x.code === (rf ? $('#p_rfTo').value : pc.value)) || {};
   $('#p_gotRow').hidden = !cash; $('#p_chgRow').hidden = !cash; $('#p_rfRow').hidden = !rf; $('#p_l4row').hidden = k.type !== 'CRED';
   const amt = $('#p_amt'), owed = -(FO.balance || 0); if (rf && owed > 0 && (!amt.value.trim() || amt.dataset.auto)) { amt.value = (owed / 100).toFixed(2); amt.dataset.auto = '1'; }
-  if ($('#p_ptsWrap')) rwPostToggle(); folioCashCalc();
+  if ($('#p_ptsWrap')) rwPostToggle(); folioCashCalc(); if (typeof splitRows === 'function') splitRows();
 }
 // Line edit (owner / manager, Erin's request): change a charge's amount and/or take its taxes off. The server reverses the old
 // line and posts the corrected one, so the trail stays on the folio.
@@ -1044,8 +1045,11 @@ async function postSave(kind) {
     const cash = got ? { got, keep: amount, change: got - amount } : null, note = $('#p_note').value + (cash ? ($('#p_note').value ? ' · ' : '') + 'Cash received ' + money(got) + (cash.change ? ', change ' + money(cash.change) : '') : '');
     const rfTo = $('#p_code').value === 'GR' && $('#p_rfTo') ? $('#p_rfTo').value : '', rfCard = rfTo && rfTo !== 'CA';
     if (rfCard && (S.config.codes.find(x => x.code === rfTo) || {}).type === 'CRED' && !/^\d{4}$/.test(($('#p_last4').value || '').trim())) return fixBox([['#p_last4', 'Type the last 4 digits of the card the money goes back to.']]);
+    const sp = kind === 'payment' && typeof splitRead === 'function' ? splitRead() : null;   // split payment (split.js): a second method and amount, posted right after the first
     const late = kind === 'payment' && $('#p_bdate') ? { bdate: $('#p_bdate').value !== B() ? $('#p_bdate').value : undefined, asUser: $('#p_for').value !== S.me.name ? $('#p_for').value : undefined } : {};
-    await op('post', { ...late, res: FO.res.id, kind, code: rfCard ? rfTo : $('#p_code').value, refund: rfCard || undefined, amount, comment: note.slice(0, 150), last4: $('#p_last4') && !($('#p_l4row') && $('#p_l4row').hidden) ? $('#p_last4').value : '' }); await changeBox(cash); FO = await api('/folio?id=' + FO.res.id); drawFolio(); refresh(); toast('Posted.'); });
+    await op('post', { ...late, res: FO.res.id, kind, code: rfCard ? rfTo : $('#p_code').value, refund: rfCard || undefined, amount, comment: ((sp ? 'Split 1 of 2' + (note ? ' · ' : '') : '') + note).slice(0, 150), last4: $('#p_last4') && !($('#p_l4row') && $('#p_l4row').hidden) ? $('#p_last4').value : '' });
+    if (sp) { try { await op('post', { ...late, res: FO.res.id, kind, code: sp.code, amount: sp.amount, comment: ('Split 2 of 2' + ($('#p_note').value ? ' · ' + $('#p_note').value : '')).slice(0, 150), last4: sp.last4 }); } catch (e) { await changeBox(cash); FO = await api('/folio?id=' + FO.res.id); drawFolio(); refresh(); throw new Error('The first payment (' + money(amount) + ') was posted, but the second one was not: ' + e.message + ' Post the second payment again from Post Payment.'); } }
+    await changeBox(cash); FO = await api('/folio?id=' + FO.res.id); drawFolio(); refresh(); toast(sp ? 'Posted both payments: ' + money(amount) + ' and ' + money(sp.amount) + '.' : 'Posted.'); });
 }
 
 /* ---------- printing ---------- */

@@ -102,6 +102,8 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 
 ## Log (newest first)
 
+- **2026-12-06 · Claude (cloud) · Hotel Desk: split payment (a clerk asked how).** Post Payment page: tick "Split payment" -> a "Second payment" box (method, amount that fills itself with the rest of the balance, card last 4, "Total paid now"). SAVE posts two ordinary payments ("Split 1 of 2" / "Split 2 of 2" in the comments), each on its own method, so the shift report is right. New `hotel/app/split.js` (+ three small hooks in app.js payPage / payPageRows / postSave), styles in style.css. Ask Hotel Desk how-to topic `split` in `cloud/src/hotel-help.js`. Not offered for Guest Refund, Cash Paid Out, reward points. If the second post fails, the message says the first one went through. Cache tag 20261206s. Tried in a real browser on the test copy (cash 40 + Visa 70.24 -> balance 0); no step for it in ui.test.mjs yet.
+
 ### 2026-12-06 — Claude (cloud) — Kids Math: LED Pinball game
 - New game in the Kids Math Games room: 🎰 LED Pinball (`cloud/site/math/games.js` `pinball()`, hooked in `cloud/site/math/index.html`, games.js?v=6). Chasing LED strips, smiley bumpers with LED rings, M-A-T-H rollover lights (all lit = bonus question, +1000), 3 balls, coins = score/400 (max 25). Uses game minutes like the other games.
 - Controls: ◀ Flip / 🚀 (hold to pull, let go to launch) / Flip ▶ on screen; keys ← → or Z M, Space to launch.
