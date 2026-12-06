@@ -133,7 +133,8 @@ const pickWith = async (page, clickFn, files) => {
   await page.locator('#mobBack').click(); await page.waitForTimeout(400);
   await pickWith(page, () => page.locator('.mh-tile[data-id=organize]').click(), SAMPLE);
   await page.waitForSelector('.page canvas', { timeout: 15000 }); await page.waitForTimeout(300);
-  check('Organize pages opens the Pages drawer', await page.evaluate(() => document.body.classList.contains('side-open')));
+  check('Organize pages opens the page cards screen', await page.locator('#organize .org-card').first().isVisible());
+  await page.locator('#orgDone').click(); await page.waitForTimeout(200);
   await page.locator('#mobBack').click(); await page.waitForTimeout(400);
   await pickWith(page, () => page.locator('.mh-tile[data-id=sign]').click(), SAMPLE);
   await page.waitForSelector('.page canvas', { timeout: 15000 }); await page.waitForTimeout(300);
@@ -141,10 +142,14 @@ const pickWith = async (page, clickFn, files) => {
   await page.keyboard.press('Escape'); await page.mouse.click(200, 400);
   await page.locator('#mobBack').click(); await page.waitForTimeout(400);
   const pagesOf = (b) => page.evaluate(async () => window.app.active.pages.length);
-  await pickWith(page, () => page.locator('.mh-tile[data-id=merge]').click(), [SAMPLE, SAMPLE]);
+  // Merge PDFs now opens the Combine files list (add files, order them, Combine)
+  await page.locator('.mh-tile[data-id=merge]').click(); await page.waitForSelector('.org-combine');
+  await pickWith(page, () => page.locator('#cmbAdd').click(), [SAMPLE, SAMPLE]);
+  await page.waitForFunction(() => document.querySelectorAll('.cmb-row').length === 2);
+  await page.locator('.org-modal .footer .primary').click();
   await page.waitForSelector('.page canvas', { timeout: 15000 });
   const mergedPages = await pagesOf();
-  check('Merge PDFs makes one document with both', mergedPages >= 2 && /^Merged /.test(await page.evaluate(() => window.app.active.name)), String(mergedPages));
+  check('Merge PDFs makes one document with both', mergedPages >= 2 && /^Combined /.test(await page.evaluate(() => window.app.active.name)), String(mergedPages));
   await page.locator('#mobBack').click(); await page.waitForTimeout(400);
 
   // ================= scanner with the fake camera =================
