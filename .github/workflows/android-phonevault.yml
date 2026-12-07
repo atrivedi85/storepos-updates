@@ -86,10 +86,9 @@ jobs:
 
       - name: Check screenshot sizes
         run: |
-          for f in shots/*.png; do identify "$f" || file "$f"; done
           for f in shots/*.png; do
-            s=$(identify -format '%wx%h' "$f")
-            [ "$s" = "1080x1920" ] || { echo "Wrong size $s for $f"; exit 1; }
+            file "$f"
+            file "$f" | grep -q "1080 x 1920" || { echo "Wrong size for $f"; exit 1; }
           done
 
       - name: Collect APK
