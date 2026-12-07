@@ -20,3 +20,12 @@ Every backup run (automatic daily, after new photos, or "Back up now") is logged
 - On the NAS: one line per run is appended to `<base>\<device>\backup-log.csv` (header written when the file is new; append only through `SmbRemote.append`, nothing is ever rewritten or deleted). Columns: start_time, end_time, duration_seconds, started_by, result, phone, photos/videos/audio/contacts/folders _files and _bytes, total_files_uploaded, total_bytes_uploaded, already_backed_up, failed, first_error, app_version. A failed log write never fails the backup; a run that could not reach the NAS is logged on the phone only.
 - A finished backup posts a notification such as "42 photos, 3 videos (1.2 GB)" or "Nothing new to back up".
 - Demo mode shows sample history from memory and never writes the real log.
+
+## Find my NAS (1.4)
+People know their NAS username and password but not its IP address, so the sign-in form (Account tab) has a "Find my NAS" button under the address field (`Discovery.kt`). About 8 seconds, results appear as they are found:
+- mDNS / DNS-SD (`_smb._tcp`, NsdManager; API 34+ uses `registerServiceInfoCallback`, older uses `resolveService`) with a Wi-Fi multicast lock held during the search: tagged "Announced", with the NAS's own name.
+- Fallback scan of the phone's own /24 for something listening on port 445 (400 ms timeout, 64 at a time): tagged "Found by scan", name from reverse DNS or "File server".
+- Tapping a result fills the address field with the IP. Not on Wi-Fi/Ethernet: it says to connect to the home Wi-Fi. Nothing found: a short help text (check the NAS is on, UniFi app > UNAS > Overview shows the IP, or type a name like UNAS-Pro.local).
+- The address field also accepts a name: `HostResolver` (in `Discovery.kt`, used by `SmbRemote`) uses normal DNS first and, for `.local` names, an mDNS lookup as a fallback.
+- Permissions added: `ACCESS_WIFI_STATE`, `CHANGE_WIFI_MULTICAST_STATE` (no location permission). The search stops when the screen is left.
+- Demo mode: the button shows two made-up results after 1.5 s and never touches the network. Screenshot extras: `pv_find=real` or `pv_find=demo` starts the search by itself.

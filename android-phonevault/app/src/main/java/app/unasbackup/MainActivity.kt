@@ -116,6 +116,7 @@ class MainActivity : ComponentActivity() {
         // screenshots only: pv_demo turns demo mode on, pv_tab picks the tab, pv_autostart starts the fake backup
         if (intent?.hasExtra("pv_demo") == true) settings.demo = intent.getBooleanExtra("pv_demo", false)
         Demo.on = settings.demo
+        Discovery.autoStart = intent?.getStringExtra("pv_find") ?: ""
         locked = AppLock.shouldLock(this, settings)
         setContent {
             val scheme = if (isSystemInDarkTheme()) DarkScheme else LightScheme
@@ -954,6 +955,8 @@ private fun ServerTab(s: Settings, withPermissions: (() -> Unit) -> Unit) {
     }
     SectionLabel("YOUR NAS")
     OutlinedTextField(host, { host = it }, field, label = { Text("NAS address (e.g. 192.168.1.10)") }, singleLine = true, shape = RoundedCornerShape(14.dp))
+    // finds the NAS on the Wi-Fi, so nobody has to know its IP address
+    FindNasPanel { host = it }
     // content types let Google Password Manager offer to fill and to save the login
     OutlinedTextField(
         user, { user = it }, field.semantics { contentType = ContentType.Username },
