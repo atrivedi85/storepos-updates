@@ -221,10 +221,20 @@ class BackupEngine(
             // in contacts\history so contacts later deleted from the phone are never lost.
             tmp.inputStream().use { remote.upload("$dir\\contacts.vcf.part", it) }
             remote.rename("$dir\\contacts.vcf.part", "$dir\\contacts.vcf", replace = true)
+            // History copies are NEVER overwritten or deleted: a new phone that starts with only a few
+            // contacts (set up without a restore) must not replace the old phone's full list. A copy
+            // is only skipped when the newest one already holds exactly the same contacts (same size).
             val history = "$dir\\history"
             remote.mkdirs(history)
-            val day = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
-            tmp.inputStream().use { remote.upload("$history\\contacts-$day.vcf", it) }
+            val old = remote.list(history).filter { !it.isDir && it.name.endsWith(".vcf") }
+            val newest = old.maxByOrNull { it.name }
+            if (newest == null || newest.size != tmp.length()) {
+                val stamp = java.text.SimpleDateFormat("yyyy-MM-dd_HHmm", java.util.Locale.US).format(java.util.Date())
+                val taken = old.map { it.name }.toSet()
+                val name = versionNames("contacts-$stamp.vcf").first { it !in taken }
+                tmp.inputStream().use { remote.upload("$history\\$name.part", it) }
+                remote.renameNoReplace("$history\\$name.part", "$history\\$name")
+            }
             tmp.delete()
         } catch (_: SecurityException) {
             // contacts permission not granted
