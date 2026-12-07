@@ -8,6 +8,8 @@ on:
       - '.github/workflows/android-phonevault.yml'
   workflow_dispatch:
 
+permissions:
+  contents: write
 jobs:
   build-and-shots:
     runs-on: ubuntu-latest
@@ -102,3 +104,13 @@ jobs:
         with:
           name: phonevault-shots
           path: shots/
+
+      - name: Save the screenshots to the phonevault-shots branch (so they can be viewed and uploaded to Play)
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p /tmp/shotrepo && cp shots/*.png /tmp/shotrepo/ && cd /tmp/shotrepo
+          echo "run ${{ github.run_number }} commit ${{ github.sha }}" > info.txt
+          git init -q && git add . && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "screenshots ${{ github.run_number }}"
+          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" HEAD:phonevault-shots
