@@ -37,7 +37,8 @@ export async function handleWebhook(io, rawBody, headers, now) {
   try {
     if (/^booking/.test(ev) && !/unmapped|non_acked/.test(ev)) {
       if (!io.client) return { status: 200, json: { ok: true, ignored: 'no key' } };
-      const rid = p.revision_id; if (!rid) return { status: 200, json: { ok: true, ignored: 'no revision' } };
+      const rid = p.booking_revision_id || p.revision_id; if (!rid)   // Channex sends booking_revision_id (seen on the staging server Dec 7, 2026)
+      return { status: 200, json: { ok: true, ignored: 'no revision' } };
       const r = await io.client.get('/booking_revisions/' + encodeURIComponent(rid)), item = r.data;
       if (!item) return { status: 200, json: { ok: true, ignored: 'empty' } };
       const res = await processRevision(io, { id: item.id || rid, ...item, attributes: { property_id: pid, ...(item.attributes || {}) } });
