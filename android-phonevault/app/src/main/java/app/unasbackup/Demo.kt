@@ -88,7 +88,7 @@ object Demo {
             for (i in 0..total) {
                 val kind = if (i < 120) "Photos" else "Videos"
                 TransferStatus.state.value = TransferStatus.State(
-                    true, "Backup", kind, names[i % names.size] + (1000 + i * 7) + if (i < 120) ".jpg" else ".mp4", i, total
+                    true, "Backup", kind, names[i % names.size].let { n -> n + (1000 + i * 7) + if (n.startsWith("VID")) ".mp4" else ".jpg" }, i, total
                 )
                 delay(6000L / total)
             }
