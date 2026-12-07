@@ -246,6 +246,7 @@ jobs:
         if: always()
         run: |
           docker exec smb sh -c 'find /share -type f | wc -l; du -sh /share; find /share -maxdepth 3 | head' || true
+          echo '--- backup-log.csv on the test NAS ---'; docker exec smb sh -c 'find /share -name backup-log.csv -exec cat {} \;' || true
 
       - name: Extract frames from the video
         if: always()
