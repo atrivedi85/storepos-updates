@@ -127,7 +127,8 @@ class MainActivity : ComponentActivity() {
                         startTab = intent?.getIntExtra("pv_tab", -1) ?: -1,
                         autoStart = intent?.getBooleanExtra("pv_autostart", false) == true,
                         startScreen = intent?.getStringExtra("pv_screen") ?: "",
-                        startRun = intent?.getIntExtra("pv_run", -1) ?: -1
+                        startRun = intent?.getIntExtra("pv_run", -1) ?: -1,
+                        startScroll = intent?.getIntExtra("pv_scroll", 0) ?: 0
                     )
                 }
             }
@@ -242,7 +243,7 @@ private fun LockScreen(onUnlock: () -> Unit) {
 }
 
 @Composable
-private fun Root(startTab: Int = -1, autoStart: Boolean = false, startScreen: String = "", startRun: Int = -1) {
+private fun Root(startTab: Int = -1, autoStart: Boolean = false, startScreen: String = "", startRun: Int = -1, startScroll: Int = 0) {
     val ctx = LocalContext.current
     val settings = remember { Settings(ctx) }
     val demo = Demo.on
@@ -254,6 +255,9 @@ private fun Root(startTab: Int = -1, autoStart: Boolean = false, startScreen: St
     }
     if (SetupLink.pending != null) tab = 2
     LaunchedEffect(Unit) { if (autoStart && Demo.on) Demo.fakeBackup() }
+
+    val scroll = rememberScrollState()
+    LaunchedEffect(Unit) { if (startScroll > 0) { kotlinx.coroutines.delay(800); scroll.scrollTo(startScroll) } }
 
     // backup history screens (full screen, on top of the tabs); pv_screen / pv_run open them for screenshots
     var histOpen by remember { mutableStateOf(startScreen == "history" || startRun >= 0) }
@@ -318,7 +322,7 @@ private fun Root(startTab: Int = -1, autoStart: Boolean = false, startScreen: St
                 }
             }
             Column(
-                Modifier.weight(1f).padding(horizontal = 16.dp).verticalScroll(rememberScrollState()),
+                Modifier.weight(1f).padding(horizontal = 16.dp).verticalScroll(scroll),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 when (tab) {
