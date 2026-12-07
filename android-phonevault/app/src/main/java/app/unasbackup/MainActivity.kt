@@ -468,7 +468,8 @@ private fun Hero(s: Settings, withPermissions: (() -> Unit) -> Unit, goAccount: 
                         }
                     }
                     if (st.total > 0) {
-                        LinearProgressIndicator(progress = { st.done.toFloat() / st.total }, modifier = Modifier.fillMaxWidth())
+                        val frac = (st.done.toFloat() / st.total.coerceAtLeast(1)).coerceIn(0f, 1f)
+                        LinearProgressIndicator(progress = { frac }, modifier = Modifier.fillMaxWidth())
                     } else {
                         LinearProgressIndicator(Modifier.fillMaxWidth())
                     }
@@ -519,7 +520,8 @@ private fun StatusCard() {
         SectionCard("${st.kind} in progress") {
             Text("${st.title}  ${st.detail}", maxLines = 2)
             if (st.total > 0) {
-                LinearProgressIndicator(progress = { st.done.toFloat() / st.total }, modifier = Modifier.fillMaxWidth())
+                val frac = (st.done.toFloat() / st.total.coerceAtLeast(1)).coerceIn(0f, 1f)
+                LinearProgressIndicator(progress = { frac }, modifier = Modifier.fillMaxWidth())
                 Text("${st.done} of ${st.total} files")
             } else {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
