@@ -38,15 +38,21 @@ class SmbRemote(cfg: ServerConfig) : Closeable {
         val problems = mutableListOf<String>()
         var conn: Connection? = null
         for (h in listOf(cfg.host, cfg.altHost).filter { it.isNotBlank() }) {
+            // a name (UNAS-Pro, nas.local) is turned into an IP address first; an IP is used as typed
+            val target = HostResolver.resolve(h)
+            if (target == null) {
+                problems += "$h: no device with this name was found on your network (try its IP address)"
+                continue
+            }
             try {
                 // fail fast when this address is not reachable from the current network
-                java.net.Socket().use { it.connect(java.net.InetSocketAddress(h, 445), 5000) }
+                java.net.Socket().use { it.connect(java.net.InetSocketAddress(target, 445), 5000) }
             } catch (e: Exception) {
                 problems += "$h: SMB port 445 not reachable (${e.javaClass.simpleName}: ${e.message})"
                 continue
             }
             try {
-                conn = client.connect(h)
+                conn = client.connect(target)
                 break
             } catch (e: Exception) {
                 problems += "$h: SMB connect failed (${e.javaClass.simpleName}: ${e.message})"

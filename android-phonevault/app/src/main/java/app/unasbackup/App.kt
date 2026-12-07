@@ -7,6 +7,7 @@ import java.security.Security
 class App : Application() {
     override fun onCreate() {
         super.onCreate()
+        Discovery.appContext = applicationContext
         // Android ships a stripped-down "BC" provider; SMB authentication needs the full one.
         Security.removeProvider("BC")
         Security.insertProviderAt(BouncyCastleProvider(), 1)

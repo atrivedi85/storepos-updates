@@ -2,7 +2,7 @@ name: android-phonevault
 
 on:
   push:
-    branches: [phonevault-demo, phonevault-history, main]
+    branches: [phonevault-demo, phonevault-history, phonevault-discover, main]
     paths:
       - 'android-phonevault/**'
       - '.github/workflows/android-phonevault.yml'
@@ -73,6 +73,7 @@ jobs:
           done
           go --ei pv_tab 0; shot 05-signin-card-demo-off.png
           go --ei pv_tab 2; shot 06-signin-account-demo-off.png
+          go --ei pv_tab 2 --es pv_find demo; sleep 3; shot 14-find-nas-demo.png
           adb shell cmd uimode night yes
           go --ez pv_demo true --ei pv_tab 0; shot 07-backup-dark.png
           adb shell cmd uimode night no
@@ -148,6 +149,12 @@ jobs:
                   adb("shell", "input", "swipe", "540", "1500", "540", "600", "300")
                   time.sleep(1)
               print("not found", sys.argv[2]); sys.exit(1)
+          if cmd == "tap-re":            # tap-re REGEX  (topmost non-field element whose text matches)
+              hits = [n for n in dump() if re.search(sys.argv[2], label(n)) and "EditText" not in (n.get("class") or "")]
+              if hits:
+                  tap(min(hits, key=lambda n: center(n)[1]))
+                  sys.exit(0)
+              print("not found", sys.argv[2]); sys.exit(1)
           if cmd == "tap-edit":          # tap-edit N  (Nth text field from the top)
               eds = sorted([n for n in dump() if "EditText" in (n.get("class") or "")], key=lambda n: center(n)[1])
               print("edit fields:", len(eds), flush=True)
@@ -187,7 +194,21 @@ jobs:
           adb shell am start -W -n $PKG/app.unasbackup.MainActivity
           sleep 4
           python3 ui.py texts
-          python3 ui.py tap-edit 0; sleep 1; adb shell input text 10.0.2.2
+          # "Find my NAS": a real search on the emulator (the test server is 10.0.2.2, the emulator's subnet is 10.0.2.0/24)
+          python3 ui.py tap-re 'Find my NAS' || true
+          for i in $(seq 1 12); do sleep 1; python3 ui.py has '10\.0\.2\.2' && break; done
+          sleep 5
+          adb shell screencap -p /sdcard/find.png; adb pull /sdcard/find.png shots/13-find-nas.png
+          python3 ui.py texts
+          adb shell logcat -d | grep -iE "AndroidRuntime|FATAL" | tail -20 || true
+          if python3 ui.py has '10\.0\.2\.2'; then
+            echo "FIND-NAS: real scan FOUND 10.0.2.2"
+            python3 ui.py tap-re '10\.0\.2\.2'; sleep 2
+            python3 ui.py texts
+          else
+            echo "FIND-NAS: real scan did NOT find 10.0.2.2"
+            python3 ui.py tap-edit 0; sleep 1; adb shell input text 10.0.2.2
+          fi
           python3 ui.py tap-edit 1; sleep 1; adb shell input text demo
           python3 ui.py tap-edit 2; sleep 1; adb shell input text demo123
           sleep 2
