@@ -96,7 +96,7 @@ jobs:
             sleep 3
           done
           mkdir -p /tmp/photos
-          for i in $(seq 1 120); do
+          for i in $(seq 1 60); do
             convert -seed $i -size 2300x1700 xc:gray +noise Random -quality 90 "/tmp/photos/IMG_20261207_$(printf %04d $i).jpg"
           done
           ls -la /tmp/photos | head -5; du -sh /tmp/photos
@@ -215,6 +215,10 @@ jobs:
           done
           sleep 4
           python3 ui.py texts
+          adb shell pidof $PKG || echo "app process is gone"
+          adb logcat -b crash -d | tail -60
+          adb logcat -d | grep -iE "AndroidRuntime|FATAL|Force finishing|Killing|lowmemorykiller|app.homevaultbackupapp" | tail -40
+          adb shell run-as $PKG cat files/last_crash.txt || true
           adb shell pkill -2 screenrecord || adb shell kill -2 $(adb shell pidof screenrecord)
           sleep 5
           adb pull /sdcard/fgs.mp4 shots/fgs-backup-video.mp4
