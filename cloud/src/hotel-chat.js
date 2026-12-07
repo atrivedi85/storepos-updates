@@ -18,8 +18,8 @@ export const TABLES = [
   'CREATE TABLE IF NOT EXISTS chat(id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, upd INTEGER, user TEXT, name TEXT, role TEXT, text TEXT, pic INTEGER, pw INTEGER, ph INTEGER, reply INTEGER, todo INTEGER, done_at INTEGER, done_by TEXT, del INTEGER, react TEXT)',
   'CREATE TABLE IF NOT EXISTS chatfile(id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, mime TEXT, thumb TEXT, data TEXT)',
   'CREATE TABLE IF NOT EXISTS chatread(user TEXT PRIMARY KEY, name TEXT, last INTEGER, at INTEGER)',
-  'CREATE INDEX IF NOT EXISTS chat_upd ON chat(upd)', 'CREATE INDEX IF NOT EXISTS chat_at ON chat(at)', ...PU.TABLES];
-const OPS = ['chatPushKey', 'chatPushSub', 'chatPushOff', 'chatCount', 'chatList', 'chatPost', 'chatSeen', 'chatTodo', 'chatDone', 'chatDelete', 'chatPhoto', 'chatReact'];
+  'CREATE TABLE IF NOT EXISTS chathint(id INTEGER PRIMARY KEY, by TEXT, at INTEGER, what TEXT)', 'CREATE INDEX IF NOT EXISTS chat_upd ON chat(upd)', 'CREATE INDEX IF NOT EXISTS chat_at ON chat(at)', ...PU.TABLES];
+const OPS = ['chatHintDone', 'chatPushKey', 'chatPushSub', 'chatPushOff', 'chatCount', 'chatList', 'chatPost', 'chatSeen', 'chatTodo', 'chatDone', 'chatDelete', 'chatPhoto', 'chatReact'];
 export const isOp = n => OPS.includes(n) || CALL.isOp(n);
 
 const who = me => String(me.email || me.username || me.name || '').toLowerCase();
@@ -29,7 +29,7 @@ const clock = core => (typeof core.clock === 'function' ? core.clock() : Date.no
 // Everything older than 60 days goes: messages, their photos, and the read marks of people who have not opened the chat for that long.
 export function purge(core, at) {
   const cut = (at || clock(core)) - KEEP_MS;
-  try { core.sql.exec('DELETE FROM chat WHERE at < ?', cut); core.sql.exec('DELETE FROM chatfile WHERE at < ?', cut); core.sql.exec('DELETE FROM chatread WHERE at < ?', cut); } catch (e) { /* the next run tries again */ }
+  try { core.sql.exec('DELETE FROM chat WHERE at < ?', cut); core.sql.exec('DELETE FROM chatfile WHERE at < ?', cut); core.sql.exec('DELETE FROM chatread WHERE at < ?', cut); core.sql.exec('DELETE FROM chathint WHERE at < ?', cut); } catch (e) { /* the next run tries again */ }
 }
 
 const lastRead = (core, me) => { const r = core.one('SELECT last FROM chatread WHERE user=?', who(me)); return r ? r.last : 0; };
@@ -39,7 +39,9 @@ export function counts(core, me) {
     const u = who(me), last = lastRead(core, me);
     const unread = core.one('SELECT COUNT(*) n FROM chat WHERE id > ? AND user <> ? AND del = 0', last, u).n, out = { unread, todo: core.one('SELECT COUNT(*) n FROM chat WHERE todo = 1 AND done_at = 0 AND del = 0').n };
     if (unread) { const x = core.one('SELECT id, name, text, pic FROM chat WHERE id > ? AND user <> ? AND del = 0 ORDER BY id DESC LIMIT 1', last, u); if (x) out.last = { id: x.id, name: x.name, text: x.text ? short(x.text, 120) : (x.pic ? 'Photo' : '') }; }   // for the pop-up notification
-    const ring = CALL.ringFor(core, u, clock(core)); if (ring) out.ring = ring;   // somebody is calling (hotel-call.js)
+    const ring = CALL.ringFor(core, u, clock(core)); if (ring) out.ring = ring;
+    const ctx = hintCtx(core, me), t0 = clock(core) - 6 * 3600e3;   // the newest suggestion nobody acted on yet (last 6 hours), for the AI pop-up on every desk screen
+    if (ctx) for (const x of core.rows('SELECT id, at, text, user, name FROM chat WHERE del = 0 AND done_at = 0 AND at > ? ORDER BY id DESC LIMIT 12', t0)) { if (x.user === 'system' || hintDone(core, x.id)) continue; const h = hintFor(x.text, ctx, prevTexts(core, x)); if (h) { out.hint = { id: x.id, name: x.name, text: short(x.text, 120), ...h }; break; } }   // somebody is calling (hotel-call.js)
     return out;
   } catch (e) { return { unread: 0, todo: 0 }; }
 }
@@ -58,28 +60,46 @@ const HINTS = [
   { k: 'smoke', re: /\b(smok(e|es|ed|ing)|cigar(ette)?s?|weed|marijuana|vap(e|ing))\b/i, not: /\b(non[- ]?smoking|no smoking|smoke (detector|alarm))\b/i, fee: 'smokingFee', word: 'smoking fee', label: 'Charge the smoking fee' },
   { k: 'pet', re: /\b(dogs?|cats?|pets?|pupp(y|ies)|animals?)\b/i, not: /\b(service (dog|animal))\b/i, fee: 'petFee', word: 'pet fee', label: 'Charge the pet fee' },
   { k: 'fix', re: /\b(leak(s|ing)?|broken|broke|not working|doesn'?t work|won'?t (turn on|flush|lock|open)|clogged|no hot water|no heat|ac (is )?(out|down)|tv (is )?(out|down))\b/i, wo: true, label: 'Open a work order' }];
-export function hintFor(text, ctx) {
+// The amount written in the message ("$50", "50 dollars", "charge 75") wins over the hotel's fee in Setup > Policies.
+const amountIn = t => { const m = /\$\s?(\d{1,4}(?:\.\d{1,2})?)\b|\b(\d{1,4}(?:\.\d{1,2})?)\s?(?:dollars|bucks|usd)\b/i.exec(t) || /\b(?:charge|fee of|fine)\D{0,12}?(\d{2,4}(?:\.\d{1,2})?)\b/i.exec(t); const v = m ? Number(m[1] || m[2]) : 0; return v > 0 && v <= 2000 ? Math.round(v * 100) : 0; };
+const roomIn = (t, ctx) => (String(t || '').match(/\b\d{2,4}[a-z]?\b/gi) || []).map(x => ctx.rooms.get(x.toLowerCase())).find(Boolean) || '';
+// prev: up to 3 earlier messages (newest first) from the last 20 minutes: "104 is smoking" then "charge him $50" is one suggestion for 104.
+export function hintFor(text, ctx, prev) {
   const t = String(text || ''); if (!t || !ctx) return null;
-  const room = (t.match(/\b\d{2,4}[a-z]?\b/gi) || []).map(x => ctx.rooms.get(x.toLowerCase())).find(Boolean); if (!room) return null;
+  let room = roomIn(t, ctx), from = '';
   for (const h of HINTS) {
-    if (!h.re.test(t) || (h.not && h.not.test(t))) continue;
-    if (h.wo) return { kind: h.k, room, label: h.label + ' for room ' + room, wo: true };
-    const g = ctx.inhouse.get(String(room)); if (!g) continue;   // a fee needs a guest in that room right now
-    const amt = Number((ctx.policies || {})[h.fee]) || 0, usd = amt ? '$' + (amt / 100).toFixed(2).replace(/\.00$/, '') : '';
-    return { kind: h.k, room, label: h.label + (usd ? ' (' + usd + ')' : '') + ' to room ' + room + ' · ' + g, ask: 'charge ' + room + (usd ? ' ' + usd : '') + ' ' + h.word };
+    const ok = p => h.re.test(p) && !(h.not && h.not.test(p)), said = ok(t), feeWords = /\b(charge|fee|bill|fine)\b/i.test(t);
+    // the room can come from a message just before ("104 is smoking" ... "charge him $50 for smoking"), but only one that is about the same thing
+    const earlier = !h.wo && !room && (said || feeWords) ? (prev || []).find(p => ok(p) && roomIn(p, ctx)) : null;
+    if (!said && !earlier) continue;
+    const rm = room || (earlier ? roomIn(earlier, ctx) : ''); if (!rm) continue; from = earlier ? 'earlier' : '';
+    if (h.wo) return { kind: h.k, room: rm, label: h.label + ' for room ' + rm, wo: true };
+    const g = ctx.inhouse.get(String(rm)) || ctx.leftToday.get(String(rm)); if (!g) continue;   // a fee needs a guest in that room (or one who checked out today)
+    const amt = amountIn(t) || Number((ctx.policies || {})[h.fee]) || 0, usd = amt ? '$' + (amt / 100).toFixed(2).replace(/\.00$/, '') : '';
+    return { kind: h.k, room: rm, res: g.id, guest: g.last, out: !!g.out, amount: amt, code: ctx.codeFor[h.k] || '', note: h.k === 'smoke' ? 'Smoking fee' : 'Pet fee',
+      label: h.label + (usd ? ' (' + usd + ')' : '') + ' to room ' + rm + ' · ' + g.last + (g.out ? ' (checked out today)' : ''), ask: 'charge ' + rm + (usd ? ' ' + usd : '') + ' ' + h.word, from };
   }
   return null;
 }
 function hintCtx(core, me) {
   if (!me || ['hk', 'hks'].includes(me.role)) return null;
-  try { const c = core.cfg(); return { policies: c.policies || {}, rooms: new Map((c.rooms || []).map(r => [String(r.no).toLowerCase(), r.no])), inhouse: new Map(core.rows("SELECT room, name, data FROM res WHERE status='inhouse'").map(r => { let last = ''; try { last = JSON.parse(r.data).last || ''; } catch (e) { /* no name */ } return [String(r.room), last || r.name || 'guest']; })) }; } catch (e) { return null; }
+  try {
+    const c = core.cfg(), byRoom = sql => new Map(core.rows(sql, c.bdate).map(r => { let d = {}; try { d = JSON.parse(r.data); } catch (e) { /* no name */ } return [String(r.room), { id: r.id, last: d.last || r.name || 'guest', out: r.status === 'out' }]; }));
+    const pick = (re, type) => (c.codes.find(k => ['ROOM', 'MISC'].includes(k.type) && re.test(k.name)) || {}).code;
+    return { policies: c.policies || {}, rooms: new Map((c.rooms || []).map(r => [String(r.no).toLowerCase(), r.no])),
+      inhouse: byRoom("SELECT id, room, name, status, data FROM res WHERE status='inhouse' AND ?<>'x'"), leftToday: byRoom("SELECT id, room, name, status, data FROM res WHERE status='out' AND depart=? ORDER BY id DESC"),
+      codeFor: { smoke: pick(/smok/i) || pick(/damage/i) || pick(/misc/i) || '', pet: pick(/pet/i) || pick(/misc/i) || '' } };
+  } catch (e) { return null; }
 }
+const prevTexts = (core, x) => core.rows('SELECT text FROM chat WHERE id < ? AND del = 0 AND at > ? ORDER BY id DESC LIMIT 3', x.id, x.at - 20 * 60000).map(r => r.text || '');
+// A suggestion that was acted on (the charge was posted from it, or someone tapped "No") is marked here, for every screen; gone with the 60 days.
+const hintDone = (core, id) => { try { return core.one('SELECT by, at, what FROM chathint WHERE id=?', id); } catch (e) { return null; } };
 
 // One message the way the screen wants it. `me` decides "mine"; photos travel as a small preview (the full picture is asked for when it is opened).
 function shape(core, x, me, thumbs) {
   const u = who(me), del = !!x.del, o = { id: x.id, at: x.at, upd: x.upd, mine: x.user === u, name: x.name, role: x.role, del };
   if (del) return o;
-  o.text = x.text || ''; o.todo = !!x.todo; if (!x.done_at && x.user !== 'system') { if (core._chatHintFor !== me) { core._chatHintFor = me; core._chatHint = hintCtx(core, me); } const h = hintFor(o.text, core._chatHint); if (h) o.hint = h; } if (x.done_at) o.done = { at: x.done_at, by: x.done_by };
+  o.text = x.text || ''; o.todo = !!x.todo; if (!x.done_at && x.user !== 'system') { if (core._chatHintFor !== me) { core._chatHintFor = me; core._chatHint = hintCtx(core, me); } const h = core._chatHint && hintFor(o.text, core._chatHint, prevTexts(core, x)); if (h) { const d = hintDone(core, x.id); if (d) h.done = { by: d.by, at: d.at, what: d.what }; o.hint = h; } } if (x.done_at) o.done = { at: x.done_at, by: x.done_by };
   if (x.pic) { o.pic = { id: x.pic, w: x.pw, h: x.ph }; if (thumbs !== false) { const f = core.one('SELECT thumb, mime FROM chatfile WHERE id=?', x.pic); if (f) o.pic.thumb = 'data:image/jpeg;base64,' + f.thumb; else delete o.pic; } }
   if (x.reply) { const r = core.one('SELECT id, name, text, pic, del FROM chat WHERE id=?', x.reply); o.reply = r && !r.del ? { id: r.id, name: r.name, text: short(r.text, 120), pic: !!r.pic } : { id: x.reply, gone: true }; }
   if (x.react) { try { const R = JSON.parse(x.react), out = {}; for (const k of Object.keys(R)) if (R[k].length) out[k] = R[k].map(p => ({ name: p.n, mine: p.u === u })); if (Object.keys(out).length) o.react = out; } catch (e) { /* no reactions */ } }
@@ -98,6 +118,16 @@ export function op(core, name, a, me) {
   if (name === 'chatPushKey') return { status: 200, json: { ok: true }, task: { kind: 'push', act: 'key' } };
   if (name === 'chatPushSub') { if (!PU.saveSub(core, u, a.sub, now)) throw err(400, 'This browser cannot get notifications.'); return ok(); }
   if (name === 'chatPushOff') { PU.dropSub(core, a.endpoint); return ok(); }
+  if (name === 'chatHintDone') {   // the suggestion under these messages was acted on (charge posted) or turned down: no more pop-ups for it on any screen
+    const ids = (Array.isArray(a.ids) ? a.ids : [a.id]).map(Number).filter(n => n > 0).slice(0, 10), what = a.what === 'no' ? 'no' : 'done';
+    const ctx = hintCtx(core, me) || hintCtx(core, { role: 'gm' }), all = new Set(ids);
+    for (const id of ids) {   // "104 is smoking" + "charge him $50" are one suggestion: closing one closes the other messages about that room from the 20 minutes before
+      const x = core.one('SELECT id, at, text FROM chat WHERE id=?', id), h = x && ctx && hintFor(x.text, ctx, prevTexts(core, x)); if (!h) continue;
+      for (const y of core.rows('SELECT id, at, text FROM chat WHERE id < ? AND del = 0 AND at > ? ORDER BY id DESC LIMIT 3', x.id, x.at - 20 * 60000)) { const g = hintFor(y.text, ctx, prevTexts(core, y)); if (g && g.room === h.room && !!g.wo === !!h.wo) all.add(y.id); }
+    }
+    for (const id of all) { const x = core.one('SELECT id FROM chat WHERE id=?', id); if (x) { core.sql.exec('INSERT OR REPLACE INTO chathint(id,by,at,what) VALUES(?,?,?,?)', id, nameOf(me), now, what); touch(core, id); } }
+    return ok({ counts: counts(core, me) });
+  }
   if (name === 'chatCount') return ok({ counts: counts(core, me) });   // the closed chat asks this every few seconds: two numbers and the newest unread line
   if (name === 'chatList') {
     // since: everything that is new or changed after that time (the open chat asks every few seconds). before: one older page. Neither: the newest page.

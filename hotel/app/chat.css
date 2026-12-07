@@ -252,3 +252,15 @@ body.chdock .clwin{right:460px}
 .gmmsgs{max-height:48vh;overflow:auto;display:flex;flex-direction:column;gap:8px;margin:8px 0}.gmm{max-width:80%;padding:8px 10px;border-radius:12px;background:#eef1f6}.gmm.out{align-self:flex-end;background:#dbe8ff}
 .gmconv textarea{width:100%;box-sizing:border-box}
 @media(max-width:700px){.gmwrap{grid-template-columns:1fr}}
+
+/* the AI pop-up for a chat suggestion (chHintPop) */
+.chhintpop{position:fixed;top:76px;left:0;right:0;margin:0 auto;width:min(460px,calc(100vw - 20px));z-index:94;background:#fff;color:#0f1a2e;border-radius:18px;box-shadow:0 22px 60px rgba(4,10,22,.4),0 0 0 2px #8b6cf0;padding:12px 14px 12px;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;animation:chdrop .25s ease-out}
+body.chdock .chhintpop{left:0;right:440px}
+.chhpTop{display:flex;align-items:center;gap:8px;font-size:12.5px;color:#64748b}
+.chhpAi{background:linear-gradient(135deg,#7c3aed,#2563eb);color:#fff;font-weight:800;border-radius:999px;padding:2px 9px;font-size:12px;flex:none}
+.chhpFrom{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chhpX{background:none;border:0;color:#94a3b8;cursor:pointer;width:30px;height:30px;display:flex;align-items:center;justify-content:center;border-radius:50%;flex:none}.chhpX svg{width:18px;height:18px}
+.chhpMain{font-size:17px;line-height:1.35;margin:8px 2px 12px}
+.chhpBtns{display:flex;justify-content:flex-end;gap:8px}.chhpBtns .btn{min-width:90px}
+.chhint.done{cursor:default;background:#f1f5f9;border-color:#e2e8f0;color:#64748b}.chhint.done span{color:#94a3b8}
+.chhpGo{box-shadow:0 0 0 4px rgba(18,161,80,.3)!important;background:#12a150!important;border-color:#12a150!important;color:#fff!important}

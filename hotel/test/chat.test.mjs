@@ -105,6 +105,15 @@ await t('suggestions: "102 is smoking in the room" suggests the smoking fee to t
   assert.equal((await hint('guest in 102 has a dog')).ask, 'charge 102 $20 pet fee'); assert.equal((await hint('102 has a service dog')).kind, undefined);
   assert.equal((await hint('107 smells like smoke')).kind, undefined, 'nobody is in 107: no fee to suggest'); assert.equal((await hint('102 is a non-smoking room')).kind, undefined); assert.equal((await hint('somebody is smoking outside')).kind, undefined, 'no room named');
   const w = await hint('toilet in 204 is leaking'); assert.equal(w.kind, 'fix'); assert.equal(w.room, '204'); assert.ok(w.wo);
+  // owner, Dec 7: "104 is smoking in rm" then "Can you charge him, please? $50 for smoking fee" = one suggestion for 102 with $50, opening the right guest
+  core._chatRl = {}; const m1 = (await okOp('chatPost', { text: '102 is smoking in rm' }, gm)).msg; const m2 = (await okOp('chatPost', { text: 'Can you go ahead and charge him, please? $50 for smoking fee.' }, gm)).msg;
+  const l = (await okOp('chatList', {}, desk)).msgs; const h1 = l.find(x => x.id === m1.id).hint, h2 = l.find(x => x.id === m2.id).hint;
+  assert.equal(h1.amount, 25000, 'the hotel fee'); assert.equal(h2.amount, 5000, 'the amount written wins'); assert.equal(h2.room, '102'); assert.equal(h2.res, r.id); assert.equal(h2.guest, 'Smokey'); assert.ok(h2.code, 'a charge code is picked'); assert.equal(h2.note, 'Smoking fee');
+  const cnt = (await okOp('chatCount', {}, desk)).counts; assert.equal(cnt.hint.id, m2.id, 'the newest open suggestion pops up'); assert.equal(cnt.hint.amount, 5000);
+  assert.equal((await okOp('chatCount', {}, hk)).counts.hint, undefined, 'never for housekeeping');
+  await okOp('chatHintDone', { ids: [m1.id, m2.id] }, desk); const l2 = (await okOp('chatList', {}, gm)).msgs; assert.equal(l2.find(x => x.id === m2.id).hint.done.by, 'Dee Desk'); { const left = (await okOp('chatCount', {}, gm)).counts.hint; assert.ok(!left || ![m1.id, m2.id].includes(left.id), 'done on one screen = gone on all'); }
+  assert.equal((await okOp('chatPost', { text: 'charge 50 please' }, gm)).msg.hint.room, '102', 'right after, "charge him" belongs to the smoking room');
+  core.clock = () => Date.now() + 25 * 60000; core._chatRl = {}; { const lm = (await okOp('chatPost', { text: 'charge 50 please' }, gm)).msg; assert.equal(lm.hint, undefined, '20 minutes later it is not linked any more'); core.sql.exec('DELETE FROM chat WHERE id=?', lm.id); } core.clock = () => Date.now();
 });
 
 await t('notifications when Hotel Desk is closed (Web Push): only known push services, the message is encrypted for each browser and signed, the writer gets none, a gone browser is forgotten', async () => {

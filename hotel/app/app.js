@@ -1060,7 +1060,7 @@ async function postSave(kind) {
     const late = kind === 'payment' && $('#p_bdate') ? { bdate: $('#p_bdate').value !== B() ? $('#p_bdate').value : undefined, asUser: $('#p_for').value !== S.me.name ? $('#p_for').value : undefined } : {};
     await op('post', { ...late, res: FO.res.id, kind, inclTax: !!(kind === 'charge' && $('#p_incl') && $('#p_incl').checked && !$('#p_inclWrap').hidden), code: rfCard ? rfTo : $('#p_code').value, refund: rfCard || undefined, amount, comment: ((sp ? 'Split 1 of 2' + (note ? ' · ' : '') : '') + note).slice(0, 150), last4: $('#p_last4') && !($('#p_l4row') && $('#p_l4row').hidden) ? $('#p_last4').value : '' });
     if (sp) { try { await op('post', { ...late, res: FO.res.id, kind, code: sp.code, amount: sp.amount, comment: ('Split 2 of 2' + ($('#p_note').value ? ' · ' + $('#p_note').value : '')).slice(0, 150), last4: sp.last4 }); } catch (e) { await changeBox(cash); FO = await api('/folio?id=' + FO.res.id); drawFolio(); refresh(); throw new Error('The first payment (' + money(amount) + ') was posted, but the second one was not: ' + e.message + ' Post the second payment again from Post Payment.'); } }
-    await changeBox(cash); FO = await api('/folio?id=' + FO.res.id); drawFolio(); refresh(); toast(sp ? 'Posted both payments: ' + money(amount) + ' and ' + money(sp.amount) + '.' : 'Posted.'); });
+    await changeBox(cash); FO = await api('/folio?id=' + FO.res.id); drawFolio(); refresh(); toast(sp ? 'Posted both payments: ' + money(amount) + ' and ' + money(sp.amount) + '.' : 'Posted.'); if (kind === 'charge' && typeof chHintPosted === 'function') chHintPosted(); });
 }
 
 /* ---------- printing ---------- */

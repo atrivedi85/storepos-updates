@@ -86,7 +86,7 @@ function chBubble(m, prev) {
   const todo = m.todo ? (m.done ? `<div class="chtodo done">${CH_IC.check}<span>Done by ${esc(m.done.by)} · ${chTime(m.done.at)}</span></div>` : `<div class="chtodo"><span class="chtodotag">${CH_IC.pin} To do</span><button type="button" class="chdone" data-ch="done" data-id="${m.id}">${CH_IC.check} Done</button></div>`) : '';
   const react = m.react ? `<div class="chreacts">${Object.keys(m.react).map(e => `<button type="button" class="chreact${m.react[e].some(p => p.mine) ? ' mine' : ''}" data-ch="react" data-id="${m.id}" data-e="${e}" title="${esc(m.react[e].map(p => p.name).join(', '))}">${e}${m.react[e].length > 1 ? `<b>${m.react[e].length}</b>` : ''}</button>`).join('')}</div>` : '';
   const av = !m.mine ? (joined ? '<span class="chav sp"></span>' : `<span class="chav" style="background:${chColor(m.name)}">${esc(chInitials(m.name))}</span>`) : '';
-  return `<div class="chrow${m.mine ? ' me' : ''}${joined ? ' joined' : ''}${m.todo && !m.done ? ' istodo' : ''}" data-id="${m.id}">${av}<div class="chbub${m.pic ? ' haspic' : ''}${m.pic && !m.text ? ' piconly' : ''}" data-ch="menu" data-id="${m.id}" tabindex="0">${who}${rep}${pic}${m.text ? `<div class="chtxt">${chText(m.text)}</div>` : ''}${todo}<span class="chmeta">${chTime(m.at)}${chTicks(m)}</span>${react}</div>${m.hint ? `<button type="button" class="chhint" data-ch="hint" data-id="${m.id}"><span>✨ Suggestion</span>${esc(m.hint.label)}</button>` : ''}</div>`;
+  return `<div class="chrow${m.mine ? ' me' : ''}${joined ? ' joined' : ''}${m.todo && !m.done ? ' istodo' : ''}" data-id="${m.id}">${av}<div class="chbub${m.pic ? ' haspic' : ''}${m.pic && !m.text ? ' piconly' : ''}" data-ch="menu" data-id="${m.id}" tabindex="0">${who}${rep}${pic}${m.text ? `<div class="chtxt">${chText(m.text)}</div>` : ''}${todo}<span class="chmeta">${chTime(m.at)}${chTicks(m)}</span>${react}</div>${m.hint ? (m.hint.done ? `<div class="chhint done"><span>✨ Suggestion</span>${m.hint.done.what === 'no' ? 'Not charged' : 'Done'} · ${esc(m.hint.done.by)}</div>` : `<button type="button" class="chhint" data-ch="hint" data-id="${m.id}"><span>✨ Suggestion</span>${esc(m.hint.label)}</button>`) : ''}</div>`;
 }
 function chListHtml() {
   if (!CH.msgs.length) return `<div class="chempty"><div class="chemptyic">${CH_IC.chat}</div><b>Start the conversation</b><p>Leave a note for the next shift, share a photo, or pin a to-do so it is not forgotten.</p></div>`;
@@ -169,7 +169,7 @@ async function chPoll() {
   if (!CH.open || CH.busy || CH.loading) return; CH.busy = true;
   try {
     if (document.visibilityState !== 'visible' && Date.now() - (CH.lastPoll || 0) < 30000) return; CH.lastPoll = Date.now();   // a tab nobody is looking at checks every 30 seconds
-    const d = await api('/op', { op: 'chatList', a: { since: CH.since } }); if (!CH.open) return; if (typeof clCheck === 'function') clCheck(d.counts);
+    const d = await api('/op', { op: 'chatList', a: { since: CH.since } }); if (!CH.open) return; if (typeof clCheck === 'function') clCheck(d.counts); if (d.counts && d.counts.hint) chHintPop(d.counts.hint);
     const have = new Map(CH.msgs.map(m => [m.id, m.upd])); d.msgs = d.msgs.filter(m => have.get(m.id) !== m.upd);   // the server sends the newest once more (same millisecond): only real changes count
     const readsChanged = JSON.stringify(d.reads) !== JSON.stringify(CH.reads); CH.reads = d.reads; CH.since = d.now;
     if (d.msgs.length || readsChanged) {
@@ -185,7 +185,7 @@ async function chWatch() {
   if (!CH.restored) { CH.restored = true; if (chLs('chDockOpen') === '1' && chDocked() && !(typeof phApp === 'function' && phApp())) return run(chOpen); }   // it was open before the page reloaded: open again
   if (location.hash === '#chat') { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* stays */ } return run(chOpen); }   // opened from a notification
   try {
-    const d = await api('/op', { op: 'chatCount', a: {} }), c = d.counts, was = CH.lastCount; CH.lastCount = c.unread; S.chat = c; chPaintBtn(); if (typeof clCheck === 'function') clCheck(c);
+    const d = await api('/op', { op: 'chatCount', a: {} }), c = d.counts, was = CH.lastCount; CH.lastCount = c.unread; S.chat = c; chPaintBtn(); if (typeof clCheck === 'function') clCheck(c); if (c.hint) chHintPop(c.hint);
     if (c.unread > was && was >= 0 && c.last && c.last.id !== CH.lastNotified) { CH.lastNotified = c.last.id; chBeep(); chNotify({ name: c.last.name, text: c.last.text, pic: !c.last.text }); chToast(c.last); }
     else if (was < 0 && c.unread && !CH.greeted) { CH.greeted = true; chToast({ name: '', text: c.unread + ' new message' + (c.unread === 1 ? '' : 's') + ' in Staff Chat' + (c.todo ? ' · ' + c.todo + ' to do' : '') }); }
   } catch (e) { /* signed out or offline: the main screen handles it */ }
@@ -222,6 +222,34 @@ async function chPushOff() {
   try { if (!chPushCan()) return; const reg = await navigator.serviceWorker.getRegistration(); const sub = reg && await reg.pushManager.getSubscription(); CH.pushOn = false; if (sub) await api('/op', { op: 'chatPushOff', a: { endpoint: sub.endpoint } }); } catch (e) { /* signed out anyway */ }
 }
 try { if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.hdChat === 'open' && S && S.me && !CH.open) run(chOpen); if (e.data && e.data.hdChat === 'poke' && S && S.me) { if (CH.open) { CH.lastPoll = 0; chPoll(); } else chWatch(); } }); } catch (e) { /* no notifications in this browser */ }
+
+/* ---------- AI suggestions: "104 is smoking" -> a pop-up on every desk screen -> the guest's folio opens with the charge filled in -> YES ---------- */
+const chHintSeen = () => { try { return JSON.parse(localStorage.getItem('chHintSeen') || '[]'); } catch (e) { return []; } };
+const chHintMark = id => { try { const l = chHintSeen().filter(x => x !== id).concat(id).slice(-60); localStorage.setItem('chHintSeen', JSON.stringify(l)); } catch (e) { /* private mode */ } };
+// h: { id, name, text, room, res, guest, amount, code, note, label, wo, done }. Shown once per suggestion on each screen; any screen acting on it closes it everywhere.
+function chHintPop(h) {
+  if (!h || h.done || !S || !S.me || ['hk', 'hks'].includes(S.me.role) || chHintSeen().includes(h.id) || $('#chHintPop')) return;
+  const usd = h.amount ? '$' + money(h.amount) : '';
+  document.body.insertAdjacentHTML('beforeend', `<div class="chhintpop" id="chHintPop" role="alertdialog" aria-label="AI suggestion" data-id="${h.id}"><div class="chhpTop"><span class="chhpAi">✨ AI</span><span class="chhpFrom">${esc(h.name || '')}: “${esc(h.text || '')}”</span><button type="button" class="chhpX" data-ch="hintNo" data-id="${h.id}" aria-label="Close">${CH_IC.close}</button></div>
+    <div class="chhpMain">${h.wo ? `Open a <b>work order</b> for room <b>${esc(h.room)}</b>?` : `Charge ${usd ? '<b>' + usd + '</b> ' : 'the '}<b>${esc(h.note.toLowerCase())}</b> to room <b>${esc(h.room)}</b> · ${esc(h.guest)}${h.out ? ' <i>(checked out today)</i>' : ''}?`}</div>
+    <div class="chhpBtns"><button type="button" class="btn sm" data-ch="hintNo" data-id="${h.id}">No</button><button type="button" class="btn sm green" data-ch="hintYes" data-id="${h.id}">${h.wo ? 'Yes, open it' : 'Yes, open room ' + esc(h.room)}</button></div></div>`);
+  CH.popHint = h; chBeep();
+}
+const chHintClose = () => { const p = $('#chHintPop'); if (p) p.remove(); };
+// Opens the guest's folio with "Post a charge" already filled in (charge, amount, comment). The desk checks it and presses YES. Nothing is posted before that.
+async function chHintGo(h, ids) {
+  chHintClose(); (ids || []).forEach(chHintMark); if (!chDocked()) chClose();
+  if (h.wo) { view.name = 'wo'; render(); CH.hintFor = { ids, what: 'done' }; api('/op', { op: 'chatHintDone', a: { ids } }).catch(() => {}); return toast('Work Orders: tap "+ New" for room ' + h.room + '.'); }
+  if (!h.res) return toast('Nobody is checked in to room ' + h.room + '.');
+  await openFolio(h.res); if (!FO || !FO.res || FO.res.id !== h.res) return;
+  postOpen('charge'); const code = $('#p_code'); if (code && h.code && [...code.options].some(o => o.value === h.code)) code.value = h.code;
+  if (h.amount) $('#p_amt').value = (h.amount / 100).toFixed(2); $('#p_note').value = h.note + ' (from Staff Chat)';
+  const inc = $('#p_incl'); if (inc) inc.checked = false; if (typeof chargeTaxHint === 'function') chargeTaxHint();
+  const b = document.querySelector('#postBox [data-act=postSave]'); if (b) { b.textContent = 'Yes, post it'; b.classList.add('chhpGo'); CH.hintPending = { res: h.res, ids: ids || [] }; b.scrollIntoView({ block: 'center' }); if (h.amount) b.focus(); else $('#p_amt').focus(); }
+  toast(h.amount ? 'Check the charge, then press "Yes, post it".' : 'Type the amount, then press "Yes, post it".');
+}
+// app.js calls this after a charge was posted: the suggestion it came from is closed on every screen.
+function chHintPosted() { const p = CH.hintPending; CH.hintPending = null; const ids = p && FO && FO.res && FO.res.id === p.res ? p.ids : []; if (ids.length) api('/op', { op: 'chatHintDone', a: { ids } }).then(r => { if (r.counts && S) S.chat = r.counts; if (CH.open) { CH.lastPoll = 0; chPoll(); } }).catch(() => {}); }
 
 /* ---------- sending ---------- */
 async function chSend() {
@@ -306,10 +334,9 @@ document.addEventListener('click', e => {
   if (a === 'bottom') { chToBottom(true); return; }
   if (a === 'todos') { CH.todoOpen = !CH.todoOpen; $('#chTodoBar').innerHTML = chTodoBar(); return; }
   if (a === 'jump') { CH.todoOpen = false; $('#chTodoBar').innerHTML = chTodoBar(); return chJumpTo(id); }
-  if (a === 'hint') { const m = CH.msgs.find(x => x.id === id), h = m && m.hint; if (!h) return; if (!chDocked()) chClose();
-    if (h.wo) { view.name = 'wo'; render(); return toast('Work Orders: tap "+ New" to open one for room ' + h.room + '.'); }
-    if (typeof asOpen === 'function' && typeof asOn === 'function' && asOn()) { asOpen(); if (/\$\d/.test(h.ask)) return run(() => asSend(h.ask)); setTimeout(() => { const q = $('#asQ'); if (q) { q.value = h.ask + ' $'; q.focus(); } toast('Type the amount, then press Ask.'); }, 80); return; }   // no fee amount in Setup > Policies: the desk types it
-    return toast('Open the guest in room ' + h.room + ' and post the charge.'); }
+  if (a === 'hint') { const m = CH.msgs.find(x => x.id === id); if (m && m.hint) return run(() => chHintGo(m.hint, [id])); return; }
+  if (a === 'hintYes') { const h = CH.popHint && CH.popHint.id === id ? CH.popHint : null; if (h) return run(() => chHintGo(h, [id])); return chHintClose(); }
+  if (a === 'hintNo') { chHintClose(); chHintMark(id); return; }   // only this screen: another desk may still want to act on it
   if (a === 'older') return run(chOlder);
   if (a === 'room') return chRoom(el.dataset.no);
   if (a === 'replyX') { CH.reply = null; return chPaintFoot(); }
