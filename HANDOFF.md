@@ -12,6 +12,12 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 
 ---
 
+## Required handoff after every change
+
+Claude and Codex read the latest `HANDOFF.md` before starting. After each completed or partial change, add a dated entry at the top of this repo’s Log before ending the work. Update **Now** whenever the current status changes.
+
+The entry names the agent and app, explains what changed, links the branch, commit, or pull request, and records what was tested, what was released and where, and what is still open. Record deployments, app-store submissions, and other manual changes here even when there is no code commit. If work is still local or on a branch, record where to find it. Include the note in the same commit when possible.
+
 ## Now (state of each product)
 
 **Store POS** (`source/`, Windows + Android tablet + web back office /pos)
@@ -101,6 +107,8 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
 ---
 
 ## Log (newest first)
+
+- **2026-12-06 · Codex** · Clarified what Claude and Codex must record after each change so either agent can pick up the work.
 
 - **2026-12-06 · Claude (cloud) · Hotel Desk: the automatic night audit runs at 6:00 AM instead of 3:00 AM, at every hotel (owner asked).** Default of Setup > Rules > Night Audit Rules > "Run it at" is now 06:00 (`cloud/src/hotel-rules.js`), and `migrateAuditTime6` (`hotel-rulesrun.js`, called from the timer and when a hotel is opened) moves a hotel that had 03:00 saved to 06:00 once (kv `auditTime6`), logged in the change history. A hotel with its own different time keeps it; any hotel can still change the time in Setup. Tests: autoaudit.test.mjs (times moved to 6:00, new migration test). Server-only. NOT checked on the live hotels: look at each hotel's Night Audit Rules, or wait for tomorrow's 6:00 run.
 
