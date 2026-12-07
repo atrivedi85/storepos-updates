@@ -1,0 +1,4 @@
+<resources>
+    <style name="Theme.HomeVault" parent="android:Theme.Material.Light.NoActionBar" />
+    <color name="ic_background">#006FFF</color>
+</resources>

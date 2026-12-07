@@ -1,0 +1,233 @@
+package app.unasbackup
+
+import android.content.Context
+import android.net.Uri
+import android.provider.ContactsContract
+import android.provider.DocumentsContract
+import android.provider.MediaStore
+import android.content.ContentUris
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.InputStream
+
+/** "IMG_1.jpg", "IMG_1 (2).jpg", "IMG_1 (3).jpg", ... */
+internal fun versionNames(name: String): Sequence<String> {
+    val dot = name.lastIndexOf('.')
+    val base = if (dot > 0) name.substring(0, dot) else name
+    val ext = if (dot > 0) name.substring(dot) else ""
+    return sequenceOf(name) + generateSequence(2) { it + 1 }.map { "$base ($it)$ext" }
+}
+
+class BackupSummary(val uploaded: Int, val skipped: Int, val failed: Int, val firstError: String?) {
+    override fun toString(): String = buildString {
+        append("$uploaded uploaded, $skipped already backed up")
+        if (failed > 0) append(", $failed failed")
+        if (firstError != null) append(" ($firstError)")
+    }
+}
+
+/**
+ * Copies photos, videos, audio, contacts and chosen folders to this user's drive.
+ * Incremental and stateless: a file is skipped when the NAS already holds the same name and size,
+ * so a freshly installed app on a new phone carries on where the old one stopped.
+ */
+class BackupEngine(
+    private val ctx: Context,
+    private val settings: Settings,
+    private val report: (Progress) -> Unit,
+) {
+    private class Item(val remoteDir: String, val name: String, val size: Long, val open: () -> InputStream?)
+
+    private val resolver = ctx.contentResolver
+    private val root = rp(settings.base, settings.device)
+
+    suspend fun run(): BackupSummary = withContext(Dispatchers.IO) {
+        check(!Demo.on) { "Demo mode never backs up" }
+        report(Progress("Connecting to NAS", settings.host, 0, 0))
+        SmbRemote(settings.config()).use { remote ->
+            report(Progress("Scanning phone", "", 0, 0))
+            val items = collect()
+            if (settings.contacts) backupContacts(remote)
+
+            val dirCache = HashMap<String, MutableMap<String, Long>>()
+            var uploaded = 0
+            var skipped = 0
+            var failed = 0
+            var streak = 0
+            var firstError: String? = null
+
+            for ((i, item) in items.withIndex()) {
+                currentCoroutineContext().ensureActive()
+                report(Progress("Backing up", item.name, i, items.size))
+                try {
+                    val existing = dirCache.getOrPut(item.remoteDir) {
+                        remote.mkdirs(item.remoteDir)
+                        remote.list(item.remoteDir).filter { !it.isDir }
+                            .associateTo(HashMap()) { it.name to it.size }
+                    }
+                    // Never overwrite or remove a file already on the NAS. Files deleted from the
+                    // phone stay in the backup, and a different file that reuses an old name
+                    // (e.g. camera numbering restarted, or an edited photo) is saved as "name (2).ext".
+                    val names = versionNames(item.name)
+                    if (item.size > 0 && names.takeWhile { existing.containsKey(it) }.any { existing[it] == item.size }) {
+                        skipped++
+                        streak = 0
+                        continue
+                    }
+                    val target = names.first { !existing.containsKey(it) }
+                    val input = item.open() ?: throw IllegalStateException("cannot open ${item.name}")
+                    val path = "${item.remoteDir}\\$target"
+                    // upload under a temporary name first, so an interrupted upload never
+                    // leaves a broken file under the real name
+                    val temp = "$path.part"
+                    try {
+                        remote.delete(temp)
+                        input.use { remote.upload(temp, it) }
+                        remote.renameNoReplace(temp, path)
+                    } catch (e: Exception) {
+                        remote.delete(temp)
+                        throw e
+                    }
+                    existing[target] = item.size
+                    uploaded++
+                    streak = 0
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    failed++
+                    streak++
+                    if (firstError == null) firstError = e.message ?: e.javaClass.simpleName
+                    if (streak >= 5) throw IllegalStateException("Too many errors in a row: $firstError")
+                }
+            }
+            report(Progress("Counting backup size", "", items.size, items.size))
+            runCatching { settings.stats = BackupStats.encode(BackupStats.compute(remote, root)) }
+            report(Progress("Done", "", items.size, items.size))
+            BackupSummary(uploaded, skipped, failed, firstError)
+        }
+    }
+
+    private fun collect(): List<Item> {
+        val items = mutableListOf<Item>()
+        if (settings.photos) items += media(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, true)
+        if (settings.videos) items += media(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, false)
+        if (settings.audio) items += media(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, false)
+        for (f in settings.folders) items += tree(Uri.parse(f))
+        return items
+    }
+
+    private fun media(collection: Uri, isImage: Boolean): List<Item> {
+        val out = mutableListOf<Item>()
+        val proj = arrayOf(
+            MediaStore.MediaColumns._ID,
+            MediaStore.MediaColumns.DISPLAY_NAME,
+            MediaStore.MediaColumns.RELATIVE_PATH,
+            MediaStore.MediaColumns.SIZE,
+        )
+        try {
+            resolver.query(collection, proj, null, null, null)?.use { c ->
+                while (c.moveToNext()) {
+                    val name = c.getString(1) ?: continue
+                    val rel = c.getString(2) ?: ""
+                    val uri = ContentUris.withAppendedId(collection, c.getLong(0))
+                    out += Item(rp(root, "media", rel), cleanName(name), c.getLong(3)) { openMedia(uri, isImage) }
+                }
+            }
+        } catch (_: SecurityException) {
+            // permission for this category was not granted: skip it
+        }
+        return out
+    }
+
+    private fun openMedia(uri: Uri, isImage: Boolean): InputStream? {
+        if (isImage) {
+            // asks for the original so GPS tags in the EXIF data are kept (needs ACCESS_MEDIA_LOCATION)
+            try {
+                return resolver.openInputStream(MediaStore.setRequireOriginal(uri))
+            } catch (_: Exception) {
+            }
+        }
+        return resolver.openInputStream(uri)
+    }
+
+    private fun tree(treeUri: Uri): List<Item> {
+        val out = mutableListOf<Item>()
+        val rootId = DocumentsContract.getTreeDocumentId(treeUri)
+        val label = rootId.substringAfter(':').substringAfterLast('/').ifEmpty { "folder" }
+
+        fun walk(docId: String, rel: String) {
+            val children = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, docId)
+            val cols = arrayOf(
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                DocumentsContract.Document.COLUMN_MIME_TYPE,
+                DocumentsContract.Document.COLUMN_SIZE,
+            )
+            class Child(val id: String, val name: String, val dir: Boolean, val size: Long)
+
+            val list = mutableListOf<Child>()
+            try {
+                resolver.query(children, cols, null, null, null)?.use { c ->
+                    while (c.moveToNext()) {
+                        list += Child(
+                            c.getString(0), c.getString(1) ?: continue,
+                            c.getString(2) == DocumentsContract.Document.MIME_TYPE_DIR, c.getLong(3)
+                        )
+                    }
+                }
+            } catch (_: Exception) {
+                return
+            }
+            for (ch in list) {
+                if (ch.dir) {
+                    walk(ch.id, "$rel/${ch.name}")
+                } else {
+                    val docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, ch.id)
+                    out += Item(rp(root, "folders", label, rel), cleanName(ch.name), ch.size) {
+                        resolver.openInputStream(docUri)
+                    }
+                }
+            }
+        }
+        walk(rootId, "")
+        return out
+    }
+
+    private fun backupContacts(remote: SmbRemote) {
+        try {
+            val keys = mutableListOf<String>()
+            resolver.query(
+                ContactsContract.Contacts.CONTENT_URI,
+                arrayOf(ContactsContract.Contacts.LOOKUP_KEY), null, null, null
+            )?.use { c -> while (c.moveToNext()) c.getString(0)?.let { keys += it } }
+            if (keys.isEmpty()) return
+
+            val tmp = File(ctx.cacheDir, "contacts.vcf")
+            tmp.outputStream().use { out ->
+                for (chunk in keys.chunked(100)) {
+                    val uri = Uri.withAppendedPath(
+                        ContactsContract.Contacts.CONTENT_MULTI_VCARD_URI,
+                        Uri.encode(chunk.joinToString(":"))
+                    )
+                    resolver.openInputStream(uri)?.use { it.copyTo(out) }
+                }
+            }
+            val dir = rp(root, "contacts")
+            remote.mkdirs(dir)
+            // contacts.vcf is always the latest copy (used by Restore). A dated copy is also kept
+            // in contacts\history so contacts later deleted from the phone are never lost.
+            tmp.inputStream().use { remote.upload("$dir\\contacts.vcf.part", it) }
+            remote.rename("$dir\\contacts.vcf.part", "$dir\\contacts.vcf", replace = true)
+            val history = "$dir\\history"
+            remote.mkdirs(history)
+            val day = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+            tmp.inputStream().use { remote.upload("$history\\contacts-$day.vcf", it) }
+            tmp.delete()
+        } catch (_: SecurityException) {
+            // contacts permission not granted
+        }
+    }
+}
