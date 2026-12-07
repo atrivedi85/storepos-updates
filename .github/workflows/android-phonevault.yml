@@ -168,6 +168,9 @@ jobs:
             adb shell pm grant $PKG android.permission.$p || true
           done
           adb shell cmd uimode night no || true
+          # no on-screen keyboard (it would cover the fields); typing through adb still works
+          for ime in $(adb shell ime list -s | tr -d '\r'); do adb shell ime disable "$ime"; done
+          adb shell settings put secure show_ime_with_hard_keyboard 0 || true
           # sample photos onto the phone, then let Android index them
           adb push /tmp/photos/. /sdcard/DCIM/Camera/
           adb shell content call --method scan_volume --uri content://media --arg external_primary || true
