@@ -53,6 +53,20 @@ object Demo {
     var lastResult by mutableStateOf("37 new files copied (212 MB). Everything else was already on your NAS.")
     const val NEXT_BACKUP = "Next backup: tomorrow around 2:00 AM (Wi-Fi only)"
 
+    /** Sample backup history, kept in memory only (never written to the real log). */
+    private var sample: List<RunRecord>? = null
+    private var sampleVersion by mutableStateOf(0)
+
+    fun history(): List<RunRecord> {
+        sampleVersion // read so screens refresh when a sample run is added
+        return sample ?: BackupHistory.sample(System.currentTimeMillis()).also { sample = it }
+    }
+
+    private fun addSampleRun(r: RunRecord) {
+        sample = listOf(r) + history()
+        sampleVersion++
+    }
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var job: Job? = null
 
@@ -63,6 +77,7 @@ object Demo {
 
     fun turnOff(s: Settings) {
         cancel()
+        sample = null
         s.demo = false
         on = false
         TransferStatus.state.value = TransferStatus.State()
@@ -83,6 +98,7 @@ object Demo {
     fun fakeBackup() {
         if (running()) return
         val total = 148
+        val startedAt = System.currentTimeMillis()
         job = scope.launch {
             val names = listOf("IMG_20261207_", "VID_20261207_", "IMG_20261206_", "IMG_20261205_")
             for (i in 0..total) {
@@ -92,6 +108,13 @@ object Demo {
                 )
                 delay(6000L / total)
             }
+            addSampleRun(
+                RunRecord(
+                    startedAt, System.currentTimeMillis() + 6000, Trigger.MANUAL, Outcome.OK,
+                    linkedMapOf("Photos" to CatCount(120, 492_000_000L), "Videos" to CatCount(28, 608_000_000L)),
+                    4807, 0, null
+                )
+            )
             lastLabel = "just now"
             lastResult = "148 new files copied (1.1 GB)."
             TransferStatus.state.value = TransferStatus.State(result = "Backup complete (demo)")

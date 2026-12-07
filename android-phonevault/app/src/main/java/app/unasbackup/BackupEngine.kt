@@ -21,7 +21,13 @@ internal fun versionNames(name: String): Sequence<String> {
     return sequenceOf(name) + generateSequence(2) { it + 1 }.map { "$base ($it)$ext" }
 }
 
-class BackupSummary(val uploaded: Int, val skipped: Int, val failed: Int, val firstError: String?) {
+class BackupSummary(
+    val uploaded: Int, val skipped: Int, val failed: Int, val firstError: String?,
+    /** Files and bytes uploaded per category (Photos, Videos, Audio, Contacts, Folders). */
+    val cats: Map<String, CatCount> = emptyMap(),
+) {
+    val bytes: Long get() = cats.values.sumOf { it.bytes }
+
     override fun toString(): String = buildString {
         append("$uploaded uploaded, $skipped already backed up")
         if (failed > 0) append(", $failed failed")
@@ -38,8 +44,19 @@ class BackupEngine(
     private val ctx: Context,
     private val settings: Settings,
     private val report: (Progress) -> Unit,
+    /** Called once inside the NAS session when the run ends (finished, failed or cancelled; error is null on success). */
+    private val onFinish: ((SmbRemote, String, Throwable?) -> Unit)? = null,
 ) {
-    private class Item(val remoteDir: String, val name: String, val size: Long, val open: () -> InputStream?)
+    /** What this run has copied so far; still readable after a failure or cancel. */
+    val tally = Tally()
+
+    private class CountingInput(i: InputStream) : java.io.FilterInputStream(i) {
+        var count = 0L
+        override fun read(): Int = super.read().also { if (it >= 0) count++ }
+        override fun read(b: ByteArray, off: Int, len: Int): Int = super.read(b, off, len).also { if (it > 0) count += it }
+    }
+
+    private class Item(val cat: String, val remoteDir: String, val name: String, val size: Long, val open: () -> InputStream?)
 
     private val resolver = ctx.contentResolver
     private val root = rp(settings.base, settings.device)
@@ -48,16 +65,14 @@ class BackupEngine(
         check(!Demo.on) { "Demo mode never backs up" }
         report(Progress("Connecting to NAS", settings.host, 0, 0))
         SmbRemote(settings.config()).use { remote ->
+          var err: Throwable? = null
+          try {
             report(Progress("Scanning phone", "", 0, 0))
             val items = collect()
             if (settings.contacts) backupContacts(remote)
 
             val dirCache = HashMap<String, MutableMap<String, Long>>()
-            var uploaded = 0
-            var skipped = 0
-            var failed = 0
             var streak = 0
-            var firstError: String? = null
 
             for ((i, item) in items.withIndex()) {
                 currentCoroutineContext().ensureActive()
@@ -73,7 +88,7 @@ class BackupEngine(
                     // (e.g. camera numbering restarted, or an edited photo) is saved as "name (2).ext".
                     val names = versionNames(item.name)
                     if (item.size > 0 && names.takeWhile { existing.containsKey(it) }.any { existing[it] == item.size }) {
-                        skipped++
+                        tally.skipped++
                         streak = 0
                         continue
                     }
@@ -85,41 +100,49 @@ class BackupEngine(
                     val temp = "$path.part"
                     try {
                         remote.delete(temp)
-                        input.use { remote.upload(temp, it) }
+                        val counted = CountingInput(input)
+                        counted.use { remote.upload(temp, it) }
                         remote.renameNoReplace(temp, path)
+                        tally.add(item.cat, counted.count)
                     } catch (e: Exception) {
                         remote.delete(temp)
                         throw e
                     }
                     existing[target] = item.size
-                    uploaded++
                     streak = 0
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    failed++
+                    tally.failed++
                     streak++
-                    if (firstError == null) firstError = e.message ?: e.javaClass.simpleName
-                    if (streak >= 5) throw IllegalStateException("Too many errors in a row: $firstError")
+                    if (tally.firstError == null) tally.firstError = e.message ?: e.javaClass.simpleName
+                    if (streak >= 5) throw IllegalStateException("Too many errors in a row: ${tally.firstError}")
                 }
             }
             report(Progress("Counting backup size", "", items.size, items.size))
             runCatching { settings.stats = BackupStats.encode(BackupStats.compute(remote, root)) }
             report(Progress("Done", "", items.size, items.size))
-            BackupSummary(uploaded, skipped, failed, firstError)
+            BackupSummary(tally.itemsUploaded, tally.skipped, tally.failed, tally.firstError, tally.cats())
+          } catch (t: Throwable) {
+              err = t
+              throw t
+          } finally {
+              // write the history line to the NAS in this same session; never let that fail the backup
+              runCatching { onFinish?.invoke(remote, root, err) }
+          }
         }
     }
 
     private fun collect(): List<Item> {
         val items = mutableListOf<Item>()
-        if (settings.photos) items += media(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, true)
-        if (settings.videos) items += media(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, false)
-        if (settings.audio) items += media(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, false)
+        if (settings.photos) items += media(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, true, "Photos")
+        if (settings.videos) items += media(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, false, "Videos")
+        if (settings.audio) items += media(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, false, "Audio")
         for (f in settings.folders) items += tree(Uri.parse(f))
         return items
     }
 
-    private fun media(collection: Uri, isImage: Boolean): List<Item> {
+    private fun media(collection: Uri, isImage: Boolean, cat: String): List<Item> {
         val out = mutableListOf<Item>()
         val proj = arrayOf(
             MediaStore.MediaColumns._ID,
@@ -133,7 +156,7 @@ class BackupEngine(
                     val name = c.getString(1) ?: continue
                     val rel = c.getString(2) ?: ""
                     val uri = ContentUris.withAppendedId(collection, c.getLong(0))
-                    out += Item(rp(root, "media", rel), cleanName(name), c.getLong(3)) { openMedia(uri, isImage) }
+                    out += Item(cat, rp(root, "media", rel), cleanName(name), c.getLong(3)) { openMedia(uri, isImage) }
                 }
             }
         } catch (_: SecurityException) {
@@ -186,7 +209,7 @@ class BackupEngine(
                     walk(ch.id, "$rel/${ch.name}")
                 } else {
                     val docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, ch.id)
-                    out += Item(rp(root, "folders", label, rel), cleanName(ch.name), ch.size) {
+                    out += Item("Folders", rp(root, "folders", label, rel), cleanName(ch.name), ch.size) {
                         resolver.openInputStream(docUri)
                     }
                 }
@@ -228,12 +251,14 @@ class BackupEngine(
             remote.mkdirs(history)
             val old = remote.list(history).filter { !it.isDir && it.name.endsWith(".vcf") }
             val newest = old.maxByOrNull { it.name }
-            if (newest == null || newest.size != tmp.length()) {
+            val contactBytes = tmp.length()
+            if (newest == null || newest.size != contactBytes) {
                 val stamp = java.text.SimpleDateFormat("yyyy-MM-dd_HHmm", java.util.Locale.US).format(java.util.Date())
                 val taken = old.map { it.name }.toSet()
                 val name = versionNames("contacts-$stamp.vcf").first { it !in taken }
                 tmp.inputStream().use { remote.upload("$history\\$name.part", it) }
                 remote.renameNoReplace("$history\\$name.part", "$history\\$name")
+                tally.add("Contacts", contactBytes)
             }
             tmp.delete()
         } catch (_: SecurityException) {
