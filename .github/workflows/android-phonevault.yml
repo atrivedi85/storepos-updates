@@ -86,6 +86,165 @@ jobs:
           disable-animations: true
           script: sh ./shots.sh
 
+      - name: Start a test SMB server and make sample photos (video)
+        run: |
+          docker run -d --name smb -p 445:445 dperson/samba -u "demo;demo123" -s "Personal-Drive;/share;yes;no;no;demo"
+          sudo apt-get install -y smbclient >/dev/null
+          for i in $(seq 1 20); do
+            smbclient //127.0.0.1/Personal-Drive -U 'demo%demo123' -c 'mkdir probe; rmdir probe; ls' && break
+            sleep 3
+          done
+          mkdir -p /tmp/photos
+          for i in $(seq 1 120); do
+            convert -seed $i -size 2300x1700 xc:gray +noise Random -quality 90 "/tmp/photos/IMG_20261207_$(printf %04d $i).jpg"
+          done
+          ls -la /tmp/photos | head -5; du -sh /tmp/photos
+          # slow the SMB port down a little so the backup runs long enough to film (best effort)
+          sudo tc qdisc add dev lo root handle 1: htb default 10 || true
+          sudo tc class add dev lo parent 1: classid 1:10 htb rate 10gbit || true
+          sudo tc class add dev lo parent 1: classid 1:20 htb rate 50mbit ceil 50mbit || true
+          sudo tc filter add dev lo parent 1: protocol ip prio 1 u32 match ip dport 445 0xffff flowid 1:20 || true
+
+      - name: Write video scripts
+        run: |
+          cat > ui.py <<'PY'
+          import re, subprocess, sys, time
+          import xml.etree.ElementTree as ET
+
+          def adb(*a):
+              return subprocess.run(["adb"] + list(a), capture_output=True)
+
+          def dump():
+              adb("shell", "uiautomator", "dump", "/sdcard/ui.xml")
+              x = adb("exec-out", "cat", "/sdcard/ui.xml").stdout.decode("utf8", "ignore")
+              try:
+                  return list(ET.fromstring(x).iter("node"))
+              except Exception:
+                  return []
+
+          def center(n):
+              l, t, r, b = map(int, re.findall(r"\d+", n.get("bounds")))
+              return (l + r) // 2, (t + b) // 2
+
+          def label(n):
+              return n.get("text") or n.get("content-desc") or ""
+
+          def tap(n):
+              x, y = center(n)
+              adb("shell", "input", "tap", str(x), str(y))
+              print("tap", label(n), x, y, flush=True)
+
+          cmd = sys.argv[1]
+          if cmd == "tap-text":          # tap-text TEXT  (exact text, lowest one on screen)
+              for attempt in range(6):
+                  hits = [n for n in dump() if label(n) == sys.argv[2]]
+                  if hits:
+                      tap(max(hits, key=lambda n: center(n)[1]))
+                      sys.exit(0)
+                  adb("shell", "input", "swipe", "540", "1500", "540", "600", "300")
+                  time.sleep(1)
+              print("not found", sys.argv[2]); sys.exit(1)
+          if cmd == "tap-edit":          # tap-edit N  (Nth text field from the top)
+              eds = sorted([n for n in dump() if "EditText" in (n.get("class") or "")], key=lambda n: center(n)[1])
+              print("edit fields:", len(eds), flush=True)
+              if len(eds) > int(sys.argv[2]):
+                  tap(eds[int(sys.argv[2])]); sys.exit(0)
+              sys.exit(1)
+          if cmd == "has":               # has REGEX  -> exit 0 when some text matches
+              ok = any(re.search(sys.argv[2], label(n)) for n in dump())
+              sys.exit(0 if ok else 1)
+          if cmd == "texts":
+              print([label(n) for n in dump() if label(n)])
+          PY
+          cat > video.sh <<'SH'
+          #!/bin/sh
+          set -x
+          PKG=app.homevaultbackupapp.homevaultbackup
+          APK=$(ls android-phonevault/app/build/outputs/apk/debug/*.apk | head -n 1)
+          adb install -r "$APK"
+          adb shell pm clear $PKG
+          for p in POST_NOTIFICATIONS READ_MEDIA_IMAGES READ_MEDIA_VIDEO READ_MEDIA_AUDIO READ_CONTACTS ACCESS_MEDIA_LOCATION; do
+            adb shell pm grant $PKG android.permission.$p || true
+          done
+          adb shell cmd uimode night no || true
+          # sample photos onto the phone, then let Android index them
+          adb push /tmp/photos/. /sdcard/DCIM/Camera/
+          adb shell content call --method scan_volume --uri content://media --arg external_primary || true
+          sleep 20
+          adb shell "content query --uri content://media/external/images/media --projection _id" | wc -l
+          adb shell input keyevent KEYCODE_HOME
+          sleep 2
+          # start filming, then use the real app: sign in to the test NAS at 10.0.2.2 (the runner)
+          adb shell screenrecord --bit-rate 2000000 --size 720x1280 --time-limit 170 /sdcard/fgs.mp4 &
+          sleep 3
+          adb shell am start -W -n $PKG/app.unasbackup.MainActivity
+          sleep 4
+          python3 ui.py texts
+          python3 ui.py tap-edit 0; sleep 1; adb shell input text 10.0.2.2
+          python3 ui.py tap-edit 1; sleep 1; adb shell input text demo
+          python3 ui.py tap-edit 2; sleep 1; adb shell input text demo123
+          sleep 2
+          python3 ui.py tap-text "Save and test connection"
+          sleep 6
+          python3 ui.py texts
+          python3 ui.py tap-text "Backup"
+          sleep 3
+          python3 ui.py tap-text "Back up now"
+          sleep 6
+          # leave the app: the backup keeps running as a foreground service with its notification
+          adb shell input keyevent KEYCODE_HOME
+          sleep 12
+          adb shell dumpsys activity services $PKG | head -40
+          adb shell dumpsys notification --noredact | grep -A6 "pkg=$PKG" | head -30
+          adb shell cmd statusbar expand-notifications
+          sleep 7
+          adb shell screencap -p /sdcard/shade.png; adb pull /sdcard/shade.png shots/08-fgs-notification-shade.png
+          adb shell cmd statusbar collapse
+          sleep 2
+          adb shell am start -W -n $PKG/app.unasbackup.MainActivity
+          sleep 5
+          adb shell screencap -p /sdcard/back.png; adb pull /sdcard/back.png shots/09-fgs-back-in-app.png
+          # wait for the backup to finish (up to ~3 minutes), then linger
+          for i in $(seq 1 60); do
+            python3 ui.py has '^Backed up|finished' && break
+            sleep 3
+          done
+          sleep 4
+          python3 ui.py texts
+          adb shell pkill -2 screenrecord || adb shell kill -2 $(adb shell pidof screenrecord)
+          sleep 5
+          adb pull /sdcard/fgs.mp4 shots/fgs-backup-video.mp4
+          ls -la shots
+          SH
+          chmod +x video.sh
+
+      - name: Emulator video of the real backup (foreground service)
+        id: video
+        continue-on-error: true
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disk-size: 8G
+          disable-animations: true
+          script: sh ./video.sh
+
+      - name: Check the NAS really received the photos
+        if: always()
+        run: |
+          docker exec smb sh -c 'find /share -type f | wc -l; du -sh /share; find /share -maxdepth 3 | head' || true
+
+      - name: Extract frames from the video
+        if: always()
+        run: |
+          mkdir -p frames
+          ls -la shots/*.mp4 || true
+          ffmpeg -loglevel error -i shots/fgs-backup-video.mp4 -vf "fps=1/3,scale=540:-1" frames/f%02d.png || true
+          ffprobe -v error -show_entries format=duration,size -of default=nw=1 shots/fgs-backup-video.mp4 || true
+          ls frames | wc -l
+
       - name: Check screenshot sizes
         run: |
           for f in shots/*.png; do
@@ -110,7 +269,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          mkdir -p /tmp/shotrepo && cp shots/*.png /tmp/shotrepo/ && cd /tmp/shotrepo
+          mkdir -p /tmp/shotrepo && cp shots/*.png shots/*.mp4 /tmp/shotrepo/ ; cp -r frames /tmp/shotrepo/frames ; cd /tmp/shotrepo
           echo "run ${{ github.run_number }} commit ${{ github.sha }}" > info.txt
           git init -q && git add . && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "screenshots ${{ github.run_number }}"
           git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" HEAD:phonevault-shots
