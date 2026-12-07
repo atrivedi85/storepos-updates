@@ -97,6 +97,11 @@ class Settings(context: Context) {
         get() = p.getString("device", null) ?: cleanName(Build.MODEL ?: "Phone")
         set(v) = p.edit().putString("device", v.trim()).apply()
 
+    /** Demo mode flag (sample data, no NAS). Never touches the saved login. */
+    var demo: Boolean
+        get() = p.getBoolean("demo", false)
+        set(v) = p.edit().putBoolean("demo", v).apply()
+
     var photos: Boolean
         get() = p.getBoolean("photos", true)
         set(v) = p.edit().putBoolean("photos", v).apply()

@@ -42,6 +42,7 @@ import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Storage
@@ -112,6 +113,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         SetupLink.pending = intent?.dataString
+        // screenshots only: pv_demo turns demo mode on, pv_tab picks the tab, pv_autostart starts the fake backup
+        if (intent?.hasExtra("pv_demo") == true) settings.demo = intent.getBooleanExtra("pv_demo", false)
+        Demo.on = settings.demo
         locked = AppLock.shouldLock(this, settings)
         setContent {
             val scheme = if (isSystemInDarkTheme()) DarkScheme else LightScheme
@@ -119,7 +123,10 @@ class MainActivity : ComponentActivity() {
                 if (locked) {
                     LockScreen { AppLock.prompt(this, "Unlock PhoneVault Backup") { locked = false } }
                 } else {
-                    Root()
+                    Root(
+                        startTab = intent?.getIntExtra("pv_tab", -1) ?: -1,
+                        autoStart = intent?.getBooleanExtra("pv_autostart", false) == true
+                    )
                 }
             }
         }
@@ -233,11 +240,18 @@ private fun LockScreen(onUnlock: () -> Unit) {
 }
 
 @Composable
-private fun Root() {
+private fun Root(startTab: Int = -1, autoStart: Boolean = false) {
     val ctx = LocalContext.current
     val settings = remember { Settings(ctx) }
-    var tab by remember { mutableStateOf(if (settings.isConfigured() && SetupLink.pending == null) 0 else 2) }
+    val demo = Demo.on
+    var tab by remember {
+        mutableStateOf(
+            if (startTab in 0..2) startTab
+            else if ((settings.isConfigured() || Demo.on) && SetupLink.pending == null) 0 else 2
+        )
+    }
     if (SetupLink.pending != null) tab = 2
+    LaunchedEffect(Unit) { if (autoStart && Demo.on) Demo.fakeBackup() }
 
     // runs [pending] once the permission dialog has been answered (partial grants are fine)
     var pending by remember { mutableStateOf<(() -> Unit)?>(null) }
@@ -246,8 +260,12 @@ private fun Root() {
         pending = null
     }
     val withPermissions: (() -> Unit) -> Unit = { action ->
-        pending = action
-        permLauncher.launch(permissionsNeeded())
+        if (Demo.on) {
+            action() // demo never asks for permissions
+        } else {
+            pending = action
+            permLauncher.launch(permissionsNeeded())
+        }
     }
 
     val crashFile = remember { java.io.File(ctx.filesDir, App.CRASH_FILE) }
@@ -276,17 +294,46 @@ private fun Root() {
             }
         }
     ) { pad ->
-        Column(
-            Modifier.padding(pad).padding(horizontal = 16.dp).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            when (tab) {
-                0 -> BackupTab(settings, withPermissions) { tab = 2 }
-                1 -> RestoreTab(settings, withPermissions)
-                else -> ServerTab(settings, withPermissions)
+        Column(Modifier.padding(pad)) {
+            if (demo) {
+                DemoBanner {
+                    Demo.turnOff(settings)
+                    tab = if (settings.isConfigured()) 0 else 2
+                }
             }
-            Box(Modifier.height(8.dp))
+            Column(
+                Modifier.weight(1f).padding(horizontal = 16.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                when (tab) {
+                    0 -> BackupTab(settings, withPermissions) { tab = 2 }
+                    1 -> RestoreTab(settings, withPermissions)
+                    else -> ServerTab(settings, withPermissions)
+                }
+                Box(Modifier.height(8.dp))
+            }
         }
+    }
+}
+
+@Composable
+private fun DemoBanner(onExit: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.primaryContainer)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(
+            "Demo mode \u2013 sample data, nothing is copied.",
+            Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onPrimaryContainer
+        )
+        Text(
+            "Exit demo", Modifier.clickable(onClick = onExit).padding(vertical = 4.dp),
+            style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.primary
+        )
     }
 }
 
@@ -389,10 +436,11 @@ private fun Hero(s: Settings, withPermissions: (() -> Unit) -> Unit, goAccount: 
     val st by TransferStatus.state.collectAsState()
     val ctx = LocalContext.current
     val primary = MaterialTheme.colorScheme.primary
+    val demo = Demo.on
     GroupCard {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             when {
-                !s.isConfigured() -> {
+                !s.isConfigured() && !demo -> {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         IconTile(Icons.Filled.Storage, Amber, 48.dp)
                         Column {
@@ -403,6 +451,10 @@ private fun Hero(s: Settings, withPermissions: (() -> Unit) -> Unit, goAccount: 
                     Button(onClick = goAccount, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().height(50.dp)) {
                         Text("Sign in", fontWeight = FontWeight.SemiBold)
                     }
+                    OutlinedButton(
+                        onClick = { Demo.turnOn(s) }, shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth().height(50.dp)
+                    ) { Text("Try demo (no NAS needed)", fontWeight = FontWeight.SemiBold) }
                 }
                 st.running -> {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -428,26 +480,28 @@ private fun Hero(s: Settings, withPermissions: (() -> Unit) -> Unit, goAccount: 
                     }
                 }
                 else -> {
-                    val never = s.lastTime == 0L
+                    val never = !demo && s.lastTime == 0L
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         IconTile(if (never) Icons.Filled.CloudUpload else Icons.Filled.CheckCircle, if (never) primary else Green, 48.dp)
                         Column {
                             Text(
-                                if (never) "Not backed up yet" else "Backed up ${DateUtils.getRelativeTimeSpanString(s.lastTime)}",
+                                if (never) "Not backed up yet"
+                                else if (demo) "Backed up ${Demo.lastLabel}"
+                                else "Backed up ${DateUtils.getRelativeTimeSpanString(s.lastTime)}",
                                 style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold
                             )
                             Text(
-                                "Signed in as ${s.user}", style = MaterialTheme.typography.bodySmall,
+                                "Signed in as ${if (demo) Demo.USER else s.user}", style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
-                    val detail = st.result.ifEmpty { s.lastResult }
+                    val detail = st.result.ifEmpty { if (demo) Demo.lastResult else s.lastResult }
                     if (detail.isNotEmpty()) {
                         Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Button(
-                        onClick = { withPermissions { TransferWorker.backupNow(ctx) } },
+                        onClick = { if (demo) Demo.fakeBackup() else withPermissions { TransferWorker.backupNow(ctx) } },
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth().height(50.dp),
                     ) { Text("Back up now", fontWeight = FontWeight.SemiBold) }
@@ -481,17 +535,19 @@ private fun StatusCard() {
 private fun BackupTab(s: Settings, withPermissions: (() -> Unit) -> Unit, goAccount: () -> Unit) {
     val ctx = LocalContext.current
     val st by TransferStatus.state.collectAsState()
-    var photos by remember { mutableStateOf(s.photos) }
-    var videos by remember { mutableStateOf(s.videos) }
-    var audio by remember { mutableStateOf(s.audio) }
-    var contacts by remember { mutableStateOf(s.contacts) }
-    var folders by remember { mutableStateOf(s.folders) }
-    var auto by remember { mutableStateOf(s.auto) }
-    var wifi by remember { mutableStateOf(s.wifiOnly) }
-    var charging by remember { mutableStateOf(s.charging) }
+    // in demo the switches live in memory only and are never saved to the real settings
+    val demo = Demo.on
+    var photos by remember(demo) { mutableStateOf(if (demo) true else s.photos) }
+    var videos by remember(demo) { mutableStateOf(if (demo) true else s.videos) }
+    var audio by remember(demo) { mutableStateOf(if (demo) true else s.audio) }
+    var contacts by remember(demo) { mutableStateOf(if (demo) true else s.contacts) }
+    var folders by remember(demo) { mutableStateOf(if (demo) Demo.folderUris else s.folders) }
+    var auto by remember(demo) { mutableStateOf(if (demo) true else s.auto) }
+    var wifi by remember(demo) { mutableStateOf(if (demo) true else s.wifiOnly) }
+    var charging by remember(demo) { mutableStateOf(if (demo) false else s.charging) }
 
     val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        if (uri != null) {
+        if (uri != null && !Demo.on) {
             ctx.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
             folders = folders + uri.toString()
             s.folders = folders
@@ -501,13 +557,14 @@ private fun BackupTab(s: Settings, withPermissions: (() -> Unit) -> Unit, goAcco
     ScreenTitle("PhoneVault Backup", "Your phone, safe on your own NAS")
     Hero(s, withPermissions, goAccount)
 
-    var stats by remember { mutableStateOf(BackupStats.decode(s.stats)) }
+    var stats by remember(demo) { mutableStateOf(if (demo) Demo.stats else BackupStats.decode(s.stats)) }
     var counting by remember { mutableStateOf(false) }
     var countError by remember { mutableStateOf("") }
-    var space by remember { mutableStateOf(s.space) }
+    var space by remember(demo) { mutableStateOf(if (demo) Demo.SPACE else s.space) }
     val scope = rememberCoroutineScope()
 
     suspend fun recount() {
+        if (Demo.on) return
         counting = true
         countError = ""
         try {
@@ -528,7 +585,7 @@ private fun BackupTab(s: Settings, withPermissions: (() -> Unit) -> Unit, goAcco
 
     // refresh the numbers as soon as a backup finishes, and count once on open so they always show
     LaunchedEffect(st.running) {
-        if (!s.isConfigured()) return@LaunchedEffect
+        if (Demo.on || !s.isConfigured()) return@LaunchedEffect
         if (!st.running) {
             stats = BackupStats.decode(s.stats)
             if (stats.isEmpty() || s.lastTime > 0L) recount()
@@ -561,9 +618,9 @@ private fun BackupTab(s: Settings, withPermissions: (() -> Unit) -> Unit, goAcco
                     "$totalFiles files backed up in total", style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                if (s.lastTime > 0L) {
+                if (demo || s.lastTime > 0L) {
                     Text(
-                        "Last backup: ${DateUtils.formatDateTime(ctx, s.lastTime, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_MONTH)}",
+                        "Last backup: " + if (demo) Demo.lastLabel else DateUtils.formatDateTime(ctx, s.lastTime, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_MONTH),
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -576,7 +633,10 @@ private fun BackupTab(s: Settings, withPermissions: (() -> Unit) -> Unit, goAcco
             BackupStats.order.forEach { cat ->
                 stats[cat]?.let { c ->
                     RowDivider()
-                    ListRow(catIcon(cat), catColor(cat), cat, "${c.count} files") {
+                    ListRow(
+                        catIcon(cat), catColor(cat), cat,
+                        if (demo && cat == "Contacts") "1 file (412 contacts)" else "${c.count} files"
+                    ) {
                         Text(
                             Formatter.formatShortFileSize(ctx, c.bytes),
                             style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold
@@ -600,7 +660,7 @@ private fun BackupTab(s: Settings, withPermissions: (() -> Unit) -> Unit, goAcco
         }
         RowDivider()
         TextButton(
-            enabled = s.isConfigured() && !counting && !st.running,
+            enabled = (s.isConfigured() || demo) && !counting && !st.running,
             onClick = { scope.launch { recount() } },
             modifier = Modifier.padding(horizontal = 8.dp)
         ) { Text(if (counting) "Counting..." else "Recount from NAS") }
@@ -608,33 +668,42 @@ private fun BackupTab(s: Settings, withPermissions: (() -> Unit) -> Unit, goAcco
 
     SectionLabel("WHAT TO BACK UP")
     GroupCard {
-        SwitchRow("Photos", photos, catIcon("Photos"), catColor("Photos")) { photos = it; s.photos = it }
+        SwitchRow("Photos", photos, catIcon("Photos"), catColor("Photos")) { photos = it; if (!demo) s.photos = it }
         RowDivider()
-        SwitchRow("Videos", videos, catIcon("Videos"), catColor("Videos")) { videos = it; s.videos = it }
+        SwitchRow("Videos", videos, catIcon("Videos"), catColor("Videos")) { videos = it; if (!demo) s.videos = it }
         RowDivider()
-        SwitchRow("Music and audio", audio, catIcon("Audio"), catColor("Audio")) { audio = it; s.audio = it }
+        SwitchRow("Music and audio", audio, catIcon("Audio"), catColor("Audio")) { audio = it; if (!demo) s.audio = it }
         RowDivider()
-        SwitchRow("Contacts", contacts, catIcon("Contacts"), catColor("Contacts")) { contacts = it; s.contacts = it }
+        SwitchRow("Contacts", contacts, catIcon("Contacts"), catColor("Contacts")) { contacts = it; if (!demo) s.contacts = it }
         folders.forEach { f ->
             RowDivider()
-            ListRow(catIcon("Folders"), catColor("Folders"), Uri.decode(f).substringAfterLast(':')) {
-                TextButton(onClick = { folders = folders - f; s.folders = folders }) { Text("Remove") }
+            val fname = Uri.decode(f).substringAfterLast(':')
+            ListRow(catIcon("Folders"), catColor("Folders"), fname, if (demo) Demo.folderInfo[fname] else null) {
+                TextButton(onClick = { folders = folders - f; if (!demo) s.folders = folders }) { Text("Remove") }
             }
         }
         RowDivider()
         ListRow(
             Icons.Filled.Folder, MaterialTheme.colorScheme.primary, "Add a folder",
-            "Documents, downloads, WhatsApp...", onClick = { pickFolder.launch(null) }
+            "Documents, downloads, WhatsApp...",
+            onClick = {
+                if (demo) folders = folders + "content://demo/tree/primary%3APictures/WhatsApp"
+                else pickFolder.launch(null)
+            }
         )
     }
 
     SectionLabel("AUTOMATIC BACKUP")
     GroupCard {
-        SwitchRow("Back up daily", auto, Icons.Filled.Schedule, MaterialTheme.colorScheme.primary) { auto = it; s.auto = it; TransferWorker.schedule(ctx, s) }
+        SwitchRow("Back up daily", auto, Icons.Filled.Schedule, MaterialTheme.colorScheme.primary) { auto = it; if (!demo) { s.auto = it; TransferWorker.schedule(ctx, s) } }
         RowDivider()
-        SwitchRow("Only on Wi-Fi", wifi, Icons.Filled.Wifi, Color(0xFF0EA5E9)) { wifi = it; s.wifiOnly = it; TransferWorker.schedule(ctx, s) }
+        SwitchRow("Only on Wi-Fi", wifi, Icons.Filled.Wifi, Color(0xFF0EA5E9)) { wifi = it; if (!demo) { s.wifiOnly = it; TransferWorker.schedule(ctx, s) } }
         RowDivider()
-        SwitchRow("Only while charging", charging, Icons.Filled.BatteryChargingFull, Green) { charging = it; s.charging = it; TransferWorker.schedule(ctx, s) }
+        SwitchRow("Only while charging", charging, Icons.Filled.BatteryChargingFull, Green) { charging = it; if (!demo) { s.charging = it; TransferWorker.schedule(ctx, s) } }
+        if (demo && auto) {
+            RowDivider()
+            ListRow(Icons.Filled.CheckCircle, Green, Demo.NEXT_BACKUP)
+        }
     }
     Text(
         "Away from home, backups work while your VPN to the home network is connected (set the away address under Account). Without it they wait and retry.",
@@ -650,14 +719,15 @@ private fun RestoreTab(s: Settings, withPermissions: (() -> Unit) -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val st by TransferStatus.state.collectAsState()
-    var devices by remember { mutableStateOf<List<String>>(emptyList()) }
-    var selected by remember { mutableStateOf(s.device) }
+    val demo = Demo.on
+    var devices by remember(demo) { mutableStateOf<List<String>>(if (demo) Demo.devices else emptyList()) }
+    var selected by remember(demo) { mutableStateOf(if (demo) Demo.PHONE else s.device) }
     var message by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    var dest by remember { mutableStateOf<String?>(null) }
+    var dest by remember(demo) { mutableStateOf<String?>(null) }
 
     val pickDest = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        if (uri != null) {
+        if (uri != null && !Demo.on) {
             ctx.contentResolver.takePersistableUriPermission(
                 uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
             )
@@ -669,11 +739,17 @@ private fun RestoreTab(s: Settings, withPermissions: (() -> Unit) -> Unit) {
 
     SectionCard("1. Find backups") {
         Button(
-            enabled = s.isConfigured() && !busy, shape = RoundedCornerShape(14.dp),
+            enabled = (s.isConfigured() || demo) && !busy, shape = RoundedCornerShape(14.dp),
             modifier = Modifier.fillMaxWidth().height(50.dp), onClick = {
                 busy = true
                 message = ""
                 scope.launch {
+                    if (Demo.on) {
+                        kotlinx.coroutines.delay(700)
+                        devices = Demo.devices
+                        busy = false
+                        return@launch
+                    }
                     try {
                         val found = withContext(Dispatchers.IO) {
                             SmbRemote(s.config()).use { r ->
@@ -690,11 +766,16 @@ private fun RestoreTab(s: Settings, withPermissions: (() -> Unit) -> Unit) {
                 }
             }
         ) { Text(if (busy) "Searching..." else "Find backups on NAS") }
-        if (!s.isConfigured()) Text("Sign in under the Account tab first.", style = MaterialTheme.typography.bodySmall)
+        if (!s.isConfigured() && !demo) Text("Sign in under the Account tab first.", style = MaterialTheme.typography.bodySmall)
         devices.forEach { d ->
             Row(Modifier.fillMaxWidth().clickable { selected = d }, verticalAlignment = Alignment.CenterVertically) {
                 RadioButton(selected == d, { selected = d })
-                Text(d)
+                Column {
+                    Text(d)
+                    if (demo) Demo.deviceInfo[d]?.let {
+                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
             }
         }
         if (message.isNotEmpty()) Text(message)
@@ -705,16 +786,18 @@ private fun RestoreTab(s: Settings, withPermissions: (() -> Unit) -> Unit) {
             "Photos and videos go back into your gallery automatically. Backed-up folders such as documents need a destination.",
             color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium
         )
-        OutlinedButton(onClick = { pickDest.launch(null) }, shape = RoundedCornerShape(14.dp)) { Text("Choose folder") }
+        OutlinedButton(
+            onClick = { if (Demo.on) dest = "content://demo/tree/primary%3ARestored files" else pickDest.launch(null) },
+            shape = RoundedCornerShape(14.dp)) { Text("Choose folder") }
         dest?.let { Text(Uri.decode(it).substringAfterLast(':')) }
     }
 
     SectionCard("3. Restore") {
         Button(
-            enabled = s.isConfigured() && devices.isNotEmpty() && !st.running,
+            enabled = (s.isConfigured() || demo) && devices.isNotEmpty() && !st.running,
             shape = RoundedCornerShape(14.dp),
             modifier = Modifier.fillMaxWidth().height(50.dp),
-            onClick = { withPermissions { TransferWorker.restore(ctx, selected, dest) } }
+            onClick = { if (demo) Demo.fakeRestore(selected) else withPermissions { TransferWorker.restore(ctx, selected, dest) } }
         ) { Text("Restore \"$selected\"", fontWeight = FontWeight.SemiBold) }
         Text(
             "Files already on the phone are skipped, so it is safe to run again.",
@@ -730,8 +813,9 @@ private fun RestoreTab(s: Settings, withPermissions: (() -> Unit) -> Unit) {
 private fun SecurityCard(s: Settings) {
     val ctx = LocalContext.current
     val activity = ctx.findActivity()
-    val available = remember { AppLock.available(ctx) }
-    var on by remember { mutableStateOf(s.lock) }
+    val demo = Demo.on
+    val available = demo || remember { AppLock.available(ctx) }
+    var on by remember(demo) { mutableStateOf(if (demo) true else s.lock) }
 
     SectionLabel("SECURITY")
     GroupCard {
@@ -739,12 +823,16 @@ private fun SecurityCard(s: Settings) {
             Icons.Filled.Lock, MaterialTheme.colorScheme.primary, "App lock",
             if (available) "Fingerprint, face or phone PIN" else "Set a screen lock on this phone to use this"
         ) {
-            Switch(on && available, enabled = available && activity != null, onCheckedChange = { want ->
+            Switch(on && available, enabled = available && (demo || activity != null), onCheckedChange = { want ->
                 // changing the lock itself needs the same proof, so a borrowed phone cannot turn it off
-                activity?.let { a ->
-                    AppLock.prompt(a, if (want) "Turn on app lock" else "Turn off app lock") {
-                        on = want
-                        s.lock = want
+                if (demo) {
+                    on = want // demo: in memory only, no prompt
+                } else {
+                    activity?.let { a ->
+                        AppLock.prompt(a, if (want) "Turn on app lock" else "Turn off app lock") {
+                            on = want
+                            s.lock = want
+                        }
                     }
                 }
             })
@@ -766,7 +854,8 @@ private fun ServerTab(s: Settings, withPermissions: (() -> Unit) -> Unit) {
     var user by remember { mutableStateOf(s.user) }
     // the saved password is never shown again; leave blank to keep it
     var password by remember { mutableStateOf("") }
-    var editing by remember { mutableStateOf(!s.isConfigured()) }
+    val demo = Demo.on
+    var editing by remember(demo) { mutableStateOf(!s.isConfigured() && !demo) }
     var share by remember { mutableStateOf(s.share) }
     var domain by remember { mutableStateOf(s.domain) }
     var base by remember { mutableStateOf(s.base) }
@@ -801,6 +890,22 @@ private fun ServerTab(s: Settings, withPermissions: (() -> Unit) -> Unit) {
     )
 
     val field = Modifier.fillMaxWidth()
+    if (demo) {
+        SectionLabel("SIGNED IN (DEMO)")
+        GroupCard {
+            ListRow(Icons.Filled.Person, MaterialTheme.colorScheme.primary, Demo.USER, "${Demo.NAS}  -  password saved and hidden")
+            RowDivider()
+            ListRow(Icons.Filled.Storage, Color(0xFF14B8A6), "Drive: ${Demo.DRIVE}", "Your own personal drive on the NAS")
+            RowDivider()
+            ListRow(Icons.Filled.PhoneAndroid, Amber, "This phone: ${Demo.PHONE}", "Backups are stored under this name")
+            RowDivider()
+            Row(Modifier.padding(horizontal = 8.dp)) {
+                TextButton(onClick = { Demo.turnOff(s) }) { Text("Exit demo") }
+            }
+        }
+        SecurityCard(s)
+        return
+    }
     if (!editing) {
         SectionLabel("SIGNED IN")
         GroupCard {
@@ -870,6 +975,12 @@ private fun ServerTab(s: Settings, withPermissions: (() -> Unit) -> Unit) {
         onClick = { withPermissions { test() } }
     ) { Text(if (busy) "Testing..." else "Save and test connection", fontWeight = FontWeight.SemiBold) }
     if (result.isNotEmpty()) Text(result, Modifier.padding(horizontal = 6.dp))
+    if (!s.isConfigured()) {
+        OutlinedButton(
+            onClick = { Demo.turnOn(s) }, shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth().height(50.dp)
+        ) { Text("Try demo (no NAS needed)", fontWeight = FontWeight.SemiBold) }
+    }
     SecurityCard(s)
 }
 

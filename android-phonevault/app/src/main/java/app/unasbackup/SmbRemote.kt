@@ -21,6 +21,8 @@ data class RemoteEntry(val name: String, val size: Long, val isDir: Boolean)
 
 /** Thin wrapper over smbj for one user's share. Paths are backslash separated and relative to the share. */
 class SmbRemote(cfg: ServerConfig) : Closeable {
+    init { check(!Demo.on) { "Demo mode never connects to a NAS" } }
+
     private val client = SMBClient(
         SmbConfig.builder()
             .withTimeout(60, TimeUnit.SECONDS)

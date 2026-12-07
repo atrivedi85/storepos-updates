@@ -15,7 +15,9 @@ object AppLock {
     fun available(ctx: Context): Boolean =
         (ctx.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isDeviceSecure
 
-    fun shouldLock(ctx: Context, s: Settings): Boolean = s.lock && available(ctx)
+    /** Never locks in demo mode or before anyone has signed in (fresh install, Play reviewers). */
+    fun shouldLock(ctx: Context, s: Settings): Boolean =
+        !Demo.on && !s.demo && s.isConfigured() && s.lock && available(ctx)
 
     @Suppress("DEPRECATION")
     fun prompt(activity: Activity, title: String, onSuccess: () -> Unit) {

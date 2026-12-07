@@ -7,6 +7,7 @@ object BackupStats {
     val order = listOf("Photos", "Videos", "Audio", "Folders", "Contacts", "Other")
 
     fun compute(remote: SmbRemote, root: String): Map<String, CatStat> {
+        if (Demo.on) return Demo.stats
         if (!remote.exists(root)) return emptyMap()
         val counts = HashMap<String, Int>()
         val bytes = HashMap<String, Long>()

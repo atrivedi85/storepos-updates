@@ -45,6 +45,7 @@ class BackupEngine(
     private val root = rp(settings.base, settings.device)
 
     suspend fun run(): BackupSummary = withContext(Dispatchers.IO) {
+        check(!Demo.on) { "Demo mode never backs up" }
         report(Progress("Connecting to NAS", settings.host, 0, 0))
         SmbRemote(settings.config()).use { remote ->
             report(Progress("Scanning phone", "", 0, 0))

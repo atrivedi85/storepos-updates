@@ -33,6 +33,7 @@ class RestoreEngine(
     private class Job(val kind: Int, val rel: String, val remotePath: String, val size: Long)
 
     suspend fun run(): RestoreSummary = withContext(Dispatchers.IO) {
+        check(!Demo.on) { "Demo mode never restores" }
         report(Progress("Connecting to NAS", settings.host, 0, 0))
         SmbRemote(settings.config()).use { remote ->
             val jobs = mutableListOf<Job>()

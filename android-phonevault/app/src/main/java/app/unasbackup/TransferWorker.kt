@@ -36,6 +36,7 @@ class TransferWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
 
     override suspend fun doWork(): Result {
         val settings = Settings(applicationContext)
+        if (Demo.on || settings.demo) return Result.failure()
         if (!settings.isConfigured()) return Result.failure()
         val restore = inputData.getString(KEY_MODE) == MODE_RESTORE
         val kind = if (restore) "Restore" else "Backup"
@@ -124,6 +125,7 @@ class TransferWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
         private const val PERIODIC = "auto_backup"
 
         private fun start(ctx: Context, data: Data) {
+            if (Demo.on) return
             val req = OneTimeWorkRequestBuilder<TransferWorker>()
                 .setInputData(data)
                 .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
@@ -136,10 +138,14 @@ class TransferWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
         fun restore(ctx: Context, device: String, dest: String?) =
             start(ctx, workDataOf(KEY_MODE to MODE_RESTORE, KEY_DEVICE to device, KEY_DEST to dest))
 
-        fun cancel(ctx: Context) = WorkManager.getInstance(ctx).cancelUniqueWork(UNIQUE)
+        fun cancel(ctx: Context) {
+            if (Demo.on) { Demo.cancel(); return }
+            WorkManager.getInstance(ctx).cancelUniqueWork(UNIQUE)
+        }
 
         /** Starts a backup a couple of minutes after new photos or videos appear on the phone. */
         private fun scheduleTrigger(ctx: Context, s: Settings, append: Boolean) {
+            if (Demo.on) return
             if (!s.auto) return
             val constraints = Constraints.Builder()
                 .setRequiredNetworkType(if (s.wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED)
@@ -162,6 +168,7 @@ class TransferWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
 
         /** Applies the automatic-backup switches from settings. */
         fun schedule(ctx: Context, s: Settings) {
+            if (Demo.on) return
             val wm = WorkManager.getInstance(ctx)
             if (!s.auto) {
                 wm.cancelUniqueWork(PERIODIC)
