@@ -40,4 +40,20 @@ await t('"the amount already includes tax": the pre-tax amount is worked out so 
   const b2 = bal(), pay = cfg.codes.find(x => x.type === 'CASH').code; await okOp('post', { res: id, kind: 'payment', code: pay, amount: 3000, inclTax: true }); assert.equal(bal() - b2, -3000, 'a payment is never changed');
 });
 
+await t('pet fees and recurring charges get sales tax AND the room (innkeeper\'s) taxes (owner, Dec 7)', async () => {
+  const rmTax = cfg.codes.find(x => x.code === 'RM').tax; assert.ok(rmTax.length >= 2, 'the room is taxed');
+  // a hotel whose pet charge had fewer taxes gets the room taxes added, once
+  const c = core.kv('config'); c.codes.find(x => x.code === 'PET').tax = []; c.codes.find(x => x.code === 'MS').tax = rmTax.slice(0, 1); core.setKv('config', c); core.sql.exec("DELETE FROM kv WHERE k='petTax'");
+  core.petRoomTax(); assert.deepEqual([...core.kv('config').codes.find(x => x.code === 'PET').tax].sort(), [...rmTax].sort());
+  // a recurring charge on a code with only one tax: the night audit adds every room tax
+  await okOp('recurAdd', { id, code: 'MS', amount: 2000, comment: 'Parking', from: cfg.bdate, to: '' });
+  await okOp('recurAdd', { id, code: 'DAMG', amount: 1000, comment: 'Daily fee', from: cfg.bdate, to: '' });
+  const n0 = lines().length; await okOp('nightAudit', { date: cfg.bdate }); const added = lines().slice(n0);
+  for (const [code, amt] of [['MS', 2000], ['DAMG', 1000]]) {
+    const i = added.findIndex(l => l.code === code && /^Recurring/.test(l.comment)); assert.ok(i >= 0, code + ' posted');
+    const tx = []; for (let j = i + 1; j < added.length && added[j].par === code; j++) tx.push(added[j].code);
+    assert.deepEqual(tx.sort(), [...rmTax].sort(), code + ': ' + tx.join(','));
+  }
+});
+
 console.log('\ncharge: ' + n + ' passed'); export const count = n;

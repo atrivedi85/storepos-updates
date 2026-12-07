@@ -114,6 +114,9 @@ const digitsOnly = x => String(x || '').replace(/\D/g, '');
 const idNorm = x => String(x || '').replace(/[^a-z0-9]/gi, '').toLowerCase();
 const nameNorm = x => String(x || '').trim().toLowerCase();
 
+// The taxes of a charge plus the taxes of the room charge (owner, Dec 7 2026: recurring charges and pet fees get sales tax AND innkeeper's tax).
+export function taxWithRoom(c, k) { const rm = (c.codes || []).find(x => x.code === 'RM') || (c.codes || []).find(x => x.type === 'ROOM') || {}; return [...new Set([...(k.tax || []), ...(rm.tax || [])])].filter(tc => (c.taxes || []).some(t => t.code === tc)); }
+
 export class HotelCore {
   constructor(sql) {
     this.sql = sql;
@@ -504,10 +507,16 @@ export class HotelCore {
     if (!c.codes.some(k => k.code === 'DEPK' || (['ROOM', 'MISC'].includes(k.type) && /deposit/i.test(k.name)))) { c.codes.push({ code: 'DEPK', name: 'Deposit Kept (no tax)', type: 'MISC', tax: [] }); this.setKv('config', c); this.log('system', 'added the charge "Deposit Kept (no tax)"'); }
     this.setKv('depCode', { at: now() });
   }
+  // Once per hotel (owner, Dec 7 2026): "charge sales tax and innkeeper's tax on all the pet fees". Every pet charge gets the same taxes as the room charge.
+  petRoomTax() {
+    if (this.kv('petTax', null)) return; const c = this.kv('config', null); if (!c || !Array.isArray(c.codes)) return; let ch = 0;
+    for (const k of c.codes) if (['ROOM', 'MISC'].includes(k.type) && (k.code === 'PET' || /\bpets?\b/i.test(k.name))) { const t = taxWithRoom(c, k); if (t.length > (k.tax || []).length) { k.tax = t; ch++; } }
+    if (ch) { this.setKv('config', c); this.log('system', 'pet charges now get the same taxes as the room charge'); } this.setKv('petTax', { at: now() });
+  }
   postCharge(r, c, code, amount, comment, user, meta) {   // a charge (or a negative adjustment) plus its taxes
     const k = c.codes.find(x => x.code === code); if (!k) throw err(400, 'Pick what to post.');
     this.addLine(r.id, c, code, amount, comment, user, '', meta);
-    const tl = []; for (const tc of k.tax || []) { const t = c.taxes.find(x => x.code === tc); if (!t || RW.taxExempt(this, c, r, t)) continue; const amt = Math.round(amount * t.pct / 100); if (amt) tl.push([t.code, amt]); }
+    const tl = []; for (const tc of (meta && meta.roomTax ? taxWithRoom(c, k) : k.tax || [])) { const t = c.taxes.find(x => x.code === tc); if (!t || RW.taxExempt(this, c, r, t)) continue; const amt = Math.round(amount * t.pct / 100); if (amt) tl.push([t.code, amt]); }
     // meta.total ("the amount already includes tax"): when no pre-tax amount lands on the typed total to the cent, the last cent or two go on the first tax line
     if (meta && meta.total > 0 && tl.length) { const d = meta.total - amount - tl.reduce((s2, x) => s2 + x[1], 0); if (d > 0 && d <= 3) tl[0][1] += d; }
     for (const [tcode, amt] of tl) this.addLine(r.id, c, tcode, amt, '', user, '', { par: code });
@@ -679,7 +688,7 @@ export class HotelCore {
     if (!r.noPost) { const amt = this.nightRate(r, d); this.postCharge(r, c, 'RM', amt, '#' + r.room + ' ' + (r.last + ', ' + r.first).toUpperCase() + tag, 'night audit'); out.room = amt; }
     const pk = r.pkg && c.packages.find(x => x.code === r.pkg); if (pk && pk.price > 0) { this.postCharge(r, c, c.codes.some(k => k.code === pk.charge) ? pk.charge : 'MS', pk.price, 'Package: ' + pk.name + tag, 'night audit'); out.pkg = 1; }
     const g = r.groupId && grps[r.groupId] && grps[r.groupId].status !== 'cancelled' ? grps[r.groupId] : null;   // the guest's own recurring charges, then the group's
-    for (const x of (r.recur || []).concat(g ? g.recur || [] : [])) if ((!x.from || x.from <= d) && (!x.to || d <= x.to) && c.codes.some(k => k.code === x.code)) { const nm = (c.codes.find(k => k.code === x.code) || {}).name || x.code; this.postCharge(r, c, x.code, x.amount, 'Recurring: ' + (x.comment || nm) + tag, 'night audit'); out.recurring++; }
+    for (const x of (r.recur || []).concat(g ? g.recur || [] : [])) if ((!x.from || x.from <= d) && (!x.to || d <= x.to) && c.codes.some(k => k.code === x.code)) { const nm = (c.codes.find(k => k.code === x.code) || {}).name || x.code; this.postCharge(r, c, x.code, x.amount, 'Recurring: ' + (x.comment || nm) + tag, 'night audit', { roomTax: 1 }); out.recurring++; }
     if (!r.noPost) out.extras = RW.nightExtras(this, c, r, d, 'night audit');   // extra guests, rollaway, crib, pets
     return out;
   }
@@ -898,7 +907,7 @@ export class HotelCore {
     }
     if (req.hotel && req.hotel.id) { this.hotelId = req.hotel.id; this.hotelName = clip(req.hotel.name, 80) || this.hotelName || ''; }
     this.hotelTz = (req.hotel && req.hotel.tz) || this.hotelTz || 'America/New_York'; this.hotelSlug = (req.hotel && req.hotel.slug) || this.hotelSlug || ''; if (req.origin) this.origin = req.origin;
-    try { this.addDepositCode(); } catch (e) { /* next time */ }
+    try { this.addDepositCode(); } catch (e) { /* next time */ } try { this.petRoomTax(); } catch (e) { /* next time */ }
     try { RW.migrateAutoAudit(this); } catch (e) { /* the timer tries again */ } try { RW.migrateAuditTime6(this); } catch (e) { /* the timer tries again */ }   // once: the automatic night audit is ON for hotels that never chose
     const c = this.cfg(), boss = ['owner', 'manager'].includes(me.role), mgr = () => { if (!boss) throw err(403, 'Only the owner or a manager can do that.'); };
     const isHk = HK_ROLES.includes(me.role), desk = () => { if (isHk) throw err(403, 'Housekeeping logins can only use the housekeeping screen.'); };

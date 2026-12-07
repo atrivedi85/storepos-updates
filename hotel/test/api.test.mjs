@@ -322,9 +322,9 @@ await t('recurring charges: the night audit posts a guest\'s own and the group\'
   assert.equal((await op('recurAdd', { id, code: 'MS', amount: 100 }, { cookie: hk })).status, 403);
   const lines = async () => (await folio(id)).lines.map(l => [l.code, l.amount, l.comment]);
   let a = (await okOp('nightAudit', { date: bd })).audit; assert.equal(a.recurring, 2);   // the group's welcome drink and the guest's own 3.00; the pet fee starts tomorrow
-  assert.deepEqual(await lines(), [['RM', 8000, '#' + room + ' RECURRING, RAE'], ['T1', 499, ''], ['T2', 240, ''], ['T3', 80, ''], ['MS', 300, 'Recurring: Miscellaneous'], ['T1', 19, ''], ['MS', 500, 'Recurring: Welcome drink'], ['T1', 31, '']]);
+  assert.deepEqual(await lines(), [['RM', 8000, '#' + room + ' RECURRING, RAE'], ['T1', 499, ''], ['T2', 240, ''], ['T3', 80, ''], ['MS', 300, 'Recurring: Miscellaneous'], ['T1', 19, ''], ['T2', 9, ''], ['T3', 3, ''], ['MS', 500, 'Recurring: Welcome drink'], ['T1', 31, ''], ['T2', 15, ''], ['T3', 5, '']]);   // recurring charges get the room taxes too (owner, Dec 7)
   a = (await okOp('nightAudit', { date: addDays(bd, 1) })).audit; assert.equal(a.recurring, 2);   // the group's one-day charge is over; pet fee (all three taxes) and the 3.00 post
-  assert.deepEqual((await lines()).slice(8), [['RM', 8000, '#' + room + ' RECURRING, RAE'], ['T1', 499, ''], ['T2', 240, ''], ['T3', 80, ''], ['PET', 1000, 'Recurring: Pet fee'], ['T1', 62, ''], ['T2', 30, ''], ['T3', 10, ''], ['MS', 300, 'Recurring: Miscellaneous'], ['T1', 19, '']]);
+  assert.deepEqual((await lines()).slice(12), [['RM', 8000, '#' + room + ' RECURRING, RAE'], ['T1', 499, ''], ['T2', 240, ''], ['T3', 80, ''], ['PET', 1000, 'Recurring: Pet fee'], ['T1', 62, ''], ['T2', 30, ''], ['T3', 10, ''], ['MS', 300, 'Recurring: Miscellaneous'], ['T1', 19, ''], ['T2', 9, ''], ['T3', 3, '']]);
   a = (await okOp('nightAudit', { date: addDays(bd, 2) })).audit; assert.equal(a.recurring, 1); assert.equal((await lines()).filter(l => l[0] === 'MS').length, 4); });
 let mem1, mem2;
 const rwCfg = async (patch, cookieOpt) => (await op('configSave', { config: { rewards: patch } }, cookieOpt));

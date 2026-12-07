@@ -955,11 +955,12 @@ function drawFolio() {
 }
 // Under Post a charge: says which taxes this charge gets (or that it gets none), and with "already includes tax" ticked shows the split.
 function chargeTaxHint() {
-  const h = $('#p_taxHint'); if (!h) return; const k = S.config.codes.find(x => x.code === $('#p_code').value) || {}, tx = (k.tax || []).map(tc => S.config.taxes.find(x => x.code === tc)).filter(Boolean);
-  const w = $('#p_inclWrap'), ck = $('#p_incl'), rec = $('#p_recur') && $('#p_recur').checked; if (w) { w.hidden = !tx.length || rec; w.style.display = w.hidden ? 'none' : 'flex'; } const incl = ck && ck.checked && tx.length && !rec, amt = toCents($('#p_amt').value) || 0;
+  const h = $('#p_taxHint'); if (!h) return; const k = S.config.codes.find(x => x.code === $('#p_code').value) || {}, rec = $('#p_recur') && $('#p_recur').checked;
+  const rm = S.config.codes.find(x => x.code === 'RM') || S.config.codes.find(x => x.type === 'ROOM') || {}, tx = [...new Set((k.tax || []).concat(rec ? rm.tax || [] : []))].map(tc => S.config.taxes.find(x => x.code === tc)).filter(Boolean);   // recurring charges get the room taxes too (owner, Dec 7)
+  const w = $('#p_inclWrap'), ck = $('#p_incl'); if (w) { w.hidden = !tx.length || rec; w.style.display = w.hidden ? 'none' : 'flex'; } const incl = ck && ck.checked && tx.length && !rec, amt = toCents($('#p_amt').value) || 0;
   if (!tx.length) { h.innerHTML = '<b>No tax</b> is added to this charge. The guest is charged exactly the amount you type.'; return; }
   const names = tx.map(t => esc(t.name) + ' ' + t.pct + '%').join(', '), sum = b => tx.reduce((s, t) => s + Math.round(b * t.pct / 100), 0);
-  if (!incl) { h.innerHTML = 'Taxes are added automatically (' + names + ')' + (amt ? ': ' + money(amt) + ' + ' + money(sum(amt)) + ' tax = <b>' + money(amt + sum(amt)) + '</b>.' : '.'); return; }
+  if (!incl) { h.innerHTML = (rec ? 'Every night the taxes are added (' : 'Taxes are added automatically (') + names + ')' + (amt ? ': ' + money(amt) + ' + ' + money(sum(amt)) + ' tax = <b>' + money(amt + sum(amt)) + '</b>.' : '.'); return; }
   let base = Math.round(amt / (1 + tx.reduce((s, t) => s + t.pct, 0) / 100)), best = 0; for (let b = base + 3; b >= Math.max(1, base - 3); b--) { if (b + sum(b) === amt) { best = b; break; } if (b + sum(b) < amt && !best) best = b; } base = best || base;
   h.innerHTML = amt ? 'Posts <b>' + money(base) + '</b> + ' + money(amt - base) + ' tax = <b>' + money(amt) + '</b> on the folio (' + names + ').' : 'Type the total the guest pays; the pre-tax amount is worked out for you (' + names + ').';
 }
@@ -1828,7 +1829,7 @@ const rcTable = (list, o) => `<div class="wrap rctab"><table><tr><th>Charge</th>
 function rcDraw() {
   const r = rcRes(), live = ['reserved', 'inhouse'].includes(r.status), g = r.groupId && S.groups.find(x => x.id === +r.groupId), old = $('#rcwin'); if (old) old.remove();
   $('#modal').insertAdjacentHTML('beforeend', `<div class="mback" id="rcwin"><div class="mbox wide"><div class="mtitle thin">Recurring Charges</div><p class="hint" style="text-align:center">${esc(gname(r))}. The night audit posts these every night the guest is in house, with the code's taxes. Leave From and To empty for the whole stay.</p>
-    ${rcTable(r.recur || [], { del: 'rcDel', empty: 'No recurring charges.', add: live && (r.recur || []).length < 10 ? rcAddRow('rc', 'rcAdd') : '' })}
+    ${rcTable(r.recur || [], { del: 'rcDel', empty: 'No recurring charges.', add: live && (r.recur || []).length < 10 ? rcAddRow('rc', 'rcAdd') : '' })}<p class="hint" style="margin:4px 0 0">The night audit posts these each night with sales tax and the room (innkeeper's) taxes added.</p>
     ${g && (g.recur || []).length ? `<h3>From the group ${esc(g.name)}</h3>${rcTable(g.recur, { empty: '' })}` : ''}
     <div class="err" id="rc_err"></div><div class="mfoot"><button class="btn" data-act="rcClose">Close</button></div></div></div>`);
 }
