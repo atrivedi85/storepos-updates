@@ -37,3 +37,5 @@ function splitRead() {
 }
 document.addEventListener('change', e => { if (e.target.id === 'p_split' || e.target.id === 'p2_code' || e.target.id === 'p_code') splitRows(); });
 document.addEventListener('input', e => { if (e.target.id === 'p2_amt') { e.target.dataset.own = e.target.value.trim() ? '1' : ''; splitRows(); } if (e.target.id === 'p_amt') splitRows(); });
+document.addEventListener('change', e => { if (['p_code', 'p_incl', 'p_once', 'p_recur'].includes(e.target.id) && typeof chargeTaxHint === 'function') chargeTaxHint(); });
+document.addEventListener('input', e => { if (e.target.id === 'p_amt' && typeof chargeTaxHint === 'function') chargeTaxHint(); });

@@ -953,6 +953,16 @@ function drawFolio() {
     <aside class="pside"><h3>Overview</h3><dl><dt>Guest Status:</dt><dd class="big">${{ reserved: 'Reserved', inhouse: 'In House', out: 'Checked Out', cancelled: 'Cancelled', noshow: 'No Show' }[r.status]}</dd><dt>First Name:</dt><dd>${esc(r.first || '')}</dd><dt>Last Name:</dt><dd>${esc(r.last || '')}</dd><dt>Account #:</dt><dd>${esc(r.conf)}</dd><dt>Room #:</dt><dd>${esc(r.room || '')}</dd><dt>Balance:</dt><dd>${b < 0 ? '(' + money(-b) + ')' : money(b)}</dd></dl>
     <h3>Actions</h3><div class="alinks groups">${G(L('folioBack', 'Back'))}${G(L('postOpen', 'Post Charge', 'data-kind="charge"') + L('postOpen', 'Post Payment', 'data-kind="payment"') + L('postOpen', 'Post Adjustment', 'data-kind="adjust"'))}${G(L('printFolio', 'Print'))}${r.status === 'inhouse' ? G(L('folioCheckOut', 'Check Out')) : ''}${G(L('recurring', 'Recurring Charges', 'data-src="fo"'))}${G(L('emailFolio', 'Email Folio'))}${G('<a href="#" data-ka="open">Card Terminal</a>')}</div></aside></div></div></div>`;
 }
+// Under Post a charge: says which taxes this charge gets (or that it gets none), and with "already includes tax" ticked shows the split.
+function chargeTaxHint() {
+  const h = $('#p_taxHint'); if (!h) return; const k = S.config.codes.find(x => x.code === $('#p_code').value) || {}, tx = (k.tax || []).map(tc => S.config.taxes.find(x => x.code === tc)).filter(Boolean);
+  const w = $('#p_inclWrap'), ck = $('#p_incl'), rec = $('#p_recur') && $('#p_recur').checked; if (w) { w.hidden = !tx.length || rec; w.style.display = w.hidden ? 'none' : 'flex'; } const incl = ck && ck.checked && tx.length && !rec, amt = toCents($('#p_amt').value) || 0;
+  if (!tx.length) { h.innerHTML = '<b>No tax</b> is added to this charge. The guest is charged exactly the amount you type.'; return; }
+  const names = tx.map(t => esc(t.name) + ' ' + t.pct + '%').join(', '), sum = b => tx.reduce((s, t) => s + Math.round(b * t.pct / 100), 0);
+  if (!incl) { h.innerHTML = 'Taxes are added automatically (' + names + ')' + (amt ? ': ' + money(amt) + ' + ' + money(sum(amt)) + ' tax = <b>' + money(amt + sum(amt)) + '</b>.' : '.'); return; }
+  let base = Math.round(amt / (1 + tx.reduce((s, t) => s + t.pct, 0) / 100)), best = 0; for (let b = base + 3; b >= Math.max(1, base - 3); b--) { if (b + sum(b) === amt) { best = b; break; } if (b + sum(b) < amt && !best) best = b; } base = best || base;
+  h.innerHTML = amt ? 'Posts <b>' + money(base) + '</b> + ' + money(amt - base) + ' tax = <b>' + money(amt) + '</b> on the folio (' + names + ').' : 'Type the total the guest pays; the pre-tax amount is worked out for you (' + names + ').';
+}
 function postOpen(kind) {
   const bal = FO.balance, pay = ['CASH', 'CRED', 'AREC', 'GFTCRD'], rwm = kind === 'payment' && rwOn() && FO.res.memberId ? rwMem(FO.res.memberId) : null, rwc = S.rewards, pv = rwc.pointValue;
   const canRw = !!rwm && pv >= 1 && rwm.points >= rwc.minRedeem && Math.floor(bal / pv) >= rwc.minRedeem, rwDef = canRw ? Math.min(rwm.points, Math.floor(bal / pv)) : 0;
@@ -965,9 +975,10 @@ function postOpen(kind) {
     ${kind === 'payment' ? '<label class="c2">Card last 4<input id="p_last4" maxlength="4" inputmode="numeric"></label>' : ''}
     <label class="${kind === 'payment' ? 'c3' : 'c6'}">${kind === 'adjust' ? 'Reason *' : 'Comment'}<input id="p_note" maxlength="150"></label></div>
     ${kind === 'charge' && ['reserved', 'inhouse'].includes(FO.res.status) ? `<div class="c12 postfreq" style="display:flex;gap:18px;margin-top:8px"><label class="chk"><input type="radio" name="p_freq" id="p_once" value="once" checked> One time (post it now)</label><label class="chk"><input type="radio" name="p_freq" id="p_recur" value="recur"> Recurring (every night at the night audit, first one tonight, until check-out)</label></div>` : ''}
-    <p class="hint" style="margin:8px 0 0">${kind === 'charge' ? 'Taxes are added automatically.' : kind === 'adjust' ? 'The taxes on that amount come off too.' : 'Run the card on your terminal first. "Guest Refund" and "Cash Paid Out" give money back.'}</p>
+    ${kind === 'charge' ? '<label class="chk" id="p_inclWrap" style="margin-top:8px;display:flex;align-items:center;justify-content:flex-start;gap:8px"><input type="checkbox" id="p_incl" style="flex:none;width:20px;height:20px;margin:0"> The amount I typed already includes tax (work out the pre-tax amount for me)</label>' : ''}
+    <p class="hint" style="margin:8px 0 0">${kind === 'charge' ? '<span id="p_taxHint">Taxes are added automatically.</span>' : kind === 'adjust' ? 'The taxes on that amount come off too.' : 'Run the card on your terminal first. "Guest Refund" and "Cash Paid Out" give money back.'}</p>
     <div class="mfoot" style="margin-top:8px"><button class="btn sm" data-act="postCancel">Cancel</button><button class="btn sm green" data-act="postSave" data-kind="${kind}">Post</button></div></div>`;
-  $('#p_amt').focus();
+  $('#p_amt').focus(); if (kind === 'charge') chargeTaxHint();
 }
 // Post Payment is its own page ("Transaction Detail"): payment method, comments, amount, cash tendered and the change due,
 // CANCEL and SAVE in the middle, the guest on the right. The ids are the same as the small form, so postSave() works for both.
@@ -1047,7 +1058,7 @@ async function postSave(kind) {
     if (rfCard && (S.config.codes.find(x => x.code === rfTo) || {}).type === 'CRED' && !/^\d{4}$/.test(($('#p_last4').value || '').trim())) return fixBox([['#p_last4', 'Type the last 4 digits of the card the money goes back to.']]);
     const sp = kind === 'payment' && typeof splitRead === 'function' ? splitRead() : null;   // split payment (split.js): a second method and amount, posted right after the first
     const late = kind === 'payment' && $('#p_bdate') ? { bdate: $('#p_bdate').value !== B() ? $('#p_bdate').value : undefined, asUser: $('#p_for').value !== S.me.name ? $('#p_for').value : undefined } : {};
-    await op('post', { ...late, res: FO.res.id, kind, code: rfCard ? rfTo : $('#p_code').value, refund: rfCard || undefined, amount, comment: ((sp ? 'Split 1 of 2' + (note ? ' · ' : '') : '') + note).slice(0, 150), last4: $('#p_last4') && !($('#p_l4row') && $('#p_l4row').hidden) ? $('#p_last4').value : '' });
+    await op('post', { ...late, res: FO.res.id, kind, inclTax: !!(kind === 'charge' && $('#p_incl') && $('#p_incl').checked && !$('#p_inclWrap').hidden), code: rfCard ? rfTo : $('#p_code').value, refund: rfCard || undefined, amount, comment: ((sp ? 'Split 1 of 2' + (note ? ' · ' : '') : '') + note).slice(0, 150), last4: $('#p_last4') && !($('#p_l4row') && $('#p_l4row').hidden) ? $('#p_last4').value : '' });
     if (sp) { try { await op('post', { ...late, res: FO.res.id, kind, code: sp.code, amount: sp.amount, comment: ('Split 2 of 2' + ($('#p_note').value ? ' · ' + $('#p_note').value : '')).slice(0, 150), last4: sp.last4 }); } catch (e) { await changeBox(cash); FO = await api('/folio?id=' + FO.res.id); drawFolio(); refresh(); throw new Error('The first payment (' + money(amount) + ') was posted, but the second one was not: ' + e.message + ' Post the second payment again from Post Payment.'); } }
     await changeBox(cash); FO = await api('/folio?id=' + FO.res.id); drawFolio(); refresh(); toast(sp ? 'Posted both payments: ' + money(amount) + ' and ' + money(sp.amount) + '.' : 'Posted.'); });
 }

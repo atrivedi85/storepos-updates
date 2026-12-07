@@ -89,7 +89,7 @@ function starterConfig(template) {
   const all = ['T1', 'T2', 'T3'];
   const C = (code, name, type, tax) => ({ code, name, type, tax: tax || [] });
   const codes = [C('RM', 'Room Charge', 'ROOM', all), C('NS', 'No Show Charge', 'ROOM', all), C('CXL', 'Cancellation / Early Check-out', 'ROOM', all), C('RL', 'Rollaway Charge', 'ROOM', all),
-    C('PET', 'Pet Charge', 'MISC', all), C('DAMG', 'Damages / Missing items', 'MISC'), C('MS', 'Miscellaneous', 'MISC', ['T1']), C('MR', 'Meeting Room', 'MISC', ['T1']), C('LV', 'Valet / Laundry', 'MISC', ['T1']),
+    C('PET', 'Pet Charge', 'MISC', all), C('DAMG', 'Damages / Missing items', 'MISC'), C('DEPK', 'Deposit Kept (no tax)', 'MISC'), C('MS', 'Miscellaneous', 'MISC', ['T1']), C('MR', 'Meeting Room', 'MISC', ['T1']), C('LV', 'Valet / Laundry', 'MISC', ['T1']),
     C('LD', 'Phone Charge', 'MISC', ['T1']), C('FX', 'Fax Charge', 'MISC', ['T1']),
     C('CA', 'Cash', 'CASH'), C('CK', 'Check', 'CASH'), C('VI', 'Visa', 'CRED'), C('MC', 'Master Card', 'CRED'), C('AX', 'American Express', 'CRED'), C('DS', 'Discover', 'CRED'),
     C('DB', 'Direct Bill', 'AREC'), C('GC', 'Gift Card', 'GFTCRD'), C('GR', 'Guest Refund', 'CASH'), C('PO', 'Cash Paid Out', 'CASH'), C('WO', 'Write-off', 'ADMIN'), C('ADM', 'Admin.', 'ADMIN')];
@@ -489,10 +489,28 @@ export class HotelCore {
     // own = 1: posted or changed by the owner. The folio's "By" column stays blank for these (owner, Dec 4).
     this.sql.exec('INSERT INTO lines(res,bdate,at,code,descr,comment,amount,user,par,rsn,appr,own,repl) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)', resId, c.bdate, now(), code, descr || (k ? k.name : code), clip(comment, 200), amount, user, m.par || '', clip(m.rsn, 60), clip(m.appr, 60), this.curOwner ? 1 : 0, m.repl || null);
   }
+  // The pre-tax amount whose taxes (worked out the same way postCharge does, exemptions included) add up to `total`. When no amount lands
+  // exactly on the cent (rare, with several taxes), the closest one that does not go over.
+  preTax(r, c, k, total) {
+    const pcts = (k.tax || []).map(tc => c.taxes.find(x => x.code === tc)).filter(t => t && !RW.taxExempt(this, c, r, t)).map(t => t.pct); if (!pcts.length) return total;
+    const withTax = b => b + pcts.reduce((s, p) => s + Math.round(b * p / 100), 0), guess = Math.round(total / (1 + pcts.reduce((s, p) => s + p, 0) / 100)); let best = 0;
+    for (let b = guess + 3; b >= Math.max(1, guess - 3); b--) { const w = withTax(b); if (w === total) return b; if (w < total && !best) best = b; }
+    return best || Math.max(1, guess);
+  }
+  // Once per hotel (owner, Dec 7 2026): a charge "Deposit Kept (no tax)" for a deposit the guest never collected, so the desk does not have to
+  // work out a pre-tax amount. Not added when the hotel already has a charge with "deposit" in its name.
+  addDepositCode() {
+    if (this.kv('depCode', null)) return; const c = this.kv('config', null); if (!c || !Array.isArray(c.codes)) return;
+    if (!c.codes.some(k => k.code === 'DEPK' || (['ROOM', 'MISC'].includes(k.type) && /deposit/i.test(k.name)))) { c.codes.push({ code: 'DEPK', name: 'Deposit Kept (no tax)', type: 'MISC', tax: [] }); this.setKv('config', c); this.log('system', 'added the charge "Deposit Kept (no tax)"'); }
+    this.setKv('depCode', { at: now() });
+  }
   postCharge(r, c, code, amount, comment, user, meta) {   // a charge (or a negative adjustment) plus its taxes
     const k = c.codes.find(x => x.code === code); if (!k) throw err(400, 'Pick what to post.');
     this.addLine(r.id, c, code, amount, comment, user, '', meta);
-    for (const tc of k.tax || []) { const t = c.taxes.find(x => x.code === tc); if (!t || RW.taxExempt(this, c, r, t)) continue; const amt = Math.round(amount * t.pct / 100); if (amt) this.addLine(r.id, c, t.code, amt, '', user, '', { par: code }); }
+    const tl = []; for (const tc of k.tax || []) { const t = c.taxes.find(x => x.code === tc); if (!t || RW.taxExempt(this, c, r, t)) continue; const amt = Math.round(amount * t.pct / 100); if (amt) tl.push([t.code, amt]); }
+    // meta.total ("the amount already includes tax"): when no pre-tax amount lands on the typed total to the cent, the last cent or two go on the first tax line
+    if (meta && meta.total > 0 && tl.length) { const d = meta.total - amount - tl.reduce((s2, x) => s2 + x[1], 0); if (d > 0 && d <= 3) tl[0][1] += d; }
+    for (const [tcode, amt] of tl) this.addLine(r.id, c, tcode, amt, '', user, '', { par: code });
   }
   // Line edit (owner or manager): correct one posted charge. The old line and its taxes are reversed with lines that say why, then the
   // charge is posted again at the new amount, with or without its taxes. Nothing is deleted, so the folio and the reports keep the trail.
@@ -545,7 +563,8 @@ export class HotelCore {
   post(a, me, c) {
     const r = this.getRes(a.res); const k = c.codes.find(x => x.code === a.code); if (!k) throw err(400, 'Pick what to post.');
     if (k.code === 'RW') return this.redeem(a, me, c, r, k);
-    const amt = a.currency && a.amount == null ? 1 : cents(a.amount); if (!(amt > 0)) throw err(400, 'Type an amount above zero.'); if (amt > 5000000) throw err(400, 'That amount is too large.');
+    let amt = a.currency && a.amount == null ? 1 : cents(a.amount); if (!(amt > 0)) throw err(400, 'Type an amount above zero.'); if (amt > 5000000) throw err(400, 'That amount is too large.');
+    let inclTotal = 0; if (a.inclTax && a.kind === 'charge' && ['ROOM', 'MISC'].includes(k.type)) { inclTotal = amt; amt = this.preTax(r, c, k, amt); }   // the desk typed the amount WITH tax: post the pre-tax amount, the taxes bring it back to what was typed
     const pay = PAY_TYPES.includes(k.type) || k.type === 'ADMIN', boss = ['owner', 'manager'].includes(me.role);
     if (r.status === 'cancelled' || r.status === 'noshow') { if (!pay && !['NS', 'CXL'].includes(k.code)) throw err(400, 'Only a no-show or cancellation charge, or a payment, can be posted here.'); }
     if (a.kind === 'payment' && c.requireShift && !boss && !this.openShift(me)) throw err(400, 'Open your cashier shift first (the Shift button at the top).');
@@ -566,7 +585,7 @@ export class HotelCore {
     }
     if (a.kind === 'payment') { if (!pay) throw err(400, 'That is not a payment type.'); const refund = !!a.refund || k.code === 'GR' || k.code === 'PO', m = mrule('payment', refund); this.addLine(r.id, pc, k.code, refund ? m.amt : -m.amt, (a.last4 ? '…' + String(a.last4).replace(/\D/g, '').slice(-4) + ' ' : '') + m.comment + late, who, refund && k.code !== 'GR' && k.code !== 'PO' ? k.name + ' refund' : '', m.meta); if (m.fxMargin) { if (RW.ensureCodes(c)) this.setKv('config', c); this.postCharge(r, c, 'FXA', m.fxMargin, 'Currency margin on ' + m.comment, me.username); } }
     else if (a.kind === 'adjust') { if (pay) throw err(400, 'Pick the charge to adjust.'); const m = mrule('adjust'); this.postCharge(r, c, k.code, -m.amt, 'ADJ: ' + m.comment, me.username, m.meta); }
-    else { if (pay) throw err(400, 'Use Post Payment for payments.'); const m = mrule('charge'); this.postCharge(r, c, k.code, m.amt, m.comment, me.username, m.meta); }
+    else { if (pay) throw err(400, 'Use Post Payment for payments.'); const m = mrule('charge'); this.postCharge(r, c, k.code, m.amt, m.comment, me.username, inclTotal && m.amt === amt ? { ...(m.meta || {}), total: inclTotal } : m.meta); }
     this.log(me.username, 'post ' + a.kind + ' ' + k.code + ' ' + amt + ' on ' + r.conf);
     return { balance: this.balance(r.id) };
   }
@@ -879,6 +898,7 @@ export class HotelCore {
     }
     if (req.hotel && req.hotel.id) { this.hotelId = req.hotel.id; this.hotelName = clip(req.hotel.name, 80) || this.hotelName || ''; }
     this.hotelTz = (req.hotel && req.hotel.tz) || this.hotelTz || 'America/New_York'; this.hotelSlug = (req.hotel && req.hotel.slug) || this.hotelSlug || ''; if (req.origin) this.origin = req.origin;
+    try { this.addDepositCode(); } catch (e) { /* next time */ }
     try { RW.migrateAutoAudit(this); } catch (e) { /* the timer tries again */ } try { RW.migrateAuditTime6(this); } catch (e) { /* the timer tries again */ }   // once: the automatic night audit is ON for hotels that never chose
     const c = this.cfg(), boss = ['owner', 'manager'].includes(me.role), mgr = () => { if (!boss) throw err(403, 'Only the owner or a manager can do that.'); };
     const isHk = HK_ROLES.includes(me.role), desk = () => { if (isHk) throw err(403, 'Housekeeping logins can only use the housekeeping screen.'); };
