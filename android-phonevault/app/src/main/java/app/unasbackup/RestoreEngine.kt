@@ -141,8 +141,17 @@ class RestoreEngine(
         val name = parts.last()
         val existing = dir.findFile(name)
         if (existing != null && existing.length() == job.size) return false
-        existing?.delete()
-        val file = dir.createFile(guessMime(name), name) ?: throw IllegalStateException("cannot create $name")
+        // Never delete or replace a file that is already on the phone: a different file with the
+        // same name is kept, and the restored copy is saved next to it as "name (2).ext".
+        var target = name
+        if (existing != null) {
+            for (n in versionNames(name).drop(1)) {
+                val other = dir.findFile(n)
+                if (other == null) { target = n; break }
+                if (other.length() == job.size) return false
+            }
+        }
+        val file = dir.createFile(guessMime(target), target) ?: throw IllegalStateException("cannot create $target")
         try {
             resolver.openOutputStream(file.uri)!!.use { remote.download(job.remotePath, it) }
         } catch (e: Exception) {
