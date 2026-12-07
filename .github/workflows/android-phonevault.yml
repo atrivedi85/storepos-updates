@@ -2,7 +2,7 @@ name: android-phonevault
 
 on:
   push:
-    branches: [phonevault-demo, main]
+    branches: [phonevault-demo, phonevault-history, main]
     paths:
       - 'android-phonevault/**'
       - '.github/workflows/android-phonevault.yml'
@@ -62,6 +62,9 @@ jobs:
           shot() { sleep 4; adb shell screencap -p /sdcard/x.png; adb pull /sdcard/x.png "shots/$1"; }
           go --ez pv_demo true --ei pv_tab 0; shot 01-backup-demo.png
           go --ez pv_demo true --ei pv_tab 0 --ez pv_autostart true; shot 02-backup-in-progress.png
+          go --ez pv_demo true --ei pv_tab 0; sleep 3; adb shell input swipe 540 1600 540 600 600; shot 10-history-card.png
+          go --ez pv_demo true --ei pv_screen history; shot 11-history-list.png
+          go --ez pv_demo true --ei pv_run 0; shot 12-history-detail.png
           go --ez pv_demo true --ei pv_tab 1; shot 03-restore-demo.png
           go --ez pv_demo true --ei pv_tab 2; shot 04-account-demo.png
           adb shell pm clear $PKG

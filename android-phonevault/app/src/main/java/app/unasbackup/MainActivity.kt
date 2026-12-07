@@ -125,7 +125,9 @@ class MainActivity : ComponentActivity() {
                 } else {
                     Root(
                         startTab = intent?.getIntExtra("pv_tab", -1) ?: -1,
-                        autoStart = intent?.getBooleanExtra("pv_autostart", false) == true
+                        autoStart = intent?.getBooleanExtra("pv_autostart", false) == true,
+                        startScreen = intent?.getStringExtra("pv_screen") ?: "",
+                        startRun = intent?.getIntExtra("pv_run", -1) ?: -1
                     )
                 }
             }
@@ -180,7 +182,7 @@ private val AppShapes = Shapes(
     large = RoundedCornerShape(24.dp),
 )
 
-private fun catColor(cat: String) = when (cat) {
+internal fun catColor(cat: String) = when (cat) {
     "Photos" -> Color(0xFF3B82F6)
     "Videos" -> Color(0xFFA855F7)
     "Audio" -> Color(0xFFF59E0B)
@@ -189,7 +191,7 @@ private fun catColor(cat: String) = when (cat) {
     else -> Color(0xFF8A93A6)
 }
 
-private fun catIcon(cat: String) = when (cat) {
+internal fun catIcon(cat: String) = when (cat) {
     "Photos" -> Icons.Filled.Image
     "Videos" -> Icons.Filled.Videocam
     "Audio" -> Icons.Filled.MusicNote
@@ -198,8 +200,8 @@ private fun catIcon(cat: String) = when (cat) {
     else -> Icons.Filled.Description
 }
 
-private val Green = Color(0xFF22C55E)
-private val Amber = Color(0xFFF59E0B)
+internal val Green = Color(0xFF22C55E)
+internal val Amber = Color(0xFFF59E0B)
 
 private fun permissionsNeeded(): Array<String> = buildList {
     if (Build.VERSION.SDK_INT >= 33) {
@@ -240,7 +242,7 @@ private fun LockScreen(onUnlock: () -> Unit) {
 }
 
 @Composable
-private fun Root(startTab: Int = -1, autoStart: Boolean = false) {
+private fun Root(startTab: Int = -1, autoStart: Boolean = false, startScreen: String = "", startRun: Int = -1) {
     val ctx = LocalContext.current
     val settings = remember { Settings(ctx) }
     val demo = Demo.on
@@ -252,6 +254,15 @@ private fun Root(startTab: Int = -1, autoStart: Boolean = false) {
     }
     if (SetupLink.pending != null) tab = 2
     LaunchedEffect(Unit) { if (autoStart && Demo.on) Demo.fakeBackup() }
+
+    // backup history screens (full screen, on top of the tabs); pv_screen / pv_run open them for screenshots
+    var histOpen by remember { mutableStateOf(startScreen == "history" || startRun >= 0) }
+    var histDetail by remember {
+        mutableStateOf(if (startRun >= 0 && Demo.on) Demo.history().getOrNull(startRun) else null)
+    }
+    val stNow by TransferStatus.state.collectAsState()
+    val histRuns = remember(Demo.on, stNow.running, stNow.result) { BackupHistory.load(ctx) }
+    val histRunsNow = if (Demo.on) Demo.history() else histRuns
 
     // runs [pending] once the permission dialog has been answered (partial grants are fine)
     var pending by remember { mutableStateOf<(() -> Unit)?>(null) }
@@ -284,6 +295,11 @@ private fun Root(startTab: Int = -1, autoStart: Boolean = false) {
         )
     }
 
+    if (histOpen) {
+        HistoryScreen(histRunsNow, histDetail, { histDetail = it }, { histOpen = false; histDetail = null })
+        return
+    }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
@@ -306,7 +322,7 @@ private fun Root(startTab: Int = -1, autoStart: Boolean = false) {
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 when (tab) {
-                    0 -> BackupTab(settings, withPermissions) { tab = 2 }
+                    0 -> BackupTab(settings, withPermissions, goAccount = { tab = 2 }, runs = histRunsNow, openHistory = { r -> histDetail = r; histOpen = true })
                     1 -> RestoreTab(settings, withPermissions)
                     else -> ServerTab(settings, withPermissions)
                 }
@@ -348,7 +364,7 @@ private fun ScreenTitle(text: String, subtitle: String? = null) {
 }
 
 @Composable
-private fun SectionLabel(text: String) {
+internal fun SectionLabel(text: String) {
     Text(
         text, Modifier.padding(start = 6.dp, top = 6.dp),
         style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -357,7 +373,7 @@ private fun SectionLabel(text: String) {
 }
 
 @Composable
-private fun IconTile(icon: ImageVector, tint: Color, size: androidx.compose.ui.unit.Dp = 40.dp) {
+internal fun IconTile(icon: ImageVector, tint: Color, size: androidx.compose.ui.unit.Dp = 40.dp) {
     Box(
         Modifier.size(size).clip(RoundedCornerShape(size / 3.2f)).background(tint.copy(alpha = 0.16f)),
         contentAlignment = Alignment.Center
@@ -365,19 +381,19 @@ private fun IconTile(icon: ImageVector, tint: Color, size: androidx.compose.ui.u
 }
 
 @Composable
-private fun GroupCard(content: @Composable ColumnScope.() -> Unit) {
+internal fun GroupCard(content: @Composable ColumnScope.() -> Unit) {
     Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceVariant) {
         Column(content = content)
     }
 }
 
 @Composable
-private fun RowDivider() {
+internal fun RowDivider() {
     HorizontalDivider(Modifier.padding(start = 70.dp), color = MaterialTheme.colorScheme.outlineVariant)
 }
 
 @Composable
-private fun ListRow(
+internal fun ListRow(
     icon: ImageVector, tint: Color, title: String, subtitle: String? = null,
     onClick: (() -> Unit)? = null, trailing: @Composable () -> Unit = {}
 ) {
@@ -534,7 +550,10 @@ private fun StatusCard() {
 }
 
 @Composable
-private fun BackupTab(s: Settings, withPermissions: (() -> Unit) -> Unit, goAccount: () -> Unit) {
+private fun BackupTab(
+    s: Settings, withPermissions: (() -> Unit) -> Unit, goAccount: () -> Unit,
+    runs: List<RunRecord>, openHistory: (RunRecord?) -> Unit,
+) {
     val ctx = LocalContext.current
     val st by TransferStatus.state.collectAsState()
     // in demo the switches live in memory only and are never saved to the real settings
@@ -667,6 +686,8 @@ private fun BackupTab(s: Settings, withPermissions: (() -> Unit) -> Unit, goAcco
             modifier = Modifier.padding(horizontal = 8.dp)
         ) { Text(if (counting) "Counting..." else "Recount from NAS") }
     }
+
+    HistoryCard(runs, onSeeAll = { openHistory(null) }, onOpen = { openHistory(it) })
 
     SectionLabel("WHAT TO BACK UP")
     GroupCard {

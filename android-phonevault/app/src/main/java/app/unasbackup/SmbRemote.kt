@@ -112,6 +112,25 @@ class SmbRemote(cfg: ServerConfig) : Closeable {
         }
     }
 
+    /**
+     * Adds [bytes] to the end of a file (creating it when missing). Nothing already in the file is
+     * touched. When the file is new or empty, [headerIfNew] is written first.
+     */
+    fun append(path: String, bytes: ByteArray, headerIfNew: ByteArray? = null) {
+        share.openFile(
+            path,
+            EnumSet.of(AccessMask.GENERIC_READ, AccessMask.GENERIC_WRITE),
+            EnumSet.of(FileAttributes.FILE_ATTRIBUTE_NORMAL),
+            EnumSet.of(SMB2ShareAccess.FILE_SHARE_READ),
+            SMB2CreateDisposition.FILE_OPEN_IF,
+            EnumSet.noneOf(SMB2CreateOptions::class.java)
+        ).use { f ->
+            val end = f.fileInformation.standardInformation.endOfFile
+            val data = if (end == 0L && headerIfNew != null) headerIfNew + bytes else bytes
+            f.write(data, end, 0, data.size)
+        }
+    }
+
     fun download(path: String, out: OutputStream) {
         share.openFile(
             path,
