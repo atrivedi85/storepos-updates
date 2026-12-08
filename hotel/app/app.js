@@ -459,7 +459,7 @@ function listScreen(o) {
   const th = k => { const c = LC[k], on = s.col === k; return `<th class="sortable${c.kind === 'num' ? ' num' : ''}" data-act="listSort" data-col="${k}">${c.head} <span class="sarr${on ? ' on' : ''}">${on ? (s.dir === 'desc' ? '▼' : '▲') : '⇅'}</span></th>`; };
   const table = `<div class="wrap"><table class="lst"><tr>${o.btn ? '<th></th>' : ''}${o.cols.map(th).join('')}</tr>${list.map(r => `<tr class="click" data-act="openRes" data-id="${r.id}">${o.btn ? `<td class="lst-btn">${o.btn(r)}</td>` : ''}${o.cols.map(k => `<td class="${LC[k].kind === 'num' ? 'num' : ''}">${LC[k].cell(r)}</td>`).join('')}</tr>`).join('')}</table></div>`;
   return `<h1 class="pgt-c">${o.title}</h1>` + (all.length ? '' : `<div class="lst-empty">${esc(o.empty)}</div>`) + (o.dateRow || '') +
-    `<div class="lst-bar"><span>Guest Count: <b>${guests}</b></span><span>Room Count: <b>${list.length}</b></span><span class="flex"></span><label class="lst-q">Quick Search: <input id="q" value="${esc(view.q)}"></label></div>` +
+    `<div class="lst-bar"><span>Guest Count: <b>${guests}</b></span><span>Room Count: <b>${list.length}</b></span><span class="flex"></span><button type="button" class="btn sm blue" data-act="printList">PRINT</button><label class="lst-q">Quick Search: <input id="q" value="${esc(view.q)}"></label></div>` +
     table;
 }
 // The date row above Arrivals and Departures: ◀ [date] ▶ UPDATE. Enter in the date box also applies it.
@@ -1067,7 +1067,43 @@ async function postSave(kind) {
 
 /* ---------- printing ---------- */
 // Every printout carries the hotel's logo (Setup > Sell Online > logo). A logo that is not loaded yet is waited for, so it is never missing on paper.
-function printHtml(html) { const el = $('#print'); el.innerHTML = html; if ([...el.querySelectorAll('img')].every(i => i.complete)) return window.print(); return pfWaitImages().then(() => window.print()); }
+function printHtml(html) { const el = $('#print'); el.innerHTML = html; printStamp = Date.now(); if ([...el.querySelectorAll('img')].every(i => i.complete)) return window.print(); return pfWaitImages().then(() => window.print()); }
+// Dec 8, 2026 (owner: "Print does nothing on the Departure list"):
+// 1) Inside the phone / tablet app the web view has no print of its own: the app prints (window.HotelAndroid.print() / window.HotelIOS.print()).
+//    An app too old for that says so instead of doing nothing.
+// 2) The browser's own Print (Ctrl+P, menu) used to give an empty page, because print shows only #print: when #print was not just filled
+//    by a Print button, it is filled with what is on the screen (the open window, or the page) right before printing.
+let printStamp = 0;   // when #print was last filled by a Print button
+(function () {
+  const nat = window.print ? window.print.bind(window) : null;
+  window.print = function () {
+    const b = appBridge();
+    if (b) {
+      if (typeof b.print === 'function') { try { b.print(); } catch (e) { toast('Could not open printing: ' + e.message, true); } return; }
+      toast('Printing needs the newest Hotel Desk app. Update the app, or print from a computer.', true); return;
+    }
+    if (nat) nat();
+  };
+  const fill = () => {
+    const el = document.getElementById('print'); if (!el || (el.innerHTML.trim() && Date.now() - printStamp < 5000) || !S) return;
+    try { el.innerHTML = screenPrintHtml(); } catch (e) { /* leave it */ }
+  };
+  window.addEventListener('beforeprint', fill);
+  document.addEventListener('DOMContentLoaded', () => { const el = document.getElementById('print'); if (el && window.MutationObserver) new MutationObserver(() => { printStamp = Date.now(); }).observe(el, { childList: true, subtree: true }); });
+})();
+// What is on the screen right now, as a printed sheet: the open window (folio, reservation, ...) or else the page. Buttons, boxes and menus are left out.
+function screenPrintHtml() {
+  const box = document.querySelector('#modal .mbox'), src = box || document.querySelector('#app main');
+  if (!src) return '';
+  const c = src.cloneNode(true);
+  c.querySelectorAll('button, .bar, .rbtns, .lst-date, .lst-q, .mfoot, script, .chbtn, .asfab, .menu, .rtabs, .hline, [data-noprint]').forEach(x => x.remove());
+  c.querySelectorAll('input, select, textarea').forEach(x => { const v = x.tagName === 'SELECT' ? (x.options[x.selectedIndex] || {}).text || '' : x.type === 'checkbox' || x.type === 'radio' ? (x.checked ? '☑' : '☐') : x.value; const sp = document.createElement('span'); sp.textContent = v || ''; x.replaceWith(sp); });
+  c.querySelectorAll('td.lst-btn').forEach(x => x.remove()); c.querySelectorAll('table.lst tr').forEach(tr => { const f = tr.firstElementChild; if (f && f.tagName === 'TH' && !f.textContent.trim()) f.remove(); });
+  const h = c.querySelector('h1, .mtitle, .pgt, .pgt-c'), title = h ? h.textContent.trim() : (S.config.name || 'Hotel Desk'); if (h) h.remove();
+  return sheet(title, c.innerHTML);
+}
+// The PRINT button of the lists (Arrivals, Departures, In House): the list as it is shown (same sort and search), without the buttons.
+function printList() { printHtml(screenPrintHtml()); }
 const letterHead = () => { const c = S.config, a = [c.address, cityLineC(c)].filter(Boolean).join(', '), logo = pfLogo(); return `${logo ? '<div class="lh-logo">' + logo + '</div>' : ''}<h1>${esc(c.name)}</h1><div>${esc(a)}${c.phone ? (a ? ' · ' : '') + esc(c.phone) : ''}${c.fax ? ' · Fax ' + esc(c.fax) : ''}</div><hr>`; };
 
 /* ---------- Reports ---------- */
@@ -2144,6 +2180,7 @@ document.addEventListener('click', async e => {
   if (a === 'repCat') { view.repCol = view.repCol || {}; view.repCol[el.dataset.cat] = !view.repCol[el.dataset.cat]; return render(); }
   if (a === 'repAll') { const off = !repCats().every(c => (view.repCol || {})[c[0]]); view.repCol = {}; if (off) repCats().forEach(c => view.repCol[c[0]] = true); return render(); }
   if (a === 'printRep') return printHtml($('#repOut').innerHTML);
+  if (a === 'printList') return printList();
   if (a === 'nightAudit') return nightAudit();
   if (a === 'setupTab') { view.setup = el.dataset.tab; SD = null; return render(); }
   if (a === 'woSeg') { view.woFilter = el.dataset.v; return render(); }

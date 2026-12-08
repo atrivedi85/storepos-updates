@@ -21,6 +21,9 @@ import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.print.PrintAttributes;
+import android.print.PrintDocumentAdapter;
+import android.print.PrintManager;
 import android.provider.MediaStore;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -288,6 +291,22 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public String getPushToken() { return trustedPage() ? prefs.getString(PushService.KEY_TOKEN, "") : ""; }
+
+        /** Print (Dec 8): the web view has no window.print() of its own, so the page asks the app. Android's print screen opens
+         *  (any printer the phone knows, or Save as PDF). The page has already put the report into its #print area; the print style shows only that. */
+        @JavascriptInterface
+        public void print() {
+            if (!trustedPage()) return;
+            runOnUiThread(() -> {
+                try {
+                    PrintManager pm = (PrintManager) getSystemService(Context.PRINT_SERVICE);
+                    if (pm == null) return;
+                    String job = "Hotel Desk";
+                    PrintDocumentAdapter ad = web.createPrintDocumentAdapter(job);
+                    pm.print(job, ad, new PrintAttributes.Builder().setMediaSize(PrintAttributes.MediaSize.NA_LETTER).build());
+                } catch (Throwable ignored) { }
+            });
+        }
 
         // ---- stay signed in: the Hotel Desk session cookie (hd_s) is kept in the app's private storage. The password is never stored. ----
         @JavascriptInterface

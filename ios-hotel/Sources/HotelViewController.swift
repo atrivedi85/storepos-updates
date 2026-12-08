@@ -35,7 +35,8 @@ final class HotelViewController: WebHostViewController {
           getAppLock:function(){return !!st.lock&&st.bio==='ok';},
           saveSession:function(){post('saveSession');},
           clearSession:function(){post('clearSession');},
-          scanId:function(){post('scanId');}
+          scanId:function(){post('scanId');},
+          print:function(){post('print');}
         }
         """
     }
@@ -45,7 +46,26 @@ final class HotelViewController: WebHostViewController {
         case "saveSession": captureSessionFromCookie()
         case "clearSession": forgetSession()
         case "scanId": startScan()
+        case "print": printPage()
         default: super.handleBridge(method, arg)
+        }
+    }
+
+    // MARK: - printing (Dec 8): WKWebView has no window.print(), so the page asks the app. The page has already put the report into
+    // its #print area and the print style shows only that. AirPrint printers, or Save to Files as PDF from the share button.
+
+    private func printPage() {
+        let pc = UIPrintInteractionController.shared
+        let info = UIPrintInfo(dictionary: nil)
+        info.outputType = .general
+        info.jobName = "Hotel Desk"
+        pc.printInfo = info
+        pc.printFormatter = webView.viewPrintFormatter()
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            let r = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
+            pc.present(from: r, in: view, animated: true, completionHandler: nil)
+        } else {
+            pc.present(animated: true, completionHandler: nil)
         }
     }
 
