@@ -50,5 +50,6 @@ targets:
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
         NSCameraUsageDescription: "Hotel Desk uses the camera to take a photo of a guest's ID and to read the barcode on the back of a driver license."
+        NSMicrophoneUsageDescription: "Hotel Desk uses the microphone for Staff Chat video calls."
         NSPhotoLibraryUsageDescription: "Hotel Desk lets you choose a photo of a guest's ID from your photos."
         NSFaceIDUsageDescription: "Hotel Desk uses Face ID to unlock the app, so only you can open the front desk."
