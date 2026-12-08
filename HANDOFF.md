@@ -109,6 +109,8 @@ The entry names the agent and app, explains what changed, links the branch, comm
 
 ## Log (newest first)
 
+- **2026-12-08 — Claude (cloud) — Sign-in page name follows where you are going.** The home page's "Sign in" opens the shared Trivedi account sign-in (`/books/login?next=/`), which always said "Ledger Desk". `ledger/app/login.js` now shows `APPNAME` from `next`: "Trivedi account" for the home page and /account, "Hotel Desk", "PdfStudio", "Store POS", "DraftStudio", "Kids Math", and "Ledger Desk" only for /books. Cache `login.js?v=20261208`. Checked in a browser for 5 addresses. Nothing left.
+
 - **2026-12-08 — Claude (cloud) — Hotel Desk printing fixed (owner: "Print does nothing on the Departure list").** (1) Arrivals / Departures / In House lists get a PRINT button (`printList`, the list as shown, no buttons).
   (2) The browser's own Print (Ctrl+P / menu) printed an empty page (print shows only `#print`): a `beforeprint` handler now fills `#print` with what is on screen (`screenPrintHtml`) unless a Print button filled it in the last 5 s.
   (3) Inside the apps `window.print()` did nothing: `window.print` now calls `HotelAndroid.print()` / `HotelIOS.print()` (new in the apps: Android PrintManager + WebView print adapter, iOS UIPrintInteractionController), or tells the person to update an older app.

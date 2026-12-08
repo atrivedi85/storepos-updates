@@ -6,6 +6,10 @@
   const params = new URLSearchParams(location.search);
   // After signing in, go back to the page that sent the person here (only places on this website)
   const NEXT = (() => { const n = params.get('next') || ''; return /^\/(?!\/)[A-Za-z0-9_\-./?=&%]*$/.test(n) && !/^\/(books\/(login|invite))/.test(n) ? n : '/books/'; })();
+  // The name at the top of the sign-in card follows where the person is going (Dec 8, owner: the home page's Sign in showed "Ledger Desk").
+  // The same Trivedi account opens every app, so a sign-in for the home page, /account or another app says so instead of "Ledger Desk".
+  const APPNAME = (() => { const n = NEXT; return /^\/books(\/|$)/.test(n) ? 'Ledger Desk' : /^\/pdfstudio/.test(n) ? 'PdfStudio' : /^\/hotel/.test(n) ? 'Hotel Desk' : /^\/pos/.test(n) ? 'Store POS' : /^\/draft/.test(n) ? 'DraftStudio' : /^\/math/.test(n) ? 'Kids Math' : 'Trivedi account'; })();
+  try { document.querySelectorAll('.brand-name').forEach(e => { if (e.textContent === 'Ledger Desk') e.textContent = APPNAME; }); if (APPNAME === 'Trivedi account' && $('sub') && /Trivedi account/.test($('sub').textContent)) $('sub').textContent = 'One sign-in for Ledger Desk, Hotel Desk, PdfStudio and your stores'; } catch (e) { /* keep the default */ }
   const code = location.pathname === '/books/invite' ? params.get('code') || '' : '';
   const post = (url, body) => fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-LD': '1' }, body: JSON.stringify(body) })
     .then(async r => { let d = {}; try { d = await r.json(); } catch (e) {} if (!r.ok) throw new Error(d.error || 'Could not reach the server'); return d; });
@@ -149,7 +153,7 @@
   // ----- show the recovery code once -----
   function showRecovery(rec, username, note, after) {
     $('f').onsubmit = e => e.preventDefault();
-    $('f').innerHTML = `<div class="brand"><div class="mark" aria-hidden="true"><span></span><span></span><span></span></div><div><div class="brand-name">Ledger Desk</div><div class="brand-co" style="color:var(--muted)">${esc(username)}</div></div></div>
+    $('f').innerHTML = `<div class="brand"><div class="mark" aria-hidden="true"><span></span><span></span><span></span></div><div><div class="brand-name">${esc(APPNAME)}</div><div class="brand-co" style="color:var(--muted)">${esc(username)}</div></div></div>
       <h1 style="font-size:19px">Save your recovery code</h1>
       <p class="muted small" style="margin:6px 0 0">${note || 'Your books are locked with your password.'} If you forget your password, "Forgot your password?" emails you a reset link. Keep this code as a backup: it also unlocks your books if email ever can't. It won't be shown again.</p>
       <div class="code" id="rc">${esc(rec)}</div>
@@ -173,7 +177,7 @@
   // ----- after a password reset: unlock with the recovery code -----
   function showRecover(username, tempAuth, vault) {
     mode = 'recover';
-    $('f').innerHTML = `<div class="brand"><div class="mark" aria-hidden="true"><span></span><span></span><span></span></div><div><div class="brand-name">Ledger Desk</div><div class="brand-co" style="color:var(--muted)">${esc(username)}</div></div></div>
+    $('f').innerHTML = `<div class="brand"><div class="mark" aria-hidden="true"><span></span><span></span><span></span></div><div><div class="brand-name">${esc(APPNAME)}</div><div class="brand-co" style="color:var(--muted)">${esc(username)}</div></div></div>
       <h1 style="font-size:19px">Unlock your books</h1>
       <p class="muted small" style="margin:6px 0 0">Your password was reset. Type the recovery code you saved when you made your account, then choose a new password.</p>
       <label class="field">Recovery code<input type="text" id="rCode" autocomplete="off" spellcheck="false" placeholder="XXXXX-XXXXX-XXXXX-XXXXX-XXXXX" style="font-family:var(--f-num)"></label>
@@ -213,7 +217,7 @@
     const typed = $('user').value;
     const fromPdfStudio = NEXT === '/pdfstudio/app/';
     const signInUrl = fromPdfStudio ? NEXT : '/books/login?next=' + encodeURIComponent(NEXT);
-    $('f').innerHTML = `<div class="brand"><div class="mark" aria-hidden="true"><span></span><span></span><span></span></div><div><div class="brand-name">Ledger Desk</div><div class="brand-co" style="color:var(--muted)">Forgot your password</div></div></div>
+    $('f').innerHTML = `<div class="brand"><div class="mark" aria-hidden="true"><span></span><span></span><span></span></div><div><div class="brand-name">${esc(APPNAME)}</div><div class="brand-co" style="color:var(--muted)">Forgot your password</div></div></div>
       <h1 style="font-size:19px">Reset with your recovery code</h1>
       <p class="muted small" style="margin:6px 0 0">Type the recovery code you saved when you made your account, then choose a new password. Your books stay exactly as they are.</p>
       <label class="field">Email or user name<input type="text" id="fUser" autocomplete="username" autocapitalize="off" spellcheck="false" value="${esc(typed)}"></label>
@@ -254,7 +258,7 @@
   function show2fa(r, username, pw, auth) {
     mode = '2fa';
     let method = r.need2fa, ticket = r.ticket;
-    const head = `<div class="brand"><div class="mark" aria-hidden="true"><span></span><span></span><span></span></div><div><div class="brand-name">Ledger Desk</div><div class="brand-co" style="color:var(--muted)">${esc(username)}</div></div></div><h1 style="font-size:19px">Two-step sign-in</h1>`;
+    const head = `<div class="brand"><div class="mark" aria-hidden="true"><span></span><span></span><span></span></div><div><div class="brand-name">${esc(APPNAME)}</div><div class="brand-co" style="color:var(--muted)">${esc(username)}</div></div></div><h1 style="font-size:19px">Two-step sign-in</h1>`;
     const codeForm = (msg) => {
       $('f').innerHTML = head + `<p class="muted small" style="margin:6px 0 0">${msg}</p>
         <label class="field">6-digit code<input type="text" id="tCode" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123456" style="font-family:var(--f-num);font-size:20px;letter-spacing:4px"></label>
