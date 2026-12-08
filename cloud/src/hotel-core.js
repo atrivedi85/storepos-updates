@@ -1031,6 +1031,18 @@ export class HotelCore {
         if (id) this.sql.exec('UPDATE lostfound SET data=? WHERE id=?', JSON.stringify(x), id); else this.sql.exec('INSERT INTO lostfound(data) VALUES(?)', JSON.stringify(x)); this.log(me.username, 'lost and found: ' + item); return ok({ list: this.lfList() }); }
       case 'lfDelete': { mgr(); this.sql.exec('DELETE FROM lostfound WHERE id=?', Number(a.id) || 0); return ok({ list: this.lfList() }); }
       case 'folioPrint': { const r = this.getRes(a.id); this.log(me.username, 'print folio ' + r.conf); return ok(); }
+      // Reminders on a reservation (owner, Dec 8 2026): "on Dec 9, change the rate to weekly". Shown on the reservation, the folio and the home page from that
+      // business date until someone marks it done. Anyone at the desk adds one or marks it done; the writer, the owner or a manager can delete it.
+      case 'remindAdd': { const r = this.getRes(a.id), on = String(a.on || ''), text = clip(a.text, 200).trim();
+        if (!/^\d{4}-\d\d-\d\d$/.test(on) || isNaN(Date.parse(on + 'T00:00:00Z'))) throw err(400, 'Pick the day for the reminder.'); if (!text) throw err(400, 'Type what the reminder should say.');
+        if (on < c.bdate) throw err(400, 'Pick today or a later day.'); r.reminders = (r.reminders || []).filter(x => !x.done || x.on >= addDays(c.bdate, -30)); if (r.reminders.length >= 20) throw err(400, 'This reservation has 20 reminders already.');
+        const x = { id: Math.max(0, ...r.reminders.map(y => y.id || 0)) + 1, on, text, by: me.username, at: now() }; r.reminders.push(x);
+        r.history.push({ at: now(), by: me.username, what: 'Reminder for ' + on + ': ' + text }); this.putRes(r); this.log(me.username, 'reminder added on ' + (r.room || r.conf) + ' ' + r.last + ' for ' + on + ': ' + text);
+        return ok({ reminders: r.reminders }); }
+      case 'remindDone': case 'remindDel': { const r = this.getRes(a.id), x = (r.reminders || []).find(y => y.id === Number(a.rid)); if (!x) throw err(404, 'That reminder is gone. Reload.');
+        if (b.op === 'remindDel') { if (!boss && x.by !== me.username) throw err(403, 'Only the person who wrote it, the owner or a manager can delete a reminder.'); r.reminders = r.reminders.filter(y => y !== x); r.history.push({ at: now(), by: me.username, what: 'Reminder deleted: ' + x.text }); }
+        else { x.done = { by: me.username, at: now() }; r.history.push({ at: now(), by: me.username, what: 'Reminder done: ' + x.text }); }
+        this.putRes(r); return ok({ reminders: r.reminders }); }
       case 'resSave': { delete a._walk; const r = this.resSave(a, me, c); return ok({ id: r.id, conf: r.conf }); }
       case 'walkIn': { a.id = 0; a.arrive = c.bdate; a.source = a.source || 'Walk-In'; if (!a.room) throw err(400, 'Pick a room for the walk-in.'); this.dnrCheck(a, a); const cond = (this.roomState()[a.room] || {}).cond || 'R'; if (cond === 'D' && !a.dirtyOk) throw err(412, 'Room ' + a.room + ' is dirty. Check in anyway?'); a._walk = true; const conf0 = c.nextConf, r = this.resSave(a, me, c);
         try { this.checkIn(r, me, c, { dirtyOk: true, dnrDone: true, ok: a.ok, pin: a.pin, mpin: a.mpin, why: a.why }); } catch (e) { this.sql.exec('DELETE FROM res WHERE id=?', r.id); c.nextConf = conf0; this.setKv('config', c); throw e; }   // a question at check-in: nothing is left half done

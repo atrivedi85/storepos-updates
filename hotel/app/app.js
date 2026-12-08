@@ -332,7 +332,7 @@ function paint(hk, nav) {
   $('#app').innerHTML = `<header class="${hk ? 'hkbar' : ''}"><div class="brand"><img src="icon.png" alt="">${esc(S.config.name)}</div><nav class="menus">${menus}</nav>
     <div class="hright">${S.me.master ? '<button class="btn sm amber" data-act="mClose">◀ All hotels</button>' : (S.me.hotels || []).length > 1 ? menu('⇄ Switch hotel', S.me.hotels.map(h => h.current ? `<a href="#" class="on" aria-current="true">✓ ${esc(h.name)}</a>` : A('switchHotel', esc(h.name), 'data-h="' + esc(h.id) + '"')), 'hotelsw') : ''}${typeof phBackBtn === 'function' ? phBackBtn() : ''}${typeof nfBell === 'function' ? nfBell() : ''}${hk ? '' : '<span class="rj"><input id="roomJump" placeholder="Room #" autocomplete="off" aria-label="Room number"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg></span><input class="find" id="find" placeholder="Find guest or conf. #">'}
     ${menu(IC_PERSON + ' ' + esc(S.me.name), [A('myPw', 'My password'), ...(typeof phMenuItems === 'function' ? phMenuItems() : []), A('logout', 'Logout')], 'user')}<span class="bdate">${esc(dshort(B()))}</span>${hk ? '<button type="button" class="btn sm hklogout" data-act="logout">Logout</button>' : ''}</div></header>
-    <main class="${view.name === 'home' || !VIEWS()[view.name] ? '' : 'ios'}">${rcBanner()}<div class="hline">${IC_BUILD}<span>${esc(S.config.name)}</span></div>${(VIEWS()[view.name] || vHome)()}</main>`;
+    <main class="${view.name === 'home' || !VIEWS()[view.name] ? '' : 'ios'}">${rcBanner()}${remBar()}<div class="hline">${IC_BUILD}<span>${esc(S.config.name)}</span></div>${(VIEWS()[view.name] || vHome)()}</main>`;
 }
 
 /* ---------- Home ---------- */
@@ -582,7 +582,7 @@ function resForm(r, mode) {
   const who = ((r.first || '') + ' ' + (r.last || '')).trim();
   const stayEdit = !locked && (ED && ED.stayEdit != null ? !!ED.stayEdit : isNew), payEdit = !locked && !!(ED && ED.payEdit), rateEdit = !locked && !!(ED && ED.rateEdit), more = !!(ED && ED.more);
   // Actions: plain links in a fixed order; the less used ones sit behind "More" (it stays open while this window is open)
-  const main = `<a href="#" data-act="closeModal">${isNew ? 'Cancel' : 'Back'}</a>` + (isNew ? '' : `${A('folio', 'Guest Folio')}${typeof gmLink === 'function' ? gmLink(r) : ''}${['reserved', 'inhouse', 'out'].includes(r.status) ? A('postPay', 'Post Payment') : ''}${r.status === 'reserved' ? A('checkIn', 'Check In') + (r.arrive <= B() ? A('noShow', 'No Show') : '') : ''}${r.status === 'inhouse' ? A('checkOut', 'Check Out') : ''}${r.status === 'out' ? A('undoCheckOut', 'Undo Check Out') : ''}${['cancelled', 'noshow'].includes(r.status) ? A('reinstate', 'Reinstate') : ''}${A('recurring', 'Recurring Charges').replace('<a ', '<a data-src="ed" ')}${locked ? '' : A('changeStay', 'Change Stay')}${A('cleanSched', 'Cleaning Schedule')}${A('dupRes', 'Duplicate')}${A('viewChanges', 'View Changes')}${A('printReg', 'Print Registration Card')}${A('printConf', 'Print Confirmation Letter')}${r.status === 'reserved' ? A('cancelRes', 'Cancel Reservation') : ''}`);
+  const main = `<a href="#" data-act="closeModal">${isNew ? 'Cancel' : 'Back'}</a>` + (isNew ? '' : `${A('folio', 'Guest Folio')}${typeof gmLink === 'function' ? gmLink(r) : ''}${['reserved', 'inhouse', 'out'].includes(r.status) ? A('postPay', 'Post Payment') : ''}${r.status === 'reserved' ? A('checkIn', 'Check In') + (r.arrive <= B() ? A('noShow', 'No Show') : '') : ''}${r.status === 'inhouse' ? A('checkOut', 'Check Out') : ''}${r.status === 'out' ? A('undoCheckOut', 'Undo Check Out') : ''}${['cancelled', 'noshow'].includes(r.status) ? A('reinstate', 'Reinstate') : ''}${A('recurring', 'Recurring Charges').replace('<a ', '<a data-src="ed" ')}${locked ? '' : A('changeStay', 'Change Stay')}${['reserved', 'inhouse'].includes(r.status) ? A('remAdd', 'Add Reminder') : ''}${A('cleanSched', 'Cleaning Schedule')}${A('dupRes', 'Duplicate')}${A('viewChanges', 'View Changes')}${A('printReg', 'Print Registration Card')}${A('printConf', 'Print Confirmation Letter')}${r.status === 'reserved' ? A('cancelRes', 'Cancel Reservation') : ''}`);
   const rest = (isNew ? '' : `${r.status === 'inhouse' ? A('undoCheckIn', 'Undo Check In') : ''}${A('emailConf', 'E-mail Confirmation')}${xResActs(r)}${kResActs(r)}${aiResActs(r)}`) + (rwOn() && !isNew && (!locked || r.memberId) ? A('rwMember', 'Rewards Member') + (r.memberId && !locked ? A('rwRemove', 'Remove from Rewards') : '') : '') + dnrAct;
   const acts = main + (rest ? `<a href="#" data-act="moreActs" id="moreLink" ${more ? 'hidden' : ''}>More</a><div class="alinks-more" id="moreActs" ${more ? '' : 'hidden'}>${rest}</div>` : '');
   const side = `<aside class="pside"><h3>Overview</h3><dl><dt>Status:</dt><dd class="big">${isNew ? 'New' : stName + (r.status === 'inhouse' && r.depart <= B() ? ' (due out)' : '')}${r.pc && r.status === 'reserved' ? ' <span class="badge g" title="The guest sent their details online">Pre-checked in</span>' : ''}${aiBadge(r)}</dd><dt>Guest Name:</dt><dd>${esc(who)}</dd>${r.groupId ? `<dt>Group Master:</dt><dd>${esc((S.groups.find(g => g.id === +r.groupId) || {}).name || '')}</dd>` : ''}<dt>Account Number:</dt><dd>${esc(r.conf || '')}</dd>${r.oldConf ? `<dt>Old Confirmation #:</dt><dd>${esc(r.oldConf)}</dd>` : ''}<dt>Balance:</dt><dd>${bal < 0 ? '(' + money(-bal) + ')' : money(bal)}</dd></dl><h3>Actions</h3><div class="alinks">${acts}</div></aside>`;
@@ -640,7 +640,7 @@ function resForm(r, mode) {
       <label class="pe" for="r_cardType">Card type:</label><div class="sc pe">${selF('cardType', ['', 'Visa', 'MC', 'Amex', 'Discover'])}</div><label class="pe" for="r_cardLast4">Card last 4:</label><div class="sc pe"><input id="r_cardLast4" value="${esc(r.cardLast4 || '')}" maxlength="4" inputmode="numeric" ${ro}></div></div>
     ${r.id && !isNew ? `<p class="hint small" style="color:#b3261e">"Payment" here only says how the guest will pay. It does not record money. To take money, use <a href="#" data-act="postPay">Post Payment</a>.</p>` : ''}<p class="hint small">Card numbers are never saved here, only the card type and last 4 digits. Run the card on your card terminal.</p></div>`;
   const notesP = `<div id="r_notesBox"><p class="hint">Loading…</p></div>`;
-  return `<div class="mback pgback"><div class="mbox page"><div class="pg"><div class="pgmain">${dnrBanner(r)}${histBanner()}<div class="mtitle">${isNew ? (mode === 'walkin' ? 'Walk-In' : 'Create Reservation') : 'Reservation Information: ' + esc(who)}</div>
+  return `<div class="mback pgback"><div class="mbox page"><div class="pg"><div class="pgmain">${dnrBanner(r)}${histBanner()}${remHtml(r)}<div class="mtitle">${isNew ? (mode === 'walkin' ? 'Walk-In' : 'Create Reservation') : 'Reservation Information: ' + esc(who)}</div>
   <div class="rtabs" role="tablist">${[['stay', 'Stay Info'], ['guest', 'Guest Info'], ['pay', 'Payment Info'], ['notes', 'Notes']].map(([k, l]) => `<button type="button" role="tab" class="${tab === k ? 'on' : ''}" data-act="resTab" data-tab="${k}">${l}</button>`).join('')}</div>
   ${TP('stay', stayP)}${TP('guest', guestP)}${TP('pay', payP)}${TP('notes', notesP)}
   <div class="err" id="r_err"></div>${locked ? '' : `<div class="savebar"><button class="btn blue" data-act="saveRes">${mode === 'walkin' ? 'CHECK IN NOW' : isNew ? 'BOOK RESERVATION' : 'SAVE CHANGES'}</button><button class="btn" data-act="closeModal">CANCEL</button></div>`}</div>${side}</div></div></div>`;
@@ -659,6 +659,33 @@ function readForm() {
   if (el('pets')) r.pets = Math.max(0, Math.min(5, +el('pets').value || 0)); if (el('guestType')) r.guestType = el('guestType').value; if (el('exemptCert')) r.exemptCert = el('exemptCert').value.trim();
 }
 let drawing = false;   // replacing the window can fire a field's "change" again; ignore that second call
+/* ---------- Reminders on a reservation (owner, Dec 8 2026): "on Dec 9, change the rate to weekly" ---------- */
+const REMV = { on: '', text: '' };
+document.addEventListener('input', e => { const t = e.target; if (t && t.id === 'rem_on') REMV.on = t.value; else if (t && t.id === 'rem_txt') REMV.text = t.value; });
+const remDue = r => (r.reminders || []).filter(x => !x.done && x.on <= B());
+function remBar() {   // every page: the reminders due today or earlier, until someone marks them done
+  if (S.me.role === 'hk') return ''; const due = []; for (const r of S.res) if (['reserved', 'inhouse'].includes(r.status)) for (const x of remDue(r)) due.push([r, x]);
+  return due.length ? `<div class="rembar">⏰ <b>${due.length === 1 ? 'Reminder' : due.length + ' reminders'}:</b> ${due.slice(0, 3).map(([r, x]) => `<a href="#" data-act="openRes" data-id="${r.id}">${esc(r.room ? 'Room ' + r.room : r.conf)} · ${esc(r.last)}: ${esc(x.text)}</a>`).join(' · ')}${due.length > 3 ? ' · and ' + (due.length - 3) + ' more' : ''}</div>` : '';
+}
+function remHtml(r) {   // on the reservation and the folio
+  const L = (r.reminders || []).filter(x => !x.done).sort((a, b) => a.on < b.on ? -1 : 1); if (!L.length || !r.id) return '';
+  return L.map(x => x.on <= B() ? `<div class="remdue">⏰ <b>Reminder for ${esc(dshort(x.on))}:</b> ${esc(x.text)} <span class="hint">(${esc(x.by)})</span> <button class="btn sm blue" data-act="remDone" data-rid="${x.id}" data-res="${r.id}">Done</button></div>`
+    : `<div class="remlater">⏰ Reminder on <b>${esc(dshort(x.on))}</b>: ${esc(x.text)} <span class="hint">(${esc(x.by)})</span> <a href="#" data-act="remDel" data-rid="${x.id}" data-res="${r.id}" title="Delete this reminder">✕</a></div>`).join('');
+}
+async function remAdd(rid) {
+  const r = (ED && ED.r && ED.r.id === rid ? ED.r : null) || (FO && FO.res && FO.res.id === rid ? FO.res : null) || S.res.find(x => x.id === rid); if (!r) return;
+  const sug = ['Change the rate to the weekly rate', 'Collect the next payment', 'Check out today or extend'];
+  REMV.on = addDays(B(), 1); REMV.text = sug[0];   // the box is gone when askBox answers: keep what is typed as it is typed
+  const yes = await askBox('Add a reminder', `<p class="hint">It shows on this reservation, the folio and the top of every page from that day until someone presses Done.</p>
+    <label>Day: <input type="date" id="rem_on" value="${addDays(B(), 1)}" min="${B()}"></label><br><label>Reminder: <input id="rem_txt" maxlength="200" style="width:100%" value="${esc(sug[0])}"></label>
+    <p class="hint">${sug.map(t => `<a href="#" data-act="remSug" data-t="${esc(t)}">${esc(t)}</a>`).join(' · ')}</p>`, 'Add reminder');
+  if (!yes) return; const on = REMV.on, text = String(REMV.text || '').trim();
+  await run(async () => { const j = await api('/op', { op: 'remindAdd', a: { id: rid, on, text } }); remSet(rid, j.reminders); toast('Reminder added for ' + dshort(on) + '.'); });
+}
+function remSet(rid, list) {   // keep what is typed on an open reservation: only its reminders change
+  const s0 = S.res.find(x => x.id === rid); if (s0) s0.reminders = list; if (ED && ED.r && ED.r.id === rid) { ED.r.reminders = list; drawRes(); } if (FO && FO.res && FO.res.id === rid) { FO.res.reminders = list; drawFolio(); }
+  const top = $('.rembar'), nb = remBar(); if (top) top.outerHTML = nb || ''; else if (nb && $('main .hline')) $('main .hline').insertAdjacentHTML('beforebegin', nb);
+}
 function drawRes() {
   if (drawing) return; drawing = true;
   try { $('#modal').innerHTML = ED.mode === 'edit' ? resForm(ED.r, ED.mode) : wizForm(); } finally { drawing = false; }
@@ -954,9 +981,9 @@ function drawFolio() {
   const r = FO.res, b = FO.balance, L = (act, label, x) => `<a href="#" data-act="${act}" ${x || ''}>${label}</a>`, G = h => `<div class="ag">${h}</div>`;
   const nShown = cleanFolioLines(FO.lines).length, view = `Viewing lines 1 through ${nShown} of ${nShown}`;
   $('#modal').innerHTML = `<div class="mback pgback"><div class="mbox page"><div class="pg"><div class="pgmain"><div class="mtitle folt" id="folTitle">Guest Folio${S.shift ? ' - Shift: ' + esc(S.shift.id) : ''}</div>
-    <div id="postBox"></div>${folioWarnHtml(FO)}<div class="folview">${view}</div><div class="wrap folwrap">${folioTable(FO)}</div><div class="folview">${view}</div></div>
+    ${remHtml(r)}<div id="postBox"></div>${folioWarnHtml(FO)}<div class="folview">${view}</div><div class="wrap folwrap">${folioTable(FO)}</div><div class="folview">${view}</div></div>
     <aside class="pside"><h3>Overview</h3><dl><dt>Guest Status:</dt><dd class="big">${{ reserved: 'Reserved', inhouse: 'In House', out: 'Checked Out', cancelled: 'Cancelled', noshow: 'No Show' }[r.status]}</dd><dt>First Name:</dt><dd>${esc(r.first || '')}</dd><dt>Last Name:</dt><dd>${esc(r.last || '')}</dd><dt>Account #:</dt><dd>${esc(r.conf)}</dd><dt>Room #:</dt><dd>${esc(r.room || '')}</dd><dt>Balance:</dt><dd>${b < 0 ? '(' + money(-b) + ')' : money(b)}</dd></dl>
-    <h3>Actions</h3><div class="alinks groups">${G(L('folioBack', 'Back'))}${G(L('postOpen', 'Post Charge', 'data-kind="charge"') + L('postOpen', 'Post Payment', 'data-kind="payment"') + L('postOpen', 'Post Adjustment', 'data-kind="adjust"'))}${G(L('printFolio', 'Print'))}${r.status === 'inhouse' ? G(L('folioCheckOut', 'Check Out')) : ''}${G(L('recurring', 'Recurring Charges', 'data-src="fo"'))}${G(L('emailFolio', 'Email Folio'))}${G('<a href="#" data-ka="open">Card Terminal</a>')}</div></aside></div></div></div>`;
+    <h3>Actions</h3><div class="alinks groups">${G(L('folioBack', 'Back'))}${G(L('postOpen', 'Post Charge', 'data-kind="charge"') + L('postOpen', 'Post Payment', 'data-kind="payment"') + L('postOpen', 'Post Adjustment', 'data-kind="adjust"'))}${G(L('printFolio', 'Print'))}${r.status === 'inhouse' ? G(L('folioCheckOut', 'Check Out')) : ''}${G(L('recurring', 'Recurring Charges', 'data-src="fo"') + (['reserved', 'inhouse'].includes(r.status) ? L('remAdd', 'Add Reminder') : ''))}${G(L('emailFolio', 'Email Folio'))}${G('<a href="#" data-ka="open">Card Terminal</a>')}</div></aside></div></div></div>`;
 }
 // Under Post a charge: says which taxes this charge gets (or that it gets none), and with "already includes tax" ticked shows the split.
 function chargeTaxHint() {
@@ -2120,6 +2147,9 @@ document.addEventListener('click', async e => {
   if (a === 'cleanSched') return resCleanSched();
   if (a === 'dupRes') return resDuplicate();
   if (a === 'rateStd') { readForm(); ED.r.rateManual = false; return drawRes(); }
+  if (a === 'remAdd') { const id = (ED && ED.r && ED.r.id) && $('#modal .pg') && !$('#folTitle') ? ED.r.id : FO && FO.res ? FO.res.id : 0; return remAdd(id); }
+  if (a === 'remSug') { const i = $('#rem_txt'); if (i) i.value = el.dataset.t; REMV.text = el.dataset.t; return; }
+  if (a === 'remDone' || a === 'remDel') { if (a === 'remDel' && !confirm('Delete this reminder?')) return; const rid = +el.dataset.res; return run(async () => { const j = await api('/op', { op: a === 'remDone' ? 'remindDone' : 'remindDel', a: { id: rid, rid: +el.dataset.rid } }); remSet(rid, j.reminders); toast(a === 'remDone' ? 'Reminder done.' : 'Reminder deleted.'); }); }
   if (a === 'rateReprice') { readForm(); ED.r.reprice = true; return drawRes(); }   // a manager: the standard price (weekly when it applies) for the whole stay
   if (a === 'scanId') return typeof phScanFill === 'function' && phScanFill() ? undefined : scanBox();
   if (a === 'scanCancel') return scanClose();

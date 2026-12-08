@@ -88,4 +88,14 @@ await t('the owner can undo a night audit that closed a day too early (One life,
   } finally { core.clock = clock0; core.auditClockCheck = false; }
 });
 
+await t('reminders on a reservation: add for a day, shown with the reservation, done or deleted; checks (owner, Dec 8)', async () => {
+  const D = (await call('GET', '/state')).json.config.bdate, N = site.addDays(D, 1);
+  for (const bad of [{ on: '', text: 'x' }, { on: N, text: '  ' }, { on: site.addDays(D, -1), text: 'x' }, { on: '2026-13-40', text: 'x' }]) assert.equal((await call('POST', '/op', { op: 'remindAdd', a: { id, ...bad } })).status, 400, JSON.stringify(bad));
+  const j = await okOp('remindAdd', { id, on: N, text: 'Change the rate to the weekly rate' }); assert.equal(j.reminders.length, 1); const rid = j.reminders[0].id;
+  const st = (await call('GET', '/state')).json, r = st.res.find(x => x.id === id); assert.equal(r.reminders[0].on, N); assert.equal(r.reminders[0].text, 'Change the rate to the weekly rate'); assert.match(core.getRes(id).history.at(-1).what, /^Reminder for /);
+  const d = await okOp('remindDone', { id, rid }); assert.ok(d.reminders[0].done && d.reminders[0].done.by);
+  const k = (await okOp('remindAdd', { id, on: D, text: 'Collect the next payment' })).reminders.at(-1).id; await okOp('remindDel', { id, rid: k }); assert.equal(core.getRes(id).reminders.filter(x => !x.done).length, 0);
+  assert.equal((await call('POST', '/op', { op: 'remindDone', a: { id, rid: 999 } })).status, 404);
+});
+
 console.log('\ncharge: ' + n + ' passed'); export const count = n;
