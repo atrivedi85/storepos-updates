@@ -109,6 +109,11 @@ The entry names the agent and app, explains what changed, links the branch, comm
 
 ## Log (newest first)
 
+- **2026-12-08 — Claude (cloud) — iPhone/iPad apps: TestFlight build now signed by Apple with one API key.** The owner's Apple Developer account was approved today.
+  `.github/workflows/ios.yml` job `testflight`: archive unsigned, then `xcodebuild -exportArchive -allowProvisioningUpdates` with the App Store Connect API key (cloud signing), upload with altool.
+  Needs only 4 secrets: `APPLE_TEAM_ID`, `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` (the .p8 text; key role Admin). The old .p12/profile secrets are not used any more. Steps in `ios-hotel/README.md`.
+  NOT finished: the app records in App Store Connect (Hotel Desk, PdfStudio), the API key and the secrets (owner), the first TestFlight run (never run yet; cloud signing of an unsigned archive is untested), the App Store listing and review.
+
 ### 2026-12-07 — Claude (cloud) — Kids Math: Tank Squad game (1 or 2 players)
 - New game in the Kids Math Games room: 🛡️ Tank Squad (`cloud/site/math/games.js` `tanks()`, hooked in `cloud/site/math/index.html`, games.js?v=7). Our own tank-maze game in the spirit of the classic (the requested GitHub project, JustoSenka/BattleCity, is a Unity 5 project and can't run on the web page, so none of its code is used).
 - Pick 1 or 2 players on the same screen. P1 = W A S D + F (or space), P2 = arrows + Enter; on a tablet each player gets a pad. Protect the castle; 3 maps that rotate by level; red armored robots need 2 hits; bonus math question every 5 robots (right = +300 and an extra tank for each player). Players' own shots can't hurt the castle. Coins = score/200 (max 25), uses game minutes.

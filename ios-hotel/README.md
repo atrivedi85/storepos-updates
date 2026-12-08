@@ -5,7 +5,7 @@ Bundle id `com.trivedipos.hoteldesk`, name "Hotel Desk", iOS 16 or newer, iPhone
 
 - Code: `Sources/` (this app) and `../ios-shared/` (parts shared with PdfStudio: the web view, offline page, app lock, Keychain, downloads).
 - There is no hand-made Xcode project. `project.yml` is turned into `HotelDesk.xcodeproj` by XcodeGen (`brew install xcodegen`, then `xcodegen generate` in this folder). The generated project is not committed.
-- Built by `.github/workflows/ios.yml` (simulator build on every push touching `ios-hotel/**`, `ios-shared/**`; no signing). A signed TestFlight upload runs only if the Apple secrets exist (below).
+- Built by `.github/workflows/ios.yml` (simulator build on every push touching `ios-hotel/**`, `ios-shared/**`; no signing). A signed TestFlight upload runs only if the Apple secrets exist (below: 4 secrets, signed by Apple with the API key).
 - Version: `version.txt` (the TestFlight job uses it; the build number is the GitHub run number).
 - App icon: `python3 ../ios-shared/gen_icon.py ../hotel/app/icon.png Sources/Assets.xcassets/AppIcon.appiconset` (needs Pillow). Only if the icon changes.
 - Only `trivedipos.com` (and subdomains) opens inside. Other links open in Safari (or the phone/mail app for `tel:` / `mailto:`).
@@ -34,23 +34,24 @@ Not used on iOS: `window.hotelAndroidBack()` (iPhones have no Back button; swipi
 1. `brew install xcodegen`, then in `ios-hotel/`: `xcodegen generate`, then open `HotelDesk.xcodeproj` in Xcode and press Run (an iPhone simulator or your own iPhone).
 2. The simulator has no camera, so the ID scanner and Face ID can only be tried on a real iPhone.
 
-## Getting it onto iPhones (TestFlight) — steps for the owner
+## Getting it onto iPhones (TestFlight) — steps for the owner (simplified Dec 8, 2026)
 
-You need an Apple Developer account (99 USD / year, developer.apple.com). Do this once:
+The Apple Developer account was approved on Dec 8, 2026. Signing is now done by Apple itself ("cloud signing") with ONE App Store Connect API key:
+no certificate, no profiles, no Mac needed.
 
-1. In App Store Connect (appstoreconnect.apple.com) > Apps > "+" > New App: name "Hotel Desk", bundle id `com.trivedipos.hoteldesk` (register the bundle id first under Certificates, Identifiers & Profiles > Identifiers), SKU anything.
-   Do the same for PdfStudio (`com.trivedipos.pdfstudio`).
-2. On a Mac: Certificates, Identifiers & Profiles > Certificates > "+" > **Apple Distribution**. Follow the steps (Keychain Access makes the request file). Download the `.cer`, double-click it, then in Keychain Access
-   right-click the certificate > Export > `.p12` with a password.
-3. Profiles > "+" > **App Store Connect** (distribution) > pick the app id > pick the certificate. Name it e.g. "Hotel Desk AppStore". Download the `.mobileprovision`. Do the same for PdfStudio.
-4. App Store Connect > Users and Access > Integrations > App Store Connect API > "+" key (role App Manager). Download the `.p8` (only once!), note the Key ID and the Issuer ID.
-5. On the Mac, turn each file into one line of text: `base64 -i file | pbcopy` (for the `.p12`, the two `.mobileprovision` files and the `.p8`).
-6. GitHub > this repo > Settings > Secrets and variables > Actions > New repository secret, one each:
-   `APPLE_CERT_P12_B64` (the .p12), `APPLE_CERT_PASSWORD` (its password), `APPLE_PROFILE_HOTEL_B64`, `APPLE_PROFILE_PDF_B64`, `APPLE_TEAM_ID` (10 characters, shown top-right at developer.apple.com > Membership),
-   `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8_B64`.
-7. GitHub > Actions > "iPhone / iPad apps" > Run workflow (on `main`). When it is green, the builds appear in App Store Connect > TestFlight after a few minutes. Add yourself/staff as testers and install the TestFlight app on the iPhone.
-   Never put these files or values in the repo or in a chat.
-Without all eight secrets the TestFlight job is simply skipped.
+1. App Store Connect (appstoreconnect.apple.com) > Apps > "+" > New App: platform iOS, name "Hotel Desk", bundle id `com.trivedipos.hoteldesk`
+   (if it is not in the list, register it first at developer.apple.com > Certificates, Identifiers & Profiles > Identifiers > "+" > App IDs > App), SKU e.g. `hoteldesk`.
+   Same for PdfStudio (`com.trivedipos.pdfstudio`). Claude can do the clicking in the browser pane once the owner is signed in.
+2. App Store Connect > Users and Access > Integrations > App Store Connect API > Team Keys > "+": name "GitHub builds", access **Admin**
+   (Admin is needed so Apple may make the distribution certificate). Download the `.p8` (only possible once!). Note the Key ID and the Issuer ID (shown above the list).
+3. GitHub > this repo > Settings > Secrets and variables > Actions > New repository secret, one each (the owner pastes them; never in a chat or a file):
+   - `ASC_KEY_ID`: the Key ID
+   - `ASC_ISSUER_ID`: the Issuer ID
+   - `ASC_KEY_P8`: open the `.p8` file in Notepad and paste ALL of its text (the BEGIN and END lines too)
+   - `APPLE_TEAM_ID`: the 10-character Team ID (developer.apple.com > Account > Membership details)
+4. GitHub > Actions > "iPhone / iPad apps" > Run workflow (on `main`). When it is green, the builds show up in App Store Connect > TestFlight after 5-15 minutes.
+   Add yourself/staff as testers and install the TestFlight app on the iPhone/iPad.
+Without these secrets the TestFlight job is simply skipped. (The old 8-secret setup with a .p12 certificate and profiles is no longer used.)
 
 ## What is uncertain / not tested
 

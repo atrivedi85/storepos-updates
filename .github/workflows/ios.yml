@@ -1,6 +1,6 @@
 name: iPhone / iPad apps (Hotel Desk, PdfStudio)
 # NOT released: this only checks that both apps compile for the iOS Simulator.
-# The signed TestFlight upload (second job) runs only when the Apple secrets exist (see ios-hotel/README.md).
+# The signed TestFlight upload runs only when the Apple secrets exist (see ios-hotel/README.md): APPLE_TEAM_ID, ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8.
 on:
   push:
     paths: ['ios-hotel/**', 'ios-pdfstudio/**', 'ios-shared/**', '.github/workflows/ios.yml']
@@ -56,19 +56,18 @@ jobs:
     steps:
       - id: c
         env:
-          A: ${{ secrets.APPLE_CERT_P12_B64 }}
-          B: ${{ secrets.APPLE_CERT_PASSWORD }}
-          C: ${{ secrets.APPLE_PROFILE_HOTEL_B64 }}
-          D: ${{ secrets.APPLE_PROFILE_PDF_B64 }}
           E: ${{ secrets.APPLE_TEAM_ID }}
           F: ${{ secrets.ASC_KEY_ID }}
           G: ${{ secrets.ASC_ISSUER_ID }}
-          H: ${{ secrets.ASC_KEY_P8_B64 }}
+          H: ${{ secrets.ASC_KEY_P8 }}
+          H2: ${{ secrets.ASC_KEY_P8_B64 }}
         run: |
-          if [ -n "$A" ] && [ -n "$B" ] && [ -n "$C" ] && [ -n "$D" ] && [ -n "$E" ] && [ -n "$F" ] && [ -n "$G" ] && [ -n "$H" ]; then echo "ok=true" >> "$GITHUB_OUTPUT"; else echo "ok=false" >> "$GITHUB_OUTPUT"; fi
+          if [ -n "$E" ] && [ -n "$F" ] && [ -n "$G" ] && { [ -n "$H" ] || [ -n "$H2" ]; }; then echo "ok=true" >> "$GITHUB_OUTPUT"; else echo "ok=false" >> "$GITHUB_OUTPUT"; echo "Apple secrets missing: TestFlight upload skipped"; fi
 
   testflight:
-    # Skipped unless all eight Apple secrets exist, and only on main or when started by hand.
+    # Skipped unless the Apple secrets exist (APPLE_TEAM_ID, ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8), and only on main or when started by hand.
+    # Signing is done by Apple ("cloud signing") with the App Store Connect API key: no certificate or profile files are needed.
+    # The API key must have the Admin role (needed for Apple-managed distribution certificates).
     needs: [build, secrets-check]
     if: ${{ needs.secrets-check.outputs.ok == 'true' && (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') }}
     runs-on: macos-15
@@ -79,68 +78,62 @@ jobs:
           - app: ios-hotel
             scheme: HotelDesk
             bundle: com.trivedipos.hoteldesk
-            profile_secret: APPLE_PROFILE_HOTEL_B64
           - app: ios-pdfstudio
             scheme: PdfStudio
             bundle: com.trivedipos.pdfstudio
-            profile_secret: APPLE_PROFILE_PDF_B64
     env:
       TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ISSUER: ${{ secrets.ASC_ISSUER_ID }}
     steps:
       - uses: actions/checkout@v4
       - name: Install XcodeGen
         run: brew install xcodegen
-      - name: Certificate and provisioning profile
+      - name: API key file
         env:
-          CERT_B64: ${{ secrets.APPLE_CERT_P12_B64 }}
-          CERT_PASS: ${{ secrets.APPLE_CERT_PASSWORD }}
-          PROFILE_B64: ${{ secrets[matrix.profile_secret] }}
+          KEY_RAW: ${{ secrets.ASC_KEY_P8 }}
+          KEY_B64: ${{ secrets.ASC_KEY_P8_B64 }}
         run: |
-          KC="$RUNNER_TEMP/build.keychain-db"; KCPASS="$(uuidgen)"
-          security create-keychain -p "$KCPASS" "$KC"
-          security set-keychain-settings -lut 21600 "$KC"
-          security unlock-keychain -p "$KCPASS" "$KC"
-          echo "$CERT_B64" | base64 -d > "$RUNNER_TEMP/cert.p12"
-          security import "$RUNNER_TEMP/cert.p12" -P "$CERT_PASS" -A -t cert -f pkcs12 -k "$KC"
-          security set-key-partition-list -S apple-tool:,apple: -k "$KCPASS" "$KC"
-          security list-keychains -d user -s "$KC" login.keychain-db
-          echo "$PROFILE_B64" | base64 -d > "$RUNNER_TEMP/p.mobileprovision"
-          security cms -D -i "$RUNNER_TEMP/p.mobileprovision" > "$RUNNER_TEMP/p.plist"
-          PUUID=$(/usr/libexec/PlistBuddy -c 'Print UUID' "$RUNNER_TEMP/p.plist")
-          PNAME=$(/usr/libexec/PlistBuddy -c 'Print Name' "$RUNNER_TEMP/p.plist")
-          mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
-          cp "$RUNNER_TEMP/p.mobileprovision" "$HOME/Library/MobileDevice/Provisioning Profiles/$PUUID.mobileprovision"
-          echo "PROFILE_NAME=$PNAME" >> "$GITHUB_ENV"
-      - name: Archive
+          mkdir -p "$HOME/.appstoreconnect/private_keys"
+          K="$HOME/.appstoreconnect/private_keys/AuthKey_$KEY_ID.p8"
+          if [ -n "$KEY_RAW" ]; then
+            # the .p8 file's text pasted as it is (BEGIN/END lines included); base64 also accepted here
+            if printf '%s' "$KEY_RAW" | grep -q 'BEGIN PRIVATE KEY'; then printf '%s\n' "$KEY_RAW" > "$K"; else printf '%s' "$KEY_RAW" | base64 -d > "$K"; fi
+          else
+            printf '%s' "$KEY_B64" | base64 -d > "$K"
+          fi
+          grep -q 'BEGIN PRIVATE KEY' "$K" || { echo "ASC_KEY_P8 does not look like the .p8 file (no BEGIN PRIVATE KEY line)"; exit 1; }
+          echo "KEY_PATH=$K" >> "$GITHUB_ENV"
+      - name: Archive (not signed yet)
         working-directory: ${{ matrix.app }}
         run: |
+          set -o pipefail
           xcodegen generate
           VERSION=$(cat version.txt)
           xcodebuild archive -project ${{ matrix.scheme }}.xcodeproj -scheme ${{ matrix.scheme }} \
             -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/app.xcarchive" \
             MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
-            CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM="$TEAM_ID" CODE_SIGN_IDENTITY="Apple Distribution" \
-            PROVISIONING_PROFILE_SPECIFIER="$PROFILE_NAME"
-      - name: Export the .ipa
+            DEVELOPMENT_TEAM="$TEAM_ID" CODE_SIGNING_ALLOWED=NO 2>&1 | tail -40
+      - name: Sign with Apple (cloud signing) and export the .ipa
         run: |
+          set -o pipefail
           cat > "$RUNNER_TEMP/export.plist" <<EOF
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
           <plist version="1.0"><dict>
             <key>method</key><string>app-store-connect</string>
             <key>teamID</key><string>$TEAM_ID</string>
-            <key>signingStyle</key><string>manual</string>
-            <key>provisioningProfiles</key><dict><key>${{ matrix.bundle }}</key><string>$PROFILE_NAME</string></dict>
+            <key>signingStyle</key><string>automatic</string>
+            <key>destination</key><string>export</string>
           </dict></plist>
           EOF
-          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/app.xcarchive" -exportPath "$RUNNER_TEMP/out" -exportOptionsPlist "$RUNNER_TEMP/export.plist"
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/app.xcarchive" -exportPath "$RUNNER_TEMP/out" \
+            -exportOptionsPlist "$RUNNER_TEMP/export.plist" -allowProvisioningUpdates \
+            -authenticationKeyPath "$KEY_PATH" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER" 2>&1 | tail -60
+          ls -la "$RUNNER_TEMP/out"
       - name: Upload to TestFlight
-        env:
-          KEY_ID: ${{ secrets.ASC_KEY_ID }}
-          ISSUER: ${{ secrets.ASC_ISSUER_ID }}
-          KEY_B64: ${{ secrets.ASC_KEY_P8_B64 }}
         run: |
-          mkdir -p "$HOME/.appstoreconnect/private_keys"
-          echo "$KEY_B64" | base64 -d > "$HOME/.appstoreconnect/private_keys/AuthKey_$KEY_ID.p8"
           xcrun altool --upload-app --type ios -f "$RUNNER_TEMP"/out/*.ipa --apiKey "$KEY_ID" --apiIssuer "$ISSUER"
-          rm -f "$HOME/.appstoreconnect/private_keys/AuthKey_$KEY_ID.p8"
+      - name: Remove the key file
+        if: always()
+        run: rm -f "$HOME/.appstoreconnect/private_keys/"*.p8
