@@ -56,4 +56,17 @@ await t('pet fees and recurring charges get sales tax AND the room (innkeeper\'s
   }
 });
 
+await t('a night that is already closed cannot be closed again by hand (owner, Dec 8: manual audit after the 6:00 automatic one)', async () => {
+  const c = (await call('GET', '/state')).json.config, D = c.bdate, tz = core.hotelTz, clock0 = core.clock; core.auditClockCheck = true;
+  const at = (day, hhmm) => { for (let h = -14; h <= 14; h++) { const ms = Date.parse(day + 'T' + hhmm + ':00Z') + h * 36e5; const p = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(ms), g = k => p.find(x => x.type === k).value; if (g('year') + '-' + g('month') + '-' + g('day') === day && g('hour') + ':' + g('minute') === hhmm) return ms; } };
+  try {
+    for (const [day, hhmm] of [[D, '07:15'], [D, '11:59'], [site.addDays(D, -1), '23:00']]) {   // the morning after the night was closed, or the business date ahead of the hotel
+      core.clock = () => at(day, hhmm); const r = await call('POST', '/op', { op: 'nightAudit', a: { date: D } });
+      assert.equal(r.status, 409, day + ' ' + hhmm); assert.match(r.json.error, new RegExp('night audit for ' + site.addDays(D, -1) + ' is already done')); assert.equal((await call('GET', '/state')).json.config.bdate, D, 'nothing changed');
+    }
+    core.clock = () => at(D, '23:30'); await okOp('nightAudit', { date: D }); assert.equal((await call('GET', '/state')).json.config.bdate, site.addDays(D, 1), 'tonight\'s audit before midnight still works');
+    const D2 = site.addDays(D, 1); core.clock = () => at(site.addDays(D2, 1), '02:00'); await okOp('nightAudit', { date: D2 }); assert.equal((await call('GET', '/state')).json.config.bdate, site.addDays(D2, 1), 'and after midnight too');
+  } finally { core.clock = clock0; core.auditClockCheck = false; }
+});
+
 console.log('\ncharge: ' + n + ' passed'); export const count = n;

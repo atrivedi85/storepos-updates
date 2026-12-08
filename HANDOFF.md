@@ -109,6 +109,7 @@ The entry names the agent and app, explains what changed, links the branch, comm
 
 ## Log (newest first)
 
+- **2026-12-08 · Claude (cloud) · Night audit can't close the same night twice.** One life: staff ran the audit by hand after the 6:00 automatic audit had already closed the night. Manual `nightAudit` now refuses (409, plain message) when the business date is ahead of the hotel's own date, or equal to it before noon (`hotel-core.js`, uses `this.clock()`; `auditClockCheck=false` in test site.mjs, new test in charge.test.mjs). Automatic audit was already safe the other way round (runs only when the hotel's date is past the business date). NOT done yet: repairing One life's extra closed day (needs the owner signed in to look at it).
 - **2026-12-08 — Claude (cloud) — Sign-in page name follows where you are going.** The home page's "Sign in" opens the shared Trivedi account sign-in (`/books/login?next=/`), which always said "Ledger Desk". `ledger/app/login.js` now shows `APPNAME` from `next`: "Trivedi account" for the home page and /account, "Hotel Desk", "PdfStudio", "Store POS", "DraftStudio", "Kids Math", and "Ledger Desk" only for /books. Cache `login.js?v=20261208`. Checked in a browser for 5 addresses. Nothing left.
 
 - **2026-12-08 — Claude (cloud) — Hotel Desk printing fixed (owner: "Print does nothing on the Departure list").** (1) Arrivals / Departures / In House lists get a PRINT button (`printList`, the list as shown, no buttons).

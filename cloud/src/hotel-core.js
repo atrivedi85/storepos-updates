@@ -1152,6 +1152,10 @@ export class HotelCore {
       case 'pinReset': { mgr(); RU.pinReset(this, me, a.email); return ok({ pins: RU.pinList(this) }); }
       case 'nightAudit': {
         aud(); if (a.date !== c.bdate) throw err(409, 'The business date changed. Reload and try again.');
+        // Owner, Dec 8 2026 (One life): staff ran the audit by hand after the 6:00 automatic audit had already closed the night, so a day closed twice.
+        // The day that has not happened yet cannot be closed: business date ahead of the hotel's own date, or equal to it before noon (that night is still to come).
+        if (this.auditClockCheck !== false) { const t = RU.localParts(this.hotelTz, this.clock()); if (c.bdate > t.date || (c.bdate === t.date && t.time < '12:00')) {
+          throw err(409, 'The night audit for ' + addDays(c.bdate, -1) + ' is already done (Reports \u2192 Night audit history shows when). The business date is now ' + c.bdate + (c.bdate === t.date ? ', today' : '') + '. Run the next audit tonight, after the day is over.'); } }
         const bl = RW.auditBlockers(this, c); let ov = null;
         if (bl.length) { const g = RW.guard(this, c, me, a, 'audit', 'The night audit found problems:\n' + bl.map(b => '- ' + b.label + ': ' + b.items.slice(0, 8).join(', ') + (b.items.length > 8 ? ' and ' + (b.items.length - 8) + ' more' : '')).join('\n') + '\n\nA manager can run it anyway.', { mgr: true, reason: true, extra: { blockers: bl } }); ov = { by: g.by, why: g.why }; }
         const au = this.nightAudit(me, c, { override: ov }); this.setKv('auditHeld', null);
