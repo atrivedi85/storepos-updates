@@ -182,7 +182,7 @@ export function importOta(core, c, ch, n, me) {
     if (n.status === 'modify' && existing.length) {
       const r0 = existing[0]; if (r0.status !== 'reserved') return { ok: true, conf: r0.conf, note: 'not changed (' + r0.status + ')' };
       const old = JSON.stringify([r0.arrive, r0.depart, r0.type]);
-      const r = core.resSave({ id: r0.id, arrive: n.arrive, depart: n.depart, type: mapped.type, adults: n.adults, children: n.children || 0, rate: each, oversell: true, last: g.last || r0.last, first: g.first || r0.first, phone: g.phone || r0.phone, email: g.email || r0.email, room: '' }, me, c);
+      const r = core.resSave({ id: r0.id, arrive: n.arrive, depart: n.depart, type: mapped.type, adults: n.adults, children: n.children || 0, rate: each, oversell: true, last: g.last || r0.last, first: g.first || r0.first, phone: g.phone || r0.phone, email: g.email || r0.email, room: '' }, { ...me, internal: true }, c);
       const x = core.getRes(r.id); fill(x); x.history.push({ at: now(), by: me.username, what: name + ' changed the booking (was ' + old + ')' }); core.putRes(x); core.note('bookings', name, 'res:' + x.id, 'Changed: reservation ' + x.conf + ', ' + clip(x.last, 40) + (x.first ? ', ' + clip(x.first, 30) : '') + ', now ' + x.arrive + ' to ' + x.depart + '.'); return { ok: true, conf: x.conf };
     }
     if (existing.length) return { ok: true, conf: existing[0].conf, note: 'already on the books' };

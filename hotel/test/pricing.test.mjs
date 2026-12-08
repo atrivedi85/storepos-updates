@@ -71,9 +71,10 @@ await t('a "rates by date" line (a weekend or an event) does not raise a short-s
 });
 await t('reservation: the stay length decides the price, r.sp marks a short-stay price, r.wk stays "weekly stay" only; a new length re-prices; a typed, group and company rate are never changed; day use is not changed', async () => {
   const a = addDays(D, 60), r4 = await save({ last: 'Four', first: 'Pr', arrive: a, depart: addDays(a, 4), type: 'NK' }); assert.deepEqual(Object.values(r4.rates), fill(4674, 4)); assert.equal(r4.rate, 4674); assert.equal(r4.wk, false); assert.equal(r4.sp, true);
-  const r3 = await save({ id: r4.id, depart: addDays(a, 3) }); assert.deepEqual(Object.values(r3.rates), fill(5652, 3)); assert.ok(!r3.sp); const r5 = await save({ id: r4.id, depart: addDays(a, 5) }); assert.deepEqual(Object.values(r5.rates), fill(4674, 5));
-  const r7 = await save({ id: r4.id, depart: addDays(a, 7) }); assert.deepEqual(Object.values(r7.rates), fill(4000, 7)); assert.equal(r7.wk, true); assert.ok(!r7.sp, 'a weekly stay with no short-stay nights is not "sp"');
-  const r11 = await save({ id: r4.id, depart: addDays(a, 11) }); assert.deepEqual(Object.values(r11.rates), [...fill(4000, 7), ...fill(4674, 4)]); assert.equal(r11.wk, true); assert.equal(r11.sp, true);
+  const r3 = await save({ id: r4.id, depart: addDays(a, 3) }); assert.deepEqual(Object.values(r3.rates), fill(5652, 3)); assert.ok(!r3.sp); const r5 = await save({ id: r4.id, reprice: true, depart: addDays(a, 5) }); assert.deepEqual(Object.values(r5.rates), fill(4674, 5));
+  { const kept = await save({ id: r4.id, depart: addDays(a, 6) }); assert.deepEqual(Object.values(kept.rates), fill(4674, 6), 'made longer without a manager: the stay keeps its rate (owner, Dec 8)'); }
+  const r7 = await save({ id: r4.id, reprice: true, depart: addDays(a, 7) }); assert.deepEqual(Object.values(r7.rates), fill(4000, 7)); assert.equal(r7.wk, true); assert.ok(!r7.sp, 'a weekly stay with no short-stay nights is not "sp"');
+  const r11 = await save({ id: r4.id, reprice: true, depart: addDays(a, 11) }); assert.deepEqual(Object.values(r11.rates), [...fill(4000, 7), ...fill(4674, 4)]); assert.equal(r11.wk, true); assert.equal(r11.sp, true);
   const ty = await save({ last: 'Typed', first: 'Pr', arrive: a, depart: addDays(a, 5), type: 'NK', rate: 5000 }); assert.equal(ty.rateManual, true); assert.equal(ty.rates, null); assert.ok(!ty.sp);
   const co = (await okOp('companySave', { name: 'Tiers Freight', contact: 'Pat', rate: 7000 })).id, cr = await save({ last: 'Corp', first: 'Pr', arrive: a, depart: addDays(a, 5), type: 'NK', companyId: co }); assert.deepEqual(Object.values(cr.rates), fill(7000, 5)); assert.ok(!cr.sp);
   const G = addDays(D, 90), gid = (await okOp('groupSave', { name: 'Tiers Reunion', arrive: G, depart: addDays(G, 6), cutoff: addDays(D, 80), blocks: { NK: 2 }, rates: { NK: 8000 } })).id;
@@ -120,7 +121,8 @@ await t('nothing is added when the difference is zero or negative (a short-stay 
 });
 await t('a stay that gets LONGER: 3 nights extended to 5 re-prices only the nights not yet charged (charged nights stay as charged, no adjustment line)', async () => {
   const s = await stayIn({ last: 'Longer', nights: 3 }); await audits(1); assert.deepEqual(rmLines(s.id).map(x => x.amount), [5652]);
-  await okOp('resSave', { id: s.id, depart: addDays(s.a, 5) }); const r = core().getRes(s.id); const ds = Object.keys(r.rates).sort(); assert.deepEqual(ds.map(d => r.rates[d]), [5652, ...fill(4674, 4)], 'night 1 keeps what it was charged; the nights still to come follow the new length'); assert.equal(r.sp, true);
+  await okOp('resSave', { id: s.id, depart: addDays(s.a, 5) }); assert.deepEqual(Object.values(core().getRes(s.id).rates), fill(5652, 5), 'made longer: keeps its rate until a manager re-prices (owner, Dec 8)');
+  await okOp('resSave', { id: s.id, reprice: true }); const r = core().getRes(s.id); const ds = Object.keys(r.rates).sort(); assert.deepEqual(ds.map(d => r.rates[d]), [5652, ...fill(4674, 4)], 'night 1 keeps what it was charged; the nights still to come follow the new length'); assert.equal(r.sp, true);
   await audits(2); assert.deepEqual(rmLines(s.id).map(x => x.amount), [5652, 4674, 4674]); assert.equal(adjLines(s.id).length, 0); await out(s.id);   // leaves after 3 nights: night 1 was daily and stays daily, nights 2 and 3 are short-stay and go to daily
   assert.deepEqual(adjLines(s.id).map(x => /night of (\d{4}-\d\d-\d\d)/.exec(x.comment)[1]), [addDays(s.a, 1), addDays(s.a, 2)]);
 });

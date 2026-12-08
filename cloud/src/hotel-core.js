@@ -365,7 +365,7 @@ export class HotelCore {
   nightRate(r, d) { return r.rates && r.rates[d] != null ? r.rates[d] : (r.rate || 0); }
   balance(id) { return this.one('SELECT COALESCE(SUM(amount),0) n FROM lines WHERE res=?', id).n; }
   resSave(a, me, c) {
-    const isNew = !a.id; const r = isNew ? { id: 0, status: 'reserved', created: now(), createdBy: me.username, history: [] } : this.getRes(a.id);
+    const isNew = !a.id, boss = ['owner', 'manager'].includes(me.role) || !!me.internal || !me.role; const r = isNew ? { id: 0, status: 'reserved', created: now(), createdBy: me.username, history: [] } : this.getRes(a.id);
     if (!isNew && !ACTIVE.includes(r.status)) throw err(400, 'This reservation is ' + r.status + ' and cannot be changed. Reinstate it first.');
     const before = JSON.stringify([r.arrive, r.depart, r.type, r.room, r.rate]), was = { arrive: r.arrive, depart: r.depart, type: r.type, groupId: r.groupId || 0, companyId: r.companyId || 0, card: r.payType === 'Card' };
     for (const [k, n] of [['first', 60], ['last', 60], ['addr1', 100], ['addr2', 100], ['city', 60], ['state', 30], ['zip', 15], ['country', 40], ['phone', 30], ['email', 100], ['guestId', 40], ['vehicle', 40],
@@ -403,8 +403,19 @@ export class HotelCore {
     const wasWk = { wk: !!r.wk, sp: !!r.sp };   // was this stay priced with the weekly price / the short-stay price? (see RW.weeklyFix)
     // The rate: typed by hand (one rate for every night), or worked out night by night from the group, the company or the rates by date.
     if (r.dayUse) { r.wk = false; delete r.sp; delete r.cardNights; r.rateManual = true; r.rates = {}; r.rate = a.rate !== '' && a.rate != null ? cents(a.rate) : Math.round(this.rateFor(c, r.type, r.arrive) * (((c.selling || {}).dayUse || {}).pct || 50) / 100); }
-    else if (a.rateManual !== false && a.rate !== '' && a.rate != null) { r.rate = cents(a.rate); r.rateManual = true; r.rates = null; r.wk = false; delete r.sp; delete r.cardNights; }
-    else if (a.rateManual === false || isNew || !r.rateManual && (r.rate == null || was.arrive !== r.arrive || was.depart !== r.depart || was.type !== r.type || was.groupId !== (r.groupId || 0) || was.companyId !== (r.companyId || 0) || (c.cardPct > 0 && !r.channel && was.card !== (r.payType === 'Card')))) {
+    else if (a.rateManual !== false && a.rate !== '' && a.rate != null) {
+      // Owner, Dec 8 2026 (One life): on a reservation that already exists, only the owner or a manager changes the rate.
+      if (!isNew && !boss && !(r.rateManual && r.rate === cents(a.rate))) throw err(403, 'Only a manager can change the rate on a reservation. Save without changing the rate, and a manager can change it later.');
+      r.rate = cents(a.rate); r.rateManual = true; r.rates = null; r.wk = false; delete r.sp; delete r.cardNights; }
+    // Owner, Dec 8 2026 (One life): a stay made longer (or shorter) KEEPS the rate the guest already has. The weekly or another standard price is used only when
+    // the owner or a manager asks for it (reprice, "Use the standard rate"). New nights get the rate of the stay's last night; nights already priced keep theirs.
+    else if (!isNew && !a.reprice && !r.rateManual && !r.dayUse && r.rates && Object.keys(r.rates).length && was.type === r.type && was.groupId === (r.groupId || 0) && was.companyId === (r.companyId || 0) && (was.arrive !== r.arrive || was.depart !== r.depart) && r.arrive <= was.arrive && r.depart >= was.depart) {   // made longer only: a shorter stay follows the weekly-not-reached rules below
+      const old = r.rates, keys = Object.keys(old).sort(), rates = {};
+      for (let d = r.arrive; d < r.depart; d = addDays(d, 1)) rates[d] = old[d] != null ? old[d] : old[d < keys[0] ? keys[0] : keys.filter(k => k < d).pop() || keys[keys.length - 1]];
+      if (r.cardNights) { const cn = r.cardNights.filter(d => rates[d] != null), add = Object.keys(rates).filter(d => old[d] == null && r.cardNights.includes(keys[keys.length - 1])); r.cardNights = [...new Set(cn.concat(add))]; if (!r.cardNights.length) delete r.cardNights; }
+      r.rates = rates; r.wk = false; delete r.sp; r.rate = r.rates[r.arrive > c.bdate || r.rates[c.bdate] == null ? r.arrive : c.bdate];
+    }
+    else if (isNew || (a.reprice && boss) || (a.rateManual === false && r.rateManual && (boss || (() => { throw err(403, 'Only a manager can change the rate on a reservation.'); })())) || !r.rateManual && (r.rate == null || (was.arrive !== r.arrive || was.depart !== r.depart) || was.type !== r.type || was.groupId !== (r.groupId || 0) || was.companyId !== (r.companyId || 0) || (c.cardPct > 0 && !r.channel && was.card !== (r.payType === 'Card')))) {
       const g = r.groupId ? this.group(r.groupId) : null, co = r.companyId ? this.company(r.companyId) : null, old = r.rates || {}, rates = {}, nn = nightsBetween(r.arrive, r.depart);
       for (let d = r.arrive, i = 0; d < r.depart; d = addDays(d, 1), i++) rates[d] = r.status === 'inhouse' && d < c.bdate && old[d] != null ? old[d] : g && g.rates && g.rates[r.type] > 0 ? g.rates[r.type] : co && co.rate > 0 ? co.rate : this.rateFor(c, r.type, d, nn, i);
       const negotiated = !!(g && g.rates && g.rates[r.type] > 0) || !!(co && co.rate > 0);

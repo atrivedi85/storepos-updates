@@ -115,7 +115,7 @@ await t('nothing secret goes in: notes are short plain text, never an ID picture
 const act = (a, opt) => okOp('activityList', a || {}, opt);
 await t('activity: sign in, money, rates, reservations and settings are all in the log book in plain words, with the hotel name', async () => {
   const r = await okOp('resSave', { last: 'Activity', first: 'Al', arrive: D, depart: addDays(D, 2), type: 'NK', room: '103', rate: 8000 }, { cookie: desk }); const conf = r.conf;
-  await okOp('resSave', { id: r.id, rate: 9000 }, { cookie: desk }); await okOp('resSave', { id: r.id, room: '104' }, { cookie: desk });
+  await okOp('resSave', { id: r.id, rate: 9000 }, { cookie: owner });   /* a rate change on a reservation: owner or manager only (Dec 8) */ await okOp('resSave', { id: r.id, room: '104' }, { cookie: desk });
   await okOp('checkIn', { id: r.id }, { cookie: desk }); await okOp('post', { res: r.id, kind: 'charge', code: 'RM', amount: 9000 }, { cookie: desk }); await okOp('post', { res: r.id, kind: 'payment', code: 'CA', amount: 500 }, { cookie: desk });
   const A = await act({ limit: 200 }); assert.equal(A.hotel, 'Notify Inn'); assert.ok(A.items.every(x => x.hotel === 'Notify Inn' && x.user && x.at && x.text));
   const has = (type, re) => assert.ok(A.items.some(x => x.type === type && re.test(x.text)), type + ' ' + re + '\n' + A.items.map(x => x.type + ': ' + x.text).join('\n'));
