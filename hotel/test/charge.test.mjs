@@ -69,4 +69,23 @@ await t('a night that is already closed cannot be closed again by hand (owner, D
   } finally { core.clock = clock0; core.auditClockCheck = false; }
 });
 
+await t('the owner can undo a night audit that closed a day too early (One life, Dec 8)', async () => {
+  const D = (await call('GET', '/state')).json.config.bdate, clock0 = core.clock, N = site.addDays(D, 1);
+  const g2 = (await okOp('resSave', { last: 'Stayer', first: 'Sue', arrive: D, depart: N, type: 'NK', room: '104', rate: 9000 })).id;   // made into: due out today, still in house
+  { const r = core.getRes(g2); r.arrive = site.addDays(D, -1); r.depart = D; r.status = 'inhouse'; core.putRes(r); }
+  const g3 = (await okOp('resSave', { last: 'Later', first: 'Lou', arrive: D, depart: N, type: 'NK', rate: 7000 })).id;   // arrives today, not here yet
+  const before = core.rows('SELECT id FROM lines').length, ms = Date.now();
+  await okOp('nightAudit', { date: D }); assert.equal((await call('GET', '/state')).json.config.bdate, N);   // the audit that should not have run yet
+  await okOp('post', { res: id, kind: 'payment', code: 'CA', amount: 1000, comment: 'paid this morning' });
+  core.clock = () => Date.parse(N + 'T18:00:00Z'); assert.equal((await call('POST', '/op', { op: 'auditUndo', a: { date: N } })).status, 409, 'not when the business date is not ahead');
+  core.clock = () => Date.parse(D + 'T18:00:00Z'); core.auditClockCheck = true;   // the hotel's own date is still D
+  try {
+    const u = (await okOp('auditUndo', { date: N })).undo; assert.equal(u.date, D); assert.ok(u.lines > 0); assert.ok(u.extended.includes('104 Stayer')); assert.deepEqual(u.noShows, ['Later, Lou']); assert.equal(u.moved, 1);
+    assert.equal((await call('GET', '/state')).json.config.bdate, D);
+    assert.equal(core.getRes(g2).depart, D); assert.equal(core.getRes(g3).status, 'reserved'); assert.ok(!core.one("SELECT 1 x FROM lines WHERE bdate=? AND user='night audit' AND at>=?", D, ms - 1000));
+    assert.equal(core.rows('SELECT id FROM lines').length, before + 1, 'only the morning payment is left'); assert.ok(core.one("SELECT 1 x FROM lines WHERE comment='paid this morning' AND bdate=?", D));
+    assert.ok(!core.one('SELECT 1 x FROM audits WHERE bdate=?', D)); assert.match(core.getRes(g2).history.at(-1).what, /undone/);
+  } finally { core.clock = clock0; core.auditClockCheck = false; }
+});
+
 console.log('\ncharge: ' + n + ' passed'); export const count = n;

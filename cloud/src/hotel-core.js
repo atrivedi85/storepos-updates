@@ -1150,6 +1150,33 @@ export class HotelCore {
       case 'rulesSave': { mgr(); const n = RU.savePage(this, c, me, clip(a.page, 20), a.values); RW.afterRules(this, c, clip(a.page, 20)); SELL.afterConfig(this, c); return ok({ changed: n, rules: this.cfg().rules }); }
       case 'pinSet': { RU.pinSet(this, me, a.pin); return ok(); }
       case 'pinReset': { mgr(); RU.pinReset(this, me, a.email); return ok({ pins: RU.pinList(this) }); }
+      // Owner only (Dec 8 2026, One life): undo a night audit that closed a day too early (the business date is ahead of the hotel's own date).
+      // Takes back exactly what that audit did: its room/tax/extra/no-show charges, stays it extended, no-shows and day-use check-outs it made;
+      // work done since then on the too-early date moves back to the reopened date. Tonight's audit then posts the night once, as normal.
+      case 'auditUndo': {
+        if (me.role !== 'owner') throw err(403, 'Only the owner can undo a night audit.'); if (a.date !== c.bdate) throw err(409, 'The business date changed. Reload and try again.');
+        const today = this.localDay(this.clock()); if (c.bdate <= today) throw err(409, 'The business date (' + c.bdate + ') is not ahead of the hotel\'s date (' + today + '), so there is no early audit to undo.');
+        const d = addDays(c.bdate, -1), row = this.one('SELECT data FROM audits WHERE bdate=?', d); if (!row) throw err(404, 'No night audit found for ' + d + '.');
+        const at = JSON.parse(row.data).at || (this.one('SELECT at FROM auditpack WHERE bdate=?', d) || {}).at; if (!at) throw err(409, 'Cannot tell when the audit for ' + d + ' ran.');
+        const mine = h => h && h.by === 'night audit' && h.at >= at - 120000 && h.at <= at + 5000, out = { date: d, lines: 0, amount: 0, extended: [], noShows: [], dayUse: [], weekly: [], moved: 0 };
+        const del = this.one("SELECT COUNT(*) n, COALESCE(SUM(amount),0) s FROM lines WHERE bdate=? AND user='night audit' AND at>=? AND at<=?", d, at - 120000, at + 5000); out.lines = del.n; out.amount = del.s;
+        this.sql.exec("DELETE FROM lines WHERE bdate=? AND user='night audit' AND at>=? AND at<=?", d, at - 120000, at + 5000);
+        for (const x of this.rows('SELECT data FROM res')) { const r = JSON.parse(x.data); const hs = (r.history || []).filter(mine); if (!hs.length) continue;
+          for (const h of hs.slice().reverse()) { const w = String(h.what || '');
+            if (/^Weekly stay extended to /.test(w)) { const old = addDays(d, 1); for (const k of Object.keys(r.rates || {})) if (k >= old) delete r.rates[k]; r.depart = old; out.weekly.push(r.room + ' ' + r.last); }
+            else if (w === 'Not checked out: stay extended to ' + addDays(d, 1)) { r.depart = d; out.extended.push(r.room + ' ' + r.last); }
+            else if (w === 'No show') { r.status = 'reserved'; out.noShows.push(r.last + ', ' + r.first); }
+            else if (w === 'Day use ended') { r.status = 'inhouse'; delete r.coAt; delete r.coBy; out.dayUse.push(r.room + ' ' + r.last); }
+            else if (/^Weekly guest due out/.test(w)) delete r.wkDue; }
+          r.history = r.history.filter(h => !mine(h)); r.history.push({ at: now(), by: me.username, what: 'Night audit for ' + d + ' undone (it ran too early)' }); this.putRes(r); }
+        out.moved = this.one('SELECT COUNT(*) n FROM lines WHERE bdate>?', d).n;
+        for (const t of ['lines', 'ar', 'hklog', 'setlog']) this.sql.exec('UPDATE ' + t + ' SET bdate=? WHERE bdate>?', d, d);
+        this.sql.exec('UPDATE work_orders SET created_bdate=? WHERE created_bdate>?', d, d);
+        this.sql.exec('DELETE FROM audits WHERE bdate=?', d); this.sql.exec('DELETE FROM auditpack WHERE bdate=?', d);
+        c.bdate = d; this.setKv('config', c);
+        this.log(me.username, 'undid the night audit for ' + d + ': ' + out.lines + ' charges taken back (' + (out.amount / 100).toFixed(2) + '), ' + out.extended.length + ' stays shortened, ' + out.noShows.length + ' no-shows put back, ' + out.moved + ' later postings moved to ' + d);
+        this.note('alerts', 'Night audit', '', 'The night audit for ' + d + ' was undone by ' + me.username + ' (it ran a day early). The business date is ' + d + ' again.');
+        return { status: 200, json: { ok: true, undo: out } }; }
       case 'nightAudit': {
         aud(); if (a.date !== c.bdate) throw err(409, 'The business date changed. Reload and try again.');
         // Owner, Dec 8 2026 (One life): staff ran the audit by hand after the 6:00 automatic audit had already closed the night, so a day closed twice.
