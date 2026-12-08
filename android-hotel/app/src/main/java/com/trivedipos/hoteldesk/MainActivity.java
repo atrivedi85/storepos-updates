@@ -72,8 +72,9 @@ public class MainActivity extends Activity {
     static final String OFFLINE_URL = "file:///android_asset/offline.html";
     static final String BASE_HOST = "trivedipos.com";
     private boolean cameraDirect = false;   // the last picker was the camera itself (not the Camera / Files chooser)
-    static final int REQ_FILE = 2, REQ_CAM_WEB = 3, REQ_CAM_CHOOSER = 4, REQ_UNLOCK = 5;
-    static final String PREFS = "hoteldesk_app", KEY_SESSION = "session", KEY_LOCK = "applock";
+    static final int REQ_FILE = 2, REQ_CAM_WEB = 3, REQ_CAM_CHOOSER = 4, REQ_UNLOCK = 5, REQ_NOTIF = 6;
+    static final String PREFS = "hoteldesk_app", KEY_SESSION = "session", KEY_LOCK = "applock", EXTRA_OPEN = "open";
+    private static volatile MainActivity live;   // for PushService: a new Firebase token is passed to the open page
     static final Pattern SESSION_RE = Pattern.compile("[a-f0-9]{64}");
     static final long RELOCK_AFTER_MS = 2 * 60_000L;   // app lock: ask again after this long in the background
     static final long PICKER_GRACE_MS = 5 * 60_000L;   // ...but not while a picker / camera / scanner we opened is on top
@@ -171,7 +172,33 @@ public class MainActivity extends Activity {
 
         restoreSessionCookie();
         if (lockEnabled()) { locked = true; autoPrompt = true; showCover(true); }
-        web.loadUrl(APP_URL);
+        web.loadUrl(getIntent() != null && "chat".equals(getIntent().getStringExtra(EXTRA_OPEN)) ? APP_URL + "#chat" : APP_URL);   // tapped a Staff Chat notification
+        live = this;
+        startPush();
+    }
+
+    // ---------------------------------------------------------------- Staff Chat notifications (Firebase; owner, Dec 7 2026)
+
+    // Only when the build had the Firebase settings (google-services.json from the GitHub secret): otherwise the app works as before, without them.
+    private void startPush() {
+        try {
+            if (com.google.firebase.FirebaseApp.getApps(this).isEmpty() && com.google.firebase.FirebaseApp.initializeApp(this) == null) return;
+            PushService.channels(this);
+            if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIF);
+            com.google.firebase.messaging.FirebaseMessaging.getInstance().getToken().addOnSuccessListener(t -> {
+                if (t == null || t.isEmpty()) return;
+                prefs.edit().putString(PushService.KEY_TOKEN, t).apply();
+                tokenChanged(t);
+            });
+        } catch (Throwable ignored) { /* no notifications on this phone */ }
+    }
+
+    static void tokenChanged(final String t) {
+        final MainActivity a = live; if (a == null || a.web == null) return;
+        a.ui.post(new Runnable() { @Override public void run() {
+            if (!a.trustedPage()) return;
+            a.web.evaluateJavascript("try{window.chAppToken&&window.chAppToken(" + org.json.JSONObject.quote(t) + ")}catch(e){}", null);
+        } });
     }
 
     static boolean isOurHost(String h) {
@@ -187,9 +214,11 @@ public class MainActivity extends Activity {
     @Override protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
         setIntent(i);
+        if (i != null && "chat".equals(i.getStringExtra(EXTRA_OPEN))) web.evaluateJavascript("try{window.chOpenFromApp&&window.chOpenFromApp()}catch(e){}", null);
     }
 
     @Override protected void onPause() {
+        PushService.inFront = false;
         CookieManager.getInstance().flush();
         // App lock: hide the page right away so the recent-apps picture shows the lock screen, not the guests.
         if (lockEnabled()) {
@@ -203,6 +232,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        PushService.inFront = true;
         web.onResume();
         restoreSessionCookie();
         if (Build.VERSION.SDK_INT >= 33) { try { setRecentsScreenshotEnabled(true); } catch (Throwable ignored) { } }
@@ -225,6 +255,7 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        if (live == this) live = null;
         try { web.destroy(); } catch (Exception ignored) { }
         super.onDestroy();
     }
@@ -254,6 +285,9 @@ public class MainActivity extends Activity {
         /** Video calls: this version of the app can hand the microphone to the page (call.js looks for this). */
         @JavascriptInterface
         public boolean micOk() { return true; }
+
+        @JavascriptInterface
+        public String getPushToken() { return trustedPage() ? prefs.getString(PushService.KEY_TOKEN, "") : ""; }
 
         // ---- stay signed in: the Hotel Desk session cookie (hd_s) is kept in the app's private storage. The password is never stored. ----
         @JavascriptInterface

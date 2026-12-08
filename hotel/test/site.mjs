@@ -34,6 +34,7 @@ export async function makeSite(repo) {
     if (r.cardKick) for (const k of r.cardKick) (site.cardLive.get(id) || new Set()).delete(k);
     if (r.dnrWrite) r = await dnrFinish(core, dirOf(origin), w.json.hotel, w.json.user, r);
     if (r.task && r.status === 200 && r.task.kind === 'push') await PUSH.prepare(core, dirOf(origin));   // same as hotel.js
+    if (r.task && r.task.kind === 'push') core.fcmKey = site.fcmKey || '';
     if (r.task && r.status === 200) r.json = { ...r.json, ...(await runAny(core, r.task, site.fetchFn, async (kind, b) => { site.aiCalls.push({ kind, hotel: id }); return site.ai(kind, b); }, chxDeps(origin))) };
     if (r.mails && r.status === 200) { if (!(await sendMails(id, r.mails))) r.json = { ...r.json, mailSent: false }; }
     if (r.mail && r.status === 200) { const m = await dir.handle({ method: 'POST', path: '/internal/mail', query: {}, body: { hotel: id, ...r.mail }, internal: true, origin }); if (m.status !== 200) return m; }

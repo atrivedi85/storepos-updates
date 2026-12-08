@@ -23,6 +23,11 @@ jobs:
           KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
         run: |
           if [ -n "$KS_B64" ]; then echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.jks"; echo "KS_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"; echo "SIGNED=release" >> "$GITHUB_ENV"; else echo "SIGNED=debug" >> "$GITHUB_ENV"; fi
+      - name: Firebase settings for Staff Chat notifications (from the repository secret, if set)
+        env:
+          GS: ${{ secrets.HOTEL_GOOGLE_SERVICES }}
+        run: |
+          if [ -n "$GS" ]; then printf '%s' "$GS" > android-hotel/app/google-services.json; echo "Notifications: on"; else echo "Notifications: off (no HOTEL_GOOGLE_SERVICES secret)"; fi
       - name: Build APK and Play Store bundle
         env:
           KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}

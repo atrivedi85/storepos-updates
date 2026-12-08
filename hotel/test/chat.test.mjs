@@ -147,6 +147,30 @@ await t('notifications when Hotel Desk is closed (Web Push): only known push ser
   assert.ok(PU.okEndpoint('https://web.push.apple.com/abc') && PU.okEndpoint('https://wns2-by3p.notify.windows.com/w/?token=x'));
 });
 
+await t('notifications in the phone/tablet apps (Firebase): the app token is kept, the server signs in with its key and sends, no key = nothing sent, a removed app is forgotten', async () => {
+  core._chatRl = {}; const sent = [];
+  const kp = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
+  const pem = '-----BEGIN PRIVATE KEY-----\n' + Buffer.from(await crypto.subtle.exportKey('pkcs8', kp.privateKey)).toString('base64').replace(/(.{64})/g, '$1\n') + '\n-----END PRIVATE KEY-----\n';
+  for (const bad of ['', 'short', 'has spaces in it and is long enough', 'x'.repeat(401), '<script>alert(1)</script>xxxxxxxxxxxx']) assert.equal((await op('chatPushSub', { sub: { fcm: bad } }, gm)).status, 400, bad);
+  const tok = 'dGVzdC1waG9uZS10b2tlbg:APA91bH_test-token.123';
+  await okOp('chatPushSub', { sub: { fcm: tok } }, gm); assert.ok(core.one("SELECT 1 x FROM chatsub WHERE endpoint=?", 'fcm:' + tok));
+  site.fetchFn = async (url, o) => { sent.push({ url, o }); if (/oauth2/.test(url)) return { status: 200, json: async () => ({ access_token: 'ya29.test', expires_in: 3600 }) }; return { status: /gone-later/.test(o.body) ? 404 : 200, text: async () => '' }; };
+  site.fcmKey = ''; await okOp('chatPost', { text: 'no key yet' }, desk); assert.equal(sent.length, 0, 'without the Firebase key nothing goes out');
+  site.fcmKey = JSON.stringify({ type: 'service_account', project_id: 'hotel-desk-test', client_email: 'fcm@hotel-desk-test.iam.gserviceaccount.com', private_key: pem });
+  await okOp('chatPost', { text: 'Room 104 needs towels' }, desk);
+  assert.equal(sent[0].url, 'https://oauth2.googleapis.com/token'); const jwt = new URLSearchParams(sent[0].o.body).get('assertion'), [h, b, sg] = jwt.split('.');
+  assert.ok(await crypto.subtle.verify('RSASSA-PKCS1-v1_5', kp.publicKey, Buffer.from(sg, 'base64url'), new TextEncoder().encode(h + '.' + b)), 'signed with the service account key');
+  const cl = JSON.parse(Buffer.from(b, 'base64url')); assert.equal(cl.iss, 'fcm@hotel-desk-test.iam.gserviceaccount.com'); assert.equal(cl.scope, 'https://www.googleapis.com/auth/firebase.messaging');
+  const f = sent.find(x => /fcm\.googleapis\.com\/v1/.test(x.url)); assert.equal(f.url, 'https://fcm.googleapis.com/v1/projects/hotel-desk-test/messages:send'); assert.equal(f.o.headers.Authorization, 'Bearer ya29.test');
+  const m = JSON.parse(f.o.body).message; assert.equal(m.token, tok); assert.equal(m.data.body, 'Room 104 needs towels'); assert.equal(m.data.url, '/hotel/#chat'); assert.equal(m.android.priority, 'HIGH');
+  sent.length = 0; await okOp('chatPost', { text: 'second one' }, desk); assert.ok(!sent.some(x => /oauth2/.test(x.url)), 'the sign-in is reused for an hour'); assert.equal(sent.length, 1);
+  sent.length = 0; await okOp('chatPost', { text: 'from the writer' }, gm); assert.equal(sent.length, 0, 'the writer\'s own phone gets nothing');
+  const tok2 = 'gone-later-token-abcdefghijklmnop'; await okOp('chatPushSub', { sub: { fcm: tok2 } }, hk); await okOp('chatPost', { text: 'test' }, desk);
+  assert.ok(!core.one("SELECT 1 x FROM chatsub WHERE endpoint=?", 'fcm:' + tok2), 'an app Google says is gone is forgotten');
+  await okOp('chatPushOff', { endpoint: 'fcm:' + tok }, gm); sent.length = 0; await okOp('chatPost', { text: 'after sign out' }, desk); assert.equal(sent.length, 0);
+  site.fcmKey = '';
+});
+
 await t('video calls: ringing reaches everyone else, the first to answer takes it, only the two in the call can pass signals, one call at a time, nothing is stored', async () => {
   core.clock = () => Date.now(); core._call = null; const k = (await okOp('callStart', { video: true }, gm)).call; assert.equal(k.state, 'ring'); assert.equal(k.mine, true);
   assert.equal((await st(desk)).chat.ring.from, 'Gina GM'); assert.equal((await st(hk)).chat.ring.id, k.id); assert.equal((await st(gm)).chat.ring, undefined, 'the caller does not ring');

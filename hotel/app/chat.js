@@ -208,7 +208,12 @@ function chNotify(m) {
 const chPushCan = () => { try { return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window && !(typeof phApp === 'function' && phApp()); } catch (e) { return false; } };
 const chB64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const chUnB64 = s => { s = s.replace(/-/g, '+').replace(/_/g, '/'); return Uint8Array.from(atob(s + '='.repeat((4 - s.length % 4) % 4)), c => c.charCodeAt(0)); };
+// In the phone/tablet app (Dec 7): the app gives its Firebase token (getPushToken); the server sends there. The app calls window.chAppToken when a token arrives later.
+const chAppTok = () => { try { const b = typeof appBridge === 'function' && appBridge(); return b && typeof b.getPushToken === 'function' ? String(b.getPushToken() || '') : ''; } catch (e) { return ''; } };
+window.chOpenFromApp = () => { try { if (S && S.me && !CH.open) run(chOpen); } catch (e) { /* the chat button still works */ } };   // tapped a notification while the app was open in the background
+window.chAppToken = t => { try { if (t && S && S.me) api('/op', { op: 'chatPushSub', a: { sub: { fcm: String(t) } } }).then(() => { CH.pushOn = true; CH.appTok = String(t); }).catch(() => {}); } catch (e) { /* next time */ } };
 async function chPushOn() {
+  const at = chAppTok(); if (at) { await api('/op', { op: 'chatPushSub', a: { sub: { fcm: at } } }); CH.pushOn = true; CH.appTok = at; return true; }
   if (!chPushCan() || Notification.permission !== 'granted' || !S || !S.me) return false;
   const reg = await navigator.serviceWorker.register('sw.js'); await navigator.serviceWorker.ready;
   const d = await api('/op', { op: 'chatPushKey', a: {} }); if (!d.pushKey) return false;
@@ -219,6 +224,7 @@ async function chPushOn() {
 }
 // Signing out on this computer: its notifications stop (the next person who signs in here gets their own).
 async function chPushOff() {
+  try { const at = CH.appTok || chAppTok(); if (at) { CH.pushOn = false; await api('/op', { op: 'chatPushOff', a: { endpoint: 'fcm:' + at } }); return; } } catch (e) { /* signed out anyway */ }
   try { if (!chPushCan()) return; const reg = await navigator.serviceWorker.getRegistration(); const sub = reg && await reg.pushManager.getSubscription(); CH.pushOn = false; if (sub) await api('/op', { op: 'chatPushOff', a: { endpoint: sub.endpoint } }); } catch (e) { /* signed out anyway */ }
 }
 try { if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.hdChat === 'open' && S && S.me && !CH.open) run(chOpen); if (e.data && e.data.hdChat === 'poke' && S && S.me) { if (CH.open) { CH.lastPoll = 0; chPoll(); } else chWatch(); } }); } catch (e) { /* no notifications in this browser */ }

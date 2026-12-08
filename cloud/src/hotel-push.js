@@ -4,7 +4,9 @@
 //     each hotel's storage (table chatpush, not part of the backups). It never leaves the server; nobody types or sees it.
 //   - A message is encrypted for each browser before it leaves; the push service (Google, Mozilla, Microsoft, Apple) only passes it on.
 //   - Only the known push services are ever contacted (HOSTS), nothing else.
-// The Android app (a WebView) cannot receive Web Push; it needs Firebase, which is set up separately.
+// The phone/tablet apps (WebViews) cannot receive Web Push: they get the same message through Firebase Cloud Messaging (FCM, owner's Firebase project
+// "Hotel Desk", Dec 7 2026). Each app gives the page its FCM token; it is kept here as endpoint 'fcm:<token>'. The server key is the Worker secret
+// HOTEL_FCM_KEY (GitHub secret -> cloud.yml), read for one request (core.fcmKey) and never stored. No key = the apps get nothing, as before.
 export const TABLES = ['CREATE TABLE IF NOT EXISTS chatpush(k TEXT PRIMARY KEY, v TEXT)', 'CREATE TABLE IF NOT EXISTS chatsub(endpoint TEXT PRIMARY KEY, user TEXT, p256dh TEXT, auth TEXT, at INTEGER)'];
 const HOSTS = [/^fcm\.googleapis\.com$/, /^updates\.push\.services\.mozilla\.com$/, /\.push\.services\.mozilla\.com$/, /\.notify\.windows\.com$/, /^web\.push\.apple\.com$/, /\.push\.apple\.com$/];
 const SUB_KEEP_MS = 45 * 864e5;   // a browser that has not opened Hotel Desk for 45 days stops getting notifications
@@ -16,7 +18,9 @@ const getK = (core, k) => { const r = core.one('SELECT v FROM chatpush WHERE k=?
 
 export function okEndpoint(url) { try { const u = new URL(String(url || '')); return u.protocol === 'https:' && !u.username && HOSTS.some(h => h.test(u.hostname)); } catch (e) { return false; } }
 // Remembers one browser for one login. The same browser signed in by someone else moves to that person (the endpoint is the key).
+const FCM_TOKEN = /^[A-Za-z0-9_:\-.]{20,400}$/;
 export function saveSub(core, user, sub, now) {
+  if (sub && sub.fcm !== undefined) { const t = String(sub.fcm || ''); if (!FCM_TOKEN.test(t)) return false; core.sql.exec('INSERT OR REPLACE INTO chatsub(endpoint,user,p256dh,auth,at) VALUES(?,?,?,?,?)', 'fcm:' + t, user, '', '', now); return true; }
   const s = sub || {}, k = s.keys || {}; if (!okEndpoint(s.endpoint) || String(s.endpoint).length > 1000) return false;
   let p, a; try { p = unb64u(k.p256dh); a = unb64u(k.auth); } catch (e) { return false; } if (p.length !== 65 || p[0] !== 4 || a.length !== 16) return false;
   core.sql.exec('INSERT OR REPLACE INTO chatsub(endpoint,user,p256dh,auth,at) VALUES(?,?,?,?,?)', s.endpoint, user, b64u(p), b64u(a), now); return true;
@@ -54,6 +58,31 @@ export async function encrypt(sub, text) {
   return cat(salt, new Uint8Array([0, 0, 16, 0]), new Uint8Array([asPub.length]), asPub, ct);
 }
 
+// FCM HTTP v1: a short Google sign-in (JWT signed with the service account's key, RS256) gives an access token for about an hour; kept in memory only.
+let FCM_TOK = null;
+export function fcmCfg(raw) { try { const j = JSON.parse(String(raw || '')); return j && j.client_email && j.private_key && j.project_id ? j : null; } catch (e) { return null; } }
+async function fcmToken(cfg, nowMs, fetchFn) {
+  if (FCM_TOK && FCM_TOK.who === cfg.client_email && FCM_TOK.exp > nowMs + 60000) return FCM_TOK.tok;
+  const iat = Math.floor(nowMs / 1000), head = b64u(enc.encode(JSON.stringify({ alg: 'RS256', typ: 'JWT' }))), body = b64u(enc.encode(JSON.stringify({ iss: cfg.client_email, scope: 'https://www.googleapis.com/auth/firebase.messaging', aud: 'https://oauth2.googleapis.com/token', iat, exp: iat + 3600 })));
+  const pem = String(cfg.private_key).replace(/-----[^-]+-----/g, '').replace(/\s+/g, ''), der = Uint8Array.from(atob(pem), c => c.charCodeAt(0));
+  const key = await crypto.subtle.importKey('pkcs8', der, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']);
+  const jwt = head + '.' + body + '.' + b64u(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, enc.encode(head + '.' + body)));
+  const r = await fetchFn('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'grant_type=' + encodeURIComponent('urn:ietf:params:oauth:grant-type:jwt-bearer') + '&assertion=' + jwt });
+  const j = r && r.json ? await r.json() : {}; if (!j || !j.access_token) return '';
+  FCM_TOK = { who: cfg.client_email, tok: j.access_token, exp: nowMs + (Number(j.expires_in) || 3000) * 1000 }; return FCM_TOK.tok;
+}
+async function fcmSend(core, cfg, subs, msg, nowMs, fetchFn) {
+  const tok = await fcmToken(cfg, nowMs, fetchFn); if (!tok) return;
+  await Promise.all(subs.map(async s => {
+    try {
+      const data = { title: msg.title, body: msg.body, tag: msg.tag, url: msg.url, call: msg.call ? '1' : '' };
+      const r = await fetchFn('https://fcm.googleapis.com/v1/projects/' + encodeURIComponent(cfg.project_id) + '/messages:send', { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: { token: s.endpoint.slice(4), data, android: { priority: 'HIGH', ttl: '86400s' }, apns: { headers: { 'apns-priority': '10' }, payload: { aps: { alert: { title: msg.title, body: msg.body }, sound: 'default', 'thread-id': msg.tag } } } } }) });
+      if (r && (r.status === 404 || (r.status === 400 && /UNREGISTERED|INVALID_ARGUMENT/.test(r.text ? await r.text() : '')))) dropSub(core, s.endpoint);   // that app was removed or signed out
+    } catch (e) { /* one phone that cannot be reached does not stop the others */ }
+  }));
+}
+
 // The tasks hotel.js runs for the chat: key = give the screen the public key (made on first use); send = tell everybody else's browsers.
 export async function run(core, task, fetchFn) {
   const now = typeof core.clock === 'function' ? core.clock() : Date.now();
@@ -62,8 +91,10 @@ export async function run(core, task, fetchFn) {
   try {
     core.sql.exec('DELETE FROM chatsub WHERE at < ?', now - SUB_KEEP_MS);
     const subs = core.rows('SELECT * FROM chatsub WHERE user <> ? LIMIT 200', String(task.except || '')); if (!subs.length) return {};
-    const k = await keys(core); if (!k) return {}; const payload = JSON.stringify({ title: String(task.from || 'Staff Chat').slice(0, 60) + (core.hotelName ? ' · ' + core.hotelName : ''), body: (task.todo ? '📌 ' : '') + String(task.text || '').slice(0, 160), tag: task.call ? 'hotel-desk-call' : 'hotel-desk-chat', url: '/hotel/#chat', call: !!task.call });
-    await Promise.all(subs.map(async s => {
+    const msg = { title: String(task.from || 'Staff Chat').slice(0, 60) + (core.hotelName ? ' · ' + core.hotelName : ''), body: (task.todo ? '📌 ' : '') + String(task.text || '').slice(0, 160), tag: task.call ? 'hotel-desk-call' : 'hotel-desk-chat', url: '/hotel/#chat', call: !!task.call };
+    const apps = subs.filter(s => s.endpoint.startsWith('fcm:')), cfg = fcmCfg(core.fcmKey); if (apps.length && cfg) await fcmSend(core, cfg, apps, msg, now, fetchFn);
+    const k = await keys(core), web = subs.filter(s => !s.endpoint.startsWith('fcm:')); if (!k || !web.length) return {}; const payload = JSON.stringify(msg);
+    await Promise.all(web.map(async s => {
       try {
         if (!okEndpoint(s.endpoint)) { dropSub(core, s.endpoint); return; }
         const r = await fetchFn(s.endpoint, { method: 'POST', headers: { 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', TTL: '86400', Urgency: 'high', Authorization: await vapid(k, s.endpoint, now) }, body: await encrypt(s, payload), signal: typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(5000) : undefined });

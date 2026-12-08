@@ -1,4 +1,7 @@
 plugins { id 'com.android.application' }
+// Staff Chat notifications: google-services.json is written by the build from the GitHub secret HOTEL_GOOGLE_SERVICES (never in the repo).
+// Without it the app is built exactly as before, with no notifications.
+if (file('google-services.json').exists()) apply plugin: 'com.google.gms.google-services'
 
 android {
     namespace 'com.trivedipos.hoteldesk'
@@ -43,4 +46,7 @@ dependencies {
     implementation 'androidx.fragment:fragment:1.8.5'
     // fragment 1.8 brings kotlin-stdlib 1.8.22 while older Google libraries bring kotlin-stdlib-jdk7/jdk8 1.6.21: the BOM puts them all on one version
     implementation platform('org.jetbrains.kotlin:kotlin-bom:1.8.22')
+    // Staff Chat notifications when the app is closed (Firebase Cloud Messaging)
+    implementation platform('com.google.firebase:firebase-bom:33.7.0')
+    implementation 'com.google.firebase:firebase-messaging'
 }

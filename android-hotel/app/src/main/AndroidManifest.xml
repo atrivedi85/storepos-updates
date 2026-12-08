@@ -7,6 +7,8 @@
     <!-- video calls between staff (Staff Chat): asked for the first time someone starts or answers a call -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <!-- Staff Chat notifications when the app is closed (Android 13+ asks once) -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
@@ -40,6 +42,13 @@
             android:authorities="com.trivedipos.hoteldesk.files"
             android:exported="false"
             android:grantUriPermissions="true" />
+
+        <!-- Staff Chat notifications (Firebase Cloud Messaging) -->
+        <service android:name=".PushService" android:exported="false">
+            <intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT" /></intent-filter>
+        </service>
+        <meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/ic_stat_chat" />
+        <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="staff_chat" />
 
         <!-- Asks Google Play services to download the barcode scanner screen when the app is installed, so the first scan is not slow -->
         <meta-data android:name="com.google.mlkit.vision.DEPENDENCIES" android:value="barcode_ui" />
