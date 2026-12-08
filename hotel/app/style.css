@@ -1094,3 +1094,13 @@ table.foltab a.ledit{font-size:12px;margin-left:6px}
 .remdue .btn { margin-left: 8px; }
 .remlater { background: #f3f5f9; border: 1px solid #dde3ec; color: #333; border-radius: 8px; padding: 6px 12px; margin: 0 0 10px; font-size: 13px; }
 .remlater a { margin-left: 6px; text-decoration: none; color: #a33; }
+
+/* Future folio (Dec 8 2026) */
+.foltabs { display: flex; gap: 6px; margin: 4px 0 8px; }
+.foltabs button { border: 1px solid #d5dbe5; background: #fff; border-radius: 8px; padding: 6px 14px; font-weight: 600; cursor: pointer; }
+.foltabs button.on { background: #1b6fe0; border-color: #1b6fe0; color: #fff; }
+.fft tr.ffday td { border-top: 1px solid #eef1f5; }
+.fftot { display: grid; gap: 4px; justify-content: end; margin: 10px 0; }
+.fftot div { display: flex; gap: 18px; justify-content: space-between; min-width: 360px; }
+.fftot .big { font-size: 18px; border-top: 1px solid #dde3ec; padding-top: 6px; }
+.fftot .neg { color: #c0392b; }

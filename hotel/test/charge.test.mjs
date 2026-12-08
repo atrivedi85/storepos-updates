@@ -98,4 +98,14 @@ await t('reminders on a reservation: add for a day, shown with the reservation, 
   assert.equal((await call('POST', '/op', { op: 'remindDone', a: { id, rid: 999 } })).status, 404);
 });
 
+await t('future folio: what the audit will post to check-out, night by night with taxes, and nothing is posted (owner, Dec 8)', async () => {
+  const D = (await call('GET', '/state')).json.config.bdate, g = (await okOp('resSave', { last: 'Future', first: 'Fay', arrive: D, depart: site.addDays(D, 3), type: 'NK', rate: 5652 })).id;
+  await okOp('recurAdd', { id: g, code: 'MS', amount: 500, comment: 'Parking', from: D, to: '' });
+  const n0 = core.rows('SELECT id FROM lines').length, f = await okOp('folioFuture', { id: g });
+  assert.equal(core.rows('SELECT id FROM lines').length, n0, 'nothing posted');
+  const rooms = f.lines.filter(x => x.code === 'RM' && !x.par); assert.deepEqual(rooms.map(x => x.bdate), [D, site.addDays(D, 1), site.addDays(D, 2)]); assert.ok(rooms.every(x => x.amount === 5652));
+  assert.ok(f.lines.some(x => x.par === 'RM'), 'room taxes'); assert.equal(f.lines.filter(x => x.code === 'MS' && !x.par).length, 3, 'recurring every night');
+  assert.equal(f.total, f.lines.reduce((t, x) => t + x.amount, 0));
+});
+
 console.log('\ncharge: ' + n + ' passed'); export const count = n;

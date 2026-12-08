@@ -694,6 +694,17 @@ export class HotelCore {
   // What the night audit posts for ONE in-house guest for the night c.bdate: room charge (with its taxes), package, recurring charges, extras.
   // Shared by the night audit and by postMissedNights (which passes a copy of c whose bdate is the missed night), so the two always post the same things.
   // `tag` is added to the comments (empty for the night audit itself).
+  // Future folio (owner, Dec 8 2026): what the night audit will post on this stay, night by night, from the business date to check-out, without posting
+  // anything. Runs the audit's own postNight with addLine catching the lines instead of saving them, so rates, packages, recurring charges, extras and
+  // taxes come out exactly as the audit will post them. Nights already posted are left out.
+  futureFolio(r, c) {
+    const out = [], save = this.addLine, grps = {}; for (const g of this.groups()) grps[g.id] = g;
+    if (!['reserved', 'inhouse'].includes(r.status) || r.dayUse) return out;
+    this.addLine = (res, cc, code, amount, comment, user, descr, meta) => { out.push({ bdate: cc.bdate, code, amount, comment: comment || '', par: (meta && meta.par) || '' }); };
+    try { for (let d = r.arrive > c.bdate ? r.arrive : c.bdate; d < r.depart; d = addDays(d, 1)) { if (this.hasRoomNight(r.id, d)) continue; this.postNight(r, { ...c, bdate: d }, grps, ''); } }
+    finally { this.addLine = save; }
+    return out;
+  }
   postNight(r, c, grps, tag) {
     const d = c.bdate, out = { room: null, pkg: 0, recurring: 0, extras: 0 };
     if (!r.noPost) { const amt = this.nightRate(r, d); this.postCharge(r, c, 'RM', amt, '#' + r.room + ' ' + (r.last + ', ' + r.first).toUpperCase() + tag, 'night audit'); out.room = amt; }
@@ -1033,6 +1044,8 @@ export class HotelCore {
       case 'folioPrint': { const r = this.getRes(a.id); this.log(me.username, 'print folio ' + r.conf); return ok(); }
       // Reminders on a reservation (owner, Dec 8 2026): "on Dec 9, change the rate to weekly". Shown on the reservation, the folio and the home page from that
       // business date until someone marks it done. Anyone at the desk adds one or marks it done; the writer, the owner or a manager can delete it.
+      case 'folioFuture': { const r = this.getRes(a.id), L = this.futureFolio(r, c), bal = (this.one("SELECT COALESCE(SUM(amount),0) s FROM lines WHERE res=? AND voided IS NOT 1", r.id) || {}).s || 0;
+        return ok({ lines: L, posted: bal, total: L.reduce((t, x) => t + x.amount, 0) }); }
       case 'remindAdd': { const r = this.getRes(a.id), on = String(a.on || ''), text = clip(a.text, 200).trim();
         if (!/^\d{4}-\d\d-\d\d$/.test(on) || isNaN(Date.parse(on + 'T00:00:00Z'))) throw err(400, 'Pick the day for the reminder.'); if (!text) throw err(400, 'Type what the reminder should say.');
         if (on < c.bdate) throw err(400, 'Pick today or a later day.'); r.reminders = (r.reminders || []).filter(x => !x.done || x.on >= addDays(c.bdate, -30)); if (r.reminders.length >= 20) throw err(400, 'This reservation has 20 reminders already.');
