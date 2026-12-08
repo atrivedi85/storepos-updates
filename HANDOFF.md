@@ -109,6 +109,13 @@ The entry names the agent and app, explains what changed, links the branch, comm
 
 ## Log (newest first)
 
+- **2026-12-08 — Claude (cloud) — Hotel Desk app: 3 fixes the owner asked for.** (1) Inside the app the full screens have a "📱 Simple screen" button in the top bar (the way back was hidden in the person menu).
+  (2) The simple (phone) screens get the hotel switch: master "◀ Hotels" button + "◀ All hotels" in Menu; logins in 2+ hotels "⇄" + "Switch hotel" in Menu. (3) Fewer password prompts: the Hotel Desk sign-in
+  (Trivedi password) keeps the Ledger Desk books key for the window (`trivediIn` -> `V.keepKey`), and the iOS + Android apps keep the Trivedi cookie `ld_s` next to `hd_s` (Keychain / private prefs) and put it back.
+  Files: hotel/app/phone.js, app.js, style.css, index.html (cache `?v=20261208a`), ios-shared/WebHostViewController.swift, ios-hotel/Sources/HotelViewController.swift, android-hotel MainActivity.java + READMEs.
+  NOT finished / to know: after the app is closed and opened again, Ledger Desk still asks the password once to unlock the books (the key lives only for the window, by design); owner to decide whether the app may remember it.
+  The web part is live with this push; the iOS/Android parts need a new app build (TestFlight / Play). Not tested on a device; UI test not re-run.
+
 - **2026-12-08 — Claude (cloud) — iPhone/iPad apps: TestFlight build now signed by Apple with one API key.** The owner's Apple Developer account was approved today.
   `.github/workflows/ios.yml` job `testflight`: archive unsigned, then `xcodebuild -exportArchive -allowProvisioningUpdates` with the App Store Connect API key (cloud signing), upload with altool.
   Needs only 4 secrets: `APPLE_TEAM_ID`, `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` (the .p8 text; key role Admin). The old .p12/profile secrets are not used any more. Steps in `ios-hotel/README.md`.

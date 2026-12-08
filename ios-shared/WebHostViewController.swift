@@ -17,6 +17,16 @@ struct HostConfig {
     let cookiePath: String
     let cookieMaxAge: TimeInterval
     let cookieSameSite: HTTPCookieStringPolicy
+    /// More sign-in cookies kept the same way (Hotel Desk keeps the Trivedi account cookie ld_s too, so Ledger Desk / PdfStudio opened
+    /// from the Apps button do not ask to sign in again).
+    var alsoKeep: [KeptCookie] = []
+}
+
+/// A sign-in cookie (HttpOnly, 64 hex characters) that the app keeps in the Keychain and puts back if the web view loses it.
+struct KeptCookie {
+    let name: String
+    let path: String
+    let maxAge: TimeInterval
 }
 
 /// WebKit keeps a strong reference to its message handler; this stops that from keeping the screen alive forever.
@@ -195,36 +205,54 @@ class WebHostViewController: UIViewController, WKNavigationDelegate, WKUIDelegat
     func isValidSession(_ s: String?) -> Bool { s != nil && s!.range(of: sessionPattern, options: .regularExpression) != nil }
     var savedSession: String? { Keychain.get(service: hostConfig.keychainService, account: hostConfig.cookieName) }
     func saveSessionValue(_ v: String) { if isValidSession(v) { Keychain.set(v, service: hostConfig.keychainService, account: hostConfig.cookieName) } }
-    func forgetSession() { Keychain.delete(service: hostConfig.keychainService, account: hostConfig.cookieName) }
-
-    /// The sign-in cookie the web view holds right now (it is HttpOnly, so only the app can read it, not the page).
-    func currentSessionCookie() async -> String? {
-        let cookies = await webView.configuration.websiteDataStore.httpCookieStore.allCookies()
-        return cookies.first { $0.name == hostConfig.cookieName && $0.domain.lowercased().hasSuffix(hostConfig.host) }?.value
+    func forgetSession() {
+        Keychain.delete(service: hostConfig.keychainService, account: hostConfig.cookieName)
+        for k in hostConfig.alsoKeep { Keychain.delete(service: hostConfig.keychainService, account: k.name) }
     }
+
+    /// The value of one of our cookies the web view holds right now (they are HttpOnly, so only the app can read them, not the page).
+    func cookieValue(_ name: String) async -> String? {
+        let cookies = await webView.configuration.websiteDataStore.httpCookieStore.allCookies()
+        return cookies.first { $0.name == name && $0.domain.lowercased().hasSuffix(hostConfig.host) }?.value
+    }
+
+    /// The sign-in cookie the web view holds right now.
+    func currentSessionCookie() async -> String? { await cookieValue(hostConfig.cookieName) }
 
     func captureSessionFromCookie() {
         Task { @MainActor in
             if let v = await self.currentSessionCookie() { self.saveSessionValue(v) }
+            for k in self.hostConfig.alsoKeep {
+                if let v = await self.cookieValue(k.name), self.isValidSession(v) { Keychain.set(v, service: self.hostConfig.keychainService, account: k.name) }
+            }
         }
     }
 
-    /// Puts the saved sign-in back into the web view if the web view lost its cookie.
-    func restoreSessionCookie() async {
-        guard let t = savedSession, isValidSession(t) else { return }
-        if await currentSessionCookie() != nil { return }
+    private func putCookie(name: String, value: String, path: String, maxAge: TimeInterval) async {
         let props: [HTTPCookiePropertyKey: Any] = [
-            .name: hostConfig.cookieName,
-            .value: t,
+            .name: name,
+            .value: value,
             .domain: hostConfig.host,
-            .path: hostConfig.cookiePath,
+            .path: path,
             .secure: "TRUE",
-            .expires: Date().addingTimeInterval(hostConfig.cookieMaxAge),
+            .expires: Date().addingTimeInterval(maxAge),
             HTTPCookiePropertyKey("HttpOnly"): "TRUE",
             .sameSitePolicy: hostConfig.cookieSameSite,
         ]
         if let c = HTTPCookie(properties: props) {
             await webView.configuration.websiteDataStore.httpCookieStore.setCookie(c)
+        }
+    }
+
+    /// Puts the saved sign-ins back into the web view if the web view lost its cookies.
+    func restoreSessionCookie() async {
+        if let t = savedSession, isValidSession(t), await currentSessionCookie() == nil {
+            await putCookie(name: hostConfig.cookieName, value: t, path: hostConfig.cookiePath, maxAge: hostConfig.cookieMaxAge)
+        }
+        for k in hostConfig.alsoKeep {
+            if let t = Keychain.get(service: hostConfig.keychainService, account: k.name), isValidSession(t), await cookieValue(k.name) == nil {
+                await putCookie(name: k.name, value: t, path: k.path, maxAge: k.maxAge)
+            }
         }
     }
 

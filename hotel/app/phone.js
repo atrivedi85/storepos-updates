@@ -32,6 +32,15 @@ function phMenuItems() {
   if (!phApp() && !/iPhone|iPad|iPod/.test(navigator.userAgent)) out.push('<a href="/hotel/app" download>Get the Android app</a>');
   return out;
 }
+// Inside the app, the full screens get a plain button in the top bar back to the simple screens (Dec 8: the owner could not find the way back in the person menu).
+const phBackBtn = () => S && !M && !isHkRole() && phApp() && !phOn() ? '<button type="button" class="btn sm blue phback" data-ph="phone">📱 Simple screen</button>' : '';
+// The hotel switch on the simple screens (Menu): the master goes back to all hotels; a person in more than one hotel picks the hotel.
+function phHotelItems() {
+  if (!S || !S.me) return '';
+  if (S.me.master) return '<button type="button" class="btn amber" data-act="mClose">◀ All hotels</button>';
+  const hs = S.me.hotels || []; if (hs.length < 2) return '';
+  return '<div class="phsw"><b>Switch hotel</b>' + hs.map(h => h.current ? `<button type="button" class="btn on" disabled>✓ ${esc(h.name)}</button>` : `<button type="button" class="btn" data-act="switchHotel" data-h="${esc(h.id)}">${esc(h.name)}</button>`).join('') + '</div>';
+}
 // A line on the full Home screen of a small browser window: offer the phone screens.
 const phBanner = () => !phApp() && phSmall() ? '<div class="phoffer"><a href="#" data-ph="phone">Use the simple Phone screen</a></div>' : '';
 
@@ -98,12 +107,13 @@ function phBody() {
 }
 function phPaint() {
   const home = PH.screen === 'home';
-  $('#app').innerHTML = `<header class="phhead">${home ? '' : '<button type="button" class="btn sm" data-ph="home">◀ Home</button>'}<div class="brand"><img src="icon.png" alt=""><span>${esc(S.config.name)}</span></div>${typeof chBtn === 'function' ? chBtn() : ''}${typeof nfBell === 'function' ? nfBell() : ''}<button type="button" class="btn sm" data-ph="more" aria-label="Menu">☰ Menu</button></header>
+  $('#app').innerHTML = `<header class="phhead">${home ? '' : '<button type="button" class="btn sm" data-ph="home">◀ Home</button>'}<div class="brand"><img src="icon.png" alt=""><span>${esc(S.config.name)}</span></div>${S.me.master ? '<button type="button" class="btn sm amber" data-act="mClose" title="All hotels">◀ Hotels</button>' : (S.me.hotels || []).length > 1 ? '<button type="button" class="btn sm" data-ph="more" title="Switch hotel">⇄</button>' : ''}${typeof chBtn === 'function' ? chBtn() : ''}${typeof nfBell === 'function' ? nfBell() : ''}<button type="button" class="btn sm" data-ph="more" aria-label="Menu">☰ Menu</button></header>
   <main class="phmain">${rcBanner()}${phBody()}</main>`;
 }
 function phMore() {
   const lock = phApp() && phCall('biometricStatus') !== 'unavailable';
   $('#modal').innerHTML = `<div class="mback"><div class="mbox sm"><div class="mtitle">${esc(S.me.name)}</div><div class="phmenu">
+    ${phHotelItems()}
     <button type="button" class="btn" data-ph="full">Full Hotel Desk</button>
     ${lock ? `<button type="button" class="btn" data-ph="lock2">${phLockOn() ? 'Turn off the fingerprint / face lock' : 'Lock the app with fingerprint / face'}</button>` : ''}
     <button type="button" class="btn" data-act="myPw">My password</button>

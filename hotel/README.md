@@ -711,6 +711,9 @@ No model is trained on anything. Two loops keep only **counts and masked words**
   Everything about the app and the `window.HotelAndroid` calls is in `android-hotel/README.md`.
 - **Phone screens** (`hotel/app/phone.js`, styles at the end of `style.css`): big buttons - AI Check-in, Walk-in, Check out, Scan ID, Arrivals, In house, Find guest, Ask. On by default inside the app;
   on a phone-size browser (600 px or less) the normal Home shows "Use the simple Phone screen". The user menu has "Phone screen (simple)", and the phone Menu has "Full Hotel Desk". The choice is kept in localStorage `hd_screen` (`phone` / `full`).
+  Since Dec 8, 2026: inside the app the full screens also show a "📱 Simple screen" button in the top bar (`phBackBtn`), and the phone screens have the hotel switch
+  (master: "◀ Hotels" in the top bar and "◀ All hotels" in Menu; a login in 2+ hotels: "⇄" and a "Switch hotel" list in Menu, `phHotelItems`).
+  A Hotel Desk sign-in with the Trivedi password also unlocks the Ledger Desk books key for that window (`V.keepKey` in `trivediIn`), so Ledger Desk from the Apps button opens without the password.
   `app.js` only has small hooks: `paint()` hands over to `phPaint()` when `phOn()`, the sign-in saves the session (`phSaveSession`), Sign out clears it, the user menu gets `phMenuItems()`.
   Housekeeping logins and the master account never get the phone screens.
 - **Check out** (phone): lists "Leaving today" and "Staying longer"; the button uses the same `checkOut` op as the reservation window (balance question for managers, folio opens if a balance is blocking).

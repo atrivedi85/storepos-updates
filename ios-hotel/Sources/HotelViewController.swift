@@ -19,7 +19,8 @@ final class HotelViewController: WebHostViewController {
             cookieName: "hd_s",
             cookiePath: "/hotel",
             cookieMaxAge: 14 * 86400,
-            cookieSameSite: .sameSiteStrict))
+            cookieSameSite: .sameSiteStrict,
+            alsoKeep: [KeptCookie(name: "ld_s", path: "/", maxAge: 30 * 86400)]))
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }

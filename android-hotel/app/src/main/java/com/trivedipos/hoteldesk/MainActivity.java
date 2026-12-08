@@ -73,7 +73,7 @@ public class MainActivity extends Activity {
     static final String BASE_HOST = "trivedipos.com";
     private boolean cameraDirect = false;   // the last picker was the camera itself (not the Camera / Files chooser)
     static final int REQ_FILE = 2, REQ_CAM_WEB = 3, REQ_CAM_CHOOSER = 4, REQ_UNLOCK = 5, REQ_NOTIF = 6;
-    static final String PREFS = "hoteldesk_app", KEY_SESSION = "session", KEY_LOCK = "applock", EXTRA_OPEN = "open";
+    static final String PREFS = "hoteldesk_app", KEY_SESSION = "session", KEY_LD = "ld_session", KEY_LOCK = "applock", EXTRA_OPEN = "open";
     private static volatile MainActivity live;   // for PushService: a new Firebase token is passed to the open page
     static final Pattern SESSION_RE = Pattern.compile("[a-f0-9]{64}");
     static final long RELOCK_AFTER_MS = 2 * 60_000L;   // app lock: ask again after this long in the background
@@ -296,13 +296,15 @@ public class MainActivity extends Activity {
             try {
                 String t = readSessionCookie();
                 if (t != null) prefs.edit().putString(KEY_SESSION, t).apply();
+                String ld = readCookie("ld_s");   // the Trivedi account too, so Ledger Desk / PdfStudio from the Apps button don't ask to sign in again (Dec 8)
+                if (ld != null) prefs.edit().putString(KEY_LD, ld).apply();
             } catch (Throwable ignored) { }
         }
 
         @JavascriptInterface
         public void clearSession() {
             if (!trustedPage()) return;
-            prefs.edit().remove(KEY_SESSION).apply();
+            prefs.edit().remove(KEY_SESSION).remove(KEY_LD).apply();
         }
 
         // ---- app lock (fingerprint / face / phone PIN) ----
@@ -430,13 +432,16 @@ public class MainActivity extends Activity {
     }
 
     /** The hd_s cookie the web view holds right now (the cookie is HttpOnly, so only the app, not the page, can see it), or null. */
-    private String readSessionCookie() {
+    private String readSessionCookie() { return readCookie("hd_s"); }
+
+    /** One of our sign-in cookies (hd_s, ld_s) as the web view holds it for the Hotel Desk address, or null. */
+    private String readCookie(String name) {
         String ck = CookieManager.getInstance().getCookie(APP_URL);
         if (ck == null) return null;
         for (String part : ck.split(";")) {
             part = part.trim();
-            if (part.startsWith("hd_s=")) {
-                String v = part.substring(5);
+            if (part.startsWith(name + "=")) {
+                String v = part.substring(name.length() + 1);
                 if (SESSION_RE.matcher(v).matches()) return v;
             }
         }
@@ -446,11 +451,13 @@ public class MainActivity extends Activity {
     /** Puts the saved sign-in back into the web view's cookie jar if the web view lost it (same cookie the server set at sign-in). */
     private void restoreSessionCookie() {
         try {
-            String t = prefs.getString(KEY_SESSION, "");
-            if (t == null || !SESSION_RE.matcher(t).matches()) return;
-            if (readSessionCookie() != null) return;
             CookieManager cm = CookieManager.getInstance();
-            cm.setCookie("https://" + BASE_HOST + "/hotel", "hd_s=" + t + "; Path=/hotel; Max-Age=" + (14 * 86400) + "; Secure; HttpOnly; SameSite=Strict");
+            String t = prefs.getString(KEY_SESSION, "");
+            if (t != null && SESSION_RE.matcher(t).matches() && readSessionCookie() == null)
+                cm.setCookie("https://" + BASE_HOST + "/hotel", "hd_s=" + t + "; Path=/hotel; Max-Age=" + (14 * 86400) + "; Secure; HttpOnly; SameSite=Strict");
+            String ld = prefs.getString(KEY_LD, "");
+            if (ld != null && SESSION_RE.matcher(ld).matches() && readCookie("ld_s") == null)
+                cm.setCookie("https://" + BASE_HOST + "/", "ld_s=" + ld + "; Path=/; Max-Age=" + (30 * 86400) + "; Secure; HttpOnly; SameSite=Strict");
             cm.flush();
         } catch (Throwable ignored) { }
     }

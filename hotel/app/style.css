@@ -1082,3 +1082,7 @@ table.foltab a.ledit{font-size:12px;margin-left:6px}
 #p_splitBox .trow{padding-left:14px;padding-right:14px}
 .splitck{text-align:left}
 .splithead{padding:0 14px;font-weight:700;color:#1d4ed8;font-size:13px;text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px}
+/* Dec 8: hotel switch on the simple (phone) screens, and the "Simple screen" button on the full screens inside the app */
+.phhead .btn.amber{background:#b7791f;color:#fff}
+.phsw{display:flex;flex-direction:column;gap:8px;padding:10px;border:1px solid #d6dbe4;border-radius:12px}.phsw b{font-size:14px;color:#5b6474}.phsw .btn.on{opacity:.75}
+.hright .phback{white-space:nowrap}
