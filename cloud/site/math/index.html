@@ -336,6 +336,8 @@ select{min-height:50px;border:3px solid var(--line);border-radius:16px;backgroun
 .nhpad button{flex:1;min-height:64px;font-size:30px;font-weight:800;border-radius:18px;touch-action:none}
 .nhpad button.jump{background:var(--grass);color:#fff;flex:1.4}
 .nhpad button.flip{flex:1.6;font-size:24px;background:light-dark(#dff0ff,#2f3f78)}
+.nhpads.two{display:flex;gap:14px}.nhpads.two .nhpad{flex:1;min-width:0;gap:6px;position:relative}.nhpads.two .nhpad button{min-height:56px;font-size:24px}
+.nhpads.two .nhpad::before{content:attr(data-who);position:absolute;top:-18px;left:4px;font-size:12px;font-weight:800}.nhpad.p2 button:not(.jump){background:light-dark(#dcf5dc,#2f5a3a)}
 .nhpad button.on{transform:translateY(3px);box-shadow:0 1px 0 var(--line)}
 .nhquiz{position:absolute;inset:0;display:grid;place-items:center;background:rgb(20 12 30 / .55);text-align:center}
 .nhquiz>div{background:var(--card);border:4px solid var(--line);border-radius:20px;padding:16px 20px;font-weight:800;min-width:min(320px,90%)}
@@ -388,7 +390,7 @@ select{min-height:50px;border:3px solid var(--line);border-radius:16px;backgroun
   </div>
 </div>
 
-<script src="games.js?v=6" defer></script>
+<script src="games.js?v=7" defer></script>
 <style>
 /* tablets: a little smaller so the problem, keypad and hill fit on one screen */
 @media (min-width:600px) and (max-height:1100px), (min-width:600px) and (max-width:1100px){
@@ -701,6 +703,7 @@ let funDone=null,funTimers=[];
 const clearFun=()=>{funTimers.forEach(t=>{clearTimeout(t);clearInterval(t)});funTimers=[];if(funStop){try{funStop()}catch(e){}funStop=null}};
 const GAMES=[
   {k:'adventure',n:"Pip's Adventure",ic:'🏃',d:'Run, jump over gaps, stomp snails, grab coins. Bump the block with the right answer!',big:1},
+  {k:'tanks',n:'Tank Squad',ic:'🛡️',d:'1 or 2 players! Drive your tank and protect the castle from the robot tanks. Bonus math questions give extra tanks.',big:1},
   {k:'pinball',n:'LED Pinball',ic:'🎰',d:'Flip the ball into the smiley bumpers and lights! Light up M-A-T-H for a bonus question.',big:1},
   {k:'blocks',n:'Block Stack',ic:'🧱',d:'Turn and drop the falling blocks to clear lines. Bonus math every 2 lines!',big:1},
   {k:'wheel',n:'Spin the Wheel',ic:'🎡',d:'Spin for coins or extra game minutes. A spin uses 3 minutes.',big:1},
@@ -714,7 +717,7 @@ let funStop=null,funGid=null;
 function fun(after,name){
   funDone=after||null;$('fun').hidden=false;$('funGo').textContent=after?(after.games?'Back to games':'Back to math ➜'):'Close';
   const small=['balloons','memory','catcher','path','speed'],g=name||pick(small);
-  $('fun').querySelector('.fun').classList.toggle('wide',['adventure','blocks','wheel','pinball'].includes(g));
+  $('fun').querySelector('.fun').classList.toggle('wide',['adventure','blocks','wheel','pinball','tanks'].includes(g));
   if(small.includes(g))return ({balloons,memory,catcher,path,speed})[g]();
   bigGame(g);
 }
@@ -725,12 +728,13 @@ function bigGame(g){
   const hat=PLAY&&itemOf(PLAY.wear&&PLAY.wear.hat),pet=PLAY&&itemOf(PLAY.wear&&PLAY.wear.pet);
   const opts={question:quickFact,world:PLAY?PLAY.world:0,hat:hat?hat.icon:'',pet:pet?pet.icon:'',sound:{beep:(f,d)=>beep(f,d),yay,oops}};
   const finish=async res=>{   // coins from the game (at most 25, once per game; the server checks)
-    let txt=res.win!==undefined?(res.win?'🏁 You made it! ':'Game over. ')+`🪙 ${res.coins} coins · ${res.right} right answers.`:res.lines!==undefined?`Score ${res.score} · ${res.lines} lines.`:`Score ${res.score}${res.bonus?` · ${res.bonus} bonus question${res.bonus>1?'s':''} right`:''}.`;
+    let txt=res.win!==undefined?(res.win?'🏁 You made it! ':'Game over. ')+`🪙 ${res.coins} coins · ${res.right} right answers.`:res.lines!==undefined?`Score ${res.score} · ${res.lines} lines.`:res.kills!==undefined?`Score ${res.score} · ${res.kills} robot tanks stopped · level ${res.level}.`:`Score ${res.score}${res.bonus?` · ${res.bonus} bonus question${res.bonus>1?'s':''} right`:''}.`;
     if(PLAY&&funGid&&funGid!=='test'){const g0=funGid;await tickGame(true);try{const d=await api('/api/math/gameend',{kid:st.kid,gid:g0,coins:res.coins});funGid=null;stopTick();applyPlay(d.kid);txt+=` You earned 🪙 ${d.coins} coins!`}catch(e){}}
     else if(funGid==='test')txt+=' (Owner test: no coins.)';
     $('funP').textContent=txt+' Press the button to go back.';
   };
   if(g==='adventure'){$('funT').textContent="🏃 Pip's Adventure";$('funP').textContent='◀ ▶ to run, ⤒ to jump (keyboard: arrows + space). Bump the block with the right answer!';funStop=NG.adventure($('funArea'),{...opts,onEnd:finish})}
+  else if(g==='tanks'){$('funT').textContent='🛡️ Tank Squad';$('funP').textContent='Pick 1 or 2 players. Drive with the arrows (or W A S D), 💥 to shoot. Keep the robot tanks away from the castle!';funStop=NG.tanks($('funArea'),{...opts,onEnd:finish})}
   else if(g==='pinball'){$('funT').textContent='🎰 LED Pinball';$('funP').textContent='Hold 🚀 to pull the plunger and let go to launch. ◀ Flip / Flip ▶ (keyboard: ← → and space).';funStop=NG.pinball($('funArea'),{...opts,onEnd:finish})}
   else if(g==='blocks'){$('funT').textContent='🧱 Block Stack';$('funP').textContent='◀ ▶ move, ⟳ turn, ▼ down, ⤓ drop (keyboard: arrows, up = turn, space = drop).';funStop=NG.blocks($('funArea'),{...opts,onEnd:finish})}
   else{$('funT').textContent='🎡 Spin the Wheel';$('funP').textContent=PLAY?(OWNER_TEST()?'Owner test: spins are free and give nothing.':`You have 🎮 ${minsLeft()} game minutes. A spin uses 3.`):'Spin for fun!';
@@ -773,7 +777,7 @@ $('groom').addEventListener('click',async e=>{
   funGid=null;
   if(PLAY&&b.dataset.game!=='wheel'){try{const d=await api('/api/math/gamestart',{kid:st.kid});funGid=d.gid;applyPlay(d.kid)}catch(x){$('gamesErr').textContent=x.message;b.disabled=false;return}
     gameTickAt=Date.now();stopTick();gameTick=setInterval(()=>tickGame(false),15000);}
-  $('games').hidden=true;const back=()=>{stopTick();if(funGid){tickGame(true);if(!['adventure','blocks','pinball'].includes(b.dataset.game))api('/api/math/gameend',{kid:st.kid,gid:funGid,coins:0}).catch(()=>{})}drawGames();$('games').hidden=false};back.games=true;fun(back,b.dataset.game);
+  $('games').hidden=true;const back=()=>{stopTick();if(funGid){tickGame(true);if(!['adventure','blocks','pinball','tanks'].includes(b.dataset.game))api('/api/math/gameend',{kid:st.kid,gid:funGid,coins:0}).catch(()=>{})}drawGames();$('games').hidden=false};back.games=true;fun(back,b.dataset.game);
 });
 // Number catch: tap the numbers that fit the rule (multiples of n), 20 seconds
 function catcher(){
