@@ -22,10 +22,17 @@ await step('setup: master, hotel, owner', async () => {
   await p.goto(ownerLink); await p.waitForSelector('#lp2'); await p.fill('#lp', 'ownerpassword1'); await p.fill('#lp2', 'ownerpassword1'); await p.click('button[type=submit]'); await p.waitForSelector('#rcCode');
   await p.check('#rcOk'); await p.click('#rcGo'); await p.waitForSelector('.tiles');
 });
-await step('setup: a walk-in guest checked in, leaving today+1', async () => {
-  await go(p, '[data-act=walkIn]'); await p.waitForSelector('#r_nights'); await p.click('[data-act=wizNext]'); await p.waitForSelector('[data-act=wizType]'); await p.click('[data-act=wizType]:not([disabled])');
-  await p.waitForSelector('#r_last'); await p.fill('#r_last', 'Printer'); await p.fill('#r_first', 'Paula'); await p.click('[data-act=wizNext]'); await p.waitForSelector('[data-act=saveRes]'); await p.click('[data-act=saveRes]');
-  await p.waitForTimeout(1500); await p.evaluate(() => { document.querySelector('#modal').innerHTML = ''; });
+// The reservation wizard (same as ui.test.mjs): room type, room, guest, then the final button.
+const wiz = async (pg, o = {}) => {
+  await pg.waitForSelector('#r_nights'); await pg.click('[data-act=wizNext]'); await pg.waitForSelector('[data-act=wizType]');
+  await pg.click(`tr[data-type="${o.type}"] td:nth-child(2)`); await pg.waitForSelector(`tr.hi[data-type="${o.type}"]`); if (o.room) await pg.selectOption('#r_room', o.room); await pg.click(`[data-act=wizType][data-type="${o.type}"]`);
+  await pg.waitForSelector('#r_last'); for (const [k, v] of Object.entries(o.guest || {})) await pg.fill('#r_' + k, v);
+  await pg.click('[data-act=wizNext]'); await pg.waitForSelector('[data-act=saveRes]'); await pg.click('[data-act=saveRes]');
+};
+await step('setup: a walk-in guest (checked in)', async () => {
+  await go(p, '[data-act=walkIn]'); await p.waitForSelector('#r_arrive:disabled'); await wiz(p, { type: 'NK', room: '102', guest: { last: 'Printer', first: 'Paula', dob: '1990-01-01' } });
+  await p.waitForTimeout(1500); await p.evaluate(() => { document.querySelector('#modal').innerHTML = ''; ED = null; FO = null; }); await p.evaluate(() => refresh());
+  const n = await p.evaluate(() => S.res.filter(r => r.status === 'inhouse').length); if (!n) throw new Error('nobody in house');
 });
 for (const [nav, want] of [['departures', 'Departures'], ['arrivals', 'Arrivals'], ['inhouse', 'In House']])
   await step(`${want} list: PRINT button prints the list`, async () => { await go(p, `[data-nav=${nav}]`); await p.waitForSelector('[data-act=printList]'); await printed(() => p.click('[data-act=printList]'), want); });

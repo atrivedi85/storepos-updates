@@ -113,7 +113,7 @@ The entry names the agent and app, explains what changed, links the branch, comm
   (2) The browser's own Print (Ctrl+P / menu) printed an empty page (print shows only `#print`): a `beforeprint` handler now fills `#print` with what is on screen (`screenPrintHtml`) unless a Print button filled it in the last 5 s.
   (3) Inside the apps `window.print()` did nothing: `window.print` now calls `HotelAndroid.print()` / `HotelIOS.print()` (new in the apps: Android PrintManager + WebView print adapter, iOS UIPrintInteractionController), or tells the person to update an older app.
   Files: hotel/app/app.js, index.html (cache `?v=20261208b`), android-hotel MainActivity.java, ios-hotel HotelViewController.swift, new test `hotel/test/print.test.mjs`.
-  NOT finished: print.test.mjs was not seen passing yet (setup trouble in the cloud box); the app part needs a new Android build to Play and the first TestFlight build. Not tried on a real printer.
+  Tested: print.test.mjs 33 steps pass (every report, the 3 lists, folio, registration card, confirmation, housekeeping list, Ctrl+P, app bridge). NOT finished: the app part needs a new Android build to Play and the first TestFlight build. Not tried on a real printer.
 
 - **2026-12-08 — Claude (cloud) — Hotel Desk app: 3 fixes the owner asked for.** (1) Inside the app the full screens have a "📱 Simple screen" button in the top bar (the way back was hidden in the person menu).
   (2) The simple (phone) screens get the hotel switch: master "◀ Hotels" button + "◀ All hotels" in Menu; logins in 2+ hotels "⇄" + "Switch hotel" in Menu. (3) Fewer password prompts: the Hotel Desk sign-in
