@@ -119,8 +119,9 @@ export async function sendAri(core, c, deps, o) {
   const save = (type, d, patch) => { const old = snapOf(core, type, d, d).get(d) || {}; core.sql.exec('INSERT OR REPLACE INTO chxsnap(type,date,v) VALUES(?,?,?)', type, d, JSON.stringify({ ...old, ...patch })); };
   const fail = e => { if (e.deferred) return { sent: false, deferred: true, reason: e.message }; k.lastError = clip(e.message || e, 200); cxPut(core, { ...cxGet(core), lastError: k.lastError }); logAdd(core, 'channex', 'push', false, k.lastError); return { sent: false, reason: k.lastError }; };
   if (!avalues.length && !rvalues.length) { done(); core.sql.exec('DELETE FROM chxsnap WHERE date<?', t0); const k2 = cxGet(core); if (o.full) k2.lastFull = c.bdate; cxPut(core, { ...k2, lastError: '' }); return { sent: true, avail: 0, restr: 0 }; }
+  const tasks = [];   // Channex's task id for each request (the certification form asks for them; shown in the Channex log)
   const post = async (path, values, what) => {
-    await rlTake(core, deps, 1); const r = await cl.post(path, { values });
+    await rlTake(core, deps, 1); const r = await cl.post(path, { values }); for (const x of (r && Array.isArray(r.data) ? r.data : [])) if (x && x.id) tasks.push((path === '/availability' ? 'availability ' : 'rates ') + String(x.id).slice(0, 40));
     const w = r.meta && r.meta.warnings; if (Array.isArray(w) && w.length) throw new Error('Channex did not take some ' + what + ': ' + short(JSON.stringify(w[0].warning || w[0]), 120));
   };
   try {
@@ -129,8 +130,8 @@ export async function sendAri(core, c, deps, o) {
   } catch (e) { return fail(e); }
   done(); core.sql.exec('DELETE FROM chxsnap WHERE date<?', t0);
   const k2 = cxGet(core); k2.lastPush = clock(core); k2.lastError = ''; if (o.full) k2.lastFull = c.bdate; cxPut(core, k2);
-  logAdd(core, 'channex', 'push', true, (o.full ? 'full send: ' : '') + avalues.length + ' room-count range(s), ' + rvalues.length + ' price/rule range(s)');
-  return { sent: true, avail: avalues.length, restr: rvalues.length };
+  logAdd(core, 'channex', 'push', true, (o.full ? 'full send: ' : '') + avalues.length + ' room-count range(s), ' + rvalues.length + ' price/rule range(s)' + (tasks.length ? ' · task ' + tasks.join(', ') : ''));
+  return { sent: true, avail: avalues.length, restr: rvalues.length, tasks };
 }
 export const sendNow = (core, deps) => sendAri(core, core.cfg(), deps, {});   // the short-delay send after a change (hotel.js alarm)
 export const wantSend = core => { const k = cxGet(core); return !!(k.on && k.propertyId && core.one("SELECT 1 x FROM chq WHERE channel='channex' LIMIT 1")); };
