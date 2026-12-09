@@ -285,6 +285,7 @@ export async function serverCheck(core, c, deps) {
   if (!fresh.on) return true;
   await contentSync(core, c, deps); await dirSet(core, deps, true);
   try { await ensureWebhook(core, deps); } catch (e) { const k2 = cxGet(core); k2.lastError = 'Webhook: ' + clip(e.message, 150); cxPut(core, k2); }
+  await sendAri(core, c, deps, { full: true });   // everything once on the new server, whichever button or timer noticed the move
   return true;
 }
 async function dirSet(core, deps, on) { const k = cxGet(core); if (k.propertyId) await deps.dir('/internal/channex/set', 'POST', { hotel: core.hotelId, propertyId: k.propertyId, on }); }

@@ -290,7 +290,9 @@ await t('moving to the real Channex server (CHANNEX_BASE changed): the old ids a
   const av = mock.reqs('/availability'); assert.equal(av.length, 1, 'one full send'); assert.ok(av[0].body.values.every(v => v.property_id === k.propertyId && v.date_from && v.date_to));
   assert.equal((await mokOp(A, 'chxStatus', {})).channex.staging, false);
   mock.reset(); await site.cron(); assert.equal(mock.calls.filter(x => x.path === '/properties' || x.path.startsWith('/availability')).length, 0, 'nothing again on the next timer');
-  site.chx.env.CHANNEX_BASE = '';
+  // the same move noticed by the master's Sync now button (not the timer) also sends everything once
+  site.chx.env.CHANNEX_BASE = ''; mock.reset(); freshMinute(); await mokOp(A, 'chxSync', {});
+  assert.equal(mock.calls.filter(x => x.method === 'POST' && x.path === '/properties').length, 1); assert.equal(mock.reqs('/availability').length, 1, 'Sync now after a move: one full send');
 });
 
 export const count = n; console.log('\nchannex: ' + n + ' passed');
