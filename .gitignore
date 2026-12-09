@@ -1,8 +1,0 @@
-cloud/public/
-ios-hotel/Generated/
-ios-hotel/*.xcodeproj/
-ios-pdfstudio/Generated/
-ios-pdfstudio/*.xcodeproj/
-
-hotel-cardhelper/dist/
-android-hotel/app/google-services.json

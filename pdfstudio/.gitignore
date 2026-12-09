@@ -1,9 +1,0 @@
-node_modules
-dist
-dist-web/
-release
-upload/
-keys/
-worker/seed-admin.sql
-.wrangler/
-.vs/

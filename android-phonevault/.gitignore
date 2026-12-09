@@ -1,7 +1,0 @@
-keystore.properties
-local.properties
-*.jks
-build/
-.gradle/
-.idea/
-.kotlin/
