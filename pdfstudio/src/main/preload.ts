@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import type { CloudEvent, CloudListing } from '../shared/cloud';
 
-export interface AuthStatus { signedIn: boolean; username?: string; email?: string; role?: string; offline?: boolean; daysLeft?: number; error?: string }
+export interface AuthStatus { signedIn: boolean; username?: string; email?: string; role?: string; offline?: boolean; daysLeft?: number; error?: string; trial?: boolean; trialEnded?: boolean; canTrial?: boolean }
 export interface LoginResult extends AuthStatus { need2fa?: string; ticket?: string; to?: string; canEmail?: boolean }
 
 import type { ScanAiTask, ScanAiResult } from '../shared/scan-ai';
@@ -15,6 +15,8 @@ const api = {
   login2fa: (ticket: string, code: string): Promise<LoginResult> => ipcRenderer.invoke('auth:login2fa', ticket, code),
   login2faEmail: (ticket: string): Promise<{ ok: boolean; to?: string; error?: string }> => ipcRenderer.invoke('auth:login2faEmail', ticket),
   logout: (): Promise<void> => ipcRenderer.invoke('auth:logout'),
+  // 7-day free trial without an account: web, iPhone/iPad and Android only (see web/webapi.ts). The Windows app has none.
+  trialStart: async (): Promise<AuthStatus | null> => null,
   onAuthChanged: (cb: (s: AuthStatus) => void) => ipcRenderer.on('auth:changed', (_e, s) => cb(s)),
   cloudList: (): Promise<CloudListing> => ipcRenderer.invoke('cloud:list'),
   cloudCreate: (name: string, bytes: Uint8Array): Promise<string> => ipcRenderer.invoke('cloud:create', name, bytes),

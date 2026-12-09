@@ -98,6 +98,24 @@ async function cloudWrite(id: string, d: Uint8Array): Promise<void> {
   }
 }
 
+
+// ---- 7-day free trial without an account (Dec 9, 2026) ----
+// "Try free for 7 days" on the sign-in screen: the editor works on THIS device for 7 days (open, edit, fill, sign, save to the
+// device). Anything that needs the server (My files, Send for signature, invites, Scan AI) asks them to sign in. After 7 days
+// the sign-in screen comes back without the trial button. The start day is kept on the device only (no account, no server).
+const TRIAL = 'pdfstudio.trialStart', TRIAL_DAYS = 7;
+function trialStartedAt(): number { try { return +(localStorage.getItem(TRIAL) || 0) || 0; } catch { return 0; } }
+function trialInfo() {
+  const t = trialStartedAt(); if (!t) return { started: false, active: false, ended: false, daysLeft: TRIAL_DAYS };
+  const left = t + TRIAL_DAYS * 864e5 - Date.now();
+  return { started: true, active: left > 0, ended: left <= 0, daysLeft: Math.max(0, Math.ceil(left / 864e5)) };
+}
+let inTrial = false;   // true while the person uses the trial (not signed in)
+const trialStatus = (): AuthStatus => { const i = trialInfo(); inTrial = true; return { signedIn: true, trial: true, username: 'Free trial', daysLeft: i.daysLeft }; };
+const TRIAL_ENDED = 'Your 7-day free trial on this device has ended. Sign in to keep using PdfStudio. No account yet? Tap "Create an account" below.';
+const notSignedIn = (error?: string): AuthStatus => { inTrial = false; const i = trialInfo(); return i.ended ? { signedIn: false, trialEnded: true, error: error || TRIAL_ENDED } : { signedIn: false, canTrial: true, error }; };
+function needAccount(what: string): void { if (inTrial) throw new Error(`Sign in to ${what}. The free trial covers editing, filling and signing PDFs on this device. Use the account menu (top right) to sign in.`); }
+
 // ---- account (cookie session served by the Worker) ----
 let authCb: ((s: AuthStatus) => void) | null = null;
 const post = (p: string, body?: unknown) => af(`${SERVER}/api/${p}`, {
@@ -110,6 +128,7 @@ async function loginResult(r: Response): Promise<any> {
   if (j.need2fa) return { signedIn: false, need2fa: j.need2fa, ticket: j.ticket, to: j.to, canEmail: j.canEmail };
   keepToken(j.token);
   remember(j.user);
+  inTrial = false;
   return toStatus(j.user);
 }
 
@@ -127,20 +146,22 @@ async function authStatus(): Promise<AuthStatus> {
   for (let i = 0; i < 3; i++) {
     try {
       const r = await af(`${SERVER}/api/me`);
-      if (r.ok) { const u = (await r.json()).user; remember(u); return toStatus(u); }
-      if (r.status === 401 || r.status === 403) { forget(); dropToken(); return { signedIn: false }; }
+      if (r.ok) { const u = (await r.json()).user; remember(u); inTrial = false; return toStatus(u); }
+      if (r.status === 401 || r.status === 403) { forget(); dropToken(); return trialInfo().active ? trialStatus() : notSignedIn(); }
       problem = 'The PdfStudio server is busy right now. Try again in a moment.';
     } catch { problem = 'Cannot reach the PdfStudio server.'; }
     if (i < 2) await wait(1500);
   }
   const u = recall();
-  return u ? toStatus(u) : { signedIn: false, error: problem };
+  if (u) return toStatus(u);
+  return trialInfo().active ? trialStatus() : notSignedIn(problem);
 }
 // A rejected session (account disabled, signed out elsewhere) locks the editor; network trouble does not.
 setInterval(async () => {
   try {
+    if (inTrial) { if (!trialInfo().active) authCb?.(notSignedIn()); return; }   // trial: nothing to check on the server
     const r = await af(`${SERVER}/api/me`);
-    if (r.status === 401 || r.status === 403) { forget(); dropToken(); authCb?.({ signedIn: false, error: 'Your session has ended. Sign in to continue.' }); }
+    if (r.status === 401 || r.status === 403) { forget(); dropToken(); authCb?.(notSignedIn('Your session has ended. Sign in to continue.')); }
   } catch { /* offline: keep working */ }
 }, 10 * 60 * 1000);
 
@@ -170,22 +191,29 @@ const api: { [K in keyof Api]: (...a: Parameters<Api[K]>) => any } = {
   logout: async () => {
     try { await post('logout'); } catch { /* ignore */ }
     forget(); dropToken();
-    authCb?.({ signedIn: false });
+    authCb?.(notSignedIn());
+  },
+  trialStart: async () => {
+    const i = trialInfo(); if (i.ended) return notSignedIn();
+    if (!i.started) { try { localStorage.setItem(TRIAL, String(Date.now())); } catch { return { signedIn: false, error: 'This browser does not allow saving, so the free trial cannot start here. Try a normal (not private) window.' }; } }
+    return trialStatus();
   },
   onAuthChanged: (cb) => { authCb = cb; },
   initFiles: async () => [],
-  scanAi: (task?: ScanAiTask, image?: string) => scanAiRequest((p, init) => af(`${SERVER}/api/${p}`, init as RequestInit), task, image),
+  scanAi: async (task?: ScanAiTask, image?: string) => { needAccount('use Scan AI'); return scanAiRequest((p, init) => af(`${SERVER}/api/${p}`, init as RequestInit), task, image); },
   // Web and Android print inside the page (hidden frame / Android print screen), see renderer/print.ts
   printPages: async () => ({ ok: false, error: 'web' }),
-  esign: (method: string, path: string, body?: unknown) => esignApi.json(method, path, body),
-  esignBytes: (path: string) => esignApi.bytes(path),
-  esignCreate: (meta: unknown, pdf: Uint8Array) => esignApi.create(meta, pdf),
-  esignPutFinal: (id: string, pdf: Uint8Array) => esignApi.putFinal(id, pdf),
+  esign: async (method: string, path: string, body?: unknown) => { needAccount('send PDFs for signature'); return esignApi.json(method, path, body); },
+  esignBytes: async (path: string) => { needAccount('send PDFs for signature'); return esignApi.bytes(path); },
+  esignCreate: async (meta: unknown, pdf: Uint8Array) => { needAccount('send PDFs for signature'); return esignApi.create(meta, pdf); },
+  esignPutFinal: async (id: string, pdf: Uint8Array) => { needAccount('send PDFs for signature'); return esignApi.putFinal(id, pdf); },
   cloudList: async () => {
+    needAccount('keep files in the cloud (My files)');
     try { const l = await client.list(); return { ...l, offline: false }; }
     catch (x) { if (x instanceof CloudOffline) return { files: [], used: 0, quota: 0, offline: true }; throw x; }
   },
   cloudCreate: async (name, bytes) => {
+    needAccount('save files to the cloud');
     try { const f = await client.create(name, bytes); revs.set(f.id, { rev: f.rev, name: f.name }); return cloudPath(f.id, f.name); }
     catch (x) { if (x instanceof CloudOffline) throw needOnline('add a file to the cloud'); throw x; }
   },

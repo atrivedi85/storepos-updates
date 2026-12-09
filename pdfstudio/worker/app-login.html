@@ -28,6 +28,12 @@ a{color:var(--acc)}
   <div id="err"></div>
   <button id="go">Sign in</button>
 </form>
+<div id="trialBox" hidden style="margin-top:18px;padding-top:16px;border-top:1px solid var(--bd)">
+  <p style="margin:0 0 10px"><b style="color:var(--fg)">New to PdfStudio?</b> Use it free for 7 days on this device. No account needed.</p>
+  <button id="trialGo" type="button" style="background:#1f9d55">Try free for 7 days</button>
+</div>
+<p id="trialEnd" hidden style="margin-top:16px;color:var(--fg)">Your 7-day free trial on this device has ended. Sign in to keep using PdfStudio.</p>
+<small><a href="/books/login?signup=1&amp;next=%2Fpdfstudio%2Fapp%2F">Create an account</a></small>
 <small><a href="/books/login?recover=1&amp;next=%2Fpdfstudio%2Fapp%2F">Forgot your password?</a> Reset your Trivedi password with your Ledger Desk recovery code, then sign in with the new password.</small>
 </main>
 <script>
@@ -54,6 +60,20 @@ const B_=window.PdfAndroid||window.PdfIOS;
     if(r.ok){location.reload();return;}
     if(r.status===401||r.status===403)B_.clearToken&&B_.clearToken();
   }catch{}
+})();
+// 7-day free trial without an account (Dec 9, 2026). The start day is kept on this device only; the editor (web/webapi.ts)
+// reads the same key. The cookie only lets the Worker hand out the editor's files; every server feature still needs a sign-in.
+(()=>{
+  const K='pdfstudio.trialStart',DAY=864e5;let t=0;try{t=+localStorage.getItem(K)||0;}catch{}
+  const ended=t&&Date.now()-t>=7*DAY;
+  if(ended){$('trialEnd').hidden=false;return;}
+  $('trialBox').hidden=false;
+  $('trialGo').onclick=()=>{
+    try{if(!t)localStorage.setItem(K,String(Date.now()));}catch{$('err').textContent='This browser does not allow saving, so the free trial cannot start here. Try a normal (not private) window.';return;}
+    const start=t||Date.now(),left=Math.max(60,Math.round((start+7*DAY-Date.now())/1000));
+    document.cookie='pdfstudio_trial=1; Max-Age='+left+'; Path=/pdfstudio/app/; Secure; SameSite=Lax';
+    location.reload();
+  };
 })();
 $('f').onsubmit=async(e)=>{
   e.preventDefault();

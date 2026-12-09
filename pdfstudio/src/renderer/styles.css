@@ -773,3 +773,8 @@ html.mob .tb.invite span { display: none; }
 #toolbar .group.ovfg { padding: 0 !important; border: 0 !important; gap: 0; }
 #tbMore { flex: none; }
 #tbMore.has-active { background: color-mix(in srgb, #7c3aed 18%, transparent); border-color: #7c3aed; }
+
+/* Free trial strip on the phone home screen (Dec 9, 2026) */
+.mh-trial{margin:0 16px 14px;padding:12px 14px;border-radius:14px;background:rgba(31,157,85,.14);border:1px solid rgba(31,157,85,.45);font-size:14px;line-height:1.4}
+.mh-trial-btns{display:flex;gap:8px;margin-top:10px}
+.mh-trial-btns .btn{flex:1}

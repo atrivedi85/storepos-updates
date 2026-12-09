@@ -941,6 +941,8 @@ type AuthSt = Awaited<ReturnType<typeof api.authStatus>>;
 function showAccount(st: AuthSt) {
   const el = $('#stLic');
   el.textContent = '';
+  if (st.trial) { showTrial(st); return; }
+  app.mobile.setTrial(null);
   const who = document.createElement('span');
   who.textContent = `Signed in as ${st.username}` + (st.offline ? ` (offline - reconnect within ${st.daysLeft} day${st.daysLeft === 1 ? '' : 's'})` : '');
   const out = document.createElement('button');
@@ -968,6 +970,50 @@ function showAccount(st: AuthSt) {
     items.push({ sep: true }, { label: 'Invite a friend…', icon: 'invite', action: () => inviteFriend() }, { label: 'My cloud files', icon: 'cloud', action: () => app.cloudPanel() }, { label: 'Switch app', icon: 'apps', action: () => appsMenu() }, { label: 'Sign out', icon: 'logout', action: signOut });
     showMenu(items, r.right - 220, r.bottom + 4);
   };
+}
+
+// Free trial (no account, this device only; see web/webapi.ts): the status bar and the account button say how many days are left
+// and offer Sign in. Sign in here leaves the trial: the normal sign-in screen opens (unsaved work stays in the open tabs).
+function showTrial(st: AuthSt) {
+  const left = `Free trial: ${st.daysLeft} day${st.daysLeft === 1 ? '' : 's'} left`;
+  const el = $('#stLic');
+  const who = document.createElement('span');
+  who.textContent = left;
+  const inBtn = document.createElement('button');
+  inBtn.className = 'tb small';
+  inBtn.textContent = 'Sign in';
+  inBtn.onclick = () => trialSignIn();
+  el.append(who, inBtn);
+  $('#inviteBtn').classList.add('hidden');
+  app.mobile.setUser(null);
+  app.mobile.setTrial({ daysLeft: st.daysLeft || 0, signIn: () => trialSignIn(), join: () => openSiteApp('/books/login?signup=1&next=%2Fpdfstudio%2Fapp%2F') });
+  const btn = $('#acctBtn') as HTMLButtonElement;
+  btn.classList.remove('hidden');
+  btn.title = left;
+  btn.innerHTML = `<span class="av">★</span><span class="nm"></span>`;
+  btn.querySelector('.nm')!.textContent = 'Free trial';
+  btn.onclick = () => {
+    const r = btn.getBoundingClientRect();
+    showMenu([
+      { label: left, disabled: true },
+      { label: 'Cloud files and Send for signature need an account', disabled: true },
+      { sep: true },
+      { label: 'Sign in…', icon: 'logout', action: () => trialSignIn() },
+      { label: 'Create an account', icon: 'invite', action: () => openSiteApp('/books/login?signup=1&next=%2Fpdfstudio%2Fapp%2F') },
+    ], r.right - 260, r.bottom + 4);
+  };
+}
+function trialSignIn() {
+  lockCanTrial = false;
+  void promptLogin('');
+  const lock = $('#lock');
+  if (!$('#lockClose')) {
+    const x = document.createElement('button');
+    x.id = 'lockClose'; x.type = 'button'; x.className = 'btn'; x.textContent = 'Back to my free trial';
+    x.style.marginTop = '8px';
+    x.onclick = () => { lock.classList.add('hidden'); x.remove(); prompting = null; };
+    lock.querySelector('.lock-card')!.appendChild(x);
+  }
 }
 
 // 1.3.2: on a PC the toolbar stays ONE row. When the window is too narrow for every button, the least-used ones move
@@ -1089,6 +1135,7 @@ async function signOut() {
 }
 
 let prompting: Promise<void> | null = null;
+let lockCanTrial = false;   // set from the last auth status: true when this device can still start the 7-day free trial
 function promptLogin(message?: string): Promise<void> {
   if (prompting) return prompting;
   prompting = new Promise<void>((resolve) => {
@@ -1097,6 +1144,18 @@ function promptLogin(message?: string): Promise<void> {
     forgot.onclick = (e) => {
       e.preventDefault();
       openSiteApp(forgot.pathname + forgot.search);
+    };
+    const signup = $('#lockSignup') as HTMLAnchorElement;
+    signup.onclick = (e) => { e.preventDefault(); openSiteApp(signup.pathname + signup.search); };
+    // free trial (web, iPhone/iPad, Android): offered until it has been used up on this device
+    const trialBox = $('#lockTrial');
+    trialBox.classList.toggle('hidden', !lockCanTrial);
+    ($('#lockTrialGo') as HTMLButtonElement).onclick = async () => {
+      const r = await api.trialStart();
+      if (!r) return;
+      if (r.signedIn) { lock.classList.add('hidden'); showAccount(r); prompting = null; resolve(); return; }
+      err.textContent = r.error || 'The free trial could not start.';
+      trialBox.classList.add('hidden');
     };
     const form = $('#lockForm') as HTMLFormElement;
     const err = $('#lockErr'), go = $('#lockGo') as HTMLButtonElement;
@@ -1123,6 +1182,7 @@ function promptLogin(message?: string): Promise<void> {
       const r = ticket ? await api.login2fa(ticket, code.value) : await api.login(user.value, pass.value);
       go.disabled = false;
       if (r.signedIn) {
+        $('#lockClose')?.remove();
         pass.value = '';
         reset2fa();
         lock.classList.add('hidden');
@@ -1148,6 +1208,7 @@ function promptLogin(message?: string): Promise<void> {
 async function ensureSignedIn(): Promise<void> {
   const st = await api.authStatus();
   if (st.signedIn) { showAccount(st); return; }
+  lockCanTrial = !!st.canTrial;
   await promptLogin(st.error);
 }
 async function main() {
@@ -1160,7 +1221,10 @@ async function main() {
     $('#acctBtn').classList.add('hidden');
     $('#inviteBtn').classList.add('hidden');
     app.mobile.setUser(null);
-    promptLogin(s.error || 'You have been signed out. Sign in to continue.');
+    lockCanTrial = !!s.canTrial;
+    $('#lockClose')?.remove();
+    app.mobile.setTrial(null);
+    promptLogin(s.error || (s.canTrial ? '' : 'You have been signed out. Sign in to continue.'));
   });
   app.renderTabs();
   app.updateUi();

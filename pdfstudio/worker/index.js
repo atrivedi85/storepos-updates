@@ -26,7 +26,10 @@ export default {
       let signedIn = null;
       try { signedIn = await authenticate(request, env, url); }
       catch { return new Response('PdfStudio is busy for a moment. Please try again.', { status: 503, headers: { 'retry-after': '3', 'cache-control': 'no-store' } }); }   // a database hiccup must not look like a sign-out
-      if (!signedIn) {
+      // Free trial (Dec 9, 2026): the "Try free for 7 days" button on the login page sets this cookie (it ends with the trial).
+      // It only hands out the editor's files (the same code as the free desktop download); the API still needs a sign-in.
+      const trial = !signedIn && /(?:^|;\s*)pdfstudio_trial=1(?:;|$)/.test(request.headers.get('cookie') || '');
+      if (!signedIn && !trial) {
         if (url.pathname !== '/pdfstudio/app/') return new Response('Sign in required', { status: 401, headers: { 'cache-control': 'no-store' } });
         return new Response(request.method === 'HEAD' ? null : appLoginHtml, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-frame-options': 'DENY' } });
       }

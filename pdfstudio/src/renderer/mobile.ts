@@ -89,6 +89,9 @@ export class Mobile {
   }
 
   setUser(name: string | null) { this.user = name; if (this.mob) this.renderTitle(); }
+  // Free trial (no account): a strip under "Welcome" with the days left and Sign in / Create an account (set from app.ts showTrial)
+  trial: { daysLeft: number; signIn: () => void; join: () => void } | null = null;
+  setTrial(t: { daysLeft: number; signIn: () => void; join: () => void } | null) { this.trial = t; if (this.mob) this.render(); }
   private firstName() {
     if (!this.user) return '';
     const f = this.user.split(/[\s._@+-]+/)[0] || '';
@@ -218,6 +221,14 @@ export class Mobile {
     const scroll = el('div', 'mh-scroll');
     if (this.view === 'home') {
       scroll.append(el('h1', 'mh-title', {}, ''));
+      if (this.trial) {
+        const t = this.trial, d = t.daysLeft;
+        const bar = el('div', 'mh-trial', {}, `<span><b>Free trial: ${d} day${d === 1 ? '' : 's'} left.</b> Cloud files and Send for signature need an account.</span>`);
+        const a = el('button', 'btn', {}, 'Sign in'), j = el('button', 'btn', {}, 'Create an account');
+        a.onclick = () => t.signIn(); j.onclick = () => t.join();
+        const row = el('div', 'mh-trial-btns'); row.append(a, j); bar.append(row);
+        scroll.append(bar);
+      }
       if (this.searching) scroll.append(this.searchRow());
       const tips = this.tipsRow(); if (tips) scroll.append(tips);
       scroll.append(el('h2', 'mh-h', {}, 'What would you like to do?'), this.tilesRow(TILES, 'row'));

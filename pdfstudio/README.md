@@ -58,6 +58,16 @@ Test: `node build.mjs` then `node scripts/t-passwords.js` (Chrome + playwright).
 
 Anyone who can sign in to Ledger Desk. Ledger Desk is the only on/off switch (PdfStudio's own Disable button was removed 2026-11-21; old `disabled` flags in the database are ignored).
 
+## Free trial, 7 days, no account (Dec 9, 2026)
+
+Web, iPhone/iPad and Android (not the Windows app). The login page (`worker/app-login.html`) and the editor's sign-in screen have
+**Try free for 7 days**. It keeps the start day on the device (`localStorage['pdfstudio.trialStart']`) and sets the cookie
+`pdfstudio_trial=1` (ends with the trial) so `worker/index.js` hands out the editor's files without a session. In the trial the
+editor works on the device (open, edit, fill, sign, save to the device); My files, Send for signature, invites and Scan AI say
+"Sign in to …" (`needAccount()` in `src/web/webapi.ts`). The status bar / account button (PC) and a strip on the phone home
+screen show the days left with Sign in and Create an account (`/books/login?signup=1`, owner approves the account in Ledger Desk).
+After 7 days only Sign in is offered. Clearing the browser data restarts it; that is accepted (it is a try-out, the server keeps nothing).
+
 ## Password recovery
 
 Choose **Forgot your password?** on the PdfStudio sign-in screen. Enter your Trivedi email or username and your saved Ledger Desk recovery code, then choose a new password. Windows opens the reset form in your browser. Use the new password to sign in to PdfStudio. If you also lost the recovery code, ask the account owner for help.
