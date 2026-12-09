@@ -10,11 +10,13 @@
 // (hotels whose ownerEmail is that owner's e-mail, plus the owner's home hotel) decides which of THEIR hotels each person can open.
 // The master may also set it. Nobody can give access to a hotel they do not own.
 // People sign in with their e-mail address and can reset a forgotten password by e-mail.
+// Free trial (Dec 2026): anyone can start their own hotel from the sign-in screen (/auth/trial). It works fully for TRIAL_DAYS days, then
+// read-only (hotel.js refuses every change) until the master turns it on for good (/master/trialEnd) or gives more days. The master gets an e-mail per trial.
 import * as nc from 'node:crypto';
 import { Buffer } from 'node:buffer';
 import { dnrClean, dnrCanRemove } from './hotel-dnr.js';
 
-const SESSION_DAYS = 14, RESET_MIN = 60, INVITE_DAYS = 7;
+const SESSION_DAYS = 14, RESET_MIN = 60, INVITE_DAYS = 7, TRIAL_DAYS = 7, TRIALS_PER_IP_DAY = 3, TRIALS_PER_DAY = 40;
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';   // no 0 O 1 I L: nothing that looks like something else
 const normCode = c => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 40);   // typed with or without dashes / spaces, any case
 const now = () => Date.now();
@@ -136,6 +138,10 @@ export class DirectoryCore {
     u.priorFails = u.fails || 0; u.priorFailAt = u.lastFail || 0; u.fails = 0; u.lastLogin = now(); this.saveUser(u);
     return this.cookie(token, SESSION_DAYS * 86400);
   }
+  // Free trial: { until, ended, daysLeft } for a trial hotel, null for a normal (paid) one.
+  trialOf(h) { if (!h || !h.trial || !h.trial.until) return null; const left = h.trial.until - now(); return { until: h.trial.until, ended: left <= 0, daysLeft: Math.max(0, Math.ceil(left / 864e5)) }; }
+  hotelPub(h) { return { id: h.id, name: h.name, status: h.status, template: h.template, tz: h.tz, slug: this.ensureSlug(h).slug, trial: this.trialOf(h), rooms0: h.rooms0 || 0 }; }
+  masterEmail() { const r = this.one("SELECT email FROM d_users WHERE hotel='' LIMIT 1"); return r ? r.email : ''; }
   offMessage(h) { return 'The Hotel Desk account for ' + (h ? h.name : 'this hotel') + ' is turned off. Please contact your Hotel Desk provider.'; }
   // Who is this browser, and which hotel are they working in?
   whoami(s) {
@@ -143,7 +149,7 @@ export class DirectoryCore {
     if (u.role === 'master') {
       if (!s.as) return { user: { email: u.email, name: u.name, role: 'master', master: true, recovery: !!u.rc, trivedi: !!u.trivedi }, hotel: null };
       const h = this.hotel(s.as); if (!h) { this.sql.exec("UPDATE d_sessions SET as_hotel='' WHERE h=?", s.key); return { user: { email: u.email, name: u.name, role: 'master', master: true, recovery: !!u.rc, trivedi: !!u.trivedi }, hotel: null }; }
-      return { user: { email: u.email, name: u.name, role: 'owner', master: true, recovery: !!u.rc, trivedi: !!u.trivedi }, hotel: { id: h.id, name: h.name, status: h.status, template: h.template, tz: h.tz, slug: this.ensureSlug(h).slug } };
+      return { user: { email: u.email, name: u.name, role: 'owner', master: true, recovery: !!u.rc, trivedi: !!u.trivedi }, hotel: this.hotelPub(h) };
     }
     const home = this.hotel(u.hotel); if (!home) throw err(403, 'This login is not attached to a hotel any more.');
     if (home.status !== 'active') throw err(403, this.offMessage(home));
@@ -153,7 +159,7 @@ export class DirectoryCore {
     // This `role` is what the Hotel object (hotel.js > hotel-core.js) receives as me.role, so every permission check follows it.
     const role = this.roleAt(u, h);
     const list = (u.access || []).length ? [home].concat((u.access || []).map(i => this.hotel(i)).filter(x => x && x.status === 'active')).map(x => ({ id: x.id, name: x.name, current: x.id === h.id })) : [];
-    return { user: { email: u.email, name: u.name, role, title: u.title || '', master: false, recovery: !!u.rc, trivedi: !!u.trivedi, hotels: list, lastLogin: u.lastLogin || 0, priorFails: u.priorFails || 0, priorFailAt: u.priorFailAt || 0 }, hotel: { id: h.id, name: h.name, status: h.status, template: h.template, tz: h.tz, slug: this.ensureSlug(h).slug } };
+    return { user: { email: u.email, name: u.name, role, title: u.title || '', master: false, recovery: !!u.rc, trivedi: !!u.trivedi, hotels: list, lastLogin: u.lastLogin || 0, priorFails: u.priorFails || 0, priorFailAt: u.priorFailAt || 0 }, hotel: { ...this.hotelPub(h), contact: h.trial ? this.masterEmail() : undefined } };
   }
   roleAt(u, h) { const r = h && h.id !== u.hotel && u.roles ? u.roles[h.id] : ''; return HOTEL_ROLES.includes(r) && r !== 'owner' ? r : u.role; }
   newToken(email, kind) {
@@ -189,7 +195,7 @@ export class DirectoryCore {
     }
     if (p === '/internal/lookup') {   // the public booking page and calendar links: which hotel is this, and is it switched on? (only our own Worker can ask)
       if (!req.internal) throw err(404, 'Not found.'); const q = req.query || {}; let h = q.slug ? this.hotelBySlug(String(q.slug)) : this.hotel(q.id); if (!h) throw err(404, 'Not found.'); this.ensureSlug(h);
-      return { status: 200, json: { hotel: { id: h.id, name: h.name, slug: h.slug, tz: h.tz, status: h.status } } };
+      return { status: 200, json: { hotel: { id: h.id, name: h.name, slug: h.slug, tz: h.tz, status: h.status, trialEnded: !!(this.trialOf(h) || {}).ended } } };
     }
     if (p === '/internal/pushkey') {   // Staff Chat notifications (hotel-push.js): one sending key for all hotels; the first one offered is kept (only our own hotel objects can ask)
       if (!req.internal || !POST) throw err(404, 'Not found.'); let k = this.kv('pushkey', null); const cnd = b.candidate || {};
@@ -249,6 +255,24 @@ export class DirectoryCore {
       if (u.role !== 'master') { const h = this.hotel(u.hotel); if (!h || h.status !== 'active') throw err(403, this.offMessage(h)); }
       if (!u.trivedi || u.hash || u.rc) { u.trivedi = true; delete u.hash; delete u.salt; delete u.rc; this.log(email, 'now uses only the Trivedi account password (Hotel Desk password removed)'); }   // one account, one password
       this.log(email, 'signed in with the Trivedi account'); return { status: 200, json: { ok: true }, cookie: this.startSession(u) };
+    }
+    if (p === '/auth/trial' && POST) {   // free trial: a new hotel and its owner login, signed in at once (anyone, from the sign-in screen or the app)
+      const hotelName = clip(b.hotelName, 80), name = clip(b.name, 80), email = normEmail(b.email), tz = clip(b.tz, 40) || 'America/New_York';
+      if (!hotelName) throw err(400, 'Type the name of your hotel.');
+      if (!name) throw err(400, 'Type your name.');
+      if (!validEmail(email)) throw err(400, 'Type your e-mail address.');
+      if (b.password !== b.password2 && b.password2 !== undefined) throw err(400, 'The two passwords are not the same.');
+      if (this.user(email)) throw err(409, 'That e-mail address already has a Hotel Desk login. Sign in instead, or use "Forgot your password?".');
+      const day = new Date().toISOString().slice(0, 10), tc = this.kv('trialcount', {}); if (tc.day !== day) { tc.day = day; tc.n = 0; tc.ip = {}; }
+      const ipKey = req.ip ? sha(req.ip).slice(0, 16) : '';
+      if (tc.n >= TRIALS_PER_DAY || (ipKey && (tc.ip[ipKey] || 0) >= TRIALS_PER_IP_DAY)) throw err(429, 'Too many free trials were started today. Please try again tomorrow, or contact us.');
+      const u = { email, name, role: 'owner', created: now(), createdBy: 'free trial' }; this.setPw(u, b.password);
+      const h = { id: nc.randomBytes(9).toString('hex'), name: hotelName, status: 'active', created: now(), template: 'blank', tz, ownerEmail: email, paidThrough: '', note: 'Free trial', trial: { started: now(), until: now() + TRIAL_DAYS * 864e5 }, rooms0: Math.max(0, Math.min(300, parseInt(b.rooms, 10) || 0)) };
+      u.hotel = h.id; this.saveHotel(h); this.ensureSlug(h); this.saveUser(u);
+      tc.n++; if (ipKey) tc.ip[ipKey] = (tc.ip[ipKey] || 0) + 1; this.setKv('trialcount', tc);
+      this.log(email, 'started a free trial: ' + hotelName);
+      const m = this.masterEmail(); if (m) await this.mail(m, 'New Hotel Desk free trial: ' + hotelName, 'Someone started a ' + TRIAL_DAYS + '-day free trial of Hotel Desk.\n\nHotel: ' + hotelName + '\nName: ' + name + '\nE-mail: ' + email + '\nRooms (as typed): ' + clip(b.rooms, 10) + '\nPhone (as typed): ' + clip(b.phone, 30) + '\nTrial ends: ' + new Date(h.trial.until).toUTCString() + '\n\nAfter that the hotel is read-only until you turn it on in the master account (Hotels › Make paid).\n');
+      return { status: 200, json: { ok: true, hotel: h.id, until: h.trial.until }, cookie: this.startSession(u) };
     }
     if (p === '/auth/forgot' && POST) {   // always the same answer, so nobody can test which e-mail addresses have a login
       const email = normEmail(b.email), f = this.forgot[email] || (this.forgot[email] = []); const hour = now() - 36e5;
@@ -416,7 +440,7 @@ export class DirectoryCore {
     if (p === '/master/hotels') {
       const cnt = {}; for (const r of this.rows("SELECT hotel, COUNT(*) n FROM d_users WHERE hotel<>'' GROUP BY hotel")) cnt[r.hotel] = r.n;
       const all = this.allHotels(), per = {}; for (const h of all) if (h.ownerEmail) per[h.ownerEmail] = (per[h.ownerEmail] || 0) + 1;
-      const hotels = all.map(h => this.ensureSlug(h)).sort((a, b) => a.name.localeCompare(b.name)).map(h => { const o = h.ownerEmail ? this.user(h.ownerEmail) : null; return { ...h, users: cnt[h.id] || 0, ownerName: o ? o.name : '', ownerSignedIn: !!(o && o.lastLogin), ownerHotels: h.ownerEmail ? per[h.ownerEmail] || 1 : 0 }; });
+      const hotels = all.map(h => this.ensureSlug(h)).sort((a, b) => a.name.localeCompare(b.name)).map(h => { const o = h.ownerEmail ? this.user(h.ownerEmail) : null; return { ...h, trial: this.trialOf(h), users: cnt[h.id] || 0, ownerName: o ? o.name : '', ownerSignedIn: !!(o && o.lastLogin), ownerHotels: h.ownerEmail ? per[h.ownerEmail] || 1 : 0 }; });
       const owners = this.rows("SELECT data FROM d_users WHERE hotel<>''").map(x => JSON.parse(x.data)).filter(u => u.role === 'owner' && !u.disabled).map(u => ({ email: u.email, name: u.name || u.email, hotels: per[u.email] || 0 })).sort((a, b) => a.name.localeCompare(b.name));
       const m = this.kv('mail', null) || {};
       return { status: 200, json: { hotels, owners, mail: { host: m.host || 'smtp.gmail.com', port: m.port || 465, user: m.user || '', fromName: m.fromName || 'Hotel Desk', hasPass: !!m.pass } } };
@@ -458,6 +482,13 @@ export class DirectoryCore {
       }
       this.sql.exec("UPDATE d_sessions SET as_hotel='' WHERE as_hotel=?", h.id); this.sql.exec('DELETE FROM d_hotels WHERE id=?', h.id); { const m = this.kv('chxmap', {}); for (const k of Object.keys(m)) if (m[k].hotel === h.id) delete m[k]; this.setKv('chxmap', m); }
       this.log(me.email, 'deleted hotel ' + h.name + ' (' + h.id + ')'); return ok({ wipe: h.id, name: h.name });
+    }
+    if (p === '/master/trialEnd' && POST) {   // a free-trial hotel: make it a normal (paid) hotel, or give it more days
+      const h = this.hotel(b.id); if (!h) throw err(404, 'That hotel was not found.'); if (!h.trial) throw err(400, 'This hotel is not on a free trial.');
+      const days = Number(b.days) || 0;
+      if (days > 0) { h.trial.until = Math.max(h.trial.until, now()) + Math.min(days, 90) * 864e5; this.log(me.email, 'gave ' + h.name + ' ' + days + ' more trial days'); }
+      else { h.trialWas = h.trial; delete h.trial; if (h.note === 'Free trial') h.note = 'Was a free trial'; this.log(me.email, 'made ' + h.name + ' a paid hotel (trial ended)'); }
+      this.saveHotel(h); return ok({ trial: this.trialOf(h) });
     }
     if (p === '/master/status' && POST) {   // the kill switch
       const h = this.hotel(b.id); if (!h) throw err(404, 'That hotel was not found.'); if (!['active', 'off'].includes(b.status)) throw err(400, 'Pick on or off.');

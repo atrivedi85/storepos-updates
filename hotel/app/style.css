@@ -1107,3 +1107,10 @@ table.folio.fft input.ffrate { width: 84px !important; max-width: 84px; display:
 .fftot div { display: flex; gap: 18px; justify-content: space-between; min-width: 360px; }
 .fftot .big { font-size: 18px; border-top: 1px solid #dde3ec; padding-top: 6px; }
 .fftot .neg { color: #c0392b; }
+/* Free trial (Dec 2026) */
+.rcbanner.trialon{background:#e8f7ee;border-color:#9fd8b4}
+.rcbanner.trialend{background:#fde8e8;border-color:#f1a7a7}
+.trialask{margin-top:22px;padding-top:16px;border-top:1px solid #e3e3e8;text-align:center}
+.trialask p{margin:0 0 10px;font-size:14px;color:#3a3a3c}
+.trialask .btn.green{background:#34c759;border-color:#34c759;color:#fff;width:100%}
+.btn.sm.green{background:#34c759;border-color:#34c759;color:#fff}

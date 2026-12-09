@@ -27,6 +27,7 @@ export async function makeSite(repo) {
     if (/^\/(auth|master|account)\//.test(p)) return dir.handle({ method, path: p, query: query || {}, body, cookie: cookie || '', origin, ip, ledgerAdmin: !!owner });
     const w = await dir.handle({ method: 'GET', path: '/auth/whoami', query: {}, cookie: cookie || '', origin }); if (w.status !== 200) return w;
     if (!w.json.hotel) return { status: 400, json: { error: 'Open a hotel first.' } };
+    if (w.json.hotel.trial && w.json.hotel.trial.ended && method === 'POST' && !w.json.user.master) return { status: 403, json: { error: 'Your free trial has ended, so Hotel Desk is read-only now.', trialEnded: true } };   // same as hotel.js
     const id = w.json.hotel.id; const core = coreOf(id); chxFlags(core, id);
     core.hotelId = id; core.cardLive = () => [...(site.cardLive.get(id) || [])]; core.cardSend = (hid, m) => { if (!(site.cardLive.get(id) || new Set()).has(hid)) return false; site.jobs.push({ hotel: id, hid, msg: m }); if (site.onJob) Promise.resolve().then(() => site.onJob(id, hid, m)); return true; };   // the Card Helper's websocket: hotel-card.js asks who is online and sends them jobs
     await dnrPrepare(core, dirOf(origin), w.json.hotel, { path: p, body });   // same as hotel.js: a recent copy of the owner group's Do Not Rent list
@@ -48,6 +49,7 @@ export async function makeSite(repo) {
     const hotel = await lookup({ slug: p[2] }); if (!hotel) return { status: 404, json: { error: 'That booking page is not available.' } };
     if (!p[3]) { const r = await ask(hotel, '/pub/info', Object.fromEntries(u.searchParams)); return r.status === 200 ? { status: 200, html: renderBookPage(r.json), headers: BOOK_HEADERS } : { status: 404, json: r.json }; }
     if (p[3] === 'img') return ask(hotel, '/pub/img', { id: p[4] });
+    if (p[3] === 'api' && hotel.trialEnded && method === 'POST') return { status: 403, json: { error: 'Online booking is not available for this hotel right now. Please call the hotel.' } };   // same as hotel.js
     if (p[3] === 'api') return ask(hotel, '/pub/' + p[4], Object.fromEntries(u.searchParams), body);
     return { status: 404, json: { error: 'Not found' } };
   }

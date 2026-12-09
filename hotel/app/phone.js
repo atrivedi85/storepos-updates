@@ -109,7 +109,7 @@ function phBody() {
 function phPaint() {
   const home = PH.screen === 'home';
   $('#app').innerHTML = `<header class="phhead">${home ? '' : '<button type="button" class="btn sm" data-ph="home">◀ Home</button>'}<div class="brand"><img src="icon.png" alt=""><span>${esc(S.config.name)}</span></div>${S.me.master ? '<button type="button" class="btn sm amber" data-act="mClose" title="All hotels">◀ Hotels</button>' : (S.me.hotels || []).length > 1 ? '<button type="button" class="btn sm" data-ph="more" title="Switch hotel">⇄</button>' : ''}${typeof chBtn === 'function' ? chBtn() : ''}${typeof nfBell === 'function' ? nfBell() : ''}<button type="button" class="btn sm" data-ph="more" aria-label="Menu">☰ Menu</button></header>
-  <main class="phmain">${rcBanner()}${phBody()}</main>`;
+  <main class="phmain">${typeof trialBanner === 'function' ? trialBanner() : ''}${rcBanner()}${phBody()}</main>`;
 }
 function phMore() {
   const lock = phApp() && phCall('biometricStatus') !== 'unavailable';

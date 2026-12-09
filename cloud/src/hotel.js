@@ -47,6 +47,7 @@ export class Hotel extends DurableObject {
         const t = this.core.cronTick(hotel); if (t.mails.length) { try { await this.sendMails(u, hotel.id, t.mails); } catch (e) { /* mail trouble is not an audit problem */ } }   // the hotel's own timed rules (release at 6 pm, automatic night audit, reminders, data clean-up)
         this.chxAlarm(); return out(200, { feeds: r.length, jobs: t.done });
       }
+      if (hotel.trialEnded && req.method === 'POST') return out(403, { error: 'Online booking is not available for this hotel right now. Please call the hotel.' });   // a free trial that ended: no new bookings from the public page
       await dnrPrepare(this.core, this.dirCall(u), hotel, { path: '/op', body: { op: 'resSave' } });   // the booking page must not book a guest who is on the shared Do Not Rent list
       const r = publicHandle(this.core, { ...base, ip: req.headers.get('x-hd-ip') || '', origin: u.origin, hotel });
       if (r.task && r.status === 200 && r.task.kind === 'unifi') { try { r.json = { ...r.json, ...(await UF.run(this.core, r.task, (x, y) => fetch(x, y))) }; } catch (e) { r.json = { ok: false, error: 'The Wi-Fi did not answer. Ask the front desk.' }; } }   // the Wi-Fi sign-in page (hotel-unifi.js)
@@ -98,6 +99,8 @@ export class Hotel extends DurableObject {
     }
     let who = null; try { who = JSON.parse(decodeURIComponent(req.headers.get('x-hd-who') || '')); } catch (e) { /* not signed in */ }
     if (!who || !who.user || !who.hotel) return out(401, { error: 'Please sign in.' });
+    // A free trial that ended (hotel-dir.js trialOf): the hotel can still be looked at, but nothing can be changed until the master turns it on for good.
+    if (who.hotel.trial && who.hotel.trial.ended && req.method === 'POST' && !who.user.master) return out(403, { error: 'Your free trial has ended, so Hotel Desk is read-only now. You can still look at everything. To keep using it, contact us' + (who.hotel.contact ? ' at ' + who.hotel.contact : '') + '.', trialEnded: true });
     this.core = this.core || new HotelCore(this.ctx.storage.sql); this.chxFlags(this.core);
     this.cardWire();
     await dnrPrepare(this.core, this.dirCall(u), who.hotel, base);   // a recent copy of the owner group's Do Not Rent list (hotel-dnr.js)

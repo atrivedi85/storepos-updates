@@ -808,3 +808,10 @@ Code: `cloud/src/hotel-gphoto.js` (all rules), `hotel/app/gphoto.js` + `gphoto.c
 - **Backup**: `guestfiles` is in `TABLES` of `hotel-backup.js`. The owner's download has the pictures (newest first, up to 25 million characters, `GF_BACKUP_MAX`; beyond that only the small previews, `guestPhotosLeftOut` in the file). The 14 nightly copies keep only the small previews. Restore checks that each picture belongs to a reservation in the backup.
 - **Privacy**: room, damage and pet pictures, not ID cards (the screens say so). They are never sent to any AI, never in the repo. They are deleted with the guest's details (Setup > Privacy and Data "erase old guest details" and Undo import). No timer deletes them otherwise: they stay as long as the stay does.
 - **Not done**: no automatic reading of the picture; no bulk view of "all guests with photos"; housekeeping cannot view a photo again after attaching it; the nightly copies do not carry the full-size pictures.
+
+## Free trial (Dec 9, 2026)
+
+- Sign-in screen → **Try it free for 7 days** → `/auth/trial` (DirectoryCore in `cloud/src/hotel-dir.js`). Makes a new hotel (template blank, note "Free trial", `trial:{started,until}`, `rooms0` rooms made on first config in `hotel-core.js`) and its owner login, and signs them in. Limits: 3 a day per IP, 40 a day in all (kv `trialcount`). The master gets an e-mail.
+- whoami gives `hotel.trial = {until, ended, daysLeft}` and `hotel.contact` (master e-mail). `hotel.js` refuses every POST with 403 `trialEnded:true` once ended (master still can), and the public booking page refuses bookings.
+- App: `HTRIAL` + `trialBanner()` in `app.js` (green days-left, red ended). Master list: badge, **Make paid** (`/master/trialEnd {id}` → `trialWas`, never read-only again) and **+7 days** (`{id, days:7}`, up to 90).
+- Test: `node --no-warnings hotel/test/trial.test.mjs "$PWD"`.

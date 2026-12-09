@@ -925,6 +925,8 @@ export class HotelCore {
     me.username = clip(me.name || me.email, 60);
     if (!this.kv('config', null)) {   // first visit: make the hotel from its starter setup
       const h = req.hotel || {}, c0 = starterConfig(h.template); c0.name = clip(h.name, 80) || 'My Hotel';
+      const n0 = Math.min(300, Number(h.rooms0) || 0);   // a free trial says how many rooms it has: start with that many King rooms (101, 102 ... 30 to a floor) that the owner renames in Setup
+      if (n0 > 0 && !c0.rooms.length) for (let i = 0; i < n0; i++) { const fl = 1 + Math.floor(i / 30), no = String(fl * 100 + (i % 30) + 1); c0.rooms.push({ no, type: (c0.types[0] || {}).code || 'K', floor: String(fl), nosmoke: false, accessible: false, rentLast: false }); }
       try { c0.bdate = new Intl.DateTimeFormat('en-CA', { timeZone: h.tz || 'America/New_York' }).format(new Date()); } catch (e) { c0.bdate = new Date().toISOString().slice(0, 10); }
       this.setKv('config', c0);
     }
