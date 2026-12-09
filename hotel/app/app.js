@@ -995,11 +995,12 @@ function futureHtml(F) {
   const f = F.future; if (!f) return '<p class="hint" style="padding:20px">Loading the future folio…</p>';
   const nm = code => (S.config.codes.find(k => k.code === code) || S.config.taxes.find(t => t.code === code) || {}).name || code, wd = d => new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' });
   const G = []; for (const x of f.lines) { if (x.par && G.length) G[G.length - 1].tax += x.amount; else G.push({ ...x, tax: 0 }); }   // one row per charge, its taxes beside it
-  let run = F.balance, last = '';
-  const rows = G.map(x => { run += x.amount + x.tax; const day = x.bdate !== last; last = x.bdate; return `<tr class="${day ? 'ffday' : ''}"><td>${day ? esc(dshort(x.bdate)) + ' <span class="hint">' + wd(x.bdate) + '</span>' : ''}</td><td>${esc(nm(x.code))}</td><td>${esc(x.comment)}</td><td class="num">${money(x.amount)}</td><td class="num">${money(x.tax)}</td><td class="num">${money(x.amount + x.tax)}</td><td class="num">${money(run)}</td></tr>`; }).join('');
+  let run = F.balance, last = ''; const canRate = boss() && ['reserved', 'inhouse'].includes(F.res.status) && !F.res.dayUse;
+  const rows = G.map(x => { run += x.amount + x.tax; const day = x.bdate !== last; last = x.bdate; const ed = canRate && x.code === 'RM' && !x.par; return `<tr class="${day ? 'ffday' : ''}"><td>${day ? esc(dshort(x.bdate)) + ' <span class="hint">' + wd(x.bdate) + '</span>' : ''}</td><td>${esc(nm(x.code))}</td><td>${esc(x.comment)}</td><td class="num">${ed ? `<input class="ffrate" data-ffrate="${esc(x.bdate)}" value="${(x.amount / 100).toFixed(2)}" inputmode="decimal" title="Type the rate for this night and press Enter">` : money(x.amount)}</td><td class="num">${money(x.tax)}</td><td class="num">${money(x.amount + x.tax)}</td><td class="num">${money(run)}</td></tr>`; }).join('');
   const nights = new Set(f.lines.filter(x => x.code === 'RM' && !x.par).map(x => x.bdate)).size, end = F.balance + f.total;
   return `<div class="wrap folwrap"><table class="folio fft"><tr><th>Night</th><th>Description</th><th>Comments</th><th class="num">Amount</th><th class="num">Tax</th><th class="num">Total</th><th class="num">Balance</th></tr>${rows || '<tr><td colspan="7" class="hint">Nothing more to post on this stay.</td></tr>'}</table></div>
     <div class="fftot"><div><span>Balance now</span><b>${money(F.balance)}</b></div><div><span>Still to post (${nights} night${nights === 1 ? '' : 's'}, with tax)</span><b>${money(f.total)}</b></div><div class="big"><span>Balance at check-out (${esc(dshort(F.res.depart))})</span><b class="${end > 0 ? 'neg' : ''}">${money(end)}</b></div></div>
+    ${canRate ? `<p class="hint ffedhint">To change a night's rate, type it in the Amount box and press Enter. <label><input type="checkbox" id="ffToEnd"${FO.ffToEnd ? ' checked' : ''}> Also use it for every night after</label></p>` : ''}
     <p class="hint">What the night audit will post if nothing changes: room rate, package, recurring charges, extra-guest and pet charges, and taxes. Payments not yet made are not counted.</p>`;
 }
 function drawFolio() {
@@ -2335,6 +2336,9 @@ document.addEventListener('change', e => {
   if (t.id === 'tapeFloor' || t.id === 'hkFloor') { view.floor = t.value; return render(); }
   if (t.id === 'hkDirty') { view.hkDirty = t.checked; return render(); }
   if (t.id === 'optDate') { view.optDate = t.value; return; }
+  if (t.id === 'ffToEnd' && FO) { FO.ffToEnd = t.checked; return; }
+  if (t.dataset && t.dataset.ffrate && FO && FO.future) { const id = FO.res.id, on = t.dataset.ffrate, v = toCents(t.value); if (!Number.isFinite(v) || v < 0) { toast('Type the rate as a number, like 48.44.'); return drawFolio(); }
+    return run(async () => { const j = await api('/op', { op: 'nightRateSet', a: { id, on, rate: v, toEnd: !!FO.ffToEnd } }); if (FO && FO.res.id === id) { FO.future = j; try { S = await api('/state'); const rr = S.res.find(x => x.id === id); if (rr && FO && FO.res.id === id) Object.assign(FO.res, { rate: rr.rate, rates: rr.rates, history: rr.history || FO.res.history }); } catch (e) {} drawFolio(); toast('Rate changed. The night audit will post the new rate.'); } }); }
   if (t.id === 'p_code') return rwPostToggle();
   if (/^b_(from|to|floor)$/.test(t.id)) return blockSync();
   if (t.closest && t.closest('.rform')) { readOpts(); if (t.id === 'repFrom') fillShiftUsers(); return; }

@@ -1048,6 +1048,22 @@ export class HotelCore {
       // business date until someone marks it done. Anyone at the desk adds one or marks it done; the writer, the owner or a manager can delete it.
       case 'folioFuture': { const r = this.getRes(a.id), L = this.futureFolio(r, c), bal = (this.one("SELECT COALESCE(SUM(amount),0) s FROM lines WHERE res=? AND voided IS NOT 1", r.id) || {}).s || 0;
         return ok({ lines: L, posted: bal, total: L.reduce((t, x) => t + x.amount, 0) }); }
+      // Future folio rate change (owner, Dec 9 2026): the owner or a manager types a new rate on a night that is not posted yet, and the night audit posts that
+      // rate on that night. toEnd: the same rate for that night and every later night of the stay. Taxes follow the rate as usual.
+      case 'nightRateSet': { if (!(['owner', 'manager'].includes(me.role) || !me.role)) throw err(403, 'Only the owner or a manager can change the rate.');
+        const r = this.getRes(a.id), on = String(a.on || ''), v = cents(a.rate);
+        if (!['reserved', 'inhouse'].includes(r.status) || r.dayUse) throw err(400, 'The rate can be changed night by night only on a stay that is booked or checked in.');
+        if (v < 0 || v > 10000000) throw err(400, 'Type a rate of 0 or more.'); if (!(on >= r.arrive && on < r.depart)) throw err(400, 'That night is not part of this stay.');
+        if (on < c.bdate || this.hasRoomNight(r.id, on)) throw err(409, 'The night of ' + on + ' is already posted. Change it on the Posted tab (Edit on the line).');
+        const rates = {}; for (let d = r.arrive; d < r.depart; d = addDays(d, 1)) rates[d] = this.nightRate(r, d);
+        const days = Object.keys(rates).filter(d => d === on || (a.toEnd && d > on && !this.hasRoomNight(r.id, d))), was = days.map(d => rates[d]);
+        for (const d of days) rates[d] = v;
+        r.rates = rates; r.rateManual = false; r.wk = false; delete r.sp; if (r.cardNights) { r.cardNights = r.cardNights.filter(d => !days.includes(d)); if (!r.cardNights.length) delete r.cardNights; }
+        r.rate = r.rates[r.arrive > c.bdate || r.rates[c.bdate] == null ? r.arrive : c.bdate];
+        const what = 'Rate for ' + (days.length > 1 ? on + ' to ' + days[days.length - 1] : on) + ' changed to ' + (v / 100).toFixed(2) + (new Set(was).size === 1 ? ' (was ' + (was[0] / 100).toFixed(2) + ')' : '');
+        r.history.push({ at: now(), by: me.username, what }); this.putRes(r); this.log(me.username, what + ' on ' + (r.room || r.conf) + ' ' + r.last);
+        const L = this.futureFolio(r, c), bal = (this.one("SELECT COALESCE(SUM(amount),0) s FROM lines WHERE res=? AND voided IS NOT 1", r.id) || {}).s || 0;
+        return ok({ lines: L, posted: bal, total: L.reduce((t, x) => t + x.amount, 0) }); }
       case 'remindAdd': { const r = this.getRes(a.id), on = String(a.on || ''), text = clip(a.text, 200).trim();
         if (!/^\d{4}-\d\d-\d\d$/.test(on) || isNaN(Date.parse(on + 'T00:00:00Z'))) throw err(400, 'Pick the day for the reminder.'); if (!text) throw err(400, 'Type what the reminder should say.');
         if (on < c.bdate) throw err(400, 'Pick today or a later day.'); r.reminders = (r.reminders || []).filter(x => !x.done || x.on >= addDays(c.bdate, -30)); if (r.reminders.length >= 20) throw err(400, 'This reservation has 20 reminders already.');

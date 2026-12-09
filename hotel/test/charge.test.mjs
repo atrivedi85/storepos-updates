@@ -108,4 +108,18 @@ await t('future folio: what the audit will post to check-out, night by night wit
   assert.equal(f.total, f.lines.reduce((t, x) => t + x.amount, 0));
 });
 
+await t('future folio: a manager changes the rate of one night, or that night and every night after; posted nights cannot be changed here (owner, Dec 9)', async () => {
+  const D = (await call('GET', '/state')).json.config.bdate, g = (await okOp('resSave', { last: 'Edit', first: 'Ed', arrive: D, depart: site.addDays(D, 4), type: 'NK', rate: 6000 })).id;
+  let f = await okOp('nightRateSet', { id: g, on: site.addDays(D, 1), rate: 4844 });
+  const rm = f => f.lines.filter(x => x.code === 'RM' && !x.par).map(x => x.amount); assert.deepEqual(rm(f), [6000, 4844, 6000, 6000]);
+  assert.ok(f.lines.some(x => x.par === 'RM' && x.bdate === site.addDays(D, 1)), 'taxes on the new rate');
+  f = await okOp('nightRateSet', { id: g, on: site.addDays(D, 2), rate: 4500, toEnd: true }); assert.deepEqual(rm(f), [6000, 4844, 4500, 4500]);
+  assert.equal(core.getRes(g).rates[site.addDays(D, 3)], 4500); assert.match(core.getRes(g).history.at(-1).what, /^Rate for .* changed to 45\.00/);
+  assert.equal((await call('POST', '/op', { op: 'nightRateSet', a: { id: g, on: site.addDays(D, 9), rate: 100 } })).status, 400, 'not a night of this stay');
+  assert.equal((await call('POST', '/op', { op: 'nightRateSet', a: { id: g, on: site.addDays(D, -1), rate: 100 } })).status, 400);
+  // saving the reservation again (no change) keeps the nights as typed
+  const r0 = (await call('GET', '/state')).json.res.find(x => x.id === g); await okOp('resSave', { ...r0, rate: null, rateManual: false });
+  assert.deepEqual(rm(await okOp('folioFuture', { id: g })), [6000, 4844, 4500, 4500]);
+});
+
 console.log('\ncharge: ' + n + ' passed'); export const count = n;

@@ -1100,6 +1100,9 @@ table.foltab a.ledit{font-size:12px;margin-left:6px}
 .foltabs button { border: 1px solid #d5dbe5; background: #fff; border-radius: 8px; padding: 6px 14px; font-weight: 600; cursor: pointer; }
 .foltabs button.on { background: #1b6fe0; border-color: #1b6fe0; color: #fff; }
 .fft tr.ffday td { border-top: 1px solid #eef1f5; }
+table.folio.fft input.ffrate { width: 84px !important; max-width: 84px; display: inline-block; text-align: right; padding: 3px 6px; border: 1px solid #c9d3df; border-radius: 6px; font: inherit; }
+.fft input.ffrate:focus { border-color: #1d4f91; outline: none; background: #f4f8ff; }
+.ffedhint label { margin-left: 10px; white-space: nowrap; }
 .fftot { display: grid; gap: 4px; justify-content: end; margin: 10px 0; }
 .fftot div { display: flex; gap: 18px; justify-content: space-between; min-width: 360px; }
 .fftot .big { font-size: 18px; border-top: 1px solid #dde3ec; padding-top: 6px; }
