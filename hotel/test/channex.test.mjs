@@ -282,4 +282,15 @@ await t('after the night audit the whole 500 days are sent again once; the maste
   const k = CX.cxGet(core); k.lastFull = 'yesterday'; CX.cxPut(core, k); mock.reset(); await site.cron(); assert.equal(mock.reqs('/availability').length, 1, 'the business date changed: one full send'); assert.equal(CX.cxGet(core).lastFull, core.cfg().bdate); mock.reset(); await site.cron(); assert.equal(mock.calls.length, 0, 'and only once');
 });
 
+await t('moving to the real Channex server (CHANNEX_BASE changed): the old ids are dropped, the hotel is set up again there and sent in full, once', async () => {
+  freshMinute(); const old = CX.cxGet(core).propertyId; assert.ok(old); mock.reset();
+  site.chx.env.CHANNEX_BASE = 'https://app.channex.io/api/v1'; await site.cron();
+  const k = CX.cxGet(core); assert.notEqual(k.propertyId, old, 'a new property on the real server'); assert.equal(k.base, 'https://app.channex.io/api/v1');
+  assert.equal(mock.calls.filter(x => x.method === 'POST' && x.path === '/properties').length, 1); assert.ok(mock.calls.some(x => x.method === 'POST' && x.path === '/room_types')); assert.ok(mock.calls.some(x => x.method === 'POST' && x.path === '/rate_plans'));
+  const av = mock.reqs('/availability'); assert.equal(av.length, 1, 'one full send'); assert.ok(av[0].body.values.every(v => v.property_id === k.propertyId && v.date_from && v.date_to));
+  assert.equal((await mokOp(A, 'chxStatus', {})).channex.staging, false);
+  mock.reset(); await site.cron(); assert.equal(mock.calls.filter(x => x.path === '/properties' || x.path.startsWith('/availability')).length, 0, 'nothing again on the next timer');
+  site.chx.env.CHANNEX_BASE = '';
+});
+
 export const count = n; console.log('\nchannex: ' + n + ' passed');

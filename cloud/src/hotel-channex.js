@@ -64,10 +64,10 @@ export async function ensureWebhook(core, deps) {
   const cl = deps.client, url = String(deps.origin || '').replace(/\/+$/, '') + '/hotel/channex/webhook';
   const body = { webhook: { callback_url: url, event_mask: 'booking_new;booking_modification;booking_cancellation;message', property_id: null, is_global: true, is_signed: false, request_params: {}, headers: { 'X-Channex-Webhook-Secret': deps.secret }, is_active: true, send_data: true } };
   const h = await deps.dir('/internal/channex/hook', 'GET'); const known = h.json && h.json.hook;
-  if (known && known.url === url) return { ok: true, id: known.id };
+  if (known && known.url === url && (known.base || DEFAULT_BASE) === deps.base) return { ok: true, id: known.id };   // a hook made on the other server (test vs real) does not count
   const list = await cl.get('/webhooks?pagination[limit]=100'), have = (Array.isArray(list.data) ? list.data : []).find(w => ((w.attributes || w).callback_url) === url); let id;
   if (have) { id = have.id || (have.attributes || {}).id; await cl.put('/webhooks/' + id, body); } else { const r = await cl.post('/webhooks', body); id = r.data && (r.data.id || (r.data.attributes || {}).id); }
-  await deps.dir('/internal/channex/hook', 'POST', { id: String(id || ''), url }); return { ok: true, id };
+  await deps.dir('/internal/channex/hook', 'POST', { id: String(id || ''), url, base: deps.base }); return { ok: true, id };
 }
 
 /* ---------- rooms, prices and restrictions out to Channex ---------- */
@@ -272,6 +272,21 @@ export function op(core, name, a, me, c) {
 }
 
 /* ---------- the tasks and the timer ---------- */
+// Moving from Channex's test server to the real one (CHANNEX_BASE changed): the property, room type and rate plan ids of the
+// old server mean nothing on the new one, so they are dropped and this hotel is set up again on the new server, then sent in full.
+// Hotels made before this check have no base saved: they were on the test server.
+export async function serverCheck(core, c, deps) {
+  const k = cxGet(core), was = k.base || DEFAULT_BASE; if (!deps || !deps.base) return false;
+  if (!k.propertyId) { if (k.base !== deps.base) { k.base = deps.base; cxPut(core, k); } return false; }
+  if (was === deps.base) { if (!k.base) { k.base = deps.base; cxPut(core, k); } return false; }
+  const old = k.propertyId; const fresh = { ...k, base: deps.base, propertyId: '', groupId: '', map: { roomTypes: {}, ratePlans: {} }, hash: {}, lastFull: '', lastError: '' };
+  cxPut(core, fresh); core.sql.exec('DELETE FROM chxsnap');
+  logAdd(core, 'channex', 'sync', true, 'moved to ' + (isStaging(deps.base) ? 'the test server' : 'the real server') + ' (old property ' + clip(old, 40) + ' left behind)');
+  if (!fresh.on) return true;
+  await contentSync(core, c, deps); await dirSet(core, deps, true);
+  try { await ensureWebhook(core, deps); } catch (e) { const k2 = cxGet(core); k2.lastError = 'Webhook: ' + clip(e.message, 150); cxPut(core, k2); }
+  return true;
+}
 async function dirSet(core, deps, on) { const k = cxGet(core); if (k.propertyId) await deps.dir('/internal/channex/set', 'POST', { hotel: core.hotelId, propertyId: k.propertyId, on }); }
 export async function run(core, task, deps) {
   const c = core.cfg(), me = { master: true, role: 'owner' }, fin = x => ({ channex: status(core, c, me), ...x });
@@ -279,6 +294,7 @@ export async function run(core, task, deps) {
   if (!deps || !deps.client) return fin({ chxError: 'Channex is not set up yet.' });
   const k0 = cxGet(core); if (!k0.on && task.act !== 'disable') return fin({ chxError: 'Channex is off for this hotel.' });
   try {
+    if (task.act !== 'disable') await serverCheck(core, c, deps);
     if (task.act === 'disable') { await dirSet(core, deps, false); return fin({ done: 'off' }); }
     if (task.act === 'enable') {
       const made = await contentSync(core, c, deps); await dirSet(core, deps, true); let hook = { ok: false };
@@ -302,7 +318,8 @@ export async function tick(core, deps, hotel) {
   const k = cxGet(core); if (!k.on || !k.propertyId) return { skipped: true }; if (!deps || !deps.client) return { skipped: true, why: 'no key' };
   core.hotelId = hotel.id; core.hotelTz = hotel.tz || core.hotelTz; core.setKv('chxhotel', { id: hotel.id, name: hotel.name, tz: hotel.tz, slug: hotel.slug, origin: core.origin || '' });
   const c = core.cfg(); let sent = null, m = null;
-  try { sent = await sendAri(core, c, deps, { full: k.lastFull !== c.bdate }); } catch (e) { sent = { sent: false, reason: clip(e.message, 100) }; }
+  try { await serverCheck(core, c, deps); } catch (e) { const k2 = cxGet(core); k2.lastError = clip(e.message, 150); cxPut(core, k2); return { sent: { sent: false, reason: k2.lastError } }; }
+  try { sent = await sendAri(core, c, deps, { full: cxGet(core).lastFull !== c.bdate }); } catch (e) { sent = { sent: false, reason: clip(e.message, 100) }; }
   try { if (cxGet(core).msgOn) m = await GM.catchup(core, deps); } catch (e) { /* tried again in 15 minutes */ }
   return { sent, msgs: m };
 }

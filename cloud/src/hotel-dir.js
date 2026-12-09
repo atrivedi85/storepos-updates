@@ -221,7 +221,7 @@ export class DirectoryCore {
       m[pid] = { hotel: hid, on: !!b.on }; this.setKv('chxmap', m); this.log('channex', (b.on ? 'on ' : 'off ') + hid); return ok();
     }
     if (p === '/internal/channex/route') { if (!req.internal) throw err(404, 'Not found.'); const e = this.kv('chxmap', {})[String((req.query || {}).property || '')]; const h = e && this.hotel(e.hotel); return { status: 200, json: { hotel: e && h && h.status === 'active' ? e.hotel : '', on: !!(e && h && h.status === 'active' && e.on) } }; }
-    if (p === '/internal/channex/hook') { if (!req.internal) throw err(404, 'Not found.'); if (POST) { this.setKv('chxhook', { id: clip(b.id, 60), url: clip(b.url, 300) }); return ok(); } return { status: 200, json: { hook: this.kv('chxhook', null) } }; }
+    if (p === '/internal/channex/hook') { if (!req.internal) throw err(404, 'Not found.'); if (POST) { this.setKv('chxhook', { id: clip(b.id, 60), url: clip(b.url, 300), base: clip(b.base, 100) }); return ok(); } return { status: 200, json: { hook: this.kv('chxhook', null) } }; }
     if (p === '/internal/dnr/list' || p === '/internal/dnr/import' || p === '/internal/dnr/add' || p === '/internal/dnr/remove') {   // the shared Do Not Rent list (only our own hotel objects can ask)
       if (!req.internal) throw err(404, 'Not found.'); const hid = String((p === '/internal/dnr/list' ? (req.query || {}).hotel : b.hotel) || ''); if (!this.hotel(hid)) throw err(404, 'Not found.');
       if (p === '/internal/dnr/list') return ok(this.dnrView(hid)); if (!POST) throw err(404, 'Not found.');
