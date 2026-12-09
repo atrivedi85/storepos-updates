@@ -1,9 +1,9 @@
-name: iPhone / iPad apps (Hotel Desk, PdfStudio)
+name: iPhone / iPad apps (Hotel Desk, PdfStudio, Store POS)
 # NOT released: this only checks that both apps compile for the iOS Simulator.
 # The signed TestFlight upload runs only when the Apple secrets exist (see ios-hotel/README.md): APPLE_TEAM_ID, ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8.
 on:
   push:
-    paths: ['ios-hotel/**', 'ios-pdfstudio/**', 'ios-shared/**', '.github/workflows/ios.yml']
+    paths: ['ios-hotel/**', 'ios-pdfstudio/**', 'ios-storepos/**', 'ios-shared/**', 'source/app/index.html', 'source/app/android-shim.js', '.github/workflows/ios.yml']
   workflow_dispatch:
 permissions:
   contents: write
@@ -13,12 +13,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: [ios-hotel, ios-pdfstudio]
+        app: [ios-hotel, ios-pdfstudio, ios-storepos]
         include:
           - app: ios-hotel
             scheme: HotelDesk
           - app: ios-pdfstudio
             scheme: PdfStudio
+          - app: ios-storepos
+            scheme: StorePOS
     steps:
       - uses: actions/checkout@v4
       - name: Install XcodeGen
@@ -39,7 +41,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           rm -rf "$RUNNER_TEMP/dd"
-          zip -qr "${{ matrix.scheme }}-xcode.zip" ${{ matrix.app }} ios-shared -x '*/build/*'
+          zip -qr "${{ matrix.scheme }}-xcode.zip" ${{ matrix.app }} ios-shared $([ "${{ matrix.app }}" = ios-storepos ] && echo source/app) -x '*/build/*'
           gh release view ios-xcode-latest >/dev/null 2>&1 || gh release create ios-xcode-latest --title "iPhone apps - Xcode projects" --notes "Open the .xcodeproj inside in Xcode to put the app on your own iPhone." --latest=false
           gh release upload ios-xcode-latest "${{ matrix.scheme }}-xcode.zip" --clobber
       - name: Upload the build log if it failed

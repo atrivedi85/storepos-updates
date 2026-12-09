@@ -5,6 +5,7 @@
   'use strict';
   var N = window.AndroidPOS;
   if (!N || window.posAPI) return;
+  var IOS = !!N.isIOS;   // the iPad app (ios-storepos) gives the same bridge under the same name
 
   /* ---------- talking to the Android side ---------- */
   var cbs = {}, seq = 0, listeners = { upd: [] };
@@ -78,7 +79,7 @@
       var pk = await crypto.subtle.importKey('spki', der, { name: 'Ed25519' }, false, ['verify']);
       if (!(await crypto.subtle.verify({ name: 'Ed25519' }, pk, sig, payload))) return { ok: false, error: 'That license key is not valid' };
       return { ok: true, data: JSON.parse(new TextDecoder().decode(payload)) };
-    } catch (e) { return { ok: false, error: /Ed25519|Unrecognized|not supported/i.test(String(e && e.message)) ? 'Update Android System WebView (Play Store), then try the key again' : 'That license key is not valid' }; }
+    } catch (e) { return { ok: false, error: /Ed25519|Unrecognized|not supported/i.test(String(e && e.message)) ? (IOS ? 'Update the iPad (Settings → General → Software Update), then try the key again' : 'Update Android System WebView (Play Store), then try the key again') : 'That license key is not valid' }; }
   }
   var FREE_ON_ANDROID = true;   // Play Store version is free (store earns from card processing) - no trial, no license key
   async function licenseState() {
@@ -283,7 +284,7 @@
 
   /* ---------- the API the POS screens use (same names as Windows) ---------- */
   window.posAPI = {
-    isDesktop: true, isAndroid: true,
+    isDesktop: true, isAndroid: true, isIOS: IOS,
     db: async function (op, store, a, b) {
       var T = TABLE[store]; if (!T) throw new Error('Unknown store ' + store);
       switch (op) {
@@ -370,9 +371,9 @@
     comPorts: async function () { return []; },
     scannerState: async function () { return { status: 'off' }; }, restartScanner: async function () { return { status: 'off' }; },
     onScan: function () { }, onScannerState: function () { },
-    printers: async function () { return [{ name: 'Android printing (Wi-Fi printers & Save as PDF)', isDefault: true }]; },
+    printers: async function () { return [{ name: IOS ? 'iPad printing (AirPrint printers & Save as PDF)' : 'Android printing (Wi-Fi printers & Save as PDF)', isDefault: true }]; },
     btDevices: function () { return call('btDevices', {}); },
-    getConfig: async function () { var c = cfgGet(); return Object.assign(c, { appVersion: N.webVersion(), version: N.shellVersion(), bundledVersion: N.bundledVersion(), platform: 'android', dataDir: 'this tablet', backupRoot: 'Download/StorePOS', hasPrevious: N.hasPrevious(), runningUpdate: N.webVersion() !== N.bundledVersion() }); },
+    getConfig: async function () { var c = cfgGet(); return Object.assign(c, { appVersion: N.webVersion(), version: N.shellVersion(), bundledVersion: N.bundledVersion(), platform: IOS ? 'ios' : 'android', dataDir: 'this tablet', backupRoot: IOS ? 'the Files app' : 'Download/StorePOS', hasPrevious: N.hasPrevious(), runningUpdate: N.webVersion() !== N.bundledVersion() }); },
     setConfig: async function (patch) { var c = cfgGet(); Object.keys(patch || {}).forEach(function (k) { c[k] = patch[k]; }); cfgSet(c); return c; },
     backupNow: async function () { var r = await call('backup', {}); var c = cfgGet(); c.lastBackup = Date.now(); c.lastBackupFile = r.path || ''; c.lastBackupError = r.ok ? '' : (r.error || ''); cfgSet(c); return r; },
     restoreDb: function () { return call('restore', {}); },
