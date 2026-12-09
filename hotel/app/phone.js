@@ -70,6 +70,7 @@ function phScanNew() {
 
 /* ---------- the Back button of the app ---------- */
 window.hotelAndroidBack = () => {
+  if (typeof hbBack === 'function' && hbBack()) return true;   // the history (app.js, "Back / Forward") goes one step back: closes the window or shows the screen before
   if ($('#modal') && $('#modal').innerHTML.trim()) { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return true; }
   if (!S) return false;
   if (phOn() && PH.screen !== 'home') { PH.screen = 'home'; render(); return true; }

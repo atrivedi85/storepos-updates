@@ -226,6 +226,7 @@ async function signInBoth(email, pw) {
 /* ---------- sign in, forgot password, choose a password from an e-mailed link ---------- */
 const urlToken = () => { const t = new URLSearchParams(location.search).get('t'); return t && /^[a-f0-9]{64}$/.test(t) ? t : ''; };
 async function showLogin(msg, mode) {
+  hbFresh();
   $('#modal').innerHTML = ''; const token = urlToken(); let h = '', tk = null, need = { needed: false };
   if (token && !mode) { try { tk = await api('/auth/token-check', { token }); mode = 'token'; } catch (e) { msg = e.message; history.replaceState(null, '', location.pathname); } }
   if (!mode) { try { need = await api('/auth/setup-needed'); } catch (e) { /* show sign in */ } if (need.needed) mode = 'setup'; }
@@ -267,6 +268,7 @@ function pwBox() { const me0 = S ? S.me : M && M.user; if (me0 && me0.trivedi) {
 /* ---------- master account: the hotels you sell to ---------- */
 async function masterLoad(user) { const r = await api('/master/hotels'); M = { user: user || (M && M.user), hotels: r.hotels, owners: r.owners, mail: r.mail }; masterDraw(); }
 function masterDraw() {
+  hbFresh();
   const today = localToday(), on = M.hotels.filter(h => h.status === 'active').length;
   $('#app').innerHTML = `<header><div class="brand"><img src="icon.png" alt="">Hotel Desk · Master account</div><nav></nav><div class="who"><b>${esc(M.user.name)}</b><a href="#" data-act="myPw" style="color:#8fb4ff">My password</a> · <a href="#" data-act="logout" style="color:#8fb4ff">Sign out</a></div></header>
   <main>${rcBanner()}<h1>Hotels</h1><div class="bar"><button class="btn green" data-act="mHotelNew">+ Add a hotel</button><button class="btn teal" data-act="mTestHotel">+ Test hotel (55 rooms)</button><button class="btn" data-act="mMail">E-mail settings${M.mail.user && M.mail.hasPass ? '' : ' (not set up)'}</button><span class="hint">${M.hotels.length} hotels · ${on} on · ${M.hotels.length - on} off</span></div>
@@ -314,6 +316,7 @@ function render() {
   if (view.name === 'reports' && view.rep && view.repStage === 'result') drawReport();
   if (view.name === 'reports' && view.repStage !== 'options' && view.repStage !== 'result') repFilter();
   if (view.name === 'reports' && view.rep && view.repStage === 'options') fillShiftUsers();
+  hbSync();
 }
 const IC_PERSON = '<svg class="ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>';
 const IC_BUILD = '<svg class="ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M5 21V4h9v17M14 9h5v12M3 21h18M8 8h3M8 12h3M8 16h3"/></svg>';
@@ -2107,7 +2110,7 @@ document.addEventListener('click', async e => {
   const el = e.target.closest('[data-act]'); if (!el) return; const a = el.dataset.act; if (el.tagName === 'A') e.preventDefault();
   if (a === 'condMenu') { const was = el.getAttribute('aria-expanded') === 'true'; e.stopPropagation(); return was ? condMenuClose() : condMenuOpen(el); }
   if (a === 'cond') return run(async () => { e.stopPropagation(); condMenuClose(); await op('roomCond', { rooms: [el.dataset.room], cond: el.dataset.cond }); await refresh(); });
-  if (a === 'switchHotel') return run(async () => { await api('/auth/switch', { hotel: el.dataset.h }); S = null; view.setup = ''; await refresh(); });
+  if (a === 'switchHotel') return run(async () => { await api('/auth/switch', { hotel: el.dataset.h }); hbFresh(); S = null; view.setup = ''; await refresh(); });
   if (a === 'logout') return run(async () => { setNoAutoSso(true); if (typeof chPushOff === 'function') { if (typeof clHang === 'function') { clHang(); clRingHide(); } chClose(); await chPushOff(); CH.pushFor = ''; CH.lastCount = -1; CH.greeted = false; } try { await api('/op', { op: 'signedOut', a: {} }); } catch (e) { /* signing out still works */ } await api('/auth/logout', {}); if (typeof phClearSession === 'function') phClearSession(); S = null; M = null; showLogin(); });
   if (a === 'forgot') return showLogin('', 'forgot');
   if (a === 'loginBack') return showLogin('', 'signin');
@@ -2121,7 +2124,7 @@ document.addEventListener('click', async e => {
   if (a === 'rcDone') { if (!$('#rcOk').checked) return; const go = RCODE.signIn; RCODE = null; $('#modal').innerHTML = ''; if (go) return run(refresh); return S ? render() : masterDraw(); }
   if (a === 'copyLink') { const t = $('#linkTxt'); t.select(); try { await navigator.clipboard.writeText(t.value); toast('Link copied.'); } catch (x) { document.execCommand('copy'); toast('Link copied.'); } return; }
   if (a === 'mHotelNew') return mHotelBox();
-  if (a === 'mTestHotel') return run(async () => { const n = M.hotels.filter(h => h.test).length; const r = await api('/master/hotelSave', { test: true, name: 'Test Hotel' + (n ? ' ' + (n + 1) : ''), note: 'Practice hotel for testing' }); await api('/master/open', { id: r.id }); M = null; S = null; view = { name: 'home', tapeStart: '', q: '', floor: '', rep: '', from: '', to: '', setup: '' }; await refresh(); toast('Test hotel ready. Click "All hotels" to go back.'); });
+  if (a === 'mTestHotel') return run(async () => { const n = M.hotels.filter(h => h.test).length; const r = await api('/master/hotelSave', { test: true, name: 'Test Hotel' + (n ? ' ' + (n + 1) : ''), note: 'Practice hotel for testing' }); await api('/master/open', { id: r.id }); hbFresh(); M = null; S = null; view = { name: 'home', tapeStart: '', q: '', floor: '', rep: '', from: '', to: '', setup: '' }; await refresh(); toast('Test hotel ready. Click "All hotels" to go back.'); });
   if (a === 'mHotelEdit') return mHotelBox(M.hotels.find(h => h.id === el.dataset.id));
   if (a === 'mHotelSave') { try { const id = el.dataset.id, ex = !id && $('#mh_owner') ? $('#mh_owner').value : '', email = id ? '' : (ex || $('#mh_ownerEmail').value.trim()); const r = await api('/master/hotelSave', id ? { id, name: $('#mh_name').value, paidThrough: $('#mh_paid').value, note: $('#mh_note').value } : { name: $('#mh_name').value, ownerName: $('#mh_ownerName').value, ownerEmail: email, existingOwner: !!ex, template: $('#mh_template').value, tz: $('#mh_tz').value, paidThrough: $('#mh_paid').value, note: $('#mh_note').value }); $('#modal').innerHTML = ''; await masterLoad(); if (r.link) linkBox('Hotel added. Send the owner their link', r, email); else if (r.existingOwner) toast('Hotel added. ' + r.existingOwner + ' can now open it (no new login was made).'); else toast('Saved.'); } catch (x) { $('#mh_err').textContent = x.message; } return; }
   // Delete a hotel for good (master only): the name must be typed exactly; everything of that hotel is wiped
@@ -2131,8 +2134,8 @@ document.addEventListener('click', async e => {
     const x = await api('/master/hotelDelete', { id: h.id, confirm: t.trim() }); $('#modal').innerHTML = ''; await masterLoad(); toast(h.name + ' was deleted.' + (x.wiped === false ? ' (Its stored data could not be wiped just now.)' : ''), true); });
   if (a === 'mStatus') return run(async () => { const h = M.hotels.find(x => x.id === el.dataset.id), off = el.dataset.to === 'off'; if (off && !confirm('Turn OFF ' + h.name + '?\n\nEveryone there is signed out right now and nobody at that hotel can sign in until you turn it back on. Their data is kept.')) return; await api('/master/status', { id: h.id, status: el.dataset.to }); await masterLoad(); toast(h.name + (off ? ' is OFF.' : ' is ON.'), off); });
   if (a === 'mInvite') return run(async () => { const h = M.hotels.find(x => x.id === el.dataset.id); if (!confirm('Make a new "choose your password" link for ' + h.ownerEmail + '?')) return; linkBox('Owner link for ' + h.name, await api('/master/ownerInvite', { id: h.id }), h.ownerEmail); });
-  if (a === 'mOpen') return run(async () => { await api('/master/open', { id: el.dataset.id }); M = null; S = null; view = { name: 'home', tapeStart: '', q: '', floor: '', rep: '', from: '', to: '', setup: '' }; await refresh(); });
-  if (a === 'mClose') return run(async () => { await api('/master/close', {}); S = null; $('#modal').innerHTML = ''; await refresh(); });
+  if (a === 'mOpen') return run(async () => { await api('/master/open', { id: el.dataset.id }); hbFresh(); M = null; S = null; view = { name: 'home', tapeStart: '', q: '', floor: '', rep: '', from: '', to: '', setup: '' }; await refresh(); });
+  if (a === 'mClose') return run(async () => { await api('/master/close', {}); hbFresh(); S = null; $('#modal').innerHTML = ''; await refresh(); });
   if (a === 'mMail') return mMailBox();
   if (a === 'mMailSave' || a === 'mMailTest') { try { await api('/master/mail', { user: $('#mm_user').value, pass: $('#mm_pass').value, fromName: $('#mm_fromName').value, host: $('#mm_host').value, port: $('#mm_port').value }); if (a === 'mMailTest') { $('#mm_err').textContent = 'Sending…'; const r = await api('/master/mailTest', {}); $('#mm_err').textContent = ''; toast('Test e-mail sent to ' + r.to + '.'); } else toast('Saved.'); const keep = a === 'mMailTest'; await masterLoad(); if (keep) mMailBox(); else $('#modal').innerHTML = ''; } catch (x) { $('#mm_err').textContent = x.message; } return; }
   if (document.activeElement && document.activeElement.closest && document.activeElement.closest('.menu')) document.activeElement.blur();
@@ -2385,6 +2388,72 @@ async function verCheck(force) {
 setInterval(() => { verCheck(false); if (newV) verCheck(true); }, 20000);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') verCheck(true); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') autoRefresh(); });   // back on this tab: catch up now instead of up to 20 seconds later
+/* ---------- the browser's Back / Forward button (owner, Dec 8: Back left Hotel Desk for the website home page) ----------
+   Hotel Desk is one page, so the browser had nothing to go back to. Now every screen change and every opened window (the Reservation page, Folio, wizard,
+   pop-ups: everything drawn into #modal) is one history entry (history.pushState). Back closes the window, or goes to the screen before; Forward goes on.
+   The entry carries a short snapshot of the screen (view.name, Setup page, report and its stage, dates: never a guest name) and the URL shows only the screen
+   name (#inhouse, #reports/inhouse), so a reload stays on the same screen. Nothing is added for the 20-second refresh, sorting, typing or filtering: only
+   the screen "key" (hbKey) and "a window is open" count. Sign-in, sign-out, switching hotel and the master's "open hotel" REPLACE the first entry (hbFresh).
+   The first screen after sign-in is the bottom of the stack: Back there leaves the app as usual. Window entries have m:1; b is the screen key below them. */
+const HB = { e: '', fresh: true, pending: false, tm: 0 };
+const hbFresh = () => { HB.fresh = true; };
+const hbKey = () => { const n = view.name; return n + (n === 'setup' ? '/' + (view.setup || '') : '') + (n === 'reports' ? '/' + (view.rep || '') + '/' + (view.repStage || '') : ''); };
+const hbOpen = () => { const m = document.getElementById('modal'); return !!(m && m.children.length); };
+const hbSnap = () => { const o = {}; for (const k of ['name', 'setup', 'rep', 'repLabel', 'repStage', 'from', 'to', 'listDate']) if (typeof view[k] === 'string') o[k] = view[k]; try { o.opt = JSON.parse(JSON.stringify(view.opt || {})); } catch (e) { o.opt = {}; } return o; };
+const hbUrl = () => '#' + [view.name, view.name === 'setup' && view.setup, view.name === 'reports' && view.rep].filter(Boolean).join('/').replace(/[^a-zA-Z0-9_\/-]/g, '');
+const hbWait = () => { HB.pending = true; clearTimeout(HB.tm); HB.tm = setTimeout(() => { HB.pending = false; hbSync(); }, 1500); };
+const hbBackNow = () => { hbWait(); history.back(); };
+function hbSync() {
+  if (!S || HB.pending) return;
+  const key = hbKey(), open = hbOpen(), mk = (m, b, i) => ({ hd: 1, e: HB.e, k: key, v: hbSnap(), m, b, i });
+  let st = history.state;
+  if (!st || !st.hd || HB.fresh) {   // first screen of a sign-in: replaces the entry that is there, so Back leaves the app from here
+    HB.fresh = false; HB.e = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    history.replaceState(mk(0, key, 0), '', hbUrl()); st = history.state;
+  }
+  if (!st.m) {
+    if (key !== st.k) history.pushState(mk(open ? 1 : 0, st.k, st.i + 1), '', hbUrl());     // a new screen (a window may open with it)
+    else if (open) history.pushState(mk(1, key, st.i + 1), '', hbUrl());                    // a window opened on this screen
+  } else if (open) {
+    if (key !== st.k) history.replaceState({ ...mk(1, st.b, st.i) }, '', hbUrl());           // the screen behind the window changed: same entry, new screen
+  } else if (st.b === st.k && key === st.k) hbBackNow();                                       // the window closed itself: take its entry off the stack
+  else history.replaceState(mk(0, key, st.i), '', hbUrl());                                    // closed and went to another screen: the entry becomes that screen
+}
+// What Back does to a window that is open: the same as the Escape key (the top pop-up first), plus the one question the Home button asks about a payment being typed.
+function hbClose() {
+  const m = document.getElementById('modal');
+  if ($('#rcScreen') || $('#linkTxt')) return false;   // the recovery code and e-mailed link boxes close only with their own button
+  if ($('#txPage') && m.children.length === 1 && $('#p_got') && $('#p_got').value.trim() && !confirm('Leave this payment without saving it?')) return false;
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return true;
+}
+function hbRestore(v) {
+  for (const k of ['name', 'setup', 'rep', 'repLabel', 'repStage', 'from', 'to', 'listDate']) view[k] = typeof v[k] === 'string' ? v[k] : '';
+  view.opt = v.opt && typeof v.opt === 'object' ? JSON.parse(JSON.stringify(v.opt)) : {}; view.q = ''; view.listSort = null; SD = null;
+  render(); window.scrollTo(0, 0);
+}
+window.addEventListener('popstate', e => {
+  const st = e.state;
+  if (HB.pending) { HB.pending = false; clearTimeout(HB.tm); return hbSync(); }   // the step back that the app asked for itself
+  if (!S || !st || !st.hd) return;
+  if (st.e !== HB.e) return hbBackNow();                                             // an entry of an earlier sign-in or hotel: keep going back
+  if (hbOpen()) {
+    if (!hbClose()) return hbSync();                                                 // the window said no (payment being typed): the entry is put back
+    if (hbOpen() && st.k !== hbKey()) { $('#modal').innerHTML = ''; ED = null; FO = null; CO = null; GR = null; }
+  } else if (st.m) return hbBackNow();                                               // Forward onto a window that is closed now: not reopened, step back again
+  if (!st.m && st.k !== hbKey()) hbRestore(st.v || { name: 'home' });
+  hbSync();
+});
+// The Back button of the Hotel Desk Android app (MainActivity.onBackPressed asks this first): true = handled by going one step back in the history.
+function hbBack() { const st = history.state; if (!S || HB.pending || !st || !st.hd || st.e !== HB.e || !(st.i > 0)) return false; history.back(); return true; }
+document.addEventListener('click', e => { const a = e.target.closest && e.target.closest('a[href="#"]'); if (a && !e.defaultPrevented) e.preventDefault(); });   // an empty "#" link would add a history entry of its own
+document.addEventListener('DOMContentLoaded', () => {
+  new MutationObserver(() => hbSync()).observe(document.getElementById('modal'), { childList: true });
+  const st = history.state;
+  if (st && st.hd) {   // a reload: the entry keeps the screen
+    HB.e = st.e; HB.fresh = false; for (const k of ['name', 'setup', 'rep', 'repLabel', 'repStage', 'from', 'to', 'listDate']) if (typeof (st.v || {})[k] === 'string') view[k] = st.v[k]; if (st.v && st.v.opt) view.opt = st.v.opt;
+    if (st.m) hbBackNow();   // a window cannot come back after a reload: drop its entry
+  } else { const h = (location.hash || '').slice(1).split('/')[0]; try { if (/^[a-z]+$/.test(h) && typeof VIEWS()[h] === 'function') view.name = h; } catch (e) { /* the screens are not all loaded: stay on Home */ } }
+});
 // Start when every script (aicheckin.js, assistant.js, phone.js ...) has loaded: the first screen uses their helpers.
 document.addEventListener('DOMContentLoaded', () => refresh().then(() => { if (typeof phSaveSession === 'function') phSaveSession(); }).catch(async e => { if (e.status === 401 && typeof phClearSession === 'function') phClearSession(); if (e.status === 401 && await tryTrivedi()) { if (typeof phSaveSession === 'function') phSaveSession(); return; } showLogin(e.status === 403 ? e.message : ''); }));   // the apps keep both sign-ins (Hotel Desk and Trivedi account) each time Hotel Desk opens
 

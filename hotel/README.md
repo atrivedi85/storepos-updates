@@ -43,6 +43,13 @@ a plain white full-screen page (no dark backdrop, no cards), thin 28px title, sm
   **To switch one back on for everybody**: make its check return true (`usesGroups`, `usesPackages`) or delete its line in `RU_RETIRED`. Test: the two "switched-off features" steps in `ui.test.mjs`.
 - **Test**: `ui.test.mjs` has steps for the deleted fields, the "Also on this stay" lines, view / edit state and the white full-screen page. Pictures for review: `HOTEL_SHOTS_DIR=<dir>` writes them.
 
+## Back button (Dec 8, 2026)
+
+The browser's Back / Forward button, the mouse back gesture and the Android app's Back now stay inside Hotel Desk. The code is the block "the browser's Back / Forward button" near the end of `app/app.js` (`hbSync`, `hbKey`, `hbClose`, `hbBack`).
+Every change of screen (`view.name`, the Setup page, a report and its stage) and every opened window (anything drawn into `#modal`: Reservation, Guest Folio, wizards, pop-ups) is one `history.pushState` entry; `render()` and a watcher on `#modal` call `hbSync()`, so new screens need nothing extra.
+Back closes the window (same as the Escape key, top pop-up first; a payment being typed asks the same question as HOME), then goes to the screen before. A window closed by its own button takes its entry off again, so no empty steps are left. The 20-second refresh, sorting, filters and typing add nothing.
+The address shows only the screen name (`#inhouse`, `#reports/inhouse`); a reload stays on the screen. Sign-in, sign-out, switching hotel and the master's "open hotel" replace the first entry (`hbFresh()`), and the first screen is the bottom of the stack, so Back there leaves the app. The Android app asks `window.hotelAndroidBack` first (phone.js), which now does `history.back()`; otherwise it keeps its old behaviour. `ui.test.mjs` step "Back button" covers it; steps that need Home after a reload use `reloadHome()`.
+
 ## What it does
 
 - **Home**: occupancy, ADR, RevPAR, arrivals/departures left, rooms available tonight by type.
