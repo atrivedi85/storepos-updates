@@ -785,7 +785,10 @@ function gsHtml() {
 function wizForm() {
   const r = ED.r, step = ED.step, walk = ED.mode === 'walkin', c = stayCalc(r, step === 2 ? (ED.hi || r.type) : null);
   const titles = ['Stay Information', 'Room & Rate', 'Guest Information', 'Payment Information'];
-  const track = `<div class="wztrack"><b>${walk ? 'Walk-In' : 'New Reservation'}</b>` + ['Stay', 'Room & Rate', 'Guest', 'Payment'].map((x, i) => `<span class="${i + 1 === step ? 'on' : ''}">${i + 1} ${esc(x)}</span>`).join('') + '</div>';
+  const track = `<div class="wztrack"><b>${walk ? 'Walk-In' : 'New Reservation'}</b>` + ['Stay', 'Room & Rate', 'Guest', 'Payment'].map((x, i) => i + 1 < step ? `<a href="#" class="done" data-act="wizGo" data-step="${i + 1}" title="Go back to this step">${i + 1} ${esc(x)}</a>` : `<span class="${i + 1 === step ? 'on' : ''}">${i + 1} ${esc(x)}</span>`).join('') + '</div>';
+  // Going back (owner, Dec 9): BACK next to the main button, the finished steps in the track and "Back to ..." in Actions all keep what was typed.
+  const backBtn = step > 1 ? `<button class="btn wzbtn wzback" data-act="wizGo" data-step="${step - 1}">BACK</button>` : '';
+  const backLink = step > 1 ? `<a href="#" data-act="wizGo" data-step="${step - 1}">Back to ${esc(['Stay Info', 'Room & Rate', 'Guest Info'][step - 2])}</a>` : '';
   const F = (k, label, extra) => `<label for="r_${k}">${label}</label><input id="r_${k}" value="${esc(r[k] == null ? '' : r[k])}" ${extra || ''}>`;
   const CK = (k, label) => `<label for="r_${k}">${label}</label><input type="checkbox" id="r_${k}" ${r[k] ? 'checked' : ''}>`;
   const SEL = (k, label, list, txt) => `<label for="r_${k}">${label}</label><select id="r_${k}">${list.map(x => `<option value="${esc(x)}" ${r[k] === x ? 'selected' : ''}>${esc(txt ? txt(x) : x)}</option>`).join('')}</select>`;
@@ -809,11 +812,11 @@ function wizForm() {
       <p class="hint" style="margin:6px 0 0">Estimated Total is the room nights${c.pk ? ' and the package' : ''} plus tax. ${walk ? 'For a walk-in, click a room type, pick the room below, then SELECT.' : 'Click a row to see its rooms below.'}</p>
       <div class="wzf" style="margin-top:12px"><label for="r_room">Assigned Room:</label><select id="r_room" ${hi ? '' : 'disabled'}><option value="">${hi ? (walk ? 'Pick a room' : 'Not assigned yet') : 'Click a room type above'}</option>${rooms.map(x => `<option value="${esc(x.no)}" ${x.no === r.room ? 'selected' : ''}>${esc(x.no)}${x.accessible ? ' ♿' : ''}${woOpen(x.no) ? ' 🔧' : ''} · ${{ R: 'Ready', C: 'Clean', D: 'Dirty' }[cond(x.no)]}${inRoom(x.no) && inRoom(x.no).id !== r.id ? ' · occupied' : ''}</option>`).join('')}</select>
       <label for="r_rate">Rate / night</label><input id="r_rate" inputmode="decimal" value="${((c.nightly[0] || 0) / 100).toFixed(2)}"></div>
-      <p class="hint" style="margin:6px 0 0"><span id="rateHint">${rateHint(r, c)}</span> <a href="#" data-act="rateStd" id="rateLink" ${c.manual ? '' : 'hidden'}>Use the standard rate</a></p><div class="err" id="r_err"></div>${hi ? '<button class="btn blue wzbtn" data-act="wizNext">CONTINUE</button>' : ''}`;
+      <p class="hint" style="margin:6px 0 0"><span id="rateHint">${rateHint(r, c)}</span> <a href="#" data-act="rateStd" id="rateLink" ${c.manual ? '' : 'hidden'}>Use the standard rate</a></p><div class="err" id="r_err"></div><div class="wzbtns">${backBtn}${hi ? '<button class="btn blue wzbtn" data-act="wizNext">CONTINUE</button>' : ''}</div>`;
     side = wizSide(2);
   } else if (step === 3) {
     main = `<div class="wz3"><div class="wzcol"><div class="wzf cmp">${F('last', '*Last Name', 'maxlength="60"')}${F('first', 'First Name', 'maxlength="60"')}${F('addr1', 'Address 1', 'maxlength="100"')}${F('addr2', 'Address 2', 'maxlength="100"')}${F('country', 'Country', 'maxlength="40"')}${F('zip', 'Postal Code', 'maxlength="15"')}${F('city', 'City', 'maxlength="60"')}${F('state', 'State', 'maxlength="30"')}${F('phone', 'Phone', 'maxlength="30" inputmode="tel"')}${F('email', 'E-mail', 'maxlength="100"')}${F('guestId', 'Guest ID', 'maxlength="40"')}<label for="r_dob">Date of Birth <span id="r_dobNote">${dobNote(r.dob)}</span></label><input id="r_dob" type="date" min="1900-01-01" max="${esc(addDays(B(), -1))}" value="${esc(r.dob || '')}">${CK('taxExempt', 'Tax Exempt')}${F('vehicle', 'Vehicle ID', 'maxlength="40"')}${CK('vip', 'VIP')}</div>${rwRow()}
-      <div class="err" id="r_err"></div><button class="btn blue wzbtn" data-act="wizNext">CONTINUE</button></div>
+      <div class="err" id="r_err"></div><div class="wzbtns">${backBtn}<button class="btn blue wzbtn" data-act="wizNext">CONTINUE</button></div></div>
       <div class="wzcol">${typeof wifiLine === 'function' ? wifiLine(r) : ''}${idpBox(r)}<h3>Notes and Special Requests</h3><div class="wzf cmp">${F('requests', 'Special requests', 'maxlength="300"')}${F('notes', 'Notes', 'maxlength="1000"')}</div><button class="btn wzbtn" data-act="scanId">SCAN ID</button></div></div>`;
     side = wizSide(3);
   } else {
@@ -821,10 +824,10 @@ function wizForm() {
       <label for="r_cardLast4">Card last 4</label><input id="r_cardLast4" maxlength="4" inputmode="numeric" value="${esc(r.cardLast4 || '')}">${SEL('source', 'Source', ['Phone', 'Walk-In', 'Website', 'Travel agent', 'Company', 'Other'])}</div>
       <div id="cashWrap">${isCashPay(r) ? cashBox(stayCalc(r).est) : ''}</div>
       <p class="hint" style="margin:10px 0 0">Card numbers are never saved here, only the card type and last 4 digits. Run the card on your card terminal.</p><div class="err" id="r_err"></div>
-      <div class="savebar wzbar"><button class="btn blue" data-act="saveRes">${walk ? 'CHECK IN NOW' : 'BOOK RESERVATION'}</button><button class="btn" data-act="closeModal">CANCEL</button></div>`;
+      <div class="savebar wzbar"><button class="btn wzback" data-act="wizGo" data-step="3">BACK</button><button class="btn blue" data-act="saveRes">${walk ? 'CHECK IN NOW' : 'BOOK RESERVATION'}</button><button class="btn" data-act="closeModal">CANCEL</button></div>`;
     side = wizSide(4);
   }
-  return `<div class="mback pgback"><div class="mbox page"><div class="pg"><div class="pgmain wz">${step >= 3 ? dnrBanner(r) : ''}${step === 3 ? histBanner() : ''}<div class="mtitle">${titles[step - 1]}</div>${track}${main}</div><aside class="pside wz">${side}<h3>Actions</h3><div class="alinks"><a href="#" data-act="closeModal">Cancel</a></div></aside></div></div></div>`;
+  return `<div class="mback pgback"><div class="mbox page"><div class="pg"><div class="pgmain wz">${step >= 3 ? dnrBanner(r) : ''}${step === 3 ? histBanner() : ''}<div class="mtitle">${titles[step - 1]}</div>${track}${main}</div><aside class="pside wz">${side}<h3>Actions</h3><div class="alinks">${backLink}<a href="#" data-act="closeModal">Cancel</a></div></aside></div></div></div>`;
 }
 const wizErr = m => { const e = $('#r_err'); if (e) e.textContent = m; return false; };
 function wizNext() {

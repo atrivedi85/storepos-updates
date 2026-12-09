@@ -1114,3 +1114,7 @@ table.folio.fft input.ffrate { width: 84px !important; max-width: 84px; display:
 .trialask p{margin:0 0 10px;font-size:14px;color:#3a3a3c}
 .trialask .btn.green{background:#34c759;border-color:#34c759;color:#fff;width:100%}
 .btn.sm.green{background:#34c759;border-color:#34c759;color:#fff}
+
+/* Wizard going back (Dec 9): BACK beside CONTINUE, finished steps in the track are links */
+.wzbtns{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.wzbtns .wzbtn{min-width:140px}
+#modal .wztrack a.done{color:var(--blue,#1a6fd1);text-decoration:underline;cursor:pointer}
