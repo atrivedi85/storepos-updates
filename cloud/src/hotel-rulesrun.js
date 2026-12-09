@@ -280,7 +280,7 @@ export function eraseOld(core, c, months) {
   for (const x of core.rows("SELECT data FROM res WHERE status IN ('out','cancelled','noshow') AND depart<=?", cut)) {
     const r = JSON.parse(x.data); if (r.erased) continue;
     for (const k of ['first', 'addr1', 'addr2', 'city', 'state', 'zip', 'country', 'phone', 'email', 'guestId', 'dob', 'vehicle', 'notes', 'requests', 'cardLast4', 'exemptCert']) if (r[k]) r[k] = '';
-    r.last = 'ERASED'; r.erased = now(); r.history = [{ at: now(), by: 'timer', what: 'Guest details erased (older than ' + months + ' months)' }]; core.putRes(r); n++;
+    r.last = 'ERASED'; r.erased = now(); try { core.sql.exec('DELETE FROM guestfiles WHERE res=?', r.id); } catch (e) { /* no photos */ } r.history = [{ at: now(), by: 'timer', what: 'Guest details erased (older than ' + months + ' months)' }]; core.putRes(r); n++;
   }
   if (n) { core.log('timer', 'erased guest details on ' + n + ' old stays'); RU.setLog(core, TIMER, 'Privacy and Data', 'Guest details erased', '', n + ' stays'); }
   return n;
