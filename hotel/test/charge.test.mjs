@@ -122,4 +122,19 @@ await t('future folio: a manager changes the rate of one night, or that night an
   assert.deepEqual(rm(await okOp('folioFuture', { id: g })), [6000, 4844, 4500, 4500]);
 });
 
+await t('card fee on payments: a card payment adds the hotel\'s fee as a "Credit Card Fee" charge with no tax, and the payment is amount + fee (owner, Dec 9)', async () => {
+  const st = (await call('GET', '/state')).json, D = st.config.bdate, card = st.config.codes.find(k => k.type === 'CRED');
+  await okOp('configSave', { config: { payFeePct: 3 } });
+  const g = (await okOp('resSave', { last: 'Fee', first: 'Fran', arrive: D, depart: site.addDays(D, 1), type: 'NK', rate: 10000 })).id;
+  const out = await okOp('post', { res: g, kind: 'payment', code: card.code, amount: 10000, cardFee: true, last4: '4242' }); assert.equal(out.fee, 300);
+  const L = core.rows('SELECT code, amount, par, comment FROM lines WHERE res=? ORDER BY id', g); const fee = L.find(x => x.code === 'CCF');
+  assert.equal(fee.amount, 300); assert.match(fee.comment, /Card fee 3% on \$100\.00/); assert.ok(!L.some(x => x.par === 'CCF'), 'no tax on the fee');
+  assert.equal(L.find(x => x.code === card.code).amount, -10300);
+  // no box ticked, cash, or a refund: no fee
+  await okOp('post', { res: g, kind: 'payment', code: card.code, amount: 1000 }); await okOp('post', { res: g, kind: 'payment', code: 'CA', amount: 1000, cardFee: true });
+  assert.equal(core.rows("SELECT id FROM lines WHERE res=? AND code='CCF'", g).length, 1);
+  await okOp('configSave', { config: { payFeePct: 0 } }); await okOp('post', { res: g, kind: 'payment', code: card.code, amount: 1000, cardFee: true });
+  assert.equal(core.rows("SELECT id FROM lines WHERE res=? AND code='CCF'", g).length, 1, 'setting off: no fee');
+});
+
 console.log('\ncharge: ' + n + ' passed'); export const count = n;

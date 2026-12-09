@@ -173,7 +173,7 @@ export class HotelCore {
   one(q, ...p) { const r = this.rows(q, ...p); return r.length ? r[0] : null; }
   kv(k, d) { const r = this.one('SELECT v FROM kv WHERE k=?', k); return r ? JSON.parse(r.v) : d; }
   setKv(k, v) { this.sql.exec('INSERT OR REPLACE INTO kv(k,v) VALUES(?,?)', k, JSON.stringify(v)); }
-  cfg() { const c = this.kv('config', null) || starterConfig(); c.packages = c.packages || []; c.rateRules = c.rateRules || []; c.weeklyNights = c.weeklyNights >= 2 ? c.weeklyNights : 7; c.weeklyAuto = c.weeklyAuto !== false; c.midNights = c.midNights >= 2 ? c.midNights : 0; c.cardPct = c.cardPct > 0 ? c.cardPct : 0; c.rewards ={ ...defaultRewards(), ...(c.rewards || {}) };
+  cfg() { const c = this.kv('config', null) || starterConfig(); c.packages = c.packages || []; c.rateRules = c.rateRules || []; c.weeklyNights = c.weeklyNights >= 2 ? c.weeklyNights : 7; c.weeklyAuto = c.weeklyAuto !== false; c.midNights = c.midNights >= 2 ? c.midNights : 0; c.cardPct = c.cardPct > 0 ? c.cardPct : 0; c.payFeePct = c.payFeePct > 0 ? c.payFeePct : 0; c.rewards ={ ...defaultRewards(), ...(c.rewards || {}) };
     if (!Array.isArray(c.cleanSchedules) || !c.cleanSchedules.length) c.cleanSchedules = defaultSchedules();
     if (!Array.isArray(c.woReasons)) c.woReasons = defaultReasons();
     SELL.fillConfig(c); RU.fillRules(c);
@@ -606,11 +606,19 @@ export class HotelCore {
       if (a.asUser) who = clip(String(a.asUser).trim(), 60) || me.username;
       late = ' [entered by ' + me.username + ' on ' + c.bdate + (pc !== c ? ' for ' + pc.bdate : '') + ']';
     }
+    // Card fee (owner, Dec 9 2026): a card payment on Post Payment adds the hotel's card fee (Setup: "Card fee on payments", for example 3%) as a
+    // "Credit Card Fee" charge (no tax), and the payment is the amount plus the fee, so the desk does not post the fee by hand. a.cardFee = the box was ticked.
+    let feeAmt = 0; if (a.kind === 'payment' && a.cardFee && k.type === 'CRED' && !a.refund && c.payFeePct > 0) {
+      feeAmt = Math.round(amt * Math.round(c.payFeePct * 100) / 10000);
+      if (feeAmt > 0) { if (!c.codes.some(x => x.code === 'CCF')) { c.codes.push({ code: 'CCF', name: 'Credit Card Fee', type: 'MISC', tax: [] }); this.setKv('config', c); this.log('system', 'added the charge "Credit Card Fee"'); }
+        amt += feeAmt; }
+    }
+    if (feeAmt) this.postCharge(r, pc, 'CCF', feeAmt, 'Card fee ' + c.payFeePct + '% on ' + usd(amt - feeAmt) + ' paid by ' + k.name + (a.last4 ? ' …' + String(a.last4).replace(/\D/g, '').slice(-4) : '') + late, who);
     if (a.kind === 'payment') { if (!pay) throw err(400, 'That is not a payment type.'); const refund = !!a.refund || k.code === 'GR' || k.code === 'PO', m = mrule('payment', refund); this.addLine(r.id, pc, k.code, refund ? m.amt : -m.amt, (a.last4 ? '…' + String(a.last4).replace(/\D/g, '').slice(-4) + ' ' : '') + m.comment + late, who, refund && k.code !== 'GR' && k.code !== 'PO' ? k.name + ' refund' : '', m.meta); if (m.fxMargin) { if (RW.ensureCodes(c)) this.setKv('config', c); this.postCharge(r, c, 'FXA', m.fxMargin, 'Currency margin on ' + m.comment, me.username); } }
     else if (a.kind === 'adjust') { if (pay) throw err(400, 'Pick the charge to adjust.'); const m = mrule('adjust'); this.postCharge(r, c, k.code, -m.amt, 'ADJ: ' + m.comment, me.username, m.meta); }
     else { if (pay) throw err(400, 'Use Post Payment for payments.'); const m = mrule('charge'); this.postCharge(r, c, k.code, m.amt, m.comment, me.username, inclTotal && m.amt === amt ? { ...(m.meta || {}), total: inclTotal } : m.meta); }
     this.log(me.username, 'post ' + a.kind + ' ' + k.code + ' ' + amt + ' on ' + r.conf);
-    return { balance: this.balance(r.id) };
+    return { balance: this.balance(r.id), ...(feeAmt ? { fee: feeAmt } : {}) };
   }
 
   /* ---------- numbers for the home screen and reports ---------- */
@@ -1264,6 +1272,7 @@ export class HotelCore {
         if ('weeklyNights' in n) { const w = Math.round(Number(n.weeklyNights)); if (!(w >= 2 && w <= 365)) throw err(400, 'The weekly price starts at a stay of 2 to 365 nights.'); c.weeklyNights = w; }
         if ('midNights' in n) { const m = n.midNights === '' || n.midNights == null ? 0 : Math.round(Number(n.midNights)); if (!(m === 0 || (m >= 2 && m <= 364))) throw err(400, 'The short-stay price starts at a stay of 2 to 364 nights (type 0 to not use it).'); c.midNights = m; }
         if ('auditMail' in n) c.auditMail = NM.cleanList(n.auditMail);   // who gets the night audit report e-mail (up to 5)
+        if ('payFeePct' in n) { const p = n.payFeePct === '' || n.payFeePct == null ? 0 : Math.round(Number(n.payFeePct) * 100) / 100; if (!(p >= 0 && p <= 10)) throw err(400, 'The card fee on payments is 0 to 10 percent (for example 3). Type 0 to not use it.'); c.payFeePct = p; }
         if ('cardPct' in n) { const p = n.cardPct === '' || n.cardPct == null ? 0 : Math.round(Number(n.cardPct) * 100) / 100; if (!(p >= 0 && p <= 10)) throw err(400, 'The card price adds 0 to 10 percent (for example 4). Type 0 to not use it.'); c.cardPct = p; }
         if (c.midNights > 0 && c.types.some(t => t.weekly > 0) && c.midNights >= (c.weeklyNights || 7)) throw err(400, 'The short-stay price must start at fewer nights than the weekly price (' + (c.weeklyNights || 7) + ' nights). Change one of the two.');
         const oldSched = c.cleanSchedules.slice();
