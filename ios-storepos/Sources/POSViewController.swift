@@ -68,7 +68,7 @@ final class POSViewController: UIViewController, WKUIDelegate, WKNavigationDeleg
         Task { @MainActor in
             guard let r = try? await files.checkUpdate(), let a = r["available"] as? [String: Any] else { return }
             let j = POSDatabase.json(a)
-            web.evaluateJavaScript("window.__posUpd&&window.__posUpd(\(POSDatabase.json(j)))")
+            web.evaluateJavaScript("window.__posUpd&&window.__posUpd(\(POSDatabase.json(j)))", completionHandler: nil)
         }
     }
 
@@ -172,7 +172,7 @@ final class POSViewController: UIViewController, WKUIDelegate, WKNavigationDeleg
 
     private func reply(_ id: Int, _ json: String) {
         guard id >= 0 else { return }
-        web.evaluateJavaScript("window.__posCb&&window.__posCb(\(id),\(POSDatabase.json(json)))")
+        web.evaluateJavaScript("window.__posCb&&window.__posCb(\(id),\(POSDatabase.json(json)))", completionHandler: nil)
     }
 
     private static func ok(_ extra: [String: Any] = [:]) -> String { POSDatabase.json(["ok": true].merging(extra) { a, _ in a }) }

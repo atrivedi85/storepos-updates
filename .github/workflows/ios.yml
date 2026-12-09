@@ -67,11 +67,11 @@ jobs:
           if [ -n "$E" ] && [ -n "$F" ] && [ -n "$G" ] && { [ -n "$H" ] || [ -n "$H2" ]; }; then echo "ok=true" >> "$GITHUB_OUTPUT"; else echo "ok=false" >> "$GITHUB_OUTPUT"; echo "Apple secrets missing: TestFlight upload skipped"; fi
 
   testflight:
-    # Skipped unless the Apple secrets exist (APPLE_TEAM_ID, ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8), and only on main or when started by hand.
+    # Runs even if another app's simulator build failed (each app archives on its own). Skipped unless the Apple secrets exist (APPLE_TEAM_ID, ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8), and only on main or when started by hand.
     # Signing is done by Apple ("cloud signing") with the App Store Connect API key: no certificate or profile files are needed.
     # The API key must have the Admin role (needed for Apple-managed distribution certificates).
     needs: [build, secrets-check]
-    if: ${{ needs.secrets-check.outputs.ok == 'true' && (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') }}
+    if: ${{ !cancelled() && needs.secrets-check.outputs.ok == 'true' && (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') }}
     runs-on: macos-15
     strategy:
       fail-fast: false
