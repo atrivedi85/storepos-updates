@@ -279,6 +279,7 @@ export default {
       return env.HOTEL.get(env.HOTEL.idFromName('h:' + who.hotel.id)).fetch(new Request(req, { headers: h }));
     }
     if (path.startsWith('/api/pos/internal')) return J({ error: 'Not found' }, 404);   // only the relay and Ledger Desk talk to each other here
+    if (path === '/api/my-access' && req.method === 'GET') return myAccess(req, env);   // My account page: what the signed-in person can open (Ledger Desk + Store POS from Ledger Desk's object, hotels from the Hotel Desk directory)
     if (path.startsWith('/api/')) { if (req.headers.has('x-tp-hotel-email') || req.headers.has('x-tp-hotel-name')) { const hh = new Headers(req.headers); hh.delete('x-tp-hotel-email'); hh.delete('x-tp-hotel-name'); req = new Request(req, { headers: hh }); } return env.LEDGER.get(env.LEDGER.idFromName('main')).fetch(req); }   // x-tp-hotel-* is only ever set by /hotel/api/auth/join above
     // Safety net: PdfStudio normally answers /pdfstudio itself (its own route). If Cloudflare ever sends it here instead, pass it on.
     if (p[0] === 'pdfstudio' && env.PDFSTUDIO) {
@@ -400,4 +401,28 @@ export class Hub extends DurableObject {
   }
   async webSocketClose(ws, code) { try { ws.close(code === 1005 ? 1000 : code, 'bye'); } catch (e) { /* closed */ } }
   async alarm() { if (Number(this.meta('until') || 0) <= Date.now()) this.sql.exec('DELETE FROM meta'); }
+}
+
+// One read-only answer for trivedipos.com/account: the apps and places this Trivedi account can open. One call to Ledger Desk (it knows the account, its
+// companies and its stores) and one to the Hotel Desk directory (hotels for the account's e-mail). If one side fails the other is still returned, with a note.
+async function myAccess(req, env) {
+  const hdr = { 'content-type': 'application/json', 'cache-control': 'no-store' }, out = (o, st) => new Response(JSON.stringify(o), { status: st || 200, headers: hdr });
+  let r;
+  try { r = await env.LEDGER.get(env.LEDGER.idFromName('main')).fetch(new Request(new URL('/api/my-access', req.url), { headers: { cookie: req.headers.get('cookie') || '', 'x-ld': '1' } })); }
+  catch (e) { return out({ error: 'The account server did not answer. Try again in a minute.' }, 503); }
+  if (r.status === 401) return out({ error: 'Please sign in again.' }, 401);
+  let a; try { a = r.ok ? await r.json() : null; } catch (e) { a = null; }
+  if (!a) return out({ error: 'The account server did not answer. Try again in a minute.' }, 503);
+  const notes = [];
+  if (a.companiesError) notes.push('Ledger Desk companies could not be read just now.');
+  if (a.storesError) notes.push('Store POS stores could not be read just now.');
+  let hotel = { allowed: !!(a.apps && a.apps.hotel), linked: false, master: false, hotels: [] };
+  if (hotel.allowed && a.user.email) {
+    try {
+      const d = await env.HOTEL.get(env.HOTEL.idFromName('directory')).fetch(new Request(new URL('/hotel/api/internal/access?email=' + encodeURIComponent(a.user.email), req.url), { headers: { 'x-hd-kind': 'dir', 'x-hd-internal': '1' } }));
+      if (!d.ok) throw new Error('hotel ' + d.status);
+      const j = await d.json(); hotel = { ...hotel, linked: !!j.linked, master: !!j.master, hotels: Array.isArray(j.hotels) ? j.hotels : [] };
+    } catch (e) { hotel.error = true; notes.push('Hotel Desk could not be reached just now.'); }
+  }
+  return out({ user: a.user, apps: a.apps, hotel, books: { companies: a.companies || [], error: !!a.companiesError }, pos: { stores: a.stores || [], error: !!a.storesError }, notes });
 }
