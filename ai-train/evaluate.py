@@ -7,7 +7,7 @@ scores both, writes out/report.json and out/report.txt in plain words, and switc
   Reading IDs:     average over six boxes (name, date of birth, address, ID number, expiry, state).
 
 The switch: the new model must beat the one in use by at least 2 points (--margin) on at least 30 exam questions (20 pictures). Otherwise nothing changes.
-Switching means: config.json of the Ledger Desk AI program gets the new model name (ledgerModel / hotelAskModel / idReadModel). That program restarts itself and uses it.
+Switching means: config.json of the Ledger Desk AI program gets the new model name (ledgerModel / hotelAskModel / idReadModel / guestReplyModel). That program restarts itself and uses it.
 
   python evaluate.py                # the real exam through Ollama
   python evaluate.py --dry-run      # tries the whole exam with made-up answers (no Ollama, config.json untouched)
@@ -25,7 +25,7 @@ import scoring
 from common import say
 
 MARGIN = 2.0
-MIN_ITEMS = {"ledger": 30, "hotel": 30, "id": 20}
+MIN_ITEMS = {"ledger": 30, "hotel": 30, "id": 20, "reply": 30}
 
 
 def strip_answer(row):
@@ -47,6 +47,8 @@ def with_images(msgs, skill_dir):
 def schema_for(skill, row):
     if skill == "ledger":
         return prompts.schema_categorize(row["meta"]["categories"])
+    if skill == "reply":
+        return prompts.SCHEMA_REPLY
     return prompts.SCHEMA_ASK if skill == "hotel" else prompts.SCHEMA_ID
 
 
@@ -61,6 +63,9 @@ def score_one(skill, row, content):
         tool, params = scoring.parse_ask(content)
         s = scoring.score_hotel(meta["tool"], meta["params"], tool, params)
         return {"right": int(s["exact"]), "total": 1, "tool_right": int(s["tool"]), "bad_json": parsed is None}
+    if skill == "reply":
+        ok, _why = scoring.score_reply(meta, content)
+        return {"right": ok, "total": 1, "bad_json": parsed is None}
     f = scoring.score_id(meta["gold"], parsed)
     return {"right": sum(f.values()), "total": len(f), "fields": {k: int(v) for k, v in f.items()}, "bad_json": parsed is None}
 
@@ -94,7 +99,7 @@ def run_exam(skill, rows, answer, skill_dir=None, on_progress=None):
         for k in agg["fields"]:
             agg["fields"][k][1] = agg["items"]
         agg["score"] = round(sum(scoring.pct(a, b) for a, b in agg["fields"].values()) / len(scoring.ID_FIELDS), 1) if agg["items"] else 0.0
-    elif skill == "hotel":
+    elif skill in ("hotel", "reply"):
         agg["score"] = scoring.pct(agg["right"], agg["items"])
     else:
         agg["score"] = scoring.pct(agg["right"], agg["total"])
@@ -201,7 +206,7 @@ def apply_switches(results, switch, cfg_path_ok=True):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--skills", default="ledger,hotel,id")
+    ap.add_argument("--skills", default="ledger,hotel,id,reply")
     ap.add_argument("--dry-run", action="store_true", help="practice exam with made-up answers: no Ollama, config.json untouched")
     ap.add_argument("--margin", type=float, default=MARGIN, help="points the new model must win by (default 2)")
     ap.add_argument("--no-switch", action="store_true", help="report only; never change config.json")

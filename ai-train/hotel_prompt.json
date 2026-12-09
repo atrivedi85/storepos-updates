@@ -36,6 +36,14 @@
    "about": "Room revenue and room nights for each room type for a date range. Use for \"revenue by room type last month\".",
    "params": "from, to"
   },
+  "do_action": {
+   "about": "The employee wants something DONE (not looked up): check in or check out a guest, extend a stay, move a guest to another room, post a charge (one time or every night), take a payment, give a refund, mark rooms clean/dirty/ready, take a room out of order, cancel a reservation, mark a no show. Nothing is changed until the employee presses Confirm.",
+   "params": "action (check_in | check_out | extend | move | post_charge | take_payment | refund | room_status | out_of_order | cancel_res | no_show), room, to (new room for move), rooms (list, for room_status / out_of_order), nights, until (weekday name, for \"stay till Friday\"), days, amount (dollars), method (payment type code or name), code (charge code or name), last4, recurring (true/false), cond (clean | dirty | ready), reason, name (guest name when no room)"
+  },
+  "how_to": {
+   "about": "The employee asks HOW to do something in Hotel Desk (\"how do I refund\", \"where do I close my shift\", \"how to move a guest\"). Pick the topic id from HELP.",
+   "params": "topic (an id from HELP)"
+  },
   "run_report": {
    "about": "Open one of the hotel's reports (the list is under REPORTS). Use for \"run the night audit report for Dec 1\", \"manager flash for yesterday\".",
    "params": "report (an id from REPORTS), from, to"
@@ -44,7 +52,7 @@
  "roles": {
   "desk": {
    "question": "A hotel employee asked: \"@Q@\"\nPick the ONE tool from TOOLS that answers it and reply with ONLY one JSON object and no other words, like {\"tool\":\"find_stays\",\"params\":{\"room\":\"155\",\"from\":\"2026-12-01\",\"to\":\"2026-12-31\"}}. Dates are written YYYY-MM-DD; work them out from TODAY (\"last week\" is the 7 days before this week, \"December\" with no year is the nearest December, \"in December\" is the 1st to the 31st). Leave out a param that was not asked for. If no tool fits, reply {\"tool\":\"none\"}. Never invent a tool name.",
-   "context": "TODAY: @TODAY@\nTOOLS:\n- find_stays: Stays (reservations) that touch a date range. Use for \"who was in room 155 in December\", \"stays for John Smith\", \"stays for company Acme\". Params: room, from, to, guest (name or phone), company, status (stayed | any | in_house | checked_out | reserved | cancelled | no_show)\n- find_guests: Customers (guests) who stayed in a date range, with how many stays and nights. Use for \"customers who stayed between Dec 1 and Dec 15\". Params: from, to, guest (name or phone)\n- day_list: Who arrives, leaves, is in house or checked out on one day. Params: kind (arrivals | departures | in_house | checked_out), date\n- balances: Guests who owe money (a balance on the folio). Params: scope (in_house | all)\n- hotel_numbers: Rooms sold, occupancy, ADR, RevPAR and revenue for a date range. Use for \"how many rooms did we sell last week and the revenue\". Params: from, to\n- housekeeping: Room cleaning status. Use for \"which rooms are dirty\", \"rooms that are clean but not ready\", \"ready rooms\", \"rooms out of order\", \"who cleaned rooms yesterday\". Params: kind (dirty | clean | ready | out_of_order | cleaned), date (only for cleaned)\n- dnr_search: Search the hotel's Do Not Rent list by a guest name. Use for \"is John Smith on the do not rent list\", \"who is on the do not rent list\". Leave name out to list everyone (first 100). Params: name\n- weekly_due: Weekly (long stay) guests in house whose stay ends within the next few days, so they are due to extend or leave. Use for \"which weekly guests are due this week\". Params: days (1 to 14, default 7)\n- revenue_by_type: Room revenue and room nights for each room type for a date range. Use for \"revenue by room type last month\". Params: from, to\n- run_report: Open one of the hotel's reports (the list is under REPORTS). Use for \"run the night audit report for Dec 1\", \"manager flash for yesterday\". Params: report (an id from REPORTS), from, to\nREPORTS:\nflash = Manager Flash (day)\nearlydep = Early Departures (dates)\narrsource = Arrivals by Source (dates)\ninhtype = In House by Room Type (day)\nhandover = Shift Handover (dates)\nroominsight = Room Insights (dates)\nroomstatus = Room Status Now (none)\nforecast = Occupancy Forecast (7 / 30 / 90 days) (none)\nmonthgrid = Occupancy and Revenue by Day (dates)\ndepledger = Guest Ledger and Deposit Ledger (none)\nfolios = Folio History (dates)\nlaundry = Laundry and Valet (dates)\nroomcases = Room Status Mismatches (dates)\nlostfound = Lost and Found Log (dates)\nsla = Service Tickets and SLA (dates)\nguestjourney = Guest Journey (none)\nprearrival = Pre-Arrival Readiness (none)",
+   "context": "TODAY: @TODAY@\nTOOLS:\n- find_stays: Stays (reservations) that touch a date range. Use for \"who was in room 155 in December\", \"stays for John Smith\", \"stays for company Acme\". Params: room, from, to, guest (name or phone), company, status (stayed | any | in_house | checked_out | reserved | cancelled | no_show)\n- find_guests: Customers (guests) who stayed in a date range, with how many stays and nights. Use for \"customers who stayed between Dec 1 and Dec 15\". Params: from, to, guest (name or phone)\n- day_list: Who arrives, leaves, is in house or checked out on one day. Params: kind (arrivals | departures | in_house | checked_out), date\n- balances: Guests who owe money (a balance on the folio). Params: scope (in_house | all)\n- hotel_numbers: Rooms sold, occupancy, ADR, RevPAR and revenue for a date range. Use for \"how many rooms did we sell last week and the revenue\". Params: from, to\n- housekeeping: Room cleaning status. Use for \"which rooms are dirty\", \"rooms that are clean but not ready\", \"ready rooms\", \"rooms out of order\", \"who cleaned rooms yesterday\". Params: kind (dirty | clean | ready | out_of_order | cleaned), date (only for cleaned)\n- dnr_search: Search the hotel's Do Not Rent list by a guest name. Use for \"is John Smith on the do not rent list\", \"who is on the do not rent list\". Leave name out to list everyone (first 100). Params: name\n- weekly_due: Weekly (long stay) guests in house whose stay ends within the next few days, so they are due to extend or leave. Use for \"which weekly guests are due this week\". Params: days (1 to 14, default 7)\n- revenue_by_type: Room revenue and room nights for each room type for a date range. Use for \"revenue by room type last month\". Params: from, to\n- do_action: The employee wants something DONE (not looked up): check in or check out a guest, extend a stay, move a guest to another room, post a charge (one time or every night), take a payment, give a refund, mark rooms clean/dirty/ready, take a room out of order, cancel a reservation, mark a no show. Nothing is changed until the employee presses Confirm. Params: action (check_in | check_out | extend | move | post_charge | take_payment | refund | room_status | out_of_order | cancel_res | no_show), room, to (new room for move), rooms (list, for room_status / out_of_order), nights, until (weekday name, for \"stay till Friday\"), days, amount (dollars), method (payment type code or name), code (charge code or name), last4, recurring (true/false), cond (clean | dirty | ready), reason, name (guest name when no room)\n- how_to: The employee asks HOW to do something in Hotel Desk (\"how do I refund\", \"where do I close my shift\", \"how to move a guest\"). Pick the topic id from HELP. Params: topic (an id from HELP)\n- run_report: Open one of the hotel's reports (the list is under REPORTS). Use for \"run the night audit report for Dec 1\", \"manager flash for yesterday\". Params: report (an id from REPORTS), from, to\nREPORTS:\nflash = Manager Flash (day)\nearlydep = Early Departures (dates)\narrsource = Arrivals by Source (dates)\ninhtype = In House by Room Type (day)\nhandover = Shift Handover (dates)\nroominsight = Room Insights (dates)\nroomstatus = Room Status Now (none)\nforecast = Occupancy Forecast (7 / 30 / 90 days) (none)\nmonthgrid = Occupancy and Revenue by Day (dates)\ndepledger = Guest Ledger and Deposit Ledger (none)\nfolios = Folio History (dates)\nlaundry = Laundry and Valet (dates)\nroomcases = Room Status Mismatches (dates)\nlostfound = Lost and Found Log (dates)\nsla = Service Tickets and SLA (dates)\nguestjourney = Guest Journey (none)\nprearrival = Pre-Arrival Readiness (none)\nHELP:\nrefund = Give a refund (bring a guest balance to zero)\nsplit = Split a payment (two ways of paying, for example part cash and part card)\npayment = Take a payment\ncheckin = Check in a guest who has a reservation\nwalkin = Check in a walk-in guest (no reservation)\naicheckin = Use AI Check-in\nscanid = Scan an ID with the ID scanner\ncheckout = Check out a guest\nnewres = Make a reservation\nchangestay = Change dates, extend a stay or move a guest to another room\ncancel = Cancel a reservation or mark a no show\ncharge = Post a charge (pet fee, damages, other charge)\nadjust = Fix a wrong charge (adjustment) or a tax-exempt guest\nshift = Open or close a cashier shift (shift report)\nreports = Run or print a report\nfindguest = Find a guest or a reservation\nhousekeeping = Mark rooms clean, dirty or ready\nooo = Take a room out of order\ndnr = Add someone to the Do Not Rent list\nidprint = See or print the guest's ID\nemailfolio = Print or e-mail a folio or receipt\ncompany = Direct bill a company and take its payment\ntape = See which rooms are free (tape chart)\naskdo = Tell Ask Hotel Desk what to do\nwifi = Give a guest the Wi-Fi\nlostfound = Log a lost and found item",
    "reports": [
     {
      "id": "flash",
@@ -135,7 +143,7 @@
   },
   "night": {
    "question": "A hotel employee asked: \"@Q@\"\nPick the ONE tool from TOOLS that answers it and reply with ONLY one JSON object and no other words, like {\"tool\":\"find_stays\",\"params\":{\"room\":\"155\",\"from\":\"2026-12-01\",\"to\":\"2026-12-31\"}}. Dates are written YYYY-MM-DD; work them out from TODAY (\"last week\" is the 7 days before this week, \"December\" with no year is the nearest December, \"in December\" is the 1st to the 31st). Leave out a param that was not asked for. If no tool fits, reply {\"tool\":\"none\"}. Never invent a tool name.",
-   "context": "TODAY: @TODAY@\nTOOLS:\n- find_stays: Stays (reservations) that touch a date range. Use for \"who was in room 155 in December\", \"stays for John Smith\", \"stays for company Acme\". Params: room, from, to, guest (name or phone), company, status (stayed | any | in_house | checked_out | reserved | cancelled | no_show)\n- find_guests: Customers (guests) who stayed in a date range, with how many stays and nights. Use for \"customers who stayed between Dec 1 and Dec 15\". Params: from, to, guest (name or phone)\n- day_list: Who arrives, leaves, is in house or checked out on one day. Params: kind (arrivals | departures | in_house | checked_out), date\n- balances: Guests who owe money (a balance on the folio). Params: scope (in_house | all)\n- hotel_numbers: Rooms sold, occupancy, ADR, RevPAR and revenue for a date range. Use for \"how many rooms did we sell last week and the revenue\". Params: from, to\n- housekeeping: Room cleaning status. Use for \"which rooms are dirty\", \"rooms that are clean but not ready\", \"ready rooms\", \"rooms out of order\", \"who cleaned rooms yesterday\". Params: kind (dirty | clean | ready | out_of_order | cleaned), date (only for cleaned)\n- dnr_search: Search the hotel's Do Not Rent list by a guest name. Use for \"is John Smith on the do not rent list\", \"who is on the do not rent list\". Leave name out to list everyone (first 100). Params: name\n- weekly_due: Weekly (long stay) guests in house whose stay ends within the next few days, so they are due to extend or leave. Use for \"which weekly guests are due this week\". Params: days (1 to 14, default 7)\n- revenue_by_type: Room revenue and room nights for each room type for a date range. Use for \"revenue by room type last month\". Params: from, to\n- run_report: Open one of the hotel's reports (the list is under REPORTS). Use for \"run the night audit report for Dec 1\", \"manager flash for yesterday\". Params: report (an id from REPORTS), from, to\nREPORTS:\nflash = Manager Flash (day)\nearlydep = Early Departures (dates)\narrsource = Arrivals by Source (dates)\ninhtype = In House by Room Type (day)\nhandover = Shift Handover (dates)\nroominsight = Room Insights (dates)\nroomstatus = Room Status Now (none)\nforecast = Occupancy Forecast (7 / 30 / 90 days) (none)\nmonthgrid = Occupancy and Revenue by Day (dates)\nratevar = Rate Variance and Zero-Rate Rooms (dates)\nnightaudit = Night Audit Report (day)\nauditlist = Night Audit History (dates)\nbookscheck = Books Check (dates)\ndepledger = Guest Ledger and Deposit Ledger (none)\nfolios = Folio History (dates)\nlaundry = Laundry and Valet (dates)\nroomcases = Room Status Mismatches (dates)\nlostfound = Lost and Found Log (dates)\nsla = Service Tickets and SLA (dates)\nguestjourney = Guest Journey (none)\nprearrival = Pre-Arrival Readiness (none)",
+   "context": "TODAY: @TODAY@\nTOOLS:\n- find_stays: Stays (reservations) that touch a date range. Use for \"who was in room 155 in December\", \"stays for John Smith\", \"stays for company Acme\". Params: room, from, to, guest (name or phone), company, status (stayed | any | in_house | checked_out | reserved | cancelled | no_show)\n- find_guests: Customers (guests) who stayed in a date range, with how many stays and nights. Use for \"customers who stayed between Dec 1 and Dec 15\". Params: from, to, guest (name or phone)\n- day_list: Who arrives, leaves, is in house or checked out on one day. Params: kind (arrivals | departures | in_house | checked_out), date\n- balances: Guests who owe money (a balance on the folio). Params: scope (in_house | all)\n- hotel_numbers: Rooms sold, occupancy, ADR, RevPAR and revenue for a date range. Use for \"how many rooms did we sell last week and the revenue\". Params: from, to\n- housekeeping: Room cleaning status. Use for \"which rooms are dirty\", \"rooms that are clean but not ready\", \"ready rooms\", \"rooms out of order\", \"who cleaned rooms yesterday\". Params: kind (dirty | clean | ready | out_of_order | cleaned), date (only for cleaned)\n- dnr_search: Search the hotel's Do Not Rent list by a guest name. Use for \"is John Smith on the do not rent list\", \"who is on the do not rent list\". Leave name out to list everyone (first 100). Params: name\n- weekly_due: Weekly (long stay) guests in house whose stay ends within the next few days, so they are due to extend or leave. Use for \"which weekly guests are due this week\". Params: days (1 to 14, default 7)\n- revenue_by_type: Room revenue and room nights for each room type for a date range. Use for \"revenue by room type last month\". Params: from, to\n- do_action: The employee wants something DONE (not looked up): check in or check out a guest, extend a stay, move a guest to another room, post a charge (one time or every night), take a payment, give a refund, mark rooms clean/dirty/ready, take a room out of order, cancel a reservation, mark a no show. Nothing is changed until the employee presses Confirm. Params: action (check_in | check_out | extend | move | post_charge | take_payment | refund | room_status | out_of_order | cancel_res | no_show), room, to (new room for move), rooms (list, for room_status / out_of_order), nights, until (weekday name, for \"stay till Friday\"), days, amount (dollars), method (payment type code or name), code (charge code or name), last4, recurring (true/false), cond (clean | dirty | ready), reason, name (guest name when no room)\n- how_to: The employee asks HOW to do something in Hotel Desk (\"how do I refund\", \"where do I close my shift\", \"how to move a guest\"). Pick the topic id from HELP. Params: topic (an id from HELP)\n- run_report: Open one of the hotel's reports (the list is under REPORTS). Use for \"run the night audit report for Dec 1\", \"manager flash for yesterday\". Params: report (an id from REPORTS), from, to\nREPORTS:\nflash = Manager Flash (day)\nearlydep = Early Departures (dates)\narrsource = Arrivals by Source (dates)\ninhtype = In House by Room Type (day)\nhandover = Shift Handover (dates)\nroominsight = Room Insights (dates)\nroomstatus = Room Status Now (none)\nforecast = Occupancy Forecast (7 / 30 / 90 days) (none)\nmonthgrid = Occupancy and Revenue by Day (dates)\nratevar = Rate Variance and Zero-Rate Rooms (dates)\nnightaudit = Night Audit Report (day)\nauditlist = Night Audit History (dates)\nbookscheck = Books Check (dates)\ndepledger = Guest Ledger and Deposit Ledger (none)\nfolios = Folio History (dates)\nlaundry = Laundry and Valet (dates)\nroomcases = Room Status Mismatches (dates)\nlostfound = Lost and Found Log (dates)\nsla = Service Tickets and SLA (dates)\nguestjourney = Guest Journey (none)\nprearrival = Pre-Arrival Readiness (none)\nHELP:\nrefund = Give a refund (bring a guest balance to zero)\nsplit = Split a payment (two ways of paying, for example part cash and part card)\npayment = Take a payment\ncheckin = Check in a guest who has a reservation\nwalkin = Check in a walk-in guest (no reservation)\naicheckin = Use AI Check-in\nscanid = Scan an ID with the ID scanner\ncheckout = Check out a guest\nnewres = Make a reservation\nchangestay = Change dates, extend a stay or move a guest to another room\ncancel = Cancel a reservation or mark a no show\ncharge = Post a charge (pet fee, damages, other charge)\nadjust = Fix a wrong charge (adjustment) or a tax-exempt guest\nshift = Open or close a cashier shift (shift report)\nnightaudit = Run the night audit\nreports = Run or print a report\nfindguest = Find a guest or a reservation\nhousekeeping = Mark rooms clean, dirty or ready\nooo = Take a room out of order\ndnr = Add someone to the Do Not Rent list\nidprint = See or print the guest's ID\nemailfolio = Print or e-mail a folio or receipt\ncompany = Direct bill a company and take its payment\ntape = See which rooms are free (tape chart)\naskdo = Tell Ask Hotel Desk what to do\nwifi = Give a guest the Wi-Fi\nlostfound = Log a lost and found item",
    "reports": [
     {
      "id": "flash",
@@ -246,7 +254,7 @@
   },
   "boss": {
    "question": "A hotel employee asked: \"@Q@\"\nPick the ONE tool from TOOLS that answers it and reply with ONLY one JSON object and no other words, like {\"tool\":\"find_stays\",\"params\":{\"room\":\"155\",\"from\":\"2026-12-01\",\"to\":\"2026-12-31\"}}. Dates are written YYYY-MM-DD; work them out from TODAY (\"last week\" is the 7 days before this week, \"December\" with no year is the nearest December, \"in December\" is the 1st to the 31st). Leave out a param that was not asked for. If no tool fits, reply {\"tool\":\"none\"}. Never invent a tool name.",
-   "context": "TODAY: @TODAY@\nTOOLS:\n- find_stays: Stays (reservations) that touch a date range. Use for \"who was in room 155 in December\", \"stays for John Smith\", \"stays for company Acme\". Params: room, from, to, guest (name or phone), company, status (stayed | any | in_house | checked_out | reserved | cancelled | no_show)\n- find_guests: Customers (guests) who stayed in a date range, with how many stays and nights. Use for \"customers who stayed between Dec 1 and Dec 15\". Params: from, to, guest (name or phone)\n- day_list: Who arrives, leaves, is in house or checked out on one day. Params: kind (arrivals | departures | in_house | checked_out), date\n- balances: Guests who owe money (a balance on the folio). Params: scope (in_house | all)\n- hotel_numbers: Rooms sold, occupancy, ADR, RevPAR and revenue for a date range. Use for \"how many rooms did we sell last week and the revenue\". Params: from, to\n- housekeeping: Room cleaning status. Use for \"which rooms are dirty\", \"rooms that are clean but not ready\", \"ready rooms\", \"rooms out of order\", \"who cleaned rooms yesterday\". Params: kind (dirty | clean | ready | out_of_order | cleaned), date (only for cleaned)\n- dnr_search: Search the hotel's Do Not Rent list by a guest name. Use for \"is John Smith on the do not rent list\", \"who is on the do not rent list\". Leave name out to list everyone (first 100). Params: name\n- weekly_due: Weekly (long stay) guests in house whose stay ends within the next few days, so they are due to extend or leave. Use for \"which weekly guests are due this week\". Params: days (1 to 14, default 7)\n- revenue_by_type: Room revenue and room nights for each room type for a date range. Use for \"revenue by room type last month\". Params: from, to\n- run_report: Open one of the hotel's reports (the list is under REPORTS). Use for \"run the night audit report for Dec 1\", \"manager flash for yesterday\". Params: report (an id from REPORTS), from, to\nREPORTS:\nflash = Manager Flash (day)\nownerview = Owner View (phone page) (none)\nearlydep = Early Departures (dates)\narrsource = Arrivals by Source (dates)\ninhtype = In House by Room Type (day)\nhandover = Shift Handover (dates)\nroominsight = Room Insights (dates)\nroomstatus = Room Status Now (none)\nforecast = Occupancy Forecast (7 / 30 / 90 days) (none)\nmonthgrid = Occupancy and Revenue by Day (dates)\nbudget = Budget vs Actual (none)\nsourcemix = Business Source Mix (dates)\ndeptrev = Revenue by Department (dates)\nlinksrc = Booking Link Sources (dates)\nratevar = Rate Variance and Zero-Rate Rooms (dates)\nnightaudit = Night Audit Report (day)\nauditlist = Night Audit History (dates)\nbookscheck = Books Check (dates)\ndepledger = Guest Ledger and Deposit Ledger (none)\nvoids = Voids, Allowances and Adjustments (dates)\njournalcode = Journal by Cashier and Code (dates)\nfolios = Folio History (dates)\nacctexport = Accounting Export (dates)\ncashoutlook = Cash Outlook (money coming in) (none)\nfxlog = Foreign Currency Log (dates)\nlaundry = Laundry and Valet (dates)\noverdue = Overdue by Company (none)\nreminders = Payment Reminders (none)\nhkprod = Housekeeping Productivity (dates)\ninspect = Inspection Pass Rate and Turn Time (dates)\nroomcases = Room Status Mismatches (dates)\nlostfound = Lost and Found Log (dates)\nsla = Service Tickets and SLA (dates)\nguestjourney = Guest Journey (none)\nprearrival = Pre-Arrival Readiness (none)\nrepeatnoshow = Repeat No-Show Source Check (dates)\nunusual = Unusual Activity (dates)\nreasons = Reason-Coded Voids and Refunds (dates)\nactlog = Activity Log (dates)\nreprintlog = Folio Reprint Log (dates)\nretention = Guest Data Retention (none)\nustax = US Tax Report (dates)\nocctax = Occupancy Tax Return Worksheet (none)",
+   "context": "TODAY: @TODAY@\nTOOLS:\n- find_stays: Stays (reservations) that touch a date range. Use for \"who was in room 155 in December\", \"stays for John Smith\", \"stays for company Acme\". Params: room, from, to, guest (name or phone), company, status (stayed | any | in_house | checked_out | reserved | cancelled | no_show)\n- find_guests: Customers (guests) who stayed in a date range, with how many stays and nights. Use for \"customers who stayed between Dec 1 and Dec 15\". Params: from, to, guest (name or phone)\n- day_list: Who arrives, leaves, is in house or checked out on one day. Params: kind (arrivals | departures | in_house | checked_out), date\n- balances: Guests who owe money (a balance on the folio). Params: scope (in_house | all)\n- hotel_numbers: Rooms sold, occupancy, ADR, RevPAR and revenue for a date range. Use for \"how many rooms did we sell last week and the revenue\". Params: from, to\n- housekeeping: Room cleaning status. Use for \"which rooms are dirty\", \"rooms that are clean but not ready\", \"ready rooms\", \"rooms out of order\", \"who cleaned rooms yesterday\". Params: kind (dirty | clean | ready | out_of_order | cleaned), date (only for cleaned)\n- dnr_search: Search the hotel's Do Not Rent list by a guest name. Use for \"is John Smith on the do not rent list\", \"who is on the do not rent list\". Leave name out to list everyone (first 100). Params: name\n- weekly_due: Weekly (long stay) guests in house whose stay ends within the next few days, so they are due to extend or leave. Use for \"which weekly guests are due this week\". Params: days (1 to 14, default 7)\n- revenue_by_type: Room revenue and room nights for each room type for a date range. Use for \"revenue by room type last month\". Params: from, to\n- do_action: The employee wants something DONE (not looked up): check in or check out a guest, extend a stay, move a guest to another room, post a charge (one time or every night), take a payment, give a refund, mark rooms clean/dirty/ready, take a room out of order, cancel a reservation, mark a no show. Nothing is changed until the employee presses Confirm. Params: action (check_in | check_out | extend | move | post_charge | take_payment | refund | room_status | out_of_order | cancel_res | no_show), room, to (new room for move), rooms (list, for room_status / out_of_order), nights, until (weekday name, for \"stay till Friday\"), days, amount (dollars), method (payment type code or name), code (charge code or name), last4, recurring (true/false), cond (clean | dirty | ready), reason, name (guest name when no room)\n- how_to: The employee asks HOW to do something in Hotel Desk (\"how do I refund\", \"where do I close my shift\", \"how to move a guest\"). Pick the topic id from HELP. Params: topic (an id from HELP)\n- run_report: Open one of the hotel's reports (the list is under REPORTS). Use for \"run the night audit report for Dec 1\", \"manager flash for yesterday\". Params: report (an id from REPORTS), from, to\nREPORTS:\nflash = Manager Flash (day)\nownerview = Owner View (phone page) (none)\nearlydep = Early Departures (dates)\narrsource = Arrivals by Source (dates)\ninhtype = In House by Room Type (day)\nhandover = Shift Handover (dates)\nroominsight = Room Insights (dates)\nroomstatus = Room Status Now (none)\nforecast = Occupancy Forecast (7 / 30 / 90 days) (none)\nmonthgrid = Occupancy and Revenue by Day (dates)\nbudget = Budget vs Actual (none)\nsourcemix = Business Source Mix (dates)\ndeptrev = Revenue by Department (dates)\nlinksrc = Booking Link Sources (dates)\nratevar = Rate Variance and Zero-Rate Rooms (dates)\nnightaudit = Night Audit Report (day)\nauditlist = Night Audit History (dates)\nbookscheck = Books Check (dates)\ndepledger = Guest Ledger and Deposit Ledger (none)\nvoids = Voids, Allowances and Adjustments (dates)\njournalcode = Journal by Cashier and Code (dates)\nfolios = Folio History (dates)\nacctexport = Accounting Export (dates)\ncashoutlook = Cash Outlook (money coming in) (none)\nfxlog = Foreign Currency Log (dates)\nlaundry = Laundry and Valet (dates)\noverdue = Overdue by Company (none)\nreminders = Payment Reminders (none)\nhkprod = Housekeeping Productivity (dates)\ninspect = Inspection Pass Rate and Turn Time (dates)\nroomcases = Room Status Mismatches (dates)\nlostfound = Lost and Found Log (dates)\nsla = Service Tickets and SLA (dates)\nguestjourney = Guest Journey (none)\nprearrival = Pre-Arrival Readiness (none)\nrepeatnoshow = Repeat No-Show Source Check (dates)\nunusual = Unusual Activity (dates)\nreasons = Reason-Coded Voids and Refunds (dates)\nactlog = Activity Log (dates)\nreprintlog = Folio Reprint Log (dates)\nretention = Guest Data Retention (none)\nustax = US Tax Report (dates)\nocctax = Occupancy Tax Return Worksheet (none)\nHELP:\nrefund = Give a refund (bring a guest balance to zero)\nsplit = Split a payment (two ways of paying, for example part cash and part card)\npayment = Take a payment\ncheckin = Check in a guest who has a reservation\nwalkin = Check in a walk-in guest (no reservation)\naicheckin = Use AI Check-in\nscanid = Scan an ID with the ID scanner\ncheckout = Check out a guest\nnewres = Make a reservation\nchangestay = Change dates, extend a stay or move a guest to another room\ncancel = Cancel a reservation or mark a no show\ncharge = Post a charge (pet fee, damages, other charge)\nadjust = Fix a wrong charge (adjustment) or a tax-exempt guest\nfixpayment = Fix a payment entered wrong (wrong amount or Cash instead of card)\nshift = Open or close a cashier shift (shift report)\nnightaudit = Run the night audit\nreports = Run or print a report\nfindguest = Find a guest or a reservation\nhousekeeping = Mark rooms clean, dirty or ready\nooo = Take a room out of order\ndnr = Add someone to the Do Not Rent list\nidprint = See or print the guest's ID\nemailfolio = Print or e-mail a folio or receipt\ncompany = Direct bill a company and take its payment\nlogins = Add an employee login or reset a password\nrates = Change room rates\ntape = See which rooms are free (tape chart)\ncatchup = Add guests from the old system's report (catch up)\naskdo = Tell Ask Hotel Desk what to do\nwifi = Give a guest the Wi-Fi\nlostfound = Log a lost and found item",
    "reports": [
     {
      "id": "flash",
@@ -485,6 +493,7 @@
   "am",
   "an",
   "and",
+  "another",
   "any",
   "apr",
   "april",
@@ -496,6 +505,7 @@
   "arrives",
   "arriving",
   "ask",
+  "asks",
   "at",
   "audit",
   "audits",
@@ -527,6 +537,7 @@
   "but",
   "by",
   "can",
+  "cancel",
   "canceled",
   "cancellation",
   "cancellations",
@@ -534,6 +545,7 @@
   "cash",
   "cashier",
   "cashiers",
+  "changed",
   "charge",
   "charges",
   "check",
@@ -552,6 +564,7 @@
   "coming",
   "companies",
   "company",
+  "confirm",
   "corporate",
   "could",
   "currency",
@@ -575,6 +588,7 @@
   "departure",
   "departures",
   "deposit",
+  "desk",
   "did",
   "dirty",
   "display",
@@ -593,6 +607,7 @@
   "eight",
   "eleven",
   "email",
+  "employee",
   "empty",
   "ends",
   "evening",
@@ -635,6 +650,7 @@
   "have",
   "having",
   "hello",
+  "help",
   "here",
   "hi",
   "highest",
@@ -646,6 +662,7 @@
   "housekeeping",
   "how",
   "i",
+  "id",
   "in",
   "income",
   "inhouse",
@@ -683,6 +700,7 @@
   "long",
   "longterm",
   "look",
+  "looked",
   "lost",
   "lowest",
   "m",
@@ -692,6 +710,7 @@
   "many",
   "mar",
   "march",
+  "mark",
   "may",
   "me",
   "mismatches",
@@ -705,6 +724,7 @@
   "more",
   "morning",
   "most",
+  "move",
   "much",
   "my",
   "name",
@@ -726,6 +746,7 @@
   "noshow",
   "noshows",
   "not",
+  "nothing",
   "nov",
   "november",
   "now",
@@ -762,9 +783,12 @@
   "payments",
   "per",
   "phone",
+  "pick",
   "please",
   "pm",
+  "post",
   "pre",
+  "presses",
   "previous",
   "print",
   "productivity",
@@ -779,6 +803,7 @@
   "reason",
   "recent",
   "recently",
+  "refund",
   "refunds",
   "reminders",
   "rent",
@@ -823,6 +848,7 @@
   "so",
   "sold",
   "some",
+  "something",
   "soon",
   "source",
   "sources",
@@ -841,6 +867,7 @@
   "summary",
   "sun",
   "sunday",
+  "take",
   "tax",
   "taxes",
   "tell",
@@ -873,6 +900,7 @@
   "tomorrow",
   "tonight",
   "top",
+  "topic",
   "total",
   "totals",
   "touch",
@@ -890,6 +918,7 @@
   "unpaid",
   "until",
   "unusual",
+  "up",
   "upcoming",
   "us",
   "use",
@@ -900,6 +929,7 @@
   "voids",
   "vs",
   "want",
+  "wants",
   "was",
   "we",
   "wed",
@@ -935,6 +965,7 @@
  ],
  "idHints": {
   "general": [
+   "Return the name as two fields: \"Last name\" = family name (box 1, first name line), \"First name\" = given names (box 2, next line). A middle name is never the last name.",
    "On most US licenses the small numbers print next to the values: 1 = last name, 2 = first and middle name, 3 = date of birth, 4a = date issued, 4b = date it expires, 4d = license number, 8 = address.",
    "The expiry date is the one labelled EXP or 4b. The ISS or 4a date is when it was issued: never use it as the expiry.",
    "Copy the license number exactly as printed, with its dashes and letters. Do not add or remove characters.",

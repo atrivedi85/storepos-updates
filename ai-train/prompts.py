@@ -137,3 +137,30 @@ def schema_categorize(names):
 SCHEMA_ASK = {"type": "object", "properties": {"answer": {"type": "string"}}, "required": ["answer"]}
 _T = {"type": "string"}
 SCHEMA_ID = {"type": "object", "additionalProperties": False, "properties": {"title": _T, "summary": _T, "review": _T, "fields": {"type": "array", "items": {"type": "object", "properties": {"label": _T, "value": _T}, "required": ["label", "value"], "additionalProperties": False}}}, "required": ["title", "summary", "fields", "review"]}
+
+
+# ---------------- D. Guest replies (aiReply, Hotel Desk Guest Messages "Suggest reply") ----------------
+REPLY_SYS = """You write the next reply from a hotel's front desk to a guest. Use ONLY the HOTEL FACTS and what the guest wrote.
+If the answer is not in the facts, say the front desk will check and get back to them. Never invent prices, times, room numbers or rules.
+Never promise a refund, a discount, a free night or an upgrade, and never ask for a card number or a password.
+Write 1 to 3 short, friendly sentences in plain text, in the guest's language. No subject line and no signature."""
+REPLY_FACTS = "HOTEL FACTS:\n"
+REPLY_CONVO = "\n\nCONVERSATION (oldest first):\n"
+REPLY_END = "\n\nWrite the front desk's next reply."
+
+
+def convo_text(convo):
+    """The same layout as cloud/src/hotel-reply.js convoText."""
+    return "\n".join(("Front desk: " if x["who"] == "desk" else "Guest: ") + " ".join(str(x["text"]).split()) for x in convo)
+
+
+def reply_messages(facts, convo):
+    user = REPLY_FACTS + (facts.strip() or "(none)") + REPLY_CONVO + convo_text(convo) + REPLY_END
+    return [{"role": "system", "content": REPLY_SYS}, {"role": "user", "content": user}]
+
+
+def reply_answer(text):
+    return json.dumps({"reply": text}, ensure_ascii=False)
+
+
+SCHEMA_REPLY = {"type": "object", "properties": {"reply": {"type": "string"}}, "required": ["reply"]}

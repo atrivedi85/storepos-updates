@@ -947,7 +947,7 @@ function startLan() {
   LAN.server = srv;
 }
 function stopLan() { if (LAN.server) { try { LAN.server.close(); } catch (e) { /* ignore */ } LAN.server = null; } }
-function lanState() { return { on: !!cfg.lanServer, running: !!(LAN.server && LAN.server.listening), port: Number(cfg.lanPort) || 8765, ips: lanIps(), error: LAN.error, code: Date.now() < LAN.codeUntil ? LAN.code : '', codeUntil: LAN.codeUntil, tablets: (cfg.tablets || []).map(t => ({ id: t.id, name: t.name, reg: t.reg, lastSeen: t.lastSeen, ip: t.ip, who: t.acct ? t.acct.user : '', role: t.acct ? t.acct.role : '' })), linked: !!(cfg.link && cfg.link.token), cloud: { on: !!(cfg.cloud && cfg.cloud.on), acct: { linked: !!(cfg.cloud && cfg.cloud.acct), user: cfg.cloud && cfg.cloud.acct ? cfg.cloud.acct.user : '', name: cfg.cloud && cfg.cloud.acct ? cfg.cloud.acct.name : '', need2fa: !!AC.pending, error: AC.error }, state: CL.state, error: CL.error, lastOk: CL.lastOk, code: Date.now() < CL.codeUntil ? CL.code : '', configured: !cloudUrl().includes('REPLACE_ME') } }; }
+function lanState() { return { on: !!cfg.lanServer, running: !!(LAN.server && LAN.server.listening), port: Number(cfg.lanPort) || 8765, ips: lanIps(), error: LAN.error, code: Date.now() < LAN.codeUntil ? LAN.code : '', codeUntil: LAN.codeUntil, tablets: (cfg.tablets || []).map(t => ({ id: t.id, name: t.name, reg: t.reg, lastSeen: t.lastSeen, ip: t.ip, who: t.acct ? t.acct.user : '', role: t.acct ? t.acct.role : '' })), linked: !!(cfg.link && cfg.link.token), cloud: { on: !!(cfg.cloud && cfg.cloud.on), acct: { linked: !!(cfg.cloud && cfg.cloud.acct), user: cfg.cloud && cfg.cloud.acct ? cfg.cloud.acct.user : '', name: cfg.cloud && cfg.cloud.acct ? cfg.cloud.acct.name : '', share: !(cfg.cloud && cfg.cloud.shareTotals === false), shareAt: (cfg.cloud && cfg.cloud.totalsAt) || 0, need2fa: !!AC.pending, error: AC.error }, state: CL.state, error: CL.error, lastOk: CL.lastOk, code: Date.now() < CL.codeUntil ? CL.code : '', configured: !cloudUrl().includes('REPLACE_ME') } }; }
 ipcMain.handle('lanState', () => lanState());
 function allowFirewall() {   // one-time Windows Firewall rule so tablets can reach this PC (asks for admin once)
   if (process.platform !== 'win32' || cfg.firewallRule === (Number(cfg.lanPort) || 8765)) return;
@@ -1084,11 +1084,38 @@ async function acctTick() {
     const keep = new Set(hb.members || []); const before = (cfg.tablets || []).length;
     cfg.tablets = (cfg.tablets || []).filter(t => !t.acct || keep.has(t.acct.user)); if (cfg.tablets.length !== before) { saveCfg(); send('lan', lanState()); }
     AC.error = '';
+    await sendTotals(a);
   } catch (e) {
     if (e.status === 401) { delete cfg.cloud.acct; saveCfg(); AC.error = 'This store was unlinked from the account on the website.'; send('lan', lanState()); }
   }
 }
 setInterval(acctTick, 3 * 60000); setTimeout(acctTick, 25000);
+/* --- daily sales totals for the owner's Trivedi account (owner, Dec 9): shown in Hotel Desk > Setup > Learning Center ---
+   Only numbers per day: sales count and amount, refunds, tax, discounts, payment types, sales per hour, per category, the 10 best sellers
+   (name and amounts). Never a customer, a card digit, a cashier or a single sale. Sent at most once an hour, the last 7 days. Switch: cfg.cloud.shareTotals. */
+const c2 = n => Math.round((Number(n) || 0) * 100) / 100;
+function localDay(t) { const d = new Date(t); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+function dayTotals(day) {
+  const [y, m, dd] = day.split('-').map(Number), start = new Date(y, m - 1, dd).getTime(), end = new Date(y, m - 1, dd + 1).getTime();
+  const t = { day, sales: 0, amount: 0, refunds: 0, refundAmt: 0, tax: 0, discount: 0, pay: {}, hours: Array(24).fill(0), cats: {}, top: [] };
+  for (const r of db.prepare("SELECT status, total, data FROM orders WHERE time>=? AND time<? AND status IN ('paid','refunded','refund')").all(start, end)) {
+    let o = {}; try { o = JSON.parse(r.data); } catch (e) { continue; }
+    if (r.status === 'refund') { t.refunds++; t.refundAmt += Math.abs(Number(r.total) || 0); } else { t.sales++; t.amount += Number(r.total) || 0; t.hours[new Date(Number(o.time) || start).getHours()]++; }
+    t.tax += Number(o.tax) || 0; t.discount += Math.abs(Number(o.discount) || 0);
+    for (const p of Array.isArray(o.payments) ? o.payments : []) { const k = String(p.type || 'Other').replace(/[^A-Za-z /-]/g, '').slice(0, 20) || 'Other'; t.pay[k] = c2((t.pay[k] || 0) + (Number(p.amount) || 0)); }
+  }
+  for (const c of db.prepare('SELECT cat, SUM(net) net, SUM(qty) qty FROM order_lines WHERE time>=? AND time<? GROUP BY cat ORDER BY net DESC LIMIT 40').all(start, end)) t.cats[String(c.cat || 'Other').slice(0, 40)] = { net: c2(c.net), qty: c2(c.qty) };
+  const nameOf = sku => { try { const r = Q.products && Q.products.get ? Q.products.get.get(sku) : db.prepare('SELECT data FROM products WHERE sku=?').get(sku); return String((JSON.parse(r.data) || {}).name || sku).slice(0, 60); } catch (e) { return String(sku).slice(0, 60); } };
+  t.top = db.prepare('SELECT sku, SUM(qty) qty, SUM(net) net FROM order_lines WHERE time>=? AND time<? GROUP BY sku ORDER BY qty DESC LIMIT 10').all(start, end).map(x => ({ name: nameOf(x.sku), qty: c2(x.qty), net: c2(x.net) }));
+  t.amount = c2(t.amount); t.refundAmt = c2(t.refundAmt); t.tax = c2(t.tax); t.discount = c2(t.discount); return t;
+}
+async function sendTotals(a) {
+  if (!a || cfg.cloud.shareTotals === false || Date.now() - (cfg.cloud.totalsAt || 0) < 3600e3) return;
+  const days = []; for (let i = 6; i >= 0; i--) days.push(dayTotals(localDay(Date.now() - i * 864e5)));
+  await ACCT.deviceTotals(cloudUrl(), a.device, { tz: Intl.DateTimeFormat().resolvedOptions().timeZone || '', days });
+  cfg.cloud.totalsAt = Date.now(); saveCfg();
+}
+ipcMain.handle('shareTotals', (e, on) => { cfg.cloud = cfg.cloud || {}; cfg.cloud.shareTotals = !!on; if (on) cfg.cloud.totalsAt = 0; saveCfg(); if (on) setTimeout(acctTick, 500); return lanState(); });
 ipcMain.handle('cloudSet', (e, on) => {
   if (on && linkCfg()) return lanState();
   cfg.cloud = cfg.cloud || {};

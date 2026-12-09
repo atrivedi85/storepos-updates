@@ -157,6 +157,7 @@ export const PAGES = [
     int('idDays', 'Days to keep it', 30, 1, 3650), int('aiIdDays', 'Delete ID photos after check-out (days)', 0, 0, 3650, '0 = keep them (recommended if you want to go back and check IDs later). Otherwise an ID photo kept with a stay (AI Check-in or added by the desk) is deleted this many days after the guest checks out. It is always deleted at once if the stay is cancelled.'), int('eraseMonths', 'Erase guest details after (months)', 0, 0, 240, 'Old stays lose names, phone, e-mail, address and notes; the money stays. 0 means never.'),
     bool('hkSeeId', 'Housekeeping may look at ID photos', false, 'So housekeepers can check who is staying in a room. Every look is recorded.'),
     int('clearMsgDays', 'Clear booking messages after (days)', 0, 0, 3650, '0 means never.'),
+    bool('aiLearnMsgs', 'Let the AI learn from guest messages', true, 'Past guest messages and the desk\'s replies help the AI write better "Suggest reply" drafts. Names, numbers, e-mails and links are taken out first, and anything that still looks private is left out. No hotel name, booking or date goes with them.'),
     bool('nightlyBackup', 'Keep a nightly copy of all hotel data', true, 'A copy is saved inside the hotel\'s own storage every night and kept for 14 days (without room photos). The owner can download it in Setup > Backup and Restore.'),
   ] },
   { id: 'modules', group: 'People', name: 'Features', intro: 'Turn off what this hotel does not use. Turning something off hides its screens and refuses it on the server. Nothing is deleted.', fields: [

@@ -15,6 +15,7 @@ import { syncAllFeeds } from './hotel-channels.js';
 import { dnrPrepare, dnrFinish } from './hotel-dnr.js';
 import * as CARD from './hotel-card.js';
 import { exportAsks } from './hotel-train.js';
+import { exportReplies } from './hotel-reply.js';
 import * as CX from './hotel-channex.js';
 import * as CXO from './hotel-ota-channex.js';
 
@@ -24,6 +25,11 @@ const outRaw = (status, raw) => { const h = new Headers(RAW_SEC); h.set('Content
 const out = (status, json, cookie) => { const h = new Headers(SEC); if (cookie) h.set('Set-Cookie', cookie); return new Response(JSON.stringify(json), { status, headers: h }); };
 
 export class Hotel extends DurableObject {
+  // Store POS daily totals for the Learning Center: only the stores this e-mail owns or manages (Ledger Desk decides). null = could not ask.
+  async posTotals(email) {
+    try { const r = await this.env.LEDGER.get(this.env.LEDGER.idFromName('main')).fetch(new Request('https://ledger/api/pos/internal/store-totals?email=' + encodeURIComponent(email), { headers: { 'x-ld': '1' } })); const j = await r.json(); return Array.isArray(j.stores) ? j.stores : []; }
+    catch (e) { return null; }
+  }
   async fetch(req) {
     const u = new URL(req.url); let body = null; CXO.configure(this.env);
     if (req.method === 'POST') {
@@ -75,7 +81,7 @@ export class Hotel extends DurableObject {
     if (kind === 'train') {   // the masked "what staff asked" list for the owner's AI PC (hotel-train.js). Only ledger.js asks; index.js removes every x-hd-* header a browser sends.
       if (u.pathname !== '/hotel/api/train' || req.method !== 'GET') return out(404, { error: 'Not found.' });
       this.core = this.core || new HotelCore(this.ctx.storage.sql);
-      return out(200, { rows: exportAsks(this.core) });
+      return out(200, u.searchParams.get('kind') === 'replies' ? { rows: exportReplies(this.core) } : { rows: exportAsks(this.core) });   // replies: masked guest message -> desk reply pairs (hotel-reply.js)
     }
     if (kind === 'chx') {   // Channex hands us a booking or a guest message (hotel-channex-hub.js). Only our own Worker sends this (index.js removes every x-hd-* header a browser sends).
       if (req.headers.get('x-hd-internal') !== '1' || u.pathname !== '/hotel/api/channex' || req.method !== 'POST') return out(404, { error: 'Not found.' });
@@ -107,6 +113,7 @@ export class Hotel extends DurableObject {
     let r = this.core.handle({ ...base, me: who.user, hotel: who.hotel, origin: u.origin });
     if (r.cardKick) for (const id of r.cardKick) for (const w of this.ctx.getWebSockets('hid:' + id)) { try { w.close(4001, 'This helper was removed in Hotel Desk'); } catch (e) { /* gone */ } }
     if (r.dnrWrite) r = await dnrFinish(this.core, this.dirCall(u), who.hotel, who.user, r);
+    if (r.task && r.task.kind === 'posTotals') { const em = r.task.email; delete r.task; if (r.status === 200) r.json = { ...r.json, pos: await this.posTotals(em) }; }   // Learning Center: Store POS daily totals (pos.js store-totals)
     if (r.task && r.status === 200 && r.task.kind === 'push') { try { await pushPrepare(this.core, this.dirCall(u)); } catch (e) { /* no notifications this time */ } }
     if (r.task && r.task.kind === 'push') this.core.fcmKey = (this.env && this.env.HOTEL_FCM_KEY) || '';   // phone/tablet apps (Firebase); read for this request only   // Staff Chat notifications: the shared sending key (hotel-push.js)
     if (r.task && r.status === 200) { try { r.json = { ...r.json, ...(await runAny(this.core, r.task, (a, b) => fetch(a, b), viaLedger(this.env, who.hotel.id), this.chxDeps(u))) }; } catch (e) { return out(502, { error: String(e && e.message || e).slice(0, 200) }); } }   // fetching calendars and the like

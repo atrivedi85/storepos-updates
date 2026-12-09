@@ -50,6 +50,7 @@ contextBridge.exposeInMainWorld('posAPI', {
   acctSignIn: o => ipcRenderer.invoke('acctSignIn', o),
   acctSignIn2fa: c => ipcRenderer.invoke('acctSignIn2fa', c),
   acctUnlink: () => ipcRenderer.invoke('acctUnlink'),
+  shareTotals: on => ipcRenderer.invoke('shareTotals', on),
   lanSet: on => ipcRenderer.invoke('lanSet', on),
   lanPairCode: () => ipcRenderer.invoke('lanPairCode'),
   lanRemove: id => ipcRenderer.invoke('lanRemove', id),

@@ -22,7 +22,7 @@ function gmBody() {
   const c = GM.cur && GM.cur.thread && GM.cur.thread.id === GM.open ? GM.cur : null;
   const right = !c ? '<p class="hint">Pick a conversation on the left.</p>' : `<div class="gmhead"><b>${esc(c.thread.guest)}</b> <span class="hint">${esc(c.thread.provider)}${c.thread.conf ? ' · reservation ' + esc(c.thread.conf) : ''}${c.thread.room ? ' · room ' + esc(c.thread.room) : ''}</span>${c.thread.res ? ` <a href="#" data-act="openRes" data-id="${c.thread.res}">Open reservation</a>` : ''}</div>
     <div class="gmmsgs" id="gmMsgs">${c.msgs.map(m => `<div class="gmm ${m.dir === 'out' ? 'out' : 'in'}"><div>${esc(m.text).replace(/\n/g, '<br>')}</div>${(m.att || []).filter(u => /^https:/.test(u)).map(u => `<div><a href="${esc(u)}" target="_blank" rel="noopener noreferrer">Attachment</a></div>`).join('')}<div class="hint">${gmWhen(m.at)}${m.dir === 'out' ? ' · ' + (m.state === 'sent' ? 'sent' : m.state === 'error' ? '<b class="err">not sent: ' + esc(m.error || 'error') + '</b> <a href="#" data-gm="retry" data-id="' + m.id + '">Send again</a>' : 'sending...') : ''}</div></div>`).join('') || '<p class="hint">No messages.</p>'}</div>
-    <textarea id="gmText" rows="3" placeholder="Write a reply"></textarea><div class="hint">Do not send card numbers or ID pictures here.</div><div class="err" id="gmErr"></div><div class="bar"><button class="btn blue" data-gm="send">Send reply</button></div>`;
+    <textarea id="gmText" rows="3" placeholder="Write a reply"></textarea><div class="hint">Do not send card numbers or ID pictures here.</div><div class="err" id="gmErr"></div><div class="bar"><button class="btn blue" data-gm="send">Send reply</button>${typeof aiOn === 'function' && aiOn() && c.msgs.length && c.msgs[c.msgs.length - 1].dir === 'in' ? ' <button class="btn" data-gm="suggest" id="gmSug">Suggest reply (AI)</button>' : ''}</div>`;
   return `<div class="gmwrap"><div class="gmlist card">${rows}</div><div class="gmconv card">${right}</div></div>`;
 }
 async function gmSend(msgId) {
@@ -36,11 +36,23 @@ async function gmSend(msgId) {
     });
   } finally { GM.busy = false; }
 }
+// Suggest reply (owner, Dec 9): the owner's AI PC writes a draft from the conversation and the hotel's own facts. It only fills the box; the desk reads, changes and sends it.
+async function gmSuggest() {
+  const id = GM.open, b = $('#gmSug'), er = $('#gmErr'); if (!id || GM.sug) return; GM.sug = true; if (b) { b.disabled = true; b.textContent = 'Writing…'; } if (er) er.textContent = '';
+  try {
+    const r = await api('/gm/suggest', { id });
+    const ta = $('#gmText'); if (GM.open !== id || !ta) return;
+    if (!r.ok) { if (er) er.textContent = r.error || 'The AI could not write a reply.'; return; }
+    if (ta.value.trim() && !confirm('Replace what you typed with the AI\'s draft?')) return;
+    ta.value = r.suggestion; ta.focus(); toast('Draft written. Read it and change it before you send it.');
+  } catch (e) { if (er) er.textContent = e.message; } finally { GM.sug = false; const b2 = $('#gmSug'); if (b2) { b2.disabled = false; b2.textContent = 'Suggest reply (AI)'; } }
+}
 document.addEventListener('click', async e => {
   const el = e.target.closest('[data-gm]'); if (!el) return; e.preventDefault(); const a = el.dataset.gm, d = el.dataset;
   if (a === 'open') { GM.open = 0; GM.cur = null; view.name = 'gmsg'; return render(); }
   if (a === 'res') { GM.open = +d.id; GM.cur = null; $('#modal').innerHTML = ''; view.name = 'gmsg'; return render(); }
   if (a === 'pick') { GM.open = +d.id; GM.cur = null; return gmLoad(); }
   if (a === 'send') return gmSend(0);
+  if (a === 'suggest') return gmSuggest();
   if (a === 'retry') return gmSend(+d.id);
 });

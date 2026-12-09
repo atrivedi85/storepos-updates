@@ -101,6 +101,22 @@ test('the AI PC gets the masked question list: useful rows in, names/phones/e-ma
   assert.ok(m.rows.length <= 6000);
 });
 
+test('the AI PC gets the masked guest message -> desk reply pairs right after the question list; names, links and hotel names stay out', async () => {
+  const a = h.inst('hotel|h:' + HA).core, b = h.inst('hotel|h:' + HB).core, t0 = Date.now() - 7200e3;
+  const thread = (core, cx, guest) => { core.sql.exec("INSERT INTO gthreads(cx, provider, guest, last_at, last_text, unread) VALUES(?, 'test', ?, ?, '', 0)", cx, guest, t0); return core.one('SELECT id FROM gthreads WHERE cx=?', cx).id; };
+  const say = (core, th, dir, text, k) => core.sql.exec("INSERT INTO gmsgs(thread, cx, dir, text, sender, at, state, err, att) VALUES(?, '', ?, ?, 'x', ?, ?, '', '')", th, dir, text, t0 + k * 1000, dir === 'out' ? 'sent' : 'ok');
+  const ta = thread(a, 'r-a', 'Gwendolyn Thornberry'), tb = thread(b, 'r-b', 'Zebediah Quillfeather');
+  say(a, ta, 'in', 'What time is checkout?', 1); say(a, ta, 'out', 'Checkout is at 11:00 AM. Thank you!', 2);
+  say(a, ta, 'in', 'This is Gwendolyn, can I bring my dog?', 3); say(a, ta, 'out', 'Yes Gwendolyn, dogs are welcome.', 4);   // the reply names her: out
+  say(a, ta, 'in', 'Thanks for the stay at Birch Inn Secretname', 5); say(a, ta, 'out', 'Thank you, come again.', 6);           // the hotel's name: out
+  say(b, tb, 'in', 'What time is checkout?', 1); say(b, tb, 'out', 'Checkout is at 11:00 AM. Thank you!', 2);                    // same pair at the other hotel: listed once
+  say(b, tb, 'in', 'call me at 502-555-0199 or zeb@mail.example', 3); say(b, tb, 'out', 'We will call you shortly.', 4);         // an e-mail: out
+  const m = await askExport('replies'); assert.equal(m.ok, true, JSON.stringify(m)); assert.equal(m.hotels, 2);
+  assert.equal(m.rows.length, 1, JSON.stringify(m.rows)); assert.deepEqual(m.rows[0].convo, [{ who: 'guest', text: 'What time is checkout?' }]); assert.equal(m.rows[0].reply, 'Checkout is at 11:00 AM. Thank you!');
+  const text = JSON.stringify(m); for (const secret of ['Thornberry', 'Gwendolyn', 'Quillfeather', 'Zebediah', 'Secretname', 'Birch', 'Cedar', 'zeb@', '0199', HA, HB]) assert.ok(!text.includes(secret), 'leaked: ' + secret);
+  assert.equal((await askExport('replies')).ok, false, 'at most once a minute for this list too');
+});
+
 test('asking again straight away is refused (at most once a minute); an unknown kind is refused', async () => {
   const m = await askExport('hotel'); assert.equal(m.ok, false); assert.match(m.error, /too often/);
   const u = await askExport('nonsense'); assert.equal(u.ok, false);

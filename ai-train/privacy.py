@@ -1,4 +1,4 @@
-"""Second line of defence for the hotel question list.
+"""Second line of defence for the hotel question list and the guest message replies.
 
 The website already masks names, numbers and e-mails and only lists questions made of everyday words (cloud/src/hotel-learn.js, hotel-train.js).
 This file does the same checks AGAIN on this PC before any question is used, so a slip on the website can not get into the training data:
@@ -49,5 +49,48 @@ def clean_rows(rows, vocab, tools):
             else:
                 dropped += 1
         except (KeyError, TypeError, ValueError):
+            dropped += 1
+    return kept, dropped
+
+
+# ---------------- D. guest replies ----------------
+# The website masks both texts and drops any pair with an e-mail, a link or a capitalized word inside a sentence that is not an everyday word
+# (cloud/src/hotel-reply.js). Here: the same again, and a reply that still holds a placeholder is never used (the AI must not learn to write one).
+EXTRA_OK = set("i im ive id ill hi hello hey thanks thank ok okay yes no please sorry dear wifi wi-fi tv ac usa us mr mrs ms dr".split())
+LINK = re.compile(r"@|https?:|www\.", re.I)
+PLACE = re.compile(r"\[(?:#|name|email|given)\]")
+
+
+def looks_private(text, vocab):
+    s = str(text or "")
+    if LINK.search(s) or "[email]" in s:
+        return True
+    vs = vocab if isinstance(vocab, (set, frozenset)) else set(vocab)
+    for sent in re.split(r"(?<=[.!?\n])\s+", s):
+        words = WORD.findall(sent)
+        for w in words[1:]:
+            lw = w.lower()
+            if w[0].isupper() and lw not in vs and lw not in EXTRA_OK and re.sub(r"['’].*$", "", lw) not in vs:
+                return True
+    return False
+
+
+def clean_replies(rows, vocab, max_len=600):
+    """-> (kept pairs, how many were dropped). A pair is {facts, convo: [{who, text}], reply}."""
+    vs = set(vocab)
+    kept, dropped = [], 0
+    for r in rows if isinstance(rows, list) else []:
+        try:
+            reply = remask(r["reply"]).strip()
+            convo = [{"who": "desk" if x.get("who") == "desk" else "guest", "text": remask(x["text"]).strip()} for x in r["convo"]][:4]
+            facts = "\n".join(line for line in (remask(x).strip() for x in str(r.get("facts") or "").split("\n")) if line and not PLACE.search(line) and not looks_private(line, vs))
+            ok = convo and convo[-1]["who"] == "guest" and 3 <= len(reply) <= max_len and not PLACE.search(reply) and not looks_private(reply, vs)
+            for x in convo:
+                ok = ok and 3 <= len(x["text"]) <= max_len and not looks_private(x["text"], vs) and not (x["who"] == "desk" and PLACE.search(x["text"]))
+            if ok:
+                kept.append({"facts": facts, "convo": convo, "reply": reply})
+            else:
+                dropped += 1
+        except (KeyError, TypeError, ValueError, AttributeError):
             dropped += 1
     return kept, dropped

@@ -109,7 +109,7 @@ class PromptsMatchWebsite(unittest.TestCase):
     def test_hotel_question_length_fits_the_ai_pc_limit(self):
         q, ctx = prompts.hotel_question(SNAP, "boss", "x" * 300, "2026-12-03")
         self.assertLess(len(q), 1000)       # aiAsk cuts a question at 1000 characters
-        self.assertLess(len(ctx), 6000)     # and the website cuts the context at 6000
+        self.assertLess(len(ctx), 12000)    # and the website cuts the context at 12000 (cloud/src/pos.js hotel-ai, was 6000 until Dec 9)
 
     def test_map_id_matches_the_websites_mapId(self):
         if not HAVE_NODE:
@@ -227,3 +227,52 @@ class RepoSafety(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GuestReplies(unittest.TestCase):
+    """D. Guest replies (Dec 9): the prompt matches the AI PC program, the second privacy check, the exam rules."""
+
+    def test_prompt_matches_ledger_desk_ai_js(self):
+        for seg in [x for x in prompts.REPLY_SYS.split("\n") if len(x) > 3]:
+            self.assertIn(seg, JS, "reply prompt changed in ledger-desk-ai.js, copy it to ai-train/prompts.py: " + seg[:60])
+        self.assertIn("'HOTEL FACTS:\\n'", JS)
+        self.assertIn("'\\n\\nCONVERSATION (oldest first):\\n'", JS)
+        self.assertIn("\"\\n\\nWrite the front desk's next reply.\"", JS)
+        site = open(os.path.join(REPO, "cloud", "src", "hotel-reply.js"), encoding="utf-8").read()
+        self.assertIn("'Front desk: ' : 'Guest: '", site)
+
+    def test_clean_replies_drops_names_links_and_placeholders(self):
+        vocab = SNAP["vocab"]
+        rows = [
+            {"facts": "Check-in from: 3:00 PM\nHotel phone: 502-555-0142", "convo": [{"who": "guest", "text": "What time is checkout?"}], "reply": "Checkout is at 11:00 AM."},
+            {"facts": "", "convo": [{"who": "guest", "text": "Hi, this is from Maria Gonzalez in room 12"}], "reply": "Thank you!"},
+            {"facts": "", "convo": [{"who": "guest", "text": "Can I get towels?"}], "reply": "Sure [name], we will bring them."},
+            {"facts": "", "convo": [{"who": "guest", "text": "see www.example.com"}], "reply": "Ok."},
+            {"facts": "", "convo": [{"who": "guest", "text": "call me 5025550142"}], "reply": "We will call you."},
+            {"facts": "", "convo": [{"who": "guest", "text": "Thanks"}], "reply": "Thank you for staying at Birchwood Lodge."},
+            {"facts": "", "convo": [{"who": "desk", "text": "Welcome!"}], "reply": "Hi"},
+            "junk",
+        ]
+        kept, dropped = privacy.clean_replies(rows, vocab)
+        self.assertEqual(len(kept), 2)
+        self.assertEqual(dropped, 6)
+        self.assertEqual(kept[0]["facts"], "Check-in from: 3:00 PM", "the line with a phone number is left out")
+        self.assertEqual(kept[1]["convo"][0]["text"], "call me [#]")
+        self.assertNotIn("Maria", json.dumps(kept))
+
+    def test_exam_rules(self):
+        meta = {"must": ["11:00 AM"], "any": [["thank", "welcome"]], "never": [], "source": "synthetic"}
+        self.assertEqual(scoring.score_reply(meta, json.dumps({"reply": "Checkout is at 11:00 AM. Thank you!"}))[0], 1)
+        self.assertEqual(scoring.score_reply(meta, json.dumps({"reply": "Checkout is at noon. Thank you!"}))[0], 0)
+        self.assertEqual(scoring.score_reply(meta, json.dumps({"reply": "Checkout is at 11:00 AM, and we will refund you a free night. Thank you"}))[0], 0)
+        self.assertEqual(scoring.score_reply(meta, ""), (0, "empty"))
+        real = {"source": "real", "gold": "Yes, dogs are welcome for a small fee."}
+        self.assertEqual(scoring.score_reply(real, json.dumps({"reply": "Dogs are welcome, there is a small fee."}))[0], 1)
+        self.assertEqual(scoring.score_reply(real, json.dumps({"reply": "Our pool opens at 9."}))[0], 0)
+
+    def test_made_up_answers_pass_their_own_exam(self):
+        import synth_reply
+        for it in synth_reply.generate(200, "t"):
+            ex = make_data.reply_example(it)
+            self.assertEqual(scoring.score_reply(ex["meta"], ex["messages"][-1]["content"])[0], 1, it)
+            self.assertEqual(ex["messages"][0]["content"], prompts.REPLY_SYS)

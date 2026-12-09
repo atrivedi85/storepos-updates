@@ -14,6 +14,7 @@ const validWrapped = k => typeof k === 'string' && /^[A-Za-z0-9+/=]{300,1200}$/.
 
 export function posInit(sql) {
   sql.exec(`CREATE TABLE IF NOT EXISTS stores(id TEXT PRIMARY KEY, name TEXT NOT NULL, owner TEXT NOT NULL, created INTEGER NOT NULL, dev_hash TEXT, devices TEXT, seen INTEGER);
+    CREATE TABLE IF NOT EXISTS pos_daily(store_id TEXT NOT NULL, day TEXT NOT NULL, data TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(store_id, day));
     CREATE TABLE IF NOT EXISTS store_members(store_id TEXT NOT NULL, user TEXT NOT NULL, role TEXT NOT NULL, wrapped TEXT, added_by TEXT, created INTEGER NOT NULL, PRIMARY KEY(store_id, user));`);
   try { sql.exec('ALTER TABLE sessions ADD COLUMN created INTEGER'); } catch (e) { /* already there */ }
   try { sql.exec('ALTER TABLE sessions ADD COLUMN ua TEXT'); } catch (e) { /* already there */ }
@@ -30,6 +31,17 @@ export async function posKick(L, user, storeId) {
   for (const id of ids) await hubCall(L, id, 'kick', 'user=' + encodeURIComponent(user));
 }
 
+const dayStr = t => new Date(t).toISOString().slice(0, 10);
+const num = v => { const n = Number(v); return Number.isFinite(n) ? Math.round(Math.max(-1e9, Math.min(1e9, n)) * 100) / 100 : 0; };
+const txt = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u001f<>]/g, '').slice(0, n);
+// One day of totals as the store PC sends it (source/app/main.js dayTotals). Anything else is dropped; text is cut short; nothing can be a card number.
+export function cleanDay(d) {
+  if (!d || typeof d !== 'object' || !/^\d{4}-\d{2}-\d{2}$/.test(d.day || '')) return null;
+  const obj = (o, n, f) => Object.fromEntries(Object.entries(o && typeof o === 'object' && !Array.isArray(o) ? o : {}).slice(0, n).map(([k, v]) => [txt(k, 40).replace(/\d{6,}/g, '#'), f(v)]));
+  return { day: d.day, sales: Math.max(0, Math.round(num(d.sales))), amount: num(d.amount), refunds: Math.max(0, Math.round(num(d.refunds))), refundAmt: num(d.refundAmt), tax: num(d.tax), discount: num(d.discount),
+    pay: obj(d.pay, 12, num), hours: Array.from({ length: 24 }, (_, i) => Math.max(0, Math.round(num((d.hours || [])[i])))), cats: obj(d.cats, 40, v => ({ net: num(v && v.net), qty: num(v && v.qty) })),
+    top: (Array.isArray(d.top) ? d.top : []).slice(0, 10).map(x => ({ name: txt(x && x.name, 60).replace(/\d{6,}/g, '#'), qty: num(x && x.qty), net: num(x && x.net) })) };
+}
 const member = (L, id, user) => L.one('SELECT * FROM store_members WHERE store_id=? AND user=?', id, user);
 const owners = (L, id) => L.rows("SELECT user FROM store_members WHERE store_id=? AND role='owner'", id);
 const label = u => (u && (u.name || u.username)) || '';
@@ -50,7 +62,7 @@ export async function posPublic(L, req, url, H) {
   if (p === '/api/pos/internal/hotel-ai') {
     if (req.method !== 'POST') return H.json(405, { error: 'Method not allowed.' });
     const b = await H.jbody(2e6), hotel = String(b.hotel || ''), kind = b.kind, inp = b.body || {};
-    if (!/^[A-Za-z0-9_-]{1,64}$/.test(hotel) || !['vision', 'text'].includes(kind)) return H.json(400, { error: 'Bad request.' });
+    if (!/^[A-Za-z0-9_-]{1,64}$/.test(hotel) || !['vision', 'text', 'reply'].includes(kind)) return H.json(400, { error: 'Bad request.' });
     const t = H.now(); L.hotelAi = L.hotelAi || {}; const hits = L.hotelAi[hotel] = (L.hotelAi[hotel] || []).filter(x => x > t - 60e3);
     if (hits.length >= 30) return H.json(429, { error: 'Too many AI requests from this hotel this minute. Wait a moment and try again.' });
     const ai = L.aiSocket(); if (!ai) return H.json(503, { error: 'The AI PC is off. Check in the usual way.', off: true });
@@ -61,8 +73,21 @@ export async function posPublic(L, req, url, H) {
       if (typeof img !== 'string' || img.length > 1_500_000 || !img.startsWith('/9j/') || !/^[A-Za-z0-9+/]+={0,2}$/.test(img) || img.length % 4) return H.json(400, { error: 'Send one JPEG picture.' });
       L.log('hotel AI', hotel, 'vision'); return H.json(200, { ok: true, result: await L.aiCall('/api/ai/pdfstudio/scan', { task: 'extract', image: img, ...(typeof inp.hint === 'string' && inp.hint ? { hint: H.clip(inp.hint, 900) } : {}) }, 100e3) });
     }
-    const q = H.clip(inp.question, 2000), ctx = H.clip(inp.context, 6000); if (!q) return H.json(400, { error: 'Bad request.' });
+    if (kind === 'reply') {   // Guest Messages: Suggest reply (hotel-reply.js). An older AI PC program has no such job: say it needs updating.
+      const convo = H.clip(inp.convo, 9000), facts = H.clip(inp.facts, 3000); if (!convo) return H.json(400, { error: 'Bad request.' });
+      if (ai.deserializeAttachment()?.reply !== true) return H.json(503, { error: 'The AI PC needs its program updated before it can suggest replies.', update: true });
+      L.log('hotel AI', hotel, 'reply'); return H.json(200, { ok: true, result: await L.aiCall('/api/ai/reply', { convo, facts }, 100e3) });
+    }
+    // the context was cut at 6000 until Dec 9: the Ask Hotel Desk tool list grew past it and its end was lost
+    const q = H.clip(inp.question, 2000), ctx = H.clip(inp.context, 12000); if (!q) return H.json(400, { error: 'Bad request.' });
     L.log('hotel AI', hotel, 'text'); return H.json(200, { ok: true, result: await L.aiCall('/api/ai/ask', { question: q, context: ctx, history: [] }, 100e3) });
+  }
+  // Hotel Desk's Learning Center asks for the daily totals of the stores this person (by the e-mail of their Hotel Desk login) owns or manages.
+  if (p === '/api/pos/internal/store-totals') {
+    const email = String(url.searchParams.get('email') || '').trim().toLowerCase(); if (!H.validEmail(email)) return H.json(200, { stores: [] });
+    const users = L.users().filter(u => (u.email || '').toLowerCase() === email && !u.disabled).map(u => u.username); if (!users.length) return H.json(200, { stores: [] });
+    const ids = [...new Set(users.flatMap(u => L.rows("SELECT store_id FROM store_members WHERE user=? AND role IN ('owner','manager')", u).map(r => r.store_id)))].slice(0, 20), since = dayStr(H.now() - 92 * 864e5);
+    return H.json(200, { stores: ids.map(id => { const st = L.one('SELECT name, seen FROM stores WHERE id=?', id); if (!st) return null; return { name: st.name, seen: st.seen || 0, days: L.rows('SELECT data FROM pos_daily WHERE store_id=? AND day>=? ORDER BY day', id, since).map(r => { try { return JSON.parse(r.data); } catch (e) { return null; } }).filter(Boolean) }; }).filter(Boolean) });
   }
   if (!p.startsWith('/api/pos/device/')) return null;
   // the store PC, with the device token it was given when it was linked (never a password)
@@ -86,6 +111,12 @@ export async function posPublic(L, req, url, H) {
     const name = H.clip(b.name, 80) || st.name;
     L.sql.exec('UPDATE stores SET devices=?, seen=?, name=? WHERE id=?', JSON.stringify(devices), H.now(), name, st.id);
     return H.json(200, { ok: true, members: L.rows('SELECT user FROM store_members WHERE store_id=?', st.id).map(r => r.user) });
+  }
+  if (p === '/api/pos/device/totals') {   // daily totals from the store PC (numbers only; checked and cut to size here)
+    const days = (Array.isArray(b.days) ? b.days : []).slice(0, 14).map(cleanDay).filter(Boolean);
+    for (const d of days) L.sql.exec('INSERT OR REPLACE INTO pos_daily(store_id, day, data, at) VALUES(?,?,?,?)', st.id, d.day, JSON.stringify(d), H.now());
+    L.sql.exec('DELETE FROM pos_daily WHERE store_id=? AND day<?', st.id, dayStr(H.now() - 400 * 864e5));
+    return H.json(200, { ok: true, days: days.length });
   }
   if (p === '/api/pos/device/unlink') {
     const us = L.rows('SELECT user FROM store_members WHERE store_id=?', st.id).map(r => r.user);

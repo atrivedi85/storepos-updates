@@ -4,6 +4,7 @@
   hotel   the masked, everyday-words-only list of questions hotel staff asked "Ask Hotel Desk" (no names, no numbers, no answers, no hotel names).
           It comes through the AI PC program (Ledger Desk AI), which is already connected to the website with its key: this tool leaves it a request file
           and waits for the answer file. (A second connection with the same key would disconnect the running AI.)
+  replies the masked guest message -> front desk reply pairs from Hotel Desk Guest Messages (no names, no numbers, no e-mails, no hotel names; checked again in privacy.py).
   ledger  nothing to fetch: the owner's books are locked on the website. He sends them from Ledger Desk (AI Assistant > "Teach my AI PC from these books"),
           and the AI PC program saves them in data/private/ledger-pairs.jsonl. This tool only counts what is there.
 """
@@ -39,7 +40,8 @@ def fetch_hotel(wait=150, poll=1.0, kind="hotel"):
         if os.path.exists(out) and os.path.getmtime(out) >= started - 1:
             res = common.read_json(out, {}) or {}
             if res.get("ok"):
-                return True, res.get("rows") or [], f"got {len(res.get('rows') or [])} anonymous questions from {res.get('hotels', '?')} hotels"
+                what = "anonymous guest conversations" if kind == "replies" else "anonymous questions"
+                return True, res.get("rows") or [], f"got {len(res.get('rows') or [])} {what} from {res.get('hotels', '?')} hotels"
             return False, None, str(res.get("error") or "the website refused")
         if not picked_up and time.time() - started > 40:
             break
@@ -64,6 +66,8 @@ def main(argv=None):
     if not a.skip_hotel:
         ok, rows, msg = fetch_hotel(a.wait)
         say("Ask Hotel Desk: " + (msg[0].upper() + msg[1:] if ok else "could not get the question list: " + msg + " The made-up questions are still used."))
+        ok, rows, msg = fetch_hotel(a.wait, kind="replies")
+        say("Guest replies: " + (msg[0].upper() + msg[1:] if ok else "could not get the guest conversations: " + msg + " The made-up conversations are still used."))
     return 0
 
 

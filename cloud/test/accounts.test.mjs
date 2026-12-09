@@ -286,6 +286,19 @@ test('the cloud-code pairing fallback still works', async () => {
   assert.equal((await new Browser(h.url).call('POST', '/api/pos/device/pending', {}, { 'x-pos-device': 'f'.repeat(64) })).status, 401);
 });
 
+test('store PC sends daily sales totals (numbers only); Hotel Desk gets them for the owner e-mail only; outsiders cannot', async () => {
+  const L = h.inst('ledger|main'), u = L.findUser('raj'); u.email = 'raj@shop.example'; L.saveUser(u);
+  const day = { day: '2026-12-08', sales: 41, amount: 1234.5, refunds: 1, refundAmt: 20, tax: 80.1, discount: 5, pay: { Cash: 400, Card: 834.5 }, hours: Array.from({ length: 24 }, (_, i) => (i === 15 ? 9 : 1)),
+    cats: { Disposables: { net: 700, qty: 30 } }, top: [{ name: 'Mint 5000 puffs', qty: 12, net: 240 }, { name: 'card 4111111111111111', qty: 1, net: 1 }], customer: 'Jane Doe', cashier: 'Sam', extra: '<script>' };
+  const r = await PC.deviceTotals(h.url, device, { days: [day, { day: 'bad' }, null] }); assert.equal(r.days, 1);
+  await assert.rejects(PC.deviceTotals(h.url, 'f'.repeat(64), { days: [day] }), /not linked/);
+  const ask = email => L.fetch(new Request('https://ledger/api/pos/internal/store-totals?email=' + encodeURIComponent(email), { headers: { 'x-ld': '1' } })).then(x => x.json());
+  const got = await ask('RAJ@shop.example'); assert.equal(got.stores.length, 1); assert.equal(got.stores[0].name, store.name);
+  const d = got.stores.find(Boolean).days.find(x => x.day === '2026-12-08'); assert.equal(d.sales, 41); assert.equal(d.amount, 1234.5); assert.equal(d.pay.Card, 834.5); assert.equal(d.hours[15], 9); assert.equal(d.cats.Disposables.net, 700);
+  const txt = JSON.stringify(got); assert.ok(!/Jane|Sam|script|4111111111111111/.test(txt), 'only the known fields, no long digit runs: ' + txt);
+  assert.deepEqual((await ask('nobody@else.example')).stores, []);
+  assert.equal((await fetch(h.url + '/api/pos/internal/store-totals?email=raj%40shop.example', { headers: { 'x-ld': '1' } })).status, 404, 'not reachable from the internet');
+});
 test('owner can unlink the store; members lose it; PC token stops working', async () => {
   assert.equal((await owner.call('POST', '/api/pos/store/unlink', { storeId: store.storeId })).status, 200);
   assert.equal((await owner.call('GET', '/api/pos/stores')).data.stores.length, 0);

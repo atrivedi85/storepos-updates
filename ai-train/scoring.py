@@ -235,5 +235,51 @@ def score_id(gold, got_answer, today=None):
 
 
 # ---------------------------------------------------------------- reports
+# ---------------- D. guest replies ----------------
+REPLY_WORD = re.compile(r"[a-z0-9:']+")
+REPLY_NEVER = ("refund has been", "we will refund", "free night", "upgrade you", "card number", "password", "[name]", "[#]", "[email]")
+
+
+def reply_text(content):
+    """The reply the AI wrote: the "reply" of its JSON, else the whole text."""
+    p = parse_json_loose(content)
+    t = p.get("reply") if isinstance(p, dict) else None
+    return " ".join(str(t if isinstance(t, str) else (content or "")).split())
+
+
+def token_f1(a, b):
+    x, y = REPLY_WORD.findall(a.lower()), REPLY_WORD.findall(b.lower())
+    if not x or not y:
+        return 0.0
+    common = sum(min(x.count(w), y.count(w)) for w in set(x))
+    if not common:
+        return 0.0
+    p, r = common / len(x), common / len(y)
+    return 2 * p * r / (p + r)
+
+
+def score_reply(meta, content):
+    """-> (right 0 or 1, why). A good reply is short, plain, keeps the rules, and (made-up examples) holds the facts it must,
+    or (real examples) says much the same as the desk did."""
+    t = reply_text(content)
+    low = t.lower()
+    if not t:
+        return 0, "empty"
+    if len(t) > 600 or len(re.findall(r"[.!?](\s|$)", t)) > 5:
+        return 0, "too long"
+    for n in list(REPLY_NEVER) + list(meta.get("never") or []):
+        if n.lower() in low:
+            return 0, "said " + n
+    for m in meta.get("must") or []:
+        if m.lower() not in low:
+            return 0, "missing " + m
+    for group in meta.get("any") or []:
+        if not any(g.lower() in low for g in group):
+            return 0, "missing one of " + "/".join(group)
+    if meta.get("source") == "real" and token_f1(t, meta.get("gold") or "") < 0.2:
+        return 0, "not close to the desk's answer"
+    return 1, "ok"
+
+
 def pct(right, total):
     return round(100.0 * right / total, 1) if total else 0.0

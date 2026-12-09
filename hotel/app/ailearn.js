@@ -38,7 +38,29 @@ function alDraw() {
   const talkT = (rows, n, what) => `<p><b>${n}</b> ${what} in this time.</p>` + tbl(rows, '<th>Message (similar ones grouped)</th><th class="n">Times</th><th>Last</th>', x => `<tr><td>${esc(x.text)}</td><td class="n">${x.count}</td><td>${esc(dshort(x.last))}</td></tr>`);
   const talk = `<div class="card" id="alTalk"><h2>What guests ask</h2><p class="hint">Messages guests sent (booking sites and texts), grouped when they say the same thing. Good for the booking page, the pre-check-in e-mail and the AI's answers.</p>${talkT(T.guests, T.guestMsgs, 'guest messages')}</div>
     <div class="card"><h2>What staff talk about</h2><p class="hint">Staff Chat messages grouped the same way: things that keep coming up may need a button or a rule.</p>${talkT(T.staff, T.staffMsgs, 'Staff Chat messages')}</div>`;
-  b.innerHTML = tabs + stuck + talk + asks + ids + `<p class="hint">Kept for ${d.keepDays} days, then deleted. Not included in the downloadable backup.</p>`;
+  b.innerHTML = tabs + alPos(d.pos, AL.win) + stuck + talk + asks + ids + `<p class="hint">Kept for ${d.keepDays} days, then deleted. Not included in the downloadable backup.</p>`;
+}
+// Store POS daily totals (numbers only, sent by the store PC): shown only to a login whose e-mail owns or manages a store.
+const alMoney = n => '$' + (Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+function alPos(stores, win) {
+  if (stores === null) return '<div class="card" id="alPos"><h2>Store POS sales</h2><p class="hint">The store totals could not be loaded right now. Try again in a minute.</p></div>';
+  if (!stores || !stores.length) return '';
+  const cut = new Date(Date.now() - win * 864e5).toISOString().slice(0, 10);
+  return stores.map(st => {
+    const days = (st.days || []).filter(d => d.day >= cut), sum = k => days.reduce((a, d) => a + (Number(d[k]) || 0), 0);
+    const add = (into, o, f) => { for (const [k, v] of Object.entries(o || {})) into[k] = (into[k] || 0) + f(v); return into; };
+    const pay = days.reduce((a, d) => add(a, d.pay, v => Number(v) || 0), {}), cats = days.reduce((a, d) => add(a, d.cats, v => Number(v && v.net) || 0), {}), hours = Array(24).fill(0);
+    const top = {}; for (const d of days) { for (const x of d.top || []) { const t = top[x.name] = top[x.name] || { qty: 0, net: 0 }; t.qty += Number(x.qty) || 0; t.net += Number(x.net) || 0; } (d.hours || []).forEach((n, i) => hours[i] += Number(n) || 0); }
+    const sales = sum('sales'), amt = sum('amount'), hmax = Math.max(1, ...hours), list = (o, f) => Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, 10);
+    if (!days.length) return `<div class="card alpos"><h2>Store POS sales: ${esc(st.name)}</h2><p class="hint">No totals yet. On the store PC: Settings, Trivedi account, tick "Send daily sales totals to my account" (Store POS 1.21 or newer).</p></div>`;
+    return `<div class="card alpos" id="alPos"><h2>Store POS sales: ${esc(st.name)}</h2><p class="hint">Daily totals sent by the store PC: numbers only, never a customer, card or cashier.${st.seen ? ' Store PC last seen ' + esc(new Date(st.seen).toLocaleString()) + '.' : ''}</p>
+      <p><b>${sales}</b> sales · <b>${alMoney(amt)}</b> · average <b>${alMoney(sales ? amt / sales : 0)}</b> · refunds <b>${sum('refunds')}</b> (${alMoney(sum('refundAmt'))}) · tax <b>${alMoney(sum('tax'))}</b> · discounts <b>${alMoney(sum('discount'))}</b></p>
+      <div class="wrap"><table class="alux"><tr><th>Day</th><th class="n">Sales</th><th class="n">Amount</th><th class="n">Refunds</th></tr>${days.slice().reverse().slice(0, 14).map(d => `<tr><td>${esc(dshort(d.day))}</td><td class="n">${d.sales}</td><td class="n">${alMoney(d.amount)}</td><td class="n">${d.refunds ? alMoney(d.refundAmt) : '–'}</td></tr>`).join('')}</table></div>
+      <h3>Best sellers</h3>${Object.keys(top).length ? `<div class="wrap"><table class="alux"><tr><th>Item</th><th class="n">Sold</th><th class="n">Amount</th></tr>${Object.entries(top).sort((a, b) => b[1].qty - a[1].qty).slice(0, 10).map(([n, t]) => `<tr><td>${esc(n)}</td><td class="n">${Math.round(t.qty * 100) / 100}</td><td class="n">${alMoney(t.net)}</td></tr>`).join('')}</table></div>` : '<p class="hint">–</p>'}
+      <h3>By category</h3><div class="wrap"><table class="alux"><tr><th>Category</th><th class="n">Amount</th></tr>${list(cats).map(([k, v]) => `<tr><td>${esc(k)}</td><td class="n">${alMoney(v)}</td></tr>`).join('')}</table></div>
+      <h3>How customers pay</h3><p>${list(pay).map(([k, v]) => `${esc(k)} <b>${alMoney(v)}</b>`).join(' · ') || '–'}</p>
+      <h3>Busy hours</h3><div class="alhours">${hours.map((n, i) => `<span title="${i}:00 · ${n} sales"><i style="height:${Math.round(40 * n / hmax)}px"></i>${i % 3 ? '' : (i % 12 || 12) + (i < 12 ? 'a' : 'p')}</span>`).join('')}</div></div>`;
+  }).join('');
 }
 document.addEventListener('click', e => {
   const el = e.target.closest && e.target.closest('[data-al]'); if (!el) return; e.preventDefault();

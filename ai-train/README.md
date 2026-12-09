@@ -5,6 +5,7 @@ This folder lets your AI PC (the one with the RTX 5080) make better versions of 
 1. **Bookkeeping**: choosing the category for bank transactions in Ledger Desk.
 2. **Ask Hotel Desk**: picking the right lookup for a question.
 3. **Reading IDs**: AI Check-in reading a driver license or ID photo.
+4. **Guest replies** (added Dec 9, 2026): the "Suggest reply" button in Hotel Desk Guest Messages writes a draft answer to a guest.
 
 After training, it gives the old and new AI the same exam. **It only switches to the new one if the new one is at least 2 points better.** Otherwise nothing changes.
 
@@ -12,6 +13,7 @@ After training, it gives the old and new AI the same exam. **It only switches to
 
 - **Bookkeeping**: your own books, but only if you press **"Teach my AI PC from these books"** in Ledger Desk (owner only). They go straight to the AI PC and are kept only in `data\private\` there. They never go to GitHub or into any log.
 - **Ask Hotel Desk**: made-up questions, plus the anonymous question text the website already keeps with names, phone numbers, emails and confirmation numbers removed. A second check here drops any question containing a word that is not an everyday word. **No guest data is ever used.**
+- **Guest replies**: made-up conversations (`synth_reply.py`), plus past guest messages and the front desk's replies from Hotel Desk Guest Messages. The website takes out numbers, e-mails, links and every guest and staff name it knows, and drops any message that still has a capitalized word that is not an everyday word (a name it does not know, a street, the hotel's name) or a reply that still has a placeholder (`cloud/src/hotel-reply.js`). `privacy.py clean_replies` does the same checks again here. No hotel name, booking, date or guest goes with them. A hotel can switch this off (Setup > Privacy and Data, "Let the AI learn from guest messages"). The exam checks that a reply has the facts it must ("Checkout is at 11:00 AM"), never promises a refund, free night or upgrade, never asks for a card number or password, and stays short.
 - **Reading IDs**: only made-up ID pictures with invented people and invented layouts. No real state artwork or seals. **No real ID is ever used.**
 
 ## What you need once
@@ -46,7 +48,7 @@ Where to look when something goes wrong: `train.log` (plain sentences, also what
 
 ## Going back
 
-Open `%LOCALAPPDATA%\Programs\Ledger Desk Server\ledger-ai\config.json` and delete the lines `ledgerModel`, `hotelAskModel` or `idReadModel` (or make them empty). The AI restarts by itself and uses the plain models again.
+Open `%LOCALAPPDATA%\Programs\Ledger Desk Server\ledger-ai\config.json` and delete the lines `ledgerModel`, `hotelAskModel`, `idReadModel` or `guestReplyModel` (or make them empty). The AI restarts by itself and uses the plain models again.
 
 ## Trying it without risk
 

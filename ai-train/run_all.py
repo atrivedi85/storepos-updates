@@ -2,7 +2,7 @@
 """The whole thing in one go, in plain words: fetch -> make practice material -> train -> exam -> report.   ("Train AI.cmd" runs this.)
 
   python run_all.py                  # everything
-  python run_all.py --skills hotel   # only some skills (ledger, hotel, id)
+  python run_all.py --skills hotel   # only some skills (ledger, hotel, id, reply)
   python run_all.py --auto           # for the weekly schedule: runs only at a quiet hour (10 pm to 7 am) and never asks anything
   python run_all.py --dry-run        # the same steps with tiny made-up material on a tiny model; changes nothing on this PC
 
@@ -42,7 +42,7 @@ def train_args(skill, max_steps=0, fresh=False, keep_merged=False):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--skills", default="ledger,hotel,id")
+    ap.add_argument("--skills", default="ledger,hotel,id,reply")
     ap.add_argument("--auto", action="store_true")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--skip-export", action="store_true")
@@ -79,13 +79,13 @@ def main(argv=None):
     ok = True
     if a.dry_run:
         ok &= step("Making practice material (made up)", "make_data.py", ["--dry-run", "--skills", skills]) == 0
-        ok &= step("Practice training on a tiny model", "train.py", ["--dry-run", "--skill", "all" if skills == "ledger,hotel,id" else skills.split(",")[0]] + (["--max-steps", str(a.max_steps)] if a.max_steps else [])) == 0
+        ok &= step("Practice training on a tiny model", "train.py", ["--dry-run", "--skill", "all" if skills == "ledger,hotel,id,reply" else skills.split(",")[0]] + (["--max-steps", str(a.max_steps)] if a.max_steps else [])) == 0
         ok &= step("Practice exam", "evaluate.py", ["--dry-run", "--skills", skills]) == 0
     else:
         os.environ["AITRAIN_KEEP_LOCK"] = "1"
         common.set_training_lock("start")
         if not a.skip_export:
-            step("Fetching the anonymous question list from the website", "export_data.py", [])
+            step("Fetching the anonymous questions and guest replies from the website", "export_data.py", [])
         else:
             say("--- Skipping the question list fetch.")
         rc = step("Making practice material", "make_data.py", ["--skills", skills])

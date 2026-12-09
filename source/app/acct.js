@@ -74,6 +74,7 @@ async function linkStore(base, session, password, store) {
 const devicePending = (base, tok) => api(base, '/api/pos/device/pending', { device: tok, body: {} });
 const deviceWrap = (base, tok, username, storeKeyB64, pub) => api(base, '/api/pos/device/wrap', { device: tok, body: { username, wrappedKey: wrapKeyFor(pub, storeKeyB64) } });
 const deviceHeartbeat = (base, tok, body) => api(base, '/api/pos/device/heartbeat', { device: tok, body });
+const deviceTotals = (base, tok, body) => api(base, '/api/pos/device/totals', { device: tok, body });
 const deviceUnlink = (base, tok) => api(base, '/api/pos/device/unlink', { device: tok, body: {} });
 /** Wrap the store key for everyone who is waiting for it (called every few minutes while the PC is online). */
 async function approvePending(base, tok, storeKeyB64) {
@@ -131,4 +132,4 @@ function guardOps(role, ops, readKv) {
   return { ops: out, skipped };
 }
 
-module.exports = { deviceAllowed, canWrite, filterFor, guardOps, ROLES, authFor, openWrap, newPersonKeys, wrapKeyFor, relayAuth, signIn, signIn2fa, emailCode, linkStore, devicePending, deviceWrap, deviceHeartbeat, deviceUnlink, approvePending };
+module.exports = { deviceAllowed, canWrite, filterFor, guardOps, ROLES, authFor, openWrap, newPersonKeys, wrapKeyFor, relayAuth, signIn, signIn2fa, emailCode, linkStore, devicePending, deviceWrap, deviceHeartbeat, deviceTotals, deviceUnlink, approvePending };

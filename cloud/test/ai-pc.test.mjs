@@ -20,7 +20,7 @@ before(async () => {
       if (req.url === '/api/tags') return res.end(JSON.stringify({ models: installed.map(name => ({ name })) }));
       const j = JSON.parse(b || '{}'); calls.push(j.model);
       const sch = j.format && j.format.properties || {};
-      const out = sch.results ? { results: [{ id: 't1', category: 'Utilities', confidence: 'high', reason: 'ok' }] } : sch.answer ? { answer: '{"tool":"none"}' } : sch.filter ? { filter: 'gray', reason: 'x' } : { title: 'T', summary: 'S', review: '', fields: [{ label: 'Last Name', value: 'X' }] };
+      const out = sch.reply ? { reply: ' Checkout is at 11:00 AM.  ' } : sch.results ? { results: [{ id: 't1', category: 'Utilities', confidence: 'high', reason: 'ok' }] } : sch.answer ? { answer: '{"tool":"none"}' } : sch.filter ? { filter: 'gray', reason: 'x' } : { title: 'T', summary: 'S', review: '', fields: [{ label: 'Last Name', value: 'X' }] };
       res.end(JSON.stringify({ message: { content: JSON.stringify(out) } }));
     });
   });
@@ -92,6 +92,20 @@ test('the question-list hand-over: a request file makes this program ask the web
   AI.onTrainData({ t: 'train-data', id: 'wrong-id', ok: true, rows: [{ q: 'x' }] }); assert.ok(!fs.existsSync(path.join(dir, 'export-hotel.json')));   // an answer nobody asked for is ignored
   AI.onTrainData({ t: 'train-data', id: q.id, kind: 'hotel', ok: true, hotels: 2, rows: [{ q: 'ready rooms', tool: 'housekeeping', params: { kind: 'ready' }, today: '2026-12-02', up: 0, n: 1 }] });
   const out = JSON.parse(fs.readFileSync(path.join(dir, 'export-hotel.json'), 'utf8')); assert.equal(out.ok, true); assert.equal(out.rows.length, 1);
+});
+
+test('Guest Messages "Suggest reply": the trained guest-reply model when installed, else the plain one; the hand-over also takes the reply pairs', async () => {
+  calls = []; let r = await AI.aiReply({ facts: 'Check-out by: 11:00 AM', convo: 'Guest: What time is checkout?' });
+  assert.equal(r.reply, ' Checkout is at 11:00 AM.  '); assert.deepEqual(calls, ['qwen2.5:7b'], 'no trained model yet: the plain text model');
+  installed.push('trivedi-guest-reply:v1'); AI.setTags(new Set(installed));
+  const cfgPath = path.join(HOME, 'config.json'), cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8')); fs.writeFileSync(cfgPath, JSON.stringify({ ...cfg, guestReplyModel: 'trivedi-guest-reply:v1' })); AI.reloadConfig();
+  calls = []; await AI.aiReply({ facts: '', convo: 'Guest: hi' }); assert.deepEqual(calls, ['trivedi-guest-reply:v1']);
+  await assert.rejects(AI.aiReply({ facts: 'x', convo: '  ' }), /no guest message/);
+  const sent = []; AI.setSocket({ ready: true, write: buf => sent.push(decode(buf)) });
+  const dir = AI.privDir(); fs.writeFileSync(path.join(dir, 'export-request.json'), JSON.stringify({ kind: 'replies' })); AI.pollExportRequest();
+  const q = sent.at(-1); assert.equal(q.t, 'train-export'); assert.equal(q.kind, 'replies');
+  AI.onTrainData({ t: 'train-data', id: q.id, kind: 'replies', ok: true, hotels: 1, rows: [{ facts: '', convo: [{ who: 'guest', text: 'hi' }], reply: 'Hello!' }] });
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'export-replies.json'), 'utf8')).rows.length, 1);
 });
 
 // a client frame (masked) -> the JSON that was sent

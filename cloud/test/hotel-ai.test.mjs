@@ -19,6 +19,7 @@ function connect(status) {
     ws.on('message', raw => { const m = JSON.parse(raw.toString()); if (m.t !== 'job') return; asked.push({ path: m.path, body: m.body });
       if (m.path === '/api/ai/pdfstudio/scan') ws.send(JSON.stringify({ t: 'done', id: m.id, result: { title: 'Sample', summary: '', review: '', fields: [{ label: 'Last Name', value: 'TESTER' }] } }));
       else if (m.path === '/api/ai/ask') ws.send(JSON.stringify({ t: 'done', id: m.id, result: { answer: '{"roomType":"NK","nights":3}' } }));
+      else if (m.path === '/api/ai/reply') ws.send(JSON.stringify({ t: 'done', id: m.id, result: { reply: 'Checkout is at 11:00 AM.' } }));
       else ws.send(JSON.stringify({ t: 'done', id: m.id, error: 'unexpected ' + m.path })); });
   });
 }
@@ -63,4 +64,17 @@ test('30 requests a minute for one hotel; another hotel is not affected; the log
   assert.equal(first, 30); assert.equal(refused, 10);
   const other = viaLedger(h.env, 'hotelC'); assert.ok((await other('text', { question: 'hi' })).answer);
   const log = L.rows('SELECT line FROM log').map(x => x.line).join('\n'); assert.match(log, /hotel AI hotelB text/); assert.match(log, /hotel AI hotelA vision/); assert.ok(!log.includes(JPEG.slice(100, 180)));
+});
+
+test('Suggest reply (Guest Messages): an older AI PC program is asked to update; a new one gets the conversation and facts on its reply job', async () => {
+  try { ai && ai.close(); } catch (e) { /* closed */ } await sleep(150);
+  await connect({ ok: true, hasText: true, hasVision: true, pdfstudioScan: true });   // no reply flag: an older program
+  const call = viaLedger(h.env, 'hotelR');
+  await assert.rejects(() => call('reply', { convo: 'Guest: What time is checkout?', facts: 'Check-out by: 11:00 AM' }), e => e.update === true && /suggest replies/.test(e.message));
+  ai.close(); await sleep(150); asked = [];
+  await connect({ ok: true, hasText: true, hasVision: true, pdfstudioScan: true, reply: true });
+  const r = await call('reply', { convo: 'Guest: What time is checkout?', facts: 'Check-out by: 11:00 AM' }); assert.equal(r.reply, 'Checkout is at 11:00 AM.');
+  assert.deepEqual(asked.map(x => x.path), ['/api/ai/reply']); assert.equal(asked[0].body.facts, 'Check-out by: 11:00 AM'); assert.match(asked[0].body.convo, /^Guest: /);
+  await assert.rejects(() => call('reply', { convo: '', facts: 'x' }), e => e.code === 400);
+  const log = L.rows('SELECT line FROM log').map(x => x.line).join('\n'); assert.ok(!/What time is checkout/.test(log), 'the conversation is not logged');
 });

@@ -9,6 +9,7 @@ import * as nodeCrypto from 'node:crypto';
 import { connect } from 'cloudflare:sockets';
 import { posInit, posPublic, posUser, posAcceptInvite, posKick } from './pos.js';
 import { mergeAsks } from './hotel-train.js';
+import { mergeReplies } from './hotel-reply.js';
 import { mathInit, mathUser, mathPublic } from './math.js';
 import { acctInit, acctPublic, acctUser, acctAdmin, appsOf, appOn } from './accounts.js';
 
@@ -309,20 +310,21 @@ export class Ledger extends DurableObject {
   async trainExport(ws, m) {
     const reply = o => { try { ws.send(JSON.stringify({ t: 'train-data', id: String(m.id || '').slice(0, 40), kind: m.kind, ...o })); } catch (e) { /* gone */ } };
     if (m.kind === 'ledger') return reply({ ok: false, error: 'The books are locked on the website, so it cannot list them. In Ledger Desk open the AI screen and press "Teach my AI PC from these books".' });
-    if (m.kind !== 'hotel') return reply({ ok: false, error: 'Unknown kind.' });
-    const t = now(), st = (() => { try { return JSON.parse((this.one("SELECT v FROM cfg WHERE k='train_rl'") || { v: '[]' }).v).filter(x => x > t - 36e5); } catch (e) { return []; } })();
+    if (m.kind !== 'hotel' && m.kind !== 'replies') return reply({ ok: false, error: 'Unknown kind.' });
+    const rk = m.kind === 'replies' ? 'train_rl_replies' : 'train_rl';   // each list has its own limit: "Train AI" fetches both one after the other
+    const t = now(), st = (() => { try { return JSON.parse((this.one("SELECT v FROM cfg WHERE k=?", rk) || { v: '[]' }).v).filter(x => x > t - 36e5); } catch (e) { return []; } })();
     if (st.length && t - st[st.length - 1] < 60e3) return reply({ ok: false, error: 'Asked too often. Wait a minute.' });
     if (st.length >= 12) return reply({ ok: false, error: 'Asked too often. Try again in an hour.' });
-    st.push(t); this.sql.exec("INSERT OR REPLACE INTO cfg(k,v) VALUES('train_rl',?)", JSON.stringify(st));
+    st.push(t); this.sql.exec("INSERT OR REPLACE INTO cfg(k,v) VALUES(?,?)", rk, JSON.stringify(st));
     const lists = [];
     try {
       const dr = await this.env.HOTEL.get(this.env.HOTEL.idFromName('directory')).fetch(new Request('https://trivedipos.com/hotel/api/internal/hotels', { headers: { 'x-hd-kind': 'dir', 'x-hd-internal': '1' } }));
       for (const h of ((await dr.json()).hotels || []).slice(0, 500)) {
-        try { const r = await this.env.HOTEL.get(this.env.HOTEL.idFromName('h:' + h.id)).fetch(new Request('https://trivedipos.com/hotel/api/train', { headers: { 'x-hd-kind': 'train' } })); if (r.ok) lists.push((await r.json()).rows || []); } catch (e) { /* that hotel is skipped */ }
+        try { const r = await this.env.HOTEL.get(this.env.HOTEL.idFromName('h:' + h.id)).fetch(new Request('https://trivedipos.com/hotel/api/train' + (m.kind === 'replies' ? '?kind=replies' : ''), { headers: { 'x-hd-kind': 'train' } })); if (r.ok) lists.push((await r.json()).rows || []); } catch (e) { /* that hotel is skipped */ }
       }
     } catch (e) { return reply({ ok: false, error: 'Hotel Desk could not be reached.' }); }
-    const out = mergeAsks(lists);
-    this.log('AI PC fetched the masked question list for training:', out.rows.length, 'questions');
+    const out = m.kind === 'replies' ? mergeReplies(lists) : mergeAsks(lists);
+    this.log('AI PC fetched the masked ' + (m.kind === 'replies' ? 'guest message replies' : 'question list') + ' for training:', out.rows.length, 'rows');
     reply({ ok: true, rows: out.rows, hotels: out.hotels });
   }
   async webSocketMessage(ws, raw) {
@@ -330,7 +332,7 @@ export class Ledger extends DurableObject {
     if (m.t === 'status') {
       this.ai.status = m.status || null;
       this.ai.statusAt = now();
-      ws.serializeAttachment({ pdfstudioScan: m.status?.pdfstudioScan === true });
+      ws.serializeAttachment({ pdfstudioScan: m.status?.pdfstudioScan === true, reply: m.status?.reply === true });   // reply: the AI PC program has the Guest Messages "Suggest reply" job
       return;
     }
     if (m.t === 'ping') { ws.send('{"t":"pong"}'); return; }

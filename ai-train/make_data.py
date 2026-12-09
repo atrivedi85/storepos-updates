@@ -2,6 +2,7 @@
 """Builds the practice material (chat-style JSONL files) for the three skills. 15% of everything is kept back for the exam (evaluate.py).
 
   A. Bookkeeping   <- the owner's OWN categorized transactions, sent to this PC by the Ledger Desk button (data/private/ledger-pairs.jsonl). Stays on this PC.
+  D. Guest replies <- made-up conversations + the masked guest message -> desk reply pairs the website hands over (data/private/export-replies.json).
   B. Ask Hotel Desk <- made-up questions from templates + the masked, everyday-words-only question list the website hands over (data/private/export-hotel.json).
   C. Reading IDs    <- made-up ID pictures (synth_id.py). No real person, no real card.
 No guest data is ever used. Run with --dry-run to try everything with tiny amounts of made-up material (nothing private is read or written).
@@ -22,6 +23,7 @@ import common
 import prompts
 import privacy
 import synth_hotel
+import synth_reply
 import synth_id
 import synth_ledger
 from common import say
@@ -181,6 +183,23 @@ def build_hotel(snapshot, n_synth, real_rows, rnd, salt="b"):
     return [hotel_example(snapshot, it) for it in train], [hotel_example(snapshot, it) for it in ev]
 
 
+# ------------------------------------------------------------------ D. guest replies
+def reply_example(item):
+    msgs = prompts.reply_messages(item["facts"], item["convo"])
+    meta = {"skill": "reply", "source": item.get("source", "synthetic"), "must": item.get("must") or [], "any": item.get("any") or [], "never": item.get("never") or [], "gold": item["reply"]}
+    return message_set(msgs, prompts.reply_answer(item["reply"]), meta)
+
+
+def build_reply(n_synth, real_pairs, rnd):
+    items = synth_reply.generate(n_synth)
+    for it in items:
+        it["source"] = "synthetic"
+    for p in real_pairs:
+        items.append({**p, "source": "real"})
+    train, ev = split_eval(items, rnd, key=lambda it: it.get("intent") or it["source"])
+    return [reply_example(it) for it in train], [reply_example(it) for it in ev]
+
+
 # ------------------------------------------------------------------ C. reading IDs
 def build_id(snapshot, n, outdir, rnd, prefix="id"):
     img_dir = os.path.join(outdir, "images")
@@ -246,6 +265,22 @@ def run(skills, dry, sizes, out_root):
         common.write_jsonl(os.path.join(d, "eval.jsonl"), ev)
         summary["skills"]["hotel"] = {"train": len(tr), "eval": len(ev), "real_questions": len(real), "real_questions_dropped_again": dropped}
         say(f"Ask Hotel Desk: {len(tr)} practice examples and {len(ev)} exam examples ({len(real)} real anonymous questions, {sizes['hotel']} made-up).")
+    if "reply" in skills:
+        d = os.path.join(out_root, "reply")
+        real, dropped = [], 0
+        if not dry:
+            exp = common.read_json(os.path.join(common.PRIVATE, "export-replies.json"), None)
+            if exp and exp.get("ok"):
+                real, dropped = privacy.clean_replies(exp.get("rows") or [], snap["vocab"])
+            elif exp:
+                say("Guest replies: the website's list could not be fetched (" + str(exp.get("error", "?")) + "). Using made-up conversations only.")
+            else:
+                say("Guest replies: no list from the website yet. Using made-up conversations only.")
+        tr, ev = build_reply(sizes["reply"], real, rnd)
+        common.write_jsonl(os.path.join(d, "train.jsonl"), tr)
+        common.write_jsonl(os.path.join(d, "eval.jsonl"), ev)
+        summary["skills"]["reply"] = {"train": len(tr), "eval": len(ev), "real_pairs": len(real), "real_pairs_dropped_again": dropped}
+        say(f"Guest replies: {len(tr)} practice examples and {len(ev)} exam examples ({len(real)} real anonymous conversations, {sizes['reply']} made-up).")
     if "id" in skills:
         d = os.path.join(out_root, "id")
         n = sizes["id"]
@@ -261,13 +296,13 @@ def run(skills, dry, sizes, out_root):
     return summary
 
 
-SIZES = {"normal": {"ledger_pairs": 0, "ledger_min": 150, "ledger_prompts": 0, "hotel": 1600, "id": 500},
-         "dry": {"ledger_pairs": 150, "ledger_min": 20, "ledger_prompts": 14, "hotel": 60, "id": 10}}
+SIZES = {"normal": {"ledger_pairs": 0, "ledger_min": 150, "ledger_prompts": 0, "hotel": 1600, "id": 500, "reply": 800},
+         "dry": {"ledger_pairs": 150, "ledger_min": 20, "ledger_prompts": 14, "hotel": 60, "id": 10, "reply": 40}}
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--skills", default="ledger,hotel,id", help="comma list of ledger, hotel, id")
+    ap.add_argument("--skills", default="ledger,hotel,id,reply", help="comma list of ledger, hotel, id, reply")
     ap.add_argument("--dry-run", action="store_true", help="tiny practice run with made-up material into data/dry-run/")
     ap.add_argument("--hotel-n", type=int, help="how many made-up hotel questions")
     ap.add_argument("--id-n", type=int, help="how many made-up ID pictures for practice")

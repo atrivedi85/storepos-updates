@@ -238,12 +238,40 @@ await t('where staff get stuck: counts per day, masked messages, never who; gues
   assert.equal(T.guestMsgs, 4); assert.equal(T.guests[0].count, 2, 'the two late checkout questions are grouped'); assert.ok(T.staff.some(x => /toilet is leaking/.test(x.text)));
   assert.ok(!/Zelda|Quokka|0199|Dot Desk/.test(JSON.stringify(d.talk)), 'no guest or staff names, no phone numbers');
   assert.ok(!BK.TABLES.includes('uxlog'), 'not in the backup');
+  // Store POS totals: Hotel Desk asks Ledger Desk with the login's e-mail (stand-in here); only that e-mail's stores come back
+  const asked = []; site.posTotals = async em => { asked.push(em); return em === 'bea@birch.example' ? [{ name: 'Corner Shop', seen: Date.now(), days: [{ day: D, sales: 3, amount: 30, refunds: 0, refundAmt: 0, tax: 2, discount: 0, pay: { Cash: 30 }, hours: Array(24).fill(0), cats: {}, top: [] }] }] : []; };
+  assert.equal((await learn({ cookie: owner })).json.pos[0].name, 'Corner Shop'); assert.deepEqual((await learn({ cookie: gm })).json.pos, []); assert.deepEqual(asked, ['bea@birch.example', 'gm@birch.example']);
+  assert.equal((await learn({ cookie: desk })).status, 403); assert.equal(asked.length, 2, 'a desk login never gets as far as asking');
+  site.posTotals = null;
+});
+await t('Guest Messages: Suggest reply asks the AI PC with the conversation and the hotel facts (nothing kept); the training pairs are masked and leave nothing private', async () => {
+  const RPLY = await import(path.join(repo, 'cloud/src/hotel-reply.js'));
+  const th = core().one("SELECT id FROM gthreads WHERE cx='t-zq'").id, at0 = Date.now() - 3600e3, msg = (dir, text, k) => core().sql.exec("INSERT INTO gmsgs(thread, cx, dir, text, sender, at, state, err, att) VALUES(?, '', ?, ?, 'x', ?, ?, '', '')", th, dir, text, at0 + k * 1000, dir === 'out' ? 'sent' : 'ok');
+  core().sql.exec('DELETE FROM gmsgs WHERE thread=?', th);
+  msg('in', 'Can I get a late checkout please?', 1); msg('out', 'Checkout is at 11:00 AM. We will check with housekeeping and let you know.', 2);
+  msg('in', 'Hi this is Zelda, is breakfast included?', 3); msg('out', 'Yes Zelda, breakfast is 7 to 9.', 4);                     // the reply names the guest: dropped
+  msg('in', 'My friend Jonathan Brightwater will pick up the key', 5); msg('out', 'No problem, see you soon.', 6);              // a name the hotel never saw: dropped
+  msg('in', 'see www.example.com for my flight', 7); msg('out', 'Thanks!', 8);                                                   // a link: dropped
+  msg('in', 'Can we bring our dog?', 9);
+  core()._nameSet = null; script.reply = () => ({ reply: '  Dogs   are welcome for a small fee.  ' }); const keepAi = site.ai; site.ai = async (kind, body) => { seen.push({ kind, body }); return script[kind](body); };
+  const pairs = RPLY.exportReplies(core()); assert.equal(pairs.length, 1, JSON.stringify(pairs)); assert.equal(pairs[0].convo[0].text, 'Can I get a late checkout please?'); assert.match(pairs[0].reply, /^Checkout is at 11:00 AM/);
+  assert.match(pairs[0].facts, /Check-out by: 11:00 AM/); assert.ok(!/Birch|phone|Wi-Fi/i.test(pairs[0].facts), 'no hotel name, phone or Wi-Fi in the training facts: ' + pairs[0].facts);
+  assert.equal(RPLY.mergeReplies([pairs, pairs]).rows.length, 1, 'the same pair from two hotels is listed once');
+  await okOp('rulesSave', { page: 'privacy', values: { aiLearnMsgs: false } }); assert.deepEqual(RPLY.exportReplies(core()), [], 'the hotel switched it off'); await okOp('rulesSave', { page: 'privacy', values: { aiLearnMsgs: true } });
+  const n0 = seen.length; let r = await call('POST', '/gm/suggest', { id: th }, { cookie: desk });
+  assert.equal(r.status, 200, JSON.stringify(r.json)); assert.equal(r.json.suggestion, 'Dogs are welcome for a small fee.', JSON.stringify(r.json));
+  const sent = seen.slice(n0).find(x => x.kind === 'reply'); assert.ok(sent, 'the AI PC was asked'); assert.match(sent.body.convo, /Guest: Can we bring our dog\?$/); assert.match(sent.body.convo, /^Front desk: Yes Zelda/, sent.body.convo); assert.equal(sent.body.convo.split('\n').length, 6, 'the last 6 messages'); assert.match(sent.body.facts, /Check-in from: 3:00 PM/);
+  assert.equal((await call('POST', '/gm/suggest', { id: th }, { cookie: hk })).status, 403, 'housekeeping never sees guest messages');
+  msg('out', 'They are welcome.', 10); assert.equal((await call('POST', '/gm/suggest', { id: th }, { cookie: desk })).status, 400, 'nothing new to answer');
+  assert.equal((await call('POST', '/gm/suggest', { id: 99999 }, { cookie: desk })).status, 404);
+  script.reply = () => { const e = new Error('off'); e.off = true; throw e; }; msg('in', 'Hello?', 11); r = await call('POST', '/gm/suggest', { id: th }, { cookie: desk }); assert.equal(r.json.ok, false); assert.ok(r.json.offline);
+  site.ai = keepAi;
 });
 await t('the backup does not hold the counts; the restore leaves them alone (they are counts, not hotel records)', async () => {
   assert.ok(!BK.TABLES.includes('asklog') && !BK.TABLES.includes('aireads'));
 });
 await t('privacy page: says only counts are kept, never the picture or guest details, and that no AI model is trained on guest data', async () => {
-  const h = fs.readFileSync(path.join(repo, 'cloud/site/hotel-privacy.html'), 'utf8'); assert.match(h, /<h3>Improving the AI features<\/h3>/); assert.match(h, /No AI model is trained on guest data/); assert.match(h, /never keeps the ID picture/); assert.match(h, /never records who did it or what was typed into a box/);
+  const h = fs.readFileSync(path.join(repo, 'cloud/site/hotel-privacy.html'), 'utf8'); assert.match(h, /<h3>Improving the AI features<\/h3>/); assert.match(h, /Guest ID photos, ID details, card details and payments are never used to train any AI/); assert.match(h, /Let the AI learn from guest messages/); assert.match(h, /never keeps the ID picture/); assert.match(h, /never records who did it or what was typed into a box/);
 });
 
 export const count = n; console.log('\nailearn: ' + n + ' passed');

@@ -14,11 +14,12 @@ DATA = os.environ.get("AITRAIN_DATA") or os.path.join(ROOT, "data")
 PRIVATE = os.path.join(DATA, "private")      # the owner's own books and the masked question list: never leaves this PC
 OUT = os.environ.get("AITRAIN_OUT") or os.path.join(ROOT, "out")
 LOG = os.path.join(ROOT, "train.log")
-SKILLS = ("ledger", "hotel", "id")           # A, B, C
+SKILLS = ("ledger", "hotel", "id", "reply")  # A, B, C, D
 SKILL_INFO = {
     "ledger": {"letter": "A", "name": "Bookkeeping", "model": "trivedi-ledger", "config_key": "ledgerModel", "base_key": "textModel", "base_default": "qwen2.5:7b", "file": "ledger"},
     "hotel": {"letter": "B", "name": "Ask Hotel Desk", "model": "trivedi-hotel-ask", "config_key": "hotelAskModel", "base_key": "textModel", "base_default": "qwen2.5:7b", "file": "hotel"},
     "id": {"letter": "C", "name": "Reading IDs", "model": "trivedi-idread", "config_key": "idReadModel", "base_key": "visionModel", "base_default": "qwen2.5vl:7b", "file": "id"},
+    "reply": {"letter": "D", "name": "Guest replies", "model": "trivedi-guest-reply", "config_key": "guestReplyModel", "base_key": "textModel", "base_default": "qwen2.5:7b", "file": "reply"},
 }
 EVAL_FRACTION = 0.15
 SEED = 20261203
@@ -132,7 +133,7 @@ def set_config_models(updates):
     if cfg is None:
         raise RuntimeError("config.json of the Ledger Desk AI program was not found at " + path)
     for k, v in updates.items():
-        if k not in ("ledgerModel", "hotelAskModel", "idReadModel"):
+        if k not in ("ledgerModel", "hotelAskModel", "idReadModel", "guestReplyModel"):
             raise ValueError("not a model setting: " + k)
         cfg[k] = v
     tmp = path + ".tmp"

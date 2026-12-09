@@ -5,8 +5,8 @@
 'use strict';
 const http = require('http'), tls = require('tls'), crypto = require('crypto'), fs = require('fs'), path = require('path');
 const DIR = process.env.LDAI_HOME || __dirname, CONFIG_PATH = path.join(DIR, 'config.json'), LOG_PATH = path.join(DIR, 'ledger-desk-ai.log');
-// ledgerModel / hotelAskModel / idReadModel: the models the AI PC trained for itself (ai-train/evaluate.py writes them here only when they beat the plain model). Empty = use textModel / visionModel.
-const DEFAULTS = { url: 'wss://trivedipos.com/api/ai-pc', key: '', ollama: 'http://127.0.0.1:11434', textModel: 'qwen2.5:7b', visionModel: 'qwen2.5vl:7b', ledgerModel: '', hotelAskModel: '', idReadModel: '', trainDir: '' };
+// ledgerModel / hotelAskModel / idReadModel / guestReplyModel: the models the AI PC trained for itself (ai-train/evaluate.py writes them here only when they beat the plain model). Empty = use textModel / visionModel.
+const DEFAULTS = { url: 'wss://trivedipos.com/api/ai-pc', key: '', ollama: 'http://127.0.0.1:11434', textModel: 'qwen2.5:7b', visionModel: 'qwen2.5vl:7b', ledgerModel: '', hotelAskModel: '', idReadModel: '', guestReplyModel: '', trainDir: '' };
 function readJSON(p, d) { try { return JSON.parse(fs.readFileSync(p, 'utf8').replace(/^﻿/, '')); } catch (e) { return d; } }
 let CFG = Object.assign({}, DEFAULTS, readJSON(CONFIG_PATH, {}));
 CFG.aiEnabled = true;
@@ -46,7 +46,7 @@ async function chatJSON(model, messages, schema, numCtx, limits) {
   try { return JSON.parse(txt); } catch (e) { const m = /\{[\s\S]*\}/.exec(txt); if (m) return JSON.parse(m[0]); throw new Error('The AI answer was not in the expected format. Try again.'); }
 }
 // Which model does which job. A trained model is used only while it is really installed in Ollama; if it is missing the plain model answers (never an error).
-const SKILLS = { ledger: ['ledgerModel', 'textModel'], hotelAsk: ['hotelAskModel', 'textModel'], idRead: ['idReadModel', 'visionModel'] };
+const SKILLS = { ledger: ['ledgerModel', 'textModel'], hotelAsk: ['hotelAskModel', 'textModel'], idRead: ['idReadModel', 'visionModel'], guestReply: ['guestReplyModel', 'textModel'] };
 let TAGS = null, tagsAt = 0, warned = {};
 async function refreshTags() { try { const t = await ollama('/api/tags', null, 4000); TAGS = new Set((t.models || []).map(m => m.name)); tagsAt = Date.now(); } catch (e) { /* keep the last list */ } }
 const haveModel = n => !TAGS || TAGS.has(n) || TAGS.has(n + ':latest');   // list not known yet: trust the settings
@@ -64,7 +64,7 @@ async function aiStatus() {
     const have = (t.models || []).map(m => m.name);
     const has = n => have.some(h => h === n || h === n + ':latest');
     TAGS = new Set(have); tagsAt = Date.now();
-    return { ok: true, textModel: CFG.textModel, visionModel: CFG.visionModel, hasText: has(CFG.textModel), hasVision: has(CFG.visionModel), pdfstudioScan: canRunPdfStudioScan() && has(CFG.visionModel), training: trainingActive() ? true : undefined,
+    return { ok: true, textModel: CFG.textModel, visionModel: CFG.visionModel, hasText: has(CFG.textModel), hasVision: has(CFG.visionModel), pdfstudioScan: canRunPdfStudioScan() && has(CFG.visionModel), reply: has(CFG.textModel), training: trainingActive() ? true : undefined,
       trained: { ledger: modelFor('ledger') !== CFG.textModel, hotelAsk: modelFor('hotelAsk') !== CFG.textModel, idRead: modelFor('idRead') !== CFG.visionModel } };
   } catch (e) { return { ok: false, reason: e.message }; }
 }
@@ -113,6 +113,20 @@ Money is US dollars. Credit card and loan balances are amounts owed. Keep answer
   const msgs = [{ role: 'system', content: sys + '\n\nBOOKS DATA:\n' + ctx }].concat(hist, [{ role: 'user', content: q }]);
   const out = await chatJSON(isHotelAsk(ctx) ? modelFor('hotelAsk') : CFG.textModel, msgs, schema, TEXT_CTX, aiCtx);
   return { answer: clip(out.answer, 6000) };
+}
+// Hotel Desk Guest Messages: "Suggest reply" (cloud/src/hotel-reply.js). The desk reads and edits the draft before sending it.
+// The same words are in ai-train/prompts.py (REPLY_SYS, reply_user): the AI is trained on exactly what it is asked here.
+async function aiReply(body, aiCtx) {
+  const convo = clip(body.convo, 9000).trim(), facts = clip(body.facts, 3000).trim();
+  if (!convo) throw httpErr(400, 'There is no guest message.');
+  const sys = `You write the next reply from a hotel's front desk to a guest. Use ONLY the HOTEL FACTS and what the guest wrote.
+If the answer is not in the facts, say the front desk will check and get back to them. Never invent prices, times, room numbers or rules.
+Never promise a refund, a discount, a free night or an upgrade, and never ask for a card number or a password.
+Write 1 to 3 short, friendly sentences in plain text, in the guest's language. No subject line and no signature.`;
+  const user = 'HOTEL FACTS:\n' + (facts || '(none)') + '\n\nCONVERSATION (oldest first):\n' + convo + "\n\nWrite the front desk's next reply.";
+  const schema = { type: 'object', properties: { reply: { type: 'string' } }, required: ['reply'] };
+  const out = await chatJSON(modelFor('guestReply'), [{ role: 'system', content: sys }, { role: 'user', content: user }], schema, TEXT_CTX, aiCtx);
+  return { reply: clip(out.reply, 1500) };
 }
 async function aiCheck(body, ctx) {
   const img = String(body.image || '').replace(/^data:image\/\w+;base64,/, '');
@@ -268,7 +282,7 @@ function pollExportRequest() {
   if (exportWait && Date.now() - exportWait.at < 120e3) return;
   const f = path.join(privDir(), 'export-request.json'); let r; try { r = JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { return; }
   try { fs.unlinkSync(f); } catch (e) { return; }
-  const kind = r && r.kind === 'hotel' ? 'hotel' : r && r.kind === 'ledger' ? 'ledger' : '';
+  const kind = r && ['hotel', 'ledger', 'replies'].includes(r.kind) ? r.kind : '';
   if (!kind) return;
   const id = crypto.randomBytes(6).toString('hex'); exportWait = { id, kind, at: Date.now() };
   if (!sock || !sock.ready) { onTrainData({ t: 'train-data', id, kind, ok: false, error: 'This AI PC is not connected to the website right now.' }); return; }
@@ -282,7 +296,7 @@ function onTrainData(m) {
   log('train-export', kind + ':', out.ok ? out.rows.length + ' rows' : out.error);
 }
 
-const JOBS = {'/api/ai/train-collect': aiTrainCollect,  '/api/ai/pdfstudio/scan': aiPdfStudioScan, '/api/ai/categorize': aiCategorize, '/api/ai/ask': aiAsk, '/api/ai/check': aiCheck, '/api/ai/explain': aiExplain, '/api/ai/review': aiReview, '/api/ai/document': aiDocument, '/api/ai/statement-page': aiStatementPage };
+const JOBS = {'/api/ai/train-collect': aiTrainCollect,  '/api/ai/pdfstudio/scan': aiPdfStudioScan, '/api/ai/categorize': aiCategorize, '/api/ai/ask': aiAsk, '/api/ai/reply': aiReply, '/api/ai/check': aiCheck, '/api/ai/explain': aiExplain, '/api/ai/review': aiReview, '/api/ai/document': aiDocument, '/api/ai/statement-page': aiStatementPage };
 let chain = Promise.resolve();
 const oneAtATime = fn => { const p = chain.then(fn, fn); chain = p.catch(() => {}); return p; };
 
@@ -361,6 +375,6 @@ function start() {
   // When this program or its settings (config.json, for example a new trained model from "Train AI") are updated, stop; run-ai.vbs starts the new version a few seconds later.
   for (const f of [__filename, CONFIG_PATH]) fs.watchFile(f, { interval: 10e3 }, (cur, prev) => { if (cur.mtimeMs !== prev.mtimeMs) { log('updated (' + path.basename(f) + '), restarting'); setTimeout(() => process.exit(0), 500); } });
 }
-const ledgerNote = () => ['ledgerModel', 'hotelAskModel', 'idReadModel'].filter(k => CFG[k]).map(k => k + ': ' + CFG[k]).join(', ');
+const ledgerNote = () => ['ledgerModel', 'hotelAskModel', 'idReadModel', 'guestReplyModel'].filter(k => CFG[k]).map(k => k + ': ' + CFG[k]).join(', ');
 if (require.main === module) start();
-else module.exports = { CFG: () => CFG, modelFor, isHotelAsk, aiTrainCollect, trainingActive, pollExportRequest, onTrainData, onMessage, setTags: t => { TAGS = t; tagsAt = Date.now(); }, reloadConfig: () => { CFG = Object.assign({}, DEFAULTS, readJSON(CONFIG_PATH, {})); CFG.aiEnabled = true; }, setSocket: s => { sock = s; }, aiAsk, aiCategorize, aiPdfStudioScan, JOBS, privDir };
+else module.exports = { CFG: () => CFG, modelFor, isHotelAsk, aiReply, aiTrainCollect, trainingActive, pollExportRequest, onTrainData, onMessage, setTags: t => { TAGS = t; tagsAt = Date.now(); }, reloadConfig: () => { CFG = Object.assign({}, DEFAULTS, readJSON(CONFIG_PATH, {})); CFG.aiEnabled = true; }, setSocket: s => { sock = s; }, aiAsk, aiCategorize, aiPdfStudioScan, JOBS, privDir };

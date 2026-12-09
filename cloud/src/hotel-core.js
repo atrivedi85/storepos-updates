@@ -19,6 +19,7 @@ import * as IM from './hotel-import.js';
 import * as AI from './hotel-ai.js';
 import * as AS from './hotel-assist.js';
 import * as LR from './hotel-learn.js';
+import * as RPLY from './hotel-reply.js';
 import * as AC from './hotel-auditcheck.js';
 import * as CU from './hotel-catchup.js';
 import * as UF from './hotel-unifi.js';
@@ -984,6 +985,7 @@ export class HotelCore {
     if (p === '/ai/plan') { desk(); return AI.planGet(this, c, me, req.query); }   // AI Check-in: free rooms, rate and total for what is on the card (the card asks again whenever the desk changes something)
     if (p === '/assist/ask' && POST) { desk(); return AS.prepare(this, c, me, b, AI.limited); }   // Ask Hotel Desk: the website then asks the owner's AI PC to pick a read-only lookup (see hotel.js)
     if (p === '/ux' && POST) return LR.recordUx(this, c, me, b, AI.limited);   // any login: counts of red messages, half-finished windows and screens opened (hotel-learn.js)
+    if (p === '/gm/suggest' && POST) { desk(); return RPLY.prepare(this, c, me, b, AI.limited); }   // Guest Messages: a draft reply from the owner's AI PC (hotel-reply.js); nothing is sent or kept
     if (p === '/assist/vote' && POST) { desk(); return LR.vote(this, c, me, b, AI.limited, AS.assistAllowed); }   // "Was this helpful?" thumbs (hotel-learn.js)
     if (p === '/ai/catchup' && POST) { mgr(); return CU.prepare(this, c, me, b, PC.picture, AI.limited); }   // Catch up from a photo or pasted report (hotel-catchup.js): read only, the screen adds the rows with the ordinary operations
     // Returning guest (owner, Dec 4): after an ID is scanned or read, the earlier stays of the same person (same ID number, or same last name and birth date)
@@ -1002,7 +1004,7 @@ export class HotelCore {
     if (p === '/unifi/test' && POST) { mgr(); return { status: 200, json: { ok: true }, task: { kind: 'unifi', act: 'test' } }; }
     if (p === '/unifi/code' && POST) { desk(); const r = this.getRes(b.res); return { status: 200, json: { ok: true }, task: { kind: 'unifi', act: 'code', res: r.id, again: !!b.again, who: me.username } }; }
     if (p === '/auditcheck') { desk(); return { status: 200, json: { ok: true, items: AC.checks(this, c), kinds: AC.KIND_NAMES } }; }   // Fix before the night audit (hotel-auditcheck.js): plain rules, read only
-    if (p === '/ailearn') { mgr(); return { status: 200, json: LR.report(this, c) }; }   // owner / manager: What staff asked + How well the AI reads IDs
+    if (p === '/ailearn') { mgr(); return { status: 200, json: LR.report(this, c), task: { kind: 'posTotals', email: String(me.email || '') } }; }   // + Store POS daily totals of the stores this login's e-mail owns or manages (hotel.js asks Ledger Desk)   // owner / manager: What staff asked + How well the AI reads IDs
     if (p === '/ai/read' && POST) { desk(); return AI.prepare(this, c, me, b); }   // AI Check-in: the website then asks the owner's AI PC (see hotel.js) and builds the card
     if (p === '/backup/info' || p === '/backup/download' || p === '/backup/nightly') { desk(); return this.backupGet(p, req, me, c); }
     if (p === '/import/info') { mgr(); return { status: 200, json: IM.info(this, c) }; }

@@ -1,7 +1,7 @@
 {
- "version": "1.20.0",
- "notes": "Safer sign-ins: people who sign in with a Trivedi account (not the owner) no longer receive staff PINs, and 'Reports only' accounts can look at reports but can't change anything.",
- "url": "updates/StorePOS-Update-1.20.0.posupdate",
- "sha256": "6812b0c8248065501b5b20cc519e5044372a011dca83871694be0957a958f234",
+ "version": "1.21.0",
+ "notes": "Store PC can send daily sales totals (numbers only, no customers) to your Trivedi account; you see them in Hotel Desk, Setup, Learning Center. Switch in Settings, Trivedi account.",
+ "url": "updates/StorePOS-Update-1.21.0.posupdate",
+ "sha256": "700e93fbd49bf90f1a8fab5d00fc0bcbc0d1b9822eb0741e7221b3fb1a7f4f64",
  "cloudUrl": "https://trivedipos.com"
 }
