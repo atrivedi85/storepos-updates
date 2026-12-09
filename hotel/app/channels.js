@@ -57,7 +57,7 @@ function chBulk() {
     </div><div id="bk_err" class="err"></div><div class="mfoot"><button class="btn" data-ca="close">Cancel</button><button class="btn blue" data-ca="bulkSave">Save</button></div></div></div>`;
 }
 async function chBulkSave() {
-  const v = id => $('#bk_' + id).value, set = {}, a = { from: v('from'), to: v('to'), plan: v('plan'), types: [...document.querySelectorAll('.bk_type:checked')].map(x => x.value), days: [...document.querySelectorAll('.bk_day:checked')].map(x => WEEK[+x.value]) };
+  const v = id => $('#bk_' + id).value, set = {}, a = { from: v('from'), to: v('to'), plan: v('plan'), types: [...document.querySelectorAll('.bk_type:checked')].map(x => x.value), days: [...document.querySelectorAll('.bk_day:checked')].map(x => (+x.value + 1) % 7) };   // the server counts Sunday = 0 (Dec 8: names were sent, so the day filter was ignored and every day changed)
   const rm = v('rmode'); if (rm !== 'keep') set.rate = { mode: rm, value: rm === 'set' || rm === 'amt' ? toCents(v('rval')) : Number(v('rval')) };
   if (rm !== 'keep' && rm !== 'clear' && !(set.rate.value === set.rate.value)) return ($('#bk_err').textContent = 'Type the amount.');
   for (const k of ['min', 'max']) if (v(k) !== '') set[k + 'stay'] = Math.round(Number(v(k)));

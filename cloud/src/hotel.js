@@ -107,6 +107,7 @@ export class Hotel extends DurableObject {
     if (r.task && r.status === 200 && r.task.kind === 'push') { try { await pushPrepare(this.core, this.dirCall(u)); } catch (e) { /* no notifications this time */ } }
     if (r.task && r.task.kind === 'push') this.core.fcmKey = (this.env && this.env.HOTEL_FCM_KEY) || '';   // phone/tablet apps (Firebase); read for this request only   // Staff Chat notifications: the shared sending key (hotel-push.js)
     if (r.task && r.status === 200) { try { r.json = { ...r.json, ...(await runAny(this.core, r.task, (a, b) => fetch(a, b), viaLedger(this.env, who.hotel.id), this.chxDeps(u))) }; } catch (e) { return out(502, { error: String(e && e.message || e).slice(0, 200) }); } }   // fetching calendars and the like
+    try { if (!this.core.kv('chxhotel', null) && CX.cxGet(this.core).on) this.core.setKv('chxhotel', { id: who.hotel.id, name: who.hotel.name, tz: who.hotel.tz, slug: who.hotel.slug, origin: u.origin }); } catch (e) { /* the 15-minute timer sets it */ }   // a hotel just switched on: quick sends work before its first 15-minute run
     this.chxAlarm();   // a change that Channex must hear about: send it a few seconds from now (and the 15-minute timer is the backstop)
     if (r.mails && r.status === 200) { const sent = await this.sendMails(u, who.hotel.id, r.mails); if (sent === false) r.json = { ...r.json, mailSent: false }; }
     if (r.mail && r.status === 200) {   // guest e-mails (confirmation, folio) go out through the directory's e-mail account

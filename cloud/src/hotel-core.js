@@ -1268,6 +1268,8 @@ export class HotelCore {
         if (Array.isArray(n.housekeepers)) c.housekeepers = n.housekeepers.map(x => clip(x, 40)).filter(Boolean).slice(0, 40);
         if ('rewards' in n) c.rewards = this.cleanRewards(n.rewards, c.rewards);
         if (c.rewards.enabled && !c.codes.some(k => k.code === 'RW')) c.codes.push({ code: 'RW', name: 'Rewards Redemption', type: 'GFTCRD', tax: [] });
+        // Dec 8 2026 (Channex certification): rooms added to or taken from a room type change what can be sold on every date, so the booking sites must hear it
+        { const cnt = cc => { const m = {}; for (const r of cc.rooms || []) m[r.type] = (m[r.type] || 0) + 1; return m; }, b0 = cnt(before), b1 = cnt(c); for (const t of new Set([...Object.keys(b0), ...Object.keys(b1)])) if (b0[t] !== b1[t] && c.types.some(x => x.code === t)) touchAri(this, c, t, c.bdate, addDays(c.bdate, 541)); }
         this.setKv('config', c); this.log(me.username, 'changed setup'); RU.logConfigDiff(this, me, before, c); SELL.afterConfig(this, c); return ok();
       }
     }
