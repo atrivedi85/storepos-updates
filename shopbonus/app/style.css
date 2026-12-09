@@ -107,7 +107,7 @@ ol.how{margin:0;padding-left:20px}ol.how li{margin:0 0 6px}
 .sheet-card p{margin:0 0 12px;color:var(--mut)}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 12px}
 .two label{font-weight:600;font-size:13px;display:block}
-.two .in{margin-top:4px;font-size:18px}
+.two .in{margin-top:4px;font-size:17px;padding-left:8px;padding-right:4px}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 14px}
 .chips label{border:1px solid var(--line);border-radius:999px;padding:7px 12px;font-size:13px;font-weight:600}
 .chips input{position:absolute;opacity:0;pointer-events:none}

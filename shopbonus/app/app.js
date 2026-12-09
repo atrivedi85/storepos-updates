@@ -415,10 +415,17 @@
     if (act === 'menuPrint') { closeSheet(); return doPrint(); }
   });
 
+  // A plain list of times every 15 minutes (like the workbook's drop-down). The phone's own clock picker is not used:
+  // on some Android phones it showed no button to confirm the time.
+  function timeSelect(id, mins) {
+    const list = []; for (let t = 5 * 60; t < 29 * 60; t += 15) list.push(t % 1440);      // 5:00 AM ... 4:45 AM
+    if (isNum(mins) && !list.includes(mins)) list.push(mins);
+    return `<select class="in" id="${id}"><option value="">– pick –</option>${list.map((t) => `<option value="${hhmm(t)}"${t === mins ? ' selected' : ''}>${time(t)}</option>`).join('')}</select>`;
+  }
   function shiftSheet(w, i, d) {
     const m = cur(), p = m.people[i], s = p.w[w][d], day = dateAt(m.start, w * 7 + d);
     sheet(`<div data-sw="${w}" data-si="${i}" data-sd="${d}"><h3>${esc(p.name.trim() || 'Person ' + (i + 1))}</h3><p>${DOWL[day.getDay()]}, ${md(day)} · WEEK ${w + 1}</p>
-      <div class="two"><label>IN<input class="in" id="tIn" type="time" step="900" value="${hhmm(s[0])}"></label><label>OUT<input class="in" id="tOut" type="time" step="900" value="${hhmm(s[1])}"></label></div>
+      <div class="two"><label>IN${timeSelect('tIn', s[0])}</label><label>OUT${timeSelect('tOut', s[1])}</label></div>
       <p style="margin-bottom:6px">Use the same times on these days too:</p>
       <div class="chips">${[0, 1, 2, 3, 4, 5, 6].filter((x) => x !== d).map((x) => `<label><input type="checkbox" data-also="${x}">${DOW[dateAt(m.start, w * 7 + x).getDay()]}</label>`).join('')}</div>
       <div class="row" style="margin:0"><button class="btn save" data-act="saveShift">Save</button><button class="btn" data-act="dayOff">Day off</button><button class="btn" data-act="close">Cancel</button></div></div>`);

@@ -110,6 +110,7 @@ The entry names the agent and app, explains what changed, links the branch, comm
 
 ## Log
 
+- **2026-12-09, Claude (cloud)**: Shop Schedule & Bonus: IN / OUT are now plain lists of times every 15 minutes (5:00 AM to 4:45 AM). The phone's clock picker showed no button to confirm on the owner's Android. `?v=3`.
 - **2026-12-09, Claude (cloud)**: Shop Schedule & Bonus (trivedipos.com/shop/): owner asked for a green look. Top bar and headings are green (`--navy` / `--blue` in `shopbonus/app/style.css` keep their names but hold greens), Save is gold so it stands out. Files load with `?v=2`; raise it when the pages change.
 - **2026-12-09, Claude (cloud)**: Shop Schedule & Bonus is **web only** now (owner's call): trivedipos.com/shop/, linked in the Products menu, footer and home page. The APK card is off the Download page; `android-shopbonus.yml` is manual-only (code kept; release `shopbonus-android-latest` still exists, unlinked).
 - **2026-12-09, Claude (cloud)**: Shop Schedule & Bonus now also on the web at **trivedipos.com/shop/** (owner asked for a mobile-friendly web version with a link): `cloud/build-public.sh` copies `shopbonus/app/`; the Download page card has "Open it in your browser" plus the APK. Numbers stay in the visitor's browser. Android 1.0.1 (Save button clear of the back bar, green Save) is built.
