@@ -110,6 +110,8 @@ The entry names the agent and app, explains what changed, links the branch, comm
 
 ## Log
 
+- **2026-12-09, Claude (cloud)**: Apple warned (ITMS-90725, PdfStudio build 22) that from April 2027 uploads must use the iOS 27 SDK (Xcode 27). macos-15 runners stop at Xcode 26.3 and Xcode 27 needs macOS 26.6+, so ios.yml and ios-shots.yml now run on macos-26 and keep picking the newest Xcode; a ::warning:: shows in the log while it is below 27 (GitHub's macos-26 image had 26.6 max on Nov 30). NOT done: nothing to do until GitHub adds Xcode 27 to macos-26; check the warning before April 2027. Pushed with [skip ci] so it did not upload new TestFlight builds.
+
 - **2026-12-09, Claude (cloud)**: finished the owner's "collect data to improve the software and train the AI" request.
   1. **Store POS 1.21.0** (released: `latest.json`): the store PC sends daily sales totals (numbers only) once an hour to the Trivedi account (`source/app/main.js` dayTotals/sendTotals, switch in Settings > Trivedi account). Server: `cloud/src/pos.js` (`pos_daily`, `/api/pos/device/totals`, internal `store-totals`). Hotel Desk Learning Center shows them to the login whose e-mail owns or manages the store.
   2. **Guest replies**: Guest Messages "Suggest reply (AI)" (`cloud/src/hotel-reply.js`, `/gm/suggest`, AI PC job `/api/ai/reply`), masked training pairs (`exportReplies`, train-export kind `replies`), new ai-train skill D "Guest replies" (synth_reply.py, privacy.clean_replies, scoring.score_reply). Hotel switch "Let the AI learn from guest messages" (Setup > Privacy and Data). Privacy page updated (no longer says "no AI model is trained on guest data"; says what is used and that IDs/cards/payments never are).
