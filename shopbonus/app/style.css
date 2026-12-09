@@ -1,6 +1,6 @@
 /* Shop Schedule & Bonus. Colors are the workbook's own: YELLOW = you type, GREY = fills itself,
    GREEN good, AMBER close, RED over. */
-:root{--navy:#1f3864;--blue:#2e75b6;--yel:#fff2a8;--yel2:#fffbd6;--grey:#ededed;--line:#c9ced8;--ink:#1c2333;--mut:#5a6477;
+:root{--navy:#0a5c36;--blue:#1c8a4e;--yel:#fff2a8;--yel2:#fffbd6;--grey:#ededed;--line:#c9ced8;--ink:#1c2333;--mut:#5a6477;
   --good:#c6efce;--goodink:#0b5a1e;--warn:#ffeb9c;--warnink:#7a5200;--bad:#ffc7ce;--badink:#9c0006;--bg:#f3f5f9;--card:#fff;
   --s1:#bdd7ee;--s2:#c6e0b4;--s3:#f8cbad;--s4:#d9c3e8;--u18:#f4b6d0;--miss:#ff7c80}
 *{box-sizing:border-box}
@@ -17,7 +17,7 @@ button{font:inherit;color:inherit}
 .hbtn.icon{font-size:20px;line-height:1;padding:6px 14px}
 .tabs{display:flex;gap:4px;overflow-x:auto;padding:0 8px;scrollbar-width:none}
 .tabs::-webkit-scrollbar{display:none}
-.tabs button{flex:none;background:transparent;border:0;color:#cfd9ec;padding:10px 12px 9px;font-size:13px;font-weight:600;letter-spacing:.02em;border-bottom:3px solid transparent;white-space:nowrap}
+.tabs button{flex:none;background:transparent;border:0;color:#d3ecdd;padding:10px 12px 9px;font-size:13px;font-weight:600;letter-spacing:.02em;border-bottom:3px solid transparent;white-space:nowrap}
 .tabs button.on{color:#fff;border-bottom-color:#ffd966}
 main{padding:12px 12px calc(28px + env(safe-area-inset-bottom));max-width:1180px;margin:0 auto}
 h1{font-size:18px;margin:2px 0 2px}
@@ -32,7 +32,7 @@ h1{font-size:18px;margin:2px 0 2px}
 input,select{font:inherit;color:inherit}
 .in{width:100%;background:var(--yel);border:1px solid #d8c75a;border-radius:8px;padding:9px 10px;min-height:42px;font-variant-numeric:tabular-nums}
 .in.num{text-align:right}
-.in:focus{outline:2px solid var(--blue);outline-offset:1px;background:#fff8c6}
+.in:focus{outline:2px solid var(--navy);outline-offset:1px;background:#fff8c6}
 .in:disabled{background:var(--grey);border-color:var(--line);color:var(--ink);opacity:1;-webkit-text-fill-color:var(--ink)}
 .pill{display:inline-block;border-radius:999px;padding:4px 12px;font-weight:700;font-size:13px;background:var(--grey)}
 .good{background:var(--good)!important;color:var(--goodink)}
@@ -40,7 +40,7 @@ input,select{font:inherit;color:inherit}
 .over,.bad{background:var(--bad)!important;color:var(--badink)}
 .gB{background:#e2f0d9!important;color:var(--goodink)}
 .note{color:var(--mut);font-size:13px;margin:6px 0 0}
-.msg{background:#eaf1fb;border:1px solid #b9cdea;border-radius:10px;padding:10px 12px;margin:0 0 12px;font-weight:600}
+.msg{background:#e9f5ee;border:1px solid #b5d9c3;border-radius:10px;padding:10px 12px;margin:0 0 12px;font-weight:600}
 .tiles{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:0 0 12px}
 @media(min-width:720px){.tiles{grid-template-columns:repeat(4,1fr)}}
 .tile{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;min-width:0}
@@ -85,7 +85,7 @@ td.hrs.r{background:var(--bad);color:var(--badink)}
 .row{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
 .btn{background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 14px;min-height:44px;font-weight:600}
 .btn.pri{background:var(--navy);border-color:var(--navy);color:#fff}
-.btn.save{background:#1f9d55;border-color:#1f9d55;color:#fff;min-width:120px;font-size:16px}
+.btn.save{background:#ffc20e;border-color:#e0a800;color:#1c2333;min-width:120px;font-size:16px}
 .btn.danger{color:var(--badink);border-color:#e3a3a9}
 .btn:active{filter:brightness(.94)}
 .x{background:transparent;border:0;color:var(--mut);font-size:18px;min-width:36px;min-height:36px}
@@ -95,7 +95,7 @@ td.hrs.r{background:var(--bad);color:var(--badink)}
 .bonus .line small{grid-column:1/-1;color:var(--mut);font-size:12.5px}
 .bonus .line.total{background:var(--navy);color:#fff;border-radius:10px;padding:12px;margin:8px 0 4px;border:0}
 .bonus .line.total b{background:#ffd966;color:#1c2333;border-radius:8px;padding:4px 12px;font-size:22px}
-.bonus .line.total small{color:#d5def0}
+.bonus .line.total small{color:#d3ecdd}
 .guide{display:grid;grid-template-columns:auto 1fr;gap:6px 10px;align-items:center}
 .guide i{font-style:normal;font-weight:700;border-radius:6px;padding:4px 10px;font-size:12.5px;border:1px solid rgba(0,0,0,.1)}
 ol.how{margin:0;padding-left:20px}ol.how li{margin:0 0 6px}
