@@ -110,6 +110,8 @@ The entry names the agent and app, explains what changed, links the branch, comm
 
 ## Log
 
+- **2026-12-09, Claude (cloud)**: bumped Hotel Desk ?v= to 20261209d so the wizard BACK fix (previous entry) reaches every open screen (it was pushed without the bump).
+
 - **2026-12-09, Claude (cloud)**: Hotel Desk New Reservation / Walk-In steps can now go back without cancelling (an employee asked). BACK button next to CONTINUE on steps 2 and 3 and next to CHECK IN NOW / BOOK RESERVATION on step 4; finished steps in the step line (1 Stay, 2 Room & Rate, 3 Guest) are links; "Back to ..." link in Actions. Everything typed is kept (readForm before ED.step changes, same as the side EDIT buttons). Files: hotel/app/app.js (wizForm), style.css (end), ui.test.mjs step "wizard: BACK button...". Nothing left. (newest first)
 
 - **2026-12-09 · Claude (cloud) · PdfStudio: 7-day free trial without an account.** "Try free for 7 days" on the PdfStudio login page and sign-in screen (web, iPhone/iPad, Android). Editing, filling, signing and saving to the device work; My files, Send for signature, invites and Scan AI ask to sign in. Days left shown in the status bar / account button and on the phone home screen, with Sign in and Create an account. After 7 days only Sign in. Device-only (localStorage + cookie `pdfstudio_trial`); details in `pdfstudio/README.md`. Tested in Chrome (PC and phone size). NOT done: PdfStudio App Store listing (privacy, age rating, content rights; review note "tap Try free for 7 days"), new iOS build picks this up by itself because the app loads the website.
