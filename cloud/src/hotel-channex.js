@@ -43,7 +43,7 @@ const occOf = (c, code) => { const m = (((c.typeInfo || {})[code] || {}).maxOcc)
 /* ---------- content sync: property, room types, rate plans (POST when new, PUT when known; the ids are kept) ---------- */
 export async function contentSync(core, c, deps) {
   const cl = deps.client, k = cxGet(core), made = { created: 0, updated: 0 }, idOf = r => (r.data && (r.data.id || (r.data.attributes && r.data.attributes.id))) || '';
-  const pa = { title: clip(c.name, 120) || 'Hotel', currency: 'USD', timezone: core.hotelTz || 'America/Chicago', country: 'US', address: clip(c.address, 120), city: clip(c.city, 60), state: clip(c.state, 30), zip_code: clip(c.zip, 15), phone: clip(c.phone, 30) };
+  const pa = { title: clip(c.name, 120) || 'Hotel', property_type: 'hotel', currency: 'USD', timezone: core.hotelTz || 'America/Chicago', country: 'US', address: clip(c.address, 120), city: clip(c.city, 60), state: clip(c.state, 30), zip_code: clip(c.zip, 15), phone: clip(c.phone, 30) };
   for (const x of Object.keys(pa)) if (!pa[x]) delete pa[x];
   if (!k.propertyId) { const r = await cl.post('/properties', { property: pa }); k.propertyId = String(idOf(r)); if (!k.propertyId) throw err(502, 'Channex did not give a property id.'); k.hash.property = sha(pa); cxPut(core, k); made.created++; }
   else if (k.hash.property !== sha(pa)) { await cl.put('/properties/' + k.propertyId, { property: pa }); k.hash.property = sha(pa); cxPut(core, k); made.updated++; }
@@ -109,7 +109,9 @@ export async function sendAri(core, c, deps, o) {
     for (const d of dates) {
       const v = dayValues(core, c, cx, type, d, hmin), old = snap.get(d) || {}, chg = {}; full[d] = v;
       for (const key of KEYS) if (key in v && (o.full || JSON.stringify(old[key]) !== JSON.stringify(v[key]))) chg[key] = v[key];
-      if ('a' in chg) aDays.push({ d, avail: chg.a }); const rest = {}; for (const key of KEYS) if (key !== 'a' && key in chg) rest[key] = chg[key]; if (Object.keys(rest).length) rDays.push({ d, ...rest });
+      // When any rate or rule of a night changed, send ALL of that night's rate and rules (Channex certification wants every restriction in the update, e.g. min_stay_arrival even when only CTA changed),
+      // which also lets neighbouring nights with the same values merge into one date_from/date_to range.
+      if ('a' in chg) aDays.push({ d, avail: chg.a }); if (KEYS.some(key => key !== 'a' && key in chg)) { const rest = {}; for (const key of KEYS) if (key !== 'a' && key in v) rest[key] = v[key]; rDays.push({ d, ...rest }); }
     }
     // restriction days with different sets of changed fields must not be merged: runsOf compares exactly the fields each day carries
     avalues.push(...availabilityValues(k.propertyId, k.map.roomTypes[type], runsOf(aDays, ['avail'])));
