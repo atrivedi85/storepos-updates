@@ -1,6 +1,6 @@
 # Store POS for iPad (`ios-storepos/`): NOT released yet
 
-A native Swift app that runs the same Store POS screens as Windows and Android (`source/app/`: `index.html` + `android-shim.js` + `web-shim.js`) full screen on an iPad (iPhone works too).
+A native Swift app that runs the same Store POS screens as Windows and Android (`source/app/`: `index.html` + `android-shim.js` + `web-shim.js`) full screen on an iPad (iPad only: on an iPhone the register is too cramped).
 Bundle id `com.storeposapp.pos` (same as the Android package), name "Store POS", iOS 16+. Built and checked by `.github/workflows/ios.yml` (iOS Simulator build on every push).
 
 - **Code:** `Sources/`. `POSViewController.swift` has the web view, the bridge, printing and files. `POSDatabase.swift` is SQLite. `WebFiles.swift` has the bundled and updated screens and online updates. Keychain helper from `../ios-shared/Keychain.swift`.
@@ -35,5 +35,5 @@ Bundle id `com.storeposapp.pos` (same as the Android package), name "Store POS",
   - AirPrint.
   - Backup and restore.
   - License key, pairing with the store PC, cloud sync.
-- App Store Connect app record and screenshots; TestFlight (add `ios-storepos` to the `testflight` matrix in ios.yml once the app record exists).
+- App Store Connect: app "Store POS - Retail Register" (id 6844867417) made, Free, US only, listing text saved; builds go to TestFlight from ios.yml. iPad screenshots come from `ios-shots.yml` (launch arguments `-posDemo YES -posScreen register|items|reports|orders` fill the first-start setup with "Demo Market", owner PIN 1234, sample items). Still to do: upload screenshots, App Privacy, age rating, submit.
 - Card terminal (Valor) is not wired on iPad.
