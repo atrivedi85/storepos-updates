@@ -35,13 +35,14 @@ const op = async (name, a) => {
   }
   throw new Error('That needs more than the screen can ask. Ask a manager.');
 };
-function toast(msg, bad) { const t = $('#toast'); t.textContent = msg; t.className = bad ? 'bad' : ''; t.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => t.style.display = 'none', bad ? 6000 : 2600); }
+function toast(msg, bad) { if (bad) uxNote('err', uxPlace(), msg); const t = $('#toast'); t.textContent = msg; t.className = bad ? 'bad' : ''; t.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => t.style.display = 'none', bad ? 6000 : 2600); }
 async function run(fn) { try { return await fn(); } catch (e) { if (e.cancelled) return; if (e.status === 401 || (e.status === 403 && /turned off/.test(e.message))) { S = null; M = null; return showLogin(e.status === 403 ? e.message : ''); } toast(e.message, true); } }
 // A box the desk must fix before going on: the screen jumps to it, marks it red with a short message under it, and puts the
 // cursor in it. The mark goes away as soon as the box is changed. Several boxes: all are marked, the screen goes to the first.
 function fixBox(list, errSel, errMsg) {
   const items = (Array.isArray(list) ? list : [list]).map(x => Array.isArray(x) ? x : [x, '']).map(([sel, msg]) => [typeof sel === 'string' ? $(sel) : sel, msg]).filter(([el]) => el);
   if (errSel) { const e = $(errSel); if (e) e.textContent = errMsg || ''; }
+  uxNote('err', uxPlace(), errMsg || (items[0] && items[0][1]) || '');
   fixBox.at = Date.now();   // keeps the "go to the error text" helper below from scrolling away again
   for (const [el, msg] of items) {
     const lab = el.closest('label'), host = lab && lab.contains(el) ? lab : el; host.classList.add('fixme'); el.classList.add('fixme');
@@ -63,7 +64,7 @@ function homeAsk(saveLabel) {
     $('#modal').insertAdjacentHTML('beforeend', `<div class="mback" id="ask"><div class="mbox sm"><div class="mtitle thin">Go to the Home screen?</div><p>Do you want to keep what you typed here?</p><div class="mfoot"><button class="btn" data-act="askNo">Stay here</button><button class="btn" data-act="homeDiscard">Discard</button>${saveLabel ? `<button class="btn blue" data-act="askYes">${esc(saveLabel)}</button>` : ''}</div></div></div>`); });
 }
 async function goHome() {
-  const toHome = () => { clearTimeout(scanState.t); $('#modal').innerHTML = ''; ED = null; FO = null; CO = null; GR = null; view.name = 'home'; view.q = ''; render(); window.scrollTo(0, 0); };
+  const toHome = () => { uxWizQuit(); clearTimeout(scanState.t); $('#modal').innerHTML = ''; ED = null; FO = null; CO = null; GR = null; view.name = 'home'; view.q = ''; render(); window.scrollTo(0, 0); };
   if (ED && ED.mode === 'edit') { try { readForm(); } catch (e) { /* not on a tab with fields */ } const o = S.res.find(x => x.id === ED.r.id), nv = v => v === undefined || v === null || v === false || v === 0 ? '' : String(v);
     const same = o && ['last', 'first', 'phone', 'email', 'addr1', 'addr2', 'country', 'city', 'state', 'zip', 'guestId', 'dob', 'vehicle', 'guarantee', 'payType', 'cardType', 'cardLast4', 'source', 'requests', 'notes', 'arrive', 'depart', 'type', 'room', 'adults', 'children', 'companyId', 'rate', 'taxExempt', 'vip', 'pets', 'guestType', 'exemptCert'].every(k => nv(ED.r[k]) === nv(o[k])); if (same) return toHome(); }   // nothing changed: no question
   if (ED) { const ans = await homeAsk(ED.mode === 'walkin' ? 'Check in and go Home' : ED.mode === 'edit' ? 'Save and go Home' : 'Book and go Home');
@@ -320,6 +321,7 @@ const usesGroups = () => !!(S && (S.groups || []).length);                      
 const usesPackages = () => !!(S && ((S.config || {}).packages || []).length);
 const NAV = [['home', 'Home'], ['tape', 'Tape Chart'], ['arrivals', 'Arrivals'], ['inhouse', 'In House'], ['departures', 'Departures'], ['groups', 'Groups'], ['companies', 'Companies'], ['hk', 'Housekeeping'], ['reports', 'Reports'], ['setup', 'Setup']];
 function render() {
+  if (S && view && view.name) uxNote('screen', view.name + (view.name === 'setup' && view.setup ? '/' + view.setup : view.name === 'reports' && view.rep ? '/' + view.rep : ''));
   if (!S || drawing) return;
   const hk = isHkRole(); if (hk && view.name !== 'wo') view.name = 'hk';
   const nav = NAV.filter(n => hk ? n[0] === 'hk' : (n[0] !== 'setup' || boss()) && (n[0] !== 'groups' || usesGroups()));
@@ -1600,7 +1602,7 @@ function licDob(v) {   // DBB: MMDDCCYY on US licenses, CCYYMMDD on Canadian one
 const setupKeys = l => l.filter(k => k !== 'packages' || usesPackages());   // Packages is hidden from the Setup home unless the hotel has one
 const SETUP_GROUPS = [['Hotel Settings', ['property', 'policies', 'types', 'rooms', 'rates', 'packages', 'rewards', 'wifi', 'import']], ['Money', ['taxes', 'codes', 'card']], ['Housekeeping', ['hks', 'schedules', 'woreasons', 'ooo']], ['People', ['users', 'backup', 'ailearn']]];
 const SETUP_ONLINE = [['Rates and availability', 'ari'], ['Channels (Expedia, Booking.com, Agoda)', 'chan'], ['Calendar links', 'feeds'], ['Booking requests', 'req'], ['Online booking page', 'web']];
-const SETUP_NAMES = { property: 'Property', policies: 'Policies', types: 'Room Types and Rates', rooms: 'Rooms', rates: 'Rates by Date', packages: 'Packages', rewards: 'Rewards', taxes: 'Taxes', codes: 'Posting Codes', card: 'Card Terminal', hks: 'Housekeepers', schedules: 'Cleaning Schedules', woreasons: 'Work Order Reasons', ooo: 'Out of Order Rooms', users: 'Logins', import: 'Import Data', backup: 'Backup and Restore', ailearn: 'AI: what staff asked and how well IDs are read', wifi: 'UniFi Wi-Fi' };
+const SETUP_NAMES = { property: 'Property', policies: 'Policies', types: 'Room Types and Rates', rooms: 'Rooms', rates: 'Rates by Date', packages: 'Packages', rewards: 'Rewards', taxes: 'Taxes', codes: 'Posting Codes', card: 'Card Terminal', hks: 'Housekeepers', schedules: 'Cleaning Schedules', woreasons: 'Work Order Reasons', ooo: 'Out of Order Rooms', users: 'Logins', import: 'Import Data', backup: 'Backup and Restore', ailearn: 'Learning Center: where staff get stuck, what guests ask, how the AI does', wifi: 'UniFi Wi-Fi' };
 const CODE_TYPES = [['ROOM', 'ROOM - room charge'], ['MISC', 'MISC - other charge'], ['CASH', 'CASH - cash payment'], ['CRED', 'CRED - card payment'], ['AREC', 'AREC - direct bill'], ['GFTCRD', 'GFTCRD - gift card'], ['ADMIN', 'ADMIN - write-off']];
 const t12 = t => { const m = /^(\d{1,2}):(\d{2})$/.exec(String(t || '')); if (!m) return String(t || ''); const h = +m[1]; return ((h % 12) || 12) + ':' + m[2] + ' ' + (h < 12 ? 'AM' : 'PM'); };
 const timeOpts = cur => { const l = []; for (let i = 0; i < 48; i++) l.push(String(Math.floor(i / 2)).padStart(2, '0') + ':' + (i % 2 ? '30' : '00')); if (cur && !l.includes(cur)) l.unshift(cur); return l.map(v => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(t12(v))}</option>`).join(''); };
@@ -2174,7 +2176,7 @@ document.addEventListener('click', async e => {
   if (a === 'newRes') return openNew('new', el.dataset.room, el.dataset.date);
   if (a === 'walkIn') return openNew('walkin');
   if (a === 'openRes') return run(() => openRes(el.dataset.id));
-  if (a === 'closeModal') { clearTimeout(scanState.t); $('#modal').innerHTML = ''; ED = null; FO = null; CO = null; GR = null; return; }
+  if (a === 'closeModal') { uxWizQuit(); clearTimeout(scanState.t); $('#modal').innerHTML = ''; ED = null; FO = null; CO = null; GR = null; return; }
   if (a === 'closeHist') { $('#hist').remove(); return; }
   if (a === 'saveRes') return saveRes();
   if (['checkIn', 'checkOut', 'undoCheckIn', 'undoCheckOut', 'cancelRes', 'noShow', 'reinstate', 'folio', 'postPay', 'viewChanges', 'printReg', 'printConf'].includes(a)) return resAction(a);
@@ -2201,7 +2203,7 @@ document.addEventListener('click', async e => {
   if (a === 'scanType') { scanState.manual = true; clearTimeout(scanState.t); $('#scanTxt').classList.remove('scancap'); $('#scanManual').hidden = false; el.hidden = true; $('#scanTxt').focus(); return; }
   if (a === 'scanUse') { const g = parseLicense($('#scanTxt').value); if (!g.last) { $('#scanErr').textContent = 'That did not read as an ID barcode. Scan the large barcode on the back of the card.'; return; } return scanFill(g); }
   if (a === 'wizNext') return wizNext();
-  if (a === 'wizGo') { readForm(); ED.step = +el.dataset.step; return drawRes(); }
+  if (a === 'wizGo') { readForm(); if (+el.dataset.step < ED.step) uxNote('back', uxWiz() + ' step ' + ED.step + ' to ' + el.dataset.step); ED.step = +el.dataset.step; return drawRes(); }
   if (a === 'wizHi') { readForm(); ED.hi = el.dataset.type; const rm = ED.r.room && S.config.rooms.find(x => x.no === ED.r.room); if (rm && rm.type !== ED.hi) ED.r.room = ''; return drawRes(); }
   if (a === 'wizType') { readForm(); ED.hi = el.dataset.type; return wizNext(); }
   if (a === 'guestFind') return run(guestFind);
@@ -2375,7 +2377,7 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Enter' && /^gs_(first|last|phone|email)$/.test(e.target.id)) return run(guestFind);
   if (e.key === 'Enter' && e.target.id === 'listDate' && e.target.value) { view.listDate = e.target.value; return render(); }
   if (e.key === 'Enter' && e.target.id === 'roomJump') { const no = e.target.value.trim(); if (!no) return; const g = S.res.find(r => r.status === 'inhouse' && String(r.room).toLowerCase() === no.toLowerCase()); if (!g) return toast('Nobody is checked in to room ' + no, true); e.target.value = ''; return run(() => openRes(g.id)); }
-  if (e.key === 'Escape' && $('#modal').innerHTML && !$('#linkTxt')) { if ($('#ask')) askDone(false); else if ($('#kcm')) kEsc(); else if ($('#memwin')) $('#memwin').remove(); else if ($('#rwwin')) $('#rwwin').remove(); else if ($('#scan')) scanClose(); else if ($('#rcwin')) $('#rcwin').remove(); else if ($('#hist')) $('#hist').remove(); else if ($('#imp')) $('#imp').remove(); else { $('#modal').innerHTML = ''; ED = null; FO = null; } }
+  if (e.key === 'Escape' && $('#modal').innerHTML && !$('#linkTxt')) { if ($('#ask')) askDone(false); else if ($('#kcm')) kEsc(); else if ($('#memwin')) $('#memwin').remove(); else if ($('#rwwin')) $('#rwwin').remove(); else if ($('#scan')) scanClose(); else if ($('#rcwin')) $('#rcwin').remove(); else if ($('#hist')) $('#hist').remove(); else if ($('#imp')) $('#imp').remove(); else { uxWizQuit(); $('#modal').innerHTML = ''; ED = null; FO = null; } }
 });
 // Keep every front-desk screen current: other computers' changes show up within 20 seconds.
 // The check fetches the state and redraws ONLY when something really changed on the server (another computer, the night audit, a booking
@@ -2469,7 +2471,7 @@ window.addEventListener('popstate', e => {
   if (st.e !== HB.e) return hbBackNow();                                             // an entry of an earlier sign-in or hotel: keep going back
   if (hbOpen()) {
     if (!hbClose()) return hbSync();                                                 // the window said no (payment being typed): the entry is put back
-    if (hbOpen() && st.k !== hbKey()) { $('#modal').innerHTML = ''; ED = null; FO = null; CO = null; GR = null; }
+    if (hbOpen() && st.k !== hbKey()) { uxWizQuit(); $('#modal').innerHTML = ''; ED = null; FO = null; CO = null; GR = null; }
   } else if (st.m) return hbBackNow();                                               // Forward onto a window that is closed now: not reopened, step back again
   if (!st.m && st.k !== hbKey()) hbRestore(st.v || { name: 'home' });
   hbSync();
@@ -2511,3 +2513,30 @@ function dnrAlert(msg) {
     setTimeout(() => { const b = $('#dnrNo'); if (b) b.focus(); }, 30);
   });
 }
+
+/* ---------- Where people get stuck (owner, Dec 9): small counts for the owner's "Learning" screen (cloud/src/hotel-learn.js, recordUx) ----------
+   Only: the screen name, a red message or error the screen showed (the server masks numbers, e-mails and guest names before keeping it),
+   a New Reservation / Walk-In closed half way (which step), BACK used, screens opened. Never what was typed in a box, never who. Sent once a minute. */
+const UXQ = new Map(); let uxLastScreen = '';
+function uxWiz() { return ED && ED.mode === 'walkin' ? 'Walk-In' : 'New Reservation'; }
+function uxPlace() {
+  if (ED) return ED.mode === 'edit' ? 'Reservation window' : uxWiz() + ' step ' + ED.step;
+  if (typeof FO !== 'undefined' && FO) return 'Guest Folio';
+  return (view && view.name) || 'sign-in';
+}
+function uxNote(kind, place, msg) {
+  try {
+    if (kind === 'screen') { if (place === uxLastScreen) return; uxLastScreen = place; }
+    if (kind === 'err' && !String(msg || '').trim()) return;
+    const k = JSON.stringify([kind, String(place || '').slice(0, 40), kind === 'err' ? String(msg).slice(0, 160) : '']); UXQ.set(k, (UXQ.get(k) || 0) + 1);
+    if (UXQ.size > 120) uxSend();
+  } catch (e) { /* counting never bothers the desk */ }
+}
+// The window is closed before the reservation is booked: count it with the step it was on.
+function uxWizQuit() { if (ED && ED.mode !== 'edit' && !ED.saved) uxNote('cancel', uxWiz() + ' step ' + ED.step); }
+function uxSend(leaving) {
+  if (!S || !UXQ.size) return; const ev = [...UXQ.entries()].slice(0, 60).map(([k, n]) => [...JSON.parse(k), n]); for (const [k] of [...UXQ.entries()].slice(0, 60)) UXQ.delete(k);
+  try { fetch('/hotel/api/ux', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ev }), keepalive: !!leaving }).catch(() => {}); } catch (e) { /* offline */ }
+}
+setInterval(uxSend, 60e3);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') uxSend(true); });

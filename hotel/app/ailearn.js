@@ -1,4 +1,4 @@
-// Hotel Desk: Setup > "AI: what staff asked and how well IDs are read" (owner and managers only). Loaded after assistant.js.
+// Hotel Desk: Setup > "Learning Center" (was "AI: what staff asked and how well IDs are read") (owner and managers only). Loaded after assistant.js.
 // Shows ONLY counts and masked question text kept by cloud/src/hotel-learn.js: never an answer, an ID picture, or what was on an ID.
 // Every button uses data-al="..." (not data-act). Uses S, api, run, esc, dshort from app.js.
 'use strict';
@@ -8,7 +8,7 @@ const alTool = { find_stays: 'Find stays', find_guests: 'Find guests', day_list:
 const alOut = { none: 'no lookup matched', empty: 'nothing found', problem: 'could not run', error: 'error', answered: 'answered' };
 function alSetup() {
   setTimeout(alLoad, 0);
-  return '<p class="backl"><a href="#" data-act="setupHome">‹ Setup</a></p><h1>AI: what staff asked and how well IDs are read</h1><div id="alBox"><div class="hint">Loading…</div></div>';
+  return '<p class="backl"><a href="#" data-act="setupHome">‹ Setup</a></p><h1>Learning Center</h1><p class="hint">What to improve next: where staff get stuck, what guests and staff write about, and how well the AI does. Names, numbers and e-mails are removed; nothing here says who did what.</p><div id="alBox"><div class="hint">Loading…</div></div>';
 }
 async function alLoad() { await run(async () => { AL.d = await api('/ailearn'); alDraw(); }); }
 function alDraw() {
@@ -28,7 +28,17 @@ function alDraw() {
     ${d.weak.length ? `<ul>${d.weak.map(x => `<li><b>${esc(x.state)}</b>: ${x.fields.map(f => esc(fn[f])).join(', ')}</li>`).join('')}</ul>` : '<p class="hint">None. A box turns yellow when it was changed in ' + d.rule.pct + '% or more of the last ' + d.rule.last + ' reads for a state (with at least ' + d.rule.minFilled + ' reads and ' + d.rule.minWrong + ' changes).</p>'}
     <h3>Hints sent to the AI with each picture</h3><p class="hint">Short sentences about where things are printed on a card. They are kept in the program (cloud/src/hotel-ai-hints.js) and can only be changed by whoever looks after the website, not by guest data.</p>
     <ul>${d.hints.general.map(x => `<li>${esc(x)}</li>`).join('')}${Object.entries(d.hints.states).map(([st, o]) => Object.values(o).map(x => `<li><b>${esc(st)}</b>: ${esc(x)}</li>`).join('')).join('')}</ul></div>`;
-  b.innerHTML = tabs + asks + ids + `<p class="hint">Kept for ${d.keepDays} days, then deleted. Not included in the downloadable backup.</p>`;
+  const U = (d.ux || {})[w] || { errors: [], cancels: [], backs: [], screens: [] }, T = (d.talk || {})[w] || { guests: [], staff: [], guestMsgs: 0, staffMsgs: 0 };
+  const tbl = (rows, head, cell) => rows.length ? `<div class="wrap"><table class="alux"><tr>${head}</tr>${rows.map(cell).join('')}</table></div>` : '<p class="hint">Nothing yet. This fills in as the desk works.</p>';
+  const stuck = `<div class="card" id="alStuck"><h2>Where staff get stuck</h2><p class="hint">Red messages and errors the screens showed, New Reservation / Walk-In windows closed before booking, and BACK used in those steps. A message shown many times usually means a screen is confusing.</p>
+    <h3>Messages shown most</h3>${tbl(U.errors, '<th>Where</th><th>Message</th><th class="n">Times</th><th>Last</th>', x => `<tr><td>${esc(x.place)}</td><td>${esc(x.msg)}</td><td class="n">${x.n}</td><td>${esc(dshort(x.last))}</td></tr>`)}
+    <h3>Reservations started but not finished</h3>${tbl(U.cancels, '<th>Closed on</th><th class="n">Times</th><th>Last</th>', x => `<tr><td>${esc(x.place)}</td><td class="n">${x.n}</td><td>${esc(dshort(x.last))}</td></tr>`)}
+    <h3>Went back a step</h3>${tbl(U.backs, '<th>From / to</th><th class="n">Times</th><th>Last</th>', x => `<tr><td>${esc(x.place)}</td><td class="n">${x.n}</td><td>${esc(dshort(x.last))}</td></tr>`)}
+    <h3>Screens used most</h3>${tbl(U.screens.slice(0, 20), '<th>Screen</th><th class="n">Opened</th><th>Last</th>', x => `<tr><td>${esc(x.place)}</td><td class="n">${x.n}</td><td>${esc(dshort(x.last))}</td></tr>`)}</div>`;
+  const talkT = (rows, n, what) => `<p><b>${n}</b> ${what} in this time.</p>` + tbl(rows, '<th>Message (similar ones grouped)</th><th class="n">Times</th><th>Last</th>', x => `<tr><td>${esc(x.text)}</td><td class="n">${x.count}</td><td>${esc(dshort(x.last))}</td></tr>`);
+  const talk = `<div class="card" id="alTalk"><h2>What guests ask</h2><p class="hint">Messages guests sent (booking sites and texts), grouped when they say the same thing. Good for the booking page, the pre-check-in e-mail and the AI's answers.</p>${talkT(T.guests, T.guestMsgs, 'guest messages')}</div>
+    <div class="card"><h2>What staff talk about</h2><p class="hint">Staff Chat messages grouped the same way: things that keep coming up may need a button or a rule.</p>${talkT(T.staff, T.staffMsgs, 'Staff Chat messages')}</div>`;
+  b.innerHTML = tabs + stuck + talk + asks + ids + `<p class="hint">Kept for ${d.keepDays} days, then deleted. Not included in the downloadable backup.</p>`;
 }
 document.addEventListener('click', e => {
   const el = e.target.closest && e.target.closest('[data-al]'); if (!el) return; e.preventDefault();

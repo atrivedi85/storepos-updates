@@ -218,11 +218,32 @@ await t('"How well the AI reads IDs": % per box and per state for 30 and 90 days
   core().sql.exec("UPDATE aireads SET wrong='zip' WHERE state='KY' AND id IN (SELECT id FROM aireads WHERE state='KY' ORDER BY id DESC LIMIT 4)"); assert.deepEqual((await learn({ cookie: owner })).json.weak, [{ state: 'KY', fields: ['zip'] }]);
   assert.ok(d.hints.states.KY && d.hints.general.length >= 3 && d.fieldNames.zip); assert.ok(!JSON.stringify(d).match(/Samplefield|T123/));
 });
+await t('where staff get stuck: counts per day, masked messages, never who; guest messages and Staff Chat grouped by topic, masked (Learning Center)', async () => {
+  const ux = (ev, c) => call('POST', '/ux', { ev }, { cookie: c });
+  // a guest who only messaged (never stayed) is masked too, by the name on the message thread
+  core().sql.exec("INSERT INTO gthreads(cx, provider, guest, last_at, last_text, unread) VALUES('t-zq', 'test', 'Zelda Quokka', ?, '', 0)", Date.now());
+  const th = core().one("SELECT id FROM gthreads WHERE cx='t-zq'").id;
+  for (const txt of ['Hi this is Zelda, can I get a late checkout? 502-555-0199', 'Can I get a late checkout?', 'can i get late checkout please', 'Is there parking for a truck?']) core().sql.exec("INSERT INTO gmsgs(thread, cx, dir, text, sender, at, state, err, att) VALUES(?, '', 'in', ?, 'guest', ?, 'ok', '', '')", th, txt, Date.now());
+  core().sql.exec("INSERT INTO chat(at, upd, user, name, role, text, pic, pw, ph, reply, todo, done_at, done_by, del, react) VALUES(?, ?, 'desk@birch.example', 'Dot Desk', 'desk', 'room 112 toilet is leaking again', 0, 0, 0, 0, 0, 0, '', 0, '')", Date.now(), Date.now());
+  core()._nameSet = null;   // the list of names is kept for a minute; this test added a guest just now
+  let r = await ux([['err', 'Walk-In step 2', 'Pick the room to assign.'], ['err', 'Walk-In step 2', 'Pick the room to assign.', 3], ['cancel', 'Walk-In step 3'], ['back', 'Walk-In step 3 to 2'], ['screen', 'arrivals'], ['err', 'Guest Folio', 'Zelda Quokka owes 4111111111111111 call 502-555-0199 zq@mail.example'], ['nope', 'x'], 'junk'], desk);
+  assert.equal(r.status, 200); assert.equal(r.json.n, 6);
+  assert.equal((await ux([['screen', 'housekeeping']], hk)).status, 200, 'housekeeping logins are counted too');
+  const rows = core().rows('SELECT * FROM uxlog'); assert.ok(rows.every(x => !/desk@|Dot/.test(JSON.stringify(x))), 'never who');
+  assert.equal(rows.find(x => x.msg === 'Pick the room to assign.').n, 4, 'the same message on the same day is one row with a count');
+  const fol = rows.find(x => x.place === 'Guest Folio').msg; assert.ok(!/Zelda|Quokka|4111|0199|@/.test(fol), 'masked: ' + fol); assert.match(fol, /\[name\]/);
+  assert.equal((await learn({ cookie: desk })).status, 403);
+  const d = (await learn({ cookie: owner })).json, U = d.ux.d30, T = d.talk.d30;
+  assert.equal(U.errors[0].n, 4); assert.equal(U.cancels[0].place, 'Walk-In step 3'); assert.equal(U.backs[0].place, 'Walk-In step 3 to 2'); assert.ok(U.screens.some(x => x.place === 'arrivals'));
+  assert.equal(T.guestMsgs, 4); assert.equal(T.guests[0].count, 2, 'the two late checkout questions are grouped'); assert.ok(T.staff.some(x => /toilet is leaking/.test(x.text)));
+  assert.ok(!/Zelda|Quokka|0199|Dot Desk/.test(JSON.stringify(d.talk)), 'no guest or staff names, no phone numbers');
+  assert.ok(!BK.TABLES.includes('uxlog'), 'not in the backup');
+});
 await t('the backup does not hold the counts; the restore leaves them alone (they are counts, not hotel records)', async () => {
   assert.ok(!BK.TABLES.includes('asklog') && !BK.TABLES.includes('aireads'));
 });
 await t('privacy page: says only counts are kept, never the picture or guest details, and that no AI model is trained on guest data', async () => {
-  const h = fs.readFileSync(path.join(repo, 'cloud/site/hotel-privacy.html'), 'utf8'); assert.match(h, /<h3>Improving the AI features<\/h3>/); assert.match(h, /No AI model is trained on guest data/); assert.match(h, /never keeps the ID picture/);
+  const h = fs.readFileSync(path.join(repo, 'cloud/site/hotel-privacy.html'), 'utf8'); assert.match(h, /<h3>Improving the AI features<\/h3>/); assert.match(h, /No AI model is trained on guest data/); assert.match(h, /never keeps the ID picture/); assert.match(h, /never records who did it or what was typed into a box/);
 });
 
 export const count = n; console.log('\nailearn: ' + n + ' passed');

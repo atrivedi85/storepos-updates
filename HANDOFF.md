@@ -110,6 +110,8 @@ The entry names the agent and app, explains what changed, links the branch, comm
 
 ## Log
 
+- **2026-12-09, Claude (cloud)**: Hotel Desk Learning Center (owner asked to collect data to improve the software and the AI). Setup > Learning Center now shows where staff get stuck (red messages, reservations closed half way, BACK used, screens used: new `uxlog` counts, masked, no user) and what guests / staff write about (gmsgs + chat grouped, masked, read only). Privacy page updated. Files: cloud/src/hotel-learn.js (recordUx, uxReport, talkReport), hotel-core.js (table, /ux), hotel/app/app.js (end block "Where people get stuck"), ailearn.js, hotel-privacy.html (site + public), tests. ?v=20261209e. NOT done: Store POS daily summary (POS data is sealed; needs a POS release), guest messages into ai-train, Claude chats.
+
 - **2026-12-09, Claude (cloud)**: bumped Hotel Desk ?v= to 20261209d so the wizard BACK fix (previous entry) reaches every open screen (it was pushed without the bump).
 
 - **2026-12-09, Claude (cloud)**: Hotel Desk New Reservation / Walk-In steps can now go back without cancelling (an employee asked). BACK button next to CONTINUE on steps 2 and 3 and next to CHECK IN NOW / BOOK RESERVATION on step 4; finished steps in the step line (1 Stay, 2 Room & Rate, 3 Guest) are links; "Back to ..." link in Actions. Everything typed is kept (readForm before ED.step changes, same as the side EDIT buttons). Files: hotel/app/app.js (wizForm), style.css (end), ui.test.mjs step "wizard: BACK button...". Nothing left. (newest first)

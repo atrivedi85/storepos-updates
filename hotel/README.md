@@ -711,6 +711,13 @@ No model is trained on anything. Two loops keep only **counts and masked words**
 - Tests: `hotel/test/ailearn.test.mjs` (20 checks, also run by api.test.mjs); UI steps in `ui.test.mjs` (thumbs, the owner screen, the yellow box after three corrections).
 - **Not done / uncertain**: the real AI PC was not available (the stand-in returns made-up answers), so whether the extra `hint` improves real reads is unproven. Rates for rating an old answer and the 180-day clean-up are plain numbers in `hotel-learn.js`. The counts are not in the backup and are not shared between a hotel owner's hotels.
 
+## Learning Center: where staff get stuck, what guests ask (added Dec 9, 2026)
+
+Setup > "Learning Center" (was "AI: what staff asked and how well IDs are read"; same page `ailearn`, owner and managers) now starts with two more cards, then the two AI cards as before.
+- **Where staff get stuck**: the screens send `POST /ux {ev: [[kind, place, msg, n]]}` once a minute (and when the tab is hidden): `err` = a red message (`fixBox`) or a red toast, with the place (`uxPlace()`: "Walk-In step 2", "Guest Folio", the screen name); `cancel` = a New Reservation / Walk-In closed before booking (Cancel, Escape, HOME, browser Back: `uxWizQuit()`); `back` = BACK in the wizard; `screen` = a screen opened (`render()`). Server: `recordUx` in `cloud/src/hotel-learn.js`, table `uxlog` (one row per business day + kind + place + message, with a count; no user, no `at`), messages masked with `maskText`, any login, 20 posts a minute, deleted after 180 days, not in the backup.
+- **What guests ask / What staff talk about**: read at report time from `gmsgs` (dir `in`) and `chat` (not deleted), masked with `maskText` and grouped with `normText`, top 25. Nothing is copied. `nameWords()` now also masks Staff Chat sender names and the guest names on message threads (`gthreads.guest`).
+- Not done: Store POS data (sealed end to end on the registers, the server cannot read it; needs a Store POS update that sends a daily summary), feeding guest messages into the AI PC training (`ai-train`), and our Claude chats (no connection; HANDOFF.md is the record). Tests: one step in `ailearn.test.mjs`, the Learning Center check in `ui.test.mjs`.
+
 ## Android app and the Phone screens (added Dec 2, 2026; branch `hotel-android`, NOT released)
 
 - **The app**: `android-hotel/` (plain Java WebView, package `com.trivedipos.hoteldesk`). Staff download it at `trivedipos.com/hotel/app` (the website streams `HotelDesk.apk` from the GitHub release

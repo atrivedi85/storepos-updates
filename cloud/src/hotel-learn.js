@@ -24,6 +24,7 @@ function nameWords(core) {
   const set = new Set(), add = s => { for (const w of String(s || '').toLowerCase().split(/[^a-z]+/)) if (w.length >= 2 && !KEEP_WORDS.has(w) && !STOP.has(w) && !(w.length === 2 && SHORT.has(w))) set.add(w); };
   try {
     for (const x of core.rows('SELECT DISTINCT name FROM res LIMIT 20000')) add(x.name);
+    try { for (const x of core.rows('SELECT DISTINCT name FROM chat LIMIT 2000')) add(x.name); for (const x of core.rows('SELECT DISTINCT guest FROM gthreads LIMIT 20000')) add(x.guest); } catch (e) { /* chat tables not made yet */ }   // staff names (Staff Chat) and guests who only messaged
     for (const t2 of ['profiles', 'members']) for (const x of core.rows('SELECT data FROM ' + t2 + ' LIMIT 20000')) { try { const d = JSON.parse(x.data); add(d.last); add(d.first); } catch (e) { /* skip */ } }
   } catch (e) { /* the tables are always there; be safe anyway */ }
   core._nameSet = { at: t, set }; return set;
@@ -122,11 +123,48 @@ function readsReport(core, days) {
   return { days, reads: rows.length, fields, states: [...by.values()].sort((a, b) => b.reads - a.reads).slice(0, 60) };
 }
 
+/* ---------- loop 3: where people get stuck (owner, Dec 9) ---------- */
+// The screens send small counts: a red message or error that was shown ("err", the screen and the masked message), a window closed half way
+// ("cancel", e.g. "Walk-In step 3"), BACK used in a wizard ("back"), and which screens are opened ("screen", no message). Kept as one row per
+// business day + kind + place + message with a count, so it stays small. Never who did it, never a guest, never what was typed in a box.
+export const UX_KINDS = ['err', 'cancel', 'back', 'screen'];
+const isoDay = t => new Date(t).toISOString().slice(0, 10), uxCut = days => isoDay(now() - days * DAY);
+export function recordUx(core, c, me, b, limited) {
+  if (limited(core, 'ux:' + (me && me.username), 20, 60e3)) return { status: 200, json: { ok: true, skipped: true } };
+  try {
+    const t = now(); if (!core._uxPurged || core._uxPurged < t - 6 * 3600e3) { core._uxPurged = t; core.sql.exec('DELETE FROM uxlog WHERE day<?', uxCut(KEEP_DAYS)); }
+    const day = isDate(c.bdate) ? c.bdate : isoDay(t); let n = 0;
+    for (const e of (Array.isArray(b && b.ev) ? b.ev : []).slice(0, 60)) {
+      if (!Array.isArray(e) || !UX_KINDS.includes(e[0])) continue;
+      const place = String(e[1] || '').replace(/[^A-Za-z0-9 &/.:()-]/g, '').trim().slice(0, 40); if (!place) continue;
+      const msg = e[0] === 'err' ? maskText(core, clip(String(e[2] || ''), 160), 160).replace(/\s+/g, ' ').trim() : '';
+      core.sql.exec('INSERT INTO uxlog(day,kind,place,msg,n) VALUES(?,?,?,?,?) ON CONFLICT(day,kind,place,msg) DO UPDATE SET n=n+excluded.n', day, e[0], place, msg, Math.max(1, Math.min(50, Math.round(Number(e[3]) || 1)))); n++;
+    }
+    return { status: 200, json: { ok: true, n } };
+  } catch (e) { return { status: 200, json: { ok: false } }; }   // counting must never bother the desk
+}
+function uxReport(core, days) {
+  const cut = uxCut(days), top = (kind, lim) => core.rows('SELECT place, msg, SUM(n) n, MAX(day) last FROM uxlog WHERE kind=? AND day>=? GROUP BY place, msg ORDER BY n DESC LIMIT ' + lim, kind, cut);
+  return { days, errors: top('err', 30), cancels: top('cancel', 20), backs: top('back', 20), screens: top('screen', 40) };
+}
+// What guests and staff write about: messages masked the same way, grouped by the "same question" key. Read from the tables Hotel Desk already has; nothing is copied.
+function talkReport(core, days) {
+  const from = now() - days * DAY, group = rows => {
+    const m = new Map(); for (const r of rows) { const t = maskText(core, r.text, 200).replace(/\s+/g, ' ').trim(), k = normText(t); if (!k || k.split(' ').length < 2) continue; const g = m.get(k) || { text: t, count: 0, lastAt: 0 }; g.count++; if (r.at > g.lastAt) { g.lastAt = r.at; g.text = t; } m.set(k, g); }
+    return [...m.values()].sort((a, b) => b.count - a.count || b.lastAt - a.lastAt).slice(0, 25).map(g => ({ text: g.text, count: g.count, last: isoDay(g.lastAt) }));
+  };
+  let guests = [], staff = [], gN = 0, sN = 0;
+  try { const r = core.rows("SELECT text, at FROM gmsgs WHERE dir='in' AND at>=? AND text<>'' ORDER BY id DESC LIMIT 4000", from); gN = r.length; guests = group(r); } catch (e) { /* no guest messages yet */ }
+  try { const r = core.rows("SELECT text, at FROM chat WHERE at>=? AND del=0 AND text<>'' ORDER BY id DESC LIMIT 4000", from); sN = r.length; staff = group(r); } catch (e) { /* no staff chat yet */ }
+  return { days, guestMsgs: gN, guests, staffMsgs: sN, staff };
+}
+
 // GET /ailearn (owner and managers only; the caller checks)
 export function report(core, c) {
   const states = [...new Set(core.rows('SELECT DISTINCT state FROM aireads').map(x => x.state))].filter(x => STATE_RE.test(x));
   return {
     asks: { d30: asksReport(core, 30), d90: asksReport(core, 90) }, ids: { d30: readsReport(core, 30), d90: readsReport(core, 90) },
+    ux: { d30: uxReport(core, 30), d90: uxReport(core, 90) }, talk: { d30: talkReport(core, 30), d90: talkReport(core, 90) },
     weak: states.map(s => ({ state: s, fields: weakFields(core, s) })).filter(x => x.fields.length),
     hints: { general: GENERAL, states: STATES }, fieldNames: FIELD_NAMES, rule: { pct: FLAG_PCT, last: FLAG_LAST, minFilled: FLAG_MIN_FILLED, minWrong: FLAG_MIN_WRONG }, keepDays: KEEP_DAYS,
   };
