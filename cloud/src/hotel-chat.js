@@ -4,10 +4,12 @@
 //     The chat tables are not part of the backups (hotel-backup.js lists its tables), so nothing lives on after the 60 days.
 //   - A message can be a "to do": it stays pinned at the top of the chat until somebody taps Done.
 //   - Who has read up to where is kept per login (chatread), so the same person sees the same unread count on every device.
+//   - A photo can be attached to a guest's stay (hotel-gphoto.js): that makes a COPY, so it stays after the 60 days. The photo then shows "Attached to 104 · Smith".
 //   - A deleted message leaves "This message was deleted" (its words and its photo are removed at once).
 // Never put card numbers or ID pictures in the chat; the screen says so. Nothing here is sent anywhere outside the hotel's own storage.
 import * as PU from './hotel-push.js';
 import * as CALL from './hotel-call.js';
+import * as GP from './hotel-gphoto.js';
 const clip = (s, n) => String(s == null ? '' : s).trim().slice(0, n);
 function err(code, msg) { const e = new Error(msg); e.code = code; return e; }
 
@@ -91,6 +93,13 @@ function hintCtx(core, me) {
       codeFor: { smoke: pick(/smok/i) || pick(/damage/i) || pick(/misc/i) || '', pet: pick(/pet/i) || pick(/misc/i) || '' } };
   } catch (e) { return null; }
 }
+// The photo that goes with a suggestion: on the same message, or the same person's photo within 5 minutes of it (before or after).
+const hintPic = (core, x, room, ctx) => {
+  if (x.pic) return x.id; const n = core.one('SELECT id, at, user FROM chat WHERE user=? AND del=0 AND pic>0 AND at BETWEEN ? AND ? ORDER BY ABS(at-?) LIMIT 1', x.user, x.at - 5 * 60000, x.at + 5 * 60000, x.at); if (!n) return 0;
+  // a photo that came with words about ANOTHER room ("104 is smoking" + photo, then "103 has a dog") is not this room's photo
+  const rooms = core.rows('SELECT text FROM chat WHERE user=? AND del=0 AND id<>? AND at BETWEEN ? AND ?', n.user, x.id, n.at - 5 * 60000, n.at + 5 * 60000).flatMap(r => (String(r.text || '').match(/\b\d{2,4}[a-z]?\b/gi) || []).map(w => ctx.rooms.get(w.toLowerCase())).filter(Boolean));
+  return rooms.length && !rooms.includes(room) ? 0 : n.id;
+};
 const prevTexts = (core, x) => core.rows('SELECT text FROM chat WHERE id < ? AND del = 0 AND at > ? ORDER BY id DESC LIMIT 3', x.id, x.at - 20 * 60000).map(r => r.text || '');
 // A suggestion that was acted on (the charge was posted from it, or someone tapped "No") is marked here, for every screen; gone with the 60 days.
 const hintDone = (core, id) => { try { return core.one('SELECT by, at, what FROM chathint WHERE id=?', id); } catch (e) { return null; } };
@@ -100,7 +109,7 @@ function shape(core, x, me, thumbs) {
   const u = who(me), del = !!x.del, o = { id: x.id, at: x.at, upd: x.upd, mine: x.user === u, name: x.name, role: x.role, del };
   if (del) return o;
   o.text = x.text || ''; o.todo = !!x.todo; if (!x.done_at && x.user !== 'system') { if (core._chatHintFor !== me) { core._chatHintFor = me; core._chatHint = hintCtx(core, me); } const h = core._chatHint && hintFor(o.text, core._chatHint, prevTexts(core, x)); if (h) { const d = hintDone(core, x.id); if (d) h.done = { by: d.by, at: d.at, what: d.what }; o.hint = h; } } if (x.done_at) o.done = { at: x.done_at, by: x.done_by };
-  if (x.pic) { o.pic = { id: x.pic, w: x.pw, h: x.ph }; if (thumbs !== false) { const f = core.one('SELECT thumb, mime FROM chatfile WHERE id=?', x.pic); if (f) o.pic.thumb = 'data:image/jpeg;base64,' + f.thumb; else delete o.pic; } }
+  if (x.pic) { o.pic = { id: x.pic, w: x.pw, h: x.ph }; if (thumbs !== false) { const f = core.one('SELECT thumb, mime FROM chatfile WHERE id=?', x.pic); if (f) { o.pic.thumb = 'data:image/jpeg;base64,' + f.thumb; const at = GP.attachedTags(core, x.id, me); if (at) o.pic.att = at; } else delete o.pic; } }
   if (x.reply) { const r = core.one('SELECT id, name, text, pic, del FROM chat WHERE id=?', x.reply); o.reply = r && !r.del ? { id: r.id, name: r.name, text: short(r.text, 120), pic: !!r.pic } : { id: x.reply, gone: true }; }
   if (x.react) { try { const R = JSON.parse(x.react), out = {}; for (const k of Object.keys(R)) if (R[k].length) out[k] = R[k].map(p => ({ name: p.n, mine: p.u === u })); if (Object.keys(out).length) o.react = out; } catch (e) { /* no reactions */ } }
   return o;
@@ -126,7 +135,18 @@ export function op(core, name, a, me) {
       for (const y of core.rows('SELECT id, at, text FROM chat WHERE id < ? AND del = 0 AND at > ? ORDER BY id DESC LIMIT 3', x.id, x.at - 20 * 60000)) { const g = hintFor(y.text, ctx, prevTexts(core, y)); if (g && g.room === h.room && !!g.wo === !!h.wo) all.add(y.id); }
     }
     for (const id of all) { const x = core.one('SELECT id FROM chat WHERE id=?', id); if (x) { core.sql.exec('INSERT OR REPLACE INTO chathint(id,by,at,what) VALUES(?,?,?,?)', id, nameOf(me), now, what); touch(core, id); } }
-    return ok({ counts: counts(core, me) });
+    // YES on the charge: the picture sent with "104 is smoking" goes onto that guest's stay (only now, never before the desk said yes)
+    let attached = 0;
+    if (a.attach && what === 'done' && ctx && !['hk', 'hks'].includes(me.role)) {
+      const done = new Set();
+      for (const id of all) {
+        const x = core.one('SELECT * FROM chat WHERE id=?', id), h = x && hintFor(x.text, ctx, prevTexts(core, x)); if (!h || h.wo || !h.res) continue;
+        const pm = hintPic(core, x, h.room, ctx); if (!pm || done.has(pm + ':' + h.res)) continue; done.add(pm + ':' + h.res);
+        if (core.one('SELECT 1 x FROM guestfiles WHERE msg=? AND res=?', pm, h.res)) continue;
+        try { GP.attachFromChat(core, me, h.res, pm, h.kind === 'pet' ? 'Pet' : 'Smoking', x.text, 'with the charge'); touch(core, pm); attached++; } catch (e) { /* the charge is posted either way */ }
+      }
+    }
+    return ok({ counts: counts(core, me), attached });
   }
   if (name === 'chatCount') return ok({ counts: counts(core, me) });   // the closed chat asks this every few seconds: two numbers and the newest unread line
   if (name === 'chatList') {

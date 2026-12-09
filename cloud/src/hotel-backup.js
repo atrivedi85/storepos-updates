@@ -12,8 +12,9 @@ const money = c => c == null || c === '' ? '' : (Number(c) / 100).toFixed(2);
 export const SECRET_KV = ['cardsecrets', 'chsecrets', 'mail', 'pins', 'pinfail', 'icalTokens'];
 const SKIP_KV = ['backupDays', 'lastNightly'];   // about the nightly copies themselves, which are not part of a backup
 // every table that holds the hotel's own records, in the order they are put back
+export const GF_BACKUP_MAX = 25e6;   // characters of guest photos (Staff Chat / folio pictures) in one download; past that the small preview stays and the full picture is left out
 export const ID_BACKUP_MAX = 30e6;   // characters of ID photos (AI Check-in) in one backup file; the restore accepts files up to 40 MB
-export const TABLES = ['kv', 'res', 'lines', 'blocks', 'audits', 'companies', 'ar', 'grps', 'shifts', 'dnr', 'members', 'work_orders', 'log', 'ari', 'allot', 'media', 'breq', 'setlog', 'hklog', 'auditpack', 'signins', 'lostfound', 'cardtx', 'profiles', 'imports', 'pcfiles', 'gthreads', 'gmsgs'];   // gthreads / gmsgs = Guest Messages (hotel-guestmsg.js)
+export const TABLES = ['kv', 'res', 'lines', 'blocks', 'audits', 'companies', 'ar', 'grps', 'shifts', 'dnr', 'members', 'work_orders', 'log', 'ari', 'allot', 'media', 'breq', 'setlog', 'hklog', 'auditpack', 'signins', 'lostfound', 'cardtx', 'profiles', 'imports', 'pcfiles', 'guestfiles', 'gthreads', 'gmsgs'];   // gthreads / gmsgs = Guest Messages (hotel-guestmsg.js)
 const JSON_COL = { kv: 'v' };   // tables whose column named here (or "data") holds JSON text
 const jcol = t => JSON_COL[t] || 'data';
 const HAS_JSON = new Set(['kv', 'res', 'audits', 'companies', 'grps', 'shifts', 'dnr', 'members', 'breq', 'auditpack', 'lostfound', 'profiles', 'imports']);
@@ -25,17 +26,18 @@ function scrub(v) { if (typeof v === 'string') return v.length > 12 ? maskCards(
 
 /* ---------- reading everything ---------- */
 export function readAll(core, o) {
-  o = o || {}; const tables = {}, counts = {}; let skippedIds = 0;
+  o = o || {}; const tables = {}, counts = {}; let skippedIds = 0, skippedGf = 0;
   for (const t of TABLES) {
     if (t === 'media' && o.media === false) { tables[t] = []; counts[t] = 0; continue; }
     let rows; try { rows = core.rows('SELECT * FROM ' + t + (t === 'pcfiles' ? (o.ids === false ? " WHERE kind='sig'" : " WHERE kind IN ('sig','aiid') ORDER BY at DESC") : '')); } catch (e) { rows = []; }
     if (t === 'kv') rows = rows.filter(r => !SECRET_KV.includes(r.k) && !SKIP_KV.includes(r.k));
     if (t === 'pcfiles') { let tot = 0; rows = rows.filter(r => { if (r.kind !== 'aiid') return true; tot += String(r.data || '').length; if (tot > ID_BACKUP_MAX) { skippedIds++; return false; } return true; }); }   // newest ID photos first; a very large pile is cut so the file can still be made and restored
+    if (t === 'guestfiles') { let tot = 0; rows = rows.slice().sort((a, b) => b.at - a.at).map(r => { if (o.ids === false || (tot += String(r.data || '').length) > GF_BACKUP_MAX) { if (o.ids !== false) skippedGf++; return { ...r, data: '' }; } return r; }); }   // newest first; the nightly copies keep only the small previews
     if (t === 'media') { tables[t] = rows; counts[t] = rows.length; continue; }
-    tables[t] = rows.map(r => { const x = { ...r }; if (HAS_JSON.has(t)) { try { x[jcol(t)] = JSON.parse(x[jcol(t)]); } catch (e) { /* kept as text */ } } return t === 'pcfiles' || t === 'media' ? x : scrub(x); }); counts[t] = rows.length;
+    tables[t] = rows.map(r => { const x = { ...r }; if (HAS_JSON.has(t)) { try { x[jcol(t)] = JSON.parse(x[jcol(t)]); } catch (e) { /* kept as text */ } } return t === 'pcfiles' || t === 'media' || t === 'guestfiles' ? x : scrub(x); }); counts[t] = rows.length;
   }
   const cfg = (tables.kv.find(k => k.k === 'config') || {}).v || {};
-  return { format: 'hotel-desk-backup', version: 1, created: new Date(o.at || now()).toISOString(), idPhotosLeftOut: skippedIds, hotel: { name: cfg.name || '', businessDate: cfg.bdate || '' }, counts, tables };
+  return { format: 'hotel-desk-backup', version: 1, created: new Date(o.at || now()).toISOString(), idPhotosLeftOut: skippedIds, guestPhotosLeftOut: skippedGf, hotel: { name: cfg.name || '', businessDate: cfg.bdate || '' }, counts, tables };
 }
 
 /* ---------- the files ---------- */
@@ -134,6 +136,7 @@ export function restoreCheck(core, text) {
   for (const l of T.lines) if (!resIds.has(l.res)) throw err(400, 'A folio line belongs to reservation ' + l.res + ', which is not in the backup.');
   const coIds = new Set(T.companies.map(c => c.id)); for (const a of T.ar) if (!coIds.has(a.company)) throw err(400, 'A company ledger line belongs to company ' + a.company + ', which is not in the backup.');
   for (const f of T.pcfiles) if (!resIds.has(f.res)) throw err(400, 'A signature or ID photo belongs to reservation ' + f.res + ', which is not in the backup.');
+  for (const f of T.guestfiles) if (!resIds.has(f.res)) throw err(400, 'A guest photo belongs to reservation ' + f.res + ', which is not in the backup.');
   return { data, counts, summary: summary(data), warnings: warnings.slice(0, 20), name: (data.hotel || {}).name || '', created: data.created || '' };
 }
 const ins = (core, t, row) => { const ks = Object.keys(row); if (!ks.length) return; const vals = ks.map(k => { const v = row[k]; return k === jcol(t) && HAS_JSON.has(t) && typeof v === 'object' && v !== null ? JSON.stringify(scrub(v)) : typeof v === 'boolean' ? (v ? 1 : 0) : v; }); core.sql.exec('INSERT INTO ' + t + '(' + ks.join(',') + ') VALUES(' + ks.map(() => '?').join(',') + ')', ...vals); };

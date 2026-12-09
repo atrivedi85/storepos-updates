@@ -654,8 +654,8 @@ function resForm(r, mode) {
     ${r.id && !isNew ? `<p class="hint small" style="color:#b3261e">"Payment" here only says how the guest will pay. It does not record money. To take money, use <a href="#" data-act="postPay">Post Payment</a>.</p>` : ''}<p class="hint small">Card numbers are never saved here, only the card type and last 4 digits. Run the card on your card terminal.</p></div>`;
   const notesP = `<div id="r_notesBox"><p class="hint">Loading…</p></div>`;
   return `<div class="mback pgback"><div class="mbox page"><div class="pg"><div class="pgmain">${dnrBanner(r)}${histBanner()}${remHtml(r)}<div class="mtitle">${isNew ? (mode === 'walkin' ? 'Walk-In' : 'Create Reservation') : 'Reservation Information: ' + esc(who)}</div>
-  <div class="rtabs" role="tablist">${[['stay', 'Stay Info'], ['guest', 'Guest Info'], ['pay', 'Payment Info'], ['notes', 'Notes']].map(([k, l]) => `<button type="button" role="tab" class="${tab === k ? 'on' : ''}" data-act="resTab" data-tab="${k}">${l}</button>`).join('')}</div>
-  ${TP('stay', stayP)}${TP('guest', guestP)}${TP('pay', payP)}${TP('notes', notesP)}
+  <div class="rtabs" role="tablist">${[['stay', 'Stay Info'], ['guest', 'Guest Info'], ['pay', 'Payment Info'], ['notes', 'Notes']].map(([k, l]) => `<button type="button" role="tab" class="${tab === k ? 'on' : ''}" data-act="resTab" data-tab="${k}">${l}</button>`).join('')}${typeof gpTabBtn === 'function' ? gpTabBtn(r) : ''}</div>
+  ${TP('stay', stayP)}${TP('guest', guestP)}${TP('pay', payP)}${TP('notes', notesP)}${!isNew && typeof gpTabBtn === 'function' && gpTabBtn(r) ? TP('photos', '<div id="gpBox"><p class="hint">Loading…</p></div>') : ''}
   <div class="err" id="r_err"></div>${locked ? '' : `<div class="savebar"><button class="btn blue" data-act="saveRes">${mode === 'walkin' ? 'CHECK IN NOW' : isNew ? 'BOOK RESERVATION' : 'SAVE CHANGES'}</button><button class="btn" data-act="closeModal">CANCEL</button></div>`}</div>${side}</div></div></div>`;
 }
 // Date of birth: the age on today's business date, and a red note when the guest is under the hotel's youngest allowed age (Setup > Check-In Rules).
@@ -1006,10 +1006,11 @@ function drawFolio() {
   const r = FO.res, b = FO.balance, L = (act, label, x) => `<a href="#" data-act="${act}" ${x || ''}>${label}</a>`, G = h => `<div class="ag">${h}</div>`;
   const nShown = cleanFolioLines(FO.lines).length, view = `Viewing lines 1 through ${nShown} of ${nShown}`;
   $('#modal').innerHTML = `<div class="mback pgback"><div class="mbox page"><div class="pg"><div class="pgmain"><div class="mtitle folt" id="folTitle">Guest Folio${S.shift ? ' - Shift: ' + esc(S.shift.id) : ''}</div>
-    ${remHtml(r)}<div id="postBox"></div>${folioWarnHtml(FO)}<div class="foltabs"><button class="${FO.tab === 'future' ? '' : 'on'}" data-act="folTab" data-t="posted">Posted</button>${['reserved', 'inhouse'].includes(r.status) ? `<button class="${FO.tab === 'future' ? 'on' : ''}" data-act="folTab" data-t="future">Future Folio</button>` : ''}</div>
-    ${FO.tab === 'future' ? futureHtml(FO) : `<div class="folview">${view}</div><div class="wrap folwrap">${folioTable(FO)}</div><div class="folview">${view}</div>`}</div>
+    ${remHtml(r)}${typeof gpFolBan === 'function' ? gpFolBan() : ''}<div id="postBox"></div>${folioWarnHtml(FO)}<div class="foltabs"><button class="${FO.tab === 'future' || FO.tab === 'photos' ? '' : 'on'}" data-act="folTab" data-t="posted">Posted</button>${['reserved', 'inhouse'].includes(r.status) ? `<button class="${FO.tab === 'future' ? 'on' : ''}" data-act="folTab" data-t="future">Future Folio</button>` : ''}${typeof gpFolTab === 'function' ? gpFolTab() : ''}</div>
+    ${FO.tab === 'photos' && typeof gpFolBody === 'function' ? gpFolBody() : FO.tab === 'future' ? futureHtml(FO) : `<div class="folview">${view}</div><div class="wrap folwrap">${folioTable(FO)}</div><div class="folview">${view}</div>`}</div>
     <aside class="pside"><h3>Overview</h3><dl><dt>Guest Status:</dt><dd class="big">${{ reserved: 'Reserved', inhouse: 'In House', out: 'Checked Out', cancelled: 'Cancelled', noshow: 'No Show' }[r.status]}</dd><dt>First Name:</dt><dd>${esc(r.first || '')}</dd><dt>Last Name:</dt><dd>${esc(r.last || '')}</dd><dt>Account #:</dt><dd>${esc(r.conf)}</dd><dt>Room #:</dt><dd>${esc(r.room || '')}</dd><dt>Balance:</dt><dd>${b < 0 ? '(' + money(-b) + ')' : money(b)}</dd></dl>
     <h3>Actions</h3><div class="alinks groups">${G(L('folioBack', 'Back'))}${G(L('postOpen', 'Post Charge', 'data-kind="charge"') + L('postOpen', 'Post Payment', 'data-kind="payment"') + L('postOpen', 'Post Adjustment', 'data-kind="adjust"'))}${G(L('printFolio', 'Print'))}${r.status === 'inhouse' ? G(L('folioCheckOut', 'Check Out')) : ''}${G(L('recurring', 'Recurring Charges', 'data-src="fo"') + (['reserved', 'inhouse'].includes(r.status) ? L('remAdd', 'Add Reminder') : ''))}${G(L('emailFolio', 'Email Folio'))}${G('<a href="#" data-ka="open">Card Terminal</a>')}</div></aside></div></div></div>`;
+  if (typeof gpFolioHook === 'function') gpFolioHook();
 }
 // Under Post a charge: says which taxes this charge gets (or that it gets none), and with "already includes tax" ticked shows the split.
 function chargeTaxHint() {
@@ -1962,8 +1963,9 @@ function histQuery() {
   if (!(last && first) && !guestId && phone.length < 7) return '';
   const q = new URLSearchParams({ last, first, phone: phone.length >= 7 ? phone : '', guestId }); if (r.id) q.set('except', r.id); return q.toString();
 }
-const histBanner = () => '<div class="infoban" id="histBan" hidden></div>';
+const histBanner = () => '<div class="infoban" id="histBan" hidden></div>' + (typeof gpBanHtml === 'function' ? gpBanHtml() : '');
 function histPaint() {
+  if (typeof gpPaint === 'function') gpPaint();
   const b = $('#histBan'); if (!b || !ED) return; const h = ED.hist;
   if (!h || ((!h.count || !h.last) && !h.idRes)) { b.hidden = true; b.innerHTML = ''; return; }
   const pl = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
@@ -1971,7 +1973,7 @@ function histPaint() {
   b.hidden = false; b.innerHTML = `<b>Returning guest:</b> ${pl(h.count, 'stay')}, ${pl(h.nights, 'night')}. Last stay ${esc(dshort(h.last.arrive))}${h.last.room ? ', room ' + esc(h.last.room) : ''}. <a href="#" data-act="histOpen">View history</a>${aiHistLink(h)}${h.lastNote ? `<div class="histnote">“${esc(h.lastNote)}”</div>` : ''}`;
 }
 async function histLoad() {
-  if (!ED) return; const key = histQuery(); if (key === ED.histKey) return histPaint();
+  if (!ED) return; if (typeof gpFetch === 'function') gpFetch(); const key = histQuery(); if (key === ED.histKey) return histPaint();
   ED.histKey = key; if (!key) { ED.hist = null; return histPaint(); }
   try { const h = await api('/guest?' + key); if (ED && ED.histKey === key) { ED.hist = h; histPaint(); } } catch (e) { if (ED && ED.histKey === key) { ED.hist = null; histPaint(); } }
 }
@@ -2160,7 +2162,7 @@ document.addEventListener('click', async e => {
   if (a === 'closeHist') { $('#hist').remove(); return; }
   if (a === 'saveRes') return saveRes();
   if (['checkIn', 'checkOut', 'undoCheckIn', 'undoCheckOut', 'cancelRes', 'noShow', 'reinstate', 'folio', 'postPay', 'viewChanges', 'printReg', 'printConf'].includes(a)) return resAction(a);
-  if (a === 'resTab') { if (!ED) return; ED.tab = el.dataset.tab; document.querySelectorAll('.rtp').forEach(x => { x.hidden = x.dataset.tp !== ED.tab; }); document.querySelectorAll('.rtabs button').forEach(x => x.classList.toggle('on', x.dataset.tab === ED.tab)); if (ED.tab === 'notes') resNotesLoad(); return; }
+  if (a === 'resTab') { if (!ED) return; ED.tab = el.dataset.tab; document.querySelectorAll('.rtp').forEach(x => { x.hidden = x.dataset.tp !== ED.tab; }); document.querySelectorAll('.rtabs button').forEach(x => x.classList.toggle('on', x.dataset.tab === ED.tab)); if (ED.tab === 'notes') resNotesLoad(); if (ED.tab === 'photos' && typeof gpPaint === 'function') gpPaint(); return; }
   if (a === 'rateList') { const e = $('#r_rateList'); if (e) e.hidden = !e.hidden; return; }
   if (a === 'payEdit') { if (!ED) return; ED.payEdit = true; const w = $('#payW'); if (w) w.classList.add('edit'); const f = $('#r_payType'); if (f) f.focus(); return; }
   if (a === 'stayEdit') { if (!ED) return; ED.stayEdit = true; const w = $('#stayW'); if (w) w.classList.add('edit'); const f = $('#' + (el.dataset.focus || 'r_nights')); if (f) f.focus(); return; }

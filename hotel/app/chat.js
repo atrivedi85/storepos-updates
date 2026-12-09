@@ -86,7 +86,7 @@ function chBubble(m, prev) {
   const todo = m.todo ? (m.done ? `<div class="chtodo done">${CH_IC.check}<span>Done by ${esc(m.done.by)} · ${chTime(m.done.at)}</span></div>` : `<div class="chtodo"><span class="chtodotag">${CH_IC.pin} To do</span><button type="button" class="chdone" data-ch="done" data-id="${m.id}">${CH_IC.check} Done</button></div>`) : '';
   const react = m.react ? `<div class="chreacts">${Object.keys(m.react).map(e => `<button type="button" class="chreact${m.react[e].some(p => p.mine) ? ' mine' : ''}" data-ch="react" data-id="${m.id}" data-e="${e}" title="${esc(m.react[e].map(p => p.name).join(', '))}">${e}${m.react[e].length > 1 ? `<b>${m.react[e].length}</b>` : ''}</button>`).join('')}</div>` : '';
   const av = !m.mine ? (joined ? '<span class="chav sp"></span>' : `<span class="chav" style="background:${chColor(m.name)}">${esc(chInitials(m.name))}</span>`) : '';
-  return `<div class="chrow${m.mine ? ' me' : ''}${joined ? ' joined' : ''}${m.todo && !m.done ? ' istodo' : ''}" data-id="${m.id}">${av}<div class="chbub${m.pic ? ' haspic' : ''}${m.pic && !m.text ? ' piconly' : ''}" data-ch="menu" data-id="${m.id}" tabindex="0">${who}${rep}${pic}${m.text ? `<div class="chtxt">${chText(m.text)}</div>` : ''}${todo}<span class="chmeta">${chTime(m.at)}${chTicks(m)}</span>${react}</div>${m.hint ? (m.hint.done ? `<div class="chhint done"><span>✨ Suggestion</span>${m.hint.done.what === 'no' ? 'Not charged' : 'Done'} · ${esc(m.hint.done.by)}</div>` : `<button type="button" class="chhint" data-ch="hint" data-id="${m.id}"><span>✨ Suggestion</span>${esc(m.hint.label)}</button>`) : ''}</div>`;
+  return `<div class="chrow${m.mine ? ' me' : ''}${joined ? ' joined' : ''}${m.todo && !m.done ? ' istodo' : ''}" data-id="${m.id}">${av}<div class="chbub${m.pic ? ' haspic' : ''}${m.pic && !m.text ? ' piconly' : ''}" data-ch="menu" data-id="${m.id}" tabindex="0">${who}${rep}${pic}${m.text ? `<div class="chtxt">${chText(m.text)}</div>` : ''}${typeof gpChatBtn === 'function' ? gpChatBtn(m) : ''}${todo}<span class="chmeta">${chTime(m.at)}${chTicks(m)}</span>${react}</div>${m.hint ? (m.hint.done ? `<div class="chhint done"><span>✨ Suggestion</span>${m.hint.done.what === 'no' ? 'Not charged' : 'Done'} · ${esc(m.hint.done.by)}</div>` : `<button type="button" class="chhint" data-ch="hint" data-id="${m.id}"><span>✨ Suggestion</span>${esc(m.hint.label)}</button>`) : ''}</div>`;
 }
 function chListHtml() {
   if (!CH.msgs.length) return `<div class="chempty"><div class="chemptyic">${CH_IC.chat}</div><b>Start the conversation</b><p>Leave a note for the next shift, share a photo, or pin a to-do so it is not forgotten.</p></div>`;
@@ -255,7 +255,7 @@ async function chHintGo(h, ids) {
   toast(h.amount ? 'Check the charge, then press "Yes, post it".' : 'Type the amount, then press "Yes, post it".');
 }
 // app.js calls this after a charge was posted: the suggestion it came from is closed on every screen.
-function chHintPosted() { const p = CH.hintPending; CH.hintPending = null; const ids = p && FO && FO.res && FO.res.id === p.res ? p.ids : []; if (ids.length) api('/op', { op: 'chatHintDone', a: { ids } }).then(r => { if (r.counts && S) S.chat = r.counts; if (CH.open) { CH.lastPoll = 0; chPoll(); } }).catch(() => {}); }
+function chHintPosted() { const p = CH.hintPending; CH.hintPending = null; const ids = p && FO && FO.res && FO.res.id === p.res ? p.ids : []; if (ids.length) api('/op', { op: 'chatHintDone', a: { ids, attach: true } }).then(r => { if (r.attached) { toast('The photo from Staff Chat was attached to this guest.'); if (typeof GP !== 'undefined') { GP.fo = null; if (FO && typeof gpFolioHook === 'function') gpFolioHook(); } } if (r.counts && S) S.chat = r.counts; if (CH.open) { CH.lastPoll = 0; chPoll(); } }).catch(() => {}); }
 
 /* ---------- sending ---------- */
 async function chSend() {
@@ -291,7 +291,7 @@ async function chSendPic() {
 }
 async function chPhoto(id) {
   const m = CH.msgs.find(x => x.id === id); if (!m || !m.pic) return;
-  $('#chOver').innerHTML = `<div class="chview" data-ch="viewX"><div class="chviewhead"><button type="button" class="chhb" data-ch="viewX" aria-label="Close">${CH_IC.back}</button><div><b>${esc(m.mine ? 'You' : m.name)}</b><span>${chDayName(m.at)}, ${chTime(m.at)}</span></div><a class="chhb" id="chSave" aria-label="Save the photo" title="Save the photo">${CH_IC.dl}</a></div><div class="chviewimg"><img id="chFull" src="${m.pic.thumb}" class="soft" alt="Photo from ${esc(m.name)}"></div></div>`;
+  $('#chOver').innerHTML = `<div class="chview" data-ch="viewX"><div class="chviewhead"><button type="button" class="chhb" data-ch="viewX" aria-label="Close">${CH_IC.back}</button><div><b>${esc(m.mine ? 'You' : m.name)}</b><span>${chDayName(m.at)}, ${chTime(m.at)}</span></div>${typeof gpViewBtn === 'function' ? gpViewBtn(id) : ''}<a class="chhb" id="chSave" aria-label="Save the photo" title="Save the photo">${CH_IC.dl}</a></div><div class="chviewimg"><img id="chFull" src="${m.pic.thumb}" class="soft" alt="Photo from ${esc(m.name)}"></div></div>`;
   const d = await api('/op', { op: 'chatPhoto', a: { id } }), im = $('#chFull'); if (!im) return; im.src = d.dataUrl; im.classList.remove('soft');
   const a = $('#chSave'); if (a) { a.href = d.dataUrl; a.download = 'hotel-chat-' + new Date(m.at).toISOString().slice(0, 10) + '-' + id + '.jpg'; }
 }
@@ -335,7 +335,7 @@ document.addEventListener('click', e => {
   if (a === 'pendX') { CH.pend = null; $('#chOver').innerHTML = ''; return chPaintFoot(); }
   if (a === 'sendPic') return run(chSendPic);
   if (a === 'photo') return run(() => chPhoto(id));
-  if (a === 'viewX') { if (e.target.closest('#chSave') || (e.target.closest('.chviewimg img') && !el.classList.contains('chhb'))) return; $('#chOver').innerHTML = ''; return; }
+  if (a === 'viewX') { if (e.target.closest('#chSave, [data-gp]') || (e.target.closest('.chviewimg img') && !el.classList.contains('chhb'))) return; $('#chOver').innerHTML = ''; return; }
   if (a === 'sheetX') { if (el.classList.contains('chsheetback') && e.target !== el) return; $('#chOver').innerHTML = ''; return; }
   if (a === 'bottom') { chToBottom(true); return; }
   if (a === 'todos') { CH.todoOpen = !CH.todoOpen; $('#chTodoBar').innerHTML = chTodoBar(); return; }

@@ -26,6 +26,7 @@ import * as DNR from './hotel-dnr.js';
 import * as CARD from './hotel-card.js';
 import * as NF from './hotel-notify.js';
 import * as CH from './hotel-chat.js';
+import * as GP from './hotel-gphoto.js';
 import * as AH from './hotel-audithist.js';
 import * as NM from './hotel-nightmail.js';
 // The folio a guest gets by e-mail shows how it should look: an edited line and its reversal (with their taxes) are left out and the
@@ -157,7 +158,7 @@ export class HotelCore {
       'CREATE TABLE IF NOT EXISTS imports(id INTEGER PRIMARY KEY AUTOINCREMENT, data TEXT NOT NULL)',
       'CREATE TABLE IF NOT EXISTS asklog(id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, bdate TEXT, role TEXT, q TEXT, norm TEXT, tool TEXT, params TEXT, outcome TEXT, total INTEGER, vote INTEGER DEFAULT 0, want TEXT)',   // Ask Hotel Desk questions (masked text, never the answer): hotel-learn.js
       'CREATE TABLE IF NOT EXISTS aireads(id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, bdate TEXT, state TEXT, idtype TEXT, filled TEXT, wrong TEXT)',   // AI Check-in: which boxes staff changed, per issuing state (names only): hotel-learn.js
-      'CREATE TABLE IF NOT EXISTS backups(day TEXT NOT NULL, part INTEGER NOT NULL, data TEXT, PRIMARY KEY(day, part))', NF.TABLE, ...NF.INDEXES, ...CH.TABLES, ...GM.TABLES, ...CX.TABLES]) this.sql.exec(q);
+      'CREATE TABLE IF NOT EXISTS backups(day TEXT NOT NULL, part INTEGER NOT NULL, data TEXT, PRIMARY KEY(day, part))', NF.TABLE, ...NF.INDEXES, ...CH.TABLES, ...GP.TABLES, ...GM.TABLES, ...CX.TABLES]) this.sql.exec(q);
     // columns added later (a hotel that already exists keeps its data; the new columns start empty)
     const addCol = (t, d) => { try { if (!this.rows('PRAGMA table_info(' + t + ')').some(x => x.name === d.split(' ')[0])) this.sql.exec('ALTER TABLE ' + t + ' ADD COLUMN ' + d); } catch (e) { /* already there */ } };
     for (const d of ['par TEXT', 'rsn TEXT', 'appr TEXT', 'voided INTEGER', 'own INTEGER', 'repl INTEGER']) addCol('lines', d);
@@ -330,7 +331,7 @@ export class HotelCore {
     if (act(r) && (!was || !act(was) || was.arrive !== r.arrive || was.depart !== r.depart || was.type !== r.type)) touchAri(this, c, r.type, r.arrive, r.depart);
   }
   // Removes a reservation completely (used by Undo import only). Channels that are on get the nights queued again.
-  dropRes(r) { this.sql.exec('DELETE FROM res WHERE id=?', r.id); this.sql.exec('DELETE FROM pcfiles WHERE res=?', r.id); const c = this.kv('config', null); if (c && queueWanted(this, c) && ['reserved', 'inhouse'].includes(r.status) && !r.dayUse) touchAri(this, c, r.type, r.arrive, r.depart); }
+  dropRes(r) { this.sql.exec('DELETE FROM res WHERE id=?', r.id); this.sql.exec('DELETE FROM pcfiles WHERE res=?', r.id); GP.erase(this, r.id); const c = this.kv('config', null); if (c && queueWanted(this, c) && ['reserved', 'inhouse'].includes(r.status) && !r.dayUse) touchAri(this, c, r.type, r.arrive, r.depart); }
   touchRoom(c, room, start, endInclusive) { const rm = (c.rooms || []).find(x => x.no === room); if (rm) touchAri(this, c, rm.type, start, addDays(endInclusive, 1)); }
   activeRes() { return this.rows("SELECT data FROM res WHERE status IN ('reserved','inhouse')").map(x => JSON.parse(x.data)); }
   blocks() { return this.rows('SELECT * FROM blocks'); }
@@ -1028,6 +1029,7 @@ export class HotelCore {
     if (this.curOwner && me.username) { const on = this.kv('ownerNames', []); if (!on.includes(me.username)) this.setKv('ownerNames', on.concat(me.username).slice(-10)); }   // lines from before the own column: the owner's name marks them
     if (AH.isOp(b.op)) return AH.op(this, b.op, a, me, c);   // Night Audit History and the folios of one night (hotel-audithist.js): the role is checked there
     if (CH.isOp(b.op)) return CH.op(this, b.op, a, me);   // Staff Chat (hotel-chat.js): everyone who can sign in to this hotel, housekeeping too
+    if (GP.isOp(b.op)) return GP.op(this, b.op, a, me, c);   // Guest photos (hotel-gphoto.js): housekeeping may attach a chat photo, the desk sees them, owner and manager delete
     if (CX.isOp(b.op)) return CX.op(this, b.op, a, me, c);   // Channex panel (hotel-channex.js): the master switches it, owners and managers look
     if (GM.isOp(b.op)) return GM.op(this, b.op, a, me);   // Guest Messages (hotel-guestmsg.js): everyone who can open reservations
     if (NF.isOp(b.op)) return NF.op(this, b.op, a, me);   // the bell and the activity log (hotel-notify.js): each action checks the role itself; housekeeping may only say it signed out
