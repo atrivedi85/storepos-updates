@@ -109,6 +109,7 @@ The entry names the agent and app, explains what changed, links the branch, comm
 
 ## Log (newest first)
 
+- **2026-12-09 · Claude (cloud) · Channex certification RE-SUBMITTED (owner pressed Submit 7:52 AM CT).** After the fixes (property_type, full rule set per changed night): property synced, test 7 rerun → task 1c2271f2-6913-4336-9336-c671072b846e, test 8 (half-year) rerun → 0126775c-bd35-4a77-85f5-9dcfb95d6516; other task ids unchanged. Test 11 revision ids (from the booking page's Revision ID, not the System ID): new 3de2924a-43c9-4b42-b60f-576b0b1cff6d, modified 8636cd16-5417-483c-b8c3-7cbda0597b49, cancelled 4ccc6229-daa2-4301-8d14-42c384b997c4; booking 3064b428-2003-42e1-815e-13cfe806de39. NOT finished: waiting for Channex's answer; keep Test Property - Hotel Desk until they check it.
 
 ### 2026-12-09 — Claude (cloud) — PdfStudio 1.3.2: one-row toolbar + Edit text fix (owner's report)
 - PC toolbar stays one row; what doesn't fit goes into a "More" menu (it had grown to 3 rows). Edit text no longer joins table cells that sit on one line (clicking 1434 changed the date too and covered the cell line). Details in `pdfstudio/HANDOFF.md`.
