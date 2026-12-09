@@ -192,10 +192,19 @@ export class DocTab {
       });
       (raw[raw.length - 1] as any).eol = it.hasEOL;
     }
+    // 1.3.2: one stored text piece that holds several words far apart (e.g. "12/09/2026        1434" written as one line by
+    // some PDF makers) is split at the wide gaps, so clicking 1434 edits only 1434 and the cover doesn't reach the lines
+    // between table cells.
+    const split: TextRun[] = [];
+    for (const r of raw) split.push(...splitWideGaps(r));
     // merge neighbouring items on the same baseline into runs (for editing)
     const runs: TextRun[] = [];
-    for (const r of raw) {
-      const last = runs[runs.length - 1];
+    let apart = false;   // the item before was a wide blank: start a new run
+    for (const r of split) {
+      // 1.3.2: a blank piece much wider than a space is a gap between table cells, not a space inside a sentence
+      if (r.horizontal && r.str.trim() === '' && r.w > r.size * 0.8) { apart = true; continue; }
+      const last = apart ? undefined : runs[runs.length - 1];
+      apart = false;
       if (
         last && last.horizontal && r.horizontal && last.fontName === r.fontName &&
         Math.abs(last.by - r.by) < 0.8 && Math.abs(last.size - r.size) < 0.5 &&
@@ -264,3 +273,33 @@ export class DocTab {
 }
 
 
+
+
+/** Width of a piece of text relative to the whole, measured with a stand-in font (the PDF's own widths are not known here). */
+let measureCtx: CanvasRenderingContext2D | null | undefined;
+function relWidth(str: string, size: number): (part: string) => number {
+  if (measureCtx === undefined) { try { measureCtx = document.createElement('canvas').getContext('2d'); } catch { measureCtx = null; } }
+  const c = measureCtx;
+  if (c) { c.font = `${size}px Arial, Helvetica, sans-serif`; const full = c.measureText(str).width || 1; return (p) => c.measureText(p).width / full; }
+  return (p) => p.length / Math.max(1, str.length);
+}
+
+/**
+ * Split one horizontal text item at wide gaps (two or more spaces, or a tab). Each part keeps the item's font and baseline;
+ * its position is estimated from the text widths.
+ */
+export function splitWideGaps(r: TextRun): TextRun[] {
+  if (!r.horizontal || !/\S(\s{2,}|\t)\S/.test(r.str)) return [r];
+  const rel = relWidth(r.str, r.size);
+  const out: TextRun[] = [];
+  const re = /\S+(?: \S+)*/g;   // words joined by single spaces stay together
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(r.str))) {
+    const x0 = r.bx + rel(r.str.slice(0, m.index)) * r.w;
+    const w = rel(m[0]) * r.w;
+    out.push({ ...r, str: m[0], bx: x0, x: x0, w });
+  }
+  const last = out[out.length - 1] as any;
+  if (last) last.eol = (r as any).eol;
+  return out.length ? out : [r];
+}

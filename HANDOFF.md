@@ -1,3 +1,8 @@
+
+### 2026-12-09 — Claude (cloud) — PdfStudio 1.3.2: one-row toolbar + Edit text fix (owner's report)
+- PC toolbar stays one row; what doesn't fit goes into a "More" menu (it had grown to 3 rows). Edit text no longer joins table cells that sit on one line (clicking 1434 changed the date too and covered the cell line). Details in `pdfstudio/HANDOFF.md`.
+- Version 1.3.2 pushed: the Windows update builds by itself.
+- Also pending (not this change): MD's IPTV 8.3 Play bundle is staged in branch iptv-test-apk `play-listing/MDsIPTV-8.3-play.aab`, waiting for a browser signed in to Play Console to upload it to the closed test.
 # HANDOFF — read this first, update it last
 
 Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up where the other stopped.

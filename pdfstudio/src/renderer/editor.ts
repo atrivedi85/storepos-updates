@@ -807,7 +807,7 @@ export class Editor {
   async editExistingRun(pv: PageView, run: import('./doc').TextRun) {
     const tab = pv.tab;
     // already edited? (object covering this run) -> edit that one
-    const existing = (tab.objects[pv.index] || []).find((o) => o.type === 'text' && o.cover && Math.abs(o.cover.x - (run.x - 1)) < 2 && Math.abs(o.cover.y - run.y) < 3) as TextObj | undefined;
+    const existing = (tab.objects[pv.index] || []).find((o) => o.type === 'text' && o.cover && Math.abs(o.x - run.bx) < 2 && Math.abs(o.cover.y - run.y) < 3) as TextObj | undefined;
     if (existing) {
       const e = pv.objLayer.querySelector(`.obj[data-id="${existing.id}"]`) as HTMLElement;
       this.editText(pv, existing, e); return;
@@ -815,7 +815,7 @@ export class Editor {
     const fi = await this.fontInfo(pv, run.fontName);
     const size = Math.round(run.size * 10) / 10;
     const colors = this.sampleColors(pv, run);
-    const cover = { x: run.x - 1.5, y: run.y - 0.5, w: run.w + 3, h: run.h + 1, color: colors.bg };
+    const cover = this.keepLines(pv, { x: run.x - 1.5, y: run.y - 0.5, w: run.w + 3, h: run.h + 1 }, run, colors.bg);
     const t: TextObj = {
       id: uid(), type: 'text', x: run.bx, y: run.by - size * 0.9465, w: run.w, h: size * 1.2, text: run.str,
       size, color: colors.fg, font: fi.font, bold: fi.bold, italic: fi.italic, cover,
@@ -831,6 +831,37 @@ export class Editor {
     this.refresh(pv.index);
     const e = pv.objLayer.querySelector(`.obj[data-id="${t.id}"]`) as HTMLElement;
     this.editText(pv, t, e);
+  }
+
+  /**
+   * 1.3.2: the cover over the old text must not hide table lines. A line is a column (or row) of the page picture that is
+   * dark inside the cover and keeps going outside it; the cover is cut back to stop just before it, on the text's side.
+   */
+  private keepLines(pv: PageView, box: Box, run: Box, bg: string): Box & { color: string } {
+    const out = { ...box, color: bg };
+    try {
+      const pi = this.pageImage(pv); if (!pi) return out;
+      const { c, ctx, sc } = pi;
+      const m = /rgb\((\d+),(\d+),(\d+)\)/.exec(bg); const b = m ? [+m[1], +m[2], +m[3]] : [255, 255, 255];
+      const X0 = clamp(Math.floor(box.x * sc) - 1, 0, c.width - 1), X1 = clamp(Math.ceil((box.x + box.w) * sc) + 1, X0 + 1, c.width);
+      const Y0 = clamp(Math.floor(box.y * sc) - 1, 0, c.height - 1), Y1 = clamp(Math.ceil((box.y + box.h) * sc) + 1, Y0 + 1, c.height);
+      const pad = Math.max(3, Math.round(3 * sc));
+      const ry0 = clamp(Y0 - pad, 0, c.height - 1), ry1 = clamp(Y1 + pad, ry0 + 1, c.height);
+      const img = ctx.getImageData(X0, ry0, X1 - X0, ry1 - ry0); const W = X1 - X0;
+      const ink = (x: number, y: number) => { const i = ((y - ry0) * W + (x - X0)) * 4, d = img.data; return Math.abs(d[i] - b[0]) + Math.abs(d[i + 1] - b[1]) + Math.abs(d[i + 2] - b[2]) > 150; };
+      const mid = (run.x + run.w / 2) * sc;
+      let left = box.x, right = box.x + box.w;
+      for (let x = X0; x < X1; x++) {
+        // a vertical line: dark above and below the cover, and dark through most of it
+        if (!ink(x, ry0) || !ink(x, ry1 - 1)) continue;
+        let n = 0; for (let y = Y0; y < Y1; y++) if (ink(x, y)) n++;
+        if (n < (Y1 - Y0) * 0.85) continue;
+        const px = x / sc;
+        if (px < mid) left = Math.max(left, px + 1 / sc + 0.4); else { right = Math.min(right, px - 0.4); break; }
+      }
+      if (right - left > 2 && (left !== box.x || right !== box.x + box.w)) { out.x = left; out.w = right - left; }
+    } catch { /* picture not readable: keep the plain cover */ }
+    return out;
   }
 
   private async fontInfo(pv: PageView, name: string): Promise<{ font: FontKey; bold: boolean; italic: boolean; name: string }> {

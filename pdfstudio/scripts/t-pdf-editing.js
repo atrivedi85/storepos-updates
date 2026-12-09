@@ -229,7 +229,7 @@ async function electronChecks(bytes) {
   try {
     browser = await chromium.launch({ channel: 'chrome' });
     const url = 'http://127.0.0.1:' + server.address().port + '/';
-    const page = await browser.newPage({ viewport: { width: 1280, height: 840 } });
+    const page = await browser.newPage({ viewport: { width: 2400, height: 840 } });   // 1.3.2: wide enough that no toolbar button is in "More"
     const external = [];
     await page.route('**/*', route => {
       if (!route.request().url().startsWith(url) && !route.request().url().startsWith('blob:')) {

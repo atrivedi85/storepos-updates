@@ -3,6 +3,12 @@
 Project: PDF editor for Windows, web, and Android. The live Windows version is listed at `https://trivedipos.com/pdfstudio/latest.yml`.
 Owner's site: trivedipos.com (Cloudflare). Installer/updates live in R2 bucket `pdfstudio-downloads`, served by the Worker in `worker/` at https://trivedipos.com/pdfstudio/.
 
+## December 9, 2026 — 1.3.2: one-row toolbar, Edit text keeps table cells apart (owner's report)
+
+- **Toolbar** (PC, wider than 820px): it no longer wraps to 2-3 rows (it took ~30% of the screen on the owner's laptop after "Invite a friend" was added). It stays one row; buttons that don't fit move into a **More** menu at its end, least-used first (`FOLD_ORDER` in `app.ts`, `setupToolbarFit`). More turns purple when the active tool is inside it. Re-checks on window resize, when the account / Invite appear, and when buttons change; the toolbar can't slide sideways any more. "Invite a friend" label is now "Invite". Phones are unchanged.
+- **Edit text**: a PDF that stores "12/09/2026" + a wide blank + "1434" (a table row) was glued into one run, so clicking 1434 edited the date too and its cover hid the cell line. Now a blank wider than 0.8 x the font size separates runs, one item with 2+ spaces is split (`splitWideGaps` in `doc.ts`), and the cover stops before any table line it would hide (`keepLines` in `editor.ts`).
+- Tests: `scripts/t-toolbar-edittext.js`. `t-pdf-editing.js` now uses a 2400px window (its buttons must not be in More).
+
 ## December 8, 2026 — 1.3.1: "Invite a friend" and a floating zoom (released)
 
 Both asked for by Milan (via the owner).

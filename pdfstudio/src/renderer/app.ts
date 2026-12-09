@@ -827,6 +827,7 @@ function bind() {
     if (b && actions[b.dataset.action!]) actions[b.dataset.action!](b);
   });
 
+  setupToolbarFit();
   ($('#zoomSelect') as HTMLSelectElement).onchange = (e) => app.setZoomMode((e.target as HTMLSelectElement).value);
   const pi = $('#pageInput') as HTMLInputElement;
   pi.onchange = () => { const n = Number(pi.value) - 1; if (app.active && n >= 0 && n < app.active.pages.length) app.view!.scrollToPage(n); };
@@ -967,6 +968,73 @@ function showAccount(st: AuthSt) {
     items.push({ sep: true }, { label: 'Invite a friend…', icon: 'invite', action: () => inviteFriend() }, { label: 'My cloud files', icon: 'cloud', action: () => app.cloudPanel() }, { label: 'Switch app', icon: 'apps', action: () => appsMenu() }, { label: 'Sign out', icon: 'logout', action: signOut });
     showMenu(items, r.right - 220, r.bottom + 4);
   };
+}
+
+// 1.3.2: on a PC the toolbar stays ONE row. When the window is too narrow for every button, the least-used ones move
+// into the "More" menu (in this order) instead of the toolbar wrapping onto a second and third row.
+const FOLD_ORDER = [
+  '#tbUpdate', '[data-action="findTool"]', '[data-action="pasteImage"]', '[data-action="ocr"]', '[data-action="scanAi"]',
+  '[data-action="embeddedImage"]', '[data-action="shrink"]', '[data-action="comments"]', '[data-action="password"]',
+  '[data-action="cloud"]', '[data-tool="date"]', '[data-tool="strike"]', '[data-tool="underline"]', '[data-action="rotateMenu"]',
+  '[data-action="pagesMenu"]', '[data-tool="note"]', '[data-tool="shape"]', '[data-action="saveAs"]', '[data-action="organize"]',
+  '[data-action="search"]', '[data-tool="field"]', '[data-tool="erase"]', '[data-action="image"]', '[data-action="print"]',
+];
+function setupToolbarFit() {
+  const bar = $('#toolbar') as HTMLElement, more = $('#tbMore') as HTMLButtonElement;
+  if (!bar || !more) return;
+  let raf = 0;
+  const later = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => fit()); };
+  const folded = () => [...bar.querySelectorAll<HTMLElement>('.ovf')];
+  // a group whose buttons all moved to "More" loses its divider and padding
+  const markGroups = () => bar.querySelectorAll<HTMLElement>('.group').forEach((g) => {
+    const kids = ([...g.children] as HTMLElement[]).filter((k) => k.classList.contains('ovf') || getComputedStyle(k).display !== 'none');
+    g.classList.toggle('ovfg', kids.length > 0 && kids.every((k) => k.classList.contains('ovf')));
+  });
+  const fits = () => bar.scrollWidth <= bar.clientWidth + 1;
+  bar.addEventListener('scroll', () => { if (bar.scrollLeft && !document.documentElement.classList.contains('mob') && window.innerWidth > 820) bar.scrollLeft = 0; });   // never slide sideways
+  const fit = () => {
+    folded().forEach((e) => e.classList.remove('ovf'));
+    bar.querySelectorAll('.ovfg').forEach((g) => g.classList.remove('ovfg'));
+    more.classList.add('hidden');
+    if (document.documentElement.classList.contains('mob') || window.innerWidth <= 820) return;
+    if (fits()) return;
+    more.classList.remove('hidden');
+    for (const sel of FOLD_ORDER) {
+      const e = bar.querySelector<HTMLElement>(sel);
+      if (!e || e.classList.contains('hidden') || getComputedStyle(e).display === 'none') continue;
+      e.classList.add('ovf'); markGroups();
+      if (fits()) break;
+    }
+    syncMore();
+  };
+  const syncMore = () => more.classList.toggle('has-active', folded().some((e) => e.classList.contains('active')));
+  // re-check when a button appears / disappears or changes (but not for the changes fit() itself makes)
+  const own = /\b(ovf|ovfg|has-active)\b/g;
+  const strip = (v: string | null) => (v || '').replace(own, '').replace(/\s+/g, ' ').trim();
+  new MutationObserver((recs) => {
+    syncMore();
+    if (recs.some((r) => r.type === 'childList' || (r.target !== more && strip(r.oldValue) !== strip((r.target as HTMLElement).getAttribute('class'))))) later();
+  }).observe(bar, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'], attributeOldValue: true });
+  more.onclick = (ev) => {
+    ev.stopPropagation();
+    const r = more.getBoundingClientRect();
+    const items = folded().map((e) => ({
+      label: ((e.querySelector('span')?.textContent || e.getAttribute('aria-label') || e.title || '').trim() || e.title) + (e.classList.contains('active') ? '  ✓' : ''),
+      icon: e.querySelector('i')?.getAttribute('data-icon') || undefined,
+      action: () => {
+        // tools that open their own menu place it at the button: put the hidden button where "More" is first
+        e.style.left = `${r.left}px`; e.style.top = `${r.top}px`; e.style.width = `${r.width}px`; e.style.height = `${r.height}px`;
+        e.click();
+        setTimeout(() => { e.style.left = e.style.top = e.style.width = e.style.height = ''; }, 0);
+      },
+    }));
+    showMenu(items, Math.max(8, r.right - 230), r.bottom + 4);
+  };
+  const ro = new ResizeObserver(() => later());
+  ro.observe($('#topbar') as HTMLElement); ro.observe(bar);   // the toolbar's own space shrinks when Invite / the account appear
+  window.addEventListener('resize', later);
+  void (document as any).fonts?.ready?.then(later);
+  later();
 }
 
 // "Invite a friend" (Dec 8, asked for by Milan): the friend gets an email from this person (their name, replies go to them)
