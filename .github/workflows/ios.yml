@@ -1,9 +1,9 @@
-name: iPhone / iPad apps (Hotel Desk, PdfStudio, Store POS)
+name: iPhone / iPad apps (Hotel Desk, PdfStudio, Store POS, PhoneVault)
 # NOT released: this only checks that both apps compile for the iOS Simulator.
 # The signed TestFlight upload runs only when the Apple secrets exist (see ios-hotel/README.md): APPLE_TEAM_ID, ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8.
 on:
   push:
-    paths: ['ios-hotel/**', 'ios-pdfstudio/**', 'ios-storepos/**', 'ios-shared/**', 'source/app/index.html', 'source/app/android-shim.js', '.github/workflows/ios.yml']
+    paths: ['ios-hotel/**', 'ios-pdfstudio/**', 'ios-storepos/**', 'ios-phonevault/**', 'ios-shared/**', 'source/app/index.html', 'source/app/android-shim.js', '.github/workflows/ios.yml']
   workflow_dispatch:
 permissions:
   contents: write
@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: [ios-hotel, ios-pdfstudio, ios-storepos]
+        app: [ios-hotel, ios-pdfstudio, ios-storepos, ios-phonevault]
         include:
           - app: ios-hotel
             scheme: HotelDesk
@@ -21,6 +21,8 @@ jobs:
             scheme: PdfStudio
           - app: ios-storepos
             scheme: StorePOS
+          - app: ios-phonevault
+            scheme: PhoneVault
     steps:
       - uses: actions/checkout@v4
       - name: Use Xcode 26 or newer (Apple refuses uploads built with older SDKs)
