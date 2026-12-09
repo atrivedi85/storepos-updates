@@ -85,8 +85,18 @@ new MutationObserver(recs => {
   for (const r of recs) { const t = r.target.nodeType === 1 ? r.target : r.target.parentElement; const e = t && t.closest && t.closest('.err'); if (e && e.textContent.trim() && e.closest('#modal')) { e.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return; } }
 }).observe(document.getElementById('modal') || document.body, { childList: true, characterData: true, subtree: true });
 let M = null;                       // the master account's list of hotels (only for the seller)
+// "Open" on trivedipos.com/account links to /hotel/#hotel=<id>. The id is only a request: once signed in, the server decides (Open for the master, Switch for a login that has access to it).
+let wantHotel = (/^#hotel=([A-Za-z0-9_-]{1,64})$/.exec(location.hash) || [])[1] || '';
+if (wantHotel) { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* old browser */ } }
 async function refresh() {
-  if (!S) { const w = await api('/auth/whoami'); if (w.user.role === 'master' && !w.hotel) { S = null; return masterLoad(w.user); } M = null; }
+  if (!S) {
+    let w = await api('/auth/whoami');
+    if (wantHotel) {
+      const id = wantHotel; wantHotel = '';
+      if (!w.hotel || w.hotel.id !== id) { try { await api(w.user.master ? '/master/open' : '/auth/switch', w.user.master ? { id } : { hotel: id }); w = await api('/auth/whoami'); } catch (e) { toast(e.message, true); } }
+    }
+    if (w.user.role === 'master' && !w.hotel) { S = null; return masterLoad(w.user); } M = null;
+  }
   S = await api('/state'); if (!view.tapeStart) view.tapeStart = addDays(S.config.bdate, -1); render();
 }
 

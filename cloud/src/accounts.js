@@ -177,6 +177,12 @@ function renameEverywhere(L, from, to) {
 
 /* --- signed in: keep the books-key copy; app switches --- */
 export async function acctUser(L, req, p, me, H) {
+  if (p === '/api/my-access' && req.method === 'GET') {   // My account page (index.js adds Hotel Desk): what this person can open here. Names, ids and roles only, no books or sales.
+    const apps = appsOf(me), out = { user: { name: me.name || me.username, email: String(me.email || (String(me.username).includes('@') ? me.username : '')).trim().toLowerCase() }, apps, companies: [], stores: [] };
+    if (apps.books) { try { out.companies = L.listCompanies(me).map(c => ({ file: c.file, role: c.role, ownerName: c.ownerName, own: c.owner === me.username, hdr: c.hdr || null, key: c.key || null })); } catch (e) { out.companiesError = true; } }
+    if (apps.pos) { try { out.stores = L.rows('SELECT s.id, s.name, m.role, m.wrapped FROM store_members m JOIN stores s ON s.id=m.store_id WHERE m.user=? ORDER BY s.name', me.username).map(r => ({ storeId: r.id, name: r.name, role: r.role, pending: !r.wrapped })); } catch (e) { out.storesError = true; } }
+    return H.json(200, out);
+  }
   if (p === '/api/me/rename/code' && req.method === 'POST') {   // a different email than the one on file: prove it with a code
     const b = await H.jbody(2000), email = String(b.email || '').trim().toLowerCase();
     if (!H.validEmail(email) || email.length > 100) return H.json(400, { error: 'Type your full email address.' });

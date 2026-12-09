@@ -144,3 +144,7 @@ table.t{width:100%;border-collapse:collapse;margin-top:10px;font-size:15px}table
 .cta.quick{margin-top:12px}.cta.quick .btn{padding:11px 16px;font-size:15px}
 .nav{flex-wrap:wrap}@media(max-width:700px){.nav a{padding:8px 9px;font-size:14px}}
 .btn[hidden]{display:none}
+/* My apps and access (account page) */
+.apph{display:flex;align-items:baseline;gap:10px;margin:18px 0 4px}.apph:first-of-type{margin-top:6px}.apph h3{margin:0;font-size:16px}.apph span,.apsub{color:var(--muted);font-size:13px;font-weight:500}
+.approw{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}.appnm{min-width:0;word-break:break-word}.approw .btn{flex:none}
+.apnone{color:var(--muted);font-size:14.5px;margin:6px 0 0}.apnote{color:var(--bad);font-size:14px;margin:6px 0}.apnames .row{margin-top:8px}.apnames .f{max-width:220px}

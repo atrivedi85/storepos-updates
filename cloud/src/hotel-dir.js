@@ -197,6 +197,16 @@ export class DirectoryCore {
       return { status: 200, json: { key: k } };
     }
     if (p === '/internal/hotels') { if (!req.internal) throw err(404, 'Not found.'); return { status: 200, json: { hotels: this.allHotels().filter(h => h.status === 'active').map(h => ({ id: h.id, name: h.name, tz: h.tz, slug: this.ensureSlug(h).slug })) } }; }
+    if (p === '/internal/access') {   // My account page: which hotels may this e-mail open, and as what? Names, ids and roles only (only our own Worker can ask, after Ledger Desk vouched for the e-mail)
+      if (!req.internal) throw err(404, 'Not found.'); const email = normEmail((req.query || {}).email), u = validEmail(email) ? this.user(email) : null;
+      if (!u || u.disabled) return { status: 200, json: { linked: false, master: false, hotels: [] } };
+      const one = (h, role) => ({ id: h.id, name: h.name, role, roleName: ROLE_NAME[role] || role, status: h.status });
+      let list;
+      if (u.role === 'master') list = this.allHotels().map(h => one(h, 'master'));   // the master can open every hotel, turned off or not
+      else { const home = this.hotel(u.hotel); list = [home].concat((u.access || []).map(i => this.hotel(i))).filter(h => h && h.status === 'active').map(h => one(h, this.roleAt(u, h))); }
+      list = [...new Map(list.map(h => [h.id, h])).values()].sort((a, b) => a.name.localeCompare(b.name));
+      return { status: 200, json: { linked: true, master: u.role === 'master', hotels: list } };
+    }
     // Channex (hotel-channex.js): which hotel owns which Channex property, so the account-wide booking feed and the webhook can be sent to the right hotel. Only our own hotel objects and the Worker can ask.
     if (p === '/internal/channex/set') {
       if (!req.internal || !POST) throw err(404, 'Not found.'); const hid = String(b.hotel || ''), pid = clip(b.propertyId, 60); if (!this.hotel(hid) || !pid) throw err(404, 'Not found.');

@@ -633,6 +633,13 @@ await step('one owner, two hotels: the master adds a second hotel for the existi
   await p.waitForSelector('#usersBox table'); await p.click('#usersBox tr.click:has-text("dee@demo.com") td:first-child'); if (!(await p.locator('#u_access input:not(:disabled)').isChecked())) throw new Error('Demo Two should stay ticked after saving');
   await p.uncheck('#u_access input:not(:disabled)'); await p.click('[data-act=userSave]'); await p.waitForSelector('#toast:has-text("Login saved")'); await p.waitForSelector('#usersBox table'); await p.click('#usersBox tr.click:has-text("dee@demo.com") td:first-child'); if (await p.locator('#u_access input:not(:disabled)').isChecked()) throw new Error('Demo Two should be unticked');
   await go(p, '[data-nav=home]'); });
+await step('the account page link /hotel/#hotel=<id> opens that hotel (the server checks access); an unknown id is refused and leaves the person where they were', async () => {
+  const who = () => p.evaluate(() => fetch('/hotel/api/auth/whoami', { credentials: 'same-origin' }).then(r => r.json()));
+  const w0 = await who(), list = w0.user.hotels || []; const other = list.find(x => !x.current), home = list.find(x => x.current); if (!other || !home) throw new Error('two hotels expected, got ' + JSON.stringify(list));
+  await p.goto(base + '?a=1#hotel=' + other.id); await p.waitForSelector('.tiles'); const w1 = await who(); if (w1.hotel.id !== other.id) throw new Error('should be in ' + other.name + ' but is in ' + w1.hotel.name);
+  if (/hotel=/.test(await p.evaluate(() => location.href))) throw new Error('the address should be cleaned up');
+  await p.goto(base + '?a=2#hotel=nothotelid1234'); await p.waitForSelector('.tiles'); await p.waitForSelector('#toast:has-text("cannot open")'); const w2 = await who(); if (w2.hotel.id !== other.id) throw new Error('an unknown hotel must leave the person in the hotel they were in');
+  await p.goto(base + '?a=3#hotel=' + home.id); await p.waitForSelector('.tiles'); if ((await who()).hotel.id !== home.id) throw new Error('should be back in the first hotel'); });
 await step('Share this hotel: the owner shares Demo Two with the front desk login as Manager, changes the role in the list, then removes them', async () => {
   await p.$eval('[data-act=switchHotel]', e => e.click()); await p.waitForSelector('.tiles'); await go(p, '[data-nav=setup]'); await p.click('main [data-tab=users]'); await p.waitForSelector('#usersBox table'); await p.waitForSelector('#shareBox [data-act=shareGo]');
   await p.fill('#sh_email', 'dee@demo.com'); await p.selectOption('#sh_role', 'manager'); await p.click('[data-act=shareGo]'); await p.waitForSelector('#toast:has-text("can now open this hotel as Manager")');
