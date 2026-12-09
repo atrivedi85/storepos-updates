@@ -1,0 +1,47 @@
+name: Shop Schedule & Bonus Android app
+on:
+  push:
+    branches: [main]
+    paths: ['android-shopbonus/**', 'shopbonus/app/**', '.github/workflows/android-shopbonus.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the maths against the Excel workbook's answers
+        run: node shopbonus/test/excel.test.mjs
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Signing key (from repository secrets, if set)
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KS_B64" ]; then echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.jks"; echo "KS_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"; echo "SIGNED=release" >> "$GITHUB_ENV"; else echo "SIGNED=debug" >> "$GITHUB_ENV"; fi
+      - name: Build the APK
+        env:
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          VERSION_CODE: ${{ github.run_number }}
+        run: |
+          export VERSION_NAME=$(tr -d ' \r\n' < android-shopbonus/version.txt)
+          set -o pipefail
+          gradle -p android-shopbonus assembleRelease --no-daemon --stacktrace 2>&1 | tee build.log
+      - name: Publish to the shopbonus-android-latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android-shopbonus/app/build/outputs/apk/release/app-release.apk ShopScheduleBonus.apk
+          V=$(tr -d ' \r\n' < android-shopbonus/version.txt)
+          printf '{"version":"%s","build":%s,"signed":"%s","commit":"%s"}\n' "$V" "${{ github.run_number }}" "$SIGNED" "${{ github.sha }}" > shopbonus-android-build.json
+          gh release view shopbonus-android-latest >/dev/null 2>&1 || gh release create shopbonus-android-latest --title "Shop Schedule & Bonus for Android" --notes "Latest Android build of Shop Schedule & Bonus." --latest=false
+          gh release upload shopbonus-android-latest ShopScheduleBonus.apk shopbonus-android-build.json --clobber
+      - name: Show the end of the build log if something failed
+        if: failure()
+        run: tail -n 80 build.log || true

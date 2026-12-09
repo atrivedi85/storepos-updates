@@ -1,0 +1,40 @@
+plugins { id 'com.android.application' }
+
+// Shop Schedule & Bonus: a small Android shell around the pages in shopbonus/app (the same files, packed into the app).
+// No libraries, no internet permission: everything stays on the device.
+android {
+    namespace 'com.trivedipos.shopbonus'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'com.trivedipos.shopbonus'
+        minSdk 26
+        targetSdk 36
+        versionCode 1 + ((System.getenv('VERSION_CODE') ?: '1') as int)
+        versionName System.getenv('VERSION_NAME') ?: '1.0.0'
+    }
+    sourceSets { main { assets.srcDirs = ['../../shopbonus/app'] } }
+
+    signingConfigs {
+        release {
+            def ks = System.getenv('KS_FILE')
+            if (ks) {
+                storeFile file(ks)
+                storePassword System.getenv('KS_PASS')
+                keyAlias System.getenv('KS_ALIAS') ?: 'storepos'
+                keyPassword System.getenv('KS_PASS')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig System.getenv('KS_FILE') ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    lint { checkReleaseBuilds false; abortOnError false }
+}
