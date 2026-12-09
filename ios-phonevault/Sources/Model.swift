@@ -81,7 +81,10 @@ final class AppModel: ObservableObject {
     @Published var progress = Progress(step: "", item: "", done: 0, total: 0)
     @Published var history: [RunRecord] = History.load()
     @Published var destName = Destination.displayName
-    @Published var demo = false
+    /// Demo mode; also turned on by the launch argument `-pvDemo YES` (App Store screenshots).
+    @Published var demo = UserDefaults.standard.bool(forKey: "pvDemo")
+    /// Tab to open first (launch argument `-pvTab 0/1/2`, for screenshots).
+    @Published var tab = UserDefaults.standard.integer(forKey: "pvTab")
     @Published var message: String?
     private var engine: BackupEngine?
 

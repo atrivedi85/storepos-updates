@@ -70,10 +70,10 @@ struct LockView: View {
 struct RootView: View {
     @EnvironmentObject var model: AppModel
     var body: some View {
-        TabView {
-            BackupTab().tabItem { Label("Backup", systemImage: "externaldrive.fill.badge.icloud") }
-            HistoryTab().tabItem { Label("History", systemImage: "clock.arrow.circlepath") }
-            SettingsTab().tabItem { Label("Settings", systemImage: "gearshape") }
+        TabView(selection: $model.tab) {
+            BackupTab().tabItem { Label("Backup", systemImage: "externaldrive.fill.badge.icloud") }.tag(0)
+            HistoryTab().tabItem { Label("History", systemImage: "clock.arrow.circlepath") }.tag(1)
+            SettingsTab().tabItem { Label("Settings", systemImage: "gearshape") }.tag(2)
         }
         .alert(model.message ?? "", isPresented: Binding(get: { model.message != nil }, set: { if !$0 { model.message = nil } })) {
             Button("OK", role: .cancel) { }

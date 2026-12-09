@@ -90,6 +90,12 @@ jobs:
           - app: ios-pdfstudio
             scheme: PdfStudio
             bundle: com.trivedipos.pdfstudio
+          - app: ios-storepos
+            scheme: StorePOS
+            bundle: com.storeposapp.pos
+          - app: ios-phonevault
+            scheme: PhoneVault
+            bundle: app.homevaultbackupapp.homevaultbackup
     env:
       TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
       KEY_ID: ${{ secrets.ASC_KEY_ID }}
