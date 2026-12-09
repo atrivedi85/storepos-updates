@@ -320,6 +320,36 @@ final class POSViewController: UIViewController, WKUIDelegate, WKNavigationDeleg
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { webView.reload() }
+
+    /// App Store screenshots only (launch argument `-posDemo YES`): fills the first-start setup with a made-up store
+    /// "Demo Market" (owner PIN 1234), loads the sample items, signs in and opens the register. Never used otherwise.
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        guard UserDefaults.standard.bool(forKey: "posDemo") else { return }
+        let screen = UserDefaults.standard.string(forKey: "posScreen") ?? "register"
+        let js = """
+        (async function () {
+          const w = ms => new Promise(r => setTimeout(r, ms));
+          for (let i = 0; i < 60 && typeof S === 'undefined'; i++) await w(250);
+          await w(800);
+          const su = document.getElementById('su_name');
+          if (su) {
+            const set = (id, v) => { const e = document.getElementById(id); if (e) e.value = v; };
+            set('su_name', 'Demo Market'); set('su_addr', '100 Main Street, Springfield'); set('su_phone', '(555) 010-0100');
+            set('su_tax', '7'); set('su_owner', 'Owner'); set('su_pin', '1234'); set('su_pin2', '1234');
+            document.querySelector('[data-a=setupDone]').click();
+            await w(1500);
+          }
+          if (!S.products.length && typeof seedProducts === 'function') {
+            const cats = new Set(S.settings.categories.map(c => c.name));
+            for (const p of seedProducts()) { delete p.sample; if (!cats.has(p.cat)) { cats.add(p.cat); S.settings.categories.push({ name: p.cat, color: '#4a5a75' }); } await DB.put('products', p); S.products.push(p); }
+            await DB.put('kv', clone(S.settings), 'settings');
+            reindex();
+          }
+          S.user = S.users[0]; S.screen = '\(screen)'; render();
+        })();
+        """
+        webView.evaluateJavaScript(js, completionHandler: nil)
+    }
 }
 
 /// WebKit keeps its message handler alive; this stops that from keeping the screen alive forever.

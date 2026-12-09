@@ -28,7 +28,7 @@ jobs:
           RT=$(xcrun simctl list runtimes -j | python3 -c "import json,sys; r=[x for x in json.load(sys.stdin)['runtimes'] if x['platform']=='iOS' and x['isAvailable']]; print(sorted(r,key=lambda x:[int(v) for v in x['version'].split('.')])[-1]['identifier'])")
           echo "RT=$RT" >> $GITHUB_ENV
           pick() { xcrun simctl list devicetypes -j | python3 -c "import json,sys,re; t=[d for d in json.load(sys.stdin)['devicetypes'] if re.search(sys.argv[1], d['name'])]; print(t[-1]['identifier'])" "$1"; }
-          PHONE=$(xcrun simctl create shot-phone "$(pick 'iPhone.*Pro Max')" "$RT")
+          PHONE=$(xcrun simctl create shot-phone "$(pick 'iPhone 1[5-9] Pro Max|iPhone 2[0-9] Pro Max|iPhone 1[5-9] Plus')" "$RT")
           PAD=$(xcrun simctl create shot-pad "$(pick 'iPad Pro.*13')" "$RT")
           echo "PHONE=$PHONE" >> $GITHUB_ENV; echo "PAD=$PAD" >> $GITHUB_ENV
           xcrun simctl boot "$PHONE"; xcrun simctl boot "$PAD"
@@ -59,12 +59,12 @@ jobs:
                   xcrun simctl io "$D" screenshot "$OUT/0$((TAB+1)).png"
                 done
               else
-                xcrun simctl launch --terminate-running-process "$D" $BID
-                sleep 20
-                xcrun simctl io "$D" screenshot "$OUT/01.png"
-                xcrun simctl launch --terminate-running-process "$D" $BID
-                sleep 12
-                xcrun simctl io "$D" screenshot "$OUT/02.png"
+                N=1
+                for SCR in register items reports orders; do
+                  xcrun simctl launch --terminate-running-process "$D" $BID -posDemo YES -posScreen $SCR
+                  sleep 14
+                  xcrun simctl io "$D" screenshot "$OUT/0$N.png"; N=$((N+1))
+                done
               fi
               xcrun simctl terminate "$D" $BID || true
             done
