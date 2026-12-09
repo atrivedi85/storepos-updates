@@ -1,8 +1,7 @@
 name: Shop Schedule & Bonus Android app
+# Dec 9, 2026: the owner chose WEB ONLY (trivedipos.com/shop/). The Android shell is kept but no longer built on every push;
+# run this by hand if an APK is ever wanted again.
 on:
-  push:
-    branches: [main]
-    paths: ['android-shopbonus/**', 'shopbonus/app/**', '.github/workflows/android-shopbonus.yml']
   workflow_dispatch:
 permissions:
   contents: write

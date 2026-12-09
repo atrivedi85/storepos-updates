@@ -1,4 +1,7 @@
-# Shop Schedule & Bonus (Android app for the owner's friend)
+# Shop Schedule & Bonus (web app for the owner's friend, trivedipos.com/shop/)
+
+**Dec 9, 2026: WEB ONLY.** The owner dropped the Android app the same day it was made; the site no longer links an APK.
+The Android shell (`android-shopbonus/`) stays in the repo but its workflow only runs by hand.
 
 The friend's Excel workbook "Schedule - Food Cost - Bonus 2027" (a sandwich shop's weekly schedule, food cost and
 monthly bonus) as an Android app. Same pages, same yellow / grey boxes, same maths.
@@ -13,7 +16,7 @@ monthly bonus) as an Android app. Same pages, same yellow / grey boxes, same mat
   formulas change. The workbook itself is not in this repo (it is the friend's file).
 
 ## Web version
-trivedipos.com/shop/ — `cloud/build-public.sh` copies `app/` there (push to `main` publishes). Same pages; numbers stay in that browser (localStorage), so each phone or computer has its own. Linked from trivedipos.com/download.
+trivedipos.com/shop/ — `cloud/build-public.sh` copies `app/` there (push to `main` publishes). Same pages; numbers stay in that browser (localStorage), so each phone or computer has its own. Linked from the Products menu and the home page.
 
 ## Pages (the workbook's tabs)
 START HERE (store, pay per hour, labor goal, how sales split over the week, warning colors) · WEEK 1–5 (schedule
