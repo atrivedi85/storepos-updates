@@ -12,6 +12,9 @@ monthly bonus) as an Android app. Same pages, same yellow / grey boxes, same mat
 - `test/make_cases.py` — re-makes `cases.json` from the workbook with LibreOffice. Only needed if the workbook's
   formulas change. The workbook itself is not in this repo (it is the friend's file).
 
+## Web version
+trivedipos.com/shop/ — `cloud/build-public.sh` copies `app/` there (push to `main` publishes). Same pages; numbers stay in that browser (localStorage), so each phone or computer has its own. Linked from trivedipos.com/download.
+
 ## Pages (the workbook's tabs)
 START HERE (store, pay per hour, labor goal, how sales split over the week, warning colors) · WEEK 1–5 (schedule
 with IN / OUT times, hours we can afford, labor %) · FOOD COST (vendor budgets and spent) · MONTH (actual sales,

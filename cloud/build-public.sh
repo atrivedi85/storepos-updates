@@ -14,6 +14,8 @@ cp ../source/app/icon.png public/icon.png
 mkdir -p public/books && cp -r ../ledger/app/. public/books/
 # Hotel Desk (trivedipos.com/hotel)
 mkdir -p public/hotel && cp -r ../hotel/app/. public/hotel/
+# Shop Schedule & Bonus, web version (trivedipos.com/shop): the same pages as the Android app; numbers stay in the visitor's browser
+mkdir -p public/shop && cp -r ../shopbonus/app/. public/shop/
 # Apps button (switch between trivedipos.com apps). The script itself is served by the PdfStudio Worker at /pdfstudio/apps.js.
 for f in public/pos/index.html public/books/index.html public/books/login.html public/hotel/index.html public/math/index.html; do
   [ -f "$f" ] && sed -i 's#</body>#<script src="/pdfstudio/apps.js" defer></script></body>#' "$f"
@@ -22,5 +24,5 @@ done
 for f in public/pos/index.html public/books/index.html public/math/index.html; do
   [ -f "$f" ] && sed -i 's#</body>#<script src="/account-bar.js" defer></script></body>#' "$f"
 done
-printf 'User-agent: *\nAllow: /$\nDisallow: /pos/\nDisallow: /books/\nDisallow: /math/\nAllow: /hotel/book/\nDisallow: /hotel/\nDisallow: /api/\nDisallow: /v1/\nDisallow: /account\n' > public/robots.txt
+printf 'User-agent: *\nAllow: /$\nDisallow: /pos/\nDisallow: /books/\nDisallow: /math/\nDisallow: /shop/\nAllow: /hotel/book/\nDisallow: /hotel/\nDisallow: /api/\nDisallow: /v1/\nDisallow: /account\n' > public/robots.txt
 echo "website ready: $(find public -type f | wc -l) files"
