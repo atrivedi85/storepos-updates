@@ -1,5 +1,5 @@
 // Hotel Desk: video calls between staff (owner, Dec 5 2026). Server side: cloud/src/hotel-call.js. Loaded after chat.js.
-// The call button is in the Staff Chat header. Calling rings everyone at this hotel who has Hotel Desk open; the first to answer takes it.
+// The call button is in the Staff Chat header. It asks who to call and rings only that person (owner, Dec 8 2026).
 // Picture and sound travel straight between the two devices (WebRTC); nothing of the call is recorded or stored.
 'use strict';
 const CL = { id: '', state: '', pc: null, local: null, timer: 0, ring: null, ringT: 0, ignored: {}, video: true, started: 0, pending: [], haveRemote: false };
@@ -13,7 +13,7 @@ const CL_IC = {
 // Inside the Android app the microphone is not allowed yet (it comes with the next app version, which will have micOk): no call button there for now.
 const clCan = () => { try { if (typeof phApp === 'function' && phApp() && typeof appBridge().micOk !== 'function') return false; return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.RTCPeerConnection); } catch (e) { return false; } };
 const clOp = (name, a) => api('/op', { op: name, a: a || {} });
-const clBtn = () => clCan() ? `<button type="button" class="chhb" data-cl="start" aria-label="Video call" title="Video call: rings everyone at this hotel who has Hotel Desk open">${CL_IC.video}</button>` : '';
+const clBtn = () => clCan() ? `<button type="button" class="chhb" data-cl="start" aria-label="Video call" title="Video call: pick who to call">${CL_IC.video}</button>` : '';
 function clTone(kind) {   // a soft ring (incoming) or ring-back (calling); stops with clToneStop
   clToneStop(); const beep = () => { try { const C = window.AudioContext || window.webkitAudioContext; if (!C) return; const a = CH.ac || (CH.ac = new C()), t = a.currentTime; (kind === 'in' ? [[784, 0], [988, .18], [784, .36], [988, .54]] : [[440, 0], [440, .5]]).forEach(([f, d]) => { const o = a.createOscillator(), g = a.createGain(); o.frequency.value = f; g.gain.setValueAtTime(0, t + d); g.gain.linearRampToValueAtTime(kind === 'in' ? .2 : .07, t + d + .02); g.gain.exponentialRampToValueAtTime(.001, t + d + (kind === 'in' ? .16 : .4)); o.connect(g).connect(a.destination); o.start(t + d); o.stop(t + d + .45); }); } catch (e) { /* silent */ } };
   beep(); CL.ringT = setInterval(beep, kind === 'in' ? 2200 : 3000);
@@ -61,11 +61,18 @@ async function clTick() {
     for (const m of d.sig) await clSignal(m);
   } catch (e) { if (e.status === 401) clClose(); } finally { CL.busy = false; }
 }
-async function clStart() {
+async function clPick() {   // who to call: the people who use Staff Chat here, most recently active first
   if (CL.id) return; if (!clCan()) return toast('This browser cannot make video calls.', true);
-  CL.local = await clMedia(true); CL.state = 'calling'; CL.peer = '';
-  try { const d = await clOp('callStart', { video: CL.local.getVideoTracks().length > 0 }); CL.id = d.call.id; } catch (e) { clClose(); throw e; }
-  clDraw('Calling… ringing everyone who has Hotel Desk open'); clTone('out'); CL.timer = setInterval(clTick, 1000);
+  const d = await clOp('callPeople'), P = (d.people || []).sort((a, b) => b.at - a.at), now = Date.now();
+  if (!P.length) return toast('Nobody else has used Staff Chat here yet.', true);
+  $('#clPick') && $('#clPick').remove();
+  document.body.insertAdjacentHTML('beforeend', `<div class="clpick" id="clPick" role="dialog" aria-label="Who to call"><div class="clpbox"><b>Who do you want to call?</b><div class="clplist">${P.map(x => `<button type="button" data-cl="call" data-to="${x.id}" data-name="${esc(x.name)}"><span class="clpav" style="background:${chColor(x.name)}">${esc(chInitials(x.name))}</span><span>${esc(x.name)}${now - x.at < 10 * 60e3 ? ' <small>· active now</small>' : ''}</span></button>`).join('')}</div><button type="button" class="clpx" data-cl="pickx">Cancel</button></div></div>`);
+}
+async function clStart(to, name) {
+  if (CL.id) return; if (!clCan()) return toast('This browser cannot make video calls.', true);
+  CL.local = await clMedia(true); CL.state = 'calling'; CL.peer = name || '';
+  try { const d = await clOp('callStart', { to, video: CL.local.getVideoTracks().length > 0 }); CL.id = d.call.id; } catch (e) { clClose(); throw e; }
+  clDraw('Calling ' + (name || '') + '…'); clTone('out'); CL.timer = setInterval(clTick, 1000);
 }
 async function clAnswer() {
   const r = CL.ring; if (!r || CL.id) return; clRingHide(); CL.local = await clMedia(r.video);
@@ -88,7 +95,9 @@ function clCheck(counts) { if (counts && counts.ring && S && S.me) clRingShow(co
 
 document.addEventListener('click', e => {
   const el = e.target.closest && e.target.closest('[data-cl]'); if (!el) return; e.preventDefault(); e.stopPropagation(); const a = el.dataset.cl;
-  if (a === 'start') return run(clStart);
+  if (a === 'start') return run(clPick);
+  if (a === 'pickx') { const p = $('#clPick'); if (p) p.remove(); return; }
+  if (a === 'call') { const p = $('#clPick'); if (p) p.remove(); return run(() => clStart(Number(el.dataset.to), el.dataset.name)); }
   if (a === 'answer') return run(clAnswer);
   if (a === 'decline') { if (CL.ring) CL.ignored[CL.ring.id] = 1; return clRingHide(); }
   if (a === 'end') return clHang();

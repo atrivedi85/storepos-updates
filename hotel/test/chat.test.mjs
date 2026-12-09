@@ -171,16 +171,20 @@ await t('notifications in the phone/tablet apps (Firebase): the app token is kep
   site.fcmKey = '';
 });
 
-await t('video calls: ringing reaches everyone else, the first to answer takes it, only the two in the call can pass signals, one call at a time, nothing is stored', async () => {
-  core.clock = () => Date.now(); core._call = null; const k = (await okOp('callStart', { video: true }, gm)).call; assert.equal(k.state, 'ring'); assert.equal(k.mine, true);
-  assert.equal((await st(desk)).chat.ring.from, 'Gina GM'); assert.equal((await st(hk)).chat.ring.id, k.id); assert.equal((await st(gm)).chat.ring, undefined, 'the caller does not ring');
-  assert.equal((await op('callStart', {}, desk)).status, 409); assert.equal((await op('callAnswer', { id: k.id }, gm)).status, 400); assert.equal((await op('callSignal', { id: k.id, data: { sdp: 1 } }, gm)).status, 403, 'not answered yet');
-  assert.equal((await okOp('callAnswer', { id: k.id }, desk)).call.to, 'Dee Desk'); assert.equal((await op('callAnswer', { id: k.id }, hk)).status, 409); assert.equal((await st(hk)).chat.ring, undefined);
+await t('video calls: only the person picked rings and can answer, only the two in the call can pass signals, one call at a time, nothing is stored', async () => {
+  core.clock = () => Date.now(); core._call = null;
+  const ppl = (await okOp('callPeople', {}, gm)).people, pid = n => ppl.find(x => x.name === n).id; assert.ok(!ppl.some(x => x.name === 'Gina GM'), 'not yourself'); assert.ok(pid('Dee Desk') && pid('Mia Maid'));
+  assert.equal((await op('callStart', { video: true }, gm)).status, 400, 'pick who to call');
+  const k = (await okOp('callStart', { to: pid('Dee Desk'), video: true }, gm)).call; assert.equal(k.state, 'ring'); assert.equal(k.mine, true);
+  assert.equal((await st(desk)).chat.ring.from, 'Gina GM'); assert.equal((await st(hk)).chat.ring, undefined, 'somebody not called does not ring'); assert.equal((await st(gm)).chat.ring, undefined, 'the caller does not ring');
+  assert.equal((await op('callAnswer', { id: k.id }, hk)).status, 403, 'and cannot answer it');
+  assert.equal((await op('callStart', { to: pid('Dee Desk') }, desk)).status, 400); assert.equal((await op('callAnswer', { id: k.id }, gm)).status, 400); assert.equal((await op('callSignal', { id: k.id, data: { sdp: 1 } }, gm)).status, 403, 'not answered yet');
+  assert.equal((await okOp('callAnswer', { id: k.id }, desk)).call.to, 'Dee Desk'); assert.equal((await st(hk)).chat.ring, undefined);
   await okOp('callSignal', { id: k.id, data: { sdp: { type: 'offer', sdp: 'v=0' } } }, gm); assert.equal((await op('callSignal', { id: k.id, data: { ice: 1 } }, hk)).status, 403, 'a third person cannot join or listen');
   assert.deepEqual((await okOp('callPoll', {}, hk)).sig, []); assert.deepEqual((await okOp('callPoll', {}, desk)).sig, [{ sdp: { type: 'offer', sdp: 'v=0' } }]); assert.deepEqual((await okOp('callPoll', {}, desk)).sig, [], 'read once');
   assert.equal((await op('callSignal', { id: k.id, data: { x: 'y'.repeat(40000) } }, desk)).status, 413);
   await okOp('callEnd', { id: k.id }, hk); assert.equal((await okOp('callPoll', {}, gm)).call.state, 'live', 'somebody else cannot end it'); await okOp('callEnd', { id: k.id }, desk); assert.equal((await okOp('callPoll', {}, gm)).call.state, 'end');
-  const k2 = (await okOp('callStart', {}, hk)).call; core.clock = () => Date.now() + 46000; const p = (await okOp('callPoll', {}, hk)).call; assert.equal(p.state, 'end'); assert.equal(p.why, 'missed'); assert.notEqual(k2.id, k.id);
+  const k2 = (await okOp('callStart', { to: (await okOp('callPeople', {}, hk)).people[0].id }, hk)).call; core.clock = () => Date.now() + 46000; const p = (await okOp('callPoll', {}, hk)).call; assert.equal(p.state, 'end'); assert.equal(p.why, 'missed'); assert.notEqual(k2.id, k.id);
   assert.ok(!core.rows("SELECT name FROM sqlite_master WHERE name LIKE '%call%'").length, 'no call table: nothing about a call is kept'); core._call = null;
 });
 

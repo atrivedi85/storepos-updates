@@ -264,3 +264,14 @@ body.chdock .chhintpop{left:0;right:440px}
 .chhpBtns{display:flex;justify-content:flex-end;gap:8px}.chhpBtns .btn{min-width:90px}
 .chhint.done{cursor:default;background:#f1f5f9;border-color:#e2e8f0;color:#64748b}.chhint.done span{color:#94a3b8}
 .chhpGo{box-shadow:0 0 0 4px rgba(18,161,80,.3)!important;background:#12a150!important;border-color:#12a150!important;color:#fff!important}
+
+/* Who to call (Dec 8 2026): a call rings only the person picked */
+.clpick { position: fixed; inset: 0; background: rgba(15, 23, 42, .45); display: flex; align-items: center; justify-content: center; z-index: 10050; }
+.clpbox { background: #fff; border-radius: 16px; padding: 18px; width: min(360px, 92vw); max-height: 80vh; overflow: auto; box-shadow: 0 20px 50px rgba(0,0,0,.25); }
+.clpbox > b { display: block; font-size: 17px; margin-bottom: 10px; }
+.clplist { display: grid; gap: 6px; }
+.clplist button { display: flex; align-items: center; gap: 10px; border: 1px solid #e3e8ef; background: #fff; border-radius: 12px; padding: 8px 10px; font-size: 15px; text-align: left; cursor: pointer; }
+.clplist button:hover { background: #f2f7ff; border-color: #b9d3fb; }
+.clplist small { color: #1a9b54; }
+.clpav { width: 34px; height: 34px; border-radius: 50%; color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 13px; flex: none; }
+.clpx { margin-top: 12px; width: 100%; border: 0; background: #eef1f5; border-radius: 10px; padding: 9px; font-weight: 600; cursor: pointer; }

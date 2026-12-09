@@ -90,7 +90,7 @@ export async function run(core, task, fetchFn) {
   if (task.act !== 'send') return {};
   try {
     core.sql.exec('DELETE FROM chatsub WHERE at < ?', now - SUB_KEEP_MS);
-    const subs = core.rows('SELECT * FROM chatsub WHERE user <> ? LIMIT 200', String(task.except || '')); if (!subs.length) return {};
+    const subs = task.only ? core.rows('SELECT * FROM chatsub WHERE user = ? AND user <> ? LIMIT 50', String(task.only), String(task.except || '')) : core.rows('SELECT * FROM chatsub WHERE user <> ? LIMIT 200', String(task.except || ''));   // a call: only the person called if (!subs.length) return {};
     const msg = { title: String(task.from || 'Staff Chat').slice(0, 60) + (core.hotelName ? ' · ' + core.hotelName : ''), body: (task.todo ? '📌 ' : '') + String(task.text || '').slice(0, 160), tag: task.call ? 'hotel-desk-call' : 'hotel-desk-chat', url: '/hotel/#chat', call: !!task.call };
     const apps = subs.filter(s => s.endpoint.startsWith('fcm:')), cfg = fcmCfg(core.fcmKey); if (apps.length && cfg) await fcmSend(core, cfg, apps, msg, now, fetchFn);
     const k = await keys(core), web = subs.filter(s => !s.endpoint.startsWith('fcm:')); if (!k || !web.length) return {}; const payload = JSON.stringify(msg);
