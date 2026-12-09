@@ -199,6 +199,21 @@ export async function handleApi(request, env, url, ctx) {
   const method = request.method;
 
   // "Send for signature": signer links are public, the rest needs a signed-in owner
+  // "Invite a friend" (Dec 8): passed on to the Trivedi account server with the person's own sign-in, so the invite comes from them.
+  // Lives under esign/ so the desktop app can reach it through its existing e-sign channel (no new desktop plumbing).
+  if (route === 'esign/friends' || route === 'esign/friends/invite') {
+    const auth = await authenticate(request, env, url);
+    if (!auth) return fail(401, 'Sign in to PdfStudio first.');
+    const invite = route === 'esign/friends/invite';
+    if (method !== (invite ? 'POST' : 'GET')) return fail(405, 'Method not allowed.');
+    const token = auth.via === 'ledger' ? ledgerTokenFromRequest(request) : await openToken(env, auth.sealed);
+    if (!token) return fail(401, 'Sign out and sign back in with your Trivedi account.');
+    let body;
+    if (invite) { const b = await readJson(request).catch(() => null); if (!b) return fail(400, 'Bad request.'); body = { email: String(b.email || '').slice(0, 120), note: String(b.note || '').slice(0, 500) }; }
+    const r = await ledgerCall(env, invite ? '/api/friends/invite' : '/api/friends', { method, body, token, retry: !invite, timeout: 25000 });
+    if (r.status === 0) return fail(503, 'Could not reach the account server. Try again.');
+    return json(r.data, r.status);
+  }
   if (route.startsWith('esign/')) return handleEsign(request, env, url, route, () => authenticate(request, env, url), ctx);
 
   // ---- public ----

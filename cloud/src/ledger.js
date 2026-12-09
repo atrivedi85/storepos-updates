@@ -132,8 +132,8 @@ export async function sendMail(cfg, msg) {
     const part = t => b64(String(t).replace(/\r?\n/g, '\r\n')).replace(/.{1,76}/g, '$&\r\n'), bnd = 'hd' + rnd(10).toString('hex');
     // With msg.html (Hotel Desk's night audit report) the mail carries a plain-text part and an HTML part; otherwise plain text as before.
     const body = msg.html ? '--' + bnd + '\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n' + part(msg.text || '') + '--' + bnd + '\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n' + part(msg.html) + '--' + bnd + '--\r\n' : part(msg.text);
-    const head = ['From: ' + (msg.fromName ? encWord(clean(msg.fromName)) + ' ' : '') + '<' + from + '>', 'To: <' + clean(msg.to) + '>', 'Subject: ' + encWord(clean(msg.subject)),
-      'Date: ' + new Date().toUTCString().replace('GMT', '+0000'), 'Message-ID: <' + rnd(12).toString('hex') + '@trivedipos.com>', 'MIME-Version: 1.0'].concat(msg.html ? ['Content-Type: multipart/alternative; boundary="' + bnd + '"'] : ['Content-Type: text/plain; charset=utf-8', 'Content-Transfer-Encoding: base64']).join('\r\n');
+    const head = ['From: ' + (msg.fromName ? encWord(clean(msg.fromName)) + ' ' : '') + '<' + from + '>', 'To: <' + clean(msg.to) + '>'].concat(msg.replyTo ? ['Reply-To: <' + clean(msg.replyTo) + '>'] : []).concat(['Subject: ' + encWord(clean(msg.subject)),
+      'Date: ' + new Date().toUTCString().replace('GMT', '+0000'), 'Message-ID: <' + rnd(12).toString('hex') + '@trivedipos.com>', 'MIME-Version: 1.0']).concat(msg.html ? ['Content-Type: multipart/alternative; boundary="' + bnd + '"'] : ['Content-Type: text/plain; charset=utf-8', 'Content-Transfer-Encoding: base64']).join('\r\n');
     await cmd(head + '\r\n\r\n' + body + '.', [250]);
     try { await Promise.race([w.write(te.encode('QUIT\r\n')), deadline]); } catch (e) { /* accepted already */ }
   } finally {
@@ -380,7 +380,7 @@ export class Ledger extends DurableObject {
     if (p === '/api/setup-needed') return json(200, { needed: !this.one('SELECT 1 x FROM users LIMIT 1') });
     if (p === '/api/invite/check' && req.method === 'POST') {
       const b = await jbody(); const locked = this.lockedFor('#invite'); if (locked) return json(429, { error: locked });
-      const inv = this.findInvite(b.code);
+      const inv0 = this.findInvite(b.code), inv = inv0 && !inv0.friend ? inv0 : null;   // a friend's PdfStudio invite opens the sign-up page, not this one
       if (!inv) { this.noteFail('#invite'); return json(404, { error: 'This invite link is not valid. Ask the owner for a new one.' }); }
       const st = invStatus(inv);
       if (st !== 'waiting') return json(410, { error: st === 'used' ? 'This invite was already used. Sign in instead, or ask the owner for a new invite.' : st === 'expired' ? 'This invite has expired. Ask the owner for a new one.' : 'This invite was cancelled.' });
@@ -388,7 +388,7 @@ export class Ledger extends DurableObject {
     }
     if (p === '/api/invite/accept' && req.method === 'POST') {
       const b = await jbody(); const locked = this.lockedFor('#invite'); if (locked) return json(429, { error: locked });
-      const inv = this.findInvite(b.code);
+      const inv0 = this.findInvite(b.code), inv = inv0 && !inv0.friend ? inv0 : null;
       if (!inv || invStatus(inv) !== 'waiting') { this.noteFail('#invite'); return json(410, { error: 'This invite link can\'t be used. Ask the owner for a new one.' }); }
       const username = normUser(b.username);
       if (!validUser(username)) return json(400, { error: 'Use 2–32 letters or numbers for the user name (dots, dashes and underscores are OK).' });

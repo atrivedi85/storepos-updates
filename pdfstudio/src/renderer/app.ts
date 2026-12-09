@@ -269,6 +269,8 @@ export class App implements PageHooks {
   private updateZoomUi() {
     const t = this.active;
     $('#stZoom').textContent = t ? `${Math.round(t.zoom * 100)}%` : '';
+    $('#zoomFloat').classList.toggle('hidden', !t);
+    if (t) $('#zfPct').textContent = `${Math.round(t.zoom * 100)}%`;
     const sel = $('#zoomSelect') as HTMLSelectElement;
     if (t) {
       const v = typeof t.zoomMode === 'number' ? String(t.zoomMode) : t.zoomMode;
@@ -787,6 +789,7 @@ function bind() {
     redo: () => app.undo(true),
     zoomIn: () => app.zoomBy(1.2),
     zoomOut: () => app.zoomBy(1 / 1.2),
+    zoomFit: () => app.setZoomMode('fitwidth'),
     search: () => app.openSearch(),
     searchClose: () => app.closeSearch(),
     searchNext: () => app.stepSearch(1),
@@ -945,6 +948,9 @@ function showAccount(st: AuthSt) {
   out.onclick = signOut;
   el.append(who, out);
 
+  const inv = $('#inviteBtn') as HTMLButtonElement;
+  inv.classList.toggle('hidden', !!st.offline);
+  inv.onclick = () => inviteFriend();
   // Account button, top right
   const btn = $('#acctBtn') as HTMLButtonElement;
   const name = st.username || 'Account';
@@ -958,9 +964,36 @@ function showAccount(st: AuthSt) {
     const r = btn.getBoundingClientRect();
     const items: MenuItem[] = [{ label: `Signed in as ${name}`, disabled: true }];
     if (st.offline) items.push({ label: `Offline: reconnect within ${st.daysLeft} day${st.daysLeft === 1 ? '' : 's'}`, disabled: true });
-    items.push({ sep: true }, { label: 'My cloud files', icon: 'cloud', action: () => app.cloudPanel() }, { label: 'Switch app', icon: 'apps', action: () => appsMenu() }, { label: 'Sign out', icon: 'logout', action: signOut });
+    items.push({ sep: true }, { label: 'Invite a friend…', icon: 'invite', action: () => inviteFriend() }, { label: 'My cloud files', icon: 'cloud', action: () => app.cloudPanel() }, { label: 'Switch app', icon: 'apps', action: () => appsMenu() }, { label: 'Sign out', icon: 'logout', action: signOut });
     showMenu(items, r.right - 220, r.bottom + 4);
   };
+}
+
+// "Invite a friend" (Dec 8, asked for by Milan): the friend gets an email from this person (their name, replies go to them)
+// with a link to make a free account and the links to use / download PdfStudio. Signing up with that link is ready right away.
+async function inviteFriend(email = '', note = '', error = '') {
+  const form = el('div', 'friend-form');
+  form.innerHTML = `<p style="margin:0">Your friend gets an email <b>from you</b> with a link to make a free account and to use or download PdfStudio. Replies come to your email.</p>
+    <label for="frEmail">Friend's email</label><input id="frEmail" type="email" autocomplete="off" placeholder="friend@example.com" value="${esc(email)}">
+    <label for="frNote">A short note (optional)</label><textarea id="frNote" maxlength="500" placeholder="Try this, it's what I use for my PDFs.">${esc(note)}</textarea>
+    <div class="err" role="alert">${esc(error)}</div><div class="sent"></div>`;
+  api.esign('GET', 'friends').then((d: any) => {
+    const list = (d && d.invites) || [];
+    if (!list.length) return;
+    const words: Record<string, string> = { waiting: 'invited', joined: 'joined ✓', expired: 'link expired', cancelled: 'replaced' };
+    const box = form.querySelector('.sent') as HTMLElement;
+    box.innerHTML = '<b>Invites you sent</b>' + list.map((i: any) => `<div><span>${esc(i.email)}</span><span>${esc(words[i.status] || i.status)}</span></div>`).join('');
+  }).catch(() => { /* the list is only a nicety */ });
+  const r = await modal('Invite a friend to PdfStudio', form, [{ label: 'Cancel', value: 'cancel' }, { label: 'Send invite', kind: 'primary', value: 'send' }]);
+  if (r !== 'send') return;
+  const em = (form.querySelector('#frEmail') as HTMLInputElement).value.trim(), nt = (form.querySelector('#frNote') as HTMLTextAreaElement).value.trim();
+  if (!/^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$/.test(em)) return inviteFriend(em, nt, 'Type your friend\'s full email address.');
+  try {
+    await api.esign('POST', 'friends/invite', { email: em, note: nt });
+    toast(`Invite sent to ${em}`);
+  } catch (e: any) {
+    return inviteFriend(em, nt, (e && e.message) || 'The invite could not be sent.');
+  }
 }
 
 // Same list as the Apps button on the other trivedipos.com apps (worker/apps-switcher.txt).
@@ -1057,6 +1090,7 @@ async function main() {
     app.editor.clearImageClipboard();
     $('#stLic').textContent = '';
     $('#acctBtn').classList.add('hidden');
+    $('#inviteBtn').classList.add('hidden');
     app.mobile.setUser(null);
     promptLogin(s.error || 'You have been signed out. Sign in to continue.');
   });

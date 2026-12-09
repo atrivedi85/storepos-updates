@@ -64,6 +64,13 @@
       <button class="btn primary" id="go" type="submit">Create my account</button>
       <p class="tip">Already have an account? ${backLink()}</p>`;
     const err = m => { $('err').textContent = m; $('go').disabled = false; $('go').textContent = 'Create my account'; };
+    // Opened from a friend's PdfStudio invite (Dec 8): say who invited them and fill in the email the invite went to
+    const friend = /^[A-Za-z0-9_-]{20,64}$/.test(params.get('friend') || '') ? params.get('friend') : '';
+    let friendEmail = '';
+    if (friend) post('/api/friend/check', { code: friend }).then(d => {
+      friendEmail = d.email || ''; if (friendEmail && !$('sEmail').value) $('sEmail').value = friendEmail;
+      const p = $('f').querySelector('p.muted'); if (p) p.innerHTML = '<b>' + esc(d.from || 'A friend') + '</b> invited you to PdfStudio. Make your free account below: it is ready to use right away.';
+    }).catch(x => { const p = $('f').querySelector('p.muted'); if (p) p.textContent = x.message; });
     $('f').onsubmit = async e => {
       e.preventDefault(); $('err').textContent = '';
       const name = $('sName').value.trim(), email = $('sEmail').value.trim().toLowerCase(), pw = $('sPw').value;
@@ -74,7 +81,8 @@
       $('go').disabled = true; $('go').textContent = 'Making your account…';
       try {
         const nv = await V.newVault(pw);
-        const r = await post('/api/signup', { name, email, auth: await V.authFor(email, pw), recAuth: await V.recAuthFor(email, nv.recovery), vault: nv.vault, dek: await rawKey(nv.dek) });
+        const r = await post('/api/signup', { name, email, auth: await V.authFor(email, pw), recAuth: await V.recAuthFor(email, nv.recovery), vault: nv.vault, dek: await rawKey(nv.dek), friend: friend || undefined });
+        if (r.ready) return showRecovery(nv.recovery, email, 'Your account is ready.', 'Your account is ready. Sign in with <b>' + esc(email) + '</b> and the password you just chose.<br><br><a class="btn primary" style="display:block;text-align:center;text-decoration:none" href="/pdfstudio/app/">Open PdfStudio in this browser</a><br><a class="btn" style="display:block;text-align:center;text-decoration:none;color:inherit" href="/pdfstudio/">Download PdfStudio for Windows</a>', 'You\'re all set');
         showRecovery(nv.recovery, email, 'Your account is made.', r.sent
           ? 'Next: open the link we just emailed to <b>' + esc(email) + '</b> to confirm your address (check spam if you don\'t see it). The owner then approves your account and you get an email.'
           : 'The owner will approve your account. You\'ll get an email when it\'s ready.');
@@ -151,7 +159,7 @@
   else if (params.get('signup') === '1') showSignup();
 
   // ----- show the recovery code once -----
-  function showRecovery(rec, username, note, after) {
+  function showRecovery(rec, username, note, after, title) {
     $('f').onsubmit = e => e.preventDefault();
     $('f').innerHTML = `<div class="brand"><div class="mark" aria-hidden="true"><span></span><span></span><span></span></div><div><div class="brand-name">${esc(APPNAME)}</div><div class="brand-co" style="color:var(--muted)">${esc(username)}</div></div></div>
       <h1 style="font-size:19px">Save your recovery code</h1>
@@ -170,7 +178,7 @@
     };
     { const m = V.recoveryMail(username, rec); $('rcGmail').href = m.gmail; $('rcOutlook').href = m.outlook; $('rcMail').href = m.mailto; }
     $('rcOk').onchange = () => { $('rcGo').disabled = !$('rcOk').checked; };
-    if (after) { $('rcGo').textContent = 'Done'; $('rcGo').onclick = () => { $('f').innerHTML = HEAD('Account made') + `<h1 style="font-size:19px">Almost there</h1><p class="muted small" style="margin:6px 0 0">${after}</p><p class="tip">${backLink()}</p>`; }; }
+    if (after) { $('rcGo').textContent = 'Done'; $('rcGo').onclick = () => { $('f').innerHTML = HEAD('Account made') + `<h1 style="font-size:19px">${title || 'Almost there'}</h1><p class="muted small" style="margin:6px 0 0">${after}</p><p class="tip">${backLink()}</p>`; }; }
     else $('rcGo').onclick = () => { location.href = NEXT; };
   }
 

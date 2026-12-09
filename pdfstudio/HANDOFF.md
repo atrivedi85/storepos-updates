@@ -3,6 +3,14 @@
 Project: PDF editor for Windows, web, and Android. The live Windows version is listed at `https://trivedipos.com/pdfstudio/latest.yml`.
 Owner's site: trivedipos.com (Cloudflare). Installer/updates live in R2 bucket `pdfstudio-downloads`, served by the Worker in `worker/` at https://trivedipos.com/pdfstudio/.
 
+## December 8, 2026 — 1.3.1: "Invite a friend" and a floating zoom (released)
+
+Both asked for by Milan (via the owner).
+
+- **Invite a friend** (toolbar button next to the account, and in the account menu): type a friend's email and an optional note. The website emails the friend "from" the person: the sender name is theirs ("Milan Dalsania via PdfStudio", sent through the website's invite email) and **Reply-To is their own email**. The email has a sign-up link (14 days, once), the web app link and the download page. Signing up with that link at the same email is **ready right away with PdfStudio (and DraftStudio) only**, no owner approval (the email is proven by the link); the owner gets a note email and can turn the login off in Ledger Desk > Logins. Used with a different email it is a normal sign-up (owner approves). Limits: 10 invites a day per person, 2 a day to the same person, a new invite replaces an older one to the same email, not to emails that already have an account.
+  Code: `cloud/src/accounts.js` (`/api/friends`, `/api/friends/invite`, `/api/friend/check`, sign-up `friend` code), `ledger/app/login.js` (sign-up page says who invited them, fills in the email), `worker/api.js` (routes `esign/friends*` pass the call on with the person's own sign-in; under `esign/` so the desktop app uses its existing e-sign channel), `src/renderer/app.ts` (`inviteFriend`). Tests: `cloud/test/friends.test.mjs`, `scripts/t-friends-zoom.js`.
+- **Floating zoom** at the bottom right of the page (− 100% +; tap the % to fit the width), shown when a document is open; stays in step with the zoom at the top. CSS block "Dec 8" at the end of `styles.css`.
+
 ## December 6, 2026 — 1.3.0: passwords, Organize pages, Combine/Split, comments and attachments, Find a tool (released)
 
 Owner asked to "upgrade our app" with ideas from the open-source PdfCraft (github.com/storytold/pdfcraft, MIT/Apache, written in Rust, so no code was copied, only ideas; its ArtCraft name/logo are not used). Built by three helpers (branches pdf-passwords, pdf-organize, pdf-panels), merged in pdf-130.
