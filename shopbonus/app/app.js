@@ -421,7 +421,7 @@
       <div class="two"><label>IN<input class="in" id="tIn" type="time" step="900" value="${hhmm(s[0])}"></label><label>OUT<input class="in" id="tOut" type="time" step="900" value="${hhmm(s[1])}"></label></div>
       <p style="margin-bottom:6px">Use the same times on these days too:</p>
       <div class="chips">${[0, 1, 2, 3, 4, 5, 6].filter((x) => x !== d).map((x) => `<label><input type="checkbox" data-also="${x}">${DOW[dateAt(m.start, w * 7 + x).getDay()]}</label>`).join('')}</div>
-      <div class="row" style="margin:0"><button class="btn pri" data-act="saveShift">Save</button><button class="btn" data-act="dayOff">Day off</button><button class="btn" data-act="close">Cancel</button></div></div>`);
+      <div class="row" style="margin:0"><button class="btn save" data-act="saveShift">Save</button><button class="btn" data-act="dayOff">Day off</button><button class="btn" data-act="close">Cancel</button></div></div>`);
   }
   function monthSheet() {
     sheet(`<h3>Months</h3><p>Each month is 5 weeks from its first day.</p><div class="menu">
@@ -433,7 +433,7 @@
     const m = cur();
     sheet(`<h3>Start a new month</h3><p>Week 1 starts on:</p><input class="in" id="nmDate" type="date" value="${iso(dateAt(m.start, 35))}">
       <label style="display:flex;gap:10px;align-items:center;margin:14px 0"><input type="checkbox" class="chk" id="nmCopy"> Also copy this month's schedule (IN / OUT times)</label>
-      <div class="row" style="margin:0"><button class="btn pri" data-act="makeMonth">Start the month</button><button class="btn" data-act="close">Cancel</button></div>`);
+      <div class="row" style="margin:0"><button class="btn save" data-act="makeMonth">Start the month</button><button class="btn" data-act="close">Cancel</button></div>`);
   }
   function menuSheet() {
     sheet(`<h3>More</h3><div class="menu">

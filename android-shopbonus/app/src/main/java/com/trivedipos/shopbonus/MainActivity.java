@@ -40,9 +40,13 @@ public class MainActivity extends Activity {
         super.onCreate(saved);
         web = new WebView(this);
         web.setBackgroundColor(0xFFF3F5F9);
-        setContentView(web);
-        // Android 15+ draws apps under the status and navigation bars: keep the pages clear of them (and of the keyboard)
-        web.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
+        // Android 15+ draws apps under the status and navigation bars. Padding on a WebView itself does not move the page,
+        // so the WebView sits in a navy frame and the FRAME is padded: the pages stay clear of the bars and the keyboard.
+        android.widget.FrameLayout root = new android.widget.FrameLayout(this);
+        root.setBackgroundColor(0xFF1F3864);
+        root.addView(web, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        setContentView(root);
+        root.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
             @Override public WindowInsets onApplyWindowInsets(View v, WindowInsets in) {
                 if (android.os.Build.VERSION.SDK_INT >= 30) {
                     android.graphics.Insets i = in.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
@@ -53,6 +57,7 @@ public class MainActivity extends Activity {
                 return in;
             }
         });
+        root.requestApplyInsets();
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
