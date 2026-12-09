@@ -101,7 +101,8 @@ export function runsOf(days, keys) {
   return out;
 }
 const nextDay = d => new Date(Date.parse(d + 'T00:00:00Z') + 864e5).toISOString().slice(0, 10);
-const span = r => r.from === r.to ? { date: r.from } : { date_from: r.from, date_to: r.to };
+// Channex asks for date_from/date_to always, also for a single night (certification warning Dec 9).
+const span = r => ({ date_from: r.from, date_to: r.to });
 export const availabilityValues = (propertyId, roomTypeId, runs) => runs.map(r => ({ property_id: propertyId, room_type_id: roomTypeId, ...span(r), availability: r.avail }));
 // Channex field names: rate (cents), min_stay_arrival, max_stay, closed_to_arrival, closed_to_departure, stop_sell.
 export const FIELD = { rate: 'r', min_stay_arrival: 'ms', max_stay: 'xs', closed_to_arrival: 'cta', closed_to_departure: 'ctd', stop_sell: 'st' };
