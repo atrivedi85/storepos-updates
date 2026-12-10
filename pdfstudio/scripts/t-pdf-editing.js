@@ -176,6 +176,39 @@ async function ocrChecks(page, bytes, rightClick = false) {
   await openPdf(page, saved);
   assert.match(await page.evaluate(async () => (await window.app.active.getText(1)).text), /Invoice number 5832/);
   if (rightClick) {
+    // Right-click quick actions on selected text (Milan, Dec 2026): four primary + two customizable.
+    const menu = page.locator('.menu');
+    const selWord = async () => {
+      const w = layer.locator('span').filter({ hasText: 'Invoice' }).first();
+      await w.evaluate((span) => { const r = document.createRange(); r.selectNodeContents(span); const s = getSelection(); s.removeAllRanges(); s.addRange(r); });
+      await w.click({ button: 'right' });
+      await menu.waitFor();
+    };
+    await selWord();
+    for (const lbl of ['Copy text', 'Highlight', 'Comment', 'Paste image', 'Underline', 'Strikeout', 'Customize right-click\u2026']) {
+      assert.ok(await menu.getByText(lbl, { exact: true }).count() === 1, 'right-click menu has "' + lbl + '"');
+    }
+    await menu.getByText('Highlight', { exact: true }).click();
+    assert.ok(await page.evaluate(() => window.app.active.objectsOn(1).some((o) => o.type === 'markup' && o.kind === 'highlight')), 'right-click Highlight marks up the selected text');
+    await page.evaluate(() => window.app.undo());
+    await selWord();
+    await menu.getByText('Comment', { exact: true }).click();
+    await page.locator('.modal-bg textarea').fill('check this figure');
+    await page.locator('.modal-bg button.primary').click();
+    assert.ok(await page.evaluate(() => { const o = window.app.active.objectsOn(1); return o.some((x) => x.type === 'markup' && x.kind === 'highlight') && o.some((x) => x.type === 'note' && x.text === 'check this figure'); }), 'right-click Comment highlights the text and pins a note with the comment');
+    await page.evaluate(() => { window.app.undo(); });
+    // Customize: swap an extra shortcut and see it in the menu
+    await selWord();
+    await menu.getByText('Customize right-click\u2026', { exact: true }).click();
+    await page.locator('.modal-bg select').first().selectOption('note');
+    await page.locator('.modal-bg button.primary').click();
+    await selWord();
+    await menu.getByText('Sticky note', { exact: true }).waitFor();
+    assert.ok(await menu.getByText('Underline', { exact: true }).count() === 0, 'a customized shortcut replaces the default one in the menu');
+    await page.evaluate(() => { try { localStorage.removeItem('pdfstudio.quick1'); localStorage.removeItem('pdfstudio.quick2'); } catch { /* none */ } });
+    await page.keyboard.press('Escape');
+  }
+  if (rightClick) {
     await atPage(page, 1);
     await page.locator('[data-action=embeddedImage]').click();
     await page.getByText('Image changes clear recognized text', { exact: false }).waitFor();

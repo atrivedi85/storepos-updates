@@ -87,3 +87,7 @@ Only publish when the owner asks. Auto-update and the "Update available" popup a
 Open items: (1) DONE 2026-11-21: the PdfStudio tile is now in the real home page (cloud/site/index.html) and the `trivedipos.com/` route is gone.
 (2) Installer is unsigned (SmartScreen). (3) Erase tool covers/removes annotations but is not secure redaction. (4) Keep keys\private.pem backed up.
 Note: in Claude Code the env var ELECTRON_RUN_AS_NODE may be set and must be removed before launching electron.
+
+## Log
+
+- **2026-12-10 (1.3.3)**: Right-click on selected text now shows four quick actions — Copy text, Highlight, Comment, Paste image — plus two the user can set (Customize right-click…, default Underline & Strikeout; stored in localStorage pdfstudio.quick1/2). Highlight = Ctrl+Shift+H, Comment = Ctrl+Shift+M (highlights + pins a sticky note with the typed comment). editor.ts: selectionRects()/applyMarkup() refactored out of onMouseUp; commentSelection(), stickyAtSelection(), quickMenu(), editQuickActions(). Test: scripts/t-pdf-editing.js rightClick branch.

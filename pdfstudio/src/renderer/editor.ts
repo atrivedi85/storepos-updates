@@ -16,6 +16,19 @@ const CAP_TOOLS: ToolName[] = ['draw', 'shape', 'note', 'textbox', 'date', 'fiel
 /** one colour per signer in "Send for signature" */
 export const SIGNER_COLORS = ['#e3a400', '#2f80ed', '#27ae60', '#e5484d', '#8e44ad', '#16a085', '#d35400', '#c2185b', '#5d6d7e', '#00838f'];
 const SF_LABEL: Record<SignFieldObj['kind'], string> = { signature: 'Signature', initials: 'Initials', date: 'Date signed', text: 'Name', number: 'Number', checkbox: 'Checkbox', dropdown: 'Dropdown', radio: 'Choose one' };
+// Right-click quick actions on selected text (Milan, Dec 2026): four fixed (Copy text, Highlight, Comment, Paste image) plus two the user can set.
+export type QuickAction = 'none' | 'underline' | 'strike' | 'note' | 'copy';
+export const QUICK_ACTIONS: { id: QuickAction; label: string }[] = [
+  { id: 'none', label: 'Nothing' }, { id: 'underline', label: 'Underline' }, { id: 'strike', label: 'Strikeout' },
+  { id: 'note', label: 'Sticky note' }, { id: 'copy', label: 'Copy text' },
+];
+const QUICK_KEYS = ['pdfstudio.quick1', 'pdfstudio.quick2'] as const;
+const QUICK_DEFAULT: QuickAction[] = ['underline', 'strike'];
+function getQuick(slot: 0 | 1): QuickAction {
+  try { const v = localStorage.getItem(QUICK_KEYS[slot]); if (QUICK_ACTIONS.some((a) => a.id === v)) return v as QuickAction; } catch { /* none */ }
+  return QUICK_DEFAULT[slot];
+}
+function setQuick(slot: 0 | 1, v: QuickAction) { try { localStorage.setItem(QUICK_KEYS[slot], v); } catch { /* none */ } }
 const SF_SIZE: Record<SignFieldObj['kind'], [number, number]> = { signature: [170, 42], initials: [70, 36], date: [110, 22], text: [170, 22], number: [110, 22], checkbox: [22, 22], dropdown: [150, 22], radio: [150, 64] };
 /** the box types a signer can be given, in the order they are listed (plain words) */
 export const SF_KINDS: [SignFieldObj['kind'], string][] = [['signature', 'Signature'], ['initials', 'Initials'], ['date', 'Date signed (automatic)'], ['text', 'Text'], ['number', 'Number'], ['checkbox', 'Checkbox'], ['dropdown', 'Dropdown list'], ['radio', 'Choose one (radio buttons)']];
@@ -131,10 +144,58 @@ export class Editor {
       ], e.clientX, e.clientY, true);
       return;
     }
+    if (!text) {
+      showMenu([
+        { label: 'Paste image', icon: 'image', kbd: 'Ctrl+V', action: () => { void this.pasteImage(); } },
+      ], e.clientX, e.clientY, true);
+      return;
+    }
     showMenu([
-      ...(text ? [{ label: 'Copy text', kbd: 'Ctrl+C', action: () => this.copyText(text) }] : []),
-      { label: 'Paste image', kbd: 'Ctrl+V', action: () => { void this.pasteImage(); } },
+      { label: 'Copy text', icon: 'clip', kbd: 'Ctrl+C', action: () => this.copyText(text) },
+      { label: 'Highlight', icon: 'highlight', kbd: 'Ctrl+Shift+H', action: () => { if (!this.applyMarkup('highlight')) toast('Select some text first, then choose Highlight.', true); } },
+      { label: 'Comment', icon: 'comment', kbd: 'Ctrl+Shift+M', action: () => { void this.commentSelection(); } },
+      { label: 'Paste image', icon: 'image', kbd: 'Ctrl+V', action: () => { void this.pasteImage(); } },
+      ...this.quickMenu(text),
+      { sep: true },
+      { label: 'Customize right-click\u2026', icon: 'tools', action: () => { void this.editQuickActions(); } },
     ], e.clientX, e.clientY, true);
+  }
+
+  /** the two user-set quick actions, as menu items (skipping any set to "Nothing") */
+  private quickMenu(text: string): import('./util').MenuItem[] {
+    const out: import('./util').MenuItem[] = [];
+    const seen = new Set<QuickAction>();
+    for (const slot of [0, 1] as const) {
+      const a = getQuick(slot);
+      if (a === 'none' || seen.has(a)) continue;
+      seen.add(a);
+      if (!out.length) out.push({ sep: true });
+      if (a === 'underline') out.push({ label: 'Underline', icon: 'underline', action: () => { if (!this.applyMarkup('underline')) toast('Select some text first.', true); } });
+      else if (a === 'strike') out.push({ label: 'Strikeout', icon: 'strike', action: () => { if (!this.applyMarkup('strike')) toast('Select some text first.', true); } });
+      else if (a === 'note') out.push({ label: 'Sticky note', icon: 'note', action: () => { void this.stickyAtSelection(); } });
+      else if (a === 'copy') out.push({ label: 'Copy text', icon: 'clip', action: () => this.copyText(text) });
+    }
+    return out;
+  }
+
+  private async editQuickActions() {
+    const box = el('div');
+    box.style.cssText = 'min-width:340px';
+    box.innerHTML = '<p style="margin:0 0 12px">Copy text, Highlight, Comment and Paste image are always on the right-click menu. Pick what the two extra shortcuts do:</p>';
+    const sels: HTMLSelectElement[] = [];
+    for (const slot of [0, 1] as const) {
+      const row = el('label', '', {}, `<span style="display:inline-block;width:150px">Extra shortcut ${slot + 1}</span>`);
+      row.style.cssText = 'display:flex;align-items:center;gap:8px;margin:8px 0';
+      const sel = el('select') as HTMLSelectElement;
+      sel.style.cssText = 'flex:1;min-height:34px';
+      for (const a of QUICK_ACTIONS) sel.appendChild(el('option', '', { value: a.id }, esc(a.label)));
+      sel.value = getQuick(slot);
+      sels.push(sel); row.appendChild(sel); box.appendChild(row);
+    }
+    const r = await modal('Customize right-click menu', box, [{ label: 'Cancel', value: 'cancel' }, { label: 'Save', kind: 'primary', value: 'ok' }]);
+    if (r !== 'ok') return;
+    for (const slot of [0, 1] as const) setQuick(slot, sels[slot].value as QuickAction);
+    toast('Right-click shortcuts saved.');
   }
 
   private copyImage(cut = false) {
@@ -1008,12 +1069,15 @@ export class Editor {
   private onMouseUp(e: MouseEvent) {
     const kind = ({ highlight: 'highlight', underline: 'underline', strike: 'strike' } as const)[this.tool as 'highlight'];
     if (!kind) return;
-    const sel = window.getSelection();
-    if (!sel || sel.isCollapsed || !sel.rangeCount) return;
-    const tab = this.tab; const v = this.app.view;
-    if (!tab || !v) return;
-    const color = kind === 'highlight' ? this.opt.hl : kind === 'underline' ? this.opt.ul : this.opt.st;
+    this.applyMarkup(kind);
+    void e;
+  }
+
+  /** rectangles of the current viewer text selection, in PDF units, grouped by page */
+  private selectionRects(sel: Selection | null): Map<number, Box[]> {
     const byPage = new Map<number, Box[]>();
+    const tab = this.tab, v = this.app.view;
+    if (!sel || sel.isCollapsed || !sel.rangeCount || !tab || !v) return byPage;
     for (const pv of v.pages) {
       const tl = pv.textLayer;
       const pr = pv.el.getBoundingClientRect();
@@ -1040,15 +1104,61 @@ export class Editor {
       }
       if (rects.length) byPage.set(pv.index, mergeRects(rects));
     }
-    if (!byPage.size) return;
+    return byPage;
+  }
+
+  /** apply a text-markup to the current viewer selection; returns the first page + a point just after the first rect, or null */
+  applyMarkup(kind: 'highlight' | 'underline' | 'strike'): { page: number; x: number; y: number } | null {
+    const tab = this.tab;
+    if (!tab) return null;
+    const sel = window.getSelection();
+    const byPage = this.selectionRects(sel);
+    if (!byPage.size) return null;
+    const color = kind === 'highlight' ? this.opt.hl : kind === 'underline' ? this.opt.ul : this.opt.st;
     tab.push();
+    let first: { page: number; x: number; y: number } | null = null;
     for (const [page, rects] of byPage) {
-      const m: MarkupObj = { id: uid(), type: 'markup', kind, color, rects };
-      tab.objectsOn(page).push(m);
+      tab.objectsOn(page).push({ id: uid(), type: 'markup', kind, color, rects } as MarkupObj);
+      if (!first) { const r = rects[0]; first = { page, x: r.x + r.w + 2, y: r.y }; }
     }
-    sel.removeAllRanges();
+    sel?.removeAllRanges();
     this.refresh();
-    void e;
+    return first;
+  }
+
+  /** Comment: highlight the selected text and pin a sticky note with the typed comment next to it */
+  private async commentSelection() {
+    const tab = this.tab;
+    if (!tab) return;
+    const byPage = this.selectionRects(window.getSelection());
+    if (!byPage.size) { toast('Select some text first, then choose Comment.', true); return; }
+    const text = await this.askText('Comment', '');
+    if (text === null) return;
+    tab.push();
+    let anchor: { page: number; x: number; y: number } | null = null;
+    for (const [page, rects] of byPage) {
+      tab.objectsOn(page).push({ id: uid(), type: 'markup', kind: 'highlight', color: this.opt.hl, rects } as MarkupObj);
+      if (!anchor) { const r = rects[0]; anchor = { page, x: r.x + r.w + 2, y: r.y }; }
+    }
+    if (anchor && text.trim()) tab.objectsOn(anchor.page).push({ id: uid(), type: 'note', x: anchor.x, y: anchor.y, w: 26, h: 26, text, color: this.opt.noteColor } as NoteObj);
+    window.getSelection()?.removeAllRanges();
+    this.refresh();
+  }
+
+  /** a sticky note pinned at the selected text (one of the customizable quick actions) */
+  private async stickyAtSelection() {
+    const tab = this.tab;
+    if (!tab) return;
+    const byPage = this.selectionRects(window.getSelection());
+    if (!byPage.size) { toast('Select some text first, then choose Sticky note.', true); return; }
+    const text = await this.askText('Sticky note', '');
+    if (text === null) return;
+    const [page, rects] = [...byPage][0];
+    const r = rects[0];
+    tab.push();
+    tab.objectsOn(page).push({ id: uid(), type: 'note', x: r.x + r.w + 2, y: r.y, w: 26, h: 26, text, color: this.opt.noteColor } as NoteObj);
+    window.getSelection()?.removeAllRanges();
+    this.refresh();
   }
 
   // ---------------- keyboard ----------------
@@ -1060,6 +1170,12 @@ export class Editor {
       if ((key === 'c' || key === 'x') && this.selObj?.type === 'image' && !this.viewerText()) {
         e.preventDefault();
         this.copyImage(key === 'x');
+        return;
+      }
+      if (e.shiftKey && (key === 'h' || key === 'm') && this.viewerText()) {
+        e.preventDefault();
+        if (key === 'h') { if (!this.applyMarkup('highlight')) toast('Select some text first, then press Ctrl+Shift+H.', true); }
+        else void this.commentSelection();
         return;
       }
     }
