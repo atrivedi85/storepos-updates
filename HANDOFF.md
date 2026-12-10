@@ -113,6 +113,8 @@ The entry names the agent and app, explains what changed, links the branch, comm
 
 ## Log
 
+- **2026-12-10, Claude (cloud)**: Hotel Desk Payments screen: the owner wanted **VOID** instead of REFUND for the ticked lines. `hotel/app/paylist.js` now calls `voidLine` per ticked payment (direct bill skipped); ui.test.mjs updated. ?v=20261210d.
+
 - **2026-12-10, Claude (cloud)**: Hotel Desk **Payments screen** (owner did not want a printable sheet): Reports > Payments by Type now opens a normal list (new `hotel/app/paylist.js`) with dates + payment type, a tick box per payment, and CHANGE PAYMENT TYPE / REFUND for all ticked lines at once (uses the folio's own `lineEdit` and `post` refund, one line at a time, reason / PIN asked once). A line opens the folio; Back returns. Server `payType` also returns `list`. Tests: reports.test.mjs, ui.test.mjs step "Payments screen". ?v=20261210c. Not tried on the real hotels. Details: hotel/README.md.
 
 - **2026-12-10, Claude (cloud)**: My account page: the "Store POS licenses" box (site owner only) moved from the very bottom to the top; the owner could not find it under the long device list. `cloud/site/account.html`, `poscodes.js?v=3`.
