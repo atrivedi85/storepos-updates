@@ -1,7 +1,7 @@
 {
- "version": "1.27.0",
- "notes": "Register screen: the side button column (Pay, Find Items, etc.) is now narrower to free up space, and the quick keys under the item grid are black with bold white text.",
- "url": "updates/StorePOS-Update-1.27.0.posupdate",
- "sha256": "c6aceeb7accc9c77904a9551fb087259c71fe4b9c88b0e5322ec86409318642f",
+ "version": "1.28.0",
+ "notes": "Register quick keys: the black buttons' white text is a lighter weight (not so heavy), easier on the eyes.",
+ "url": "updates/StorePOS-Update-1.28.0.posupdate",
+ "sha256": "36b8a177df0bb4a887248dc8443db828a81306a62ea6eddc7fe208757af52046",
  "cloudUrl": "https://trivedipos.com"
 }
