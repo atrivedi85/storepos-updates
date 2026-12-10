@@ -1,7 +1,7 @@
 {
- "version": "1.24.1",
- "notes": "Buttons at the bottom of the item screen (Save, New Item) now move to a second row on narrow screens instead of going off the edge.",
- "url": "updates/StorePOS-Update-1.24.1.posupdate",
- "sha256": "1d2e9808932713d62d1a3b9125dd8d4322939e6e22f7dbb99471bb5bd372d9bc",
+ "version": "1.24.2",
+ "notes": "Register and payment screens now have an upright layout for tablets held in portrait.",
+ "url": "updates/StorePOS-Update-1.24.2.posupdate",
+ "sha256": "d90d523a8b63a471989b993490f591e49c03e0fe16282aa23fdcfe464c10290a",
  "cloudUrl": "https://trivedipos.com"
 }

@@ -34,6 +34,8 @@ footer .lock,footer .fs{min-height:46px;padding:0 14px;border-radius:8px;backgro
 /* register */
 .reg{display:grid;grid-template-columns:minmax(280px,28%) 132px 1fr 224px;height:100%}
 .reg>*,.pay>*{min-width:0}
+/* Tablet held upright (iPad / Android, Dec 10 2026): sale and action buttons on top, categories and item buttons below */
+@media (orientation:portrait) and (max-width:1100px){.reg{grid-template-columns:116px minmax(0,1fr) 200px!important;grid-template-rows:minmax(0,45%) minmax(0,55%);grid-template-areas:"order order side" "cats prods prods"}.reg>.order{grid-area:order;min-height:0}.reg>.cats{grid-area:cats;min-height:0}.reg>.prods{grid-area:prods;min-height:0}.reg>.side{grid-area:side;min-height:0}.reg>.side button{font-size:17px!important;min-height:0}.pay{grid-template-columns:250px minmax(0,1fr) 200px!important;grid-template-rows:minmax(0,62%) minmax(0,38%);grid-template-areas:"tend pmid side" "psum psum side"}.pay>.tend{grid-area:tend;min-height:0;overflow:auto}.pay>.pmid{grid-area:pmid;min-height:0}.pay>.psum{grid-area:psum;min-height:0}.pay>.side{grid-area:side;min-height:0}.pay>.side button{font-size:17px!important;min-height:0}}
 @media (max-width:1150px){.reg{grid-template-columns:minmax(240px,26%) 116px 1fr 190px}.side button{font-size:20px!important}footer .nav button{padding-left:10px!important;padding-right:10px!important;font-size:15px!important}footer .who{display:none}}
 .order{display:flex;flex-direction:column;background:#fff;border-right:1px solid var(--line);min-height:0}
 .ohead{display:flex;justify-content:space-between;align-items:center;padding:6px 10px;background:var(--panel2);font-weight:700;gap:8px}
@@ -61,6 +63,7 @@ footer .lock,footer .fs{min-height:46px;padding:0 14px;border-radius:8px;backgro
 .pb small{font-weight:400;opacity:.95;margin-top:3px;font-size:12.5px}
 .gbar{display:flex;gap:6px}.gbar input,.gbar select{font-size:17px;padding:8px 12px;border-radius:8px;border:1px solid var(--line);min-height:48px;background:#fff}.gbar input{flex:1;min-width:0}.gbar select{max-width:45%}
 .quick{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));grid-auto-rows:60px;gap:5px}
+@media (orientation:portrait) and (max-width:820px){.qk{font-size:11px;letter-spacing:0;overflow-wrap:normal;word-break:normal;hyphens:auto}}
 .qk{border-radius:8px;background:#bfe3ee;font-weight:500;font-size:12.5px;letter-spacing:.3px;padding:3px;overflow:hidden;overflow-wrap:anywhere;text-transform:uppercase;color:#13304a;line-height:1.15}
 .qk.empty{background:transparent;border:1px dashed #b9c5d8}
 .side{display:flex;flex-direction:column;gap:6px;padding:6px;background:#1b2a42}

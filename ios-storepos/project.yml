@@ -61,9 +61,11 @@ targets:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
-        # Landscape only (Dec 10, 2026): the register screens are made for a wide screen; in portrait the buttons did not fit.
-        # Allowed because UIRequiresFullScreen is true.
+        # All four ways (Dec 10, 2026). A landscape-only app shows black bars on newer iPadOS when the iPad is upright,
+        # so the screens have an upright layout instead (index.html, "@media (orientation:portrait)").
         UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
         # Receipt printers and the store PC are on the store's own network (plain http / raw TCP 9100).
