@@ -18,6 +18,7 @@ They all share this GitHub repo, so:
 1. **Always `git pull` before starting** a change.
 2. **Commit and push to `main` when done** — that is what publishes:
    `cloud.yml` (website, Ledger Desk, Hotel Desk, ~1 min), `pdfstudio.yml` (PdfStudio web), `windows.yml` (installer), `android.yml` (tablet app).
+   A safety check runs first: `cloud.yml` runs the Hotel Desk and website tests and does NOT publish if any fail (red X on GitHub). Fix the failing test, never delete or weaken a test to get past it.
 3. Store POS change? Follow README step 3 (raise the version in `source/app/package.json`,
    run `python source/tools/build_update.py source/app updates "what changed"`,
    then put the new entry in the top-level `latest.json` with `url` = `updates/<file>`

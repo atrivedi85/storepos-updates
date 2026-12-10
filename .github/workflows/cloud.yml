@@ -5,7 +5,31 @@ on:
     paths: ['cloud/**', 'source/app/**', 'ledger/**', 'hotel/**', 'shopbonus/app/**', '.github/workflows/cloud.yml']
   workflow_dispatch:
 jobs:
+  # Safety check: GitHub runs every Hotel Desk and website test first. If any test fails, the "deploy" job below
+  # does not run, so the live site keeps the last good version and GitHub e-mails the owner (red X on the push).
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Hotel Desk tests (bookings, money, rules, reports, Channex, card terminal ...)
+        run: node --no-warnings hotel/test/api.test.mjs "$PWD"
+      - name: Website tests (accounts, Ledger Desk links, Hotel Desk app, AI PC ...)
+        run: node --import ./cloud/test/hooks.mjs --test cloud/test/*.test.mjs
+      - name: Reminder - was HANDOFF.md updated?
+        if: github.event_name == 'push' && github.event.before != '0000000000000000000000000000000000000000'
+        run: |
+          if git diff --name-only "${{ github.event.before }}" "${{ github.sha }}" | grep -qx 'HANDOFF.md'; then
+            echo "HANDOFF.md was updated. Good."
+          else
+            echo "::warning title=HANDOFF.md not updated::This push changed the code but not HANDOFF.md. Add a short Log entry (date, who, what changed, what is not finished) in the next push."
+          fi
   deploy:
+    needs: test
     runs-on: ubuntu-latest
     env:
       HAS_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' }}

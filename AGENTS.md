@@ -21,6 +21,7 @@ Then read the README in the folder you are changing: `source/` (Store POS), `led
    - `windows.yml`: the Windows installer
    - `android.yml`: the tablet app
    - PdfStudio desktop: raise `pdfstudio/package.json` version, push, then run the "pdfstudio-publish" workflow.
+   - Safety check: `cloud.yml` runs the Hotel Desk and website tests first and does NOT publish if any fail (red X on GitHub). Fix the failing test; never delete or weaken a test to get past it.
 4. Leave a short plain-English note of what you changed in the commit message (and in the folder README if it's a feature),
    so the next AI can pick up where you stopped.
 5. If you see an unfinished branch (for example one with "WIP" in the last commit), don't build on it or merge it
