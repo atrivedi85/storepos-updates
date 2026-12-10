@@ -1,7 +1,7 @@
 {
- "version": "1.26.1",
- "notes": "Store POS now fits a phone screen: the sale on top, the action buttons in a strip, categories in a row and item buttons below.",
- "url": "updates/StorePOS-Update-1.26.1.posupdate",
- "sha256": "3c084644565398ea38ece31aade395da074674e678a5eea601b85e95e9e74a5a",
+ "version": "1.27.0",
+ "notes": "Register screen: the side button column (Pay, Find Items, etc.) is now narrower to free up space, and the quick keys under the item grid are black with bold white text.",
+ "url": "updates/StorePOS-Update-1.27.0.posupdate",
+ "sha256": "c6aceeb7accc9c77904a9551fb087259c71fe4b9c88b0e5322ec86409318642f",
  "cloudUrl": "https://trivedipos.com"
 }
