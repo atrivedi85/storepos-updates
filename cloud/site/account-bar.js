@@ -54,7 +54,7 @@
   function render() {
     if (me === undefined) { wrap.innerHTML = ''; return; }
     if (!me) {
-      wrap.innerHTML = '<a class="btn pri" id="si" href="/books/login?next=' + encodeURIComponent(here + location.search) + '">Sign in</a>';
+      wrap.innerHTML = '<a class="btn pri" id="si" href="/signin?next=' + encodeURIComponent(here + location.search) + '">Sign in</a>';
       return;
     }
     var apps = [['Store POS back office', '/pos/', 'pos'], ['Ledger Desk', '/books/', 'books'], ['PdfStudio', '/pdfstudio/', 'pdfstudio'], ['Hotel Desk', '/hotel/', 'hotel']];

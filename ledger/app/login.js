@@ -5,11 +5,15 @@
   let mode = 'login';
   const params = new URLSearchParams(location.search);
   // After signing in, go back to the page that sent the person here (only places on this website)
-  const NEXT = (() => { const n = params.get('next') || ''; return /^\/(?!\/)[A-Za-z0-9_\-./?=&%]*$/.test(n) && !/^\/(books\/(login|invite))/.test(n) ? n : '/books/'; })();
+  // Our own sign-in / sign-up pages live on trivedipos.com at /signin and /signup (they serve this same card). Going into Ledger Desk uses /books/login.
+  const ONSITE = location.pathname === '/signin' || location.pathname === '/signup';
+  const LOGINPATH = ONSITE ? '/signin' : '/books/login';
+  const DEFNEXT = ONSITE ? '/account' : '/books/';
+  const NEXT = (() => { const n = params.get('next') || ''; return /^\/(?!\/)[A-Za-z0-9_\-./?=&%]*$/.test(n) && !/^\/(books\/(login|invite)|sign(in|up))/.test(n) ? n : DEFNEXT; })();
   // The name at the top of the sign-in card follows where the person is going (Dec 8, owner: the home page's Sign in showed "Ledger Desk").
   // The same Trivedi account opens every app, so a sign-in for the home page, /account or another app says so instead of "Ledger Desk".
-  const APPNAME = (() => { const n = NEXT; return /^\/books(\/|$)/.test(n) ? 'Ledger Desk' : /^\/pdfstudio/.test(n) ? 'PdfStudio' : /^\/hotel/.test(n) ? 'Hotel Desk' : /^\/pos/.test(n) ? 'Store POS' : /^\/draft/.test(n) ? 'DraftStudio' : /^\/math/.test(n) ? 'Kids Math' : 'Trivedi account'; })();
-  try { document.querySelectorAll('.brand-name').forEach(e => { if (e.textContent === 'Ledger Desk') e.textContent = APPNAME; }); if (APPNAME === 'Trivedi account' && $('sub') && /Trivedi account/.test($('sub').textContent)) $('sub').textContent = 'One sign-in for Ledger Desk, Hotel Desk, PdfStudio and your stores'; } catch (e) { /* keep the default */ }
+  const APPNAME = (() => { if (ONSITE) return 'Trivedi POS'; const n = NEXT; return /^\/books(\/|$)/.test(n) ? 'Ledger Desk' : /^\/pdfstudio/.test(n) ? 'PdfStudio' : /^\/hotel/.test(n) ? 'Hotel Desk' : /^\/pos/.test(n) ? 'Store POS' : /^\/draft/.test(n) ? 'DraftStudio' : /^\/math/.test(n) ? 'Kids Math' : 'Trivedi POS'; })();
+  try { document.querySelectorAll('.brand-name').forEach(e => { e.textContent = APPNAME; }); if ($('sub') && /Trivedi account/.test($('sub').textContent)) $('sub').textContent = APPNAME === 'Trivedi POS' ? 'One account for all your Trivedi POS apps' : 'Sign in with your Trivedi account'; } catch (e) { /* keep the default */ }
   const code = location.pathname === '/books/invite' ? params.get('code') || '' : '';
   const post = (url, body) => fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-LD': '1' }, body: JSON.stringify(body) })
     .then(async r => { let d = {}; try { d = await r.json(); } catch (e) {} if (!r.ok) throw new Error(d.error || 'Could not reach the server'); return d; });
@@ -40,7 +44,7 @@
       const d = await fetch('/api/setup-needed', { credentials: 'same-origin' }).then(r => r.json());
       if (mode !== 'login') return;
       if (d.needed) { mode = 'setup'; $('setup').hidden = false; newPassword('Create my login', 'First-time setup'); $('name').focus(); }
-      else if (location.pathname === '/books/login' && params.get('recover') === '1') showForgot();
+      else if ((location.pathname === '/books/login' || location.pathname === '/signin') && params.get('recover') === '1') showForgot();
       else $('user').focus();
     } catch (e) { $('err').textContent = 'Could not reach the Ledger Desk server.'; }
   }
@@ -48,7 +52,7 @@
   const HEAD = sub => `<div class="brand"><div class="mark" aria-hidden="true"><span></span><span></span><span></span></div><div><div class="brand-name">Trivedi POS</div><div class="brand-co" style="color:var(--muted)">${esc(sub)}</div></div></div>`;
   const rawKey = async dek => { const b = new Uint8Array(await crypto.subtle.exportKey('raw', dek)); let s = ''; for (const x of b) s += String.fromCharCode(x); return btoa(s); };
   const keepCopy = async dek => { try { await post('/api/me/escrow', { dek: await rawKey(dek) }); } catch (e) { /* tried again next time */ } };
-  const backLink = () => '<a href="/books/login' + (NEXT !== '/books/' ? '?next=' + encodeURIComponent(NEXT) : '') + '">Back to sign in</a>';
+  const backLink = () => '<a href="' + LOGINPATH + (NEXT !== DEFNEXT ? '?next=' + encodeURIComponent(NEXT) : '') + '">Back to sign in</a>';
 
   // ----- new account: email + password; the owner approves it -----
   function showSignup() {
@@ -156,7 +160,7 @@
   }
   if (params.get('reset')) showReset(params.get('reset'));
   else if (params.get('verify')) showVerify(params.get('verify'));
-  else if (params.get('signup') === '1') showSignup();
+  else if (params.get('signup') === '1' || location.pathname === '/signup') showSignup();
 
   // ----- show the recovery code once -----
   function showRecovery(rec, username, note, after, title) {
@@ -224,7 +228,7 @@
     mode = 'recover';
     const typed = $('user').value;
     const fromPdfStudio = NEXT === '/pdfstudio/app/';
-    const signInUrl = fromPdfStudio ? NEXT : '/books/login?next=' + encodeURIComponent(NEXT);
+    const signInUrl = fromPdfStudio ? NEXT : LOGINPATH + '?next=' + encodeURIComponent(NEXT);
     $('f').innerHTML = `<div class="brand"><div class="mark" aria-hidden="true"><span></span><span></span><span></span></div><div><div class="brand-name">${esc(APPNAME)}</div><div class="brand-co" style="color:var(--muted)">Forgot your password</div></div></div>
       <h1 style="font-size:19px">Reset with your recovery code</h1>
       <p class="muted small" style="margin:6px 0 0">Type the recovery code you saved when you made your account, then choose a new password. Your books stay exactly as they are.</p>

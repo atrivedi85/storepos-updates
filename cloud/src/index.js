@@ -187,6 +187,12 @@ export default {
       if (r.status >= 300 && r.status < 400) { const r2 = await env.ASSETS.fetch(new Request(new URL(r.headers.get('Location') || '/account.html', req.url), { method: 'GET' })); return new Response(r2.body, { status: 200, headers: r2.headers }); }
       return r;
     }
+    // Our own account pages on trivedipos.com: /signin and /signup serve the same Trivedi account card (so the address bar is trivedipos.com/signin, not /books/login)
+    if (path === '/signin' || path === '/signin/' || path === '/signup' || path === '/signup/') {
+      const r = await env.ASSETS.fetch(new Request(new URL('/books/login', req.url), { method: 'GET' }));
+      if (r.status >= 300 && r.status < 400) { const r2 = await env.ASSETS.fetch(new Request(new URL(r.headers.get('Location') || '/books/login.html', req.url), { method: 'GET' })); return new Response(r2.body, { status: 200, headers: r2.headers }); }
+      return new Response(r.body, { status: r.status, headers: r.headers });
+    }
     // Ledger Desk (trivedipos.com/books): its sign-in pages and its server
     if (path === '/books/login' || path === '/books/invite') {
       // Serve the sign-in page at the address the person opened (an invite keeps its ?code=…). Cloudflare's assets

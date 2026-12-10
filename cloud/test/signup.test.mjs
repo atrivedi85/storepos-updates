@@ -111,3 +111,20 @@ test('sign up → confirm email → owner approves with apps → apps enforced',
   assert.equal((await ob.call('GET', '/api/me')).data.escrow, true);
   assert.equal((await ob.call('POST', '/api/me/escrow', { dek: 'short' })).status, 400);
 });
+
+test('our own account pages: /signin and /signup serve the Trivedi account card on trivedipos.com (not /books/login), with the shared login code', async () => {
+  const get = async (p) => { const r = await fetch(h.url + p, { headers: { 'x-ld': '1' } }); return { status: r.status, body: await r.text() }; };
+  for (const p of ['/signin', '/signup']) {
+    const r = await get(p);
+    assert.equal(r.status, 200, p + ' should serve a page');
+    assert.match(r.body, /Email or user name/, p + ' is the sign-in card');
+    assert.match(r.body, /\/books\/login\.js/, p + ' loads the shared login code by an absolute path so it works off /books');
+  }
+  // the home page and the account bar point people at the clean pages, not at /books/login
+  const home = await get('/');
+  assert.match(home.body, /href="\/signin"/, 'home "Sign in" points at /signin');
+  assert.match(home.body, /href="\/signup"/, 'home "Create an account" points at /signup');
+  const bar = await get('/account-bar.js');
+  assert.match(bar.body, /\/signin\?next=/, 'the account bar signs in via /signin');
+  assert.doesNotMatch(bar.body, /\/books\/login\?next=/, 'the account bar no longer sends people to /books/login');
+})
