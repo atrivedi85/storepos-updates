@@ -1,7 +1,7 @@
 {
- "version": "1.21.0",
- "notes": "Store PC can send daily sales totals (numbers only, no customers) to your Trivedi account; you see them in Hotel Desk, Setup, Learning Center. Switch in Settings, Trivedi account.",
- "url": "updates/StorePOS-Update-1.21.0.posupdate",
- "sha256": "700e93fbd49bf90f1a8fab5d00fc0bcbc0d1b9822eb0741e7221b3fb1a7f4f64",
+ "version": "1.22.0",
+ "notes": "Customer display: a second screen that faces the customer shows each item as it is rung up, the total, and the change after payment. Turn it on in Settings, Scanner App and Backups, Customer display. Windows must be set to Extend (Windows key + P).",
+ "url": "updates/StorePOS-Update-1.22.0.posupdate",
+ "sha256": "2e1ac4d2680b6e66c31786b19a505caa6d796d78ee04543fb840aecfbcb67e00",
  "cloudUrl": "https://trivedipos.com"
 }

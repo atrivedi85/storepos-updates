@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Store POS - customer display</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
+<style>
+/* Store POS: the screen that faces the customer (second monitor on the store PC). main.js fills it by calling show(data). It only shows; it has no buttons and no access to the register. */
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden;background:#0f1b2d;color:#fff;font-family:"Segoe UI",system-ui,-apple-system,Arial,sans-serif;cursor:none;user-select:none}
+.scr{display:none;height:100vh;width:100vw}
+body[data-s=idle] #idle,body[data-s=cart] #cart,body[data-s=done] #done{display:flex}
+/* welcome */
+#idle{flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:3vh;padding:6vh 6vw}
+#idle img{max-height:30vh;max-width:50vw;border-radius:14px;background:#fff;padding:1.2vh}
+#idle h1{font-size:7vh;font-weight:800;letter-spacing:-.5px;line-height:1.1}
+#idle p{font-size:3.6vh;color:#9fb4d4}
+/* what is being rung up */
+#cart{gap:0}
+.left{flex:1.55;min-width:0;display:flex;flex-direction:column;background:#eef2f8;color:#14213d}
+.lhead{display:flex;justify-content:space-between;align-items:baseline;padding:2.4vh 2.6vw 1.6vh;border-bottom:2px solid #c5d0e0}
+.lhead b{font-size:3.4vh;font-weight:800}.lhead span{font-size:2.5vh;color:#5b6b85;font-weight:600}
+#lines{flex:1;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end}
+.ln{display:flex;align-items:center;gap:1.4vw;padding:1.5vh 2.6vw;border-bottom:1px solid #d6deea}
+.ln.new{background:#fff;box-shadow:inset .5vw 0 0 #1f5fbf}
+.q{flex:none;min-width:3.2vw;font-size:2.9vh;font-weight:700;color:#5b6b85;text-align:right;font-variant-numeric:tabular-nums}
+.nm{flex:1;min-width:0}.nm div{font-size:3.3vh;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nm small{display:block;font-size:2.2vh;color:#5b6b85;margin-top:.2vh}.nm small.sv{color:#1e9e5a;font-weight:700}
+.pr{flex:none;font-size:3.5vh;font-weight:700;font-variant-numeric:tabular-nums}.pr.neg{color:#d93a3a}
+.right{flex:1;display:flex;flex-direction:column;justify-content:space-between;padding:3vh 2.6vw}
+.store{font-size:3vh;font-weight:700;color:#9fb4d4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sums{display:flex;flex-direction:column;gap:1.5vh}
+.r{display:flex;justify-content:space-between;font-size:3.1vh;color:#c9d6ea;font-variant-numeric:tabular-nums}
+.r.sv{color:#5fd896;font-weight:700}
+.tot{margin-top:1.5vh;padding-top:2.4vh;border-top:2px solid #2b3f5f}
+.tot span{display:block;font-size:3.2vh;font-weight:700;color:#9fb4d4;text-transform:uppercase;letter-spacing:.15vh}
+.tot b{display:block;font-size:12.5vh;font-weight:800;line-height:1.05;letter-spacing:-.2vh;font-variant-numeric:tabular-nums}
+.due{margin-top:1.4vh}.due .r{font-size:3vh}.due .r.bal{color:#ffd166;font-weight:800;font-size:3.8vh}
+/* thank you */
+#done{flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:2.2vh;padding:6vh 6vw}
+.ok{width:17vh;height:17vh;border-radius:50%;background:#1e9e5a;display:flex;align-items:center;justify-content:center;font-size:11vh;font-weight:800;line-height:1}
+#done h1{font-size:8vh;font-weight:800}
+#done .paid{font-size:3.8vh;color:#9fb4d4}
+.chg{margin-top:1.5vh;background:#16263f;border:2px solid #2b3f5f;border-radius:2.4vh;padding:2.6vh 5vw}
+.chg span{display:block;font-size:3.6vh;color:#9fb4d4;font-weight:700;text-transform:uppercase;letter-spacing:.15vh}
+.chg b{display:block;font-size:13vh;font-weight:800;color:#ffd166;line-height:1.1;font-variant-numeric:tabular-nums}
+#done p{font-size:3.2vh;color:#9fb4d4;margin-top:1vh}
+</style></head>
+<body data-s="idle">
+<div class="scr" id="idle"><img id="ilogo" hidden alt=""><h1 id="iname">Welcome</h1><p id="imsg">Welcome! We will be right with you.</p></div>
+<div class="scr" id="cart">
+ <div class="left"><div class="lhead"><b>Your items</b><span id="count"></span></div><div id="lines"></div></div>
+ <div class="right"><div class="store" id="cname"></div>
+  <div><div class="sums" id="sums"></div><div class="tot"><span id="totlbl">Total</span><b id="total">$0.00</b></div><div class="due" id="due"></div></div></div>
+</div>
+<div class="scr" id="done"><div class="ok">&#10003;</div><h1 id="dtitle">Thank you!</h1><div class="paid" id="dpaid"></div><div class="chg" id="dchg" hidden><span id="dchgl">Your change</span><b id="dchgv"></b></div><p id="dmsg"></p></div>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const money = n => { n = Math.round((+n || 0) * 100) / 100; return (n < 0 ? '-' : '') + '$' + Math.abs(n).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ','); };
+const row = (a, b, cls) => `<div class="r ${cls || ''}"><span>${esc(a)}</span><span>${b}</span></div>`;
+let lastCount = 0;
+// d = { s: 'idle' | 'cart' | 'done', store, logo, msg, lines: [{ name, qty, amt, each, note, disc }], count, subtotal, discount, taxes: [{ name, amount }], total, paid, balance, change, refund }
+window.show = d => {
+  d = d || {}; const s = d.s === 'cart' || d.s === 'done' ? d.s : 'idle';
+  if (s === 'idle') {
+    $('iname').textContent = d.store || 'Welcome'; $('imsg').textContent = d.msg || 'Welcome! We will be right with you.';
+    const ok = typeof d.logo === 'string' && d.logo.startsWith('data:image/'); $('ilogo').hidden = !ok; if (ok) $('ilogo').src = d.logo; lastCount = 0;
+  } else if (s === 'cart') {
+    const L = (d.lines || []).slice(-40);
+    $('lines').innerHTML = L.map((l, i) => `<div class="ln${i === L.length - 1 && L.length >= lastCount ? ' new' : ''}"><div class="q">${esc(l.qty)}</div><div class="nm"><div>${esc(l.name)}</div>${l.qty !== 1 && l.each != null ? `<small>${esc(l.qty)} @ ${money(l.each)}</small>` : ''}${l.disc > 0.004 ? `<small class="sv">${esc(l.note || 'Discount')}: you save ${money(l.disc)}</small>` : ''}</div><div class="pr${l.amt < 0 ? ' neg' : ''}">${money(l.amt)}</div></div>`).join('');
+    lastCount = L.length;
+    $('count').textContent = (d.count || 0) + (d.count === 1 ? ' item' : ' items'); $('cname').textContent = d.store || '';
+    $('sums').innerHTML = row('Subtotal', money(d.subtotal)) + (d.discount > 0.004 ? row('You save', '-' + money(d.discount), 'sv') : '') + (d.taxes || []).map(t => row(t.name, money(t.amount))).join('');
+    $('totlbl').textContent = d.total < 0 ? 'Refund' : 'Total'; $('total').textContent = money(Math.abs(d.total));
+    $('due').innerHTML = d.paid > 0.004 && d.balance > 0.004 ? row('Paid so far', money(d.paid)) + row('Still to pay', money(d.balance), 'bal') : '';
+  } else {
+    $('dtitle').textContent = d.refund ? 'Refund complete' : 'Thank you!';
+    $('dpaid').textContent = d.refund ? '' : 'Total paid ' + money(d.total);
+    const amt = d.refund ? Math.abs(d.total) : d.change; $('dchg').hidden = !(amt > 0.004); $('dchgl').textContent = d.refund ? 'Your refund' : 'Your change'; $('dchgv').textContent = money(amt);
+    $('dmsg').textContent = d.msg || (d.store ? 'Thank you for shopping at ' + d.store : ''); lastCount = 0;
+  }
+  document.body.dataset.s = s;
+};
+</script></body></html>

@@ -468,13 +468,14 @@ ipcMain.handle('loadLicenseFile', async () => {
 });
 
 /* ---------- config / app ---------- */
-ipcMain.handle('getConfig', () => ({ ...cfg, appVersion: require('./package.json').version, bundledVersion: BOOT.bundledVersion, runningUpdate: !!BOOT.updateDir, rolledBack: BOOT.rolledBack, hasPrevious: fs.existsSync(path.join(UPDATE_DIR, 'previous')) || !!BOOT.updateDir, dataDir: DATA_DIR, backupRoot: BACKUP_DIR, version: app.getVersion(), platform: process.platform }));
+ipcMain.handle('getConfig', () => ({ ...cfg, appVersion: require('./package.json').version, bundledVersion: BOOT.bundledVersion, runningUpdate: !!BOOT.updateDir, rolledBack: BOOT.rolledBack, hasPrevious: fs.existsSync(path.join(UPDATE_DIR, 'previous')) || !!BOOT.updateDir, dataDir: DATA_DIR, backupRoot: BACKUP_DIR, version: app.getVersion(), platform: process.platform, custScreens: cdScreens().map(d => ({ id: d.id, name: d.name, register: d.register })) }));
 ipcMain.handle('setConfig', (e, patch) => {
-  const allowed = ['printer', 'paper', 'drawerOnCash', 'drawerMode', 'kiosk', 'autoStart', 'reportPrinter', 'rcptConn', 'cmdSet', 'cols', 'cut', 'feed', 'drawerPin', 'netHost', 'netPort', 'comPort', 'comBaud', 'comFlow', 'scanCom', 'scanBaud', 'labelPrinter', 'updateUrl'];
+  const allowed = ['printer', 'paper', 'drawerOnCash', 'drawerMode', 'kiosk', 'autoStart', 'reportPrinter', 'rcptConn', 'cmdSet', 'cols', 'cut', 'feed', 'drawerPin', 'netHost', 'netPort', 'comPort', 'comBaud', 'comFlow', 'scanCom', 'scanBaud', 'labelPrinter', 'updateUrl', 'custDisplay', 'custDisplayId'];
   for (const k of Object.keys(patch || {})) if (allowed.includes(k)) cfg[k] = patch[k];
   saveCfg();
   if ('kiosk' in patch && win) { win.setKiosk(!!cfg.kiosk); if (!cfg.kiosk) win.setFullScreen(true); }
   if ('autoStart' in patch) applyAutoStart();
+  if ('custDisplay' in patch || 'custDisplayId' in patch) cdSync();
   if ('scanCom' in patch || 'scanBaud' in patch) startScanner();
   return cfg;
 });
@@ -1285,13 +1286,49 @@ ipcMain.handle('linkPair', async (e, o) => {
   } catch (er) { cfg.link = prev || null; saveCfg(); return { ok: false, error: er.message }; }
 });
 
+/* ---------- customer display: a second screen that faces the customer ----------
+   Its own window (custdisplay.html) on a screen the register is not on. It only shows what index.html sends through 'custShow':
+   no preload, no posAPI, cannot take the keyboard (scanners keep typing into the register). Off until switched on in Settings. */
+let cdWin = null, cdLast = null, cdScr = null, cdReady = false;
+function cdScreens() {
+  try {
+    const { screen } = require('electron'); const all = screen.getAllDisplays();
+    const mine = win && !win.isDestroyed() ? screen.getDisplayMatching(win.getBounds()).id : screen.getPrimaryDisplay().id;
+    return all.map((d, i) => ({ id: d.id, name: 'Screen ' + (i + 1) + ' (' + d.size.width + ' x ' + d.size.height + ')', register: d.id === mine, bounds: d.bounds }));
+  } catch (e) { return []; }
+}
+function cdSend() { if (cdWin && !cdWin.isDestroyed() && cdLast && cdReady) cdWin.webContents.executeJavaScript('window.show(' + JSON.stringify(cdLast) + ')').catch(() => { /* ignore */ }); }
+function cdClose() { if (cdWin && !cdWin.isDestroyed()) cdWin.destroy(); cdWin = null; cdScr = null; cdReady = false; }
+function cdSync() {
+  const others = cdScreens().filter(d => !d.register);
+  const t = cfg.custDisplay && !quitting && win && !win.isDestroyed() ? (others.find(d => d.id === cfg.custDisplayId) || others[0]) : null;
+  if (!t) { cdClose(); return; }
+  if (cdWin && !cdWin.isDestroyed()) { if (cdScr !== t.id) { cdWin.setFullScreen(false); cdWin.setBounds(t.bounds); cdWin.setFullScreen(true); cdScr = t.id; } return; }
+  cdWin = new BrowserWindow({
+    x: t.bounds.x, y: t.bounds.y, width: t.bounds.width, height: t.bounds.height, backgroundColor: '#0f1b2d', title: 'Store POS - customer display',
+    frame: false, fullscreen: true, focusable: false, skipTaskbar: true, show: false, autoHideMenuBar: true,
+    webPreferences: { contextIsolation: true, sandbox: true, spellcheck: false }
+  });
+  cdScr = t.id; cdReady = false;
+  cdWin.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  cdWin.webContents.on('will-navigate', e => e.preventDefault());
+  cdWin.webContents.on('did-start-loading', () => { cdReady = false; });
+  cdWin.webContents.on('did-finish-load', () => { cdReady = true; cdSend(); });
+  cdWin.webContents.on('render-process-gone', () => { if (!quitting) setTimeout(() => cdWin && !cdWin.isDestroyed() && cdWin.reload(), 1000); });
+  cdWin.once('ready-to-show', () => { if (cdWin && !cdWin.isDestroyed()) cdWin.showInactive(); });
+  cdWin.on('closed', () => { cdWin = null; cdScr = null; cdReady = false; });
+  cdWin.loadFile(path.join(__dirname, 'custdisplay.html'));
+}
+ipcMain.handle('custShow', (e, d) => { cdLast = d && typeof d === 'object' ? d : null; cdSend(); return !!cdWin; });
+
 function createWindow() {
   win = new BrowserWindow({
     width: 1366, height: 768, backgroundColor: '#0f1b2d', title: 'Store POS', icon: ASSET('icon.png'),
     fullscreen: true, kiosk: !!cfg.kiosk, autoHideMenuBar: true, show: false,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, spellcheck: false }
   });
-  win.once('ready-to-show', () => win.show());
+  win.once('ready-to-show', () => { win.show(); setTimeout(cdSync, 1500); });
+  win.on('closed', cdClose);
   win.on('focus', () => { if (cfg.kiosk && !win.isKiosk()) win.setKiosk(true); }); // back from printer setup / file browser
   win.loadFile(path.join(__dirname, 'index.html'));
   // Keep cashiers inside the POS: block closing (Alt+F4) while in lock mode; Exit is in Settings (admin only).
@@ -1313,11 +1350,12 @@ app.whenReady().then(() => {
   applyAutoStart();
   powerSaveBlocker.start('prevent-display-sleep');
   createWindow();
+  { const { screen } = require('electron'); for (const ev of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(ev, () => setTimeout(cdSync, 800)); }   // customer display follows screens being plugged in or out
   startLan();
   cloudStart();
   if (cfg.link && cfg.link.token) setTimeout(linkSync, 3000);
   setTimeout(maybeBackup, 120000);
   setInterval(maybeBackup, 3600 * 1000);
 });
-app.on('before-quit', () => { quitting = true; stopScanner(); stopLan(); cloudStop(); });
+app.on('before-quit', () => { quitting = true; cdClose(); stopScanner(); stopLan(); cloudStop(); });
 app.on('window-all-closed', () => { try { db.close(); } catch (e) { /* ignore */ } app.quit(); });

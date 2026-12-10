@@ -9,6 +9,7 @@
 - `preload.js` — gives `index.html` the `posAPI` functions from `main.js`.
 - `android-shim.js` — the same `posAPI` on the Android tablet (SQLite and printing through the Android app).
 - `web-shim.js` — the same `posAPI` in a normal web browser (trivedipos.com/pos): a copy of the store in the browser, synced through Cloud Sync.
+- `custdisplay.html` — the **customer display** (1.22): what the customer sees on a second screen. Shown by `main.js` in its own window; it has no `posAPI`.
 - `lib/` — pdf.js, used to read PDF invoices.
 - `package.json` — the version number (raise it for every release).
 
@@ -34,3 +35,13 @@ removal in the change log, so linked registers, tablets and the web copy remove 
 - A browser or device signed in through an account gets a device entry marked `acct`; it only works while the relay says the same person is asking. Role "Reports only" cannot send changes.
 - Web back office (`web-shim.js`): the sign-in gate uses the shared Trivedi sign-in, lists "My stores", unlocks the store key in the browser (kept in memory only, never in browser storage) and connects. "Connect with a code instead" still works. Settings → **Members (accounts)** (owners only) invites people, changes roles and removes them. Roles: Owner = full, Manager = Manager preset, Cashier = Cashier preset, Reports only = reports and transaction look-up. The account signs in to the register without a PIN.
 - `build_update.py` and `windows.yml` now include `acct.js`.
+
+## Customer display (second screen that faces the customer, 1.22, Windows store PC only)
+
+Settings → Scanner, App & Backups → App → **Customer display** (`cfg.custDisplay`, off until switched on; `cfg.custDisplayId` picks the screen when there are more than two).
+Windows must be set to **Extend** (Windows key + P), not Duplicate. `main.js` (`cdSync`, `cdScreens`, `cdSend`) opens `custdisplay.html` full screen on a screen the
+register is not on, follows screens being plugged in or out, and the window cannot take the keyboard (`focusable: false`), so a scanner keeps typing into the register.
+`index.html` `custPush()` runs on every `render()` and sends through `posAPI.custShow` only when something changed: welcome (store name + logo), the cart
+(lines, deals, subtotal, taxes that print on the receipt, total, paid so far / still to pay), and for 20 seconds after `finishSale` "Thank you" with the change (or the refund).
+No customer names, card digits or cashier names are sent. Tablets and the web back office do nothing (`DESK` only).
+Tested in the real Electron 37.6.0 with two pretend screens (playwright `_electron`, `screen.getAllDisplays` stubbed): on/off, right screen, cart, part payment, change, next sale, one screen only.

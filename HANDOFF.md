@@ -21,6 +21,7 @@ The entry names the agent and app, explains what changed, links the branch, comm
 ## Now (state of each product)
 
 **Store POS** (`source/`, Windows + Android tablet + web back office /pos)
+- **1.22.0 (Dec 10): customer display** — a second screen facing the customer shows the sale (Windows store PC; switch in Settings → Scanner, App & Backups; off by default). Details in `source/README.md`. Tested in real Electron with pretend screens, NOT yet seen on the owner's two-screen register.
 - Latest update 1.20.0 (Nov 25): non-owner account sign-ins get no staff PINs; "Reports only" can't change anything on the store PC.
 - Google Play (closed test Alpha): 1.20.0 (code 121) uploaded and sent for review on Dec 2 (Play had 1.19.0). After each Android
   release, upload `StorePOS.aab` from release `android-latest` to the Alpha track.
@@ -110,6 +111,7 @@ The entry names the agent and app, explains what changed, links the branch, comm
 
 ## Log
 
+- **2026-12-10, Claude (cloud)**: **Store POS 1.22.0: customer display.** Owner has a Windows POS terminal with a small screen on the back. New `source/app/custdisplay.html` (welcome / items + total / thank you + change), opened by `main.js` (`cdSync`) full screen on the screen the register is not on; `index.html` `custPush()` feeds it on every `render()`; switch `custDisplay` in Settings → Scanner, App & Backups (off by default; Windows must be on Extend). `build_update.py` and `windows.yml` now include the new file. Update file built, `latest.json` points to it. Tested with Electron 37.6.0 + two pretend screens (on/off, cart, part payment, change, one screen only). **Not finished:** owner still has to install 1.22.0 on that register, switch it on and confirm the picture on the real small screen; NAS copy not done (cloud session, no Y: drive).
 - **2026-12-10, Claude (cloud)**: **Safety check before publishing** (`.github/workflows/cloud.yml`): new job `test` runs `hotel/test/api.test.mjs` (444, includes Channex) and `cloud/test/*.test.mjs` (62) on Node 22 before `deploy`; `deploy` has `needs: test`, so a failing test stops the site from going live (red X, GitHub e-mails the owner). Proved locally: a deliberately broken room price made the run fail. It also shows a yellow warning when a push changes code but not HANDOFF.md (warning only, does not block). ~1-2 min extra per publish. Why: the owner now also edits with a local AI (Ollama + Continue in VS Code on trivediai). Not covered: the Chrome screen test `ui.test.mjs`, Store POS, PdfStudio.
 - **2026-12-09, Claude (cloud)**: Shop Schedule & Bonus: IN / OUT are now plain lists of times every 15 minutes (5:00 AM to 4:45 AM). The phone's clock picker showed no button to confirm on the owner's Android. `?v=3`.
 - **2026-12-09, Claude (cloud)**: Shop Schedule & Bonus (trivedipos.com/shop/): owner asked for a green look. Top bar and headings are green (`--navy` / `--blue` in `shopbonus/app/style.css` keep their names but hold greens), Save is gold so it stands out. Files load with `?v=2`; raise it when the pages change.
