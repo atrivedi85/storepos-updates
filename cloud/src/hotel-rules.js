@@ -123,15 +123,12 @@ export const PAGES = [
   { id: 'currency', group: 'Money', name: 'Foreign Currency', intro: 'Accept cash in another currency. The desk types the foreign amount and the folio gets dollars at your rate.', fields: [
     list('list', 'Currencies', [col('code', 'text', 'Code (CAD)', { max: 3 }), col('name', 'text', 'Name', { max: 30 }), col('rate', 'rate', 'Dollars for 1 unit'), col('margin', 'pct', 'Hotel keeps (%)', { min: 0, max: 20 })], 10, 'Example: CAD, Canadian dollar, 0.7300, 2.'),
   ] },
-  { id: 'hkrules', group: 'Housekeeping', name: 'Housekeeping Rules', intro: 'Cleaning times, inspection and deadlines.', fields: [
-    bool('inspect', 'Check a room after every checkout clean', false, 'Housekeeping marks the room Clean (needs a check). Only a supervisor, the desk or a manager marks it Ready.'),
-    int('inspectMin', 'Time to check a room (minutes)', 30, 1, 240),
-    sel('readyBy', 'Who may mark a room Ready', 'anyone', [['anyone', 'Anyone'], ['supervisor', 'Supervisor, desk or manager only']]),
-    int('cleanMin', 'Time to clean after a checkout (minutes)', 120, 5, 600, 'Sets the "ready by" time shown for a room.'), int('bufferMin', 'Wait after Ready before check-in (minutes)', 0, 0, 240, 'A guest checked in sooner than this asks the desk to confirm.'),
+  { id: 'hkrules', group: 'Housekeeping', name: 'Housekeeping Rules', intro: 'Cleaning times and deadlines.', fields: [
+    int('cleanMin', 'Time to clean after a checkout (minutes)', 120, 5, 600, 'Sets the "clean by" time shown for a room.'), int('bufferMin', 'Wait after a room is cleaned before check-in (minutes)', 0, 0, 240, 'A guest checked in sooner than this asks the desk to confirm.'),
     bool('sameDay', 'Sell a room again the day it was checked out', true, 'Off: a room checked out today cannot take a guest today without a manager.'),
     int('dlUrgent', 'Task deadline: urgent (minutes)', 20, 1, 10080), int('dlHigh', 'high', 45, 1, 10080), int('dlMedium', 'medium', 90, 1, 10080), int('dlLow', 'low', 180, 1, 10080),
     int('rqUrgent', 'Guest request deadline: urgent (minutes)', 15, 1, 10080), int('rqHigh', 'high', 30, 1, 10080), int('rqMedium', 'medium', 60, 1, 10080), int('rqLow', 'low', 240, 1, 10080),
-    bool('caseOn', 'Track rooms where the desk and housekeeping disagree', true, 'Used by the reports.'), bool('passRateOn', 'Track the inspection pass rate', true, 'Used by the reports.'),
+    bool('caseOn', 'Track rooms where the desk and housekeeping disagree', true, 'Used by the reports.'),
   ] },
   { id: 'guestinfo', group: 'Guests', name: 'Guest Information', intro: 'Details guests ask for. They go on the registration card and in e-mails you turn on below.', fields: [
     text('wifiName', 'Wi-Fi name', '', 60), text('wifiPass', 'Wi-Fi password', '', 60), text('breakfast', 'Breakfast hours', '', 80), text('emergency', 'Emergency or front desk phone', '', 40), area('otherInfo', 'Anything else guests should know', '', 400),

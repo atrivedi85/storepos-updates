@@ -104,7 +104,7 @@ export function checkInRules(core, c, me, a, r) {
   if (lack.length) guard(core, c, me, a, 'steps', 'Before check-in: ' + lack.map(k => (RU.STEPS.find(x => x[0] === k) || [])[1]).join(', ') + ' ' + (lack.length === 1 ? 'is' : 'are') + ' missing. Check in anyway?', { mgr: true });
   if (F.depBlock && F.depMode !== 'none') { const due = r.depositDue != null ? r.depositDue : depositDue(core, c, r); if (due > 0 && paidSoFar(core, r) < due) guard(core, c, me, a, 'deposit', 'A deposit of ' + usd(due) + ' is due and ' + usd(Math.max(0, paidSoFar(core, r))) + ' was paid. Check in anyway?', { mgr: true }); }
   if (F.secDeposit > 0 && !r.secHold) guard(core, c, me, a, 'secHold', 'Take a security hold of ' + usd(F.secDeposit) + ' on the guest\'s card, then continue. (No card number is kept.)');
-  const buf = R(c).hkrules.bufferMin, rs = core.roomState()[r.room] || {}; if (buf > 0 && rs.readyAt && core.clock() - rs.readyAt < buf * 6e4) guard(core, c, me, a, 'buffer', 'Room ' + r.room + ' was marked Ready ' + Math.max(0, Math.round((core.clock() - rs.readyAt) / 6e4)) + ' minutes ago. Check in now?');
+  const buf = R(c).hkrules.bufferMin, rs = core.roomState()[r.room] || {}, rAt = rs.cleanAt || rs.readyAt; if (buf > 0 && rAt && core.clock() - rAt < buf * 6e4) guard(core, c, me, a, 'buffer', 'Room ' + r.room + ' was cleaned ' + Math.max(0, Math.round((core.clock() - rs.readyAt) / 6e4)) + ' minutes ago. Check in now?');
   if (!R(c).hkrules.sameDay && !r.dayUse && core.rows("SELECT 1 x FROM res WHERE status='out' AND room=? AND depart=? AND id<>?", r.room, c.bdate, r.id).length) guard(core, c, me, a, 'sameDay', 'Room ' + r.room + ' had a guest check out today and this hotel does not sell it again the same day. Check in anyway?', { mgr: true });
 }
 // After the guest is checked in: the once-per-stay charges and the notes on the reservation.
@@ -289,7 +289,7 @@ const cleanPicsJob = (core, c, ms) => { const t = localParts(core.hotelTz, ms); 
 // Once a day, after check-in time: tell the Alerts list if rooms are still dirty.
 function dirtyJob(core, c, ms) {
   const t = localParts(core.hotelTz, ms); if (core.kv('nfDirty', '') === c.bdate || t.date !== c.bdate || t.time < (c.checkinTime || '15:00')) return 0;
-  const st = core.roomState(), rooms = (c.rooms || []).map(r => r.no).filter(no => ((st[no] || {}).cond || 'R') === 'D'); core.setKv('nfDirty', c.bdate); if (!rooms.length) return 0;
+  const st = core.roomState(), rooms = (c.rooms || []).map(r => r.no).filter(no => ((st[no] || {}).cond || 'C') === 'D'); core.setKv('nfDirty', c.bdate); if (!rooms.length) return 0;
   core.note('alerts', 'Housekeeping', '', rooms.length + ' room' + (rooms.length > 1 ? 's are' : ' is') + ' still dirty after check-in time: ' + rooms.slice(0, 12).join(', ') + (rooms.length > 12 ? ' and more' : '') + '.'); return 1;
 }
 const JOBS = [['release', releaseJob], ['dirty', dirtyJob], ['audit', auditJob], ['requests', holdJob], ['reminders', remindJob], ['welcome', preJob], ['privacy', retentionJob], ['pictures', cleanPicsJob], ['nightlyCopy', nightlyJob]];
@@ -465,17 +465,14 @@ export const billFooter = c => R(c).billing.invoiceFooter || '';
 export function fyStartOf(c, d) { const m = R(c).billing.fyStart || 1, y = +d.slice(0, 4), mo = +d.slice(5, 7), yy = mo >= m ? y : y - 1; return yy + '-' + String(m).padStart(2, '0') + '-01'; }
 
 
-/* ---------- housekeeping: who marks a room Ready, inspections, deadlines ---------- */
+/* ---------- housekeeping: condition changes and deadlines ---------- */
 const PRIO = ['urgent', 'high', 'medium', 'low'];
-// A room's condition is being changed (R Ready, C Clean, D Dirty). Checks who may do it and keeps the history the pass-rate and "disagreement" numbers read.
+// A room's condition is being changed (C Clean, D Dirty). Keeps the history the "disagreement" numbers read.
 export function condChange(core, c, me, rooms, cond) {
-  const H = R(c).hkrules, st = core.roomState(), sup = me.role !== 'hk';
-  if (cond === 'R' && !sup && (H.inspect || H.readyBy === 'supervisor')) throw err(403, H.inspect ? 'A supervisor, the desk or a manager must check a room before it is marked Ready. Mark it Clean instead.' : 'Only a supervisor, the desk or a manager can mark a room Ready.');
+  const st = core.roomState();
   for (const no of rooms) {
-    const from = (st[no] || {}).cond || 'R'; if (from === cond) continue; let kind = 'change';
-    if (H.inspect && H.passRateOn && from === 'C' && sup) kind = cond === 'R' ? 'pass' : cond === 'D' ? 'fail' : 'change';
-    if (H.caseOn && from === 'R' && cond === 'D' && !sup) kind = 'case';
-    core.sql.exec('INSERT INTO hklog(at,bdate,room,from_c,to_c,user,kind) VALUES(?,?,?,?,?,?,?)', now(), c.bdate, no, from, cond, me.username, kind);
+    const f0 = (st[no] || {}).cond || 'C', from = f0 === 'R' ? 'C' : f0; if (from === cond) continue;   // two states now: Clean / Dirty
+    core.sql.exec('INSERT INTO hklog(at,bdate,room,from_c,to_c,user,kind) VALUES(?,?,?,?,?,?,?)', now(), c.bdate, no, from, cond, me.username, 'change');
   }
 }
 export function caseNote(core, c, me, room) { if (R(c).hkrules.caseOn) core.sql.exec('INSERT INTO hklog(at,bdate,room,from_c,to_c,user,kind) VALUES(?,?,?,?,?,?,?)', now(), c.bdate, room, 'D', 'in', me.username, 'case'); }   // checked in to a room housekeeping had not finished

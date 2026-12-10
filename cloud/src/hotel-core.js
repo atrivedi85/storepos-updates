@@ -456,7 +456,8 @@ export class HotelCore {
     this.putRes(r); this.log(me.username, 'cancel ' + r.conf); return fee;
   }
   roomState() { return this.kv('roomstate', {}); }
-  setCond(rooms, patch, noLog) { const s = this.roomState(), t = this.clock(); if (patch.cond === 'D' && !noLog) { const bd = (this.kv('config', null) || {}).bdate || ''; for (const no of rooms) if (((s[no] || {}).cond || 'R') !== 'D') this.sql.exec("INSERT INTO hklog(at,bdate,room,from_c,to_c,user,kind) VALUES(?,?,?,?,?,?,'sys')", t, bd, no, (s[no] || {}).cond || 'R', 'D', 'system'); } if (patch.cond && !patch.stamp) patch = { ...patch, [{ R: 'readyAt', C: 'cleanAt', D: 'dirtyAt' }[patch.cond]]: t }; for (const no of rooms) s[no] = { cond: 'R', ...(s[no] || {}), ...patch }; this.setKv('roomstate', s); }
+  setCond(rooms, patch, noLog) { const s = this.roomState(), t = this.clock(); if (patch.cond === 'R') patch = { ...patch, cond: 'C' };   // 'Ready' retired: it is just Clean now
+    if (patch.cond === 'D' && !noLog) { const bd = (this.kv('config', null) || {}).bdate || ''; for (const no of rooms) if (((s[no] || {}).cond || 'C') !== 'D') this.sql.exec("INSERT INTO hklog(at,bdate,room,from_c,to_c,user,kind) VALUES(?,?,?,?,?,?,'sys')", t, bd, no, (s[no] || {}).cond || 'C', 'D', 'system'); } if (patch.cond && !patch.stamp) patch = { ...patch, [{ C: 'cleanAt', D: 'dirtyAt' }[patch.cond]]: t }; for (const no of rooms) s[no] = { cond: 'C', ...(s[no] || {}), ...patch }; this.setKv('roomstate', s); }
   checkIn(r, me, c, a) {
     if (r.status !== 'reserved') throw err(400, 'This reservation is ' + r.status + '.');
     const dnrSeen = !a.dnrDone && this.dnrCheck(r, a);
@@ -466,9 +467,8 @@ export class HotelCore {
     const other = this.activeRes().find(x => x.status === 'inhouse' && x.room === r.room && x.id !== r.id);
     if (other) throw err(409, 'Room ' + r.room + ' still has ' + other.last + ', ' + other.first + ' checked in.');
     const p = this.roomProblem(c, r.room, c.bdate, r.dayUse ? addDays(c.bdate, 1) : r.depart, r.id); if (p) throw err(409, p);
-    const cond = (this.roomState()[r.room] || {}).cond || 'R';
+    const cond0 = (this.roomState()[r.room] || {}).cond || 'C'; const cond = cond0 === 'R' ? 'C' : cond0;
     if (cond === 'D' && !a.dirtyOk) throw err(412, 'Room ' + r.room + ' is dirty. Check in anyway?'); 
-    if (cond === 'C' && c.rules.hkrules.inspect && !me.internal) RW.guard(this, c, me, a, 'inspect', 'Room ' + r.room + ' was cleaned but nobody has checked it yet. Check in anyway?');
     RW.checkInRules(this, c, me, a, r); if (cond === 'D') RW.caseNote(this, c, me, r.room);
     if (dnrSeen) r.history.push({ at: now(), by: me.username, what: 'Do Not Rent warning accepted' });
     r.status = 'inhouse'; delete r.aiReady; r.ciAt = now(); r.ciBy = me.username; r.history.push({ at: now(), by: me.username, what: 'Checked in to ' + r.room });
@@ -677,7 +677,7 @@ export class HotelCore {
       idRes: (all.find(r => r.aiId) || {}).id || 0, idOn: (all.find(r => r.aiId) || {}).arrive || '', count: real.length, nights: real.reduce((s, r) => s + nightsBetween(r.arrive, r.depart), 0), total: all.length, lastNote: l ? note(l) : '', last: l ? { arrive: l.arrive, depart: l.depart, room: l.room || '', conf: l.conf } : null };
   }
   /* ---------- room assignment optimizer ---------- */
-  // Proposes a room for every reserved, unassigned arrival on `date`: Ready before Clean before Dirty, then the room used least (fewest past stays), then the one empty longest. Nothing out of order, nothing overlapping.
+  // Proposes a room for every reserved, unassigned arrival on `date`: Clean before Dirty, then the room used least (fewest past stays), then the one empty longest. Nothing out of order, nothing overlapping.
   cleanPolicies(x) {
     x = x && typeof x === 'object' ? x : {}; const money = (v, what) => { if (v == null || v === '') return 0; const n = Math.round(Number(v)); if (!Number.isFinite(n) || n < 0) throw err(400, 'Check the ' + what + '. It must be an amount of zero or more.'); return n; };
     const h = x.cancelHours == null || x.cancelHours === '' ? 24 : Math.round(Number(x.cancelHours)); if (!Number.isFinite(h) || h < 0 || h > 720) throw err(400, 'Guests can cancel free up to a number of hours from 0 to 720.');
@@ -686,16 +686,16 @@ export class HotelCore {
   optimizePlan(c, date) {
     const act = this.activeRes(), blks = this.blocks(), all = this.rows('SELECT data FROM res').map(x => JSON.parse(x.data)), rs = this.roomState();
     const used = {}, lastOut = {}; for (const r of all) if (r.room && (r.status === 'out' || r.status === 'inhouse')) { used[r.room] = (used[r.room] || 0) + 1; if (r.depart > (lastOut[r.room] || '')) lastOut[r.room] = r.depart; }
-    const taken = act.filter(r => r.room).map(r => ({ room: r.room, arrive: r.arrive, depart: r.depart })), RANK = { R: 0, C: 1, D: 2 }, plan = [];
+    const taken = act.filter(r => r.room).map(r => ({ room: r.room, arrive: r.arrive, depart: r.depart })), RANK = { R: 0, C: 0, D: 1 }, plan = [];
     const todo = act.filter(r => r.status === 'reserved' && !r.room && r.arrive === date).sort((a, b) => a.id - b.id), prefer = {};
     for (const r of todo) {
       const free = rm => !taken.some(t => t.room === rm.no && t.arrive < r.depart && r.arrive < t.depart) && !blks.some(b => b.room === rm.no && b.start < r.depart && r.arrive <= b.end);
       const want = r.connect && prefer[r.id] ? c.rooms.find(rm => rm.no === prefer[r.id] && free(rm)) : null;   // the partner of a connecting pair already placed
       const cands = (want ? [want] : c.rooms.filter(rm => rm.type === r.type && free(rm)))
-          .sort((a, b) => ((r.connect && !want ? (b.connects ? 1 : 0) - (a.connects ? 1 : 0) : 0)) || ((a.rentLast ? 1 : 0) - (b.rentLast ? 1 : 0)) || (RANK[(rs[a.no] || {}).cond || 'R'] - RANK[(rs[b.no] || {}).cond || 'R']) || ((used[a.no] || 0) - (used[b.no] || 0)) || (lastOut[a.no] || '').localeCompare(lastOut[b.no] || '') || (a.no < b.no ? -1 : a.no > b.no ? 1 : 0));
+          .sort((a, b) => ((r.connect && !want ? (b.connects ? 1 : 0) - (a.connects ? 1 : 0) : 0)) || ((a.rentLast ? 1 : 0) - (b.rentLast ? 1 : 0)) || (RANK[(rs[a.no] || {}).cond || 'C'] - RANK[(rs[b.no] || {}).cond || 'R']) || ((used[a.no] || 0) - (used[b.no] || 0)) || (lastOut[a.no] || '').localeCompare(lastOut[b.no] || '') || (a.no < b.no ? -1 : a.no > b.no ? 1 : 0));
       const name = (r.last + (r.first ? ', ' + r.first : '')), pick = cands[0];
       if (!pick) { plan.push({ id: r.id, name, type: r.type, room: null, reason: 'No ' + r.type + ' room is free for ' + r.arrive + ' to ' + r.depart + '.' }); continue; }
-      const cd = ({ R: 'Ready', C: 'Clean', D: 'Dirty' })[(rs[pick.no] || {}).cond || 'R'], n = used[pick.no] || 0;
+      const cd = ({ R: 'Clean', C: 'Clean', D: 'Dirty' })[(rs[pick.no] || {}).cond || 'C'], n = used[pick.no] || 0;
       taken.push({ room: pick.no, arrive: r.arrive, depart: r.depart }); used[pick.no] = n + 1;
       if (r.connect && pick.connects) { const mate = todo.find(x => x.id !== r.id && x.connect && !prefer[x.id] && x.last === r.last && x.arrive === r.arrive && !plan.some(y => y.id === x.id)); if (mate) prefer[mate.id] = pick.connects; }
       plan.push({ id: r.id, name, type: r.type, room: pick.no, reason: cd + ', ' + (n ? 'used ' + n + (n === 1 ? ' time' : ' times') : 'not used yet') });
@@ -1022,7 +1022,7 @@ export class HotelCore {
     const a = b.a || {}, ok = x => ({ status: 200, json: { ok: true, ...(x || {}) } });
     RW.moduleGate(c, b.op, a);
     switch (b.op) {
-      case 'roomCond': { const rooms = (a.rooms || []).filter(no => c.rooms.some(r => r.no === no)); if (!['R', 'C', 'D'].includes(a.cond)) throw err(400, 'Pick Ready, Clean or Dirty.'); RW.condChange(this, c, me, rooms, a.cond); this.setCond(rooms, { cond: a.cond }, true); this.log(me.username, 'rooms ' + rooms.join(',') + ' → ' + a.cond); return ok(); }
+      case 'roomCond': { const rooms = (a.rooms || []).filter(no => c.rooms.some(r => r.no === no)); if (a.cond === 'R') a.cond = 'C'; if (!['C', 'D'].includes(a.cond)) throw err(400, 'Pick Clean or Dirty.'); RW.condChange(this, c, me, rooms, a.cond); this.setCond(rooms, { cond: a.cond }, true); this.log(me.username, 'rooms ' + rooms.join(',') + ' → ' + a.cond); return ok(); }
       case 'hkSet': { if (!c.rooms.some(r => r.no === a.room)) throw err(400, 'Room not found.'); const patch = {}; if ('dnd' in a) patch.dnd = !!a.dnd; if ('hk' in a) patch.hk = clip(a.hk, 40); if ('note' in a) patch.note = clip(a.note, 200); this.setCond([a.room], patch); return ok(); }
       case 'woAdd': {   // anyone signed in (housekeeping too) can open a work order; only the desk and managers may also take the room out of order
         if (!c.rooms.some(r => r.no === a.room)) throw err(400, 'Pick the room for the work order.');

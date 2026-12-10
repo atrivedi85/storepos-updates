@@ -36,11 +36,11 @@ function inspect(core, c, q) {
   for (const x of rows) { const t = K.typeOfRoom(core.cfg(), x.room) || '?', o = bt[t] = bt[t] || { p: 0, f: 0 }; if (x.kind === 'pass') o.p++; else o.f++; }
   const rd = turnEvents(core, from, to).filter(x => x.kind === 'ready'), rt = {}; for (const x of rd) { const t = K.typeOfRoom(core.cfg(), x.room) || '?', o = rt[t] = rt[t] || { n: 0, m: 0 }; o.n++; o.m += x.mins; }
   return doc('Inspection Pass Rate and Turn Time', from + ' to ' + to, [
-    c.rules.hkrules.inspect ? null : note('Inspections are turned off (Setup > Housekeeping Rules > Check a room after every checkout clean), so there are no passes or failures to count.'),
+    note('Rooms are now just Clean or Dirty, so there are no new passes or failures to count. Any older inspection data from before the change still shows below.'),
     cards([['Pass rate', H.passRate == null ? '' : H.passRate, '%'], ['Passed', H.pass, 'n'], ['Failed (sent back)', H.fail, 'n'], ['Average check-out to ready (minutes)', rd.length ? Math.round(sum(rd, x => x.mins) / rd.length) : '', 'n']]),
     table('By inspector', ['Inspector', ['Passed', 'n'], ['Failed', 'n'], ['Pass rate %', '%']], H.people.map(x => [x.user, x.pass, x.fail, pct(x.pass, x.pass + x.fail)])),
     table('By room type', ['Type', ['Passed', 'n'], ['Failed', 'n'], ['Pass rate %', '%'], ['Rooms made ready', 'n'], ['Average minutes check-out to ready', 'n']], Object.keys(Object.assign({}, bt, rt)).sort().map(t => [t, (bt[t] || {}).p || 0, (bt[t] || {}).f || 0, pct((bt[t] || {}).p || 0, ((bt[t] || {}).p || 0) + ((bt[t] || {}).f || 0)), (rt[t] || {}).n || 0, rt[t] ? Math.round(rt[t].m / rt[t].n) : ''])),
-    note('A "pass" is a room marked Clean that the supervisor then marked Ready; a "fail" is one sent back to Dirty.')]);
+    note('From when inspections were used: a "pass" was a cleaned room a supervisor approved; a "fail" was one sent back to Dirty.')]);
 }
 function roomCases(core, c, q) {
   const { from, to } = K.span(q, c, { defFrom: addDays(c.bdate, -30) }), H = RW.hkStats(core, c, { from, to }), st = core.roomState(), inh = new Set(core.activeRes().filter(r => r.status === 'inhouse').map(r => r.room));

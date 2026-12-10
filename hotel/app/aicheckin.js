@@ -220,7 +220,7 @@ function aiPaintPlan() {
   setTimeout(() => {
     const p = AIX.plan, f = AIX.f, room = $('#ai_room'); if (!room) return;
     if (!p) { room.innerHTML = '<option value="">Pick a room type first</option>'; $('#aiTot').innerHTML = ''; $('#aiWarn').innerHTML = ''; $('#aiWk').innerHTML = ''; $('#ai_depart').value = ''; return; }
-    const cw = { R: 'Ready', C: 'Clean', D: 'Dirty' };
+    const cw = { R: 'Clean', C: 'Clean', D: 'Dirty' };   // two states: Clean / Dirty (old Ready reads as Clean)
     room.innerHTML = p.rooms.length ? p.rooms.map(r => `<option value="${esc(r.no)}" ${r.no === f.room ? 'selected' : ''}>${esc(r.no)} · ${cw[r.cond] || ''}${r.accessible ? ' ♿' : ''}</option>`).join('') : '<option value="">No free room</option>';
     f.room = room.value; $('#ai_depart').value = dshort(p.depart);
     $('#ai_rate').placeholder = money(p.custom ? p.rate : p.rate) + (p.rateVaries && !p.custom ? ' (changes by night)' : '');

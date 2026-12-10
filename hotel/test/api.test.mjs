@@ -270,18 +270,18 @@ await t('bulk out of order: several rooms at once; one busy room stops them all 
   const r = await op('blockAddMany', { rooms: [other, busy], start: A, end: E, reason: 'Paint' }); assert.equal(r.status, 409); assert.deepEqual(r.json.rooms, [busy]); assert.ok(r.json.error.includes(busy)); assert.equal((await st()).blocks.length, n0 + 3);
   assert.equal((await op('blockAddMany', { rooms: [other, 'ZZZ'], start: A, end: E })).status, 400); assert.equal((await op('blockAddMany', { rooms: [other], start: E, end: A })).status, 400); assert.equal((await op('blockAddMany', { rooms: [], start: A, end: E })).status, 400);
   assert.equal((await op('blockAddMany', { rooms: [other], start: A, end: E }, { cookie: hk })).status, 403); assert.equal((await op('blockAddMany', { rooms: [other], start: A, end: E, reason: 'Paint' })).status, 200); });
-await t('optimizer: Ready before Clean before Dirty, never an out-of-order room; the plan is only a proposal until apply; apply saves the rooms', async () => {
+await t('optimizer: Clean before Dirty, never an out-of-order room; the plan is only a proposal until apply; apply saves the rooms', async () => {
   const bd = (await st()).config.bdate, F = addDays(bd, 250), pool = await freeRooms('SNK1', 4); assert.equal(pool.length, 4); const [a, b, c2, d] = pool;
-  await okOp('roomCond', { rooms: [a], cond: 'D' }); await okOp('roomCond', { rooms: [b], cond: 'C' }); await okOp('roomCond', { rooms: [c2, d], cond: 'R' });
+  await okOp('roomCond', { rooms: [a], cond: 'D' }); await okOp('roomCond', { rooms: [b, c2, d], cond: 'C' });   // clean rooms b and d (c2 is clean but out of order), a is dirty
   const ids = []; for (const nm of ['Opt1', 'Opt2', 'Opt3', 'Opt4']) ids.push((await okOp('resSave', { last: nm, first: 'Z', arrive: F, depart: addDays(F, 2), type: 'SNK1' })).id);
   const later = (await okOp('resSave', { last: 'OptLater', arrive: addDays(F, 1), depart: addDays(F, 2), type: 'NK' })).id;
-  await okOp('blockAdd', { room: c2, start: F, end: addDays(F, 1), reason: 'Leak' });   // c2 is Ready but out of order
-  let r = await okOp('optimize', { date: F }); assert.deepEqual(r.plan.map(x => x.room), [d, b, a, null]); assert.deepEqual(r.plan.map(x => x.id), ids); assert.equal(r.assigned, 0); assert.ok(!r.plan.some(x => x.room === c2)); assert.match(r.plan[3].reason, /No SNK1 room is free/); assert.ok(!r.plan.some(x => x.id === later));
+  await okOp('blockAdd', { room: c2, start: F, end: addDays(F, 1), reason: 'Leak' });   // c2 is clean but out of order
+  let r = await okOp('optimize', { date: F }); assert.deepEqual(r.plan.map(x => x.room), [b, d, a, null]); assert.deepEqual(r.plan.map(x => x.id), ids); assert.equal(r.assigned, 0); assert.ok(!r.plan.some(x => x.room === c2)); assert.match(r.plan[3].reason, /No SNK1 room is free/); assert.ok(!r.plan.some(x => x.id === later));
   assert.ok((await st()).res.filter(x => ids.includes(x.id)).every(x => !x.room));   // nothing saved yet
-  r = await okOp('optimize', { date: F, apply: true }); assert.equal(r.assigned, 3); const s = await st(); assert.deepEqual(ids.map(i => s.res.find(x => x.id === i).room || ''), [d, b, a, '']); assert.ok((await folio(ids[0])).res.history.some(h => h.what === 'Room assigned by optimizer'));
+  r = await okOp('optimize', { date: F, apply: true }); assert.equal(r.assigned, 3); const s = await st(); assert.deepEqual(ids.map(i => s.res.find(x => x.id === i).room || ''), [b, d, a, '']); assert.ok((await folio(ids[0])).res.history.some(h => h.what === 'Room assigned by optimizer'));
   r = await okOp('optimize', { date: F }); assert.equal(r.plan.length, 1); assert.equal(r.plan[0].room, null);
-  // rotation: of two Ready rooms the one with fewer past stays comes first
-  const [h1, h2] = await freeRooms('HNK', 2); await okOp('roomCond', { rooms: [h1, h2], cond: 'R' }); const w = (await okOp('walkIn', { last: 'Rotate', first: 'Rob', type: 'HNK', room: h1, depart: addDays(bd, 1), dirtyOk: true })).id; await okOp('checkOut', { id: w }); await okOp('roomCond', { rooms: [h1, h2], cond: 'R' });
+  // rotation: of two Clean rooms the one with fewer past stays comes first
+  const [h1, h2] = await freeRooms('HNK', 2); await okOp('roomCond', { rooms: [h1, h2], cond: 'C' }); const w = (await okOp('walkIn', { last: 'Rotate', first: 'Rob', type: 'HNK', room: h1, depart: addDays(bd, 1), dirtyOk: true })).id; await okOp('checkOut', { id: w }); await okOp('roomCond', { rooms: [h1, h2], cond: 'C' });
   const G = addDays(bd, 260), rid = (await okOp('resSave', { last: 'Spin', arrive: G, depart: addDays(G, 1), type: 'HNK' })).id; r = await okOp('optimize', { date: G }); assert.deepEqual(r.plan.map(x => [x.id, x.room]), [[rid, h2]]);
   assert.equal((await op('optimize', { date: G, apply: true }, { cookie: hk })).status, 403); });
 await t('quick links on Home: the manager saves a list, it comes back with the setup; desk cannot; more than 14 refused; empty list resets', async () => {

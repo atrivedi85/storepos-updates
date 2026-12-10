@@ -5,7 +5,7 @@
 //   manager = general manager: everything in the hotel, makes front desk / housekeeping logins
 //   desk, hk = front desk, housekeeping only
 //   night   = night auditor: the front desk's rights plus the night audit and the reports
-//   hks     = housekeeping supervisor: the housekeeping screen, and may mark rooms Ready after checking them
+//   hks     = housekeeping supervisor: the housekeeping screen (mark rooms Clean or Dirty)
 // A login may also be allowed to open other hotels (u.access): it works there with the same role. The owner of several hotels
 // (hotels whose ownerEmail is that owner's e-mail, plus the owner's home hotel) decides which of THEIR hotels each person can open.
 // The master may also set it. Nobody can give access to a hotel they do not own.

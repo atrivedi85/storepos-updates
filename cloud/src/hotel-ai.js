@@ -222,7 +222,7 @@ export function commit(core, a, me, c) {
     core.log(me.username, 'AI Check-in: saved for the desk ' + r.conf + ' room ' + r.room); return { status: 200, json: { ok: true, id: r.id, conf: r.conf, room: r.room, mode: 'save' } };
   }
   // check in now: the same steps as a Walk-In (nothing is left half done if the hotel's rules stop it)
-  core.dnrCheck(p, a); /* 428 unless the desk said "rent anyway" (a.dnrOk) */ const cond = (core.roomState()[room] || {}).cond || 'R'; if (cond === 'D' && !a.dirtyOk) throw err(412, 'Room ' + room + ' is dirty. Check in anyway?');
+  core.dnrCheck(p, a); /* 428 unless the desk said "rent anyway" (a.dnrOk) */ const cond = (core.roomState()[room] || {}).cond || 'C'; if (cond === 'D' && !a.dirtyOk) throw err(412, 'Room ' + room + ' is dirty. Check in anyway?');
   p._walk = true; const conf0 = c.nextConf, r = core.resSave(p, me, c);
   try { mark(r); if (pic) putFile(core, r.id, 'aiid', pic); core.checkIn(r, me, c, { dirtyOk: true, dnrDone: true, ok: a.ok, pin: a.pin, mpin: a.mpin, why: a.why }); }
   catch (e) { core.sql.exec('DELETE FROM res WHERE id=?', r.id); core.sql.exec('DELETE FROM pcfiles WHERE res=?', r.id); c.nextConf = conf0; core.setKv('config', c); throw e; }

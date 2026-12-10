@@ -143,10 +143,10 @@ function roomInsight(core, c, q) {
 }
 function roomStatus(core, c) {
   const cfg = core.cfg(), st = core.roomState(), inh = {}; for (const r of core.activeRes()) if (r.status === 'inhouse') inh[r.room] = r;
-  const ooo = new Set(core.blocks().filter(b => b.start <= c.bdate && c.bdate <= b.end).map(b => b.room)), CN = { R: 'Ready', C: 'Clean (needs check)', D: 'Dirty' }, rows = cfg.rooms.map(rm => { const s = st[rm.no] || {}, cond = s.cond || 'R'; return { rm, cond, occ: !!inh[rm.no], ooo: ooo.has(rm.no), g: inh[rm.no] ? inh[rm.no].last : '', hk: s.hk || '', dnd: !!s.dnd }; });
+  const ooo = new Set(core.blocks().filter(b => b.start <= c.bdate && c.bdate <= b.end).map(b => b.room)), CN = { R: 'Clean', C: 'Clean', D: 'Dirty' }, rows = cfg.rooms.map(rm => { const s = st[rm.no] || {}, cond0 = s.cond || 'C', cond = cond0 === 'R' ? 'C' : cond0; return { rm, cond, occ: !!inh[rm.no], ooo: ooo.has(rm.no), g: inh[rm.no] ? inh[rm.no].last : '', hk: s.hk || '', dnd: !!s.dnd }; });
   const cnt = (f) => rows.filter(f).length;
   return doc('Room Status Now', 'Business date ' + c.bdate, [
-    table('Counts', ['Status', ['Rooms', 'n']], [['Occupied', cnt(x => x.occ)], ['Vacant and ready', cnt(x => !x.occ && !x.ooo && x.cond === 'R')], ['Vacant and clean (needs a check)', cnt(x => !x.occ && !x.ooo && x.cond === 'C')], ['Vacant and dirty', cnt(x => !x.occ && !x.ooo && x.cond === 'D')], ['Out of order', cnt(x => x.ooo)]], ['Total rooms', rows.length]),
+    table('Counts', ['Status', ['Rooms', 'n']], [['Occupied', cnt(x => x.occ)], ['Vacant and clean', cnt(x => !x.occ && !x.ooo && x.cond !== 'D')], ['Vacant and dirty', cnt(x => !x.occ && !x.ooo && x.cond === 'D')], ['Out of order', cnt(x => x.ooo)]], ['Total rooms', rows.length]),
     table('Every room', ['Room', 'Type', ['Floor', 't'], 'Status', 'Condition', 'Guest', 'Housekeeper', 'Do not disturb'], rows.map(x => [x.rm.no, x.rm.type, x.rm.floor || '', x.ooo ? 'Out of order' : x.occ ? 'Occupied' : 'Vacant', CN[x.cond], x.g, x.hk, x.dnd ? 'Yes' : '']))]);
 }
 

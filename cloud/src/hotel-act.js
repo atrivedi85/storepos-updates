@@ -101,8 +101,8 @@ export function card(core, c, me, x) {
   const boss = me.master || ['owner', 'manager'].includes(me.role);
   switch (x.action) {
     case 'room_status': {
-      if (!x.rooms || !x.rooms.length || !x.cond) return bad('Tell me the room(s) and Clean, Dirty or Ready.');
-      const W = { C: 'Clean', D: 'Dirty', R: 'Ready' }; return C('Mark ' + (x.rooms.length === 1 ? 'room ' + x.rooms[0] : x.rooms.length + ' rooms') + ' ' + W[x.cond], ['Rooms: ' + x.rooms.join(', ')], 'roomCond', { rooms: x.rooms, cond: x.cond }, 'Mark ' + W[x.cond]);
+      if (!x.rooms || !x.rooms.length || !x.cond) return bad('Tell me the room(s) and Clean or Dirty.');
+      const W = { C: 'Clean', D: 'Dirty', R: 'Clean' }; return C('Mark ' + (x.rooms.length === 1 ? 'room ' + x.rooms[0] : x.rooms.length + ' rooms') + ' ' + W[x.cond], ['Rooms: ' + x.rooms.join(', ')], 'roomCond', { rooms: x.rooms, cond: x.cond }, 'Mark ' + W[x.cond]);
     }
     case 'out_of_order': {
       if (!x.rooms || !x.rooms.length) return bad('Tell me which room to take out of order.');
@@ -137,7 +137,7 @@ export function card(core, c, me, x) {
     case 'move': {
       const f = findRes(core, c, x, 'inhouse'); if (f.error) return bad(f.error, f.pick ? { pick: f.pick } : {}); const r = f.r;
       if (!x.to && x.toType) {   // a free room of the asked type: ready rooms first, then clean, then dirty
-        const st = core.roomState(), fr = r.arrive > c.bdate ? r.arrive : c.bdate, rank = no => ({ R: 0, C: 1, D: 2 }[(st[no] || {}).cond || 'R']);
+        const st = core.roomState(), fr = r.arrive > c.bdate ? r.arrive : c.bdate, rank = no => ({ R: 0, C: 0, D: 1 }[(st[no] || {}).cond || 'C']);
         const cand = c.rooms.filter(z => z.type === x.toType && String(z.no) !== String(r.room) && !core.roomProblem(c, z.no, fr, r.depart, r.id)).sort((a, b) => rank(a.no) - rank(b.no) || String(a.no).localeCompare(String(b.no), undefined, { numeric: true }));
         if (!cand.length) return bad('No ' + x.toType + ' room is free from ' + fr + ' to ' + r.depart + '.'); x.to = cand[0].no;
       }

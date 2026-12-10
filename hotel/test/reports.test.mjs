@@ -113,7 +113,7 @@ await t('Arrivals by Source and In House by Room Type', async () => {
 await t('Room Insights and Room Status Now', async () => {
   const r = tbl(await rep('roominsight', 'from=' + D + '&to=' + D2()), 'Each room, best seller first');
   assert.deepEqual(rowOf(r, '102').slice(2, 6), [3, 100, 23000, 7667]); assert.deepEqual(rowOf(r, '136').slice(2, 5), [2, 66.67, 10500]); assert.deepEqual(rowOf(r, '103').slice(2, 5), [1, 33.33, 8500]); assert.deepEqual(rowOf(r, '107').slice(2, 5), [1, 33.33, 8000]); assert.equal(r.rows[0][0], '102'); assert.equal(r.foot[2], 7); assert.equal(r.foot[4], 50000);
-  const s = await rep('roomstatus'); const c = tbl(s, 'Counts'); assert.deepEqual(c.rows.map(x => x[1]), [3, 51, 0, 1, 0]); assert.equal(c.foot[1], 55); assert.equal(tbl(s, 'Every room').rows.find(x => x[0] === '103')[4], 'Dirty');
+  const s = await rep('roomstatus'); const c = tbl(s, 'Counts'); assert.deepEqual(c.rows.map(x => x[1]), [3, 51, 1, 0]);   // Occupied, Vacant & clean, Vacant & dirty, Out of order assert.equal(c.foot[1], 55); assert.equal(tbl(s, 'Every room').rows.find(x => x[0] === '103')[4], 'Dirty');
 });
 await t('Budget vs Actual: against the month\'s targets, the percent reached, and where the month is heading', async () => {
   const m = D.slice(0, 7), inM = NIGHTS().filter(x => x.d.slice(0, 7) === m), act = inM.reduce((s, x) => s + x.room, 0), b = await rep('budget', 'month=' + m), T = tbl(b, 'Month to date against the budget');

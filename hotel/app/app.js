@@ -108,7 +108,7 @@ const boss = () => ['owner', 'manager'].includes(S.me.role);
 const isHkRole = () => ['hk', 'hks'].includes(S.me.role);   // housekeeping and the housekeeping supervisor see only the housekeeping screen
 const canAudit = () => boss() || S.me.role === 'night';
 const active = () => S.res.filter(r => r.status === 'reserved' || r.status === 'inhouse');
-const cond = no => (S.roomstate[no] || {}).cond || 'R';
+const cond = no => { const c = (S.roomstate[no] || {}).cond || 'C'; return c === 'R' ? 'C' : c; };   // two states now: Clean (green) and Dirty (red). Old 'Ready' reads as Clean.
 const isOOO = (no, d) => S.blocks.some(b => b.room === no && b.start <= d && d <= b.end);
 const inRoom = no => S.res.find(r => r.status === 'inhouse' && r.room === no);
 const woOpen = no => (S.workorders || []).some(w => w.status === 'open' && w.room === no);   // does this room have an open work order?
@@ -142,17 +142,18 @@ function availOfType(type, from, to, exceptId, forGroup) {
 }
 const aiBadge = r => r.aiReady && r.status === 'reserved' ? ' <span class="badge g aib" title="AI Check-in saved this for the desk: check the ID, take payment, then Check In">Ready at desk (AI)</span>' : '';
 const statusBadge = r => ({ reserved: '<span class="badge b">Reserved</span>', inhouse: r.depart <= B() ? '<span class="badge a">Due out</span>' : '<span class="badge g">In House</span>', out: '<span class="badge s">Checked out</span>', cancelled: '<span class="badge r">Cancelled</span>', noshow: '<span class="badge r">No show</span>' }[r.status] || '') + (r.pc && r.status === 'reserved' ? ' <span class="badge g" title="The guest sent their details online">Pre-checked in</span>' : '') + aiBadge(r);
-const condBtns = no => `<span class="cond">${['R', 'C', 'D'].map(k => `<button class="${k} ${cond(no) === k ? 'on' : ''}" data-act="cond" data-room="${esc(no)}" data-cond="${k}" title="${{ R: 'Ready', C: 'Clean', D: 'Dirty' }[k]}">${k}</button>`).join('')}</span>`;
+const condBtns = no => `<span class="cond">${['C', 'D'].map(k => `<button class="${k} ${cond(no) === k ? 'on' : ''}" data-act="cond" data-room="${esc(no)}" data-cond="${k}" title="${{ C: 'Clean', D: 'Dirty' }[k]}">${k}</button>`).join('')}</span>`;
 
-const CONDW = { R: { w: '✓ Ready', tip: 'Ready – clean and checked, can be rented', menu: 'Ready', more: 'clean and checked, can be rented' }, C: { w: 'Inspect', tip: 'Cleaned – a supervisor should check it', menu: 'Cleaned', more: 'needs a check' }, D: { w: '🧹 Dirty', tip: 'Dirty – needs cleaning', menu: 'Dirty', more: 'needs cleaning' } };
+const CONDW = { C: { w: '✓ Clean', tip: 'Clean – ready to rent', menu: 'Clean', more: 'ready to rent' }, D: { w: '🧹 Dirty', tip: 'Dirty – needs cleaning', menu: 'Dirty', more: 'needs cleaning' } };
+CONDW.R = CONDW.C;   // old 'Ready' shows as Clean
 /* Tape chart: one small word chip per room (not a coloured bar); clicking it opens a menu of three big choices that run the same data-act="cond" action. */
-const condChip = no => { const k = cond(no), c = CONDW[k] || CONDW.R; return `<button type="button" class="cchip ${k}" data-act="condMenu" data-room="${esc(no)}" aria-haspopup="menu" aria-expanded="false" title="${esc(c.tip)}" aria-label="Room ${esc(no)} housekeeping: ${esc(c.tip)}. Click to change.">${c.w}</button>`; };
+const condChip = no => { const k = cond(no), c = CONDW[k] || CONDW.C; return `<button type="button" class="cchip ${k}" data-act="condMenu" data-room="${esc(no)}" aria-haspopup="menu" aria-expanded="false" title="${esc(c.tip)}" aria-label="Room ${esc(no)} housekeeping: ${esc(c.tip)}. Click to change.">${c.w}</button>`; };
 const condChipStatic = k => `<span class="cchip ${k}">${CONDW[k].w}</span>`;
 function condMenuClose(focus) { const m = $('#condmenu'); if (!m) return; const room = m.dataset.room; m.remove(); const b = [...document.querySelectorAll('.cchip[aria-expanded=true]')]; b.forEach(x => x.setAttribute('aria-expanded', 'false')); if (focus) { const f = b.find(x => x.dataset.room === room) || b[0]; if (f) f.focus(); } }
 function condMenuOpen(btn) {
   condMenuClose(); const no = btn.dataset.room, cur = cond(no); btn.setAttribute('aria-expanded', 'true');
   const m = document.createElement('div'); m.id = 'condmenu'; m.className = 'condmenu'; m.setAttribute('role', 'menu'); m.dataset.room = no; m.setAttribute('aria-label', 'Housekeeping for room ' + no);
-  m.innerHTML = `<div class="cmh">Room ${esc(no)} is now:</div>` + ['R', 'C', 'D'].map(k => `<button type="button" role="menuitemradio" aria-checked="${cur === k}" class="cmi ${k} ${cur === k ? 'on' : ''}" data-act="cond" data-room="${esc(no)}" data-cond="${k}"><b>${CONDW[k].w}</b><span>${CONDW[k].menu} – ${CONDW[k].more}</span><em>${cur === k ? '✓' : ''}</em></button>`).join('');
+  m.innerHTML = `<div class="cmh">Room ${esc(no)} is now:</div>` + ['C', 'D'].map(k => `<button type="button" role="menuitemradio" aria-checked="${cur === k}" class="cmi ${k} ${cur === k ? 'on' : ''}" data-act="cond" data-room="${esc(no)}" data-cond="${k}"><b>${CONDW[k].w}</b><span>${CONDW[k].menu} – ${CONDW[k].more}</span><em>${cur === k ? '✓' : ''}</em></button>`).join('');
   document.body.appendChild(m); const r = btn.getBoundingClientRect(), mw = m.offsetWidth, mh = m.offsetHeight;
   m.style.left = Math.max(8, Math.min(r.left, innerWidth - mw - 8)) + 'px'; m.style.top = (r.bottom + mh + 8 > innerHeight && r.top - mh - 4 > 8 ? r.top - mh - 4 : r.bottom + 4) + 'px';
   (m.querySelector('.cmi.on') || m.querySelector('.cmi')).focus();
@@ -410,7 +411,7 @@ function vStats() {
     <h2>Room Types / Availability / Rates</h2><div class="wrap"><table><tr><th>Type</th><th class="num">Avail</th><th class="num">Rooms Sold</th><th class="num">OOO</th><th class="num">Total Rooms</th><th class="num">Rate</th></tr>${S.config.types.map(t => { const rooms = S.config.rooms.filter(r => r.type === t.code); return `<tr><td><b>${esc(t.code)}</b></td><td class="num">${availOfType(t.code, d, addDays(d, 1))}</td><td class="num">${inh.filter(r => r.type === t.code).length}</td><td class="num">${rooms.filter(r => isOOO(r.no, d)).length}</td><td class="num">${rooms.length}</td><td class="num">${money(rateFor(t.code, d))}</td></tr>`; }).join('')}</table></div></div>
   <div><h2>Room Status</h2><div class="wrap"><table><tr><th>Rooms</th><th class="num">Count</th></tr>${row('Total Rooms:', s.total)}${row('Due Out Rooms:', s.dueOut)}${row('Out of Order Rooms:', s.ooo)}${row('Stayover Rooms:', s.stayovers)}${row('Vacant Rooms:', s.vacant)}${row('Guaranteed Arrivals:', gtd)}${row('Non-Guaranteed Arrivals:', arr.length - gtd)}${row('Total Arrivals:', arr.length)}${row('Rooms Available to Sell:', S.config.types.reduce((n, t) => n + Math.max(0, availOfType(t.code, d, addDays(d, 1))), 0))}</table></div>
     <h2>Guests</h2><div class="wrap"><table><tr><th>Guests</th><th class="num">Adults</th><th class="num">Children</th></tr>${row('In House:', s.adults, s.children)}${row('Reserved:', arr.reduce((n, r) => n + (r.adults || 0), 0), arr.reduce((n, r) => n + (r.children || 0), 0))}</table></div></div>
-  <div><h2>Housekeeping</h2><div class="wrap"><table><tr><th>Housekeeping</th><th class="num">Occupied</th><th class="num">Vacant</th></tr>${row('Dirty:', occOf('D'), vacOf('D'))}${row('Clean:', occOf('C'), vacOf('C'))}${row('Ready:', occOf('R'), vacOf('R'))}</table></div>
+  <div><h2>Housekeeping</h2><div class="wrap"><table><tr><th>Housekeeping</th><th class="num">Occupied</th><th class="num">Vacant</th></tr>${row('Dirty:', occOf('D'), vacOf('D'))}${row('Clean:', occOf('C'), vacOf('C'))}</table></div>
     <h2>Today's Activity</h2><div class="wrap"><table><tr><th></th><th class="num">Count</th></tr>${row('New Reservations:', madeToday)}${row('Cancellations:', cxlToday)}${row('Checked In Today:', s.checkedIn)}</table></div>
     <h2>Statistics</h2><div class="wrap"><table><tr><th></th><th class="num">Today</th></tr>${row('Occupancy % with OOO:', s.occAll + '%')}${row('Occupancy % w/o OOO:', s.occ + '%')}${row('ADR:', money(s.adr))}${row('Rev PAR:', money(s.revpar))}</table></div></div></div>
   <div class="acts" style="margin-top:14px"><button class="btn sm" data-act="findOpen">Find Guest</button><button class="btn sm" data-act="newRes">Create Reservation</button><button class="btn sm" data-act="walkIn">Walk-In</button>${usesGroups() ? '<button class="btn sm" data-nav="groups">Find Group Master</button>' : ''}</div>`;
@@ -448,7 +449,7 @@ function vTape() {
     <div class="lgt">Guest bars (on the dates)</div>
     <div class="lg"><span class="tbar sw inhouse">Smith</span>Guest is staying (in house)</div><div class="lg"><span class="tbar sw reserved">Jones</span>Booked, not arrived yet</div><div class="lg"><span class="tbar sw due">Lee</span>Leaving today</div><div class="lg"><span class="tbar sw out">Patel</span>Already checked out</div><div class="lg"><span class="tbar sw ooo">Out of order</span>Room out of order</div>
     <div class="lgt">Room cleaning (next to the room number)</div>
-    <div class="lg">${condChipStatic('R')}<span>Clean and checked, can be rented</span></div><div class="lg">${condChipStatic('C')}<span>Cleaned – a supervisor should check it</span></div><div class="lg">${condChipStatic('D')}<span>Needs cleaning</span></div>
+    <div class="lg">${condChipStatic('C')}<span>Clean – ready to rent</span></div><div class="lg">${condChipStatic('D')}<span>Needs cleaning</span></div>
     <p class="hint">Tip: click an empty day to book that room.</p>
     <h3>Auto-assign rooms</h3><div class="optbox"><label for="optDate" class="hint">Start Date:</label><input type="date" id="optDate" value="${esc(view.optDate || B())}"><button class="btn blue" data-act="optRun">RUN</button></div><p class="hint opthint">Gives a room to every reservation that doesn't have one yet, starting from this date.</p>
     <h3>Unassigned Reservations</h3>${un.length ? Object.keys(byDay).sort().map(d => `<div class="uday">Arrival Date: ${new Date(d + 'T00:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric' })}</div>` + byDay[d].map(r => `<a href="#" class="un" data-act="openRes" data-id="${r.id}"><span>${esc(gname(r))}</span><span>${esc(r.type)}</span><span>${nights(r.arrive, r.depart)}</span></a>`).join('')).join('') : '<p class="hint">None.</p>'}</aside></div>`;
@@ -458,8 +459,8 @@ function vTape() {
 const byName = (a, b) => gname(a).localeCompare(gname(b));   // also used by the reports
 const dmdy = d => new Date(d + 'T00:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', month: 'long', day: 'numeric', year: 'numeric' });
 const balTxt = c => c < 0 ? '(' + money(-c) + ')' : money(c);   // negative balances in parentheses
-const condWord = r => r.room ? ({ R: 'Ready', C: 'Clean', D: 'Dirty' })[cond(r.room)] || '' : '';
-const condBadge = r => r.room ? ({ R: '<span class="badge g">Ready</span>', C: '<span class="badge a">Clean</span>', D: '<span class="badge r">Dirty</span>' })[cond(r.room)] || '' : '';
+const condWord = r => r.room ? ({ C: 'Clean', D: 'Dirty' })[cond(r.room)] || '' : '';
+const condBadge = r => r.room ? ({ C: '<span class="badge g">Clean</span>', D: '<span class="badge r">Dirty</span>' })[cond(r.room)] || '' : '';
 // Every column the three list screens can show: heading, sort value, kind (text | num | room) and cell HTML.
 const LC = {
   guest: { head: 'Guest Name', val: gname, cell: r => `<b>${esc(gname(r))}</b>${r.vip ? ' <span class="badge a">VIP</span>' : ''}${r.pc && r.status === 'reserved' ? ' <span class="badge g" title="The guest sent their details online">Pre-checked in</span>' : ''}${aiBadge(r)}${idBadge(r)}` },
@@ -541,13 +542,13 @@ function vHk() {
   const card = rm => { const st = S.roomstate[rm.no] || {}, n = esc(rm.no); return `<div class="hkcard" data-room="${n}"><div class="hkh"><span class="hkno">${n}${wrench(rm.no)}</span><span class="hkty">${esc(rm.type)}</span>${roomBadge(rm)}</div>
     <div class="hksv">Service: <b>${service(rm.no)}</b></div>
     <button type="button" class="btn wobtn" data-act="woNew" data-room="${n}">🔧 Work Order</button>${hkIdBtn(rm.no, 'hkidb')}
-    <div class="hkbtns">${['R', 'C', 'D'].map(k => `<button type="button" class="hkb ${k} ${cond(rm.no) === k ? 'on' : ''}" data-act="cond" data-room="${n}" data-cond="${k}">${{ R: 'Ready', C: 'Clean', D: 'Dirty' }[k]}</button>`).join('')}</div>
+    <div class="hkbtns">${['C', 'D'].map(k => `<button type="button" class="hkb ${k} ${cond(rm.no) === k ? 'on' : ''}" data-act="cond" data-room="${n}" data-cond="${k}">${{ C: 'Clean', D: 'Dirty' }[k]}</button>`).join('')}</div>
     <label class="swk"><input type="checkbox" data-hk="dnd" data-room="${n}" ${st.dnd ? 'checked' : ''}><i></i><span>Do not disturb</span></label>
     <div class="hknote">${hkPre(rm.no)}<input data-hk="note" data-room="${n}" value="${esc(st.note || '')}" maxlength="200" placeholder="Notes" aria-label="Notes for room ${n}"></div></div>`; };
   return `<h1>Housekeeping</h1>${typeof hkSayBar === 'function' ? hkSayBar() : ''}<div class="bar hkfilter"><select id="hkFloor" aria-label="Floor"><option value="">All floors</option>${floors.map(f => `<option ${view.floor === f ? 'selected' : ''} value="${esc(f)}">Floor ${esc(f)}</option>`).join('')}</select>
     <label class="swk hkdirty"><input type="checkbox" id="hkDirty" ${view.hkDirty ? 'checked' : ''}><i></i><span>Dirty only</span></label>
-    <span class="hkcnt"><span class="badge r">${cnt('D')} dirty</span><span class="badge a">${cnt('C')} clean</span><span class="badge g">${cnt('R')} ready</span></span><span class="flex hkdesk"></span>
-    <span class="hkdesk hint">Rooms</span><input class="hkdesk" id="hkFrom" placeholder="from" style="width:80px"><input class="hkdesk" id="hkTo" placeholder="to" style="width:80px"><button class="btn sm red hkdesk" data-act="hkRange" data-cond="D">Dirty</button><button class="btn sm amber hkdesk" data-act="hkRange" data-cond="C">Clean</button><button class="btn sm green hkdesk" data-act="hkRange" data-cond="R">Ready</button><button class="btn sm hkdesk" data-act="printHk">Print check-off list</button><button class="btn sm" data-nav="wo">🔧 Work Orders${(S.workorders || []).filter(w => w.status === 'open').length ? ' (' + (S.workorders || []).filter(w => w.status === 'open').length + ')' : ''}</button></div>
+    <span class="hkcnt"><span class="badge r">${cnt('D')} dirty</span><span class="badge g">${cnt('C')} clean</span></span><span class="flex hkdesk"></span>
+    <span class="hkdesk hint">Rooms</span><input class="hkdesk" id="hkFrom" placeholder="from" style="width:80px"><input class="hkdesk" id="hkTo" placeholder="to" style="width:80px"><button class="btn sm red hkdesk" data-act="hkRange" data-cond="D">Dirty</button><button class="btn sm green hkdesk" data-act="hkRange" data-cond="C">Clean</button><button class="btn sm hkdesk" data-act="printHk">Print check-off list</button><button class="btn sm" data-nav="wo">🔧 Work Orders${(S.workorders || []).filter(w => w.status === 'open').length ? ' (' + (S.workorders || []).filter(w => w.status === 'open').length + ')' : ''}</button></div>
   <div class="wrap hkwrap"><table><tr><th>Room</th><th>Type</th><th>Room status</th><th>Condition</th><th>Service</th><th>Assigned to</th><th>Do not disturb</th><th>Notes</th><th></th></tr>
   ${rooms.map(rm => { const st = S.roomstate[rm.no] || {}; return `<tr><td><b>${esc(rm.no)}</b>${wrench(rm.no)}</td><td>${esc(rm.type)}</td><td>${roomBadge(rm)}${hkIdBtn(rm.no)}</td><td>${condBtns(rm.no)}</td><td>${service(rm.no)}</td>
     <td><select data-hk="hk" data-room="${esc(rm.no)}" style="min-height:34px;padding:4px 8px"><option value=""></option>${S.config.housekeepers.map(h => `<option ${st.hk === h ? 'selected' : ''}>${esc(h)}</option>`).join('')}</select></td>
@@ -1234,7 +1235,7 @@ const REP_OPTS = {
   closeout: () => [{ k: 'from', t: 'date', l: 'Date:' }],
   stats: OPT_RANGE, journal: OPT_RANGE, cancel: OPT_RANGE, noshow: OPT_RANGE, shifts: OPT_RANGE,
   inhouse: () => [{ k: 'sort', t: 'select', l: 'Sort:', o: [['name', 'Guest Name'], ['room', 'Room'], ['account', 'Account']], d: 'name' }, { k: 'type', t: 'select', l: 'Room Type:', o: optTypes(), d: '' }],
-  vacant: () => [{ k: 'type', t: 'select', l: 'Room Type:', o: optTypes(), d: '' }, { k: 'cond', t: 'select', l: 'Condition:', o: [['', 'Select All'], ['R', 'Ready'], ['C', 'Clean'], ['D', 'Dirty']], d: '' },
+  vacant: () => [{ k: 'type', t: 'select', l: 'Room Type:', o: optTypes(), d: '' }, { k: 'cond', t: 'select', l: 'Condition:', o: [['', 'Select All'], ['C', 'Clean'], ['D', 'Dirty']], d: '' },
     { k: 'ooo', t: 'check', l: 'Include Out of Order Rooms:', d: true }, { k: 'arr', t: 'check', l: "Include Today's Arrival:", d: true }, { k: 'names', t: 'check', l: 'Include Guest Names:', d: true }],
   activity: () => [{ k: 'sort', t: 'select', l: 'Sort:', o: [['arrive', 'Arrival Date'], ['name', 'Guest Name'], ['created', 'Created']], d: 'arrive' }, { k: 'from', t: 'date', l: '*Start Date:' }, { k: 'to', t: 'date', l: '*End Date:' }, { k: 'type', t: 'select', l: 'Room Type:', o: optTypes(), d: '' }],
   maintenance: () => [{ k: 'show', t: 'select', l: 'Show:', o: [['open', 'Open work orders only'], ['all', 'All work orders opened in these dates']], d: 'open' }, { k: 'from', t: 'date', l: 'Start Date:' }, { k: 'to', t: 'date', l: 'End Date:' }],
@@ -1379,7 +1380,7 @@ async function buildReport() {
   else if (view.rep === 'vacant') {
     const rows = S.config.rooms.filter(r => !inRoom(r.no) && (!opt.type || r.type === opt.type) && (!opt.cond || cond(r.no) === opt.cond) && (opt.ooo !== false || !isOOO(r.no, B()))).map(r => ({ r, out: isOOO(r.no, B()), a: S.res.find(x => x.status === 'reserved' && x.room === r.no && x.arrive <= B()) })).filter(x => opt.arr !== false || !x.a);
     const names = opt.names !== false, heads = ['Room', 'Type', 'Condition', 'Status'].concat(names ? ['Arriving Guest'] : []);
-    h = T(heads, rows.map(x => [esc(x.r.no), esc(x.r.type), { R: 'Ready', C: 'Clean', D: 'Dirty' }[cond(x.r.no)], x.out ? 'Out of Order' : 'Vacant'].concat(names ? [x.a ? esc(gname(x.a)) : ''] : []))) + `<div class="sh-total">Total Vacant Rooms: ${rows.filter(x => !x.out).length}</div>`;
+    h = T(heads, rows.map(x => [esc(x.r.no), esc(x.r.type), { C: 'Clean', D: 'Dirty' }[cond(x.r.no)], x.out ? 'Out of Order' : 'Vacant'].concat(names ? [x.a ? esc(gname(x.a)) : ''] : []))) + `<div class="sh-total">Total Vacant Rooms: ${rows.filter(x => !x.out).length}</div>`;
   }
   else if (view.rep === 'hkcheck') h = hkCheckHtml();
   else if (view.rep === 'maintenance') {

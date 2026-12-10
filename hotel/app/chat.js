@@ -232,7 +232,7 @@ try { if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener
 /* ---------- AI suggestions: "104 is smoking" -> a pop-up on every desk screen -> the guest's folio opens with the charge filled in -> YES ---------- */
 const chHintSeen = () => { try { return JSON.parse(localStorage.getItem('chHintSeen') || '[]'); } catch (e) { return []; } };
 const chHintMark = id => { try { const l = chHintSeen().filter(x => x !== id).concat(id).slice(-60); localStorage.setItem('chHintSeen', JSON.stringify(l)); } catch (e) { /* private mode */ } };
-const CH_COND = { R: 'Ready', C: 'Clean', D: 'Dirty' };
+const CH_COND = { R: 'Clean', C: 'Clean', D: 'Dirty' };   // two states: Clean / Dirty
 // h: { id, name, text, room, res, guest, amount, code, note, label, wo, hk, cond, done }. Shown once per suggestion on each screen; any screen acting on it closes it everywhere.
 function chHintPop(h) {
   if (!h || h.done || !S || !S.me || ['hk', 'hks'].includes(S.me.role) || chHintSeen().includes(h.id) || $('#chHintPop')) return;

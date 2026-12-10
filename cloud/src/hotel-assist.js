@@ -107,8 +107,8 @@ const RUNNERS = {
       const list = core.blocks().filter(b => b.start <= c.bdate && b.end >= c.bdate).sort((a, b) => String(a.room).localeCompare(String(b.room), 'en', { numeric: true }));
       return { asked: 'Rooms out of order', doc: { title: 'Out of order', sub: dshort(c.bdate), blocks: [RP_table('Out of order today', [['Room'], ['From', 'd'], ['Through', 'd'], ['Reason']], list.slice(0, MAX_ROWS).map(b => [b.room, b.start, b.end, clip(b.reason, 80)]))] }, total: list.length, summary: list.length ? list.length + (list.length === 1 ? ' room is' : ' rooms are') + ' out of order today.' : 'No room is out of order today.' };
     }
-    const want = { dirty: 'D', clean: 'C', ready: 'R' }[kind], st = core.roomState(), inh = new Set(core.activeRes().filter(r => r.status === 'inhouse' && r.room).map(r => r.room)), CW = { D: 'Dirty', C: 'Clean', R: 'Ready' };
-    const rooms = c.rooms.filter(r => ((st[r.no] || {}).cond || 'R') === want).sort((a, b) => String(a.no).localeCompare(String(b.no), 'en', { numeric: true }));
+    const want = { dirty: 'D', clean: 'C', ready: 'C' }[kind], st = core.roomState(), inh = new Set(core.activeRes().filter(r => r.status === 'inhouse' && r.room).map(r => r.room)), CW = { D: 'Dirty', C: 'Clean' };
+    const rooms = c.rooms.filter(r => { const cv = (st[r.no] || {}).cond || 'C'; return (cv === 'R' ? 'C' : cv) === want; }).sort((a, b) => String(a.no).localeCompare(String(b.no), 'en', { numeric: true }));
     return { asked: CW[want] + ' rooms', doc: { title: CW[want] + ' rooms', sub: dshort(c.bdate), blocks: [RP_table(CW[want] + ' rooms', [['Room'], ['Type'], ['Guest in room']], rooms.slice(0, MAX_ROWS).map(r => [r.no, (c.types.find(t => t.code === r.type) || {}).name || r.type, inh.has(r.no) ? 'In house' : 'Empty']))] }, total: rooms.length, summary: rooms.length + (rooms.length === 1 ? ' room is ' : ' rooms are ') + CW[want].toLowerCase() + '.' };
   },
   dnr_search(core, c, me, p) {

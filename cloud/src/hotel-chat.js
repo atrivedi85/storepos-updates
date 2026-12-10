@@ -67,8 +67,8 @@ const amountIn = t => { const m = /\$\s?(\d{1,4}(?:\.\d{1,2})?)\b|\b(\d{1,4}(?:\
 const roomIn = (t, ctx) => (String(t || '').match(/\b\d{2,4}[a-z]?\b/gi) || []).map(x => ctx.rooms.get(x.toLowerCase())).find(Boolean) || '';
 // Housekeeping status in a chat line, e.g. "Room 230 is clean and vacant", "214 cleaned", "215 dirty", "301 ready".
 // Same words the housekeeping voice/typing bar already uses (voice.js). A room number, then within the next few words a status word.
-const HK_WORDS = { clean: 'C', cleaned: 'C', spotless: 'C', serviced: 'C', dirty: 'D', filthy: 'D', trashed: 'D', messy: 'D', ready: 'R', inspected: 'R' };
-const HK_WORD = { C: 'clean', D: 'dirty', R: 'ready' };
+const HK_WORDS = { clean: 'C', cleaned: 'C', spotless: 'C', serviced: 'C', ready: 'C', inspected: 'C', dirty: 'D', filthy: 'D', trashed: 'D', messy: 'D' };   // two states: Clean / Dirty
+const HK_WORD = { C: 'clean', D: 'dirty' };
 function hkStatusIn(t, ctx) {
   const words = String(t || '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter(Boolean);
   for (let i = 0; i < words.length; i++) {

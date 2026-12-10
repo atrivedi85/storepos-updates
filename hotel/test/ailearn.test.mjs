@@ -125,10 +125,10 @@ await t('old rows are deleted after 180 days', async () => {
 /* ---------- the new lookups ---------- */
 const look = async (name, params, who = desk) => { core()._rl = {}; say = tool(name, params); return (await ask('x ' + name, { cookie: who })).json; };
 const tbl = j => j.doc.blocks.find(b => b.type === 'table');
-await t('housekeeping: dirty / clean / ready rooms, rooms out of order, who cleaned; params are checked; housekeeping logins are refused; a long number in a reason is blanked', async () => {
-  const A = core(); A.setCond(['101', '102', '103'], { cond: 'D' }, true); A.setCond(['104'], { cond: 'C' }, true); A.setCond(['105'], { cond: 'R' }, true);
+await t('housekeeping: dirty / clean rooms, rooms out of order, who cleaned; params are checked; housekeeping logins are refused; a long number in a reason is blanked', async () => {
+  const A = core(); A.setCond(['101', '102', '103'], { cond: 'D' }, true); A.setCond(['104', '105'], { cond: 'C' }, true);
   let j = await look('housekeeping', { kind: 'dirty' }); assert.equal(j.tool, 'housekeeping'); assert.deepEqual(tbl(j).rows.map(r => r[0]).slice(0, 3), ['101', '102', '103']); assert.match(j.summary, /rooms are dirty/);
-  j = await look('housekeeping', { kind: 'clean' }); assert.deepEqual(tbl(j).rows.map(r => r[0]), ['104']); j = await look('housekeeping', { kind: 'ready' }); assert.ok(tbl(j).rows.some(r => r[0] === '105') && !tbl(j).rows.some(r => r[0] === '101'));
+  j = await look('housekeeping', { kind: 'clean' }); assert.ok(tbl(j).rows.some(r => r[0] === '104') && tbl(j).rows.some(r => r[0] === '105') && !tbl(j).rows.some(r => r[0] === '101')); j = await look('housekeeping', { kind: 'ready' }); assert.ok(tbl(j).rows.some(r => r[0] === '104') && !tbl(j).rows.some(r => r[0] === '101'), 'ready now means clean');
   A.sql.exec('INSERT INTO blocks(room,start,end,reason) VALUES(?,?,?,?)', '110', D, addDays(D, 2), 'Leak 4111 1111 1111 1111'); A.sql.exec('INSERT INTO blocks(room,start,end,reason) VALUES(?,?,?,?)', '111', addDays(D, 5), addDays(D, 6), 'later');
   j = await look('housekeeping', { kind: 'out_of_order' }); assert.deepEqual(tbl(j).rows.map(r => r[0]), ['110']); assert.ok(!JSON.stringify(j).includes('4111'), 'no card-like digits'); assert.match(JSON.stringify(j), /removed/);
   A.sql.exec("INSERT INTO hklog(at,bdate,room,from_c,to_c,user,kind) VALUES(?,?,?,?,?,?,'change')", Date.now(), D, '201', 'D', 'C', 'maid@birch.example'); A.sql.exec("INSERT INTO hklog(at,bdate,room,from_c,to_c,user,kind) VALUES(?,?,?,?,?,?,'change')", Date.now(), D, '202', 'D', 'R', 'maid@birch.example'); A.sql.exec("INSERT INTO hklog(at,bdate,room,from_c,to_c,user,kind) VALUES(?,?,?,?,?,?,'sys')", Date.now(), D, '203', 'R', 'D', 'system');

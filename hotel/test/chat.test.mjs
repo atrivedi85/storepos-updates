@@ -120,7 +120,7 @@ await t('housekeeping status in Staff Chat: "Room 230 is clean and vacant" offer
   const hint = async (q, role) => { core._chatRl = {}; return (await okOp('chatPost', { text: q }, role || gm)).msg.hint || {}; };
   const h = await hint('Room 230 is clean and vacant');
   assert.equal(h.hk, true); assert.equal(h.room, '230'); assert.equal(h.cond, 'C'); assert.match(h.label, /Mark room 230 clean/);
-  assert.equal((await hint('214 dirty')).cond, 'D'); assert.equal((await hint('103 is ready to rent')).cond, 'R'); assert.equal((await hint('230 cleaned')).cond, 'C');
+  assert.equal((await hint('214 dirty')).cond, 'D'); assert.equal((await hint('103 is ready to rent')).cond, 'C', 'ready now means clean'); assert.equal((await hint('230 cleaned')).cond, 'C');
   assert.equal((await hint('230 needs cleaning')).cond, 'D', 'needs cleaning = dirty'); assert.equal((await hint('204 is not clean')).cond, 'D', 'not clean = dirty');
   assert.equal((await hint('the room is clean')).hk, undefined, 'no room named: no suggestion'); assert.equal((await hint('having a clean day, thanks 230')).hk, undefined, 'the status word has to follow the room');
   assert.equal((await hint('230 cleaned', hk)).hk, undefined, 'housekeeping itself sees no suggestion');

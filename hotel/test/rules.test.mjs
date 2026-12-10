@@ -35,7 +35,8 @@ await t('setup: a master, a hotel with the 55-room starter, and one login of eve
 await t('every setting has a default that keeps today\'s behaviour; the pages list is in the state', async () => {
   const s = await st(), R = s.config.rules; assert.ok(s.rulesMeta.length >= 20); assert.ok(s.rulesMeta.some(p => p.id === 'audit' && p.group === 'Night Audit'));
   assert.equal(R.stay.minStay, 1); assert.equal(R.arrive.releaseOn, false); assert.equal(R.fees.earlyDep, 'none'); assert.equal(R.audit.auto, true); assert.equal(R.audit.extendDueOut, true); assert.equal(R.cashier.pinOn, false); assert.equal(R.cashier.deskAdjust, 20000);
-  assert.equal(R.billing.creditControl, 'standard'); assert.equal(R.privacy.idKeep, 'keep'); assert.equal(R.privacy.eraseMonths, 0); assert.equal(R.modules.groups, true); assert.equal(R.hkrules.inspect, false); assert.equal(R.billing.fyStart, 1);
+  assert.equal(R.billing.creditControl, 'standard'); assert.equal(R.privacy.idKeep, 'keep'); assert.equal(R.privacy.eraseMonths, 0); assert.equal(R.modules.groups, true); assert.equal(R.hkrules.cleanMin, 120); assert.equal(R.hkrules.inspect, undefined);   // Ready + inspection retired: two states only
+  assert.equal(R.billing.fyStart, 1);
   const v = await get('/rules'); assert.ok(v.pages.find(p => p.id === 'fees').fields.length > 8); assert.equal(v.values.stay.minStay, 1);
 });
 await t('settings pages: owner and manager only; each value is checked with a plain-English error', async () => {
@@ -393,26 +394,23 @@ await t('bills and years: the footer words are on the folio and its e-mail; the 
 /* ================= housekeeping ================= */
 const roomCond = (rooms, cond, who, o) => sev('roomCond', { rooms, cond, ...(o || {}) }, { cookie: who });
 const cond = async no => (await st()).roomState ? (await st()).roomState[no].cond : (coreG().roomState()[no] || {}).cond || 'R';
-await t('inspections: with "check every room" on, housekeeping can only mark Clean; a supervisor, the desk or a manager marks Ready; pass and fail are counted', async () => {
-  await okRules('hkrules', { inspect: true, passRateOn: true }); await roomCond(['128', '129', '130'], 'D', owner);
-  assert.equal((await roomCond(['128'], 'R', hk)).status, 403); assert.match((await roomCond(['128'], 'R', hk)).json.error, /check a room before/); assert.equal((await roomCond(['128', '129', '130'], 'C', hk)).status, 200);
-  assert.equal((await roomCond(['128'], 'R', hks)).status, 200); assert.equal((await roomCond(['129'], 'D', hks)).status, 200, 'sent back'); assert.equal((await roomCond(['130'], 'R', desk)).status, 200);
-  const s1 = await get('/hkstats'); assert.equal(s1.pass, 2); assert.equal(s1.fail, 1); assert.equal(s1.passRate, 66.7); assert.deepEqual(s1.people.map(p => [p.user, p.pass, p.fail]).sort(), [['Dee Desk', 1, 0], ['Sue Supervisor', 1, 1]]);
-  await okRules('hkrules', { inspect: false, readyBy: 'supervisor' }); await roomCond(['131'], 'D', owner); assert.equal((await roomCond(['131'], 'R', hk)).status, 403); assert.equal((await roomCond(['131'], 'C', hk)).status, 200); assert.equal((await roomCond(['131'], 'R', hks)).status, 200);
-  await okRules('hkrules', { readyBy: 'anyone' }); await roomCond(['131'], 'D', owner); assert.equal((await roomCond(['131'], 'R', hk)).status, 200);
+await t('two states only: anyone may mark a room Clean or Dirty; "Ready" is accepted but stored as Clean', async () => {
+  await roomCond(['128', '129'], 'D', owner);
+  assert.equal((await roomCond(['128'], 'C', hk)).status, 200); assert.equal(coreG().roomState()['128'].cond, 'C');
+  assert.equal((await roomCond(['129'], 'R', hk)).status, 200); assert.equal(coreG().roomState()['129'].cond, 'C', 'old Ready is stored as Clean');
+  assert.equal((await roomCond(['128'], 'X', owner)).status, 400);
 });
-await t('disagreements: a room the desk had Ready that housekeeping says is Dirty, and a check-in into a dirty room, are recorded; a cleaned-but-unchecked room asks first', async () => {
-  const k0 = (await get('/hkstats')).cases; await roomCond(['134'], 'R', owner); await roomCond(['134'], 'D', hk); assert.equal((await get('/hkstats')).cases, k0 + 1);
-  D = (await cfg()).bdate; const id = (await okOp('resSave', { last: 'Dirty', first: 'D', arrive: D, depart: addDays(D, 1), type: 'NK', room: '134', rate: 8000, guarantee: 'Cash deposit' })).id; await okOp('checkIn', { id, dirtyOk: true }); assert.equal((await get('/hkstats')).cases, k0 + 2);
-  await okRules('hkrules', { inspect: true }); await roomCond(['140'], 'C', hk); const id2 = (await okOp('resSave', { last: 'Unchecked', first: 'U', arrive: D, depart: addDays(D, 1), type: 'NK', room: '140', rate: 8000, guarantee: 'Cash deposit' })).id;
-  const r = await op('checkIn', { id: id2 }); assert.equal(r.status, 409); assert.equal(need(r).key, 'inspect'); await okOp('checkIn', { id: id2, ok: ['inspect'] }); await okRules('hkrules', { inspect: false });
+await t('a check-in into a dirty room is recorded as a disagreement (case)', async () => {
+  const k0 = (await get('/hkstats')).cases; D = (await cfg()).bdate; await roomCond(['134'], 'D', hk);
+  const id = (await okOp('resSave', { last: 'Dirty', first: 'D', arrive: D, depart: addDays(D, 1), type: 'NK', room: '134', rate: 8000, guarantee: 'Cash deposit' })).id;
+  await okOp('checkIn', { id, dirtyOk: true }); assert.equal((await get('/hkstats')).cases, k0 + 1);
 });
-await t('ready-by time and the wait before check-in: a checkout sets the time the room should be ready; a room marked Ready a moment ago asks the desk first', async () => {
-  D = (await cfg()).bdate; await okRules('hkrules', { cleanMin: 90, inspect: true, inspectMin: 30, bufferMin: 20 }); const w = await okOp('walkIn', { last: 'Leaves', first: 'L', depart: addDays(D, 1), type: 'NK', room: '211', rate: 8000 });
+await t('ready-by time and the wait before check-in: a checkout sets when the room should be clean; a room cleaned a moment ago asks the desk first', async () => {
+  D = (await cfg()).bdate; await okRules('hkrules', { cleanMin: 120, bufferMin: 20 }); const w = await okOp('walkIn', { last: 'Leaves', first: 'L', depart: addDays(D, 1), type: 'NK', room: '211', rate: 8000 });
   const t0 = Date.now(); await withClock(t0, () => okOp('checkOut', { id: w.id, ok: ['earlyFee'] })); const rs = coreG().roomState()['211']; assert.equal(rs.cond, 'D'); assert.equal(rs.due, t0 + 120 * 6e4); assert.ok(rs.dirtyAt >= t0 - 5000);
-  await withClock(t0, () => roomCond(['211'], 'R', owner)); const id = (await okOp('resSave', { last: 'Soon', first: 'S', arrive: D, depart: addDays(D, 1), type: 'NK', room: '211', rate: 8000, guarantee: 'Cash deposit' })).id;
+  await withClock(t0, () => roomCond(['211'], 'C', owner)); const id = (await okOp('resSave', { last: 'Soon', first: 'S', arrive: D, depart: addDays(D, 1), type: 'NK', room: '211', rate: 8000, guarantee: 'Cash deposit' })).id;
   const r = await withClock(t0 + 5 * 6e4, () => op('checkIn', { id })); assert.equal(r.status, 409); assert.equal(need(r).key, 'buffer'); const r2 = await withClock(t0 + 25 * 6e4, () => op('checkIn', { id })); assert.equal(r2.status, 200, JSON.stringify(r2.json));
-  await okRules('hkrules', { cleanMin: 120, inspect: false, inspectMin: 30, bufferMin: 0 });
+  await okRules('hkrules', { cleanMin: 120, bufferMin: 0 });
 });
 await t('work orders and guest requests: a priority sets the deadline from the minutes in Setup; late ones are flagged, open or done', async () => {
   await okRules('hkrules', { dlUrgent: 20, dlLow: 180, rqUrgent: 15, rqMedium: 60 }); const reason = (await cfg()).woReasons.find(x => x.active).name, t0 = Date.now();
