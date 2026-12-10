@@ -1,0 +1,81 @@
+# Send a TestFlight build to an external tester group and (optionally) to Apple's Beta App Review, with the App Store
+# Connect API key in the repo secrets (the same key ios.yml uploads with). Run by hand: Actions → "TestFlight beta" →
+# Run workflow. Made Dec 10, 2026 so this works without the owner's Mac.
+name: TestFlight beta
+on:
+  workflow_dispatch:
+    inputs:
+      app:
+        description: 'App Store Connect app id (Store POS 6844867417, Hotel Desk 6844540554, PhoneVault 6844867131, PdfStudio 6844542223)'
+        required: true
+      group:
+        description: 'External tester group name'
+        default: 'Testers'
+        required: true
+      build:
+        description: 'Build number (blank = newest)'
+        required: false
+      what:
+        description: 'What to Test (shown to testers)'
+        required: false
+      submit:
+        description: 'Send the build to Beta App Review'
+        type: boolean
+        default: true
+jobs:
+  beta:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send the build to the group
+        env:
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER: ${{ secrets.ASC_ISSUER_ID }}
+          KEY_RAW: ${{ secrets.ASC_KEY_P8 }}
+          KEY_B64: ${{ secrets.ASC_KEY_P8_B64 }}
+          APP: ${{ inputs.app }}
+          GROUP: ${{ inputs.group }}
+          BUILD: ${{ inputs.build }}
+          WHAT: ${{ inputs.what }}
+          SUBMIT: ${{ inputs.submit }}
+        run: |
+          pip install -q pyjwt cryptography requests
+          python3 - <<'PY'
+          import os, time, json, base64, jwt, requests
+          raw = os.environ.get('KEY_RAW') or ''
+          key = raw if 'BEGIN PRIVATE KEY' in raw else base64.b64decode(raw or os.environ['KEY_B64']).decode()
+          def tok():
+              now = int(time.time())
+              return jwt.encode({'iss': os.environ['ISSUER'], 'iat': now, 'exp': now + 1100, 'aud': 'appstoreconnect-v1'}, key, algorithm='ES256', headers={'kid': os.environ['KEY_ID'], 'typ': 'JWT'})
+          A = 'https://api.appstoreconnect.apple.com/v1'
+          def call(m, path, body=None, ok=(200, 201, 204)):
+              r = requests.request(m, A + path, headers={'Authorization': 'Bearer ' + tok(), 'Content-Type': 'application/json'}, data=json.dumps(body) if body else None)
+              if r.status_code not in ok: raise SystemExit(f'{m} {path}: {r.status_code} {r.text[:600]}')
+              return r.json() if r.text else {}
+          app, want = os.environ['APP'], os.environ.get('BUILD', '').strip()
+          groups = call('GET', f'/apps/{app}/betaGroups?limit=50')['data']
+          g = next((x for x in groups if x['attributes']['name'] == os.environ['GROUP'] and not x['attributes']['isInternalGroup']), None)
+          if not g: raise SystemExit('No external group named ' + os.environ['GROUP'])
+          for i in range(40):   # wait up to ~40 min for Apple to finish processing a fresh upload
+              q = f'/builds?filter[app]={app}&sort=-uploadedDate&limit=20&fields[builds]=version,processingState'
+              bs = call('GET', q)['data']
+              b = next((x for x in bs if not want or x['attributes']['version'] == want), None)
+              st = b and b['attributes']['processingState']
+              print('build', b and b['attributes']['version'], st)
+              if st == 'VALID': break
+              if st in ('FAILED', 'INVALID'): raise SystemExit('Build did not process: ' + st)
+              time.sleep(60)
+          else: raise SystemExit('Build still not ready')
+          bid = b['id']
+          call('POST', f"/betaGroups/{g['id']}/relationships/builds", {'data': [{'type': 'builds', 'id': bid}]})
+          print('added to group', os.environ['GROUP'])
+          what = os.environ.get('WHAT', '').strip()
+          if what:
+              locs = call('GET', f'/builds/{bid}/betaBuildLocalizations')['data']
+              en = next((x for x in locs if x['attributes']['locale'] == 'en-US'), None)
+              if en: call('PATCH', f"/betaBuildLocalizations/{en['id']}", {'data': {'type': 'betaBuildLocalizations', 'id': en['id'], 'attributes': {'whatsNew': what}}})
+              else: call('POST', '/betaBuildLocalizations', {'data': {'type': 'betaBuildLocalizations', 'attributes': {'locale': 'en-US', 'whatsNew': what}, 'relationships': {'build': {'data': {'type': 'builds', 'id': bid}}}}})
+              print('What to Test set')
+          if os.environ.get('SUBMIT') == 'true':
+              r = call('POST', '/betaAppReviewSubmissions', {'data': {'type': 'betaAppReviewSubmissions', 'relationships': {'build': {'data': {'type': 'builds', 'id': bid}}}}}, ok=(201, 409))
+              print('Beta App Review:', (r.get('data') or {}).get('attributes', {}).get('betaReviewState') or r)
+          PY
