@@ -191,6 +191,45 @@ body.osk-on .mback{bottom:var(--oskh,330px)}body.osk-on #app{height:calc(100vh -
 .htile{background:#fff;border:1px solid var(--line);border-left:8px solid var(--hc);border-radius:12px;padding:22px 20px;min-height:120px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:6px;text-align:left;box-shadow:0 1px 3px rgba(0,0,0,.06)}
 .htile b{font-size:22px;font-weight:500;color:var(--ink)}.htile span{font-size:14px;color:var(--mut);line-height:1.3}.htile i{font-style:normal;font-size:28px}
 .htile:hover{background:#f7f9fc}
+
+/* ---- Phone (iPhone / small Android), Dec 10 2026: one column, made for one hand ---- */
+@media (max-width:600px){
+ footer{height:56px;gap:4px;padding:0 6px}
+ footer .who,footer .fs{display:none!important}
+ footer .nav{justify-content:flex-start}
+ footer .nav button{padding:8px 10px;min-height:42px}
+ footer .lock{min-height:42px;padding:0 10px}
+ .clock{min-width:0;font-size:11px}
+ /* register: the sale on top, the action buttons in a strip, categories in a row, item buttons below */
+ .reg{grid-template-columns:minmax(0,1fr)!important;grid-template-rows:minmax(0,52%) auto auto minmax(0,1fr)!important;grid-template-areas:"order" "side" "cats" "prods"!important}
+ .reg>.order{grid-area:order;min-height:0;border-right:0}.reg>.side{grid-area:side}.reg>.cats{grid-area:cats}.reg>.prods{grid-area:prods;min-height:0}
+ .reg>.side,.pay>.side{display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;padding:4px}
+ .reg>.side button,.pay>.side button{font-size:12px!important;min-height:40px!important;padding:2px 3px;border-radius:7px;line-height:1.1;letter-spacing:0}
+ .reg>.cats{flex-direction:row;overflow-x:auto;overflow-y:hidden;padding:4px;gap:4px}
+ .reg>.cats .cat{flex:none;min-height:40px;padding:6px 12px;white-space:nowrap}
+ .reg .quick{display:none}
+ .grid{grid-template-columns:repeat(auto-fill,minmax(96px,1fr));grid-auto-rows:66px}
+ .tenders3 button{min-height:48px;font-size:15px}
+ .ltools{grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;padding:4px}
+ .ltools button{min-height:36px;font-size:12px;padding:0 2px}
+ /* pay screen: balance on top, payment buttons, then the action strip */
+ .pay{grid-template-columns:minmax(0,1fr)!important;grid-template-rows:auto minmax(0,1fr) auto!important;grid-template-areas:"pmid" "tend" "side"!important}
+ .pay>.pmid{grid-area:pmid}.pay>.tend{grid-area:tend;min-height:0;overflow:auto}.pay>.side{grid-area:side}.pay>.psum{display:none}
+ .pay .pbig b{font-size:30px}.pay .ptable{max-height:110px;overflow:auto}
+ .tg,.qc{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .tg button,.qc button{min-height:48px;font-size:15px}
+ /* list + editor screens (items, vendors, settings …): list on top, editor below */
+ .split{grid-template-columns:minmax(0,1fr)!important;grid-template-rows:minmax(0,46%) minmax(0,1fr)}
+ .sett{grid-template-columns:minmax(0,1fr)!important;grid-template-rows:auto minmax(0,1fr)}
+ .sett>*{min-width:0;min-height:0}
+ .split>.listp{border-right:0;border-bottom:1px solid var(--line)}
+ .stabs{flex-direction:row;overflow-x:auto;flex-wrap:nowrap}
+ .stabs button{flex:none;white-space:nowrap;padding:10px 12px}
+ .ehead{flex-wrap:wrap;padding:8px 12px}
+ .tabs{padding:6px 6px 0}.tabs button{padding:10px 12px}
+ .ebar{padding:6px 8px;gap:6px}
+ .ebar .btn,.ebar button{padding:8px 10px;font-size:14px}
+}
 </style>
 </head>
 <body>

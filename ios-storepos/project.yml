@@ -36,7 +36,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.storeposapp.pos
-        TARGETED_DEVICE_FAMILY: "2"   # iPad only (must be on the target: XcodeGen's iOS preset sets 1,2 here)
+        TARGETED_DEVICE_FAMILY: "1,2"   # iPhone and iPad since Dec 10, 2026 (keep it on the target: XcodeGen's iOS preset sets it too)
         PRODUCT_NAME: StorePOS
         INFOPLIST_FILE: Generated/Info.plist
     info:
@@ -57,10 +57,9 @@ targets:
             UIWindowSceneSessionRoleApplication:
               - UISceneConfigurationName: Default Configuration
                 UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).SceneDelegate
+        # iPhone: upright only (the phone layout in index.html is "@media (max-width:600px)"; sideways is too short).
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
-          - UIInterfaceOrientationLandscapeLeft
-          - UIInterfaceOrientationLandscapeRight
         # All four ways (Dec 10, 2026). A landscape-only app shows black bars on newer iPadOS when the iPad is upright,
         # so the screens have an upright layout instead (index.html, "@media (orientation:portrait)").
         UISupportedInterfaceOrientations~ipad:

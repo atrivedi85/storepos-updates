@@ -1,7 +1,7 @@
 {
- "version": "1.26.0",
- "notes": "Backup screen now has a 'Open backup folder' button, and 'Back up now' opens that folder for you so the backup file is easy to find.",
- "url": "updates/StorePOS-Update-1.26.0.posupdate",
- "sha256": "d7f0f5ca462b235348ce45c617fcc0a2a494684b8392ad849edc831ba0f74649",
+ "version": "1.26.1",
+ "notes": "Store POS now fits a phone screen: the sale on top, the action buttons in a strip, categories in a row and item buttons below.",
+ "url": "updates/StorePOS-Update-1.26.1.posupdate",
+ "sha256": "3c084644565398ea38ece31aade395da074674e678a5eea601b85e95e9e74a5a",
  "cloudUrl": "https://trivedipos.com"
 }

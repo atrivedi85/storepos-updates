@@ -1,6 +1,6 @@
 # Store POS for iPad (`ios-storepos/`): NOT released yet
 
-A native Swift app that runs the same Store POS screens as Windows and Android (`source/app/`: `index.html` + `android-shim.js` + `web-shim.js`) full screen on an iPad (iPad only: on an iPhone the register is too cramped).
+A native Swift app that runs the same Store POS screens as Windows and Android (`source/app/`: `index.html` + `android-shim.js` + `web-shim.js`) full screen on an iPad or iPhone (iPhone since Dec 10, 2026: phone layout in `index.html`, "@media (max-width:600px)"; iPhone is upright only).
 Bundle id `com.storeposapp.pos` (same as the Android package), name "Store POS", iOS 16+. Built and checked by `.github/workflows/ios.yml` (iOS Simulator build on every push).
 
 - **Code:** `Sources/`. `POSViewController.swift` has the web view, the bridge, printing and files. `POSDatabase.swift` is SQLite. `WebFiles.swift` has the bundled and updated screens and online updates. Keychain helper from `../ios-shared/Keychain.swift`.
