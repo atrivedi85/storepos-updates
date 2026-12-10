@@ -1,7 +1,7 @@
 {
- "version": "1.24.2",
- "notes": "Register and payment screens now have an upright layout for tablets held in portrait.",
- "url": "updates/StorePOS-Update-1.24.2.posupdate",
- "sha256": "d90d523a8b63a471989b993490f591e49c03e0fe16282aa23fdcfe464c10290a",
+ "version": "1.25.0",
+ "notes": "Card terminal: Store POS can now send card payments to the PAX A35. Turn it on in Settings > Card terminal (off until you switch it on).",
+ "url": "updates/StorePOS-Update-1.25.0.posupdate",
+ "sha256": "eaf652f50c0426b828edb666b4a69b259afdcb075fb0d7607e30d3edb9e91081",
  "cloudUrl": "https://trivedipos.com"
 }
