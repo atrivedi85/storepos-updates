@@ -11,7 +11,7 @@
   }
   var day = function (t) { return t ? new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : ''; };
   function view() {
-    box.innerHTML = '<div class="card" style="margin-top:22px"><h2>Store POS licenses</h2>' +
+    box.innerHTML = '<div class="card" style="margin-bottom:22px"><h2>Store POS licenses</h2>' +
       '<p>Make a license for a store right here, from any computer or phone. You get a short code to give the store. It works on the Download page and in Store POS (License key box). The store PC needs the internet the one time it is activated, and Store POS 1.24 or newer.</p>' +
       '<label class="lbl" for="pcStore">Store name</label><input class="f" id="pcStore" maxlength="80" autocomplete="off" placeholder="Sunrise Market">' +
       '<label class="lbl" for="pcExp">End date (leave empty for no end date)</label><input class="f" id="pcExp" type="date">' +
