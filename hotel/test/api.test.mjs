@@ -158,6 +158,18 @@ await t('payment line edit (owner): move a payment posted today to yesterday for
   assert.equal((await call('GET', `/report?name=shift2&date=${bd}`)).json.codes.find(g => g.code === 'CA').total, today0 + 36000);
   assert.ok((await call('GET', `/report?name=shift2&date=${prev}&user=RHONDA`)).json.codes.find(g => g.code === 'CA').rows.some(z => z.amount === -36000));
   assert.equal((await op('lineEdit', { res: r.id, id: L.id, amount: 1, reason: 'again' })).status, 400); });
+await t('payment line edit of an earlier day (Erin/Shay, Dec 10): both correction lines go on the day it was posted; today and that clerk\'s today report do not change', async () => {
+  const st = (await call('GET', '/state')).json, bd = st.config.bdate, prev = new Date(Date.parse(bd) - 864e5).toISOString().slice(0, 10), card = st.config.codes.find(k => k.type === 'CRED');
+  const r = st.res.find(x => x.status === 'inhouse') || st.res[0], F = async () => (await call('GET', '/folio?id=' + r.id)).json;
+  const L = (await F()).lines.filter(l => l.bdate === prev && l.code === 'CA' && l.user === 'RHONDA' && l.amount === -36000).pop(); assert.ok(L, 'the payment Rhonda took yesterday (made by the test above)');
+  const rep = async (d, u) => (await call('GET', `/report?name=shift2&date=${d}${u ? '&user=' + u : ''}`)).json;
+  const todayAll = await rep(bd), b0 = (await F()).balance, y0 = await rep(prev, 'RHONDA'), tot = (R, c) => (R.codes.find(g => g.code === c) || { total: 0 }).total, rhT0 = (await rep(bd, 'RHONDA')).codes.reduce((n, g) => n + g.rows.length, 0);
+  const x = await op('lineEdit', { res: r.id, id: L.id, amount: 36000, code: card.code, last4: '8881', reason: 'put in wrong by mistake' }); assert.equal(x.status, 200, JSON.stringify(x.json));
+  const f = await F(), back = f.lines.find(l => String(l.comment).startsWith('EDIT #' + L.id + ':')), nl = f.lines.find(l => l.repl === L.id);
+  assert.equal(back.bdate, prev, 'taken off on the day it was posted'); assert.equal(nl.bdate, prev, 'the card goes on that day too'); assert.equal(nl.code, card.code); assert.equal(back.user, 'RHONDA'); assert.equal(nl.user, 'RHONDA'); assert.equal(f.balance, b0);
+  assert.deepEqual((await rep(bd)).codes.map(g => [g.code, g.total]), todayAll.codes.map(g => [g.code, g.total]), 'today\'s reports do not change');
+  assert.equal((await rep(bd, 'RHONDA')).codes.reduce((n, g) => n + g.rows.length, 0), rhT0, 'nothing new on Rhonda today');
+  const y = await rep(prev, 'RHONDA'); assert.equal(tot(y, 'CA'), tot(y0, 'CA') + 36000, 'yesterday: the cash is gone'); assert.equal(tot(y, card.code), tot(y0, card.code) - 36000, 'yesterday: the card shows instead'); });
 await t('payment line edit: change Cash to a card (paid by) with the last 4; the old cash comes off, the card takes its place', async () => {
   const st = (await call('GET', '/state')).json, r = st.res.find(x => x.status === 'inhouse') || st.res[0], card = st.config.codes.find(k => k.type === 'CRED');
   assert.equal((await op('post', { res: r.id, kind: 'payment', code: 'CA', amount: 7000, comment: '...9416 Friday Night' })).status, 200);
