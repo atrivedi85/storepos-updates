@@ -16,6 +16,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Add the test helper the website tests use (ws)
+        run: |
+          sudo mkdir -p /opt/npm-tools && sudo chown "$USER" /opt/npm-tools
+          npm install --prefix /opt/npm-tools --no-audit --no-fund ws@8
       - name: Hotel Desk tests (bookings, money, rules, reports, Channex, card terminal ...)
         run: node --no-warnings hotel/test/api.test.mjs "$PWD"
       - name: Website tests (accounts, Ledger Desk links, Hotel Desk app, AI PC ...)
