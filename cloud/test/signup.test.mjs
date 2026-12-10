@@ -5,6 +5,10 @@ import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { start } from './harness.mjs';
+import { execSync } from 'node:child_process';
+import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
 globalThis.window = globalThis;
 await import('../../ledger/app/vault.js');
 const V = globalThis.LDVault;
@@ -30,6 +34,8 @@ async function signup(b, email, name) {
   return { r, nv };
 }
 before(async () => {
+  const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+  if (!fs.existsSync(path.join(repo, 'cloud/public/books/login.html'))) execSync('bash cloud/build-public.sh', { cwd: repo, stdio: 'ignore' });
   h = await start(); await fetch(h.url + '/api/setup-needed'); L = h.inst('ledger|main');
   const nv = await V.newVault(PW), u = { username: 'atrivedi85', name: 'Owner', admin: true, email: 'owner@example.com', created: new Date().toISOString(), vault: nv.vault };
   L.setPw(u, await V.authFor('atrivedi85', PW)); L.setRec(u, await V.recAuthFor('atrivedi85', nv.recovery)); L.saveUser(u);
