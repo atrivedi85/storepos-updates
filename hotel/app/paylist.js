@@ -4,7 +4,7 @@
 // Data: GET /report?name=paytype (cloud/src/hotel-reports.js payType, its `list`). The changes use the same actions as the folio, one line at a time:
 // 'lineEdit' with a new payment code (owner / manager, reason needed) and 'voidLine' (the hotel's void rules, reversal reasons, approvals and PINs apply). VOID replaced REFUND the same day (owner).
 // Hotel Desk only records money: money already taken on a card must still be given back on the card terminal.
-const PL = { rows: [], sel: new Set(), sort: { col: 'at', dir: 'asc' }, busy: false, gone: 0, key: '' };
+const PL = { rows: [], sel: new Set(), sort: { col: 'at', dir: 'asc' }, busy: false, gone: 0, key: '', user: '__all' };
 // Check in / Check out instead of the payment's date and time (owner, Dec 10): a guest still in the room shows "In House". The payment date is the tip on the line.
 const plOut = r => r.status === 'inhouse' ? 'In House' : r.status === 'reserved' ? 'Not arrived yet' : r.status === 'cancelled' ? 'Cancelled' : r.status === 'noshow' ? 'No show' : dshort(r.depart);
 const PL_COLS = [['arrive', 'Check in'], ['depart', 'Check out'], ['guest', 'Guest'], ['room', 'Room'], ['conf', 'Conf. #'], ['name', 'Paid with'], ['last4', 'Card ending'], ['what', 'What'], ['amount', 'Amount', 1], ['user', 'Taken by'], ['comment', 'Comment']];
@@ -25,17 +25,22 @@ async function payLoad(keepSel) {
     const qs = new URLSearchParams({ name: 'paytype', from: view.from, to: view.to }); if ((view.opt || {}).pay) qs.set('pay', view.opt.pay);
     const R = await api('/report?' + qs.toString()); if (!$('#plOut')) return;
     const all = R.list || []; PL.rows = all.filter(r => r.state === 'live'); PL.gone = all.filter(r => r.state === 'gone').length;
-    if (!keepSel || PL.key !== key) PL.sel = new Set(); else PL.sel = new Set(PL.rows.filter(r => PL.sel.has(r.id) && plCan(r)).map(r => r.id)); PL.key = key;
+    if (!keepSel || PL.key !== key) { PL.sel = new Set(); PL.user = '__all'; } else PL.sel = new Set(PL.rows.filter(r => PL.sel.has(r.id) && plCan(r)).map(r => r.id)); PL.key = key;
     payDraw();
   } catch (e) { if ($('#plOut')) $('#plOut').innerHTML = `<div class="err">${esc(e.message)}</div>`; }
 }
 function payDraw() {
   const box = $('#plOut'); if (!box) return; const s = PL.sort, num = s.col === 'amount' || s.col === 'at', sv = (r, k) => k === 'depart' ? (r.status === 'inhouse' ? '9999' : r.depart) : r[k];
-  const list = PL.rows.slice().sort((a, b) => { const x = sv(a, s.col), y = sv(b, s.col), c = num ? x - y : String(x).localeCompare(String(y), 'en', { numeric: true }); return (s.dir === 'desc' ? -c : c) || a.id - b.id; });
+  // who posted the payments in view (for the "Taken by" box); the owner's own lines show a blank name, listed as "(the owner)"
+  const names = [...new Set(PL.rows.map(r => r.user))].sort((a, b) => (a || '\uffff').localeCompare(b || '\uffff', 'en'));
+  if (PL.user !== '__all' && !names.includes(PL.user)) PL.user = '__all';
+  const shown = PL.user === '__all' ? PL.rows : PL.rows.filter(r => r.user === PL.user);
+  const list = shown.slice().sort((a, b) => { const x = sv(a, s.col), y = sv(b, s.col), c = num ? x - y : String(x).localeCompare(String(y), 'en', { numeric: true }); return (s.dir === 'desc' ? -c : c) || a.id - b.id; });
   const can = list.filter(plCan), allOn = can.length > 0 && can.every(r => PL.sel.has(r.id)), sel = list.filter(r => PL.sel.has(r.id)), tot = list.reduce((n, r) => n + r.amount, 0), selTot = sel.reduce((n, r) => n + r.amount, 0);
+  const uName = u => u === '' ? '(the owner)' : u, userBox = names.length > 1 ? `<label class="pl-user">Taken by <select id="plUser"><option value="__all">Everyone</option>${names.map(u => `<option value="${esc(u === '' ? '__me' : u)}" ${u === PL.user ? 'selected' : ''}>${esc(uName(u))}</option>`).join('')}</select></label>` : '';
   const th = ([k, h, n]) => `<th class="sortable${n ? ' num' : ''}" data-act="plSort" data-col="${k}">${h} <span class="sarr${s.col === k ? ' on' : ''}">${s.col === k ? (s.dir === 'desc' ? '▼' : '▲') : '⇅'}</span></th>`;
   const by = {}; for (const r of list) by[r.name] = (by[r.name] || 0) + r.amount; const types = Object.entries(by).sort((a, b) => b[1] - a[1]);
-  box.innerHTML = `<div class="lst-bar"><span>Payments: <b>${list.length}</b></span><span>Total collected: <b>${mm(tot)}</b></span>${types.length > 1 ? `<span class="pl-by">${types.map(([n, v]) => esc(n) + ' <b>' + mm(v) + '</b>').join(' · ')}</span>` : ''}</div>
+  box.innerHTML = `<div class="lst-bar"><span>Payments: <b>${list.length}</b></span><span>Total collected: <b>${mm(tot)}</b></span>${types.length > 1 ? `<span class="pl-by">${types.map(([n, v]) => esc(n) + ' <b>' + mm(v) + '</b>').join(' · ')}</span>` : ''}<span class="flex"></span>${userBox}</div>
   <div class="lst-bar pl-act ${sel.length ? 'on' : ''}"><span id="plSelTxt">${sel.length ? `Ticked: <b>${sel.length}</b> · <b>${mm(selTot)}</b>` : 'Tick the lines on the left to change or void several at once.'}</span><span class="flex"></span>
     ${boss() ? `<button class="btn sm blue" data-act="plChange" ${sel.length ? '' : 'disabled'}>CHANGE PAYMENT TYPE</button>` : ''}<button class="btn sm blue" data-act="plVoid" ${sel.length ? '' : 'disabled'}>VOID</button></div>
   ${list.length ? `<div class="wrap"><table class="lst pl"><tr><th class="pl-c"><input type="checkbox" id="plAll" title="Tick all" ${allOn ? 'checked' : ''} ${can.length ? '' : 'disabled'}></th>${PL_COLS.map(th).join('')}</tr>
@@ -97,8 +102,9 @@ async function plGo() {
 }
 document.addEventListener('change', e => {
   const t = e.target; if (!t || !$('#plOut')) return;
+  if (t.id === 'plUser') { PL.user = t.value === '__all' ? '__all' : t.value === '__me' ? '' : t.value; PL.sel = new Set([...PL.sel].filter(id => { const r = PL.rows.find(x => x.id === id); return r && (PL.user === '__all' ? true : r.user === PL.user); })); return payDraw(); }
   if (t.classList && t.classList.contains('plTick')) { const id = +t.dataset.line; if (t.checked) PL.sel.add(id); else PL.sel.delete(id); return payDraw(); }
-  if (t.id === 'plAll') { for (const r of PL.rows.filter(plCan)) { if (t.checked) PL.sel.add(r.id); else PL.sel.delete(r.id); } return payDraw(); }
+  if (t.id === 'plAll') { const sh = PL.user === '__all' ? PL.rows : PL.rows.filter(r => r.user === PL.user); for (const r of sh.filter(plCan)) { if (t.checked) PL.sel.add(r.id); else PL.sel.delete(r.id); } return payDraw(); }
 });
 document.addEventListener('click', e => {
   if (e.target.closest && e.target.closest('td.pl-c, th.pl-c')) return e.stopPropagation();   // a tick is not a click on the line

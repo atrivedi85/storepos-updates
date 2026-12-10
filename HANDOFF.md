@@ -113,6 +113,8 @@ The entry names the agent and app, explains what changed, links the branch, comm
 
 ## Log
 
+- **2026-12-10, Claude (cloud)**: Hotel Desk Payments screen: **Taken by** filter (owner wanted to see what each person did). Client-side filter over the loaded payments by the clerk who posted them (owner's own lines = "(the owner)"); totals and ticking follow the person shown. Read-only who-did-what, no hiding of transactions. `paylist.js`; reports.test + ui.test. ?v=20261210f. (Owner had asked for a per-user *hide* from folio/closeout/monthly stats; declined that as it would break the books and tax totals, built this see-only version instead.)
+
 - **2026-12-10, Claude (cloud)**: Hotel Desk Payments screen: the first columns are now **Check in** and **Check out** ("In House" while the guest is in the room) instead of the payment's date and time (owner asked); the payment date is the tooltip on the line and still the default order. `paylist.js`, `hotel-reports.js` (list has arrive / depart), tests. ?v=20261210e.
 
 - **2026-12-10, Claude (cloud)**: Hotel Desk Payments screen: the owner wanted **VOID** instead of REFUND for the ticked lines. `hotel/app/paylist.js` now calls `voidLine` per ticked payment (direct bill skipped); ui.test.mjs updated. ?v=20261210d.

@@ -1140,3 +1140,4 @@ table.pl tr.pl-ref td{color:#b3261e}.pl-act{background:#fff;border:1px dashed #9
 .pl-fail{margin:6px 0 0 18px;font-size:14.5px}
 table.pl .pl-c input[type=checkbox]{-webkit-appearance:checkbox!important;appearance:auto!important;width:22px!important;height:22px!important;border-radius:3px!important;background:none!important;accent-color:#1a6fd1}table.pl .pl-c input[type=checkbox]::after{content:none!important}
 .pl-in{color:#18794e}
+.pl-user{font-size:14px;display:flex;align-items:center;gap:6px}.pl-user select{width:auto;min-height:34px}

@@ -198,6 +198,10 @@ await t('Payments by Type: every guest payment in the dates, by one type, all ca
   assert.equal(after.find(x => x.id === lv.id).state, 'gone'); assert.equal(after.find(x => x.code === 'VI' && x.amount === -4000).state, 'rev'); const mc = after.find(x => x.code === 'MC'); assert.deepEqual([mc.state, mc.amount, mc.last4], ['live', 4000, '4242']);
   assert.equal(sumOf(after.filter(x => x.state === 'live')), sumOf(after), 'the live lines add up to the same total');
   k.sql.exec("DELETE FROM lines WHERE res=? AND code='MC'", ids.A);
+  // "Taken by": the owner's own lines carry a blank user (the folio hides the owner); a front-desk payment carries that clerk's name, so the screen can filter by person
+  await okOp('post', { res: ids.A, code: 'CA', amount: 500, kind: 'payment' }, { cookie: desk }); const byUser = (await rep('paytype', q)).list;
+  assert.ok(byUser.some(x => x.user === 'Dee Desk' && x.amount === 500), 'a front-desk payment keeps the clerk name'); assert.ok(byUser.some(x => x.code === 'CA' && x.user === '' && x.amount === 8500), "the owner's own payment carries a blank name");
+  k.sql.exec("DELETE FROM lines WHERE res=? AND code='CA' AND user='Dee Desk'", ids.A);
   for (const c of ['VI', 'AX']) k.sql.exec("DELETE FROM lines WHERE res=? AND code=? AND bdate=?", ids.A, c, (await cfg()).bdate);   // leave the hotel as the later tests expect
 });
 await t('seed: a company bill, a shift with a handover note, a laundry charge, a foreign-cash payment, room cleaning history, service tickets and lost items', async () => {
