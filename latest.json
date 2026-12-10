@@ -1,7 +1,7 @@
 {
- "version": "1.25.0",
- "notes": "Card terminal: Store POS can now send card payments to the PAX A35. Turn it on in Settings > Card terminal (off until you switch it on).",
- "url": "updates/StorePOS-Update-1.25.0.posupdate",
- "sha256": "eaf652f50c0426b828edb666b4a69b259afdcb075fb0d7607e30d3edb9e91081",
+ "version": "1.26.0",
+ "notes": "Backup screen now has a 'Open backup folder' button, and 'Back up now' opens that folder for you so the backup file is easy to find.",
+ "url": "updates/StorePOS-Update-1.26.0.posupdate",
+ "sha256": "d7f0f5ca462b235348ce45c617fcc0a2a494684b8392ad849edc831ba0f74649",
  "cloudUrl": "https://trivedipos.com"
 }
