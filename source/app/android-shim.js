@@ -56,6 +56,7 @@
   /* ---------- license (same keys as Windows; Computer ID comes from this tablet) ---------- */
   var B32 = '0123456789ABCDEFGHJKMNPQRSTVWXYZ', DAY = 86400000, TRIAL_DAYS = 14, GRACE_DAYS = 7;
   var LIC_PUB = 'MCowBQYDK2VwAyEAChLk2xj5iczD4MkE2RBkAppOTPz5qaThemEoawP+iro=';
+  var LIC_PUB2 = 'MCowBQYDK2VwAyEA5rwcwgAItrMJB/YrXiJ28i0HPJ5qV/NUPQVirlMBI/s=';   // the website's own signing key (licenses made on trivedipos.com/account, 1.24)
   var MACHINE = '';
   function b32decode(str) {
     var clean = String(str || '').toUpperCase().replace(/^SPOS/, '').replace(/[^0-9A-Z]/g, '').replace(/O/g, '0').replace(/[IL]/g, '1');
@@ -75,9 +76,9 @@
       if (raw.length < 70) return { ok: false, error: 'That license key is too short — check it was copied completely' };
       var n = (raw[0] << 8) | raw[1], payload = raw.subarray(2, 2 + n), sig = raw.subarray(2 + n, 2 + n + 64);
       if (sig.length !== 64) return { ok: false, error: 'That license key is not valid' };
-      var der = Uint8Array.from(atob(LIC_PUB), function (c) { return c.charCodeAt(0); });
-      var pk = await crypto.subtle.importKey('spki', der, { name: 'Ed25519' }, false, ['verify']);
-      if (!(await crypto.subtle.verify({ name: 'Ed25519' }, pk, sig, payload))) return { ok: false, error: 'That license key is not valid' };
+      var good = false, pubs = [LIC_PUB, LIC_PUB2];
+      for (var pi = 0; pi < pubs.length && !good; pi++) { var pk = await crypto.subtle.importKey('spki', Uint8Array.from(atob(pubs[pi]), function (c) { return c.charCodeAt(0); }), { name: 'Ed25519' }, false, ['verify']); good = await crypto.subtle.verify({ name: 'Ed25519' }, pk, sig, payload); }
+      if (!good) return { ok: false, error: 'That license key is not valid' };
       return { ok: true, data: JSON.parse(new TextDecoder().decode(payload)) };
     } catch (e) { return { ok: false, error: /Ed25519|Unrecognized|not supported/i.test(String(e && e.message)) ? (IOS ? 'Update the iPad (Settings → General → Software Update), then try the key again' : 'Update Android System WebView (Play Store), then try the key again') : 'That license key is not valid' }; }
   }

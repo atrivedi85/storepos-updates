@@ -405,12 +405,14 @@ function b32decode(str) {
   for (const ch of clean) { const i = B32.indexOf(ch); if (i < 0) throw new Error('bad character'); val = (val << 5) | i; bits += 5; if (bits >= 8) { out.push((val >>> (bits - 8)) & 255); bits -= 8; } }
   return Buffer.from(out);
 }
+// Second trusted key (1.24): licenses made on trivedipos.com/account are signed by the website's own key (cloud/src/poscode.js). Only its public half is here.
+const LIC_PUB2 = crypto.createPublicKey({ key: Buffer.from('MCowBQYDK2VwAyEA5rwcwgAItrMJB/YrXiJ28i0HPJ5qV/NUPQVirlMBI/s=', 'base64'), format: 'der', type: 'spki' });
 function verifyKey(key) {
   try {
     const raw = b32decode(key);
     if (raw.length < 70) return { ok: false, error: 'That license key is too short — check it was copied completely' };
     const n = raw.readUInt16BE(0), payload = raw.subarray(2, 2 + n), sig = raw.subarray(2 + n, 2 + n + 64);
-    if (sig.length !== 64 || !crypto.verify(null, payload, LIC_PUB, sig)) return { ok: false, error: 'That license key is not valid' };
+    if (sig.length !== 64 || !(crypto.verify(null, payload, LIC_PUB, sig) || crypto.verify(null, payload, LIC_PUB2, sig))) return { ok: false, error: 'That license key is not valid' };
     return { ok: true, data: JSON.parse(payload.toString('utf8')) };
   } catch (e) { return { ok: false, error: 'That license key is not valid' }; }
 }

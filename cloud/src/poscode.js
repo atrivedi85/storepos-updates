@@ -3,7 +3,7 @@
 // the long key (POST /api/poscode/redeem). The long key still works everywhere, and the private key that signs keys is never on this server.
 let LIC_PUB_DER = 'MCowBQYDK2VwAyEAChLk2xj5iczD4MkE2RBkAppOTPz5qaThemEoawP+iro=';
 // The website's own signing key (made on the server on first use, private half never leaves the Ledger object; see signer() below). Keys made on trivedipos.com/account are signed with it.
-let LIC_PUB2_DER = '';
+let LIC_PUB2_DER = 'MCowBQYDK2VwAyEA5rwcwgAItrMJB/YrXiJ28i0HPJ5qV/NUPQVirlMBI/s=';   // from GET /api/poscode/pub on Dec 10 2026
 export function _testPub(der, der2) { if (der) LIC_PUB_DER = der; if (der2 !== undefined) LIC_PUB2_DER = der2; }   // tests only (cloud/test/poscode.test.mjs): the real private key is never available to a test
 const LB32 = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 function licBytes(str) {

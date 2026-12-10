@@ -1,7 +1,7 @@
 {
- "version": "1.23.0",
- "notes": "Short license codes: type a short code like TRV-7K4M-92QX in the License key box instead of the long key (needs the internet once). The long key and the license file still work.",
- "url": "updates/StorePOS-Update-1.23.0.posupdate",
- "sha256": "e6844066e2b82df2f6dd238f2e173f008052a7669b1dfab944612261a2c81f71",
+ "version": "1.24.0",
+ "notes": "License keys made on trivedipos.com are accepted (short codes like TRV-7K4M-92QX). Keys from before still work.",
+ "url": "updates/StorePOS-Update-1.24.0.posupdate",
+ "sha256": "2b73a270715515c84142fd512e02100d2f40ba4756eabd66b768c15baad61a2c",
  "cloudUrl": "https://trivedipos.com"
 }

@@ -51,3 +51,8 @@ Tested in the real Electron 37.6.0 with two pretend screens (playwright `_electr
 The License key boxes (setup screen, Settings → License, the lock screen) also take a short code `TRV-XXXX-XXXX`. `setLicense` in `main.js` (`isShortCode`, `redeemShortCode`) and in
 `android-shim.js` asks `https://trivedipos.com/api/poscode/redeem` for the long key, then checks and keeps the long key exactly as before (so the register works offline afterwards).
 No internet: a plain message says to connect once or use the long key / license file. The codes are made by the site owner on trivedipos.com/account (`cloud/src/poscode.js`, see `cloud/README.md`).
+
+## Two trusted license keys (1.24)
+
+`verifyKey` (`main.js`, `android-shim.js`) accepts a key signed by `LIC_PUB` (the License Maker on the NAS) **or** `LIC_PUB2` (the website's own key: licenses made on trivedipos.com/account,
+ids `W-0001`…, see `cloud/README.md`). Only public halves are in the code. Tested in Electron 37.6.0 with a stand-in second key: web-signed key accepted, unknown signer refused, computer lock still checked.

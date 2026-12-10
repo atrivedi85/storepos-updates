@@ -41,3 +41,7 @@ and gets `TRV-XXXX-XXXX` (8 characters, no look-alikes, first never T). `POST /a
 `/api/poscode/list` never returns the long key; `/api/poscode/delete` removes a code. `POST /api/poscode/redeem {code}` is open to anyone (the download page and Store POS use it) and returns the long key;
 wrong guesses count against the device like wrong passwords (20 in 15 minutes locks it). `/dl/windows` accepts either kind of code. The license check (`checkLicense`) moved from `index.js` into `poscode.js`.
 The private key that signs license keys is NOT on the server: keys are still made only with the License Maker on the NAS. Test: `cloud/test/poscode.test.mjs` (keys signed with a throw-away test key).
+
+**Making licenses on the website (same day):** `POST /api/poscode/new {store, exp, machine}` (site owner, two-step sign-in must be ON) signs a normal `SPOS-` key with the server's own Ed25519 key
+(`signer()`: made once on first use, kept in table `pos_lic`, private half never leaves the Ledger object) and returns a short code; `POST /api/poscode/key {code}` gives the owner the long key; `GET /api/poscode/pub`
+returns the public half, which is built in as `LIC_PUB2_DER` here and `LIC_PUB2` in Store POS 1.24+. If the Ledger object's storage were ever wiped, a new key would be made and Store POS would need its new public half.
