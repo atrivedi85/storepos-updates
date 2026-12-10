@@ -113,6 +113,8 @@ The entry names the agent and app, explains what changed, links the branch, comm
 
 ## Log
 
+- **2026-12-10, Claude (cloud)**: Hotel Desk Payments screen: the first columns are now **Check in** and **Check out** ("In House" while the guest is in the room) instead of the payment's date and time (owner asked); the payment date is the tooltip on the line and still the default order. `paylist.js`, `hotel-reports.js` (list has arrive / depart), tests. ?v=20261210e.
+
 - **2026-12-10, Claude (cloud)**: Hotel Desk Payments screen: the owner wanted **VOID** instead of REFUND for the ticked lines. `hotel/app/paylist.js` now calls `voidLine` per ticked payment (direct bill skipped); ui.test.mjs updated. ?v=20261210d.
 
 - **2026-12-10, Claude (cloud)**: Hotel Desk **Payments screen** (owner did not want a printable sheet): Reports > Payments by Type now opens a normal list (new `hotel/app/paylist.js`) with dates + payment type, a tick box per payment, and CHANGE PAYMENT TYPE / REFUND for all ticked lines at once (uses the folio's own `lineEdit` and `post` refund, one line at a time, reason / PIN asked once). A line opens the folio; Back returns. Server `payType` also returns `list`. Tests: reports.test.mjs, ui.test.mjs step "Payments screen". ?v=20261210c. Not tried on the real hotels. Details: hotel/README.md.

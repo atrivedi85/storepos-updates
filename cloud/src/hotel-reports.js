@@ -320,7 +320,7 @@ function payType(core, c, q) {
   const { from, to } = K.span(q, c, { defFrom: addDays(c.bdate, -6) }), names = K.codeNames(c), want = String(q.pay || '');
   const codes = c.codes.filter(k => PAYK.includes(k.type) && (!want || (want.startsWith('type:') ? k.type === want.slice(5) : k.code === want))), set = new Set(codes.map(k => k.code));
   const label = !want ? 'All payment types' : want.startsWith('type:') ? ({ CASH: 'Cash and checks', CRED: 'All credit cards', AREC: 'Direct bill', GFTCRD: 'Gift cards and rewards' }[want.slice(5)] || want.slice(5)) : (names[want] || want);
-  const L = set.size ? core.rows("SELECT l.id, l.res, l.bdate, l.at, l.code, l.descr, l.comment, l.amount, l.user, l.own, l.voided, r.status rstatus, r.room, json_extract(r.data,'$.last') last, json_extract(r.data,'$.first') first, json_extract(r.data,'$.conf') conf FROM lines l LEFT JOIN res r ON r.id=l.res WHERE l.bdate>=? AND l.bdate<=? AND l.par='' ORDER BY l.bdate, l.at, l.id", from, to).filter(l => set.has(l.code)) : [];
+  const L = set.size ? core.rows("SELECT l.id, l.res, l.bdate, l.at, l.code, l.descr, l.comment, l.amount, l.user, l.own, l.voided, r.status rstatus, r.arrive, r.depart, r.room, json_extract(r.data,'$.last') last, json_extract(r.data,'$.first') first, json_extract(r.data,'$.conf') conf FROM lines l LEFT JOIN res r ON r.id=l.res WHERE l.bdate>=? AND l.bdate<=? AND l.par='' ORDER BY l.bdate, l.at, l.id", from, to).filter(l => set.has(l.code)) : [];
   const by = {}, rows = L.map(l => {
     const com = String(l.comment || ''), rev = /^VOID:/.test(com), refund = !rev && l.amount > 0, last4 = (/…(\d{4})\b/.exec(com) || [])[1] || '', amt = -l.amount;
     const o = by[l.code] = by[l.code] || { code: l.code, n: 0, paid: 0, back: 0 }; o.n++; if (amt >= 0) o.paid += amt; else o.back += amt;
@@ -331,7 +331,7 @@ function payType(core, c, q) {
   // 'rev' = the line that took one off (VOID: / EDIT #n:). The screen lists the live ones and lets a manager change or refund several at once.
   const edited = new Set(set.size ? core.rows("SELECT comment FROM lines WHERE bdate>=? AND substr(comment,1,6)='EDIT #'", from).map(x => +(/^EDIT #(\d+):/.exec(x.comment) || [])[1]) : []), types = Object.fromEntries(c.codes.map(k => [k.code, k.type]));
   const list = L.map((l, i) => { const com = String(l.comment || ''), rev = /^(VOID:|EDIT #\d+:)/.test(com);
-    return { id: l.id, res: l.res, bdate: l.bdate, at: l.at, guest: rows[i][2].v, room: l.room || '', conf: l.conf || '', status: l.rstatus || '', code: l.code, type: types[l.code] || '', name: names[l.code] || l.code, last4: rows[i][6], amount: -l.amount, user: l.own ? '' : l.user, comment: rows[i][10].replace(/^EDIT #\d+:\s*/, ''),
+    return { id: l.id, res: l.res, bdate: l.bdate, at: l.at, guest: rows[i][2].v, room: l.room || '', conf: l.conf || '', status: l.rstatus || '', arrive: l.arrive || '', depart: l.depart || '', code: l.code, type: types[l.code] || '', name: names[l.code] || l.code, last4: rows[i][6], amount: -l.amount, user: l.own ? '' : l.user, comment: rows[i][10].replace(/^EDIT #\d+:\s*/, ''),
       what: l.amount > 0 && !rev ? 'Refund' : 'Payment', state: rev ? 'rev' : l.voided || edited.has(l.id) ? 'gone' : 'live' }; });
   const tot = sum(L, l => -l.amount), co = set.size ? core.rows("SELECT descr, amount FROM ar WHERE kind='payment' AND bdate>=? AND bdate<=?", from, to).filter(x => set.has(String(x.descr).split(' ')[0])) : [];
   return doc('Payments by Type', label + ' · ' + from + ' to ' + to, [

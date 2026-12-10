@@ -5,7 +5,9 @@
 // 'lineEdit' with a new payment code (owner / manager, reason needed) and 'voidLine' (the hotel's void rules, reversal reasons, approvals and PINs apply). VOID replaced REFUND the same day (owner).
 // Hotel Desk only records money: money already taken on a card must still be given back on the card terminal.
 const PL = { rows: [], sel: new Set(), sort: { col: 'at', dir: 'asc' }, busy: false, gone: 0, key: '' };
-const PL_COLS = [['at', 'Date / time'], ['guest', 'Guest'], ['room', 'Room'], ['conf', 'Conf. #'], ['name', 'Paid with'], ['last4', 'Card ending'], ['what', 'What'], ['amount', 'Amount', 1], ['user', 'Taken by'], ['comment', 'Comment']];
+// Check in / Check out instead of the payment's date and time (owner, Dec 10): a guest still in the room shows "In House". The payment date is the tip on the line.
+const plOut = r => r.status === 'inhouse' ? 'In House' : r.status === 'reserved' ? 'Not arrived yet' : r.status === 'cancelled' ? 'Cancelled' : r.status === 'noshow' ? 'No show' : dshort(r.depart);
+const PL_COLS = [['arrive', 'Check in'], ['depart', 'Check out'], ['guest', 'Guest'], ['room', 'Room'], ['conf', 'Conf. #'], ['name', 'Paid with'], ['last4', 'Card ending'], ['what', 'What'], ['amount', 'Amount', 1], ['user', 'Taken by'], ['comment', 'Comment']];
 const plPayOpts = () => dynOpts('paytypes');
 const plCan = r => r.what === 'Payment' && r.amount > 0;   // lines that can be ticked: a payment that still stands
 function payScreen() {
@@ -28,8 +30,8 @@ async function payLoad(keepSel) {
   } catch (e) { if ($('#plOut')) $('#plOut').innerHTML = `<div class="err">${esc(e.message)}</div>`; }
 }
 function payDraw() {
-  const box = $('#plOut'); if (!box) return; const s = PL.sort, num = s.col === 'amount' || s.col === 'at';
-  const list = PL.rows.slice().sort((a, b) => { const x = a[s.col], y = b[s.col], c = num ? x - y : String(x).localeCompare(String(y), 'en', { numeric: true }); return (s.dir === 'desc' ? -c : c) || a.id - b.id; });
+  const box = $('#plOut'); if (!box) return; const s = PL.sort, num = s.col === 'amount' || s.col === 'at', sv = (r, k) => k === 'depart' ? (r.status === 'inhouse' ? '9999' : r.depart) : r[k];
+  const list = PL.rows.slice().sort((a, b) => { const x = sv(a, s.col), y = sv(b, s.col), c = num ? x - y : String(x).localeCompare(String(y), 'en', { numeric: true }); return (s.dir === 'desc' ? -c : c) || a.id - b.id; });
   const can = list.filter(plCan), allOn = can.length > 0 && can.every(r => PL.sel.has(r.id)), sel = list.filter(r => PL.sel.has(r.id)), tot = list.reduce((n, r) => n + r.amount, 0), selTot = sel.reduce((n, r) => n + r.amount, 0);
   const th = ([k, h, n]) => `<th class="sortable${n ? ' num' : ''}" data-act="plSort" data-col="${k}">${h} <span class="sarr${s.col === k ? ' on' : ''}">${s.col === k ? (s.dir === 'desc' ? '▼' : '▲') : '⇅'}</span></th>`;
   const by = {}; for (const r of list) by[r.name] = (by[r.name] || 0) + r.amount; const types = Object.entries(by).sort((a, b) => b[1] - a[1]);
@@ -37,8 +39,8 @@ function payDraw() {
   <div class="lst-bar pl-act ${sel.length ? 'on' : ''}"><span id="plSelTxt">${sel.length ? `Ticked: <b>${sel.length}</b> · <b>${mm(selTot)}</b>` : 'Tick the lines on the left to change or void several at once.'}</span><span class="flex"></span>
     ${boss() ? `<button class="btn sm blue" data-act="plChange" ${sel.length ? '' : 'disabled'}>CHANGE PAYMENT TYPE</button>` : ''}<button class="btn sm blue" data-act="plVoid" ${sel.length ? '' : 'disabled'}>VOID</button></div>
   ${list.length ? `<div class="wrap"><table class="lst pl"><tr><th class="pl-c"><input type="checkbox" id="plAll" title="Tick all" ${allOn ? 'checked' : ''} ${can.length ? '' : 'disabled'}></th>${PL_COLS.map(th).join('')}</tr>
-    ${list.map(r => `<tr class="click${r.what === 'Refund' ? ' pl-ref' : ''}" data-act="plOpen" data-id="${r.res}"><td class="pl-c">${plCan(r) ? `<input type="checkbox" class="plTick" data-line="${r.id}" ${PL.sel.has(r.id) ? 'checked' : ''} aria-label="Tick this payment">` : ''}</td>
-      <td>${esc(dshort(r.bdate))} <span class="hint">${esc(new Date(r.at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }))}</span></td><td><b>${esc(r.guest)}</b></td><td>${esc(r.room)}</td><td>${esc(r.conf)}</td><td>${esc(r.name)}</td><td>${esc(r.last4)}</td><td>${esc(r.what)}</td><td class="num">${mm(r.amount)}</td><td>${esc(r.user)}</td><td>${esc(r.comment)}</td></tr>`).join('')}</table></div>`
+    ${list.map(r => `<tr class="click${r.what === 'Refund' ? ' pl-ref' : ''}" data-act="plOpen" data-id="${r.res}" title="Paid ${esc(dshort(r.bdate))} ${esc(new Date(r.at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }))}"><td class="pl-c">${plCan(r) ? `<input type="checkbox" class="plTick" data-line="${r.id}" ${PL.sel.has(r.id) ? 'checked' : ''} aria-label="Tick this payment">` : ''}</td>
+      <td>${esc(dshort(r.arrive))}</td><td>${r.status === 'inhouse' ? '<b class="pl-in">In House</b>' : esc(plOut(r))}</td><td><b>${esc(r.guest)}</b></td><td>${esc(r.room)}</td><td>${esc(r.conf)}</td><td>${esc(r.name)}</td><td>${esc(r.last4)}</td><td>${esc(r.what)}</td><td class="num">${mm(r.amount)}</td><td>${esc(r.user)}</td><td>${esc(r.comment)}</td></tr>`).join('')}</table></div>`
     : '<div class="lst-empty">No payments found for these dates and this payment type.</div>'}
   ${PL.gone ? `<p class="hint">${PL.gone} payment${PL.gone === 1 ? '' : 's'} that ${PL.gone === 1 ? 'was' : 'were'} later voided or changed ${PL.gone === 1 ? 'is' : 'are'} not listed. The folio shows them.</p>` : ''}`;
 }
