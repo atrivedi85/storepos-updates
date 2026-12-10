@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'; import { makeSite } from './site.mjs';
 const repo = process.argv[2]; const site = await makeSite(repo); const { addDays } = site;
 let cookie = ''; const tokOf = r => { const m = /hd_s=([a-f0-9]*)/.exec(r.cookie || ''); return m ? 'hd_s=' + m[1] : ''; };
-const call = async (method, p, body, opt = {}) => { const [pp, qs] = p.split('?'); const r = await site.handle({ method, path: pp, query: Object.fromEntries(new URLSearchParams(qs || '')), body, cookie: opt.cookie ?? cookie, owner: !!opt.owner, ip: opt.ip }); if (r.cookie) { r.token = tokOf(r); if (!opt.keep) cookie = r.token; } return r; };
+const call = async (method, p, body, opt = {}) => { const [pp, qs] = p.split('?'); const r = await site.handle({ method, path: pp, query: Object.fromEntries(new URLSearchParams(qs || '')), body, cookie: opt.cookie ?? cookie, owner: !!opt.owner, ip: opt.ip, sso: opt.sso }); if (r.cookie) { r.token = tokOf(r); if (!opt.keep) cookie = r.token; } return r; };
 const op = (name, a, opt) => call('POST', '/op', { op: name, a }, opt);
 const okOp = async (name, a) => { const r = await op(name, a); assert.equal(r.status, 200, name + ': ' + JSON.stringify(r.json)); return r.json; };
 const ok = async (p, body, opt) => { const r = await call('POST', p, body, opt); assert.equal(r.status, 200, p + ': ' + JSON.stringify(r.json)); return r; };
@@ -59,6 +59,14 @@ await t('owner and GM can set a new password and change the e-mail of their peop
   assert.equal((await call('POST', '/account/userPassword', { email: 'ann@alpha.com', password: 'gmsetpass1' }, { cookie: gm })).status, 403);   // GM cannot touch the owner
   assert.equal((await call('POST', '/account/userPassword', { email: 'gm@alpha.com', password: 'deskset123' }, { cookie: desk })).status, 403); // desk cannot manage logins
   assert.equal((await call('POST', '/account/userPassword', { email: 'bob@beta.com', password: 'whatever12' })).status, 404);               // another hotel's person
+  // Dec 10 bug: a person who had once signed in with their Trivedi account could not use a password the manager set (the server still said "use your Trivedi password")
+  { const r = await ok('/account/userSave', { email: 'd4@alpha.com', name: 'Dot Four', role: 'desk' }); await ok('/auth/reset', { token: linkToken(r.json.link), password: 'd4ownpass1' }, { keep: true }); }
+  assert.equal((await call('POST', '/auth/sso', {}, { keep: true, sso: 'd4@alpha.com' })).status, 200);
+  assert.equal((await call('POST', '/auth/login', { email: 'd4@alpha.com', password: 'd4ownpass1' }, { keep: true })).status, 401, 'after a Trivedi sign-in the old Hotel Desk password is gone (one password)');
+  await ok('/account/userPassword', { email: 'd4@alpha.com', password: 'easypass1' }, { cookie: gm });
+  assert.equal((await call('POST', '/auth/login', { email: 'd4@alpha.com', password: 'easypass1' }, { keep: true })).status, 200, 'the password the manager just set works at once');
+  assert.equal((await call('POST', '/auth/sso', {}, { keep: true, sso: 'd4@alpha.com' })).status, 200);
+  assert.equal((await call('POST', '/auth/login', { email: 'd4@alpha.com', password: 'easypass1' }, { keep: true })).status, 200, 'and keeps working after a Trivedi sign-in on another device');
   await ok('/account/userEmail', { email: 'd3@alpha.com', newEmail: 'Dot.New@Alpha.com' });
   assert.equal((await call('POST', '/auth/login', { email: 'd3@alpha.com', password: 'gmsetpass1' }, { keep: true })).status, 401);
   assert.equal((await call('POST', '/auth/login', { email: 'dot.new@alpha.com', password: 'gmsetpass1' }, { keep: true })).status, 200);

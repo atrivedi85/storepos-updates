@@ -253,7 +253,7 @@ export class DirectoryCore {
       const u = this.user(email);
       if (!u || u.disabled) throw err(403, 'Your Trivedi account (' + email + ') has no Hotel Desk login. Ask your manager to add this e-mail in Setup › Logins.');
       if (u.role !== 'master') { const h = this.hotel(u.hotel); if (!h || h.status !== 'active') throw err(403, this.offMessage(h)); }
-      if (!u.trivedi || u.hash || u.rc) { u.trivedi = true; delete u.hash; delete u.salt; delete u.rc; this.log(email, 'now uses only the Trivedi account password (Hotel Desk password removed)'); }   // one account, one password
+      if (!u.pwSetBy && (!u.trivedi || u.hash || u.rc)) { u.trivedi = true; delete u.hash; delete u.salt; delete u.rc; this.log(email, 'now uses only the Trivedi account password (Hotel Desk password removed)'); }   // one account, one password
       this.log(email, 'signed in with the Trivedi account'); return { status: 200, json: { ok: true }, cookie: this.startSession(u) };
     }
     if (p === '/auth/trial' && POST) {   // free trial: a new hotel and its owner login, signed in at once (anyone, from the sign-in screen or the app)
@@ -291,7 +291,7 @@ export class DirectoryCore {
       if (!u || u.disabled) throw err(410, 'This link has expired or was already used. Ask for a new one with "Forgot password".');
       if (p === '/auth/token-check') return ok({ email: u.email, name: u.name, kind: t.kind });
       if (u.role !== 'master') { const h = this.hotel(u.hotel); if (!h || h.status !== 'active') throw err(403, this.offMessage(h)); }
-      this.setPw(u, b.password); const recoveryCode = this.makeCode(u); this.saveUser(u);
+      this.setPw(u, b.password); delete u.pwSetBy; const recoveryCode = this.makeCode(u); this.saveUser(u);
       this.sql.exec('DELETE FROM d_tokens WHERE email=?', u.email); this.sql.exec('DELETE FROM d_sessions WHERE email=?', u.email); delete this.fails[u.email];
       this.log(u.email, 'set a new password by link'); return { status: 200, json: { ok: true, recoveryCode }, cookie: this.startSession(u) };
     }
@@ -302,7 +302,7 @@ export class DirectoryCore {
       if (!good || u.disabled) { this.recoverFail(keys); throw err(401, 'That e-mail and recovery code don\'t match.'); }
       if (u.role !== 'master') { const h = this.hotel(u.hotel); if (!h || h.status !== 'active') throw err(403, this.offMessage(h)); }
       if (b.password !== b.password2 && b.password2 !== undefined) throw err(400, 'The two passwords are not the same.');
-      this.setPw(u, b.password); const recoveryCode = this.makeCode(u); this.saveUser(u);   // the used code is gone: makeCode replaced it
+      this.setPw(u, b.password); delete u.pwSetBy; const recoveryCode = this.makeCode(u); this.saveUser(u);   // the used code is gone: makeCode replaced it
       this.sql.exec('DELETE FROM d_tokens WHERE email=?', u.email); this.sql.exec('DELETE FROM d_sessions WHERE email=?', u.email); delete this.fails[u.email]; for (const k of keys) delete this.rfails[k];
       this.log(u.email, 'chose a new password with a recovery code'); return { status: 200, json: { ok: true, recoveryCode }, cookie: this.startSession(u) };
     }
@@ -410,7 +410,7 @@ export class DirectoryCore {
         const u = this.user(b.email); if (!u || u.hotel !== cur) throw err(404, 'That login was not found.');
         if (u.email === me.email) throw err(400, 'Change your own password with "My password".');
         if (!may.includes(u.role)) throw err(403, 'You cannot change the ' + ROLE_NAME[u.role] + ' login.');
-        this.setPw(u, b.password); u.pwSetBy = me.email; u.pwSetAt = now(); this.saveUser(u);
+        this.setPw(u, b.password); u.pwSetBy = me.email; u.pwSetAt = now(); delete u.trivedi; this.saveUser(u);   // delete u.trivedi: the password the manager sets works at once, also for someone who used to sign in with a Trivedi account (bug fixed Dec 10)
         this.sql.exec('DELETE FROM d_sessions WHERE email=?', u.email); this.sql.exec('DELETE FROM d_tokens WHERE email=?', u.email);
         this.log(me.email, 'set a new password for ' + u.email); return ok();
       }

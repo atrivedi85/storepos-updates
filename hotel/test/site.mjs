@@ -22,9 +22,9 @@ export async function makeSite(repo) {
     return { client: d.client, secret: d.secret, route: async pid => { const r = await dir.handle({ method: 'GET', path: '/internal/channex/route', query: { property: pid }, internal: true, cookie: '', origin }); return r.json; }, apply: (id, rev) => hotelDo(id, { act: 'apply', rev }), message: (id, payload) => hotelDo(id, { act: 'message', payload }) }; };
   site.chxPoll = () => HUB.pollFeed(chxIo());
   site.chxWebhook = (raw, headers, now) => HUB.handleWebhook(chxIo(), raw, headers, now);
-  async function handle({ method, path: p, query, body, cookie, owner, ip }) {
+  async function handle({ method, path: p, query, body, cookie, owner, ip, sso }) {
     const origin = 'http://localhost:' + (process.env.PORT || 8791);
-    if (/^\/(auth|master|account)\//.test(p)) return dir.handle({ method, path: p, query: query || {}, body, cookie: cookie || '', origin, ip, ledgerAdmin: !!owner });
+    if (/^\/(auth|master|account)\//.test(p)) return dir.handle({ method, path: p, query: query || {}, body, cookie: cookie || '', origin, ip, ledgerAdmin: !!owner, ssoEmail: sso || '' });
     const w = await dir.handle({ method: 'GET', path: '/auth/whoami', query: {}, cookie: cookie || '', origin }); if (w.status !== 200) return w;
     if (!w.json.hotel) return { status: 400, json: { error: 'Open a hotel first.' } };
     if (w.json.hotel.trial && w.json.hotel.trial.ended && method === 'POST' && !w.json.user.master) return { status: 403, json: { error: 'Your free trial has ended, so Hotel Desk is read-only now.', trialEnded: true } };   // same as hotel.js
