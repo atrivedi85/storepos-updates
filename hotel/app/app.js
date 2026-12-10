@@ -334,7 +334,8 @@ function render() {
   $('main').scrollTop = keep; $('main').scrollLeft = keepX; render.vkey = vkey;
   if (inner) { const now = document.querySelectorAll(SCR); if (now.length === inner.length) now.forEach((el, i) => { if (inner[i][0]) el.scrollTop = inner[i][0]; if (inner[i][1]) el.scrollLeft = inner[i][1]; }); }
   if (focusId && $('#' + focusId)) { const el = $('#' + focusId); el.focus(); if (el.setSelectionRange && el.type === 'text') el.setSelectionRange(el.value.length, el.value.length); }
-  if (view.name === 'reports' && view.rep && view.repStage === 'result') drawReport();
+  if (view.name === 'reports' && view.rep === 'paytype' && typeof payLoad === 'function') payLoad(true);   // the Payments screen (paylist.js), not a printable sheet
+  else if (view.name === 'reports' && view.rep && view.repStage === 'result') drawReport();
   if (view.name === 'reports' && view.repStage !== 'options' && view.repStage !== 'result') repFilter();
   if (view.name === 'reports' && view.rep && view.repStage === 'options') fillShiftUsers();
   hbSync();
@@ -1272,6 +1273,7 @@ function repTitle() { return view.repLabel || (REPORTS.find(r => r[0] === view.r
 function vReports() {
   if (!view.from) view.from = view.to = B();
   view.opt = view.opt || {};
+  if (view.rep === 'paytype' && typeof payScreen === 'function') { view.repStage = 'options'; return payScreen(); }   // Payments by Type is a normal screen with tick boxes (paylist.js)
   const rep = REPORTS.find(r => r[0] === view.rep) || NEWREP(view.rep), fields = repFields();
   if (view.rep && rep && view.repStage === 'options') {
     return `<h1 class="rtitle">${esc(repTitle())}</h1><p class="rdesc">${esc(REPORT_INFO[view.rep] || (NEWREP(view.rep) || {}).desc || '')}</p>
@@ -2259,7 +2261,7 @@ document.addEventListener('click', async e => {
   if (a === 'postCancel') { if ($('#txPage')) return drawFolio(); $('#postBox').innerHTML = ''; return; }
   if (a === 'postSave') return postSave(el.dataset.kind);
   if (a === 'printFolio') return printFolio();
-  if (a === 'folioBack') { if (view.name === 'reports' && view.repFolio === FO.res.id && $('#repOut')) { view.repFolio = 0; $('#modal').innerHTML = ''; FO = null; return drawReport(); }   // opened from a report (Payments by Type): Back shows the report again, with fresh numbers
+  if (a === 'folioBack') { if (view.name === 'reports' && view.repFolio === FO.res.id && ($('#repOut') || $('#plOut'))) { view.repFolio = 0; $('#modal').innerHTML = ''; FO = null; return $('#plOut') ? payLoad(true) : drawReport(); }   // opened from a report (Payments by Type): Back shows the report again, with fresh numbers
     return run(() => openRes(FO.res.id)); }
   if (a === 'folioCheckOut') { ED = { mode: 'edit', r: FO.res }; await resAction('checkOut'); if (ED && FO) { const st = (S.res.find(x => x.id === FO.res.id) || {}).status; if (st === 'out') { $('#modal').innerHTML = ''; ED = null; FO = null; } } return; }
   if (a === 'tapeMove') { view.tapeStart = addDays(view.tapeStart, +el.dataset.n); return render(); }

@@ -10,6 +10,7 @@ const okOp = async (name, a, opt) => { const r = await op(name, a, opt); assert.
 const ok = async (p, body, opt) => { const r = await call('POST', p, body, opt); assert.equal(r.status, 200, p + ': ' + JSON.stringify(r.json)); return r; };
 const get = async (p, opt) => { const r = await call('GET', p, null, opt); assert.equal(r.status, 200, p + ': ' + JSON.stringify(r.json)); return r.json; };
 const linkToken = link => /[?&]t=([a-f0-9]{64})/.exec(link)[1];
+const sumOf = l => l.reduce((n, x) => n + x.amount, 0);
 let n = 0; const t = async (name, fn) => { await fn(); n++; console.log('ok  ' + name); };
 const rep = (name, q = '', opt) => get('/report?name=' + name + (q ? '&' + q : ''), opt);
 // What a document holds, for the tests: a table by heading, a cell by row label.
@@ -191,6 +192,12 @@ await t('Payments by Type: every guest payment in the dates, by one type, all ca
   const cards = await rep('paytype', q + '&pay=type:CRED'); assert.equal(tbl(cards, 'Every payment (click a guest to open the folio)').foot[8], 4500); assert.deepEqual(tbl(cards, 'Totals by payment type').rows.map(r => [r[0], r[4]]), [['Visa', 3000], ['American Express', 1500]]);
   assert.equal(tbl(await rep('paytype', q + '&pay=DS'), 'Every payment (click a guest to open the folio)').rows.length, 0); assert.equal(tbl(await rep('paytype', 'from=' + addDays(D, -30) + '&to=' + addDays(D, -20)), 'Every payment (click a guest to open the folio)').rows.length, 0);
   assert.equal((await rep('paytype', q, { cookie: desk })).title, 'Payments by Type', 'the front desk can open it');
+  // the plain list for the Payments screen: live lines, the ones later changed ('gone') and the lines that took them off ('rev')
+  const lv = vi.list.find(x => x.amount === 4000); assert.deepEqual([lv.state, lv.what, lv.type, lv.last4, lv.guest, lv.res], ['live', 'Payment', 'CRED', '4242', 'Alpha, Al', ids.A]); assert.deepEqual(vi.list.find(x => x.amount === -1000).what, 'Refund'); assert.equal(all.list.length, T.rows.length);
+  await okOp('lineEdit', { res: ids.A, id: lv.id, code: 'MC', reason: 'wrong card type' }); const after = (await rep('paytype', q)).list;
+  assert.equal(after.find(x => x.id === lv.id).state, 'gone'); assert.equal(after.find(x => x.code === 'VI' && x.amount === -4000).state, 'rev'); const mc = after.find(x => x.code === 'MC'); assert.deepEqual([mc.state, mc.amount, mc.last4], ['live', 4000, '4242']);
+  assert.equal(sumOf(after.filter(x => x.state === 'live')), sumOf(after), 'the live lines add up to the same total');
+  k.sql.exec("DELETE FROM lines WHERE res=? AND code='MC'", ids.A);
   for (const c of ['VI', 'AX']) k.sql.exec("DELETE FROM lines WHERE res=? AND code=? AND bdate=?", ids.A, c, (await cfg()).bdate);   // leave the hotel as the later tests expect
 });
 await t('seed: a company bill, a shift with a handover note, a laundry charge, a foreign-cash payment, room cleaning history, service tickets and lost items', async () => {
