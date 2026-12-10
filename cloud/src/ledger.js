@@ -12,6 +12,7 @@ import { mergeAsks } from './hotel-train.js';
 import { mergeReplies } from './hotel-reply.js';
 import { mathInit, mathUser, mathPublic } from './math.js';
 import { acctInit, acctPublic, acctUser, acctAdmin, appsOf, appOn } from './accounts.js';
+import { poscodeInit, poscodePublic, poscodeAdmin } from './poscode.js';
 
 const VERSION = '3.0.0-web';
 // The very first login (the owner) needs this one-time code, so nobody else can claim the owner login on the public website.
@@ -182,7 +183,7 @@ export class Ledger extends DurableObject {
       CREATE TABLE IF NOT EXISTS usettings(username TEXT PRIMARY KEY, data TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS conflicts(id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT, file TEXT, at INTEGER);
       CREATE TABLE IF NOT EXISTS log(id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, line TEXT);`);
-    posInit(this.sql); mathInit(this.sql); acctInit(this.sql);
+    posInit(this.sql); mathInit(this.sql); acctInit(this.sql); poscodeInit(this.sql);
     this.tickets = {}; this.setup2fa = {}; this.fails = {}; this.globalFails = []; this.ipFails = {};
     this.ai = { pending: new Map() };
   }
@@ -367,6 +368,7 @@ export class Ledger extends DurableObject {
     const H = { json, jbody, now, sha, rnd, clip, normUser, validEmail, sendMail, pwProblem, validVault, validWrap, cleanWrap, crypto: nodeCrypto, appOn };
     { const r = await posPublic(this, req, url, H); if (r) return r; }
     { const r = await acctPublic(this, req, p, H, ip); if (r) return r; }
+    { const r = await poscodePublic(this, req, p, H, ip); if (r) return r; }   // Store POS short code -> license key (poscode.js)
     { const r = await mathPublic(this, req, p, H, ip); if (r) return r; }   // Kids Math: kid code sign-in and kid-only sessions (math.js)   // sign up, confirm email, forgot / reset password (accounts.js)
 
     // ----- sign-in (no session needed) -----
@@ -519,6 +521,7 @@ export class Ledger extends DurableObject {
       return json(200, { ok: true });
     }
     if (me.needRecovery && p !== '/api/ai/status') return json(403, { error: 'Unlock your books with your recovery code first.' });
+    { const r = await poscodeAdmin(this, req, p, me, H); if (r) return r; }   // the site owner makes Store POS short codes (poscode.js)
     { const r = await acctUser(this, req, p, me, H); if (r) return r; }   // books-key copy, app switches (accounts.js)
     { const r = await posUser(this, req, url, me, s, H); if (r) return r; }
     { const r = await mathUser(this, req, p, me, H); if (r) return r; }   // Number Hop Math (trivedipos.com/math)

@@ -45,3 +45,9 @@ register is not on, follows screens being plugged in or out, and the window cann
 (lines, deals, subtotal, taxes that print on the receipt, total, paid so far / still to pay), and for 20 seconds after `finishSale` "Thank you" with the change (or the refund).
 No customer names, card digits or cashier names are sent. Tablets and the web back office do nothing (`DESK` only).
 Tested in the real Electron 37.6.0 with two pretend screens (playwright `_electron`, `screen.getAllDisplays` stubbed): on/off, right screen, cart, part payment, change, next sale, one screen only.
+
+## Short license codes (1.23)
+
+The License key boxes (setup screen, Settings → License, the lock screen) also take a short code `TRV-XXXX-XXXX`. `setLicense` in `main.js` (`isShortCode`, `redeemShortCode`) and in
+`android-shim.js` asks `https://trivedipos.com/api/poscode/redeem` for the long key, then checks and keeps the long key exactly as before (so the register works offline afterwards).
+No internet: a plain message says to connect once or use the long key / license file. The codes are made by the site owner on trivedipos.com/account (`cloud/src/poscode.js`, see `cloud/README.md`).

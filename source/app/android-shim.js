@@ -385,6 +385,11 @@
     undoUpdate: function () { return call('undoUpdate', {}); },
     licenseState: licenseState,
     setLicense: async function (key) {
+      var t = String(key || '').toUpperCase().replace(/[^0-9A-Z]/g, '');
+      if (t.length > 0 && t.length <= 16 && t.indexOf('SPOS') !== 0) {   // a short code (TRV-XXXX-XXXX): trivedipos.com swaps it for the long key
+        try { var hr = await call('http', { url: 'https://trivedipos.com/api/poscode/redeem', method: 'POST', body: JSON.stringify({ code: String(key).trim() }), headers: { 'Content-Type': 'application/json', 'x-ld': '1' }, timeout: 15000 }); var hd = {}; try { hd = JSON.parse(hr.body || '{}'); } catch (e2) { /* not JSON */ } if (!hd.key) return { ok: false, error: hd.error || 'That code is not right. Check it and try again.' }; key = hd.key; }
+        catch (e1) { return { ok: false, error: 'A short code needs the internet once. Connect the tablet to the internet and try again, or use the long key.' }; }
+      }
       var v = await verifyKey(key); if (!v.ok) return { ok: false, error: v.error };
       var m = await machineId(); if (v.data.m && v.data.m.toUpperCase() !== m) return { ok: false, error: 'This license is locked to device ' + v.data.m + ', but this tablet is ' + m + '.' };
       kvPut('license', String(key).trim()); return { ok: true, state: await licenseState() };

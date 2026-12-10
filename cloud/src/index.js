@@ -4,6 +4,7 @@
 // never sees — the server only passes sealed messages along, and keeps them for the store PC while it is off.
 import { portalPage } from './hotel-unifi.js';
 import { DurableObject } from 'cloudflare:workers';
+import { checkLicense, looksShort } from './poscode.js';
 export { Ledger } from './ledger.js';
 export { Hotel } from './hotel.js';
 import { renderBookPage, BOOK_HEADERS } from './hotel-book.js';
@@ -18,32 +19,18 @@ async function sha(s) { const d = await crypto.subtle.digest('SHA-256', new Text
 
 
 /* ---------- Store POS for Windows download: only for people who have a Store POS license key (the "owner code") ---------- */
-const LIC_PUB_DER = 'MCowBQYDK2VwAyEAChLk2xj5iczD4MkE2RBkAppOTPz5qaThemEoawP+iro=';
-const LB32 = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 const POS_EXE = 'https://github.com/atrivedi85/storepos-updates/releases/download/pos-windows-latest/StorePOS-Setup.exe';
 const POS_INFO = 'https://github.com/atrivedi85/storepos-updates/releases/download/pos-windows-latest/pos-windows.json';
-function licBytes(str) {
-  const clean = String(str || '').toUpperCase().replace(/^\s*SPOS/, '').replace(/[^0-9A-Z]/g, '').replace(/O/g, '0').replace(/[IL]/g, '1');
-  let bits = 0, val = 0; const out = [];
-  for (const ch of clean) { const i = LB32.indexOf(ch); if (i < 0) throw new Error('bad'); val = (val << 5) | i; bits += 5; if (bits >= 8) { out.push((val >>> (bits - 8)) & 255); bits -= 8; } }
-  return new Uint8Array(out);
-}
-export async function checkLicense(key) {
-  try {
-    const raw = licBytes(key); if (raw.length < 70) return { ok: false, error: 'That code is too short. Check it was copied completely.' };
-    const n = (raw[0] << 8) | raw[1], payload = raw.slice(2, 2 + n), sig = raw.slice(2 + n, 2 + n + 64);
-    if (sig.length !== 64) return { ok: false, error: 'That code is not valid.' };
-    const der = Uint8Array.from(atob(LIC_PUB_DER), c => c.charCodeAt(0));
-    const pk = await crypto.subtle.importKey('spki', der, { name: 'Ed25519' }, false, ['verify']);
-    if (!(await crypto.subtle.verify({ name: 'Ed25519' }, pk, sig, payload))) return { ok: false, error: 'That code is not valid.' };
-    const data = JSON.parse(new TextDecoder().decode(payload));
-    if (data.e && String(data.e) < new Date().toISOString().slice(0, 10)) return { ok: false, error: 'That code has expired. Ask for a new one.' };
-    return { ok: true, data };
-  } catch (e) { return { ok: false, error: 'That code is not valid.' }; }
-}
-async function posDownload(req) {
+export { checkLicense };
+async function posDownload(req, env) {
   let code = '';
   try { const f = await req.formData(); code = String(f.get('code') || ''); } catch (e) { /* no form */ }
+  if (looksShort(code)) {   // a short code (TRV-XXXX-XXXX): the account server swaps it for the license key
+    const r = await env.LEDGER.get(env.LEDGER.idFromName('main')).fetch(new Request(new URL('/api/poscode/redeem', req.url), { method: 'POST', headers: { 'content-type': 'application/json', 'x-ld': '1', 'cf-connecting-ip': req.headers.get('cf-connecting-ip') || '?' }, body: JSON.stringify({ code }) }));
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || !d.key) return Response.redirect(new URL('/download?err=' + encodeURIComponent(d.error || 'That code is not right. Check it and try again.'), req.url).toString(), 303);
+    code = d.key;
+  }
   const lic = await checkLicense(code);
   if (!lic.ok) return Response.redirect(new URL('/download?err=' + encodeURIComponent(lic.error), req.url).toString(), 303);
   const r = await fetch(POS_EXE, { redirect: 'follow' });
@@ -172,7 +159,7 @@ export default {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
     const p = new URL(req.url).pathname.split('/').filter(Boolean);
     const path = new URL(req.url).pathname;
-    if (path === '/dl/windows' && req.method === 'POST') return posDownload(req);
+    if (path === '/dl/windows' && req.method === 'POST') return posDownload(req, env);
     if (path === '/dl/info') return posInfo();
     // MD's IPTV download for anyone (owner's choice, Nov 27): trivedipos.com/iptv is short enough to type in Downloader on a TV.
     if (path === '/iptv' || path === '/iptv/') return iptvApk(env);

@@ -453,7 +453,18 @@ function licenseState() {
   return left > 0 ? { ...base, status: 'trial', locked: false, daysLeft: left } : { ...base, status: 'trialover', locked: true, daysLeft: 0 };
 }
 ipcMain.handle('licenseState', () => licenseState());
-ipcMain.handle('setLicense', (e, key) => {
+// A short code (TRV-XXXX-XXXX, 1.23): trivedipos.com swaps it for the long key, which is then checked and kept exactly like a typed one. Needs the internet once.
+const isShortCode = k => { const t = String(k || '').toUpperCase().replace(/[^0-9A-Z]/g, ''); return t.length > 0 && t.length <= 16 && !t.startsWith('SPOS'); };
+async function redeemShortCode(code) {
+  const { net } = require('electron'); let r;
+  try { r = await net.fetch(CLOUD_URL + '/api/poscode/redeem', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-ld': '1' }, body: JSON.stringify({ code: String(code).trim() }), cache: 'no-store' }); }
+  catch (er) { return { ok: false, error: 'A short code needs the internet once. Connect this computer to the internet and try again, or use the long key or the license file.' }; }
+  let d = {}; try { d = await r.json(); } catch (er) { /* not JSON */ }
+  if (!r.ok || !d.key) return { ok: false, error: d.error || (r.status === 404 ? 'That code is not right. Check it and try again.' : 'The license server could not be reached just now. Try again in a minute, or use the long key or the license file.') };
+  return { ok: true, key: String(d.key) };
+}
+ipcMain.handle('setLicense', async (e, key) => {
+  if (isShortCode(key)) { const r = await redeemShortCode(key); if (!r.ok) return r; key = r.key; }
   const v = verifyKey(key);
   if (!v.ok) return { ok: false, error: v.error };
   if (v.data.m && v.data.m.toUpperCase() !== machineId()) return { ok: false, error: `This license is locked to computer ${v.data.m}, but this computer is ${machineId()}.` };
