@@ -78,6 +78,30 @@ test('the download page takes the short code (and still takes the long key)', as
   r = await post(code, '10.0.1.2'); const loc = decodeURIComponent(r.headers.get('location') || ''); await r.body?.cancel();
   assert.ok(r.status === 200 || /being updated/.test(loc), 'a good short code gets past the check (the installer itself comes from GitHub): ' + r.status + ' ' + loc);
 });
+test('the owner makes a brand-new license on the website (needs two-step sign-in); the server signs it with its own key', async () => {
+  assert.equal((await staff.call('POST', '/api/poscode/new', { store: 'Nope Mart' })).status, 403);
+  let r = await owner.call('POST', '/api/poscode/new', { store: 'Corner Shop' }); assert.equal(r.status, 403); assert.match(r.data.error, /two-step/);
+  const u = L.findUser('owner1'); u.tfa = { method: 'app', secret: 'JBSWY3DPEHPK3PXP', trusted: [] }; L.saveUser(u);
+  assert.equal((await owner.call('POST', '/api/poscode/new', { store: 'X' })).status, 400);
+  assert.equal((await owner.call('POST', '/api/poscode/new', { store: 'Corner Shop', exp: '2020-01-01' })).status, 400);
+  assert.equal((await owner.call('POST', '/api/poscode/new', { store: 'Corner Shop', machine: 'ABC' })).status, 400);
+  r = await owner.call('POST', '/api/poscode/new', { store: '  Corner   Shop ', exp: '2099-12-31', machine: 'abcde-fgh12' }); assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.match(r.data.code, /^TRV-/); assert.match(r.data.key, /^SPOS-/); assert.equal(r.data.id, 'W-0001'); assert.equal(r.data.store, 'Corner Shop');
+  const pub = (await new Br('10.0.2.1').call('GET', '/api/poscode/pub')).data; assert.equal(pub.pub.length, 60); assert.ok(pub.pub.startsWith('MCowBQYDK2VwAyEA')); assert.equal(pub.check, crypto.createHash('sha256').update(pub.pub).digest('hex').slice(0, 16));
+  // exactly what Store POS does with it: decode, check the signature with the server's public key, read the payload
+  const clean = r.data.key.toUpperCase().replace(/^SPOS/, '').replace(/[^0-9A-Z]/g, ''); let bits = 0, val = 0; const out = []; for (const ch of clean) { val = (val << 5) | B32.indexOf(ch); bits += 5; if (bits >= 8) { out.push((val >>> (bits - 8)) & 255); bits -= 8; } }
+  const raw = Buffer.from(out), n = raw.readUInt16BE(0), payload = raw.subarray(2, 2 + n), sig = raw.subarray(2 + n, 2 + n + 64);
+  assert.equal(crypto.verify(null, payload, crypto.createPublicKey({ key: Buffer.from(pub.pub, 'base64'), format: 'der', type: 'spki' }), sig), true);
+  assert.deepEqual(JSON.parse(payload.toString()), { v: 1, id: 'W-0001', c: 'Corner Shop', e: '2099-12-31', m: 'ABCDE-FGH12', i: new Date().toISOString().slice(0, 10) });
+  assert.equal(crypto.verify(null, payload, kp.publicKey, sig), false, 'not signed with the License Maker key');
+  // the website trusts it once the public half is built in (the test builds it in here)
+  const { checkLicense } = await import('../src/poscode.js'); assert.equal((await checkLicense(r.data.key)).ok, false); _testPub(null, pub.pub); assert.equal((await checkLicense(r.data.key)).data.c, 'Corner Shop'); assert.equal((await checkLicense(KEY)).ok, true, 'the old key still works');
+  assert.equal((await new Br('10.0.2.2').call('POST', '/api/poscode/redeem', { code: r.data.code })).data.key, r.data.key);
+  assert.equal((await owner.call('POST', '/api/poscode/key', { code: r.data.code })).data.key, r.data.key); assert.equal((await staff.call('POST', '/api/poscode/key', { code: r.data.code })).status, 403);
+  const r2 = await owner.call('POST', '/api/poscode/new', { store: 'Second Store' }); assert.equal(r2.data.id, 'W-0002'); assert.equal((await new Br('10.0.2.3').call('GET', '/api/poscode/pub')).data.pub, pub.pub, 'one signing key, made once');
+  assert.equal(JSON.stringify(L.sql.exec("SELECT v FROM pos_lic WHERE k='key'").toArray()).includes('pk8'), true); assert.equal(JSON.stringify(r2.data).includes('pk8'), false);
+  await owner.call('POST', '/api/poscode/delete', { code: r.data.code }); await owner.call('POST', '/api/poscode/delete', { code: r2.data.code });
+});
 test('a removed code stops working', async () => {
   const r = await owner.call('POST', '/api/poscode/delete', { code }); assert.equal(r.status, 200); assert.equal(r.data.codes.length, 0);
   assert.equal((await new Br('10.0.0.70').call('POST', '/api/poscode/redeem', { code })).status, 404);
