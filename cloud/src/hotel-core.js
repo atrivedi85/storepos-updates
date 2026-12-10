@@ -953,7 +953,7 @@ export class HotelCore {
     if (p === '/tapehist') { desk(); const c = this.cfg(), isD = d => /^\d{4}-\d{2}-\d{2}$/.test(d || ''); let from = isD(req.query.from) ? req.query.from : addDays(c.bdate, -14), to = isD(req.query.to) ? req.query.to : c.bdate;
       if (from < addDays(c.bdate, -400)) from = addDays(c.bdate, -400); if (to > addDays(from, 62)) to = addDays(from, 62);
       const res = this.rows("SELECT data FROM res WHERE status='out' AND arrive<? AND depart>? ORDER BY id LIMIT 3000", to, from).map(x => JSON.parse(x.data)).filter(r => r.room)
-        .map(r => ({ id: r.id, room: r.room, arrive: r.arrive, depart: r.depart, status: r.status, last: r.last, first: r.first, type: r.type, conf: r.conf, adults: r.adults, children: r.children, hist: true }));
+        .map(r => ({ id: r.id, room: r.room, arrive: r.arrive, depart: r.depart, status: r.status, last: r.last, first: r.first, type: r.type, conf: r.conf, adults: r.adults, children: r.children, channel: r.channel || '', otaName: r.otaName || '', market: r.market || '', source: r.source || '', hist: true }));
       return { status: 200, json: { from, to, res } }; }
     if (p === '/folio') { desk(); const r = this.getRes(req.query.id), on = this.kv('ownerNames', []); return { status: 200, json: { res: r, lines: this.rows('SELECT * FROM lines WHERE res=? ORDER BY id', r.id).map(l => l.own || !on.includes(l.user) ? l : { ...l, own: 1 }), balance: this.balance(r.id), footer: RW.billFooter(c), info: RW.cardInfo(c), brand: this.folioBrand(c) } }; }
     if (p === '/find' && ['first', 'last', 'phone', 'email'].some(k => String(req.query[k] || '').trim())) {   // Guest Search panel: several boxes, all must match

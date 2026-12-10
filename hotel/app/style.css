@@ -1163,3 +1163,8 @@ table.pl .pl-c input[type=checkbox]{-webkit-appearance:checkbox!important;appear
   .mcard .mbtns .btn.moff{background:#fff;color:var(--red);border:1.5px solid #f2b9b9}
   main>.bar{flex-wrap:wrap}
 }
+
+/* Booking site badge on tape chart bars and in the Unassigned list (Dec 10 2026) */
+i.ota{display:inline-block;font-style:normal;font-weight:800;font-size:11px;line-height:16px;min-width:16px;padding:0 4px;margin-right:5px;border-radius:5px;text-align:center;vertical-align:1px;box-shadow:0 0 0 1.5px #fff}
+i.ota.bk{background:#0b3b8c;color:#fff}i.ota.ex{background:#ffcc00;color:#14213d}i.ota.ab{background:#ff5a5f;color:#fff}i.ota.ot{background:#fff;color:#14213d}
+.tside .lg i.ota{margin-right:8px;flex:0 0 auto;width:auto;min-width:22px}
