@@ -86,7 +86,7 @@ function chBubble(m, prev) {
   const todo = m.todo ? (m.done ? `<div class="chtodo done">${CH_IC.check}<span>Done by ${esc(m.done.by)} · ${chTime(m.done.at)}</span></div>` : `<div class="chtodo"><span class="chtodotag">${CH_IC.pin} To do</span><button type="button" class="chdone" data-ch="done" data-id="${m.id}">${CH_IC.check} Done</button></div>`) : '';
   const react = m.react ? `<div class="chreacts">${Object.keys(m.react).map(e => `<button type="button" class="chreact${m.react[e].some(p => p.mine) ? ' mine' : ''}" data-ch="react" data-id="${m.id}" data-e="${e}" title="${esc(m.react[e].map(p => p.name).join(', '))}">${e}${m.react[e].length > 1 ? `<b>${m.react[e].length}</b>` : ''}</button>`).join('')}</div>` : '';
   const av = !m.mine ? (joined ? '<span class="chav sp"></span>' : `<span class="chav" style="background:${chColor(m.name)}">${esc(chInitials(m.name))}</span>`) : '';
-  return `<div class="chrow${m.mine ? ' me' : ''}${joined ? ' joined' : ''}${m.todo && !m.done ? ' istodo' : ''}" data-id="${m.id}">${av}<div class="chbub${m.pic ? ' haspic' : ''}${m.pic && !m.text ? ' piconly' : ''}" data-ch="menu" data-id="${m.id}" tabindex="0">${who}${rep}${pic}${m.text ? `<div class="chtxt">${chText(m.text)}</div>` : ''}${typeof gpChatBtn === 'function' ? gpChatBtn(m) : ''}${todo}<span class="chmeta">${chTime(m.at)}${chTicks(m)}</span>${react}</div>${m.hint ? (m.hint.done ? `<div class="chhint done"><span>✨ Suggestion</span>${m.hint.done.what === 'no' ? 'Not charged' : 'Done'} · ${esc(m.hint.done.by)}</div>` : `<button type="button" class="chhint" data-ch="hint" data-id="${m.id}"><span>✨ Suggestion</span>${esc(m.hint.label)}</button>`) : ''}</div>`;
+  return `<div class="chrow${m.mine ? ' me' : ''}${joined ? ' joined' : ''}${m.todo && !m.done ? ' istodo' : ''}" data-id="${m.id}">${av}<div class="chbub${m.pic ? ' haspic' : ''}${m.pic && !m.text ? ' piconly' : ''}" data-ch="menu" data-id="${m.id}" tabindex="0">${who}${rep}${pic}${m.text ? `<div class="chtxt">${chText(m.text)}</div>` : ''}${typeof gpChatBtn === 'function' ? gpChatBtn(m) : ''}${todo}<span class="chmeta">${chTime(m.at)}${chTicks(m)}</span>${react}</div>${m.hint ? (m.hint.done ? `<div class="chhint done"><span>✨ Suggestion</span>${m.hint.done.what === 'no' ? ((m.hint.hk || m.hint.wo) ? 'Dismissed' : 'Not charged') : 'Done'} · ${esc(m.hint.done.by)}</div>` : `<button type="button" class="chhint" data-ch="hint" data-id="${m.id}"><span>✨ Suggestion</span>${esc(m.hint.label)}</button>`) : ''}</div>`;
 }
 function chListHtml() {
   if (!CH.msgs.length) return `<div class="chempty"><div class="chemptyic">${CH_IC.chat}</div><b>Start the conversation</b><p>Leave a note for the next shift, share a photo, or pin a to-do so it is not forgotten.</p></div>`;
@@ -232,19 +232,26 @@ try { if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener
 /* ---------- AI suggestions: "104 is smoking" -> a pop-up on every desk screen -> the guest's folio opens with the charge filled in -> YES ---------- */
 const chHintSeen = () => { try { return JSON.parse(localStorage.getItem('chHintSeen') || '[]'); } catch (e) { return []; } };
 const chHintMark = id => { try { const l = chHintSeen().filter(x => x !== id).concat(id).slice(-60); localStorage.setItem('chHintSeen', JSON.stringify(l)); } catch (e) { /* private mode */ } };
-// h: { id, name, text, room, res, guest, amount, code, note, label, wo, done }. Shown once per suggestion on each screen; any screen acting on it closes it everywhere.
+const CH_COND = { R: 'Ready', C: 'Clean', D: 'Dirty' };
+// h: { id, name, text, room, res, guest, amount, code, note, label, wo, hk, cond, done }. Shown once per suggestion on each screen; any screen acting on it closes it everywhere.
 function chHintPop(h) {
   if (!h || h.done || !S || !S.me || ['hk', 'hks'].includes(S.me.role) || chHintSeen().includes(h.id) || $('#chHintPop')) return;
   const usd = h.amount ? '$' + money(h.amount) : '';
   document.body.insertAdjacentHTML('beforeend', `<div class="chhintpop" id="chHintPop" role="alertdialog" aria-label="AI suggestion" data-id="${h.id}"><div class="chhpTop"><span class="chhpAi">✨ AI</span><span class="chhpFrom">${esc(h.name || '')}: “${esc(h.text || '')}”</span><button type="button" class="chhpX" data-ch="hintNo" data-id="${h.id}" aria-label="Close">${CH_IC.close}</button></div>
-    <div class="chhpMain">${h.wo ? `Open a <b>work order</b> for room <b>${esc(h.room)}</b>?` : `Charge ${usd ? '<b>' + usd + '</b> ' : 'the '}<b>${esc(h.note.toLowerCase())}</b> to room <b>${esc(h.room)}</b> · ${esc(h.guest)}${h.out ? ' <i>(checked out today)</i>' : ''}?`}</div>
-    <div class="chhpBtns"><button type="button" class="btn sm" data-ch="hintNo" data-id="${h.id}">No</button><button type="button" class="btn sm green" data-ch="hintYes" data-id="${h.id}">${h.wo ? 'Yes, open it' : 'Yes, open room ' + esc(h.room)}</button></div></div>`);
+    <div class="chhpMain">${h.hk ? `Mark room <b>${esc(h.room)}</b> as <b>${esc(CH_COND[h.cond] || h.word)}</b>?` : h.wo ? `Open a <b>work order</b> for room <b>${esc(h.room)}</b>?` : `Charge ${usd ? '<b>' + usd + '</b> ' : 'the '}<b>${esc(h.note.toLowerCase())}</b> to room <b>${esc(h.room)}</b> · ${esc(h.guest)}${h.out ? ' <i>(checked out today)</i>' : ''}?`}</div>
+    <div class="chhpBtns"><button type="button" class="btn sm" data-ch="hintNo" data-id="${h.id}">No</button><button type="button" class="btn sm green" data-ch="hintYes" data-id="${h.id}">${h.hk ? 'Yes, mark ' + esc(CH_COND[h.cond] || h.word) : h.wo ? 'Yes, open it' : 'Yes, open room ' + esc(h.room)}</button></div></div>`);
   CH.popHint = h; chBeep();
 }
 const chHintClose = () => { const p = $('#chHintPop'); if (p) p.remove(); };
 // Opens the guest's folio with "Post a charge" already filled in (charge, amount, comment). The desk checks it and presses YES. Nothing is posted before that.
 async function chHintGo(h, ids) {
   chHintClose(); (ids || []).forEach(chHintMark); if (!chDocked()) chClose();
+  if (h.hk) {   // housekeeping status from Staff Chat: set the room clean / dirty / ready right away, then close the suggestion everywhere
+    await op('roomCond', { rooms: [h.room], cond: h.cond });
+    api('/op', { op: 'chatHintDone', a: { ids } }).catch(() => {});
+    if (typeof refresh === 'function') await refresh();
+    return toast('Room ' + h.room + ' marked ' + (CH_COND[h.cond] || h.word) + '.');
+  }
   if (h.wo) { view.name = 'wo'; render(); CH.hintFor = { ids, what: 'done' }; api('/op', { op: 'chatHintDone', a: { ids } }).catch(() => {}); return toast('Work Orders: tap "+ New" for room ' + h.room + '.'); }
   if (!h.res) return toast('Nobody is checked in to room ' + h.room + '.');
   await openFolio(h.res); if (!FO || !FO.res || FO.res.id !== h.res) return;

@@ -116,6 +116,22 @@ await t('suggestions: "102 is smoking in the room" suggests the smoking fee to t
   core.clock = () => Date.now() + 25 * 60000; core._chatRl = {}; { const lm = (await okOp('chatPost', { text: 'charge 50 please' }, gm)).msg; assert.equal(lm.hint, undefined, '20 minutes later it is not linked any more'); core.sql.exec('DELETE FROM chat WHERE id=?', lm.id); } core.clock = () => Date.now();
 });
 
+await t('housekeeping status in Staff Chat: "Room 230 is clean and vacant" offers the desk to mark the room; the desk marking it sets the room condition; housekeeping sees no pop-up', async () => {
+  const hint = async (q, role) => { core._chatRl = {}; return (await okOp('chatPost', { text: q }, role || gm)).msg.hint || {}; };
+  const h = await hint('Room 230 is clean and vacant');
+  assert.equal(h.hk, true); assert.equal(h.room, '230'); assert.equal(h.cond, 'C'); assert.match(h.label, /Mark room 230 clean/);
+  assert.equal((await hint('214 dirty')).cond, 'D'); assert.equal((await hint('103 is ready to rent')).cond, 'R'); assert.equal((await hint('230 cleaned')).cond, 'C');
+  assert.equal((await hint('230 needs cleaning')).cond, 'D', 'needs cleaning = dirty'); assert.equal((await hint('204 is not clean')).cond, 'D', 'not clean = dirty');
+  assert.equal((await hint('the room is clean')).hk, undefined, 'no room named: no suggestion'); assert.equal((await hint('having a clean day, thanks 230')).hk, undefined, 'the status word has to follow the room');
+  assert.equal((await hint('230 cleaned', hk)).hk, undefined, 'housekeeping itself sees no suggestion');
+  // the desk acting on it sets the room condition, then the suggestion closes on every screen
+  core._chatRl = {}; const mm = (await okOp('chatPost', { text: 'Room 230 is clean' }, hk)).msg;
+  const seen = (await okOp('chatList', {}, desk)).msgs.find(x => x.id === mm.id); assert.equal(seen.hint.cond, 'C'); assert.equal(seen.hint.room, '230');
+  await okOp('roomCond', { rooms: [seen.hint.room], cond: seen.hint.cond }, desk); await okOp('chatHintDone', { ids: [mm.id] }, desk);
+  assert.equal((core.roomState()['230'] || {}).cond, 'C', 'room 230 is now Clean');
+  assert.equal((await okOp('chatList', {}, gm)).msgs.find(x => x.id === mm.id).hint.done.by, 'Dee Desk', 'done on one screen = gone on all');
+});
+
 await t('notifications when Hotel Desk is closed (Web Push): only known push services, the message is encrypted for each browser and signed, the writer gets none, a gone browser is forgotten', async () => {
   const PU = await import(path.join(repo, 'cloud/src/hotel-push.js')), b64u = b => Buffer.from(b).toString('base64url'), sent = []; core._chatRl = {};
   const mkBrowser = async () => { const kp = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']), auth = crypto.getRandomValues(new Uint8Array(16)); return { kp, auth, pub: new Uint8Array(await crypto.subtle.exportKey('raw', kp.publicKey)) }; };

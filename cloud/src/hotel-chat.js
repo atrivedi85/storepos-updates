@@ -65,6 +65,23 @@ const HINTS = [
 // The amount written in the message ("$50", "50 dollars", "charge 75") wins over the hotel's fee in Setup > Policies.
 const amountIn = t => { const m = /\$\s?(\d{1,4}(?:\.\d{1,2})?)\b|\b(\d{1,4}(?:\.\d{1,2})?)\s?(?:dollars|bucks|usd)\b/i.exec(t) || /\b(?:charge|fee of|fine)\D{0,12}?(\d{2,4}(?:\.\d{1,2})?)\b/i.exec(t); const v = m ? Number(m[1] || m[2]) : 0; return v > 0 && v <= 2000 ? Math.round(v * 100) : 0; };
 const roomIn = (t, ctx) => (String(t || '').match(/\b\d{2,4}[a-z]?\b/gi) || []).map(x => ctx.rooms.get(x.toLowerCase())).find(Boolean) || '';
+// Housekeeping status in a chat line, e.g. "Room 230 is clean and vacant", "214 cleaned", "215 dirty", "301 ready".
+// Same words the housekeeping voice/typing bar already uses (voice.js). A room number, then within the next few words a status word.
+const HK_WORDS = { clean: 'C', cleaned: 'C', spotless: 'C', serviced: 'C', dirty: 'D', filthy: 'D', trashed: 'D', messy: 'D', ready: 'R', inspected: 'R' };
+const HK_WORD = { C: 'clean', D: 'dirty', R: 'ready' };
+function hkStatusIn(t, ctx) {
+  const words = String(t || '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter(Boolean);
+  for (let i = 0; i < words.length; i++) {
+    const rm = ctx.rooms.get(words[i]); if (!rm) continue;
+    for (let j = i + 1; j <= Math.min(words.length - 1, i + 4); j++) {
+      const w = words[j], p = words[j - 1] || '';
+      if (ctx.rooms.get(w)) break;   // the next room number starts a new group; this room had no status word
+      if ((w === 'clean' || w === 'cleaned' || w === 'cleaning') && /^(not|isn|isnt|un|need|needs|still)$/.test(p)) return { room: rm, cond: 'D', word: 'dirty' };   // "not clean", "needs cleaning"
+      if (HK_WORDS[w]) return { room: rm, cond: HK_WORDS[w], word: HK_WORD[HK_WORDS[w]] };
+    }
+  }
+  return null;
+}
 // prev: up to 3 earlier messages (newest first) from the last 20 minutes: "104 is smoking" then "charge him $50" is one suggestion for 104.
 export function hintFor(text, ctx, prev) {
   const t = String(text || ''); if (!t || !ctx) return null;
@@ -81,6 +98,8 @@ export function hintFor(text, ctx, prev) {
     return { kind: h.k, room: rm, res: g.id, guest: g.last, out: !!g.out, amount: amt, code: ctx.codeFor[h.k] || '', note: h.k === 'smoke' ? 'Smoking fee' : 'Pet fee',
       label: h.label + (usd ? ' (' + usd + ')' : '') + ' to room ' + rm + ' · ' + g.last + (g.out ? ' (checked out today)' : ''), ask: 'charge ' + rm + (usd ? ' ' + usd : '') + ' ' + h.word, from };
   }
+  const hk = hkStatusIn(t, ctx);   // "Room 230 is clean and vacant" -> ask the desk to mark the room clean / dirty / ready
+  if (hk) return { kind: 'hk', room: hk.room, hk: true, cond: hk.cond, word: hk.word, label: 'Mark room ' + hk.room + ' ' + hk.word };
   return null;
 }
 function hintCtx(core, me) {
@@ -132,7 +151,7 @@ export function op(core, name, a, me) {
     const ctx = hintCtx(core, me) || hintCtx(core, { role: 'gm' }), all = new Set(ids);
     for (const id of ids) {   // "104 is smoking" + "charge him $50" are one suggestion: closing one closes the other messages about that room from the 20 minutes before
       const x = core.one('SELECT id, at, text FROM chat WHERE id=?', id), h = x && ctx && hintFor(x.text, ctx, prevTexts(core, x)); if (!h) continue;
-      for (const y of core.rows('SELECT id, at, text FROM chat WHERE id < ? AND del = 0 AND at > ? ORDER BY id DESC LIMIT 3', x.id, x.at - 20 * 60000)) { const g = hintFor(y.text, ctx, prevTexts(core, y)); if (g && g.room === h.room && !!g.wo === !!h.wo) all.add(y.id); }
+      for (const y of core.rows('SELECT id, at, text FROM chat WHERE id < ? AND del = 0 AND at > ? ORDER BY id DESC LIMIT 3', x.id, x.at - 20 * 60000)) { const g = hintFor(y.text, ctx, prevTexts(core, y)); if (g && g.room === h.room && !!g.wo === !!h.wo && !!g.hk === !!h.hk) all.add(y.id); }
     }
     for (const id of all) { const x = core.one('SELECT id FROM chat WHERE id=?', id); if (x) { core.sql.exec('INSERT OR REPLACE INTO chathint(id,by,at,what) VALUES(?,?,?,?)', id, nameOf(me), now, what); touch(core, id); } }
     // YES on the charge: the picture sent with "104 is smoking" goes onto that guest's stay (only now, never before the desk said yes)
