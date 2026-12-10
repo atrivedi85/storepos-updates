@@ -1,7 +1,7 @@
 {
- "version": "1.24.0",
- "notes": "License keys made on trivedipos.com are accepted (short codes like TRV-7K4M-92QX). Keys from before still work.",
- "url": "updates/StorePOS-Update-1.24.0.posupdate",
- "sha256": "2b73a270715515c84142fd512e02100d2f40ba4756eabd66b768c15baad61a2c",
+ "version": "1.24.1",
+ "notes": "Buttons at the bottom of the item screen (Save, New Item) now move to a second row on narrow screens instead of going off the edge.",
+ "url": "updates/StorePOS-Update-1.24.1.posupdate",
+ "sha256": "1d2e9808932713d62d1a3b9125dd8d4322939e6e22f7dbb99471bb5bd372d9bc",
  "cloudUrl": "https://trivedipos.com"
 }

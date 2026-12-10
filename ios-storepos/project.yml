@@ -61,9 +61,9 @@ targets:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
+        # Landscape only (Dec 10, 2026): the register screens are made for a wide screen; in portrait the buttons did not fit.
+        # Allowed because UIRequiresFullScreen is true.
         UISupportedInterfaceOrientations~ipad:
-          - UIInterfaceOrientationPortrait
-          - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
         # Receipt printers and the store PC are on the store's own network (plain http / raw TCP 9100).
