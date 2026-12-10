@@ -1129,3 +1129,6 @@ table.folio.fft input.ffrate { width: 84px !important; max-width: 84px; display:
 .pfeetot { font-size: 1.25em; color: #0b6b2f; }
 #modal .mbox.page table.foltab tr.folfee td{color:#0b7a34 !important;font-weight:600}
 .fft tr.folfee td{color:#0b7a34;font-weight:600}
+
+/* Reports: a guest name that opens the folio (Payments by Type, Dec 10) */
+.replink{color:#1a6fd1;text-decoration:underline;font-weight:600}@media print{.replink{color:inherit;text-decoration:none;font-weight:inherit}}

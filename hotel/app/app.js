@@ -1236,7 +1236,8 @@ const REP_OPTS = {
   arrivals: () => [{ k: 'sort', t: 'select', l: 'Sort:', o: [['name', 'Guest Name'], ['room', 'Room']], d: 'name' }],
   departures: () => [{ k: 'sort', t: 'select', l: 'Sort:', o: [['name', 'Guest Name'], ['room', 'Room']], d: 'room' }] };
 const CSV_FIELD = { k: 'csv', t: 'check', l: 'Generate report as .CSV file:', d: false };
-const dynOpts = o => o === 'companies' ? [['', 'Pick a company']].concat((S.companies || []).map(x => [String(x.id), x.name])) : o === 'years' ? [0, 1, 2, 3, 4].map(i => String(+B().slice(0, 4) - i)).map(y => [y, y]) : o === 'taxes' ? [['', 'The occupancy / lodging tax (or every tax)']].concat((S.config.taxes || []).map(t => [t.code, t.name + ' (' + t.pct + '%)'])) : o;
+const PAYK_UI = { CASH: 'Cash and checks (all)', CRED: 'All credit cards', GFTCRD: 'Gift cards and rewards (all)' };
+const dynOpts = o => o === 'paytypes' ? [['', 'All payment types']].concat(Object.entries(PAYK_UI).filter(([t]) => S.config.codes.filter(k => k.type === t).length > 1).map(([t, n]) => ['type:' + t, n]), S.config.codes.filter(k => ['CASH', 'CRED', 'AREC', 'GFTCRD'].includes(k.type)).map(k => [k.code, k.name])) : o === 'companies' ? [['', 'Pick a company']].concat((S.companies || []).map(x => [String(x.id), x.name])) : o === 'years' ? [0, 1, 2, 3, 4].map(i => String(+B().slice(0, 4) - i)).map(y => [y, y]) : o === 'taxes' ? [['', 'The occupancy / lodging tax (or every tax)']].concat((S.config.taxes || []).map(t => [t.code, t.name + ' (' + t.pct + '%)'])) : o;
 const newFields = e => e.opts.map(f => ({ ...f, o: f.o ? dynOpts(f.o) : f.o, d: f.t === 'month' ? B().slice(0, 7) : f.o === 'years' ? B().slice(0, 4) : f.d }));
 const repFields = () => (REP_OPTS[view.rep] ? REP_OPTS[view.rep]() : NEWREP(view.rep) ? newFields(NEWREP(view.rep)) : []);
 const fieldId = f => f.k === 'from' ? 'repFrom' : f.k === 'to' ? 'repTo' : 'opt_' + f.k;
@@ -1305,7 +1306,7 @@ function downloadCsv(name, rows) {
 }
 /* A report document from the server (see hotel-repkit.js): tables, key/value lists, big number cards and notes. Drawn the same for every new report. */
 function dcell(k, v) {
-  if (v && typeof v === 'object') { k = v.k; v = v.v; }
+  if (v && typeof v === 'object') { if (v.k === 'res' && v.id) return `<a href="#" class="replink" data-act="repFolio" data-id="${+v.id}" title="Open this guest's folio">${esc(v.v)}</a>`; k = v.k; v = v.v; }   // a guest that opens the folio (Payments by Type)
   if (v === '' || v == null) return '';
   if (typeof v === 'string' && k !== 'd' && k !== 't') return esc(v);
   switch (k) { case '$': return mm(Math.round(v)); case '%': return Number(v).toFixed(2) + '%'; case 'n': return Number(v).toLocaleString('en-US'); case 'd': return esc(mdy(v)); case 'dt': return v ? esc(stamp(v)) : ''; default: return esc(v); }
@@ -2185,6 +2186,7 @@ document.addEventListener('click', async e => {
   if (a === 'findOpen') { view.name = 'find'; view.findQ = ''; view.found = []; render(); const f = $('#find2'); if (f) f.focus(); return; }
   if (a === 'findGo') return doFind($('#find2').value);
   if (a === 'setupGo') { view.name = 'setup'; view.setup = el.dataset.tab; SD = null; return render(); }
+  if (a === 'repFolio') { view.repFolio = +el.dataset.id; return openFolio(el.dataset.id); }   // a guest in a report: straight into the folio; closing it shows the report again
   if (a === 'repGo') { view.name = 'reports'; view.rep = el.dataset.rep; view.repLabel = ''; view.repStage = 'result'; view.opt = {}; repDefaults(); return render(); }
   if (a === 'newRes') return openNew('new', el.dataset.room, el.dataset.date);
   if (a === 'walkIn') return openNew('walkin');
@@ -2257,7 +2259,8 @@ document.addEventListener('click', async e => {
   if (a === 'postCancel') { if ($('#txPage')) return drawFolio(); $('#postBox').innerHTML = ''; return; }
   if (a === 'postSave') return postSave(el.dataset.kind);
   if (a === 'printFolio') return printFolio();
-  if (a === 'folioBack') return run(() => openRes(FO.res.id));
+  if (a === 'folioBack') { if (view.name === 'reports' && view.repFolio === FO.res.id && $('#repOut')) { view.repFolio = 0; $('#modal').innerHTML = ''; FO = null; return drawReport(); }   // opened from a report (Payments by Type): Back shows the report again, with fresh numbers
+    return run(() => openRes(FO.res.id)); }
   if (a === 'folioCheckOut') { ED = { mode: 'edit', r: FO.res }; await resAction('checkOut'); if (ED && FO) { const st = (S.res.find(x => x.id === FO.res.id) || {}).status; if (st === 'out') { $('#modal').innerHTML = ''; ED = null; FO = null; } } return; }
   if (a === 'tapeMove') { view.tapeStart = addDays(view.tapeStart, +el.dataset.n); return render(); }
   if (a === 'tapeToday') { view.tapeStart = addDays(B(), -1); return render(); }   // one day back, so today's departures show (Erin, Dec 4)

@@ -313,6 +313,27 @@ function voids(core, c, q) {
     L.map(x => [x.bdate, x.at, x.kind, x.room || '', String(x.name || '').replace(/,\s*$/, ''), x.conf || '', (names[x.code] || x.code), x.amount, x.user, x.appr || '', x.rsn || '', String(x.comment || '').replace(/^(VOID|ADJ):\s*/, '')]), ['Total (' + L.length + ')', '', '', '', '', '', '', sum(L, x => x.amount), '', '', '', '']),
     table('By person', ['Person', ['Count', 'n'], ['Total', '$']], Object.values(by).sort((a, b) => b.n - a.n).map(x => [x.user, x.n, x.amt]))]);
 }
+// Payments by Type (owner, Dec 10): every payment on a guest folio in the dates, for one payment type, every card, or all of them.
+// The guest cell carries the stay's id ({ k: 'res', v: name, id }), so the screen makes it a link that opens the folio.
+// q.pay: '' = all, 'type:CRED' = every code of that kind (all credit cards), or one payment code ('VI').
+function payType(core, c, q) {
+  const { from, to } = K.span(q, c, { defFrom: addDays(c.bdate, -6) }), names = K.codeNames(c), want = String(q.pay || '');
+  const codes = c.codes.filter(k => PAYK.includes(k.type) && (!want || (want.startsWith('type:') ? k.type === want.slice(5) : k.code === want))), set = new Set(codes.map(k => k.code));
+  const label = !want ? 'All payment types' : want.startsWith('type:') ? ({ CASH: 'Cash and checks', CRED: 'All credit cards', AREC: 'Direct bill', GFTCRD: 'Gift cards and rewards' }[want.slice(5)] || want.slice(5)) : (names[want] || want);
+  const L = set.size ? core.rows("SELECT l.id, l.res, l.bdate, l.at, l.code, l.descr, l.comment, l.amount, l.user, l.own, r.room, json_extract(r.data,'$.last') last, json_extract(r.data,'$.first') first, json_extract(r.data,'$.conf') conf FROM lines l LEFT JOIN res r ON r.id=l.res WHERE l.bdate>=? AND l.bdate<=? AND l.par='' ORDER BY l.bdate, l.at, l.id", from, to).filter(l => set.has(l.code)) : [];
+  const by = {}, rows = L.map(l => {
+    const com = String(l.comment || ''), rev = /^VOID:/.test(com), refund = !rev && l.amount > 0, last4 = (/…(\d{4})\b/.exec(com) || [])[1] || '', amt = -l.amount;
+    const o = by[l.code] = by[l.code] || { code: l.code, n: 0, paid: 0, back: 0 }; o.n++; if (amt >= 0) o.paid += amt; else o.back += amt;
+    return [l.bdate, l.at, { k: 'res', v: gname(l) || 'Stay ' + l.res, id: l.res }, l.room || '', l.conf || '', names[l.code] || l.code, last4, rev ? 'Reversed' : refund ? 'Refund' : 'Payment', amt, l.own ? '' : l.user,
+      com.replace(/^VOID:\s*/, '').replace(/^…\d{4}\s*/, '')];
+  });
+  const tot = sum(L, l => -l.amount), co = set.size ? core.rows("SELECT descr, amount FROM ar WHERE kind='payment' AND bdate>=? AND bdate<=?", from, to).filter(x => set.has(String(x.descr).split(' ')[0])) : [];
+  return doc('Payments by Type', label + ' · ' + from + ' to ' + to, [
+    cards([['Payments listed', L.length, 'n'], ['Total collected', tot, '$']]),
+    Object.keys(by).length > 1 && table('Totals by payment type', ['Payment type', ['Lines', 'n'], ['Paid', '$'], ['Refunded / reversed', '$'], ['Net', '$']], Object.values(by).sort((a, b) => (b.paid + b.back) - (a.paid + a.back)).map(o => [names[o.code] || o.code, o.n, o.paid, o.back, o.paid + o.back]), ['Total', L.length, sum(Object.values(by), o => o.paid), sum(Object.values(by), o => o.back), tot]),
+    table('Every payment (click a guest to open the folio)', [['Date', 'd'], ['Time', 'dt'], 'Guest', 'Room', 'Conf. #', 'Paid with', 'Card ending', 'What', ['Amount', '$'], 'Taken by', 'Comment'], rows, ['Total (' + L.length + ')', '', '', '', '', '', '', '', tot, '', '']),
+    co.length && note('Not listed here: ' + co.length + ' payment' + (co.length === 1 ? '' : 's') + ' made by companies on their direct-bill accounts (' + K.usd(-sum(co, x => x.amount)) + '). See Company Statement.')]);
+}
 function journalCode(core, c, q) {
   const { from, to } = K.span(q, c, { defFrom: addDays(c.bdate, -1) }), names = K.codeNames(c), rows = core.rows('SELECT user, code, COUNT(*) n, SUM(amount) t FROM lines WHERE bdate>=? AND bdate<=? GROUP BY user, code ORDER BY user, code', from, to), by = {};
   for (const x of rows) (by[x.user] = by[x.user] || []).push(x);
@@ -382,7 +403,7 @@ function laundry(core, c, q) {
 /* ---------- the list of reports ---------- */
 const DATES = [{ k: 'from', t: 'date', l: '*Start Date:' }, { k: 'to', t: 'date', l: 'End Date:' }], DAY = l => [{ k: 'from', t: 'date', l: l || 'Date:' }];
 const RUN = { flash, ownerview: ownerView, forecast, monthgrid: monthGrid, earlydep: earlyDep, arrsource: arrBySource, inhtype: inhByType, handover, roominsight: roomInsight, roomstatus: roomStatus, budget, sourcemix: sourceMix, deptrev: deptRev, linksrc: linkSources, ratevar: rateVar,
-  nightaudit: nightAudit, closeoutdoc: closeoutDoc, paymentsdoc: paymentsDoc, auditlist: auditList, auditpack: auditPack, bookscheck: booksCheck, depledger: depLedger, voids, journalcode: journalCode, folios: folioHistory, overdue, compstmt: companyStmt, reminders, acctexport: acctExport, cashoutlook: cashOutlook, fxlog: fxLog, laundry, ...R2.RUN };
+  nightaudit: nightAudit, closeoutdoc: closeoutDoc, paymentsdoc: paymentsDoc, auditlist: auditList, auditpack: auditPack, bookscheck: booksCheck, depledger: depLedger, voids, paytype: payType, journalcode: journalCode, folios: folioHistory, overdue, compstmt: companyStmt, reminders, acctexport: acctExport, cashoutlook: cashOutlook, fxlog: fxLog, laundry, ...R2.RUN };
 export const CATALOG = [
   { id: 'flash', lastDay: 1, cat: 'Front Desk Reports', name: 'Manager Flash', desc: 'The one-page morning report: yesterday and the month so far, the last 14 days, the front desk now, what was collected, money owed and the next 7 days.', who: 'desk', opts: DAY('Day:'), top: 1 },
   { id: 'ownerview', cat: 'Front Desk Reports', name: 'Owner View (phone page)', desc: 'The main figures in one column that reads well on a phone: revenue, occupancy, who owes money, the next 7 days and the last five audits.', who: 'boss', opts: [{ k: 'mode', t: 'select', l: 'Show:', o: [['yesterday', 'Last audited day'], ['today', 'Today so far'], ['mtd', 'Month to date']], d: 'yesterday' }], top: 1 },
@@ -405,6 +426,7 @@ export const CATALOG = [
   { id: 'bookscheck', cat: 'Accounting Reports', name: 'Books Check', desc: 'Proves the folios and the ledgers agree, and lists every folio or night that does not.', who: 'audit', opts: DATES, back: 7, top: 1 },
   { id: 'depledger', cat: 'Accounting Reports', name: 'Guest Ledger and Deposit Ledger', desc: 'Who owes what in house, biggest first, and the advance deposits held for guests still to arrive.', who: 'desk', opts: [] },
   { id: 'voids', cat: 'Accounting Reports', name: 'Voids, Allowances and Adjustments', desc: 'Every void, allowance, adjustment, refund and paid-out with who did it, who approved it and why.', who: 'boss', opts: DATES.concat([{ k: 'kind', t: 'select', l: 'Show:', o: [['all', 'Everything'], ['void', 'Voids and reversals'], ['adjust', 'Adjustments and allowances'], ['refund', 'Refunds and paid-outs']], d: 'all' }]), back: 7, top: 1 },
+  { id: 'paytype', cat: 'Accounting Reports', name: 'Payments by Type (Cash, Visa, MC, Amex…)', desc: 'Every payment guests made in the dates chosen, for one payment type, all credit cards or everything. Click a guest to open the folio.', who: 'desk', opts: DATES.concat([{ k: 'pay', t: 'select', l: 'Payment type:', o: 'paytypes', d: '' }]), back: 6, top: 1 },
   { id: 'journalcode', cat: 'Accounting Reports', name: 'Journal by Cashier and Code', desc: 'The money by person and posting code: how many lines and the total.', who: 'boss', opts: DATES, back: 1 },
   { id: 'folios', cat: 'Accounting Reports', name: 'Folio History', desc: 'Closed folios in the dates chosen, with charges, payments and who checked the guest out. Search by name, room, conf. # or company.', who: 'desk', opts: DATES.concat([{ k: 'q', t: 'text', l: 'Search:' }]), back: 30 },
   { id: 'acctexport', cat: 'Accounting Reports', name: 'Accounting Export', desc: 'A daily journal (sales, tax and payments as debits and credits) for bookkeeping software. Choose CSV to save it.', who: 'boss', opts: DATES, monthStart: 1 },

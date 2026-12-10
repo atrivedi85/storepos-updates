@@ -180,6 +180,19 @@ await t('Journal by Cashier and Code, Folio History, Guest Ledger', async () => 
 
 /* ================= seed: money owed by companies, shifts, housekeeping, tickets, lost and found ================= */
 const DAY = 864e5, atOf = (d, h = 12) => Date.parse(d + 'T00:00:00Z') + h * 36e5;
+await t('Payments by Type: every guest payment in the dates, by one type, all cards or everything; the guest opens the folio; refunds and reversals net out', async () => {
+  const k = core(), PAY = "code IN ('CA','CK','VI','MC','AX','DS','DB','GC','GR','PO')", q = 'from=' + D + '&to=' + D3();
+  await okOp('post', { res: ids.A, code: 'VI', amount: 4000, kind: 'payment', last4: '4242' }); await okOp('post', { res: ids.A, code: 'AX', amount: 1500, kind: 'payment' }); await okOp('post', { res: ids.A, code: 'VI', amount: 1000, kind: 'payment', refund: true });
+  const all = await rep('paytype', q), T = tbl(all, 'Every payment (click a guest to open the folio)'), n = k.one('SELECT COUNT(*) n FROM lines WHERE ' + PAY + " AND par=''").n, tot = -sumLines('SELECT SUM(amount) n FROM lines WHERE ' + PAY + " AND par=''");
+  assert.equal(T.rows.length, n); assert.equal(T.foot[8], tot); assert.equal(cardOf(all, 'Total collected'), tot); assert.equal(tbl(all, 'Totals by payment type').foot[4], tot);
+  const cash = T.rows.find(r => r[5] === 'Cash' && r[8] === 8500); assert.deepEqual(cash[2], { k: 'res', v: 'Bravo, Bo', id: ids.B }, 'the guest cell carries the stay so the screen can open the folio'); assert.equal(cash[7], 'Payment');
+  const vi = await rep('paytype', q + '&pay=VI'), V = tbl(vi, 'Every payment (click a guest to open the folio)'); assert.match(vi.sub, /^Visa · /);
+  assert.deepEqual(V.rows.map(r => [r[5], r[6], r[7], r[8]]), [['Visa', '4242', 'Payment', 4000], ['Visa', '', 'Refund', -1000]]); assert.equal(V.foot[8], 3000); assert.ok(!vi.blocks.some(b => b.heading === 'Totals by payment type'), 'one type: no totals table');
+  const cards = await rep('paytype', q + '&pay=type:CRED'); assert.equal(tbl(cards, 'Every payment (click a guest to open the folio)').foot[8], 4500); assert.deepEqual(tbl(cards, 'Totals by payment type').rows.map(r => [r[0], r[4]]), [['Visa', 3000], ['American Express', 1500]]);
+  assert.equal(tbl(await rep('paytype', q + '&pay=DS'), 'Every payment (click a guest to open the folio)').rows.length, 0); assert.equal(tbl(await rep('paytype', 'from=' + addDays(D, -30) + '&to=' + addDays(D, -20)), 'Every payment (click a guest to open the folio)').rows.length, 0);
+  assert.equal((await rep('paytype', q, { cookie: desk })).title, 'Payments by Type', 'the front desk can open it');
+  for (const c of ['VI', 'AX']) k.sql.exec("DELETE FROM lines WHERE res=? AND code=? AND bdate=?", ids.A, c, (await cfg()).bdate);   // leave the hotel as the later tests expect
+});
 await t('seed: a company bill, a shift with a handover note, a laundry charge, a foreign-cash payment, room cleaning history, service tickets and lost items', async () => {
   const k = core(); k.sql.exec("INSERT INTO companies(data) VALUES(?)", JSON.stringify({ name: 'Acme Corp', terms: 30, email: 'ap@acme.com' })); const co = k.rows('SELECT id FROM companies')[0].id;
   k.sql.exec("INSERT INTO ar(company,res,bdate,at,kind,descr,amount,user) VALUES(?,?,?,?,?,?,?,?)", co, null, addDays(D, -70), atOf(addDays(D, -70)), 'invoice', 'Stays', 30000, 'Olive Owner');

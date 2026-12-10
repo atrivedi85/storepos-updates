@@ -520,6 +520,8 @@ rows, columns, menu items or reports show, and the server refuses enrolling, lin
 
 ## More reports (added Nov 2026): 45 reports built on the server
 
+**Payments by Type** (`paytype`, Dec 10, 2026; Accounting Reports, any desk login): dates + payment type (all, all credit cards, or one code); lists every payment line on guest folios with refunds and reversals netted. The guest cell is `{ k: 'res', v: name, id }`; `dcell` draws it as a link (`data-act="repFolio"`) that opens the folio, and the folio's Back then shows the report again (`view.repFolio`). Any report can use that cell kind. Company (direct-bill account) payments are counted in a note, not listed.
+
 Code: `cloud/src/hotel-reports.js` (front desk, revenue, accounting, receivables), `hotel-reports2.js` (housekeeping, guests, controls, tax), `hotel-repkit.js` (shared helpers). Written fresh for Hotel Desk.
 
 - **How they work**: `GET /report?name=<id>&from&to&...` first asks `RP.run()`; it answers with a generic document `{title, sub, blocks[]}` (blocks: table, kv, cards, note). The old `report()` still answers the older reports. The catalogue (id, category, name, who may open it, the options page) is sent in `/state` as `reportCat`; `app.js` merges it into the report list, draws every document the same way, and builds the CSV from the tables. Housekeeping roles get no reports.
