@@ -1,4 +1,4 @@
-// PdfStudio 1.3.2 (Dec 9, owner): (1) the toolbar stays one row on a PC, extra buttons go to "More";
+// PdfStudio 1.3.2 (Dec 9, owner): (1) every tool stays on the toolbar with its name and wraps onto a second row when narrow (no "More");
 // (2) Edit text on "12/09/2026      1434" written as ONE piece edits only 1434 and the cover doesn't hide the table line.
 // Run after `node build.mjs`:  NODE_PATH=$(npm root -g) node scripts/t-toolbar-edittext.js
 const assert = require('node:assert/strict');
@@ -43,23 +43,19 @@ const server = http.createServer(async (req, res) => {
       await page.evaluate(([b]) => window.app.openBytes(Uint8Array.from(b), 'Proposal.pdf'), [[...bytes]]);
       await page.waitForFunction(() => window.app.active?.pages.length > 0);
       await page.waitForTimeout(400);
-      const tb = await page.locator('#topbar').boundingBox();
-      ok(tb.height < 80, `${w}px wide: the top bar is one row (${Math.round(tb.height)}px tall)`);
       const st = await page.locator('#stage').boundingBox();
-      ok(st.height > h * 0.7, `${w}px wide: the page area has ${Math.round(st.height / h * 100)}% of the window height`);
-      const moreShown = await page.isVisible('#tbMore');
-      if (w < 1900) {
-        ok(moreShown, `${w}px wide: "More" is shown`);
-        await page.click('#tbMore'); await page.waitForSelector('.menu button');
-        const labels = await page.$$eval('.menu button', (bs) => bs.map((b) => b.textContent.trim()));
-        ok(labels.length > 0, 'More lists the hidden buttons: ' + labels.join(', '));
-        if (labels.some((l) => l.startsWith('Strike'))) {
-          await page.click('.menu button:has-text("Strike")');
-          ok(await page.evaluate(() => window.app.editor.tool === 'strike'), 'a tool picked from More turns on');
-          ok(await page.evaluate(() => document.querySelector('#tbMore').classList.contains('has-active')), 'More shows that a tool inside it is on');
-        } else await page.keyboard.press('Escape');
-        if (w === 1536) await page.screenshot({ path: path.join(os.tmpdir(), 'pdf-toolbar-1536.png') });
-      }
+      ok(st.height > h * 0.5, `${w}px wide: the page area has ${Math.round(st.height / h * 100)}% of the window height`);
+      // Milan (Dec 10): every tool stays on the toolbar with its name; nothing is hidden under "More".
+      ok(!(await page.isVisible('#tbMore')), `${w}px wide: no "More" button on a PC`);
+      const folded = await page.evaluate(() => [...document.querySelectorAll('#toolbar .tb.ovf')]
+        .map((b) => (b.querySelector('span')?.textContent || b.title || '').trim()));
+      ok(folded.length === 0, `${w}px wide: no tool is folded away (folded: ${folded.join(', ') || 'none'})`);
+      for (const act of ['embeddedImage', 'scanAi', 'comments', 'ocr', 'shrink'])
+        ok(await page.isVisible(`[data-action="${act}"]`), `${w}px wide: "${act}" is on the toolbar, not under More`);
+      // the toolbar wraps onto a second row when the window is narrow (instead of folding tools away)
+      const rows = await page.evaluate(() => { const t = new Set([...document.querySelectorAll('#toolbar .tb')].filter((b) => b.offsetParent).map((b) => Math.round(b.getBoundingClientRect().top))); return t.size; });
+      if (w === 1280) ok(rows >= 2, `${w}px wide: the toolbar wrapped onto ${rows} rows rather than hiding tools`);
+      if (w === 1536) await page.screenshot({ path: path.join(os.tmpdir(), 'pdf-toolbar-1536.png') });
       if (w === 1280) {
         // Edit text: click on 1434
         await page.evaluate(() => { window.app.editor.setTool('edittext'); window.app.setZoomMode('1'); });

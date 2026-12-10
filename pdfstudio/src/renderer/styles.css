@@ -764,10 +764,12 @@ html.mob .tb.invite span { display: none; }
 .friend-form .sent { margin-top: 12px; font-size: 13px; color: var(--muted); max-height: 140px; overflow: auto; }
 .friend-form .sent div { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; border-top: 1px solid var(--line); }
 
-/* ---- 1.3.2: one-row toolbar on a PC (Dec 9: the toolbar had grown to 3 rows and took ~30% of the screen) ---- */
+/* ---- Toolbar on a PC: every tool stays visible with its name, wrapping onto a second row when the window is
+   too narrow for one (Dec 10, Milan: show all the tools, not hidden under "More"; replaces the Dec 9 one-row). ---- */
 @media (min-width: 821px) {
-  html:not(.mob) #toolbar { flex-wrap: nowrap; overflow: hidden; align-items: center; }
+  html:not(.mob) #toolbar { flex-wrap: wrap; align-items: center; row-gap: 2px; }
   html:not(.mob) #toolbar .group { flex: none; }
+  html:not(.mob) #tbMore { display: none; }   /* nothing is folded away on a PC, so "More" is not needed */
 }
 #toolbar .ovf { position: fixed !important; left: 0; top: 0; visibility: hidden; pointer-events: none; }
 #toolbar .group.ovfg { padding: 0 !important; border: 0 !important; gap: 0; }

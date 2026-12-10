@@ -90,4 +90,6 @@ Note: in Claude Code the env var ELECTRON_RUN_AS_NODE may be set and must be rem
 
 ## Log
 
+- **2026-12-10 (1.3.4)**: PC toolbar shows every tool with its name again, wrapping onto a second row when the window is narrow, instead of hiding the least-used ones under "More" (Milan). styles.css: the 1.3.2 `flex-wrap:nowrap` one-row block became `flex-wrap:wrap` + `#tbMore` hidden on PC (≥821px); mobile still scrolls. setupToolbarFit no longer folds on a PC (CSS wrap makes fits() true). Test: scripts/t-toolbar-edittext.js updated (no More, no folded tools, key tools visible, wraps when narrow).
+
 - **2026-12-10 (1.3.3)**: Right-click on selected text now shows four quick actions — Copy text, Highlight, Comment, Paste image — plus two the user can set (Customize right-click…, default Underline & Strikeout; stored in localStorage pdfstudio.quick1/2). Highlight = Ctrl+Shift+H, Comment = Ctrl+Shift+M (highlights + pins a sticky note with the typed comment). editor.ts: selectionRects()/applyMarkup() refactored out of onMouseUp; commentSelection(), stickyAtSelection(), quickMenu(), editQuickActions(). Test: scripts/t-pdf-editing.js rightClick branch.

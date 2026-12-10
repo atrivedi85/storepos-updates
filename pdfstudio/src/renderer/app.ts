@@ -1016,8 +1016,8 @@ function trialSignIn() {
   }
 }
 
-// 1.3.2: on a PC the toolbar stays ONE row. When the window is too narrow for every button, the least-used ones move
-// into the "More" menu (in this order) instead of the toolbar wrapping onto a second and third row.
+// The toolbar now wraps onto a second row on a PC (styles.css), so every tool stays visible with its name and nothing is
+// folded into "More" (Dec 10, Milan). FOLD_ORDER / the "More" button below are kept only for phones, where the row scrolls.
 const FOLD_ORDER = [
   '#tbUpdate', '[data-action="findTool"]', '[data-action="pasteImage"]', '[data-action="ocr"]', '[data-action="scanAi"]',
   '[data-action="embeddedImage"]', '[data-action="shrink"]', '[data-action="comments"]', '[data-action="password"]',
