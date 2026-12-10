@@ -1141,3 +1141,25 @@ table.pl tr.pl-ref td{color:#b3261e}.pl-act{background:#fff;border:1px dashed #9
 table.pl .pl-c input[type=checkbox]{-webkit-appearance:checkbox!important;appearance:auto!important;width:22px!important;height:22px!important;border-radius:3px!important;background:none!important;accent-color:#1a6fd1}table.pl .pl-c input[type=checkbox]::after{content:none!important}
 .pl-in{color:#18794e}
 .pl-user{font-size:14px;display:flex;align-items:center;gap:6px}.pl-user select{width:auto;min-height:34px}
+
+/* Master account hotel list on phones and tablets (Dec 10 2026): one card per hotel, only scroll up and down. The table stays on wide screens. */
+.mcards{display:none}
+@media (max-width:900px){
+  .mtab{display:none}
+  .mcards{display:grid;gap:12px}
+  .mcard{background:#fff;border:1px solid var(--line);border-radius:16px;padding:14px 16px;box-shadow:0 1px 3px rgba(15,27,45,.06)}
+  .mcard.off{background:#fbfcfe;border-style:dashed}
+  .mcard .mtop{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+  .mcard .mname{font-size:19px;font-weight:800;line-height:1.2}
+  .mcard .mbadges{display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex:none}
+  .mcard .mown{margin-top:8px;padding-top:8px;border-top:1px solid #e6ebf3;font-size:15px}
+  .mcard .mown>span:not(.badge){display:block;color:var(--mut);font-size:14px;margin-top:2px;overflow-wrap:anywhere}
+  .mcard .mfacts{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+  .mcard .mfacts>span{background:var(--panel);border-radius:20px;padding:3px 10px;font-size:13px;color:#44536d}
+  .mcard .mfacts>span.mnote{border-radius:10px;flex-basis:100%;background:#fff8e6;color:#6b4a00}
+  .mcard .mbtns{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px}
+  .mcard .mbtns .btn{min-height:44px;font-size:14.5px;font-weight:700;border-radius:12px;width:100%;justify-content:center;padding:8px 6px}
+  .mcard .mbtns .btn.blue{grid-column:1/-1;min-height:48px;font-size:16px}
+  .mcard .mbtns .btn.moff{background:#fff;color:var(--red);border:1.5px solid #f2b9b9}
+  main>.bar{flex-wrap:wrap}
+}
