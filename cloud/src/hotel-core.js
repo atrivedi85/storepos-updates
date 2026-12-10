@@ -479,6 +479,19 @@ export class HotelCore {
   }
 
   /* ---------- cashier shifts ---------- */
+  // Once, owner's OK (Dec 10 2026): One life, room 220, account 10019. Erin's correction of Shay's Dec 3 payment (Cash -> Visa) was booked on
+  // Dec 10 under Shay before the fix that books corrections on the payment's own day. Moves exactly these two lines (1196, 1197) to 2026-12-03.
+  // Every detail must match, so no other line and no other hotel is touched.
+  fixRoom220() {
+    if (this.kv('fixRoom220', null)) return;
+    const o = this.one("SELECT res FROM lines WHERE id=38 AND bdate='2026-12-03' AND code='CA' AND amount=-33201 AND user='Cheyenne Elmore-Sitz'");
+    const a = o && this.one("SELECT id FROM lines WHERE id=1196 AND res=? AND bdate='2026-12-10' AND code='CA' AND amount=33201 AND user='Cheyenne Elmore-Sitz' AND appr='Erin Walker' AND comment='EDIT #38: put in wrong by mistake'", o.res);
+    const b = o && this.one("SELECT id FROM lines WHERE id=1197 AND res=? AND bdate='2026-12-10' AND code='VI' AND amount=-33201 AND user='Cheyenne Elmore-Sitz' AND repl=38", o.res);
+    if (!a || !b) { this.setKv('fixRoom220', { at: now(), moved: 0 }); return; }   // not this hotel, or already different: do nothing
+    let conf = ''; try { const r = this.getRes(o.res); conf = String(r.conf); if (conf !== '10019' || r.room !== '220') { this.setKv('fixRoom220', { at: now(), moved: 0 }); return; } r.history = r.history || []; r.history.push({ at: now(), by: 'system', what: 'Lines 1196 and 1197 (Erin\'s Dec 10 correction of payment line 38, Cash to Visa $332.01) moved to 2026-12-03, the day the payment was posted (owner\'s OK)' }); this.putRes(r); } catch (e) { return; }
+    this.sql.exec("UPDATE lines SET bdate='2026-12-03' WHERE id IN (1196, 1197)");
+    this.setKv('fixRoom220', { at: now(), moved: 2 });
+  }
   openShift(me) { const r = this.one('SELECT * FROM shifts WHERE user=? AND close_at IS NULL ORDER BY id DESC LIMIT 1', me.username); return r ? { id: r.id, user: r.user, openAt: r.open_at, ...JSON.parse(r.data) } : null; }
   shiftTotals(c, sh, until) {   // what this person took in since the shift opened, by payment type
     const pay = c.codes.filter(k => PAY_TYPES.includes(k.type)), rows = this.rows('SELECT code, COUNT(*) cnt, SUM(amount) total FROM lines WHERE user=? AND at>=? AND at<=? AND bdate>=? GROUP BY code', sh.user, sh.openAt, until || now(), sh.bdate || '0000')   // bdate>=: a correction booked on an earlier day is not in this drawer
@@ -946,6 +959,7 @@ export class HotelCore {
     if (req.hotel && req.hotel.id) { this.hotelId = req.hotel.id; this.hotelName = clip(req.hotel.name, 80) || this.hotelName || ''; }
     this.hotelTz = (req.hotel && req.hotel.tz) || this.hotelTz || 'America/New_York'; this.hotelSlug = (req.hotel && req.hotel.slug) || this.hotelSlug || ''; if (req.origin) this.origin = req.origin;
     try { this.addDepositCode(); } catch (e) { /* next time */ } try { this.petRoomTax(); } catch (e) { /* next time */ }
+    try { this.fixRoom220(); } catch (e) { /* tries again next time */ }
     try { RW.migrateAutoAudit(this); } catch (e) { /* the timer tries again */ } try { RW.migrateAuditTime6(this); } catch (e) { /* the timer tries again */ }   // once: the automatic night audit is ON for hotels that never chose
     const c = this.cfg(), boss = ['owner', 'manager'].includes(me.role), mgr = () => { if (!boss) throw err(403, 'Only the owner or a manager can do that.'); };
     const isHk = HK_ROLES.includes(me.role), desk = () => { if (isHk) throw err(403, 'Housekeeping logins can only use the housekeeping screen.'); };
