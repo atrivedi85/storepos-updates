@@ -68,9 +68,8 @@ function plDialog(kind) {
   const cards = rows.filter(r => r.type === 'CRED').length, skip = rows.filter(r => r.type === 'AREC').length; const folios = new Set(rows.map(r => r.res)).size;
   $('#modal').innerHTML = `<div class="mback"><div class="mbox sm" id="plDlg" data-kind="${kind}"><div class="mtitle">${kind === 'void' ? 'Void' : 'Change payment type'}: ${rows.length} payment${rows.length === 1 ? '' : 's'}</div>
     <p><b>${rows.length}</b> ticked payment${rows.length === 1 ? '' : 's'}, <b>${mm(tot)}</b> in all.</p>
-    ${kind === 'void' && boss() ? `<div class="pl-how"><label><input type="radio" name="pl_how" value="folio" checked> <b>Void the whole folio</b> of ${folios === 1 ? 'this guest' : 'these ' + folios + ' guests'}: room charges, taxes and every payment (cash and card). The balance becomes 0.00 and room revenue, tax and payments all go down.</label>
-      <label><input type="radio" name="pl_how" value="pay"> Void only the ticked payment${rows.length === 1 ? '' : 's'} (the room charges stay and the guest owes the money again)</label></div>` : ''}
-    ${kind === 'void' ? `<p class="hint">Each one is voided: the payment stays on the folio with a line that takes it off, and the guest's balance goes back up by that amount. ${cards ? '<b>Hotel Desk only records the void: if a card was really charged, void or refund it on your card terminal too.</b>' : ''}</p>
+    ${kind === 'void' && boss() ? `<p><b>VOID takes off the whole folio</b> of ${folios === 1 ? 'this guest' : 'these ' + folios + ' guests'}: room charges, taxes and every payment (cash and card). The balance becomes 0.00, and room revenue, tax and payments all go down.</p>` : ''}
+    ${kind === 'void' ? `<p class="hint">${boss() ? 'Every line stays on the folio, crossed out, with a line that takes it off. ' : "Each one is voided: the payment stays on the folio with a line that takes it off, and the guest's balance goes back up by that amount. "}${cards ? '<b>Hotel Desk only records the void: if a card was really charged, void or refund it on your card terminal too.</b>' : ''}</p>
       <div class="grid"><label class="c12">Why${boss() ? ' *' : ''} (shows on each folio)<input id="pl_note" maxlength="100"></label></div>`
     : `<p class="hint">Use this when payments were entered as the wrong type (Cash instead of Visa). The amounts stay the same; each folio keeps the old line and shows the change.</p>
       <div class="grid"><label class="c12">New payment type<select id="pl_code">${codes.map(k => `<option value="${esc(k.code)}">${esc(k.name)}</option>`).join('')}</select></label><label class="c12">Why *<input id="pl_why" maxlength="100"></label></div>`}
@@ -83,7 +82,7 @@ async function plGo() {
   let code = '', why = '', note = '';
   if (kind === 'change') { code = $('#pl_code').value; why = $('#pl_why').value.trim(); if (!why) { $('#pl_err').textContent = 'Type why the payment type is changed.'; return $('#pl_why').focus(); } }
   else note = $('#pl_note').value.trim();
-  const whole = kind === 'void' && !!(dlg.querySelector('input[name=pl_how][value=folio]') || {}).checked;
+  const whole = kind === 'void' && boss();   // owner, Dec 11: VOID always means the whole folio (owner / manager); desk staff can only void a payment
   if (whole && !note) { $('#pl_err').textContent = 'Type why the folio is voided.'; return $('#pl_note').focus(); }
   const seen = new Set(), bad = new Map();
   PL.busy = true; const btn = dlg.querySelector('[data-act=plGo]'); btn.disabled = true;
