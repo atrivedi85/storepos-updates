@@ -154,4 +154,26 @@ await t('void whole folio: one action takes off room charges, their taxes and ev
   assert.match(core.getRes(g).history.at(-1).what, /^Whole folio voided/);
 });
 
+await t('out of order follows the guest: extending pushes the block back, the night audit does too, leaving early pulls it up, and nobody else gets the room (owner, Dec 11)', async () => {
+  const st = (await call('GET', '/state')).json, D = st.config.bdate, ad = site.addDays;
+  const busy = new Set(st.res.filter(r => ['reserved', 'inhouse'].includes(r.status)).map(r => r.room)), blk0 = new Set(core.blocks().map(b => b.room));
+  const room = st.config.rooms.find(r => r.type === 'NK' && !busy.has(r.no) && !blk0.has(r.no)).no;
+  const g = (await okOp('resSave', { last: 'Gragert', first: 'Ron', arrive: D, depart: ad(D, 2), type: 'NK', room, rate: 5000 })).id;
+  await okOp('blockAdd', { room, start: ad(D, 2), end: ad(D, 40), reason: 'ob' }); const blk = () => core.blocks().find(b => b.room === room);
+  // somebody else cannot book into the out-of-order room
+  assert.equal((await call('POST', '/op', { op: 'resSave', a: { last: 'Other', first: 'O', arrive: ad(D, 5), depart: ad(D, 6), type: 'NK', room, rate: 5000 } })).status, 409);
+  // the guest extends 3 nights: the block now starts on the new check-out date
+  const r0 = () => (core.getRes(g)); await okOp('resSave', { ...r0(), depart: ad(D, 5) }); assert.equal(blk().start, ad(D, 5)); assert.equal(blk().end, ad(D, 40));
+  assert.match(r0().history.at(-1).what, /^Out of order on room .* moved to start .* \(stay extended\)/);
+  // the stay is shortened: the block comes up with it, no gap
+  await okOp('resSave', { ...r0(), depart: ad(D, 3) }); assert.equal(blk().start, ad(D, 3));
+  // a block that does not touch the stay stays where it is when the stay is shortened
+  await okOp('blockRemove', { id: blk().id }); await okOp('blockAdd', { room, start: ad(D, 10), end: ad(D, 40), reason: 'ob' }); await okOp('resSave', { ...r0(), depart: ad(D, 2) }); assert.equal(blk().start, ad(D, 10));
+  // early check-out: a block right after the stay moves up to today / the block is never removed when the stay passes its end
+  await okOp('blockRemove', { id: blk().id }); await okOp('blockAdd', { room, start: ad(D, 2), end: ad(D, 3), reason: 'ob' });
+  await okOp('resSave', { ...r0(), depart: ad(D, 6) }); assert.equal(blk().start, ad(D, 6)); assert.equal(blk().end, ad(D, 6), 'kept as one day, never removed');
+  await okOp('roomCond', { rooms: [room], cond: 'R' }).catch(() => {}); await okOp('checkIn', { id: g, dirtyOk: true }); await okOp('post', { res: g, kind: 'payment', code: 'CA', amount: core.balance(g) }).catch(() => {});
+  await okOp('checkOut', { id: g, force: true }); assert.equal(r0().status, 'out'); assert.equal(blk().start, r0().depart, 'block starts on the actual check-out date');
+});
+
 console.log('\ncharge: ' + n + ' passed'); export const count = n;

@@ -327,10 +327,32 @@ export class HotelCore {
   putRes(r) {
     const old = this.one('SELECT status, arrive, depart, data FROM res WHERE id=?', r.id);
     this.sql.exec('INSERT OR REPLACE INTO res(id,status,arrive,depart,room,name,data) VALUES(?,?,?,?,?,?,?)', r.id, r.status, r.arrive, r.depart, r.room || '', (r.last + ', ' + r.first).toUpperCase(), JSON.stringify(r));
+    const was = old ? JSON.parse(old.data) : null; if (was) this.slideBlocks(was, r);
     const c = this.kv('config', null); if (!c || !queueWanted(this, c)) return;   // channels that are on get the changed nights queued
-    const was = old ? JSON.parse(old.data) : null, act = x => x && ['reserved', 'inhouse'].includes(x.status) && !x.dayUse;
+    const act = x => x && ['reserved', 'inhouse'].includes(x.status) && !x.dayUse;
     if (was && act(was) && (was.status !== r.status || was.arrive !== r.arrive || was.depart !== r.depart || was.type !== r.type)) touchAri(this, c, was.type, was.arrive, was.depart);
     if (act(r) && (!was || !act(was) || was.arrive !== r.arrive || was.depart !== r.depart || was.type !== r.type)) touchAri(this, c, r.type, r.arrive, r.depart);
+  }
+  // Out-of-order blocks follow the guest (owner, Dec 11 2026). When a guest's stay in the SAME room gets longer, an out-of-order block after
+  // the stay moves back to start on the new check-out date (it is never removed: if the stay passes the block's end, the block becomes that one
+  // day). When the stay gets shorter (changed, or an early check-out), a block that started right at the old check-out date moves up to the new
+  // one, so the room is never open for sale in between. Only this guest's own change moves a block; removing a block is always done by hand.
+  slideBlocks(was, r) {
+    if (!was.room || was.room !== r.room || was.depart === r.depart || was.dayUse || r.dayUse || r.arrive > was.depart) return;
+    if (!['reserved', 'inhouse', 'out'].includes(was.status) || !['reserved', 'inhouse', 'out'].includes(r.status) || (was.status === 'out' && r.status === 'out')) return;
+    const c = this.kv('config', null), moved = [];
+    for (const b of this.blocks().filter(b => b.room === r.room)) {
+      let st = b.start, en = b.end;
+      if (r.depart > was.depart && r.status !== 'out') { if (b.start >= was.depart && b.start < r.depart) { st = r.depart; if (en < st) en = st; } }
+      else if (r.depart < was.depart && b.start === was.depart) st = r.depart;
+      if (st === b.start && en === b.end) continue;
+      this.sql.exec('UPDATE blocks SET start=?, end=? WHERE id=?', st, en, b.id); moved.push(st);
+      if (c) this.touchRoom(c, b.room, st < b.start ? st : b.start, en > b.end ? en : b.end);
+    }
+    if (!moved.length) return;
+    const what = 'Out of order on room ' + r.room + ' moved to start ' + moved[0] + ' (' + (r.depart > was.depart ? 'stay extended' : r.status === 'out' ? 'checked out early' : 'stay shortened') + ')';
+    r.history = r.history || []; r.history.push({ at: now(), by: 'system', what }); this.sql.exec('UPDATE res SET data=? WHERE id=?', JSON.stringify(r), r.id);
+    this.log('system', what + ', ' + r.last); this.note('changes', 'Room ' + r.room, 'res:' + r.id, what);
   }
   // Removes a reservation completely (used by Undo import only). Channels that are on get the nights queued again.
   dropRes(r) { this.sql.exec('DELETE FROM res WHERE id=?', r.id); this.sql.exec('DELETE FROM pcfiles WHERE res=?', r.id); GP.erase(this, r.id); const c = this.kv('config', null); if (c && queueWanted(this, c) && ['reserved', 'inhouse'].includes(r.status) && !r.dayUse) touchAri(this, c, r.type, r.arrive, r.depart); }
@@ -344,7 +366,8 @@ export class HotelCore {
   nightAvail(c, type, d, act, blks, grps, holds, exceptId, forGroup) {
     const rooms = c.rooms.filter(r => r.type === type).map(r => r.no), allow = RW.overAllow(c, type, rooms.length);
     const sold = act.filter(r => r.id !== exceptId && r.type === type && !r.dayUse && r.arrive <= d && d < r.depart).length;
-    const ooo = rooms.filter(no => blks.some(b => b.room === no && b.start <= d && d <= b.end) || (holds.some(h => h.room === no && h.start <= d && d < h.end) && !act.some(r => r.id !== exceptId && r.room === no && !r.dayUse && r.arrive <= d && d < r.depart))).length;
+    const own = exceptId ? act.find(r => r.id === exceptId && r.room && !r.dayUse) : null;   // the guest's own room: a block after their stay moves when they extend, so it does not use up a room
+    const ooo = rooms.filter(no => blks.some(b => b.room === no && b.start <= d && d <= b.end && !(own && own.room === no && b.start >= own.depart)) || (holds.some(h => h.room === no && h.start <= d && d < h.end) && !act.some(r => r.id !== exceptId && r.room === no && !r.dayUse && r.arrive <= d && d < r.depart))).length;
     const held = holds.filter(h => !h.room && h.type === type && h.start <= d && d < h.end).length;
     return rooms.length + allow - sold - ooo - held - this.groupHold(c, type, d, forGroup || 0, act, grps);
   }
@@ -359,7 +382,10 @@ export class HotelCore {
     if (!c.rooms.some(r => r.no === room)) return 'Room ' + room + ' does not exist.';
     const clash = this.activeRes().find(r => r.id !== exceptId && r.room === room && r.arrive < to && from < r.depart);
     if (clash) return 'Room ' + room + ' is taken by ' + clash.last + ', ' + clash.first + ' (' + clash.arrive + ' to ' + clash.depart + ').';
-    const b = this.blocks().find(b => b.room === room && b.start < to && from <= b.end);
+    // this guest's own longer stay in the same room pushes the out-of-order block back (slideBlocks), so that block is not a problem
+    const ownRow = exceptId ? this.one('SELECT data FROM res WHERE id=?', exceptId) : null, ownRes = ownRow ? JSON.parse(ownRow.data) : null;
+    const own = ownRes && ownRes.room === room && !ownRes.dayUse && ['reserved', 'inhouse', 'out'].includes(ownRes.status) ? ownRes : null;
+    const b = this.blocks().find(b => b.room === room && b.start < to && from <= b.end && !(own && b.start >= own.depart && from <= own.depart));
     if (b) return 'Room ' + room + ' is out of order ' + b.start + ' to ' + b.end + (b.reason ? ' (' + b.reason + ')' : '') + '.';
     const h = this.holds().find(h => h.room === room && h.start < to && from < h.end);
     if (h) return 'Room ' + room + ' is held by a booking site calendar ' + h.start + ' to ' + h.end + (h.summary ? ' (' + h.summary + ')' : '') + '.';
