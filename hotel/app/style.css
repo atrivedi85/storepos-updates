@@ -1090,6 +1090,9 @@ table.foltab a.ledit{font-size:12px;margin-left:6px}
 /* Reminders on a reservation (Dec 8 2026) */
 .rembar { background: #fff4cc; border: 1px solid #f0c94a; color: #5c4400; border-radius: 8px; padding: 8px 12px; margin: 8px 12px; font-size: 14px; }
 .rembar a { color: #5c4400; text-decoration: underline; }
+.owebar { background: #fde7e7; border: 1px solid #e0a3a3; color: #8a1f1f; border-radius: 8px; padding: 8px 12px; margin: 8px 12px; font-size: 14px; }
+.owebar a { color: #8a1f1f; text-decoration: underline; font-weight: 600; }
+.owebar .owehint { color: #a85a5a; font-weight: 400; }
 .remdue { background: #fff4cc; border: 1px solid #f0c94a; color: #5c4400; border-radius: 8px; padding: 10px 12px; margin: 0 0 10px; font-size: 15px; }
 .remdue .btn { margin-left: 8px; }
 .remlater { background: #f3f5f9; border: 1px solid #dde3ec; color: #333; border-radius: 8px; padding: 6px 12px; margin: 0 0 10px; font-size: 13px; }

@@ -292,7 +292,7 @@ function dirtyJob(core, c, ms) {
   const st = core.roomState(), rooms = (c.rooms || []).map(r => r.no).filter(no => ((st[no] || {}).cond || 'C') === 'D'); core.setKv('nfDirty', c.bdate); if (!rooms.length) return 0;
   core.note('alerts', 'Housekeeping', '', rooms.length + ' room' + (rooms.length > 1 ? 's are' : ' is') + ' still dirty after check-in time: ' + rooms.slice(0, 12).join(', ') + (rooms.length > 12 ? ' and more' : '') + '.'); return 1;
 }
-const JOBS = [['release', releaseJob], ['dirty', dirtyJob], ['audit', auditJob], ['requests', holdJob], ['reminders', remindJob], ['welcome', preJob], ['privacy', retentionJob], ['pictures', cleanPicsJob], ['nightlyCopy', nightlyJob]];
+const JOBS = [['release', releaseJob], ['dirty', dirtyJob], ['audit', auditJob], ['requests', holdJob], ['reminders', remindJob], ['owes', owesJob], ['welcome', preJob], ['privacy', retentionJob], ['pictures', cleanPicsJob], ['nightlyCopy', nightlyJob]];
 // Called by the hotel's 15-minute timer after the calendar links are read. ms = now (tests pass a pretend time). Returns { mails, done }.
 // Hotels that never chose are switched to the new default (automatic audit ON) once. A hotel that saved its own choice (it is in the change history) keeps it.
 export function migrateAutoAudit(core) {
@@ -310,9 +310,19 @@ export function migrateAuditTime6(core) {
   core.setKv('auditTime6', { at: now() });
 }
 export function cronTick(core, hotel, ms) {
-  ms = ms || core.clock(); try { migrateAutoAudit(core); } catch (e) { /* the next run tries again */ } try { migrateAuditTime6(core); } catch (e) { /* the next run tries again */ } core.hotelTz = (hotel && hotel.tz) || core.hotelTz || 'America/New_York'; const mails = [], done = []; if (!core.kv('config', null)) return { mails, done };
-  for (const [name, fn] of JOBS) { try { const n = fn(core, core.cfg(), ms, mails); if (n) done.push(name + ':' + n); } catch (e) { core.log('timer', name + ' failed: ' + String(e && e.message || e).slice(0, 150)); } }
-  return { mails, done };
+  ms = ms || core.clock(); try { migrateAutoAudit(core); } catch (e) { /* the next run tries again */ } try { migrateAuditTime6(core); } catch (e) { /* the next run tries again */ } core.hotelTz = (hotel && hotel.tz) || core.hotelTz || 'America/New_York'; const mails = [], done = [], pushes = []; if (!core.kv('config', null)) return { mails, done, pushes };
+  for (const [name, fn] of JOBS) { try { const n = fn(core, core.cfg(), ms, mails, pushes); if (n) done.push(name + ':' + n); } catch (e) { core.log('timer', name + ' failed: ' + String(e && e.message || e).slice(0, 150)); } }
+  return { mails, done, pushes };
+}
+// Owner, Dec 11 2026: every 3 hours, check which checked-in rooms still owe money and ping staff phones, so a missed payment never slips through. The red bar at the top of every screen (oweBar in app.js) already shows it live and clears itself when paid; this is the recurring nudge for people who are not looking at the screen.
+function owesJob(core, c, ms, mails, pushes) {
+  const EVERY = 3 * 3600e3; const last = +core.kv('owesLast', 0) || 0; if (ms - last < EVERY) return 0; core.setKv('owesLast', ms);
+  const owe = core.rows("SELECT data FROM res WHERE status='inhouse'").map(x => JSON.parse(x.data)).map(r => ({ room: r.room, last: r.last, bal: core.balance(r.id) })).filter(r => r.bal > 0).sort((a, b) => b.bal - a.bal);
+  if (!owe.length) return 0;   // the live red bar on screen (oweBar in app.js) is the desktop reminder; this job only pings phones every 3 hours
+  const list = owe.slice(0, 8).map(r => (r.room ? 'Room ' + r.room : (r.last || 'A guest')) + ' (' + usd(r.bal) + ')').join(', ') + (owe.length > 8 ? ', and ' + (owe.length - 8) + ' more' : '');
+  const text = (owe.length === 1 ? '1 room still owes money: ' : owe.length + ' rooms still owe money: ') + list + '. Collect the payment.';
+  if (pushes) pushes.push({ act: 'send', from: 'Payment due', text, todo: true });
+  return owe.length;
 }
 
 /* ---------- e-mails ---------- */

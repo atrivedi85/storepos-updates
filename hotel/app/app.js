@@ -362,7 +362,7 @@ function paint(hk, nav) {
   $('#app').innerHTML = `<header class="${hk ? 'hkbar' : ''}"><div class="brand"><img src="icon.png" alt="">${esc(S.config.name)}</div><nav class="menus">${menus}</nav>
     <div class="hright">${S.me.master ? '<button class="btn sm amber" data-act="mClose">◀ All hotels</button>' : (S.me.hotels || []).length > 1 ? menu('⇄ Switch hotel', S.me.hotels.map(h => h.current ? `<a href="#" class="on" aria-current="true">✓ ${esc(h.name)}</a>` : A('switchHotel', esc(h.name), 'data-h="' + esc(h.id) + '"')), 'hotelsw') : ''}${typeof phBackBtn === 'function' ? phBackBtn() : ''}${typeof nfBell === 'function' ? nfBell() : ''}${hk ? '' : '<span class="rj"><input id="roomJump" placeholder="Room #" autocomplete="off" aria-label="Room number"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg></span><input class="find" id="find" placeholder="Find guest or conf. #">'}
     ${menu(IC_PERSON + ' ' + esc(S.me.name), [A('myPw', 'My password'), ...(typeof phMenuItems === 'function' ? phMenuItems() : []), A('logout', 'Logout')], 'user')}<span class="bdate">${esc(dshort(B()))}</span>${hk ? '<button type="button" class="btn sm hklogout" data-act="logout">Logout</button>' : ''}</div></header>
-    <main class="${view.name === 'home' || !VIEWS()[view.name] ? '' : 'ios'}">${trialBanner()}${rcBanner()}${remBar()}<div class="hline">${IC_BUILD}<span>${esc(S.config.name)}</span></div>${(VIEWS()[view.name] || vHome)()}</main>`;
+    <main class="${view.name === 'home' || !VIEWS()[view.name] ? '' : 'ios'}">${trialBanner()}${rcBanner()}${remBar()}${oweBar()}<div class="hline">${IC_BUILD}<span>${esc(S.config.name)}</span></div>${(VIEWS()[view.name] || vHome)()}</main>`;
 }
 
 /* ---------- Home ---------- */
@@ -710,6 +710,12 @@ const remDue = r => (r.reminders || []).filter(x => !x.done && x.on <= B());
 function remBar() {   // every page: the reminders due today or earlier, until someone marks them done
   if (S.me.role === 'hk') return ''; const due = []; for (const r of S.res) if (['reserved', 'inhouse'].includes(r.status)) for (const x of remDue(r)) due.push([r, x]);
   return due.length ? `<div class="rembar">⏰ <b>${due.length === 1 ? 'Reminder' : due.length + ' reminders'}:</b> ${due.slice(0, 3).map(([r, x]) => `<a href="#" data-act="openRes" data-id="${r.id}">${esc(r.room ? 'Room ' + r.room : r.conf)} · ${esc(r.last)}: ${esc(x.text)}</a>`).join(' · ')}${due.length > 3 ? ' · and ' + (due.length - 3) + ' more' : ''}</div>` : '';
+}
+// Set by the computer, not a person (owner, Dec 11 2026): every checked-in room that owes money right now, in RED so it stands apart from the yellow reminders above. It reads the live balance, so it shows the moment a room owes and clears itself the moment the payment is taken. The every-3-hour phone reminder is the server job 'owes' in hotel-rulesrun.js.
+function oweBar() {
+  if (S.me.role === 'hk') return ''; const owe = S.res.filter(r => r.status === 'inhouse' && (S.bal[r.id] || 0) > 0).sort((a, b) => (S.bal[b.id] || 0) - (S.bal[a.id] || 0));
+  if (!owe.length) return ''; const item = r => `<a href="#" data-act="openFolio" data-id="${r.id}">${esc(r.room ? 'Room ' + r.room : r.conf)} · ${esc(r.last || '')} ($${money(S.bal[r.id] || 0)})</a>`;
+  return `<div class="owebar">💰 <b>${owe.length === 1 ? '1 room owes money' : owe.length + ' rooms owe money'}:</b> ${owe.slice(0, 6).map(item).join(' · ')}${owe.length > 6 ? ' · and ' + (owe.length - 6) + ' more' : ''} <span class="owehint">— collect the payment</span></div>`;
 }
 function remHtml(r) {   // on the reservation and the folio
   const L = (r.reminders || []).filter(x => !x.done).sort((a, b) => a.on < b.on ? -1 : 1); if (!L.length || !r.id) return '';
@@ -2214,6 +2220,7 @@ document.addEventListener('click', async e => {
   if (a === 'newRes') return openNew('new', el.dataset.room, el.dataset.date);
   if (a === 'walkIn') return openNew('walkin');
   if (a === 'openRes') return run(() => openRes(el.dataset.id));
+  if (a === 'openFolio') return run(() => openFolio(el.dataset.id));
   if (a === 'closeModal') { uxWizQuit(); clearTimeout(scanState.t); $('#modal').innerHTML = ''; ED = null; FO = null; CO = null; GR = null; return; }
   if (a === 'closeHist') { $('#hist').remove(); return; }
   if (a === 'saveRes') return saveRes();
