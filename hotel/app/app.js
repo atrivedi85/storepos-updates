@@ -1255,7 +1255,7 @@ const REPORT_INFO = {
   inhouse: 'Every guest checked in right now, with room, dates, rate and balance.', vacant: 'Rooms that are empty tonight, with their housekeeping condition.',
   maintenance: 'Work orders for rooms: what is broken or needs doing, who opened it and when. Open ones only, or everything opened in the dates chosen.',
   hkcheck: 'A room-by-room sheet for housekeepers to check off as each room is done.', ledger: 'Every stay that has a balance owing or a credit, with the total.',
-  future: 'How many rooms of each type are still available over the next 14 days.', stats: 'Rooms, occupancy, revenue, ADR and RevPAR for the day, month to date and year to date, with last year beside them.',
+  future: 'How many rooms of each type are still available over the next 14 days.', stats: 'Rooms, occupancy, revenue, ADR and RevPAR from January 1 to the end date you pick, with month to date, year to date and last year beside them.',
   closeout: 'Every posting code for the day: opening balance, totals, adjustments, month to date and year to date.', shift: 'Payments taken on a day by posting code, with the lines behind each total, to balance the drawer.',
   journal: 'Every line posted to a folio, in order, with who posted it and when.', cancel: 'Reservations that were cancelled and were due to arrive in the dates chosen.', noshow: 'Reservations that were due to arrive in the dates chosen and never came.',
   activity: 'Reservations made (created) in the dates chosen, whatever their status now.',
@@ -1267,7 +1267,8 @@ const OPT_RANGE = () => [{ k: 'from', t: 'date', l: '*Start Date:' }, { k: 'to',
 const REP_OPTS = {
   shift: () => [{ k: 'from', t: 'date', l: 'Date:' }, { k: 'user', t: 'select', l: 'User ID:', o: [['All', 'Select All']], d: 'All' }, { k: 'drawer', t: 'money', l: 'Drawer Total:', d: '' }, { k: 'details', t: 'check', l: 'Transaction Details:', d: true }],
   closeout: () => [{ k: 'from', t: 'date', l: 'Date:' }],
-  stats: OPT_RANGE, journal: OPT_RANGE, cancel: OPT_RANGE, noshow: OPT_RANGE, shifts: OPT_RANGE,
+  stats: () => [{ k: 'to', t: 'date', l: '*End Date:' }],   // owner, Dec 11: no start date; the report always starts on January 1 of the end date's year
+  journal: OPT_RANGE, cancel: OPT_RANGE, noshow: OPT_RANGE, shifts: OPT_RANGE,
   inhouse: () => [{ k: 'sort', t: 'select', l: 'Sort:', o: [['name', 'Guest Name'], ['room', 'Room'], ['account', 'Account']], d: 'name' }, { k: 'type', t: 'select', l: 'Room Type:', o: optTypes(), d: '' }],
   vacant: () => [{ k: 'type', t: 'select', l: 'Room Type:', o: optTypes(), d: '' }, { k: 'cond', t: 'select', l: 'Condition:', o: [['', 'Select All'], ['C', 'Clean'], ['D', 'Dirty']], d: '' },
     { k: 'ooo', t: 'check', l: 'Include Out of Order Rooms:', d: true }, { k: 'arr', t: 'check', l: "Include Today's Arrival:", d: true }, { k: 'names', t: 'check', l: 'Include Guest Names:', d: true }],
@@ -1445,6 +1446,7 @@ async function buildReport() {
     if (!R.codes.length) h += '<div class="empty">No payments were posted on this date.</div>';
   }
   else if (view.rep === 'stats') {
+    view.to = view.to || B(); view.from = view.to.slice(0, 4) + '-01-01'; date = view.to;
     const R = await api(`/report?name=stats2&from=${view.from}&to=${view.to}`), C = R.cols, cs = [C.day, C.ptd, C.lyPtd, C.ytd, C.lyYtd];
     const line = (label, f, o) => { o = o || {}; return `<tr class="${o.b ? 'b' : ''}"><td class="ind">${label}</td>${cs.map(c => `<td class="num">${f(c)}</td>`).join('')}</tr>`; };
     const sec = n => `<tr class="ssec"><td colspan="6">${n}</td></tr>`, int = k => c => c[k], pct = k => c => c[k].toFixed(2) + '%', mon = k => c => mm(c[k]);
@@ -2316,7 +2318,7 @@ document.addEventListener('click', async e => {
   if (a === 'printHk') return printHtml(sheet('Housekeeping Check-off List', hkCheckHtml()));
   if (a === 'rep') { view.rep = el.dataset.rep; view.repLabel = el.dataset.label || ''; view.repStage = 'options'; view.opt = {}; repDefaults(); return render(); }
   if (a === 'repRun') return run(async () => {
-    readOpts(); view.from = view.from || B(); if (!repFields().some(f => f.k === 'to') || !view.to || view.to < view.from) view.to = view.from;
+    readOpts(); if (view.rep === 'stats') { view.to = view.to || B(); view.from = view.to.slice(0, 4) + '-01-01'; } view.from = view.from || B(); if (!repFields().some(f => f.k === 'to') || !view.to || view.to < view.from) view.to = view.from;
     if (view.opt.csv) { const r = await buildReport(), base = r.title.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase(); downloadCsv(`${base}-${r.date}.csv`, r.csv); return toast('Saved ' + base + '.csv'); }
     view.repStage = 'result'; render(); });
   if (a === 'repBack') { if (view.repStage === 'result') view.repStage = 'options'; else { view.repStage = 'list'; view.rep = ''; } return render(); }
