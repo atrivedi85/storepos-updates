@@ -114,7 +114,9 @@ const inRoom = no => S.res.find(r => r.status === 'inhouse' && r.room === no);
 const woOpen = no => (S.workorders || []).some(w => w.status === 'open' && w.room === no);   // does this room have an open work order?
 const wrench = no => woOpen(no) ? ' <span class="wo" title="This room has an open work order">🔧</span>' : '';
 function roomFree(no, from, to, exceptId) {
-  if (S.blocks.some(b => b.room === no && b.start < to && from <= b.end)) return false;
+  // the guest's own longer stay in the same room pushes the out-of-order block back (server: slideBlocks), so that block does not take the room away
+  const own = exceptId ? S.res.find(r => r.id === exceptId && r.room === no && !r.dayUse && ['reserved', 'inhouse', 'out'].includes(r.status)) : null;
+  if (S.blocks.some(b => b.room === no && b.start < to && from <= b.end && !(own && b.start >= own.depart && from <= own.depart))) return false;
   return !active().some(r => r.id !== exceptId && r.room === no && r.arrive < to && from < r.depart);
 }
 const weeklyOn = (type, n) => { const t = S.config.types.find(x => x.code === type); return !!(t && t.weekly > 0 && n >= (S.config.weeklyNights || 7)); };   // the type's weekly price is used when the whole stay is this many nights or more
