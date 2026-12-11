@@ -520,9 +520,11 @@ const vArrivals = () => {
 const vInHouse = () => listScreen({ title: 'In House List', empty: 'Nobody is checked in.', rows: S.res.filter(r => r.status === 'inhouse'), cols: withRw(['room', 'guest', 'city', 'zip', 'type', 'cond', 'rate', 'arrive', 'depart', 'company', 'group', 'pay', 'bal']), sort: { col: 'room', dir: 'asc' } });
 const vDepartures = () => {
   const day = view.listDate || B(), today = day === B();
-  const rows = S.res.filter(r => today ? r.status === 'inhouse' && r.depart <= B() : r.depart === day && ['reserved', 'inhouse', 'out'].includes(r.status));
+  const rows = S.res.filter(r => r.depart === day && ['reserved', 'inhouse', 'out'].includes(r.status));
+  const overdue = today ? S.res.filter(r => r.status === 'inhouse' && r.depart < B()).sort((a, b) => (a.depart + (a.room || '')).localeCompare(b.depart + (b.room || ''), 'en', { numeric: true })) : [];
   return listScreen({ title: 'Departures: ' + esc(dmdy(day)), empty: 'No scheduled departures found.', rows, cols: ['guest', 'city', 'zip', 'room', 'type', 'cond', 'rate', 'company', 'group', 'bal'], sort: { col: 'room', dir: 'asc' }, dateRow: listDateRow('Departure Date:', day),
     btn: r => r.status === 'inhouse' ? `<button class="btn sm blue" data-act="quickOut" data-id="${r.id}">CHECK OUT</button>` : '' }) +
+    (overdue.length ? `<h2>Overdue \u2014 past their departure date, still checked in</h2><div class="wrap"><table><tr><th>Room</th><th>Guest</th><th>Was due</th><th class="num">Balance</th><th></th></tr>${overdue.map(r => `<tr class="click" data-act="openRes" data-id="${r.id}"><td><b>${esc(r.room)}</b></td><td>${otaTag(r)}${esc(gname(r))}</td><td>${dshort(r.depart)}</td><td class="num">${balTxt(S.bal[r.id] || 0)}</td><td><button class="btn sm blue" data-act="quickOut" data-id="${r.id}">CHECK OUT</button></td></tr>`).join('')}</table></div>` : '') +
     (today ? '<h2>Checked out today</h2>' + (() => { const l = S.res.filter(r => r.status === 'out' && r.coAt && new Date(r.coAt).getTime() > Date.now() - 36 * 36e5 && r.depart >= addDays(B(), -1)); return l.length ? `<div class="wrap"><table><tr><th>Room</th><th>Guest</th><th>Checked out</th><th class="num">Balance</th></tr>${l.map(r => `<tr class="click" data-act="openRes" data-id="${r.id}"><td><b>${esc(r.room)}</b></td><td>${otaTag(r)}${esc(gname(r))}</td><td>${stamp(r.coAt)}</td><td class="num">${balTxt(S.bal[r.id] || 0)}</td></tr>`).join('')}</table></div>` : '<div class="hint">Nobody yet.</div>'; })() : '');
 };
 function vFind() {
