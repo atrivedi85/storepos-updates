@@ -137,4 +137,21 @@ await t('card fee on payments: a card payment adds the hotel\'s fee as a "Credit
   assert.equal(core.rows("SELECT id FROM lines WHERE res=? AND code='CCF'", g).length, 1, 'setting off: no fee');
 });
 
+await t('void whole folio: one action takes off room charges, their taxes and every payment; balance 0, revenue, tax and payments all drop (owner, Dec 11)', async () => {
+  const st = (await call('GET', '/state')).json, D = st.config.bdate, card = st.config.codes.find(k => k.type === 'CRED');
+  const g = (await okOp('resSave', { last: 'Void', first: 'Vera', arrive: D, depart: site.addDays(D, 2), type: 'NK', rate: 5700 })).id;
+  await okOp('post', { res: g, kind: 'charge', code: 'RM', amount: 5700 }); await okOp('post', { res: g, kind: 'charge', code: 'RM', amount: 5700 });
+  await okOp('post', { res: g, kind: 'payment', code: 'CA', amount: 6000 }); const pv = await okOp('post', { res: g, kind: 'payment', code: card.code, amount: 2000 });
+  const cash = core.rows("SELECT id FROM lines WHERE res=? AND code='CA'", g)[0].id; await okOp('voidLine', { line: cash, comment: 'first by hand' });
+  const rm1 = core.rows("SELECT id FROM lines WHERE res=? AND code='RM'", g)[0].id; await okOp('voidLine', { line: rm1, comment: 'one night by hand' });   // one payment was already voided by hand
+  const sums = () => { const o = {}; for (const x of core.rows('SELECT code, par, SUM(amount) n FROM lines WHERE res=? GROUP BY code, par', g)) o[x.code + (x.par ? '/' + x.par : '')] = x.n; return o; };
+  assert.ok(sums().RM === 5700 && core.balance(g) !== 0);
+  assert.equal((await call('POST', '/op', { op: 'voidFolio', a: { res: g } })).status, 400, 'a reason is needed');
+  const out = await okOp('voidFolio', { res: g, comment: 'guest refunded' }); assert.equal(out.balance, 0); assert.equal(out.charges, 5700); assert.equal(out.payments, 2000);
+  for (const [k, n] of Object.entries(sums())) assert.equal(n, 0, k + ' nets to zero');
+  assert.equal(core.rows("SELECT id FROM lines WHERE res=? AND comment LIKE 'VOID: Whole folio voided%'", g).length, 2, 'the room charge that still stood and the card payment; taxes carry no comment');
+  assert.equal((await call('POST', '/op', { op: 'voidFolio', a: { res: g, comment: 'again' } })).status, 400, 'nothing left');
+  assert.match(core.getRes(g).history.at(-1).what, /^Whole folio voided/);
+});
+
 console.log('\ncharge: ' + n + ' passed'); export const count = n;

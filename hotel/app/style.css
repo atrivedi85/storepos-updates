@@ -1174,3 +1174,10 @@ i.ota.bk{background:#0b3b8c;color:#fff}i.ota.ex{background:#ffcc00;color:#14213d
 
 /* Room Blocking: the "Put ALL back" sets fold away so the room list is right there (Dec 10 2026) */
 details.bkalls{margin:4px 0 8px}details.bkalls>summary{cursor:pointer;font-weight:700;color:var(--blue);padding:4px 0}
+
+/* void the whole folio (Dec 11 2026) */
+.pl-how { display: grid; gap: 8px; margin: 8px 0 10px; }
+.pl-how label { display: flex; gap: 10px; align-items: flex-start; text-align: left; font-weight: 400; }
+#modal .pl-how input[type=radio] { width: 18px; height: 18px; min-height: 0; flex: none; margin-top: 3px; }
+#modal .mbox.page table.foltab tr.folvoid td{color:#8a94a3 !important;text-decoration:line-through}
+#modal .mbox.page table.foltab tr.folvoid td a{text-decoration:none}

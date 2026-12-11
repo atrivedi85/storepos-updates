@@ -446,6 +446,34 @@ export function voidLine(core, c, me, a) {
 }
 
 
+// Void the whole folio (owner, Dec 11 2026): one action takes off everything that still stands on a guest's folio: room and other charges,
+// their taxes, and every payment (cash, card, deposit refund), so the balance is 0 and revenue, tax and payments all go down by what was on it.
+// Each standing line gets its own "VOID:" line dated today (the old line stays, struck out), like voiding the lines one at a time.
+// Owner / manager only. A direct-bill line or a rewards redemption on the folio stops it (those are undone in their own screens).
+export function voidFolio(core, c, me, a) {
+  if (!isBoss(me)) throw err(403, 'Only the owner or a manager can void a whole folio.');
+  const r = core.getRes(Number(a.res)), why = clip(String(a.comment || '').trim(), 100); if (!why) throw err(400, 'Type why the folio is voided.');
+  RU.needOwnPin(core, c, me, a);
+  const all = core.rows('SELECT * FROM lines WHERE res=? ORDER BY id', r.id), kinds = {}; for (const k of c.codes) kinds[k.code] = k.type;
+  // a void's own lines are not "standing": the "VOID:" line, and the tax lines posted right after it (they carry no comment)
+  const isVoid = new Set(); let vc = ''; for (const x of all) { if (/^VOID:/.test(x.comment || '')) { isVoid.add(x.id); vc = x.code; } else if (vc && x.par === vc && !x.comment && !x.voided) isVoid.add(x.id); else vc = ''; }
+  let live = all.filter(x => !x.voided && !isVoid.has(x.id));
+  // a line and the "EDIT #n:" line that already took it off cancel each other: mark both done, nothing to post
+  const settled = new Set(); for (const e of live) { const m = /^EDIT #(\d+):/.exec(e.comment || ''); if (!m) continue; const o = live.find(x => x.id === Number(m[1]) && !settled.has(x.id)); if (o && o.amount === -e.amount && o.code === e.code) { settled.add(o.id); settled.add(e.id); } }
+  live = live.filter(x => !settled.has(x.id)); if (!live.length) throw err(400, 'There is nothing left on this folio to void.');
+  if (live.some(x => kinds[x.code] === 'AREC')) throw err(409, 'This folio has a direct-bill line (billed to a company). Take that off in the company account first; nothing was voided.');
+  if (live.some(x => x.code === 'RW')) throw err(409, 'This folio has a rewards redemption, which cannot be voided here. Nothing was voided.');
+  const note = 'VOID: Whole folio voided · ' + why; let charges = 0, taxes = 0, pays = 0;
+  for (const x of live) {
+    core.sql.exec('INSERT INTO lines(res,bdate,at,code,descr,comment,amount,user,par,rsn,appr) VALUES(?,?,?,?,?,?,?,?,?,?,?)', x.res, c.bdate, now(), x.code, x.descr, clip(x.par ? '' : note, 200), -x.amount, me.username, x.par || '', clip(why, 60), '');
+    if (x.par) taxes += x.amount; else if (['CASH', 'CRED', 'GFTCRD', 'ADMIN'].includes(kinds[x.code])) pays += x.amount; else charges += x.amount;
+  }
+  for (const x of [...live, ...all.filter(y => settled.has(y.id))]) core.sql.exec('UPDATE lines SET voided=1 WHERE id=?', x.id);
+  r.history.push({ at: now(), by: me.username, what: 'Whole folio voided (' + live.length + ' lines: charges ' + usd(charges) + ', tax ' + usd(taxes) + ', payments ' + usd(-pays) + '): ' + why }); core.putRes(r);
+  core.log(me.username, 'void whole folio ' + r.conf + ' (' + live.length + ' lines)');
+  return { balance: core.balance(r.id), lines: live.length, charges, taxes, payments: -pays };
+}
+
 /* ---------- company accounts: credit policy, who pays what, payments ---------- */
 export function creditCheck(core, c, me, a, co, amt) {
   const mode = R(c).billing.creditControl; if (mode === 'off' || me.internal) return;

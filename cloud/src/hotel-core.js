@@ -1077,7 +1077,7 @@ export class HotelCore {
       case 'folioPrint': { const r = this.getRes(a.id); this.log(me.username, 'print folio ' + r.conf); return ok(); }
       // Reminders on a reservation (owner, Dec 8 2026): "on Dec 9, change the rate to weekly". Shown on the reservation, the folio and the home page from that
       // business date until someone marks it done. Anyone at the desk adds one or marks it done; the writer, the owner or a manager can delete it.
-      case 'folioFuture': { const r = this.getRes(a.id), L = this.futureFolio(r, c), bal = (this.one("SELECT COALESCE(SUM(amount),0) s FROM lines WHERE res=? AND voided IS NOT 1", r.id) || {}).s || 0;
+      case 'folioFuture': { const r = this.getRes(a.id), L = this.futureFolio(r, c), bal = this.balance(r.id);
         return ok({ lines: L, posted: bal, total: L.reduce((t, x) => t + x.amount, 0) }); }
       // Future folio rate change (owner, Dec 9 2026): the owner or a manager types a new rate on a night that is not posted yet, and the night audit posts that
       // rate on that night. toEnd: the same rate for that night and every later night of the stay. Taxes follow the rate as usual.
@@ -1093,7 +1093,7 @@ export class HotelCore {
         r.rate = r.rates[r.arrive > c.bdate || r.rates[c.bdate] == null ? r.arrive : c.bdate];
         const what = 'Rate for ' + (days.length > 1 ? on + ' to ' + days[days.length - 1] : on) + ' changed to ' + (v / 100).toFixed(2) + (new Set(was).size === 1 ? ' (was ' + (was[0] / 100).toFixed(2) + ')' : '');
         r.history.push({ at: now(), by: me.username, what }); this.putRes(r); this.log(me.username, what + ' on ' + (r.room || r.conf) + ' ' + r.last);
-        const L = this.futureFolio(r, c), bal = (this.one("SELECT COALESCE(SUM(amount),0) s FROM lines WHERE res=? AND voided IS NOT 1", r.id) || {}).s || 0;
+        const L = this.futureFolio(r, c), bal = this.balance(r.id);
         return ok({ lines: L, posted: bal, total: L.reduce((t, x) => t + x.amount, 0) }); }
       case 'remindAdd': { const r = this.getRes(a.id), on = String(a.on || ''), text = clip(a.text, 200).trim();
         if (!/^\d{4}-\d\d-\d\d$/.test(on) || isNaN(Date.parse(on + 'T00:00:00Z'))) throw err(400, 'Pick the day for the reminder.'); if (!text) throw err(400, 'Type what the reminder should say.');
@@ -1138,6 +1138,7 @@ export class HotelCore {
       case 'post': { const out = this.post(a, me, c), res = { status: 200, json: { ok: true, ...out } }, M = c.rules.messages; if (M.chargeMsg && a.kind === 'charge' && !me.internal) { const r = this.getRes(a.res), k = c.codes.find(x => x.code === a.code); if (r.email && k) { const ln = this.one('SELECT amount, descr FROM lines WHERE res=? AND code=? ORDER BY id DESC LIMIT 1', r.id, k.code); res.mails = [RW.guestMail(this, c, r, 'charge', { amount: ln ? ln.amount : 0, what: k.name })]; } } return res; }
       case 'emailPay': { const r = this.getRes(a.id), amt = cents(a.amount); if (!(amt > 0)) throw err(400, 'Type the amount to ask for.'); const to = clip(a.to || r.email, 100).toLowerCase(); if (!/^[^\s@<>()"',;:]+@[^\s@<>()"',;:]+\.[a-z]{2,}$/.test(to)) throw err(400, 'Type the guest\'s e-mail address in the reservation first.'); const m = RW.guestMail(this, c, { ...r, email: to }, 'pay', { amount: amt }); r.history.push({ at: now(), by: me.username, what: 'Asked for a payment of ' + usd(amt) + ' by e-mail' }); this.putRes(r); return { status: 200, json: { ok: true, to }, mail: m }; }
       case 'voidLine': { desk(); return ok(RW.voidLine(this, c, me, a)); }
+      case 'voidFolio': { desk(); return ok(RW.voidFolio(this, c, me, a)); }
       case 'memberSave': { const m = this.memberSave(a, me, c); return ok({ id: m.id, number: m.number }); }
       case 'memberAdjust': { mgr(); const m = this.memberAdjust(a, me, c); return ok({ points: m.points }); }
       case 'memberLink': { const r = this.getRes(a.res); if (!ACTIVE.includes(r.status)) throw err(400, 'This reservation is ' + r.status + '.'); if (!Number(a.member)) throw err(400, 'Pick a member.'); this.linkMember(r, Number(a.member), me, c); this.putRes(r); return ok({ memberId: r.memberId, memberNo: r.memberNo }); }
