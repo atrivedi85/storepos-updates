@@ -65,7 +65,7 @@ await t('every question is kept per hotel with the lookup chosen and the outcome
   say = tool('find_stays', { guest: 'Dana Decker', room: '155', from: D.slice(0, 4) + '-12-01', to: D.slice(0, 4) + '-12-31' });
   const q = 'Stays for Dana Decker phone 502-555-0101 id T55512345 email dana@example.com room 155 card 4111 1111 1111 1111';
   const r = (await ask(q, { cookie: desk })).json; assert.equal(r.ok, true); assert.equal(r.tool, 'find_stays'); assert.ok(r.qid > 0); assert.ok(r.stays.length >= 1);
-  const row = lastAsk(), s = all(row);
+  const row = lastAsk(), s = all({ ...row, at: 0 });   // the saved time is a clock number (it can contain "555" by chance), not guest data
   assert.equal(row.id, r.qid); assert.equal(row.tool, 'find_stays'); assert.equal(row.outcome, 'answered'); assert.equal(row.role, 'desk'); assert.ok(row.total >= 1); assert.equal(row.vote, 0);
   for (const bad of ['Dana', 'Decker', '5025550101', '502-555-0101', '555', 'T55512345', '55512345', 'dana@example.com', '4111', 'example.com']) assert.ok(!s.includes(bad), 'kept: ' + bad + ' in ' + s);
   assert.match(row.q, /\[name\]/); assert.match(row.q, /\[#\]/); assert.match(row.q, /\[email\]/); assert.ok(row.q.includes('155'), 'a room number (3 digits) is not a secret');
