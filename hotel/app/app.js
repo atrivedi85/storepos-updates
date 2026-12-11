@@ -1946,6 +1946,8 @@ function blockSync() { blockRead(); const n = $('#bkNote'); if (n) n.textContent
 function blockDraw() {
   const rs = S.config.rooms, floors = [...new Set(rs.map(r => r.floor))].sort(), rsel = (id, v) => `<select id="${id}">${rs.map(r => `<option ${r.no === v ? 'selected' : ''}>${esc(r.no)}</option>`).join('')}</select>`;
   const bl = S.blocks.slice().sort((a, b) => a.start.localeCompare(b.start) || a.end.localeCompare(b.end) || String(a.reason).localeCompare(String(b.reason)) || String(a.room).localeCompare(String(b.room), 'en', { numeric: true }));
+  // the list below is in room-number order (Erin, Dec 10: with many blocks it was hard to find a room); the "Put ALL back" sets stay by date
+  const byRoom = bl.slice().sort((a, b) => String(a.room).localeCompare(String(b.room), 'en', { numeric: true }) || a.start.localeCompare(b.start));
   const sets = {}; for (const b of bl) (sets[b.reason + '|' + b.start + '|' + b.end] = sets[b.reason + '|' + b.start + '|' + b.end] || []).push(b);
   const many = Object.values(sets).filter(l => l.length > 1);
   $('#modal').innerHTML = `<div class="mback" id="bkwin"><div class="mbox"><div class="mtitle thin">Room Blocking</div>
@@ -1956,8 +1958,8 @@ function blockDraw() {
   <p class="hint" id="bkNote" style="margin:8px 0 0">${esc(blockNote())}</p><div class="err" id="b_err"></div>
   <div class="mfoot" style="margin-top:6px"><button class="btn" data-act="closeModal">Close</button><button class="btn red" data-act="blockSave">Take out of order</button></div>
   <div class="sec">Out of order now (${bl.length})</div>
-  ${many.length ? `<div class="bkall">${many.map(l => `<a href="#" data-act="blockRemoveAll" data-ids="${l.map(b => b.id).join(',')}">Put ALL back in order: ${esc(l[0].reason || 'no reason')}, ${dshort(l[0].start)} to ${dshort(l[0].end)} (${l.length} rooms)</a>`).join('')}</div>` : ''}
-  <div class="wrap" style="max-height:34vh"><table><tr><th>Room</th><th>From</th><th>Through</th><th>Reason</th><th></th></tr>${bl.map(b => `<tr><td><b>${esc(b.room)}</b></td><td>${dshort(b.start)}</td><td>${dshort(b.end)}</td><td>${esc(b.reason)}</td><td class="num"><button class="btn sm" data-act="blockRemove" data-id="${b.id}">Put back in order</button></td></tr>`).join('') || '<tr><td colspan="5" class="empty">No rooms are out of order.</td></tr>'}</table></div></div></div>`;
+  ${many.length ? `<details class="bkalls"><summary>Put several rooms back at once (${many.length} ${many.length === 1 ? 'set' : 'sets'})</summary><div class="bkall">${many.map(l => `<a href="#" data-act="blockRemoveAll" data-ids="${l.map(b => b.id).join(',')}">Put ALL back in order: ${esc(l[0].reason || 'no reason')}, ${dshort(l[0].start)} to ${dshort(l[0].end)} (${l.length} rooms: ${l.map(b => esc(b.room)).sort((x, y) => x.localeCompare(y, 'en', { numeric: true })).join(', ')})</a>`).join('')}</div></details>` : ''}
+  <div class="wrap" style="max-height:34vh"><table><tr><th>Room ▲</th><th>From</th><th>Through</th><th>Reason</th><th></th></tr>${byRoom.map(b => `<tr><td><b>${esc(b.room)}</b></td><td>${dshort(b.start)}</td><td>${dshort(b.end)}</td><td>${esc(b.reason)}</td><td class="num"><button class="btn sm" data-act="blockRemove" data-id="${b.id}">Put back in order</button></td></tr>`).join('') || '<tr><td colspan="5" class="empty">No rooms are out of order.</td></tr>'}</table></div></div></div>`;
 }
 async function blockSave() {
   blockRead(); const rooms = blockRooms(); try { if (!rooms.length) throw new Error('Pick the rooms first.'); await op('blockAddMany', { rooms, start: BK.start, end: BK.end, reason: BK.reason }); BK.reason = ''; await refresh(); blockDraw(); toast(rooms.length + (rooms.length === 1 ? ' room is' : ' rooms are') + ' out of order.'); } catch (e) { const el = $('#b_err'); if (el) el.textContent = e.message; else toast(e.message, true); }
