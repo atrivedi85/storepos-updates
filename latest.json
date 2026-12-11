@@ -1,7 +1,7 @@
 {
- "version": "1.28.0",
- "notes": "Register quick keys: the black buttons' white text is a lighter weight (not so heavy), easier on the eyes.",
- "url": "updates/StorePOS-Update-1.28.0.posupdate",
- "sha256": "36b8a177df0bb4a887248dc8443db828a81306a62ea6eddc7fe208757af52046",
+ "version": "1.28.1",
+ "notes": "Card terminal: PAX (BroadPOS) is now the first and default terminal type.",
+ "url": "updates/StorePOS-Update-1.28.1.posupdate",
+ "sha256": "9ce144c28f88fd02f76929c01065435a570ef8a9d6fe1f068a1dd1df42f7ef3a",
  "cloudUrl": "https://trivedipos.com"
 }

@@ -676,7 +676,7 @@ function createManager(getCfg) {
     const c = getCfg() || {};
     const key = JSON.stringify([c.termDriver, c.termIp, c.termPort, c.termCancelPort, c.termFraming, c.termTimeoutSec, c.termDemoDelayMs, c.termDemoSurchargePct, c.termProtocol, c.termPaxVersion, c.termPaxReceipt, c.termPaxLookupDelayMs]);
     if (!driverCache || key !== cacheKey) {
-      const d = c.termDriver === 'demo' ? demoDriver : c.termDriver === 'poslink' ? poslinkDriver : valorDriver;
+      const d = c.termDriver === 'demo' ? demoDriver : c.termDriver === 'valor' ? valorDriver : poslinkDriver;   // PAX BroadPOS is the default (Dec 10 2026)
       driverCache = d(c, { active }); cacheKey = key;
     }
     return driverCache;
