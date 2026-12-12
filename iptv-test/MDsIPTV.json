@@ -1,1 +1,1 @@
-{"version": "8.3.1", "notes": "8.3.1: all episodes load for long shows; clearer error messages in plain English; easier Setup (MAC address fills in colons, http:// optional, optional proxy, Phone or TV layout); Back on Home asks Exit app?; new Home order Live TV, Favorites, TV Guide, Video Club; better remote highlight on TVs; background audio now shows its controls; free demo with sample videos."}
+{"version": "8.3.2", "notes": "Fixes typing the MAC address when adding a provider. Type just the 12 letters and numbers \u2014 the colons are added for you."}
