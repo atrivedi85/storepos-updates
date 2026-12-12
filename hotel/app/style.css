@@ -1181,3 +1181,9 @@ details.bkalls{margin:4px 0 8px}details.bkalls>summary{cursor:pointer;font-weigh
 #modal .pl-how input[type=radio] { width: 18px; height: 18px; min-height: 0; flex: none; margin-top: 3px; }
 #modal .mbox.page table.foltab tr.folvoid td{color:#8a94a3 !important;text-decoration:line-through}
 #modal .mbox.page table.foltab tr.folvoid td a{text-decoration:none}
+
+/* tick-box list on a report's options page (Hotel Journal Detail > Transactions, Dec 11 2026) */
+.ckl{display:flex;flex-direction:column;gap:2px;max-height:300px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:8px 12px;background:#fff;min-width:300px;text-align:left}
+.ckl label{display:flex;align-items:center;gap:8px;font-size:14.5px;padding:3px 0;cursor:pointer;white-space:nowrap}
+.ckl label.all{font-weight:700;border-bottom:1px solid var(--line);padding-bottom:6px;margin-bottom:2px}.ckl label.grp{font-weight:600}
+.ckl input{width:18px;height:18px;margin:0;flex:none}

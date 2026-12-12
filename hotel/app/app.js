@@ -1265,12 +1265,17 @@ const REPORT_INFO = {
   shifts: 'Each cashier shift with opening cash, cash taken in, counted cash and over or short.' };
 // Options page of each report: [key, kind, label, choices or default]. Keys `from` and `to` are the date boxes (ids repFrom / repTo).
 const optTypes = () => [['', 'Select All']].concat(S.config.types.map(t => [t.code, t.code + (t.name ? ' - ' + t.name : '')]));
+// Transactions choice of the Hotel Journal Detail (owner, Dec 11): everything, all charges, all payments, a payment group, or one code.
+const optCodes = () => { const c = S.config.codes || [], pay = k => ['CASH', 'CRED', 'AREC', 'GFTCRD'].includes(k.type), nm = k => k.code + ' - ' + (k.name || k.code);
+  return [['', 'All charges and payments'], ['kind:charge', 'All charges (room, tax, fees…)'], ['kind:pay', 'All payments']]
+    .concat(Object.entries(PAYK_UI).filter(([t]) => c.filter(k => k.type === t).length > 1).map(([t, n]) => ['type:' + t, n]))
+    .concat(c.filter(k => !pay(k)).map(k => [k.code, 'Charge: ' + nm(k)]), (S.config.taxes || []).filter(x => !c.some(k => k.code === x.code)).map(x => [x.code, 'Tax: ' + x.code + ' - ' + (x.name || x.code)]), c.filter(pay).map(k => [k.code, 'Payment: ' + nm(k)])); };
 const OPT_RANGE = () => [{ k: 'from', t: 'date', l: '*Start Date:' }, { k: 'to', t: 'date', l: 'End Date:' }];
 const REP_OPTS = {
   shift: () => [{ k: 'from', t: 'date', l: 'Date:' }, { k: 'user', t: 'select', l: 'User ID:', o: [['All', 'Select All']], d: 'All' }, { k: 'drawer', t: 'money', l: 'Drawer Total:', d: '' }, { k: 'details', t: 'check', l: 'Transaction Details:', d: true }],
   closeout: () => [{ k: 'from', t: 'date', l: 'Date:' }],
   stats: () => [{ k: 'to', t: 'date', l: '*End Date:' }],   // owner, Dec 11: no start date; the report always starts on January 1 of the end date's year
-  journal: OPT_RANGE, cancel: OPT_RANGE, noshow: OPT_RANGE, shifts: OPT_RANGE,
+  journal: () => OPT_RANGE().concat([{ k: 'code', t: 'checks', l: 'Transactions:', o: optCodes(), d: '' }]), cancel: OPT_RANGE, noshow: OPT_RANGE, shifts: OPT_RANGE,
   inhouse: () => [{ k: 'sort', t: 'select', l: 'Sort:', o: [['name', 'Guest Name'], ['room', 'Room'], ['account', 'Account']], d: 'name' }, { k: 'type', t: 'select', l: 'Room Type:', o: optTypes(), d: '' }],
   vacant: () => [{ k: 'type', t: 'select', l: 'Room Type:', o: optTypes(), d: '' }, { k: 'cond', t: 'select', l: 'Condition:', o: [['', 'Select All'], ['C', 'Clean'], ['D', 'Dirty']], d: '' },
     { k: 'ooo', t: 'check', l: 'Include Out of Order Rooms:', d: true }, { k: 'arr', t: 'check', l: "Include Today's Arrival:", d: true }, { k: 'names', t: 'check', l: 'Include Guest Names:', d: true }],
@@ -1292,12 +1297,14 @@ function optField(f) {
   else if (f.t === 'month') ctl = `<input type="month" id="${id}" value="${esc(v)}">`;
   else if (f.t === 'text' || f.t === 'num') ctl = `<input type="text" id="${id}" value="${esc(v)}" autocomplete="off">`;
   else if (f.t === 'check') ctl = `<input type="checkbox" id="${id}" ${v ? 'checked' : ''}>`;
+  else if (f.t === 'checks') { const on = new Set(String(v || '').split(',').filter(Boolean)), all = !on.size;   // tick boxes (several at once); first box = everything
+    ctl = `<div class="ckl" id="${id}">${f.o.map(x => `<label class="${x[0] ? (/^(kind|type):/.test(x[0]) ? 'grp' : '') : 'all'}"><input type="checkbox" value="${esc(x[0])}" ${x[0] ? (on.has(x[0]) ? 'checked' : '') : (all ? 'checked' : '')}> ${esc(x[1])}</label>`).join('')}</div>`; }
   else { const o = f.o.some(x => String(x[0]) === String(v)) ? f.o : f.o.concat([[v, v]]); ctl = `<select id="${id}">${o.map(x => `<option value="${esc(x[0])}" ${String(x[0]) === String(v) ? 'selected' : ''}>${esc(x[1])}</option>`).join('')}</select>`; }
   return `<label class="fl" for="${id}">${esc(f.l)}</label><div class="fc">${ctl}</div>`;
 }
 function readOpts() {   // copy what is typed on the options page into view
   view.opt = view.opt || {};
-  for (const f of repFields().concat([CSV_FIELD])) { const el = $('#' + fieldId(f)); if (!el) continue; if (f.k === 'from') view.from = el.value || view.from; else if (f.k === 'to') view.to = el.value; else view.opt[f.k] = f.t === 'check' ? el.checked : el.value; }
+  for (const f of repFields().concat([CSV_FIELD])) { const el = $('#' + fieldId(f)); if (!el) continue; if (f.k === 'from') view.from = el.value || view.from; else if (f.k === 'to') view.to = el.value; else view.opt[f.k] = f.t === 'check' ? el.checked : f.t === 'checks' ? [...el.querySelectorAll('input:checked')].map(c => c.value).filter(Boolean).join(',') : el.value; }
 }
 async function fillShiftUsers() {   // the User ID box lists everyone who posted a payment on that date
   if (view.rep !== 'shift' || !$('#opt_user')) return;
@@ -1470,8 +1477,10 @@ async function buildReport() {
       + `<div class="sh-total">Total Reservations: ${R.count}</div><div class="sh-total">Total Room Nights: ${R.roomNights}</div>`;
   }
   else {
-    const R = await api2(view.rep === 'cancel' || view.rep === 'noshow' ? 'history' : view.rep);
-    if (view.rep === 'journal') h = T(['Item #', 'Date', 'Posted', 'Room', 'Guest', 'Description', 'Comments', 'By', '#Amount'], R.rows.map(l => [l.id, dshort(l.bdate), stamp(l.at), esc(l.room), esc(l.name), esc(l.descr), esc(l.comment), esc(l.user), money(l.amount)]));
+    const R = await api2(view.rep === 'cancel' || view.rep === 'noshow' ? 'history' : view.rep, view.rep === 'journal' && opt.code ? '&code=' + encodeURIComponent(opt.code) : '');
+    if (view.rep === 'journal') { const cn = Object.fromEntries((S.config.codes || []).map(k => [k.code, k.name || k.code])), on = optCodes(), pk = String(R.code || '').split(',').filter(Boolean).map(c => (on.find(x => x[0] === c) || [c, c])[1]).join(' + ');
+      h = (R.code ? `<div class="sh-total" style="text-align:left;margin:0 0 8px">Showing: ${esc(pk)}</div>` : '') + T(['Item #', 'Date', 'Posted', 'Room', 'Guest', 'Code', 'Description', 'Comments', 'By', '#Amount'], R.rows.map(l => [l.id, dshort(l.bdate), stamp(l.at), esc(l.room), esc(l.name), `<span title="${esc(cn[l.code] || '')}">${esc(l.code)}</span>`, esc(l.descr), esc(l.comment), esc(l.user), money(l.amount)]))
+        + `<div class="sh-total">Lines: ${R.rows.length}${R.rows.length >= 5000 ? ' (first 5,000; pick fewer days)' : ''}</div><div class="sh-total">Total: ${money(R.total || 0)}</div>`; }
     else if (view.rep === 'araging') h = T(['Company', '#0–30 days', '#31–60', '#61–90', '#Over 90', '#Unapplied credit', '#Balance'], R.rows.map(x => [esc(x.name), money(x.cur), money(x.d30), money(x.d60), money(x.d90), money(x.credit), '<b>' + money(x.balance) + '</b>']).concat([tot('Total owed:', [money(R.rows.reduce((s, x) => s + x.balance, 0))], 6)]));
     else if (view.rep === 'grouppickup') h = T(['Group', 'Arrival', 'Departure', 'Cut-off', '#Blocked', '#Picked up', '#Left', '#Room revenue', 'Status'], R.rows.map(x => [esc(x.name), dshort(x.arrive), dshort(x.depart), esc(cutTxt(x)), x.blocked, x.picked, x.left, money(x.revenue), x.status]));
     else if (view.rep === 'shifts') h = T(['Cashier', 'Opened', 'Closed', '#Opening cash', '#Cash taken in', '#Expected', '#Counted', '#Over / short'], R.rows.map(x => [esc(x.user), stamp(x.openAt), x.closeAt ? stamp(x.closeAt) : 'Open', money(x.openCash), x.closeAt ? money(x.cashIn) : '', x.closeAt ? money(x.expected) : '', x.closeAt ? money(x.counted) : '', x.closeAt ? money(x.overShort) : '']));
@@ -2405,6 +2414,10 @@ document.addEventListener('click', async e => {
   if (a === 'impGo') return impGo();
 });
 document.addEventListener('change', e => {
+  if (e.target.closest && e.target.closest('.ckl')) { const box = e.target.closest('.ckl'), all = box.querySelector('label.all input');   // "All" and the other boxes exclude each other
+    if (e.target === all && all.checked) box.querySelectorAll('input').forEach(c => { if (c !== all) c.checked = false; });
+    else if (e.target !== all && e.target.checked) all.checked = false;
+    if (![...box.querySelectorAll('input')].some(c => c.checked)) all.checked = true; return; }
   if (ED && ED.mode !== 'edit' && ['r_payType', 'r_guarantee'].includes(e.target.id) && $('#cashWrap')) { readForm(); const w = $('#cashWrap'), on = isCashPay(ED.r); if (on && !$('#cashBox')) w.innerHTML = cashBox(stayCalc(ED.r).est); else if (!on) w.innerHTML = ''; }
   if ((e.target.id === 'p_code' || e.target.id === 'p_rfTo') && $('#txPage')) payPageRows();
   if (e.target.id === 'p_fee') payFeeCalc();
