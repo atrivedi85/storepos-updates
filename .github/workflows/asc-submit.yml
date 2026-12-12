@@ -1,0 +1,53 @@
+# Send an app version to App Review (or resubmit it after a rejection) with the App Store Connect API key in the secrets.
+# Run by hand only when the owner says so: it sends the app to Apple. (Dec 11, 2026)
+name: App Store submit for review
+on:
+  workflow_dispatch:
+    inputs:
+      app:
+        description: 'App Store Connect app id (Store POS 6844867417, PhoneVault 6844867131, Hotel Desk 6844540554, PdfStudio 6844542223)'
+        required: true
+jobs:
+  submit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Submit
+        env:
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER: ${{ secrets.ASC_ISSUER_ID }}
+          KEY_RAW: ${{ secrets.ASC_KEY_P8 }}
+          KEY_B64: ${{ secrets.ASC_KEY_P8_B64 }}
+          APP: ${{ inputs.app }}
+        run: |
+          pip install -q pyjwt cryptography requests
+          python3 - <<'PY'
+          import os, time, json, base64, jwt, requests
+          raw = os.environ.get('KEY_RAW') or ''
+          key = raw if 'BEGIN PRIVATE KEY' in raw else base64.b64decode(raw or os.environ['KEY_B64']).decode()
+          def tok():
+              now = int(time.time())
+              return jwt.encode({'iss': os.environ['ISSUER'], 'iat': now, 'exp': now + 1100, 'aud': 'appstoreconnect-v1'}, key, algorithm='ES256', headers={'kid': os.environ['KEY_ID'], 'typ': 'JWT'})
+          A = 'https://api.appstoreconnect.apple.com/v1'
+          def call(m, path, body=None, ok=(200, 201, 204)):
+              r = requests.request(m, A + path, headers={'Authorization': 'Bearer ' + tok(), 'Content-Type': 'application/json'}, data=json.dumps(body) if body else None)
+              if r.status_code not in ok: raise SystemExit(f'{m} {path}: {r.status_code} {r.text[:1500]}')
+              return r.json() if r.text else {}
+          app = os.environ['APP']
+          v = call('GET', f'/apps/{app}/appStoreVersions?limit=1')['data'][0]
+          print('version', v['attributes']['versionString'], v['attributes']['appStoreState'])
+          subs = call('GET', f'/reviewSubmissions?filter[app]={app}&filter[platform]=IOS&limit=20')['data']
+          for s in subs: print('submission', s['id'], s['attributes']['state'])
+          open_ = next((s for s in subs if s['attributes']['state'] in ('UNRESOLVED_ISSUES', 'READY_FOR_REVIEW')), None)
+          if open_:
+              items = call('GET', f"/reviewSubmissions/{open_['id']}/items")['data']
+              print('items', [(i['id'], i['attributes'].get('state')) for i in items])
+              for i in items:
+                  if i['attributes'].get('state') in ('REJECTED', 'UNRESOLVED_ISSUES'):
+                      call('PATCH', f"/reviewSubmissionItems/{i['id']}", {'data': {'type': 'reviewSubmissionItems', 'id': i['id'], 'attributes': {'resolved': True}}}, ok=(200, 409))
+              sid = open_['id']
+          else:
+              sid = call('POST', '/reviewSubmissions', {'data': {'type': 'reviewSubmissions', 'attributes': {'platform': 'IOS'}, 'relationships': {'app': {'data': {'type': 'apps', 'id': app}}}}})['data']['id']
+              call('POST', '/reviewSubmissionItems', {'data': {'type': 'reviewSubmissionItems', 'relationships': {'reviewSubmission': {'data': {'type': 'reviewSubmissions', 'id': sid}}, 'appStoreVersion': {'data': {'type': 'appStoreVersions', 'id': v['id']}}}}})
+          r = call('PATCH', f'/reviewSubmissions/{sid}', {'data': {'type': 'reviewSubmissions', 'id': sid, 'attributes': {'submitted': True}}})
+          print('submitted:', r['data']['attributes']['state'])
+          PY
