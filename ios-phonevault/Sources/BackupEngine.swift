@@ -72,15 +72,20 @@ final class BackupEngine {
                 // same name (or an earlier "name (n)") with the same size already there: skip
                 var target = it.name
                 for n in BackupEngine.versionNames(it.name) {
-                    guard let size = existing[n] else { target = n; break }
+                    // the folder list can be out of date (Files app): ask for the file itself before saying it is not there
+                    guard let size = existing[n] ?? dest.size(d.appendingPathComponent(n)) else { target = n; break }
+                    existing[n] = size
                     if it.size > 0 && size == it.size { target = ""; break }
                 }
                 if target.isEmpty { tally.skipped += 1; streak = 0; continue }
                 let local = try await export(it)
                 defer { try? FileManager.default.removeItem(at: local) }
                 let bytes = Int64((try? local.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
-                try dest.put(local, to: d.appendingPathComponent(target))
-                existing[target] = it.size > 0 ? it.size : bytes
+                guard let saved = try dest.put(local, to: d.appendingPathComponent(target)) else {
+                    existing[target] = bytes; dirCache[key] = existing
+                    tally.skipped += 1; streak = 0; continue   // it was already on the NAS
+                }
+                existing[saved.lastPathComponent] = it.size > 0 ? it.size : bytes
                 dirCache[key] = existing
                 tally.add(it.cat, bytes)
                 streak = 0
@@ -156,8 +161,7 @@ final class BackupEngine {
             if newest == nil || old[newest!] != Int64(data.count) {
                 let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd_HHmm"
                 let name = BackupEngine.versionNames("contacts-\(f.string(from: Date())).vcf").first { old[$0] == nil }!
-                try dest.put(tmp, to: history.appendingPathComponent(name))
-                tally.add("Contacts", Int64(data.count))
+                if try dest.put(tmp, to: history.appendingPathComponent(name)) != nil { tally.add("Contacts", Int64(data.count)) }
             }
         } catch {
             if tally.firstError == nil { tally.firstError = "Contacts: \(error.localizedDescription)" }

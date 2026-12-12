@@ -67,9 +67,24 @@ final class Destination {
         return out
     }
 
+    /// The size of one file on the NAS, asked for directly (the folder list from the Files app can be out of date). nil = not there.
+    func size(_ f: URL) -> Int64? {
+        var cerr: NSError?
+        var out: Int64?
+        NSFileCoordinator().coordinate(readingItemAt: f, options: [.resolvesSymbolicLink], error: &cerr) { p in
+            if let a = try? fm.attributesOfItem(atPath: p.path), (a[.type] as? FileAttributeType) != .typeDirectory {
+                out = (a[.size] as? NSNumber)?.int64Value ?? 0
+            }
+        }
+        return out
+    }
+
     /// Copies a local file to the NAS under a temporary ".part" name, then renames it, so a cut-off copy never leaves a
-    /// broken file under the real name. Never replaces an existing file unless `replace` is true.
-    func put(_ local: URL, to target: URL, replace: Bool = false) throws {
+    /// broken file under the real name. Never replaces an existing file unless `replace` is true: if the name is taken by a
+    /// file of the same size it counts as already backed up (returns nil), otherwise the copy is saved as "name (2).ext" etc.
+    /// Returns where the file was saved.
+    @discardableResult
+    func put(_ local: URL, to target: URL, replace: Bool = false) throws -> URL? {
         let part = target.appendingPathExtension("part")
         try? fm.removeItem(at: part)
         var err: Error?
@@ -78,11 +93,26 @@ final class Destination {
             do { try fm.copyItem(at: local, to: p) } catch { err = error }
         }
         if let e = err ?? cerr { try? fm.removeItem(at: part); throw e }
-        if fm.fileExists(atPath: target.path) {
-            if !replace { try? fm.removeItem(at: part); throw PVError("\(target.lastPathComponent) already exists") }
-            try fm.removeItem(at: target)
+        if replace {
+            if fm.fileExists(atPath: target.path) { try fm.removeItem(at: target) }
+            try fm.moveItem(at: part, to: target)
+            return target
         }
-        try fm.moveItem(at: part, to: target)
+        let mine = Int64((try? local.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? -1)
+        let folder = target.deletingLastPathComponent()
+        for name in BackupEngine.versionNames(target.lastPathComponent) {
+            let t = folder.appendingPathComponent(name)
+            guard let theirs = size(t) else {
+                do { try fm.moveItem(at: part, to: t); return t }
+                catch {
+                    if size(t) != nil { continue }   // the name was taken just now: try the next one
+                    try? fm.removeItem(at: part); throw error
+                }
+            }
+            if theirs == mine { try? fm.removeItem(at: part); return nil }   // the same file is already there
+        }
+        try? fm.removeItem(at: part)
+        throw PVError("\(target.lastPathComponent): too many copies with this name")
     }
 
     /// Adds text at the end of a file (the backup-log.csv). Nothing already in it is changed.
