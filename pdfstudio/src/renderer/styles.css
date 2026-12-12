@@ -205,6 +205,26 @@ select option { background: var(--panel); }
 .modal .row input, .modal .row select { flex: 1; }
 .modal .footer { display: flex; justify-content: flex-end; gap: 8px; }
 .modal:has(.image-editor) { max-height: calc(100dvh - 24px); overflow: auto; }
+/* crop a picture (Dec 11 2026) */
+.modal:has(.crop-ed) { max-height: calc(100dvh - 24px); max-width: min(680px, 96vw); overflow: auto; box-sizing: border-box; }
+.crop-ed { display: grid; gap: 10px; justify-items: center; }
+.crop-tips { justify-self: stretch; }
+.crop-stage { position: relative; display: inline-block; margin: 8px; line-height: 0; touch-action: none; user-select: none; cursor: crosshair;
+  background: repeating-conic-gradient(#d9dde3 0% 25%, #fff 0% 50%) 50% / 16px 16px; }
+.crop-pic { display: block; pointer-events: none; }
+.crop-shade { position: absolute; inset: 0; background: #0008; pointer-events: none; }
+.crop-box { position: absolute; box-sizing: border-box; border: 2px solid #2563eb; cursor: move; }
+.crop-h { position: absolute; width: 14px; height: 14px; background: #fff; border: 2px solid #2563eb; border-radius: 3px; box-sizing: border-box; }
+.crop-h::after { content: ''; position: absolute; inset: -9px; }
+.crop-h[data-h=nw] { left: -8px; top: -8px; cursor: nwse-resize; }
+.crop-h[data-h=n] { left: calc(50% - 7px); top: -8px; cursor: ns-resize; }
+.crop-h[data-h=ne] { right: -8px; top: -8px; cursor: nesw-resize; }
+.crop-h[data-h=e] { right: -8px; top: calc(50% - 7px); cursor: ew-resize; }
+.crop-h[data-h=se] { right: -8px; bottom: -8px; cursor: nwse-resize; }
+.crop-h[data-h=s] { left: calc(50% - 7px); bottom: -8px; cursor: ns-resize; }
+.crop-h[data-h=sw] { left: -8px; bottom: -8px; cursor: nesw-resize; }
+.crop-h[data-h=w] { left: -8px; top: calc(50% - 7px); cursor: ew-resize; }
+.crop-foot { justify-self: stretch; display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; }
 .image-editor { display: grid; gap: 10px; }
 .embedded-preview { position: relative; margin: auto; max-width: 100%; overflow: hidden; }
 .embedded-preview canvas { display: block; width: 100%; }

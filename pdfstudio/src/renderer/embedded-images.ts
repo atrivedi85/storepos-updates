@@ -7,7 +7,12 @@ type Range = { start: number; end: number };
 type Placement = {
   start: number; end: number; name: string; matrix: Matrix;
   x: number; y: number; width: number; height: number;
+  /** "Crop" (Dec 11 2026): the four corners of the part that shows, in the picture's own space (0..1, y up). x/y/width/height then describe that part. */
+  crop?: Point[];
 };
+type Point = [number, number];
+/** A cropped picture is written as: /PdfStudioCrop BMC q <4 corners> h W n /Name Do Q EMC, so it can be found and edited again. */
+const CROP_TAG = '/PdfStudioCrop';
 const name = PDFName.of;
 const identity = (): Matrix => [1, 0, 0, 1, 0, 0];
 const multiply = ([a, b, c, d, e, f]: Matrix, [g, h, i, j, k, l]: Matrix): Matrix =>
@@ -69,7 +74,7 @@ export function embeddedImages(page: PDFPage, view: PDFPageProxy) {
   let state = { matrix: identity(), clipped: false, special: false };
   const stack: typeof state[] = [];
   let operands: Token[] = [];
-  const marked: { optional: boolean; ocrStart?: number }[] = [];
+  const marked: { optional: boolean; ocrStart?: number; crop?: { start: number; pts: Point[]; placement?: Placement } }[] = [];
   const ocrLayers: Range[] = [];
   for (const token of tokens(source)) {
     const op = token.text;
@@ -80,7 +85,9 @@ export function embeddedImages(page: PDFPage, view: PDFPageProxy) {
     if (op === 'BI') throw new Error('This page uses inline images that PdfStudio cannot edit yet.');
     if (op === 'q') stack.push({ ...state });
     if (op === 'Q') state = stack.pop() ?? { matrix: identity(), clipped: true, special: true };
-    if (op === 'W' || op === 'W*') state.clipped = true;
+    const cropping = marked[marked.length - 1]?.crop;
+    if ((op === 'W' || op === 'W*') && !(cropping && cropping.pts.length === 4)) state.clipped = true;
+    if (cropping && (op === 'm' || op === 'l') && operands.length === 2) cropping.pts.push([Number(operands[0].text), Number(operands[1].text)]);
     if (op === 'gs') {
       const ext = resources?.lookupMaybe(name('ExtGState'), PDFDict);
       const opts = ext?.lookupMaybe(name(operands[0]?.text.slice(1) || ''), PDFDict);
@@ -88,11 +95,12 @@ export function embeddedImages(page: PDFPage, view: PDFPageProxy) {
     }
     if (op === 'BDC' || op === 'BMC') {
       const tag = operands[0];
-      marked.push({ optional: tag?.text === '/OC', ocrStart: tag?.text === '/PdfStudioOCR' ? tag.start : undefined });
+      marked.push({ optional: tag?.text === '/OC', ocrStart: tag?.text === '/PdfStudioOCR' ? tag.start : undefined, crop: op === 'BMC' && tag?.text === CROP_TAG ? { start: tag.start, pts: [] } : undefined });
     }
     if (op === 'EMC') {
       const open = marked.pop();
       if (open?.ocrStart !== undefined) ocrLayers.push({ start: open.ocrStart, end: token.end });
+      if (open?.crop?.placement) { open.crop.placement.start = open.crop.start; open.crop.placement.end = token.end; }
     }
     if (op === 'cm') {
       const values = operands.map(t => Number(t.text));
@@ -106,14 +114,17 @@ export function embeddedImages(page: PDFPage, view: PDFPageProxy) {
       if (obj instanceof PDFRawStream && obj.dict.get(name('Subtype')) === name('Image')
         && !obj.dict.has(name('ImageMask')) && !obj.dict.has(name('OC'))) {
         const [a, b, c, d, e, f] = state.matrix;
-        const corners = [[e, f], [a+e, b+f], [c+e, d+f], [a+c+e, b+d+f]]
-          .map(([x, y]) => viewport.convertToViewportPoint(x, y));
+        const part = cropping && cropping.pts.length === 4 && cropping.pts.every(p => p.every(Number.isFinite)) ? cropping.pts : undefined;
+        const corners = (part || [[0, 0], [1, 0], [0, 1], [1, 1]] as Point[])
+          .map(([u, v]) => viewport.convertToViewportPoint(a*u + c*v + e, b*u + d*v + f));
         const xs = corners.map(p => p[0]), ys = corners.map(p => p[1]);
         const x = Math.min(...xs), y = Math.min(...ys);
         const width = Math.max(...xs) - x, height = Math.max(...ys) - y;
         if ([x, y, width, height].every(Number.isFinite) && Math.abs(a*d-b*c) > 1e-8 && width > 1 && height > 1
           && x < viewport.width && y < viewport.height && x + width > 0 && y + height > 0) {
-          placements.push({ start: operand.start, end: token.end, name: operand.text, matrix: state.matrix, x, y, width, height });
+          const placement: Placement = { start: operand.start, end: token.end, name: operand.text, matrix: state.matrix, x, y, width, height, crop: part };
+          if (part && cropping) cropping.placement = placement;
+          placements.push(placement);
         }
       }
     }
@@ -124,7 +135,7 @@ export function embeddedImages(page: PDFPage, view: PDFPageProxy) {
 }
 
 export function changeEmbeddedImage(doc: PDFDocument, page: PDFPage, source: string, image: Placement,
-  view: PDFPageProxy, edit: { x: number; y: number; scale: number } | null, ocrLayers: Range[]) {
+  view: PDFPageProxy, edit: { x: number; y: number; scale: number; crop?: Point[] } | null, ocrLayers: Range[]) {
   let replacement = '';
   if (edit) {
     const viewport = view.getViewport({ scale: 1 });
@@ -138,7 +149,12 @@ export function changeEmbeddedImage(doc: PDFDocument, page: PDFPage, source: str
       (d*dx-c*dy)/determinant, (a*dy-b*dx)/determinant,
     ];
     const [s, tx, ty] = [edit.scale, ...offsets].map(v => v.toFixed(8));
-    replacement = '\nq ' + s + ' 0 0 ' + s + ' ' + tx + ' ' + ty + ' cm ' + image.name + ' Do Q\n';
+    const part = edit.crop || image.crop;   // moving or resizing a cropped picture keeps its crop
+    const n = (v: number) => String(+v.toFixed(6));
+    const draw = part
+      ? CROP_TAG + ' BMC q ' + part.map(([u, v], i) => n(u) + ' ' + n(v) + (i ? ' l' : ' m')).join(' ') + ' h W n ' + image.name + ' Do Q EMC'
+      : image.name + ' Do';
+    replacement = '\nq ' + s + ' 0 0 ' + s + ' ' + tx + ' ' + ty + ' cm ' + draw + ' Q\n';
   }
   const changes = [...ocrLayers.map(range => ({ ...range, text: '' })), { ...image, text: replacement }];
   let changed = source;
@@ -146,4 +162,14 @@ export function changeEmbeddedImage(doc: PDFDocument, page: PDFPage, source: str
     changed = changed.slice(0, change.start) + '\n' + change.text + '\n' + changed.slice(change.end);
   }
   page.node.set(name('Contents'), doc.context.register(doc.context.flateStream(Uint8Array.from(changed, c => c.charCodeAt(0)))));
+}
+
+/** The corners of a rectangle on the page as shown (viewport points, top-left origin), in the picture's own space, for changeEmbeddedImage's crop. */
+export function cropCorners(image: Placement, view: PDFPageProxy, box: { x: number; y: number; w: number; h: number }): Point[] {
+  const viewport = view.getViewport({ scale: 1 });
+  const [a, b, c, d, e, f] = image.matrix, det = a*d - b*c;
+  return ([[box.x, box.y], [box.x + box.w, box.y], [box.x + box.w, box.y + box.h], [box.x, box.y + box.h]] as Point[]).map(([X, Y]) => {
+    const [px, py] = viewport.convertToPdfPoint(X, Y);
+    return [(d*(px-e) - c*(py-f)) / det, (a*(py-f) - b*(px-e)) / det] as Point;
+  });
 }

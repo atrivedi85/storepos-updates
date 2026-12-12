@@ -1,7 +1,8 @@
 import { PDFDocument } from 'pdf-lib';
 import type { App } from './app';
 import { pdfjsLib, type DocTab } from './doc';
-import { changeEmbeddedImage, embeddedImages } from './embedded-images';
+import { changeEmbeddedImage, cropCorners, embeddedImages } from './embedded-images';
+import { cropDialog } from './cropimage';
 import { renderPageCanvas } from './pagecanvas';
 import { el, modal, toast } from './util';
 
@@ -87,16 +88,31 @@ export async function editEmbeddedImage(app: App) {
     }
     select.onchange = updateInputs;
     for (const input of [x, y, width]) input.oninput = drawBoxes;
-    const tips = el('div', '', {}, 'Drag a picture’s outline, enter its position or width, or remove it from this page.' +
+    const tips = el('div', '', {}, 'Drag a picture’s outline, enter its position or width, crop it, or remove it from this page.' +
       (ocrLayers.length ? ' Image changes clear recognized text on this page. Run Recognize text again afterward.' : ''));
     wrap.append(tips, select, preview, details);
     updateInputs();
     const action = await modal('Edit embedded images', wrap, [
       { label: 'Cancel', value: 'cancel' }, { label: 'Remove image', value: 'remove', kind: 'danger' },
-      { label: 'Apply', value: 'apply', kind: 'primary' },
+      { label: 'Crop image…', value: 'crop' }, { label: 'Apply', value: 'apply', kind: 'primary' },
     ]);
     if (action === 'cancel' || app.active !== tab || tab.bytes !== before) return;
     const image = placements[Number(select.value)];
+    if (action === 'crop') {
+      // Crop (owner, Dec 11 2026): show the picture as it looks on the page; the part outside the box is hidden with a clip (the picture's data stays in the file).
+      const x0 = Math.max(0, image.x), y0 = Math.max(0, image.y), x1 = Math.min(dims.width, image.x + image.width), y1 = Math.min(dims.height, image.y + image.height);
+      const zoom = Math.min(4, 1400 / Math.max(x1 - x0, y1 - y0));
+      const { canvas: sharp, viewport: vp } = await renderPageCanvas(view, zoom, 16_000_000, pdfjsLib.AnnotationMode.DISABLE);
+      const k = vp.scale, part = document.createElement('canvas');
+      part.width = Math.max(1, Math.round((x1 - x0) * k)); part.height = Math.max(1, Math.round((y1 - y0) * k));
+      part.getContext('2d')!.drawImage(sharp, x0 * k, y0 * k, part.width, part.height, 0, 0, part.width, part.height);
+      const keep = await cropDialog('Crop image', part, 'The cut-off part is hidden, not erased from the file.');
+      if (!keep || app.active !== tab || tab.bytes !== before) return;
+      const crop = cropCorners(image, view, { x: x0 + keep.x * (x1 - x0), y: y0 + keep.y * (y1 - y0), w: keep.w * (x1 - x0), h: keep.h * (y1 - y0) });
+      changeEmbeddedImage(doc, page, source, image, view, { x: image.x, y: image.y, scale: 1, crop }, ocrLayers);
+      if (await loadEditedBytes(app, tab, before, await doc.save())) toast('Image cropped. Undo (Ctrl+Z) brings the whole picture back.');
+      return;
+    }
     const edit = { x: x.valueAsNumber, y: y.valueAsNumber, scale: width.valueAsNumber / image.width };
     if (action === 'apply') {
       if (![edit.x, edit.y, edit.scale].every(Number.isFinite) || edit.scale < 0.01 || edit.scale > 100

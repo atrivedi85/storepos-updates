@@ -3,6 +3,14 @@
 Project: PDF editor for Windows, web, and Android. The live Windows version is listed at `https://trivedipos.com/pdfstudio/latest.yml`.
 Owner's site: trivedipos.com (Cloudflare). Installer/updates live in R2 bucket `pdfstudio-downloads`, served by the Worker in `worker/` at https://trivedipos.com/pdfstudio/.
 
+## December 11, 2026 — 1.3.5: Crop image (owner asked for "crop and cut the image")
+
+- **Pictures the person added** (Image, Paste image, signatures): select the picture → **Crop image** in the options bar, or right-click → **Crop image…**. A dialog shows the picture with a box and eight squares (drag the box, a square, or draw a new box; "Whole picture" resets). Crop makes a new, smaller picture from the kept part (PNG stays PNG, JPEG stays JPEG at 95%), so the cut-off pixels are really gone, and the kept part stays in the same place on the page. Ctrl+Z brings the whole picture back. Code: `src/renderer/cropimage.ts` (`cropDialog`, `cropAsset`), `Editor.cropImage` in `editor.ts`. Cut / Copy / Paste image were already there (Dec 10).
+- **Pictures already inside a PDF**: **Edit images** has a new **Crop image…** button. The picture is not re-encoded: the draw command becomes `/PdfStudioCrop BMC q <4 corners> h W n /Name Do Q EMC` (a clip in the picture's own space, so it also works for turned pictures). `embedded-images.ts` reads that block back as one picture with its cropped size, so it can be moved, resized (the crop is kept), cropped again or removed. The hidden part stays in the file; the dialog says so.
+- Works with a mouse and with one finger on a phone (the dialog enlarges small pictures and fits the screen).
+- Test: `node scripts/t-crop.js` (after `node build.mjs`; Chrome + playwright): added picture (pixels, position, undo/redo, both ways in), picture in the PDF (crop, move keeps the crop, undo), phone. `t-pdf-editing.js` and `t-clipboard.js` web parts still pass.
+- Known gaps: no fixed shapes (square, 4:3) and no free-hand "cut out"; cropping a turned picture a second time can show a little of what the first crop hid; not tried on a real phone.
+
 ## December 9, 2026 — 1.3.2: one-row toolbar, Edit text keeps table cells apart (owner's report)
 
 - **Toolbar** (PC, wider than 820px): it no longer wraps to 2-3 rows (it took ~30% of the screen on the owner's laptop after "Invite a friend" was added). It stays one row; buttons that don't fit move into a **More** menu at its end, least-used first (`FOLD_ORDER` in `app.ts`, `setupToolbarFit`). More turns purple when the active tool is inside it. Re-checks on window resize, when the account / Invite appear, and when buttons change; the toolbar can't slide sideways any more. "Invite a friend" label is now "Invite". Phones are unchanged.

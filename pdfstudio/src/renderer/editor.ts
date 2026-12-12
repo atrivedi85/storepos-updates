@@ -6,6 +6,7 @@ import { icon } from './icons';
 import { renderFormFields } from './forms';
 import { DATE_FORMATS, getDateFormat, setDateFormat, todayText, formatDate, type DateFormat } from './datestamp';
 import { paperColor, inkColor, fontSizeForBox, rgbStr } from './scanedit';
+import { cropAsset } from './cropimage';
 
 export const FONT_CSS: Record<FontKey, string> = {
   helv: 'Helvetica, Arial, sans-serif',
@@ -141,6 +142,8 @@ export class Editor {
         { label: 'Cut image', kbd: 'Ctrl+X', action: () => this.copyImage(true) },
         { label: 'Copy image', kbd: 'Ctrl+C', action: () => this.copyImage() },
         { label: 'Paste image', kbd: 'Ctrl+V', action: () => { void this.pasteImage(); } },
+        { sep: true },
+        { label: 'Crop image\u2026', action: () => { void this.cropImage(); } },
       ], e.clientX, e.clientY, true);
       return;
     }
@@ -212,6 +215,28 @@ export class Editor {
     }
     if (cut) this.deleteSelected();
     toast(cut ? 'Image cut. Paste it into a PDF.' : 'Image copied. Paste it into a PDF.');
+  }
+
+  /** Crop the selected picture (owner, Dec 11 2026): keep one part of it; the part stays where it was on the page. Undo brings the whole picture back. */
+  async cropImage() {
+    const tab = this.tab, sel = this.sel, image = this.selObj;
+    if (!tab || !sel || !image || image.type !== 'image') return;
+    const asset = tab.assets.get(image.asset);
+    if (!asset) return;
+    try {
+      const made = await cropAsset(asset);
+      const now = this.tab === tab ? this.findObj(sel.page, sel.id) : undefined;
+      if (!made || !now || now.type !== 'image' || now.asset !== image.asset) return;
+      tab.push();
+      const id = uid('img');
+      tab.assets.set(id, { bytes: made.bytes, mime: made.mime, url: URL.createObjectURL(new Blob([made.bytes as BlobPart], { type: made.mime })) });
+      now.x += made.fx * now.w; now.y += made.fy * now.h;
+      now.w *= made.fw; now.h *= made.fh;
+      now.asset = id;
+      this.refresh(sel.page);
+      this.select(sel);
+      toast('Image cropped. Undo (Ctrl+Z) brings the whole picture back.');
+    } catch { toast('Could not crop this image.', true); }
   }
 
   private async clipboardPng(asset: Asset): Promise<Blob> {
@@ -1285,6 +1310,9 @@ export class Editor {
           button.onclick = () => this.copyImage(cut);
           add('').appendChild(button);
         }
+        const crop = el('button', 'btn', { type: 'button' }, 'Crop image');
+        crop.onclick = () => { void this.cropImage(); };
+        add('').appendChild(crop);
         const copy = el('button', 'btn', {}, 'Add another copy');
         copy.onclick = () => {
           this.pending = { asset: so.asset, w: so.w, h: so.h };

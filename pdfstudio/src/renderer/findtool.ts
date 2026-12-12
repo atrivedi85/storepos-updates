@@ -43,7 +43,7 @@ const SYN: Record<string, string> = {
   note: 'note sticky comment memo',
   textbox: 'text box type write add words',
   date: 'date today stamp calendar day',
-  embeddedImage: 'edit images picture photo move resize remove image',
+  embeddedImage: 'edit images picture photo move resize remove image crop trim cut',
   scanAi: 'ai scan clean up extract information',
   ocr: 'recognize text ocr read scan selectable searchable words',
   edittext: 'edit text change words fix typing correct',

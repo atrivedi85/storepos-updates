@@ -84,7 +84,7 @@ Tests: `node scripts/t-scan-math.mjs` for page detection and `node build.mjs` fo
 
 ## Edit images already in a PDF
 
-Choose **Edit images** on the page. Pick a picture from the preview or list, drag its outline to move it, or enter a new width to resize it. **Remove image** takes the selected picture off the page. The original image data can remain in the file. You can undo these edits and save the result to a PDF.
+Choose **Edit images** on the page. Pick a picture from the preview or list, drag its outline to move it, or enter a new width to resize it. **Crop image…** opens the picture with a box: drag the box over the part to keep (the rest is hidden with a clip, written as a `/PdfStudioCrop` marked block so the picture can still be found, moved and cropped again). **Remove image** takes the selected picture off the page. The original image data can remain in the file. You can undo these edits and save the result to a PDF.
 
 Direct embedded images are supported, including repeated placements. Some images inside other PDF objects, clipped images, and inline images are unavailable for editing. Use **Recognize text** again on the page if you change an image after recognizing its text.
 
@@ -104,7 +104,7 @@ Regression test: build PdfStudio, then run `node scripts/t-pdf-editing.js` with 
 ## Clipboard and image editing
 
 - Select text in the PDF, then right-click and choose **Copy text**. While editing a text box or typing in a form field, right-click for **Cut**, **Copy**, **Paste**, and **Select all**.
-- Choose **Image** to add a picture. Select the picture to drag or resize it, or use **Cut image** and **Copy image** in the options bar or right-click menu. Use **Paste image** on the current page or another open PDF. On a keyboard, use **Ctrl+X**, **Ctrl+C**, and **Ctrl+V**. **Ctrl+Z** undoes a cut, paste, or move.
+- Choose **Image** to add a picture. Select the picture to drag or resize it, or use **Cut image**, **Copy image** and **Crop image** in the options bar or right-click menu. Crop image (`cropimage.ts`) keeps the part inside the box, makes a new smaller picture from it (the cut-off pixels are gone) and leaves it in the same place; test `node scripts/t-crop.js`. Use **Paste image** on the current page or another open PDF. On a keyboard, use **Ctrl+X**, **Ctrl+C**, and **Ctrl+V**. **Ctrl+Z** undoes a cut, paste, or move.
 - These image commands apply to pictures added in the current editing session. Pictures already embedded in a PDF when it opens are a separate editing feature.
 - Run `node build.mjs` and `node scripts/t-clipboard.js` with Chrome, Electron, and `playwright-core` to check the clipboard and image tools.
 
