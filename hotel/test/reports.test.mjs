@@ -59,6 +59,7 @@ await t('play the three nights: walk-ins, a government stay, a no show, an Exped
   // money on Alpha: a $25 pet fee that is voided with a reason, a $100 misc charge and a $60 adjustment that needs the manager's PIN
   await okOp('post', { res: ids.A, code: 'PET', amount: 2500, kind: 'charge', comment: 'dog' });
   const pet = k.rows("SELECT id FROM lines WHERE res=? AND code='PET' AND par=''", ids.A)[0].id; await okOp('voidLine', { line: pet, reasonCode: 'Guest complaint', comment: 'no dog after all' }, { cookie: desk });
+  { const c = k.kv('config'); c.codes.find(x => x.code === 'MS').tax = ['T1']; k.setKv('config', c); }   // this hotel taxes Miscellaneous (the default is no tax since Dec 12); the numbers below count on it
   await okOp('post', { res: ids.A, code: 'MS', amount: 10000, kind: 'charge', comment: 'fruit basket' });
   const r = await op('post', { res: ids.A, code: 'MS', amount: 6000, kind: 'adjust', comment: 'late room', reasonCode: 'Rate dispute', mpin: '4321' }, { cookie: desk }); assert.equal(r.status, 200, JSON.stringify(r.json));
   await okOp('nightAudit', { date: D }, { cookie: night });

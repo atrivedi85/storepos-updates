@@ -289,11 +289,14 @@ await t('adjustments: the desk limit is a setting; above it (or when approval is
   await okRules('cashier', { deskAdjust: 20000, approval: 'manager', approvalOver: 1000 }); assert.equal((await adj(900)).status, 200); assert.equal((await adj(1500)).status, 403); assert.equal((await adj(1500, { pin: '4321' })).status, 200); assert.equal((await adj(1500, {}, gm)).status, 200, 'a manager needs no one else');
   await okRules('cashier', { approval: 'off', approvalOver: 0 });
 });
+await t('Miscellaneous (MS) has no tax by default (owner, Dec 12)', async () => {
+  const n = (await folio(MR)).lines.length; await okOp('post', { res: MR, kind: 'charge', code: 'MS', amount: 1234, comment: 'Ice' }); const add = (await folio(MR)).lines.slice(n);
+  assert.deepEqual(add.map(l => [l.code, l.amount]), [['MS', 1234]], 'only the charge, no tax line'); });
 await t('reason codes: with a list, the desk must pick one; "needs a manager" reasons ask for a PIN; the reason is kept on the line', async () => {
   await okRules('reasons', { adjust: [{ name: 'Noise', active: true, sup: false }, { name: 'Manager goodwill', active: true, sup: true }, { name: 'Old reason', active: false, sup: false }] });
   const adj = (o, who) => sev('post', { res: MR, kind: 'adjust', code: 'MS', amount: 500, comment: '', ...o }, { cookie: who || desk });
   let r = await adj({}); assert.equal(r.status, 400); assert.deepEqual(need(r).choices, ['Noise', 'Manager goodwill']); assert.equal((await adj({ reasonCode: 'Old reason' })).status, 400); assert.equal((await adj({ reasonCode: 'Whatever' })).status, 400);
-  r = await adj({ reasonCode: 'noise' }); assert.equal(r.status, 200, JSON.stringify(r.json)); assert.equal((await folio(MR)).lines.at(-2).rsn, 'Noise');
+  r = await adj({ reasonCode: 'noise' }); assert.equal(r.status, 200, JSON.stringify(r.json)); assert.equal((await folio(MR)).lines.filter(l => l.code === 'MS').at(-1).rsn, 'Noise');
   r = await adj({ reasonCode: 'Manager goodwill' }); assert.equal(r.status, 403); assert.equal((await adj({ reasonCode: 'Manager goodwill', pin: '4321' })).status, 200); assert.equal((await adj({ reasonCode: 'Manager goodwill' }, gm)).status, 200);
   await okRules('reasons', { adjust: [] }); assert.equal((await adj({ comment: 'free text again' })).status, 200);
 });
@@ -306,7 +309,7 @@ await t('refunds: reasons for refunds and paid-outs, and a refund limit for the 
   await okRules('cashier', { refundLimit: 0 }); await okRules('reasons', { refund: [] });
 });
 await t('voids: a line can be voided (original kept, opposite line added with its tax); needs approval and a reason when set; one void per line', async () => {
-  const before = (await folio(MR)).balance; await okOp('post', { res: MR, kind: 'charge', code: 'MS', amount: 1000, comment: 'Oops' }); let f = await folio(MR); const ln = f.lines.filter(l => l.code === 'MS').at(-1); assert.ok(f.balance > before);
+  const before = (await folio(MR)).balance; await okOp('post', { res: MR, kind: 'charge', code: 'PET', amount: 1000, comment: 'Oops' }); let f = await folio(MR); const ln = f.lines.filter(l => l.code === 'PET').at(-1);   // PET has tax (MS has none since Dec 12) assert.ok(f.balance > before);
   await okRules('cashier', { voidApproval: 'manager' }); await okRules('reasons', { void: [{ name: 'Posted by mistake', active: true, sup: false }] });
   let r = await sev('voidLine', { line: ln.id }, { cookie: desk }); assert.equal(r.status, 400); assert.deepEqual(need(r).choices, ['Posted by mistake']);
   r = await sev('voidLine', { line: ln.id, reasonCode: 'Posted by mistake' }, { cookie: desk }); assert.equal(r.status, 403); assert.equal(need(r).pin, true);
