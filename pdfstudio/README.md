@@ -82,6 +82,10 @@ The scanner is shared by the Windows and web editors. The installed Android app 
 
 Tests: `node scripts/t-scan-math.mjs` for page detection and `node build.mjs` followed by `node scripts/t-scan-camera.js` for the live scanner (requires Chrome and `playwright-core`).
 
+## Snip a part of a page
+
+Choose **Snip**, drag a box over any part of a page (text, pictures, anything). **Make a PDF** opens that part as a new one-page PDF; **Copy as picture** lets you paste it into any PDF with Paste image. The snip is a picture drawn at about 300 dpi, so nothing outside the box goes into the new file. Code `src/renderer/snip.ts`, test `node scripts/t-snip.js`.
+
 ## Edit images already in a PDF
 
 Choose **Edit images** on the page. Pick a picture from the preview or list, drag its outline to move it, or enter a new width to resize it. **Crop image…** opens the picture with a box: drag the box over the part to keep (the rest is hidden with a clip, written as a `/PdfStudioCrop` marked block so the picture can still be found, moved and cropped again). **Remove image** takes the selected picture off the page. The original image data can remain in the file. You can undo these edits and save the result to a PDF.

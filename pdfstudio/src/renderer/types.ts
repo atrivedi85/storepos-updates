@@ -49,7 +49,7 @@ export interface PageInfo { w: number; h: number; rotation: number }
 
 export type ToolName =
   | 'select' | 'highlight' | 'underline' | 'strike' | 'draw' | 'shape' | 'note' | 'textbox' | 'date'
-  | 'edittext' | 'field' | 'place' | 'erase' | 'signfield';
+  | 'edittext' | 'field' | 'place' | 'erase' | 'signfield' | 'snip';
 
 export type FormValue = string | boolean;
 

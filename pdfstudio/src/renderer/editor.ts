@@ -13,7 +13,7 @@ export const FONT_CSS: Record<FontKey, string> = {
   times: '"Times New Roman", Times, serif',
   courier: '"Courier New", Courier, monospace',
 };
-const CAP_TOOLS: ToolName[] = ['draw', 'shape', 'note', 'textbox', 'date', 'field', 'place', 'erase', 'signfield'];
+const CAP_TOOLS: ToolName[] = ['draw', 'shape', 'note', 'textbox', 'date', 'field', 'place', 'erase', 'signfield', 'snip'];
 /** one colour per signer in "Send for signature" */
 export const SIGNER_COLORS = ['#e3a400', '#2f80ed', '#27ae60', '#e5484d', '#8e44ad', '#16a085', '#d35400', '#c2185b', '#5d6d7e', '#00838f'];
 const SF_LABEL: Record<SignFieldObj['kind'], string> = { signature: 'Signature', initials: 'Initials', date: 'Date signed', text: 'Name', number: 'Number', checkbox: 'Checkbox', dropdown: 'Dropdown', radio: 'Choose one' };
@@ -237,6 +237,15 @@ export class Editor {
       this.select(sel);
       toast('Image cropped. Undo (Ctrl+Z) brings the whole picture back.');
     } catch { toast('Could not crop this image.', true); }
+  }
+
+  /** Snip: put a picture on PdfStudio's clipboard (and the computer's, where allowed) so Paste image places it. w/h in page points. */
+  clipPicture(png: Uint8Array, w: number, h: number) {
+    const blob = new Blob([png as BlobPart], { type: 'image/png' });
+    this.imageClip = { asset: { bytes: png, mime: 'image/png' }, w, h, png: Promise.resolve(blob) };
+    if (navigator.clipboard?.write && typeof ClipboardItem !== 'undefined') {
+      try { void navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]).catch(() => {}); } catch { /* the in-app copy still works */ }
+    }
   }
 
   private async clipboardPng(asset: Asset): Promise<Blob> {
@@ -737,6 +746,11 @@ export class Editor {
           this.setTool('select');
           this.select({ page: pv.index, id: img.id });
         }
+      } else if (this.tool === 'snip') {
+        if (w < 6 || h < 6) { toast('Drag a box over the part you want.'); return; }
+        const tab = pv.tab, area = { x: Math.min(p0.x, cur.x), y: Math.min(p0.y, cur.y), w, h };
+        this.setTool('select');
+        void import('./snip').then(({ snipArea }) => snipArea(this.app, tab, pv.index, area)).catch(() => toast('Could not snip this part.', true));
       } else if (this.tool === 'erase') {
         if (w < 6 || h < 6) return;
         const box = { x: Math.min(p0.x, cur.x), y: Math.min(p0.y, cur.y), w, h };
@@ -1397,6 +1411,10 @@ export class Editor {
         title('Form field');
         seg([['text', 'Text field'], ['check', 'Checkbox'], ['dropdown', 'Dropdown']], o.fieldKind, (v) => { o.fieldKind = v as FieldObj['kind']; });
         add('<span class="opt-hint">Click or drag on the page to place the field</span>');
+        break;
+      case 'snip':
+        title('Snip');
+        add('<span>Drag a box over any part of the page (text, pictures, anything). That part becomes its own PDF, or a picture you can paste.</span>');
         break;
       case 'erase': {
         title('Erase area');

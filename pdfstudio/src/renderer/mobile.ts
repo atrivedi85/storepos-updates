@@ -42,6 +42,7 @@ const TOOLS: typeof TILES = [
   { id: 'date', label: 'Add date', icon: 'calendar', color: '#2f9e8f' },
   { id: 'image', label: 'Add image', icon: 'image', color: '#d9598a' },
   { id: 'erase', label: 'Erase', icon: 'eraser', color: '#8a8fa8' },
+  { id: 'snip', label: 'Snip', icon: 'snip', color: '#e07b39' },
   { id: 'send', label: 'Send for signature', icon: 'share', color: '#2fa36b' },
   { id: 'cloud', label: 'Cloud files', icon: 'cloud', color: '#3b82f6' },
   { id: 'password', label: 'Password', icon: 'lock', color: '#6b7280' },
@@ -203,7 +204,7 @@ export class Mobile {
       case 'cloud': return void app.cloudPanel();
       case 'sign': return void this.pickAnd(() => app.signMenu($('[data-action=sign]')));
       case 'edit': return void this.pickAnd(() => app.editor.setTool('edittext'));
-      case 'highlight': case 'draw': case 'textbox': case 'date': case 'erase': return void this.pickAnd(() => app.editor.setTool(id as any));
+      case 'highlight': case 'draw': case 'textbox': case 'date': case 'erase': case 'snip': return void this.pickAnd(() => app.editor.setTool(id as any));
       case 'image': return void this.pickAnd(() => app.insertImage());
       case 'send': return void this.pickAnd(() => app.sendForSignature());
       case 'password': return void this.pickAnd(() => app.passwordScreen());

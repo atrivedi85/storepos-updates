@@ -49,6 +49,7 @@ const SYN: Record<string, string> = {
   edittext: 'edit text change words fix typing correct',
   image: 'insert image picture photo add logo',
   erase: 'erase remove whiteout cover blank delete area rubber',
+  snip: 'snip snipping tool cut out crop part of page screenshot capture area clip select',
   field: 'form fields fill checkbox boxes',
   sign: 'sign signature initials autograph esign',
   pasteImage: 'paste image clipboard picture',

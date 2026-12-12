@@ -3,6 +3,14 @@
 Project: PDF editor for Windows, web, and Android. The live Windows version is listed at `https://trivedipos.com/pdfstudio/latest.yml`.
 Owner's site: trivedipos.com (Cloudflare). Installer/updates live in R2 bucket `pdfstudio-downloads`, served by the Worker in `worker/` at https://trivedipos.com/pdfstudio/.
 
+## December 11, 2026 — 1.3.6: Snip (owner: "like the Windows snipping tool... regardless of image or text, then make it a PDF")
+
+- New toolbar tool **Snip** (scissors, next to Erase; also a tile on the phone start screen and in Find a tool under "snip", "cut out", "screenshot"). Drag a box over any part of a page. A preview opens with **Make a PDF** (a new tab "Snip of <name>.pdf", one page exactly the size of the box, marked not saved), **Copy as picture** (then Paste image / Ctrl+V on any page, same size) or Cancel.
+- How: `src/renderer/snip.ts` runs `buildPdf(tab)` (so text, signatures and pictures the person added are included), draws only the box with pdf.js at about 300 dpi (viewport offset, 24 MP cap) and puts that PNG on a new pdf-lib page. The result is a picture: nothing outside the box, and no hidden text, is carried into the new file (checked in the test). Text in a snip is therefore not selectable; Recognize text can be run on it.
+- `editor.ts`: tool `'snip'` in `ToolName` / `CAP_TOOLS`, the box is the same dashed draft as Erase, `Editor.clipPicture` for the copy. The first PDF is not changed.
+- Also fixed: in every dialog the blue (or red) button turned pale grey with white words while the mouse was over it, so it looked missing (`.modal .footer .btn.primary:hover`).
+- Test: `node scripts/t-snip.js` (new PDF size / pixels / no outside text, copy + paste, tiny drag ignored, phone one finger). Not tried on a real phone.
+
 ## December 11, 2026 — 1.3.5: Crop image (owner asked for "crop and cut the image")
 
 - **Pictures the person added** (Image, Paste image, signatures): select the picture → **Crop image** in the options bar, or right-click → **Crop image…**. A dialog shows the picture with a box and eight squares (drag the box, a square, or draw a new box; "Whole picture" resets). Crop makes a new, smaller picture from the kept part (PNG stays PNG, JPEG stays JPEG at 95%), so the cut-off pixels are really gone, and the kept part stays in the same place on the page. Ctrl+Z brings the whole picture back. Code: `src/renderer/cropimage.ts` (`cropDialog`, `cropAsset`), `Editor.cropImage` in `editor.ts`. Cut / Copy / Paste image were already there (Dec 10).

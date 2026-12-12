@@ -205,6 +205,10 @@ select option { background: var(--panel); }
 .modal .row input, .modal .row select { flex: 1; }
 .modal .footer { display: flex; justify-content: flex-end; gap: 8px; }
 .modal:has(.image-editor) { max-height: calc(100dvh - 24px); overflow: auto; }
+/* snip (Dec 11 2026) */
+.modal:has(.snip-ed) { max-height: calc(100dvh - 24px); max-width: min(680px, 96vw); overflow: auto; box-sizing: border-box; }
+.snip-ed { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; justify-items: center; }
+.snip-pic { width: auto; height: auto; max-width: min(600px, 80vw); max-height: min(52dvh, 480px); border: 1px solid #c9d0da; box-shadow: 0 2px 10px #0002; }
 /* crop a picture (Dec 11 2026) */
 .modal:has(.crop-ed) { max-height: calc(100dvh - 24px); max-width: min(680px, 96vw); overflow: auto; box-sizing: border-box; }
 .crop-ed { display: grid; gap: 10px; justify-items: center; }
@@ -589,6 +593,9 @@ html.mob #toolbar .share-btn svg { stroke: #2563eb; }
 .modal .footer .btn:hover { background: #eef0f4; }
 .modal .btn.primary { color: #fff; background: #2563eb; }
 .modal .btn.danger { background: #b91c1c; }
+/* Dec 11: a blue or red button under the mouse stays blue / red (it turned pale grey with white words, so it looked missing) */
+.modal .footer .btn.primary:hover { background: #1d4ed8; }
+.modal .footer .btn.danger:hover { background: #991b1b; }
 .chk { color: #1f2937; font-weight: 600; }
 .modal-bg { background: #0006; }
 select option { color: #111; }
