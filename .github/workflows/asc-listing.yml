@@ -1,0 +1,92 @@
+# Update an App Store listing that is being prepared (or was rejected) with the App Store Connect API key in the secrets:
+# put a build on the version and upload screenshots from the ios-shots branch. Run by hand. No Mac needed. (Dec 11, 2026)
+name: App Store listing update
+on:
+  workflow_dispatch:
+    inputs:
+      app:
+        description: 'App Store Connect app id (Store POS 6844867417, PhoneVault 6844867131)'
+        required: true
+      folder:
+        description: 'Folder on branch ios-shots (e.g. ios-storepos)'
+        required: true
+      build:
+        description: 'Build number to put on the version (blank = keep)'
+        required: false
+      phone:
+        description: 'Upload the iPhone screenshots (6.9")'
+        type: boolean
+        default: true
+      pad:
+        description: 'Upload the iPad screenshots (13"), replacing the old ones'
+        type: boolean
+        default: false
+jobs:
+  listing:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ios-shots
+      - name: Update the listing
+        env:
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER: ${{ secrets.ASC_ISSUER_ID }}
+          KEY_RAW: ${{ secrets.ASC_KEY_P8 }}
+          KEY_B64: ${{ secrets.ASC_KEY_P8_B64 }}
+          APP: ${{ inputs.app }}
+          FOLDER: ${{ inputs.folder }}
+          BUILD: ${{ inputs.build }}
+          PHONE: ${{ inputs.phone }}
+          PAD: ${{ inputs.pad }}
+        run: |
+          pip install -q pyjwt cryptography requests pillow
+          python3 - <<'PY'
+          import os, time, json, base64, hashlib, glob, jwt, requests
+          from PIL import Image
+          raw = os.environ.get('KEY_RAW') or ''
+          key = raw if 'BEGIN PRIVATE KEY' in raw else base64.b64decode(raw or os.environ['KEY_B64']).decode()
+          def tok():
+              now = int(time.time())
+              return jwt.encode({'iss': os.environ['ISSUER'], 'iat': now, 'exp': now + 1100, 'aud': 'appstoreconnect-v1'}, key, algorithm='ES256', headers={'kid': os.environ['KEY_ID'], 'typ': 'JWT'})
+          A = 'https://api.appstoreconnect.apple.com/v1'
+          def call(m, path, body=None, ok=(200, 201, 204)):
+              r = requests.request(m, A + path, headers={'Authorization': 'Bearer ' + tok(), 'Content-Type': 'application/json'}, data=json.dumps(body) if body else None)
+              if r.status_code not in ok: raise SystemExit(f'{m} {path}: {r.status_code} {r.text[:800]}')
+              return r.json() if r.text else {}
+          app = os.environ['APP']
+          vs = call('GET', f'/apps/{app}/appStoreVersions?limit=5')['data']
+          v = next(x for x in vs if x['attributes']['appStoreState'] in ('PREPARE_FOR_SUBMISSION', 'REJECTED', 'DEVELOPER_REJECTED', 'METADATA_REJECTED', 'INVALID_BINARY'))
+          print('version', v['attributes']['versionString'], v['attributes']['appStoreState'])
+          want = os.environ.get('BUILD', '').strip()
+          if want:
+              bs = call('GET', f'/builds?filter[app]={app}&filter[version]={want}&fields[builds]=version,processingState')['data']
+              if not bs or bs[0]['attributes']['processingState'] != 'VALID': raise SystemExit('Build not ready: ' + want)
+              call('PATCH', f"/appStoreVersions/{v['id']}/relationships/build", {'data': {'type': 'builds', 'id': bs[0]['id']}})
+              print('build', want, 'is on the version')
+          loc = next(x for x in call('GET', f"/appStoreVersions/{v['id']}/appStoreVersionLocalizations")['data'] if x['attributes']['locale'] == 'en-US')
+          sets = call('GET', f"/appStoreVersionLocalizations/{loc['id']}/appScreenshotSets")['data']
+          def upload(kind, files):
+              s = next((x for x in sets if x['attributes']['screenshotDisplayType'] == kind), None)
+              if s:
+                  for old in call('GET', f"/appScreenshotSets/{s['id']}/appScreenshots")['data']:
+                      call('DELETE', f"/appScreenshots/{old['id']}")
+              else:
+                  s = call('POST', '/appScreenshotSets', {'data': {'type': 'appScreenshotSets', 'attributes': {'screenshotDisplayType': kind}, 'relationships': {'appStoreVersionLocalization': {'data': {'type': 'appStoreVersionLocalizations', 'id': loc['id']}}}}})['data']
+              for f in files:
+                  data = open(f, 'rb').read()
+                  sc = call('POST', '/appScreenshots', {'data': {'type': 'appScreenshots', 'attributes': {'fileName': os.path.basename(f), 'fileSize': len(data)}, 'relationships': {'appScreenshotSet': {'data': {'type': 'appScreenshotSets', 'id': s['id']}}}}})['data']
+                  for op in sc['attributes']['uploadOperations']:
+                      part = data[op['offset']:op['offset'] + op['length']]
+                      r = requests.request(op['method'], op['url'], data=part, headers={h['name']: h['value'] for h in op['requestHeaders']})
+                      if r.status_code >= 300: raise SystemExit(f'upload {f}: {r.status_code}')
+                  call('PATCH', f"/appScreenshots/{sc['id']}", {'data': {'type': 'appScreenshots', 'id': sc['id'], 'attributes': {'uploaded': True, 'sourceFileChecksum': hashlib.md5(data).hexdigest()}}})
+                  print(kind, os.path.basename(f), Image.open(f).size)
+          folder = os.environ['FOLDER']
+          # iPhone 6.9" (1320x2868 / 1290x2796) and iPad 13" (2064x2752 / 2048x2732); portrait only
+          if os.environ.get('PHONE') == 'true':
+              upload('APP_IPHONE_67', sorted(glob.glob(f'{folder}/phone/*.png')))
+          if os.environ.get('PAD') == 'true':
+              upload('APP_IPAD_PRO_3GEN_129', sorted(glob.glob(f'{folder}/pad/*.png')))
+          print('done')
+          PY
