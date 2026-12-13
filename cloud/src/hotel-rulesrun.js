@@ -483,7 +483,7 @@ export function voidFolio(core, c, me, a) {
 // person's own PIN are asked for. Refused, to be undone in their own screens first: a guest still checked in, a folio billed to a company,
 // a rewards redemption, and a card charge the terminal approved (the money really moved; void or refund it on the terminal first).
 export function deleteStay(core, c, me, a) {
-  if (!isBoss(me)) throw err(403, 'Only the owner or a manager can delete a stay.');
+  if (me.role !== 'owner') throw err(403, 'Only the owner can delete a stay.');   // owner only (owner asked Claude, Dec 13 2026: managers must not delete stays)
   const r = core.getRes(Number(a.res));
   if (r.status === 'inhouse') throw err(400, 'This guest is checked in. Check the guest out first, then delete the stay.');
   const typed = String(a.confirm == null ? '' : a.confirm).trim().toUpperCase();
