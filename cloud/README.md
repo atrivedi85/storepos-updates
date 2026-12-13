@@ -45,3 +45,14 @@ The private key that signs license keys is NOT on the server: keys are still mad
 **Making licenses on the website (same day):** `POST /api/poscode/new {store, exp, machine}` (site owner, two-step sign-in must be ON) signs a normal `SPOS-` key with the server's own Ed25519 key
 (`signer()`: made once on first use, kept in table `pos_lic`, private half never leaves the Ledger object) and returns a short code; `POST /api/poscode/key {code}` gives the owner the long key; `GET /api/poscode/pub`
 returns the public half, which is built in as `LIC_PUB2_DER` here and `LIC_PUB2` in Store POS 1.24+. If the Ledger object's storage were ever wiped, a new key would be made and Store POS would need its new public half.
+
+## FlyFast (`/flyfast`, Dec 13 2026)
+
+Transport / parcel booking (LR) system for the owner, modeled on the ivcargo.in screens he uses (own name, colors, logo). Web only.
+- **Server:** `src/flyfast.js`, inside the Ledger object (same sign-in). Endpoints `/api/ff/*`; the page sends the company in the `x-ff-co` header.
+  Who can open it: app switch `fly` (owner: always), or being a member of a FlyFast company. Roles per company: owner, manager (all branches), clerk (one branch; the server forces their branch).
+- **Flow:** booking (Paid / To Pay / TBB / FOC) -> loading sheet + truck hire (LHPV) -> receive truck (missing LRs = SHORT) -> delivery -> TBB bill and payments.
+  Every rupee is a line in `ff_cash` (paid booking, To Pay collected, hire advance / balance, bill payments, hand-written expenses), so the cash book and dashboard are sums of it.
+  Days are Indian days (`dayIST`). LR numbers run per branch (`JND-1`), LS per branch (`LS-JND-1`), bills per company (`INV-1`).
+- **Screens:** `site/flyfast/` (`app.js`, one page, `#/screen`). Prints LR (2 copies), loading sheet, bill, cash book, reports. Keys: F7-F10 booking types, F2 find LR, Alt+S save.
+- **Test:** `test/flyfast.test.mjs`. **Still to build (v2):** vehicle and truck-owner masters, crossing agents, DDM, branch fund transfer, LR credit, rate master, expense heads master, manual LR, e-way bill.

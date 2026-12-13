@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>FlyFast</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2314213d'/%3E%3Cpath d='M6 17 26 7 20 25 15 19z' fill='%23f77f00'/%3E%3Cpath d='M15 19 26 7 13 17z' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css?v=20261213a">
+</head>
+<body>
+<header class="bar">
+  <a class="logo" href="#/" aria-label="FlyFast home">
+    <svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#f77f00"/><path d="M6 17 26 7 20 25 15 19z" fill="#14213d"/><path d="M15 19 26 7 13 17z" fill="#fff"/></svg>
+    <span>FlyFast</span>
+  </a>
+  <div class="who" id="who"></div>
+  <form class="find" id="find" role="search"><input id="findNo" placeholder="LR number" autocomplete="off" aria-label="Find an LR by number"><button>Find</button></form>
+</header>
+<nav class="menu" id="menu" hidden>
+  <a href="#/">Dashboard</a>
+  <a href="#/book">Booking</a>
+  <a href="#/dispatch">Loading sheet</a>
+  <a href="#/incoming">Receive truck</a>
+  <a href="#/delivery">Delivery</a>
+  <a href="#/bills">TBB bills</a>
+  <a href="#/cash">Cash book</a>
+  <a href="#/reports">Reports</a>
+  <a href="#/masters">Masters</a>
+  <span class="keys"><b class="k" style="background:#5d6577">F2</b> Find LR <b class="k paid">F7</b> Paid <b class="k topay">F8</b> To Pay <b class="k tbb">F9</b> TBB <b class="k foc">F10</b> FOC</span>
+</nav>
+<main id="main"><p class="muted pad">Loading…</p></main>
+<div id="print" aria-hidden="true"></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="app.js?v=20261213a"></script>
+</body>
+</html>

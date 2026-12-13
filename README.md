@@ -21,6 +21,7 @@ after every change, so the NAS always has the complete, current set.
 | `hotel/app/` | **Hotel Desk** screens (hotel front desk, served at trivedipos.com/hotel); the server is `cloud/src/hotel.js` + `hotel-core.js` | `hotel/README.md` |
 | `pdfstudio/` | **PdfStudio** PDF editor: desktop app + web version at trivedipos.com/pdfstudio (sign in with Ledger Desk); published by `pdfstudio.yml` | `pdfstudio/README.md` |
 | `draftstudio/` | **DraftStudio** drafting (CAD) program in the browser at trivedipos.com/draft: the open-source CADCraft, built and published by `draftstudio.yml`, behind the Trivedi account | `draftstudio/README.md` |
+| `cloud/site/flyfast/` + `cloud/src/flyfast.js` | **FlyFast** transport / LR booking system at trivedipos.com/flyfast (web only, Trivedi account, app switch `fly`); test `cloud/test/flyfast.test.mjs` | `cloud/README.md` (FlyFast) |
 | `ledger/server-pc/` | the old Ledger Desk Server from the golf sim PC (kept for reference) | `ledger/README.md` |
 | `updates/` + `latest.json` | every released Store POS update; registers check `latest.json` automatically | `updates/README.md` |
 | `docs/` | Google Play pictures and the privacy policy page (GitHub Pages) | |
@@ -34,6 +35,7 @@ after every change, so the NAS always has the complete, current set.
 - https://trivedipos.com/account — My account: password, two-step sign-in, signed-in devices, my stores
 - https://trivedipos.com/books — Ledger Desk (invite only)
 - https://trivedipos.com/hotel — Hotel Desk (logins made by the hotel's manager)
+- https://trivedipos.com/flyfast — FlyFast transport / LR booking (people are added by the company owner in Masters → People)
 - Updates for registers: `https://raw.githubusercontent.com/atrivedi85/storepos-updates/main/latest.json`
 
 ## How to make a change (checklist)

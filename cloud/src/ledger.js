@@ -11,6 +11,7 @@ import { posInit, posPublic, posUser, posAcceptInvite, posKick } from './pos.js'
 import { mergeAsks } from './hotel-train.js';
 import { mergeReplies } from './hotel-reply.js';
 import { mathInit, mathUser, mathPublic } from './math.js';
+import { ffInit, ffUser } from './flyfast.js';
 import { acctInit, acctPublic, acctUser, acctAdmin, appsOf, appOn } from './accounts.js';
 import { poscodeInit, poscodePublic, poscodeAdmin } from './poscode.js';
 
@@ -183,7 +184,7 @@ export class Ledger extends DurableObject {
       CREATE TABLE IF NOT EXISTS usettings(username TEXT PRIMARY KEY, data TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS conflicts(id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT, file TEXT, at INTEGER);
       CREATE TABLE IF NOT EXISTS log(id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, line TEXT);`);
-    posInit(this.sql); mathInit(this.sql); acctInit(this.sql); poscodeInit(this.sql);
+    posInit(this.sql); mathInit(this.sql); ffInit(this.sql); acctInit(this.sql); poscodeInit(this.sql);
     this.tickets = {}; this.setup2fa = {}; this.fails = {}; this.globalFails = []; this.ipFails = {};
     this.ai = { pending: new Map() };
   }
@@ -525,6 +526,7 @@ export class Ledger extends DurableObject {
     { const r = await acctUser(this, req, p, me, H); if (r) return r; }   // books-key copy, app switches (accounts.js)
     { const r = await posUser(this, req, url, me, s, H); if (r) return r; }
     { const r = await mathUser(this, req, p, me, H); if (r) return r; }   // Number Hop Math (trivedipos.com/math)
+    { const r = await ffUser(this, req, p, me, H); if (r) return r; }   // FlyFast transport (trivedipos.com/flyfast)
 
     // ----- books (only locked files go in or out) -----
     if (p === '/api/companies') { const list = this.listCompanies(me); return json(200, { list, current: this.currentFile(me, list) }); }

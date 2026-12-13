@@ -12,7 +12,7 @@
   const NEXT = (() => { const n = params.get('next') || ''; return /^\/(?!\/)[A-Za-z0-9_\-./?=&%]*$/.test(n) && !/^\/(books\/(login|invite)|sign(in|up))/.test(n) ? n : DEFNEXT; })();
   // The name at the top of the sign-in card follows where the person is going (Dec 8, owner: the home page's Sign in showed "Ledger Desk").
   // The same Trivedi account opens every app, so a sign-in for the home page, /account or another app says so instead of "Ledger Desk".
-  const APPNAME = (() => { if (ONSITE) return 'Trivedi POS'; const n = NEXT; return /^\/books(\/|$)/.test(n) ? 'Ledger Desk' : /^\/pdfstudio/.test(n) ? 'PdfStudio' : /^\/hotel/.test(n) ? 'Hotel Desk' : /^\/pos/.test(n) ? 'Store POS' : /^\/draft/.test(n) ? 'DraftStudio' : /^\/math/.test(n) ? 'Kids Math' : 'Trivedi POS'; })();
+  const APPNAME = (() => { if (ONSITE) return 'Trivedi POS'; const n = NEXT; return /^\/books(\/|$)/.test(n) ? 'Ledger Desk' : /^\/pdfstudio/.test(n) ? 'PdfStudio' : /^\/hotel/.test(n) ? 'Hotel Desk' : /^\/pos/.test(n) ? 'Store POS' : /^\/draft/.test(n) ? 'DraftStudio' : /^\/math/.test(n) ? 'Kids Math' : /^\/flyfast/.test(n) ? 'FlyFast' : 'Trivedi POS'; })();
   try { document.querySelectorAll('.brand-name').forEach(e => { e.textContent = APPNAME; }); if ($('sub') && /Trivedi account/.test($('sub').textContent)) $('sub').textContent = APPNAME === 'Trivedi POS' ? 'One account for all your Trivedi POS apps' : 'Sign in with your Trivedi account'; } catch (e) { /* keep the default */ }
   const code = location.pathname === '/books/invite' ? params.get('code') || '' : '';
   const post = (url, body) => fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-LD': '1' }, body: JSON.stringify(body) })
