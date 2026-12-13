@@ -176,4 +176,28 @@ await t('out of order follows the guest: extending pushes the block back, the ni
   await okOp('checkOut', { id: g, force: true }); assert.equal(r0().status, 'out'); assert.equal(blk().start, r0().depart, 'block starts on the actual check-out date');
 });
 
+await t('Room Sale Statistics: one line per room, a guest who moves rooms counts under each room, comp nights, payments, and the grand total matches Hotel Statistics (owner, Dec 13)', async () => {
+  const st = (await call('GET', '/state')).json, D = st.config.bdate, ad = site.addDays, card = st.config.codes.find(k => k.type === 'CRED');
+  const busy = new Set(st.res.filter(r => ['reserved', 'inhouse'].includes(r.status)).map(r => r.room)), blk0 = new Set(core.blocks().map(b => b.room));
+  const free = st.config.rooms.filter(r => r.type === 'NK' && !busy.has(r.no) && !blk0.has(r.no)).map(r => r.no), [r1, r2, r3] = free;
+  const a = (await okOp('resSave', { last: 'Mover', first: 'Mo', arrive: D, depart: ad(D, 3), type: 'NK', room: r1, rate: 5000, adults: 2 })).id;
+  await okOp('roomCond', { rooms: [r1, r3], cond: 'R' }).catch(() => {}); await okOp('checkIn', { id: a, dirtyOk: true });
+  await okOp('blockAdd', { room: r2, start: D, end: D, reason: 'test' });
+  await okOp('post', { res: a, kind: 'payment', code: card.code, amount: 3000, last4: '1111' });
+  await okOp('nightAudit', { date: D });   // night 1 in r1
+  const D1 = ad(D, 1); await okOp('blockRemove', { id: core.blocks().find(b => b.room === r2).id }); await okOp('roomMove', { id: a, room: r2 }).catch(async () => okOp('resSave', { ...core.getRes(a), room: r2 }));
+  await okOp('nightAudit', { date: D1 });   // night 2 in r2
+  const D2 = ad(D, 2), b = (await okOp('resSave', { last: 'Comp', first: 'Cy', arrive: D2, depart: ad(D2, 1), type: 'NK', room: r3, rate: 0, rateManual: true })).id;
+  await okOp('checkIn', { id: b, dirtyOk: true }); await okOp('nightAudit', { date: D2 });
+  const R = (await call('GET', '/report', null, { query: { name: 'roomsales', from: D, to: D2 } })).json, tb = R.blocks[0], row = no => tb.rows.find(x => x[0] === no);
+  assert.equal(R.title, 'Room Sale Statistics');
+  assert.equal(row(r1)[2], 1, 'one night sold in the first room'); assert.equal(row(r1)[8], 5000);
+  assert.equal(row(r2)[1], 2, 'out of order on the first night: 2 of 3 nights available'); assert.equal(row(r2)[2], 2, 'nights 2 and 3 count under the new room'); assert.equal(row(r2)[7], 4, 'two guests on each night'); assert.equal(row(r2)[4], 100, 'sold both nights it could be sold');
+  assert.equal(row(r3)[3], 1, 'a $0.00 night is complimentary'); assert.equal(row(r3)[2], 0);
+  assert.equal(row(r1)[11], 3000, 'the payment goes to the room the guest was in that day');
+  const S = (await call('GET', '/report', null, { query: { name: 'stats2', from: D, to: D2 } })).json.cols.day, G = tb.foot;
+  assert.equal(G[0], 'Grand Total'); assert.equal(G[8], S.roomRev); assert.equal(G[9], S.otherRev); assert.equal(G[10], S.tax); assert.equal(G[11], -S.payments, 'totals match Hotel Statistics');
+  assert.ok(Array.isArray(JSON.parse(core.one('SELECT data FROM audits WHERE bdate=?', D).data).oooRooms), 'the night audit now keeps the out-of-order rooms');
+});
+
 console.log('\ncharge: ' + n + ' passed'); export const count = n;

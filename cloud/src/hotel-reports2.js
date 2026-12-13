@@ -180,7 +180,46 @@ function occTax(core, c, q) {
     return table(t.name + (t.jur ? ' (' + t.jur + ')' : '') + ', ' + t.pct + '%', [['Month', 't'], ['Gross room revenue', '$'], ['Exempt room revenue', '$'], ['Taxable room revenue', '$'], ['Rate %', '%'], ['Tax due', '$'], ['Tax collected', '$'], ['Over / (short)', '$']], L, ['Year', sum(L, x => x[1]), sum(L, x => x[2]), sum(L, x => x[3]), t.pct, sum(L, x => x[5]), sum(L, x => x[6]), sum(L, x => x[7])]); }).concat([note('Gross room revenue is every room charge (room, no-show and cancellation fees) net of adjustments. Exempt revenue is room charges where this tax was not posted. Check the filing form for your state or county: some places allow other deductions that this worksheet does not know about.')]));
 }
 
-export const RUN = { hkprod: hkProd, inspect, roomcases: roomCases, lostfound: lostFound, sla, guestjourney: guestJourney, prearrival: preArrival, repeatnoshow: repeatNoShow, unusual, reasons: reasonReport, actlog: activityLog, reprintlog: reprintLog, retention, ustax: usTax, occtax: occTax };
+/* ---------- Room Sale Statistics (owner, Dec 13 2026: the per-room report his old system printed for the accountant) ---------- */
+// One line per room for the dates: nights it could be sold, nights sold, free (comp) nights, occupancy, ADR, RevPAR, guests, and the money
+// posted to it: room charges, extra charges, tax and payments received. Money is counted by posting date like Hotel Statistics, so the
+// Grand Total matches that report for the same dates. Each night's room charge carries its room ("#107 ..."), so a guest who moved rooms
+// counts under the right room each night; other lines go to the room the guest was in that day.
+const PAY_KINDS = ['CASH', 'CRED', 'AREC', 'GFTCRD'];
+function roomSales(core, c, q) {
+  const { from, to } = K.span(q, c, { max: 400, defFrom: c.bdate.slice(0, 8) + '01', defTo: c.bdate }), kinds = core.kindOf(c), days = [];
+  for (let d = from; d <= to; d = addDays(d, 1)) days.push(d);
+  // which rooms were out of order on which day: saved by each night audit since Dec 13 2026; the open day and later use today's list
+  const oooOn = {}, blks = core.blocks(); let unknown = 0;
+  for (const x of core.rows('SELECT bdate, data FROM audits WHERE bdate>=? AND bdate<=?', from, to)) { const a = JSON.parse(x.data); if (Array.isArray(a.oooRooms)) oooOn[x.bdate] = new Set(a.oooRooms); else if (a.ooo) unknown++; }
+  for (const d of days) if (!oooOn[d] && d >= c.bdate) oooOn[d] = new Set(blks.filter(b => b.start <= d && d <= b.end).map(b => b.room));
+  const L = core.rows("SELECT l.id, l.res, l.bdate, l.code, l.comment, l.amount, IFNULL(l.par,'') par, l.voided, r.room resRoom, json_extract(r.data,'$.adults') ad, json_extract(r.data,'$.children') ch FROM lines l LEFT JOIN res r ON r.id=l.res WHERE l.bdate>=? AND l.bdate<=? ORDER BY l.id", from, to);
+  const roomOfLine = l => { const m = /^#(\S+)\s/.exec(l.comment || ''); return m ? m[1] : ''; };
+  // the room each guest was in on each day, from their room-charge lines (a few weeks back too, for payments made on the first days)
+  const ids = [...new Set(L.map(l => l.res))], stayRoom = {};
+  for (let i = 0; i < ids.length; i += 300) for (const l of core.rows("SELECT res, bdate, comment FROM lines WHERE code='RM' AND IFNULL(par,'')='' AND bdate>=? AND bdate<=? AND res IN (" + ids.slice(i, i + 300).map(() => '?').join(',') + ') ORDER BY bdate', addDays(from, -62), to, ...ids.slice(i, i + 300))) {
+    const rm = roomOfLine(l); if (rm) (stayRoom[l.res] = stayRoom[l.res] || []).push([l.bdate, rm]);
+  }
+  const roomFor = l => { const own = l.code === 'RM' && !l.par ? roomOfLine(l) : ''; if (own) return own; let rm = ''; for (const [d, r] of stayRoom[l.res] || []) { if (d <= l.bdate) rm = r; else break; } return rm || l.resRoom || ''; };
+  const by = {}, row = no => by[no] = by[no] || { no, nights: 0, sold: 0, comp: 0, pax: 0, room: 0, extra: 0, tax: 0, paid: 0 };
+  for (const rm of c.rooms) row(rm.no).nights = days.filter(d => !(oooOn[d] && oooOn[d].has(rm.no))).length;
+  for (const l of L) {
+    const k = kinds[l.code] || '', o = row(roomFor(l) || '(no room)');
+    if (k === 'ROOM') { o.room += l.amount; if (!l.par && !l.voided && !/^(VOID|EDIT #\d+):/.test(l.comment || '')) { if (l.amount > 0) { o.sold++; o.pax += (Number(l.ad) || 0) + (Number(l.ch) || 0) || 1; } else if (l.amount === 0) o.comp++; } }
+    else if (k === 'MISC') o.extra += l.amount;
+    else if (k === 'TAX') o.tax += l.amount;
+    else if (PAY_KINDS.includes(k)) o.paid -= l.amount;
+  }
+  const num = s => String(s).replace(/\D/g, '').padStart(8, '0') + s, R = Object.values(by).sort((a, b) => (a.no === '(no room)') - (b.no === '(no room)') || num(a.no).localeCompare(num(b.no)));
+  const line = o => [o.no, o.nights, o.sold, o.comp, pct(o.sold, o.nights), per(o.room, o.sold), per(o.room, o.nights), o.pax, o.room, o.extra, o.tax, o.paid];
+  const T = R.reduce((t, o) => { for (const k of ['nights', 'sold', 'comp', 'pax', 'room', 'extra', 'tax', 'paid']) t[k] += o[k]; return t; }, { no: 'Grand Total', nights: 0, sold: 0, comp: 0, pax: 0, room: 0, extra: 0, tax: 0, paid: 0 });
+  return doc('Room Sale Statistics', 'From ' + from + ' to ' + to, [
+    table('', ['Room', ['Total room nights', 'n'], ['Rooms sold', 'n'], ['Complimentary', 'n'], ['Occ %', '%'], ['ADR', '$'], ['RevPAR', '$'], ['Pax', 'n'], ['Room charges', '$'], ['Extra charges', '$'], ['Tax', '$'], ['Receipt', '$']], R.map(line), line(T)),
+    note('Total room nights: the nights in the dates that the room was not out of order. Rooms sold: nights charged for that room (a voided night is not counted). Complimentary: nights charged at $0.00. ADR: room charges ÷ rooms sold. RevPAR: room charges ÷ total room nights. Pax: guests (adults and children) on the nights sold. Room charges, extra charges and tax are what was posted in the dates, voids and adjustments included, so the Grand Total matches Hotel Statistics for the same dates. Receipt: payments taken in the dates (cash, cards, gift cards and bills moved to a company account).'
+      + (unknown ? ' Out-of-order rooms are recorded room by room only from December 13, 2026: on ' + unknown + ' earlier night' + (unknown === 1 ? '' : 's') + ' in these dates some rooms were out of order, and those nights are counted as available here.' : ''))]);
+}
+
+export const RUN = { roomsales: roomSales, hkprod: hkProd, inspect, roomcases: roomCases, lostfound: lostFound, sla, guestjourney: guestJourney, prearrival: preArrival, repeatnoshow: repeatNoShow, unusual, reasons: reasonReport, actlog: activityLog, reprintlog: reprintLog, retention, ustax: usTax, occtax: occTax };
 export const CATALOG = [
   { id: 'hkprod', cat: 'Housekeeping Reports', name: 'Housekeeping Productivity', desc: 'Rooms cleaned and minutes per room for each housekeeper, tasks closed and how many were late.', who: 'boss', opts: DATES, back: 7 },
   { id: 'inspect', cat: 'Housekeeping Reports', name: 'Inspection Pass Rate and Turn Time', desc: 'Percent of cleans that passed inspection, by inspector and room type, and how long a room takes from check-out to ready.', who: 'boss', opts: DATES, back: 30 },
@@ -195,5 +234,6 @@ export const CATALOG = [
   { id: 'actlog', cat: 'Compliance and Tax Reports', name: 'Activity Log', desc: 'Who changed which setting (from what to what), what staff did at the desk, and staff sign-ins and failed tries.', who: 'boss', opts: DATES.concat([{ k: 'show', t: 'select', l: 'Show:', o: [['all', 'Everything'], ['settings', 'Setting changes'], ['actions', 'Desk actions'], ['signins', 'Sign-ins']], d: 'all' }, { k: 'user', t: 'text', l: 'Person (part of the name):' }]), back: 7, top: 1 },
   { id: 'reprintlog', cat: 'Compliance and Tax Reports', name: 'Folio Reprint Log', desc: 'Who printed which folio and when.', who: 'boss', opts: DATES, back: 30 },
   { id: 'retention', cat: 'Compliance and Tax Reports', name: 'Guest Data Retention', desc: 'Old stays that still hold guest names, contact details or IDs, against the hotel\'s privacy settings.', who: 'boss', opts: [{ k: 'months', t: 'num', l: 'Older than (months, blank = the hotel\'s setting):', d: '' }] },
+  { id: 'roomsales', cat: 'Accounting Reports', name: 'Room Sale Statistics', desc: 'Every room for the dates chosen: nights available and sold, complimentary nights, occupancy, ADR, RevPAR, guests, room and extra charges, tax and payments received, with a grand total. For the accountant.', who: 'boss', opts: DATES, monthStart: 1 },
   { id: 'ustax', cat: 'Compliance and Tax Reports', name: 'US Tax Report', desc: 'Taxable and exempt room revenue, tax by each tax authority, and exempt stays by reason and certificate number.', who: 'boss', opts: DATES, monthStart: 1 },
   { id: 'occtax', cat: 'Compliance and Tax Reports', name: 'Occupancy Tax Return Worksheet', desc: 'By month for a year: gross, exempt and taxable room revenue, tax due and tax collected, ready for the occupancy or lodging tax return.', who: 'boss', opts: [{ k: 'year', t: 'select', l: 'Year:', o: 'years', d: '' }, { k: 'tax', t: 'select', l: 'Tax:', o: 'taxes', d: '' }] }];

@@ -1347,7 +1347,7 @@ const printedAt = () => new Date().toLocaleString('en-US', { month: 'numeric', d
 function sheet(title, bodyHtml, o) {
   o = o || {}; const logo = pfLogo();
   return `<div class="sheet">${logo ? '<div class="sh-logo">' + logo + '</div>' : ''}<div class="sh-title">${esc(title)}</div>
-    <div class="sh-head"><span>Business Date: ${esc(mdy(o.date || B()))}</span><span>Property: ${esc(S.config.name)}</span><span>Shift: ${esc(o.shift || 'All')}</span><span>User: ${esc(o.user || S.me.name)}</span></div>
+    <div class="sh-head"><span>${o.to && o.date && o.to !== o.date ? 'Dates: ' + esc(mdy(o.date)) + ' to ' + esc(mdy(o.to)) : 'Business Date: ' + esc(mdy(o.date || B()))}</span><span>Property: ${esc(S.config.name)}</span><span>Shift: ${esc(o.shift || 'All')}</span><span>User: ${esc(o.user || S.me.name)}</span></div>
     <div class="sh-body">${bodyHtml}</div>
     <div class="sh-foot"><span>Date/Time of Printing: ${esc(printedAt())}</span><span>Page 1 of 1</span></div></div>`;
 }
@@ -1407,7 +1407,7 @@ async function buildReport() {
   if (ne) {
     const qs = new URLSearchParams({ name: view.rep, from: view.from, to: view.to, tz: (Intl.DateTimeFormat().resolvedOptions() || {}).timeZone || '' }); for (const [k, v] of Object.entries(opt)) if (k !== 'csv' && v !== '' && v != null && v !== false) qs.set(k, v);
     const R = await api('/report?' + qs.toString());
-    return { title: R.title, html: `<div class="docw ${R.owner ? 'owner' : ''}">` + sheet(R.title, docHtml(R), { date: view.from }) + '</div>', csv: docCsv(R), date: view.from };
+    return { title: R.title, html: `<div class="docw ${R.owner ? 'owner' : ''}">` + sheet(R.title, docHtml(R), { date: view.from, to: R.sub && /\bto\b/.test(R.sub) ? view.to : '' }) + '</div>', csv: docCsv(R), date: view.from };
   }
   let date = DATED[view.rep] ? view.from : B(), user = '';
   const api2 = (name, extra) => api(`/report?name=${name}&from=${view.from}&to=${view.to}${extra || ''}`);
