@@ -12,7 +12,8 @@
     { name: 'Hotel Desk', sub: 'Front desk', href: '/hotel/', match: /^\/hotel(\/|$)/ },
     { name: 'Store POS', sub: 'Back office', href: '/pos/', match: /^\/pos(\/|$)/ },
     { name: 'PdfStudio', sub: 'PDF editor', href: '/pdfstudio/', match: /^\/pdfstudio(\/|$)/ },
-    { name: 'DraftStudio', sub: 'Drafting (CAD)', href: '/draft/', match: /^\/draft(\/|$)/ }
+    { name: 'DraftStudio', sub: 'Drafting (CAD)', href: '/draft/', match: /^\/draft(\/|$)/ },
+    { name: 'FlyFast', sub: 'Transport (LR)', href: '/flyfast/', match: /^\/flyfast(\/|$)/ }
   ];
   function start() {
     var host = document.createElement('div');
