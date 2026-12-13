@@ -670,7 +670,7 @@ export class HotelCore {
     const arrivals = act.filter(r => r.status === 'reserved' && r.arrive <= d), total = c.rooms.length;
     const rev = inh.reduce((s, r) => s + this.nightRate(r, d), 0), sold = inh.length, sellable = total - ooo;
     return { total, ooo, sold, vacant: total - sold - ooo, arrivalsLeft: arrivals.length, checkedIn: inh.filter(r => r.arrive === d).length, dueOut: inh.filter(r => r.depart <= d).length,
-      stayovers: inh.filter(r => r.depart > d).length, adults: inh.reduce((s, r) => s + (r.adults || 0), 0), children: inh.reduce((s, r) => s + (r.children || 0), 0),
+      stayovers: inh.filter(r => r.depart > d).length, dayUse: inh.filter(r => r.dayUse).length, comp: inh.filter(r => !r.dayUse && !r.noPost && r.depart > d && this.nightRate(r, d) === 0).length, adults: inh.reduce((s, r) => s + (r.adults || 0), 0), children: inh.reduce((s, r) => s + (r.children || 0), 0),
       occ: sellable ? Math.round(sold / sellable * 10000) / 100 : 0, occAll: total ? Math.round(sold / total * 10000) / 100 : 0, roomRev: rev, adr: sold ? Math.round(rev / sold) : 0, revpar: total ? Math.round(rev / total) : 0 };
   }
   state(me) {
@@ -891,15 +891,15 @@ export class HotelCore {
   // Final Transaction Closeout: per posting code: opening balance (this year, before the date), the day, its adjustments, month to date, year to date.
   closeout2(q, c) {
     const date = isDate(q.date) ? q.date : isDate(q.from) ? q.from : c.bdate, y0 = RW.fyStartOf(c, date), m0 = date.slice(0, 7) + '-01';
-    const by = {}; for (const x of this.rows("SELECT code, COUNT(*) cnt, SUM(CASE WHEN bdate<? THEN amount ELSE 0 END) opening, SUM(CASE WHEN bdate=? THEN amount ELSE 0 END) today, SUM(CASE WHEN bdate=? AND substr(comment,1,4)='ADJ:' THEN amount ELSE 0 END) adj, SUM(CASE WHEN bdate>=? THEN amount ELSE 0 END) ptd, SUM(amount) ytd FROM lines WHERE bdate>=? AND bdate<=? GROUP BY code", date, date, date, m0, y0, date)) by[x.code] = x;
-    const ORDER = [['AREC', 'ACCOUNTS RECEIVABLE'], ['ADMIN', 'ADMINISTRATION'], ['CASH', 'CASH'], ['CRED', 'CREDIT CARD'], ['GFTCRD', 'GIFT CARD'], ['MISC', 'MISCELLANEOUS'], ['ROOM', 'ROOM'], ['TAX', 'TAX']];
+    const by = {}; for (const x of this.rows("SELECT code, COUNT(*) cnt, SUM(CASE WHEN bdate<? THEN amount ELSE 0 END) opening, SUM(CASE WHEN bdate=? AND substr(COALESCE(comment,''),1,4)<>'ADJ:' THEN amount ELSE 0 END) today, SUM(CASE WHEN bdate=? AND substr(comment,1,4)='ADJ:' THEN amount ELSE 0 END) adj, SUM(CASE WHEN bdate>=? THEN amount ELSE 0 END) ptd, SUM(amount) ytd FROM lines WHERE bdate>=? AND bdate<=? GROUP BY code", date, date, date, m0, y0, date)) by[x.code] = x;
+    const ORDER = [['AREC', 'ACCOUNTS RECEIVABLE'], ['ADMIN', 'ADMINISTRATION'], ['CASH', 'CASH'], ['CRED', 'CREDIT CARDS'], ['GFTCRD', 'GIFT CARD'], ['MISC', 'MISCELLANEOUS'], ['ROOM', 'ROOM REVENUE'], ['TAX', 'TAX']];   // labels and order as on the Choice Advantage closeout
     const known = this.kindOf(c), names = {}; for (const k of c.codes) names[k.code] = k.name; for (const t of c.taxes || []) names[t.code] = t.name;
     const zero = () => ({ opening: 0, today: 0, adj: 0, net: 0, ptd: 0, ytd: 0 }), add = (a, x) => { for (const k of Object.keys(a)) a[k] += x[k] || 0; };
     const grand = zero(), groups = [];
     for (const [type, label] of ORDER) {
       const codes = Object.keys(by).filter(code => (known[code] || 'ADMIN') === type); if (!codes.length) continue;   // a code that was removed from setup is shown under ADMINISTRATION
-      const order = Object.keys(known); codes.sort((a, b) => (order.indexOf(a) + 1 || 9999) - (order.indexOf(b) + 1 || 9999) || (a < b ? -1 : 1));
-      const total = zero(), rows = codes.map(code => { const x = by[code], r = { code, name: names[code] || code, opening: x.opening, today: x.today, adj: x.adj, net: x.today, ptd: x.ptd, ytd: x.ytd }; add(total, r); return r; });
+      codes.sort((a, b) => String(names[a] || a).localeCompare(String(names[b] || b)) || (a < b ? -1 : 1));   // A to Z by description, like Choice
+      const total = zero(), rows = codes.map(code => { const x = by[code], r = { code, name: names[code] || code, opening: x.opening, today: x.today, adj: x.adj, net: x.today + x.adj, ptd: x.ptd, ytd: x.ytd }; add(total, r); return r; });
       add(grand, total); groups.push({ type, label, rows, total });
     }
     return { date, groups, grand };
@@ -927,16 +927,32 @@ export class HotelCore {
   stats2(q, c) {
     const from = isDate(q.from) ? q.from : c.bdate, to = isDate(q.to) && q.to >= from ? q.to : from, kinds = this.kindOf(c);
     const period = (f, t) => {
-      let total = 0, ooo = 0, sold = 0, stay = 0, any = false; const add = a => { total += a.total || 0; ooo += a.ooo || 0; sold += a.sold || 0; stay += a.stayovers || 0; any = true; };
+      let total = 0, ooo = 0, sold = 0, dayUse = 0, comp = 0, adults = 0, children = 0;
+      const add = a => { total += a.total || 0; ooo += a.ooo || 0; sold += a.sold || 0; dayUse += a.dayUse || 0; comp += a.comp != null ? a.comp : ((a.flags || {}).zeroRate || []).length; adults += a.adults || 0; children += a.children || 0; };
       for (const x of this.rows('SELECT data FROM audits WHERE bdate>=? AND bdate<=?', f, t)) add(JSON.parse(x.data));
       if (c.bdate && f <= c.bdate && c.bdate <= t) add(this.stats(c));
-      let roomRev = 0, otherRev = 0, tax = 0, payments = 0;
-      for (const x of this.rows('SELECT code, SUM(amount) n FROM lines WHERE bdate>=? AND bdate<=? GROUP BY code', f, t)) { const k = kinds[x.code]; if (k === 'ROOM') roomRev += x.n; else if (k === 'MISC') otherRev += x.n; else if (k === 'TAX') tax += x.n; else if (PAY_TYPES.includes(k)) payments += x.n; }
-      const avail = total - ooo, pct = (a, b) => b > 0 ? Math.round(a / b * 10000) / 100 : 0;
-      return { total, ooo, avail, stay, sold, revRooms: sold, occupied: sold, occAvail: pct(sold, avail), occTotal: pct(sold, total), adr: sold ? Math.round(roomRev / sold) : 0, revpar: total ? Math.round(roomRev / total) : 0, roomRev, otherRev, tax, totalRev: roomRev + otherRev + tax, payments };
+      let roomRev = 0, roomExempt = 0, otherRev = 0, tax = 0, payments = 0;
+      const st = {};   // per stay and day: room revenue, and whether any tax was charged on it (a tax line's par is the code it belongs to)
+      for (const x of this.rows("SELECT res, bdate, code, COALESCE(par,'') par, SUM(amount) n FROM lines WHERE bdate>=? AND bdate<=? GROUP BY res, bdate, code, par", f, t)) {
+        const k = kinds[x.code];
+        if (x.par) { tax += x.n; if (kinds[x.par] === 'ROOM' && x.n) (st[x.res + '|' + x.bdate] = st[x.res + '|' + x.bdate] || { room: 0, taxed: false }).taxed = true; continue; }
+        if (k === 'ROOM') { roomRev += x.n; (st[x.res + '|' + x.bdate] = st[x.res + '|' + x.bdate] || { room: 0, taxed: false }).room += x.n; } else if (k === 'MISC') otherRev += x.n; else if (k === 'TAX') tax += x.n; else if (PAY_TYPES.includes(k)) payments += x.n;
+      }
+      for (const v of Object.values(st)) if (!v.taxed) roomExempt += v.room;
+      // today's activity, from the stays themselves
+      const R = this.rows("SELECT status, arrive, depart, json_extract(data,'$.source') src FROM res WHERE (arrive>=? AND arrive<=?) OR (status='out' AND depart>=? AND depart<=?)", f, t, f, t), inR = d => d >= f && d <= t;
+      const came = R.filter(r => inR(r.arrive) && (r.status === 'inhouse' || r.status === 'out')), walk = came.filter(r => /^walk/i.test(String(r.src || ''))).length;
+      const act = { arrived: came.length - walk, walkIns: walk, noShows: R.filter(r => inR(r.arrive) && r.status === 'noshow').length, cancels: R.filter(r => inR(r.arrive) && r.status === 'cancelled').length, checkedOut: R.filter(r => r.status === 'out' && inR(r.depart)).length };
+      const avail = total - ooo, occupied = sold, nonRev = Math.min(comp, sold), revRooms = sold - nonRev, stay = sold - dayUse, guests = adults + children;
+      const pct = (a, b) => b > 0 ? Math.round(a / b * 10000) / 100 : 0, per = (a, b) => b > 0 ? Math.round(a / b) : 0;
+      return { total, ooo, avail, dayUse, stay, revRooms, comp: nonRev, nonRev, occupied, sold, occAvail: pct(occupied, avail), occTotal: pct(occupied, total), strOcc: pct(revRooms, total),
+        adrStay: per(roomRev, stay), adr: per(roomRev, revRooms), strAdr: per(roomRev, revRooms), adrOcc: per(roomRev, occupied), revpar: per(roomRev, avail), strRevpar: per(roomRev, total),
+        roomTaxed: roomRev - roomExempt, roomExempt, roomRev, otherRev, totalRev: roomRev + otherRev, tax, payments,
+        adults, children, guests, adultsPerRoom: occupied ? Math.round(adults / occupied * 100) / 100 : 0, ratePerAdult: per(roomRev, adults), revPerAdult: per(roomRev + otherRev, adults), ...act };
     };
     const m0 = to.slice(0, 7) + '-01', y0 = RW.fyStartOf(c, to), ly = d => this.yearAgo(d);
-    return { from, to, includesToday: !!c.bdate && from <= c.bdate && c.bdate <= to, cols: { day: period(from, to), ptd: period(m0, to), lyPtd: period(ly(m0), ly(to)), ytd: period(y0, to), lyYtd: period(ly(y0), ly(to)) } };
+    const last = this.one('SELECT bdate, data FROM audits ORDER BY bdate DESC LIMIT 1'), lastAt = last ? (JSON.parse(last.data).at || 0) : 0;
+    return { from, to, includesToday: !!c.bdate && from <= c.bdate && c.bdate <= to, dataAsOf: lastAt, cols: { day: period(from, to), ptd: period(m0, to), lyPtd: period(ly(m0), ly(to)), ytd: period(y0, to), lyYtd: period(ly(y0), ly(to)) } };
   }
   // Reservation Activity: reservations made (created) in the dates, any status. `tz` (optional) is the time zone the dates are read in.
   activity(q, c) {

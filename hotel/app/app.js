@@ -1274,7 +1274,7 @@ const OPT_RANGE = () => [{ k: 'from', t: 'date', l: '*Start Date:' }, { k: 'to',
 const REP_OPTS = {
   shift: () => [{ k: 'from', t: 'date', l: 'Date:' }, { k: 'user', t: 'select', l: 'User ID:', o: [['All', 'Select All']], d: 'All' }, { k: 'drawer', t: 'money', l: 'Drawer Total:', d: '' }, { k: 'details', t: 'check', l: 'Transaction Details:', d: true }],
   closeout: () => [{ k: 'from', t: 'date', l: 'Date:' }],
-  stats: () => [{ k: 'to', t: 'date', l: '*End Date:' }],   // owner, Dec 11: no start date; the report always starts on January 1 of the end date's year
+  stats: () => [{ k: 'to', t: 'date', l: '*Business Date:' }],   // owner, Dec 13: like Choice: one business date, with PTD, last year PTD, YTD and last YTD beside it (was Jan 1 to the end date, Dec 11)
   journal: () => OPT_RANGE().concat([{ k: 'code', t: 'checks', l: 'Transactions:', o: optCodes(), d: '' }]), cancel: OPT_RANGE, noshow: OPT_RANGE, shifts: OPT_RANGE,
   inhouse: () => [{ k: 'sort', t: 'select', l: 'Sort:', o: [['name', 'Guest Name'], ['room', 'Room'], ['account', 'Account']], d: 'name' }, { k: 'type', t: 'select', l: 'Room Type:', o: optTypes(), d: '' }],
   vacant: () => [{ k: 'type', t: 'select', l: 'Room Type:', o: optTypes(), d: '' }, { k: 'cond', t: 'select', l: 'Condition:', o: [['', 'Select All'], ['C', 'Clean'], ['D', 'Dirty']], d: '' },
@@ -1437,9 +1437,9 @@ async function buildReport() {
   else if (view.rep === 'closeout') {
     const R = await api(`/report?name=closeout2&date=${view.from}`), row = (label, x) => [label, mm(x.opening), mm(x.today), mm(x.adj), mm(x.net), mm(x.ptd), mm(x.ytd)];
     const rows = []; for (const g of R.groups) { rows.push(`<tr class="grp"><td colspan="7">Transaction Type: ${esc(g.label)}</td></tr>`); for (const x of g.rows) rows.push(`<tr><td class="lbl">${esc(x.name)} (${esc(x.code)})</td>${row('', x).slice(1).map(v => `<td class="num">${v}</td>`).join('')}</tr>`); rows.push(tot('Total For ' + esc(g.label) + ':', row('', g.total).slice(1))); }
-    if (R.groups.length) rows.push(tot('Grand Total:', row('', R.grand).slice(1)));
+    if (R.groups.length) rows.push(tot('Totals:', row('', R.grand).slice(1)));
     h = T(['Description (Transaction Code)', "#Today's Opening Balance", "#Today's Totals (Include Corrections)", "#Today's Adjustments", "#Today's Net", '#PTD Totals', '#YTD Totals'], rows, 'co');
-    csv = [csv[0]].concat(R.groups.flatMap(g => g.rows.map(x => row(`${x.name} (${x.code})`, x)).concat([row('Total For ' + g.label + ':', g.total)])), R.groups.length ? [row('Grand Total:', R.grand)] : []);
+    csv = [csv[0]].concat(R.groups.flatMap(g => g.rows.map(x => row(`${x.name} (${x.code})`, x)).concat([row('Total For ' + g.label + ':', g.total)])), R.groups.length ? [row('Totals:', R.grand)] : []);
   }
   else if (view.rep === 'shift') {
     const R = await api(`/report?name=shift2&date=${view.from}&user=${encodeURIComponent(opt.user || 'All')}` + (String(opt.drawer || '').trim() ? '&drawer=' + toCents(opt.drawer) : ''));
@@ -1454,16 +1454,21 @@ async function buildReport() {
       + tot('Total For: ' + esc(g.name) + ' (' + esc(g.code) + ')', [money(g.total), money(0)], 8) + '</table>';
     if (!R.codes.length) h += '<div class="empty">No payments were posted on this date.</div>';
   }
-  else if (view.rep === 'stats') {
-    view.to = view.to || B(); view.from = view.to.slice(0, 4) + '-01-01'; date = view.to;
+  else if (view.rep === 'stats') {   // laid out like the Choice Advantage "Hotel Statistics" report
+    view.to = view.to || B(); view.from = view.to; date = view.to;
     const R = await api(`/report?name=stats2&from=${view.from}&to=${view.to}`), C = R.cols, cs = [C.day, C.ptd, C.lyPtd, C.ytd, C.lyYtd];
     const line = (label, f, o) => { o = o || {}; return `<tr class="${o.b ? 'b' : ''}"><td class="ind">${label}</td>${cs.map(c => `<td class="num">${f(c)}</td>`).join('')}</tr>`; };
-    const sec = n => `<tr class="ssec"><td colspan="6">${n}</td></tr>`, int = k => c => c[k], pct = k => c => c[k].toFixed(2) + '%', mon = k => c => mm(c[k]);
-    const rows = [sec('Room Statistics'), line('Total Rooms', int('total')), line('Out Of Order', int('ooo')), line('Rooms Available to Sell', int('avail'), { b: 1 }), line('Stay Over Rooms', int('stay')), line('Total Revenue Rooms', int('revRooms'), { b: 1 }), line('Total Occupied Rooms', int('occupied'), { b: 1 }),
-      sec('Performance Statistics'), line('Occ% of Total Available Rooms', pct('occAvail')), line('Occ% of Total Rooms', pct('occTotal')), line('ADR for Total Rev Rooms', mon('adr')), line('RevPar', mon('revpar')),
-      sec('Revenue'), line('Room Revenue', mon('roomRev')), line('Other Revenue', mon('otherRev')), line('Total Tax', mon('tax')), line('Total Revenue', mon('totalRev'), { b: 1 }), line('Total Payments', mon('payments'))];
-    h = T(['', '#' + (R.from === R.to ? mdy(R.from) : mdy(R.from) + ' - ' + mdy(R.to)), '#PTD', '#Last Year PTD', '#YTD', '#Last YTD'], rows, 'st');
-    csv = [csv[0]].concat(rows.filter(r => !/class="ssec"/.test(r)).map(r => { const d = document.createElement('table'); d.innerHTML = r; return [...d.querySelectorAll('td')].map(td => td.textContent); }));
+    const sec = (n, h) => `<tr class="ssec"><td>${n}</td>${h.map(x => `<td class="num">${x}</td>`).join('')}</tr>`, d1 = mdy(R.to);
+    const hd = (a, b) => [d1, a + 'PTD', 'Last Year PTD', b, 'Last YTD'], cur = hd('Current ', 'Current YTD');
+    const int = k => c => Number(c[k] || 0).toLocaleString('en-US'), pct = k => c => c[k].toFixed(2) + '%', mon = k => c => mm(c[k]), dec = k => c => Number(c[k] || 0).toFixed(2);
+    const rows = [sec('Room Statistics', hd('', 'YTD')), line('Total Rooms', int('total')), line('Out Of Order', int('ooo')), line('Rooms Available to Sell', int('avail'), { b: 1 }), line('Day Use Rooms', int('dayUse')), line('Stay Over Rooms', int('stay')), line('Total Revenue Rooms', int('revRooms'), { b: 1 }), line('Comp Rooms', int('comp')), line('Total Non-Revenue Rooms', int('nonRev'), { b: 1 }), line('Total Occupied Rooms', int('occupied'), { b: 1 }),
+      sec('Performance Statistics', cur), line('Occ% of Total Available Rooms', pct('occAvail')), line('Occ% of Total Rooms', pct('occTotal')), line('STR (STAR) Occ% of Total Rooms', pct('strOcc')), line('ADR Stay Over Rooms', mon('adrStay')), line('ADR for Total Rev Rooms.', mon('adr')), line('STR (STAR) ADR for Total Rev Rooms.', mon('strAdr')), line('ADR for Total Occupied Rooms', mon('adrOcc')), line('RevPar', mon('revpar')), line('STR (STAR) RevPar', mon('strRevpar')),
+      sec('Revenue', cur), line('Room Rev(Non-Exempt From Tax)', mon('roomTaxed')), line('Room Rev(Exempt From All Tax)', mon('roomExempt')), line('Total Room Revenue', mon('roomRev'), { b: 1 }), line('Other Revenue', mon('otherRev')), line('Total Revenue', mon('totalRev'), { b: 1 }),
+      sec('Guest Statistics', cur), line('Number of Adults', int('adults')), line('Number of Children', int('children')), line('Total Number of Guests', int('guests'), { b: 1 }), line('Average Adults Per Room', dec('adultsPerRoom')), line('Average Rate Per Adult', mon('ratePerAdult')), line('Average Revenue Per Adult', mon('revPerAdult')),
+      sec("Today's Activity", cur), line('Arrived With Reservations', int('arrived')), line('Walk Ins', int('walkIns')), line('No Shows', int('noShows')), line("Cancellations for Today's Arrivals", int('cancels')), line('Checked Out Today', int('checkedOut'))];
+    h = `<div class="sh-sub"><span>Property Name: ${esc(S.config.name)}</span></div>` + T(['', '#', '#', '#', '#', '#'], rows, 'st nh');
+    csv = [['', d1, 'PTD', 'Last Year PTD', 'YTD', 'Last YTD']].concat(rows.map(r => { const d = document.createElement('table'); d.innerHTML = r; return [...d.querySelectorAll('td')].map(td => td.textContent); }));
+    if (R.dataAsOf) h += `<div class="sh-note">Data Complete as of: ${esc(new Date(R.dataAsOf).toLocaleString('en-US', { month: 'numeric', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }).replace(',', ''))}</div>`;
     if (R.includesToday) h += '<div class="sh-note">Includes the open business date (today so far).</div>';
   }
   else if (view.rep === 'rwmembers' || view.rep === 'rwstats') {
@@ -2329,7 +2334,7 @@ document.addEventListener('click', async e => {
   if (a === 'printHk') return printHtml(sheet('Housekeeping Check-off List', hkCheckHtml()));
   if (a === 'rep') { view.rep = el.dataset.rep; view.repLabel = el.dataset.label || ''; view.repStage = 'options'; view.opt = {}; repDefaults(); return render(); }
   if (a === 'repRun') return run(async () => {
-    readOpts(); if (view.rep === 'stats') { view.to = view.to || B(); view.from = view.to.slice(0, 4) + '-01-01'; } view.from = view.from || B(); if (!repFields().some(f => f.k === 'to') || !view.to || view.to < view.from) view.to = view.from;
+    readOpts(); if (view.rep === 'stats') { view.to = view.to || view.from || B(); view.from = view.to; /* one business date, like Choice (PTD and YTD columns are added) */ } view.from = view.from || B(); if (!repFields().some(f => f.k === 'to') || !view.to || view.to < view.from) view.to = view.from;
     if (view.opt.csv) { const r = await buildReport(), base = r.title.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase(); downloadCsv(`${base}-${r.date}.csv`, r.csv); return toast('Saved ' + base + '.csv'); }
     view.repStage = 'result'; render(); });
   if (a === 'repBack') { if (view.repStage === 'result') view.repStage = 'options'; else { view.repStage = 'list'; view.rep = ''; } return render(); }

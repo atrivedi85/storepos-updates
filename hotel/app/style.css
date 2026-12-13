@@ -186,7 +186,7 @@ hr.dash{border:0;border-top:1px dashed #888;margin:20px 0}
 .sheet tr.grp td{font-weight:700;padding-top:14px}
 .sheet table.co th:first-child{text-align:right}
 .sheet table.kv{width:auto;margin-left:0}.sheet table.kv td.lbl{text-align:left;font-weight:700;padding-right:36px}.sheet table.kv tr.b td{font-weight:700}
-.sheet table.st td.ind{padding-left:20px}.sheet table.st tr.ssec td{font-weight:700;text-decoration:underline;padding-top:14px;padding-left:6px}.sheet table.st tr.b td{font-weight:700}
+.sheet table.st td.ind{padding-left:20px}.sheet table.st tr.ssec td{font-weight:700;text-decoration:underline;padding-top:14px;padding-left:6px}.sheet table.st tr.b td{font-weight:700}.sheet table.st.nh tr:first-child{display:none}.sheet table.st tr.ssec td.num{white-space:nowrap}
 .sheet table.inh,.sheet table.act{font-size:11px}
 .sheet table.det{table-layout:fixed}.sheet table.det td,.sheet table.det th{padding-left:4px;padding-right:4px;overflow-wrap:anywhere}
 .sheet .sub{font-size:11px;color:#222;white-space:normal}
