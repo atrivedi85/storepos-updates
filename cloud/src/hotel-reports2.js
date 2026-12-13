@@ -159,7 +159,7 @@ function usTax(core, c, q) {
   });
   const auth = {}; for (const t of c.taxes) { const j = t.jur || '(no authority set)', o = by[t.code] || { base: 0, exempt: 0, coll: 0 }; (auth[j] = auth[j] || []).push({ t, ...o, due: Math.round(o.base * t.pct / 100) }); }
   const taxRows = []; let tc2 = 0, td = 0; for (const [j, L] of Object.entries(auth).sort()) { for (const x of L) taxRows.push([j, x.t.name + ' (' + x.t.code + ')', x.t.pct, x.base, x.exempt, x.due, x.coll, x.coll - x.due]); tc2 += sum(L, x => x.coll); td += sum(L, x => x.due); }
-  const ids = Object.keys(ex).map(Number), res = {}; for (let i = 0; i < ids.length; i += 300) for (const x of core.rows('SELECT id, data FROM res WHERE id IN (' + ids.slice(i, i + 300).map(() => '?').join(',') + ')', ...ids.slice(i, i + 300))) res[x.id] = JSON.parse(x.data);
+  const ids = Object.keys(ex).map(Number), res = {}; for (let i = 0; i < ids.length; i += 90) for (const x of core.rows('SELECT id, data FROM res WHERE id IN (' + ids.slice(i, i + 90).map(() => '?').join(',') + ')', ...ids.slice(i, i + 90))) res[x.id] = JSON.parse(x.data);
   const stays = {}, why = {};
   for (const id of ids) { const r = res[id]; if (!r) continue; for (const x of ex[id]) { const [reason, cert] = exemptReason(core, c, r, x.bdate, x.exT[0]), o = stays[id + '|' + reason] = stays[id + '|' + reason] || { r, reason, cert, amt: 0, nights: 0, tax: 0 }; if (x.allEx) o.amt += x.amt; o.nights++; o.tax += sum(x.exT, t => Math.round(x.amt * T[t].pct / 100)); } }
   const S = Object.values(stays); for (const o of S) { const w = why[o.reason + '|' + o.cert] = why[o.reason + '|' + o.cert] || { reason: o.reason, cert: o.cert, stays: 0, nights: 0, amt: 0, tax: 0 }; w.stays++; w.nights += o.nights; w.amt += o.amt; w.tax += o.tax; }
@@ -197,7 +197,7 @@ function roomSales(core, c, q) {
   const roomOfLine = l => { const m = /^#(\S+)\s/.exec(l.comment || ''); return m ? m[1] : ''; };
   // the room each guest was in on each day, from their room-charge lines (a few weeks back too, for payments made on the first days)
   const ids = [...new Set(L.map(l => l.res))], stayRoom = {};
-  for (let i = 0; i < ids.length; i += 300) for (const l of core.rows("SELECT res, bdate, comment FROM lines WHERE code='RM' AND IFNULL(par,'')='' AND bdate>=? AND bdate<=? AND res IN (" + ids.slice(i, i + 300).map(() => '?').join(',') + ') ORDER BY bdate', addDays(from, -62), to, ...ids.slice(i, i + 300))) {
+  for (let i = 0; i < ids.length; i += 90) for (const l of core.rows("SELECT res, bdate, comment FROM lines WHERE code='RM' AND IFNULL(par,'')='' AND bdate>=? AND bdate<=? AND res IN (" + ids.slice(i, i + 90).map(() => '?').join(',') + ') ORDER BY bdate', addDays(from, -62), to, ...ids.slice(i, i + 90))) {   // 90 at a time: the website's database takes at most 100 values per question
     const rm = roomOfLine(l); if (rm) (stayRoom[l.res] = stayRoom[l.res] || []).push([l.bdate, rm]);
   }
   const roomFor = l => { const own = l.code === 'RM' && !l.par ? roomOfLine(l) : ''; if (own) return own; let rm = ''; for (const [d, r] of stayRoom[l.res] || []) { if (d <= l.bdate) rm = r; else break; } return rm || l.resRoom || ''; };

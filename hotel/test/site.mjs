@@ -6,7 +6,8 @@ export async function makeSite(repo) {
   const { dnrPrepare, dnrFinish } = await import(path.join(repo, 'cloud/src/hotel-dnr.js')); const PUSH = await import(path.join(repo, 'cloud/src/hotel-push.js'));
   const { publicHandle, renderBookPage, BOOK_HEADERS } = await import(path.join(repo, 'cloud/src/hotel-book.js')); const { runAny } = await import(path.join(repo, 'cloud/src/hotel-ai.js')); const { syncAllFeeds } = await import(path.join(repo, 'cloud/src/hotel-channels.js'));
   const CX = await import(path.join(repo, 'cloud/src/hotel-channex.js')), CXO = await import(path.join(repo, 'cloud/src/hotel-ota-channex.js')), HUB = await import(path.join(repo, 'cloud/src/hotel-channex-hub.js'));
-  const sqlOf = db => ({ exec(q, ...p) { const rows = db.prepare(q).all(...p); return { toArray: () => rows }; } });
+  // like the website (Cloudflare Durable Object SQLite): at most 100 values in one question, so a report that asks about many guests at once fails here too
+  const sqlOf = db => ({ exec(q, ...p) { if (p.length > 100) throw new Error('too many SQL variables (' + p.length + '; the website allows 100)'); const rows = db.prepare(q).all(...p); return { toArray: () => rows }; } });
   const mails = [], dirDb = new DatabaseSync(':memory:'), hotels = new Map();
   const dir = new DirectoryCore(sqlOf(dirDb), { sendMail: async (cfg, m) => { if (/bounce/.test(m.to)) throw new Error('The email server refused RCPT'); mails.push(m); return true; } });
   const site = { cardLive: new Map(), jobs: [], onJob: null, fetchFn: async () => { throw new Error('no network in tests'); }, ai: async () => { const e = new Error('The AI PC is off. Check in the usual way.'); e.off = true; throw e; }, aiCalls: [] };   // tests replace these: fetchFn gives calendar links, ai(kind, body) is the stand-in AI PC (default: switched off)

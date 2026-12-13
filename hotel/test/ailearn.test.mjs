@@ -178,7 +178,7 @@ await t('a saved AI card counts only the box names and the issuing state; values
   core().sql.exec('DELETE FROM aireads'); const IMGX = jpg(4000, 0x42);
   let r = await checkin({ idImage: IMGX }, { issuer: 'KY', idType: 'Driver license', filled: FILLED, wrong: ['zip', 'city'] }, { cookie: desk }); assert.equal(r.status, 200, JSON.stringify(r.json));
   const row = core().one('SELECT * FROM aireads'); assert.deepEqual([row.state, row.idtype, row.filled], ['KY', 'Driver license', FILLED.join(',')]); assert.deepEqual(row.wrong.split(',').sort(), ['city', 'zip']);
-  const s = all(row); for (const bad of ['Samplefield', 'Alexa', 'T123', '40000', 'Exampleville', '1990', IMGX.slice(40, 90)]) assert.ok(!s.includes(bad), bad);
+  const s = all({ ...row, at: 0, id: 0 }); for (const bad of ['Samplefield', 'Alexa', 'T123', '40000', 'Exampleville', '1990', IMGX.slice(40, 90)]) assert.ok(!s.includes(bad), bad);
   r = await checkin({}, { issuer: 'ky; DROP', idType: 'Spaceship', filled: ['zip', 'zip', 'hair', '<b>'], wrong: ['zip', 'last', 'sex'] }, { cookie: gm }); assert.equal(r.status, 200); const r2 = core().rows('SELECT * FROM aireads ORDER BY id').pop();
   assert.deepEqual([r2.state, r2.idtype, r2.filled, r2.wrong], ['??', '', 'zip', 'zip'], 'a wrong box that was not filled is ignored; unknown names are dropped');
   const n = core().one('SELECT COUNT(*) n FROM aireads').n; await checkin({ read: false }, { issuer: 'KY', filled: ['zip'], wrong: [] }, { cookie: desk }); await checkin({}, undefined, { cookie: desk }); await checkin({}, { issuer: 'KY', filled: [], wrong: [] }, { cookie: desk });
