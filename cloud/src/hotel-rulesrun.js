@@ -474,6 +474,35 @@ export function voidFolio(core, c, me, a) {
   return { balance: core.balance(r.id), lines: live.length, charges, taxes, payments: -pays };
 }
 
+
+// Delete a stay for good (owner, Dec 13 2026): the owner asked for a DELETE button beside VOID on the Payments screen
+// (Reports > Payments by Type), so a stay put in by mistake, or money typed in that was never taken, can be taken out completely.
+// The reservation, its folio lines (charges, taxes and every payment), its card-terminal records and the guest's files and messages are
+// removed: the guest is in no list and no report, and room revenue, tax and payments go down by what was on the folio. Nothing is kept and
+// nothing can be put back (Setup > Backup keeps the hotel's nightly copy). Owner / manager only; the confirmation number, why, and the
+// person's own PIN are asked for. Refused, to be undone in their own screens first: a guest still checked in, a folio billed to a company,
+// a rewards redemption, and a card charge the terminal approved (the money really moved; void or refund it on the terminal first).
+export function deleteStay(core, c, me, a) {
+  if (!isBoss(me)) throw err(403, 'Only the owner or a manager can delete a stay.');
+  const r = core.getRes(Number(a.res));
+  if (r.status === 'inhouse') throw err(400, 'This guest is checked in. Check the guest out first, then delete the stay.');
+  const typed = String(a.confirm == null ? '' : a.confirm).trim().toUpperCase();
+  if (!(typed && (typed === String(r.conf || '').toUpperCase() || (a.multi && typed === 'DELETE')))) throw err(400, 'Type the confirmation number to confirm.');
+  const why = clip(String(a.reason || '').trim(), 100); if (!why) throw err(400, 'Type why the stay is deleted.');
+  RU.needOwnPin(core, c, me, a);
+  if (core.one('SELECT 1 x FROM ar WHERE res=? LIMIT 1', r.id)) throw err(409, 'This stay is billed to a company. Take that off in the company account first; nothing was deleted.');
+  const kinds = {}; for (const k of c.codes) kinds[k.code] = k.type;
+  const L = core.rows('SELECT code, par, amount FROM lines WHERE res=?', r.id);
+  if (L.some(x => x.code === 'RW')) throw err(409, 'This stay has a rewards redemption. Take that off in the Rewards screen first; nothing was deleted.');
+  if (core.one("SELECT 1 x FROM cardtx WHERE res=? AND status IN ('approved','partial','waiting') LIMIT 1", r.id)) throw err(409, 'This stay has a card charge the card terminal approved. Void or refund it on the terminal first; nothing was deleted.');
+  let charges = 0, taxes = 0, pays = 0;
+  for (const x of L) { if (x.par) taxes += x.amount; else if (['CASH', 'CRED', 'AREC', 'GFTCRD', 'ADMIN'].includes(kinds[x.code])) pays += x.amount; else charges += x.amount; }
+  for (const q of ['DELETE FROM lines WHERE res=?', 'DELETE FROM cardtx WHERE res=?', 'DELETE FROM gthreads WHERE res=?']) core.sql.exec(q, r.id);
+  core.dropRes(r);   // the reservation, its pre-check-in files and the guest's photos; and the rooms go back on sale for the booking sites
+  core.log(me.username, 'deleted stay ' + (r.conf || r.id) + ': ' + why);
+  return { conf: r.conf || '', lines: L.length, charges, taxes, payments: -pays };
+}
+
 /* ---------- company accounts: credit policy, who pays what, payments ---------- */
 export function creditCheck(core, c, me, a, co, amt) {
   const mode = R(c).billing.creditControl; if (mode === 'off' || me.internal) return;

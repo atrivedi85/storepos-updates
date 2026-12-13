@@ -23,6 +23,8 @@ It is the short version. The long history is `hotel/README.md` (130 KB) and the 
 3. **Small, safe changes.** One change at a time. Do not change how money, taxes, the night audit, payments or Channex work unless that is exactly what was asked.
 4. **Do not change saved records** (folio lines, payments, reservations) directly in the database. Corrections go through the normal screens/actions, so every change keeps its history.
    If a one-time data fix is truly needed, explain it and get the owner's yes first, and make it touch only the exact records named.
+   **One exception, the owner's own choice (Dec 13):** the red **DELETE** button beside VOID on Payments by Type removes a stay and its money
+   for good (nothing kept). Use it only when the owner asks; everything else still goes through a recorded correction.
 5. **Run the tests** before you finish (section 6). Fix the code, never delete or weaken a test to make it pass.
 6. **Write the Log**: add an entry at the top of the Log in the top-level `HANDOFF.md` (date, who, what changed, which files, tests, what is NOT finished), in the same commit.
 7. **Plain words** in every reply and release note.
@@ -104,6 +106,7 @@ node --import ./cloud/test/hooks.mjs --test cloud/test/*.test.mjs        # websi
 
 ## 9. Recent changes (newest first, all live)
 
+- Dec 13 (NOT live, on branch `hotel-delete-stay`, waiting for the owner's OK): DELETE beside VOID on Payments by Type deletes a stay, its charges, taxes, payments and guest details for good.
 - Dec 12: Miscellaneous (MS) no tax at all hotels and for new hotels.
 - Dec 11: Hotel Journal Detail can pick charges / payments, several at once (cash + cards), with Code column, line count and total.
 - Dec 11: Reservation page Stay Info / Guest Info / Payment Info text 16 px. Room Blocking list in room-number order (group "put back" links folded away).

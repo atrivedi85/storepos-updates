@@ -1171,6 +1171,7 @@ export class HotelCore {
       case 'emailPay': { const r = this.getRes(a.id), amt = cents(a.amount); if (!(amt > 0)) throw err(400, 'Type the amount to ask for.'); const to = clip(a.to || r.email, 100).toLowerCase(); if (!/^[^\s@<>()"',;:]+@[^\s@<>()"',;:]+\.[a-z]{2,}$/.test(to)) throw err(400, 'Type the guest\'s e-mail address in the reservation first.'); const m = RW.guestMail(this, c, { ...r, email: to }, 'pay', { amount: amt }); r.history.push({ at: now(), by: me.username, what: 'Asked for a payment of ' + usd(amt) + ' by e-mail' }); this.putRes(r); return { status: 200, json: { ok: true, to }, mail: m }; }
       case 'voidLine': { desk(); return ok(RW.voidLine(this, c, me, a)); }
       case 'voidFolio': { desk(); return ok(RW.voidFolio(this, c, me, a)); }
+      case 'deleteStay': { desk(); return ok(RW.deleteStay(this, c, me, a)); }   // DELETE on the Payments screen: the stay and its money go for good (owner / manager)
       case 'memberSave': { const m = this.memberSave(a, me, c); return ok({ id: m.id, number: m.number }); }
       case 'memberAdjust': { mgr(); const m = this.memberAdjust(a, me, c); return ok({ points: m.points }); }
       case 'memberLink': { const r = this.getRes(a.res); if (!ACTIVE.includes(r.status)) throw err(400, 'This reservation is ' + r.status + '.'); if (!Number(a.member)) throw err(400, 'Pick a member.'); this.linkMember(r, Number(a.member), me, c); this.putRes(r); return ok({ memberId: r.memberId, memberNo: r.memberNo }); }

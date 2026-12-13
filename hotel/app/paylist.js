@@ -42,7 +42,7 @@ function payDraw() {
   const by = {}; for (const r of list) by[r.name] = (by[r.name] || 0) + r.amount; const types = Object.entries(by).sort((a, b) => b[1] - a[1]);
   box.innerHTML = `<div class="lst-bar"><span>Payments: <b>${list.length}</b></span><span>Total collected: <b>${mm(tot)}</b></span>${types.length > 1 ? `<span class="pl-by">${types.map(([n, v]) => esc(n) + ' <b>' + mm(v) + '</b>').join(' · ')}</span>` : ''}<span class="flex"></span>${userBox}</div>
   <div class="lst-bar pl-act ${sel.length ? 'on' : ''}"><span id="plSelTxt">${sel.length ? `Ticked: <b>${sel.length}</b> · <b>${mm(selTot)}</b>` : 'Tick the lines on the left to change or void several at once.'}</span><span class="flex"></span>
-    ${boss() ? `<button class="btn sm blue" data-act="plChange" ${sel.length ? '' : 'disabled'}>CHANGE PAYMENT TYPE</button>` : ''}<button class="btn sm blue" data-act="plVoid" ${sel.length ? '' : 'disabled'}>VOID</button></div>
+    ${boss() ? `<button class="btn sm blue" data-act="plChange" ${sel.length ? '' : 'disabled'}>CHANGE PAYMENT TYPE</button>` : ''}<button class="btn sm blue" data-act="plVoid" ${sel.length ? '' : 'disabled'}>VOID</button>${boss() ? `<button class="btn sm red" data-act="plDelete" ${sel.length ? '' : 'disabled'}>DELETE</button>` : ''}</div>
   ${list.length ? `<div class="wrap"><table class="lst pl"><tr><th class="pl-c"><input type="checkbox" id="plAll" title="Tick all" ${allOn ? 'checked' : ''} ${can.length ? '' : 'disabled'}></th>${PL_COLS.map(th).join('')}</tr>
     ${list.map(r => `<tr class="click${r.what === 'Refund' ? ' pl-ref' : ''}" data-act="plOpen" data-id="${r.res}" title="Paid ${esc(dshort(r.bdate))} ${esc(new Date(r.at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }))}"><td class="pl-c">${plCan(r) ? `<input type="checkbox" class="plTick" data-line="${r.id}" ${PL.sel.has(r.id) ? 'checked' : ''} aria-label="Tick this payment">` : ''}</td>
       <td>${esc(dshort(r.arrive))}</td><td>${r.status === 'inhouse' ? '<b class="pl-in">In House</b>' : esc(plOut(r))}</td><td><b>${esc(r.guest)}</b></td><td>${esc(r.room)}</td><td>${esc(r.conf)}</td><td>${esc(r.name)}</td><td>${esc(r.last4)}</td><td>${esc(r.what)}</td><td class="num">${mm(r.amount)}</td><td>${esc(r.user)}</td><td>${esc(r.comment)}</td></tr>`).join('')}</table></div>`
@@ -50,6 +50,21 @@ function payDraw() {
   ${PL.gone ? `<p class="hint">${PL.gone} payment${PL.gone === 1 ? '' : 's'} that ${PL.gone === 1 ? 'was' : 'were'} later voided or changed ${PL.gone === 1 ? 'is' : 'are'} not listed. The folio shows them.</p>` : ''}`;
 }
 const plSelRows = () => PL.rows.filter(r => PL.sel.has(r.id) && plCan(r));
+// DELETE (owner, Dec 13 2026): the stay goes for good. The owner asked for it beside VOID: a stay put in by mistake, or money typed in
+// that was never taken, is taken out completely: the reservation, every folio line, the card records and the guest's files go, so the guest
+// is in no list or report and revenue, tax and payments go down. Nothing is kept and nothing can be put back. It asks for the reason, the
+// confirmation number (or the word DELETE when several stays are ticked) and then the person's own PIN. Owner / manager only.
+function plDeleteDialog(rows) {
+  const stays = [...new Map(rows.map(r => [r.res, r])).values()], one = stays.length === 1, tot = rows.reduce((n, r) => n + r.amount, 0);
+  $('#modal').innerHTML = `<div class="mback"><div class="mbox sm" id="plDlg" data-kind="del"><div class="mtitle">Delete ${one ? 'this stay' : 'these ' + stays.length + ' stays'} for good</div>
+    <p>${stays.map(r => `<b>${esc(r.guest)}</b>${r.room ? ' · room ' + esc(r.room) : ''}${r.conf ? ' · ' + esc(r.conf) : ''}${r.status === 'inhouse' ? ' · <b>still checked in</b>' : ''}`).join('<br>')}</p>
+    <p><b>Everything goes:</b> the reservation, the room and other charges, the taxes, and every payment on ${one ? 'this folio' : 'these folios'} (<b>${mm(tot)}</b> in the report). The guest is out of every list and report, and room revenue, tax and payments go down by the amounts that were there.</p>
+    <p class="hint"><b>Nothing is kept and this cannot be undone.</b> Hotel Desk only records money: if a card was really charged, the bank still has it &mdash; give it back on the card terminal. A booking that came from a booking site must be cancelled there too. A guest who is still checked in must be checked out first.</p>
+    <div class="grid"><label class="c12">Why *<input id="pl_note" maxlength="100" autocomplete="off"></label>
+      <label class="c12">Type ${one ? 'the confirmation number (' + esc(stays[0].conf || '') + ')' : 'DELETE'} to confirm *<input id="pl_conf" maxlength="20" autocomplete="off"></label></div>
+    <div class="err" id="pl_err"></div><div class="mfoot"><button class="btn" data-act="plCancel">Cancel</button><button class="btn red" data-act="plGo">DELETE ${one ? 'THE STAY' : stays.length + ' STAYS'}</button></div></div></div>`;
+  $('#pl_note').focus();
+}
 // One action for one line, asking for a reason or a PIN only once: what the person answered is kept for the next lines.
 async function plOp(name, a, keep) {
   let ok = [];
@@ -84,6 +99,8 @@ async function plGo() {
   else note = $('#pl_note').value.trim();
   const whole = kind === 'void' && boss();   // owner, Dec 11: VOID always means the whole folio (owner / manager); desk staff can only void a payment
   if (whole && !note) { $('#pl_err').textContent = 'Type why the folio is voided.'; return $('#pl_note').focus(); }
+  const many = kind === 'del' && new Set(rows.map(r => r.res)).size > 1, typed = kind === 'del' ? $('#pl_conf').value.trim() : '';
+  if (kind === 'del') { if (!note) { $('#pl_err').textContent = 'Type why the stay is deleted.'; return $('#pl_note').focus(); } if (!typed) { $('#pl_err').textContent = 'Type the confirmation number to confirm.'; return $('#pl_conf').focus(); } }
   const seen = new Set(), bad = new Map();
   PL.busy = true; const btn = dlg.querySelector('[data-act=plGo]'); btn.disabled = true;
   try {
@@ -91,6 +108,7 @@ async function plGo() {
       btn.textContent = 'Working… ' + (done.length + failed.length + skipped.length + 1) + ' of ' + rows.length;
       try {
         if (kind === 'change') { if (r.type === 'AREC' || r.code === code) { skipped.push(r); continue; } await plOp('lineEdit', { res: r.res, id: r.id, code, reason: why }, keep); }
+        else if (kind === 'del') { if (bad.has(r.res)) throw new Error(bad.get(r.res)); if (!seen.has(r.res)) { try { await plOp('deleteStay', { res: r.res, reason: note, confirm: typed, multi: many }, keep); } catch (e) { if (!e.cancelled) bad.set(r.res, e.message); throw e; } seen.add(r.res); } }
         else if (whole) { if (bad.has(r.res)) throw new Error(bad.get(r.res)); if (!seen.has(r.res)) { try { await plOp('voidFolio', { res: r.res, comment: note }, keep); } catch (e) { if (!e.cancelled) bad.set(r.res, e.message); throw e; } seen.add(r.res); } }
         else { if (r.type === 'AREC') { skipped.push(r); continue; } await plOp('voidLine', { line: r.id, comment: note }, keep); }
         done.push(r); PL.sel.delete(r.id);
@@ -98,11 +116,11 @@ async function plGo() {
     }
   } finally { PL.busy = false; }
   $('#modal').innerHTML = ''; if (typeof refresh === 'function') refresh();
-  const word = kind === 'void' ? 'Voided' : 'Changed', left = rows.length - done.length - failed.length - skipped.length;
+  const word = kind === 'void' ? 'Voided' : kind === 'del' ? 'Deleted' : 'Changed', left = rows.length - done.length - failed.length - skipped.length;
   if (failed.length || left) {
     $('#modal').innerHTML = `<div class="mback"><div class="mbox sm"><div class="mtitle">${word} ${done.length} of ${rows.length}</div>${skipped.length ? `<p>${skipped.length} skipped (nothing to do, or not possible from here).</p>` : ''}${left ? `<p>${left} not started (stopped).</p>` : ''}
       ${failed.length ? `<p>These were <b>not</b> done and are still ticked:</p><ul class="pl-fail">${failed.map(([r, m]) => `<li><b>${esc(r.guest)}</b> ${esc(r.room ? 'room ' + r.room : '')} ${mm(r.amount)}: ${esc(m)}</li>`).join('')}</ul>` : ''}<div class="mfoot"><button class="btn blue" data-act="plCancel">OK</button></div></div></div>`;
-  } else toast(word + ' ' + done.length + ' payment' + (done.length === 1 ? '' : 's') + (skipped.length ? ' (' + skipped.length + ' skipped)' : '') + '.');
+  } else toast(kind === 'del' ? 'Deleted ' + done.length + ' stay' + (done.length === 1 ? '' : 's') + '.' : word + ' ' + done.length + ' payment' + (done.length === 1 ? '' : 's') + (skipped.length ? ' (' + skipped.length + ' skipped)' : '') + '.');
   await payLoad(true);
 }
 document.addEventListener('change', e => {
@@ -119,6 +137,7 @@ document.addEventListener('click', e => {
   if (a === 'plOpen') { view.repFolio = +el.dataset.id; return openFolio(el.dataset.id); }
   if (a === 'plChange') return plDialog('change');
   if (a === 'plVoid') return plDialog('void');
+  if (a === 'plDelete') return plDeleteDialog(plSelRows());
   if (a === 'plCancel') { if (!PL.busy) $('#modal').innerHTML = ''; return; }
   if (a === 'plGo') return plGo();
 }, true);
