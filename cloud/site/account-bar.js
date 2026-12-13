@@ -62,7 +62,7 @@
     var storeRows = stores === null ? '<div class="t" style="text-transform:none;letter-spacing:0;font-weight:500">Loading…</div>' : stores.length ? stores.map(function (s) { return '<a href="/pos/?store=' + encodeURIComponent(s.storeId) + '">' + esc(s.name) + '<small>' + esc(ROLE[s.role] || s.role) + (s.pending ? ' · waiting' : '') + '</small></a>'; }).join('') : '<div class="t" style="text-transform:none;letter-spacing:0;font-weight:500">No stores yet</div>';
     wrap.innerHTML = '<button class="btn" id="b" aria-haspopup="true" aria-expanded="' + openMenu + '" aria-label="Account menu"><span class="av">' + esc(initials(me)) + '</span><span class="nm">' + esc(me.name || me.username) + '</span><span class="car" aria-hidden="true">▾</span></button>' +
       '<div class="m' + (openMenu ? ' o' : '') + '" role="menu"><div class="hd"><b>' + esc(me.name || me.username) + '</b><span>' + esc(me.email || me.username) + '</span></div>' +
-      '<a href="/account" role="menuitem">My account</a><div class="t">My stores</div>' + storeRows +
+      '<a href="/account" role="menuitem">My account</a>' + (me.admin ? '<a href="/account#people" role="menuitem">People and logins</a>' : '') + '<div class="t">My stores</div>' + storeRows +
       '<div class="hr"></div><div class="t">Apps</div>' + apps.map(function (a) { return '<a href="' + a[1] + '" role="menuitem">' + a[0] + '</a>'; }).join('') +
       '<div class="hr"></div><button class="i so" id="so" role="menuitem">Sign out</button></div>';
     wrap.querySelector('#b').onclick = function (e) { e.stopPropagation(); openMenu = !openMenu; render(); if (openMenu) { loadStores(); var f = wrap.querySelector('.m a'); if (f) f.focus(); } };

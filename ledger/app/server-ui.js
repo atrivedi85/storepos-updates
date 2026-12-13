@@ -180,7 +180,7 @@
   views.users = () => {
     if (!US.busy && Date.now() - (US.at || 0) > 4000) { US.busy = true; US.at = Date.now(); loadUsers().finally(() => { US.busy = false; }); }
     const inv = US.inv || { invites: [] }, base = baseUrl();
-    return `<div class="page-head"><div><h1>Logins</h1><p class="sub">Anyone can sign up at the sign-in page with their email. You approve or deny each sign-up and choose which apps they can use. Each person sees only their own companies; yours stay private.</p></div>
+    return `<div class="page-head"><div><h1>Logins</h1><p class="sub">Anyone can sign up at the sign-in page with their email. You approve or deny each sign-up and choose which apps they can use. Each person sees only their own companies; yours stay private. The same list is also on <a href="/account#people">trivedipos.com/account</a> (People and logins), without unlocking your books.</p></div>
       <button class="btn primary" data-act="uInvite">Invite someone</button></div>
       <div class="notice" style="background:var(--accent-soft)">🔒 Everyone's books are locked with their own key, made from their password in their own browser. The website also keeps a locked copy of each key so a forgotten password can be reset by email. You can't open other people's books from Ledger Desk.</div>
       ${US.err ? '<div class="notice">' + esc(US.err) + '</div>' : ''}

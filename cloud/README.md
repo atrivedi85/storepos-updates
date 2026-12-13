@@ -34,6 +34,10 @@ People sign in to the Store POS back office (`/pos`) with the **same Trivedi acc
 - **Tests:** `node --import ./cloud/test/hooks.mjs --test cloud/test/accounts.test.mjs` runs the real Worker code in Node. `cloud/test/browser.mjs` drives Chromium (see the file header).
 - **My account page lists what I can open (Dec 2026):** `GET /api/my-access` (answered in `index.js`, function `myAccess`) is one read-only answer for `site/account.js`: Ledger Desk's object gives the person's app switches, companies and stores (`acctUser` in `accounts.js`), and the Hotel Desk directory gives the hotels for the account's e-mail (`/internal/access` in `hotel-dir.js`, role per hotel; the master gets every hotel). Only names, ids and roles. If one side fails the other is still returned, with a note in `notes`. An app the owner switched off for the person is hidden; an app with nothing in it shows one grey line. The "Open" buttons are plain links: hotels go to `/hotel/#hotel=<id>` (Hotel Desk switches to it after sign-in, and the server still checks access: Open for the master, Switch for a login that has it), companies call `/api/companies/current` then go to `/books/`, stores go to `/pos/?store=<id>`. Company names are locked with the books key, so the page shows "My company 1" until the person types their password ("Show names"). Test: `cloud/test/my-access.test.mjs`.
 
+## People and logins on /account (Dec 13 2026)
+
+`site/people.js` (site owner only): the Ledger Desk › Logins list on trivedipos.com/account#people: approve / deny sign-ups with app ticks, app ticks per person, turn off / on, reset password or two-step, delete. Uses the existing `/api/admin/*` calls. Invites stay in Ledger Desk › Logins.
+
 ## Store POS short codes (Dec 10 2026)
 
 `src/poscode.js` (table `pos_codes` in the Ledger object): the site owner (admin) pastes a long Store POS license key on **trivedipos.com/account** (box "Store POS short codes", `site/poscodes.js`)
