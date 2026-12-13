@@ -6,6 +6,12 @@ Read `README.md` first — it has the map of what is where and the "How to make 
 For Hotel Desk, read `hotel/HANDOFF.md` first (the short start-here guide).
 Then read the README in the folder you are changing (`source/`, `ledger/`, `hotel/`, `cloud/`, `pdfstudio/`, `draftstudio/`).
 
+## Changes made by DeepSeek (owner's rule, Dec 13 2026)
+
+The owner also uses DeepSeek Harness on the trivediai PC, and he puts its changes live himself.
+**Do not edit, undo, revert, reformat or "clean up" changes made by DeepSeek**, on main or on any branch, unless the owner asks for it in so many words.
+If a DeepSeek change breaks a test or the publish, tell the owner what broke; do not fix it on your own. If your own work touches the same file, keep DeepSeek's lines as they are.
+
 ## HANDOFF.md (shared with ChatGPT)
 
 **Before starting:** read `HANDOFF.md` (the "Now" section and newest log entries).
