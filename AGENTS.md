@@ -4,6 +4,7 @@ The owner uses more than one AI (Claude and ChatGPT) on this repo, from the clou
 `CLAUDE.md` has the same rules for Claude. If the two ever differ, follow the stricter one.
 
 Read `README.md` first. It has the map of what is where and the "How to make a change" checklist.
+For Hotel Desk, read `hotel/HANDOFF.md` first (the short start-here guide).
 Then read the README in the folder you are changing: `source/` (Store POS), `ledger/` (Ledger Desk), `hotel/` (Hotel Desk),
 `cloud/` (website + server), `pdfstudio/` (PdfStudio).
 

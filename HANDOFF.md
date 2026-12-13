@@ -8,7 +8,7 @@ Claude and ChatGPT (Codex) both work on this repo. This file is how one picks up
    something changed status. Commit it together with the change. Keep entries short and in plain words.
 3. Unfinished work: say so in the log ("NOT finished: …, on branch X") so the other AI doesn't build on it by mistake.
 4. Never write passwords, keys, tokens, guest/customer data or card numbers here (this repo is public).
-5. Folder notes with more detail: `pdfstudio/HANDOFF.md`, `hotel/README.md`, `ledger/README.md`, `source/README.md`, `cloud/README.md`.
+5. Folder notes with more detail: `hotel/HANDOFF.md` (Hotel Desk start-here guide), `pdfstudio/HANDOFF.md`, `hotel/README.md`, `ledger/README.md`, `source/README.md`, `cloud/README.md`.
 
 ---
 
@@ -120,6 +120,7 @@ The entry names the agent and app, explains what changed, links the branch, comm
 
 ## Log
 
+- **2026-12-13, Claude (cloud)**: New **`hotel/HANDOFF.md`**: one complete start-here guide for Hotel Desk (owner will also use ChatGPT/Codex): what it is and which hotels, the owner's rules, how a change goes live (safety check, `?v=` marks), the file map (server + screens + apps), easy-to-miss rules (cents, business date, folio lines never deleted, posting codes, roles, passwords, no card numbers), tests and the local server, Channex state, open items, recent changes, and a ready request to give ChatGPT. `AGENTS.md`, `CLAUDE.md` and the rules at the top of this file now point to it. No code changed.
 - **2026-12-13, Claude (cloud)**: HANDOFF "Now" for Hotel Desk brought up to date for the owner, who will also use ChatGPT/Codex on Hotel Desk: Channex production + Booking.com/Expedia live, this week's changes, the open Evansville cash question, the safety check, apps load the website. No code changed.
 - **2026-12-12, Claude (cloud)**: **Miscellaneous (MS) no longer adds tax** (owner). Setting changed live at all 5 hotels (Setup posting code MS: tax T1 removed via `configSave`; every other code unchanged, checked). New-hotel template in `cloud/src/hotel-core.js`: `C('MS', 'Miscellaneous', 'MISC')` without T1. Tests: new check (MS posts no tax line); the void test now uses PET (taxed); `reports.test.mjs` sets MS taxed on purpose for its fixed numbers. 448 passing. A hotel can still turn tax on for MS in Setup.
 - **2026-12-11, Claude (cloud)**: Store POS 1.0 and PhoneVault 1.0 **resubmitted to App Review** (Waiting for Review) after the owner replied to Apple with screen recordings. Both now on build 34; Store POS got 4 iPhone 6.9" screenshots (made from the web screens at 440x956 @3x with Playwright, because the iPhone simulator in `ios-shots.yml` hung; stored on branch `ios-shots`). New hand-run workflow `asc-submit.yml` submits / resubmits a version (only when the owner says so). PdfStudio 1.2.8 and Hotel Desk 1.0 also Waiting for Review.
