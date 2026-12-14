@@ -1,0 +1,70 @@
+// Run:  node --import ./cloud/test/hooks.mjs --test cloud/test/office.test.mjs
+// Back Office (cloud/src/office.js): Hotel Desk money in (hotel-money.js, read-only) + typed money out = cash that should be on hand.
+import test, { before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { start } from './harness.mjs';
+globalThis.window = globalThis;
+await import('../../ledger/app/vault.js');
+const V = globalThis.LDVault, PW = 'correct horse battery';
+let h, L;
+class B {
+  constructor(base) { this.base = base; this.jar = {}; }
+  async call(method, path, body, headers) {
+    const cookie = Object.entries(this.jar).map(([k, v]) => k + '=' + v).join('; ');
+    const r = await fetch(this.base + path, { method, headers: { 'x-ld': '1', ...(body ? { 'content-type': 'application/json' } : {}), ...(cookie ? { cookie } : {}), ...(headers || {}) }, body: body ? JSON.stringify(body) : undefined });
+    for (const c of r.headers.getSetCookie()) { const m = /^([a-z_]+)=([^;]*)/.exec(c); if (m) this.jar[m[1]] = m[2]; }
+    let data = {}; try { data = await r.json(); } catch (e) { /* none */ }
+    return { status: r.status, data };
+  }
+  async ok(method, path, body) { const r = await this.call(method, path, body); assert.equal(r.status, 200, path + ' ' + JSON.stringify(r.data)); return r.data; }
+  async signIn(u) { const r = await this.call('POST', '/api/login', { username: u, auth: await V.authFor(u, PW) }); assert.equal(r.status, 200, JSON.stringify(r.data)); }
+}
+async function makeUser(username, name, extra) {
+  const nv = await V.newVault(PW), u = { username, name, email: username.includes('@') ? username : '', created: new Date().toISOString(), vault: nv.vault, ...extra };
+  L.setPw(u, await V.authFor(username, PW)); L.setRec(u, await V.recAuthFor(username, nv.recovery)); L.saveUser(u);
+}
+before(async () => { h = await start(); await fetch(h.url + '/api/setup-needed'); L = h.inst('ledger|main'); });
+after(() => h.close());
+
+test('Back Office: hotel money in, typed money out, cash left; managers see only their hotel; a browser cannot reach the hotel numbers', async () => {
+  await makeUser('boss', 'Boss', { admin: true }); await makeUser('mgr@example.com', 'Manager', { apps: { pdf: true } }); await makeUser('other@example.com', 'Other', { apps: { pdf: true } });
+  // a hotel with three days of postings (a payment is a negative line; a cash refund a positive one)
+  await fetch(h.url + '/hotel/api/auth/setup-needed'); const D = h.inst('hotel|directory').dir;
+  D.sql.exec('INSERT INTO d_hotels(id,data) VALUES(?,?)', 'h1', JSON.stringify({ id: 'h1', name: 'Test Inn', status: 'active', tz: 'America/Chicago' }));
+  const boss = new B(h.url); await boss.signIn('boss');
+  assert.deepEqual((await boss.ok('GET', '/api/bo/hotels')).hotels, [{ id: 'h1', name: 'Test Inn' }]);
+  await boss.ok('POST', '/api/bo/place', { name: 'Test Inn', hotel: 'h1', openDay: '2026-12-01', openCash: '200.00' });
+  const place = (await boss.ok('GET', '/api/bo/me')).places[0].id;
+  let bk = await boss.ok('GET', '/api/bo/book?place=' + place + '&from=2026-12-01&to=2026-12-03'); assert.equal(bk.closing, 20000, 'no hotel data yet: just the opening cash');
+  const core = h.inst('hotel|h:h1').core; core.setKv('config', { ...core.cfg(), name: 'Test Inn', bdate: '2026-12-03' });
+  const line = (day, code, amt) => core.sql.exec('INSERT INTO lines(res,bdate,at,code,descr,comment,amount,user) VALUES(1,?,?,?,?,?,?,?)', day, 1, code, code, '', amt, 't');
+  line('2026-12-01', 'CA', -10000); line('2026-12-01', 'VI', -5000); line('2026-12-01', 'RM', 9000);
+  line('2026-12-02', 'CA', -4000); line('2026-12-02', 'GR', 1500); line('2026-12-02', 'CK', -3000); line('2026-12-02', 'MC', -2500);
+  line('2026-12-03', 'CA', -6000);
+  // only our own Worker can ask the hotel
+  assert.notEqual((await new B(h.url).call('GET', '/hotel/api/money?from=2026-12-01&to=2026-12-03', null, { 'x-hd-kind': 'money' })).status, 200, 'a browser cannot fake the internal header');
+  await boss.ok('POST', '/api/bo/member', { place, user: 'mgr@example.com' });
+  const mgr = new B(h.url); await mgr.signIn('mgr@example.com'); const other = new B(h.url); await other.signIn('other@example.com');
+  assert.equal((await other.call('GET', '/api/bo/me')).status, 403); assert.equal((await new B(h.url).call('GET', '/api/bo/me')).status, 401);
+  assert.equal((await mgr.call('POST', '/api/bo/place', { name: 'X Y', openDay: '2026-12-01' })).status, 403); assert.equal((await mgr.call('GET', '/api/bo/hotels')).status, 403);
+  assert.equal((await mgr.ok('GET', '/api/bo/me')).places[0].hotel, undefined, 'a manager does not get the hotel id');
+  // money out
+  await mgr.ok('POST', '/api/bo/entry', { place, day: '2026-12-02', kind: 'people', payee: 'Ravi', amount: '60.00', note: 'yard work' });
+  await mgr.ok('POST', '/api/bo/entry', { place, day: '2026-12-02', kind: 'expense', cat: 'Supplies', amount: 25.5 });
+  await mgr.ok('POST', '/api/bo/entry', { place, day: '2026-12-03', kind: 'bank', amount: '100' });
+  await mgr.ok('POST', '/api/bo/entry', { place, day: '2026-12-03', kind: 'people', payee: 'Wrong', amount: '999' });
+  assert.equal((await mgr.call('POST', '/api/bo/entry', { place, day: '2026-12-02', kind: 'people', amount: '5' })).status, 400, 'who was paid is needed');
+  assert.equal((await mgr.call('POST', '/api/bo/entry', { place, day: '2026-11-30', kind: 'bank', amount: '5' })).status, 400, 'before the start day');
+  assert.equal((await mgr.call('POST', '/api/bo/entry', { place, day: '2026-12-02', kind: 'bank', amount: '-5' })).status, 400);
+  bk = await mgr.ok('GET', '/api/bo/book?place=' + place + '&from=2026-12-01&to=2026-12-03');
+  const wrong = bk.entries.find(e => e.payee === 'Wrong'); assert.equal((await mgr.call('POST', '/api/bo/entry/void', { id: wrong.id, reason: '' })).status, 400);
+  await mgr.ok('POST', '/api/bo/entry/void', { id: wrong.id, reason: 'typed by mistake' });
+  bk = await mgr.ok('GET', '/api/bo/book?place=' + place + '&from=2026-12-01&to=2026-12-03');
+  assert.deepEqual(bk.days.map(d => [d.cash, d.check, d.card, d.people, d.expense, d.bank, d.left]), [[10000, 0, 5000, 0, 0, 0, 30000], [2500, 3000, 2500, 6000, 2550, 0, 23950], [6000, 0, 0, 0, 0, 10000, 19950]]);
+  assert.equal(bk.opening, 20000); assert.equal(bk.closing, 19950); assert.deepEqual(bk.totals, { cash: 18500, check: 3000, card: 7500, other: 0, people: 6000, expense: 2550, bank: 10000 });
+  assert.equal(bk.codes.Visa, 5000); assert.equal(bk.hotelName, 'Test Inn'); assert.deepEqual(bk.payees, ['Ravi']); assert.equal(bk.entries.filter(e => e.void).length, 1);
+  // a later range starts from what was left before it
+  const b2 = await mgr.ok('GET', '/api/bo/book?place=' + place + '&from=2026-12-03&to=2026-12-03'); assert.equal(b2.opening, 23950); assert.equal(b2.closing, 19950);
+  // the manager is taken off: no more access
+  await boss.ok('POST', '/api/bo/member', { place, user: 'mgr@example.com', remove: true }); assert.equal((await mgr.call('GET', '/api/bo/me')).status, 403);
+});
