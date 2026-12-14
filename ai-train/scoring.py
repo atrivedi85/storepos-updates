@@ -50,7 +50,11 @@ def norm_params(tool, params):
     out = {}
     if isinstance(params, dict):
         for k, v in params.items():
-            if v is None or v == "" or isinstance(v, dict) or v is False:
+            if v is None or v == "" or isinstance(v, dict) or (v is False and k != "move"):
+                continue
+            if k == "move":   # recheck: only "false" matters (true is the default)
+                if v is False or str(v).lower() in ("false", "no"):
+                    out["move"] = "false"
                 continue
             if isinstance(v, list):   # do_action rooms: same rooms in any order
                 v = ",".join(sorted(re.sub(r"\s+", "", str(x)).lower().lstrip("#") for x in v if str(x).strip()))

@@ -262,9 +262,22 @@ def _action(today, r, snap, kind):
     rm, rm2, nm = room(r), room(r), name(r)
     while rm2 == rm:
         rm2 = room(r)
-    a = r.choices(["check_out", "check_in", "extend", "move", "post_charge", "take_payment", "refund", "room_status", "out_of_order", "cancel_res", "no_show"],
-                  weights=[12, 9, 12, 9, 11, 9, 8, 10, 7, 7, 6])[0]
+    a = r.choices(["check_out", "check_in", "extend", "move", "post_charge", "take_payment", "refund", "room_status", "out_of_order", "cancel_res", "no_show", "recheck"],
+                  weights=[12, 9, 12, 9, 11, 9, 8, 10, 7, 7, 6, 9])[0]
     P = lambda **k: dict(action=a, **k)
+    if a == "recheck":   # check out and straight back in on a new folio (Dec 13 2026)
+        n, w = _nights(r)
+        k = r.randrange(5)
+        if k == 0:
+            return r.choice([f"check out and check back in {rm}", f"re-check in room {rm}", f"recheck {rm}", f"check out {rm} and check them right back in on a new folio"]), P(room=rm)
+        if k == 1:
+            return r.choice([f"re-check in {rm} for {w} nights", f"check out and re-check in room {rm} for {w} nights", f"check {rm} out and back in for {w} nights"]), P(room=rm, nights=n)
+        if k == 2:
+            return r.choice([f"check out and check in room {rm} and transfer the deposit to the new folio", f"re-check in {rm} and move the deposit over", f"check in and check out room {rm} and transfer the deposit to the new room"]), P(room=rm)
+        if k == 3:
+            return r.choice([f"re-check in {rm} for {w} nights but leave the deposit on the old folio", f"check out and check back in {rm} for {w} nights, do not move the deposit"]), P(room=rm, nights=n, move=False)
+        amt = r.choice([20, 30, 50, 75, 100])
+        return r.choice([f"re-check in {rm} for {w} nights, ${amt} damage", f"check out and re-check in {rm} for {w} nights and charge ${amt} for damages first"]), P(room=rm, nights=n, amount=amt)
     if a == "check_out":
         return r.choice([f"check out {rm}", f"checkout room {rm}", f"{rm} is leaving, check them out", f"please check out room {rm}", f"check out the guest in {rm}", f"{rm} checked out"]), P(room=rm)
     if a == "check_in":

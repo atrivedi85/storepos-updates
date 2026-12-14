@@ -235,7 +235,18 @@ await t('Check Out & Re-Check In: new confirmation number, same rate and guest, 
   const Y = await okOp('recheck', { id: b2, nights: 1, move: true }); assert.equal(core.balance(b2), 0); assert.ok(core.balance(Y.id) > 0, 'the amount owed moved to the new folio');
   const b3 = await walk(rooms[2], 'Keeps'); await okOp('post', { res: b3, kind: 'payment', code: 'CA', amount: 5000 });
   const Z = await okOp('recheck', { id: b3, nights: 2, move: false }); assert.equal(core.balance(b3), -5000, 'the credit stays on the old folio'); assert.equal(core.balance(Z.id), 0);
-  // a desk clerk may do it
+  // Ask Hotel Desk: the same job by typing it; the card's Confirm runs the same op
+  const b4 = await walk(rooms[3], 'Asker'); await okOp('post', { res: b4, kind: 'payment', code: 'CA', amount: 8000 });
+  const ACT = await import('../../cloud/src/hotel-act.js'), cfg = core.cfg(), meD = { username: 'desk@example.com', role: 'desk' };
+  const p1 = ACT.parseLocal('check out and check back in room ' + rooms[3] + ' and transfer the deposit to the new folio', cfg); assert.equal(p1.action, 'recheck'); assert.equal(p1.room, rooms[3]); assert.equal(p1.move, true);
+  assert.equal(ACT.parseLocal('re-check in ' + rooms[3] + ' for 7 nights, $30 damage, do not move the deposit', cfg).move, false);
+  assert.equal(ACT.parseLocal('recheck ' + rooms[3] + ' for 7 nights', cfg).nights, 7);
+  assert.equal(ACT.parseLocal('check out ' + rooms[3], cfg).action, 'check_out', 'a plain check out is still a check out');
+  assert.equal(ACT.parseLocal('check in Jones', cfg).action, 'check_in');
+  const cd = ACT.card(core, cfg, meD, ACT.parseLocal('check in and check out room ' + rooms[3] + ' and transfer the deposit to the new room for 3 nights', cfg)).card;
+  assert.equal(cd.op, 'recheck'); assert.equal(cd.args.nights, 3); assert.equal(cd.args.move, true); assert.ok(cd.lines.some(l => /\$80\.00 credit moves/.test(l)), JSON.stringify(cd.lines));
+  const W = await okOp(cd.op, cd.args); assert.equal(core.balance(W.id), -8000); assert.equal(core.getRes(b4).status, 'out');
+  assert.equal(ACT.fromAi({ action: 'recheck', room: rooms[2], nights: 2, move: false }, cfg).move, false);
 });
 
 console.log('\ncharge: ' + n + ' passed'); export const count = n;

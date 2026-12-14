@@ -6,8 +6,9 @@
 // The Confirm button calls the same op the screens use, so every rule of the hotel (who may do it, balances, dirty rooms, Do Not Rent ...) still applies.
 import { addDays, clip, err } from './hotel-rules.js';
 import { typeMatch } from './hotel-types.js';
+import { recheck as recheckIn } from './hotel-recheck.js';
 
-export const ACTIONS = ['check_in', 'check_out', 'extend', 'move', 'post_charge', 'take_payment', 'refund', 'room_status', 'out_of_order', 'cancel_res', 'no_show'];
+export const ACTIONS = ['check_in', 'check_out', 'extend', 'move', 'post_charge', 'take_payment', 'refund', 'room_status', 'out_of_order', 'cancel_res', 'no_show', 'recheck'];   // recheck = Check Out & Re-Check In (hotel-recheck.js), Dec 13 2026
 const money = n => (n < 0 ? '-' : '') + '$' + (Math.abs(n) / 100).toFixed(2);
 const WN = { one: 1, a: 1, an: 1, another: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, fourteen: 14, thirty: 30 };
 const lc = s => ' ' + String(s || '').toLowerCase().replace(/[‘’]/g, "'").replace(/[^a-z0-9$.#' -]+/g, ' ').replace(/\s+/g, ' ').trim() + ' ';
@@ -17,7 +18,7 @@ const N = '(\\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|
 
 // "check out 202" -> { action: 'check_out', room: '202' } ; null when the rules cannot tell
 // An order with no room (and no name where a name is enough) is not taken as an order: "refunds this week" is a question for the reports.
-export function parseLocal(text, c) { const x = parse0(text, c); if (!x) return null; const needRoom = ['extend', 'move', 'post_charge', 'take_payment', 'refund'].includes(x.action), byName = ['check_in', 'check_out', 'cancel_res', 'no_show'].includes(x.action);
+export function parseLocal(text, c) { const x = parse0(text, c); if (!x) return null; const needRoom = ['extend', 'move', 'post_charge', 'take_payment', 'refund'].includes(x.action), byName = ['check_in', 'check_out', 'cancel_res', 'no_show', 'recheck'].includes(x.action);
   if (needRoom && !x.room) return null; if (byName && !x.room && !x.name) return null; if (['room_status', 'out_of_order'].includes(x.action) && !(x.rooms || []).length) return null; return x; }
 function parse0(text, c) {
   const t = lc(text), rooms = new Map((c.rooms || []).map(r => [String(r.no).toLowerCase(), String(r.no)]));
@@ -31,6 +32,11 @@ function parse0(text, c) {
   const loose = () => { const nums = [...t.matchAll(/(?<![\w.$])(\d{1,5}(?:\.\d{1,2})?)(?![\w.])/g)].map(m => m[1]).filter(n => n !== room1 && n !== last4 && !rooms.has(n.toLowerCase())); const n = nums.find(x => !new RegExp('\\b' + x.replace('.', '\\.') + ' (?:nights?|days?|weeks?|devices?|people|adults?)\\b').test(t)); return n ? Math.round(parseFloat(n) * 100) : 0; };
   const money = () => amt(t) || loose();
   const days = () => num(t, new RegExp(N + ' (?:more |extra )?(?:nights?|days?)')) || (num(t, new RegExp(N + ' (?:more |extra )?weeks?')) * 7);
+  // "check out and check back in 105 and move the deposit", "re-check in 105 for 7 nights", "recheck 105, $30 damage, keep the deposit on the old folio"
+  { const CO = /\bcheck(?:ed|ing|s)?[ -]?out\b/, CI = /\bcheck(?:ed|ing|s)?[ -]?(?:(?:them|him|her|it) )?(?:back |right back |again )?in\b|\bback in\b/;
+    if (/\bre-? ?check(?:ed|ing|s)?(?:[ -]?in)?\b/.test(t) || (CO.test(t) && CI.test(t)) || /\bnew folio\b/.test(t)) {
+      const keep = /\b(?:do ?n'?t|do not|no need to|without|not) (?:\w+ ){0,2}(?:mov|transfer|carry)|\b(?:leave|keep) (?:\w+ ){0,3}(?:deposit|credit|balance)(?: \w+){0,3} (?:on|in|with) (?:the )?old\b|\bnew deposit\b/.test(t);
+      return { action: 'recheck', room: room1, name: room1 ? '' : nameIn(t.replace(/\b(?:and|then|back|again|new|folio|deposit|move|transfer|the|re-?check(?:ed|ing)?|in|out)\b/g, ' ')), nights: days(), move: !keep, amount: /\bdamag|\bbroke/.test(t) ? amt(t) : 0 }; } }
   // room status: "214 clean", "mark 214 and 215 dirty", "rooms 301-305 ready"
   let m = /\b(clean|dirty|ready|inspected)\b/.exec(t);
   if (m && allRooms.length && !/\b(check|refund|charge|fee|payment|pay|paid)\b/.test(t) && !/\bcleaning fee|deep clean\b/.test(t)) return { action: 'room_status', rooms: allRooms, cond: { clean: 'C', dirty: 'D', ready: 'R', inspected: 'R' }[m[1]] };
@@ -76,7 +82,7 @@ export function fromAi(p, c) {
   const codeOk = (v, types) => { const k = (c.codes || []).find(x => (x.code.toLowerCase() === String(v || '').toLowerCase() || x.name.toLowerCase() === String(v || '').toLowerCase()) && types.includes(x.type)); return k ? k.code : ''; };
   return { action: a, room: rm(p.room), to: rm(p.to), toType: '', rooms: (Array.isArray(p.rooms) ? p.rooms : p.room ? [p.room] : []).map(rm).filter(Boolean).slice(0, 40), nights: Math.max(0, Math.min(60, Math.round(Number(p.nights)) || 0)), days: Math.max(0, Math.min(60, Math.round(Number(p.days)) || 0)),
     until: ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'].includes(String(p.until || '').toLowerCase()) ? String(p.until).toLowerCase() : '', amount: cents(p.amount), method: codeOk(p.method, ['CASH', 'CRED']), code: codeOk(p.code, ['MISC']), last4: /^\d{4}$/.test(String(p.last4 || '')) ? String(p.last4) : '', recurring: !!p.recurring,
-    cond: { clean: 'C', dirty: 'D', ready: 'R', C: 'C', D: 'D', R: 'R' }[String(p.cond || '')] || '', reason: clip(p.reason, 80), name: clip(p.name, 40) };
+    cond: { clean: 'C', dirty: 'D', ready: 'R', C: 'C', D: 'D', R: 'R' }[String(p.cond || '')] || '', reason: clip(p.reason, 80), name: clip(p.name, 40), move: !(p.move === false || p.move === 'false' || p.move === 'no') };
 }
 
 /* ---------- finding the guest ---------- */
@@ -109,6 +115,20 @@ export function card(core, c, me, x) {
       const days = x.days || 1, end = addDays(c.bdate, days - 1), clash = x.rooms.map(no => core.activeRes().find(r => r.room === no && r.status === 'inhouse')).filter(Boolean);
       const out = C('Take ' + (x.rooms.length === 1 ? 'room ' + x.rooms[0] : x.rooms.length + ' rooms') + ' out of order', ['Rooms: ' + x.rooms.join(', '), 'From today through ' + end + ' (' + days + (days === 1 ? ' day' : ' days') + ')', 'Reason: ' + (x.reason || '(none given — add one in Room Blocking later)')], 'blockAddMany', { rooms: x.rooms, start: c.bdate, end, reason: x.reason || 'Out of order' }, 'Take out of order');
       if (clash.length) out.card.warnings.push('A guest is checked in to ' + clash.map(r => r.room).join(', ') + '. Move them first.'); return out;
+    }
+    case 'recheck': {   // Check Out & Re-Check In: the card says exactly what the button on the screen would do; Confirm runs the same op
+      const f = findRes(core, c, x, 'inhouse'); if (f.error) return bad(f.error, f.pick ? { pick: f.pick } : {}); const r = f.r; let P;
+      try { P = recheckIn(core, c, me, { id: r.id, preview: true }); } catch (e) { return bad(e.message); }
+      const nights = x.nights || P.nights, dmg = P.canDamage ? (x.amount || 0) : 0, after = P.balance + dmg, move = x.move !== false, word = b => b < 0 ? money(-b) + ' credit' : b > 0 ? money(b) + ' owed' : '$0.00';
+      const out = C('Check out and re-check in ' + who(r), ['Old folio ' + r.conf + ': ' + word(P.balance) + (dmg ? ', damages ' + money(dmg) + ' charged first, then ' + word(after) : ''),
+        'New reservation (new confirmation number): ' + nights + (nights === 1 ? ' night' : ' nights') + ' from ' + c.bdate + ' to ' + addDays(c.bdate, nights) + ', room ' + r.room + ', same rate ' + money(P.rate) + ' a night',
+        P.hasId || P.signed ? 'ID' + (P.signed ? ' and signature' : '') + ' on file copied to the new reservation' : '',
+        after === 0 ? '' : move ? word(after) + ' moves to the new folio' : after < 0 ? money(-after) + ' credit stays on the old folio (take a new deposit on the new one)' : ''],
+        'recheck', { id: r.id, nights, damage: dmg ? (dmg / 100).toFixed(2) : '', move }, 'Check out & re-check in', { resId: r.id });
+      if (!x.nights) out.card.warnings.push('You did not say how many nights, so I used ' + nights + ' (the same as the stay that ends). Say for example "re-check in ' + r.room + ' for 7 nights" to change it.');
+      if (x.amount && !P.canDamage) out.card.warnings.push('This hotel has no "Damages" charge, so the damage amount was left out. Post it on the folio first.');
+      if (after > 0 && !move) { out.card.warnings.push('The old folio still owes ' + money(after) + '. Take the payment first, or say to move the balance to the new folio.'); out.card.blocked = true; }
+      return out;
     }
     case 'check_out': {
       const f = findRes(core, c, x, 'inhouse'); if (f.error) return bad(f.error, f.pick ? { pick: f.pick } : {}); const r = f.r, bal = core.balance(r.id);
