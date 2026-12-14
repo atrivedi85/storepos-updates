@@ -1187,3 +1187,13 @@ details.bkalls{margin:4px 0 8px}details.bkalls>summary{cursor:pointer;font-weigh
 .ckl label{display:flex;align-items:center;gap:8px;font-size:14.5px;padding:3px 0;cursor:pointer;white-space:nowrap}
 .ckl label.all{font-weight:700;border-bottom:1px solid var(--line);padding-bottom:6px;margin-bottom:2px}.ckl label.grp{font-weight:600}
 .ckl input{width:18px;height:18px;margin:0;flex:none}
+
+/* Check Out & Re-Check In card (recheck.js) */
+.mbox.rci{width:min(820px,100%)}.rci-who{font-size:15px;font-weight:600;color:var(--mut)}
+.rci-grid{display:grid;grid-template-columns:1fr 230px;gap:18px}@media(max-width:700px){.rci-grid{grid-template-columns:1fr}}
+.rci-l{display:block;font-size:12px;font-weight:700;color:var(--mut);text-transform:uppercase;letter-spacing:.3px;margin:12px 0 4px}
+.rci-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.rci-row input{padding:8px 10px;border:1px solid var(--line);border-radius:8px;font-size:16px;width:110px}.rci-mut{color:var(--mut);font-size:14px}
+.rci-opt{display:flex;gap:8px;align-items:flex-start;padding:8px 10px;border:1px solid var(--line);border-radius:8px;margin-top:6px;cursor:pointer}.rci-opt input{margin-top:3px}
+.rci-side{background:var(--panel);border-radius:12px;padding:14px;text-align:right;align-self:start}.rci-cap{font-size:12px;color:var(--mut);font-weight:700;text-transform:uppercase}
+.rci-bal{font-size:30px;font-weight:800;font-variant-numeric:tabular-nums}.rci-bal.sm{font-size:19px}.rci-bal.cr{color:var(--green)}.rci-bal.ow{color:var(--red)}.rci-side hr{border:0;border-top:1px solid var(--line);margin:10px 0}
+.rci-what{background:var(--panel);border-radius:10px;padding:10px 14px;margin-top:14px}.rci-what ul{margin:6px 0 0 18px;padding:0}.rci-what li{margin:3px 0}.rci-warn{color:var(--red);font-weight:700}.rci-err{color:var(--red);font-weight:700;margin-top:8px}

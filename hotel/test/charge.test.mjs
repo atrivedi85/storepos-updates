@@ -207,4 +207,35 @@ await t('Reports: the TOP 10 LIST follows the reports the hotel opens most', asy
   assert.deepEqual(st.repTop, ['journal', 'vacant', 'roomsales'], 'most used first');
 });
 
+await t('Check Out & Re-Check In: new confirmation number, same rate and guest, ID copied, damages first, deposit moves (or stays), all or nothing', async () => {
+  const S0 = (await call('GET', '/state')).json, D = S0.config.bdate, used = new Set(core.activeRes().map(r => r.room)), far = new Date(Date.parse(D) + 9 * 864e5).toISOString().slice(0, 10), rooms = S0.config.rooms.filter(r => r.type === 'NK' && !used.has(r.no) && !core.roomProblem(core.cfg(), r.no, D, far, 0)).map(r => r.no);
+  const D2x = new Date(Date.parse(D) + 2 * 864e5).toISOString().slice(0, 10);
+  const walk = async (room, last) => (await okOp('walkIn', { last, first: 'Pat', phone: '5550001', vehicle: 'KY 123', depart: D2x, type: 'NK', room, rate: 5100, dirtyOk: true, ok: ['signed', 'steps', 'deposit', 'secHold', 'buffer', 'sameDay', 'minStay'] })).id;
+  const a = await walk(rooms[0], 'Recheck'); core.sql.exec("INSERT OR REPLACE INTO pcfiles(res,kind,mime,data,at) VALUES(?,?,?,?,?)", a, 'aiid', 'image/jpeg', 'QUJD', 1); { const r = core.getRes(a); r.aiId = true; core.putRes(r); }
+  await okOp('post', { res: a, kind: 'payment', code: 'CA', amount: 10000 });   // a $100 deposit
+  const P = await okOp('recheck', { id: a, preview: true }); assert.equal(P.balance, -10000); assert.equal(P.rate, 5100); assert.equal(P.hasId, true);
+  const oldConf = core.getRes(a).conf;
+  // a room that is not free for the new dates: nothing is left half done
+  const blockRes = await okOp('resSave', { last: 'Later', arrive: new Date(Date.parse(D) + 3 * 864e5).toISOString().slice(0, 10), depart: new Date(Date.parse(D) + 5 * 864e5).toISOString().slice(0, 10), type: 'NK', room: rooms[0], oversell: true }).catch(() => null);
+  if (blockRes) { const bad = await call('POST', '/op', { op: 'recheck', a: { id: a, nights: 7, damage: '30', move: true } }); assert.notEqual(bad.status, 200); assert.equal(core.getRes(a).status, 'inhouse', 'still in house'); assert.equal(core.balance(a), -10000, 'the damage charge was taken back'); await okOp('cancel', { id: blockRes.id, reason: 'test' }); }
+  // damages $30 first, the $70 left moves
+  core.setCond([rooms[0]], { cond: 'C' });
+  const X = await okOp('recheck', { id: a, nights: 7, damage: '30.00', damageNote: 'broken lamp', move: true });
+  const o = core.getRes(a), nu = core.getRes(X.id);
+  assert.equal(o.status, 'out'); assert.equal(o.recheckTo, nu.conf); assert.equal(core.balance(a), 0, 'old folio ends at zero');
+  assert.notEqual(nu.conf, oldConf, 'a new confirmation number'); assert.equal(nu.status, 'inhouse'); assert.equal(nu.room, rooms[0]); assert.equal(nu.rate, 5100, 'same rate'); assert.equal(nu.last, 'Recheck'); assert.equal(nu.vehicle, 'KY 123'); assert.equal(nu.recheckFrom, oldConf);
+  assert.equal(nu.arrive, D); assert.equal(nu.depart, new Date(Date.parse(D) + 7 * 864e5).toISOString().slice(0, 10));
+  assert.equal(core.balance(X.id), -7000, 'the $70 that was left is on the new folio');
+  assert.ok(core.one("SELECT 1 x FROM pcfiles WHERE res=? AND kind='aiid'", X.id), 'ID photo copied'); assert.equal(nu.aiId, true);
+  assert.notEqual(((core.roomState()[rooms[0]] || {}).cond), 'D', 'the room is not marked dirty');
+  const tr = core.rows("SELECT res, amount FROM lines WHERE code='TRF'"); assert.equal(tr.reduce((s, l) => s + l.amount, 0), 0, 'the two transfer lines cancel out');
+  // money owed and "do not move": refused; credit left on the old folio when not moved
+  const b2 = await walk(rooms[1], 'Owes'); await okOp('post', { res: b2, kind: 'charge', code: 'MS', amount: 2000 });
+  const no = await call('POST', '/op', { op: 'recheck', a: { id: b2, nights: 1, move: false } }); assert.equal(no.status, 412); assert.equal(core.getRes(b2).status, 'inhouse');
+  const Y = await okOp('recheck', { id: b2, nights: 1, move: true }); assert.equal(core.balance(b2), 0); assert.ok(core.balance(Y.id) > 0, 'the amount owed moved to the new folio');
+  const b3 = await walk(rooms[2], 'Keeps'); await okOp('post', { res: b3, kind: 'payment', code: 'CA', amount: 5000 });
+  const Z = await okOp('recheck', { id: b3, nights: 2, move: false }); assert.equal(core.balance(b3), -5000, 'the credit stays on the old folio'); assert.equal(core.balance(Z.id), 0);
+  // a desk clerk may do it
+});
+
 console.log('\ncharge: ' + n + ' passed'); export const count = n;
