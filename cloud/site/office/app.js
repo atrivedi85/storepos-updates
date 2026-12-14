@@ -1,0 +1,103 @@
+/* Back Office screens (trivedipos.com/office). Server: cloud/src/office.js (/api/bo/*). Money comes from the server in whole cents. */
+(() => {
+'use strict';
+const $ = s => document.querySelector(s), main = $('#main');
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const usd = c => (c < 0 ? '-' : '') + '$' + (Math.abs(c) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+const dt = s => new Date(s + 'T12:00:00'), add = (s, n) => { const d = dt(s); d.setDate(d.getDate() + n); return iso(d); };
+const nice = s => dt(s).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+const today = () => iso(new Date()), weekStart = s => add(s, -((dt(s).getDay() + 6) % 7));   // weeks run Monday to Sunday
+let ME = null, place = Number(localStorage.getItem('bo.place') || 0), range = localStorage.getItem('bo.range') || 'week', by = localStorage.getItem('bo.by') || 'day', from = '', to = '', BK = null;
+
+function toast(m, bad) { const t = $('#toast'); t.textContent = m; t.className = 'on' + (bad ? ' bad' : ''); clearTimeout(toast.t); toast.t = setTimeout(() => { t.className = ''; }, bad ? 5000 : 2200); }
+async function api(method, path, body) {
+  const r = await fetch('/api/bo/' + path, { method, credentials: 'same-origin', headers: { 'x-ld': '1', ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  if (r.status === 401) { location.href = '/books/login?next=' + encodeURIComponent('/office/'); throw new Error('Please sign in.'); }
+  let d = {}; try { d = await r.json(); } catch (e) { /* none */ } if (!r.ok) throw new Error(d.error || 'Error ' + r.status); return d;
+}
+async function run(btn, fn) { if (btn) btn.disabled = true; try { return await fn(); } catch (e) { toast(e.message, true); } finally { if (btn) btn.disabled = false; } }
+function setRange(r) {
+  range = r; localStorage.setItem('bo.range', r); const t = today();
+  if (r === 'week') { from = weekStart(t); to = add(from, 6); } else if (r === 'last') { from = add(weekStart(t), -7); to = add(from, 6); }
+  else if (r === 'month') { from = t.slice(0, 8) + '01'; const d = dt(from); d.setMonth(d.getMonth() + 1); d.setDate(0); to = iso(d); }
+  else if (!from) { from = weekStart(t); to = add(from, 6); }
+}
+
+async function boot() {
+  ME = await api('GET', 'me'); $('#who').textContent = ME.me.name;
+  const act = ME.places.filter(p => p.active); if (!act.some(p => p.id === place)) place = (act[0] || {}).id || 0;
+  setRange(range); route();
+}
+function tabs() {
+  const setup = location.hash === '#/setup';
+  $('#tabs').innerHTML = ME.places.filter(p => p.active).map(p => '<a href="#/" data-p="' + p.id + '" class="' + (!setup && p.id === place ? 'on' : '') + '">' + esc(p.name) + '</a>').join('') + (ME.me.admin ? '<a href="#/setup" class="' + (setup ? 'on' : '') + '">Setup</a>' : '');
+  $('#tabs').querySelectorAll('a[data-p]').forEach(a => { a.onclick = () => { place = Number(a.dataset.p); localStorage.setItem('bo.place', place); if (location.hash !== '#/setup') route(); }; });
+}
+function route() { tabs(); (location.hash === '#/setup' && ME.me.admin ? vSetup() : vBook()).catch(e => { main.innerHTML = '<div class="card err">' + esc(e.message) + '</div>'; }); }
+window.addEventListener('hashchange', route);
+
+/* ---------- the cash book ---------- */
+const KIND = () => Object.fromEntries(ME.kinds);
+function groups() {   // rows to show: one per day, or one per week (Monday to Sunday)
+  if (by === 'day') return BK.days.map(d => ({ label: nice(d.day), ...d }));
+  const out = [];
+  for (const d of BK.days) { const w = weekStart(d.day); let g = out[out.length - 1]; if (!g || g.w !== w) { g = { w, first: d.day, cash: 0, check: 0, card: 0, people: 0, expense: 0, bank: 0 }; out.push(g); } for (const k of ['cash', 'check', 'card', 'people', 'expense', 'bank']) g[k] += d[k]; g.left = d.left; g.last = d.day; }
+  return out.map(g => ({ ...g, label: nice(g.first) + ' to ' + nice(g.last) }));
+}
+function bookTable() {
+  const T = BK.totals, rows = groups(), c = (v, cls) => '<td class="n ' + (v ? cls : 'mut') + '">' + (v ? usd(v) : '–') + '</td>';
+  return '<table><thead><tr class="grp"><th></th><th class="n" colspan="3">Money in (from Hotel Desk)</th><th class="n" colspan="3">Money out (typed here)</th><th class="n"></th></tr><tr><th>' + (by === 'day' ? 'Day' : 'Week') + '</th><th class="n">Cash</th><th class="n">Checks</th><th class="n">Cards</th><th class="n">Paid to people</th><th class="n">Expenses</th><th class="n">To the bank</th><th class="n">Cash on hand</th></tr></thead><tbody>' +
+    '<tr><td colspan="7"><b>Cash at the start</b></td><td class="n left">' + usd(BK.opening) + '</td></tr>' +
+    rows.map(r => '<tr><td>' + esc(r.label) + '</td>' + c(r.cash, 'in') + c(r.check, '') + c(r.card, '') + c(r.people, 'out') + c(r.expense, 'out') + c(r.bank, 'out') + '<td class="n left">' + usd(r.left) + '</td></tr>').join('') +
+    '</tbody><tfoot><tr><td>Total</td><td class="n">' + usd(T.cash) + '</td><td class="n">' + usd(T.check) + '</td><td class="n">' + usd(T.card) + '</td><td class="n">' + usd(T.people) + '</td><td class="n">' + usd(T.expense) + '</td><td class="n">' + usd(T.bank) + '</td><td class="n">' + usd(BK.closing) + '</td></tr></tfoot></table>';
+}
+async function vBook() {
+  if (!place) { main.innerHTML = '<div class="card"><h1>Back Office</h1><p>' + (ME.me.admin ? 'No hotel is set up yet. Open <a href="#/setup">Setup</a> to add one.' : 'No hotel is set up for you yet.') + '</p></div>'; return; }
+  BK = await api('GET', 'book?place=' + place + '&from=' + from + '&to=' + to); const T = BK.totals, K = KIND(), out = T.people + T.expense + T.bank;
+  const tile = (cls, c, n, s) => '<div class="tile ' + cls + '"><div class="c">' + c + '</div><div class="n">' + n + '</div><div class="s">' + s + '</div></div>';
+  const cards = Object.entries(BK.codes).filter(([k, v]) => v && !/cash|check/i.test(k)).map(([k, v]) => esc(k) + ' ' + usd(v)).join(' · ');
+  main.innerHTML = '<div class="row" style="justify-content:space-between;margin-bottom:12px"><div><h1>' + esc(BK.place.name) + '</h1><div class="mut">' + nice(BK.from) + ' to ' + nice(BK.to) + (BK.place.linked ? ' · Hotel Desk is on business day ' + esc(BK.hotelDay || '?') : ' · not linked to Hotel Desk') + '</div></div>' +
+    '<div class="row"><div class="seg" id="rg">' + [['week', 'This week'], ['last', 'Last week'], ['month', 'This month'], ['pick', 'Pick dates']].map(([k, n]) => '<button data-r="' + k + '" class="' + (k === range ? 'on' : '') + '">' + n + '</button>').join('') + '</div>' +
+    '<div class="seg" id="by"><button data-b="day" class="' + (by === 'day' ? 'on' : '') + '">By day</button><button data-b="week" class="' + (by === 'week' ? 'on' : '') + '">By week</button></div></div></div>' +
+    (range === 'pick' ? '<div class="card"><div class="row"><label class="f s">From<input type="date" id="dF" value="' + from + '"></label><label class="f s">To<input type="date" id="dT" value="' + to + '"></label><button id="dGo" class="ghost">Show</button></div></div>' : '') +
+    (BK.hotelError ? '<div class="card err">Hotel Desk numbers could not be read just now (' + esc(BK.hotelError) + '). The money-in columns may be missing.</div>' : '') +
+    '<div class="tiles">' + tile('in', 'Cash in', usd(T.cash), 'from Hotel Desk') + tile('', 'Cards in', usd(T.card), cards || 'from Hotel Desk') + tile('', 'Checks in', usd(T.check), 'not counted as cash') +
+    tile('out', 'Money out', usd(out), 'people ' + usd(T.people) + ' · expenses ' + usd(T.expense) + ' · bank ' + usd(T.bank)) + tile('left', 'Cash that should be on hand', usd(BK.closing), 'started with ' + usd(BK.opening)) + '</div>' +
+    '<div class="card"><div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">Cash book</h2><div><button class="ghost sm" id="pr">Print</button> <button class="ghost sm" id="csv">Excel (CSV)</button></div></div><div class="tbl" id="bt">' + bookTable() + '</div></div>' +
+    '<div class="two"><div class="card"><h2>Add money out</h2><div class="row"><label class="f w">What<select id="eK">' + ME.kinds.map(([k, n]) => '<option value="' + k + '">' + n + '</option>').join('') + '</select></label><label class="f s">Date<input type="date" id="eD" value="' + (today() >= BK.from && today() <= BK.to ? today() : BK.to) + '"></label></div>' +
+    '<div class="row" style="margin-top:8px"><label class="f" id="ePB">Paid to<input id="eP" list="pl" autocomplete="off"><datalist id="pl">' + BK.payees.map(p => '<option value="' + esc(p) + '">').join('') + '</datalist></label><label class="f" id="eCB" hidden>For<select id="eC">' + ME.cats.map(c => '<option>' + c + '</option>').join('') + '</select></label><label class="f s">Amount $<input id="eA" inputmode="decimal" placeholder="0.00"></label></div>' +
+    '<div class="row" style="margin-top:8px"><label class="f w">Note (optional)<input id="eN"></label><button class="gold" id="eGo">Add</button></div></div>' +
+    '<div class="card"><h2>Money out in these dates</h2><div class="tbl"><table><thead><tr><th>Day</th><th>What</th><th>Who / for</th><th class="n">Amount</th><th>By</th><th></th></tr></thead><tbody>' +
+    (BK.entries.map(e => '<tr class="' + (e.void ? 'void' : '') + '"><td>' + nice(e.day) + '</td><td><span class="kind ' + e.kind + '">' + esc(K[e.kind].replace('Cash ', '').replace('Other cash ', '')) + '</span></td><td>' + esc(e.payee || e.cat || '') + (e.note ? ' <span class="mut">· ' + esc(e.note) + '</span>' : '') + (e.void ? ' <span class="mut">(removed by ' + esc(e.voidBy) + ': ' + esc(e.voidWhy) + ')</span>' : '') + '</td><td class="n">' + usd(e.amount) + '</td><td class="mut">' + esc(e.by) + '</td><td>' + (!e.void && (ME.me.admin || e.mine) ? '<button class="bad sm" data-v="' + e.id + '">Remove</button>' : '') + '</td></tr>').join('') || '<tr><td colspan="6" class="mut">Nothing typed in for these dates.</td></tr>') + '</tbody></table></div></div></div>';
+  $('#rg').querySelectorAll('button').forEach(b => { b.onclick = () => { setRange(b.dataset.r); vBook(); }; });
+  $('#by').querySelectorAll('button').forEach(b => { b.onclick = () => { by = b.dataset.b; localStorage.setItem('bo.by', by); vBook(); }; });
+  if ($('#dGo')) $('#dGo').onclick = () => { if ($('#dF').value && $('#dT').value) { from = $('#dF').value; to = $('#dT').value; vBook(); } };
+  const kindUi = () => { const k = $('#eK').value; $('#ePB').hidden = k === 'bank'; $('#eCB').hidden = k !== 'expense'; $('#ePB').firstChild.textContent = k === 'people' ? 'Paid to' : 'Paid to (optional)'; }; $('#eK').onchange = kindUi; kindUi();
+  $('#eGo').onclick = e => run(e.target, async () => { await api('POST', 'entry', { place, day: $('#eD').value, kind: $('#eK').value, payee: $('#eK').value === 'bank' ? '' : $('#eP').value, cat: $('#eC').value, amount: $('#eA').value, note: $('#eN').value }); toast('Added'); await vBook(); });
+  main.querySelectorAll('[data-v]').forEach(b => { b.onclick = () => { const why = prompt('Why is this removed?'); if (why) run(b, async () => { await api('POST', 'entry/void', { id: Number(b.dataset.v), reason: why }); toast('Removed'); await vBook(); }); }; });
+  const title = BK.place.name + ' cash book ' + BK.from + ' to ' + BK.to;
+  $('#pr').onclick = () => { $('#print').innerHTML = '<h2>' + esc(BK.place.name) + ' · Cash book</h2><p>' + nice(BK.from) + ' to ' + nice(BK.to) + ' · Cash that should be on hand: <b>' + usd(BK.closing) + '</b></p>' + bookTable() + '<h3>Money out</h3><table><tr><th>Day</th><th>What</th><th>Who / for</th><th>Note</th><th>Amount</th></tr>' + BK.entries.filter(e => !e.void).map(e => '<tr><td>' + nice(e.day) + '</td><td>' + esc(K[e.kind]) + '</td><td>' + esc(e.payee || e.cat || '') + '</td><td>' + esc(e.note || '') + '</td><td style="text-align:right">' + usd(e.amount) + '</td></tr>').join('') + '</table>'; setTimeout(() => window.print(), 80); };
+  $('#csv').onclick = () => { const q = v => '"' + String(v).replace(/"/g, '""') + '"', m = c => (c / 100).toFixed(2), rows = [[by === 'day' ? 'Day' : 'Week', 'Cash in', 'Checks in', 'Cards in', 'Paid to people', 'Expenses', 'To the bank', 'Cash on hand']].concat(groups().map(r => [by === 'day' ? r.day : r.first + ' to ' + r.last, m(r.cash), m(r.check), m(r.card), m(r.people), m(r.expense), m(r.bank), m(r.left)]));
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + rows.map(r => r.map(q).join(',')).join('\r\n')], { type: 'text/csv' })); a.download = title.replace(/[^A-Za-z0-9 -]/g, '') + '.csv'; a.click(); };
+}
+
+/* ---------- setup (owner) ---------- */
+async function vSetup() {
+  const [H, M] = await Promise.all([api('GET', 'hotels'), api('GET', 'members')]); let edit = 0;
+  main.innerHTML = '<h1>Setup</h1><p class="mut">Only you see this page. Each place reads its cash and card totals from one hotel in Hotel Desk. Nothing here changes Hotel Desk.</p>' +
+    '<div class="card"><h2>Places</h2><div class="tbl"><table><thead><tr><th>Name</th><th>Reads from Hotel Desk</th><th>Cash count starts</th><th class="n">Starting cash</th><th>Managers</th><th>On</th><th></th></tr></thead><tbody>' +
+    (ME.places.map(p => '<tr><td><b>' + esc(p.name) + '</b></td><td>' + esc((H.hotels.find(h => h.id === p.hotel) || {}).name || (p.hotel ? 'a hotel that is no longer active' : 'not linked')) + '</td><td>' + esc(p.openDay) + '</td><td class="n">' + usd(p.openCash || 0) + '</td><td>' + (M.members.filter(m => m.place === p.id).map(m => esc(m.email || m.user) + ' <button class="bad sm" data-rm="' + esc(m.user) + '" data-p="' + p.id + '">x</button>').join('<br>') || '<span class="mut">none</span>') + '</td><td>' + (p.active ? 'Yes' : 'No') + '</td><td><button class="ghost sm" data-ed="' + p.id + '">Change</button></td></tr>').join('') || '<tr><td colspan="7" class="mut">No places yet. Add your first hotel below.</td></tr>') + '</tbody></table></div></div>' +
+    '<div class="two"><div class="card"><h2 id="fT">Add a place</h2><div class="row"><label class="f w">Hotel in Hotel Desk<select id="fH"><option value="">— not linked —</option>' + H.hotels.map(h => '<option value="' + esc(h.id) + '">' + esc(h.name) + '</option>').join('') + '</select></label><label class="f w">Name shown here<input id="fN"></label></div>' +
+    '<div class="row" style="margin-top:8px"><label class="f s">Cash count starts<input type="date" id="fD" value="' + today() + '"></label><label class="f s">Cash on hand that day $<input id="fC" inputmode="decimal" placeholder="0.00"></label><label class="f s">On<select id="fOn"><option value="1">Yes</option><option value="0">No</option></select></label><button class="gold" id="fGo">Save</button></div>' +
+    '<p class="mut" style="margin-bottom:0">Count the cash in the drawer and safe on the start day and type it here. From then on the Back Office adds Hotel Desk cash and takes off what you type as paid out.</p></div>' +
+    '<div class="card"><h2>Add a manager</h2><p class="mut">They sign in with their own Trivedi account and see only this place. They can add money out, and remove only what they typed.</p><div class="row"><label class="f">Place<select id="mP">' + ME.places.map(p => '<option value="' + p.id + '">' + esc(p.name) + '</option>').join('') + '</select></label><label class="f w">Their account email<input id="mU" type="email"></label><button class="gold" id="mGo">Add</button></div></div></div>';
+  const again = async () => { ME = await api('GET', 'me'); tabs(); await vSetup(); };
+  $('#fH').onchange = () => { if (!$('#fN').value) $('#fN').value = $('#fH').selectedOptions[0].value ? $('#fH').selectedOptions[0].textContent : ''; };
+  main.querySelectorAll('[data-ed]').forEach(b => { b.onclick = () => { const p = ME.places.find(x => x.id === Number(b.dataset.ed)); edit = p.id; $('#fT').textContent = 'Change ' + p.name; $('#fH').value = p.hotel || ''; $('#fN').value = p.name; $('#fD').value = p.openDay; $('#fC').value = ((p.openCash || 0) / 100).toFixed(2); $('#fOn').value = p.active ? '1' : '0'; $('#fN').focus(); }; });
+  $('#fGo').onclick = e => run(e.target, async () => { await api('POST', 'place', { id: edit || undefined, name: $('#fN').value, hotel: $('#fH').value, openDay: $('#fD').value, openCash: $('#fC').value, active: $('#fOn').value === '1' }); toast('Saved'); await again(); });
+  $('#mGo').onclick = e => run(e.target, async () => { await api('POST', 'member', { place: Number($('#mP').value), user: $('#mU').value }); toast('Added'); await again(); });
+  main.querySelectorAll('[data-rm]').forEach(b => { b.onclick = () => { if (confirm('Take ' + b.dataset.rm + ' off this place?')) run(b, async () => { await api('POST', 'member', { place: Number(b.dataset.p), user: b.dataset.rm, remove: true }); await again(); }); }; });
+}
+boot().catch(e => { main.innerHTML = '<div class="card err">' + esc(e.message) + '</div>'; });
+})();
