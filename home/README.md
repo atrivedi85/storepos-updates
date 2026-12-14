@@ -18,9 +18,10 @@ fingerprint of it. **The key goes only in `~/TrivediHome/config.json` on the Mac
 
 ## Setting up a Mac (MacBook Air now, Mac Studio later)
 
-1. Get this folder on the Mac and run `bash home/agent/install.sh`. It makes `~/TrivediHome/config.json`.
-2. On `trivedipos.com/studio` press **Make the key**, copy it, and put it in `config.json` in place of the PASTE… text.
-3. Run `bash home/agent/install.sh` again. The page should now say **Your Mac is connected**.
+1. In Terminal on the Mac, paste this one line (it downloads the four small files from this repo and starts the setup):
+   `mkdir -p ~/TrivediHome/setup && cd ~/TrivediHome/setup && curl -fsSL --remote-name-all "https://raw.githubusercontent.com/atrivedi85/storepos-updates/main/home/agent/{trivedi_home.py,install.sh,config.example.json,com.trivedi.home.plist}" && bash install.sh`
+2. It asks for the key: on `trivedipos.com/studio` press **Make the key**, **Copy key**, paste it in Terminal, press Return.
+3. The page should now say **Your Mac is connected**.
 4. The program starts by itself when the owner signs in to the Mac and keeps the Mac awake. For a Mac that restarts after a
    power cut: System Settings > Users & Groups > "Automatically log in as", and Energy > "Start up automatically after a power failure".
 
