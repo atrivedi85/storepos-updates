@@ -6,7 +6,7 @@
   'use strict';
   var box = document.getElementById('people'); if (!box) return;
   var APPS = [['books', 'Ledger Desk'], ['pos', 'Store POS back office'], ['pdf', 'PdfStudio'], ['draft', 'DraftStudio'], ['math', 'Kids Math'], ['hotel', 'Hotel Desk'], ['fly', 'FlyFast']];
-  var users = null, note = '', ok = true, pick = {}, find = '', busy = false;
+  var users = null, note = '', ok = true, pick = {}, find = '', busy = false, boPlaces = [], boMem = {};   // Back Office (trivedipos.com/office): the hotels set up there, and who is a manager of which (place id + '|' + user)
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   function api(method, path, body) {
     return fetch(path, { method: method, credentials: 'same-origin', headers: body !== undefined ? { 'x-ld': '1', 'Content-Type': 'application/json' } : { 'x-ld': '1' }, body: body !== undefined ? JSON.stringify(body) : undefined })
@@ -14,7 +14,8 @@
   }
   var when = function (s) { return s ? new Date(s).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'never'; };
   function load() {
-    return api('GET', '/api/admin/users').then(function (d) { users = d.users; view(); }, function (e) { if (e.status === 401 || e.status === 403) { box.innerHTML = ''; return; } note = e.message; ok = false; view(); });
+    return Promise.all([api('GET', '/api/bo/me'), api('GET', '/api/bo/members')]).then(function (r) { boPlaces = r[0].places.filter(function (p) { return p.active; }); boMem = {}; r[1].members.forEach(function (m) { boMem[m.place + '|' + m.user] = 1; }); }, function () { boPlaces = []; })
+      .then(function () { return api('GET', '/api/admin/users'); }).then(function (d) { users = d.users; view(); }, function (e) { if (e.status === 401 || e.status === 403) { box.innerHTML = ''; return; } note = e.message; ok = false; view(); });
   }
   function say(msg, good) { note = msg; ok = !!good; }
   var TD = 'padding:8px;vertical-align:top;border-top:1px solid rgba(128,128,128,.25)';
@@ -22,7 +23,13 @@
     return APPS.map(function (a) {
       var on = waiting ? (pick[u.username] && a[0] in pick[u.username] ? pick[u.username][a[0]] : !!(u.apps || {})[a[0]]) : !!(u.apps || {})[a[0]];
       return '<label style="display:inline-flex;align-items:center;gap:4px;margin:0 12px 4px 0;white-space:nowrap;font-size:14px"><input type="checkbox" data-app="' + a[0] + '" data-u="' + esc(u.username) + '"' + (waiting ? ' data-pick="1"' : '') + (on ? ' checked' : '') + '>' + a[1] + '</label>';
-    }).join('');
+    }).join('') + (waiting ? '' : boBoxes(u));
+  }
+  function boBoxes(u) {   // Back Office is per hotel: one tick box for each hotel set up in Back Office > Setup
+    var L = 'display:inline-flex;align-items:center;gap:4px;margin:0 12px 4px 0;white-space:nowrap;font-size:14px';
+    if (!boPlaces.length) return '<div style="font-size:13px;opacity:.7;margin-top:2px">Back Office: first add a hotel in <a href="/office/#/setup">Back Office › Setup</a>, then tick it here.</div>';
+    return '<div style="margin-top:2px;padding-top:4px;border-top:1px dashed rgba(128,128,128,.35)"><span style="font-size:13px;opacity:.75;margin-right:8px">Back Office:</span>' + boPlaces.map(function (p) {
+      return '<label style="' + L + '"><input type="checkbox" data-bo="' + p.id + '" data-u="' + esc(u.username) + '"' + (boMem[p.id + '|' + u.username] ? ' checked' : '') + '>' + esc(p.name) + '</label>'; }).join('') + '</div>';
   }
   function view() {
     if (!users) return;
@@ -65,6 +72,10 @@
         var o = {}; o[k] = on;
         act(api('POST', '/api/admin/apps', { username: n, apps: o }).then(function () { return name + (on ? ' turned on for ' : ' turned off for ') + byU(n).name + '.'; }));
       };
+    });
+    Array.prototype.forEach.call(box.querySelectorAll('input[data-bo]'), function (c) {
+      c.onchange = function () { var n = c.dataset.u, id = Number(c.dataset.bo), on = c.checked, pl = boPlaces.filter(function (p) { return p.id === id; })[0] || {};
+        act(api('POST', '/api/bo/member', { place: id, user: n, remove: !on }).then(function () { return 'Back Office for ' + pl.name + (on ? ' turned on for ' : ' turned off for ') + byU(n).name + '.'; })); };
     });
     Array.prototype.forEach.call(box.querySelectorAll('[data-approve]'), function (b) {
       b.onclick = function () { var n = b.dataset.approve, apps = {}; Array.prototype.forEach.call(box.querySelectorAll('input[data-pick][data-u="' + n.replace(/"/g, '\\"') + '"]'), function (c) { apps[c.dataset.app] = c.checked; });
