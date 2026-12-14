@@ -1248,6 +1248,9 @@ const repCats = () => {
   const base = REPORT_CATS.filter(c => c[0] !== 'Group Reports' || usesGroups()).map(c => c[0] === 'Front Desk Reports' && rwOn() ? [c[0], c[1].concat([['Rewards Program Members', 'rwmembers'], ['Rewards Program Statistics', 'rwstats']])] : [c[0], c[1].slice()]);
   const add = (cat, name, id) => { let x = base.find(b => b[0] === cat); if (!x) { x = [cat, []]; base.push(x); } x[1].push([name, id]); };
   for (const e of (S.reportCat || [])) { add(e.cat, e.name, e.id); if (e.top) add('TOP 10 LIST', e.name, e.id); }
+  // TOP 10 LIST (owner, Dec 13): the reports this hotel opens most come first (S.repTop, counted by the server for 90 days); the usual ones fill the rest.
+  const top = base.find(b => b[0] === 'TOP 10 LIST'), names = new Map(REPORTS.map(([id, n]) => [id, n])); for (const b of base) for (const [n, id] of b[1]) names.set(id, n);
+  if (top) { const out = []; for (const id of (S.repTop || []).concat(top[1].map(x => x[1]))) if (names.has(id) && !out.some(x => x[1] === id) && out.length < 10) out.push([names.get(id), id]); top[1] = out; }
   return base;
 };
 const repDefaults = () => { const e = NEWREP(view.rep); view.from = view.to = B(); if (!e) return; if (e.lastDay && S.lastAudit) view.from = view.to = S.lastAudit; if (e.back) view.from = addDays(B(), -e.back); if (e.monthStart) view.from = B().slice(0, 8) + '01'; if (e.fwd) view.to = addDays(B(), e.fwd); if (e.endBack) view.to = addDays(B(), -e.endBack); };
@@ -1389,6 +1392,7 @@ function docCsv(R) {
 }
 const DATED = { shift: 1, closeout: 1, stats: 1, activity: 1, journal: 1, cancel: 1, noshow: 1, shifts: 1 };
 async function buildReport() {
+  if (view.rep && buildReport.counted !== view.rep + '|' + view.from + '|' + view.to) { buildReport.counted = view.rep + '|' + view.from + '|' + view.to; api('/repuse', { id: view.rep }).then(r => { if (r && r.repTop) S.repTop = r.repTop; }, () => {}); }   // counts for the TOP 10 LIST; never in the way of the report
   const title = repTitle(), opt = view.opt || {}, money = mm; let h = '', csv = null;
   const plain = x => { const d = document.createElement('div'); d.innerHTML = String(x == null ? '' : x).replace(/<br\s*\/?>/gi, ' '); return d.textContent.replace(/\s+/g, ' ').trim(); };
   // T: a table. Headings starting with # are numbers (right aligned). A row is a list of cells, or a ready-made <tr> string. The first table is what CSV saves.

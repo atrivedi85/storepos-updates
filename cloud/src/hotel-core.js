@@ -158,6 +158,7 @@ export class HotelCore {
       'CREATE TABLE IF NOT EXISTS profiles(id INTEGER PRIMARY KEY AUTOINCREMENT, data TEXT NOT NULL)',
       'CREATE TABLE IF NOT EXISTS imports(id INTEGER PRIMARY KEY AUTOINCREMENT, data TEXT NOT NULL)',
       'CREATE TABLE IF NOT EXISTS asklog(id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, bdate TEXT, role TEXT, q TEXT, norm TEXT, tool TEXT, params TEXT, outcome TEXT, total INTEGER, vote INTEGER DEFAULT 0, want TEXT)',   // Ask Hotel Desk questions (masked text, never the answer): hotel-learn.js
+      'CREATE TABLE IF NOT EXISTS repuse(day TEXT NOT NULL, id TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY(day, id))',   // how often each report is opened (only the report id): fills the TOP 10 LIST on Reports
       'CREATE TABLE IF NOT EXISTS uxlog(day TEXT NOT NULL, kind TEXT NOT NULL, place TEXT NOT NULL, msg TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY(day, kind, place, msg))',   // where people get stuck (hotel-learn.js): counts per day, masked messages, never who
       'CREATE TABLE IF NOT EXISTS aireads(id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, bdate TEXT, state TEXT, idtype TEXT, filled TEXT, wrong TEXT)',   // AI Check-in: which boxes staff changed, per issuing state (names only): hotel-learn.js
       'CREATE TABLE IF NOT EXISTS backups(day TEXT NOT NULL, part INTEGER NOT NULL, data TEXT, PRIMARY KEY(day, part))', NF.TABLE, ...NF.INDEXES, ...CH.TABLES, ...GP.TABLES, ...GM.TABLES, ...CX.TABLES]) this.sql.exec(q);
@@ -852,6 +853,8 @@ export class HotelCore {
     this.sql.exec('DELETE FROM blocks WHERE end<?', d);
     c.bdate = addDays(d, 1); this.setKv('config', c); this.log(me.username, 'night audit for ' + d + (o.override ? ' (went ahead with problems: ' + o.override.why + ')' : '')); if (o.override) this.note('alerts', 'Night audit', '', 'Night audit for ' + d + ' was run with problems (' + clip(o.override.by || me.username, 30) + ').'); try { PC.pcCleanup(this, c); } catch (e) { /* the daily timer tries again */ } out.newDate = c.bdate; return out;
   }
+  // The report ids this hotel opened most in the last 90 days, most used first (the screen shows the first 10 it knows).
+  repTop(c) { try { return this.rows('SELECT id, SUM(n) n FROM repuse WHERE day>=? GROUP BY id ORDER BY n DESC, id LIMIT 20', RU.addDays(c.bdate, -90)).map(x => x.id); } catch (e) { return []; } }
   report(q, c) {
     const from = isDate(q.from) ? q.from : c.bdate, to = isDate(q.to) && q.to >= from ? q.to : from;
     if (q.name === 'closeout') return { from, to, rows: this.rows('SELECT code, MAX(descr) descr, COUNT(*) cnt, SUM(amount) total FROM lines WHERE bdate>=? AND bdate<=? GROUP BY code ORDER BY code', from, to) };
@@ -1012,7 +1015,7 @@ export class HotelCore {
     const c = this.cfg(), boss = ['owner', 'manager'].includes(me.role), mgr = () => { if (!boss) throw err(403, 'Only the owner or a manager can do that.'); };
     const isHk = HK_ROLES.includes(me.role), desk = () => { if (isHk) throw err(403, 'Housekeeping logins can only use the housekeeping screen.'); };
     const aud = () => { if (!(boss || me.role === 'night')) throw err(403, 'Only the owner, a manager or the night auditor can do that.'); };
-    if (p === '/state') { noteSignin(this, me); const st0 = this.state(me); try { const u = UF.cfgOf(this); if (st0.config) st0.config = { ...st0.config, wifiOn: !!(u.on && u.key) }; } catch (e) { /* no Wi-Fi */ } return { status: 200, json: { ...st0, notify: NF.counts(this, me), chat: CH.counts(this, me), gm: GM.counts(this, me), lastAudit: RP.lastAudited(this), reportCat: HK_ROLES.includes(me.role) ? [] : RP.metaFor(me) } }; }
+    if (p === '/state') { noteSignin(this, me); const st0 = this.state(me); try { const u = UF.cfgOf(this); if (st0.config) st0.config = { ...st0.config, wifiOn: !!(u.on && u.key) }; } catch (e) { /* no Wi-Fi */ } return { status: 200, json: { ...st0, notify: NF.counts(this, me), chat: CH.counts(this, me), gm: GM.counts(this, me), lastAudit: RP.lastAudited(this), repTop: this.repTop(c), reportCat: HK_ROLES.includes(me.role) ? [] : RP.metaFor(me) } }; }
     // Tape Chart history (Dec 4): past stays for the weeks the desk scrolls back to. Stays are never deleted after check-out; /state only
     // carries the last 3 days, so older ones come from here, slimmed to what a bar shows. At most 62 days at a time, up to 400 days back.
     if (p === '/tapehist') { desk(); const c = this.cfg(), isD = d => /^\d{4}-\d{2}-\d{2}$/.test(d || ''); let from = isD(req.query.from) ? req.query.from : addDays(c.bdate, -14), to = isD(req.query.to) ? req.query.to : c.bdate;
@@ -1057,6 +1060,7 @@ export class HotelCore {
     if (p === '/pcfile') { if (isHk && req.query.kind !== 'aiid') desk(); return PC.pcFileGet(this, req.query, me, this.cfg()); }   // housekeeping may only ask for an ID photo, and pcFileGet checks the hotel's setting
     if (p === '/ai/plan') { desk(); return AI.planGet(this, c, me, req.query); }   // AI Check-in: free rooms, rate and total for what is on the card (the card asks again whenever the desk changes something)
     if (p === '/assist/ask' && POST) { desk(); return AS.prepare(this, c, me, b, AI.limited); }   // Ask Hotel Desk: the website then asks the owner's AI PC to pick a read-only lookup (see hotel.js)
+    if (p === '/repuse' && POST) { desk(); const id = String((b && b.id) || ''); if (/^[a-z0-9]{2,24}$/.test(id) && !AI.limited(this, 'repuse:' + me.username, 30, 60e3)) this.sql.exec('INSERT INTO repuse(day,id,n) VALUES(?,?,1) ON CONFLICT(day,id) DO UPDATE SET n=n+1', c.bdate, id); return { status: 200, json: { ok: true, repTop: this.repTop(c) } }; }   // a report was opened: count it (TOP 10 LIST)
     if (p === '/ux' && POST) return LR.recordUx(this, c, me, b, AI.limited);   // any login: counts of red messages, half-finished windows and screens opened (hotel-learn.js)
     if (p === '/gm/suggest' && POST) { desk(); return RPLY.prepare(this, c, me, b, AI.limited); }   // Guest Messages: a draft reply from the owner's AI PC (hotel-reply.js); nothing is sent or kept
     if (p === '/assist/vote' && POST) { desk(); return LR.vote(this, c, me, b, AI.limited, AS.assistAllowed); }   // "Was this helpful?" thumbs (hotel-learn.js)

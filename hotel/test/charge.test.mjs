@@ -200,4 +200,11 @@ await t('Room Sale Statistics: one line per room, a guest who moves rooms counts
   assert.ok(Array.isArray(JSON.parse(core.one('SELECT data FROM audits WHERE bdate=?', D).data).oooRooms), 'the night audit now keeps the out-of-order rooms');
 });
 
+await t('Reports: the TOP 10 LIST follows the reports the hotel opens most', async () => {
+  for (const id of ['roomsales', 'journal', 'journal', 'journal', 'vacant', 'vacant']) assert.equal((await call('POST', '/repuse', { id })).status, 200);
+  assert.equal((await call('POST', '/repuse', { id: 'DROP TABLE; --' })).status, 200, 'a bad id is ignored, never an error');
+  const st = (await call('GET', '/state')).json;
+  assert.deepEqual(st.repTop, ['journal', 'vacant', 'roomsales'], 'most used first');
+});
+
 console.log('\ncharge: ' + n + ' passed'); export const count = n;
