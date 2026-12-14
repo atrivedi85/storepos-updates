@@ -12,7 +12,8 @@ LAST = ["Abernathy", "Alvarado", "Baptiste", "Castellano", "Delacroix", "Dunmore
 COMPANIES = ["Acme Roofing", "Blue Harbor Freight", "Cedar Electric", "Dunmore Paving", "Eastwood Staffing", "Pioneer Drilling", "Summit Crane Co", "Northline Trucking", "Redwood Builders", "Lakeside Plumbing"]
 MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
 MON3 = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
-WEIGHTS = {"find_stays": 18, "day_list": 14, "housekeeping": 12, "hotel_numbers": 10, "balances": 6, "find_guests": 7, "dnr_search": 6, "weekly_due": 4, "revenue_by_type": 6, "run_report": 9, "none": 8}
+WEIGHTS = {"find_stays": 18, "day_list": 14, "housekeeping": 12, "hotel_numbers": 10, "balances": 6, "find_guests": 7, "dnr_search": 6, "weekly_due": 4, "revenue_by_type": 6, "run_report": 9,
+           "do_action": 30, "how_to": 10, "none": 8}   # do_action / how_to added Dec 13 2026 (owner: "train it to do the jobs for the employees")
 
 
 def iso(d):
@@ -233,17 +234,107 @@ def _report(today, r, snap, kind):
     return r.choice([f"run the {nm} report", f"open {nm}", f"show me {nm}"]), {"report": rep["id"]}
 
 
-NONE_Q = ["what is the weather today", "tell me a joke", "book a room for {n}", "cancel the reservation for {n}", "send an email to {n}", "how do I reset my password", "change the rate for room {r}",
-          "what is the wifi password", "who won the game last night", "check in {n}", "charge {n} fifty dollars", "write a thank you note", "what time is it in Paris", "delete the guest {n}",
-          "how do I fix the printer", "order more towels", "what should I eat for lunch", "move {n} to room {r}"]
+# Things Ask Hotel Desk can NOT do or answer. (Until Dec 13 this list also had "check in {n}", "cancel the reservation for {n}", "move {n} to room {r}" and
+# "charge {n} fifty dollars", which taught the AI to refuse jobs it CAN do since Dec 4 (do_action). Those are now do_action practice below.)
+NONE_Q = ["what is the weather today", "tell me a joke", "send an email to {n}", "change the rate for room {r} on the website", "who won the game last night", "write a thank you note",
+          "what time is it in Paris", "delete the guest {n} for good", "order more towels", "what should I eat for lunch", "call {n}", "play some music", "what is the stock price of apple",
+          "text my manager", "turn off the lights in room {r}"]
 
 
 def _none(today, r, snap, kind):
     return r.choice(NONE_Q).format(n=name(r), r=room(r)), None
 
 
+# ---------- do_action: the employee wants a job DONE (hotel-act.js fromAi reads these params) ----------
+WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
+NUMW = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six", 7: "seven"}
+CHARGES = [("pet fee", [10, 15, 20, 25]), ("damage", [50, 75, 100, 150]), ("smoking fee", [100, 150, 250]), ("late checkout", [20, 25, 30]), ("rollaway", [10, 15]), ("parking", [5, 10])]
+CARDS = ["visa", "mastercard", "amex", "discover"]
+OOO_WHY = ["leak", "ac broken", "no hot water", "carpet cleaning", "bed bugs", "broken window", "painting", "plumbing"]
+
+
+def _nights(r):
+    n = r.randrange(1, 8)
+    return n, (NUMW[n] if r.random() < 0.4 else str(n))
+
+
+def _action(today, r, snap, kind):
+    rm, rm2, nm = room(r), room(r), name(r)
+    while rm2 == rm:
+        rm2 = room(r)
+    a = r.choices(["check_out", "check_in", "extend", "move", "post_charge", "take_payment", "refund", "room_status", "out_of_order", "cancel_res", "no_show"],
+                  weights=[12, 9, 12, 9, 11, 9, 8, 10, 7, 7, 6])[0]
+    P = lambda **k: dict(action=a, **k)
+    if a == "check_out":
+        return r.choice([f"check out {rm}", f"checkout room {rm}", f"{rm} is leaving, check them out", f"please check out room {rm}", f"check out the guest in {rm}", f"{rm} checked out"]), P(room=rm)
+    if a == "check_in":
+        if r.random() < 0.6:
+            return r.choice([f"check in {nm}", f"check {nm} in", f"{nm} is here, check them in", f"checkin {nm}"]), P(name=nm)
+        return r.choice([f"check in the reservation in {rm}", f"check in room {rm}", f"the guest for {rm} is here, check in"]), P(room=rm)
+    if a == "extend":
+        if r.random() < 0.3:
+            d = r.choice(WEEKDAYS)
+            return r.choice([f"{rm} wants to stay till {d}", f"extend {rm} until {d}", f"keep room {rm} till {d}"]), P(room=rm, until=d)
+        n, w = _nights(r)
+        return r.choice([f"extend {rm} {w} nights", f"add {w} nights to room {rm}", f"{rm} wants {w} more nights", f"extend room {rm} by {w} night" + ("s" if n > 1 else "")]), P(room=rm, nights=n)
+    if a == "move":
+        return r.choice([f"move {rm} to {rm2}", f"move the guest in {rm} to room {rm2}", f"switch {rm} to {rm2}", f"room move {rm} to {rm2}"]), P(room=rm, to=rm2)
+    if a == "post_charge":
+        code, amts = r.choice(CHARGES)
+        amt = r.choice(amts)
+        if r.random() < 0.35:
+            return r.choice([f"add a ${amt} {code} every night on {rm}", f"charge {rm} ${amt} {code} each night", f"put a nightly {code} of ${amt} on room {rm}"]), P(room=rm, amount=amt, code=code, recurring=True)
+        return r.choice([f"add a ${amt} {code} to {rm}", f"charge room {rm} ${amt} for {code}", f"post ${amt} {code} on {rm}", f"put a {code} of ${amt} on room {rm}"]), P(room=rm, amount=amt, code=code)
+    if a == "take_payment":
+        amt = r.choice([45, 50, 60, 75, 89, 100, 120, 150, 200, 250, 300, 350])
+        how = r.choice(["cash"] * 3 + CARDS)
+        return r.choice([f"take ${amt} {how} from {rm}", f"{rm} paid ${amt} {how}", f"post a ${amt} {how} payment on room {rm}", f"room {rm} is paying ${amt} with {how}"]), P(room=rm, amount=amt, method=how)
+    if a == "refund":
+        amt = r.choice([10, 20, 25, 40, 50, 75, 100, 150])
+        if r.random() < 0.5:
+            c, l4 = r.choice(CARDS), str(r.randrange(1000, 10000))
+            return r.choice([f"refund ${amt} to the {c} ending {l4} on {rm}", f"give {rm} a ${amt} refund on the {c} ending in {l4}"]), P(room=rm, amount=amt, method=c, last4=l4)
+        if r.random() < 0.5:
+            c = r.choice(CARDS)
+            return r.choice([f"refund ${amt} to the {c} on {rm}", f"{rm} needs a ${amt} refund on their {c}"]), P(room=rm, amount=amt, method=c)
+        return r.choice([f"refund ${amt} cash to {rm}", f"give room {rm} ${amt} back in cash"]), P(room=rm, amount=amt, method="cash")
+    if a == "room_status":
+        cond = r.choice(["clean", "dirty", "ready"])
+        if r.random() < 0.5:
+            return r.choice([f"{rm} and {rm2} {cond}", f"mark {rm} and {rm2} {cond}", f"rooms {rm}, {rm2} are {cond}"]), P(rooms=[rm, rm2], cond=cond)
+        return r.choice([f"mark {rm} {cond}", f"{rm} is {cond}", f"set room {rm} to {cond}"]), P(rooms=[rm], cond=cond)
+    if a == "out_of_order":
+        why, d = r.choice(OOO_WHY), r.randrange(1, 8)
+        dw = NUMW[d] if r.random() < 0.3 else str(d)
+        return r.choice([f"put {rm} out of order {dw} days, {why}", f"take room {rm} out of order for {dw} days because of {why}", f"{rm} out of order {dw} days {why}"]), P(rooms=[rm], days=d, reason=why)
+    if a == "cancel_res":
+        if r.random() < 0.6:
+            return r.choice([f"cancel the reservation for {nm}", f"cancel {nm}'s reservation", f"{nm} called to cancel"]), P(name=nm)
+        return r.choice([f"cancel the reservation in {rm}", f"cancel room {rm}'s booking"]), P(room=rm)
+    if r.random() < 0.6:
+        return r.choice([f"{nm} is a no show", f"mark {nm} no show", f"no show {nm}"]), P(name=nm)
+    return r.choice([f"mark {rm} as a no show", f"the reservation in {rm} is a no show"]), P(room=rm)
+
+
+# ---------- how_to: the employee asks HOW to do something (topic ids from hotel-help.js TOPICS / the HELP list) ----------
+HOWTO = {"refund": ["how do I give a refund", "how to refund a guest"], "split": ["how do I split a payment between cash and card", "guest wants to pay half cash half card, how"],
+         "payment": ["how do I take a payment", "where do I post a payment"], "walkin": ["how do I check in a walk in", "guest has no reservation, how do I check them in"],
+         "aicheckin": ["how do I use ai check in", "how does the photo of the id check in work"], "checkout": ["how do I check out a guest", "where is check out"],
+         "newres": ["how do I make a reservation", "how to book a room for next week"], "changestay": ["how do I extend a stay", "how to move a guest to another room"],
+         "cancel": ["how do I cancel a reservation", "how to mark a no show"], "charge": ["how do I add a pet fee", "how to post a damage charge"],
+         "shift": ["how do I close my shift", "where is the shift report"], "nightaudit": ["how do I run the night audit", "how to close the day"],
+         "housekeeping": ["how do I mark rooms clean", "where do I set rooms dirty"], "ooo": ["how do I take a room out of order", "how to block a room for repairs"],
+         "dnr": ["how do I add someone to do not rent", "how to ban a guest"], "emailfolio": ["how do I email a receipt", "how to print the folio for a guest"],
+         "wifi": ["how do I give a guest the wifi", "where is the wifi code"], "tape": ["how do I see which rooms are free", "where is the tape chart"]}
+
+
+def _howto(today, r, snap, kind):
+    t = r.choice(list(HOWTO))
+    return r.choice(HOWTO[t]), {"topic": t}
+
+
 MAKERS = {"find_stays": _stays, "find_guests": _guests, "day_list": _day_list, "housekeeping": _housekeeping, "hotel_numbers": _numbers, "balances": _balances, "dnr_search": _dnr,
-          "weekly_due": _weekly, "revenue_by_type": _revtype, "run_report": _report, "none": _none}
+          "weekly_due": _weekly, "revenue_by_type": _revtype, "run_report": _report, "do_action": _action, "how_to": _howto, "none": _none}
 
 
 def generate(n, snapshot, salt="b"):

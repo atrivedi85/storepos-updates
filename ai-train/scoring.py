@@ -50,9 +50,21 @@ def norm_params(tool, params):
     out = {}
     if isinstance(params, dict):
         for k, v in params.items():
-            if v is None or v == "" or isinstance(v, (dict, list)):
+            if v is None or v == "" or isinstance(v, dict) or v is False:
                 continue
-            out[str(k)] = re.sub(r"\s+", " ", str(v)).strip().lower()
+            if isinstance(v, list):   # do_action rooms: same rooms in any order
+                v = ",".join(sorted(re.sub(r"\s+", "", str(x)).lower().lstrip("#") for x in v if str(x).strip()))
+                if not v:
+                    continue
+            elif isinstance(v, bool):
+                v = "true"
+            else:
+                v = re.sub(r"\s+", " ", str(v)).strip().lower()
+                if k in ("amount", "nights", "days") and re.match(r"^\$?\d+(\.\d+)?$", v):   # 10, "10", "$10.00" are the same
+                    v = "%g" % float(v.lstrip("$"))
+                if k in ("room", "to"):
+                    v = v.lstrip("#")
+            out[str(k)] = v
     if "from" in out and "to" not in out:
         out["to"] = out["from"]
     if "to" in out and "from" not in out:

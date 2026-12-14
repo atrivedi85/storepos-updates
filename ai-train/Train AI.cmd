@@ -7,6 +7,8 @@ title Train my AI
 set "D=%LOCALAPPDATA%\Programs\Ledger Desk Server\ai-train"
 set "AUTO="
 if /i "%~1"=="/auto" set "AUTO=1"
+set "ONLY="
+if /i "%~1"=="/hotel" set "ONLY=--skills hotel --fresh hotel"
 echo.
 echo   Train my AI
 echo   -----------
@@ -48,7 +50,7 @@ if errorlevel 1 (
 )
 
 rem --- 4. fetch, make practice material, train, exam, report
-if defined AUTO ( "%PY%" "%D%\run_all.py" --auto ) else ( "%PY%" "%D%\run_all.py" )
+if defined AUTO ( "%PY%" "%D%\run_all.py" --auto ) else ( "%PY%" "%D%\run_all.py" %ONLY% )
 set "RC=%errorlevel%"
 echo.
 if "%RC%"=="0" ( echo   Finished. The report above says what changed. It is also saved in "%D%\out\report.txt". ) else ( echo   It did not finish. Details are in "%D%\train.log". )
