@@ -14,6 +14,7 @@ import * as RW from './hotel-rulesrun.js';
 import * as RP from './hotel-reports.js';
 import { noteSignin } from './hotel-reports2.js';
 import * as PC from './hotel-precheck.js';
+import { recheck as recheckIn } from './hotel-recheck.js';
 import * as BK from './hotel-backup.js';
 import * as IM from './hotel-import.js';
 import * as AI from './hotel-ai.js';
@@ -1182,6 +1183,7 @@ export class HotelCore {
         r.status = 'out'; r.coAt = now(); r.coBy = me.username; if (r.depart > c.bdate) { r.origDepart = r.depart; r.depart = c.bdate > r.arrive ? c.bdate : addDays(r.arrive, 1); }
         r.history.push({ at: now(), by: me.username, what: 'Checked out, balance ' + (bal / 100).toFixed(2) }); this.rwEarn(r, me, c); RW.afterCheckOut(c, r, me); this.putRes(r); PC.pcCleanup(this, c); this.setCond([r.room], { cond: 'D', dnd: false, due: RW.readyDue(c, this.clock()) }); this.log(me.username, 'check out ' + r.conf); return ok();
       }
+      case 'recheck': { const x = recheckIn(this, c, me, a); return { status: 200, json: x }; }   // Check Out & Re-Check In (hotel-recheck.js)
       case 'undoCheckOut': { const r = this.getRes(a.id); if (r.status !== 'out') throw err(400, 'This guest is not checked out.'); if (r.depart < c.bdate) throw err(400, 'This stay ended before today, so it cannot be reopened.'); if (r.depart <= c.bdate) r.depart = addDays(c.bdate, 1); const pr = this.roomProblem(c, r.room, c.bdate, r.depart, r.id); if (pr) throw err(409, pr); r.status = 'inhouse'; r.history.push({ at: now(), by: me.username, what: 'Check-out undone' }); this.rwUndo(r, me, c); this.putRes(r); this.log(me.username, 'undo check out ' + r.conf); return ok(); }
       case 'cancel': { const r = this.getRes(a.id); if (r.status !== 'reserved') throw err(400, 'Only a reservation that is not checked in can be cancelled.'); const fee = this.doCancel(r, me, a.reason, { noFee: !!a.waiveFee && boss }, c); return ok({ cxlNo: r.cxlNo, fee }); }
       case 'reinstate': { const r = this.getRes(a.id); if (!['cancelled', 'noshow'].includes(r.status)) throw err(400, 'This reservation is not cancelled.'); if (r.depart <= c.bdate) throw err(400, 'The stay dates have passed.'); if (r.arrive < c.bdate) r.arrive = c.bdate; r.status = 'reserved'; if (r.room && this.roomProblem(c, r.room, r.arrive, r.depart, r.id)) r.room = ''; if (!r.room && this.availOfType(c, r.type, r.arrive, r.depart, r.id) < 1) throw err(409, 'No ' + r.type + ' rooms are left for those dates.'); r.history.push({ at: now(), by: me.username, what: 'Reinstated' }); this.putRes(r); this.log(me.username, 'reinstated ' + r.conf); return ok(); }
