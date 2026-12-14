@@ -12,6 +12,7 @@ import { mergeAsks } from './hotel-train.js';
 import { mergeReplies } from './hotel-reply.js';
 import { mathInit, mathUser, mathPublic } from './math.js';
 import { ffInit, ffUser } from './flyfast.js';
+import { studioAgent, studioUser } from './studio.js';
 import { acctInit, acctPublic, acctUser, acctAdmin, appsOf, appOn } from './accounts.js';
 import { poscodeInit, poscodePublic, poscodeAdmin } from './poscode.js';
 
@@ -367,6 +368,7 @@ export class Ledger extends DurableObject {
 
     // Trivedi accounts for Store POS: the relay's own check and the store PC's device token (see pos.js)
     const H = { json, jbody, now, sha, rnd, clip, normUser, validEmail, sendMail, pwProblem, validVault, validWrap, cleanWrap, crypto: nodeCrypto, appOn };
+    { const r = await studioAgent(this, req, url, H); if (r) return r; }   // the owner's Mac asks for Studio work here (its own key, studio.js)
     { const r = await posPublic(this, req, url, H); if (r) return r; }
     { const r = await acctPublic(this, req, p, H, ip); if (r) return r; }
     { const r = await poscodePublic(this, req, p, H, ip); if (r) return r; }   // Store POS short code -> license key (poscode.js)
@@ -527,6 +529,7 @@ export class Ledger extends DurableObject {
     { const r = await posUser(this, req, url, me, s, H); if (r) return r; }
     { const r = await mathUser(this, req, p, me, H); if (r) return r; }   // Number Hop Math (trivedipos.com/math)
     { const r = await ffUser(this, req, p, me, H); if (r) return r; }   // FlyFast transport (trivedipos.com/flyfast)
+    { const r = await studioUser(this, req, p, me, H); if (r) return r; }   // Studio: the site owner's jobs on his own Mac (trivedipos.com/studio)
 
     // ----- books (only locked files go in or out) -----
     if (p === '/api/companies') { const list = this.listCompanies(me); return json(200, { list, current: this.currentFile(me, list) }); }

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Starts Trivedi Home when the owner signs in to the Mac, restarts it if it stops, and keeps the Mac awake while it runs.
+     install.sh fills in HOME_DIR and copies this to ~/Library/LaunchAgents/. -->
+<plist version="1.0"><dict>
+  <key>Label</key><string>com.trivedi.home</string>
+  <key>ProgramArguments</key><array>
+    <string>/usr/bin/caffeinate</string><string>-is</string>
+    <string>/usr/bin/python3</string><string>HOME_DIR/trivedi_home.py</string>
+  </array>
+  <key>EnvironmentVariables</key><dict><key>TRIVEDI_HOME_CONFIG</key><string>HOME_DIR/config.json</string><key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string></dict>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>ThrottleInterval</key><integer>15</integer>
+  <key>StandardOutPath</key><string>HOME_DIR/home.log</string>
+  <key>StandardErrorPath</key><string>HOME_DIR/home.log</string>
+</dict></plist>

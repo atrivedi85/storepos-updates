@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'">
+<title>Studio · Trivedi POS</title>
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#0b1526">
+<link rel="icon" href="/icon.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="/site.css">
+<style>
+.mac{display:flex;align-items:center;gap:10px;font-weight:700;margin:0 0 22px}
+.dot{width:12px;height:12px;border-radius:50%;background:#b8c2d3;flex:none}.dot.on{background:#1c9a55}.dot.off{background:#d0473f}
+.mac small{font-weight:500;color:var(--muted)}
+.pick{display:grid;grid-template-columns:1fr 1fr;gap:14px}@media(max-width:640px){.pick{grid-template-columns:1fr}.card{padding:20px}}
+.drop{border:2px dashed #c6d0e0;border-radius:14px;padding:18px;text-align:center;cursor:pointer;background:#fafcff;min-height:150px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px}
+.drop b{font-size:16px}.drop span{color:var(--muted);font-size:14px;word-break:break-word}.drop.has{border-style:solid;border-color:#1c9a55;background:#f3fbf6}
+.drop img,.drop video{max-width:100%;max-height:150px;border-radius:10px}
+.bar{height:12px;border-radius:8px;background:#e6ecf5;overflow:hidden;margin:10px 0 4px}.bar i{display:block;height:100%;background:var(--accent);width:0;transition:width .3s}
+.job{border-top:1px solid var(--line);padding:16px 0}.job:first-child{border-top:0}
+.job h3{margin:0;font-size:17px}.job .st{font-size:14px;color:var(--muted);margin:4px 0 0}
+.tag{display:inline-block;font-size:12.5px;font-weight:800;padding:3px 9px;border-radius:20px;background:#e6ecf5;color:#33415a;margin-left:8px;vertical-align:middle}
+.tag.done{background:#dff3e7;color:#146c3b}.tag.failed{background:#fbe4e2;color:#a3251d}.tag.working{background:#dfeafc;color:#1b4fa8}
+.job video,.job img.res{width:100%;max-height:70vh;border-radius:12px;background:#000;margin-top:12px}
+.key{font:600 14px/1.5 ui-monospace,Menlo,Consolas,monospace;background:#0b1526;color:#e9f0ff;padding:12px;border-radius:10px;word-break:break-all;user-select:all;margin:10px 0}
+pre.log{background:#0b1526;color:#cfe0ff;padding:12px;border-radius:10px;font-size:12.5px;overflow:auto;max-height:260px;white-space:pre-wrap}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="brand" href="/"><img src="/icon.png" alt="" width="34" height="34">Trivedi POS</a>
+  <nav class="nav" aria-label="Main"><a href="/account">My account</a></nav>
+  <div id="acctSlot"></div>
+</div></header>
+<main class="page"><div class="wrap">
+  <h1>Studio</h1>
+  <p class="sub">Private. Jobs here run on your own Mac at home; your photos and videos stay on that Mac.</p>
+  <div id="app"><p class="sub">Loading…</p></div>
+</div></main>
+<script src="/studio/studio.js?v=1"></script>
+<script src="/account-bar.js" defer></script>
+</body>
+</html>

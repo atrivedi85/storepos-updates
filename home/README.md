@@ -1,0 +1,54 @@
+# home/ — the owner's Mac at home (Studio)
+
+`trivedipos.com/studio` is a private page, only for the site owner. Jobs he starts there (first kind: face swap on his own
+photos and videos) run on his own Mac. Photos, videos and the job list stay on the Mac; the website only passes them along.
+
+| Part | Where |
+|---|---|
+| The page | `cloud/site/studio/` |
+| The website side (passes requests to the Mac, keeps nothing) | `cloud/src/studio.js` (inside the Ledger object, like FlyFast) |
+| The program on the Mac | `home/agent/trivedi_home.py` (only the Python that comes with macOS) |
+| Test (starts the real Mac program with a pretend engine) | `cloud/test/studio.test.mjs` |
+
+## How it connects
+
+The Mac program calls OUT to the website and waits for work. Nothing is opened at the house: no VPN, no router change.
+The Mac proves who it is with a key the owner makes on the Studio page. The key is shown once; the website keeps only a
+fingerprint of it. **The key goes only in `~/TrivediHome/config.json` on the Mac. Never in this repo, a chat or a note.**
+
+## Setting up a Mac (MacBook Air now, Mac Studio later)
+
+1. Get this folder on the Mac and run `bash home/agent/install.sh`. It makes `~/TrivediHome/config.json`.
+2. On `trivedipos.com/studio` press **Make the key**, copy it, and put it in `config.json` in place of the PASTE… text.
+3. Run `bash home/agent/install.sh` again. The page should now say **Your Mac is connected**.
+4. The program starts by itself when the owner signs in to the Mac and keeps the Mac awake. For a Mac that restarts after a
+   power cut: System Settings > Users & Groups > "Automatically log in as", and Energy > "Start up automatically after a power failure".
+
+Moving to the new Mac: do steps 1 to 3 there with a **new** key (the old Mac stops being connected), and copy
+`~/TrivediHome/data` over if the old jobs should come along.
+
+## The face swap tool ("engine")
+
+`trivedi_home.py` does not do the face swap itself. It runs the tool named in `config.json`:
+
+```json
+"engine": {
+  "name": "FaceFusion",
+  "cwd": "/Users/NAME/facefusion",
+  "command": ["/Users/NAME/facefusion/.venv/bin/python", "facefusion.py", "headless-run",
+              "--source-paths", "{face}", "--target-path", "{target}", "--output-path", "{output}",
+              "--processors", "face_swapper"],
+  "fast": [],
+  "best": ["--processors", "face_swapper", "face_enhancer"]
+}
+```
+
+`{face}`, `{target}`, `{output}` are filled in per job. `fast` / `best` are extra words added for the Quality choice.
+**NOT tested yet (Dec 13 2026):** the command above is a starting point; the tool's real options must be checked on the Mac
+when it is installed. Until `engine` is filled in, the page says the tool is not set up.
+`"engine": {"type": "copy"}` is a pretend engine for testing: it hands the same file back unchanged.
+
+Personal use only: the owner's own face, or people who said yes. This is not offered to other accounts
+(the usual face-swap models are licensed for non-commercial use only).
+
+`"copyTo": "/Volumes/…"` puts a copy of each finished result in that folder (for example on the NAS).

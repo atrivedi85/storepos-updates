@@ -1,0 +1,7 @@
+{
+  "server": "https://trivedipos.com",
+  "key": "PASTE-THE-KEY-FROM-trivedipos.com/studio-HERE",
+  "dataDir": "~/TrivediHome/data",
+  "copyTo": "",
+  "engine": {}
+}
