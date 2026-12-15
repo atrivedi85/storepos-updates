@@ -391,7 +391,7 @@ function paint(hk, nav) {
     menu('Find', [A('findOpen', 'Reservation'), A('findOpen', 'Guest Profile'), N('companies', 'Company Profile'), N('companies', 'Direct Bill Account'), usesGroups() && N('groups', 'Group Master')]) +
     menu('View', [N('inhouse', 'In House'), N('arrivals', 'Arrivals'), N('departures', 'Departures'), N('departures', "Today's Checked Out Guests"), N('stats', 'Quick Statistics'), A('repGo', 'Future Availability', 'data-rep="future"'), N('companies', 'Company Profiles'), A('repGo', 'Night Audit', 'data-rep="stats"'), canAudit() && it('Night Audit History', 'data-ah="open"')]) +
     menu('Create', [A('newRes', 'Reservation'), A('walkIn', 'Walk-In'), aiOn() && it('AI Check-in (photo of ID)', 'data-aa="open"'), boss() && it('Catch up from a report (AI)', 'data-cu="open"'), A('coNew', 'Company Profile'), A('coNew', 'Direct Bill Account'), usesGroups() && A('grpNew', 'Group Master')]) +
-    menu('Manage', [A('shift', 'Cashier Shift' + (S.shift ? ' (open)' : '')), A('repGo', 'No Show Reservations', 'data-rep="noshow"'), N('hk', 'Housekeeping Center'), N('wo', 'Work Orders'), N('lf', 'Lost and Found'), A('blockNew', 'Room Blocking'), dnrOn() && N('dnr', 'Do Not Rent List'), rwOn() && N('members', 'Rewards Members'), boss() && usesPackages() && A('setupGo', 'Packages', 'data-tab="packages"'), boss() && N('setup', 'Hotel Configuration'), boss() && A('setupGo', 'Manage Rates', 'data-tab="rates"'), boss() && A('setupGo', 'Logins', 'data-tab="users"'), boss() && it('Channels', 'data-ca="chGo" data-tab="ari"'), boss() && it('Booking Requests', 'data-ca="chGo" data-tab="req"'), boss() && '<a href="/office/" target="_blank" rel="noopener">Back Office (cash book)</a>', typeof gmOn === 'function' && gmOn() && it('Guest Messages' + gmBadge(), 'data-gm="open"'), N('tape', 'Tape Chart')]) +
+    menu('Manage', [A('shift', 'Cashier Shift' + (S.shift ? ' (open)' : '')), A('repGo', 'No Show Reservations', 'data-rep="noshow"'), N('hk', 'Housekeeping Center'), N('wo', 'Work Orders'), N('lf', 'Lost and Found'), A('grocery', 'Grocery Cash Drawer'), A('blockNew', 'Room Blocking'), dnrOn() && N('dnr', 'Do Not Rent List'), rwOn() && N('members', 'Rewards Members'), boss() && usesPackages() && A('setupGo', 'Packages', 'data-tab="packages"'), boss() && N('setup', 'Hotel Configuration'), boss() && A('setupGo', 'Manage Rates', 'data-tab="rates"'), boss() && A('setupGo', 'Logins', 'data-tab="users"'), boss() && it('Channels', 'data-ca="chGo" data-tab="ari"'), boss() && it('Booking Requests', 'data-ca="chGo" data-tab="req"'), boss() && '<a href="/office/" target="_blank" rel="noopener">Back Office (cash book)</a>', typeof gmOn === 'function' && gmOn() && it('Guest Messages' + gmBadge(), 'data-gm="open"'), N('tape', 'Tape Chart')]) +
     menu('Run', [typeof asOn === 'function' && asOn() && it('💬 Ask Hotel Desk', 'data-as="open"'), N('reports', 'Reports'), A('acOpen', 'Before-audit check'), canAudit() && A('nightAudit', 'Night Audit'), canAudit() && it('Night Audit History', 'data-ah="open"')]);
   $('#app').innerHTML = `<header class="${hk ? 'hkbar' : ''}"><div class="brand"><img src="icon.png" alt="">${esc(S.config.name)}</div><nav class="menus">${menus}</nav>
     <div class="hright">${S.me.master ? (mhLoad(), menu('⇄ All hotels', [mhLinks('a', ''), A('mClose', '◀ Hotel list (master page)', 'class="mhall"')], 'hotelsw')) : (S.me.hotels || []).length > 1 ? menu('⇄ Switch hotel', S.me.hotels.map(h => h.current ? `<a href="#" class="on" aria-current="true">✓ ${esc(h.name)}</a>` : A('switchHotel', esc(h.name), 'data-h="' + esc(h.id) + '"')), 'hotelsw') : ''}${typeof phBackBtn === 'function' ? phBackBtn() : ''}${typeof nfBell === 'function' ? nfBell() : ''}${hk ? '' : '<span class="rj"><input id="roomJump" placeholder="Room #" autocomplete="off" aria-label="Room number"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg></span><input class="find" id="find" placeholder="Find guest or conf. #">'}
@@ -410,9 +410,10 @@ const TILES = {
   findres: ['data-act="findOpen"', '🔎', 'Find<br>Reservation'], config: ['data-nav="setup"', '⚙', 'Hotel<br>Configuration', 'boss'], rates: ['data-act="setupGo" data-tab="rates"', '💲', 'Manage<br>Rates', 'boss'],
   packages: ['data-act="setupGo" data-tab="packages"', '🎁', 'Packages', 'boss'], logins: ['data-act="setupGo" data-tab="users"', '🔑', 'Logins', 'boss'], cancellations: ['data-act="repGo" data-rep="cancel"', '✖', 'Cancellation<br>List'],
   flash: ['data-act="repGo" data-rep="flash"', '☀', 'Manager<br>Flash'], ownerview: ['data-act="repGo" data-rep="ownerview"', '📱', 'Owner<br>View', 'boss'], lostfound: ['data-nav="lf"', '🎒', 'Lost and<br>Found'],
-  arrrep: ['data-act="repGo" data-rep="arrivals"', '📋', 'Arrival List<br>Report'], workorders: ['data-nav="wo"', '🔧', 'Work<br>Orders']
+  arrrep: ['data-act="repGo" data-rep="arrivals"', '📋', 'Arrival List<br>Report'], workorders: ['data-nav="wo"', '🔧', 'Work<br>Orders'],
+  grocery: ['data-act="grocery"', '🛒', 'Grocery<br>Cash Drawer']
 };
-const QL_DEFAULT = ['shift', 'arrivals', 'inhouse', 'departures', 'tape', 'hk', 'newres', 'walkin', 'blocking', 'groups', 'reports'];   // Dec 14 2026 (owner): Quick Statistics, Find Guest and Company Profiles came off the standard set (still in the menus and under EDIT) to make room for the two AI tiles
+const QL_DEFAULT = ['shift', 'arrivals', 'inhouse', 'departures', 'tape', 'hk', 'newres', 'walkin', 'grocery', 'blocking', 'groups', 'reports'];   // Dec 14 2026 (owner): Quick Statistics, Find Guest and Company Profiles came off the standard set (still in the menus and under EDIT) to make room for the two AI tiles
 const qlSaved = () => (S.config.quickLinks && S.config.quickLinks.length ? S.config.quickLinks : QL_DEFAULT).filter(k => TILES[k]);
 const tileOff = k => (k === 'groups' && !usesGroups()) || (k === 'packages' && !usesPackages());   // a switched-off feature's tile
 const quickKeys = () => qlSaved().filter(k => (TILES[k][3] !== 'boss' || boss()) && (k !== 'dnr' || dnrOn()) && !tileOff(k));   // tiles a role cannot use (or a switched-off feature) are hidden
@@ -1641,6 +1642,32 @@ function dnrForm(p) {
 }
 
 /* ---------- Cashier shift ---------- */
+// 🛒 Grocery Cash Drawer (owner, Dec 15 2026): a SEPARATE little cash log the front desk keeps for the grocery counter. It never touches the hotel's money — it only shows on the Back Office's own Grocery tab. Data comes on demand from op('grocList'); nothing is kept in the hotel state.
+let GROC = null;
+const grocDay = d => { try { const [y, m, dd] = String(d).split('-'); return new Date(y, m - 1, dd).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }); } catch (e) { return d; } };
+const grocTime = ms => { try { return new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }); } catch (e) { return ''; } };
+async function openGrocery() { GROC = await op('grocList'); drawGrocery(); }
+function drawGrocery() {
+  const t = GROC.today, rec = GROC.recent || [];
+  const rows = t.entries.length ? t.entries.map(e => `<tr><td>${esc(grocTime(e.at))}</td><td>${esc(e.who)}</td><td>${esc(e.note || '')}</td><td class="num">$${money(e.cents)}</td><td class="num">${e.mine ? `<a href="#" data-act="grocVoidGo" data-id="${e.id}" title="Remove this entry">✕</a>` : ''}</td></tr>`).join('') : '<tr><td colspan="5" class="mut">No grocery cash logged today yet.</td></tr>';
+  const recHtml = rec.length ? `<h3 class="grsub">Recent days</h3><table class="grtab"><tr><th>Day</th><th class="num">Grocery cash collected</th></tr>${rec.map(r => `<tr><td>${esc(grocDay(r.day))}</td><td class="num">$${money(r.total)}</td></tr>`).join('')}</table>` : '';
+  $('#modal').innerHTML = `<div class="mback"><div class="mbox"><div class="mtitle">🛒 Grocery Cash Drawer</div>
+    <p class="hint">Log the cash you collected from the grocery counter at the end of your shift. This is kept <b>separate from the hotel's cash</b> — it goes to the Back Office under its own Grocery tab, and does not touch folios, the cashier shift or the night audit.</p>
+    <div class="grid"><label>Cash collected<input id="gr_amt" inputmode="decimal" placeholder="$0.00"></label><label>Your name / shift<input id="gr_who" maxlength="60" placeholder="e.g. Marcus — Day shift"></label><label>Note (optional)<input id="gr_note" maxlength="120"></label></div>
+    <div class="err" id="gr_err"></div>
+    <div class="mfoot" style="justify-content:flex-start;margin:4px 0 2px"><button class="btn green" data-act="grocAddGo">Save</button></div>
+    <h3 class="grsub">Today — ${esc(grocDay(t.day))} &nbsp;·&nbsp; collected <b>$${money(t.total)}</b></h3>
+    <table class="grtab"><tr><th>Time</th><th>Who</th><th>Note</th><th class="num">Cash</th><th></th></tr>${rows}</table>
+    ${recHtml}
+    <div class="mfoot"><button class="btn" data-act="closeModal">Close</button></div>
+  </div></div>`;
+  const a = $('#gr_amt'); if (a) a.focus();
+}
+async function grocAddGo() {
+  try { GROC = await op('grocAdd', { amount: $('#gr_amt').value, who: $('#gr_who').value, note: $('#gr_note').value }); drawGrocery(); toast('Grocery cash saved.'); }
+  catch (e) { if (e.cancelled) return; const er = $('#gr_err'); if (er) er.textContent = e.message; else toast(e.message, true); }
+}
+async function grocVoidGo(id) { GROC = await op('grocVoid', { id }); drawGrocery(); }
 async function shiftBox() {
   if (!S.shift) { $('#modal').innerHTML = `<div class="mback"><div class="mbox sm"><div class="mtitle">Open my cashier shift</div><div class="grid"><label class="c12">Cash in the drawer now<input id="sh_cash" inputmode="decimal" value="0.00"></label></div><div class="mfoot"><button class="btn" data-act="closeModal">Cancel</button><button class="btn green" data-act="shiftOpen">Open shift</button></div></div></div>`; $('#sh_cash').select(); return; }
   const x = await op('shiftPeek', {});
@@ -2334,6 +2361,9 @@ document.addEventListener('click', async e => {
   if (a === 'dnrCsv') return downloadCsv('do-not-rent-list-' + B() + '.csv', [['Last name', 'First name', 'License #', 'Birth date', 'Phone', 'Category', 'Reason', 'Note', 'Hotel', 'Added by', 'Date']].concat(dnrFiltered().map(e => [e.last, e.first, e.guestId, e.dob, e.phone, e.category, e.reason, e.note, e.hotelName, e.by, dnrDate(e)])));
   if (a === 'emailFolio') return run(async () => { const to = prompt('Send the folio to this e-mail address:', FO.res.email || ''); if (to) { const x = await op('emailFolio', { id: FO.res.id, to }); toast('Folio e-mailed to ' + x.to + '.'); } });
   if (a === 'shift') return run(shiftBox);
+  if (a === 'grocery') return run(openGrocery);
+  if (a === 'grocAddGo') return run(grocAddGo);
+  if (a === 'grocVoidGo') return run(() => grocVoidGo(el.dataset.id));
   if (a === 'shiftOpen') return run(async () => { await op('shiftOpen', { cash: toCents($('#sh_cash').value) || 0 }); $('#modal').innerHTML = ''; await refresh(); toast('Shift opened.'); });
   if (a === 'shiftClose') return run(async () => { const v = $('#sh_counted').value.trim(); if (!v) throw new Error('Count the cash in the drawer and type the amount.'); const x = (await op('shiftClose', { counted: toCents(v), note: ($('#sh_note') || {}).value || '' })).summary; await refresh(); const os = x.overShort; $('#modal').innerHTML = `<div class="mback"><div class="mbox"><div class="mtitle">Shift closed</div><div id="shiftSum"><p><b>${esc(x.user)}</b> · ${stamp(x.openAt)} to ${stamp(x.closeAt)}</p>${shiftTable(x, x.openCash)}<p>Cash counted: <b>${money(x.counted)}</b> &nbsp; ${os === 0 ? 'The drawer balances.' : os > 0 ? 'Over by <b>' + money(os) + '</b>' : 'Short by <b>' + money(-os) + '</b>'}</p></div><div class="mfoot"><button class="btn" data-act="shiftPrint">Print</button><button class="btn green" data-act="closeModal">Done</button></div></div></div>`; });
   if (a === 'shiftPrint') return printHtml(letterHead() + '<h2>Cashier shift</h2>' + $('#shiftSum').innerHTML);

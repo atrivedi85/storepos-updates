@@ -1,0 +1,55 @@
+// Hotel Desk — Grocery Cash Drawer (owner, Dec 15 2026). A SEPARATE little cash log the front desk keeps for the hotel's grocery counter.
+// It is kept completely apart from the hotel's own money: it NEVER touches folios, payments, the cashier shift, the night audit, or any hotel report or total.
+// Staff log "cash collected at the end of my shift" here; it only feeds the Back Office's own Grocery tab (groceryByDay in office.js), shown there on its own and never merged with the hotel cash book.
+// All amounts are whole cents. An entry is never deleted outright: "void" hides it but keeps who removed it.
+function err(code, msg) { const e = new Error(msg); e.code = code; return e; }
+const ok = x => ({ status: 200, json: { ok: true, ...(x || {}) } });
+const clip = (s, n) => String(s == null ? '' : s).replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n);
+const cents = v => { const n = Math.round(Number(String(v == null ? '' : v).replace(/[$,\s]/g, '')) * 100); return Number.isFinite(n) ? n : NaN; };
+const isDay = d => /^\d{4}-\d{2}-\d{2}$/.test(String(d || ''));
+const today = () => new Date().toISOString().slice(0, 10);
+
+export function isOp(op) { return op === 'grocAdd' || op === 'grocList' || op === 'grocVoid'; }
+
+const row = e => ({ id: e.id, day: e.bdate, cents: e.cents, who: e.who || '', note: e.note || '', by: e.by || '', at: e.at });
+function dayList(core, day) { const entries = core.rows('SELECT * FROM grocery WHERE bdate=? AND void=0 ORDER BY id DESC', day).map(row); return { day, total: entries.reduce((s, e) => s + e.cents, 0), count: entries.length, entries }; }
+function recent(core, day) { return core.rows('SELECT bdate day, SUM(cents) total, COUNT(*) count FROM grocery WHERE void=0 AND bdate<? GROUP BY bdate ORDER BY bdate DESC LIMIT 14', day); }
+
+function state(core, me, day) {
+  const t = dayList(core, day); const boss = me.role === 'owner' || me.role === 'manager' || !!me.master;
+  t.entries.forEach(e => { e.mine = boss || e.by === me.username; });   // may this person remove it (×)
+  return { today: t, recent: recent(core, day), bdate: day };
+}
+
+// Ops the front desk uses. Reached from hotel-core.js handle() after desk() (front desk + managers + owner; not housekeeping).
+export function op(core, name, a, me, c) {
+  const day = c && c.bdate ? c.bdate : today();
+  if (name === 'grocList') return ok(state(core, me, day));
+  if (name === 'grocAdd') {
+    const amt = cents(a.amount); if (!(amt > 0) || amt > 1e8) throw err(400, 'Type how much cash was collected.');
+    const who = clip(a.who, 60) || clip(me.name || me.username, 60);
+    core.sql.exec('INSERT INTO grocery(bdate,cents,who,note,by,at) VALUES(?,?,?,?,?,?)', day, amt, who, clip(a.note, 120), me.username, core.clock());
+    core.log(me.username, 'grocery cash collected $' + (amt / 100).toFixed(2));
+    return ok(state(core, me, day));
+  }
+  if (name === 'grocVoid') {
+    const e = core.one('SELECT * FROM grocery WHERE id=?', Number(a.id) || 0); if (!e || e.void) throw err(404, 'That entry was not found.');
+    const boss = me.role === 'owner' || me.role === 'manager' || !!me.master;
+    if (!boss && e.by !== me.username) throw err(403, 'Only a manager or the person who logged it can remove it.');
+    core.sql.exec('UPDATE grocery SET void=1, void_by=? WHERE id=?', me.username, e.id);
+    core.log(me.username, 'grocery entry removed');
+    return ok(state(core, me, day));
+  }
+  throw err(404, 'Unknown.');
+}
+
+// For the Back Office Grocery tab only (cloud/src/office.js asks via hotel.js kind 'grocery'). Numbers only; no hotel money is ever mixed in.
+export function groceryByDay(core, from, to) {
+  const c = core.kv('config', null); if (!c) return { ok: true, name: '', bdate: '', days: [], entries: [] };
+  if (!isDay(from) || !isDay(to) || to < from) return { ok: false, error: 'Check the dates.' };
+  const days = core.rows('SELECT bdate day, SUM(cents) cents, COUNT(*) count FROM grocery WHERE void=0 AND bdate>=? AND bdate<=? GROUP BY bdate ORDER BY bdate', from, to);
+  const whoByDay = new Map();
+  for (const r of core.rows('SELECT DISTINCT bdate, who FROM grocery WHERE void=0 AND bdate>=? AND bdate<=?', from, to)) { if (!r.who) continue; const a = whoByDay.get(r.bdate) || []; if (!a.includes(r.who)) a.push(r.who); whoByDay.set(r.bdate, a); }
+  const entries = core.rows('SELECT * FROM grocery WHERE void=0 AND bdate>=? AND bdate<=? ORDER BY bdate DESC, id DESC', from, to).map(e => ({ day: e.bdate, cents: e.cents, who: e.who || '', note: e.note || '', by: e.by || '', at: e.at }));
+  return { ok: true, name: c.name || '', bdate: c.bdate || '', days: days.map(d => ({ day: d.day, cents: d.cents, count: d.count, who: whoByDay.get(d.day) || [] })), entries };
+}

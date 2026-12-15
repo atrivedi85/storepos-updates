@@ -1208,3 +1208,10 @@ html.look2 .tile.aitile{background:linear-gradient(180deg,#2f6bf0,#1d4ed8);color
 /* Home: date, time and weather next to the hotel name (weather.js) */
 .wxbar{display:inline-flex;align-items:center;gap:10px;flex-wrap:wrap;min-width:0}.wxsep{width:1px;height:16px;background:currentColor;opacity:.3}.wxnow{display:inline-flex;align-items:center;gap:7px;flex-wrap:wrap}.wxnow b{font-weight:700;color:#0f1a2e}.wxic{flex:none;width:32px;height:32px;margin:-9px 0 -7px}.wxhl{opacity:.8}.wxhl::before{content:"·";margin-right:7px;opacity:.6}.wxoff{font-size:13px;opacity:.8}
 @media (max-width:640px){.hline{flex-wrap:wrap}.wxsep{display:none}.wxbar{flex-basis:100%;gap:8px;font-size:13.5px}}
+/* 🛒 Grocery Cash Drawer (owner, Dec 15 2026): separate from the hotel cash, so it reads clearly on its own */
+.grsub{font-size:14px;margin:14px 0 6px;color:var(--ink)}
+.grtab{width:100%;border-collapse:collapse;font-size:14px;background:#fff;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.grtab th,.grtab td{border-bottom:1px solid var(--line);padding:7px 10px;text-align:left}
+.grtab th{background:#e3eaf5;font-size:12px;text-transform:uppercase;letter-spacing:.3px;color:var(--mut)}
+.grtab td.num,.grtab th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.grtab a[data-act="grocVoidGo"]{color:var(--red);text-decoration:none;font-weight:700}

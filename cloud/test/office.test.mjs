@@ -3,6 +3,7 @@
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { start } from './harness.mjs';
+import { groceryByDay } from '../src/hotel-grocery.js';
 globalThis.window = globalThis;
 await import('../../ledger/app/vault.js');
 const V = globalThis.LDVault, PW = 'correct horse battery';
@@ -67,4 +68,31 @@ test('Back Office: hotel money in, typed money out, cash left; managers see only
   const b2 = await mgr.ok('GET', '/api/bo/book?place=' + place + '&from=2026-12-03&to=2026-12-03'); assert.equal(b2.opening, 23950); assert.equal(b2.closing, 19950);
   // the manager is taken off: no more access
   await boss.ok('POST', '/api/bo/member', { place, user: 'mgr@example.com', remove: true }); assert.equal((await mgr.call('GET', '/api/bo/me')).status, 403);
+});
+
+test('Grocery Cash Drawer: its own tab, grouped by day, never mixed into the hotel cash book', async () => {
+  await makeUser('gboss', 'GBoss', { admin: true });
+  await fetch(h.url + '/hotel/api/auth/setup-needed'); const D = h.inst('hotel|directory').dir;
+  D.sql.exec('INSERT INTO d_hotels(id,data) VALUES(?,?)', 'hg', JSON.stringify({ id: 'hg', name: 'Groc Inn', status: 'active', tz: 'America/Chicago' }));
+  const boss = new B(h.url); await boss.signIn('gboss');
+  await boss.ok('POST', '/api/bo/place', { name: 'Groc Inn', hotel: 'hg', openDay: '2026-12-01', openCash: '0' });
+  const place = (await boss.ok('GET', '/api/bo/me')).places.find(p => p.name === 'Groc Inn').id;
+  await boss.ok('GET', '/api/bo/grocery?place=' + place + '&from=2026-12-01&to=2026-12-03');   // this first call instantiates the hotel object
+  const core = h.inst('hotel|h:hg').core; core.setKv('config', { ...core.cfg(), name: 'Groc Inn', bdate: '2026-12-03' });
+  core.sql.exec('INSERT INTO lines(res,bdate,at,code,descr,comment,amount,user) VALUES(1,?,?,?,?,?,?,?)', '2026-12-02', 1, 'CA', 'CA', '', -5000, 't');   // some hotel cash
+  const groc = (day, cents, who) => core.sql.exec('INSERT INTO grocery(bdate,cents,who,note,by,at) VALUES(?,?,?,?,?,?)', day, cents, who, '', 'u', 1);
+  groc('2026-12-02', 14200, 'Tonya'); groc('2026-12-02', 20850, 'Marcus'); groc('2026-12-03', 41500, 'Priya');
+  core.sql.exec('INSERT INTO grocery(bdate,cents,who,note,by,at,void) VALUES(?,?,?,?,?,?,1)', '2026-12-02', 9999, 'Oops', '', 'u', 1);   // a removed entry is ignored
+  // the feed groups by day, sums cents, lists who, and never reads hotel money
+  const g = groceryByDay(core, '2026-12-01', '2026-12-03');
+  assert.equal(g.days.length, 2); assert.equal(g.days.find(d => d.day === '2026-12-02').cents, 35050); assert.equal(g.days.find(d => d.day === '2026-12-02').count, 2);
+  // the Back Office grocery tab
+  const gr = await boss.ok('GET', '/api/bo/grocery?place=' + place + '&from=2026-12-01&to=2026-12-03');
+  assert.equal(gr.total, 76550); assert.equal(gr.count, 3); assert.equal(gr.days.length, 2);
+  assert.deepEqual(gr.days.find(d => d.day === '2026-12-02').who.sort(), ['Marcus', 'Tonya']);
+  // the hotel cash book stays separate: only the hotel cash, no grocery key anywhere
+  const bk = await boss.ok('GET', '/api/bo/book?place=' + place + '&from=2026-12-01&to=2026-12-03');
+  assert.equal(bk.totals.cash, 5000); assert.ok(!('grocery' in bk.totals), 'grocery never enters the hotel cash book');
+  // a browser cannot fake the internal grocery header
+  assert.notEqual((await new B(h.url).call('GET', '/hotel/api/grocery?from=2026-12-01&to=2026-12-03', null, { 'x-hd-kind': 'grocery' })).status, 200);
 });

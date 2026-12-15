@@ -8,7 +8,10 @@ const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0
 const dt = s => new Date(s + 'T12:00:00'), add = (s, n) => { const d = dt(s); d.setDate(d.getDate() + n); return iso(d); };
 const nice = s => dt(s).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
 const today = () => iso(new Date()), weekStart = s => add(s, -((dt(s).getDay() + 6) % 7));   // weeks run Monday to Sunday
-let ME = null, place = Number(localStorage.getItem('bo.place') || 0), range = localStorage.getItem('bo.range') || 'week', by = localStorage.getItem('bo.by') || 'day', from = '', to = '', BK = null;
+let ME = null, place = Number(localStorage.getItem('bo.place') || 0), range = localStorage.getItem('bo.range') || 'week', by = localStorage.getItem('bo.by') || 'day', from = '', to = '', BK = null, sub = localStorage.getItem('bo.sub') || 'book';
+// Hotel Cash Book vs the Grocery Drawer: two SEPARATE views for each hotel, never merged (owner, Dec 15 2026).
+const subBar = cur => '<div class="seg" id="sub" style="margin-bottom:12px"><button data-s="book" class="' + (cur === 'book' ? 'on' : '') + '">🏨 Hotel Cash Book</button><button data-s="grocery" class="' + (cur === 'grocery' ? 'on' : '') + '">🛒 Grocery Drawer</button></div>';
+function wireSub() { const s = $('#sub'); if (!s) return; s.querySelectorAll('button').forEach(b => { b.onclick = () => { sub = b.dataset.s; localStorage.setItem('bo.sub', sub); (sub === 'grocery' ? vGrocery : vBook)(); }; }); }
 
 function toast(m, bad) { const t = $('#toast'); t.textContent = m; t.className = 'on' + (bad ? ' bad' : ''); clearTimeout(toast.t); toast.t = setTimeout(() => { t.className = ''; }, bad ? 5000 : 2200); }
 async function api(method, path, body) {
@@ -34,7 +37,7 @@ function tabs() {
   $('#tabs').innerHTML = ME.places.filter(p => p.active).map(p => '<a href="#/" data-p="' + p.id + '" class="' + (!setup && p.id === place ? 'on' : '') + '">' + esc(p.name) + '</a>').join('') + (ME.me.admin ? '<a href="#/setup" class="' + (setup ? 'on' : '') + '">Setup</a>' : '');
   $('#tabs').querySelectorAll('a[data-p]').forEach(a => { a.onclick = () => { place = Number(a.dataset.p); localStorage.setItem('bo.place', place); if (location.hash !== '#/setup') route(); }; });
 }
-function route() { tabs(); (location.hash === '#/setup' && ME.me.admin ? vSetup() : vBook()).catch(e => { main.innerHTML = '<div class="card err">' + esc(e.message) + '</div>'; }); }
+function route() { tabs(); (location.hash === '#/setup' && ME.me.admin ? vSetup() : (sub === 'grocery' ? vGrocery : vBook)()).catch(e => { main.innerHTML = '<div class="card err">' + esc(e.message) + '</div>'; }); }
 window.addEventListener('hashchange', route);
 
 /* ---------- the cash book ---------- */
@@ -57,7 +60,7 @@ async function vBook() {
   BK = await api('GET', 'book?place=' + place + '&from=' + from + '&to=' + to); const T = BK.totals, K = KIND(), out = T.people + T.expense + T.bank;
   const tile = (cls, c, n, s) => '<div class="tile ' + cls + '"><div class="c">' + c + '</div><div class="n">' + n + '</div><div class="s">' + s + '</div></div>';
   const cards = Object.entries(BK.codes).filter(([k, v]) => v && !/cash|check/i.test(k)).map(([k, v]) => esc(k) + ' ' + usd(v)).join(' · ');
-  main.innerHTML = '<div class="row" style="justify-content:space-between;margin-bottom:12px"><div><h1>' + esc(BK.place.name) + '</h1><div class="mut">' + nice(BK.from) + ' to ' + nice(BK.to) + (BK.place.linked ? ' · Hotel Desk is on business day ' + esc(BK.hotelDay || '?') : ' · not linked to Hotel Desk') + '</div></div>' +
+  main.innerHTML = subBar('book') + '<div class="row" style="justify-content:space-between;margin-bottom:12px"><div><h1>' + esc(BK.place.name) + '</h1><div class="mut">' + nice(BK.from) + ' to ' + nice(BK.to) + (BK.place.linked ? ' · Hotel Desk is on business day ' + esc(BK.hotelDay || '?') : ' · not linked to Hotel Desk') + '</div></div>' +
     '<div class="row"><div class="seg" id="rg">' + [['week', 'This week'], ['last', 'Last week'], ['month', 'This month'], ['pick', 'Pick dates']].map(([k, n]) => '<button data-r="' + k + '" class="' + (k === range ? 'on' : '') + '">' + n + '</button>').join('') + '</div>' +
     '<div class="seg" id="by"><button data-b="day" class="' + (by === 'day' ? 'on' : '') + '">By day</button><button data-b="week" class="' + (by === 'week' ? 'on' : '') + '">By week</button></div></div></div>' +
     (range === 'pick' ? '<div class="card"><div class="row"><label class="f s">From<input type="date" id="dF" value="' + from + '"></label><label class="f s">To<input type="date" id="dT" value="' + to + '"></label><button id="dGo" class="ghost">Show</button></div></div>' : '') +
@@ -80,6 +83,29 @@ async function vBook() {
   $('#pr').onclick = () => { $('#print').innerHTML = '<h2>' + esc(BK.place.name) + ' · Cash book</h2><p>' + nice(BK.from) + ' to ' + nice(BK.to) + ' · Cash that should be on hand: <b>' + usd(BK.closing) + '</b></p>' + bookTable() + '<h3>Money out</h3><table><tr><th>Day</th><th>What</th><th>Who / for</th><th>Note</th><th>Amount</th></tr>' + BK.entries.filter(e => !e.void).map(e => '<tr><td>' + nice(e.day) + '</td><td>' + esc(K[e.kind]) + '</td><td>' + esc(e.payee || e.cat || '') + '</td><td>' + esc(e.note || '') + '</td><td style="text-align:right">' + usd(e.amount) + '</td></tr>').join('') + '</table>'; setTimeout(() => window.print(), 80); };
   $('#csv').onclick = () => { const q = v => '"' + String(v).replace(/"/g, '""') + '"', m = c => (c / 100).toFixed(2), rows = [[by === 'day' ? 'Day' : 'Week', 'Cash in', 'Checks in', 'Cards in', 'Paid to people', 'Expenses', 'To the bank', 'Cash on hand']].concat(groups().map(r => [by === 'day' ? r.day : r.first + ' to ' + r.last, m(r.cash), m(r.check), m(r.card), m(r.people), m(r.expense), m(r.bank), m(r.left)]));
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + rows.map(r => r.map(q).join(',')).join('\r\n')], { type: 'text/csv' })); a.download = title.replace(/[^A-Za-z0-9 -]/g, '') + '.csv'; a.click(); };
+  wireSub();
+}
+
+/* ---------- 🛒 grocery cash drawer: its OWN view, separate from the hotel cash book above (owner, Dec 15 2026) ---------- */
+async function vGrocery() {
+  if (!place) { main.innerHTML = subBar('grocery') + '<div class="card"><h1>Grocery Cash Drawer</h1><p>' + (ME.me.admin ? 'No hotel is set up yet. Open <a href="#/setup">Setup</a> to add one.' : 'No hotel is set up for you yet.') + '</p></div>'; wireSub(); return; }
+  const G = await api('GET', 'grocery?place=' + place + '&from=' + from + '&to=' + to);
+  const days = (G.days || []).slice().sort((a, b) => a.day < b.day ? 1 : -1), total = G.total || 0, count = G.count || 0, nd = (G.days || []).length;
+  const tile = (cls, c, n, s) => '<div class="tile ' + cls + '"><div class="c">' + c + '</div><div class="n">' + n + '</div><div class="s">' + s + '</div></div>';
+  main.innerHTML = subBar('grocery') + '<div class="row" style="justify-content:space-between;margin-bottom:12px"><div><h1>🛒 ' + esc(G.place.name) + ' — Grocery Drawer</h1><div class="mut">' + nice(G.from) + ' to ' + nice(G.to) + ' · its own drawer, separate from the hotel cash</div></div>' +
+    '<div class="seg" id="rg">' + [['week', 'This week'], ['last', 'Last week'], ['month', 'This month'], ['pick', 'Pick dates']].map(([k, n]) => '<button data-r="' + k + '" class="' + (k === range ? 'on' : '') + '">' + n + '</button>').join('') + '</div></div>' +
+    (range === 'pick' ? '<div class="card"><div class="row"><label class="f s">From<input type="date" id="dF" value="' + from + '"></label><label class="f s">To<input type="date" id="dT" value="' + to + '"></label><button id="dGo" class="ghost">Show</button></div></div>' : '') +
+    (G.hotelError ? '<div class="card err">Hotel Desk grocery numbers could not be read just now (' + esc(G.hotelError) + ').</div>' : '') +
+    '<div class="note gro">The grocery drawer is tracked on its own. It is <b>never added into the hotel\'s cash on hand</b> — that stays on the 🏨 Hotel Cash Book tab. The two are kept separate.</div>' +
+    '<div class="tiles"><div class="tile grobig"><div class="c">🛒 Grocery cash collected</div><div class="n">' + usd(total) + '</div><div class="s">' + nice(G.from) + ' to ' + nice(G.to) + '</div></div>' + tile('', 'Days logged', String(nd), 'days with cash') + tile('', 'Shifts logged', String(count), 'entries') + tile('', 'Average / day', nd ? usd(Math.round(total / nd)) : '–', 'per logged day') + '</div>' +
+    '<div class="card"><div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">Grocery cash by day</h2><button class="ghost sm" id="csv">Excel (CSV)</button></div><div class="tbl"><table><thead><tr><th>Day</th><th>Who logged it</th><th class="n">Shifts</th><th class="n">Grocery cash collected</th></tr></thead><tbody>' +
+    (days.length ? days.map(d => '<tr><td>' + nice(d.day) + '</td><td class="mut">' + esc((d.who || []).join(', ')) + '</td><td class="n">' + d.count + '</td><td class="n gro">' + usd(d.cents) + '</td></tr>').join('') : '<tr><td colspan="4" class="mut">No grocery cash logged in these dates.</td></tr>') +
+    '</tbody></table></div></div>';
+  $('#rg').querySelectorAll('button').forEach(b => { b.onclick = () => { setRange(b.dataset.r); vGrocery(); }; });
+  if ($('#dGo')) $('#dGo').onclick = () => { if ($('#dF').value && $('#dT').value) { from = $('#dF').value; to = $('#dT').value; vGrocery(); } };
+  $('#csv').onclick = () => { const q = v => '"' + String(v).replace(/"/g, '""') + '"', m = c => (c / 100).toFixed(2), out = [['Day', 'Who logged it', 'Shifts', 'Grocery cash collected']].concat(days.map(d => [d.day, (d.who || []).join(' / '), d.count, m(d.cents)]));
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + out.map(r => r.map(q).join(',')).join('\r\n')], { type: 'text/csv' })); a.download = (G.place.name + ' grocery ' + G.from + ' to ' + G.to).replace(/[^A-Za-z0-9 -]/g, '') + '.csv'; a.click(); };
+  wireSub();
 }
 
 /* ---------- setup (owner) ---------- */

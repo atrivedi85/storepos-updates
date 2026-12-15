@@ -30,6 +30,7 @@ import * as NF from './hotel-notify.js';
 import * as CH from './hotel-chat.js';
 import * as GP from './hotel-gphoto.js';
 import * as AH from './hotel-audithist.js';
+import * as GR from './hotel-grocery.js';
 import * as NM from './hotel-nightmail.js';
 // The folio a guest gets by e-mail shows how it should look: an edited line and its reversal (with their taxes) are left out and the
 // "[edited by ...]" notes taken off (same rule as cleanFolioLines in hotel/app/app.js). The balance does not change.
@@ -136,6 +137,8 @@ export class HotelCore {
       'CREATE TABLE IF NOT EXISTS dnr(id INTEGER PRIMARY KEY AUTOINCREMENT, data TEXT NOT NULL)',
       'CREATE TABLE IF NOT EXISTS members(id INTEGER PRIMARY KEY AUTOINCREMENT, data TEXT NOT NULL)',
       'CREATE TABLE IF NOT EXISTS work_orders(id INTEGER PRIMARY KEY AUTOINCREMENT, room TEXT, reason TEXT, notes TEXT, status TEXT, created_at INTEGER, created_by TEXT, created_bdate TEXT, done_at INTEGER, done_by TEXT, ooo_block_id INTEGER)',
+      'CREATE TABLE IF NOT EXISTS grocery(id INTEGER PRIMARY KEY AUTOINCREMENT, bdate TEXT, cents INTEGER NOT NULL, who TEXT, note TEXT, by TEXT, at INTEGER, void INTEGER NOT NULL DEFAULT 0, void_by TEXT)',
+      'CREATE INDEX IF NOT EXISTS grocery_day ON grocery(bdate)',
       'CREATE TABLE IF NOT EXISTS log(id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, user TEXT, line TEXT)',
       // selling online and channels (Nov 2026): rates/restrictions by date, manual caps per channel, calendar holds, change queue, sync log, photos, booking requests
       'CREATE TABLE IF NOT EXISTS ari(type TEXT, date TEXT, plan TEXT, rate INTEGER, minstay INTEGER, maxstay INTEGER, cta INTEGER, ctd INTEGER, stop INTEGER, PRIMARY KEY(type,date,plan))',
@@ -1119,6 +1122,7 @@ export class HotelCore {
     if (GM.isOp(b.op)) return GM.op(this, b.op, a, me);   // Guest Messages (hotel-guestmsg.js): everyone who can open reservations
     if (NF.isOp(b.op)) return NF.op(this, b.op, a, me);   // the bell and the activity log (hotel-notify.js): each action checks the role itself; housekeeping may only say it signed out
     desk();
+    if (GR.isOp(b.op)) return GR.op(this, b.op, a, me, c);   // Grocery Cash Drawer (hotel-grocery.js): a separate little cash log the front desk keeps; never touches hotel money
     switch (b.op) {
       case 'lfSave': {   // the lost and found log
         const KIND = ['found', 'missing', 'damaged'], STAT = ['held', 'claimed', 'returned', 'shipped', 'discarded'], id = Number(a.id) || 0, old = id ? this.one('SELECT data FROM lostfound WHERE id=?', id) : null; if (id && !old) throw err(404, 'That item was not found.');

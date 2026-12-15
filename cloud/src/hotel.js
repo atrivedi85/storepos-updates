@@ -5,6 +5,7 @@
 // index.js removes them from every incoming request).
 import { weatherGet } from './hotel-weather.js';
 import { moneyByDay } from './hotel-money.js';
+import { groceryByDay } from './hotel-grocery.js';
 import { prepare as pushPrepare } from './hotel-push.js';
 import { DurableObject } from 'cloudflare:workers';
 import { HotelCore } from './hotel-core.js';
@@ -85,6 +86,11 @@ export class Hotel extends DurableObject {
       if (u.pathname !== '/hotel/api/money' || req.method !== 'GET') return out(404, { error: 'Not found.' });
       this.core = this.core || new HotelCore(this.ctx.storage.sql);
       const r = moneyByDay(this.core, u.searchParams.get('from'), u.searchParams.get('to')); return out(r.ok ? 200 : 400, r);
+    }
+    if (kind === 'grocery') {   // Back Office Grocery tab (cloud/src/office.js, inside Ledger): grocery cash collected per business day, numbers only (hotel-grocery.js). Kept apart from the hotel cash feed above. index.js removes every x-hd-* header a browser sends.
+      if (u.pathname !== '/hotel/api/grocery' || req.method !== 'GET') return out(404, { error: 'Not found.' });
+      this.core = this.core || new HotelCore(this.ctx.storage.sql);
+      const r = groceryByDay(this.core, u.searchParams.get('from'), u.searchParams.get('to')); return out(r.ok ? 200 : 400, r);
     }
     if (kind === 'train') {   // the masked "what staff asked" list for the owner's AI PC (hotel-train.js). Only ledger.js asks; index.js removes every x-hd-* header a browser sends.
       if (u.pathname !== '/hotel/api/train' || req.method !== 'GET') return out(404, { error: 'Not found.' });

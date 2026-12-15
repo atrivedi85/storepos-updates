@@ -27,6 +27,15 @@ async function hotelMoney(L, hotel, from, to) {   // { days: [...], name, bdate 
   } catch (e) { return { error: 'Hotel Desk could not be reached.', days: [] }; }
 }
 
+// The Grocery Cash Drawer feed — a SEPARATE little cash log the front desk keeps (hotel-grocery.js). Never mixed with the hotel money above; it has its own tab here.
+async function groceryMoney(L, hotel, from, to) {   // { days:[{day,cents,count,who}], entries:[...], name } or { error }
+  if (!hotel) return { days: [], entries: [], name: '' };
+  try {
+    const r = await L.env.HOTEL.get(L.env.HOTEL.idFromName('h:' + hotel)).fetch(new Request('https://trivedipos.com/hotel/api/grocery?from=' + from + '&to=' + to, { headers: { 'x-hd-kind': 'grocery' } }));
+    const g = await r.json(); if (!r.ok || !g.ok) return { error: g.error || 'Hotel Desk did not answer.', days: [], entries: [] }; return g;
+  } catch (e) { return { error: 'Hotel Desk could not be reached.', days: [], entries: [] }; }
+}
+
 export async function boUser(L, req, p, me, H) {
   if (!p.startsWith('/api/bo/')) return null;
   const j = H.json, url = new URL(req.url), q = k => url.searchParams.get(k), admin = !!me.admin, by = me.username;
@@ -107,6 +116,15 @@ export async function boUser(L, req, p, me, H) {
     return j(200, { place: view(pl), from, to, opening, closing: cash, days, totals: tot, codes, hotelName: hm.name || '', hotelDay: hm.bdate || '', hotelError: hm.error || '',
       entries: ent.map(e => ({ id: e.id, day: e.day, kind: e.kind, payee: e.payee, cat: e.cat, amount: e.amount, note: e.note, by: e.by, void: !!e.void, voidBy: e.voidBy, voidWhy: e.voidWhy, mine: e.by === by })),
       payees: L.rows("SELECT DISTINCT payee FROM bo_entry WHERE place=? AND kind='people' AND void=0 AND payee<>'' ORDER BY payee LIMIT 200", pl.id).map(x => x.payee) });
+  }
+  /* ---- grocery cash drawer: its OWN tab, never merged with the hotel cash book above ---- */
+  if (p === '/api/bo/grocery' && req.method === 'GET') {
+    const pl = place(q('place')); if (!pl) return j(404, { error: 'Pick the hotel.' });
+    const from = q('from'), to = q('to'); if (!isDay(from) || !isDay(to) || to < from) return j(400, { error: 'Check the dates.' });
+    if (Date.parse(to) - Date.parse(from) > 800 * 864e5) return j(400, { error: 'Pick at most two years.' });
+    if (!pl.hotel) return j(200, { place: view(pl), from, to, linked: false, days: [], total: 0, count: 0, entries: [], hotelError: 'This place is not linked to a hotel yet.' });
+    const gm = await groceryMoney(L, pl.hotel, from, to), gdays = gm.days || [];
+    return j(200, { place: view(pl), from, to, linked: true, days: gdays, total: gdays.reduce((s, d) => s + d.cents, 0), count: gdays.reduce((s, d) => s + d.count, 0), entries: gm.entries || [], hotelName: gm.name || '', hotelError: gm.error || '' });
   }
   return j(404, { error: 'Not found' });
 }

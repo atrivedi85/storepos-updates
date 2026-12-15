@@ -31,3 +31,10 @@ tfoot td{font-weight:800;background:#f6f7f2}td.in{color:var(--in)}td.out{color:v
 #toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--g);color:#fff;padding:10px 18px;border-radius:8px;opacity:0;pointer-events:none;transition:opacity .2s}#toast.on{opacity:1}#toast.bad{background:var(--out)}
 #print{display:none}
 @media print{body>*:not(#print){display:none!important}#print{display:block;font:12px Arial,sans-serif;color:#000}#print table{font-size:11px}#print th,#print td{border:1px solid #000;padding:3px 5px}#print th{background:#eee;color:#000}@page{size:A4 landscape;margin:10mm}}
+/* 🛒 Grocery Drawer — its own purple accent so it never reads as the hotel's cash (owner, Dec 15 2026) */
+:root{--gro:#6d3fa0}
+.note{border-radius:9px;padding:9px 12px;font-size:13px;margin-bottom:14px}
+.note.gro{background:#f3eefa;border:1px solid #d9c7ec;color:#43295f}.note.gro b{color:var(--gro)}
+.tile.grobig{background:var(--gro);border-color:var(--gro)}.tile.grobig .c,.tile.grobig .s{color:#e6dcf2}.tile.grobig .n{color:#fff}
+td.gro,td.n.gro{color:var(--gro);font-weight:700}
+#tabs a.on,.seg button.on{}
