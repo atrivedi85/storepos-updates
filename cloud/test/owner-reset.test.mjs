@@ -1,6 +1,6 @@
 // Run:  node --import ./cloud/test/hooks.mjs --test cloud/test/owner-reset.test.mjs
 // The owner resets someone's password (People and logins). A login with no books signs in with the temporary password and just chooses
-// a new one; a login that has books still needs its recovery code (or an e-mail reset). Dec 15 2026.
+// a new one; a login with books gets its own books key back from the copy the website keeps and locks it with the new password (no recovery code, owner's decision Dec 15 2026).
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { start } from './harness.mjs';
@@ -16,11 +16,14 @@ const login = async (u, pw) => post('/api/login', { username: u, auth: await V.a
 before(async () => { h = await start(); await fetch(h.url + '/api/setup-needed'); L = h.inst('ledger|main'); });
 after(() => h.close());
 
-test('owner password reset: a login with no books only chooses a new password; a login with books still needs the recovery code', async () => {
-  await makeUser('boss', 'Boss', { admin: true }); await makeUser('clerk@example.com', 'Front Desk', { apps: { hotel: true } }); await makeUser('keeper@example.com', 'Book Keeper', { apps: { books: true } });
+test('owner password reset: sign in with the temporary password, choose a new one, no recovery code; books open again with the same key', async () => {
+  await makeUser('boss', 'Boss', { admin: true }); await makeUser('clerk@example.com', 'Front Desk', { apps: { hotel: true } }); 
   L.sql.exec('INSERT INTO companies(file, owner, keys) VALUES(?,?,?)', 'books1', 'keeper@example.com', JSON.stringify({ members: {} }));
   L.sql.exec('INSERT INTO companies(file, owner, keys) VALUES(?,?,?)', 'books2', 'boss', JSON.stringify({ members: { 'sharer@example.com': { role: 'edit', key: 'x' } } }));
   await makeUser('sharer@example.com', 'Sharer', { apps: { books: true } });
+  // the book keeper has signed in before, so the website holds a copy of the books key (as every sign-in page saves it)
+  const kv = await makeUser('keeper@example.com', 'Book Keeper', { apps: { books: true } }); const raw = Buffer.from(await crypto.subtle.exportKey('raw', kv.dek)).toString('base64');
+  { const k = await login('keeper@example.com', PW); assert.equal((await post('/api/me/escrow', { dek: raw }, k.cookie)).status, 200); assert.equal((await post('/api/vault/reopen', {}, k.cookie)).status, 400, 'the key copy is only handed out right after a reset'); }
   const boss = (await login('boss', PW)).cookie;
   for (const u of ['clerk@example.com', 'keeper@example.com', 'sharer@example.com']) assert.equal((await post('/api/admin/reset', { username: u, auth: await V.authFor(u, TEMP) }, boss)).status, 200);
 
@@ -36,7 +39,17 @@ test('owner password reset: a login with no books only chooses a new password; a
   r = await login('clerk@example.com', NEW); assert.equal(r.status, 200); assert.equal(r.data.needRecovery, false); assert.equal(r.data.noBooks, false);
   await V.unlockWithPassword(r.data.vault, NEW);   // the new key opens with the new password
 
-  // books of their own, or books shared with them: still the recovery code
-  for (const u of ['keeper@example.com', 'sharer@example.com']) { r = await login(u, TEMP); assert.equal(r.status, 200); assert.equal(r.data.needRecovery, true); assert.equal(r.data.noBooks, false, u); }
+  // books and a key copy: no recovery code either. The same key comes back and is locked with the new password.
+  r = await login('keeper@example.com', TEMP); assert.equal(r.status, 200); assert.equal(r.data.needRecovery, true); assert.equal(r.data.noBooks, false);
+  let o = await post('/api/vault/reopen', {}, r.cookie); assert.equal(o.status, 200); assert.equal(o.data.dek, raw);
+  assert.equal((await post('/api/vault/reopen', {})).status, 401, 'nobody gets a key copy without signing in');
+  const dek = await crypto.subtle.importKey('raw', Buffer.from(o.data.dek, 'base64'), { name: 'AES-GCM', length: 256 }, true, ['encrypt', 'decrypt']);
+  assert.equal((await post('/api/password', { old: await V.authFor('keeper@example.com', TEMP), auth: await V.authFor('keeper@example.com', NEW), vaultPw: await V.passwordWrap(dek, NEW) }, r.cookie)).status, 200);
+  assert.equal((await get('/api/companies', r.cookie)).status, 200);
+  r = await login('keeper@example.com', NEW); assert.equal(r.data.needRecovery, false);
+  assert.equal(Buffer.from(await crypto.subtle.exportKey('raw', await V.unlockWithPassword(r.data.vault, NEW))).toString('base64'), raw, 'the books key is the same one, so the books open');
+  // books but no key copy (a login that has not signed in since the copies began): the only case that still asks for the old recovery code
+  r = await login('sharer@example.com', TEMP); assert.equal(r.data.needRecovery, true); assert.equal(r.data.noBooks, false);
+  o = await post('/api/vault/reopen', {}, r.cookie); assert.equal(o.status, 200); assert.equal(o.data.dek, null); assert.equal(o.data.noBooks, false);
   assert.equal(L.one("SELECT COUNT(*) n FROM companies WHERE owner='keeper@example.com'").n, 1, 'nobody\'s books were touched');
 });

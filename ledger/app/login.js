@@ -28,23 +28,25 @@
     $('f').innerHTML = '<p class="err">This browser is too old for Ledger Desk\'s locked books. Use a current Microsoft Edge or Google Chrome, and open the https:// address (not http://).</p>';
     return;
   }
+  // true on trivedipos.com (the website keeps a copy of each books key: no recovery codes). false on a Windows Ledger Desk Server, where the recovery code is still the only way back in.
+  let KEYCOPY = !!(params.get('signup') === '1' || params.get('reset') || params.get('verify'));
   async function start() {
     if (params.get('reset') || params.get('verify') || params.get('signup') === '1') return;
     if (code) {
       try {
         const d = await post('/api/invite/check', { code });
         mode = 'invite'; $('invite').hidden = false; newPassword('Create my account', 'Invitation');
-        if (d.name) { $('iName').value = d.name; $('invMsg').textContent = 'Hi ' + d.name + '! You were invited to use Ledger Desk. Your books are private: only you can see your companies.'; }
+        if (d.name) { $('iName').value = d.name; $('invMsg').textContent = 'Hi ' + d.name + '! You were invited to use Ledger Desk. Your books are private: other people who use Ledger Desk cannot see your companies.'; }
         $('invMsg').textContent += ' This invite works once and expires ' + new Date(d.expires).toLocaleDateString('en-US', { month: 'long', day: 'numeric' }) + '.';
         ($('iName').value ? $('iCo') : $('iName')).focus();
       } catch (e) { $('err').textContent = e.message; $('user').focus(); }
       return;
     }
     try {
-      const d = await fetch('/api/setup-needed', { credentials: 'same-origin' }).then(r => r.json());
+      const d = await fetch('/api/setup-needed', { credentials: 'same-origin' }).then(r => r.json()); KEYCOPY = KEYCOPY || !!d.keyCopy;
       if (mode !== 'login') return;
       if (d.needed) { mode = 'setup'; $('setup').hidden = false; newPassword('Create my login', 'First-time setup'); $('name').focus(); }
-      else if ((location.pathname === '/books/login' || location.pathname === '/signin') && params.get('recover') === '1') showForgot();
+      else if ((location.pathname === '/books/login' || location.pathname === '/signin') && params.get('recover') === '1') (KEYCOPY ? showForgotEmail : showForgot)();
       else $('user').focus();
     } catch (e) { $('err').textContent = 'Could not reach the Ledger Desk server.'; }
   }
@@ -106,13 +108,13 @@
       <label class="field">Email<input type="email" id="fEmail" autocomplete="email" autocapitalize="off" spellcheck="false" value="${esc(typed.includes('@') ? typed : '')}"></label>
       <p class="err" id="err" role="alert"></p>
       <button class="btn primary" id="go" type="submit">Email me a reset link</button>
-      <p class="tip"><button class="link" type="button" id="useCode">Use my recovery code instead</button><br>${backLink()}</p>`;
-    $('useCode').onclick = showForgot;
+      <p class="tip">${KEYCOPY ? '' : '<button class="link" type="button" id="useCode">Use my recovery code instead</button><br>'}${backLink()}</p>`;
+    if ($('useCode')) $('useCode').onclick = showForgot;
     $('f').onsubmit = async e => {
       e.preventDefault(); $('err').textContent = ''; $('go').disabled = true;
       try {
         const r = await post('/api/forgot', { email: $('fEmail').value.trim() });
-        if (r.mailOff) { $('err').textContent = 'Email isn\'t set up on this website yet. Use your recovery code instead, or ask the owner.'; $('go').disabled = false; return; }
+        if (r.mailOff) { $('err').textContent = 'Email isn\'t set up on this website yet. Ask the owner to reset your password.'; $('go').disabled = false; return; }
         $('f').innerHTML = HEAD('Forgot your password') + `<h1 style="font-size:19px">Check your email</h1><p class="muted small" style="margin:6px 0 0">If an account uses <b>${esc($('fEmail') ? $('fEmail').value : '')}</b>, we sent it a link to choose a new password. It works for 30 minutes. Check spam if you don't see it.</p><p class="tip">${backLink()}</p>`;
       } catch (x) { $('err').textContent = x.message; $('go').disabled = false; }
     };
@@ -125,7 +127,7 @@
     let info; try { info = await post('/api/reset/check', { token }); } catch (x) { $('f').innerHTML = HEAD('Reset your password') + `<p class="err">${esc(x.message)}</p><p class="tip">${backLink()}</p>`; return; }
     $('f').innerHTML = HEAD(info.username) + `
       <h1 style="font-size:19px">Choose a new password</h1>
-      <p class="muted small" style="margin:6px 0 0">Hi ${esc(info.name)}. ${info.dek ? 'Your books stay as they are.' : 'After this, you\'ll be asked for your recovery code to open your books.'}</p>
+      <p class="muted small" style="margin:6px 0 0">Hi ${esc(info.name)}. ${info.dek ? 'Your books stay as they are.' : ''}</p>
       <label class="field">New password (at least 10 characters)<input type="password" id="rPw" autocomplete="new-password"></label>
       <label class="field">New password again<input type="password" id="rPw2" autocomplete="new-password"></label>
       <p class="err" id="err" role="alert"></p>
@@ -163,8 +165,12 @@
   else if (params.get('signup') === '1' || location.pathname === '/signup') showSignup();
 
   // ----- show the recovery code once -----
+  // Dec 15 2026 (owner): the recovery code is no longer shown or asked for. A forgotten password is fixed by the e-mail reset link or by the owner
+  // (People and logins); the books open again from the key copy the website keeps. So this now only shows what comes next.
   function showRecovery(rec, username, note, after, title) {
     $('f').onsubmit = e => e.preventDefault();
+    if (KEYCOPY) { if (after) { $('f').innerHTML = HEAD('Account made') + `<h1 style="font-size:19px">${title || 'Almost there'}</h1><p class="muted small" style="margin:6px 0 0">${after}</p><p class="tip">${backLink()}</p>`; return; } location.href = NEXT; return; }
+    // below: the "Save your recovery code" screen, now only on a Windows Ledger Desk Server
     $('f').innerHTML = `<div class="brand"><div class="mark" aria-hidden="true"><span></span><span></span><span></span></div><div><div class="brand-name">${esc(APPNAME)}</div><div class="brand-co" style="color:var(--muted)">${esc(username)}</div></div></div>
       <h1 style="font-size:19px">Save your recovery code</h1>
       <p class="muted small" style="margin:6px 0 0">${note || 'Your books are locked with your password.'} If you forget your password, "Forgot your password?" emails you a reset link. Keep this code as a backup: it also unlocks your books if email ever can't. It won't be shown again.</p>
@@ -187,7 +193,7 @@
   }
 
   // ----- after the owner reset the password of a login that has no books: just choose a new password (no recovery code to ask for) -----
-  function showNewPassword(username, tempAuth) {
+  function showNewPassword(username, tempAuth, keyCopy) {
     mode = 'recover';
     $('f').innerHTML = `<div class="brand"><div class="mark" aria-hidden="true"><span></span><span></span><span></span></div><div><div class="brand-name">${esc(APPNAME)}</div><div class="brand-co" style="color:var(--muted)">${esc(username)}</div></div></div>
       <h1 style="font-size:19px">Choose a new password</h1>
@@ -202,6 +208,11 @@
       const pw = $('rPw').value; if (pw !== $('rPw2').value) return err('The two passwords are not the same.'); const bad = V.passwordProblem(pw); if (bad) return err(bad);
       $('go').disabled = true; $('go').textContent = 'Saving…';
       try {
+        if (keyCopy) {   // same books key, locked again with the new password
+          const dek = await crypto.subtle.importKey('raw', Uint8Array.from(atob(keyCopy), c => c.charCodeAt(0)), { name: 'AES-GCM', length: 256 }, true, ['encrypt', 'decrypt']);
+          await post('/api/password', { old: tempAuth, auth: await V.authFor(username, pw), vaultPw: await V.passwordWrap(dek, pw) });
+          await V.keepKey(username, dek); location.href = NEXT; return;
+        }
         const nv = await V.newVault(pw);
         await post('/api/vault/restart', { old: tempAuth, auth: await V.authFor(username, pw), recAuth: await V.recAuthFor(username, nv.recovery), vault: nv.vault });
         await V.keepKey(username, nv.dek); await keepCopy(nv.dek); location.href = NEXT;
@@ -215,7 +226,7 @@
     mode = 'recover';
     $('f').innerHTML = `<div class="brand"><div class="mark" aria-hidden="true"><span></span><span></span><span></span></div><div><div class="brand-name">${esc(APPNAME)}</div><div class="brand-co" style="color:var(--muted)">${esc(username)}</div></div></div>
       <h1 style="font-size:19px">Unlock your books</h1>
-      <p class="muted small" style="margin:6px 0 0">Your password was reset. Type the recovery code you saved when you made your account, then choose a new password.</p>
+      <p class="muted small" style="margin:6px 0 0">Your password was reset. This login has books from before the website kept a key copy, so this one time it needs the recovery code you saved when you made your account. Then choose a new password.</p>
       <label class="field">Recovery code<input type="text" id="rCode" autocomplete="off" spellcheck="false" placeholder="XXXXX-XXXXX-XXXXX-XXXXX-XXXXX" style="font-family:var(--f-num)"></label>
       <label class="field">New password (at least 10 characters)<input type="password" id="rPw" autocomplete="new-password"></label>
       <label class="field">New password again<input type="password" id="rPw2" autocomplete="new-password"></label>
@@ -242,7 +253,7 @@
         const nv = await V.newVault(pw);
         await post('/api/vault/restart', { old: tempAuth, auth: await V.authFor(username, pw), recAuth: await V.recAuthFor(username, nv.recovery), vault: nv.vault });
         await V.keepKey(username, nv.dek);
-        showRecovery(nv.recovery, username, 'You have a new key.');
+        await keepCopy(nv.dek); showRecovery(nv.recovery, username, 'You have a new key.');
       } catch (x) { err(x.message); }
     };
     $('rCode').focus();
@@ -285,7 +296,10 @@
   // Two-step sign-in: after the password, a 6-digit code (email or authenticator app)
   async function finishSignIn(r, username, pw, auth) {
     if (!r.vault) throw new Error('This login has no key yet. Ask the owner for a new invite.');
-    if (r.needRecovery) { if (r.noBooks) showNewPassword(username, auth); else showRecover(username, auth, r.vault); return; }
+    if (r.needRecovery) {   // the password was reset: choose a new one. The books open again from the saved key copy; the recovery code is only asked when there are books and no copy (old logins).
+      let k = null; try { k = (await post('/api/vault/reopen', {})).dek; } catch (x) { /* older server */ }
+      if (k || r.noBooks) showNewPassword(username, auth, k); else showRecover(username, auth, r.vault); return;
+    }
     let dek; try { dek = await V.unlockWithPassword(r.vault, pw); } catch (x) { throw new Error('Your books could not be unlocked with this password.'); }
     await V.keepKey(username, dek);
     if (!r.escrow) await keepCopy(dek);
@@ -341,7 +355,7 @@
         else await post('/api/invite/accept', { code, name: $('iName').value, username, auth, recAuth, vault: nv.vault });
         await V.keepKey(username, nv.dek);
         if (mode === 'invite' && $('iCo').value.trim()) try { sessionStorage.setItem('ld-newco', $('iCo').value.trim()); } catch (x) {}
-        showRecovery(nv.recovery, username, mode === 'setup' ? 'Your books are locked with your password.' : '');
+        await keepCopy(nv.dek); showRecovery(nv.recovery, username, mode === 'setup' ? 'Your books are locked with your password.' : '');
         return;
       }
       $('go').textContent = 'Signing in…';

@@ -102,10 +102,10 @@
       b.onclick = function () {
         var u = byU(b.dataset.reset), c = 'abcdefghjkmnpqrstuvwxyz23456789', a = new Uint32Array(12), s = ''; crypto.getRandomValues(a); a.forEach(function (v) { s += c[v % c.length]; });
         var who = u.name + ' (' + (u.email || u.username) + ')';
-        var pw = prompt('Temporary password for ' + who + ' (at least 10 characters).\nThey sign in with: ' + (u.email || u.username) + '\nTell it to them; they choose their own password right after signing in.\n\nIf they keep Ledger Desk books, the books open again only with their recovery code, or by an email reset from the sign-in page.', s.slice(0, 6) + '-' + s.slice(6));
+        var pw = prompt('Temporary password for ' + who + ' (at least 10 characters).\nThey sign in with: ' + (u.email || u.username) + '\nTell it to them; they choose their own password right after signing in.', s.slice(0, 6) + '-' + s.slice(6));
         if (pw === null) return; if (pw.length < 10) { say('Use at least 10 characters for the temporary password.', false); return view(); }
         if (!window.LDVault) { say('Reload the page and try again.', false); return view(); }
-        act(window.LDVault.authFor(u.username, pw).then(function (auth) { return api('POST', '/api/admin/reset', { username: u.username, auth: auth }); }).then(function (r) { return 'Password reset for ' + who + '. They sign in as ' + (u.email || u.username) + ' with the temporary password: ' + pw + (r && r.noBooks === false ? ' . This login has Ledger Desk books, so it will also ask for their recovery code.' : ''); }));
+        act(window.LDVault.authFor(u.username, pw).then(function (auth) { return api('POST', '/api/admin/reset', { username: u.username, auth: auth }); }).then(function (r) { return 'Password reset for ' + who + '. They sign in as ' + (u.email || u.username) + ' with the temporary password: ' + pw; }));
       };
     });
   }

@@ -15,7 +15,7 @@
   const who = document.createElement('div');
   who.className = 'who';
   who.innerHTML = `<div>Signed in as <b>${esc(me.name)}</b>${me.admin ? ' (owner)' : ''}</div>
-    <div class="who-links"><button class="link" id="wPw">Change password</button><button class="link" id="wRec">New recovery code</button><button class="link" id="w2fa">Two-step sign-in</button><button class="link" id="wOut">Sign out</button></div>`;
+    <div class="who-links"><button class="link" id="wPw">Change password</button><button class="link" id="wRec"${me.web ? ' hidden' : ''}>New recovery code</button><button class="link" id="w2fa">Two-step sign-in</button><button class="link" id="wOut">Sign out</button></div>`;
   foot.appendChild(who);
   $('#wOut').onclick = async () => { await SV.flushed(); window.LDVault.forgetKeys(); try { await SV.post('/api/logout', {}); } catch (e) {} location.href = '/books/login'; };
   $('#wPw').onclick = () => pwModal(false);
@@ -139,10 +139,8 @@
           await SV.post('/api/me/rename', { email, code: q('#mvCode').value, auth: await V.authFor(me.username, pw), newAuth: await V.authFor(email, pw), recAuth: await V.recAuthFor(email, nr.recovery), vaultRec: nr.rec });
           await V.keepKey(email, SV.dek);
           modal(`<h2>Done: you now sign in with ${esc(email)}</h2>
-            <p class="small" style="margin-top:0">Save your <b>new recovery code</b>. Your old one no longer works.</p>
-            <div style="font:600 18px/1.4 var(--f-num);letter-spacing:.04em;background:var(--panel-2);border:1px dashed var(--muted);border-radius:8px;padding:12px;text-align:center;user-select:all;word-break:break-all">${esc(nr.recovery)}</div>
-            <div class="actions"><button class="btn" id="mvCopy">Copy</button><button class="btn primary" id="mvOk">I saved it</button></div>`, c2 => {
-            c2.querySelector('#mvCopy').onclick = () => navigator.clipboard.writeText(nr.recovery).then(() => toast('Copied'));
+            <p class="small" style="margin-top:0">Use this e-mail and the same password from now on, for every Trivedi app.</p>
+            <div class="actions"><button class="btn primary" id="mvOk">OK</button></div>`, c2 => {
             c2.querySelector('#mvOk').onclick = () => location.reload();
           });
         } catch (e) { er(e.message); btn.disabled = false; btn.textContent = 'Use my email'; }
@@ -337,14 +335,14 @@
     const username = b.closest('tr').dataset.user, tmp = genPw();
     if (username === me.username) { pwModal(false); return; }
     modal(`<h2>Reset password for ${esc(username)}</h2>
-      <p class="muted small" style="margin-top:0">This lets them sign in again with a temporary password. <b>Their books stay locked</b> until they type the recovery code they saved when they made their account. You can't unlock them, and neither can anyone else. Without the code, they start over with empty books.</p>
+      <p class="muted small" style="margin-top:0">${me.web ? 'This lets them sign in again with a temporary password. Right after signing in they choose their own new password, and their books open as before.' : 'This lets them sign in again with a temporary password. <b>Their books stay locked</b> until they type the recovery code they saved when they made their account. Without the code, they start over with empty books.'}</p>
       <label class="field">Temporary password<input type="text" id="rPw" value="${tmp}" spellcheck="false"></label><p class="small" id="rErr" style="color:var(--neg)"></p>
       <div class="actions"><button class="btn" id="rCancel">Cancel</button><button class="btn primary" id="rSave">Reset password</button></div>`, card => {
       card.querySelector('#rCancel').onclick = closeModal;
       card.querySelector('#rSave').onclick = async () => {
         const pw = card.querySelector('#rPw').value;
         if (pw.length < 10) { card.querySelector('#rErr').textContent = 'Use at least 10 characters.'; return; }
-        try { await SV.post('/api/admin/reset', { username, auth: await window.LDVault.authFor(username, pw) }); closeModal(); toast('Password reset for ' + username + '. Tell them the temporary password; they\'ll need their recovery code.'); loadUsers(); }
+        try { await SV.post('/api/admin/reset', { username, auth: await window.LDVault.authFor(username, pw) }); closeModal(); toast('Password reset for ' + username + '. Tell them the temporary password; ' + (me.web ? 'they choose their own after signing in.' : 'they\'ll need their recovery code.')); loadUsers(); }
         catch (e) { card.querySelector('#rErr').textContent = e.message; }
       };
     });

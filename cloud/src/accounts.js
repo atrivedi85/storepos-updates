@@ -202,6 +202,10 @@ function renameEverywhere(L, from, to) {
 }
 
 /* --- signed in: keep the books-key copy; app switches --- */
+// The saved copy of a login's books key, for the moment right after a password reset (the person is signed in with the temporary password and
+// picks a new one; the books open again with it). Since Dec 15 2026 this replaces the recovery code (owner's decision). null = no copy was ever saved.
+export async function escrowDekOf(L, H, u) { return u && u.escrow ? await escrowOpen(L, H, u.escrow) : null; }
+
 export async function acctUser(L, req, p, me, H) {
   if (p === '/api/my-access' && req.method === 'GET') {   // My account page (index.js adds Hotel Desk): what this person can open here. Names, ids and roles only, no books or sales.
     const apps = appsOf(me), out = { user: { name: me.name || me.username, email: String(me.email || (String(me.username).includes('@') ? me.username : '')).trim().toLowerCase() }, apps, companies: [], stores: [] };

@@ -14,7 +14,7 @@ import { mathInit, mathUser, mathPublic } from './math.js';
 import { ffInit, ffUser } from './flyfast.js';
 import { boInit, boUser } from './office.js';
 import { studioAgent, studioUser } from './studio.js';
-import { acctInit, acctPublic, acctUser, acctAdmin, appsOf, appOn } from './accounts.js';
+import { acctInit, acctPublic, acctUser, acctAdmin, appsOf, appOn, escrowDekOf } from './accounts.js';
 import { poscodeInit, poscodePublic, poscodeAdmin } from './poscode.js';
 
 const VERSION = '3.0.0-web';
@@ -394,7 +394,7 @@ export class Ledger extends DurableObject {
       else if (!this.findUser(username)) { const m = this.users().filter(u => (u.formerUsernames || []).includes(username)); if (m.length === 1) username = m[0].username; }   // moved to an email sign-in name
       return json(200, { username });
     }
-    if (p === '/api/setup-needed') return json(200, { needed: !this.one('SELECT 1 x FROM users LIMIT 1') });
+    if (p === '/api/setup-needed') return json(200, { needed: !this.one('SELECT 1 x FROM users LIMIT 1'), keyCopy: true });   // keyCopy: this website keeps a copy of each books key, so the sign-in page does not use recovery codes (the Windows Ledger Desk Server does not, and still does)
     if (p === '/api/invite/check' && req.method === 'POST') {
       const b = await jbody(); const locked = this.lockedFor('#invite'); if (locked) return json(429, { error: locked });
       const inv0 = this.findInvite(b.code), inv = inv0 && !inv0.friend ? inv0 : null;   // a friend's PdfStudio invite opens the sign-up page, not this one
@@ -520,6 +520,11 @@ export class Ledger extends DurableObject {
       if (pwProblem(b.recAuth) || !validWrap(b.vaultRec)) return json(400, { error: 'Bad key data. Reload the page and try again.' });
       this.setRec(me, b.recAuth); me.vault = { pw: me.vault.pw, rec: cleanWrap(b.vaultRec) }; this.saveUser(me); this.log(me.username, 'made a new recovery code');
       return json(200, { ok: true });
+    }
+    if (p === '/api/vault/reopen' && req.method === 'POST') {   // after a reset: hand this signed-in person their own books key back, so the new password opens the books (no recovery code)
+      if (!me.needRecovery) return json(400, { error: 'Not needed' });
+      let dek = null; try { dek = await escrowDekOf(this, H, me); } catch (e) { dek = null; }
+      return json(200, { dek, noBooks: !this.hasBooks(me.username) });
     }
     if (p === '/api/vault/restart' && req.method === 'POST') {
       const b = await jbody();

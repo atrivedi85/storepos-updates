@@ -209,11 +209,18 @@ async function trivediIn(email, pw) {
   // The owner reset this login's password (People and logins). A login with no books only has to choose a new password, right here;
   // one with books finishes on the Trivedi sign-in page, where the recovery code (or an e-mail reset) opens the books again (Dec 15 2026).
   if (r.needRecovery) {
-    if (!r.noBooks) { try { await ldPost('/api/logout', {}); } catch (e) { /* signed out anyway */ } throw new Error('Your password was reset. Finish at trivedipos.com/books/login: sign in there with the temporary password and your recovery code, or use "Forgot your password?" to get a reset e-mail. Then come back here.'); }
+    let k = null; try { k = (await ldPost('/api/vault/reopen', {})).dek; } catch (e) { /* older server */ }
+    if (!k && !r.noBooks) { try { await ldPost('/api/logout', {}); } catch (e) { /* signed out anyway */ } throw new Error('Your password was reset. Finish at trivedipos.com/books/login: sign in there with the temporary password. Then come back here.'); }
     const npw = await newPasswordAfterReset(); if (!npw) { try { await ldPost('/api/logout', {}); } catch (e) { /* */ } throw new Error('Choose a new password to finish signing in.'); }
-    const nv = await V.newVault(npw);
-    await ldPost('/api/vault/restart', { old: await V.authFor(username, pw), auth: await V.authFor(username, npw), recAuth: await V.recAuthFor(username, nv.recovery), vault: nv.vault });
-    r = { ok: true, vault: nv.vault, escrow: false }; pw = npw;
+    if (k) {   // same books key, locked again with the new password (no recovery code since Dec 15 2026)
+      const dek = await crypto.subtle.importKey('raw', Uint8Array.from(atob(k), c => c.charCodeAt(0)), { name: 'AES-GCM', length: 256 }, true, ['encrypt', 'decrypt']), vaultPw = await V.passwordWrap(dek, npw);
+      await ldPost('/api/password', { old: await V.authFor(username, pw), auth: await V.authFor(username, npw), vaultPw });
+      r = { ok: true, vault: { pw: vaultPw }, escrow: true }; pw = npw;
+    } else {
+      const nv = await V.newVault(npw);
+      await ldPost('/api/vault/restart', { old: await V.authFor(username, pw), auth: await V.authFor(username, npw), recAuth: await V.recAuthFor(username, nv.recovery), vault: nv.vault });
+      r = { ok: true, vault: nv.vault, escrow: false }; pw = npw;
+    }
   }
   // Unlock the books key here too and keep it for this window (same place Ledger Desk keeps it), so opening Ledger Desk from the Apps button does not ask for the password again (Dec 8).
   if (r.vault) { try { const dek = await V.unlockWithPassword(r.vault, pw); await V.keepKey(username, dek); if (!r.escrow) { const raw = new Uint8Array(await crypto.subtle.exportKey('raw', dek)); let s = ''; for (const x of raw) s += String.fromCharCode(x); await ldPost('/api/me/escrow', { dek: btoa(s) }); } } catch (e) { /* next time */ } }
