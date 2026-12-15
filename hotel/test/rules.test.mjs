@@ -518,7 +518,8 @@ await t('a rate changed for a guest in the house: "keep" leaves past nights alon
   await okRules('stay', { rateChange: 'keep' });
 });
 await t('budget and reports: a monthly budget is kept and compared with what happened (room revenue, occupancy, ADR, RevPAR)', async () => {
-  D = (await cfg()).bdate; const m = D.slice(0, 7); await okRules('budget', { months: [{ month: m, roomRev: 500000, occ: 60, adr: 8500, revpar: 5100 }] }); const b = await get('/budget?month=' + m);
+  D = (await cfg()).bdate; if (D.slice(8) === '01') { await okOp('nightAudit', { date: D }); D = (await cfg()).bdate; }   // on the 1st nothing is posted in the new month yet: run that night first, so the test does not depend on today's date
+  const m = D.slice(0, 7); await okRules('budget', { months: [{ month: m, roomRev: 500000, occ: 60, adr: 8500, revpar: 5100 }] }); const b = await get('/budget?month=' + m);
   assert.equal(b.month, m); assert.equal(b.budget.roomRev, 500000); assert.ok(b.actual.roomRev > 0); assert.equal(b.variance.roomRev.diff, b.actual.roomRev - 500000); assert.equal((await get('/budget?month=' + addDays(D, 400).slice(0, 7))).variance, null);
   assert.equal((await rulesSave('budget', { months: [{ month: m, roomRev: 1 }, { month: m, roomRev: 2 }] })).status, 400);
 });
