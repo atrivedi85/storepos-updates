@@ -96,3 +96,31 @@ test('Grocery Cash Drawer: its own tab, grouped by day, never mixed into the hot
   // a browser cannot fake the internal grocery header
   assert.notEqual((await new B(h.url).call('GET', '/hotel/api/grocery?from=2026-12-01&to=2026-12-03', null, { 'x-hd-kind': 'grocery' })).status, 200);
 });
+
+test('Grocery bank deposits: its own safe that carries over, separate from the hotel safe', async () => {
+  await makeUser('dboss', 'DBoss', { admin: true });
+  await fetch(h.url + '/hotel/api/auth/setup-needed'); const D = h.inst('hotel|directory').dir;
+  D.sql.exec('INSERT INTO d_hotels(id,data) VALUES(?,?)', 'hd', JSON.stringify({ id: 'hd', name: 'Dep Inn', status: 'active', tz: 'America/Chicago' }));
+  const boss = new B(h.url); await boss.signIn('dboss');
+  await boss.ok('POST', '/api/bo/place', { name: 'Dep Inn', hotel: 'hd', openDay: '2026-12-01', openCash: '0' });
+  const place = (await boss.ok('GET', '/api/bo/me')).places.find(p => p.name === 'Dep Inn').id;
+  await boss.ok('GET', '/api/bo/gsafe?place=' + place + '&from=2026-12-01&to=2026-12-14');   // first call instantiates the hotel object
+  const core = h.inst('hotel|h:hd').core; core.setKv('config', { ...core.cfg(), name: 'Dep Inn', bdate: '2026-12-14' });
+  const groc = (day, cents) => core.sql.exec('INSERT INTO grocery(bdate,cents,who,note,by,at) VALUES(?,?,?,?,?,?)', day, cents, 'x', '', 'u', 1);
+  groc('2026-12-02', 500000); groc('2026-12-09', 460000);   // $5,000 collected week 1, $4,600 week 2
+  // a grocery deposit of $4,000 in week 1 -> $1,000 stays in the grocery safe
+  await boss.ok('POST', '/api/bo/gdeposit', { place, day: '2026-12-05', amount: '4000', ref: 'Slip 1' });
+  let w1 = await boss.ok('GET', '/api/bo/gsafe?place=' + place + '&from=2026-12-01&to=2026-12-07');
+  assert.equal(w1.safeNow, 100000, 'week 1: $5,000 in - $4,000 out = $1,000 left in the grocery safe');
+  assert.equal(w1.days.find(x => x.day === '2026-12-05').deposited, 400000);
+  // week 2 starts with the $1,000 carried over
+  const w2 = await boss.ok('GET', '/api/bo/gsafe?place=' + place + '&from=2026-12-08&to=2026-12-14');
+  assert.equal(w2.opening, 100000, 'the $1,000 carried into week 2'); assert.equal(w2.safeNow, 560000, '$1,000 + $4,600 = $5,600');
+  // the grocery deposit is NOT a hotel bank deposit and grocery cash is NOT hotel cash
+  const bk = await boss.ok('GET', '/api/bo/book?place=' + place + '&from=2026-12-01&to=2026-12-14');
+  assert.equal(bk.totals.bank, 0); assert.equal(bk.totals.cash, 0);
+  // remove needs a reason; then the safe goes back up
+  const g1 = w1.deposits[0]; assert.equal((await boss.call('POST', '/api/bo/gdeposit/void', { id: g1.id, reason: '' })).status, 400);
+  await boss.ok('POST', '/api/bo/gdeposit/void', { id: g1.id, reason: 'wrong amount' });
+  assert.equal((await boss.ok('GET', '/api/bo/gsafe?place=' + place + '&from=2026-12-01&to=2026-12-07')).safeNow, 500000, 'after removing the deposit the safe is back to $5,000');
+});

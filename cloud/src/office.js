@@ -9,7 +9,9 @@ export function boInit(sql) {
   sql.exec(`CREATE TABLE IF NOT EXISTS bo_place(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, hotel TEXT NOT NULL DEFAULT '', data TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1);
     CREATE TABLE IF NOT EXISTS bo_member(place INTEGER NOT NULL, user TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(place, user));
     CREATE TABLE IF NOT EXISTS bo_entry(id INTEGER PRIMARY KEY AUTOINCREMENT, place INTEGER NOT NULL, day TEXT NOT NULL, kind TEXT NOT NULL, payee TEXT, cat TEXT, amount INTEGER NOT NULL, note TEXT, by TEXT, at INTEGER NOT NULL, void INTEGER NOT NULL DEFAULT 0, voidBy TEXT, voidWhy TEXT);
-    CREATE INDEX IF NOT EXISTS bo_entry_p ON bo_entry(place, day)`);
+    CREATE INDEX IF NOT EXISTS bo_entry_p ON bo_entry(place, day);
+    CREATE TABLE IF NOT EXISTS bo_gdep(id INTEGER PRIMARY KEY AUTOINCREMENT, place INTEGER NOT NULL, day TEXT NOT NULL, amount INTEGER NOT NULL, ref TEXT, by TEXT, at INTEGER NOT NULL, void INTEGER NOT NULL DEFAULT 0, voidBy TEXT, voidWhy TEXT);
+    CREATE INDEX IF NOT EXISTS bo_gdep_p ON bo_gdep(place, day)`);
 }
 export const KINDS = [['people', 'Cash paid to people'], ['expense', 'Other cash expense'], ['bank', 'Cash taken to the bank']];
 export const CATS = ['Supplies', 'Repairs', 'Gas', 'Food', 'Utilities', 'Laundry', 'Office', 'Other'];
@@ -125,6 +127,37 @@ export async function boUser(L, req, p, me, H) {
     if (!pl.hotel) return j(200, { place: view(pl), from, to, linked: false, days: [], total: 0, count: 0, entries: [], hotelError: 'This place is not linked to a hotel yet.' });
     const gm = await groceryMoney(L, pl.hotel, from, to), gdays = gm.days || [];
     return j(200, { place: view(pl), from, to, linked: true, days: gdays, total: gdays.reduce((s, d) => s + d.cents, 0), count: gdays.reduce((s, d) => s + d.count, 0), entries: gm.entries || [], hotelName: gm.name || '', hotelError: gm.error || '' });
+  }
+  /* ---- grocery bank deposits + grocery safe (its OWN safe, separate from the hotel safe) ---- */
+  // The grocery safe = all grocery cash collected (from Hotel Desk, read-only) minus the grocery deposits typed here. Whatever is not deposited stays in the grocery safe and carries over, exactly like the hotel safe but kept apart.
+  if (p === '/api/bo/gdeposit' && req.method === 'POST') {
+    const b = await H.jbody(4000), pl = place(b.place); if (!pl || !pl.active) return j(404, { error: 'Pick the hotel.' });
+    const amount = cents(b.amount), day = b.day, d = parse(pl.data);
+    if (!isDay(day)) return j(400, { error: 'Pick the date.' });
+    if (d.openDay && day < d.openDay) return j(400, { error: 'That date is before the cash count started (' + d.openDay + ').' });
+    if (day > addDays(new Date().toISOString().slice(0, 10), 1)) return j(400, { error: 'That date is in the future.' });
+    if (!(amount > 0) || amount > 1e8) return j(400, { error: 'Type the amount taken to the bank.' });
+    L.sql.exec('INSERT INTO bo_gdep(place,day,amount,ref,by,at) VALUES(?,?,?,?,?,?)', pl.id, day, amount, clip(b.ref, 60), by, Date.now());
+    return j(200, { ok: true });
+  }
+  if (p === '/api/bo/gdeposit/void' && req.method === 'POST') {
+    const b = await H.jbody(2000), e = L.one('SELECT * FROM bo_gdep WHERE id=?', Number(b.id)); if (!e || !place(e.place)) return j(404, { error: 'Not found.' });
+    if (e.void) return j(400, { error: 'Already removed.' }); if (!admin && e.by !== by) return j(403, { error: 'Only the owner or the person who typed it can remove it.' });
+    const why = clip(b.reason, 120); if (why.length < 3) return j(400, { error: 'Type why it is removed.' });
+    L.sql.exec('UPDATE bo_gdep SET void=1, voidBy=?, voidWhy=? WHERE id=?', by, why, e.id); return j(200, { ok: true });
+  }
+  if (p === '/api/bo/gsafe' && req.method === 'GET') {
+    const pl = place(q('place')); if (!pl) return j(404, { error: 'Pick the hotel.' });
+    const d = parse(pl.data), from0 = q('from'), to = q('to'); if (!isDay(from0) || !isDay(to) || to < from0) return j(400, { error: 'Check the dates.' });
+    if (Date.parse(to) - Date.parse(from0) > 800 * 864e5) return j(400, { error: 'Pick at most two years.' });
+    if (!pl.hotel) return j(200, { place: view(pl), from: from0, to, linked: false, opening: 0, safeNow: 0, days: [], deposits: [], hotelError: 'This place is not linked to a hotel yet.' });
+    const gstart = d.openDay || '2000-01-01', start = gstart < from0 ? gstart : from0;
+    const gm = await groceryMoney(L, pl.hotel, start, to), colByDay = new Map((gm.days || []).map(x => [x.day, x.cents]));
+    const depByDay = {}; for (const e of L.rows('SELECT day, SUM(amount) t FROM bo_gdep WHERE place=? AND void=0 AND day<=? GROUP BY day', pl.id, to)) depByDay[e.day] = e.t;
+    let safe = 0, opening = 0; const days = [];
+    for (let day = start; day <= to; day = addDays(day, 1)) { const cin = colByDay.get(day) || 0, dep = depByDay[day] || 0; if (day === from0) opening = safe; safe += cin - dep; if (day >= from0 && day <= to) days.push({ day, in: cin, out: 0, deposited: dep, left: safe }); }
+    const deposits = L.rows('SELECT * FROM bo_gdep WHERE place=? AND day>=? AND day<=? ORDER BY day DESC, id DESC', pl.id, from0, to).map(e => ({ id: e.id, day: e.day, amount: e.amount, ref: e.ref || '', by: e.by, void: !!e.void, voidBy: e.voidBy, voidWhy: e.voidWhy, mine: e.by === by }));
+    return j(200, { place: view(pl), from: from0, to, linked: true, opening, safeNow: safe, days, deposits, hotelName: gm.name || '', hotelError: gm.error || '' });
   }
   return j(404, { error: 'Not found' });
 }

@@ -38,3 +38,9 @@ tfoot td{font-weight:800;background:#f6f7f2}td.in{color:var(--in)}td.out{color:v
 .tile.grobig{background:var(--gro);border-color:var(--gro)}.tile.grobig .c,.tile.grobig .s{color:#e6dcf2}.tile.grobig .n{color:#fff}
 td.gro,td.n.gro{color:var(--gro);font-weight:700}
 #tabs a.on,.seg button.on{}
+/* 🏦 Bank Deposits — hotel safe (green/gold) + grocery safe, blue for the bank (owner, Dec 15 2026) */
+:root{--bank:#1f5fbf}
+.note.bank{background:#eef3fb;border:1px solid #c3d4ee;color:#1c3a63}.note.bank b{color:var(--bank)}
+.tile.safe{background:var(--g);border-color:var(--g)}.tile.safe .c,.tile.safe .s{color:#cfe0d6}.tile.safe .n{color:var(--gold);font-size:28px}
+.tile.bank .n{color:var(--bank)}
+td.bank,td.n.bank{color:var(--bank);font-weight:700}td.safe,td.n.safe{color:var(--g);font-weight:800}

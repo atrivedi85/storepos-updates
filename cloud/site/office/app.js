@@ -8,10 +8,11 @@ const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0
 const dt = s => new Date(s + 'T12:00:00'), add = (s, n) => { const d = dt(s); d.setDate(d.getDate() + n); return iso(d); };
 const nice = s => dt(s).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
 const today = () => iso(new Date()), weekStart = s => add(s, -((dt(s).getDay() + 6) % 7));   // weeks run Monday to Sunday
-let ME = null, place = Number(localStorage.getItem('bo.place') || 0), range = localStorage.getItem('bo.range') || 'week', by = localStorage.getItem('bo.by') || 'day', from = '', to = '', BK = null, sub = localStorage.getItem('bo.sub') || 'book';
-// Hotel Cash Book vs the Grocery Drawer: two SEPARATE views for each hotel, never merged (owner, Dec 15 2026).
-const subBar = cur => '<div class="seg" id="sub" style="margin-bottom:12px"><button data-s="book" class="' + (cur === 'book' ? 'on' : '') + '">🏨 Hotel Cash Book</button><button data-s="grocery" class="' + (cur === 'grocery' ? 'on' : '') + '">🛒 Grocery Drawer</button></div>';
-function wireSub() { const s = $('#sub'); if (!s) return; s.querySelectorAll('button').forEach(b => { b.onclick = () => { sub = b.dataset.s; localStorage.setItem('bo.sub', sub); (sub === 'grocery' ? vGrocery : vBook)(); }; }); }
+let ME = null, place = Number(localStorage.getItem('bo.place') || 0), range = localStorage.getItem('bo.range') || 'week', by = localStorage.getItem('bo.by') || 'day', from = '', to = '', BK = null, sub = localStorage.getItem('bo.sub') || 'book', depWhich = localStorage.getItem('bo.depwhich') || 'hotel';
+// Three SEPARATE views for each hotel, never merged (owner, Dec 15 2026): the hotel cash book, the grocery drawer, and bank deposits (hotel safe + grocery safe, each on its own).
+const SUBS = { book: vBook, grocery: vGrocery, deposit: vDeposits };
+const subBar = cur => '<div class="seg" id="sub" style="margin-bottom:12px"><button data-s="book" class="' + (cur === 'book' ? 'on' : '') + '">🏨 Hotel Cash Book</button><button data-s="grocery" class="' + (cur === 'grocery' ? 'on' : '') + '">🛒 Grocery Drawer</button><button data-s="deposit" class="' + (cur === 'deposit' ? 'on' : '') + '">🏦 Bank Deposits</button></div>';
+function wireSub() { const s = $('#sub'); if (!s) return; s.querySelectorAll('button').forEach(b => { b.onclick = () => { sub = b.dataset.s; localStorage.setItem('bo.sub', sub); (SUBS[sub] || vBook)(); }; }); }
 
 function toast(m, bad) { const t = $('#toast'); t.textContent = m; t.className = 'on' + (bad ? ' bad' : ''); clearTimeout(toast.t); toast.t = setTimeout(() => { t.className = ''; }, bad ? 5000 : 2200); }
 async function api(method, path, body) {
@@ -37,7 +38,7 @@ function tabs() {
   $('#tabs').innerHTML = ME.places.filter(p => p.active).map(p => '<a href="#/" data-p="' + p.id + '" class="' + (!setup && p.id === place ? 'on' : '') + '">' + esc(p.name) + '</a>').join('') + (ME.me.admin ? '<a href="#/setup" class="' + (setup ? 'on' : '') + '">Setup</a>' : '');
   $('#tabs').querySelectorAll('a[data-p]').forEach(a => { a.onclick = () => { place = Number(a.dataset.p); localStorage.setItem('bo.place', place); if (location.hash !== '#/setup') route(); }; });
 }
-function route() { tabs(); (location.hash === '#/setup' && ME.me.admin ? vSetup() : (sub === 'grocery' ? vGrocery : vBook)()).catch(e => { main.innerHTML = '<div class="card err">' + esc(e.message) + '</div>'; }); }
+function route() { tabs(); (location.hash === '#/setup' && ME.me.admin ? vSetup() : (SUBS[sub] || vBook)()).catch(e => { main.innerHTML = '<div class="card err">' + esc(e.message) + '</div>'; }); }
 window.addEventListener('hashchange', route);
 
 /* ---------- the cash book ---------- */
@@ -105,6 +106,47 @@ async function vGrocery() {
   if ($('#dGo')) $('#dGo').onclick = () => { if ($('#dF').value && $('#dT').value) { from = $('#dF').value; to = $('#dT').value; vGrocery(); } };
   $('#csv').onclick = () => { const q = v => '"' + String(v).replace(/"/g, '""') + '"', m = c => (c / 100).toFixed(2), out = [['Day', 'Who logged it', 'Shifts', 'Grocery cash collected']].concat(days.map(d => [d.day, (d.who || []).join(' / '), d.count, m(d.cents)]));
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + out.map(r => r.map(q).join(',')).join('\r\n')], { type: 'text/csv' })); a.download = (G.place.name + ' grocery ' + G.from + ' to ' + G.to).replace(/[^A-Za-z0-9 -]/g, '') + '.csv'; a.click(); };
+  wireSub();
+}
+
+/* ---------- 🏦 bank deposits: the hotel safe and the grocery safe, each on its own (owner, Dec 15 2026) ---------- */
+function depWeeks(days, opening) {   // group days into Monday-Sunday weeks, carrying the safe forward
+  const out = [];
+  for (const d of days) { const w = weekStart(d.day); let g = out[out.length - 1]; if (!g || g.w !== w) { g = { w, first: d.day, start: out.length ? out[out.length - 1].left : opening, in: 0, out: 0, deposited: 0 }; out.push(g); } g.in += d.in; g.out += d.out; g.deposited += d.deposited; g.left = d.left; g.last = d.day; }
+  return out;
+}
+async function vDeposits() {
+  if (!place) { main.innerHTML = subBar('deposit') + '<div class="card"><h1>Bank Deposits</h1><p>' + (ME.me.admin ? 'No hotel is set up yet. Open <a href="#/setup">Setup</a> to add one.' : 'No hotel is set up for you yet.') + '</p></div>'; wireSub(); return; }
+  const grocery = depWhich === 'grocery';
+  let D;
+  if (grocery) { D = await api('GET', 'gsafe?place=' + place + '&from=' + from + '&to=' + to); }
+  else { const bk = await api('GET', 'book?place=' + place + '&from=' + from + '&to=' + to); D = { place: bk.place, from: bk.from, to: bk.to, opening: bk.opening, safeNow: bk.closing, hotelError: bk.hotelError, days: bk.days.map(d => ({ day: d.day, in: d.cash, out: d.people + d.expense, deposited: d.bank, left: d.left })), deposits: (bk.entries || []).filter(e => e.kind === 'bank').map(e => ({ id: e.id, day: e.day, amount: e.amount, ref: e.note || '', by: e.by, void: e.void, mine: e.mine })) }; }
+  const tin = D.days.reduce((s, x) => s + x.in, 0), tout = D.days.reduce((s, x) => s + x.out, 0), tdep = D.days.reduce((s, x) => s + x.deposited, 0);
+  const tile = (cls, c, n, s) => '<div class="tile ' + cls + '"><div class="c">' + c + '</div><div class="n">' + n + '</div><div class="s">' + s + '</div></div>';
+  const weeks = depWeeks(D.days, D.opening), nd = D.deposits.filter(e => !e.void).length;
+  main.innerHTML = subBar('deposit') + '<div class="row" style="justify-content:space-between;margin-bottom:6px"><div><h1>🏦 ' + esc(D.place.name) + ' — Bank Deposits ' + (grocery ? '(Grocery safe)' : '(Hotel safe)') + '</h1><div class="mut">' + nice(D.from) + ' to ' + nice(D.to) + ' · the safe carries over week to week</div></div>' +
+    '<div class="seg" id="rg">' + [['week', 'This week'], ['last', 'Last week'], ['month', 'This month'], ['pick', 'Pick dates']].map(([k, n]) => '<button data-r="' + k + '" class="' + (k === range ? 'on' : '') + '">' + n + '</button>').join('') + '</div></div>' +
+    '<div class="seg" id="dw" style="margin-bottom:12px"><button data-w="hotel" class="' + (grocery ? '' : 'on') + '">🏨 Hotel safe</button><button data-w="grocery" class="' + (grocery ? 'on' : '') + '">🛒 Grocery safe</button></div>' +
+    (range === 'pick' ? '<div class="card"><div class="row"><label class="f s">From<input type="date" id="dF" value="' + from + '"></label><label class="f s">To<input type="date" id="dT" value="' + to + '"></label><button id="dGo" class="ghost">Show</button></div></div>' : '') +
+    (D.hotelError ? '<div class="card err">Hotel Desk numbers could not be read just now (' + esc(D.hotelError) + ').</div>' : '') +
+    '<div class="note bank">Whatever you do <b>not</b> take to the bank stays in the ' + (grocery ? 'grocery ' : '') + 'safe and <b>carries over</b> to next week — so the safe number is always the cash you actually have on hand.' + (grocery ? ' This grocery safe is kept separate from the hotel safe.' : '') + '</div>' +
+    '<div class="tiles">' + tile('safe', '💰 Cash in the ' + (grocery ? 'grocery ' : '') + 'safe now', usd(D.safeNow), 'left after the last deposit') + tile('in', 'Cash in (this period)', usd(tin), grocery ? 'collected at the counter' : 'from Hotel Desk') + (grocery ? '' : tile('out', 'Paid out', usd(tout), 'people · expenses')) + tile('bank', 'Taken to the bank', usd(tdep), nd + (nd === 1 ? ' deposit' : ' deposits')) + '</div>' +
+    '<div class="card"><h2>Record a bank deposit</h2><div class="row"><label class="f s">Amount taken to bank<input id="xA" inputmode="decimal" placeholder="0.00"></label><label class="f s">Date<input type="date" id="xD" value="' + (today() >= D.from && today() <= D.to ? today() : D.to) + '"></label><label class="f">Deposit slip / reference (optional)<input id="xR" maxlength="60"></label><button class="gold" id="xGo">Record deposit</button></div><p class="mut" style="margin:8px 0 0">Enter what you actually took to the bank. If it is less than what is in the safe, the rest stays in the safe for next week.</p></div>' +
+    '<div class="card"><h2>By week — in, deposited, and what stayed in the safe</h2><div class="tbl"><table><thead><tr><th>Week</th><th class="n">Safe at start</th><th class="n">+ Cash in</th>' + (grocery ? '' : '<th class="n">− Paid out</th>') + '<th class="n">− Deposited</th><th class="n">= Left in safe</th></tr></thead><tbody>' +
+    (weeks.length ? weeks.map(w => '<tr><td>' + nice(w.first) + ' to ' + nice(w.last) + '</td><td class="n">' + usd(w.start) + '</td><td class="n in">' + usd(w.in) + '</td>' + (grocery ? '' : '<td class="n ' + (w.out ? 'out' : '') + '">' + usd(w.out) + '</td>') + '<td class="n bank">' + usd(w.deposited) + '</td><td class="n safe">' + usd(w.left) + '</td></tr>').join('') : '<tr><td colspan="' + (grocery ? 5 : 6) + '" class="mut">Nothing in these dates.</td></tr>') +
+    '</tbody></table></div></div>' +
+    '<div class="card"><h2>Deposit history</h2><div class="tbl"><table><thead><tr><th>Day</th><th>Slip / reference</th><th class="n">Amount</th><th>By</th><th></th></tr></thead><tbody>' +
+    (D.deposits.length ? D.deposits.map(e => '<tr class="' + (e.void ? 'void' : '') + '"><td>' + nice(e.day) + '</td><td class="mut">' + esc(e.ref || '') + '</td><td class="n bank">' + usd(e.amount) + '</td><td class="mut">' + esc(e.by) + '</td><td>' + (!e.void && (ME.me.admin || e.mine) ? '<button class="bad sm" data-xv="' + e.id + '">Remove</button>' : '') + '</td></tr>').join('') : '<tr><td colspan="5" class="mut">No deposits yet.</td></tr>') +
+    '</tbody></table></div></div>';
+  $('#dw').querySelectorAll('button').forEach(b => { b.onclick = () => { depWhich = b.dataset.w; localStorage.setItem('bo.depwhich', depWhich); vDeposits(); }; });
+  $('#rg').querySelectorAll('button').forEach(b => { b.onclick = () => { setRange(b.dataset.r); vDeposits(); }; });
+  if ($('#dGo')) $('#dGo').onclick = () => { if ($('#dF').value && $('#dT').value) { from = $('#dF').value; to = $('#dT').value; vDeposits(); } };
+  $('#xGo').onclick = e => run(e.target, async () => {
+    if (grocery) await api('POST', 'gdeposit', { place, day: $('#xD').value, amount: $('#xA').value, ref: $('#xR').value });
+    else await api('POST', 'entry', { place, day: $('#xD').value, kind: 'bank', amount: $('#xA').value, note: $('#xR').value });
+    toast('Deposit recorded'); await vDeposits();
+  });
+  main.querySelectorAll('[data-xv]').forEach(b => { b.onclick = () => { const why = prompt('Why is this removed?'); if (why) run(b, async () => { await api('POST', grocery ? 'gdeposit/void' : 'entry/void', { id: Number(b.dataset.xv), reason: why }); toast('Removed'); await vDeposits(); }); }; });
   wireSub();
 }
 
