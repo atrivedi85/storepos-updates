@@ -147,7 +147,7 @@ export function scrub(v) { if (typeof v === 'string') return v.replace(CARDISH, 
 export function prepare(core, c, me, b, limited) {
   if (!assistAllowed(me)) throw err(403, 'Ask Hotel Desk is for the front desk, the night auditor, a manager or the owner. Housekeeping logins use the housekeeping screen.');
   if (limited(core, 'ai:assist:' + me.username, 20, 60e3)) throw err(429, 'Too many questions this minute. Wait a moment and ask again.');
-  const text = clip(b.q, /^\s*(?:please\s+)?(translate|reply|respond|answer|draft|write)\b/i.test(String(b.q || '')) ? 2000 : 300); if (text.length < 3) throw err(400, 'Type your question.');
+  const text = clip(b.q, /^\s*(?:please\s+)?(translate|reply|respond|answer|draft|write)\b/i.test(String(b.q || '')) ? 2000 : 300); if (text.length < (b.need ? 1 : 3)) throw err(400, 'Type your question.');   /* an answer to a question back can be short: "80", "MC" */
   core.log(me.username, 'Ask Hotel Desk: "' + clip(text, 120) + '"');
   return { status: 200, json: { ok: true }, task: { kind: 'assistAsk', q: text, need: b.need && typeof b.need === 'object' && !Array.isArray(b.need) ? JSON.parse(JSON.stringify(b.need).slice(0, 2000)) : null, who: me.username, me: { username: me.username, role: me.role, master: !!me.master, name: me.name, email: me.email } } };
 }

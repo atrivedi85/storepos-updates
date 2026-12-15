@@ -156,6 +156,11 @@ await t('orders: "check out", "pet fee every night", "refund", "move", "extend",
     let b = await say('cash', a.need); assert.equal(b.card.op, 'post'); assert.equal(b.card.args.code, 'CA'); assert.equal(b.card.args.amount, bal, 'no amount said: the balance'); assert.equal(b.card.args.res, R.id); assert.equal(core().balance(R.id), bal, 'nothing posted until Confirm');
     a = await say('I have collected cash for room 2014 payment'); assert.match(a.summary, /room number/); b = await say(rm, a.need); assert.equal(b.card.args.code, 'CA', 'a wrong room, then the right one: same order'); assert.equal(b.card.args.res, R.id);
     a = await say('collected $40 on ' + rm); b = await say('visa', a.need); assert.match(b.summary, /last 4/, JSON.stringify([a.summary, b.summary, b.need])) ; const c3 = await say('4242', b.need); assert.equal(c3.card.args.last4, '4242'); assert.equal(c3.card.args.amount, 4000);
+    core()._rl = {}; const paid = core().balance(R.id);
+    { const n = await say('take $' + (paid / 100).toFixed(2) + ' cash on ' + rm); assert.ok(n.card, JSON.stringify([paid, n.summary])); await okOp(n.card.op, n.card.args, { cookie: desk }); }   // balance now $0, like the owner's room 201
+    a = await say('I have collected cash for room ' + rm + ' go ahead and post a payment'); assert.match(a.summary, /How much/); b = await say('200.00', a.need); assert.equal(b.card.args.amount, 20000, 'just a number after "How much?" is the amount'); assert.equal(b.card.args.code, 'CA');
+    b = await say('80', a.need); assert.equal(b.card.args.amount, 8000);
+    await okOp('post', { res: R.id, kind: 'charge', code: 'RM', amount: paid }, { cookie: desk });   // put the balance back for the checks below
     b = await say('who is in house today?', a.need); assert.equal(b.card, undefined, 'a new question is not read as the answer');
     core()._rl = {};   // these extra questions count toward the 20-a-minute limit
   }

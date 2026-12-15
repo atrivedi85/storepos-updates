@@ -92,7 +92,10 @@ export function fill(text, prev, c) {
   if (t.trim().split(' ').length > 8) return null;   // a long sentence is a new question, not an answer
   const x = { ...prev }; let got = false;
   const pw = payWord(t, c); if (pw && pw !== '?card' && ['take_payment', 'refund'].includes(x.action) && x.method !== pw) { x.method = pw; got = true; }
-  const card = ((c.codes || []).find(k => k.code === x.method) || {}).type === 'CRED', l4 = card ? (/\b(\d{4})\b/.exec(t.replace(/\$\s*\d+(\.\d+)?/g, ' ')) || [])[1] : '';
+  // just a number: "200.00", "$80" or "80" after "How much?" is the amount (not room 200); 4 digits after "last 4" are the card
+  const bare = /^\s*\$?\s*(\d{1,5}(?:\.\d{1,2})?)\s*(?:dollars|bucks|usd)?\s*$/i.exec(String(text || '')), isCard = ((c.codes || []).find(k => k.code === x.method) || {}).type === 'CRED';
+  if (bare && !(isCard && !x.last4 && /^\d{4}$/.test(bare[1])) && (/[.$]/.test(text) || (x.room && !x.amount) || !rooms.has(bare[1].toLowerCase()))) { const v = Math.round(parseFloat(bare[1]) * 100); if (v > 0 && v !== x.amount) { x.amount = v; return x; } }
+  const card = isCard, l4 = card ? (/\b(\d{4})\b/.exec(t.replace(/\$\s*\d+(\.\d+)?/g, ' ')) || [])[1] : '';
   if (l4 && !rooms.has(l4) && !x.last4) { x.last4 = l4; got = true; }
   const rm = [...t.replace(/\$\s*\d+(\.\d+)?/g, ' ').matchAll(/#?\b([a-z]?\d{1,4}[a-z]?)\b/g)].map(m => rooms.get(m[1])).find(Boolean);
   if (rm && rm !== x.room && !(l4 && rm === l4 && x.room)) { x.room = rm; x.name = ''; got = true; }

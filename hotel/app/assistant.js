@@ -63,7 +63,7 @@ async function asRateSend(i, v) {
   try { await api('/assist/vote', { id: it.a.qid, vote: v, want }); it.rated = v === 1 ? 'up' : 'down'; it.askWant = false; } catch (e) { toast(e.message); } asDraw();
 }
 async function asSend(text) {
-  text = String(text || '').trim(); if (ASK.busy) return; const inp = $('#asQ'); if (text.length < 3) { if (inp) inp.focus(); return; }
+  text = String(text || '').trim(); if (ASK.busy) return; const inp = $('#asQ'), last = ASK.items[ASK.items.length - 1]; if (text.length < (last && last.a && last.a.need && !last.a.card ? 1 : 3)) { if (inp) inp.focus(); return; }
   ASK.busy = true; if (inp) inp.value = ''; const it = { q: text, wait: true }; ASK.items.push(it); asDraw(); const go = $('#asGo'); if (go) go.disabled = true;
   const prev = ASK.items[ASK.items.length - 2], need = prev && prev.a && prev.a.need && !prev.a.card ? prev.a.need : null;   // answering the question just asked ("cash", "201")
   try { it.a = await api('/assist/ask', need ? { q: text, need } : { q: text }); } catch (e) { it.a = { ok: false, error: e.message }; }
