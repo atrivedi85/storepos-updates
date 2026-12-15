@@ -3,15 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Trivedi POS: point of sale, bookkeeping and PDF tools for small stores</title>
-<meta name="description" content="Store POS for your counter, Ledger Desk for your books and PdfStudio for your paperwork. One Trivedi account for all of it.">
-<meta name="theme-color" content="#0b1526">
+<title>Trivedi POS: software for the counter, the front desk and the back office</title>
+<meta name="description" content="Store POS for your counter, Hotel Desk for your front desk, Ledger Desk for your books and PdfStudio for your paperwork. One Trivedi account for all of it.">
+<meta name="theme-color" content="#0b1437">
 <link rel="icon" href="/icon.png">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<link rel="preload" href="/fonts/bricolage.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/site.css">
+<link rel="stylesheet" href="/home.css?v=20261214e">
 </head>
-<body>
+<body class="home">
 <header class="top"><div class="wrap">
   <a class="brand" href="/"><img src="/icon.png" alt="" width="34" height="34">Trivedi POS</a>
   <nav class="nav" aria-label="Main"><details class="dd"><summary>Products</summary><div class="ddm">
@@ -31,71 +31,70 @@
 </div></header>
 
 <main>
-<section class="hero"><div class="wrap">
-  <div>
-    <span class="eyebrow">For small stores</span>
-    <h1>Point of sale, bookkeeping and PDF tools in one place.</h1>
-    <p class="lead">Store POS runs your register. Ledger Desk keeps your books. PdfStudio handles your paperwork. One Trivedi account opens all three.</p>
-    <div class="cta"><a class="btn pri" href="/download">Download Store POS</a><a class="btn ghost" id="heroSign" href="/signin">Sign in</a><a class="btn ghost" id="heroJoin" href="/signup">Create an account</a></div>
-    <div class="cta quick"><a class="btn ghost sm" href="/hotel/">Hotel Desk sign in</a><a class="btn ghost sm" href="/books/">Ledger Desk sign in</a><a class="btn ghost sm" href="/pdfstudio/">PdfStudio</a></div>
-    <p class="note">Store POS runs on Windows PCs and Android tablets, with a back office you can open from any browser.</p>
-  </div>
-  <div class="frame" aria-hidden="true"><div class="bar"><i></i><i></i><i></i></div><img src="/img/register.jpg" alt="" width="1280" height="720" fetchpriority="high"></div>
-</div></section>
+<div class="h-top"><div class="h-w">
+  <section class="h-hero">
+    <div>
+      <h1>Software for the counter, the front desk and the back office.</h1>
+      <p class="h-lead">Registers, hotel front desk, bookkeeping, paperwork and truck bookings. Built by an owner who runs stores and hotels, and used in them every day.</p>
+      <div class="h-cta"><a class="h-btn sun" id="heroJoin" href="/signup">Create an account</a><a class="h-btn glass" id="heroSign" href="/signin">Sign in</a><a class="h-btn glass" href="/download">Download Store POS</a></div>
+      <ul class="h-chips"><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>Works offline</li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>Windows, Android and web</li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>One account for everything</li></ul>
+    </div>
+    <div class="h-stage" aria-hidden="true">
+      <div class="h-win h-w1"><div class="h-bar"><i></i><i></i><i></i><span>Hotel Desk</span></div><img src="/img/home-hotel.jpg" alt="" width="1600" height="950" fetchpriority="high"></div>
+      <div class="h-win h-w2"><div class="h-bar"><i></i><i></i><i></i><span>Store POS</span></div><img src="/img/register.jpg" alt="" width="1280" height="720"></div>
+      <div class="h-win h-ph"><img src="/img/home-phone.jpg" alt="" width="520" height="1067"></div>
+      <span class="h-tag" style="background:var(--hotel);left:420px;top:0">Hotel Desk</span><span class="h-tag" style="background:var(--store);right:-40px;top:170px">Store POS</span>
+    </div>
+  </section>
+  <nav class="h-launch" aria-label="Open an app">
+    <a class="h-tile" href="/download" style="--c:var(--store)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="11" width="18" height="9" rx="2"/><path d="M7 11V5h7v6M8 15h2m3 0h3"/></svg><span><b>Store POS</b>The register</span></a>
+    <a class="h-tile" href="/hotel/" style="--c:var(--hotel)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V5h10v15M14 10h6v10M2 20h20M8 9h2m-2 4h2"/></svg><span><b>Hotel Desk</b>Hotel front desk</span></a>
+    <a class="h-tile" href="/books/" style="--c:var(--books)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h12a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2zM9 9h6m-6 4h6"/></svg><span><b>Ledger Desk</b>Bookkeeping</span></a>
+    <a class="h-tile" href="/pdfstudio/" style="--c:var(--pdf)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l4 4v14H7zM14 3v4h4M9 17c2-5 3-5 4 0s2 0 3-1"/></svg><span><b>PdfStudio</b>Edit and sign PDFs</span></a>
+    <a class="h-tile" href="/flyfast/" style="--c:var(--fly)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 7h11v9H2zM13 10h5l3 3v3h-8"/><circle cx="6.5" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/></svg><span><b>FlyFast</b>Parcel booking</span></a>
+    <a class="h-tile all" href="#products"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6" height="6" rx="1.5"/><rect x="14" y="4" width="6" height="6" rx="1.5"/><rect x="4" y="14" width="6" height="6" rx="1.5"/><rect x="14" y="14" width="6" height="6" rx="1.5"/></svg><span><b>All apps</b>See everything</span></a>
+  </nav>
+</div></div>
 
-<section class="s" id="products"><div class="wrap">
-  <div class="sh"><span class="eyebrow">Products</span><h2>Everything a small store needs, built by people who run one.</h2><p>Use them together or on their own. They all sign in with the same Trivedi account.</p></div>
-  <div class="grid3">
-    <article class="prod">
-      <div class="ic" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></div>
-      <h3>Store POS</h3><p class="tagline">The cash register for your counter.</p>
-      <ul><li>Barcode scanning, quick keys, receipts and cash drawer</li><li>Cash, credit, debit and EBT, plus discounts and promos</li><li>Inventory, purchase orders and receiving invoices</li><li>Sales, profit and item reports from any browser</li></ul>
-      <div class="links"><a class="btn pri sm" href="/download">Download for Windows</a><a class="btn line sm" href="/pos/">Open back office</a></div>
-    </article>
-    <article class="prod">
-      <div class="ic" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5M4 19h16M8 15v-4M12 15V8M16 15v-6"/></svg></div>
-      <h3>Ledger Desk</h3><p class="tagline">Bookkeeping that stays private.</p>
-      <ul><li>Import bank and card statements (QBO and PDF)</li><li>Categories, bank rules and several stores in one company</li><li>Profit and loss, balance sheet and tax summaries</li><li>Your books are locked in your own browser with your password</li></ul>
-      <div class="links"><a class="btn pri sm" href="/books/">Open Ledger Desk</a></div>
-    </article>
-    <article class="prod">
-      <div class="ic" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg></div>
-      <h3>PdfStudio</h3><p class="tagline">View, edit and sign PDFs.</p>
-      <ul><li>Annotate, edit text and fill in forms</li><li>Sign documents and send them for signature</li><li>Organize pages: reorder, merge and split</li><li>Use it in your browser or install the Windows app</li></ul>
-      <div class="links"><a class="btn pri sm" href="/pdfstudio/">Open PdfStudio</a></div>
-    </article>
-  </div>
-  <p class="also">Running a hotel? <a href="/hotel/">Hotel Desk</a> is the front-desk system on this site too. Run a transport or parcel company? <a href="/flyfast/">FlyFast</a> books LRs, loads trucks, delivers and bills, branch by branch. Got kids in 4th, 5th or 6th grade? <a href="/math/">Kids Math</a> is a math game with a leaderboard for each grade. Want your phone's photos on your own NAS? <a href="/phonevault/">PhoneVault Backup</a> copies them there, with no cloud account. Run a sandwich shop? <a href="/shop/">Shop Schedule &amp; Bonus</a> plans the week's schedule, tracks food cost and works out the month's bonus, right in your phone's browser.</p>
-</div></section>
+<div class="h-w">
+<section class="h-sec" id="products">
+  <h2>Each app does one job, and does all of it.</h2>
+  <p class="h-sub">Use one or several. They all open with the same Trivedi account, and you only see the apps turned on for you.</p>
 
-<section class="s alt" id="why"><div class="wrap">
-  <div class="sh"><span class="eyebrow">Why Trivedi POS</span><h2>Built to keep the register running.</h2></div>
-  <div class="why">
-    <div><div class="n" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M12 20h.01M3 3l18 18"/></svg></div><h3>Works offline</h3><p>Registers keep selling when the internet drops and catch up when it comes back.</p></div>
-    <div><div class="n" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18a4 4 0 0 1-.5-7.97A6 6 0 0 1 18 9a4.5 4.5 0 0 1 0 9z"/></svg></div><h3>Cloud sync</h3><p>Tablets, a second PC and the web back office stay in step with your store PC.</p></div>
-    <div><div class="n" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg></div><h3>EBT ready</h3><p>Mark EBT-eligible items and take EBT as a payment type at the counter.</p></div>
-    <div><div class="n" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8l-9-5-9 5 9 5zM3 8v8l9 5 9-5V8M12 13v8"/></svg></div><h3>Inventory and purchase orders</h3><p>Track stock, order from vendors and receive invoices straight into your items.</p></div>
-    <div><div class="n" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></div><h3>Your data stays yours</h3><p>Store data lives on your own PC. What goes online is locked with your own key first.</p></div>
-  </div>
-</div></section>
+  <article class="h-prod" style="--c:var(--store)"><div class="h-txt"><span class="h-pill"><i></i>Store POS</span>
+    <h3>The register that keeps selling when the internet drops.</h3><p>For vape, smoke, convenience and grocery counters. Runs on Windows PCs and Android tablets.</p>
+    <ul class="h-list"><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg><span>Barcode scanning, quick keys, receipts and cash drawer</span></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg><span>Cash, credit, debit and EBT, plus discounts and promos</span></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg><span>Inventory, purchase orders and receiving invoices</span></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg><span>Sales, profit and item reports from any browser</span></li></ul>
+    <div class="h-cta"><a class="h-btn dark" href="/download">Download for Windows</a><a class="h-btn plain" href="/pos/">Open back office</a></div></div>
+    <div class="h-pic"><img src="/img/reports.jpg" alt="Store POS sales report with payments, categories and top items" width="1280" height="720" loading="lazy"></div></article>
 
-<section class="s" id="screens"><div class="wrap">
-  <div class="sh"><span class="eyebrow">See it</span><h2>A register your cashiers can learn in minutes.</h2><p>Real screens from Store POS (sample items).</p></div>
-  <div class="shots">
-    <figure><div class="fr"><img src="/img/register.jpg" alt="Store POS register screen with item buttons, a sale in progress and payment buttons" width="1280" height="720" loading="lazy"></div><figcaption><b>Register</b>Big buttons, quick keys and a clear total.</figcaption></figure>
-    <figure><div class="fr"><img src="/img/inventory.jpg" alt="Store POS inventory screen" width="1280" height="720" loading="lazy"></div><figcaption><b>Inventory</b>Items, prices, stock and vendors in one list.</figcaption></figure>
-    <figure><div class="fr"><img src="/img/reports.jpg" alt="Store POS sales reports screen" width="1280" height="720" loading="lazy"></div><figcaption><b>Reports</b>Sales, categories and tenders for any date range.</figcaption></figure>
-  </div>
-</div></section>
+  <article class="h-prod flip" style="--c:var(--hotel)"><div class="h-txt"><span class="h-pill"><i></i>Hotel Desk</span>
+    <h3>A front desk your staff can learn in a shift.</h3><p>For independent hotels and extended stay. Works on the desk PC, a tablet or a phone.</p>
+    <ul class="h-list"><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg><span>Reservations, tape chart, check-in and folios</span></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg><span>Check a guest in from a photo of their ID</span></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg><span>Housekeeping, work orders and night audit</span></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg><span>Reports for the owner from anywhere</span></li></ul>
+    <div class="h-cta"><a class="h-btn dark" href="/hotel/">Open Hotel Desk</a></div></div>
+    <div class="h-pic"><img src="/img/home-tape.jpg" alt="Hotel Desk tape chart showing rooms and guest stays by date" width="1600" height="950" loading="lazy"></div></article>
 
-<section class="s alt"><div class="wrap">
-  <div class="band"><div><h2>One Trivedi account for everything.</h2><p>Sign in once with your email to open the apps that are turned on for you: stores, Ledger Desk, PdfStudio and Kids Math. New here? Create an account; the owner approves it and you get an email.</p></div><div class="cta" style="margin:0"><a class="btn pri" id="bandJoin" href="/books/login?signup=1">Create an account</a><a class="btn line" id="bandSign" href="/books/login?next=/account">Sign in</a></div></div>
-</div></section>
+  <div class="h-more">
+    <a href="/books/" style="--c:var(--books)"><i></i><b>Ledger Desk</b>Bookkeeping that stays private: bank imports, profit and loss.</a>
+    <a href="/pdfstudio/" style="--c:var(--pdf)"><i></i><b>PdfStudio</b>View, edit and sign PDFs, or send them for signature.</a>
+    <a href="/flyfast/" style="--c:var(--fly)"><i></i><b>FlyFast</b>Book parcels, load trucks, deliver and bill, branch by branch.</a>
+    <a href="/pos/" style="--c:var(--store)"><i></i><b>Store POS back office</b>Reports, items and staff from any browser.</a>
+    <a href="/draft/"><i></i><b>DraftStudio</b>2D and 3D drafting in the browser.</a>
+    <a href="/math/"><i></i><b>Kids Math</b>A math game with a leaderboard for 4th, 5th and 6th grade.</a>
+    <a href="/phonevault/"><i></i><b>PhoneVault Backup</b>Back up your phone to your own NAS, with no cloud account.</a>
+    <a href="/shop/"><i></i><b>Shop Schedule &amp; Bonus</b>Schedule, food cost and bonus for sandwich shops.</a>
+  </div>
+</section>
+
+<section class="h-acct">
+  <div><h2>One Trivedi account opens everything.</h2><p>New here? Create an account with your email. The owner approves it, turns on the apps you need, and you get an email.</p></div>
+  <a class="h-btn dark" id="bandJoin" href="/books/login?signup=1">Create an account</a><a class="h-btn plain" id="bandSign" href="/books/login?next=/account">Sign in</a>
+</section>
+</div>
 </main>
 
 <footer class="foot" id="contact"><div class="wrap">
-  <div><a class="brand" href="/"><img src="/icon.png" alt="" width="34" height="34">Trivedi POS</a><p style="margin:12px 0 0;max-width:320px">Point of sale, bookkeeping and PDF tools for small stores.</p></div>
-  <div><h4>Products</h4><ul><li><a href="/download">Store POS for Windows</a></li><li><a href="/pos/">Store POS back office</a></li><li><a href="/books/">Ledger Desk</a></li><li><a href="/pdfstudio/">PdfStudio</a></li><li><a href="/draft/">DraftStudio</a></li><li><a href="/flyfast/">FlyFast</a></li><li><a href="/math/">Kids Math</a></li><li><a href="/phonevault/">PhoneVault Backup</a></li><li><a href="/shop/">Shop Schedule &amp; Bonus</a></li></ul></div>
+  <div><a class="brand" href="/"><img src="/icon.png" alt="" width="34" height="34">Trivedi POS</a><p style="margin:12px 0 0;max-width:320px">Software for the counter, the front desk and the back office.</p></div>
+  <div><h4>Products</h4><ul><li><a href="/download">Store POS for Windows</a></li><li><a href="/pos/">Store POS back office</a></li><li><a href="/books/">Ledger Desk</a></li><li><a href="/hotel/">Hotel Desk</a></li><li><a href="/pdfstudio/">PdfStudio</a></li><li><a href="/draft/">DraftStudio</a></li><li><a href="/flyfast/">FlyFast</a></li><li><a href="/math/">Kids Math</a></li><li><a href="/phonevault/">PhoneVault Backup</a></li><li><a href="/shop/">Shop Schedule &amp; Bonus</a></li></ul></div>
   <div><h4>Contact</h4><ul><li><a href="mailto:atrivedi2508@gmail.com">atrivedi2508@gmail.com</a></li><li><a href="https://atrivedi85.github.io/storepos-updates/privacy-policy.html">Privacy policy</a></li><li><a href="/pdfstudio-privacy">Privacy (PdfStudio)</a></li><li><a href="/delete-account">Delete account</a></li></ul></div>
   <div class="legal">© <span id="y"></span> Indo American LLC. All rights reserved.</div>
 </div></footer>
