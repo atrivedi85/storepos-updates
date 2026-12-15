@@ -149,7 +149,7 @@ export function prepare(core, c, me, b, limited) {
   if (limited(core, 'ai:assist:' + me.username, 20, 60e3)) throw err(429, 'Too many questions this minute. Wait a moment and ask again.');
   const text = clip(b.q, /^\s*(?:please\s+)?(translate|reply|respond|answer|draft|write)\b/i.test(String(b.q || '')) ? 2000 : 300); if (text.length < 3) throw err(400, 'Type your question.');
   core.log(me.username, 'Ask Hotel Desk: "' + clip(text, 120) + '"');
-  return { status: 200, json: { ok: true }, task: { kind: 'assistAsk', q: text, who: me.username, me: { username: me.username, role: me.role, master: !!me.master, name: me.name, email: me.email } } };
+  return { status: 200, json: { ok: true }, task: { kind: 'assistAsk', q: text, need: b.need && typeof b.need === 'object' && !Array.isArray(b.need) ? JSON.parse(JSON.stringify(b.need).slice(0, 2000)) : null, who: me.username, me: { username: me.username, role: me.role, master: !!me.master, name: me.name, email: me.email } } };
 }
 // Step 2 (hotel.js): the AI turns the sentence into a tool + parameters; the tool runs here. `fail` turns an AI PC trouble into plain words.
 export async function run(core, task, aiFn, fail) {
@@ -171,7 +171,9 @@ export async function run(core, task, aiFn, fail) {
   }
   // An order ("check out 202", "refund $40 on 108", "214 clean"): plain rules read it and a CARD comes back; nothing changes until Confirm (hotel-act.js).
   const asking = /^\s*(who|which|what|whats|is|are|was|were|how|does|did|do|when|where|show|list|find|any)\b/i.test(task.q) || /\?\s*$/.test(task.q);
-  const px = !asking && ACT.parseLocal(task.q, c);
+  // The answer to "How did the guest pay?" / "Tell me the room number": the half-done order (task.need, checked again by fromAi) gets the new piece.
+  const prevNeed = task.need ? ACT.fromAi(task.need, c) : null, own = !asking && ACT.parseLocal(task.q, c);
+  const px = own || (prevNeed && ACT.fill(task.q, prevNeed, c));
   if (px) { const out = ACT.card(core, c, me, px); if (!(px.action === 'check_in' && !px.room && out.problem)) { core.log(task.who, 'Ask Hotel Desk prepared ' + px.action); return rec({ outcome: out.problem ? 'problem' : 'answered', tool: 'do_' + px.action, total: 1 }, out); } }
   const how = HP.isHowTo(task.q), cmd = HP.isCommand(task.q), hm = (how || cmd) && HP.match(task.q, me);
   if (hm) { const ci = cmd && ['checkin', 'walkin', 'aicheckin'].includes(hm.topic.id), out = HP.answer(ci ? HP.TOPICS.find(t => t.id === 'aicheckin') : hm.topic, cmd ? { note: ci ? 'I cannot check guests in from this chat: I only look things up. Open AI Check-in with what you typed, or follow these steps.' : 'I cannot do that from this chat: I only look things up. Here is how to do it.', aiText: ci ? task.q : '' } : {});

@@ -19,7 +19,7 @@ const N = '(\\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|
 // "check out 202" -> { action: 'check_out', room: '202' } ; null when the rules cannot tell
 // An order with no room (and no name where a name is enough) is not taken as an order: "refunds this week" is a question for the reports.
 export function parseLocal(text, c) { const x = parse0(text, c); if (!x) return null; const needRoom = ['extend', 'move', 'post_charge', 'take_payment', 'refund'].includes(x.action), byName = ['check_in', 'check_out', 'cancel_res', 'no_show', 'recheck'].includes(x.action);
-  if (needRoom && !x.room) return null; if (byName && !x.room && !x.name) return null; if (['room_status', 'out_of_order'].includes(x.action) && !(x.rooms || []).length) return null; return x; }
+  if (needRoom && !x.room && !(x.action === 'take_payment' && /\b(collect(?:ed)?|took|paid|payment)\b/.test(lc(text)))) return null; /* "I collected the payment" with no room (or a wrong one): ask for the room, keep the order */ if (byName && !x.room && !x.name) return null; if (['room_status', 'out_of_order'].includes(x.action) && !(x.rooms || []).length) return null; return x; }
 function parse0(text, c) {
   const t = lc(text), rooms = new Map((c.rooms || []).map(r => [String(r.no).toLowerCase(), String(r.no)]));
   const roomList = s => { const out = []; for (const m of String(s).replace(/\b(?:ending(?: in)?|last 4|last four|x+|\.\.\.|…)\s*\d{4}\b/g, ' ').matchAll(/#?\b([a-z]?\d{1,4}[a-z]?)\b/g)) { const no = rooms.get(m[1]); if (no && !out.includes(no)) out.push(no); } return out; };
@@ -46,7 +46,7 @@ function parse0(text, c) {
   // money first: a charge or a payment can contain words like "late checkout" or "check"
   if (/\brefund|\bgive (?:\w+ ){0,3}(?:back|deposit back)\b|\bmoney back\b|\bpay (?:\w+ )?back\b|\bdeposit back\b|\breturn (?:the |their |his |her )?deposit\b/.test(t)) return { action: 'refund', room: room1, amount: money(), method: pw || '', last4 };
   if (cw && (money() || /\b(fee|charge|post|add)\b/.test(t)) && !/\b(paid|pays|payment)\b/.test(t)) return { action: 'post_charge', room: room1, amount: money(), code: cw, note: /\bsmok/.test(t) && !(c.codes || []).some(k => k.code === cw && /smok/i.test(k.name)) ? 'Smoking fee' : '', recurring: /\b(every (night|day)|nightly|per night|a night|each night|daily|recurring|per day|a day)\b/.test(t) };
-  if ((/\b(payment|paid|pays|pay|deposit|collect|take|took)\b/.test(t) && (money() || pw)) || (pw && pw !== '?card' && amt(t))) return { action: 'take_payment', room: room1, amount: money(), method: pw, last4 };
+  if ((/\b(payment|paid|pays|pay|deposit|collect|collected|take|took|received)\b/.test(t) && (money() || pw)) || (pw && pw !== '?card' && amt(t)) || /\b(?:collect(?:ed)?|took|received|got)\b(?: \w+){0,3} (?:money|payment|the balance)\b|\bpost (?:the |a |his |her |their )?payment\b/.test(t)) return { action: 'take_payment', room: room1, amount: money(), method: pw, last4 };
   if (/\b(fee|charge|post|add)\b/.test(t) && amt(t) && !/\bnights?\b/.test(t)) return { action: 'post_charge', room: room1, amount: amt(t), code: cw, recurring: /\b(every (night|day)|nightly|per night|a night|each night|daily|recurring)\b/.test(t) };
   if (/\bcheck(?:ed|ing|s)?[ -]?out\b|\bcheck (?:room )?#?[a-z]?\d+[a-z]? out\b|\bcheck \w+ out\b|\b(?:is |has )?(?:leaving|left|departing|departed|gone)\b|^ c\/?o\b/.test(t)) return { action: 'check_out', room: room1, name: room1 ? '' : nameIn(t) };
   if (/\bcheck(?:ed|ing|s)?[ -]?in\b|\bcheck (?:them|him|her|\w+) in\b|\b(?:is|are) here\b|\b(?:has )?arrived\b|\bjust got here\b/.test(t)) return { action: 'check_in', room: room1, name: room1 ? '' : nameIn(t) };
@@ -85,6 +85,21 @@ export function fromAi(p, c) {
     cond: { clean: 'C', dirty: 'D', ready: 'R', C: 'C', D: 'D', R: 'R' }[String(p.cond || '')] || '', reason: clip(p.reason, 80), name: clip(p.name, 40), move: !(p.move === false || p.move === 'false' || p.move === 'no') };
 }
 
+// The answer to a question back: "cash", "Visa 1234", "201", "$80". Returns the order with the new piece(s) filled in, or null when the
+// text adds nothing (then it is read as a new question). Nothing is changed here either: a new card comes back for the person to Confirm.
+export function fill(text, prev, c) {
+  if (!prev || !prev.action) return null; const t = lc(text), rooms = new Map((c.rooms || []).map(r => [String(r.no).toLowerCase(), String(r.no)]));
+  if (t.trim().split(' ').length > 8) return null;   // a long sentence is a new question, not an answer
+  const x = { ...prev }; let got = false;
+  const pw = payWord(t, c); if (pw && pw !== '?card' && ['take_payment', 'refund'].includes(x.action) && x.method !== pw) { x.method = pw; got = true; }
+  const card = ((c.codes || []).find(k => k.code === x.method) || {}).type === 'CRED', l4 = card ? (/\b(\d{4})\b/.exec(t.replace(/\$\s*\d+(\.\d+)?/g, ' ')) || [])[1] : '';
+  if (l4 && !rooms.has(l4) && !x.last4) { x.last4 = l4; got = true; }
+  const rm = [...t.replace(/\$\s*\d+(\.\d+)?/g, ' ').matchAll(/#?\b([a-z]?\d{1,4}[a-z]?)\b/g)].map(m => rooms.get(m[1])).find(Boolean);
+  if (rm && rm !== x.room && !(l4 && rm === l4 && x.room)) { x.room = rm; x.name = ''; got = true; }
+  const a = amt(t); if (a && a !== x.amount) { x.amount = a; got = true; }
+  return got ? x : null;
+}
+
 /* ---------- finding the guest ---------- */
 const nm = r => (r.last || '') + (r.first ? ', ' + r.first : '');
 function findRes(core, c, x, want) {   // want: 'inhouse' | 'arriving' | 'reserved'
@@ -102,7 +117,9 @@ const who = r => (r.room ? 'Room ' + r.room + ' · ' : '') + nm(r);
 // The card. Nothing is changed here.
 export function card(core, c, me, x) {
   const C = (title, lines, op, args, label, extra) => ({ ok: true, understood: true, tool: 'action', summary: title, card: { action: x.action, title, lines: lines.filter(Boolean), warnings: [], op, args, label: label || 'Confirm', ...(extra || {}) } });
-  const bad = (msg, extra) => ({ ok: true, understood: true, tool: 'action', problem: true, summary: msg, ...(extra || {}) });
+  // A question back ("How did the guest pay?") carries the half-done order (need): the screen sends it back with the next answer,
+  // so "cash" or "201" finishes the same order (owner, Dec 15: "it needs to do it for us"). Choices are buttons that send that answer.
+  const bad = (msg, extra) => ({ ok: true, understood: true, tool: 'action', problem: true, summary: msg, need: { ...x, amount: x.amount ? x.amount / 100 : 0 }, ...(extra || {}) });
   const nameOf = code => ((c.codes || []).find(k => k.code === code) || {}).name || code;
   const boss = me.master || ['owner', 'manager'].includes(me.role);
   switch (x.action) {
@@ -176,7 +193,7 @@ export function card(core, c, me, x) {
     }
     case 'take_payment': {
       const f = findRes(core, c, x, 'inhouse'); if (f.error) return bad(f.error, f.pick ? { pick: f.pick } : {}); const r = f.r, bal = core.balance(r.id), a = x.amount || (bal > 0 ? bal : 0);
-      if (!x.method || x.method === '?card') return bad('How did the guest pay? Say cash, Visa, Master Card, Amex or Discover.');
+      if (!x.method || x.method === '?card') return bad('How did the guest pay?' + (a ? ' (' + money(a) + ' for ' + who(r) + ')' : ''), { choices: (c.codes || []).filter(k => ['CASH', 'CRED'].includes(k.type) && !['GR', 'PO'].includes(k.code) && !k.inactive && (x.method !== '?card' || k.type === 'CRED')).map(k => ({ label: k.name, q: k.name })) });
       if (!a) return bad('How much? The balance is ' + money(bal) + '.');
       const k = (c.codes || []).find(z => z.code === x.method) || {};
       if (k.type === 'CRED' && !x.last4) return bad('Say the card\'s last 4 digits too, for example "' + money(a) + ' Visa ending 1234 on ' + (r.room || '') + '".');

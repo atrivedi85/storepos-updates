@@ -150,6 +150,15 @@ await t('orders: "check out", "pet fee every night", "refund", "move", "extend",
   await okOp(j.card.op, j.card.args, { cookie: desk }); assert.equal(core().balance(R.id) > 0, true, 'running the card\'s op posts it');
   j = await card('take $30 cash on ' + rm); assert.equal(j.card.op, 'post'); assert.equal(j.card.args.code, 'CA'); assert.equal(j.card.args.amount, 3000);
   j = await card('take $30 visa on ' + rm); assert.equal(j.problem, true); assert.match(j.summary, /last 4/);
+  { // owner, Dec 15: "I collected money for room 201, post it" -> "How did the guest pay?" -> "cash" -> a card with Post the payment (the answer finishes the same order)
+    const say = async (q, need) => (await call('POST', '/assist/ask', need ? { q, need } : { q }, { cookie: desk })).json, bal = core().balance(R.id);
+    let a = await say('i have collected money for room ' + rm + ' go ahead and post it'); assert.equal(a.problem, true); assert.match(a.summary, /How did the guest pay/); assert.ok(a.need && a.need.action === 'take_payment'); assert.ok(a.choices.some(x => x.label === 'Cash'), 'buttons for the payment types');
+    let b = await say('cash', a.need); assert.equal(b.card.op, 'post'); assert.equal(b.card.args.code, 'CA'); assert.equal(b.card.args.amount, bal, 'no amount said: the balance'); assert.equal(b.card.args.res, R.id); assert.equal(core().balance(R.id), bal, 'nothing posted until Confirm');
+    a = await say('I have collected cash for room 2014 payment'); assert.match(a.summary, /room number/); b = await say(rm, a.need); assert.equal(b.card.args.code, 'CA', 'a wrong room, then the right one: same order'); assert.equal(b.card.args.res, R.id);
+    a = await say('collected $40 on ' + rm); b = await say('visa', a.need); assert.match(b.summary, /last 4/, JSON.stringify([a.summary, b.summary, b.need])) ; const c3 = await say('4242', b.need); assert.equal(c3.card.args.last4, '4242'); assert.equal(c3.card.args.amount, 4000);
+    b = await say('who is in house today?', a.need); assert.equal(b.card, undefined, 'a new question is not read as the answer');
+    core()._rl = {};   // these extra questions count toward the 20-a-minute limit
+  }
   j = await card('extend ' + rm + ' two nights'); assert.equal(j.card.op, 'resSave'); assert.equal(j.card.args.depart, addDays(D, 4));
   j = await card('move ' + rm + ' to ' + free[1]); assert.equal(j.card.op, 'resSave'); assert.equal(j.card.args.room, free[1]);
   j = await card(free[2] + ' and ' + free[3] + ' dirty'); assert.equal(j.card.op, 'roomCond'); assert.deepEqual(j.card.args, { rooms: [free[2], free[3]], cond: 'D' });

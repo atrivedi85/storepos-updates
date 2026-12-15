@@ -41,6 +41,7 @@ function asItem(it) {
     h += `<div class="ascard${it.done ? ' done' : ''}"><b>${esc(k.title)}</b><ul>${k.lines.map(x => `<li>${esc(x)}</li>`).join('')}</ul>${(k.warnings || []).map(x => `<div class="ainote">${esc(x)}</div>`).join('')}`
       + (it.done ? `<div class="asok">✔ Done.</div>` : it.err ? `<div class="err">${esc(it.err)}</div>` : '')
       + `<div class="ascardb">${it.done ? '' : `<button type="button" class="btn sm green" data-as="do" data-i="${i}" ${k.blocked || it.busy ? 'disabled' : ''}>${esc(k.label)}</button> <button type="button" class="btn sm" data-as="nodo" data-i="${i}">Cancel</button> `}${k.resId ? `<button type="button" class="btn sm" data-as="res" data-id="${k.resId}">Open the reservation</button>` : ''}</div></div>`; }
+  if (j.choices && j.choices.length && it === ASK.items[ASK.items.length - 1]) h += `<div class="aschoice">${j.choices.map(c => `<button type="button" class="btn sm blue" data-as="ex" data-q="${esc(c.q)}">${esc(c.label)}</button>`).join(' ')}</div>`;
   if (j.pick) h += `<div class="aslist">${j.pick.map(p => `<button type="button" class="asstay" data-as="res" data-id="${p.id}"><b>${esc(p.name)}</b>${p.room ? ' · Room ' + esc(p.room) : ''}</button>`).join('')}</div>`;
   // "How do I ...?" (hotel-help.js): numbered steps, a tip, and a button that opens that screen
   if (j.help) { const hp = j.help, GO = { arrivals: 'Open Arrivals', departures: 'Open Departures', walkin: 'Open Walk-In', newres: 'Open Create Reservation', reports: 'Open Reports', hk: 'Open Housekeeping', tape: 'Open the Tape Chart', ai: 'Open AI Check-in' };
@@ -64,7 +65,8 @@ async function asRateSend(i, v) {
 async function asSend(text) {
   text = String(text || '').trim(); if (ASK.busy) return; const inp = $('#asQ'); if (text.length < 3) { if (inp) inp.focus(); return; }
   ASK.busy = true; if (inp) inp.value = ''; const it = { q: text, wait: true }; ASK.items.push(it); asDraw(); const go = $('#asGo'); if (go) go.disabled = true;
-  try { it.a = await api('/assist/ask', { q: text }); } catch (e) { it.a = { ok: false, error: e.message }; }
+  const prev = ASK.items[ASK.items.length - 2], need = prev && prev.a && prev.a.need && !prev.a.card ? prev.a.need : null;   // answering the question just asked ("cash", "201")
+  try { it.a = await api('/assist/ask', need ? { q: text, need } : { q: text }); } catch (e) { it.a = { ok: false, error: e.message }; }
   it.wait = false; ASK.busy = false; asDraw(); const g = $('#asGo'); if (g) g.disabled = false;
 }
 document.addEventListener('submit', e => { if (e.target && e.target.id === 'asForm') { e.preventDefault(); run(() => asSend(($('#asQ') || {}).value)); } });
