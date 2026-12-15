@@ -1,0 +1,47 @@
+name: asc-status
+# Read-only: prints where each iOS app stands with Apple (App Review state, review submissions, TestFlight beta review). Changes nothing.
+on:
+  workflow_dispatch:
+jobs:
+  status:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Status
+        env:
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER: ${{ secrets.ASC_ISSUER_ID }}
+          KEY_RAW: ${{ secrets.ASC_KEY_P8 }}
+          KEY_B64: ${{ secrets.ASC_KEY_P8_B64 }}
+        run: |
+          pip install -q pyjwt cryptography requests
+          python3 - <<'PY'
+          import os, time, base64, jwt, requests
+          raw = os.environ.get('KEY_RAW') or ''
+          key = raw if 'BEGIN PRIVATE KEY' in raw else base64.b64decode(raw or os.environ['KEY_B64']).decode()
+          def tok():
+              now = int(time.time())
+              return jwt.encode({'iss': os.environ['ISSUER'], 'iat': now, 'exp': now + 1100, 'aud': 'appstoreconnect-v1'}, key, algorithm='ES256', headers={'kid': os.environ['KEY_ID'], 'typ': 'JWT'})
+          A = 'https://api.appstoreconnect.apple.com/v1'
+          def get(path):
+              r = requests.get(A + path, headers={'Authorization': 'Bearer ' + tok()})
+              if r.status_code != 200: return {'data': [], 'err': f'{r.status_code} {r.text[:300]}'}
+              return r.json()
+          APPS = {'Store POS': '6844867417', 'PhoneVault': '6844867131', 'Hotel Desk': '6844540554', 'PdfStudio': '6844542223'}
+          for name, app in APPS.items():
+              print('=====', name)
+              d = get(f'/apps/{app}/appStoreVersions?limit=5')
+              if d.get('err'): print(' versions:', d['err'])
+              for v in d['data']: print(' version', v['attributes']['versionString'], v['attributes']['appStoreState'], v['attributes'].get('createdDate'))
+              d = get(f'/reviewSubmissions?filter[app]={app}&filter[platform]=IOS&limit=10')
+              if d.get('err'): print(' submissions:', d['err'])
+              for s in d['data']: print(' submission', s['attributes']['state'], s['attributes'].get('submittedDate'))
+              d = get(f'/builds?filter[app]={app}&sort=-uploadedDate&limit=6&include=betaAppReviewSubmission,buildBetaDetail')
+              if d.get('err'): print(' builds:', d['err'])
+              inc = {(i['type'], i['id']): i for i in d.get('included', [])}
+              for b in d['data']:
+                  rel = b.get('relationships', {})
+                  def st(k, f):
+                      x = (rel.get(k) or {}).get('data')
+                      return inc.get((x['type'], x['id']), {}).get('attributes', {}).get(f) if x else None
+                  print(' build', b['attributes']['version'], b['attributes'].get('processingState'), 'beta review:', st('betaAppReviewSubmission', 'betaReviewState'), 'external:', st('buildBetaDetail', 'externalBuildState'))
+          PY
