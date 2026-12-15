@@ -1204,3 +1204,7 @@ header .menu.hotelsw .drop a.mhall{margin-top:8px;padding-top:8px;border-top:1px
 /* Home: AI Check-in and Ask Hotel Desk sit in the tile grid */
 .aibar.aiin{display:contents}.tile.aitile{background:#1d4ed8;color:#fff}
 html.look2 .tile.aitile{background:linear-gradient(180deg,#2f6bf0,#1d4ed8);color:#fff;border-color:transparent;box-shadow:0 4px 14px rgba(37,99,235,.28)}html.look2 .tiles .aibar .tile.aitile .ic{background:rgba(255,255,255,.18);color:#fff}
+
+/* Home: date, time and weather next to the hotel name (weather.js) */
+.wxbar{display:inline-flex;align-items:center;gap:10px;flex-wrap:wrap;min-width:0}.wxsep{width:1px;height:16px;background:currentColor;opacity:.3}.wxnow{display:inline-flex;align-items:center;gap:7px;flex-wrap:wrap}.wxnow b{font-weight:700;color:#0f1a2e}.wxic{flex:none;width:32px;height:32px;margin:-9px 0 -7px}.wxhl{opacity:.8}.wxhl::before{content:"·";margin-right:7px;opacity:.6}.wxoff{font-size:13px;opacity:.8}
+@media (max-width:640px){.hline{flex-wrap:wrap}.wxsep{display:none}.wxbar{flex-basis:100%;gap:8px;font-size:13.5px}}

@@ -1016,7 +1016,7 @@ export class HotelCore {
     const c = this.cfg(), boss = ['owner', 'manager'].includes(me.role), mgr = () => { if (!boss) throw err(403, 'Only the owner or a manager can do that.'); };
     const isHk = HK_ROLES.includes(me.role), desk = () => { if (isHk) throw err(403, 'Housekeeping logins can only use the housekeeping screen.'); };
     const aud = () => { if (!(boss || me.role === 'night')) throw err(403, 'Only the owner, a manager or the night auditor can do that.'); };
-    if (p === '/state') { noteSignin(this, me); const st0 = this.state(me); try { const u = UF.cfgOf(this); if (st0.config) st0.config = { ...st0.config, wifiOn: !!(u.on && u.key) }; } catch (e) { /* no Wi-Fi */ } return { status: 200, json: { ...st0, notify: NF.counts(this, me), chat: CH.counts(this, me), gm: GM.counts(this, me), lastAudit: RP.lastAudited(this), repTop: this.repTop(c), reportCat: HK_ROLES.includes(me.role) ? [] : RP.metaFor(me) } }; }
+    if (p === '/state') { noteSignin(this, me); const st0 = this.state(me); st0.tz = this.hotelTz || ''; try { const u = UF.cfgOf(this); if (st0.config) st0.config = { ...st0.config, wifiOn: !!(u.on && u.key) }; } catch (e) { /* no Wi-Fi */ } return { status: 200, json: { ...st0, notify: NF.counts(this, me), chat: CH.counts(this, me), gm: GM.counts(this, me), lastAudit: RP.lastAudited(this), repTop: this.repTop(c), reportCat: HK_ROLES.includes(me.role) ? [] : RP.metaFor(me) } }; }
     // Tape Chart history (Dec 4): past stays for the weeks the desk scrolls back to. Stays are never deleted after check-out; /state only
     // carries the last 3 days, so older ones come from here, slimmed to what a bar shows. At most 62 days at a time, up to 400 days back.
     if (p === '/tapehist') { desk(); const c = this.cfg(), isD = d => /^\d{4}-\d{2}-\d{2}$/.test(d || ''); let from = isD(req.query.from) ? req.query.from : addDays(c.bdate, -14), to = isD(req.query.to) ? req.query.to : c.bdate;
@@ -1057,6 +1057,7 @@ export class HotelCore {
       const o = ariOffer(this, c, ariCtx(this, c, ar, de), { type: q.type, plan: clip(q.plan, 12) || 'BAR', arrive: ar, depart: de, adults: Math.max(1, +q.adults || 1), children: Math.max(0, +q.children || 0), childAges: ages.length ? ages : undefined, rooms: 1, channel: 'desk', desk: true });
       return { status: 200, json: { quote: o } }; }
     if (p === '/hkstats') { desk(); return { status: 200, json: RW.hkStats(this, c, req.query) }; }
+    if (p === '/weather') return { status: 200, json: { ok: false, why: 'down' }, task: { kind: 'weather' } };   // Home: today's weather by the hotel name; hotel.js runs the task (hotel-weather.js). Any signed-in employee.
     if (p === '/budget') { desk(); return { status: 200, json: RW.budgetVsActual(this, c, req.query.month) }; }
     if (p === '/pcfile') { if (isHk && req.query.kind !== 'aiid') desk(); return PC.pcFileGet(this, req.query, me, this.cfg()); }   // housekeeping may only ask for an ID photo, and pcFileGet checks the hotel's setting
     if (p === '/ai/plan') { desk(); return AI.planGet(this, c, me, req.query); }   // AI Check-in: free rooms, rate and total for what is on the card (the card asks again whenever the desk changes something)

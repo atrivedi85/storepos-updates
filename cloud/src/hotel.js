@@ -3,6 +3,7 @@
 //   the object named "h:<hotel id>" keeps one hotel's rooms, reservations and folios (hotel-core.js)
 // index.js decides which one a request goes to and says so in the x-hd-kind header (browsers cannot set x-hd-* headers:
 // index.js removes them from every incoming request).
+import { weatherGet } from './hotel-weather.js';
 import { moneyByDay } from './hotel-money.js';
 import { prepare as pushPrepare } from './hotel-push.js';
 import { DurableObject } from 'cloudflare:workers';
@@ -58,6 +59,7 @@ export class Hotel extends DurableObject {
       if (hotel.trialEnded && req.method === 'POST') return out(403, { error: 'Online booking is not available for this hotel right now. Please call the hotel.' });   // a free trial that ended: no new bookings from the public page
       await dnrPrepare(this.core, this.dirCall(u), hotel, { path: '/op', body: { op: 'resSave' } });   // the booking page must not book a guest who is on the shared Do Not Rent list
       const r = publicHandle(this.core, { ...base, ip: req.headers.get('x-hd-ip') || '', origin: u.origin, hotel });
+      if (r.task && r.status === 200 && r.task.kind === 'weather') { try { r.json = await weatherGet(this.core, (x, y) => fetch(x, y)); } catch (e) { r.json = { ok: false, why: 'down' }; } }   // Home weather (hotel-weather.js)
       if (r.task && r.status === 200 && r.task.kind === 'unifi') { try { r.json = { ...r.json, ...(await UF.run(this.core, r.task, (x, y) => fetch(x, y))) }; } catch (e) { r.json = { ok: false, error: 'The Wi-Fi did not answer. Ask the front desk.' }; } }   // the Wi-Fi sign-in page (hotel-unifi.js)
       const mailed = await this.sendMails(u, hotel.id, r.mails || (r.mail ? [r.mail] : []));
       if (r.raw) return outRaw(r.status, r.raw);
