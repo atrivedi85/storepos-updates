@@ -16,10 +16,7 @@ mkdir -p public/books && cp -r ../ledger/app/. public/books/
 mkdir -p public/hotel && cp -r ../hotel/app/. public/hotel/
 # Shop Schedule & Bonus, web version (trivedipos.com/shop): the same pages as the Android app; numbers stay in the visitor's browser
 mkdir -p public/shop && cp -r ../shopbonus/app/. public/shop/
-# Apps button (switch between trivedipos.com apps). The script itself is served by the PdfStudio Worker at /pdfstudio/apps.js.
-for f in public/pos/index.html public/books/index.html public/books/login.html public/hotel/index.html public/math/index.html public/flyfast/index.html public/office/index.html; do
-  [ -f "$f" ] && sed -i 's#</body>#<script src="/pdfstudio/apps.js" defer></script></body>#' "$f"
-done
+# Apps button (the nine-dots app switcher) was REMOVED on the owner's request (Dec 15 2026) — no longer injected into any app page.
 # Trivedi account button (same piece, top-right, on every page). The home page, /download and /account already include it.
 for f in public/pos/index.html public/books/index.html public/math/index.html public/flyfast/index.html public/office/index.html; do
   [ -f "$f" ] && sed -i 's#</body>#<script src="/account-bar.js" defer></script></body>#' "$f"
