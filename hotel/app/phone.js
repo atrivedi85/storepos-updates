@@ -37,7 +37,7 @@ const phBackBtn = () => S && !M && !isHkRole() && phApp() && !phOn() ? '<button 
 // The hotel switch on the simple screens (Menu): the master goes back to all hotels; a person in more than one hotel picks the hotel.
 function phHotelItems() {
   if (!S || !S.me) return '';
-  if (S.me.master) return '<button type="button" class="btn amber" data-act="mClose">◀ All hotels</button>';
+  if (S.me.master) { mhLoad(); return '<div class="phsw"><b>All hotels</b>' + mhLinks('button', 'btn') + '<button type="button" class="btn amber" data-act="mClose">◀ Hotel list (master page)</button></div>'; }
   const hs = S.me.hotels || []; if (hs.length < 2) return '';
   return '<div class="phsw"><b>Switch hotel</b>' + hs.map(h => h.current ? `<button type="button" class="btn on" disabled>✓ ${esc(h.name)}</button>` : `<button type="button" class="btn" data-act="switchHotel" data-h="${esc(h.id)}">${esc(h.name)}</button>`).join('') + '</div>';
 }
