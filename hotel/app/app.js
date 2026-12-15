@@ -383,7 +383,7 @@ const TILES = {
   flash: ['data-act="repGo" data-rep="flash"', '☀', 'Manager<br>Flash'], ownerview: ['data-act="repGo" data-rep="ownerview"', '📱', 'Owner<br>View', 'boss'], lostfound: ['data-nav="lf"', '🎒', 'Lost and<br>Found'],
   arrrep: ['data-act="repGo" data-rep="arrivals"', '📋', 'Arrival List<br>Report'], workorders: ['data-nav="wo"', '🔧', 'Work<br>Orders']
 };
-const QL_DEFAULT = ['shift', 'arrivals', 'inhouse', 'departures', 'stats', 'tape', 'hk', 'newres', 'walkin', 'find', 'blocking', 'groups', 'companies', 'reports'];
+const QL_DEFAULT = ['shift', 'arrivals', 'inhouse', 'departures', 'tape', 'hk', 'newres', 'walkin', 'blocking', 'groups', 'reports'];   // Dec 14 2026 (owner): Quick Statistics, Find Guest and Company Profiles came off the standard set (still in the menus and under EDIT) to make room for the two AI tiles
 const qlSaved = () => (S.config.quickLinks && S.config.quickLinks.length ? S.config.quickLinks : QL_DEFAULT).filter(k => TILES[k]);
 const tileOff = k => (k === 'groups' && !usesGroups()) || (k === 'packages' && !usesPackages());   // a switched-off feature's tile
 const quickKeys = () => qlSaved().filter(k => (TILES[k][3] !== 'boss' || boss()) && (k !== 'dnr' || dnrOn()) && !tileOff(k));   // tiles a role cannot use (or a switched-off feature) are hidden
@@ -398,7 +398,7 @@ function vHome() {
   const GO = { arrivals: 'the arrivals list', inhouse: 'the In House list', departures: 'the departures list', tape: 'the Tape Chart', hk: 'Housekeeping', stats: 'Quick Statistics' };
   const go = k => `data-nav="${k}" role="link" tabindex="0" title="Open ${GO[k]}"`;
   const wkDue =S.res.filter(r => r.status === 'inhouse' && r.wkDue && r.depart <= addDays(d, 1));
-  return `${typeof phBanner === 'function' ? phBanner() : ''}${wkDue.length ? `<div class="err" id="wkDue" role="alert" style="margin:8px 0">Weekly guest due out \u2014 room is booked next: ${wkDue.map(r => esc(r.room + ' ' + r.last)).join(', ')}</div>` : ''}${aiHomeBar()}<div class="tiles">${quickKeys().map(T).join('')}</div>
+  return `${typeof phBanner === 'function' ? phBanner() : ''}${wkDue.length ? `<div class="err" id="wkDue" role="alert" style="margin:8px 0">Weekly guest due out \u2014 room is booked next: ${wkDue.map(r => esc(r.room + ' ' + r.last)).join(', ')}</div>` : ''}${aiHomeBar()}<div class="tiles">${typeof aiHomeTiles === 'function' ? aiHomeTiles() : ''}${quickKeys().map(T).join('')}</div>
   <div class="band">${boss() ? '<button class="btn sm blue qledit" data-act="qlEdit">EDIT</button>' : ''}<div class="greet">${hello},<br>${esc(String(S.me.name).split(' ')[0])}!</div>
     <div class="bigs"><div ${go('stats')}><b>${s.occ}%</b><span>Today's Occupancy</span></div><div ${go('stats')}><b>${money(s.adr)}</b><span>Expected ADR</span></div></div>
     <div class="trio"><div ${go('arrivals')}><b>${arrToday}</b><span>Total Arrivals Today</span></div><div ${go('inhouse')}><b>${s.checkedIn}</b><span>Check Ins Completed</span></div><div ${go('arrivals')}><b>${s.arrivalsLeft}</b><span>Check Ins Remaining</span></div></div>

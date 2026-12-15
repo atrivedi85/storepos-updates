@@ -9,10 +9,15 @@ const aiBox = () => $('#aiBox');
 const aiClose = () => { const b = aiBox(); if (b) b.remove(); clearTimeout(AIX.timer); AIX.busy = false; };
 
 /* ---------- what the rest of the screens show ---------- */
-function aiHomeBar() {
+function aiHomeBar() {   // the "Ready at desk" line above the Home tiles; the two AI buttons are tiles now (aiHomeTiles, Dec 14 2026)
   if (!aiOn()) return '';
   const ready = S.res.filter(r => r.aiReady && r.status === 'reserved');
-  return `<div class="aibar"><button type="button" class="btn blue aibig" data-aa="open">📷 AI Check-in</button>${typeof asOn === 'function' && asOn() ? '<button type="button" class="btn blue aibig" data-as="open" id="asHomeBtn">💬 Ask Hotel Desk</button>' : ''}` + (ready.length ? `<div class="airdy"><b>Ready at desk (AI):</b> ${ready.map(r => `<a href="#" data-act="openRes" data-id="${r.id}">${esc(gname(r))}${r.room ? ' · ' + esc(r.room) : ''}</a>`).join(' ')}</div>` : '') + '</div>';
+  return ready.length ? `<div class="aibar"><div class="airdy"><b>Ready at desk (AI):</b> ${ready.map(r => `<a href="#" data-act="openRes" data-id="${r.id}">${esc(gname(r))}${r.room ? ' · ' + esc(r.room) : ''}</a>`).join(' ')}</div></div>` : '';
+}
+// AI Check-in and Ask Hotel Desk as the first two Home tiles (same grid as the other tiles, so they don't take a row of their own).
+function aiHomeTiles() {
+  if (!aiOn()) return '';
+  return `<span class="aibar aiin"><button type="button" class="tile aitile" data-aa="open"><span class="ic">📷</span><span>AI<br>Check-in</span></button>${typeof asOn === 'function' && asOn() ? '<button type="button" class="tile aitile" data-as="open" id="asHomeBtn"><span class="ic">💬</span><span>Ask<br>Hotel Desk</span></button>' : ''}</span>`;
 }
 const aiResActs = r => r && r.id && r.aiId && aiOn() ? '<a href="#" data-aa="idView" data-id="' + r.id + '">ID on file</a>' : '';
 const aiHistLink = h => h && h.idRes && aiOn() ? ` <span class="idprep">ID on file${h.idOn ? ' from ' + esc(dshort(h.idOn)) : ''} — <a href="#" data-aa="idView" data-id="${h.idRes}">View</a></span>` : '';

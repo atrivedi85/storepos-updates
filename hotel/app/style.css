@@ -1200,3 +1200,7 @@ details.bkalls{margin:4px 0 8px}details.bkalls>summary{cursor:pointer;font-weigh
 
 /* master inside a hotel: the All hotels drop-down opens to the left edge of its button, last line goes back to the master page */
 header .menu.hotelsw .drop a.mhall{margin-top:8px;padding-top:8px;border-top:1px solid #ddd;color:#555}
+
+/* Home: AI Check-in and Ask Hotel Desk sit in the tile grid */
+.aibar.aiin{display:contents}.tile.aitile{background:#1d4ed8;color:#fff}
+html.look2 .tile.aitile{background:linear-gradient(180deg,#2f6bf0,#1d4ed8);color:#fff;border-color:transparent;box-shadow:0 4px 14px rgba(37,99,235,.28)}html.look2 .tiles .aibar .tile.aitile .ic{background:rgba(255,255,255,.18);color:#fff}
