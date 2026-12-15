@@ -19,8 +19,34 @@ function gpChatBtn(m) {
   if (!m.pic || m.del || !S || !S.me) return '';
   const att = m.pic.att || [], hk = gpHk();
   const tag = att.length ? `<div class="gptag">📎 ${hk ? 'Attached' : 'Attached to ' + att.map(x => esc((x.room || '') + (x.room && x.last ? ' · ' : '') + (x.last || ''))).join(', ')}</div>` : '';
+  if (gpAskShow(m)) return gpAskHtml(m);
   return tag + `<button type="button" class="gpbtn" data-gp="pick" data-id="${m.id}">${att.length ? 'Attach to another guest' : 'Attach to guest'}</button>`;
 }
+// Owner, Dec 15: a photo that the AI did not pick up ASKS under it: "Save this photo to a guest's folio?" -> type the room -> Save.
+// Not asked when the photo is already attached, when a suggestion from the same person (within 5 minutes) is still open (Yes on it attaches the photo),
+// after "Not now" on this screen, or for photos older than 3 days.
+GP.askVal = {}; GP.askErr = {};
+const gpNo = () => { try { return JSON.parse(localStorage.getItem('gpAskNo') || '[]'); } catch (e) { return []; } };
+function gpAskShow(m) {
+  if (!m.pic || m.del || (m.pic.att || []).length || !(Date.now() - (m.at || 0) < 3 * 864e5) || gpNo().includes(m.id)) return false;
+  const near = (typeof CH !== 'undefined' && CH.msgs || []).some(x => x.name === m.name && Math.abs((x.at || 0) - (m.at || 0)) < 5 * 60e3 && x.hint && !x.hint.done);
+  return !near;
+}
+const gpAskHtml = m => `<div class="gpask"><div class="gpaskq">📎 Save this photo to a guest's folio?</div><div class="gpaskrow"><input class="gpaskin" id="gpAsk${m.id}" data-gpask="${m.id}" placeholder="Room #" maxlength="12" autocomplete="off" aria-label="Room number" value="${esc(GP.askVal[m.id] || '')}"><button type="button" class="btn sm blue" data-gp="askSave" data-id="${m.id}">Save</button><button type="button" class="btn sm" data-gp="askNo" data-id="${m.id}">Not now</button></div>${GP.askErr[m.id] ? `<div class="err">${esc(GP.askErr[m.id])}</div>` : ''}</div>`;
+async function gpAskSave(id) {
+  const m = CH.msgs.find(x => x.id === id), inp = $('#gpAsk' + id), room = String((inp && inp.value) || GP.askVal[id] || '').trim(); if (!m || !m.pic) return;
+  const fail = t => { GP.askErr[id] = t; if (typeof chPaintList === 'function') chPaintList(); const i = $('#gpAsk' + id); if (i) i.focus(); };
+  if (!room) return fail('Type the room number.');
+  const d = await api('/op', { op: 'guestFilePick', a: { msgId: id, q: room } }), exact = (d.choices || []).filter(c => String(c.room).toLowerCase() === room.toLowerCase());
+  const here = exact.filter(c => c.status === 'inhouse'), pickFrom = here.length ? here : exact;
+  if (!pickFrom.length) return fail('Nobody is in room ' + room + ' today. Check the number, or use "Attach to guest" to search by name.');
+  if (pickFrom.length > 1) { GP.askErr[id] = ''; await gpPickOpen(id); const q = $('#gpQ'); if (q) { q.value = room; gpSearch(); } return; }   // more than one guest for that room: the full picker
+  const g = await api('/op', { op: 'guestFilePick', a: { msgId: id } }), c = pickFrom[0];
+  const r = await api('/op', { op: 'guestFileAdd', a: { msgId: id, res: c.res, kind: g.kind || 'Other', note: g.note || '' } });
+  m.pic.att = r.tags; delete GP.askVal[id]; delete GP.askErr[id]; if (typeof chPaintList === 'function') chPaintList();
+  toast(gpHk() ? 'Saved to room ' + c.room + '.' : 'Saved to room ' + c.room + (c.last ? ' · ' + c.last : '') + '.');
+}
+function gpAskNo(id) { const l = gpNo(); l.push(id); try { localStorage.setItem('gpAskNo', JSON.stringify(l.slice(-300))); } catch (e) { /* private window: it asks again next time */ } if (typeof chPaintList === 'function') chPaintList(); }
 const gpViewBtn = id => `<button type="button" class="chhb gpvb" data-gp="pick" data-id="${id}" aria-label="Attach to guest" title="Attach to guest">📎</button>`;
 async function gpPickOpen(id) {
   const m = CH.msgs.find(x => x.id === id); if (!m || !m.pic) return;
@@ -139,6 +165,8 @@ document.addEventListener('click', e => {
   if (a === 'choose') { const p = GP.pick; if (!p) return; p.res = +el.dataset.res; p.guess = false; p.ask = false; p.note = ($('#gpNote') || {}).value || p.note; const q = $('#gpQ'); if (q) p.q = q.value; return gpPickDraw(); }
   if (a === 'kind') { const p = GP.pick; if (!p) return; p.kind = el.dataset.k; document.querySelectorAll('.gpkinds .gpkind').forEach(b => b.classList.toggle('on', b.dataset.k === p.kind)); return; }
   if (a === 'save') return run(gpPickSave);
+  if (a === 'askSave') return run(() => gpAskSave(id));
+  if (a === 'askNo') return gpAskNo(id);
   if (a === 'earlier') return run(gpEarlier);
   if (a === 'view') return run(() => gpView(id, !!el.closest('#gpEarlier')));
   if (a === 'del') return run(async () => { const v0 = $('#gpView'); if (v0) v0.remove(); const ok = await askBox('Delete this photo?', '<p>It is removed for good from this guest and written in the history.</p>', 'Delete photo'); if (!ok) return; await api('/op', { op: 'guestFileDelete', a: { id } }); const v = $('#gpView'); if (v) v.remove(); toast('Photo deleted.'); await gpReload(); });
@@ -147,4 +175,5 @@ document.addEventListener('click', e => {
   if (a === 'addKind') { GP.add.kind = el.dataset.k; document.querySelectorAll('#gpAdd .gpkind').forEach(b => b.classList.toggle('on', b.dataset.k === GP.add.kind)); return; }
   if (a === 'addSave') return run(() => gpAddSave(+el.dataset.res));
 }, true);
-document.addEventListener('input', e => { if (e.target.id === 'gpQ') gpSearch(); });
+document.addEventListener('input', e => { if (e.target.id === 'gpQ') gpSearch(); if (e.target.dataset && e.target.dataset.gpask) GP.askVal[e.target.dataset.gpask] = e.target.value; });
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset && e.target.dataset.gpask) { e.preventDefault(); e.stopPropagation(); run(() => gpAskSave(+e.target.dataset.gpask)); } }, true);

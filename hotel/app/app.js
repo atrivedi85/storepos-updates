@@ -1308,7 +1308,7 @@ const optCodes = () => { const c = S.config.codes || [], pay = k => ['CASH', 'CR
     .concat(c.filter(k => !pay(k)).map(k => [k.code, 'Charge: ' + nm(k)]), (S.config.taxes || []).filter(x => !c.some(k => k.code === x.code)).map(x => [x.code, 'Tax: ' + x.code + ' - ' + (x.name || x.code)]), c.filter(pay).map(k => [k.code, 'Payment: ' + nm(k)])); };
 const OPT_RANGE = () => [{ k: 'from', t: 'date', l: '*Start Date:' }, { k: 'to', t: 'date', l: 'End Date:' }];
 const REP_OPTS = {
-  shift: () => [{ k: 'from', t: 'date', l: 'Date:' }, { k: 'user', t: 'select', l: 'User ID:', o: [['All', 'Select All']], d: 'All' }, { k: 'drawer', t: 'money', l: 'Drawer Total:', d: '' }, { k: 'details', t: 'check', l: 'Transaction Details:', d: true }],
+  shift: () => [{ k: 'from', t: 'date', l: 'Date:' }, { k: 'user', t: 'select', l: 'User ID:', o: [['All', 'Select All']], d: 'All' }, { k: 'details', t: 'check', l: 'Transaction Details:', d: true }],
   closeout: () => [{ k: 'from', t: 'date', l: 'Date:' }],
   stats: () => [{ k: 'to', t: 'date', l: '*Business Date:' }],   // owner, Dec 13: like Choice: one business date, with PTD, last year PTD, YTD and last YTD beside it (was Jan 1 to the end date, Dec 11)
   journal: () => OPT_RANGE().concat([{ k: 'code', t: 'checks', l: 'Transactions:', o: optCodes(), d: '' }]), cancel: OPT_RANGE, noshow: OPT_RANGE, shifts: OPT_RANGE,
@@ -1479,11 +1479,13 @@ async function buildReport() {
     csv = [csv[0]].concat(R.groups.flatMap(g => g.rows.map(x => row(`${x.name} (${x.code})`, x)).concat([row('Total For ' + g.label + ':', g.total)])), R.groups.length ? [row('Totals:', R.grand)] : []);
   }
   else if (view.rep === 'shift') {
-    const R = await api(`/report?name=shift2&date=${view.from}&user=${encodeURIComponent(opt.user || 'All')}` + (String(opt.drawer || '').trim() ? '&drawer=' + toCents(opt.drawer) : ''));
-    const drawer = String(opt.drawer || '').trim() ? toCents(opt.drawer) || 0 : 0;
+    const R = await api(`/report?name=shift2&date=${view.from}&user=${encodeURIComponent(opt.user || 'All')}`);
+    // owner, Dec 15: no drawer count any more. Cash collected, minus cash paid out and refunds, = net cash.
+    const cashCodes = R.codes.filter(g => ((S.config.codes || []).find(k => k.code === g.code) || {}).type === 'CASH'), outCode = g => ['PO', 'GR'].includes(g.code);
+    const collected = -cashCodes.filter(g => !outCode(g)).reduce((a, g) => a + g.total, 0), paidOut = cashCodes.filter(outCode).reduce((a, g) => a + g.total, 0);
     h = `<div class="sh-sub"><span>Shift: All</span><span>User: ${esc(R.user || 'All')}</span></div>`
       + T(['Transaction Code', '#Total'], R.codes.map(g => [esc(g.name) + ' (' + esc(g.code) + ')', money(g.total)]).concat([tot('Grand Total:', [money(R.grand)])]))
-      + `<div class="sh-h">Summary:</div><table class="rt kv">${kv('Grand Total:', money(R.grand))}${kv('Cash Taken:', money(R.cashIn || 0))}${kv('Beginning Bank:', money(R.beginBank))}${kv('Drawer Total:', money(drawer))}${kv(R.overShort < 0 ? 'Short:' : 'Over:', money(R.overShort), 'b')}</table>`;
+      + `<div class="sh-h">Summary:</div><table class="rt kv">${kv('Grand Total:', money(R.grand))}${kv('Cash Collected:', money(collected))}${kv('Cash Paid Out and Refunds:', money(-paidOut))}${kv('Net Cash:', money(collected - paidOut), 'b')}</table>`;
     if (opt.details !== false) for (const g of R.codes) h += `<div class="sh-h">Transaction Code: ${esc(g.name)} (${esc(g.code)})</div>`
       + `<table class="rt det"><colgroup>${[10, 11, 6, 9, 8, 11, 22, 5, 9, 9].map(w => `<col style="width:${w}%">`).join('')}</colgroup><tr>${['Posting Date', 'User ID', 'Shift ID', 'Room/ Invoice', 'Account Type', 'Account', 'Name Comment', 'Type', '#Amount', '#Adjustment'].map(x => `<th class="${/^#/.test(x) ? 'num' : ''}">${x.replace(/^#/, '')}</th>`).join('')}</tr>`
       + (g.rows.length ? '' : `<tr><td colspan="10" class="sub">No ${esc(g.name.toLowerCase())} payments were posted on this day.</td></tr>`)
