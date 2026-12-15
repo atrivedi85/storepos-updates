@@ -8,6 +8,7 @@ const J = o => ({ ok: true, status: 200, json: async () => o });
 const net = (o = {}) => { const calls = []; const f = async (url, init) => { calls.push(url); assert.match(init.headers['User-Agent'], /HotelDesk/);
   if (o.down) return { ok: false, status: 503, json: async () => ({}) };
   if (url.includes('geocoding.geo.census.gov')) return J({ result: { addressMatches: o.nomatch ? [] : [{ coordinates: { x: -87.5558, y: 37.9748 } }] } });
+  if (url.includes('zippopotam.us')) return o.nozip ? { ok: false, status: 404, json: async () => ({}) } : J({ places: [{ latitude: '37.9900', longitude: '-87.5000' }] });
   if (url.includes('/points/')) return J({ properties: { forecast: 'https://api.weather.gov/gridpoints/PAH/1,2/forecast', forecastHourly: 'https://api.weather.gov/gridpoints/PAH/1,2/forecast/hourly', relativeLocation: { properties: { city: 'Sampletown', state: 'IN' } } } });
   if (url.endsWith('/forecast/hourly')) return J({ properties: { periods: [{ temperature: 41.6, temperatureUnit: 'F', shortForecast: o.text || 'Light Rain', isDaytime: o.day !== false, probabilityOfPrecipitation: { value: 70 } }] } });
   if (url.endsWith('/forecast')) return J({ properties: { periods: [{ isDaytime: true, temperature: 52 }, { isDaytime: false, temperature: 33 }, { isDaytime: true, temperature: 49 }] } });
@@ -28,7 +29,9 @@ await t('weather: an outage keeps the last forecast and does not hammer the serv
   assert.equal((await weatherGet(core, f, T0 + 40 * 60e3)).text, 'Light Rain'); assert.equal(f.calls.length, 2);
   f = net({ down: true }); assert.equal((await weatherGet(core, f, T0 + 42 * 60e3)).ok, true); assert.equal(f.calls.length, 0, 'waits 5 minutes before trying again');
   f = net({ down: true }); assert.deepEqual(await weatherGet(core, f, T0 + 7 * 3600e3), { ok: false, why: 'down' }, 'a forecast older than 6 hours is not shown');
-  const c2 = mk({ ...CFG }); f = net({ nomatch: true }); assert.deepEqual(await weatherGet(c2, f, T0), { ok: false, why: 'notfound' }); assert.equal(f.calls.length, 1);
+  const c2 = mk({ ...CFG, zip: '' }); f = net({ nomatch: true }); assert.deepEqual(await weatherGet(c2, f, T0), { ok: false, why: 'notfound' }); assert.equal(f.calls.length, 1);
+  const c4 = mk({ ...CFG }); f = net({ nomatch: true }); assert.equal((await weatherGet(c4, f, T0)).ok, true, 'a street the map does not know falls back to the ZIP code'); assert.ok(f.calls[1].endsWith('/us/47700')); assert.ok(f.calls[2].endsWith('/points/37.9900,-87.5000')); assert.equal(f.calls.length, 5);
+  const c5 = mk({ ...CFG }); f = net({ nomatch: true, nozip: true }); assert.deepEqual(await weatherGet(c5, f, T0), { ok: false, why: 'notfound' });
   const c3 = mk({ ...CFG }); assert.deepEqual(await weatherGet(c3, net({ down: true }), T0), { ok: false, why: 'down' });
 });
 await t('weather: the forecast words pick the right picture, by day and by night', async () => {

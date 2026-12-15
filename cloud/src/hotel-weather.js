@@ -1,6 +1,7 @@
 // Hotel Desk Home: today's weather next to the hotel name (owner, Dec 14 2026).
 // Where it comes from (both are free US government services, no key, no account):
 //   1. the hotel's own address (Hotel Configuration > Property) -> map position, from the US Census geocoder
+//      (when the street is not found there: the middle of the hotel's ZIP code, from the free zippopotam.us ZIP list)
 //   2. the forecast for that position, from the National Weather Service (api.weather.gov). US hotels only.
 // Nothing about guests is sent, only the hotel's street address. The answer is kept in this hotel's storage (kv 'weather')
 // for 30 minutes, the position until the address changes. Network calls happen only in the task (hotel.js gives it fetch).
@@ -32,11 +33,15 @@ export async function weatherGet(core, fetchFn, nowMs) {
   if (w.data && t - w.at < KEEP) return { ok: true, ...w.data };
   if (w.failAt && t - w.failAt < RETRY) return w.data ? { ok: true, ...w.data } : { ok: false, why: w.why || 'down' };
   try {
-    if (!w.pos) {
-      const g = await getJson(fetchFn, 'https://geocoding.geo.census.gov/geocoder/locations/onelineaddress?benchmark=Public_AR_Current&format=json&address=' + encodeURIComponent(addr));
-      const m = g && g.result && g.result.addressMatches && g.result.addressMatches[0];
-      if (!m || !m.coordinates) { w.failAt = t; w.why = 'notfound'; core.setKv('weather', w); return { ok: false, why: 'notfound' }; }
-      w.pos = { lat: Number(m.coordinates.y).toFixed(4), lon: Number(m.coordinates.x).toFixed(4) };
+    if (!w.pos) {   // 1. the street address; 2. if that is not on the map (or the service is down), the middle of the ZIP code
+      let miss = false;
+      try { const g = await getJson(fetchFn, 'https://geocoding.geo.census.gov/geocoder/locations/onelineaddress?benchmark=Public_AR_Current&format=json&address=' + encodeURIComponent(addr));
+        const m = g && g.result && g.result.addressMatches && g.result.addressMatches[0];
+        if (m && m.coordinates) w.pos = { lat: Number(m.coordinates.y).toFixed(4), lon: Number(m.coordinates.x).toFixed(4) }; else miss = true; } catch (e) { /* try the ZIP code */ }
+      const zip = (/\b\d{5}\b/.exec(String(c.zip || '')) || [])[0];
+      if (!w.pos && zip) { try { const z = await getJson(fetchFn, 'https://api.zippopotam.us/us/' + zip), pl = z && z.places && z.places[0];
+        if (pl && isFinite(pl.latitude) && isFinite(pl.longitude)) w.pos = { lat: Number(pl.latitude).toFixed(4), lon: Number(pl.longitude).toFixed(4) }; else miss = true; } catch (e) { /* below */ } }
+      if (!w.pos) { w.failAt = t; w.why = miss ? 'notfound' : 'down'; core.setKv('weather', w); return { ok: false, why: w.why }; }
     }
     if (!w.urls) {
       const p = await getJson(fetchFn, 'https://api.weather.gov/points/' + w.pos.lat + ',' + w.pos.lon), pr = (p && p.properties) || {};
