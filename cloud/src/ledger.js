@@ -256,6 +256,15 @@ export class Ledger extends DurableObject {
     await sendMail(C.mail, { to, fromName: 'Ledger Desk', subject: 'Your Ledger Desk sign-in code: ' + code, text: 'Your Ledger Desk sign-in code is ' + code + '\n\nIt works for 10 minutes. If you didn\'t just try to sign in as ' + u.username + ', someone may know your password: change it in Ledger Desk.\n' });
   }
   /* --- companies --- */
+  // Does this login have any books its key opens (its own companies, set-aside ones, or companies shared with it)? A login with none
+  // (hotel or store staff, PdfStudio only) has nothing the recovery code protects, so after an owner password reset it just picks a new password (Dec 15 2026).
+  hasBooks(username) {
+    for (const r of this.rows('SELECT owner, keys FROM companies')) {
+      if (r.owner === username || r.owner.startsWith('#locked:' + username + ':')) return true;
+      try { const k = JSON.parse(r.keys); if (k.members && k.members[username]) return true; } catch (e) { return true; }
+    }
+    return false;
+  }
   company(f) { const r = this.one('SELECT * FROM companies WHERE file=?', f); return r ? { ...r, keys: JSON.parse(r.keys) } : null; }
   writeKeys(f, keys) { this.sql.exec('UPDATE companies SET keys=? WHERE file=?', JSON.stringify(keys), f); }
   saveBooks(f, text) {
@@ -457,7 +466,7 @@ export class Ledger extends DurableObject {
         return json(200, { need2fa: method, ticket: id, to: method === 'email' ? maskEmail(u.email) : '', canEmail: !!u.email });
       }
       u.lastLogin = new Date().toISOString(); this.saveUser(u); this.log('signed in:', username);
-      return json(200, { ok: true, vault: u.vault, needRecovery: !!u.needRecovery, escrow: !!u.escrow }, { 'Set-Cookie': cookie(this.newSession(username, req), SESSION_DAYS * 86400) });
+      return json(200, { ok: true, vault: u.vault, needRecovery: !!u.needRecovery, noBooks: !!u.needRecovery && !this.hasBooks(u.username), escrow: !!u.escrow }, { 'Set-Cookie': cookie(this.newSession(username, req), SESSION_DAYS * 86400) });
     }
     if (p.startsWith('/api/login/2fa') && req.method === 'POST') {
       const b = await jbody(); const ipl = this.ipLocked(ip); if (ipl) return json(429, { error: ipl });
@@ -484,7 +493,7 @@ export class Ledger extends DurableObject {
         const heads = [cookie(this.newSession(u.username, req), SESSION_DAYS * 86400)];
         if (b.trust) { const tok = rnd(32).toString('hex'); u.tfa.trusted.push({ h: sha(tok), exp: now() + 30 * 864e5, at: new Date().toISOString() }); u.tfa.trusted = u.tfa.trusted.slice(-10); heads.push(trustedCookie(tok, 30 * 86400)); }
         u.lastLogin = new Date().toISOString(); this.saveUser(u); this.log('signed in (two-step):', u.username);
-        return json(200, { ok: true, vault: u.vault, needRecovery: !!u.needRecovery, escrow: !!u.escrow }, { 'Set-Cookie': heads });
+        return json(200, { ok: true, vault: u.vault, needRecovery: !!u.needRecovery, noBooks: !!u.needRecovery && !this.hasBooks(u.username), escrow: !!u.escrow }, { 'Set-Cookie': heads });
       }
       return json(404, { error: 'Not found' });
     }
@@ -789,7 +798,9 @@ export class Ledger extends DurableObject {
         if (u.username === me.username) return json(400, { error: 'Change your own password with "Change password" instead.' });
         const bad = pwProblem(b.auth); if (bad) return json(400, { error: bad });
         this.setPw(u, b.auth); u.mustChange = true; u.needRecovery = true; this.saveUser(u); this.dropSessionsOf(u.username);
-        return json(200, { ok: true });
+        delete this.fails[u.username];   // a reset also lifts the "too many wrong passwords" wait for this login (Dec 15 2026)
+        this.log(me.username, 'reset the password of', u.username);
+        return json(200, { ok: true, noBooks: !this.hasBooks(u.username) });
       }
       if (p === '/api/admin/delete' && req.method === 'POST') {   // delete a login for good (only one that owns no books and no store)
         if (u.username === me.username) return json(400, { error: 'You can\'t delete your own login.' });

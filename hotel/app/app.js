@@ -206,9 +206,31 @@ async function trivediIn(email, pw) {
     }
     if (r.need2fa || !r.ok) throw new Error('Too many wrong codes. Sign in again.');
   }
+  // The owner reset this login's password (People and logins). A login with no books only has to choose a new password, right here;
+  // one with books finishes on the Trivedi sign-in page, where the recovery code (or an e-mail reset) opens the books again (Dec 15 2026).
+  if (r.needRecovery) {
+    if (!r.noBooks) { try { await ldPost('/api/logout', {}); } catch (e) { /* signed out anyway */ } throw new Error('Your password was reset. Finish at trivedipos.com/books/login: sign in there with the temporary password and your recovery code, or use "Forgot your password?" to get a reset e-mail. Then come back here.'); }
+    const npw = await newPasswordAfterReset(); if (!npw) { try { await ldPost('/api/logout', {}); } catch (e) { /* */ } throw new Error('Choose a new password to finish signing in.'); }
+    const nv = await V.newVault(npw);
+    await ldPost('/api/vault/restart', { old: await V.authFor(username, pw), auth: await V.authFor(username, npw), recAuth: await V.recAuthFor(username, nv.recovery), vault: nv.vault });
+    r = { ok: true, vault: nv.vault, escrow: false }; pw = npw;
+  }
   // Unlock the books key here too and keep it for this window (same place Ledger Desk keeps it), so opening Ledger Desk from the Apps button does not ask for the password again (Dec 8).
   if (r.vault) { try { const dek = await V.unlockWithPassword(r.vault, pw); await V.keepKey(username, dek); if (!r.escrow) { const raw = new Uint8Array(await crypto.subtle.exportKey('raw', dek)); let s = ''; for (const x of raw) s += String.fromCharCode(x); await ldPost('/api/me/escrow', { dek: btoa(s) }); } } catch (e) { /* next time */ } }
   await api('/auth/sso', {}); setNoAutoSso(false);
+}
+// After an owner password reset: the temporary password worked, now the employee picks their own (returns it, or null when they close the box)
+function newPasswordAfterReset() {
+  return new Promise(res => {
+    $('#modal').innerHTML = `<div class="mback"><div class="mbox sm"><div class="mtitle">Choose a new password</div><p class="hint">Your password was reset and the temporary password worked. Now choose your own password, at least 10 characters. You will use it from now on.</p><div class="grid"><label class="c12">New password (10 or more)<input type="password" id="np_new" autocomplete="new-password"></label><label class="c12">New password again<input type="password" id="np_new2" autocomplete="new-password"></label></div><div class="err" id="np_err"></div><div class="mfoot"><button class="btn" id="np_no">Cancel</button><button class="btn blue" id="np_ok">Save</button></div></div></div>`;
+    $('#np_no').onclick = () => { $('#modal').innerHTML = ''; res(null); };
+    $('#np_ok').onclick = () => {
+      const n = $('#np_new').value; if (n !== $('#np_new2').value) { $('#np_err').textContent = 'The two passwords are not the same.'; return; }
+      const bad = window.LDVault.passwordProblem(n); if (bad) { $('#np_err').textContent = bad; return; }
+      $('#modal').innerHTML = ''; res(n);
+    };
+    $('#np_new').focus();
+  });
 }
 // A Hotel Desk password shorter than the Trivedi rule (10): choose a new one now; it becomes the one password for everything
 function choosePassword(email) {

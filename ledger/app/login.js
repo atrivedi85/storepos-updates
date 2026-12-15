@@ -186,6 +186,30 @@
     else $('rcGo').onclick = () => { location.href = NEXT; };
   }
 
+  // ----- after the owner reset the password of a login that has no books: just choose a new password (no recovery code to ask for) -----
+  function showNewPassword(username, tempAuth) {
+    mode = 'recover';
+    $('f').innerHTML = `<div class="brand"><div class="mark" aria-hidden="true"><span></span><span></span><span></span></div><div><div class="brand-name">${esc(APPNAME)}</div><div class="brand-co" style="color:var(--muted)">${esc(username)}</div></div></div>
+      <h1 style="font-size:19px">Choose a new password</h1>
+      <p class="muted small" style="margin:6px 0 0">Your password was reset. The temporary password worked. Now choose your own password; you will use it from now on.</p>
+      <label class="field">New password (at least 10 characters)<input type="password" id="rPw" autocomplete="new-password"></label>
+      <label class="field">New password again<input type="password" id="rPw2" autocomplete="new-password"></label>
+      <p class="err" id="err" role="alert"></p>
+      <button class="btn primary" id="go" type="submit">Save new password</button>`;
+    const err = m => { $('err').textContent = m; $('go').disabled = false; $('go').textContent = 'Save new password'; };
+    $('f').onsubmit = async e => {
+      e.preventDefault(); $('err').textContent = '';
+      const pw = $('rPw').value; if (pw !== $('rPw2').value) return err('The two passwords are not the same.'); const bad = V.passwordProblem(pw); if (bad) return err(bad);
+      $('go').disabled = true; $('go').textContent = 'Saving…';
+      try {
+        const nv = await V.newVault(pw);
+        await post('/api/vault/restart', { old: tempAuth, auth: await V.authFor(username, pw), recAuth: await V.recAuthFor(username, nv.recovery), vault: nv.vault });
+        await V.keepKey(username, nv.dek); await keepCopy(nv.dek); location.href = NEXT;
+      } catch (x) { err(x.message); }
+    };
+    $('rPw').focus();
+  }
+
   // ----- after a password reset: unlock with the recovery code -----
   function showRecover(username, tempAuth, vault) {
     mode = 'recover';
@@ -261,7 +285,7 @@
   // Two-step sign-in: after the password, a 6-digit code (email or authenticator app)
   async function finishSignIn(r, username, pw, auth) {
     if (!r.vault) throw new Error('This login has no key yet. Ask the owner for a new invite.');
-    if (r.needRecovery) { showRecover(username, auth, r.vault); return; }
+    if (r.needRecovery) { if (r.noBooks) showNewPassword(username, auth); else showRecover(username, auth, r.vault); return; }
     let dek; try { dek = await V.unlockWithPassword(r.vault, pw); } catch (x) { throw new Error('Your books could not be unlocked with this password.'); }
     await V.keepKey(username, dek);
     if (!r.escrow) await keepCopy(dek);
