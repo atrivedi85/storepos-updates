@@ -187,6 +187,17 @@ export async function buildPdf(tab: DocTab): Promise<BuildResult> {
   if (tab.hasFormEdits()) {
     try {
       const form = doc.getForm();
+      // Match each field we read (via pdf.js) to pdf-lib's own field. Some PDFs repeat the name on the radio widget,
+      // so pdf.js reports "radPrmGender.radPrmGender" while pdf-lib knows it as "radPrmGender": try sensible fallbacks.
+      const byName = new Map<string, any>();
+      for (const f of form.getFields()) byName.set(f.getName(), f);
+      const resolve = (name: string) => {
+        if (byName.has(name)) return byName.get(name);
+        const parts = name.split('.');
+        const cands = [parts.filter((p, i) => i === 0 || p !== parts[i - 1]).join('.'), parts[parts.length - 1], parts[0], [...new Set(parts)].join('.')];
+        for (const c of cands) if (c && byName.has(c)) return byName.get(c);
+        return form.getField(name);   // truly missing: let pdf-lib raise its own message
+      };
       const done = new Set<string>();
       for (const ff of tab.formFields) {
         if (done.has(ff.name)) continue;
@@ -196,10 +207,14 @@ export async function buildPdf(tab: DocTab): Promise<BuildResult> {
         if (v === orig && ff.type !== 'radio') continue;
         done.add(ff.name);
         try {
-          const f = form.getField(ff.name);
-          if (f instanceof PDFTextField) f.setText(String(v) || undefined);
+          const f = resolve(ff.name);
+          if (f instanceof PDFTextField) {
+            const s = String(v); const ml = f.getMaxLength();
+            if (ml != null && s.length > ml) f.setMaxLength(s.length);   // keep the whole value (e.g. a long spouse name) instead of crashing
+            f.setText(s || undefined);
+          }
           else if (f instanceof PDFCheckBox) { v ? f.check() : f.uncheck(); }
-          else if (f instanceof PDFRadioGroup) { if (v) f.select(String(v)); }
+          else if (f instanceof PDFRadioGroup) { const sv = String(v); if (sv && f.getOptions().includes(sv)) f.select(sv); }
           else if (f instanceof PDFDropdown) { if (v) { if (!f.getOptions().includes(String(v))) f.addOptions(String(v)); f.select(String(v)); } else f.clear(); }
           else if (f instanceof PDFOptionList) { if (v) f.select(String(v)); }
         } catch (e) { warnings.push(`Field "${ff.name}": ${(e as Error).message}`); }

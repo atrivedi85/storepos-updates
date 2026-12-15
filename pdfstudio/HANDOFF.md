@@ -3,6 +3,15 @@
 Project: PDF editor for Windows, web, and Android. The live Windows version is listed at `https://trivedipos.com/pdfstudio/latest.yml`.
 Owner's site: trivedipos.com (Cloudflare). Installer/updates live in R2 bucket `pdfstudio-downloads`, served by the Worker in `worker/` at https://trivedipos.com/pdfstudio/.
 
+## December 15, 2026 — 1.3.7: form-fill fixes (owner saw errors on Save)
+
+- Owner filled a PDF form and on Save got red toasts: radio fields "radPrmGender.radPrmGender" / "radMedHist2a…" / "radMedHist2m…" → "PDFDocument has no form field with the name …", and "txtSpouseFullName: Attempted to set text with length=69 for TextField with maxLength=60".
+- Cause, both in `src/renderer/pdfops.ts` (the block that writes `tab.formValues` back into the AcroForm with pdf-lib):
+  1. **Field-name mismatch.** The form is read via pdf.js (`doc.ts`, `a.fieldName`). When a PDF repeats the name on the radio *widget* as well as the field, pdf.js returns a doubled fully-qualified name ("radPrmGender.radPrmGender") but pdf-lib's `form.getField` knows it as "radPrmGender", so the lookup threw. Fix: build a `byName` map from `form.getFields()` and a `resolve()` that falls back to the de-duplicated name (collapse repeated dot-segments), the last segment, the first segment, and the unique-segment join.
+  2. **maxLength overflow.** `setText` throws if the value is longer than the field's `/MaxLen`. Fix: if `s.length > getMaxLength()`, call `setMaxLength(s.length)` first so the whole value is kept (no data loss, no crash) instead of truncating.
+  - Also guarded radio `select` to only pick a value that is actually one of the group's options.
+- Build `node build.mjs` OK; `tsc --noEmit` clean. Web + Android deploy on push (they load the built editor); Windows desktop via the **pdfstudio-publish** action after this version (1.3.7) is on main.
+
 ## December 11, 2026 — 1.3.6: Snip (owner: "like the Windows snipping tool... regardless of image or text, then make it a PDF")
 
 - New toolbar tool **Snip** (scissors, next to Erase; also a tile on the phone start screen and in Find a tool under "snip", "cut out", "screenshot"). Drag a box over any part of a page. A preview opens with **Make a PDF** (a new tab "Snip of <name>.pdf", one page exactly the size of the box, marked not saved), **Copy as picture** (then Paste image / Ctrl+V on any page, same size) or Cancel.
