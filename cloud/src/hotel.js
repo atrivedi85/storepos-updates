@@ -59,7 +59,6 @@ export class Hotel extends DurableObject {
       if (hotel.trialEnded && req.method === 'POST') return out(403, { error: 'Online booking is not available for this hotel right now. Please call the hotel.' });   // a free trial that ended: no new bookings from the public page
       await dnrPrepare(this.core, this.dirCall(u), hotel, { path: '/op', body: { op: 'resSave' } });   // the booking page must not book a guest who is on the shared Do Not Rent list
       const r = publicHandle(this.core, { ...base, ip: req.headers.get('x-hd-ip') || '', origin: u.origin, hotel });
-      if (r.task && r.status === 200 && r.task.kind === 'weather') { try { r.json = await weatherGet(this.core, (x, y) => fetch(x, y)); } catch (e) { r.json = { ok: false, why: 'down' }; } }   // Home weather (hotel-weather.js)
       if (r.task && r.status === 200 && r.task.kind === 'unifi') { try { r.json = { ...r.json, ...(await UF.run(this.core, r.task, (x, y) => fetch(x, y))) }; } catch (e) { r.json = { ok: false, error: 'The Wi-Fi did not answer. Ask the front desk.' }; } }   // the Wi-Fi sign-in page (hotel-unifi.js)
       const mailed = await this.sendMails(u, hotel.id, r.mails || (r.mail ? [r.mail] : []));
       if (r.raw) return outRaw(r.status, r.raw);
@@ -122,6 +121,7 @@ export class Hotel extends DurableObject {
     let r = this.core.handle({ ...base, me: who.user, hotel: who.hotel, origin: u.origin });
     if (r.cardKick) for (const id of r.cardKick) for (const w of this.ctx.getWebSockets('hid:' + id)) { try { w.close(4001, 'This helper was removed in Hotel Desk'); } catch (e) { /* gone */ } }
     if (r.dnrWrite) r = await dnrFinish(this.core, this.dirCall(u), who.hotel, who.user, r);
+    if (r.task && r.task.kind === 'weather') { delete r.task; if (r.status === 200) { try { r.json = await weatherGet(this.core, (x, y) => fetch(x, y)); } catch (e) { r.json = { ok: false, why: 'down' }; } } }   // Home weather (hotel-weather.js)
     if (r.task && r.task.kind === 'posTotals') { const em = r.task.email; delete r.task; if (r.status === 200) r.json = { ...r.json, pos: await this.posTotals(em) }; }   // Learning Center: Store POS daily totals (pos.js store-totals)
     if (r.task && r.status === 200 && r.task.kind === 'push') { try { await pushPrepare(this.core, this.dirCall(u)); } catch (e) { /* no notifications this time */ } }
     if (r.task && r.task.kind === 'push') this.core.fcmKey = (this.env && this.env.HOTEL_FCM_KEY) || '';   // phone/tablet apps (Firebase); read for this request only   // Staff Chat notifications: the shared sending key (hotel-push.js)
