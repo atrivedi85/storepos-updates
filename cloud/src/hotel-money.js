@@ -14,5 +14,12 @@ export function moneyByDay(core, from, to) {
     const v = -r.t, slot = k.type === 'CRED' ? 'card' : k.type === 'CASH' ? (/che(ck|que)/i.test(k.name) ? 'check' : 'cash') : 'other';
     d[slot] += v; d.codes[k.name] = (d.codes[k.name] || 0) + v;
   }
+  // Who took it in (owner, Dec 16 2026): the same money split by the staff member who posted it, for the Back Office's day drop-down. Names only.
+  for (const r of core.rows('SELECT bdate, user, code, SUM(amount) t FROM lines WHERE bdate>=? AND bdate<=? GROUP BY bdate, user, code', from, to)) {
+    const k = code.get(r.code), d = days.get(r.bdate); if (!k || !r.t || !d) continue;
+    const slot = k.type === 'CRED' ? 'card' : k.type === 'CASH' ? (/che(ck|que)/i.test(k.name) ? 'check' : 'cash') : 'other', nm = String(r.user || '').slice(0, 60) || 'Unknown';
+    d.who = d.who || []; let w = d.who.find(x => x.name === nm); if (!w) { w = { name: nm, cash: 0, check: 0, card: 0, other: 0 }; d.who.push(w); } w[slot] += -r.t;
+  }
+  for (const d of days.values()) (d.who || []).sort((a, b) => (b.cash + b.check + b.card) - (a.cash + a.check + a.card));
   return { ok: true, name: c.name || '', bdate: c.bdate || '', days: [...days.values()].sort((a, b) => a.day < b.day ? -1 : 1) };
 }

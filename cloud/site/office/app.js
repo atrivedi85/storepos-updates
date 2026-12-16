@@ -49,11 +49,22 @@ function groups() {   // rows to show: one per day, or one per week (Monday to S
   for (const d of BK.days) { const w = weekStart(d.day); let g = out[out.length - 1]; if (!g || g.w !== w) { g = { w, first: d.day, cash: 0, check: 0, card: 0, people: 0, expense: 0, bank: 0 }; out.push(g); } for (const k of ['cash', 'check', 'card', 'people', 'expense', 'bank']) g[k] += d[k]; g.left = d.left; g.last = d.day; }
   return out.map(g => ({ ...g, label: nice(g.first) + ' to ' + nice(g.last) }));
 }
-function bookTable() {
+// Day drop-down (owner, Dec 16 2026): click a day to see who took in how much (from Hotel Desk) and the money out typed for that day.
+const OPEN = new Set();
+function bookDetail(r) {
+  const K = KIND(), w = r.who || [], outs = BK.entries.filter(e => e.day === r.day && !e.void), m = v => v ? usd(v) : '–';
+  return '<tr class="drop"><td colspan="8"><div class="dropin">' +
+    (w.length ? '<table class="sub"><thead><tr><th>Taken in by</th><th class="n">Cash</th><th class="n">Checks</th><th class="n">Cards</th><th class="n">Total</th></tr></thead><tbody>' + w.map(x => '<tr><td>' + esc(x.name) + '</td><td class="n in">' + m(x.cash) + '</td><td class="n">' + m(x.check) + '</td><td class="n">' + m(x.card) + '</td><td class="n"><b>' + usd(x.cash + x.check + x.card) + '</b></td></tr>').join('') + '</tbody></table>' : '<div class="mut">No money taken in at Hotel Desk this day.</div>') +
+    (outs.length ? '<table class="sub"><thead><tr><th>Money out</th><th>Who / for</th><th>Typed by</th><th class="n">Amount</th></tr></thead><tbody>' + outs.map(e => '<tr><td>' + esc(K[e.kind]) + '</td><td>' + esc(e.payee || e.cat || '') + (e.note ? ' <span class="mut">· ' + esc(e.note) + '</span>' : '') + '</td><td class="mut">' + esc(e.by || '') + '</td><td class="n out">' + usd(e.amount) + '</td></tr>').join('') + '</tbody></table>' : '') +
+    '</div></td></tr>';
+}
+function wireDrops(redraw) { main.querySelectorAll('[data-open]').forEach(t => { t.onclick = () => { const k = t.dataset.open; OPEN.has(k) ? OPEN.delete(k) : OPEN.add(k); redraw(); }; }); }
+function bookTable(print) {
   const T = BK.totals, rows = groups(), c = (v, cls) => '<td class="n ' + (v ? cls : 'mut') + '">' + (v ? usd(v) : '–') + '</td>';
   return '<table><thead><tr class="grp"><th></th><th class="n" colspan="3">Money in (from Hotel Desk)</th><th class="n" colspan="3">Money out (typed here)</th><th class="n"></th></tr><tr><th>' + (by === 'day' ? 'Day' : 'Week') + '</th><th class="n">Cash</th><th class="n">Checks</th><th class="n">Cards</th><th class="n">Paid to people</th><th class="n">Expenses</th><th class="n">To the bank</th><th class="n">Cash on hand</th></tr></thead><tbody>' +
     '<tr><td colspan="7"><b>Cash at the start</b></td><td class="n left">' + usd(BK.opening) + '</td></tr>' +
-    rows.map(r => '<tr><td>' + esc(r.label) + '</td>' + c(r.cash, 'in') + c(r.check, '') + c(r.card, '') + c(r.people, 'out') + c(r.expense, 'out') + c(r.bank, 'out') + '<td class="n left">' + usd(r.left) + '</td></tr>').join('') +
+    rows.map(r => { const can = by === 'day' && !print && ((r.who || []).length || BK.entries.some(e => e.day === r.day && !e.void)), open = can && OPEN.has('b' + r.day);
+      return '<tr' + (can ? ' class="dayrow" data-open="b' + r.day + '"' : '') + '><td>' + (can ? '<span class="tri">' + (open ? '▾' : '▸') + '</span> ' : '') + esc(r.label) + '</td>' + c(r.cash, 'in') + c(r.check, '') + c(r.card, '') + c(r.people, 'out') + c(r.expense, 'out') + c(r.bank, 'out') + '<td class="n left">' + usd(r.left) + '</td></tr>' + (open ? bookDetail(r) : ''); }).join('') +
     '</tbody><tfoot><tr><td>Total</td><td class="n">' + usd(T.cash) + '</td><td class="n">' + usd(T.check) + '</td><td class="n">' + usd(T.card) + '</td><td class="n">' + usd(T.people) + '</td><td class="n">' + usd(T.expense) + '</td><td class="n">' + usd(T.bank) + '</td><td class="n">' + usd(BK.closing) + '</td></tr></tfoot></table>';
 }
 async function vBook() {
@@ -68,7 +79,7 @@ async function vBook() {
     (BK.hotelError ? '<div class="card err">Hotel Desk numbers could not be read just now (' + esc(BK.hotelError) + '). The money-in columns may be missing.</div>' : '') +
     '<div class="tiles">' + tile('in', 'Cash in', usd(T.cash), 'from Hotel Desk') + tile('', 'Cards in', usd(T.card), cards || 'from Hotel Desk') + tile('', 'Checks in', usd(T.check), 'not counted as cash') +
     tile('out', 'Money out', usd(out), 'people ' + usd(T.people) + ' · expenses ' + usd(T.expense) + ' · bank ' + usd(T.bank)) + tile('left', 'Cash that should be on hand', usd(BK.closing), 'started with ' + usd(BK.opening)) + '</div>' +
-    '<div class="card"><div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">Cash book</h2><div><button class="ghost sm" id="pr">Print</button> <button class="ghost sm" id="csv">Excel (CSV)</button></div></div><div class="tbl" id="bt">' + bookTable() + '</div></div>' +
+    '<div class="card"><div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">Cash book</h2><div><button class="ghost sm" id="pr">Print</button> <button class="ghost sm" id="csv">Excel (CSV)</button></div></div><div class="tbl" id="bt">' + bookTable() + '</div><div class="mut" style="margin-top:6px;font-size:13px">Click a day to see who took in how much.</div></div>' +
     '<div class="two"><div class="card"><h2>Add money out</h2><div class="row"><label class="f w">What<select id="eK">' + ME.kinds.map(([k, n]) => '<option value="' + k + '">' + n + '</option>').join('') + '</select></label><label class="f s">Date<input type="date" id="eD" value="' + (today() >= BK.from && today() <= BK.to ? today() : BK.to) + '"></label></div>' +
     '<div class="row" style="margin-top:8px"><label class="f" id="ePB">Paid to<input id="eP" list="pl" autocomplete="off"><datalist id="pl">' + BK.payees.map(p => '<option value="' + esc(p) + '">').join('') + '</datalist></label><label class="f" id="eCB" hidden>For<select id="eC">' + ME.cats.map(c => '<option>' + c + '</option>').join('') + '</select></label><label class="f s">Amount $<input id="eA" inputmode="decimal" placeholder="0.00"></label></div>' +
     '<div class="row" style="margin-top:8px"><label class="f w">Note (optional)<input id="eN"></label><button class="gold" id="eGo">Add</button></div></div>' +
@@ -81,13 +92,21 @@ async function vBook() {
   $('#eGo').onclick = e => run(e.target, async () => { await api('POST', 'entry', { place, day: $('#eD').value, kind: $('#eK').value, payee: $('#eK').value === 'bank' ? '' : $('#eP').value, cat: $('#eC').value, amount: $('#eA').value, note: $('#eN').value }); toast('Added'); await vBook(); });
   main.querySelectorAll('[data-v]').forEach(b => { b.onclick = () => { const why = prompt('Why is this removed?'); if (why) run(b, async () => { await api('POST', 'entry/void', { id: Number(b.dataset.v), reason: why }); toast('Removed'); await vBook(); }); }; });
   const title = BK.place.name + ' cash book ' + BK.from + ' to ' + BK.to;
-  $('#pr').onclick = () => { $('#print').innerHTML = '<h2>' + esc(BK.place.name) + ' · Cash book</h2><p>' + nice(BK.from) + ' to ' + nice(BK.to) + ' · Cash that should be on hand: <b>' + usd(BK.closing) + '</b></p>' + bookTable() + '<h3>Money out</h3><table><tr><th>Day</th><th>What</th><th>Who / for</th><th>Note</th><th>Amount</th></tr>' + BK.entries.filter(e => !e.void).map(e => '<tr><td>' + nice(e.day) + '</td><td>' + esc(K[e.kind]) + '</td><td>' + esc(e.payee || e.cat || '') + '</td><td>' + esc(e.note || '') + '</td><td style="text-align:right">' + usd(e.amount) + '</td></tr>').join('') + '</table>'; setTimeout(() => window.print(), 80); };
+  $('#pr').onclick = () => { $('#print').innerHTML = '<h2>' + esc(BK.place.name) + ' · Cash book</h2><p>' + nice(BK.from) + ' to ' + nice(BK.to) + ' · Cash that should be on hand: <b>' + usd(BK.closing) + '</b></p>' + bookTable(true) + '<h3>Money out</h3><table><tr><th>Day</th><th>What</th><th>Who / for</th><th>Note</th><th>Amount</th></tr>' + BK.entries.filter(e => !e.void).map(e => '<tr><td>' + nice(e.day) + '</td><td>' + esc(K[e.kind]) + '</td><td>' + esc(e.payee || e.cat || '') + '</td><td>' + esc(e.note || '') + '</td><td style="text-align:right">' + usd(e.amount) + '</td></tr>').join('') + '</table>'; setTimeout(() => window.print(), 80); };
   $('#csv').onclick = () => { const q = v => '"' + String(v).replace(/"/g, '""') + '"', m = c => (c / 100).toFixed(2), rows = [[by === 'day' ? 'Day' : 'Week', 'Cash in', 'Checks in', 'Cards in', 'Paid to people', 'Expenses', 'To the bank', 'Cash on hand']].concat(groups().map(r => [by === 'day' ? r.day : r.first + ' to ' + r.last, m(r.cash), m(r.check), m(r.card), m(r.people), m(r.expense), m(r.bank), m(r.left)]));
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + rows.map(r => r.map(q).join(',')).join('\r\n')], { type: 'text/csv' })); a.download = title.replace(/[^A-Za-z0-9 -]/g, '') + '.csv'; a.click(); };
+  const redrawBook = () => { $('#bt').innerHTML = bookTable(); wireDrops(redrawBook); }; wireDrops(redrawBook);
   wireSub();
 }
 
 /* ---------- 🛒 grocery cash drawer: its OWN view, separate from the hotel cash book above (owner, Dec 15 2026) ---------- */
+function grocRows(days, entries) {
+  if (!days.length) return '<tr><td colspan="4" class="mut">No grocery cash logged in these dates.</td></tr>';
+  const tm = ms => { try { return new Date(ms).toLocaleString('en-US', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' }); } catch (e) { return ''; } };
+  return days.map(d => { const list = entries.filter(e => e.day === d.day), open = OPEN.has('g' + d.day);
+    return '<tr class="dayrow" data-open="g' + d.day + '"><td><span class="tri">' + (open ? '▾' : '▸') + '</span> ' + nice(d.day) + '</td><td class="mut">' + esc((d.who || []).join(', ')) + '</td><td class="n">' + d.count + '</td><td class="n gro">' + usd(d.cents) + '</td></tr>' +
+      (open ? '<tr class="drop"><td colspan="4"><div class="dropin"><table class="sub"><thead><tr><th>Dropped by</th><th>When</th><th>Note</th><th class="n">Cash</th></tr></thead><tbody>' + list.map(e => '<tr><td>' + esc(e.who || e.by || '') + '</td><td class="mut">' + esc(tm(e.at)) + '</td><td class="mut">' + esc(e.note || '') + '</td><td class="n gro"><b>' + usd(e.cents) + '</b></td></tr>').join('') + '</tbody></table></div></td></tr>' : ''); }).join('');
+}
 async function vGrocery() {
   if (!place) { main.innerHTML = subBar('grocery') + '<div class="card"><h1>Grocery Cash Drawer</h1><p>' + (ME.me.admin ? 'No hotel is set up yet. Open <a href="#/setup">Setup</a> to add one.' : 'No hotel is set up for you yet.') + '</p></div>'; wireSub(); return; }
   const G = await api('GET', 'grocery?place=' + place + '&from=' + from + '&to=' + to);
@@ -99,9 +118,9 @@ async function vGrocery() {
     (G.hotelError ? '<div class="card err">Hotel Desk grocery numbers could not be read just now (' + esc(G.hotelError) + ').</div>' : '') +
     '<div class="note gro">The grocery drawer is tracked on its own. It is <b>never added into the hotel\'s cash on hand</b> — that stays on the 🏨 Hotel Cash Book tab. The two are kept separate.</div>' +
     '<div class="tiles"><div class="tile grobig"><div class="c">🛒 Grocery cash collected</div><div class="n">' + usd(total) + '</div><div class="s">' + nice(G.from) + ' to ' + nice(G.to) + '</div></div>' + tile('', 'Days logged', String(nd), 'days with cash') + tile('', 'Shifts logged', String(count), 'entries') + tile('', 'Average / day', nd ? usd(Math.round(total / nd)) : '–', 'per logged day') + '</div>' +
-    '<div class="card"><div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">Grocery cash by day</h2><button class="ghost sm" id="csv">Excel (CSV)</button></div><div class="tbl"><table><thead><tr><th>Day</th><th>Who logged it</th><th class="n">Shifts</th><th class="n">Grocery cash collected</th></tr></thead><tbody>' +
-    (days.length ? days.map(d => '<tr><td>' + nice(d.day) + '</td><td class="mut">' + esc((d.who || []).join(', ')) + '</td><td class="n">' + d.count + '</td><td class="n gro">' + usd(d.cents) + '</td></tr>').join('') : '<tr><td colspan="4" class="mut">No grocery cash logged in these dates.</td></tr>') +
-    '</tbody></table></div></div>';
+    '<div class="card"><div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">Grocery cash by day</h2><button class="ghost sm" id="csv">Excel (CSV)</button></div><div class="tbl"><table><thead><tr><th>Day</th><th>Who logged it</th><th class="n">Shifts</th><th class="n">Grocery cash collected</th></tr></thead>' +
+    '<tbody id="gt">' + grocRows(days, G.entries || []) + '</tbody></table></div><div class="mut" style="margin-top:6px;font-size:13px">Click a day to see who dropped how much.</div></div>';
+  const redrawG = () => { $('#gt').innerHTML = grocRows(days, G.entries || []); wireDrops(redrawG); }; wireDrops(redrawG);
   $('#rg').querySelectorAll('button').forEach(b => { b.onclick = () => { setRange(b.dataset.r); vGrocery(); }; });
   if ($('#dGo')) $('#dGo').onclick = () => { if ($('#dF').value && $('#dT').value) { from = $('#dF').value; to = $('#dT').value; vGrocery(); } };
   $('#csv').onclick = () => { const q = v => '"' + String(v).replace(/"/g, '""') + '"', m = c => (c / 100).toFixed(2), out = [['Day', 'Who logged it', 'Shifts', 'Grocery cash collected']].concat(days.map(d => [d.day, (d.who || []).join(' / '), d.count, m(d.cents)]));

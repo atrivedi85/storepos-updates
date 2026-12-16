@@ -58,6 +58,13 @@ test('Back Office: hotel money in, typed money out, cash left; managers see only
   assert.equal((await mgr.call('POST', '/api/bo/entry', { place, day: '2026-11-30', kind: 'bank', amount: '5' })).status, 400, 'before the start day');
   assert.equal((await mgr.call('POST', '/api/bo/entry', { place, day: '2026-12-02', kind: 'bank', amount: '-5' })).status, 400);
   bk = await mgr.ok('GET', '/api/bo/book?place=' + place + '&from=2026-12-01&to=2026-12-03');
+  { // the day drop-down (owner, Dec 16): who took in how much
+    const w = bk.days.find(d => d.day === '2026-12-02').who; assert.deepEqual(w, [{ name: 't', cash: 2500, check: 3000, card: 2500, other: 0 }]);
+    core.sql.exec('INSERT INTO lines(res,bdate,at,code,descr,comment,amount,user) VALUES(1,?,?,?,?,?,?,?)', '2026-12-03', 1, 'CA', 'CA', '', -1234, 'Erin Walker');
+    const b2 = await mgr.ok('GET', '/api/bo/book?place=' + place + '&from=2026-12-01&to=2026-12-03'), w3 = b2.days.find(d => d.day === '2026-12-03').who;
+    assert.deepEqual(w3.map(x => [x.name, x.cash]), [['t', 6000], ['Erin Walker', 1234]], 'split by the person who posted it');
+    core.sql.exec("DELETE FROM lines WHERE user='Erin Walker'");
+  }
   const wrong = bk.entries.find(e => e.payee === 'Wrong'); assert.equal((await mgr.call('POST', '/api/bo/entry/void', { id: wrong.id, reason: '' })).status, 400);
   await mgr.ok('POST', '/api/bo/entry/void', { id: wrong.id, reason: 'typed by mistake' });
   bk = await mgr.ok('GET', '/api/bo/book?place=' + place + '&from=2026-12-01&to=2026-12-03');

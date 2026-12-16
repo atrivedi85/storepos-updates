@@ -110,7 +110,7 @@ export async function boUser(L, req, p, me, H) {
     const opening = cash, ent = L.rows('SELECT * FROM bo_entry WHERE place=? AND day>=? AND day<=? ORDER BY day, id', pl.id, from, to), days = [], codes = {};
     const tot = { cash: 0, check: 0, card: 0, other: 0, people: 0, expense: 0, bank: 0 };
     for (let day = from; day <= to; day = addDays(day, 1)) {
-      const h = byDay.get(day) || { cash: 0, check: 0, card: 0, other: 0, codes: {} }, r = { day, cash: h.cash, check: h.check, card: h.card, other: h.other, people: 0, expense: 0, bank: 0 };
+      const h = byDay.get(day) || { cash: 0, check: 0, card: 0, other: 0, codes: {} }, r = { day, cash: h.cash, check: h.check, card: h.card, other: h.other, people: 0, expense: 0, bank: 0, who: h.who || [] };
       for (const e of ent) if (e.day === day && !e.void) r[e.kind] += e.amount;
       for (const [k, v] of Object.entries(h.codes || {})) codes[k] = (codes[k] || 0) + v;
       cash += r.cash - r.people - r.expense - r.bank; r.left = cash; for (const k of Object.keys(tot)) tot[k] += r[k]; days.push(r);
