@@ -12,7 +12,7 @@ Run:  python3 trivedi_home.py            (uses config.json next to this file)
 """
 import base64, json, mimetypes, os, re, shutil, signal, subprocess, sys, threading, time, urllib.error, urllib.request, uuid
 
-VERSION = '1.3.1'   # 1.3.1: videos up to 60 s (made in parts). 1.1.0 (Dec 15 2026): TrivediAI chat (Ollama). 1.2.0: pictures and video (Draw Things). 1.3.0: Ad Maker
+VERSION = '1.4.0'   # 1.4.0: brand kit from the owner's website. 1.3.1: videos up to 60 s (made in parts). 1.1.0 (Dec 15 2026): TrivediAI chat (Ollama). 1.2.0: pictures and video (Draw Things). 1.3.0: Ad Maker
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG_PATH = os.environ.get('TRIVEDI_HOME_CONFIG') or os.path.join(HERE, 'config.json')
 POLLERS = 4                      # how many "anything for me?" calls wait at the same time
@@ -624,6 +624,10 @@ def op_brand_info(a, body):
         p = brand_file(k)
         meta = os.path.join(BRAND_DIR, k + '.name')
         out[k] = {'name': open(meta, encoding='utf-8').read().strip() if os.path.isfile(meta) else os.path.basename(p), 'size': os.path.getsize(p), 'type': mimetypes.guess_type(p)[0] or 'application/octet-stream'} if p else None
+    si = site_info()
+    out['site'] = {'state': SITE.get('state') or ('done' if si else ''), 'error': SITE.get('error') or '',
+                   'url': (si or {}).get('url', ''), 'name': (si or {}).get('name', ''), 'phone': (si or {}).get('phone', ''), 'email': (si or {}).get('email', ''),
+                   'address': (si or {}).get('address', ''), 'photos': [{'id': p['id'], 'w': p.get('w'), 'h': p.get('h')} for p in (si or {}).get('photos') or []]}
     return out, None
 
 
@@ -653,11 +657,11 @@ def op_brand_write(a, body):
 
 
 def op_brand_read(a, body):
-    kind = a.get('kind')
-    p = brand_file(kind) if kind in BRAND_KINDS else None
+    kind = str(a.get('kind') or '')
+    p = photo_path(kind[6:]) if kind.startswith('photo:') else (brand_file(kind) if kind in BRAND_KINDS else None)
     if not p:
         raise ValueError('Nothing is saved there yet.')
-    meta = {'size': os.path.getsize(p), 'type': mimetypes.guess_type(p)[0] or 'application/octet-stream', 'name': kind + os.path.splitext(p)[1]}
+    meta = {'size': os.path.getsize(p), 'type': mimetypes.guess_type(p)[0] or 'application/octet-stream', 'name': kind.replace(':', '-') + os.path.splitext(p)[1]}
     off, ln = int(a.get('offset') or 0), int(a.get('len') or 0)
     if ln <= 0:
         return meta, None
@@ -668,6 +672,14 @@ def op_brand_read(a, body):
 
 def op_brand_delete(a, body):
     kind = a.get('kind')
+    if kind == 'site':
+        with LOCK:
+            shutil.rmtree(PHOTO_DIR, ignore_errors=True)
+            for f in (SITE_JSON,) + tuple(os.path.join(BRAND_DIR, x) for x in os.listdir(BRAND_DIR) if x.startswith('site-logo')):
+                if os.path.isfile(f):
+                    os.remove(f)
+            SITE.update(state='', error='')
+        return op_brand_info({}, None)
     with LOCK:
         p = brand_file(kind) if kind in BRAND_KINDS else None
         if p:
@@ -687,9 +699,283 @@ def clean_scenes(raw):
             sec = max(2.0, min(9.0, float(sc.get('seconds') or 4)))
         except (TypeError, ValueError):
             sec = 4.0
+        photo = str(sc.get('photo') or '')
+        if photo and not re.fullmatch(r'p\d{1,3}', photo):
+            photo = ''
         if show:
-            out.append({'say': say, 'show': show, 'caption': cap, 'seconds': sec})
+            out.append({'say': say, 'show': show, 'caption': cap, 'seconds': sec, 'photo': photo})
     return out
+
+
+# ---------- brand kit from the owner's website (Dec 16 2026) ----------
+# The owner types his website once; this Mac reads the page and keeps what it finds in data/brand/: the logo (if none was
+# uploaded), the business name, phone, e-mail and address (site.json) and up to 24 photos (data/brand/photos/). Ads can start
+# a scene from one of those photos, and an ending card is drawn from the logo + details when none was uploaded.
+# Only public web addresses are read (never this Mac's own network), at most 3 MB of page and 10 MB per picture.
+import html.parser, ipaddress, socket, urllib.parse
+
+SITE = {'state': '', 'error': ''}
+PHOTO_DIR = os.path.join(BRAND_DIR, 'photos')
+SITE_JSON = os.path.join(BRAND_DIR, 'site.json')
+
+
+def public_url(u):
+    p = urllib.parse.urlparse(u)
+    if p.scheme not in ('http', 'https') or not p.hostname:
+        return False
+    try:
+        for info in socket.getaddrinfo(p.hostname, p.port or (443 if p.scheme == 'https' else 80)):
+            ip = ipaddress.ip_address(info[4][0])
+            if ip.is_loopback and ad_cfg().get('allowLoopbackSites'):   # tests only: a stand-in website on this machine
+                continue
+            if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast or ip.is_unspecified:
+                return False
+    except Exception:
+        return False
+    return True
+
+
+class _NoPrivateRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, hdrs, newurl):
+        if not public_url(newurl):
+            raise urllib.error.URLError('redirect to a private address')
+        return super().redirect_request(req, fp, code, msg, hdrs, newurl)
+
+
+_opener = urllib.request.build_opener(_NoPrivateRedirect)
+
+
+def web_get(u, limit, want_image=False):
+    if not public_url(u):
+        raise ValueError('That address cannot be read.')
+    req = urllib.request.Request(u, headers={'user-agent': 'Mozilla/5.0 (Macintosh) TrivediAI-BrandKit/1.0', 'accept': 'image/*' if want_image else 'text/html,*/*'})
+    with _opener.open(req, timeout=20) as r:
+        ctype = (r.headers.get('content-type') or '').split(';')[0].strip().lower()
+        if want_image and not ctype.startswith('image/'):
+            raise ValueError('not a picture')
+        data = r.read(limit + 1)
+        if len(data) > limit:
+            raise ValueError('too big')
+        return data, ctype, r.geturl()
+
+
+class _Page(html.parser.HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.imgs, self.icons, self.meta, self.ld, self.tels, self.mails, self.title = [], [], {}, [], [], [], ''
+        self._in_ld, self._in_title, self._buf = False, False, []
+
+    def handle_starttag(self, tag, attrs):
+        a = {k.lower(): (v or '') for k, v in attrs}
+        if tag == 'img':
+            src = a.get('src') or a.get('data-src') or (a.get('srcset') or '').split(',')[-1].strip().split(' ')[0]
+            if src:
+                self.imgs.append({'src': src, 'hint': ' '.join([a.get('alt', ''), a.get('class', ''), a.get('id', ''), src]).lower(), 'w': a.get('width', ''), 'h': a.get('height', '')})
+        elif tag == 'link' and 'icon' in a.get('rel', '').lower() and a.get('href'):
+            self.icons.append({'src': a['href'], 'sizes': a.get('sizes', ''), 'apple': 'apple' in a.get('rel', '').lower()})
+        elif tag == 'meta':
+            k = (a.get('property') or a.get('name') or '').lower()
+            if k and a.get('content'):
+                self.meta[k] = a['content']
+        elif tag == 'script' and 'ld+json' in a.get('type', '').lower():
+            self._in_ld, self._buf = True, []
+        elif tag == 'title':
+            self._in_title = True
+        elif tag == 'a':
+            h = a.get('href', '')
+            if h.lower().startswith('tel:'):
+                self.tels.append(urllib.parse.unquote(h[4:]).strip())
+            elif h.lower().startswith('mailto:'):
+                self.mails.append(urllib.parse.unquote(h[7:]).split('?')[0].strip())
+
+    def handle_endtag(self, tag):
+        if tag == 'script' and self._in_ld:
+            self._in_ld = False
+            try:
+                self.ld.append(json.loads(''.join(self._buf)))
+            except Exception:
+                pass
+        elif tag == 'title':
+            self._in_title = False
+
+    def handle_data(self, d):
+        if self._in_ld:
+            self._buf.append(d)
+        elif self._in_title:
+            self.title += d
+
+
+def _ld_items(x):
+    if isinstance(x, list):
+        for y in x:
+            yield from _ld_items(y)
+    elif isinstance(x, dict):
+        yield x
+        for y in (x.get('@graph') or []):
+            yield from _ld_items(y)
+
+
+def read_site(url):
+    if not re.match(r'^https?://', url, re.I):
+        url = 'https://' + url
+    page, _, final = web_get(url, 3 * 1024 * 1024)
+    pg = _Page()
+    pg.feed(page.decode('utf-8', 'replace'))
+    info = {'url': final, 'name': '', 'phone': '', 'email': '', 'address': ''}
+    logo_src = ''
+    for it in _ld_items(pg.ld):          # schema.org Organization / LocalBusiness: the most reliable facts
+        if not isinstance(it, dict):
+            continue
+        info['name'] = info['name'] or str(it.get('name') or '')
+        info['phone'] = info['phone'] or str(it.get('telephone') or '')
+        info['email'] = info['email'] or str(it.get('email') or '')
+        ad = it.get('address')
+        if isinstance(ad, dict) and not info['address']:
+            info['address'] = ', '.join(str(ad.get(k)) for k in ('streetAddress', 'addressLocality', 'addressRegion', 'postalCode') if ad.get(k))
+        elif isinstance(ad, str) and not info['address']:
+            info['address'] = ad
+        lg = it.get('logo')
+        if not logo_src and lg:
+            logo_src = lg.get('url') if isinstance(lg, dict) else (lg if isinstance(lg, str) else '')
+    info['name'] = (info['name'] or pg.meta.get('og:site_name') or re.split(r'\s[|\-–]\s', pg.title.strip())[0]).strip()[:80]
+    info['phone'] = (info['phone'] or (pg.tels[0] if pg.tels else '')).strip()[:40]
+    info['email'] = (info['email'] or (pg.mails[0] if pg.mails else '')).strip()[:80]
+    info['address'] = re.sub(r'\s+', ' ', info['address']).strip()[:160]
+    if not logo_src:
+        logo_src = next((i['src'] for i in pg.imgs if 'logo' in i['hint']), '')
+    if not logo_src and pg.icons:
+        best = sorted(pg.icons, key=lambda i: (i['apple'], int((re.findall(r'\d+', i['sizes']) or ['0'])[0])), reverse=True)[0]
+        logo_src = best['src']
+    photos = []
+    if pg.meta.get('og:image'):
+        photos.append(pg.meta['og:image'])
+    for i in pg.imgs:
+        if 'logo' in i['hint'] or 'icon' in i['hint'] or re.search(r'\.(svg|gif)(\?|$)', i['src'], re.I):
+            continue
+        try:
+            if (i['w'] and int(i['w']) < 300) or (i['h'] and int(i['h']) < 200):
+                continue
+        except ValueError:
+            pass
+        photos.append(i['src'])
+    seen, abs_photos = set(), []
+    for src in photos:
+        u = urllib.parse.urljoin(final, src.strip())
+        if u not in seen and u.startswith('http'):
+            seen.add(u)
+            abs_photos.append(u)
+    return info, (urllib.parse.urljoin(final, logo_src) if logo_src else ''), abs_photos[:40]
+
+
+def _save_picture(data, ctype, base):
+    ext = {'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp', 'image/svg+xml': '.svg', 'image/x-icon': '.ico', 'image/vnd.microsoft.icon': '.ico'}.get(ctype, '.jpg')
+    p = base + ext
+    with open(p, 'wb') as fh:
+        fh.write(data)
+    if ext in ('.svg', '.ico', '.webp'):            # make a PNG with macOS's own tools (Quick Look renders SVG)
+        tmp = base + '_ql'
+        shutil.rmtree(tmp, ignore_errors=True)
+        os.makedirs(tmp)
+        run(['qlmanage', '-t', '-s', '1024', '-o', tmp, p], 60)
+        got = [os.path.join(tmp, x) for x in os.listdir(tmp) if x.endswith('.png')]
+        if not got and ext != '.svg':
+            run(['sips', '-s', 'format', 'png', p, '--out', base + '.png'], 60)
+            got = [base + '.png'] if os.path.isfile(base + '.png') else []
+        if got:
+            if got[0] != base + '.png':
+                shutil.move(got[0], base + '.png')
+            os.remove(p)
+            p = base + '.png'
+        shutil.rmtree(tmp, ignore_errors=True)
+    return p
+
+
+def site_worker(url):
+    try:
+        info, logo_url, photo_urls = read_site(url)
+        os.makedirs(PHOTO_DIR, exist_ok=True)
+        for f in os.listdir(PHOTO_DIR):
+            os.remove(os.path.join(PHOTO_DIR, f))
+        photos = []
+        for u in photo_urls:
+            if len(photos) >= 24:
+                break
+            try:
+                data, ctype, _ = web_get(u, 10 * 1024 * 1024, want_image=True)
+            except Exception:
+                continue
+            if len(data) < 15000:                        # tiny pictures are buttons and icons, not photos
+                continue
+            pid = 'p%d' % (len(photos) + 1)
+            p = _save_picture(data, ctype, os.path.join(PHOTO_DIR, pid))
+            w, h = picture_size(p)
+            if w and h and (w < 400 or h < 300):
+                os.remove(p)
+                continue
+            photos.append({'id': pid, 'file': os.path.basename(p), 'w': w, 'h': h, 'from': u[:300]})
+        info['logo'] = ''
+        if logo_url:
+            try:
+                data, ctype, _ = web_get(logo_url, 5 * 1024 * 1024, want_image=True)
+                tmp = _save_picture(data, ctype, os.path.join(BRAND_DIR, 'site-logo'))
+                info['logo'] = os.path.basename(tmp)
+                if not brand_file('logo') and os.path.splitext(tmp)[1].lower() in BRAND_KINDS['logo']:
+                    shutil.copyfile(tmp, os.path.join(BRAND_DIR, 'logo' + os.path.splitext(tmp)[1].lower()))
+                    with open(os.path.join(BRAND_DIR, 'logo.name'), 'w', encoding='utf-8') as fh:
+                        fh.write('From ' + urllib.parse.urlparse(info['url']).hostname)
+            except Exception as x:
+                log('website logo:', str(x)[:120])
+        info['photos'] = photos
+        info['read'] = int(time.time() * 1000)
+        with open(SITE_JSON, 'w', encoding='utf-8') as fh:
+            json.dump(info, fh, ensure_ascii=False)
+        SITE.update(state='done', error='')
+    except Exception as x:
+        SITE.update(state='failed', error=('Could not read that website: ' + str(x))[:200])
+
+
+def site_info():
+    try:
+        with open(SITE_JSON, encoding='utf-8') as fh:
+            return json.load(fh)
+    except Exception:
+        return None
+
+
+def op_brand_site(a, body):
+    url = str(a.get('url') or '').strip()[:300]
+    if not url:
+        raise ValueError('Type your website address.')
+    if SITE.get('state') == 'working':
+        raise ValueError('Still reading the website. Wait a moment.')
+    u = url if re.match(r'^https?://', url, re.I) else 'https://' + url
+    if not public_url(u):
+        raise ValueError('That does not look like a public website address.')
+    SITE.update(state='working', error='')
+    threading.Thread(target=site_worker, args=(url,), daemon=True).start()
+    return op_brand_info({}, None)
+
+
+def photo_path(pid):
+    si = site_info() or {}
+    ph = next((p for p in si.get('photos') or [] if p.get('id') == pid), None)
+    return os.path.join(PHOTO_DIR, ph['file']) if ph and os.path.isfile(os.path.join(PHOTO_DIR, ph['file'])) else None
+
+
+def auto_end_card(W, H, d, logf):
+    """No ending card uploaded: draw one from the website's logo, name, address and phone (caption tool, end mode)."""
+    si, cap = site_info(), ad_cfg().get('caption') or ''
+    if not si or not os.access(cap, os.X_OK) or not (si.get('name') or si.get('phone')):
+        return None
+    out = os.path.join(d, 'endcard.png')
+    cmd = [cap, '--end', '1', '--width', str(W), '--height', str(H), '--out', out, '--text', si.get('name') or '',
+           '--line2', si.get('address') or '', '--line3', urllib.parse.urlparse(si.get('url') or '').hostname or '', '--phone', si.get('phone') or '']
+    lg = brand_file('logo')
+    if lg:
+        cmd += ['--logo', lg]
+    r = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=60)
+    logf.write(('\n$ ending card from the website: code %d\n' % r.returncode).encode() + r.stdout[-500:])
+    return out if r.returncode == 0 and os.path.isfile(out) else None
 
 
 def op_ad_new(a, body):
@@ -881,6 +1167,10 @@ def run_ad_make(j, d, logf):
     for i, sc in enumerate(scenes):
         base = 4 + per * i
         pic, vid = os.path.join(d, 's%d.png' % (i + 1)), os.path.join(d, 's%d.mp4' % (i + 1))
+        ph = photo_path(sc['photo']) if sc.get('photo') else None
+        if ph and not os.path.isfile(pic):                # the owner chose one of his website photos for this scene
+            ad_step(jid, base, 'Scene %d of %d: your photo' % (i + 1, n))
+            ffmpeg(['-i', ph, '-vf', 'scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d' % (gw, gh, gw, gh), '-frames:v', '1', pic], logf)
         if not os.path.isfile(pic):
             ad_step(jid, base, 'Scene %d of %d: picture' % (i + 1, n))
             code = run_cli([m['cli'], 'generate', '--local', '--no-download-missing', '--disable-preview', '--models-dir', m['modelsDir'], '--model', m['imageModel'],
@@ -901,6 +1191,8 @@ def run_ad_make(j, d, logf):
     # 3. put it together: each scene at the final size, caption and logo on top, then the ending card
     ad_step(jid, 96, 'Putting the ad together')
     logo, end, music = brand_file('logo'), brand_file('end'), brand_file('music')
+    if not end:
+        end = auto_end_card(W, H, d, logf)
     enc, parts = h264(logf), []
     for i, sc in enumerate(scenes):
         cap = None
@@ -1045,7 +1337,7 @@ def op_ad_job(a, body):
 OPS = {'info': op_info, 'jobs': op_jobs, 'new': op_new, 'write': op_write, 'start': op_start, 'cancel': op_cancel, 'delete': op_delete, 'read': op_read, 'log': op_log,
        'ai_models': op_ai_models, 'ai_start': op_ai_start, 'ai_read': op_ai_read, 'ai_stop': op_ai_stop,
        'media_new': op_media_new, 'media_job': op_media_job,
-       'ad_new': op_ad_new, 'ad_go': op_ad_go, 'ad_job': op_ad_job, 'brand_info': op_brand_info, 'brand_write': op_brand_write, 'brand_read': op_brand_read, 'brand_delete': op_brand_delete}
+       'ad_new': op_ad_new, 'ad_go': op_ad_go, 'ad_job': op_ad_job, 'brand_info': op_brand_info, 'brand_write': op_brand_write, 'brand_read': op_brand_read, 'brand_delete': op_brand_delete, 'brand_site': op_brand_site}
 
 
 def engine_ready():

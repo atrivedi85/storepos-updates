@@ -72,7 +72,9 @@ function shell() {
           <label class="opt">Voice <select id="adVoice"><option value="woman">AI voice, woman</option><option value="man">AI voice, man</option><option value="upload">My recording</option><option value="none">No voice</option></select></label>
           <button type="button" class="btn line sm" id="kitBtn">Brand kit</button></span></div>` : ''}
         <div class="att" id="att" hidden></div>
-        <dialog class="kit" id="kit" aria-labelledby="kitT"><form method="dialog" class="kitbox"><h2 id="kitT">Brand kit</h2><p class="hint">Saved on the Mac and put on every ad.</p><div id="kitRows"></div><div class="acts"><button class="btn dark" value="close">Done</button></div></form></dialog>
+        <dialog class="kit" id="kit" aria-labelledby="kitT"><form method="dialog" class="kitbox"><h2 id="kitT">Brand kit</h2><p class="hint">Saved on the Mac and put on every ad.</p>
+          <div class="ksite"><label for="siteUrl"><b>Your website</b><span>We take your logo, name, phone, address and photos from it.</span></label><div class="krow2"><input id="siteUrl" type="url" inputmode="url" placeholder="flyfast.in" autocomplete="url"><button type="button" class="btn dark sm" id="siteGo">Get from my website</button></div><div id="siteOut"></div></div>
+          <div id="kitRows"></div><div class="acts"><button class="btn dark" value="close">Done</button></div></form></dialog>
         <form class="box" id="form">${mediaOn() ? '<button type="button" class="clip" id="clip" aria-label="Add a picture or video" title="Add a picture or video to change"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5l-8.6 8.6a5.5 5.5 0 01-7.8-7.8l8.6-8.6a3.7 3.7 0 015.2 5.2l-8.6 8.6a1.8 1.8 0 01-2.6-2.6l8-8"/></svg></button><input type="file" id="file" accept="image/*,video/*,.heic,.mov" hidden>' : ''}<textarea id="q" rows="1" placeholder="Ask TrivediAI anything" aria-label="Your question"></textarea><button class="btn dark" id="send" type="submit">Send</button></form>
       <p class="fine" id="fine">TrivediAI can be wrong. Check anything important. Your chats stay in this browser.</p></div></section></div>`;
   $('#new').onclick = () => { newChat(); $('#sh').classList.remove('open'); };
@@ -86,6 +88,8 @@ function shell() {
     $('#kitBtn').onclick = openKit;
     $('#adVoice').onchange = () => { if ($('#adVoice').value !== 'upload' && attach && attach.audio) setAttach(null); drawModes(); };
     $('#kitRows').addEventListener('click', kitClick); $('#kitRows').addEventListener('change', kitPick);
+    $('#siteGo').onclick = getSite; $('#siteUrl').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); getSite(); } };
+    $('#siteOut').addEventListener('click', e => { if (e.target.closest('[data-sitedel]') && confirm('Forget what was taken from the website (details and photos)?')) api('POST', 'brand/delete', { kind: 'site' }).then(drawKit).catch(err => alert(err.message)); });
     $('#file').onchange = () => { const f = $('#file').files[0]; $('#file').value = ''; if (!f) return; if (mode === 'ad') { $('#adVoice').value = 'upload'; return setAttach({ file: f, name: f.name, audio: true }); } setAttach({ file: f, name: f.name, video: VID.test(f.name) || /^video\//.test(f.type) }); };
     $('#att').addEventListener('click', e => { if (e.target.closest('[data-unattach]')) setAttach(null); });
     drawModes();
@@ -98,7 +102,8 @@ function shell() {
     const ag = e.target.closest('[data-again]'); if (ag) { const m = findMedia(ag.dataset.again); if (m && m.ask && m.mode === 'ad') { mode = 'ad'; picked = true; drawModes(); $('#adShape').value = m.ask.shape; $('#adLen').value = String(m.ask.length); $('#adVoice').value = m.ask.voice === 'upload' ? 'woman' : m.ask.voice; send(m.ask.prompt); return; } if (m && m.ask) { mode = m.mode; picked = true; shape = m.ask.shape || 'auto'; secs = m.ask.seconds || 5; if ($('#shape')) $('#shape').value = shape; if ($('#secs')) $('#secs').value = String(secs); drawModes(); send(m.ask.prompt); } return; }
     const b = e.target.closest('[data-copy]'); if (b) { navigator.clipboard.writeText(b.closest('.code').querySelector('code').textContent).then(() => { b.textContent = 'Copied'; setTimeout(() => { b.textContent = 'Copy'; }, 1500); }); } const i = e.target.closest('[data-idea]'); if (i) send(i.dataset.idea); });
   $('#model').onchange = () => { localStorage.setItem('tai.model', $('#model').value); };
-  $('#thread').addEventListener('input', e => { const f = e.target.closest('[data-f]'); if (!f) return; const m = findMedia(f.dataset.k); if (m && m.plan && m.plan[f.dataset.i]) { m.plan[f.dataset.i][f.dataset.f] = f.value; save(); } });
+  const planEdit = e => { const f = e.target.closest('[data-f]'); if (!f) return; const m = findMedia(f.dataset.k); if (m && m.plan && m.plan[f.dataset.i]) { m.plan[f.dataset.i][f.dataset.f] = f.value; save(); if (f.tagName === 'SELECT') { f.blur(); drawThread(true); } } };
+  $('#thread').addEventListener('input', planEdit); $('#thread').addEventListener('change', planEdit);
   drawStatus(); drawChats(); drawThread();
 }
 function drawStatus() {
@@ -127,7 +132,8 @@ function adBub(m) {
       m.plan.map((sc, i) => '<div class="scene"><div class="sn">' + (i + 1) + '</div><div class="sf">' +
         '<label>What we see <textarea rows="2" data-k="' + id + '" data-i="' + i + '" data-f="show">' + esc(sc.show) + '</textarea></label>' +
         (m.ask && m.ask.voice !== 'none' ? '<label>What is said <textarea rows="2" data-k="' + id + '" data-i="' + i + '" data-f="say">' + esc(sc.say) + '</textarea></label>' : '') +
-        '<label>Words on screen <input data-k="' + id + '" data-i="' + i + '" data-f="caption" value="' + esc(sc.caption) + '" placeholder="None"></label></div>' +
+        '<label>Words on screen <input data-k="' + id + '" data-i="' + i + '" data-f="caption" value="' + esc(sc.caption) + '" placeholder="None"></label>' +
+        (KITINFO && KITINFO.site && (KITINFO.site.photos || []).length ? '<label>Picture <span class="pick"><select data-k="' + id + '" data-i="' + i + '" data-f="photo"><option value="">The AI makes it</option>' + KITINFO.site.photos.map((p, n) => '<option value="' + p.id + '"' + (sc.photo === p.id ? ' selected' : '') + '>My website photo ' + (n + 1) + '</option>').join('') + '</select>' + (sc.photo ? '<img src="/api/tai/brand/file?kind=photo:' + esc(sc.photo) + '" alt="">' : '') + '</span></label>' : '') + '</div>' +
         (n > 1 ? '<button type="button" class="x" data-drop="' + id + '" data-i="' + i + '" aria-label="Remove scene ' + (i + 1) + '">✕</button>' : '') + '</div>').join('') + '</div>';
     act.push('<button type="button" class="btn sun sm" data-make="' + id + '">Make the ad</button>', '<button type="button" class="btn line sm" data-cancel="' + id + '">Cancel</button>');
   } else if (m.state === 'done') {
@@ -288,7 +294,7 @@ function applyJob(md, j, now) {
   if (j.error) md.error = j.error;
   if (j.state === 'done' && j.started && j.ended) md.took = j.ended - j.started;
   md.note = j.note || md.note;
-  if (md.mode === 'ad') { md.phase = j.phase || md.phase; md.note = j.note || ''; if (j.seconds) md.seconds = j.seconds; if (j.state === 'review' && !md.plan) md.plan = (j.scenes || []).map(x => ({ ...x })); }
+  if (md.mode === 'ad') { md.phase = j.phase || md.phase; md.note = j.note || ''; if (j.seconds) md.seconds = j.seconds; if (j.state === 'review' && !md.plan) { md.plan = (j.scenes || []).map(x => ({ ...x })); if (!KITINFO) api('GET', 'brand').then(k => { KITINFO = k; drawThread(true); }).catch(() => {}); } }
 }
 async function poll(md) {
   try { const r = await api('GET', (md.mode === 'ad' ? 'ad/job' : 'media/job') + '?job=' + encodeURIComponent(md.job)); applyJob(md, r.job, r.now); md.miss = 0; }
@@ -344,10 +350,28 @@ async function openKit() {
   const d = $('#kit'); $('#kitRows').innerHTML = '<p class="hint">Loading…</p>'; if (!d.open) d.showModal();
   try { drawKit(await api('GET', 'brand')); } catch (e) { $('#kitRows').innerHTML = '<p class="err">' + esc(e.message) + '</p>'; }
 }
+let KITINFO = null, sitePoll = null;
+function drawSite(si) {
+  const el = $('#siteOut'); if (!el) return; si = si || {};
+  if (si.url && !$('#siteUrl').value) $('#siteUrl').value = si.url;
+  if (si.state === 'working') { el.innerHTML = '<p class="hint"><span class="wait"><i></i><i></i><i></i></span> Reading your website… this takes up to a minute.</p>'; return; }
+  const facts = [['Name', si.name], ['Phone', si.phone], ['E-mail', si.email], ['Address', si.address]].filter(x => x[1]);
+  el.innerHTML = (si.error ? '<p class="err">' + esc(si.error) + '</p>' : '') + (si.url && si.state !== 'failed' ? '<div class="sfacts">' + (facts.length ? facts.map(([k, v]) => '<span><b>' + k + '</b> ' + esc(v) + '</span>').join('') : '<span>No name or phone was found on the page.</span>') +
+    '<span><b>Photos</b> ' + (si.photos || []).length + ' found' + ((si.photos || []).length ? ' (pick them for a scene in the plan)' : '') + '</span></div>' +
+    ((si.photos || []).length ? '<div class="sphotos">' + si.photos.slice(0, 12).map(p => '<img src="/api/tai/brand/file?kind=photo:' + p.id + '" alt="" loading="lazy">').join('') + '</div>' : '') +
+    '<button type="button" class="btn line sm" data-sitedel>Forget website</button>' : '');
+}
+async function getSite() {
+  const u = $('#siteUrl').value.trim(); if (!u) { $('#siteUrl').focus(); return; }
+  try { drawKit(await api('POST', 'brand/site', { url: u })); } catch (e) { $('#siteOut').innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; }
+  clearInterval(sitePoll); sitePoll = setInterval(async () => { try { const k = await api('GET', 'brand'); if (!k.site || k.site.state !== 'working') { clearInterval(sitePoll); sitePoll = null; } drawKit(k); } catch (e) { clearInterval(sitePoll); } }, 2500);
+}
 function drawKit(info) {
+  KITINFO = info; drawSite(info.site);
   const t = Date.now();
   $('#kitRows').innerHTML = KIT.map(([k, name, help, acc]) => { const f = info[k];
     const prev = !f ? '<span class="ic">None</span>' : k === 'music' ? '<audio controls preload="none" src="/api/tai/brand/file?kind=music&t=' + t + '"></audio>' : /^video\//.test(f.type) ? '<video src="/api/tai/brand/file?kind=' + k + '&t=' + t + '" muted playsinline preload="metadata"></video>' : '<img src="/api/tai/brand/file?kind=' + k + '&t=' + t + '" alt="">';
+    if (k === 'end' && !f && info.site && (info.site.name || info.site.phone)) help = 'None uploaded: one is made from your website (logo, name, address, phone).';
     return '<div class="krow"><div class="kprev">' + prev + '</div><div class="kt"><b>' + name + '</b><span>' + (f ? esc(f.name) : help) + '</span><i id="kp-' + k + '"></i></div><label class="btn line sm">' + (f ? 'Replace' : 'Upload') + '<input type="file" data-kit="' + k + '" accept="' + acc + '" hidden></label>' + (f ? '<button type="button" class="btn line sm" data-kdel="' + k + '">Remove</button>' : '') + '</div>'; }).join('');
 }
 async function kitPick(e) {

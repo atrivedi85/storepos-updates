@@ -63,7 +63,10 @@ function fakeTools() {
   const py = (name, code) => { const f = path.join(bin, name); fs.writeFileSync(f, '#!/usr/bin/env python3\nimport sys, os, json, time\n' + code); fs.chmodSync(f, 0o755); return f; };
   py('sips', `a = sys.argv[1:]
 def dims(p):
-    t = open(p).read().strip().split('x'); return int(t[0]), int(t[1])
+    try:
+        t = open(p).read().strip().split('x'); return int(t[0]), int(t[1])
+    except Exception:
+        return 1200, 800
 if '-g' in a:
     w, h = dims(a[-1]); print('  pixelWidth: %d\\n  pixelHeight: %d' % (w, h))
 elif '--resampleHeightWidth' in a:
@@ -85,6 +88,7 @@ for i, t in enumerate(spec['lines'], 1):
     print('done %d of %d' % (i, len(spec['lines'])), flush=True)
 `);
   py('caption', `a = sys.argv[1:]
+open(${JSON.stringify(path.join(tmp, 'caption.log'))}, 'a', encoding='utf-8').write(json.dumps(a, ensure_ascii=False) + '\\n')
 open(a[a.index('--out') + 1], 'w', encoding='utf-8').write('caption:' + a[a.index('--text') + 1])
 `);
   py('ffmpeg', `a = sys.argv[1:]
@@ -136,7 +140,7 @@ test('TrivediAI: a question goes to the Mac, the answer comes back in pieces, an
   const key = (await owner.call('POST', '/api/studio/key', {})).data.key;
   fs.writeFileSync(path.join(tmp, 'config.json'), JSON.stringify({ server: h.url, key, dataDir: path.join(tmp, 'data'), engine: { type: 'copy' }, ollama: fakeUrl, aiMax: 2,
     media: { cli: fakeTools(), modelsDir: path.join(tmp, 'models'), imageModel: 'pic.ckpt', videoModel: 'vid.ckpt' },
-    ad: { python: path.join(tmp, 'bin', 'fakepython'), tts: path.join(tmp, 'tts.py'), ffmpeg: path.join(tmp, 'bin', 'ffmpeg'), caption: path.join(tmp, 'bin', 'caption') } }));
+    ad: { python: path.join(tmp, 'bin', 'fakepython'), tts: path.join(tmp, 'tts.py'), ffmpeg: path.join(tmp, 'bin', 'ffmpeg'), caption: path.join(tmp, 'bin', 'caption'), allowLoopbackSites: true } }));
   agent = spawn('python3', [path.join(root, 'home/agent/trivedi_home.py')], { env: { ...process.env, PATH: path.join(tmp, 'bin') + ':' + process.env.PATH, TRIVEDI_HOME_CONFIG: path.join(tmp, 'config.json') }, stdio: 'ignore' });
   const s = await until(async () => { const r = (await member.call('GET', '/api/tai/status')).data; return r.online && r.models.length ? r : null; }, 'the Mac to connect');
   assert.equal(s.ready, true); assert.deepEqual(s.models.map(m => m.name), ['sample-coder:latest', 'sample-big:120b']); assert.equal(s.max, 2); assert.equal(s.admin, false);
@@ -320,4 +324,41 @@ test('TrivediAI: a video longer than 10 s is made in parts that carry on from ea
   const f = await fetch(h.url + '/api/tai/file?job=' + j.id, { headers: owner.hdr({ range: 'bytes=0-1' }) }); assert.equal(f.status, 206); assert.equal(await f.text(), 'AD');
   const cut = await owner.call('POST', '/api/tai/media', { mode: 'video', prompt: 'cancel me', seconds: 30 }); await until(async () => cliCalls().some(c => arg(c, '--prompt') === 'cancel me'), 'first part');
   await owner.call('POST', '/api/tai/media/cancel', { job: cut.data.job.id }); assert.equal((await made(owner, cut.data.job.id, 40000)).state, 'cancelled');
+});
+
+
+test('TrivediAI brand kit from a website: logo, name, phone, address and photos are taken; a scene can start from a website photo; an ending card is drawn from it', async () => {
+  const big = n => Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47]), Buffer.alloc(40000, n)]);
+  const site = http.createServer((req, res) => {
+    if (req.url === '/') { res.setHeader('content-type', 'text/html; charset=utf-8'); return res.end(`<html><head><title>FlyFast | Parcels</title><meta property="og:image" content="/hero.png">
+      <script type="application/ld+json">{"@context":"https://schema.org","@type":"LocalBusiness","name":"FlyFast Logistics","telephone":"+91 99097 06464","address":{"streetAddress":"Gandhi Chowk","addressLocality":"Junagadh"},"logo":"/brand/logo.png"}</script></head>
+      <body><img src="/brand/logo.png" class="site-logo"><img src="/icon.png" width="32" height="32"><img src="/truck.png" alt="Our truck"><img src="/tiny.png"><a href="mailto:hello@flyfast.test">mail</a></body></html>`); }
+    const imgs = { '/hero.png': big(1), '/truck.png': big(2), '/brand/logo.png': big(3), '/icon.png': big(4), '/tiny.png': Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]) };
+    if (imgs[req.url]) { res.setHeader('content-type', 'image/png'); return res.end(imgs[req.url]); }
+    res.statusCode = 404; res.end();
+  });
+  await new Promise(r => site.listen(0, '127.0.0.1', r)); const url = 'http://127.0.0.1:' + site.address().port + '/';
+  try {
+    assert.equal((await member.call('POST', '/api/tai/brand/site', { url })).status, 403);
+    assert.equal((await owner.call('POST', '/api/tai/brand/site', { url: 'not a site' })).status, 400);
+    assert.equal((await owner.call('POST', '/api/tai/brand/site', { url: 'http://192.168.1.1/' })).status, 400, 'never the home network');
+    const r = await owner.call('POST', '/api/tai/brand/site', { url }); assert.equal(r.status, 200, JSON.stringify(r.data));
+    const kit = await until(async () => { const k = (await owner.call('GET', '/api/tai/brand')).data; return k.site && k.site.state === 'done' ? k : null; }, 'the website to be read');
+    assert.equal(kit.site.name, 'FlyFast Logistics'); assert.equal(kit.site.phone, '+91 99097 06464'); assert.equal(kit.site.address, 'Gandhi Chowk, Junagadh'); assert.equal(kit.site.email, 'hello@flyfast.test');
+    assert.deepEqual(kit.site.photos.map(p => p.id), ['p1', 'p2'], 'the hero and the truck; not the logo, the small icon or the tiny picture');
+    assert.equal(kit.logo.name, 'FlyFast logo.png', 'an uploaded logo is kept');
+    const ph = await fetch(h.url + '/api/tai/brand/file?kind=photo:p2', { headers: owner.hdr() }); assert.equal(ph.status, 200); assert.equal((await ph.arrayBuffer()).byteLength, 40004);
+    await owner.call('POST', '/api/tai/brand/delete', { kind: 'end' });
+    const a = await owner.call('POST', '/api/tai/ad', { script: 'Send your parcel with FlyFast today.', voice: 'none', shape: 'tall', length: 10 });
+    const plan = await adState(owner, a.data.job.id, ['review']); const sc = plan.scenes.slice(0, 2); sc[0].photo = 'p2'; sc[1].photo = '../../etc';
+    await owner.call('POST', '/api/tai/ad/go', { job: a.data.job.id, scenes: sc });
+    const ad = await adState(owner, a.data.job.id, ['done', 'failed']); assert.equal(ad.state, 'done', ad.error); assert.equal(ad.scenes[0].photo, 'p2'); assert.equal(ad.scenes[1].photo, '');
+    const pics = cliCalls().filter(c => !c.includes('--frames') && /scans a parcel|truck on a highway/.test(arg(c, '--prompt')));
+    const vids = cliCalls().filter(c => c.includes('--frames') && /s1\.png$/.test(arg(c, '--image'))).pop(); assert.ok(vids, 'scene 1 is animated from its picture');
+    assert.ok(ffCalls().some(c => c.some(x => /photos[\/\\]p2\.png$/.test(x)) && /s1\.png$/.test(c[c.length - 1])), 'the website photo became scene 1’s picture');
+    const capl = fs.readFileSync(path.join(tmp, 'caption.log'), 'utf8').trim().split('\n').map(l => JSON.parse(l)); const endc = capl.filter(c => c.includes('--end')).pop();
+    assert.ok(endc, 'an ending card was drawn'); assert.equal(arg(endc, '--text'), 'FlyFast Logistics'); assert.equal(arg(endc, '--phone'), '+91 99097 06464'); assert.match(arg(endc, '--logo'), /brand[\/\\]logo\.png$/);
+    assert.ok(ffCalls().some(c => c[c.length - 1].endsWith('part_end.mp4') && c.some(x => /endcard\.png$/.test(x))), 'and used at the end');
+    assert.equal((await owner.call('POST', '/api/tai/brand/delete', { kind: 'site' })).data.site.photos.length, 0);
+  } finally { site.close(); }
 });

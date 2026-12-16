@@ -80,21 +80,28 @@ export async function aiUser(L, req, p, me, H) {
       if (p === '/api/tai/ad/start' && req.method === 'POST') { const b = await H.jbody(); return H.json(200, (await studioRpc(L, 'start', { job: jobId(b.job) })).data); }
       if (p === '/api/tai/ad/job' && req.method === 'GET') return H.json(200, (await studioRpc(L, 'ad_job', { job: jobId(url.searchParams.get('job')) })).data);
       if (p === '/api/tai/ad/go' && req.method === 'POST') {
-        const b = await H.jbody(120000), scenes = Array.isArray(b.scenes) ? b.scenes.slice(0, 40).map(x => ({ say: String((x && x.say) || '').slice(0, 600), show: String((x && x.show) || '').slice(0, 600), caption: String((x && x.caption) || '').slice(0, 60), seconds: Number(x && x.seconds) || 4 })) : [];
+        const b = await H.jbody(120000), scenes = Array.isArray(b.scenes) ? b.scenes.slice(0, 40).map(x => ({ say: String((x && x.say) || '').slice(0, 600), show: String((x && x.show) || '').slice(0, 600), caption: String((x && x.caption) || '').slice(0, 60), seconds: Number(x && x.seconds) || 4, photo: /^p\d{1,3}$/.test(String((x && x.photo) || '')) ? String(x.photo) : '' })) : [];
         if (!scenes.length) return H.json(400, { error: 'Keep at least one scene.' });
         return H.json(200, (await studioRpc(L, 'ad_go', {}, new TextEncoder().encode(JSON.stringify({ job: jobId(b.job), scenes })))).data);
       }
       if (p === '/api/tai/ad/cancel' && req.method === 'POST') { const b = await H.jbody(); return H.json(200, (await studioRpc(L, 'cancel', { job: jobId(b.job) })).data); }
-      const kind = ['logo', 'end', 'music'].includes(url.searchParams.get('kind')) ? url.searchParams.get('kind') : '';
+      const kq = url.searchParams.get('kind') || '', kind = ['logo', 'end', 'music'].includes(kq) || /^photo:p\d{1,3}$/.test(kq) ? kq : '';
+      if (p === '/api/tai/brand/site' && req.method === 'POST') {   // read the owner's website into the brand kit (done on the Mac)
+        const b = await H.jbody(), site = String(b.url || '').trim();
+        if (!site || site.length > 300 || /\s/.test(site)) return H.json(400, { error: 'Type your website address, like flyfast.in' });
+        L.log(me.username, 'TrivediAI: brand kit from a website');
+        return H.json(200, (await studioRpc(L, 'brand_site', { url: site })).data);
+      }
       if (p === '/api/tai/brand' && req.method === 'GET') return H.json(200, (await studioRpc(L, 'brand_info', {})).data);
       if (p === '/api/tai/brand/upload' && req.method === 'POST') {
+        if (!['logo', 'end', 'music'].includes(kind)) return H.json(400, { error: 'Bad upload' });
         const offset = Number(url.searchParams.get('offset')), total = Number(url.searchParams.get('total'));
         if (!kind || !Number.isInteger(offset) || offset < 0 || !Number.isInteger(total) || total < 1 || total > 512 * 1024 * 1024) return H.json(400, { error: 'That file is too big (512 MB at most) or the upload went wrong.' });
         const bytes = await piece(); if (!bytes.length || bytes.length > MAX_UP || offset + bytes.length > total) return H.json(400, { error: 'Bad upload piece' });
         return H.json(200, (await studioRpc(L, 'brand_write', { kind, name: fname(url.searchParams.get('name')), offset, total }, bytes)).data);
       }
       if (p === '/api/tai/brand/file' && req.method === 'GET') return kind ? await sendFile(L, req, '', kind, false, 'brand_read') : H.json(400, { error: 'Bad request' });
-      if (p === '/api/tai/brand/delete' && req.method === 'POST') { const b = await H.jbody(); return H.json(200, (await studioRpc(L, 'brand_delete', { kind: ['logo', 'end', 'music'].includes(b.kind) ? b.kind : '' })).data); }
+      if (p === '/api/tai/brand/delete' && req.method === 'POST') { const b = await H.jbody(); return H.json(200, (await studioRpc(L, 'brand_delete', { kind: ['logo', 'end', 'music', 'site'].includes(b.kind) ? b.kind : '' })).data); }
       return H.json(404, { error: 'Not found' });
     }
     if (p.startsWith('/api/tai/media') || p === '/api/tai/file') {   // pictures and video: the site owner only, for now
