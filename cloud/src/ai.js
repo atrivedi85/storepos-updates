@@ -6,10 +6,15 @@
 // Conversations are kept only in the person's own browser.
 //
 // Who may use it: the site owner, and every login with the "TrivediAI" box ticked in People and logins (app switch "ai").
-import { studioRpc, studioOnline } from './studio.js';
+// Pictures and video (Dec 16 2026): the site owner only, for now. They are jobs on the Mac (made by Draw Things there); the
+// files stay on the Mac and are passed along piece by piece when the page shows, plays or downloads them.
+import { studioRpc, studioOnline, sendFile } from './studio.js';
 import { appOn } from './accounts.js';
 
 const MAX_MSGS = 80, MAX_CHARS = 200000, MAX_ONE = 60000;
+const MAX_UP = 4 * 1024 * 1024, MAX_SRC = 2 * 1024 * 1024 * 1024;   // pictures / video: upload pieces of 4 MB, at most 2 GB per file
+const jobId = s => (/^[a-z0-9]{6,32}$/.test(String(s || '')) ? String(s) : '');
+const fname = s => String(s || '').replace(/[\u0000-\u001f\\/:*?"<>|]/g, ' ').trim().slice(0, 120);
 const SYSTEM = 'You are TrivediAI, an AI assistant on trivedipos.com. You run on Trivedi POS\'s own computer, not on another company\'s servers. Answer clearly and get to the point. When you write code, put it in a code block. If you are not sure of something, say so plainly instead of guessing. You cannot browse the internet or open files; you only see this conversation.';
 
 function mem(L) { if (!L.tai) L.tai = { ans: new Map(), run: new Map() }; return L.tai; }   // answer id -> user; user -> answer id being written. In memory only.
@@ -21,7 +26,11 @@ export async function aiUser(L, req, p, me, H) {
   if (p === '/api/tai/status' && req.method === 'GET') {
     if (!can) return H.json(200, { can: false, name: me.name });
     if (!studioOnline(L)) return H.json(200, { can: true, name: me.name, admin: !!me.admin, online: false, models: [] });
-    try { const r = (await studioRpc(L, 'ai_models', {})).data; return H.json(200, { can: true, name: me.name, admin: !!me.admin, online: true, ready: !!r.ready, models: (r.models || []).slice(0, 30), busy: r.busy || 0, max: r.max || 0 }); }
+    try {
+      const r = (await studioRpc(L, 'ai_models', {})).data, mi = (L.studio && L.studio.info && L.studio.info.media) || null;
+      const media = me.admin ? (mi ? { ready: !!mi.ready, image: !!mi.image, video: !!mi.video, why: String(mi.why || '').slice(0, 200) } : { ready: false, image: false, video: false, why: 'Update Trivedi Home on the Mac to make pictures and video.' }) : null;
+      return H.json(200, { can: true, name: me.name, admin: !!me.admin, online: true, ready: !!r.ready, models: (r.models || []).slice(0, 30), busy: r.busy || 0, max: r.max || 0, media });
+    }
     catch (e) { return H.json(200, { can: true, name: me.name, admin: !!me.admin, online: false, models: [], why: e.message }); }
   }
   if (!can) return H.json(403, { error: 'TrivediAI is not turned on for your login. Ask the owner to turn it on.' });
@@ -47,6 +56,34 @@ export async function aiUser(L, req, p, me, H) {
       const r = (await studioRpc(L, 'ai_read', { id, from: Math.max(0, Number(url.searchParams.get('from')) || 0) })).data;
       if (r.done) { if (M.run.get(me.username) === id) M.run.delete(me.username); }
       return H.json(200, { text: r.text || '', next: r.next || 0, done: !!r.done, error: r.error || '', stats: r.stats || {}, thinking: !!r.thinking });
+    }
+    if (p.startsWith('/api/tai/media') || p === '/api/tai/file') {   // pictures and video: the site owner only, for now
+      if (!me.admin) return H.json(403, { error: 'Pictures and video are only for the site owner right now.' });
+      if (p === '/api/tai/media' && req.method === 'POST') {
+        const b = await H.jbody(), mode = b.mode === 'video' ? 'video' : b.mode === 'image' ? 'image' : '', prompt = String(b.prompt || '').trim();
+        if (!mode) return H.json(400, { error: 'Choose picture or video.' });
+        if (!prompt) return H.json(400, { error: 'Say what to make.' });
+        if (prompt.length > 2000) return H.json(400, { error: 'That is too long. Keep it under 2,000 letters.' });
+        const r = (await studioRpc(L, 'media_new', { mode, prompt, shape: ['wide', 'square', 'tall'].includes(b.shape) ? b.shape : 'auto', seconds: Math.max(1, Math.min(10, Number(b.seconds) || 5)), source: !!b.source, from: jobId(b.from) })).data;
+        L.log(me.username, 'TrivediAI: asked the Mac for a ' + (mode === 'video' ? 'video' : 'picture'));
+        return H.json(200, r);
+      }
+      if (p === '/api/tai/media/upload' && req.method === 'POST') {
+        const job = jobId(url.searchParams.get('job')), offset = Number(url.searchParams.get('offset')), total = Number(url.searchParams.get('total'));
+        if (!job || !Number.isInteger(offset) || offset < 0 || !Number.isInteger(total) || total < 1 || total > MAX_SRC) return H.json(400, { error: 'That file is too big (2 GB at most) or the upload went wrong.' });
+        const bytes = new Uint8Array(await req.arrayBuffer());
+        if (!bytes.length || bytes.length > MAX_UP || offset + bytes.length > total) return H.json(400, { error: 'Bad upload piece' });
+        return H.json(200, (await studioRpc(L, 'write', { job, kind: 'source', name: fname(url.searchParams.get('name')), offset, total }, bytes)).data);
+      }
+      if (p === '/api/tai/media/start' && req.method === 'POST') { const b = await H.jbody(); return H.json(200, (await studioRpc(L, 'start', { job: jobId(b.job) })).data); }
+      if (p === '/api/tai/media/job' && req.method === 'GET') return H.json(200, (await studioRpc(L, 'media_job', { job: jobId(url.searchParams.get('job')) })).data);
+      if (p === '/api/tai/media/cancel' && req.method === 'POST') { const b = await H.jbody(); return H.json(200, (await studioRpc(L, 'cancel', { job: jobId(b.job) })).data); }
+      if (p === '/api/tai/file' && req.method === 'GET') {
+        const k = url.searchParams.get('kind'), job = jobId(url.searchParams.get('job'));
+        await studioRpc(L, 'media_job', { job });   // only TrivediAI's own pictures and videos (never a Studio face swap)
+        return await sendFile(L, req, job, k === 'source' ? 'source' : 'result', url.searchParams.get('dl') === '1');
+      }
+      return H.json(404, { error: 'Not found' });
     }
     if (p === '/api/tai/stop' && req.method === 'POST') {
       const b = await H.jbody(), id = String(b.id || '');

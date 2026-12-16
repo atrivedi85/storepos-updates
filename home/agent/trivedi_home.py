@@ -12,7 +12,7 @@ Run:  python3 trivedi_home.py            (uses config.json next to this file)
 """
 import base64, json, mimetypes, os, re, shutil, signal, subprocess, sys, threading, time, urllib.error, urllib.request, uuid
 
-VERSION = '1.1.0'   # 1.1.0 (Dec 15 2026): TrivediAI chat, answered by Ollama on this Mac
+VERSION = '1.2.0'   # 1.1.0 (Dec 15 2026): TrivediAI chat, answered by Ollama on this Mac. 1.2.0: TrivediAI pictures and video (Draw Things)
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG_PATH = os.environ.get('TRIVEDI_HOME_CONFIG') or os.path.join(HERE, 'config.json')
 POLLERS = 4                      # how many "anything for me?" calls wait at the same time
@@ -31,6 +31,14 @@ def load_cfg():
     c.setdefault('ollama', 'http://127.0.0.1:11434')   # TrivediAI: where Ollama answers on this Mac
     c.setdefault('aiMax', 3)             # how many answers may be written at the same time
     c.setdefault('aiModels', [])         # leave empty to offer every model Ollama has; or name the ones to offer
+    m = c.setdefault('media', {})        # TrivediAI pictures and video, made by draw-things-cli (Draw Things' own command-line tool)
+    m.setdefault('cli', os.path.join(os.path.expanduser('~'), 'TrivediHome', 'bin', 'draw-things-cli'))
+    m.setdefault('modelsDir', os.path.join(os.path.expanduser('~'), 'Library', 'Containers', 'com.liuliu.draw-things', 'Data', 'Documents', 'Models'))
+    m.setdefault('imageModel', 'z_image_turbo_1.0_i8x.ckpt')
+    m.setdefault('videoModel', 'ltx_2_3_22b_distilled_1.1_i8x.ckpt')
+    m.setdefault('imageArgs', [])        # extra words for every picture, e.g. ["--steps", "8"]
+    m.setdefault('videoArgs', [])        # extra words for every video
+    m.setdefault('fps', 25)
     return c
 
 
@@ -79,7 +87,7 @@ def all_jobs():
 
 
 def public(j):
-    keep = ('id', 'name', 'kind', 'state', 'made', 'started', 'ended', 'progress', 'note', 'error', 'quality')
+    keep = ('id', 'name', 'kind', 'state', 'made', 'started', 'ended', 'progress', 'note', 'error', 'quality', 'prompt', 'shape', 'seconds', 'eta', 'w', 'h')
     o = {k: j.get(k) for k in keep}
     o['files'] = {k: {'name': v.get('name'), 'size': v.get('size'), 'got': v.get('got'), 'type': v.get('type')} for k, v in (j.get('files') or {}).items()}
     return o
@@ -95,8 +103,8 @@ def op_info(a, body):
     return info(), None
 
 
-def op_jobs(a, body):
-    return {'jobs': [public(j) for j in all_jobs()][:200], 'info': info()}, None
+def op_jobs(a, body):   # Studio's list: face swap jobs only (TrivediAI's pictures and videos are found by their own id)
+    return {'jobs': [public(j) for j in all_jobs() if j.get('kind', 'faceswap') == 'faceswap'][:200], 'info': info()}, None
 
 
 def op_new(a, body):
@@ -113,7 +121,8 @@ def op_write(a, body):
         if j['state'] not in ('new',):
             raise ValueError('This job was already started.')
         kind, name, off, total = a['kind'], a.get('name') or '', int(a['offset']), int(a['total'])
-        if kind not in ('face', 'target') or total < 1 or total > MAX_FILE:
+        media = j.get('kind') in MEDIA
+        if (kind not in ('face', 'target') if not media else kind != 'source') or total < 1 or total > MAX_FILE:
             raise ValueError('Bad upload')
         ext = os.path.splitext(name)[1].lower()
         ok = IMG if kind == 'face' else IMG + VID
@@ -137,7 +146,8 @@ def op_start(a, body):
         j = read_job(a['job'])
         if j['state'] not in ('new', 'failed', 'cancelled'):
             raise ValueError('This job is already ' + j['state'] + '.')
-        for kind, label in (('face', 'face photo'), ('target', 'photo or video to change')):
+        need = ((('source', 'picture or video'),) if j.get('needSource') else ()) if j.get('kind') in MEDIA else (('face', 'face photo'), ('target', 'photo or video to change'))
+        for kind, label in need:
             f = j['files'].get(kind)
             if not f or f.get('got') != f.get('size'):
                 raise ValueError('Upload the ' + label + ' first.')
@@ -154,11 +164,12 @@ def op_cancel(a, body):
         if j['state'] == 'waiting':
             j.update(state='cancelled', note='Cancelled', ended=int(time.time() * 1000))
             save_job(j)
-        elif j['state'] == 'working' and RUNNING['job'] == j['id'] and RUNNING['proc']:
-            j['cancel'] = True
+        elif j['state'] == 'working' and RUNNING['job'] == j['id']:
+            j['cancel'] = True                   # also when the tool has not started yet: it then never starts
             save_job(j)
             try:
-                RUNNING['proc'].terminate()
+                if RUNNING['proc']:
+                    RUNNING['proc'].terminate()
             except Exception:
                 pass
     return {'job': public(read_job(a['job']))}, None
@@ -182,7 +193,7 @@ def op_read(a, body):
     size = os.path.getsize(p)
     f = j['files'][kind]
     base = re.sub(r'[^A-Za-z0-9 ._-]', '_', j.get('name') or 'job').strip() or 'job'
-    meta = {'size': size, 'type': f.get('type') or 'application/octet-stream', 'name': (base + ' - result' + os.path.splitext(f['file'])[1]) if kind == 'result' else f.get('name')}
+    meta = {'size': size, 'type': f.get('type') or 'application/octet-stream', 'name': (base + ('' if j.get('kind') in MEDIA else ' - result') + os.path.splitext(f['file'])[1]) if kind == 'result' else f.get('name')}
     off, ln = int(a.get('offset') or 0), int(a.get('len') or 0)
     if ln <= 0:
         return meta, None
@@ -281,6 +292,8 @@ def op_ai_start(a, body):
     msgs = [{'role': m.get('role'), 'content': str(m.get('content') or '')} for m in (b.get('messages') or []) if isinstance(m, dict) and m.get('role') in ('system', 'user', 'assistant')]
     if not msgs or msgs[-1]['role'] != 'user':
         raise ValueError('Nothing to answer')
+    if MEDIA_RUN['video']:
+        raise ValueError('The Mac is making a video right now and needs all its memory for it. Chat is back as soon as the video is done (usually a few minutes).')
     ms = ai_models()
     if ms is None:
         raise ValueError('The AI program (Ollama) is not running on the Mac.')
@@ -318,8 +331,231 @@ def op_ai_stop(a, body):
     return {'ok': True}, None
 
 
+# ---------- TrivediAI pictures and video (trivedipos.com/ai, Dec 16 2026) ----------
+# A picture or video is a job like a face swap: it waits its turn, one at a time, and its files stay in data/jobs/<id>/ on
+# this Mac. The work is done by draw-things-cli (Draw Things' own command-line tool), using the models Draw Things downloaded.
+# Before a video, the chat model is let go of (a video needs most of the memory); chat says "busy" until the video is done.
+MEDIA = ('image', 'video')
+MEDIA_RUN = {'video': False}
+SHAPES = {'wide': {'image': (1280, 768), 'video': (1280, 768)},
+          'square': {'image': (1024, 1024), 'video': (896, 896)},
+          'tall': {'image': (768, 1280), 'video': (768, 1280)}}
+
+
+def media_cfg():
+    return CFG.get('media') or {}
+
+
+def video_frames(seconds):   # LTX wants 8 x n + 1 frames
+    fps = int(media_cfg().get('fps') or 25)
+    return max(9, min(257, 8 * int(float(seconds) * fps / 8) + 1))   # 5 s -> 121, 10 s -> 249
+
+
+def media_ready():
+    m = media_cfg()
+    cli = m.get('cli') or ''
+    if not (os.path.isfile(cli) and os.access(cli, os.X_OK)):
+        return False, 'The picture and video tool (draw-things-cli) is not set up on this Mac yet.', {}
+    have = {}
+    for k in ('imageModel', 'videoModel'):
+        p = os.path.join(m.get('modelsDir') or '', m.get(k) or '')
+        try:
+            have[k] = os.path.isfile(p)
+        except OSError:
+            have[k] = False
+    if not any(have.values()):
+        return False, 'No picture or video model was found on this Mac.', have
+    return True, '', have
+
+
+def op_media_new(a, body):
+    mode = a.get('mode')
+    if mode not in MEDIA:
+        raise ValueError('Choose picture or video.')
+    prompt = re.sub(r'\s+', ' ', str(a.get('prompt') or '')).strip()[:2000]
+    if not prompt:
+        raise ValueError('Say what to make.')
+    ok, why, have = media_ready()
+    if not ok:
+        raise ValueError(why)
+    if not have.get('imageModel' if mode == 'image' else 'videoModel'):
+        raise ValueError('The ' + ('picture' if mode == 'image' else 'video') + ' model is not downloaded on this Mac yet.')
+    shape = a.get('shape') if a.get('shape') in SHAPES else 'auto'
+    seconds = max(1, min(10, int(a.get('seconds') or 5)))
+    jid = uuid.uuid4().hex[:12]
+    os.makedirs(job_dir(jid))
+    j = {'id': jid, 'name': prompt[:60], 'kind': mode, 'prompt': prompt, 'shape': shape, 'seconds': seconds if mode == 'video' else None,
+         'state': 'new', 'made': int(time.time() * 1000), 'files': {}, 'needSource': bool(a.get('source'))}
+    frm = a.get('from') or ''
+    if frm:                                  # "change this": the earlier result becomes the starting point
+        src = read_job(frm)
+        p = file_path(src, 'result')
+        if not p or not os.path.isfile(p):
+            raise ValueError('That earlier picture or video is no longer on the Mac.')
+        ext = os.path.splitext(p)[1].lower()
+        shutil.copyfile(p, os.path.join(job_dir(jid), 'source' + ext))
+        sz = os.path.getsize(p)
+        j['files']['source'] = {'name': (src.get('name') or 'earlier') + ext, 'file': 'source' + ext, 'size': sz, 'got': sz, 'type': mimetypes.guess_type(p)[0] or 'application/octet-stream'}
+        j['needSource'] = True
+        if shape == 'auto' and src.get('shape') in SHAPES:
+            j['shape'] = src['shape']
+    if not j['needSource'] or j['files'].get('source'):
+        j.update(state='waiting', progress=0, note='Waiting for its turn')
+        save_job(j)
+        WORK.set()
+    else:
+        save_job(j)
+    return {'job': public(j)}, None
+
+
+def op_media_job(a, body):
+    j = read_job(a['job'])
+    if j.get('kind') not in MEDIA:
+        raise ValueError('That is not a TrivediAI picture or video.')
+    o = public(j)
+    with LOCK:
+        o['ahead'] = sum(1 for x in all_jobs() if x['state'] in ('waiting', 'working') and x.get('made', 0) < j.get('made', 0)) if j['state'] == 'waiting' else 0
+    return {'job': o, 'now': int(time.time() * 1000)}, None
+
+
+def run(cmd, timeout=60):
+    try:
+        return subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=timeout).stdout.decode('utf-8', 'replace')
+    except Exception as x:
+        return str(x)
+
+
+def picture_size(p):
+    out = run(['sips', '-g', 'pixelWidth', '-g', 'pixelHeight', p])
+    w, h = re.search(r'pixelWidth:\s*(\d+)', out), re.search(r'pixelHeight:\s*(\d+)', out)
+    return (int(w.group(1)), int(h.group(1))) if w and h else (0, 0)
+
+
+def prepare_source(j, d, logf):
+    """The uploaded picture (or one frame of an uploaded video) as a PNG of exactly the size we will make, filled and centred."""
+    src = file_path(j, 'source')
+    still = src
+    if os.path.splitext(src)[1].lower() in VID:             # a video: take one frame with macOS's own preview maker
+        tmp = os.path.join(d, 'frame')
+        shutil.rmtree(tmp, ignore_errors=True)
+        os.makedirs(tmp)
+        logf.write(run(['qlmanage', '-t', '-s', '2048', '-o', tmp, src], 90).encode())
+        got = [os.path.join(tmp, x) for x in os.listdir(tmp) if x.lower().endswith('.png')]
+        if not got:
+            raise RuntimeError('Could not take a picture out of the uploaded video.')
+        still = got[0]
+    sw, sh = picture_size(still)
+    if not sw or not sh:
+        raise RuntimeError('Could not read the uploaded picture.')
+    if j.get('shape') not in SHAPES:                       # "auto": follow the upload's own shape
+        j['shape'] = 'wide' if sw > sh * 1.15 else ('tall' if sh > sw * 1.15 else 'square')
+    W, H = SHAPES[j['shape']][j['kind']]
+    f = max(W / sw, H / sh)
+    out = os.path.join(d, 'start.png')
+    logf.write(run(['sips', '-s', 'format', 'png', '--resampleHeightWidth', str(int(sh * f + 0.999)), str(int(sw * f + 0.999)), still, '--out', out], 90).encode())
+    logf.write(run(['sips', '--cropToHeightWidth', str(H), str(W), out], 90).encode())
+    if picture_size(out) != (W, H):
+        raise RuntimeError('Could not prepare the uploaded picture.')
+    return out
+
+
+def free_chat_memory(logf):
+    """Before a video: wait for chat answers to finish (up to 2 minutes), then ask Ollama to let go of its models."""
+    t0 = time.time()
+    while time.time() - t0 < 120:
+        with LOCK:
+            if not any(not v['done'] for v in AI.values()):
+                break
+        time.sleep(2)
+    try:
+        with ollama('/api/ps', timeout=6) as r:
+            names = [m.get('name') for m in (json.loads(r.read()).get('models') or []) if m.get('name')]
+        for n in names:
+            with ollama('/api/generate', {'model': n, 'keep_alive': 0}, timeout=60) as r:
+                r.read()
+            logf.write(('let go of chat model ' + n + '\n').encode())
+    except Exception as x:
+        logf.write(('could not ask Ollama to let go: ' + str(x)[:200] + '\n').encode())
+
+
+def run_media(j):
+    d = job_dir(j['id'])
+    m = media_cfg()
+    video = j['kind'] == 'video'
+    logf = open(os.path.join(d, 'log.txt'), 'ab')
+    try:
+        ok, why, have = media_ready()
+        if not ok:
+            return 'failed', why
+        start = prepare_source(j, d, logf) if (j.get('files') or {}).get('source') else None
+        if j.get('shape') not in SHAPES:
+            j['shape'] = 'wide'
+        W, H = SHAPES[j['shape']][j['kind']]
+        frames = video_frames(j.get('seconds') or 5) if video else 0
+        eta = int(40 + frames * 1.3 * (W * H) / (1280 * 768)) if video else 30
+        with LOCK:
+            jj = read_job(j['id'])
+            jj.update(shape=j['shape'], w=W, h=H, eta=eta, note='Making your video' if video else 'Making your picture')
+            save_job(jj)
+        out = os.path.join(d, 'result.mp4' if video else 'result.png')
+        if os.path.exists(out):
+            os.remove(out)
+        if video:
+            free_chat_memory(logf)
+        cmd = [m['cli'], 'generate', '--local', '--no-download-missing', '--disable-preview',   # always on this Mac; never downloads a model by surprise
+               '--model', m['videoModel' if video else 'imageModel'], '--prompt', j['prompt'], '--width', str(W), '--height', str(H), '--output', out]
+        if m.get('modelsDir'):
+            cmd += ['--models-dir', m['modelsDir']]
+        if video:
+            cmd += ['--frames', str(frames), '--video-format', 'h264']
+        if start:
+            cmd += ['--image', start, '--crop'] + ([] if video else ['--strength', str(m.get('editStrength', 0.65))])
+        cmd += [str(x) for x in (m.get('videoArgs') if video else m.get('imageArgs')) or []]
+        logf.write(('\n$ ' + ' '.join(cmd) + '\n').encode())
+        logf.flush()
+        with LOCK:
+            if read_job(j['id']).get('cancel'):
+                return 'cancelled', ''
+            proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            RUNNING['proc'] = proc
+        buf, last = b'', 0
+        while True:
+            ch = proc.stdout.read(256)
+            if not ch:
+                break
+            logf.write(ch)
+            logf.flush()
+            buf = (buf + ch)[-400:]
+            pc = re.findall(rb'(\d{1,3})(?:\.\d+)?\s?%', buf)
+            if pc and time.time() - last > 2:
+                last = time.time()
+                set_progress(j['id'], min(99, int(pc[-1])), 'Making your video' if video else 'Making your picture')
+        code = proc.wait()
+        if read_job(j['id']).get('cancel'):
+            return 'cancelled', ''
+        if code != 0 or not os.path.isfile(out) or os.path.getsize(out) == 0:
+            tail = buf.decode('utf-8', 'replace').strip().splitlines()[-1:] or ['']
+            return 'failed', ('The picture and video tool stopped with a problem (code %s). %s' % (code, tail[0][:160])).strip()
+        with LOCK:
+            jj = read_job(j['id'])
+            jj['files']['result'] = {'name': 'result' + os.path.splitext(out)[1], 'file': os.path.basename(out), 'size': os.path.getsize(out), 'got': os.path.getsize(out), 'type': 'video/mp4' if video else 'image/png'}
+            save_job(jj)
+        if CFG.get('copyTo'):
+            try:
+                os.makedirs(CFG['copyTo'], exist_ok=True)
+                safe = re.sub(r'[^A-Za-z0-9 ._-]', '_', j.get('name') or 'TrivediAI').strip()[:50] or 'TrivediAI'
+                shutil.copyfile(out, os.path.join(CFG['copyTo'], 'TrivediAI %s %s%s' % (safe, j['id'][:6], os.path.splitext(out)[1])))
+            except OSError as x:
+                logf.write(('\nCould not copy to ' + CFG['copyTo'] + ': ' + str(x) + '\n').encode())
+        return 'done', ''
+    finally:
+        RUNNING['proc'] = None
+        logf.close()
+
+
 OPS = {'info': op_info, 'jobs': op_jobs, 'new': op_new, 'write': op_write, 'start': op_start, 'cancel': op_cancel, 'delete': op_delete, 'read': op_read, 'log': op_log,
-       'ai_models': op_ai_models, 'ai_start': op_ai_start, 'ai_read': op_ai_read, 'ai_stop': op_ai_stop}
+       'ai_models': op_ai_models, 'ai_start': op_ai_start, 'ai_read': op_ai_read, 'ai_stop': op_ai_stop,
+       'media_new': op_media_new, 'media_job': op_media_job}
 
 
 def engine_ready():
@@ -338,7 +574,9 @@ def engine_ready():
 def info():
     ok, what = engine_ready()
     free = shutil.disk_usage(CFG['dataDir']).free
-    return {'version': VERSION, 'engineReady': ok, 'engine': what, 'busy': RUNNING['job'], 'freeGB': round(free / 1024 ** 3, 1), 'host': os.uname().nodename if hasattr(os, 'uname') else ''}
+    mok, mwhy, have = media_ready()
+    return {'version': VERSION, 'engineReady': ok, 'engine': what, 'busy': RUNNING['job'], 'freeGB': round(free / 1024 ** 3, 1), 'host': os.uname().nodename if hasattr(os, 'uname') else '',
+            'media': {'ready': mok, 'why': mwhy, 'image': bool(have.get('imageModel')), 'video': bool(have.get('videoModel'))}}
 
 
 # ---------- doing the work, one job at a time ----------
@@ -435,17 +673,19 @@ def worker():
             WORK.clear()
             continue
         log('job', nxt['id'], 'started:', nxt.get('name'))
+        MEDIA_RUN['video'] = nxt.get('kind') == 'video'
         try:
-            state, err = run_job(nxt)
+            state, err = run_media(nxt) if nxt.get('kind') in MEDIA else run_job(nxt)
         except Exception as x:
             state, err = 'failed', str(x)[:300]
+        MEDIA_RUN['video'] = False
         with LOCK:
             try:
                 j = read_job(nxt['id'])
                 j.update(state=state, error=err, ended=int(time.time() * 1000), progress=100 if state == 'done' else j.get('progress', 0), note={'done': 'Done', 'failed': 'Stopped with a problem', 'cancelled': 'Cancelled'}[state])
                 j.pop('cancel', None)
                 save_job(j)
-                if state in ('done', 'failed'):
+                if state in ('done', 'failed') and j.get('kind', 'faceswap') == 'faceswap':
                     FINISHED.append({'job': j['id'], 'name': j.get('name'), 'state': state, 'error': err})
             except Exception:
                 pass

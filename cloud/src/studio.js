@@ -15,11 +15,11 @@ const ONLINE_MS = 45000;      // the Mac counts as online if it asked within thi
 const CHUNK = 1024 * 1024;    // bytes per piece when a file is read from the Mac
 const MAX_UP = 4 * 1024 * 1024;   // biggest upload piece the page may send
 const MAX_FILE = 8 * 1024 * 1024 * 1024;   // 8 GB per file
-const OPS = new Set(['info', 'jobs', 'new', 'write', 'start', 'cancel', 'delete', 'read', 'log', 'ai_models', 'ai_start', 'ai_read', 'ai_stop']);   // ai_*: TrivediAI (ai.js)
+const OPS = new Set(['info', 'jobs', 'new', 'write', 'start', 'cancel', 'delete', 'read', 'log', 'ai_models', 'ai_start', 'ai_read', 'ai_stop', 'media_new', 'media_job']);   // ai_*, media_*: TrivediAI (ai.js)
 
 const b64u = { enc: s => btoa(unescape(encodeURIComponent(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''), dec: s => decodeURIComponent(escape(atob(String(s).replace(/-/g, '+').replace(/_/g, '/')))) };
 const cleanId = s => (/^[a-z0-9]{6,32}$/.test(String(s || '')) ? String(s) : '');
-const cleanKind = s => (['face', 'target', 'result'].includes(s) ? s : '');
+const cleanKind = s => (['face', 'target', 'result', 'source'].includes(s) ? s : '');
 const cleanName = s => String(s || '').replace(/[\u0000-\u001f\\/:*?"<>|]/g, ' ').trim().slice(0, 120);
 
 function st(L) {   // in memory only; gone when the object sleeps (the Mac's next poll rebuilds it)
@@ -132,7 +132,7 @@ export async function studioUser(L, req, p, me, H) {
 
 // A photo or video from the Mac. Players ask for a part ("Range"); we answer with at most one piece and they ask again.
 // A download (dl=1, no Range) is streamed piece by piece.
-async function sendFile(L, req, job, kind, dl) {
+export async function sendFile(L, req, job, kind, dl) {
   if (!job || !kind) return new Response('Not found', { status: 404 });
   const first = await rpc(L, 'read', { job, kind, offset: 0, len: 0 });   // len 0 = only tell me about the file
   const size = Number(first.data.size) || 0, type = /^[a-z0-9.+-]+\/[a-z0-9.+-]+$/i.test(first.data.type || '') ? first.data.type : 'application/octet-stream';
