@@ -1,1 +1,1 @@
-{"version": "8.3.2", "notes": "Fixes typing the MAC address when adding a provider. Type just the 12 letters and numbers \u2014 the colons are added for you."}
+{"version": "8.4", "notes": "Videos keep playing: if the connection drops or the picture gets stuck, the app reconnects by itself at the same spot. The screen also stays on while a video is loading."}
