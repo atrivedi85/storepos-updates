@@ -183,15 +183,19 @@ const maskBody = b => { try { return JSON.parse(JSON.stringify(b, (k, v) => type
 export function extAuth(core, c, req, limited) {
   const u = cfgOf(core), b = req.body || {}, f = extAuthFields(b), ip = req.ip || '?';
   const log = core.kv('wifiauthlog', []).filter(x => x.at > now() - 2 * 864e5).slice(-7); log.push({ at: now(), method: req.method, keys: Object.keys(b).slice(0, 30), body: maskBody(b), got: { room: f.room, last: f.last ? f.last[0] + '…' : '', mac: f.mac } }); core.setKv('wifiauthlog', log);
-  if (b.event === 'test') return { status: 200, json: { success: true, message: 'Hotel Desk received the test.' } };   // UniFi's Test button sends {event:'test', site_id, sent_at}
-  if (!(u.on && u.key)) return { status: 403, json: { success: false, authorized: false, message: 'Wi-Fi sign-in is not set up at this hotel. Ask the front desk.' } };
-  if (limited(core, 'wifiauth:' + ip + ':' + f.mac, 15, 10 * 6e4)) return { status: 429, json: { success: false, authorized: false, message: 'Too many tries. Wait 10 minutes or ask the front desk.' } };
+  if (b.event === 'test') return { status: 200, json: { approved: true, success: true, message: 'Hotel Desk received the test.' } };   // UniFi's Test button sends {event:'test', site_id, sent_at}
+  if (!(u.on && u.key)) return { status: 403, json: { approved: false, success: false, authorized: false, message: 'Wi-Fi sign-in is not set up at this hotel. Ask the front desk.' } };
+  if (limited(core, 'wifiauth:' + ip + ':' + f.mac, 15, 10 * 6e4)) return { status: 429, json: { approved: false, success: false, authorized: false, message: 'Too many tries. Wait 10 minutes or ask the front desk.' } };
   const room = String(f.room).trim().toUpperCase(), last = String(f.last).trim().toLowerCase().replace(/\s+/g, ' ');
-  if (!room || !last) return { status: 400, json: { success: false, authorized: false, message: 'Type your room number and last name.' } };
+  if (!room || !last) return { status: 400, json: { approved: false, success: false, authorized: false, message: 'Type your room number and last name.' } };
   const r = core.activeRes().find(x => x.status === 'inhouse' && String(x.room || '').toUpperCase() === room && String(x.last || '').trim().toLowerCase().replace(/\s+/g, ' ') === last);
-  if (!r) { core.log('Wi-Fi', 'room sign-in did not match for room ' + clip(room, 10)); return { status: 403, json: { success: false, authorized: false, message: 'That room number and last name do not match a guest staying now. Check the spelling or ask the front desk.' } }; }
-  if (f.mac && !(r.wifiDevices || []).includes(f.mac) && (r.wifiDevices || []).length >= u.devices) return { status: 403, json: { success: false, authorized: false, message: 'This room already has ' + u.devices + ' devices online. Ask the front desk.' } };
+  if (!r) { core.log('Wi-Fi', 'room sign-in did not match for room ' + clip(room, 10)); return { status: 403, json: { approved: false, success: false, authorized: false, message: 'That room number and last name do not match a guest staying now. Check the spelling or ask the front desk.' } }; }
+  if (f.mac && !(r.wifiDevices || []).includes(f.mac) && (r.wifiDevices || []).length >= u.devices) return { status: 403, json: { approved: false, success: false, authorized: false, message: 'This room already has ' + u.devices + ' devices online. Ask the front desk.' } };
   core.log('Wi-Fi', 'room ' + room + ' signed in a device');
-  const mins = minutesLeft(core, c, r.depart), ok = { success: true, authorized: true, status: 'authorized', timeLimitMinutes: mins, minutes: mins, message: 'Welcome! You are online until check-out.' };
+  const mins = minutesLeft(core, c, r.depart);
+  // UniFi's External Authorization only lets the guest on when the answer says approved:true (help.ui.com article 45659776618519, checked Dec 16 2026).
+  // Before, we sent success/authorized only: UniFi read that as "denied", and the guest got in only on the 2nd try because our own API call had already let the device on.
+  const ok = { approved: true, expires_at: Math.floor(now() / 1000) + mins * 60, ...(u.kbps ? { rate_limit_down_kbps: Math.max(2, Math.min(100000, u.kbps)), rate_limit_up_kbps: Math.max(2, Math.min(100000, u.kbps)) } : {}),
+    success: true, authorized: true, status: 'authorized', timeLimitMinutes: mins, minutes: mins, message: 'Welcome! You are online until check-out.' };
   return f.mac ? { status: 200, json: ok, task: { kind: 'unifi', act: 'login', res: r.id, mac: f.mac, ext: true } } : { status: 200, json: ok };
 }

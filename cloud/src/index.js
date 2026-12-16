@@ -218,7 +218,7 @@ export default {
       let obj = Object.fromEntries(url.searchParams); if (req.method === 'POST') { const t = await req.text(); let j = null; try { j = JSON.parse(t); } catch (e) { j = Object.fromEntries(new URLSearchParams(t)); } obj = { ...obj, ...(j && typeof j === 'object' ? j : {}) }; }
       let last = null;
       for (const slug of slugs) { const hotel = await hotelLookup(env, url.origin, { slug }); if (!hotel) continue; const r = await hotelPub(env, new Request(req.url, { method: 'POST', headers: req.headers }), hotel, '/pub/wifiauth', '', JSON.stringify(obj)); if (r.status === 200) return r; last = r; }
-      return last || new Response(JSON.stringify({ success: false, message: 'Not found' }), { status: 404, headers: { 'content-type': 'application/json' } });
+      return last || new Response(JSON.stringify({ approved: false, success: false, message: 'Not found' }), { status: 404, headers: { 'content-type': 'application/json' } });
     }
     if (path.startsWith('/hotel/wifi/')) {   // the hotel Wi-Fi sign-in page (UniFi external portal): /hotel/wifi/<slug> or <slug>+<slug> for hotels that share one network
       const sl = decodeURIComponent(path.slice(12)).toLowerCase().replace(/\/+$/, '').split(/[+ ,]/).filter(Boolean);

@@ -246,9 +246,10 @@ await t('UniFi Wi-Fi: key saved but never shown; test lists consoles and sites; 
   // UniFi External Authorization: the fields are found by name in JSON or form-like shapes; a match authorizes the device and answers 200, no match 403
   authorized = null; r = await site.pub('/hotel/book/' + slug + '/api/wifiauth', { method: 'POST', body: { client: { mac: 'AA:BB:CC:DD:EE:FF' }, form: [{ name: 'Room Number', value: free[0] }, { name: 'Last Name', value: "O'WIFI" }] } });
   assert.equal(r.status, 200, JSON.stringify(r.json)); assert.equal(r.json.success, true);
+  assert.equal(r.json.approved, true, 'UniFi lets the guest on only with approved:true'); assert.ok(r.json.expires_at > Date.now() / 1000 + 3600 && r.json.expires_at < Date.now() / 1000 + 400 * 86400, 'until check-out, in seconds');
   for (let i = 0; i < 100 && !authorized; i++) await new Promise(ok => setTimeout(ok, 20));   // UniFi gets its yes at once; the device is let on right after (Dec 16)
   assert.equal(authorized.action, 'AUTHORIZE_GUEST_ACCESS');
-  r = await site.pub('/hotel/book/' + slug + '/api/wifiauth', { method: 'POST', body: { roomNumber: free[0], lastName: 'Wrong', mac: 'aa:bb:cc:dd:ee:01' } }); assert.equal(r.status, 403); assert.equal(r.json.success, false);
+  r = await site.pub('/hotel/book/' + slug + '/api/wifiauth', { method: 'POST', body: { roomNumber: free[0], lastName: 'Wrong', mac: 'aa:bb:cc:dd:ee:01' } }); assert.equal(r.status, 403); assert.equal(r.json.success, false); assert.equal(r.json.approved, false);
   const lg = (await call('GET', '/unifi/authlog', null, { cookie: owner })).json.log; assert.ok(lg.length >= 2); assert.equal(lg[0].got.room, free[0]); assert.ok(!JSON.stringify(lg).includes(KEY));
   assert.equal((await call('GET', '/unifi/authlog', null, { cookie: desk })).status, 403);
   // check-out removes the code
