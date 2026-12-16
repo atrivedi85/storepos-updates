@@ -70,7 +70,7 @@ test('Milan invites a friend; the email comes from him; the friend signs up and 
   const s = await signup(pal, 'pal@example.com', 'Pal Friend', code); assert.equal(s.status, 200); assert.equal(s.data.ready, true);
   const ownerNote = sent.pop(); assert.match(ownerNote, /^To: <owner@example\.com>/m);
   assert.equal((await pal.login('pal@example.com')).status, 200, 'ready right away');
-  const me = await pal.call('GET', '/api/my-access'); assert.deepEqual(me.data.apps, { books: false, pos: false, pdf: true, draft: true, math: false, hotel: false, fly: false, ai: false });
+  const me = await pal.call('GET', '/api/my-access'); assert.deepEqual(me.data.apps, { books: false, pos: false, pdf: true, draft: true, math: false, hotel: false, fly: false, ai: false, aimedia: false });
   assert.equal(L.findUser('pal@example.com').invitedBy, 'dalsania.milan@gmail.com');
   assert.equal((await milan.call('GET', '/api/friends')).data.invites[0].status, 'joined');
   assert.equal((await pal.call('POST', '/api/friend/check', { code })).status, 410, 'works once');

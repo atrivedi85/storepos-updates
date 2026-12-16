@@ -59,7 +59,7 @@
     }
     var apps = [['Store POS back office', '/pos/', 'pos'], ['Ledger Desk', '/books/', 'books'], ['PdfStudio', '/pdfstudio/', 'pdfstudio'], ['Hotel Desk', '/hotel/', 'hotel']];
     if (me.apps && me.apps.fly) apps.push(['FlyFast', '/flyfast/', 'fly']);
-    if (me.apps && me.apps.ai) apps.push(['TrivediAI', '/ai/', 'ai']);
+    if (me.apps && (me.apps.ai || me.apps.aimedia)) apps.push(['TrivediAI', '/ai/', 'ai']);
     var storeRows = stores === null ? '<div class="t" style="text-transform:none;letter-spacing:0;font-weight:500">Loading…</div>' : stores.length ? stores.map(function (s) { return '<a href="/pos/?store=' + encodeURIComponent(s.storeId) + '">' + esc(s.name) + '<small>' + esc(ROLE[s.role] || s.role) + (s.pending ? ' · waiting' : '') + '</small></a>'; }).join('') : '<div class="t" style="text-transform:none;letter-spacing:0;font-weight:500">No stores yet</div>';
     wrap.innerHTML = '<button class="btn" id="b" aria-haspopup="true" aria-expanded="' + openMenu + '" aria-label="Account menu"><span class="av">' + esc(initials(me)) + '</span><span class="nm">' + esc(me.name || me.username) + '</span><span class="car" aria-hidden="true">▾</span></button>' +
       '<div class="m' + (openMenu ? ' o' : '') + '" role="menu"><div class="hd"><b>' + esc(me.name || me.username) + '</b><span>' + esc(me.email || me.username) + '</span></div>' +

@@ -10,7 +10,7 @@ let mode = 'chat', picked = false, attach = null, shape = 'auto', secs = 5;   //
 const PIECE = 4 * 1024 * 1024, PIC = /\.(jpe?g|png|webp|heic)$/i, VID = /\.(mp4|mov|m4v|webm|mkv|avi)$/i;
 const fileUrl = (job, kind, dl) => '/api/tai/file?job=' + encodeURIComponent(job) + (kind === 'source' ? '&kind=source' : '') + (dl ? '&dl=1' : '');
 const mmss = ms => { const t = Math.max(0, Math.round(ms / 1000)); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
-const mediaOn = () => !!(ST && ST.admin && ST.media);   // pictures and video; the Ad button also needs ST.ad (adOn)
+const mediaOn = () => !!(ST && ST.media);   // pictures and video; the Ad button also needs ST.ad (adOn)
 const adOn = () => mediaOn() && !!ST.ad;
 
 async function api(method, path, body) {

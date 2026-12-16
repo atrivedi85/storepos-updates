@@ -132,9 +132,9 @@ export async function studioUser(L, req, p, me, H) {
 
 // A photo or video from the Mac. Players ask for a part ("Range"); we answer with at most one piece and they ask again.
 // A download (dl=1, no Range) is streamed piece by piece.
-export async function sendFile(L, req, job, kind, dl, op = 'read') {   // op 'brand_read': TrivediAI's brand kit (no job)
+export async function sendFile(L, req, job, kind, dl, op = 'read', extra = {}) {   // op 'brand_read': TrivediAI's brand kit (no job); extra: who is asking (TrivediAI)
   if ((!job && op === 'read') || !kind) return new Response('Not found', { status: 404 });
-  const first = await rpc(L, op, { job, kind, offset: 0, len: 0 });   // len 0 = only tell me about the file
+  const first = await rpc(L, op, { ...extra, job, kind, offset: 0, len: 0 });   // len 0 = only tell me about the file
   const size = Number(first.data.size) || 0, type = /^[a-z0-9.+-]+\/[a-z0-9.+-]+$/i.test(first.data.type || '') ? first.data.type : 'application/octet-stream';
   const name = cleanName(first.data.name) || kind;
   const base = { 'content-type': type, 'accept-ranges': 'bytes', 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff',
@@ -144,14 +144,14 @@ export async function sendFile(L, req, job, kind, dl, op = 'read') {   // op 'br
     let a = m[1] ? Number(m[1]) : Math.max(0, size - Number(m[2])), b = m[1] && m[2] ? Number(m[2]) : size - 1;
     if (!(a < size)) return new Response(null, { status: 416, headers: { 'content-range': 'bytes */' + size } });
     b = Math.min(b, size - 1, a + CHUNK - 1);
-    const r = await rpc(L, op, { job, kind, offset: a, len: b - a + 1 });
+    const r = await rpc(L, op, { ...extra, job, kind, offset: a, len: b - a + 1 });
     return new Response(r.bytes, { status: 206, headers: { ...base, 'content-range': 'bytes ' + a + '-' + (a + r.bytes.length - 1) + '/' + size, 'content-length': String(r.bytes.length) } });
   }
   let off = 0;
   const body = new ReadableStream({
     async pull(c) {
       if (off >= size) return c.close();
-      try { const r = await rpc(L, op, { job, kind, offset: off, len: Math.min(CHUNK, size - off) }); if (!r.bytes.length) return c.close(); off += r.bytes.length; c.enqueue(r.bytes); }
+      try { const r = await rpc(L, op, { ...extra, job, kind, offset: off, len: Math.min(CHUNK, size - off) }); if (!r.bytes.length) return c.close(); off += r.bytes.length; c.enqueue(r.bytes); }
       catch (e) { c.error(e); }
     },
   });

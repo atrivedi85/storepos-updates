@@ -362,3 +362,45 @@ test('TrivediAI brand kit from a website: logo, name, phone, address and photos 
     assert.equal((await owner.call('POST', '/api/tai/brand/delete', { kind: 'site' })).data.site.photos.length, 0);
   } finally { site.close(); }
 });
+
+test('TrivediAI shared with family: with "pictures, video & ads" ticked a login makes its own; nobody sees anybody else\'s jobs or brand kit', async () => {
+  await makeUser('brother1', { apps: { aimedia: true } }); const bro = new Br('10.0.0.6'); await bro.login('brother1');
+  await makeUser('wife1', { apps: { ai: true, aimedia: true } }); const wife = new Br('10.0.0.7'); await wife.login('wife1');
+  // the box alone opens chat, pictures, video and the Ad Maker; a plain TrivediAI login still has chat only
+  const st = (await bro.call('GET', '/api/tai/status')).data; assert.equal(st.can, true); assert.equal(st.admin, false);
+  assert.deepEqual(st.media, { ready: true, image: true, video: true, why: '' }); assert.equal(st.ad.ready, true);
+  assert.equal((await member.call('POST', '/api/tai/media', { mode: 'image', prompt: 'a cube' })).status, 403);
+  assert.equal((await staff.call('POST', '/api/tai/media', { mode: 'image', prompt: 'a cube' })).status, 403);
+
+  // each has their own brand kit; the owner's stays the owner's
+  const bup = async (who, kind, body, name) => (await fetch(h.url + '/api/tai/brand/upload?kind=' + kind + '&offset=0&total=' + body.length + '&name=' + encodeURIComponent(name), { method: 'POST', headers: who.hdr({ 'content-type': 'application/octet-stream' }), body })).json();
+  const ownerLogo = await (await fetch(h.url + '/api/tai/brand/file?kind=logo', { headers: owner.hdr() })).text();
+  assert.equal((await bro.call('GET', '/api/tai/brand')).data.logo, null);
+  assert.deepEqual(await bup(bro, 'logo', Buffer.from('BROTHER-LOGO'), 'shop.png'), { got: 12, done: true });
+  assert.equal(await (await fetch(h.url + '/api/tai/brand/file?kind=logo', { headers: bro.hdr() })).text(), 'BROTHER-LOGO');
+  assert.equal((await wife.call('GET', '/api/tai/brand')).data.logo, null);
+  assert.equal(await (await fetch(h.url + '/api/tai/brand/file?kind=logo', { headers: owner.hdr() })).text(), ownerLogo);
+  assert.equal((await wife.call('POST', '/api/tai/brand/delete', { kind: 'logo' })).status, 200);
+  assert.equal(await (await fetch(h.url + '/api/tai/brand/file?kind=logo', { headers: bro.hdr() })).text(), 'BROTHER-LOGO');
+
+  // a picture belongs to whoever made it; the owner can still see it
+  const p = await bro.call('POST', '/api/tai/media', { mode: 'image', prompt: 'a red shop sign' }); assert.equal(p.status, 200, JSON.stringify(p.data));
+  await bro.call('POST', '/api/tai/media/start', { job: p.data.job.id });
+  const done = await made(bro, p.data.job.id); assert.equal(done.state, 'done', done.error);
+  assert.equal((await fetch(h.url + '/api/tai/file?job=' + p.data.job.id, { headers: bro.hdr() })).status, 200);
+  for (const r of [await wife.call('GET', '/api/tai/media/job?job=' + p.data.job.id), await fetch(h.url + '/api/tai/file?job=' + p.data.job.id, { headers: wife.hdr() }),
+    await wife.call('POST', '/api/tai/media/cancel', { job: p.data.job.id }), await wife.call('POST', '/api/tai/media', { mode: 'image', prompt: 'change it', from: p.data.job.id })])
+    assert.notEqual(r.status, 200);
+  assert.equal((await owner.call('GET', '/api/tai/media/job?job=' + p.data.job.id)).status, 200);
+
+  // an ad plan is theirs alone too, and the ad is made with their own logo
+  const a = await bro.call('POST', '/api/tai/ad', { script: 'Come to our shop for the best deals in town.', shape: 'square', length: 6, voice: 'none' }); assert.equal(a.status, 200, JSON.stringify(a.data));
+  const plan = await adState(bro, a.data.job.id, ['review', 'failed']); assert.equal(plan.state, 'review', plan.error);
+  assert.notEqual((await wife.call('GET', '/api/tai/ad/job?job=' + a.data.job.id)).status, 200);
+  assert.notEqual((await wife.call('POST', '/api/tai/ad/go', { job: a.data.job.id, scenes: plan.scenes })).status, 200);
+  const before = ffCalls().length;
+  assert.equal((await bro.call('POST', '/api/tai/ad/go', { job: a.data.job.id, scenes: plan.scenes })).status, 200);
+  const ad = await adState(bro, a.data.job.id, ['done', 'failed'], 60000); assert.equal(ad.state, 'done', ad.error);
+  const used = ffCalls().slice(before).flat().join(' ');
+  assert.match(used, /brand[\\/]u-[0-9a-f]{16}[\\/]logo\.png/); assert.doesNotMatch(used, /brand[\\/]logo\./);
+});

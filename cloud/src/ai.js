@@ -6,7 +6,8 @@
 // Conversations are kept only in the person's own browser.
 //
 // Who may use it: the site owner, and every login with the "TrivediAI" box ticked in People and logins (app switch "ai").
-// Pictures and video (Dec 16 2026): the site owner only, for now. They are jobs on the Mac (made by Draw Things there); the
+// Pictures, video and ads (Dec 16 2026): the site owner and every login with "TrivediAI pictures, video & ads" (app switch
+// "aimedia") ticked. The Mac is told who asks ("who"); each person sees only their own creations and has their own brand kit. They are jobs on the Mac (made by Draw Things there); the
 // files stay on the Mac and are passed along piece by piece when the page shows, plays or downloads them.
 import { studioRpc, studioOnline, sendFile } from './studio.js';
 import { appOn } from './accounts.js';
@@ -22,16 +23,17 @@ const fail = (H, e) => H.json(typeof e.code === 'number' ? e.code : 502, { error
 
 export async function aiUser(L, req, p, me, H) {
   if (!p.startsWith('/api/tai/')) return null;
-  const can = !!me.admin || appOn(me, 'ai');
+  const media = !!me.admin || appOn(me, 'aimedia'), can = !!me.admin || appOn(me, 'ai') || media;
+  const WHO = { who: me.username, admin: !!me.admin };
   if (p === '/api/tai/status' && req.method === 'GET') {
     if (!can) return H.json(200, { can: false, name: me.name });
     if (!studioOnline(L)) return H.json(200, { can: true, name: me.name, admin: !!me.admin, online: false, models: [] });
     try {
       const r = (await studioRpc(L, 'ai_models', {})).data, mi = (L.studio && L.studio.info && L.studio.info.media) || null;
-      const media = me.admin ? (mi ? { ready: !!mi.ready, image: !!mi.image, video: !!mi.video, why: String(mi.why || '').slice(0, 200) } : { ready: false, image: false, video: false, why: 'Update Trivedi Home on the Mac to make pictures and video.' }) : null;
+      const mediaSt = media ? (mi ? { ready: !!mi.ready, image: !!mi.image, video: !!mi.video, why: String(mi.why || '').slice(0, 200) } : { ready: false, image: false, video: false, why: 'Update Trivedi Home on the Mac to make pictures and video.' }) : null;
       const ai2 = (L.studio && L.studio.info && L.studio.info.ad) || null;
-      const ad = me.admin ? (ai2 ? { ready: !!ai2.ready, voice: !!ai2.voice, captions: !!ai2.captions, why: String(ai2.why || '').slice(0, 200) } : { ready: false, voice: false, captions: false, why: 'Update Trivedi Home on the Mac to make ads.' }) : null;
-      return H.json(200, { can: true, name: me.name, admin: !!me.admin, online: true, ready: !!r.ready, models: (r.models || []).slice(0, 30), busy: r.busy || 0, max: r.max || 0, media, ad });
+      const ad = media ? (ai2 ? { ready: !!ai2.ready, voice: !!ai2.voice, captions: !!ai2.captions, why: String(ai2.why || '').slice(0, 200) } : { ready: false, voice: false, captions: false, why: 'Update Trivedi Home on the Mac to make ads.' }) : null;
+      return H.json(200, { can: true, name: me.name, admin: !!me.admin, online: true, ready: !!r.ready, models: (r.models || []).slice(0, 30), busy: r.busy || 0, max: r.max || 0, media: mediaSt, ad });
     }
     catch (e) { return H.json(200, { can: true, name: me.name, admin: !!me.admin, online: false, models: [], why: e.message }); }
   }
@@ -60,14 +62,14 @@ export async function aiUser(L, req, p, me, H) {
       return H.json(200, { text: r.text || '', next: r.next || 0, done: !!r.done, error: r.error || '', stats: r.stats || {}, thinking: !!r.thinking });
     }
     if (p.startsWith('/api/tai/ad') || p.startsWith('/api/tai/brand')) {   // Ad Maker and its brand kit: the site owner only, for now
-      if (!me.admin) return H.json(403, { error: 'The Ad Maker is only for the site owner right now.' });
+      if (!media) return H.json(403, { error: 'The Ad Maker is not turned on for your login. Ask the owner.' });
       const piece = async () => { const bytes = new Uint8Array(await req.arrayBuffer()); return bytes; };
       if (p === '/api/tai/ad' && req.method === 'POST') {
         const b = await H.jbody(40000), script = String(b.script || '').trim();
         if (script.length < 10) return H.json(400, { error: 'Paste the script of the ad (what it should say or show).' });
         if (script.length > 6000) return H.json(400, { error: 'That script is too long. Keep it under 6,000 letters.' });
         const body = new TextEncoder().encode(JSON.stringify({ script, shape: ['tall', 'wide', 'square'].includes(b.shape) ? b.shape : 'tall', length: Math.max(8, Math.min(180, Number(b.length) || 30)), voice: ['man', 'woman', 'upload', 'none'].includes(b.voice) ? b.voice : 'woman' }));
-        const r = (await studioRpc(L, 'ad_new', {}, body)).data;
+        const r = (await studioRpc(L, 'ad_new', WHO, body)).data;
         L.log(me.username, 'TrivediAI: asked the Mac to plan an ad');
         return H.json(200, r);
       }
@@ -75,43 +77,43 @@ export async function aiUser(L, req, p, me, H) {
         const job = jobId(url.searchParams.get('job')), offset = Number(url.searchParams.get('offset')), total = Number(url.searchParams.get('total'));
         if (!job || !Number.isInteger(offset) || offset < 0 || !Number.isInteger(total) || total < 1 || total > MAX_SRC) return H.json(400, { error: 'That file is too big or the upload went wrong.' });
         const bytes = await piece(); if (!bytes.length || bytes.length > MAX_UP || offset + bytes.length > total) return H.json(400, { error: 'Bad upload piece' });
-        return H.json(200, (await studioRpc(L, 'write', { job, kind: 'voice', name: fname(url.searchParams.get('name')), offset, total }, bytes)).data);
+        return H.json(200, (await studioRpc(L, 'write', { ...WHO, job, kind: 'voice', name: fname(url.searchParams.get('name')), offset, total }, bytes)).data);
       }
-      if (p === '/api/tai/ad/start' && req.method === 'POST') { const b = await H.jbody(); return H.json(200, (await studioRpc(L, 'start', { job: jobId(b.job) })).data); }
-      if (p === '/api/tai/ad/job' && req.method === 'GET') return H.json(200, (await studioRpc(L, 'ad_job', { job: jobId(url.searchParams.get('job')) })).data);
+      if (p === '/api/tai/ad/start' && req.method === 'POST') { const b = await H.jbody(); return H.json(200, (await studioRpc(L, 'start', { ...WHO, job: jobId(b.job) })).data); }
+      if (p === '/api/tai/ad/job' && req.method === 'GET') return H.json(200, (await studioRpc(L, 'ad_job', { ...WHO, job: jobId(url.searchParams.get('job')) })).data);
       if (p === '/api/tai/ad/go' && req.method === 'POST') {
         const b = await H.jbody(120000), scenes = Array.isArray(b.scenes) ? b.scenes.slice(0, 40).map(x => ({ say: String((x && x.say) || '').slice(0, 600), show: String((x && x.show) || '').slice(0, 600), caption: String((x && x.caption) || '').slice(0, 60), seconds: Number(x && x.seconds) || 4, photo: /^p\d{1,3}$/.test(String((x && x.photo) || '')) ? String(x.photo) : '' })) : [];
         if (!scenes.length) return H.json(400, { error: 'Keep at least one scene.' });
-        return H.json(200, (await studioRpc(L, 'ad_go', {}, new TextEncoder().encode(JSON.stringify({ job: jobId(b.job), scenes })))).data);
+        return H.json(200, (await studioRpc(L, 'ad_go', WHO, new TextEncoder().encode(JSON.stringify({ job: jobId(b.job), scenes })))).data);
       }
-      if (p === '/api/tai/ad/cancel' && req.method === 'POST') { const b = await H.jbody(); return H.json(200, (await studioRpc(L, 'cancel', { job: jobId(b.job) })).data); }
+      if (p === '/api/tai/ad/cancel' && req.method === 'POST') { const b = await H.jbody(); return H.json(200, (await studioRpc(L, 'cancel', { ...WHO, job: jobId(b.job) })).data); }
       const kq = url.searchParams.get('kind') || '', kind = ['logo', 'end', 'music'].includes(kq) || /^photo:p\d{1,3}$/.test(kq) ? kq : '';
       if (p === '/api/tai/brand/site' && req.method === 'POST') {   // read the owner's website into the brand kit (done on the Mac)
         const b = await H.jbody(), site = String(b.url || '').trim();
         if (!site || site.length > 300 || /\s/.test(site)) return H.json(400, { error: 'Type your website address, like flyfast.in' });
         L.log(me.username, 'TrivediAI: brand kit from a website');
-        return H.json(200, (await studioRpc(L, 'brand_site', { url: site })).data);
+        return H.json(200, (await studioRpc(L, 'brand_site', { ...WHO, url: site })).data);
       }
-      if (p === '/api/tai/brand' && req.method === 'GET') return H.json(200, (await studioRpc(L, 'brand_info', {})).data);
+      if (p === '/api/tai/brand' && req.method === 'GET') return H.json(200, (await studioRpc(L, 'brand_info', WHO)).data);
       if (p === '/api/tai/brand/upload' && req.method === 'POST') {
         if (!['logo', 'end', 'music'].includes(kind)) return H.json(400, { error: 'Bad upload' });
         const offset = Number(url.searchParams.get('offset')), total = Number(url.searchParams.get('total'));
         if (!kind || !Number.isInteger(offset) || offset < 0 || !Number.isInteger(total) || total < 1 || total > 512 * 1024 * 1024) return H.json(400, { error: 'That file is too big (512 MB at most) or the upload went wrong.' });
         const bytes = await piece(); if (!bytes.length || bytes.length > MAX_UP || offset + bytes.length > total) return H.json(400, { error: 'Bad upload piece' });
-        return H.json(200, (await studioRpc(L, 'brand_write', { kind, name: fname(url.searchParams.get('name')), offset, total }, bytes)).data);
+        return H.json(200, (await studioRpc(L, 'brand_write', { ...WHO, kind, name: fname(url.searchParams.get('name')), offset, total }, bytes)).data);
       }
-      if (p === '/api/tai/brand/file' && req.method === 'GET') return kind ? await sendFile(L, req, '', kind, false, 'brand_read') : H.json(400, { error: 'Bad request' });
-      if (p === '/api/tai/brand/delete' && req.method === 'POST') { const b = await H.jbody(); return H.json(200, (await studioRpc(L, 'brand_delete', { kind: ['logo', 'end', 'music', 'site'].includes(b.kind) ? b.kind : '' })).data); }
+      if (p === '/api/tai/brand/file' && req.method === 'GET') return kind ? await sendFile(L, req, '', kind, false, 'brand_read', WHO) : H.json(400, { error: 'Bad request' });
+      if (p === '/api/tai/brand/delete' && req.method === 'POST') { const b = await H.jbody(); return H.json(200, (await studioRpc(L, 'brand_delete', { ...WHO, kind: ['logo', 'end', 'music', 'site'].includes(b.kind) ? b.kind : '' })).data); }
       return H.json(404, { error: 'Not found' });
     }
     if (p.startsWith('/api/tai/media') || p === '/api/tai/file') {   // pictures and video: the site owner only, for now
-      if (!me.admin) return H.json(403, { error: 'Pictures and video are only for the site owner right now.' });
+      if (!media) return H.json(403, { error: 'Pictures and video are not turned on for your login. Ask the owner.' });
       if (p === '/api/tai/media' && req.method === 'POST') {
         const b = await H.jbody(), mode = b.mode === 'video' ? 'video' : b.mode === 'image' ? 'image' : '', prompt = String(b.prompt || '').trim();
         if (!mode) return H.json(400, { error: 'Choose picture or video.' });
         if (!prompt) return H.json(400, { error: 'Say what to make.' });
         if (prompt.length > 2000) return H.json(400, { error: 'That is too long. Keep it under 2,000 letters.' });
-        const r = (await studioRpc(L, 'media_new', { mode, prompt, shape: ['wide', 'square', 'tall'].includes(b.shape) ? b.shape : 'auto', seconds: Math.max(1, Math.min(60, Number(b.seconds) || 5)), source: !!b.source, from: jobId(b.from) })).data;
+        const r = (await studioRpc(L, 'media_new', { ...WHO, mode, prompt, shape: ['wide', 'square', 'tall'].includes(b.shape) ? b.shape : 'auto', seconds: Math.max(1, Math.min(60, Number(b.seconds) || 5)), source: !!b.source, from: jobId(b.from) })).data;
         L.log(me.username, 'TrivediAI: asked the Mac for a ' + (mode === 'video' ? 'video' : 'picture'));
         return H.json(200, r);
       }
@@ -120,15 +122,15 @@ export async function aiUser(L, req, p, me, H) {
         if (!job || !Number.isInteger(offset) || offset < 0 || !Number.isInteger(total) || total < 1 || total > MAX_SRC) return H.json(400, { error: 'That file is too big (2 GB at most) or the upload went wrong.' });
         const bytes = new Uint8Array(await req.arrayBuffer());
         if (!bytes.length || bytes.length > MAX_UP || offset + bytes.length > total) return H.json(400, { error: 'Bad upload piece' });
-        return H.json(200, (await studioRpc(L, 'write', { job, kind: 'source', name: fname(url.searchParams.get('name')), offset, total }, bytes)).data);
+        return H.json(200, (await studioRpc(L, 'write', { ...WHO, job, kind: 'source', name: fname(url.searchParams.get('name')), offset, total }, bytes)).data);
       }
-      if (p === '/api/tai/media/start' && req.method === 'POST') { const b = await H.jbody(); return H.json(200, (await studioRpc(L, 'start', { job: jobId(b.job) })).data); }
-      if (p === '/api/tai/media/job' && req.method === 'GET') return H.json(200, (await studioRpc(L, 'media_job', { job: jobId(url.searchParams.get('job')) })).data);
-      if (p === '/api/tai/media/cancel' && req.method === 'POST') { const b = await H.jbody(); return H.json(200, (await studioRpc(L, 'cancel', { job: jobId(b.job) })).data); }
+      if (p === '/api/tai/media/start' && req.method === 'POST') { const b = await H.jbody(); return H.json(200, (await studioRpc(L, 'start', { ...WHO, job: jobId(b.job) })).data); }
+      if (p === '/api/tai/media/job' && req.method === 'GET') return H.json(200, (await studioRpc(L, 'media_job', { ...WHO, job: jobId(url.searchParams.get('job')) })).data);
+      if (p === '/api/tai/media/cancel' && req.method === 'POST') { const b = await H.jbody(); return H.json(200, (await studioRpc(L, 'cancel', { ...WHO, job: jobId(b.job) })).data); }
       if (p === '/api/tai/file' && req.method === 'GET') {
         const k = url.searchParams.get('kind'), job = jobId(url.searchParams.get('job'));
-        await studioRpc(L, 'media_job', { job });   // only TrivediAI's own pictures and videos (never a Studio face swap)
-        return await sendFile(L, req, job, k === 'source' ? 'source' : 'result', url.searchParams.get('dl') === '1');
+        await studioRpc(L, 'media_job', { ...WHO, job });   // only TrivediAI's own pictures and videos (never a Studio face swap), and only the asker's
+        return await sendFile(L, req, job, k === 'source' ? 'source' : 'result', url.searchParams.get('dl') === '1', 'read', WHO);
       }
       return H.json(404, { error: 'Not found' });
     }

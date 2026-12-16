@@ -12,7 +12,7 @@ Run:  python3 trivedi_home.py            (uses config.json next to this file)
 """
 import base64, json, mimetypes, os, re, shutil, signal, subprocess, sys, threading, time, urllib.error, urllib.request, uuid
 
-VERSION = '1.4.0'   # 1.4.0: brand kit from the owner's website. 1.3.1: videos up to 60 s (made in parts). 1.1.0 (Dec 15 2026): TrivediAI chat (Ollama). 1.2.0: pictures and video (Draw Things). 1.3.0: Ad Maker
+VERSION = '1.5.0'   # 1.5.0: shared with family logins (own creations, own brand kit). 1.4.0: brand kit from the owner's website. 1.3.1: videos up to 60 s (made in parts). 1.1.0 (Dec 15 2026): TrivediAI chat (Ollama). 1.2.0: pictures and video (Draw Things). 1.3.0: Ad Maker
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG_PATH = os.environ.get('TRIVEDI_HOME_CONFIG') or os.path.join(HERE, 'config.json')
 POLLERS = 4                      # how many "anything for me?" calls wait at the same time
@@ -127,6 +127,7 @@ def op_new(a, body):
 def op_write(a, body):
     with LOCK:
         j = read_job(a['job'])
+        check_mine(j, a)
         if j['state'] not in ('new',):
             raise ValueError('This job was already started.')
         kind, name, off, total = a['kind'], a.get('name') or '', int(a['offset']), int(a['total'])
@@ -154,6 +155,7 @@ def op_write(a, body):
 def op_start(a, body):
     with LOCK:
         j = read_job(a['job'])
+        check_mine(j, a)
         if j['state'] not in ('new', 'failed', 'cancelled'):
             raise ValueError('This job is already ' + j['state'] + '.')
         need = (('voice', 'recording'),) if j.get('kind') == 'ad' else ((('source', 'picture or video'),) if j.get('needSource') else ()) if j.get('kind') in MEDIA else (('face', 'face photo'), ('target', 'photo or video to change'))
@@ -171,6 +173,7 @@ def op_start(a, body):
 def op_cancel(a, body):
     with LOCK:
         j = read_job(a['job'])
+        check_mine(j, a)
         if j['state'] in ('waiting', 'review') or (j['state'] == 'new' and j.get('kind') == 'ad'):
             j.update(state='cancelled', note='Cancelled', ended=int(time.time() * 1000))
             save_job(j)
@@ -196,6 +199,7 @@ def op_delete(a, body):
 
 def op_read(a, body):
     j = read_job(a['job'])
+    check_mine(j, a)
     kind = a['kind']
     p = file_path(j, kind)
     if not p or not os.path.isfile(p):
@@ -394,11 +398,12 @@ def op_media_new(a, body):
     seconds = max(1, min(60, int(a.get('seconds') or 5)))
     jid = uuid.uuid4().hex[:12]
     os.makedirs(job_dir(jid))
-    j = {'id': jid, 'name': prompt[:60], 'kind': mode, 'prompt': prompt, 'shape': shape, 'seconds': seconds if mode == 'video' else None,
+    j = {'id': jid, 'name': prompt[:60], 'kind': mode, 'prompt': prompt, 'shape': shape, 'seconds': seconds if mode == 'video' else None, 'by': a.get('who'), 'byAdmin': bool(a.get('admin')),
          'state': 'new', 'made': int(time.time() * 1000), 'files': {}, 'needSource': bool(a.get('source'))}
     frm = a.get('from') or ''
     if frm:                                  # "change this": the earlier result becomes the starting point
         src = read_job(frm)
+        check_mine(src, a)
         p = file_path(src, 'result')
         if not p or not os.path.isfile(p):
             raise ValueError('That earlier picture or video is no longer on the Mac.')
@@ -420,6 +425,7 @@ def op_media_new(a, body):
 
 def op_media_job(a, body):
     j = read_job(a['job'])
+    check_mine(j, a)
     if j.get('kind') not in MEDIA + ('ad',):
         raise ValueError('That is not a TrivediAI picture or video.')
     o = public(j)
@@ -584,6 +590,33 @@ BRAND_DIR = os.path.join(CFG['dataDir'], 'brand')
 os.makedirs(BRAND_DIR, exist_ok=True)
 
 
+# Shared TrivediAI (Dec 16 2026): the website says who is asking ("who"; "admin" for the site owner). Each job remembers who
+# made it and only that person (or the owner) can see, change or download it. The owner's brand kit is data/brand/; anybody
+# else's is data/brand/u-<fingerprint of their login>/. Requests without "who" come from Studio (owner only on the website).
+import hashlib
+
+
+def brand_dir(a):
+    who = (a or {}).get('who')
+    if not who or (a or {}).get('admin'):
+        return BRAND_DIR
+    d = os.path.join(BRAND_DIR, 'u-' + hashlib.sha1(str(who).encode('utf-8')).hexdigest()[:16])
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
+def job_brand_dir(j):
+    return brand_dir({'who': j.get('by'), 'admin': j.get('byAdmin')})
+
+
+def check_mine(j, a):
+    who = (a or {}).get('who')
+    if who is None or (a or {}).get('admin'):
+        return
+    if j.get('by') != who:
+        raise ValueError('That is not one of yours.')
+
+
 def ad_cfg():
     return CFG.get('ad') or {}
 
@@ -610,22 +643,22 @@ def ad_ready():
 
 
 # brand kit: data/brand/<kind><ext>
-def brand_file(kind):
-    for f in os.listdir(BRAND_DIR):
+def brand_file(kind, bd=BRAND_DIR):
+    for f in os.listdir(bd):
         b, ext = os.path.splitext(f)
         if b == kind and ext.lower() in BRAND_KINDS.get(kind, ()):
-            return os.path.join(BRAND_DIR, f)
+            return os.path.join(bd, f)
     return None
 
 
 def op_brand_info(a, body):
-    out = {}
+    out, bd = {}, brand_dir(a)
     for k in BRAND_KINDS:
-        p = brand_file(k)
-        meta = os.path.join(BRAND_DIR, k + '.name')
+        p = brand_file(k, bd)
+        meta = os.path.join(bd, k + '.name')
         out[k] = {'name': open(meta, encoding='utf-8').read().strip() if os.path.isfile(meta) else os.path.basename(p), 'size': os.path.getsize(p), 'type': mimetypes.guess_type(p)[0] or 'application/octet-stream'} if p else None
-    si = site_info()
-    out['site'] = {'state': SITE.get('state') or ('done' if si else ''), 'error': SITE.get('error') or '',
+    si, st = site_info(bd), site_state(bd)
+    out['site'] = {'state': st.get('state') or ('done' if si else ''), 'error': st.get('error') or '',
                    'url': (si or {}).get('url', ''), 'name': (si or {}).get('name', ''), 'phone': (si or {}).get('phone', ''), 'email': (si or {}).get('email', ''),
                    'address': (si or {}).get('address', ''), 'photos': [{'id': p['id'], 'w': p.get('w'), 'h': p.get('h')} for p in (si or {}).get('photos') or []]}
     return out, None
@@ -638,7 +671,8 @@ def op_brand_write(a, body):
     ext = os.path.splitext(name)[1].lower()
     if ext not in BRAND_KINDS[kind]:
         raise ValueError('That kind of file does not fit here (' + (ext or 'no ending') + '). Use ' + ', '.join(BRAND_KINDS[kind]) + '.')
-    part = os.path.join(BRAND_DIR, kind + '.part')
+    bd = brand_dir(a)
+    part = os.path.join(bd, kind + '.part')
     with LOCK:
         got = os.path.getsize(part) if off and os.path.isfile(part) else 0
         if off != got or off + len(body) > total:
@@ -647,18 +681,19 @@ def op_brand_write(a, body):
             fh.write(body)
         got = off + len(body)
         if got == total:
-            old = brand_file(kind)
+            old = brand_file(kind, bd)
             if old:
                 os.remove(old)
-            os.replace(part, os.path.join(BRAND_DIR, kind + ext))
-            with open(os.path.join(BRAND_DIR, kind + '.name'), 'w', encoding='utf-8') as fh:
+            os.replace(part, os.path.join(bd, kind + ext))
+            with open(os.path.join(bd, kind + '.name'), 'w', encoding='utf-8') as fh:
                 fh.write(name[:120])
     return {'got': got, 'done': got == total}, None
 
 
 def op_brand_read(a, body):
     kind = str(a.get('kind') or '')
-    p = photo_path(kind[6:]) if kind.startswith('photo:') else (brand_file(kind) if kind in BRAND_KINDS else None)
+    bd = brand_dir(a)
+    p = photo_path(kind[6:], bd) if kind.startswith('photo:') else (brand_file(kind, bd) if kind in BRAND_KINDS else None)
     if not p:
         raise ValueError('Nothing is saved there yet.')
     meta = {'size': os.path.getsize(p), 'type': mimetypes.guess_type(p)[0] or 'application/octet-stream', 'name': kind.replace(':', '-') + os.path.splitext(p)[1]}
@@ -671,20 +706,20 @@ def op_brand_read(a, body):
 
 
 def op_brand_delete(a, body):
-    kind = a.get('kind')
+    kind, bd = a.get('kind'), brand_dir(a)
     if kind == 'site':
         with LOCK:
-            shutil.rmtree(PHOTO_DIR, ignore_errors=True)
-            for f in (SITE_JSON,) + tuple(os.path.join(BRAND_DIR, x) for x in os.listdir(BRAND_DIR) if x.startswith('site-logo')):
+            shutil.rmtree(os.path.join(bd, 'photos'), ignore_errors=True)
+            for f in (os.path.join(bd, 'site.json'),) + tuple(os.path.join(bd, x) for x in os.listdir(bd) if x.startswith('site-logo')):
                 if os.path.isfile(f):
                     os.remove(f)
-            SITE.update(state='', error='')
-        return op_brand_info({}, None)
+            site_state(bd).update(state='', error='')
+        return op_brand_info(a, None)
     with LOCK:
-        p = brand_file(kind) if kind in BRAND_KINDS else None
+        p = brand_file(kind, bd) if kind in BRAND_KINDS else None
         if p:
             os.remove(p)
-    return op_brand_info({}, None)
+    return op_brand_info(a, None)
 
 
 def clean_scenes(raw):
@@ -714,9 +749,11 @@ def clean_scenes(raw):
 # Only public web addresses are read (never this Mac's own network), at most 3 MB of page and 10 MB per picture.
 import html.parser, ipaddress, socket, urllib.parse
 
-SITE = {'state': '', 'error': ''}
-PHOTO_DIR = os.path.join(BRAND_DIR, 'photos')
-SITE_JSON = os.path.join(BRAND_DIR, 'site.json')
+SITES = {}                       # brand folder -> {'state', 'error'} while a website is being read
+
+
+def site_state(bd):
+    return SITES.setdefault(bd, {'state': '', 'error': ''})
 
 
 def public_url(u):
@@ -890,7 +927,8 @@ def _save_picture(data, ctype, base):
     return p
 
 
-def site_worker(url):
+def site_worker(url, bd):
+    PHOTO_DIR, SITE = os.path.join(bd, 'photos'), site_state(bd)
     try:
         info, logo_url, photo_urls = read_site(url)
         os.makedirs(PHOTO_DIR, exist_ok=True)
@@ -917,26 +955,26 @@ def site_worker(url):
         if logo_url:
             try:
                 data, ctype, _ = web_get(logo_url, 5 * 1024 * 1024, want_image=True)
-                tmp = _save_picture(data, ctype, os.path.join(BRAND_DIR, 'site-logo'))
+                tmp = _save_picture(data, ctype, os.path.join(bd, 'site-logo'))
                 info['logo'] = os.path.basename(tmp)
-                if not brand_file('logo') and os.path.splitext(tmp)[1].lower() in BRAND_KINDS['logo']:
-                    shutil.copyfile(tmp, os.path.join(BRAND_DIR, 'logo' + os.path.splitext(tmp)[1].lower()))
-                    with open(os.path.join(BRAND_DIR, 'logo.name'), 'w', encoding='utf-8') as fh:
+                if not brand_file('logo', bd) and os.path.splitext(tmp)[1].lower() in BRAND_KINDS['logo']:
+                    shutil.copyfile(tmp, os.path.join(bd, 'logo' + os.path.splitext(tmp)[1].lower()))
+                    with open(os.path.join(bd, 'logo.name'), 'w', encoding='utf-8') as fh:
                         fh.write('From ' + urllib.parse.urlparse(info['url']).hostname)
             except Exception as x:
                 log('website logo:', str(x)[:120])
         info['photos'] = photos
         info['read'] = int(time.time() * 1000)
-        with open(SITE_JSON, 'w', encoding='utf-8') as fh:
+        with open(os.path.join(bd, 'site.json'), 'w', encoding='utf-8') as fh:
             json.dump(info, fh, ensure_ascii=False)
         SITE.update(state='done', error='')
     except Exception as x:
         SITE.update(state='failed', error=('Could not read that website: ' + str(x))[:200])
 
 
-def site_info():
+def site_info(bd=BRAND_DIR):
     try:
-        with open(SITE_JSON, encoding='utf-8') as fh:
+        with open(os.path.join(bd, 'site.json'), encoding='utf-8') as fh:
             return json.load(fh)
     except Exception:
         return None
@@ -946,31 +984,34 @@ def op_brand_site(a, body):
     url = str(a.get('url') or '').strip()[:300]
     if not url:
         raise ValueError('Type your website address.')
+    bd = brand_dir(a)
+    SITE = site_state(bd)
     if SITE.get('state') == 'working':
         raise ValueError('Still reading the website. Wait a moment.')
     u = url if re.match(r'^https?://', url, re.I) else 'https://' + url
     if not public_url(u):
         raise ValueError('That does not look like a public website address.')
     SITE.update(state='working', error='')
-    threading.Thread(target=site_worker, args=(url,), daemon=True).start()
-    return op_brand_info({}, None)
+    threading.Thread(target=site_worker, args=(url, bd), daemon=True).start()
+    return op_brand_info(a, None)
 
 
-def photo_path(pid):
-    si = site_info() or {}
+def photo_path(pid, bd=BRAND_DIR):
+    si = site_info(bd) or {}
     ph = next((p for p in si.get('photos') or [] if p.get('id') == pid), None)
-    return os.path.join(PHOTO_DIR, ph['file']) if ph and os.path.isfile(os.path.join(PHOTO_DIR, ph['file'])) else None
+    f = os.path.join(bd, 'photos', ph['file']) if ph else ''
+    return f if f and os.path.isfile(f) else None
 
 
-def auto_end_card(W, H, d, logf):
+def auto_end_card(W, H, d, logf, bd=BRAND_DIR):
     """No ending card uploaded: draw one from the website's logo, name, address and phone (caption tool, end mode)."""
-    si, cap = site_info(), ad_cfg().get('caption') or ''
+    si, cap = site_info(bd), ad_cfg().get('caption') or ''
     if not si or not os.access(cap, os.X_OK) or not (si.get('name') or si.get('phone')):
         return None
     out = os.path.join(d, 'endcard.png')
     cmd = [cap, '--end', '1', '--width', str(W), '--height', str(H), '--out', out, '--text', si.get('name') or '',
            '--line2', si.get('address') or '', '--line3', urllib.parse.urlparse(si.get('url') or '').hostname or '', '--phone', si.get('phone') or '']
-    lg = brand_file('logo')
+    lg = brand_file('logo', bd)
     if lg:
         cmd += ['--logo', lg]
     r = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=60)
@@ -994,7 +1035,7 @@ def op_ad_new(a, body):
         raise ValueError('The AI voice is not set up on the Mac yet. Choose "My recording" or "No voice", or run the Ad Maker set-up file.')
     jid = uuid.uuid4().hex[:12]
     os.makedirs(job_dir(jid))
-    j = {'id': jid, 'name': (script.split('\n')[0] or 'Ad')[:60], 'kind': 'ad', 'phase': 'plan', 'script': script, 'lang': lang_of(script),
+    j = {'id': jid, 'name': (script.split('\n')[0] or 'Ad')[:60], 'kind': 'ad', 'phase': 'plan', 'by': a.get('who'), 'byAdmin': bool(a.get('admin')), 'script': script, 'lang': lang_of(script),
          'shape': b.get('shape') if b.get('shape') in AD_OUT else 'tall', 'length': max(8, min(180, int(b.get('length') or 30))),
          'voice': voice, 'state': 'new' if voice == 'upload' else 'waiting', 'made': int(time.time() * 1000), 'files': {}, 'scenes': [],
          'note': 'Waiting for the recording' if voice == 'upload' else 'Waiting for its turn', 'progress': 0}
@@ -1011,6 +1052,7 @@ def op_ad_go(a, body):
         raise ValueError('Bad request')
     with LOCK:
         j = read_job(str(b.get('job') or ''))
+        check_mine(j, a)
         if j.get('kind') != 'ad' or j['state'] != 'review':
             raise ValueError('This ad is not waiting to be made.')
         sc = clean_scenes(b.get('scenes'))
@@ -1167,7 +1209,7 @@ def run_ad_make(j, d, logf):
     for i, sc in enumerate(scenes):
         base = 4 + per * i
         pic, vid = os.path.join(d, 's%d.png' % (i + 1)), os.path.join(d, 's%d.mp4' % (i + 1))
-        ph = photo_path(sc['photo']) if sc.get('photo') else None
+        ph = photo_path(sc['photo'], job_brand_dir(j)) if sc.get('photo') else None
         if ph and not os.path.isfile(pic):                # the owner chose one of his website photos for this scene
             ad_step(jid, base, 'Scene %d of %d: your photo' % (i + 1, n))
             ffmpeg(['-i', ph, '-vf', 'scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d' % (gw, gh, gw, gh), '-frames:v', '1', pic], logf)
@@ -1190,9 +1232,10 @@ def run_ad_make(j, d, logf):
                 return 'failed', 'Scene %d: the video could not be made (code %s).' % (i + 1, code)
     # 3. put it together: each scene at the final size, caption and logo on top, then the ending card
     ad_step(jid, 96, 'Putting the ad together')
-    logo, end, music = brand_file('logo'), brand_file('end'), brand_file('music')
+    bd = job_brand_dir(j)
+    logo, end, music = brand_file('logo', bd), brand_file('end', bd), brand_file('music', bd)
     if not end:
-        end = auto_end_card(W, H, d, logf)
+        end = auto_end_card(W, H, d, logf, bd)
     enc, parts = h264(logf), []
     for i, sc in enumerate(scenes):
         cap = None
@@ -1326,6 +1369,7 @@ def run_ad(j):
 
 def op_ad_job(a, body):
     j = read_job(a['job'])
+    check_mine(j, a)
     if j.get('kind') != 'ad':
         raise ValueError('That is not a TrivediAI ad.')
     o = public(j)
