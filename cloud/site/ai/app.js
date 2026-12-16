@@ -46,18 +46,13 @@ function md(text) {
   return out.join('');
 }
 
-/* ----- the page about TrivediAI (signed out, or not turned on) ----- */
-function intro(state) {
-  const next = encodeURIComponent('/ai/');
+/* ----- signed in, but TrivediAI is not turned on for this login (signed out goes straight to the sign-in page) ----- */
+function noAccess() {
+  document.title = 'No access · TrivediAI';
   app.innerHTML = `<div class="intro"><div class="itop"><a class="sp" href="/"><span class="mark">${STAR}</span>TrivediAI</a><a href="/">Trivedi POS home</a></div>
-    <div class="ibody"><div>
-      <h1>Your own AI assistant, on our own computer.</h1>
-      <p class="lead">TrivediAI answers questions, writes and explains, and helps with code. It runs on a computer Trivedi POS owns, so what you type is not sent to another AI company.</p>
-      ${state === 'off' ? '<p class="note"><b>TrivediAI is not turned on for your login yet.</b><br>Ask the owner to tick TrivediAI for you in People and logins. Then open this page again.</p>' : `<a class="btn sun" href="/books/login?next=${next}">Sign in to use TrivediAI</a> &nbsp; <a class="btn line" style="background:transparent;color:#fff;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.4)" href="/books/login?signup=1">Create an account</a>`}
-      <ul class="ipts"><li>${CK}<span>Comes with your Trivedi account, once the owner turns it on for you</span></li><li>${CK}<span>Your chats are kept in your own browser, not on the website</span></li><li>${CK}<span>Good at everyday writing, questions and code</span></li></ul>
-    </div>
-    <div class="demo" aria-hidden="true"><div class="q">Write a polite note to a guest who left a charger in room 204.</div><div class="a">Here is a short note you can send:<br><br>"Hello, this is the front desk. We found a phone charger in room 204 after your stay. We are holding it for you. Would you like to pick it up, or should we mail it to you?"</div><div class="q">Make it shorter.</div><div class="a">"Hi, we found your charger in room 204 and are holding it at the front desk. Pick up or mail?"</div></div>
-    </div></div>`;
+    <div class="ibody one"><div><h1>You don\'t have access to this page.</h1>
+      <p class="lead">TrivediAI is not turned on for your login. If you need it, ask the owner to turn it on for you in People and logins.</p>
+      <a class="btn sun" href="/">Go to the home page</a></div></div></div>`;
 }
 
 /* ----- the chat ----- */
@@ -263,8 +258,8 @@ function watch() {
 function stop() { if (busy && busy.id && !busy.stopped) { busy.stopped = true; api('POST', 'stop', { id: busy.id }).catch(() => {}); } }
 
 async function boot() {
-  try { ST = await api('GET', 'status'); } catch (e) { if (e.status === 401) return intro('out'); app.innerHTML = '<p class="boot">' + esc(e.message) + '</p>'; return; }
-  if (!ST.can) return intro('off');
+  try { ST = await api('GET', 'status'); } catch (e) { if (e.status === 401) { location.replace('/signin?next=' + encodeURIComponent('/ai/')); return; } app.innerHTML = '<p class="boot">' + esc(e.message) + '</p>'; return; }
+  if (!ST.can) return noAccess();
   KEY = 'tai.chats.' + (ST.name || ''); load(); shell(); if (mediaOn()) watch();
   setInterval(async () => { if (busy) return; try { const s = await api('GET', 'status'); if (s.can) { const ch = s.online !== ST.online || s.models.length !== ST.models.length || s.ready !== ST.ready || JSON.stringify(s.media) !== JSON.stringify(ST.media); ST = s; if (ch) drawModes(); if (ch) { drawStatus(); drawThread(true); } } } catch (e) { /* next time */ } }, 30000);
 }

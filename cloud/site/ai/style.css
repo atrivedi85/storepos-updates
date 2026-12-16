@@ -26,6 +26,7 @@ button,textarea,select{font:inherit;color:inherit}a{color:var(--go)}
 .ipts{list-style:none;padding:0;margin:26px 0 0;display:grid;gap:10px;color:#dfe5fa}.ipts li{display:grid;grid-template-columns:22px 1fr;gap:10px}.ipts svg{width:20px;height:20px;fill:none;stroke:var(--sun);stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;margin-top:3px}
 .demo{background:#fff;color:var(--ink);border-radius:20px;padding:18px;box-shadow:0 40px 80px rgba(0,0,10,.5);display:grid;gap:12px;rotate:1deg}
 .demo .q{justify-self:end;background:var(--night);color:#fff;border-radius:16px 16px 4px 16px;padding:10px 14px;max-width:85%}.demo .a{background:#f1f3f9;border-radius:16px 16px 16px 4px;padding:12px 14px}.demo pre{margin:8px 0 0}
+.ibody.one{grid-template-columns:1fr;max-width:760px;align-content:center}
 .note{background:rgba(255,255,255,.1);border-radius:14px;padding:14px 16px;margin:0 0 22px;max-width:30em}
 
 /* the chat */
