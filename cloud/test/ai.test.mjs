@@ -308,3 +308,16 @@ test('TrivediAI Ad Maker: brand kit, a plan to check, then the ad is made with v
   const tables = L.rows("SELECT name FROM sqlite_master WHERE type='table'").map(r => r.name);
   for (const t of tables) { let dump = ''; try { dump = JSON.stringify(L.rows('SELECT * FROM ' + t)); } catch (e) { continue; } assert.ok(!dump.includes('પાર્સલ'), t + ' holds the script'); }
 });
+
+test('TrivediAI: a video longer than 10 s is made in parts that carry on from each other, then joined', async () => {
+  assert.equal((await owner.call('POST', '/api/tai/media', { mode: 'video', prompt: 'a truck drives along the coast', seconds: 99 })).data.job.seconds, 60, 'at most a minute');
+  const v = await owner.call('POST', '/api/tai/media', { mode: 'video', prompt: 'a long coastal drive', seconds: 25, shape: 'wide' }); assert.equal(v.status, 200);
+  const j = await made(owner, v.data.job.id, 40000); assert.equal(j.state, 'done', j.error);
+  const parts = cliCalls().filter(c => arg(c, '--prompt') === 'a long coastal drive');
+  assert.equal(parts.length, 3, '25 s = 3 parts'); assert.ok(parts.every(c => arg(c, '--frames') === '209'), 'about 8.3 s each');
+  assert.ok(!parts[0].includes('--image') && /last1\.png$/.test(arg(parts[1], '--image')) && /last2\.png$/.test(arg(parts[2], '--image')), 'each part starts from the last picture of the one before');
+  const join = ffCalls().filter(c => c.includes('concat') && /result\.mp4$/.test(c[c.length - 1])).pop(); assert.ok(join, 'joined into one video');
+  const f = await fetch(h.url + '/api/tai/file?job=' + j.id, { headers: owner.hdr({ range: 'bytes=0-1' }) }); assert.equal(f.status, 206); assert.equal(await f.text(), 'AD');
+  const cut = await owner.call('POST', '/api/tai/media', { mode: 'video', prompt: 'cancel me', seconds: 30 }); await until(async () => cliCalls().some(c => arg(c, '--prompt') === 'cancel me'), 'first part');
+  await owner.call('POST', '/api/tai/media/cancel', { job: cut.data.job.id }); assert.equal((await made(owner, cut.data.job.id, 40000)).state, 'cancelled');
+});

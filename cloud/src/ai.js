@@ -104,7 +104,7 @@ export async function aiUser(L, req, p, me, H) {
         if (!mode) return H.json(400, { error: 'Choose picture or video.' });
         if (!prompt) return H.json(400, { error: 'Say what to make.' });
         if (prompt.length > 2000) return H.json(400, { error: 'That is too long. Keep it under 2,000 letters.' });
-        const r = (await studioRpc(L, 'media_new', { mode, prompt, shape: ['wide', 'square', 'tall'].includes(b.shape) ? b.shape : 'auto', seconds: Math.max(1, Math.min(10, Number(b.seconds) || 5)), source: !!b.source, from: jobId(b.from) })).data;
+        const r = (await studioRpc(L, 'media_new', { mode, prompt, shape: ['wide', 'square', 'tall'].includes(b.shape) ? b.shape : 'auto', seconds: Math.max(1, Math.min(60, Number(b.seconds) || 5)), source: !!b.source, from: jobId(b.from) })).data;
         L.log(me.username, 'TrivediAI: asked the Mac for a ' + (mode === 'video' ? 'video' : 'picture'));
         return H.json(200, r);
       }

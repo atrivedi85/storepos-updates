@@ -12,7 +12,7 @@ Run:  python3 trivedi_home.py            (uses config.json next to this file)
 """
 import base64, json, mimetypes, os, re, shutil, signal, subprocess, sys, threading, time, urllib.error, urllib.request, uuid
 
-VERSION = '1.3.0'   # 1.1.0 (Dec 15 2026): TrivediAI chat (Ollama). 1.2.0: pictures and video (Draw Things). 1.3.0: Ad Maker
+VERSION = '1.3.1'   # 1.3.1: videos up to 60 s (made in parts). 1.1.0 (Dec 15 2026): TrivediAI chat (Ollama). 1.2.0: pictures and video (Draw Things). 1.3.0: Ad Maker
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG_PATH = os.environ.get('TRIVEDI_HOME_CONFIG') or os.path.join(HERE, 'config.json')
 POLLERS = 4                      # how many "anything for me?" calls wait at the same time
@@ -391,7 +391,7 @@ def op_media_new(a, body):
     if not have.get('imageModel' if mode == 'image' else 'videoModel'):
         raise ValueError('The ' + ('picture' if mode == 'image' else 'video') + ' model is not downloaded on this Mac yet.')
     shape = a.get('shape') if a.get('shape') in SHAPES else 'auto'
-    seconds = max(1, min(10, int(a.get('seconds') or 5)))
+    seconds = max(1, min(60, int(a.get('seconds') or 5)))
     jid = uuid.uuid4().hex[:12]
     os.makedirs(job_dir(jid))
     j = {'id': jid, 'name': prompt[:60], 'kind': mode, 'prompt': prompt, 'shape': shape, 'seconds': seconds if mode == 'video' else None,
@@ -501,8 +501,10 @@ def run_media(j):
         if j.get('shape') not in SHAPES:
             j['shape'] = 'wide'
         W, H = SHAPES[j['shape']][j['kind']]
-        frames = video_frames(j.get('seconds') or 5) if video else 0
-        eta = int(40 + frames * 1.3 * (W * H) / (1280 * 768)) if video else 30
+        secs = float(j.get('seconds') or 5) if video else 0
+        nparts = max(1, -(-int(secs) // 10)) if video else 1          # the video model makes at most about 10 s at a time
+        frames = video_frames(secs / nparts) if video else 0
+        eta = int(nparts * (40 + frames * 1.3 * (W * H) / (1280 * 768))) if video else 30
         with LOCK:
             jj = read_job(j['id'])
             jj.update(shape=j['shape'], w=W, h=H, eta=eta, note='Making your video' if video else 'Making your picture')
@@ -512,6 +514,8 @@ def run_media(j):
             os.remove(out)
         if video:
             free_chat_memory(logf)
+        if video and nparts > 1:
+            return run_long_video(j, d, m, W, H, frames, nparts, start, out, logf)
         cmd = [m['cli'], 'generate', '--local', '--no-download-missing', '--disable-preview',   # always on this Mac; never downloads a model by surprise
                '--model', m['videoModel' if video else 'imageModel'], '--prompt', j['prompt'], '--width', str(W), '--height', str(H), '--output', out]
         if m.get('modelsDir'):
@@ -970,6 +974,44 @@ def run_ad_make(j, d, logf):
         jj = read_job(jid)
         jj['files']['result'] = {'name': 'result.mp4', 'file': 'result.mp4', 'size': os.path.getsize(final), 'got': os.path.getsize(final), 'type': 'video/mp4'}
         jj['seconds'] = round(total, 1)
+        save_job(jj)
+    return 'done', ''
+
+
+def run_long_video(j, d, m, W, H, frames, nparts, start, out, logf):
+    """A video longer than 10 s: made in parts; each part starts from the last frame of the part before, then they are joined."""
+    ff = ad_cfg().get('ffmpeg') or ''
+    if not os.access(ff, os.X_OK):
+        return 'failed', 'Videos longer than 10 seconds need the Ad Maker set-up on the Mac (ffmpeg).'
+    parts, img = [], start
+    for i in range(nparts):
+        seg = os.path.join(d, 'part%d.mp4' % (i + 1))
+        set_progress(j['id'], int(i * 100 / nparts), 'Making part %d of %d' % (i + 1, nparts))
+        cmd = [m['cli'], 'generate', '--local', '--no-download-missing', '--disable-preview', '--model', m['videoModel'], '--prompt', j['prompt'],
+               '--width', str(W), '--height', str(H), '--output', seg, '--frames', str(frames), '--video-format', 'h264']
+        if m.get('modelsDir'):
+            cmd += ['--models-dir', m['modelsDir']]
+        if img:
+            cmd += ['--image', img, '--crop']
+        cmd += [str(x) for x in m.get('videoArgs') or []]
+        code = run_cli(cmd, logf)
+        if read_job(j['id']).get('cancel'):
+            return 'cancelled', ''
+        if code != 0 or not os.path.isfile(seg):
+            return 'failed', 'Part %d of the video could not be made (code %s).' % (i + 1, code)
+        parts.append(seg)
+        if i < nparts - 1:                       # the next part carries on from this part's last picture
+            img = os.path.join(d, 'last%d.png' % (i + 1))
+            ffmpeg(['-sseof', '-0.2', '-i', seg, '-frames:v', '1', '-update', '1', img], logf)
+    lst = os.path.join(d, 'parts.txt')
+    with open(lst, 'w') as fh:
+        fh.write(''.join("file '%s'\n" % p.replace("'", "'\\''") for p in parts))
+    ffmpeg(['-f', 'concat', '-safe', '0', '-i', lst, '-c', 'copy', '-movflags', '+faststart', out], logf)
+    if not os.path.isfile(out) or os.path.getsize(out) == 0:
+        return 'failed', 'The parts could not be joined.'
+    with LOCK:
+        jj = read_job(j['id'])
+        jj['files']['result'] = {'name': 'result.mp4', 'file': 'result.mp4', 'size': os.path.getsize(out), 'got': os.path.getsize(out), 'type': 'video/mp4'}
         save_job(jj)
     return 'done', ''
 
