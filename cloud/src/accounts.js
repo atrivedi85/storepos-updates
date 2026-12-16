@@ -10,13 +10,13 @@ import { Buffer } from 'node:buffer';
 //   (u.escrow, locked with a key only this server has), so after an email reset the books open with the new password.
 //   People whose copy isn't stored yet (they haven't signed in since) are asked for their recovery code, as before.
 
-export const APPS = ['books', 'pos', 'pdf', 'draft', 'math', 'hotel', 'fly'];   // fly = FlyFast (trivedipos.com/flyfast, Dec 2026)
+export const APPS = ['books', 'pos', 'pdf', 'draft', 'math', 'hotel', 'fly', 'ai'];   // ai = TrivediAI (trivedipos.com/ai, Dec 15 2026)   // fly = FlyFast (trivedipos.com/flyfast, Dec 2026)
 // draft = DraftStudio (trivedipos.com/draft, its own Worker asks /api/me)
-const LEGACY = u => ({ books: !u.posOnly, pos: true, pdf: true, draft: true, math: !u.posOnly, hotel: true, fly: false });   // hotel: Hotel Desk still needs a Hotel Desk login with the same e-mail
+const LEGACY = u => ({ books: !u.posOnly, pos: true, pdf: true, draft: true, math: !u.posOnly, hotel: true, fly: false, ai: false });   // hotel: Hotel Desk still needs a Hotel Desk login with the same e-mail
 export function appsOf(u) { const d = LEGACY(u), a = u.apps || {}; const o = {}; for (const k of APPS) o[k] = u.admin ? true : (k in a ? !!a[k] : d[k]); return o; }
 export const appOn = (u, app) => !!appsOf(u)[app];
 const cleanApps = (x, base) => { const o = { ...base }; for (const k of APPS) if (x && typeof x[k] === 'boolean') o[k] = x[k]; return o; };
-export const DEFAULT_APPS = { books: false, pos: false, pdf: true, draft: true, math: false, hotel: false, fly: false };   // owner's choice for approved sign-ups: PdfStudio only
+export const DEFAULT_APPS = { books: false, pos: false, pdf: true, draft: true, math: false, hotel: false, fly: false, ai: false };   // owner's choice for approved sign-ups: PdfStudio only
 const SITE = 'https://trivedipos.com';
 const TOKEN_MIN = { verify: 24 * 60, reset: 30 };
 
