@@ -53,3 +53,13 @@ Personal use only: the owner's own face, or people who said yes. This is not off
 (the usual face-swap models are licensed for non-commercial use only).
 
 `"copyTo": "/Volumes/…"` puts a copy of each finished result in that folder (for example on the NAS).
+
+## TrivediAI (trivedipos.com/ai), added Dec 15 2026
+
+The same program also answers TrivediAI chats. It needs **Ollama** running on the Mac (`http://127.0.0.1:11434`) with at least one model downloaded.
+
+- A question goes: page -> website (`cloud/src/ai.js`, `/api/tai/*`) -> this program (`ai_start`) -> Ollama. The page fetches the answer in pieces (`ai_read`).
+- Nothing of a chat is saved, on the website or on the Mac. An answer stays in this program's memory until it is read (10 minutes at most). Chats are kept in the person's own browser.
+- Who may use it: the site owner, and each login with **TrivediAI** ticked in trivedipos.com/account > People and logins.
+- `config.json` (all optional): `"ollama"` (where Ollama answers), `"aiMax"` (answers written at the same time, default 3), `"aiModels"` (names to offer; empty = every model Ollama has).
+- The owner's Mac Studio (Dec 15 2026): Ollama is in /Applications, started by `~/Library/LaunchAgents/com.trivedi.ollama.plist`; model `qwen3-coder-next`. The numbered set-up files Claude ran are in the Mac's `Documents/Trivedi AI`.

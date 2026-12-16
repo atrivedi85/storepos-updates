@@ -12,7 +12,7 @@ Run:  python3 trivedi_home.py            (uses config.json next to this file)
 """
 import base64, json, mimetypes, os, re, shutil, signal, subprocess, sys, threading, time, urllib.error, urllib.request, uuid
 
-VERSION = '1.0.0'
+VERSION = '1.1.0'   # 1.1.0 (Dec 15 2026): TrivediAI chat, answered by Ollama on this Mac
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG_PATH = os.environ.get('TRIVEDI_HOME_CONFIG') or os.path.join(HERE, 'config.json')
 POLLERS = 4                      # how many "anything for me?" calls wait at the same time
@@ -28,6 +28,9 @@ def load_cfg():
     c.setdefault('dataDir', os.path.join(HERE, 'data'))
     c.setdefault('copyTo', '')           # a folder (for example on the NAS) that gets a copy of every finished result
     c.setdefault('engine', {})
+    c.setdefault('ollama', 'http://127.0.0.1:11434')   # TrivediAI: where Ollama answers on this Mac
+    c.setdefault('aiMax', 3)             # how many answers may be written at the same time
+    c.setdefault('aiModels', [])         # leave empty to offer every model Ollama has; or name the ones to offer
     return c
 
 
@@ -198,7 +201,125 @@ def op_log(a, body):
         return {'log': ''}, None
 
 
-OPS = {'info': op_info, 'jobs': op_jobs, 'new': op_new, 'write': op_write, 'start': op_start, 'cancel': op_cancel, 'delete': op_delete, 'read': op_read, 'log': op_log}
+# ---------- TrivediAI (trivedipos.com/ai): chat answered by Ollama on this Mac ----------
+# The website hands over a conversation ("ai_start"); a thread here asks Ollama and collects the answer as it is written;
+# the page fetches the new text every moment ("ai_read"). Nothing is written to disk: an answer lives in memory until it is
+# read (or 10 minutes), then it is gone.
+AI = {}                          # answer id -> {'text', 'done', 'error', 'stop', 'at', 'stats', 'thinking', 'model'}
+AI_KEEP = 600
+
+
+def ollama(path, data=None, timeout=20):
+    req = urllib.request.Request(CFG['ollama'].rstrip('/') + path, data=json.dumps(data).encode() if data is not None else None,
+                                 method='POST' if data is not None else 'GET', headers={'content-type': 'application/json'})
+    return urllib.request.urlopen(req, timeout=timeout)
+
+
+def ai_models():
+    try:
+        with ollama('/api/tags', timeout=6) as r:
+            ms = json.loads(r.read()).get('models') or []
+    except Exception:
+        return None                  # Ollama is not answering
+    allow = [str(x) for x in (CFG.get('aiModels') or [])]
+    out = [{'name': m.get('name'), 'gb': round((m.get('size') or 0) / 1024 ** 3, 1)} for m in ms if m.get('name')]
+    return [m for m in out if not allow or m['name'] in allow or m['name'].split(':')[0] in allow]
+
+
+def ai_sweep():
+    now = time.time()
+    with LOCK:
+        for k in [k for k, v in AI.items() if v['done'] and now - v['at'] > AI_KEEP]:
+            del AI[k]
+
+
+def ai_run(aid, model, messages):
+    a = AI[aid]
+    try:
+        with ollama('/api/chat', {'model': model, 'messages': messages, 'stream': True, 'keep_alive': '30m'}, timeout=600) as r:
+            for line in r:
+                if a['stop'].is_set():
+                    break
+                line = line.strip()
+                if not line:
+                    continue
+                m = json.loads(line)
+                if m.get('error'):
+                    raise RuntimeError(str(m['error']))
+                msg = m.get('message') or {}
+                piece = msg.get('content') or ''
+                with LOCK:
+                    if piece:
+                        a['text'] += piece
+                        a['thinking'] = False
+                    elif msg.get('thinking') and not a['text']:
+                        a['thinking'] = True
+                    if m.get('done'):
+                        n, d = m.get('eval_count') or 0, m.get('eval_duration') or 0
+                        a['stats'] = {'words': n, 'perSec': round(n / (d / 1e9), 1) if d else 0}
+    except Exception as x:
+        with LOCK:
+            a['error'] = 'The AI on the Mac stopped: ' + (str(x)[:200] or 'unknown problem')
+    finally:
+        with LOCK:
+            a['done'], a['at'], a['thinking'] = True, time.time(), False
+
+
+def op_ai_models(a, body):
+    ms = ai_models()
+    with LOCK:
+        busy = sum(1 for v in AI.values() if not v['done'])
+    return {'ready': ms is not None, 'models': ms or [], 'busy': busy, 'max': int(CFG.get('aiMax') or 3)}, None
+
+
+def op_ai_start(a, body):
+    ai_sweep()
+    try:
+        b = json.loads(body.decode('utf-8'))
+    except Exception:
+        raise ValueError('Bad request')
+    msgs = [{'role': m.get('role'), 'content': str(m.get('content') or '')} for m in (b.get('messages') or []) if isinstance(m, dict) and m.get('role') in ('system', 'user', 'assistant')]
+    if not msgs or msgs[-1]['role'] != 'user':
+        raise ValueError('Nothing to answer')
+    ms = ai_models()
+    if ms is None:
+        raise ValueError('The AI program (Ollama) is not running on the Mac.')
+    names = [m['name'] for m in ms]
+    model = b.get('model') if b.get('model') in names else (names[0] if names else None)
+    if not model:
+        raise ValueError('No AI model is downloaded on the Mac yet.')
+    with LOCK:
+        if sum(1 for v in AI.values() if not v['done']) >= int(CFG.get('aiMax') or 3):
+            raise ValueError('TrivediAI is busy with other people right now. Try again in a moment.')
+        aid = uuid.uuid4().hex[:16]
+        AI[aid] = {'text': '', 'done': False, 'error': '', 'stop': threading.Event(), 'at': time.time(), 'stats': {}, 'thinking': False, 'model': model}
+    threading.Thread(target=ai_run, args=(aid, model, msgs), daemon=True).start()
+    return {'id': aid, 'model': model}, None
+
+
+def op_ai_read(a, body):
+    with LOCK:
+        v = AI.get(str(a.get('id') or ''))
+        if not v:
+            raise ValueError('That answer is no longer on the Mac. Ask again.')
+        frm = max(0, int(a.get('from') or 0))
+        text = v['text'][frm:frm + 60000]
+        out = {'text': text, 'next': frm + len(text), 'done': v['done'] and frm + len(text) >= len(v['text']), 'error': v['error'], 'stats': v['stats'], 'thinking': v['thinking'], 'model': v['model']}
+        if v['done']:
+            v['at'] = time.time()
+    return out, None
+
+
+def op_ai_stop(a, body):
+    with LOCK:
+        v = AI.get(str(a.get('id') or ''))
+        if v:
+            v['stop'].set()
+    return {'ok': True}, None
+
+
+OPS = {'info': op_info, 'jobs': op_jobs, 'new': op_new, 'write': op_write, 'start': op_start, 'cancel': op_cancel, 'delete': op_delete, 'read': op_read, 'log': op_log,
+       'ai_models': op_ai_models, 'ai_start': op_ai_start, 'ai_read': op_ai_read, 'ai_stop': op_ai_stop}
 
 
 def engine_ready():

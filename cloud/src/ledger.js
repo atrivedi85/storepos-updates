@@ -14,6 +14,7 @@ import { mathInit, mathUser, mathPublic } from './math.js';
 import { ffInit, ffUser } from './flyfast.js';
 import { boInit, boUser } from './office.js';
 import { studioAgent, studioUser } from './studio.js';
+import { aiUser } from './ai.js';
 import { acctInit, acctPublic, acctUser, acctAdmin, appsOf, appOn, escrowDekOf } from './accounts.js';
 import { poscodeInit, poscodePublic, poscodeAdmin } from './poscode.js';
 
@@ -545,6 +546,7 @@ export class Ledger extends DurableObject {
     { const r = await mathUser(this, req, p, me, H); if (r) return r; }   // Number Hop Math (trivedipos.com/math)
     { const r = await ffUser(this, req, p, me, H); if (r) return r; }
     { const r = await boUser(this, req, p, me, H); if (r) return r; }   // Back Office: the owner's cash accounting per hotel (trivedipos.com/office)   // FlyFast transport (trivedipos.com/flyfast)
+    { const r = await aiUser(this, req, p, me, H); if (r) return r; }   // TrivediAI: chat answered on the owner's Mac (trivedipos.com/ai)
     { const r = await studioUser(this, req, p, me, H); if (r) return r; }   // Studio: the site owner's jobs on his own Mac (trivedipos.com/studio)
 
     // ----- books (only locked files go in or out) -----
