@@ -12,7 +12,7 @@ Run:  python3 trivedi_home.py            (uses config.json next to this file)
 """
 import base64, json, mimetypes, os, re, shutil, signal, subprocess, sys, threading, time, urllib.error, urllib.request, uuid
 
-VERSION = '1.5.0'   # 1.5.0: shared with family logins (own creations, own brand kit). 1.4.0: brand kit from the owner's website. 1.3.1: videos up to 60 s (made in parts). 1.1.0 (Dec 15 2026): TrivediAI chat (Ollama). 1.2.0: pictures and video (Draw Things). 1.3.0: Ad Maker
+VERSION = '1.6.0'   # 1.6.0: Code mode (the owner asks for a change to his projects; made here on a branch, live only when he presses Make it live). 1.5.0: shared with family logins (own creations, own brand kit). 1.4.0: brand kit from the owner's website. 1.3.1: videos up to 60 s (made in parts). 1.1.0 (Dec 15 2026): TrivediAI chat (Ollama). 1.2.0: pictures and video (Draw Things). 1.3.0: Ad Maker
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG_PATH = os.environ.get('TRIVEDI_HOME_CONFIG') or os.path.join(HERE, 'config.json')
 POLLERS = 4                      # how many "anything for me?" calls wait at the same time
@@ -1378,10 +1378,173 @@ def op_ad_job(a, body):
     return {'job': o, 'now': int(time.time() * 1000)}, None
 
 
+# ---------- Code mode (Dec 16 2026, site owner only): see code_agent.py ----------
+import code_agent
+
+
+def code_cfg():
+    return code_agent.cfg_of(CFG)
+
+
+def code_ready():
+    return code_agent.ready(CFG, ai_models())
+
+
+def op_code_new(a, body):
+    if not a.get('admin'):
+        raise ValueError('Code mode is only for the site owner.')
+    b = json.loads(body.decode('utf-8')) if body else {}
+    ask, proj = str(b.get('ask') or '').strip()[:4000], str(b.get('project') or '')
+    if proj not in code_agent.PROJECTS:
+        raise ValueError('Pick which project to change.')
+    if len(ask) < 8:
+        raise ValueError('Say what you want changed.')
+    r = code_ready()
+    if not r['ready']:
+        raise ValueError(r['why'])
+    jid = uuid.uuid4().hex[:12]
+    os.makedirs(job_dir(jid))
+    j = {'id': jid, 'name': ask.split('\n')[0][:60], 'kind': 'code', 'by': a.get('who'), 'byAdmin': True, 'ask': ask, 'project': proj, 'model': r['model'],
+         'branch': 'mac-ai/' + jid, 'more': [], 'state': 'waiting', 'made': int(time.time() * 1000), 'files': {}, 'steps': [], 'note': 'Waiting for its turn', 'progress': 0}
+    save_job(j)
+    WORK.set()
+    return {'job': code_public(j)}, None
+
+
+def code_public(j):
+    o = public(j)
+    for k in ('ask', 'project', 'summary', 'changes', 'tests', 'testsOk', 'steps', 'live', 'sha', 'more', 'model'):
+        if k in j:
+            o[k] = j[k]
+    o['projectName'] = code_agent.PROJECTS.get(j.get('project'), {}).get('name', '')
+    o['projectNote'] = code_agent.PROJECTS.get(j.get('project'), {}).get('note', '')
+    return o
+
+
+def code_job(a):
+    if not a.get('admin'):
+        raise ValueError('Code mode is only for the site owner.')
+    j = read_job(a['job'])
+    if j.get('kind') != 'code':
+        raise ValueError('That is not a TrivediAI code change.')
+    return j
+
+
+def op_code_job(a, body):
+    j = code_job(a)
+    o = code_public(j)
+    if a.get('diff'):
+        try:
+            with open(os.path.join(job_dir(j['id']), 'changes.diff'), encoding='utf-8', errors='replace') as fh:
+                o['diff'] = fh.read(200_000)
+        except OSError:
+            o['diff'] = ''
+    with LOCK:
+        o['ahead'] = sum(1 for x in all_jobs() if x['state'] in ('waiting', 'working') and x.get('made', 0) < j.get('made', 0)) if j['state'] == 'waiting' else 0
+    return {'job': o, 'now': int(time.time() * 1000)}, None
+
+
+def _code_bg(jid, what):
+    def go():
+        c = code_cfg()
+        try:
+            j = read_job(jid)
+            if what == 'live':
+                sha = code_agent.make_live(j, c)
+                with LOCK:
+                    j = read_job(jid)
+                    j.update(state='done', live='pushed', sha=sha, note='Sent to GitHub', ended=int(time.time() * 1000))
+                    save_job(j)
+            else:
+                code_agent.drop(j, c)
+                with LOCK:
+                    j = read_job(jid)
+                    j.update(state='cancelled', live='discarded', note='Thrown away')
+                    save_job(j)
+        except Exception as x:
+            with LOCK:
+                j = read_job(jid)
+                j.update(state='review', live='', error=str(x)[:400], note='Ready for you to check')
+                save_job(j)
+            log('code', jid, what, 'failed:', x)
+    threading.Thread(target=go, daemon=True).start()
+
+
+def op_code_act(a, body):
+    j = code_job(a)
+    b = json.loads(body.decode('utf-8')) if body else {}
+    act = b.get('act')
+    with LOCK:
+        j = read_job(j['id'])
+        if act == 'more':
+            more = str(b.get('ask') or '').strip()[:2000]
+            if len(more) < 4 or j['state'] != 'review':
+                raise ValueError('Say what else to change.')
+            j['more'] = (j.get('more') or []) + [more]
+            j.update(state='waiting', note='Waiting for its turn', error='', progress=0)
+            save_job(j)
+            WORK.set()
+        elif act in ('live', 'discard'):
+            if j['state'] != 'review' or j.get('live') == 'working':
+                raise ValueError('This change is not waiting for you.')
+            if act == 'live' and not j.get('changes'):
+                raise ValueError('There is nothing to put live.')
+            j.update(live='working', error='', note='Sending it to GitHub' if act == 'live' else 'Throwing it away')
+            save_job(j)
+            _code_bg(j['id'], act)
+        else:
+            raise ValueError('Bad request')
+    return {'job': code_public(read_job(j['id']))}, None
+
+
+def run_code(j):
+    d, c = job_dir(j['id']), code_cfg()
+    logf = open(os.path.join(d, 'log.txt'), 'ab')
+    steps = list(j.get('steps') or [])
+
+    def note(t):
+        steps.append(t)
+        with LOCK:
+            jj = read_job(j['id'])
+            jj.update(steps=steps[-40:], note=t)
+            save_job(jj)
+
+    try:
+        note('Getting the newest code' if not j.get('more') else 'Making your extra change')
+        wt = code_agent.prepare(j, c, logf)
+        free_chat_memory(logf)
+        summary, t = code_agent.agent(j, wt, c, ollama, j['model'], note, lambda: bool(read_job(j['id']).get('cancel')), logf)
+        if t.tests_ok is None and code_agent.PROJECTS[j['project']]['tests']:
+            note('Running the safety tests')
+            t.tests_ok, out = code_agent.run_tests(wt, code_agent.PROJECTS[j['project']], c)
+        else:
+            out = ''
+        files, diff, any_ = code_agent.finish(j, wt, summary, logf)
+        with open(os.path.join(d, 'changes.diff'), 'w', encoding='utf-8') as fh:
+            fh.write(diff)
+        with LOCK:
+            jj = read_job(j['id'])
+            if jj.get('more') and jj.get('summary') and summary:
+                summary = jj['summary'] + ' ' + summary
+            jj.update(summary=summary or ('I could not make this change.' if not any_ else ''), changes=files, testsOk=t.tests_ok, tests=out[-3000:] if out else jj.get('tests', ''))
+            save_job(jj)
+        return ('review', '') if any_ else ('failed', summary or 'The AI did not change any files.')
+    except InterruptedError:
+        code_agent.drop(j, c)
+        return 'cancelled', ''
+    except subprocess.TimeoutExpired:
+        return 'failed', 'A step took too long and was stopped.'
+    except Exception as x:
+        return 'failed', 'The code change stopped: ' + str(x)[:300]
+    finally:
+        logf.close()
+
+
 OPS = {'info': op_info, 'jobs': op_jobs, 'new': op_new, 'write': op_write, 'start': op_start, 'cancel': op_cancel, 'delete': op_delete, 'read': op_read, 'log': op_log,
        'ai_models': op_ai_models, 'ai_start': op_ai_start, 'ai_read': op_ai_read, 'ai_stop': op_ai_stop,
        'media_new': op_media_new, 'media_job': op_media_job,
-       'ad_new': op_ad_new, 'ad_go': op_ad_go, 'ad_job': op_ad_job, 'brand_info': op_brand_info, 'brand_write': op_brand_write, 'brand_read': op_brand_read, 'brand_delete': op_brand_delete, 'brand_site': op_brand_site}
+       'ad_new': op_ad_new, 'ad_go': op_ad_go, 'ad_job': op_ad_job, 'brand_info': op_brand_info, 'brand_write': op_brand_write, 'brand_read': op_brand_read, 'brand_delete': op_brand_delete, 'brand_site': op_brand_site,
+       'code_new': op_code_new, 'code_job': op_code_job, 'code_act': op_code_act}
 
 
 def engine_ready():
@@ -1403,7 +1566,7 @@ def info():
     mok, mwhy, have = media_ready()
     adr = ad_ready()
     return {'version': VERSION, 'engineReady': ok, 'engine': what, 'busy': RUNNING['job'], 'freeGB': round(free / 1024 ** 3, 1), 'host': os.uname().nodename if hasattr(os, 'uname') else '',
-            'media': {'ready': mok, 'why': mwhy, 'image': bool(have.get('imageModel')), 'video': bool(have.get('videoModel'))}, 'ad': adr}
+            'media': {'ready': mok, 'why': mwhy, 'image': bool(have.get('imageModel')), 'video': bool(have.get('videoModel'))}, 'ad': adr, 'code': code_ready()}
 
 
 # ---------- doing the work, one job at a time ----------
@@ -1502,7 +1665,7 @@ def worker():
         log('job', nxt['id'], 'started:', nxt.get('name'))
         MEDIA_RUN['video'] = nxt.get('kind') == 'video' or (nxt.get('kind') == 'ad' and nxt.get('phase') == 'make')
         try:
-            state, err = run_ad(nxt) if nxt.get('kind') == 'ad' else run_media(nxt) if nxt.get('kind') in MEDIA else run_job(nxt)
+            state, err = run_code(nxt) if nxt.get('kind') == 'code' else run_ad(nxt) if nxt.get('kind') == 'ad' else run_media(nxt) if nxt.get('kind') in MEDIA else run_job(nxt)
         except Exception as x:
             state, err = 'failed', str(x)[:300]
         MEDIA_RUN['video'] = False

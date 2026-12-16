@@ -12,6 +12,13 @@ The owner also uses DeepSeek Harness on the trivediai PC, and he puts its change
 **Do not edit, undo, revert, reformat or "clean up" changes made by DeepSeek**, on main or on any branch, unless the owner asks for it in so many words.
 If a DeepSeek change breaks a test or the publish, tell the owner what broke; do not fix it on your own. If your own work touches the same file, keep DeepSeek's lines as they are.
 
+## Changes made by the Mac AI (TrivediAI Code mode, Dec 16 2026)
+
+The owner can ask the AI on his Mac Studio for a change in trivedipos.com/ai (Code mode). It works on its own branch `mac-ai/<id>`
+and reaches main only when he presses "Make it live". Its commits are by **"TrivediAI Mac"**, start with **"Mac AI:"**, and add a
+HANDOFF log line. Treat them exactly like DeepSeek's: do not edit, undo or "clean up" them unless the owner asks in so many words;
+if one breaks a test or the publish, tell the owner what broke. Code: `home/agent/code_agent.py`, set up on the Mac with file 17.
+
 ## HANDOFF.md (shared with ChatGPT)
 
 **Before starting:** read `HANDOFF.md` (the "Now" section and newest log entries).

@@ -33,7 +33,9 @@ export async function aiUser(L, req, p, me, H) {
       const mediaSt = media ? (mi ? { ready: !!mi.ready, image: !!mi.image, video: !!mi.video, why: String(mi.why || '').slice(0, 200) } : { ready: false, image: false, video: false, why: 'Update Trivedi Home on the Mac to make pictures and video.' }) : null;
       const ai2 = (L.studio && L.studio.info && L.studio.info.ad) || null;
       const ad = media ? (ai2 ? { ready: !!ai2.ready, voice: !!ai2.voice, captions: !!ai2.captions, why: String(ai2.why || '').slice(0, 200) } : { ready: false, voice: false, captions: false, why: 'Update Trivedi Home on the Mac to make ads.' }) : null;
-      return H.json(200, { can: true, name: me.name, admin: !!me.admin, online: true, ready: !!r.ready, models: (r.models || []).slice(0, 30), busy: r.busy || 0, max: r.max || 0, media: mediaSt, ad });
+      const ci = (L.studio && L.studio.info && L.studio.info.code) || null;   // Code mode: the site owner only
+      const code = me.admin ? (ci ? { ready: !!ci.ready, why: String(ci.why || '').slice(0, 200), model: String(ci.model || ''), tests: !!ci.tests, projects: (ci.projects || []).slice(0, 30).map(x => ({ id: String(x.id), name: String(x.name) })) } : { ready: false, why: 'Update Trivedi Home on the Mac to use Code mode.', projects: [] }) : null;
+      return H.json(200, { can: true, name: me.name, admin: !!me.admin, online: true, ready: !!r.ready, models: (r.models || []).slice(0, 30), busy: r.busy || 0, max: r.max || 0, media: mediaSt, ad, code });
     }
     catch (e) { return H.json(200, { can: true, name: me.name, admin: !!me.admin, online: false, models: [], why: e.message }); }
   }
@@ -60,6 +62,23 @@ export async function aiUser(L, req, p, me, H) {
       const r = (await studioRpc(L, 'ai_read', { id, from: Math.max(0, Number(url.searchParams.get('from')) || 0) })).data;
       if (r.done) { if (M.run.get(me.username) === id) M.run.delete(me.username); }
       return H.json(200, { text: r.text || '', next: r.next || 0, done: !!r.done, error: r.error || '', stats: r.stats || {}, thinking: !!r.thinking });
+    }
+    if (p.startsWith('/api/tai/code')) {   // Code mode (Dec 16 2026): the site owner asks the Mac AI to change one of his projects; live only when he presses Make it live
+      if (!me.admin) return H.json(403, { error: 'Code mode is only for the site owner.' });
+      if (p === '/api/tai/code' && req.method === 'POST') {
+        const b = await H.jbody(20000), ask = String(b.ask || '').trim();
+        if (ask.length < 8) return H.json(400, { error: 'Say what you want changed.' });
+        if (ask.length > 4000) return H.json(400, { error: 'That is too long. Keep it under 4,000 letters.' });
+        return H.json(200, (await studioRpc(L, 'code_new', WHO, new TextEncoder().encode(JSON.stringify({ ask, project: String(b.project || '').slice(0, 20) })))).data);
+      }
+      if (p === '/api/tai/code/job' && req.method === 'GET') return H.json(200, (await studioRpc(L, 'code_job', { ...WHO, job: jobId(url.searchParams.get('job')), diff: url.searchParams.get('diff') === '1' })).data);
+      if (p === '/api/tai/code/act' && req.method === 'POST') {
+        const b = await H.jbody(20000), act = String(b.act || '');
+        if (!['live', 'discard', 'more'].includes(act)) return H.json(400, { error: 'Bad request' });
+        return H.json(200, (await studioRpc(L, 'code_act', { ...WHO, job: jobId(b.job) }, new TextEncoder().encode(JSON.stringify({ act, ask: String(b.ask || '').slice(0, 2000) })))).data);
+      }
+      if (p === '/api/tai/code/cancel' && req.method === 'POST') { const b = await H.jbody(); return H.json(200, (await studioRpc(L, 'cancel', { ...WHO, job: jobId(b.job) })).data); }
+      return H.json(404, { error: 'Not found' });
     }
     if (p.startsWith('/api/tai/ad') || p.startsWith('/api/tai/brand')) {   // Ad Maker and its brand kit: the site owner only, for now
       if (!media) return H.json(403, { error: 'The Ad Maker is not turned on for your login. Ask the owner.' });

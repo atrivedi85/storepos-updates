@@ -1,0 +1,372 @@
+"""TrivediAI Code mode (Dec 16 2026): the site owner asks for a change to one of his projects in the website chat and the AI on
+this Mac makes it in its own copy of the code, on its own branch.
+
+Safety, by design:
+- The AI never runs commands. It only has these tools: list a folder, search, read a file, replace text in a file, write a file,
+  run the project's safety tests, and say it is done. It can read the whole project but only change files inside the project
+  that was picked, and never .git, .github (publishing), keys or secrets.
+- Nothing goes live by itself: the change waits on its branch until the owner presses "Make it live" on the website. Only then is
+  it pushed to main, where GitHub runs its own safety tests before publishing.
+- Every change is labelled: author "TrivediAI Mac", commit message starting "Mac AI:", and a HANDOFF.md log line.
+"""
+import json, os, re, shutil, subprocess, time, urllib.request
+
+PROJECTS = {
+    'website': {'name': 'Website pages (home, account, download)', 'edit': ['cloud/site/'], 'look': ['cloud/site/index.html', 'cloud/site/site.css', 'cloud/site/account.html'], 'tests': ['cloud']},
+    'hotel': {'name': 'Hotel Desk', 'edit': ['hotel/app/', 'cloud/src/hotel'], 'look': ['hotel/HANDOFF.md', 'hotel/README.md'], 'tests': ['hotel', 'cloud']},
+    'books': {'name': 'Ledger Desk', 'edit': ['ledger/', 'cloud/src/ledger.js'], 'look': ['ledger/README.md'], 'tests': ['cloud']},
+    'office': {'name': 'Back Office', 'edit': ['cloud/site/office/', 'cloud/src/office.js'], 'look': ['cloud/site/office/'], 'tests': ['cloud']},
+    'fly': {'name': 'FlyFast', 'edit': ['cloud/site/flyfast/', 'cloud/src/flyfast.js'], 'look': ['cloud/site/flyfast/'], 'tests': ['cloud']},
+    'math': {'name': 'Kids Math', 'edit': ['cloud/site/math/', 'cloud/src/math.js'], 'look': ['cloud/site/math/'], 'tests': ['cloud']},
+    'ai': {'name': 'TrivediAI page', 'edit': ['cloud/site/ai/', 'cloud/src/ai.js'], 'look': ['cloud/site/ai/'], 'tests': ['cloud']},
+    'pdf': {'name': 'PdfStudio', 'edit': ['pdfstudio/'], 'look': ['pdfstudio/README.md', 'pdfstudio/HANDOFF.md'], 'tests': []},
+    'draft': {'name': 'DraftStudio', 'edit': ['draftstudio/'], 'look': ['draftstudio/README.md'], 'tests': []},
+    'shop': {'name': 'Shop Schedule & Bonus', 'edit': ['shopbonus/'], 'look': ['shopbonus/'], 'tests': []},
+    'pos': {'name': 'Store POS', 'edit': ['source/app/'], 'look': ['source/README.md'], 'tests': [],
+            'note': 'Store POS registers only get a change after a new update file is built (README step 3). The Mac AI does not do that step; ask Claude to finish it.'},
+}
+BLOCK = re.compile(r'(^|/)(\.git|\.github|node_modules|keys)(/|$)|\.(pem|key|keystore|jks|p8|p12)$|(^|/)\.env|secret|(^|/)(CLAUDE|AGENTS)\.md$', re.I)
+SKIP_DIRS = {'.git', 'node_modules', 'public', '.gradle', 'build', 'dist', 'Pods', 'DerivedData'}
+BIG = 400_000                                    # files bigger than this are read in parts only
+
+
+def cfg_of(CFG):
+    c = dict(CFG.get('code') or {})
+    root = os.path.expanduser(c.get('dir') or '~/TrivediHome/code')
+    c.setdefault('repo', 'https://github.com/atrivedi85/storepos-updates.git')
+    c.update(dir=root, main=os.path.join(root, 'repo'), work=os.path.join(root, 'work'), npm=os.path.join(root, 'npm-tools', 'node_modules'))
+    c.setdefault('model', 'qwen3-coder-next')
+    c.setdefault('maxSteps', 70)
+    c.setdefault('maxMinutes', 30)
+    c.setdefault('ctx', 65536)
+    return c
+
+
+def find_node():
+    for p in (shutil.which('node'), '/opt/homebrew/bin/node', '/usr/local/bin/node', os.path.expanduser('~/TrivediHome/node/bin/node')):
+        if p and os.path.isfile(p):
+            return p
+    return ''
+
+
+def git(args, cwd, timeout=300, check=True):
+    p = subprocess.run(['git'] + args, cwd=cwd, capture_output=True, text=True, timeout=timeout,
+                       env={**os.environ, 'GIT_TERMINAL_PROMPT': '0'})
+    if check and p.returncode != 0:
+        raise RuntimeError('git ' + args[0] + ' failed: ' + (p.stderr or p.stdout).strip()[-400:])
+    return p.stdout
+
+
+def ready(CFG, models):
+    c = cfg_of(CFG)
+    if not os.path.isdir(os.path.join(c['main'], '.git')):
+        return {'ready': False, 'why': 'The code copy is not on the Mac yet (run file 17).'}
+    m = pick_model(c, models)
+    if not m:
+        return {'ready': False, 'why': 'The coding model (' + c['model'] + ') is not installed in Ollama.'}
+    return {'ready': True, 'why': '', 'model': m, 'tests': bool(find_node()), 'projects': [{'id': k, 'name': v['name']} for k, v in PROJECTS.items()]}
+
+
+def pick_model(c, models):
+    names = [m['name'] for m in (models or [])]
+    want = c['model']
+    return next((n for n in names if n == want or n.split(':')[0] == want), '')
+
+
+# ---------- the tools the AI may use (all inside the job's own copy) ----------
+class Tools:
+    def __init__(self, root, project, note):
+        self.root, self.p, self.note = os.path.realpath(root), PROJECTS[project], note
+        self.changed = set()
+        self.tests_ok = None
+
+    def path(self, rel, write=False):
+        rel = str(rel or '').strip().lstrip('/').replace('\\', '/')
+        full = os.path.realpath(os.path.join(self.root, rel))
+        if full != self.root and not full.startswith(self.root + os.sep):
+            raise ValueError('That path is outside the project.')
+        r = os.path.relpath(full, self.root).replace(os.sep, '/')
+        if BLOCK.search(r):
+            raise ValueError('That file is off limits.')
+        if write and not any(r == e.rstrip('/') or r.startswith(e) for e in self.p['edit']):
+            raise ValueError('You may only change files under: ' + ', '.join(self.p['edit']))
+        return full, r
+
+    def list_files(self, folder='.'):
+        full, r = self.path(folder)
+        if not os.path.isdir(full):
+            raise ValueError('No such folder: ' + r)
+        out = []
+        for n in sorted(os.listdir(full)):
+            if n in SKIP_DIRS or n.startswith('.') or n.endswith('.png'):
+                continue
+            f = os.path.join(full, n)
+            out.append(n + '/' if os.path.isdir(f) else '%s  (%d lines)' % (n, _lines(f)))
+        return '\n'.join(out[:300]) or '(empty)'
+
+    def search(self, text, folder='.'):
+        full, r = self.path(folder)
+        text = str(text or '')
+        if len(text) < 2:
+            raise ValueError('Search for at least 2 letters.')
+        low, hits = text.lower(), []
+        for dp, dn, fn in os.walk(full):
+            dn[:] = [d for d in dn if d not in SKIP_DIRS and not d.startswith('.')]
+            for n in fn:
+                if not n.endswith(('.js', '.mjs', '.html', '.css', '.json', '.md', '.py', '.sh', '.toml', '.txt', '.kt', '.swift', '.sql')):
+                    continue
+                f = os.path.join(dp, n)
+                rel = os.path.relpath(f, self.root).replace(os.sep, '/')
+                if BLOCK.search(rel):
+                    continue
+                try:
+                    with open(f, encoding='utf-8', errors='replace') as fh:
+                        for i, line in enumerate(fh, 1):
+                            if low in line.lower():
+                                hits.append('%s:%d: %s' % (rel, i, line.strip()[:200]))
+                                if len(hits) >= 60:
+                                    return '\n'.join(hits) + '\n(more results not shown; search for something more exact)'
+                except OSError:
+                    pass
+        return '\n'.join(hits) or 'Not found.'
+
+    def read_file(self, path, start_line=1, end_line=None):
+        full, r = self.path(path)
+        if not os.path.isfile(full):
+            raise ValueError('No such file: ' + r)
+        self.note('Reading ' + r)
+        with open(full, encoding='utf-8', errors='replace') as fh:
+            lines = fh.read().split('\n')
+        a = max(1, int(start_line or 1))
+        b = min(len(lines), int(end_line or a + 299), a + 399)
+        body = '\n'.join('%d| %s' % (i, lines[i - 1]) for i in range(a, b + 1))
+        more = '' if b >= len(lines) else '\n(file has %d lines; read more with start_line=%d)' % (len(lines), b + 1)
+        return r + ' lines %d-%d:\n' % (a, b) + body + more
+
+    def replace_text(self, path, old, new):
+        full, r = self.path(path, write=True)
+        with open(full, encoding='utf-8') as fh:
+            s = fh.read()
+        old, new = str(old or ''), str(new if new is not None else '')
+        if not old:
+            raise ValueError('old must not be empty.')
+        n = s.count(old)
+        if n != 1:
+            raise ValueError('The old text was found %d times in %s; it must be found exactly once. Copy it exactly (no line numbers) and include more lines around it.' % (n, r))
+        with open(full, 'w', encoding='utf-8') as fh:
+            fh.write(s.replace(old, new, 1))
+        self.changed.add(r)
+        self.note('Changed ' + r)
+        return 'Done. ' + r + ' changed.'
+
+    def write_file(self, path, content):
+        full, r = self.path(path, write=True)
+        if os.path.isfile(full) and os.path.getsize(full) > 4000 and len(str(content or '')) < os.path.getsize(full) * 0.5:
+            raise ValueError('That would throw away most of ' + r + '. Use replace_text to change part of an existing file.')
+        os.makedirs(os.path.dirname(full), exist_ok=True)
+        with open(full, 'w', encoding='utf-8') as fh:
+            fh.write(str(content or ''))
+        self.changed.add(r)
+        self.note('Wrote ' + r)
+        return 'Done. ' + r + ' written.'
+
+    def run_tests(self):
+        self.note('Running the safety tests')
+        ok, text = run_tests(self.root, self.p, self._c)
+        self.tests_ok = ok
+        return text
+
+
+TOOLS = [
+    ('list_files', 'List a folder of the project (relative path, "." is the top).', {'folder': 'string'}, []),
+    ('search', 'Find text in the project files. Returns file:line: text.', {'text': 'string', 'folder': 'string'}, ['text']),
+    ('read_file', 'Read a file with line numbers, up to 400 lines at a time.', {'path': 'string', 'start_line': 'integer', 'end_line': 'integer'}, ['path']),
+    ('replace_text', 'Change a file: replace old (copied exactly from the file, without line numbers, found exactly once) with new.', {'path': 'string', 'old': 'string', 'new': 'string'}, ['path', 'old', 'new']),
+    ('write_file', 'Create a new file, or rewrite a small file completely.', {'path': 'string', 'content': 'string'}, ['path', 'content']),
+    ('run_tests', 'Run the project\'s safety tests. Do this after your changes.', {}, []),
+    ('done', 'Finish. summary: 2-4 short sentences in plain words for the owner (not a programmer): what you changed and where he will see it.', {'summary': 'string'}, ['summary']),
+]
+
+
+def tool_specs():
+    return [{'type': 'function', 'function': {'name': n, 'description': d, 'parameters': {'type': 'object', 'properties': {k: {'type': t} for k, t in props.items()}, 'required': req}}}
+            for n, d, props, req in TOOLS]
+
+
+def _lines(f):
+    try:
+        if os.path.getsize(f) > 5_000_000:
+            return 0
+        with open(f, 'rb') as fh:
+            return fh.read().count(b'\n') + 1
+    except OSError:
+        return 0
+
+
+def run_tests(root, p, c):
+    node = find_node()
+    if c.get('tests') is False:
+        return None, 'Tests are turned off on this Mac.'
+    if not p['tests']:
+        return None, 'This project has no automatic tests here.'
+    if not node:
+        return None, 'Tests skipped: Node is not installed on this Mac. GitHub runs them before anything is published.'
+    env = {**os.environ, 'NODE_PATH': c['npm']}
+    out, ok = [], True
+    for t in p['tests']:
+        cmd = [node, '--no-warnings', 'hotel/test/api.test.mjs', root] if t == 'hotel' else [node, '--import', './cloud/test/hooks.mjs', '--test'] + sorted('cloud/test/' + f for f in os.listdir(os.path.join(root, 'cloud/test')) if f.endswith('.test.mjs'))
+        try:
+            r = subprocess.run(cmd, cwd=root, capture_output=True, text=True, timeout=1200, env=env)
+            text = (r.stdout + r.stderr)
+            good = r.returncode == 0
+        except subprocess.TimeoutExpired:
+            text, good = 'The tests took too long.', False
+        ok = ok and good
+        fails = [l for l in text.split('\n') if re.match(r'\s*(not ok|FAIL|✗|AssertionError|Error:)', l)][:15]
+        tail = '\n'.join(l for l in text.strip().split('\n')[-6:])
+        out.append('%s tests: %s\n%s' % (t, 'PASSED' if good else 'FAILED', '\n'.join(fails) + '\n' + tail if not good else tail))
+    subprocess.run(['git', 'checkout', '--', '*.png'], cwd=root, capture_output=True)   # tests redraw some pictures; never keep those
+    return ok, '\n\n'.join(out)[-4000:]
+
+
+RULES = """You are the coding helper on the owner's own Mac. The owner (Arpit) is not a programmer. He asked, in plain words:
+
+"{ask}"
+
+Project: {name}. You may read any file, but you may only change files under: {edit}.
+Start by looking at: {look}.
+
+How to work:
+1. Find the right place first (search, list_files, read_file). Do not guess file contents.
+2. Make the smallest change that does what he asked. Keep the style of the code around it. Do not rename or reorganise anything else.
+3. Change files with replace_text (copy the old text exactly as it is in the file, without the line numbers).
+4. If you change a .js or .css file under cloud/site/, also raise its ?v= number where an .html page loads it, so browsers get the new copy.
+5. Never put passwords, keys, card numbers or customer data in any file.
+6. Then call run_tests (if the project has tests). If a test fails because of your change, fix it; never delete or weaken a test.
+7. Finish with done(summary): 2-4 short sentences in plain words: what changed and where he will see it. If you could not do it, say why.
+Do not ask questions: he is not watching. If something is unclear, take the most sensible reading and say so in the summary."""
+
+
+def chat(ollama, model, messages, c):
+    with ollama('/api/chat', {'model': model, 'messages': messages, 'tools': tool_specs(), 'stream': False, 'keep_alive': '10m',
+                              'options': {'num_ctx': c['ctx'], 'temperature': 0.2}}, timeout=900) as r:
+        m = json.loads(r.read())
+    if m.get('error'):
+        raise RuntimeError(str(m['error']))
+    return m.get('message') or {}
+
+
+def agent(j, root, c, ollama, model, note, cancelled, logf):
+    p = PROJECTS[j['project']]
+    t = Tools(root, j['project'], note)
+    t._c = c
+    msgs = [{'role': 'system', 'content': RULES.format(ask=j['ask'], name=p['name'], edit=', '.join(p['edit']), look=', '.join(p['look']))}]
+    for f in j.get('more') or []:
+        msgs.append({'role': 'user', 'content': 'You already made changes for the request above (they are in the files now). He then asked for this as well: "' + f + '"'})
+    if not j.get('more'):
+        msgs.append({'role': 'user', 'content': 'Begin.'})
+    end = time.time() + c['maxMinutes'] * 60
+    summary, nudged = '', 0
+    for step in range(c['maxSteps']):
+        if cancelled():
+            raise InterruptedError()
+        if time.time() > end:
+            summary = summary or 'I ran out of time before finishing.'
+            break
+        m = chat(ollama, model, msgs, c)
+        calls = m.get('tool_calls') or []
+        msgs.append({'role': 'assistant', 'content': m.get('content') or '', 'tool_calls': calls} if calls else {'role': 'assistant', 'content': m.get('content') or ''})
+        if not calls:
+            if nudged < 2:
+                nudged += 1
+                msgs.append({'role': 'user', 'content': 'Use the tools to make the change, then call done(summary).'})
+                continue
+            summary = (m.get('content') or '').strip()[:1500]
+            break
+        stop = False
+        for call in calls:
+            fn = (call.get('function') or {})
+            name, args = fn.get('name'), fn.get('arguments') or {}
+            if isinstance(args, str):
+                try:
+                    args = json.loads(args)
+                except Exception:
+                    args = {}
+            logf.write(('\n> %s %s\n' % (name, json.dumps(args, ensure_ascii=False)[:600])).encode('utf-8', 'replace'))
+            if name == 'done':
+                summary, stop = str(args.get('summary') or '').strip()[:1500], True
+                break
+            try:
+                f = getattr(t, name) if name in ('list_files', 'search', 'read_file', 'replace_text', 'write_file', 'run_tests') else None
+                if not f:
+                    raise ValueError('There is no tool called ' + str(name))
+                res = f(**{k: v for k, v in args.items() if k in f.__code__.co_varnames})
+            except Exception as x:
+                res = 'Problem: ' + str(x)
+            res = str(res)
+            logf.write((res[:1500] + '\n').encode('utf-8', 'replace'))
+            logf.flush()
+            msgs.append({'role': 'tool', 'content': res[:24000], 'tool_name': name})
+        if stop:
+            break
+    return summary, t
+
+
+def prepare(j, c, logf):
+    """A clean copy of main on the job's own branch."""
+    if not os.path.isdir(os.path.join(c['main'], '.git')):
+        raise RuntimeError('The code copy is not on the Mac yet (run file 17).')
+    git(['fetch', '-q', 'origin', 'main'], c['main'], timeout=600)
+    wt = os.path.join(c['work'], j['id'])
+    if not os.path.isdir(wt):
+        os.makedirs(c['work'], exist_ok=True)
+        git(['worktree', 'add', '-q', '-b', j['branch'], wt, 'origin/main'], c['main'])
+    return wt
+
+
+def finish(j, wt, summary, logf):
+    git(['add', '-A'], wt)
+    git(['reset', '-q', '--', '*.png'], wt, check=False)
+    if not git(['diff', '--cached', '--name-only'], wt).strip():
+        return [], '', False
+    msg = 'Mac AI: ' + j['ask'].split('\n')[0][:72] + '\n\n' + (summary or '') + '\n\nAsked by the owner in TrivediAI Code mode; made by the AI on the Mac (' + j.get('model', '') + ').'
+    git(['-c', 'user.name=TrivediAI Mac', '-c', 'user.email=mac-ai@trivedipos.com', 'commit', '-q', '-m', msg], wt)
+    files = [l for l in git(['diff', '--stat=120', 'origin/main...HEAD'], wt).strip().split('\n') if l]
+    diff = git(['diff', 'origin/main...HEAD'], wt)
+    return files, diff, True
+
+
+def make_live(j, c):
+    """Owner pressed Make it live: put it on top of the newest main, add the log line, push to main."""
+    wt = os.path.join(c['work'], j['id'])
+    if not os.path.isdir(wt):
+        raise RuntimeError('This change is no longer on the Mac.')
+    git(['fetch', '-q', 'origin', 'main'], wt, timeout=600)
+    r = subprocess.run(['git', 'rebase', '-q', 'origin/main'], cwd=wt, capture_output=True, text=True, timeout=300)
+    if r.returncode != 0:
+        subprocess.run(['git', 'rebase', '--abort'], cwd=wt, capture_output=True)
+        raise RuntimeError('Someone changed the same lines since. Ask for the change again so it is made on the newest code.')
+    hp = os.path.join(wt, 'HANDOFF.md')
+    if os.path.isfile(hp):
+        with open(hp, encoding='utf-8') as fh:
+            s = fh.read()
+        files = ', '.join(f.split('|')[0].strip() for f in (j.get('changes') or [])[:-1][:8])
+        line = '- **%s, Mac AI (TrivediAI Code, %s)**: owner asked "%s". %s Files: %s. (Made by the AI on the Mac; treat like DeepSeek changes: do not undo without the owner.)\n' % (
+            time.strftime('%Y-%m-%d %-I:%M %p'), j.get('model', ''), j['ask'][:200].replace('\n', ' '), (j.get('summary') or '').replace('\n', ' ')[:400], files)
+        if '## Log\n' in s:
+            s = s.replace('## Log\n\n', '## Log\n\n' + line, 1) if '## Log\n\n' in s else s.replace('## Log\n', '## Log\n\n' + line, 1)
+            with open(hp, 'w', encoding='utf-8') as fh:
+                fh.write(s)
+            git(['add', 'HANDOFF.md'], wt)
+            git(['-c', 'user.name=TrivediAI Mac', '-c', 'user.email=mac-ai@trivedipos.com', 'commit', '-q', '-m', 'Mac AI: HANDOFF log for ' + j['id']], wt)
+    git(['push', '-q', 'origin', 'HEAD:main'], wt, timeout=600)
+    sha = git(['rev-parse', '--short', 'HEAD'], wt).strip()
+    drop(j, c)
+    return sha
+
+
+def drop(j, c):
+    wt = os.path.join(c['work'], j['id'])
+    if os.path.isdir(wt):
+        git(['worktree', 'remove', '--force', wt], c['main'], check=False)
+    git(['branch', '-D', j['branch']], c['main'], check=False)

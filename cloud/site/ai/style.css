@@ -111,3 +111,19 @@ button,textarea,select{font:inherit;color:inherit}a{color:var(--go)}
 @media(max-width:860px){.ibody{grid-template-columns:1fr;padding-top:3vh}.demo{rotate:none}
   .shell{grid-template-columns:1fr}.side{position:fixed;inset:0 22% 0 0;z-index:5;translate:-100% 0;transition:translate .2s;box-shadow:0 0 60px rgba(0,0,0,.5)}.shell.open .side{translate:0 0}
   .menu{display:inline-flex;margin-right:auto}.top h1{display:none}.top{padding-right:120px}.top select{max-width:120px}.itop{padding-right:120px}.ideas{grid-template-columns:1fr}.thread{padding:14px 12px 6px}.compose{padding-left:12px;padding-right:12px}.msg.ai .bub{padding:12px 14px}}
+/* Code mode (site owner): the Mac AI's change, waiting for "Make it live" */
+.codebub{width:100%;max-width:100%;min-width:0;overflow:hidden}.code-out,.code-out>*,.diff{min-width:0;max-width:100%}
+.code-out{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;padding:2px 6px}
+.code-out .sum{margin:0;font-size:15.5px}.codebub>.sum{margin:0;padding:2px 6px}
+.cfiles b{font-size:13.5px;color:var(--mut);font-weight:600}
+.cfiles ul{list-style:none;margin:4px 0 0;padding:0;display:grid;gap:4px}
+.cfiles li{display:flex;justify-content:space-between;gap:12px;background:#f6f7fb;border-radius:8px;padding:6px 10px;font-size:13.5px}
+.cfiles code{font:13px var(--mono);overflow-wrap:anywhere}.cfiles li span{color:var(--mut);font:12.5px var(--mono);white-space:nowrap}
+.tests{margin:0;font-size:14px}.tests .ok{color:#1d7a3a;font-weight:600}.tests .bad{color:var(--bad);font-weight:600}.tests .na{color:var(--mut)}
+.tlog,.diff pre{margin:0;max-height:340px;overflow:auto;background:#0f1630;color:#dfe5f7;border-radius:10px;padding:10px 12px;font:12.5px/1.5 var(--mono);white-space:pre}
+.diff summary{cursor:pointer;font-size:14px;color:var(--go);padding:4px 0;min-height:32px}
+.diff ins{color:#8ee6a6;text-decoration:none}.diff del{color:#ff9d97;text-decoration:none}.diff i{color:#9fb3ff;font-style:normal}
+.code-out .more{display:grid;gap:4px;font-size:13.5px;color:var(--mut)}
+.code-out .more textarea{width:100%;border:1px solid var(--line);border-radius:10px;padding:8px 10px;color:var(--ink);background:#fff;resize:vertical}
+.steps{margin:2px 0 6px;padding:0 6px 0 26px;font-size:13.5px;color:var(--mut);display:grid;gap:2px}
+.steps li{overflow-wrap:anywhere}

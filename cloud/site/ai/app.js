@@ -12,6 +12,7 @@ const fileUrl = (job, kind, dl) => '/api/tai/file?job=' + encodeURIComponent(job
 const mmss = ms => { const t = Math.max(0, Math.round(ms / 1000)); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
 const mediaOn = () => !!(ST && ST.media);   // pictures and video; the Ad button also needs ST.ad (adOn)
 const adOn = () => mediaOn() && !!ST.ad;
+const codeOn = () => mediaOn() && !!(ST.admin && ST.code);   // Code mode: the site owner asks the Mac AI to change one of his projects
 
 async function api(method, path, body) {
   const r = await fetch('/api/tai/' + path, { method, credentials: 'same-origin', headers: { 'x-ld': '1', ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
@@ -64,13 +65,14 @@ function shell() {
       <div class="sfoot"><span id="stat"></span><span>${esc(ST.name || '')} · <a href="/account">My account</a> · <a href="/">Home</a></span></div></aside>
     <section class="main"><div class="top"><button class="btn line menu" id="menu" aria-label="Chats">Chats</button><h1 id="ttl"></h1><select id="model" aria-label="AI model"></select></div>
       <div class="thread" id="thread"><div class="col" id="col"></div></div>
-      <div class="compose">${mediaOn() ? `<div class="modes" id="modes"><div class="seg" role="radiogroup" aria-label="What to make">${[['chat', 'Chat'], ['image', 'Picture'], ['video', 'Video']].concat(adOn() ? [['ad', 'Ad']] : []).map(([k, t]) => '<button type="button" role="radio" data-mode="' + k + '">' + t + '</button>').join('')}</div>
+      <div class="compose">${mediaOn() ? `<div class="modes" id="modes"><div class="seg" role="radiogroup" aria-label="What to make">${[['chat', 'Chat'], ['image', 'Picture'], ['video', 'Video']].concat(adOn() ? [['ad', 'Ad']] : []).concat(codeOn() ? [['code', 'Code']] : []).map(([k, t]) => '<button type="button" role="radio" data-mode="' + k + '">' + t + '</button>').join('')}</div>
           <label class="opt" id="shapeL">Shape <select id="shape"><option value="auto">Automatic</option><option value="wide">Wide</option><option value="square">Square</option><option value="tall">Tall (phone)</option></select></label>
           <label class="opt" id="secsL">Length <select id="secs"><option value="3">3 seconds</option><option value="5">5 seconds</option><option value="8">8 seconds</option><option value="10">10 seconds</option><option value="15">15 seconds</option><option value="20">20 seconds</option><option value="30">30 seconds</option><option value="45">45 seconds</option><option value="60">1 minute</option></select></label>
           <span class="adopts" id="adOpts"><label class="opt">Shape <select id="adShape"><option value="tall">Tall (phone)</option><option value="wide">Wide</option><option value="square">Square</option></select></label>
           <label class="opt">Length <select id="adLen"><option value="15">About 15 s</option><option value="30">About 30 s</option><option value="60">About 1 min</option><option value="90">About 1½ min</option></select></label>
           <label class="opt">Voice <select id="adVoice"><option value="woman">AI voice, woman</option><option value="man">AI voice, man</option><option value="upload">My recording</option><option value="none">No voice</option></select></label>
-          <button type="button" class="btn line sm" id="kitBtn">Brand kit</button></span></div>` : ''}
+          <button type="button" class="btn line sm" id="kitBtn">Brand kit</button></span>
+          ${codeOn() ? '<span class="adopts" id="codeOpts"><label class="opt">Project <select id="codeProj"><option value="">Pick one</option>' + (ST.code.projects || []).map(x => '<option value="' + esc(x.id) + '">' + esc(x.name) + '</option>').join('') + '</select></label></span>' : ''}</div>` : ''}
         <div class="att" id="att" hidden></div>
         <dialog class="kit" id="kit" aria-labelledby="kitT"><form method="dialog" class="kitbox"><h2 id="kitT">Brand kit</h2><p class="hint">Saved on the Mac and put on every ad.</p>
           <div class="ksite"><label for="siteUrl"><b>Your website</b><span>We take your logo, name, phone, address and photos from it.</span></label><div class="krow2"><input id="siteUrl" type="url" inputmode="url" placeholder="flyfast.in" autocomplete="url"><button type="button" class="btn dark sm" id="siteGo">Get from my website</button></div><div id="siteOut"></div></div>
@@ -96,7 +98,9 @@ function shell() {
   }
   q.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('#form').requestSubmit(); } };
   $('#thread').addEventListener('click', e => { const ch = e.target.closest('[data-change]'); if (ch) { const m = findMedia(ch.dataset.change); if (m) { setAttach({ from: m.job, name: m.mode === 'video' ? 'the video above' : 'the picture above', video: m.mode === 'video', thumb: m.mode === 'image' ? fileUrl(m.job) : '' }); mode = m.mode; picked = true; drawModes(); $('#q').focus(); } return; }
-    const ca = e.target.closest('[data-cancel]'); if (ca) { const m = findMedia(ca.dataset.cancel); if (m) api('POST', m.mode === 'ad' ? 'ad/cancel' : 'media/cancel', { job: m.job }).then(() => poll(m)).catch(err => alert(err.message)); return; }
+    const ca = e.target.closest('[data-cancel]'); if (ca) { const m = findMedia(ca.dataset.cancel); if (m) api('POST', m.mode === 'ad' ? 'ad/cancel' : m.mode === 'code' ? 'code/cancel' : 'media/cancel', { job: m.job }).then(() => poll(m)).catch(err => alert(err.message)); return; }
+    const cl = e.target.closest('[data-cact]'); if (cl) { const m = findMedia(cl.dataset.k); if (m) codeAct(m, cl.dataset.cact, cl); return; }
+    const dv = e.target.closest('[data-cdiff]'); if (dv) { const m = findMedia(dv.dataset.cdiff); if (m) showDiff(m, dv); return; }
     const mk = e.target.closest('[data-make]'); if (mk) { const m = findMedia(mk.dataset.make); if (m) makeAd(m, mk); return; }
     const rm = e.target.closest('[data-drop]'); if (rm) { const m = findMedia(rm.dataset.drop); if (m && m.plan && m.plan.length > 1) { m.plan.splice(Number(rm.dataset.i), 1); save(); drawThread(true); } return; }
     const ag = e.target.closest('[data-again]'); if (ag) { const m = findMedia(ag.dataset.again); if (m && m.ask && m.mode === 'ad') { mode = 'ad'; picked = true; drawModes(); $('#adShape').value = m.ask.shape; $('#adLen').value = String(m.ask.length); $('#adVoice').value = m.ask.voice === 'upload' ? 'woman' : m.ask.voice; send(m.ask.prompt); return; } if (m && m.ask) { mode = m.mode; picked = true; shape = m.ask.shape || 'auto'; secs = m.ask.seconds || 5; if ($('#shape')) $('#shape').value = shape; if ($('#secs')) $('#secs').value = String(secs); drawModes(); send(m.ask.prompt); } return; }
@@ -156,6 +160,7 @@ function adBub(m) {
 }
 function mediaBub(m) {
   if (m.mode === 'ad') return adBub(m);
+  if (m.mode === 'code') return codeBub(m);
   const k = m.mode === 'video' ? 'video' : 'picture', id = esc(m.job || m.key), act = [];
   let body = '';
   if (m.state === 'done') {
@@ -176,7 +181,7 @@ function mediaBub(m) {
 }
 function bubble(m) {
   if (m.media && m.role === 'assistant') return mediaBub(m.media);
-  if (m.role === 'user') return '<div class="msg user">' + (m.src ? srcThumb(m.src) : '') + '<div class="bub">' + (m.ask ? '<span class="tag">' + ({ video: 'Video', ad: 'Ad' }[m.ask] || 'Picture') + '</span>' : '') + esc(m.content) + '</div></div>';
+  if (m.role === 'user') return '<div class="msg user">' + (m.src ? srcThumb(m.src) : '') + '<div class="bub">' + (m.ask ? '<span class="tag">' + ({ video: 'Video', ad: 'Ad', code: 'Code' }[m.ask] || 'Picture') + '</span>' : '') + esc(m.content) + '</div></div>';
   return '<div class="msg ai"><div class="bub">' + (m.content ? md(m.content) : '') + (m.wait ? '<span class="wait"><i></i><i></i><i></i>' + (m.thinking ? ' Thinking' : '') + '</span>' : '') + (m.error ? '<p class="err">' + esc(m.error) + '</p>' : '') + '</div>' + (m.meta ? '<div class="meta">' + esc(m.meta) + '</div>' : '') + '</div>';
 }
 function drawThread(keep) {
@@ -200,6 +205,7 @@ function setBusy(b) { busy = b; const s = $('#send'); s.textContent = b ? 'Stop'
 
 async function send(text) {
   text = String(text || '').trim();
+  if (codeOn() && mode === 'code') return sendCode(text);
   if (mediaOn() && mode === 'ad') return sendAd(text);
   if (mediaOn() && (mode === 'image' || mode === 'video')) return sendMedia(text);
   if (!text || busy) return;
@@ -226,7 +232,7 @@ async function send(text) {
 /* ----- pictures and video (site owner): made on the Mac by Draw Things; the files stay on the Mac ----- */
 const VWORDS = /\b(video|videos|clip|animate|animation|animated|movie|film)\b/i, PWORDS = /\b(picture|pictures|image|images|photo|photos|drawing|logo|poster|illustration|wallpaper|flyer|painting|artwork)\b/i, MAKE = /\b(make|create|generate|draw|design|paint|render|produce|give me|show me|turn)\b/i;
 function guess() {
-  if (!mediaOn() || picked || mode === 'ad') return;
+  if (!mediaOn() || picked || mode === 'ad' || mode === 'code') return;
   const t = $('#q').value, was = mode;
   mode = attach ? (VWORDS.test(t) || (attach.video && !PWORDS.test(t)) ? 'video' : 'image') : MAKE.test(t) && VWORDS.test(t) ? 'video' : MAKE.test(t) && PWORDS.test(t) ? 'image' : 'chat';
   if (mode !== was) drawModes();
@@ -234,13 +240,14 @@ function guess() {
 function drawModes() {
   if (!mediaOn()) return;
   document.querySelectorAll('#modes [data-mode]').forEach(b => { const on = b.dataset.mode === mode; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
-  $('#shapeL').hidden = mode === 'chat' || mode === 'ad'; $('#secsL').hidden = mode !== 'video'; $('#adOpts').hidden = mode !== 'ad';
+  $('#shapeL').hidden = mode === 'chat' || mode === 'ad' || mode === 'code'; $('#secsL').hidden = mode !== 'video'; $('#adOpts').hidden = mode !== 'ad'; if ($('#codeOpts')) $('#codeOpts').hidden = mode !== 'code'; $('#clip').hidden = mode === 'code';
+  if (mode === 'code' && !codeOn()) mode = 'chat';
   if (mode === 'ad' && !adOn()) mode = 'chat';
   const M = ST.media || {}, A = ST.ad || {}, vo = $('#adVoice').value;
   const miss = mode === 'image' && !M.image ? 'The picture maker is not ready on the Mac yet. ' + (M.why || '') : mode === 'video' && !M.video ? 'The video maker is not ready on the Mac yet. ' + (M.why || '') :
-    mode === 'ad' && !A.ready ? 'The Ad Maker is not ready on the Mac yet. ' + (A.why || '') : mode === 'ad' && (vo === 'man' || vo === 'woman') && !A.voice ? 'The AI voice is not set up on the Mac yet. Choose "My recording" or "No voice" for now.' : mode === 'ad' && vo === 'upload' && !(attach && attach.audio) ? 'Add your recording with the paperclip.' : '';
-  $('#q').placeholder = mode === 'image' ? (attach ? 'Say what to change in the picture' : 'Describe the picture to make') : mode === 'video' ? (attach ? 'Say what the video should show' : 'Describe the video to make') : mode === 'ad' ? 'Paste your ad script here' : 'Ask TrivediAI anything';
-  $('#fine').textContent = miss || (mode === 'video' ? (secs > 10 ? 'Longer than 10 seconds: made in parts of up to 10 s that carry on from each other, about ' + Math.round(secs / 10 * 4) + ' minutes. Chat waits until it is done.' : 'Videos take a few minutes. While one is being made, chat answers wait until it is done.') : mode === 'image' ? 'Pictures take about half a minute. Everything is made on our own Mac.' : mode === 'ad' ? 'You check the scenes before anything is made. Your logo, ending card and music come from the Brand kit.' : 'TrivediAI can be wrong. Check anything important. Your chats stay in this browser.');
+    mode === 'ad' && !A.ready ? 'The Ad Maker is not ready on the Mac yet. ' + (A.why || '') : mode === 'ad' && (vo === 'man' || vo === 'woman') && !A.voice ? 'The AI voice is not set up on the Mac yet. Choose "My recording" or "No voice" for now.' : mode === 'ad' && vo === 'upload' && !(attach && attach.audio) ? 'Add your recording with the paperclip.' : mode === 'code' && !ST.code.ready ? 'Code mode is not ready on the Mac yet. ' + (ST.code.why || '') : '';
+  $('#q').placeholder = mode === 'image' ? (attach ? 'Say what to change in the picture' : 'Describe the picture to make') : mode === 'video' ? (attach ? 'Say what the video should show' : 'Describe the video to make') : mode === 'ad' ? 'Paste your ad script here' : mode === 'code' ? 'Say what to change, in plain words' : 'Ask TrivediAI anything';
+  $('#fine').textContent = miss || (mode === 'video' ? (secs > 10 ? 'Longer than 10 seconds: made in parts of up to 10 s that carry on from each other, about ' + Math.round(secs / 10 * 4) + ' minutes. Chat waits until it is done.' : 'Videos take a few minutes. While one is being made, chat answers wait until it is done.') : mode === 'image' ? 'Pictures take about half a minute. Everything is made on our own Mac.' : mode === 'ad' ? 'You check the scenes before anything is made. Your logo, ending card and music come from the Brand kit.' : mode === 'code' ? 'The AI on the Mac makes the change in its own copy. Nothing goes live until you press Make it live.' : 'TrivediAI can be wrong. Check anything important. Your chats stay in this browser.');
   $('#fine').classList.toggle('warn', !!miss);
 }
 function setAttach(a) {
@@ -294,10 +301,11 @@ function applyJob(md, j, now) {
   if (j.error) md.error = j.error;
   if (j.state === 'done' && j.started && j.ended) md.took = j.ended - j.started;
   md.note = j.note || md.note;
+  if (md.mode === 'code') { for (const k of ['summary', 'changes', 'tests', 'testsOk', 'steps', 'live', 'sha', 'projectName', 'projectNote', 'more']) if (j[k] !== undefined) md[k] = j[k]; if (!j.error) delete md.error; }
   if (md.mode === 'ad') { md.phase = j.phase || md.phase; md.note = j.note || ''; if (j.seconds) md.seconds = j.seconds; if (j.state === 'review' && !md.plan) { md.plan = (j.scenes || []).map(x => ({ ...x })); if (!KITINFO) api('GET', 'brand').then(k => { KITINFO = k; drawThread(true); }).catch(() => {}); } }
 }
 async function poll(md) {
-  try { const r = await api('GET', (md.mode === 'ad' ? 'ad/job' : 'media/job') + '?job=' + encodeURIComponent(md.job)); applyJob(md, r.job, r.now); md.miss = 0; }
+  try { const r = await api('GET', (md.mode === 'ad' ? 'ad/job' : md.mode === 'code' ? 'code/job' : 'media/job') + '?job=' + encodeURIComponent(md.job)); applyJob(md, r.job, r.now); md.miss = 0; }
   catch (e) { if (e.status === 400 || e.status === 404 || ++md.miss > 40) { md.state = 'failed'; md.error = e.status === 503 ? e.message : e.message || 'Lost track of it.'; } }
   save(); drawThread(true);
 }
@@ -306,10 +314,78 @@ function watch() {
   if (watching) return;
   watching = setInterval(async () => {
     const open = [];
-    for (const c of chats) for (const m of c.msgs) if (m.media && m.media.job && (m.media.state === 'waiting' || m.media.state === 'working')) open.push(m.media);
+    for (const c of chats) for (const m of c.msgs) if (m.media && m.media.job && (m.media.state === 'waiting' || m.media.state === 'working' || m.media.live === 'working')) open.push(m.media);
     if (!open.length) { clearInterval(watching); watching = null; return; }
     for (const md of open) await poll(md);
   }, 3000);
+}
+
+/* ----- Code mode (site owner): the Mac AI changes one of his projects on its own branch; live only when he says ----- */
+function codeBub(m) {
+  const id = esc(m.job || m.key), act = [];
+  let body = '';
+  const steps = (m.steps || []).slice(-5).map(t => '<li>' + esc(t) + '</li>').join('');
+  if (m.state === 'review') {
+    const tests = m.testsOk === true ? '<span class="ok">Safety tests passed</span>' : m.testsOk === false ? '<span class="bad">Safety tests failed</span>' : '<span class="na">Tests not run here (GitHub runs them before publishing)</span>';
+    body = '<div class="code-out"><p class="sum">' + esc(m.summary || 'The change is ready.') + '</p>' + (m.projectNote ? '<p class="hint">' + esc(m.projectNote) + '</p>' : '') +
+      '<div class="cfiles"><b>Files changed</b><ul>' + (m.changes || []).slice(0, -1).map(f => '<li><code>' + esc(f.split('|')[0].trim()) + '</code><span>' + esc((f.split('|')[1] || '').trim()) + '</span></li>').join('') + '</ul></div>' +
+      '<p class="tests">' + tests + '</p>' + (m.testsOk === false && m.tests ? '<pre class="tlog">' + esc(m.tests) + '</pre>' : '') +
+      '<details class="diff"' + (m.diffOpen ? ' open' : '') + '><summary data-cdiff="' + id + '">Show the exact changes</summary><pre>' + (m.diff ? diffHtml(m.diff) : 'Loading…') + '</pre></details>' +
+      (m.error ? '<p class="err">' + esc(m.error) + '</p>' : '') +
+      '<label class="more">Ask for more changes <textarea rows="2" id="more-' + id + '" placeholder="For example: also make the text bigger"></textarea></label></div>';
+    if (m.live === 'working') body += '<div class="prog"><span class="wait"><i></i><i></i><i></i></span><b>' + esc(m.note || 'Working') + '…</b></div>';
+    else act.push('<button type="button" class="btn sun sm" data-cact="live" data-k="' + id + '"' + (m.testsOk === false ? ' title="The tests failed: GitHub will not publish it"' : '') + '>Make it live</button>',
+      '<button type="button" class="btn line sm" data-cact="more" data-k="' + id + '">Send more changes</button>',
+      '<button type="button" class="btn line sm" data-cact="discard" data-k="' + id + '">Throw it away</button>');
+  } else if (m.state === 'done' && m.live === 'pushed') {
+    body = '<p class="sum"><b>Sent to GitHub.</b> ' + esc(m.summary || '') + '</p><p class="hint">GitHub runs the safety tests and puts it live in about 2 minutes. If a test fails, the website stays as it was.</p>';
+  } else if (m.state === 'cancelled') {
+    body = '<p class="hint">' + esc(m.live === 'discarded' ? 'Thrown away. Nothing was changed on the website.' : 'Cancelled. Nothing was changed on the website.') + '</p>';
+  } else if (m.state === 'failed' || m.error && m.state !== 'waiting' && m.state !== 'working') {
+    body = '<p class="err">' + esc(m.error || 'It stopped with a problem.') + '</p>' + (steps ? '<ul class="steps">' + steps + '</ul>' : '');
+  } else {
+    const el = m.started ? Date.now() - m.started : 0;
+    const t = m.state === 'waiting' ? (m.ahead ? 'Waiting for ' + m.ahead + ' job' + (m.ahead > 1 ? 's' : '') + ' ahead of it' : 'Starting…') : 'Working on ' + (m.projectName || 'your project') + '…';
+    body = '<div class="prog"><span class="wait"><i></i><i></i><i></i></span><b>' + esc(t) + '</b>' + (m.state === 'working' && el ? '<span class="tm">' + mmss(el) + ' · usually 3 to 15 min</span>' : '') + '</div>' +
+      (steps ? '<ul class="steps">' + steps + '</ul>' : '') + '<p class="hint">You can close this page. The change waits on the Mac for you to check it.</p>';
+    if (m.job) act.push('<button type="button" class="btn line sm" data-cancel="' + id + '">Cancel</button>');
+  }
+  return '<div class="msg ai"><div class="bub media codebub">' + body + (act.length ? '<div class="acts">' + act.join('') + '</div>' : '') + '</div>' + (m.model ? '<div class="meta">' + esc(m.model.replace(/:latest$/, '')) + ' on the Mac</div>' : '') + '</div>';
+}
+function diffHtml(d) {
+  return esc(d.length > 120000 ? d.slice(0, 120000) + '\n…' : d).split('\n').map(l => /^\+(?!\+\+)/.test(l) ? '<ins>' + l + '</ins>' : /^-(?!--)/.test(l) ? '<del>' + l + '</del>' : /^@@/.test(l) ? '<i>' + l + '</i>' : l).join('\n');
+}
+async function showDiff(m, el) {
+  setTimeout(() => { m.diffOpen = el.closest('details').open; }, 0);
+  if (m.diff) return;
+  try { const r = await api('GET', 'code/job?diff=1&job=' + encodeURIComponent(m.job)); m.diff = r.job.diff || '(no changes)'; } catch (e) { m.diff = 'Could not load the changes: ' + e.message; }
+  m.diffOpen = true; drawThread(true);
+}
+async function codeAct(m, act, btn) {
+  let more = '';
+  if (act === 'more') { const t = $('#more-' + (m.job || m.key)); more = t ? t.value.trim() : ''; if (more.length < 4) { if (t) t.focus(); return; } }
+  if (act === 'discard' && !confirm('Throw this change away? Nothing on the website changes.')) return;
+  if (act === 'live' && !confirm(m.testsOk === false ? 'The safety tests failed, so GitHub will not publish it. Send it anyway?' : 'Put this change live on trivedipos.com?')) return;
+  btn.disabled = true;
+  try {
+    const r = await api('POST', 'code/act', { job: m.job, act, ask: more });
+    if (act === 'more') { cur.msgs.splice(cur.msgs.findIndex(x => x.media === m), 0, { role: 'user', content: more, ask: 'code' }); m.diff = ''; m.diffOpen = false; }
+    applyJob(m, r.job);
+  } catch (e) { alert(e.message); }
+  save(); drawThread(true); watch();
+}
+async function sendCode(text) {
+  const proj = $('#codeProj').value;
+  if (!proj) { $('#codeProj').focus(); $('#fine').textContent = 'Pick which project to change first.'; $('#fine').classList.add('warn'); return; }
+  if (text.length < 8) { $('#q').focus(); return; }
+  if (!cur) { cur = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), msgs: [] }; chats.unshift(cur); }
+  const md = { key: 'k' + Date.now().toString(36), mode: 'code', state: 'waiting', ask: { prompt: text, project: proj } };
+  cur.msgs.push({ role: 'user', content: text, ask: 'code' }); cur.msgs.push({ role: 'assistant', content: '', media: md });
+  $('#q').value = ''; $('#q').style.height = 'auto';
+  drawChats(); drawThread(); save();
+  try { const r = await api('POST', 'code', { ask: text, project: proj }); md.job = r.job.id; md.model = r.job.model; applyJob(md, r.job); }
+  catch (e) { md.state = 'failed'; md.error = e.message; }
+  save(); drawThread(true); watch();
 }
 
 /* ----- Ad Maker (site owner): plan -> check -> make, on the Mac ----- */

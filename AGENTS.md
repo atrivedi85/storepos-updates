@@ -8,6 +8,13 @@ For Hotel Desk, read `hotel/HANDOFF.md` first (the short start-here guide).
 Then read the README in the folder you are changing: `source/` (Store POS), `ledger/` (Ledger Desk), `hotel/` (Hotel Desk),
 `cloud/` (website + server), `pdfstudio/` (PdfStudio).
 
+## Changes made by the Mac AI (TrivediAI Code mode, Dec 16 2026)
+
+The owner can ask the AI on his Mac Studio for a change in trivedipos.com/ai (Code mode). It works on its own branch `mac-ai/<id>`
+and reaches main only when he presses "Make it live". Its commits are by **"TrivediAI Mac"**, start with **"Mac AI:"**, and add a
+HANDOFF log line. Treat them exactly like DeepSeek's: do not edit, undo or "clean up" them unless the owner asks in so many words;
+if one breaks a test or the publish, tell the owner what broke. Code: `home/agent/code_agent.py`, set up on the Mac with file 17.
+
 ## HANDOFF.md (shared with ChatGPT)
 
 **Before starting:** read `HANDOFF.md` (the "Now" section and newest log entries).

@@ -15,7 +15,7 @@ mkdir -p "$D/bin"
 say "start: $(date)   free disk: $(df -h "$HOME" | tail -1 | awk '{print $4}')"
 
 say "== 1. Trivedi Home files =="
-for f in trivedi_home.py tts.py caption.swift; do cp "$S/$f" "$D/$f" && say "copied $f"; done
+for f in trivedi_home.py code_agent.py tts.py caption.swift; do cp "$S/$f" "$D/$f" && say "copied $f"; done
 say "version: $(grep -m1 '^VERSION' "$D/trivedi_home.py")"
 
 say "== 2. caption tool =="

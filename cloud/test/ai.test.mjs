@@ -39,6 +39,7 @@ function fakeOllama() {
     if (req.url === '/api/chat' && req.method === 'POST') {
       let b = ''; req.on('data', d => { b += d; }); req.on('end', async () => {
         const q = JSON.parse(b); seen.push(q);
+        if (q.tools) { coded.push(q); return res.end(JSON.stringify({ message: codeStep(q) })); }   // Code mode: the AI answers with tool calls
         if (q.stream === false && q.format === 'json') { planned.push(q); return res.end(JSON.stringify({ message: { role: 'assistant', content: JSON.stringify({ scenes: [
           { say: 'ફ્લાયફાસ્ટ સાથે પાર્સલ મોકલો.', show: 'A delivery truck on a highway at sunrise.', caption: 'ઉના → જૂનાગઢ', seconds: 4 },
           { say: 'ઝડપી, સલામત, વિશ્વસનીય.', show: 'A worker scans a parcel in a warehouse.', caption: '', seconds: 3 },
@@ -54,6 +55,18 @@ function fakeOllama() {
     }
     res.statusCode = 404; res.end('{}');
   });
+}
+// Code mode stand-in AI: goes through the tools step by step, and tries twice to change files it must not touch.
+let coded = [];
+function codeStep(q) {
+  const done = q.messages.filter(m => m.role === 'tool').length, more = q.messages.some(m => m.role === 'user' && /asked for this as well/.test(m.content));
+  const call = (name, args) => ({ role: 'assistant', content: '', tool_calls: [{ function: { name, arguments: args } }] });
+  if (more) return done === 0 ? call('replace_text', { path: 'cloud/site/index.html', old: 'Hello there', new: 'Hello there, friend' }) : call('done', { summary: 'Added "friend" to the greeting.' });
+  return [call('search', { text: 'welcome', folder: 'cloud/site' }), call('read_file', { path: 'cloud/site/index.html' }),
+    /Welcome again/.test(q.messages[0].content) ? call('replace_text', { path: 'cloud/site/index.html', old: 'Hello there, friend', new: 'Welcome' }) : call('replace_text', { path: 'cloud/site/index.html', old: '<h1>Welcome</h1>', new: '<h1>Hello there</h1>' }),
+    call('write_file', { path: '.github/workflows/steal.yml', content: 'x' }), call('write_file', { path: 'hotel/app/x.js', content: 'x' }),
+    call('read_file', { path: '../../etc/passwd' }), call('run_tests', {}),
+    call('done', { summary: 'The home page now says "Hello there" at the top instead of "Welcome".' })][Math.min(done, 7)];
 }
 // Stand-ins for the Mac's own tools, so the test needs no Mac and no AI: draw-things-cli writes a small file and notes what it
 // was asked; sips and qlmanage (macOS picture tools) "resize" by writing the new size into the file as text ("1280x768").
@@ -140,7 +153,7 @@ test('TrivediAI: a question goes to the Mac, the answer comes back in pieces, an
   const key = (await owner.call('POST', '/api/studio/key', {})).data.key;
   fs.writeFileSync(path.join(tmp, 'config.json'), JSON.stringify({ server: h.url, key, dataDir: path.join(tmp, 'data'), engine: { type: 'copy' }, ollama: fakeUrl, aiMax: 2,
     media: { cli: fakeTools(), modelsDir: path.join(tmp, 'models'), imageModel: 'pic.ckpt', videoModel: 'vid.ckpt' },
-    ad: { python: path.join(tmp, 'bin', 'fakepython'), tts: path.join(tmp, 'tts.py'), ffmpeg: path.join(tmp, 'bin', 'ffmpeg'), caption: path.join(tmp, 'bin', 'caption'), allowLoopbackSites: true } }));
+    ad: { python: path.join(tmp, 'bin', 'fakepython'), tts: path.join(tmp, 'tts.py'), ffmpeg: path.join(tmp, 'bin', 'ffmpeg'), caption: path.join(tmp, 'bin', 'caption'), allowLoopbackSites: true }, code: { dir: path.join(tmp, 'code'), model: 'sample-coder', tests: false } }));
   agent = spawn('python3', [path.join(root, 'home/agent/trivedi_home.py')], { env: { ...process.env, PATH: path.join(tmp, 'bin') + ':' + process.env.PATH, TRIVEDI_HOME_CONFIG: path.join(tmp, 'config.json') }, stdio: 'ignore' });
   const s = await until(async () => { const r = (await member.call('GET', '/api/tai/status')).data; return r.online && r.models.length ? r : null; }, 'the Mac to connect');
   assert.equal(s.ready, true); assert.deepEqual(s.models.map(m => m.name), ['sample-coder:latest', 'sample-big:120b']); assert.equal(s.max, 2); assert.equal(s.admin, false);
@@ -403,4 +416,58 @@ test('TrivediAI shared with family: with "pictures, video & ads" ticked a login 
   const ad = await adState(bro, a.data.job.id, ['done', 'failed'], 60000); assert.equal(ad.state, 'done', ad.error);
   const used = ffCalls().slice(before).flat().join(' ');
   assert.match(used, /brand[\\/]u-[0-9a-f]{16}[\\/]logo\.png/); assert.doesNotMatch(used, /brand[\\/]logo\./);
+});
+
+
+test('TrivediAI Code mode: only the owner; the Mac AI changes only the picked project on its own branch; live only on "Make it live"', async () => {
+  const run = (cmd, args, cwd) => new Promise((ok, no) => { const p = spawn(cmd, args, { cwd }); let o = ''; p.stdout.on('data', d => { o += d; }); p.stderr.on('data', d => { o += d; }); p.on('close', c => c ? no(new Error(args.join(' ') + ': ' + o)) : ok(o)); });
+  const G = ['-c', 'user.name=Test', '-c', 'user.email=t@example.com'];
+  // a stand-in for GitHub: a bare repo with a tiny project, and the Mac's copy cloned from it (file 17 does this on the real Mac)
+  const origin = path.join(tmp, 'origin.git'), seed = path.join(tmp, 'seed'), code = path.join(tmp, 'code');
+  fs.mkdirSync(path.join(seed, 'cloud/site'), { recursive: true }); fs.mkdirSync(path.join(seed, 'hotel/app'), { recursive: true });
+  fs.writeFileSync(path.join(seed, 'cloud/site/index.html'), '<html><body><h1>Welcome</h1></body></html>\n');
+  fs.writeFileSync(path.join(seed, 'hotel/app/app.js'), 'const hotel = 1;\n'); fs.writeFileSync(path.join(seed, 'HANDOFF.md'), '# Handoff\n\n## Log\n\n- older entry\n');
+  await run('git', ['init', '-q', '-b', 'main', seed]); await run('git', [...G, 'add', '-A'], seed); await run('git', [...G, 'commit', '-q', '-m', 'start'], seed);
+  await run('git', ['clone', '-q', '--bare', seed, origin]); fs.mkdirSync(code, { recursive: true }); await run('git', ['clone', '-q', origin, path.join(code, 'repo')]);
+
+  const st = await until(async () => { const r = (await owner.call('GET', '/api/tai/status')).data; return r.code && r.code.ready ? r : null; }, 'Code mode to be ready');
+  assert.equal(st.code.model, 'sample-coder:latest'); assert.ok(st.code.projects.some(p => p.id === 'website' && /Website/.test(p.name)));
+  assert.equal((await member.call('GET', '/api/tai/status')).data.code, null);
+  for (const who of [member, staff]) assert.equal((await who.call('POST', '/api/tai/code', { project: 'website', ask: 'Change the home page title' })).status, 403);
+  assert.equal((await owner.call('POST', '/api/tai/code', { project: 'nope', ask: 'Change the home page title' })).status, 400);
+
+  const want = async (job, states) => until(async () => { const j = (await owner.call('GET', '/api/tai/code/job?job=' + job)).data.job; return j && states.includes(j.state) && j.live !== 'working' ? j : null; }, 'code job ' + states, 30000);
+  const r = await owner.call('POST', '/api/tai/code', { project: 'website', ask: 'Make the home page say Hello there instead of Welcome' }); assert.equal(r.status, 200, JSON.stringify(r.data));
+  const id = r.data.job.id; let j = await want(id, ['review', 'failed']);
+  assert.equal(j.state, 'review', j.error); assert.match(j.summary, /Hello there/); assert.deepEqual(j.changes.slice(0, -1).map(x => x.split('|')[0].trim()), ['cloud/site/index.html']);
+  assert.ok(j.steps.includes('Changed cloud/site/index.html'));
+  const tr = coded.filter(q => q.tools).flatMap(q => q.messages.filter(m => m.role === 'tool').map(m => m.content));
+  assert.ok(tr.some(t => /off limits/.test(t)), 'the .github file was refused'); assert.ok(tr.some(t => /only change files under: cloud\/site\//.test(t)), 'hotel was refused');
+  assert.ok(tr.some(t => /outside the project/.test(t)), 'reading outside was refused'); assert.ok(tr.some(t => /Tests are turned off/.test(t)));
+  const wt = path.join(code, 'work', id);
+  assert.equal(fs.existsSync(path.join(wt, '.github')), false); assert.equal(fs.readFileSync(path.join(wt, 'hotel/app/app.js'), 'utf8'), 'const hotel = 1;\n');
+  const d = (await owner.call('GET', '/api/tai/code/job?diff=1&job=' + id)).data.job.diff; assert.match(d, /\+<html><body><h1>Hello there<\/h1>/); assert.match(d, /-<html><body><h1>Welcome<\/h1>/);
+  assert.match(await run('git', ['log', '-1', '--format=%an|%s', 'main'], origin), /^Test\|start/);   // nothing on "GitHub" yet
+
+  // more changes on the same branch, then Make it live
+  assert.equal((await owner.call('POST', '/api/tai/code/act', { job: id, act: 'more', ask: 'Also add the word friend' })).status, 200);
+  j = await want(id, ['review', 'failed']); assert.equal(j.state, 'review', j.error); assert.deepEqual(j.more, ['Also add the word friend']);
+  assert.match((await owner.call('GET', '/api/tai/code/job?diff=1&job=' + id)).data.job.diff, /Hello there, friend/);
+  assert.equal((await member.call('POST', '/api/tai/code/act', { job: id, act: 'live' })).status, 403);
+  assert.equal((await owner.call('POST', '/api/tai/code/act', { job: id, act: 'live' })).status, 200);
+  j = await want(id, ['done', 'review']); assert.equal(j.live, 'pushed', j.error); assert.ok(j.sha);
+  const log = await run('git', ['log', '-3', '--format=%an|%s', 'main'], origin);
+  assert.match(log, /^TrivediAI Mac\|Mac AI: HANDOFF log/); assert.match(log, /TrivediAI Mac\|Mac AI: Make the home page say Hello there/);
+  const shown = await run('git', ['show', 'main:cloud/site/index.html'], origin); assert.match(shown, /Hello there, friend/);
+  const ho = await run('git', ['show', 'main:HANDOFF.md'], origin); assert.match(ho, /## Log\n\n- \*\*.*Mac AI \(TrivediAI Code, sample-coder:latest\)\*\*: owner asked "Make the home page say Hello there instead of Welcome"\. The home page now says.*Added "friend".*cloud\/site\/index\.html.*\n- older entry/);
+  assert.equal(fs.existsSync(wt), false, 'its copy is cleaned up');
+
+  // a second change, thrown away: nothing reaches "GitHub"
+  const r2 = await owner.call('POST', '/api/tai/code', { project: 'website', ask: 'Make the home page say Welcome again' }); const id2 = r2.data.job.id;
+  assert.equal((await want(id2, ['review', 'failed'])).state, 'review');
+  const before2 = await run('git', ['rev-parse', 'main'], origin);
+  assert.equal((await owner.call('POST', '/api/tai/code/act', { job: id2, act: 'discard' })).status, 200);
+  j = await want(id2, ['cancelled', 'review']); assert.equal(j.live, 'discarded', j.error);
+  assert.equal(await run('git', ['rev-parse', 'main'], origin), before2); assert.equal(fs.existsSync(path.join(code, 'work', id2)), false);
+  assert.doesNotMatch(await run('git', ['branch'], path.join(code, 'repo')), new RegExp('mac-ai/' + id2));
 });
