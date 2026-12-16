@@ -60,7 +60,10 @@ export class Hotel extends DurableObject {
       if (hotel.trialEnded && req.method === 'POST') return out(403, { error: 'Online booking is not available for this hotel right now. Please call the hotel.' });   // a free trial that ended: no new bookings from the public page
       await dnrPrepare(this.core, this.dirCall(u), hotel, { path: '/op', body: { op: 'resSave' } });   // the booking page must not book a guest who is on the shared Do Not Rent list
       const r = publicHandle(this.core, { ...base, ip: req.headers.get('x-hd-ip') || '', origin: u.origin, hotel });
-      if (r.task && r.status === 200 && r.task.kind === 'unifi') { try { r.json = { ...r.json, ...(await UF.run(this.core, r.task, (x, y) => fetch(x, y))) }; } catch (e) { r.json = { ok: false, error: 'The Wi-Fi did not answer. Ask the front desk.' }; } }   // the Wi-Fi sign-in page (hotel-unifi.js)
+      // UniFi's own sign-in page (External Authorization) waits only a few seconds for our yes: answer it at once and let the device on right after
+      // (owner, Dec 16: the guest was let on but the page said "could not be verified" because the answer came too late).
+      if (r.task && r.status === 200 && r.task.kind === 'unifi' && r.task.ext) { const job = UF.run(this.core, r.task, (x, y) => fetch(x, y)).catch(() => null); try { this.ctx.waitUntil(job); } catch (e) { /* the job still runs */ } }
+      else if (r.task && r.status === 200 && r.task.kind === 'unifi') { try { r.json = { ...r.json, ...(await UF.run(this.core, r.task, (x, y) => fetch(x, y))) }; } catch (e) { r.json = { ok: false, error: 'The Wi-Fi did not answer. Ask the front desk.' }; } }   // the Wi-Fi sign-in page (hotel-unifi.js)
       const mailed = await this.sendMails(u, hotel.id, r.mails || (r.mail ? [r.mail] : []));
       if (r.raw) return outRaw(r.status, r.raw);
       return out(r.status, mailed === false ? { ...r.json, mailSent: false } : r.json);
