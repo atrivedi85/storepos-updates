@@ -536,8 +536,10 @@ def run_media(j):
         if read_job(j['id']).get('cancel'):
             return 'cancelled', ''
         if code != 0 or not os.path.isfile(out) or os.path.getsize(out) == 0:
-            tail = buf.decode('utf-8', 'replace').strip().splitlines()[-1:] or ['']
-            return 'failed', ('The picture and video tool stopped with a problem (code %s). %s' % (code, tail[0][:160])).strip()
+            text = re.sub(r'\x1b\[[0-9;]*[A-Za-z]', '', buf.decode('utf-8', 'replace'))   # no terminal colour codes in the message
+            lines = [l.strip() for l in text.splitlines() if l.strip() and 'Quitting now' not in l]
+            why = next((l for l in reversed(lines) if 'error' in l.lower()), lines[-1] if lines else '')
+            return 'failed', ('The picture and video tool stopped with a problem (code %s). %s' % (code, why[:200])).strip()
         with LOCK:
             jj = read_job(j['id'])
             jj['files']['result'] = {'name': 'result' + os.path.splitext(out)[1], 'file': os.path.basename(out), 'size': os.path.getsize(out), 'got': os.path.getsize(out), 'type': 'video/mp4' if video else 'image/png'}
