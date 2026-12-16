@@ -1,4 +1,6 @@
-/* TrivediAI chat page (trivedipos.com/ai). Server: cloud/src/ai.js (/api/tai/*). Conversations are kept only in this browser. */
+/* TrivediAI chat page (trivedipos.com/ai). Server: cloud/src/ai.js (/api/tai/*). Chats are saved in the person's own account
+   (/api/tai/chats*, Dec 16 2026), so they show on every computer and phone they sign in on. Older chats kept in this browser are
+   moved into the account once. */
 (() => {
 'use strict';
 const $ = s => document.querySelector(s), app = $('#app');
@@ -19,9 +21,45 @@ async function api(method, path, body) {
   let d = {}; try { d = await r.json(); } catch (e) { /* none */ }
   if (!r.ok) throw Object.assign(new Error(d.error || 'Error ' + r.status), { status: r.status }); return d;
 }
-const load = () => { try { chats = JSON.parse(localStorage.getItem(KEY) || '[]'); if (!Array.isArray(chats)) chats = []; } catch (e) { chats = []; }
-  for (const c of chats) for (const m of c.msgs || []) { if (m.src && /^blob:/.test(m.src.local || '')) m.src.local = ''; if (m.media && m.media.state === 'uploading') { m.media.state = 'failed'; m.media.error = 'The upload was cut off when the page closed. Try again.'; } } };
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(chats.slice(0, 60))); } catch (e) { /* storage full or off: the chat still works until the page closes */ } };
+// A chat is { id, title, upd, msgs }; msgs is null until the chat is opened (then it is fetched from the account).
+const fixMsgs = msgs => { for (const m of msgs || []) { if (m.src && /^blob:/.test(m.src.local || '')) m.src.local = ''; if (m.wait) { m.wait = false; if (!m.content && !m.error) m.error = 'The answer was cut off when the page closed. Ask again.'; } if (m.media && m.media.state === 'uploading') { m.media.state = 'failed'; m.media.error = 'The upload was cut off when the page closed. Try again.'; } } return msgs; };
+const cleanMsgs = msgs => JSON.parse(JSON.stringify(msgs, (k, v) => (k === 'diff' || k === 'diffOpen' || k === 'pct' || (k === 'local' && /^blob:/.test(v || '')) ? undefined : v)));
+const saved = {};             // chat id -> what the account holds now (to send only chats that changed)
+let saveT = null, saving = false, saveErr = '';
+async function load() {
+  try { const r = await api('GET', 'chats'); chats = (r.chats || []).map(c => ({ id: c.id, title: c.title, upd: c.upd, msgs: null })); }
+  catch (e) { chats = []; saveErr = 'Your saved chats could not be loaded (' + e.message + '). Reload the page to try again.'; }
+  let old = []; try { old = JSON.parse(localStorage.getItem(KEY) || '[]'); } catch (e) { /* none */ }
+  if (Array.isArray(old) && old.length && !saveErr) {      // chats from before they were saved in the account: move them in, once
+    for (const c of old.reverse()) if (c && c.id && Array.isArray(c.msgs) && !chats.some(x => x.id === c.id)) chats.unshift({ id: c.id, title: title(c), msgs: fixMsgs(c.msgs), moved: true });
+    save(true);
+  }
+}
+async function openChat(c) {
+  if (!c.msgs) {
+    try { const r = await api('GET', 'chats/one?id=' + encodeURIComponent(c.id)); c.msgs = fixMsgs(r.msgs || []); saved[c.id] = JSON.stringify(cleanMsgs(c.msgs)); }
+    catch (e) { alert(e.message); return; }
+  }
+  cur = c; drawChats(); drawThread(); if (mediaOn()) watch();
+}
+function save(now) { clearTimeout(saveT); saveT = setTimeout(flush, now ? 0 : 700); }
+async function flush() {
+  if (saving) return save();
+  saving = true;
+  try {
+    for (const c of chats) {
+      if (!c.msgs || !c.msgs.length) continue;
+      const body = cleanMsgs(c.msgs), j = JSON.stringify(body);
+      if (saved[c.id] === j) continue;
+      await api('POST', 'chats/save', { id: c.id, title: title(c).slice(0, 120), msgs: body });
+      saved[c.id] = j; c.moved = false;
+    }
+    if (!chats.some(c => c.moved)) try { localStorage.removeItem(KEY); } catch (e) { /* none */ }
+    if (saveErr) { saveErr = ''; drawStatus(); }
+  } catch (e) { saveErr = 'Not saved to your account yet (' + e.message + '). Trying again…'; drawStatus(); setTimeout(() => save(), 10000); }
+  saving = false;
+}
+addEventListener('pagehide', () => { for (const c of chats) { if (!c.msgs || !c.msgs.length) continue; const body = cleanMsgs(c.msgs), j = JSON.stringify(body); if (saved[c.id] !== j && j.length < 60000) fetch('/api/tai/chats/save', { method: 'POST', keepalive: true, credentials: 'same-origin', headers: { 'x-ld': '1', 'content-type': 'application/json' }, body: JSON.stringify({ id: c.id, title: title(c).slice(0, 120), msgs: body }) }); } });
 
 /* ----- answer text -> safe HTML: code blocks with a Copy button, `code`, **bold**, headings, lists ----- */
 function inline(s) { return esc(s).replace(/`([^`\n]+)`/g, '<code>$1</code>').replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>'); }
@@ -58,7 +96,7 @@ function noAccess() {
 }
 
 /* ----- the chat ----- */
-const title = c => (c.msgs.find(m => m.role === 'user') || {}).content || 'New chat';
+const title = c => (c.msgs ? (c.msgs.find(m => m.role === 'user') || {}).content : c.title) || 'New chat';
 function shell() {
   app.innerHTML = `<div class="shell" id="sh"><aside class="side"><div class="brand"><span class="mark">${STAR}</span>TrivediAI</div>
       <button class="btn sun new" id="new">New chat</button><div class="chats" id="chats"></div>
@@ -78,7 +116,7 @@ function shell() {
           <div class="ksite"><label for="siteUrl"><b>Your website</b><span>We take your logo, name, phone, address and photos from it.</span></label><div class="krow2"><input id="siteUrl" type="url" inputmode="url" placeholder="flyfast.in" autocomplete="url"><button type="button" class="btn dark sm" id="siteGo">Get from my website</button></div><div id="siteOut"></div></div>
           <div id="kitRows"></div><div class="acts"><button class="btn dark" value="close">Done</button></div></form></dialog>
         <form class="box" id="form">${mediaOn() ? '<button type="button" class="clip" id="clip" aria-label="Add a picture or video" title="Add a picture or video to change"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5l-8.6 8.6a5.5 5.5 0 01-7.8-7.8l8.6-8.6a3.7 3.7 0 015.2 5.2l-8.6 8.6a1.8 1.8 0 01-2.6-2.6l8-8"/></svg></button><input type="file" id="file" accept="image/*,video/*,.heic,.mov" hidden>' : ''}<textarea id="q" rows="1" placeholder="Ask TrivediAI anything" aria-label="Your question"></textarea><button class="btn dark" id="send" type="submit">Send</button></form>
-      <p class="fine" id="fine">TrivediAI can be wrong. Check anything important. Your chats stay in this browser.</p></div></section></div>`;
+      <p class="fine" id="fine">TrivediAI can be wrong. Check anything important. Your chats are saved in your account.</p></div></section></div>`;
   $('#new').onclick = () => { newChat(); $('#sh').classList.remove('open'); };
   $('#menu').onclick = () => $('#sh').classList.toggle('open');
   $('#form').onsubmit = e => { e.preventDefault(); busy ? stop() : send($('#q').value); };
@@ -112,14 +150,15 @@ function shell() {
 }
 function drawStatus() {
   const on = ST.online && ST.ready !== false && ST.models.length;
-  $('#stat').innerHTML = '<i class="dot' + (on ? '' : ' off') + '"></i>' + (on ? 'Ready' : !ST.online ? 'The AI computer is not connected' : ST.ready === false ? 'The AI program is not running' : 'No AI model is installed yet');
+  $('#stat').innerHTML = '<i class="dot' + (on ? '' : ' off') + '"></i>' + (on ? 'Ready' : !ST.online ? 'The AI computer is not connected' : ST.ready === false ? 'The AI program is not running' : 'No AI model is installed yet')
+  if (saveErr) $('#stat').innerHTML += '<br><span class="savewarn">' + esc(saveErr) + '</span>';
   const want = localStorage.getItem('tai.model'), sel = $('#model');
   sel.innerHTML = ST.models.map(m => '<option value="' + esc(m.name) + '"' + (m.name === want ? ' selected' : '') + '>' + esc(m.name.replace(/:latest$/, '')) + '</option>').join('') || '<option value="">No model</option>';
   sel.hidden = ST.models.length < 2;
 }
 function drawChats() {
   $('#chats').innerHTML = chats.map(c => '<button type="button" data-id="' + c.id + '" class="' + (cur && c.id === cur.id ? 'on' : '') + '"><span>' + esc(title(c).slice(0, 60)) + '</span><i data-del="' + c.id + '" title="Delete this chat" aria-label="Delete this chat">✕</i></button>').join('');
-  $('#chats').querySelectorAll('button').forEach(b => { b.onclick = e => { const d = e.target.closest('[data-del]'); if (d) { if (confirm('Delete this chat from this browser?')) { chats = chats.filter(c => c.id !== d.dataset.del); save(); if (cur && cur.id === d.dataset.del) cur = null; drawChats(); drawThread(); } return; } if (busy) return; cur = chats.find(c => c.id === b.dataset.id); $('#sh').classList.remove('open'); drawChats(); drawThread(); }; });
+  $('#chats').querySelectorAll('button').forEach(b => { b.onclick = e => { const d = e.target.closest('[data-del]'); if (d) { if (confirm('Delete this chat from your account? It is gone on every device.')) { const id = d.dataset.del; api('POST', 'chats/delete', { id }).then(() => { chats = chats.filter(c => c.id !== id); delete saved[id]; if (cur && cur.id === id) cur = null; drawChats(); drawThread(); }).catch(err => alert(err.message)); } return; } if (busy) return; $('#sh').classList.remove('open'); const c = chats.find(x => x.id === b.dataset.id); if (c) openChat(c); }; });
 }
 function srcThumb(src) {
   if (!src) return '';
@@ -247,7 +286,7 @@ function drawModes() {
   const miss = mode === 'image' && !M.image ? 'The picture maker is not ready on the Mac yet. ' + (M.why || '') : mode === 'video' && !M.video ? 'The video maker is not ready on the Mac yet. ' + (M.why || '') :
     mode === 'ad' && !A.ready ? 'The Ad Maker is not ready on the Mac yet. ' + (A.why || '') : mode === 'ad' && (vo === 'man' || vo === 'woman') && !A.voice ? 'The AI voice is not set up on the Mac yet. Choose "My recording" or "No voice" for now.' : mode === 'ad' && vo === 'upload' && !(attach && attach.audio) ? 'Add your recording with the paperclip.' : mode === 'code' && !ST.code.ready ? 'Code mode is not ready on the Mac yet. ' + (ST.code.why || '') : '';
   $('#q').placeholder = mode === 'image' ? (attach ? 'Say what to change in the picture' : 'Describe the picture to make') : mode === 'video' ? (attach ? 'Say what the video should show' : 'Describe the video to make') : mode === 'ad' ? 'Paste your ad script here' : mode === 'code' ? 'Say what to change, in plain words' : 'Ask TrivediAI anything';
-  $('#fine').textContent = miss || (mode === 'video' ? (secs > 10 ? 'Longer than 10 seconds: made in parts of up to 10 s that carry on from each other, about ' + Math.round(secs / 10 * 4) + ' minutes. Chat waits until it is done.' : 'Videos take a few minutes. While one is being made, chat answers wait until it is done.') : mode === 'image' ? 'Pictures take about half a minute. Everything is made on our own Mac.' : mode === 'ad' ? 'You check the scenes before anything is made. Your logo, ending card and music come from the Brand kit.' : mode === 'code' ? 'The AI on the Mac makes the change in its own copy. Nothing goes live until you press Make it live.' : 'TrivediAI can be wrong. Check anything important. Your chats stay in this browser.');
+  $('#fine').textContent = miss || (mode === 'video' ? (secs > 10 ? 'Longer than 10 seconds: made in parts of up to 10 s that carry on from each other, about ' + Math.round(secs / 10 * 4) + ' minutes. Chat waits until it is done.' : 'Videos take a few minutes. While one is being made, chat answers wait until it is done.') : mode === 'image' ? 'Pictures take about half a minute. Everything is made on our own Mac.' : mode === 'ad' ? 'You check the scenes before anything is made. Your logo, ending card and music come from the Brand kit.' : mode === 'code' ? 'The AI on the Mac makes the change in its own copy. Nothing goes live until you press Make it live.' : 'TrivediAI can be wrong. Check anything important. Your chats are saved in your account.');
   $('#fine').classList.toggle('warn', !!miss);
 }
 function setAttach(a) {
@@ -267,7 +306,7 @@ function setAttach(a) {
   if (!picked && a && !a.audio) mode = a.video ? 'video' : 'image';
   drawModes();
 }
-const findMedia = key => { for (const c of chats) for (const m of c.msgs) if (m.media && (m.media.job === key || m.media.key === key)) return m.media; return null; };
+const findMedia = key => { for (const c of chats) for (const m of c.msgs || []) if (m.media && (m.media.job === key || m.media.key === key)) return m.media; return null; };
 async function sendMedia(text) {
   if (!text) { $('#q').focus(); return; }
   if (!cur) { cur = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), msgs: [] }; chats.unshift(cur); }
@@ -314,7 +353,7 @@ function watch() {
   if (watching) return;
   watching = setInterval(async () => {
     const open = [];
-    for (const c of chats) for (const m of c.msgs) if (m.media && m.media.job && (m.media.state === 'waiting' || m.media.state === 'working' || m.media.live === 'working')) open.push(m.media);
+    for (const c of chats) for (const m of c.msgs || []) if (m.media && m.media.job && (m.media.state === 'waiting' || m.media.state === 'working' || m.media.live === 'working')) open.push(m.media);
     if (!open.length) { clearInterval(watching); watching = null; return; }
     for (const md of open) await poll(md);
   }, 3000);
@@ -462,7 +501,7 @@ function stop() { if (busy && busy.id && !busy.stopped) { busy.stopped = true; a
 async function boot() {
   try { ST = await api('GET', 'status'); } catch (e) { if (e.status === 401) { location.replace('/signin?next=' + encodeURIComponent('/ai/')); return; } app.innerHTML = '<p class="boot">' + esc(e.message) + '</p>'; return; }
   if (!ST.can) return noAccess();
-  KEY = 'tai.chats.' + (ST.name || ''); load(); shell(); if (mediaOn()) watch();
+  KEY = 'tai.chats.' + (ST.name || ''); await load(); shell(); if (mediaOn()) watch();
   setInterval(async () => { if (busy) return; try { const s = await api('GET', 'status'); if (s.can) { const ch = s.online !== ST.online || s.models.length !== ST.models.length || s.ready !== ST.ready || JSON.stringify(s.media) !== JSON.stringify(ST.media) || JSON.stringify(s.ad) !== JSON.stringify(ST.ad); ST = s; if (ch) drawModes(); if (ch) { drawStatus(); drawThread(true); } } } catch (e) { /* next time */ } }, 30000);
 }
 boot();

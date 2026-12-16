@@ -14,7 +14,7 @@ import { mathInit, mathUser, mathPublic } from './math.js';
 import { ffInit, ffUser } from './flyfast.js';
 import { boInit, boUser } from './office.js';
 import { studioAgent, studioUser } from './studio.js';
-import { aiUser } from './ai.js';
+import { aiUser, taiInit } from './ai.js';
 import { acctInit, acctPublic, acctUser, acctAdmin, appsOf, appOn, escrowDekOf } from './accounts.js';
 import { poscodeInit, poscodePublic, poscodeAdmin } from './poscode.js';
 
@@ -187,7 +187,7 @@ export class Ledger extends DurableObject {
       CREATE TABLE IF NOT EXISTS usettings(username TEXT PRIMARY KEY, data TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS conflicts(id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT, file TEXT, at INTEGER);
       CREATE TABLE IF NOT EXISTS log(id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, line TEXT);`);
-    posInit(this.sql); mathInit(this.sql); ffInit(this.sql); boInit(this.sql); acctInit(this.sql); poscodeInit(this.sql);
+    posInit(this.sql); taiInit(this.sql); mathInit(this.sql); ffInit(this.sql); boInit(this.sql); acctInit(this.sql); poscodeInit(this.sql);
     this.tickets = {}; this.setup2fa = {}; this.fails = {}; this.globalFails = []; this.ipFails = {};
     this.ai = { pending: new Map() };
   }
@@ -824,6 +824,7 @@ export class Ledger extends DurableObject {
         this.sql.exec('DELETE FROM store_members WHERE user=?', u.username);
         this.sql.exec('DELETE FROM sessions WHERE user=?', u.username);
         this.sql.exec('DELETE FROM usettings WHERE username=?', u.username);
+        this.sql.exec('DELETE FROM tai_chat WHERE user=?', u.username);   // their TrivediAI saved chats go with the login
         this.sql.exec('DELETE FROM users WHERE username=?', u.username);
         this.log(me.username, 'deleted the login', u.username, '(removed from ' + shared + ' shared compan' + (shared === 1 ? 'y' : 'ies') + ')');
         return json(200, { ok: true, shared });

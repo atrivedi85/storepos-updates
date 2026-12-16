@@ -2,8 +2,10 @@
 //
 // The Mac is the one Studio already talks to (studio.js): it runs home/agent/trivedi_home.py, which calls OUT to this server, and
 // Ollama, which runs the model. A question goes  page -> here -> the Mac -> Ollama;  the answer comes back in pieces that the
-// page fetches every moment. This server keeps NO conversation: no table, no file, nothing in the log but "who asked, when".
-// Conversations are kept only in the person's own browser.
+// page fetches every moment. Asking keeps nothing here (no table, no file, nothing in the log but "who asked, when").
+// Saved chats (owner, Dec 16 2026: "make sure that chat keep the history in my account"): the page saves each chat to the person's
+// own account (table tai_chat, one row per chat, keyed by login), so the history follows them to any computer or phone.
+// Nobody else can list, read, change or delete another person's chats, not even the site owner through these routes.
 //
 // Who may use it: the site owner, and every login with the "TrivediAI" box ticked in People and logins (app switch "ai").
 // Pictures, video and ads (Dec 16 2026): the site owner and every login with "TrivediAI pictures, video & ads" (app switch
@@ -17,6 +19,12 @@ const MAX_UP = 4 * 1024 * 1024, MAX_SRC = 2 * 1024 * 1024 * 1024;   // pictures 
 const jobId = s => (/^[a-z0-9]{6,32}$/.test(String(s || '')) ? String(s) : '');
 const fname = s => String(s || '').replace(/[\u0000-\u001f\\/:*?"<>|]/g, ' ').trim().slice(0, 120);
 const SYSTEM = 'You are TrivediAI, an AI assistant on trivedipos.com. You run on Trivedi POS\'s own computer, not on another company\'s servers. Answer clearly and get to the point. When you write code, put it in a code block. If you are not sure of something, say so plainly instead of guessing. You cannot browse the internet or open files; you only see this conversation.';
+
+const CHAT_MAX = 1500000, CHAT_KEEP = 300;   // one saved chat at most ~1.5 MB; the newest 300 chats per person are kept
+export function taiInit(sql) {
+  sql.exec('CREATE TABLE IF NOT EXISTS tai_chat(user TEXT NOT NULL, id TEXT NOT NULL, title TEXT NOT NULL, data TEXT NOT NULL, upd INTEGER NOT NULL, PRIMARY KEY(user, id)); CREATE INDEX IF NOT EXISTS tai_chat_u ON tai_chat(user, upd)');
+}
+const chatId = s => (/^[a-z0-9]{4,40}$/.test(String(s || '')) ? String(s) : '');
 
 function mem(L) { if (!L.tai) L.tai = { ans: new Map(), run: new Map() }; return L.tai; }   // answer id -> user; user -> answer id being written. In memory only.
 const fail = (H, e) => H.json(typeof e.code === 'number' ? e.code : 502, { error: e.message || 'Something went wrong.' });
@@ -40,6 +48,28 @@ export async function aiUser(L, req, p, me, H) {
     catch (e) { return H.json(200, { can: true, name: me.name, admin: !!me.admin, online: false, models: [], why: e.message }); }
   }
   if (!can) return H.json(403, { error: 'TrivediAI is not turned on for your login. Ask the owner to turn it on.' });
+  if (p.startsWith('/api/tai/chats')) {   // saved chats: always only the person's own
+    const sql = L.sql, u = me.username;
+    if (p === '/api/tai/chats' && req.method === 'GET') return H.json(200, { chats: sql.exec('SELECT id, title, upd FROM tai_chat WHERE user=? ORDER BY upd DESC LIMIT ?', u, CHAT_KEEP).toArray() });
+    if (p === '/api/tai/chats/one' && req.method === 'GET') {
+      const r = sql.exec('SELECT id, title, upd, data FROM tai_chat WHERE user=? AND id=?', u, chatId(new URL(req.url).searchParams.get('id'))).toArray()[0];
+      if (!r) return H.json(404, { error: 'That chat is not saved in your account.' });
+      let msgs = []; try { msgs = JSON.parse(r.data); } catch (e) { /* damaged: shown empty */ }
+      return H.json(200, { id: r.id, title: r.title, upd: r.upd, msgs });
+    }
+    if (p === '/api/tai/chats/save' && req.method === 'POST') {
+      const b = await H.jbody(CHAT_MAX + 20000), id = chatId(b.id);
+      if (!id || !Array.isArray(b.msgs)) return H.json(400, { error: 'Bad request' });
+      const data = JSON.stringify(b.msgs.slice(0, 2000));
+      if (data.length > CHAT_MAX) return H.json(413, { error: 'This chat is too long to save. Start a new chat.' });
+      const title = String(b.title || '').replace(/\s+/g, ' ').trim().slice(0, 120) || 'Chat', now = Date.now();
+      sql.exec('INSERT INTO tai_chat(user,id,title,data,upd) VALUES(?,?,?,?,?) ON CONFLICT(user,id) DO UPDATE SET title=excluded.title, data=excluded.data, upd=excluded.upd', u, id, title, data, now);
+      sql.exec('DELETE FROM tai_chat WHERE user=? AND id NOT IN (SELECT id FROM tai_chat WHERE user=? ORDER BY upd DESC LIMIT ?)', u, u, CHAT_KEEP);
+      return H.json(200, { ok: true, upd: now });
+    }
+    if (p === '/api/tai/chats/delete' && req.method === 'POST') { const b = await H.jbody(); sql.exec('DELETE FROM tai_chat WHERE user=? AND id=?', u, chatId(b.id)); return H.json(200, { ok: true }); }
+    return H.json(404, { error: 'Not found' });
+  }
   const M = mem(L), url = new URL(req.url);
   try {
     if (p === '/api/tai/ask' && req.method === 'POST') {

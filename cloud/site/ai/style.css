@@ -127,3 +127,4 @@ button,textarea,select{font:inherit;color:inherit}a{color:var(--go)}
 .code-out .more textarea{width:100%;border:1px solid var(--line);border-radius:10px;padding:8px 10px;color:var(--ink);background:#fff;resize:vertical}
 .steps{margin:2px 0 6px;padding:0 6px 0 26px;font-size:13.5px;color:var(--mut);display:grid;gap:2px}
 .steps li{overflow-wrap:anywhere}
+.savewarn{color:#ffb4ae;font-size:12.5px}

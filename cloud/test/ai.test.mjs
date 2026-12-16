@@ -471,3 +471,36 @@ test('TrivediAI Code mode: only the owner; the Mac AI changes only the picked pr
   assert.equal(await run('git', ['rev-parse', 'main'], origin), before2); assert.equal(fs.existsSync(path.join(code, 'work', id2)), false);
   assert.doesNotMatch(await run('git', ['branch'], path.join(code, 'repo')), new RegExp('mac-ai/' + id2));
 });
+
+
+test('TrivediAI saved chats: each person\'s chats are kept in their own account, and only they can read, change or delete them', async () => {
+  const msgs = [{ role: 'user', content: 'What is a night audit?' }, { role: 'assistant', content: 'It closes the hotel day.' }];
+  assert.deepEqual((await member.call('GET', '/api/tai/chats')).data, { chats: [] });
+  assert.equal((await staff.call('GET', '/api/tai/chats')).status, 403);
+  assert.equal((await member.call('POST', '/api/tai/chats/save', { id: 'bad id!', msgs })).status, 400);
+  assert.equal((await member.call('POST', '/api/tai/chats/save', { id: 'chat1abc', title: 'What is a night audit?', msgs })).status, 200);
+  assert.equal((await member.call('POST', '/api/tai/chats/save', { id: 'chat2abc', title: 'Second', msgs: msgs.slice(0, 1) })).status, 200);
+  const list = (await member.call('GET', '/api/tai/chats')).data.chats; assert.deepEqual(list.map(c => [c.id, c.title]), [['chat2abc', 'Second'], ['chat1abc', 'What is a night audit?']]);
+  assert.deepEqual((await member.call('GET', '/api/tai/chats/one?id=chat1abc')).data.msgs, msgs);
+  // another login sees none of it, and cannot overwrite it by using the same chat id
+  assert.equal((await owner.call('GET', '/api/tai/chats/one?id=chat1abc')).status, 404);
+  assert.equal((await owner.call('GET', '/api/tai/chats')).data.chats.some(c => c.id === 'chat1abc'), false);
+  assert.equal((await owner.call('POST', '/api/tai/chats/save', { id: 'chat1abc', title: 'Mine', msgs: [{ role: 'user', content: 'owner text' }] })).status, 200);
+  assert.deepEqual((await member.call('GET', '/api/tai/chats/one?id=chat1abc')).data.msgs, msgs);
+  await owner.call('POST', '/api/tai/chats/delete', { id: 'chat1abc' });
+  assert.deepEqual((await member.call('GET', '/api/tai/chats/one?id=chat1abc')).data.msgs, msgs, 'the owner deleting "his" chat1abc leaves the member\'s alone');
+  // saving again updates it; too big is refused; delete removes it
+  const more = msgs.concat([{ role: 'user', content: 'And the date roll?' }]);
+  await member.call('POST', '/api/tai/chats/save', { id: 'chat1abc', title: 'What is a night audit?', msgs: more });
+  assert.deepEqual((await member.call('GET', '/api/tai/chats/one?id=chat1abc')).data.msgs, more);
+  assert.equal((await member.call('GET', '/api/tai/chats')).data.chats[0].id, 'chat1abc', 'the newest saved is first');
+  assert.equal((await member.call('POST', '/api/tai/chats/save', { id: 'chat3abc', msgs: [{ role: 'user', content: 'x'.repeat(1600000) }] })).status, 413);
+  assert.equal((await member.call('POST', '/api/tai/chats/delete', { id: 'chat2abc' })).status, 200);
+  assert.deepEqual((await member.call('GET', '/api/tai/chats')).data.chats.map(c => c.id), ['chat1abc']);
+  // deleting the login takes its saved chats with it
+  await makeUser('gone1', { apps: { ai: true } }); const gone = new Br('10.0.0.9'); await gone.login('gone1');
+  await gone.call('POST', '/api/tai/chats/save', { id: 'gonechat', title: 'bye', msgs });
+  assert.equal(L.rows('SELECT COUNT(*) n FROM tai_chat WHERE user=?', 'gone1')[0].n, 1);
+  const del = await owner.call('POST', '/api/admin/delete', { username: 'gone1' }); assert.equal(del.status, 200, JSON.stringify(del.data));
+  assert.equal(L.rows('SELECT COUNT(*) n FROM tai_chat WHERE user=?', 'gone1')[0].n, 0);
+});
