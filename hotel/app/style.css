@@ -1215,3 +1215,9 @@ html.look2 .tile.aitile{background:linear-gradient(180deg,#2f6bf0,#1d4ed8);color
 .grtab th{background:#e3eaf5;font-size:12px;text-transform:uppercase;letter-spacing:.3px;color:var(--mut)}
 .grtab td.num,.grtab th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .grtab a[data-act="grocVoidGo"]{color:var(--red);text-decoration:none;font-weight:700}
+
+/* "Printed <date time> by <user>" at the end of every printout that is not a report sheet (owner, Dec 16) */
+.prstamp{margin-top:14px;padding-top:4px;border-top:1px solid #999;font-size:10.5px;color:#333;text-align:right;break-inside:avoid}
+
+/* Grocery Cash Drawer: which day the cash counts for (7 AM cut-off, owner Dec 16) */
+.grday{margin:6px 0 10px;padding:8px 10px;border-radius:8px;background:#eef5ff;border:1px solid #b9d3f5;color:#1f3d66;font-size:14px}

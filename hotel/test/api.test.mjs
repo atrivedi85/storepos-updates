@@ -765,6 +765,17 @@ await t('robots: a filled hidden box is ignored, a too-quick form is stopped, an
   assert.equal((await pubPost('/api/book', bookBody({ t0: Date.now() - 200 }), { ip: '9.1.0.2' })).status, 429); const slow = await pubPost('/api/book', bookBody({ t0: Date.now() - 5000, arrive: addDays(X, 310), depart: addDays(X, 311) }), { ip: '9.1.0.3' }); assert.equal(slow.status, 200);
   let last; for (let i = 0; i < 9; i++) last = await pubPost('/api/book', bookBody({ agree: false }), { ip: '9.1.0.9' }); assert.equal(last.status, 429, 'tries are counted per connection'); assert.equal((await pubPost('/api/book', bookBody({ agree: false }), { ip: '9.1.0.10' })).status, 400, 'another connection is not affected'); });
 
+await t('grocery cash drawer: the grocery day runs 7 AM to 7 AM by the hotel clock (owner, Dec 16): 6:30 AM counts for yesterday, 7:30 AM for today', async () => {
+  const tz = (await st()).tz || 'America/New_York', clock0 = coreA.clock, at = (day, h, m) => { for (let x = Date.parse(day + 'T00:00:00Z') - 864e5; ; x += 60e3) { const f = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(x)), g = k => f.find(q => q.type === k).value; if (`${g('year')}-${g('month')}-${g('day')}` === day && +g('hour') === h && +g('minute') === m) return x; } };
+  try {
+    coreA.clock = () => at('2026-12-16', 6, 30); let r = await okOp('grocAdd', { amount: '12.50', who: 'Night shift' }); assert.equal(r.today.day, '2026-12-15', '6:30 AM: yesterday');
+    assert.ok(r.today.entries.some(e => e.cents === 1250));
+    coreA.clock = () => at('2026-12-16', 7, 30); r = await okOp('grocAdd', { amount: '3', who: 'Day shift' }); assert.equal(r.today.day, '2026-12-16', '7:30 AM: today');
+    assert.ok(r.recent.some(d => d.day === '2026-12-15' && d.total >= 1250), 'the 6:30 cash shows under yesterday');
+    coreA.clock = () => at('2026-12-16', 23, 50); r = await okOp('grocList', {}); assert.equal(r.today.day, '2026-12-16', 'late evening: still the same day');
+  } finally { coreA.clock = clock0; }
+});
+
 await t('cancelling inside the free window: the fee is shown first, posted to the folio, and a non-refundable rate keeps the whole stay', async () => {
   const today = (await st()).config.bdate, clock0 = coreA.clock; coreA.clock = () => Date.parse(today + 'T16:00:00Z'); try { await okOp('configSave', { config: { policies: { cancelHours: 24, cancelFeeType: 'night', noShowFeeType: 'pct', noShowFeeValue: 100 } } });
   const q = await search(today, addDays(today, 2)); const type = q.results.find(r => r.available).type, o = optOf(q, type); const r = await pubPost('/api/book', bookBody({ type, arrive: today, depart: addDays(today, 2), guest: { ...GB, email: 'fee@guest.example' } }), { ip: '9.2.0.1' }); assert.equal(r.status, 200, JSON.stringify(r.json));

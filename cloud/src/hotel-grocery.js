@@ -22,8 +22,13 @@ function state(core, me, day) {
 }
 
 // Ops the front desk uses. Reached from hotel-core.js handle() after desk() (front desk + managers + owner; not housekeeping).
+// The grocery day runs 7:00 AM to 7:00 AM by the hotel's clock (owner, Dec 16 2026): cash typed in before 7 AM counts for the day before,
+// so the night person's 6 AM count goes with yesterday whether or not the night audit has run. Not tied to the hotel's business date any more.
+export const CUTOFF_HOURS = 7;
+export function grocDay(core) { const ms = (typeof core.clock === 'function' ? core.clock() : Date.now()) - CUTOFF_HOURS * 3600e3; return typeof core.localDay === 'function' ? core.localDay(ms) : new Date(ms).toISOString().slice(0, 10); }
+
 export function op(core, name, a, me, c) {
-  const day = c && c.bdate ? c.bdate : today();
+  const day = grocDay(core);
   if (name === 'grocList') return ok(state(core, me, day));
   if (name === 'grocAdd') {
     const amt = cents(a.amount); if (!(amt > 0) || amt > 1e8) throw err(400, 'Type how much cash was collected.');

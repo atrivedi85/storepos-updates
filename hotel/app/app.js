@@ -1232,9 +1232,21 @@ function printHtml(html) { const el = $('#print'); el.innerHTML = html; printSta
 // 2) The browser's own Print (Ctrl+P, menu) used to give an empty page, because print shows only #print: when #print was not just filled
 //    by a Print button, it is filled with what is on the screen (the open window, or the page) right before printing.
 let printStamp = 0;   // when #print was last filled by a Print button
+// Owner, Dec 16: EVERY printout says when it was printed and by whom (date, time, user ID), whatever is printed.
+// Report sheets get it in their footer line; anything else (folio, registration card, lists, receipts…) gets a line at the end.
+function stampPrint() {
+  const el = document.getElementById('print'); if (!el || !el.innerHTML.trim() || typeof S === 'undefined' || !S || !S.me) return;
+  const id = S.me.email || S.me.username || '', who = (S.me.name || id) + (id && id !== S.me.name ? ' (' + id + ')' : '');
+  const txt = 'Printed ' + printedAt() + ' by ' + who + (S.config && S.config.name ? ' · ' + S.config.name : '');
+  el.querySelectorAll('.prstamp').forEach(x => x.remove());
+  const feet = el.querySelectorAll('.sh-foot');
+  if (feet.length) feet.forEach(f => { const sp = f.querySelector('span'); if (sp) sp.textContent = 'Date/Time of Printing: ' + printedAt() + ' · Printed by: ' + who; });
+  else { const d = document.createElement('div'); d.className = 'prstamp'; d.textContent = txt; el.appendChild(d); }
+}
 (function () {
   const nat = window.print ? window.print.bind(window) : null;
   window.print = function () {
+    stampPrint();
     const b = appBridge();
     if (b) {
       if (typeof b.print === 'function') { try { b.print(); } catch (e) { toast('Could not open printing: ' + e.message, true); } return; }
@@ -1246,7 +1258,7 @@ let printStamp = 0;   // when #print was last filled by a Print button
     const el = document.getElementById('print'); if (!el || (el.innerHTML.trim() && Date.now() - printStamp < 5000) || !S) return;
     try { el.innerHTML = screenPrintHtml(); } catch (e) { /* leave it */ }
   };
-  window.addEventListener('beforeprint', fill);
+  window.addEventListener('beforeprint', () => { fill(); stampPrint(); });
   document.addEventListener('DOMContentLoaded', () => { const el = document.getElementById('print'); if (el && window.MutationObserver) new MutationObserver(() => { printStamp = Date.now(); }).observe(el, { childList: true, subtree: true }); });
 })();
 // What is on the screen right now, as a printed sheet: the open window (folio, reservation, ...) or else the page. Buttons, boxes and menus are left out.
@@ -1655,10 +1667,11 @@ function drawGrocery() {
   const recHtml = rec.length ? `<h3 class="grsub">Recent days</h3><table class="grtab"><tr><th>Day</th><th class="num">Grocery cash collected</th></tr>${rec.map(r => `<tr><td>${esc(grocDay(r.day))}</td><td class="num">$${money(r.total)}</td></tr>`).join('')}</table>` : '';
   $('#modal').innerHTML = `<div class="mback"><div class="mbox"><div class="mtitle">🛒 Grocery Cash Drawer</div>
     <p class="hint">Log the cash you collected from the grocery counter at the end of your shift. This is kept <b>separate from the hotel's cash</b> — it goes to the Back Office under its own Grocery tab, and does not touch folios, the cashier shift or the night audit.</p>
+    <div class="grday">This cash counts for <b>${esc(grocDay(t.day))}</b>. The grocery day runs from 7:00 AM to 7:00 AM: anything saved before 7:00 AM counts for the day before.</div>
     <div class="grid"><label>Cash collected<input id="gr_amt" inputmode="decimal" placeholder="$0.00"></label><label>Your name / shift<input id="gr_who" maxlength="60" placeholder="e.g. Marcus — Day shift"></label><label>Note (optional)<input id="gr_note" maxlength="120"></label></div>
     <div class="err" id="gr_err"></div>
     <div class="mfoot" style="justify-content:flex-start;margin:4px 0 2px"><button class="btn green" data-act="grocAddGo">Save</button></div>
-    <h3 class="grsub">Today — ${esc(grocDay(t.day))} &nbsp;·&nbsp; collected <b>$${money(t.total)}</b></h3>
+    <h3 class="grsub">${esc(grocDay(t.day))} &nbsp;·&nbsp; collected <b>$${money(t.total)}</b></h3>
     <table class="grtab"><tr><th>Time</th><th>Who</th><th>Note</th><th class="num">Cash</th><th></th></tr>${rows}</table>
     ${recHtml}
     <div class="mfoot"><button class="btn" data-act="closeModal">Close</button></div>
