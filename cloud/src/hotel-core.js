@@ -774,7 +774,9 @@ export class HotelCore {
   }
   /* ---------- a hotel whose night audit was never run (Dec 2026) ---------- */
   localDay(ms) { try { return new Intl.DateTimeFormat('en-CA', { timeZone: this.hotelTz || 'America/New_York' }).format(new Date(ms)); } catch (e) { return new Date(ms).toISOString().slice(0, 10); } }
-  hasRoomNight(id, d) { return !!this.one("SELECT 1 x FROM lines WHERE res=? AND code='RM' AND bdate=? AND IFNULL(par,'')='' AND voided IS NOT 1 AND amount>0", id, d); }
+  // A night counts as charged by its own room line. A corrected line (Edit on the folio: repl = the line it replaces) is posted on the day of the edit but belongs
+  // to the earlier night, so it does not count for today (owner, Dec 16: after an edit, tonight vanished from the Future Folio).
+  hasRoomNight(id, d) { return !!this.one("SELECT 1 x FROM lines WHERE res=? AND code='RM' AND bdate=? AND IFNULL(par,'')='' AND voided IS NOT 1 AND amount>0 AND IFNULL(repl,0)=0", id, d); }
   // Moves the business date forward to `to` (not after today) WITHOUT posting the skipped nights. shiftStays: an in-house guest who really checked in
   // later than the stay's arrival date (walk-ins entered against the stuck date) gets the stay moved to the real check-in date, same number of nights,
   // with every date on the stay moved the same way. dry: changes nothing and says what would happen.

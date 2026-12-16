@@ -108,6 +108,18 @@ await t('future folio: what the audit will post to check-out, night by night wit
   assert.equal(f.total, f.lines.reduce((t, x) => t + x.amount, 0));
 });
 
+await t('future folio: editing last night\'s room charge today does not hide tonight (owner, Dec 16)', async () => {
+  const D = (await call('GET', '/state')).json.config.bdate, Y = site.addDays(D, -1), g = (await okOp('resSave', { last: 'Robling', first: 'Rob', arrive: D, depart: site.addDays(D, 3), type: 'NK', rate: 4000 })).id;
+  const r = core.getRes(g); r.status = 'inhouse'; r.arrive = Y; core.putRes(r);   // in house since last night
+  core.addLine(g, { ...core.cfg(), bdate: Y }, 'RM', 4000, '#test', 'NA', 'Room Charge', {}); const L = core.rows("SELECT id FROM lines WHERE res=? AND code='RM' ORDER BY id DESC", g)[0].id;
+  const nights = async () => (await okOp('folioFuture', { id: g })).lines.filter(x => x.code === 'RM' && !x.par).map(x => x.bdate);
+  assert.deepEqual(await nights(), [D, site.addDays(D, 1), site.addDays(D, 2)]);
+  await okOp('lineEdit', { res: g, id: L, amount: 4124, reason: 'rate fix' });
+  assert.ok(core.rows("SELECT id FROM lines WHERE res=? AND code='RM' AND bdate=? AND repl=?", g, D, L).length, 'the corrected line is posted today');
+  assert.deepEqual(await nights(), [D, site.addDays(D, 1), site.addDays(D, 2)], 'tonight is still to post');
+  const r2 = core.getRes(g); r2.status = 'out'; core.putRes(r2);   // this made-up stay has no room: take it out of the house so the night audits below are not disturbed
+});
+
 await t('future folio: a manager changes the rate of one night, or that night and every night after; posted nights cannot be changed here (owner, Dec 9)', async () => {
   const D = (await call('GET', '/state')).json.config.bdate, g = (await okOp('resSave', { last: 'Edit', first: 'Ed', arrive: D, depart: site.addDays(D, 4), type: 'NK', rate: 6000 })).id;
   let f = await okOp('nightRateSet', { id: g, on: site.addDays(D, 1), rate: 4844 });
