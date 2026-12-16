@@ -29,6 +29,10 @@ if [ -z "$UV" ]; then python3 -m pip install --user --quiet uv >>"$LOG" 2>&1; UV
 [ -x "$UV" ] || { say "RESULT: could not install uv (Python installer)"; exit 1; }
 [ -x "$D/venv/bin/python" ] || "$UV" venv --python 3.12 "$D/venv" >>"$LOG" 2>&1 || { say "RESULT: could not make the private Python"; exit 1; }
 "$UV" pip install --python "$D/venv/bin/python" torch soundfile imageio-ffmpeg "huggingface_hub[cli]" "git+https://github.com/huggingface/parler-tts.git" >>"$LOG" 2>&1 || { say "RESULT: could not install the voice program"; exit 1; }
+# sentencepiece's newest release needs a newer protobuf than parler-tts pulls in ("cannot import name 'runtime_version'")
+"$UV" pip install --python "$D/venv/bin/python" --upgrade "protobuf>=5.28" >>"$LOG" 2>&1 \
+  || "$UV" pip install --python "$D/venv/bin/python" "sentencepiece==0.2.0" >>"$LOG" 2>&1
+"$D/venv/bin/python" -c 'from sentencepiece import sentencepiece_model_pb2' >>"$LOG" 2>&1 && say "sentencepiece and protobuf fit together" || say "warning: sentencepiece / protobuf still do not fit"
 FF="$("$D/venv/bin/python" -c 'import imageio_ffmpeg;print(imageio_ffmpeg.get_ffmpeg_exe())' 2>>"$LOG")"
 [ -x "$FF" ] && ln -sf "$FF" "$D/bin/ffmpeg" && say "ffmpeg: $("$D/bin/ffmpeg" -version 2>&1 | head -1)" || { say "RESULT: ffmpeg is missing"; exit 1; }
 
