@@ -121,6 +121,22 @@ await step('Post Payment straight from the reservation window opens the Transact
   const id = await p.evaluate(() => S.res.find(r => r.last === 'Cashman').id); await p.evaluate(id => openRes(id), id); await p.click('.pside [data-act=postPay]');
   await p.waitForSelector('#txPage .mtitle:has-text("Transaction Detail")'); await p.click('[data-act=postCancel]'); await p.waitForSelector('#folTitle');
   await p.evaluate(() => { document.querySelector('#modal').innerHTML = ''; FO = null; ED = null; }); });
+await step('Split payment: cash first, card second adds the card fee on the card part (owner, Dec 16)', async () => {
+  const id = await p.evaluate(async () => { await api('/op', { op: 'configSave', a: { config: { payFeePct: 3 } } }); S.config.payFeePct = 3; const d = B();
+    const r = await api('/op', { op: 'resSave', a: { last: 'Splitfee', first: 'Sam', arrive: d, depart: addDays(d, 1), type: S.config.types[0].code, rate: 6000 } });
+    await api('/op', { op: 'post', a: { res: r.id, kind: 'charge', code: 'MS', amount: 6000 } }); return r.id; });
+  await p.evaluate(id => openFolio(id), id); await p.click('[data-act=postOpen][data-kind=payment]'); await p.selectOption('#p_code', 'CA');
+  await p.check('#p_split'); await p.fill('#p_amt', '10'); await p.selectOption('#p2_code', 'VI'); await p.fill('#p2_amt', '50'); await p.fill('#p2_last4', '4242');
+  await p.waitForSelector('#p2_feeRow:not([hidden]) #p2_feeAmt:has-text("1.50")'); await p.waitForSelector('#p2_feeTot:has-text("51.50")');
+  if (await p.isVisible('#p_feeRow')) throw new Error('fee row shown for the cash part');
+  await p.selectOption('#p2_code', 'CA'); if (await p.isVisible('#p2_feeRow')) throw new Error('fee row shown for a cash second payment'); await p.selectOption('#p2_code', 'VI');
+  if (process.env.HOTEL_SHOTS_DIR) await p.screenshot({ path: process.env.HOTEL_SHOTS_DIR + '/split-fee.png' });
+  await p.fill('#p_got', '10'); await p.click('[data-act=postSave]');
+  if (await p.waitForSelector('#ask [data-act=askYes]', { timeout: 3000 }).catch(() => null)) await p.click('#ask [data-act=askYes]');
+  await p.waitForFunction(() => /Posted both payments: 10\.00 and 50\.00 \(51\.50 on the card, with the 1\.50 card fee\)/.test(document.querySelector('#toast').textContent));
+  const L = await p.evaluate(async id => (await api('/folio?id=' + id)).lines.map(l => [l.code, l.amount]), id);
+  const has = (c, a) => L.some(l => l[0] === c && l[1] === a); if (!has('CCF', 150) || !has('VI', -5150) || !has('CA', -1000)) throw new Error('folio lines: ' + JSON.stringify(L));
+  await p.evaluate(async () => { await api('/op', { op: 'configSave', a: { config: { payFeePct: 0 } } }); S.config.payFeePct = 0; document.querySelector('#modal').innerHTML = ''; FO = null; ED = null; }); });
 await step('Guest Refund on the payment page: Refund to a card needs its last 4 and is posted as a card refund (not cash)', async () => {
   const id = await p.evaluate(() => S.res.find(r => r.last === 'Cashman').id); await p.evaluate(id => openFolio(id), id); await p.waitForSelector('[data-act=postOpen][data-kind=payment]');
   const owed = await p.evaluate(() => -FO.balance); if (!(owed > 0)) throw new Error('test needs a credit balance, got ' + owed);
@@ -197,7 +213,7 @@ await step('home numbers are shortcuts: stayovers opens In House, vacant opens t
   await go(p, '[data-nav=home]'); await p.waitForSelector('.band .stack'); await p.click('.band .stack .seg[data-nav=tape] >> nth=0'); await p.waitForSelector('.tape'); if (await p.locator('.band').count()) throw new Error('vacant did not leave Home');
   await go(p, '[data-nav=home]'); await p.waitForSelector('.availrow'); await p.focus('.availrow .availtot[data-nav=tape]'); await p.keyboard.press('Enter'); await p.waitForSelector('.tape');
 });
-await step('room jump box and the rooms bar on Home', async () => { await go(p, '[data-nav=home]'); if (await p.locator('.band .stack .seg').count() !== 4) throw new Error('rooms bar missing'); if (await p.locator('.band .quad').count()) throw new Error('old quad block still there'); await p.fill('#roomJump', '999'); await p.press('#roomJump', 'Enter'); await p.waitForSelector('#toast:has-text("Nobody is checked in to room 999")'); await p.fill('#roomJump', '102'); await p.press('#roomJump', 'Enter'); await p.waitForSelector('.mtitle:has-text("Okafor")'); await p.click('[data-act=closeModal]'); });
+await step('room jump box and the rooms bar on Home', async () => { await go(p, '[data-nav=home]'); if (await p.locator('.band .stack .seg').count() !== 5) throw new Error('rooms bar missing'); if (await p.locator('.band .quad').count()) throw new Error('old quad block still there'); await p.fill('#roomJump', '999'); await p.press('#roomJump', 'Enter'); await p.waitForSelector('#toast:has-text("Nobody is checked in to room 999")'); await p.fill('#roomJump', '102'); await p.press('#roomJump', 'Enter'); await p.waitForSelector('.mtitle:has-text("Okafor")'); await p.click('[data-act=closeModal]'); });
 await step('reports: every report opens from its options page and draws the sheet', async () => {
   for (const r of ['arrivals', 'departures', 'inhouse', 'vacant', 'hkcheck', 'ledger', 'future', 'activity', 'stats', 'closeout', 'shift', 'journal', 'cancel', 'noshow']) {
     const label = await runRep(r); if (await p.locator('#repOut .err').count()) throw new Error('report ' + r + ' failed: ' + await p.textContent('#repOut .err'));
