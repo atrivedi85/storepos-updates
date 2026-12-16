@@ -110,3 +110,15 @@ test('a new key shuts the old Mac program out', async () => {
   const old = await fetch(h.url + '/api/studio-agent/poll', { method: 'POST', headers: { 'x-ld': '1', 'x-studio-key': key }, body: '{}' }); assert.equal(old.status, 403);
   assert.equal((await owner.call('GET', '/api/studio/status')).data.online, false);
 });
+
+test('pairing: the Mac makes its own key, the owner presses Connect, and only the fingerprint ever reaches the website', async () => {
+  const mine = crypto.randomBytes(32).toString('hex'), print = crypto.createHash('sha256').update(mine).digest('hex');
+  assert.equal((await staff.call('POST', '/api/studio/pair', { hash: print })).status, 403);
+  assert.equal((await owner.call('POST', '/api/studio/pair', { hash: 'not-a-fingerprint' })).status, 400);
+  assert.equal((await owner.call('POST', '/api/studio/pair', { hash: mine.slice(0, 60) })).status, 400);
+  const r = await owner.call('POST', '/api/studio/pair', { hash: print.toUpperCase() }); assert.equal(r.status, 200); assert.deepEqual(r.data, { ok: true }, 'no key comes back');
+  assert.equal(L.cfg().studioKeyHash, print); assert.ok(!JSON.stringify(L.cfg()).includes(mine));
+  if (agent) agent.kill('SIGKILL'); agent = startAgent(mine);
+  await until(async () => (await owner.call('GET', '/api/studio/status')).data.online, 'the paired Mac to connect');
+  const wrong = await fetch(h.url + '/api/studio-agent/poll', { method: 'POST', headers: { 'x-ld': '1', 'x-studio-key': print }, body: '{}' }); assert.equal(wrong.status, 403, 'the fingerprint is not the key');
+});

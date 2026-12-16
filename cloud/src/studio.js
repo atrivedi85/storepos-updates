@@ -102,6 +102,15 @@ export async function studioUser(L, req, p, me, H) {
     for (const w of S.waiters.splice(0)) { clearTimeout(w.to); w.resolve(null); }
     L.log(me.username, 'made a new Studio key for the Mac'); return H.json(200, { key });
   }
+  // The Mac made its own key during set-up and sent the owner's browser here with only the key's fingerprint (its SHA-256).
+  // The owner presses Connect; the key itself never leaves the Mac and is never shown, typed or pasted (Dec 15 2026).
+  if (p === '/api/studio/pair' && req.method === 'POST') {
+    const b = await H.jbody(), hash = String(b.hash || '').toLowerCase();
+    if (!/^[a-f0-9]{64}$/.test(hash)) return H.json(400, { error: 'That does not look like a Mac asking to connect. Run the set-up file on the Mac again.' });
+    C.studioKeyHash = hash; L.setCfg(C); S.seen = 0; S.info = null;
+    for (const w of S.waiters.splice(0)) { clearTimeout(w.to); w.resolve(null); }
+    L.log(me.username, 'connected a Mac to Studio / TrivediAI (pairing)'); return H.json(200, { ok: true });
+  }
   try {
     if (p === '/api/studio/jobs' && req.method === 'GET') return H.json(200, (await rpc(L, 'jobs', {})).data);
     if (p === '/api/studio/job' && req.method === 'POST') { const b = await H.jbody(); return H.json(200, (await rpc(L, 'new', { name: cleanName(b.name), kind: 'faceswap' })).data); }

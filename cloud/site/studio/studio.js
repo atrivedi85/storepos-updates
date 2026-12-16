@@ -62,7 +62,7 @@
     if (document.querySelector('.job video') && !document.querySelector('.job video').paused) return softUpdate();   // do not restart a video that is playing
     var keep = document.activeElement && document.activeElement.id, nm = document.getElementById('jName'), qq = document.getElementById('jQ');
     if (nm) S.name = nm.value; if (qq) S.q = qq.value;
-    app.innerHTML = macLine() + setupCard() + newCard() +
+    app.innerHTML = macLine() + pairCard() + setupCard() + newCard() +
       (S.status && S.status.online ? '<div class="card"><h2>My jobs</h2>' + (S.jobs.length ? S.jobs.map(jobRow).join('') : '<p>Nothing yet.</p>') + '</div>' : '') +
       (S.status && S.status.online && S.status.hasKey && !S.showKey && !S.key ? '<p class="st" style="font-size:14px"><a href="#" id="keyShow">Mac key</a></p>' : '');
     wire(); if (keep === 'jName') { var n = document.getElementById('jName'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }
@@ -97,8 +97,22 @@
       .then(function () { S.busy = false; S.ok = true; S.note = 'Started. You can close this page; the Mac keeps working and you get an e-mail when it is ready.'; URL.revokeObjectURL(S.target.url); S.target = null; S.name = ''; view(); return load(); })
       .catch(function (e) { S.busy = false; S.ok = false; S.note = e.message + (id ? ' Nothing was started.' : ''); if (id) api('POST', '/api/studio/delete', { job: id }).catch(function () {}); view(); });
   }
+  // A Mac's set-up file opened this page with #pair=<fingerprint of the key it made>. Ask the owner once, then tell the server.
+  var PAIR = (function () {
+    var m = /[#&]pair=([a-f0-9]{64})\b/i.exec(location.hash || ''), v = m ? m[1].toLowerCase() : '';
+    try { if (v) { localStorage.setItem('studio.pair', JSON.stringify({ v: v, t: Date.now() })); history.replaceState(null, '', location.pathname); }
+      else { var o = JSON.parse(localStorage.getItem('studio.pair') || 'null'); if (o && Date.now() - o.t < 15 * 60000) v = o.v; } } catch (e) { /* no storage: the hash alone still works */ }
+    return v;
+  })();
+  function pairCard() {
+    if (!PAIR) return '';
+    return '<div class="card" style="border:2px solid #e9a400"><h2>Connect this Mac?</h2><p>A Mac just ran the set-up file and is asking to connect to your website for TrivediAI and Studio. Press Connect only if that was you, just now.</p><p class="st" style="font-size:13px">Its fingerprint: ' + esc(PAIR.slice(0, 8)) + '…' + esc(PAIR.slice(-6)) + (S.status && S.status.hasKey ? ' · This replaces the Mac that was connected before.' : '') + '</p><div class="row"><button class="btn pri" id="pairYes">Connect</button><button class="btn" id="pairNo">No, cancel</button></div></div>';
+  }
+  function pairDone() { PAIR = ''; try { localStorage.removeItem('studio.pair'); } catch (e) { /* */ } }
   function wire() {
     var on = function (id, fn) { var el = document.getElementById(id); if (el) el.onclick = fn; };
+    on('pairYes', function () { api('POST', '/api/studio/pair', { hash: PAIR }).then(function () { pairDone(); S.ok = true; S.note = 'Connected. Your Mac should show as connected within a minute.'; return load(); }).catch(function (e) { S.ok = false; S.note = e.message; view(); }); });
+    on('pairNo', function () { pairDone(); view(); });
     ['face', 'target'].forEach(function (k) { var el = document.getElementById('f_' + k); if (el) el.onchange = function () { pick(k, el); }; });
     on('go', go);
     on('keyNew', function () { if (S.status.hasKey && !window.confirm('Make a new key? The Mac stops being connected until you put the new key in it.')) return; api('POST', '/api/studio/key', {}).then(function (d) { S.key = d.key; S.showKey = false; return load(); }).catch(function (e) { S.note = e.message; S.ok = false; view(); }); });
