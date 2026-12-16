@@ -178,7 +178,7 @@ export class HotelCore {
   one(q, ...p) { const r = this.rows(q, ...p); return r.length ? r[0] : null; }
   kv(k, d) { const r = this.one('SELECT v FROM kv WHERE k=?', k); return r ? JSON.parse(r.v) : d; }
   setKv(k, v) { this.sql.exec('INSERT OR REPLACE INTO kv(k,v) VALUES(?,?)', k, JSON.stringify(v)); }
-  cfg() { const c = this.kv('config', null) || starterConfig(); c.packages = c.packages || []; c.rateRules = c.rateRules || []; c.weeklyNights = c.weeklyNights >= 2 ? c.weeklyNights : 7; c.weeklyAuto = c.weeklyAuto !== false; c.midNights = c.midNights >= 2 ? c.midNights : 0; c.cardPct = c.cardPct > 0 ? c.cardPct : 0; c.payFeePct = c.payFeePct > 0 ? c.payFeePct : 0; c.rewards ={ ...defaultRewards(), ...(c.rewards || {}) };
+  cfg() { const c = this.kv('config', null) || starterConfig(); c.packages = c.packages || []; c.rateRules = c.rateRules || []; c.weeklyNights = c.weeklyNights >= 2 ? c.weeklyNights : 7; c.weeklyAutoOn = c.weeklyAutoOn === true; delete c.weeklyAuto; c.midNights = c.midNights >= 2 ? c.midNights : 0; c.cardPct = c.cardPct > 0 ? c.cardPct : 0; c.payFeePct = c.payFeePct > 0 ? c.payFeePct : 0; c.rewards ={ ...defaultRewards(), ...(c.rewards || {}) };
     if (!Array.isArray(c.cleanSchedules) || !c.cleanSchedules.length) c.cleanSchedules = defaultSchedules();
     if (!Array.isArray(c.woReasons)) c.woReasons = defaultReasons();
     SELL.fillConfig(c); RU.fillRules(c);
@@ -1348,7 +1348,7 @@ export class HotelCore {
         mgr(); const n = a.config || {}, before = JSON.parse(JSON.stringify(c));
         for (const [k, len] of [['name', 80], ['address', 200], ['phone', 40], ['checkoutTime', 10], ['checkinTime', 10], ['regText', 4000], ['gm', 60], ['city', 60], ['state', 30], ['zip', 15], ['resPhone', 40], ['fax', 40], ['taxId', 30]]) if (k in n) c[k] = clip(n[k], len);
         if (Array.isArray(n.types)) { c.types = n.types.map(t => ({ code: clip(t.code, 8).toUpperCase(), name: clip(t.name, 60), rate: cents(t.rate), weekly: 'weekly' in t ? (t.weekly === '' || t.weekly == null ? 0 : Math.max(0, cents(t.weekly))) : ((c.types.find(x => x.code === clip(t.code, 8).toUpperCase()) || {}).weekly || 0), ...(((m) => m > 0 ? { mid: m } : {})('mid' in t ? (t.mid === '' || t.mid == null ? 0 : Math.max(0, cents(t.mid))) : ((c.types.find(x => x.code === clip(t.code, 8).toUpperCase()) || {}).mid || 0))) })).filter(t => t.code); if (!c.types.length) throw err(400, 'Keep at least one room type.'); }
-        if ('weeklyAuto' in n) c.weeklyAuto = !!n.weeklyAuto;
+        if ('weeklyAutoOn' in n) c.weeklyAutoOn = !!n.weeklyAutoOn;   // owner, Dec 16 2026: OFF unless ticked (the old 'weeklyAuto' key, on by default, is ignored)
         if ('weeklyNights' in n) { const w = Math.round(Number(n.weeklyNights)); if (!(w >= 2 && w <= 365)) throw err(400, 'The weekly price starts at a stay of 2 to 365 nights.'); c.weeklyNights = w; }
         if ('midNights' in n) { const m = n.midNights === '' || n.midNights == null ? 0 : Math.round(Number(n.midNights)); if (!(m === 0 || (m >= 2 && m <= 364))) throw err(400, 'The short-stay price starts at a stay of 2 to 364 nights (type 0 to not use it).'); c.midNights = m; }
         if ('auditMail' in n) c.auditMail = NM.cleanList(n.auditMail);   // who gets the night audit report e-mail (up to 5)

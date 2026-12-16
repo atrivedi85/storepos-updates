@@ -386,10 +386,11 @@ export function weeklyFix(core, c, me, a, r, finalDepart, was) {
   r.history.push({ at: now(), by: me.username, what: (P.mid ? 'Stay is shorter than its price needs: ' + usd(P.amt + P.tax) + ' added for ' + k + ' night' + (k === 1 ? '' : 's') + ' (' + toWords(c, kinds) + ')' : 'Weekly rate not reached: ' + usd(P.amt + P.tax) + ' added for ' + k + ' night' + (k === 1 ? '' : 's') + ' in an unfinished week') + (rs.name ? ' · ' + rs.name : '') });
   return true;
 }
+// Owner, Dec 16 2026: OFF for every hotel unless Setup ticks it (c.weeklyAutoOn). A guest due out stays a departure until paid / checked out.
 // Night audit: a weekly guest whose block is up (leaves tomorrow, not checked out) gets another block at the SAME nightly price, in the same room.
 // Returns 'extended', 'blocked' (the room is booked next: nobody is moved, the desk decides) or '' (not a weekly guest / setting off).
 export function weeklyExtend(core, c, r, d) {
-  if (c.weeklyAuto === false || !r.wk || r.rateManual || r.dayUse || r.status !== 'inhouse' || !r.rates || r.depart !== addDays(d, 1)) return '';
+  if (c.weeklyAutoOn !== true || !r.wk || r.rateManual || r.dayUse || r.status !== 'inhouse' || !r.rates || r.depart !== addDays(d, 1)) return '';
   const n = c.weeklyNights || 7, nd = addDays(r.depart, n), rate = r.rates[r.arrive] != null ? r.rates[r.arrive] : core.nightRate(r, r.arrive);   // the stay's weekly price (first night), not a daily-rate tail night
   if (r.room && core.roomProblem(c, r.room, r.depart, nd, r.id)) { r.wkDue = true; r.history.push({ at: now(), by: 'night audit', what: 'Weekly guest due out: the room is booked next, so the stay was not extended' }); return 'blocked'; }
   for (let x = r.depart; x < nd; x = addDays(x, 1)) r.rates[x] = rate;

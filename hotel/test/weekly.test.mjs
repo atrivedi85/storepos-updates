@@ -27,6 +27,9 @@ await t('setup: a hotel; room types get a weekly price (35.71 King, 48.57 Queen)
   const rs = await ok('/auth/reset', { token: linkToken(r.json.link), password: 'wesowner12345' }, { keep: true }); cookie = /hd_s=([a-f0-9]*)/.exec(rs.cookie || '') ? 'hd_s=' + /hd_s=([a-f0-9]*)/.exec(rs.cookie)[1] : rs.token;
   D = (await cfg()).bdate; slug = (await call('GET', '/auth/whoami')).json.hotel.slug;
   await types({ NK: { rate: 6000, weekly: 3571 }, NQ: { rate: 6000, weekly: 4857 }, NQQ: { rate: 6000 } });
+  assert.equal((await cfg()).weeklyAutoOn, false, 'auto-extend is OFF for a new hotel (owner, Dec 16)');
+  await okOp('configSave', { config: { weeklyAuto: true } }); assert.equal((await cfg()).weeklyAutoOn, false, 'the old key does not switch it on');
+  await okOp('configSave', { config: { weeklyAutoOn: true } });   // the tests below are about the automatic week; the off case is tested further down
   const c = await cfg(); assert.equal(c.weeklyNights, 7); assert.deepEqual(c.types.filter(x => ['NK', 'NQ', 'NQQ'].includes(x.code)).map(x => [x.code, x.rate, x.weekly || 0]), [['NK', 6000, 3571], ['NQ', 6000, 4857], ['NQQ', 6000, 0]]);
 });
 await t('a configSave that leaves "weekly" out keeps it; an empty weekly clears it; bad stay lengths are refused', async () => {
@@ -145,10 +148,10 @@ await t('the room is booked next: the weekly guest is NOT extended or moved; the
   assert.equal((await call('GET', '/state')).json.res.find(x => x.id === id).wkDue, true, 'the desk screens get the flag (Home shows "Weekly guest due out")');
   await okOp('checkOut', { id, force: true }); assert.equal(adjLines(id).length, 0);
 });
-await t('setting off: no automatic extension; setting on again: it extends', async () => {
-  await okOp('configSave', { config: { weeklyAuto: false } }); assert.equal((await cfg()).weeklyAuto, false);
+await t('setting off (the default since Dec 16): no automatic extension, the guest stays due out; setting on again: it extends', async () => {
+  await okOp('configSave', { config: { weeklyAutoOn: false } }); assert.equal((await cfg()).weeklyAutoOn, false);
   const { id, a } = await stayIn({ last: 'NoAuto', nights: 7, room: '218' }); const au = await audits(a, 7); assert.equal(core().getRes(id).depart, addDays(a, 7)); assert.deepEqual(au.weeklyExtended || [], []); assert.deepEqual(au.weeklyBlocked || [], []); await okOp('checkOut', { id, force: true });
-  await okOp('configSave', { config: { weeklyAuto: true } }); const y = await stayIn({ last: 'AutoOn', nights: 7, room: '223' }); await audits(y.a, 7); assert.equal(core().getRes(y.id).depart, addDays(y.a, 14)); await okOp('checkOut', { id: y.id, force: true });
+  await okOp('configSave', { config: { weeklyAutoOn: true } }); const y = await stayIn({ last: 'AutoOn', nights: 7, room: '223' }); await audits(y.a, 7); assert.equal(core().getRes(y.id).depart, addDays(y.a, 14)); await okOp('checkOut', { id: y.id, force: true });
 });
 await t('a typed rate is always kept: not re-priced at check-out, not auto-extended, and a desk extension keeps the typed rate; a weekly stay that later gets a typed rate becomes a typed-rate stay', async () => {
   const c1 = await stayIn({ last: 'Custom', nights: 7, room: '228', rate: 5500 }); assert.equal(core().getRes(c1.id).wk, false); await audits(c1.a, 7); assert.equal(core().getRes(c1.id).depart, addDays(c1.a, 7), 'typed-rate stays are not auto-extended');
