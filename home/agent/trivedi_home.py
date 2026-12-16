@@ -12,7 +12,7 @@ Run:  python3 trivedi_home.py            (uses config.json next to this file)
 """
 import base64, json, mimetypes, os, re, shutil, signal, subprocess, sys, threading, time, urllib.error, urllib.request, uuid
 
-VERSION = '1.2.0'   # 1.1.0 (Dec 15 2026): TrivediAI chat, answered by Ollama on this Mac. 1.2.0: TrivediAI pictures and video (Draw Things)
+VERSION = '1.3.0'   # 1.1.0 (Dec 15 2026): TrivediAI chat (Ollama). 1.2.0: pictures and video (Draw Things). 1.3.0: Ad Maker
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG_PATH = os.environ.get('TRIVEDI_HOME_CONFIG') or os.path.join(HERE, 'config.json')
 POLLERS = 4                      # how many "anything for me?" calls wait at the same time
@@ -41,6 +41,13 @@ def load_cfg():
     m.setdefault('imageArgs', [])        # extra words for every picture, e.g. ["--steps", "8"]
     m.setdefault('videoArgs', [])        # extra words for every video
     m.setdefault('fps', 25)
+    a = c.setdefault('ad', {})          # TrivediAI Ad Maker (Dec 16 2026): set up by the Ad Maker set-up file
+    th = os.path.join(os.path.expanduser('~'), 'TrivediHome')
+    a.setdefault('python', os.path.join(th, 'venv', 'bin', 'python'))   # the private Python with the voice model
+    a.setdefault('tts', os.path.join(HERE, 'tts.py'))
+    a.setdefault('ffmpeg', os.path.join(th, 'bin', 'ffmpeg'))
+    a.setdefault('caption', os.path.join(th, 'bin', 'caption'))
+    a.setdefault('planModel', '')       # empty: gpt-oss if Ollama has it, else the first model
     return c
 
 
@@ -89,7 +96,7 @@ def all_jobs():
 
 
 def public(j):
-    keep = ('id', 'name', 'kind', 'state', 'made', 'started', 'ended', 'progress', 'note', 'error', 'quality', 'prompt', 'shape', 'seconds', 'eta', 'w', 'h')
+    keep = ('id', 'name', 'kind', 'state', 'made', 'started', 'ended', 'progress', 'note', 'error', 'quality', 'prompt', 'shape', 'seconds', 'eta', 'w', 'h', 'phase', 'scenes', 'lang', 'voice', 'length', 'script')
     o = {k: j.get(k) for k in keep}
     o['files'] = {k: {'name': v.get('name'), 'size': v.get('size'), 'got': v.get('got'), 'type': v.get('type')} for k, v in (j.get('files') or {}).items()}
     return o
@@ -124,10 +131,11 @@ def op_write(a, body):
             raise ValueError('This job was already started.')
         kind, name, off, total = a['kind'], a.get('name') or '', int(a['offset']), int(a['total'])
         media = j.get('kind') in MEDIA
-        if (kind not in ('face', 'target') if not media else kind != 'source') or total < 1 or total > MAX_FILE:
+        want = 'voice' if j.get('kind') == 'ad' else ('source' if media else None)
+        if (kind != want if want else kind not in ('face', 'target')) or total < 1 or total > MAX_FILE:
             raise ValueError('Bad upload')
         ext = os.path.splitext(name)[1].lower()
-        ok = IMG if kind == 'face' else IMG + VID
+        ok = AUD if kind == 'voice' else IMG if kind == 'face' else IMG + VID
         if ext not in ok:
             raise ValueError('That kind of file is not supported (' + (ext or 'no ending') + '). Use ' + ', '.join(ok) + '.')
         f = j['files'].get(kind)
@@ -148,7 +156,7 @@ def op_start(a, body):
         j = read_job(a['job'])
         if j['state'] not in ('new', 'failed', 'cancelled'):
             raise ValueError('This job is already ' + j['state'] + '.')
-        need = ((('source', 'picture or video'),) if j.get('needSource') else ()) if j.get('kind') in MEDIA else (('face', 'face photo'), ('target', 'photo or video to change'))
+        need = (('voice', 'recording'),) if j.get('kind') == 'ad' else ((('source', 'picture or video'),) if j.get('needSource') else ()) if j.get('kind') in MEDIA else (('face', 'face photo'), ('target', 'photo or video to change'))
         for kind, label in need:
             f = j['files'].get(kind)
             if not f or f.get('got') != f.get('size'):
@@ -163,7 +171,7 @@ def op_start(a, body):
 def op_cancel(a, body):
     with LOCK:
         j = read_job(a['job'])
-        if j['state'] == 'waiting':
+        if j['state'] in ('waiting', 'review') or (j['state'] == 'new' and j.get('kind') == 'ad'):
             j.update(state='cancelled', note='Cancelled', ended=int(time.time() * 1000))
             save_job(j)
         elif j['state'] == 'working' and RUNNING['job'] == j['id']:
@@ -412,7 +420,7 @@ def op_media_new(a, body):
 
 def op_media_job(a, body):
     j = read_job(a['job'])
-    if j.get('kind') not in MEDIA:
+    if j.get('kind') not in MEDIA + ('ad',):
         raise ValueError('That is not a TrivediAI picture or video.')
     o = public(j)
     with LOCK:
@@ -557,9 +565,445 @@ def run_media(j):
         logf.close()
 
 
+# ---------- TrivediAI Ad Maker (trivedipos.com/ai, Dec 16 2026) ----------
+# An ad is a job of kind "ad" in two rounds. Round 1 ("plan"): the chat model splits the owner's script into scenes; the job
+# then waits in state "review" until the owner checks the scenes on the website and presses Make. Round 2 ("make"): each
+# scene gets a picture and a short video (draw-things-cli), the lines are spoken (Indic Parler-TTS, tts.py) or the owner's own
+# recording is used, captions are drawn (caption.swift), and ffmpeg puts it all together with the brand kit: logo in the
+# corner, the ending card, music. The brand kit lives in data/brand/ on this Mac.
+BRAND_KINDS = {'logo': IMG, 'end': IMG + VID, 'music': ('.mp3', '.m4a', '.wav', '.aac', '.ogg')}
+AUD = ('.mp3', '.m4a', '.wav', '.aac', '.ogg', '.mp4', '.mov', '.webm')
+AD_OUT = {'tall': (1080, 1920), 'wide': (1920, 1080), 'square': (1080, 1080)}
+AD_GEN = {'tall': (704, 1280), 'wide': (1280, 704), 'square': (896, 896)}   # the size the video model makes (multiples of 64)
+VOICES = {'gu': ('Yash', 'Neha'), 'hi': ('Rohit', 'Divya'), 'en': ('Thoma', 'Mary')}
+BRAND_DIR = os.path.join(CFG['dataDir'], 'brand')
+os.makedirs(BRAND_DIR, exist_ok=True)
+
+
+def ad_cfg():
+    return CFG.get('ad') or {}
+
+
+def lang_of(text):
+    gu = len(re.findall(r'[઀-૿]', text))
+    hi = len(re.findall(r'[ऀ-ॿ]', text))
+    if gu >= hi and gu > 5:
+        return 'gu'
+    return 'hi' if hi > 5 else 'en'
+
+
+def ad_ready():
+    a = ad_cfg()
+    ok, why, have = media_ready()
+    if not ok:
+        return {'ready': False, 'why': why}
+    if not (have.get('imageModel') and have.get('videoModel')):
+        return {'ready': False, 'why': 'The picture and video models are needed for ads.'}
+    if not os.access(a.get('ffmpeg') or '', os.X_OK):
+        return {'ready': False, 'why': 'Run the Ad Maker set-up file on the Mac first (ffmpeg is missing).'}
+    voice = os.access(a.get('python') or '', os.X_OK) and os.path.isfile(a.get('tts') or '')
+    return {'ready': True, 'why': '', 'voice': bool(voice), 'captions': os.access(a.get('caption') or '', os.X_OK)}
+
+
+# brand kit: data/brand/<kind><ext>
+def brand_file(kind):
+    for f in os.listdir(BRAND_DIR):
+        b, ext = os.path.splitext(f)
+        if b == kind and ext.lower() in BRAND_KINDS.get(kind, ()):
+            return os.path.join(BRAND_DIR, f)
+    return None
+
+
+def op_brand_info(a, body):
+    out = {}
+    for k in BRAND_KINDS:
+        p = brand_file(k)
+        meta = os.path.join(BRAND_DIR, k + '.name')
+        out[k] = {'name': open(meta, encoding='utf-8').read().strip() if os.path.isfile(meta) else os.path.basename(p), 'size': os.path.getsize(p), 'type': mimetypes.guess_type(p)[0] or 'application/octet-stream'} if p else None
+    return out, None
+
+
+def op_brand_write(a, body):
+    kind, name, off, total = a.get('kind'), str(a.get('name') or ''), int(a['offset']), int(a['total'])
+    if kind not in BRAND_KINDS or total < 1 or total > 512 * 1024 ** 2:
+        raise ValueError('Bad upload')
+    ext = os.path.splitext(name)[1].lower()
+    if ext not in BRAND_KINDS[kind]:
+        raise ValueError('That kind of file does not fit here (' + (ext or 'no ending') + '). Use ' + ', '.join(BRAND_KINDS[kind]) + '.')
+    part = os.path.join(BRAND_DIR, kind + '.part')
+    with LOCK:
+        got = os.path.getsize(part) if off and os.path.isfile(part) else 0
+        if off != got or off + len(body) > total:
+            raise ValueError('The upload got out of step. Start it again.')
+        with open(part, 'ab' if off else 'wb') as fh:
+            fh.write(body)
+        got = off + len(body)
+        if got == total:
+            old = brand_file(kind)
+            if old:
+                os.remove(old)
+            os.replace(part, os.path.join(BRAND_DIR, kind + ext))
+            with open(os.path.join(BRAND_DIR, kind + '.name'), 'w', encoding='utf-8') as fh:
+                fh.write(name[:120])
+    return {'got': got, 'done': got == total}, None
+
+
+def op_brand_read(a, body):
+    kind = a.get('kind')
+    p = brand_file(kind) if kind in BRAND_KINDS else None
+    if not p:
+        raise ValueError('Nothing is saved there yet.')
+    meta = {'size': os.path.getsize(p), 'type': mimetypes.guess_type(p)[0] or 'application/octet-stream', 'name': kind + os.path.splitext(p)[1]}
+    off, ln = int(a.get('offset') or 0), int(a.get('len') or 0)
+    if ln <= 0:
+        return meta, None
+    with open(p, 'rb') as fh:
+        fh.seek(off)
+        return meta, fh.read(min(ln, 4 * 1024 * 1024))
+
+
+def op_brand_delete(a, body):
+    kind = a.get('kind')
+    with LOCK:
+        p = brand_file(kind) if kind in BRAND_KINDS else None
+        if p:
+            os.remove(p)
+    return op_brand_info({}, None)
+
+
+def clean_scenes(raw):
+    out = []
+    for sc in (raw or [])[:40]:
+        if not isinstance(sc, dict):
+            continue
+        say = re.sub(r'\s+', ' ', str(sc.get('say') or '')).strip()[:600]
+        show = re.sub(r'\s+', ' ', str(sc.get('show') or '')).strip()[:600]
+        cap = re.sub(r'\s+', ' ', str(sc.get('caption') or '')).strip()[:60]
+        try:
+            sec = max(2.0, min(9.0, float(sc.get('seconds') or 4)))
+        except (TypeError, ValueError):
+            sec = 4.0
+        if show:
+            out.append({'say': say, 'show': show, 'caption': cap, 'seconds': sec})
+    return out
+
+
+def op_ad_new(a, body):
+    try:
+        b = json.loads(body.decode('utf-8')) if body else {}
+    except Exception:
+        raise ValueError('Bad request')
+    script = str(b.get('script') or '').strip()[:6000]
+    if len(script) < 10:
+        raise ValueError('Paste the script of the ad (what it should say or show).')
+    r = ad_ready()
+    if not r['ready']:
+        raise ValueError(r['why'])
+    voice = b.get('voice') if b.get('voice') in ('man', 'woman', 'upload', 'none') else 'woman'
+    if voice in ('man', 'woman') and not r.get('voice'):
+        raise ValueError('The AI voice is not set up on the Mac yet. Choose "My recording" or "No voice", or run the Ad Maker set-up file.')
+    jid = uuid.uuid4().hex[:12]
+    os.makedirs(job_dir(jid))
+    j = {'id': jid, 'name': (script.split('\n')[0] or 'Ad')[:60], 'kind': 'ad', 'phase': 'plan', 'script': script, 'lang': lang_of(script),
+         'shape': b.get('shape') if b.get('shape') in AD_OUT else 'tall', 'length': max(8, min(180, int(b.get('length') or 30))),
+         'voice': voice, 'state': 'new' if voice == 'upload' else 'waiting', 'made': int(time.time() * 1000), 'files': {}, 'scenes': [],
+         'note': 'Waiting for the recording' if voice == 'upload' else 'Waiting for its turn', 'progress': 0}
+    save_job(j)
+    if j['state'] == 'waiting':
+        WORK.set()
+    return {'job': public(j)}, None
+
+
+def op_ad_go(a, body):
+    try:
+        b = json.loads(body.decode('utf-8'))
+    except Exception:
+        raise ValueError('Bad request')
+    with LOCK:
+        j = read_job(str(b.get('job') or ''))
+        if j.get('kind') != 'ad' or j['state'] != 'review':
+            raise ValueError('This ad is not waiting to be made.')
+        sc = clean_scenes(b.get('scenes'))
+        if not sc:
+            raise ValueError('Keep at least one scene.')
+        j.update(scenes=sc, phase='make', state='waiting', progress=0, note='Waiting for its turn', error='')
+        save_job(j)
+    WORK.set()
+    return {'job': public(j)}, None
+
+
+def plan_model():
+    want = ad_cfg().get('planModel') or ''
+    ms = ai_models() or []
+    names = [m['name'] for m in ms]
+    if want in names:
+        return want
+    return next((n for n in names if 'gpt-oss' in n), names[0] if names else None)
+
+
+PLAN_RULES = """You plan short video ads. Split the SCRIPT into scenes for an ad of about {length} seconds ({n} scenes).
+Answer with JSON only: {{"scenes": [{{"say": "...", "show": "...", "caption": "...", "seconds": 4}}]}}
+Rules:
+- "say": the part of the SCRIPT spoken during this scene, copied word for word in the script's own language. Together the "say" parts must cover the whole script, in order, adding nothing. A scene may have "say": "".
+- "show": ONE sentence in English describing one realistic photo-like shot for this scene: who and what is in it, the place, the light, the camera angle. Never ask for text, letters, words, signs or logos in the picture.
+- "caption": at most 5 words to show on screen, in the script's language, or "". Use captions for the key points (places, prices, slogans), not on every scene.
+- "seconds": 3 to 5.
+- The ad's look: {shape} video, bright and professional, like a TV commercial for the business in the script."""
+
+
+def run_ad_plan(j, logf):
+    model = plan_model()
+    if not model:
+        return 'failed', 'No chat model is installed on the Mac to plan the scenes.'
+    n = max(2, min(30, round(j['length'] / 3.5)))
+    msgs = [{'role': 'system', 'content': PLAN_RULES.format(length=j['length'], n=n, shape={'tall': 'a tall phone', 'wide': 'a wide', 'square': 'a square'}[j['shape']])},
+            {'role': 'user', 'content': 'SCRIPT:\n' + j['script']}]
+    scenes, last = [], ''
+    for attempt in range(2):
+        try:
+            with ollama('/api/chat', {'model': model, 'messages': msgs, 'stream': False, 'format': 'json', 'keep_alive': '5m', 'options': {'temperature': 0.4}}, timeout=900) as r:
+                text = (json.loads(r.read()).get('message') or {}).get('content') or ''
+            last = text[:300]
+            scenes = clean_scenes((json.loads(text) or {}).get('scenes'))
+        except Exception as x:
+            last = str(x)[:200]
+        if scenes:
+            break
+    logf.write(('plan by ' + model + ': ' + str(len(scenes)) + ' scenes\n').encode())
+    if not scenes:
+        return 'failed', 'The AI could not split the script into scenes. Try again or shorten the script. (' + last + ')'
+    with LOCK:
+        jj = read_job(j['id'])
+        jj.update(scenes=scenes, planModel=model)
+        save_job(jj)
+    return 'review', ''
+
+
+def ffmpeg(args, logf, timeout=900):
+    cmd = [ad_cfg()['ffmpeg'], '-hide_banner', '-y'] + [str(x) for x in args]
+    logf.write(('\n$ ' + ' '.join(cmd)[:2000] + '\n').encode())
+    logf.flush()
+    p = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=timeout)
+    out = p.stdout.decode('utf-8', 'replace')
+    logf.write(out[-3000:].encode())
+    if p.returncode != 0:
+        raise RuntimeError('Putting the ad together stopped with a problem (ffmpeg code %s).' % p.returncode)
+    return out
+
+
+def media_seconds(path, logf):
+    if path.lower().endswith('.wav'):
+        import wave
+        try:
+            with wave.open(path) as w:
+                return w.getnframes() / float(w.getframerate())
+        except Exception:
+            pass
+    p = subprocess.run([ad_cfg()['ffmpeg'], '-hide_banner', '-i', path], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=60)
+    m = re.search(r'Duration:\s*(\d+):(\d+):([\d.]+)', p.stdout.decode('utf-8', 'replace'))
+    return int(m.group(1)) * 3600 + int(m.group(2)) * 60 + float(m.group(3)) if m else 0.0
+
+
+ENC = {}
+
+
+def h264(logf):
+    if 'v' not in ENC:
+        try:
+            out = subprocess.run([ad_cfg()['ffmpeg'], '-hide_banner', '-encoders'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=30).stdout.decode('utf-8', 'replace')
+        except Exception:
+            out = ''
+        ENC['v'] = ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20'] if 'libx264' in out else ['-c:v', 'h264_videotoolbox', '-b:v', '10M']
+    return ENC['v'] + ['-pix_fmt', 'yuv420p']
+
+
+def ad_step(jid, pct, note):
+    set_progress(jid, max(0, min(99, int(pct))), note)
+
+
+def cancelled(jid):
+    return bool(read_job(jid).get('cancel'))
+
+
+def run_cli(cmd, logf):
+    logf.write(('\n$ ' + ' '.join(cmd) + '\n').encode())
+    logf.flush()
+    with LOCK:
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        RUNNING['proc'] = proc
+    try:
+        for ch in iter(lambda: proc.stdout.read(512), b''):
+            logf.write(ch)
+        return proc.wait()
+    finally:
+        RUNNING['proc'] = None
+
+
+def run_ad_make(j, d, logf):
+    a, m = ad_cfg(), media_cfg()
+    jid, scenes, shape = j['id'], j['scenes'], j['shape']
+    W, H = AD_OUT[shape]
+    gw, gh = AD_GEN[shape]
+    n = len(scenes)
+    free_chat_memory(logf)
+    # 1. the voice: one file per scene (AI), or the owner's recording shared out by how much each scene says
+    durs = [sc['seconds'] for sc in scenes]
+    voice_files = [None] * n
+    if j['voice'] in ('man', 'woman') and any(sc['say'] for sc in scenes):
+        ad_step(jid, 2, 'Recording the voice')
+        names = VOICES.get(j.get('lang'), VOICES['en'])
+        spec = os.path.join(d, 'lines.json')
+        with open(spec, 'w', encoding='utf-8') as fh:
+            json.dump({'voice': names[0] if j['voice'] == 'man' else names[1], 'lines': [sc['say'] for sc in scenes]}, fh, ensure_ascii=False)
+        code = run_cli([a['python'], a['tts'], spec, os.path.join(d, 'voice')], logf)
+        if cancelled(jid):
+            return 'cancelled', ''
+        if code != 0:
+            return 'failed', 'The AI voice stopped with a problem (code %s). Open the log on the Mac to see why.' % code
+        for i in range(n):
+            p = os.path.join(d, 'voice', 'line%d.wav' % (i + 1))
+            if os.path.isfile(p):
+                voice_files[i] = p
+                durs[i] = max(durs[i], media_seconds(p, logf) + 0.5)
+    elif j['voice'] == 'upload':
+        rec = file_path(j, 'voice')
+        total = media_seconds(rec, logf) if rec else 0
+        if total <= 0:
+            return 'failed', 'Could not read the uploaded recording.'
+        weight = [max(len(sc['say']), 8) for sc in scenes]
+        durs = [max(1.5, total * w / sum(weight)) for w in weight]
+    # 2. each scene: a picture, then a short video from it
+    per = 92.0 / n
+    for i, sc in enumerate(scenes):
+        base = 4 + per * i
+        pic, vid = os.path.join(d, 's%d.png' % (i + 1)), os.path.join(d, 's%d.mp4' % (i + 1))
+        if not os.path.isfile(pic):
+            ad_step(jid, base, 'Scene %d of %d: picture' % (i + 1, n))
+            code = run_cli([m['cli'], 'generate', '--local', '--no-download-missing', '--disable-preview', '--models-dir', m['modelsDir'], '--model', m['imageModel'],
+                            '--prompt', sc['show'] + ' Photorealistic, professional commercial photography, no text, no letters, no logos.', '--width', str(gw), '--height', str(gh), '--output', pic], logf)
+            if cancelled(jid):
+                return 'cancelled', ''
+            if code != 0 or not os.path.isfile(pic):
+                return 'failed', 'Scene %d: the picture could not be made (code %s).' % (i + 1, code)
+        if not os.path.isfile(vid):
+            ad_step(jid, base + per * 0.2, 'Scene %d of %d: video' % (i + 1, n))
+            code = run_cli([m['cli'], 'generate', '--local', '--no-download-missing', '--disable-preview', '--models-dir', m['modelsDir'], '--model', m['videoModel'],
+                            '--prompt', sc['show'] + ' Smooth, slow cinematic camera movement, natural motion.', '--width', str(gw), '--height', str(gh),
+                            '--frames', str(video_frames(min(10, durs[i]))), '--video-format', 'h264', '--image', pic, '--crop', '--output', vid], logf)
+            if cancelled(jid):
+                return 'cancelled', ''
+            if code != 0 or not os.path.isfile(vid):
+                return 'failed', 'Scene %d: the video could not be made (code %s).' % (i + 1, code)
+    # 3. put it together: each scene at the final size, caption and logo on top, then the ending card
+    ad_step(jid, 96, 'Putting the ad together')
+    logo, end, music = brand_file('logo'), brand_file('end'), brand_file('music')
+    enc, parts = h264(logf), []
+    for i, sc in enumerate(scenes):
+        cap = None
+        if sc['caption'] and os.access(a.get('caption') or '', os.X_OK):
+            cap = os.path.join(d, 'cap%d.png' % (i + 1))
+            if subprocess.run([a['caption'], '--text', sc['caption'], '--width', str(W), '--height', str(H), '--out', cap], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=60).returncode != 0 or not os.path.isfile(cap):
+                cap = None
+        ins, fc = ['-i', os.path.join(d, 's%d.mp4' % (i + 1))], '[0:v]scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,fps=25,setsar=1,tpad=stop_mode=clone:stop_duration=10[v0]' % (W, H, W, H)
+        last = 'v0'
+        if cap:
+            ins += ['-i', cap]
+            fc += ';[v0][%d:v]overlay=0:0[v1]' % (len(ins) // 2 - 1)
+            last = 'v1'
+        if logo:
+            ins += ['-i', logo]
+            fc += ';[%d:v]scale=%d:-1[lg];[%s][lg]overlay=%d:%d[v2]' % (len(ins) // 2 - 1, int(W * 0.30), last, int(W * 0.04), int(H * 0.03))
+            last = 'v2'
+        out = os.path.join(d, 'part%d.mp4' % (i + 1))
+        ffmpeg(ins + ['-filter_complex', fc, '-map', '[%s]' % last, '-t', '%.2f' % durs[i], '-an'] + enc + [out], logf)
+        parts.append(out)
+    end_len = 0.0
+    if end:
+        out = os.path.join(d, 'part_end.mp4')
+        fit = 'scale=%d:%d:force_original_aspect_ratio=decrease,pad=%d:%d:(ow-iw)/2:(oh-ih)/2:color=white,fps=25,setsar=1' % (W, H, W, H)
+        if os.path.splitext(end)[1].lower() in VID:
+            end_len = min(10.0, media_seconds(end, logf) or 4.0)
+            ffmpeg(['-i', end, '-vf', fit, '-t', '%.2f' % end_len, '-an'] + enc + [out], logf)
+        else:
+            end_len = 4.0
+            ffmpeg(['-loop', '1', '-i', end, '-vf', fit, '-t', '%.2f' % end_len] + enc + [out], logf)
+        parts.append(out)
+    lst = os.path.join(d, 'parts.txt')
+    with open(lst, 'w') as fh:
+        fh.write(''.join("file '%s'\n" % p.replace("'", "'\\''") for p in parts))
+    joined = os.path.join(d, 'joined.mp4')
+    ffmpeg(['-f', 'concat', '-safe', '0', '-i', lst, '-c', 'copy', joined], logf)
+    total = sum(durs) + end_len
+    # sound: the voice (AI lines placed at the start of their scene, or the recording) and the music underneath
+    ins, mix, k = ['-i', joined], [], 1
+    if j['voice'] == 'upload' and file_path(j, 'voice'):
+        ins += ['-i', file_path(j, 'voice')]
+        mix.append('[%d:a]aresample=48000,apad[vo]' % k)
+        k += 1
+    elif any(voice_files):
+        t, pieces = 0.0, []
+        for i in range(n):
+            if voice_files[i]:
+                ins += ['-i', voice_files[i]]
+                pieces.append('[%d:a]aresample=48000,adelay=%d:all=1[l%d]' % (k, int((t + 0.25) * 1000), k))
+                k += 1
+            t += durs[i]
+        labels = ''.join('[l%s]' % p.split('[l')[-1].rstrip(']') for p in pieces)
+        mix.append(';'.join(pieces) + ';' + labels + 'amix=inputs=%d:normalize=0,apad[vo]' % len(pieces))
+    if music:
+        ins += ['-stream_loop', '-1', '-i', music]
+        vol = 0.18 if mix else 0.7
+        mix.append('[%d:a]aresample=48000,volume=%.2f,afade=t=out:st=%.2f:d=1.5[mu]' % (k, vol, max(0, total - 1.5)))
+        k += 1
+    final = os.path.join(d, 'result.mp4')
+    args = list(ins)
+    if mix:
+        have = [x for x in ('[vo]', '[mu]') if any(x in s for s in mix)]
+        fc = ';'.join(mix) + ';' + ''.join(have) + ('amix=inputs=%d:normalize=0:duration=longest' % len(have) if len(have) > 1 else 'anull') + ',atrim=0:%.2f[aout]' % total
+        args += ['-filter_complex', fc, '-map', '0:v', '-map', '[aout]', '-c:a', 'aac', '-b:a', '192k']
+    else:
+        args += ['-map', '0:v']
+    ffmpeg(args + ['-c:v', 'copy', '-t', '%.2f' % total, '-movflags', '+faststart', final], logf)
+    if not os.path.isfile(final) or os.path.getsize(final) == 0:
+        return 'failed', 'The finished ad was not written.'
+    with LOCK:
+        jj = read_job(jid)
+        jj['files']['result'] = {'name': 'result.mp4', 'file': 'result.mp4', 'size': os.path.getsize(final), 'got': os.path.getsize(final), 'type': 'video/mp4'}
+        jj['seconds'] = round(total, 1)
+        save_job(jj)
+    return 'done', ''
+
+
+def run_ad(j):
+    d = job_dir(j['id'])
+    logf = open(os.path.join(d, 'log.txt'), 'ab')
+    try:
+        if j.get('phase') == 'plan':
+            return run_ad_plan(j, logf)
+        return run_ad_make(j, d, logf)
+    except subprocess.TimeoutExpired:
+        return 'failed', 'A step took too long and was stopped.'
+    except RuntimeError as x:
+        return 'failed', str(x)
+    finally:
+        RUNNING['proc'] = None
+        logf.close()
+
+
+def op_ad_job(a, body):
+    j = read_job(a['job'])
+    if j.get('kind') != 'ad':
+        raise ValueError('That is not a TrivediAI ad.')
+    o = public(j)
+    with LOCK:
+        o['ahead'] = sum(1 for x in all_jobs() if x['state'] in ('waiting', 'working') and x.get('made', 0) < j.get('made', 0)) if j['state'] == 'waiting' else 0
+    return {'job': o, 'now': int(time.time() * 1000)}, None
+
+
 OPS = {'info': op_info, 'jobs': op_jobs, 'new': op_new, 'write': op_write, 'start': op_start, 'cancel': op_cancel, 'delete': op_delete, 'read': op_read, 'log': op_log,
        'ai_models': op_ai_models, 'ai_start': op_ai_start, 'ai_read': op_ai_read, 'ai_stop': op_ai_stop,
-       'media_new': op_media_new, 'media_job': op_media_job}
+       'media_new': op_media_new, 'media_job': op_media_job,
+       'ad_new': op_ad_new, 'ad_go': op_ad_go, 'ad_job': op_ad_job, 'brand_info': op_brand_info, 'brand_write': op_brand_write, 'brand_read': op_brand_read, 'brand_delete': op_brand_delete}
 
 
 def engine_ready():
@@ -579,8 +1023,9 @@ def info():
     ok, what = engine_ready()
     free = shutil.disk_usage(CFG['dataDir']).free
     mok, mwhy, have = media_ready()
+    adr = ad_ready()
     return {'version': VERSION, 'engineReady': ok, 'engine': what, 'busy': RUNNING['job'], 'freeGB': round(free / 1024 ** 3, 1), 'host': os.uname().nodename if hasattr(os, 'uname') else '',
-            'media': {'ready': mok, 'why': mwhy, 'image': bool(have.get('imageModel')), 'video': bool(have.get('videoModel'))}}
+            'media': {'ready': mok, 'why': mwhy, 'image': bool(have.get('imageModel')), 'video': bool(have.get('videoModel'))}, 'ad': adr}
 
 
 # ---------- doing the work, one job at a time ----------
@@ -677,16 +1122,16 @@ def worker():
             WORK.clear()
             continue
         log('job', nxt['id'], 'started:', nxt.get('name'))
-        MEDIA_RUN['video'] = nxt.get('kind') == 'video'
+        MEDIA_RUN['video'] = nxt.get('kind') == 'video' or (nxt.get('kind') == 'ad' and nxt.get('phase') == 'make')
         try:
-            state, err = run_media(nxt) if nxt.get('kind') in MEDIA else run_job(nxt)
+            state, err = run_ad(nxt) if nxt.get('kind') == 'ad' else run_media(nxt) if nxt.get('kind') in MEDIA else run_job(nxt)
         except Exception as x:
             state, err = 'failed', str(x)[:300]
         MEDIA_RUN['video'] = False
         with LOCK:
             try:
                 j = read_job(nxt['id'])
-                j.update(state=state, error=err, ended=int(time.time() * 1000), progress=100 if state == 'done' else j.get('progress', 0), note={'done': 'Done', 'failed': 'Stopped with a problem', 'cancelled': 'Cancelled'}[state])
+                j.update(state=state, error=err, ended=int(time.time() * 1000), progress=100 if state == 'done' else j.get('progress', 0), note={'done': 'Done', 'failed': 'Stopped with a problem', 'cancelled': 'Cancelled', 'review': 'Ready for you to check'}[state])
                 j.pop('cancel', None)
                 save_job(j)
                 if state in ('done', 'failed') and j.get('kind', 'faceswap') == 'faceswap':

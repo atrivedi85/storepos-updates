@@ -10,7 +10,7 @@ let mode = 'chat', picked = false, attach = null, shape = 'auto', secs = 5;   //
 const PIECE = 4 * 1024 * 1024, PIC = /\.(jpe?g|png|webp|heic)$/i, VID = /\.(mp4|mov|m4v|webm|mkv|avi)$/i;
 const fileUrl = (job, kind, dl) => '/api/tai/file?job=' + encodeURIComponent(job) + (kind === 'source' ? '&kind=source' : '') + (dl ? '&dl=1' : '');
 const mmss = ms => { const t = Math.max(0, Math.round(ms / 1000)); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
-const mediaOn = () => !!(ST && ST.admin && ST.media);
+const mediaOn = () => !!(ST && ST.admin && ST.media && ST.ad);
 
 async function api(method, path, body) {
   const r = await fetch('/api/tai/' + path, { method, credentials: 'same-origin', headers: { 'x-ld': '1', ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
@@ -63,10 +63,15 @@ function shell() {
       <div class="sfoot"><span id="stat"></span><span>${esc(ST.name || '')} · <a href="/account">My account</a> · <a href="/">Home</a></span></div></aside>
     <section class="main"><div class="top"><button class="btn line menu" id="menu" aria-label="Chats">Chats</button><h1 id="ttl"></h1><select id="model" aria-label="AI model"></select></div>
       <div class="thread" id="thread"><div class="col" id="col"></div></div>
-      <div class="compose">${mediaOn() ? `<div class="modes" id="modes"><div class="seg" role="radiogroup" aria-label="What to make">${[['chat', 'Chat'], ['image', 'Picture'], ['video', 'Video']].map(([k, t]) => '<button type="button" role="radio" data-mode="' + k + '">' + t + '</button>').join('')}</div>
+      <div class="compose">${mediaOn() ? `<div class="modes" id="modes"><div class="seg" role="radiogroup" aria-label="What to make">${[['chat', 'Chat'], ['image', 'Picture'], ['video', 'Video'], ['ad', 'Ad']].map(([k, t]) => '<button type="button" role="radio" data-mode="' + k + '">' + t + '</button>').join('')}</div>
           <label class="opt" id="shapeL">Shape <select id="shape"><option value="auto">Automatic</option><option value="wide">Wide</option><option value="square">Square</option><option value="tall">Tall (phone)</option></select></label>
-          <label class="opt" id="secsL">Length <select id="secs"><option value="3">3 seconds</option><option value="5">5 seconds</option><option value="8">8 seconds</option><option value="10">10 seconds</option></select></label></div>` : ''}
+          <label class="opt" id="secsL">Length <select id="secs"><option value="3">3 seconds</option><option value="5">5 seconds</option><option value="8">8 seconds</option><option value="10">10 seconds</option></select></label>
+          <span class="adopts" id="adOpts"><label class="opt">Shape <select id="adShape"><option value="tall">Tall (phone)</option><option value="wide">Wide</option><option value="square">Square</option></select></label>
+          <label class="opt">Length <select id="adLen"><option value="15">About 15 s</option><option value="30">About 30 s</option><option value="60">About 1 min</option><option value="90">About 1½ min</option></select></label>
+          <label class="opt">Voice <select id="adVoice"><option value="woman">AI voice, woman</option><option value="man">AI voice, man</option><option value="upload">My recording</option><option value="none">No voice</option></select></label>
+          <button type="button" class="btn line sm" id="kitBtn">Brand kit</button></span></div>` : ''}
         <div class="att" id="att" hidden></div>
+        <dialog class="kit" id="kit" aria-labelledby="kitT"><form method="dialog" class="kitbox"><h2 id="kitT">Brand kit</h2><p class="hint">Saved on the Mac and put on every ad.</p><div id="kitRows"></div><div class="acts"><button class="btn dark" value="close">Done</button></div></form></dialog>
         <form class="box" id="form">${mediaOn() ? '<button type="button" class="clip" id="clip" aria-label="Add a picture or video" title="Add a picture or video to change"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5l-8.6 8.6a5.5 5.5 0 01-7.8-7.8l8.6-8.6a3.7 3.7 0 015.2 5.2l-8.6 8.6a1.8 1.8 0 01-2.6-2.6l8-8"/></svg></button><input type="file" id="file" accept="image/*,video/*,.heic,.mov" hidden>' : ''}<textarea id="q" rows="1" placeholder="Ask TrivediAI anything" aria-label="Your question"></textarea><button class="btn dark" id="send" type="submit">Send</button></form>
       <p class="fine" id="fine">TrivediAI can be wrong. Check anything important. Your chats stay in this browser.</p></div></section></div>`;
   $('#new').onclick = () => { newChat(); $('#sh').classList.remove('open'); };
@@ -76,17 +81,23 @@ function shell() {
   if (mediaOn()) {
     $('#modes').addEventListener('click', e => { const b = e.target.closest('[data-mode]'); if (b) { mode = b.dataset.mode; picked = true; drawModes(); } });
     $('#shape').onchange = () => { shape = $('#shape').value; }; $('#secs').value = String(secs); $('#secs').onchange = () => { secs = Number($('#secs').value); };
-    $('#clip').onclick = () => $('#file').click();
-    $('#file').onchange = () => { const f = $('#file').files[0]; $('#file').value = ''; if (f) setAttach({ file: f, name: f.name, video: VID.test(f.name) || /^video\//.test(f.type) }); };
+    $('#clip').onclick = () => { $('#file').accept = mode === 'ad' ? 'audio/*,video/*,.m4a,.mp3,.wav' : 'image/*,video/*,.heic,.mov'; $('#file').click(); };
+    $('#kitBtn').onclick = openKit;
+    $('#adVoice').onchange = () => { if ($('#adVoice').value !== 'upload' && attach && attach.audio) setAttach(null); drawModes(); };
+    $('#kitRows').addEventListener('click', kitClick); $('#kitRows').addEventListener('change', kitPick);
+    $('#file').onchange = () => { const f = $('#file').files[0]; $('#file').value = ''; if (!f) return; if (mode === 'ad') { $('#adVoice').value = 'upload'; return setAttach({ file: f, name: f.name, audio: true }); } setAttach({ file: f, name: f.name, video: VID.test(f.name) || /^video\//.test(f.type) }); };
     $('#att').addEventListener('click', e => { if (e.target.closest('[data-unattach]')) setAttach(null); });
     drawModes();
   }
   q.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('#form').requestSubmit(); } };
   $('#thread').addEventListener('click', e => { const ch = e.target.closest('[data-change]'); if (ch) { const m = findMedia(ch.dataset.change); if (m) { setAttach({ from: m.job, name: m.mode === 'video' ? 'the video above' : 'the picture above', video: m.mode === 'video', thumb: m.mode === 'image' ? fileUrl(m.job) : '' }); mode = m.mode; picked = true; drawModes(); $('#q').focus(); } return; }
-    const ca = e.target.closest('[data-cancel]'); if (ca) { const m = findMedia(ca.dataset.cancel); if (m) api('POST', 'media/cancel', { job: m.job }).then(() => poll(m)).catch(err => alert(err.message)); return; }
-    const ag = e.target.closest('[data-again]'); if (ag) { const m = findMedia(ag.dataset.again); if (m && m.ask) { mode = m.mode; picked = true; shape = m.ask.shape || 'auto'; secs = m.ask.seconds || 5; if ($('#shape')) $('#shape').value = shape; if ($('#secs')) $('#secs').value = String(secs); drawModes(); send(m.ask.prompt); } return; }
+    const ca = e.target.closest('[data-cancel]'); if (ca) { const m = findMedia(ca.dataset.cancel); if (m) api('POST', m.mode === 'ad' ? 'ad/cancel' : 'media/cancel', { job: m.job }).then(() => poll(m)).catch(err => alert(err.message)); return; }
+    const mk = e.target.closest('[data-make]'); if (mk) { const m = findMedia(mk.dataset.make); if (m) makeAd(m, mk); return; }
+    const rm = e.target.closest('[data-drop]'); if (rm) { const m = findMedia(rm.dataset.drop); if (m && m.plan && m.plan.length > 1) { m.plan.splice(Number(rm.dataset.i), 1); save(); drawThread(true); } return; }
+    const ag = e.target.closest('[data-again]'); if (ag) { const m = findMedia(ag.dataset.again); if (m && m.ask && m.mode === 'ad') { mode = 'ad'; picked = true; drawModes(); $('#adShape').value = m.ask.shape; $('#adLen').value = String(m.ask.length); $('#adVoice').value = m.ask.voice === 'upload' ? 'woman' : m.ask.voice; send(m.ask.prompt); return; } if (m && m.ask) { mode = m.mode; picked = true; shape = m.ask.shape || 'auto'; secs = m.ask.seconds || 5; if ($('#shape')) $('#shape').value = shape; if ($('#secs')) $('#secs').value = String(secs); drawModes(); send(m.ask.prompt); } return; }
     const b = e.target.closest('[data-copy]'); if (b) { navigator.clipboard.writeText(b.closest('.code').querySelector('code').textContent).then(() => { b.textContent = 'Copied'; setTimeout(() => { b.textContent = 'Copy'; }, 1500); }); } const i = e.target.closest('[data-idea]'); if (i) send(i.dataset.idea); });
   $('#model').onchange = () => { localStorage.setItem('tai.model', $('#model').value); };
+  $('#thread').addEventListener('input', e => { const f = e.target.closest('[data-f]'); if (!f) return; const m = findMedia(f.dataset.k); if (m && m.plan && m.plan[f.dataset.i]) { m.plan[f.dataset.i][f.dataset.f] = f.value; save(); } });
   drawStatus(); drawChats(); drawThread();
 }
 function drawStatus() {
@@ -106,7 +117,38 @@ function srcThumb(src) {
   if (!url) return '<div class="src"><span>' + esc(src.name || 'file') + '</span></div>';
   return '<div class="src">' + (src.video ? '<video src="' + esc(url) + '" muted playsinline preload="metadata"></video>' : '<img src="' + esc(url) + '" alt="">') + '<span>' + esc(src.name || '') + '</span></div>';
 }
+function adBub(m) {
+  const id = esc(m.job || m.key), act = [];
+  let body = '';
+  if (m.state === 'review' && m.plan) {
+    const n = m.plan.length, mins = Math.max(2, Math.round(n * 3.5));
+    body = '<div class="plan"><p><b>Here is the plan: ' + n + ' scene' + (n > 1 ? 's' : '') + '.</b> Change anything you like, then press Make. Making it takes about ' + mins + ' minutes on the Mac.</p>' +
+      m.plan.map((sc, i) => '<div class="scene"><div class="sn">' + (i + 1) + '</div><div class="sf">' +
+        '<label>What we see <textarea rows="2" data-k="' + id + '" data-i="' + i + '" data-f="show">' + esc(sc.show) + '</textarea></label>' +
+        (m.ask && m.ask.voice !== 'none' ? '<label>What is said <textarea rows="2" data-k="' + id + '" data-i="' + i + '" data-f="say">' + esc(sc.say) + '</textarea></label>' : '') +
+        '<label>Words on screen <input data-k="' + id + '" data-i="' + i + '" data-f="caption" value="' + esc(sc.caption) + '" placeholder="None"></label></div>' +
+        (n > 1 ? '<button type="button" class="x" data-drop="' + id + '" data-i="' + i + '" aria-label="Remove scene ' + (i + 1) + '">✕</button>' : '') + '</div>').join('') + '</div>';
+    act.push('<button type="button" class="btn sun sm" data-make="' + id + '">Make the ad</button>', '<button type="button" class="btn line sm" data-cancel="' + id + '">Cancel</button>');
+  } else if (m.state === 'done') {
+    body = '<video class="out" controls playsinline preload="metadata" src="' + esc(fileUrl(m.job)) + '"></video>';
+    act.push('<a class="btn line sm" href="' + esc(fileUrl(m.job, '', true)) + '" download>Download</a>');
+  } else if (m.state === 'failed' || m.state === 'cancelled' || m.error) {
+    body = '<p class="err">' + esc(m.state === 'cancelled' ? 'Cancelled.' : (m.error || 'It stopped with a problem.')) + '</p>';
+    if (m.ask) act.push('<button type="button" class="btn line sm" data-again="' + id + '">Try again</button>');
+  } else {
+    const planning = m.phase !== 'make';
+    const t = m.state === 'uploading' ? 'Sending your recording to the Mac… ' + (m.pct || 0) + '%' : m.state === 'waiting' ? (m.ahead ? 'Waiting for ' + m.ahead + ' job' + (m.ahead > 1 ? 's' : '') + ' ahead of it' : 'Starting…') : planning ? 'Planning the scenes…' : (m.note || 'Making your ad') + '…';
+    const el = m.started ? Date.now() - m.started : 0;
+    body = '<div class="prog"><span class="wait"><i></i><i></i><i></i></span><b>' + esc(t) + '</b>' + (m.state === 'working' && el ? '<span class="tm">' + mmss(el) + (!planning && m.plan ? ' · usually about ' + Math.max(2, Math.round(m.plan.length * 3.5)) + ' min' : '') + '</span>' : '') + '</div>' +
+      (m.state === 'working' && !planning ? '<div class="bar"><i style="width:' + (m.progress || 1) + '%"></i></div>' : '') +
+      '<p class="hint">' + (planning ? 'The AI is splitting your script into scenes. You check them before anything is made.' : 'You can close this page. The ad keeps being made on the Mac and shows up here when you come back.') + '</p>';
+    if (m.job && (m.state === 'waiting' || m.state === 'working')) act.push('<button type="button" class="btn line sm" data-cancel="' + id + '">Cancel</button>');
+  }
+  const meta = m.state === 'done' && m.took ? 'Ad' + (m.seconds ? ' · ' + Math.round(m.seconds) + ' s long' : '') + ' · made on the Mac in ' + mmss(m.took) : '';
+  return '<div class="msg ai"><div class="bub media">' + body + (act.length ? '<div class="acts">' + act.join('') + '</div>' : '') + '</div>' + (meta ? '<div class="meta">' + esc(meta) + '</div>' : '') + '</div>';
+}
 function mediaBub(m) {
+  if (m.mode === 'ad') return adBub(m);
   const k = m.mode === 'video' ? 'video' : 'picture', id = esc(m.job || m.key), act = [];
   let body = '';
   if (m.state === 'done') {
@@ -127,7 +169,7 @@ function mediaBub(m) {
 }
 function bubble(m) {
   if (m.media && m.role === 'assistant') return mediaBub(m.media);
-  if (m.role === 'user') return '<div class="msg user">' + (m.src ? srcThumb(m.src) : '') + '<div class="bub">' + (m.ask ? '<span class="tag">' + (m.ask === 'video' ? 'Video' : 'Picture') + '</span>' : '') + esc(m.content) + '</div></div>';
+  if (m.role === 'user') return '<div class="msg user">' + (m.src ? srcThumb(m.src) : '') + '<div class="bub">' + (m.ask ? '<span class="tag">' + ({ video: 'Video', ad: 'Ad' }[m.ask] || 'Picture') + '</span>' : '') + esc(m.content) + '</div></div>';
   return '<div class="msg ai"><div class="bub">' + (m.content ? md(m.content) : '') + (m.wait ? '<span class="wait"><i></i><i></i><i></i>' + (m.thinking ? ' Thinking' : '') + '</span>' : '') + (m.error ? '<p class="err">' + esc(m.error) + '</p>' : '') + '</div>' + (m.meta ? '<div class="meta">' + esc(m.meta) + '</div>' : '') + '</div>';
 }
 function drawThread(keep) {
@@ -141,7 +183,7 @@ function drawThread(keep) {
   if (col.dataset.key !== key || !col._parts || col._parts.length > parts.length) { col.dataset.key = key; col.innerHTML = off + parts.map(h => '<div class="mw">' + h + '</div>').join(''); col._parts = parts; }
   else {
     const ws = col.querySelectorAll(':scope > .mw');
-    parts.forEach((h, i) => { if (col._parts[i] === h) return; if (ws[i]) ws[i].innerHTML = h; else col.insertAdjacentHTML('beforeend', '<div class="mw">' + h + '</div>'); });
+    parts.forEach((h, i) => { if (col._parts[i] === h) return; if (ws[i] && ws[i].contains(document.activeElement) && document.activeElement.matches('textarea,input')) { parts[i] = col._parts[i]; return; } if (ws[i]) ws[i].innerHTML = h; else col.insertAdjacentHTML('beforeend', '<div class="mw">' + h + '</div>'); });
     col._parts = parts;
   }
   if (atEnd || !keep) th.scrollTop = th.scrollHeight;
@@ -151,6 +193,7 @@ function setBusy(b) { busy = b; const s = $('#send'); s.textContent = b ? 'Stop'
 
 async function send(text) {
   text = String(text || '').trim();
+  if (mediaOn() && mode === 'ad') return sendAd(text);
   if (mediaOn() && (mode === 'image' || mode === 'video')) return sendMedia(text);
   if (!text || busy) return;
   if (!cur) { cur = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), msgs: [] }; chats.unshift(cur); }
@@ -176,7 +219,7 @@ async function send(text) {
 /* ----- pictures and video (site owner): made on the Mac by Draw Things; the files stay on the Mac ----- */
 const VWORDS = /\b(video|videos|clip|animate|animation|animated|movie|film)\b/i, PWORDS = /\b(picture|pictures|image|images|photo|photos|drawing|logo|poster|illustration|wallpaper|flyer|painting|artwork)\b/i, MAKE = /\b(make|create|generate|draw|design|paint|render|produce|give me|show me|turn)\b/i;
 function guess() {
-  if (!mediaOn() || picked) return;
+  if (!mediaOn() || picked || mode === 'ad') return;
   const t = $('#q').value, was = mode;
   mode = attach ? (VWORDS.test(t) || (attach.video && !PWORDS.test(t)) ? 'video' : 'image') : MAKE.test(t) && VWORDS.test(t) ? 'video' : MAKE.test(t) && PWORDS.test(t) ? 'image' : 'chat';
   if (mode !== was) drawModes();
@@ -184,25 +227,29 @@ function guess() {
 function drawModes() {
   if (!mediaOn()) return;
   document.querySelectorAll('#modes [data-mode]').forEach(b => { const on = b.dataset.mode === mode; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
-  $('#shapeL').hidden = mode === 'chat'; $('#secsL').hidden = mode !== 'video';
-  const M = ST.media || {}, miss = mode === 'image' && !M.image ? 'The picture maker is not ready on the Mac yet. ' + (M.why || '') : mode === 'video' && !M.video ? 'The video maker is not ready on the Mac yet. ' + (M.why || '') : '';
-  $('#q').placeholder = mode === 'image' ? (attach ? 'Say what to change in the picture' : 'Describe the picture to make') : mode === 'video' ? (attach ? 'Say what the video should show' : 'Describe the video to make') : 'Ask TrivediAI anything';
-  $('#fine').textContent = miss || (mode === 'video' ? 'Videos take a few minutes. While one is being made, chat answers wait until it is done.' : mode === 'image' ? 'Pictures take about half a minute. Everything is made on our own Mac.' : 'TrivediAI can be wrong. Check anything important. Your chats stay in this browser.');
+  $('#shapeL').hidden = mode === 'chat' || mode === 'ad'; $('#secsL').hidden = mode !== 'video'; $('#adOpts').hidden = mode !== 'ad';
+  const M = ST.media || {}, A = ST.ad || {}, vo = $('#adVoice').value;
+  const miss = mode === 'image' && !M.image ? 'The picture maker is not ready on the Mac yet. ' + (M.why || '') : mode === 'video' && !M.video ? 'The video maker is not ready on the Mac yet. ' + (M.why || '') :
+    mode === 'ad' && !A.ready ? 'The Ad Maker is not ready on the Mac yet. ' + (A.why || '') : mode === 'ad' && (vo === 'man' || vo === 'woman') && !A.voice ? 'The AI voice is not set up on the Mac yet. Choose "My recording" or "No voice" for now.' : mode === 'ad' && vo === 'upload' && !(attach && attach.audio) ? 'Add your recording with the paperclip.' : '';
+  $('#q').placeholder = mode === 'image' ? (attach ? 'Say what to change in the picture' : 'Describe the picture to make') : mode === 'video' ? (attach ? 'Say what the video should show' : 'Describe the video to make') : mode === 'ad' ? 'Paste the ad\'s script (Gujarati, Hindi or English)' : 'Ask TrivediAI anything';
+  $('#fine').textContent = miss || (mode === 'video' ? 'Videos take a few minutes. While one is being made, chat answers wait until it is done.' : mode === 'image' ? 'Pictures take about half a minute. Everything is made on our own Mac.' : mode === 'ad' ? 'You check the scenes before anything is made. Your logo, ending card and music come from the Brand kit.' : 'TrivediAI can be wrong. Check anything important. Your chats stay in this browser.');
   $('#fine').classList.toggle('warn', !!miss);
 }
 function setAttach(a) {
   if (attach && attach.local) URL.revokeObjectURL(attach.local);
-  if (a && a.file) {
+  if (a && a.file && a.audio) {
+    if (!/\.(mp3|m4a|wav|aac|ogg|mp4|mov|webm)$/i.test(a.name)) { alert('Add a sound recording (M4A, MP3, WAV) or a video with your voice.'); return; }
+  } else if (a && a.file) {
     if (!PIC.test(a.name) && !VID.test(a.name)) { alert('Add a picture (JPG, PNG, HEIC, WEBP) or a video (MP4, MOV).'); return; }
     if (a.file.size > 2 * 1024 * 1024 * 1024) { alert('That file is too big. 2 GB at most.'); return; }
-    a.local = URL.createObjectURL(a.file);
+    if (!a.audio) a.local = URL.createObjectURL(a.file);
   }
   attach = a; const el = $('#att');
   if (!a) { el.hidden = true; el.innerHTML = ''; } else {
     const t = a.local || a.thumb;
-    el.hidden = false; el.innerHTML = (t ? (a.video ? '<video src="' + esc(t) + '" muted playsinline preload="metadata"></video>' : '<img src="' + esc(t) + '" alt="">') : '<span class="ic">' + (a.video ? 'Video' : 'Picture') + '</span>') + '<span class="nm">' + (a.from ? 'Changing ' : '') + esc(a.name) + '</span><button type="button" data-unattach aria-label="Remove">✕</button>';
+    el.hidden = false; el.innerHTML = a.audio ? '<span class="ic">Voice</span><span class="nm">Your recording: ' + esc(a.name) + '</span><button type="button" data-unattach aria-label="Remove">✕</button>' : (t ? (a.video ? '<video src="' + esc(t) + '" muted playsinline preload="metadata"></video>' : '<img src="' + esc(t) + '" alt="">') : '<span class="ic">' + (a.video ? 'Video' : 'Picture') + '</span>') + '<span class="nm">' + (a.from ? 'Changing ' : '') + esc(a.name) + '</span><button type="button" data-unattach aria-label="Remove">✕</button>';
   }
-  if (!picked && a) mode = a.video ? 'video' : 'image';
+  if (!picked && a && !a.audio) mode = a.video ? 'video' : 'image';
   drawModes();
 }
 const findMedia = key => { for (const c of chats) for (const m of c.msgs) if (m.media && (m.media.job === key || m.media.key === key)) return m.media; return null; };
@@ -238,9 +285,10 @@ function applyJob(md, j, now) {
   if (j.started) md.started = j.started + skew;
   if (j.error) md.error = j.error;
   if (j.state === 'done' && j.started && j.ended) md.took = j.ended - j.started;
+  if (md.mode === 'ad') { md.phase = j.phase || md.phase; md.note = j.note || ''; if (j.seconds) md.seconds = j.seconds; if (j.state === 'review' && !md.plan) md.plan = (j.scenes || []).map(x => ({ ...x })); }
 }
 async function poll(md) {
-  try { const r = await api('GET', 'media/job?job=' + encodeURIComponent(md.job)); applyJob(md, r.job, r.now); md.miss = 0; }
+  try { const r = await api('GET', (md.mode === 'ad' ? 'ad/job' : 'media/job') + '?job=' + encodeURIComponent(md.job)); applyJob(md, r.job, r.now); md.miss = 0; }
   catch (e) { if (e.status === 400 || e.status === 404 || ++md.miss > 40) { md.state = 'failed'; md.error = e.status === 503 ? e.message : e.message || 'Lost track of it.'; } }
   save(); drawThread(true);
 }
@@ -255,13 +303,64 @@ function watch() {
   }, 3000);
 }
 
+/* ----- Ad Maker (site owner): plan -> check -> make, on the Mac ----- */
+async function upload(url, file, onPct) {
+  for (let off = 0; off < file.size;) {
+    const piece = file.slice(off, off + PIECE), r = await fetch(url + '&offset=' + off + '&total=' + file.size + '&name=' + encodeURIComponent(file.name), { method: 'POST', credentials: 'same-origin', headers: { 'x-ld': '1', 'content-type': 'application/octet-stream' }, body: piece });
+    if (!r.ok) { let d = {}; try { d = await r.json(); } catch (e) { /* none */ } throw new Error(d.error || 'The upload stopped (' + r.status + ').'); }
+    off += piece.size; if (onPct) onPct(Math.round(off / file.size * 100));
+  }
+}
+async function sendAd(text) {
+  if (text.length < 10) { $('#q').focus(); return; }
+  const voice = $('#adVoice').value, a = attach;
+  if (voice === 'upload' && !(a && a.audio && a.file)) { drawModes(); $('#clip').focus(); return; }
+  if (!cur) { cur = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), msgs: [] }; chats.unshift(cur); }
+  const ask = { prompt: text, shape: $('#adShape').value, length: Number($('#adLen').value), voice };
+  const md = { key: 'k' + Date.now().toString(36), mode: 'ad', phase: 'plan', state: voice === 'upload' ? 'uploading' : 'waiting', ask };
+  cur.msgs.push({ role: 'user', content: text, ask: 'ad' }); cur.msgs.push({ role: 'assistant', content: '', media: md });
+  attach = null; $('#att').hidden = true; $('#att').innerHTML = ''; $('#q').value = ''; $('#q').style.height = 'auto';
+  drawChats(); drawThread(); save();
+  try {
+    const r = await api('POST', 'ad', { script: text, shape: ask.shape, length: ask.length, voice });
+    md.job = r.job.id; save();
+    if (voice === 'upload') { await upload('/api/tai/ad/upload?job=' + md.job, a.file, p => { md.pct = p; drawThread(true); }); await api('POST', 'ad/start', { job: md.job }); md.state = 'waiting'; }
+    applyJob(md, r.job);
+  } catch (e) { md.state = 'failed'; md.error = e.message; }
+  save(); drawThread(true); watch();
+}
+async function makeAd(md, btn) {
+  btn.disabled = true;
+  try { const r = await api('POST', 'ad/go', { job: md.job, scenes: md.plan }); md.plan = r.job.scenes; md.state = 'waiting'; md.phase = 'make'; applyJob(md, r.job); }
+  catch (e) { alert(e.message); btn.disabled = false; return; }
+  save(); drawThread(true); watch();
+}
+/* brand kit dialog: logo, ending card, music; saved on the Mac */
+const KIT = [['logo', 'Logo', 'In the top corner of every scene. A PNG with a see-through background looks best.', 'image/*'], ['end', 'Ending card', 'Shown at the end (4 seconds), like your route list, address and phone. A picture or a short video.', 'image/*,video/*'], ['music', 'Music', 'Plays quietly under the voice. Use music you have the right to use.', 'audio/*,.mp3,.m4a,.wav']];
+async function openKit() {
+  const d = $('#kit'); $('#kitRows').innerHTML = '<p class="hint">Loading…</p>'; if (!d.open) d.showModal();
+  try { drawKit(await api('GET', 'brand')); } catch (e) { $('#kitRows').innerHTML = '<p class="err">' + esc(e.message) + '</p>'; }
+}
+function drawKit(info) {
+  const t = Date.now();
+  $('#kitRows').innerHTML = KIT.map(([k, name, help, acc]) => { const f = info[k];
+    const prev = !f ? '<span class="ic">None</span>' : k === 'music' ? '<audio controls preload="none" src="/api/tai/brand/file?kind=music&t=' + t + '"></audio>' : /^video\//.test(f.type) ? '<video src="/api/tai/brand/file?kind=' + k + '&t=' + t + '" muted playsinline preload="metadata"></video>' : '<img src="/api/tai/brand/file?kind=' + k + '&t=' + t + '" alt="">';
+    return '<div class="krow"><div class="kprev">' + prev + '</div><div class="kt"><b>' + name + '</b><span>' + (f ? esc(f.name) : help) + '</span><i id="kp-' + k + '"></i></div><label class="btn line sm">' + (f ? 'Replace' : 'Upload') + '<input type="file" data-kit="' + k + '" accept="' + acc + '" hidden></label>' + (f ? '<button type="button" class="btn line sm" data-kdel="' + k + '">Remove</button>' : '') + '</div>'; }).join('');
+}
+async function kitPick(e) {
+  const inp = e.target.closest('[data-kit]'); if (!inp || !inp.files[0]) return; const k = inp.dataset.kit, f = inp.files[0];
+  try { await upload('/api/tai/brand/upload?kind=' + k, f, p => { const el = $('#kp-' + k); if (el) el.textContent = 'Uploading… ' + p + '%'; }); drawKit(await api('GET', 'brand')); }
+  catch (err) { const el = $('#kp-' + k); if (el) el.textContent = err.message; }
+}
+async function kitClick(e) { const b = e.target.closest('[data-kdel]'); if (!b) return; if (!confirm('Remove this from the brand kit?')) return; try { drawKit(await api('POST', 'brand/delete', { kind: b.dataset.kdel })); } catch (err) { alert(err.message); } }
+
 function stop() { if (busy && busy.id && !busy.stopped) { busy.stopped = true; api('POST', 'stop', { id: busy.id }).catch(() => {}); } }
 
 async function boot() {
   try { ST = await api('GET', 'status'); } catch (e) { if (e.status === 401) { location.replace('/signin?next=' + encodeURIComponent('/ai/')); return; } app.innerHTML = '<p class="boot">' + esc(e.message) + '</p>'; return; }
   if (!ST.can) return noAccess();
   KEY = 'tai.chats.' + (ST.name || ''); load(); shell(); if (mediaOn()) watch();
-  setInterval(async () => { if (busy) return; try { const s = await api('GET', 'status'); if (s.can) { const ch = s.online !== ST.online || s.models.length !== ST.models.length || s.ready !== ST.ready || JSON.stringify(s.media) !== JSON.stringify(ST.media); ST = s; if (ch) drawModes(); if (ch) { drawStatus(); drawThread(true); } } } catch (e) { /* next time */ } }, 30000);
+  setInterval(async () => { if (busy) return; try { const s = await api('GET', 'status'); if (s.can) { const ch = s.online !== ST.online || s.models.length !== ST.models.length || s.ready !== ST.ready || JSON.stringify(s.media) !== JSON.stringify(ST.media) || JSON.stringify(s.ad) !== JSON.stringify(ST.ad); ST = s; if (ch) drawModes(); if (ch) { drawStatus(); drawThread(true); } } } catch (e) { /* next time */ } }, 30000);
 }
 boot();
 })();

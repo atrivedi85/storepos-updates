@@ -15,7 +15,7 @@ globalThis.window = globalThis;
 await import('../../ledger/app/vault.js');
 const V = globalThis.LDVault, PW = 'correct horse battery';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-let h, L, owner, member, staff, agent, tmp, fake, fakeUrl, seen = [], slow = 0, open = 0, unloaded = [];
+let h, L, owner, member, staff, agent, tmp, fake, fakeUrl, seen = [], slow = 0, open = 0, unloaded = [], planned = [];
 class Br {
   constructor(ip) { this.jar = {}; this.ip = ip; }
   hdr(extra) { return { 'x-ld': '1', 'cf-connecting-ip': this.ip, cookie: Object.entries(this.jar).map(([k, v]) => k + '=' + v).join('; '), ...extra }; }
@@ -38,7 +38,13 @@ function fakeOllama() {
     if (req.url === '/api/generate' && req.method === 'POST') { let b = ''; req.on('data', d => { b += d; }); req.on('end', () => { unloaded.push(JSON.parse(b)); res.end('{}'); }); return; }
     if (req.url === '/api/chat' && req.method === 'POST') {
       let b = ''; req.on('data', d => { b += d; }); req.on('end', async () => {
-        const q = JSON.parse(b); seen.push(q); open++; let gone = false; res.on('close', () => { gone = true; });
+        const q = JSON.parse(b); seen.push(q);
+        if (q.stream === false && q.format === 'json') { planned.push(q); return res.end(JSON.stringify({ message: { role: 'assistant', content: JSON.stringify({ scenes: [
+          { say: 'ફ્લાયફાસ્ટ સાથે પાર્સલ મોકલો.', show: 'A delivery truck on a highway at sunrise.', caption: 'ઉના → જૂનાગઢ', seconds: 4 },
+          { say: 'ઝડપી, સલામત, વિશ્વસનીય.', show: 'A worker scans a parcel in a warehouse.', caption: '', seconds: 3 },
+          { say: '', show: 'A smiling customer receives a box at home.', caption: 'Fast. Safe. Reliable.', seconds: 4 },
+          { say: 'x', show: '', caption: '', seconds: 4 }] }) } })); }
+        open++; let gone = false; res.on('close', () => { gone = true; });
         const last = q.messages[q.messages.length - 1].content, words = ('You asked: ' + last + ' Here is code:\n```js\nconst a = 1 < 2;\n```\nDone.').split(/(?<= )/);
         res.writeHead(200, { 'content-type': 'application/x-ndjson' });
         res.write(JSON.stringify({ message: { role: 'assistant', content: '', thinking: 'hmm' }, done: false }) + '\n');
@@ -68,8 +74,27 @@ elif '--cropToHeightWidth' in a:
   py('qlmanage', `a = sys.argv[1:]
 open(os.path.join(a[a.index('-o') + 1], os.path.basename(a[-1]) + '.png'), 'w').write('1080x1920')
 `);
+  fs.writeFileSync(path.join(tmp, 'tts.py'), '# stand-in; fakepython does the work\n');
+  py('fakepython', `a = sys.argv[1:]
+import wave
+spec = json.load(open(a[1], encoding='utf-8')); out = a[2]; os.makedirs(out, exist_ok=True)
+open(${JSON.stringify(path.join(tmp, 'tts.log'))}, 'a', encoding='utf-8').write(json.dumps(spec, ensure_ascii=False) + '\\n')
+for i, t in enumerate(spec['lines'], 1):
+    if t.strip():
+        w = wave.open(os.path.join(out, 'line%d.wav' % i), 'wb'); w.setnchannels(1); w.setsampwidth(2); w.setframerate(8000); w.writeframes(b'\\x00\\x00' * 8000 * 6); w.close()
+    print('done %d of %d' % (i, len(spec['lines'])), flush=True)
+`);
+  py('caption', `a = sys.argv[1:]
+open(a[a.index('--out') + 1], 'w', encoding='utf-8').write('caption:' + a[a.index('--text') + 1])
+`);
+  py('ffmpeg', `a = sys.argv[1:]
+open(${JSON.stringify(path.join(tmp, 'ffmpeg.log'))}, 'a', encoding='utf-8').write(json.dumps(a, ensure_ascii=False) + '\\n')
+if '-encoders' in a: print(' V..... libx264  H.264'); sys.exit(0)
+if a[-2] == '-i' or a[-1].endswith(('.mp3', '.m4a')): print('  Duration: 00:00:12.00, start: 0'); sys.exit(0)
+open(a[-1], 'wb').write(b'AD' + bytes(range(256)) * 100)
+`);
   return py('draw-things-cli', `a = sys.argv[1:]
-open(${JSON.stringify(path.join(tmp, 'cli.log'))}, 'a').write(json.dumps(a) + '\\n')
+open(${JSON.stringify(path.join(tmp, 'cli.log'))}, 'a', encoding='utf-8').write(json.dumps(a) + '\\n')
 v = '--frames' in a
 for p in (10, 50, 90):
     print('Generating %d%%' % p, flush=True); time.sleep(float(os.environ.get('FAKE_SLOW', '0')) or (0.5 if v else 0.05))
@@ -79,6 +104,8 @@ open(a[a.index('--output') + 1], 'wb').write((b'VIDEO' if v else b'PICTURE') + b
 `);
 }
 const cliCalls = () => fs.readFileSync(path.join(tmp, 'cli.log'), 'utf8').trim().split('\n').map(l => JSON.parse(l));
+const ffCalls = () => fs.readFileSync(path.join(tmp, 'ffmpeg.log'), 'utf8').trim().split('\n').map(l => JSON.parse(l));
+async function adState(who, job, want, ms = 30000) { return until(async () => { const r = (await who.call('GET', '/api/tai/ad/job?job=' + job)).data.job; return r && want.includes(r.state) ? r : null; }, 'ad ' + job + ' ' + want, ms); }
 const arg = (a, k) => a[a.indexOf(k) + 1];
 async function made(who, job, ms = 20000) { return until(async () => { const r = (await who.call('GET', '/api/tai/media/job?job=' + job)).data.job; return r && ['done', 'failed', 'cancelled'].includes(r.state) ? r : null; }, 'job ' + job, ms); }
 async function answer(who, id) { let text = '', from = 0, last; for (let i = 0; i < 400; i++) { const r = await who.call('GET', '/api/tai/part?id=' + id + '&from=' + from); assert.equal(r.status, 200, JSON.stringify(r.data)); text += r.data.text; from = r.data.next; last = r.data; if (r.data.done) break; await sleep(40); } return { text, last }; }
@@ -108,7 +135,8 @@ test('TrivediAI: only logins with the box ticked (and the owner); it says plainl
 test('TrivediAI: a question goes to the Mac, the answer comes back in pieces, and nothing of the chat is kept on the website', async () => {
   const key = (await owner.call('POST', '/api/studio/key', {})).data.key;
   fs.writeFileSync(path.join(tmp, 'config.json'), JSON.stringify({ server: h.url, key, dataDir: path.join(tmp, 'data'), engine: { type: 'copy' }, ollama: fakeUrl, aiMax: 2,
-    media: { cli: fakeTools(), modelsDir: path.join(tmp, 'models'), imageModel: 'pic.ckpt', videoModel: 'vid.ckpt' } }));
+    media: { cli: fakeTools(), modelsDir: path.join(tmp, 'models'), imageModel: 'pic.ckpt', videoModel: 'vid.ckpt' },
+    ad: { python: path.join(tmp, 'bin', 'fakepython'), tts: path.join(tmp, 'tts.py'), ffmpeg: path.join(tmp, 'bin', 'ffmpeg'), caption: path.join(tmp, 'bin', 'caption') } }));
   agent = spawn('python3', [path.join(root, 'home/agent/trivedi_home.py')], { env: { ...process.env, PATH: path.join(tmp, 'bin') + ':' + process.env.PATH, TRIVEDI_HOME_CONFIG: path.join(tmp, 'config.json') }, stdio: 'ignore' });
   const s = await until(async () => { const r = (await member.call('GET', '/api/tai/status')).data; return r.online && r.models.length ? r : null; }, 'the Mac to connect');
   assert.equal(s.ready, true); assert.deepEqual(s.models.map(m => m.name), ['sample-coder:latest', 'sample-big:120b']); assert.equal(s.max, 2); assert.equal(s.admin, false);
@@ -217,4 +245,66 @@ test('TrivediAI pictures and video: only the site owner; made on the Mac; play, 
   assert.equal((await owner.call('GET', '/api/tai/file?job=' + fs1)).status, 400);
   const tables = L.rows("SELECT name FROM sqlite_master WHERE type='table'").map(r => r.name);
   for (const t of tables) { let dump = ''; try { dump = JSON.stringify(L.rows('SELECT * FROM ' + t)); } catch (e) { continue; } assert.ok(!dump.includes('make the walls blue') && !dump.includes('rain on a parking'), t + ' holds what was asked for'); }
+});
+
+
+test('TrivediAI Ad Maker: brand kit, a plan to check, then the ad is made with voice, captions, logo, music and ending card', async () => {
+  const st = (await owner.call('GET', '/api/tai/status')).data; assert.deepEqual(st.ad, { ready: true, voice: true, captions: true, why: '' });
+  assert.equal((await member.call('GET', '/api/tai/status')).data.ad, null);
+  assert.equal((await member.call('POST', '/api/tai/ad', { script: 'A long enough script here' })).status, 403);
+  assert.equal((await member.call('GET', '/api/tai/brand')).status, 403);
+
+  // the brand kit: saved once on the Mac
+  const bup = async (kind, off, body, total, name) => (await fetch(h.url + '/api/tai/brand/upload?kind=' + kind + '&offset=' + off + '&total=' + total + '&name=' + encodeURIComponent(name), { method: 'POST', headers: owner.hdr({ 'content-type': 'application/octet-stream' }), body })).json();
+  assert.match((await bup('logo', 0, Buffer.from('x'), 1, 'logo.exe')).error, /does not fit/);
+  const logo = Buffer.from('PNGLOGO-1234567890');
+  assert.deepEqual(await bup('logo', 0, logo.subarray(0, 9), logo.length, 'FlyFast logo.png'), { got: 9, done: false });
+  assert.deepEqual(await bup('logo', 9, logo.subarray(9), logo.length, 'FlyFast logo.png'), { got: logo.length, done: true });
+  await bup('end', 0, Buffer.from('ENDCARD'), 7, 'ending.jpg'); await bup('music', 0, Buffer.from('MUSIC'), 5, 'tune.mp3');
+  const kit = (await owner.call('GET', '/api/tai/brand')).data; assert.equal(kit.logo.name, 'FlyFast logo.png'); assert.equal(kit.end.size, 7); assert.equal(kit.music.type, 'audio/mpeg');
+  assert.equal(await (await fetch(h.url + '/api/tai/brand/file?kind=logo', { headers: owner.hdr() })).text(), 'PNGLOGO-1234567890');
+
+  // round 1: the script is split into scenes (the AI's empty scene is dropped); nothing is made until the owner says so
+  const script = 'ફ્લાયફાસ્ટ સાથે પાર્સલ મોકલો. ઝડપી, સલામત, વિશ્વસનીય. ઉના થી જૂનાગઢ.';
+  assert.equal((await owner.call('POST', '/api/tai/ad', { script: 'short' })).status, 400);
+  const a = await owner.call('POST', '/api/tai/ad', { script, shape: 'tall', length: 12, voice: 'woman' }); assert.equal(a.status, 200, JSON.stringify(a.data));
+  const plan = await adState(owner, a.data.job.id, ['review', 'failed']); assert.equal(plan.state, 'review', plan.error);
+  assert.equal(plan.lang, 'gu'); assert.equal(plan.scenes.length, 3); assert.equal(plan.scenes[0].caption, 'ઉના → જૂનાગઢ');
+  assert.match(planned[planned.length - 1].messages[1].content, /ફ્લાયફાસ્ટ/); assert.equal(planned[planned.length - 1].model, 'sample-coder:latest', 'no gpt-oss on this stand-in: the first model plans');
+  assert.equal(cliCalls().filter(c => arg(c, '--prompt').startsWith('A delivery truck')).length, 0, 'nothing made before Make is pressed');
+
+  // round 2: the owner edits a caption and drops a scene, then Make
+  const sc = plan.scenes.slice(0, 2); sc[1].caption = 'Fast. Safe.';
+  assert.equal((await owner.call('POST', '/api/tai/ad/go', { job: a.data.job.id, scenes: [] })).status, 400);
+  const go = await owner.call('POST', '/api/tai/ad/go', { job: a.data.job.id, scenes: sc }); assert.equal(go.status, 200, JSON.stringify(go.data));
+  assert.equal((await owner.call('POST', '/api/tai/ad/go', { job: a.data.job.id, scenes: sc })).status, 400, 'only once');
+  const ad = await adState(owner, a.data.job.id, ['done', 'failed']); assert.equal(ad.state, 'done', ad.error + '\n' + (await owner.call('GET', '/api/studio/log?job=' + ad.id)).data.log);
+  const tts = fs.readFileSync(path.join(tmp, 'tts.log'), 'utf8').trim().split('\n').map(l => JSON.parse(l)).pop();
+  assert.equal(tts.voice, 'Neha', 'a Gujarati woman’s voice'); assert.deepEqual(tts.lines, ['ફ્લાયફાસ્ટ સાથે પાર્સલ મોકલો.', 'ઝડપી, સલામત, વિશ્વસનીય.']);
+  const made = cliCalls().filter(c => /truck on a highway|scans a parcel/.test(arg(c, '--prompt')));
+  assert.equal(made.length, 4, 'a picture and a video for each of the 2 scenes'); assert.ok(made.every(c => arg(c, '--width') === '704' && arg(c, '--height') === '1280'));
+  const vids = made.filter(c => c.includes('--frames')); assert.equal(vids.length, 2); assert.ok(vids.every(c => /s\d\.png$/.test(arg(c, '--image'))));
+  assert.equal(arg(vids[0], '--frames'), '161', 'a 6 s line makes a 6.5 s scene');
+  const ff = ffCalls(), parts = ff.filter(c => (c[c.length - 1] || '').match(/part\d\.mp4$/));
+  assert.equal(parts.length, 2); assert.ok(parts[0].join(' ').includes('overlay') && parts[0].some(x => /cap1\.png$/.test(x)) && parts[0].some(x => /brand[\/\\]logo\.png$/.test(x)), 'caption and logo on the first scene');
+  assert.ok(ff.some(c => c[c.length - 1].endsWith('part_end.mp4') && c.some(x => /brand[\/\\]end\.jpg$/.test(x))), 'the ending card');
+  const fin = ff.find(c => c[c.length - 1].endsWith('result.mp4')); const fj = fin.join(' ');
+  assert.match(fj, /amix/); assert.match(fj, /adelay=250/); assert.ok(fin.some(x => /brand[\/\\]music\.mp3$/.test(x))); assert.ok(fin.includes('+faststart'));
+  assert.equal(ad.seconds, 6.5 + 6.5 + 4, 'two spoken scenes and the 4 s ending card');
+  const v = await fetch(h.url + '/api/tai/file?job=' + ad.id, { headers: owner.hdr({ range: 'bytes=0-1' }) }); assert.equal(v.status, 206); assert.equal(v.headers.get('content-type'), 'video/mp4'); assert.equal(await v.text(), 'AD');
+
+  // my own recording instead of the AI voice; and an ad can be dropped at the checking step
+  const r = await owner.call('POST', '/api/tai/ad', { script: 'Send parcels with FlyFast, fast and safe.', voice: 'upload', shape: 'wide', length: 20 }); assert.equal(r.data.job.state, 'new');
+  assert.equal((await owner.call('POST', '/api/tai/ad/start', { job: r.data.job.id })).status, 400, 'not before the recording is there');
+  const up = await (await fetch(h.url + '/api/tai/ad/upload?job=' + r.data.job.id + '&offset=0&total=4&name=voice.m4a', { method: 'POST', headers: owner.hdr({ 'content-type': 'application/octet-stream' }), body: Buffer.from('VOIC') })).json(); assert.deepEqual(up, { got: 4, done: true });
+  assert.equal((await owner.call('POST', '/api/tai/ad/start', { job: r.data.job.id })).status, 200);
+  const rp = await adState(owner, r.data.job.id, ['review', 'failed']); assert.equal(rp.state, 'review');
+  await owner.call('POST', '/api/tai/ad/go', { job: r.data.job.id, scenes: rp.scenes });
+  const rd = await adState(owner, r.data.job.id, ['done', 'failed']); assert.equal(rd.state, 'done', rd.error);
+  const rfin = ffCalls().filter(c => c[c.length - 1].endsWith('result.mp4')).pop(); assert.ok(rfin.some(x => /voice\.m4a$/.test(x)), 'the recording is the sound');
+  assert.ok(cliCalls().slice(-2).every(c => arg(c, '--width') === '1280' && arg(c, '--height') === '704'), 'wide');
+  const drop = await owner.call('POST', '/api/tai/ad', { script, voice: 'none' }); await adState(owner, drop.data.job.id, ['review']);
+  await owner.call('POST', '/api/tai/ad/cancel', { job: drop.data.job.id }); assert.equal((await adState(owner, drop.data.job.id, ['cancelled'])).state, 'cancelled');
+  const tables = L.rows("SELECT name FROM sqlite_master WHERE type='table'").map(r => r.name);
+  for (const t of tables) { let dump = ''; try { dump = JSON.stringify(L.rows('SELECT * FROM ' + t)); } catch (e) { continue; } assert.ok(!dump.includes('પાર્સલ'), t + ' holds the script'); }
 });

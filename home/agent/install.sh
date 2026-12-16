@@ -5,7 +5,7 @@ set -e
 S="$(cd "$(dirname "$0")" && pwd)"
 D="$HOME/TrivediHome"
 mkdir -p "$D/data"
-[ "$S" = "$D" ] || cp "$S/trivedi_home.py" "$D/"
+[ "$S" = "$D" ] || for f in trivedi_home.py tts.py caption.swift; do if [ -f "$S/$f" ]; then cp "$S/$f" "$D/"; fi; done   # tts.py, caption.swift: Ad Maker (setup-ad.sh sets those up)
 [ -f "$D/config.json" ] || sed "s|~/TrivediHome|$D|" "$S/config.example.json" > "$D/config.json"
 chmod 600 "$D/config.json"
 haskey() { /usr/bin/python3 -c 'import json,re,sys; sys.exit(0 if re.fullmatch(r"[a-f0-9]{64}", json.load(open(sys.argv[1])).get("key") or "") else 1)' "$D/config.json"; }

@@ -15,7 +15,7 @@ const ONLINE_MS = 45000;      // the Mac counts as online if it asked within thi
 const CHUNK = 1024 * 1024;    // bytes per piece when a file is read from the Mac
 const MAX_UP = 4 * 1024 * 1024;   // biggest upload piece the page may send
 const MAX_FILE = 8 * 1024 * 1024 * 1024;   // 8 GB per file
-const OPS = new Set(['info', 'jobs', 'new', 'write', 'start', 'cancel', 'delete', 'read', 'log', 'ai_models', 'ai_start', 'ai_read', 'ai_stop', 'media_new', 'media_job']);   // ai_*, media_*: TrivediAI (ai.js)
+const OPS = new Set(['info', 'jobs', 'new', 'write', 'start', 'cancel', 'delete', 'read', 'log', 'ai_models', 'ai_start', 'ai_read', 'ai_stop', 'media_new', 'media_job', 'ad_new', 'ad_go', 'ad_job', 'brand_info', 'brand_write', 'brand_read', 'brand_delete']);   // ai_*, media_*: TrivediAI (ai.js)
 
 const b64u = { enc: s => btoa(unescape(encodeURIComponent(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''), dec: s => decodeURIComponent(escape(atob(String(s).replace(/-/g, '+').replace(/_/g, '/')))) };
 const cleanId = s => (/^[a-z0-9]{6,32}$/.test(String(s || '')) ? String(s) : '');
@@ -132,9 +132,9 @@ export async function studioUser(L, req, p, me, H) {
 
 // A photo or video from the Mac. Players ask for a part ("Range"); we answer with at most one piece and they ask again.
 // A download (dl=1, no Range) is streamed piece by piece.
-export async function sendFile(L, req, job, kind, dl) {
-  if (!job || !kind) return new Response('Not found', { status: 404 });
-  const first = await rpc(L, 'read', { job, kind, offset: 0, len: 0 });   // len 0 = only tell me about the file
+export async function sendFile(L, req, job, kind, dl, op = 'read') {   // op 'brand_read': TrivediAI's brand kit (no job)
+  if ((!job && op === 'read') || !kind) return new Response('Not found', { status: 404 });
+  const first = await rpc(L, op, { job, kind, offset: 0, len: 0 });   // len 0 = only tell me about the file
   const size = Number(first.data.size) || 0, type = /^[a-z0-9.+-]+\/[a-z0-9.+-]+$/i.test(first.data.type || '') ? first.data.type : 'application/octet-stream';
   const name = cleanName(first.data.name) || kind;
   const base = { 'content-type': type, 'accept-ranges': 'bytes', 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff',
@@ -144,14 +144,14 @@ export async function sendFile(L, req, job, kind, dl) {
     let a = m[1] ? Number(m[1]) : Math.max(0, size - Number(m[2])), b = m[1] && m[2] ? Number(m[2]) : size - 1;
     if (!(a < size)) return new Response(null, { status: 416, headers: { 'content-range': 'bytes */' + size } });
     b = Math.min(b, size - 1, a + CHUNK - 1);
-    const r = await rpc(L, 'read', { job, kind, offset: a, len: b - a + 1 });
+    const r = await rpc(L, op, { job, kind, offset: a, len: b - a + 1 });
     return new Response(r.bytes, { status: 206, headers: { ...base, 'content-range': 'bytes ' + a + '-' + (a + r.bytes.length - 1) + '/' + size, 'content-length': String(r.bytes.length) } });
   }
   let off = 0;
   const body = new ReadableStream({
     async pull(c) {
       if (off >= size) return c.close();
-      try { const r = await rpc(L, 'read', { job, kind, offset: off, len: Math.min(CHUNK, size - off) }); if (!r.bytes.length) return c.close(); off += r.bytes.length; c.enqueue(r.bytes); }
+      try { const r = await rpc(L, op, { job, kind, offset: off, len: Math.min(CHUNK, size - off) }); if (!r.bytes.length) return c.close(); off += r.bytes.length; c.enqueue(r.bytes); }
       catch (e) { c.error(e); }
     },
   });
