@@ -33,9 +33,11 @@ def load_cfg():
     c.setdefault('aiModels', [])         # leave empty to offer every model Ollama has; or name the ones to offer
     m = c.setdefault('media', {})        # TrivediAI pictures and video, made by draw-things-cli (Draw Things' own command-line tool)
     m.setdefault('cli', os.path.join(os.path.expanduser('~'), 'TrivediHome', 'bin', 'draw-things-cli'))
-    m.setdefault('modelsDir', os.path.join(os.path.expanduser('~'), 'Library', 'Containers', 'com.liuliu.draw-things', 'Data', 'Documents', 'Models'))
+    # Its own copy of the models: macOS does not let other programs read the files inside the Draw Things app's folder
+    # (App Data protection), so the tool would run with empty models. Filled by "models ensure" (see home/README.md).
+    m.setdefault('modelsDir', os.path.join(os.path.expanduser('~'), 'TrivediHome', 'Models'))
     m.setdefault('imageModel', 'z_image_turbo_1.0_i8x.ckpt')
-    m.setdefault('videoModel', 'ltx_2_3_22b_distilled_1.1_i8x.ckpt')
+    m.setdefault('videoModel', 'ltx_2.3_22b_distilled_1.1_i8x.ckpt')
     m.setdefault('imageArgs', [])        # extra words for every picture, e.g. ["--steps", "8"]
     m.setdefault('videoArgs', [])        # extra words for every video
     m.setdefault('fps', 25)
