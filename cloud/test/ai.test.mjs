@@ -396,11 +396,14 @@ test('TrivediAI brand kit from a website: logo, name, phone, address and photos 
     await owner.call('POST', '/api/tai/brand/delete', { kind: 'end' });
     const a = await owner.call('POST', '/api/tai/ad', { script: 'Send your parcel with FlyFast today.', voice: 'none', shape: 'tall', length: 10 });
     const plan = await adState(owner, a.data.job.id, ['review']); const sc = plan.scenes.slice(0, 2); sc[0].photo = 'p2'; sc[1].photo = '../../etc';
+    const c0 = cliCalls().length;
     await owner.call('POST', '/api/tai/ad/go', { job: a.data.job.id, scenes: sc });
     const ad = await adState(owner, a.data.job.id, ['done', 'failed']); assert.equal(ad.state, 'done', ad.error); assert.equal(ad.scenes[0].photo, 'p2'); assert.equal(ad.scenes[1].photo, '');
     const pics = cliCalls().filter(c => !c.includes('--frames') && /scans a parcel|truck on a highway/.test(arg(c, '--prompt')));
-    const vids = cliCalls().filter(c => c.includes('--frames') && /s1\.png$/.test(arg(c, '--image'))).pop(); assert.ok(vids, 'scene 1 is animated from its picture');
-    assert.ok(ffCalls().some(c => c.some(x => /photos[\/\\]p2\.png$/.test(x)) && /s1\.png$/.test(c[c.length - 1])), 'the website photo became scene 1’s picture');
+    // Dec 17 2026 (owner: "it's not using the pictures that we have"): a website photo is the scene itself, shown whole with a slow camera move; the video AI never redraws it
+    assert.ok(ffCalls().some(c => c.some(x => /photos[\/\\]p2\.png$/.test(x)) && /s1\.mp4$/.test(c[c.length - 1]) && c.some(x => /zoompan=/.test(x) && /boxblur/.test(x))), 'the website photo is scene 1 itself');
+    assert.ok(!cliCalls().slice(c0).some(c => /s1\.(png|mp4)$/.test(arg(c, '--output') || '')), 'no AI picture or video for scene 1');
+    assert.ok(cliCalls().slice(c0).some(c => c.includes('--frames') && /s2\.png$/.test(arg(c, '--image'))), 'scene 2 (no photo) is still made by the AI');
     const capl = fs.readFileSync(path.join(tmp, 'caption.log'), 'utf8').trim().split('\n').map(l => JSON.parse(l)); const endc = capl.filter(c => c.includes('--end')).pop();
     assert.ok(endc, 'an ending card was drawn'); assert.equal(arg(endc, '--text'), 'FlyFast Logistics'); assert.equal(arg(endc, '--phone'), '+91 99097 06464'); assert.match(arg(endc, '--logo'), /brand[\/\\]logo\.png$/);
     assert.ok(ffCalls().some(c => c[c.length - 1].endsWith('part_end.mp4') && c.some(x => /endcard\.png$/.test(x))), 'and used at the end');
@@ -598,8 +601,10 @@ test('TrivediAI several pictures: a video makes one part per picture (each part 
   const b2 = cliCalls().length;
   assert.equal((await owner.call('POST', '/api/tai/ad/go', { job: a.data.job.id, scenes: plan.scenes })).status, 200);
   const ad = await adState(owner, a.data.job.id, ['done', 'failed'], 60000); assert.equal(ad.state, 'done', ad.error);
-  const used = cliCalls().slice(b2).map(c => c.includes('--image') ? path.basename(arg(c, '--image')) : 'made');
-  assert.ok(used.every(u => u !== 'made') && used.length >= 3, JSON.stringify(used));
+  // each scene is made from its own picture itself (slow camera move), not by the AI (Dec 17 2026)
+  assert.deepEqual(cliCalls().slice(b2), [], 'no AI pictures or videos: every scene has one of his pictures');
+  const shown = ffCalls().filter(c => c.some(x => /zoompan=/.test(x))).map(c => [path.basename(c[c.indexOf('-i') + 1]), path.basename(c[c.length - 1])]);
+  assert.ok(ad.scenes.every((sc, i) => shown.some(([from, to]) => to === 's' + (i + 1) + '.mp4' && from.startsWith('pic' + sc.photo.slice(1)))), JSON.stringify(shown));
 });
 
 

@@ -3,7 +3,7 @@
 
 Run by trivedi_home.py with the private Python in ~/TrivediHome/venv (set up by the Ad Maker set-up file):
     python tts.py lines.json out_dir
-lines.json: {"voice": "Neha", "style": "...", "lines": ["first line", "second line", ...]}
+lines.json: {"voice": "Neha", "who": "man" or "woman", "lang": "en", "style": "...", "lines": ["first line", "second line", ...]}
 Writes out_dir/line1.wav, line2.wav ... (an empty line gets no file) and prints one line per finished line, e.g. "done 2 of 6".
 """
 import json, os, sys
@@ -11,10 +11,36 @@ import json, os, sys
 MODEL = os.environ.get('TRIVEDI_TTS_MODEL', 'ai4bharat/indic-parler-tts')
 
 
+# Dec 17 2026 (owner: "the English accent is completely different, it needs to sound American"): English ads are spoken by
+# Kokoro (hexgrad/Kokoro-82M, Apache 2.0) with its American voices; Gujarati and Hindi stay with Indic Parler-TTS.
+# Kokoro is installed by the voice set-up file; if it is not there, English falls back to Parler-TTS as before.
+KOKORO = {'man': 'am_michael', 'woman': 'af_heart'}
+
+
+def kokoro(spec, out):
+    from kokoro import KPipeline
+    import numpy as np, soundfile as sf
+    pipe = KPipeline(lang_code='a', repo_id='hexgrad/Kokoro-82M')   # 'a' = American English
+    voice = KOKORO.get(spec.get('who'), KOKORO['woman'])
+    lines = spec.get('lines') or []
+    for i, text in enumerate(lines, 1):
+        text = (text or '').strip()
+        if text:
+            parts = [a for _, _, a in pipe(text, voice=voice, speed=1.0)]
+            if parts:
+                sf.write(os.path.join(out, 'line%d.wav' % i), np.concatenate([np.asarray(p, dtype='float32').reshape(-1) for p in parts]), 24000)
+        print('done %d of %d' % (i, len(lines)), flush=True)
+
+
 def main():
     spec = json.load(open(sys.argv[1], encoding='utf-8'))
     out = sys.argv[2]
     os.makedirs(out, exist_ok=True)
+    if spec.get('lang', 'en') == 'en':
+        try:
+            return kokoro(spec, out)
+        except ImportError:
+            print('Kokoro is not installed; using Parler-TTS', flush=True)
     import torch, soundfile as sf
     from parler_tts import ParlerTTSForConditionalGeneration
     from transformers import AutoTokenizer

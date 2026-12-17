@@ -10,9 +10,9 @@ separate tool named in config.json ("engine"); see home/README.md.
 
 Run:  python3 trivedi_home.py            (uses config.json next to this file)
 """
-import base64, json, mimetypes, os, re, shutil, signal, subprocess, sys, threading, time, urllib.error, urllib.request, uuid
+import base64, json, math, mimetypes, os, re, shutil, signal, subprocess, sys, threading, time, urllib.error, urllib.request, uuid
 
-VERSION = '1.13.0'   # 1.13.0: pictures in TrivediAI chat questions go to the picture reader. 1.12.1: each answer of the AI stays in the chat (replies). 1.12.0: files (PDF, Word, Excel as text) and screenshots with any request in a code chat; delete a chat. 1.11.0: before and after pictures of each code change (sample data, Chrome on the Mac); a code change keeps going as one chat. 1.10.0: screenshots for code changes, read by Qwen3-VL. 1.9.1: a list of code changes for trivedipos.com/ai/code. 1.9.0: ads and videos are planned from what the business's website says (words + photos). 1.8.0: several pictures per video (each starts a part) and per ad (scene pictures). 1.7.0: DeepSeek V4 Flash in chat (antirez's ds4, started when picked, put away for other work). 1.6.0: Code mode (the owner asks for a change to his projects; made here on a branch, live only when he presses Make it live). 1.5.0: shared with family logins (own creations, own brand kit). 1.4.0: brand kit from the owner's website. 1.3.1: videos up to 60 s (made in parts). 1.1.0 (Dec 15 2026): TrivediAI chat (Ollama). 1.2.0: pictures and video (Draw Things). 1.3.0: Ad Maker
+VERSION = '1.14.0'   # 1.14.0: ads: his own photos in every scene (shown as they are, slow camera move), words fit the length, American English voice (Kokoro). 1.13.0: pictures in TrivediAI chat questions go to the picture reader. 1.12.1: each answer of the AI stays in the chat (replies). 1.12.0: files (PDF, Word, Excel as text) and screenshots with any request in a code chat; delete a chat. 1.11.0: before and after pictures of each code change (sample data, Chrome on the Mac); a code change keeps going as one chat. 1.10.0: screenshots for code changes, read by Qwen3-VL. 1.9.1: a list of code changes for trivedipos.com/ai/code. 1.9.0: ads and videos are planned from what the business's website says (words + photos). 1.8.0: several pictures per video (each starts a part) and per ad (scene pictures). 1.7.0: DeepSeek V4 Flash in chat (antirez's ds4, started when picked, put away for other work). 1.6.0: Code mode (the owner asks for a change to his projects; made here on a branch, live only when he presses Make it live). 1.5.0: shared with family logins (own creations, own brand kit). 1.4.0: brand kit from the owner's website. 1.3.1: videos up to 60 s (made in parts). 1.1.0 (Dec 15 2026): TrivediAI chat (Ollama). 1.2.0: pictures and video (Draw Things). 1.3.0: Ad Maker
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG_PATH = os.environ.get('TRIVEDI_HOME_CONFIG') or os.path.join(HERE, 'config.json')
 POLLERS = 4                      # how many "anything for me?" calls wait at the same time
@@ -1339,6 +1339,9 @@ def plan_model():
     return next((n for n in names if 'gpt-oss' in n), names[0] if names else None)
 
 
+WPS = 2.3   # words a voice says per second in an ad, calmly
+
+
 PLAN_RULES = """You plan short video ads for a real business. Split the SCRIPT into scenes for an ad of about {length} seconds ({n} scenes).
 If the SCRIPT is a request (for example "make a marketing video about my business") instead of the words of an ad, first write the
 ad's words yourself from BUSINESS INFO (what they sell or offer, what makes them good, where they are, how to reach them), in the
@@ -1348,7 +1351,8 @@ Rules:
 - "say": the part of the SCRIPT spoken during this scene, copied word for word in the script's own language. Together the "say" parts must cover the whole script, in order, adding nothing. A scene may have "say": "".
 - "show": ONE sentence in English describing one realistic photo-like shot for this scene that shows THIS business (its kind of place, its products or services, its customers): who and what is in it, the place, the light, the camera angle. People and places look like the business's own city and country (from BUSINESS INFO; if unknown, the United States). Never ask for text, letters, words, signs or logos in the picture.
 - "caption": at most 5 words to show on screen, in the script's language, or "". Use captions for the key points (places, prices, slogans), not on every scene.
-- "seconds": 3 to 5.
+- "seconds": 3 to 5. The scenes' seconds add up to about {length}.
+- The words must fit the time: each "say" is spoken calmly in its scene's seconds, so at most {wps} words per second (a 4-second scene: at most {w4} words). Short, punchy sentences, like a real TV commercial. In all, at most {words} words for the whole ad.
 - The ad's look: {shape} video, bright and professional, like a TV commercial for the business in the script."""
 
 
@@ -1404,7 +1408,8 @@ def run_ad_plan(j, logf):
     if not model:
         return 'failed', 'No chat model is installed on the Mac to plan the scenes.'
     n = max(2, min(30, round(j['length'] / 3.5)))
-    msgs = [{'role': 'system', 'content': PLAN_RULES.format(length=j['length'], n=n, shape={'tall': 'a tall phone', 'wide': 'a wide', 'square': 'a square'}[j['shape']])},
+    words = int(j['length'] * WPS)
+    msgs = [{'role': 'system', 'content': PLAN_RULES.format(length=j['length'], n=n, wps=WPS, w4=int(4 * WPS), words=words, shape={'tall': 'a tall phone', 'wide': 'a wide', 'square': 'a square'}[j['shape']])},
             {'role': 'user', 'content': business_info(j, logf) + 'SCRIPT:\n' + j['script']}]
     scenes, last = [], ''
     for attempt in range(2):
@@ -1415,6 +1420,11 @@ def run_ad_plan(j, logf):
             scenes = clean_scenes((json.loads(text) or {}).get('scenes'))
         except Exception as x:
             last = str(x)[:200]
+        said = sum(len(sc['say'].split()) for sc in scenes)
+        if scenes and said > words * 1.2 and attempt == 0:   # Dec 17 2026: a "30 second" ad came out 77 seconds long: too many words, so once more, shorter
+            logf.write(('plan too long: %d words for %d seconds; asking again\n' % (said, j['length'])).encode())
+            msgs += [{'role': 'assistant', 'content': text}, {'role': 'user', 'content': 'That is %d words, too many for a %d-second ad (at most %d). Make every "say" shorter, keep the same scenes, and answer with the JSON again.' % (said, j['length'], words)}]
+            continue
         if scenes:
             break
     logf.write(('plan by ' + model + ': ' + str(len(scenes)) + ' scenes\n').encode())
@@ -1428,10 +1438,10 @@ def run_ad_plan(j, logf):
             for i, sc in enumerate(scenes):
                 if not sc.get('photo'):
                     sc['photo'] = 'u%d' % (i % np + 1)
-        elif sp:                                 # no pictures sent, but the brand kit has the website's photos: every other scene shows the real place
-            for i, sc in enumerate(scenes):
-                if i % 2 == 0 and not sc.get('photo'):
-                    sc['photo'] = sp[(i // 2) % len(sp)]
+        elif sp:                                 # no pictures sent, but the brand kit has the website's photos: every scene shows the real place, while there are
+            for i, sc in enumerate(scenes):      # photos left (Dec 17 2026: the owner wants his own pictures, not made-up ones)
+                if i < len(sp) and not sc.get('photo'):
+                    sc['photo'] = sp[i]
         jj.update(scenes=scenes, planModel=model)
         save_job(jj)
     return 'review', ''
@@ -1512,7 +1522,7 @@ def run_ad_make(j, d, logf):
         names = VOICES.get(j.get('lang'), VOICES['en'])
         spec = os.path.join(d, 'lines.json')
         with open(spec, 'w', encoding='utf-8') as fh:
-            json.dump({'voice': names[0] if j['voice'] == 'man' else names[1], 'lines': [sc['say'] for sc in scenes]}, fh, ensure_ascii=False)
+            json.dump({'voice': names[0] if j['voice'] == 'man' else names[1], 'who': j['voice'], 'lang': j.get('lang') or 'en', 'lines': [sc['say'] for sc in scenes]}, fh, ensure_ascii=False)
         code = run_cli([a['python'], a['tts'], spec, os.path.join(d, 'voice')], logf)
         if cancelled(jid):
             return 'cancelled', ''
@@ -1536,9 +1546,19 @@ def run_ad_make(j, d, logf):
         base = 4 + per * i
         pic, vid = os.path.join(d, 's%d.png' % (i + 1)), os.path.join(d, 's%d.mp4' % (i + 1))
         ph = (file_path(j, 'pic' + sc['photo'][1:]) if sc['photo'][1:] in '12345678' and (j.get('files') or {}).get('pic' + sc['photo'][1:]) else None) if str(sc.get('photo') or '').startswith('u') else photo_path(sc['photo'], job_brand_dir(j)) if sc.get('photo') else None
-        if ph and not os.path.isfile(pic):                # the owner chose one of his website photos for this scene
+        if ph and not os.path.isfile(vid):
+            # Dec 17 2026 (owner: "it's not using the pictures that we have"): his own photo is shown as it is, with a slow camera move,
+            # instead of letting the video AI start from it and drift into a made-up picture
             ad_step(jid, base, 'Scene %d of %d: your photo' % (i + 1, n))
-            ffmpeg(['-i', ph, '-vf', 'scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d' % (gw, gh, gw, gh), '-frames:v', '1', pic], logf)
+            fr = int(math.ceil(durs[i] * 25)) + 2
+            move = ["z='min(zoom+0.0009,1.15)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)'", "z='1.15-0.0009*on':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)'",
+                    "z=1.12:x='(iw-iw/zoom)*on/%d':y='ih/2-(ih/zoom/2)'" % fr, "z=1.12:x='(iw-iw/zoom)*(1-on/%d)':y='ih/2-(ih/zoom/2)'" % fr][i % 4]
+            # the whole photo in the middle over a blurred copy of itself (a wide website photo in a tall ad loses nothing at the sides)
+            fc = ('[0:v]split[a][b];[a]scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,boxblur=30:4,eq=brightness=-0.12[bg];'
+                  '[b]scale=%d:%d:force_original_aspect_ratio=decrease[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2,zoompan=%s:d=%d:s=%dx%d:fps=25,setsar=1[v]') % (W * 2, H * 2, W * 2, H * 2, W * 2, H * 2, move, fr, W, H)
+            ffmpeg(['-loop', '1', '-i', ph, '-filter_complex', fc, '-map', '[v]', '-frames:v', str(fr)] + h264(logf) + [vid], logf)
+            if os.path.isfile(vid):
+                continue
         if not os.path.isfile(pic):
             ad_step(jid, base, 'Scene %d of %d: picture' % (i + 1, n))
             code = run_cli([m['cli'], 'generate', '--local', '--no-download-missing', '--disable-preview', '--models-dir', m['modelsDir'], '--model', m['imageModel'],
