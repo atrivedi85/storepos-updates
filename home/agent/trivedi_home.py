@@ -12,7 +12,7 @@ Run:  python3 trivedi_home.py            (uses config.json next to this file)
 """
 import base64, json, mimetypes, os, re, shutil, signal, subprocess, sys, threading, time, urllib.error, urllib.request, uuid
 
-VERSION = '1.10.0'   # 1.10.0: screenshots for code changes, read by Qwen3-VL. 1.9.1: a list of code changes for trivedipos.com/ai/code. 1.9.0: ads and videos are planned from what the business's website says (words + photos). 1.8.0: several pictures per video (each starts a part) and per ad (scene pictures). 1.7.0: DeepSeek V4 Flash in chat (antirez's ds4, started when picked, put away for other work). 1.6.0: Code mode (the owner asks for a change to his projects; made here on a branch, live only when he presses Make it live). 1.5.0: shared with family logins (own creations, own brand kit). 1.4.0: brand kit from the owner's website. 1.3.1: videos up to 60 s (made in parts). 1.1.0 (Dec 15 2026): TrivediAI chat (Ollama). 1.2.0: pictures and video (Draw Things). 1.3.0: Ad Maker
+VERSION = '1.11.0'   # 1.11.0: before and after pictures of each code change (sample data, Chrome on the Mac); a code change keeps going as one chat. 1.10.0: screenshots for code changes, read by Qwen3-VL. 1.9.1: a list of code changes for trivedipos.com/ai/code. 1.9.0: ads and videos are planned from what the business's website says (words + photos). 1.8.0: several pictures per video (each starts a part) and per ad (scene pictures). 1.7.0: DeepSeek V4 Flash in chat (antirez's ds4, started when picked, put away for other work). 1.6.0: Code mode (the owner asks for a change to his projects; made here on a branch, live only when he presses Make it live). 1.5.0: shared with family logins (own creations, own brand kit). 1.4.0: brand kit from the owner's website. 1.3.1: videos up to 60 s (made in parts). 1.1.0 (Dec 15 2026): TrivediAI chat (Ollama). 1.2.0: pictures and video (Draw Things). 1.3.0: Ad Maker
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG_PATH = os.environ.get('TRIVEDI_HOME_CONFIG') or os.path.join(HERE, 'config.json')
 POLLERS = 4                      # how many "anything for me?" calls wait at the same time
@@ -1728,7 +1728,7 @@ def op_code_new(a, body):
 
 def code_public(j):
     o = public(j)
-    for k in ('ask', 'project', 'summary', 'changes', 'tests', 'testsOk', 'steps', 'live', 'sha', 'more', 'model', 'shots', 'seen'):
+    for k in ('ask', 'project', 'summary', 'changes', 'tests', 'testsOk', 'steps', 'live', 'sha', 'more', 'model', 'shots', 'seen', 'views', 'viewsWhy', 'history'):
         if k in j:
             o[k] = j[k]
     o['projectName'] = code_agent.PROJECTS.get(j.get('project'), {}).get('name', '')
@@ -1807,10 +1807,22 @@ def op_code_act(a, body):
         j = read_job(j['id'])
         if act == 'more':
             more = str(b.get('ask') or '').strip()[:2000]
-            if len(more) < 4 or j['state'] != 'review':
+            if len(more) < 4:
                 raise ValueError('Say what else to change.')
-            j['more'] = (j.get('more') or []) + [more]
-            j.update(state='waiting', note='Waiting for its turn', error='', progress=0)
+            if j['state'] == 'review' and j.get('live') != 'working':
+                j['more'] = (j.get('more') or []) + [more]
+                j.update(state='waiting', note='Waiting for its turn', error='', progress=0)
+            elif j['state'] in ('done', 'cancelled', 'failed') and j.get('live') != 'working':
+                # Dec 16 2026: the same chat keeps going after a change is live, thrown away or stopped: a new round, made on the newest code
+                code_agent.drop(j, code_cfg())
+                hist = (j.get('history') or []) + [{k: j.get(k) for k in ('ask', 'more', 'summary', 'changes', 'state', 'live', 'sha', 'error', 'ended', 'made')}]
+                j.update(history=hist[-30:], ask=more, more=[], summary='', changes=[], views=[], viewsWhy='', seen=[], shots=0, testsOk=None, tests='', live='', sha='', error='',
+                         files={k: v for k, v in (j.get('files') or {}).items() if not re.fullmatch(r'(before|after)[1-6]', k)}, steps=[], cancel=False,
+                         branch='mac-ai/%s-%d' % (j['id'], len(hist) + 1), state='waiting', note='Waiting for its turn', progress=0, made=int(time.time() * 1000))
+                j.pop('started', None)
+                j.pop('ended', None)
+            else:
+                raise ValueError('Wait until this change is finished, then ask for the next one.')
             save_job(j)
             WORK.set()
         elif act in ('live', 'discard'):
@@ -1824,6 +1836,29 @@ def op_code_act(a, body):
         else:
             raise ValueError('Bad request')
     return {'job': code_public(read_job(j['id']))}, None
+
+
+def pics(j, wt, c, d, note, logf):
+    """Before and after pictures of the pages the change touched (sample data, on this Mac). A failure here never fails the change."""
+    try:
+        if code_agent.PROJECTS[j['project']].get('home') and not code_agent.PROJECTS[j['project']].get('repo'):
+            note('Taking pictures of how it looks')
+        views, why = code_agent.take_pictures(j, wt, c, os.path.join(d, 'pics'), logf)
+    except Exception as x:
+        views, why = [], 'The pictures could not be taken: ' + str(x)[:200]
+    with LOCK:
+        jj = read_job(j['id'])
+        files = {k: v for k, v in (jj.get('files') or {}).items() if not re.fullmatch(r'(before|after)[1-6]', k)}
+        pub = []
+        for i, v in enumerate(views[:6]):
+            o = {'url': v['url'], 'before': False, 'after': False, 'error': v.get('error', '')}
+            for side in ('before', 'after'):
+                if v.get(side):
+                    files[side + str(i + 1)] = {'file': os.path.relpath(v[side], d), 'type': 'image/png', 'name': side + ' ' + str(i + 1) + '.png'}
+                    o[side] = True
+            pub.append(o)
+        jj.update(files=files, views=pub, viewsWhy=why)
+        save_job(jj)
 
 
 def run_code(j):
@@ -1866,6 +1901,8 @@ def run_code(j):
                 summary = jj['summary'] + ' ' + summary
             jj.update(summary=summary or ('I could not make this change.' if not any_ else ''), changes=files, testsOk=t.tests_ok, tests=out[-3000:] if out else jj.get('tests', ''))
             save_job(jj)
+        if any_:
+            pics(j, wt, c, d, note, logf)
         return ('review', '') if any_ else ('failed', summary or 'The AI did not change any files.')
     except InterruptedError:
         code_agent.drop(j, c)

@@ -12,17 +12,17 @@ Safety, by design:
 import json, os, re, shutil, subprocess, time, urllib.request
 
 PROJECTS = {
-    'website': {'name': 'Website pages (home, account, download)', 'edit': ['cloud/site/'], 'look': ['cloud/site/index.html', 'cloud/site/site.css', 'cloud/site/account.html'], 'tests': ['cloud']},
-    'hotel': {'name': 'Hotel Desk', 'edit': ['hotel/app/', 'cloud/src/hotel'], 'look': ['hotel/HANDOFF.md', 'hotel/README.md'], 'tests': ['hotel', 'cloud']},
-    'books': {'name': 'Ledger Desk', 'edit': ['ledger/', 'cloud/src/ledger.js'], 'look': ['ledger/README.md'], 'tests': ['cloud']},
-    'office': {'name': 'Back Office', 'edit': ['cloud/site/office/', 'cloud/src/office.js'], 'look': ['cloud/site/office/'], 'tests': ['cloud']},
-    'fly': {'name': 'FlyFast', 'edit': ['cloud/site/flyfast/', 'cloud/src/flyfast.js'], 'look': ['cloud/site/flyfast/'], 'tests': ['cloud']},
-    'math': {'name': 'Kids Math', 'edit': ['cloud/site/math/', 'cloud/src/math.js'], 'look': ['cloud/site/math/'], 'tests': ['cloud']},
-    'ai': {'name': 'TrivediAI page', 'edit': ['cloud/site/ai/', 'cloud/src/ai.js'], 'look': ['cloud/site/ai/'], 'tests': ['cloud']},
+    'website': {'home': '/', 'name': 'Website pages (home, account, download)', 'edit': ['cloud/site/'], 'look': ['cloud/site/index.html', 'cloud/site/site.css', 'cloud/site/account.html'], 'tests': ['cloud']},
+    'hotel': {'home': '/hotel/', 'name': 'Hotel Desk', 'edit': ['hotel/app/', 'cloud/src/hotel'], 'look': ['hotel/HANDOFF.md', 'hotel/README.md'], 'tests': ['hotel', 'cloud']},
+    'books': {'home': '/books/', 'name': 'Ledger Desk', 'edit': ['ledger/', 'cloud/src/ledger.js'], 'look': ['ledger/README.md'], 'tests': ['cloud']},
+    'office': {'home': '/office/', 'name': 'Back Office', 'edit': ['cloud/site/office/', 'cloud/src/office.js'], 'look': ['cloud/site/office/'], 'tests': ['cloud']},
+    'fly': {'home': '/flyfast/', 'name': 'FlyFast', 'edit': ['cloud/site/flyfast/', 'cloud/src/flyfast.js'], 'look': ['cloud/site/flyfast/'], 'tests': ['cloud']},
+    'math': {'home': '/math/', 'name': 'Kids Math', 'edit': ['cloud/site/math/', 'cloud/src/math.js'], 'look': ['cloud/site/math/'], 'tests': ['cloud']},
+    'ai': {'home': '/ai/', 'name': 'TrivediAI page', 'edit': ['cloud/site/ai/', 'cloud/src/ai.js'], 'look': ['cloud/site/ai/'], 'tests': ['cloud']},
     'pdf': {'name': 'PdfStudio', 'edit': ['pdfstudio/'], 'look': ['pdfstudio/README.md', 'pdfstudio/HANDOFF.md'], 'tests': []},
     'draft': {'name': 'DraftStudio', 'edit': ['draftstudio/'], 'look': ['draftstudio/README.md'], 'tests': []},
-    'shop': {'name': 'Shop Schedule & Bonus', 'edit': ['shopbonus/'], 'look': ['shopbonus/'], 'tests': []},
-    'pos': {'name': 'Store POS', 'edit': ['source/app/'], 'look': ['source/README.md'], 'tests': [],
+    'shop': {'home': '/shop/', 'name': 'Shop Schedule & Bonus', 'edit': ['shopbonus/'], 'look': ['shopbonus/'], 'tests': []},
+    'pos': {'home': '/pos/', 'name': 'Store POS', 'edit': ['source/app/'], 'look': ['source/README.md'], 'tests': [],
             'note': 'Store POS registers only get a change after a new update file is built (README step 3). The Mac AI does not do that step; ask Claude to finish it.'},
     # A project in its own GitHub repository (owner, Dec 16 2026: "add the IPTV app to the project as well")
     'iptv': {'name': "MD's IPTV (TV and phone app)", 'repo': 'https://github.com/atrivedi85/mds-iptv.git', 'edit': ['app/src/', 'docs/'], 'look': ['HANDOVER.md', 'HANDOFF.md', 'app/src/main/java/'], 'tests': [],
@@ -49,7 +49,7 @@ def cfg_of(CFG):
     c = dict(CFG.get('code') or {})
     root = os.path.expanduser(c.get('dir') or '~/TrivediHome/code')
     c.setdefault('repo', 'https://github.com/atrivedi85/storepos-updates.git')
-    c.update(dir=root, main=os.path.join(root, 'repo'), work=os.path.join(root, 'work'), npm=os.path.join(root, 'npm-tools', 'node_modules'))
+    c.update(dir=root, main=os.path.join(root, 'repo'), work=os.path.join(root, 'work'), npm=c.get('npm') or os.path.join(root, 'npm-tools', 'node_modules'))
     c.setdefault('model', 'qwen3-coder-next')
     c.setdefault('maxSteps', 70)
     c.setdefault('maxMinutes', 30)
@@ -222,8 +222,8 @@ def _lines(f):
 
 def run_tests(root, p, c):
     node = find_node()
-    if c.get('tests') is False:
-        return None, 'Tests are turned off on this Mac.'
+    if c.get('tests') is not True:   # Dec 16 2026: on the Mac only when "tests": true in the config; GitHub always runs them before publishing
+        return None, 'The safety tests run on GitHub before anything is published (not on this Mac).'
     if not p['tests']:
         return None, 'This project has no automatic tests here.'
     if not node:
@@ -277,7 +277,11 @@ def agent(j, root, c, ollama, model, note, cancelled, logf):
     p = PROJECTS[j['project']]
     t = Tools(root, j['project'], note)
     t._c = c
-    seen = ''.join('\n\nSCREENSHOT %d (he attached it; described for you by the picture reader):\n%s' % (n, x) for n, x in enumerate(j.get('seen') or [], 1))
+    hist = ''.join('\n- "%s" -> %s%s' % ((h.get('ask') or '')[:400], {'pushed': 'made live', 'discarded': 'thrown away (not in the code)'}.get(h.get('live'), 'not finished (not in the code)'),
+                                         (': ' + (h.get('summary') or '')[:400]) if h.get('summary') else '') for h in (j.get('history') or [])[-10:])
+    if hist:
+        hist = '\n\nEarlier in this same chat he asked for these (only the ones made live are in the code now):' + hist
+    seen = hist + ''.join('\n\nSCREENSHOT %d (he attached it; described for you by the picture reader):\n%s' % (n, x) for n, x in enumerate(j.get('seen') or [], 1))
     msgs = [{'role': 'system', 'content': RULES.format(ask=j['ask'], name=p['name'], edit=', '.join(p['edit']), look=', '.join(p['look']), rules=('\n' + p['rules']) if p.get('rules') else '') + seen}]
     for f in j.get('more') or []:
         msgs.append({'role': 'user', 'content': 'You already made changes for the request above (they are in the files now). He then asked for this as well: "' + f + '"'})
@@ -359,6 +363,90 @@ def read_shots(paths, j, c, ollama, tmp, logf):
         logf.write(('screenshot %d: %s\n' % (n, text[:1500])).encode('utf-8', 'replace'))
         out.append(text[:4000])
     return out
+
+
+# ---------- pictures of the change (Dec 16 2026): "before" and "after" of the pages it touched, with sample data ----------
+PAGE_OF = [('cloud/site/office/', '/office/'), ('cloud/src/office.js', '/office/'), ('hotel/app/', '/hotel/'), ('cloud/src/hotel', '/hotel/'),
+           ('ledger/', '/books/'), ('cloud/src/ledger.js', '/books/'), ('source/app/', '/pos/'), ('shopbonus/', '/shop/'), ('cloud/site/flyfast/', '/flyfast/'),
+           ('cloud/src/flyfast.js', '/flyfast/'), ('cloud/site/math/', '/math/'), ('cloud/src/math.js', '/math/'), ('cloud/site/ai/code/', '/ai/code/'),
+           ('cloud/site/ai/', '/ai/'), ('cloud/src/ai.js', '/ai/'), ('cloud/site/account', '/account'), ('cloud/site/download', '/download'),
+           ('cloud/site/index.html', '/'), ('cloud/site/site.css', '/')]
+
+
+def pages_for(names, home):
+    """Which pages to picture for these changed files (at most 3); the project's main page when nothing matches."""
+    out = []
+    for n in names:
+        u = next((u for pre, u in PAGE_OF if n.startswith(pre)), None)
+        if u is None:
+            m = re.match(r'cloud/site/([\w-]+)/', n) or re.match(r'cloud/site/([\w-]+)\.html$', n)
+            u = ('/' + m.group(1) + ('/' if n.count('/') > 2 else '')) if m else None
+        if u and u not in out:
+            out.append(u)
+    return (out or [home])[:3]
+
+
+def find_chrome(c):
+    for p in (c.get('chrome'), '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', os.path.expanduser('~/Applications/Google Chrome.app/Contents/MacOS/Google Chrome')):
+        if p and os.path.isfile(p):
+            return p
+    return ''
+
+
+def pictures_ready(c):
+    node = find_node()
+    if not node:
+        return '', 'Pictures of the change need Node on the Mac (run file 21).'
+    if not any(os.path.isdir(os.path.join(c['npm'], m)) for m in ('playwright-core', 'playwright')):
+        return '', 'Pictures of the change need the picture helper on the Mac (run file 21).'
+    return node, ''
+
+
+def take_pictures(j, wt, c, out, logf):
+    """Runs the website on the Mac with sample data (cloud/test/preview.mjs) in the changed copy and in the unchanged one.
+    Returns ([{'url', 'before': file or '', 'after': file or '', 'error'}], why-not)."""
+    p = PROJECTS[j['project']]
+    if p.get('repo') or not p.get('home'):
+        return [], ''
+    node, why = pictures_ready(c)
+    if not node:
+        return [], why
+    base = 'origin/' + base_branch(wt)
+    urls = pages_for([l for l in git(['diff', '--name-only', base + '...HEAD'], wt).split('\n') if l], p['home'])
+    before = wt + '-before'
+    git(['worktree', 'remove', '--force', before], wt, check=False)
+    shutil.rmtree(before, ignore_errors=True)
+    git(['worktree', 'add', '-q', '--detach', before, git(['merge-base', base, 'HEAD'], wt).strip()], wt)
+    env = {**os.environ, 'NODE_PATH': c['npm'], 'PATH': os.path.dirname(node) + os.pathsep + os.environ.get('PATH', '')}
+    chrome = find_chrome(c)
+    if chrome:
+        env['CHROME'] = chrome
+    views = [{'url': u, 'before': '', 'after': '', 'error': ''} for u in urls]
+    try:
+        for side, root in (('after', wt), ('before', before)):
+            if not os.path.isfile(os.path.join(root, 'cloud/test/preview.mjs')):
+                shutil.copy(os.path.join(wt, 'cloud/test/preview.mjs'), os.path.join(root, 'cloud/test/preview.mjs'))
+            dst = os.path.join(out, side)
+            shutil.rmtree(dst, ignore_errors=True)
+            b = subprocess.run(['bash', 'cloud/build-public.sh'], cwd=root, env=env, capture_output=True, text=True, timeout=300)
+            if b.returncode != 0:
+                logf.write(('build (%s) failed: %s\n' % (side, (b.stdout + b.stderr)[-1500:])).encode())
+                continue
+            r = subprocess.run([node, '--no-warnings', '--import', './cloud/test/hooks.mjs', 'cloud/test/preview.mjs', dst] + urls, cwd=root, env=env, capture_output=True, text=True, timeout=300)
+            logf.write(('pictures (%s): %s\n' % (side, (r.stdout + r.stderr)[-1500:])).encode())
+            line = next((l for l in reversed(r.stdout.strip().split('\n')) if l.startswith('{')), '{}')
+            for i, pg in enumerate((json.loads(line).get('pages') or [])[:len(views)]):
+                f = os.path.join(dst, str(i + 1) + '.png')
+                if pg.get('ok') and os.path.isfile(f):
+                    views[i][side] = f
+                elif side == 'after':
+                    views[i]['error'] = (pg.get('error') or '')[:300]
+    finally:
+        git(['worktree', 'remove', '--force', before], wt, check=False)
+        shutil.rmtree(before, ignore_errors=True)
+    if not any(v['after'] for v in views):
+        return [], 'The pictures could not be taken this time (see the log on the Mac).'
+    return views, ''
 
 
 def prepare(j, c, logf):

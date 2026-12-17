@@ -389,7 +389,10 @@ await t('cashier shifts: a starting cash amount is filled in; a till that is too
 await t('bills and years: the footer words are on the folio and its e-mail; the financial year start moves "year to date"', async () => {
   await okRules('billing', { invoiceFooter: 'Thank you for choosing Gamma Inn. Tax ID 12-3456789.' }); const f = await folio(CR); assert.match(f.footer, /Tax ID 12-3456789/);
   const m0 = site.mails.length; await okOp('resSave', { id: CR, email: 'bob@guest.example' }); await okOp('emailFolio', { id: CR }); assert.match(site.mails.slice(m0).find(m => m.to === 'bob@guest.example').text, /Tax ID 12-3456789/);
-  D = (await cfg()).bdate; const ytd = async () => (await get('/report?name=closeout2&date=' + D)).grand.ytd; const full = await ytd(); assert.ok(full > 0);
+  D = (await cfg()).bdate; const ytd = async () => (await get('/report?name=closeout2&date=' + D)).grand.ytd;
+  // the test nights run on from today's date, so near New Year D is already in January (Dec 16 2026: D was 2027-01-01 and "year to date" was $0);
+  // so the year starts on the 1st of the month a month before D: every test night is in it whatever today's date is
+  await okRules('billing', { fyStart: +new Date(Date.parse(D + 'T12:00:00Z') - 31 * 864e5).toISOString().slice(5, 7) }); const full = await ytd(); assert.ok(full > 0);
   await okRules('billing', { fyStart: +D.slice(5, 7) }); const since = await ytd(); assert.ok(since <= full, 'the year now starts on the 1st of this month, so earlier days drop out of year to date');   // equal when every test night falls in this month (early in a month) await okRules('billing', { fyStart: 1 }); assert.equal(await ytd(), full);
 });
 

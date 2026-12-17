@@ -60,12 +60,15 @@ function drawMain() {
       '<label>Project<select id="np" required><option value="">Pick one</option>' + (ST.code.projects || []).map(p => '<option value="' + esc(p.id) + '"' + (p.id === filter ? ' selected' : '') + '>' + esc(p.name) + '</option>').join('') + '</select></label>' +
       '<label for="na"><span class="lrow">Say it in plain words' + micBar('na') + '</span><textarea id="na" required minlength="8" maxlength="4000" placeholder="For example: on the Hotel Desk home page, make the Check-in button green"></textarea></label>' +
       '<div class="shots" id="shots"></div>' +
-      '<div class="row"><button class="btn dark" type="submit"' + (ST.code.ready ? '' : ' disabled') + '>Start this change</button>' + (ST.code.vision ? '<button type="button" class="btn line" id="addShot">Add screenshots</button><input type="file" id="shotFile" accept="image/*" multiple hidden>' : '') +
+      '<div class="row"><button class="btn dark" type="submit"' + (ST.code.ready ? '' : ' disabled') + '>Start this change</button>' + (ST.code.vision ? '<button type="button" class="btn line" id="addShot">Add screenshots</button><input type="file" id="shotFile" accept="image/*" multiple hidden>' +
+        '<button type="button" class="btn line cam" id="camShot" aria-label="Take a photo" title="Take a photo with the camera"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l1.5-2h7L17 8h3a1 1 0 011 1v9a1 1 0 01-1 1H4a1 1 0 01-1-1V9a1 1 0 011-1z"/><circle cx="12" cy="13" r="3.5"/></svg><span>Take a photo</span></button><input type="file" id="camFile" accept="image/*" capture="environment" hidden>' : '') +
       '<span class="hint">' + (ST.code.vision ? 'You can also paste a screenshot (Cmd+V) or drop it here. ' : 'Screenshots work once the picture reader is installed on the Mac (file 20). ') + 'You can start another change while this one works.</span></div></form>';
     drawShots();
     if (ST.code.vision) {
       $('#addShot').onclick = () => $('#shotFile').click();
       $('#shotFile').onchange = () => { addShots([...$('#shotFile').files]); $('#shotFile').value = ''; };
+      $('#camShot').onclick = () => $('#camFile').click();
+      $('#camFile').onchange = () => { addShots([...$('#camFile').files]); $('#camFile').value = ''; };
       const f = $('#nf'); f.onpaste = e => { const fs = [...(e.clipboardData || {}).files || []].filter(x => /^image\//.test(x.type)); if (fs.length) { e.preventDefault(); addShots(fs); } };
       f.ondragover = e => { e.preventDefault(); f.classList.add('drop'); }; f.ondragleave = () => f.classList.remove('drop');
       f.ondrop = e => { e.preventDefault(); f.classList.remove('drop'); addShots([...e.dataTransfer.files]); };
@@ -86,12 +89,14 @@ function drawMain() {
   if (!job) { col.innerHTML = '<p class="boot">Loading…</p>'; return; }
   const j = job, id = esc(j.id), act = [];
   $('#ttl').textContent = j.projectName || 'Change';
-  let body = '<span class="ptag">' + esc(j.projectName) + ' · asked ' + esc(when(j.made)) + (j.shots ? ' · ' + j.shots + ' screenshot' + (j.shots > 1 ? 's' : '') : '') + '</span><p class="asked">' + esc(j.ask) + '</p>' + (j.more || []).map(t => '<p class="asked more">' + esc(t) + '</p>').join('') +
+  let body = (j.history || []).map(h => '<div class="past"><p class="asked">' + esc(h.ask) + '</p>' + (h.more || []).map(t => '<p class="asked more">' + esc(t) + '</p>').join('') +
+      '<p class="pastsum"><span class="st ' + (h.live === 'pushed' ? 'live' : 'gone') + '">' + (h.live === 'pushed' ? 'Live' + (h.sha ? ' · ' + esc(h.sha) : '') : h.live === 'discarded' ? 'Thrown away' : 'Not finished') + '</span> ' + esc(h.summary || h.error || '') + '</p></div>').join('') +
+    '<span class="ptag">' + esc(j.projectName) + ' · asked ' + esc(when(j.made)) + (j.shots ? ' · ' + j.shots + ' screenshot' + (j.shots > 1 ? 's' : '') : '') + '</span><p class="asked">' + esc(j.ask) + '</p>' + (j.more || []).map(t => '<p class="asked more">' + esc(t) + '</p>').join('') +
     ((j.seen || []).length ? '<details class="seen"><summary>What the picture reader saw in your screenshot' + (j.seen.length > 1 ? 's' : '') + '</summary>' + j.seen.map((t, i) => '<p><b>Screenshot ' + (i + 1) + ':</b> ' + esc(t) + '</p>').join('') + '</details>' : '');
   const steps = (j.steps || []).slice(-6).map(t => '<li>' + esc(t) + '</li>').join('');
   if (j.state === 'review') {
     const tests = j.testsOk === true ? '<span class="ok">Safety tests passed</span>' : j.testsOk === false ? '<span class="bad">Safety tests failed</span>' : '<span class="na">Tests not run on the Mac (GitHub runs them before publishing)</span>';
-    body += '<div class="code-out"><p class="sum">' + esc(j.summary || 'The change is ready.') + '</p>' + (j.projectNote ? '<p class="hint">' + esc(j.projectNote) + '</p>' : '') +
+    body += '<div class="code-out"><p class="sum">' + esc(j.summary || 'The change is ready.') + '</p>' + (j.projectNote ? '<p class="hint">' + esc(j.projectNote) + '</p>' : '') + looks(j) +
       '<div class="cfiles"><b>Files changed</b><ul>' + (j.changes || []).slice(0, -1).map(f => '<li><code>' + esc(f.split('|')[0].trim()) + '</code><span>' + esc((f.split('|')[1] || '').trim()) + '</span></li>').join('') + '</ul></div>' +
       '<p class="tests">' + tests + '</p>' + (j.testsOk === false && j.tests ? '<pre class="tlog">' + esc(j.tests) + '</pre>' : '') +
       '<details class="diff"' + (j.diffOpen ? ' open' : '') + '><summary data-diff>Show the exact changes</summary><pre>' + (j.diff ? diffHtml(j.diff) : 'Loading…') + '</pre></details>' +
@@ -100,12 +105,14 @@ function drawMain() {
     if (j.live === 'working') body += '<div class="prog"><span class="wait"><i></i><i></i><i></i></span><b>' + esc(j.note || 'Working') + '…</b></div>';
     else act.push('<button type="button" class="btn sun sm" data-act="live">Make it live</button>', '<button type="button" class="btn line sm" data-act="more">Send more changes</button>', '<button type="button" class="btn line sm" data-act="discard">Throw it away</button>');
   } else if (j.state === 'done' && j.live === 'pushed') {
-    body += '<p class="sum"><b>Sent to GitHub' + (j.sha ? ' (' + esc(j.sha) + ')' : '') + '.</b> ' + esc(j.summary || '') + '</p><p class="hint">GitHub runs the safety tests and puts it live in about 2 minutes. If a test fails, the website stays as it was.</p>';
+    body += '<p class="sum"><b>Sent to GitHub' + (j.sha ? ' (' + esc(j.sha) + ')' : '') + '.</b> ' + esc(j.summary || '') + '</p><p class="hint">GitHub runs the safety tests and puts it live in about 2 minutes. If a test fails, the website stays as it was.</p>' + '<label class="more" for="more"><span class="lrow">Keep going: ask for the next change' + micBar('more') + '</span><textarea rows="2" id="more" placeholder="For example: now make the buttons dark too"></textarea></label>';
+    act.push('<button type="button" class="btn dark sm" data-act="more">Send</button>');
   } else if (j.state === 'cancelled') {
-    body += '<p class="hint">' + (j.live === 'discarded' ? 'Thrown away. Nothing was changed on the website.' : 'Cancelled. Nothing was changed on the website.') + '</p>';
+    body += '<p class="hint">' + (j.live === 'discarded' ? 'Thrown away. Nothing was changed on the website.' : 'Cancelled. Nothing was changed on the website.') + '</p>' + '<label class="more" for="more"><span class="lrow">Keep going: ask for the next change' + micBar('more') + '</span><textarea rows="2" id="more" placeholder="For example: now make the buttons dark too"></textarea></label>';
+    act.push('<button type="button" class="btn dark sm" data-act="more">Send</button>');
   } else if (j.state === 'failed') {
-    body += '<p class="err">' + esc(j.error || 'It stopped with a problem.') + '</p>' + (steps ? '<ul class="steps">' + steps + '</ul>' : '');
-    act.push('<button type="button" class="btn line sm" data-act="again">Ask again</button>');
+    body += '<p class="err">' + esc(j.error || 'It stopped with a problem.') + '</p>' + (steps ? '<ul class="steps">' + steps + '</ul>' : '') + '<label class="more" for="more"><span class="lrow">Keep going: ask for the next change' + micBar('more') + '</span><textarea rows="2" id="more" placeholder="For example: now make the buttons dark too"></textarea></label>';
+    act.push('<button type="button" class="btn dark sm" data-act="more">Send</button>', '<button type="button" class="btn line sm" data-act="again">Ask again</button>');
   } else {
     const el = j.started ? Date.now() - j.started : 0;
     body += '<div class="prog"><span class="wait"><i></i><i></i><i></i></span><b>' + (j.state === 'waiting' ? (j.ahead ? 'Waiting for ' + j.ahead + ' job' + (j.ahead > 1 ? 's' : '') + ' ahead of it' : 'Starting…') : 'Working on ' + esc(j.projectName || 'your project') + '…') + '</b>' + (j.state === 'working' && el ? '<span class="tm">' + mmss(el) + ' · usually 3 to 15 min</span>' : '') + '</div>' +
@@ -124,6 +131,17 @@ function addShots(files) {
     shots.push({ file: f.name ? f : new File([f], 'screenshot.png', { type: f.type || 'image/png' }), url: URL.createObjectURL(f) });
   }
   drawShots();
+}
+// "How it looks": before and after pictures the Mac took of the pages this change touched (sample data, never the real data).
+function looks(j) {
+  const v = (j.views || []).filter(x => x.after);
+  if (!v.length) return j.viewsWhy ? '<p class="hint">' + esc(j.viewsWhy) + '</p>' : '';
+  const src = (side, i) => '/api/tai/code/view?job=' + encodeURIComponent(j.id) + '&kind=' + side + (i + 1) + '&v=' + (j.more || []).length;
+  return '<div class="looks"><b>How it looks</b><span class="hint">Pictures taken on your Mac with made-up sample data. Click a picture to see it full size.</span>' +
+    (j.views || []).map((x, i) => !x.after ? '' : '<div class="look"><span class="lurl">' + esc(x.url) + '</span><div class="pair">' +
+      (x.before ? '<a href="' + src('before', i) + '" target="_blank" rel="noopener"><span>Before</span><img loading="lazy" src="' + src('before', i) + '" alt="' + esc(x.url) + ' before the change"></a>' : '') +
+      '<a href="' + src('after', i) + '" target="_blank" rel="noopener"><span>After</span><img loading="lazy" src="' + src('after', i) + '" alt="' + esc(x.url) + ' after the change"></a></div>' +
+      (x.error ? '<p class="hint">The page showed an error: ' + esc(x.error) + '</p>' : '') + '</div>').join('') + '</div>';
 }
 function drawShots() {
   const el = $('#shots'); if (!el) return;
