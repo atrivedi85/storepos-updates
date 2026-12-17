@@ -33,7 +33,8 @@ fun mmss(ms: Long): String { val t = maxOf(0, Math.round(ms / 1000.0)); return "
 object S {
     lateinit var app: Context
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-    var tick by mutableIntStateOf(0); private set
+    var tick by mutableIntStateOf(0)
+        private set
     fun bump() { tick++ }
 
     var st by mutableStateOf<JSONObject?>(null)          // /api/tai/status
@@ -86,7 +87,7 @@ object S {
         val ms = models().map { it.s("name") }
         if (model !in ms) model = app.getSharedPreferences("tai", 0).getString("model", "")!!.takeIf { it in ms } ?: ms.firstOrNull { !Regex("vl\\b|vision|llava|embed", RegexOption.IGNORE_CASE).containsMatchIn(it) } ?: ms.firstOrNull() ?: ""
     }
-    fun setModel(m: String) { model = m; app.getSharedPreferences("tai", 0).edit().putString("model", m).apply(); bump() }
+    fun chooseModel(m: String) { model = m; app.getSharedPreferences("tai", 0).edit().putString("model", m).apply(); bump() }
     private var statusJob: Job? = null
     private fun statusLoop() {
         if (statusJob != null) return
@@ -281,7 +282,7 @@ object S {
     private val FOLLOW = Regex("\\b(it|that|this|same|again|instead|shorter|longer|less than|more than|under \\d|above|previous|last one|the (video|picture|cartoon|clip|script|story))\\b", RegexOption.IGNORE_CASE)
     private val NEWONE = Regex("\\b(a|an|another|new)\\s+(video|picture|photo|image|clip|cartoon|movie|drawing)\\b", RegexOption.IGNORE_CASE)
     private var againing = false
-    fun setMode(m: String) { mode = m; picked = true; bump() }
+    fun pickMode(m: String) { mode = m; picked = true; bump() }
     /** Like the website: the mode follows the words ("make a video of …") until the person picks one. */
     fun guess() {
         if (!mediaOn || picked || mode == "ad") return

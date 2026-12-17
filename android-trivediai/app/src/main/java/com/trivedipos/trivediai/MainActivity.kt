@@ -83,8 +83,8 @@ class MainActivity : ComponentActivity() {
     private fun shared(i: Intent?) {
         if (i == null || (i.action != Intent.ACTION_SEND && i.action != Intent.ACTION_SEND_MULTIPLE)) return
         val uris = ArrayList<Uri>()
-        if (i.action == Intent.ACTION_SEND) (if (Build.VERSION.SDK_INT >= 33) i.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java) else @Suppress("DEPRECATION") i.getParcelableExtra(Intent.EXTRA_STREAM))?.let { uris.add(it) }
-        else (if (Build.VERSION.SDK_INT >= 33) i.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java) else @Suppress("DEPRECATION") i.getParcelableArrayListExtra(Intent.EXTRA_STREAM))?.let { uris.addAll(it) }
+        if (i.action == Intent.ACTION_SEND) (if (Build.VERSION.SDK_INT >= 33) i.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java) else @Suppress("DEPRECATION") i.getParcelableExtra<Uri>(Intent.EXTRA_STREAM))?.let { uris.add(it) }
+        else (if (Build.VERSION.SDK_INT >= 33) i.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java) else @Suppress("DEPRECATION") i.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM))?.let { uris.addAll(it) }
         val text = i.getStringExtra(Intent.EXTRA_TEXT)
         S.cur = null; S.newProj = ""; S.mode = "chat"; S.picked = false
         if (uris.isNotEmpty()) S.addUris(uris)
@@ -292,7 +292,7 @@ fun TopBar(tick: Int, menu: () -> Unit, kit: () -> Unit) {
             DropdownMenu(models, { models = false }) {
                 Text("Model on your Mac", color = T.dim, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
                 S.models().forEach { m -> val n = m.s("name")
-                    DropdownMenuItem(text = { Text(n.removeSuffix(":latest") + (if (m.s("size").isNotEmpty()) "  ·  " + m.s("size") else ""), color = T.ink) }, onClick = { S.setModel(n); models = false },
+                    DropdownMenuItem(text = { Text(n.removeSuffix(":latest") + (if (m.s("size").isNotEmpty()) "  ·  " + m.s("size") else ""), color = T.ink) }, onClick = { S.chooseModel(n); models = false },
                         trailingIcon = { if (n == S.model) Icon(Icons.Filled.Check, null, tint = T.sun) })
                 }
                 if (S.models().isEmpty()) DropdownMenuItem(text = { Text("No model is installed on the Mac yet.", color = T.mut) }, onClick = { models = false })
@@ -348,7 +348,7 @@ fun Thread(tick: Int) {
     val c = S.cur
     val st = S.st
     val banner = when { !S.online -> "The AI computer is not connected right now. " + if (S.admin) "Check that the Mac is on and that Trivedi Home is running." else "Try again in a little while."
-        st?.has("ready") == true && !st.optBoolean("ready") -> "The AI program is not running on the Mac."
+        st != null && st.has("ready") && !st.optBoolean("ready") -> "The AI program is not running on the Mac."
         S.models().isEmpty() -> "No AI model is installed on the Mac yet."; else -> "" }
     if (c == null || c.msgs.isNullOrEmpty()) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp)) {
@@ -506,10 +506,10 @@ private fun fine(): String {
 
 @Composable fun Modes() {
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Pill("Chat", S.mode == "chat") { S.setMode("chat") }
-        Pill("Picture", S.mode == "image") { S.setMode("image") }
-        Pill("Video", S.mode == "video") { S.setMode("video") }
-        if (S.adOn) Pill("Ad", S.mode == "ad") { S.setMode("ad") }
+        Pill("Chat", S.mode == "chat") { S.pickMode("chat") }
+        Pill("Picture", S.mode == "image") { S.pickMode("image") }
+        Pill("Video", S.mode == "video") { S.pickMode("video") }
+        if (S.adOn) Pill("Ad", S.mode == "ad") { S.pickMode("ad") }
         if (S.mode == "image" || S.mode == "video") { VBar(); listOf("auto" to "Any shape", "wide" to "Wide", "square" to "Square", "tall" to "Tall").forEach { (k, t) -> Pill(t, S.shape == k) { S.shape = k; S.bump() } } }
         if (S.mode == "video") { VBar(); listOf(5, 10, 20, 30, 60).forEach { n -> Pill("$n s", S.secs == n) { S.secs = n; S.bump() } } }
         if (S.mode == "ad") {

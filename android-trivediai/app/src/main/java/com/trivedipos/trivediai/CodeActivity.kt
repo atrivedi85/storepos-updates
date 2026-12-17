@@ -137,7 +137,7 @@ private fun CodeList(back: () -> Unit, close: () -> Unit) {
         val code = S.st?.optJSONObject("code")
         Row(Modifier.padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(8.dp).clip(CircleShape).background(if (code?.optBoolean("ready") == true) T.ok else T.bad))
-            Text("  " + if (code?.optBoolean("ready") == true) "Mac ready · " + code.s("model").removeSuffix(":latest") else (code?.s("why") ?: "Not ready"), color = T.dim, fontSize = 12.sp, maxLines = 2)
+            Text("  " + if (code != null && code.optBoolean("ready")) "Mac ready · " + code.s("model").removeSuffix(":latest") else (code?.s("why") ?: "Not ready"), color = T.dim, fontSize = 12.sp, maxLines = 2)
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 10.dp)) {
             for (p in C.projects()) {
