@@ -40,6 +40,7 @@ function fakeOllama() {
       let b = ''; req.on('data', d => { b += d; }); req.on('end', async () => {
         const q = JSON.parse(b); seen.push(q);
         if (q.tools) { coded.push(q); return res.end(JSON.stringify({ message: codeStep(q) })); }   // Code mode: the AI answers with tool calls
+        if (q.stream === false && !q.format && !q.tools) { planned.push(q); return res.end(JSON.stringify({ message: { role: 'assistant', content: 'A bright indoor shooting range in Evansville, Indiana: a customer in ear protection aims at a paper target in lane 3 while an instructor watches, slow dolly forward.' } })); }
         if (q.stream === false && q.format === 'json') { planned.push(q); return res.end(JSON.stringify({ message: { role: 'assistant', content: JSON.stringify({ scenes: [
           { say: 'ફ્લાયફાસ્ટ સાથે પાર્સલ મોકલો.', show: 'A delivery truck on a highway at sunrise.', caption: 'ઉના → જૂનાગઢ', seconds: 4 },
           { say: 'ઝડપી, સલામત, વિશ્વસનીય.', show: 'A worker scans a parcel in a warehouse.', caption: '', seconds: 3 },
@@ -589,4 +590,37 @@ test('TrivediAI several pictures: a video makes one part per picture (each part 
   const ad = await adState(owner, a.data.job.id, ['done', 'failed'], 60000); assert.equal(ad.state, 'done', ad.error);
   const used = cliCalls().slice(b2).map(c => c.includes('--image') ? path.basename(arg(c, '--image')) : 'made');
   assert.ok(used.every(u => u !== 'made') && used.length >= 3, JSON.stringify(used));
+});
+
+
+test('TrivediAI ads and videos about a business are planned from what its website says (words of the home page and its about/services pages), with its own photos in some scenes', async () => {
+  const site = http.createServer((req, res) => {
+    res.setHeader('content-type', 'text/html; charset=utf-8');
+    if (req.url === '/lanes.png') { res.setHeader('content-type', 'image/png'); return res.end(Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47]), Buffer.alloc(40000, 7)])); }
+    if (req.url === '/') return res.end(`<html><head><title>Lawman Tactical | Indoor Shooting Range</title><meta property="og:image" content="/lanes.png"><meta name="description" content="Indoor shooting range and gun shop in Evansville, Indiana."></head><body>
+      <nav><a href="/about-us">About</a><a href="/services">Services</a><a href="/blog/old">Old post</a></nav><h1>Indoor Shooting Range in Evansville</h1><p>12 climate-controlled lanes, rentals and classes for beginners.</p><script>var x = 'not this';</script><footer>Copyright</footer></body></html>`);
+    if (req.url === '/about-us') return res.end('<html><body><h2>Family owned since 2019</h2><p>Certified instructors teach safe handling every weekend.</p></body></html>');
+    if (req.url === '/services') return res.end('<html><body><ul><li>Lane rental $20 an hour</li><li>Concealed carry class</li></ul></body></html>');
+    res.statusCode = 404; res.end('nope');
+  });
+  await new Promise(r => site.listen(0, '127.0.0.1', r)); const url = 'http://127.0.0.1:' + site.address().port + '/';
+  try {
+    assert.equal((await owner.call('POST', '/api/tai/brand/site', { url })).status, 200);   // the brand kit takes the website's photos
+    await until(async () => { const k = (await owner.call('GET', '/api/tai/brand')).data; return k.site && k.site.state === 'done' && k.site.photos.length ? k : null; }, 'the website photos', 20000);
+    const before = planned.length;
+    const a = await owner.call('POST', '/api/tai/ad', { script: 'Can you make a marketing video about my business ' + url, shape: 'tall', length: 15, voice: 'none' }); assert.equal(a.status, 200, JSON.stringify(a.data));
+    const plan = await adState(owner, a.data.job.id, ['review', 'failed']); assert.equal(plan.state, 'review', plan.error);
+    const q = planned.slice(before).find(x => x.format === 'json'); const sys = q.messages[0].content, user = q.messages[1].content;
+    assert.match(sys, /If the SCRIPT is a request/); assert.match(sys, /city and country/);
+    for (const w of ['Indoor shooting range and gun shop in Evansville', '# Indoor Shooting Range in Evansville', '12 climate-controlled lanes', 'Family owned since 2019', 'Lane rental $20 an hour'])
+      assert.ok(user.includes(w), 'the planner got: ' + w);
+    assert.ok(!user.includes('not this') && !user.includes('Copyright') && !user.includes('Old post'), 'no scripts, footers or unrelated pages');
+    assert.match(plan.scenes[0].photo, /^p\d+$/, 'the brand kit\'s website photos show the real place in some scenes');
+    await owner.call('POST', '/api/tai/ad/cancel', { job: a.data.job.id });
+    // a video asked about the website: the description given to the video maker is written from the website
+    const b4 = cliCalls().length;
+    const v = await owner.call('POST', '/api/tai/media', { mode: 'video', prompt: 'make a marketing video about ' + url, seconds: 3 }); assert.equal(v.status, 200);
+    const done = await made(owner, v.data.job.id, 30000); assert.equal(done.state, 'done', done.error);
+    assert.match(arg(cliCalls().slice(b4)[0], '--prompt'), /^A bright indoor shooting range in Evansville, Indiana/);
+  } finally { await owner.call('POST', '/api/tai/brand/delete', { kind: 'site' }); site.close(); }
 });

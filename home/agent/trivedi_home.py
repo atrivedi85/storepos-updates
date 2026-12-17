@@ -12,7 +12,7 @@ Run:  python3 trivedi_home.py            (uses config.json next to this file)
 """
 import base64, json, mimetypes, os, re, shutil, signal, subprocess, sys, threading, time, urllib.error, urllib.request, uuid
 
-VERSION = '1.8.0'   # 1.8.0: several pictures per video (each starts a part) and per ad (scene pictures). 1.7.0: DeepSeek V4 Flash in chat (antirez's ds4, started when picked, put away for other work). 1.6.0: Code mode (the owner asks for a change to his projects; made here on a branch, live only when he presses Make it live). 1.5.0: shared with family logins (own creations, own brand kit). 1.4.0: brand kit from the owner's website. 1.3.1: videos up to 60 s (made in parts). 1.1.0 (Dec 15 2026): TrivediAI chat (Ollama). 1.2.0: pictures and video (Draw Things). 1.3.0: Ad Maker
+VERSION = '1.9.0'   # 1.9.0: ads and videos are planned from what the business's website says (words + photos). 1.8.0: several pictures per video (each starts a part) and per ad (scene pictures). 1.7.0: DeepSeek V4 Flash in chat (antirez's ds4, started when picked, put away for other work). 1.6.0: Code mode (the owner asks for a change to his projects; made here on a branch, live only when he presses Make it live). 1.5.0: shared with family logins (own creations, own brand kit). 1.4.0: brand kit from the owner's website. 1.3.1: videos up to 60 s (made in parts). 1.1.0 (Dec 15 2026): TrivediAI chat (Ollama). 1.2.0: pictures and video (Draw Things). 1.3.0: Ad Maker
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG_PATH = os.environ.get('TRIVEDI_HOME_CONFIG') or os.path.join(HERE, 'config.json')
 POLLERS = 4                      # how many "anything for me?" calls wait at the same time
@@ -685,6 +685,14 @@ def run_media(j):
         ok, why, have = media_ready()
         if not ok:
             return 'failed', why
+        if URL_RE.search(j.get('prompt') or ''):            # "make a video about www.mybusiness.com": read the website and describe it properly
+            better = site_prompt(j, logf)
+            if better:
+                j['prompt'] = better
+                with LOCK:
+                    jj = read_job(j['id'])
+                    jj.update(prompt=better, siteRead=True)
+                    save_job(jj)
         start = prepare_source(j, d, logf) if (j.get('files') or {}).get('source') else None
         if j.get('shape') not in SHAPES:
             j['shape'] = 'wide'
@@ -987,6 +995,7 @@ class _Page(html.parser.HTMLParser):
         super().__init__(convert_charrefs=True)
         self.imgs, self.icons, self.meta, self.ld, self.tels, self.mails, self.title = [], [], {}, [], [], [], ''
         self._in_ld, self._in_title, self._buf = False, False, []
+        self.words, self.links, self._skip, self._blk = [], [], 0, None   # what the page says (headings, paragraphs, lists) and its own links
 
     def handle_starttag(self, tag, attrs):
         a = {k.lower(): (v or '') for k, v in attrs}
@@ -1004,8 +1013,14 @@ class _Page(html.parser.HTMLParser):
             self._in_ld, self._buf = True, []
         elif tag == 'title':
             self._in_title = True
-        elif tag == 'a':
+        elif tag in ('script', 'style', 'noscript', 'svg', 'nav', 'footer', 'form', 'select'):
+            self._skip += 1
+        elif tag in ('h1', 'h2', 'h3', 'h4', 'p', 'li', 'td', 'blockquote', 'figcaption') and not self._skip:
+            self._blk = [tag, []]
+        if tag == 'a':
             h = a.get('href', '')
+            if h and not h.startswith(('#', 'tel:', 'mailto:', 'javascript:')):
+                self.links.append(h)
             if h.lower().startswith('tel:'):
                 self.tels.append(urllib.parse.unquote(h[4:]).strip())
             elif h.lower().startswith('mailto:'):
@@ -1020,12 +1035,21 @@ class _Page(html.parser.HTMLParser):
                 pass
         elif tag == 'title':
             self._in_title = False
+        elif tag in ('script', 'style', 'noscript', 'svg', 'nav', 'footer', 'form', 'select') and self._skip:
+            self._skip -= 1
+        elif self._blk and tag == self._blk[0]:
+            t = re.sub(r'\s+', ' ', ''.join(self._blk[1])).strip()
+            if len(t) > 2:
+                self.words.append(('# ' if tag.startswith('h') else '') + t)
+            self._blk = None
 
     def handle_data(self, d):
         if self._in_ld:
             self._buf.append(d)
         elif self._in_title:
             self.title += d
+        elif self._blk is not None and not self._skip:
+            self._blk[1].append(d)
 
 
 def _ld_items(x):
@@ -1087,7 +1111,43 @@ def read_site(url):
         if u not in seen and u.startswith('http'):
             seen.add(u)
             abs_photos.append(u)
+    info['about'] = site_words(pg, final)
     return info, (urllib.parse.urljoin(final, logo_src) if logo_src else ''), abs_photos[:40]
+
+
+ABOUT_MAX = 6000
+
+
+def site_words(pg, final):
+    """What the business's website says: the home page's description and words, then up to 3 of its own pages that sound like
+    about / services / menu / prices. Used to plan ads and videos so they are about this business (not made-up scenes)."""
+    seen, out = set(), []
+    def add(lines):
+        for l in lines:
+            k = l.lower()
+            if k not in seen and len(l) < 600:
+                seen.add(k)
+                out.append(l)
+    add([x for x in (pg.title.strip(), pg.meta.get('description', ''), pg.meta.get('og:description', '')) if x])
+    add(pg.words)
+    host = urllib.parse.urlparse(final).hostname
+    want = re.compile(r'about|service|menu|price|pricing|rate|product|what-we|offer|lesson|class|room|amenit|membership|range|shop|contact', re.I)
+    pages = []
+    for h in pg.links:
+        u = urllib.parse.urljoin(final, h).split('#')[0]
+        if urllib.parse.urlparse(u).hostname == host and u.rstrip('/') != final.rstrip('/') and want.search(urllib.parse.urlparse(u).path) and u not in pages:
+            pages.append(u)
+    for u in pages[:3]:
+        if sum(len(x) for x in out) > ABOUT_MAX:
+            break
+        try:
+            body, _, _ = web_get(u, 2 * 1024 * 1024)
+            p2 = _Page()
+            p2.feed(body.decode('utf-8', 'replace'))
+            add(['', '(page: ' + urllib.parse.urlparse(u).path + ')'] + p2.words)
+        except Exception:
+            pass
+    return '\n'.join(out)[:ABOUT_MAX]
 
 
 def _save_picture(data, ctype, base):
@@ -1259,14 +1319,64 @@ def plan_model():
     return next((n for n in names if 'gpt-oss' in n), names[0] if names else None)
 
 
-PLAN_RULES = """You plan short video ads. Split the SCRIPT into scenes for an ad of about {length} seconds ({n} scenes).
+PLAN_RULES = """You plan short video ads for a real business. Split the SCRIPT into scenes for an ad of about {length} seconds ({n} scenes).
+If the SCRIPT is a request (for example "make a marketing video about my business") instead of the words of an ad, first write the
+ad's words yourself from BUSINESS INFO (what they sell or offer, what makes them good, where they are, how to reach them), in the
+language the person wrote in, then split those words into scenes. Everything must be about THIS business, using BUSINESS INFO.
 Answer with JSON only: {{"scenes": [{{"say": "...", "show": "...", "caption": "...", "seconds": 4}}]}}
 Rules:
 - "say": the part of the SCRIPT spoken during this scene, copied word for word in the script's own language. Together the "say" parts must cover the whole script, in order, adding nothing. A scene may have "say": "".
-- "show": ONE sentence in English describing one realistic photo-like shot for this scene: who and what is in it, the place, the light, the camera angle. Never ask for text, letters, words, signs or logos in the picture.
+- "show": ONE sentence in English describing one realistic photo-like shot for this scene that shows THIS business (its kind of place, its products or services, its customers): who and what is in it, the place, the light, the camera angle. People and places look like the business's own city and country (from BUSINESS INFO; if unknown, the United States). Never ask for text, letters, words, signs or logos in the picture.
 - "caption": at most 5 words to show on screen, in the script's language, or "". Use captions for the key points (places, prices, slogans), not on every scene.
 - "seconds": 3 to 5.
 - The ad's look: {shape} video, bright and professional, like a TV commercial for the business in the script."""
+
+
+URL_RE = re.compile(r'(https?://[^\s<>"]+|\b(?:www\.)?[a-z0-9][a-z0-9-]{0,62}(?:\.[a-z0-9-]{1,63})*\.(?:com|net|org|in|us|co|io|biz|info|shop|store|app|site)(?:/[^\s<>"]*)?)', re.I)
+
+
+def business_info(j, logf):
+    """BUSINESS INFO for planning: a website named in the request (read now), else the person's brand kit website."""
+    text = ' '.join([str(j.get('script') or j.get('prompt') or '')])
+    m = URL_RE.search(text)
+    info = None
+    if m:
+        url = m.group(0).rstrip('.,)')
+        try:
+            info, _, _ = read_site(url if re.match(r'^https?://', url, re.I) else 'https://' + url)
+            logf.write(('read the website ' + url + ' (' + str(len(info.get('about') or '')) + ' letters)\n').encode())
+        except Exception as x:
+            logf.write(('could not read the website ' + url + ': ' + str(x)[:200] + '\n').encode())
+    if not info:
+        info = site_info(job_brand_dir(j)) or None
+        if info and not info.get('about') and info.get('url'):      # brand kit read before websites' words were kept: read them now
+            try:
+                info = dict(info, about=read_site(info['url'])[0].get('about', ''))
+            except Exception:
+                pass
+    if not info:
+        return ''
+    parts = ['Name: ' + str(info.get('name') or ''), 'Website: ' + str(info.get('url') or ''), 'Address: ' + str(info.get('address') or ''), 'Phone: ' + str(info.get('phone') or '')]
+    return 'BUSINESS INFO (from their website):\n' + '\n'.join(p for p in parts if not p.endswith(': ')) + '\n' + str(info.get('about') or '')[:ABOUT_MAX] + '\n\n'
+
+
+def site_prompt(j, logf):
+    """A picture or video asked about a website: the chat model writes the description from what the website says."""
+    info, model = business_info(j, logf), plan_model()
+    if not info or not model:
+        return ''
+    ask = ('Write ONE description, in English, for an AI ' + ('video' if j['kind'] == 'video' else 'picture') + ' maker, for what the person asked: "' + j['prompt'] + '".\n' +
+           'It must show THIS business from BUSINESS INFO: its kind of place, its products or services, its customers, in its own city and country (if unknown, the United States). ' +
+           'Describe one realistic, bright, professional ' + ('shot with camera movement' if j['kind'] == 'video' else 'photo') + ': who and what is in it, the place, the light, the camera angle. ' +
+           'No text, letters, signs or logos in it. At most 700 letters. Answer with the description only.\n\n' + info)
+    try:
+        with ollama('/api/chat', {'model': model, 'messages': [{'role': 'user', 'content': ask}], 'stream': False, 'keep_alive': '5m', 'options': {'temperature': 0.5}}, timeout=600) as r:
+            text = ((json.loads(r.read()).get('message') or {}).get('content') or '').strip().strip('"')
+        logf.write(('description from the website by ' + model + ': ' + text[:800] + '\n').encode('utf-8', 'replace'))
+        return text[:1500]
+    except Exception as x:
+        logf.write(('could not write a description from the website: ' + str(x)[:200] + '\n').encode())
+        return ''
 
 
 def run_ad_plan(j, logf):
@@ -1275,7 +1385,7 @@ def run_ad_plan(j, logf):
         return 'failed', 'No chat model is installed on the Mac to plan the scenes.'
     n = max(2, min(30, round(j['length'] / 3.5)))
     msgs = [{'role': 'system', 'content': PLAN_RULES.format(length=j['length'], n=n, shape={'tall': 'a tall phone', 'wide': 'a wide', 'square': 'a square'}[j['shape']])},
-            {'role': 'user', 'content': 'SCRIPT:\n' + j['script']}]
+            {'role': 'user', 'content': business_info(j, logf) + 'SCRIPT:\n' + j['script']}]
     scenes, last = [], ''
     for attempt in range(2):
         try:
@@ -1293,10 +1403,15 @@ def run_ad_plan(j, logf):
     with LOCK:
         jj = read_job(j['id'])
         np = len([k for k in (jj.get('files') or {}) if re.fullmatch(r'pic[1-8]', k)])
+        sp = [p['id'] for p in ((site_info(job_brand_dir(jj)) or {}).get('photos') or []) if p.get('id')]
         if np:                                   # the owner's own pictures: scene 1 starts from picture 1, scene 2 from picture 2, ... (he can change it)
             for i, sc in enumerate(scenes):
                 if not sc.get('photo'):
                     sc['photo'] = 'u%d' % (i % np + 1)
+        elif sp:                                 # no pictures sent, but the brand kit has the website's photos: every other scene shows the real place
+            for i, sc in enumerate(scenes):
+                if i % 2 == 0 and not sc.get('photo'):
+                    sc['photo'] = sp[(i // 2) % len(sp)]
         jj.update(scenes=scenes, planModel=model)
         save_job(jj)
     return 'review', ''
