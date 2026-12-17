@@ -1339,7 +1339,7 @@ def plan_model():
     return next((n for n in names if 'gpt-oss' in n), names[0] if names else None)
 
 
-WPS = 2.3   # words a voice says per second in an ad, calmly
+WPS = 2.0   # words a voice says per second in an ad (Dec 17 2026: at 2.3 a 30-second ad came out 45 seconds with Kokoro)
 
 
 PLAN_RULES = """You plan short video ads for a real business. Split the SCRIPT into scenes for an ad of about {length} seconds ({n} scenes).
@@ -1351,7 +1351,7 @@ Rules:
 - "say": the part of the SCRIPT spoken during this scene, copied word for word in the script's own language. Together the "say" parts must cover the whole script, in order, adding nothing. A scene may have "say": "".
 - "show": ONE sentence in English describing one realistic photo-like shot for this scene that shows THIS business (its kind of place, its products or services, its customers): who and what is in it, the place, the light, the camera angle. People and places look like the business's own city and country (from BUSINESS INFO; if unknown, the United States). Never ask for text, letters, words, signs or logos in the picture.
 - "caption": at most 5 words to show on screen, in the script's language, or "". Use captions for the key points (places, prices, slogans), not on every scene.
-- "seconds": 3 to 5. The scenes' seconds add up to about {length}.
+- "seconds": 3 to 5. The scenes' seconds add up to about {body} (an ending card with the logo and phone number is added after them).
 - The words must fit the time: each "say" is spoken calmly in its scene's seconds, so at most {wps} words per second (a 4-second scene: at most {w4} words). Short, punchy sentences, like a real TV commercial. In all, at most {words} words for the whole ad.
 - The ad's look: {shape} video, bright and professional, like a TV commercial for the business in the script."""
 
@@ -1407,9 +1407,9 @@ def run_ad_plan(j, logf):
     model = plan_model()
     if not model:
         return 'failed', 'No chat model is installed on the Mac to plan the scenes.'
-    n = max(2, min(30, round(j['length'] / 3.5)))
-    words = int(j['length'] * WPS)
-    msgs = [{'role': 'system', 'content': PLAN_RULES.format(length=j['length'], n=n, wps=WPS, w4=int(4 * WPS), words=words, shape={'tall': 'a tall phone', 'wide': 'a wide', 'square': 'a square'}[j['shape']])},
+    n = max(2, min(30, round(max(4, j['length'] - 4) / 3.5)))
+    words = int(max(4, j['length'] - 4) * WPS)   # the ending card takes about 4 seconds of the length
+    msgs = [{'role': 'system', 'content': PLAN_RULES.format(length=j['length'], body=max(4, j['length'] - 4), n=n, wps=WPS, w4=int(4 * WPS), words=words, shape={'tall': 'a tall phone', 'wide': 'a wide', 'square': 'a square'}[j['shape']])},
             {'role': 'user', 'content': business_info(j, logf) + 'SCRIPT:\n' + j['script']}]
     scenes, last = [], ''
     for attempt in range(2):

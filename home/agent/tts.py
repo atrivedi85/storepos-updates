@@ -26,7 +26,7 @@ def kokoro(spec, out):
     for i, text in enumerate(lines, 1):
         text = (text or '').strip()
         if text:
-            parts = [a for _, _, a in pipe(text, voice=voice, speed=1.0)]
+            parts = [a for _, _, a in pipe(text, voice=voice, speed=1.1)]   # a touch quicker, like a TV commercial
             if parts:
                 sf.write(os.path.join(out, 'line%d.wav' % i), np.concatenate([np.asarray(p, dtype='float32').reshape(-1) for p in parts]), 24000)
         print('done %d of %d' % (i, len(lines)), flush=True)
