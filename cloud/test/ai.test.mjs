@@ -65,6 +65,7 @@ function codeStep(q) {
   const call = (name, args) => ({ role: 'assistant', content: '', tool_calls: [{ function: { name, arguments: args } }] });
   if (/MD's IPTV/.test(q.messages[0].content)) return [call('read_file', { path: 'app/src/Player.kt' }), call('write_file', { path: 'app/build.gradle.kts', content: 'x' }),
     call('replace_text', { path: 'app/src/Player.kt', old: 'val volume = 50', new: 'val volume = 70' }), call('done', { summary: 'The player now starts at volume 70.' })][Math.min(done, 3)];
+  if (/make Back Office dark/.test(q.messages[0].content)) return done === 0 ? call('replace_text', { path: 'cloud/site/office/style.css', old: '--bg:#f4f5f0', new: '--bg:#0a1a25' }) : call('done', { summary: 'The Back Office background is dark blue now.' });
   if (more) return done === 0 ? call('replace_text', { path: 'cloud/site/index.html', old: 'Hello there', new: 'Hello there, friend' }) : call('done', { summary: 'Added "friend" to the greeting.' });
   return [call('search', { text: 'welcome', folder: 'cloud/site' }), call('read_file', { path: 'cloud/site/index.html' }),
     /Welcome again/.test(q.messages[0].content) ? call('replace_text', { path: 'cloud/site/index.html', old: 'Hello there, friend', new: 'Welcome' }) : call('replace_text', { path: 'cloud/site/index.html', old: '<h1>Welcome</h1>', new: '<h1>Hello there</h1>' }),
@@ -672,5 +673,33 @@ test('TrivediAI Code with screenshots: up to 6 are sent to the Mac, the picture 
   assert.match(looked.at(-1).messages[0].content, /He wants this change: "Make the home page say Welcome again"/);
   const sys = coded.filter(q => /Welcome again/.test(q.messages[0].content)).at(-1).messages[0].content;
   assert.match(sys, /SCREENSHOT 1 \(he attached it; described for you by the picture reader\):\nThe Hotel Desk home screen/); assert.match(sys, /SCREENSHOT 2 /);
+  await owner.call('POST', '/api/tai/code/act', { job: j.id, act: 'discard' });
+});
+
+test('TrivediAI Code pictures: after a change the Mac takes "before" and "after" pictures of the pages it touched (the real website, sample data) and the code page can show them', async () => {
+  // the stand-in GitHub gets the real website (not only the tiny page above), so the Mac can run it; the picture helper is this computer's
+  const G = ['-c', 'user.name=Test', '-c', 'user.email=t@example.com'], up = path.join(tmp, 'site-up'), origin = path.join(tmp, 'origin.git'), R = path.resolve(import.meta.dirname, '../..');
+  const run = (cmd, args, cwd) => new Promise((ok, no) => { const p = spawn(cmd, args, { cwd }); let o = ''; p.stdout.on('data', d => { o += d; }); p.stderr.on('data', d => { o += d; }); p.on('close', c => c ? no(new Error(args.join(' ') + ': ' + o)) : ok(o)); });
+  await run('git', ['clone', '-q', origin, up]);
+  for (const d of ['cloud/src', 'cloud/site', 'cloud/test', 'source/app', 'ledger/app', 'hotel/app', 'shopbonus/app']) fs.cpSync(path.join(R, d), path.join(up, d), { recursive: true });
+  fs.copyFileSync(path.join(R, 'cloud/build-public.sh'), path.join(up, 'cloud/build-public.sh')); fs.writeFileSync(path.join(up, '.gitignore'), 'cloud/public/\n');
+  await run('git', [...G, 'add', '-A'], up); await run('git', [...G, 'commit', '-q', '-m', 'the real website'], up); await run('git', ['push', '-q', 'origin', 'HEAD:main'], up);
+  const hasPw = ['playwright', 'playwright-core'].some(m => fs.existsSync('/opt/npm-tools/node_modules/' + m));
+  if (hasPw) { fs.mkdirSync(path.join(tmp, 'code', 'npm-tools'), { recursive: true }); fs.symlinkSync('/opt/npm-tools/node_modules', path.join(tmp, 'code', 'npm-tools', 'node_modules')); }
+  const r = await owner.call('POST', '/api/tai/code', { project: 'office', ask: 'Please make Back Office dark' }); assert.equal(r.status, 200, JSON.stringify(r.data));
+  const j = await until(async () => { const x = (await owner.call('GET', '/api/tai/code/job?job=' + r.data.job.id)).data.job; return ['review', 'failed'].includes(x.state) ? x : null; }, 'the change with pictures', 240000);
+  assert.equal(j.state, 'review', j.error);
+  assert.equal((await owner.call('GET', '/api/tai/code/view?job=' + j.id + '&kind=result')).status, 400, 'only before/after pictures');
+  assert.equal((await member.call('GET', '/api/tai/code/view?job=' + j.id + '&kind=after1')).status, 403, 'owner only');
+  if (!hasPw) { assert.match(j.viewsWhy, /file 21/); assert.deepEqual(j.views, []); }
+  else {
+    assert.ok(j.steps.includes('Taking pictures of how it looks')); assert.equal(j.viewsWhy, '');
+    assert.deepEqual(j.views.map(v => [v.url, v.before, v.after]), [['/office/', true, true]]);
+    const a = await fetch(h.url + '/api/tai/code/view?job=' + j.id + '&kind=after1', { headers: owner.hdr() }), b = await fetch(h.url + '/api/tai/code/view?job=' + j.id + '&kind=before1', { headers: owner.hdr() });
+    assert.equal(a.status, 200); assert.equal(a.headers.get('content-type'), 'image/png');
+    const pa = Buffer.from(await a.arrayBuffer()), pb = Buffer.from(await b.arrayBuffer());
+    assert.equal(pa.subarray(1, 4).toString(), 'PNG'); assert.equal(pb.subarray(1, 4).toString(), 'PNG'); assert.ok(!pa.equals(pb), 'before and after differ');
+  }
+  assert.equal(fs.existsSync(path.join(tmp, 'code', 'work', j.id + '-before')), false, 'the unchanged copy is cleaned up');
   await owner.call('POST', '/api/tai/code/act', { job: j.id, act: 'discard' });
 });

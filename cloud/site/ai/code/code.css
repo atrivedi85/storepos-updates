@@ -24,3 +24,5 @@
 .seen{margin:0 0 8px;font-size:14px}.seen summary{cursor:pointer;color:var(--go)}.seen p{margin:6px 0 0;white-space:pre-wrap;color:var(--mut)}
 .lrow{display:flex;align-items:center;justify-content:space-between;gap:10px}.micbar{display:inline-flex;align-items:center;gap:2px}.micbar .mic{width:40px;height:40px}
 .newc .micbar select{border:0;padding:4px;background:transparent;font-size:13px;color:var(--mut);border-radius:8px}
+.looks{display:grid;gap:8px;margin:14px 0}.looks .hint{margin:0}.look{display:grid;gap:6px}.lurl{font:600 13px/1 ui-monospace,Menlo,monospace;color:var(--mut)}
+.pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}.pair a{display:grid;gap:4px;text-decoration:none;color:var(--ink);font-size:13px;font-weight:600}.pair img{width:100%;border-radius:10px;border:1px solid var(--line);display:block;background:#fff}.pair a:hover img{border-color:var(--go)}

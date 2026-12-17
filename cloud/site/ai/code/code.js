@@ -91,7 +91,7 @@ function drawMain() {
   const steps = (j.steps || []).slice(-6).map(t => '<li>' + esc(t) + '</li>').join('');
   if (j.state === 'review') {
     const tests = j.testsOk === true ? '<span class="ok">Safety tests passed</span>' : j.testsOk === false ? '<span class="bad">Safety tests failed</span>' : '<span class="na">Tests not run on the Mac (GitHub runs them before publishing)</span>';
-    body += '<div class="code-out"><p class="sum">' + esc(j.summary || 'The change is ready.') + '</p>' + (j.projectNote ? '<p class="hint">' + esc(j.projectNote) + '</p>' : '') +
+    body += '<div class="code-out"><p class="sum">' + esc(j.summary || 'The change is ready.') + '</p>' + (j.projectNote ? '<p class="hint">' + esc(j.projectNote) + '</p>' : '') + looks(j) +
       '<div class="cfiles"><b>Files changed</b><ul>' + (j.changes || []).slice(0, -1).map(f => '<li><code>' + esc(f.split('|')[0].trim()) + '</code><span>' + esc((f.split('|')[1] || '').trim()) + '</span></li>').join('') + '</ul></div>' +
       '<p class="tests">' + tests + '</p>' + (j.testsOk === false && j.tests ? '<pre class="tlog">' + esc(j.tests) + '</pre>' : '') +
       '<details class="diff"' + (j.diffOpen ? ' open' : '') + '><summary data-diff>Show the exact changes</summary><pre>' + (j.diff ? diffHtml(j.diff) : 'Loading…') + '</pre></details>' +
@@ -124,6 +124,17 @@ function addShots(files) {
     shots.push({ file: f.name ? f : new File([f], 'screenshot.png', { type: f.type || 'image/png' }), url: URL.createObjectURL(f) });
   }
   drawShots();
+}
+// "How it looks": before and after pictures the Mac took of the pages this change touched (sample data, never the real data).
+function looks(j) {
+  const v = (j.views || []).filter(x => x.after);
+  if (!v.length) return j.viewsWhy ? '<p class="hint">' + esc(j.viewsWhy) + '</p>' : '';
+  const src = (side, i) => '/api/tai/code/view?job=' + encodeURIComponent(j.id) + '&kind=' + side + (i + 1) + '&v=' + (j.more || []).length;
+  return '<div class="looks"><b>How it looks</b><span class="hint">Pictures taken on your Mac with made-up sample data. Click a picture to see it full size.</span>' +
+    (j.views || []).map((x, i) => !x.after ? '' : '<div class="look"><span class="lurl">' + esc(x.url) + '</span><div class="pair">' +
+      (x.before ? '<a href="' + src('before', i) + '" target="_blank" rel="noopener"><span>Before</span><img loading="lazy" src="' + src('before', i) + '" alt="' + esc(x.url) + ' before the change"></a>' : '') +
+      '<a href="' + src('after', i) + '" target="_blank" rel="noopener"><span>After</span><img loading="lazy" src="' + src('after', i) + '" alt="' + esc(x.url) + ' after the change"></a></div>' +
+      (x.error ? '<p class="hint">The page showed an error: ' + esc(x.error) + '</p>' : '') + '</div>').join('') + '</div>';
 }
 function drawShots() {
   const el = $('#shots'); if (!el) return;
