@@ -372,8 +372,11 @@ fun Thread(tick: Int) {
     val ms = c.msgs!!
     val ls = rememberLazyListState()
     var stick by remember(c.id) { mutableStateOf(true) }
-    LaunchedEffect(ls.isScrollInProgress) { if (!ls.isScrollInProgress) stick = !ls.canScrollForward }
+    // stay at the newest message (also while pictures, tables and documents finish drawing) until the person scrolls up
+    var scrolled by remember(c.id) { mutableStateOf(false) }
+    LaunchedEffect(ls.isScrollInProgress) { if (ls.isScrollInProgress) scrolled = true else if (scrolled) { stick = !ls.canScrollForward; scrolled = false } }
     LaunchedEffect(c.id, tick, ms.size) { if (stick) ls.scrollToItem(ms.size + 1) }
+    LaunchedEffect(c.id) { repeat(16) { delay(150); if (stick) ls.scrollToItem(ms.size + 1) } }
     LazyColumn(state = ls, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
         item { if (banner.isNotEmpty()) Banner(banner) }
         itemsIndexed(ms, key = { i, _ -> c.id + i }) { i, m -> Message(m, i == ms.size - 1, tick) }
