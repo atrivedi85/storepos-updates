@@ -133,3 +133,15 @@ button,textarea,select{font:inherit;color:inherit}a{color:var(--go)}
 .chipx .nm{font-size:13px;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.chipx button{all:unset;cursor:pointer;width:28px;height:28px;display:grid;place-items:center;border-radius:7px;color:var(--mut)}.chipx button:hover{background:#eef0f6;color:var(--bad)}
 .docs{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}.doc{display:inline-flex;gap:6px;align-items:center;background:#fff;border:1px solid var(--line);border-radius:9px;padding:4px 9px;font-size:13px;max-width:100%;overflow-wrap:anywhere}.doc b{font-size:11.5px;color:var(--mut)}
 .rw{margin:0 6px 8px;font-size:13.5px}.rw summary{cursor:pointer;color:var(--go)}.rw p{margin:6px 0 0;white-space:pre-wrap;color:var(--mut);max-height:180px;overflow:auto}
+/* File skills and voice (Dec 16 2026) */
+.fcard{border:1px solid var(--line);border-radius:14px;margin:8px 0;overflow:hidden;background:#fff}
+.fhead{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 14px;background:#f6f7fb;border-bottom:1px solid var(--line)}.fhead span{font-size:12.5px;color:var(--mut)}
+.fprev{display:block;width:100%;height:420px;border:0;background:#fff}
+.ftab{max-height:360px;overflow:auto}.ftab table{border-collapse:collapse;font-size:13.5px;width:100%}.ftab th,.ftab td{border-bottom:1px solid var(--line);padding:6px 10px;text-align:left;white-space:nowrap;font-variant-numeric:tabular-nums}.ftab th{background:#fbfbfd;position:sticky;top:0}
+.fedits{margin:10px 0;padding:0 14px 0 32px;display:grid;gap:4px;font-size:14.5px}.fedits s{color:var(--mut)}
+.fcard .acts,.fcard .hint{padding:10px 14px}
+.mic{all:unset;cursor:pointer;flex:none;width:42px;height:42px;display:grid;place-items:center;border-radius:12px;color:var(--mut)}.mic svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
+.mic:hover{background:#eef0f6;color:var(--ink)}.mic.on{background:#ffe3e0;color:var(--bad);animation:micp 1.2s ease-in-out infinite}
+@keyframes micp{50%{box-shadow:0 0 0 6px rgba(179,38,30,.12)}}@media (prefers-reduced-motion:reduce){.mic.on{animation:none}}
+.mlang{border:0;background:transparent;color:var(--mut);font-size:13px;padding:0 2px;cursor:pointer;flex:none}
+.speak{all:unset;cursor:pointer;color:var(--go);font-size:12.5px;padding:4px 2px}.speak:hover{text-decoration:underline}

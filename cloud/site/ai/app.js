@@ -66,7 +66,8 @@ function inline(s) { return esc(s).replace(/`([^`\n]+)`/g, '<code>$1</code>').re
 function md(text) {
   const out = [], parts = String(text).split(/```/);
   parts.forEach((part, i) => {
-    if (i % 2) { const nl = part.indexOf('\n'), lang = nl >= 0 ? part.slice(0, nl).trim().slice(0, 20) : '', code = (nl >= 0 ? part.slice(nl + 1) : part).replace(/\n$/, '');
+    if (i % 2) { const nl = part.indexOf('\n'), head = nl >= 0 ? part.slice(0, nl).trim() : '', lang = head.slice(0, 20), code = (nl >= 0 ? part.slice(nl + 1) : part).replace(/\n$/, '');
+      const fm = /^(document|sheet|pdfedit)\b\s*(.*)$/i.exec(head); if (fm && (i < parts.length - 1)) { out.push(fileCard(fm[1].toLowerCase(), fm[2].trim(), code)); return; }
       out.push('<div class="code"><div class="bar"><span>' + esc(lang || 'code') + '</span><button type="button" data-copy>Copy</button></div><pre><code>' + esc(code) + '</code></pre></div>'); return; }
     let list = null; const flush = () => { if (list) { out.push('<' + list.t + '>' + list.items.map(x => '<li>' + x + '</li>').join('') + '</' + list.t + '>'); list = null; } };
     for (const blk of part.split(/\n{2,}/)) {
@@ -115,7 +116,7 @@ function shell() {
         <dialog class="kit" id="kit" aria-labelledby="kitT"><form method="dialog" class="kitbox"><h2 id="kitT">Brand kit</h2><p class="hint">Saved on the Mac and put on every ad.</p>
           <div class="ksite"><label for="siteUrl"><b>Your website</b><span>We take your logo, name, phone, address and photos from it.</span></label><div class="krow2"><input id="siteUrl" type="url" inputmode="url" placeholder="flyfast.in" autocomplete="url"><button type="button" class="btn dark sm" id="siteGo">Get from my website</button></div><div id="siteOut"></div></div>
           <div id="kitRows"></div><div class="acts"><button class="btn dark" value="close">Done</button></div></form></dialog>
-        <form class="box" id="form">${mediaOn() ? '<button type="button" class="clip" id="clip" aria-label="Add a picture or video" title="Add a picture or video to change"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5l-8.6 8.6a5.5 5.5 0 01-7.8-7.8l8.6-8.6a3.7 3.7 0 015.2 5.2l-8.6 8.6a1.8 1.8 0 01-2.6-2.6l8-8"/></svg></button><input type="file" id="file" multiple hidden>' : ''}<textarea id="q" rows="1" placeholder="Ask TrivediAI anything" aria-label="Your question"></textarea><button class="btn dark" id="send" type="submit">Send</button></form>
+        <form class="box" id="form">${mediaOn() ? '<button type="button" class="clip" id="clip" aria-label="Add a picture or video" title="Add a picture or video to change"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5l-8.6 8.6a5.5 5.5 0 01-7.8-7.8l8.6-8.6a3.7 3.7 0 015.2 5.2l-8.6 8.6a1.8 1.8 0 01-2.6-2.6l8-8"/></svg></button><input type="file" id="file" multiple hidden>' : ''}<textarea id="q" rows="1" placeholder="Ask TrivediAI anything" aria-label="Your question"></textarea>${SR ? '<select id="micLang" class="mlang" aria-label="Language you speak"><option value="en-US">EN</option><option value="gu-IN">ગુ</option><option value="hi-IN">हि</option></select><button type="button" class="mic" id="mic" aria-label="Speak instead of typing" title="Speak instead of typing"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3 3 0 003-3V6a3 3 0 00-6 0v6a3 3 0 003 3zm5-3a5 5 0 01-10 0M12 17v4m-3 0h6"/></svg></button>' : ''}<button class="btn dark" id="send" type="submit">Send</button></form>
       <p class="fine" id="fine">TrivediAI can be wrong. Check anything important. Your chats are saved in your account.</p></div></section></div>`;
   $('#new').onclick = () => { newChat(); $('#sh').classList.remove('open'); };
   $('#menu').onclick = () => $('#sh').classList.toggle('open');
@@ -134,9 +135,12 @@ function shell() {
     $('#att').addEventListener('click', e => { const b = e.target.closest('[data-unattach]'); if (!b) return; const k = b.dataset.unattach; if (k === 'a') setAttach(more.length ? Object.assign(more.shift(), {}) : null); else if (k[0] === 'm') { const x = more.splice(Number(k.slice(1)), 1)[0]; if (x && x.local) URL.revokeObjectURL(x.local); drawAtt(); } else if (k[0] === 'd') { docs.splice(Number(k.slice(1)), 1); drawAtt(); } });
     drawModes();
   }
+  if (SR) { const ml = $('#micLang'); try { ml.value = localStorage.getItem('tai.micLang') || 'en-US'; } catch (e) { /* none */ } ml.onchange = () => { try { localStorage.setItem('tai.micLang', ml.value); } catch (e) { /* none */ } }; $('#mic').onclick = mic; }
   q.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('#form').requestSubmit(); } };
   $('#thread').addEventListener('click', e => { const ch = e.target.closest('[data-change]'); if (ch) { const m = findMedia(ch.dataset.change); if (m) { setAttach({ from: m.job, name: m.mode === 'video' ? 'the video above' : 'the picture above', video: m.mode === 'video', thumb: m.mode === 'image' ? fileUrl(m.job) : '' }); mode = m.mode; picked = true; drawModes(); $('#q').focus(); } return; }
     const ca = e.target.closest('[data-cancel]'); if (ca) { const m = findMedia(ca.dataset.cancel); if (m) api('POST', m.mode === 'ad' ? 'ad/cancel' : m.mode === 'code' ? 'code/cancel' : 'media/cancel', { job: m.job }).then(() => poll(m)).catch(err => alert(err.message)); return; }
+    const fb = e.target.closest('[data-fact]'); if (fb) { fileAct(fb.dataset.fact, fb.dataset.fk, fb); return; }
+    const sp = e.target.closest('[data-speak]'); if (sp) { speak(sp); return; }
     const cl = e.target.closest('[data-cact]'); if (cl) { const m = findMedia(cl.dataset.k); if (m) codeAct(m, cl.dataset.cact, cl); return; }
     const dv = e.target.closest('[data-cdiff]'); if (dv) { const m = findMedia(dv.dataset.cdiff); if (m) showDiff(m, dv); return; }
     const mk = e.target.closest('[data-make]'); if (mk) { const m = findMedia(mk.dataset.make); if (m) makeAd(m, mk); return; }
@@ -223,7 +227,7 @@ function mediaBub(m) {
 function bubble(m) {
   if (m.media && m.role === 'assistant') return mediaBub(m.media);
   if (m.role === 'user') return '<div class="msg user">' + (m.src ? srcThumb(m.src) : '') + (m.docs && m.docs.length ? '<div class="docs">' + m.docs.map(d => '<span class="doc"><b>' + esc(d.kind) + '</b>' + esc(d.name) + '</span>').join('') + '</div>' : '') + (m.pics ? '<div class="docs"><span class="doc">+ ' + m.pics + ' more picture' + (m.pics > 1 ? 's' : '') + '</span></div>' : '') + '<div class="bub">' + (m.ask ? '<span class="tag">' + ({ video: 'Video', ad: 'Ad', code: 'Code' }[m.ask] || 'Picture') + '</span>' : '') + esc(m.content) + '</div></div>';
-  return '<div class="msg ai"><div class="bub">' + (m.content ? md(m.content) : '') + (m.wait ? '<span class="wait"><i></i><i></i><i></i>' + (m.thinking ? ' Thinking' : '') + '</span>' : '') + (m.error ? '<p class="err">' + esc(m.error) + '</p>' : '') + '</div>' + (m.meta ? '<div class="meta">' + esc(m.meta) + '</div>' : '') + '</div>';
+  return '<div class="msg ai"><div class="bub">' + (m.content ? md(m.content) : '') + (m.wait ? '<span class="wait"><i></i><i></i><i></i>' + (m.thinking ? ' Thinking' : '') + '</span>' : '') + (m.error ? '<p class="err">' + esc(m.error) + '</p>' : '') + '</div>' + (m.meta ? '<div class="meta">' + esc(m.meta) + (m.content && m.at && !m.wait && 'speechSynthesis' in window ? ' · <button type="button" class="speak" data-speak="' + esc(String(m.at || '')) + '">' + (SPEAK.at === m.at && SPEAK.on ? 'Stop' : 'Listen') + '</button>' : '') + '</div>' : '') + '</div>';
 }
 function drawThread(keep) {
   const col = $('#col'), th = $('#thread'), atEnd = th.scrollHeight - th.scrollTop - th.clientHeight < 80;
@@ -254,7 +258,7 @@ async function send(text) {
   if (!text || busy) return;
   if (!cur) { cur = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), msgs: [] }; chats.unshift(cur); }
   const um = { role: 'user', content: text }; if (docs.length) { um.docs = docs.map(d => ({ name: d.name, kind: d.kind, chars: d.chars, text: d.text })); docs = []; drawAtt(); }
-  cur.msgs.push(um); const a = { role: 'assistant', content: '', wait: true }; cur.msgs.push(a);
+  cur.msgs.push(um); const a = { role: 'assistant', content: '', wait: true, at: Date.now() }; cur.msgs.push(a);
   $('#q').value = ''; $('#q').style.height = 'auto'; setBusy({}); drawChats(); drawThread();
   const t0 = Date.now();
   try {
@@ -341,7 +345,8 @@ async function readDoc(f) {
   const n = f.name.toLowerCase();
   if (n.endsWith('.pdf') || f.type === 'application/pdf') {
     const pdfjs = await import('/ai/vendor/pdfjs/pdf.min.js'); pdfjs.GlobalWorkerOptions.workerSrc = '/ai/vendor/pdfjs/pdf.worker.min.js';
-    const pdf = await pdfjs.getDocument({ data: new Uint8Array(await f.arrayBuffer()) }).promise; let t = '';
+    const buf = await f.arrayBuffer(); PDFS[f.name] = buf.slice(0);   // kept while the page is open, for "change words in my PDF"
+    const pdf = await pdfjs.getDocument({ data: new Uint8Array(buf) }).promise; let t = '';
     for (let i = 1; i <= pdf.numPages && t.length < DOC_MAX; i++) { const c = await (await pdf.getPage(i)).getTextContent(); t += '\n--- page ' + i + ' ---\n' + c.items.map(x => x.str + (x.hasEOL ? '\n' : ' ')).join(''); }
     if (!t.replace(/--- page \d+ ---|\s/g, '')) throw new Error('no text in it (it looks like a scanned PDF; the AI here only reads text)');
     return { kind: 'PDF', text: t };
@@ -465,6 +470,134 @@ function watch() {
     if (!open.length) { clearInterval(watching); watching = null; return; }
     for (const md of open) await poll(md);
   }, 3000);
+}
+
+/* ----- File skills (Dec 16 2026): the AI writes ```document / ```sheet / ```pdfedit blocks; the page makes the files ----- */
+const FILES = new Map(), PDFS = {};   // block text -> card data; attached PDFs (name -> bytes), only while this page is open
+const fname2 = (n, ext) => (String(n || '').replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'TrivediAI').replace(/\.(pdf|docx?|xlsx|csv)$/i, '') + ext;
+function fileCard(kind, name, body) {
+  const k = kind + '|' + name + '|' + body; if (!FILES.has(k)) FILES.set(k, { id: 'f' + FILES.size, kind, name, body }); const f = FILES.get(k), id = f.id;
+  if (kind === 'document') {
+    const html = body.replace(/<script[\s\S]*?<\/script>/gi, '');
+    return '<div class="fcard"><div class="fhead"><b>' + esc(name || 'Document') + '</b><span>Document</span></div><iframe class="fprev" sandbox="allow-modals allow-scripts" title="Preview of ' + esc(name || 'the document') + '" srcdoc="' + esc(html + '<script>addEventListener("message",e=>{if(e.data==="print")print()})<\/script>') + '"></iframe>' +
+      '<div class="acts"><button type="button" class="btn sun sm" data-fact="print" data-fk="' + id + '">Print / Save as PDF</button><button type="button" class="btn line sm" data-fact="word" data-fk="' + id + '">Download Word</button></div></div>';
+  }
+  if (kind === 'sheet') {
+    const rows = csv(body);
+    return '<div class="fcard"><div class="fhead"><b>' + esc(name || 'Spreadsheet') + '</b><span>' + rows.length + ' rows</span></div><div class="ftab"><table>' + rows.slice(0, 40).map((r, i) => '<tr>' + r.map(c => i ? '<td>' + esc(c) + '</td>' : '<th>' + esc(c) + '</th>').join('') + '</tr>').join('') + '</table></div>' + (rows.length > 40 ? '<p class="hint">Showing the first 40 rows.</p>' : '') +
+      '<div class="acts"><button type="button" class="btn sun sm" data-fact="xlsx" data-fk="' + id + '">Download Excel</button><button type="button" class="btn line sm" data-fact="csv" data-fk="' + id + '">Download CSV</button></div></div>';
+  }
+  let list = []; try { list = JSON.parse(body); if (!Array.isArray(list)) list = []; } catch (e) { list = []; }
+  return '<div class="fcard"><div class="fhead"><b>Change words in ' + esc(name || 'your PDF') + '</b><span>PDF</span></div>' + (list.length ? '<ul class="fedits">' + list.map(x => '<li><s>' + esc(x.find) + '</s> → <b>' + esc(x.replace) + '</b></li>').join('') + '</ul>' : '<p class="err">The AI did not list the changes clearly. Ask again.</p>') +
+    (f.out ? '<p class="hint">' + esc(f.out) + '</p>' : '') + '<div class="acts">' + (list.length ? '<button type="button" class="btn sun sm" data-fact="pdfedit" data-fk="' + id + '">Make the new PDF</button>' : '') + '</div></div>';
+}
+function csv(t) {
+  const rows = [], d = t.includes('\t') && !t.split('\n')[0].includes(',') ? '\t' : ','; let row = [], cell = '', q = false;
+  for (let i = 0; i < t.length; i++) { const c = t[i];
+    if (q) { if (c === '"' && t[i + 1] === '"') { cell += '"'; i++; } else if (c === '"') q = false; else cell += c; }
+    else if (c === '"') q = true; else if (c === d) { row.push(cell); cell = ''; } else if (c === '\n' || c === '\r') { if (c === '\r' && t[i + 1] === '\n') i++; row.push(cell); cell = ''; if (row.some(x => x !== '')) rows.push(row); row = []; } else cell += c; }
+  row.push(cell); if (row.some(x => x !== '')) rows.push(row); return rows;
+}
+function save2(blob, name) { const a = document.createElement('a'), u = URL.createObjectURL(blob); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); }
+const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return b => { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = t[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }; })();
+function zip(files) {   // files: [[name, string]], stored (no compression): enough for a small .xlsx
+  const enc = new TextEncoder(), parts = [], cd = []; let off = 0;
+  for (const [name, text] of files) {
+    const nb = enc.encode(name), data = enc.encode(text), crc = CRC(data), h = new DataView(new ArrayBuffer(30));
+    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint32(14, crc, true); h.setUint32(18, data.length, true); h.setUint32(22, data.length, true); h.setUint16(26, nb.length, true);
+    parts.push(new Uint8Array(h.buffer), nb, data);
+    const c = new DataView(new ArrayBuffer(46)); c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint32(16, crc, true); c.setUint32(20, data.length, true); c.setUint32(24, data.length, true); c.setUint16(28, nb.length, true); c.setUint32(42, off, true);
+    cd.push(new Uint8Array(c.buffer), nb); off += 30 + nb.length + data.length;
+  }
+  const cdLen = cd.reduce((n, x) => n + x.length, 0), e = new DataView(new ArrayBuffer(22));
+  e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, cdLen, true); e.setUint32(16, off, true);
+  return new Blob([...parts, ...cd, new Uint8Array(e.buffer)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+}
+function xlsx(rows, sheet) {
+  const x = v => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '');
+  const col = n => { let s = ''; n++; while (n) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
+  const data = rows.map((r, i) => '<row r="' + (i + 1) + '">' + r.map((v, j) => { const ref = col(j) + (i + 1), t = String(v).trim();
+    return i && /^-?\d+(\.\d+)?$/.test(t) && t.length < 16 ? '<c r="' + ref + '"><v>' + t + '</v></c>' : '<c r="' + ref + '" t="inlineStr"' + (i ? '' : ' s="1"') + '><is><t xml:space="preserve">' + x(v) + '</t></is></c>'; }).join('') + '</row>').join('');
+  return zip([
+    ['[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>'],
+    ['_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
+    ['xl/workbook.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="' + x(String(sheet || 'Sheet1').slice(0, 31).replace(/[\\/?*\[\]:]/g, ' ')) + '" sheetId="1" r:id="rId1"/></sheets></workbook>'],
+    ['xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'],
+    ['xl/styles.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="1"><fill><patternFill patternType="none"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="2"><xf/><xf fontId="1" applyFont="1"/></cellXfs></styleSheet>'],
+    ['xl/worksheets/sheet1.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>' + data + '</sheetData></worksheet>']]);
+}
+async function fileAct(act, id, btn) {
+  const f = [...FILES.values()].find(x => x.id === id); if (!f) return;
+  if (act === 'print') { const fr = btn.closest('.fcard').querySelector('iframe'); fr.contentWindow.postMessage('print', '*'); return; }
+  if (act === 'word') return save2(new Blob(['<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"></head><body>' + f.body.replace(/<script[\s\S]*?<\/script>/gi, '').replace(/^[\s\S]*?<body[^>]*>|<\/body>[\s\S]*$/gi, '') + '</body></html>'], { type: 'application/msword' }), fname2(f.name, '.doc'));
+  if (act === 'csv') return save2(new Blob(['\ufeff' + f.body], { type: 'text/csv;charset=utf-8' }), fname2(f.name, '.csv'));
+  if (act === 'xlsx') return save2(xlsx(csv(f.body), fname2(f.name, '')), fname2(f.name, '.xlsx'));
+  if (act === 'pdfedit') {
+    let bytes = PDFS[f.name] || (Object.keys(PDFS).length === 1 ? Object.values(PDFS)[0] : null);
+    if (!bytes) { const pick = await new Promise(res => { const i = document.createElement('input'); i.type = 'file'; i.accept = 'application/pdf,.pdf'; i.onchange = () => res(i.files[0]); i.click(); }); if (!pick) return; bytes = PDFS[pick.name] = await pick.arrayBuffer(); }
+    btn.disabled = true; btn.textContent = 'Making…';
+    try { const r = await pdfReplace(bytes, JSON.parse(f.body)); save2(new Blob([r.out], { type: 'application/pdf' }), fname2(f.name, '') + ' - new.pdf');
+      f.out = r.notes.join(' '); } catch (e) { f.out = 'Could not change the PDF: ' + (e.message || e); }
+    btn.disabled = false; btn.textContent = 'Make the new PDF'; drawThread(true);
+  }
+}
+let pdfLibP = null;
+const pdfLib = () => pdfLibP || (pdfLibP = new Promise((ok, no) => { const s = document.createElement('script'); s.src = '/ai/vendor/pdf-lib/pdf-lib.min.js'; s.onload = () => ok(window.PDFLib); s.onerror = () => no(new Error('the PDF tool did not load')); document.head.appendChild(s); }));
+async function pdfReplace(buf, edits) {
+  const pdfjs = await import('/ai/vendor/pdfjs/pdf.min.js'); pdfjs.GlobalWorkerOptions.workerSrc = '/ai/vendor/pdfjs/pdf.worker.min.js';
+  const PL = await pdfLib(), src = await pdfjs.getDocument({ data: new Uint8Array(buf.slice(0)) }).promise, doc = await PL.PDFDocument.load(buf.slice(0)), notes = [];
+  const fonts = { sans: await doc.embedFont(PL.StandardFonts.Helvetica), serif: await doc.embedFont(PL.StandardFonts.TimesRoman) }, count = edits.map(() => 0);
+  for (let p = 1; p <= src.numPages; p++) {
+    const tc = await (await src.getPage(p)).getTextContent(), page = doc.getPage(p - 1), lines = new Map();
+    for (const it of tc.items) { if (!it.str) continue; const y = Math.round(it.transform[5]); if (!lines.has(y)) lines.set(y, []); lines.get(y).push(it); }
+    for (const items of lines.values()) {
+      items.sort((a, b) => a.transform[4] - b.transform[4]); let text = ''; const map = [];
+      for (const it of items) { for (let i = 0; i < it.str.length; i++) map.push([it, i]); text += it.str; }
+      // apply every change to this line; the line is then redrawn from the first change to its end, so longer words push the rest along
+      let line = text, first = -1;
+      edits.forEach((ed, k) => {
+        const find = String(ed.find || ''), rep = String(ed.replace || ''); if (!find) return;
+        let at = line.indexOf(find), ci = false; if (at < 0) { at = line.toLowerCase().indexOf(find.toLowerCase()); ci = at >= 0; }
+        while (at >= 0) { count[k]++; if (first < 0 || at < first) first = at; line = line.slice(0, at) + rep + line.slice(at + find.length); const nx = at + rep.length; at = ci ? line.toLowerCase().indexOf(find.toLowerCase(), nx) : line.indexOf(find, nx); }
+      });
+      if (first < 0 || first >= map.length) continue;
+      const [a, ai] = map[first], last = items[items.length - 1], size = Math.hypot(a.transform[2], a.transform[3]) || a.height || 11, y = a.transform[5];
+      const fam = ((tc.styles[a.fontName] || {}).fontFamily || '').toLowerCase(), font = /serif/.test(fam) && !/sans/.test(fam) ? fonts.serif : fonts.sans;
+      const wAll = font.widthOfTextAtSize(a.str, size) || 1, x0 = a.transform[4] + a.width * (font.widthOfTextAtSize(a.str.slice(0, ai), size) / wAll);
+      const x1 = last.transform[4] + last.width, tail = line.slice(first);
+      page.drawRectangle({ x: x0 - 0.5, y: y - size * 0.3, width: x1 - x0 + 1.5, height: size * 1.25, color: PL.rgb(1, 1, 1) });
+      const scale = a.width / wAll;   // the PDF's own font is a little wider or narrower than ours: keep the same overall size
+      page.drawText(tail, { x: x0, y, size: size * Math.min(1.08, Math.max(0.92, scale)), font, color: PL.rgb(0, 0, 0) });
+    }
+  }
+  edits.forEach((ed, k) => notes.push(count[k] ? '"' + ed.find + '" changed ' + count[k] + (count[k] > 1 ? ' times.' : ' time.') : '"' + ed.find + '" was not found in the PDF.'));
+  return { out: await doc.save(), notes };
+}
+/* ----- Voice: speak instead of typing (the browser's own speech recognition), and Listen to an answer ----- */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null;
+function mic() {
+  const b = $('#mic'), q = $('#q');
+  if (rec) { rec.stop(); return; }
+  rec = new SR(); rec.lang = $('#micLang').value; rec.continuous = true; rec.interimResults = true;
+  const base = q.value ? q.value.replace(/\s*$/, ' ') : ''; let done = '';
+  rec.onresult = e => { let live = ''; for (let i = e.resultIndex; i < e.results.length; i++) { if (e.results[i].isFinal) done += e.results[i][0].transcript; else live += e.results[i][0].transcript; } q.value = base + done + live; q.dispatchEvent(new Event('input')); };
+  rec.onerror = e => { if (e.error === 'not-allowed') alert('Allow the microphone for trivedipos.com in your browser to speak to TrivediAI.'); else if (e.error !== 'no-speech' && e.error !== 'aborted') alert('The microphone stopped: ' + e.error); };
+  rec.onend = () => { rec = null; b.classList.remove('on'); b.setAttribute('aria-label', 'Speak instead of typing'); q.focus(); };
+  rec.start(); b.classList.add('on'); b.setAttribute('aria-label', 'Stop listening');
+}
+const SPEAK = { at: null, on: false };
+function speak(btn) {
+  const at = Number(btn.dataset.speak), was = SPEAK.on && SPEAK.at === at; speechSynthesis.cancel(); SPEAK.on = false; SPEAK.at = null;
+  if (!was) {
+    const m = cur && cur.msgs.find(x => x.at === at); if (!m) return;
+    const t = m.content.replace(/```[\s\S]*?```/g, ' ').replace(/[*#`>_]/g, '').replace(/\s+/g, ' ').trim(), u = new SpeechSynthesisUtterance(t);
+    u.lang = /[\u0A80-\u0AFF]/.test(t) ? 'gu-IN' : /[\u0900-\u097F]/.test(t) ? 'hi-IN' : 'en-US';
+    const v = speechSynthesis.getVoices().find(x => x.lang && x.lang.toLowerCase().startsWith(u.lang.slice(0, 2))); if (v) u.voice = v;
+    u.onend = u.onerror = () => { SPEAK.on = false; SPEAK.at = null; drawThread(true); };
+    SPEAK.at = at; SPEAK.on = true; speechSynthesis.speak(u);
+  }
+  drawThread(true);
 }
 
 /* ----- Code mode (site owner): the Mac AI changes one of his projects on its own branch; live only when he says ----- */
