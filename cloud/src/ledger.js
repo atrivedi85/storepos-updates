@@ -824,7 +824,7 @@ export class Ledger extends DurableObject {
         this.sql.exec('DELETE FROM store_members WHERE user=?', u.username);
         this.sql.exec('DELETE FROM sessions WHERE user=?', u.username);
         this.sql.exec('DELETE FROM usettings WHERE username=?', u.username);
-        this.sql.exec('DELETE FROM tai_chat WHERE user=?', u.username);   // their TrivediAI saved chats go with the login
+        this.sql.exec('DELETE FROM tai_chat WHERE user=?', u.username); this.sql.exec('DELETE FROM tai_proj WHERE user=?', u.username);   // their TrivediAI saved chats go with the login
         this.sql.exec('DELETE FROM users WHERE username=?', u.username);
         this.log(me.username, 'deleted the login', u.username, '(removed from ' + shared + ' shared compan' + (shared === 1 ? 'y' : 'ies') + ')');
         return json(200, { ok: true, shared });

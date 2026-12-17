@@ -15,7 +15,7 @@ globalThis.window = globalThis;
 await import('../../ledger/app/vault.js');
 const V = globalThis.LDVault, PW = 'correct horse battery';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-let h, L, owner, member, staff, agent, tmp, fake, fakeUrl, seen = [], slow = 0, open = 0, unloaded = [], planned = [];
+let h, L, owner, member, staff, agent, tmp, fake, fakeUrl, seen = [], slow = 0, open = 0, unloaded = [], planned = [], eyes = false;   // eyes: the picture reader is "installed"
 class Br {
   constructor(ip) { this.jar = {}; this.ip = ip; }
   hdr(extra) { return { 'x-ld': '1', 'cf-connecting-ip': this.ip, cookie: Object.entries(this.jar).map(([k, v]) => k + '=' + v).join('; '), ...extra }; }
@@ -33,7 +33,7 @@ async function until(fn, what, ms = 15000) { const t0 = Date.now(); for (;;) { c
 // The stand-in for Ollama: lists two models and "answers" by sending back words one line at a time, like the real one.
 function fakeOllama() {
   return http.createServer((req, res) => {
-    if (req.url === '/api/tags') return res.end(JSON.stringify({ models: [{ name: 'sample-coder:latest', size: 51 * 1024 ** 3 }, { name: 'sample-big:120b', size: 65 * 1024 ** 3 }] }));
+    if (req.url === '/api/tags') return res.end(JSON.stringify({ models: [{ name: 'sample-coder:latest', size: 51 * 1024 ** 3 }, { name: 'sample-big:120b', size: 65 * 1024 ** 3 }].concat(eyes ? [{ name: 'sample-eyes-vl:7b', size: 19 * 1024 ** 3 }] : []) }));
     if (req.url === '/api/ps') return res.end(JSON.stringify({ models: [{ name: 'sample-coder:latest' }] }));
     if (req.url === '/api/generate' && req.method === 'POST') { let b = ''; req.on('data', d => { b += d; }); req.on('end', () => { unloaded.push(JSON.parse(b)); res.end('{}'); }); return; }
     if (req.url === '/api/chat' && req.method === 'POST') {
@@ -512,7 +512,7 @@ test('TrivediAI Code mode: only the owner; the Mac AI changes only the picked pr
 
 test('TrivediAI saved chats: each person\'s chats are kept in their own account, and only they can read, change or delete them', async () => {
   const msgs = [{ role: 'user', content: 'What is a night audit?' }, { role: 'assistant', content: 'It closes the hotel day.' }];
-  assert.deepEqual((await member.call('GET', '/api/tai/chats')).data, { chats: [] });
+  assert.deepEqual((await member.call('GET', '/api/tai/chats')).data, { chats: [], projects: [] });
   assert.equal((await staff.call('GET', '/api/tai/chats')).status, 403);
   assert.equal((await member.call('POST', '/api/tai/chats/save', { id: 'bad id!', msgs })).status, 400);
   assert.equal((await member.call('POST', '/api/tai/chats/save', { id: 'chat1abc', title: 'What is a night audit?', msgs })).status, 200);
@@ -754,4 +754,54 @@ test('TrivediAI Code keeps going as one chat: after a change is thrown away (or 
   assert.equal((await owner.call('POST', '/api/tai/code/act', { job: w.data.job.id, act: 'delete' })).status, 400, 'cancel it first');
   await until(async () => { const x = (await owner.call('GET', '/api/tai/code/job?job=' + w.data.job.id)).data.job; return x.state === 'review' ? x : null; }, 'the last change', 240000);
   assert.equal((await owner.call('POST', '/api/tai/code/act', { job: w.data.job.id, act: 'delete' })).status, 200);
+});
+
+test('TrivediAI projects: each person makes their own projects (name and notes), chats go in and out of them, the AI reads the notes; nobody sees another person\'s', async () => {
+  assert.equal((await member.call('POST', '/api/tai/chats/project', { name: '   ' })).status, 400, 'a name is needed');
+  const p1 = (await member.call('POST', '/api/tai/chats/project', { name: 'Hotel   marketing', notes: 'We run 3 hotels in Evansville. Answer like a pirate.' })).data.project;
+  assert.match(p1.id, /^p[a-z0-9]+$/); assert.equal(p1.name, 'Hotel marketing');
+  const p2 = (await member.call('POST', '/api/tai/chats/project', { name: 'Taxes' })).data.project;
+  let l = (await member.call('GET', '/api/tai/chats')).data; assert.deepEqual(l.projects.map(p => p.name), ['Hotel marketing', 'Taxes']);
+  assert.deepEqual((await owner.call('GET', '/api/tai/chats')).data.projects, [], 'the owner does not see them either');
+  assert.equal((await owner.call('POST', '/api/tai/chats/project', { id: p1.id, name: 'mine now' })).status, 404, 'not someone else\'s');
+  assert.equal((await member.call('POST', '/api/tai/chats/project', { id: p1.id, name: 'Hotel ads', notes: 'We run 3 hotels in Evansville. Answer like a pirate.' })).data.project.name, 'Hotel ads');
+  // a chat saved in a project; saving again without "project" keeps it there; move it; a project that is not theirs is refused
+  assert.equal((await member.call('POST', '/api/tai/chats/save', { id: 'projchat1', title: 'Flyer', msgs: [{ role: 'user', content: 'hi' }], project: p1.id })).status, 200);
+  assert.equal((await member.call('POST', '/api/tai/chats/save', { id: 'projchat1', title: 'Flyer', msgs: [{ role: 'user', content: 'hi again' }] })).status, 200);
+  l = (await member.call('GET', '/api/tai/chats')).data; assert.equal(l.chats.find(c => c.id === 'projchat1').proj, p1.id);
+  assert.equal((await member.call('GET', '/api/tai/chats/one?id=projchat1')).data.proj, p1.id);
+  assert.equal((await member.call('POST', '/api/tai/chats/move', { id: 'projchat1', project: p2.id })).status, 200);
+  assert.equal((await member.call('GET', '/api/tai/chats')).data.chats.find(c => c.id === 'projchat1').proj, p2.id);
+  assert.equal((await member.call('POST', '/api/tai/chats/move', { id: 'projchat1', project: 'pnothere1' })).status, 404);
+  assert.equal((await member.call('POST', '/api/tai/chats/move', { id: 'projchat1', project: p1.id })).status, 200);
+  // the AI is told the project's notes
+  const a = await member.call('POST', '/api/tai/ask', { project: p1.id, messages: [{ role: 'user', content: 'Write a flyer' }] }); assert.equal(a.status, 200, JSON.stringify(a.data));
+  await answer(member, a.data.id);
+  assert.match(seen.at(-1).messages[0].content, /This chat is in the person's project "Hotel ads"\. Their notes for the project \(follow them\):\nWe run 3 hotels in Evansville\. Answer like a pirate\.$/);
+  const b = await owner.call('POST', '/api/tai/ask', { project: p1.id, messages: [{ role: 'user', content: 'Write a flyer' }] }); await answer(owner, b.data.id);
+  assert.doesNotMatch(seen.at(-1).messages[0].content, /pirate/, 'someone else\'s project notes are never used');
+  // deleting a project keeps its chats (outside any project)
+  assert.equal((await member.call('POST', '/api/tai/chats/project/delete', { id: p1.id })).status, 200);
+  l = (await member.call('GET', '/api/tai/chats')).data; assert.deepEqual(l.projects.map(p => p.name), ['Taxes']); assert.equal(l.chats.find(c => c.id === 'projchat1').proj, '');
+  await member.call('POST', '/api/tai/chats/delete', { id: 'projchat1' }); await member.call('POST', '/api/tai/chats/project/delete', { id: p2.id });
+});
+
+test('TrivediAI pictures in a chat question ("take a picture of a math problem: solve this"): they go to the picture reader on the Mac, checked on the way', async () => {
+  const pic = Buffer.from('a photo of 12 x 7 = ?').toString('base64');
+  let a = await member.call('POST', '/api/tai/ask', { model: 'sample-big:120b', messages: [{ role: 'user', content: 'Solve this', images: [pic] }] });
+  assert.equal(a.status, 400); assert.match(a.data.error, /The picture reader is not installed on the Mac yet/);
+  eyes = true;
+  assert.equal((await member.call('POST', '/api/tai/ask', { messages: [{ role: 'user', content: 'Solve this', images: ['not a picture!'] }] })).status, 400);
+  assert.equal((await member.call('POST', '/api/tai/ask', { messages: [{ role: 'user', content: 'Solve this', images: [pic, pic, pic, pic, pic] }] })).status, 400, 'at most 4');
+  assert.equal((await member.call('POST', '/api/tai/ask', { messages: [{ role: 'user', content: 'Solve this', images: ['A'.repeat(2600004)] }] })).status, 400, 'too big');
+  a = await member.call('POST', '/api/tai/ask', { model: 'sample-big:120b', messages: [{ role: 'user', content: 'hi' }, { role: 'assistant', content: 'hello' }, { role: 'user', content: 'Solve this', images: [pic] }] });
+  assert.equal(a.status, 200, JSON.stringify(a.data)); assert.equal(a.data.model, 'sample-eyes-vl:7b', 'a question with a picture goes to the picture reader');
+  const got = await answer(member, a.data.id); assert.match(got.text, /You asked: Solve this/);
+  const q = seen.at(-1); assert.equal(q.model, 'sample-eyes-vl:7b'); assert.deepEqual(q.messages.at(-1).images, [pic]); assert.equal(q.messages.at(-1).content, 'Solve this');
+  assert.equal(q.messages[1].images, undefined);
+  a = await member.call('POST', '/api/tai/ask', { messages: [{ role: 'user', content: '', images: [pic] }] }); assert.equal(a.status, 200, 'a picture alone is a question too');
+  await answer(member, a.data.id); assert.equal(seen.at(-1).messages.at(-1).content, 'What is in this picture?');
+  a = await member.call('POST', '/api/tai/ask', { model: 'sample-big:120b', messages: [{ role: 'user', content: 'no picture now' }] }); await answer(member, a.data.id);
+  assert.equal(seen.at(-1).model, 'sample-big:120b', 'without a picture the chosen model answers');
+  eyes = false;
 });

@@ -33,6 +33,7 @@ async function api(method, path, body) {
 const mmss = ms => { const s = Math.max(0, Math.round(ms / 1000)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 const when = t => { if (!t) return ''; const d = new Date(t), now = new Date(); return d.toDateString() === now.toDateString() ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : d.toLocaleDateString([], { month: 'short', day: 'numeric' }); };
 const busy = j => !!j && (['new', 'waiting', 'working'].includes(j.state) || j.live === 'working');
+const locked = j => !!j && (['waiting', 'working'].includes(j.state) || j.live === 'working');   // "Sending" (files that never arrived) can still be deleted
 function status(c) {
   if (c.state === 'waiting') return ['work', 'Waiting'];
   if (c.state === 'new') return ['work', 'Sending'];
@@ -116,7 +117,7 @@ function drawList() {
     return '<div class="pgroup"><div class="prow"><button type="button" class="ptog' + (shut ? '' : ' open') + '" data-proj="' + esc(p.id) + '" aria-expanded="' + !shut + '">' + I.caret + I.folder + '<span>' + esc(p.name) + '</span>' + (rows.length ? '<b>' + rows.length + '</b>' : '') + '</button>' +
       '<button type="button" class="ib pnew" data-new="' + esc(p.id) + '" aria-label="New chat in ' + esc(p.name) + '" title="New chat in ' + esc(p.name) + '">' + I.plus + '</button></div>' +
       (shut ? '' : rows.map(c => { const [k, t] = status(c); return '<div class="crow2' + (c.id === pick ? ' on' : '') + '"><button type="button" class="citem' + (c.id === pick ? ' on' : '') + '" data-id="' + esc(c.id) + '">' + I.chat + '<span class="t">' + esc(c.title || c.ask) + '</span>' + (k === 'live' || k === 'gone' ? '' : '<span class="st ' + k + '">' + t + '</span>') + '</button>' +
-        (busy(c) ? '' : '<button type="button" class="ib cdel" data-del="' + esc(c.id) + '" aria-label="Delete chat: ' + esc((c.title || c.ask).slice(0, 60)) + '" title="Delete this chat">' + I.trash + '</button>') + '</div>'; }).join('')) + '</div>';
+        (locked(c) ? '' : '<button type="button" class="ib cdel" data-del="' + esc(c.id) + '" aria-label="Delete chat: ' + esc((c.title || c.ask).slice(0, 60)) + '" title="Delete this chat">' + I.trash + '</button>') + '</div>'; }).join('')) + '</div>';
   }).join('');
 }
 // ---- the conversation ----
@@ -127,8 +128,8 @@ function roundStatus(h) {
 }
 function drawMain() {
   const col = $('#col');
-  const del = $('#del'); del.hidden = !pick || !job; del.disabled = busy(job);
-  del.title = busy(job) ? 'The AI is working on this chat. Cancel it first, then you can delete it.' : 'Delete this whole chat';
+  const del = $('#del'); del.hidden = !pick || !job; del.disabled = locked(job);
+  del.title = locked(job) ? 'The AI is working on this chat. Cancel it first, then you can delete it.' : 'Delete this whole chat';
   if (!pick) {
     $('#ttl').innerHTML = '<span>' + (newProject ? esc(projName(newProject)) : 'TrivediAI Code') + '</span>' + (newProject ? '<i>/</i><b>New chat</b>' : '');
     const n = list.filter(busy).length;
@@ -355,7 +356,7 @@ async function onClick(e) {
   const b = e.target.closest('[data-act]'); if (!b || !job) return;
   const act = b.dataset.act, jid = job.id;
   if (act === 'again') { $('#q').value = job.ask; $('#q').dispatchEvent(new Event('input')); $('#q').focus(); return; }
-  if (act === 'delete') { if (busy(job)) { alert('The AI is working on this chat. Press Cancel first, then you can delete it.'); return; } delChat(jid); return; }
+  if (act === 'delete') { if (locked(job)) { alert('The AI is working on this chat. Press Cancel first, then you can delete it.'); return; } delChat(jid); return; }
   if (act === 'cancel') { if (!confirm('Cancel this change?')) return; try { await api('POST', 'code/cancel', { job: jid }); } catch (err) { alert(err.message); } return refresh(true); }
   if (act === 'discard' && !confirm('Throw this change away? Nothing on the website changes.')) return;
   if (act === 'live' && !confirm(job.testsOk === false ? 'The safety tests failed, so GitHub will not publish it. Send it anyway?' : 'Put this change live on trivedipos.com?')) return;

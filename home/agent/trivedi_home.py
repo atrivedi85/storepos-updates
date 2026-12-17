@@ -12,7 +12,7 @@ Run:  python3 trivedi_home.py            (uses config.json next to this file)
 """
 import base64, json, mimetypes, os, re, shutil, signal, subprocess, sys, threading, time, urllib.error, urllib.request, uuid
 
-VERSION = '1.12.1'   # 1.12.1: each answer of the AI stays in the chat (replies). 1.12.0: files (PDF, Word, Excel as text) and screenshots with any request in a code chat; delete a chat. 1.11.0: before and after pictures of each code change (sample data, Chrome on the Mac); a code change keeps going as one chat. 1.10.0: screenshots for code changes, read by Qwen3-VL. 1.9.1: a list of code changes for trivedipos.com/ai/code. 1.9.0: ads and videos are planned from what the business's website says (words + photos). 1.8.0: several pictures per video (each starts a part) and per ad (scene pictures). 1.7.0: DeepSeek V4 Flash in chat (antirez's ds4, started when picked, put away for other work). 1.6.0: Code mode (the owner asks for a change to his projects; made here on a branch, live only when he presses Make it live). 1.5.0: shared with family logins (own creations, own brand kit). 1.4.0: brand kit from the owner's website. 1.3.1: videos up to 60 s (made in parts). 1.1.0 (Dec 15 2026): TrivediAI chat (Ollama). 1.2.0: pictures and video (Draw Things). 1.3.0: Ad Maker
+VERSION = '1.13.0'   # 1.13.0: pictures in TrivediAI chat questions go to the picture reader. 1.12.1: each answer of the AI stays in the chat (replies). 1.12.0: files (PDF, Word, Excel as text) and screenshots with any request in a code chat; delete a chat. 1.11.0: before and after pictures of each code change (sample data, Chrome on the Mac); a code change keeps going as one chat. 1.10.0: screenshots for code changes, read by Qwen3-VL. 1.9.1: a list of code changes for trivedipos.com/ai/code. 1.9.0: ads and videos are planned from what the business's website says (words + photos). 1.8.0: several pictures per video (each starts a part) and per ad (scene pictures). 1.7.0: DeepSeek V4 Flash in chat (antirez's ds4, started when picked, put away for other work). 1.6.0: Code mode (the owner asks for a change to his projects; made here on a branch, live only when he presses Make it live). 1.5.0: shared with family logins (own creations, own brand kit). 1.4.0: brand kit from the owner's website. 1.3.1: videos up to 60 s (made in parts). 1.1.0 (Dec 15 2026): TrivediAI chat (Ollama). 1.2.0: pictures and video (Draw Things). 1.3.0: Ad Maker
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG_PATH = os.environ.get('TRIVEDI_HOME_CONFIG') or os.path.join(HERE, 'config.json')
 POLLERS = 4                      # how many "anything for me?" calls wait at the same time
@@ -435,7 +435,7 @@ def ai_sweep():
 def ai_run(aid, model, messages):
     a = AI[aid]
     try:
-        size = sum(len(m.get('content') or '') for m in messages) // 3 + 4096     # room for files read into the question (about 3 letters a token)
+        size = sum(len(m.get('content') or '') for m in messages) // 3 + 4096 + 1600 * sum(len(m.get('images') or []) for m in messages)   # room for files and pictures (about 3 letters a token)
         ctx = 32768 if size <= 32768 else 65536 if size <= 65536 else 131072   # few sizes: Ollama reloads a model when this changes
         with ollama('/api/chat', {'model': model, 'messages': messages, 'stream': True, 'keep_alive': '30m', 'options': {'num_ctx': ctx}}, timeout=900) as r:
             for line in r:
@@ -479,9 +479,16 @@ def op_ai_start(a, body):
         b = json.loads(body.decode('utf-8'))
     except Exception:
         raise ValueError('Bad request')
-    msgs = [{'role': m.get('role'), 'content': str(m.get('content') or '')} for m in (b.get('messages') or []) if isinstance(m, dict) and m.get('role') in ('system', 'user', 'assistant')]
+    msgs = []
+    for m in (b.get('messages') or []):
+        if isinstance(m, dict) and m.get('role') in ('system', 'user', 'assistant'):
+            o = {'role': m.get('role'), 'content': str(m.get('content') or '')}
+            if m.get('role') == 'user' and isinstance(m.get('images'), list) and m['images']:
+                o['images'] = [str(x) for x in m['images'][:4] if isinstance(x, str) and re.fullmatch(r'[A-Za-z0-9+/]+={0,2}', x)]
+            msgs.append(o)
     if not msgs or msgs[-1]['role'] != 'user':
         raise ValueError('Nothing to answer')
+    seeing = any(m.get('images') for m in msgs)
     if MEDIA_RUN['video']:
         raise ValueError('The Mac is making a video right now and needs all its memory for it. Chat is back as soon as the video is done (usually a few minutes).')
     ms = ai_models()
@@ -491,6 +498,12 @@ def op_ai_start(a, body):
     model = b.get('model') if b.get('model') in names else (names[0] if names else None)
     if not model:
         raise ValueError('No AI model is downloaded on the Mac yet.')
+    if seeing:   # Dec 17 2026: a question with a picture (a photo of a math problem, a scanned page) goes to the picture reader
+        want = (CFG.get('code') or {}).get('vision') or 'qwen3-vl:30b'
+        eyes = want if want in names else next((n for n in names if re.search(r'(^|[-:_])vl\b|vision|llava', n, re.I)), None)
+        if not eyes:
+            raise ValueError('The picture reader is not installed on the Mac yet, so TrivediAI cannot read pictures.')
+        model = eyes
     if model == DS_NAME:
         if RUNNING['job']:
             raise ValueError('The Mac is making a picture, video, ad or code change right now. DeepSeek needs all its memory, so it can answer as soon as that is done. Other chat models can answer now.')

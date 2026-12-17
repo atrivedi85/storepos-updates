@@ -25,9 +25,13 @@ const SYSTEM = 'You are TrivediAI, an AI assistant on trivedipos.com. You run on
   '3. Changing words in a PDF the person attached (a name, a date, a room number) while the PDF keeps its exact look: reply with a code block whose first line is ```pdfedit The attached file name.pdf containing a JSON list like [{"find": "exact text as it appears in the file", "replace": "new text"}]. Copy each find exactly from the attached file text. The page makes the new PDF.\n' +
   'Never say you cannot make files: use these blocks. Keep the words around a block short.';
 
-const CHAT_MAX = 1500000, CHAT_KEEP = 300;   // one saved chat at most ~1.5 MB; the newest 300 chats per person are kept
+const CHAT_MAX = 1500000, CHAT_KEEP = 300, PROJ_MAX = 100, NOTES_MAX = 8000;
+const IMG_ONE = 2600000, IMG_ALL = 6000000, IMG_N = 4;   // pictures in a question (base64 JPEG, made small in the browser): at most 4, about 4.5 MB in all   // one saved chat at most ~1.5 MB; the newest 300 chats per person are kept
 export function taiInit(sql) {
   sql.exec('CREATE TABLE IF NOT EXISTS tai_chat(user TEXT NOT NULL, id TEXT NOT NULL, title TEXT NOT NULL, data TEXT NOT NULL, upd INTEGER NOT NULL, PRIMARY KEY(user, id)); CREATE INDEX IF NOT EXISTS tai_chat_u ON tai_chat(user, upd)');
+  // Projects (Dec 17 2026, like the Claude app): each person's own folders of chats, with notes the AI reads in every chat of the project
+  sql.exec('CREATE TABLE IF NOT EXISTS tai_proj(user TEXT NOT NULL, id TEXT NOT NULL, name TEXT NOT NULL, notes TEXT NOT NULL DEFAULT \'\', made INTEGER NOT NULL, PRIMARY KEY(user, id))');
+  try { sql.exec("ALTER TABLE tai_chat ADD COLUMN proj TEXT NOT NULL DEFAULT ''"); } catch (e) { /* already there */ }
 }
 const chatId = s => (/^[a-z0-9]{4,40}$/.test(String(s || '')) ? String(s) : '');
 
@@ -55,12 +59,35 @@ export async function aiUser(L, req, p, me, H) {
   if (!can) return H.json(403, { error: 'TrivediAI is not turned on for your login. Ask the owner to turn it on.' });
   if (p.startsWith('/api/tai/chats')) {   // saved chats: always only the person's own
     const sql = L.sql, u = me.username;
-    if (p === '/api/tai/chats' && req.method === 'GET') return H.json(200, { chats: sql.exec('SELECT id, title, upd FROM tai_chat WHERE user=? ORDER BY upd DESC LIMIT ?', u, CHAT_KEEP).toArray() });
+    if (p === '/api/tai/chats' && req.method === 'GET') return H.json(200, { chats: sql.exec('SELECT id, title, upd, proj FROM tai_chat WHERE user=? ORDER BY upd DESC LIMIT ?', u, CHAT_KEEP).toArray(),
+      projects: sql.exec('SELECT id, name, notes, made FROM tai_proj WHERE user=? ORDER BY name COLLATE NOCASE', u).toArray() });
+    if (p === '/api/tai/chats/project' && req.method === 'POST') {   // make or rename a project (name and notes)
+      const b = await H.jbody(NOTES_MAX * 4 + 2000), name = String(b.name || '').replace(/\s+/g, ' ').trim().slice(0, 80), notes = String(b.notes || '').slice(0, NOTES_MAX);
+      if (!name) return H.json(400, { error: 'Give the project a name.' });
+      let id = chatId(b.id);
+      if (id && !sql.exec('SELECT 1 FROM tai_proj WHERE user=? AND id=?', u, id).toArray().length) return H.json(404, { error: 'That project is gone.' });
+      if (!id) {
+        if (sql.exec('SELECT COUNT(*) n FROM tai_proj WHERE user=?', u).one().n >= PROJ_MAX) return H.json(400, { error: 'That is a lot of projects. Delete one first.' });
+        id = 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+        sql.exec('INSERT INTO tai_proj(user,id,name,notes,made) VALUES(?,?,?,?,?)', u, id, name, notes, Date.now());
+      } else sql.exec('UPDATE tai_proj SET name=?, notes=? WHERE user=? AND id=?', name, notes, u, id);
+      return H.json(200, { project: sql.exec('SELECT id, name, notes, made FROM tai_proj WHERE user=? AND id=?', u, id).one() });
+    }
+    if (p === '/api/tai/chats/project/delete' && req.method === 'POST') {   // its chats are kept, outside any project
+      const b = await H.jbody(), id = chatId(b.id);
+      sql.exec('DELETE FROM tai_proj WHERE user=? AND id=?', u, id); sql.exec("UPDATE tai_chat SET proj='' WHERE user=? AND proj=?", u, id);
+      return H.json(200, { ok: true });
+    }
+    if (p === '/api/tai/chats/move' && req.method === 'POST') {   // put a chat in a project ('' = none)
+      const b = await H.jbody(), id = chatId(b.id), to = b.project ? chatId(b.project) : '';
+      if (to && !sql.exec('SELECT 1 FROM tai_proj WHERE user=? AND id=?', u, to).toArray().length) return H.json(404, { error: 'That project is gone.' });
+      sql.exec('UPDATE tai_chat SET proj=? WHERE user=? AND id=?', to, u, id); return H.json(200, { ok: true });
+    }
     if (p === '/api/tai/chats/one' && req.method === 'GET') {
-      const r = sql.exec('SELECT id, title, upd, data FROM tai_chat WHERE user=? AND id=?', u, chatId(new URL(req.url).searchParams.get('id'))).toArray()[0];
+      const r = sql.exec('SELECT id, title, upd, data, proj FROM tai_chat WHERE user=? AND id=?', u, chatId(new URL(req.url).searchParams.get('id'))).toArray()[0];
       if (!r) return H.json(404, { error: 'That chat is not saved in your account.' });
       let msgs = []; try { msgs = JSON.parse(r.data); } catch (e) { /* damaged: shown empty */ }
-      return H.json(200, { id: r.id, title: r.title, upd: r.upd, msgs });
+      return H.json(200, { id: r.id, title: r.title, upd: r.upd, proj: r.proj || '', msgs });
     }
     if (p === '/api/tai/chats/save' && req.method === 'POST') {
       const b = await H.jbody(CHAT_MAX + 20000), id = chatId(b.id);
@@ -68,7 +95,8 @@ export async function aiUser(L, req, p, me, H) {
       const data = JSON.stringify(b.msgs.slice(0, 2000));
       if (data.length > CHAT_MAX) return H.json(413, { error: 'This chat is too long to save. Start a new chat.' });
       const title = String(b.title || '').replace(/\s+/g, ' ').trim().slice(0, 120) || 'Chat', now = Date.now();
-      sql.exec('INSERT INTO tai_chat(user,id,title,data,upd) VALUES(?,?,?,?,?) ON CONFLICT(user,id) DO UPDATE SET title=excluded.title, data=excluded.data, upd=excluded.upd', u, id, title, data, now);
+      const proj = b.project && sql.exec('SELECT 1 FROM tai_proj WHERE user=? AND id=?', u, chatId(b.project)).toArray().length ? chatId(b.project) : '';
+      sql.exec('INSERT INTO tai_chat(user,id,title,data,upd,proj) VALUES(?,?,?,?,?,?) ON CONFLICT(user,id) DO UPDATE SET title=excluded.title, data=excluded.data, upd=excluded.upd' + (b.project === undefined ? '' : ', proj=excluded.proj'), u, id, title, data, now, proj);
       sql.exec('DELETE FROM tai_chat WHERE user=? AND id NOT IN (SELECT id FROM tai_chat WHERE user=? ORDER BY upd DESC LIMIT ?)', u, u, CHAT_KEEP);
       return H.json(200, { ok: true, upd: now });
     }
@@ -78,14 +106,21 @@ export async function aiUser(L, req, p, me, H) {
   const M = mem(L), url = new URL(req.url);
   try {
     if (p === '/api/tai/ask' && req.method === 'POST') {
-      const b = await H.jbody(MAX_CHARS * 4 + 4000), list = Array.isArray(b.messages) ? b.messages : [];
-      const msgs = list.filter(m => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string' && m.content.trim()).map(m => ({ role: m.role, content: m.content }));
+      const b = await H.jbody(MAX_CHARS * 4 + IMG_ALL + 8000), list = Array.isArray(b.messages) ? b.messages : [];
+      const msgs = list.filter(m => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string' && (m.content.trim() || (m.role === 'user' && Array.isArray(m.images) && m.images.length)))
+        .map(m => { const o = { role: m.role, content: m.content || 'What is in this picture?' }; if (m.role === 'user' && Array.isArray(m.images) && m.images.length) o.images = m.images.slice(0, IMG_N).map(x => String(x || '')); return o; });
+      // pictures (Dec 17 2026: "take a picture of a math problem and ask solve this"): JPEG/PNG as base64, read by the picture reader on the Mac
+      const imgs = msgs.flatMap(m => m.images || []);
+      if (imgs.length > IMG_N || list.some(m => m && Array.isArray(m.images) && m.images.length > IMG_N)) return H.json(400, { error: 'Up to ' + IMG_N + ' pictures in one chat question. Start a new chat for more.' });
+      if (imgs.some(x => x.length > IMG_ONE || !/^[A-Za-z0-9+/]+={0,2}$/.test(x)) || imgs.reduce((n, x) => n + x.length, 0) > IMG_ALL) return H.json(400, { error: 'That picture is too big. Try a smaller one.' });
+      let notes = '';
+      if (b.project && chatId(b.project)) { const pr = L.sql.exec('SELECT name, notes FROM tai_proj WHERE user=? AND id=?', me.username, chatId(b.project)).toArray()[0]; if (pr && pr.notes.trim()) notes = '\n\nThis chat is in the person\'s project "' + pr.name + '". Their notes for the project (follow them):\n' + pr.notes; }
       if (!msgs.length || msgs[msgs.length - 1].role !== 'user') return H.json(400, { error: 'Type a question first.' });
       if (msgs.length > MAX_MSGS) return H.json(400, { error: 'This chat is very long. Start a new chat.' });
       if (msgs.some(m => m.content.length > MAX_ONE) || msgs.reduce((n, m) => n + m.content.length, 0) > MAX_CHARS) return H.json(400, { error: 'That is too much text for one chat. Shorten it or start a new chat.' });
       const prev = M.run.get(me.username);
       if (prev) { try { const r = (await studioRpc(L, 'ai_read', { id: prev, from: 1e9 })).data; if (!r.done) return H.json(429, { error: 'Your last question is still being answered. Wait for it or press Stop.' }); } catch (e) { /* that answer is gone */ } M.run.delete(me.username); }
-      const body = new TextEncoder().encode(JSON.stringify({ model: typeof b.model === 'string' ? b.model.slice(0, 120) : '', messages: [{ role: 'system', content: SYSTEM }, ...msgs] }));
+      const body = new TextEncoder().encode(JSON.stringify({ model: typeof b.model === 'string' ? b.model.slice(0, 120) : '', messages: [{ role: 'system', content: SYSTEM + notes }, ...msgs] }));
       const r = (await studioRpc(L, 'ai_start', {}, body)).data;
       if (M.ans.size > 500) M.ans.clear();
       M.ans.set(r.id, me.username); M.run.set(me.username, r.id);
