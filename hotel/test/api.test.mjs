@@ -773,6 +773,13 @@ await t('grocery cash drawer: the grocery day runs 7 AM to 7 AM by the hotel clo
     coreA.clock = () => at('2026-12-16', 7, 30); r = await okOp('grocAdd', { amount: '3', who: 'Day shift' }); assert.equal(r.today.day, '2026-12-16', '7:30 AM: today');
     assert.ok(r.recent.some(d => d.day === '2026-12-15' && d.total >= 1250), 'the 6:30 cash shows under yesterday');
     coreA.clock = () => at('2026-12-16', 23, 50); r = await okOp('grocList', {}); assert.equal(r.today.day, '2026-12-16', 'late evening: still the same day');
+    // back-dating (owner, Dec 17): forgot to log it, pick the date and time it was collected
+    coreA.clock = () => at('2026-12-17', 9, 40);
+    r = await okOp('grocAdd', { amount: '20', who: 'Night shift', at: at('2026-12-16', 6, 15) }); assert.deepEqual(r.saved, { day: '2026-12-15', late: true }, '6:15 AM on the 16th counts for the 15th');
+    assert.equal(r.today.day, '2026-12-17'); const e = coreA.one('SELECT * FROM grocery WHERE cents=2000 ORDER BY id DESC LIMIT 1'); assert.equal(e.bdate, '2026-12-15'); assert.equal(e.at, at('2026-12-16', 6, 15)); assert.equal(e.typed, at('2026-12-17', 9, 40), 'keeps when it was really typed');
+    r = await okOp('grocAdd', { amount: '5', at: at('2026-12-17', 9, 35) }); assert.deepEqual(r.saved, { day: '2026-12-17', late: false }, 'a few minutes off is just "now"');
+    assert.equal((await call('POST', '/op', { op: 'grocAdd', a: { amount: '5', at: at('2026-12-17', 11, 0) } })).status, 400, 'not in the future');
+    assert.equal((await call('POST', '/op', { op: 'grocAdd', a: { amount: '5', at: at('2026-12-01', 9, 0) } })).status, 400, 'not more than 14 days back');
   } finally { coreA.clock = clock0; }
 });
 

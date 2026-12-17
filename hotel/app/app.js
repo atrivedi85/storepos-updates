@@ -1664,12 +1664,14 @@ const grocTime = ms => { try { return new Date(ms).toLocaleTimeString('en-US', {
 async function openGrocery() { GROC = await op('grocList'); drawGrocery(); }
 function drawGrocery() {
   const t = GROC.today, rec = GROC.recent || [];
-  const rows = t.entries.length ? t.entries.map(e => `<tr><td>${esc(grocTime(e.at))}</td><td>${esc(e.who)}</td><td>${esc(e.note || '')}</td><td class="num">$${money(e.cents)}</td><td class="num">${e.mine ? `<a href="#" data-act="grocVoidGo" data-id="${e.id}" title="Remove this entry">✕</a>` : ''}</td></tr>`).join('') : '<tr><td colspan="5" class="mut">No grocery cash logged today yet.</td></tr>';
+  const rows = t.entries.length ? t.entries.map(e => `<tr><td>${esc(grocTime(e.at))}${e.typed ? ' <span class="mut" title="Typed in later">· entered later</span>' : ''}</td><td>${esc(e.who)}</td><td>${esc(e.note || '')}</td><td class="num">$${money(e.cents)}</td><td class="num">${e.mine ? `<a href="#" data-act="grocVoidGo" data-id="${e.id}" title="Remove this entry">✕</a>` : ''}</td></tr>`).join('') : '<tr><td colspan="5" class="mut">No grocery cash logged today yet.</td></tr>';
   const recHtml = rec.length ? `<h3 class="grsub">Recent days</h3><table class="grtab"><tr><th>Day</th><th class="num">Grocery cash collected</th></tr>${rec.map(r => `<tr><td>${esc(grocDay(r.day))}</td><td class="num">$${money(r.total)}</td></tr>`).join('')}</table>` : '';
   $('#modal').innerHTML = `<div class="mback"><div class="mbox"><div class="mtitle">🛒 Grocery Cash Drawer</div>
     <p class="hint">Log the cash you collected from the grocery counter at the end of your shift. This is kept <b>separate from the hotel's cash</b> — it goes to the Back Office under its own Grocery tab, and does not touch folios, the cashier shift or the night audit.</p>
-    <div class="grday">This cash counts for <b>${esc(grocDay(t.day))}</b>. The grocery day runs from 7:00 AM to 7:00 AM: anything saved before 7:00 AM counts for the day before.</div>
+    <div class="grday" id="gr_dayline">This cash counts for <b>${esc(grocDay(t.day))}</b>. The grocery day runs from 7:00 AM to 7:00 AM: anything saved before 7:00 AM counts for the day before.</div>
     <div class="grid"><label>Cash collected<input id="gr_amt" inputmode="decimal" placeholder="$0.00"></label><label>Your name / shift<input id="gr_who" maxlength="60" placeholder="e.g. Marcus — Day shift"></label><label>Note (optional)<input id="gr_note" maxlength="120"></label></div>
+    <div class="grwhen"><b>When was it collected?</b> <label>Date <input type="date" id="gr_date" value="${esc(grNow().d)}" max="${esc(grNow().d)}" min="${esc(grNow(14).d)}"></label> <label>Time <input type="time" id="gr_time" value="${esc(grNow().t)}"></label>
+      <div class="hint" id="gr_whenhint">Leave it as it is for cash collected now. Forgot to log it? Pick the date and time it was collected (up to 14 days back).</div></div>
     <div class="err" id="gr_err"></div>
     <div class="mfoot" style="justify-content:flex-start;margin:4px 0 2px"><button class="btn green" data-act="grocAddGo">Save</button></div>
     <h3 class="grsub">${esc(grocDay(t.day))} &nbsp;·&nbsp; collected <b>$${money(t.total)}</b></h3>
@@ -1679,8 +1681,15 @@ function drawGrocery() {
   </div></div>`;
   const a = $('#gr_amt'); if (a) a.focus();
 }
+// Date and time box (owner, Dec 17): now by default; a picked time more than 10 minutes away is sent as a back-dated entry.
+function grNow(back) { const d = new Date(Date.now() - (back || 0) * 864e5), p = n => String(n).padStart(2, '0'); return { d: `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`, t: `${p(d.getHours())}:${p(d.getMinutes())}` }; }
+function grPicked() { const d = ($('#gr_date') || {}).value, t = ($('#gr_time') || {}).value; if (!d || !t) return null; const ms = new Date(d + 'T' + t).getTime(); return Number.isFinite(ms) && Math.abs(Date.now() - ms) > 10 * 60e3 ? ms : null; }
+function grDayOf(ms) { const d = new Date(ms - 7 * 36e5), p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; }
+document.addEventListener('input', e => { if (e.target.id !== 'gr_date' && e.target.id !== 'gr_time') return; const ms = grPicked(), h = $('#gr_whenhint'); if (!h) return;
+  h.innerHTML = ms ? `This cash will count for <b>${esc(grocDay(grDayOf(ms)))}</b> and is marked "entered later".` : 'Leave it as it is for cash collected now. Forgot to log it? Pick the date and time it was collected (up to 14 days back).';
+  const dl = $('#gr_dayline'), b = dl && dl.querySelector('b'); if (b) b.textContent = grocDay(ms ? grDayOf(ms) : GROC.today.day); });
 async function grocAddGo() {
-  try { GROC = await op('grocAdd', { amount: $('#gr_amt').value, who: $('#gr_who').value, note: $('#gr_note').value }); drawGrocery(); toast('Grocery cash saved.'); }
+  try { const at = grPicked(); GROC = await op('grocAdd', { amount: $('#gr_amt').value, who: $('#gr_who').value, note: $('#gr_note').value, ...(at ? { at } : {}) }); drawGrocery(); toast(GROC.saved && GROC.saved.late ? 'Grocery cash saved for ' + grocDay(GROC.saved.day) + '.' : 'Grocery cash saved.'); }
   catch (e) { if (e.cancelled) return; const er = $('#gr_err'); if (er) er.textContent = e.message; else toast(e.message, true); }
 }
 async function grocVoidGo(id) { GROC = await op('grocVoid', { id }); drawGrocery(); }

@@ -11,7 +11,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 
 export function isOp(op) { return op === 'grocAdd' || op === 'grocList' || op === 'grocVoid'; }
 
-const row = e => ({ id: e.id, day: e.bdate, cents: e.cents, who: e.who || '', note: e.note || '', by: e.by || '', at: e.at });
+const row = e => ({ id: e.id, day: e.bdate, cents: e.cents, who: e.who || '', note: e.note || '', by: e.by || '', at: e.at, typed: e.typed || null });
 function dayList(core, day) { const entries = core.rows('SELECT * FROM grocery WHERE bdate=? AND void=0 ORDER BY id DESC', day).map(row); return { day, total: entries.reduce((s, e) => s + e.cents, 0), count: entries.length, entries }; }
 function recent(core, day) { return core.rows('SELECT bdate day, SUM(cents) total, COUNT(*) count FROM grocery WHERE void=0 AND bdate<? GROUP BY bdate ORDER BY bdate DESC LIMIT 14', day); }
 
@@ -25,17 +25,27 @@ function state(core, me, day) {
 // The grocery day runs 7:00 AM to 7:00 AM by the hotel's clock (owner, Dec 16 2026): cash typed in before 7 AM counts for the day before,
 // so the night person's 6 AM count goes with yesterday whether or not the night audit has run. Not tied to the hotel's business date any more.
 export const CUTOFF_HOURS = 7;
-export function grocDay(core) { const ms = (typeof core.clock === 'function' ? core.clock() : Date.now()) - CUTOFF_HOURS * 3600e3; return typeof core.localDay === 'function' ? core.localDay(ms) : new Date(ms).toISOString().slice(0, 10); }
+export function grocDay(core, at) { const ms = (at != null ? at : (typeof core.clock === 'function' ? core.clock() : Date.now())) - CUTOFF_HOURS * 3600e3; return typeof core.localDay === 'function' ? core.localDay(ms) : new Date(ms).toISOString().slice(0, 10); }
+// Back-dating (owner, Dec 17 2026): staff who forgot can pick the date and time the cash was collected, up to 14 days back.
+// The entry goes under the grocery day of THAT time, and keeps when it was really typed (typed) so the Back Office shows "entered later".
+export const BACK_DAYS = 14;
 
 export function op(core, name, a, me, c) {
   const day = grocDay(core);
   if (name === 'grocList') return ok(state(core, me, day));
   if (name === 'grocAdd') {
     const amt = cents(a.amount); if (!(amt > 0) || amt > 1e8) throw err(400, 'Type how much cash was collected.');
-    const who = clip(a.who, 60) || clip(me.name || me.username, 60);
-    core.sql.exec('INSERT INTO grocery(bdate,cents,who,note,by,at) VALUES(?,?,?,?,?,?)', day, amt, who, clip(a.note, 120), me.username, core.clock());
-    core.log(me.username, 'grocery cash collected $' + (amt / 100).toFixed(2));
-    return ok(state(core, me, day));
+    const who = clip(a.who, 60) || clip(me.name || me.username, 60), now = core.clock();
+    let at = now;
+    if (a.at != null && a.at !== '') {
+      at = Math.round(Number(a.at)); if (!Number.isFinite(at)) throw err(400, 'Check the date and time.');
+      if (at > now + 5 * 60e3) throw err(400, 'That date and time is in the future.');
+      if (at < now - BACK_DAYS * 864e5) throw err(400, 'You can only go back ' + BACK_DAYS + ' days. Ask a manager to add it in the Back Office.');
+    }
+    const late = Math.abs(now - at) > 10 * 60e3, forDay = grocDay(core, at);
+    core.sql.exec('INSERT INTO grocery(bdate,cents,who,note,by,at,typed) VALUES(?,?,?,?,?,?,?)', forDay, amt, who, clip(a.note, 120), me.username, at, late ? now : null);
+    core.log(me.username, 'grocery cash collected $' + (amt / 100).toFixed(2) + (late ? ' (back-dated to ' + forDay + ')' : ''));
+    return ok({ ...state(core, me, day), saved: { day: forDay, late } });
   }
   if (name === 'grocVoid') {
     const e = core.one('SELECT * FROM grocery WHERE id=?', Number(a.id) || 0); if (!e || e.void) throw err(404, 'That entry was not found.');
@@ -55,6 +65,6 @@ export function groceryByDay(core, from, to) {
   const days = core.rows('SELECT bdate day, SUM(cents) cents, COUNT(*) count FROM grocery WHERE void=0 AND bdate>=? AND bdate<=? GROUP BY bdate ORDER BY bdate', from, to);
   const whoByDay = new Map();
   for (const r of core.rows('SELECT DISTINCT bdate, who FROM grocery WHERE void=0 AND bdate>=? AND bdate<=?', from, to)) { if (!r.who) continue; const a = whoByDay.get(r.bdate) || []; if (!a.includes(r.who)) a.push(r.who); whoByDay.set(r.bdate, a); }
-  const entries = core.rows('SELECT * FROM grocery WHERE void=0 AND bdate>=? AND bdate<=? ORDER BY bdate DESC, id DESC', from, to).map(e => ({ day: e.bdate, cents: e.cents, who: e.who || '', note: e.note || '', by: e.by || '', at: e.at }));
+  const entries = core.rows('SELECT * FROM grocery WHERE void=0 AND bdate>=? AND bdate<=? ORDER BY bdate DESC, at DESC, id DESC', from, to).map(e => ({ day: e.bdate, cents: e.cents, who: e.who || '', note: e.note || '', by: e.by || '', at: e.at, typed: e.typed || null }));
   return { ok: true, name: c.name || '', bdate: c.bdate || '', days: days.map(d => ({ day: d.day, cents: d.cents, count: d.count, who: whoByDay.get(d.day) || [] })), entries };
 }
