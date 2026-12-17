@@ -153,7 +153,7 @@ function drawStatus() {
   $('#stat').innerHTML = '<i class="dot' + (on ? '' : ' off') + '"></i>' + (on ? 'Ready' : !ST.online ? 'The AI computer is not connected' : ST.ready === false ? 'The AI program is not running' : 'No AI model is installed yet')
   if (saveErr) $('#stat').innerHTML += '<br><span class="savewarn">' + esc(saveErr) + '</span>';
   const want = localStorage.getItem('tai.model'), sel = $('#model');
-  sel.innerHTML = ST.models.map(m => '<option value="' + esc(m.name) + '"' + (m.name === want ? ' selected' : '') + '>' + esc(m.name.replace(/:latest$/, '')) + '</option>').join('') || '<option value="">No model</option>';
+  sel.innerHTML = ST.models.map(m => '<option value="' + esc(m.name) + '"' + (m.name === want ? ' selected' : '') + '>' + esc(m.name === 'deepseek-v4-flash' ? 'DeepSeek V4 Flash' : m.name.replace(/:latest$/, '')) + '</option>').join('') || '<option value="">No model</option>';
   sel.hidden = ST.models.length < 2;
 }
 function drawChats() {

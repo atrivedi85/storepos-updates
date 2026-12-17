@@ -12,7 +12,7 @@ Run:  python3 trivedi_home.py            (uses config.json next to this file)
 """
 import base64, json, mimetypes, os, re, shutil, signal, subprocess, sys, threading, time, urllib.error, urllib.request, uuid
 
-VERSION = '1.6.0'   # 1.6.0: Code mode (the owner asks for a change to his projects; made here on a branch, live only when he presses Make it live). 1.5.0: shared with family logins (own creations, own brand kit). 1.4.0: brand kit from the owner's website. 1.3.1: videos up to 60 s (made in parts). 1.1.0 (Dec 15 2026): TrivediAI chat (Ollama). 1.2.0: pictures and video (Draw Things). 1.3.0: Ad Maker
+VERSION = '1.7.0'   # 1.7.0: DeepSeek V4 Flash in chat (antirez's ds4, started when picked, put away for other work). 1.6.0: Code mode (the owner asks for a change to his projects; made here on a branch, live only when he presses Make it live). 1.5.0: shared with family logins (own creations, own brand kit). 1.4.0: brand kit from the owner's website. 1.3.1: videos up to 60 s (made in parts). 1.1.0 (Dec 15 2026): TrivediAI chat (Ollama). 1.2.0: pictures and video (Draw Things). 1.3.0: Ad Maker
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG_PATH = os.environ.get('TRIVEDI_HOME_CONFIG') or os.path.join(HERE, 'config.json')
 POLLERS = 4                      # how many "anything for me?" calls wait at the same time
@@ -248,7 +248,166 @@ def ai_models():
         return None                  # Ollama is not answering
     allow = [str(x) for x in (CFG.get('aiModels') or [])]
     out = [{'name': m.get('name'), 'gb': round((m.get('size') or 0) / 1024 ** 3, 1)} for m in ms if m.get('name')]
-    return [m for m in out if not allow or m['name'] in allow or m['name'].split(':')[0] in allow]
+    out = [m for m in out if not allow or m['name'] in allow or m['name'].split(':')[0] in allow]
+    if ds_ready():
+        out.append({'name': DS_NAME, 'gb': 81.0})
+    return out
+
+
+# ---------- DeepSeek V4 Flash (Dec 16 2026): antirez's ds4-server, outside Ollama ----------
+# On the 96 GB Mac it only fits with SSD streaming and needs most of the memory, so it is started when someone picks it in
+# chat and stopped again before anything else needs the memory (another chat model, pictures, video, ads, code) and after
+# 15 minutes without questions. Chat answers come from its OpenAI-style /v1/chat/completions.
+DS_NAME = 'deepseek-v4-flash'
+DS = {'proc': None, 'busy': 0, 'last': 0.0, 'starting': False}
+
+
+def ds_cfg():
+    c = dict(CFG.get('deepseek') or {})
+    c.setdefault('dir', os.path.expanduser('~/TrivediHome/ds4'))
+    c.setdefault('port', 8000)
+    c.setdefault('ctx', 16384)
+    c.setdefault('args', ['--ssd-streaming'])
+    c.setdefault('idleMinutes', 15)
+    return c
+
+
+def ds_ready():
+    c = ds_cfg()
+    if c.get('off'):
+        return False
+    return os.path.isfile(os.path.join(c['dir'], c.get('server', 'ds4-server'))) and os.path.exists(os.path.join(c['dir'], 'ds4flash.gguf'))
+
+
+def ds_url(path):
+    return 'http://127.0.0.1:%d%s' % (int(ds_cfg()['port']), path)
+
+
+def ds_alive():
+    try:
+        with urllib.request.urlopen(ds_url('/v1/models'), timeout=3) as r:
+            return r.status == 200
+    except Exception:
+        return False
+
+
+def ds_stop(why=''):
+    with LOCK:
+        p = DS['proc']
+        DS['proc'] = None
+    if p and p.poll() is None:
+        log('DeepSeek put away' + (' (' + why + ')' if why else ''))
+        p.terminate()
+        try:
+            p.wait(30)
+        except subprocess.TimeoutExpired:
+            p.kill()
+
+
+def ds_wait_idle(limit=180):
+    t0 = time.time()
+    while DS['busy'] and time.time() - t0 < limit:
+        time.sleep(1)
+
+
+def unload_ollama():
+    try:
+        with ollama('/api/ps', timeout=6) as r:
+            names = [m.get('name') for m in (json.loads(r.read()).get('models') or []) if m.get('name')]
+        for n in names:
+            with ollama('/api/generate', {'model': n, 'keep_alive': 0}, timeout=60) as r:
+                r.read()
+    except Exception:
+        pass
+
+
+def ds_start():
+    """Start ds4-server if it is not running (after Ollama lets go of its models). Waits until it answers (up to 4 minutes)."""
+    if DS['proc'] and DS['proc'].poll() is None and ds_alive():
+        return
+    with LOCK:
+        if DS['starting']:
+            pass
+        DS['starting'] = True
+    try:
+        if not (DS['proc'] and DS['proc'].poll() is None):
+            unload_ollama()
+            c = ds_cfg()
+            cmd = ['./' + c.get('server', 'ds4-server'), '--ctx', str(c['ctx']), '--port', str(c['port'])] + [str(x) for x in c['args']]
+            logf = open(os.path.join(CFG['dataDir'], 'deepseek.log'), 'ab')
+            logf.write(('\n$ ' + ' '.join(cmd) + '\n').encode())
+            DS['proc'] = subprocess.Popen(cmd, cwd=c['dir'], stdout=logf, stderr=subprocess.STDOUT)
+            log('DeepSeek starting')
+        t0 = time.time()
+        while time.time() - t0 < 240:
+            if DS['proc'] is None or DS['proc'].poll() is not None:
+                raise RuntimeError('DeepSeek could not start on the Mac (it needs most of the memory; see deepseek.log).')
+            if ds_alive():
+                return
+            time.sleep(1)
+        ds_stop('did not start in time')
+        raise RuntimeError('DeepSeek took too long to start.')
+    finally:
+        DS['starting'] = False
+
+
+def ds_idle_watch():
+    while True:
+        time.sleep(30)
+        c = ds_cfg()
+        if DS['proc'] and not DS['busy'] and time.time() - DS['last'] > c['idleMinutes'] * 60:
+            ds_stop('not used for %d minutes' % c['idleMinutes'])
+
+
+def ds_run(aid, messages):
+    a = AI[aid]
+    DS['busy'] += 1
+    try:
+        with LOCK:
+            a['thinking'] = True
+        ds_start()
+        req = urllib.request.Request(ds_url('/v1/chat/completions'), data=json.dumps({'model': DS_NAME, 'messages': messages, 'stream': True}).encode(),
+                                     method='POST', headers={'content-type': 'application/json'})
+        n, t0, think = 0, time.time(), False
+        with urllib.request.urlopen(req, timeout=900) as r:
+            for line in r:
+                if a['stop'].is_set():
+                    break
+                line = line.strip()
+                if not line.startswith(b'data:'):
+                    continue
+                data = line[5:].strip()
+                if data == b'[DONE]':
+                    break
+                m = json.loads(data)
+                if m.get('error'):
+                    raise RuntimeError(str(m['error'])[:200])
+                d = ((m.get('choices') or [{}])[0].get('delta') or {})
+                piece = d.get('content') or ''
+                if '<think>' in piece:
+                    think, piece = True, piece.split('<think>', 1)[0]
+                if think and '</think>' in (d.get('content') or ''):
+                    think, piece = False, (d.get('content') or '').split('</think>', 1)[1]
+                elif think:
+                    piece = ''
+                with LOCK:
+                    if piece:
+                        a['text'] += piece
+                        a['thinking'] = False
+                        n += 1
+                    elif (d.get('reasoning_content') or d.get('reasoning') or think) and not a['text']:
+                        a['thinking'] = True
+        dt = time.time() - t0
+        with LOCK:
+            a['stats'] = {'words': n, 'perSec': round(n / dt, 1) if dt else 0}
+    except Exception as x:
+        with LOCK:
+            a['error'] = 'DeepSeek on the Mac stopped: ' + (str(x)[:200] or 'unknown problem')
+    finally:
+        DS['busy'] -= 1
+        DS['last'] = time.time()
+        with LOCK:
+            a['done'], a['at'], a['thinking'] = True, time.time(), False
 
 
 def ai_sweep():
@@ -315,12 +474,21 @@ def op_ai_start(a, body):
     model = b.get('model') if b.get('model') in names else (names[0] if names else None)
     if not model:
         raise ValueError('No AI model is downloaded on the Mac yet.')
+    if model == DS_NAME:
+        if RUNNING['job']:
+            raise ValueError('The Mac is making a picture, video, ad or code change right now. DeepSeek needs all its memory, so it can answer as soon as that is done. Other chat models can answer now.')
+        if DS['busy'] >= 1:
+            raise ValueError('DeepSeek is answering someone else right now (it answers one question at a time on this Mac). Try again in a moment.')
+    elif DS['proc']:
+        if DS['busy']:
+            raise ValueError('DeepSeek is answering someone right now and is using the Mac\'s memory. Try again in a moment, or pick DeepSeek.')
+        ds_stop('another chat model was picked')
     with LOCK:
         if sum(1 for v in AI.values() if not v['done']) >= int(CFG.get('aiMax') or 3):
             raise ValueError('TrivediAI is busy with other people right now. Try again in a moment.')
         aid = uuid.uuid4().hex[:16]
         AI[aid] = {'text': '', 'done': False, 'error': '', 'stop': threading.Event(), 'at': time.time(), 'stats': {}, 'thinking': False, 'model': model}
-    threading.Thread(target=ai_run, args=(aid, model, msgs), daemon=True).start()
+    threading.Thread(target=ds_run if model == DS_NAME else ai_run, args=(aid, msgs) if model == DS_NAME else (aid, model, msgs), daemon=True).start()
     return {'id': aid, 'model': model}, None
 
 
@@ -477,6 +645,10 @@ def prepare_source(j, d, logf):
 
 def free_chat_memory(logf):
     """Before a video: wait for chat answers to finish (up to 2 minutes), then ask Ollama to let go of its models."""
+    if DS['proc']:
+        ds_wait_idle()
+        ds_stop('the Mac needs the memory for other work')
+        logf.write(b'put DeepSeek away\n')
     t0 = time.time()
     while time.time() - t0 < 120:
         with LOCK:
@@ -1663,6 +1835,9 @@ def worker():
             WORK.clear()
             continue
         log('job', nxt['id'], 'started:', nxt.get('name'))
+        if DS['proc']:                       # DeepSeek fills the memory: every job (pictures too) waits for its answer, then it is put away
+            ds_wait_idle()
+            ds_stop('a ' + str(nxt.get('kind') or 'job') + ' is being made')
         MEDIA_RUN['video'] = nxt.get('kind') == 'video' or (nxt.get('kind') == 'ad' and nxt.get('phase') == 'make')
         try:
             state, err = run_code(nxt) if nxt.get('kind') == 'code' else run_ad(nxt) if nxt.get('kind') == 'ad' else run_media(nxt) if nxt.get('kind') in MEDIA else run_job(nxt)
@@ -1746,9 +1921,19 @@ def poller(n):
 def main():
     if not re.fullmatch(r'[a-f0-9]{64}', CFG.get('key') or ''):
         sys.exit('config.json has no key yet. Make one on trivedipos.com/studio ("Connect my Mac") and put it in config.json.')
-    signal.signal(signal.SIGTERM, lambda *a: os._exit(0))
+    def bye(*_):
+        try:
+            if DS['proc'] and DS['proc'].poll() is None:
+                DS['proc'].terminate()           # DeepSeek holds most of the memory: never leave it running without us
+        except Exception:
+            pass
+        os._exit(0)
+    signal.signal(signal.SIGTERM, bye)
     log('Trivedi Home', VERSION, 'data in', CFG['dataDir'], '| engine:', engine_ready()[1])
+    if ds_ready() and ds_alive():                # a DeepSeek left running by an earlier run of this program: put it away
+        subprocess.run(['pkill', '-f', ds_cfg().get('server', 'ds4-server')], capture_output=True)
     threading.Thread(target=worker, daemon=True).start()
+    threading.Thread(target=ds_idle_watch, daemon=True).start()
     for n in range(POLLERS):
         threading.Thread(target=poller, args=(n,), daemon=True).start()
     while True:

@@ -68,6 +68,30 @@ function codeStep(q) {
     call('read_file', { path: '../../etc/passwd' }), call('run_tests', {}),
     call('done', { summary: 'The home page now says "Hello there" at the top instead of "Welcome".' })][Math.min(done, 7)];
 }
+// A stand-in for antirez's ds4-server (DeepSeek): answers /v1/models and streams /v1/chat/completions, with a hidden thinking part.
+let dsPort = 0;
+function fakeDeepSeek() {
+  const d = path.join(tmp, 'ds4'); fs.mkdirSync(d, { recursive: true });   // ds4flash.gguf is added by the DeepSeek test, so earlier tests see only Ollama's models
+  const f = path.join(d, 'fake-ds4-server');
+  fs.writeFileSync(f, `#!/usr/bin/env python3
+import sys, json, http.server
+a = sys.argv[1:]; port = int(a[a.index('--port') + 1])
+open(${JSON.stringify(path.join(tmp, 'ds4.log'))}, 'a').write(json.dumps(a) + '\\n')
+class H(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *x): pass
+    def do_GET(self):
+        self.send_response(200); self.end_headers(); self.wfile.write(b'{"data":[{"id":"deepseek-v4-flash"}]}')
+    def do_POST(self):
+        q = json.loads(self.rfile.read(int(self.headers['content-length'])))
+        open(${JSON.stringify(path.join(tmp, 'ds4.log'))}, 'a').write(json.dumps(q['messages'][-1]['content']) + '\\n')
+        self.send_response(200); self.send_header('content-type', 'text/event-stream'); self.end_headers()
+        for p in ['<think>', 'secret plan', '</think>Deep', 'Seek ', 'says hi.']:
+            self.wfile.write(('data: ' + json.dumps({'choices': [{'delta': {'content': p}}]}) + '\\n\\n').encode()); self.wfile.flush()
+        self.wfile.write(b'data: [DONE]\\n\\n')
+http.server.ThreadingHTTPServer(('127.0.0.1', port), H).serve_forever()
+`); fs.chmodSync(f, 0o755);
+  const srv = http.createServer(); return new Promise(r => srv.listen(0, '127.0.0.1', () => { dsPort = srv.address().port; srv.close(() => r(d)); }));
+}
 // Stand-ins for the Mac's own tools, so the test needs no Mac and no AI: draw-things-cli writes a small file and notes what it
 // was asked; sips and qlmanage (macOS picture tools) "resize" by writing the new size into the file as text ("1280x768").
 function fakeTools() {
@@ -151,9 +175,11 @@ test('TrivediAI: only logins with the box ticked (and the owner); it says plainl
 
 test('TrivediAI: a question goes to the Mac, the answer comes back in pieces, and nothing of the chat is kept on the website', async () => {
   const key = (await owner.call('POST', '/api/studio/key', {})).data.key;
+  const dsDir = await fakeDeepSeek();
   fs.writeFileSync(path.join(tmp, 'config.json'), JSON.stringify({ server: h.url, key, dataDir: path.join(tmp, 'data'), engine: { type: 'copy' }, ollama: fakeUrl, aiMax: 2,
     media: { cli: fakeTools(), modelsDir: path.join(tmp, 'models'), imageModel: 'pic.ckpt', videoModel: 'vid.ckpt' },
-    ad: { python: path.join(tmp, 'bin', 'fakepython'), tts: path.join(tmp, 'tts.py'), ffmpeg: path.join(tmp, 'bin', 'ffmpeg'), caption: path.join(tmp, 'bin', 'caption'), allowLoopbackSites: true }, code: { dir: path.join(tmp, 'code'), model: 'sample-coder', tests: false } }));
+    ad: { python: path.join(tmp, 'bin', 'fakepython'), tts: path.join(tmp, 'tts.py'), ffmpeg: path.join(tmp, 'bin', 'ffmpeg'), caption: path.join(tmp, 'bin', 'caption'), allowLoopbackSites: true }, code: { dir: path.join(tmp, 'code'), model: 'sample-coder', tests: false },
+    deepseek: { dir: dsDir, server: 'fake-ds4-server', port: dsPort, idleMinutes: 15 } }));
   agent = spawn('python3', [path.join(root, 'home/agent/trivedi_home.py')], { env: { ...process.env, PATH: path.join(tmp, 'bin') + ':' + process.env.PATH, TRIVEDI_HOME_CONFIG: path.join(tmp, 'config.json') }, stdio: 'ignore' });
   const s = await until(async () => { const r = (await member.call('GET', '/api/tai/status')).data; return r.online && r.models.length ? r : null; }, 'the Mac to connect');
   assert.equal(s.ready, true); assert.deepEqual(s.models.map(m => m.name), ['sample-coder:latest', 'sample-big:120b']); assert.equal(s.max, 2); assert.equal(s.admin, false);
@@ -503,4 +529,29 @@ test('TrivediAI saved chats: each person\'s chats are kept in their own account,
   assert.equal(L.rows('SELECT COUNT(*) n FROM tai_chat WHERE user=?', 'gone1')[0].n, 1);
   const del = await owner.call('POST', '/api/admin/delete', { username: 'gone1' }); assert.equal(del.status, 200, JSON.stringify(del.data));
   assert.equal(L.rows('SELECT COUNT(*) n FROM tai_chat WHERE user=?', 'gone1')[0].n, 0);
+});
+
+test('TrivediAI DeepSeek: listed when it is on the Mac; started when picked (Ollama lets go first), its thinking hidden; put away for other models and for any job', async () => {
+  const dsUp = async () => { try { return (await fetch('http://127.0.0.1:' + dsPort + '/v1/models')).ok; } catch (e) { return false; } };
+  assert.equal((await owner.call('GET', '/api/tai/status')).data.models.some(m => m.name === 'deepseek-v4-flash'), false, 'not listed while its file is missing');
+  fs.writeFileSync(path.join(tmp, 'ds4', 'ds4flash.gguf'), 'x');
+  const s = (await owner.call('GET', '/api/tai/status')).data; assert.ok(s.models.some(m => m.name === 'deepseek-v4-flash'), JSON.stringify(s.models));
+  assert.equal(await dsUp(), false, 'not running until someone picks it');
+  unloaded.length = 0;
+  const r = await member.call('POST', '/api/tai/ask', { model: 'deepseek-v4-flash', messages: [{ role: 'user', content: 'Hello DeepSeek' }] }); assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.equal(r.data.model, 'deepseek-v4-flash');
+  const a = await answer(member, r.data.id); assert.equal(a.text, 'DeepSeek says hi.'); assert.ok(!a.error, a.error);
+  assert.ok(unloaded.some(u => u.keep_alive === 0), 'Ollama let go of its models first');
+  assert.match(fs.readFileSync(path.join(tmp, 'ds4.log'), 'utf8'), /"--ssd-streaming"[\s\S]*"Hello DeepSeek"/);
+  assert.equal(await dsUp(), true, 'it stays loaded for the next question');
+  // another model picked: DeepSeek is put away first
+  const r2 = await member.call('POST', '/api/tai/ask', { model: 'sample-coder:latest', messages: [{ role: 'user', content: 'hi' }] }); assert.equal(r2.status, 200);
+  await answer(member, r2.data.id); assert.equal(await until(async () => !(await dsUp()), 'DeepSeek put away'), true);
+  // DeepSeek again, then a picture: the picture job puts DeepSeek away before it starts
+  await answer(member, (await member.call('POST', '/api/tai/ask', { model: 'deepseek-v4-flash', messages: [{ role: 'user', content: 'again' }] })).data.id);
+  assert.equal(await dsUp(), true);
+  const p = await owner.call('POST', '/api/tai/media', { mode: 'image', prompt: 'a lamp' }); assert.equal(p.status, 200, JSON.stringify(p.data));
+  await owner.call('POST', '/api/tai/media/start', { job: p.data.job.id });
+  assert.equal((await made(owner, p.data.job.id)).state, 'done');
+  assert.equal(await dsUp(), false, 'put away for the picture');
 });
