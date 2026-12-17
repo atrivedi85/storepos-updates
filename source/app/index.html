@@ -66,6 +66,7 @@ footer .lock,footer .fs{min-height:46px;padding:0 14px;border-radius:8px;backgro
 @media (orientation:portrait) and (max-width:820px){.qk{font-size:11px;letter-spacing:0;overflow-wrap:normal;word-break:normal;hyphens:auto}}
 .qk{border-radius:8px;background:#000;font-weight:500;font-size:12.5px;letter-spacing:.3px;padding:3px;overflow:hidden;overflow-wrap:anywhere;text-transform:uppercase;color:#fff;line-height:1.15}
 .quick .qk:not(.empty){background:#000!important;color:#fff!important;font-weight:500!important}
+.quick .qk.qred:not(.empty){background:#d32f2f!important} /* Remove Line and Age Check stand out in red */
 .qk.empty{background:transparent;border:1px dashed #b9c5d8}
 .side{display:flex;flex-direction:column;gap:6px;padding:6px;background:#1b2a42}
 .side button{flex:1;border-radius:8px;font-weight:600;font-size:15px;min-height:40px;padding:3px 5px;line-height:1.05;letter-spacing:0;box-shadow:0 1px 0 rgba(0,0,0,.25)}
@@ -508,7 +509,7 @@ function renderLogin(){const def=S.users.some(u=>u.pin==='1234'&&u.role==='admin
  ${def?'<div class="hint" style="margin-top:8px">First time: owner PIN is <b>1234</b>. Change it in Settings → Users.</div>':''}</div></div>`}
 
 /* register */
-const QA={remove:['Remove Line','red'],disc:['Discount','amber'],disc10:['10% Off','blue'],drawer:['Open Drawer','slate'],age:['Age Check','slate'],misc:['Misc Sale','slate'],qty:['Qty','slate'],find:['Find Item','slate'],payout:['Pay Out','slate']};
+const QA={remove:['Remove Line','red qred'],disc:['Discount','amber'],disc10:['10% Off','blue'],drawer:['Open Drawer','slate'],age:['Age Check','slate qred'],misc:['Misc Sale','slate'],qty:['Qty','slate'],find:['Find Item','slate'],payout:['Pay Out','slate']};
 const btnP=p=>`<button class="pb" style="background:${p.color||catColor(p.cat)}" data-a="prod" data-sku="${esc(p.sku)}">${esc(p.label||p.name)}<small>$${money(p.price)}</small></button>`;
 function quickKeysHtml(edit){return S.settings.quickKeys.map((q,i)=>{
  const da=edit?`data-a="qkSlot" data-i="${i}"`:'';

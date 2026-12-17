@@ -1,7 +1,7 @@
 {
- "version": "1.28.2",
- "notes": "Price and cost boxes: the dot on the touch keypad no longer clears the amount (you can type 19.99)",
- "url": "updates/StorePOS-Update-1.28.2.posupdate",
- "sha256": "a2309c5a4951498f0f8ccda159bebd8736c65d49ee6074bd95a360f85b1f3ea8",
+ "version": "1.28.3",
+ "notes": "Quick keys: Remove Line and Age Check are now red so they stand out (also: the dot on the touch keypad no longer clears a price)",
+ "url": "updates/StorePOS-Update-1.28.3.posupdate",
+ "sha256": "d805a8f9069411103683ddc7b6d11b3c68c6d7b1c761d61076542581b6cdb197",
  "cloudUrl": "https://trivedipos.com"
 }
