@@ -1,1 +1,1 @@
-{"version": "8.4", "notes": "Videos keep playing: if the connection drops or the picture gets stuck, the app reconnects by itself at the same spot. The screen also stays on while a video is loading."}
+{"version": "8.5", "notes": "Less freezing: the app loads more video before it plays, waits for a slow connection instead of restarting, and reconnects with a fresh link at the same spot."}
