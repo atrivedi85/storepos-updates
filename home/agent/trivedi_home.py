@@ -12,7 +12,7 @@ Run:  python3 trivedi_home.py            (uses config.json next to this file)
 """
 import base64, json, mimetypes, os, re, shutil, signal, subprocess, sys, threading, time, urllib.error, urllib.request, uuid
 
-VERSION = '1.7.0'   # 1.7.0: DeepSeek V4 Flash in chat (antirez's ds4, started when picked, put away for other work). 1.6.0: Code mode (the owner asks for a change to his projects; made here on a branch, live only when he presses Make it live). 1.5.0: shared with family logins (own creations, own brand kit). 1.4.0: brand kit from the owner's website. 1.3.1: videos up to 60 s (made in parts). 1.1.0 (Dec 15 2026): TrivediAI chat (Ollama). 1.2.0: pictures and video (Draw Things). 1.3.0: Ad Maker
+VERSION = '1.8.0'   # 1.8.0: several pictures per video (each starts a part) and per ad (scene pictures). 1.7.0: DeepSeek V4 Flash in chat (antirez's ds4, started when picked, put away for other work). 1.6.0: Code mode (the owner asks for a change to his projects; made here on a branch, live only when he presses Make it live). 1.5.0: shared with family logins (own creations, own brand kit). 1.4.0: brand kit from the owner's website. 1.3.1: videos up to 60 s (made in parts). 1.1.0 (Dec 15 2026): TrivediAI chat (Ollama). 1.2.0: pictures and video (Draw Things). 1.3.0: Ad Maker
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG_PATH = os.environ.get('TRIVEDI_HOME_CONFIG') or os.path.join(HERE, 'config.json')
 POLLERS = 4                      # how many "anything for me?" calls wait at the same time
@@ -96,7 +96,7 @@ def all_jobs():
 
 
 def public(j):
-    keep = ('id', 'name', 'kind', 'state', 'made', 'started', 'ended', 'progress', 'note', 'error', 'quality', 'prompt', 'shape', 'seconds', 'eta', 'w', 'h', 'phase', 'scenes', 'lang', 'voice', 'length', 'script')
+    keep = ('id', 'name', 'kind', 'state', 'made', 'started', 'ended', 'progress', 'note', 'error', 'quality', 'prompt', 'shape', 'seconds', 'eta', 'w', 'h', 'phase', 'scenes', 'lang', 'voice', 'length', 'script', 'pics', 'sources')
     o = {k: j.get(k) for k in keep}
     o['files'] = {k: {'name': v.get('name'), 'size': v.get('size'), 'got': v.get('got'), 'type': v.get('type')} for k, v in (j.get('files') or {}).items()}
     return o
@@ -132,11 +132,16 @@ def op_write(a, body):
             raise ValueError('This job was already started.')
         kind, name, off, total = a['kind'], a.get('name') or '', int(a['offset']), int(a['total'])
         media = j.get('kind') in MEDIA
-        want = 'voice' if j.get('kind') == 'ad' else ('source' if media else None)
-        if (kind != want if want else kind not in ('face', 'target')) or total < 1 or total > MAX_FILE:
+        if j.get('kind') == 'ad':
+            good = kind == 'voice' or re.fullmatch(r'pic[1-8]', kind or '')
+        elif media:
+            good = kind == 'source' or re.fullmatch(r'source[2-8]', kind or '')
+        else:
+            good = kind in ('face', 'target')
+        if not good or total < 1 or total > MAX_FILE:
             raise ValueError('Bad upload')
         ext = os.path.splitext(name)[1].lower()
-        ok = AUD if kind == 'voice' else IMG if kind == 'face' else IMG + VID
+        ok = AUD if kind == 'voice' else IMG if (kind == 'face' or kind.startswith('pic') or re.fullmatch(r'source[2-8]', kind)) else IMG + VID
         if ext not in ok:
             raise ValueError('That kind of file is not supported (' + (ext or 'no ending') + '). Use ' + ', '.join(ok) + '.')
         f = j['files'].get(kind)
@@ -158,11 +163,14 @@ def op_start(a, body):
         check_mine(j, a)
         if j['state'] not in ('new', 'failed', 'cancelled'):
             raise ValueError('This job is already ' + j['state'] + '.')
-        need = (('voice', 'recording'),) if j.get('kind') == 'ad' else ((('source', 'picture or video'),) if j.get('needSource') else ()) if j.get('kind') in MEDIA else (('face', 'face photo'), ('target', 'photo or video to change'))
+        need = ((('voice', 'recording'),) if j.get('voice') == 'upload' else ()) if j.get('kind') == 'ad' else ((('source', 'picture or video'),) if j.get('needSource') else ()) if j.get('kind') in MEDIA else (('face', 'face photo'), ('target', 'photo or video to change'))
         for kind, label in need:
             f = j['files'].get(kind)
             if not f or f.get('got') != f.get('size'):
                 raise ValueError('Upload the ' + label + ' first.')
+        for kind, f in (j.get('files') or {}).items():            # every extra picture must have arrived whole
+            if kind != 'result' and f.get('got') != f.get('size'):
+                raise ValueError('A picture is still uploading. Try again in a moment.')
         j.update(state='waiting', quality=a.get('quality') or 'fast', progress=0, note='Waiting for its turn', error='')
         j.pop('ended', None)
         save_job(j)
@@ -266,7 +274,7 @@ def ds_cfg():
     c = dict(CFG.get('deepseek') or {})
     c.setdefault('dir', os.path.expanduser('~/TrivediHome/ds4'))
     c.setdefault('port', 8000)
-    c.setdefault('ctx', 16384)
+    c.setdefault('ctx', 32768)
     c.setdefault('args', ['--ssd-streaming'])
     c.setdefault('idleMinutes', 15)
     return c
@@ -420,7 +428,9 @@ def ai_sweep():
 def ai_run(aid, model, messages):
     a = AI[aid]
     try:
-        with ollama('/api/chat', {'model': model, 'messages': messages, 'stream': True, 'keep_alive': '30m'}, timeout=600) as r:
+        size = sum(len(m.get('content') or '') for m in messages) // 3 + 4096     # room for files read into the question (about 3 letters a token)
+        ctx = 32768 if size <= 32768 else 65536 if size <= 65536 else 131072   # few sizes: Ollama reloads a model when this changes
+        with ollama('/api/chat', {'model': model, 'messages': messages, 'stream': True, 'keep_alive': '30m', 'options': {'num_ctx': ctx}}, timeout=900) as r:
             for line in r:
                 if a['stop'].is_set():
                     break
@@ -615,9 +625,9 @@ def picture_size(p):
     return (int(w.group(1)), int(h.group(1))) if w and h else (0, 0)
 
 
-def prepare_source(j, d, logf):
+def prepare_source(j, d, logf, kind='source'):
     """The uploaded picture (or one frame of an uploaded video) as a PNG of exactly the size we will make, filled and centred."""
-    src = file_path(j, 'source')
+    src = file_path(j, kind)
     still = src
     if os.path.splitext(src)[1].lower() in VID:             # a video: take one frame with macOS's own preview maker
         tmp = os.path.join(d, 'frame')
@@ -635,7 +645,7 @@ def prepare_source(j, d, logf):
         j['shape'] = 'wide' if sw > sh * 1.15 else ('tall' if sh > sw * 1.15 else 'square')
     W, H = SHAPES[j['shape']][j['kind']]
     f = max(W / sw, H / sh)
-    out = os.path.join(d, 'start.png')
+    out = os.path.join(d, 'start.png' if kind == 'source' else 'start-' + kind + '.png')
     logf.write(run(['sips', '-s', 'format', 'png', '--resampleHeightWidth', str(int(sh * f + 0.999)), str(int(sw * f + 0.999)), still, '--out', out], 90).encode())
     logf.write(run(['sips', '--cropToHeightWidth', str(H), str(W), out], 90).encode())
     if picture_size(out) != (W, H):
@@ -679,8 +689,12 @@ def run_media(j):
         if j.get('shape') not in SHAPES:
             j['shape'] = 'wide'
         W, H = SHAPES[j['shape']][j['kind']]
+        starts = [start] + [prepare_source(j, d, logf, k) for k in ('source%d' % n for n in range(2, 9)) if (j.get('files') or {}).get(k)] if video and start else [start]
         secs = float(j.get('seconds') or 5) if video else 0
         nparts = max(1, -(-int(secs) // 10)) if video else 1          # the video model makes at most about 10 s at a time
+        if video and len(starts) > 1:                                  # several pictures: each one starts its own part (at least 2 s each)
+            nparts = max(nparts, len(starts))
+            secs = max(secs, 2.0 * nparts)
         frames = video_frames(secs / nparts) if video else 0
         eta = int(nparts * (40 + frames * 1.3 * (W * H) / (1280 * 768))) if video else 30
         with LOCK:
@@ -693,7 +707,7 @@ def run_media(j):
         if video:
             free_chat_memory(logf)
         if video and nparts > 1:
-            return run_long_video(j, d, m, W, H, frames, nparts, start, out, logf)
+            return run_long_video(j, d, m, W, H, frames, nparts, starts, out, logf)
         cmd = [m['cli'], 'generate', '--local', '--no-download-missing', '--disable-preview',   # always on this Mac; never downloads a model by surprise
                '--model', m['videoModel' if video else 'imageModel'], '--prompt', j['prompt'], '--width', str(W), '--height', str(H), '--output', out]
         if m.get('modelsDir'):
@@ -907,7 +921,7 @@ def clean_scenes(raw):
         except (TypeError, ValueError):
             sec = 4.0
         photo = str(sc.get('photo') or '')
-        if photo and not re.fullmatch(r'p\d{1,3}', photo):
+        if photo and not re.fullmatch(r'[pu]\d{1,3}', photo):   # p = a website photo, u = a picture uploaded with this ad
             photo = ''
         if show:
             out.append({'say': say, 'show': show, 'caption': cap, 'seconds': sec, 'photo': photo})
@@ -1209,8 +1223,8 @@ def op_ad_new(a, body):
     os.makedirs(job_dir(jid))
     j = {'id': jid, 'name': (script.split('\n')[0] or 'Ad')[:60], 'kind': 'ad', 'phase': 'plan', 'by': a.get('who'), 'byAdmin': bool(a.get('admin')), 'script': script, 'lang': lang_of(script),
          'shape': b.get('shape') if b.get('shape') in AD_OUT else 'tall', 'length': max(8, min(180, int(b.get('length') or 30))),
-         'voice': voice, 'state': 'new' if voice == 'upload' else 'waiting', 'made': int(time.time() * 1000), 'files': {}, 'scenes': [],
-         'note': 'Waiting for the recording' if voice == 'upload' else 'Waiting for its turn', 'progress': 0}
+         'voice': voice, 'pics': max(0, min(8, int(b.get('pics') or 0))), 'made': int(time.time() * 1000), 'files': {}, 'scenes': [], 'progress': 0}
+    j.update(state='new' if (voice == 'upload' or j['pics']) else 'waiting', note='Waiting for your files' if (voice == 'upload' or j['pics']) else 'Waiting for its turn')
     save_job(j)
     if j['state'] == 'waiting':
         WORK.set()
@@ -1278,6 +1292,11 @@ def run_ad_plan(j, logf):
         return 'failed', 'The AI could not split the script into scenes. Try again or shorten the script. (' + last + ')'
     with LOCK:
         jj = read_job(j['id'])
+        np = len([k for k in (jj.get('files') or {}) if re.fullmatch(r'pic[1-8]', k)])
+        if np:                                   # the owner's own pictures: scene 1 starts from picture 1, scene 2 from picture 2, ... (he can change it)
+            for i, sc in enumerate(scenes):
+                if not sc.get('photo'):
+                    sc['photo'] = 'u%d' % (i % np + 1)
         jj.update(scenes=scenes, planModel=model)
         save_job(jj)
     return 'review', ''
@@ -1381,7 +1400,7 @@ def run_ad_make(j, d, logf):
     for i, sc in enumerate(scenes):
         base = 4 + per * i
         pic, vid = os.path.join(d, 's%d.png' % (i + 1)), os.path.join(d, 's%d.mp4' % (i + 1))
-        ph = photo_path(sc['photo'], job_brand_dir(j)) if sc.get('photo') else None
+        ph = (file_path(j, 'pic' + sc['photo'][1:]) if sc['photo'][1:] in '12345678' and (j.get('files') or {}).get('pic' + sc['photo'][1:]) else None) if str(sc.get('photo') or '').startswith('u') else photo_path(sc['photo'], job_brand_dir(j)) if sc.get('photo') else None
         if ph and not os.path.isfile(pic):                # the owner chose one of his website photos for this scene
             ad_step(jid, base, 'Scene %d of %d: your photo' % (i + 1, n))
             ffmpeg(['-i', ph, '-vf', 'scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d' % (gw, gh, gw, gh), '-frames:v', '1', pic], logf)
@@ -1485,8 +1504,11 @@ def run_ad_make(j, d, logf):
     return 'done', ''
 
 
-def run_long_video(j, d, m, W, H, frames, nparts, start, out, logf):
-    """A video longer than 10 s: made in parts; each part starts from the last frame of the part before, then they are joined."""
+def run_long_video(j, d, m, W, H, frames, nparts, starts, out, logf):
+    """A video longer than 10 s (or from several pictures): made in parts, then joined. Part n starts from the owner's picture n
+    when there is one, otherwise from the last frame of the part before."""
+    starts = starts if isinstance(starts, list) else [starts]
+    start = starts[0] if starts else None
     ff = ad_cfg().get('ffmpeg') or ''
     if not os.access(ff, os.X_OK):
         return 'failed', 'Videos longer than 10 seconds need the Ad Maker set-up on the Mac (ffmpeg).'
@@ -1507,7 +1529,9 @@ def run_long_video(j, d, m, W, H, frames, nparts, start, out, logf):
         if code != 0 or not os.path.isfile(seg):
             return 'failed', 'Part %d of the video could not be made (code %s).' % (i + 1, code)
         parts.append(seg)
-        if i < nparts - 1:                       # the next part carries on from this part's last picture
+        if i < nparts - 1 and i + 1 < len(starts) and starts[i + 1]:   # the next of the owner's pictures starts the next part
+            img = starts[i + 1]
+        elif i < nparts - 1:                     # the next part carries on from this part's last picture
             img = os.path.join(d, 'last%d.png' % (i + 1))
             ffmpeg(['-sseof', '-0.2', '-i', seg, '-frames:v', '1', '-update', '1', img], logf)
     lst = os.path.join(d, 'parts.txt')

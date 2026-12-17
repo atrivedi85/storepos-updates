@@ -128,3 +128,8 @@ button,textarea,select{font:inherit;color:inherit}a{color:var(--go)}
 .steps{margin:2px 0 6px;padding:0 6px 0 26px;font-size:13.5px;color:var(--mut);display:grid;gap:2px}
 .steps li{overflow-wrap:anywhere}
 .savewarn{color:#ffb4ae;font-size:12.5px}
+.att{flex-wrap:wrap;gap:6px}.chipx{display:inline-flex;align-items:center;gap:6px;background:#fff;border:1px solid var(--line);border-radius:10px;padding:3px 4px 3px 3px;max-width:100%}
+.chipx img,.chipx video{width:34px;height:34px;object-fit:cover;border-radius:7px}.chipx .ic{font-size:11.5px;font-weight:700;background:var(--night);color:#fff;border-radius:6px;padding:3px 6px}
+.chipx .nm{font-size:13px;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.chipx button{all:unset;cursor:pointer;width:28px;height:28px;display:grid;place-items:center;border-radius:7px;color:var(--mut)}.chipx button:hover{background:#eef0f6;color:var(--bad)}
+.docs{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}.doc{display:inline-flex;gap:6px;align-items:center;background:#fff;border:1px solid var(--line);border-radius:9px;padding:4px 9px;font-size:13px;max-width:100%;overflow-wrap:anywhere}.doc b{font-size:11.5px;color:var(--mut)}
+.rw{margin:0 6px 8px;font-size:13.5px}.rw summary{cursor:pointer;color:var(--go)}.rw p{margin:6px 0 0;white-space:pre-wrap;color:var(--mut);max-height:180px;overflow:auto}

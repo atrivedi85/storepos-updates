@@ -14,7 +14,7 @@
 import { studioRpc, studioOnline, sendFile } from './studio.js';
 import { appOn } from './accounts.js';
 
-const MAX_MSGS = 80, MAX_CHARS = 200000, MAX_ONE = 60000;
+const MAX_MSGS = 80, MAX_CHARS = 400000, MAX_ONE = 250000;   // Dec 16 2026: room for files read into a question (PDF, Word, Excel ...)
 const MAX_UP = 4 * 1024 * 1024, MAX_SRC = 2 * 1024 * 1024 * 1024;   // pictures / video: upload pieces of 4 MB, at most 2 GB per file
 const jobId = s => (/^[a-z0-9]{6,32}$/.test(String(s || '')) ? String(s) : '');
 const fname = s => String(s || '').replace(/[\u0000-\u001f\\/:*?"<>|]/g, ' ').trim().slice(0, 120);
@@ -117,7 +117,7 @@ export async function aiUser(L, req, p, me, H) {
         const b = await H.jbody(40000), script = String(b.script || '').trim();
         if (script.length < 10) return H.json(400, { error: 'Paste the script of the ad (what it should say or show).' });
         if (script.length > 6000) return H.json(400, { error: 'That script is too long. Keep it under 6,000 letters.' });
-        const body = new TextEncoder().encode(JSON.stringify({ script, shape: ['tall', 'wide', 'square'].includes(b.shape) ? b.shape : 'tall', length: Math.max(8, Math.min(180, Number(b.length) || 30)), voice: ['man', 'woman', 'upload', 'none'].includes(b.voice) ? b.voice : 'woman' }));
+        const body = new TextEncoder().encode(JSON.stringify({ script, shape: ['tall', 'wide', 'square'].includes(b.shape) ? b.shape : 'tall', length: Math.max(8, Math.min(180, Number(b.length) || 30)), voice: ['man', 'woman', 'upload', 'none'].includes(b.voice) ? b.voice : 'woman', pics: Math.max(0, Math.min(8, Number(b.pics) || 0)) }));
         const r = (await studioRpc(L, 'ad_new', WHO, body)).data;
         L.log(me.username, 'TrivediAI: asked the Mac to plan an ad');
         return H.json(200, r);
@@ -126,12 +126,13 @@ export async function aiUser(L, req, p, me, H) {
         const job = jobId(url.searchParams.get('job')), offset = Number(url.searchParams.get('offset')), total = Number(url.searchParams.get('total'));
         if (!job || !Number.isInteger(offset) || offset < 0 || !Number.isInteger(total) || total < 1 || total > MAX_SRC) return H.json(400, { error: 'That file is too big or the upload went wrong.' });
         const bytes = await piece(); if (!bytes.length || bytes.length > MAX_UP || offset + bytes.length > total) return H.json(400, { error: 'Bad upload piece' });
-        return H.json(200, (await studioRpc(L, 'write', { ...WHO, job, kind: 'voice', name: fname(url.searchParams.get('name')), offset, total }, bytes)).data);
+        const kind = /^pic[1-8]$/.test(url.searchParams.get('kind') || '') ? url.searchParams.get('kind') : 'voice';   // the recording, or one of up to 8 scene pictures
+        return H.json(200, (await studioRpc(L, 'write', { ...WHO, job, kind, name: fname(url.searchParams.get('name')), offset, total }, bytes)).data);
       }
       if (p === '/api/tai/ad/start' && req.method === 'POST') { const b = await H.jbody(); return H.json(200, (await studioRpc(L, 'start', { ...WHO, job: jobId(b.job) })).data); }
       if (p === '/api/tai/ad/job' && req.method === 'GET') return H.json(200, (await studioRpc(L, 'ad_job', { ...WHO, job: jobId(url.searchParams.get('job')) })).data);
       if (p === '/api/tai/ad/go' && req.method === 'POST') {
-        const b = await H.jbody(120000), scenes = Array.isArray(b.scenes) ? b.scenes.slice(0, 40).map(x => ({ say: String((x && x.say) || '').slice(0, 600), show: String((x && x.show) || '').slice(0, 600), caption: String((x && x.caption) || '').slice(0, 60), seconds: Number(x && x.seconds) || 4, photo: /^p\d{1,3}$/.test(String((x && x.photo) || '')) ? String(x.photo) : '' })) : [];
+        const b = await H.jbody(120000), scenes = Array.isArray(b.scenes) ? b.scenes.slice(0, 40).map(x => ({ say: String((x && x.say) || '').slice(0, 600), show: String((x && x.show) || '').slice(0, 600), caption: String((x && x.caption) || '').slice(0, 60), seconds: Number(x && x.seconds) || 4, photo: /^[pu]\d{1,3}$/.test(String((x && x.photo) || '')) ? String(x.photo) : '' })) : [];
         if (!scenes.length) return H.json(400, { error: 'Keep at least one scene.' });
         return H.json(200, (await studioRpc(L, 'ad_go', WHO, new TextEncoder().encode(JSON.stringify({ job: jobId(b.job), scenes })))).data);
       }
@@ -171,7 +172,8 @@ export async function aiUser(L, req, p, me, H) {
         if (!job || !Number.isInteger(offset) || offset < 0 || !Number.isInteger(total) || total < 1 || total > MAX_SRC) return H.json(400, { error: 'That file is too big (2 GB at most) or the upload went wrong.' });
         const bytes = new Uint8Array(await req.arrayBuffer());
         if (!bytes.length || bytes.length > MAX_UP || offset + bytes.length > total) return H.json(400, { error: 'Bad upload piece' });
-        return H.json(200, (await studioRpc(L, 'write', { ...WHO, job, kind: 'source', name: fname(url.searchParams.get('name')), offset, total }, bytes)).data);
+        const kind = /^source[2-8]$/.test(url.searchParams.get('kind') || '') ? url.searchParams.get('kind') : 'source';   // up to 8 pictures; each starts a part of the video
+        return H.json(200, (await studioRpc(L, 'write', { ...WHO, job, kind, name: fname(url.searchParams.get('name')), offset, total }, bytes)).data);
       }
       if (p === '/api/tai/media/start' && req.method === 'POST') { const b = await H.jbody(); return H.json(200, (await studioRpc(L, 'start', { ...WHO, job: jobId(b.job) })).data); }
       if (p === '/api/tai/media/job' && req.method === 'GET') return H.json(200, (await studioRpc(L, 'media_job', { ...WHO, job: jobId(url.searchParams.get('job')) })).data);

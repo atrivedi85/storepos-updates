@@ -8,7 +8,7 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&a
 const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.4 6.6L21 11l-6.6 2.4L12 20l-2.4-6.6L3 11l6.6-2.4z"/></svg>';
 const CK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>';
 let ST = null, chats = [], cur = null, busy = null, KEY = 'tai.chats';
-let mode = 'chat', picked = false, attach = null, shape = 'auto', secs = 5;   // pictures and video (site owner): what the next message makes
+let mode = 'chat', picked = false, attach = null, more = [], docs = [], shape = 'auto', secs = 5;   // attach: the first picture/video (or the ad recording); more: up to 7 more pictures; docs: files read into a chat question   // pictures and video (site owner): what the next message makes
 const PIECE = 4 * 1024 * 1024, PIC = /\.(jpe?g|jfif|png|webp|heic|heif|avif|gif|bmp|tiff?)$/i, VID = /\.(mp4|mov|m4v|webm|mkv|avi)$/i;
 const fileUrl = (job, kind, dl) => '/api/tai/file?job=' + encodeURIComponent(job) + (kind === 'source' ? '&kind=source' : '') + (dl ? '&dl=1' : '');
 const mmss = ms => { const t = Math.max(0, Math.round(ms / 1000)); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
@@ -22,7 +22,7 @@ async function api(method, path, body) {
   if (!r.ok) throw Object.assign(new Error(d.error || 'Error ' + r.status), { status: r.status }); return d;
 }
 // A chat is { id, title, upd, msgs }; msgs is null until the chat is opened (then it is fetched from the account).
-const fixMsgs = msgs => { for (const m of msgs || []) { if (m.src && /^blob:/.test(m.src.local || '')) m.src.local = ''; if (m.wait) { m.wait = false; if (!m.content && !m.error) m.error = 'The answer was cut off when the page closed. Ask again.'; } if (m.media && m.media.state === 'uploading') { m.media.state = 'failed'; m.media.error = 'The upload was cut off when the page closed. Try again.'; } } return msgs; };
+const fixMsgs = msgs => { for (const m of msgs || []) { if (m.src && /^blob:/.test(m.src.local || '')) m.src.local = ''; if (m.wait) { m.wait = false; if (!m.content && !m.error) m.error = 'The answer was cut off when the page closed. Ask again.'; } if (m.media && (m.media.state === 'uploading' || m.media.state === 'rewriting')) { m.media.state = 'failed'; m.media.error = 'This was cut off when the page closed. Try again.'; } } return msgs; };
 const cleanMsgs = msgs => JSON.parse(JSON.stringify(msgs, (k, v) => (k === 'diff' || k === 'diffOpen' || k === 'pct' || (k === 'local' && /^blob:/.test(v || '')) ? undefined : v)));
 const saved = {};             // chat id -> what the account holds now (to send only chats that changed)
 let saveT = null, saving = false, saveErr = '';
@@ -115,7 +115,7 @@ function shell() {
         <dialog class="kit" id="kit" aria-labelledby="kitT"><form method="dialog" class="kitbox"><h2 id="kitT">Brand kit</h2><p class="hint">Saved on the Mac and put on every ad.</p>
           <div class="ksite"><label for="siteUrl"><b>Your website</b><span>We take your logo, name, phone, address and photos from it.</span></label><div class="krow2"><input id="siteUrl" type="url" inputmode="url" placeholder="flyfast.in" autocomplete="url"><button type="button" class="btn dark sm" id="siteGo">Get from my website</button></div><div id="siteOut"></div></div>
           <div id="kitRows"></div><div class="acts"><button class="btn dark" value="close">Done</button></div></form></dialog>
-        <form class="box" id="form">${mediaOn() ? '<button type="button" class="clip" id="clip" aria-label="Add a picture or video" title="Add a picture or video to change"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5l-8.6 8.6a5.5 5.5 0 01-7.8-7.8l8.6-8.6a3.7 3.7 0 015.2 5.2l-8.6 8.6a1.8 1.8 0 01-2.6-2.6l8-8"/></svg></button><input type="file" id="file" accept="image/*,video/*,.jpg,.jpeg,.jfif,.png,.heic,.heif,.webp,.mov,.mp4" hidden>' : ''}<textarea id="q" rows="1" placeholder="Ask TrivediAI anything" aria-label="Your question"></textarea><button class="btn dark" id="send" type="submit">Send</button></form>
+        <form class="box" id="form">${mediaOn() ? '<button type="button" class="clip" id="clip" aria-label="Add a picture or video" title="Add a picture or video to change"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5l-8.6 8.6a5.5 5.5 0 01-7.8-7.8l8.6-8.6a3.7 3.7 0 015.2 5.2l-8.6 8.6a1.8 1.8 0 01-2.6-2.6l8-8"/></svg></button><input type="file" id="file" multiple hidden>' : ''}<textarea id="q" rows="1" placeholder="Ask TrivediAI anything" aria-label="Your question"></textarea><button class="btn dark" id="send" type="submit">Send</button></form>
       <p class="fine" id="fine">TrivediAI can be wrong. Check anything important. Your chats are saved in your account.</p></div></section></div>`;
   $('#new').onclick = () => { newChat(); $('#sh').classList.remove('open'); };
   $('#menu').onclick = () => $('#sh').classList.toggle('open');
@@ -124,14 +124,14 @@ function shell() {
   if (mediaOn()) {
     $('#modes').addEventListener('click', e => { const b = e.target.closest('[data-mode]'); if (b) { mode = b.dataset.mode; picked = true; drawModes(); } });
     $('#shape').onchange = () => { shape = $('#shape').value; }; $('#secs').value = String(secs); $('#secs').onchange = () => { secs = Number($('#secs').value); drawModes(); };
-    $('#clip').onclick = () => { $('#file').accept = mode === 'ad' ? 'audio/*,video/*,.m4a,.mp3,.wav' : 'image/*,video/*,.jpg,.jpeg,.jfif,.png,.heic,.heif,.webp,.mov,.mp4'; $('#file').click(); };
+    $('#clip').onclick = () => { $('#file').accept = mode === 'ad' ? 'audio/*,video/*,image/*,.m4a,.mp3,.wav,.jpg,.jpeg,.png,.heic' : mode === 'image' || mode === 'video' ? 'image/*,video/*,.jpg,.jpeg,.jfif,.png,.heic,.heif,.webp,.mov,.mp4' : ''; $('#file').click(); };
     $('#kitBtn').onclick = openKit;
     $('#adVoice').onchange = () => { if ($('#adVoice').value !== 'upload' && attach && attach.audio) setAttach(null); drawModes(); };
     $('#kitRows').addEventListener('click', kitClick); $('#kitRows').addEventListener('change', kitPick);
     $('#siteGo').onclick = getSite; $('#siteUrl').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); getSite(); } };
     $('#siteOut').addEventListener('click', e => { if (e.target.closest('[data-sitedel]') && confirm('Forget what was taken from the website (details and photos)?')) api('POST', 'brand/delete', { kind: 'site' }).then(drawKit).catch(err => alert(err.message)); });
-    $('#file').onchange = () => { const f = $('#file').files[0]; $('#file').value = ''; if (!f) return; if (mode === 'ad') { $('#adVoice').value = 'upload'; return setAttach({ file: f, name: f.name, audio: true }); } setAttach({ file: f, name: f.name, video: VID.test(f.name) || /^video\//.test(f.type) }); };
-    $('#att').addEventListener('click', e => { if (e.target.closest('[data-unattach]')) setAttach(null); });
+    $('#file').onchange = () => { const fs = [...$('#file').files]; $('#file').value = ''; if (fs.length) addFiles(fs); };
+    $('#att').addEventListener('click', e => { const b = e.target.closest('[data-unattach]'); if (!b) return; const k = b.dataset.unattach; if (k === 'a') setAttach(more.length ? Object.assign(more.shift(), {}) : null); else if (k[0] === 'm') { const x = more.splice(Number(k.slice(1)), 1)[0]; if (x && x.local) URL.revokeObjectURL(x.local); drawAtt(); } else if (k[0] === 'd') { docs.splice(Number(k.slice(1)), 1); drawAtt(); } });
     drawModes();
   }
   q.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('#form').requestSubmit(); } };
@@ -141,7 +141,7 @@ function shell() {
     const dv = e.target.closest('[data-cdiff]'); if (dv) { const m = findMedia(dv.dataset.cdiff); if (m) showDiff(m, dv); return; }
     const mk = e.target.closest('[data-make]'); if (mk) { const m = findMedia(mk.dataset.make); if (m) makeAd(m, mk); return; }
     const rm = e.target.closest('[data-drop]'); if (rm) { const m = findMedia(rm.dataset.drop); if (m && m.plan && m.plan.length > 1) { m.plan.splice(Number(rm.dataset.i), 1); save(); drawThread(true); } return; }
-    const ag = e.target.closest('[data-again]'); if (ag) { const m = findMedia(ag.dataset.again); if (m && m.ask && m.mode === 'ad') { mode = 'ad'; picked = true; drawModes(); $('#adShape').value = m.ask.shape; $('#adLen').value = String(m.ask.length); $('#adVoice').value = m.ask.voice === 'upload' ? 'woman' : m.ask.voice; send(m.ask.prompt); return; } if (m && m.ask) { mode = m.mode; picked = true; shape = m.ask.shape || 'auto'; secs = m.ask.seconds || 5; if ($('#shape')) $('#shape').value = shape; if ($('#secs')) $('#secs').value = String(secs); drawModes(); send(m.ask.prompt); } return; }
+    const ag = e.target.closest('[data-again]'); if (ag) { const m = findMedia(ag.dataset.again); if (m && m.ask && m.mode === 'ad') { mode = 'ad'; picked = true; drawModes(); $('#adShape').value = m.ask.shape; $('#adLen').value = String(m.ask.length); $('#adVoice').value = m.ask.voice === 'upload' ? 'woman' : m.ask.voice; send(m.ask.prompt); return; } if (m && m.ask) { againing = true; mode = m.mode; picked = true; shape = m.ask.shape || 'auto'; secs = m.ask.seconds || 5; if ($('#shape')) $('#shape').value = shape; if ($('#secs')) $('#secs').value = String(secs); drawModes(); send(m.ask.prompt); } return; }
     const b = e.target.closest('[data-copy]'); if (b) { navigator.clipboard.writeText(b.closest('.code').querySelector('code').textContent).then(() => { b.textContent = 'Copied'; setTimeout(() => { b.textContent = 'Copy'; }, 1500); }); } const i = e.target.closest('[data-idea]'); if (i) send(i.dataset.idea); });
   $('#model').onchange = () => { localStorage.setItem('tai.model', $('#model').value); };
   const planEdit = e => { const f = e.target.closest('[data-f]'); if (!f) return; const m = findMedia(f.dataset.k); if (m && m.plan && m.plan[f.dataset.i]) { m.plan[f.dataset.i][f.dataset.f] = f.value; save(); if (f.tagName === 'SELECT') { f.blur(); drawThread(true); } } };
@@ -176,7 +176,7 @@ function adBub(m) {
         '<label>What we see <textarea rows="2" data-k="' + id + '" data-i="' + i + '" data-f="show">' + esc(sc.show) + '</textarea></label>' +
         (m.ask && m.ask.voice !== 'none' ? '<label>What is said <textarea rows="2" data-k="' + id + '" data-i="' + i + '" data-f="say">' + esc(sc.say) + '</textarea></label>' : '') +
         '<label>Words on screen <input data-k="' + id + '" data-i="' + i + '" data-f="caption" value="' + esc(sc.caption) + '" placeholder="None"></label>' +
-        (KITINFO && KITINFO.site && (KITINFO.site.photos || []).length ? '<label>Picture <span class="pick"><select data-k="' + id + '" data-i="' + i + '" data-f="photo"><option value="">The AI makes it</option>' + KITINFO.site.photos.map((p, n) => '<option value="' + p.id + '"' + (sc.photo === p.id ? ' selected' : '') + '>My website photo ' + (n + 1) + '</option>').join('') + '</select>' + (sc.photo ? '<img src="/api/tai/brand/file?kind=photo:' + esc(sc.photo) + '" alt="">' : '') + '</span></label>' : '') + '</div>' +
+        ((m.picNames || []).length || (KITINFO && KITINFO.site && (KITINFO.site.photos || []).length) ? '<label>Picture <span class="pick"><select data-k="' + id + '" data-i="' + i + '" data-f="photo"><option value="">The AI makes it</option>' + (m.picNames || []).map((nm, n) => '<option value="u' + (n + 1) + '"' + (sc.photo === 'u' + (n + 1) ? ' selected' : '') + '>My picture ' + (n + 1) + ': ' + esc(nm.slice(0, 40)) + '</option>').join('') + ((KITINFO && KITINFO.site && KITINFO.site.photos) || []).map((p, n) => '<option value="' + p.id + '"' + (sc.photo === p.id ? ' selected' : '') + '>My website photo ' + (n + 1) + '</option>').join('') + '</select>' + (sc.photo && sc.photo[0] === 'p' ? '<img src="/api/tai/brand/file?kind=photo:' + esc(sc.photo) + '" alt="">' : '') + '</span></label>' : '') + '</div>' +
         (n > 1 ? '<button type="button" class="x" data-drop="' + id + '" data-i="' + i + '" aria-label="Remove scene ' + (i + 1) + '">✕</button>' : '') + '</div>').join('') + '</div>';
     act.push('<button type="button" class="btn sun sm" data-make="' + id + '">Make the ad</button>', '<button type="button" class="btn line sm" data-cancel="' + id + '">Cancel</button>');
   } else if (m.state === 'done') {
@@ -187,7 +187,7 @@ function adBub(m) {
     if (m.ask) act.push('<button type="button" class="btn line sm" data-again="' + id + '">Try again</button>');
   } else {
     const planning = m.phase !== 'make';
-    const t = m.state === 'uploading' ? 'Sending your recording to the Mac… ' + (m.pct || 0) + '%' : m.state === 'waiting' ? (m.ahead ? 'Waiting for ' + m.ahead + ' job' + (m.ahead > 1 ? 's' : '') + ' ahead of it' : 'Starting…') : planning ? 'Planning the scenes…' : (m.note || 'Making your ad') + '…';
+    const t = m.state === 'uploading' ? 'Sending your files to the Mac… ' + (m.pct || 0) + '%' : m.state === 'waiting' ? (m.ahead ? 'Waiting for ' + m.ahead + ' job' + (m.ahead > 1 ? 's' : '') + ' ahead of it' : 'Starting…') : planning ? 'Planning the scenes…' : (m.note || 'Making your ad') + '…';
     const el = m.started ? Date.now() - m.started : 0;
     body = '<div class="prog"><span class="wait"><i></i><i></i><i></i></span><b>' + esc(t) + '</b>' + (m.state === 'working' && el ? '<span class="tm">' + mmss(el) + (!planning && m.plan ? ' · usually about ' + Math.max(2, Math.round(m.plan.length * 3.5)) + ' min' : '') + '</span>' : '') + '</div>' +
       (m.state === 'working' && !planning ? '<div class="bar"><i style="width:' + (m.progress || 1) + '%"></i></div>' : '') +
@@ -202,6 +202,8 @@ function mediaBub(m) {
   if (m.mode === 'code') return codeBub(m);
   const k = m.mode === 'video' ? 'video' : 'picture', id = esc(m.job || m.key), act = [];
   let body = '';
+  const rw = m.rewrote ? '<details class="rw"><summary>Changed your earlier request as you asked</summary><p>' + esc(m.rewrote) + '</p></details>' : '';
+  if (m.state === 'rewriting') return '<div class="msg ai"><div class="bub media"><div class="prog"><span class="wait"><i></i><i></i><i></i></span><b>Changing your earlier request…</b></div><p class="hint">Your message reads like a change to the last ' + k + ', so the AI is rewriting that request with it first.</p></div></div>';
   if (m.state === 'done') {
     body = m.mode === 'video' ? '<video class="out" controls playsinline preload="metadata" src="' + esc(fileUrl(m.job)) + '"></video>' : '<a href="' + esc(fileUrl(m.job)) + '" target="_blank" rel="noopener"><img class="out" src="' + esc(fileUrl(m.job)) + '" alt="' + esc(m.prompt || '') + '"></a>';
     act.push('<a class="btn line sm" href="' + esc(fileUrl(m.job, '', true)) + '" download>Download</a>', '<button type="button" class="btn line sm" data-change="' + id + '">Change this</button>');
@@ -216,11 +218,11 @@ function mediaBub(m) {
     if (m.job && (m.state === 'waiting' || m.state === 'working')) act.push('<button type="button" class="btn line sm" data-cancel="' + id + '">Cancel</button>');
   }
   const meta = m.state === 'done' && m.took ? (m.mode === 'video' ? 'Video' : 'Picture') + ' · made on the Mac in ' + mmss(m.took) : '';
-  return '<div class="msg ai"><div class="bub media">' + body + (act.length ? '<div class="acts">' + act.join('') + '</div>' : '') + '</div>' + (meta ? '<div class="meta">' + esc(meta) + '</div>' : '') + '</div>';
+  return '<div class="msg ai"><div class="bub media">' + rw + body + (act.length ? '<div class="acts">' + act.join('') + '</div>' : '') + '</div>' + (meta ? '<div class="meta">' + esc(meta) + '</div>' : '') + '</div>';
 }
 function bubble(m) {
   if (m.media && m.role === 'assistant') return mediaBub(m.media);
-  if (m.role === 'user') return '<div class="msg user">' + (m.src ? srcThumb(m.src) : '') + '<div class="bub">' + (m.ask ? '<span class="tag">' + ({ video: 'Video', ad: 'Ad', code: 'Code' }[m.ask] || 'Picture') + '</span>' : '') + esc(m.content) + '</div></div>';
+  if (m.role === 'user') return '<div class="msg user">' + (m.src ? srcThumb(m.src) : '') + (m.docs && m.docs.length ? '<div class="docs">' + m.docs.map(d => '<span class="doc"><b>' + esc(d.kind) + '</b>' + esc(d.name) + '</span>').join('') + '</div>' : '') + (m.pics ? '<div class="docs"><span class="doc">+ ' + m.pics + ' more picture' + (m.pics > 1 ? 's' : '') + '</span></div>' : '') + '<div class="bub">' + (m.ask ? '<span class="tag">' + ({ video: 'Video', ad: 'Ad', code: 'Code' }[m.ask] || 'Picture') + '</span>' : '') + esc(m.content) + '</div></div>';
   return '<div class="msg ai"><div class="bub">' + (m.content ? md(m.content) : '') + (m.wait ? '<span class="wait"><i></i><i></i><i></i>' + (m.thinking ? ' Thinking' : '') + '</span>' : '') + (m.error ? '<p class="err">' + esc(m.error) + '</p>' : '') + '</div>' + (m.meta ? '<div class="meta">' + esc(m.meta) + '</div>' : '') + '</div>';
 }
 function drawThread(keep) {
@@ -247,13 +249,16 @@ async function send(text) {
   if (codeOn() && mode === 'code') return sendCode(text);
   if (mediaOn() && mode === 'ad') return sendAd(text);
   if (mediaOn() && (mode === 'image' || mode === 'video')) return sendMedia(text);
+  if (docs.some(d => !d.chars)) { alert('Still reading a file. Try again in a moment.'); return; }
+  if (!text && docs.length) text = docs.length > 1 ? 'Read these files.' : 'Read this file.';
   if (!text || busy) return;
   if (!cur) { cur = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), msgs: [] }; chats.unshift(cur); }
-  cur.msgs.push({ role: 'user', content: text }); const a = { role: 'assistant', content: '', wait: true }; cur.msgs.push(a);
+  const um = { role: 'user', content: text }; if (docs.length) { um.docs = docs.map(d => ({ name: d.name, kind: d.kind, chars: d.chars, text: d.text })); docs = []; drawAtt(); }
+  cur.msgs.push(um); const a = { role: 'assistant', content: '', wait: true }; cur.msgs.push(a);
   $('#q').value = ''; $('#q').style.height = 'auto'; setBusy({}); drawChats(); drawThread();
   const t0 = Date.now();
   try {
-    const r = await api('POST', 'ask', { model: $('#model').value, messages: cur.msgs.slice(0, -1).filter(m => !m.media && !m.ask && m.content).map(m => ({ role: m.role, content: m.content })) });
+    const r = await api('POST', 'ask', { model: $('#model').value, messages: cur.msgs.slice(0, -1).filter(m => !m.media && !m.ask && m.content).map(m => ({ role: m.role, content: withDocs(m) })) });
     busy.id = r.id; let from = 0, miss = 0;
     for (;;) {
       await new Promise(res => setTimeout(res, 450));
@@ -272,7 +277,8 @@ async function send(text) {
 const VWORDS = /\b(video|videos|clip|animate|animation|animated|movie|film)\b/i, PWORDS = /\b(picture|pictures|image|images|photo|photos|drawing|logo|poster|illustration|wallpaper|flyer|painting|artwork)\b/i, MAKE = /\b(make|create|generate|draw|design|paint|render|produce|give me|show me|turn)\b/i;
 function guess() {
   if (!mediaOn() || picked || mode === 'ad' || mode === 'code') return;
-  const t = $('#q').value, was = mode;
+  const t = $('#q').value, was = mode, last = !attach && t.length < 400 && FOLLOW.test(t) && !NEWONE.test(t) ? lastAsk() : null;
+  if (last) { mode = last.mode; if (mode !== was) drawModes(); return; }   // "make it shorter" right after a video: a change to that video
   mode = attach ? (VWORDS.test(t) || (attach.video && !PWORDS.test(t)) ? 'video' : 'image') : MAKE.test(t) && VWORDS.test(t) ? 'video' : MAKE.test(t) && PWORDS.test(t) ? 'image' : 'chat';
   if (mode !== was) drawModes();
 }
@@ -298,33 +304,135 @@ function setAttach(a) {
     if (a.file.size > 2 * 1024 * 1024 * 1024) { alert('That file is too big. 2 GB at most.'); return; }
     if (!a.audio) a.local = URL.createObjectURL(a.file);
   }
-  attach = a; const el = $('#att');
-  if (!a) { el.hidden = true; el.innerHTML = ''; } else {
-    const t = a.local || a.thumb;
-    el.hidden = false; el.innerHTML = a.audio ? '<span class="ic">Voice</span><span class="nm">Your recording: ' + esc(a.name) + '</span><button type="button" data-unattach aria-label="Remove">✕</button>' : (t ? (a.video ? '<video src="' + esc(t) + '" muted playsinline preload="metadata"></video>' : '<img src="' + esc(t) + '" alt="">') : '<span class="ic">' + (a.video ? 'Video' : 'Picture') + '</span>') + '<span class="nm">' + (a.from ? 'Changing ' : '') + esc(a.name) + '</span><button type="button" data-unattach aria-label="Remove">✕</button>';
-  }
+  attach = a;
   if (!picked && a && !a.audio) mode = a.video ? 'video' : 'image';
+  drawAtt();
+}
+function chip(key, thumb, video, label, name) {
+  return '<span class="chipx">' + (thumb ? (video ? '<video src="' + esc(thumb) + '" muted playsinline preload="metadata"></video>' : '<img src="' + esc(thumb) + '" alt="">') : '<span class="ic">' + esc(label) + '</span>') + '<span class="nm">' + esc(name) + '</span><button type="button" data-unattach="' + key + '" aria-label="Remove ' + esc(name) + '">✕</button></span>';
+}
+function drawAtt() {
+  const el = $('#att'), a = attach, parts = [];
+  if (a) parts.push(a.audio ? chip('a', '', false, 'Voice', 'Your recording: ' + a.name) : chip('a', a.local || a.thumb, a.video, a.video ? 'Video' : 'Picture', (a.from ? 'Changing ' : '') + a.name));
+  more.forEach((m, i) => parts.push(chip('m' + i, m.local, false, 'Picture', m.name)));
+  docs.forEach((d, i) => parts.push(chip('d' + i, '', false, d.kind, d.name + ' · ' + (d.chars ? Math.round(d.chars / 100) / 10 + 'k letters' : 'reading…'))));
+  el.hidden = !parts.length; el.innerHTML = parts.join('');
   drawModes();
 }
+/* Files read into a chat question, in this browser: PDF (pdf.js), Word, Excel, PowerPoint (their XML inside the zip), and text or code files. */
+const TXT = /\.(txt|md|markdown|csv|tsv|json|xml|html?|js|mjs|cjs|ts|tsx|jsx|py|css|scss|sql|ya?ml|log|ini|toml|cfg|conf|env\.example|java|kt|swift|c|cc|cpp|h|hpp|cs|php|rb|go|rs|sh|bat|ps1|vb|r|m|pl|lua|dart|svg|rtf)$/i;
+const AUDX = /\.(mp3|m4a|wav|aac|ogg)$/i, DOC_MAX = 240000;
+async function unzip(buf) {
+  const v = new DataView(buf), u8 = new Uint8Array(buf), out = {};
+  let e = -1; for (let i = buf.byteLength - 22; i >= Math.max(0, buf.byteLength - 70000); i--) if (v.getUint32(i, true) === 0x06054b50) { e = i; break; }
+  if (e < 0) throw new Error('not a zip');
+  let p = v.getUint32(e + 16, true); const n = v.getUint16(e + 10, true);
+  for (let k = 0; k < n; k++) {
+    const method = v.getUint16(p + 10, true), csize = v.getUint32(p + 20, true), nl = v.getUint16(p + 28, true), xl = v.getUint16(p + 30, true), cl = v.getUint16(p + 32, true), lo = v.getUint32(p + 42, true);
+    const name = new TextDecoder().decode(u8.subarray(p + 46, p + 46 + nl)); p += 46 + nl + xl + cl;
+    out[name] = async () => { const st = lo + 30 + v.getUint16(lo + 26, true) + v.getUint16(lo + 28, true), raw = u8.subarray(st, st + csize);
+      if (method === 0) return new TextDecoder().decode(raw);
+      return new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text(); };
+  }
+  return out;
+}
+const unxml = s => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#(\d+);/g, (m, d) => String.fromCharCode(d)).replace(/&amp;/g, '&');
+async function readDoc(f) {
+  const n = f.name.toLowerCase();
+  if (n.endsWith('.pdf') || f.type === 'application/pdf') {
+    const pdfjs = await import('/ai/vendor/pdfjs/pdf.min.js'); pdfjs.GlobalWorkerOptions.workerSrc = '/ai/vendor/pdfjs/pdf.worker.min.js';
+    const pdf = await pdfjs.getDocument({ data: new Uint8Array(await f.arrayBuffer()) }).promise; let t = '';
+    for (let i = 1; i <= pdf.numPages && t.length < DOC_MAX; i++) { const c = await (await pdf.getPage(i)).getTextContent(); t += '\n--- page ' + i + ' ---\n' + c.items.map(x => x.str + (x.hasEOL ? '\n' : ' ')).join(''); }
+    if (!t.replace(/--- page \d+ ---|\s/g, '')) throw new Error('no text in it (it looks like a scanned PDF; the AI here only reads text)');
+    return { kind: 'PDF', text: t };
+  }
+  if (/\.(docx|xlsx|pptx)$/.test(n)) {
+    const z = await unzip(await f.arrayBuffer());
+    if (n.endsWith('.docx')) { const x = await z['word/document.xml'](); return { kind: 'Word', text: unxml(x.replace(/<\/w:p>/g, '\n').replace(/<w:tab\/>/g, '\t').replace(/<[^>]+>/g, '')) }; }
+    if (n.endsWith('.pptx')) { const names = Object.keys(z).filter(k => /^ppt\/slides\/slide\d+\.xml$/.test(k)).sort((a, b) => parseInt(a.match(/\d+/)) - parseInt(b.match(/\d+/))); let t = '';
+      for (const k of names) t += '\n--- slide ' + k.match(/\d+/)[0] + ' ---\n' + unxml((await z[k]()).replace(/<\/a:p>/g, '\n').replace(/<[^>]+>/g, ''));
+      return { kind: 'PowerPoint', text: t }; }
+    const ss = z['xl/sharedStrings.xml'] ? [...(await z['xl/sharedStrings.xml']()).matchAll(/<si>([\s\S]*?)<\/si>/g)].map(m => unxml(m[1].replace(/<[^>]+>/g, ''))) : [];
+    const wb = z['xl/workbook.xml'] ? await z['xl/workbook.xml']() : '', names = [...wb.matchAll(/<sheet [^>]*name="([^"]*)"/g)].map(m => unxml(m[1]));
+    const sheets = Object.keys(z).filter(k => /^xl\/worksheets\/sheet\d+\.xml$/.test(k)).sort((a, b) => parseInt(a.match(/\d+/)) - parseInt(b.match(/\d+/))); let t = '';
+    for (const [i, k] of sheets.entries()) {
+      t += '\n--- sheet ' + (names[i] || i + 1) + ' ---\n';
+      for (const row of (await z[k]()).matchAll(/<row[^>]*>([\s\S]*?)<\/row>/g)) {
+        const cells = [...row[1].matchAll(/<c ([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)].map(c => { const ty = (c[1].match(/t="(\w+)"/) || [])[1], val = ((c[2] || '').match(/<v>([\s\S]*?)<\/v>/) || [])[1], is = ((c[2] || '').match(/<t[^>]*>([\s\S]*?)<\/t>/) || [])[1];
+          return ty === 's' ? (ss[Number(val)] || '') : ty === 'inlineStr' ? unxml(is || '') : unxml(val || ''); });
+        t += cells.join('\t') + '\n'; if (t.length > DOC_MAX) break;
+      }
+    }
+    return { kind: 'Excel', text: t };
+  }
+  if (TXT.test(n) || /^text\//.test(f.type) || f.type === 'application/json') return { kind: 'Text', text: await f.text() };
+  if (/\.(doc|xls|ppt|pages|numbers|key)$/.test(n)) throw new Error('save it as a newer Word, Excel or PowerPoint file (.docx, .xlsx, .pptx) or as a PDF, then add it again');
+  throw new Error('this kind of file cannot be read here');
+}
+async function addFiles(files) {
+  for (const f of files) {
+    const pic = PIC.test(f.name) || /^image\//.test(f.type), vid = VID.test(f.name) || /^video\//.test(f.type), aud = AUDX.test(f.name) || /^audio\//.test(f.type);
+    if (mode === 'ad' && (aud || vid)) { $('#adVoice').value = 'upload'; setAttach({ file: f, name: f.name, audio: true }); continue; }
+    if (pic || vid) {
+      if (mode === 'chat' && (picked || docs.length)) { alert(f.name + ': pictures and videos cannot be read in Chat (the AI here only reads text). Use Picture, Video or Ad to work with them.'); continue; }
+      if (mode === 'ad') { if (!pic) continue; if (more.length >= 8) { alert('Up to 8 pictures for an ad.'); break; } more.push({ file: f, name: f.name, local: URL.createObjectURL(f) }); continue; }
+      if (!attach || attach.from) { setAttach({ file: f, name: f.name, video: vid }); continue; }
+      if (!pic || attach.video) { alert(f.name + ': add one video, or several pictures.'); continue; }
+      if (more.length >= 7) { alert('Up to 8 pictures at a time.'); break; }
+      more.push({ file: f, name: f.name, local: URL.createObjectURL(f) }); continue;
+    }
+    if (f.size > 60 * 1024 * 1024) { alert(f.name + ' is too big to read here (60 MB at most).'); continue; }
+    if (docs.length >= 10) { alert('Up to 10 files in one question.'); break; }
+    const d = { name: f.name, kind: 'File', text: '', chars: 0 }; docs.push(d);
+    if (!picked) { mode = 'chat'; } drawAtt();
+    try { const r = await readDoc(f); d.kind = r.kind; d.text = r.text.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim(); d.chars = d.text.length; }
+    catch (e) { docs.splice(docs.indexOf(d), 1); alert('Could not read ' + f.name + ': ' + (e.message || e)); }
+    const total = docs.reduce((n, x) => n + x.text.length, 0);
+    if (total > DOC_MAX) { const cut = docs[docs.length - 1]; cut.text = cut.text.slice(0, Math.max(0, cut.text.length - (total - DOC_MAX))); cut.chars = cut.text.length; cut.cut = true; alert('That is more text than the AI can read at once, so the end of ' + cut.name + ' was left out.'); }
+  }
+  drawAtt();
+}
+const withDocs = m => m.docs && m.docs.length ? (m.content ? m.content + '\n\n' : '') + m.docs.map(d => '[Attached file: ' + d.name + ']\n' + d.text + '\n[End of ' + d.name + ']').join('\n\n') : m.content;
 const findMedia = key => { for (const c of chats) for (const m of c.msgs || []) if (m.media && (m.media.job === key || m.media.key === key)) return m.media; return null; };
+/* A short message right after a picture or video (for example "make it less than 2,000" or "make it shorter") changes that
+   earlier request instead of becoming a new one: the chat AI rewrites the earlier request with the change, and that is made. */
+const FOLLOW = /\b(it|that|this|same|again|instead|shorter|longer|less than|more than|under \d|above|previous|last one|the (video|picture|cartoon|clip|script|story))\b/i, NEWONE = /\b(a|an|another|new)\s+(video|picture|photo|image|clip|cartoon|movie|drawing)\b/i;
+let againing = false;   // "Try again" re-sends the same request: never a change of the one before
+function lastAsk() { if (!cur) return null; for (let i = cur.msgs.length - 1; i >= 0; i--) { const m = cur.msgs[i]; if (m.media && (m.media.mode === 'image' || m.media.mode === 'video')) return m.media; if (m.role === 'user' && !m.ask) return null; } return null; }
+async function askOnce(prompt) {
+  const pick = (ST.models.find(m => /gpt-oss/.test(m.name)) || ST.models.find(m => m.name !== 'deepseek-v4-flash') || {}).name;
+  if (!pick) throw new Error('no chat model');
+  const r = await api('POST', 'ask', { model: pick, messages: [{ role: 'user', content: prompt }] }); let text = '', from = 0;
+  for (let i = 0; i < 900; i++) { await new Promise(res => setTimeout(res, 500)); const p = await api('GET', 'part?id=' + r.id + '&from=' + from); text += p.text || ''; from = p.next; if (p.error) throw new Error(p.error); if (p.done) break; }
+  return text.trim();
+}
 async function sendMedia(text) {
   if (!text) { $('#q').focus(); return; }
   if (!cur) { cur = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), msgs: [] }; chats.unshift(cur); }
-  const a = attach, ask = { prompt: text, shape, seconds: secs };
-  const md = { key: 'k' + Date.now().toString(36), mode, state: a && a.file ? 'uploading' : 'waiting', prompt: text, ask };
-  cur.msgs.push({ role: 'user', content: text, ask: mode, src: a ? { name: a.name, video: !!a.video, local: a.local || a.thumb || '', from: a.from || '' } : null });
+  const prev = !againing && !attach && !more.length && text.length < 400 && FOLLOW.test(text) && !NEWONE.test(text) ? lastAsk() : null; againing = false;
+  const a = attach, extra = mode === 'video' ? more.slice() : [], ask = { prompt: text, shape, seconds: secs };
+  const md = { key: 'k' + Date.now().toString(36), mode, state: prev ? 'rewriting' : a && a.file ? 'uploading' : 'waiting', prompt: text, ask };
+  cur.msgs.push({ role: 'user', content: text, ask: mode, src: a ? { name: a.name, video: !!a.video, local: a.local || a.thumb || '', from: a.from || '' } : null, pics: extra.length || undefined });
   cur.msgs.push({ role: 'assistant', content: '', media: md });
-  attach = null; $('#att').hidden = true; $('#att').innerHTML = ''; $('#q').value = ''; $('#q').style.height = 'auto'; picked = false; mode = 'chat'; drawModes();
+  attach = null; more = []; $('#q').value = ''; $('#q').style.height = 'auto'; picked = false; mode = 'chat'; drawAtt();
   drawChats(); drawThread(); save();
   try {
-    const r = await api('POST', 'media', { mode: md.mode, prompt: text, shape, seconds: secs, source: !!(a && a.file), from: a && a.from ? a.from : '' });
+    let prompt = text;
+    if (prev) {
+      const was = (prev.ask && prev.ask.prompt) || prev.prompt || '';
+      try {
+        prompt = await askOnce('You rewrite a description for an AI ' + (md.mode === 'video' ? 'video' : 'picture') + ' maker.\n\nEARLIER DESCRIPTION:\n<<<\n' + was + '\n>>>\n' + (prev.error ? 'Making it failed with: ' + prev.error + '\n' : '') +
+          '\nTHE PERSON NOW SAYS: "' + text + '"\n\nWrite the new, complete description that does what they now ask and keeps everything else from the earlier one. It must be under 5,500 letters. Reply with only the description: no notes, no title, no quotes.');
+      } catch (e) { prompt = ''; }
+      if (!prompt) prompt = (was + '\n\n' + text).slice(0, 6000);
+      prompt = prompt.slice(0, 6000); md.rewrote = prompt; md.prompt = prompt; md.ask = { ...ask, prompt }; if (prev.ask) { md.ask.shape = prev.ask.shape || shape; md.ask.seconds = prev.ask.seconds || secs; }
+      md.state = 'waiting'; save(); drawThread(true);
+    }
+    const r = await api('POST', 'media', { mode: md.mode, prompt, shape: md.ask.shape, seconds: md.ask.seconds, source: !!(a && a.file), from: a && a.from ? a.from : '' });
     md.job = r.job.id; const um = cur.msgs[cur.msgs.length - 2]; if (um.src) um.src.job = a.from || md.job; save();
     if (a && a.file) {
-      for (let off = 0; off < a.file.size;) {
-        const piece = a.file.slice(off, off + PIECE), r2 = await fetch('/api/tai/media/upload?job=' + md.job + '&offset=' + off + '&total=' + a.file.size + '&name=' + encodeURIComponent(a.name), { method: 'POST', credentials: 'same-origin', headers: { 'x-ld': '1', 'content-type': 'application/octet-stream' }, body: piece });
-        if (!r2.ok) { let d = {}; try { d = await r2.json(); } catch (e) { /* none */ } throw new Error(d.error || 'The upload stopped (' + r2.status + ').'); }
-        off += piece.size; md.pct = Math.round(off / a.file.size * 100); drawThread(true);
-      }
+      const files = [a].concat(extra), all = files.reduce((n, f) => n + f.file.size, 0); let done = 0;
+      for (const [i, f] of files.entries()) { await upload('/api/tai/media/upload?job=' + md.job + (i ? '&kind=source' + (i + 1) : ''), f.file, p => { md.pct = Math.round((done + f.file.size * p / 100) / all * 100); drawThread(true); }); done += f.file.size; }
       await api('POST', 'media/start', { job: md.job });
       md.state = 'waiting';
     }
@@ -441,14 +549,17 @@ async function sendAd(text) {
   if (voice === 'upload' && !(a && a.audio && a.file)) { drawModes(); $('#clip').focus(); return; }
   if (!cur) { cur = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), msgs: [] }; chats.unshift(cur); }
   const ask = { prompt: text, shape: $('#adShape').value, length: Number($('#adLen').value), voice };
-  const md = { key: 'k' + Date.now().toString(36), mode: 'ad', phase: 'plan', state: voice === 'upload' ? 'uploading' : 'waiting', ask };
-  cur.msgs.push({ role: 'user', content: text, ask: 'ad' }); cur.msgs.push({ role: 'assistant', content: '', media: md });
-  attach = null; $('#att').hidden = true; $('#att').innerHTML = ''; $('#q').value = ''; $('#q').style.height = 'auto';
+  const pics = more.slice();
+  const md = { key: 'k' + Date.now().toString(36), mode: 'ad', phase: 'plan', state: voice === 'upload' || pics.length ? 'uploading' : 'waiting', ask, picNames: pics.map(p => p.name) };
+  cur.msgs.push({ role: 'user', content: text, ask: 'ad', pics: pics.length || undefined }); cur.msgs.push({ role: 'assistant', content: '', media: md });
+  attach = null; more = []; $('#q').value = ''; $('#q').style.height = 'auto'; drawAtt();
   drawChats(); drawThread(); save();
   try {
-    const r = await api('POST', 'ad', { script: text, shape: ask.shape, length: ask.length, voice });
+    const r = await api('POST', 'ad', { script: text, shape: ask.shape, length: ask.length, voice, pics: pics.length });
     md.job = r.job.id; save();
-    if (voice === 'upload') { await upload('/api/tai/ad/upload?job=' + md.job, a.file, p => { md.pct = p; drawThread(true); }); await api('POST', 'ad/start', { job: md.job }); md.state = 'waiting'; }
+    if (voice === 'upload') await upload('/api/tai/ad/upload?job=' + md.job, a.file, p => { md.pct = p; drawThread(true); });
+    for (const [i, f] of pics.entries()) await upload('/api/tai/ad/upload?job=' + md.job + '&kind=pic' + (i + 1), f.file, p => { md.pct = p; drawThread(true); });
+    if (voice === 'upload' || pics.length) { await api('POST', 'ad/start', { job: md.job }); md.state = 'waiting'; }
     applyJob(md, r.job);
   } catch (e) { md.state = 'failed'; md.error = e.message; }
   save(); drawThread(true); watch();
