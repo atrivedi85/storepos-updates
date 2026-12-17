@@ -65,7 +65,7 @@ function codeStep(q) {
   const call = (name, args) => ({ role: 'assistant', content: '', tool_calls: [{ function: { name, arguments: args } }] });
   if (/MD's IPTV/.test(q.messages[0].content)) return [call('read_file', { path: 'app/src/Player.kt' }), call('write_file', { path: 'app/build.gradle.kts', content: 'x' }),
     call('replace_text', { path: 'app/src/Player.kt', old: 'val volume = 50', new: 'val volume = 70' }), call('done', { summary: 'The player now starts at volume 70.' })][Math.min(done, 3)];
-  if (/make Back Office dark/.test(q.messages[0].content)) return done === 0 ? call('replace_text', { path: 'cloud/site/office/style.css', old: '--bg:#f4f5f0', new: '--bg:#0a1a25' }) : call('done', { summary: 'The Back Office background is dark blue now.' });
+  if (/make Back Office dark/.test(q.messages[0].content)) return done === 0 ? call('replace_text', { path: 'cloud/site/office/style.css', old: 'body.testpage{background:#f4f5f0}', new: 'body.testpage{background:#0a1a25}' }) : call('done', { summary: 'The Back Office background is dark blue now.' });
   if (more) return done === 0 ? call('replace_text', { path: 'cloud/site/index.html', old: 'Hello there', new: 'Hello there, friend' }) : call('done', { summary: 'Added "friend" to the greeting.' });
   return [call('search', { text: 'welcome', folder: 'cloud/site' }), call('read_file', { path: 'cloud/site/index.html' }),
     /Welcome again/.test(q.messages[0].content) ? call('replace_text', { path: 'cloud/site/index.html', old: 'Hello there, friend', new: 'Welcome' }) : call('replace_text', { path: 'cloud/site/index.html', old: '<h1>Welcome</h1>', new: '<h1>Hello there</h1>' }),
@@ -683,6 +683,7 @@ test('TrivediAI Code pictures: after a change the Mac takes "before" and "after"
   await run('git', ['clone', '-q', origin, up]);
   for (const d of ['cloud/src', 'cloud/site', 'cloud/test', 'source/app', 'ledger/app', 'hotel/app', 'shopbonus/app']) fs.cpSync(path.join(R, d), path.join(up, d), { recursive: true });
   fs.copyFileSync(path.join(R, 'cloud/build-public.sh'), path.join(up, 'cloud/build-public.sh')); fs.writeFileSync(path.join(up, '.gitignore'), 'cloud/public/\n');
+  fs.appendFileSync(path.join(up, 'cloud/site/office/style.css'), '\nbody.testpage{background:#f4f5f0}\n'); fs.writeFileSync(path.join(up, 'cloud/site/office/index.html'), fs.readFileSync(path.join(up, 'cloud/site/office/index.html'), 'utf8').replace('<body>', '<body class="testpage">'));   // the test's own colour, whatever Back Office looks like today
   await run('git', [...G, 'add', '-A'], up); await run('git', [...G, 'commit', '-q', '-m', 'the real website'], up); await run('git', ['push', '-q', 'origin', 'HEAD:main'], up);
   const hasPw = ['playwright', 'playwright-core'].some(m => fs.existsSync('/opt/npm-tools/node_modules/' + m));
   if (hasPw) { fs.mkdirSync(path.join(tmp, 'code', 'npm-tools'), { recursive: true }); fs.symlinkSync('/opt/npm-tools/node_modules', path.join(tmp, 'code', 'npm-tools', 'node_modules')); }
