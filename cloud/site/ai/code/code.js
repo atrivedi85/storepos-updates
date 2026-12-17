@@ -55,7 +55,7 @@ function shell() {
   </aside>
   <div class="scrim" id="scrim"></div>
   <section class="main">
-    <header class="top"><button type="button" class="ib menu" id="menu" aria-label="Projects and chats">${I.menu}</button><div class="crumb" id="ttl"></div><span class="tsp"></span><button type="button" class="ib" id="del" data-act="delete" aria-label="Delete this chat" title="Delete this chat" hidden>${I.trash}</button></header>
+    <header class="top"><button type="button" class="ib menu" id="menu" aria-label="Projects and chats">${I.menu}</button><div class="crumb" id="ttl"></div><span class="tsp"></span><button type="button" class="dbtn" id="del" data-act="delete" hidden>${I.trash}<span>Delete chat</span></button></header>
     <div class="thread" id="thread"><div class="col" id="col"></div></div>
     <form class="composer" id="cf" autocomplete="off">
       <div class="box">
@@ -83,6 +83,7 @@ function shell() {
   $('#list').onclick = e => {
     const n = e.target.closest('[data-new]'); if (n) { startNew(n.dataset.new); return; }
     const t = e.target.closest('[data-proj]'); if (t) { closed[t.dataset.proj] = !closed[t.dataset.proj]; try { localStorage.setItem('tai.code.closed', JSON.stringify(closed)); } catch (er) { /* none */ } drawList(); return; }
+    const dl = e.target.closest('[data-del]'); if (dl) { delChat(dl.dataset.del); return; }
     const b = e.target.closest('[data-id]'); if (b) { sh.classList.remove('open'); open(b.dataset.id); }
   };
   const th = $('#thread');
@@ -114,7 +115,8 @@ function drawList() {
     const rows = list.filter(c => c.project === p.id), shut = closed[p.id] === undefined ? !rows.length : closed[p.id];
     return '<div class="pgroup"><div class="prow"><button type="button" class="ptog' + (shut ? '' : ' open') + '" data-proj="' + esc(p.id) + '" aria-expanded="' + !shut + '">' + I.caret + I.folder + '<span>' + esc(p.name) + '</span>' + (rows.length ? '<b>' + rows.length + '</b>' : '') + '</button>' +
       '<button type="button" class="ib pnew" data-new="' + esc(p.id) + '" aria-label="New chat in ' + esc(p.name) + '" title="New chat in ' + esc(p.name) + '">' + I.plus + '</button></div>' +
-      (shut ? '' : rows.map(c => { const [k, t] = status(c); return '<button type="button" class="citem' + (c.id === pick ? ' on' : '') + '" data-id="' + esc(c.id) + '">' + I.chat + '<span class="t">' + esc(c.title || c.ask) + '</span>' + (k === 'live' || k === 'gone' ? '' : '<span class="st ' + k + '">' + t + '</span>') + '</button>'; }).join('')) + '</div>';
+      (shut ? '' : rows.map(c => { const [k, t] = status(c); return '<div class="crow2' + (c.id === pick ? ' on' : '') + '"><button type="button" class="citem' + (c.id === pick ? ' on' : '') + '" data-id="' + esc(c.id) + '">' + I.chat + '<span class="t">' + esc(c.title || c.ask) + '</span>' + (k === 'live' || k === 'gone' ? '' : '<span class="st ' + k + '">' + t + '</span>') + '</button>' +
+        (busy(c) ? '' : '<button type="button" class="ib cdel" data-del="' + esc(c.id) + '" aria-label="Delete chat: ' + esc((c.title || c.ask).slice(0, 60)) + '" title="Delete this chat">' + I.trash + '</button>') + '</div>'; }).join('')) + '</div>';
   }).join('');
 }
 // ---- the conversation ----
@@ -125,7 +127,8 @@ function roundStatus(h) {
 }
 function drawMain() {
   const col = $('#col');
-  $('#del').hidden = !pick || !job || busy(job);
+  const del = $('#del'); del.hidden = !pick || !job; del.disabled = busy(job);
+  del.title = busy(job) ? 'The AI is working on this chat. Cancel it first, then you can delete it.' : 'Delete this whole chat';
   if (!pick) {
     $('#ttl').innerHTML = '<span>' + (newProject ? esc(projName(newProject)) : 'TrivediAI Code') + '</span>' + (newProject ? '<i>/</i><b>New chat</b>' : '');
     const n = list.filter(busy).length;
@@ -138,12 +141,14 @@ function drawMain() {
   const j = job, at = nearEnd();
   $('#ttl').innerHTML = '<span>' + esc(j.projectName || projName(j.project)) + '</span><i>/</i><b>' + esc(((j.history || [])[0] || j).ask || '') + '</b>';
   let out = '';
+  // his messages of one round, each followed by the AI's answer to it (earlier answers are kept in "replies")
+  const talk = (o, pre) => [o.ask, ...(o.more || [])].map((t, i, all) => userMsg(t, attsOf(j.id, o, i, pre)) +
+    (i < all.length - 1 && (o.replies || [])[i] ? aiMsg('<p class="sum">' + esc(o.replies[i].summary || '') + '</p>' + looks(o.replies[i], j.id, o.replies[i].pfx)) : '')).join('');
   (j.history || []).forEach((h, hi) => {
     const pre = 'r' + (hi + 1);
-    out += userMsg(h.ask, attsOf(j.id, h, 0, pre)) + (h.more || []).map((t, mi) => userMsg(t, attsOf(j.id, h, mi + 1, pre))).join('');
-    out += aiMsg('<p class="sum">' + roundStatus(h) + ' ' + esc(h.summary || h.error || '') + '</p>' + looks(h, j.id, pre));
+    out += talk(h, pre) + aiMsg('<p class="sum">' + roundStatus(h) + ' ' + esc(h.summary || h.error || '') + '</p>' + looks(h, j.id, pre));
   });
-  out += userMsg(j.ask, attsOf(j.id, j, 0, '')) + (j.more || []).map((t, mi) => userMsg(t, attsOf(j.id, j, mi + 1, ''))).join('');
+  out += talk(j, '');
   const seen = (j.seen || []).length ? '<details class="seen"><summary>What the picture reader saw in your screenshot' + (j.seen.length > 1 ? 's' : '') + '</summary>' + j.seen.map((t, i) => '<p><b>Screenshot ' + (i + 1) + ':</b> ' + esc(t) + '</p>').join('') + '</details>' : '';
   const steps = (j.steps || []).slice(-6).map(t => '<li>' + esc(t) + '</li>').join('');
   if (j.state === 'review') {
@@ -350,17 +355,19 @@ async function onClick(e) {
   const b = e.target.closest('[data-act]'); if (!b || !job) return;
   const act = b.dataset.act, jid = job.id;
   if (act === 'again') { $('#q').value = job.ask; $('#q').dispatchEvent(new Event('input')); $('#q').focus(); return; }
-  if (act === 'delete') {
-    if (!confirm('Delete this whole chat? Its messages and pictures are removed. Changes that are already live stay live.')) return;
-    try { await api('POST', 'code/act', { job: jid, act: 'delete' }); } catch (err) { alert(err.message); return; }
-    startNew(job ? job.project : ''); await refresh(false); return;
-  }
+  if (act === 'delete') { if (busy(job)) { alert('The AI is working on this chat. Press Cancel first, then you can delete it.'); return; } delChat(jid); return; }
   if (act === 'cancel') { if (!confirm('Cancel this change?')) return; try { await api('POST', 'code/cancel', { job: jid }); } catch (err) { alert(err.message); } return refresh(true); }
   if (act === 'discard' && !confirm('Throw this change away? Nothing on the website changes.')) return;
   if (act === 'live' && !confirm(job.testsOk === false ? 'The safety tests failed, so GitHub will not publish it. Send it anyway?' : 'Put this change live on trivedipos.com?')) return;
   b.disabled = true;
   try { const r = await api('POST', 'code/act', { job: jid, act }); job = Object.assign(r.job, { diff: '', diffOpen: false }); } catch (err) { alert(err.message); }
   await refresh(true);
+}
+async function delChat(id) {
+  const c = list.find(x => x.id === id) || job || {};
+  if (!confirm('Delete this whole chat?\n\n"' + String(c.title || c.ask || '').slice(0, 120) + '"\n\nIts messages and pictures are removed. Changes that are already live stay live.')) return;
+  try { await api('POST', 'code/act', { job: id, act: 'delete' }); } catch (err) { alert(err.message); return; }
+  if (pick === id) startNew(c.project || ''); await refresh(false);
 }
 async function open(id) { if (id !== pick) { shots = []; docs = []; } stick = true; pick = id; job = null; drawList(); drawMain(); await loadJob(); scrollEnd(); }
 async function loadJob() {

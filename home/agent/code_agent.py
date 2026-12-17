@@ -264,13 +264,19 @@ How to work:
 Do not ask questions: he is not watching. If something is unclear, take the most sensible reading and say so in the summary."""
 
 
+LONGEST = 12000   # tokens in one answer (Dec 17 2026: a step ran past 15 minutes, the AI kept on writing); a whole page file fits in it
+
+
 def chat(ollama, model, messages, c):
     with ollama('/api/chat', {'model': model, 'messages': messages, 'tools': tool_specs(), 'stream': False, 'keep_alive': '10m',
-                              'options': {'num_ctx': c['ctx'], 'temperature': 0.2}}, timeout=900) as r:
+                              'options': {'num_ctx': c['ctx'], 'temperature': 0.2, 'num_predict': c.get('longest') or LONGEST, 'repeat_last_n': 256}}, timeout=1200) as r:
         m = json.loads(r.read())
     if m.get('error'):
         raise RuntimeError(str(m['error']))
-    return m.get('message') or {}
+    out = m.get('message') or {}
+    if m.get('done_reason') == 'length' and not out.get('tool_calls'):   # cut off: tell it instead of using half an answer
+        out = {'role': 'assistant', 'content': '', 'cut': True}
+    return out
 
 
 def agent(j, root, c, ollama, model, note, cancelled, logf):
@@ -288,7 +294,7 @@ def agent(j, root, c, ollama, model, note, cancelled, logf):
     if not j.get('more'):
         msgs.append({'role': 'user', 'content': 'Begin.'})
     end = time.time() + c['maxMinutes'] * 60
-    summary, nudged = '', 0
+    summary, nudged, cuts = '', 0, 0
     for step in range(c['maxSteps']):
         if cancelled():
             raise InterruptedError()
@@ -296,6 +302,13 @@ def agent(j, root, c, ollama, model, note, cancelled, logf):
             summary = summary or 'I ran out of time before finishing.'
             break
         m = chat(ollama, model, msgs, c)
+        if m.get('cut'):
+            cuts += 1
+            if cuts > 2:
+                raise RuntimeError('The AI kept writing too much in one go (it may have been repeating itself).')
+            note('The answer was too long; asking for smaller steps')
+            msgs.append({'role': 'user', 'content': 'Your last answer was too long and was cut off. Make the change in small steps: use replace_text on a few lines at a time, not write_file for a whole file.'})
+            continue
         calls = m.get('tool_calls') or []
         msgs.append({'role': 'assistant', 'content': m.get('content') or '', 'tool_calls': calls} if calls else {'role': 'assistant', 'content': m.get('content') or ''})
         if not calls:

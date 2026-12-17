@@ -65,6 +65,7 @@ function codeStep(q) {
   const call = (name, args) => ({ role: 'assistant', content: '', tool_calls: [{ function: { name, arguments: args } }] });
   if (/MD's IPTV/.test(q.messages[0].content)) return [call('read_file', { path: 'app/src/Player.kt' }), call('write_file', { path: 'app/build.gradle.kts', content: 'x' }),
     call('replace_text', { path: 'app/src/Player.kt', old: 'val volume = 50', new: 'val volume = 70' }), call('done', { summary: 'The player now starts at volume 70.' })][Math.min(done, 3)];
+  if (/make Back Office dark/.test(q.messages[0].content) && /the boxes too/.test(JSON.stringify(q.messages))) return done === 0 ? call('replace_text', { path: 'cloud/site/office/style.css', old: 'body.testpage{background:#0a1a25}', new: 'body.testpage{background:#0a1a26}' }) : call('done', { summary: 'The boxes are dark too.' });
   if (/make Back Office dark/.test(q.messages[0].content)) return done === 0 ? call('replace_text', { path: 'cloud/site/office/style.css', old: 'body.testpage{background:#f4f5f0}', new: 'body.testpage{background:#0a1a25}' }) : call('done', { summary: 'The Back Office background is dark blue now.' });
   if (more) return done === 0 ? call('replace_text', { path: 'cloud/site/index.html', old: 'Hello there', new: 'Hello there, friend' }) : call('done', { summary: 'Added "friend" to the greeting.' });
   return [call('search', { text: 'welcome', folder: 'cloud/site' }), call('read_file', { path: 'cloud/site/index.html' }),
@@ -702,6 +703,15 @@ test('TrivediAI Code pictures: after a change the Mac takes "before" and "after"
     assert.equal(pa.subarray(1, 4).toString(), 'PNG'); assert.equal(pb.subarray(1, 4).toString(), 'PNG'); assert.ok(!pa.equals(pb), 'before and after differ');
   }
   assert.equal(fs.existsSync(path.join(tmp, 'code', 'work', j.id + '-before')), false, 'the unchanged copy is cleaned up');
+  // asking for more keeps the AI's answer so far in the chat: its words and its pictures (as p1before1 / p1after1)
+  assert.equal((await owner.call('POST', '/api/tai/code/act', { job: j.id, act: 'more', ask: 'Please make Back Office dark, the boxes too' })).status, 200);
+  const j2 = await until(async () => { const x = (await owner.call('GET', '/api/tai/code/job?job=' + j.id)).data.job; return x.state === 'review' && (x.more || []).length === 1 ? x : null; }, 'the second answer', 240000);
+  assert.equal(j2.replies.length, 1); assert.equal(j2.replies[0].summary, j.summary); assert.equal(j2.replies[0].pfx, 'p1'); assert.deepEqual(j2.replies[0].views, j.views);
+  // an extra request that does not work leaves the change ready to check (it can still be made live)
+  assert.equal((await owner.call('POST', '/api/tai/code/act', { job: j.id, act: 'more', ask: 'Please make Back Office dark, nothing to do here' })).status, 200);
+  const j3 = await until(async () => { const x = (await owner.call('GET', '/api/tai/code/job?job=' + j.id)).data.job; return x.state !== 'waiting' && x.state !== 'working' && (x.more || []).length === 2 ? x : null; }, 'the failed extra change', 240000);
+  assert.equal(j3.state, 'review', j3.error); assert.match(j3.error, /The extra change did not work, so nothing new was added .* The change before it, above, is still ready/); assert.equal(j3.replies.length, 2);
+  if (hasPw) for (const k of ['p1after1', 'p1before1', 'p2after1']) { const x = await fetch(h.url + '/api/tai/code/view?job=' + j.id + '&kind=' + k, { headers: owner.hdr() }); assert.equal(x.status, 200, k); assert.equal(Buffer.from(await x.arrayBuffer()).subarray(1, 4).toString(), 'PNG', k); }
   await owner.call('POST', '/api/tai/code/act', { job: j.id, act: 'discard' });
 });
 

@@ -1,0 +1,21 @@
+# Deletes old branches that are already fully in main (owner asked for a tidy-up and approved this, Dec 17 2026). Run it by hand (Actions > Tidy branches).
+# Never touches main, ChatGPT's codex/* branches, the Mac AI's mac-ai/* branches or the ci-logs branches; a branch with anything
+# that is not in main is kept.
+name: Tidy branches
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  tidy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Delete branches already in main
+        run: |
+          git fetch -q origin '+refs/heads/*:refs/remotes/origin/*'
+          for b in $(git for-each-ref --format='%(refname:strip=3)' refs/remotes/origin/); do
+            case "$b" in main|HEAD|codex/*|mac-ai/*|ci-logs*) continue;; esac
+            if git merge-base --is-ancestor "origin/$b" origin/main; then git push -q origin --delete "$b" && echo "deleted $b"; else echo "kept $b (has work that is not in main)"; fi
+          done

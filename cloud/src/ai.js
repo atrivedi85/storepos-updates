@@ -116,7 +116,7 @@ export async function aiUser(L, req, p, me, H) {
       if (p === '/api/tai/code/start' && req.method === 'POST') { const b = await H.jbody(); return H.json(200, (await studioRpc(L, 'start', { ...WHO, job: jobId(b.job) })).data); }
       if (p === '/api/tai/code/view' && req.method === 'GET') {   // before / after picture of a page the change touched (taken on the Mac with sample data)
         const k = url.searchParams.get('kind') || '';
-        return /^(r\d{1,2})?((before|after)[1-6]|(shot|doc)\d{1,2})$/.test(k) ? await sendFile(L, req, jobId(url.searchParams.get('job')), k, false, 'read', WHO) : H.json(400, { error: 'Bad request' });
+        return /^(r\d{1,2})?((before|after)[1-6]|(shot|doc)\d{1,2})$|^p\d{1,3}(before|after)[1-6]$/.test(k) ? await sendFile(L, req, jobId(url.searchParams.get('job')), k, false, 'read', WHO) : H.json(400, { error: 'Bad request' });
       }
       if (p === '/api/tai/code/list' && req.method === 'GET') return H.json(200, (await studioRpc(L, 'code_list', WHO)).data);
       if (p === '/api/tai/code/job' && req.method === 'GET') return H.json(200, (await studioRpc(L, 'code_job', { ...WHO, job: jobId(url.searchParams.get('job')), diff: url.searchParams.get('diff') === '1' })).data);

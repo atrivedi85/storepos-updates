@@ -163,7 +163,9 @@ await t('the Android app route: the app runs the terminal, the page reports the 
   const s = await okOp('cardStart', { term: term.id, via: 'app', kind: 'sale', res: folioId, amount: 4000 }); assert.equal(s.send.op, 'sale'); assert.equal(s.send.ip, '127.0.0.1'); assert.equal(s.send.cents, 4000); assert.equal(s.send.ecr, s.tx.ecr); assert.equal(seenJobs.length, j0, 'nothing goes to the helper');
   const dirty = { status: 'approved', approvedCents: 4000, brand: 'VISA', last4: '4160123412345103', entry: 'CHIP', authCode: 'ABC123', tranNo: '77', pan: '4160123412345103', track2: '4160123412345103=2512', pin: '1234', raw: { MASKED_PAN: '4160123412345103' } };
   const x = (await okOp('cardResult', { ecr: s.tx.ecr, result: dirty })).tx; assert.equal(x.status, 'approved'); assert.equal(x.last4, '5103'); assert.equal((await lines(folioId)).length, n0 + 1);
-  assert.ok(!/4160123412345103|track|1234/.test(JSON.stringify(core().rows('SELECT * FROM cardtx')) + JSON.stringify((await lines(folioId)).pop())));
+  // clock numbers and the made-up payment id can contain "1234" by chance (a publish failed on that, Dec 16 2026), so they are blanked first; every other saved field is checked
+  const noClock = r => ({ ...r, ecr: '', idem: '', started: 0, done: 0, deadline: 0, at: 0, posted: 0, line: 0, res: 0, id: 0 });
+  assert.ok(!/4160123412345103|track|1234/.test(JSON.stringify(core().rows('SELECT * FROM cardtx').map(noClock)) + JSON.stringify(noClock((await lines(folioId)).pop()))));
   assert.equal((await okOp('cardResult', { ecr: s.tx.ecr, result: dirty })).tx.status, 'approved'); assert.equal((await lines(folioId)).length, n0 + 1, 'twice posts once');
   const h = await sale(100); assert.equal((await op('cardResult', { ecr: h, result: { status: 'approved', approvedCents: 100 } })).status, 400, 'a helper request cannot be answered from the page'); await waitFor(h, x => x.status !== 'waiting');
   const g = await okOp('cardStart', { term: term.id, via: 'app', kind: 'sale', res: folioId, amount: 900 }); assert.equal((await okOp('cardResult', { ecr: g.tx.ecr, result: { status: 'maybe' } })).tx.status, 'unknown');

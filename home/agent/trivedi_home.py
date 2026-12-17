@@ -12,7 +12,7 @@ Run:  python3 trivedi_home.py            (uses config.json next to this file)
 """
 import base64, json, mimetypes, os, re, shutil, signal, subprocess, sys, threading, time, urllib.error, urllib.request, uuid
 
-VERSION = '1.12.0'   # 1.12.0: files (PDF, Word, Excel as text) and screenshots with any request in a code chat; delete a chat. 1.11.0: before and after pictures of each code change (sample data, Chrome on the Mac); a code change keeps going as one chat. 1.10.0: screenshots for code changes, read by Qwen3-VL. 1.9.1: a list of code changes for trivedipos.com/ai/code. 1.9.0: ads and videos are planned from what the business's website says (words + photos). 1.8.0: several pictures per video (each starts a part) and per ad (scene pictures). 1.7.0: DeepSeek V4 Flash in chat (antirez's ds4, started when picked, put away for other work). 1.6.0: Code mode (the owner asks for a change to his projects; made here on a branch, live only when he presses Make it live). 1.5.0: shared with family logins (own creations, own brand kit). 1.4.0: brand kit from the owner's website. 1.3.1: videos up to 60 s (made in parts). 1.1.0 (Dec 15 2026): TrivediAI chat (Ollama). 1.2.0: pictures and video (Draw Things). 1.3.0: Ad Maker
+VERSION = '1.12.1'   # 1.12.1: each answer of the AI stays in the chat (replies). 1.12.0: files (PDF, Word, Excel as text) and screenshots with any request in a code chat; delete a chat. 1.11.0: before and after pictures of each code change (sample data, Chrome on the Mac); a code change keeps going as one chat. 1.10.0: screenshots for code changes, read by Qwen3-VL. 1.9.1: a list of code changes for trivedipos.com/ai/code. 1.9.0: ads and videos are planned from what the business's website says (words + photos). 1.8.0: several pictures per video (each starts a part) and per ad (scene pictures). 1.7.0: DeepSeek V4 Flash in chat (antirez's ds4, started when picked, put away for other work). 1.6.0: Code mode (the owner asks for a change to his projects; made here on a branch, live only when he presses Make it live). 1.5.0: shared with family logins (own creations, own brand kit). 1.4.0: brand kit from the owner's website. 1.3.1: videos up to 60 s (made in parts). 1.1.0 (Dec 15 2026): TrivediAI chat (Ollama). 1.2.0: pictures and video (Draw Things). 1.3.0: Ad Maker
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG_PATH = os.environ.get('TRIVEDI_HOME_CONFIG') or os.path.join(HERE, 'config.json')
 POLLERS = 4                      # how many "anything for me?" calls wait at the same time
@@ -1754,7 +1754,7 @@ def op_code_new(a, body):
 
 def code_public(j):
     o = public(j)
-    for k in ('ask', 'project', 'summary', 'changes', 'tests', 'testsOk', 'steps', 'live', 'sha', 'more', 'model', 'shots', 'seen', 'views', 'viewsWhy', 'history', 'atts'):
+    for k in ('ask', 'project', 'summary', 'changes', 'tests', 'testsOk', 'steps', 'live', 'sha', 'more', 'model', 'shots', 'seen', 'views', 'viewsWhy', 'history', 'atts', 'replies'):
         if k in j:
             o[k] = j[k]
     o['projectName'] = code_agent.PROJECTS.get(j.get('project'), {}).get('name', '')
@@ -1836,6 +1836,19 @@ def op_code_act(a, body):
             if len(more) < 4:
                 raise ValueError('Say what else to change.')
             if j['state'] == 'review' and j.get('live') != 'working':
+                # Dec 17 2026: the AI's answer so far stays in the chat (summary and pictures), like a real conversation:
+                # its pictures move to p<n>before1 ... (n counts across the whole chat) and the answer goes into "replies"
+                pn, d = int(j.get('pn') or 0) + 1, job_dir(j['id'])
+                if os.path.isdir(os.path.join(d, 'pics')):
+                    shutil.rmtree(os.path.join(d, 'pics-p%d' % pn), ignore_errors=True)
+                    os.rename(os.path.join(d, 'pics'), os.path.join(d, 'pics-p%d' % pn))
+                files = {}
+                for k, v in (j.get('files') or {}).items():
+                    if re.fullmatch(r'(before|after)[1-6]', k):
+                        v, k = dict(v, file=re.sub(r'^pics/', 'pics-p%d/' % pn, v['file'])), 'p%d%s' % (pn, k)
+                    files[k] = v
+                rep = {'summary': j.get('summary', ''), 'views': j.get('views') or [], 'viewsWhy': j.get('viewsWhy', ''), 'changes': j.get('changes') or [], 'testsOk': j.get('testsOk'), 'pfx': 'p%d' % pn}
+                j.update(files=files, pn=pn, replies=(j.get('replies') or []) + [rep], views=[], viewsWhy='')
                 j['more'] = (j.get('more') or []) + [more]
                 up = plan_atts(j, b, len(j['more']))
                 j.update(state='new' if up else 'waiting', note='Waiting for your files' if up else 'Waiting for its turn', error='', progress=0)
@@ -1853,9 +1866,9 @@ def op_code_act(a, body):
                         v = dict(v, file=re.sub(r'^pics/', 'pics-r%d/' % n, v['file']))
                         k = 'r%d%s' % (n, k)
                     files[k] = v
-                hist = (j.get('history') or []) + [{k: j.get(k) for k in ('ask', 'more', 'summary', 'changes', 'state', 'live', 'sha', 'error', 'ended', 'made', 'views', 'shots', 'seen', 'atts')}]
+                hist = (j.get('history') or []) + [{k: j.get(k) for k in ('ask', 'more', 'summary', 'changes', 'state', 'live', 'sha', 'error', 'ended', 'made', 'views', 'shots', 'seen', 'atts', 'replies')}]
                 j.update(history=hist[-30:], ask=more, more=[], summary='', changes=[], views=[], viewsWhy='', seen=[], shots=0, testsOk=None, tests='', live='', sha='', error='',
-                         files=files, steps=[], cancel=False, atts=[],
+                         files=files, steps=[], cancel=False, atts=[], replies=[],
                          branch='mac-ai/%s-%d' % (j['id'], len(hist) + 1), state='waiting', note='Waiting for its turn', progress=0, made=int(time.time() * 1000))
                 j.pop('started', None)
                 j.pop('ended', None)
@@ -1910,6 +1923,21 @@ def pics(j, wt, c, d, note, logf):
 
 
 def run_code(j):
+    state, err = _run_code(j)
+    if state == 'failed' and j.get('replies'):
+        # Dec 17 2026: an extra request on a change that was ready to check did not work; the earlier change is still in its copy
+        # of the code, so the chat goes back to "check it" (it can still be made live) instead of losing it
+        rep = j['replies'][-1]
+        with LOCK:
+            jj = read_job(j['id'])
+            jj.update(summary='', changes=rep.get('changes') or jj.get('changes') or [], testsOk=rep.get('testsOk'), views=[], viewsWhy='')
+            save_job(jj)
+        return 'review', ('The extra change did not work, so nothing new was added (' + (err or 'no reason given').rstrip('.') +
+                          '). The change before it, above, is still ready: you can make it live, or ask again in a different way.')
+    return state, err
+
+
+def _run_code(j):
     d, c = job_dir(j['id']), code_cfg()
     logf = open(os.path.join(d, 'log.txt'), 'ab')
     steps = list(j.get('steps') or [])
