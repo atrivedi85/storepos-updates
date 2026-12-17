@@ -497,6 +497,11 @@ test('TrivediAI Code mode: only the owner; the Mac AI changes only the picked pr
   j = await want(id2, ['cancelled', 'review']); assert.equal(j.live, 'discarded', j.error);
   assert.equal(await run('git', ['rev-parse', 'main'], origin), before2); assert.equal(fs.existsSync(path.join(code, 'work', id2)), false);
   assert.doesNotMatch(await run('git', ['branch'], path.join(code, 'repo')), new RegExp('mac-ai/' + id2));
+  // the code page's list: every change, newest first, with its project and state; the owner only
+  const cl = (await owner.call('GET', '/api/tai/code/list')).data.changes;
+  assert.deepEqual(cl.slice(0, 2).map(c => [c.id, c.project, c.projectName, c.state, c.live, c.more]), [[id2, 'website', 'Website pages (home, account, download)', 'cancelled', 'discarded', 0], [id, 'website', 'Website pages (home, account, download)', 'done', 'pushed', 1]]);
+  assert.match(cl[1].ask, /^Make the home page say Hello there/);
+  for (const who of [member, staff]) assert.equal((await who.call('GET', '/api/tai/code/list')).status, 403);
 });
 
 

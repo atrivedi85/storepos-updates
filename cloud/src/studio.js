@@ -15,7 +15,7 @@ const ONLINE_MS = 45000;      // the Mac counts as online if it asked within thi
 const CHUNK = 1024 * 1024;    // bytes per piece when a file is read from the Mac
 const MAX_UP = 4 * 1024 * 1024;   // biggest upload piece the page may send
 const MAX_FILE = 8 * 1024 * 1024 * 1024;   // 8 GB per file
-const OPS = new Set(['info', 'jobs', 'new', 'write', 'start', 'cancel', 'delete', 'read', 'log', 'ai_models', 'ai_start', 'ai_read', 'ai_stop', 'media_new', 'media_job', 'ad_new', 'ad_go', 'ad_job', 'brand_info', 'brand_write', 'brand_read', 'brand_delete', 'code_new', 'code_job', 'code_act']);   // ai_*, media_*: TrivediAI (ai.js)
+const OPS = new Set(['info', 'jobs', 'new', 'write', 'start', 'cancel', 'delete', 'read', 'log', 'ai_models', 'ai_start', 'ai_read', 'ai_stop', 'media_new', 'media_job', 'ad_new', 'ad_go', 'ad_job', 'brand_info', 'brand_write', 'brand_read', 'brand_delete', 'code_new', 'code_job', 'code_act', 'code_list']);   // ai_*, media_*: TrivediAI (ai.js)
 
 const b64u = { enc: s => btoa(unescape(encodeURIComponent(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''), dec: s => decodeURIComponent(escape(atob(String(s).replace(/-/g, '+').replace(/_/g, '/')))) };
 const cleanId = s => (/^[a-z0-9]{6,32}$/.test(String(s || '')) ? String(s) : '');

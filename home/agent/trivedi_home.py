@@ -12,7 +12,7 @@ Run:  python3 trivedi_home.py            (uses config.json next to this file)
 """
 import base64, json, mimetypes, os, re, shutil, signal, subprocess, sys, threading, time, urllib.error, urllib.request, uuid
 
-VERSION = '1.9.0'   # 1.9.0: ads and videos are planned from what the business's website says (words + photos). 1.8.0: several pictures per video (each starts a part) and per ad (scene pictures). 1.7.0: DeepSeek V4 Flash in chat (antirez's ds4, started when picked, put away for other work). 1.6.0: Code mode (the owner asks for a change to his projects; made here on a branch, live only when he presses Make it live). 1.5.0: shared with family logins (own creations, own brand kit). 1.4.0: brand kit from the owner's website. 1.3.1: videos up to 60 s (made in parts). 1.1.0 (Dec 15 2026): TrivediAI chat (Ollama). 1.2.0: pictures and video (Draw Things). 1.3.0: Ad Maker
+VERSION = '1.9.1'   # 1.9.1: a list of code changes for trivedipos.com/ai/code. 1.9.0: ads and videos are planned from what the business's website says (words + photos). 1.8.0: several pictures per video (each starts a part) and per ad (scene pictures). 1.7.0: DeepSeek V4 Flash in chat (antirez's ds4, started when picked, put away for other work). 1.6.0: Code mode (the owner asks for a change to his projects; made here on a branch, live only when he presses Make it live). 1.5.0: shared with family logins (own creations, own brand kit). 1.4.0: brand kit from the owner's website. 1.3.1: videos up to 60 s (made in parts). 1.1.0 (Dec 15 2026): TrivediAI chat (Ollama). 1.2.0: pictures and video (Draw Things). 1.3.0: Ad Maker
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG_PATH = os.environ.get('TRIVEDI_HOME_CONFIG') or os.path.join(HERE, 'config.json')
 POLLERS = 4                      # how many "anything for me?" calls wait at the same time
@@ -1741,6 +1741,20 @@ def code_job(a):
     return j
 
 
+def op_code_list(a, body):
+    """Every code change, newest first, for the code page (trivedipos.com/ai/code). Site owner only."""
+    if not a.get('admin'):
+        raise ValueError('Code mode is only for the site owner.')
+    out = []
+    with LOCK:
+        for j in all_jobs():
+            if j.get('kind') == 'code':
+                out.append({'id': j['id'], 'ask': (j.get('ask') or '')[:300], 'project': j.get('project'), 'projectName': code_agent.PROJECTS.get(j.get('project'), {}).get('name', ''),
+                            'state': j.get('state'), 'live': j.get('live') or '', 'made': j.get('made', 0), 'ended': j.get('ended', 0), 'more': len(j.get('more') or [])})
+    out.sort(key=lambda x: -x['made'])
+    return {'changes': out[:300]}, None
+
+
 def op_code_job(a, body):
     j = code_job(a)
     o = code_public(j)
@@ -1855,7 +1869,7 @@ OPS = {'info': op_info, 'jobs': op_jobs, 'new': op_new, 'write': op_write, 'star
        'ai_models': op_ai_models, 'ai_start': op_ai_start, 'ai_read': op_ai_read, 'ai_stop': op_ai_stop,
        'media_new': op_media_new, 'media_job': op_media_job,
        'ad_new': op_ad_new, 'ad_go': op_ad_go, 'ad_job': op_ad_job, 'brand_info': op_brand_info, 'brand_write': op_brand_write, 'brand_read': op_brand_read, 'brand_delete': op_brand_delete, 'brand_site': op_brand_site,
-       'code_new': op_code_new, 'code_job': op_code_job, 'code_act': op_code_act}
+       'code_new': op_code_new, 'code_job': op_code_job, 'code_act': op_code_act, 'code_list': op_code_list}
 
 
 def engine_ready():

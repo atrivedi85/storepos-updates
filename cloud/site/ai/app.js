@@ -14,7 +14,7 @@ const fileUrl = (job, kind, dl) => '/api/tai/file?job=' + encodeURIComponent(job
 const mmss = ms => { const t = Math.max(0, Math.round(ms / 1000)); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
 const mediaOn = () => !!(ST && ST.media);   // pictures and video; the Ad button also needs ST.ad (adOn)
 const adOn = () => mediaOn() && !!ST.ad;
-const codeOn = () => mediaOn() && !!(ST.admin && ST.code);   // Code mode: the site owner asks the Mac AI to change one of his projects
+const codeOn = () => false;   // Code mode moved to its own page, /ai/code (owner, Dec 16 2026: keep code changes apart from chats); old code cards in chats still show
 
 async function api(method, path, body) {
   const r = await fetch('/api/tai/' + path, { method, credentials: 'same-origin', headers: { 'x-ld': '1', ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });

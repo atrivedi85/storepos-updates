@@ -106,6 +106,7 @@ export async function aiUser(L, req, p, me, H) {
         if (ask.length > 4000) return H.json(400, { error: 'That is too long. Keep it under 4,000 letters.' });
         return H.json(200, (await studioRpc(L, 'code_new', WHO, new TextEncoder().encode(JSON.stringify({ ask, project: String(b.project || '').slice(0, 20) })))).data);
       }
+      if (p === '/api/tai/code/list' && req.method === 'GET') return H.json(200, (await studioRpc(L, 'code_list', WHO)).data);
       if (p === '/api/tai/code/job' && req.method === 'GET') return H.json(200, (await studioRpc(L, 'code_job', { ...WHO, job: jobId(url.searchParams.get('job')), diff: url.searchParams.get('diff') === '1' })).data);
       if (p === '/api/tai/code/act' && req.method === 'POST') {
         const b = await H.jbody(20000), act = String(b.act || '');
