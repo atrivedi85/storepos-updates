@@ -281,7 +281,7 @@ def agent(j, root, c, ollama, model, note, cancelled, logf):
                                          (': ' + (h.get('summary') or '')[:400]) if h.get('summary') else '') for h in (j.get('history') or [])[-10:])
     if hist:
         hist = '\n\nEarlier in this same chat he asked for these (only the ones made live are in the code now):' + hist
-    seen = hist + ''.join('\n\nSCREENSHOT %d (he attached it; described for you by the picture reader):\n%s' % (n, x) for n, x in enumerate(j.get('seen') or [], 1))
+    seen = hist + ''.join('\n\nFILE "%s" (he attached it; its text, read from his PDF / Word / Excel / text file):\n%s' % (n, t) for n, t in (j.get('docs') or [])) + ''.join('\n\nSCREENSHOT %d (he attached it; described for you by the picture reader):\n%s' % (n, x) for n, x in enumerate(j.get('seen') or [], 1))
     msgs = [{'role': 'system', 'content': RULES.format(ask=j['ask'], name=p['name'], edit=', '.join(p['edit']), look=', '.join(p['look']), rules=('\n' + p['rules']) if p.get('rules') else '') + seen}]
     for f in j.get('more') or []:
         msgs.append({'role': 'user', 'content': 'You already made changes for the request above (they are in the files now). He then asked for this as well: "' + f + '"'})
@@ -348,8 +348,11 @@ def read_shots(paths, j, c, ollama, tmp, logf):
     os.makedirs(tmp, exist_ok=True)
     for n, p in enumerate(paths, 1):
         small = os.path.join(tmp, 'shot%d.jpg' % n)        # JPEG at most 1600 px: what the picture reader takes best
-        r = subprocess.run(['sips', '-s', 'format', 'jpeg', '-Z', '1600', p, '--out', small], capture_output=True)
-        src = small if r.returncode == 0 and os.path.isfile(small) else p
+        try:
+            r = subprocess.run(['sips', '-s', 'format', 'jpeg', '-Z', '1600', p, '--out', small], capture_output=True)
+            src = small if r.returncode == 0 and os.path.isfile(small) else p
+        except OSError:                                  # no sips (not a Mac): send the picture as it is
+            src = p
         with open(src, 'rb') as fh:
             img = base64.b64encode(fh.read()).decode()
         try:

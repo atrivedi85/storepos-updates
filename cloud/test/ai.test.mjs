@@ -712,13 +712,36 @@ test('TrivediAI Code keeps going as one chat: after a change is thrown away (or 
   assert.equal((await owner.call('POST', '/api/tai/code/act', { job: j.id, act: 'discard' })).status, 200); j = await wait(); assert.equal(j.state, 'cancelled');
   assert.equal((await owner.call('POST', '/api/tai/code/act', { job: j.id, act: 'more', ask: 'ok' })).status, 400, 'say what');
   const n = coded.length;
-  const m = await owner.call('POST', '/api/tai/code/act', { job: j.id, act: 'more', ask: 'Now make Back Office dark again, but please make Back Office dark everywhere' }); assert.equal(m.status, 200, JSON.stringify(m.data));
+  const m = await owner.call('POST', '/api/tai/code/act', { job: j.id, act: 'more', ask: 'Now make Back Office dark again, but please make Back Office dark everywhere', docs: 1 }); assert.equal(m.status, 200, JSON.stringify(m.data));
+  assert.deepEqual(m.data.upload, ['doc1'], 'a file goes with this request'); assert.equal(m.data.job.state, 'new');
+  assert.equal((await fetch(h.url + '/api/tai/code/upload?job=' + j.id + '&kind=doc2&offset=0&total=1&name=x.txt', { method: 'POST', headers: owner.hdr({ 'content-type': 'application/octet-stream' }), body: 'x' })).status, 400, 'only what was asked for');
+  const txt = Buffer.from('--- sheet Colours ---\nPart\tColour\nBoxes\tnavy #0a1a25\n');
+  assert.equal((await (await fetch(h.url + '/api/tai/code/upload?job=' + j.id + '&kind=doc1&offset=0&total=' + txt.length + '&name=' + encodeURIComponent('Colours.xlsx.txt'), { method: 'POST', headers: owner.hdr({ 'content-type': 'application/octet-stream' }), body: txt })).json()).done, true);
+  assert.equal((await owner.call('POST', '/api/tai/code/start', { job: j.id })).status, 200);
   assert.equal((await owner.call('POST', '/api/tai/code/act', { job: j.id, act: 'more', ask: 'and one more thing please' })).status, 400, 'not while it works');
   j = await wait(); assert.equal(j.state, 'review', j.error);
   assert.equal(j.ask, 'Now make Back Office dark again, but please make Back Office dark everywhere'); assert.deepEqual(j.more, []);
   assert.equal(j.history.length, 1); assert.equal(j.history[0].ask, 'Please make Back Office dark'); assert.equal(j.history[0].live, 'discarded');
   const sys = coded.slice(n).find(q => /dark everywhere/.test(q.messages[0].content)).messages[0].content;
+  assert.match(sys, /FILE "Colours\.xlsx" \(he attached it; its text, read from his PDF \/ Word \/ Excel \/ text file\):\n--- sheet Colours ---\nPart\tColour\nBoxes\tnavy #0a1a25/);
+  assert.deepEqual(j.atts.map(x => [x.t, x.k, x.msg, x.name]), [['doc', 'doc1', 0, 'Colours.xlsx.txt']]);
+  const df = await fetch(h.url + '/api/tai/code/view?job=' + j.id + '&kind=doc1', { headers: owner.hdr() }); assert.equal(df.status, 200); assert.match(await df.text(), /navy #0a1a25/);
   assert.match(sys, /Earlier in this same chat he asked for these \(only the ones made live are in the code now\):\n- "Please make Back Office dark" -> thrown away/);
   const list = (await owner.call('GET', '/api/tai/code/list')).data.changes; assert.equal(list[0].id, j.id, 'it moves to the top of the list');
-  await owner.call('POST', '/api/tai/code/act', { job: j.id, act: 'discard' });
+  // the first round's pictures stay in the chat (as r1after1 ...), next to this round's
+  if (['playwright', 'playwright-core'].some(m => fs.existsSync('/opt/npm-tools/node_modules/' + m))) {
+    assert.deepEqual(j.history[0].views.map(v => [v.url, v.after]), [['/office/', true]]);
+    for (const k of ['r1after1', 'r1before1', 'after1']) { const x = await fetch(h.url + '/api/tai/code/view?job=' + j.id + '&kind=' + k, { headers: owner.hdr() }); assert.equal(x.status, 200, k); assert.equal(Buffer.from(await x.arrayBuffer()).subarray(1, 4).toString(), 'PNG', k); }
+  }
+  assert.equal((await owner.call('GET', '/api/tai/code/view?job=' + j.id + '&kind=r1result')).status, 400);
+  // delete the whole chat: not while it works; owner only; then it is gone
+  assert.equal((await member.call('POST', '/api/tai/code/act', { job: j.id, act: 'delete' })).status, 403);
+  assert.equal((await owner.call('POST', '/api/tai/code/act', { job: j.id, act: 'delete' })).status, 200);
+  assert.ok(!(await owner.call('GET', '/api/tai/code/list')).data.changes.some(c => c.id === j.id), 'gone from the list');
+  assert.notEqual((await owner.call('GET', '/api/tai/code/job?job=' + j.id)).status, 200);
+  assert.equal(fs.existsSync(path.join(tmp, 'code', 'work', j.id)), false, 'its copy of the code is gone too');
+  const w = await owner.call('POST', '/api/tai/code', { project: 'office', ask: 'Please make Back Office dark' });
+  assert.equal((await owner.call('POST', '/api/tai/code/act', { job: w.data.job.id, act: 'delete' })).status, 400, 'cancel it first');
+  await until(async () => { const x = (await owner.call('GET', '/api/tai/code/job?job=' + w.data.job.id)).data.job; return x.state === 'review' ? x : null; }, 'the last change', 240000);
+  assert.equal((await owner.call('POST', '/api/tai/code/act', { job: w.data.job.id, act: 'delete' })).status, 200);
 });

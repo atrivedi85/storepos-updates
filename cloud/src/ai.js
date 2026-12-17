@@ -104,10 +104,10 @@ export async function aiUser(L, req, p, me, H) {
         const b = await H.jbody(20000), ask = String(b.ask || '').trim();
         if (ask.length < 8) return H.json(400, { error: 'Say what you want changed.' });
         if (ask.length > 4000) return H.json(400, { error: 'That is too long. Keep it under 4,000 letters.' });
-        return H.json(200, (await studioRpc(L, 'code_new', WHO, new TextEncoder().encode(JSON.stringify({ ask, project: String(b.project || '').slice(0, 20), shots: Math.max(0, Math.min(6, Number(b.shots) || 0)) })))).data);
+        return H.json(200, (await studioRpc(L, 'code_new', WHO, new TextEncoder().encode(JSON.stringify({ ask, project: String(b.project || '').slice(0, 20), shots: Math.max(0, Math.min(6, Number(b.shots) || 0)), docs: Math.max(0, Math.min(6, Number(b.docs) || 0)) })))).data);
       }
       if (p === '/api/tai/code/upload' && req.method === 'POST') {   // a screenshot for the change (up to 6), in 4 MB pieces
-        const job = jobId(url.searchParams.get('job')), kind = /^shot[1-6]$/.test(url.searchParams.get('kind') || '') ? url.searchParams.get('kind') : '';
+        const job = jobId(url.searchParams.get('job')), kind = /^(shot|doc)\d{1,2}$/.test(url.searchParams.get('kind') || '') ? url.searchParams.get('kind') : '';
         if (!kind) return H.json(400, { error: 'Bad request' });
         const offset = Number(url.searchParams.get('offset')) || 0, total = Number(url.searchParams.get('total')) || 0, bytes = new Uint8Array(await req.arrayBuffer());
         if (bytes.length > 4 * 1024 * 1024 + 1024) return H.json(413, { error: 'Too big a piece.' });
@@ -116,14 +116,14 @@ export async function aiUser(L, req, p, me, H) {
       if (p === '/api/tai/code/start' && req.method === 'POST') { const b = await H.jbody(); return H.json(200, (await studioRpc(L, 'start', { ...WHO, job: jobId(b.job) })).data); }
       if (p === '/api/tai/code/view' && req.method === 'GET') {   // before / after picture of a page the change touched (taken on the Mac with sample data)
         const k = url.searchParams.get('kind') || '';
-        return /^(before|after)[1-6]$/.test(k) ? await sendFile(L, req, jobId(url.searchParams.get('job')), k, false, 'read', WHO) : H.json(400, { error: 'Bad request' });
+        return /^(r\d{1,2})?((before|after)[1-6]|(shot|doc)\d{1,2})$/.test(k) ? await sendFile(L, req, jobId(url.searchParams.get('job')), k, false, 'read', WHO) : H.json(400, { error: 'Bad request' });
       }
       if (p === '/api/tai/code/list' && req.method === 'GET') return H.json(200, (await studioRpc(L, 'code_list', WHO)).data);
       if (p === '/api/tai/code/job' && req.method === 'GET') return H.json(200, (await studioRpc(L, 'code_job', { ...WHO, job: jobId(url.searchParams.get('job')), diff: url.searchParams.get('diff') === '1' })).data);
       if (p === '/api/tai/code/act' && req.method === 'POST') {
         const b = await H.jbody(20000), act = String(b.act || '');
-        if (!['live', 'discard', 'more'].includes(act)) return H.json(400, { error: 'Bad request' });
-        return H.json(200, (await studioRpc(L, 'code_act', { ...WHO, job: jobId(b.job) }, new TextEncoder().encode(JSON.stringify({ act, ask: String(b.ask || '').slice(0, 2000) })))).data);
+        if (!['live', 'discard', 'more', 'delete'].includes(act)) return H.json(400, { error: 'Bad request' });
+        return H.json(200, (await studioRpc(L, 'code_act', { ...WHO, job: jobId(b.job) }, new TextEncoder().encode(JSON.stringify({ act, ask: String(b.ask || '').slice(0, 2000), shots: Math.max(0, Math.min(6, Number(b.shots) || 0)), docs: Math.max(0, Math.min(6, Number(b.docs) || 0)) })))).data);
       }
       if (p === '/api/tai/code/cancel' && req.method === 'POST') { const b = await H.jbody(); return H.json(200, (await studioRpc(L, 'cancel', { ...WHO, job: jobId(b.job) })).data); }
       return H.json(404, { error: 'Not found' });

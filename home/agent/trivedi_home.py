@@ -12,7 +12,7 @@ Run:  python3 trivedi_home.py            (uses config.json next to this file)
 """
 import base64, json, mimetypes, os, re, shutil, signal, subprocess, sys, threading, time, urllib.error, urllib.request, uuid
 
-VERSION = '1.11.0'   # 1.11.0: before and after pictures of each code change (sample data, Chrome on the Mac); a code change keeps going as one chat. 1.10.0: screenshots for code changes, read by Qwen3-VL. 1.9.1: a list of code changes for trivedipos.com/ai/code. 1.9.0: ads and videos are planned from what the business's website says (words + photos). 1.8.0: several pictures per video (each starts a part) and per ad (scene pictures). 1.7.0: DeepSeek V4 Flash in chat (antirez's ds4, started when picked, put away for other work). 1.6.0: Code mode (the owner asks for a change to his projects; made here on a branch, live only when he presses Make it live). 1.5.0: shared with family logins (own creations, own brand kit). 1.4.0: brand kit from the owner's website. 1.3.1: videos up to 60 s (made in parts). 1.1.0 (Dec 15 2026): TrivediAI chat (Ollama). 1.2.0: pictures and video (Draw Things). 1.3.0: Ad Maker
+VERSION = '1.12.0'   # 1.12.0: files (PDF, Word, Excel as text) and screenshots with any request in a code chat; delete a chat. 1.11.0: before and after pictures of each code change (sample data, Chrome on the Mac); a code change keeps going as one chat. 1.10.0: screenshots for code changes, read by Qwen3-VL. 1.9.1: a list of code changes for trivedipos.com/ai/code. 1.9.0: ads and videos are planned from what the business's website says (words + photos). 1.8.0: several pictures per video (each starts a part) and per ad (scene pictures). 1.7.0: DeepSeek V4 Flash in chat (antirez's ds4, started when picked, put away for other work). 1.6.0: Code mode (the owner asks for a change to his projects; made here on a branch, live only when he presses Make it live). 1.5.0: shared with family logins (own creations, own brand kit). 1.4.0: brand kit from the owner's website. 1.3.1: videos up to 60 s (made in parts). 1.1.0 (Dec 15 2026): TrivediAI chat (Ollama). 1.2.0: pictures and video (Draw Things). 1.3.0: Ad Maker
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG_PATH = os.environ.get('TRIVEDI_HOME_CONFIG') or os.path.join(HERE, 'config.json')
 POLLERS = 4                      # how many "anything for me?" calls wait at the same time
@@ -135,7 +135,7 @@ def op_write(a, body):
         if j.get('kind') == 'ad':
             good = kind == 'voice' or re.fullmatch(r'pic[1-8]', kind or '')
         elif j.get('kind') == 'code':
-            good = re.fullmatch(r'shot[1-6]', kind or '')
+            good = kind in (j.get('pending') or [])
         elif media:
             good = kind == 'source' or re.fullmatch(r'source[2-8]', kind or '')
         else:
@@ -143,7 +143,7 @@ def op_write(a, body):
         if not good or total < 1 or total > MAX_FILE:
             raise ValueError('Bad upload')
         ext = os.path.splitext(name)[1].lower()
-        ok = AUD if kind == 'voice' else IMG if (kind == 'face' or kind.startswith('pic') or kind.startswith('shot') or re.fullmatch(r'source[2-8]', kind)) else IMG + VID
+        ok = ['.txt'] if kind.startswith('doc') else AUD if kind == 'voice' else IMG if (kind == 'face' or kind.startswith('pic') or kind.startswith('shot') or re.fullmatch(r'source[2-8]', kind)) else IMG + VID
         if ext not in ok:
             raise ValueError('That kind of file is not supported (' + (ext or 'no ending') + '). Use ' + ', '.join(ok) + '.')
         f = j['files'].get(kind)
@@ -155,6 +155,9 @@ def op_write(a, body):
             fh.write(body)
         f['got'] = off + len(body)
         j['files'][kind] = f
+        for x in j.get('atts') or []:            # code chats: the name he sees next to his message
+            if x['k'] == kind:
+                x['name'] = f['name']
         save_job(j)
         return {'got': f['got'], 'done': f['got'] == total}, None
 
@@ -165,6 +168,8 @@ def op_start(a, body):
         check_mine(j, a)
         if j['state'] not in ('new', 'failed', 'cancelled'):
             raise ValueError('This job is already ' + j['state'] + '.')
+        if j.get('kind') == 'code':
+            j['pending'] = []
         need = () if j.get('kind') == 'code' else ((('voice', 'recording'),) if j.get('voice') == 'upload' else ()) if j.get('kind') == 'ad' else ((('source', 'picture or video'),) if j.get('needSource') else ()) if j.get('kind') in MEDIA else (('face', 'face photo'), ('target', 'photo or video to change'))
         for kind, label in need:
             f = j['files'].get(kind)
@@ -1703,6 +1708,27 @@ def code_ready():
     return code_agent.ready(CFG, ai_models())
 
 
+ATT = re.compile(r'(shot|doc)(\d{1,2})')
+
+
+def plan_atts(j, b, msg):
+    """Screenshots/photos and files (PDF, Word, Excel... read to text in his browser) that come with a request. Returns the kinds to upload."""
+    want = {'shot': max(0, min(6, int(b.get('shots') or 0))), 'doc': max(0, min(6, int(b.get('docs') or 0)))}
+    atts, up = list(j.get('atts') or []), []
+    for t in ('shot', 'doc'):
+        n = sum(1 for x in atts if x['t'] == t)
+        if n + want[t] > 30:
+            raise ValueError('That is too many files for one chat. Start a new change.')
+        for i in range(want[t]):
+            k = '%s%d' % (t, n + i + 1)
+            atts.append({'t': t, 'k': k, 'msg': msg})
+            up.append(k)
+    j['atts'] = atts
+    j['shots'] = sum(1 for x in atts if x['t'] == 'shot')
+    j['pending'] = up
+    return up
+
+
 def op_code_new(a, body):
     if not a.get('admin'):
         raise ValueError('Code mode is only for the site owner.')
@@ -1717,18 +1743,18 @@ def op_code_new(a, body):
         raise ValueError(r['why'])
     jid = uuid.uuid4().hex[:12]
     os.makedirs(job_dir(jid))
-    shots = max(0, min(6, int(b.get('shots') or 0)))
     j = {'id': jid, 'name': ask.split('\n')[0][:60], 'kind': 'code', 'by': a.get('who'), 'byAdmin': True, 'ask': ask, 'project': proj, 'model': r['model'],
-         'branch': 'mac-ai/' + jid, 'more': [], 'state': 'new' if shots else 'waiting', 'shots': shots, 'made': int(time.time() * 1000), 'files': {}, 'steps': [],
-         'note': 'Waiting for your screenshots' if shots else 'Waiting for its turn', 'progress': 0}
+         'branch': 'mac-ai/' + jid, 'more': [], 'made': int(time.time() * 1000), 'files': {}, 'steps': [], 'progress': 0}
+    up = plan_atts(j, b, 0)
+    j.update(state='new' if up else 'waiting', note='Waiting for your files' if up else 'Waiting for its turn')
     save_job(j)
     WORK.set()
-    return {'job': code_public(j)}, None
+    return {'job': code_public(j), 'upload': up}, None
 
 
 def code_public(j):
     o = public(j)
-    for k in ('ask', 'project', 'summary', 'changes', 'tests', 'testsOk', 'steps', 'live', 'sha', 'more', 'model', 'shots', 'seen', 'views', 'viewsWhy', 'history'):
+    for k in ('ask', 'project', 'summary', 'changes', 'tests', 'testsOk', 'steps', 'live', 'sha', 'more', 'model', 'shots', 'seen', 'views', 'viewsWhy', 'history', 'atts'):
         if k in j:
             o[k] = j[k]
     o['projectName'] = code_agent.PROJECTS.get(j.get('project'), {}).get('name', '')
@@ -1753,7 +1779,7 @@ def op_code_list(a, body):
     with LOCK:
         for j in all_jobs():
             if j.get('kind') == 'code':
-                out.append({'id': j['id'], 'ask': (j.get('ask') or '')[:300], 'project': j.get('project'), 'projectName': code_agent.PROJECTS.get(j.get('project'), {}).get('name', ''),
+                out.append({'id': j['id'], 'ask': (j.get('ask') or '')[:300], 'title': ((j.get('history') or [{}])[0].get('ask') or j.get('ask') or '')[:300], 'project': j.get('project'), 'projectName': code_agent.PROJECTS.get(j.get('project'), {}).get('name', ''),
                             'state': j.get('state'), 'live': j.get('live') or '', 'made': j.get('made', 0), 'ended': j.get('ended', 0), 'more': len(j.get('more') or [])})
     out.sort(key=lambda x: -x['made'])
     return {'changes': out[:300]}, None
@@ -1811,20 +1837,42 @@ def op_code_act(a, body):
                 raise ValueError('Say what else to change.')
             if j['state'] == 'review' and j.get('live') != 'working':
                 j['more'] = (j.get('more') or []) + [more]
-                j.update(state='waiting', note='Waiting for its turn', error='', progress=0)
+                up = plan_atts(j, b, len(j['more']))
+                j.update(state='new' if up else 'waiting', note='Waiting for your files' if up else 'Waiting for its turn', error='', progress=0)
             elif j['state'] in ('done', 'cancelled', 'failed') and j.get('live') != 'working':
                 # Dec 16 2026: the same chat keeps going after a change is live, thrown away or stopped: a new round, made on the newest code
                 code_agent.drop(j, code_cfg())
-                hist = (j.get('history') or []) + [{k: j.get(k) for k in ('ask', 'more', 'summary', 'changes', 'state', 'live', 'sha', 'error', 'ended', 'made')}]
+                n = len(j.get('history') or []) + 1
+                # this round's pictures and his screenshots stay in the chat: their files move to round n's names (r<n>after1, r<n>shot1 ...)
+                d, files = job_dir(j['id']), {}
+                if os.path.isdir(os.path.join(d, 'pics')):
+                    shutil.rmtree(os.path.join(d, 'pics-r%d' % n), ignore_errors=True)
+                    os.rename(os.path.join(d, 'pics'), os.path.join(d, 'pics-r%d' % n))
+                for k, v in (j.get('files') or {}).items():
+                    if re.fullmatch(r'(before|after)[1-6]|(shot|doc)\d{1,2}', k):
+                        v = dict(v, file=re.sub(r'^pics/', 'pics-r%d/' % n, v['file']))
+                        k = 'r%d%s' % (n, k)
+                    files[k] = v
+                hist = (j.get('history') or []) + [{k: j.get(k) for k in ('ask', 'more', 'summary', 'changes', 'state', 'live', 'sha', 'error', 'ended', 'made', 'views', 'shots', 'seen', 'atts')}]
                 j.update(history=hist[-30:], ask=more, more=[], summary='', changes=[], views=[], viewsWhy='', seen=[], shots=0, testsOk=None, tests='', live='', sha='', error='',
-                         files={k: v for k, v in (j.get('files') or {}).items() if not re.fullmatch(r'(before|after)[1-6]', k)}, steps=[], cancel=False,
+                         files=files, steps=[], cancel=False, atts=[],
                          branch='mac-ai/%s-%d' % (j['id'], len(hist) + 1), state='waiting', note='Waiting for its turn', progress=0, made=int(time.time() * 1000))
                 j.pop('started', None)
                 j.pop('ended', None)
+                up = plan_atts(j, b, 0)
+                if up:
+                    j.update(state='new', note='Waiting for your files')
             else:
                 raise ValueError('Wait until this change is finished, then ask for the next one.')
             save_job(j)
             WORK.set()
+            return {'job': code_public(read_job(j['id'])), 'upload': j.get('pending') or []}, None
+        elif act == 'delete':   # Dec 16 2026: the owner can delete a whole chat (its copy of the code too); a live change stays live
+            if j['state'] in ('waiting', 'working') or j.get('live') == 'working':
+                raise ValueError('Cancel it first, then delete the chat.')
+            code_agent.drop(j, code_cfg())
+            shutil.rmtree(job_dir(j['id']), ignore_errors=True)
+            return {'deleted': True}, None
         elif act in ('live', 'discard'):
             if j['state'] != 'review' or j.get('live') == 'working':
                 raise ValueError('This change is not waiting for you.')
@@ -1877,15 +1925,31 @@ def run_code(j):
         note('Getting the newest code' if not j.get('more') else 'Making your extra change')
         wt = code_agent.prepare(j, c, logf)
         free_chat_memory(logf)
-        shots = [file_path(j, k) for k in sorted(j.get('files') or {}) if re.fullmatch(r'shot[1-6]', k)]
-        if shots and not j.get('seen'):
-            note('Reading your screenshot' + ('s' if len(shots) > 1 else ''))
-            seen = code_agent.read_shots(shots, j, c, ollama, os.path.join(d, 'shots'), logf)
+        nums = lambda t: sorted((int(m.group(2)), k) for k in (j.get('files') or {}) for m in [ATT.fullmatch(k)] if m and m.group(1) == t)
+        shots = [file_path(j, k) for _, k in nums('shot')]
+        old = list(j.get('seen') or [])
+        if len(shots) > len(old):            # only the new ones (a later request in the chat can bring more)
+            new = shots[len(old):]
+            note('Reading your screenshot' + ('s' if len(new) > 1 else ''))
+            seen = old + code_agent.read_shots(new, j, c, ollama, os.path.join(d, 'shots'), logf)
             with LOCK:
                 jj = read_job(j['id'])
                 jj['seen'] = seen
                 save_job(jj)
             j['seen'] = seen
+        docs, room = [], 100000             # his files, as text (read in his browser): about 100,000 letters in all go to the AI
+        for _, k in nums('doc'):
+            try:
+                with open(file_path(j, k), encoding='utf-8', errors='replace') as fh:
+                    t = fh.read(min(40000, room) + 1)
+            except OSError:
+                continue
+            name = re.sub(r'\.txt$', '', (j['files'][k].get('name') or k))
+            docs.append((name, t[:min(40000, room)] + ('\n(... the rest of this file was left out: too long)' if len(t) > min(40000, room) else '')))
+            room -= min(len(t), 40000)
+            if room <= 0:
+                break
+        j['docs'] = docs
         summary, t = code_agent.agent(j, wt, c, ollama, j['model'], note, lambda: bool(read_job(j['id']).get('cancel')), logf)
         if t.tests_ok is None and code_agent.PROJECTS[j['project']]['tests']:
             note('Running the safety tests')
