@@ -41,6 +41,7 @@ function shell() {
   $('#menu').onclick = () => $('#sh').classList.toggle('open');
   $('#list').onclick = e => { const b = e.target.closest('[data-id]'); if (!b) return; $('#sh').classList.remove('open'); open(b.dataset.id); };
   $('#col').addEventListener('click', onClick);
+  $('#col').addEventListener('change', e => { if (e.target.matches('[data-mlang]')) try { localStorage.setItem('tai.micLang', e.target.value); } catch (err) { /* none */ } });
   const on = ST.code && ST.code.ready;
   $('#stat').innerHTML = '<i class="dot' + (on ? '' : ' off') + '"></i>' + (on ? 'Ready · ' + esc((ST.code.model || '').replace(/:latest$/, '')) : esc(ST.code ? ST.code.why || 'Not ready' : 'Not ready'));
 }
@@ -57,7 +58,7 @@ function drawMain() {
     col.innerHTML = '<form class="newc" id="nf"><h2>What should change?</h2><p>The AI on your Mac makes the change in its own copy of the code, runs the safety tests, and waits for you. Nothing goes live until you press <b>Make it live</b>.' + (busy ? ' ' + busy + ' change' + (busy > 1 ? 's are' : ' is') + ' already in line; this one waits its turn.' : '') + '</p>' +
       (ST.code.ready ? '' : '<p class="err">' + esc(ST.code.why || 'Code mode is not ready on the Mac yet.') + '</p>') +
       '<label>Project<select id="np" required><option value="">Pick one</option>' + (ST.code.projects || []).map(p => '<option value="' + esc(p.id) + '"' + (p.id === filter ? ' selected' : '') + '>' + esc(p.name) + '</option>').join('') + '</select></label>' +
-      '<label>Say it in plain words<textarea id="na" required minlength="8" maxlength="4000" placeholder="For example: on the Hotel Desk home page, make the Check-in button green"></textarea></label>' +
+      '<label for="na"><span class="lrow">Say it in plain words' + micBar('na') + '</span><textarea id="na" required minlength="8" maxlength="4000" placeholder="For example: on the Hotel Desk home page, make the Check-in button green"></textarea></label>' +
       '<div class="shots" id="shots"></div>' +
       '<div class="row"><button class="btn dark" type="submit"' + (ST.code.ready ? '' : ' disabled') + '>Start this change</button>' + (ST.code.vision ? '<button type="button" class="btn line" id="addShot">Add screenshots</button><input type="file" id="shotFile" accept="image/*" multiple hidden>' : '') +
       '<span class="hint">' + (ST.code.vision ? 'You can also paste a screenshot (Cmd+V) or drop it here. ' : 'Screenshots work once the picture reader is installed on the Mac (file 20). ') + 'You can start another change while this one works.</span></div></form>';
@@ -95,7 +96,7 @@ function drawMain() {
       '<p class="tests">' + tests + '</p>' + (j.testsOk === false && j.tests ? '<pre class="tlog">' + esc(j.tests) + '</pre>' : '') +
       '<details class="diff"' + (j.diffOpen ? ' open' : '') + '><summary data-diff>Show the exact changes</summary><pre>' + (j.diff ? diffHtml(j.diff) : 'Loading…') + '</pre></details>' +
       (j.error ? '<p class="err">' + esc(j.error) + '</p>' : '') +
-      '<label class="more">Ask for more changes to this <textarea rows="2" id="more" placeholder="For example: also make the text bigger"></textarea></label></div>';
+      '<label class="more" for="more"><span class="lrow">Ask for more changes to this' + micBar('more') + '</span><textarea rows="2" id="more" placeholder="For example: also make the text bigger"></textarea></label></div>';
     if (j.live === 'working') body += '<div class="prog"><span class="wait"><i></i><i></i><i></i></span><b>' + esc(j.note || 'Working') + '…</b></div>';
     else act.push('<button type="button" class="btn sun sm" data-act="live">Make it live</button>', '<button type="button" class="btn line sm" data-act="more">Send more changes</button>', '<button type="button" class="btn line sm" data-act="discard">Throw it away</button>');
   } else if (j.state === 'done' && j.live === 'pushed') {
@@ -138,7 +139,27 @@ async function upload(path, file) {
 function diffHtml(d) {
   return esc(d.length > 120000 ? d.slice(0, 120000) + '\n…' : d).split('\n').map(l => /^\+(?!\+\+)/.test(l) ? '<ins>' + l + '</ins>' : /^-(?!--)/.test(l) ? '<del>' + l + '</del>' : /^@@/.test(l) ? '<i>' + l + '</i>' : l).join('\n');
 }
+// Voice (Dec 16 2026): speak the change instead of typing it, same as the chat (browser speech: English, Gujarati, Hindi).
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null;
+function micBar(target) {
+  if (!SR) return '';
+  let l = 'en-US'; try { l = localStorage.getItem('tai.micLang') || 'en-US'; } catch (e) { /* none */ }
+  return '<span class="micbar"><select class="mlang" data-mlang aria-label="Language you speak">' + [['en-US', 'EN'], ['gu-IN', 'ગુ'], ['hi-IN', 'हि']].map(x => '<option value="' + x[0] + '"' + (x[0] === l ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select>' +
+    '<button type="button" class="mic" data-mic="' + target + '" aria-label="Speak instead of typing" title="Speak instead of typing"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3 3 0 003-3V6a3 3 0 00-6 0v6a3 3 0 003 3zm5-3a5 5 0 01-10 0M12 17v4m-3 0h6"/></svg></button></span>';
+}
+function mic(b) {
+  if (rec) { rec.stop(); return; }
+  const q = document.getElementById(b.dataset.mic), ml = b.parentNode.querySelector('[data-mlang]'); if (!q) return;
+  rec = new SR(); rec.lang = ml ? ml.value : 'en-US'; rec.continuous = true; rec.interimResults = true;
+  const base = q.value ? q.value.replace(/\s*$/, ' ') : ''; let done = '';
+  rec.onresult = e => { let live = ''; for (let i = e.resultIndex; i < e.results.length; i++) { if (e.results[i].isFinal) done += e.results[i][0].transcript; else live += e.results[i][0].transcript; } q.value = base + done + live; };
+  rec.onerror = e => { if (e.error === 'not-allowed') alert('Allow the microphone for trivedipos.com in your browser to speak your change.'); else if (e.error !== 'no-speech' && e.error !== 'aborted') alert('The microphone stopped: ' + e.error); };
+  rec.onend = () => { rec = null; b.classList.remove('on'); b.setAttribute('aria-label', 'Speak instead of typing'); if (document.body.contains(q)) q.focus(); };
+  rec.start(); b.classList.add('on'); b.setAttribute('aria-label', 'Stop listening');
+}
 async function onClick(e) {
+  const mb = e.target.closest('[data-mic]'); if (mb) { mic(mb); return; }
   if (e.target.closest('[data-diff]')) {
     setTimeout(() => { if (job) job.diffOpen = !!e.target.closest('details').open; }, 0);
     if (job && !job.diff) { try { const r = await api('GET', 'code/job?diff=1&job=' + encodeURIComponent(job.id)); job.diff = r.job.diff || '(no changes)'; } catch (err) { job.diff = 'Could not load the changes: ' + err.message; } job.diffOpen = true; drawMain(); }
@@ -165,7 +186,7 @@ async function loadJob() {
 }
 async function refresh(withJob) {
   try { const r = await api('GET', 'code/list'); list = r.changes || []; } catch (e) { /* next time */ }
-  drawList(); if (withJob) await loadJob(); else if (!pick) drawMain();
+  drawList(); if (withJob) await loadJob(); else if (!pick && !$('#nf')) drawMain();   // never rebuild the New change form while it is open: that wiped what he typed
 }
 function tick() {
   clearTimeout(timer);
