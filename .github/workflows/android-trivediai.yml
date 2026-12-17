@@ -39,7 +39,8 @@ jobs:
           gradle -p android-trivediai assembleDebug assembleRelease bundleRelease --no-daemon --stacktrace 2>&1 | tee build.log
       - name: Show the errors
         if: failure()
-        run: grep -E "^e: |error:|FAILURE|What went wrong" -A3 build.log | head -150 || true
+        run: |
+          grep -E "^e: |error:|FAILURE|What went wrong" -A3 build.log | head -150 || true
       - uses: actions/upload-artifact@v4
         with:
           name: trivediai-apks
