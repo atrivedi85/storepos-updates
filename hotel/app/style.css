@@ -1228,3 +1228,6 @@ html.look2 .tile.aitile{background:linear-gradient(180deg,#2f6bf0,#1d4ed8);color
 /* Overview: what the whole stay still owes (owner, Dec 17) */
 .pside b.owe{color:#c0392b;font-size:15px}.pside b.paidok{color:#1e8e3e}
 .folstayrow td{border-top:0;padding-top:2px;font-size:14px}.folstayrow b.owe{color:#c0392b;font-size:16px}.folstayrow b.paidok{color:#1e8e3e}
+
+/* Post payment: View Estimated Cost (owner, Dec 17) */
+#p_amtWrap .btn.sm{margin-left:8px;white-space:nowrap}button.btn.estbtn,#modal button.btn.estbtn,body button.btn.sm.estbtn{background:#1a73e8 !important;color:#fff !important;border:2px solid #0b57d0 !important;font-weight:800 !important;font-size:13px !important;padding:7px 14px !important;box-shadow:0 2px 8px rgba(26,115,232,.45) !important}body button.btn.sm.estbtn:hover{background:#0b57d0 !important}.estdot{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;margin-right:4px;border-radius:50%;background:#fff;font-size:12px;line-height:1;vertical-align:-3px}.pest{max-width:520px;margin:0;padding:6px 10px;border-radius:8px;background:#eef5ff;border:1px solid #b9d3f5;color:#1f3d66}

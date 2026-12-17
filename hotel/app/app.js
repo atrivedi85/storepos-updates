@@ -1152,7 +1152,8 @@ function payPage(codes, bal, canRw, rwDef) {
     <div class="txsub">${S.shift ? 'Shift: ' + esc(S.shift.id) + ' - ' : ''}User ID: ${esc((S.me && S.me.name) || '')}</div><div class="txreq"><i class="req">*</i> Required</div>
     <div class="txf">${R('Payment Method', `<select id="p_code">${codes.map(k => `<option value="${esc(k.code)}">${esc(k.name)}</option>`).join('')}</select>`, '', 1)}
       ${R('Comments', '<input id="p_note" maxlength="150">')}
-      ${R('Amount', `<input id="p_amt" inputmode="decimal" value="${bal > 0 ? (bal / 100).toFixed(2) : ''}">`, 'p_amtWrap', 1)}
+      ${R('Amount', `<input id="p_amt" inputmode="decimal" value="${bal > 0 ? (bal / 100).toFixed(2) : ''}">${FO.stay ? ' <button type="button" class="btn sm estbtn" data-act="payEst" title="Put the whole stay\'s cost in the Amount"><span class="estdot">🔵</span> View Estimated Cost</button>' : ''}`, 'p_amtWrap', 1)}
+      ${FO.stay ? '<div class="trow" id="p_estRow" hidden><span></span><div class="hint pest" id="p_est"></div></div>' : ''}
       ${(S.config.payFeePct || 0) > 0 ? `<div class="trow" id="p_feeRow"><span>Card Fee:</span><span class="pfee"><input type="checkbox" id="p_fee" checked><label for="p_fee">Add ${esc(String(S.config.payFeePct))}% card fee</label><b id="p_feeAmt"></b></span></div><div class="trow" id="p_feeTotRow"><span>Charge the Card:</span><b id="p_feeTot" class="pfeetot"></b></div>` : ''}
       ${typeof splitHtml === 'function' ? splitHtml(codes, R) : ''}
       ${canRw ? R('Points to redeem', `<input id="p_pts" inputmode="numeric" value="${rwDef}" data-max="${rwDef}">`, 'p_ptsWrap') + '<span class="hint rwval" id="p_ptsVal" hidden></span>' : ''}
@@ -1165,7 +1166,7 @@ function payPage(codes, bal, canRw, rwDef) {
           + '<p class="hint" style="margin:0;max-width:520px">Owner only: for a payment that was taken but not entered. Pick the day it was taken and the clerk who took it, so it shows on that day\'s and that clerk\'s shift report. The folio line notes that you entered it.</p>'; })() : ''}</div>
     <div class="savebar txbar"><button class="btn blue" data-act="postCancel">CANCEL</button><button class="btn blue" data-act="postSave" data-kind="payment">SAVE</button></div>
     <p class="hint" style="text-align:center">Run the card on your terminal first. "Guest Refund" and "Cash Paid Out" give money back.</p></div>
-    <aside class="pside"><h3>Overview</h3><dl><dt>Guest Status:</dt><dd class="big">${{ reserved: 'Reserved', inhouse: 'In House', out: 'Checked Out', cancelled: 'Cancelled', noshow: 'No Show' }[r.status]}</dd><dt>Guest Name:</dt><dd>${esc(gname(r))}</dd>${otaOf(r) ? `<dt>Booked on:</dt><dd>${otaTag(r)}${esc(otaOf(r).n)}${r.otaRes ? ' · #' + esc(r.otaCode || r.otaRes) : ''}</dd>` : ''}<dt>Account #:</dt><dd>${esc(r.conf)}</dd><dt>Room:</dt><dd>${esc(r.room || '')}</dd><dt>Balance:</dt><dd>${bal < 0 ? '(' + money(-bal) + ')' : money(bal)}</dd></dl>
+    <aside class="pside"><h3>Overview</h3><dl><dt>Guest Status:</dt><dd class="big">${{ reserved: 'Reserved', inhouse: 'In House', out: 'Checked Out', cancelled: 'Cancelled', noshow: 'No Show' }[r.status]}</dd><dt>Guest Name:</dt><dd>${esc(gname(r))}</dd>${otaOf(r) ? `<dt>Booked on:</dt><dd>${otaTag(r)}${esc(otaOf(r).n)}${r.otaRes ? ' · #' + esc(r.otaCode || r.otaRes) : ''}</dd>` : ''}<dt>Account #:</dt><dd>${esc(r.conf)}</dd><dt>Room:</dt><dd>${esc(r.room || '')}</dd><dt>Balance:</dt><dd>${bal < 0 ? '(' + money(-bal) + ')' : money(bal)}</dd>${stayOwedHtml(FO.stay)}</dl>
     <dl class="txmeta"><dt>Post Date:</dt><dd>${esc(dmdy(B()))}</dd>${S.shift ? `<dt>Shift:</dt><dd>${esc(S.shift.id)}</dd>` : ''}<dt>User ID:</dt><dd>${esc((S.me && S.me.name) || '')}</dd><dt>Transaction Status:</dt><dd>Post</dd></dl></aside></div></div></div>`;
   payPageRows(); $('#p_amt').focus();
   // "Posted for" (owner): every login of this hotel, so a payment can go on the clerk who took it
@@ -2372,6 +2373,15 @@ document.addEventListener('click', async e => {
   if (a === 'dupRes') return resDuplicate();
   if (a === 'recheck') { const rid = (FO && FO.res && FO.res.id) || (ED && ED.r && ED.r.id); if (rid && typeof recheckOpen === 'function') return recheckOpen(rid); return; }
   if (a === 'rateStd') { readForm(); ED.r.rateManual = false; return drawRes(); }
+  if (a === 'payEst') {   // owner, Dec 17: put what the whole stay still costs (to check-out) in the Amount; staff can lower it or split it
+    const st = FO.stay, box = $('#p_est'), row = $('#p_estRow'), amt = $('#p_amt'); if (!st || !amt) return;
+    const left = st.nights ? `${st.nights} more night${st.nights === 1 ? '' : 's'} to ${dshort(st.depart)}` : 'no more nights to post';
+    if (st.owed > 0) { amt.value = (st.owed / 100).toFixed(2); amt.dispatchEvent(new Event('input', { bubbles: true })); }
+    if (box) box.innerHTML = st.owed > 0
+      ? `<b>Estimated cost for the whole stay: ${money(st.owed)}</b> (${esc(left)}, with tax, after what is already paid). You can lower it or split it.`
+      : `<b>Paid to check-out.</b> ${esc(left)}${st.owed < 0 ? '; ' + money(-st.owed) + ' already paid extra' : ''}.`;
+    if (row) row.hidden = false; return;
+  }
   if (a === 'folTab') { FO.tab = el.dataset.t; drawFolio(); if (FO.tab === 'future') { const id = FO.res.id; run(async () => { const j = await api('/op', { op: 'folioFuture', a: { id } }); if (FO && FO.res.id === id) { FO.future = j; drawFolio(); } }); } return; }
   if (a === 'remAdd') { const id = (ED && ED.r && ED.r.id) && $('#modal .pg') && !$('#folTitle') ? ED.r.id : FO && FO.res ? FO.res.id : 0; return remAdd(id); }
   if (a === 'remSug') { const i = $('#rem_txt'); if (i) i.value = el.dataset.t; REMV.text = el.dataset.t; return; }
