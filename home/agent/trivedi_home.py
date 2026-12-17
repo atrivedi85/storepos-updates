@@ -17,7 +17,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 CFG_PATH = os.environ.get('TRIVEDI_HOME_CONFIG') or os.path.join(HERE, 'config.json')
 POLLERS = 4                      # how many "anything for me?" calls wait at the same time
 MAX_FILE = 8 * 1024 ** 3
-IMG = ('.jpg', '.jpeg', '.png', '.webp', '.heic')
+IMG = ('.jpg', '.jpeg', '.jfif', '.png', '.webp', '.heic', '.heif', '.avif', '.gif', '.bmp', '.tif', '.tiff')
 VID = ('.mp4', '.mov', '.m4v', '.webm', '.mkv', '.avi')
 
 
@@ -554,7 +554,7 @@ def op_media_new(a, body):
     mode = a.get('mode')
     if mode not in MEDIA:
         raise ValueError('Choose picture or video.')
-    prompt = re.sub(r'\s+', ' ', str(a.get('prompt') or '')).strip()[:2000]
+    prompt = re.sub(r'\s+', ' ', str(a.get('prompt') or '')).strip()[:6000]
     if not prompt:
         raise ValueError('Say what to make.')
     ok, why, have = media_ready()

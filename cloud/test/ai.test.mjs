@@ -555,3 +555,10 @@ test('TrivediAI DeepSeek: listed when it is on the Mac; started when picked (Oll
   assert.equal((await made(owner, p.data.job.id)).state, 'done');
   assert.equal(await dsUp(), false, 'put away for the picture');
 });
+
+test('TrivediAI video: a long multi-scene description (up to 6,000 letters, Gujarati too) is accepted; longer is refused plainly', async () => {
+  const long = ('SCENE: રમેશ અને જિગ્ના ઘરમાં વાત કરે છે, કેમેરા ધીમે ધીમે નજીક જાય છે. ').repeat(70).slice(0, 5900);
+  const r = await owner.call('POST', '/api/tai/media', { mode: 'video', prompt: long, seconds: 3 }); assert.equal(r.status, 200, JSON.stringify(r.data));
+  await owner.call('POST', '/api/tai/media/cancel', { job: r.data.job.id });
+  const r2 = await owner.call('POST', '/api/tai/media', { mode: 'video', prompt: 'x'.repeat(6001) }); assert.equal(r2.status, 400); assert.match(r2.data.error, /6,000/);
+});

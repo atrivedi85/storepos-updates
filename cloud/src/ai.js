@@ -158,10 +158,10 @@ export async function aiUser(L, req, p, me, H) {
     if (p.startsWith('/api/tai/media') || p === '/api/tai/file') {   // pictures and video: the site owner only, for now
       if (!media) return H.json(403, { error: 'Pictures and video are not turned on for your login. Ask the owner.' });
       if (p === '/api/tai/media' && req.method === 'POST') {
-        const b = await H.jbody(), mode = b.mode === 'video' ? 'video' : b.mode === 'image' ? 'image' : '', prompt = String(b.prompt || '').trim();
+        const b = await H.jbody(60000), mode = b.mode === 'video' ? 'video' : b.mode === 'image' ? 'image' : '', prompt = String(b.prompt || '').trim();
         if (!mode) return H.json(400, { error: 'Choose picture or video.' });
         if (!prompt) return H.json(400, { error: 'Say what to make.' });
-        if (prompt.length > 2000) return H.json(400, { error: 'That is too long. Keep it under 2,000 letters.' });
+        if (prompt.length > 6000) return H.json(400, { error: 'That is too long. Keep it under 6,000 letters.' });   // was 2,000 (owner, Dec 16 2026: a 6-scene video script did not fit)
         const r = (await studioRpc(L, 'media_new', { ...WHO, mode, prompt, shape: ['wide', 'square', 'tall'].includes(b.shape) ? b.shape : 'auto', seconds: Math.max(1, Math.min(60, Number(b.seconds) || 5)), source: !!b.source, from: jobId(b.from) })).data;
         L.log(me.username, 'TrivediAI: asked the Mac for a ' + (mode === 'video' ? 'video' : 'picture'));
         return H.json(200, r);

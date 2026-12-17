@@ -9,7 +9,7 @@ const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.4 6.6
 const CK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>';
 let ST = null, chats = [], cur = null, busy = null, KEY = 'tai.chats';
 let mode = 'chat', picked = false, attach = null, shape = 'auto', secs = 5;   // pictures and video (site owner): what the next message makes
-const PIECE = 4 * 1024 * 1024, PIC = /\.(jpe?g|png|webp|heic)$/i, VID = /\.(mp4|mov|m4v|webm|mkv|avi)$/i;
+const PIECE = 4 * 1024 * 1024, PIC = /\.(jpe?g|jfif|png|webp|heic|heif|avif|gif|bmp|tiff?)$/i, VID = /\.(mp4|mov|m4v|webm|mkv|avi)$/i;
 const fileUrl = (job, kind, dl) => '/api/tai/file?job=' + encodeURIComponent(job) + (kind === 'source' ? '&kind=source' : '') + (dl ? '&dl=1' : '');
 const mmss = ms => { const t = Math.max(0, Math.round(ms / 1000)); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
 const mediaOn = () => !!(ST && ST.media);   // pictures and video; the Ad button also needs ST.ad (adOn)
@@ -115,7 +115,7 @@ function shell() {
         <dialog class="kit" id="kit" aria-labelledby="kitT"><form method="dialog" class="kitbox"><h2 id="kitT">Brand kit</h2><p class="hint">Saved on the Mac and put on every ad.</p>
           <div class="ksite"><label for="siteUrl"><b>Your website</b><span>We take your logo, name, phone, address and photos from it.</span></label><div class="krow2"><input id="siteUrl" type="url" inputmode="url" placeholder="flyfast.in" autocomplete="url"><button type="button" class="btn dark sm" id="siteGo">Get from my website</button></div><div id="siteOut"></div></div>
           <div id="kitRows"></div><div class="acts"><button class="btn dark" value="close">Done</button></div></form></dialog>
-        <form class="box" id="form">${mediaOn() ? '<button type="button" class="clip" id="clip" aria-label="Add a picture or video" title="Add a picture or video to change"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5l-8.6 8.6a5.5 5.5 0 01-7.8-7.8l8.6-8.6a3.7 3.7 0 015.2 5.2l-8.6 8.6a1.8 1.8 0 01-2.6-2.6l8-8"/></svg></button><input type="file" id="file" accept="image/*,video/*,.heic,.mov" hidden>' : ''}<textarea id="q" rows="1" placeholder="Ask TrivediAI anything" aria-label="Your question"></textarea><button class="btn dark" id="send" type="submit">Send</button></form>
+        <form class="box" id="form">${mediaOn() ? '<button type="button" class="clip" id="clip" aria-label="Add a picture or video" title="Add a picture or video to change"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5l-8.6 8.6a5.5 5.5 0 01-7.8-7.8l8.6-8.6a3.7 3.7 0 015.2 5.2l-8.6 8.6a1.8 1.8 0 01-2.6-2.6l8-8"/></svg></button><input type="file" id="file" accept="image/*,video/*,.jpg,.jpeg,.jfif,.png,.heic,.heif,.webp,.mov,.mp4" hidden>' : ''}<textarea id="q" rows="1" placeholder="Ask TrivediAI anything" aria-label="Your question"></textarea><button class="btn dark" id="send" type="submit">Send</button></form>
       <p class="fine" id="fine">TrivediAI can be wrong. Check anything important. Your chats are saved in your account.</p></div></section></div>`;
   $('#new').onclick = () => { newChat(); $('#sh').classList.remove('open'); };
   $('#menu').onclick = () => $('#sh').classList.toggle('open');
@@ -124,7 +124,7 @@ function shell() {
   if (mediaOn()) {
     $('#modes').addEventListener('click', e => { const b = e.target.closest('[data-mode]'); if (b) { mode = b.dataset.mode; picked = true; drawModes(); } });
     $('#shape').onchange = () => { shape = $('#shape').value; }; $('#secs').value = String(secs); $('#secs').onchange = () => { secs = Number($('#secs').value); drawModes(); };
-    $('#clip').onclick = () => { $('#file').accept = mode === 'ad' ? 'audio/*,video/*,.m4a,.mp3,.wav' : 'image/*,video/*,.heic,.mov'; $('#file').click(); };
+    $('#clip').onclick = () => { $('#file').accept = mode === 'ad' ? 'audio/*,video/*,.m4a,.mp3,.wav' : 'image/*,video/*,.jpg,.jpeg,.jfif,.png,.heic,.heif,.webp,.mov,.mp4'; $('#file').click(); };
     $('#kitBtn').onclick = openKit;
     $('#adVoice').onchange = () => { if ($('#adVoice').value !== 'upload' && attach && attach.audio) setAttach(null); drawModes(); };
     $('#kitRows').addEventListener('click', kitClick); $('#kitRows').addEventListener('change', kitPick);
@@ -294,7 +294,7 @@ function setAttach(a) {
   if (a && a.file && a.audio) {
     if (!/\.(mp3|m4a|wav|aac|ogg|mp4|mov|webm)$/i.test(a.name)) { alert('Add a sound recording (M4A, MP3, WAV) or a video with your voice.'); return; }
   } else if (a && a.file) {
-    if (!PIC.test(a.name) && !VID.test(a.name)) { alert('Add a picture (JPG, PNG, HEIC, WEBP) or a video (MP4, MOV).'); return; }
+    if (!PIC.test(a.name) && !VID.test(a.name) && !/^(image|video)\//.test(a.file.type || '')) { alert('Add a picture (JPG, PNG, HEIC, WEBP) or a video (MP4, MOV).'); return; }
     if (a.file.size > 2 * 1024 * 1024 * 1024) { alert('That file is too big. 2 GB at most.'); return; }
     if (!a.audio) a.local = URL.createObjectURL(a.file);
   }
