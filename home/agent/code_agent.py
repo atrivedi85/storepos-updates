@@ -222,8 +222,8 @@ def _lines(f):
 
 def run_tests(root, p, c):
     node = find_node()
-    if c.get('tests') is False:
-        return None, 'Tests are turned off on this Mac.'
+    if c.get('tests') is not True:   # Dec 16 2026: on the Mac only when "tests": true in the config; GitHub always runs them before publishing
+        return None, 'The safety tests run on GitHub before anything is published (not on this Mac).'
     if not p['tests']:
         return None, 'This project has no automatic tests here.'
     if not node:
@@ -277,7 +277,11 @@ def agent(j, root, c, ollama, model, note, cancelled, logf):
     p = PROJECTS[j['project']]
     t = Tools(root, j['project'], note)
     t._c = c
-    seen = ''.join('\n\nSCREENSHOT %d (he attached it; described for you by the picture reader):\n%s' % (n, x) for n, x in enumerate(j.get('seen') or [], 1))
+    hist = ''.join('\n- "%s" -> %s%s' % ((h.get('ask') or '')[:400], {'pushed': 'made live', 'discarded': 'thrown away (not in the code)'}.get(h.get('live'), 'not finished (not in the code)'),
+                                         (': ' + (h.get('summary') or '')[:400]) if h.get('summary') else '') for h in (j.get('history') or [])[-10:])
+    if hist:
+        hist = '\n\nEarlier in this same chat he asked for these (only the ones made live are in the code now):' + hist
+    seen = hist + ''.join('\n\nSCREENSHOT %d (he attached it; described for you by the picture reader):\n%s' % (n, x) for n, x in enumerate(j.get('seen') or [], 1))
     msgs = [{'role': 'system', 'content': RULES.format(ask=j['ask'], name=p['name'], edit=', '.join(p['edit']), look=', '.join(p['look']), rules=('\n' + p['rules']) if p.get('rules') else '') + seen}]
     for f in j.get('more') or []:
         msgs.append({'role': 'user', 'content': 'You already made changes for the request above (they are in the files now). He then asked for this as well: "' + f + '"'})

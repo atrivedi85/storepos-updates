@@ -86,7 +86,9 @@ function drawMain() {
   if (!job) { col.innerHTML = '<p class="boot">Loading…</p>'; return; }
   const j = job, id = esc(j.id), act = [];
   $('#ttl').textContent = j.projectName || 'Change';
-  let body = '<span class="ptag">' + esc(j.projectName) + ' · asked ' + esc(when(j.made)) + (j.shots ? ' · ' + j.shots + ' screenshot' + (j.shots > 1 ? 's' : '') : '') + '</span><p class="asked">' + esc(j.ask) + '</p>' + (j.more || []).map(t => '<p class="asked more">' + esc(t) + '</p>').join('') +
+  let body = (j.history || []).map(h => '<div class="past"><p class="asked">' + esc(h.ask) + '</p>' + (h.more || []).map(t => '<p class="asked more">' + esc(t) + '</p>').join('') +
+      '<p class="pastsum"><span class="st ' + (h.live === 'pushed' ? 'live' : 'gone') + '">' + (h.live === 'pushed' ? 'Live' + (h.sha ? ' · ' + esc(h.sha) : '') : h.live === 'discarded' ? 'Thrown away' : 'Not finished') + '</span> ' + esc(h.summary || h.error || '') + '</p></div>').join('') +
+    '<span class="ptag">' + esc(j.projectName) + ' · asked ' + esc(when(j.made)) + (j.shots ? ' · ' + j.shots + ' screenshot' + (j.shots > 1 ? 's' : '') : '') + '</span><p class="asked">' + esc(j.ask) + '</p>' + (j.more || []).map(t => '<p class="asked more">' + esc(t) + '</p>').join('') +
     ((j.seen || []).length ? '<details class="seen"><summary>What the picture reader saw in your screenshot' + (j.seen.length > 1 ? 's' : '') + '</summary>' + j.seen.map((t, i) => '<p><b>Screenshot ' + (i + 1) + ':</b> ' + esc(t) + '</p>').join('') + '</details>' : '');
   const steps = (j.steps || []).slice(-6).map(t => '<li>' + esc(t) + '</li>').join('');
   if (j.state === 'review') {
@@ -100,12 +102,14 @@ function drawMain() {
     if (j.live === 'working') body += '<div class="prog"><span class="wait"><i></i><i></i><i></i></span><b>' + esc(j.note || 'Working') + '…</b></div>';
     else act.push('<button type="button" class="btn sun sm" data-act="live">Make it live</button>', '<button type="button" class="btn line sm" data-act="more">Send more changes</button>', '<button type="button" class="btn line sm" data-act="discard">Throw it away</button>');
   } else if (j.state === 'done' && j.live === 'pushed') {
-    body += '<p class="sum"><b>Sent to GitHub' + (j.sha ? ' (' + esc(j.sha) + ')' : '') + '.</b> ' + esc(j.summary || '') + '</p><p class="hint">GitHub runs the safety tests and puts it live in about 2 minutes. If a test fails, the website stays as it was.</p>';
+    body += '<p class="sum"><b>Sent to GitHub' + (j.sha ? ' (' + esc(j.sha) + ')' : '') + '.</b> ' + esc(j.summary || '') + '</p><p class="hint">GitHub runs the safety tests and puts it live in about 2 minutes. If a test fails, the website stays as it was.</p>' + '<label class="more" for="more"><span class="lrow">Keep going: ask for the next change' + micBar('more') + '</span><textarea rows="2" id="more" placeholder="For example: now make the buttons dark too"></textarea></label>';
+    act.push('<button type="button" class="btn dark sm" data-act="more">Send</button>');
   } else if (j.state === 'cancelled') {
-    body += '<p class="hint">' + (j.live === 'discarded' ? 'Thrown away. Nothing was changed on the website.' : 'Cancelled. Nothing was changed on the website.') + '</p>';
+    body += '<p class="hint">' + (j.live === 'discarded' ? 'Thrown away. Nothing was changed on the website.' : 'Cancelled. Nothing was changed on the website.') + '</p>' + '<label class="more" for="more"><span class="lrow">Keep going: ask for the next change' + micBar('more') + '</span><textarea rows="2" id="more" placeholder="For example: now make the buttons dark too"></textarea></label>';
+    act.push('<button type="button" class="btn dark sm" data-act="more">Send</button>');
   } else if (j.state === 'failed') {
-    body += '<p class="err">' + esc(j.error || 'It stopped with a problem.') + '</p>' + (steps ? '<ul class="steps">' + steps + '</ul>' : '');
-    act.push('<button type="button" class="btn line sm" data-act="again">Ask again</button>');
+    body += '<p class="err">' + esc(j.error || 'It stopped with a problem.') + '</p>' + (steps ? '<ul class="steps">' + steps + '</ul>' : '') + '<label class="more" for="more"><span class="lrow">Keep going: ask for the next change' + micBar('more') + '</span><textarea rows="2" id="more" placeholder="For example: now make the buttons dark too"></textarea></label>';
+    act.push('<button type="button" class="btn dark sm" data-act="more">Send</button>', '<button type="button" class="btn line sm" data-act="again">Ask again</button>');
   } else {
     const el = j.started ? Date.now() - j.started : 0;
     body += '<div class="prog"><span class="wait"><i></i><i></i><i></i></span><b>' + (j.state === 'waiting' ? (j.ahead ? 'Waiting for ' + j.ahead + ' job' + (j.ahead > 1 ? 's' : '') + ' ahead of it' : 'Starting…') : 'Working on ' + esc(j.projectName || 'your project') + '…') + '</b>' + (j.state === 'working' && el ? '<span class="tm">' + mmss(el) + ' · usually 3 to 15 min</span>' : '') + '</div>' +

@@ -474,7 +474,7 @@ test('TrivediAI Code mode: only the owner; the Mac AI changes only the picked pr
   assert.ok(j.steps.includes('Changed cloud/site/index.html'));
   const tr = coded.filter(q => q.tools).flatMap(q => q.messages.filter(m => m.role === 'tool').map(m => m.content));
   assert.ok(tr.some(t => /off limits/.test(t)), 'the .github file was refused'); assert.ok(tr.some(t => /only change files under: cloud\/site\//.test(t)), 'hotel was refused');
-  assert.ok(tr.some(t => /outside the project/.test(t)), 'reading outside was refused'); assert.ok(tr.some(t => /Tests are turned off/.test(t)));
+  assert.ok(tr.some(t => /outside the project/.test(t)), 'reading outside was refused'); assert.ok(tr.some(t => /run on GitHub before anything is published/.test(t)));
   const wt = path.join(code, 'work', id);
   assert.equal(fs.existsSync(path.join(wt, '.github')), false); assert.equal(fs.readFileSync(path.join(wt, 'hotel/app/app.js'), 'utf8'), 'const hotel = 1;\n');
   const d = (await owner.call('GET', '/api/tai/code/job?diff=1&job=' + id)).data.job.diff; assert.match(d, /\+<html><body><h1>Hello there<\/h1>/); assert.match(d, /-<html><body><h1>Welcome<\/h1>/);
@@ -701,5 +701,23 @@ test('TrivediAI Code pictures: after a change the Mac takes "before" and "after"
     assert.equal(pa.subarray(1, 4).toString(), 'PNG'); assert.equal(pb.subarray(1, 4).toString(), 'PNG'); assert.ok(!pa.equals(pb), 'before and after differ');
   }
   assert.equal(fs.existsSync(path.join(tmp, 'code', 'work', j.id + '-before')), false, 'the unchanged copy is cleaned up');
+  await owner.call('POST', '/api/tai/code/act', { job: j.id, act: 'discard' });
+});
+
+test('TrivediAI Code keeps going as one chat: after a change is thrown away (or live) the next request goes in the same chat, on the newest code, and the AI is told what came before', async () => {
+  const r = await owner.call('POST', '/api/tai/code', { project: 'office', ask: 'Please make Back Office dark' });
+  const wait = async () => until(async () => { const x = (await owner.call('GET', '/api/tai/code/job?job=' + r.data.job.id)).data.job; return ['review', 'failed', 'done', 'cancelled'].includes(x.state) && x.live !== 'working' ? x : null; }, 'the change', 240000);
+  let j = await wait(); assert.equal(j.state, 'review', j.error);
+  assert.equal((await owner.call('POST', '/api/tai/code/act', { job: j.id, act: 'discard' })).status, 200); j = await wait(); assert.equal(j.state, 'cancelled');
+  assert.equal((await owner.call('POST', '/api/tai/code/act', { job: j.id, act: 'more', ask: 'ok' })).status, 400, 'say what');
+  const n = coded.length;
+  const m = await owner.call('POST', '/api/tai/code/act', { job: j.id, act: 'more', ask: 'Now make Back Office dark again, but please make Back Office dark everywhere' }); assert.equal(m.status, 200, JSON.stringify(m.data));
+  assert.equal((await owner.call('POST', '/api/tai/code/act', { job: j.id, act: 'more', ask: 'and one more thing please' })).status, 400, 'not while it works');
+  j = await wait(); assert.equal(j.state, 'review', j.error);
+  assert.equal(j.ask, 'Now make Back Office dark again, but please make Back Office dark everywhere'); assert.deepEqual(j.more, []);
+  assert.equal(j.history.length, 1); assert.equal(j.history[0].ask, 'Please make Back Office dark'); assert.equal(j.history[0].live, 'discarded');
+  const sys = coded.slice(n).find(q => /dark everywhere/.test(q.messages[0].content)).messages[0].content;
+  assert.match(sys, /Earlier in this same chat he asked for these \(only the ones made live are in the code now\):\n- "Please make Back Office dark" -> thrown away/);
+  const list = (await owner.call('GET', '/api/tai/code/list')).data.changes; assert.equal(list[0].id, j.id, 'it moves to the top of the list');
   await owner.call('POST', '/api/tai/code/act', { job: j.id, act: 'discard' });
 });

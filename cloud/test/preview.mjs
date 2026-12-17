@@ -31,6 +31,7 @@ try {
   D.sql.exec('INSERT INTO d_hotels(id,data) VALUES(?,?)', 'h1', JSON.stringify({ id: 'h1', name: 'Sample Inn', status: 'active', tz: 'America/Chicago' }));
   await api('POST', '/api/bo/place', { name: 'Sample Inn', hotel: 'h1', openDay: day(6), openCash: '200.00' });
   const place = ((await api('GET', '/api/bo/me')).places || [])[0];
+  if (place) await api('GET', '/api/bo/book?place=' + place.id + '&from=' + day(1) + '&to=' + day(0));   // wakes the sample hotel up
   const core = h.inst('hotel|h:h1').core; core.setKv('config', { ...core.cfg(), name: 'Sample Inn', bdate: day(0) });
   const line = (d, code, amt, who) => core.sql.exec('INSERT INTO lines(res,bdate,at,code,descr,comment,amount,user) VALUES(1,?,?,?,?,?,?,?)', d, 1, code, code, '', amt, who || 'Front desk');
   for (let i = 5; i >= 0; i--) { line(day(i), 'CA', -(8000 + i * 1300)); line(day(i), 'VI', -(5000 + i * 900)); line(day(i), 'RM', 9000 + i * 500); if (i % 2) line(day(i), 'CK', -3000, 'Night audit'); }
