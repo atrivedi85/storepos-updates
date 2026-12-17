@@ -777,6 +777,13 @@ export class HotelCore {
   localDay(ms) { try { return new Intl.DateTimeFormat('en-CA', { timeZone: this.hotelTz || 'America/New_York' }).format(new Date(ms)); } catch (e) { return new Date(ms).toISOString().slice(0, 10); } }
   // A night counts as charged by its own room line. A corrected line (Edit on the folio: repl = the line it replaces) is posted on the day of the edit but belongs
   // to the earlier night, so it does not count for today (owner, Dec 16: after an edit, tonight vanished from the Future Folio).
+  // What the whole stay still costs (owner, Dec 17): the nights the night audit has yet to post, to check-out. The folio balance alone looked "paid up"
+  // when a two-week guest had paid only a night or two ahead. null for stays that are over or day-use.
+  stayOwed(r, c) {
+    if (!r || !['reserved', 'inhouse'].includes(r.status) || r.dayUse) return null;
+    const L = this.futureFolio(r, c), toPost = L.reduce((t, x) => t + x.amount, 0), nights = new Set(L.filter(x => x.code === 'RM' && !x.par).map(x => x.bdate)).size;
+    return { toPost, nights, depart: r.depart, owed: this.balance(r.id) + toPost };
+  }
   hasRoomNight(id, d) { return !!this.one("SELECT 1 x FROM lines WHERE res=? AND code='RM' AND bdate=? AND IFNULL(par,'')='' AND voided IS NOT 1 AND amount>0 AND IFNULL(repl,0)=0", id, d); }
   // Moves the business date forward to `to` (not after today) WITHOUT posting the skipped nights. shiftStays: an in-house guest who really checked in
   // later than the stay's arrival date (walk-ins entered against the stuck date) gets the stay moved to the real check-in date, same number of nights,
@@ -1030,7 +1037,7 @@ export class HotelCore {
       const res = this.rows("SELECT data FROM res WHERE status='out' AND arrive<? AND depart>? ORDER BY id LIMIT 3000", to, from).map(x => JSON.parse(x.data)).filter(r => r.room)
         .map(r => ({ id: r.id, room: r.room, arrive: r.arrive, depart: r.depart, status: r.status, last: r.last, first: r.first, type: r.type, conf: r.conf, adults: r.adults, children: r.children, channel: r.channel || '', otaName: r.otaName || '', market: r.market || '', source: r.source || '', hist: true }));
       return { status: 200, json: { from, to, res } }; }
-    if (p === '/folio') { desk(); const r = this.getRes(req.query.id), on = this.kv('ownerNames', []); return { status: 200, json: { res: r, lines: this.rows('SELECT * FROM lines WHERE res=? ORDER BY id', r.id).map(l => l.own || !on.includes(l.user) ? l : { ...l, own: 1 }), balance: this.balance(r.id), footer: RW.billFooter(c), info: RW.cardInfo(c), brand: this.folioBrand(c) } }; }
+    if (p === '/folio') { desk(); const r = this.getRes(req.query.id), on = this.kv('ownerNames', []); return { status: 200, json: { res: r, lines: this.rows('SELECT * FROM lines WHERE res=? ORDER BY id', r.id).map(l => l.own || !on.includes(l.user) ? l : { ...l, own: 1 }), balance: this.balance(r.id), stay: this.stayOwed(r, c), footer: RW.billFooter(c), info: RW.cardInfo(c), brand: this.folioBrand(c) } }; }
     if (p === '/find' && ['first', 'last', 'phone', 'email'].some(k => String(req.query[k] || '').trim())) {   // Guest Search panel: several boxes, all must match
       desk(); const Q = req.query, lo = k => clip(Q[k], 60).trim().toLowerCase(), first = lo('first'), last = lo('last'), email = lo('email'), dg = s => { let d = String(s || '').replace(/\D/g, ''); return d.length === 11 && d[0] === '1' ? d.slice(1) : d; }, ph = dg(clip(Q.phone, 40));
       const ok = g => (!first || String(g.first || '').toLowerCase().startsWith(first)) && (!last || String(g.last || '').toLowerCase().startsWith(last)) && (!email || String(g.email || '').toLowerCase().includes(email)) && (!ph || dg(g.phone).endsWith(ph));
@@ -1139,7 +1146,7 @@ export class HotelCore {
       // Reminders on a reservation (owner, Dec 8 2026): "on Dec 9, change the rate to weekly". Shown on the reservation, the folio and the home page from that
       // business date until someone marks it done. Anyone at the desk adds one or marks it done; the writer, the owner or a manager can delete it.
       case 'folioFuture': { const r = this.getRes(a.id), L = this.futureFolio(r, c), bal = this.balance(r.id);
-        return ok({ lines: L, posted: bal, total: L.reduce((t, x) => t + x.amount, 0) }); }
+        return ok({ lines: L, posted: bal, total: L.reduce((t, x) => t + x.amount, 0), stay: this.stayOwed(r, c) }); }
       // Future folio rate change (owner, Dec 9 2026): the owner or a manager types a new rate on a night that is not posted yet, and the night audit posts that
       // rate on that night. toEnd: the same rate for that night and every later night of the stay. Taxes follow the rate as usual.
       case 'nightRateSet': { if (!(['owner', 'manager'].includes(me.role) || !me.role)) throw err(403, 'Only the owner or a manager can change the rate.');
@@ -1155,7 +1162,7 @@ export class HotelCore {
         const what = 'Rate for ' + (days.length > 1 ? on + ' to ' + days[days.length - 1] : on) + ' changed to ' + (v / 100).toFixed(2) + (new Set(was).size === 1 ? ' (was ' + (was[0] / 100).toFixed(2) + ')' : '');
         r.history.push({ at: now(), by: me.username, what }); this.putRes(r); this.log(me.username, what + ' on ' + (r.room || r.conf) + ' ' + r.last);
         const L = this.futureFolio(r, c), bal = this.balance(r.id);
-        return ok({ lines: L, posted: bal, total: L.reduce((t, x) => t + x.amount, 0) }); }
+        return ok({ lines: L, posted: bal, total: L.reduce((t, x) => t + x.amount, 0), stay: this.stayOwed(r, c) }); }
       case 'remindAdd': { const r = this.getRes(a.id), on = String(a.on || ''), text = clip(a.text, 200).trim();
         if (!/^\d{4}-\d\d-\d\d$/.test(on) || isNaN(Date.parse(on + 'T00:00:00Z'))) throw err(400, 'Pick the day for the reminder.'); if (!text) throw err(400, 'Type what the reminder should say.');
         if (on < c.bdate) throw err(400, 'Pick today or a later day.'); r.reminders = (r.reminders || []).filter(x => !x.done || x.on >= addDays(c.bdate, -30)); if (r.reminders.length >= 20) throw err(400, 'This reservation has 20 reminders already.');

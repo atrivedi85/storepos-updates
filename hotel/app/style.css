@@ -1224,3 +1224,7 @@ html.look2 .tile.aitile{background:linear-gradient(180deg,#2f6bf0,#1d4ed8);color
 
 /* Grocery Cash Drawer: pick the date and time it was collected (owner, Dec 17) */
 .grwhen{margin:4px 0 8px;padding:8px 10px;border:1px dashed #c9d3e0;border-radius:8px;font-size:14px}.grwhen label{display:inline-flex;gap:6px;align-items:center;margin:4px 10px 0 0;font-weight:400}.grwhen input{padding:4px 6px}.grwhen .hint{margin:6px 0 0}
+
+/* Overview: what the whole stay still owes (owner, Dec 17) */
+.pside b.owe{color:#c0392b;font-size:15px}.pside b.paidok{color:#1e8e3e}
+.folstayrow td{border-top:0;padding-top:2px;font-size:14px}.folstayrow b.owe{color:#c0392b;font-size:16px}.folstayrow b.paidok{color:#1e8e3e}

@@ -108,6 +108,17 @@ await t('future folio: what the audit will post to check-out, night by night wit
   assert.equal(f.total, f.lines.reduce((t, x) => t + x.amount, 0));
 });
 
+await t('whole stay: a two-week guest who paid one night ahead still owes the rest (owner, Dec 17)', async () => {
+  const D = (await call('GET', '/state')).json.config.bdate, g = (await okOp('resSave', { last: 'Bailey', first: 'Lisa', arrive: D, depart: site.addDays(D, 14), type: 'NK', rate: 5700 })).id;
+  const r = core.getRes(g); r.status = 'inhouse'; core.putRes(r);
+  core.addLine(g, { ...core.cfg() }, 'CA', -6555, 'cash', 'CH', 'Cash', {});
+  const f = (await call('GET', '/folio', null, { query: { id: g } })).json, fut = await okOp('folioFuture', { id: g });
+  assert.equal(f.balance, -6555, 'the folio alone shows a credit'); assert.equal(f.stay.nights, 14); assert.equal(f.stay.toPost, fut.total);
+  assert.equal(f.stay.owed, fut.total + f.balance, 'still owed = nights to come minus what is paid'); assert.ok(f.stay.owed > 0);
+  assert.deepEqual(fut.stay, f.stay);
+  const r2 = core.getRes(g); r2.status = 'out'; core.putRes(r2); assert.equal((await call('GET', '/folio', null, { query: { id: g } })).json.stay, null, 'nothing for a stay that is over');
+});
+
 await t('future folio: editing last night\'s room charge today does not hide tonight (owner, Dec 16)', async () => {
   const D = (await call('GET', '/state')).json.config.bdate, Y = site.addDays(D, -1), g = (await okOp('resSave', { last: 'Robling', first: 'Rob', arrive: D, depart: site.addDays(D, 3), type: 'NK', rate: 4000 })).id;
   const r = core.getRes(g); r.status = 'inhouse'; r.arrive = Y; core.putRes(r);   // in house since last night
