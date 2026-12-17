@@ -58,7 +58,7 @@ function bookDetail(r) {
     (outs.length ? '<table class="sub"><thead><tr><th>Money out</th><th>Who / for</th><th>Typed by</th><th class="n">Amount</th></tr></thead><tbody>' + outs.map(e => '<tr><td>' + esc(K[e.kind]) + '</td><td>' + esc(e.payee || e.cat || '') + (e.note ? ' <span class="mut">· ' + esc(e.note) + '</span>' : '') + '</td><td class="mut">' + esc(e.by || '') + '</td><td class="n out">' + usd(e.amount) + '</td></tr>').join('') + '</tbody></table>' : '') +
     '</div></td></tr>';
 }
-function wireDrops(redraw) { main.querySelectorAll('[data-open]').forEach(t => { t.onclick = () => { const k = t.dataset.open; OPEN.has(k) ? OPEN.delete(k) : OPEN.add(k); redraw(); }; }); }
+function wireDrops(redraw) { main.querySelectorAll('[data-open]').forEach(t => { t.onclick = () => { const k = t.dataset.open; if (OPEN.has(k)) { OPEN.delete(k); t.classList.remove('open'); } else { OPEN.add(k); t.classList.add('open'); } redraw(); }; }); }
 function bookTable(print) {
   const T = BK.totals, rows = groups(), c = (v, cls) => '<td class="n ' + (v ? cls : 'mut') + '">' + (v ? usd(v) : '–') + '</td>';
   return '<table><thead><tr class="grp"><th></th><th class="n" colspan="3">Money in (from Hotel Desk)</th><th class="n" colspan="3">Money out (typed here)</th><th class="n"></th></tr><tr><th>' + (by === 'day' ? 'Day' : 'Week') + '</th><th class="n">Cash</th><th class="n">Checks</th><th class="n">Cards</th><th class="n">Paid to people</th><th class="n">Expenses</th><th class="n">To the bank</th><th class="n">Cash on hand</th></tr></thead><tbody>' +
