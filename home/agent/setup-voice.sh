@@ -12,6 +12,10 @@ say "== 1. Kokoro (American English voice) =="
 if [ -x "$UV" ]; then "$UV" pip install --python "$D/venv/bin/python" "kokoro>=0.9" "misaki[en]" soundfile >>"$LOG" 2>&1
 else "$D/venv/bin/python" -m pip install --quiet "kokoro>=0.9" "misaki[en]" soundfile >>"$LOG" 2>&1; fi \
   && say "installed: $("$D/venv/bin/python" -c 'import kokoro;print("kokoro", getattr(kokoro,"__version__",""))' 2>>"$LOG")" || { say "RESULT: could not install Kokoro"; exit 1; }
+# Kokoro reads English with spaCy's small English dictionary; spaCy fetches it with pip, which this private Python did not have
+if [ -x "$UV" ]; then "$UV" pip install --python "$D/venv/bin/python" pip >>"$LOG" 2>&1; fi
+"$D/venv/bin/python" -c 'import en_core_web_sm' >/dev/null 2>&1 || "$D/venv/bin/python" -m spacy download en_core_web_sm >>"$LOG" 2>&1
+"$D/venv/bin/python" -c 'import en_core_web_sm' >/dev/null 2>&1 && say "English dictionary (spaCy en_core_web_sm) ready" || say "warning: the English dictionary could not be installed"
 say "== 2. Trivedi Home =="
 for f in tts.py trivedi_home.py code_agent.py; do cp "$S/$f" "$D/$f" && say "copied $f"; done
 say "version: $(grep -m1 '^VERSION' "$D/trivedi_home.py" | cut -c1-40)"
