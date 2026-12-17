@@ -88,7 +88,7 @@ jobs:
             for s in signin home chat math files media drawer code; do adb shell am force-stop com.trivedipos.trivediai; adb shell am start -n com.trivedipos.trivediai/.MainActivity --ez demo true --es screen $s; sleep 7; adb exec-out screencap -p > out/$s.png; done
             adb shell am force-stop com.trivedipos.trivediai; adb shell am start -n com.trivedipos.trivediai/.MainActivity --ez demo true --es screen home; sleep 6; adb shell input tap 99 2100; sleep 2; adb exec-out screencap -p > out/plus.png
             adb shell am force-stop com.trivedipos.trivediai; adb shell am start -n com.trivedipos.trivediai/.MainActivity --ez demo true --es screen home; sleep 6; adb shell input tap 300 200; sleep 2; adb exec-out screencap -p > out/models.png
-            adb shell am force-stop com.trivedipos.trivediai; adb shell am start -n com.trivedipos.trivediai/.MainActivity --ez demo true --es screen media; sleep 6; adb shell input tap 720 1290; sleep 2; adb exec-out screencap -p > out/adopts.png
+            adb shell am force-stop com.trivedipos.trivediai; adb shell am start -n com.trivedipos.trivediai/.MainActivity --ez demo true --es screen media; sleep 6; adb shell input tap 609 1840; sleep 2; adb exec-out screencap -p > out/adopts.png
             adb logcat -d | grep -E "AndroidRuntime|FATAL|trivediai" | tail -80 > out/log.txt || true
       - uses: actions/upload-artifact@v4
         if: always()
