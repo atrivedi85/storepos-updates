@@ -24,11 +24,16 @@ def kokoro(spec, out):
     voice = KOKORO.get(spec.get('who'), KOKORO['woman'])
     lines = spec.get('lines') or []
     for i, text in enumerate(lines, 1):
-        text = (text or '').strip()
+        # the planner writes "state‑of‑the‑art" and "812‑602‑5522" with special hyphens and dashes; Kokoro slows down on them (Dec 17 2026)
+        text = (text or '').replace('\u2010', '-').replace('\u2011', '-').replace('\u2012', '-').replace('\u2013', ', ').replace('\u2014', ', ').replace('\u2019', "'").replace('\u00a0', ' ').strip()
         if text:
             parts = [a for _, _, a in pipe(text, voice=voice, speed=1.1)]   # a touch quicker, like a TV commercial
             if parts:
-                sf.write(os.path.join(out, 'line%d.wav' % i), np.concatenate([np.asarray(p, dtype='float32').reshape(-1) for p in parts]), 24000)
+                wav = np.concatenate([np.asarray(p, dtype='float32').reshape(-1) for p in parts])
+                loud = np.flatnonzero(np.abs(wav) > 0.01)   # no silence before or after the words (a short breath kept)
+                if loud.size:
+                    wav = wav[max(0, loud[0] - 1200):loud[-1] + 2400]
+                sf.write(os.path.join(out, 'line%d.wav' % i), wav, 24000)
         print('done %d of %d' % (i, len(lines)), flush=True)
 
 
