@@ -24,7 +24,22 @@ PROJECTS = {
     'shop': {'name': 'Shop Schedule & Bonus', 'edit': ['shopbonus/'], 'look': ['shopbonus/'], 'tests': []},
     'pos': {'name': 'Store POS', 'edit': ['source/app/'], 'look': ['source/README.md'], 'tests': [],
             'note': 'Store POS registers only get a change after a new update file is built (README step 3). The Mac AI does not do that step; ask Claude to finish it.'},
+    # A project in its own GitHub repository (owner, Dec 16 2026: "add the IPTV app to the project as well")
+    'iptv': {'name': "MD's IPTV (TV and phone app)", 'repo': 'https://github.com/atrivedi85/mds-iptv.git', 'edit': ['app/src/', 'docs/'], 'look': ['HANDOVER.md', 'HANDOFF.md', 'app/src/main/java/'], 'tests': [],
+             'note': "TVs and phones get this only after a new app build: raise versionCode/versionName and run the \"Build MD's IPTV\" workflow with publish ticked. Ask Claude to do that step.",
+             'rules': "This is MD's IPTV, an Android / Fire TV / Google TV app in Kotlin. Its hard rules: never send or read a device ID (only the entered MAC cookie and the fixed MAG250 user-agent go to the provider); never show the saved portal address or MAC anywhere; if the Terms of Use text changes, raise LEGAL_VERSION; the app name stays \"MD's IPTV\" and the app ID com.md.iptv. Never touch signing keys or passwords."},
 }
+
+
+def repo_dir(c, project):
+    """The Mac's own copy of the project's repository: storepos-updates for most projects, its own folder for the rest."""
+    p = PROJECTS.get(project) or {}
+    return os.path.join(c['dir'], 'repo-' + project) if p.get('repo') else c['main']
+
+
+def base_branch(main):
+    r = subprocess.run(['git', 'symbolic-ref', '--short', 'refs/remotes/origin/HEAD'], cwd=main, capture_output=True, text=True)
+    return (r.stdout.strip() or 'origin/main').split('/', 1)[1]
 BLOCK = re.compile(r'(^|/)(\.git|\.github|node_modules|keys)(/|$)|\.(pem|key|keystore|jks|p8|p12)$|(^|/)\.env|secret|(^|/)(CLAUDE|AGENTS)\.md$', re.I)
 SKIP_DIRS = {'.git', 'node_modules', 'public', '.gradle', 'build', 'dist', 'Pods', 'DerivedData'}
 BIG = 400_000                                    # files bigger than this are read in parts only
@@ -233,7 +248,7 @@ RULES = """You are the coding helper on the owner's own Mac. The owner (Arpit) i
 
 "{ask}"
 
-Project: {name}. You may read any file, but you may only change files under: {edit}.
+Project: {name}. You may read any file, but you may only change files under: {edit}.{rules}
 Start by looking at: {look}.
 
 How to work:
@@ -260,7 +275,7 @@ def agent(j, root, c, ollama, model, note, cancelled, logf):
     p = PROJECTS[j['project']]
     t = Tools(root, j['project'], note)
     t._c = c
-    msgs = [{'role': 'system', 'content': RULES.format(ask=j['ask'], name=p['name'], edit=', '.join(p['edit']), look=', '.join(p['look']))}]
+    msgs = [{'role': 'system', 'content': RULES.format(ask=j['ask'], name=p['name'], edit=', '.join(p['edit']), look=', '.join(p['look']), rules=('\n' + p['rules']) if p.get('rules') else '')}]
     for f in j.get('more') or []:
         msgs.append({'role': 'user', 'content': 'You already made changes for the request above (they are in the files now). He then asked for this as well: "' + f + '"'})
     if not j.get('more'):
@@ -314,13 +329,21 @@ def agent(j, root, c, ollama, model, note, cancelled, logf):
 
 def prepare(j, c, logf):
     """A clean copy of main on the job's own branch."""
-    if not os.path.isdir(os.path.join(c['main'], '.git')):
-        raise RuntimeError('The code copy is not on the Mac yet (run file 17).')
-    git(['fetch', '-q', 'origin', 'main'], c['main'], timeout=600)
+    main, p = repo_dir(c, j['project']), PROJECTS[j['project']]
+    if not os.path.isdir(os.path.join(main, '.git')):
+        if not p.get('repo'):
+            raise RuntimeError('The code copy is not on the Mac yet (run file 17).')
+        url = (c.get('repos') or {}).get(j['project']) or p['repo']
+        logf.write(('getting ' + url + ' for the first time\n').encode())     # uses the GitHub key in the Keychain (file 17)
+        git(['-c', 'credential.helper=osxkeychain', '-c', 'credential.https://github.com.username=atrivedi85', 'clone', '-q', url, main], c['dir'], timeout=1800)
+        git(['config', 'credential.helper', 'osxkeychain'], main)
+        git(['config', 'credential.https://github.com.username', 'atrivedi85'], main)
+    base = base_branch(main)
+    git(['fetch', '-q', 'origin', base], main, timeout=600)
     wt = os.path.join(c['work'], j['id'])
     if not os.path.isdir(wt):
         os.makedirs(c['work'], exist_ok=True)
-        git(['worktree', 'add', '-q', '-b', j['branch'], wt, 'origin/main'], c['main'])
+        git(['worktree', 'add', '-q', '-b', j['branch'], wt, 'origin/' + base], main)
     return wt
 
 
@@ -331,8 +354,9 @@ def finish(j, wt, summary, logf):
         return [], '', False
     msg = 'Mac AI: ' + j['ask'].split('\n')[0][:72] + '\n\n' + (summary or '') + '\n\nAsked by the owner in TrivediAI Code mode; made by the AI on the Mac (' + j.get('model', '') + ').'
     git(['-c', 'user.name=TrivediAI Mac', '-c', 'user.email=mac-ai@trivedipos.com', 'commit', '-q', '-m', msg], wt)
-    files = [l for l in git(['diff', '--stat=120', 'origin/main...HEAD'], wt).strip().split('\n') if l]
-    diff = git(['diff', 'origin/main...HEAD'], wt)
+    base = 'origin/' + base_branch(wt)
+    files = [l for l in git(['diff', '--stat=120', base + '...HEAD'], wt).strip().split('\n') if l]
+    diff = git(['diff', base + '...HEAD'], wt)
     return files, diff, True
 
 
@@ -341,8 +365,9 @@ def make_live(j, c):
     wt = os.path.join(c['work'], j['id'])
     if not os.path.isdir(wt):
         raise RuntimeError('This change is no longer on the Mac.')
-    git(['fetch', '-q', 'origin', 'main'], wt, timeout=600)
-    r = subprocess.run(['git', 'rebase', '-q', 'origin/main'], cwd=wt, capture_output=True, text=True, timeout=300)
+    base = base_branch(wt)
+    git(['fetch', '-q', 'origin', base], wt, timeout=600)
+    r = subprocess.run(['git', 'rebase', '-q', 'origin/' + base], cwd=wt, capture_output=True, text=True, timeout=300)
     if r.returncode != 0:
         subprocess.run(['git', 'rebase', '--abort'], cwd=wt, capture_output=True)
         raise RuntimeError('Someone changed the same lines since. Ask for the change again so it is made on the newest code.')
@@ -353,20 +378,21 @@ def make_live(j, c):
         files = ', '.join(f.split('|')[0].strip() for f in (j.get('changes') or [])[:-1][:8])
         line = '- **%s, Mac AI (TrivediAI Code, %s)**: owner asked "%s". %s Files: %s. (Made by the AI on the Mac; treat like DeepSeek changes: do not undo without the owner.)\n' % (
             time.strftime('%Y-%m-%d %-I:%M %p'), j.get('model', ''), j['ask'][:200].replace('\n', ' '), (j.get('summary') or '').replace('\n', ' ')[:400], files)
-        if '## Log\n' in s:
-            s = s.replace('## Log\n\n', '## Log\n\n' + line, 1) if '## Log\n\n' in s else s.replace('## Log\n', '## Log\n\n' + line, 1)
+        m = re.search(r'^## Log[^\n]*\n\n?', s, re.M)     # "## Log" or "## Log (newest first)": the newest entry goes on top
+        if m:
+            s = s[:m.end()].rstrip('\n') + '\n\n' + line + s[m.end():]
             with open(hp, 'w', encoding='utf-8') as fh:
                 fh.write(s)
             git(['add', 'HANDOFF.md'], wt)
             git(['-c', 'user.name=TrivediAI Mac', '-c', 'user.email=mac-ai@trivedipos.com', 'commit', '-q', '-m', 'Mac AI: HANDOFF log for ' + j['id']], wt)
-    git(['push', '-q', 'origin', 'HEAD:main'], wt, timeout=600)
+    git(['push', '-q', 'origin', 'HEAD:' + base], wt, timeout=600)
     sha = git(['rev-parse', '--short', 'HEAD'], wt).strip()
     drop(j, c)
     return sha
 
 
 def drop(j, c):
-    wt = os.path.join(c['work'], j['id'])
+    wt, main = os.path.join(c['work'], j['id']), repo_dir(c, j.get('project'))
     if os.path.isdir(wt):
-        git(['worktree', 'remove', '--force', wt], c['main'], check=False)
-    git(['branch', '-D', j['branch']], c['main'], check=False)
+        git(['worktree', 'remove', '--force', wt], main, check=False)
+    git(['branch', '-D', j['branch']], main, check=False)

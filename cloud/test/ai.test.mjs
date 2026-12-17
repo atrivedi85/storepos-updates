@@ -62,6 +62,8 @@ let coded = [];
 function codeStep(q) {
   const done = q.messages.filter(m => m.role === 'tool').length, more = q.messages.some(m => m.role === 'user' && /asked for this as well/.test(m.content));
   const call = (name, args) => ({ role: 'assistant', content: '', tool_calls: [{ function: { name, arguments: args } }] });
+  if (/MD's IPTV/.test(q.messages[0].content)) return [call('read_file', { path: 'app/src/Player.kt' }), call('write_file', { path: 'app/build.gradle.kts', content: 'x' }),
+    call('replace_text', { path: 'app/src/Player.kt', old: 'val volume = 50', new: 'val volume = 70' }), call('done', { summary: 'The player now starts at volume 70.' })][Math.min(done, 3)];
   if (more) return done === 0 ? call('replace_text', { path: 'cloud/site/index.html', old: 'Hello there', new: 'Hello there, friend' }) : call('done', { summary: 'Added "friend" to the greeting.' });
   return [call('search', { text: 'welcome', folder: 'cloud/site' }), call('read_file', { path: 'cloud/site/index.html' }),
     /Welcome again/.test(q.messages[0].content) ? call('replace_text', { path: 'cloud/site/index.html', old: 'Hello there, friend', new: 'Welcome' }) : call('replace_text', { path: 'cloud/site/index.html', old: '<h1>Welcome</h1>', new: '<h1>Hello there</h1>' }),
@@ -179,7 +181,7 @@ test('TrivediAI: a question goes to the Mac, the answer comes back in pieces, an
   const dsDir = await fakeDeepSeek();
   fs.writeFileSync(path.join(tmp, 'config.json'), JSON.stringify({ server: h.url, key, dataDir: path.join(tmp, 'data'), engine: { type: 'copy' }, ollama: fakeUrl, aiMax: 2,
     media: { cli: fakeTools(), modelsDir: path.join(tmp, 'models'), imageModel: 'pic.ckpt', videoModel: 'vid.ckpt' },
-    ad: { python: path.join(tmp, 'bin', 'fakepython'), tts: path.join(tmp, 'tts.py'), ffmpeg: path.join(tmp, 'bin', 'ffmpeg'), caption: path.join(tmp, 'bin', 'caption'), allowLoopbackSites: true }, code: { dir: path.join(tmp, 'code'), model: 'sample-coder', tests: false },
+    ad: { python: path.join(tmp, 'bin', 'fakepython'), tts: path.join(tmp, 'tts.py'), ffmpeg: path.join(tmp, 'bin', 'ffmpeg'), caption: path.join(tmp, 'bin', 'caption'), allowLoopbackSites: true }, code: { dir: path.join(tmp, 'code'), model: 'sample-coder', tests: false, repos: { iptv: path.join(tmp, 'iptv-origin.git') } },
     deepseek: { dir: dsDir, server: 'fake-ds4-server', port: dsPort, idleMinutes: 15 } }));
   agent = spawn('python3', [path.join(root, 'home/agent/trivedi_home.py')], { env: { ...process.env, PATH: path.join(tmp, 'bin') + ':' + process.env.PATH, TRIVEDI_HOME_CONFIG: path.join(tmp, 'config.json') }, stdio: 'ignore' });
   const s = await until(async () => { const r = (await member.call('GET', '/api/tai/status')).data; return r.online && r.models.length ? r : null; }, 'the Mac to connect');
@@ -628,4 +630,26 @@ test('TrivediAI ads and videos about a business are planned from what its websit
     const done = await made(owner, v.data.job.id, 30000); assert.equal(done.state, 'done', done.error);
     assert.match(arg(cliCalls().slice(b4)[0], '--prompt'), /^A bright indoor shooting range in Evansville, Indiana/);
   } finally { await owner.call('POST', '/api/tai/brand/delete', { kind: 'site' }); site.close(); }
+});
+
+
+test('TrivediAI Code mode, a project in its own repository (MD\'s IPTV): copied on first use, changed on its own branch, its rules given to the AI, pushed to its own main branch', async () => {
+  const run = (cmd, args, cwd) => new Promise((ok, no) => { const p = spawn(cmd, args, { cwd }); let o = ''; p.stdout.on('data', d => { o += d; }); p.stderr.on('data', d => { o += d; }); p.on('close', c => c ? no(new Error(args.join(' ') + ': ' + o)) : ok(o)); });
+  const G = ['-c', 'user.name=Test', '-c', 'user.email=t@example.com'], seed = path.join(tmp, 'iptv-seed'), origin = path.join(tmp, 'iptv-origin.git');
+  fs.mkdirSync(path.join(seed, 'app/src'), { recursive: true }); fs.writeFileSync(path.join(seed, 'app/src/Player.kt'), 'class Player {\n  val volume = 50\n}\n');
+  fs.writeFileSync(path.join(seed, 'app/build.gradle.kts'), 'versionCode = 80\n'); fs.writeFileSync(path.join(seed, 'HANDOFF.md'), '# MD\'s IPTV\n\n## Now\n\n- 8.0\n\n## Log (newest first)\n\n- older entry\n');
+  await run('git', ['init', '-q', '-b', 'master', seed]); await run('git', [...G, 'add', '-A'], seed); await run('git', [...G, 'commit', '-q', '-m', 'start'], seed); await run('git', ['clone', '-q', '--bare', seed, origin]);
+  const st = (await owner.call('GET', '/api/tai/status')).data; assert.ok(st.code.projects.some(p => p.id === 'iptv' && /MD's IPTV/.test(p.name)));
+  const want = async (job, states) => until(async () => { const j = (await owner.call('GET', '/api/tai/code/job?job=' + job)).data.job; return j && states.includes(j.state) && j.live !== 'working' ? j : null; }, 'iptv job ' + states, 30000);
+  const r = await owner.call('POST', '/api/tai/code', { project: 'iptv', ask: 'Start the player at volume 70 instead of 50' }); assert.equal(r.status, 200, JSON.stringify(r.data));
+  let j = await want(r.data.job.id, ['review', 'failed']); assert.equal(j.state, 'review', j.error);
+  assert.deepEqual(j.changes.slice(0, -1).map(x => x.split('|')[0].trim()), ['app/src/Player.kt']); assert.match(j.projectNote, /Build MD's IPTV/);
+  const sys = coded.filter(q => /MD's IPTV/.test(q.messages[0].content)).at(-1).messages[0].content;
+  assert.match(sys, /never send or read a device ID/); assert.match(sys, /only change files under: app\/src\/, docs\//);
+  assert.ok(coded.flatMap(q => q.messages.filter(m => m.role === 'tool').map(m => m.content)).some(t => /only change files under: app\/src\//.test(t)), 'build.gradle.kts was refused');
+  assert.equal((await owner.call('POST', '/api/tai/code/act', { job: j.id, act: 'live' })).status, 200);
+  j = await want(j.id, ['done', 'review']); assert.equal(j.live, 'pushed', j.error);
+  assert.match(await run('git', ['show', 'master:app/src/Player.kt'], origin), /val volume = 70/);
+  assert.match(await run('git', ['show', 'master:HANDOFF.md'], origin), /## Log \(newest first\)\n\n- \*\*.*Mac AI \(TrivediAI Code.*Start the player at volume 70.*\n- older entry/);
+  assert.match(await run('git', ['show', 'main:cloud/site/index.html'], path.join(tmp, 'origin.git')), /Hello there, friend/, 'the other repository is untouched');
 });
