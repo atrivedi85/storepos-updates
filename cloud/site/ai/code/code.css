@@ -28,3 +28,4 @@
 .pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}.pair a{display:grid;gap:4px;text-decoration:none;color:var(--ink);font-size:13px;font-weight:600}.pair img{width:100%;border-radius:10px;border:1px solid var(--line);display:block;background:#fff}.pair a:hover img{border-color:var(--go)}
 .past{display:grid;gap:6px;padding-bottom:12px;margin-bottom:12px;border-bottom:1px dashed var(--line)}.pastsum{margin:0;font-size:14px;color:var(--mut)}.pastsum .st{margin-right:6px}
 label.more{display:grid;gap:4px;font-size:13.5px;color:var(--mut);margin-top:12px}label.more textarea{width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:10px;padding:8px 10px;font:inherit;font-size:15px;color:var(--ink);background:#fff;resize:vertical}
+.cam{gap:8px}.cam svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}

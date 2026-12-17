@@ -60,12 +60,15 @@ function drawMain() {
       '<label>Project<select id="np" required><option value="">Pick one</option>' + (ST.code.projects || []).map(p => '<option value="' + esc(p.id) + '"' + (p.id === filter ? ' selected' : '') + '>' + esc(p.name) + '</option>').join('') + '</select></label>' +
       '<label for="na"><span class="lrow">Say it in plain words' + micBar('na') + '</span><textarea id="na" required minlength="8" maxlength="4000" placeholder="For example: on the Hotel Desk home page, make the Check-in button green"></textarea></label>' +
       '<div class="shots" id="shots"></div>' +
-      '<div class="row"><button class="btn dark" type="submit"' + (ST.code.ready ? '' : ' disabled') + '>Start this change</button>' + (ST.code.vision ? '<button type="button" class="btn line" id="addShot">Add screenshots</button><input type="file" id="shotFile" accept="image/*" multiple hidden>' : '') +
+      '<div class="row"><button class="btn dark" type="submit"' + (ST.code.ready ? '' : ' disabled') + '>Start this change</button>' + (ST.code.vision ? '<button type="button" class="btn line" id="addShot">Add screenshots</button><input type="file" id="shotFile" accept="image/*" multiple hidden>' +
+        '<button type="button" class="btn line cam" id="camShot" aria-label="Take a photo" title="Take a photo with the camera"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l1.5-2h7L17 8h3a1 1 0 011 1v9a1 1 0 01-1 1H4a1 1 0 01-1-1V9a1 1 0 011-1z"/><circle cx="12" cy="13" r="3.5"/></svg><span>Take a photo</span></button><input type="file" id="camFile" accept="image/*" capture="environment" hidden>' : '') +
       '<span class="hint">' + (ST.code.vision ? 'You can also paste a screenshot (Cmd+V) or drop it here. ' : 'Screenshots work once the picture reader is installed on the Mac (file 20). ') + 'You can start another change while this one works.</span></div></form>';
     drawShots();
     if (ST.code.vision) {
       $('#addShot').onclick = () => $('#shotFile').click();
       $('#shotFile').onchange = () => { addShots([...$('#shotFile').files]); $('#shotFile').value = ''; };
+      $('#camShot').onclick = () => $('#camFile').click();
+      $('#camFile').onchange = () => { addShots([...$('#camFile').files]); $('#camFile').value = ''; };
       const f = $('#nf'); f.onpaste = e => { const fs = [...(e.clipboardData || {}).files || []].filter(x => /^image\//.test(x.type)); if (fs.length) { e.preventDefault(); addShots(fs); } };
       f.ondragover = e => { e.preventDefault(); f.classList.add('drop'); }; f.ondragleave = () => f.classList.remove('drop');
       f.ondrop = e => { e.preventDefault(); f.classList.remove('drop'); addShots([...e.dataTransfer.files]); };
