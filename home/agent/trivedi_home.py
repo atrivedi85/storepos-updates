@@ -1428,6 +1428,10 @@ def run_ad_plan(j, logf):
         if scenes:
             break
     logf.write(('plan by ' + model + ': ' + str(len(scenes)) + ' scenes\n').encode())
+    body, got = max(4, j['length'] - 4), sum(sc['seconds'] for sc in scenes)
+    if scenes and got > body * 1.1:   # the planner likes 5 seconds a scene whatever it is told: fit the scenes into the length (Dec 17 2026)
+        for sc in scenes:
+            sc['seconds'] = round(max(2.5, sc['seconds'] * body / got), 1)
     if not scenes:
         return 'failed', 'The AI could not split the script into scenes. Try again or shorten the script. (' + last + ')'
     with LOCK:
@@ -1532,7 +1536,7 @@ def run_ad_make(j, d, logf):
             p = os.path.join(d, 'voice', 'line%d.wav' % (i + 1))
             if os.path.isfile(p):
                 voice_files[i] = p
-                durs[i] = max(durs[i], media_seconds(p, logf) + 0.5)
+                durs[i] = max(durs[i], media_seconds(p, logf) + 0.3)
     elif j['voice'] == 'upload':
         rec = file_path(j, 'voice')
         total = media_seconds(rec, logf) if rec else 0

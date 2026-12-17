@@ -333,13 +333,13 @@ test('TrivediAI Ad Maker: brand kit, a plan to check, then the ad is made with v
   const made = cliCalls().filter(c => /truck on a highway|scans a parcel/.test(arg(c, '--prompt')));
   assert.equal(made.length, 4, 'a picture and a video for each of the 2 scenes'); assert.ok(made.every(c => arg(c, '--width') === '704' && arg(c, '--height') === '1280'));
   const vids = made.filter(c => c.includes('--frames')); assert.equal(vids.length, 2); assert.ok(vids.every(c => /s\d\.png$/.test(arg(c, '--image'))));
-  assert.equal(arg(vids[0], '--frames'), '161', 'a 6 s line makes a 6.5 s scene');
+  assert.equal(arg(vids[0], '--frames'), '153', 'a 6 s line makes a 6.3 s scene (0.3 s after the words, Dec 17 2026)');
   const ff = ffCalls(), parts = ff.filter(c => (c[c.length - 1] || '').match(/part\d\.mp4$/));
   assert.equal(parts.length, 2); assert.ok(parts[0].join(' ').includes('overlay') && parts[0].some(x => /cap1\.png$/.test(x)) && parts[0].some(x => /brand[\/\\]logo\.png$/.test(x)), 'caption and logo on the first scene');
   assert.ok(ff.some(c => c[c.length - 1].endsWith('part_end.mp4') && c.some(x => /brand[\/\\]end\.jpg$/.test(x))), 'the ending card');
   const fin = ff.find(c => c[c.length - 1].endsWith('result.mp4')); const fj = fin.join(' ');
   assert.match(fj, /amix/); assert.match(fj, /adelay=250/); assert.ok(fin.some(x => /brand[\/\\]music\.mp3$/.test(x))); assert.ok(fin.includes('+faststart'));
-  assert.equal(ad.seconds, 6.5 + 6.5 + 4, 'two spoken scenes and the 4 s ending card');
+  assert.equal(ad.seconds, 6.3 + 6.3 + 4, 'two spoken scenes and the 4 s ending card');
   const v = await fetch(h.url + '/api/tai/file?job=' + ad.id, { headers: owner.hdr({ range: 'bytes=0-1' }) }); assert.equal(v.status, 206); assert.equal(v.headers.get('content-type'), 'video/mp4'); assert.equal(await v.text(), 'AD');
 
   // my own recording instead of the AI voice; and an ad can be dropped at the checking step
