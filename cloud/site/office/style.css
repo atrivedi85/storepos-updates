@@ -1,5 +1,5 @@
 /* Back Office: the owner's cash accounting. Deep green bar, paper-white work area, gold for what matters (cash on hand). */
-:root{--g:#17352b;--g2:#24513f;--gold:#e9c46a;--ink:#1c2420;--mut:#5f6b64;--line:#d8ddd6;--bg:#f4f5f0;--in:#1d7a46;--out:#b3402e;--card:#fff}
+:root{--g:#17352b;--g2:#24513f;--gold:#e9c46a;--ink:#e0e8e4;--mut:#9fb2a9;--line:#3d4a43;--bg:#0a1a25;--in:#1d7a46;--out:#b3402e;--card:#132530}
 *{box-sizing:border-box}[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 button,input,select{font:inherit;color:inherit}
