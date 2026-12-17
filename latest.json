@@ -1,7 +1,7 @@
 {
- "version": "1.28.1",
- "notes": "Card terminal: PAX (BroadPOS) is now the first and default terminal type.",
- "url": "updates/StorePOS-Update-1.28.1.posupdate",
- "sha256": "9ce144c28f88fd02f76929c01065435a570ef8a9d6fe1f068a1dd1df42f7ef3a",
+ "version": "1.28.2",
+ "notes": "Price and cost boxes: the dot on the touch keypad no longer clears the amount (you can type 19.99)",
+ "url": "updates/StorePOS-Update-1.28.2.posupdate",
+ "sha256": "a2309c5a4951498f0f8ccda159bebd8736c65d49ee6074bd95a360f85b1f3ea8",
  "cloudUrl": "https://trivedipos.com"
 }
