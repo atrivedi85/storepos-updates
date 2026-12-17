@@ -54,6 +54,7 @@ def cfg_of(CFG):
     c.setdefault('maxSteps', 70)
     c.setdefault('maxMinutes', 30)
     c.setdefault('ctx', 65536)
+    c.setdefault('vision', 'qwen3-vl:30b')   # reads the owner's screenshots (Dec 16 2026)
     return c
 
 
@@ -79,7 +80,8 @@ def ready(CFG, models):
     m = pick_model(c, models)
     if not m:
         return {'ready': False, 'why': 'The coding model (' + c['model'] + ') is not installed in Ollama.'}
-    return {'ready': True, 'why': '', 'model': m, 'tests': bool(find_node()), 'projects': [{'id': k, 'name': v['name']} for k, v in PROJECTS.items()]}
+    v = next((x['name'] for x in (models or []) if x['name'] == c['vision'] or x['name'].split(':')[0] == c['vision']), '') if ':' not in c['vision'] else next((x['name'] for x in (models or []) if x['name'] == c['vision']), '')
+    return {'ready': True, 'why': '', 'model': m, 'tests': bool(find_node()), 'vision': v, 'projects': [{'id': k, 'name': v2['name']} for k, v2 in PROJECTS.items()]}
 
 
 def pick_model(c, models):
@@ -275,7 +277,8 @@ def agent(j, root, c, ollama, model, note, cancelled, logf):
     p = PROJECTS[j['project']]
     t = Tools(root, j['project'], note)
     t._c = c
-    msgs = [{'role': 'system', 'content': RULES.format(ask=j['ask'], name=p['name'], edit=', '.join(p['edit']), look=', '.join(p['look']), rules=('\n' + p['rules']) if p.get('rules') else '')}]
+    seen = ''.join('\n\nSCREENSHOT %d (he attached it; described for you by the picture reader):\n%s' % (n, x) for n, x in enumerate(j.get('seen') or [], 1))
+    msgs = [{'role': 'system', 'content': RULES.format(ask=j['ask'], name=p['name'], edit=', '.join(p['edit']), look=', '.join(p['look']), rules=('\n' + p['rules']) if p.get('rules') else '') + seen}]
     for f in j.get('more') or []:
         msgs.append({'role': 'user', 'content': 'You already made changes for the request above (they are in the files now). He then asked for this as well: "' + f + '"'})
     if not j.get('more'):
@@ -325,6 +328,37 @@ def agent(j, root, c, ollama, model, note, cancelled, logf):
         if stop:
             break
     return summary, t
+
+
+SEE = ("This is a screenshot from the owner's {name}. He wants this change: \"{ask}\"\n"
+       "Describe exactly what you see that matters for making that change: which screen or page it is, every visible title, label, "
+       "button and field (copy their words exactly), colours, where things sit on the screen, and anything he marked, circled, "
+       "pointed at or highlighted. Plain English, no guessing about code.")
+
+
+def read_shots(paths, j, c, ollama, tmp, logf):
+    """The picture reader (Qwen3-VL) describes each screenshot in words, for the coding model (which cannot see pictures)."""
+    import base64
+    vision = c['vision']
+    out = []
+    os.makedirs(tmp, exist_ok=True)
+    for n, p in enumerate(paths, 1):
+        small = os.path.join(tmp, 'shot%d.jpg' % n)        # JPEG at most 1600 px: what the picture reader takes best
+        r = subprocess.run(['sips', '-s', 'format', 'jpeg', '-Z', '1600', p, '--out', small], capture_output=True)
+        src = small if r.returncode == 0 and os.path.isfile(small) else p
+        with open(src, 'rb') as fh:
+            img = base64.b64encode(fh.read()).decode()
+        try:
+            with ollama('/api/chat', {'model': vision, 'stream': False, 'keep_alive': 0, 'options': {'temperature': 0.2, 'num_ctx': 16384},
+                                      'messages': [{'role': 'user', 'content': SEE.format(name=PROJECTS[j['project']]['name'], ask=j['ask'][:1500]), 'images': [img]}]}, timeout=600) as resp:
+                m = json.loads(resp.read())
+            text = ((m.get('message') or {}).get('content') or '').strip()
+            text = re.sub(r'<think>[\s\S]*?</think>', '', text).strip()
+        except Exception as x:
+            text = '(The picture reader could not read this screenshot: ' + str(x)[:150] + ')'
+        logf.write(('screenshot %d: %s\n' % (n, text[:1500])).encode('utf-8', 'replace'))
+        out.append(text[:4000])
+    return out
 
 
 def prepare(j, c, logf):

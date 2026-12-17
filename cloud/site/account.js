@@ -128,12 +128,19 @@
     app.querySelectorAll('[data-rev]').forEach(function (b) { b.onclick = function () { api('POST', '/api/sessions/revoke', { id: b.dataset.rev }).then(function () { note.dev = 'That device was signed out.'; note.dev_ok = true; return load(true); }, function (e) { note.dev = e.message; note.dev_ok = false; view(); }); }; });
     on('revOthers', function () { api('POST', '/api/sessions/revoke', { others: true }).then(function () { note.dev = 'All other devices were signed out.'; note.dev_ok = true; return load(true); }); });
   }
+  // Owner only: a quick way into the separate TrivediAI Code page (it has no link from the chat on purpose).
+  function ownerLinks() {
+    var el = document.getElementById('ownerLinks');
+    if (!el || !me || !me.admin) return;
+    el.innerHTML = '<div class="card ownerbar"><div><h2>TrivediAI Code</h2><p>Ask the Mac AI to change Hotel Desk, Store POS, Ledger Desk, MD\'s IPTV and your other projects. Only you see this.</p></div>' +
+      '<a class="btn pri sm" href="/ai/code/">Open TrivediAI Code</a></div>';
+  }
   function load(keep) {
     return Promise.all([api('GET', '/api/me/2fa'), api('GET', '/api/sessions'), api('GET', '/api/my-access').catch(function (e) { if (e.status === 401) throw e; return null; })]).then(function (r) { tfa = r[0]; sessions = r[1].sessions; access = r[2]; view(); });
   }
   api('GET', '/api/me').then(function (m) {
     if (m.needRecovery) throw Object.assign(new Error('x'), { status: 401 });
-    me = m; return load();
+    me = m; ownerLinks(); return load();
   }).catch(function (e) {
     if (e.status === 401) { location.replace('/books/login?next=/account'); return; }
     app.innerHTML = '<div class="card"><p class="err">' + esc(e.message) + '</p></div>';

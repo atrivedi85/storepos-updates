@@ -47,7 +47,7 @@ export async function aiUser(L, req, p, me, H) {
       const ai2 = (L.studio && L.studio.info && L.studio.info.ad) || null;
       const ad = media ? (ai2 ? { ready: !!ai2.ready, voice: !!ai2.voice, captions: !!ai2.captions, why: String(ai2.why || '').slice(0, 200) } : { ready: false, voice: false, captions: false, why: 'Update Trivedi Home on the Mac to make ads.' }) : null;
       const ci = (L.studio && L.studio.info && L.studio.info.code) || null;   // Code mode: the site owner only
-      const code = me.admin ? (ci ? { ready: !!ci.ready, why: String(ci.why || '').slice(0, 200), model: String(ci.model || ''), tests: !!ci.tests, projects: (ci.projects || []).slice(0, 30).map(x => ({ id: String(x.id), name: String(x.name) })) } : { ready: false, why: 'Update Trivedi Home on the Mac to use Code mode.', projects: [] }) : null;
+      const code = me.admin ? (ci ? { ready: !!ci.ready, why: String(ci.why || '').slice(0, 200), model: String(ci.model || ''), tests: !!ci.tests, vision: String(ci.vision || ''), projects: (ci.projects || []).slice(0, 30).map(x => ({ id: String(x.id), name: String(x.name) })) } : { ready: false, why: 'Update Trivedi Home on the Mac to use Code mode.', projects: [] }) : null;
       return H.json(200, { can: true, name: me.name, admin: !!me.admin, online: true, ready: !!r.ready, models: (r.models || []).slice(0, 30), busy: r.busy || 0, max: r.max || 0, media: mediaSt, ad, code });
     }
     catch (e) { return H.json(200, { can: true, name: me.name, admin: !!me.admin, online: false, models: [], why: e.message }); }
@@ -104,8 +104,16 @@ export async function aiUser(L, req, p, me, H) {
         const b = await H.jbody(20000), ask = String(b.ask || '').trim();
         if (ask.length < 8) return H.json(400, { error: 'Say what you want changed.' });
         if (ask.length > 4000) return H.json(400, { error: 'That is too long. Keep it under 4,000 letters.' });
-        return H.json(200, (await studioRpc(L, 'code_new', WHO, new TextEncoder().encode(JSON.stringify({ ask, project: String(b.project || '').slice(0, 20) })))).data);
+        return H.json(200, (await studioRpc(L, 'code_new', WHO, new TextEncoder().encode(JSON.stringify({ ask, project: String(b.project || '').slice(0, 20), shots: Math.max(0, Math.min(6, Number(b.shots) || 0)) })))).data);
       }
+      if (p === '/api/tai/code/upload' && req.method === 'POST') {   // a screenshot for the change (up to 6), in 4 MB pieces
+        const job = jobId(url.searchParams.get('job')), kind = /^shot[1-6]$/.test(url.searchParams.get('kind') || '') ? url.searchParams.get('kind') : '';
+        if (!kind) return H.json(400, { error: 'Bad request' });
+        const offset = Number(url.searchParams.get('offset')) || 0, total = Number(url.searchParams.get('total')) || 0, bytes = new Uint8Array(await req.arrayBuffer());
+        if (bytes.length > 4 * 1024 * 1024 + 1024) return H.json(413, { error: 'Too big a piece.' });
+        return H.json(200, (await studioRpc(L, 'write', { ...WHO, job, kind, name: fname(url.searchParams.get('name')), offset, total }, bytes)).data);
+      }
+      if (p === '/api/tai/code/start' && req.method === 'POST') { const b = await H.jbody(); return H.json(200, (await studioRpc(L, 'start', { ...WHO, job: jobId(b.job) })).data); }
       if (p === '/api/tai/code/list' && req.method === 'GET') return H.json(200, (await studioRpc(L, 'code_list', WHO)).data);
       if (p === '/api/tai/code/job' && req.method === 'GET') return H.json(200, (await studioRpc(L, 'code_job', { ...WHO, job: jobId(url.searchParams.get('job')), diff: url.searchParams.get('diff') === '1' })).data);
       if (p === '/api/tai/code/act' && req.method === 'POST') {

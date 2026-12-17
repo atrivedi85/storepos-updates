@@ -39,7 +39,8 @@ function fakeOllama() {
     if (req.url === '/api/chat' && req.method === 'POST') {
       let b = ''; req.on('data', d => { b += d; }); req.on('end', async () => {
         const q = JSON.parse(b); seen.push(q);
-        if (q.tools) { coded.push(q); return res.end(JSON.stringify({ message: codeStep(q) })); }   // Code mode: the AI answers with tool calls
+        if (q.tools) { coded.push(q); return res.end(JSON.stringify({ message: codeStep(q) })); }
+        if ((q.messages[0] || {}).images) { looked.push(q); return res.end(JSON.stringify({ message: { role: 'assistant', content: 'The Hotel Desk home screen. A blue button labelled "Check-in" sits at the bottom left; it is circled in red. Picture bytes: ' + Buffer.from(q.messages[0].images[0], 'base64').toString() } })); }   // Code mode: the AI answers with tool calls
         if (q.stream === false && !q.format && !q.tools) { planned.push(q); return res.end(JSON.stringify({ message: { role: 'assistant', content: 'A bright indoor shooting range in Evansville, Indiana: a customer in ear protection aims at a paper target in lane 3 while an instructor watches, slow dolly forward.' } })); }
         if (q.stream === false && q.format === 'json') { planned.push(q); return res.end(JSON.stringify({ message: { role: 'assistant', content: JSON.stringify({ scenes: [
           { say: 'ફ્લાયફાસ્ટ સાથે પાર્સલ મોકલો.', show: 'A delivery truck on a highway at sunrise.', caption: 'ઉના → જૂનાગઢ', seconds: 4 },
@@ -58,7 +59,7 @@ function fakeOllama() {
   });
 }
 // Code mode stand-in AI: goes through the tools step by step, and tries twice to change files it must not touch.
-let coded = [];
+let coded = [], looked = [];
 function codeStep(q) {
   const done = q.messages.filter(m => m.role === 'tool').length, more = q.messages.some(m => m.role === 'user' && /asked for this as well/.test(m.content));
   const call = (name, args) => ({ role: 'assistant', content: '', tool_calls: [{ function: { name, arguments: args } }] });
@@ -181,7 +182,7 @@ test('TrivediAI: a question goes to the Mac, the answer comes back in pieces, an
   const dsDir = await fakeDeepSeek();
   fs.writeFileSync(path.join(tmp, 'config.json'), JSON.stringify({ server: h.url, key, dataDir: path.join(tmp, 'data'), engine: { type: 'copy' }, ollama: fakeUrl, aiMax: 2,
     media: { cli: fakeTools(), modelsDir: path.join(tmp, 'models'), imageModel: 'pic.ckpt', videoModel: 'vid.ckpt' },
-    ad: { python: path.join(tmp, 'bin', 'fakepython'), tts: path.join(tmp, 'tts.py'), ffmpeg: path.join(tmp, 'bin', 'ffmpeg'), caption: path.join(tmp, 'bin', 'caption'), allowLoopbackSites: true }, code: { dir: path.join(tmp, 'code'), model: 'sample-coder', tests: false, repos: { iptv: path.join(tmp, 'iptv-origin.git') } },
+    ad: { python: path.join(tmp, 'bin', 'fakepython'), tts: path.join(tmp, 'tts.py'), ffmpeg: path.join(tmp, 'bin', 'ffmpeg'), caption: path.join(tmp, 'bin', 'caption'), allowLoopbackSites: true }, code: { dir: path.join(tmp, 'code'), model: 'sample-coder', vision: 'sample-coder', tests: false, repos: { iptv: path.join(tmp, 'iptv-origin.git') } },
     deepseek: { dir: dsDir, server: 'fake-ds4-server', port: dsPort, idleMinutes: 15 } }));
   agent = spawn('python3', [path.join(root, 'home/agent/trivedi_home.py')], { env: { ...process.env, PATH: path.join(tmp, 'bin') + ':' + process.env.PATH, TRIVEDI_HOME_CONFIG: path.join(tmp, 'config.json') }, stdio: 'ignore' });
   const s = await until(async () => { const r = (await member.call('GET', '/api/tai/status')).data; return r.online && r.models.length ? r : null; }, 'the Mac to connect');
@@ -652,4 +653,24 @@ test('TrivediAI Code mode, a project in its own repository (MD\'s IPTV): copied 
   assert.match(await run('git', ['show', 'master:app/src/Player.kt'], origin), /val volume = 70/);
   assert.match(await run('git', ['show', 'master:HANDOFF.md'], origin), /## Log \(newest first\)\n\n- \*\*.*Mac AI \(TrivediAI Code.*Start the player at volume 70.*\n- older entry/);
   assert.match(await run('git', ['show', 'main:cloud/site/index.html'], path.join(tmp, 'origin.git')), /Hello there, friend/, 'the other repository is untouched');
+});
+
+
+test('TrivediAI Code with screenshots: up to 6 are sent to the Mac, the picture reader describes each, and the coding AI gets those descriptions', async () => {
+  const send = async (url, buf, name) => (await fetch(h.url + url + '&offset=0&total=' + buf.length + '&name=' + encodeURIComponent(name), { method: 'POST', headers: owner.hdr({ 'content-type': 'application/octet-stream' }), body: buf })).json();
+  assert.equal((await owner.call('GET', '/api/tai/status')).data.code.vision, 'sample-coder:latest');
+  const r = await owner.call('POST', '/api/tai/code', { project: 'website', ask: 'Make the home page say Welcome again', shots: 2 }); assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.equal(r.data.job.state, 'new', 'waits for the screenshots');
+  assert.equal((await member.call('POST', '/api/tai/code/start', { job: r.data.job.id })).status, 403);
+  assert.equal((await send('/api/tai/code/upload?job=' + r.data.job.id + '&kind=shot1', Buffer.from('SHOT-ONE'), 'Screen Shot 1.png')).done, true);
+  assert.equal((await send('/api/tai/code/upload?job=' + r.data.job.id + '&kind=shot2', Buffer.from('SHOT-TWO'), 'phone.heic')).done, true);
+  assert.equal((await fetch(h.url + '/api/tai/code/upload?job=' + r.data.job.id + '&kind=shot7&offset=0&total=1', { method: 'POST', headers: owner.hdr({ 'content-type': 'application/octet-stream' }), body: 'x' })).status, 400);
+  assert.equal((await owner.call('POST', '/api/tai/code/start', { job: r.data.job.id })).status, 200);
+  const j = await until(async () => { const x = (await owner.call('GET', '/api/tai/code/job?job=' + r.data.job.id)).data.job; return ['review', 'failed'].includes(x.state) ? x : null; }, 'the change', 30000);
+  assert.equal(j.state, 'review', j.error); assert.equal(j.shots, 2);
+  assert.equal(j.seen.length, 2); assert.match(j.seen[0], /circled in red.*SHOT-ONE/); assert.match(j.seen[1], /SHOT-TWO/);
+  assert.match(looked.at(-1).messages[0].content, /He wants this change: "Make the home page say Welcome again"/);
+  const sys = coded.filter(q => /Welcome again/.test(q.messages[0].content)).at(-1).messages[0].content;
+  assert.match(sys, /SCREENSHOT 1 \(he attached it; described for you by the picture reader\):\nThe Hotel Desk home screen/); assert.match(sys, /SCREENSHOT 2 /);
+  await owner.call('POST', '/api/tai/code/act', { job: j.id, act: 'discard' });
 });

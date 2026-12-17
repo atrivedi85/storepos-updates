@@ -6,7 +6,8 @@
 const $ = s => document.querySelector(s), app = $('#app');
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.4 6.6L21 11l-6.6 2.4L12 20l-2.4-6.6L3 11l6.6-2.4z"/></svg>';
-let ST = null, list = [], pick = null, job = null, filter = '', timer = null;
+let ST = null, list = [], pick = null, job = null, filter = '', timer = null, shots = [];   // shots: screenshots for the next change (up to 6)
+const PIECE = 4 * 1024 * 1024, PIC = /\.(jpe?g|png|heic|heif|webp|gif|bmp|tiff?)$/i;
 try { filter = localStorage.getItem('tai.code.filter') || ''; } catch (e) { /* none */ }
 
 async function api(method, path, body) {
@@ -57,18 +58,35 @@ function drawMain() {
       (ST.code.ready ? '' : '<p class="err">' + esc(ST.code.why || 'Code mode is not ready on the Mac yet.') + '</p>') +
       '<label>Project<select id="np" required><option value="">Pick one</option>' + (ST.code.projects || []).map(p => '<option value="' + esc(p.id) + '"' + (p.id === filter ? ' selected' : '') + '>' + esc(p.name) + '</option>').join('') + '</select></label>' +
       '<label>Say it in plain words<textarea id="na" required minlength="8" maxlength="4000" placeholder="For example: on the Hotel Desk home page, make the Check-in button green"></textarea></label>' +
-      '<div class="row"><button class="btn dark" type="submit"' + (ST.code.ready ? '' : ' disabled') + '>Start this change</button><span class="hint">You can start another while this one works.</span></div></form>';
+      '<div class="shots" id="shots"></div>' +
+      '<div class="row"><button class="btn dark" type="submit"' + (ST.code.ready ? '' : ' disabled') + '>Start this change</button>' + (ST.code.vision ? '<button type="button" class="btn line" id="addShot">Add screenshots</button><input type="file" id="shotFile" accept="image/*" multiple hidden>' : '') +
+      '<span class="hint">' + (ST.code.vision ? 'You can also paste a screenshot (Cmd+V) or drop it here. ' : 'Screenshots work once the picture reader is installed on the Mac (file 20). ') + 'You can start another change while this one works.</span></div></form>';
+    drawShots();
+    if (ST.code.vision) {
+      $('#addShot').onclick = () => $('#shotFile').click();
+      $('#shotFile').onchange = () => { addShots([...$('#shotFile').files]); $('#shotFile').value = ''; };
+      const f = $('#nf'); f.onpaste = e => { const fs = [...(e.clipboardData || {}).files || []].filter(x => /^image\//.test(x.type)); if (fs.length) { e.preventDefault(); addShots(fs); } };
+      f.ondragover = e => { e.preventDefault(); f.classList.add('drop'); }; f.ondragleave = () => f.classList.remove('drop');
+      f.ondrop = e => { e.preventDefault(); f.classList.remove('drop'); addShots([...e.dataTransfer.files]); };
+      $('#shots').onclick = e => { const b = e.target.closest('[data-unshot]'); if (b) { const x = shots.splice(Number(b.dataset.unshot), 1)[0]; if (x) URL.revokeObjectURL(x.url); drawShots(); } };
+    }
     $('#nf').onsubmit = async e => {
       e.preventDefault(); const project = $('#np').value, ask = $('#na').value.trim(); if (!project) { $('#np').focus(); return; } if (ask.length < 8) { $('#na').focus(); return; }
       const b = $('#nf button[type=submit]'); b.disabled = true;
-      try { const r = await api('POST', 'code', { project, ask }); await refresh(); open(r.job.id); } catch (err) { alert(err.message); b.disabled = false; }
+      const sent = shots.slice();
+      try {
+        const r = await api('POST', 'code', { project, ask, shots: sent.length });
+        if (sent.length) { b.textContent = 'Sending screenshots…'; for (const [i, x] of sent.entries()) await upload('code/upload?job=' + encodeURIComponent(r.job.id) + '&kind=shot' + (i + 1), x.file); await api('POST', 'code/start', { job: r.job.id }); }
+        shots.forEach(x => URL.revokeObjectURL(x.url)); shots = []; await refresh(); open(r.job.id);
+      } catch (err) { alert(err.message); b.disabled = false; b.textContent = 'Start this change'; }
     };
     return;
   }
   if (!job) { col.innerHTML = '<p class="boot">Loading…</p>'; return; }
   const j = job, id = esc(j.id), act = [];
   $('#ttl').textContent = j.projectName || 'Change';
-  let body = '<span class="ptag">' + esc(j.projectName) + ' · asked ' + esc(when(j.made)) + '</span><p class="asked">' + esc(j.ask) + '</p>' + (j.more || []).map(t => '<p class="asked more">' + esc(t) + '</p>').join('');
+  let body = '<span class="ptag">' + esc(j.projectName) + ' · asked ' + esc(when(j.made)) + (j.shots ? ' · ' + j.shots + ' screenshot' + (j.shots > 1 ? 's' : '') : '') + '</span><p class="asked">' + esc(j.ask) + '</p>' + (j.more || []).map(t => '<p class="asked more">' + esc(t) + '</p>').join('') +
+    ((j.seen || []).length ? '<details class="seen"><summary>What the picture reader saw in your screenshot' + (j.seen.length > 1 ? 's' : '') + '</summary>' + j.seen.map((t, i) => '<p><b>Screenshot ' + (i + 1) + ':</b> ' + esc(t) + '</p>').join('') + '</details>' : '');
   const steps = (j.steps || []).slice(-6).map(t => '<li>' + esc(t) + '</li>').join('');
   if (j.state === 'review') {
     const tests = j.testsOk === true ? '<span class="ok">Safety tests passed</span>' : j.testsOk === false ? '<span class="bad">Safety tests failed</span>' : '<span class="na">Tests not run on the Mac (GitHub runs them before publishing)</span>';
@@ -96,6 +114,26 @@ function drawMain() {
   const typing = document.activeElement && document.activeElement.id === 'more' ? document.activeElement.value : null;
   col.innerHTML = '<div class="msg ai"><div class="bub media codebub">' + body + (act.length ? '<div class="acts">' + act.join('') + '</div>' : '') + '</div>' + (j.model ? '<div class="meta">' + esc(j.model.replace(/:latest$/, '')) + ' on the Mac</div>' : '') + '</div>';
   if (typing !== null && $('#more')) { $('#more').value = typing; $('#more').focus(); }
+}
+function addShots(files) {
+  for (const f of files) {
+    if (!(/^image\//.test(f.type) || PIC.test(f.name || ''))) { alert((f.name || 'That file') + ' is not a picture.'); continue; }
+    if (shots.length >= 6) { alert('Up to 6 screenshots for one change.'); break; }
+    if (f.size > 40 * 1024 * 1024) { alert((f.name || 'That picture') + ' is too big (40 MB at most).'); continue; }
+    shots.push({ file: f.name ? f : new File([f], 'screenshot.png', { type: f.type || 'image/png' }), url: URL.createObjectURL(f) });
+  }
+  drawShots();
+}
+function drawShots() {
+  const el = $('#shots'); if (!el) return;
+  el.innerHTML = shots.map((x, i) => '<span class="shot"><img src="' + esc(x.url) + '" alt="Screenshot ' + (i + 1) + '"><button type="button" data-unshot="' + i + '" aria-label="Remove screenshot ' + (i + 1) + '">✕</button></span>').join('');
+}
+async function upload(path, file) {
+  for (let off = 0; off < file.size;) {
+    const piece = file.slice(off, off + PIECE), r = await fetch('/api/tai/' + path + '&offset=' + off + '&total=' + file.size + '&name=' + encodeURIComponent(file.name || 'screenshot.png'), { method: 'POST', credentials: 'same-origin', headers: { 'x-ld': '1', 'content-type': 'application/octet-stream' }, body: piece });
+    if (!r.ok) { let d = {}; try { d = await r.json(); } catch (e) { /* none */ } throw new Error(d.error || 'The upload stopped (' + r.status + ').'); }
+    off += piece.size;
+  }
 }
 function diffHtml(d) {
   return esc(d.length > 120000 ? d.slice(0, 120000) + '\n…' : d).split('\n').map(l => /^\+(?!\+\+)/.test(l) ? '<ins>' + l + '</ins>' : /^-(?!--)/.test(l) ? '<del>' + l + '</del>' : /^@@/.test(l) ? '<i>' + l + '</i>' : l).join('\n');

@@ -12,7 +12,7 @@ Run:  python3 trivedi_home.py            (uses config.json next to this file)
 """
 import base64, json, mimetypes, os, re, shutil, signal, subprocess, sys, threading, time, urllib.error, urllib.request, uuid
 
-VERSION = '1.9.1'   # 1.9.1: a list of code changes for trivedipos.com/ai/code. 1.9.0: ads and videos are planned from what the business's website says (words + photos). 1.8.0: several pictures per video (each starts a part) and per ad (scene pictures). 1.7.0: DeepSeek V4 Flash in chat (antirez's ds4, started when picked, put away for other work). 1.6.0: Code mode (the owner asks for a change to his projects; made here on a branch, live only when he presses Make it live). 1.5.0: shared with family logins (own creations, own brand kit). 1.4.0: brand kit from the owner's website. 1.3.1: videos up to 60 s (made in parts). 1.1.0 (Dec 15 2026): TrivediAI chat (Ollama). 1.2.0: pictures and video (Draw Things). 1.3.0: Ad Maker
+VERSION = '1.10.0'   # 1.10.0: screenshots for code changes, read by Qwen3-VL. 1.9.1: a list of code changes for trivedipos.com/ai/code. 1.9.0: ads and videos are planned from what the business's website says (words + photos). 1.8.0: several pictures per video (each starts a part) and per ad (scene pictures). 1.7.0: DeepSeek V4 Flash in chat (antirez's ds4, started when picked, put away for other work). 1.6.0: Code mode (the owner asks for a change to his projects; made here on a branch, live only when he presses Make it live). 1.5.0: shared with family logins (own creations, own brand kit). 1.4.0: brand kit from the owner's website. 1.3.1: videos up to 60 s (made in parts). 1.1.0 (Dec 15 2026): TrivediAI chat (Ollama). 1.2.0: pictures and video (Draw Things). 1.3.0: Ad Maker
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG_PATH = os.environ.get('TRIVEDI_HOME_CONFIG') or os.path.join(HERE, 'config.json')
 POLLERS = 4                      # how many "anything for me?" calls wait at the same time
@@ -134,6 +134,8 @@ def op_write(a, body):
         media = j.get('kind') in MEDIA
         if j.get('kind') == 'ad':
             good = kind == 'voice' or re.fullmatch(r'pic[1-8]', kind or '')
+        elif j.get('kind') == 'code':
+            good = re.fullmatch(r'shot[1-6]', kind or '')
         elif media:
             good = kind == 'source' or re.fullmatch(r'source[2-8]', kind or '')
         else:
@@ -141,7 +143,7 @@ def op_write(a, body):
         if not good or total < 1 or total > MAX_FILE:
             raise ValueError('Bad upload')
         ext = os.path.splitext(name)[1].lower()
-        ok = AUD if kind == 'voice' else IMG if (kind == 'face' or kind.startswith('pic') or re.fullmatch(r'source[2-8]', kind)) else IMG + VID
+        ok = AUD if kind == 'voice' else IMG if (kind == 'face' or kind.startswith('pic') or kind.startswith('shot') or re.fullmatch(r'source[2-8]', kind)) else IMG + VID
         if ext not in ok:
             raise ValueError('That kind of file is not supported (' + (ext or 'no ending') + '). Use ' + ', '.join(ok) + '.')
         f = j['files'].get(kind)
@@ -163,7 +165,7 @@ def op_start(a, body):
         check_mine(j, a)
         if j['state'] not in ('new', 'failed', 'cancelled'):
             raise ValueError('This job is already ' + j['state'] + '.')
-        need = ((('voice', 'recording'),) if j.get('voice') == 'upload' else ()) if j.get('kind') == 'ad' else ((('source', 'picture or video'),) if j.get('needSource') else ()) if j.get('kind') in MEDIA else (('face', 'face photo'), ('target', 'photo or video to change'))
+        need = () if j.get('kind') == 'code' else ((('voice', 'recording'),) if j.get('voice') == 'upload' else ()) if j.get('kind') == 'ad' else ((('source', 'picture or video'),) if j.get('needSource') else ()) if j.get('kind') in MEDIA else (('face', 'face photo'), ('target', 'photo or video to change'))
         for kind, label in need:
             f = j['files'].get(kind)
             if not f or f.get('got') != f.get('size'):
@@ -1715,8 +1717,10 @@ def op_code_new(a, body):
         raise ValueError(r['why'])
     jid = uuid.uuid4().hex[:12]
     os.makedirs(job_dir(jid))
+    shots = max(0, min(6, int(b.get('shots') or 0)))
     j = {'id': jid, 'name': ask.split('\n')[0][:60], 'kind': 'code', 'by': a.get('who'), 'byAdmin': True, 'ask': ask, 'project': proj, 'model': r['model'],
-         'branch': 'mac-ai/' + jid, 'more': [], 'state': 'waiting', 'made': int(time.time() * 1000), 'files': {}, 'steps': [], 'note': 'Waiting for its turn', 'progress': 0}
+         'branch': 'mac-ai/' + jid, 'more': [], 'state': 'new' if shots else 'waiting', 'shots': shots, 'made': int(time.time() * 1000), 'files': {}, 'steps': [],
+         'note': 'Waiting for your screenshots' if shots else 'Waiting for its turn', 'progress': 0}
     save_job(j)
     WORK.set()
     return {'job': code_public(j)}, None
@@ -1724,7 +1728,7 @@ def op_code_new(a, body):
 
 def code_public(j):
     o = public(j)
-    for k in ('ask', 'project', 'summary', 'changes', 'tests', 'testsOk', 'steps', 'live', 'sha', 'more', 'model'):
+    for k in ('ask', 'project', 'summary', 'changes', 'tests', 'testsOk', 'steps', 'live', 'sha', 'more', 'model', 'shots', 'seen'):
         if k in j:
             o[k] = j[k]
     o['projectName'] = code_agent.PROJECTS.get(j.get('project'), {}).get('name', '')
@@ -1838,6 +1842,15 @@ def run_code(j):
         note('Getting the newest code' if not j.get('more') else 'Making your extra change')
         wt = code_agent.prepare(j, c, logf)
         free_chat_memory(logf)
+        shots = [file_path(j, k) for k in sorted(j.get('files') or {}) if re.fullmatch(r'shot[1-6]', k)]
+        if shots and not j.get('seen'):
+            note('Reading your screenshot' + ('s' if len(shots) > 1 else ''))
+            seen = code_agent.read_shots(shots, j, c, ollama, os.path.join(d, 'shots'), logf)
+            with LOCK:
+                jj = read_job(j['id'])
+                jj['seen'] = seen
+                save_job(jj)
+            j['seen'] = seen
         summary, t = code_agent.agent(j, wt, c, ollama, j['model'], note, lambda: bool(read_job(j['id']).get('cancel')), logf)
         if t.tests_ok is None and code_agent.PROJECTS[j['project']]['tests']:
             note('Running the safety tests')
