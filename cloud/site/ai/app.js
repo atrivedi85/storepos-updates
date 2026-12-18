@@ -124,7 +124,7 @@ function shell() {
       <select id="proj" class="tsel" aria-label="Project for this chat"></select><select id="model" class="tsel" aria-label="AI model"></select></div>
       <div class="thread" id="thread"><div class="col" id="col"></div></div>
       <div class="compose"><dialog class="kit" id="kit" aria-labelledby="kitT"><form method="dialog" class="kitbox"><h2 id="kitT">Brand kit</h2><p class="hint">Saved on the Mac and put on every ad.</p>
-          <div class="ksite"><label for="siteUrl"><b>Your website</b><span>We take your logo, name, phone, address and photos from it.</span></label><div class="krow2"><input id="siteUrl" type="url" inputmode="url" placeholder="flyfast.in" autocomplete="url"><button type="button" class="btn dark sm" id="siteGo">Get from my website</button></div><div id="siteOut"></div></div>
+          <div class="ksite"><label for="siteUrl"><b>Your business</b><span>Type your website, or your business name and city. We find your Google Maps, Facebook and Instagram too. You can also paste links, one per line.</span></label><div class="krow2"><textarea id="siteUrl" rows="2" placeholder="flyfast.in&#10;or: Evansville Inn &amp; Suites, Evansville IN" autocomplete="off"></textarea><button type="button" class="btn dark sm" id="siteGo">Get my business info</button></div><div id="siteOut"></div></div>
           <div id="kitRows"></div><div class="acts"><button class="btn dark" value="close">Done</button></div></form></dialog>
         
         <dialog class="kit" id="pdlg" aria-labelledby="pdT"><form method="dialog" class="kitbox" id="pform"><h2 id="pdT">New project</h2>
@@ -174,8 +174,12 @@ function shell() {
     $('#kitBtn').onclick = openKit;
     $('#adVoice').onchange = () => { if ($('#adVoice').value !== 'upload' && attach && attach.audio) setAttach(null); drawModes(); };
     $('#kitRows').addEventListener('click', kitClick); $('#kitRows').addEventListener('change', kitPick);
-    $('#siteGo').onclick = getSite; $('#siteUrl').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); getSite(); } };
-    $('#siteOut').addEventListener('click', e => { if (e.target.closest('[data-sitedel]') && confirm('Forget what was taken from the website (details and photos)?')) api('POST', 'brand/delete', { kind: 'site' }).then(drawKit).catch(err => alert(err.message)); });
+    $('#siteGo').onclick = getSite; $('#siteUrl').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); getSite(); } };
+    $('#siteOut').addEventListener('click', e => {
+      if (e.target.closest('[data-sitedel]') && confirm('Forget everything taken from your business links (details, reviews and photos)?')) { api('POST', 'brand/delete', { kind: 'site' }).then(drawKit).catch(err => alert(err.message)); return; }
+      const y = e.target.closest('[data-ans]'); if (y) { api('POST', 'brand/answer', { kind: y.dataset.ans, use: y.dataset.use === '1' }).then(drawKit).catch(err => alert(err.message)); return; }
+    });
+    $('#siteOut').addEventListener('change', e => { const c = e.target.closest('[data-ph]'); if (c) api('POST', 'brand/answer', { photo: c.dataset.ph, on: c.checked }).then(drawKit).catch(err => alert(err.message)); });
     drawModes();
   }
   if (SR) { const ml = $('#micLang'); try { ml.value = localStorage.getItem('tai.micLang') || 'en-US'; } catch (e) { /* none */ } ml.onchange = () => { try { localStorage.setItem('tai.micLang', ml.value); } catch (e) { /* none */ } }; $('#mic').onclick = mic; }
@@ -269,7 +273,7 @@ function adBub(m) {
         '<label>What we see <textarea rows="2" data-k="' + id + '" data-i="' + i + '" data-f="show">' + esc(sc.show) + '</textarea></label>' +
         (m.ask && m.ask.voice !== 'none' ? '<label>What is said <textarea rows="2" data-k="' + id + '" data-i="' + i + '" data-f="say">' + esc(sc.say) + '</textarea></label>' : '') +
         '<label>Words on screen <input data-k="' + id + '" data-i="' + i + '" data-f="caption" value="' + esc(sc.caption) + '" placeholder="None"></label>' +
-        ((m.picNames || []).length || (KITINFO && KITINFO.site && (KITINFO.site.photos || []).length) ? '<label>Picture <span class="pick"><select data-k="' + id + '" data-i="' + i + '" data-f="photo"><option value="">The AI makes it</option>' + (m.picNames || []).map((nm, n) => '<option value="u' + (n + 1) + '"' + (sc.photo === 'u' + (n + 1) ? ' selected' : '') + '>My picture ' + (n + 1) + ': ' + esc(nm.slice(0, 40)) + '</option>').join('') + ((KITINFO && KITINFO.site && KITINFO.site.photos) || []).map((p, n) => '<option value="' + p.id + '"' + (sc.photo === p.id ? ' selected' : '') + '>My website photo ' + (n + 1) + '</option>').join('') + '</select>' + (sc.photo && sc.photo[0] === 'p' ? '<img src="/api/tai/brand/file?kind=photo:' + esc(sc.photo) + '" alt="">' : '') + '</span></label>' : '') + '</div>' +
+        ((m.picNames || []).length || (KITINFO && KITINFO.site && (KITINFO.site.photos || []).length) ? '<label>Picture <span class="pick"><select data-k="' + id + '" data-i="' + i + '" data-f="photo"><option value="">The AI makes it</option>' + (m.picNames || []).map((nm, n) => '<option value="u' + (n + 1) + '"' + (sc.photo === 'u' + (n + 1) ? ' selected' : '') + '>My picture ' + (n + 1) + ': ' + esc(nm.slice(0, 40)) + '</option>').join('') + ((KITINFO && KITINFO.site && KITINFO.site.photos) || []).filter(p => p.use !== false || sc.photo === p.id).map(p => '<option value="' + p.id + '"' + (sc.photo === p.id ? ' selected' : '') + '>' + (PHN[p.src] || 'Website photo') + ' ' + p.id.slice(1) + '</option>').join('') + '</select>' + (sc.photo && /^[pgfi]/.test(sc.photo) ? '<img src="/api/tai/brand/file?kind=photo:' + esc(sc.photo) + '" alt="">' : '') + '</span></label>' : '') + '</div>' +
         (n > 1 ? '<button type="button" class="x" data-drop="' + id + '" data-i="' + i + '" aria-label="Remove scene ' + (i + 1) + '">✕</button>' : '') + '</div>').join('') + '</div>';
     act.push('<button type="button" class="btn sun sm" data-make="' + id + '">Make the ad</button>', '<button type="button" class="btn line sm" data-cancel="' + id + '">Cancel</button>');
   } else if (m.state === 'done') {
@@ -852,19 +856,28 @@ async function openKit() {
   try { drawKit(await api('GET', 'brand')); } catch (e) { $('#kitRows').innerHTML = '<p class="err">' + esc(e.message) + '</p>'; }
 }
 let KITINFO = null, sitePoll = null;
-function drawSite(si) {
+const LINKN = { website: 'Website', maps: 'Google Maps', facebook: 'Facebook', instagram: 'Instagram' }, PHN = { website: 'Website photo', maps: 'Google Maps photo', facebook: 'Facebook picture', instagram: 'Instagram picture' };
+function drawSite(si) {   // Dec 18 2026: one box for the business; each link it found, "Is this yours?", and the photos with a Use tick
   const el = $('#siteOut'); if (!el) return; si = si || {};
-  if (si.url && !$('#siteUrl').value) $('#siteUrl').value = si.url;
-  if (si.state === 'working') { el.innerHTML = '<p class="hint"><span class="wait"><i></i><i></i><i></i></span> Reading your website… this takes up to a minute.</p>'; return; }
+  if ((si.typed || si.url) && !$('#siteUrl').value) $('#siteUrl').value = si.typed || si.url;
+  if (si.state === 'working') { el.innerHTML = '<p class="hint"><span class="wait"><i></i><i></i><i></i></span> Looking up your business… website, Google Maps, Facebook and Instagram. This takes a minute or two.</p>'; return; }
+  const links = si.links || (si.url ? [{ kind: 'website', url: si.url, how: 'typed', state: 'ok', note: '', use: true }] : []);
+  const how = { typed: '', website: 'found on your website', google: 'found by Google', search: 'found by a web search' };
+  const row = l => { const ic = l.use === false ? '–' : l.state === 'ok' ? '✓' : l.state === 'waiting' ? '…' : '⚠';
+    const ask = l.use === null && l.state === 'ok' ? '<span class="yn">Is this yours? <button type="button" class="btn line sm" data-ans="' + l.kind + '" data-use="1">Yes</button><button type="button" class="btn line sm" data-ans="' + l.kind + '" data-use="0">No</button></span>' : '';
+    return '<li class="lk ' + (l.state === 'ok' && l.use !== false ? 'ok' : l.use === false ? 'no' : 'warn') + '"><i>' + ic + '</i><div><b>' + LINKN[l.kind] + '</b>' + (how[l.how] ? ' <em>' + how[l.how] + '</em>' : '') +
+      (l.url ? ' <a href="' + esc(l.url) + '" target="_blank" rel="noopener">' + esc(l.url.replace(/^https?:\/\/(www\.)?/, '').slice(0, 48)) + '</a>' : '') + '<span>' + esc(l.note || '') + '</span>' + ask + '</div></li>'; };
   const facts = [['Name', si.name], ['Phone', si.phone], ['E-mail', si.email], ['Address', si.address]].filter(x => x[1]);
-  el.innerHTML = (si.error ? '<p class="err">' + esc(si.error) + '</p>' : '') + (si.url && si.state !== 'failed' ? '<div class="sfacts">' + (facts.length ? facts.map(([k, v]) => '<span><b>' + k + '</b> ' + esc(v) + '</span>').join('') : '<span>No name or phone was found on the page.</span>') +
-    '<span><b>Photos</b> ' + (si.photos || []).length + ' found' + ((si.photos || []).length ? ' (pick them for a scene in the plan)' : '') + '</span></div>' +
-    ((si.photos || []).length ? '<div class="sphotos">' + si.photos.slice(0, 12).map(p => '<img src="/api/tai/brand/file?kind=photo:' + p.id + '" alt="" loading="lazy">').join('') + '</div>' : '') +
-    '<button type="button" class="btn line sm" data-sitedel>Forget website</button>' : '');
+  const ph = si.photos || [];
+  el.innerHTML = (si.error ? '<p class="err">' + esc(si.error) + '</p>' : '') + (links.length && si.state !== 'failed' ?
+    '<ul class="links">' + links.map(row).join('') + '</ul>' + (!si.key && links.some(l => l.state === 'nokey') ? '<p class="hint">Google Maps reviews and photos need the Google key on the Mac (the owner sets it up once).</p>' : '') +
+    (facts.length ? '<div class="sfacts">' + facts.map(([k, v]) => '<span><b>' + k + '</b> ' + esc(v) + '</span>').join('') + '</div>' : '') +
+    (ph.length ? '<p class="hint">Photos: ticked ones can be used in ads. Photos by customers are not ticked; tick one only if you may use it.</p><div class="sphotos">' + ph.slice(0, 48).map(p => '<label class="sph' + (p.use ? '' : ' off') + '" title="' + esc(PHN[p.src] + (p.by ? ' by ' + p.by : '')) + '"><img src="/api/tai/brand/file?kind=photo:' + p.id + '" alt="" loading="lazy"><span>' + (p.src === 'website' ? 'Website' : p.src === 'maps' ? (p.own ? 'Maps' : 'Customer') : LINKN[p.src]) + '</span><input type="checkbox" data-ph="' + p.id + '"' + (p.on ? ' checked' : '') + ' aria-label="Use this photo"></label>').join('') + '</div>' : '') +
+    '<button type="button" class="btn line sm" data-sitedel>Forget all of it</button>' : '');
 }
 async function getSite() {
   const u = $('#siteUrl').value.trim(); if (!u) { $('#siteUrl').focus(); return; }
-  try { drawKit(await api('POST', 'brand/site', { url: u })); } catch (e) { $('#siteOut').innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; }
+  try { drawKit(await api('POST', 'brand/site', { url: u })); } catch (e) { $('#siteOut').innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; }   // u: the website, a name and city, or several links
   clearInterval(sitePoll); sitePoll = setInterval(async () => { try { const k = await api('GET', 'brand'); if (!k.site || k.site.state !== 'working') { clearInterval(sitePoll); sitePoll = null; } drawKit(k); } catch (e) { clearInterval(sitePoll); } }, 2500);
 }
 function drawKit(info) {

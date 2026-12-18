@@ -185,17 +185,22 @@ export async function aiUser(L, req, p, me, H) {
       if (p === '/api/tai/ad/start' && req.method === 'POST') { const b = await H.jbody(); return H.json(200, (await studioRpc(L, 'start', { ...WHO, job: jobId(b.job) })).data); }
       if (p === '/api/tai/ad/job' && req.method === 'GET') return H.json(200, (await studioRpc(L, 'ad_job', { ...WHO, job: jobId(url.searchParams.get('job')) })).data);
       if (p === '/api/tai/ad/go' && req.method === 'POST') {
-        const b = await H.jbody(120000), scenes = Array.isArray(b.scenes) ? b.scenes.slice(0, 40).map(x => ({ say: String((x && x.say) || '').slice(0, 600), show: String((x && x.show) || '').slice(0, 600), caption: String((x && x.caption) || '').slice(0, 60), seconds: Number(x && x.seconds) || 4, photo: /^[pu]\d{1,3}$/.test(String((x && x.photo) || '')) ? String(x.photo) : '' })) : [];
+        const b = await H.jbody(120000), scenes = Array.isArray(b.scenes) ? b.scenes.slice(0, 40).map(x => ({ say: String((x && x.say) || '').slice(0, 600), show: String((x && x.show) || '').slice(0, 600), caption: String((x && x.caption) || '').slice(0, 60), seconds: Number(x && x.seconds) || 4, photo: /^[pugfi]\d{1,3}$/.test(String((x && x.photo) || '')) ? String(x.photo) : '' })) : [];
         if (!scenes.length) return H.json(400, { error: 'Keep at least one scene.' });
         return H.json(200, (await studioRpc(L, 'ad_go', WHO, new TextEncoder().encode(JSON.stringify({ job: jobId(b.job), scenes })))).data);
       }
       if (p === '/api/tai/ad/cancel' && req.method === 'POST') { const b = await H.jbody(); return H.json(200, (await studioRpc(L, 'cancel', { ...WHO, job: jobId(b.job) })).data); }
-      const kq = url.searchParams.get('kind') || '', kind = ['logo', 'end', 'music'].includes(kq) || /^photo:p\d{1,3}$/.test(kq) ? kq : '';
-      if (p === '/api/tai/brand/site' && req.method === 'POST') {   // read the owner's website into the brand kit (done on the Mac)
+      const kq = url.searchParams.get('kind') || '', kind = ['logo', 'end', 'music'].includes(kq) || /^photo:[pgfi]\d{1,3}$/.test(kq) ? kq : '';
+      if (p === '/api/tai/brand/site' && req.method === 'POST') {   // read the business's links into the brand kit (done on the Mac): website, or name and city, or any links (Dec 18 2026)
         const b = await H.jbody(), site = String(b.url || '').trim();
-        if (!site || site.length > 300 || /\s/.test(site)) return H.json(400, { error: 'Type your website address, like flyfast.in' });
-        L.log(me.username, 'TrivediAI: brand kit from a website');
+        if (site.length < 3 || site.length > 2000) return H.json(400, { error: 'Type your website (like flyfast.in), or your business name and city.' });
+        L.log(me.username, 'TrivediAI: brand kit from business links');
         return H.json(200, (await studioRpc(L, 'brand_site', { ...WHO, url: site })).data);
+      }
+      if (p === '/api/tai/brand/answer' && req.method === 'POST') {   // "Is this yours?" Yes/No for a found link, or a photo on/off
+        const b = await H.jbody(), kindA = ['website', 'maps', 'facebook', 'instagram'].includes(b.kind) ? b.kind : '', photo = /^[pgfi]\d{1,3}$/.test(String(b.photo || '')) ? String(b.photo) : '';
+        if (!kindA && !photo) return H.json(400, { error: 'Bad request' });
+        return H.json(200, (await studioRpc(L, 'brand_answer', photo ? { ...WHO, photo, on: !!b.on } : { ...WHO, kind: kindA, use: !!b.use })).data);
       }
       if (p === '/api/tai/brand' && req.method === 'GET') return H.json(200, (await studioRpc(L, 'brand_info', WHO)).data);
       if (p === '/api/tai/brand/upload' && req.method === 'POST') {

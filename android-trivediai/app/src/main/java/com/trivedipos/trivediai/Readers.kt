@@ -20,7 +20,7 @@ import java.io.File
 import java.util.zip.ZipInputStream
 
 /** A picture for a chat question: big = base64 JPEG (at most 1600 px) sent to the picture reader; thumb = small data URL kept in the chat. */
-class Pic(val name: String, val big: String, val thumb: String)
+class Pic(val name: String, val big: String, val thumb: String) { var uri: android.net.Uri? = null }   // uri: the photo itself, when he moves it on to Picture / Video
 /** A file read into a chat question (the same as the website: the words are sent with the question). */
 class Doc(val name: String, var kind: String, var text: String = "", var reading: Boolean = true, var cut: Boolean = false)
 class ReadResult(val kind: String, val text: String, val pages: List<Pic> = emptyList(), val more: Boolean = false, val bytes: ByteArray? = null)

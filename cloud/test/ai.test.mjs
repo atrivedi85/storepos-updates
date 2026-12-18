@@ -15,7 +15,7 @@ globalThis.window = globalThis;
 await import('../../ledger/app/vault.js');
 const V = globalThis.LDVault, PW = 'correct horse battery';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-let h, L, owner, member, staff, agent, tmp, fake, fakeUrl, seen = [], slow = 0, open = 0, unloaded = [], planned = [], eyes = false;   // eyes: the picture reader is "installed"
+let biz, bizUrl, placesAsked = [], h, L, owner, member, staff, agent, tmp, fake, fakeUrl, seen = [], slow = 0, open = 0, unloaded = [], planned = [], eyes = false;   // eyes: the picture reader is "installed"
 class Br {
   constructor(ip) { this.jar = {}; this.ip = ip; }
   hdr(extra) { return { 'x-ld': '1', 'cf-connecting-ip': this.ip, cookie: Object.entries(this.jar).map(([k, v]) => k + '=' + v).join('; '), ...extra }; }
@@ -150,6 +150,35 @@ if 'fail me' in a[a.index('--prompt') + 1]:
 open(a[a.index('--output') + 1], 'wb').write((b'VIDEO' if v else b'PICTURE') + bytes(range(256)) * 4000)
 `);
 }
+// Dec 18 2026: stand-ins for Google's Places service, a web search, the business's website and its Facebook / Instagram pages
+function fakeBusiness() {
+  const png = n => Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47]), Buffer.alloc(40000, n)]);
+  return http.createServer((req, res) => {
+    let b = ''; req.on('data', c => { b += c; }); req.on('end', () => {
+      const u = new URL(req.url, 'http://x'), base = 'http://127.0.0.1:' + biz.address().port, html = t => { res.setHeader('content-type', 'text/html; charset=utf-8'); res.end(t); };
+      if (u.pathname === '/v1/places:searchText') {
+        if (req.headers['x-goog-api-key'] !== 'test-places-key') { res.statusCode = 403; return res.end(JSON.stringify({ error: { message: 'API key not valid' } })); }
+        const q = JSON.parse(b).textQuery; placesAsked.push({ q, fields: req.headers['x-goog-fieldmask'] }); res.setHeader('content-type', 'application/json');
+        if (!/sunrise/i.test(q)) return res.end('{}');
+        return res.end(JSON.stringify({ places: [{ displayName: { text: 'Sunrise Motel' }, formattedAddress: '12 Main St, Evansville, IN 47708, USA', rating: 4.6, userRatingCount: 212, nationalPhoneNumber: '(812) 555-0100',
+          websiteUri: 'https://sunrise-motel.test/', googleMapsUri: 'https://maps.google.com/?cid=42', regularOpeningHours: { weekdayDescriptions: ['Monday: Open 24 hours'] },
+          reviews: [{ authorAttribution: { displayName: 'Sarah Kim' }, rating: 5, originalText: { text: 'Clean rooms and a great breakfast.' }, relativePublishTimeDescription: 'a month ago' }, { authorAttribution: { displayName: 'John' }, rating: 1, originalText: { text: 'Rat trap' } }],
+          photos: [{ name: 'places/42/photos/own', authorAttributions: [{ displayName: 'Sunrise Motel' }] }, { name: 'places/42/photos/cust', authorAttributions: [{ displayName: 'Bob Guest' }] }] }] }));
+      }
+      const pm = u.pathname.match(/^\/v1\/places\/42\/photos\/(own|cust)\/media$/);
+      if (pm) { if (req.headers['x-goog-api-key'] !== 'test-places-key') { res.statusCode = 403; return res.end('{}'); } res.setHeader('content-type', 'application/json'); return res.end(JSON.stringify({ photoUri: base + '/img/' + pm[1] + '.png' })); }
+      if (u.pathname.startsWith('/img/')) { res.setHeader('content-type', 'image/png'); return res.end(png(u.pathname.length)); }
+      if (u.pathname === '/search') {   // a web search: somebody else's page first, then the right one
+        const q = u.searchParams.get('q') || ''; if (!/sunrise/i.test(q)) return html('<p>No results</p>');
+        return html('<a class="result__a" href="//duckduckgo.com/l/?uddg=' + encodeURIComponent('https://www.facebook.com/sharer.php?u=x') + '">share</a><a class="result__a" href="//duckduckgo.com/l/?uddg=' + encodeURIComponent('https://www.facebook.com/sunrisemotel.evv') + '&amp;rut=1">Sunrise Motel</a>');
+      }
+      if (u.pathname === '/site/') return html('<html><head><title>Sunrise Motel</title><script type="application/ld+json">{"@type":"LodgingBusiness","name":"Sunrise Motel","telephone":"812-555-0100"}</script></head><body><h1>Rooms by the river</h1><img src="/img/room.png" alt="room"><footer><a href="https://www.instagram.com/sunrisemotel/">Instagram</a></footer></body></html>');
+      if (u.pathname === '/sunrisemotel.evv') return html('<html><head><meta property="og:title" content="Sunrise Motel | Evansville IN"><meta property="og:description" content="Family motel near the riverfront. Free breakfast."><meta property="og:image" content="/img/fb.png"></head><body></body></html>');
+      if (u.pathname === '/sunrisemotel/') return html('<html><head><meta property="og:title" content="Login • Instagram"></head><body>Log in</body></html>');
+      res.statusCode = 404; res.end();
+    });
+  });
+}
 const cliCalls = () => fs.readFileSync(path.join(tmp, 'cli.log'), 'utf8').trim().split('\n').map(l => JSON.parse(l));
 const ffCalls = () => fs.readFileSync(path.join(tmp, 'ffmpeg.log'), 'utf8').trim().split('\n').map(l => JSON.parse(l));
 async function adState(who, job, want, ms = 30000) { return until(async () => { const r = (await who.call('GET', '/api/tai/ad/job?job=' + job)).data.job; return r && want.includes(r.state) ? r : null; }, 'ad ' + job + ' ' + want, ms); }
@@ -163,9 +192,10 @@ before(async () => {
   owner = new Br('10.0.0.1'); await owner.login('owner1'); member = new Br('10.0.0.2'); await member.login('member1'); staff = new Br('10.0.0.3'); await staff.login('staff1');
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tai-'));
   fake = fakeOllama(); await new Promise(r => fake.listen(0, '127.0.0.1', r)); fakeUrl = 'http://127.0.0.1:' + fake.address().port;
+  biz = fakeBusiness(); await new Promise(r => biz.listen(0, '127.0.0.1', r)); bizUrl = 'http://127.0.0.1:' + biz.address().port;
 });
 after(async () => {
-  if (agent) agent.kill('SIGKILL'); fake.closeAllConnections(); fake.close();
+  if (agent) agent.kill('SIGKILL'); fake.closeAllConnections(); fake.close(); biz.closeAllConnections(); biz.close();
   const S = _studioTest.st(L); for (const w of S.waiters.splice(0)) { clearTimeout(w.to); w.resolve(null); } for (const w of S.pending.values()) clearTimeout(w.to);
   await sleep(100); h.close(); fs.rmSync(tmp, { recursive: true, force: true });
 });
@@ -184,7 +214,7 @@ test('TrivediAI: a question goes to the Mac, the answer comes back in pieces, an
   const dsDir = await fakeDeepSeek();
   fs.writeFileSync(path.join(tmp, 'config.json'), JSON.stringify({ server: h.url, key, dataDir: path.join(tmp, 'data'), engine: { type: 'copy' }, ollama: fakeUrl, aiMax: 2,
     media: { cli: fakeTools(), modelsDir: path.join(tmp, 'models'), imageModel: 'pic.ckpt', videoModel: 'vid.ckpt' },
-    ad: { python: path.join(tmp, 'bin', 'fakepython'), tts: path.join(tmp, 'tts.py'), ffmpeg: path.join(tmp, 'bin', 'ffmpeg'), caption: path.join(tmp, 'bin', 'caption'), allowLoopbackSites: true }, code: { dir: path.join(tmp, 'code'), model: 'sample-coder', vision: 'sample-coder', tests: false, repos: { iptv: path.join(tmp, 'iptv-origin.git') } },
+    ad: { python: path.join(tmp, 'bin', 'fakepython'), tts: path.join(tmp, 'tts.py'), ffmpeg: path.join(tmp, 'bin', 'ffmpeg'), caption: path.join(tmp, 'bin', 'caption'), allowLoopbackSites: true, placesKey: 'test-places-key', placesUrl: bizUrl, searchUrl: bizUrl + '/search', testHosts: { 'www.google.com': bizUrl, 'www.facebook.com': bizUrl, 'www.instagram.com': bizUrl, 'sunrise-motel.test': bizUrl + '/site' } }, code: { dir: path.join(tmp, 'code'), model: 'sample-coder', vision: 'sample-coder', tests: false, repos: { iptv: path.join(tmp, 'iptv-origin.git') } },
     deepseek: { dir: dsDir, server: 'fake-ds4-server', port: dsPort, idleMinutes: 15 } }));
   agent = spawn('python3', [path.join(root, 'home/agent/trivedi_home.py')], { env: { ...process.env, PATH: path.join(tmp, 'bin') + ':' + process.env.PATH, TRIVEDI_HOME_CONFIG: path.join(tmp, 'config.json') }, stdio: 'ignore' });
   const s = await until(async () => { const r = (await member.call('GET', '/api/tai/status')).data; return r.online && r.models.length ? r : null; }, 'the Mac to connect');
@@ -385,7 +415,7 @@ test('TrivediAI brand kit from a website: logo, name, phone, address and photos 
   await new Promise(r => site.listen(0, '127.0.0.1', r)); const url = 'http://127.0.0.1:' + site.address().port + '/';
   try {
     assert.equal((await member.call('POST', '/api/tai/brand/site', { url })).status, 403);
-    assert.equal((await owner.call('POST', '/api/tai/brand/site', { url: 'not a site' })).status, 400);
+    assert.equal((await owner.call('POST', '/api/tai/brand/site', { url: 'ab' })).status, 400, 'too short to be a website or a business name');
     assert.equal((await owner.call('POST', '/api/tai/brand/site', { url: 'http://192.168.1.1/' })).status, 400, 'never the home network');
     const r = await owner.call('POST', '/api/tai/brand/site', { url }); assert.equal(r.status, 200, JSON.stringify(r.data));
     const kit = await until(async () => { const k = (await owner.call('GET', '/api/tai/brand')).data; return k.site && k.site.state === 'done' ? k : null; }, 'the website to be read');
@@ -409,6 +439,50 @@ test('TrivediAI brand kit from a website: logo, name, phone, address and photos 
     assert.ok(ffCalls().some(c => c[c.length - 1].endsWith('part_end.mp4') && c.some(x => /endcard\.png$/.test(x))), 'and used at the end');
     assert.equal((await owner.call('POST', '/api/tai/brand/delete', { kind: 'site' })).data.site.photos.length, 0);
   } finally { site.close(); }
+});
+
+test('TrivediAI business links (Dec 18 2026): one box; the name and city find Google Maps, the website and Facebook; found ones ask "Is this yours?"; reviews go into the ad plan', async () => {
+  await owner.call('POST', '/api/tai/brand/delete', { kind: 'site' });
+  const r = await owner.call('POST', '/api/tai/brand/site', { url: 'Sunrise Motel, Evansville IN' }); assert.equal(r.status, 200, JSON.stringify(r.data));
+  let kit = await until(async () => { const k = (await owner.call('GET', '/api/tai/brand')).data; return k.site && k.site.state === 'done' ? k : null; }, 'the business to be looked up', 30000);
+  const L1 = Object.fromEntries(kit.site.links.map(l => [l.kind, l]));
+  assert.equal(placesAsked.at(-1).q, 'Sunrise Motel, Evansville IN'); assert.match(placesAsked.at(-1).fields, /places\.reviews/);
+  assert.deepEqual([L1.maps.how, L1.maps.state, L1.maps.use], ['google', 'ok', null], 'found by Google: asks first'); assert.match(L1.maps.note, /4\.6 stars, 2 reviews kept, 2 photos — Sunrise Motel/);
+  assert.deepEqual([L1.website.how, L1.website.use], ['google', null], 'the website from the Maps listing'); assert.equal(L1.website.state, 'ok');
+  assert.deepEqual([L1.instagram.how, L1.instagram.state, L1.instagram.use], ['website', 'blocked', null], 'Instagram from the website button, but it needs a sign-in');
+  assert.deepEqual([L1.facebook.how, L1.facebook.state, L1.facebook.use, L1.facebook.url], ['search', 'ok', null, 'https://www.facebook.com/sunrisemotel.evv'], 'Facebook by a web search (the share button is skipped)');
+  assert.equal(kit.site.name, 'Sunrise Motel'); assert.equal(kit.site.phone, '(812) 555-0100'); assert.equal(kit.site.address, '12 Main St, Evansville, IN 47708, USA'); assert.equal(kit.site.key, true);
+  const P = Object.fromEntries(kit.site.photos.map(p => [p.id, p]));
+  assert.deepEqual(Object.keys(P).sort(), ['f1', 'g1', 'g2', 'p1']);
+  assert.deepEqual([P.g1.own, P.g1.on, P.g2.own, P.g2.on, P.g2.by], [true, true, false, false, 'Bob Guest'], "the business's own Maps photo is ticked, the customer's is not");
+  assert.ok(kit.site.photos.every(p => !p.use), 'nothing found by itself is used before he says Yes');
+  assert.ok(!JSON.stringify(kit).includes('test-places-key'), 'the Google key never leaves the Mac');
+  // he answers: Maps and the website are his, the Facebook page is not; he ticks the customer photo
+  await owner.call('POST', '/api/tai/brand/answer', { kind: 'maps', use: true }); await owner.call('POST', '/api/tai/brand/answer', { kind: 'website', use: true });
+  kit = (await owner.call('POST', '/api/tai/brand/answer', { kind: 'facebook', use: false })).data;
+  assert.equal(kit.site.links.find(l => l.kind === 'facebook').use, false); assert.ok(!kit.site.photos.some(p => p.id === 'f1'), 'its picture is forgotten');
+  kit = (await owner.call('POST', '/api/tai/brand/answer', { photo: 'g2', on: true })).data; assert.equal(kit.site.photos.find(p => p.id === 'g2').use, true);
+  assert.equal((await owner.call('POST', '/api/tai/brand/answer', { photo: '../x' })).status, 400);
+  const gp = await fetch(h.url + '/api/tai/brand/file?kind=photo:g1', { headers: owner.hdr() }); assert.equal(gp.status, 200);
+  // the ad plan gets the rating and the review word for word, with the first name
+  const a = await owner.call('POST', '/api/tai/ad', { script: 'Make an ad for my motel.', voice: 'none', shape: 'wide', length: 12 });
+  const plan = await adState(owner, a.data.job.id, ['review', 'failed']); assert.equal(plan.state, 'review', plan.error);
+  const ask = seen.filter(q => q.format === 'json').at(-1).messages[1].content;
+  assert.match(ask, /FROM GOOGLE MAPS: 4\.6 stars from 212 reviews/); assert.match(ask, /- Sarah \(5 stars\): Clean rooms and a great breakfast\./); assert.match(ask, /Rooms by the river/);
+  assert.doesNotMatch(ask, /Family motel near the riverfront/, 'not from the Facebook page he said is not his'); assert.doesNotMatch(ask, /Rat trap/, 'a bad review never goes into an ad');
+  assert.ok(plan.scenes.some(sc => /^[pg]\d$/.test(sc.photo)), 'scenes start from his photos');
+  await owner.call('POST', '/api/tai/ad/cancel', { job: a.data.job.id });
+  // read again: the Facebook page he said No to is not offered again; what he said Yes to stays Yes
+  await owner.call('POST', '/api/tai/brand/site', { url: 'Sunrise Motel, Evansville IN' });
+  kit = await until(async () => { const k = (await owner.call('GET', '/api/tai/brand')).data; return k.site && k.site.state === 'done' ? k : null; }, 'read again', 30000);
+  assert.ok(!kit.site.links.some(l => l.kind === 'facebook')); assert.equal(kit.site.links.find(l => l.kind === 'maps').use, true);
+  // links pasted in the box are his: no question
+  assert.equal((await owner.call('POST', '/api/tai/brand/site', { url: 'https://sunrise-motel.test/\nhttps://www.google.com/maps/place/Sunrise+Motel/@38.0,-87.5,17z' })).status, 200);
+  kit = await until(async () => { const k = (await owner.call('GET', '/api/tai/brand')).data; return k.site && k.site.state === 'done' ? k : null; }, 'links read', 30000);
+  assert.deepEqual(kit.site.links.filter(l => ['website', 'maps'].includes(l.kind)).map(l => [l.kind, l.how, l.use]), [['website', 'typed', true], ['maps', 'typed', true]]);
+  assert.equal(placesAsked.at(-1).q, 'Sunrise Motel', 'the name in the Maps link');
+  assert.equal((await owner.call('POST', '/api/tai/brand/site', { url: 'http://192.168.1.1/\nSunrise' })).status, 400, 'never the home network');
+  await owner.call('POST', '/api/tai/brand/delete', { kind: 'site' });
 });
 
 test('TrivediAI shared with family: with "pictures, video & ads" ticked a login makes its own; nobody sees anybody else\'s jobs or brand kit', async () => {

@@ -183,7 +183,7 @@ fun ChatScreen(tick: Int) {
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
     var editProj by remember { mutableStateOf<Proj?>(null) }
-    var showKit by remember { mutableStateOf(false) }
+    var showKit by remember { mutableStateOf(Api.demo && Demo.screen == "kit") }
     BackHandler(drawer.isOpen) { scope.launch { drawer.close() } }
     if (Api.demo && Demo.screen == "drawer") LaunchedEffect(Unit) { drawer.open() }
     ModalNavigationDrawer(drawerState = drawer, drawerContent = {

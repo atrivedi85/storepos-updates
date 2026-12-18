@@ -933,9 +933,14 @@ def op_brand_info(a, body):
         meta = os.path.join(bd, k + '.name')
         out[k] = {'name': open(meta, encoding='utf-8').read().strip() if os.path.isfile(meta) else os.path.basename(p), 'size': os.path.getsize(p), 'type': mimetypes.guess_type(p)[0] or 'application/octet-stream'} if p else None
     si, st = site_info(bd), site_state(bd)
-    out['site'] = {'state': st.get('state') or ('done' if si else ''), 'error': st.get('error') or '',
+    mp = (si or {}).get('maps') or {}
+    out['site'] = {'state': st.get('state') or ('done' if si else ''), 'error': st.get('error') or '', 'typed': (si or {}).get('typed') or (si or {}).get('url', ''),
                    'url': (si or {}).get('url', ''), 'name': (si or {}).get('name', ''), 'phone': (si or {}).get('phone', ''), 'email': (si or {}).get('email', ''),
-                   'address': (si or {}).get('address', ''), 'photos': [{'id': p['id'], 'w': p.get('w'), 'h': p.get('h')} for p in (si or {}).get('photos') or []]}
+                   'address': (si or {}).get('address', ''), 'key': bool(places_key()),
+                   'links': [{k: l.get(k) for k in ('kind', 'url', 'how', 'state', 'note', 'use')} for l in (si or {}).get('links') or []],
+                   'maps': {'name': mp.get('name', ''), 'rating': mp.get('rating'), 'count': mp.get('count', 0), 'reviews': len(mp.get('reviews') or [])} if mp else None,
+                   'photos': [{'id': p['id'], 'w': p.get('w'), 'h': p.get('h'), 'src': p.get('src') or 'website', 'own': p.get('own', True), 'by': p.get('by', ''), 'on': p.get('on', True),
+                               'use': bool(p.get('on', True) and link_use(si, p.get('src') or 'website'))} for p in (si or {}).get('photos') or []]}
     return out, None
 
 
@@ -1010,7 +1015,7 @@ def clean_scenes(raw):
         except (TypeError, ValueError):
             sec = 4.0
         photo = str(sc.get('photo') or '')
-        if photo and not re.fullmatch(r'[pu]\d{1,3}', photo):   # p = a website photo, u = a picture uploaded with this ad
+        if photo and not re.fullmatch(r'[pugfi]\d{1,3}', photo):   # p/g/f/i = a website / Google Maps / Facebook / Instagram photo, u = a picture uploaded with this ad
             photo = ''
         if show:
             out.append({'say': say, 'show': show, 'caption': cap, 'seconds': sec, 'photo': photo})
@@ -1057,7 +1062,19 @@ class _NoPrivateRedirect(urllib.request.HTTPRedirectHandler):
 _opener = urllib.request.build_opener(_NoPrivateRedirect)
 
 
+def test_host(u):
+    """Tests only (allowLoopbackSites): facebook.com / instagram.com pages come from a stand-in server on this machine."""
+    a = ad_cfg()
+    if a.get('allowLoopbackSites') and a.get('testHosts'):
+        pu = urllib.parse.urlparse(u)
+        base = a['testHosts'].get(pu.hostname or '')
+        if base:
+            return base.rstrip('/') + pu.path + ('?' + pu.query if pu.query else '')
+    return u
+
+
 def web_get(u, limit, want_image=False):
+    u = test_host(u)
     if not public_url(u):
         raise ValueError('That address cannot be read.')
     req = urllib.request.Request(u, headers={'user-agent': 'Mozilla/5.0 (Macintosh) TrivediAI-BrandKit/1.0', 'accept': 'image/*' if want_image else 'text/html,*/*'})
@@ -1193,6 +1210,12 @@ def read_site(url):
             seen.add(u)
             abs_photos.append(u)
     info['about'] = site_words(pg, final)
+    info['social'] = {}
+    for h in pg.links:                   # the little Facebook / Instagram / Google Maps buttons, usually at the bottom of the page
+        u = urllib.parse.urljoin(final, h.strip())
+        k = social_kind(u)
+        if k and k not in info['social']:
+            info['social'][k] = u[:300]
     return info, (urllib.parse.urljoin(final, logo_src) if logo_src else ''), abs_photos[:40]
 
 
@@ -1254,49 +1277,316 @@ def _save_picture(data, ctype, base):
     return p
 
 
-def site_worker(url, bd):
+# ---------- business links (Dec 18 2026): one box, the Mac finds the rest ----------
+# The owner types his website, or his business name and city, or pastes any links (website, Google Maps, Facebook,
+# Instagram). The Mac works out which link is which and finds the others itself: Facebook / Instagram / Maps buttons on the
+# website, the Google Maps listing (Google's Places service, with the owner's own key in config.json "ad.placesKey", never in
+# GitHub), and, when still missing, a web search. Anything found by a search asks "Is this yours?" and is not used in ads until
+# he says Yes. Photos: the website's and the business's own are on; customer photos from Google Maps are off unless he ticks
+# them. Reviews are kept word for word with the reviewer's name.
+LINK_NAMES = {'website': 'Website', 'maps': 'Google Maps', 'facebook': 'Facebook', 'instagram': 'Instagram'}
+PHOTO_PREFIX = {'website': 'p', 'maps': 'g', 'facebook': 'f', 'instagram': 'i'}
+FB_SKIP = {'sharer', 'sharer.php', 'share', 'share.php', 'dialog', 'plugins', 'groups', 'events', 'login', 'login.php', 'watch', 'tr', 'policies', 'help', 'privacy', 'hashtag', 'photo.php', 'story.php', 'permalink.php', 'marketplace', 'gaming'}
+IG_SKIP = {'p', 'reel', 'reels', 'explore', 'accounts', 'stories', 'tv', 'about', 'developer', 'legal'}
+
+
+def plural(n, w):
+    return '%d %s%s' % (n, w, '' if n == 1 else 's')
+
+
+def social_kind(u):
+    """'maps', 'facebook' or 'instagram' for a link to the business's page there; None for anything else."""
+    try:
+        pu = urllib.parse.urlparse(u)
+    except ValueError:
+        return None
+    host, path = (pu.hostname or '').lower(), pu.path or ''
+    first = (path.strip('/').split('/') or [''])[0].lower()
+    if (re.search(r'(^|\.)google\.[a-z.]+$', host) and path.startswith('/maps')) or host.startswith('maps.google.') or host in ('maps.app.goo.gl', 'g.page', 'g.co') or (host == 'goo.gl' and path.startswith('/maps')):
+        return 'maps'
+    if host in ('facebook.com', 'www.facebook.com', 'm.facebook.com', 'business.facebook.com', 'fb.com', 'fb.me', 'web.facebook.com'):
+        return 'facebook' if first and first not in FB_SKIP else None
+    if host in ('instagram.com', 'www.instagram.com'):
+        return 'instagram' if first and first not in IG_SKIP else None
+    return None
+
+
+def split_links(text):
+    """The links typed in the box (one per line, or with spaces between) and the rest (a business name and city)."""
+    links, rest = [], []
+    for tok in re.split(r'\s+', text or ''):
+        t = tok.strip().strip('<>"\'()[],;')
+        if t and (re.match(r'^https?://', t, re.I) or re.match(r'^(www\.)?[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}(/\S*)?$', t, re.I)) and not re.match(r'^[a-z]+\.$', t, re.I):
+            links.append(t if re.match(r'^https?://', t, re.I) else 'https://' + t)
+        elif tok:
+            rest.append(tok)
+    return links, ' '.join(rest).strip(' ,;')
+
+
+def link_kind(u):
+    return social_kind(u) or 'website'
+
+
+def final_url(u):
+    """Where a short link (maps.app.goo.gl, g.page, ...) really goes, without reading the whole page."""
+    u = test_host(u)
+    if not public_url(u):
+        raise ValueError('That address cannot be read.')
+    req = urllib.request.Request(u, headers={'user-agent': 'Mozilla/5.0 (Macintosh) TrivediAI-BrandKit/1.0'})
+    with _opener.open(req, timeout=20) as r:
+        return r.geturl()
+
+
+def maps_query(u):
+    """The business name in a Google Maps link (…/maps/place/<name>/… or ?q=<name>)."""
+    try:
+        if urllib.parse.urlparse(u).hostname in ('maps.app.goo.gl', 'g.page', 'goo.gl', 'g.co'):
+            u = final_url(u)
+    except Exception:
+        pass
+    pu = urllib.parse.urlparse(u)
+    m = re.search(r'/maps/(?:place|search)/([^/@?]+)', pu.path)
+    if m:
+        return urllib.parse.unquote_plus(m.group(1)).strip()
+    q = urllib.parse.parse_qs(pu.query)
+    return (q.get('q') or q.get('query') or [''])[0].strip()
+
+
+def places_key():
+    return str(ad_cfg().get('placesKey') or '').strip()
+
+
+PLACE_FIELDS = ','.join('places.' + f for f in ('id', 'displayName', 'formattedAddress', 'googleMapsUri', 'rating', 'userRatingCount', 'nationalPhoneNumber',
+                                                 'internationalPhoneNumber', 'websiteUri', 'regularOpeningHours.weekdayDescriptions', 'reviews', 'photos'))
+
+
+def places(path, body=None, fields=''):
+    """Google's Places service with the owner's key (sent as a header, never in a web address or a log)."""
+    base = str(ad_cfg().get('placesUrl') or 'https://places.googleapis.com').rstrip('/')
+    hdr = {'content-type': 'application/json', 'X-Goog-Api-Key': places_key()}
+    if fields:
+        hdr['X-Goog-FieldMask'] = fields
+    req = urllib.request.Request(base + path, data=json.dumps(body).encode() if body is not None else None, headers=hdr, method='POST' if body is not None else 'GET')
+    try:
+        with urllib.request.urlopen(req, timeout=25) as r:
+            return json.loads(r.read() or b'{}')
+    except urllib.error.HTTPError as x:
+        try:
+            msg = ((json.loads(x.read() or b'{}').get('error') or {}).get('message') or '')[:160]
+        except Exception:
+            msg = ''
+        raise ValueError('Google said: ' + (msg or 'error %d' % x.code))
+
+
+def find_place(query):
+    got = places('/v1/places:searchText', {'textQuery': query[:200], 'pageSize': 1, 'languageCode': 'en'}, PLACE_FIELDS)
+    return ((got or {}).get('places') or [None])[0]
+
+
+def web_search(q):
+    """Web addresses a search engine gives for q (DuckDuckGo's plain page; no key needed)."""
+    base = str(ad_cfg().get('searchUrl') or 'https://html.duckduckgo.com/html/')
+    data, _, _ = web_get(base + ('&' if '?' in base else '?') + 'q=' + urllib.parse.quote_plus(q), 2 * 1024 * 1024)
+    out = []
+    for h in re.findall(r'href="([^"]+)"', data.decode('utf-8', 'replace')):
+        h = html.unescape(h)
+        if 'uddg=' in h:
+            h = urllib.parse.unquote((urllib.parse.parse_qs(urllib.parse.urlparse(h).query).get('uddg') or [''])[0])
+        if h.startswith('http') and h not in out:
+            out.append(h)
+    return out
+
+
+def _words(t):
+    return {w for w in re.findall(r'[a-z0-9]+', (t or '').lower()) if len(w) > 2 and w not in ('the', 'and', 'inn', 'llc', 'inc', 'com', 'www', 'facebook', 'instagram', 'photos', 'videos')}
+
+
+def same_business(name, other):
+    a, b = _words(name), _words(other)
+    return bool(a and b and len(a & b) >= max(1, min(2, len(a) // 2)))
+
+
+def read_social(u):
+    """What a public Facebook / Instagram page shows without signing in: its name, about text and main picture."""
+    data, _, final = web_get(u, 3 * 1024 * 1024)
+    pg = _Page()
+    pg.feed(data.decode('utf-8', 'replace'))
+    name = (pg.meta.get('og:title') or pg.title or '').strip()
+    about = (pg.meta.get('og:description') or pg.meta.get('description') or '').strip()
+    if re.search(r'log ?in|sign ?up|sign in', name, re.I) or '/login' in urllib.parse.urlparse(final).path or not (name or about):
+        return None
+    name = re.sub(r'\s*[|•(].*$', '', re.sub(r'\s*\(@[^)]*\)', '', name)).strip()[:80]
+    return {'name': name, 'about': re.sub(r'\s+', ' ', about)[:800], 'image': urllib.parse.urljoin(final, pg.meta.get('og:image') or ''), 'url': final[:300]}
+
+
+def grab_photos(urls, prefix, photo_dir, most, extra=None):
+    out = []
+    for u in urls:
+        if len(out) >= most:
+            break
+        try:
+            data, ctype, _ = web_get(u, 10 * 1024 * 1024, want_image=True)
+        except Exception:
+            continue
+        if len(data) < 15000:                        # tiny pictures are buttons and icons, not photos
+            continue
+        pid = '%s%d' % (prefix, len(out) + 1)
+        p = _save_picture(data, ctype, os.path.join(photo_dir, pid))
+        w, h = picture_size(p)
+        if w and h and (w < 400 or h < 300):
+            os.remove(p)
+            continue
+        ph = {'id': pid, 'file': os.path.basename(p), 'w': w, 'h': h, 'from': u[:300], 'src': {'p': 'website', 'g': 'maps', 'f': 'facebook', 'i': 'instagram'}[prefix], 'own': True, 'on': True}
+        ph.update((extra or {}).get(u) or {})
+        out.append(ph)
+    return out
+
+
+def links_worker(text, bd):
     PHOTO_DIR, SITE = os.path.join(bd, 'photos'), site_state(bd)
     try:
-        info, logo_url, photo_urls = read_site(url)
+        typed, rest = split_links(text)
+        old = site_info(bd) or {}
+        said = {(l.get('kind'), l.get('url')): l.get('use') for l in old.get('links') or []}   # what he answered before ("Is this yours?")
+        links = []
+        def link(k):
+            return next((l for l in links if l['kind'] == k), None)
+        def add(k, u, how, use=None):
+            if link(k) or said.get((k, u)) is False:          # one of each; a page he said is not his is never offered again
+                return None
+            l = {'kind': k, 'url': u[:300], 'how': how, 'state': 'waiting', 'note': '', 'use': True if how == 'typed' else (said.get((k, u)) if said.get((k, u)) is not None else use)}
+            links.append(l)
+            return l
+        for u in typed:
+            add(link_kind(u), u, 'typed')
+        info = {'url': '', 'name': '', 'phone': '', 'email': '', 'address': '', 'about': '', 'logo': ''}
         os.makedirs(PHOTO_DIR, exist_ok=True)
         for f in os.listdir(PHOTO_DIR):
             os.remove(os.path.join(PHOTO_DIR, f))
-        photos = []
-        for u in photo_urls:
-            if len(photos) >= 24:
-                break
+        photos, maps, social = [], {}, {}
+
+        def do_site(l):
             try:
-                data, ctype, _ = web_get(u, 10 * 1024 * 1024, want_image=True)
-            except Exception:
-                continue
-            if len(data) < 15000:                        # tiny pictures are buttons and icons, not photos
-                continue
-            pid = 'p%d' % (len(photos) + 1)
-            p = _save_picture(data, ctype, os.path.join(PHOTO_DIR, pid))
-            w, h = picture_size(p)
-            if w and h and (w < 400 or h < 300):
-                os.remove(p)
-                continue
-            photos.append({'id': pid, 'file': os.path.basename(p), 'w': w, 'h': h, 'from': u[:300]})
-        info['logo'] = ''
-        if logo_url:
-            try:
-                data, ctype, _ = web_get(logo_url, 5 * 1024 * 1024, want_image=True)
-                tmp = _save_picture(data, ctype, os.path.join(bd, 'site-logo'))
-                info['logo'] = os.path.basename(tmp)
-                if not brand_file('logo', bd) and os.path.splitext(tmp)[1].lower() in BRAND_KINDS['logo']:
-                    shutil.copyfile(tmp, os.path.join(bd, 'logo' + os.path.splitext(tmp)[1].lower()))
-                    with open(os.path.join(bd, 'logo.name'), 'w', encoding='utf-8') as fh:
-                        fh.write('From ' + urllib.parse.urlparse(info['url']).hostname)
+                si, logo_url, photo_urls = read_site(l['url'])
             except Exception as x:
-                log('website logo:', str(x)[:120])
-        info['photos'] = photos
-        info['read'] = int(time.time() * 1000)
+                l.update(state='failed', note=('Could not read it: ' + str(x))[:160])
+                return
+            for k in ('url', 'about'):
+                info[k] = si.get(k) or ''
+            for k in ('name', 'phone', 'email', 'address'):
+                info[k] = info[k] or si.get(k) or ''
+            got = grab_photos(photo_urls, 'p', PHOTO_DIR, 24)
+            photos.extend(got)
+            if logo_url:
+                try:
+                    data, ctype, _ = web_get(logo_url, 5 * 1024 * 1024, want_image=True)
+                    tmp = _save_picture(data, ctype, os.path.join(bd, 'site-logo'))
+                    info['logo'] = os.path.basename(tmp)
+                    if not brand_file('logo', bd) and os.path.splitext(tmp)[1].lower() in BRAND_KINDS['logo']:
+                        shutil.copyfile(tmp, os.path.join(bd, 'logo' + os.path.splitext(tmp)[1].lower()))
+                        with open(os.path.join(bd, 'logo.name'), 'w', encoding='utf-8') as fh:
+                            fh.write('From ' + urllib.parse.urlparse(info['url']).hostname)
+                except Exception as x:
+                    log('website logo:', str(x)[:120])
+            bits = [x for x in ('logo' if info['logo'] else '', 'name' if si.get('name') else '', 'phone' if si.get('phone') else '') if x]
+            l.update(state='ok', note=', '.join(bits + [plural(len(got), 'photo')]))
+            for k, u in (si.get('social') or {}).items():      # its own Facebook / Instagram / Maps buttons: as sure as the website itself
+                add(k, u, 'website', l['use'])
+
+        w = link('website')
+        if w:
+            do_site(w)
+        # Google Maps: the link he gave, the one on his website, or found by the name and address
+        mp = link('maps')
+        q = (maps_query(mp['url']) if mp else '') or (' '.join(x for x in (info['name'], info['address']) if x) if info['name'] else '') or rest
+        if q and places_key() and not (mp and mp['use'] is False):
+            try:
+                pl = find_place(q)
+            except Exception as x:
+                pl = None
+                if mp:
+                    mp.update(state='failed', note=str(x)[:160])
+                else:
+                    links.append({'kind': 'maps', 'url': '', 'how': 'google', 'state': 'failed', 'note': str(x)[:160], 'use': None})
+            if pl:
+                pname = ((pl.get('displayName') or {}).get('text') or '').strip()
+                if not mp:
+                    mp = add('maps', pl.get('googleMapsUri') or '', 'google')
+                if mp:
+                    maps = {'name': pname, 'address': pl.get('formattedAddress') or '', 'phone': pl.get('nationalPhoneNumber') or pl.get('internationalPhoneNumber') or '',
+                            'rating': pl.get('rating'), 'count': pl.get('userRatingCount') or 0, 'hours': ((pl.get('regularOpeningHours') or {}).get('weekdayDescriptions') or [])[:7],
+                            'url': pl.get('googleMapsUri') or mp['url'], 'website': pl.get('websiteUri') or '',
+                            'reviews': [{'by': ((rv.get('authorAttribution') or {}).get('displayName') or '').strip()[:60], 'rating': rv.get('rating'), 'when': rv.get('relativePublishTimeDescription') or '',
+                                         'text': ((rv.get('originalText') or rv.get('text') or {}).get('text') or '').strip()[:1200]} for rv in (pl.get('reviews') or [])[:5]]}
+                    mp['url'] = mp['url'] or maps['url']
+                    urls, extra = [], {}
+                    for ph in (pl.get('photos') or [])[:10]:
+                        try:
+                            uri = (places('/v1/' + ph['name'] + '/media?maxWidthPx=1600&skipHttpRedirect=true') or {}).get('photoUri')
+                        except Exception:
+                            uri = None
+                        if uri:
+                            by = ', '.join(a.get('displayName', '') for a in ph.get('authorAttributions') or [])[:80]
+                            own = any(same_business(pname, a.get('displayName', '')) for a in ph.get('authorAttributions') or [])
+                            urls.append(uri)
+                            extra[uri] = {'by': by, 'own': own, 'on': own}
+                    got = grab_photos(urls, 'g', PHOTO_DIR, 10, extra)
+                    photos.extend(got)
+                    mp.update(state='ok', note=(('%s stars, ' % maps['rating']) if maps['rating'] else '') + plural(len(maps['reviews']), 'review') + ' kept, ' + plural(len(got), 'photo') + (' — ' + pname if mp['how'] != 'typed' else ''))
+                    for k in ('name', 'phone', 'address'):
+                        info[k] = info[k] or maps[k]
+                    if not link('website') and maps['website']:    # no website typed: the one on the Maps listing
+                        wl = add('website', maps['website'], 'google', mp['use'])
+                        if wl:
+                            do_site(wl)
+            elif mp and mp['state'] == 'waiting':
+                mp.update(state='failed', note='Google Maps did not find this business.')
+        elif mp and mp['state'] == 'waiting':
+            mp.update(state='nokey', note='Needs the Google key on the Mac to read reviews and photos.')
+        elif not mp and not places_key() and (rest or info['name']):
+            links.append({'kind': 'maps', 'url': '', 'how': 'google', 'state': 'nokey', 'note': 'Needs the Google key on the Mac to find the Google Maps listing.', 'use': None})
+        # Facebook / Instagram: given, on the website, or searched for by name and city
+        name = info['name'] or rest
+        city = (info['address'].split(',')[-2].strip() if info['address'].count(',') >= 2 else '')
+        for k in ('facebook', 'instagram'):
+            if not link(k) and name:
+                try:
+                    hit = next((u for u in web_search('%s %s %s' % (name, city, k)) if social_kind(u) == k), None)
+                except Exception:
+                    hit = None
+                if hit:
+                    add(k, hit.split('?')[0], 'search')
+            l = link(k)
+            if not l or l['state'] != 'waiting':
+                continue
+            try:
+                so = read_social(l['url'])
+            except Exception:
+                so = None
+            if so and l['how'] == 'search' and name and not same_business(name, so['name'] + ' ' + so['about'][:200]):
+                links.remove(l)                                  # a search found somebody else's page: leave it out
+                continue
+            if not so:
+                l.update(state='blocked', note=LINK_NAMES[k] + ' needs a sign-in to show this page, so nothing could be read.')
+                continue
+            social[k] = {'name': so['name'], 'about': so['about']}
+            got = grab_photos([so['image']] if so['image'] else [], PHOTO_PREFIX[k], PHOTO_DIR, 1)
+            photos.extend(got)
+            l.update(state='ok', note=(so['name'] + ' — ' if so['name'] else '') + ('about text' if so['about'] else 'name only') + (', 1 picture' if got else ''))
+        if not links:
+            raise ValueError('Nothing to read. Type your website (like flyfast.in), or your business name and city.' if not rest or places_key() else
+                             'To find a business by its name, the Mac needs the Google key. Type the website instead.')
+        info.update(links=links, maps=maps, social=social, photos=photos, typed=text[:2000], read=int(time.time() * 1000))
         with open(os.path.join(bd, 'site.json'), 'w', encoding='utf-8') as fh:
             json.dump(info, fh, ensure_ascii=False)
-        SITE.update(state='done', error='')
+        bad = [LINK_NAMES[l['kind']] for l in links if l['state'] == 'failed']
+        SITE.update(state='done', error=('Could not read: ' + ', '.join(bad)) if bad and len(bad) == len(links) else '')
     except Exception as x:
-        SITE.update(state='failed', error=('Could not read that website: ' + str(x))[:200])
+        SITE.update(state='failed', error=('Could not read that: ' + str(x))[:200])
+
+
+def site_worker(url, bd):
+    links_worker(url, bd)
 
 
 def site_info(bd=BRAND_DIR):
@@ -1308,18 +1598,68 @@ def site_info(bd=BRAND_DIR):
 
 
 def op_brand_site(a, body):
-    url = str(a.get('url') or '').strip()[:300]
-    if not url:
-        raise ValueError('Type your website address.')
+    text = str(a.get('url') or '').strip()[:2000]
+    if not text:
+        raise ValueError('Type your website, or your business name and city.')
     bd = brand_dir(a)
     SITE = site_state(bd)
     if SITE.get('state') == 'working':
-        raise ValueError('Still reading the website. Wait a moment.')
-    u = url if re.match(r'^https?://', url, re.I) else 'https://' + url
-    if not public_url(u):
-        raise ValueError('That does not look like a public website address.')
+        raise ValueError('Still reading. Wait a moment.')
+    links, rest = split_links(text)
+    for u in links:
+        if not public_url(test_host(u)):
+            raise ValueError('That does not look like a public website address: ' + u[:80])
+    if not links and len(rest) < 3:
+        raise ValueError('Type your website, or your business name and city.')
     SITE.update(state='working', error='')
-    threading.Thread(target=site_worker, args=(url, bd), daemon=True).start()
+    threading.Thread(target=links_worker, args=(text, bd), daemon=True).start()
+    return op_brand_info(a, None)
+
+
+def link_use(si, kind):
+    """May this part be used in ads? Yes for links he typed or his website showed; for found ones only after he said Yes."""
+    ls = (si or {}).get('links')
+    if ls is None:                       # kept before Dec 18 2026: only a website
+        return True
+    l = next((x for x in ls if x.get('kind') == kind), None)
+    return bool(l and l.get('use') is True)
+
+
+def usable_photos(si):
+    return [p for p in (si or {}).get('photos') or [] if p.get('on', True) and link_use(si, p.get('src') or 'website')]
+
+
+def op_brand_answer(a, body):
+    """He answers "Is this yours?" for a found link (use) or turns a photo on or off (photo)."""
+    bd = brand_dir(a)
+    with LOCK:
+        si = site_info(bd)
+        if not si:
+            raise ValueError('Nothing was read yet.')
+        if a.get('photo'):
+            ph = next((p for p in si.get('photos') or [] if p.get('id') == a['photo']), None)
+            if not ph:
+                raise ValueError('That photo is not there any more.')
+            ph['on'] = bool(a.get('on'))
+        else:
+            l = next((x for x in si.get('links') or [] if x.get('kind') == a.get('kind')), None)
+            if not l:
+                raise ValueError('That link is not there any more.')
+            l['use'] = bool(a.get('use'))
+            if not l['use']:                 # not his: forget what was taken from it
+                for p in [p for p in si.get('photos') or [] if (p.get('src') or 'website') == l['kind']]:
+                    try:
+                        os.remove(os.path.join(bd, 'photos', p['file']))
+                    except OSError:
+                        pass
+                si['photos'] = [p for p in si.get('photos') or [] if (p.get('src') or 'website') != l['kind']]
+                if l['kind'] == 'maps':
+                    si['maps'] = {}
+                elif l['kind'] in ('facebook', 'instagram'):
+                    (si.get('social') or {}).pop(l['kind'], None)
+                l['note'] = 'Not yours: left out.'
+        with open(os.path.join(bd, 'site.json'), 'w', encoding='utf-8') as fh:
+            json.dump(si, fh, ensure_ascii=False)
     return op_brand_info(a, None)
 
 
@@ -1442,7 +1782,18 @@ def business_info(j, logf):
     if not info:
         return ''
     parts = ['Name: ' + str(info.get('name') or ''), 'Website: ' + str(info.get('url') or ''), 'Address: ' + str(info.get('address') or ''), 'Phone: ' + str(info.get('phone') or '')]
-    return 'BUSINESS INFO (from their website):\n' + '\n'.join(p for p in parts if not p.endswith(': ')) + '\n' + str(info.get('about') or '')[:ABOUT_MAX] + '\n\n'
+    out = 'BUSINESS INFO (from their website):\n' + '\n'.join(p for p in parts if not p.endswith(': ')) + '\n' + (str(info.get('about') or '')[:ABOUT_MAX] if link_use(info, 'website') else '') + '\n'
+    mp = info.get('maps') or {}
+    if mp and link_use(info, 'maps'):
+        out += '\nFROM GOOGLE MAPS: ' + (('%s stars from %s reviews. ' % (mp.get('rating'), mp.get('count'))) if mp.get('rating') else '') + ('Hours: ' + '; '.join(mp.get('hours') or []) if mp.get('hours') else '') + '\n'
+        rv = [r for r in mp.get('reviews') or [] if r.get('text') and (r.get('rating') or 0) >= 4]   # only good reviews go in an ad
+        if rv:
+            out += 'GOOD REVIEWS by real customers (use them as ideas; if the ad shows or says a review, copy its words exactly and add the first name of who wrote it; never make up reviews):\n'
+            out += '\n'.join('- %s (%s stars): %s' % ((r.get('by') or 'A customer').split(' ')[0], r.get('rating') or '?', r['text'][:500]) for r in rv) + '\n'
+    for k, so in ((info.get('social') or {}).items()):
+        if so and link_use(info, k) and (so.get('about') or so.get('name')):
+            out += '\nFROM THEIR %s PAGE: %s %s\n' % (k.upper(), so.get('name') or '', so.get('about') or '')
+    return out + '\n'
 
 
 def site_prompt(j, logf):
@@ -1498,7 +1849,7 @@ def run_ad_plan(j, logf):
     with LOCK:
         jj = read_job(j['id'])
         np = len([k for k in (jj.get('files') or {}) if re.fullmatch(r'pic[1-8]', k)])
-        sp = [p['id'] for p in ((site_info(job_brand_dir(jj)) or {}).get('photos') or []) if p.get('id')]
+        sp = [p['id'] for p in usable_photos(site_info(job_brand_dir(jj))) if p.get('id')]
         if np:                                   # the owner's own pictures: scene 1 starts from picture 1, scene 2 from picture 2, ... (he can change it)
             for i, sc in enumerate(scenes):
                 if not sc.get('photo'):
@@ -2118,7 +2469,7 @@ def _run_code(j):
 OPS = {'info': op_info, 'jobs': op_jobs, 'new': op_new, 'write': op_write, 'start': op_start, 'cancel': op_cancel, 'delete': op_delete, 'read': op_read, 'log': op_log,
        'ai_models': op_ai_models, 'ai_start': op_ai_start, 'ai_read': op_ai_read, 'ai_stop': op_ai_stop,
        'media_new': op_media_new, 'media_job': op_media_job,
-       'ad_new': op_ad_new, 'ad_go': op_ad_go, 'ad_job': op_ad_job, 'brand_info': op_brand_info, 'brand_write': op_brand_write, 'brand_read': op_brand_read, 'brand_delete': op_brand_delete, 'brand_site': op_brand_site,
+       'ad_new': op_ad_new, 'ad_go': op_ad_go, 'ad_job': op_ad_job, 'brand_info': op_brand_info, 'brand_write': op_brand_write, 'brand_read': op_brand_read, 'brand_delete': op_brand_delete, 'brand_site': op_brand_site, 'brand_answer': op_brand_answer,
        'code_new': op_code_new, 'code_job': op_code_job, 'code_act': op_code_act, 'code_list': op_code_list}
 
 

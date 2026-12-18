@@ -12,7 +12,7 @@ import org.json.JSONObject
  * screenshots without signing in to a real account. Nothing here is sent anywhere. The real app never shows this.
  */
 object Demo {
-    var screen = "chat"   // home, chat, files, media, ad, drawer, signin
+    var screen = "chat"   // home, chat, files, media, ad, drawer, signin, kit
 
     private fun photo(): String {
         val b = Bitmap.createBitmap(480, 360, Bitmap.Config.ARGB_8888); val c = Canvas(b); c.drawColor(0xFFF7F3E8.toInt())
@@ -53,6 +53,14 @@ object Demo {
             u("Explain what a night audit does in a hotel, in simple words"),
             a("A **night audit** is the end-of-day check a hotel does, usually around 2 or 3 in the morning.\n\n### What it does\n\n1. **Closes the day**: everything that happened today is locked, and tomorrow starts.\n2. **Posts room charges**: each guest who stayed gets tonight's room and tax added to their bill.\n3. **Checks the money**: cash, cards and the bills should all match.\n4. **Finds problems**: no-shows, guests who should have left, rooms marked wrong.\n\n| Report | Why it matters |\n|---|---|\n| Occupancy | How many rooms were sold |\n| Revenue | Money made today |\n\nIn Hotel Desk this is one button: **Close the day**."))))
         S.chats.addAll(listOf(chat, math, files, media))
+        if (screen == "kit") {   // Dec 18 2026: the brand kit after "Sunrise Motel, Evansville IN" was looked up
+            fun l(k: String, url: String, how: String, state: String, note: String, use: Boolean?) = JSONObject().put("kind", k).put("url", url).put("how", how).put("state", state).put("note", note).put("use", use ?: JSONObject.NULL)
+            fun ph(id: String, src: String, own: Boolean, on: Boolean) = JSONObject().put("id", id).put("src", src).put("own", own).put("on", on).put("use", false)
+            S.kit = JSONObject().put("site", JSONObject().put("state", "done").put("typed", "Sunrise Motel, Evansville IN").put("name", "Sunrise Motel").put("phone", "(812) 555-0100").put("address", "12 Main St, Evansville, IN 47708, USA")
+                .put("links", JSONArray().put(l("maps", "https://maps.google.com/?cid=42", "google", "ok", "4.6 stars, 5 reviews kept, 10 photos — Sunrise Motel", null)).put(l("website", "https://sunrisemotel.com/", "google", "ok", "logo, name, phone, 8 photos", null))
+                    .put(l("instagram", "https://www.instagram.com/sunrisemotel/", "website", "blocked", "Instagram needs a sign-in to show this page, so nothing could be read.", null)).put(l("facebook", "https://www.facebook.com/sunrisemotel.evv", "search", "ok", "Sunrise Motel — about text, 1 picture", null)))
+                .put("photos", JSONArray().put(ph("g1", "maps", true, true)).put(ph("g2", "maps", false, false)).put(ph("p1", "website", true, true)).put(ph("f1", "facebook", true, true))))
+        }
         S.cur = when (screen) { "home", "drawer" -> null; "files" -> files; "media", "ad" -> media; "math" -> math; else -> chat }
         if (screen == "home") S.input = ""
         if (screen == "drawer") S.cur = math
