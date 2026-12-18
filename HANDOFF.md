@@ -120,7 +120,11 @@ The entry names the agent and app, explains what changed, links the branch, comm
 
 ## Log
 
-### 2026-12-18 6:50 am — Claude — TrivediAI "Your business" box + Android 1.0.1 (branch `tai-business-links`, NOT live)
+### 2026-12-18 7:00 am — Claude — "Your business" box LIVE (owner said yes); Android 1.0.1 to Play review
+- Merged `tai-business-links`. Owner's Google key is in the Mac's config.json (Places API (New), billing on). Real test: Evansville Inn & Suites
+  found Maps (3.7 stars, 10 own photos) + 1lifehotel.com (12 photos). Only 4-5 star reviews go into ads. Mac program updated (file 30).
+
+### 2026-12-18 6:50 am — Claude — TrivediAI "Your business" box + Android 1.0.1 (was on a branch)
 - Brand kit: one box (website, or name and city, or any links). Mac (`links_worker` in trivedi_home.py) finds Google Maps (Places API (New),
   key in the Mac's config.json `ad.placesKey`, never in GitHub), the website, Facebook/Instagram (website buttons, else DuckDuckGo search).
   Found ones ask "Is this yours?" (`/api/tai/brand/answer`); customer photos from Maps are off unless ticked; reviews go word for word
