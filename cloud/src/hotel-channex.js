@@ -9,7 +9,7 @@
 // Everything here works on what `deps` gives: { client, hasKey, secret, base, origin, dir(path, method, body), sleep }. No key = everything stays idle.
 import * as nc from 'node:crypto';
 import { ctxFor, availAt, nightRateFor, restrAt, addDays, nightsBetween, isDay } from './hotel-ari.js';
-import { queueRanges, logAdd, chxPseudo, touchAll } from './hotel-channels.js';
+import { queueRanges, logAdd, chxPseudo, touchAll, otaTaxFree } from './hotel-channels.js';
 import { parseRevision, runsOf, availabilityValues, restrictionValues, isStaging, DEFAULT_BASE } from './hotel-ota-channex.js';
 import { maskCards } from './hotel-backup.js';
 import * as GM from './hotel-guestmsg.js';
@@ -143,7 +143,7 @@ const findExisting = (core, bookingId) => core.rows('SELECT data FROM res WHERE 
 const nm = r => clip(r.last, 40) + (r.first ? ', ' + clip(r.first, 30) : '');
 const typeOf = (k, id) => Object.keys(k.map.roomTypes).find(code => k.map.roomTypes[code] === id) || '';
 function fillRes(core, x, n, rm, i, rev) {
-  x.channel = 'channex'; x.otaRes = String(n.bookingId); x.otaIdx = i; x.otaRev = rev; x.otaCode = n.siteCode; x.otaName = n.siteName; x.otaTotal = n.total || 0; x.otaCurrency = n.currency; x.payModel = n.payModel;
+  x.channel = 'channex'; x.otaRes = String(n.bookingId); x.otaIdx = i; x.otaRev = rev; x.otaCode = n.siteCode; x.otaName = n.siteName; x.otaTotal = n.total || 0; x.otaCurrency = n.currency; x.payModel = n.payModel; otaTaxFree(x, n.siteName);
   if (n.commission != null) x.commission = { pct: 0, amount: n.commission, who: n.siteName };
   if (n.vcc && n.vcc.last4) x.vcc = { type: clip(n.vcc.type, 10), last4: String(n.vcc.last4).replace(/\D/g, '').slice(-4) };
   const nts = nightsBetween(rm.arrive, rm.depart), dk = Object.keys(rm.days); if (dk.length === nts && dk.every(d => d >= rm.arrive && d < rm.depart)) { x.rates = { ...rm.days }; x.rate = rm.days[rm.arrive]; x.rateManual = true; }

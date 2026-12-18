@@ -16,6 +16,15 @@ import { ctxFor, availAt, nightRateFor, restrAt, addDays, nightsBetween, isDay, 
 import { parseXml, deepAll } from './hotel-xml.js';
 import * as nc from 'node:crypto';
 
+// Owner, Dec 18 2026 (Indiana): a booking PREPAID through the OTA (Booking.com, Expedia, ...) is tax exempt automatically - the OTA already
+// collected the tax - so staff do not have to tick it. Done once, when Hotel Desk first sees it prepaid; a manager can still untick it. Pay-at-the-hotel
+// bookings keep their tax.
+export function otaTaxFree(x, name) {
+  if (x.payModel !== 'ota' || x.otaTaxAuto) return;
+  x.otaTaxAuto = true; x.taxExempt = true;
+  (x.history = x.history || []).push({ at: Date.now(), by: 'Hotel Desk', what: 'Tax exempt: prepaid by ' + (name || 'the booking site') + ', which already collected the tax' });
+}
+
 const now = () => Date.now();
 const clip = (s, n) => String(s == null ? '' : s).trim().slice(0, n);
 function err(code, msg) { const e = new Error(msg); e.code = code; return e; }
@@ -178,7 +187,7 @@ export function importOta(core, c, ch, n, me) {
     if (!mapped) return { ok: false, error: 'The room ID ' + n.chRoom + ' is not mapped to one of our room types. Map it in Channels, then fetch again.' };
     if (!isDay(n.arrive) || !isDay(n.depart) || n.depart <= n.arrive) return { ok: false, error: 'The dates in the booking are not usable.' };
     const nts = nightsBetween(n.arrive, n.depart), rooms = Math.max(1, n.rooms || 1), each = Math.round((n.total || 0) / nts / rooms), g = n.guest || {};
-    const fill = r => { r.channel = n.channel || ch.id; r.otaRes = String(n.otaId); r.otaTotal = n.total || 0; r.otaCurrency = n.currency || ''; r.payModel = n.payModel || ''; if (n.commission) r.commission = { pct: n.commission.pct || 0, amount: n.commission.amount || 0, who: name }; if (n.vcc && n.vcc.last4) r.vcc = { type: clip(n.vcc.type, 10), last4: String(n.vcc.last4).replace(/\D/g, '').slice(-4) }; };
+    const fill = r => { r.channel = n.channel || ch.id; r.otaRes = String(n.otaId); r.otaTotal = n.total || 0; r.otaCurrency = n.currency || ''; r.payModel = n.payModel || ''; otaTaxFree(r, name); if (n.commission) r.commission = { pct: n.commission.pct || 0, amount: n.commission.amount || 0, who: name }; if (n.vcc && n.vcc.last4) r.vcc = { type: clip(n.vcc.type, 10), last4: String(n.vcc.last4).replace(/\D/g, '').slice(-4) }; };
     if (n.status === 'modify' && existing.length) {
       const r0 = existing[0]; if (r0.status !== 'reserved') return { ok: true, conf: r0.conf, note: 'not changed (' + r0.status + ')' };
       const old = JSON.stringify([r0.arrive, r0.depart, r0.type]);
