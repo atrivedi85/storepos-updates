@@ -38,6 +38,10 @@ def load_cfg():
     m.setdefault('modelsDir', os.path.join(os.path.expanduser('~'), 'TrivediHome', 'Models'))
     m.setdefault('imageModel', 'z_image_turbo_1.0_i8x.ckpt')
     m.setdefault('videoModel', 'ltx_2.3_22b_distilled_1.1_i8x.ckpt')
+    # Dec 17 2026: keeps the person from an uploaded photo (his face, hair, clothes) in a new picture, and in every part of a
+    # video. Used only when the file is in modelsDir (Documents/Trivedi AI file 24 downloads it); without it, the old way.
+    m.setdefault('editModel', 'qwen_image_edit_2509_q8p.ckpt')
+    m.setdefault('editArgs', [])         # extra words for the keep-the-person step
     m.setdefault('imageArgs', [])        # extra words for every picture, e.g. ["--steps", "8"]
     m.setdefault('videoArgs', [])        # extra words for every video
     m.setdefault('fps', 25)
@@ -673,6 +677,39 @@ def prepare_source(j, d, logf, kind='source'):
     return out
 
 
+KEEP_PERSON = ('Keep the people, pets and things from the photo looking exactly the same: the same face, eyes, nose, mouth, '
+               'skin tone, hair, age and body. Change only what is asked for. ')
+SAME_PERSON = ' The same person as in the uploaded photo, with the same face from start to end.'
+REANCHOR = ('Picture 1 is a frame from a video. Keep picture 1 exactly as it is: the same scene, pose, position, framing, light '
+            'and clothes. Only make the face and hair of the person look exactly like the person in picture 2.')
+
+
+def edit_model(m):
+    """The keep-the-person model (Qwen Image Edit) when it is downloaded on this Mac, else None."""
+    n = m.get('editModel') or ''
+    return n if n and os.path.isfile(os.path.join(m.get('modelsDir') or '', n)) else None
+
+
+def keep_person(m, src, out, W, H, prompt, logf, ref=None):
+    """A new picture of the SAME person from src, doing what the prompt says (ref: a second photo of the person, used to put
+    the right face back on a video frame). Returns out, or None when it could not be made (then the old way is used)."""
+    em = edit_model(m)
+    if not em or not src:
+        return None
+    cmd = [m['cli'], 'generate', '--local', '--no-download-missing', '--disable-preview', '--model', em, '--prompt', prompt,
+           '--width', str(W), '--height', str(H), '--output', out, '--image', src] + (['--image', ref] if ref else []) + ['--crop']
+    if m.get('modelsDir'):
+        cmd += ['--models-dir', m['modelsDir']]
+    cmd += [str(x) for x in m.get('editArgs') or []]
+    if os.path.exists(out):
+        os.remove(out)
+    code = run_cli(cmd, logf)
+    if code == 0 and os.path.isfile(out) and os.path.getsize(out) > 0:
+        return out
+    logf.write(('\nkeep-the-person step did not work (code %s); using the photo as it is\n' % code).encode())
+    return None
+
+
 def free_chat_memory(logf):
     """Before a video: wait for chat answers to finish (up to 2 minutes), then ask Ollama to let go of its models."""
     if DS['proc']:
@@ -724,7 +761,10 @@ def run_media(j):
             nparts = max(nparts, len(starts))
             secs = max(secs, 2.0 * nparts)
         frames = video_frames(secs / nparts) if video else 0
+        keep = bool(start and edit_model(m))                         # an uploaded photo: keep that person (Qwen Image Edit)
         eta = int(nparts * (40 + frames * 1.3 * (W * H) / (1280 * 768))) if video else 30
+        if keep:
+            eta += 120 * (len([s for s in starts if s]) + (nparts - 1 if video else 0)) if video else 90
         with LOCK:
             jj = read_job(j['id'])
             jj.update(shape=j['shape'], w=W, h=H, eta=eta, note='Making your video' if video else 'Making your picture')
@@ -732,12 +772,29 @@ def run_media(j):
         out = os.path.join(d, 'result.mp4' if video else 'result.png')
         if os.path.exists(out):
             os.remove(out)
-        if video:
+        if video or keep:
             free_chat_memory(logf)
+        prompt, people = j['prompt'], list(starts)
+        if keep:                                                      # first a picture of the same person in the scene he asked for
+            set_progress(j['id'], 1, 'Putting the person from your photo into the picture')
+            if not video:
+                got = keep_person(m, start, out, W, H, KEEP_PERSON + prompt, logf)
+                if read_job(j['id']).get('cancel'):
+                    return 'cancelled', ''
+                if got:
+                    return save_result(j, out, False, logf)
+            else:
+                for i, s in enumerate(starts):
+                    if s:
+                        starts[i] = keep_person(m, s, os.path.join(d, 'scene%d.png' % (i + 1)), W, H, KEEP_PERSON + prompt, logf) or s
+                        if read_job(j['id']).get('cancel'):
+                            return 'cancelled', ''
+                prompt += SAME_PERSON
         if video and nparts > 1:
-            return run_long_video(j, d, m, W, H, frames, nparts, starts, out, logf)
+            return run_long_video(j, d, m, W, H, frames, nparts, starts, out, logf, prompt, people if keep else None)
+        start = starts[0]
         cmd = [m['cli'], 'generate', '--local', '--no-download-missing', '--disable-preview',   # always on this Mac; never downloads a model by surprise
-               '--model', m['videoModel' if video else 'imageModel'], '--prompt', j['prompt'], '--width', str(W), '--height', str(H), '--output', out]
+               '--model', m['videoModel' if video else 'imageModel'], '--prompt', prompt, '--width', str(W), '--height', str(H), '--output', out]
         if m.get('modelsDir'):
             cmd += ['--models-dir', m['modelsDir']]
         if video:
@@ -772,21 +829,25 @@ def run_media(j):
             lines = [l.strip() for l in text.splitlines() if l.strip() and 'Quitting now' not in l]
             why = next((l for l in reversed(lines) if 'error' in l.lower()), lines[-1] if lines else '')
             return 'failed', ('The picture and video tool stopped with a problem (code %s). %s' % (code, why[:200])).strip()
-        with LOCK:
-            jj = read_job(j['id'])
-            jj['files']['result'] = {'name': 'result' + os.path.splitext(out)[1], 'file': os.path.basename(out), 'size': os.path.getsize(out), 'got': os.path.getsize(out), 'type': 'video/mp4' if video else 'image/png'}
-            save_job(jj)
-        if CFG.get('copyTo'):
-            try:
-                os.makedirs(CFG['copyTo'], exist_ok=True)
-                safe = re.sub(r'[^A-Za-z0-9 ._-]', '_', j.get('name') or 'TrivediAI').strip()[:50] or 'TrivediAI'
-                shutil.copyfile(out, os.path.join(CFG['copyTo'], 'TrivediAI %s %s%s' % (safe, j['id'][:6], os.path.splitext(out)[1])))
-            except OSError as x:
-                logf.write(('\nCould not copy to ' + CFG['copyTo'] + ': ' + str(x) + '\n').encode())
-        return 'done', ''
+        return save_result(j, out, video, logf)
     finally:
         RUNNING['proc'] = None
         logf.close()
+
+
+def save_result(j, out, video, logf):
+    with LOCK:
+        jj = read_job(j['id'])
+        jj['files']['result'] = {'name': 'result' + os.path.splitext(out)[1], 'file': os.path.basename(out), 'size': os.path.getsize(out), 'got': os.path.getsize(out), 'type': 'video/mp4' if video else 'image/png'}
+        save_job(jj)
+    if CFG.get('copyTo'):
+        try:
+            os.makedirs(CFG['copyTo'], exist_ok=True)
+            safe = re.sub(r'[^A-Za-z0-9 ._-]', '_', j.get('name') or 'TrivediAI').strip()[:50] or 'TrivediAI'
+            shutil.copyfile(out, os.path.join(CFG['copyTo'], 'TrivediAI %s %s%s' % (safe, j['id'][:6], os.path.splitext(out)[1])))
+        except OSError as x:
+            logf.write(('\nCould not copy to ' + CFG['copyTo'] + ': ' + str(x) + '\n').encode())
+    return 'done', ''
 
 
 # ---------- TrivediAI Ad Maker (trivedipos.com/ai, Dec 16 2026) ----------
@@ -1663,11 +1724,14 @@ def run_ad_make(j, d, logf):
     return 'done', ''
 
 
-def run_long_video(j, d, m, W, H, frames, nparts, starts, out, logf):
+def run_long_video(j, d, m, W, H, frames, nparts, starts, out, logf, prompt=None, people=None):
     """A video longer than 10 s (or from several pictures): made in parts, then joined. Part n starts from the owner's picture n
-    when there is one, otherwise from the last frame of the part before."""
+    when there is one, otherwise from the last frame of the part before. people: the owner's own photos (keep-the-person on):
+    the last frame then gets the person's face put back from the photo, so he still looks the same in every part."""
     starts = starts if isinstance(starts, list) else [starts]
     start = starts[0] if starts else None
+    prompt = prompt or j['prompt']
+    person = people[0] if people else None
     ff = ad_cfg().get('ffmpeg') or ''
     if not os.access(ff, os.X_OK):
         return 'failed', 'Videos longer than 10 seconds need the Ad Maker set-up on the Mac (ffmpeg).'
@@ -1675,7 +1739,7 @@ def run_long_video(j, d, m, W, H, frames, nparts, starts, out, logf):
     for i in range(nparts):
         seg = os.path.join(d, 'part%d.mp4' % (i + 1))
         set_progress(j['id'], int(i * 100 / nparts), 'Making part %d of %d' % (i + 1, nparts))
-        cmd = [m['cli'], 'generate', '--local', '--no-download-missing', '--disable-preview', '--model', m['videoModel'], '--prompt', j['prompt'],
+        cmd = [m['cli'], 'generate', '--local', '--no-download-missing', '--disable-preview', '--model', m['videoModel'], '--prompt', prompt,
                '--width', str(W), '--height', str(H), '--output', seg, '--frames', str(frames), '--video-format', 'h264']
         if m.get('modelsDir'):
             cmd += ['--models-dir', m['modelsDir']]
@@ -1690,9 +1754,16 @@ def run_long_video(j, d, m, W, H, frames, nparts, starts, out, logf):
         parts.append(seg)
         if i < nparts - 1 and i + 1 < len(starts) and starts[i + 1]:   # the next of the owner's pictures starts the next part
             img = starts[i + 1]
+            if people and i + 1 < len(people) and people[i + 1]:
+                person = people[i + 1]
         elif i < nparts - 1:                     # the next part carries on from this part's last picture
             img = os.path.join(d, 'last%d.png' % (i + 1))
             ffmpeg(['-sseof', '-0.2', '-i', seg, '-frames:v', '1', '-update', '1', img], logf)
+            if person and os.path.isfile(img):   # the face drifts a little in every part: put the person from his photo back
+                set_progress(j['id'], int((i + 1) * 100 / nparts), 'Keeping the same person for part %d' % (i + 2))
+                img = keep_person(m, img, os.path.join(d, 'last%d-same.png' % (i + 1)), W, H, REANCHOR, logf, ref=person) or img
+                if read_job(j['id']).get('cancel'):
+                    return 'cancelled', ''
     lst = os.path.join(d, 'parts.txt')
     with open(lst, 'w') as fh:
         fh.write(''.join("file '%s'\n" % p.replace("'", "'\\''") for p in parts))
