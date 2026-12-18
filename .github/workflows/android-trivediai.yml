@@ -1,0 +1,114 @@
+# TrivediAI for Android (native app, folder android-trivediai/). Builds the signed APK and the Play Store bundle, then takes
+# screenshots on an Android test phone (emulator) with made-up chats (debug build, demo mode), saved to branch trivediai-shots.
+# On main, the APK and bundle go to the GitHub release "trivediai-android-latest".
+name: TrivediAI Android app
+on:
+  push:
+    paths: ['android-trivediai/**', '.github/workflows/android-trivediai.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: trivediai-android-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Signing key (from repository secrets, if set)
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KS_B64" ]; then echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.jks"; echo "KS_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"; echo "SIGNED=release" >> "$GITHUB_ENV"; else echo "SIGNED=debug" >> "$GITHUB_ENV"; fi
+      - name: Build (test build, APK and Play Store bundle)
+        env:
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          VERSION_CODE: ${{ github.run_number }}
+          VERSION_NAME: '1.0.0'
+        run: |
+          set -o pipefail
+          gradle -p android-trivediai assembleDebug assembleRelease bundleRelease --no-daemon --stacktrace 2>&1 | tee build.log
+      - name: Show the errors
+        if: failure()
+        run: |
+          grep -E "^e: |error:|FAILURE|What went wrong" -A3 build.log | head -150 || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: trivediai-apks
+          path: |
+            android-trivediai/app/build/outputs/apk/debug/app-debug.apk
+            android-trivediai/app/build/outputs/apk/release/app-release.apk
+            android-trivediai/app/build/outputs/bundle/release/app-release.aab
+      - name: Test build to the trivediai-android-test release (other branches)
+        if: github.ref != 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android-trivediai/app/build/outputs/apk/release/app-release.apk TrivediAI-test.apk
+          gh release view trivediai-android-test >/dev/null 2>&1 || gh release create trivediai-android-test --title "TrivediAI for Android (test build)" --notes "Test build, not live." --prerelease --latest=false
+          gh release upload trivediai-android-test TrivediAI-test.apk --clobber
+      - name: Publish to the trivediai-android-latest release (main only)
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android-trivediai/app/build/outputs/apk/release/app-release.apk TrivediAI.apk
+          cp android-trivediai/app/build/outputs/bundle/release/app-release.aab TrivediAI.aab
+          printf '{"version":"1.0.0","build":%s,"signed":"%s","commit":"%s"}\n' "${{ github.run_number }}" "$SIGNED" "${{ github.sha }}" > trivediai-android-build.json
+          gh release view trivediai-android-latest >/dev/null 2>&1 || gh release create trivediai-android-latest --title "TrivediAI for Android" --notes "Latest Android build of TrivediAI." --latest=false
+          gh release upload trivediai-android-latest TrivediAI.apk TrivediAI.aab trivediai-android-build.json --clobber
+  shots:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: trivediai-apks
+          path: apks
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Screenshots on the test phone
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disk-size: 4G
+          ram-size: 4096M
+          disable-animations: true
+          script: |
+            adb shell settings put global hide_error_dialogs 1; sleep 25; adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null
+            find apks -name app-debug.apk -exec adb install -r {} \;
+            mkdir -p out
+            for s in signin home chat math files media drawer code; do adb shell am force-stop com.trivedipos.trivediai; adb shell am start -n com.trivedipos.trivediai/.MainActivity --ez demo true --es screen $s; sleep 7; adb exec-out screencap -p > out/$s.png; done
+            adb shell am force-stop com.trivedipos.trivediai; adb shell am start -n com.trivedipos.trivediai/.MainActivity --ez demo true --es screen home; sleep 6; adb shell input tap 99 2100; sleep 2; adb exec-out screencap -p > out/plus.png
+            adb shell am force-stop com.trivedipos.trivediai; adb shell am start -n com.trivedipos.trivediai/.MainActivity --ez demo true --es screen home; sleep 6; adb shell input tap 300 200; sleep 2; adb exec-out screencap -p > out/models.png
+            adb shell am force-stop com.trivedipos.trivediai; adb shell am start -n com.trivedipos.trivediai/.MainActivity --ez demo true --es screen media; sleep 6; adb shell input tap 609 1840; sleep 2; adb exec-out screencap -p > out/adopts.png
+            adb logcat -d | grep -E "AndroidRuntime|FATAL|trivediai" | tail -80 > out/log.txt || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: trivediai-shots
+          path: out/
+      - name: Save the screenshots to the branch trivediai-shots
+        if: always()
+        run: |
+          mkdir -p /tmp/sh && cp -r out/. /tmp/sh/ 2>/dev/null; cd /tmp/sh
+          git init -q && git checkout -q -b trivediai-shots
+          git config user.name "github-actions" && git config user.email "actions@github.com"
+          git add -A && git commit -qm "TrivediAI screenshots from run ${{ github.run_id }}" || exit 0
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" trivediai-shots

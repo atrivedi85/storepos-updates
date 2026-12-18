@@ -118,7 +118,7 @@ function shell() {
       <nav class="tree" id="projs" aria-label="Projects"></nav>
       <div class="shead"><span>Chats</span></div>
       <div class="chats" id="chats"></div>
-      <div class="sfoot"><span id="stat"></span><span>${esc(ST.name || '')} · <a href="/account">My account</a> · <a href="/">Home</a></span></div></aside>
+      <div class="sfoot"><span id="stat"></span><span>${esc(ST.name || '')} · <a href="/account">My account</a> · <a href="/ai/android">Android app</a> · <a href="/">Home</a></span></div></aside>
     <div class="scrim" id="scrim"></div>
     <section class="main"><div class="top"><button type="button" class="ib menu" id="menu" aria-label="Chats and projects">${I.menu}</button><h1 id="ttl"></h1>
       <select id="proj" class="tsel" aria-label="Project for this chat"></select><select id="model" class="tsel" aria-label="AI model"></select></div>

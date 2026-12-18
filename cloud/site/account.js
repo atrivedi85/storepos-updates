@@ -76,6 +76,7 @@
       else h += pos.map(function (s) { return appRow(esc(s.name), '<span class="pill">' + esc(ROLE[s.role] || s.role) + '</span>' + (s.pending ? ' <span class="pill w">Waiting for approval</span>' : ''), s.pending ? '' : openBtn('/pos/?store=' + encodeURIComponent(s.storeId), 'Open back office', ' aria-label="Open back office for ' + esc(s.name) + '"')); }).join('');
     }
     var more = [];
+    if (A.ai || A.aimedia || (me && me.admin)) more.push(appRow('TrivediAI', '<span class="apsub">Your AI assistant. Also an Android app.</span>', openBtn('/ai/', 'Open') + ' ' + openBtn('/ai/android', 'Get the Android app')));
     if (A.pdf) more.push(appRow('PdfStudio', '<span class="apsub">Edit and sign PDFs</span>', openBtn('/pdfstudio/', 'Open')));
     if (A.draft) more.push(appRow('DraftStudio', '<span class="apsub">Drafting (CAD)</span>', openBtn('/draft/', 'Open')));
     if (A.math) more.push(appRow('Kids Math', '', openBtn('/math/', 'Open')));

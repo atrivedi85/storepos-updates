@@ -120,6 +120,20 @@ The entry names the agent and app, explains what changed, links the branch, comm
 
 ## Log
 
+### 2026-12-17 6:40 pm — Claude — TrivediAI Android app LIVE (owner: "Yes"), Google Play setup next
+- Merged `trivediai-android`. Download: trivedipos.com/ai/android (302 to the GitHub release `trivediai-android-latest` TrivediAI.apk), linked in the /ai
+  sidebar ("Android app") and on My account (new TrivediAI row for people with TrivediAI). Privacy page trivedipos.com/ai/privacy (`cloud/site/ai-privacy.html`).
+- Tests: cloud 102 pass, hotel 458 pass. NOT finished: Google Play app "TrivediAI" (closed test) — see play-status notes.
+
+### 2026-12-17 6:15 pm — Claude — TrivediAI Android app (native), on a branch (waiting for the owner's OK)
+- New folder `android-trivediai/` (Kotlin + Jetpack Compose, package `com.trivedipos.trivediai`, min Android 8), workflow `android-trivediai.yml`
+  (signed APK + AAB with the Store POS key; screenshots on a test phone in demo mode to branch `trivediai-shots`; test APK to release `trivediai-android-test`).
+- Uses the same server as trivedipos.com/ai (no server change): sign-in once through the website's own page in a WebView (cookie), chats + projects,
+  model picker, answers word by word with Markdown, photos (camera/gallery), files (PDF via pdfbox-android, Word, Excel, PowerPoint, text), scanned PDFs to
+  the picture reader, document/sheet/pdfedit file cards (Print/Save as PDF, Word, Excel, CSV, change words in a PDF), voice (Android speech, EN/GU/HI) and
+  Listen, share-into-app, pictures/video/ads + plan review + brand kit, notifications when a job is done (WorkManager), owner-only TrivediAI Code screen.
+- Branch `trivediai-android`. NOT finished: owner approval, then merge to main (puts TrivediAI.apk on release `trivediai-android-latest`) and a download link.
+
 - **2026-12-17 5:57 PM, Mac AI (TrivediAI Code, qwen3-coder-next:latest)**: owner asked "it is still not fixed. Look at the screenshot again i have highlighted the letters we need that background to match the other colors". I've updated the CSS to fix the background color when clicking on day rows in the Back Office. The change ensures that when a day row is expanded, the sub-table inside matches the dark background of the day row instead of staying white. Specifically, I added `tr.dayrow.open .sub{background:var(--g2)}` to the style.css file and updated the version number in index.html to force browsers to reload th Files: cloud/site/office/index.html, cloud/site/office/style.css. (Made by the AI on the Mac; treat like DeepSeek changes: do not undo without the owner.)
 - **2026-12-17, Claude (cloud)**: Store POS **1.28.3**: the Remove Line and Age Check quick keys are red (class qred; every other quick key stays black). Asked by Kapil Vape Shop. source/app/index.html (QA + .quick .qk.qred). latest.json points to updates/StorePOS-Update-1.28.3.posupdate. Nothing left open.
 - **2026-12-17, Claude (cloud)**: Store POS **1.28.2**: on the touch (on-screen) keypad, pressing "." in a number box (item Price, Cost, etc.) emptied it, because a number box throws away "19." while it is being typed. Now, while the on-screen pad types in a number box, it is a plain box with the decimal pad. source/app/index.html (oskShow). latest.json points to updates/StorePOS-Update-1.28.2.posupdate. Nothing left open; Kapil Vape Shop reported it.

@@ -1,0 +1,265 @@
+package com.trivedipos.trivediai
+
+import android.app.Activity
+import android.net.Uri
+import android.webkit.WebView
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.PictureAsPdf
+import androidx.compose.material.icons.outlined.TableChart
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+
+// ---------------- pictures, videos and ads made on the Mac ----------------
+@Composable
+fun MediaBubble(m: JSONObject, tick: Int) {
+    val ctx = LocalContext.current
+    val mode = m.s("mode"); val st = m.s("state")
+    // the clock on a job that is being made
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    if (st == "working") LaunchedEffect(m.s("job")) { while (true) { delay(1000); now = System.currentTimeMillis() } }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (mode == "code") { Text("A code change from TrivediAI Code. Open TrivediAI Code from the menu to see it.", color = T.mut, fontSize = 14.sp); return@Column }
+        if (m.s("rewrote").isNotEmpty()) Text("Changed your earlier request as you asked.", color = T.mut, fontSize = 13.sp)
+        if (st == "rewriting") { Dots("Changing your earlier request…"); return@Column }
+        if (mode == "ad" && st == "review" && m.has("plan")) { AdPlan(m); return@Column }
+        when {
+            st == "done" -> {
+                val tall = (m.optJSONObject("ask")?.s("shape") ?: "") == "tall"
+                if (mode == "video" || mode == "ad") VideoBox(Api.fileUrl(m.s("job")), tall) else NetImage(Api.fileUrl(m.s("job")), Modifier.fillMaxWidth().heightIn(max = 460.dp).clip(RoundedCornerShape(12.dp)), desc = m.s("prompt"))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Btn("Download") { FileSkills.download(ctx, Api.fileUrl(m.s("job"), dl = true), "TrivediAI-" + m.s("job") + if (mode == "image") ".png" else ".mp4"); S.toast("Downloading to Downloads › TrivediAI") }
+                    if (mode != "ad") Btn("Change this") { S.changeThis(m) }
+                }
+                val took = m.optLong("took")
+                if (took > 0) Text((when (mode) { "video" -> "Video"; "ad" -> "Ad" + (if (m.optDouble("seconds", 0.0) > 0) " · " + Math.round(m.optDouble("seconds")) + " s long" else ""); else -> "Picture" }) + " · made on the Mac in " + mmss(took), color = T.dim, fontSize = 12.sp)
+            }
+            st == "failed" || st == "cancelled" || m.s("error").isNotEmpty() -> {
+                Text(if (st == "cancelled") "Cancelled." else m.s("error").ifEmpty { "It stopped with a problem." }, color = T.bad, fontSize = 14.sp)
+                if (m.has("ask")) Btn("Try again") { S.tryAgain(m) }
+            }
+            else -> {
+                val what = when (mode) { "video" -> "video"; "ad" -> "ad"; else -> "picture" }
+                val planning = mode == "ad" && m.s("phase") != "make"
+                val t = when {
+                    st == "uploading" -> "Sending your files to the Mac… " + m.optInt("pct") + "%"
+                    st == "waiting" -> if (m.optInt("ahead") > 0) "Waiting for ${m.optInt("ahead")} job" + (if (m.optInt("ahead") > 1) "s" else "") + " ahead of it" else "Starting…"
+                    planning -> "Planning the scenes…"
+                    m.s("note").isNotEmpty() -> m.s("note") + "…"
+                    else -> "Making your $what…"
+                }
+                Dots(t)
+                val el = if (m.optLong("started") > 0) now - m.optLong("started") else 0
+                val eta = m.optLong("eta") * 1000
+                if (st == "working" && !planning) {
+                    val pct = if (m.optInt("progress") > 0) m.optInt("progress") else if (eta > 0) minOf(95, (el * 100 / eta).toInt()) else 1
+                    Bar(pct)
+                }
+                if (st == "working" && el > 0) Text(mmss(el) + if (eta > 0) " · usually about " + mmss(eta) else "", color = T.dim, fontSize = 12.sp)
+                Text(if (planning) "The AI is splitting your script into scenes. You check them before anything is made." else if (mode == "image") "This takes about half a minute." else "You can close the app. It keeps being made on the Mac, and you get a notification when it is ready.", color = T.mut, fontSize = 13.sp)
+                if (m.s("job").isNotEmpty() && (st == "waiting" || st == "working")) Btn("Cancel") { S.cancel(m) }
+            }
+        }
+    }
+}
+
+/** The ad's plan: each scene can be changed before it is made (what we see, what is said, words on screen, which photo). */
+@Composable
+fun AdPlan(m: JSONObject) {
+    val plan = m.optJSONArray("plan") ?: JSONArray()
+    val voice = m.optJSONObject("ask")?.s("voice") ?: "woman"
+    val mine = m.strs("picNames"); val site = S.kit?.optJSONObject("site")?.list("photos") ?: emptyList()
+    var ver by remember { mutableIntStateOf(0) }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        val n = plan.length()
+        Text("Here is the plan: $n scene" + (if (n > 1) "s" else "") + ". Change anything you like, then tap Make the ad. It takes about ${maxOf(2, Math.round(n * 3.5))} minutes on the Mac.", color = T.ink, fontSize = 15.sp, lineHeight = 21.sp)
+        key(ver) {
+            for (i in 0 until n) {
+                val sc = plan.getJSONObject(i)
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).border(1.dp, T.line, RoundedCornerShape(12.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Scene ${i + 1}", color = T.sun, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        if (n > 1) TextBtn("Remove", T.bad) { val a = JSONArray(); for (k in 0 until plan.length()) if (k != i) a.put(plan.get(k)); m.put("plan", a); ver++; S.save(); S.bump() }
+                    }
+                    Field("What we see", sc.s("show")) { sc.put("show", it); S.save() }
+                    if (voice != "none") Field("What is said", sc.s("say")) { sc.put("say", it); S.save() }
+                    Field("Words on screen", sc.s("caption"), single = true) { sc.put("caption", it); S.save() }
+                    if (mine.isNotEmpty() || site.isNotEmpty()) PhotoPick(sc, mine, site)
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Btn("Make the ad", sun = true) { S.makeAd(m) }; Btn("Cancel") { S.cancel(m) } }
+    }
+}
+@Composable private fun Field(label: String, v0: String, single: Boolean = false, put: (String) -> Unit) {
+    var v by remember { mutableStateOf(v0) }
+    OutlinedTextField(v, { v = it; put(it) }, label = { Text(label) }, singleLine = single, minLines = if (single) 1 else 2, modifier = Modifier.fillMaxWidth(), textStyle = TextStyle(fontSize = 15.sp))
+}
+@Composable private fun PhotoPick(sc: JSONObject, mine: List<String>, site: List<JSONObject>) {
+    var open by remember { mutableStateOf(false) }; var cur by remember { mutableStateOf(sc.s("photo")) }
+    val label = when { cur.isEmpty() -> "The AI makes it"; cur.startsWith("u") -> "My picture " + cur.drop(1) + ": " + mine.getOrElse((cur.drop(1).toIntOrNull() ?: 1) - 1) { "" }.take(30); else -> "My website photo " + (site.indexOfFirst { it.s("id") == cur } + 1) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Picture: ", color = T.mut, fontSize = 14.sp)
+        Box { Text(label, color = T.go, fontSize = 14.sp, textDecoration = TextDecoration.Underline, modifier = Modifier.clickable { open = true }.padding(vertical = 8.dp))
+            DropdownMenu(open, { open = false }) {
+                DropdownMenuItem(text = { Text("The AI makes it") }, onClick = { cur = ""; sc.put("photo", ""); open = false; S.save() })
+                mine.forEachIndexed { k, nm -> DropdownMenuItem(text = { Text("My picture ${k + 1}: " + nm.take(36)) }, onClick = { cur = "u${k + 1}"; sc.put("photo", cur); open = false; S.save() }) }
+                site.forEachIndexed { k, p -> DropdownMenuItem(text = { Text("My website photo ${k + 1}") }, leadingIcon = { NetImage(Api.brandUrl("photo:" + p.s("id")), Modifier.size(40.dp), crop = true) }, onClick = { cur = p.s("id"); sc.put("photo", cur); open = false; S.save() }) }
+            }
+        }
+        if (cur.startsWith("p")) NetImage(Api.brandUrl("photo:$cur"), Modifier.padding(start = 8.dp).size(44.dp).clip(RoundedCornerShape(6.dp)), crop = true)
+    }
+}
+
+// ---------------- file cards: documents (PDF / Word), spreadsheets (Excel), changed PDFs ----------------
+private val fileOut = HashMap<String, String>()
+@Composable
+fun FileCard(f: Blk.File) {
+    val ctx = LocalContext.current
+    val act = ctx as? Activity
+    val scope = rememberCoroutineScope()
+    var out by remember(f.body) { mutableStateOf(fileOut[f.body] ?: "") }
+    var working by remember { mutableStateOf(false) }
+    val pickPdf = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u: Uri? ->
+        if (u != null) { val n = Readers.name(ctx, u); try { S.PDFS[n] = Readers.bytes(ctx, u); out = "Got $n. Tap Make the new PDF again." } catch (e: Exception) { out = "Could not open $n." } }
+    }
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).border(1.dp, T.line, RoundedCornerShape(14.dp)).background(T.side).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.material3.Icon(when (f.kind) { "sheet" -> Icons.Outlined.TableChart; "pdfedit" -> Icons.Outlined.PictureAsPdf; else -> Icons.Outlined.Description }, null, tint = T.sun)
+            Text("  " + (if (f.kind == "pdfedit") "Change words in " + f.name.ifEmpty { "your PDF" } else f.name.ifEmpty { if (f.kind == "sheet") "Spreadsheet" else "Document" }), color = T.ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, modifier = Modifier.weight(1f))
+            Text(when (f.kind) { "sheet" -> "Excel"; "pdfedit" -> "PDF"; else -> "PDF · Word" }, color = T.dim, fontSize = 12.sp)
+        }
+        when (f.kind) {
+            "document" -> {
+                val html = FileSkills.cleanHtml(f.body)
+                AndroidView({ c -> WebView(c).apply { settings.javaScriptEnabled = false; setBackgroundColor(android.graphics.Color.WHITE); loadDataWithBaseURL(null, html, "text/html", "utf-8", null) } },
+                    Modifier.fillMaxWidth().height(380.dp).clip(RoundedCornerShape(8.dp)), update = { })
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Btn("Print / Save as PDF", sun = true) { if (act != null) FileSkills.print(act, f.body, f.name) }
+                    Btn("Save Word") { out = FileSkills.saveDownload(ctx, FileSkills.fname(f.name, ".doc"), "application/msword", FileSkills.word(f.body)) }
+                    Btn("Share Word") { FileSkills.share(ctx, FileSkills.fname(f.name, ".doc"), "application/msword", FileSkills.word(f.body)) }
+                }
+            }
+            "sheet" -> {
+                val rows = remember(f.body) { FileSkills.csv(f.body) }
+                TableBox(rows.take(40))
+                if (rows.size > 40) Text("Showing the first 40 of ${rows.size} rows.", color = T.dim, fontSize = 12.sp)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val x = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                    Btn("Save Excel", sun = true) { out = FileSkills.saveDownload(ctx, FileSkills.fname(f.name, ".xlsx"), x, FileSkills.xlsx(rows, FileSkills.fname(f.name, ""))) }
+                    Btn("Share Excel") { FileSkills.share(ctx, FileSkills.fname(f.name, ".xlsx"), x, FileSkills.xlsx(rows, FileSkills.fname(f.name, ""))) }
+                    Btn("Save CSV") { out = FileSkills.saveDownload(ctx, FileSkills.fname(f.name, ".csv"), "text/csv", ("\uFEFF" + f.body).toByteArray()) }
+                }
+            }
+            else -> {
+                val list = remember(f.body) { try { val a = JSONArray(f.body); (0 until a.length()).map { a.getJSONObject(it) }.map { FileSkills.Edit(it.s("find"), it.s("replace")) } } catch (e: Exception) { emptyList() } }
+                if (list.isEmpty()) Text("The AI did not list the changes clearly. Ask again.", color = T.bad, fontSize = 14.sp)
+                list.forEach { e -> Text(androidx.compose.ui.text.buildAnnotatedString {
+                    pushStyle(androidx.compose.ui.text.SpanStyle(textDecoration = TextDecoration.LineThrough, color = T.mut)); append(e.find); pop(); append("  →  ")
+                    pushStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.SemiBold)); append(e.replace); pop() }, color = T.ink, fontSize = 14.sp) }
+                if (list.isNotEmpty()) Btn(if (working) "Making…" else "Make the new PDF", sun = true, enabled = !working) {
+                    val bytes = S.PDFS[f.name] ?: S.PDFS.values.singleOrNull()
+                    if (bytes == null) { out = "Pick the PDF to change."; pickPdf.launch(arrayOf("application/pdf")); return@Btn }
+                    working = true
+                    scope.launch {
+                        try {
+                            val r = withContext(Dispatchers.IO) { FileSkills.pdfReplace(ctx, bytes, list) }
+                            val name = FileSkills.fname(f.name, "") + " - new.pdf"
+                            out = FileSkills.saveDownload(ctx, name, "application/pdf", r.bytes) + "\n" + r.notes.joinToString(" ")
+                            FileSkills.share(ctx, name, "application/pdf", r.bytes)
+                        } catch (e: Throwable) { out = "Could not change the PDF: " + (e.message ?: e.toString()) }
+                        working = false
+                    }
+                }
+            }
+        }
+        if (out.isNotEmpty()) { fileOut[f.body] = out; Text(out, color = T.mut, fontSize = 13.sp) }
+    }
+}
+
+// ---------------- brand kit: logo, ending card, music, website (used in every ad) ----------------
+@Composable
+fun BrandKit(close: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var info by remember { mutableStateOf(S.kit) }
+    var busyK by remember { mutableStateOf("") }
+    var site by remember { mutableStateOf(info?.optJSONObject("site")?.s("url") ?: "") }
+    var err by remember { mutableStateOf("") }
+    var t by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    suspend fun reload() { try { info = Api.get("brand"); S.kit = info; t = System.currentTimeMillis() } catch (e: Exception) { err = e.message ?: "" } }
+    LaunchedEffect(Unit) { reload() }
+    LaunchedEffect(info?.optJSONObject("site")?.s("state")) { while (info?.optJSONObject("site")?.s("state") == "working") { delay(2500); reload() } }
+    var kind by remember { mutableStateOf("") }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u: Uri? ->
+        if (u != null && kind.isNotEmpty()) { val k = kind; busyK = k; scope.launch { try { Api.upload(ctx, "brand/upload?kind=$k", u, Readers.name(ctx, u)) { p -> busyK = "$k:$p" }; reload() } catch (e: Exception) { err = e.message ?: "" }; busyK = "" } }
+    }
+    val rows = listOf(Triple("logo", "Logo", "In the top corner of every scene. A PNG with a see-through background looks best."),
+        Triple("end", "Ending card", "Shown at the end (4 seconds), like your address and phone. A picture or a short video."),
+        Triple("music", "Music", "Plays quietly under the voice. Use music you have the right to use."))
+    AlertDialog(onDismissRequest = close, containerColor = T.panel, title = { Text("Brand kit", color = T.ink) }, text = {
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Text("Saved on the Mac and used in every ad you make.", color = T.mut, fontSize = 13.sp)
+            rows.forEach { (k, name, help) ->
+                val f = info?.optJSONObject(k)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(52.dp).clip(RoundedCornerShape(8.dp)).background(T.bg), contentAlignment = Alignment.Center) {
+                        if (f != null && k != "music" && !f.s("type").startsWith("video/")) NetImage(Api.brandUrl(k, t), Modifier.fillMaxSize()) else Text(if (f == null) "None" else if (k == "music") "♪" else "▶", color = T.dim, fontSize = 12.sp)
+                    }
+                    Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                        Text(name, color = T.ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                        Text(if (busyK.startsWith(k)) "Uploading… " + busyK.substringAfter(':', "") + "%" else f?.s("name") ?: help, color = T.mut, fontSize = 12.sp)
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        TextBtn(if (f != null) "Replace" else "Upload", T.go) { kind = k; pick.launch(arrayOf(if (k == "music") "audio/*" else if (k == "end") "*/*" else "image/*")) }
+                        if (f != null) TextBtn("Remove", T.bad) { scope.launch { try { info = Api.post("brand/delete", JSONObject().put("kind", k)); S.kit = info } catch (e: Exception) { err = e.message ?: "" } } }
+                    }
+                }
+            }
+            HorizontalDivider(color = T.line)
+            Text("Your website", color = T.ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+            Text("TrivediAI reads your name, phone, address and photos from it, for the ending card and the scenes.", color = T.mut, fontSize = 12.sp)
+            OutlinedTextField(site, { site = it }, singleLine = true, label = { Text("Website, like flyfast.in") }, modifier = Modifier.fillMaxWidth())
+            val si = info?.optJSONObject("site")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Btn("Read my website", sun = true, enabled = site.isNotBlank() && si?.s("state") != "working") { scope.launch { try { info = Api.post("brand/site", JSONObject().put("url", site.trim())); S.kit = info } catch (e: Exception) { err = e.message ?: "" } } }
+                if (si != null && si.s("url").isNotEmpty()) Btn("Forget website") { scope.launch { try { info = Api.post("brand/delete", JSONObject().put("kind", "site")); S.kit = info } catch (e: Exception) { err = e.message ?: "" } } }
+            }
+            if (si?.s("state") == "working") Dots("Reading your website… up to a minute.")
+            if (si != null && si.s("error").isNotEmpty()) Text(si.s("error"), color = T.bad, fontSize = 13.sp)
+            if (si != null && si.s("url").isNotEmpty() && si.s("state") != "working") {
+                listOf("Name" to si.s("name"), "Phone" to si.s("phone"), "E-mail" to si.s("email"), "Address" to si.s("address")).filter { it.second.isNotEmpty() }.forEach { (a, b) -> Text("$a: $b", color = T.ink, fontSize = 13.sp) }
+                val ph = si.list("photos")
+                Text("Photos: ${ph.size} found" + if (ph.isNotEmpty()) " (pick them for a scene in the plan)" else "", color = T.mut, fontSize = 13.sp)
+                if (ph.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) { ph.take(12).forEach { NetImage(Api.brandUrl("photo:" + it.s("id")), Modifier.size(64.dp).clip(RoundedCornerShape(6.dp)), crop = true) } }
+            }
+            if (err.isNotEmpty()) Text(err, color = T.bad, fontSize = 13.sp)
+        }
+    }, confirmButton = { TextButton(onClick = close) { Text("Done") } })
+}
