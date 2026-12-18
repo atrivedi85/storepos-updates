@@ -83,6 +83,7 @@ jobs:
           ram-size: 4096M
           disable-animations: true
           script: |
+            adb shell settings put global hide_error_dialogs 1; sleep 25; adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null
             find apks -name app-debug.apk -exec adb install -r {} \;
             mkdir -p out
             for s in signin home chat math files media drawer code; do adb shell am force-stop com.trivedipos.trivediai; adb shell am start -n com.trivedipos.trivediai/.MainActivity --ez demo true --es screen $s; sleep 7; adb exec-out screencap -p > out/$s.png; done
