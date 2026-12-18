@@ -94,7 +94,7 @@ fun MediaBubble(m: JSONObject, tick: Int) {
 fun AdPlan(m: JSONObject) {
     val plan = m.optJSONArray("plan") ?: JSONArray()
     val voice = m.optJSONObject("ask")?.s("voice") ?: "woman"
-    val mine = m.strs("picNames"); val site = S.kit?.optJSONObject("site")?.list("photos") ?: emptyList()
+    val mine = m.strs("picNames"); val site = S.kit?.optJSONObject("site")?.list("photos")?.filter { it.optBoolean("use", true) } ?: emptyList()
     var ver by remember { mutableIntStateOf(0) }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         val n = plan.length()
@@ -121,19 +121,21 @@ fun AdPlan(m: JSONObject) {
     var v by remember { mutableStateOf(v0) }
     OutlinedTextField(v, { v = it; put(it) }, label = { Text(label) }, singleLine = single, minLines = if (single) 1 else 2, modifier = Modifier.fillMaxWidth(), textStyle = TextStyle(fontSize = 15.sp))
 }
+private val LINKN = mapOf("website" to "Website", "maps" to "Google Maps", "facebook" to "Facebook", "instagram" to "Instagram")
+private val PHN = mapOf("website" to "Website photo", "maps" to "Google Maps photo", "facebook" to "Facebook picture", "instagram" to "Instagram picture")
 @Composable private fun PhotoPick(sc: JSONObject, mine: List<String>, site: List<JSONObject>) {
     var open by remember { mutableStateOf(false) }; var cur by remember { mutableStateOf(sc.s("photo")) }
-    val label = when { cur.isEmpty() -> "The AI makes it"; cur.startsWith("u") -> "My picture " + cur.drop(1) + ": " + mine.getOrElse((cur.drop(1).toIntOrNull() ?: 1) - 1) { "" }.take(30); else -> "My website photo " + (site.indexOfFirst { it.s("id") == cur } + 1) }
+    val label = when { cur.isEmpty() -> "The AI makes it"; cur.startsWith("u") -> "My picture " + cur.drop(1) + ": " + mine.getOrElse((cur.drop(1).toIntOrNull() ?: 1) - 1) { "" }.take(30); else -> (PHN[site.firstOrNull { it.s("id") == cur }?.s("src")] ?: "Website photo") + " " + cur.drop(1) }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text("Picture: ", color = T.mut, fontSize = 14.sp)
         Box { Text(label, color = T.go, fontSize = 14.sp, textDecoration = TextDecoration.Underline, modifier = Modifier.clickable { open = true }.padding(vertical = 8.dp))
             DropdownMenu(open, { open = false }) {
                 DropdownMenuItem(text = { Text("The AI makes it") }, onClick = { cur = ""; sc.put("photo", ""); open = false; S.save() })
                 mine.forEachIndexed { k, nm -> DropdownMenuItem(text = { Text("My picture ${k + 1}: " + nm.take(36)) }, onClick = { cur = "u${k + 1}"; sc.put("photo", cur); open = false; S.save() }) }
-                site.forEachIndexed { k, p -> DropdownMenuItem(text = { Text("My website photo ${k + 1}") }, leadingIcon = { NetImage(Api.brandUrl("photo:" + p.s("id")), Modifier.size(40.dp), crop = true) }, onClick = { cur = p.s("id"); sc.put("photo", cur); open = false; S.save() }) }
+                site.forEach { p -> DropdownMenuItem(text = { Text((PHN[p.s("src")] ?: "Website photo") + " " + p.s("id").drop(1)) }, leadingIcon = { NetImage(Api.brandUrl("photo:" + p.s("id")), Modifier.size(40.dp), crop = true) }, onClick = { cur = p.s("id"); sc.put("photo", cur); open = false; S.save() }) }
             }
         }
-        if (cur.startsWith("p")) NetImage(Api.brandUrl("photo:$cur"), Modifier.padding(start = 8.dp).size(44.dp).clip(RoundedCornerShape(6.dp)), crop = true)
+        if (cur.isNotEmpty() && cur[0] in "pgfi") NetImage(Api.brandUrl("photo:$cur"), Modifier.padding(start = 8.dp).size(44.dp).clip(RoundedCornerShape(6.dp)), crop = true)
     }
 }
 
@@ -210,11 +212,11 @@ fun BrandKit(close: () -> Unit) {
     val scope = rememberCoroutineScope()
     var info by remember { mutableStateOf(S.kit) }
     var busyK by remember { mutableStateOf("") }
-    var site by remember { mutableStateOf(info?.optJSONObject("site")?.s("url") ?: "") }
+    var site by remember { mutableStateOf(info?.optJSONObject("site")?.let { it.s("typed").ifEmpty { it.s("url") } } ?: "") }
     var err by remember { mutableStateOf("") }
     var t by remember { mutableLongStateOf(System.currentTimeMillis()) }
     suspend fun reload() { try { info = Api.get("brand"); S.kit = info; t = System.currentTimeMillis() } catch (e: Exception) { err = e.message ?: "" } }
-    LaunchedEffect(Unit) { reload() }
+    LaunchedEffect(Unit) { if (!Api.demo) reload() }
     LaunchedEffect(info?.optJSONObject("site")?.s("state")) { while (info?.optJSONObject("site")?.s("state") == "working") { delay(2500); reload() } }
     var kind by remember { mutableStateOf("") }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u: Uri? ->
@@ -243,21 +245,50 @@ fun BrandKit(close: () -> Unit) {
                 }
             }
             HorizontalDivider(color = T.line)
-            Text("Your website", color = T.ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-            Text("TrivediAI reads your name, phone, address and photos from it, for the ending card and the scenes.", color = T.mut, fontSize = 12.sp)
-            OutlinedTextField(site, { site = it }, singleLine = true, label = { Text("Website, like flyfast.in") }, modifier = Modifier.fillMaxWidth())
+            // Dec 18 2026: one box for the business; the Mac finds Google Maps, the website, Facebook and Instagram (like the website)
+            Text("Your business", color = T.ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+            Text("Type your website, or your business name and city. We find your Google Maps, Facebook and Instagram too. You can also paste links, one per line.", color = T.mut, fontSize = 12.sp)
+            OutlinedTextField(site, { site = it }, minLines = 2, label = { Text("Website, or name and city") }, modifier = Modifier.fillMaxWidth())
             val si = info?.optJSONObject("site")
+            suspend fun send(path: String, body: JSONObject) { try { info = Api.post(path, body); S.kit = info } catch (e: Exception) { err = e.message ?: "" } }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Btn("Read my website", sun = true, enabled = site.isNotBlank() && si?.s("state") != "working") { scope.launch { try { info = Api.post("brand/site", JSONObject().put("url", site.trim())); S.kit = info } catch (e: Exception) { err = e.message ?: "" } } }
-                if (si != null && si.s("url").isNotEmpty()) Btn("Forget website") { scope.launch { try { info = Api.post("brand/delete", JSONObject().put("kind", "site")); S.kit = info } catch (e: Exception) { err = e.message ?: "" } } }
+                Btn("Get my business info", sun = true, enabled = site.isNotBlank() && si?.s("state") != "working") { err = ""; scope.launch { send("brand/site", JSONObject().put("url", site.trim())) } }
+                if (si != null && si.list("links").isNotEmpty() || si?.s("url")?.isNotEmpty() == true) Btn("Forget all") { scope.launch { send("brand/delete", JSONObject().put("kind", "site")) } }
             }
-            if (si?.s("state") == "working") Dots("Reading your website… up to a minute.")
+            if (si?.s("state") == "working") Dots("Looking up your business… a minute or two.")
             if (si != null && si.s("error").isNotEmpty()) Text(si.s("error"), color = T.bad, fontSize = 13.sp)
-            if (si != null && si.s("url").isNotEmpty() && si.s("state") != "working") {
+            if (si != null && si.s("state") != "working") {
+                val how = mapOf("website" to "found on your website", "google" to "found by Google", "search" to "found by a web search")
+                si.list("links").forEach { l ->
+                    val use = if (l.isNull("use")) null else l.optBoolean("use"); val ok = l.s("state") == "ok"
+                    Row {
+                        Text(if (use == false) "–" else if (ok) "✓" else "⚠", color = if (use == false) T.dim else if (ok) T.go else T.sun, fontWeight = FontWeight.Bold, modifier = Modifier.width(20.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(LINKN[l.s("kind")] + (how[l.s("how")]?.let { "  ·  $it" } ?: ""), color = T.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            if (l.s("url").isNotEmpty()) Text(l.s("url").replace(Regex("^https?://(www\\.)?"), "").take(60), color = T.mut, fontSize = 12.sp)
+                            if (l.s("note").isNotEmpty()) Text(l.s("note"), color = T.mut, fontSize = 12.sp)
+                            if (use == null && ok) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("Is this yours?", color = T.ink, fontSize = 13.sp)
+                                Btn("Yes") { scope.launch { send("brand/answer", JSONObject().put("kind", l.s("kind")).put("use", true)) } }
+                                Btn("No") { scope.launch { send("brand/answer", JSONObject().put("kind", l.s("kind")).put("use", false)) } }
+                            }
+                        }
+                    }
+                }
                 listOf("Name" to si.s("name"), "Phone" to si.s("phone"), "E-mail" to si.s("email"), "Address" to si.s("address")).filter { it.second.isNotEmpty() }.forEach { (a, b) -> Text("$a: $b", color = T.ink, fontSize = 13.sp) }
                 val ph = si.list("photos")
-                Text("Photos: ${ph.size} found" + if (ph.isNotEmpty()) " (pick them for a scene in the plan)" else "", color = T.mut, fontSize = 13.sp)
-                if (ph.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) { ph.take(12).forEach { NetImage(Api.brandUrl("photo:" + it.s("id")), Modifier.size(64.dp).clip(RoundedCornerShape(6.dp)), crop = true) } }
+                if (ph.isNotEmpty()) {
+                    Text("Photos: ticked ones can be used in ads. Photos by customers are not ticked; tick one only if you may use it.", color = T.mut, fontSize = 12.sp)
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) { ph.take(48).forEach { p ->
+                        Box(Modifier.size(72.dp).clip(RoundedCornerShape(6.dp)).clickable { scope.launch { send("brand/answer", JSONObject().put("photo", p.s("id")).put("on", !p.optBoolean("on", true))) } }) {
+                            NetImage(Api.brandUrl("photo:" + p.s("id")), Modifier.fillMaxSize(), crop = true)
+                            if (!p.optBoolean("use", true)) Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0x88000000)))
+                            Text(if (p.optBoolean("on", true)) "☑" else "☐", color = androidx.compose.ui.graphics.Color.White, fontSize = 18.sp, modifier = Modifier.align(Alignment.TopEnd).padding(2.dp))
+                            Text(when (p.s("src")) { "maps" -> if (p.optBoolean("own", true)) "Maps" else "Customer"; "website" -> "Website"; else -> LINKN[p.s("src")] ?: "" }, color = androidx.compose.ui.graphics.Color.White, fontSize = 10.sp,
+                                modifier = Modifier.align(Alignment.BottomStart).background(androidx.compose.ui.graphics.Color(0x99000000)).padding(horizontal = 3.dp))
+                        }
+                    } }
+                }
             }
             if (err.isNotEmpty()) Text(err, color = T.bad, fontSize = 13.sp)
         }

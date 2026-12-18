@@ -270,7 +270,7 @@ object S {
     private suspend fun addPic(u: Uri, n: String) {
         if (!eyesOn()) { say("Reading pictures needs the picture reader on the Mac, and it is not there yet. Ask the owner."); return }
         if (pics.size >= 4) { say("Up to 4 pictures in one question."); return }
-        try { pics.add(withContext(Dispatchers.IO) { Readers.pic(app, u, n) }) } catch (e: Throwable) { say("$n could not be opened. Try a JPG or PNG.") }
+        try { pics.add(withContext(Dispatchers.IO) { Readers.pic(app, u, n) }.also { it.uri = u }) } catch (e: Throwable) { say("$n could not be opened. Try a JPG or PNG.") }
         bump()
     }
     fun addText(t: String) { input = if (input.isBlank()) t else input + "\n" + t; bump() }
@@ -282,9 +282,17 @@ object S {
     private val FOLLOW = Regex("\\b(it|that|this|same|again|instead|shorter|longer|less than|more than|under \\d|above|previous|last one|the (video|picture|cartoon|clip|script|story))\\b", RegexOption.IGNORE_CASE)
     private val NEWONE = Regex("\\b(a|an|another|new)\\s+(video|picture|photo|image|clip|cartoon|movie|drawing)\\b", RegexOption.IGNORE_CASE)
     private var againing = false
-    fun pickMode(m: String) { mode = m; picked = true; bump() }
-    /** Like the website: the mode follows the words ("make a video of …") until the person picks one. */
-    fun guess() {
+    /** Like the website (owner, Dec 17 2026): the mode changes only when he taps it. Photos added in Chat go with him to Picture / Video. */
+    fun pickMode(m: String) {
+        mode = m; picked = true
+        if ((m == "image" || m == "video") && attach == null && pics.any { it.uri != null }) {
+            val ps = pics.filter { it.uri != null }; pics.removeAll(ps.toSet())
+            attach = Att(ps[0].uri, ps[0].name); ps.drop(1).take(7).forEach { more.add(Att(it.uri, it.name)) }
+        }
+        bump()
+    }
+    fun guess() { }   // Dec 18 2026: never switches by itself any more (it went to Picture/Video while he was only asking how to describe one)
+    @Suppress("unused") private fun oldGuess() {
         if (!mediaOn || picked || mode == "ad") return
         if (pics.isNotEmpty()) { if (mode != "chat") { mode = "chat"; bump() }; return }
         val t = input; val was = mode
