@@ -120,6 +120,7 @@ The entry names the agent and app, explains what changed, links the branch, comm
 
 ## Log
 
+- **2026-12-18, Claude (cloud)**: Back Office grocery amounts: removed the "!important" from the white line (it already wins by coming after the Mac AI line) and added a note saying to change that line for the grocery amount colour, so later colour changes are not silently blocked. style.css, ?v=20261218c.
 - **2026-12-18, Claude (cloud)**: Back Office Grocery Drawer: dollar amounts (day totals and each drop) are white instead of purple so they read on the dark page (owner asked). Added one override line after the Mac AI td.gro line (that line left as is). cloud/site/office/style.css, index.html ?v=20261218b. Nothing left open.
 ### 2026-12-18 9:00 am — Claude — TrivediAI two computers: step 1 LIVE, step 2 PC helper ready (owner away: "take care of everything")
 - Step 1 (website can use the PC) merged to main and live; nothing changes until a PC is paired.

@@ -37,8 +37,9 @@ tfoot td{font-weight:800;background:var(--card)}td.in{color:var(--in)}td.out{col
 .note.gro{background:#f3eefa;border:1px solid #d9c7ec;color:#43295f;font-size:15px}.note.gro b{color:var(--gro)}
 .tile.grobig{background:var(--gro);border-color:var(--gro)}.tile.grobig .c,.tile.grobig .s{color:#e6dcf2}.tile.grobig .n{color:#fff;font-size:32px}
 td.gro,td.n.gro{color:var(--gro);font-weight:700;font-size:15px}
-/* Grocery amounts in white so they read clearly on the dark page (owner, Dec 18 2026) */
-td.gro,td.n.gro{color:#fff!important}
+/* Grocery amounts in white so they read clearly on the dark page (owner, Dec 18 2026). This line wins over the one above.
+   To change the grocery amount colour later, change THIS line. */
+td.gro,td.n.gro{color:#fff}
 /* 🏦 Bank Deposits — hotel safe (green/gold) + grocery safe, blue for the bank (owner, Dec 15 2026) */
 :root{--bank:#1f5fbf}
 .note.bank{background:#eef3fb;border:1px solid #c3d4ee;color:#1c3a63;font-size:15px}.note.bank b{color:var(--bank)}
