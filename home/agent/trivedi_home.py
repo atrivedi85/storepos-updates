@@ -1786,9 +1786,9 @@ def business_info(j, logf):
     mp = info.get('maps') or {}
     if mp and link_use(info, 'maps'):
         out += '\nFROM GOOGLE MAPS: ' + (('%s stars from %s reviews. ' % (mp.get('rating'), mp.get('count'))) if mp.get('rating') else '') + ('Hours: ' + '; '.join(mp.get('hours') or []) if mp.get('hours') else '') + '\n'
-        rv = [r for r in mp.get('reviews') or [] if r.get('text')]
+        rv = [r for r in mp.get('reviews') or [] if r.get('text') and (r.get('rating') or 0) >= 4]   # only good reviews go in an ad
         if rv:
-            out += 'REVIEWS by real customers (use them as ideas; if the ad shows or says a review, copy its words exactly and add the first name of who wrote it; never make up reviews):\n'
+            out += 'GOOD REVIEWS by real customers (use them as ideas; if the ad shows or says a review, copy its words exactly and add the first name of who wrote it; never make up reviews):\n'
             out += '\n'.join('- %s (%s stars): %s' % ((r.get('by') or 'A customer').split(' ')[0], r.get('rating') or '?', r['text'][:500]) for r in rv) + '\n'
     for k, so in ((info.get('social') or {}).items()):
         if so and link_use(info, k) and (so.get('about') or so.get('name')):

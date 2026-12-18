@@ -162,7 +162,7 @@ function fakeBusiness() {
         if (!/sunrise/i.test(q)) return res.end('{}');
         return res.end(JSON.stringify({ places: [{ displayName: { text: 'Sunrise Motel' }, formattedAddress: '12 Main St, Evansville, IN 47708, USA', rating: 4.6, userRatingCount: 212, nationalPhoneNumber: '(812) 555-0100',
           websiteUri: 'https://sunrise-motel.test/', googleMapsUri: 'https://maps.google.com/?cid=42', regularOpeningHours: { weekdayDescriptions: ['Monday: Open 24 hours'] },
-          reviews: [{ authorAttribution: { displayName: 'Sarah Kim' }, rating: 5, originalText: { text: 'Clean rooms and a great breakfast.' }, relativePublishTimeDescription: 'a month ago' }],
+          reviews: [{ authorAttribution: { displayName: 'Sarah Kim' }, rating: 5, originalText: { text: 'Clean rooms and a great breakfast.' }, relativePublishTimeDescription: 'a month ago' }, { authorAttribution: { displayName: 'John' }, rating: 1, originalText: { text: 'Rat trap' } }],
           photos: [{ name: 'places/42/photos/own', authorAttributions: [{ displayName: 'Sunrise Motel' }] }, { name: 'places/42/photos/cust', authorAttributions: [{ displayName: 'Bob Guest' }] }] }] }));
       }
       const pm = u.pathname.match(/^\/v1\/places\/42\/photos\/(own|cust)\/media$/);
@@ -447,7 +447,7 @@ test('TrivediAI business links (Dec 18 2026): one box; the name and city find Go
   let kit = await until(async () => { const k = (await owner.call('GET', '/api/tai/brand')).data; return k.site && k.site.state === 'done' ? k : null; }, 'the business to be looked up', 30000);
   const L1 = Object.fromEntries(kit.site.links.map(l => [l.kind, l]));
   assert.equal(placesAsked.at(-1).q, 'Sunrise Motel, Evansville IN'); assert.match(placesAsked.at(-1).fields, /places\.reviews/);
-  assert.deepEqual([L1.maps.how, L1.maps.state, L1.maps.use], ['google', 'ok', null], 'found by Google: asks first'); assert.match(L1.maps.note, /4\.6 stars, 1 review kept, 2 photos — Sunrise Motel/);
+  assert.deepEqual([L1.maps.how, L1.maps.state, L1.maps.use], ['google', 'ok', null], 'found by Google: asks first'); assert.match(L1.maps.note, /4\.6 stars, 2 reviews kept, 2 photos — Sunrise Motel/);
   assert.deepEqual([L1.website.how, L1.website.use], ['google', null], 'the website from the Maps listing'); assert.equal(L1.website.state, 'ok');
   assert.deepEqual([L1.instagram.how, L1.instagram.state, L1.instagram.use], ['website', 'blocked', null], 'Instagram from the website button, but it needs a sign-in');
   assert.deepEqual([L1.facebook.how, L1.facebook.state, L1.facebook.use, L1.facebook.url], ['search', 'ok', null, 'https://www.facebook.com/sunrisemotel.evv'], 'Facebook by a web search (the share button is skipped)');
@@ -469,7 +469,7 @@ test('TrivediAI business links (Dec 18 2026): one box; the name and city find Go
   const plan = await adState(owner, a.data.job.id, ['review', 'failed']); assert.equal(plan.state, 'review', plan.error);
   const ask = seen.filter(q => q.format === 'json').at(-1).messages[1].content;
   assert.match(ask, /FROM GOOGLE MAPS: 4\.6 stars from 212 reviews/); assert.match(ask, /- Sarah \(5 stars\): Clean rooms and a great breakfast\./); assert.match(ask, /Rooms by the river/);
-  assert.doesNotMatch(ask, /Family motel near the riverfront/, 'not from the Facebook page he said is not his');
+  assert.doesNotMatch(ask, /Family motel near the riverfront/, 'not from the Facebook page he said is not his'); assert.doesNotMatch(ask, /Rat trap/, 'a bad review never goes into an ad');
   assert.ok(plan.scenes.some(sc => /^[pg]\d$/.test(sc.photo)), 'scenes start from his photos');
   await owner.call('POST', '/api/tai/ad/cancel', { job: a.data.job.id });
   // read again: the Facebook page he said No to is not offered again; what he said Yes to stays Yes
