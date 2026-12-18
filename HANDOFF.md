@@ -120,6 +120,11 @@ The entry names the agent and app, explains what changed, links the branch, comm
 
 ## Log
 
+### 2026-12-18 7:30 am — Claude — Back Office: day drop-down table dark (LIVE, owner said yes)
+- The white "Taken in by" table under a clicked day came from `tr.drop>td{background:#f8fafc}` and `table.sub{background:#fff}` in
+  cloud/site/office/style.css. The sub-table sits in its own `tr.drop` row, not inside `tr.dayrow`, so the Mac AI's `tr.dayrow.open .sub`
+  (3 tries) matched nothing; its preview never clicks a day. Now var(--card) / var(--g2). Mac AI line left as is. style.css ?v=20261218a.
+
 ### 2026-12-18 7:00 am — Claude — "Your business" box LIVE (owner said yes); Android 1.0.1 to Play review
 - Merged `tai-business-links`. Owner's Google key is in the Mac's config.json (Places API (New), billing on). Real test: Evansville Inn & Suites
   found Maps (3.7 stars, 10 own photos) + 1lifehotel.com (12 photos). Only 4-5 star reviews go into ads. Mac program updated (file 30).
