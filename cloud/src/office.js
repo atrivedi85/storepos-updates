@@ -14,7 +14,8 @@ export function boInit(sql) {
     CREATE TABLE IF NOT EXISTS bo_gdep(id INTEGER PRIMARY KEY AUTOINCREMENT, place INTEGER NOT NULL, day TEXT NOT NULL, amount INTEGER NOT NULL, ref TEXT, by TEXT, at INTEGER NOT NULL, void INTEGER NOT NULL DEFAULT 0, voidBy TEXT, voidWhy TEXT);
     CREATE INDEX IF NOT EXISTS bo_gdep_p ON bo_gdep(place, day)`);
 }
-export const KINDS = [['people', 'Cash paid to people'], ['expense', 'Other cash expense'], ['bank', 'Cash taken to the bank'], ['empcheck', 'Employee check cashed']];
+export const KINDS = [['people', 'Cash paid to people'], ['expense', 'Other cash expense'], ['bank', 'Cash taken to the bank'], ['empcheck', 'Employee check cashed'], ['empdep', 'Employee checks taken to the bank']];
+// empdep (owner, Dec 18 2026): the cashed employee checks deposited AS CHECKS. Cash on hand does not change; it only lowers the employee checks still held.
 export const CATS = ['Supplies', 'Repairs', 'Gas', 'Food', 'Utilities', 'Laundry', 'Office', 'Other'];
 const clip = (s, n) => String(s == null ? '' : s).replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n);
 const isDay = d => /^\d{4}-\d{2}-\d{2}$/.test(String(d || '')) && !Number.isNaN(Date.parse(d));
@@ -109,15 +110,16 @@ export async function boUser(L, req, p, me, H) {
     const out = (a, b2) => Object.fromEntries(L.rows('SELECT kind, SUM(amount) t FROM bo_entry WHERE place=? AND void=0 AND day>=? AND day<=? GROUP BY kind', pl.id, a, b2).map(r => [r.kind, r.t]));
     let cash = d.openCash || 0;
     if (from > d.openDay) { const before = addDays(from, -1), o = out(d.openDay, before); cash += hm.days.filter(x => x.day <= before).reduce((s, x) => s + x.cash, 0) - (o.people || 0) - (o.expense || 0) - (o.bank || 0) - (o.empcheck || 0); }
+    let held = 0; if (from > d.openDay) { const o2 = out(d.openDay, addDays(from, -1)); held = (o2.empcheck || 0) - (o2.empdep || 0); }
     const opening = cash, ent = L.rows('SELECT * FROM bo_entry WHERE place=? AND day>=? AND day<=? ORDER BY day, id', pl.id, from, to), days = [], codes = {};
-    const tot = { cash: 0, check: 0, card: 0, other: 0, people: 0, expense: 0, bank: 0, empcheck: 0 };
+    const tot = { cash: 0, check: 0, card: 0, other: 0, people: 0, expense: 0, bank: 0, empcheck: 0, empdep: 0 };
     for (let day = from; day <= to; day = addDays(day, 1)) {
-      const h = byDay.get(day) || { cash: 0, check: 0, card: 0, other: 0, codes: {} }, r = { day, cash: h.cash, check: h.check, card: h.card, other: h.other, people: 0, expense: 0, bank: 0, empcheck: 0, who: h.who || [] };
+      const h = byDay.get(day) || { cash: 0, check: 0, card: 0, other: 0, codes: {} }, r = { day, cash: h.cash, check: h.check, card: h.card, other: h.other, people: 0, expense: 0, bank: 0, empcheck: 0, empdep: 0, who: h.who || [] };
       for (const e of ent) if (e.day === day && !e.void) r[e.kind] += e.amount;
       for (const [k, v] of Object.entries(h.codes || {})) codes[k] = (codes[k] || 0) + v;
-      cash += r.cash - r.people - r.expense - r.bank - r.empcheck; r.left = cash; for (const k of Object.keys(tot)) tot[k] += r[k]; days.push(r);
+      cash += r.cash - r.people - r.expense - r.bank - r.empcheck; held += r.empcheck - r.empdep; r.left = cash; for (const k of Object.keys(tot)) tot[k] += r[k]; days.push(r);
     }
-    return j(200, { place: view(pl), from, to, opening, closing: cash, days, totals: tot, codes, hotelName: hm.name || '', hotelDay: hm.bdate || '', hotelError: hm.error || '',
+    return j(200, { place: view(pl), from, to, opening, closing: cash, empHeld: held, days, totals: tot, codes, hotelName: hm.name || '', hotelDay: hm.bdate || '', hotelError: hm.error || '',
       entries: ent.map(e => ({ id: e.id, day: e.day, kind: e.kind, payee: e.payee, cat: e.cat, amount: e.amount, note: e.note, by: e.by, void: !!e.void, voidBy: e.voidBy, voidWhy: e.voidWhy, mine: e.by === by })),
       payees: L.rows("SELECT DISTINCT payee FROM bo_entry WHERE place=? AND kind IN ('people','empcheck') AND void=0 AND payee<>'' ORDER BY payee LIMIT 200", pl.id).map(x => x.payee) });
   }
