@@ -120,6 +120,15 @@ The entry names the agent and app, explains what changed, links the branch, comm
 
 ## Log
 
+### 2026-12-18 6:50 am — Claude — TrivediAI "Your business" box + Android 1.0.1 (branch `tai-business-links`, NOT live)
+- Brand kit: one box (website, or name and city, or any links). Mac (`links_worker` in trivedi_home.py) finds Google Maps (Places API (New),
+  key in the Mac's config.json `ad.placesKey`, never in GitHub), the website, Facebook/Instagram (website buttons, else DuckDuckGo search).
+  Found ones ask "Is this yours?" (`/api/tai/brand/answer`); customer photos from Maps are off unless ticked; reviews go word for word
+  (first name) into the ad plan. Photo ids p/g/f/i. Tests: cloud/test/ai.test.mjs (fake Places/search/Facebook server). 104 + 458 pass.
+- Android 1.0.1: Chat stays Chat (S.guess() is a no-op; Chat photos go on to Picture/Video), same box in Brand kit, demo screen `kit`.
+- Mac files: 27 Save Google Maps key (owner pastes, hidden), 28 Test business lookup (new code, does not touch the running program).
+- NOT finished: owner's Google key, real-hotel test, owner OK, then merge to main, install on the Mac (file 26 style), new AAB to Play Alpha + review.
+
 ### 2026-12-18 6:05 am — Claude — TrivediAI: Chat stays Chat; keeps the person from an uploaded photo (LIVE, owner said yes)
 - Website `/ai` (cloud/site/ai/app.js): never switches to Picture/Video by itself while typing or adding a photo; only when he taps Picture, Video or Ad.
   Photos added in Chat move over when he taps Picture/Video. index.html `?v=20261218a`.
