@@ -120,7 +120,7 @@ The entry names the agent and app, explains what changed, links the branch, comm
 
 ## Log
 
-### 2026-12-18 10:20 am — Claude — Ads: his photos come to life (branch `tai-photos-move`, NOT live)
+### 2026-12-18 11:35 am — Claude — Ads: his photos come to life (LIVE, owner said yes; Mac updated with file 32)
 - Owner: "it just posted different pictures and had a voice... I need people moving inside the gun range". Cause: since Dec 17 every scene with
   one of his photos was the photo + zoompan (no AI video), and the brand kit now fills almost every scene with a photo.
 - Now (trivedi_home 1.15.0): ad option photos 'move' (default) / 'still' (ad form + review screen). 'move': photo_motion() asks the picture
