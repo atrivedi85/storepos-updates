@@ -120,6 +120,12 @@ The entry names the agent and app, explains what changed, links the branch, comm
 
 ## Log
 
+### 2026-12-17 7:10 pm — Claude — TrivediAI sent to Google Play review (closed test)
+- Play app "TrivediAI" (id 4972465996129136604, com.trivedipos.trivediai) created; store listing, icon, banner, 7 screenshots, Productivity, privacy
+  (trivedipos.com/ai/privacy), data safety, content rating (Everyone/3+), 18+, sign-in details (owner typed), trader status (owner). Closed testing Alpha:
+  release 8 (1.0.0) from release `trivediai-android-latest`, United States, testers Friends and family + Hotel Desk staff. Sent for review Dec 17 ~7:08 pm CT.
+- Next: after approval, 12 testers for 14 days, then apply for production. New builds: upload TrivediAI.aab from `trivediai-android-latest` to Alpha.
+
 ### 2026-12-17 6:40 pm — Claude — TrivediAI Android app LIVE (owner: "Yes"), Google Play setup next
 - Merged `trivediai-android`. Download: trivedipos.com/ai/android (302 to the GitHub release `trivediai-android-latest` TrivediAI.apk), linked in the /ai
   sidebar ("Android app") and on My account (new TrivediAI row for people with TrivediAI). Privacy page trivedipos.com/ai/privacy (`cloud/site/ai-privacy.html`).
