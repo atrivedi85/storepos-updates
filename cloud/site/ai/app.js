@@ -142,6 +142,7 @@ function shell() {
           <span class="adopts" id="adOpts"><label class="opt">Shape <select id="adShape"><option value="tall">Tall (phone)</option><option value="wide">Wide</option><option value="square">Square</option></select></label>
           <label class="opt">Length <select id="adLen"><option value="15">About 15 s</option><option value="30">About 30 s</option><option value="60">About 1 min</option><option value="90">About 1½ min</option></select></label>
           <label class="opt">Voice <select id="adVoice"><option value="woman">AI voice, woman</option><option value="man">AI voice, man</option><option value="upload">My recording</option><option value="none">No voice</option></select></label>
+          <label class="opt">Your photos <select id="adPhotos"><option value="move">Bring to life (people move)</option><option value="still">Show as they are</option></select></label>
           <button type="button" class="btn line sm" id="kitBtn">Brand kit</button></span>
           ${codeOn() ? '<span class="adopts" id="codeOpts"><label class="opt">Project <select id="codeProj"><option value="">Pick one</option>' + (ST.code.projects || []).map(x => '<option value="' + esc(x.id) + '">' + esc(x.name) + '</option>').join('') + '</select></label></span>' : ''}</div>` : ''}
         
@@ -192,7 +193,7 @@ function shell() {
     const dv = e.target.closest('[data-cdiff]'); if (dv) { const m = findMedia(dv.dataset.cdiff); if (m) showDiff(m, dv); return; }
     const mk = e.target.closest('[data-make]'); if (mk) { const m = findMedia(mk.dataset.make); if (m) makeAd(m, mk); return; }
     const rm = e.target.closest('[data-drop]'); if (rm) { const m = findMedia(rm.dataset.drop); if (m && m.plan && m.plan.length > 1) { m.plan.splice(Number(rm.dataset.i), 1); save(); drawThread(true); } return; }
-    const ag = e.target.closest('[data-again]'); if (ag) { const m = findMedia(ag.dataset.again); if (m && m.ask && m.mode === 'ad') { mode = 'ad'; picked = true; drawModes(); $('#adShape').value = m.ask.shape; $('#adLen').value = String(m.ask.length); $('#adVoice').value = m.ask.voice === 'upload' ? 'woman' : m.ask.voice; send(m.ask.prompt); return; } if (m && m.ask) { againing = true; mode = m.mode; picked = true; shape = m.ask.shape || 'auto'; secs = m.ask.seconds || 5; if ($('#shape')) $('#shape').value = shape; if ($('#secs')) $('#secs').value = String(secs); drawModes(); send(m.ask.prompt); } return; }
+    const ag = e.target.closest('[data-again]'); if (ag) { const m = findMedia(ag.dataset.again); if (m && m.ask && m.mode === 'ad') { mode = 'ad'; picked = true; drawModes(); $('#adShape').value = m.ask.shape; $('#adLen').value = String(m.ask.length); $('#adVoice').value = m.ask.voice === 'upload' ? 'woman' : m.ask.voice; if (m.ask.photos) $('#adPhotos').value = m.ask.photos; send(m.ask.prompt); return; } if (m && m.ask) { againing = true; mode = m.mode; picked = true; shape = m.ask.shape || 'auto'; secs = m.ask.seconds || 5; if ($('#shape')) $('#shape').value = shape; if ($('#secs')) $('#secs').value = String(secs); drawModes(); send(m.ask.prompt); } return; }
     const b = e.target.closest('[data-copy]'); if (b) { navigator.clipboard.writeText(b.closest('.code').querySelector('code').textContent).then(() => { b.textContent = 'Copied'; setTimeout(() => { b.textContent = 'Copy'; }, 1500); }); } const i = e.target.closest('[data-idea]'); if (i) send(i.dataset.idea); });
   $('#model').onchange = () => { localStorage.setItem('tai.model', $('#model').value); };
   const planEdit = e => { const f = e.target.closest('[data-f]'); if (!f) return; const m = findMedia(f.dataset.k); if (m && m.plan && m.plan[f.dataset.i]) { m.plan[f.dataset.i][f.dataset.f] = f.value; save(); if (f.tagName === 'SELECT') { f.blur(); drawThread(true); } } };
@@ -267,8 +268,9 @@ function adBub(m) {
   const id = esc(m.job || m.key), act = [];
   let body = '';
   if (m.state === 'review' && m.plan) {
-    const n = m.plan.length, mins = Math.max(2, Math.round(n * 3.5));
+    const n = m.plan.length, mv = (m.ask && m.ask.photos) !== 'still', hasPh = m.plan.some(sc => sc.photo), mins = Math.max(2, Math.round(m.plan.reduce((t, sc) => t + (sc.photo && !mv ? 0.5 : 3.5), 0)));   // a moving scene: about 3.5 min on the Mac
     body = '<div class="plan"><p><b>Here is the plan: ' + n + ' scene' + (n > 1 ? 's' : '') + '.</b> Change anything you like, then press Make. Making it takes about ' + mins + ' minutes on the Mac.</p>' +
+      (hasPh ? '<label class="opt">Your photos <select data-adph="' + id + '"><option value="move"' + (mv ? ' selected' : '') + '>Bring to life (people move)</option><option value="still"' + (mv ? '' : ' selected') + '>Show as they are</option></select></label>' : '') +
       m.plan.map((sc, i) => '<div class="scene"><div class="sn">' + (i + 1) + '</div><div class="sf">' +
         '<label>What we see <textarea rows="2" data-k="' + id + '" data-i="' + i + '" data-f="show">' + esc(sc.show) + '</textarea></label>' +
         (m.ask && m.ask.voice !== 'none' ? '<label>What is said <textarea rows="2" data-k="' + id + '" data-i="' + i + '" data-f="say">' + esc(sc.say) + '</textarea></label>' : '') +
@@ -827,14 +829,14 @@ async function sendAd(text) {
   const voice = $('#adVoice').value, a = attach;
   if (voice === 'upload' && !(a && a.audio && a.file)) { drawModes(); $('#clip').focus(); return; }
   if (!cur) { cur = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), msgs: [], proj: newProj }; chats.unshift(cur); newProj = ''; }
-  const ask = { prompt: text, shape: $('#adShape').value, length: Number($('#adLen').value), voice };
+  const ask = { prompt: text, shape: $('#adShape').value, length: Number($('#adLen').value), voice, photos: $('#adPhotos').value };
   const pics = more.slice();
   const md = { key: 'k' + Date.now().toString(36), mode: 'ad', phase: 'plan', state: voice === 'upload' || pics.length ? 'uploading' : 'waiting', ask, picNames: pics.map(p => p.name) };
   cur.msgs.push({ role: 'user', content: text, ask: 'ad', pics: pics.length || undefined }); cur.msgs.push({ role: 'assistant', content: '', media: md });
   attach = null; more = []; $('#q').value = ''; $('#q').style.height = 'auto'; drawAtt();
   drawChats(); drawThread(); save();
   try {
-    const r = await api('POST', 'ad', { script: text, shape: ask.shape, length: ask.length, voice, pics: pics.length });
+    const r = await api('POST', 'ad', { script: text, shape: ask.shape, length: ask.length, voice, pics: pics.length, photos: ask.photos });
     md.job = r.job.id; save();
     if (voice === 'upload') await upload('/api/tai/ad/upload?job=' + md.job, a.file, p => { md.pct = p; drawThread(true); });
     for (const [i, f] of pics.entries()) await upload('/api/tai/ad/upload?job=' + md.job + '&kind=pic' + (i + 1), f.file, p => { md.pct = p; drawThread(true); });
@@ -845,7 +847,8 @@ async function sendAd(text) {
 }
 async function makeAd(md, btn) {
   btn.disabled = true;
-  try { const r = await api('POST', 'ad/go', { job: md.job, scenes: md.plan }); md.plan = r.job.scenes; md.state = 'waiting'; md.phase = 'make'; applyJob(md, r.job); }
+  const phs = document.querySelector('[data-adph="' + (md.job || md.key) + '"]'); if (phs) { md.ask = md.ask || {}; md.ask.photos = phs.value; }
+  try { const r = await api('POST', 'ad/go', { job: md.job, scenes: md.plan, photos: (md.ask && md.ask.photos) || 'move' }); md.plan = r.job.scenes; md.state = 'waiting'; md.phase = 'make'; applyJob(md, r.job); }
   catch (e) { alert(e.message); btn.disabled = false; return; }
   save(); drawThread(true); watch();
 }

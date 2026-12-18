@@ -427,7 +427,7 @@ test('TrivediAI brand kit from a website: logo, name, phone, address and photos 
     const a = await owner.call('POST', '/api/tai/ad', { script: 'Send your parcel with FlyFast today.', voice: 'none', shape: 'tall', length: 10 });
     const plan = await adState(owner, a.data.job.id, ['review']); const sc = plan.scenes.slice(0, 2); sc[0].photo = 'p2'; sc[1].photo = '../../etc';
     const c0 = cliCalls().length;
-    await owner.call('POST', '/api/tai/ad/go', { job: a.data.job.id, scenes: sc });
+    await owner.call('POST', '/api/tai/ad/go', { job: a.data.job.id, scenes: sc, photos: 'still' });   // "Show as they are" (since Dec 18 the default is "Bring to life")
     const ad = await adState(owner, a.data.job.id, ['done', 'failed']); assert.equal(ad.state, 'done', ad.error); assert.equal(ad.scenes[0].photo, 'p2'); assert.equal(ad.scenes[1].photo, '');
     const pics = cliCalls().filter(c => !c.includes('--frames') && /scans a parcel|truck on a highway/.test(arg(c, '--prompt')));
     // Dec 17 2026 (owner: "it's not using the pictures that we have"): a website photo is the scene itself, shown whole with a slow camera move; the video AI never redraws it
@@ -437,6 +437,17 @@ test('TrivediAI brand kit from a website: logo, name, phone, address and photos 
     const capl = fs.readFileSync(path.join(tmp, 'caption.log'), 'utf8').trim().split('\n').map(l => JSON.parse(l)); const endc = capl.filter(c => c.includes('--end')).pop();
     assert.ok(endc, 'an ending card was drawn'); assert.equal(arg(endc, '--text'), 'FlyFast Logistics'); assert.equal(arg(endc, '--phone'), '+91 99097 06464'); assert.match(arg(endc, '--logo'), /brand[\/\\]logo\.png$/);
     assert.ok(ffCalls().some(c => c[c.length - 1].endsWith('part_end.mp4') && c.some(x => /endcard\.png$/.test(x))), 'and used at the end');
+    // Dec 18 2026 (owner: "it just posted different pictures... I need people moving inside the gun range"): by default his photo comes to life:
+    // the video AI starts from the photo itself (first frame) and is told to keep the place; no camera-move-only slideshow
+    const a2 = await owner.call('POST', '/api/tai/ad', { script: 'Send your parcel with FlyFast today.', voice: 'none', shape: 'tall', length: 10 });
+    const plan2 = await adState(owner, a2.data.job.id, ['review']); const sc2 = plan2.scenes.slice(0, 1); sc2[0].photo = 'p2';
+    const c1 = cliCalls().length, f1 = ffCalls().length;
+    await owner.call('POST', '/api/tai/ad/go', { job: a2.data.job.id, scenes: sc2 });
+    const ad2 = await adState(owner, a2.data.job.id, ['done', 'failed']); assert.equal(ad2.state, 'done', ad2.error);
+    const mv = cliCalls().slice(c1).find(c => /s1\.mp4$/.test(arg(c, '--output') || ''));
+    assert.ok(mv && mv.includes('--frames') && /photos[\/\\]p2\.png$/.test(arg(mv, '--image')), 'scene 1 is a real video made from the photo');
+    assert.match(arg(mv, '--prompt'), /kept exactly as it is.*natural motion of the people/i);
+    assert.ok(!ffCalls().slice(f1).some(c => c.some(x => /zoompan=/.test(x))), 'no slideshow camera move');
     assert.equal((await owner.call('POST', '/api/tai/brand/delete', { kind: 'site' })).data.site.photos.length, 0);
   } finally { site.close(); }
 });
@@ -750,9 +761,9 @@ test('TrivediAI several pictures: a video makes one part per picture (each part 
   const plan = await adState(owner, a.data.job.id, ['review', 'failed']); assert.equal(plan.state, 'review', plan.error);
   assert.deepEqual(plan.scenes.map(sc => sc.photo).slice(0, 3), ['u1', 'u2', 'u1']);
   const b2 = cliCalls().length;
-  assert.equal((await owner.call('POST', '/api/tai/ad/go', { job: a.data.job.id, scenes: plan.scenes })).status, 200);
+  assert.equal((await owner.call('POST', '/api/tai/ad/go', { job: a.data.job.id, scenes: plan.scenes, photos: 'still' })).status, 200);
   const ad = await adState(owner, a.data.job.id, ['done', 'failed'], 60000); assert.equal(ad.state, 'done', ad.error);
-  // each scene is made from its own picture itself (slow camera move), not by the AI (Dec 17 2026)
+  // "Show as they are": each scene is made from its own picture itself (slow camera move), not by the AI (Dec 17 2026; a choice since Dec 18)
   assert.deepEqual(cliCalls().slice(b2), [], 'no AI pictures or videos: every scene has one of his pictures');
   const shown = ffCalls().filter(c => c.some(x => /zoompan=/.test(x))).map(c => [path.basename(c[c.indexOf('-i') + 1]), path.basename(c[c.length - 1])]);
   assert.ok(ad.scenes.every((sc, i) => shown.some(([from, to]) => to === 's' + (i + 1) + '.mp4' && from.startsWith('pic' + sc.photo.slice(1)))), JSON.stringify(shown));
