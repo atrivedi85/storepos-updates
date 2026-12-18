@@ -22,7 +22,7 @@ VID = ('.mp4', '.mov', '.m4v', '.webm', '.mkv', '.avi')
 
 
 def load_cfg():
-    with open(CFG_PATH, 'r', encoding='utf-8') as f:
+    with open(CFG_PATH, 'r', encoding='utf-8-sig') as f:   # -sig: Windows PowerShell may write a BOM (the PC, Dec 18 2026)
         c = json.load(f)
     c.setdefault('server', 'https://trivedipos.com')
     c.setdefault('dataDir', os.path.join(HERE, 'data'))
@@ -643,7 +643,23 @@ def run(cmd, timeout=60):
         return str(x)
 
 
+def cli_cmd(m):
+    """The picture tool: draw-things-cli on the Mac; on the Windows PC python.exe + pc_draw.py (config media.cliPrefix), Dec 18 2026."""
+    pre = m.get('cliPrefix') or []
+    return [m['cli']] + ([pre] if isinstance(pre, str) else [str(x) for x in pre])
+
+
+NO_SIPS = not shutil.which('sips')        # not a Mac (the Windows PC): pictures are measured and cut with Pillow instead
+
+
 def picture_size(p):
+    if NO_SIPS:
+        try:
+            from PIL import Image
+            with Image.open(p) as im:
+                return im.size
+        except Exception:
+            return (0, 0)
     out = run(['sips', '-g', 'pixelWidth', '-g', 'pixelHeight', p])
     w, h = re.search(r'pixelWidth:\s*(\d+)', out), re.search(r'pixelHeight:\s*(\d+)', out)
     return (int(w.group(1)), int(h.group(1))) if w and h else (0, 0)
@@ -653,6 +669,8 @@ def prepare_source(j, d, logf, kind='source'):
     """The uploaded picture (or one frame of an uploaded video) as a PNG of exactly the size we will make, filled and centred."""
     src = file_path(j, kind)
     still = src
+    if NO_SIPS:
+        return prepare_source_pil(j, d, src, kind)
     if os.path.splitext(src)[1].lower() in VID:             # a video: take one frame with macOS's own preview maker
         tmp = os.path.join(d, 'frame')
         shutil.rmtree(tmp, ignore_errors=True)
@@ -696,7 +714,7 @@ def keep_person(m, src, out, W, H, prompt, logf, ref=None):
     em = edit_model(m)
     if not em or not src:
         return None
-    cmd = [m['cli'], 'generate', '--local', '--no-download-missing', '--disable-preview', '--model', em, '--prompt', prompt,
+    cmd = [*cli_cmd(m), 'generate', '--local', '--no-download-missing', '--disable-preview', '--model', em, '--prompt', prompt,
            '--width', str(W), '--height', str(H), '--output', out, '--image', src] + (['--image', ref] if ref else []) + ['--crop']
     if m.get('modelsDir'):
         cmd += ['--models-dir', m['modelsDir']]
@@ -708,6 +726,24 @@ def keep_person(m, src, out, W, H, prompt, logf, ref=None):
         return out
     logf.write(('\nkeep-the-person step did not work (code %s); using the photo as it is\n' % code).encode())
     return None
+
+
+def prepare_source_pil(j, d, src, kind):
+    """The same as prepare_source, with Pillow (the Windows PC has no sips / Quick Look). Pictures only."""
+    from PIL import Image, ImageOps
+    if os.path.splitext(src)[1].lower() in VID:
+        raise RuntimeError('Videos as a starting point are made on the Mac.')
+    try:
+        im = ImageOps.exif_transpose(Image.open(src)).convert('RGB')
+    except Exception:
+        raise RuntimeError('Could not read the uploaded picture.')
+    sw, sh = im.size
+    if j.get('shape') not in SHAPES:
+        j['shape'] = 'wide' if sw > sh * 1.15 else ('tall' if sh > sw * 1.15 else 'square')
+    W, H = SHAPES[j['shape']][j['kind']]
+    out = os.path.join(d, 'start.png' if kind == 'source' else 'start-' + kind + '.png')
+    ImageOps.fit(im, (W, H), Image.LANCZOS).save(out)
+    return out
 
 
 def free_chat_memory(logf):
@@ -772,7 +808,7 @@ def run_media(j):
         out = os.path.join(d, 'result.mp4' if video else 'result.png')
         if os.path.exists(out):
             os.remove(out)
-        if video or keep:
+        if video or keep or m.get('freeChat'):   # freeChat: the PC's 16 GB card holds either the chat model or the picture model
             free_chat_memory(logf)
         prompt, people = j['prompt'], list(starts)
         if keep:                                                      # first a picture of the same person in the scene he asked for
@@ -793,7 +829,7 @@ def run_media(j):
         if video and nparts > 1:
             return run_long_video(j, d, m, W, H, frames, nparts, starts, out, logf, prompt, people if keep else None)
         start = starts[0]
-        cmd = [m['cli'], 'generate', '--local', '--no-download-missing', '--disable-preview',   # always on this Mac; never downloads a model by surprise
+        cmd = [*cli_cmd(m), 'generate', '--local', '--no-download-missing', '--disable-preview',   # always on this Mac; never downloads a model by surprise
                '--model', m['videoModel' if video else 'imageModel'], '--prompt', prompt, '--width', str(W), '--height', str(H), '--output', out]
         if m.get('modelsDir'):
             cmd += ['--models-dir', m['modelsDir']]
@@ -1977,7 +2013,7 @@ def run_ad_make(j, d, logf):
                 continue
         if not os.path.isfile(pic):
             ad_step(jid, base, 'Scene %d of %d: picture' % (i + 1, n))
-            code = run_cli([m['cli'], 'generate', '--local', '--no-download-missing', '--disable-preview', '--models-dir', m['modelsDir'], '--model', m['imageModel'],
+            code = run_cli([*cli_cmd(m), 'generate', '--local', '--no-download-missing', '--disable-preview', '--models-dir', m['modelsDir'], '--model', m['imageModel'],
                             '--prompt', sc['show'] + ' Photorealistic, professional commercial photography, no text, no letters, no logos.', '--width', str(gw), '--height', str(gh), '--output', pic], logf)
             if cancelled(jid):
                 return 'cancelled', ''
@@ -1985,7 +2021,7 @@ def run_ad_make(j, d, logf):
                 return 'failed', 'Scene %d: the picture could not be made (code %s).' % (i + 1, code)
         if not os.path.isfile(vid):
             ad_step(jid, base + per * 0.2, 'Scene %d of %d: video' % (i + 1, n))
-            code = run_cli([m['cli'], 'generate', '--local', '--no-download-missing', '--disable-preview', '--models-dir', m['modelsDir'], '--model', m['videoModel'],
+            code = run_cli([*cli_cmd(m), 'generate', '--local', '--no-download-missing', '--disable-preview', '--models-dir', m['modelsDir'], '--model', m['videoModel'],
                             '--prompt', sc['show'] + ' Smooth, slow cinematic camera movement, natural motion.', '--width', str(gw), '--height', str(gh),
                             '--frames', str(video_frames(min(10, durs[i]))), '--video-format', 'h264', '--image', pic, '--crop', '--output', vid], logf)
             if cancelled(jid):
@@ -2090,7 +2126,7 @@ def run_long_video(j, d, m, W, H, frames, nparts, starts, out, logf, prompt=None
     for i in range(nparts):
         seg = os.path.join(d, 'part%d.mp4' % (i + 1))
         set_progress(j['id'], int(i * 100 / nparts), 'Making part %d of %d' % (i + 1, nparts))
-        cmd = [m['cli'], 'generate', '--local', '--no-download-missing', '--disable-preview', '--model', m['videoModel'], '--prompt', prompt,
+        cmd = [*cli_cmd(m), 'generate', '--local', '--no-download-missing', '--disable-preview', '--model', m['videoModel'], '--prompt', prompt,
                '--width', str(W), '--height', str(H), '--output', seg, '--frames', str(frames), '--video-format', 'h264']
         if m.get('modelsDir'):
             cmd += ['--models-dir', m['modelsDir']]
@@ -2491,7 +2527,7 @@ def info():
     free = shutil.disk_usage(CFG['dataDir']).free
     mok, mwhy, have = media_ready()
     adr = ad_ready()
-    return {'version': VERSION, 'engineReady': ok, 'engine': what, 'busy': RUNNING['job'], 'freeGB': round(free / 1024 ** 3, 1), 'host': os.uname().nodename if hasattr(os, 'uname') else '',
+    return {'version': VERSION, 'engineReady': ok, 'engine': what, 'busy': RUNNING['job'], 'freeGB': round(free / 1024 ** 3, 1), 'host': os.uname().nodename if hasattr(os, 'uname') else os.environ.get('COMPUTERNAME', ''),
             'media': {'ready': mok, 'why': mwhy, 'image': bool(have.get('imageModel')), 'video': bool(have.get('videoModel'))}, 'ad': adr, 'code': code_ready()}
 
 
@@ -2673,6 +2709,9 @@ def poller(n):
 
 
 def main():
+    if sys.stdout is None:                       # pythonw on the Windows PC (no window): keep a log file instead
+        os.makedirs(CFG['dataDir'], exist_ok=True)
+        sys.stdout = sys.stderr = open(os.path.join(CFG['dataDir'], 'helper-log.txt'), 'a', buffering=1, encoding='utf-8')
     if not re.fullmatch(r'[a-f0-9]{64}', CFG.get('key') or ''):
         sys.exit('config.json has no key yet. Make one on trivedipos.com/studio ("Connect my Mac") and put it in config.json.')
     def bye(*_):

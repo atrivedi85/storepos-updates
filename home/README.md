@@ -63,3 +63,16 @@ The same program also answers TrivediAI chats. It needs **Ollama** running on th
 - Who may use it: the site owner, and each login with **TrivediAI** ticked in trivedipos.com/account > People and logins.
 - `config.json` (all optional): `"ollama"` (where Ollama answers), `"aiMax"` (answers written at the same time, default 3), `"aiModels"` (names to offer; empty = every model Ollama has).
 - The owner's Mac Studio (Dec 15 2026): Ollama is in /Applications, started by `~/Library/LaunchAgents/com.trivedi.ollama.plist`; model `qwen3-coder-next`. The numbered set-up files Claude ran are in the Mac's `Documents/Trivedi AI`.
+
+## The Windows PC helper (trivedi-ai PC, RTX 5080), added Dec 18 2026
+The PC is a second helper next to the Mac. It runs the same `trivedi_home.py` with its own key (`cfg.pcKeyHash` on the website),
+connected on trivedipos.com/studio ("Connect this PC?", `#pair=<fingerprint>&which=pc`).
+- What it does: answers chat with its own model (gpt-oss 20B in Ollama for Windows) and makes new pictures (no photo of his) with
+  Z-Image Turbo through `pc_draw.py` (Hugging Face diffusers on the graphics card; same command words as the Mac's draw-things-cli,
+  set with `media.cli` = the venv's python.exe and `media.cliPrefix` = pc_draw.py). `media.freeChat`: the chat model is put away
+  while a picture is made (16 GB card).
+- What stays on the Mac: pictures from his photo ("same person"), videos, ads and the brand kit, Code mode, DeepSeek.
+- The website (cloud/src/ai.js) picks the computer; PC job and answer ids start with "pc". If the PC is off, everything goes to the Mac.
+- Set-up: `home/agent/setup-pc.ps1` (PowerShell as administrator; asks before each download). Files in C:\TrivediHome; log
+  C:\TrivediHome\data\helper-log.txt; starts at sign-in (Task Scheduler "TrivediAI PC helper"); sleep is turned off on mains power.
+- Update the helper on the PC: run the set-up again (it re-downloads the three .py files and restarts the task; keeps key and models).

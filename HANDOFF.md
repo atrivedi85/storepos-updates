@@ -120,6 +120,14 @@ The entry names the agent and app, explains what changed, links the branch, comm
 
 ## Log
 
+### 2026-12-18 9:00 am — Claude — TrivediAI two computers: step 1 LIVE, step 2 PC helper ready (owner away: "take care of everything")
+- Step 1 (website can use the PC) merged to main and live; nothing changes until a PC is paired.
+- Step 2: `home/agent/pc_draw.py` (Z-Image Turbo via diffusers, draw-things-cli-compatible), `home/agent/setup-pc.ps1` (one-time PC set-up),
+  trivedi_home.py: cli_cmd() / cliPrefix, Pillow instead of sips when not on a Mac, config read as utf-8-sig, media.freeChat, log file under pythonw.
+  The Mac is NOT updated (no need: its behaviour is unchanged). See home/README.md "The Windows PC helper".
+- NOT finished: run setup-pc.ps1 on the PC (owner at home), press Connect on /studio, then test 3 chats + a picture at once. pc_draw.py is
+  untested on a real GPU (no GPU here); the first PC test picture will show if anything needs fixing.
+
 ### 2026-12-18 8:15 am — Claude — TrivediAI two computers, step 1 (branch `tai-two-computers`, NOT live)
 - Website can talk to a second helper: the owner's Windows PC "trivedi-ai" (RTX 5080, 32 GB). cfg.pcKeyHash, pairing /api/studio/pair {which:'pc'},
   /api/studio/unpair; studio.js st(L,'pc') / rpc(..., w). ai.js routes: PC-only chat models and the less busy computer; chat falls over to the PC
