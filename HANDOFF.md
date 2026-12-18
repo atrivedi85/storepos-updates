@@ -120,6 +120,8 @@ The entry names the agent and app, explains what changed, links the branch, comm
 
 ## Log
 
+- **Dec 18, Claude (branch `tai-ad-better`, NOT live):** Ad Maker 1.15.1 after the owner's Lawman Tactical ad. Photos are now matched to the scene they fit (gpt-oss `match_photos`, each photo once), moving scenes are ~5 s, the camera only pushes in gently, the video AI is told what the place is (`place_words`, stops lanes turning into a bowling alley), the logo is small (11%), and reviews are quoted word for word with the first name. Tested on the Mac with files 34-37 (no live change). Left: owner OK, merge to main, install on the Mac when idle.
+
 ### 2026-12-18 11:35 am — Claude — Ads: his photos come to life (LIVE, owner said yes; Mac updated with file 32)
 - Owner: "it just posted different pictures and had a voice... I need people moving inside the gun range". Cause: since Dec 17 every scene with
   one of his photos was the photo + zoompan (no AI video), and the brand kit now fills almost every scene with a photo.

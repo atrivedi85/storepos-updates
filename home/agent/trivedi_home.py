@@ -12,7 +12,7 @@ Run:  python3 trivedi_home.py            (uses config.json next to this file)
 """
 import base64, json, math, mimetypes, os, re, shutil, signal, subprocess, sys, threading, time, urllib.error, urllib.request, uuid
 
-VERSION = '1.15.0'   # 1.15.0: ads: his photos come to life (people move; the picture reader writes what moves), or stay still if he picks it. 1.14.0: ads: his own photos in every scene (shown as they are, slow camera move), words fit the length, American English voice (Kokoro). 1.13.0: pictures in TrivediAI chat questions go to the picture reader. 1.12.1: each answer of the AI stays in the chat (replies). 1.12.0: files (PDF, Word, Excel as text) and screenshots with any request in a code chat; delete a chat. 1.11.0: before and after pictures of each code change (sample data, Chrome on the Mac); a code change keeps going as one chat. 1.10.0: screenshots for code changes, read by Qwen3-VL. 1.9.1: a list of code changes for trivedipos.com/ai/code. 1.9.0: ads and videos are planned from what the business's website says (words + photos). 1.8.0: several pictures per video (each starts a part) and per ad (scene pictures). 1.7.0: DeepSeek V4 Flash in chat (antirez's ds4, started when picked, put away for other work). 1.6.0: Code mode (the owner asks for a change to his projects; made here on a branch, live only when he presses Make it live). 1.5.0: shared with family logins (own creations, own brand kit). 1.4.0: brand kit from the owner's website. 1.3.1: videos up to 60 s (made in parts). 1.1.0 (Dec 15 2026): TrivediAI chat (Ollama). 1.2.0: pictures and video (Draw Things). 1.3.0: Ad Maker
+VERSION = '1.15.1'   # 1.15.1: ads: photos matched to scenes (picture reader), ~5 s moving scenes, small logo, reviews quoted with a name. 1.15.0: ads: his photos come to life (people move; the picture reader writes what moves), or stay still if he picks it. 1.14.0: ads: his own photos in every scene (shown as they are, slow camera move), words fit the length, American English voice (Kokoro). 1.13.0: pictures in TrivediAI chat questions go to the picture reader. 1.12.1: each answer of the AI stays in the chat (replies). 1.12.0: files (PDF, Word, Excel as text) and screenshots with any request in a code chat; delete a chat. 1.11.0: before and after pictures of each code change (sample data, Chrome on the Mac); a code change keeps going as one chat. 1.10.0: screenshots for code changes, read by Qwen3-VL. 1.9.1: a list of code changes for trivedipos.com/ai/code. 1.9.0: ads and videos are planned from what the business's website says (words + photos). 1.8.0: several pictures per video (each starts a part) and per ad (scene pictures). 1.7.0: DeepSeek V4 Flash in chat (antirez's ds4, started when picked, put away for other work). 1.6.0: Code mode (the owner asks for a change to his projects; made here on a branch, live only when he presses Make it live). 1.5.0: shared with family logins (own creations, own brand kit). 1.4.0: brand kit from the owner's website. 1.3.1: videos up to 60 s (made in parts). 1.1.0 (Dec 15 2026): TrivediAI chat (Ollama). 1.2.0: pictures and video (Draw Things). 1.3.0: Ad Maker
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG_PATH = os.environ.get('TRIVEDI_HOME_CONFIG') or os.path.join(HERE, 'config.json')
 POLLERS = 4                      # how many "anything for me?" calls wait at the same time
@@ -1793,7 +1793,8 @@ Rules:
 - "caption": at most 5 words to show on screen, in the script's language, or "". Use captions for the key points (places, prices, slogans), not on every scene.
 - "seconds": 3 to 5. The scenes' seconds add up to about {body} (an ending card with the logo and phone number is added after them).
 - The words must fit the time: each "say" is spoken calmly in its scene's seconds, so at most {wps} words per second (a 4-second scene: at most {w4} words). Short, punchy sentences, like a real TV commercial. In all, at most {words} words for the whole ad.
-- The ad's look: {shape} video, bright and professional, like a TV commercial for the business in the script."""
+- The ad's look: {shape} video, bright and professional, like a TV commercial for the business in the script.
+- Reviews: only quote a review from BUSINESS INFO word for word, as a customer's words (never as the business's own claim), and put the reviewer's first name in that scene's caption (for example "5 stars - Sarah"). Never write "5-star review" on a scene that does not quote one."""
 
 
 URL_RE = re.compile(r'(https?://[^\s<>"]+|\b(?:www\.)?[a-z0-9][a-z0-9-]{0,62}(?:\.[a-z0-9-]{1,63})*\.(?:com|net|org|in|us|co|io|biz|info|shop|store|app|site)(?:/[^\s<>"]*)?)', re.I)
@@ -1858,10 +1859,21 @@ def run_ad_plan(j, logf):
     model = plan_model()
     if not model:
         return 'failed', 'No chat model is installed on the Mac to plan the scenes.'
-    n = max(2, min(30, round(max(4, j['length'] - 4) / 3.5)))
+    bd = job_brand_dir(j)
+    np0 = len([k for k in (j.get('files') or {}) if re.fullmatch(r'pic[1-8]', k)])
+    moving = j.get('photos', 'move') == 'move'
+    # Dec 18 2026 (owner's first real ad: instructor words over the gym photo, people hardly moving): fewer, longer scenes when photos move
+    # (about 5 s each, so the video AI has time to show motion), and the planner picks the photo that fits each scene from what is in it
+    n = max(2, min(30, round(max(4, j['length'] - 4) / (5.0 if moving else 3.5))))
     words = int(max(4, j['length'] - 4) * WPS)   # the ending card takes about 4 seconds of the length
+    about = [] if np0 else photo_abouts(j, bd, logf)
+    pics = ''
+    if about:
+        pics = ('\nPHOTOS (real photos of this business). Add "photo" to each scene: the id of the photo whose place and people best fit what that scene '
+                'says and shows (instructor words: a photo with an instructor or the lanes; the shop: a photo of the shop). Use each photo at most once; '
+                '"" if none fits. Write "show" for the photo you picked.\n' + '\n'.join('- %s: %s' % (pid, ab) for pid, ab in about) + '\n\n')
     msgs = [{'role': 'system', 'content': PLAN_RULES.format(length=j['length'], body=max(4, j['length'] - 4), n=n, wps=WPS, w4=int(4 * WPS), words=words, shape={'tall': 'a tall phone', 'wide': 'a wide', 'square': 'a square'}[j['shape']])},
-            {'role': 'user', 'content': business_info(j, logf) + 'SCRIPT:\n' + j['script']}]
+            {'role': 'user', 'content': business_info(j, logf) + pics + 'SCRIPT:\n' + j['script']}]
     scenes, last = [], ''
     for attempt in range(2):
         try:
@@ -1885,6 +1897,7 @@ def run_ad_plan(j, logf):
             sc['seconds'] = round(max(2.5, sc['seconds'] * body / got), 1)
     if not scenes:
         return 'failed', 'The AI could not split the script into scenes. Try again or shorten the script. (' + last + ')'
+    matched = match_photos(model, scenes, about, logf) if about else []
     with LOCK:
         jj = read_job(j['id'])
         np = len([k for k in (jj.get('files') or {}) if re.fullmatch(r'pic[1-8]', k)])
@@ -1893,10 +1906,17 @@ def run_ad_plan(j, logf):
             for i, sc in enumerate(scenes):
                 if not sc.get('photo'):
                     sc['photo'] = 'u%d' % (i % np + 1)
-        elif sp:                                 # no pictures sent, but the brand kit has the website's photos: every scene shows the real place, while there are
-            for i, sc in enumerate(scenes):      # photos left (Dec 17 2026: the owner wants his own pictures, not made-up ones)
-                if i < len(sp) and not sc.get('photo'):
-                    sc['photo'] = sp[i]
+        elif sp:                                 # no pictures sent, but the brand kit has his photos: every scene shows the real place, while there are
+            used = set()                         # photos left (Dec 17 2026: the owner wants his own pictures, not made-up ones). Dec 18: the photo
+            for k, sc in enumerate(scenes):      # matched to what the scene says (match_photos), once each; then the unused ones in order
+                pick = matched[k] if k < len(matched) else sc.get('photo')
+                sc['photo'] = pick if pick in sp and pick not in used else ''
+                if sc['photo']:
+                    used.add(sc['photo'])
+            rest = [x for x in sp if x not in used]
+            for sc in scenes:
+                if not sc.get('photo') and rest:
+                    sc['photo'] = rest.pop(0)
         jj.update(scenes=scenes, planModel=model)
         save_job(jj)
     if j.get('photos', 'move') == 'move':        # Dec 18 2026: each photo scene gets a sentence of what MOVES in that photo (read by the picture reader)
@@ -1912,6 +1932,76 @@ def run_ad_plan(j, logf):
             jj['scenes'] = scenes
             save_job(jj)
     return 'review', ''
+
+
+def match_photos(model, scenes, about, logf):
+    """One photo id per scene ('' for none), picked by the chat model from what each scene SAYS and what is in each photo (Dec 18 2026:
+    the planner itself kept them in order, so instructor words played over the gym)."""
+    ask = ('SCENES of an ad:\n' + '\n'.join('%d. says: "%s" | shows: %s' % (i + 1, sc.get('say') or '', sc.get('show') or '') for i, sc in enumerate(scenes)) +
+           '\n\nPHOTOS of the business:\n' + '\n'.join('%s: %s' % (pid, ab) for pid, ab in about) +
+           '\n\nFor each scene pick the photo that best fits what the scene SAYS: instructors or first-timers -> a photo of people shooting or being taught; '
+           'the shop or guns -> the store photo; lanes or the range -> a range photo; food, drinks or a lounge -> those photos; a review -> a photo of '
+           'what the review praises; calling, visiting or the website -> the photo that best shows the main place. Use each photo at most once. '
+           'Every scene gets a photo: pick the closest one left. Answer with JSON only: {"photos": ["<id>", ...]} with exactly %d entries, in scene order.' % len(scenes))
+    try:
+        with ollama('/api/chat', {'model': model, 'messages': [{'role': 'user', 'content': ask}], 'stream': False, 'format': 'json', 'keep_alive': '5m', 'options': {'temperature': 0.1}}, timeout=600) as r:
+            got = (json.loads((json.loads(r.read()).get('message') or {}).get('content') or '{}') or {}).get('photos') or []
+        out = [str(x or '') for x in got][:len(scenes)]
+        logf.write(('photos matched to scenes: %s\n' % out).encode())
+        return out
+    except Exception as x:
+        logf.write(('matching photos: %s\n' % str(x)[:200]).encode())
+        return []
+
+
+def photo_abouts(j, bd, logf):
+    """[(id, a few words on what is in the photo)] for his usable brand-kit photos. Each photo is looked at once by the picture reader
+    and the words are kept in site.json ("about"), so the planner can match photos to scenes (Dec 18 2026)."""
+    si = site_info(bd) or {}
+    ps = usable_photos(si)
+    if not ps:
+        return []
+    need = [p for p in ps if not p.get('about')]
+    if need:
+        ms = ai_models() or []
+        names = [m['name'] for m in ms]
+        want = (CFG.get('code') or {}).get('vision') or 'qwen3-vl:30b'
+        eyes = want if want in names else next((n for n in names if re.search(r'(^|[-:_])vl\b|vision|llava', n, re.I)), None)
+        got = {}
+        for k, p in enumerate(need[:24]):
+            if not eyes or cancelled(j['id']):
+                break
+            ad_step(j['id'], 1 + k // 6, 'Looking at your photos (%d of %d)' % (k + 1, len(need[:24])))
+            try:
+                with open(os.path.join(bd, 'photos', p['file']), 'rb') as fh:
+                    img = base64.b64encode(fh.read()).decode()
+                with ollama('/api/chat', {'model': eyes, 'messages': [{'role': 'user', 'images': [img], 'content': 'In at most 14 English words: what place is this photo and what or who is in it? Answer with the words only.'}],
+                                          'stream': False, 'keep_alive': '2m', 'options': {'temperature': 0.2}}, timeout=180) as r:
+                    t = (json.loads(r.read()).get('message') or {}).get('content') or ''
+                t = re.sub(r'<think>.*?</think>', '', t, flags=re.S).strip().strip('".').split('\n')[0][:140]
+                if len(t) > 3:
+                    got[p['id']] = t
+            except Exception as x:
+                logf.write(('photo about %s: %s\n' % (p['id'], str(x)[:150])).encode())
+        if got:
+            with LOCK:
+                si2 = site_info(bd) or {}
+                for p in si2.get('photos') or []:
+                    if p.get('id') in got:
+                        p['about'] = got[p['id']]
+                with open(os.path.join(bd, 'site.json'), 'w', encoding='utf-8') as fh:
+                    json.dump(si2, fh, ensure_ascii=False)
+            si = si2
+            ps = usable_photos(si)
+    return [(p['id'], p['about']) for p in ps if p.get('about')]
+
+
+def place_words(sc, bd):
+    """'This is: <what the picture reader saw in the photo>. ' so the video AI knows the place (Dec 18 2026: "a customer walks into the lane" of
+    an indoor shooting range turned into a bowling alley)."""
+    ph = str(sc.get('photo') or '')
+    ab = next((p.get('about') for p in (site_info(bd) or {}).get('photos') or [] if p.get('id') == ph and p.get('about')), '') if ph and not ph.startswith('u') else ''
+    return ('This is: %s. ' % ab.rstrip('. ')) if ab else ''
 
 
 def scene_photo(j, sc, bd):
@@ -1934,9 +2024,9 @@ def photo_motion(j, sc, bd, logf):
     try:
         with open(p, 'rb') as fh:
             img = base64.b64encode(fh.read()).decode()
-        ask = ('This is a real photo of the business in an ad. It is the first frame of a short video scene. The scene is about: ' + (sc.get('show') or '') +
+        ask = ('This is a real photo of the business in an ad (' + (place_words(sc, bd) or 'see the photo').strip() + '). It is the first frame of a short video scene. The scene is about: ' + (sc.get('show') or '') +
                '\nIn ONE English sentence (at most 45 words), describe what MOVES during the scene in THIS photo: the people already in it, or one or two '
-               'customers or staff who walk in, doing what people really do in this kind of place, plus a slow camera move. Keep the place exactly as it is. '
+               'customers or staff who walk in, doing what people really do in this kind of place. The camera only pushes in gently; it does not pan or turn. Keep the place exactly as it is. '
                'Do not mention text, signs or logos. Answer with the sentence only.')
         with ollama('/api/chat', {'model': eyes, 'messages': [{'role': 'user', 'content': ask, 'images': [img]}], 'stream': False, 'keep_alive': '2m', 'options': {'temperature': 0.3}}, timeout=300) as r:
             out = (json.loads(r.read()).get('message') or {}).get('content') or ''
@@ -2051,7 +2141,10 @@ def run_ad_make(j, d, logf):
             # from his real photo (the first frame is the photo) and makes the people in it move; if it fails, the still camera move below
             ad_step(jid, base, 'Scene %d of %d: bringing your photo to life' % (i + 1, n))
             code = run_cli([*cli_cmd(m), 'generate', '--local', '--no-download-missing', '--disable-preview', '--models-dir', m['modelsDir'], '--model', m['videoModel'],
-                            '--prompt', sc['show'] + ' The same place as in the picture, kept exactly as it is. Realistic, natural motion of the people; slow, smooth camera move.',
+                            '--prompt', place_words(sc, job_brand_dir(j)) + sc['show'] + ' The same place as in the picture, kept exactly as it is. Clear, realistic motion of the people all through the shot; '
+                            'they stay at a natural distance and nobody walks right in front of the camera. The camera stays on this same view with only a gentle push-in; '
+                            'it never turns away or shows other rooms.',
+                            '--negative-prompt', 'still image, frozen, no motion, slideshow, person blocking the camera, back of a head filling the frame, camera turning, a different room, bowling alley, text, watermark, distorted faces',
                             '--width', str(gw), '--height', str(gh), '--frames', str(video_frames(min(10, durs[i]))), '--video-format', 'h264', '--image', ph, '--crop', '--output', vid], logf)
             if cancelled(jid):
                 return 'cancelled', ''
@@ -2108,7 +2201,7 @@ def run_ad_make(j, d, logf):
             last = 'v1'
         if logo:
             ins += ['-i', logo]
-            fc += ';[%d:v]scale=%d:-1[lg];[%s][lg]overlay=%d:%d[v2]' % (len(ins) // 2 - 1, int(W * 0.30), last, int(W * 0.04), int(H * 0.03))
+            fc += ';[%d:v]scale=%d:-1[lg];[%s][lg]overlay=%d:%d[v2]' % (len(ins) // 2 - 1, int(W * 0.11), last, int(W * 0.03), int(H * 0.03))   # Dec 18 2026: small corner logo (was 30% wide); the full logo is on the ending card
             last = 'v2'
         out = os.path.join(d, 'part%d.mp4' % (i + 1))
         ffmpeg(ins + ['-filter_complex', fc, '-map', '[%s]' % last, '-t', '%.2f' % durs[i], '-an'] + enc + [out], logf)
