@@ -120,6 +120,15 @@ The entry names the agent and app, explains what changed, links the branch, comm
 
 ## Log
 
+### 2026-12-18 10:20 am — Claude — Ads: his photos come to life (branch `tai-photos-move`, NOT live)
+- Owner: "it just posted different pictures and had a voice... I need people moving inside the gun range". Cause: since Dec 17 every scene with
+  one of his photos was the photo + zoompan (no AI video), and the brand kit now fills almost every scene with a photo.
+- Now (trivedi_home 1.15.0): ad option photos 'move' (default) / 'still' (ad form + review screen). 'move': photo_motion() asks the picture
+  reader (qwen3-vl) what moves in THAT photo (written into the scene's "show"), then LTX starts from the photo itself (--image photo --crop).
+  If that fails, the old still camera move. Tests updated (still path kept via photos:'still', new test for 'move'). 105 pass.
+- Real test on the Mac with Lawman Tactical photos (file 31): ~80 s per 4-s scene; people walk in and shoot in the real lanes.
+- NOT finished: owner OK, then merge, install on the Mac (file 30-style, when idle), ?v= bump already done (20261218e).
+
 - **2026-12-18, Claude (cloud)**: Back Office grocery amounts: removed the "!important" from the white line (it already wins by coming after the Mac AI line) and added a note saying to change that line for the grocery amount colour, so later colour changes are not silently blocked. style.css, ?v=20261218c.
 - **2026-12-18, Claude (cloud)**: Back Office Grocery Drawer: dollar amounts (day totals and each drop) are white instead of purple so they read on the dark page (owner asked). Added one override line after the Mac AI td.gro line (that line left as is). cloud/site/office/style.css, index.html ?v=20261218b. Nothing left open.
 ### 2026-12-18 9:00 am — Claude — TrivediAI two computers: step 1 LIVE, step 2 PC helper ready (owner away: "take care of everything")

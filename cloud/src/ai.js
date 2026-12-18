@@ -201,7 +201,7 @@ export async function aiUser(L, req, p, me, H) {
         const b = await H.jbody(40000), script = String(b.script || '').trim();
         if (script.length < 10) return H.json(400, { error: 'Paste the script of the ad (what it should say or show).' });
         if (script.length > 6000) return H.json(400, { error: 'That script is too long. Keep it under 6,000 letters.' });
-        const body = new TextEncoder().encode(JSON.stringify({ script, shape: ['tall', 'wide', 'square'].includes(b.shape) ? b.shape : 'tall', length: Math.max(8, Math.min(180, Number(b.length) || 30)), voice: ['man', 'woman', 'upload', 'none'].includes(b.voice) ? b.voice : 'woman', pics: Math.max(0, Math.min(8, Number(b.pics) || 0)) }));
+        const body = new TextEncoder().encode(JSON.stringify({ script, shape: ['tall', 'wide', 'square'].includes(b.shape) ? b.shape : 'tall', length: Math.max(8, Math.min(180, Number(b.length) || 30)), voice: ['man', 'woman', 'upload', 'none'].includes(b.voice) ? b.voice : 'woman', pics: Math.max(0, Math.min(8, Number(b.pics) || 0)), photos: b.photos === 'still' ? 'still' : 'move' }));
         const r = (await studioRpc(L, 'ad_new', WHO, body)).data;
         L.log(me.username, 'TrivediAI: asked the Mac to plan an ad');
         return H.json(200, r);
@@ -218,7 +218,7 @@ export async function aiUser(L, req, p, me, H) {
       if (p === '/api/tai/ad/go' && req.method === 'POST') {
         const b = await H.jbody(120000), scenes = Array.isArray(b.scenes) ? b.scenes.slice(0, 40).map(x => ({ say: String((x && x.say) || '').slice(0, 600), show: String((x && x.show) || '').slice(0, 600), caption: String((x && x.caption) || '').slice(0, 60), seconds: Number(x && x.seconds) || 4, photo: /^[pugfi]\d{1,3}$/.test(String((x && x.photo) || '')) ? String(x.photo) : '' })) : [];
         if (!scenes.length) return H.json(400, { error: 'Keep at least one scene.' });
-        return H.json(200, (await studioRpc(L, 'ad_go', WHO, new TextEncoder().encode(JSON.stringify({ job: jobId(b.job), scenes })))).data);
+        return H.json(200, (await studioRpc(L, 'ad_go', WHO, new TextEncoder().encode(JSON.stringify({ job: jobId(b.job), scenes, photos: ['move', 'still'].includes(b.photos) ? b.photos : undefined })))).data);
       }
       if (p === '/api/tai/ad/cancel' && req.method === 'POST') { const b = await H.jbody(); return H.json(200, (await studioRpc(L, 'cancel', { ...WHO, job: jobId(b.job) })).data); }
       const kq = url.searchParams.get('kind') || '', kind = ['logo', 'end', 'music'].includes(kq) || /^photo:[pgfi]\d{1,3}$/.test(kq) ? kq : '';

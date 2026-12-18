@@ -12,7 +12,7 @@ Run:  python3 trivedi_home.py            (uses config.json next to this file)
 """
 import base64, json, math, mimetypes, os, re, shutil, signal, subprocess, sys, threading, time, urllib.error, urllib.request, uuid
 
-VERSION = '1.14.0'   # 1.14.0: ads: his own photos in every scene (shown as they are, slow camera move), words fit the length, American English voice (Kokoro). 1.13.0: pictures in TrivediAI chat questions go to the picture reader. 1.12.1: each answer of the AI stays in the chat (replies). 1.12.0: files (PDF, Word, Excel as text) and screenshots with any request in a code chat; delete a chat. 1.11.0: before and after pictures of each code change (sample data, Chrome on the Mac); a code change keeps going as one chat. 1.10.0: screenshots for code changes, read by Qwen3-VL. 1.9.1: a list of code changes for trivedipos.com/ai/code. 1.9.0: ads and videos are planned from what the business's website says (words + photos). 1.8.0: several pictures per video (each starts a part) and per ad (scene pictures). 1.7.0: DeepSeek V4 Flash in chat (antirez's ds4, started when picked, put away for other work). 1.6.0: Code mode (the owner asks for a change to his projects; made here on a branch, live only when he presses Make it live). 1.5.0: shared with family logins (own creations, own brand kit). 1.4.0: brand kit from the owner's website. 1.3.1: videos up to 60 s (made in parts). 1.1.0 (Dec 15 2026): TrivediAI chat (Ollama). 1.2.0: pictures and video (Draw Things). 1.3.0: Ad Maker
+VERSION = '1.15.0'   # 1.15.0: ads: his photos come to life (people move; the picture reader writes what moves), or stay still if he picks it. 1.14.0: ads: his own photos in every scene (shown as they are, slow camera move), words fit the length, American English voice (Kokoro). 1.13.0: pictures in TrivediAI chat questions go to the picture reader. 1.12.1: each answer of the AI stays in the chat (replies). 1.12.0: files (PDF, Word, Excel as text) and screenshots with any request in a code chat; delete a chat. 1.11.0: before and after pictures of each code change (sample data, Chrome on the Mac); a code change keeps going as one chat. 1.10.0: screenshots for code changes, read by Qwen3-VL. 1.9.1: a list of code changes for trivedipos.com/ai/code. 1.9.0: ads and videos are planned from what the business's website says (words + photos). 1.8.0: several pictures per video (each starts a part) and per ad (scene pictures). 1.7.0: DeepSeek V4 Flash in chat (antirez's ds4, started when picked, put away for other work). 1.6.0: Code mode (the owner asks for a change to his projects; made here on a branch, live only when he presses Make it live). 1.5.0: shared with family logins (own creations, own brand kit). 1.4.0: brand kit from the owner's website. 1.3.1: videos up to 60 s (made in parts). 1.1.0 (Dec 15 2026): TrivediAI chat (Ollama). 1.2.0: pictures and video (Draw Things). 1.3.0: Ad Maker
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG_PATH = os.environ.get('TRIVEDI_HOME_CONFIG') or os.path.join(HERE, 'config.json')
 POLLERS = 4                      # how many "anything for me?" calls wait at the same time
@@ -1740,7 +1740,8 @@ def op_ad_new(a, body):
     os.makedirs(job_dir(jid))
     j = {'id': jid, 'name': (script.split('\n')[0] or 'Ad')[:60], 'kind': 'ad', 'phase': 'plan', 'by': a.get('who'), 'byAdmin': bool(a.get('admin')), 'script': script, 'lang': lang_of(script),
          'shape': b.get('shape') if b.get('shape') in AD_OUT else 'tall', 'length': max(8, min(180, int(b.get('length') or 30))),
-         'voice': voice, 'pics': max(0, min(8, int(b.get('pics') or 0))), 'made': int(time.time() * 1000), 'files': {}, 'scenes': [], 'progress': 0}
+         'voice': voice, 'pics': max(0, min(8, int(b.get('pics') or 0))), 'made': int(time.time() * 1000), 'files': {}, 'scenes': [], 'progress': 0,
+         'photos': 'still' if b.get('photos') == 'still' else 'move'}   # Dec 18 2026: his photos come to life (people move) unless he picks "still"
     j.update(state='new' if (voice == 'upload' or j['pics']) else 'waiting', note='Waiting for your files' if (voice == 'upload' or j['pics']) else 'Waiting for its turn')
     save_job(j)
     if j['state'] == 'waiting':
@@ -1761,6 +1762,8 @@ def op_ad_go(a, body):
         sc = clean_scenes(b.get('scenes'))
         if not sc:
             raise ValueError('Keep at least one scene.')
+        if b.get('photos') in ('move', 'still'):
+            j['photos'] = b['photos']
         j.update(scenes=sc, phase='make', state='waiting', progress=0, note='Waiting for its turn', error='')
         save_job(j)
     WORK.set()
@@ -1896,7 +1899,52 @@ def run_ad_plan(j, logf):
                     sc['photo'] = sp[i]
         jj.update(scenes=scenes, planModel=model)
         save_job(jj)
+    if j.get('photos', 'move') == 'move':        # Dec 18 2026: each photo scene gets a sentence of what MOVES in that photo (read by the picture reader)
+        bd = job_brand_dir(j)
+        for i, sc in enumerate(scenes):
+            if sc.get('photo') and not cancelled(j['id']):
+                ad_step(j['id'], 4 + i, 'Looking at your photo for scene %d' % (i + 1))
+                mv = photo_motion(j, sc, bd, logf)
+                if mv:
+                    sc['show'] = mv
+        with LOCK:
+            jj = read_job(j['id'])
+            jj['scenes'] = scenes
+            save_job(jj)
     return 'review', ''
+
+
+def scene_photo(j, sc, bd):
+    ph = str(sc.get('photo') or '')
+    if ph.startswith('u'):
+        return file_path(j, 'pic' + ph[1:]) if ph[1:] in '12345678' and (j.get('files') or {}).get('pic' + ph[1:]) else None
+    return photo_path(ph, bd) if ph else None
+
+
+def photo_motion(j, sc, bd, logf):
+    """One English sentence: what moves in THIS photo during the scene (people doing what customers and staff do there), so the
+    video AI brings his real place to life instead of drifting into a made-up one. None if the picture reader is not there."""
+    p = scene_photo(j, sc, bd)
+    ms = ai_models() or []
+    names = [m['name'] for m in ms]
+    want = (CFG.get('code') or {}).get('vision') or 'qwen3-vl:30b'
+    eyes = want if want in names else next((n for n in names if re.search(r'(^|[-:_])vl\b|vision|llava', n, re.I)), None)
+    if not p or not os.path.isfile(p) or not eyes:
+        return None
+    try:
+        with open(p, 'rb') as fh:
+            img = base64.b64encode(fh.read()).decode()
+        ask = ('This is a real photo of the business in an ad. It is the first frame of a short video scene. The scene is about: ' + (sc.get('show') or '') +
+               '\nIn ONE English sentence (at most 45 words), describe what MOVES during the scene in THIS photo: the people already in it, or one or two '
+               'customers or staff who walk in, doing what people really do in this kind of place, plus a slow camera move. Keep the place exactly as it is. '
+               'Do not mention text, signs or logos. Answer with the sentence only.')
+        with ollama('/api/chat', {'model': eyes, 'messages': [{'role': 'user', 'content': ask, 'images': [img]}], 'stream': False, 'keep_alive': '2m', 'options': {'temperature': 0.3}}, timeout=300) as r:
+            out = (json.loads(r.read()).get('message') or {}).get('content') or ''
+        out = re.sub(r'<think>.*?</think>', '', out, flags=re.S).strip().strip('"').split('\n')[0].strip()
+        return out[:400] if len(out) > 15 else None
+    except Exception as x:
+        logf.write(('\nphoto motion: ' + str(x)[:200] + '\n').encode())
+        return None
 
 
 def ffmpeg(args, logf, timeout=900):
@@ -1997,10 +2045,21 @@ def run_ad_make(j, d, logf):
     for i, sc in enumerate(scenes):
         base = 4 + per * i
         pic, vid = os.path.join(d, 's%d.png' % (i + 1)), os.path.join(d, 's%d.mp4' % (i + 1))
-        ph = (file_path(j, 'pic' + sc['photo'][1:]) if sc['photo'][1:] in '12345678' and (j.get('files') or {}).get('pic' + sc['photo'][1:]) else None) if str(sc.get('photo') or '').startswith('u') else photo_path(sc['photo'], job_brand_dir(j)) if sc.get('photo') else None
+        ph = scene_photo(j, sc, job_brand_dir(j))
+        if ph and not os.path.isfile(vid) and j.get('photos', 'move') == 'move':
+            # Dec 18 2026 (owner: "it just posted different pictures... I need people moving inside the gun range"): the video AI starts
+            # from his real photo (the first frame is the photo) and makes the people in it move; if it fails, the still camera move below
+            ad_step(jid, base, 'Scene %d of %d: bringing your photo to life' % (i + 1, n))
+            code = run_cli([*cli_cmd(m), 'generate', '--local', '--no-download-missing', '--disable-preview', '--models-dir', m['modelsDir'], '--model', m['videoModel'],
+                            '--prompt', sc['show'] + ' The same place as in the picture, kept exactly as it is. Realistic, natural motion of the people; slow, smooth camera move.',
+                            '--width', str(gw), '--height', str(gh), '--frames', str(video_frames(min(10, durs[i]))), '--video-format', 'h264', '--image', ph, '--crop', '--output', vid], logf)
+            if cancelled(jid):
+                return 'cancelled', ''
+            if code != 0 or not os.path.isfile(vid):
+                logf.write(('\nscene %d: the moving version did not work (code %s); showing the photo with a camera move\n' % (i + 1, code)).encode())
         if ph and not os.path.isfile(vid):
-            # Dec 17 2026 (owner: "it's not using the pictures that we have"): his own photo is shown as it is, with a slow camera move,
-            # instead of letting the video AI start from it and drift into a made-up picture
+            # Dec 17 2026 (owner: "it's not using the pictures that we have"): his own photo shown as it is, with a slow camera move.
+            # Since Dec 18 only when he picks "Show as they are" (photos: 'still'), or when bringing it to life did not work
             ad_step(jid, base, 'Scene %d of %d: your photo' % (i + 1, n))
             fr = int(math.ceil(durs[i] * 25)) + 2
             move = ["z='min(zoom+0.0009,1.15)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)'", "z='1.15-0.0009*on':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)'",
