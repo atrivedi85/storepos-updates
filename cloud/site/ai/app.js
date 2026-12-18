@@ -167,9 +167,9 @@ function shell() {
   main.addEventListener('dragleave', e => { if (e.target === main) main.classList.remove('drop'); });
   main.addEventListener('drop', e => { e.preventDefault(); main.classList.remove('drop'); if (e.dataTransfer.files.length) addFiles([...e.dataTransfer.files]); });
   $('#form').onsubmit = e => { e.preventDefault(); busy ? stop() : send($('#q').value); };
-  const q = $('#q'); q.oninput = () => { q.style.height = 'auto'; q.style.height = Math.min(220, q.scrollHeight) + 'px'; guess(); };
+  const q = $('#q'); q.oninput = () => { q.style.height = 'auto'; q.style.height = Math.min(220, q.scrollHeight) + 'px'; };   // the mode changes only when he taps it (owner, Dec 17)
   if (mediaOn()) {
-    $('#modes').addEventListener('click', e => { const b = e.target.closest('[data-mode]'); if (b) { mode = b.dataset.mode; picked = true; drawModes(); } });
+    $('#modes').addEventListener('click', e => { const b = e.target.closest('[data-mode]'); if (b) { mode = b.dataset.mode; picked = true; takePics(); drawModes(); } });
     $('#shape').onchange = () => { shape = $('#shape').value; }; $('#secs').value = String(secs); $('#secs').onchange = () => { secs = Number($('#secs').value); drawModes(); };
     $('#kitBtn').onclick = openKit;
     $('#adVoice').onchange = () => { if ($('#adVoice').value !== 'upload' && attach && attach.audio) setAttach(null); drawModes(); };
@@ -374,7 +374,17 @@ async function send(text) {
 }
 /* ----- pictures and video (site owner): made on the Mac by Draw Things; the files stay on the Mac ----- */
 const VWORDS = /\b(video|videos|clip|animate|animation|animated|movie|film)\b/i, PWORDS = /\b(picture|pictures|image|images|photo|photos|drawing|logo|poster|illustration|wallpaper|flyer|painting|artwork)\b/i, MAKE = /\b(make|create|generate|draw|design|paint|render|produce|give me|show me|turn)\b/i;
-function guess() {
+/* Owner, Dec 17: TrivediAI must never switch to Picture or Video by itself (he first talks the instructions through in Chat, then
+   taps Video or Picture and pastes them). So nothing guesses the mode from the words any more; guess() is kept only as a no-op. */
+function takePics() {   // photos added while in Chat become the picture/video's starting photos when he taps Picture or Video
+  if ((mode !== 'image' && mode !== 'video') || attach || !pics.some(p => p.file)) return;
+  const fs = pics.filter(p => p.file).map(p => p.file); pics = pics.filter(p => !p.file);
+  setAttach({ file: fs[0], name: fs[0].name || 'photo.jpg', video: false });
+  for (const f of fs.slice(1, 8)) more.push({ file: f, name: f.name || 'photo.jpg', local: URL.createObjectURL(f) });
+  drawAtt();
+}
+function guess() { return; }
+function oldGuess() {
   if (!mediaOn() || picked || mode === 'ad' || mode === 'code') return;
   if (pics.length) { if (mode !== 'chat') { mode = 'chat'; drawModes(); } return; }   // a question about the photos he added
   const t = $('#q').value, was = mode, last = !attach && t.length < 400 && FOLLOW.test(t) && !NEWONE.test(t) ? lastAsk() : null;
@@ -406,7 +416,6 @@ function setAttach(a) {
     if (!a.audio) a.local = URL.createObjectURL(a.file);
   }
   attach = a;
-  if (!picked && a && !a.audio) mode = a.video ? 'video' : 'image';
   drawAtt();
 }
 function chip(key, thumb, video, label, name) {
@@ -494,7 +503,7 @@ async function addPic(f) {
   if (pics.length >= 4) { alert('Up to 4 pictures in one question.'); return; }
   try {
     let bmp; try { bmp = await createImageBitmap(f); } catch (e) { bmp = await new Promise((ok, no) => { const im = new Image(), u = URL.createObjectURL(f); im.onload = () => { URL.revokeObjectURL(u); ok(im); }; im.onerror = () => { URL.revokeObjectURL(u); no(new Error('bad picture')); }; im.src = u; }); }
-    pics.push(shrunk(bmp, f.name || 'photo.jpg'));
+    const sp = shrunk(bmp, f.name || 'photo.jpg'); if (f instanceof Blob) sp.file = f; pics.push(sp);
   } catch (e) { alert((f.name || 'That picture') + ' could not be opened here. Try a JPG or PNG (on an iPhone, a photo from the camera works).'); }
   drawAtt();
 }
