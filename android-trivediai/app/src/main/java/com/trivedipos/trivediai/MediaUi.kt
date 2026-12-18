@@ -228,23 +228,6 @@ fun BrandKit(close: () -> Unit) {
     AlertDialog(onDismissRequest = close, containerColor = T.panel, title = { Text("Brand kit", color = T.ink) }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text("Saved on the Mac and used in every ad you make.", color = T.mut, fontSize = 13.sp)
-            rows.forEach { (k, name, help) ->
-                val f = info?.optJSONObject(k)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(52.dp).clip(RoundedCornerShape(8.dp)).background(T.bg), contentAlignment = Alignment.Center) {
-                        if (f != null && k != "music" && !f.s("type").startsWith("video/")) NetImage(Api.brandUrl(k, t), Modifier.fillMaxSize()) else Text(if (f == null) "None" else if (k == "music") "♪" else "▶", color = T.dim, fontSize = 12.sp)
-                    }
-                    Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
-                        Text(name, color = T.ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                        Text(if (busyK.startsWith(k)) "Uploading… " + busyK.substringAfter(':', "") + "%" else f?.s("name") ?: help, color = T.mut, fontSize = 12.sp)
-                    }
-                    Column(horizontalAlignment = Alignment.End) {
-                        TextBtn(if (f != null) "Replace" else "Upload", T.go) { kind = k; pick.launch(arrayOf(if (k == "music") "audio/*" else if (k == "end") "*/*" else "image/*")) }
-                        if (f != null) TextBtn("Remove", T.bad) { scope.launch { try { info = Api.post("brand/delete", JSONObject().put("kind", k)); S.kit = info } catch (e: Exception) { err = e.message ?: "" } } }
-                    }
-                }
-            }
-            HorizontalDivider(color = T.line)
             // Dec 18 2026: one box for the business; the Mac finds Google Maps, the website, Facebook and Instagram (like the website)
             Text("Your business", color = T.ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
             Text("Type your website, or your business name and city. We find your Google Maps, Facebook and Instagram too. You can also paste links, one per line.", color = T.mut, fontSize = 12.sp)
@@ -288,6 +271,23 @@ fun BrandKit(close: () -> Unit) {
                                 modifier = Modifier.align(Alignment.BottomStart).background(androidx.compose.ui.graphics.Color(0x99000000)).padding(horizontal = 3.dp))
                         }
                     } }
+                }
+            }
+            HorizontalDivider(color = T.line)
+            rows.forEach { (k, name, help) ->
+                val f = info?.optJSONObject(k)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(52.dp).clip(RoundedCornerShape(8.dp)).background(T.bg), contentAlignment = Alignment.Center) {
+                        if (f != null && k != "music" && !f.s("type").startsWith("video/")) NetImage(Api.brandUrl(k, t), Modifier.fillMaxSize()) else Text(if (f == null) "None" else if (k == "music") "♪" else "▶", color = T.dim, fontSize = 12.sp)
+                    }
+                    Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                        Text(name, color = T.ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                        Text(if (busyK.startsWith(k)) "Uploading… " + busyK.substringAfter(':', "") + "%" else f?.s("name") ?: help, color = T.mut, fontSize = 12.sp)
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        TextBtn(if (f != null) "Replace" else "Upload", T.go) { kind = k; pick.launch(arrayOf(if (k == "music") "audio/*" else if (k == "end") "*/*" else "image/*")) }
+                        if (f != null) TextBtn("Remove", T.bad) { scope.launch { try { info = Api.post("brand/delete", JSONObject().put("kind", k)); S.kit = info } catch (e: Exception) { err = e.message ?: "" } } }
+                    }
                 }
             }
             if (err.isNotEmpty()) Text(err, color = T.bad, fontSize = 13.sp)
