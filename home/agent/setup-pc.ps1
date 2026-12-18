@@ -15,9 +15,17 @@ function Ask($t) { $r = Read-Host "$t  (Y = yes, N = skip)"; return $r -match '^
 
 Say "TrivediAI PC helper set-up. Log: $Log"
 # 1. Python 3.12 and Ollama (from Microsoft's winget, their official installers)
-if (-not (Get-Command py -ErrorAction SilentlyContinue) -and -not (Get-Command python -ErrorAction SilentlyContinue)) {
-  if (Ask 'Install Python 3.12 (about 30 MB, python.org installer through winget)?') { winget install -e --id Python.Python.3.12 --accept-package-agreements --accept-source-agreements; $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User') }
+# A real Python 3.12 is needed (the "py" launcher alone, or the Microsoft Store "python" shortcut, is not enough).
+function Py312 {
+  foreach ($c in @("$env:LOCALAPPDATA\Programs\Python\Python312\python.exe", "$env:ProgramFiles\Python312\python.exe")) { if (Test-Path $c) { return $c } }
+  try { $p = (& py -3.12 -c "import sys; print(sys.executable)" 2>$null); if ($LASTEXITCODE -eq 0 -and $p -and (Test-Path $p)) { return $p } } catch {}
+  return $null
 }
+if (-not (Py312)) {
+  if (Ask 'Install Python 3.12 (about 30 MB, python.org installer through winget)?') { winget install -e --id Python.Python.3.12 --scope machine --accept-package-agreements --accept-source-agreements; $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User') }
+}
+$Base = Py312
+if (-not $Base) { Say 'Python 3.12 is not installed, so the set-up cannot go on. Run it again and answer Y to Python.'; return }
 if (-not (Get-Command ollama -ErrorAction SilentlyContinue) -and -not (Test-Path "$env:LOCALAPPDATA\Programs\Ollama\ollama.exe")) {
   if (Ask 'Install Ollama for Windows (about 1 GB, ollama.com installer through winget)?') { winget install -e --id Ollama.Ollama --accept-package-agreements --accept-source-agreements }
 }
@@ -28,7 +36,8 @@ Say 'Getting the helper files from GitHub'
 foreach ($f in 'trivedi_home.py', 'code_agent.py', 'pc_draw.py') { Invoke-WebRequest -UseBasicParsing "$Raw/$f" -OutFile "$D\$f" }
 
 # 3. a private Python for the helper, with the picture tools (PyTorch for RTX 50 cards: CUDA 12.8)
-if (-not (Test-Path "$D\venv\Scripts\python.exe")) { if (Get-Command py -ErrorAction SilentlyContinue) { py -3.12 -m venv "$D\venv" } else { python -m venv "$D\venv" } }
+if (-not (Test-Path "$D\venv\Scripts\python.exe")) { & $Base -m venv "$D\venv" }
+if (-not (Test-Path "$D\venv\Scripts\python.exe")) { Say 'Could not make the private Python in C:\TrivediHome\venv - send Claude a photo of this window.'; return }
 $Py = "$D\venv\Scripts\python.exe"; $Pyw = "$D\venv\Scripts\pythonw.exe"
 if (Ask 'Install the picture tools: PyTorch for the RTX 5080 (about 3 GB) and diffusers (small), from pytorch.org and PyPI?') {
   & $Py -m pip install --upgrade pip | Out-Null
