@@ -446,7 +446,7 @@ test('TrivediAI brand kit from a website: logo, name, phone, address and photos 
     const ad2 = await adState(owner, a2.data.job.id, ['done', 'failed']); assert.equal(ad2.state, 'done', ad2.error);
     const mv = cliCalls().slice(c1).find(c => /s1\.mp4$/.test(arg(c, '--output') || ''));
     assert.ok(mv && mv.includes('--frames') && /photos[\/\\]p2\.png$/.test(arg(mv, '--image')), 'scene 1 is a real video made from the photo');
-    assert.match(arg(mv, '--prompt'), /kept exactly as it is.*natural motion of the people/i);
+    assert.match(arg(mv, '--prompt'), /kept exactly as it is.*realistic motion of the people.*nobody walks right in front of the camera.*never turns away/i); assert.match(arg(mv, '--negative-prompt'), /frozen.*slideshow/);
     assert.ok(!ffCalls().slice(f1).some(c => c.some(x => /zoompan=/.test(x))), 'no slideshow camera move');
     assert.equal((await owner.call('POST', '/api/tai/brand/delete', { kind: 'site' })).data.site.photos.length, 0);
   } finally { site.close(); }
