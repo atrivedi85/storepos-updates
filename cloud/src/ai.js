@@ -11,12 +11,24 @@
 // Pictures, video and ads (Dec 16 2026): the site owner and every login with "TrivediAI pictures, video & ads" (app switch
 // "aimedia") ticked. The Mac is told who asks ("who"); each person sees only their own creations and has their own brand kit. They are jobs on the Mac (made by Draw Things there); the
 // files stay on the Mac and are passed along piece by piece when the page shows, plays or downloads them.
-import { studioRpc, studioOnline, sendFile } from './studio.js';
+import { studioRpc, studioOnline, studioInfo, sendFile } from './studio.js';
 import { appOn } from './accounts.js';
 
 const MAX_MSGS = 80, MAX_CHARS = 400000, MAX_ONE = 250000;   // Dec 16 2026: room for files read into a question (PDF, Word, Excel ...)
 const MAX_UP = 4 * 1024 * 1024, MAX_SRC = 2 * 1024 * 1024 * 1024;   // pictures / video: upload pieces of 4 MB, at most 2 GB per file
 const jobId = s => (/^[a-z0-9]{6,32}$/.test(String(s || '')) ? String(s) : '');
+// Two computers (Dec 18 2026): the Mac, and the owner's Windows PC (RTX 5080) for pictures and a smaller chat model. Jobs and answers
+// made on the PC get "pc" in front of their id (the Mac's ids are hex, so they never start with "p"); the id says where to ask again.
+const W = id => (/^pc[a-z0-9]+$/.test(String(id || '')) ? 'pc' : 'mac');
+const bare = id => (W(id) === 'pc' ? String(id).slice(2) : String(id || ''));
+const tag = (w, id) => (w === 'pc' ? 'pc' : '') + id;
+const tagJob = (w, d) => { if (d && d.job && d.job.id) d.job.id = tag(w, d.job.id); return d; };
+const rpcOn = (L, w, op, args, body) => studioRpc(L, op, args, body, w);
+async function models(L) {   // each connected computer's chat models (and how busy it is)
+  const out = {};
+  await Promise.all(['mac', 'pc'].map(async w => { if (studioOnline(L, w)) { try { out[w] = (await studioRpc(L, 'ai_models', {}, null, w)).data; } catch (e) { /* treated as not there */ } } }));
+  return out;
+}
 const fname = s => String(s || '').replace(/[\u0000-\u001f\\/:*?"<>|]/g, ' ').trim().slice(0, 120);
 const SYSTEM = 'You are TrivediAI, an AI assistant on trivedipos.com. You run on Trivedi POS\'s own computer, not on another company\'s servers. Answer clearly and get to the point. When you write code, put it in a code block. If you are not sure of something, say so plainly instead of guessing. You cannot browse the internet. Files the person attaches are given to you as text inside their message.\n\n' +
   'FILES (Dec 16 2026): this chat turns special code blocks into files the person can download. Use them whenever the person asks for a file, a document to print, or a spreadsheet:\n' +
@@ -44,15 +56,22 @@ export async function aiUser(L, req, p, me, H) {
   const WHO = { who: me.username, admin: !!me.admin };
   if (p === '/api/tai/status' && req.method === 'GET') {
     if (!can) return H.json(200, { can: false, name: me.name });
-    if (!studioOnline(L)) return H.json(200, { can: true, name: me.name, admin: !!me.admin, online: false, models: [] });
+    if (!studioOnline(L) && !studioOnline(L, 'pc')) return H.json(200, { can: true, name: me.name, admin: !!me.admin, online: false, models: [] });
     try {
-      const r = (await studioRpc(L, 'ai_models', {})).data, mi = (L.studio && L.studio.info && L.studio.info.media) || null;
+      const ms = await models(L), mac = ms.mac, pc = ms.pc;
+      if (!mac && !pc) throw new Error('Your Mac did not answer. Try again.');
+      const names = new Set(((mac && mac.models) || []).map(m => m.name));   // the Mac's models, then the PC's that the Mac does not have
+      const r = { ready: !!((mac && mac.ready) || (pc && pc.ready)), busy: ((mac && mac.busy) || 0) + ((pc && pc.busy) || 0), max: ((mac && mac.max) || 0) + ((pc && pc.max) || 0),
+        models: [...((mac && mac.models) || []), ...((pc && pc.models) || []).filter(m => m && !names.has(m.name)).map(m => ({ ...m, where: 'pc' }))] };
+      const pinfo = studioInfo(L, 'pc'), pm = (pinfo && pinfo.media) || null, mi0 = (L.studio && studioOnline(L) && L.studio.info && L.studio.info.media) || null;
+      const mi = mi0 && pm ? { ...mi0, ready: !!(mi0.ready || pm.ready), image: !!(mi0.image || pm.image), video: !!(mi0.video || pm.video) } : (mi0 || pm);
       const mediaSt = media ? (mi ? { ready: !!mi.ready, image: !!mi.image, video: !!mi.video, why: String(mi.why || '').slice(0, 200) } : { ready: false, image: false, video: false, why: 'Update Trivedi Home on the Mac to make pictures and video.' }) : null;
-      const ai2 = (L.studio && L.studio.info && L.studio.info.ad) || null;
+      const ai2 = (studioInfo(L) || {}).ad || null;   // ads and Code mode: the Mac only
       const ad = media ? (ai2 ? { ready: !!ai2.ready, voice: !!ai2.voice, captions: !!ai2.captions, why: String(ai2.why || '').slice(0, 200) } : { ready: false, voice: false, captions: false, why: 'Update Trivedi Home on the Mac to make ads.' }) : null;
-      const ci = (L.studio && L.studio.info && L.studio.info.code) || null;   // Code mode: the site owner only
+      const ci = (studioInfo(L) || {}).code || null;   // Code mode: the site owner only
       const code = me.admin ? (ci ? { ready: !!ci.ready, why: String(ci.why || '').slice(0, 200), model: String(ci.model || ''), tests: !!ci.tests, vision: String(ci.vision || ''), projects: (ci.projects || []).slice(0, 30).map(x => ({ id: String(x.id), name: String(x.name) })) } : { ready: false, why: 'Update Trivedi Home on the Mac to use Code mode.', projects: [] }) : null;
-      return H.json(200, { can: true, name: me.name, admin: !!me.admin, online: true, ready: !!r.ready, models: (r.models || []).slice(0, 30), busy: r.busy || 0, max: r.max || 0, media: mediaSt, ad, code });
+      return H.json(200, { can: true, name: me.name, admin: !!me.admin, online: true, ready: !!r.ready, models: (r.models || []).slice(0, 30), busy: r.busy || 0, max: r.max || 0, media: mediaSt, ad, code,
+        computers: me.admin ? { mac: !!mac, pc: !!pc } : undefined });
     }
     catch (e) { return H.json(200, { can: true, name: me.name, admin: !!me.admin, online: false, models: [], why: e.message }); }
   }
@@ -119,17 +138,29 @@ export async function aiUser(L, req, p, me, H) {
       if (msgs.length > MAX_MSGS) return H.json(400, { error: 'This chat is very long. Start a new chat.' });
       if (msgs.some(m => m.content.length > MAX_ONE) || msgs.reduce((n, m) => n + m.content.length, 0) > MAX_CHARS) return H.json(400, { error: 'That is too much text for one chat. Shorten it or start a new chat.' });
       const prev = M.run.get(me.username);
-      if (prev) { try { const r = (await studioRpc(L, 'ai_read', { id: prev, from: 1e9 })).data; if (!r.done) return H.json(429, { error: 'Your last question is still being answered. Wait for it or press Stop.' }); } catch (e) { /* that answer is gone */ } M.run.delete(me.username); }
-      const body = new TextEncoder().encode(JSON.stringify({ model: typeof b.model === 'string' ? b.model.slice(0, 120) : '', messages: [{ role: 'system', content: SYSTEM + notes }, ...msgs] }));
-      const r = (await studioRpc(L, 'ai_start', {}, body)).data;
+      if (prev) { try { const r = (await rpcOn(L, W(prev), 'ai_read', { id: bare(prev), from: 1e9 })).data; if (!r.done) return H.json(429, { error: 'Your last question is still being answered. Wait for it or press Stop.' }); } catch (e) { /* that answer is gone */ } M.run.delete(me.username); }
+      // Which computer answers: the one that has the model asked for; if both have it, the less busy one; pictures in a question go to the
+      // Mac's picture reader. If that computer cannot answer now (making a video, not connected), the other answers with its own model.
+      const want = typeof b.model === 'string' ? b.model.slice(0, 120) : '', ms = await models(L), has = (w, m) => !!(ms[w] && (ms[w].models || []).some(x => x.name === m));
+      const load = w => (ms[w] ? (ms[w].busy || 0) / Math.max(1, ms[w].max || 1) : 9);
+      let order = imgs.length ? ['mac', 'pc'] : want && has('pc', want) && !has('mac', want) ? ['pc', 'mac'] : want && has('pc', want) && load('pc') < load('mac') ? ['pc', 'mac'] : !want && load('pc') < load('mac') ? ['pc', 'mac'] : ['mac', 'pc'];
+      order = order.filter(w => ms[w] || (w === 'mac' && studioOnline(L)));
+      if (!order.length) order = ['mac'];
+      let r = null, w = order[0], last = null;
+      for (const x of order) {
+        const body = new TextEncoder().encode(JSON.stringify({ model: !want || has(x, want) || x === order[0] ? want : '', messages: [{ role: 'system', content: SYSTEM + notes }, ...msgs] }));
+        try { r = (await rpcOn(L, x, 'ai_start', {}, body)).data; w = x; break; } catch (e) { last = e; if (![400, 503].includes(e.code)) throw e; }
+      }
+      if (!r) throw last;
+      const id = tag(w, r.id);
       if (M.ans.size > 500) M.ans.clear();
-      M.ans.set(r.id, me.username); M.run.set(me.username, r.id);
-      return H.json(200, { id: r.id, model: r.model });
+      M.ans.set(id, me.username); M.run.set(me.username, id);
+      return H.json(200, { id, model: r.model, where: w });
     }
     if (p === '/api/tai/part' && req.method === 'GET') {
       const id = String(url.searchParams.get('id') || '');
       if (M.ans.get(id) !== me.username) return H.json(404, { error: 'That answer is no longer available. Ask again.' });
-      const r = (await studioRpc(L, 'ai_read', { id, from: Math.max(0, Number(url.searchParams.get('from')) || 0) })).data;
+      const r = (await rpcOn(L, W(id), 'ai_read', { id: bare(id), from: Math.max(0, Number(url.searchParams.get('from')) || 0) })).data;
       if (r.done) { if (M.run.get(me.username) === id) M.run.delete(me.username); }
       return H.json(200, { text: r.text || '', next: r.next || 0, done: !!r.done, error: r.error || '', stats: r.stats || {}, thinking: !!r.thinking });
     }
@@ -221,8 +252,13 @@ export async function aiUser(L, req, p, me, H) {
         if (!mode) return H.json(400, { error: 'Choose picture or video.' });
         if (!prompt) return H.json(400, { error: 'Say what to make.' });
         if (prompt.length > 6000) return H.json(400, { error: 'That is too long. Keep it under 6,000 letters.' });   // was 2,000 (owner, Dec 16 2026: a 6-scene video script did not fit)
-        const r = (await studioRpc(L, 'media_new', { ...WHO, mode, prompt, shape: ['wide', 'square', 'tall'].includes(b.shape) ? b.shape : 'auto', seconds: Math.max(1, Math.min(60, Number(b.seconds) || 5)), source: !!b.source, from: jobId(b.from) })).data;
-        L.log(me.username, 'TrivediAI: asked the Mac for a ' + (mode === 'video' ? 'video' : 'picture'));
+        // Which computer makes it (Dec 18 2026): a new picture (no photo of his) on the PC when it is connected and has a picture model;
+        // pictures from his photo (the "same person" model), videos and "Change this" of a Mac result on the Mac. If the right one is off, the other.
+        const from = jobId(b.from), pm = (studioInfo(L, 'pc') || {}).media || {}, mm = (studioInfo(L) || {}).media || {};
+        const can = (w, m) => (w === 'pc' ? (m === 'image' ? !!pm.image : !!pm.video) : studioOnline(L) && (m === 'image' ? mm.image !== false : mm.video !== false));
+        const w = from ? W(from) : mode === 'image' && !b.source && can('pc', 'image') ? 'pc' : can('mac', mode) || !can('pc', mode) ? 'mac' : 'pc';
+        const r = tagJob(w, (await rpcOn(L, w, 'media_new', { ...WHO, mode, prompt, shape: ['wide', 'square', 'tall'].includes(b.shape) ? b.shape : 'auto', seconds: Math.max(1, Math.min(60, Number(b.seconds) || 5)), source: !!b.source, from: bare(from) })).data);
+        L.log(me.username, 'TrivediAI: asked the ' + (w === 'pc' ? 'PC' : 'Mac') + ' for a ' + (mode === 'video' ? 'video' : 'picture'));
         return H.json(200, r);
       }
       if (p === '/api/tai/media/upload' && req.method === 'POST') {
@@ -231,22 +267,22 @@ export async function aiUser(L, req, p, me, H) {
         const bytes = new Uint8Array(await req.arrayBuffer());
         if (!bytes.length || bytes.length > MAX_UP || offset + bytes.length > total) return H.json(400, { error: 'Bad upload piece' });
         const kind = /^source[2-8]$/.test(url.searchParams.get('kind') || '') ? url.searchParams.get('kind') : 'source';   // up to 8 pictures; each starts a part of the video
-        return H.json(200, (await studioRpc(L, 'write', { ...WHO, job, kind, name: fname(url.searchParams.get('name')), offset, total }, bytes)).data);
+        return H.json(200, (await rpcOn(L, W(job), 'write', { ...WHO, job: bare(job), kind, name: fname(url.searchParams.get('name')), offset, total }, bytes)).data);
       }
-      if (p === '/api/tai/media/start' && req.method === 'POST') { const b = await H.jbody(); return H.json(200, (await studioRpc(L, 'start', { ...WHO, job: jobId(b.job) })).data); }
-      if (p === '/api/tai/media/job' && req.method === 'GET') return H.json(200, (await studioRpc(L, 'media_job', { ...WHO, job: jobId(url.searchParams.get('job')) })).data);
-      if (p === '/api/tai/media/cancel' && req.method === 'POST') { const b = await H.jbody(); return H.json(200, (await studioRpc(L, 'cancel', { ...WHO, job: jobId(b.job) })).data); }
+      if (p === '/api/tai/media/start' && req.method === 'POST') { const b = await H.jbody(), job = jobId(b.job); return H.json(200, tagJob(W(job), (await rpcOn(L, W(job), 'start', { ...WHO, job: bare(job) })).data)); }
+      if (p === '/api/tai/media/job' && req.method === 'GET') { const job = jobId(url.searchParams.get('job')); return H.json(200, tagJob(W(job), (await rpcOn(L, W(job), 'media_job', { ...WHO, job: bare(job) })).data)); }
+      if (p === '/api/tai/media/cancel' && req.method === 'POST') { const b = await H.jbody(), job = jobId(b.job); return H.json(200, tagJob(W(job), (await rpcOn(L, W(job), 'cancel', { ...WHO, job: bare(job) })).data)); }
       if (p === '/api/tai/file' && req.method === 'GET') {
         const k = url.searchParams.get('kind'), job = jobId(url.searchParams.get('job'));
-        await studioRpc(L, 'media_job', { ...WHO, job });   // only TrivediAI's own pictures and videos (never a Studio face swap), and only the asker's
-        return await sendFile(L, req, job, k === 'source' ? 'source' : 'result', url.searchParams.get('dl') === '1', 'read', WHO);
+        await rpcOn(L, W(job), 'media_job', { ...WHO, job: bare(job) });   // only TrivediAI's own pictures and videos (never a Studio face swap), and only the asker's
+        return await sendFile(L, req, bare(job), k === 'source' ? 'source' : 'result', url.searchParams.get('dl') === '1', 'read', WHO, W(job));
       }
       return H.json(404, { error: 'Not found' });
     }
     if (p === '/api/tai/stop' && req.method === 'POST') {
       const b = await H.jbody(), id = String(b.id || '');
       if (M.ans.get(id) !== me.username) return H.json(200, { ok: true });
-      await studioRpc(L, 'ai_stop', { id }); return H.json(200, { ok: true });
+      await rpcOn(L, W(id), 'ai_stop', { id: bare(id) }); return H.json(200, { ok: true });
     }
   } catch (e) { return fail(H, e); }
   return H.json(404, { error: 'Not found' });

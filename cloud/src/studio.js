@@ -22,19 +22,23 @@ const cleanId = s => (/^[a-z0-9]{6,32}$/.test(String(s || '')) ? String(s) : '')
 const cleanKind = s => (['face', 'target', 'result', 'source'].includes(s) ? s : '');
 const cleanName = s => String(s || '').replace(/[\u0000-\u001f\\/:*?"<>|]/g, ' ').trim().slice(0, 120);
 
-function st(L) {   // in memory only; gone when the object sleeps (the Mac's next poll rebuilds it)
-  if (!L.studio) L.studio = { queue: [], waiters: [], pending: new Map(), seen: 0, info: null, n: 0 };
-  return L.studio;
+// Dec 18 2026: a second computer can help the Mac: the owner's Windows PC (RTX 5080) for pictures and a smaller chat model.
+// Each computer has its own key (cfg.studioKeyHash = the Mac, cfg.pcKeyHash = the PC) and its own line here; ai.js picks one.
+const WHO_KEY = { mac: 'studioKeyHash', pc: 'pcKeyHash' }, WHO_NAME = { mac: 'Mac', pc: 'PC' };
+function st(L, w = 'mac') {   // in memory only; gone when the object sleeps (the computer's next poll rebuilds it)
+  const k = w === 'pc' ? 'studioPc' : 'studio';
+  if (!L[k]) L[k] = { queue: [], waiters: [], pending: new Map(), seen: 0, info: null, n: 0 };
+  return L[k];
 }
 const online = S => Date.now() - S.seen < ONLINE_MS;
 
-// Hand one request to the Mac and wait for its answer. body = bytes to send along (an upload piece), or null.
-function rpc(L, op, args, body) {
-  const S = st(L);
-  if (!online(S)) return Promise.reject(Object.assign(new Error('Your Mac is not connected right now. Check that it is on and awake.'), { code: 503 }));
+// Hand one request to a computer (the Mac unless w = 'pc') and wait for its answer. body = bytes to send along, or null.
+function rpc(L, op, args, body, w = 'mac') {
+  const S = st(L, w);
+  if (!online(S)) return Promise.reject(Object.assign(new Error('Your ' + WHO_NAME[w] + ' is not connected right now. Check that it is on and awake.'), { code: 503 }));
   return new Promise((resolve, reject) => {
     const id = 'r' + (++S.n) + Math.random().toString(36).slice(2, 8);
-    const to = setTimeout(() => { S.pending.delete(id); const i = S.queue.findIndex(q => q.id === id); if (i >= 0) S.queue.splice(i, 1); reject(Object.assign(new Error('Your Mac did not answer in time. Try again.'), { code: 504 })); }, RPC_MS);
+    const to = setTimeout(() => { S.pending.delete(id); const i = S.queue.findIndex(q => q.id === id); if (i >= 0) S.queue.splice(i, 1); reject(Object.assign(new Error('Your ' + WHO_NAME[w] + ' did not answer in time. Try again.'), { code: 504 })); }, RPC_MS);
     S.pending.set(id, { resolve, reject, to });
     const item = { id, op, args: args || {}, body: body || null };
     const w = S.waiters.shift();
@@ -46,9 +50,10 @@ function rpc(L, op, args, body) {
 export async function studioAgent(L, req, url, H) {
   const p = url.pathname;
   if (!p.startsWith('/api/studio-agent/')) return null;
-  const C = L.cfg(), k = req.headers.get('x-studio-key') || '';
-  if (!C.studioKeyHash || !/^[a-f0-9]{64}$/.test(k) || H.sha(k) !== C.studioKeyHash) return H.json(403, { error: 'Wrong key. Make a new one on trivedipos.com/studio.' });
-  const S = st(L);
+  const C = L.cfg(), k = req.headers.get('x-studio-key') || '', kh = /^[a-f0-9]{64}$/.test(k) ? H.sha(k) : '';
+  const w = kh && kh === C.studioKeyHash ? 'mac' : kh && kh === C.pcKeyHash ? 'pc' : '';   // which computer is calling
+  if (!w) return H.json(403, { error: 'Wrong key. Make a new one on trivedipos.com/studio.' });
+  const S = st(L, w);
   if (req.method !== 'POST') return H.json(405, { error: 'POST only' });
   if (p === '/api/studio-agent/poll') {
     let info = null; try { info = JSON.parse(await req.text() || '{}'); } catch (e) { info = null; }
@@ -59,7 +64,7 @@ export async function studioAgent(L, req, url, H) {
       for (const f of done) await mailDone(L, C, f, H);
     }
     const item = S.queue.shift() || await new Promise(resolve => { const w = { resolve, to: setTimeout(() => { const i = S.waiters.indexOf(w); if (i >= 0) S.waiters.splice(i, 1); resolve(null); }, POLL_MS) }; S.waiters.push(w); });
-    if (L.cfg().studioKeyHash !== C.studioKeyHash) return H.json(403, { error: 'Wrong key. Make a new one on trivedipos.com/studio.' });   // the owner made a new key while this call waited
+    if (L.cfg()[WHO_KEY[w]] !== kh) return H.json(403, { error: 'Wrong key. Make a new one on trivedipos.com/studio.' });   // the owner made a new key while this call waited
     S.seen = Date.now();
     if (!item) return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } });
     return new Response(item.body || null, { status: 200, headers: { 'content-type': 'application/octet-stream', 'cache-control': 'no-store', 'x-studio-req': b64u.enc(JSON.stringify({ id: item.id, op: item.op, args: item.args })) } });
@@ -96,7 +101,9 @@ export async function studioUser(L, req, p, me, H) {
   if (!me.admin) return H.json(403, { error: 'This page is only for the site owner.' });
   const url = new URL(req.url), q = k => url.searchParams.get(k) || '', S = st(L), C = L.cfg();
   const fail = e => H.json(typeof e.code === 'number' ? e.code : 502, { error: e.message || 'Something went wrong.' });
-  if (p === '/api/studio/status' && req.method === 'GET') return H.json(200, { online: online(S), seen: S.seen || 0, hasKey: !!C.studioKeyHash, info: online(S) ? S.info : null });
+  const P = st(L, 'pc');
+  if (p === '/api/studio/status' && req.method === 'GET') return H.json(200, { online: online(S), seen: S.seen || 0, hasKey: !!C.studioKeyHash, info: online(S) ? S.info : null,
+    pc: { online: online(P), seen: P.seen || 0, hasKey: !!C.pcKeyHash, info: online(P) ? P.info : null } });
   if (p === '/api/studio/key' && req.method === 'POST') {   // a new key for the Mac (shown once); the old one stops working
     const key = H.rnd(32).toString('hex'); C.studioKeyHash = H.sha(key); L.setCfg(C); S.seen = 0; S.info = null;
     for (const w of S.waiters.splice(0)) { clearTimeout(w.to); w.resolve(null); }
@@ -104,12 +111,18 @@ export async function studioUser(L, req, p, me, H) {
   }
   // The Mac made its own key during set-up and sent the owner's browser here with only the key's fingerprint (its SHA-256).
   // The owner presses Connect; the key itself never leaves the Mac and is never shown, typed or pasted (Dec 15 2026).
-  if (p === '/api/studio/pair' && req.method === 'POST') {
-    const b = await H.jbody(), hash = String(b.hash || '').toLowerCase();
-    if (!/^[a-f0-9]{64}$/.test(hash)) return H.json(400, { error: 'That does not look like a Mac asking to connect. Run the set-up file on the Mac again.' });
-    C.studioKeyHash = hash; L.setCfg(C); S.seen = 0; S.info = null;
-    for (const w of S.waiters.splice(0)) { clearTimeout(w.to); w.resolve(null); }
-    L.log(me.username, 'connected a Mac to Studio / TrivediAI (pairing)'); return H.json(200, { ok: true });
+  if (p === '/api/studio/pair' && req.method === 'POST') {   // which: 'pc' for the Windows PC helper (Dec 18 2026), else the Mac
+    const b = await H.jbody(), hash = String(b.hash || '').toLowerCase(), w = b.which === 'pc' ? 'pc' : 'mac', T = st(L, w);
+    if (!/^[a-f0-9]{64}$/.test(hash)) return H.json(400, { error: 'That does not look like a ' + WHO_NAME[w] + ' asking to connect. Run the set-up file on the ' + WHO_NAME[w] + ' again.' });
+    if (hash === C[WHO_KEY[w === 'pc' ? 'mac' : 'pc']]) return H.json(400, { error: 'That key is already used by the other computer.' });
+    C[WHO_KEY[w]] = hash; L.setCfg(C); T.seen = 0; T.info = null;
+    for (const x of T.waiters.splice(0)) { clearTimeout(x.to); x.resolve(null); }
+    L.log(me.username, 'connected a ' + WHO_NAME[w] + ' to Studio / TrivediAI (pairing)'); return H.json(200, { ok: true });
+  }
+  if (p === '/api/studio/unpair' && req.method === 'POST') {   // stop using the PC (the Mac is replaced by pairing again, never just removed)
+    const T = st(L, 'pc'); delete C.pcKeyHash; L.setCfg(C); T.seen = 0; T.info = null;
+    for (const x of T.waiters.splice(0)) { clearTimeout(x.to); x.resolve(null); }
+    L.log(me.username, 'disconnected the PC from TrivediAI'); return H.json(200, { ok: true });
   }
   try {
     if (p === '/api/studio/jobs' && req.method === 'GET') return H.json(200, (await rpc(L, 'jobs', {})).data);
@@ -132,9 +145,9 @@ export async function studioUser(L, req, p, me, H) {
 
 // A photo or video from the Mac. Players ask for a part ("Range"); we answer with at most one piece and they ask again.
 // A download (dl=1, no Range) is streamed piece by piece.
-export async function sendFile(L, req, job, kind, dl, op = 'read', extra = {}) {   // op 'brand_read': TrivediAI's brand kit (no job); extra: who is asking (TrivediAI)
+export async function sendFile(L, req, job, kind, dl, op = 'read', extra = {}, w = 'mac') {   // w: which computer has the file   // op 'brand_read': TrivediAI's brand kit (no job); extra: who is asking (TrivediAI)
   if ((!job && op === 'read') || !kind) return new Response('Not found', { status: 404 });
-  const first = await rpc(L, op, { ...extra, job, kind, offset: 0, len: 0 });   // len 0 = only tell me about the file
+  const first = await rpc(L, op, { ...extra, job, kind, offset: 0, len: 0 }, null, w);   // len 0 = only tell me about the file
   const size = Number(first.data.size) || 0, type = /^[a-z0-9.+-]+\/[a-z0-9.+-]+$/i.test(first.data.type || '') ? first.data.type : 'application/octet-stream';
   const name = cleanName(first.data.name) || kind;
   const base = { 'content-type': type, 'accept-ranges': 'bytes', 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff',
@@ -144,14 +157,14 @@ export async function sendFile(L, req, job, kind, dl, op = 'read', extra = {}) {
     let a = m[1] ? Number(m[1]) : Math.max(0, size - Number(m[2])), b = m[1] && m[2] ? Number(m[2]) : size - 1;
     if (!(a < size)) return new Response(null, { status: 416, headers: { 'content-range': 'bytes */' + size } });
     b = Math.min(b, size - 1, a + CHUNK - 1);
-    const r = await rpc(L, op, { ...extra, job, kind, offset: a, len: b - a + 1 });
+    const r = await rpc(L, op, { ...extra, job, kind, offset: a, len: b - a + 1 }, null, w);
     return new Response(r.bytes, { status: 206, headers: { ...base, 'content-range': 'bytes ' + a + '-' + (a + r.bytes.length - 1) + '/' + size, 'content-length': String(r.bytes.length) } });
   }
   let off = 0;
   const body = new ReadableStream({
     async pull(c) {
       if (off >= size) return c.close();
-      try { const r = await rpc(L, op, { ...extra, job, kind, offset: off, len: Math.min(CHUNK, size - off) }); if (!r.bytes.length) return c.close(); off += r.bytes.length; c.enqueue(r.bytes); }
+      try { const r = await rpc(L, op, { ...extra, job, kind, offset: off, len: Math.min(CHUNK, size - off) }, null, w); if (!r.bytes.length) return c.close(); off += r.bytes.length; c.enqueue(r.bytes); }
       catch (e) { c.error(e); }
     },
   });
@@ -159,4 +172,4 @@ export async function sendFile(L, req, job, kind, dl, op = 'read', extra = {}) {
 }
 
 export const _studioTest = { st, OPS };
-export const studioRpc = rpc, studioOnline = L => online(st(L));   // TrivediAI (ai.js) talks to the same Mac through the same line
+export const studioRpc = rpc, studioOnline = (L, w = 'mac') => online(st(L, w)), studioInfo = (L, w = 'mac') => (online(st(L, w)) ? st(L, w).info : null);   // TrivediAI (ai.js) talks to the same Mac (and the PC) through the same lines
