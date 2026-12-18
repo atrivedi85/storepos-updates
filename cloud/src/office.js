@@ -1,7 +1,8 @@
 // Back Office (trivedipos.com/office): the owner's own cash accounting per hotel. Started Dec 14 2026. NOT part of Hotel Desk: front desk staff never see it.
 // Per place (a hotel): money IN is read from Hotel Desk (cash, checks, cards per business day, numbers only, hotel-money.js); money OUT is typed here:
 //   people  = cash paid to people        expense = other cash expenses        bank = cash taken to the bank
-// Cash that should be on hand = opening cash + Hotel Desk cash - people - expenses - bank. (Checks and cards are shown, not counted as cash on hand.)
+// Cash that should be on hand = opening cash + Hotel Desk cash - people - expenses - bank - employee checks cashed (owner, Dec 18 2026: we cash staff
+// paychecks from the drawer; the cash goes down and the check is kept, shown in its own column, never mixed with guest checks). (Checks and cards are shown, not counted as cash on hand.)
 // Runs inside the Ledger object (Trivedi sign-in). Who: the site owner (admin) sets up places and managers; a manager sees and adds only for their places.
 // All money is whole cents. An entry is never deleted: "void" keeps it with who and why.
 // Tables: bo_place, bo_member, bo_entry.
@@ -13,7 +14,7 @@ export function boInit(sql) {
     CREATE TABLE IF NOT EXISTS bo_gdep(id INTEGER PRIMARY KEY AUTOINCREMENT, place INTEGER NOT NULL, day TEXT NOT NULL, amount INTEGER NOT NULL, ref TEXT, by TEXT, at INTEGER NOT NULL, void INTEGER NOT NULL DEFAULT 0, voidBy TEXT, voidWhy TEXT);
     CREATE INDEX IF NOT EXISTS bo_gdep_p ON bo_gdep(place, day)`);
 }
-export const KINDS = [['people', 'Cash paid to people'], ['expense', 'Other cash expense'], ['bank', 'Cash taken to the bank']];
+export const KINDS = [['people', 'Cash paid to people'], ['expense', 'Other cash expense'], ['bank', 'Cash taken to the bank'], ['empcheck', 'Employee check cashed']];
 export const CATS = ['Supplies', 'Repairs', 'Gas', 'Food', 'Utilities', 'Laundry', 'Office', 'Other'];
 const clip = (s, n) => String(s == null ? '' : s).replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n);
 const isDay = d => /^\d{4}-\d{2}-\d{2}$/.test(String(d || '')) && !Number.isNaN(Date.parse(d));
@@ -88,6 +89,7 @@ export async function boUser(L, req, p, me, H) {
     if (!(amount > 0) || amount > 1e8) return j(400, { error: 'Type the amount.' });
     const payee = clip(b.payee, 60), cat = kind === 'expense' ? (CATS.includes(b.cat) ? b.cat : 'Other') : '';
     if (kind === 'people' && payee.length < 2) return j(400, { error: 'Type who was paid.' });
+    if (kind === 'empcheck' && payee.length < 2) return j(400, { error: 'Type the employee whose check was cashed.' });
     L.sql.exec('INSERT INTO bo_entry(place,day,kind,payee,cat,amount,note,by,at) VALUES(?,?,?,?,?,?,?,?,?)', pl.id, day, kind, payee, cat, amount, clip(b.note, 200), by, Date.now());
     return j(200, { ok: true });
   }
@@ -106,18 +108,18 @@ export async function boUser(L, req, p, me, H) {
     const from = from0 < d.openDay ? d.openDay : from0, hm = await hotelMoney(L, pl.hotel, d.openDay, to), byDay = new Map(hm.days.map(x => [x.day, x]));
     const out = (a, b2) => Object.fromEntries(L.rows('SELECT kind, SUM(amount) t FROM bo_entry WHERE place=? AND void=0 AND day>=? AND day<=? GROUP BY kind', pl.id, a, b2).map(r => [r.kind, r.t]));
     let cash = d.openCash || 0;
-    if (from > d.openDay) { const before = addDays(from, -1), o = out(d.openDay, before); cash += hm.days.filter(x => x.day <= before).reduce((s, x) => s + x.cash, 0) - (o.people || 0) - (o.expense || 0) - (o.bank || 0); }
+    if (from > d.openDay) { const before = addDays(from, -1), o = out(d.openDay, before); cash += hm.days.filter(x => x.day <= before).reduce((s, x) => s + x.cash, 0) - (o.people || 0) - (o.expense || 0) - (o.bank || 0) - (o.empcheck || 0); }
     const opening = cash, ent = L.rows('SELECT * FROM bo_entry WHERE place=? AND day>=? AND day<=? ORDER BY day, id', pl.id, from, to), days = [], codes = {};
-    const tot = { cash: 0, check: 0, card: 0, other: 0, people: 0, expense: 0, bank: 0 };
+    const tot = { cash: 0, check: 0, card: 0, other: 0, people: 0, expense: 0, bank: 0, empcheck: 0 };
     for (let day = from; day <= to; day = addDays(day, 1)) {
-      const h = byDay.get(day) || { cash: 0, check: 0, card: 0, other: 0, codes: {} }, r = { day, cash: h.cash, check: h.check, card: h.card, other: h.other, people: 0, expense: 0, bank: 0, who: h.who || [] };
+      const h = byDay.get(day) || { cash: 0, check: 0, card: 0, other: 0, codes: {} }, r = { day, cash: h.cash, check: h.check, card: h.card, other: h.other, people: 0, expense: 0, bank: 0, empcheck: 0, who: h.who || [] };
       for (const e of ent) if (e.day === day && !e.void) r[e.kind] += e.amount;
       for (const [k, v] of Object.entries(h.codes || {})) codes[k] = (codes[k] || 0) + v;
-      cash += r.cash - r.people - r.expense - r.bank; r.left = cash; for (const k of Object.keys(tot)) tot[k] += r[k]; days.push(r);
+      cash += r.cash - r.people - r.expense - r.bank - r.empcheck; r.left = cash; for (const k of Object.keys(tot)) tot[k] += r[k]; days.push(r);
     }
     return j(200, { place: view(pl), from, to, opening, closing: cash, days, totals: tot, codes, hotelName: hm.name || '', hotelDay: hm.bdate || '', hotelError: hm.error || '',
       entries: ent.map(e => ({ id: e.id, day: e.day, kind: e.kind, payee: e.payee, cat: e.cat, amount: e.amount, note: e.note, by: e.by, void: !!e.void, voidBy: e.voidBy, voidWhy: e.voidWhy, mine: e.by === by })),
-      payees: L.rows("SELECT DISTINCT payee FROM bo_entry WHERE place=? AND kind='people' AND void=0 AND payee<>'' ORDER BY payee LIMIT 200", pl.id).map(x => x.payee) });
+      payees: L.rows("SELECT DISTINCT payee FROM bo_entry WHERE place=? AND kind IN ('people','empcheck') AND void=0 AND payee<>'' ORDER BY payee LIMIT 200", pl.id).map(x => x.payee) });
   }
   /* ---- grocery cash drawer: its OWN tab, never merged with the hotel cash book above ---- */
   if (p === '/api/bo/grocery' && req.method === 'GET') {

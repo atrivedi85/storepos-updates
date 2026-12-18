@@ -120,6 +120,7 @@ The entry names the agent and app, explains what changed, links the branch, comm
 
 ## Log
 
+- **2026-12-18, Claude (cloud)**: Back Office Hotel Cash Book: new money-out kind **"Employee check cashed"** (kind `empcheck`, employee name required). Cash that should be on hand goes down by it; shown in its own teal "Employee checks" column + box, never added to guest "Checks in"; in Print/CSV and Bank Deposits (counts as cash out of the safe). The six boxes now fit one row, a little smaller. cloud/src/office.js, cloud/site/office/app.js + style.css, test in office.test. ?v=20261218d. Open: owner was asked whether to also record taking the employee checks to the bank.
 ### 2026-12-18 11:35 am — Claude — Ads: his photos come to life (LIVE, owner said yes; Mac updated with file 32)
 - Owner: "it just posted different pictures and had a voice... I need people moving inside the gun range". Cause: since Dec 17 every scene with
   one of his photos was the photo + zoompan (no AI video), and the brand kit now fills almost every scene with a photo.

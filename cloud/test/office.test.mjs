@@ -69,10 +69,16 @@ test('Back Office: hotel money in, typed money out, cash left; managers see only
   await mgr.ok('POST', '/api/bo/entry/void', { id: wrong.id, reason: 'typed by mistake' });
   bk = await mgr.ok('GET', '/api/bo/book?place=' + place + '&from=2026-12-01&to=2026-12-03');
   assert.deepEqual(bk.days.map(d => [d.cash, d.check, d.card, d.people, d.expense, d.bank, d.left]), [[10000, 0, 5000, 0, 0, 0, 30000], [2500, 3000, 2500, 6000, 2550, 0, 23950], [6000, 0, 0, 0, 0, 10000, 19950]]);
-  assert.equal(bk.opening, 20000); assert.equal(bk.closing, 19950); assert.deepEqual(bk.totals, { cash: 18500, check: 3000, card: 7500, other: 0, people: 6000, expense: 2550, bank: 10000 });
+  assert.equal(bk.opening, 20000); assert.equal(bk.closing, 19950); assert.deepEqual(bk.totals, { cash: 18500, check: 3000, card: 7500, other: 0, people: 6000, expense: 2550, bank: 10000, empcheck: 0 });
   assert.equal(bk.codes.Visa, 5000); assert.equal(bk.hotelName, 'Test Inn'); assert.deepEqual(bk.payees, ['Ravi']); assert.equal(bk.entries.filter(e => e.void).length, 1);
   // a later range starts from what was left before it
   const b2 = await mgr.ok('GET', '/api/bo/book?place=' + place + '&from=2026-12-03&to=2026-12-03'); assert.equal(b2.opening, 23950); assert.equal(b2.closing, 19950);
+  // an employee's paycheck cashed from the drawer (owner, Dec 18 2026): cash goes down, the check shows in its own column, not with guest checks
+  assert.equal((await mgr.call('POST', '/api/bo/entry', { place, day: '2026-12-02', kind: 'empcheck', amount: '50' })).status, 400, 'the employee is needed');
+  await mgr.ok('POST', '/api/bo/entry', { place, day: '2026-12-02', kind: 'empcheck', payee: 'Maria', amount: '50.00' });
+  bk = await mgr.ok('GET', '/api/bo/book?place=' + place + '&from=2026-12-01&to=2026-12-03');
+  assert.equal(bk.totals.empcheck, 5000); assert.equal(bk.totals.check, 3000, 'guest checks unchanged'); assert.equal(bk.days[1].empcheck, 5000); assert.equal(bk.days[1].left, 18950); assert.equal(bk.closing, 14950);
+  assert.deepEqual(bk.payees, ['Maria', 'Ravi']); assert.equal((await mgr.ok('GET', '/api/bo/book?place=' + place + '&from=2026-12-03&to=2026-12-03')).opening, 18950, 'carried into later dates');
   // the manager is taken off: no more access
   await boss.ok('POST', '/api/bo/member', { place, user: 'mgr@example.com', remove: true }); assert.equal((await mgr.call('GET', '/api/bo/me')).status, 403);
 });
