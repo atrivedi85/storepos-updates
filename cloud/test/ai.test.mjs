@@ -570,6 +570,33 @@ test('TrivediAI DeepSeek: listed when it is on the Mac; started when picked (Oll
   assert.equal(await dsUp(), false, 'put away for the picture');
 });
 
+test('TrivediAI keeps the person from an uploaded photo: picture, short video and every part of a long video (Dec 17 2026)', async () => {
+  const em = path.join(tmp, 'models', 'qwen_image_edit_2509_q8p.ckpt'); fs.mkdirSync(path.dirname(em), { recursive: true }); fs.writeFileSync(em, 'edit');
+  const send = async (id, name) => (await fetch(h.url + '/api/tai/media/upload?job=' + id + '&offset=0&total=8&name=' + name, { method: 'POST', headers: owner.hdr({ 'content-type': 'application/octet-stream' }), body: Buffer.from('1600x900') })).json();
+  const go = async (body) => { const r = await owner.call('POST', '/api/tai/media', { ...body, source: true }); assert.equal(r.status, 200, JSON.stringify(r.data)); const before = cliCalls().length;
+    assert.equal((await send(r.data.job.id, 'son.jpg')).done, true); assert.equal((await owner.call('POST', '/api/tai/media/start', { job: r.data.job.id })).status, 200);
+    const j = await made(owner, r.data.job.id, 40000); assert.equal(j.state, 'done', j.error); return cliCalls().slice(before); };
+  const imgs = c => c.map((x, i) => x === '--image' ? path.basename(c[i + 1]) : null).filter(Boolean);
+  try {
+    // a picture: made by the keep-the-person model straight from his photo (not the old "start from the photo and redraw")
+    let c = await go({ mode: 'image', prompt: 'him playing cricket in a park' });
+    assert.equal(c.length, 1); assert.equal(arg(c[0], '--model'), 'qwen_image_edit_2509_q8p.ckpt'); assert.deepEqual(imgs(c[0]), ['start.png']);
+    assert.ok(!c[0].includes('--strength')); assert.match(arg(c[0], '--prompt'), /^Keep the people.*same face.*him playing cricket in a park$/); assert.match(arg(c[0], '--output'), /result\.png$/);
+    // a 5 s video: first a picture of him in the scene, then that picture is moved; the video is told it is the same person
+    c = await go({ mode: 'video', prompt: 'him riding a bike on the beach', seconds: 5, shape: 'wide' });
+    assert.equal(c.length, 2); assert.equal(arg(c[0], '--model'), 'qwen_image_edit_2509_q8p.ckpt'); assert.match(arg(c[0], '--output'), /scene1\.png$/);
+    assert.equal(arg(c[1], '--model'), 'vid.ckpt'); assert.deepEqual(imgs(c[1]), ['scene1.png']); assert.match(arg(c[1], '--prompt'), /^him riding a bike on the beach The same person as in the uploaded photo/);
+    // a 15 s video: part 2 starts from part 1's last frame with his face put back from the photo
+    c = await go({ mode: 'video', prompt: 'him flying a kite', seconds: 15, shape: 'wide' });
+    assert.deepEqual(c.map(x => arg(x, '--model')), ['qwen_image_edit_2509_q8p.ckpt', 'vid.ckpt', 'qwen_image_edit_2509_q8p.ckpt', 'vid.ckpt']);
+    assert.deepEqual(imgs(c[2]), ['last1.png', 'start.png'], 'the last frame, and his photo for the face'); assert.match(arg(c[2], '--prompt'), /^Picture 1 is a frame from a video/);
+    assert.deepEqual(imgs(c[3]), ['last1-same.png']); assert.match(arg(c[3], '--prompt'), /same face from start to end/);
+    // without a photo nothing changes
+    const plain = await owner.call('POST', '/api/tai/media', { mode: 'image', prompt: 'a red bus' }); const b0 = cliCalls().length; assert.equal((await made(owner, plain.data.job.id)).state, 'done');
+    c = cliCalls().slice(b0); assert.equal(c.length, 1); assert.equal(arg(c[0], '--model'), 'pic.ckpt');
+  } finally { fs.rmSync(em, { force: true }); }
+});
+
 test('TrivediAI video: a long multi-scene description (up to 6,000 letters, Gujarati too) is accepted; longer is refused plainly', async () => {
   const long = ('SCENE: રમેશ અને જિગ્ના ઘરમાં વાત કરે છે, કેમેરા ધીમે ધીમે નજીક જાય છે. ').repeat(70).slice(0, 5900);
   const r = await owner.call('POST', '/api/tai/media', { mode: 'video', prompt: long, seconds: 3 }); assert.equal(r.status, 200, JSON.stringify(r.data));
