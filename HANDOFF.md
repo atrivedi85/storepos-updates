@@ -120,6 +120,16 @@ The entry names the agent and app, explains what changed, links the branch, comm
 
 ## Log
 
+### 2026-12-18 6:05 am — Claude — TrivediAI: Chat stays Chat; keeps the person from an uploaded photo (LIVE, owner said yes)
+- Website `/ai` (cloud/site/ai/app.js): never switches to Picture/Video by itself while typing or adding a photo; only when he taps Picture, Video or Ad.
+  Photos added in Chat move over when he taps Picture/Video. index.html `?v=20261218a`.
+- Mac (home/agent/trivedi_home.py): new `editModel` qwen_image_edit_2509_q8p.ckpt (downloaded on the Mac by Documents/Trivedi AI file 24).
+  Picture with a photo = Qwen Image Edit (same face). Video with a photo = first a picture of that person in the scene, then the video; prompt adds
+  "the same person as in the uploaded photo". Long videos: each part's last frame gets the face put back from the photo (2 images to the edit model).
+  Without the model file everything works the old way. New test in cloud/test/ai.test.mjs. Mac tests: logs/edit-test (before/after, video, long-video face).
+- Google approved TrivediAI closed testing (published Dec 17); links sent to the owner.
+- NOT done: Android app still switches modes by itself (S.guess() in Store.kt). Owner: wait before sending an update to Google (it restarts review).
+
 ### 2026-12-17 7:10 pm — Claude — PdfStudio applied for Google Play production
 - Owner clicked Apply (answers drafted by Claude, approved by the owner). Google: "usually 7 days or less", email to the account owner. Next: when approved, roll out PdfStudio to production.
 
