@@ -15,9 +15,18 @@
   var isVid = function (f) { return f && /^video\//.test(f.type || ''); };
   var WORDS = { 'new': 'Not started', waiting: 'Waiting', working: 'Working', done: 'Done', failed: 'Problem', cancelled: 'Cancelled' };
 
+  function pcLine() {   // Dec 18 2026: the Windows PC that helps the Mac (only shown once one was set up)
+    var p = S.status && S.status.pc, i = p && p.info;
+    if (!p || !p.hasKey) return '';
+    return '<p class="mac"><span class="dot ' + (p.online ? 'on' : 'off') + '"></span>Your PC is ' + (p.online ? 'connected (helps TrivediAI with pictures and a smaller chat model)' : 'not connected') + ' <small>' + (p.online ? esc(i && i.host ? i.host : '') : p.seen ? 'last seen ' + esc(when(p.seen)) : 'not seen yet') + '</small></p>';
+  }
   function macLine() {
     var s = S.status, i = s && s.info;
     if (!s) return '';
+    return macLine1() + pcLine();
+  }
+  function macLine1() {
+    var s = S.status, i = s && s.info;
     if (s.online) return '<p class="mac"><span class="dot on"></span>Your Mac is connected <small>' + esc(i && i.host ? i.host + ' · ' : '') + (i && i.freeGB != null ? esc(i.freeGB) + ' GB free' : '') + '</small></p>' +
       (i && !i.engineReady ? '<p class="err" style="margin:-12px 0 18px">' + esc(i.engine || 'The face swap tool is not set up on the Mac yet.') + '</p>' : '');
     return '<p class="mac"><span class="dot off"></span>Your Mac is not connected <small>' + (s.seen ? 'last seen ' + esc(when(s.seen)) : s.hasKey ? 'not seen yet' : 'not set up yet') + '</small></p>';
@@ -98,20 +107,23 @@
       .catch(function (e) { S.busy = false; S.ok = false; S.note = e.message + (id ? ' Nothing was started.' : ''); if (id) api('POST', '/api/studio/delete', { job: id }).catch(function () {}); view(); });
   }
   // A Mac's set-up file opened this page with #pair=<fingerprint of the key it made>. Ask the owner once, then tell the server.
+  // Dec 18 2026: the Windows PC's set-up file adds &which=pc (the PC helps the Mac with pictures and a smaller chat model).
+  var WHICH = /[#&]which=pc\b/i.test(location.hash || '') ? 'pc' : 'mac';
   var PAIR = (function () {
     var m = /[#&]pair=([a-f0-9]{64})\b/i.exec(location.hash || ''), v = m ? m[1].toLowerCase() : '';
-    try { if (v) { localStorage.setItem('studio.pair', JSON.stringify({ v: v, t: Date.now() })); history.replaceState(null, '', location.pathname); }
-      else { var o = JSON.parse(localStorage.getItem('studio.pair') || 'null'); if (o && Date.now() - o.t < 15 * 60000) v = o.v; } } catch (e) { /* no storage: the hash alone still works */ }
+    try { if (v) { localStorage.setItem('studio.pair', JSON.stringify({ v: v, t: Date.now(), w: WHICH })); history.replaceState(null, '', location.pathname); }
+      else { var o = JSON.parse(localStorage.getItem('studio.pair') || 'null'); if (o && Date.now() - o.t < 15 * 60000) { v = o.v; WHICH = o.w === 'pc' ? 'pc' : 'mac'; } } } catch (e) { /* no storage: the hash alone still works */ }
     return v;
   })();
   function pairCard() {
     if (!PAIR) return '';
-    return '<div class="card" style="border:2px solid #e9a400"><h2>Connect this Mac?</h2><p>A Mac just ran the set-up file and is asking to connect to your website for TrivediAI and Studio. Press Connect only if that was you, just now.</p><p class="st" style="font-size:13px">Its fingerprint: ' + esc(PAIR.slice(0, 8)) + '…' + esc(PAIR.slice(-6)) + (S.status && S.status.hasKey ? ' · This replaces the Mac that was connected before.' : '') + '</p><div class="row"><button class="btn pri" id="pairYes">Connect</button><button class="btn" id="pairNo">No, cancel</button></div></div>';
+    var pcw = WHICH === 'pc', had = S.status && (pcw ? S.status.pc && S.status.pc.hasKey : S.status.hasKey), nm = pcw ? 'PC' : 'Mac';
+    return '<div class="card" style="border:2px solid #e9a400"><h2>Connect this ' + nm + '?</h2><p>' + (pcw ? 'Your Windows PC just ran the set-up file and is asking to help the Mac with TrivediAI (pictures and a smaller chat model).' : 'A Mac just ran the set-up file and is asking to connect to your website for TrivediAI and Studio.') + ' Press Connect only if that was you, just now.</p><p class="st" style="font-size:13px">Its fingerprint: ' + esc(PAIR.slice(0, 8)) + '…' + esc(PAIR.slice(-6)) + (had ? ' · This replaces the ' + nm + ' that was connected before.' : '') + '</p><div class="row"><button class="btn pri" id="pairYes">Connect</button><button class="btn" id="pairNo">No, cancel</button></div></div>';
   }
   function pairDone() { PAIR = ''; try { localStorage.removeItem('studio.pair'); } catch (e) { /* */ } }
   function wire() {
     var on = function (id, fn) { var el = document.getElementById(id); if (el) el.onclick = fn; };
-    on('pairYes', function () { api('POST', '/api/studio/pair', { hash: PAIR }).then(function () { pairDone(); S.ok = true; S.note = 'Connected. Your Mac should show as connected within a minute.'; return load(); }).catch(function (e) { S.ok = false; S.note = e.message; view(); }); });
+    on('pairYes', function () { api('POST', '/api/studio/pair', { hash: PAIR, which: WHICH }).then(function () { var nm = WHICH === 'pc' ? 'PC' : 'Mac'; pairDone(); S.ok = true; S.note = 'Connected. Your ' + nm + ' should show as connected within a minute.'; return load(); }).catch(function (e) { S.ok = false; S.note = e.message; view(); }); });
     on('pairNo', function () { pairDone(); view(); });
     ['face', 'target'].forEach(function (k) { var el = document.getElementById('f_' + k); if (el) el.onchange = function () { pick(k, el); }; });
     on('go', go);

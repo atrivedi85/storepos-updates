@@ -120,6 +120,14 @@ The entry names the agent and app, explains what changed, links the branch, comm
 
 ## Log
 
+### 2026-12-18 8:15 am — Claude — TrivediAI two computers, step 1 (branch `tai-two-computers`, NOT live)
+- Website can talk to a second helper: the owner's Windows PC "trivedi-ai" (RTX 5080, 32 GB). cfg.pcKeyHash, pairing /api/studio/pair {which:'pc'},
+  /api/studio/unpair; studio.js st(L,'pc') / rpc(..., w). ai.js routes: PC-only chat models and the less busy computer; chat falls over to the PC
+  while the Mac makes a video; new pictures (no photo) on the PC; photos/"same person", video, ads, brand kit, Code mode stay on the Mac.
+  PC job/answer ids start with "pc" (Mac ids are hex). Model menu shows "· PC". Studio page: "Connect this PC?" (#pair=..&which=pc), PC line.
+  Test: cloud/test/ai.test.mjs "two computers" (a second trivedi_home.py as the PC). 105 + 458 pass. Without a PC paired nothing changes.
+- NOT finished: step 2 Windows helper (Ollama + gpt-oss 20B, ComfyUI pictures) and step 3 PC setup file; needs the owner on the PC.
+
 ### 2026-12-18 7:30 am — Claude — Back Office: day drop-down table dark (LIVE, owner said yes)
 - The white "Taken in by" table under a clicked day came from `tr.drop>td{background:#f8fafc}` and `table.sub{background:#fff}` in
   cloud/site/office/style.css. The sub-table sits in its own `tr.drop` row, not inside `tr.dayrow`, so the Mac AI's `tr.dayrow.open .sub`

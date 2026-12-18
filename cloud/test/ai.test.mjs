@@ -671,6 +671,56 @@ test('TrivediAI keeps the person from an uploaded photo: picture, short video an
   } finally { fs.rmSync(em, { force: true }); }
 });
 
+test('TrivediAI with two computers (Dec 18 2026): the PC answers its own chat model and makes new pictures; photos, video, ads stay on the Mac; chat moves to the PC while the Mac makes a video', async () => {
+  const { createHash, randomBytes } = await import('node:crypto');
+  const pcKey = randomBytes(32).toString('hex'), pdir = path.join(tmp, 'pc');
+  fs.mkdirSync(path.join(pdir, 'models'), { recursive: true }); fs.writeFileSync(path.join(pdir, 'models', 'pic.ckpt'), 'p');
+  assert.equal((await member.call('POST', '/api/studio/pair', { hash: createHash('sha256').update(pcKey).digest('hex'), which: 'pc' })).status, 403, 'only the site owner');
+  assert.equal((await owner.call('POST', '/api/studio/pair', { hash: createHash('sha256').update(pcKey).digest('hex'), which: 'pc' })).status, 200);
+  const pco = http.createServer((req, res) => {   // the PC's own Ollama with a smaller model
+    if (req.url === '/api/tags') return res.end(JSON.stringify({ models: [{ name: 'pc-small:20b', size: 13 * 1024 ** 3 }] }));
+    if (req.url === '/api/ps') return res.end('{"models":[]}');
+    if (req.url === '/api/chat') { let b = ''; req.on('data', d => { b += d; }); req.on('end', () => { const q = JSON.parse(b); res.writeHead(200, { 'content-type': 'application/x-ndjson' });
+      res.write(JSON.stringify({ model: q.model, message: { role: 'assistant', content: 'PC says hello to ' + q.model }, done: false }) + '\n'); res.end(JSON.stringify({ model: q.model, message: { role: 'assistant', content: '' }, done: true, eval_count: 4, eval_duration: 1e8 }) + '\n'); }); return; }
+    res.statusCode = 404; res.end('{}');
+  });
+  await new Promise(r => pco.listen(0, '127.0.0.1', r));
+  fs.writeFileSync(path.join(pdir, 'config.json'), JSON.stringify({ server: h.url, key: pcKey, dataDir: path.join(pdir, 'data'), engine: { type: 'copy' }, ollama: 'http://127.0.0.1:' + pco.address().port, aiMax: 2,
+    media: { cli: path.join(tmp, 'bin', 'draw-things-cli'), modelsDir: path.join(pdir, 'models'), imageModel: 'pic.ckpt', videoModel: 'none.ckpt' } }));
+  const pc = spawn('python3', [path.join(root, 'home/agent/trivedi_home.py')], { env: { ...process.env, PATH: path.join(tmp, 'bin') + ':' + process.env.PATH, TRIVEDI_HOME_CONFIG: path.join(pdir, 'config.json') }, stdio: 'ignore' });
+  try {
+    const s = await until(async () => { const r = (await owner.call('GET', '/api/tai/status')).data; return r.models.some(m => m.name === 'pc-small:20b') ? r : null; }, 'the PC to connect');
+    assert.deepEqual(s.computers, { mac: true, pc: true }); assert.equal(s.models.find(m => m.name === 'pc-small:20b').where, 'pc'); assert.ok(s.models.some(m => m.name === 'sample-big:120b' && !m.where), 'the Mac\'s models too');
+    assert.equal((await member.call('GET', '/api/tai/status')).data.computers, undefined, 'only the owner sees which computers');
+    assert.equal(s.max, 2 + 2, 'both computers answer at the same time (2 each here)');
+    // chat: the PC's model on the PC, the Mac's on the Mac
+    let a = await member.call('POST', '/api/tai/ask', { model: 'pc-small:20b', messages: [{ role: 'user', content: 'hi PC' }] }); assert.equal(a.status, 200, JSON.stringify(a.data));
+    assert.match(a.data.id, /^pc/); assert.equal(a.data.where, 'pc'); assert.equal((await answer(member, a.data.id)).text, 'PC says hello to pc-small:20b');
+    a = await member.call('POST', '/api/tai/ask', { model: 'sample-coder:latest', messages: [{ role: 'user', content: 'hi Mac' }] }); assert.doesNotMatch(a.data.id, /^pc/); assert.match((await answer(member, a.data.id)).text, /You asked: hi Mac/);
+    // a new picture is made on the PC; a picture from his photo and a video on the Mac
+    const c0 = cliCalls().length;
+    const pic = await owner.call('POST', '/api/tai/media', { mode: 'image', prompt: 'a red bus made on the PC' }); assert.match(pic.data.job.id, /^pc[0-9a-f]{12}$/);
+    const pj = await made(owner, pic.data.job.id); assert.equal(pj.state, 'done', pj.error); assert.equal(pj.id, pic.data.job.id);
+    assert.ok(cliCalls().slice(c0).some(c => arg(c, '--prompt') === 'a red bus made on the PC' && arg(c, '--output').startsWith(pdir)), 'made in the PC\'s folder');
+    const f = await fetch(h.url + '/api/tai/file?job=' + pic.data.job.id, { headers: owner.hdr() }); assert.equal(f.status, 200); assert.equal(new TextDecoder().decode((await f.arrayBuffer()).slice(0, 7)), 'PICTURE');
+    assert.equal((await fetch(h.url + '/api/tai/file?job=' + pic.data.job.id, { headers: member.hdr() })).status, 403, 'not somebody else\'s');
+    const ch = await owner.call('POST', '/api/tai/media', { mode: 'image', prompt: 'make it blue', from: pic.data.job.id }); assert.match(ch.data.job.id, /^pc/, '"Change this" stays where the picture is');
+    assert.equal((await made(owner, ch.data.job.id)).state, 'done');
+    const ph = await owner.call('POST', '/api/tai/media', { mode: 'image', prompt: 'me at the beach', source: true }); assert.doesNotMatch(ph.data.job.id, /^pc/, 'from his photo: the Mac (same person)');
+    // the Mac makes a video: chat moves to the PC meanwhile
+    const v = await owner.call('POST', '/api/tai/media', { mode: 'video', prompt: 'a slow video on the Mac', seconds: 5 }); assert.doesNotMatch(v.data.job.id, /^pc/);
+    await until(async () => (await owner.call('GET', '/api/tai/media/job?job=' + v.data.job.id)).data.job.state === 'working', 'the video to start');
+    a = await owner.call('POST', '/api/tai/ask', { model: 'sample-big:120b', messages: [{ role: 'user', content: 'still there?' }] }); assert.equal(a.status, 200, JSON.stringify(a.data));
+    assert.equal(a.data.where, 'pc'); assert.equal(a.data.model, 'pc-small:20b'); await answer(owner, a.data.id);
+    await made(owner, v.data.job.id);
+    // the PC is switched off (disconnected): everything goes to the Mac again
+    assert.equal((await owner.call('POST', '/api/studio/unpair', {})).status, 200);
+    const back = await owner.call('POST', '/api/tai/media', { mode: 'image', prompt: 'a picture with the PC off' }); assert.doesNotMatch(back.data.job.id, /^pc/);
+    assert.equal((await made(owner, back.data.job.id)).state, 'done');
+    assert.equal((await owner.call('GET', '/api/tai/status')).data.computers.pc, false);
+  } finally { pc.kill('SIGKILL'); pco.closeAllConnections(); pco.close(); await owner.call('POST', '/api/studio/unpair', {}); }
+});
+
 test('TrivediAI video: a long multi-scene description (up to 6,000 letters, Gujarati too) is accepted; longer is refused plainly', async () => {
   const long = ('SCENE: રમેશ અને જિગ્ના ઘરમાં વાત કરે છે, કેમેરા ધીમે ધીમે નજીક જાય છે. ').repeat(70).slice(0, 5900);
   const r = await owner.call('POST', '/api/tai/media', { mode: 'video', prompt: long, seconds: 3 }); assert.equal(r.status, 200, JSON.stringify(r.data));
