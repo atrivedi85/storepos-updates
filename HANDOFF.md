@@ -120,6 +120,9 @@ The entry names the agent and app, explains what changed, links the branch, comm
 
 ## Log
 
+### 2026-12-17 7:10 pm — Claude — PdfStudio applied for Google Play production
+- Owner clicked Apply (answers drafted by Claude, approved by the owner). Google: "usually 7 days or less", email to the account owner. Next: when approved, roll out PdfStudio to production.
+
 ### 2026-12-17 7:10 pm — Claude — TrivediAI sent to Google Play review (closed test)
 - Play app "TrivediAI" (id 4972465996129136604, com.trivedipos.trivediai) created; store listing, icon, banner, 7 screenshots, Productivity, privacy
   (trivedipos.com/ai/privacy), data safety, content rating (Everyone/3+), 18+, sign-in details (owner typed), trader status (owner). Closed testing Alpha:
