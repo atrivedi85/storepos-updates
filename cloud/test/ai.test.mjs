@@ -39,7 +39,14 @@ function fakeOllama() {
     if (req.url === '/api/chat' && req.method === 'POST') {
       let b = ''; req.on('data', d => { b += d; }); req.on('end', async () => {
         const q = JSON.parse(b); seen.push(q);
-        if (q.tools) { coded.push(q); return res.end(JSON.stringify({ message: codeStep(q) })); }
+        const webChat = q.tools && q.tools.some(t => t.function && t.function.name === 'web_search'), lastUser = [...q.messages].reverse().find(m => m.role === 'user');
+        if (webChat && /NOTOOLS/.test(lastUser.content)) { res.statusCode = 400; return res.end(JSON.stringify({ error: 'registry.ollama.ai/library/sample-coder:latest does not support tools' })); }
+        if (/WEBTEST/.test(lastUser.content)) {   // chat with web tools: search, then try three pages (two refused, one fine), then answer with sources
+          webSeen.push(q); const n = q.messages.filter(m => m.role === 'tool').length, call = (name, args) => ({ role: 'assistant', content: '', tool_calls: [{ function: { name, arguments: args } }] });
+          const m = n === 0 ? call('web_search', { query: 'blue floral mug where to buy' }) : n === 1 ? call('open_page', { url: 'http://127.0.0.1:1/secret' }) : n === 2 ? call('open_page', { url: 'http://192.168.1.1/router' })
+            : n === 3 ? call('open_page', { url: webUrl + '/page/mug' }) : { role: 'assistant', content: 'You can buy it at Mug Shop.\n\nSources:\n- [Mug Shop](' + webUrl + '/page/mug)' };
+          return res.end(JSON.stringify({ model: q.model, message: m, done: true })); }
+        if (q.tools && !webChat) { coded.push(q); return res.end(JSON.stringify({ message: codeStep(q) })); }
         if (q.format === 'json' && /You control a web browser for the owner/.test((q.messages[0] || {}).content || '')) {   // Dec 18 2026: browser helper
           agentSeen.push(q); const t = q.messages[1].content;
           return res.end(JSON.stringify({ message: { role: 'assistant', content: /GARBAGE/.test(t) ? JSON.stringify({ do: 'fly', say: 'x' }) : JSON.stringify({ do: 'click', ref: 12, say: 'Pressing the Save button.', risky: true }) } })); }
@@ -68,6 +75,7 @@ function fakeOllama() {
   });
 }
 // Code mode stand-in AI: goes through the tools step by step, and tries twice to change files it must not touch.
+let webSeen = [], webAsked = [], webUrl = '', webSrv;
 let coded = [], looked = [], edits = [], agentSeen = [];
 function codeStep(q) {
   const done = q.messages.filter(m => m.role === 'tool').length, more = q.messages.some(m => m.role === 'user' && /asked for this as well/.test(m.content));
@@ -201,10 +209,15 @@ before(async () => {
   owner = new Br('10.0.0.1'); await owner.login('owner1'); member = new Br('10.0.0.2'); await member.login('member1'); staff = new Br('10.0.0.3'); await staff.login('staff1');
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tai-'));
   fake = fakeOllama(); await new Promise(r => fake.listen(0, '127.0.0.1', r)); fakeUrl = 'http://127.0.0.1:' + fake.address().port;
+  webSrv = http.createServer((req, res) => {   // stand-in for DuckDuckGo's HTML page and for a shop page
+    if (req.method === 'POST') { let b = ''; req.on('data', d => { b += d; }); req.on('end', () => { webAsked.push({ ua: req.headers['user-agent'], q: new URLSearchParams(b).get('q') }); setTimeout(() => { res.setHeader('content-type', 'text/html'); res.end('<html><body><div class="result"><a class="result__a" href="//duckduckgo.com/l/?uddg=' + encodeURIComponent(webUrl + '/page/mug') + '&amp;rut=abc">Blue Floral Mug &amp; Co</a><a class="result__snippet" href="x">A <b>blue</b> mug with flowers, $12.</a></div></body></html>'); }, 1500); }); return; }
+    setTimeout(() => { res.setHeader('content-type', 'text/html'); res.end('<html><head><title>Mug Shop</title><script>var x=1</script></head><body><h1>Blue floral mug</h1><p>Price $12.50, in stock.</p></body></html>'); }, 1500);
+  });
+  await new Promise(r => webSrv.listen(0, '127.0.0.1', r)); webUrl = 'http://127.0.0.1:' + webSrv.address().port;
   biz = fakeBusiness(); await new Promise(r => biz.listen(0, '127.0.0.1', r)); bizUrl = 'http://127.0.0.1:' + biz.address().port;
 });
 after(async () => {
-  if (agent) agent.kill('SIGKILL'); fake.closeAllConnections(); fake.close(); biz.closeAllConnections(); biz.close();
+  if (agent) agent.kill('SIGKILL'); webSrv.closeAllConnections(); webSrv.close(); fake.closeAllConnections(); fake.close(); biz.closeAllConnections(); biz.close();
   const S = _studioTest.st(L); for (const w of S.waiters.splice(0)) { clearTimeout(w.to); w.resolve(null); } for (const w of S.pending.values()) clearTimeout(w.to);
   await sleep(100); h.close(); fs.rmSync(tmp, { recursive: true, force: true });
 });
@@ -221,7 +234,7 @@ test('TrivediAI: only logins with the box ticked (and the owner); it says plainl
 test('TrivediAI: a question goes to the Mac, the answer comes back in pieces, and nothing of the chat is kept on the website', async () => {
   const key = (await owner.call('POST', '/api/studio/key', {})).data.key;
   const dsDir = await fakeDeepSeek();
-  fs.writeFileSync(path.join(tmp, 'config.json'), JSON.stringify({ server: h.url, key, dataDir: path.join(tmp, 'data'), engine: { type: 'copy' }, ollama: fakeUrl, aiMax: 2,
+  fs.writeFileSync(path.join(tmp, 'config.json'), JSON.stringify({ server: h.url, key, dataDir: path.join(tmp, 'data'), engine: { type: 'copy' }, ollama: fakeUrl, aiMax: 2, web: { searchUrl: webUrl + '/html/', testAllow: [new URL(webUrl).host] },
     media: { cli: fakeTools(), modelsDir: path.join(tmp, 'models'), imageModel: 'pic.ckpt', videoModel: 'vid.ckpt' },
     ad: { python: path.join(tmp, 'bin', 'fakepython'), tts: path.join(tmp, 'tts.py'), ffmpeg: path.join(tmp, 'bin', 'ffmpeg'), caption: path.join(tmp, 'bin', 'caption'), allowLoopbackSites: true, placesKey: 'test-places-key', placesUrl: bizUrl, searchUrl: bizUrl + '/search', testHosts: { 'www.google.com': bizUrl, 'www.facebook.com': bizUrl, 'www.instagram.com': bizUrl, 'sunrise-motel.test': bizUrl + '/site' } }, code: { dir: path.join(tmp, 'code'), model: 'sample-coder', vision: 'sample-coder', tests: false, repos: { iptv: path.join(tmp, 'iptv-origin.git') } },
     deepseek: { dir: dsDir, server: 'fake-ds4-server', port: dsPort, idleMinutes: 15 } }));
@@ -260,6 +273,26 @@ test('TrivediAI: one answer at a time per person, Stop works, and a full Mac say
   const got = await answer(member, a.data.id); assert.ok(got.text.length < 'You asked: a long one please Here is code:'.length + 30, 'stopped early: ' + got.text);
   slow = 0; await answer(owner, o.data.id);
   const next = await member.call('POST', '/api/tai/ask', { messages: [{ role: 'user', content: 'after stop' }] }); assert.equal(next.status, 200); assert.match((await answer(member, next.data.id)).text, /after stop/);
+});
+
+test('TrivediAI: the chat can search the web, shows what it is doing, refuses the home network, and a model without tools still answers', async () => {
+  const a = await member.call('POST', '/api/tai/ask', { messages: [{ role: 'user', content: 'WEBTEST where can I buy a blue floral mug? find me the website' }] }); assert.equal(a.status, 200, JSON.stringify(a.data));
+  const statuses = new Set(); let text = '', from = 0, last;
+  for (let i = 0; i < 400; i++) { const r = await member.call('GET', '/api/tai/part?id=' + a.data.id + '&from=' + from); assert.equal(r.status, 200); if (r.data.status) statuses.add(r.data.status); text += r.data.text; from = r.data.next; last = r.data; if (r.data.done) break; await sleep(60); }
+  assert.ok([...statuses].includes('Searching the web: blue floral mug where to buy'), 'status shown: ' + [...statuses]);
+  assert.ok([...statuses].some(x => x === 'Reading 127.0.0.1'), 'reading status: ' + [...statuses]);
+  assert.ok(!('error' in last) && !last.status, 'no empty error key, and no status once finished');
+  assert.deepEqual(webAsked.map(x => x.q), ['blue floral mug where to buy']); assert.match(webAsked[0].ua, /Mozilla/);
+  assert.match(text, /Mug Shop/); assert.match(text, /Sources:\n- \[Mug Shop\]\(http:\/\/127\.0\.0\.1:\d+\/page\/mug\)/);
+  const q = webSeen[webSeen.length - 1], tools = q.messages.filter(m => m.role === 'tool').map(m => m.content);
+  assert.equal(tools.length, 4); assert.match(q.messages[0].content, /^You are TrivediAI/); assert.match(q.messages[0].content, /Today is .*20\d\d/); assert.ok(q.messages[0].content.indexOf('Sources:') < q.messages[0].content.indexOf('FILES'), 'web lines come right after the first paragraph'); assert.match(q.messages[0].content, /Sources:/); assert.ok(!/cannot browse the internet\./.test(q.messages[0].content.replace(/Never say that you cannot browse the internet\./, '')));
+  assert.match(tools[0], /1\. Blue Floral Mug & Co\nhttp:\/\/127\.0\.0\.1:\d+\/page\/mug\nA blue mug with flowers, \$12\./, 'title, decoded link, snippet');
+  assert.match(tools[1], /cannot open that address/); assert.match(tools[2], /cannot open that address/, '127.x and 192.168.x are refused');
+  assert.match(tools[3], /Mug Shop\n\nBlue floral mug\nPrice \$12\.50, in stock\./); assert.ok(!/var x/.test(tools[3]), 'scripts are removed');
+  // a model that cannot use tools still answers (as before)
+  const b = await owner.call('POST', '/api/tai/ask', { messages: [{ role: 'user', content: 'NOTOOLS hello' }] }); assert.equal(b.status, 200);
+  const got = await answer(owner, b.data.id); assert.match(got.text, /^You asked: NOTOOLS hello/); assert.ok(!('error' in got.last));
+  const nq = seen[seen.length - 1]; assert.ok(!nq.tools); assert.match(nq.messages[0].content, /cannot browse the internet right now/);
 });
 
 test('TrivediAI: the owner turns it on and off per person in People and logins', async () => {

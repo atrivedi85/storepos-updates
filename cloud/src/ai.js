@@ -30,7 +30,7 @@ async function models(L) {   // each connected computer's chat models (and how b
   return out;
 }
 const fname = s => String(s || '').replace(/[\u0000-\u001f\\/:*?"<>|]/g, ' ').trim().slice(0, 120);
-const SYSTEM = 'You are TrivediAI, an AI assistant on trivedipos.com. You run on Trivedi POS\'s own computer, not on another company\'s servers. Answer clearly and get to the point. When you write code, put it in a code block. If you are not sure of something, say so plainly instead of guessing. You cannot browse the internet. Files the person attaches are given to you as text inside their message.\n\n' +
+const SYSTEM = 'You are TrivediAI, an AI assistant on trivedipos.com. You run on Trivedi POS\'s own computer, not on another company\'s servers. Answer clearly and get to the point. When you write code, put it in a code block. If you are not sure of something, say so plainly instead of guessing. Files the person attaches are given to you as text inside their message.\n\n' +
   'FILES (Dec 16 2026): this chat turns special code blocks into files the person can download. Use them whenever the person asks for a file, a document to print, or a spreadsheet:\n' +
   '1. A document (letter, label sheet, flyer, form, invoice, notice, report): write the whole document as ONE HTML page inside a code block whose first line is ```document File name.pdf . Use plain HTML with inline CSS only (no scripts, no outside links or pictures). Set the paper with @page, for example @page { size: A4; margin: 0 } or @page { size: letter; margin: 18mm }, and use real sizes (mm) for things like labels so they line up when printed. The person gets Print / Save as PDF and Download Word buttons.\n' +
   '2. A spreadsheet (Excel): write the data as CSV inside a code block whose first line is ```sheet File name.xlsx . First row = column names. Plain numbers without currency signs or commas. The person gets Download Excel and Download CSV buttons.\n' +
@@ -195,7 +195,7 @@ export async function aiUser(L, req, p, me, H) {
       if (M.ans.get(id) !== me.username) return H.json(404, { error: 'That answer is no longer available. Ask again.' });
       const r = (await rpcOn(L, W(id), 'ai_read', { id: bare(id), from: Math.max(0, Number(url.searchParams.get('from')) || 0) })).data;
       if (r.done) { if (M.run.get(me.username) === id) M.run.delete(me.username); }
-      return H.json(200, { text: r.text || '', next: r.next || 0, done: !!r.done, ...(r.error ? { error: r.error } : {}), stats: r.stats || {}, thinking: !!r.thinking });   // no empty "error": the Android app treats any "error" key as a failure ("Error 200", Dec 19 2026)
+      return H.json(200, { text: r.text || '', next: r.next || 0, done: !!r.done, ...(r.error ? { error: r.error } : {}), stats: r.stats || {}, thinking: !!r.thinking, ...(r.status ? { status: String(r.status).slice(0, 200) } : {}) });   // no empty "error": the Android app treats any "error" key as a failure ("Error 200", Dec 19 2026)
     }
     if (p.startsWith('/api/tai/code')) {   // Code mode (Dec 16 2026): the site owner asks the Mac AI to change one of his projects; live only when he presses Make it live
       if (!me.admin) return H.json(403, { error: 'Code mode is only for the site owner.' });
