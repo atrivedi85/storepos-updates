@@ -72,8 +72,8 @@ const PAGE = `<!doctype html><meta charset=utf-8><meta name=viewport content="wi
     await step('previewHtml() shows the page in the RIGHT pane; script runs, click changes text, localStorage works', async () => {
       const ok = await inApp(`return await E.left.webContents.executeJavaScript('window.trivediDesktop.previewHtml(' + JSON.stringify(${JSON.stringify(PAGE)}) + ',"My test page")')`);
       assert.equal(ok, true, 'previewHtml returned ' + ok);
-      let url = ''; for (let t = 0; t < 40; t++) { url = await inApp(`return E.pane.webContents.getURL()`); if (/preview\.html$/.test(url) && !(await inApp(`return E.pane.webContents.isLoading()`))) break; await sleep(300); }
-      assert.match(url, /preview\.html$/, 'pane URL is ' + url);
+      let url = ''; for (let t = 0; t < 40; t++) { url = await inApp(`return E.pane.webContents.getURL()`); if (/^taipage:\/\/[a-z0-9-]+\/$/.test(url) && !(await inApp(`return E.pane.webContents.isLoading()`))) break; await sleep(300); }
+      assert.match(url, /^taipage:\/\/[a-z0-9-]+\/$/, 'pane URL is ' + url);
       const lay = await inApp(`const b=E.pane.getBounds(), l=E.left.getBounds(), w=electron.BaseWindow.getAllWindows()[0].getContentBounds(); return {pane:b, left:l, win:w.width}`);
       // the pane's own numbers are inside its frame (a 3 px glow edge); the frame starts where the chat ends
       assert.ok(lay.left.x === 0 && lay.pane.width > 200 && lay.left.width + lay.pane.width + 2 * lay.pane.x === lay.win, 'pane is not on the right of the chat: ' + JSON.stringify(lay));
