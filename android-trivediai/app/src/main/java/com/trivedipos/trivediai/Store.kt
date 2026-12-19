@@ -186,6 +186,7 @@ object S {
         if (text.isEmpty() || busy != null) return
         if (!online) { say("The AI computer is not connected right now. Try again in a little while."); return }
         val c = ensureChat(); val ms = c.msgs!!
+        val photos = pics.mapNotNull { p -> p.uri?.let { Att(it, p.name) } }   // if the AI decides to make a picture / video, these photos are its start
         val um = JSONObject().put("role", "user").put("content", text)
         if (docs.isNotEmpty()) { um.put("docs", JSONArray(docs.map { JSONObject().put("name", it.name).put("kind", it.kind).put("chars", it.text.length).put("text", it.text) })); docs.clear() }
         if (pics.isNotEmpty()) { val at = System.currentTimeMillis(); um.put("at", at); um.put("imgs", JSONArray(pics.map { JSONObject().put("name", it.name).put("thumb", it.thumb) })); BIG[at] = pics.map { it.big }; pics.clear() }
@@ -194,16 +195,19 @@ object S {
         input = ""; val b = Busy(); busy = b; bump()
         val t0 = System.currentTimeMillis()
         scope.launch {
+            var make: JSONObject? = null
             try {
                 var room = 4
-                val src = ms.dropLast(1).filter { it.optJSONObject("media") == null && it.s("ask").isEmpty() && it.s("content").isNotEmpty() }
-                val list = src.reversed().map { m ->
+                val src = ms.dropLast(1).filter { (it.optJSONObject("media") != null || it.s("ask").isEmpty()) && (it.optJSONObject("media") != null || it.s("content").isNotEmpty()) }
+                val list = src.reversed().mapNotNull { m ->
+                    val md = m.optJSONObject("media")
+                    if (md != null) { val note = mediaNote(md) ?: return@mapNotNull null; return@mapNotNull JSONObject().put("role", "assistant").put("content", note) }
                     val x = JSONObject().put("role", m.s("role")).put("content", withDocs(m))
                     val imgs = m.list("imgs")
                     if (imgs.isNotEmpty() && room > 0) { val all = BIG[m.optLong("at")] ?: imgs.map { it.s("thumb").substringAfter("base64,") }; val take = all.take(room); x.put("images", JSONArray(take)); room -= take.size }
                     x
                 }.reversed()
-                val r = Api.post("ask", JSONObject().put("model", model).put("project", c.proj).put("messages", JSONArray(list)))
+                val r = Api.post("ask", JSONObject().put("model", model).put("project", c.proj).put("auto", true).put("messages", JSONArray(list)))
                 b.id = r.s("id"); var from = 0L; var miss = 0
                 while (true) {
                     delay(450)
@@ -211,11 +215,19 @@ object S {
                     if (p.s("text").isNotEmpty()) { a.put("content", a.s("content") + p.s("text")); from = p.optLong("next") }
                     a.put("thinking", p.optBoolean("thinking") && a.s("content").isEmpty())
                     if (p.s("error").isNotEmpty()) a.put("error", p.s("error"))
+                    p.optJSONObject("make")?.let { make = it }   // the AI decided this message asks for a picture or a video
                     if (p.optBoolean("done")) { a.put("meta", r.s("model").removeSuffix(":latest") + " · " + String.format("%.1f", (System.currentTimeMillis() - t0) / 1000.0) + " s" + if (b.stopped) " · stopped" else ""); break }
                     bump()
                 }
             } catch (e: Exception) { a.put("error", e.message ?: "Something went wrong.") }
-            a.put("wait", false); a.remove("thinking"); if (a.s("content").isEmpty() && a.s("error").isEmpty()) a.put("error", "No answer came back. Try again.")
+            a.put("wait", false); a.remove("thinking")
+            val mk = make
+            if (mk != null && a.s("error").isEmpty() && mk.s("prompt").isNotBlank()) {   // Dec 19 2026: no Picture / Video buttons: the AI chose to make one. Start the same job Picture / Video mode would.
+                if (a.s("content").isBlank()) ms.remove(a) else a.remove("meta")
+                busy = null; c.upd = System.currentTimeMillis(); bump()
+                sendMedia(mk.s("prompt"), mk, photos); return@launch
+            }
+            if (a.s("content").isEmpty() && a.s("error").isEmpty()) a.put("error", "No answer came back. Try again.")
             busy = null; c.upd = System.currentTimeMillis(); save(); bump()
         }
     }
@@ -313,19 +325,30 @@ object S {
         for (i in ms.indices.reversed()) { val m = ms[i]; val md = m.optJSONObject("media"); if (md != null && (md.s("mode") == "image" || md.s("mode") == "video")) return md; if (m.s("role") == "user" && m.s("ask").isEmpty()) return null }
         return null
     }
-    fun sendMedia(text: String) {
+    /** What the AI made earlier, in words, so "make it night" can be written as a full new description. */
+    private fun mediaNote(md: JSONObject): String? {
+        if ((md.s("mode") != "image" && md.s("mode") != "video") || md.s("prompt").isEmpty()) return null
+        return "(I made a " + (if (md.s("mode") == "video") "video" else "picture") + " for the person. The description I used: " + md.s("prompt").take(600) + ")"
+    }
+    /** auto: the AI chose to make it from a Chat message {mode, prompt, shape, seconds}; the question is already in the chat, and files are the photos he added to it. */
+    fun sendMedia(text: String, auto: JSONObject? = null, files0: List<Att> = emptyList()) {
         if (text.isEmpty()) return
         val c = ensureChat(); val ms = c.msgs!!
-        val prev = if (!againing && attach == null && more.isEmpty() && text.length < 400 && FOLLOW.containsMatchIn(text) && !NEWONE.containsMatchIn(text)) lastAsk() else null
+        val kind = auto?.s("mode") ?: mode
+        val prev = if (auto == null && !againing && attach == null && more.isEmpty() && text.length < 400 && FOLLOW.containsMatchIn(text) && !NEWONE.containsMatchIn(text)) lastAsk() else null
         againing = false
-        val a = attach; val extra = if (mode == "video") more.toList() else emptyList()
-        val ask = JSONObject().put("prompt", text).put("shape", shape).put("seconds", secs)
-        val md = JSONObject().put("key", "k" + newId()).put("mode", mode).put("state", if (prev != null) "rewriting" else if (a?.uri != null) "uploading" else "waiting").put("prompt", text).put("ask", ask)
-        val um = JSONObject().put("role", "user").put("content", text).put("ask", mode)
-        if (a != null) um.put("src", JSONObject().put("name", a.name).put("video", a.video).put("local", "").put("from", a.from))
-        if (extra.isNotEmpty()) um.put("pics", extra.size)
-        ms.add(um); ms.add(JSONObject().put("role", "assistant").put("content", "").put("media", md))
-        attach = null; more.clear(); input = ""; picked = false; mode = "chat"; bump(); save()
+        val a = if (auto != null) files0.firstOrNull() else attach
+        val extra = if (kind != "video") emptyList() else if (auto != null) files0.drop(1).take(7) else more.toList()
+        val ask = if (auto != null) JSONObject().put("prompt", text).put("shape", auto.s("shape").ifEmpty { "auto" }).put("seconds", if (auto.optInt("seconds") > 0) auto.optInt("seconds") else 5)
+            else JSONObject().put("prompt", text).put("shape", shape).put("seconds", secs)
+        val md = JSONObject().put("key", "k" + newId()).put("mode", kind).put("state", if (prev != null) "rewriting" else if (a?.uri != null) "uploading" else "waiting").put("prompt", text).put("ask", ask)
+        val um = if (auto != null) (ms.lastOrNull { it.s("role") == "user" } ?: JSONObject()) else JSONObject().put("role", "user").put("content", text).put("ask", mode)
+        if (auto == null && a != null) um.put("src", JSONObject().put("name", a.name).put("video", a.video).put("local", "").put("from", a.from))
+        if (auto == null && extra.isNotEmpty()) um.put("pics", extra.size)
+        if (auto == null) ms.add(um)
+        ms.add(JSONObject().put("role", "assistant").put("content", "").put("media", md))
+        if (auto == null) { attach = null; more.clear(); input = ""; picked = false; mode = "chat" }
+        bump(); save()
         scope.launch {
             try {
                 var prompt = text
