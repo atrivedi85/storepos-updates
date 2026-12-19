@@ -10,9 +10,9 @@ separate tool named in config.json ("engine"); see home/README.md.
 
 Run:  python3 trivedi_home.py            (uses config.json next to this file)
 """
-import base64, json, math, mimetypes, os, re, shutil, signal, subprocess, sys, threading, time, urllib.error, urllib.request, uuid
+import base64, ipaddress, json, math, mimetypes, os, re, shutil, signal, socket, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request, uuid
 
-VERSION = '1.21.0'   # 1.21.0: Files mode brain for the TrivediAI Desktop app (files_start / files_read: gpt-oss:120b picks ONE next action on the person's chosen folders: list, read, mkdir, move, copy, rename, write, delete, a plan for big jobs, ask, done; for logins with the 'aidesk' switch). 1.19.0: Computer mode brain for the TrivediAI Desktop app (agent_start with mode 'screen': the picture reader looks at the whole PC screen and picks a click, typing or key press at 0-1000 coordinates); the browser helper and Computer mode now also work for logins with the 'aidesk' switch. 1.18.0: Code mode brain for the family's TrivediAI Desktop app (build_start / build_read: the coding model picks ONE next action to write, edit, read, delete, run, preview or finish; for logins the owner turned 'coding' on). 1.17.0: browser helper for the TrivediAI Desktop app (agent_start / agent_read: the picture reader picks the next click, typing or page change; owner only). 1.16.0: a message after a video changes that video (quick edits, or only the part asked for made again). 1.15.1: ads: photos matched to scenes (picture reader), ~5 s moving scenes, small logo, reviews quoted with a name. 1.15.0: ads: his photos come to life (people move; the picture reader writes what moves), or stay still if he picks it. 1.14.0: ads: his own photos in every scene (shown as they are, slow camera move), words fit the length, American English voice (Kokoro). 1.13.0: pictures in TrivediAI chat questions go to the picture reader. 1.12.1: each answer of the AI stays in the chat (replies). 1.12.0: files (PDF, Word, Excel as text) and screenshots with any request in a code chat; delete a chat. 1.11.0: before and after pictures of each code change (sample data, Chrome on the Mac); a code change keeps going as one chat. 1.10.0: screenshots for code changes, read by Qwen3-VL. 1.9.1: a list of code changes for trivedipos.com/ai/code. 1.9.0: ads and videos are planned from what the business's website says (words + photos). 1.8.0: several pictures per video (each starts a part) and per ad (scene pictures). 1.7.0: DeepSeek V4 Flash in chat (antirez's ds4, started when picked, put away for other work). 1.6.0: Code mode (the owner asks for a change to his projects; made here on a branch, live only when he presses Make it live). 1.5.0: shared with family logins (own creations, own brand kit). 1.4.0: brand kit from the owner's website. 1.3.1: videos up to 60 s (made in parts). 1.1.0 (Dec 15 2026): TrivediAI chat (Ollama). 1.2.0: pictures and video (Draw Things). 1.3.0: Ad Maker
+VERSION = '1.21.0'   # 1.20.0/1.21.0: web search in chat (web_search, open_page; see web_call) and the Files mode brain. 1.21.0: Files mode brain for the TrivediAI Desktop app (files_start / files_read: gpt-oss:120b picks ONE next action on the person's chosen folders: list, read, mkdir, move, copy, rename, write, delete, a plan for big jobs, ask, done; for logins with the 'aidesk' switch). 1.19.0: Computer mode brain for the TrivediAI Desktop app (agent_start with mode 'screen': the picture reader looks at the whole PC screen and picks a click, typing or key press at 0-1000 coordinates); the browser helper and Computer mode now also work for logins with the 'aidesk' switch. 1.18.0: Code mode brain for the family's TrivediAI Desktop app (build_start / build_read: the coding model picks ONE next action to write, edit, read, delete, run, preview or finish; for logins the owner turned 'coding' on). 1.17.0: browser helper for the TrivediAI Desktop app (agent_start / agent_read: the picture reader picks the next click, typing or page change; owner only). 1.16.0: a message after a video changes that video (quick edits, or only the part asked for made again). 1.15.1: ads: photos matched to scenes (picture reader), ~5 s moving scenes, small logo, reviews quoted with a name. 1.15.0: ads: his photos come to life (people move; the picture reader writes what moves), or stay still if he picks it. 1.14.0: ads: his own photos in every scene (shown as they are, slow camera move), words fit the length, American English voice (Kokoro). 1.13.0: pictures in TrivediAI chat questions go to the picture reader. 1.12.1: each answer of the AI stays in the chat (replies). 1.12.0: files (PDF, Word, Excel as text) and screenshots with any request in a code chat; delete a chat. 1.11.0: before and after pictures of each code change (sample data, Chrome on the Mac); a code change keeps going as one chat. 1.10.0: screenshots for code changes, read by Qwen3-VL. 1.9.1: a list of code changes for trivedipos.com/ai/code. 1.9.0: ads and videos are planned from what the business's website says (words + photos). 1.8.0: several pictures per video (each starts a part) and per ad (scene pictures). 1.7.0: DeepSeek V4 Flash in chat (antirez's ds4, started when picked, put away for other work). 1.6.0: Code mode (the owner asks for a change to his projects; made here on a branch, live only when he presses Make it live). 1.5.0: shared with family logins (own creations, own brand kit). 1.4.0: brand kit from the owner's website. 1.3.1: videos up to 60 s (made in parts). 1.1.0 (Dec 15 2026): TrivediAI chat (Ollama). 1.2.0: pictures and video (Draw Things). 1.3.0: Ad Maker
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG_PATH = os.environ.get('TRIVEDI_HOME_CONFIG') or os.path.join(HERE, 'config.json')
 POLLERS = 4                      # how many "anything for me?" calls wait at the same time
@@ -380,6 +380,7 @@ def ds_idle_watch():
 
 def ds_run(aid, messages):
     a = AI[aid]
+    messages = [dict(m, content=web_system(m['content'], False)) if m.get('role') == 'system' else m for m in messages]   # DeepSeek has no web tools
     DS['busy'] += 1
     try:
         with LOCK:
@@ -436,38 +437,248 @@ def ai_sweep():
             del AI[k]
 
 
+# ---------- Web search for TrivediAI chat (Dec 19 2026) ----------
+# The chat model gets two tools: web_search(query) and open_page(url). No key needed: search uses DuckDuckGo's plain HTML page.
+# open_page refuses the Mac's own network (localhost, 10.x, 192.168.x ...) so the website can never be used to reach the owner's home network.
+WEB_MAX_CALLS = 6
+WEB_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Safari/605.1.15'
+
+
+def web_cfg():
+    return CFG.get('web') or {}
+
+
+def web_on():
+    return web_cfg().get('enabled', True) is not False
+
+
+def web_tools():
+    return [{'type': 'function', 'function': {'name': 'web_search', 'description': 'Search the web (current information, prices, products, where to buy, news, opening hours). Returns titles, links and short snippets.',
+                                              'parameters': {'type': 'object', 'properties': {'query': {'type': 'string', 'description': 'What to search for'}}, 'required': ['query']}}},
+            {'type': 'function', 'function': {'name': 'open_page', 'description': 'Open one web page (a link from web_search) and read its text.',
+                                              'parameters': {'type': 'object', 'properties': {'url': {'type': 'string', 'description': 'Full http or https address'}}, 'required': ['url']}}}]
+
+
+def web_system(text, tools):
+    """The website's system line says nothing about the web; this adds what this Mac can do, right after its first paragraph
+    (the person's project notes stay at the very end)."""
+    if tools:
+        add = ('Today is ' + time.strftime('%A, %B %d, %Y') + ' (count "today", "tomorrow" and "this weekend" from this date). You can search the web with your tools (web_search, open_page). Use them for anything current: prices, products, where to buy something, news, opening hours, '
+               'facts you are unsure of. Search first, open a page only if the snippets are not enough. After using them, answer plainly and end with a line "Sources:" followed by the links you used as markdown links '
+               '(for example [Store name](https://...)). Never say that you cannot browse the internet.')
+    else:
+        add = 'You cannot browse the internet right now.'
+    i = text.find('\n\n')
+    return (text[:i] + ' ' + add + text[i:]) if i >= 0 else text + ' ' + add
+
+
+def web_public(u):
+    p = urllib.parse.urlparse(u)
+    if p.scheme not in ('http', 'https') or not p.hostname:
+        return False
+    host = p.hostname.lower().rstrip('.')
+    port = p.port or (443 if p.scheme == 'https' else 80)
+    if ('%s:%d' % (host, port)) in [str(x).lower() for x in (web_cfg().get('testAllow') or [])]:   # tests only: a stand-in website on this machine
+        return True
+    if host == 'localhost' or host.endswith(('.localhost', '.local', '.internal', '.lan', '.home.arpa')):
+        return False
+    try:
+        for info in socket.getaddrinfo(host, port):
+            ip = ipaddress.ip_address(info[4][0].split('%')[0])
+            if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast or ip.is_unspecified:
+                return False
+    except Exception:
+        return False
+    return True
+
+
+class _WebRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, hdrs, newurl):
+        if not web_public(newurl):
+            raise urllib.error.URLError('that page sends you to a private address')
+        return super().redirect_request(req, fp, code, msg, hdrs, newurl)
+
+
+_web_opener = urllib.request.build_opener(_WebRedirect)
+
+
+def html_unescape(t):
+    import html as _h
+    return _h.unescape(t)
+
+
+def web_text(raw, ctype):
+    t = raw.decode('utf-8', 'replace')
+    if 'html' in ctype or '<html' in t[:2000].lower():
+        title = re.search(r'<title[^>]*>(.*?)</title>', t, re.I | re.S)
+        t = re.sub(r'(?is)<(script|style|noscript|svg|head|template)\b.*?</\1\s*>', ' ', t)
+        t = re.sub(r'(?is)<!--.*?-->', ' ', t)
+        t = re.sub(r'(?i)</?(p|div|br|li|tr|h[1-6]|section|article)\b[^>]*>', '\n', t)
+        t = re.sub(r'<[^>]+>', ' ', t)
+        t = html_unescape(t)
+        t = re.sub(r'[ \t\r\f\v]+', ' ', t)
+        t = re.sub(r'\s*\n\s*', '\n', t).strip()
+        if title:
+            t = html_unescape(re.sub(r'\s+', ' ', title.group(1))).strip() + '\n\n' + t
+    return t[:8000]
+
+
+def web_open(url):
+    url = str(url or '').strip()
+    if not web_public(url):
+        return 'I cannot open that address (only public web pages can be opened).'
+    try:
+        req = urllib.request.Request(url, headers={'User-Agent': WEB_UA, 'Accept': 'text/html,text/plain;q=0.9,*/*;q=0.5', 'Accept-Language': 'en-US,en;q=0.9'})
+        with _web_opener.open(req, timeout=15) as r:
+            ctype = (r.headers.get('content-type') or '').lower()
+            if ctype and not ('text' in ctype or 'html' in ctype or 'json' in ctype or 'xml' in ctype):
+                return 'That address is not a readable page (' + ctype.split(';')[0] + ').'
+            raw = r.read(2 * 1024 * 1024)
+        return web_text(raw, ctype) or 'The page has no readable text.'
+    except Exception as x:
+        return 'Could not open the page: ' + (str(x)[:150] or 'unknown problem')
+
+
+def chat_search(query):
+    query = str(query or '').strip()[:300]
+    if not query:
+        return 'No search words were given.'
+    base = web_cfg().get('searchUrl') or 'https://html.duckduckgo.com/html/'
+    try:
+        req = urllib.request.Request(base, data=urllib.parse.urlencode({'q': query}).encode(), method='POST',
+                                     headers={'User-Agent': WEB_UA, 'Content-Type': 'application/x-www-form-urlencoded', 'Accept': 'text/html', 'Accept-Language': 'en-US,en;q=0.9'})
+        with urllib.request.urlopen(req, timeout=15) as r:
+            page = r.read(2 * 1024 * 1024).decode('utf-8', 'replace')
+    except Exception as x:
+        return 'The web search failed: ' + (str(x)[:150] or 'unknown problem') + '. Say so plainly and answer from what you know.'
+    clean = lambda z: re.sub(r'\s+', ' ', html_unescape(re.sub(r'<[^>]+>', '', z))).strip()
+    out = []
+    for blk in re.split(r'(?=<a[^>]+class="[^"]*result__a)', page)[1:]:
+        m = re.match(r'<a[^>]+href="([^"]+)"[^>]*>(.*?)</a>', blk, re.S)
+        if not m:
+            continue
+        href = html_unescape(m.group(1))
+        if href.startswith('//'):
+            href = 'https:' + href
+        q = urllib.parse.parse_qs(urllib.parse.urlparse(href).query)
+        if q.get('uddg'):
+            href = q['uddg'][0]
+        if not re.match(r'https?://', href):
+            continue
+        sn = re.search(r'class="[^"]*result__snippet[^"]*"[^>]*>(.*?)</a>', blk, re.S)
+        out.append('%d. %s\n%s\n%s' % (len(out) + 1, clean(m.group(2)), href, clean(sn.group(1)) if sn else ''))
+        if len(out) >= 8:
+            break
+    return '\n\n'.join(out) if out else 'The search found nothing. Try different words.'
+
+
+def web_call(a, name, args):
+    """Run one tool call; a['status'] tells the page what is going on."""
+    if isinstance(args, str):
+        try:
+            args = json.loads(args)
+        except Exception:
+            args = {}
+    args = args if isinstance(args, dict) else {}
+    if name == 'web_search':
+        with LOCK:
+            a['status'] = 'Searching the web: ' + str(args.get('query') or '')[:120]
+        return chat_search(args.get('query'))
+    if name == 'open_page':
+        u = str(args.get('url') or '')
+        with LOCK:
+            a['status'] = 'Reading ' + (urllib.parse.urlparse(u).hostname or u[:60])
+        return web_open(u)
+    return 'Unknown tool ' + str(name)[:40]
+
+
 def ai_run(aid, model, messages):
     a = AI[aid]
+    tools = web_tools() if web_on() else None
+    msgs = [dict(m) for m in messages]
+    orig = [m.get('content') for m in msgs]
+    used = 0
+
+    def no_tools():
+        for m, o in zip(msgs, orig):
+            if m.get('role') == 'system':
+                m['content'] = web_system(o, False)
     try:
-        size = sum(len(m.get('content') or '') for m in messages) // 3 + 4096 + 1600 * sum(len(m.get('images') or []) for m in messages)   # room for files and pictures (about 3 letters a token)
-        ctx = 32768 if size <= 32768 else 65536 if size <= 65536 else 131072   # few sizes: Ollama reloads a model when this changes
-        with ollama('/api/chat', {'model': model, 'messages': messages, 'stream': True, 'keep_alive': '30m', 'options': {'num_ctx': ctx}}, timeout=900) as r:
-            for line in r:
-                if a['stop'].is_set():
-                    break
-                line = line.strip()
-                if not line:
+        for m, o in zip(msgs, orig):   # the one system line (the website's) gets what this Mac can do
+            if m.get('role') == 'system':
+                m['content'] = web_system(o, bool(tools))
+        nudged = False
+        while True:
+            size = sum(len(m.get('content') or '') for m in msgs) // 3 + 4096 + 1600 * sum(len(m.get('images') or []) for m in msgs) + (12000 if tools else 0)   # room for files, pictures and web pages (about 3 letters a token)
+            ctx = 32768 if size <= 32768 else 65536 if size <= 65536 else 131072   # few sizes: Ollama reloads a model when this changes
+            payload = {'model': model, 'messages': msgs, 'stream': True, 'keep_alive': '30m', 'options': {'num_ctx': ctx}}
+            if tools and used < WEB_MAX_CALLS:
+                payload['tools'] = tools
+            calls, said, retry = [], '', False
+            try:
+                r = ollama('/api/chat', payload, timeout=900)
+            except urllib.error.HTTPError as x:
+                if 'tools' in payload and used == 0 and x.code in (400, 404, 422, 501):   # this model cannot use tools: answer without, as before
+                    tools = None
+                    no_tools()
                     continue
-                m = json.loads(line)
-                if m.get('error'):
-                    raise RuntimeError(str(m['error']))
-                msg = m.get('message') or {}
-                piece = msg.get('content') or ''
-                with LOCK:
-                    if piece:
-                        a['text'] += piece
-                        a['thinking'] = False
-                    elif msg.get('thinking') and not a['text']:
-                        a['thinking'] = True
-                    if m.get('done'):
-                        n, d = m.get('eval_count') or 0, m.get('eval_duration') or 0
-                        a['stats'] = {'words': n, 'perSec': round(n / (d / 1e9), 1) if d else 0}
+                raise
+            with r:
+                for line in r:
+                    if a['stop'].is_set():
+                        break
+                    line = line.strip()
+                    if not line:
+                        continue
+                    m = json.loads(line)
+                    if m.get('error'):
+                        if 'tools' in payload and used == 0 and not a['text'] and re.search(r'tool', str(m['error']), re.I):
+                            tools, retry = None, True
+                            no_tools()
+                            break
+                        raise RuntimeError(str(m['error']))
+                    msg = m.get('message') or {}
+                    piece = msg.get('content') or ''
+                    calls.extend(msg.get('tool_calls') or [])
+                    with LOCK:
+                        if piece:
+                            if not said and a['text'] and not a['text'].endswith('\n'):
+                                piece = '\n\n' + piece
+                            a['text'] += piece
+                            said += piece
+                            a['thinking'] = False
+                        elif msg.get('thinking') and not a['text']:
+                            a['thinking'] = True
+                        if m.get('done'):
+                            n, d = m.get('eval_count') or 0, m.get('eval_duration') or 0
+                            a['stats'] = {'words': n, 'perSec': round(n / (d / 1e9), 1) if d else 0}
+            if retry:
+                continue
+            if not calls and not said.strip() and used and not a['stop'].is_set() and not nudged:   # searched, then said nothing (Dec 19 2026): ask once for the answer
+                nudged = True
+                used = WEB_MAX_CALLS   # no more tools: it has to write the answer now
+                msgs.append({'role': 'user', 'content': 'Now write your answer to my question using what you found, and end with Sources: and the links you used.'})
+                continue
+            if not calls or a['stop'].is_set() or 'tools' not in payload:
+                break
+            msgs.append({'role': 'assistant', 'content': said, 'tool_calls': calls})
+            for c in calls:
+                f = (c or {}).get('function') or {}
+                name = str(f.get('name') or '')
+                if used >= WEB_MAX_CALLS:
+                    res = 'No more searches are allowed for this answer. Answer now with what you have.'
+                else:
+                    used += 1
+                    res = web_call(a, name, f.get('arguments'))
+                msgs.append({'role': 'tool', 'content': res[:12000], 'tool_name': name})
+            with LOCK:
+                a['status'] = ''
     except Exception as x:
         with LOCK:
             a['error'] = 'The AI on the Mac stopped: ' + (str(x)[:200] or 'unknown problem')
     finally:
         with LOCK:
-            a['done'], a['at'], a['thinking'] = True, time.time(), False
+            a['done'], a['at'], a['thinking'], a['status'] = True, time.time(), False, ''
 
 
 def op_ai_models(a, body):
@@ -521,7 +732,7 @@ def op_ai_start(a, body):
         if sum(1 for v in AI.values() if not v['done']) >= int(CFG.get('aiMax') or 3):
             raise ValueError('TrivediAI is busy with other people right now. Try again in a moment.')
         aid = uuid.uuid4().hex[:16]
-        AI[aid] = {'text': '', 'done': False, 'error': '', 'stop': threading.Event(), 'at': time.time(), 'stats': {}, 'thinking': False, 'model': model}
+        AI[aid] = {'text': '', 'done': False, 'error': '', 'stop': threading.Event(), 'at': time.time(), 'stats': {}, 'thinking': False, 'status': '', 'model': model}
     threading.Thread(target=ds_run if model == DS_NAME else ai_run, args=(aid, msgs) if model == DS_NAME else (aid, model, msgs), daemon=True).start()
     return {'id': aid, 'model': model}, None
 
@@ -534,6 +745,8 @@ def op_ai_read(a, body):
         frm = max(0, int(a.get('from') or 0))
         text = v['text'][frm:frm + 60000]
         out = {'text': text, 'next': frm + len(text), 'done': v['done'] and frm + len(text) >= len(v['text']), 'error': v['error'], 'stats': v['stats'], 'thinking': v['thinking'], 'model': v['model']}
+        if v.get('status'):
+            out['status'] = v['status']
         if v['done']:
             v['at'] = time.time()
     return out, None

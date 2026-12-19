@@ -80,7 +80,8 @@ async function flush() {
 addEventListener('pagehide', () => { for (const c of chats) { if (!c.msgs || !c.msgs.length) continue; const body = cleanMsgs(c.msgs), j = JSON.stringify(body); if (saved[c.id] !== j && j.length < 60000) fetch('/api/tai/chats/save', { method: 'POST', keepalive: true, credentials: 'same-origin', headers: { 'x-ld': '1', 'content-type': 'application/json' }, body: JSON.stringify({ id: c.id, title: title(c).slice(0, 120), msgs: body, project: c.proj || '' }) }); } });
 
 /* ----- answer text -> safe HTML: code blocks with a Copy button, `code`, **bold**, headings, lists ----- */
-function inline(s) { return esc(s).replace(/`([^`\n]+)`/g, '<code>$1</code>').replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>'); }
+function link(m, t, u, bare) { let tail = ''; if (bare) { const x = /[.,;:!?]+$/.exec(bare); if (x) { tail = x[0]; bare = bare.slice(0, -tail.length); } u = bare; t = bare.replace(/^https?:\/\/(www\.)?/, '').slice(0, 60); } return '<a href="' + u + '" target="_blank" rel="noopener noreferrer">' + t + '</a>' + tail; }
+function inline(s) { return esc(s).replace(/`([^`\n]+)`/g, '<code>$1</code>').replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>').replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<>()\]]+)/g, link); }   /* links open in a new tab (web search answers end with "Sources:") */
 function md(text) {
   const out = [], parts = String(text).split(/```/);
   parts.forEach((part, i) => {
@@ -331,8 +332,8 @@ function mediaBub(m) {
 function bubble(m) {
   if (m.agent && m.role === 'assistant') return agentBub(m);
   if (m.media && m.role === 'assistant') return mediaBub(m.media);
-  if (m.role === 'user') return '<div class="msg user">' + (m.src ? srcThumb(m.src) : '') + (m.imgs && m.imgs.length ? '<div class="uimgs">' + m.imgs.map(x => '<a href="' + esc(x.thumb) + '" target="_blank" rel="noopener" title="' + esc(x.name) + '"><img src="' + esc(x.thumb) + '" alt="' + esc(x.name) + '"></a>').join('') + '</div>' : '') + (m.docs && m.docs.length ? '<div class="docs">' + m.docs.map(d => '<span class="doc"><b>' + esc(d.kind) + '</b>' + esc(d.name) + '</span>').join('') + '</div>' : '') + (m.pics ? '<div class="docs"><span class="doc">+ ' + m.pics + ' more picture' + (m.pics > 1 ? 's' : '') + '</span></div>' : '') + '<div class="bub">' + (m.ask ? '<span class="tag">' + ({ video: 'Video', ad: 'Ad', code: 'Code', browser: 'Browser', build: 'Code', files: 'Files' }[m.ask] || 'Picture') + '</span>' : '') + esc(m.content) + '</div></div>';
-  return '<div class="msg ai"><div class="bub">' + (m.content ? md(m.content) : '') + (m.wait ? '<span class="wait"><i></i><i></i><i></i>' + (m.thinking ? ' Thinking' : '') + '</span>' : '') + (m.error ? '<p class="err">' + esc(m.error) + '</p>' : '') + '</div>' + (m.meta ? '<div class="meta">' + esc(m.meta) + (m.content && m.at && !m.wait && 'speechSynthesis' in window ? ' · <button type="button" class="speak" data-speak="' + esc(String(m.at || '')) + '">' + (SPEAK.at === m.at && SPEAK.on ? 'Stop' : 'Listen') + '</button>' : '') + '</div>' : '') + '</div>';
+  if (m.role === 'user') return '<div class="msg user">' + (m.src ? srcThumb(m.src) : '') + (m.imgs && m.imgs.length ? '<div class="uimgs">' + m.imgs.map(x => '<a href="' + esc(x.thumb) + '" target="_blank" rel="noopener" title="' + esc(x.name) + '"><img src="' + esc(x.thumb) + '" alt="' + esc(x.name) + '"></a>').join('') + '</div>' : '') + (m.docs && m.docs.length ? '<div class="docs">' + m.docs.map(d => '<span class="doc"><b>' + esc(d.kind) + '</b>' + esc(d.name) + '</span>').join('') + '</div>' : '') + (m.pics ? '<div class="docs"><span class="doc">+ ' + m.pics + ' more picture' + (m.pics > 1 ? 's' : '') + '</span></div>' : '') + '<div class="bub">' + (m.ask ? '<span class="tag">' + ({ video: 'Video', ad: 'Ad', code: 'Code', browser: 'Browser' }[m.ask] || 'Picture') + '</span>' : '') + esc(m.content) + '</div></div>';
+  return '<div class="msg ai"><div class="bub">' + (m.content ? md(m.content) : '') + (m.wait ? '<span class="wait"><i></i><i></i><i></i>' + (m.status ? ' ' + esc(m.status) : m.thinking ? ' Thinking' : '') + '</span>' : '') + (m.error ? '<p class="err">' + esc(m.error) + '</p>' : '') + '</div>' + (m.meta ? '<div class="meta">' + esc(m.meta) + (m.content && m.at && !m.wait && 'speechSynthesis' in window ? ' · <button type="button" class="speak" data-speak="' + esc(String(m.at || '')) + '">' + (SPEAK.at === m.at && SPEAK.on ? 'Stop' : 'Listen') + '</button>' : '') + '</div>' : '') + '</div>';
 }
 function drawThread(keep) {
   syncFolders();
@@ -386,13 +387,13 @@ async function send(text) {
       await new Promise(res => setTimeout(res, 450));
       let p; try { p = await api('GET', 'part?id=' + r.id + '&from=' + from); miss = 0; } catch (e) { if (e.status === 404 || ++miss > 6) throw e; continue; }
       if (p.text) { a.content += p.text; from = p.next; }
-      a.thinking = p.thinking && !a.content;
+      a.thinking = p.thinking && !a.content; a.status = p.status || '';
       if (p.error) a.error = p.error;
       if (p.done) { a.meta = (r.model || '').replace(/:latest$/, '') + ' · ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s' + (busy.stopped ? ' · stopped' : ''); break; }
       drawThread(true);
     }
   } catch (e) { a.error = e.message; }
-  a.wait = false; delete a.thinking; if (!a.content && !a.error) a.error = 'No answer came back. Try again.';
+  a.wait = false; delete a.thinking; delete a.status; if (!a.content && !a.error) a.error = 'No answer came back. Try again.';
   setBusy(null); save(); drawThread(true); $('#q').focus();
 }
 /* ----- pictures and video (site owner): made on the Mac by Draw Things; the files stay on the Mac ----- */

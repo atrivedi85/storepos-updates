@@ -252,3 +252,4 @@ button,textarea,select{font:inherit;color:inherit}a{color:var(--go)}
 .dk .planbox ol{margin:0;padding-left:30px}.dk .planbox li{padding:1px 0;word-break:break-all}.dk .planbox li::marker{color:#7d7a72}
 .dk .planbox:focus{outline:2px solid var(--sun)}
 .dk .bub .sum.hint{color:var(--mut)}
+.msg.ai .bub a{color:#8ab4ff;text-decoration:underline;word-break:break-word}
