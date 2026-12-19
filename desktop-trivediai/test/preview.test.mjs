@@ -37,8 +37,8 @@ test('main, preload and toolbar are wired for the live page', () => {
   const main = read('main.js'), pre = read('preload.js'), tb = read('ui/toolbar.html');
   assert.match(pre, /previewHtml: \(html, name\) => ipcRenderer\.invoke\('tai:preview-html', String\(html \|\| ''\), String\(name \|\| ''\)\)/);
   assert.match(main, /ipcMain\.handle\('tai:preview-html', \(e, html, name\) => \{\s*if \(!fromLeft\(e\)\) return false;/);   // only the TrivediAI chat page may use it
-  assert.match(main, /showBrowser\(\); pane\.webContents\.loadURL\(url\)/);   // the pane is shown if it was hidden
-  assert.match(main, /preview: previewHtmlNow && preview\.isPageUrl/);
+  assert.match(main, /showBrowser\(\);\s*const same = tabs\.findPreview/);   // the pane is shown if it was hidden (0.6.0: the page opens in its own tab)
+  assert.match(main, /preview: pv && preview\.isPageUrl/);
   assert.match(main, /name === 'download'\) savePreviewAs\(\)/);
   assert.match(main, /session: paneSes/);   // the pane never shares the chat's sign-in session
   assert.match(tb, /Preview: /); assert.match(tb, /id="dl"[^>]*>Download</);
@@ -78,7 +78,7 @@ test('main is wired for own-storage pages', () => {
   const main = read('main.js'), tb = read('ui/toolbar.html');
   assert.match(main, /registerSchemesAsPrivileged\(\[\{ scheme: preview\.SCHEME, privileges: \{ standard: true, secure: true, supportFetchAPI: true, corsEnabled: false \} \}\]\)/);
   assert.match(main, /paneSes\.protocol\.handle\(preview\.SCHEME/);   // served in the pane's session only
-  assert.match(main, /pages\.set\(nm, html\)/); assert.match(main, /preview\.isPageUrl\(wc\.getURL\(\), previewNameNow\)/);
+  assert.match(main, /pages\.set\(nm, html\)/); assert.match(main, /preview\.isPageUrl\(wc\.getURL\(\), nm\)/);
   assert.match(main, /clearStorageData\(\{ origin: preview\.originFor/); assert.match(main, /name === 'cleardata'/);
-  assert.match(main, /pw\.on\('will-navigate', pageGuard\)/); assert.match(tb, /id="cd"/);
+  assert.match(main, /pw\.on\('will-navigate', fileGuard\); pw\.on\('will-redirect', fileGuard\); pw\.on\('will-navigate', pageGuard\)/); assert.match(tb, /id="cd"/);
 });
