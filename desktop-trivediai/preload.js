@@ -18,6 +18,13 @@ if (location.origin === 'https://trivedipos.com') {
     computer: {   // Computer mode: the AI uses the mouse and keyboard on this PC (events, reply and stop are the same as for Browser mode)
       start: (task, chatId) => ipcRenderer.invoke('tai:computer:start', String(task || ''), String(chatId || '')),
     },
+    files: {   // Files mode: the AI works with files and folders on this PC, only in the folders the person chose
+      start: (task, chatId) => ipcRenderer.invoke('tai:files:start', String(task || ''), String(chatId || '')),
+      chooseFolder: chatId => ipcRenderer.invoke('tai:files:choose', String(chatId || '')),
+      folders: chatId => ipcRenderer.invoke('tai:files:folders', String(chatId || '')),
+      forget: (chatId, name) => ipcRenderer.invoke('tai:files:forget', String(chatId || ''), String(name || '')),
+      undo: taskId => ipcRenderer.invoke('tai:files:undo', String(taskId || '')),
+    },
     showBrowser: () => ipcRenderer.invoke('tai:show'),
     hideBrowser: () => ipcRenderer.invoke('tai:hide'),
     openUrl: url => ipcRenderer.invoke('tai:open', String(url || '')),

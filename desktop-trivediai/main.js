@@ -9,6 +9,7 @@ const { Pane } = require('./lib/pane');
 const { makeNet } = require('./lib/net');
 const { Builder } = require('./lib/builder');
 const { Computer } = require('./lib/computer');
+const { Files, rootProblem } = require('./lib/files');
 const { WinInput } = require('./lib/wininput');
 const { makeOverlay } = require('./lib/overlay');
 const { capture } = require('./lib/screen');
@@ -120,6 +121,57 @@ function startCode(task, chatId) {
   return taskId;
 }
 let lastBuilder = null;
+
+// ---------- Files mode (0.4.0): the AI works with files and folders on this PC, only inside the folders the person chose ----------
+const filesMapFile = () => path.join(app.getPath('userData'), 'files-folders.json');
+function loadFilesMap() { try { const m = JSON.parse(fs.readFileSync(filesMapFile(), 'utf8')); return m && typeof m === 'object' ? m : {}; } catch (e) { return {}; } }
+function saveFilesMap(m) { try { fs.mkdirSync(path.dirname(filesMapFile()), { recursive: true }); fs.writeFileSync(filesMapFile(), JSON.stringify(m)); } catch (e) { /* not important */ } }
+const chatKey = chatId => String(chatId || '').replace(/[^\w-]/g, '').slice(0, 60) || 'chat';
+function foldersFor(chatId) {   // the folders chosen for this chat that still exist and are still allowed
+  return (loadFilesMap()[chatKey(chatId)] || []).filter(p => typeof p === 'string' && !rootProblem(p) && fs.existsSync(p));
+}
+function folderNames(list) { const f = new Files({ task: 'x', taskId: 'x', roots: list, net: null, emit: () => {} }); return f.roots.map(r => r.name); }
+const filesTasks = new Map();   // finished Files tasks (for "Put everything back"), the last 20
+function startFiles(task, chatId) {
+  task = String(task || '').trim();
+  if (!task) throw new Error('Tell the AI what to do with your files first.');
+  if (task.length > 4000) throw new Error('That is too long. Use fewer words.');
+  if (agent) throw new Error('A task is already running. Stop it first.');
+  const roots = foldersFor(chatId);
+  if (!roots.length) throw new Error('Choose a folder for the AI first (press "Choose folder").');
+  if (lastBuilder) lastBuilder.stopServer();
+  const taskId = crypto.randomUUID();
+  const a = agent = new Files({ task, taskId, roots, net: makeNet(ses, 'files'), trash: p => shell.trashItem(p), emit: ev => {
+    emitLeft(ev);
+    if (['done', 'error', 'stopped'].includes(ev.type)) { if (agent === a) agent = null; pushState(); }
+  } });
+  filesTasks.set(taskId, a); if (filesTasks.size > 20) filesTasks.delete(filesTasks.keys().next().value);
+  pushState();
+  setImmediate(() => a.run());
+  return taskId;
+}
+ipcMain.handle('tai:files:start', (e, task, chatId) => { if (!fromLeft(e)) throw new Error('Not allowed.'); return startFiles(task, chatId); });
+ipcMain.handle('tai:files:folders', (e, chatId) => { if (!fromLeft(e)) return []; return folderNames(foldersFor(chatId)); });
+ipcMain.handle('tai:files:choose', async (e, chatId) => {
+  if (!fromLeft(e)) return { folders: [], problem: '' };
+  const r = await dialog.showOpenDialog(win, { title: 'Choose a folder for the AI', buttonLabel: 'Choose this folder', properties: ['openDirectory', 'multiSelections'], defaultPath: app.getPath('downloads') });
+  const map = loadFilesMap(), k = chatKey(chatId); let list = foldersFor(chatId), problem = '';
+  if (!r.canceled) for (const p of r.filePaths) { const why = rootProblem(p); if (why) problem = why; else if (!list.includes(p) && list.length < 5) list.push(p); }
+  map[k] = list; saveFilesMap(map);
+  return { folders: folderNames(list), problem };
+});
+ipcMain.handle('tai:files:forget', (e, chatId, name) => {
+  if (!fromLeft(e)) return [];
+  const list = foldersFor(chatId), names = folderNames(list), map = loadFilesMap(), keep = list.filter((_p, i) => names[i] !== String(name));
+  map[chatKey(chatId)] = keep; saveFilesMap(map); return folderNames(keep);
+});
+ipcMain.handle('tai:files:undo', (e, taskId) => {
+  if (!fromLeft(e)) return { error: 'Not allowed.' };
+  const f = filesTasks.get(String(taskId || ''));
+  if (!f) return { error: 'This cannot be put back any more (the app was closed since).' };
+  if (agent) return { error: 'A task is still running. Stop it first.' };
+  return f.undo();
+});
 
 // ---------- Computer mode (0.3.0): the AI sees the whole screen and uses the mouse and keyboard in any program ----------
 let winInput = null, overlay = null;

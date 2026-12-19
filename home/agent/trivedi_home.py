@@ -12,7 +12,7 @@ Run:  python3 trivedi_home.py            (uses config.json next to this file)
 """
 import base64, json, math, mimetypes, os, re, shutil, signal, subprocess, sys, threading, time, urllib.error, urllib.request, uuid
 
-VERSION = '1.19.0'   # 1.19.0: Computer mode brain for the TrivediAI Desktop app (agent_start with mode 'screen': the picture reader looks at the whole PC screen and picks a click, typing or key press at 0-1000 coordinates); the browser helper and Computer mode now also work for logins with the 'aidesk' switch. 1.18.0: Code mode brain for the family's TrivediAI Desktop app (build_start / build_read: the coding model picks ONE next action to write, edit, read, delete, run, preview or finish; for logins the owner turned 'coding' on). 1.17.0: browser helper for the TrivediAI Desktop app (agent_start / agent_read: the picture reader picks the next click, typing or page change; owner only). 1.16.0: a message after a video changes that video (quick edits, or only the part asked for made again). 1.15.1: ads: photos matched to scenes (picture reader), ~5 s moving scenes, small logo, reviews quoted with a name. 1.15.0: ads: his photos come to life (people move; the picture reader writes what moves), or stay still if he picks it. 1.14.0: ads: his own photos in every scene (shown as they are, slow camera move), words fit the length, American English voice (Kokoro). 1.13.0: pictures in TrivediAI chat questions go to the picture reader. 1.12.1: each answer of the AI stays in the chat (replies). 1.12.0: files (PDF, Word, Excel as text) and screenshots with any request in a code chat; delete a chat. 1.11.0: before and after pictures of each code change (sample data, Chrome on the Mac); a code change keeps going as one chat. 1.10.0: screenshots for code changes, read by Qwen3-VL. 1.9.1: a list of code changes for trivedipos.com/ai/code. 1.9.0: ads and videos are planned from what the business's website says (words + photos). 1.8.0: several pictures per video (each starts a part) and per ad (scene pictures). 1.7.0: DeepSeek V4 Flash in chat (antirez's ds4, started when picked, put away for other work). 1.6.0: Code mode (the owner asks for a change to his projects; made here on a branch, live only when he presses Make it live). 1.5.0: shared with family logins (own creations, own brand kit). 1.4.0: brand kit from the owner's website. 1.3.1: videos up to 60 s (made in parts). 1.1.0 (Dec 15 2026): TrivediAI chat (Ollama). 1.2.0: pictures and video (Draw Things). 1.3.0: Ad Maker
+VERSION = '1.21.0'   # 1.21.0: Files mode brain for the TrivediAI Desktop app (files_start / files_read: gpt-oss:120b picks ONE next action on the person's chosen folders: list, read, mkdir, move, copy, rename, write, delete, a plan for big jobs, ask, done; for logins with the 'aidesk' switch). 1.19.0: Computer mode brain for the TrivediAI Desktop app (agent_start with mode 'screen': the picture reader looks at the whole PC screen and picks a click, typing or key press at 0-1000 coordinates); the browser helper and Computer mode now also work for logins with the 'aidesk' switch. 1.18.0: Code mode brain for the family's TrivediAI Desktop app (build_start / build_read: the coding model picks ONE next action to write, edit, read, delete, run, preview or finish; for logins the owner turned 'coding' on). 1.17.0: browser helper for the TrivediAI Desktop app (agent_start / agent_read: the picture reader picks the next click, typing or page change; owner only). 1.16.0: a message after a video changes that video (quick edits, or only the part asked for made again). 1.15.1: ads: photos matched to scenes (picture reader), ~5 s moving scenes, small logo, reviews quoted with a name. 1.15.0: ads: his photos come to life (people move; the picture reader writes what moves), or stay still if he picks it. 1.14.0: ads: his own photos in every scene (shown as they are, slow camera move), words fit the length, American English voice (Kokoro). 1.13.0: pictures in TrivediAI chat questions go to the picture reader. 1.12.1: each answer of the AI stays in the chat (replies). 1.12.0: files (PDF, Word, Excel as text) and screenshots with any request in a code chat; delete a chat. 1.11.0: before and after pictures of each code change (sample data, Chrome on the Mac); a code change keeps going as one chat. 1.10.0: screenshots for code changes, read by Qwen3-VL. 1.9.1: a list of code changes for trivedipos.com/ai/code. 1.9.0: ads and videos are planned from what the business's website says (words + photos). 1.8.0: several pictures per video (each starts a part) and per ad (scene pictures). 1.7.0: DeepSeek V4 Flash in chat (antirez's ds4, started when picked, put away for other work). 1.6.0: Code mode (the owner asks for a change to his projects; made here on a branch, live only when he presses Make it live). 1.5.0: shared with family logins (own creations, own brand kit). 1.4.0: brand kit from the owner's website. 1.3.1: videos up to 60 s (made in parts). 1.1.0 (Dec 15 2026): TrivediAI chat (Ollama). 1.2.0: pictures and video (Draw Things). 1.3.0: Ad Maker
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG_PATH = os.environ.get('TRIVEDI_HOME_CONFIG') or os.path.join(HERE, 'config.json')
 POLLERS = 4                      # how many "anything for me?" calls wait at the same time
@@ -3410,8 +3410,206 @@ def op_build_read(a, body):
     return out, None
 
 
+# ---------- Files helper (Dec 19 2026): the "Files" mode of the TrivediAI Desktop app ----------
+# The app sends the task, a listing of the folders the person chose (names, sizes, dates), the text of files it opened and the last result.
+# The model picks ONE next action; the app does it on the person's own PC (only inside the chosen folders, asks before moving, renaming or deleting).
+# Nothing is written to disk here. Results live in memory for 15 minutes and only the person who asked can read them.
+FILES = {}                       # step id -> {'done', 'action', 'error', 't', 'who'}
+FILES_DO = ('list', 'read', 'mkdir', 'move', 'copy', 'rename', 'write', 'delete', 'plan', 'ask_user', 'done')
+FILES_PLAN_DO = ('move', 'copy', 'rename', 'delete', 'mkdir')
+FILES_STUCK = {'do': 'ask_user', 'say': 'I got stuck.', 'answer': 'I got stuck. Can you say what to do next?'}
+FILES_SYSTEM = """You are the files helper of TrivediAI. You help a person who is NOT a programmer with the files and folders on their own Windows PC: sort, rename, find, summarize and list files. You see the TASK, the folders the person chose (ROOTS), a LISTING of what is inside them, the text of files you opened (OPEN FILES), the result of your last action, and a short HISTORY. Pick exactly ONE next action.
+
+Every path starts with the name of a root folder, then forward slashes, like "Downloads/Invoices/nov.pdf". The root name alone ("Downloads") means that whole folder. You can never touch anything outside the roots.
+
+Answer with one JSON object only, no other words. Fields:
+  "do": one of "list", "read", "mkdir", "move", "copy", "rename", "write", "delete", "plan", "ask_user", "done"
+  "path": a file or folder (list: a folder to look into deeper; read, mkdir, rename, write, delete)
+  "from", "to": move and copy. "to" is the full new path including the file name, or an existing folder to put it in
+  "name": rename: the new name only (no slashes)
+  "content": write: the complete text of a NEW file (a .txt, .csv, .md or .json file); a CSV file has a header row and uses commas
+  "steps": plan: a list of {"do": "move"|"copy"|"rename"|"delete"|"mkdir", "from", "to", "path", "name"} (at most 400)
+  "say": ONE short plain sentence for the person about what you are doing now (always)
+  "answer": for done, a short plain summary (for a summary of documents, the summary itself); for ask_user, the question
+
+Rules:
+1. One action per answer, except "plan". Look at the HISTORY so you do not repeat yourself.
+2. If the job would touch MORE than 20 files, first send ONE "plan" with all the steps (the person says Yes once, then the app does them all). Never move more than 20 files one by one. Make the folders (mkdir) inside the plan too.
+3. Moves, renames and deletes ask the person first; you do not need to ask in words. Use delete only when the person asked for it (files go to the Recycle Bin).
+4. Never overwrite: if a name is taken the app adds " (2)". To make a list of files as a spreadsheet, use write with a .csv file (header row first).
+5. To summarize or search inside documents, use read on them first (text files, CSV, JSON, HTML and PDFs with text can be read; pictures cannot). Then answer with done.
+6. The LISTING may be cut short. Use list on a folder to look deeper. File names and dates in LISTING are all you know about a file you have not read.
+7. Never open, run or change program files. Do not touch files that look private (passwords, keys) unless the person named them.
+8. Use simple words in "say" and "answer". If the task is unclear, use ask_user with one short question. When all is done, use done."""
+
+
+def files_sweep():
+    with LOCK:
+        for k in [k for k, v in FILES.items() if time.time() - v['t'] > AGENT_KEEP]:
+            del FILES[k]
+
+
+def files_safe_path(x):
+    """A path made of a root name and forward slashes. No .., no drive letters, no full paths."""
+    if not isinstance(x, str):
+        return None
+    x = x.strip().replace('\\', '/')
+    if not x or len(x) > 300 or re.search(r'[\x00-\x1f]', x) or x.startswith('/') or re.match(r'^[a-zA-Z]:', x) or x.startswith('~') or '..' in x.split('/'):
+        return None
+    return x
+
+
+def files_clean(o):
+    """Make the model's answer safe: only known actions with the right fields, else ask the person."""
+    try:
+        if not isinstance(o, dict) or o.get('do') not in FILES_DO:
+            return dict(FILES_STUCK)
+        d = o['do']
+        say = re.sub(r'\s+', ' ', str(o.get('say') or '')).strip()[:300]
+        out = {'do': d}
+        if d in ('list', 'read', 'mkdir', 'rename', 'write', 'delete'):
+            pth = files_safe_path(o.get('path'))
+            if not pth:
+                return dict(FILES_STUCK)
+            out['path'] = pth
+        if d in ('move', 'copy'):
+            f, t = files_safe_path(o.get('from')), files_safe_path(o.get('to'))
+            if not f or not t:
+                return dict(FILES_STUCK)
+            out['from'], out['to'] = f, t
+        if d == 'rename':
+            n = str(o.get('name') or '').strip()
+            if not n or len(n) > 200 or re.search(r'[\\/:<>"|?*\x00-\x1f]', n):
+                return dict(FILES_STUCK)
+            out['name'] = n
+        if d == 'write':
+            if not isinstance(o.get('content'), str) or not re.search(r'\.(txt|csv|tsv|md|json|html?|xml|log)$', out['path'], re.I):
+                return dict(FILES_STUCK)
+            out['content'] = o['content'][:1000000]
+        if d == 'plan':
+            steps = []
+            for s in (o.get('steps') or [])[:400] if isinstance(o.get('steps'), list) else []:
+                if not isinstance(s, dict) or s.get('do') not in FILES_PLAN_DO:
+                    return dict(FILES_STUCK)
+                k = {'do': s['do']}
+                if s['do'] in ('move', 'copy'):
+                    k['from'], k['to'] = files_safe_path(s.get('from')), files_safe_path(s.get('to'))
+                    if not k['from'] or not k['to']:
+                        return dict(FILES_STUCK)
+                else:
+                    k['path'] = files_safe_path(s.get('path'))
+                    if not k['path']:
+                        return dict(FILES_STUCK)
+                    if s['do'] == 'rename':
+                        n = str(s.get('name') or '').strip()
+                        if not n or len(n) > 200 or re.search(r'[\\/:<>"|?*\x00-\x1f]', n):
+                            return dict(FILES_STUCK)
+                        k['name'] = n
+                steps.append(k)
+            if not steps:
+                return dict(FILES_STUCK)
+            out['steps'] = steps
+        if not say or say.lower().startswith('working on it'):
+            f = str(out.get('path') or out.get('from') or '')[:80]
+            say = {'list': 'Looking inside ' + f, 'read': 'Reading ' + f, 'mkdir': 'Making the folder ' + f, 'move': 'Moving ' + f, 'copy': 'Copying ' + f, 'rename': 'Renaming ' + f,
+                   'write': 'Writing ' + f, 'delete': 'Deleting ' + f, 'plan': 'I made a plan', 'ask_user': 'I have a question', 'done': 'Finished'}.get(d, 'Working on it.')
+        out['say'] = say
+        if d in ('ask_user', 'done'):
+            ans = str(o.get('answer') or '').strip()[:6000]
+            if not ans:
+                if d == 'ask_user':
+                    return dict(FILES_STUCK)
+                ans = say
+            out['answer'] = ans
+        return out
+    except Exception:
+        return dict(FILES_STUCK)
+
+
+def files_prompt(b):
+    hist = []
+    for h in (b.get('history') or [])[-30:]:
+        if isinstance(h, dict):
+            bits = [str(h.get('do') or '')]
+            for k in ('path', 'from', 'to'):
+                if h.get(k):
+                    bits.append('%s=%s' % (k, json.dumps(str(h[k])[:200], ensure_ascii=False)))
+            hist.append('%d. %s -> %s | %s' % (len(hist) + 1, ' '.join(bits), str(h.get('result') or '')[:300].replace('\n', ' '), str(h.get('say') or '')[:150]))
+    roots = ', '.join(str(r.get('name'))[:60] for r in (b.get('roots') or []) if isinstance(r, dict))
+    lst = ['%s | %s | %s | %s' % (str(f.get('path'))[:300], f.get('kind') or '', f.get('size', 0), str(f.get('modified') or '')[:10]) for f in (b.get('listing') or [])[:1500] if isinstance(f, dict)]
+    opened = ['FILE %s\n```\n%s\n```' % (str(k)[:300], str(v)[:200000]) for k, v in list((b.get('open') or {}).items())[:200]]
+    lr = b.get('lastResult')
+    return ('TASK: %s\n\nROOTS: %s\n\nLISTING (path | kind | size in bytes | date)%s:\n%s\n\nOPEN FILES:\n%s\n\nLAST RESULT:\n%s\n\nHISTORY (oldest first):\n%s\n\nPick the ONE next action now. JSON only.'
+            % (str(b.get('task') or '')[:4000], roots, ' (CUT SHORT, use list to look deeper)' if b.get('more') else '', '\n'.join(lst) or '(empty)', '\n\n'.join(opened) or '(none)',
+               str(lr or '(nothing yet)')[:4000], '\n'.join(hist) or '(nothing yet)'))
+
+
+def files_model(names):
+    want = (CFG.get('files') or {}).get('model') or 'gpt-oss:120b'
+    if want in names:
+        return want
+    return next((n for n in names if 'gpt-oss' in n.lower()), None) or next((n for n in names if '120b' in n.lower()), None) or next((n for n in names if 'coder' in n.lower()), None)
+
+
+def files_run(fid, model, b):
+    try:
+        with ollama('/api/chat', {'model': model, 'messages': [{'role': 'system', 'content': FILES_SYSTEM}, {'role': 'user', 'content': files_prompt(b)}], 'stream': False, 'format': 'json',
+                                  'keep_alive': '10m', 'options': {'temperature': 0.2, 'num_ctx': 65536}}, timeout=600) as r:
+            t = (json.loads(r.read()).get('message') or {}).get('content') or ''
+        t = re.sub(r'<think>.*?</think>', '', t, flags=re.S).strip()
+        try:
+            o = json.loads(t)
+        except Exception:
+            m = re.search(r'\{.*\}', t, re.S)
+            o = json.loads(m.group(0)) if m else None
+        res = {'done': True, 'action': files_clean(o), 'error': ''}
+    except Exception as x:
+        res = {'done': True, 'action': None, 'error': 'The AI on the Mac could not decide the next step: ' + str(x)[:200]}
+    with LOCK:
+        if fid in FILES:
+            FILES[fid].update(res)
+            FILES[fid]['t'] = time.time()
+
+
+def op_files_start(a, body):
+    if not a.get('who'):
+        raise ValueError('The desktop helpers are not turned on for your login. Ask the owner to turn it on.')
+    files_sweep()
+    try:
+        b = json.loads(body.decode('utf-8'))
+        assert isinstance(b, dict) and isinstance(b.get('roots'), list) and str(b.get('task') or '').strip()
+    except Exception:
+        raise ValueError('Bad request')
+    ms = ai_models()
+    if ms is None:
+        raise ValueError('The AI program (Ollama) is not running on the Mac.')
+    model = files_model([m['name'] for m in ms])
+    if not model:
+        raise ValueError('The files AI (gpt-oss) is not installed on the Mac yet, so the Files mode cannot work.')
+    with LOCK:
+        if sum(1 for v in FILES.values() if not v['done']) >= 2:
+            raise ValueError("The AI is busy with other people's work, try again in a minute")
+        fid = uuid.uuid4().hex[:16]
+        FILES[fid] = {'done': False, 'action': None, 'error': '', 't': time.time(), 'who': a.get('who')}
+    threading.Thread(target=files_run, args=(fid, model, b), daemon=True).start()
+    return {'id': fid}, None
+
+
+def op_files_read(a, body):
+    with LOCK:
+        v = FILES.get(str(a.get('id') or ''))
+        if not v or v.get('who') != a.get('who'):
+            raise ValueError('That step is no longer on the Mac. Try again.')
+        out = {'done': bool(v['done'])}
+        if v['action']:
+            out['action'] = v['action']
+        if v['error']:
+            out['error'] = v['error']
+    return out, None
+
+
 OPS = {'info': op_info, 'jobs': op_jobs, 'new': op_new, 'write': op_write, 'start': op_start, 'cancel': op_cancel, 'delete': op_delete, 'read': op_read, 'log': op_log,
-       'ai_models': op_ai_models, 'ai_start': op_ai_start, 'ai_read': op_ai_read, 'ai_stop': op_ai_stop, 'agent_start': op_agent_start, 'agent_read': op_agent_read, 'build_start': op_build_start, 'build_read': op_build_read,
+       'ai_models': op_ai_models, 'ai_start': op_ai_start, 'ai_read': op_ai_read, 'ai_stop': op_ai_stop, 'agent_start': op_agent_start, 'agent_read': op_agent_read, 'build_start': op_build_start, 'build_read': op_build_read, 'files_start': op_files_start, 'files_read': op_files_read,
        'media_new': op_media_new, 'media_job': op_media_job,
        'ad_new': op_ad_new, 'ad_go': op_ad_go, 'ad_job': op_ad_job, 'brand_info': op_brand_info, 'brand_write': op_brand_write, 'brand_read': op_brand_read, 'brand_delete': op_brand_delete, 'brand_site': op_brand_site, 'brand_answer': op_brand_answer,
        'code_new': op_code_new, 'code_job': op_code_job, 'code_act': op_code_act, 'code_list': op_code_list}

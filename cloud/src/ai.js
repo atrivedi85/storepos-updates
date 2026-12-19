@@ -47,7 +47,7 @@ export function taiInit(sql) {
 }
 const chatId = s => (/^[a-z0-9]{4,40}$/.test(String(s || '')) ? String(s) : '');
 
-function mem(L) { if (!L.tai) L.tai = { ans: new Map(), run: new Map(), agent: new Map(), build: new Map() }; if (!L.tai.build) L.tai.build = new Map(); return L.tai; }   // answer id -> user; user -> answer id being written. In memory only.
+function mem(L) { if (!L.tai) L.tai = { ans: new Map(), run: new Map(), agent: new Map(), build: new Map(), files: new Map() }; if (!L.tai.build) L.tai.build = new Map(); if (!L.tai.files) L.tai.files = new Map(); return L.tai; }   // answer id -> user; user -> answer id being written. In memory only.
 const fail = (H, e) => H.json(typeof e.code === 'number' ? e.code : 502, { error: e.message || 'Something went wrong.' });
 
 export async function aiUser(L, req, p, me, H) {
@@ -111,6 +111,50 @@ export async function aiUser(L, req, p, me, H) {
       const id = String(new URL(req.url).searchParams.get('id') || '');
       if (MB.get(id) !== me.username) return H.json(404, { error: 'That step is no longer available. Try again.' });
       const r = (await studioRpc(L, 'build_read', { ...WHO, id })).data, o = { done: !!r.done };
+      if (r.action) o.action = r.action;
+      if (r.error) o.error = String(r.error);
+      return H.json(200, o);
+    }
+    return H.json(404, { error: 'Not found' });
+    } catch (e) { return fail(H, e); }
+  }
+  // Files mode (Dec 19 2026): the TrivediAI Desktop app works with files and folders on the person's PC, only inside the folders they chose. The app sends the task,
+  // a listing of those folders, the text of files it opened and the last result; the Mac's model (gpt-oss) answers ONE next action. Same switch as Browser and
+  // Computer mode: the owner and logins with 'aidesk'. Nothing from the PC is kept here.
+  if (p === '/api/tai/files/step' || p === '/api/tai/files/read') {
+    if (!deskOk) return H.json(403, { error: 'The desktop helpers are not turned on for your login. Ask the owner to turn it on.' });
+    try {
+    const MF = mem(L).files, s = (v, n) => String(v === undefined || v === null ? '' : v).slice(0, n);
+    const safePath = x => typeof x === 'string' && x.length > 0 && x.length <= 300 && !/[\x00-\x1f]/.test(x) && !/^[\\/]/.test(x) && !/^[a-zA-Z]:/.test(x) && !x.split(/[\\/]/).includes('..');
+    if (p === '/api/tai/files/step' && req.method === 'POST') {
+      const b = await H.jbody(1200000), task = typeof b.task === 'string' ? b.task.trim() : '';
+      if (!task) return H.json(400, { error: 'Say what you want done with your files.' });
+      if (task.length > 4000) return H.json(400, { error: 'The task is too long. Keep it under 4,000 letters.' });
+      if (b.history !== undefined && !Array.isArray(b.history)) return H.json(400, { error: 'The history must be a list.' });
+      if (!Array.isArray(b.roots) || b.roots.length < 1 || b.roots.length > 5) return H.json(400, { error: 'Choose 1 to 5 folders first.' });
+      if (b.roots.some(r => !r || typeof r !== 'object' || typeof r.name !== 'string' || !r.name || r.name.length > 60 || /[\\/:]/.test(r.name) || (r.path !== undefined && (typeof r.path !== 'string' || r.path.length > 300)))) return H.json(400, { error: 'A folder name is not valid (text of 60 letters or less, no slashes).' });
+      const names = new Set(b.roots.map(r => r.name)), underRoot = x => safePath(x) && names.has(String(x).split(/[\\/]/)[0]);
+      if (!Array.isArray(b.listing) || b.listing.length > 1500) return H.json(400, { error: 'The file list must be a list of at most 1,500 entries.' });
+      if (b.listing.some(f => !f || typeof f !== 'object' || !underRoot(f.path))) return H.json(400, { error: 'A file path is not allowed. Use paths inside the chosen folders only.' });
+      const open = b.open === undefined || b.open === null ? {} : b.open;
+      if (typeof open !== 'object' || Array.isArray(open)) return H.json(400, { error: 'The open files must be a list of path and text.' });
+      const keys = Object.keys(open);
+      if (keys.length > 200 || keys.some(k => !underRoot(k) || typeof open[k] !== 'string') || keys.reduce((n, k) => n + open[k].length, 0) > 200000) return H.json(400, { error: 'The open files are not valid or are too big (200,000 letters).' });
+      const lr = b.lastResult === undefined || b.lastResult === null ? '' : b.lastResult;
+      if (typeof lr !== 'string' || lr.length > 8000) return H.json(400, { error: 'The last result must be text of 8,000 letters or less.' });
+      const history = (b.history || []).filter(h => h && typeof h === 'object').slice(-30).map(h => ({ do: s(h.do, 20), path: s(h.path, 300), from: s(h.from, 300), to: s(h.to, 300), say: s(h.say, 2000), result: s(h.result, 4000) }));
+      const out = { task, history, roots: b.roots.map(r => ({ name: r.name, path: s(r.path, 300) })), more: b.more === true,
+        listing: b.listing.map(f => ({ path: f.path, size: Number.isFinite(f.size) ? Math.max(0, Math.floor(f.size)) : 0, modified: s(f.modified, 40), kind: s(f.kind, 20) })),
+        open: Object.fromEntries(keys.map(k => [k, open[k]])), lastResult: lr };
+      const r = (await studioRpc(L, 'files_start', WHO, new TextEncoder().encode(JSON.stringify(out)))).data;
+      if (MF.size > 500) MF.clear();
+      MF.set(String(r.id), me.username);
+      return H.json(200, { id: r.id });
+    }
+    if (p === '/api/tai/files/read' && req.method === 'GET') {
+      const id = String(new URL(req.url).searchParams.get('id') || '');
+      if (MF.get(id) !== me.username) return H.json(404, { error: 'That step is no longer available. Try again.' });
+      const r = (await studioRpc(L, 'files_read', { ...WHO, id })).data, o = { done: !!r.done };
       if (r.action) o.action = r.action;
       if (r.error) o.error = String(r.error);
       return H.json(200, o);

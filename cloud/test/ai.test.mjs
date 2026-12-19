@@ -45,6 +45,12 @@ function fakeOllama() {
           const a = /GARBAGE/.test(t) ? { do: 'explode', say: 'x' } : /DANGER/.test(t) ? { do: 'run', cmd: 'del /s C:\\Users\\bob\\*', say: 'Cleaning up.' } : /NPMRUN/.test(t) ? { do: 'run', cmd: 'npm install', say: 'Getting ready.' }
             : { do: 'write', path: 'index.html', content: '<!doctype html><title>Hi</title>', say: 'Making the home page.' };
           return res.end(JSON.stringify({ message: { role: 'assistant', content: JSON.stringify(a) } })); }
+        if (q.format === 'json' && /You are the files helper of TrivediAI/.test((q.messages[0] || {}).content || '')) {   // Dec 19 2026: files helper
+          filesSeen.push(q); const t = q.messages[1].content;
+          const act = /GARBAGE/.test(t) ? { do: 'delete_everything', say: 'x' } : /OUTSIDE/.test(t) ? { do: 'move', from: 'Downloads/a.jpg', to: '../../etc/x', say: 'Moving.' }
+            : /MANYFILES/.test(t) ? { do: 'plan', say: 'Put the photos together', steps: [{ do: 'mkdir', path: 'Downloads/Photos' }, { do: 'move', from: 'Downloads/a.jpg', to: 'Downloads/Photos/a.jpg' }, { do: 'rename', path: 'Downloads/b.pdf', name: 'Bill.pdf' }, { do: 'delete', path: 'Downloads/old.txt' }] }
+            : /CSVLIST/.test(t) ? { do: 'write', path: 'Downloads/list.csv', content: 'name,size\na.jpg,5\n', say: 'Making the list.' } : { do: 'move', from: 'Downloads\\a.jpg', to: 'Downloads/Pictures/', say: 'Putting the photo away.' };
+          return res.end(JSON.stringify({ message: { role: 'assistant', content: JSON.stringify(act) } })); }
         if (q.format === 'json' && /You control a Windows computer for the person/.test((q.messages[0] || {}).content || '')) {   // Dec 19 2026: Computer mode (the whole PC screen)
           agentSeen.push(q); const t = q.messages[1].content;
           return res.end(JSON.stringify({ message: { role: 'assistant', content: /GARBAGE/.test(t) ? JSON.stringify({ do: 'click', x: 5000, y: 'low' }) : /KEYS/.test(t) ? JSON.stringify({ do: 'key', keys: 'Ctrl + S', say: 'Saving.', risky: true }) : JSON.stringify({ do: 'click', x: 500.4, y: '250', say: 'Clicking the Start button.' }) } })); }
@@ -76,7 +82,7 @@ function fakeOllama() {
   });
 }
 // Code mode stand-in AI: goes through the tools step by step, and tries twice to change files it must not touch.
-let coded = [], looked = [], edits = [], agentSeen = [], buildSeen = [];
+let coded = [], looked = [], edits = [], agentSeen = [], buildSeen = [], filesSeen = [];
 function codeStep(q) {
   const done = q.messages.filter(m => m.role === 'tool').length, more = q.messages.some(m => m.role === 'user' && /asked for this as well/.test(m.content));
   const call = (name, args) => ({ role: 'assistant', content: '', tool_calls: [{ function: { name, arguments: args } }] });
@@ -1123,4 +1129,34 @@ test('TrivediAI build helper: owner and people with the coding switch only; bad 
   const n = await coder.call('POST', '/api/tai/build/step', { ...body, task: 'NPMRUN please' });
   const nr = await until(async () => { const r = (await coder.call('GET', '/api/tai/build/read?id=' + n.data.id)).data; return r.done ? r : null; }, 'the npm step');
   assert.deepEqual(nr.action, { do: 'run', say: 'Getting ready.', cmd: 'npm install' });
+});
+
+test('TrivediAI files helper: owner and desktop-helper logins only; paths must be inside the chosen folders; the Mac cleans the answer; nobody else can read it', async () => {
+  await makeUser('files1', { apps: { ai: true, aidesk: true } }); const fl = new Br('10.0.0.41'); await fl.login('files1');
+  await makeUser('coder3', { apps: { ai: true, aicode: true } }); const coder = new Br('10.0.0.42'); await coder.login('coder3');
+  const body = { task: 'Sort my Downloads by type', history: [{ do: 'list', path: 'Downloads', from: '', to: '', say: 'Looking.', result: 'ok' }], roots: [{ name: 'Downloads', path: 'Downloads' }],
+    listing: [{ path: 'Downloads/a.jpg', size: 5, modified: '2026-11-03', kind: 'image' }, { path: 'Downloads/Taxes', size: 0, modified: '2026-10-01', kind: 'folder' }], open: { 'Downloads/notes.txt': 'hello' }, lastResult: 'Nothing yet' };
+  // the coding switch is not enough: Files mode is a desktop helper
+  const no = await coder.call('POST', '/api/tai/files/step', body); assert.equal(no.status, 403); assert.equal(no.data.error, 'The desktop helpers are not turned on for your login. Ask the owner to turn it on.');
+  assert.equal((await member.call('GET', '/api/tai/files/read?id=x')).status, 403);
+  assert.equal((await fl.call('GET', '/api/tai/status')).data.desk.allowed, true);
+  const bad = async (patch, why) => assert.equal((await fl.call('POST', '/api/tai/files/step', { ...body, ...patch })).status, 400, why);
+  await bad({ task: '' }, 'no task'); await bad({ task: 'x'.repeat(4001) }, 'long task'); await bad({ roots: [] }, 'no folder'); await bad({ roots: [{ name: 'A/B' }] }, 'slash in a folder name'); await bad({ roots: Array(6).fill({ name: 'D' }) }, 'too many folders');
+  for (const p of ['../x', 'C:\\x', '/etc/passwd', 'Downloads/../../x', 'Other/a.jpg', '\\\\server\\share']) await bad({ listing: [{ path: p, size: 1 }] }, p);
+  await bad({ listing: Array(1501).fill({ path: 'Downloads/a', size: 1 }) }, '1501 entries');
+  await bad({ open: { '../x': 'a' } }, 'open outside'); await bad({ open: { 'Downloads/a.txt': 'x'.repeat(200001) } }, 'open too big'); await bad({ lastResult: 'x'.repeat(8001) }, 'long result'); await bad({ history: 'no' }, 'history');
+  const st = await fl.call('POST', '/api/tai/files/step', body); assert.equal(st.status, 200, JSON.stringify(st.data));
+  const rd = await until(async () => { const r = await fl.call('GET', '/api/tai/files/read?id=' + st.data.id); assert.equal(r.status, 200, JSON.stringify(r.data)); return r.data.done ? r.data : null; }, 'the files helper');
+  assert.deepEqual(rd.action, { do: 'move', from: 'Downloads/a.jpg', to: 'Downloads/Pictures/', say: 'Putting the photo away.' }, 'backslashes become slashes');
+  const q = filesSeen.at(-1); assert.equal(q.model, 'sample-big:120b'); assert.equal(q.format, 'json'); assert.equal(q.stream, false);
+  assert.match(q.messages[1].content, /Sort my Downloads by type/); assert.match(q.messages[1].content, /Downloads\/a\.jpg \| image \| 5 \| 2026-11-03/); assert.match(q.messages[1].content, /FILE Downloads\/notes\.txt/); assert.match(q.messages[1].content, /Nothing yet/);
+  // nobody else can read the step
+  assert.equal((await owner.call('GET', '/api/tai/files/read?id=' + st.data.id)).status, 404); assert.equal((await fl.call('GET', '/api/tai/files/read?id=nothere')).status, 404);
+  assert.equal((await owner.call('POST', '/api/tai/files/step', body)).status, 200, 'the owner works too');
+  const ask = async task => { const r = await fl.call('POST', '/api/tai/files/step', { ...body, task }); return (await until(async () => { const x = (await fl.call('GET', '/api/tai/files/read?id=' + r.data.id)).data; return x.done ? x : null; }, task)).action; };
+  // a made-up action, or a path that leaves the folder, becomes a question
+  assert.deepEqual(await ask('GARBAGE please'), { do: 'ask_user', say: 'I got stuck.', answer: 'I got stuck. Can you say what to do next?' });
+  assert.equal((await ask('OUTSIDE please')).do, 'ask_user');
+  assert.deepEqual(await ask('CSVLIST please'), { do: 'write', path: 'Downloads/list.csv', content: 'name,size\na.jpg,5\n', say: 'Making the list.' });
+  const plan = await ask('MANYFILES please'); assert.equal(plan.do, 'plan'); assert.equal(plan.steps.length, 4); assert.deepEqual(plan.steps[2], { do: 'rename', path: 'Downloads/b.pdf', name: 'Bill.pdf' }); assert.equal(plan.say, 'Put the photos together');
 });
