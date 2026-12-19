@@ -61,10 +61,11 @@ class SelfKnowledge(unittest.TestCase):
         self.assertIn('Open preview and Download .html', s)
         self.assertNotIn('built into the app', s)
 
-    def test_android_cannot_preview(self):
+    def test_android_can_open_pages(self):
         s = self.ask(surface='android')
-        self.assertIn('cannot be previewed', s)
-        self.assertIn('trivedipos.com/ai', s)
+        self.assertIn('Open page', s)
+        self.assertIn('complete updated page', s)
+        self.assertNotIn('cannot be previewed', s)
 
     def test_unknown_surface_covers_all(self):
         s = self.ask()

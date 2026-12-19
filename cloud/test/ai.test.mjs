@@ -1335,6 +1335,9 @@ test('TrivediAI chat builds websites (Dec 19 2026): build_website is only offere
   got = await ask(owner, 'add a column', { desktop: true, page: { name: 'Big.html', tooBig: true } }); q = seen[seen.length - 1]; assert.match(q.messages[0].content, /too big to send here/); assert.ok(!/Here is the current page/.test(q.messages[0].content));
   got = await ask(owner, 'add a column', { page: { name: 'Huge.html', html: 'x'.repeat(60001) } }); q = seen[seen.length - 1]; assert.ok(!/Huge\.html/.test(q.messages[0].content), 'a page over 60,000 letters is never put in the instructions');
   got = await ask(owner, 'hello'); q = seen[seen.length - 1]; assert.ok(!/looking at this page/.test(q.messages[0].content));
+  // Android app (Dec 19 2026): the surface goes on to the Mac, and the page note says Open page
+  got = await ask(owner, 'make it red', { surface: 'android', page: { name: 'Calc.html', html: '<html>PAGEMARK3</html>' } }); q = seen[seen.length - 1]; assert.match(q.messages[0].content, /running in the TrivediAI Android app/); assert.match(q.messages[0].content, /Open page and Share \.html/); assert.match(q.messages[0].content, /looking at this page open in the app \(Calc\.html\)/); assert.match(q.messages[0].content, /press Open page/); assert.match(q.messages[0].content, /PAGEMARK3/);
+  got = await ask(owner, 'hello', { surface: 'bogus' }); q = seen[seen.length - 1]; assert.ok(!/Android app\. A web page/.test(q.messages[0].content), 'an unknown surface is not the Android one');
   // a login that may NOT build never gets the tool, even if the page asks
   got = await ask(member, 'MAKESITE build a website', { build: true }); assert.ok(!('build' in got.last)); q = seen[seen.length - 1]; assert.ok(!(q.tools || []).some(t => t.function.name === 'build_website')); assert.ok(!/build_website/.test(q.messages[0].content));
   // the page (static): web pages get Open preview + Download .html (never Word); Code starts from chat; the mode row wraps

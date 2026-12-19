@@ -51,14 +51,14 @@ export function cleanBuild(m) {   // the chat AI chose to build a website: what 
 // Dec 19 2026: the page the person is looking at (TrivediAI Desktop: in the browser on the right). The chat page sends its latest ```webpage block with each question so
 // "make the header blue" changes THAT page. Pages up to PAGE_MAX letters; a bigger one is not sent and the AI says so.
 const PAGE_MAX = 60000;
-function pageNote(pg, desktop) {
+function pageNote(pg, desktop, android) {
   if (!pg || typeof pg !== 'object') return '';
-  const name = fname(pg.name).slice(0, 80) || 'website.html', where = desktop ? 'in the browser on the right' : 'in a preview tab';
+  const name = fname(pg.name).slice(0, 80) || 'website.html', where = desktop ? 'in the browser on the right' : android ? 'open in the app' : 'in a preview tab';
   if (pg.tooBig === true) return '\n\nThe person is looking at a web page called "' + name + '" ' + where + ', but it is too big to send here (over 60,000 letters). If they ask you to change it, say plainly that this page is too big to change by asking, and offer to make a smaller one. Do not guess its content.';
   const html = typeof pg.html === 'string' ? pg.html : '';
   if (!html || html.length > PAGE_MAX) return '';
   return '\n\nThe person is looking at this page ' + where + ' (' + name + '). To change it, reply with the complete updated page in a ```webpage ' + name + ' block (the whole page, named the same), then one short line. ' +
-    (desktop ? 'In the TrivediAI Desktop app the browser reloads with your new version by itself; never tell the person to save, copy or open a file. If they only ask you to open or show it, say it is open in the browser on the right. ' : 'They press Open preview on your new page to see it. ') +
+    (desktop ? 'In the TrivediAI Desktop app the browser reloads with your new version by itself; never tell the person to save, copy or open a file. If they only ask you to open or show it, say it is open in the browser on the right. ' : android ? 'They press Open page on your new page to see it; never tell them to save or open a file. ' : 'They press Open preview on your new page to see it. ') +
     'Here is the current page:\n```html\n' + html + '\n```';
 }
 export const NO_MEDIA = '\n\nYou cannot make pictures or videos for this person right now. If they ask for one, say so plainly and do not pretend to have made it.';
@@ -288,11 +288,11 @@ export async function aiUser(L, req, p, me, H) {
       const wants = b.auto === true, mi = media && wants ? mediaInfo(L) : null,   // only the website page (sends auto:true) can start what the AI makes; the Android app and old pages get plain chat
          canMake = { image: !!(mi && mi.ready && mi.image), video: !!(mi && mi.ready && mi.video) };   // which of make_picture / make_video the AI is given
       if (wants && !canMake.image && !canMake.video) notes += NO_MEDIA;
-      notes += pageNote(b.page, b.desktop === true);
+      notes += pageNote(b.page, b.desktop === true, b.surface === 'android');
       const canBuild = b.build === true && codeOk;   // Dec 19 2026: only TrivediAI Desktop (it sends build:true when its Code mode is there) and only for logins that may build
 
       for (const x of order) {
-        const body = new TextEncoder().encode(JSON.stringify({ model: !want || has(x, want) || x === order[0] ? want : '', media: canMake, build: canBuild, schedule: wants && b.sched === true, messages: [{ role: 'system', content: SYSTEM + notes }, ...msgs] }));
+        const body = new TextEncoder().encode(JSON.stringify({ model: !want || has(x, want) || x === order[0] ? want : '', media: canMake, build: canBuild, schedule: wants && b.sched === true, surface: ['desktop', 'web', 'android'].includes(b.surface) ? b.surface : undefined, messages: [{ role: 'system', content: SYSTEM + notes }, ...msgs] }));
         try { r = (await rpcOn(L, x, 'ai_start', {}, body)).data; w = x; break; } catch (e) { last = e; if (![400, 503].includes(e.code)) throw e; }
       }
       if (!r) throw last;

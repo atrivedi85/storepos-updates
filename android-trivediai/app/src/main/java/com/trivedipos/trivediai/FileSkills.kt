@@ -36,6 +36,8 @@ import kotlin.math.roundToInt
 object FileSkills {
     fun fname(n: String, ext: String) = ((n.replace(Regex("[\\\\/:*?\"<>|]+"), " ").trim().ifEmpty { "TrivediAI" }).replace(Regex("\\.(pdf|docx?|xlsx|csv)$", RegexOption.IGNORE_CASE), "")) + ext
 
+    fun htmlName(n: String) = fname(n, "").replace(Regex("\\.html?$", RegexOption.IGNORE_CASE), "").ifEmpty { "website" } + ".html"
+
     fun csv(t: String): List<List<String>> {
         val rows = ArrayList<List<String>>(); val d = if (t.contains('\t') && !t.substringBefore('\n').contains(',')) '\t' else ','
         var row = ArrayList<String>(); val cell = StringBuilder(); var q = false; var i = 0
