@@ -120,6 +120,8 @@ The entry names the agent and app, explains what changed, links the branch, comm
 
 ## Log
 
+- **Dec 19, Claude helper:** NOT live, on branch `ai-self-knowledge` (needs the Mac program 1.25.1 installed): the chat AI now knows where it is. `home/agent/trivedi_home.py` adds a short "what you can do here" paragraph to the chat system message: TrivediAI Desktop (browser on the right, ```webpage blocks open there, write the whole page again to change it or when asked to open/show it), website (Open preview / Download .html), Android (no preview). Never says sandbox. Desktop is detected by `build: true`; the Mac also accepts an optional `surface` (desktop / web / android) in the ask body, which the site and Android app do not send yet (so they get a combined paragraph). Tests: `home/agent/test_self_knowledge.py`. NOT touched: `cloud/site/ai/app.js`, `cloud/src/ai.js`.
+
 - **Dec 19 3:20 pm, Claude (cloud):** LIVE (owner asked): TrivediAI Desktop 0.5.0 published to trivediai-desktop-latest (auto-update for everyone). Next: 0.5.1 (page opens by itself in the browser pane, change it by asking) on branch desktop-live-page.
 
 - **Dec 19 3:05 pm, Claude (cloud):** LIVE (owner OK): branch websites-merge merged: chat pages get Open preview / Download .html, build_website from chat (desktop), design rules, site skill pack, page check, no invented prices, stuck fix. Mac program 1.25.0 + site-kit installed with file 55. Desktop 0.5.0 only as TEST build (pre-release trivediai-desktop-test, branch tai-desktop-050) until the owner tries it; public stays 0.4.1. DeepSeek V4 Flash model file deleted from the Mac (owner asked, frees 81 GB); glm-4.7-flash and qwen3.6:27b downloaded for a website-model contest.
