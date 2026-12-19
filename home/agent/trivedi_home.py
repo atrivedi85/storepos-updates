@@ -1110,9 +1110,11 @@ def remake_parts(j, d, m, src_job, plan, info, out, logf):
     else:
         enc = h264(logf)
         fixed = []
-        for i, p in enumerate(new):                 # the same size and speed for every part, so they join cleanly
+        for i, p in enumerate(new):                 # the same size, speed and sound for every part, so they join cleanly (the video model makes sound too)
             q = os.path.join(d, 'join%d.mp4' % (i + 1))
-            ffmpeg(['-i', p, '-vf', 'scale=%d:%d,fps=25,setsar=1' % (W, H), '-an'] + enc + [q], logf)
+            aud = has_audio(p)
+            ffmpeg(['-i', p] + ([] if aud else ['-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo']) + ['-map', '0:v', '-map', '0:a' if aud else '1:a', '-shortest',
+                    '-vf', 'scale=%d:%d,fps=25,setsar=1' % (W, H)] + enc + ['-c:a', 'aac', '-ar', '48000', '-ac', '2', '-b:a', '192k', q], logf)
             fixed.append(q)
         lst = os.path.join(d, 'parts.txt')
         with open(lst, 'w') as fh:
