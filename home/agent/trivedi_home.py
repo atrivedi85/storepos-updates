@@ -658,10 +658,14 @@ def ai_run(aid, model, messages):
                             a['stats'] = {'words': n, 'perSec': round(n / (d / 1e9), 1) if d else 0}
             if retry:
                 continue
-            if not calls and not said.strip() and used and not a['stop'].is_set() and not nudged:   # searched, then said nothing (Dec 19 2026): ask once for the answer
+            if used and not said.strip() and not a['stop'].is_set() and not nudged and (not calls or 'tools' not in payload):   # searched, then said nothing or asked for a tool it may not use (Dec 19 2026): ask once, plainly
                 nudged = True
                 used = WEB_MAX_CALLS   # no more tools: it has to write the answer now
-                msgs.append({'role': 'user', 'content': 'Now write your answer to my question using what you found, and end with Sources: and the links you used.'})
+                # a fresh, plain conversation: what was found goes in as text, no tool messages at all (gpt-oss sometimes answers nothing after tools)
+                found = '\n\n'.join(m.get('content') or '' for m in msgs if m.get('role') == 'tool')[-24000:]
+                ask = [m for m in msgs if m.get('role') == 'user' and m.get('content')][-1:] or [{'role': 'user', 'content': ''}]
+                msgs[:] = [m for m in msgs if m.get('role') == 'system'] + [{'role': 'user', 'content': (ask[0].get('content') or '') +
+                           '\n\nHere is what a web search found:\n' + found + '\n\nAnswer my question now using this. End with "Sources:" and the links you used.'}]
                 continue
             if not calls or a['stop'].is_set() or 'tools' not in payload:
                 break
