@@ -236,3 +236,4 @@ button,textarea,select{font:inherit;color:inherit}a{color:var(--go)}
 }
 
 .agsteps{list-style:decimal}.bub .sum{margin:4px 6px}
+.dk .bub .more textarea{width:100%;background:#262624;border:1px solid #45443f;color:var(--ink);border-radius:10px;padding:8px 10px;font:15px var(--font);resize:vertical}.dk .bub .more textarea:focus{outline:2px solid var(--sun);border-color:var(--sun)}   /* browser-task question box, dark like the rest */

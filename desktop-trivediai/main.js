@@ -1,5 +1,6 @@
 'use strict';
-const { app, BaseWindow, WebContentsView, View, session, ipcMain, shell, dialog, Menu } = require('electron');
+const { app, BaseWindow, WebContentsView, View, session, ipcMain, shell, dialog, Menu, nativeTheme } = require('electron');
+nativeTheme.themeSource = 'dark';   // owner (Dec 18 2026): everything dark: window, menus, dialogs, scroll bars, and sites that follow the system
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
@@ -89,6 +90,7 @@ function create() {
   toolbar = new WebContentsView({ webPreferences: { preload: path.join(__dirname, 'ui', 'toolbar-preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true } });
   frame = new View(); frame.setBackgroundColor(IDLE);
   pane = new WebContentsView({ webPreferences: { session: paneSes, contextIsolation: true, nodeIntegration: false, sandbox: true } });
+  for (const v of [left, toolbar, pane]) v.setBackgroundColor(IDLE);   // no white flash while a page loads
   frame.addChildView(pane);
   win.contentView.addChildView(left); win.contentView.addChildView(frame); win.contentView.addChildView(toolbar);
 
