@@ -13,7 +13,7 @@ The browser on the right keeps its own sign-ins (Home Assistant, UniFi, Google a
   Those boxes are also blurred to dots in the picture the AI sees.
 - Before anything that looks like saving, sending, deleting, paying, restarting, signing out, installing, updating, creating or adding
   (or any step the AI marks risky) the chat asks **Yes / No**. No is told to the AI and it carries on another way.
-- Only web addresses (http, https) can be opened. At most 40 steps per task. **Stop** (button, Esc, or Ctrl+Shift+S) ends it at once.
+- Only web addresses (http, https) can be opened. At most 40 steps per task (60 in Code and Computer mode). **Stop** (button, Esc, or Ctrl+Shift+S) ends it at once.
 - While a task runs the browser has an orange border and the toolbar has a big Stop button.
 - Only trivedipos.com pages may use the app's buttons. No tracking; nothing is sent anywhere except to trivedipos.com (the AI steps) and the update check on GitHub.
 
@@ -47,3 +47,12 @@ In the chat, tap **Code** (shown only when the owner has turned it on for the ac
 ## Tests
 `cd desktop-trivediai && npm install && npm test` (page reader on a fake page, safety rules, the loop with a fake server).
 Real Electron check: `xvfb-run -a npx electron --no-sandbox test/smoke-electron.cjs` (Linux) or `npx electron test/smoke-electron.cjs` (Windows).
+
+## Computer mode (0.3.0): the AI uses your whole PC
+In the chat, tap **Computer** (shown only when the owner turned on "TrivediAI desktop helpers" for the login; Browser mode needs the same switch) and say what to do ("Open Notepad and write a shopping list").
+The AI looks at a picture of the whole screen and clicks, types and presses keys in any program, step by step (up to 60 steps).
+- While it works the TrivediAI window steps aside so the AI sees the real desktop. A dark bar at the top centre says "TrivediAI is using your computer" with a Stop button, and a thin orange border runs round the screen. Both are hidden from the AI's picture and the border lets your mouse through.
+- **Stop**: the bar's button, or **Ctrl+Shift+F12** from anywhere. If you move the mouse yourself (more than 150 pixels) it pauses and asks "Do you want to take over? Continue / Stop".
+- It asks **Yes / No** (the chat window comes back for the question) before anything risky, before the keys Enter, Ctrl+S, Delete and Alt+F4, and before opening a program. It never types passwords, codes or card numbers: it asks you to type them. It cannot click a Windows security prompt (UAC); it asks you.
+- Windows only. `lib/computer.js` is the loop; `lib/wininput.js` keeps one hidden PowerShell open with a small C# class (user32 SetCursorPos / SendInput; no native npm modules) and gets one line per action; `lib/screen.js` takes the picture (JPEG about 1280 wide) and reports the REAL screen size (points times the Windows scale, so 150 % works); the AI answers positions as 0-1000 numbers across the picture, which are turned into real pixels. `lib/overlay.js` makes the bar and the border.
+- Server side: `POST /api/tai/agent/step` with `mode: 'screen'` (`cloud/src/ai.js`); the Mac's brain is `screen_*` in `home/agent/trivedi_home.py` (1.19.0, qwen3-vl).

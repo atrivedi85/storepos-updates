@@ -53,10 +53,10 @@ const fail = (H, e) => H.json(typeof e.code === 'number' ? e.code : 502, { error
 export async function aiUser(L, req, p, me, H) {
   if (!p.startsWith('/api/tai/')) return null;
   const media = !!me.admin || appOn(me, 'aimedia'), can = !!me.admin || appOn(me, 'ai') || media;
-  const WHO = { who: me.username, admin: !!me.admin }, codeOk = !!me.admin || appOn(me, 'aicode');
+  const WHO = { who: me.username, admin: !!me.admin }, codeOk = !!me.admin || appOn(me, 'aicode'), deskOk = !!me.admin || appOn(me, 'aidesk');
   if (p === '/api/tai/status' && req.method === 'GET') {
-    if (!can) return H.json(200, { can: false, name: me.name, build: { allowed: codeOk } });
-    if (!studioOnline(L) && !studioOnline(L, 'pc')) return H.json(200, { can: true, name: me.name, admin: !!me.admin, online: false, models: [], build: { allowed: codeOk } });
+    if (!can) return H.json(200, { can: false, name: me.name, build: { allowed: codeOk }, desk: { allowed: deskOk } });
+    if (!studioOnline(L) && !studioOnline(L, 'pc')) return H.json(200, { can: true, name: me.name, admin: !!me.admin, online: false, models: [], build: { allowed: codeOk }, desk: { allowed: deskOk } });
     try {
       const ms = await models(L), mac = ms.mac, pc = ms.pc;
       if (!mac && !pc) throw new Error('Your Mac did not answer. Try again.');
@@ -70,10 +70,10 @@ export async function aiUser(L, req, p, me, H) {
       const ad = media ? (ai2 ? { ready: !!ai2.ready, voice: !!ai2.voice, captions: !!ai2.captions, why: String(ai2.why || '').slice(0, 200) } : { ready: false, voice: false, captions: false, why: 'Update Trivedi Home on the Mac to make ads.' }) : null;
       const ci = (studioInfo(L) || {}).code || null;   // Code mode: the site owner only
       const code = me.admin ? (ci ? { ready: !!ci.ready, why: String(ci.why || '').slice(0, 200), model: String(ci.model || ''), tests: !!ci.tests, vision: String(ci.vision || ''), projects: (ci.projects || []).slice(0, 30).map(x => ({ id: String(x.id), name: String(x.name) })) } : { ready: false, why: 'Update Trivedi Home on the Mac to use Code mode.', projects: [] }) : null;
-      return H.json(200, { can: true, name: me.name, admin: !!me.admin, online: true, ready: !!r.ready, models: (r.models || []).slice(0, 30), busy: r.busy || 0, max: r.max || 0, media: mediaSt, ad, code, build: { allowed: codeOk },
+      return H.json(200, { can: true, name: me.name, admin: !!me.admin, online: true, ready: !!r.ready, models: (r.models || []).slice(0, 30), busy: r.busy || 0, max: r.max || 0, media: mediaSt, ad, code, build: { allowed: codeOk }, desk: { allowed: deskOk },
         computers: me.admin ? { mac: !!mac, pc: !!pc } : undefined });
     }
-    catch (e) { return H.json(200, { can: true, name: me.name, admin: !!me.admin, online: false, models: [], why: e.message, build: { allowed: codeOk } }); }
+    catch (e) { return H.json(200, { can: true, name: me.name, admin: !!me.admin, online: false, models: [], why: e.message, build: { allowed: codeOk }, desk: { allowed: deskOk } }); }
   }
   // Code mode for the family (Dec 19 2026): the TrivediAI Desktop app builds websites and small apps in a folder on the person's own PC. The app sends the
   // task, the project's files and the last command's output; the Mac's coding model answers ONE next action. Own switch 'aicode' (not the chat switch).
@@ -200,31 +200,47 @@ export async function aiUser(L, req, p, me, H) {
       M.ans.set(id, me.username); M.run.set(me.username, id);
       return H.json(200, { id, model: r.model, where: w });
     }
-    // Browser helper (Dec 18 2026): the TrivediAI Desktop app sends the page it is looking at (text, numbered elements, a screenshot); the Mac's picture
-    // reader picks the one next action. Two calls, because one request to the Mac may only wait 30 seconds and the model can take longer.
+    // Desktop helpers (Dec 18 2026, widened Dec 19 2026): the TrivediAI Desktop app sends what it is looking at; the Mac's picture reader picks the one next
+    // action. Browser mode sends the page (text, numbered elements, a screenshot). Computer mode (mode 'screen') sends a screenshot of the whole PC screen and
+    // the open window titles; the answer is a click, typing or key press at 0-1000 coordinates. For the site owner and logins with the "aidesk" switch.
+    // Two calls, because one request to the Mac may only wait 30 seconds and the model can take longer.
     if (p === '/api/tai/agent/step' && req.method === 'POST') {
-      if (!me.admin) return H.json(403, { error: 'The browser helper is only for the site owner for now.' });
+      if (!deskOk) return H.json(403, { error: 'The desktop helpers are not turned on for your login. Ask the owner to turn it on.' });
       const b = await H.jbody(1700000), pg = b.page, task = typeof b.task === 'string' ? b.task.trim() : '';
+      const mode = b.mode === undefined || b.mode === null || b.mode === 'browser' ? 'browser' : b.mode === 'screen' ? 'screen' : '';
+      if (!mode) return H.json(400, { error: 'The mode must be browser or screen.' });
       if (!task) return H.json(400, { error: 'Say what you want done.' });
       if (task.length > 2000) return H.json(400, { error: 'The task is too long. Keep it under 2,000 letters.' });
-      if (!pg || typeof pg !== 'object' || Array.isArray(pg) || typeof pg.url !== 'string') return H.json(400, { error: 'The page information is missing.' });
       if (b.history !== undefined && !Array.isArray(b.history)) return H.json(400, { error: 'The history must be a list.' });
-      if (pg.elements !== undefined && (!Array.isArray(pg.elements) || pg.elements.some(x => typeof x !== 'string'))) return H.json(400, { error: 'The page elements must be a list of lines.' });
-      if (pg.title !== undefined && typeof pg.title !== 'string') return H.json(400, { error: 'The page title must be text.' });
-      if (pg.text !== undefined && typeof pg.text !== 'string') return H.json(400, { error: 'The page text must be text.' });
       const shot = b.shot === undefined || b.shot === null ? '' : b.shot;
       if (typeof shot !== 'string' || shot.length > 900000 || (shot && !/^[A-Za-z0-9+/]+={0,2}$/.test(shot))) return H.json(400, { error: 'The screenshot is not valid or is too big.' });
       const s = (v, n) => String(v === undefined || v === null ? '' : v).slice(0, n);
-      const history = (b.history || []).filter(h => h && typeof h === 'object').slice(-30).map(h => ({ do: s(h.do, 20), ref: Number.isInteger(h.ref) ? h.ref : null, text: s(h.text, 300), url: s(h.url, 500), key: s(h.key, 20), say: s(h.say, 300), result: s(h.result, 300) }));
-      const page = { url: s(pg.url, 1000), title: s(pg.title, 300), text: s(pg.text, 6000), elements: (pg.elements || []).slice(0, 300).map(x => x.slice(0, 300)) };
-      const body = new TextEncoder().encode(JSON.stringify({ task: task, history, page, shot }));
-      const r = (await studioRpc(L, 'agent_start', WHO, body)).data;
+      let out;
+      if (mode === 'screen') {
+        const sc = b.screen;
+        if (!sc || typeof sc !== 'object' || Array.isArray(sc)) return H.json(400, { error: 'The screen information is missing.' });
+        if (!Number.isInteger(sc.width) || !Number.isInteger(sc.height) || sc.width < 100 || sc.height < 100 || sc.width > 20000 || sc.height > 20000) return H.json(400, { error: 'The screen size is not valid.' });
+        if (sc.apps !== undefined && (!Array.isArray(sc.apps) || sc.apps.some(x => typeof x !== 'string'))) return H.json(400, { error: 'The open windows must be a list of titles.' });
+        if (sc.focused !== undefined && sc.focused !== null && typeof sc.focused !== 'string') return H.json(400, { error: 'The window in front must be text.' });
+        if (!shot) return H.json(400, { error: 'A screenshot of the screen is needed.' });
+        const history = (b.history || []).filter(h => h && typeof h === 'object').slice(-30).map(h => ({ do: s(h.do, 20), x: Number.isInteger(h.x) ? h.x : null, y: Number.isInteger(h.y) ? h.y : null, text: s(h.text, 300), keys: s(h.keys, 40), name: s(h.name, 100), direction: s(h.direction, 5), say: s(h.say, 300), result: s(h.result, 300) }));
+        out = { mode, task, history, shot, screen: { width: sc.width, height: sc.height, apps: (sc.apps || []).slice(0, 40).map(x => x.slice(0, 120)), focused: s(sc.focused, 200) } };
+      } else {
+        if (!pg || typeof pg !== 'object' || Array.isArray(pg) || typeof pg.url !== 'string') return H.json(400, { error: 'The page information is missing.' });
+        if (pg.elements !== undefined && (!Array.isArray(pg.elements) || pg.elements.some(x => typeof x !== 'string'))) return H.json(400, { error: 'The page elements must be a list of lines.' });
+        if (pg.title !== undefined && typeof pg.title !== 'string') return H.json(400, { error: 'The page title must be text.' });
+        if (pg.text !== undefined && typeof pg.text !== 'string') return H.json(400, { error: 'The page text must be text.' });
+        const history = (b.history || []).filter(h => h && typeof h === 'object').slice(-30).map(h => ({ do: s(h.do, 20), ref: Number.isInteger(h.ref) ? h.ref : null, text: s(h.text, 300), url: s(h.url, 500), key: s(h.key, 20), say: s(h.say, 300), result: s(h.result, 300) }));
+        const page = { url: s(pg.url, 1000), title: s(pg.title, 300), text: s(pg.text, 6000), elements: (pg.elements || []).slice(0, 300).map(x => x.slice(0, 300)) };
+        out = { mode, task, history, page, shot };
+      }
+      const r = (await studioRpc(L, 'agent_start', WHO, new TextEncoder().encode(JSON.stringify(out)))).data;
       if (M.agent.size > 500) M.agent.clear();
       M.agent.set(String(r.id), me.username);
       return H.json(200, { id: r.id });
     }
     if (p === '/api/tai/agent/read' && req.method === 'GET') {
-      if (!me.admin) return H.json(403, { error: 'The browser helper is only for the site owner for now.' });
+      if (!deskOk) return H.json(403, { error: 'The desktop helpers are not turned on for your login. Ask the owner to turn it on.' });
       const id = String(url.searchParams.get('id') || '');
       if (M.agent.get(id) !== me.username) return H.json(404, { error: 'That step is no longer available. Try again.' });
       const r = (await studioRpc(L, 'agent_read', { ...WHO, id })).data;
