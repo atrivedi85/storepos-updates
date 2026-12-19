@@ -120,6 +120,8 @@ The entry names the agent and app, explains what changed, links the branch, comm
 
 ## Log
 
+- **Dec 19, Claude helper (cloud) - NOT merged, branch `desktop-e2e` (run as `tai-desktop-e2e`):** added a real-app test of TrivediAI Desktop for GitHub's Windows machine: `desktop-trivediai/test/e2e-electron.cjs` + job `e2e` in `.github/workflows/desktop-trivediai.yml` (only tai-desktop-* branches and by hand; does not hold back the build or publish). It starts the real app with `TAI_E2E=1` (one test-only line in `main.js` + `test/e2e-hook.js`: a fake chat page at https://trivedipos.com/ai/ from memory, no sign-in, no internet) and checks: Open preview shows the page in the right pane (script runs, real click changes text, localStorage works), page check pictures at computer and phone width, pane session kept apart from the chat session. Result: see the next entry or the GitHub run.
+
 - **Dec 19 3:20 pm, Claude (cloud):** LIVE (owner asked): TrivediAI Desktop 0.5.0 published to trivediai-desktop-latest (auto-update for everyone). Next: 0.5.1 (page opens by itself in the browser pane, change it by asking) on branch desktop-live-page.
 
 - **Dec 19 3:05 pm, Claude (cloud):** LIVE (owner OK): branch websites-merge merged: chat pages get Open preview / Download .html, build_website from chat (desktop), design rules, site skill pack, page check, no invented prices, stuck fix. Mac program 1.25.0 + site-kit installed with file 55. Desktop 0.5.0 only as TEST build (pre-release trivediai-desktop-test, branch tai-desktop-050) until the owner tries it; public stays 0.4.1. DeepSeek V4 Flash model file deleted from the Mac (owner asked, frees 81 GB); glm-4.7-flash and qwen3.6:27b downloaded for a website-model contest.
