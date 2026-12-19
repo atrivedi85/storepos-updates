@@ -120,6 +120,8 @@ The entry names the agent and app, explains what changed, links the branch, comm
 
 ## Log
 
+- **Dec 18 8:00 pm, Claude:** PC helper connected (studio shows "Your PC is connected"); a chat with gpt-oss 20B on the PC worked (43 s incl. load). PC pictures got stuck loading Z-Image (32 GB RAM: Disk 100%, GPU 0%), so `PC_PICTURES = "off"` in wrangler.toml [vars] sends new pictures to the Mac; ai.js reads `L.env.PC_PICTURES`. NOT finished: load the text reader and the picture model one after another in pc_draw.py (or more RAM), then remove the var.
+
 - **Dec 18 7:30 pm, Claude:** PC set-up ran on the PC (Python, PyTorch, Z-Image Turbo, gpt-oss 20B all in; helper task started) but stopped at the test picture: a diffusers warning (`torch_dtype` deprecated) on stderr became an error in PowerShell. Fixed: pc_draw.py uses `dtype=`, the test step no longer stops on a warning. Owner re-runs the set-up (answers N to the downloads) to make the test picture and press Connect.
 
 - **Dec 18 5:10 pm, Claude:** PC set-up (`home/agent/setup-pc.ps1`) fix: it looked only for the `py` launcher, which was on the PC without any Python, so Python was never installed and the venv step failed. Now it checks for a real Python 3.12 (offers to install it with winget) and stops with a plain message if Python or the venv is missing.

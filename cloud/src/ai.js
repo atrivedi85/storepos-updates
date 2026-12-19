@@ -256,7 +256,10 @@ export async function aiUser(L, req, p, me, H) {
         // pictures from his photo (the "same person" model), videos and "Change this" of a Mac result on the Mac. If the right one is off, the other.
         const from = jobId(b.from), pm = (studioInfo(L, 'pc') || {}).media || {}, mm = (studioInfo(L) || {}).media || {};
         const can = (w, m) => (w === 'pc' ? (m === 'image' ? !!pm.image : !!pm.video) : studioOnline(L) && (m === 'image' ? mm.image !== false : mm.video !== false));
-        const w = from ? W(from) : mode === 'image' && !b.source && can('pc', 'image') ? 'pc' : can('mac', mode) || !can('pc', mode) ? 'mac' : 'pc';
+        // PC_PICTURES = "off" in wrangler.toml [vars] (Dec 18 2026 7:55 pm: the PC's first pictures got stuck, 32 GB of memory is too tight for
+        // the picture model as it loads now): new pictures go to the Mac; the PC still answers chat. Remove the var when PC pictures are fast.
+        const pcPics = !(L.env && L.env.PC_PICTURES === 'off');
+        const w = from ? W(from) : pcPics && mode === 'image' && !b.source && can('pc', 'image') ? 'pc' : can('mac', mode) || !can('pc', mode) ? 'mac' : 'pc';
         const r = tagJob(w, (await rpcOn(L, w, 'media_new', { ...WHO, mode, prompt, shape: ['wide', 'square', 'tall'].includes(b.shape) ? b.shape : 'auto', seconds: Math.max(1, Math.min(60, Number(b.seconds) || 5)), source: !!b.source, from: bare(from) })).data);
         L.log(me.username, 'TrivediAI: asked the ' + (w === 'pc' ? 'PC' : 'Mac') + ' for a ' + (mode === 'video' ? 'video' : 'picture'));
         return H.json(200, r);

@@ -15,6 +15,7 @@ crons = ["*/15 * * * *"]
 # Channex (Hotel Desk): the test server until the owner changes this line to https://app.channex.io/api/v1. The key and the webhook secret are Worker secrets (GitHub secrets, see .github/workflows/cloud.yml), never here.
 [vars]
 CHANNEX_BASE = "https://app.channex.io/api/v1"
+PC_PICTURES = "off"   # TrivediAI: new pictures on the Mac, not the PC, until PC pictures are fixed (Dec 18 2026)
 
 [[durable_objects.bindings]]
 name = "HUB"
