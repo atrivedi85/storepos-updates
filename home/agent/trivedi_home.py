@@ -511,7 +511,34 @@ def make_from(name, args, fallback=''):
     return out
 
 
-def web_system(text, tools, media=None):
+# Building a website from chat (Dec 19 2026): when this login may use Code mode AND the page can start it (TrivediAI Desktop for Windows), the chat model gets a
+# third kind of tool, build_website. Calling it ends the chat turn; the page then starts Code mode with that request, as if he had pressed Code and typed it.
+WEB_BUILD_RE = re.compile(r'\b(build|make|create|design|write|need|want)\b.{0,60}\b(web ?site|web ?page|landing page|home ?page|web ?app|website)\b', re.I | re.S)
+
+
+def build_tools(on):
+    if not on:
+        return []
+    return [{'type': 'function', 'function': {'name': 'build_website', 'description': 'Build a website, web page, landing page or small web app for the person, as real files on their PC (Code mode builds it and shows it in the browser on the right). '
+                                               'Call this when the person asks you to build, make or create a website, web page, landing page or app. NEVER call it for a question or advice about websites, or when they only want text, a document or a picture. '
+                                               'request = everything the person said they want, in their own words and language: the business or topic, its name, the city, the services, the style or colours, anything they gave. Do not invent facts.',
+                                               'parameters': {'type': 'object', 'properties': {'request': {'type': 'string', 'description': 'What to build, in the person\'s words'}}, 'required': ['request']}}}]
+
+
+def build_from(name, args, fallback=''):
+    if name != 'build_website':
+        return None
+    if isinstance(args, str):
+        try:
+            args = json.loads(args)
+        except Exception:
+            args = {}
+    args = args if isinstance(args, dict) else {}
+    req = str(args.get('request') or '').strip() or str(fallback or '').strip()
+    return {'request': req[:4000]} if req else None
+
+
+def web_system(text, tools, media=None, build=False):
     """The website's system line says nothing about the web; this adds what this Mac can do, right after its first paragraph
     (the person's project notes stay at the very end)."""
     if tools:
@@ -524,6 +551,9 @@ def web_system(text, tools, media=None):
         add += (' You can also make pictures and videos for the person with your tools (' + ', '.join(media) + '): the picture or video appears in the chat after you call one. '
                 'Use a tool only when the person asks you to make one; if they only ask a question about pictures or videos, or about a photo they attached, just answer. '
                 'When you call one, do not describe the result and do not claim it is done: at most one short friendly line.')
+    if build:
+        add += (' You can build a website, web page, landing page or small app for the person with the tool build_website: it builds real files on their PC and shows the result in the browser on the right. '
+                'When they ask you to build or make one, call build_website with what they want. Do not write the page yourself, and do not say it is done. At most one short friendly line.')
     i = text.find('\n\n')
     return (text[:i] + ' ' + add + text[i:]) if i >= 0 else text + ' ' + add
 
@@ -648,9 +678,9 @@ def web_call(a, name, args):
     return 'Unknown tool ' + str(name)[:40]
 
 
-def ai_run(aid, model, messages, media=None):
+def ai_run(aid, model, messages, media=None, build=False):
     a = AI[aid]
-    mt = media_tools(media)
+    mt = media_tools(media) + build_tools(build)
     tools = ((web_tools() if web_on() else []) + mt) or None
     msgs = [dict(m) for m in messages]
     orig = [m.get('content') for m in msgs]
@@ -663,7 +693,7 @@ def ai_run(aid, model, messages, media=None):
     try:
         for m, o in zip(msgs, orig):   # the one system line (the website's) gets what this Mac can do
             if m.get('role') == 'system':
-                m['content'] = web_system(o, web_on(), [t['function']['name'] for t in mt])
+                m['content'] = web_system(o, web_on(), [t['function']['name'] for t in mt if t['function']['name'] != 'build_website'], build)
         nudged = False
         while True:
             size = sum(len(m.get('content') or '') for m in msgs) // 3 + 4096 + 1600 * sum(len(m.get('images') or []) for m in msgs) + (12000 if tools else 0)   # room for files, pictures and web pages (about 3 letters a token)
@@ -717,6 +747,11 @@ def ai_run(aid, model, messages, media=None):
                 if mk and ((mk['mode'] == 'image' and (media or {}).get('image')) or (mk['mode'] == 'video' and (media or {}).get('video'))):
                     with LOCK:
                         a['make'] = mk
+                    break
+                bk = next((x for x in (build_from(str(((c or {}).get('function') or {}).get('name') or ''), ((c or {}).get('function') or {}).get('arguments'), lastq[0]) for c in calls) if x), None) if build else None
+                if bk:
+                    with LOCK:
+                        a['build'] = bk
                     break
             if used and not said.strip() and not a['stop'].is_set() and not nudged and (not calls or 'tools' not in payload):   # searched, then said nothing or asked for a tool it may not use (Dec 19 2026): ask once, plainly
                 nudged = True
@@ -787,6 +822,11 @@ def op_ai_start(a, body):
         if not eyes:
             raise ValueError('The picture reader is not installed on the Mac yet, so TrivediAI cannot read pictures.')
         model = eyes
+    if model == DS_NAME and b.get('build') is True and not seeing and WEB_BUILD_RE.search(msgs[-1].get('content') or ''):
+        # Dec 19 2026: DeepSeek cannot call tools and writes poor pages. A plain "build me a website" goes to the coding model, so build_website can start Code mode.
+        cm = build_model(names)
+        if cm:
+            model = cm
     if model == DS_NAME:
         if RUNNING['job']:
             raise ValueError('The Mac is making a picture, video, ad or code change right now. DeepSeek needs all its memory, so it can answer as soon as that is done. Other chat models can answer now.')
@@ -803,7 +843,8 @@ def op_ai_start(a, body):
         AI[aid] = {'text': '', 'done': False, 'error': '', 'stop': threading.Event(), 'at': time.time(), 'stats': {}, 'thinking': False, 'status': '', 'model': model}
     mf = b.get('media') if isinstance(b.get('media'), dict) else {}
     mf = {'image': bool(mf.get('image')), 'video': bool(mf.get('video'))}   # DeepSeek has no tools: it just chats
-    threading.Thread(target=ds_run if model == DS_NAME else ai_run, args=(aid, msgs) if model == DS_NAME else (aid, model, msgs, mf), daemon=True).start()
+    bf = b.get('build') is True
+    threading.Thread(target=ds_run if model == DS_NAME else ai_run, args=(aid, msgs) if model == DS_NAME else (aid, model, msgs, mf, bf), daemon=True).start()
     return {'id': aid, 'model': model}, None
 
 
@@ -819,6 +860,8 @@ def op_ai_read(a, body):
             out['status'] = v['status']
         if v.get('make'):
             out['make'] = v['make']
+        if v.get('build'):
+            out['build'] = v['build']
         if v['done']:
             v['at'] = time.time()
     return out, None
@@ -3684,6 +3727,17 @@ BUILD_STUCK = {'do': 'ask_user', 'say': 'I got stuck.', 'answer': 'I got stuck. 
 BUILD_BAD_CMD = (r'\.\.[\\/]', r'[a-zA-Z]:[\\/]', r'rm\s+-[a-z]*r[a-z]*f?\s+/', r'\bformat\s', r'\bdel\s+/s', r'\bshutdown\b', r'\breg\s', r'\brmdir\s+/s', r'\bsudo\b',
                  r'(curl|wget)\b[^\n]*\|', r'(Invoke-WebRequest|iwr|Invoke-RestMethod|irm)\b[^\n]*\|?\s*(iex|Invoke-Expression)', r'\b(iex|Invoke-Expression)\b', r'\|\s*(sh|bash|zsh|powershell|pwsh|cmd)\b',
                  r'(^|[\s"\'=])~[\\/]', r'(^|[\s"\'=])/(etc|usr|bin|var|home|root|Users|System|Library)\b', r'%[A-Za-z_]*(USERPROFILE|APPDATA|SYSTEMROOT|WINDIR|HOMEPATH)[A-Za-z_]*%', r'\$env:')
+SITE_DESIGN = """HOW TO MAKE A WEBSITE THAT LOOKS PROFESSIONAL (follow every point):
+- Layout: a sticky top bar (business name + 3-5 links), a hero (one clear headline, one sentence under it, one main button), then sections: services or products (3-6 cards), about, why choose us, a contact section, and a footer. A restaurant adds a menu; a hotel adds rooms; a shop adds products.
+- Mobile first: add <meta name="viewport" content="width=device-width, initial-scale=1">; use CSS grid / flex with auto-fit columns, max-width about 1100px centred, no fixed widths. It must look good at 360px and at 1400px.
+- Type and space: system font stack; body 16-18px, line-height 1.6; headline clamp(2rem, 5vw, 3.5rem); one scale of spacing (8, 16, 24, 48, 96px); generous section padding (64-96px).
+- Colour: choose ONE main colour that fits the business (a warm red or brown for food, deep blue or green for hotels and services, black and gold for a premium shop), one accent, a light or dark neutral background. Put the colours in CSS variables at the top. Text must be easy to read (dark on light or light on dark, strong contrast).
+- Buttons and links: padding 12px 24px, rounded corners, a hover effect and a visible :focus-visible outline. Cards get a soft shadow and a small hover lift.
+- Pictures: do NOT link to pictures you do not have. Use CSS gradients, simple shapes or a clearly marked placeholder block that looks intentional. No emoji as decoration.
+- Words: write real, specific text about the business the person named (its name, city, services, what makes it good). No lorem ipsum. NEVER invent prices, reviews, awards, years in business, phone numbers, e-mail or street addresses: write clear placeholders like [phone number], [address], [opening hours] that the person can replace.
+- Finish: <title> and meta description, lang attribute, real <header> <main> <section> <footer> tags, alt text where there are images, smooth scrolling, a working contact area (links like tel: and mailto: with placeholders, or a simple form that is only for show).
+"""
+
 BUILD_SYSTEM = """You are the building helper of TrivediAI. You build websites and small apps for a person who is NOT a programmer. You work inside ONE project folder on their own computer. You see the TASK, the project name, the list of files in the folder, the contents of the files that are open, the output of the last command you ran (RUN OUTPUT), a short HISTORY of what you already did, and which TOOLS are installed. Pick exactly ONE next action.
 
 Answer with one JSON object only, no other words. Fields:
@@ -3707,7 +3761,9 @@ Rules:
 7. Never ask for, type or save passwords, keys, tokens, card numbers or other personal data. If the task needs one, use ask_user and tell the person to add it themselves.
 8. Use simple words in "say" and "answer". No jargon. Write the website text in the language the person used for the task.
 9. If you are not sure what the person wants, use ask_user with one short question.
-10. When everything is made and works, use done with a short summary of what was made and how to open it (for example: open index.html in the folder)."""
+10. When everything is made and works, use done with a short summary of what was made and how to open it (for example: open index.html in the folder).
+11. For a website, write index.html FIRST and make it complete and good-looking (all the sections), then style.css, then script.js only if something really needs it. Link them with <link rel="stylesheet" href="style.css"> and <script src="script.js" defer>. Do not stop at a bare, plain page: a plain black-on-white page with a list of links is a failure.
+""" + SITE_DESIGN
 
 
 def build_sweep():

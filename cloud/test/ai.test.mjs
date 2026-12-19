@@ -50,6 +50,8 @@ function fakeOllama() {
           const vid = /MAKEVID/.test(lastUser.content), nm = vid ? 'make_video' : 'make_picture';
           if (q.tools.some(t => t.function.name === nm)) return res.end(JSON.stringify({ model: q.model, message: { role: 'assistant', content: /SAYTOO/.test(lastUser.content) ? 'Sure, here it comes.' : '', tool_calls: [{ function: { name: nm, arguments: vid ? { prompt: 'Rain falling on a hotel parking lot at dusk', seconds: 12, shape: 'tall' } : /NOPROMPT/.test(lastUser.content) ? {} : { prompt: 'A hotel lobby at night, warm lamps', shape: 'wide' } } }] }, done: true }));
         }
+        if (/MAKESITE/.test(lastUser.content) && (q.tools || []).some(t => t.function && t.function.name === 'build_website') && !q.messages.some(m => m.role === 'tool'))   // Dec 19 2026: the chat AI decides to build a website
+          return res.end(JSON.stringify({ model: q.model, message: { role: 'assistant', content: 'On it.', tool_calls: [{ function: { name: 'build_website', arguments: /NOREQ/.test(lastUser.content) ? {} : { request: 'A website for Sunrise Motel in Evansville with rooms and a contact page' } } }] }, done: true }));
         if (q.tools && !webChat) { coded.push(q); return res.end(JSON.stringify({ message: codeStep(q) })); }
         if (q.format === 'json' && /You are the building helper of TrivediAI/.test((q.messages[0] || {}).content || '')) {   // Dec 19 2026: building helper
           buildSeen.push(q); const t = q.messages[1].content;
@@ -1284,4 +1286,31 @@ test('TrivediAI chat decides itself (Dec 19 2026): "make a picture / video" make
   const app = fs.readFileSync(path.join(root, 'cloud/site/ai/app.js'), 'utf8');
   assert.ok(!/\['image', 'Picture'\]|\['video', 'Video'\]/.test(app), 'no Picture / Video buttons'); assert.match(app, /\[\['chat', 'Chat'\]\]\.concat\(adOn\(\)/);
   assert.match(app, /data-again/); assert.match(app, /data-change/); assert.match(app, /if \(p\.make\) make = p\.make/); assert.match(app, /function editable\(\)/); assert.match(app, /function guess\(\) \{ return; \}/);
+});
+
+test('TrivediAI chat builds websites (Dec 19 2026): build_website is only offered to logins that may build and only from the desktop app; web pages in chat get Open preview / Download .html; the mode row wraps', async () => {
+  await makeUser('builder1', { apps: { ai: true, aicode: true } }); const builder = new Br('10.0.0.31'); await builder.login('builder1');
+  const ask = async (who, text, extra) => { const a = await who.call('POST', '/api/tai/ask', { messages: [{ role: 'user', content: text }], auto: true, ...extra }); assert.equal(a.status, 200, JSON.stringify(a.data)); return answer(who, a.data.id); };
+  const st = (await builder.call('GET', '/api/tai/status')).data; assert.equal(st.build.allowed, true); assert.equal((await member.call('GET', '/api/tai/status')).data.build.allowed, false);
+  // desktop app (build:true) + login that may build: the tool is there, the AI calls it, the page gets the request
+  let got = await ask(builder, 'MAKESITE please build me a website for my motel', { build: true });
+  assert.deepEqual(got.last.build, { request: 'A website for Sunrise Motel in Evansville with rooms and a contact page' }); assert.equal(got.text, 'On it.');
+  let q = seen[seen.length - 1]; assert.ok(q.tools.some(t => t.function.name === 'build_website')); assert.match(q.tools.find(t => t.function.name === 'build_website').function.description, /NEVER call it for a question/); assert.match(q.messages[0].content, /build_website/);
+  got = await ask(builder, 'MAKESITE NOREQ build a site', { build: true }); assert.match(got.last.build.request, /^MAKESITE NOREQ build a site/, 'his own words are used when the AI gives none');
+  // the owner may always build
+  got = await ask(owner, 'MAKESITE build a website', { build: true }); assert.ok(got.last.build);
+  // the plain website (no build flag): no tool, no instruction, and the page text rules are there
+  got = await ask(builder, 'MAKESITE build a website', {}); assert.ok(!('build' in got.last)); q = seen[seen.length - 1]; assert.ok(!(q.tools || []).some(t => t.function.name === 'build_website'));
+  assert.match(q.messages[0].content, /```webpage name\.html/); assert.match(q.messages[0].content, /Press Open preview to see it/); assert.match(q.messages[0].content, /never tell the person to upload it to Netlify/); assert.match(q.messages[0].content, /\[phone number\]/);
+  // a login that may NOT build never gets the tool, even if the page asks
+  got = await ask(member, 'MAKESITE build a website', { build: true }); assert.ok(!('build' in got.last)); q = seen[seen.length - 1]; assert.ok(!(q.tools || []).some(t => t.function.name === 'build_website')); assert.ok(!/build_website/.test(q.messages[0].content));
+  // the page (static): web pages get Open preview + Download .html (never Word); Code starts from chat; the mode row wraps
+  const app = fs.readFileSync(path.join(root, 'cloud/site/ai/app.js'), 'utf8'), css = fs.readFileSync(path.join(root, 'cloud/site/ai/style.css'), 'utf8');
+  assert.match(app, /data-fact="open"[^]*Open preview/); assert.match(app, /data-fact="html"[^]*Download \.html/); assert.match(app, /\(document\|sheet\|pdfedit\|webpage\)/); assert.match(app, /isPage\(code\)/);
+  const card = /if \(kind === 'webpage'\) \{[^]*?\n  \}/.exec(app)[0]; assert.ok(!/Download Word/.test(card));
+  assert.match(app, /sandbox="allow-scripts allow-forms allow-popups" srcdoc=/); assert.match(app, /D\.previewHtml/);
+  assert.match(app, /build: buildOn\(\)/); assert.match(app, /if \(p\.build && buildOn\(\)\) bld = p\.build/); assert.match(app, /return sendBuild\(bld\.request\)/);
+  assert.match(css, /\.seg\{[^}]*flex-wrap:wrap/); assert.match(css, /\.dk \.seg\{[^}]*flex-wrap:wrap/); assert.match(css, /\.dk \.modes\{[^}]*flex-wrap:wrap/); assert.ok(!/\.dk \.seg\{[^}]*nowrap/.test(css));
+  const py = fs.readFileSync(path.join(root, 'home/agent/trivedi_home.py'), 'utf8'); assert.match(py, /HOW TO MAKE A WEBSITE THAT LOOKS PROFESSIONAL/); assert.match(py, /\[phone number\]/);
+  const dm = fs.readFileSync(path.join(root, 'desktop-trivediai/preload.js'), 'utf8'); assert.match(dm, /previewHtml/);
 });

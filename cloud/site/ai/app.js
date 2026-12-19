@@ -88,7 +88,8 @@ function md(text) {
   const out = [], parts = String(text).split(/```/);
   parts.forEach((part, i) => {
     if (i % 2) { const nl = part.indexOf('\n'), head = nl >= 0 ? part.slice(0, nl).trim() : '', lang = head.slice(0, 20), code = (nl >= 0 ? part.slice(nl + 1) : part).replace(/\n$/, '');
-      const fm = /^(document|sheet|pdfedit)\b\s*(.*)$/i.exec(head); if (fm && (i < parts.length - 1)) { out.push(fileCard(fm[1].toLowerCase(), fm[2].trim(), code)); return; }
+      const fm = /^(document|sheet|pdfedit|webpage)\b\s*(.*)$/i.exec(head); if (fm && (i < parts.length - 1)) { out.push(fileCard(fm[1].toLowerCase() === 'document' && /\.html?\s*$/i.test(fm[2]) ? 'webpage' : fm[1].toLowerCase(), fm[2].trim(), code)); return; }
+      if (/^html?$/i.test(head) && i < parts.length - 1 && isPage(code)) { out.push(fileCard('webpage', 'website.html', code)); return; }   // a whole page written in a plain html block is a web page too
       out.push('<div class="code"><div class="bar"><span>' + esc(lang || 'code') + '</span><button type="button" data-copy>Copy</button></div><pre><code>' + esc(code) + '</code></pre></div>'); return; }
     let list = null; const flush = () => { if (list) { out.push('<' + list.t + '>' + list.items.map(x => '<li>' + x + '</li>').join('') + '</' + list.t + '>'); list = null; } };
     for (const blk of part.split(/\n{2,}/)) {
@@ -387,15 +388,16 @@ async function send(text) {
     let room = 4;   // at most 4 pictures go with a question: the newest ones (full size while the page is open, else the small copy)
     const list = cur.msgs.slice(0, -1).map(m => m.media ? mediaNote(m) : !m.ask && m.content ? { role: m.role, content: withDocs(m), m } : null).filter(Boolean).reverse().map(o => {
       const x = { role: o.role, content: o.content }; if (o.m.imgs && o.m.imgs.length && room > 0) { const all = BIG[o.m.at] || o.m.imgs.map(i => i.thumb); x.images = all.slice(0, room).map(u => String(u).replace(/^data:image\/\w+;base64,/, '')); room -= x.images.length; } return x; }).reverse();
-    const r = await api('POST', 'ask', { model: $('#model').value, project: cur.proj || '', auto: true, messages: list });
-    busy.id = r.id; let from = 0, miss = 0, make = null;
+    const r = await api('POST', 'ask', { model: $('#model').value, project: cur.proj || '', auto: true, build: buildOn(), messages: list });
+    busy.id = r.id; let from = 0, miss = 0, make = null, bld = null;
     for (;;) {
       await new Promise(res => setTimeout(res, 450));
       let p; try { p = await api('GET', 'part?id=' + r.id + '&from=' + from); miss = 0; } catch (e) { if (e.status === 404 || ++miss > 6) throw e; continue; }
       if (p.text) { a.content += p.text; from = p.next; }
       a.thinking = p.thinking && !a.content; a.status = p.status || '';
       if (p.error) a.error = p.error;
-      if (p.make) make = p.make;   // the AI decided the message asks for a picture or a video
+      if (p.make) make = p.make;
+      if (p.build && buildOn()) bld = p.build;   // the AI decided the message asks for a website: Code mode builds it (TrivediAI Desktop only)   // the AI decided the message asks for a picture or a video
       if (p.done) { a.meta = (r.model || '').replace(/:latest$/, '') + ' · ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s' + (busy.stopped ? ' · stopped' : ''); break; }
       drawThread(true);
     }
@@ -405,6 +407,11 @@ async function send(text) {
     if (!a.content.trim()) cur.msgs.pop(); else delete a.meta;
     setBusy(null); drawChats(); drawThread(true); $('#q').focus();
     return sendMedia(make.prompt, { mode: make.mode, shape: make.shape, seconds: make.seconds, files: photos });
+  }
+  if (bld && !a.error && !AGENT_ACTIVE) {   // Dec 19 2026: no need to press Code first: the same building flow starts with his words
+    if (!a.content.trim()) cur.msgs.pop(); else delete a.meta;
+    setBusy(null); drawChats(); drawThread(true); $('#q').focus();
+    return sendBuild(bld.request);
   }
   if (!a.content && !a.error) a.error = 'No answer came back. Try again.';
   setBusy(null); save(); drawThread(true); $('#q').focus();
@@ -711,13 +718,22 @@ async function sendDoc(text) {
 
 /* ----- File skills (Dec 16 2026): the AI writes ```document / ```sheet / ```pdfedit blocks; the page makes the files ----- */
 const FILES = new Map(), PDFS = {};   // block text -> card data; attached PDFs (name -> bytes), only while this page is open
-const fname2 = (n, ext) => (String(n || '').replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'TrivediAI').replace(/\.(pdf|docx?|xlsx|csv)$/i, '') + ext;
+const fname2 = (n, ext) => (String(n || '').replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'TrivediAI').replace(/\.(pdf|docx?|xlsx|csv|html?)$/i, '') + ext;
+const isPage = c => c.length > 300 && /^\s*(<!doctype\s+html|<html[\s>])/i.test(c) && /<\/html>\s*$/i.test(c);   // a complete web page (not a snippet)
+const PAGE_CSS = 'html,body{margin:0;height:100%;background:#1f1e1d}iframe{border:0;width:100%;height:100%;background:#fff}';
+function pageShell(html, name) {   // the page sits in a sandboxed frame (no access to this site, its sign-in or its data), whether it opens in a tab or in the desktop app's browser pane
+  return '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>' + esc(name || 'Preview') + '</title><style>' + PAGE_CSS + '</style><iframe sandbox="allow-scripts allow-forms allow-popups" srcdoc="' + esc(html) + '" title="' + esc(name || 'Preview') + '"></iframe>';
+}
 function fileCard(kind, name, body) {
   const k = kind + '|' + name + '|' + body; if (!FILES.has(k)) FILES.set(k, { id: 'f' + FILES.size, kind, name, body }); const f = FILES.get(k), id = f.id;
   if (kind === 'document') {
     const html = body.replace(/<script[\s\S]*?<\/script>/gi, '');
     return '<div class="fcard"><div class="fhead"><b>' + esc(name || 'Document') + '</b><span>Document</span></div><iframe class="fprev" sandbox="allow-modals allow-scripts" title="Preview of ' + esc(name || 'the document') + '" srcdoc="' + esc(html + '<script>addEventListener("message",e=>{if(e.data==="print")print()})<\/script>') + '"></iframe>' +
       '<div class="acts"><button type="button" class="btn sun sm" data-fact="print" data-fk="' + id + '">Print / Save as PDF</button><button type="button" class="btn line sm" data-fact="word" data-fk="' + id + '">Download Word</button></div></div>';
+  }
+  if (kind === 'webpage') {
+    return '<div class="fcard"><div class="fhead"><b>' + esc(name || 'website.html') + '</b><span>Web page</span></div><iframe class="fprev" sandbox="allow-scripts allow-forms" title="Preview of ' + esc(name || 'the web page') + '" srcdoc="' + esc(body) + '"></iframe>' +
+      '<div class="acts"><button type="button" class="btn sun sm" data-fact="open" data-fk="' + id + '">Open preview</button><button type="button" class="btn line sm" data-fact="html" data-fk="' + id + '">Download .html</button></div></div>';
   }
   if (kind === 'sheet') {
     const rows = csv(body);
@@ -766,6 +782,12 @@ function xlsx(rows, sheet) {
 async function fileAct(act, id, btn) {
   const f = [...FILES.values()].find(x => x.id === id); if (!f) return;
   if (act === 'print') { const fr = btn.closest('.fcard').querySelector('iframe'); fr.contentWindow.postMessage('print', '*'); return; }
+  if (act === 'html') return save2(new Blob([f.body], { type: 'text/html;charset=utf-8' }), fname2(f.name, '.html'));
+  if (act === 'open') {
+    const shell = pageShell(f.body, f.name), D = window.trivediDesktop;
+    if (D && D.previewHtml) { D.previewHtml(shell).then(ok => { if (!ok) alert('The preview could not be opened. Press Download .html and open the file instead.'); }).catch(() => alert('The preview could not be opened. Press Download .html and open the file instead.')); return; }   // inside the desktop app: the browser pane on the right
+    const u = URL.createObjectURL(new Blob([shell], { type: 'text/html;charset=utf-8' })), w = window.open(u, '_blank'); if (!w) alert('Your browser blocked the new tab. Allow pop-ups for this site, or press Download .html.'); setTimeout(() => URL.revokeObjectURL(u), 120000); return;
+  }
   if (act === 'word') return save2(new Blob(['<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"></head><body>' + f.body.replace(/<script[\s\S]*?<\/script>/gi, '').replace(/^[\s\S]*?<body[^>]*>|<\/body>[\s\S]*$/gi, '') + '</body></html>'], { type: 'application/msword' }), fname2(f.name, '.doc'));
   if (act === 'csv') return save2(new Blob(['\ufeff' + f.body], { type: 'text/csv;charset=utf-8' }), fname2(f.name, '.csv'));
   if (act === 'xlsx') return save2(xlsx(csv(f.body), fname2(f.name, '')), fname2(f.name, '.xlsx'));

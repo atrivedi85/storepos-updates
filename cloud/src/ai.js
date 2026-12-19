@@ -43,6 +43,10 @@ function cleanMake(m) {
   if (m.mode === 'video') { const n = Math.max(1, Math.min(60, Number(m.seconds) || 5)); o.seconds = SECS.reduce((b, x) => (Math.abs(x - n) < Math.abs(b - n) ? x : b), 5); }
   return o;
 }
+export function cleanBuild(m) {   // the chat AI chose to build a website: what the page hands to Code mode (nothing else)
+  if (!m || typeof m !== 'object') return null;
+  const request = String(m.request || '').trim().slice(0, 4000); return request ? { request } : null;
+}
 const NO_MEDIA = '\n\nYou cannot make pictures or videos for this person right now. If they ask for one, say so plainly and do not pretend to have made it.';
 const fname = s => String(s || '').replace(/[\u0000-\u001f\\/:*?"<>|]/g, ' ').trim().slice(0, 120);
 const SYSTEM = 'You are TrivediAI, an AI assistant on trivedipos.com. You run on Trivedi POS\'s own computer, not on another company\'s servers. Answer clearly and get to the point. When you write code, put it in a code block. If you are not sure of something, say so plainly instead of guessing. Files the person attaches are given to you as text inside their message.\n\n' +
@@ -50,6 +54,7 @@ const SYSTEM = 'You are TrivediAI, an AI assistant on trivedipos.com. You run on
   '1. A document (letter, label sheet, flyer, form, invoice, notice, report): write the whole document as ONE HTML page inside a code block whose first line is ```document File name.pdf . Use plain HTML with inline CSS only (no scripts, no outside links or pictures). Set the paper with @page, for example @page { size: A4; margin: 0 } or @page { size: letter; margin: 18mm }, and use real sizes (mm) for things like labels so they line up when printed. The person gets Print / Save as PDF and Download Word buttons.\n' +
   '2. A spreadsheet (Excel): write the data as CSV inside a code block whose first line is ```sheet File name.xlsx . First row = column names. Plain numbers without currency signs or commas. The person gets Download Excel and Download CSV buttons.\n' +
   '3. Changing words in a PDF the person attached (a name, a date, a room number) while the PDF keeps its exact look: reply with a code block whose first line is ```pdfedit The attached file name.pdf containing a JSON list like [{"find": "exact text as it appears in the file", "replace": "new text"}]. Copy each find exactly from the attached file text. The page makes the new PDF.\n' +
+  '4. A website, web page or landing page (Dec 19 2026): write ONE complete, self-contained HTML page inside a code block whose first line is ```webpage name.html . The page gets Open preview and Download .html buttons, so afterwards say only: "Press Open preview to see it." Never say you cannot open a browser, never tell the person to upload it to Netlify or anywhere else, and never use a ```document block for a website (that is only for paper documents). Page rules: all CSS inside one <style> (no frameworks, no outside links, no scripts needed); mobile first with <meta name="viewport" content="width=device-width, initial-scale=1"> and CSS grid / flex; sticky top bar, a hero with one clear headline, one sentence and one button, then sections for services, about, contact, and a footer; system font, body 16-18px, line-height 1.6, big headline with clamp(); ONE main colour that suits the business plus one accent, set as CSS variables, with strong text contrast; buttons with padding, rounded corners, hover and :focus-visible styles; cards with soft shadows; no pictures you do not have (use gradients or shapes, no emoji); real specific words about the business the person named, no lorem ipsum; NEVER invent prices, reviews, phone numbers or addresses: write placeholders such as [phone number] and [address].\n' +
   'Never say you cannot make files: use these blocks. Keep the words around a block short.';
 
 const CHAT_MAX = 1500000, CHAT_KEEP = 300, PROJ_MAX = 100, NOTES_MAX = 8000;
@@ -253,8 +258,10 @@ export async function aiUser(L, req, p, me, H) {
       const wants = b.auto === true, mi = media && wants ? mediaInfo(L) : null,   // only the website page (sends auto:true) can start what the AI makes; the Android app and old pages get plain chat
          canMake = { image: !!(mi && mi.ready && mi.image), video: !!(mi && mi.ready && mi.video) };   // which of make_picture / make_video the AI is given
       if (wants && !canMake.image && !canMake.video) notes += NO_MEDIA;
+      const canBuild = b.build === true && codeOk;   // Dec 19 2026: only TrivediAI Desktop (it sends build:true when its Code mode is there) and only for logins that may build
+
       for (const x of order) {
-        const body = new TextEncoder().encode(JSON.stringify({ model: !want || has(x, want) || x === order[0] ? want : '', media: canMake, messages: [{ role: 'system', content: SYSTEM + notes }, ...msgs] }));
+        const body = new TextEncoder().encode(JSON.stringify({ model: !want || has(x, want) || x === order[0] ? want : '', media: canMake, build: canBuild, messages: [{ role: 'system', content: SYSTEM + notes }, ...msgs] }));
         try { r = (await rpcOn(L, x, 'ai_start', {}, body)).data; w = x; break; } catch (e) { last = e; if (![400, 503].includes(e.code)) throw e; }
       }
       if (!r) throw last;
@@ -318,7 +325,8 @@ export async function aiUser(L, req, p, me, H) {
       const r = (await rpcOn(L, W(id), 'ai_read', { id: bare(id), from: Math.max(0, Number(url.searchParams.get('from')) || 0) })).data;
       if (r.done) { if (M.run.get(me.username) === id) M.run.delete(me.username); }
       const make = media ? cleanMake(r.make) : null;   // the AI chose to make a picture or video: the page starts that job (only when this login may make them)
-      return H.json(200, { text: r.text || '', next: r.next || 0, done: !!r.done, ...(r.error ? { error: r.error } : {}), ...(make ? { make } : {}), stats: r.stats || {}, thinking: !!r.thinking, ...(r.status ? { status: String(r.status).slice(0, 200) } : {}) });   // no empty "error": the Android app treats any "error" key as a failure ("Error 200", Dec 19 2026)
+      const build = codeOk ? cleanBuild(r.build) : null;   // the AI chose to build a website: the desktop app starts Code mode (only when this login may build)
+      return H.json(200, { text: r.text || '', next: r.next || 0, done: !!r.done, ...(r.error ? { error: r.error } : {}), ...(make ? { make } : {}), ...(build ? { build } : {}), stats: r.stats || {}, thinking: !!r.thinking, ...(r.status ? { status: String(r.status).slice(0, 200) } : {}) });   // no empty "error": the Android app treats any "error" key as a failure ("Error 200", Dec 19 2026)
     }
     if (p.startsWith('/api/tai/code')) {   // Code mode (Dec 16 2026): the site owner asks the Mac AI to change one of his projects; live only when he presses Make it live
       if (!me.admin) return H.json(403, { error: 'Code mode is only for the site owner.' });

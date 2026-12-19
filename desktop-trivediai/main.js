@@ -3,6 +3,7 @@ const { app, BaseWindow, BrowserWindow, WebContentsView, View, session, ipcMain,
 nativeTheme.themeSource = 'dark';   // owner (Dec 18 2026): everything dark: window, menus, dialogs, scroll bars, and sites that follow the system
 const path = require('path');
 const fs = require('fs');
+const os = require('os');
 const crypto = require('crypto');
 const { Agent } = require('./lib/agent');
 const { Pane } = require('./lib/pane');
@@ -225,7 +226,7 @@ function create() {
   const pw = pane.webContents;
   pw.setWindowOpenHandler(({ url }) => { if (/^https?:/i.test(url)) pw.loadURL(url).catch(() => {}); return { action: 'deny' }; });
   // a file page may be opened only from the project folder of the Code task (nothing else on this PC)
-  const fileGuard = (e, url) => { if (/^file:/i.test(url)) { let ok = false; try { ok = !!projectRoot && inside(projectRoot, require('url').fileURLToPath(url)); } catch (x) { ok = false; } if (!ok) e.preventDefault(); } };
+  const fileGuard = (e, url) => { if (/^file:/i.test(url)) { let ok = false; try { const fp = require('url').fileURLToPath(url); ok = (!!projectRoot && inside(projectRoot, fp)) || path.resolve(fp) === path.join(previewDir, 'preview.html'); } catch (x) { ok = false; } if (!ok) e.preventDefault(); } };
   pw.on('will-navigate', fileGuard); pw.on('will-redirect', fileGuard);
   pw.loadURL('https://www.google.com/').catch(() => {});
   for (const ev of ['did-navigate', 'did-navigate-in-page', 'did-start-loading', 'did-stop-loading', 'page-title-updated']) pw.on(ev, pushState);
@@ -273,6 +274,11 @@ ipcMain.handle('tai:stop', e => { if (fromLeft(e)) stopTask(); });
 ipcMain.handle('tai:reply', (e, r) => { if (fromLeft(e) && agent && r && r.taskId === agent.taskId) agent.reply({ yes: r.yes, always: r.always, text: r.text, done: r.done }); });
 ipcMain.handle('tai:show', e => { if (fromLeft(e)) showBrowser(); });
 ipcMain.handle('tai:hide', e => { if (fromLeft(e)) hideBrowser(); });
+const previewDir = path.join(os.tmpdir(), 'trivediai-preview');   // Dec 19 2026: pages the chat wrote ("Open preview"); the pane may open only this one file besides the project folder
+ipcMain.handle('tai:preview-html', (e, html) => {
+  if (!fromLeft(e) || typeof html !== 'string' || !html || html.length > 3000000) return false;
+  try { fs.mkdirSync(previewDir, { recursive: true }); const f = path.join(previewDir, 'preview.html'); fs.writeFileSync(f, html, 'utf8'); showBrowser(); pane.webContents.loadURL(pathToFileURL(f).href).catch(() => {}); return true; } catch (x) { return false; }
+});
 ipcMain.handle('tai:open', (e, url) => { if (fromLeft(e)) openInPane(url); });
 // the toolbar's buttons
 ipcMain.on('tb:cmd', (e, name, arg) => {
