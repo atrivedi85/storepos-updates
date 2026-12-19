@@ -382,13 +382,13 @@ async function send(text) {
   if (pics.length) { um.at = Date.now(); um.imgs = pics.map(x => ({ name: x.name, thumb: x.thumb })); BIG[um.at] = pics.map(x => x.big); pics = []; drawAtt(); }
   cur.msgs.push(um); const a = { role: 'assistant', content: '', wait: true, at: Date.now() }; cur.msgs.push(a);
   $('#q').value = ''; $('#q').style.height = 'auto'; setBusy({}); drawChats(); drawThread();
-  const t0 = Date.now();
+  const t0 = Date.now(); let make = null;   // the AI chose to make a picture / video (declared out here: it is used after the try)
   try {
     let room = 4;   // at most 4 pictures go with a question: the newest ones (full size while the page is open, else the small copy)
     const list = cur.msgs.slice(0, -1).map(m => m.media ? mediaNote(m) : !m.ask && m.content ? { role: m.role, content: withDocs(m), m } : null).filter(Boolean).reverse().map(o => {
       const x = { role: o.role, content: o.content }; if (o.m.imgs && o.m.imgs.length && room > 0) { const all = BIG[o.m.at] || o.m.imgs.map(i => i.thumb); x.images = all.slice(0, room).map(u => String(u).replace(/^data:image\/\w+;base64,/, '')); room -= x.images.length; } return x; }).reverse();
     const r = await api('POST', 'ask', { model: $('#model').value, project: cur.proj || '', auto: true, messages: list });
-    busy.id = r.id; let from = 0, miss = 0, make = null;
+    busy.id = r.id; let from = 0, miss = 0;
     for (;;) {
       await new Promise(res => setTimeout(res, 450));
       let p; try { p = await api('GET', 'part?id=' + r.id + '&from=' + from); miss = 0; } catch (e) { if (e.status === 404 || ++miss > 6) throw e; continue; }
