@@ -25,6 +25,7 @@ const fileUrl = (job, kind, dl) => '/api/tai/file?job=' + encodeURIComponent(job
 const mmss = ms => { const t = Math.max(0, Math.round(ms / 1000)); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
 const mediaOn = () => !!(ST && ST.media);   // pictures and video; the Ad button also needs ST.ad (adOn)
 const adOn = () => mediaOn() && !!ST.ad;
+const DESKTOP_LIVE = false;   // the "Desktop app" link shows once the owner OKs the app and it is published
 const deskOn = () => !!(window.trivediDesktop && window.trivediDesktop.start);   // inside the TrivediAI Desktop app (Windows): the Browser mode works the browser on the right
 const codeOn = () => false;   // Code mode moved to its own page, /ai/code (owner, Dec 16 2026: keep code changes apart from chats); old code cards in chats still show
 
@@ -119,7 +120,7 @@ function shell() {
       <nav class="tree" id="projs" aria-label="Projects"></nav>
       <div class="shead"><span>Chats</span></div>
       <div class="chats" id="chats"></div>
-      <div class="sfoot"><span id="stat"></span><span>${esc(ST.name || '')} · <a href="/account">My account</a> · <a href="/ai/android">Android app</a> · <a href="https://github.com/atrivedi85/storepos-updates/releases/download/trivediai-desktop-latest/TrivediAI-Setup.exe">Desktop app</a> · <a href="/">Home</a></span></div></aside>
+      <div class="sfoot"><span id="stat"></span><span>${esc(ST.name || '')} · <a href="/account">My account</a> · <a href="/ai/android">Android app</a>${DESKTOP_LIVE ? ' · <a href="https://github.com/atrivedi85/storepos-updates/releases/download/trivediai-desktop-latest/TrivediAI-Setup.exe">Desktop app</a>' : ''} · <a href="/">Home</a></span></div></aside>
     <div class="scrim" id="scrim"></div>
     <section class="main"><div class="top"><button type="button" class="ib menu" id="menu" aria-label="Chats and projects">${I.menu}</button><h1 id="ttl"></h1>
       <select id="proj" class="tsel" aria-label="Project for this chat"></select><select id="model" class="tsel" aria-label="AI model"></select></div>

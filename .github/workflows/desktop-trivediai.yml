@@ -61,3 +61,11 @@ jobs:
           V=$(node -p "require('./package.json').version")
           gh release create trivediai-desktop-latest --repo "$GITHUB_REPOSITORY" --title "TrivediAI Desktop" --notes "TrivediAI for Windows. Download TrivediAI-Setup.exe and run it. It updates itself." || true
           gh release upload trivediai-desktop-latest --repo "$GITHUB_REPOSITORY" release/TrivediAI-Setup.exe release/TrivediAI-Setup.exe.blockmap release/latest.yml "release/TrivediAI-Setup-$V.exe" --clobber
+      - name: Test build for the owner (tai-desktop-* branches) to the pre-release trivediai-desktop-test
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/tai-desktop-')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create trivediai-desktop-test --repo "$GITHUB_REPOSITORY" --prerelease --title "TrivediAI Desktop (test build)" --notes "Test build for the owner only. Not the public download." || true
+          gh release upload trivediai-desktop-test --repo "$GITHUB_REPOSITORY" release/TrivediAI-Setup.exe --clobber
