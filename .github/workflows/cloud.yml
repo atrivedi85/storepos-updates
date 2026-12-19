@@ -9,6 +9,7 @@ jobs:
   # does not run, so the live site keeps the last good version and GitHub e-mails the owner (red X on the push).
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 20   # a hung test run stops after 20 min instead of 6 hours
     steps:
       - uses: actions/checkout@v4
         with:

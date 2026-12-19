@@ -120,6 +120,8 @@ The entry names the agent and app, explains what changed, links the branch, comm
 
 ## Log
 
+- **Dec 19 1:00 pm, Claude (cloud):** Full software check. All tests pass (cloud 112, hotel 458, desktop 68, ledger/shop/terminal/cardhelper, python 68). TrivediAI Android 1.0.2 sent to Google review (closed testing). Fixes (owner OK): PhoneVault iPhone version 1.0.0 -> 1.0.1 (Apple closed the 1.0.0 train, error 90186); cloud.yml test job gets timeout-minutes 20 (a hung run sat 3.5 h). Left: re-run iPhone builds for Hotel Desk and Store POS (cancelled in the failed run); owner can delete branch play-upload-tai102.
+
 - **Dec 19 12:40 pm, Claude:** TrivediAI Android 1.0.2: camera photo kept when Android closes the app during the camera (camUri saved + chat reopened), Api treats only a non-empty error as failure. Owner OK to upload to Play testing and send for review.
 
 - **Dec 19 10:15 am, Claude (LIVE):** web search gave empty answers: after its last allowed search gpt-oss still asked for a tool (or said nothing). Now it gets one fresh plain request with what was found as text. Tested on the Mac (Walmart hours, mug). Mac: file 48.
