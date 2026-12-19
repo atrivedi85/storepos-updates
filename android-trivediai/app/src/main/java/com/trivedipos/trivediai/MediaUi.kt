@@ -14,6 +14,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.PictureAsPdf
@@ -316,7 +317,7 @@ fun PageViewer(pg: S.Page) {
     val base = "https://page.trivedi.invalid/"
     Column(Modifier.fillMaxSize().background(T.bg).systemBarsPadding().pointerInput(Unit) { detectTapGestures { } }) {
         Row(Modifier.fillMaxWidth().height(52.dp).background(T.side).padding(start = 4.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { S.page = null }) { androidx.compose.material3.Icon(Icons.Filled.Close, "Close the page", tint = T.ink) }
+            IconButton(onClick = { S.page = null }) { androidx.compose.material3.Icon(Icons.Outlined.Close, "Close the page", tint = T.ink) }
             Text(pg.name, color = T.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             Btn("Ask for a change", sun = true) { S.page = null; S.backToPage = true; S.focusInput++ }
         }
