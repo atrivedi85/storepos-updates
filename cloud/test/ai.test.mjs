@@ -40,6 +40,9 @@ function fakeOllama() {
       let b = ''; req.on('data', d => { b += d; }); req.on('end', async () => {
         const q = JSON.parse(b); seen.push(q);
         if (q.tools) { coded.push(q); return res.end(JSON.stringify({ message: codeStep(q) })); }
+        if (q.format === 'json' && /You control a web browser for the owner/.test((q.messages[0] || {}).content || '')) {   // Dec 18 2026: browser helper
+          agentSeen.push(q); const t = q.messages[1].content;
+          return res.end(JSON.stringify({ message: { role: 'assistant', content: /GARBAGE/.test(t) ? JSON.stringify({ do: 'fly', say: 'x' }) : JSON.stringify({ do: 'click', ref: 12, say: 'Pressing the Save button.', risky: true }) } })); }
         if ((q.messages[0] || {}).images) { looked.push(q); return res.end(JSON.stringify({ message: { role: 'assistant', content: 'The Hotel Desk home screen. A blue button labelled "Check-in" sits at the bottom left; it is circled in red. Picture bytes: ' + Buffer.from(q.messages[0].images[0], 'base64').toString() } })); }   // Code mode: the AI answers with tool calls
         if (q.stream === false && !q.format && !q.tools) { planned.push(q); return res.end(JSON.stringify({ message: { role: 'assistant', content: 'A bright indoor shooting range in Evansville, Indiana: a customer in ear protection aims at a paper target in lane 3 while an instructor watches, slow dolly forward.' } })); }
         if (q.stream === false && q.format === 'json' && /You change a video that was already made/.test(q.messages[0].content)) {   // Dec 18 2026: a change to a video
@@ -65,7 +68,7 @@ function fakeOllama() {
   });
 }
 // Code mode stand-in AI: goes through the tools step by step, and tries twice to change files it must not touch.
-let coded = [], looked = [], edits = [];
+let coded = [], looked = [], edits = [], agentSeen = [];
 function codeStep(q) {
   const done = q.messages.filter(m => m.role === 'tool').length, more = q.messages.some(m => m.role === 'user' && /asked for this as well/.test(m.content));
   const call = (name, args) => ({ role: 'assistant', content: '', tool_calls: [{ function: { name, arguments: args } }] });
@@ -1006,5 +1009,36 @@ test('TrivediAI pictures in a chat question ("take a picture of a math problem: 
   await answer(member, a.data.id); assert.equal(seen.at(-1).messages.at(-1).content, 'What is in this picture?');
   a = await member.call('POST', '/api/tai/ask', { model: 'sample-big:120b', messages: [{ role: 'user', content: 'no picture now' }] }); await answer(member, a.data.id);
   assert.equal(seen.at(-1).model, 'sample-big:120b', 'without a picture the chosen model answers');
+  eyes = false;
+});
+
+test('TrivediAI browser helper: owner only; the page and screenshot go to the picture reader; one clean action comes back; nobody else can read it', async () => {
+  eyes = true;
+  const page = { url: 'https://example.test/settings', title: 'Settings', text: 'Settings page. Save your changes.', elements: ['[12] button "Save"', '[7] input type=text name=q placeholder="Search" value="abc"'] };
+  const body = { task: 'Press save on this page', history: [{ do: 'click', ref: 7, text: '', url: '', key: '', say: 'Opening the search box.', result: 'ok' }], page, shot: Buffer.from('fake jpeg bytes').toString('base64') };
+  assert.equal((await member.call('POST', '/api/tai/agent/step', body)).status, 403);
+  const no = await member.call('POST', '/api/tai/agent/step', body); assert.equal(no.data.error, 'The browser helper is only for the site owner for now.');
+  assert.equal((await owner.call('POST', '/api/tai/agent/step', { ...body, task: '' })).status, 400);
+  assert.equal((await owner.call('POST', '/api/tai/agent/step', { ...body, task: 'x'.repeat(2001) })).status, 400);
+  assert.equal((await owner.call('POST', '/api/tai/agent/step', { ...body, page: null })).status, 400);
+  assert.equal((await owner.call('POST', '/api/tai/agent/step', { ...body, page: { ...page, elements: 'nope' } })).status, 400);
+  assert.equal((await owner.call('POST', '/api/tai/agent/step', { ...body, shot: 'data:image/jpeg;base64,AAAA' })).status, 400);
+  assert.equal((await owner.call('POST', '/api/tai/agent/step', { ...body, shot: 'A'.repeat(900001) })).status, 400);
+  const st = await owner.call('POST', '/api/tai/agent/step', body); assert.equal(st.status, 200, JSON.stringify(st.data)); assert.ok(st.data.id);
+  const rd = await until(async () => { const r = await owner.call('GET', '/api/tai/agent/read?id=' + st.data.id); assert.equal(r.status, 200, JSON.stringify(r.data)); return r.data.done ? r.data : null; }, 'the helper to decide');
+  assert.deepEqual(rd.action, { do: 'click', say: 'Pressing the Save button.', risky: true, ref: 12 });
+  const q = agentSeen.at(-1); assert.equal(q.model, 'sample-eyes-vl:7b'); assert.equal(q.stream, false); assert.equal(q.keep_alive, '10m');
+  assert.equal(q.messages[1].images.length, 1); assert.equal(Buffer.from(q.messages[1].images[0], 'base64').toString(), 'fake jpeg bytes', 'the screenshot reached the picture reader');
+  assert.match(q.messages[1].content, /Press save on this page/); assert.match(q.messages[1].content, /\[12\] button "Save"/); assert.match(q.messages[1].content, /Opening the search box/);
+  // somebody else (even a signed-in member) cannot read the owner's step
+  assert.equal((await member.call('GET', '/api/tai/agent/read?id=' + st.data.id)).status, 403);
+  await makeUser('owner2', { admin: true }); const o2 = new Br('10.0.0.9'); await o2.login('owner2');
+  assert.equal((await o2.call('GET', '/api/tai/agent/read?id=' + st.data.id)).status, 404);
+  assert.equal((await owner.call('GET', '/api/tai/agent/read?id=nothere')).status, 404);
+  // no screenshot is fine; an action the helper made up is turned into a question for the person
+  const bad = await owner.call('POST', '/api/tai/agent/step', { ...body, task: 'GARBAGE please', shot: '' }); assert.equal(bad.status, 200, JSON.stringify(bad.data));
+  const br = await until(async () => { const r = (await owner.call('GET', '/api/tai/agent/read?id=' + bad.data.id)).data; return r.done ? r : null; }, 'the second step');
+  assert.equal(br.action.do, 'ask_user'); assert.equal(br.action.say, 'I am not sure what to do next.'); assert.equal(br.action.answer, 'I got stuck. Can you tell me what to do next, or do this step yourself?');
+  assert.ok(!agentSeen.at(-1).messages[1].images, 'no screenshot, no picture');
   eyes = false;
 });

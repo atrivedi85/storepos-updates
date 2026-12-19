@@ -12,7 +12,7 @@ Run:  python3 trivedi_home.py            (uses config.json next to this file)
 """
 import base64, json, math, mimetypes, os, re, shutil, signal, subprocess, sys, threading, time, urllib.error, urllib.request, uuid
 
-VERSION = '1.16.0'   # 1.16.0: a message after a video changes that video (quick edits, or only the part asked for made again). 1.15.1: ads: photos matched to scenes (picture reader), ~5 s moving scenes, small logo, reviews quoted with a name. 1.15.0: ads: his photos come to life (people move; the picture reader writes what moves), or stay still if he picks it. 1.14.0: ads: his own photos in every scene (shown as they are, slow camera move), words fit the length, American English voice (Kokoro). 1.13.0: pictures in TrivediAI chat questions go to the picture reader. 1.12.1: each answer of the AI stays in the chat (replies). 1.12.0: files (PDF, Word, Excel as text) and screenshots with any request in a code chat; delete a chat. 1.11.0: before and after pictures of each code change (sample data, Chrome on the Mac); a code change keeps going as one chat. 1.10.0: screenshots for code changes, read by Qwen3-VL. 1.9.1: a list of code changes for trivedipos.com/ai/code. 1.9.0: ads and videos are planned from what the business's website says (words + photos). 1.8.0: several pictures per video (each starts a part) and per ad (scene pictures). 1.7.0: DeepSeek V4 Flash in chat (antirez's ds4, started when picked, put away for other work). 1.6.0: Code mode (the owner asks for a change to his projects; made here on a branch, live only when he presses Make it live). 1.5.0: shared with family logins (own creations, own brand kit). 1.4.0: brand kit from the owner's website. 1.3.1: videos up to 60 s (made in parts). 1.1.0 (Dec 15 2026): TrivediAI chat (Ollama). 1.2.0: pictures and video (Draw Things). 1.3.0: Ad Maker
+VERSION = '1.17.0'   # 1.17.0: browser helper for the TrivediAI Desktop app (agent_start / agent_read: the picture reader picks the next click, typing or page change; owner only). 1.16.0: a message after a video changes that video (quick edits, or only the part asked for made again). 1.15.1: ads: photos matched to scenes (picture reader), ~5 s moving scenes, small logo, reviews quoted with a name. 1.15.0: ads: his photos come to life (people move; the picture reader writes what moves), or stay still if he picks it. 1.14.0: ads: his own photos in every scene (shown as they are, slow camera move), words fit the length, American English voice (Kokoro). 1.13.0: pictures in TrivediAI chat questions go to the picture reader. 1.12.1: each answer of the AI stays in the chat (replies). 1.12.0: files (PDF, Word, Excel as text) and screenshots with any request in a code chat; delete a chat. 1.11.0: before and after pictures of each code change (sample data, Chrome on the Mac); a code change keeps going as one chat. 1.10.0: screenshots for code changes, read by Qwen3-VL. 1.9.1: a list of code changes for trivedipos.com/ai/code. 1.9.0: ads and videos are planned from what the business's website says (words + photos). 1.8.0: several pictures per video (each starts a part) and per ad (scene pictures). 1.7.0: DeepSeek V4 Flash in chat (antirez's ds4, started when picked, put away for other work). 1.6.0: Code mode (the owner asks for a change to his projects; made here on a branch, live only when he presses Make it live). 1.5.0: shared with family logins (own creations, own brand kit). 1.4.0: brand kit from the owner's website. 1.3.1: videos up to 60 s (made in parts). 1.1.0 (Dec 15 2026): TrivediAI chat (Ollama). 1.2.0: pictures and video (Draw Things). 1.3.0: Ad Maker
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG_PATH = os.environ.get('TRIVEDI_HOME_CONFIG') or os.path.join(HERE, 'config.json')
 POLLERS = 4                      # how many "anything for me?" calls wait at the same time
@@ -2951,8 +2951,169 @@ def _run_code(j):
         logf.close()
 
 
+# ---------- Browser helper (Dec 18 2026): the brain of the TrivediAI Desktop app ----------
+# The app shows a web page and, for each step, sends the page (text, numbered elements, a screenshot). The picture reader (Ollama,
+# qwen3-vl:30b by default) picks ONE next action. Owner only. Results live in memory for 15 minutes; nothing is written to disk.
+AGENT = {}                       # step id -> {'done', 'action', 'error', 't', 'who'}
+AGENT_KEEP = 900
+AGENT_DO = ('click', 'type', 'key', 'scroll', 'navigate', 'back', 'wait', 'ask_user', 'done')
+AGENT_KEYS = ('Enter', 'Tab', 'Escape', 'Backspace', 'ArrowDown', 'ArrowUp')
+AGENT_STUCK = {'do': 'ask_user', 'say': 'I am not sure what to do next.', 'answer': 'I got stuck. Can you tell me what to do next, or do this step yourself?', 'risky': False}
+AGENT_SYSTEM = """You control a web browser for the owner. You are the browser helper of TrivediAI. You see the task, the page now (address, title, visible text, a numbered list of ELEMENTS and maybe a screenshot) and the HISTORY of what you already did. Pick exactly ONE next action.
+
+Answer with one JSON object only, no other words. Fields:
+  "do": one of "click", "type", "key", "scroll", "navigate", "back", "wait", "ask_user", "done"
+  "ref": the number n of an element [n] from ELEMENTS (for click and type)
+  "text": the words to type (for type)
+  "key": one of "Enter", "Tab", "Escape", "Backspace", "ArrowDown", "ArrowUp" (for key)
+  "url": a full http or https address (for navigate)
+  "direction": "up" or "down" (for scroll)
+  "say": ONE short plain-English sentence of what you are doing now (always)
+  "risky": true or false
+  "answer": for done, the result for the person (what you found or did, short and plain); for ask_user, the question
+
+Rules:
+1. Use the element numbers [n] from ELEMENTS for click and type. Never invent a number that is not in the list.
+2. NEVER type passwords, sign-in codes, security codes, card numbers or bank numbers. Instead use ask_user and ask the person to type it themselves in the browser and then press Continue.
+3. Never pay or buy anything.
+4. Set "risky": true for anything that saves, submits, sends, deletes, publishes, buys, restarts or reboots, blocks, or changes settings or permissions. The app asks the person first. Plain reading, scrolling, opening pages and typing into a box are not risky.
+5. When the task is finished, use "done" with a short answer of what was found or done.
+6. If a CAPTCHA or an "are you human" check shows, use ask_user. If the page is a sign-in page, use ask_user and ask the person to sign in themselves.
+7. Prefer navigate to a known web address when it is obvious (for example the settings page of a site you know).
+8. Read the HISTORY. Do not repeat an action that failed. After 2 failures of the same thing, try something else or use ask_user.
+9. If the page is still loading or nothing useful shows yet, use wait."""
+
+
+def agent_sweep():
+    with LOCK:
+        for k in [k for k, v in AGENT.items() if time.time() - v['t'] > AGENT_KEEP]:
+            del AGENT[k]
+
+
+def agent_clean(o):
+    """Make the model's answer safe: only known actions with the right fields, else ask the person."""
+    try:
+        if not isinstance(o, dict) or o.get('do') not in AGENT_DO:
+            return dict(AGENT_STUCK)
+        d = o['do']
+        say = re.sub(r'\s+', ' ', str(o.get('say') or '')).strip()[:200]
+        out = {'do': d, 'say': say or 'Working on it.', 'risky': o.get('risky') is True}
+        if d in ('click', 'type'):
+            ref = o.get('ref')
+            if isinstance(ref, str) and re.fullmatch(r'\s*\[?\d{1,5}\]?\s*', ref):
+                ref = int(re.sub(r'\D', '', ref))
+            if isinstance(ref, bool) or not isinstance(ref, int) or ref < 0:
+                return dict(AGENT_STUCK)
+            out['ref'] = ref
+        if d == 'type':
+            if not isinstance(o.get('text'), str):
+                return dict(AGENT_STUCK)
+            out['text'] = o['text'][:2000]
+        elif d == 'key':
+            if o.get('key') not in AGENT_KEYS:
+                return dict(AGENT_STUCK)
+            out['key'] = o['key']
+        elif d == 'navigate':
+            u = str(o.get('url') or '').strip()
+            if not re.fullmatch(r'https?://[^\s]{3,1000}', u):
+                return dict(AGENT_STUCK)
+            out['url'] = u
+        elif d == 'scroll':
+            out['direction'] = 'up' if o.get('direction') == 'up' else 'down'
+        elif d in ('ask_user', 'done'):
+            ans = str(o.get('answer') or '').strip()[:3000]
+            if not ans:
+                if d == 'ask_user':
+                    return dict(AGENT_STUCK)
+                ans = out['say']
+            out['answer'] = ans
+        return out
+    except Exception:
+        return dict(AGENT_STUCK)
+
+
+def agent_prompt(b):
+    pg = b.get('page') or {}
+    hist = []
+    for h in (b.get('history') or [])[-30:]:
+        if isinstance(h, dict):
+            bits = [str(h.get('do') or '')]
+            for k in ('ref', 'text', 'url', 'key'):
+                if h.get(k) not in (None, ''):
+                    bits.append('%s=%s' % (k, json.dumps(h[k], ensure_ascii=False)[:200]))
+            hist.append('%d. %s -> %s | %s' % (len(hist) + 1, ' '.join(bits), str(h.get('result') or '')[:200], str(h.get('say') or '')[:150]))
+    els = [str(x)[:300] for x in (pg.get('elements') or [])[:300]]
+    return ('TASK: %s\n\nPAGE ADDRESS: %s\nPAGE TITLE: %s\n\nHISTORY (oldest first):\n%s\n\nELEMENTS:\n%s\n\nPAGE TEXT:\n%s\n\nPick the ONE next action now. JSON only.'
+            % (str(b.get('task') or '')[:2000], str(pg.get('url') or '')[:1000], str(pg.get('title') or '')[:300], '\n'.join(hist) or '(nothing yet)', '\n'.join(els) or '(none)', str(pg.get('text') or '')[:6000]))
+
+
+def agent_run(aid, model, b):
+    try:
+        user = {'role': 'user', 'content': agent_prompt(b)}
+        shot = b.get('shot')
+        if isinstance(shot, str) and shot:
+            user['images'] = [shot]
+        with ollama('/api/chat', {'model': model, 'messages': [{'role': 'system', 'content': AGENT_SYSTEM}, user], 'stream': False, 'format': 'json',
+                                  'keep_alive': '10m', 'options': {'temperature': 0.1}}, timeout=240) as r:
+            t = (json.loads(r.read()).get('message') or {}).get('content') or ''
+        t = re.sub(r'<think>.*?</think>', '', t, flags=re.S).strip()
+        try:
+            o = json.loads(t)
+        except Exception:
+            m = re.search(r'\{.*\}', t, re.S)
+            o = json.loads(m.group(0)) if m else None
+        res = {'done': True, 'action': agent_clean(o), 'error': ''}
+    except Exception as x:
+        res = {'done': True, 'action': None, 'error': 'The AI on the Mac could not decide the next step: ' + str(x)[:200]}
+    with LOCK:
+        if aid in AGENT:
+            AGENT[aid].update(res)
+            AGENT[aid]['t'] = time.time()
+
+
+def op_agent_start(a, body):
+    if not a.get('admin'):
+        raise ValueError('The browser helper is only for the site owner for now.')
+    agent_sweep()
+    try:
+        b = json.loads(body.decode('utf-8'))
+        assert isinstance(b, dict) and isinstance(b.get('page'), dict)
+    except Exception:
+        raise ValueError('Bad request')
+    ms = ai_models()
+    if ms is None:
+        raise ValueError('The AI program (Ollama) is not running on the Mac.')
+    names = [m['name'] for m in ms]
+    want = (CFG.get('agent') or {}).get('model') or 'qwen3-vl:30b'
+    model = want if want in names else next((n for n in names if 'vl' in n.lower()), None)
+    if not model:
+        raise ValueError('The picture reader is not installed on the Mac yet, so the browser helper cannot work.')
+    with LOCK:
+        if sum(1 for v in AGENT.values() if not v['done']) >= 2:
+            raise ValueError('The browser helper is still busy with the last step. Try again in a moment.')
+        aid = uuid.uuid4().hex[:16]
+        AGENT[aid] = {'done': False, 'action': None, 'error': '', 't': time.time(), 'who': a.get('who')}
+    threading.Thread(target=agent_run, args=(aid, model, b), daemon=True).start()
+    return {'id': aid}, None
+
+
+def op_agent_read(a, body):
+    if not a.get('admin'):
+        raise ValueError('The browser helper is only for the site owner for now.')
+    with LOCK:
+        v = AGENT.get(str(a.get('id') or ''))
+        if not v:
+            raise ValueError('That step is no longer on the Mac. Try again.')
+        out = {'done': bool(v['done'])}
+        if v['action']:
+            out['action'] = v['action']
+        if v['error']:
+            out['error'] = v['error']
+    return out, None
+
+
 OPS = {'info': op_info, 'jobs': op_jobs, 'new': op_new, 'write': op_write, 'start': op_start, 'cancel': op_cancel, 'delete': op_delete, 'read': op_read, 'log': op_log,
-       'ai_models': op_ai_models, 'ai_start': op_ai_start, 'ai_read': op_ai_read, 'ai_stop': op_ai_stop,
+       'ai_models': op_ai_models, 'ai_start': op_ai_start, 'ai_read': op_ai_read, 'ai_stop': op_ai_stop, 'agent_start': op_agent_start, 'agent_read': op_agent_read,
        'media_new': op_media_new, 'media_job': op_media_job,
        'ad_new': op_ad_new, 'ad_go': op_ad_go, 'ad_job': op_ad_job, 'brand_info': op_brand_info, 'brand_write': op_brand_write, 'brand_read': op_brand_read, 'brand_delete': op_brand_delete, 'brand_site': op_brand_site, 'brand_answer': op_brand_answer,
        'code_new': op_code_new, 'code_job': op_code_job, 'code_act': op_code_act, 'code_list': op_code_list}
