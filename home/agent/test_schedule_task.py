@@ -24,7 +24,7 @@ class FakeResp(io.BytesIO):
         return False
 
 
-def run_chat(call, schedule=True, text='hello'):
+def run_chat(call, schedule=True, text='hello', memory=False):
     """Ask once; the fake model answers with `call` (a tool call dict) when it was given tools, else with plain words."""
     seen = []
 
@@ -37,7 +37,7 @@ def run_chat(call, schedule=True, text='hello'):
     old = th.ollama
     th.ollama = ollama
     try:
-        body = {'model': 'qwen3:30b', 'schedule': schedule, 'messages': [{'role': 'system', 'content': SYS}, {'role': 'user', 'content': text}]}
+        body = {'model': 'qwen3:30b', 'schedule': schedule, 'memory': memory, 'messages': [{'role': 'system', 'content': SYS}, {'role': 'user', 'content': text}]}
         r, _ = th.op_ai_start({}, json.dumps(body).encode())
         for _ in range(100):
             if th.AI[r['id']]['done']:
@@ -98,8 +98,26 @@ class ScheduleTask(unittest.TestCase):
         self.assertEqual(len(seen), 2)   # the model was told it could not be understood and answered
         self.assertTrue(any('could not understand when' in (m.get('content') or '') for m in seen[1]['messages']))
 
+    def test_schedule_and_memory_tools_are_offered_together(self):   # Dec 19 2026: release-dec19 has both features
+        out, seen = run_chat(None, schedule=True, memory=True)
+        names = [t['function']['name'] for t in seen[0]['tools']]
+        self.assertIn('schedule_task', names)
+        self.assertIn('remember', names)
+        self.assertIn('forget', names)
+        sysmsg = seen[0]['messages'][0]['content']
+        self.assertIn('schedule tasks with the tool schedule_task', sysmsg)
+        self.assertIn(th.mem_tools.MEM_SYSTEM.strip()[:30], sysmsg)
+        _, seen = run_chat(None, schedule=False, memory=True)
+        names = [t['function']['name'] for t in (seen[0].get('tools') or [])]
+        self.assertNotIn('schedule_task', names)
+        self.assertIn('remember', names)
+        _, seen = run_chat(None, schedule=True, memory=False)
+        names = [t['function']['name'] for t in (seen[0].get('tools') or [])]
+        self.assertIn('schedule_task', names)
+        self.assertNotIn('remember', names)
+
     def test_version(self):
-        self.assertEqual(th.VERSION, '1.26.0')
+        self.assertIn(th.VERSION, ('1.26.0', '1.27.0'))   # 1.27.0 added memory and charts on top of scheduling
 
 
 if __name__ == '__main__':

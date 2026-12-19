@@ -104,6 +104,7 @@ function md(text, live) {
     if (i % 2) { const nl = part.indexOf('\n'), head = nl >= 0 ? part.slice(0, nl).trim() : '', lang = head.slice(0, 20), code = (nl >= 0 ? part.slice(nl + 1) : part).replace(/\n$/, '');
       if (live && i === parts.length - 1) { const wc = workCard(head, code); if (wc) { out.push(wc); return; } }   // still being written: no code on screen, just a working card
       const fm = /^(document|sheet|pdfedit|webpage)\b\s*(.*)$/i.exec(head); if (fm && (i < parts.length - 1)) { out.push(withCode(fileCard(fm[1].toLowerCase() === 'document' && /\.html?\s*$/i.test(fm[2]) ? 'webpage' : fm[1].toLowerCase(), fm[2].trim(), code), fm[1].toLowerCase() === 'pdfedit' ? '' : code)); return; }
+      if (/^chart$/i.test(head) && i < parts.length - 1 && window.TaiCharts) { const ch = window.TaiCharts.card(code); if (ch) { out.push(ch); return; } }   // Dec 19 2026: a ```chart block is drawn as a chart; bad JSON falls through to the plain code block below
       if (/^html?$/i.test(head) && i < parts.length - 1 && isPage(code)) { out.push(withCode(fileCard('webpage', 'website.html', code), code)); return; }   // a whole page written in a plain html block is a web page too
       if (/^(html?|css|js|javascript|jsx)$/i.test(head) && code.split('\n').length > 40) { out.push('<details class="fcode"><summary>Show code (' + code.split('\n').length + ' lines)</summary><pre><code>' + esc(code) + '</code></pre></details>'); return; }   // long page code stays folded
       out.push('<div class="code"><div class="bar"><span>' + esc(lang || 'code') + '</span><button type="button" data-copy>Copy</button></div><pre><code>' + esc(code) + '</code></pre></div>'); return; }
@@ -178,6 +179,7 @@ function shell() {
         
             <span class="tsp"></span>${SR ? '<select id="micLang" class="mlang" aria-label="Language you speak"><option value="en-US">EN</option><option value="gu-IN">ગુ</option><option value="hi-IN">हि</option></select><button type="button" class="mic" id="mic" aria-label="Speak instead of typing" title="Speak instead of typing"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3 3 0 003-3V6a3 3 0 00-6 0v6a3 3 0 003 3zm5-3a5 5 0 01-10 0M12 17v4m-3 0h6"/></svg></button>' : ''}<button class="send" id="send" type="submit" aria-label="Send">${I.up}</button></div></form>
       <p class="fine" id="fine">TrivediAI can be wrong. Check anything important. Your chats are saved in your account.</p></div></section></div>`;
+  if (window.TaiMemory) window.TaiMemory.mount({ api, side: $('.side') });   // Memory button + panel (memory.js)
   $('#new').onclick = () => { newChat(); $('#sh').classList.remove('open'); };
   $('#menu').onclick = () => $('#sh').classList.toggle('open'); $('#scrim').onclick = () => $('#sh').classList.remove('open');
   $('#newProj').onclick = () => editProj(null);
@@ -364,7 +366,7 @@ function bubble0(m) {
   if (m.agent && m.role === 'assistant') return agentBub(m);
   if (m.media && m.role === 'assistant') return mediaBub(m.media);
   if (m.role === 'user') return '<div class="msg user">' + (m.src ? srcThumb(m.src) : '') + (m.imgs && m.imgs.length ? '<div class="uimgs">' + m.imgs.map(x => '<a href="' + esc(x.thumb) + '" target="_blank" rel="noopener" title="' + esc(x.name) + '"><img src="' + esc(x.thumb) + '" alt="' + esc(x.name) + '"></a>').join('') + '</div>' : '') + (m.docs && m.docs.length ? '<div class="docs">' + m.docs.map(d => '<span class="doc"><b>' + esc(d.kind) + '</b>' + esc(d.name) + '</span>').join('') + '</div>' : '') + (m.pics ? '<div class="docs"><span class="doc">+ ' + m.pics + ' more picture' + (m.pics > 1 ? 's' : '') + '</span></div>' : '') + '<div class="bub">' + (m.ask ? '<span class="tag">' + ({ video: 'Video', ad: 'Ad', code: 'Code', browser: 'Browser' }[m.ask] || 'Picture') + '</span>' : '') + esc(m.content) + '</div></div>';
-  return '<div class="msg ai"><div class="bub">' + (m.content ? md(m.content, m.wait) : '') + (m.wait ? '<span class="wait"><i></i><i></i><i></i>' + (m.status ? ' ' + esc(m.status) : m.thinking ? ' Thinking' : '') + '</span>' : '') + (m.error ? '<p class="err">' + esc(m.error) + '</p>' : '') + '</div>' + (m.meta ? '<div class="meta">' + esc(m.meta) + (m.content && m.at && !m.wait && 'speechSynthesis' in window ? ' · <button type="button" class="speak" data-speak="' + esc(String(m.at || '')) + '">' + (SPEAK.at === m.at && SPEAK.on ? 'Stop' : 'Listen') + '</button>' : '') + '</div>' : '') + '</div>';
+  return '<div class="msg ai"><div class="bub">' + (m.content ? md(m.content, m.wait) : '') + (m.wait ? '<span class="wait"><i></i><i></i><i></i>' + (m.status ? ' ' + esc(m.status) : m.thinking ? ' Thinking' : '') + '</span>' : '') + (m.error ? '<p class="err">' + esc(m.error) + '</p>' : '') + '</div>' + (window.TaiMemory ? window.TaiMemory.chips(m) : '') + (m.meta ? '<div class="meta">' + esc(m.meta) + (m.content && m.at && !m.wait && 'speechSynthesis' in window ? ' · <button type="button" class="speak" data-speak="' + esc(String(m.at || '')) + '">' + (SPEAK.at === m.at && SPEAK.on ? 'Stop' : 'Listen') + '</button>' : '') + '</div>' : '') + '</div>';
 }
 function drawThread(keep) {
   syncFolders();
@@ -433,6 +435,7 @@ async function send(text) {
       if (p.error) a.error = p.error;
       if (p.make) make = p.make;
       if (p.schedule) sch = p.schedule;   // the AI chose to schedule a task: the page keeps it (below)
+      if (p.mem && p.mem.length) a.mem = (a.mem || []).concat(p.mem);   // the AI saved or forgot something (Memory): a small chip under the answer
       if (p.build && buildOn()) bld = p.build;   // the AI decided the message asks for a website: Code mode builds it (TrivediAI Desktop only)   // the AI decided the message asks for a picture or a video
       if (p.done) { a.meta = (r.model || '').replace(/:latest$/, '') + ' · ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s' + (busy.stopped ? ' · stopped' : ''); break; }
       drawThread(true);

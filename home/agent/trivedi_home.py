@@ -12,8 +12,13 @@ Run:  python3 trivedi_home.py            (uses config.json next to this file)
 """
 import base64, ipaddress, json, math, mimetypes, os, re, shutil, signal, socket, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request, uuid
 
-VERSION = '1.26.0'   # 1.26.0 (Dec 19 2026): scheduled tasks: the chat AI can call schedule_task(prompt, when) and the page makes the schedule. 1.25.1 (Dec 19 2026): the chat AI knows where it is (TrivediAI Desktop with its browser, the website, the Android app) and no longer says it is in a sandbox or cannot open pages; asked to open or show a page, it writes the page again in a webpage block. 1.25.0 (Dec 19 2026): website builder: build_website from chat, design rules, a starter-page skill pack, the AI looks at the page it built (computer + phone pictures) and fixes mistakes, no invented prices, no more 'I got stuck' on a finished page, optional code.siteModel. 1.23.0 (Dec 19 2026): the chat AI decides to make a picture or video (make_picture / make_video tools; no Picture / Video buttons). 1.20.0/1.21.0: web search in chat and the Files mode brain. 1.22.0: Document mode (TrivediAI makes Word, Excel, PowerPoint and PDF files: planned by the chat model, built by make_doc.py in the Ad Maker's Python; one-time set-up setup-docs.sh). 1.17.0: browser helper for the TrivediAI Desktop app (agent_start / agent_read: the picture reader picks the next click, typing or page change; owner only). 1.16.0: a message after a video changes that video (quick edits, or only the part asked for made again). 1.15.1: ads: photos matched to scenes (picture reader), ~5 s moving scenes, small logo, reviews quoted with a name. 1.15.0: ads: his photos come to life (people move; the picture reader writes what moves), or stay still if he picks it. 1.14.0: ads: his own photos in every scene (shown as they are, slow camera move), words fit the length, American English voice (Kokoro). 1.13.0: pictures in TrivediAI chat questions go to the picture reader. 1.12.1: each answer of the AI stays in the chat (replies). 1.12.0: files (PDF, Word, Excel as text) and screenshots with any request in a code chat; delete a chat. 1.11.0: before and after pictures of each code change (sample data, Chrome on the Mac); a code change keeps going as one chat. 1.10.0: screenshots for code changes, read by Qwen3-VL. 1.9.1: a list of code changes for trivedipos.com/ai/code. 1.9.0: ads and videos are planned from what the business's website says (words + photos). 1.8.0: several pictures per video (each starts a part) and per ad (scene pictures). 1.7.0: DeepSeek V4 Flash in chat (antirez's ds4, started when picked, put away for other work). 1.6.0: Code mode (the owner asks for a change to his projects; made here on a branch, live only when he presses Make it live). 1.5.0: shared with family logins (own creations, own brand kit). 1.4.0: brand kit from the owner's website. 1.3.1: videos up to 60 s (made in parts). 1.1.0 (Dec 15 2026): TrivediAI chat (Ollama). 1.2.0: pictures and video (Draw Things). 1.3.0: Ad Maker
+VERSION = '1.27.0'   # 1.27.0 (Dec 19 2026): TrivediAI memory (remember / forget tools, the website keeps the facts) and charts (the AI writes a chart block, the page draws it). 1.26.0 (Dec 19 2026): scheduled tasks: the chat AI can call schedule_task(prompt, when) and the page makes the schedule. 1.25.1 (Dec 19 2026): the chat AI knows where it is (TrivediAI Desktop with its browser, the website, the Android app) and no longer says it is in a sandbox or cannot open pages; asked to open or show a page, it writes the page again in a webpage block. 1.25.0 (Dec 19 2026): website builder: build_website from chat, design rules, a starter-page skill pack, the AI looks at the page it built (computer + phone pictures) and fixes mistakes, no invented prices, no more 'I got stuck' on a finished page, optional code.siteModel. 1.23.0 (Dec 19 2026): the chat AI decides to make a picture or video (make_picture / make_video tools; no Picture / Video buttons). 1.20.0/1.21.0: web search in chat and the Files mode brain. 1.22.0: Document mode (TrivediAI makes Word, Excel, PowerPoint and PDF files: planned by the chat model, built by make_doc.py in the Ad Maker's Python; one-time set-up setup-docs.sh). 1.17.0: browser helper for the TrivediAI Desktop app (agent_start / agent_read: the picture reader picks the next click, typing or page change; owner only). 1.16.0: a message after a video changes that video (quick edits, or only the part asked for made again). 1.15.1: ads: photos matched to scenes (picture reader), ~5 s moving scenes, small logo, reviews quoted with a name. 1.15.0: ads: his photos come to life (people move; the picture reader writes what moves), or stay still if he picks it. 1.14.0: ads: his own photos in every scene (shown as they are, slow camera move), words fit the length, American English voice (Kokoro). 1.13.0: pictures in TrivediAI chat questions go to the picture reader. 1.12.1: each answer of the AI stays in the chat (replies). 1.12.0: files (PDF, Word, Excel as text) and screenshots with any request in a code chat; delete a chat. 1.11.0: before and after pictures of each code change (sample data, Chrome on the Mac); a code change keeps going as one chat. 1.10.0: screenshots for code changes, read by Qwen3-VL. 1.9.1: a list of code changes for trivedipos.com/ai/code. 1.9.0: ads and videos are planned from what the business's website says (words + photos). 1.8.0: several pictures per video (each starts a part) and per ad (scene pictures). 1.7.0: DeepSeek V4 Flash in chat (antirez's ds4, started when picked, put away for other work). 1.6.0: Code mode (the owner asks for a change to his projects; made here on a branch, live only when he presses Make it live). 1.5.0: shared with family logins (own creations, own brand kit). 1.4.0: brand kit from the owner's website. 1.3.1: videos up to 60 s (made in parts). 1.1.0 (Dec 15 2026): TrivediAI chat (Ollama). 1.2.0: pictures and video (Draw Things). 1.3.0: Ad Maker
 HERE = os.path.dirname(os.path.abspath(__file__))
+try:
+    import mem_tools   # remember / forget (Dec 19 2026), next to this file
+except ImportError:   # an old copy of the Mac set-up without mem_tools.py: chat works, just without memory
+    import types
+    mem_tools = types.SimpleNamespace(mem_tools=lambda on: [], MEM_NAMES=(), MEM_SYSTEM='', mem_call=lambda *a: '', mem_since=lambda a, f: ([], 0))
 CFG_PATH = os.environ.get('TRIVEDI_HOME_CONFIG') or os.path.join(HERE, 'config.json')
 POLLERS = 4                      # how many "anything for me?" calls wait at the same time
 MAX_FILE = 8 * 1024 ** 3
@@ -704,7 +709,7 @@ def surface_text(surface):
     return SURFACE_NOTE.get(surface) and (SURFACE_NOTE[surface] + SURFACE_RULES)
 
 
-def web_system(text, tools, media=None, build=False, surface='', schedule=False):
+def web_system(text, tools, media=None, build=False, surface='', schedule=False, memory=False):
     """The website's system line says nothing about the web; this adds what this Mac can do, right after its first paragraph
     (the person's project notes stay at the very end)."""
     if tools:
@@ -725,6 +730,8 @@ def web_system(text, tools, media=None, build=False, surface='', schedule=False)
                 'call schedule_task with the complete instruction and when it should run. Do not do the task now. After you call it, say at most one short friendly line. If they gave no time, ask what time first.')
     if surface or build:
         add += ' ' + (surface_text(surface or 'desktop') or '')
+    if memory:
+        add += mem_tools.MEM_SYSTEM   # Dec 19 2026: the remember / forget tools
     i = text.find('\n\n')
     return (text[:i] + ' ' + add + text[i:]) if i >= 0 else text + ' ' + add
 
@@ -851,10 +858,11 @@ def web_call(a, name, args):
     return 'Unknown tool ' + str(name)[:40]
 
 
-def ai_run(aid, model, messages, media=None, build=False, surface='', schedule=False):
+def ai_run(aid, model, messages, media=None, build=False, surface='', schedule=False, memory=False):
     a = AI[aid]
     mt = media_tools(media) + build_tools(build) + schedule_tools(schedule)
-    tools = ((web_tools() if web_on() else []) + mt) or None
+    mm = mem_tools.mem_tools(memory)   # Dec 19 2026: remember / forget (private memory kept on the website)
+    tools = ((web_tools() if web_on() else []) + mt + mm) or None
     msgs = [dict(m) for m in messages]
     orig = [m.get('content') for m in msgs]
     used = 0
@@ -866,7 +874,7 @@ def ai_run(aid, model, messages, media=None, build=False, surface='', schedule=F
     try:
         for m, o in zip(msgs, orig):   # the one system line (the website's) gets what this Mac can do
             if m.get('role') == 'system':
-                m['content'] = web_system(o, web_on(), [t['function']['name'] for t in mt if t['function']['name'] in MAKE_TOOLS], build, surface, schedule)
+                m['content'] = web_system(o, web_on(), [t['function']['name'] for t in mt if t['function']['name'] in MAKE_TOOLS], build, surface, schedule, bool(mm))
         nudged = False
         while True:
             size = sum(len(m.get('content') or '') for m in msgs) // 3 + 4096 + 1600 * sum(len(m.get('images') or []) for m in msgs) + (12000 if tools else 0)   # room for files, pictures and web pages (about 3 letters a token)
@@ -946,7 +954,9 @@ def ai_run(aid, model, messages, media=None, build=False, surface='', schedule=F
             for c in calls:
                 f = (c or {}).get('function') or {}
                 name = str(f.get('name') or '')
-                if used >= WEB_MAX_CALLS:
+                if name in mem_tools.MEM_NAMES and mm:   # memory calls are free: they are not searches
+                    res = mem_tools.mem_call(a, name, f.get('arguments'), LOCK)
+                elif used >= WEB_MAX_CALLS:
                     res = 'No more searches are allowed for this answer. Answer now with what you have.'
                 else:
                     used += 1
@@ -959,6 +969,8 @@ def ai_run(aid, model, messages, media=None, build=False, surface='', schedule=F
             a['error'] = 'The AI on the Mac stopped: ' + (str(x)[:200] or 'unknown problem')
     finally:
         with LOCK:
+            if not a['text'].strip() and not a['error'] and a.get('mem') and not a.get('make') and not a.get('build'):
+                a['text'] = 'Okay.'   # it only saved or forgot something and said nothing: the chip shows what
             a['done'], a['at'], a['thinking'], a['status'] = True, time.time(), False, ''
 
 
@@ -1023,8 +1035,9 @@ def op_ai_start(a, body):
     mf = {'image': bool(mf.get('image')), 'video': bool(mf.get('video'))}   # DeepSeek has no tools: it just chats
     bf = b.get('build') is True
     sc = b.get('schedule') is True and model != DS_NAME
+    mmf = b.get('memory') is True and model != DS_NAME   # private memory is on for this person (the website decides)
     sf = surface_name(b, bf)
-    threading.Thread(target=ds_run if model == DS_NAME else ai_run, args=(aid, msgs, sf) if model == DS_NAME else (aid, model, msgs, mf, bf, sf, sc), daemon=True).start()
+    threading.Thread(target=ds_run if model == DS_NAME else ai_run, args=(aid, msgs, sf) if model == DS_NAME else (aid, model, msgs, mf, bf, sf, sc, mmf), daemon=True).start()
     return {'id': aid, 'model': model}, None
 
 
@@ -1044,6 +1057,8 @@ def op_ai_read(a, body):
             out['build'] = v['build']
         if v.get('schedule'):
             out['schedule'] = v['schedule']
+        if v.get('mem'):   # remember / forget calls the website stores (from number memFrom on)
+            out['mem'], out['memNext'] = mem_tools.mem_since(v, a.get('memFrom'))
         if v['done']:
             v['at'] = time.time()
     return out, None
