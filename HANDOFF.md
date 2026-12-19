@@ -120,6 +120,8 @@ The entry names the agent and app, explains what changed, links the branch, comm
 
 ## Log
 
+- **Dec 19 12:40 pm, Claude:** TrivediAI Android 1.0.2: camera photo kept when Android closes the app during the camera (camUri saved + chat reopened), Api treats only a non-empty error as failure. Owner OK to upload to Play testing and send for review.
+
 - **Dec 19 10:15 am, Claude (LIVE):** web search gave empty answers: after its last allowed search gpt-oss still asked for a tool (or said nothing). Now it gets one fresh plain request with what was found as text. Tested on the Mac (Walmart hours, mug). Mac: file 48.
 
 - **Dec 19 9:25 am, Claude (LIVE, owner OK):** merged web search (chat tools web_search/open_page), Document mode (/api/tai/doc, make_doc.py, setup-docs.sh), desktop Code/Computer/Files modes and switches aicode/aidesk (off for everyone until ticked). Mac: trivedi_home 1.22.0 (file 46) + setup-docs.sh. Test installer 0.4.0 on the pre-release; public download still off.
