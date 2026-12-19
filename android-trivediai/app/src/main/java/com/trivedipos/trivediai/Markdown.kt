@@ -49,6 +49,37 @@ sealed class Blk {
 
 object Md {
     private val fence = Regex("^\\s*```(.*)$")
+    private val fileHead = Regex("^(document|sheet|pdfedit|webpage)\\b\\s*(.*)$", RegexOption.IGNORE_CASE)
+    /** A whole page (not a snippet): the same test as the website's isPage. */
+    fun isPage(c: String) = c.length > 300 && Regex("^\\s*(<!doctype\\s+html|<html[\\s>])", RegexOption.IGNORE_CASE).containsMatchIn(c) && Regex("</html>\\s*$", RegexOption.IGNORE_CASE).containsMatchIn(c)
+    /** A closed code block that is a file card (document, sheet, pdfedit, web page), or null for plain code. A web page is
+     *  ```webpage name, a ```document named *.html, or a whole page in a plain ```html block. */
+    fun asFile(head: String, body: String, closed: Boolean): Blk.File? {
+        if (!closed) return null
+        val fm = fileHead.find(head)
+        if (fm != null) {
+            val kind = fm.groupValues[1].lowercase(); val name = fm.groupValues[2].trim()
+            return if (kind == "webpage" || (kind == "document" && Regex("\\.html?\\s*$", RegexOption.IGNORE_CASE).containsMatchIn(name))) Blk.File("webpage", name, body) else Blk.File(kind, name, body)
+        }
+        if (Regex("^html?$", RegexOption.IGNORE_CASE).matches(head) && isPage(body)) return Blk.File("webpage", "website.html", body)
+        return null
+    }
+    /** Every web page in an answer, in order. */
+    fun pages(text: String): List<Blk.File> = parse(text).filterIsInstance<Blk.File>().filter { it.kind == "webpage" }
+    /** The answer with each web page cut out and replaced by a short note (older versions need not be sent again). */
+    fun withoutPages(text: String): String {
+        val lines = text.split('\n'); val out = ArrayList<String>(); var i = 0
+        while (i < lines.size) {
+            val f = fence.find(lines[i])
+            if (f == null) { out.add(lines[i]); i++; continue }
+            val start = i; val head = f.groupValues[1].trim(); val body = ArrayList<String>(); i++; var closed = false
+            while (i < lines.size) { if (lines[i].trim().startsWith("```")) { closed = true; i++; break }; body.add(lines[i]); i++ }
+            val file = asFile(head, body.joinToString("\n"), closed)
+            if (file != null && file.kind == "webpage") out.add("[A web page named " + file.name.ifEmpty { "website.html" } + " was shown here. The latest version of it is sent with the person's message.]")
+            else for (k in start until i) out.add(lines[k])
+        }
+        return out.joinToString("\n")
+    }
     fun parse(text: String): List<Blk> {
         val out = ArrayList<Blk>(); val lines = text.split('\n'); var i = 0
         val para = ArrayList<String>()
@@ -59,9 +90,8 @@ object Md {
             if (f != null) {
                 endP(); val head = f.groupValues[1].trim(); val body = ArrayList<String>(); i++; var closed = false
                 while (i < lines.size) { if (lines[i].trim().startsWith("```")) { closed = true; i++; break }; body.add(lines[i]); i++ }
-                val fm = Regex("^(document|sheet|pdfedit)\\b\\s*(.*)$", RegexOption.IGNORE_CASE).find(head)
-                if (fm != null && closed) out.add(Blk.File(fm.groupValues[1].lowercase(), fm.groupValues[2].trim(), body.joinToString("\n")))
-                else out.add(Blk.Code(head.take(20), body.joinToString("\n")))
+                val file = asFile(head, body.joinToString("\n"), closed)
+                if (file != null) out.add(file) else out.add(Blk.Code(head.take(20), body.joinToString("\n")))
                 continue
             }
             val t = l.trim()

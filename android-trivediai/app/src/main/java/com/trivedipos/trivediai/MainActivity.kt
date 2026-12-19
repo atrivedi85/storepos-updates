@@ -44,6 +44,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -104,6 +105,7 @@ fun Root() {
             S.st?.optBoolean("can") != true -> NoAccess()
             else -> ChatScreen(tick)
         }
+        S.page?.let { PageViewer(it) }
         S.alert?.let { m -> AlertDialog(onDismissRequest = { S.alert = null }, confirmButton = { TextButton(onClick = { S.alert = null }) { Text("OK") } }, text = { Text(m, color = T.ink) }, containerColor = T.panel) }
         S.note?.let { m ->
             LaunchedEffect(m) { delay(2600); if (S.note == m) S.note = null }
@@ -458,6 +460,9 @@ fun Composer(tick: Int) {
     val micPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) Voice.toggle(ctx, { S.input }, { S.input = it }, { S.say(it) }) else S.say("Allow the microphone to speak to TrivediAI.") }
     val notePerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     val busy = S.busy != null
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    val kb = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    LaunchedEffect(S.focusInput) { if (S.focusInput > 0) { delay(250); try { focus.requestFocus(); kb?.show() } catch (e: Exception) { } } }   // "Ask for a change" from a page
     fun takePhoto() { val f = File(ctx.cacheDir, "cam").apply { mkdirs() }.let { File(it, "photo-" + System.currentTimeMillis() + ".jpg") }; val u = FileProvider.getUriForFile(ctx, "com.trivedipos.trivediai.files", f); camUri = u; ctx.getSharedPreferences("tai", 0).edit().putString("camUri", u.toString()).putString("camChat", S.cur?.id ?: "").apply(); camera.launch(u) }
     fun send() {
         if (busy) { S.stop(); return }
@@ -469,7 +474,7 @@ fun Composer(tick: Int) {
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(T.panel).border(1.dp, T.line, RoundedCornerShape(24.dp)).padding(top = 6.dp)) {
             Attachments()
             BasicTextField(S.input, { S.input = it; S.guess() }, textStyle = TextStyle(color = T.ink, fontSize = 16.sp, lineHeight = 22.sp), cursorBrush = SolidColor(T.sun), maxLines = 8,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(horizontal = 16.dp, vertical = 10.dp).focusRequester(focus),
                 decorationBox = { inner -> Box { if (S.input.isEmpty()) Text(placeholder(), color = T.dim, fontSize = 16.sp); inner() } })
             Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box {

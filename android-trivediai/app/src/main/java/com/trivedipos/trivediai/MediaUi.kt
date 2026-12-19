@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.TableChart
 import androidx.compose.material3.*
@@ -22,6 +23,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -153,11 +156,19 @@ fun FileCard(f: Blk.File) {
     }
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).border(1.dp, T.line, RoundedCornerShape(14.dp)).background(T.side).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            androidx.compose.material3.Icon(when (f.kind) { "sheet" -> Icons.Outlined.TableChart; "pdfedit" -> Icons.Outlined.PictureAsPdf; else -> Icons.Outlined.Description }, null, tint = T.sun)
-            Text("  " + (if (f.kind == "pdfedit") "Change words in " + f.name.ifEmpty { "your PDF" } else f.name.ifEmpty { if (f.kind == "sheet") "Spreadsheet" else "Document" }), color = T.ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, modifier = Modifier.weight(1f))
-            Text(when (f.kind) { "sheet" -> "Excel"; "pdfedit" -> "PDF"; else -> "PDF · Word" }, color = T.dim, fontSize = 12.sp)
+            androidx.compose.material3.Icon(when (f.kind) { "sheet" -> Icons.Outlined.TableChart; "pdfedit" -> Icons.Outlined.PictureAsPdf; "webpage" -> Icons.Outlined.Language; else -> Icons.Outlined.Description }, null, tint = T.sun)
+            Text("  " + (if (f.kind == "pdfedit") "Change words in " + f.name.ifEmpty { "your PDF" } else f.name.ifEmpty { if (f.kind == "sheet") "Spreadsheet" else if (f.kind == "webpage") "website.html" else "Document" }), color = T.ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, modifier = Modifier.weight(1f))
+            Text(when (f.kind) { "sheet" -> "Excel"; "pdfedit" -> "PDF"; "webpage" -> "Web page"; else -> "PDF · Word" }, color = T.dim, fontSize = 12.sp)
         }
         when (f.kind) {
+            "webpage" -> {
+                val fn = FileSkills.htmlName(f.name)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Btn("Open page", sun = true) { S.openPage(f) }
+                    Btn("Share .html") { FileSkills.share(ctx, fn, "text/html", f.body.toByteArray()) }
+                    Btn("Save .html") { out = FileSkills.saveDownload(ctx, fn, "text/html", f.body.toByteArray()) }
+                }
+            }
             "document" -> {
                 val html = FileSkills.cleanHtml(f.body)
                 AndroidView({ c -> WebView(c).apply { settings.javaScriptEnabled = false; setBackgroundColor(android.graphics.Color.WHITE); loadDataWithBaseURL(null, html, "text/html", "utf-8", null) } },
@@ -293,4 +304,43 @@ fun BrandKit(close: () -> Unit) {
             if (err.isNotEmpty()) Text(err, color = T.bad, fontSize = 13.sp)
         }
     }, confirmButton = { TextButton(onClick = close) { Text("Done") } })
+}
+
+/** A web page the AI wrote, full screen inside the app. The page runs in its own sandbox: it cannot see the app's sign-in or the
+ *  Trivedi site, and links to other sites open in the phone's browser. */
+@android.annotation.SuppressLint("SetJavaScriptEnabled")
+@Composable
+fun PageViewer(pg: S.Page) {
+    val ctx = LocalContext.current
+    androidx.activity.compose.BackHandler { S.page = null }
+    val base = "https://page.trivedi.invalid/"
+    Column(Modifier.fillMaxSize().background(T.bg).systemBarsPadding().pointerInput(Unit) { detectTapGestures { } }) {
+        Row(Modifier.fillMaxWidth().height(52.dp).background(T.side).padding(start = 4.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { S.page = null }) { androidx.compose.material3.Icon(Icons.Filled.Close, "Close the page", tint = T.ink) }
+            Text(pg.name, color = T.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Btn("Ask for a change", sun = true) { S.page = null; S.backToPage = true; S.focusInput++ }
+        }
+        AndroidView({ c ->
+            WebView(c).apply {
+                settings.javaScriptEnabled = true; settings.domStorageEnabled = true
+                settings.allowFileAccess = false; settings.allowContentAccess = false
+                settings.setSupportMultipleWindows(false)
+                setBackgroundColor(android.graphics.Color.WHITE)
+                android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(this, false)
+                webViewClient = object : android.webkit.WebViewClient() {
+                    override fun shouldOverrideUrlLoading(v: WebView, r: android.webkit.WebResourceRequest): Boolean {
+                        val u = r.url
+                        if (u.host == "page.trivedi.invalid") return false   // jumps inside the page itself
+                        if (u.scheme == "http" || u.scheme == "https" || u.scheme == "mailto" || u.scheme == "tel") { try { c.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, u).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) { } }
+                        return true
+                    }
+                    override fun shouldInterceptRequest(v: WebView, r: android.webkit.WebResourceRequest): android.webkit.WebResourceResponse? {
+                        val h = r.url.host ?: return null   // the page may not call our own site (its sign-in lives there)
+                        return if (h == "trivedipos.com" || h.endsWith(".trivedipos.com")) android.webkit.WebResourceResponse("text/plain", "utf-8", 403, "Blocked", emptyMap(), java.io.ByteArrayInputStream(ByteArray(0))) else null
+                    }
+                }
+                loadDataWithBaseURL(base, pg.html, "text/html", "utf-8", null)
+            }
+        }, Modifier.fillMaxSize().weight(1f), onRelease = { it.destroy() })
+    }
 }
