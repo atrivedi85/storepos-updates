@@ -31,7 +31,7 @@ object Jobs {
     private const val CH = "done"
     fun channel(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel(CH, "Finished pictures, videos and ads", NotificationManager.IMPORTANCE_DEFAULT))
+        nm.createNotificationChannel(NotificationChannel(CH, "Finished pictures, videos, ads and documents", NotificationManager.IMPORTANCE_DEFAULT))
     }
     /** Keeps the list of unfinished jobs (job id + kind), so the checker knows what to ask about after the app is closed. */
     fun remember(ctx: Context, open: List<JSONObject>) {
@@ -44,7 +44,7 @@ object Jobs {
     }
     fun notifyDone(ctx: Context, md: JSONObject) {
         if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
-        val what = when (md.s("mode")) { "video" -> "Your video"; "ad" -> "Your ad"; else -> "Your picture" }
+        val what = when (md.s("mode")) { "video" -> "Your video"; "ad" -> "Your ad"; "doc" -> "Your document"; else -> "Your picture" }
         val text = when (md.s("state")) { "done" -> "$what is ready."; "review" -> "The plan for your ad is ready to check."; else -> "$what stopped: " + md.s("error").ifEmpty { "a problem on the Mac." } }
         val pi = PendingIntent.getActivity(ctx, 0, Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         channel(ctx)
