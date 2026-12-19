@@ -1,5 +1,5 @@
 'use strict';
-const { app, BaseWindow, WebContentsView, View, session, ipcMain, shell, dialog, Menu, nativeTheme } = require('electron');
+const { app, BaseWindow, BrowserWindow, WebContentsView, View, session, ipcMain, shell, dialog, Menu, nativeTheme, globalShortcut, desktopCapturer, screen } = require('electron');
 nativeTheme.themeSource = 'dark';   // owner (Dec 18 2026): everything dark: window, menus, dialogs, scroll bars, and sites that follow the system
 const path = require('path');
 const fs = require('fs');
@@ -8,6 +8,10 @@ const { Agent } = require('./lib/agent');
 const { Pane } = require('./lib/pane');
 const { makeNet } = require('./lib/net');
 const { Builder } = require('./lib/builder');
+const { Computer } = require('./lib/computer');
+const { WinInput } = require('./lib/wininput');
+const { makeOverlay } = require('./lib/overlay');
+const { capture } = require('./lib/screen');
 const { safeProjectName, inside } = require('./lib/safety');
 const { pathToFileURL } = require('url');
 
@@ -117,6 +121,28 @@ function startCode(task, chatId) {
 }
 let lastBuilder = null;
 
+// ---------- Computer mode (0.3.0): the AI sees the whole screen and uses the mouse and keyboard in any program ----------
+let winInput = null, overlay = null;
+function startComputer(task) {
+  if (process.platform !== 'win32') throw new Error('Computer mode works on Windows only.');
+  task = String(task || '').trim();
+  if (!task) throw new Error('Tell the AI what to do first.');
+  if (task.length > 2000) throw new Error('That is too long. Use fewer words.');
+  if (agent) throw new Error('A task is already running. Stop it first.');
+  if (lastBuilder) lastBuilder.stopServer();
+  if (!winInput) winInput = new WinInput();
+  overlay = makeOverlay({ BrowserWindow, screen, globalShortcut, getWin: () => win, onStop: stopTask });
+  const taskId = crypto.randomUUID();
+  const a = agent = new Computer({ task, taskId, net: makeNet(ses), input: winInput, ui: overlay, screen: { capture: () => capture({ desktopCapturer, screen }) }, emit: ev => {
+    emitLeft(ev);
+    if (['done', 'error', 'stopped'].includes(ev.type)) { if (agent === a) agent = null; pushState(); }
+  } });
+  pushState();
+  setImmediate(() => a.run());
+  return taskId;
+}
+ipcMain.on('bar:stop', e => { if (overlay && overlay.barContents() && e.sender === overlay.barContents()) stopTask(); });
+
 // ---------- window ----------
 function create() {
   const st = loadState();
@@ -155,7 +181,7 @@ function create() {
   toolbar.webContents.loadFile(path.join(__dirname, 'ui', 'toolbar.html')).then(pushState);
   layout(); win.on('resize', layout); win.on('maximize', layout); win.on('unmaximize', layout); win.on('enter-full-screen', layout); win.on('leave-full-screen', layout);
   let t; win.on('resize', () => { clearTimeout(t); t = setTimeout(saveState, 500); }); win.on('move', () => { clearTimeout(t); t = setTimeout(saveState, 500); });
-  win.on('close', () => { quitting = true; saveState(); stopTask(); if (lastBuilder) lastBuilder.stopServer(); });
+  win.on('close', () => { quitting = true; saveState(); stopTask(); try { if (winInput) winInput.close(); } catch (e) { /* ok */ } if (lastBuilder) lastBuilder.stopServer(); });
   win.on('closed', () => { for (const v of [left, pane, toolbar]) { try { v.webContents.close(); } catch (e) { /* gone */ } } win = null; });
 
   // Esc and Ctrl+Shift+S stop the task, whichever side has the keyboard
@@ -190,6 +216,7 @@ ipcMain.handle('tai:code:preview', (e, chatId) => {
   projectRoot = dir; for (const f of ['index.html', 'public/index.html', 'dist/index.html']) { const p = path.join(dir, f); if (fs.existsSync(p)) { showFile(p); return true; } }
   return false;
 });
+ipcMain.handle('tai:computer:start', (e, task) => { if (!fromLeft(e)) throw new Error('Not allowed.'); return startComputer(task); });
 ipcMain.handle('tai:stop', e => { if (fromLeft(e)) stopTask(); });
 ipcMain.handle('tai:reply', (e, r) => { if (fromLeft(e) && agent && r && r.taskId === agent.taskId) agent.reply({ yes: r.yes, always: r.always, text: r.text, done: r.done }); });
 ipcMain.handle('tai:show', e => { if (fromLeft(e)) showBrowser(); });

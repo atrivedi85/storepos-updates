@@ -12,7 +12,7 @@ Run:  python3 trivedi_home.py            (uses config.json next to this file)
 """
 import base64, json, math, mimetypes, os, re, shutil, signal, subprocess, sys, threading, time, urllib.error, urllib.request, uuid
 
-VERSION = '1.18.0'   # 1.18.0: Code mode brain for the family's TrivediAI Desktop app (build_start / build_read: the coding model picks ONE next action to write, edit, read, delete, run, preview or finish; for logins the owner turned 'coding' on). 1.17.0: browser helper for the TrivediAI Desktop app (agent_start / agent_read: the picture reader picks the next click, typing or page change; owner only). 1.16.0: a message after a video changes that video (quick edits, or only the part asked for made again). 1.15.1: ads: photos matched to scenes (picture reader), ~5 s moving scenes, small logo, reviews quoted with a name. 1.15.0: ads: his photos come to life (people move; the picture reader writes what moves), or stay still if he picks it. 1.14.0: ads: his own photos in every scene (shown as they are, slow camera move), words fit the length, American English voice (Kokoro). 1.13.0: pictures in TrivediAI chat questions go to the picture reader. 1.12.1: each answer of the AI stays in the chat (replies). 1.12.0: files (PDF, Word, Excel as text) and screenshots with any request in a code chat; delete a chat. 1.11.0: before and after pictures of each code change (sample data, Chrome on the Mac); a code change keeps going as one chat. 1.10.0: screenshots for code changes, read by Qwen3-VL. 1.9.1: a list of code changes for trivedipos.com/ai/code. 1.9.0: ads and videos are planned from what the business's website says (words + photos). 1.8.0: several pictures per video (each starts a part) and per ad (scene pictures). 1.7.0: DeepSeek V4 Flash in chat (antirez's ds4, started when picked, put away for other work). 1.6.0: Code mode (the owner asks for a change to his projects; made here on a branch, live only when he presses Make it live). 1.5.0: shared with family logins (own creations, own brand kit). 1.4.0: brand kit from the owner's website. 1.3.1: videos up to 60 s (made in parts). 1.1.0 (Dec 15 2026): TrivediAI chat (Ollama). 1.2.0: pictures and video (Draw Things). 1.3.0: Ad Maker
+VERSION = '1.19.0'   # 1.19.0: Computer mode brain for the TrivediAI Desktop app (agent_start with mode 'screen': the picture reader looks at the whole PC screen and picks a click, typing or key press at 0-1000 coordinates); the browser helper and Computer mode now also work for logins with the 'aidesk' switch. 1.18.0: Code mode brain for the family's TrivediAI Desktop app (build_start / build_read: the coding model picks ONE next action to write, edit, read, delete, run, preview or finish; for logins the owner turned 'coding' on). 1.17.0: browser helper for the TrivediAI Desktop app (agent_start / agent_read: the picture reader picks the next click, typing or page change; owner only). 1.16.0: a message after a video changes that video (quick edits, or only the part asked for made again). 1.15.1: ads: photos matched to scenes (picture reader), ~5 s moving scenes, small logo, reviews quoted with a name. 1.15.0: ads: his photos come to life (people move; the picture reader writes what moves), or stay still if he picks it. 1.14.0: ads: his own photos in every scene (shown as they are, slow camera move), words fit the length, American English voice (Kokoro). 1.13.0: pictures in TrivediAI chat questions go to the picture reader. 1.12.1: each answer of the AI stays in the chat (replies). 1.12.0: files (PDF, Word, Excel as text) and screenshots with any request in a code chat; delete a chat. 1.11.0: before and after pictures of each code change (sample data, Chrome on the Mac); a code change keeps going as one chat. 1.10.0: screenshots for code changes, read by Qwen3-VL. 1.9.1: a list of code changes for trivedipos.com/ai/code. 1.9.0: ads and videos are planned from what the business's website says (words + photos). 1.8.0: several pictures per video (each starts a part) and per ad (scene pictures). 1.7.0: DeepSeek V4 Flash in chat (antirez's ds4, started when picked, put away for other work). 1.6.0: Code mode (the owner asks for a change to his projects; made here on a branch, live only when he presses Make it live). 1.5.0: shared with family logins (own creations, own brand kit). 1.4.0: brand kit from the owner's website. 1.3.1: videos up to 60 s (made in parts). 1.1.0 (Dec 15 2026): TrivediAI chat (Ollama). 1.2.0: pictures and video (Draw Things). 1.3.0: Ad Maker
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG_PATH = os.environ.get('TRIVEDI_HOME_CONFIG') or os.path.join(HERE, 'config.json')
 POLLERS = 4                      # how many "anything for me?" calls wait at the same time
@@ -2953,7 +2953,7 @@ def _run_code(j):
 
 # ---------- Browser helper (Dec 18 2026): the brain of the TrivediAI Desktop app ----------
 # The app shows a web page and, for each step, sends the page (text, numbered elements, a screenshot). The picture reader (Ollama,
-# qwen3-vl:30b by default) picks ONE next action. Owner only. Results live in memory for 15 minutes; nothing is written to disk.
+# qwen3-vl:30b by default) picks ONE next action. The owner and logins the owner turned 'aidesk' on for (Dec 19 2026); each person reads only their own steps. Results live in memory for 15 minutes; nothing is written to disk.
 AGENT = {}                       # step id -> {'done', 'action', 'error', 't', 'who'}
 AGENT_KEEP = 900
 AGENT_DO = ('click', 'type', 'key', 'scroll', 'navigate', 'back', 'wait', 'ask_user', 'done')
@@ -2982,6 +2982,108 @@ Rules:
 7. Prefer navigate to a known web address when it is obvious (for example the settings page of a site you know).
 8. Read the HISTORY. Do not repeat an action that failed. After 2 failures of the same thing, try something else or use ask_user.
 9. If the page is still loading or nothing useful shows yet, use wait."""
+
+
+SCREEN_DO = ('click', 'double_click', 'right_click', 'type', 'key', 'scroll', 'open_app', 'wait', 'ask_user', 'done')
+SCREEN_STUCK = {'do': 'ask_user', 'say': 'I am not sure what to do next.', 'answer': 'I got stuck. Can you tell me what to do next, or do this step yourself?', 'risky': False}
+SCREEN_SYSTEM = """You control a Windows computer for the person, like a helper sitting at their keyboard. You are the Computer helper of TrivediAI. You see the TASK, a SCREENSHOT of the whole screen now, the list of open windows, the window in front, and the HISTORY of what you already did. Pick exactly ONE next action.
+
+HOW TO POINT: every position is in NORMALIZED numbers from 0 to 1000 on the screenshot, whatever its real size. x goes from 0 at the LEFT edge to 1000 at the RIGHT edge. y goes from 0 at the TOP edge to 1000 at the BOTTOM edge. So the exact middle of the screen is x=500, y=500, the top left corner is x=0, y=0, and a button in the lower right corner is about x=950, y=950. Always point at the CENTER of the thing to click. Example: a Save button that sits about three quarters of the way to the right and one tenth down is {"do": "click", "x": 750, "y": 100}.
+
+Answer with one JSON object only, no other words. Fields:
+  "do": one of "click", "double_click", "right_click", "type", "key", "scroll", "open_app", "wait", "ask_user", "done"
+  "x", "y": whole numbers 0 to 1000 (for click, double_click, right_click, scroll)
+  "text": the words to type into the thing that has focus (for type; click it first)
+  "keys": a key or a combination like "enter", "tab", "escape", "ctrl+s", "ctrl+c", "alt+tab", "win", "alt+f4" (for key)
+  "direction": "up" or "down" (for scroll), and "amount": 1 to 10 (how far)
+  "name": the program to start, like "Notepad" or "Chrome" (for open_app: it is searched in the Start menu)
+  "say": ONE short plain-English sentence of what you are doing now (always)
+  "risky": true or false (always)
+  "answer": for done, the result for the person (short and plain); for ask_user, the question
+
+Rules:
+1. NEVER type passwords, sign-in codes, security codes, card numbers or bank numbers. Use ask_user and ask the person to type it themselves, then press Continue.
+2. Set "risky": true for anything that sends, saves, deletes, buys or pays, installs or uninstalls, changes settings, restarts or shuts down, or closes something without saving. The app asks the person first. Looking, scrolling, opening a program and typing into a box are not risky.
+3. Never touch the TrivediAI window itself (the window titled TrivediAI). Do not click it, type in it or close it.
+4. If a Windows security prompt (User Account Control, "Do you want to allow this app to make changes") or a sign-in screen appears, use ask_user so the person handles it.
+5. Click first to put the cursor in a box, then type. To open a program use open_app instead of hunting for icons.
+6. When the task is finished, use "done" with a short answer of what you found or did.
+7. Read the HISTORY. Do not repeat an action that did not work. After 2 failures try something else or use ask_user.
+8. If the screen still looks like it is loading, use wait."""
+
+
+def screen_int(v):
+    """0..1000 whole number or None (the model may send 500.0 or "500")."""
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, str) and re.fullmatch(r'\s*-?\d{1,5}(\.\d+)?\s*', v):
+        v = float(v)
+    if isinstance(v, float) and v == v and abs(v) < 1e6:
+        v = int(round(v))
+    if not isinstance(v, int) or v < 0 or v > 1000:
+        return None
+    return v
+
+
+def screen_clean(o):
+    """Make the model's screen answer safe: only known actions with the right fields (coordinates whole numbers 0..1000), else ask the person."""
+    try:
+        if not isinstance(o, dict) or o.get('do') not in SCREEN_DO:
+            return dict(SCREEN_STUCK)
+        d = o['do']
+        say = re.sub(r'\s+', ' ', str(o.get('say') or '')).strip()[:200]
+        out = {'do': d, 'say': say or 'Working on it.', 'risky': o.get('risky') is True}
+        if d in ('click', 'double_click', 'right_click', 'scroll'):
+            x, y = screen_int(o.get('x')), screen_int(o.get('y'))
+            if x is None or y is None:
+                return dict(SCREEN_STUCK)
+            out['x'], out['y'] = x, y
+        if d == 'type':
+            if not isinstance(o.get('text'), str):
+                return dict(SCREEN_STUCK)
+            out['text'] = o['text'][:2000]
+        elif d == 'key':
+            k = re.sub(r'\s+', '', str(o.get('keys') or '')).lower()
+            if not re.fullmatch(r'(?:(?:ctrl|alt|shift|win)\+){0,3}(?:[a-z0-9]|f(?:[1-9]|1[0-2])|enter|tab|escape|esc|backspace|delete|space|up|down|left|right|home|end|pageup|pagedown|win)', k):
+                return dict(SCREEN_STUCK)
+            out['keys'] = k
+        elif d == 'scroll':
+            out['direction'] = 'up' if o.get('direction') == 'up' else 'down'
+            try:
+                n = int(float(o.get('amount') or 3))
+            except Exception:
+                n = 3
+            out['amount'] = max(1, min(10, n))
+        elif d == 'open_app':
+            nm = re.sub(r'\s+', ' ', str(o.get('name') or '')).strip()[:60]
+            if not nm or re.search(r'[\x00-\x1f]', nm):
+                return dict(SCREEN_STUCK)
+            out['name'] = nm
+        elif d in ('ask_user', 'done'):
+            ans = str(o.get('answer') or '').strip()[:3000]
+            if not ans:
+                if d == 'ask_user':
+                    return dict(SCREEN_STUCK)
+                ans = out['say']
+            out['answer'] = ans
+        return out
+    except Exception:
+        return dict(SCREEN_STUCK)
+
+
+def screen_prompt(b):
+    sc = b.get('screen') or {}
+    hist = []
+    for h in (b.get('history') or [])[-30:]:
+        if isinstance(h, dict):
+            bits = [str(h.get('do') or '')]
+            for k in ('x', 'y', 'text', 'keys', 'name', 'direction'):
+                if h.get(k) not in (None, ''):
+                    bits.append('%s=%s' % (k, json.dumps(h[k], ensure_ascii=False)[:200]))
+            hist.append('%d. %s -> %s | %s' % (len(hist) + 1, ' '.join(bits), str(h.get('result') or '')[:200], str(h.get('say') or '')[:150]))
+    apps = [str(x)[:120] for x in (sc.get('apps') or [])[:40]]
+    return ('TASK: %s\n\nSCREEN: %s x %s pixels (you answer in 0-1000 numbers, not pixels)\nWINDOW IN FRONT: %s\nOPEN WINDOWS:\n%s\n\nHISTORY (oldest first):\n%s\n\nPick the ONE next action now. JSON only.'
+            % (str(b.get('task') or '')[:2000], sc.get('width'), sc.get('height'), str(sc.get('focused') or '(unknown)')[:200], '\n'.join('- ' + x for x in apps) or '(none)', '\n'.join(hist) or '(nothing yet)'))
 
 
 def agent_sweep():
@@ -3049,11 +3151,12 @@ def agent_prompt(b):
 
 def agent_run(aid, model, b):
     try:
-        user = {'role': 'user', 'content': agent_prompt(b)}
+        screen = b.get('mode') == 'screen'
+        user = {'role': 'user', 'content': screen_prompt(b) if screen else agent_prompt(b)}
         shot = b.get('shot')
         if isinstance(shot, str) and shot:
             user['images'] = [shot]
-        with ollama('/api/chat', {'model': model, 'messages': [{'role': 'system', 'content': AGENT_SYSTEM}, user], 'stream': False, 'format': 'json',
+        with ollama('/api/chat', {'model': model, 'messages': [{'role': 'system', 'content': SCREEN_SYSTEM if screen else AGENT_SYSTEM}, user], 'stream': False, 'format': 'json',
                                   'keep_alive': '10m', 'options': {'temperature': 0.1}}, timeout=240) as r:
             t = (json.loads(r.read()).get('message') or {}).get('content') or ''
         t = re.sub(r'<think>.*?</think>', '', t, flags=re.S).strip()
@@ -3062,7 +3165,7 @@ def agent_run(aid, model, b):
         except Exception:
             m = re.search(r'\{.*\}', t, re.S)
             o = json.loads(m.group(0)) if m else None
-        res = {'done': True, 'action': agent_clean(o), 'error': ''}
+        res = {'done': True, 'action': (screen_clean(o) if screen else agent_clean(o)), 'error': ''}
     except Exception as x:
         res = {'done': True, 'action': None, 'error': 'The AI on the Mac could not decide the next step: ' + str(x)[:200]}
     with LOCK:
@@ -3072,12 +3175,12 @@ def agent_run(aid, model, b):
 
 
 def op_agent_start(a, body):
-    if not a.get('admin'):
-        raise ValueError('The browser helper is only for the site owner for now.')
+    if not a.get('who'):
+        raise ValueError('The desktop helpers are not turned on for your login. Ask the owner to turn it on.')
     agent_sweep()
     try:
         b = json.loads(body.decode('utf-8'))
-        assert isinstance(b, dict) and isinstance(b.get('page'), dict)
+        assert isinstance(b, dict) and (isinstance(b.get('page'), dict) or (b.get('mode') == 'screen' and isinstance(b.get('screen'), dict) and b.get('shot')))
     except Exception:
         raise ValueError('Bad request')
     ms = ai_models()
@@ -3098,11 +3201,11 @@ def op_agent_start(a, body):
 
 
 def op_agent_read(a, body):
-    if not a.get('admin'):
-        raise ValueError('The browser helper is only for the site owner for now.')
+    if not a.get('who'):
+        raise ValueError('The desktop helpers are not turned on for your login. Ask the owner to turn it on.')
     with LOCK:
         v = AGENT.get(str(a.get('id') or ''))
-        if not v:
+        if not v or v.get('who') != a.get('who'):
             raise ValueError('That step is no longer on the Mac. Try again.')
         out = {'done': bool(v['done'])}
         if v['action']:

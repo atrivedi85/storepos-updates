@@ -27,6 +27,9 @@ const mediaOn = () => !!(ST && ST.media);   // pictures and video; the Ad button
 const adOn = () => mediaOn() && !!ST.ad;
 const DESKTOP_LIVE = false;   // the "Desktop app" link shows once the owner OKs the app and it is published
 const deskOn = () => !!(window.trivediDesktop && window.trivediDesktop.start);   // inside the TrivediAI Desktop app (Windows): the Browser mode works the browser on the right
+const deskAllowed = () => deskOn() && !!(ST && ST.desk && ST.desk.allowed);   // Browser and Computer mode: the owner, and logins with the "desktop helpers" switch (Dec 19 2026)
+const compOn = () => deskAllowed() && !!(window.trivediDesktop.computer && window.trivediDesktop.computer.start);   // Computer mode: the AI sees the whole screen and uses the mouse and keyboard on this PC
+const modesOn = () => mediaOn() || deskAllowed() || buildOn();
 const buildOn = () => deskOn() && !!(ST && ST.build && ST.build.allowed) && !!(window.trivediDesktop.code && window.trivediDesktop.code.start);   // Code mode inside the Windows app: the AI builds a website or small app in a folder on this PC (only for people the owner turned it on for)
 const codeOn = () => false;   // Code mode moved to its own page, /ai/code (owner, Dec 16 2026: keep code changes apart from chats); old code cards in chats still show
 
@@ -139,7 +142,7 @@ function shell() {
           <div class="crow"><div class="plus"><button type="button" class="ib" id="clip" aria-label="Add photos, files or a picture from the camera" aria-expanded="false">${I.plus}</button>
             <div class="pmenu" id="pmenu" hidden><button type="button" id="pmFiles">${I.clip}<span>Add photos or files <i>Pictures, PDF, Word, Excel, text</i></span></button><button type="button" id="pmCam">${I.cam}<span>Take a photo <i>For example a math problem to solve</i></span></button></div></div>
             <input type="file" id="file" multiple hidden><input type="file" id="cam" accept="image/*" capture="environment" hidden>
-            ${mediaOn() || deskOn() ? `<div class="modes" id="modes"><div class="seg" role="radiogroup" aria-label="What to make">${(mediaOn() ? [['chat', 'Chat'], ['image', 'Picture'], ['video', 'Video']] : [['chat', 'Chat']]).concat(adOn() ? [['ad', 'Ad']] : []).concat(deskOn() ? [['browser', 'Browser']] : []).concat(buildOn() ? [['build', 'Code']] : []).concat(codeOn() ? [['code', 'Code']] : []).map(([k, t]) => '<button type="button" role="radio" data-mode="' + k + '">' + t + '</button>').join('')}</div>
+            ${modesOn() ? `<div class="modes" id="modes"><div class="seg" role="radiogroup" aria-label="What to make">${(mediaOn() ? [['chat', 'Chat'], ['image', 'Picture'], ['video', 'Video']] : [['chat', 'Chat']]).concat(adOn() ? [['ad', 'Ad']] : []).concat(deskAllowed() ? [['browser', 'Browser']] : []).concat(compOn() ? [['computer', 'Computer']] : []).concat(buildOn() ? [['build', 'Code']] : []).concat(codeOn() ? [['code', 'Code']] : []).map(([k, t]) => '<button type="button" role="radio" data-mode="' + k + '">' + t + '</button>').join('')}</div>
           <label class="opt" id="shapeL">Shape <select id="shape"><option value="auto">Automatic</option><option value="wide">Wide</option><option value="square">Square</option><option value="tall">Tall (phone)</option></select></label>
           <label class="opt" id="secsL">Length <select id="secs"><option value="3">3 seconds</option><option value="5">5 seconds</option><option value="8">8 seconds</option><option value="10">10 seconds</option><option value="15">15 seconds</option><option value="20">20 seconds</option><option value="30">30 seconds</option><option value="45">45 seconds</option><option value="60">1 minute</option></select></label>
           <span class="adopts" id="adOpts"><label class="opt">Shape <select id="adShape"><option value="tall">Tall (phone)</option><option value="wide">Wide</option><option value="square">Square</option></select></label>
@@ -173,7 +176,7 @@ function shell() {
   $('#form').onsubmit = e => { e.preventDefault(); busy ? stop() : send($('#q').value); };
   const q = $('#q'); q.oninput = () => { q.style.height = 'auto'; const top = Math.max(160, Math.round(window.innerHeight * 0.5)); q.style.height = Math.min(top, q.scrollHeight + 2) + 'px'; q.style.overflowY = q.scrollHeight > top ? 'auto' : 'hidden'; };   // grows with what he types, up to half the window (owner, Dec 18: like the Claude app)
   addEventListener('resize', () => q.oninput());   // the mode changes only when he taps it (owner, Dec 17)
-  if (mediaOn() || deskOn()) {
+  if (modesOn()) {
     $('#modes').addEventListener('click', e => { const b = e.target.closest('[data-mode]'); if (b) { mode = b.dataset.mode; picked = true; takePics(); drawModes(); } });
     $('#shape').onchange = () => { shape = $('#shape').value; }; $('#secs').value = String(secs); $('#secs').onchange = () => { secs = Number($('#secs').value); drawModes(); };
     $('#kitBtn').onclick = openKit;
@@ -353,7 +356,8 @@ function setBusy(b) { busy = b; const s = $('#send'); s.innerHTML = b ? I.stop :
 async function send(text) {
   text = String(text || '').trim();
   if (codeOn() && mode === 'code') return sendCode(text);
-  if (deskOn() && mode === 'browser') return sendBrowser(text);
+  if (deskAllowed() && mode === 'browser') return sendBrowser(text);
+  if (compOn() && mode === 'computer') return sendComputer(text);
   if (buildOn() && mode === 'build') return sendBuild(text);
   if (mediaOn() && mode === 'ad') return sendAd(text);
   if (text && editsNow()) { const e = editable(); attach = { from: e.job, name: e.mode === 'ad' ? 'the ad above' : 'the video above', video: true, edit: true }; mode = 'video'; return sendMedia(text); }
@@ -408,18 +412,19 @@ function oldGuess() {
   if (mode !== was) drawModes();
 }
 function drawModes() {
-  if (!mediaOn() && !deskOn()) return;
+  if (!modesOn()) return;
   const ed = editsNow(); document.querySelectorAll('#modes [data-mode]').forEach(b => { const on = b.dataset.mode === mode && !ed; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
-  $('#shapeL').hidden = mode === 'chat' || mode === 'ad' || mode === 'code' || mode === 'browser' || mode === 'build'; $('#secsL').hidden = mode !== 'video'; $('#adOpts').hidden = mode !== 'ad'; if ($('#codeOpts')) $('#codeOpts').hidden = mode !== 'code'; $('#clip').hidden = mode === 'code' || mode === 'browser' || mode === 'build';
+  $('#shapeL').hidden = mode === 'chat' || mode === 'ad' || mode === 'code' || mode === 'browser' || mode === 'computer' || mode === 'build'; $('#secsL').hidden = mode !== 'video'; $('#adOpts').hidden = mode !== 'ad'; if ($('#codeOpts')) $('#codeOpts').hidden = mode !== 'code'; $('#clip').hidden = mode === 'code' || mode === 'browser' || mode === 'computer' || mode === 'build';
   if (mode === 'code' && !codeOn()) mode = 'chat';
   if (mode === 'ad' && !adOn()) mode = 'chat';
-  if (mode === 'browser' && !deskOn()) mode = 'chat';
+  if (mode === 'browser' && !deskAllowed()) mode = 'chat';
+  if (mode === 'computer' && !compOn()) mode = 'chat';
   if (mode === 'build' && !buildOn()) mode = 'chat';
   const M = ST.media || {}, A = ST.ad || {}, vo = $('#adVoice').value;
   const miss = mode === 'image' && !M.image ? 'The picture maker is not ready on the Mac yet. ' + (M.why || '') : mode === 'video' && !M.video ? 'The video maker is not ready on the Mac yet. ' + (M.why || '') :
     mode === 'ad' && !A.ready ? 'The Ad Maker is not ready on the Mac yet. ' + (A.why || '') : mode === 'ad' && (vo === 'man' || vo === 'woman') && !A.voice ? 'The AI voice is not set up on the Mac yet. Choose "My recording" or "No voice" for now.' : mode === 'ad' && vo === 'upload' && !(attach && attach.audio) ? 'Add your recording with the paperclip.' : mode === 'code' && !ST.code.ready ? 'Code mode is not ready on the Mac yet. ' + (ST.code.why || '') : '';
-  $('#q').placeholder = mode === 'build' ? 'Tell the AI what to build (a website, a small app…)' : mode === 'browser' ? 'Tell the AI what to do in the browser' : editsNow() ? 'Say what to change in the ' + (editable().mode === 'ad' ? 'ad' : 'video') + ' above' : mode === 'video' && attach && attach.edit ? 'Say what to change in the video' : mode === 'image' ? (attach ? 'Say what to change in the picture' : 'Describe the picture to make') : mode === 'video' ? (attach ? 'Say what the video should show' : 'Describe the video to make') : mode === 'ad' ? 'Paste your ad script here' : mode === 'code' ? 'Say what to change, in plain words' : 'Ask TrivediAI anything';
-  $('#fine').textContent = mode === 'build' ? 'The AI builds in a folder on this PC (Documents › TrivediAI Projects). It asks before it runs or deletes anything.' : mode === 'browser' ? 'The AI works in the browser on the right. It asks before it saves, sends or deletes anything. You type passwords yourself.' : editsNow() ? (editable().mode === 'ad' ? 'Your message changes the ad above (shorter, cut a part, words on screen, music, a voice).' : 'Your message changes the video above (shorter, words on screen, music, a voice, or what it shows).') + ' To ask something else, tap Chat first.' : miss || (mode === 'video' ? (secs > 10 ? 'Longer than 10 seconds: made in parts of up to 10 s that carry on from each other, about ' + Math.round(secs / 10 * 4) + ' minutes. Chat waits until it is done.' : 'Videos take a few minutes. While one is being made, chat answers wait until it is done.') : mode === 'image' ? 'Pictures take about half a minute. Everything is made on our own Mac.' : mode === 'ad' ? 'You check the scenes before anything is made. Your logo, ending card and music come from the Brand kit.' : mode === 'code' ? 'The AI on the Mac makes the change in its own copy. Nothing goes live until you press Make it live.' : 'TrivediAI can be wrong. Check anything important. Your chats are saved in your account.');
+  $('#q').placeholder = mode === 'build' ? 'Tell the AI what to build (a website, a small app…)' : mode === 'browser' ? 'Tell the AI what to do in the browser' : mode === 'computer' ? 'Tell the AI what to do on this PC' : editsNow() ? 'Say what to change in the ' + (editable().mode === 'ad' ? 'ad' : 'video') + ' above' : mode === 'video' && attach && attach.edit ? 'Say what to change in the video' : mode === 'image' ? (attach ? 'Say what to change in the picture' : 'Describe the picture to make') : mode === 'video' ? (attach ? 'Say what the video should show' : 'Describe the video to make') : mode === 'ad' ? 'Paste your ad script here' : mode === 'code' ? 'Say what to change, in plain words' : 'Ask TrivediAI anything';
+  $('#fine').textContent = mode === 'build' ? 'The AI builds in a folder on this PC (Documents › TrivediAI Projects). It asks before it runs or deletes anything.' : mode === 'browser' ? 'The AI works in the browser on the right. It asks before it saves, sends or deletes anything. You type passwords yourself.' : mode === 'computer' ? 'The AI uses your mouse and keyboard. It asks before it saves, sends, deletes or installs anything. Press Ctrl+Shift+F12 to stop.' : editsNow() ? (editable().mode === 'ad' ? 'Your message changes the ad above (shorter, cut a part, words on screen, music, a voice).' : 'Your message changes the video above (shorter, words on screen, music, a voice, or what it shows).') + ' To ask something else, tap Chat first.' : miss || (mode === 'video' ? (secs > 10 ? 'Longer than 10 seconds: made in parts of up to 10 s that carry on from each other, about ' + Math.round(secs / 10 * 4) + ' minutes. Chat waits until it is done.' : 'Videos take a few minutes. While one is being made, chat answers wait until it is done.') : mode === 'image' ? 'Pictures take about half a minute. Everything is made on our own Mac.' : mode === 'ad' ? 'You check the scenes before anything is made. Your logo, ending card and music come from the Brand kit.' : mode === 'code' ? 'The AI on the Mac makes the change in its own copy. Nothing goes live until you press Make it live.' : 'TrivediAI can be wrong. Check anything important. Your chats are saved in your account.');
   if (!miss && mode === 'chat' && pics.length) $('#fine').textContent = 'Your picture' + (pics.length > 1 ? 's are' : ' is') + ' read by the picture reader on the Mac (it can read handwriting, math problems and documents).';
   $('#fine').classList.toggle('warn', !!miss);
 }
@@ -930,16 +935,16 @@ boot();
 let AGENT_ACTIVE = '';   // the task that is running right now (older cards in a saved chat are shown as stopped)
 function findAgent(id) { for (const c of chats) for (const m of c.msgs || []) if (m.agent && m.agent.taskId === id) return { chat: c, m }; return null; }
 function agentBub(m) {
-  const g = m.agent, bld = g.kind === 'build', live = g.taskId && g.taskId === AGENT_ACTIVE && ['running', 'asking', 'confirm'].includes(g.state), state = !live && ['running', 'asking', 'confirm'].includes(g.state) ? 'stopped' : g.state, id = esc(g.taskId || '');
+  const g = m.agent, bld = g.kind === 'build', cmp = g.kind === 'computer', live = g.taskId && g.taskId === AGENT_ACTIVE && ['running', 'asking', 'confirm'].includes(g.state), state = !live && ['running', 'asking', 'confirm'].includes(g.state) ? 'stopped' : g.state, id = esc(g.taskId || '');
   let body = (g.steps && g.steps.length ? '<ol class="steps agsteps">' + g.steps.map(x => '<li>' + esc(x) + '</li>').join('') + '</ol>' : '');
   if (bld && g.files && g.files.length && (live || state === 'done')) body += '<details class="bfiles"><summary>' + g.files.length + ' file' + (g.files.length === 1 ? '' : 's') + ' in the project</summary><div>' + g.files.slice(0, 80).map(f => '<code>' + esc(f) + '</code>').join(' ') + '</div></details>';
-  if (live && g.state === 'running') body += '<div class="prog"><span class="wait"><i></i><i></i><i></i></span><b>' + (bld ? 'Building in the folder on this PC…' : 'Working in the browser on the right…') + '</b></div><div class="acts"><button type="button" class="btn line sm" data-agstop="' + id + '">Stop</button></div>';
+  if (live && g.state === 'running') body += '<div class="prog"><span class="wait"><i></i><i></i><i></i></span><b>' + (bld ? 'Building in the folder on this PC…' : cmp ? 'Using your computer… (Ctrl+Shift+F12 stops)' : 'Working in the browser on the right…') + '</b></div><div class="acts"><button type="button" class="btn line sm" data-agstop="' + id + '">Stop</button></div>';
   else if (live && g.state === 'confirm') body += '<p class="sum"><b>' + (bld && g.kind2 === 'run' ? 'Run this command on your PC?' : bld && g.kind2 === 'delete' ? 'Delete this from the project?' : 'Is this OK?') + '</b> ' + esc(g.say || '') + (g.label && !(bld && g.cmd) ? ' <span class="hint">(' + esc(g.label) + ')</span>' : '') + '</p>' + (bld && g.cmd ? '<pre class="cmdbox"><code>' + esc(g.cmd) + '</code></pre>' : '') + '<div class="acts"><button type="button" class="btn sun sm" data-agyes="' + id + '">Yes, do it</button>' + (bld && g.cmd && g.remember ? '<button type="button" class="btn line sm" data-agalways="' + id + '">Yes, and don\'t ask again for this</button>' : '') + '<button type="button" class="btn line sm" data-agno="' + id + '">No</button><button type="button" class="btn line sm" data-agstop="' + id + '">Stop</button></div>';
-  else if (live && g.state === 'asking') body += '<p class="sum">' + esc(g.question || '') + '</p><label class="more"><textarea rows="2" id="agt-' + id + '" placeholder="Type here, then press Continue"></textarea></label><div class="acts"><button type="button" class="btn sun sm" data-agcont="' + id + '">Continue</button><button type="button" class="btn line sm" data-agdone="' + id + '">Done</button><button type="button" class="btn line sm" data-agstop="' + id + '">Stop</button></div>';
+  else if (live && g.state === 'asking') body += '<p class="sum">' + esc(g.question || '') + '</p>' + (g.takeover || g.sensitive ? '' : '<label class="more"><textarea rows="2" id="agt-' + id + '" placeholder="Type here, then press Continue"></textarea></label>') + '<div class="acts"><button type="button" class="btn sun sm" data-agcont="' + id + '">Continue</button>' + (g.takeover ? '' : '<button type="button" class="btn line sm" data-agdone="' + id + '">Done</button>') + '<button type="button" class="btn line sm" data-agstop="' + id + '">Stop</button></div>';
   else if (state === 'done') body += '<p class="sum">' + esc(g.answer || 'Finished.') + '</p>' + (bld ? '<div class="acts"><button type="button" class="btn line sm" data-agfolder="' + id + '">Open folder</button><button type="button" class="btn line sm" data-agprev="' + id + '">Show preview</button></div>' : '');
   else if (state === 'failed') body += '<p class="err">' + esc(g.error || 'Something went wrong.') + '</p>';
   else body += '<p class="hint">Stopped.</p>';
-  return '<div class="msg ai"><div class="bub media">' + body + '</div><div class="meta">' + (bld ? 'Code task' : 'Browser task') + (state === 'done' ? ' · finished' : '') + '</div></div>';
+  return '<div class="msg ai"><div class="bub media">' + body + '</div><div class="meta">' + (bld ? 'Code task' : cmp ? 'Computer task' : 'Browser task') + (state === 'done' ? ' · finished' : '') + '</div></div>';
 }
 function agentClick(e) {
   const D = window.trivediDesktop; if (!D) return false;
@@ -960,7 +965,7 @@ function agentEvent(ev) {
   const g = f.m.agent;
   if (ev.files) g.files = ev.files;
   if (ev.type === 'step') { g.state = 'running'; if (ev.say) g.steps.push(ev.say); }
-  else if (ev.type === 'ask') { g.state = 'asking'; g.question = ev.say || ev.answer || 'Please help with this step.'; }
+  else if (ev.type === 'ask') { g.state = 'asking'; g.question = ev.say || ev.answer || 'Please help with this step.'; g.takeover = !!ev.takeover; g.sensitive = !!ev.sensitive; }
   else if (ev.type === 'confirm') { g.state = 'confirm'; g.say = ev.say || ''; g.label = ev.label || ''; g.cmd = ev.cmd || ''; g.kind2 = ev.kind || ''; g.remember = !!ev.remember; }
   else if (ev.type === 'done') { g.state = 'done'; g.answer = ev.answer || ev.say || 'Finished.'; }
   else if (ev.type === 'error') { g.state = 'failed'; g.error = ev.say || ev.answer || 'Something went wrong.'; }
@@ -995,5 +1000,20 @@ async function sendBuild(text) {
   drawChats(); drawThread(); save();
   try { const id = await D.code.start(text, cur.id); g.taskId = id; AGENT_ACTIVE = id; D.showBrowser && D.showBrowser(); }
   catch (err) { g.state = 'failed'; g.error = err && err.message ? err.message : 'The task could not start.'; }
+  AGENT_PENDING = null; drawThread(true); save();
+}
+
+/* ----- Computer mode (TrivediAI Desktop for Windows only): the AI sees the whole screen and uses the mouse and keyboard in any program ----- */
+async function sendComputer(text) {
+  if (!text || AGENT_ACTIVE) { if (AGENT_ACTIVE) alert('A task is still running. Stop it first, or wait until it finishes.'); return; }
+  const D = window.trivediDesktop;
+  if (!agentWired) { agentWired = true; D.onEvent(agentEvent); }
+  if (!cur) { cur = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), msgs: [], proj: newProj }; chats.unshift(cur); newProj = ''; }
+  const g = AGENT_PENDING = { kind: 'computer', taskId: '', task: text, steps: [], state: 'running', answer: '' };
+  cur.msgs.push({ role: 'user', content: text, ask: 'computer' }); cur.msgs.push({ role: 'assistant', content: '', agent: g });
+  $('#q').value = ''; $('#q').style.height = 'auto'; picked = false; mode = 'chat'; drawModes();
+  drawChats(); drawThread(); save();
+  try { const id = await D.computer.start(text, cur.id); g.taskId = id; AGENT_ACTIVE = id; }
+  catch (err) { g.state = 'failed'; g.error = err && err.message ? err.message : 'The computer task could not start.'; }
   AGENT_PENDING = null; drawThread(true); save();
 }

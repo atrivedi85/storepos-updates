@@ -15,6 +15,9 @@ if (location.origin === 'https://trivedipos.com') {
       openFolder: chatId => ipcRenderer.invoke('tai:code:folder', String(chatId || '')),
       preview: chatId => ipcRenderer.invoke('tai:code:preview', String(chatId || '')),
     },
+    computer: {   // Computer mode: the AI uses the mouse and keyboard on this PC (events, reply and stop are the same as for Browser mode)
+      start: (task, chatId) => ipcRenderer.invoke('tai:computer:start', String(task || ''), String(chatId || '')),
+    },
     showBrowser: () => ipcRenderer.invoke('tai:show'),
     hideBrowser: () => ipcRenderer.invoke('tai:hide'),
     openUrl: url => ipcRenderer.invoke('tai:open', String(url || '')),
