@@ -120,6 +120,8 @@ The entry names the agent and app, explains what changed, links the branch, comm
 
 ## Log
 
+- **Dec 19 2026, Claude helper:** NEW TEST (branch `ai-page-smoke-test`, NOT merged, not live): `cloud/test/ai-page.test.mjs` runs the real TrivediAI page (`cloud/site/ai/index.html` + `app.js`) in jsdom with a pretend server, types a question and presses Send. Checks: a plain answer shows and nothing is left on "Thinking" with no page errors; a "make a picture" answer posts /api/tai/media; the mode bar has Chat but no Picture/Video. Fails on the old app.js (before 40ea0f0, `make is not defined`). CI: `cloud.yml` now also installs jsdom@24 next to ws in /opt/npm-tools. Locally: `npm install --prefix /opt/npm-tools jsdom@24`. No site code changed.
+
 - **Dec 19 2:05 pm, Claude (cloud):** FIX live: app.js send() used `make` outside the try block where it was declared (ReferenceError after every chat answer, chats stuck on "Thinking"). Declared at the top of send(). Also LIVE: TrivediAI Desktop 0.4.1 published (trivediai-desktop-latest) + Download page section + sidebar link.
 
 - **Dec 19 1:40 pm, Claude (cloud):** LIVE (owner OK): TrivediAI chat has no Picture / Video buttons; the chat AI decides (make_picture / make_video tools, branch ai-auto-media merged). Mac program 1.23.0 installed with file 50 (tested first with file 49: 10/10 right on gpt-oss and qwen3-vl). Android app unchanged (never sends auto:true) until 1.0.3.
