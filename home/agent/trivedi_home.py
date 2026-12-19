@@ -440,7 +440,7 @@ def ai_sweep():
 # ---------- Web search for TrivediAI chat (Dec 19 2026) ----------
 # The chat model gets two tools: web_search(query) and open_page(url). No key needed: search uses DuckDuckGo's plain HTML page.
 # open_page refuses the Mac's own network (localhost, 10.x, 192.168.x ...) so the website can never be used to reach the owner's home network.
-WEB_MAX_CALLS = 4
+WEB_MAX_CALLS = 6
 WEB_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Safari/605.1.15'
 
 
@@ -463,7 +463,7 @@ def web_system(text, tools):
     """The website's system line says nothing about the web; this adds what this Mac can do, right after its first paragraph
     (the person's project notes stay at the very end)."""
     if tools:
-        add = ('Today is ' + time.strftime('%A, %B %d, %Y') + '. You can search the web with your tools (web_search, open_page). Use them for anything current: prices, products, where to buy something, news, opening hours, '
+        add = ('Today is ' + time.strftime('%A, %B %d, %Y') + ' (count "today", "tomorrow" and "this weekend" from this date). You can search the web with your tools (web_search, open_page). Use them for anything current: prices, products, where to buy something, news, opening hours, '
                'facts you are unsure of. Search first, open a page only if the snippets are not enough. After using them, answer plainly and end with a line "Sources:" followed by the links you used as markdown links '
                '(for example [Store name](https://...)). Never say that you cannot browse the internet.')
     else:
@@ -607,6 +607,7 @@ def ai_run(aid, model, messages):
         for m, o in zip(msgs, orig):   # the one system line (the website's) gets what this Mac can do
             if m.get('role') == 'system':
                 m['content'] = web_system(o, bool(tools))
+        nudged = False
         while True:
             size = sum(len(m.get('content') or '') for m in msgs) // 3 + 4096 + 1600 * sum(len(m.get('images') or []) for m in msgs) + (12000 if tools else 0)   # room for files, pictures and web pages (about 3 letters a token)
             ctx = 32768 if size <= 32768 else 65536 if size <= 65536 else 131072   # few sizes: Ollama reloads a model when this changes
@@ -652,6 +653,10 @@ def ai_run(aid, model, messages):
                             n, d = m.get('eval_count') or 0, m.get('eval_duration') or 0
                             a['stats'] = {'words': n, 'perSec': round(n / (d / 1e9), 1) if d else 0}
             if retry:
+                continue
+            if not calls and not said.strip() and used and not a['stop'].is_set() and not nudged:   # searched, then said nothing (Dec 19 2026): ask once for the answer
+                nudged = True
+                msgs.append({'role': 'user', 'content': 'Now write your answer to my question using what you found, and end with Sources: and the links you used.'})
                 continue
             if not calls or a['stop'].is_set() or 'tools' not in payload:
                 break
