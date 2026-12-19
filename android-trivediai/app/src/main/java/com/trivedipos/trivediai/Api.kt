@@ -55,7 +55,7 @@ object Api {
         r.use {
             val txt = it.body?.string() ?: ""
             val j = try { JSONObject(txt) } catch (e: Exception) { JSONObject() }
-            if (!it.isSuccessful || j.has("error")) throw ApiError(it.code, j.optString("error").ifEmpty { if (it.code == 401) "Please sign in again." else "Error " + it.code })
+            if (!it.isSuccessful || j.optString("error").isNotEmpty()) throw ApiError(it.code, j.optString("error").ifEmpty { if (it.code == 401) "Please sign in again." else "Error " + it.code })
             j
         }
     }

@@ -106,6 +106,8 @@ object S {
 
     // ---------------- chats and projects ----------------
     fun newChat(proj: String = "") { if (busy != null) return; cur = null; newProj = proj; bump() }
+    /** After Android closed the app for the camera: open the chat the person was in again, once the chat list is loaded. */
+    fun reopen(id: String) = scope.launch { repeat(60) { val c = chats.firstOrNull { it.id == id }; if (c != null) { if (cur == null) openChat(c); return@launch }; delay(250) } }
     fun openChat(c: Chat) = scope.launch {
         if (c.msgs == null) {
             if (Api.demo) c.msgs = ArrayList() else try {
