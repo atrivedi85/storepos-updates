@@ -1,0 +1,12 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:transparent;overflow:hidden;font:14px/1.2 "Segoe UI",system-ui,sans-serif}
+.bar{display:flex;align-items:center;gap:12px;height:100%;padding:0 8px 0 16px;background:#1f1e1d;color:#f4f1ea;border:2px solid #ff7a1a;border-radius:0 0 12px 12px;border-top:0}
+.dot{width:10px;height:10px;border-radius:50%;background:#ff7a1a;flex:none;animation:p 1.4s ease-in-out infinite}@keyframes p{50%{opacity:.35}}
+.t{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+button{font:inherit;color:#fff;background:#e8590c;border:0;border-radius:8px;height:30px;padding:0 14px;font-weight:700;cursor:pointer}button:hover{background:#ff6b1a}
+</style></head><body>
+<div class="bar"><span class="dot"></span><span class="t">TrivediAI is using your computer</span><button id="s" title="Stop (Ctrl+Shift+F12)">Stop (Ctrl+Shift+F12)</button></div>
+<script>document.getElementById('s').onclick=()=>bar.stop();</script></body></html>

@@ -13,7 +13,7 @@ The browser on the right keeps its own sign-ins (Home Assistant, UniFi, Google a
   Those boxes are also blurred to dots in the picture the AI sees.
 - Before anything that looks like saving, sending, deleting, paying, restarting, signing out, installing, updating, creating or adding
   (or any step the AI marks risky) the chat asks **Yes / No**. No is told to the AI and it carries on another way.
-- Only web addresses (http, https) can be opened. At most 40 steps per task. **Stop** (button, Esc, or Ctrl+Shift+S) ends it at once.
+- Only web addresses (http, https) can be opened. At most 40 steps per task (60 in Code and Computer mode). **Stop** (button, Esc, or Ctrl+Shift+S) ends it at once.
 - While a task runs the browser has an orange border and the toolbar has a big Stop button.
 - Only trivedipos.com pages may use the app's buttons. No tracking; nothing is sent anywhere except to trivedipos.com (the AI steps) and the update check on GitHub.
 
@@ -22,6 +22,18 @@ The browser on the right keeps its own sign-ins (Home Assistant, UniFi, Google a
 2. `lib/net.js` sends it to `POST /api/tai/agent/step` and polls `GET /api/tai/agent/read?id=` (with the same sign-in as the chat).
 3. `lib/agent.js` checks the answer against `lib/safety.js`, then `lib/pane.js` does it with real mouse and keyboard events.
 4. Each step is sent to the chat page (`window.trivediDesktop`, see `preload.js`). The website side is in `cloud/site/ai/app.js` ("Browser mode").
+
+## Code mode (0.2.0): build a website or small app in a folder on this PC
+In the chat, tap **Code** (shown only when the owner has turned it on for the account) and say what to build. The AI writes the files into
+`Documents\TrivediAI Projects\<name>\` (one chat = one project; a second message in the same chat changes the same project; the folder name comes from the first message).
+- `lib/builder.js` is the loop (up to 60 steps). Each step it sends the file list (no node_modules, .git, dist/build, files over 200 KB, pictures and other binary files),
+  the text of files the AI asked to read plus key files (index.html, package.json, README.md, main file; up to 300000 letters), and what the last command printed, to `POST /api/tai/build/step`, then polls `GET /api/tai/build/read?id=`.
+- Actions: write, edit, read (applied at once, only inside the project folder), delete (asks Yes/No), run (always asks Yes/No and shows the exact command; "Yes, and don't ask again for this" lasts until the app closes), preview, ask_user, done.
+- `lib/safety.js` `safeProjectPath`: no `..`, no full paths, no drive letters or ":" in names, no links that lead outside, and the AI may not create .exe .bat .cmd .ps1 .vbs .scr .dll files.
+- `lib/runner.js` runs commands (Windows: cmd.exe /d /s /c, no window, 10 minute limit, last 8000 letters kept). A command still running after 15 s is treated as a server: it keeps running in the background and is stopped when a new run starts, on Stop, or when the next task starts (after a finished task that showed it in the preview it keeps running until the next task or the app closes).
+- Preview: an .html file inside the project (file://, the browser pane refuses other file:// pages) or a localhost address.
+- Stop / Esc / Ctrl+Shift+S ends the task and kills the running command. The pane gets the orange border while it works.
+- Tests: `test/builder.test.mjs` (fake server + temp folder).
 
 ## Build and publish
 - Nothing to install on a PC: the GitHub Action **desktop-trivediai** builds on GitHub (`windows-latest`).
@@ -35,3 +47,21 @@ The browser on the right keeps its own sign-ins (Home Assistant, UniFi, Google a
 ## Tests
 `cd desktop-trivediai && npm install && npm test` (page reader on a fake page, safety rules, the loop with a fake server).
 Real Electron check: `xvfb-run -a npx electron --no-sandbox test/smoke-electron.cjs` (Linux) or `npx electron test/smoke-electron.cjs` (Windows).
+
+## Computer mode (0.3.0): the AI uses your whole PC
+In the chat, tap **Computer** (shown only when the owner turned on "TrivediAI desktop helpers" for the login; Browser mode needs the same switch) and say what to do ("Open Notepad and write a shopping list").
+The AI looks at a picture of the whole screen and clicks, types and presses keys in any program, step by step (up to 60 steps).
+- While it works the TrivediAI window steps aside so the AI sees the real desktop. A dark bar at the top centre says "TrivediAI is using your computer" with a Stop button, and a thin orange border runs round the screen. Both are hidden from the AI's picture and the border lets your mouse through.
+- **Stop**: the bar's button, or **Ctrl+Shift+F12** from anywhere. If you move the mouse yourself (more than 150 pixels) it pauses and asks "Do you want to take over? Continue / Stop".
+- It asks **Yes / No** (the chat window comes back for the question) before anything risky, before the keys Enter, Ctrl+S, Delete and Alt+F4, and before opening a program. It never types passwords, codes or card numbers: it asks you to type them. It cannot click a Windows security prompt (UAC); it asks you.
+- Windows only. `lib/computer.js` is the loop; `lib/wininput.js` keeps one hidden PowerShell open with a small C# class (user32 SetCursorPos / SendInput; no native npm modules) and gets one line per action; `lib/screen.js` takes the picture (JPEG about 1280 wide) and reports the REAL screen size (points times the Windows scale, so 150 % works); the AI answers positions as 0-1000 numbers across the picture, which are turned into real pixels. `lib/overlay.js` makes the bar and the border.
+- Server side: `POST /api/tai/agent/step` with `mode: 'screen'` (`cloud/src/ai.js`); the Mac's brain is `screen_*` in `home/agent/trivedi_home.py` (1.19.0, qwen3-vl).
+
+## Files mode (0.4.0): the AI works with files and folders on your PC
+In the chat, tap **Files** (same switch as Browser and Computer), press **Choose folder** (a Windows window "Choose a folder for the AI"; you can add up to 5 folders, remembered per chat) and say what to do: "Sort my Downloads by type", "Rename these photos by date", "Summarize the PDFs in this folder", "Make a list of what is in this folder as a CSV".
+- The AI can only touch things inside the folders you chose. Windows, Program Files, ProgramData, AppData, a whole drive and your whole user folder cannot be chosen. `..`, full paths and links that lead outside are refused.
+- It asks Yes / No before it moves, renames or deletes. Deleted files go to the Recycle Bin. It never overwrites: a taken name gets " (2)". For a big job (more than 20 files) it shows ONE plan ("The AI wants to move 143 files: ...") and you say Yes once; the app refuses a 21st single change and asks the AI to use a plan.
+- **Put everything back** (on the finished bubble) reverses the task's moves, renames, copies, new files and new folders. It works until the app is closed. Files deleted to the Recycle Bin are restored from there.
+- It reads text, CSV, JSON, HTML, MD and PDFs that contain text (`lib/pdftext.js`, a small pure-JS reader). Pictures, Word and Excel are not read yet.
+- Code: `lib/files.js` (the loop, 80 steps; `rootProblem()` is the "which folders are allowed" rule, testable for Windows on any OS), `main.js` (dialog, per-chat folders in `files-folders.json`, undo), `test/files.test.mjs`.
+- Server side: `POST /api/tai/files/step` and `GET /api/tai/files/read` (`cloud/src/ai.js`); the Mac's brain is `files_*` in `home/agent/trivedi_home.py` (1.21.0, gpt-oss:120b, config key `files.model`).

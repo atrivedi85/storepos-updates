@@ -1,5 +1,5 @@
 'use strict';
-const { app, BaseWindow, WebContentsView, View, session, ipcMain, shell, dialog, Menu, nativeTheme } = require('electron');
+const { app, BaseWindow, BrowserWindow, WebContentsView, View, session, ipcMain, shell, dialog, Menu, nativeTheme, globalShortcut, desktopCapturer, screen } = require('electron');
 nativeTheme.themeSource = 'dark';   // owner (Dec 18 2026): everything dark: window, menus, dialogs, scroll bars, and sites that follow the system
 const path = require('path');
 const fs = require('fs');
@@ -7,12 +7,22 @@ const crypto = require('crypto');
 const { Agent } = require('./lib/agent');
 const { Pane } = require('./lib/pane');
 const { makeNet } = require('./lib/net');
+const { Builder } = require('./lib/builder');
+const { Computer } = require('./lib/computer');
+const { Files, rootProblem } = require('./lib/files');
+const { WinInput } = require('./lib/wininput');
+const { makeOverlay } = require('./lib/overlay');
+const { capture } = require('./lib/screen');
+const { safeProjectName, inside } = require('./lib/safety');
+const { pathToFileURL } = require('url');
 
 const HOME = 'https://trivedipos.com/ai/';
 const UPDATE_URL = 'https://github.com/atrivedi85/storepos-updates/releases/download/trivediai-desktop-latest/';
 const TOOLBAR_H = 44, GLOW = 3, SPLIT = 0.42;
 const IDLE = '#1f1e1d', ORANGE = '#ff7a1a';
 
+let projectRoot = null;   // the folder of the Code task that is running or ran last: the browser pane may open files only from here
+const approvedCmds = new Map();   // project folder -> commands the person said "don't ask again" for (until the app closes)
 let win, left, frame, toolbar, pane, ses, paneSes, agent = null, browserVisible = true, quitting = false;
 
 // ---------- one copy only; remember the window ----------
@@ -59,6 +69,7 @@ function openInPane(url) { const u = normalize(url); if (!u || !/^https?:/i.test
 // ---------- the task ----------
 function emitLeft(ev) { if (left && !left.webContents.isDestroyed()) left.webContents.send('tai:event', ev); }
 function startTask(task) {
+  if (lastBuilder) lastBuilder.stopServer();
   task = String(task || '').trim();
   if (!task) throw new Error('Tell the AI what to do first.');
   if (task.length > 4000) throw new Error('That is too long. Use fewer words.');
@@ -74,6 +85,115 @@ function startTask(task) {
   return taskId;
 }
 function stopTask() { if (agent) agent.stop(); }
+
+// ---------- Code mode: build a website or small app in a folder on this PC ----------
+const PROJECTS_DIR = () => path.join(app.getPath('documents'), 'TrivediAI Projects');
+const mapFile = () => path.join(app.getPath('userData'), 'projects.json');
+function loadMap() { try { const m = JSON.parse(fs.readFileSync(mapFile(), 'utf8')); return m && typeof m === 'object' ? m : {}; } catch (e) { return {}; } }
+function projectFor(chatId, task) {   // one chat = one project folder; the same chat keeps using it
+  const id = String(chatId || '').replace(/[^\w-]/g, '').slice(0, 60) || 'chat';
+  const map = loadMap(); let dir = map[id];
+  if (!dir || !inside(PROJECTS_DIR(), path.resolve(dir))) {
+    dir = path.join(PROJECTS_DIR(), safeProjectName(task)); map[id] = dir;
+    try { fs.mkdirSync(path.dirname(mapFile()), { recursive: true }); fs.writeFileSync(mapFile(), JSON.stringify(map)); } catch (e) { /* not important */ }
+  }
+  fs.mkdirSync(dir, { recursive: true });
+  return dir;
+}
+function showFile(file) { if (!projectRoot || !inside(projectRoot, path.resolve(file))) return; showBrowser(); pane.webContents.loadURL(pathToFileURL(file).href).catch(() => {}); }
+function startCode(task, chatId) {
+  task = String(task || '').trim();
+  if (!task) throw new Error('Tell the AI what to build first.');
+  if (task.length > 6000) throw new Error('That is too long. Use fewer words.');
+  if (agent) throw new Error('A task is already running. Stop it first.');
+  const root = projectRoot = projectFor(chatId, task);
+  if (!approvedCmds.has(root)) approvedCmds.set(root, new Set());
+  showBrowser();
+  const taskId = crypto.randomUUID();
+  const a = agent = new Builder({ task, taskId, root, net: makeNet(ses, 'build'), approved: approvedCmds.get(root),
+    preview: p => { if (p.file) showFile(p.file); else if (p.url) { showBrowser(); pane.webContents.loadURL(p.url).catch(() => {}); } },
+    emit: ev => {
+      emitLeft(ev);
+      if (['done', 'error', 'stopped'].includes(ev.type)) { if (agent === a) agent = null; glow(false); pushState(); }
+    } });
+  lastBuilder = a; glow(true); pushState();
+  setImmediate(() => a.run());
+  return taskId;
+}
+let lastBuilder = null;
+
+// ---------- Files mode (0.4.0): the AI works with files and folders on this PC, only inside the folders the person chose ----------
+const filesMapFile = () => path.join(app.getPath('userData'), 'files-folders.json');
+function loadFilesMap() { try { const m = JSON.parse(fs.readFileSync(filesMapFile(), 'utf8')); return m && typeof m === 'object' ? m : {}; } catch (e) { return {}; } }
+function saveFilesMap(m) { try { fs.mkdirSync(path.dirname(filesMapFile()), { recursive: true }); fs.writeFileSync(filesMapFile(), JSON.stringify(m)); } catch (e) { /* not important */ } }
+const chatKey = chatId => String(chatId || '').replace(/[^\w-]/g, '').slice(0, 60) || 'chat';
+function foldersFor(chatId) {   // the folders chosen for this chat that still exist and are still allowed
+  return (loadFilesMap()[chatKey(chatId)] || []).filter(p => typeof p === 'string' && !rootProblem(p) && fs.existsSync(p));
+}
+function folderNames(list) { const f = new Files({ task: 'x', taskId: 'x', roots: list, net: null, emit: () => {} }); return f.roots.map(r => r.name); }
+const filesTasks = new Map();   // finished Files tasks (for "Put everything back"), the last 20
+function startFiles(task, chatId) {
+  task = String(task || '').trim();
+  if (!task) throw new Error('Tell the AI what to do with your files first.');
+  if (task.length > 4000) throw new Error('That is too long. Use fewer words.');
+  if (agent) throw new Error('A task is already running. Stop it first.');
+  const roots = foldersFor(chatId);
+  if (!roots.length) throw new Error('Choose a folder for the AI first (press "Choose folder").');
+  if (lastBuilder) lastBuilder.stopServer();
+  const taskId = crypto.randomUUID();
+  const a = agent = new Files({ task, taskId, roots, net: makeNet(ses, 'files'), trash: p => shell.trashItem(p), emit: ev => {
+    emitLeft(ev);
+    if (['done', 'error', 'stopped'].includes(ev.type)) { if (agent === a) agent = null; pushState(); }
+  } });
+  filesTasks.set(taskId, a); if (filesTasks.size > 20) filesTasks.delete(filesTasks.keys().next().value);
+  pushState();
+  setImmediate(() => a.run());
+  return taskId;
+}
+ipcMain.handle('tai:files:start', (e, task, chatId) => { if (!fromLeft(e)) throw new Error('Not allowed.'); return startFiles(task, chatId); });
+ipcMain.handle('tai:files:folders', (e, chatId) => { if (!fromLeft(e)) return []; return folderNames(foldersFor(chatId)); });
+ipcMain.handle('tai:files:choose', async (e, chatId) => {
+  if (!fromLeft(e)) return { folders: [], problem: '' };
+  const r = await dialog.showOpenDialog(win, { title: 'Choose a folder for the AI', buttonLabel: 'Choose this folder', properties: ['openDirectory', 'multiSelections'], defaultPath: app.getPath('downloads') });
+  const map = loadFilesMap(), k = chatKey(chatId); let list = foldersFor(chatId), problem = '';
+  if (!r.canceled) for (const p of r.filePaths) { const why = rootProblem(p); if (why) problem = why; else if (!list.includes(p) && list.length < 5) list.push(p); }
+  map[k] = list; saveFilesMap(map);
+  return { folders: folderNames(list), problem };
+});
+ipcMain.handle('tai:files:forget', (e, chatId, name) => {
+  if (!fromLeft(e)) return [];
+  const list = foldersFor(chatId), names = folderNames(list), map = loadFilesMap(), keep = list.filter((_p, i) => names[i] !== String(name));
+  map[chatKey(chatId)] = keep; saveFilesMap(map); return folderNames(keep);
+});
+ipcMain.handle('tai:files:undo', (e, taskId) => {
+  if (!fromLeft(e)) return { error: 'Not allowed.' };
+  const f = filesTasks.get(String(taskId || ''));
+  if (!f) return { error: 'This cannot be put back any more (the app was closed since).' };
+  if (agent) return { error: 'A task is still running. Stop it first.' };
+  return f.undo();
+});
+
+// ---------- Computer mode (0.3.0): the AI sees the whole screen and uses the mouse and keyboard in any program ----------
+let winInput = null, overlay = null;
+function startComputer(task) {
+  if (process.platform !== 'win32') throw new Error('Computer mode works on Windows only.');
+  task = String(task || '').trim();
+  if (!task) throw new Error('Tell the AI what to do first.');
+  if (task.length > 2000) throw new Error('That is too long. Use fewer words.');
+  if (agent) throw new Error('A task is already running. Stop it first.');
+  if (lastBuilder) lastBuilder.stopServer();
+  if (!winInput) winInput = new WinInput();
+  overlay = makeOverlay({ BrowserWindow, screen, globalShortcut, getWin: () => win, onStop: stopTask });
+  const taskId = crypto.randomUUID();
+  const a = agent = new Computer({ task, taskId, net: makeNet(ses), input: winInput, ui: overlay, screen: { capture: () => capture({ desktopCapturer, screen }) }, emit: ev => {
+    emitLeft(ev);
+    if (['done', 'error', 'stopped'].includes(ev.type)) { if (agent === a) agent = null; pushState(); }
+  } });
+  pushState();
+  setImmediate(() => a.run());
+  return taskId;
+}
+ipcMain.on('bar:stop', e => { if (overlay && overlay.barContents() && e.sender === overlay.barContents()) stopTask(); });
 
 // ---------- window ----------
 function create() {
@@ -104,13 +224,16 @@ function create() {
   // right: the browser pane (same window for new windows)
   const pw = pane.webContents;
   pw.setWindowOpenHandler(({ url }) => { if (/^https?:/i.test(url)) pw.loadURL(url).catch(() => {}); return { action: 'deny' }; });
+  // a file page may be opened only from the project folder of the Code task (nothing else on this PC)
+  const fileGuard = (e, url) => { if (/^file:/i.test(url)) { let ok = false; try { ok = !!projectRoot && inside(projectRoot, require('url').fileURLToPath(url)); } catch (x) { ok = false; } if (!ok) e.preventDefault(); } };
+  pw.on('will-navigate', fileGuard); pw.on('will-redirect', fileGuard);
   pw.loadURL('https://www.google.com/').catch(() => {});
   for (const ev of ['did-navigate', 'did-navigate-in-page', 'did-start-loading', 'did-stop-loading', 'page-title-updated']) pw.on(ev, pushState);
 
   toolbar.webContents.loadFile(path.join(__dirname, 'ui', 'toolbar.html')).then(pushState);
   layout(); win.on('resize', layout); win.on('maximize', layout); win.on('unmaximize', layout); win.on('enter-full-screen', layout); win.on('leave-full-screen', layout);
   let t; win.on('resize', () => { clearTimeout(t); t = setTimeout(saveState, 500); }); win.on('move', () => { clearTimeout(t); t = setTimeout(saveState, 500); });
-  win.on('close', () => { quitting = true; saveState(); stopTask(); });
+  win.on('close', () => { quitting = true; saveState(); stopTask(); try { if (winInput) winInput.close(); } catch (e) { /* ok */ } if (lastBuilder) lastBuilder.stopServer(); });
   win.on('closed', () => { for (const v of [left, pane, toolbar]) { try { v.webContents.close(); } catch (e) { /* gone */ } } win = null; });
 
   // Esc and Ctrl+Shift+S stop the task, whichever side has the keyboard
@@ -136,8 +259,18 @@ function buildMenu() {
 // ---------- the buttons the chat page may press (only from trivedipos.com) ----------
 ipcMain.on('tai:version', e => { e.returnValue = fromLeft(e) ? app.getVersion() : ''; });
 ipcMain.handle('tai:start', (e, task) => { if (!fromLeft(e)) throw new Error('Not allowed.'); return startTask(task); });
+ipcMain.handle('tai:code:start', (e, task, chatId) => { if (!fromLeft(e)) throw new Error('Not allowed.'); if (lastBuilder) lastBuilder.stopServer(); return startCode(task, chatId); });
+ipcMain.handle('tai:code:folder', (e, chatId) => { if (!fromLeft(e)) return; const map = loadMap(), id = String(chatId || '').replace(/[^\w-]/g, '').slice(0, 60), dir = map[id]; if (dir && inside(PROJECTS_DIR(), path.resolve(dir)) && fs.existsSync(dir)) shell.openPath(dir); });
+ipcMain.handle('tai:code:preview', (e, chatId) => {
+  if (!fromLeft(e)) return false;
+  const map = loadMap(), id = String(chatId || '').replace(/[^\w-]/g, '').slice(0, 60), dir = map[id];
+  if (!dir || !inside(PROJECTS_DIR(), path.resolve(dir))) return false;
+  projectRoot = dir; for (const f of ['index.html', 'public/index.html', 'dist/index.html']) { const p = path.join(dir, f); if (fs.existsSync(p)) { showFile(p); return true; } }
+  return false;
+});
+ipcMain.handle('tai:computer:start', (e, task) => { if (!fromLeft(e)) throw new Error('Not allowed.'); return startComputer(task); });
 ipcMain.handle('tai:stop', e => { if (fromLeft(e)) stopTask(); });
-ipcMain.handle('tai:reply', (e, r) => { if (fromLeft(e) && agent && r && r.taskId === agent.taskId) agent.reply({ yes: r.yes, text: r.text, done: r.done }); });
+ipcMain.handle('tai:reply', (e, r) => { if (fromLeft(e) && agent && r && r.taskId === agent.taskId) agent.reply({ yes: r.yes, always: r.always, text: r.text, done: r.done }); });
 ipcMain.handle('tai:show', e => { if (fromLeft(e)) showBrowser(); });
 ipcMain.handle('tai:hide', e => { if (fromLeft(e)) hideBrowser(); });
 ipcMain.handle('tai:open', (e, url) => { if (fromLeft(e)) openInPane(url); });

@@ -12,7 +12,7 @@ Run:  python3 trivedi_home.py            (uses config.json next to this file)
 """
 import base64, json, math, mimetypes, os, re, shutil, signal, subprocess, sys, threading, time, urllib.error, urllib.request, uuid
 
-VERSION = '1.17.0'   # 1.17.0: browser helper for the TrivediAI Desktop app (agent_start / agent_read: the picture reader picks the next click, typing or page change; owner only). 1.16.0: a message after a video changes that video (quick edits, or only the part asked for made again). 1.15.1: ads: photos matched to scenes (picture reader), ~5 s moving scenes, small logo, reviews quoted with a name. 1.15.0: ads: his photos come to life (people move; the picture reader writes what moves), or stay still if he picks it. 1.14.0: ads: his own photos in every scene (shown as they are, slow camera move), words fit the length, American English voice (Kokoro). 1.13.0: pictures in TrivediAI chat questions go to the picture reader. 1.12.1: each answer of the AI stays in the chat (replies). 1.12.0: files (PDF, Word, Excel as text) and screenshots with any request in a code chat; delete a chat. 1.11.0: before and after pictures of each code change (sample data, Chrome on the Mac); a code change keeps going as one chat. 1.10.0: screenshots for code changes, read by Qwen3-VL. 1.9.1: a list of code changes for trivedipos.com/ai/code. 1.9.0: ads and videos are planned from what the business's website says (words + photos). 1.8.0: several pictures per video (each starts a part) and per ad (scene pictures). 1.7.0: DeepSeek V4 Flash in chat (antirez's ds4, started when picked, put away for other work). 1.6.0: Code mode (the owner asks for a change to his projects; made here on a branch, live only when he presses Make it live). 1.5.0: shared with family logins (own creations, own brand kit). 1.4.0: brand kit from the owner's website. 1.3.1: videos up to 60 s (made in parts). 1.1.0 (Dec 15 2026): TrivediAI chat (Ollama). 1.2.0: pictures and video (Draw Things). 1.3.0: Ad Maker
+VERSION = '1.21.0'   # 1.21.0: Files mode brain for the TrivediAI Desktop app (files_start / files_read: gpt-oss:120b picks ONE next action on the person's chosen folders: list, read, mkdir, move, copy, rename, write, delete, a plan for big jobs, ask, done; for logins with the 'aidesk' switch). 1.19.0: Computer mode brain for the TrivediAI Desktop app (agent_start with mode 'screen': the picture reader looks at the whole PC screen and picks a click, typing or key press at 0-1000 coordinates); the browser helper and Computer mode now also work for logins with the 'aidesk' switch. 1.18.0: Code mode brain for the family's TrivediAI Desktop app (build_start / build_read: the coding model picks ONE next action to write, edit, read, delete, run, preview or finish; for logins the owner turned 'coding' on). 1.17.0: browser helper for the TrivediAI Desktop app (agent_start / agent_read: the picture reader picks the next click, typing or page change; owner only). 1.16.0: a message after a video changes that video (quick edits, or only the part asked for made again). 1.15.1: ads: photos matched to scenes (picture reader), ~5 s moving scenes, small logo, reviews quoted with a name. 1.15.0: ads: his photos come to life (people move; the picture reader writes what moves), or stay still if he picks it. 1.14.0: ads: his own photos in every scene (shown as they are, slow camera move), words fit the length, American English voice (Kokoro). 1.13.0: pictures in TrivediAI chat questions go to the picture reader. 1.12.1: each answer of the AI stays in the chat (replies). 1.12.0: files (PDF, Word, Excel as text) and screenshots with any request in a code chat; delete a chat. 1.11.0: before and after pictures of each code change (sample data, Chrome on the Mac); a code change keeps going as one chat. 1.10.0: screenshots for code changes, read by Qwen3-VL. 1.9.1: a list of code changes for trivedipos.com/ai/code. 1.9.0: ads and videos are planned from what the business's website says (words + photos). 1.8.0: several pictures per video (each starts a part) and per ad (scene pictures). 1.7.0: DeepSeek V4 Flash in chat (antirez's ds4, started when picked, put away for other work). 1.6.0: Code mode (the owner asks for a change to his projects; made here on a branch, live only when he presses Make it live). 1.5.0: shared with family logins (own creations, own brand kit). 1.4.0: brand kit from the owner's website. 1.3.1: videos up to 60 s (made in parts). 1.1.0 (Dec 15 2026): TrivediAI chat (Ollama). 1.2.0: pictures and video (Draw Things). 1.3.0: Ad Maker
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG_PATH = os.environ.get('TRIVEDI_HOME_CONFIG') or os.path.join(HERE, 'config.json')
 POLLERS = 4                      # how many "anything for me?" calls wait at the same time
@@ -2953,7 +2953,7 @@ def _run_code(j):
 
 # ---------- Browser helper (Dec 18 2026): the brain of the TrivediAI Desktop app ----------
 # The app shows a web page and, for each step, sends the page (text, numbered elements, a screenshot). The picture reader (Ollama,
-# qwen3-vl:30b by default) picks ONE next action. Owner only. Results live in memory for 15 minutes; nothing is written to disk.
+# qwen3-vl:30b by default) picks ONE next action. The owner and logins the owner turned 'aidesk' on for (Dec 19 2026); each person reads only their own steps. Results live in memory for 15 minutes; nothing is written to disk.
 AGENT = {}                       # step id -> {'done', 'action', 'error', 't', 'who'}
 AGENT_KEEP = 900
 AGENT_DO = ('click', 'type', 'key', 'scroll', 'navigate', 'back', 'wait', 'ask_user', 'done')
@@ -2982,6 +2982,108 @@ Rules:
 7. Prefer navigate to a known web address when it is obvious (for example the settings page of a site you know).
 8. Read the HISTORY. Do not repeat an action that failed. After 2 failures of the same thing, try something else or use ask_user.
 9. If the page is still loading or nothing useful shows yet, use wait."""
+
+
+SCREEN_DO = ('click', 'double_click', 'right_click', 'type', 'key', 'scroll', 'open_app', 'wait', 'ask_user', 'done')
+SCREEN_STUCK = {'do': 'ask_user', 'say': 'I am not sure what to do next.', 'answer': 'I got stuck. Can you tell me what to do next, or do this step yourself?', 'risky': False}
+SCREEN_SYSTEM = """You control a Windows computer for the person, like a helper sitting at their keyboard. You are the Computer helper of TrivediAI. You see the TASK, a SCREENSHOT of the whole screen now, the list of open windows, the window in front, and the HISTORY of what you already did. Pick exactly ONE next action.
+
+HOW TO POINT: every position is in NORMALIZED numbers from 0 to 1000 on the screenshot, whatever its real size. x goes from 0 at the LEFT edge to 1000 at the RIGHT edge. y goes from 0 at the TOP edge to 1000 at the BOTTOM edge. So the exact middle of the screen is x=500, y=500, the top left corner is x=0, y=0, and a button in the lower right corner is about x=950, y=950. Always point at the CENTER of the thing to click. Example: a Save button that sits about three quarters of the way to the right and one tenth down is {"do": "click", "x": 750, "y": 100}.
+
+Answer with one JSON object only, no other words. Fields:
+  "do": one of "click", "double_click", "right_click", "type", "key", "scroll", "open_app", "wait", "ask_user", "done"
+  "x", "y": whole numbers 0 to 1000 (for click, double_click, right_click, scroll)
+  "text": the words to type into the thing that has focus (for type; click it first)
+  "keys": a key or a combination like "enter", "tab", "escape", "ctrl+s", "ctrl+c", "alt+tab", "win", "alt+f4" (for key)
+  "direction": "up" or "down" (for scroll), and "amount": 1 to 10 (how far)
+  "name": the program to start, like "Notepad" or "Chrome" (for open_app: it is searched in the Start menu)
+  "say": ONE short plain-English sentence of what you are doing now (always)
+  "risky": true or false (always)
+  "answer": for done, the result for the person (short and plain); for ask_user, the question
+
+Rules:
+1. NEVER type passwords, sign-in codes, security codes, card numbers or bank numbers. Use ask_user and ask the person to type it themselves, then press Continue.
+2. Set "risky": true for anything that sends, saves, deletes, buys or pays, installs or uninstalls, changes settings, restarts or shuts down, or closes something without saving. The app asks the person first. Looking, scrolling, opening a program and typing into a box are not risky.
+3. Never touch the TrivediAI window itself (the window titled TrivediAI). Do not click it, type in it or close it.
+4. If a Windows security prompt (User Account Control, "Do you want to allow this app to make changes") or a sign-in screen appears, use ask_user so the person handles it.
+5. Click first to put the cursor in a box, then type. To open a program use open_app instead of hunting for icons.
+6. When the task is finished, use "done" with a short answer of what you found or did.
+7. Read the HISTORY. Do not repeat an action that did not work. After 2 failures try something else or use ask_user.
+8. If the screen still looks like it is loading, use wait."""
+
+
+def screen_int(v):
+    """0..1000 whole number or None (the model may send 500.0 or "500")."""
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, str) and re.fullmatch(r'\s*-?\d{1,5}(\.\d+)?\s*', v):
+        v = float(v)
+    if isinstance(v, float) and v == v and abs(v) < 1e6:
+        v = int(round(v))
+    if not isinstance(v, int) or v < 0 or v > 1000:
+        return None
+    return v
+
+
+def screen_clean(o):
+    """Make the model's screen answer safe: only known actions with the right fields (coordinates whole numbers 0..1000), else ask the person."""
+    try:
+        if not isinstance(o, dict) or o.get('do') not in SCREEN_DO:
+            return dict(SCREEN_STUCK)
+        d = o['do']
+        say = re.sub(r'\s+', ' ', str(o.get('say') or '')).strip()[:200]
+        out = {'do': d, 'say': say or 'Working on it.', 'risky': o.get('risky') is True}
+        if d in ('click', 'double_click', 'right_click', 'scroll'):
+            x, y = screen_int(o.get('x')), screen_int(o.get('y'))
+            if x is None or y is None:
+                return dict(SCREEN_STUCK)
+            out['x'], out['y'] = x, y
+        if d == 'type':
+            if not isinstance(o.get('text'), str):
+                return dict(SCREEN_STUCK)
+            out['text'] = o['text'][:2000]
+        elif d == 'key':
+            k = re.sub(r'\s+', '', str(o.get('keys') or '')).lower()
+            if not re.fullmatch(r'(?:(?:ctrl|alt|shift|win)\+){0,3}(?:[a-z0-9]|f(?:[1-9]|1[0-2])|enter|tab|escape|esc|backspace|delete|space|up|down|left|right|home|end|pageup|pagedown|win)', k):
+                return dict(SCREEN_STUCK)
+            out['keys'] = k
+        elif d == 'scroll':
+            out['direction'] = 'up' if o.get('direction') == 'up' else 'down'
+            try:
+                n = int(float(o.get('amount') or 3))
+            except Exception:
+                n = 3
+            out['amount'] = max(1, min(10, n))
+        elif d == 'open_app':
+            nm = re.sub(r'\s+', ' ', str(o.get('name') or '')).strip()[:60]
+            if not nm or re.search(r'[\x00-\x1f]', nm):
+                return dict(SCREEN_STUCK)
+            out['name'] = nm
+        elif d in ('ask_user', 'done'):
+            ans = str(o.get('answer') or '').strip()[:3000]
+            if not ans:
+                if d == 'ask_user':
+                    return dict(SCREEN_STUCK)
+                ans = out['say']
+            out['answer'] = ans
+        return out
+    except Exception:
+        return dict(SCREEN_STUCK)
+
+
+def screen_prompt(b):
+    sc = b.get('screen') or {}
+    hist = []
+    for h in (b.get('history') or [])[-30:]:
+        if isinstance(h, dict):
+            bits = [str(h.get('do') or '')]
+            for k in ('x', 'y', 'text', 'keys', 'name', 'direction'):
+                if h.get(k) not in (None, ''):
+                    bits.append('%s=%s' % (k, json.dumps(h[k], ensure_ascii=False)[:200]))
+            hist.append('%d. %s -> %s | %s' % (len(hist) + 1, ' '.join(bits), str(h.get('result') or '')[:200], str(h.get('say') or '')[:150]))
+    apps = [str(x)[:120] for x in (sc.get('apps') or [])[:40]]
+    return ('TASK: %s\n\nSCREEN: %s x %s pixels (you answer in 0-1000 numbers, not pixels)\nWINDOW IN FRONT: %s\nOPEN WINDOWS:\n%s\n\nHISTORY (oldest first):\n%s\n\nPick the ONE next action now. JSON only.'
+            % (str(b.get('task') or '')[:2000], sc.get('width'), sc.get('height'), str(sc.get('focused') or '(unknown)')[:200], '\n'.join('- ' + x for x in apps) or '(none)', '\n'.join(hist) or '(nothing yet)'))
 
 
 def agent_sweep():
@@ -3049,11 +3151,12 @@ def agent_prompt(b):
 
 def agent_run(aid, model, b):
     try:
-        user = {'role': 'user', 'content': agent_prompt(b)}
+        screen = b.get('mode') == 'screen'
+        user = {'role': 'user', 'content': screen_prompt(b) if screen else agent_prompt(b)}
         shot = b.get('shot')
         if isinstance(shot, str) and shot:
             user['images'] = [shot]
-        with ollama('/api/chat', {'model': model, 'messages': [{'role': 'system', 'content': AGENT_SYSTEM}, user], 'stream': False, 'format': 'json',
+        with ollama('/api/chat', {'model': model, 'messages': [{'role': 'system', 'content': SCREEN_SYSTEM if screen else AGENT_SYSTEM}, user], 'stream': False, 'format': 'json',
                                   'keep_alive': '10m', 'options': {'temperature': 0.1}}, timeout=240) as r:
             t = (json.loads(r.read()).get('message') or {}).get('content') or ''
         t = re.sub(r'<think>.*?</think>', '', t, flags=re.S).strip()
@@ -3062,7 +3165,7 @@ def agent_run(aid, model, b):
         except Exception:
             m = re.search(r'\{.*\}', t, re.S)
             o = json.loads(m.group(0)) if m else None
-        res = {'done': True, 'action': agent_clean(o), 'error': ''}
+        res = {'done': True, 'action': (screen_clean(o) if screen else agent_clean(o)), 'error': ''}
     except Exception as x:
         res = {'done': True, 'action': None, 'error': 'The AI on the Mac could not decide the next step: ' + str(x)[:200]}
     with LOCK:
@@ -3072,12 +3175,12 @@ def agent_run(aid, model, b):
 
 
 def op_agent_start(a, body):
-    if not a.get('admin'):
-        raise ValueError('The browser helper is only for the site owner for now.')
+    if not a.get('who'):
+        raise ValueError('The desktop helpers are not turned on for your login. Ask the owner to turn it on.')
     agent_sweep()
     try:
         b = json.loads(body.decode('utf-8'))
-        assert isinstance(b, dict) and isinstance(b.get('page'), dict)
+        assert isinstance(b, dict) and (isinstance(b.get('page'), dict) or (b.get('mode') == 'screen' and isinstance(b.get('screen'), dict) and b.get('shot')))
     except Exception:
         raise ValueError('Bad request')
     ms = ai_models()
@@ -3098,11 +3201,404 @@ def op_agent_start(a, body):
 
 
 def op_agent_read(a, body):
-    if not a.get('admin'):
-        raise ValueError('The browser helper is only for the site owner for now.')
+    if not a.get('who'):
+        raise ValueError('The desktop helpers are not turned on for your login. Ask the owner to turn it on.')
     with LOCK:
         v = AGENT.get(str(a.get('id') or ''))
-        if not v:
+        if not v or v.get('who') != a.get('who'):
+            raise ValueError('That step is no longer on the Mac. Try again.')
+        out = {'done': bool(v['done'])}
+        if v['action']:
+            out['action'] = v['action']
+        if v['error']:
+            out['error'] = v['error']
+    return out, None
+
+
+# ---------- Build helper (Dec 19 2026): the "Code" mode of the TrivediAI Desktop app ----------
+# The app on a family member's PC sends the task, the project's file list, the open files and the last command's output. The coding model on the Mac
+# picks ONE next action; the app does it in that person's own project folder. The website only relays people the owner turned 'coding' on for.
+# Nothing is written to disk here. Results live in memory for 15 minutes and only the person who asked can read them.
+BUILD = {}                       # step id -> {'done', 'action', 'error', 't', 'who'}
+BUILD_DO = ('write', 'edit', 'read', 'delete', 'run', 'preview', 'ask_user', 'done')
+BUILD_STUCK = {'do': 'ask_user', 'say': 'I got stuck.', 'answer': 'I got stuck. Can you say what to do next?'}
+BUILD_BAD_CMD = (r'\.\.[\\/]', r'[a-zA-Z]:[\\/]', r'rm\s+-[a-z]*r[a-z]*f?\s+/', r'\bformat\s', r'\bdel\s+/s', r'\bshutdown\b', r'\breg\s', r'\brmdir\s+/s', r'\bsudo\b',
+                 r'(curl|wget)\b[^\n]*\|', r'(Invoke-WebRequest|iwr|Invoke-RestMethod|irm)\b[^\n]*\|?\s*(iex|Invoke-Expression)', r'\b(iex|Invoke-Expression)\b', r'\|\s*(sh|bash|zsh|powershell|pwsh|cmd)\b',
+                 r'(^|[\s"\'=])~[\\/]', r'(^|[\s"\'=])/(etc|usr|bin|var|home|root|Users|System|Library)\b', r'%[A-Za-z_]*(USERPROFILE|APPDATA|SYSTEMROOT|WINDIR|HOMEPATH)[A-Za-z_]*%', r'\$env:')
+BUILD_SYSTEM = """You are the building helper of TrivediAI. You build websites and small apps for a person who is NOT a programmer. You work inside ONE project folder on their own computer. You see the TASK, the project name, the list of files in the folder, the contents of the files that are open, the output of the last command you ran (RUN OUTPUT), a short HISTORY of what you already did, and which TOOLS are installed. Pick exactly ONE next action.
+
+Answer with one JSON object only, no other words. Fields:
+  "do": one of "write", "edit", "read", "delete", "run", "preview", "ask_user", "done"
+  "path": a file path inside the folder, with forward slashes, like "index.html" or "css/style.css" (for write, edit, read, delete, and for preview of a page)
+  "content": the COMPLETE new text of the file (for write)
+  "find": the exact old text to replace, copied exactly from the open file (for edit; never empty)
+  "replace": the new text (for edit)
+  "cmd": one shell command to run in the project folder (for run)
+  "url": for preview of a dev server you started, an address like http://localhost:3000
+  "say": ONE short plain sentence for the person about what you are doing now (always)
+  "answer": for done, a short plain summary of what was made and how to open it; for ask_user, the question
+
+Rules:
+1. Keep it simple. For a website, make plain index.html + style.css + script.js. They need no tools and work by just opening index.html. Only use node, npm or python when TOOLS says they are installed AND the person asked for something that really needs them.
+2. Write COMPLETE files. Never use "..." or "rest of the code here" or other placeholders. To change a small part of a big open file use edit, with find copied exactly from the file shown; to change a lot, write the whole file again.
+3. One action per answer. To make several files, write one now and the next ones in the next steps. Look at the file list and HISTORY so you do not repeat yourself.
+4. After you have written a website, use preview so the person can see it. Then, if all is good, finish with done.
+5. Read RUN OUTPUT. If a command failed (exit is not 0) or shows an error, fix the cause. Do not run the same failing command again without changing something.
+6. Only work inside the folder. Never use paths with .. or full paths like C:\\ or /Users. Never delete or change anything outside the folder. Do not install or run anything that is not needed.
+7. Never ask for, type or save passwords, keys, tokens, card numbers or other personal data. If the task needs one, use ask_user and tell the person to add it themselves.
+8. Use simple words in "say" and "answer". No jargon. Write the website text in the language the person used for the task.
+9. If you are not sure what the person wants, use ask_user with one short question.
+10. When everything is made and works, use done with a short summary of what was made and how to open it (for example: open index.html in the folder)."""
+
+
+def build_sweep():
+    with LOCK:
+        for k in [k for k, v in BUILD.items() if time.time() - v['t'] > AGENT_KEEP]:
+            del BUILD[k]
+
+
+def build_safe_path(x):
+    if not isinstance(x, str):
+        return None
+    x = x.strip().replace('\\', '/')
+    if not x or len(x) > 300 or re.search(r'[\x00-\x1f]', x) or x.startswith('/') or re.match(r'^[a-zA-Z]:', x) or x.startswith('~') or '..' in x.split('/'):
+        return None
+    return x
+
+
+def build_cmd_ok(cmd):
+    return not any(re.search(p, cmd, re.I) for p in BUILD_BAD_CMD)
+
+
+def build_clean(o):
+    """Make the model's answer safe: only known actions with the right fields, else ask the person."""
+    try:
+        if not isinstance(o, dict) or o.get('do') not in BUILD_DO:
+            return dict(BUILD_STUCK)
+        d = o['do']
+        say = re.sub(r'\s+', ' ', str(o.get('say') or '')).strip()[:300]
+        if not say or say.lower().startswith('working on it'):   # the model often leaves this out: say what the step does
+            f = str(o.get('path') or o.get('cmd') or o.get('url') or '')[:80]
+            say = {'write': 'Writing ' + f, 'edit': 'Changing ' + f, 'read': 'Reading ' + f, 'delete': 'Deleting ' + f, 'run': 'Running: ' + f,
+                   'preview': 'Showing the preview', 'ask_user': 'I have a question', 'done': 'Finished'}.get(d, 'Working on it.')
+        out = {'do': d, 'say': say}
+        if d in ('write', 'edit', 'read', 'delete') or (d == 'preview' and o.get('path')):
+            pth = build_safe_path(o.get('path'))
+            if not pth:
+                return dict(BUILD_STUCK)
+            out['path'] = pth
+        if d == 'write':
+            if not isinstance(o.get('content'), str):
+                return dict(BUILD_STUCK)
+            out['content'] = o['content'][:300000]
+        elif d == 'edit':
+            if not isinstance(o.get('find'), str) or not o['find'] or not isinstance(o.get('replace'), str):
+                return dict(BUILD_STUCK)
+            out['find'] = o['find'][:100000]
+            out['replace'] = o['replace'][:100000]
+        elif d == 'run':
+            cmd = str(o.get('cmd') or '').strip()
+            if not cmd or len(cmd) > 400 or '\n' in cmd:
+                return dict(BUILD_STUCK)
+            if not build_cmd_ok(cmd):
+                return {'do': 'ask_user', 'say': 'I will not run that command.',
+                        'answer': 'I will not run that command because it could touch things outside your project folder or change your computer. Tell me what you want to happen and I will find a safe way.'}
+            out['cmd'] = cmd
+        elif d == 'preview':
+            u = str(o.get('url') or '').strip()
+            if u:
+                if not re.fullmatch(r'http://(localhost|127\.0\.0\.1):\d{2,5}(/[^\s]{0,200})?', u):
+                    return dict(BUILD_STUCK)
+                out['url'] = u
+            elif 'path' not in out:
+                return dict(BUILD_STUCK)
+        elif d in ('ask_user', 'done'):
+            ans = str(o.get('answer') or '').strip()[:3000]
+            if not ans:
+                if d == 'ask_user':
+                    return dict(BUILD_STUCK)
+                ans = out['say']
+            out['answer'] = ans
+        return out
+    except Exception:
+        return dict(BUILD_STUCK)
+
+
+def build_prompt(b):
+    pr = b.get('project') or {}
+    hist = []
+    for h in (b.get('history') or [])[-30:]:
+        if isinstance(h, dict):
+            bits = [str(h.get('do') or '')]
+            for k in ('path', 'cmd'):
+                if h.get(k):
+                    bits.append('%s=%s' % (k, json.dumps(str(h[k])[:200], ensure_ascii=False)))
+            hist.append('%d. %s -> %s | %s' % (len(hist) + 1, ' '.join(bits), str(h.get('result') or '')[:300].replace('\n', ' '), str(h.get('say') or '')[:150]))
+    files = ['%s (%s bytes)' % (str(f.get('path'))[:300], f.get('size', 0)) for f in (pr.get('files') or [])[:400] if isinstance(f, dict)]
+    opened = []
+    for k, v in list((pr.get('open') or {}).items())[:40]:
+        opened.append('FILE %s\n```\n%s\n```' % (str(k)[:300], str(v)[:300000]))
+    lr = b.get('lastRun')
+    run = '(nothing run yet)' if not isinstance(lr, dict) else 'command: %s\nexit: %s\n%s' % (str(lr.get('cmd') or '')[:400], lr.get('exit'), str(lr.get('out') or '')[:8000])
+    tl = b.get('tools') or {}
+    tools = ', '.join('%s: %s' % (k, 'installed' if tl.get(k) else 'NOT installed') for k in ('node', 'npm', 'python', 'git'))
+    return ('TASK: %s\n\nPROJECT NAME: %s\n\nTOOLS: %s\n\nFILES IN THE FOLDER:\n%s\n\nOPEN FILES:\n%s\n\nRUN OUTPUT (last command):\n%s\n\nHISTORY (oldest first):\n%s\n\nPick the ONE next action now. JSON only.'
+            % (str(b.get('task') or '')[:4000], str(pr.get('name') or '')[:60], tools, '\n'.join(files) or '(empty folder)', '\n\n'.join(opened) or '(none)', run, '\n'.join(hist) or '(nothing yet)'))
+
+
+def build_model(names):
+    want = (CFG.get('code') or {}).get('model') or 'qwen3-coder-next:latest'
+    if want in names:
+        return want
+    return next((n for n in names if 'coder' in n.lower()), None) or next((n for n in names if 'gpt-oss' in n.lower()), None)
+
+
+def build_run(bid, model, b):
+    try:
+        with ollama('/api/chat', {'model': model, 'messages': [{'role': 'system', 'content': BUILD_SYSTEM}, {'role': 'user', 'content': build_prompt(b)}], 'stream': False, 'format': 'json',
+                                  'keep_alive': '10m', 'options': {'temperature': 0.2, 'num_ctx': 32768}}, timeout=600) as r:
+            t = (json.loads(r.read()).get('message') or {}).get('content') or ''
+        t = re.sub(r'<think>.*?</think>', '', t, flags=re.S).strip()
+        try:
+            o = json.loads(t)
+        except Exception:
+            m = re.search(r'\{.*\}', t, re.S)
+            o = json.loads(m.group(0)) if m else None
+        res = {'done': True, 'action': build_clean(o), 'error': ''}
+    except Exception as x:
+        res = {'done': True, 'action': None, 'error': 'The AI on the Mac could not decide the next step: ' + str(x)[:200]}
+    with LOCK:
+        if bid in BUILD:
+            BUILD[bid].update(res)
+            BUILD[bid]['t'] = time.time()
+
+
+def op_build_start(a, body):
+    if not a.get('who'):
+        raise ValueError('Building apps is not turned on for your login. Ask the owner to turn it on.')
+    build_sweep()
+    try:
+        b = json.loads(body.decode('utf-8'))
+        assert isinstance(b, dict) and isinstance(b.get('project'), dict) and str(b.get('task') or '').strip()
+    except Exception:
+        raise ValueError('Bad request')
+    ms = ai_models()
+    if ms is None:
+        raise ValueError('The AI program (Ollama) is not running on the Mac.')
+    model = build_model([m['name'] for m in ms])
+    if not model:
+        raise ValueError('The coding AI is not installed on the Mac yet, so building apps cannot work.')
+    with LOCK:
+        if sum(1 for v in BUILD.values() if not v['done']) >= 2:
+            raise ValueError("The AI is busy with other people's work, try again in a minute")
+        bid = uuid.uuid4().hex[:16]
+        BUILD[bid] = {'done': False, 'action': None, 'error': '', 't': time.time(), 'who': a.get('who')}
+    threading.Thread(target=build_run, args=(bid, model, b), daemon=True).start()
+    return {'id': bid}, None
+
+
+def op_build_read(a, body):
+    with LOCK:
+        v = BUILD.get(str(a.get('id') or ''))
+        if not v or v.get('who') != a.get('who'):
+            raise ValueError('That step is no longer on the Mac. Try again.')
+        out = {'done': bool(v['done'])}
+        if v['action']:
+            out['action'] = v['action']
+        if v['error']:
+            out['error'] = v['error']
+    return out, None
+
+
+# ---------- Files helper (Dec 19 2026): the "Files" mode of the TrivediAI Desktop app ----------
+# The app sends the task, a listing of the folders the person chose (names, sizes, dates), the text of files it opened and the last result.
+# The model picks ONE next action; the app does it on the person's own PC (only inside the chosen folders, asks before moving, renaming or deleting).
+# Nothing is written to disk here. Results live in memory for 15 minutes and only the person who asked can read them.
+FILES = {}                       # step id -> {'done', 'action', 'error', 't', 'who'}
+FILES_DO = ('list', 'read', 'mkdir', 'move', 'copy', 'rename', 'write', 'delete', 'plan', 'ask_user', 'done')
+FILES_PLAN_DO = ('move', 'copy', 'rename', 'delete', 'mkdir')
+FILES_STUCK = {'do': 'ask_user', 'say': 'I got stuck.', 'answer': 'I got stuck. Can you say what to do next?'}
+FILES_SYSTEM = """You are the files helper of TrivediAI. You help a person who is NOT a programmer with the files and folders on their own Windows PC: sort, rename, find, summarize and list files. You see the TASK, the folders the person chose (ROOTS), a LISTING of what is inside them, the text of files you opened (OPEN FILES), the result of your last action, and a short HISTORY. Pick exactly ONE next action.
+
+Every path starts with the name of a root folder, then forward slashes, like "Downloads/Invoices/nov.pdf". The root name alone ("Downloads") means that whole folder. You can never touch anything outside the roots.
+
+Answer with one JSON object only, no other words. Fields:
+  "do": one of "list", "read", "mkdir", "move", "copy", "rename", "write", "delete", "plan", "ask_user", "done"
+  "path": a file or folder (list: a folder to look into deeper; read, mkdir, rename, write, delete)
+  "from", "to": move and copy. "to" is the full new path including the file name, or an existing folder to put it in
+  "name": rename: the new name only (no slashes)
+  "content": write: the complete text of a NEW file (a .txt, .csv, .md or .json file); a CSV file has a header row and uses commas
+  "steps": plan: a list of {"do": "move"|"copy"|"rename"|"delete"|"mkdir", "from", "to", "path", "name"} (at most 400)
+  "say": ONE short plain sentence for the person about what you are doing now (always)
+  "answer": for done, a short plain summary (for a summary of documents, the summary itself); for ask_user, the question
+
+Rules:
+1. One action per answer, except "plan". Look at the HISTORY so you do not repeat yourself.
+2. If the job would touch MORE than 20 files, first send ONE "plan" with all the steps (the person says Yes once, then the app does them all). Never move more than 20 files one by one. Make the folders (mkdir) inside the plan too.
+3. Moves, renames and deletes ask the person first; you do not need to ask in words. Use delete only when the person asked for it (files go to the Recycle Bin).
+4. Never overwrite: if a name is taken the app adds " (2)". To make a list of files as a spreadsheet, use write with a .csv file (header row first).
+5. To summarize or search inside documents, use read on them first (text files, CSV, JSON, HTML and PDFs with text can be read; pictures cannot). Then answer with done.
+6. The LISTING may be cut short. Use list on a folder to look deeper. File names and dates in LISTING are all you know about a file you have not read.
+7. Never open, run or change program files. Do not touch files that look private (passwords, keys) unless the person named them.
+8. Use simple words in "say" and "answer". If the task is unclear, use ask_user with one short question. When all is done, use done."""
+
+
+def files_sweep():
+    with LOCK:
+        for k in [k for k, v in FILES.items() if time.time() - v['t'] > AGENT_KEEP]:
+            del FILES[k]
+
+
+def files_safe_path(x):
+    """A path made of a root name and forward slashes. No .., no drive letters, no full paths."""
+    if not isinstance(x, str):
+        return None
+    x = x.strip().replace('\\', '/')
+    if not x or len(x) > 300 or re.search(r'[\x00-\x1f]', x) or x.startswith('/') or re.match(r'^[a-zA-Z]:', x) or x.startswith('~') or '..' in x.split('/'):
+        return None
+    return x
+
+
+def files_clean(o):
+    """Make the model's answer safe: only known actions with the right fields, else ask the person."""
+    try:
+        if not isinstance(o, dict) or o.get('do') not in FILES_DO:
+            return dict(FILES_STUCK)
+        d = o['do']
+        say = re.sub(r'\s+', ' ', str(o.get('say') or '')).strip()[:300]
+        out = {'do': d}
+        if d in ('list', 'read', 'mkdir', 'rename', 'write', 'delete'):
+            pth = files_safe_path(o.get('path'))
+            if not pth:
+                return dict(FILES_STUCK)
+            out['path'] = pth
+        if d in ('move', 'copy'):
+            f, t = files_safe_path(o.get('from')), files_safe_path(o.get('to'))
+            if not f or not t:
+                return dict(FILES_STUCK)
+            out['from'], out['to'] = f, t
+        if d == 'rename':
+            n = str(o.get('name') or '').strip()
+            if not n or len(n) > 200 or re.search(r'[\\/:<>"|?*\x00-\x1f]', n):
+                return dict(FILES_STUCK)
+            out['name'] = n
+        if d == 'write':
+            if not isinstance(o.get('content'), str) or not re.search(r'\.(txt|csv|tsv|md|json|html?|xml|log)$', out['path'], re.I):
+                return dict(FILES_STUCK)
+            out['content'] = o['content'][:1000000]
+        if d == 'plan':
+            steps = []
+            for s in (o.get('steps') or [])[:400] if isinstance(o.get('steps'), list) else []:
+                if not isinstance(s, dict) or s.get('do') not in FILES_PLAN_DO:
+                    return dict(FILES_STUCK)
+                k = {'do': s['do']}
+                if s['do'] in ('move', 'copy'):
+                    k['from'], k['to'] = files_safe_path(s.get('from')), files_safe_path(s.get('to'))
+                    if not k['from'] or not k['to']:
+                        return dict(FILES_STUCK)
+                else:
+                    k['path'] = files_safe_path(s.get('path'))
+                    if not k['path']:
+                        return dict(FILES_STUCK)
+                    if s['do'] == 'rename':
+                        n = str(s.get('name') or '').strip()
+                        if not n or len(n) > 200 or re.search(r'[\\/:<>"|?*\x00-\x1f]', n):
+                            return dict(FILES_STUCK)
+                        k['name'] = n
+                steps.append(k)
+            if not steps:
+                return dict(FILES_STUCK)
+            out['steps'] = steps
+        if not say or say.lower().startswith('working on it'):
+            f = str(out.get('path') or out.get('from') or '')[:80]
+            say = {'list': 'Looking inside ' + f, 'read': 'Reading ' + f, 'mkdir': 'Making the folder ' + f, 'move': 'Moving ' + f, 'copy': 'Copying ' + f, 'rename': 'Renaming ' + f,
+                   'write': 'Writing ' + f, 'delete': 'Deleting ' + f, 'plan': 'I made a plan', 'ask_user': 'I have a question', 'done': 'Finished'}.get(d, 'Working on it.')
+        out['say'] = say
+        if d in ('ask_user', 'done'):
+            ans = str(o.get('answer') or '').strip()[:6000]
+            if not ans:
+                if d == 'ask_user':
+                    return dict(FILES_STUCK)
+                ans = say
+            out['answer'] = ans
+        return out
+    except Exception:
+        return dict(FILES_STUCK)
+
+
+def files_prompt(b):
+    hist = []
+    for h in (b.get('history') or [])[-30:]:
+        if isinstance(h, dict):
+            bits = [str(h.get('do') or '')]
+            for k in ('path', 'from', 'to'):
+                if h.get(k):
+                    bits.append('%s=%s' % (k, json.dumps(str(h[k])[:200], ensure_ascii=False)))
+            hist.append('%d. %s -> %s | %s' % (len(hist) + 1, ' '.join(bits), str(h.get('result') or '')[:300].replace('\n', ' '), str(h.get('say') or '')[:150]))
+    roots = ', '.join(str(r.get('name'))[:60] for r in (b.get('roots') or []) if isinstance(r, dict))
+    lst = ['%s | %s | %s | %s' % (str(f.get('path'))[:300], f.get('kind') or '', f.get('size', 0), str(f.get('modified') or '')[:10]) for f in (b.get('listing') or [])[:1500] if isinstance(f, dict)]
+    opened = ['FILE %s\n```\n%s\n```' % (str(k)[:300], str(v)[:200000]) for k, v in list((b.get('open') or {}).items())[:200]]
+    lr = b.get('lastResult')
+    return ('TASK: %s\n\nROOTS: %s\n\nLISTING (path | kind | size in bytes | date)%s:\n%s\n\nOPEN FILES:\n%s\n\nLAST RESULT:\n%s\n\nHISTORY (oldest first):\n%s\n\nPick the ONE next action now. JSON only.'
+            % (str(b.get('task') or '')[:4000], roots, ' (CUT SHORT, use list to look deeper)' if b.get('more') else '', '\n'.join(lst) or '(empty)', '\n\n'.join(opened) or '(none)',
+               str(lr or '(nothing yet)')[:4000], '\n'.join(hist) or '(nothing yet)'))
+
+
+def files_model(names):
+    want = (CFG.get('files') or {}).get('model') or 'gpt-oss:120b'
+    if want in names:
+        return want
+    return next((n for n in names if 'gpt-oss' in n.lower()), None) or next((n for n in names if '120b' in n.lower()), None) or next((n for n in names if 'coder' in n.lower()), None)
+
+
+def files_run(fid, model, b):
+    try:
+        with ollama('/api/chat', {'model': model, 'messages': [{'role': 'system', 'content': FILES_SYSTEM}, {'role': 'user', 'content': files_prompt(b)}], 'stream': False, 'format': 'json',
+                                  'keep_alive': '10m', 'options': {'temperature': 0.2, 'num_ctx': 65536}}, timeout=600) as r:
+            t = (json.loads(r.read()).get('message') or {}).get('content') or ''
+        t = re.sub(r'<think>.*?</think>', '', t, flags=re.S).strip()
+        try:
+            o = json.loads(t)
+        except Exception:
+            m = re.search(r'\{.*\}', t, re.S)
+            o = json.loads(m.group(0)) if m else None
+        res = {'done': True, 'action': files_clean(o), 'error': ''}
+    except Exception as x:
+        res = {'done': True, 'action': None, 'error': 'The AI on the Mac could not decide the next step: ' + str(x)[:200]}
+    with LOCK:
+        if fid in FILES:
+            FILES[fid].update(res)
+            FILES[fid]['t'] = time.time()
+
+
+def op_files_start(a, body):
+    if not a.get('who'):
+        raise ValueError('The desktop helpers are not turned on for your login. Ask the owner to turn it on.')
+    files_sweep()
+    try:
+        b = json.loads(body.decode('utf-8'))
+        assert isinstance(b, dict) and isinstance(b.get('roots'), list) and str(b.get('task') or '').strip()
+    except Exception:
+        raise ValueError('Bad request')
+    ms = ai_models()
+    if ms is None:
+        raise ValueError('The AI program (Ollama) is not running on the Mac.')
+    model = files_model([m['name'] for m in ms])
+    if not model:
+        raise ValueError('The files AI (gpt-oss) is not installed on the Mac yet, so the Files mode cannot work.')
+    with LOCK:
+        if sum(1 for v in FILES.values() if not v['done']) >= 2:
+            raise ValueError("The AI is busy with other people's work, try again in a minute")
+        fid = uuid.uuid4().hex[:16]
+        FILES[fid] = {'done': False, 'action': None, 'error': '', 't': time.time(), 'who': a.get('who')}
+    threading.Thread(target=files_run, args=(fid, model, b), daemon=True).start()
+    return {'id': fid}, None
+
+
+def op_files_read(a, body):
+    with LOCK:
+        v = FILES.get(str(a.get('id') or ''))
+        if not v or v.get('who') != a.get('who'):
             raise ValueError('That step is no longer on the Mac. Try again.')
         out = {'done': bool(v['done'])}
         if v['action']:
@@ -3113,7 +3609,7 @@ def op_agent_read(a, body):
 
 
 OPS = {'info': op_info, 'jobs': op_jobs, 'new': op_new, 'write': op_write, 'start': op_start, 'cancel': op_cancel, 'delete': op_delete, 'read': op_read, 'log': op_log,
-       'ai_models': op_ai_models, 'ai_start': op_ai_start, 'ai_read': op_ai_read, 'ai_stop': op_ai_stop, 'agent_start': op_agent_start, 'agent_read': op_agent_read,
+       'ai_models': op_ai_models, 'ai_start': op_ai_start, 'ai_read': op_ai_read, 'ai_stop': op_ai_stop, 'agent_start': op_agent_start, 'agent_read': op_agent_read, 'build_start': op_build_start, 'build_read': op_build_read, 'files_start': op_files_start, 'files_read': op_files_read,
        'media_new': op_media_new, 'media_job': op_media_job,
        'ad_new': op_ad_new, 'ad_go': op_ad_go, 'ad_job': op_ad_job, 'brand_info': op_brand_info, 'brand_write': op_brand_write, 'brand_read': op_brand_read, 'brand_delete': op_brand_delete, 'brand_site': op_brand_site, 'brand_answer': op_brand_answer,
        'code_new': op_code_new, 'code_job': op_code_job, 'code_act': op_code_act, 'code_list': op_code_list}

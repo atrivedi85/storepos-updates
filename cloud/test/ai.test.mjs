@@ -40,6 +40,20 @@ function fakeOllama() {
       let b = ''; req.on('data', d => { b += d; }); req.on('end', async () => {
         const q = JSON.parse(b); seen.push(q);
         if (q.tools) { coded.push(q); return res.end(JSON.stringify({ message: codeStep(q) })); }
+        if (q.format === 'json' && /You are the building helper of TrivediAI/.test((q.messages[0] || {}).content || '')) {   // Dec 19 2026: building helper
+          buildSeen.push(q); const t = q.messages[1].content;
+          const a = /GARBAGE/.test(t) ? { do: 'explode', say: 'x' } : /DANGER/.test(t) ? { do: 'run', cmd: 'del /s C:\\Users\\bob\\*', say: 'Cleaning up.' } : /NPMRUN/.test(t) ? { do: 'run', cmd: 'npm install', say: 'Getting ready.' }
+            : { do: 'write', path: 'index.html', content: '<!doctype html><title>Hi</title>', say: 'Making the home page.' };
+          return res.end(JSON.stringify({ message: { role: 'assistant', content: JSON.stringify(a) } })); }
+        if (q.format === 'json' && /You are the files helper of TrivediAI/.test((q.messages[0] || {}).content || '')) {   // Dec 19 2026: files helper
+          filesSeen.push(q); const t = q.messages[1].content;
+          const act = /GARBAGE/.test(t) ? { do: 'delete_everything', say: 'x' } : /OUTSIDE/.test(t) ? { do: 'move', from: 'Downloads/a.jpg', to: '../../etc/x', say: 'Moving.' }
+            : /MANYFILES/.test(t) ? { do: 'plan', say: 'Put the photos together', steps: [{ do: 'mkdir', path: 'Downloads/Photos' }, { do: 'move', from: 'Downloads/a.jpg', to: 'Downloads/Photos/a.jpg' }, { do: 'rename', path: 'Downloads/b.pdf', name: 'Bill.pdf' }, { do: 'delete', path: 'Downloads/old.txt' }] }
+            : /CSVLIST/.test(t) ? { do: 'write', path: 'Downloads/list.csv', content: 'name,size\na.jpg,5\n', say: 'Making the list.' } : { do: 'move', from: 'Downloads\\a.jpg', to: 'Downloads/Pictures/', say: 'Putting the photo away.' };
+          return res.end(JSON.stringify({ message: { role: 'assistant', content: JSON.stringify(act) } })); }
+        if (q.format === 'json' && /You control a Windows computer for the person/.test((q.messages[0] || {}).content || '')) {   // Dec 19 2026: Computer mode (the whole PC screen)
+          agentSeen.push(q); const t = q.messages[1].content;
+          return res.end(JSON.stringify({ message: { role: 'assistant', content: /GARBAGE/.test(t) ? JSON.stringify({ do: 'click', x: 5000, y: 'low' }) : /KEYS/.test(t) ? JSON.stringify({ do: 'key', keys: 'Ctrl + S', say: 'Saving.', risky: true }) : JSON.stringify({ do: 'click', x: 500.4, y: '250', say: 'Clicking the Start button.' }) } })); }
         if (q.format === 'json' && /You control a web browser for the owner/.test((q.messages[0] || {}).content || '')) {   // Dec 18 2026: browser helper
           agentSeen.push(q); const t = q.messages[1].content;
           return res.end(JSON.stringify({ message: { role: 'assistant', content: /GARBAGE/.test(t) ? JSON.stringify({ do: 'fly', say: 'x' }) : JSON.stringify({ do: 'click', ref: 12, say: 'Pressing the Save button.', risky: true }) } })); }
@@ -68,7 +82,7 @@ function fakeOllama() {
   });
 }
 // Code mode stand-in AI: goes through the tools step by step, and tries twice to change files it must not touch.
-let coded = [], looked = [], edits = [], agentSeen = [];
+let coded = [], looked = [], edits = [], agentSeen = [], buildSeen = [], filesSeen = [];
 function codeStep(q) {
   const done = q.messages.filter(m => m.role === 'tool').length, more = q.messages.some(m => m.role === 'user' && /asked for this as well/.test(m.content));
   const call = (name, args) => ({ role: 'assistant', content: '', tool_calls: [{ function: { name, arguments: args } }] });
@@ -211,7 +225,7 @@ after(async () => {
 
 test('TrivediAI: only logins with the box ticked (and the owner); it says plainly when the Mac is not connected', async () => {
   assert.equal((await fetch(h.url + '/api/tai/status', { headers: { 'x-ld': '1' } })).status, 401);
-  assert.deepEqual((await staff.call('GET', '/api/tai/status')).data, { can: false, name: 'staff1' });
+  assert.deepEqual((await staff.call('GET', '/api/tai/status')).data, { can: false, name: 'staff1', build: { allowed: false }, desk: { allowed: false } });
   assert.equal((await staff.call('POST', '/api/tai/ask', { messages: [{ role: 'user', content: 'hi' }] })).status, 403);
   const s = (await member.call('GET', '/api/tai/status')).data; assert.equal(s.can, true); assert.equal(s.online, false); assert.deepEqual(s.models, []);
   const r = await member.call('POST', '/api/tai/ask', { messages: [{ role: 'user', content: 'hi' }] }); assert.equal(r.status, 503, JSON.stringify(r.data)); assert.match(r.data.error, /not connected/);
@@ -1012,12 +1026,13 @@ test('TrivediAI pictures in a chat question ("take a picture of a math problem: 
   eyes = false;
 });
 
-test('TrivediAI browser helper: owner only; the page and screenshot go to the picture reader; one clean action comes back; nobody else can read it', async () => {
+test('TrivediAI browser helper: owner and desktop-helper logins only; the page and screenshot go to the picture reader; one clean action comes back; nobody else can read it', async () => {
   eyes = true;
   const page = { url: 'https://example.test/settings', title: 'Settings', text: 'Settings page. Save your changes.', elements: ['[12] button "Save"', '[7] input type=text name=q placeholder="Search" value="abc"'] };
   const body = { task: 'Press save on this page', history: [{ do: 'click', ref: 7, text: '', url: '', key: '', say: 'Opening the search box.', result: 'ok' }], page, shot: Buffer.from('fake jpeg bytes').toString('base64') };
   assert.equal((await member.call('POST', '/api/tai/agent/step', body)).status, 403);
-  const no = await member.call('POST', '/api/tai/agent/step', body); assert.equal(no.data.error, 'The browser helper is only for the site owner for now.');
+  const no = await member.call('POST', '/api/tai/agent/step', body); assert.equal(no.data.error, 'The desktop helpers are not turned on for your login. Ask the owner to turn it on.');
+  assert.equal((await owner.call('GET', '/api/tai/status')).data.desk.allowed, true); assert.equal((await member.call('GET', '/api/tai/status')).data.desk.allowed, false);
   assert.equal((await owner.call('POST', '/api/tai/agent/step', { ...body, task: '' })).status, 400);
   assert.equal((await owner.call('POST', '/api/tai/agent/step', { ...body, task: 'x'.repeat(2001) })).status, 400);
   assert.equal((await owner.call('POST', '/api/tai/agent/step', { ...body, page: null })).status, 400);
@@ -1041,4 +1056,107 @@ test('TrivediAI browser helper: owner only; the page and screenshot go to the pi
   assert.equal(br.action.do, 'ask_user'); assert.equal(br.action.say, 'I am not sure what to do next.'); assert.equal(br.action.answer, 'I got stuck. Can you tell me what to do next, or do this step yourself?');
   assert.ok(!agentSeen.at(-1).messages[1].images, 'no screenshot, no picture');
   eyes = false;
+});
+
+test('TrivediAI Computer mode: the whole screen goes to the picture reader; coordinates come back clean; desktop-helper logins allowed, plain members not', async () => {
+  eyes = true;
+  await makeUser('desk1', { apps: { ai: true, aidesk: true } }); const desk = new Br('10.0.0.31'); await desk.login('desk1');
+  const shot = Buffer.from('fake screen jpeg').toString('base64');
+  const body = { mode: 'screen', task: 'Open Notepad', history: [{ do: 'click', x: 10, y: 990, text: '', say: 'Opening Start.', result: 'Clicked.' }], screen: { width: 1920, height: 1080, apps: ['Untitled - Notepad', 'TrivediAI'], focused: 'TrivediAI' }, shot };
+  assert.equal((await member.call('POST', '/api/tai/agent/step', body)).status, 403);
+  assert.equal((await member.call('GET', '/api/tai/agent/read?id=x')).status, 403);
+  assert.equal((await desk.call('GET', '/api/tai/status')).data.desk.allowed, true);
+  assert.equal((await desk.call('POST', '/api/tai/agent/step', { ...body, shot: '' })).status, 400, 'a screenshot is required');
+  assert.equal((await desk.call('POST', '/api/tai/agent/step', { ...body, screen: null })).status, 400);
+  assert.equal((await desk.call('POST', '/api/tai/agent/step', { ...body, screen: { ...body.screen, width: 'big' } })).status, 400);
+  assert.equal((await desk.call('POST', '/api/tai/agent/step', { ...body, mode: 'dream' })).status, 400);
+  const st = await desk.call('POST', '/api/tai/agent/step', body); assert.equal(st.status, 200, JSON.stringify(st.data));
+  const rd = await until(async () => { const r = await desk.call('GET', '/api/tai/agent/read?id=' + st.data.id); assert.equal(r.status, 200, JSON.stringify(r.data)); return r.data.done ? r.data : null; }, 'the screen helper');
+  assert.deepEqual(rd.action, { do: 'click', say: 'Clicking the Start button.', risky: false, x: 500, y: 250 }, 'coordinates are whole numbers');
+  const q = agentSeen.at(-1); assert.match(q.messages[0].content, /NORMALIZED numbers from 0 to 1000/); assert.equal(Buffer.from(q.messages[1].images[0], 'base64').toString(), 'fake screen jpeg');
+  assert.match(q.messages[1].content, /Open Notepad/); assert.match(q.messages[1].content, /1920 x 1080/); assert.match(q.messages[1].content, /Untitled - Notepad/); assert.match(q.messages[1].content, /Opening Start/);
+  // somebody else cannot read it
+  assert.equal((await owner.call('GET', '/api/tai/agent/read?id=' + st.data.id)).status, 404);
+  // a key press is cleaned; coordinates outside 0..1000 become a question for the person
+  const k = await desk.call('POST', '/api/tai/agent/step', { ...body, task: 'KEYS now' });
+  assert.deepEqual((await until(async () => { const r = (await desk.call('GET', '/api/tai/agent/read?id=' + k.data.id)).data; return r.done ? r : null; }, 'keys')).action, { do: 'key', say: 'Saving.', risky: true, keys: 'ctrl+s' });
+  const g = await desk.call('POST', '/api/tai/agent/step', { ...body, task: 'GARBAGE now' });
+  const gr = await until(async () => { const r = (await desk.call('GET', '/api/tai/agent/read?id=' + g.data.id)).data; return r.done ? r : null; }, 'garbage');
+  assert.equal(gr.action.do, 'ask_user'); assert.equal(gr.action.say, 'I am not sure what to do next.');
+  // the owner can use it too
+  assert.equal((await owner.call('POST', '/api/tai/agent/step', body)).status, 200);
+  eyes = false;
+});
+
+test('TrivediAI build helper: owner and people with the coding switch only; bad paths refused; the Mac cleans the answer; nobody else can read it', async () => {
+  await makeUser('coder1', { apps: { aicode: true } }); const coder = new Br('10.0.0.21'); await coder.login('coder1');
+  await makeUser('chatonly', { apps: { ai: true } }); const chat = new Br('10.0.0.22'); await chat.login('chatonly');
+  const body = { task: 'Make a website for my bakery', history: [{ do: 'write', path: 'a.txt', cmd: '', say: 'ok', result: 'done' }], project: { name: 'Bakery', files: [{ path: 'a.txt', size: 3 }, { path: 'css/style.css', size: 10 }], open: { 'a.txt': 'hi' } },
+    lastRun: { cmd: 'npm install', exit: 1, out: 'npm ERR! boom' }, tools: { node: true, npm: true, python: false, git: false } };
+  // status says who may build
+  assert.equal((await owner.call('GET', '/api/tai/status')).data.build.allowed, true);
+  assert.equal((await coder.call('GET', '/api/tai/status')).data.build.allowed, true);
+  assert.equal((await chat.call('GET', '/api/tai/status')).data.build.allowed, false);
+  assert.equal((await member.call('GET', '/api/tai/status')).data.build.allowed, false);
+  const no = await chat.call('POST', '/api/tai/build/step', body); assert.equal(no.status, 403); assert.equal(no.data.error, 'Building apps is not turned on for your login. Ask the owner to turn it on.');
+  assert.equal((await chat.call('GET', '/api/tai/build/read?id=x')).status, 403);
+  for (const bad of ['../x', 'C:\\x', '/etc', 'a/../../b', '\\\\server\\share']) assert.equal((await coder.call('POST', '/api/tai/build/step', { ...body, project: { ...body.project, files: [{ path: bad, size: 1 }] } })).status, 400, bad);
+  assert.equal((await coder.call('POST', '/api/tai/build/step', { ...body, project: { ...body.project, open: { '../x': 'a' } } })).status, 400);
+  assert.equal((await coder.call('POST', '/api/tai/build/step', { ...body, task: '' })).status, 400);
+  assert.equal((await coder.call('POST', '/api/tai/build/step', { ...body, task: 'x'.repeat(4001) })).status, 400);
+  assert.equal((await coder.call('POST', '/api/tai/build/step', { ...body, project: { ...body.project, name: 'n'.repeat(61) } })).status, 400);
+  assert.equal((await coder.call('POST', '/api/tai/build/step', { ...body, project: { ...body.project, open: { 'a.txt': 'x'.repeat(300001) } } })).status, 400);
+  assert.equal((await coder.call('POST', '/api/tai/build/step', { ...body, lastRun: { cmd: 'x', exit: 'no', out: '' } })).status, 400);
+  const st = await coder.call('POST', '/api/tai/build/step', body); assert.equal(st.status, 200, JSON.stringify(st.data));
+  const rd = await until(async () => { const r = await coder.call('GET', '/api/tai/build/read?id=' + st.data.id); assert.equal(r.status, 200, JSON.stringify(r.data)); return r.data.done ? r.data : null; }, 'the builder to decide');
+  assert.deepEqual(rd.action, { do: 'write', say: 'Making the home page.', path: 'index.html', content: '<!doctype html><title>Hi</title>' });
+  const q = buildSeen.at(-1); assert.equal(q.model, 'sample-coder:latest'); assert.equal(q.stream, false); assert.equal(q.keep_alive, '10m'); assert.equal(q.options.num_ctx, 32768); assert.equal(q.options.temperature, 0.2);
+  assert.match(q.messages[1].content, /Make a website for my bakery/); assert.match(q.messages[1].content, /css\/style\.css/); assert.match(q.messages[1].content, /npm ERR! boom/); assert.match(q.messages[1].content, /node: installed/); assert.match(q.messages[1].content, /python: NOT installed/);
+  // the owner works too; another person (even with the coding switch) cannot read your step
+  const os = await owner.call('POST', '/api/tai/build/step', body); assert.equal(os.status, 200);
+  await until(async () => (await owner.call('GET', '/api/tai/build/read?id=' + os.data.id)).data.done, 'the owner step');
+  await makeUser('coder2', { apps: { aicode: true } }); const c2 = new Br('10.0.0.23'); await c2.login('coder2');
+  assert.equal((await c2.call('GET', '/api/tai/build/read?id=' + st.data.id)).status, 404);
+  assert.equal((await owner.call('GET', '/api/tai/build/read?id=' + st.data.id)).status, 404);
+  assert.equal((await coder.call('GET', '/api/tai/build/read?id=nothere')).status, 404);
+  // a command that reaches outside the folder, and an action that was made up, become questions
+  const d = await coder.call('POST', '/api/tai/build/step', { ...body, task: 'DANGER please' });
+  const dr = await until(async () => { const r = (await coder.call('GET', '/api/tai/build/read?id=' + d.data.id)).data; return r.done ? r : null; }, 'the dangerous step');
+  assert.equal(dr.action.do, 'ask_user'); assert.match(dr.action.answer, /will not run that command/); assert.ok(!dr.action.cmd);
+  const g = await coder.call('POST', '/api/tai/build/step', { ...body, task: 'GARBAGE please' });
+  const gr = await until(async () => { const r = (await coder.call('GET', '/api/tai/build/read?id=' + g.data.id)).data; return r.done ? r : null; }, 'the garbage step');
+  assert.deepEqual(gr.action, { do: 'ask_user', say: 'I got stuck.', answer: 'I got stuck. Can you say what to do next?' });
+  const n = await coder.call('POST', '/api/tai/build/step', { ...body, task: 'NPMRUN please' });
+  const nr = await until(async () => { const r = (await coder.call('GET', '/api/tai/build/read?id=' + n.data.id)).data; return r.done ? r : null; }, 'the npm step');
+  assert.deepEqual(nr.action, { do: 'run', say: 'Getting ready.', cmd: 'npm install' });
+});
+
+test('TrivediAI files helper: owner and desktop-helper logins only; paths must be inside the chosen folders; the Mac cleans the answer; nobody else can read it', async () => {
+  await makeUser('files1', { apps: { ai: true, aidesk: true } }); const fl = new Br('10.0.0.41'); await fl.login('files1');
+  await makeUser('coder3', { apps: { ai: true, aicode: true } }); const coder = new Br('10.0.0.42'); await coder.login('coder3');
+  const body = { task: 'Sort my Downloads by type', history: [{ do: 'list', path: 'Downloads', from: '', to: '', say: 'Looking.', result: 'ok' }], roots: [{ name: 'Downloads', path: 'Downloads' }],
+    listing: [{ path: 'Downloads/a.jpg', size: 5, modified: '2026-11-03', kind: 'image' }, { path: 'Downloads/Taxes', size: 0, modified: '2026-10-01', kind: 'folder' }], open: { 'Downloads/notes.txt': 'hello' }, lastResult: 'Nothing yet' };
+  // the coding switch is not enough: Files mode is a desktop helper
+  const no = await coder.call('POST', '/api/tai/files/step', body); assert.equal(no.status, 403); assert.equal(no.data.error, 'The desktop helpers are not turned on for your login. Ask the owner to turn it on.');
+  assert.equal((await member.call('GET', '/api/tai/files/read?id=x')).status, 403);
+  assert.equal((await fl.call('GET', '/api/tai/status')).data.desk.allowed, true);
+  const bad = async (patch, why) => assert.equal((await fl.call('POST', '/api/tai/files/step', { ...body, ...patch })).status, 400, why);
+  await bad({ task: '' }, 'no task'); await bad({ task: 'x'.repeat(4001) }, 'long task'); await bad({ roots: [] }, 'no folder'); await bad({ roots: [{ name: 'A/B' }] }, 'slash in a folder name'); await bad({ roots: Array(6).fill({ name: 'D' }) }, 'too many folders');
+  for (const p of ['../x', 'C:\\x', '/etc/passwd', 'Downloads/../../x', 'Other/a.jpg', '\\\\server\\share']) await bad({ listing: [{ path: p, size: 1 }] }, p);
+  await bad({ listing: Array(1501).fill({ path: 'Downloads/a', size: 1 }) }, '1501 entries');
+  await bad({ open: { '../x': 'a' } }, 'open outside'); await bad({ open: { 'Downloads/a.txt': 'x'.repeat(200001) } }, 'open too big'); await bad({ lastResult: 'x'.repeat(8001) }, 'long result'); await bad({ history: 'no' }, 'history');
+  const st = await fl.call('POST', '/api/tai/files/step', body); assert.equal(st.status, 200, JSON.stringify(st.data));
+  const rd = await until(async () => { const r = await fl.call('GET', '/api/tai/files/read?id=' + st.data.id); assert.equal(r.status, 200, JSON.stringify(r.data)); return r.data.done ? r.data : null; }, 'the files helper');
+  assert.deepEqual(rd.action, { do: 'move', from: 'Downloads/a.jpg', to: 'Downloads/Pictures/', say: 'Putting the photo away.' }, 'backslashes become slashes');
+  const q = filesSeen.at(-1); assert.equal(q.model, 'sample-big:120b'); assert.equal(q.format, 'json'); assert.equal(q.stream, false);
+  assert.match(q.messages[1].content, /Sort my Downloads by type/); assert.match(q.messages[1].content, /Downloads\/a\.jpg \| image \| 5 \| 2026-11-03/); assert.match(q.messages[1].content, /FILE Downloads\/notes\.txt/); assert.match(q.messages[1].content, /Nothing yet/);
+  // nobody else can read the step
+  assert.equal((await owner.call('GET', '/api/tai/files/read?id=' + st.data.id)).status, 404); assert.equal((await fl.call('GET', '/api/tai/files/read?id=nothere')).status, 404);
+  assert.equal((await owner.call('POST', '/api/tai/files/step', body)).status, 200, 'the owner works too');
+  const ask = async task => { const r = await fl.call('POST', '/api/tai/files/step', { ...body, task }); return (await until(async () => { const x = (await fl.call('GET', '/api/tai/files/read?id=' + r.data.id)).data; return x.done ? x : null; }, task)).action; };
+  // a made-up action, or a path that leaves the folder, becomes a question
+  assert.deepEqual(await ask('GARBAGE please'), { do: 'ask_user', say: 'I got stuck.', answer: 'I got stuck. Can you say what to do next?' });
+  assert.equal((await ask('OUTSIDE please')).do, 'ask_user');
+  assert.deepEqual(await ask('CSVLIST please'), { do: 'write', path: 'Downloads/list.csv', content: 'name,size\na.jpg,5\n', say: 'Making the list.' });
+  const plan = await ask('MANYFILES please'); assert.equal(plan.do, 'plan'); assert.equal(plan.steps.length, 4); assert.deepEqual(plan.steps[2], { do: 'rename', path: 'Downloads/b.pdf', name: 'Bill.pdf' }); assert.equal(plan.say, 'Put the photos together');
 });
