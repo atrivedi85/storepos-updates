@@ -1,5 +1,5 @@
 'use strict';
-const { app, BaseWindow, BrowserWindow, WebContentsView, View, session, ipcMain, shell, dialog, Menu, nativeTheme, globalShortcut, desktopCapturer, screen } = require('electron');
+const { app, BaseWindow, BrowserWindow, WebContentsView, View, session, protocol, ipcMain, shell, dialog, Menu, nativeTheme, globalShortcut, desktopCapturer, screen } = require('electron');
 const googleSignIn = require('./lib/googlesignin');
 nativeTheme.themeSource = 'dark';   // owner (Dec 18 2026): everything dark: window, menus, dialogs, scroll bars, and sites that follow the system
 const path = require('path');
@@ -19,6 +19,10 @@ const { makeOverlay } = require('./lib/overlay');
 const { capture } = require('./lib/screen');
 const { safeProjectName, inside } = require('./lib/safety');
 const { pathToFileURL } = require('url');
+
+// pages the chat writes get their own address (taipage://<name>/) so each keeps its own saved data; must be registered before the app is ready
+protocol.registerSchemesAsPrivileged([{ scheme: preview.SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: false } }]);
+const pages = preview.makePages(20);
 
 const HOME = 'https://trivedipos.com/ai/';
 const UPDATE_URL = 'https://github.com/atrivedi85/storepos-updates/releases/download/trivediai-desktop-latest/';
@@ -60,7 +64,7 @@ function glow(on) { frame.setBackgroundColor(on ? ORANGE : IDLE); }
 function pushState() {
   if (!toolbar || toolbar.webContents.isDestroyed()) return;
   const wc = pane.webContents, nh = wc.navigationHistory;
-  toolbar.webContents.send('tb:state', { url: wc.getURL(), canBack: nh.canGoBack(), canForward: nh.canGoForward(), loading: wc.isLoading(), running: !!agent, preview: previewHtmlNow && preview.isPreviewUrl(wc.getURL(), previewDir) ? previewNameNow : '' });
+  toolbar.webContents.send('tb:state', { url: wc.getURL(), canBack: nh.canGoBack(), canForward: nh.canGoForward(), loading: wc.isLoading(), running: !!agent, preview: previewHtmlNow && preview.isPageUrl(wc.getURL(), previewNameNow) ? previewNameNow : '' });
 }
 function normalize(t) {
   t = String(t || '').trim(); if (!t) return null;
@@ -210,6 +214,7 @@ function create() {
   ses = session.fromPartition('persist:tai-main'); paneSes = session.fromPartition('persist:tai-browser');
   for (const [s, allow] of [[ses, ['clipboard-sanitized-write', 'fullscreen', 'media']], [paneSes, ['clipboard-sanitized-write', 'fullscreen']]]) s.setPermissionRequestHandler((_wc, perm, cb) => cb(allow.includes(perm)));
   if (process.env.TAI_E2E === '1') require('./test/e2e-hook').install({ ses, paneSes, get: () => ({ left, pane, toolbar, capturePanePages }) });   // TEST ONLY (test/e2e-electron.cjs): fake chat page, no real site
+  paneSes.protocol.handle(preview.SCHEME, req => { const r = pages.respond(req.url, req.method); return new Response(r.body, { status: r.status, headers: { 'content-type': r.html ? 'text/html; charset=utf-8' : 'text/plain; charset=utf-8', 'cache-control': 'no-store' } }); });   // only the pane's own session serves them (never the TrivediAI sign-in)
   // sites like Google refuse sign-in from apps that call themselves "Electron"
   paneSes.setUserAgent(paneSes.getUserAgent().replace(/ Electron\/\S+/, '').replace(/ trivediai-desktop\/\S+/i, '').replace(/ TrivediAI\/\S+/i, ''));
 
@@ -236,8 +241,9 @@ function create() {
   const pw = pane.webContents;
   pw.setWindowOpenHandler(({ url }) => { if (/^https?:/i.test(url)) pw.loadURL(url).catch(() => {}); return { action: 'deny' }; });
   // a file page may be opened only from the project folder of the Code task (nothing else on this PC)
+  const pageGuard = (e, url) => { if (url.toLowerCase().startsWith(preview.SCHEME + ':') && !(previewHtmlNow && preview.isPageUrl(url, previewNameNow))) e.preventDefault(); };   // taipage:// only for the page shown now
   const fileGuard = (e, url) => { if (/^file:/i.test(url)) { let ok = false; try { const fp = require('url').fileURLToPath(url); ok = (!!projectRoot && inside(projectRoot, fp)) || path.resolve(fp) === path.join(previewDir, 'preview.html'); } catch (x) { ok = false; } if (!ok) e.preventDefault(); } };
-  pw.on('will-navigate', fileGuard); pw.on('will-redirect', fileGuard);
+  pw.on('will-navigate', fileGuard); pw.on('will-redirect', fileGuard); pw.on('will-navigate', pageGuard); pw.on('will-redirect', pageGuard);
   pw.loadURL('https://www.google.com/').catch(() => {});
   for (const ev of ['did-navigate', 'did-navigate-in-page', 'did-start-loading', 'did-stop-loading', 'page-title-updated']) pw.on(ev, pushState);
 
@@ -289,12 +295,17 @@ let previewHtmlNow = '', previewNameNow = '';   // the page the chat wrote that 
 ipcMain.handle('tai:preview-html', (e, html, name) => {
   if (!fromLeft(e)) return false;
   try {
-    const w = preview.writePreview(previewDir, html); if (!w) return false;
-    previewHtmlNow = html; previewNameNow = preview.cleanName(name);
-    showBrowser(); pane.webContents.loadURL(w.url).catch(() => {}); pushState(); return true;
+    const nm = preview.cleanName(name), url = pages.set(nm, html); if (!url) return false;
+    previewHtmlNow = html; previewNameNow = nm;
+    showBrowser(); pane.webContents.loadURL(url).catch(() => {}); pushState(); return true;   // own address per page name = own saved data
   } catch (x) { return false; }
 });
 ipcMain.handle('tai:open', (e, url) => { if (fromLeft(e)) openInPane(url); });
+function clearPageData() {   // the toolbar's "Clear data": forget what this page saved (only this page's address)
+  if (!previewHtmlNow) return;
+  dialog.showMessageBox(win, { type: 'question', buttons: ['Clear data', 'Cancel'], defaultId: 1, cancelId: 1, title: 'TrivediAI', message: 'Forget the data "' + previewNameNow + '" saved?', detail: 'Only this page is cleared. Other pages keep theirs.' })
+    .then(r => r.response === 0 ? paneSes.clearStorageData({ origin: preview.originFor(previewNameNow) }).then(() => pane.webContents.reload()) : null).catch(() => {});
+}
 function savePreviewAs() {   // the toolbar's Download: save the page on this PC only when the person wants it
   if (!previewHtmlNow) return;
   dialog.showSaveDialog(win, { defaultPath: path.join(app.getPath('documents'), preview.downloadName(previewNameNow)), filters: [{ name: 'Web page', extensions: ['html'] }] })
@@ -310,6 +321,7 @@ ipcMain.on('tb:cmd', (e, name, arg) => {
   else if (name === 'go') { const u = normalize(arg); if (u) wc.loadURL(u).catch(() => {}); wc.focus(); }
   else if (name === 'hide') hideBrowser();
   else if (name === 'download') savePreviewAs();
+  else if (name === 'cleardata') clearPageData();
   else if (name === 'stop') stopTask();
 });
 

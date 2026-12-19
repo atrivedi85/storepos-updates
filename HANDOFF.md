@@ -121,6 +121,12 @@ The entry names the agent and app, explains what changed, links the branch, comm
 ## Log
 
 - **Dec 19 2026, Claude helper - NOT merged, branch `tai-desktop-e2e`:** finished the real-app test (`desktop-trivediai/test/e2e-electron.cjs`, job `e2e` on Windows in `desktop-trivediai.yml`, no sign-in, fake chat page via `TAI_E2E=1` hook). It proves: Open preview shows the page in the right pane, script + click + localStorage work, toolbar says "Preview: name", pane session is separate from chat, pane has no app buttons. REAL BUG FOUND on Windows (and Linux): the phone picture of the page check never worked, because `screenPosition:'mobile'` makes the page lay out 980 wide, so the app skipped it. One-word fix in `lib/sitecheck.js` ('desktop' for both views), on this branch only; test then shows a true ~390 wide picture. The e2e job does not block publishing yet; make it a gate after a few green runs. Not finished: merge to main (owner decides).
+### Dec 19 2026 - Claude (helper): own saved data per previewed page, TrivediAI Desktop 0.5.2 (NOT merged, NOT live, branch `desktop-page-storage`)
+- Pages the chat shows in the right-hand browser no longer share one storage. Each page name has its own address (`taipage://<name>-<code>/`), served from memory in the pane's own session (`lib/preview.js` `makePages`, `main.js`). Same name = same data after a change and reload; different names never see each other's data. Toolbar got a "Clear data" button (asks first, clears only that page).
+- Tested: `npm test` 85 pass; a real Electron run showed page B cannot see page A's data, A keeps it after a change, and Clear removes it.
+- NOT done: needs a check on real Windows (open two chat pages that save data, then Clear data). Not merged to main.
+
+
 - **Dec 19 4:00 pm, Claude (cloud):** LIVE: Mac program 1.25.1 (AI knows where it runs; never 'sandbox') installed with file 56, and code.siteModel = qwen3.6:27b set in the Mac's config (website contest: qwen3.6 made 3/3 clean, readable pages with [placeholders]; qwen3-coder-next made a red-on-red pizza headline and an invented address/phone; glm-4.7-flash timed out on all 3). Normal coding keeps qwen3-coder-next.
 
 - **Dec 19 3:35 pm, Claude (cloud):** LIVE for everyone (owner OK): desktop-live-page merged: in TrivediAI Desktop a page from chat opens by itself in the right-hand browser, follow-ups change that page (it is sent with the question), 'open it' reopens it, toolbar Preview name + Download. Desktop 0.5.1 published (auto-update). Known: all previews share one localStorage (file://).
