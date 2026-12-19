@@ -65,3 +65,5 @@ In the chat, tap **Files** (same switch as Browser and Computer), press **Choose
 - It reads text, CSV, JSON, HTML, MD and PDFs that contain text (`lib/pdftext.js`, a small pure-JS reader). Pictures, Word and Excel are not read yet.
 - Code: `lib/files.js` (the loop, 80 steps; `rootProblem()` is the "which folders are allowed" rule, testable for Windows on any OS), `main.js` (dialog, per-chat folders in `files-folders.json`, undo), `test/files.test.mjs`.
 - Server side: `POST /api/tai/files/step` and `GET /api/tai/files/read` (`cloud/src/ai.js`); the Mac's brain is `files_*` in `home/agent/trivedi_home.py` (1.21.0, gpt-oss:120b, config key `files.model`).
+
+Test build 0.5.0 (Dec 19 2026): website page check + Open preview in the browser pane.
