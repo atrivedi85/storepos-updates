@@ -11,17 +11,22 @@ input:focus{outline:2px solid #F2B01E;border-color:#F2B01E}
 #stop{display:none;background:#e8590c;color:#fff;font-weight:700;font-size:15px;height:32px;padding:0 18px}
 #stop:hover{background:#ff6b1a}body.run #stop{display:block}
 #bar.load #reload{opacity:.6}
+#pv{display:none;align-items:center;gap:6px;max-width:45%;min-width:0}body.pv #pv{display:flex}body.pv #addr{display:none}
+#pvn{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600;color:#F2B01E}
+#sp{display:none}body.pv #sp{display:block;flex:1}
+#dl{background:#34322f;white-space:nowrap}
 </style></head><body>
 <div class="bar" id="bar">
 <button id="back" title="Back" aria-label="Back">&#8592;</button><button id="fwd" title="Forward" aria-label="Forward">&#8594;</button><button id="reload" title="Reload" aria-label="Reload">&#8635;</button>
 <input id="addr" type="text" spellcheck="false" aria-label="Web address" placeholder="Type a web address">
+<span id="pv"><span id="pvn"></span><button id="dl" title="Save this page on your PC (only if you want it)">Download</button></span><span id="sp"></span>
 <button id="stop" title="Stop the AI (Esc)">Stop</button>
 <button id="hide" title="Hide the browser (Ctrl+B)">Hide browser</button>
 </div>
 <script>
 const $=id=>document.getElementById(id);
-$('back').onclick=()=>tb.cmd('back');$('fwd').onclick=()=>tb.cmd('forward');$('reload').onclick=()=>tb.cmd('reload');$('hide').onclick=()=>tb.cmd('hide');$('stop').onclick=()=>tb.cmd('stop');
+$('back').onclick=()=>tb.cmd('back');$('fwd').onclick=()=>tb.cmd('forward');$('reload').onclick=()=>tb.cmd('reload');$('dl').onclick=()=>tb.cmd('download');$('hide').onclick=()=>tb.cmd('hide');$('stop').onclick=()=>tb.cmd('stop');
 $('addr').onkeydown=e=>{if(e.key==='Enter'){tb.cmd('go',$('addr').value);}};
 $('addr').onfocus=()=>$('addr').select();
-tb.onState(s=>{$('back').disabled=!s.canBack;$('fwd').disabled=!s.canForward;document.body.classList.toggle('run',!!s.running);$('bar').classList.toggle('load',!!s.loading);if(document.activeElement!==$('addr'))$('addr').value=s.url||'';});
+tb.onState(s=>{$('back').disabled=!s.canBack;$('fwd').disabled=!s.canForward;document.body.classList.toggle('run',!!s.running);$('bar').classList.toggle('load',!!s.loading);document.body.classList.toggle('pv',!!s.preview);$('pvn').textContent=s.preview?'Preview: '+s.preview:'';if(document.activeElement!==$('addr'))$('addr').value=s.url||'';});
 </script></body></html>

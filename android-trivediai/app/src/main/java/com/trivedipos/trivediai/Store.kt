@@ -68,7 +68,7 @@ object S {
     fun openPage(f: Blk.File) { page = Page(f.name.ifEmpty { "website.html" }, f.body) }
     /** The newest web page in a chat (what the person is looking at), or null. */
     fun latestPage(c: Chat?): Blk.File? = c?.msgs?.asReversed()?.firstNotNullOfOrNull { m -> if (m.s("role") == "assistant") Md.pages(m.s("content")).lastOrNull() else null }
-    private const val PAGE_MAX = 80_000                    // letters of page sent along with a question; a bigger page is not sent
+    private const val PAGE_MAX = 60_000                    // letters of page sent along with a question; a bigger page is sent as 'too big'
 
     fun say(m: String) { alert = m }
     fun toast(m: String) { note = m }
@@ -196,7 +196,8 @@ object S {
         if (text.isEmpty() || busy != null) return
         if (!online) { say("The AI computer is not connected right now. Try again in a little while."); return }
         val c = ensureChat(); val ms = c.msgs!!
-        val pg = latestPage(c)?.takeIf { it.body.length <= PAGE_MAX }   // taken before this question is added
+        val pgAll = latestPage(c)   // the page the person is looking at, taken before this question is added
+        val pg = pgAll?.takeIf { it.body.length <= PAGE_MAX }
         val photos = pics.mapNotNull { p -> p.uri?.let { Att(it, p.name) } }   // if the AI decides to make a picture / video, these photos are its start
         val um = JSONObject().put("role", "user").put("content", text)
         if (docs.isNotEmpty()) { um.put("docs", JSONArray(docs.map { JSONObject().put("name", it.name).put("kind", it.kind).put("chars", it.text.length).put("text", it.text) })); docs.clear() }
@@ -215,13 +216,14 @@ object S {
                     if (md != null) { val note = mediaNote(md) ?: return@mapNotNull null; return@mapNotNull JSONObject().put("role", "assistant").put("content", note) }
                     var body = withDocs(m)
                     if (pg != null && m.s("role") == "assistant") body = Md.withoutPages(body)   // the latest page goes once, with the new question
-                    if (pg != null && m === um) body += "\n\n[The person is looking at this page, " + pg.name.ifEmpty { "website.html" } + ". To change it, write the complete updated page again in a ```webpage block named the same.]\n```html\n" + pg.body + "\n```"
                     val x = JSONObject().put("role", m.s("role")).put("content", body)
                     val imgs = m.list("imgs")
                     if (imgs.isNotEmpty() && room > 0) { val all = BIG[m.optLong("at")] ?: imgs.map { it.s("thumb").substringAfter("base64,") }; val take = all.take(room); x.put("images", JSONArray(take)); room -= take.size }
                     x
                 }.reversed()
-                val r = Api.post("ask", JSONObject().put("model", model).put("project", c.proj).put("auto", true).put("messages", JSONArray(list)))
+                val ask = JSONObject().put("model", model).put("project", c.proj).put("auto", true).put("surface", "android").put("messages", JSONArray(list))
+                if (pgAll != null) { val pn = pgAll.name.ifEmpty { "website.html" }; ask.put("page", if (pg != null) JSONObject().put("name", pn).put("html", pg.body) else JSONObject().put("name", pn).put("tooBig", true)) }
+                val r = Api.post("ask", ask)
                 b.id = r.s("id"); var from = 0L; var miss = 0
                 while (true) {
                     delay(450)

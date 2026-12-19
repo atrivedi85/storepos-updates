@@ -10,6 +10,7 @@ const { Agent } = require('./lib/agent');
 const { Pane } = require('./lib/pane');
 const { makeNet } = require('./lib/net');
 const { Builder } = require('./lib/builder');
+const preview = require('./lib/preview');
 const { captureSite } = require('./lib/sitecheck');
 const { Computer } = require('./lib/computer');
 const { Files, rootProblem } = require('./lib/files');
@@ -59,7 +60,7 @@ function glow(on) { frame.setBackgroundColor(on ? ORANGE : IDLE); }
 function pushState() {
   if (!toolbar || toolbar.webContents.isDestroyed()) return;
   const wc = pane.webContents, nh = wc.navigationHistory;
-  toolbar.webContents.send('tb:state', { url: wc.getURL(), canBack: nh.canGoBack(), canForward: nh.canGoForward(), loading: wc.isLoading(), running: !!agent });
+  toolbar.webContents.send('tb:state', { url: wc.getURL(), canBack: nh.canGoBack(), canForward: nh.canGoForward(), loading: wc.isLoading(), running: !!agent, preview: previewHtmlNow && preview.isPreviewUrl(wc.getURL(), previewDir) ? previewNameNow : '' });
 }
 function normalize(t) {
   t = String(t || '').trim(); if (!t) return null;
@@ -283,11 +284,21 @@ ipcMain.handle('tai:reply', (e, r) => { if (fromLeft(e) && agent && r && r.taskI
 ipcMain.handle('tai:show', e => { if (fromLeft(e)) showBrowser(); });
 ipcMain.handle('tai:hide', e => { if (fromLeft(e)) hideBrowser(); });
 const previewDir = path.join(os.tmpdir(), 'trivediai-preview');   // Dec 19 2026: pages the chat wrote ("Open preview"); the pane may open only this one file besides the project folder
-ipcMain.handle('tai:preview-html', (e, html) => {
-  if (!fromLeft(e) || typeof html !== 'string' || !html || html.length > 3000000) return false;
-  try { fs.mkdirSync(previewDir, { recursive: true }); const f = path.join(previewDir, 'preview.html'); fs.writeFileSync(f, html, 'utf8'); showBrowser(); pane.webContents.loadURL(pathToFileURL(f).href).catch(() => {}); return true; } catch (x) { return false; }
+let previewHtmlNow = '', previewNameNow = '';   // the page the chat wrote that the pane shows now (kept so the toolbar's Download can save it)
+ipcMain.handle('tai:preview-html', (e, html, name) => {
+  if (!fromLeft(e)) return false;
+  try {
+    const w = preview.writePreview(previewDir, html); if (!w) return false;
+    previewHtmlNow = html; previewNameNow = preview.cleanName(name);
+    showBrowser(); pane.webContents.loadURL(w.url).catch(() => {}); pushState(); return true;
+  } catch (x) { return false; }
 });
 ipcMain.handle('tai:open', (e, url) => { if (fromLeft(e)) openInPane(url); });
+function savePreviewAs() {   // the toolbar's Download: save the page on this PC only when the person wants it
+  if (!previewHtmlNow) return;
+  dialog.showSaveDialog(win, { defaultPath: path.join(app.getPath('documents'), preview.downloadName(previewNameNow)), filters: [{ name: 'Web page', extensions: ['html'] }] })
+    .then(r => { if (!r.canceled && r.filePath) fs.writeFileSync(r.filePath, previewHtmlNow, 'utf8'); }).catch(() => {});
+}
 // the toolbar's buttons
 ipcMain.on('tb:cmd', (e, name, arg) => {
   if (!toolbar || e.sender !== toolbar.webContents) return;
@@ -297,6 +308,7 @@ ipcMain.on('tb:cmd', (e, name, arg) => {
   else if (name === 'reload') wc.reload();
   else if (name === 'go') { const u = normalize(arg); if (u) wc.loadURL(u).catch(() => {}); wc.focus(); }
   else if (name === 'hide') hideBrowser();
+  else if (name === 'download') savePreviewAs();
   else if (name === 'stop') stopTask();
 });
 
