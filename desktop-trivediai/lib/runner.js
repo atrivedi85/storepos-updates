@@ -20,7 +20,7 @@ function runCommand(cmd, cwd, opts) {
   let out = ''; const add = d => { out += d.toString('utf8'); if (out.length > TAIL * 4) out = out.slice(-TAIL * 2); };
   const tail = () => out.length > TAIL ? '...' + out.slice(-TAIL) : out;
   const child = isWin
-    ? spawn(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', cmd], { cwd, windowsHide: true, windowsVerbatimArguments: true, stdio: ['ignore', 'pipe', 'pipe'] })
+    ? spawn(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', '"' + cmd + '"'], { cwd, windowsHide: true, windowsVerbatimArguments: true, stdio: ['ignore', 'pipe', 'pipe'] })
     : spawn('/bin/sh', ['-c', cmd], { cwd, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
   child.stdout.on('data', add); child.stderr.on('data', add);
   let finished = false, background = false, timedOut = false, bgTimer = null, toTimer = null;

@@ -19,6 +19,8 @@ function setup(actions, o = {}) {
   return { b, proj, events, bodies, ran, previews, root };
 }
 
+const NODE = '"' + process.execPath + '"';   // works on Windows and Linux (no sleep / head / ; there)
+
 test('safeProjectPath refuses .., absolute, drive letters, links out, and program files', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tai-sp-')); const out = fs.mkdtempSync(path.join(os.tmpdir(), 'tai-out-'));
   assert.equal(safeProjectPath(dir, 'src/a.js').rel, 'src/a.js');
@@ -92,22 +94,22 @@ test('delete cannot reach outside the project', async () => {
   assert.ok(fs.existsSync(t.proj)); assert.ok(!t.events.some(e => e.type === 'confirm'));
 });
 test('Stop kills a long command', async () => {
-  const t = setup([{ do: 'run', cmd: 'sleep 30' }], { run: (cmd, cwd) => runCommand(cmd, cwd, { timeoutMs: 60000, backgroundMs: 60000 }) });
+  const t = setup([{ do: 'run', cmd: NODE + ' -e "setTimeout(()=>{},30000)"' }], { run: (cmd, cwd) => runCommand(cmd, cwd, { timeoutMs: 60000, backgroundMs: 60000 }) });
   const p = t.b.run(); await tick(); t.b.reply({ yes: true }); await tick(150);
   const t0 = Date.now(); t.b.stop(); await p;
   assert.ok(Date.now() - t0 < 3000); assert.equal(t.events.at(-1).type, 'stopped');
 });
 test('a command that keeps running becomes a background server, stopped when the task ends', async () => {
   let handle;
-  const t = setup([{ do: 'run', cmd: 'echo up; sleep 30' }, { do: 'done', answer: 'ok' }], { run: (cmd, cwd) => (handle = runCommand(cmd, cwd, { timeoutMs: 60000, backgroundMs: 300 })) });
+  const t = setup([{ do: 'run', cmd: NODE + ' -e "console.log(\'up\');setTimeout(()=>{},30000)"' }, { do: 'done', answer: 'ok' }], { run: (cmd, cwd) => (handle = runCommand(cmd, cwd, { timeoutMs: 60000, backgroundMs: 300 })) });
   const p = t.b.run(); await tick(); t.b.reply({ yes: true }); await p;
   assert.match(t.bodies[1].lastRun.out, /up/); assert.match(t.bodies[1].lastRun.out, /background/); assert.equal(t.bodies[1].lastRun.exit, null);
   await tick(300); assert.equal(handle.running, false);   // killed at the end
 });
 test('a normal command reports exit code and output', async () => {
-  const r = await runCommand('echo hi; echo bad 1>&2; exit 3', os.tmpdir(), { backgroundMs: 5000 }).done;
+  const r = await runCommand(NODE + ' -e "console.log(\'hi\');console.error(\'bad\');process.exit(3)"', os.tmpdir(), { backgroundMs: 5000 }).done;
   assert.equal(r.exit, 3); assert.match(r.out, /hi/); assert.match(r.out, /bad/);
-  const big = await runCommand('head -c 30000 /dev/zero | tr "\\0" a', os.tmpdir(), { backgroundMs: 5000 }).done; assert.ok(big.out.length <= 8010);
+  const big = await runCommand(NODE + ' -e "process.stdout.write(\'a\'.repeat(30000))"', os.tmpdir(), { backgroundMs: 5000 }).done; assert.ok(big.out.length <= 8010);
 });
 test('preview: a project .html file works; outside files and web sites do not; localhost does', async () => {
   const t = setup([{ do: 'write', path: 'index.html', content: '<p>x</p>' }, { do: 'preview', path: 'index.html' }, { do: 'preview', path: '../x.html' }, { do: 'preview', path: 'a.txt' }, { do: 'preview', url: 'https://evil.com' }, { do: 'preview', url: 'http://localhost:5173/' }, { do: 'done' }]);
