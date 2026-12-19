@@ -120,6 +120,12 @@ The entry names the agent and app, explains what changed, links the branch, comm
 
 ## Log
 
+### Dec 19 2026 - Claude (helper): own saved data per previewed page, TrivediAI Desktop 0.5.2 (NOT merged, NOT live, branch `desktop-page-storage`)
+- Pages the chat shows in the right-hand browser no longer share one storage. Each page name has its own address (`taipage://<name>-<code>/`), served from memory in the pane's own session (`lib/preview.js` `makePages`, `main.js`). Same name = same data after a change and reload; different names never see each other's data. Toolbar got a "Clear data" button (asks first, clears only that page).
+- Tested: `npm test` 85 pass; a real Electron run showed page B cannot see page A's data, A keeps it after a change, and Clear removes it.
+- NOT done: needs a check on real Windows (open two chat pages that save data, then Clear data). Not merged to main.
+
+
 - **Dec 19 4:00 pm, Claude (cloud):** LIVE: Mac program 1.25.1 (AI knows where it runs; never 'sandbox') installed with file 56, and code.siteModel = qwen3.6:27b set in the Mac's config (website contest: qwen3.6 made 3/3 clean, readable pages with [placeholders]; qwen3-coder-next made a red-on-red pizza headline and an invented address/phone; glm-4.7-flash timed out on all 3). Normal coding keeps qwen3-coder-next.
 
 - **Dec 19 3:35 pm, Claude (cloud):** LIVE for everyone (owner OK): desktop-live-page merged: in TrivediAI Desktop a page from chat opens by itself in the right-hand browser, follow-ups change that page (it is sent with the question), 'open it' reopens it, toolbar Preview name + Download. Desktop 0.5.1 published (auto-update). Known: all previews share one localStorage (file://).
