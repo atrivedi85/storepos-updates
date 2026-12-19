@@ -21,10 +21,12 @@ try { shut = JSON.parse(localStorage.getItem('tai.shut') || '{}') || {}; } catch
 const eyesOn = () => !!(ST && (ST.models || []).some(m => /(^|[-:_])vl\b|vision|llava/i.test(m.name)));   // the picture reader is on the Mac
 let mode = 'chat', picked = false, attach = null, more = [], docs = [], shape = 'auto', secs = 5;   // attach: the first picture/video (or the ad recording); more: up to 7 more pictures; docs: files read into a chat question   // pictures and video (site owner): what the next message makes
 const PIECE = 4 * 1024 * 1024, PIC = /\.(jpe?g|jfif|png|webp|heic|heif|avif|gif|bmp|tiff?)$/i, VID = /\.(mp4|mov|m4v|webm|mkv|avi)$/i;
-const fileUrl = (job, kind, dl) => '/api/tai/file?job=' + encodeURIComponent(job) + (kind === 'source' ? '&kind=source' : '') + (dl ? '&dl=1' : '');
+const fileUrl = (job, kind, dl) => '/api/tai/file?job=' + encodeURIComponent(job) + (['source', 'pdf', 'preview', 'previewHtml'].includes(kind) ? '&kind=' + kind : '') + (dl ? '&dl=1' : '');
 const mmss = ms => { const t = Math.max(0, Math.round(ms / 1000)); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
 const mediaOn = () => !!(ST && ST.media);   // pictures and video; the Ad button also needs ST.ad (adOn)
 const adOn = () => mediaOn() && !!ST.ad;
+const docOn = () => !!(ST && ST.online && ST.doc);   // Document mode: Word, Excel, PowerPoint and PDF files; for everyone with TrivediAI chat
+let docCtx = '';   // the words of files attached for "Try again"
 const DESKTOP_LIVE = false;   // the "Desktop app" link shows once the owner OKs the app and it is published
 const deskOn = () => !!(window.trivediDesktop && window.trivediDesktop.start);   // inside the TrivediAI Desktop app (Windows): the Browser mode works the browser on the right
 const codeOn = () => false;   // Code mode moved to its own page, /ai/code (owner, Dec 16 2026: keep code changes apart from chats); old code cards in chats still show
@@ -53,7 +55,7 @@ async function openChat(c) {
     try { const r = await api('GET', 'chats/one?id=' + encodeURIComponent(c.id)); c.msgs = fixMsgs(r.msgs || []); saved[c.id] = JSON.stringify(cleanMsgs(c.msgs)); }
     catch (e) { alert(e.message); return; }
   }
-  cur = c; drawChats(); drawThread(); if (mediaOn()) watch();
+  cur = c; drawChats(); drawThread(); if (mediaOn() || docOn()) watch();
 }
 function save(now) { clearTimeout(saveT); saveT = setTimeout(flush, now ? 0 : 700); }
 async function flush() {
@@ -138,9 +140,10 @@ function shell() {
           <div class="crow"><div class="plus"><button type="button" class="ib" id="clip" aria-label="Add photos, files or a picture from the camera" aria-expanded="false">${I.plus}</button>
             <div class="pmenu" id="pmenu" hidden><button type="button" id="pmFiles">${I.clip}<span>Add photos or files <i>Pictures, PDF, Word, Excel, text</i></span></button><button type="button" id="pmCam">${I.cam}<span>Take a photo <i>For example a math problem to solve</i></span></button></div></div>
             <input type="file" id="file" multiple hidden><input type="file" id="cam" accept="image/*" capture="environment" hidden>
-            ${mediaOn() || deskOn() ? `<div class="modes" id="modes"><div class="seg" role="radiogroup" aria-label="What to make">${(mediaOn() ? [['chat', 'Chat'], ['image', 'Picture'], ['video', 'Video']] : [['chat', 'Chat']]).concat(adOn() ? [['ad', 'Ad']] : []).concat(deskOn() ? [['browser', 'Browser']] : []).concat(codeOn() ? [['code', 'Code']] : []).map(([k, t]) => '<button type="button" role="radio" data-mode="' + k + '">' + t + '</button>').join('')}</div>
+            ${mediaOn() || deskOn() || docOn() ? `<div class="modes" id="modes"><div class="seg" role="radiogroup" aria-label="What to make">${(mediaOn() ? [['chat', 'Chat'], ['image', 'Picture'], ['video', 'Video']] : [['chat', 'Chat']]).concat(adOn() ? [['ad', 'Ad']] : []).concat(docOn() ? [['doc', 'Document']] : []).concat(deskOn() ? [['browser', 'Browser']] : []).concat(codeOn() ? [['code', 'Code']] : []).map(([k, t]) => '<button type="button" role="radio" data-mode="' + k + '">' + t + '</button>').join('')}</div>
           <label class="opt" id="shapeL">Shape <select id="shape"><option value="auto">Automatic</option><option value="wide">Wide</option><option value="square">Square</option><option value="tall">Tall (phone)</option></select></label>
           <label class="opt" id="secsL">Length <select id="secs"><option value="3">3 seconds</option><option value="5">5 seconds</option><option value="8">8 seconds</option><option value="10">10 seconds</option><option value="15">15 seconds</option><option value="20">20 seconds</option><option value="30">30 seconds</option><option value="45">45 seconds</option><option value="60">1 minute</option></select></label>
+          <span class="adopts" id="docOpts" hidden><label class="opt">Make a <select id="docKind"><option value="auto">Let the AI pick</option><option value="word">Word document</option><option value="excel">Excel spreadsheet</option><option value="powerpoint">PowerPoint slides</option><option value="pdf">PDF</option></select></label></span>
           <span class="adopts" id="adOpts"><label class="opt">Shape <select id="adShape"><option value="tall">Tall (phone)</option><option value="wide">Wide</option><option value="square">Square</option></select></label>
           <label class="opt">Length <select id="adLen"><option value="15">About 15 s</option><option value="30">About 30 s</option><option value="60">About 1 min</option><option value="90">About 1½ min</option></select></label>
           <label class="opt">Voice <select id="adVoice"><option value="woman">AI voice, woman</option><option value="man">AI voice, man</option><option value="upload">My recording</option><option value="none">No voice</option></select></label>
@@ -196,7 +199,7 @@ function shell() {
     const dv = e.target.closest('[data-cdiff]'); if (dv) { const m = findMedia(dv.dataset.cdiff); if (m) showDiff(m, dv); return; }
     const mk = e.target.closest('[data-make]'); if (mk) { const m = findMedia(mk.dataset.make); if (m) makeAd(m, mk); return; }
     const rm = e.target.closest('[data-drop]'); if (rm) { const m = findMedia(rm.dataset.drop); if (m && m.plan && m.plan.length > 1) { m.plan.splice(Number(rm.dataset.i), 1); save(); drawThread(true); } return; }
-    const ag = e.target.closest('[data-again]'); if (ag) { const m = findMedia(ag.dataset.again); if (m && m.ask && m.mode === 'ad') { mode = 'ad'; picked = true; drawModes(); $('#adShape').value = m.ask.shape; $('#adLen').value = String(m.ask.length); $('#adVoice').value = m.ask.voice === 'upload' ? 'woman' : m.ask.voice; if (m.ask.photos) $('#adPhotos').value = m.ask.photos; send(m.ask.prompt); return; } if (m && m.ask) { againing = true; mode = m.mode; picked = true; shape = m.ask.shape || 'auto'; secs = m.ask.seconds || 5; if ($('#shape')) $('#shape').value = shape; if ($('#secs')) $('#secs').value = String(secs); drawModes(); send(m.ask.prompt); } return; }
+    const ag = e.target.closest('[data-again]'); if (ag) { const m = findMedia(ag.dataset.again); if (m && m.ask && m.mode === 'ad') { mode = 'ad'; picked = true; drawModes(); $('#adShape').value = m.ask.shape; $('#adLen').value = String(m.ask.length); $('#adVoice').value = m.ask.voice === 'upload' ? 'woman' : m.ask.voice; if (m.ask.photos) $('#adPhotos').value = m.ask.photos; send(m.ask.prompt); return; } if (m && m.ask && m.mode === 'doc') { mode = 'doc'; picked = true; drawModes(); $('#docKind').value = m.ask.kind || 'auto'; docCtx = m.ask.context || ''; send(m.ask.prompt); return; } if (m && m.ask) { againing = true; mode = m.mode; picked = true; shape = m.ask.shape || 'auto'; secs = m.ask.seconds || 5; if ($('#shape')) $('#shape').value = shape; if ($('#secs')) $('#secs').value = String(secs); drawModes(); send(m.ask.prompt); } return; }
     const b = e.target.closest('[data-copy]'); if (b) { navigator.clipboard.writeText(b.closest('.code').querySelector('code').textContent).then(() => { b.textContent = 'Copied'; setTimeout(() => { b.textContent = 'Copy'; }, 1500); }); } const i = e.target.closest('[data-idea]'); if (i) send(i.dataset.idea); });
   $('#model').onchange = () => { localStorage.setItem('tai.model', $('#model').value); };
   const planEdit = e => { const f = e.target.closest('[data-f]'); if (!f) return; const m = findMedia(f.dataset.k); if (m && m.plan && m.plan[f.dataset.i]) { m.plan[f.dataset.i][f.dataset.f] = f.value; save(); if (f.tagName === 'SELECT') { f.blur(); drawThread(true); } } };
@@ -302,6 +305,7 @@ function adBub(m) {
 function mediaBub(m) {
   if (m.mode === 'ad') return adBub(m);
   if (m.mode === 'code') return codeBub(m);
+  if (m.mode === 'doc') return docBub(m);
   const k = m.mode === 'video' ? 'video' : 'picture', id = esc(m.job || m.key), act = [];
   let body = '';
   const rw = m.rewrote ? '<details class="rw"><summary>Changed your earlier request as you asked</summary><p>' + esc(m.rewrote) + '</p></details>' : '';
@@ -344,7 +348,7 @@ function drawThread(keep) {
     col._parts = parts;
   }
   if (atEnd || !keep) th.scrollTop = th.scrollHeight;
-  if (mediaOn() && $('#modes')) drawModes();   // the hint under the box follows the last video in the chat
+  if ((mediaOn() || docOn()) && $('#modes')) drawModes();   // the hint under the box follows the last video in the chat
 }
 function newChat() { if (busy) return; cur = null; newProj = ''; drawChats(); drawThread(); $('#q').focus(); }
 function setBusy(b) { busy = b; const s = $('#send'); s.innerHTML = b ? I.stop : I.up; s.classList.toggle('stop', !!b); s.setAttribute('aria-label', b ? 'Stop' : 'Send'); }
@@ -353,6 +357,7 @@ async function send(text) {
   text = String(text || '').trim();
   if (codeOn() && mode === 'code') return sendCode(text);
   if (deskOn() && mode === 'browser') return sendBrowser(text);
+  if (docOn() && mode === 'doc') return sendDoc(text);
   if (mediaOn() && mode === 'ad') return sendAd(text);
   if (text && editsNow()) { const e = editable(); attach = { from: e.job, name: e.mode === 'ad' ? 'the ad above' : 'the video above', video: true, edit: true }; mode = 'video'; return sendMedia(text); }
   if (mediaOn() && (mode === 'image' || mode === 'video')) return sendMedia(text);
@@ -406,17 +411,18 @@ function oldGuess() {
   if (mode !== was) drawModes();
 }
 function drawModes() {
-  if (!mediaOn() && !deskOn()) return;
+  if (!mediaOn() && !deskOn() && !docOn()) return;
   const ed = editsNow(); document.querySelectorAll('#modes [data-mode]').forEach(b => { const on = b.dataset.mode === mode && !ed; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
-  $('#shapeL').hidden = mode === 'chat' || mode === 'ad' || mode === 'code' || mode === 'browser'; $('#secsL').hidden = mode !== 'video'; $('#adOpts').hidden = mode !== 'ad'; if ($('#codeOpts')) $('#codeOpts').hidden = mode !== 'code'; $('#clip').hidden = mode === 'code' || mode === 'browser';
+  $('#shapeL').hidden = mode === 'chat' || mode === 'ad' || mode === 'code' || mode === 'browser' || mode === 'doc'; $('#docOpts').hidden = mode !== 'doc'; $('#secsL').hidden = mode !== 'video'; $('#adOpts').hidden = mode !== 'ad'; if ($('#codeOpts')) $('#codeOpts').hidden = mode !== 'code'; $('#clip').hidden = mode === 'code' || mode === 'browser';
   if (mode === 'code' && !codeOn()) mode = 'chat';
   if (mode === 'ad' && !adOn()) mode = 'chat';
   if (mode === 'browser' && !deskOn()) mode = 'chat';
+  if (mode === 'doc' && !docOn()) mode = 'chat';
   const M = ST.media || {}, A = ST.ad || {}, vo = $('#adVoice').value;
   const miss = mode === 'image' && !M.image ? 'The picture maker is not ready on the Mac yet. ' + (M.why || '') : mode === 'video' && !M.video ? 'The video maker is not ready on the Mac yet. ' + (M.why || '') :
-    mode === 'ad' && !A.ready ? 'The Ad Maker is not ready on the Mac yet. ' + (A.why || '') : mode === 'ad' && (vo === 'man' || vo === 'woman') && !A.voice ? 'The AI voice is not set up on the Mac yet. Choose "My recording" or "No voice" for now.' : mode === 'ad' && vo === 'upload' && !(attach && attach.audio) ? 'Add your recording with the paperclip.' : mode === 'code' && !ST.code.ready ? 'Code mode is not ready on the Mac yet. ' + (ST.code.why || '') : '';
-  $('#q').placeholder = mode === 'browser' ? 'Tell the AI what to do in the browser' : editsNow() ? 'Say what to change in the ' + (editable().mode === 'ad' ? 'ad' : 'video') + ' above' : mode === 'video' && attach && attach.edit ? 'Say what to change in the video' : mode === 'image' ? (attach ? 'Say what to change in the picture' : 'Describe the picture to make') : mode === 'video' ? (attach ? 'Say what the video should show' : 'Describe the video to make') : mode === 'ad' ? 'Paste your ad script here' : mode === 'code' ? 'Say what to change, in plain words' : 'Ask TrivediAI anything';
-  $('#fine').textContent = mode === 'browser' ? 'The AI works in the browser on the right. It asks before it saves, sends or deletes anything. You type passwords yourself.' : editsNow() ? (editable().mode === 'ad' ? 'Your message changes the ad above (shorter, cut a part, words on screen, music, a voice).' : 'Your message changes the video above (shorter, words on screen, music, a voice, or what it shows).') + ' To ask something else, tap Chat first.' : miss || (mode === 'video' ? (secs > 10 ? 'Longer than 10 seconds: made in parts of up to 10 s that carry on from each other, about ' + Math.round(secs / 10 * 4) + ' minutes. Chat waits until it is done.' : 'Videos take a few minutes. While one is being made, chat answers wait until it is done.') : mode === 'image' ? 'Pictures take about half a minute. Everything is made on our own Mac.' : mode === 'ad' ? 'You check the scenes before anything is made. Your logo, ending card and music come from the Brand kit.' : mode === 'code' ? 'The AI on the Mac makes the change in its own copy. Nothing goes live until you press Make it live.' : 'TrivediAI can be wrong. Check anything important. Your chats are saved in your account.');
+    mode === 'ad' && !A.ready ? 'The Ad Maker is not ready on the Mac yet. ' + (A.why || '') : mode === 'ad' && (vo === 'man' || vo === 'woman') && !A.voice ? 'The AI voice is not set up on the Mac yet. Choose "My recording" or "No voice" for now.' : mode === 'ad' && vo === 'upload' && !(attach && attach.audio) ? 'Add your recording with the paperclip.' : mode === 'code' && !ST.code.ready ? 'Code mode is not ready on the Mac yet. ' + (ST.code.why || '') : mode === 'doc' && !(ST.doc && ST.doc.ready) ? (ST.doc && ST.doc.why) || 'Documents are not ready on the Mac yet.' : '';
+  $('#q').placeholder = mode === 'browser' ? 'Tell the AI what to do in the browser' : editsNow() ? 'Say what to change in the ' + (editable().mode === 'ad' ? 'ad' : 'video') + ' above' : mode === 'video' && attach && attach.edit ? 'Say what to change in the video' : mode === 'image' ? (attach ? 'Say what to change in the picture' : 'Describe the picture to make') : mode === 'video' ? (attach ? 'Say what the video should show' : 'Describe the video to make') : mode === 'ad' ? 'Paste your ad script here' : mode === 'code' ? 'Say what to change, in plain words' : mode === 'doc' ? 'Say what to make, for example: a cleaning checklist for my hotel' : 'Ask TrivediAI anything';
+  $('#fine').textContent = mode === 'browser' ? 'The AI works in the browser on the right. It asks before it saves, sends or deletes anything. You type passwords yourself.' : editsNow() ? (editable().mode === 'ad' ? 'Your message changes the ad above (shorter, cut a part, words on screen, music, a voice).' : 'Your message changes the video above (shorter, words on screen, music, a voice, or what it shows).') + ' To ask something else, tap Chat first.' : miss || (mode === 'video' ? (secs > 10 ? 'Longer than 10 seconds: made in parts of up to 10 s that carry on from each other, about ' + Math.round(secs / 10 * 4) + ' minutes. Chat waits until it is done.' : 'Videos take a few minutes. While one is being made, chat answers wait until it is done.') : mode === 'image' ? 'Pictures take about half a minute. Everything is made on our own Mac.' : mode === 'ad' ? 'You check the scenes before anything is made. Your logo, ending card and music come from the Brand kit.' : mode === 'code' ? 'The AI on the Mac makes the change in its own copy. Nothing goes live until you press Make it live.' : mode === 'doc' ? 'The AI writes the file on our own Mac. You can attach a Word, Excel, PDF or text file for it to use. Check it before you use it.' : 'TrivediAI can be wrong. Check anything important. Your chats are saved in your account.');
   if (!miss && mode === 'chat' && pics.length) $('#fine').textContent = 'Your picture' + (pics.length > 1 ? 's are' : ' is') + ' read by the picture reader on the Mac (it can read handwriting, math problems and documents).';
   $('#fine').classList.toggle('warn', !!miss);
 }
@@ -531,6 +537,7 @@ function attClick(e) {
 async function addFiles(files) {
   for (const f of files) {
     const pic = PIC.test(f.name) || /^image\//.test(f.type), vid = VID.test(f.name) || /^video\//.test(f.type), aud = AUDX.test(f.name) || /^audio\//.test(f.type);
+    if (mode === 'doc' && (pic || vid || aud)) { alert(f.name + ': in Document mode attach a Word, Excel, PDF or text file (photos are not read here yet).'); continue; }
     if (mode === 'ad' && (aud || vid)) { $('#adVoice').value = 'upload'; setAttach({ file: f, name: f.name, audio: true }); continue; }
     if (pic && (mode === 'chat' || !mediaOn())) { await addPic(f); continue; }   // in Chat a picture is a question about it (Picture mode changes pictures)
     if (vid && (mode === 'chat' || !mediaOn())) { alert(f.name + ': videos cannot be read in Chat. Add a photo, or use Video to change it.'); continue; }
@@ -615,6 +622,7 @@ function applyJob(md, j, now) {
   if (j.error) md.error = j.error;
   if (j.state === 'done' && j.started && j.ended) md.took = j.ended - j.started;
   md.note = j.note || md.note;
+  if (md.mode === 'doc') { if (j.docKind) md.kind = j.docKind; if (j.docTitle) md.title = j.docTitle; md.hasPdf = !!(j.files && j.files.pdf); md.hasPic = !!(j.files && j.files.preview); md.hasSheet = !!(j.files && j.files.previewHtml); }
   if (md.mode === 'code') { for (const k of ['summary', 'changes', 'tests', 'testsOk', 'steps', 'live', 'sha', 'projectName', 'projectNote', 'more']) if (j[k] !== undefined) md[k] = j[k]; if (!j.error) delete md.error; }
   if (md.mode === 'ad') { md.phase = j.phase || md.phase; md.note = j.note || ''; if (j.seconds) md.seconds = j.seconds; if (j.state === 'review' && !md.plan) { md.plan = (j.scenes || []).map(x => ({ ...x })); if (!KITINFO) api('GET', 'brand').then(k => { KITINFO = k; drawThread(true); }).catch(() => {}); } }
 }
@@ -632,6 +640,45 @@ function watch() {
     if (!open.length) { clearInterval(watching); watching = null; return; }
     for (const md of open) await poll(md);
   }, 3000);
+}
+
+/* ----- Document mode (Dec 19 2026): the Mac makes a Word, Excel, PowerPoint or PDF file; here are its progress, a preview and Download ----- */
+const SHEETS = {};   // job -> the table preview of an Excel file (text), loaded once while this page is open
+const DOCNAME = { docx: 'Word document', xlsx: 'Excel spreadsheet', pptx: 'PowerPoint slides', pdf: 'PDF' }, DOCEXT = { docx: '.docx', xlsx: '.xlsx', pptx: '.pptx', pdf: '.pdf' };
+function docBub(m) {
+  const id = esc(m.job || m.key), act = []; let body = '';
+  if (m.state === 'done') {
+    const what = DOCNAME[m.kind] || 'Document', pv = m.hasPic ? '<a href="' + esc(fileUrl(m.job, m.kind === 'pdf' ? '' : 'pdf')) + '" target="_blank" rel="noopener" title="Open it"><img class="out docprev" src="' + esc(fileUrl(m.job, 'preview')) + '" alt="First page of ' + esc(m.title || 'the document') + '"></a>' : '';
+    let sheet = '';
+    if (m.hasSheet) { if (SHEETS[m.job] === undefined) { SHEETS[m.job] = null; fetch(fileUrl(m.job, 'previewHtml'), { credentials: 'same-origin', headers: { 'x-ld': '1' } }).then(r => r.ok ? r.text() : '').then(t => { SHEETS[m.job] = t; drawThread(true); }).catch(() => { SHEETS[m.job] = ''; }); }
+      sheet = SHEETS[m.job] ? '<iframe class="sheetprev" sandbox="" title="Preview of the first sheet" srcdoc="' + esc(SHEETS[m.job]) + '"></iframe>' : ''; }
+    body = '<p class="did"><b>' + esc(m.title || what) + '</b> · ' + esc(what) + '</p>' + pv + sheet;
+    act.push('<a class="btn sm" href="' + esc(fileUrl(m.job, '', true)) + '" download>Download ' + esc(DOCEXT[m.kind] || '') + '</a>');
+    if (m.hasPdf) act.push('<a class="btn line sm" href="' + esc(fileUrl(m.job, 'pdf', true)) + '" download>Download PDF</a>');
+  } else if (m.state === 'failed' || m.state === 'cancelled' || m.error) {
+    body = '<p class="err">' + esc(m.state === 'cancelled' ? 'Cancelled.' : (m.error || 'It stopped with a problem.')) + '</p>';
+    if (m.ask) act.push('<button type="button" class="btn line sm" data-again="' + id + '">Try again</button>');
+  } else {
+    const t = m.state === 'waiting' ? (m.ahead ? 'Waiting for ' + m.ahead + ' job' + (m.ahead > 1 ? 's' : '') + ' ahead of it' : 'Starting…') : (m.note || 'Working') + '…';
+    const el = m.started ? Date.now() - m.started : 0;
+    body = '<div class="prog"><span class="wait"><i></i><i></i><i></i></span><b>' + esc(t) + '</b>' + (m.state === 'working' && el ? '<span class="tm">' + mmss(el) + '</span>' : '') + '</div>' + (m.state === 'working' ? '<div class="bar"><i style="width:' + Math.max(4, m.progress || 0) + '%"></i></div>' : '') + '<p class="hint">This usually takes a minute or two. You can close this page; the file shows up here when you come back.</p>';
+    if (m.job && (m.state === 'waiting' || m.state === 'working')) act.push('<button type="button" class="btn line sm" data-cancel="' + id + '">Cancel</button>');
+  }
+  const meta = m.state === 'done' && m.took ? (DOCNAME[m.kind] || 'Document') + ' · made on the Mac in ' + mmss(m.took) + ' · check it before you use it' : '';
+  return '<div class="msg ai"><div class="bub media">' + body + (act.length ? '<div class="acts">' + act.join('') + '</div>' : '') + '</div>' + (meta ? '<div class="meta">' + esc(meta) + '</div>' : '') + '</div>';
+}
+async function sendDoc(text) {
+  if (!text) { $('#q').focus(); return; }
+  if (docs.some(d => !d.chars)) { alert('Still reading a file. Try again in a moment.'); return; }
+  if (!cur) { cur = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), msgs: [], proj: newProj }; chats.unshift(cur); newProj = ''; }
+  const kind = $('#docKind').value, context = docs.length ? docs.map(d => '[Attached file: ' + d.name + ']\n' + d.text + '\n[End of ' + d.name + ']').join('\n\n').slice(0, 60000) : docCtx; docCtx = '';
+  const md = { key: 'k' + Date.now().toString(36), mode: 'doc', state: 'waiting', prompt: text, ask: { prompt: text, kind, context: context.slice(0, 20000) } };
+  const um = { role: 'user', content: text, ask: 'doc' }; if (docs.length) um.docs = docs.map(d => ({ name: d.name, kind: d.kind, chars: d.chars, text: '' }));
+  cur.msgs.push(um, { role: 'assistant', content: '', media: md });
+  docs = []; $('#q').value = ''; $('#q').style.height = 'auto'; picked = false; mode = 'chat'; drawAtt(); drawChats(); drawThread(); save();
+  try { const r = await api('POST', 'doc', { prompt: text, kind, context }); md.job = r.job.id; applyJob(md, r.job); }
+  catch (e) { md.state = 'failed'; md.error = e.message; }
+  save(); drawThread(true); watch();
 }
 
 /* ----- File skills (Dec 16 2026): the AI writes ```document / ```sheet / ```pdfedit blocks; the page makes the files ----- */
@@ -917,7 +964,7 @@ function stop() { if (busy && busy.id && !busy.stopped) { busy.stopped = true; a
 async function boot() {
   try { ST = await api('GET', 'status'); } catch (e) { if (e.status === 401) { location.replace('/signin?next=' + encodeURIComponent('/ai/')); return; } app.innerHTML = '<p class="boot">' + esc(e.message) + '</p>'; return; }
   if (!ST.can) return noAccess();
-  KEY = 'tai.chats.' + (ST.name || ''); await load(); shell(); if (mediaOn()) watch();
+  KEY = 'tai.chats.' + (ST.name || ''); await load(); shell(); if (mediaOn() || docOn()) watch();
   setInterval(async () => { if (busy) return; try { const s = await api('GET', 'status'); if (s.can) { const ch = s.online !== ST.online || s.models.length !== ST.models.length || s.ready !== ST.ready || JSON.stringify(s.media) !== JSON.stringify(ST.media) || JSON.stringify(s.ad) !== JSON.stringify(ST.ad); ST = s; if (ch) drawModes(); if (ch) { drawStatus(); drawThread(true); } } } catch (e) { /* next time */ } }, 30000);
 }
 boot();

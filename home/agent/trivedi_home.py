@@ -12,7 +12,7 @@ Run:  python3 trivedi_home.py            (uses config.json next to this file)
 """
 import base64, json, math, mimetypes, os, re, shutil, signal, subprocess, sys, threading, time, urllib.error, urllib.request, uuid
 
-VERSION = '1.17.0'   # 1.17.0: browser helper for the TrivediAI Desktop app (agent_start / agent_read: the picture reader picks the next click, typing or page change; owner only). 1.16.0: a message after a video changes that video (quick edits, or only the part asked for made again). 1.15.1: ads: photos matched to scenes (picture reader), ~5 s moving scenes, small logo, reviews quoted with a name. 1.15.0: ads: his photos come to life (people move; the picture reader writes what moves), or stay still if he picks it. 1.14.0: ads: his own photos in every scene (shown as they are, slow camera move), words fit the length, American English voice (Kokoro). 1.13.0: pictures in TrivediAI chat questions go to the picture reader. 1.12.1: each answer of the AI stays in the chat (replies). 1.12.0: files (PDF, Word, Excel as text) and screenshots with any request in a code chat; delete a chat. 1.11.0: before and after pictures of each code change (sample data, Chrome on the Mac); a code change keeps going as one chat. 1.10.0: screenshots for code changes, read by Qwen3-VL. 1.9.1: a list of code changes for trivedipos.com/ai/code. 1.9.0: ads and videos are planned from what the business's website says (words + photos). 1.8.0: several pictures per video (each starts a part) and per ad (scene pictures). 1.7.0: DeepSeek V4 Flash in chat (antirez's ds4, started when picked, put away for other work). 1.6.0: Code mode (the owner asks for a change to his projects; made here on a branch, live only when he presses Make it live). 1.5.0: shared with family logins (own creations, own brand kit). 1.4.0: brand kit from the owner's website. 1.3.1: videos up to 60 s (made in parts). 1.1.0 (Dec 15 2026): TrivediAI chat (Ollama). 1.2.0: pictures and video (Draw Things). 1.3.0: Ad Maker
+VERSION = '1.22.0'   # 1.22.0: Document mode (TrivediAI makes Word, Excel, PowerPoint and PDF files: planned by the chat model, built by make_doc.py in the Ad Maker's Python; one-time set-up setup-docs.sh). 1.17.0: browser helper for the TrivediAI Desktop app (agent_start / agent_read: the picture reader picks the next click, typing or page change; owner only). 1.16.0: a message after a video changes that video (quick edits, or only the part asked for made again). 1.15.1: ads: photos matched to scenes (picture reader), ~5 s moving scenes, small logo, reviews quoted with a name. 1.15.0: ads: his photos come to life (people move; the picture reader writes what moves), or stay still if he picks it. 1.14.0: ads: his own photos in every scene (shown as they are, slow camera move), words fit the length, American English voice (Kokoro). 1.13.0: pictures in TrivediAI chat questions go to the picture reader. 1.12.1: each answer of the AI stays in the chat (replies). 1.12.0: files (PDF, Word, Excel as text) and screenshots with any request in a code chat; delete a chat. 1.11.0: before and after pictures of each code change (sample data, Chrome on the Mac); a code change keeps going as one chat. 1.10.0: screenshots for code changes, read by Qwen3-VL. 1.9.1: a list of code changes for trivedipos.com/ai/code. 1.9.0: ads and videos are planned from what the business's website says (words + photos). 1.8.0: several pictures per video (each starts a part) and per ad (scene pictures). 1.7.0: DeepSeek V4 Flash in chat (antirez's ds4, started when picked, put away for other work). 1.6.0: Code mode (the owner asks for a change to his projects; made here on a branch, live only when he presses Make it live). 1.5.0: shared with family logins (own creations, own brand kit). 1.4.0: brand kit from the owner's website. 1.3.1: videos up to 60 s (made in parts). 1.1.0 (Dec 15 2026): TrivediAI chat (Ollama). 1.2.0: pictures and video (Draw Things). 1.3.0: Ad Maker
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG_PATH = os.environ.get('TRIVEDI_HOME_CONFIG') or os.path.join(HERE, 'config.json')
 POLLERS = 4                      # how many "anything for me?" calls wait at the same time
@@ -52,6 +52,10 @@ def load_cfg():
     a.setdefault('ffmpeg', os.path.join(th, 'bin', 'ffmpeg'))
     a.setdefault('caption', os.path.join(th, 'bin', 'caption'))
     a.setdefault('planModel', '')       # empty: gpt-oss if Ollama has it, else the first model
+    dc = c.setdefault('doc', {})        # Document mode (Dec 19 2026): make_doc.py runs in the Ad Maker's private Python (setup-docs.sh adds python-docx, openpyxl, python-pptx, reportlab)
+    dc.setdefault('python', a['python'])
+    dc.setdefault('script', os.path.join(HERE, 'make_doc.py'))
+    dc.setdefault('soffice', '')        # empty: LibreOffice if it is on the Mac, else the PDF copy is made with reportlab
     return c
 
 
@@ -100,7 +104,7 @@ def all_jobs():
 
 
 def public(j):
-    keep = ('id', 'name', 'kind', 'state', 'made', 'started', 'ended', 'progress', 'note', 'error', 'quality', 'prompt', 'shape', 'seconds', 'eta', 'w', 'h', 'phase', 'scenes', 'lang', 'voice', 'length', 'script', 'pics', 'sources', 'did')
+    keep = ('id', 'name', 'kind', 'state', 'made', 'started', 'ended', 'progress', 'note', 'error', 'quality', 'prompt', 'shape', 'seconds', 'eta', 'w', 'h', 'phase', 'scenes', 'lang', 'voice', 'length', 'script', 'pics', 'sources', 'did', 'docKind', 'docTitle')
     o = {k: j.get(k) for k in keep}
     o['files'] = {k: {'name': v.get('name'), 'size': v.get('size'), 'got': v.get('got'), 'type': v.get('type')} for k, v in (j.get('files') or {}).items()}
     return o
@@ -174,7 +178,7 @@ def op_start(a, body):
             raise ValueError('This job is already ' + j['state'] + '.')
         if j.get('kind') == 'code':
             j['pending'] = []
-        need = () if j.get('kind') == 'code' else ((('voice', 'recording'),) if j.get('voice') == 'upload' else ()) if j.get('kind') == 'ad' else ((('source', 'picture or video'),) if j.get('needSource') else ()) if j.get('kind') in MEDIA else (('face', 'face photo'), ('target', 'photo or video to change'))
+        need = () if j.get('kind') in ('code', 'doc') else ((('voice', 'recording'),) if j.get('voice') == 'upload' else ()) if j.get('kind') == 'ad' else ((('source', 'picture or video'),) if j.get('needSource') else ()) if j.get('kind') in MEDIA else (('face', 'face photo'), ('target', 'photo or video to change'))
         for kind, label in need:
             f = j['files'].get(kind)
             if not f or f.get('got') != f.get('size'):
@@ -226,7 +230,7 @@ def op_read(a, body):
     size = os.path.getsize(p)
     f = j['files'][kind]
     base = re.sub(r'[^A-Za-z0-9 ._-]', '_', j.get('name') or 'job').strip() or 'job'
-    meta = {'size': size, 'type': f.get('type') or 'application/octet-stream', 'name': (base + ('' if j.get('kind') in MEDIA else ' - result') + os.path.splitext(f['file'])[1]) if kind == 'result' else f.get('name')}
+    meta = {'size': size, 'type': f.get('type') or 'application/octet-stream', 'name': (base + ('' if j.get('kind') in MEDIA + ('doc',) else ' - result') + os.path.splitext(f['file'])[1]) if kind == 'result' else f.get('name')}
     off, ln = int(a.get('offset') or 0), int(a.get('len') or 0)
     if ln <= 0:
         return meta, None
@@ -638,7 +642,7 @@ def op_media_new(a, body):
 def op_media_job(a, body):
     j = read_job(a['job'])
     check_mine(j, a)
-    if j.get('kind') not in MEDIA + ('ad',):
+    if j.get('kind') not in MEDIA + ('ad', 'doc'):
         raise ValueError('That is not a TrivediAI picture or video.')
     o = public(j)
     with LOCK:
@@ -896,6 +900,180 @@ def save_result(j, out, video, logf):
         except OSError as x:
             logf.write(('\nCould not copy to ' + CFG['copyTo'] + ': ' + str(x) + '\n').encode())
     return 'done', ''
+
+
+# ---------- Documents: Word, Excel, PowerPoint and PDF files (Dec 19 2026) ----------
+# The chat model (gpt-oss when Ollama has it) plans the file as a small JSON outline; make_doc.py (python-docx, openpyxl, python-pptx,
+# reportlab, in the Ad Maker's private Python) builds it, a PDF copy of Word / PowerPoint files, and a first-page picture (Excel: a
+# small table). Nothing here imports those packages, so a Mac without them still runs everything else.
+DOC_KINDS = {'word': 'docx', 'docx': 'docx', 'excel': 'xlsx', 'xlsx': 'xlsx', 'powerpoint': 'pptx', 'pptx': 'pptx', 'pdf': 'pdf'}
+DOC_SETUP = 'Documents need a one-time set-up on the Mac (run setup-docs.sh from the Trivedi AI folder), then try again.'
+DOC_CHECK = {'at': 0, 'ok': False}
+
+
+def doc_cfg():
+    return CFG.get('doc') or {}
+
+
+def doc_ready():
+    dc = doc_cfg()
+    now = time.time()
+    if now - DOC_CHECK['at'] > (120 if DOC_CHECK['ok'] else 8):   # a Mac that is not set up yet is asked again soon, so set-up shows at once                              # asking Python about its packages takes a moment: not on every status
+        ok = bool(os.access(dc.get('python') or '', os.X_OK) and os.path.isfile(dc.get('script') or ''))
+        if ok:
+            try:
+                ok = subprocess.run([dc['python'], '-c', 'import docx, openpyxl, pptx, reportlab'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60).returncode == 0
+            except Exception:
+                ok = False
+        DOC_CHECK.update(at=now, ok=ok)
+    return {'ready': DOC_CHECK['ok'], 'why': '' if DOC_CHECK['ok'] else DOC_SETUP}
+
+
+def op_doc_new(a, body):
+    prompt = re.sub(r'[ \t]+', ' ', str(a.get('prompt') or '')).strip()[:6000]
+    if not prompt:
+        raise ValueError('Say what document to make.')
+    kind = str(a.get('kind') or 'auto').lower()
+    kind = DOC_KINDS.get(kind, 'auto')
+    r = doc_ready()
+    if not r['ready']:
+        raise ValueError(r['why'])
+    jid = uuid.uuid4().hex[:12]
+    os.makedirs(job_dir(jid))
+    j = {'id': jid, 'name': prompt[:60], 'kind': 'doc', 'prompt': prompt, 'docKind': kind, 'context': str(a.get('context') or '')[:60000], 'by': a.get('who'), 'byAdmin': bool(a.get('admin')),
+         'state': 'waiting', 'made': int(time.time() * 1000), 'files': {}, 'progress': 0, 'note': 'Waiting for its turn'}
+    save_job(j)
+    WORK.set()
+    return {'job': public(j)}, None
+
+
+DOC_RULES = """You plan a file for a small-business owner in the United States. Answer with JSON only, in the language the person wrote in.
+THE PERSON ASKS: "{ask}"
+{kind}{context}
+The JSON always has "kind" ("docx" for Word, "xlsx" for Excel, "pptx" for PowerPoint, "pdf"), "title" (a short plain title, 2 to 7 words) and these parts:
+- docx and pdf: "subtitle" (optional) and "blocks": a list, in order, of
+    {{"type": "heading", "text": "...", "level": 1}}  (level 2 for a smaller heading)
+    {{"type": "paragraph", "text": "..."}}
+    {{"type": "bullets", "items": ["..."]}}   {{"type": "numbered", "items": ["..."]}}   {{"type": "checklist", "items": ["..."]}}  (tick boxes, for things to check off)
+    {{"type": "table", "headers": ["..."], "rows": [["..."]]}}
+  Use real, useful, specific content (not "lorem ipsum" or "add details here"). Short sentences. Forms and checklists get tick boxes or blank lines to fill in.
+- xlsx: "sheets": a list of {{"name": "...", "headers": ["..."], "formats": one of text, money, number, integer, percent, date for each column, "rows": [[...]],
+    "totals": {{"label": "Total", "columns": ["names of the columns to add up"]}}}}
+  Numbers are plain numbers (no $ or commas). Where a cell is worked out from others, write a real Excel formula as text, with {{r}} for its own row number
+  (for example "=C{{r}}*D{{r}}"). Add "totals" with the columns to add up (the file gets =SUM formulas). Put 5 to 12 realistic sample rows the person can overwrite,
+  unless they gave the real data. Never leave the headers out.
+- pptx: "subtitle" (optional) and "slides": a list of {{"title": "...", "bullets": ["3 to 5 short bullets"], "notes": "what to say, 1 to 3 sentences"}}. A title slide is added for you.
+  Make exactly the number of slides asked for (the title slide counts as one of them if they gave a number).
+Never write text that claims to be a file, only the JSON."""
+
+
+def doc_plan(j, logf):
+    model = plan_model()
+    if not model:
+        raise RuntimeError('No chat model is on the Mac to plan the document.')
+    kind = j.get('docKind') or 'auto'
+    names = {'docx': 'a Word document (docx)', 'xlsx': 'an Excel spreadsheet (xlsx)', 'pptx': 'a PowerPoint presentation (pptx)', 'pdf': 'a PDF document (pdf)'}
+    ask = DOC_RULES.format(ask=j['prompt'].replace('"', "'"), kind=('The person wants ' + names[kind] + '; "kind" must be "' + kind + '".\n') if kind in names else 'Pick the best kind for this request: a letter, form, checklist or report is docx; numbers, lists with totals or trackers are xlsx; slides or a deck is pptx; "PDF" or a flyer to print is pdf.\n',
+                           context=('\nTHE PERSON ATTACHED THIS (use it):\n<<<\n' + j['context'][:30000] + '\n>>>\n') if j.get('context') else '')
+    last = ''
+    for attempt in range(2):
+        with ollama('/api/chat', {'model': model, 'messages': [{'role': 'user', 'content': ask + ('\nYour last answer was not valid. Answer with the JSON only.' if attempt else '')}], 'stream': False, 'format': 'json', 'keep_alive': '5m',
+                                  'options': {'temperature': 0.3}}, timeout=900) as r:
+            text = (json.loads(r.read()).get('message') or {}).get('content') or ''
+        logf.write(('plan %d: %s\n' % (attempt + 1, text[:4000])).encode())
+        try:
+            spec = json.loads(text)
+        except ValueError:
+            last = 'not JSON'
+            continue
+        if not isinstance(spec, dict):
+            last = 'not an outline'
+            continue
+        k = DOC_KINDS.get(str(spec.get('kind') or '').lower())
+        if kind in names:
+            k = kind
+        if not k:
+            k = 'docx'
+        spec['kind'] = k
+        if not (spec.get('blocks') or spec.get('sections') or spec.get('sheets') or spec.get('slides')):
+            last = 'empty'
+            continue
+        return spec
+    raise RuntimeError('The AI could not plan that document (' + last + '). Try again, maybe with more detail.')
+
+
+def run_doc(j):
+    d = job_dir(j['id'])
+    logf = open(os.path.join(d, 'log.txt'), 'ab')
+    try:
+        r = doc_ready()
+        if not r['ready']:
+            return 'failed', r['why']
+        set_progress(j['id'], 8, 'The AI is planning your document')
+        spec = doc_plan(j, logf)
+        if read_job(j['id']).get('cancel'):
+            return 'cancelled', ''
+        title = re.sub(r'\s+', ' ', re.sub(r'[^\w \-]+', ' ', str(spec.get('title') or ''), flags=re.U)).strip()[:60] or 'Document'
+        ext = {'docx': '.docx', 'xlsx': '.xlsx', 'pptx': '.pptx', 'pdf': '.pdf'}[spec['kind']]
+        with open(os.path.join(d, 'spec.json'), 'w', encoding='utf-8') as f:
+            json.dump(spec, f, ensure_ascii=False)
+        with LOCK:
+            jj = read_job(j['id'])
+            jj.update(name=title, docTitle=title, docKind=spec['kind'], eta=40)
+            save_job(jj)
+        set_progress(j['id'], 45, 'Building your file')
+        out = os.path.join(d, 'result' + ext)
+        for old in ('copy.pdf', 'preview.png', 'preview.html', os.path.basename(out)):
+            if os.path.exists(os.path.join(d, old)):
+                os.remove(os.path.join(d, old))
+        dc = doc_cfg()
+        cmd = [dc['python'], dc['script'], os.path.join(d, 'spec.json'), out] + (['--soffice', dc['soffice']] if dc.get('soffice') else [])
+        with LOCK:
+            proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            RUNNING['proc'] = proc
+        raw = proc.communicate(timeout=600)[0] or b''
+        logf.write(('\n$ ' + ' '.join(cmd) + '\n').encode() + raw)
+        if read_job(j['id']).get('cancel'):
+            return 'cancelled', ''
+        last = (raw.decode('utf-8', 'replace').strip().splitlines() or [''])[-1]
+        try:
+            res = json.loads(last)
+        except ValueError:
+            res = {}
+        if proc.returncode != 0 or not res.get('ok') or not os.path.isfile(out) or os.path.getsize(out) == 0:
+            err = str(res.get('error') or '')
+            return 'failed', err if err else 'The document could not be built. Open the log on the Mac to see why.'
+        set_progress(j['id'], 90, 'Making the preview')
+        files = {'result': (title + ext, 'result' + ext)}
+        if res.get('pdf'):
+            files['pdf'] = (title + '.pdf', res['pdf'])
+        if res.get('preview'):
+            files['preview'] = ('preview.png', res['preview'])
+        if res.get('previewHtml'):
+            files['previewHtml'] = ('preview.html', res['previewHtml'])
+        types = {'.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                 '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation', '.pdf': 'application/pdf', '.png': 'image/png', '.html': 'text/plain'}   # the table preview is sent as plain text, never as a page
+        with LOCK:
+            jj = read_job(j['id'])
+            for k, (nm, fn) in files.items():
+                p = os.path.join(d, os.path.basename(fn))
+                if os.path.isfile(p):
+                    jj['files'][k] = {'name': nm, 'file': os.path.basename(fn), 'size': os.path.getsize(p), 'got': os.path.getsize(p), 'type': types.get(os.path.splitext(fn)[1].lower(), 'application/octet-stream')}
+            save_job(jj)
+        if CFG.get('copyTo'):
+            try:
+                os.makedirs(CFG['copyTo'], exist_ok=True)
+                shutil.copyfile(out, os.path.join(CFG['copyTo'], 'TrivediAI %s %s%s' % (title, j['id'][:6], ext)))
+            except OSError as x:
+                logf.write(('\nCould not copy to ' + CFG['copyTo'] + ': ' + str(x) + '\n').encode())
+        return 'done', ''
+    except subprocess.TimeoutExpired:
+        return 'failed', 'Building the document took too long and was stopped.'
+    except urllib.error.URLError:
+        return 'failed', 'The AI program (Ollama) did not answer on the Mac.'
+    finally:
+        RUNNING['proc'] = None
+        logf.close()
 
 
 # ---------- changing a video that was already made (Dec 18 2026) ----------
@@ -3114,7 +3292,7 @@ def op_agent_read(a, body):
 
 OPS = {'info': op_info, 'jobs': op_jobs, 'new': op_new, 'write': op_write, 'start': op_start, 'cancel': op_cancel, 'delete': op_delete, 'read': op_read, 'log': op_log,
        'ai_models': op_ai_models, 'ai_start': op_ai_start, 'ai_read': op_ai_read, 'ai_stop': op_ai_stop, 'agent_start': op_agent_start, 'agent_read': op_agent_read,
-       'media_new': op_media_new, 'media_job': op_media_job,
+       'media_new': op_media_new, 'media_job': op_media_job, 'doc_new': op_doc_new,
        'ad_new': op_ad_new, 'ad_go': op_ad_go, 'ad_job': op_ad_job, 'brand_info': op_brand_info, 'brand_write': op_brand_write, 'brand_read': op_brand_read, 'brand_delete': op_brand_delete, 'brand_site': op_brand_site, 'brand_answer': op_brand_answer,
        'code_new': op_code_new, 'code_job': op_code_job, 'code_act': op_code_act, 'code_list': op_code_list}
 
@@ -3138,7 +3316,7 @@ def info():
     mok, mwhy, have = media_ready()
     adr = ad_ready()
     return {'version': VERSION, 'engineReady': ok, 'engine': what, 'busy': RUNNING['job'], 'freeGB': round(free / 1024 ** 3, 1), 'host': os.uname().nodename if hasattr(os, 'uname') else os.environ.get('COMPUTERNAME', ''),
-            'media': {'ready': mok, 'why': mwhy, 'image': bool(have.get('imageModel')), 'video': bool(have.get('videoModel'))}, 'ad': adr, 'code': code_ready()}
+            'media': {'ready': mok, 'why': mwhy, 'image': bool(have.get('imageModel')), 'video': bool(have.get('videoModel'))}, 'ad': adr, 'code': code_ready(), 'doc': doc_ready()}
 
 
 # ---------- doing the work, one job at a time ----------
@@ -3240,7 +3418,7 @@ def worker():
             ds_stop('a ' + str(nxt.get('kind') or 'job') + ' is being made')
         MEDIA_RUN['video'] = nxt.get('kind') == 'video' or (nxt.get('kind') == 'ad' and nxt.get('phase') == 'make')
         try:
-            state, err = run_code(nxt) if nxt.get('kind') == 'code' else run_ad(nxt) if nxt.get('kind') == 'ad' else run_media(nxt) if nxt.get('kind') in MEDIA else run_job(nxt)
+            state, err = run_code(nxt) if nxt.get('kind') == 'code' else run_ad(nxt) if nxt.get('kind') == 'ad' else run_doc(nxt) if nxt.get('kind') == 'doc' else run_media(nxt) if nxt.get('kind') in MEDIA else run_job(nxt)
         except Exception as x:
             state, err = 'failed', str(x)[:300]
         MEDIA_RUN['video'] = False
