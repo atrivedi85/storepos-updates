@@ -7,6 +7,7 @@ const $ = s => document.querySelector(s), app = $('#app');
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.4 6.6L21 11l-6.6 2.4L12 20l-2.4-6.6L3 11l6.6-2.4z"/></svg>';
 const CK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>';
+let tasks = [], unreadIds = new Set(), schedEdit = null, schedMax = 10;   // scheduled tasks (Dec 19 2026), chats a task wrote into that were not opened yet
 let ST = null, chats = [], cur = null, busy = null, KEY = 'tai.chats', projects = [], newProj = '', shut = {}, pics = [];   // pics: pictures for the next chat question (read by the picture reader)
 const BIG = {};   // message time -> the full-size pictures of that question, while the page is open (the chat keeps small copies)
 const I = {
@@ -15,6 +16,7 @@ const I = {
   up: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>', stop: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor" stroke="none"/></svg>',
   trash: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 002 2h6a2 2 0 002-2l1-12M9 7V4h6v3"/></svg>', pen: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></svg>',
   menu: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>', clip: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5l-8.6 8.6a5.5 5.5 0 01-7.8-7.8l8.6-8.6a3.7 3.7 0 015.2 5.2l-8.6 8.6a1.8 1.8 0 01-2.6-2.6l8-8"/></svg>',
+  clock: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',
   cam: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l1.5-2h7L17 8h3a1 1 0 011 1v9a1 1 0 01-1 1H4a1 1 0 01-1-1V9a1 1 0 011-1z"/><circle cx="12" cy="13" r="3.5"/></svg>',
 };
 try { shut = JSON.parse(localStorage.getItem('tai.shut') || '{}') || {}; } catch (e) { /* none */ }
@@ -47,7 +49,7 @@ const cleanMsgs = msgs => JSON.parse(JSON.stringify(msgs, (k, v) => (k === 'big'
 const saved = {};             // chat id -> what the account holds now (to send only chats that changed)
 let saveT = null, saving = false, saveErr = '';
 async function load() {
-  try { const r = await api('GET', 'chats'); chats = (r.chats || []).map(c => ({ id: c.id, title: c.title, upd: c.upd, proj: c.proj || '', msgs: null })); projects = r.projects || []; }
+  try { const r = await api('GET', 'chats'); chats = (r.chats || []).map(c => ({ id: c.id, title: c.title, upd: c.upd, proj: c.proj || '', msgs: null })); projects = r.projects || []; unreadIds = new Set((r.chats || []).filter(c => c.unread).map(c => c.id)); }
   catch (e) { chats = []; saveErr = 'Your saved chats could not be loaded (' + e.message + '). Reload the page to try again.'; }
   let old = []; try { old = JSON.parse(localStorage.getItem(KEY) || '[]'); } catch (e) { /* none */ }
   if (Array.isArray(old) && old.length && !saveErr) {      // chats from before they were saved in the account: move them in, once
@@ -56,8 +58,12 @@ async function load() {
   }
 }
 async function openChat(c) {
-  if (!c.msgs) {
-    try { const r = await api('GET', 'chats/one?id=' + encodeURIComponent(c.id)); c.msgs = fixMsgs(r.msgs || []); saved[c.id] = JSON.stringify(cleanMsgs(c.msgs)); }
+  if (!c.msgs || unreadIds.has(c.id)) {
+    try {
+      const r = await api('GET', 'chats/one?id=' + encodeURIComponent(c.id));
+      if (!c.msgs) { c.msgs = fixMsgs(r.msgs || []); saved[c.id] = JSON.stringify(cleanMsgs(c.msgs)); } else mergeSrv(c, fixMsgs(r.msgs || []));
+      unreadIds.delete(c.id);
+    }
     catch (e) { alert(e.message); return; }
   }
   cur = c; drawChats(); drawThread(); if (mediaOn() || docOn()) watch();
@@ -125,6 +131,7 @@ function shell() {
   // the message box at the bottom with + (photos, files, camera), the mic and send.
   app.innerHTML = `<div class="shell dk" id="sh"><aside class="side"><div class="brand"><span class="mark">${STAR}</span>TrivediAI</div>
       <button type="button" class="snew" id="new">${I.plus}<span>New chat</span></button>
+      <button type="button" class="snew" id="schBtn">${I.clock}<span>Scheduled</span><b class="sbadge" id="schCnt"></b><i class="udot" id="schDot" hidden></i></button>
       <div class="shead"><span>Projects</span><button type="button" class="ib" id="newProj" aria-label="New project" title="New project">${I.plus}</button></div>
       <nav class="tree" id="projs" aria-label="Projects"></nav>
       <div class="shead"><span>Chats</span></div>
@@ -138,6 +145,7 @@ function shell() {
           <div class="ksite"><label for="siteUrl"><b>Your business</b><span>Type your website, or your business name and city. We find your Google Maps, Facebook and Instagram too. You can also paste links, one per line.</span></label><div class="krow2"><textarea id="siteUrl" rows="2" placeholder="flyfast.in&#10;or: Evansville Inn &amp; Suites, Evansville IN" autocomplete="off"></textarea><button type="button" class="btn dark sm" id="siteGo">Get my business info</button></div><div id="siteOut"></div></div>
           <div id="kitRows"></div><div class="acts"><button class="btn dark" value="close">Done</button></div></form></dialog>
         
+ <dialog class="kit" id="sdlg" aria-labelledby="sdT"><div class="kitbox" id="sbody"></div></dialog>
         <dialog class="kit" id="pdlg" aria-labelledby="pdT"><form method="dialog" class="kitbox" id="pform"><h2 id="pdT">New project</h2>
           <label class="pf">Name<input id="pName" maxlength="80" placeholder="For example: Hotel marketing" required></label>
           <label class="pf">Notes for the AI <span>(optional) What TrivediAI should know or do in every chat of this project</span><textarea id="pNotes" rows="5" maxlength="8000" placeholder="For example: We run 3 hotels in Evansville, Indiana. Answer in simple words."></textarea></label>
@@ -163,6 +171,9 @@ function shell() {
   $('#new').onclick = () => { newChat(); $('#sh').classList.remove('open'); };
   $('#menu').onclick = () => $('#sh').classList.toggle('open'); $('#scrim').onclick = () => $('#sh').classList.remove('open');
   $('#newProj').onclick = () => editProj(null);
+  $('#schBtn').onclick = () => { schedEdit = null; drawSched(); $('#sdlg').showModal(); $('#sh').classList.remove('open'); };
+  $('#sdlg').addEventListener('click', schedClick); $('#sdlg').addEventListener('submit', schedSave); $('#sdlg').addEventListener('change', e => { if (e.target.id === 'sRep') schedShow(); });
+  $('#thread').addEventListener('click', e => { const sc = e.target.closest('[data-sact]'); if (sc) schedAct(sc.dataset.sact, sc.dataset.sid); });
   $('#fchip').addEventListener('click', foldersClick);
   $('#pCancel').onclick = () => $('#pdlg').close();
   $('#pform').onsubmit = saveProj; $('#pDel').onclick = delProj;
@@ -222,7 +233,7 @@ function drawStatus() {
   sel.innerHTML = ST.models.map(m => '<option value="' + esc(m.name) + '"' + (m.name === want ? ' selected' : '') + '>' + esc((m.name === 'deepseek-v4-flash' ? 'DeepSeek V4 Flash' : m.name.replace(/:latest$/, '')) + (m.where === 'pc' ? ' · PC' : '')) + '</option>').join('') || '<option value="">No model</option>';
   sel.hidden = ST.models.length < 2;
 }
-const chatRow = c => '<div class="crow2' + (cur && c.id === cur.id ? ' on' : '') + '"><button type="button" class="citem" data-id="' + c.id + '">' + I.chat + '<span>' + esc(title(c).slice(0, 60)) + '</span></button>' +
+const chatRow = c => '<div class="crow2' + (cur && c.id === cur.id ? ' on' : '') + '"><button type="button" class="citem" data-id="' + c.id + '">' + I.chat + '<span>' + esc(title(c).slice(0, 60)) + '</span>' + (unreadIds.has(c.id) && !(cur && c.id === cur.id) ? '<i class="udot" title="New scheduled answer"></i>' : '') + '</button>' +
   '<button type="button" class="ib cdel" data-del="' + c.id + '" aria-label="Delete chat: ' + esc(title(c).slice(0, 50)) + '" title="Delete this chat">' + I.trash + '</button></div>';
 function drawChats() {
   $('#projs').innerHTML = projects.map(p => {
@@ -233,7 +244,7 @@ function drawChats() {
       (closed ? '' : rows.map(chatRow).join('') || '<p class="pempty">No chats yet. Press + to start one.</p>') + '</div>';
   }).join('') || '<p class="pempty">Keep chats about one thing together, with notes the AI reads. Press + to make a project.</p>';
   $('#chats').innerHTML = chats.filter(c => !c.proj || !projects.some(p => p.id === c.proj)).map(chatRow).join('');
-  drawProjSel();
+  drawProjSel(); drawSchedBtn();
 }
 function drawProjSel() {
   const sel = $('#proj'), at = cur ? cur.proj || '' : newProj;
@@ -335,6 +346,11 @@ function mediaBub(m) {
   return '<div class="msg ai"><div class="bub media">' + rw + body + (act.length ? '<div class="acts">' + act.join('') + '</div>' : '') + '</div>' + (meta ? '<div class="meta">' + esc(meta) + '</div>' : '') + '</div>';
 }
 function bubble(m) {
+  const h = bubble0(m);
+  return m.sched && !m.schedCard ? h.replace(/^(<div class="msg [a-z]+">)/, '$1<div class="schlab">' + I.clock + (m.role === 'user' ? 'Scheduled' : 'Scheduled · ' + esc(m.sched.when || '')) + '</div>') : h;
+}
+function bubble0(m) {
+  if (m.schedCard) return schedCardBub(m);
   if (m.agent && m.role === 'assistant') return agentBub(m);
   if (m.media && m.role === 'assistant') return mediaBub(m.media);
   if (m.role === 'user') return '<div class="msg user">' + (m.src ? srcThumb(m.src) : '') + (m.imgs && m.imgs.length ? '<div class="uimgs">' + m.imgs.map(x => '<a href="' + esc(x.thumb) + '" target="_blank" rel="noopener" title="' + esc(x.name) + '"><img src="' + esc(x.thumb) + '" alt="' + esc(x.name) + '"></a>').join('') + '</div>' : '') + (m.docs && m.docs.length ? '<div class="docs">' + m.docs.map(d => '<span class="doc"><b>' + esc(d.kind) + '</b>' + esc(d.name) + '</span>').join('') + '</div>' : '') + (m.pics ? '<div class="docs"><span class="doc">+ ' + m.pics + ' more picture' + (m.pics > 1 ? 's' : '') + '</span></div>' : '') + '<div class="bub">' + (m.ask ? '<span class="tag">' + ({ video: 'Video', ad: 'Ad', code: 'Code', browser: 'Browser' }[m.ask] || 'Picture') + '</span>' : '') + esc(m.content) + '</div></div>';
@@ -389,13 +405,13 @@ async function send(text) {
   if (pics.length) { um.at = Date.now(); um.imgs = pics.map(x => ({ name: x.name, thumb: x.thumb })); BIG[um.at] = pics.map(x => x.big); pics = []; drawAtt(); }
   cur.msgs.push(um); const a = { role: 'assistant', content: '', wait: true, at: Date.now() }; cur.msgs.push(a);
   $('#q').value = ''; $('#q').style.height = 'auto'; setBusy({}); drawChats(); drawThread();
-  const t0 = Date.now(); let make = null, bld = null;   // the AI chose to make a picture / video (declared out here: it is used after the try)
+  const t0 = Date.now(); let make = null, bld = null, sch = null;   // the AI chose to make a picture / video (declared out here: it is used after the try)
   try {
     let room = 4;   // at most 4 pictures go with a question: the newest ones (full size while the page is open, else the small copy)
     const list = cur.msgs.slice(0, -1).map(m => m.media ? mediaNote(m) : !m.ask && m.content ? { role: m.role, content: withDocs(m), m } : null).filter(Boolean).reverse().map(o => {
       const x = { role: o.role, content: o.content }; if (o.m.imgs && o.m.imgs.length && room > 0) { const all = BIG[o.m.at] || o.m.imgs.map(i => i.thumb); x.images = all.slice(0, room).map(u => String(u).replace(/^data:image\/\w+;base64,/, '')); room -= x.images.length; } return x; }).reverse();
     const cp = currentPage(), small = !!(cp && cp.body.length <= PAGE_SEND_MAX);   // the page the person is looking at goes with the question
-    const ask = { model: $('#model').value, project: cur.proj || '', auto: true, build: buildOn(), desktop: desk, messages: small ? list.map(x => x.role === 'assistant' ? { ...x, content: stripPages(x.content) || x.content } : x) : list };
+    const ask = { model: $('#model').value, project: cur.proj || '', auto: true, sched: true, build: buildOn(), desktop: desk, messages: small ? list.map(x => x.role === 'assistant' ? { ...x, content: stripPages(x.content) || x.content } : x) : list };
     if (cp) ask.page = small ? { name: cp.name, html: cp.body } : { name: cp.name, tooBig: true };
     const r = await api('POST', 'ask', ask);
     busy.id = r.id; let from = 0, miss = 0;
@@ -406,12 +422,17 @@ async function send(text) {
       a.thinking = p.thinking && !a.content; a.status = p.status || '';
       if (p.error) a.error = p.error;
       if (p.make) make = p.make;
+      if (p.schedule) sch = p.schedule;   // the AI chose to schedule a task: the page keeps it (below)
       if (p.build && buildOn()) bld = p.build;   // the AI decided the message asks for a website: Code mode builds it (TrivediAI Desktop only)   // the AI decided the message asks for a picture or a video
       if (p.done) { a.meta = (r.model || '').replace(/:latest$/, '') + ' · ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s' + (busy.stopped ? ' · stopped' : ''); break; }
       drawThread(true);
     }
   } catch (e) { a.error = e.message; }
   a.wait = false; delete a.thinking; delete a.status;
+  if (sch && !a.error) {   // scheduled task: no answer now, a card with Edit / Pause / Delete
+    if (!a.content.trim()) cur.msgs.pop(); else delete a.meta;
+    return addSchedCard(sch);
+  }
   if (make && !a.error) {   // Dec 19 2026: no Picture / Video buttons: the AI chose to make one. Start the same job Picture / Video mode would (with his photos, if he added any).
     if (!a.content.trim()) cur.msgs.pop(); else delete a.meta;
     setBusy(null); drawChats(); drawThread(true); $('#q').focus();
@@ -1045,10 +1066,111 @@ async function kitClick(e) { const b = e.target.closest('[data-kdel]'); if (!b) 
 
 function stop() { if (busy && busy.id && !busy.stopped) { busy.stopped = true; api('POST', 'stop', { id: busy.id }).catch(() => {}); } }
 
+
+/* ----- Scheduled tasks (Dec 19 2026): TrivediAI does a chat question by itself at a time (once, daily, weekdays, weekly, monthly) and puts the answer into a chat ----- */
+const TZ = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch (e) { return 'UTC'; } };
+const DAYN = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const taskById = id => tasks.find(t => t.id === id);
+const whenTxt = (ms, tz) => { try { return new Date(ms).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: tz || undefined }); } catch (e) { return new Date(ms).toLocaleString(); } };
+async function loadSched() { try { const r = await api('GET', 'sched'); tasks = r.tasks || []; unreadIds = new Set(r.unread || []); schedMax = r.max || 10; } catch (e) { /* the panel says so when opened */ } }
+function mergeSrv(c, srvMsgs) {   // messages a scheduled task wrote (they carry "srv") that this copy of the chat does not have yet
+  const have = new Set((c.msgs || []).map(m => m.srv).filter(Boolean)); let n = 0;
+  for (const m of srvMsgs) if (m.srv && !have.has(m.srv)) { c.msgs.push(m); n++; }
+  return n;
+}
+async function pollSched() {
+  if (busy) return;
+  await loadSched();
+  const known = new Set(chats.map(c => c.id));
+  if ([...unreadIds].some(id => !known.has(id))) { try { const r = await api('GET', 'chats'); for (const c of r.chats || []) if (!known.has(c.id)) chats.unshift({ id: c.id, title: c.title, upd: c.upd, proj: c.proj || '', msgs: null }); } catch (e) { /* next time */ } }
+  if (cur && unreadIds.has(cur.id)) { try { const r = await api('GET', 'chats/one?id=' + encodeURIComponent(cur.id)); if (mergeSrv(cur, fixMsgs(r.msgs || []))) { save(); if (mediaOn() || docOn()) watch(); } unreadIds.delete(cur.id); } catch (e) { /* next time */ } }
+  drawChats(); drawThread(true); if ($('#sdlg') && $('#sdlg').open && !schedEdit) drawSched();
+}
+function drawSchedBtn() {
+  const b = $('#schCnt'); if (!b) return;
+  const n = tasks.filter(t => !t.paused && !t.finished).length; b.textContent = n ? String(n) : '';
+  $('#schDot').hidden = !unreadIds.size;
+}
+function taskStatus(t) {
+  if (t.running) return 'Running now…';
+  if (t.paused) return 'Paused';
+  if (t.finished) return 'Done' + (t.last ? ' · ' + whenTxt(t.last, t.tz) : '');
+  return t.next ? 'Next: ' + whenTxt(t.next, t.tz) : '';
+}
+function schedCardBub(m) {
+  const t = taskById(m.schedCard);
+  if (!t) return '<div class="msg ai"><div class="bub"><div class="schcard"><div class="sct">' + I.clock + '<b>This scheduled task was deleted.</b></div></div></div></div>';
+  const id = esc(t.id);
+  return '<div class="msg ai"><div class="bub"><div class="schcard"><div class="sct">' + I.clock + '<b>Scheduled: ' + esc(t.when) + '</b></div><p class="sp">' + esc(t.prompt) + '</p><p class="hint">' + esc(taskStatus(t)) + ' · the answer comes into this chat</p>' +
+    '<div class="acts"><button type="button" class="btn line sm" data-sact="edit" data-sid="' + id + '">Edit</button><button type="button" class="btn line sm" data-sact="' + (t.paused ? 'resume' : 'pause') + '" data-sid="' + id + '">' + (t.paused ? 'Resume' : 'Pause') + '</button>' +
+    '<button type="button" class="btn line sm danger" data-sact="delete" data-sid="' + id + '">Delete</button></div></div></div></div>';
+}
+async function addSchedCard(s) {
+  const chat = cur;
+  try {
+    await flush();
+    const r = await api('POST', 'sched', { prompt: s.prompt, repeat: s.repeat, time: s.time, day: s.day, date: s.date, tz: TZ(), chat: chat.id, proj: chat.proj || '', model: $('#model').value });
+    tasks.push(r.task); chat.msgs.push({ role: 'assistant', content: '', schedCard: r.task.id });
+  } catch (e) { chat.msgs.push({ role: 'assistant', content: '', error: 'I could not schedule that: ' + e.message }); }
+  setBusy(null); save(); drawChats(); drawThread(); $('#q').focus();
+}
+async function schedAct(act, id) {
+  const t = taskById(id); if (!t) return;
+  try {
+    if (act === 'edit') { schedEdit = t; drawSched(); const d = $('#sdlg'); if (!d.open) d.showModal(); return; }
+    if (act === 'delete') { if (!confirm('Delete this scheduled task? Chats it already wrote into are kept.')) return; await api('POST', 'sched/delete', { id }); tasks = tasks.filter(x => x.id !== id); }
+    else if (act === 'pause' || act === 'resume') { const r = await api('POST', 'sched/pause', { id, paused: act === 'pause' }); Object.assign(t, r.task); }
+    else if (act === 'run') { const r = await api('POST', 'sched/run', { id }); Object.assign(t, r.task); setTimeout(pollSched, 8000); }
+  } catch (e) { alert(e.message); }
+  drawSchedBtn(); drawThread(true); if ($('#sdlg').open) drawSched();
+}
+function drawSched() {
+  const b = $('#sbody'); if (!b) return;
+  if (schedEdit !== null) { b.innerHTML = schedForm(schedEdit); schedShow(); return; }
+  b.innerHTML = '<h2 id="sdT">Scheduled</h2><p class="hint">TrivediAI does these by itself at the time you choose and puts the answer in a chat. Times use your time zone (' + esc(TZ()) + ').</p>' +
+    (tasks.length ? tasks.map(t => '<div class="schcard"><div class="sct">' + I.clock + '<b>' + esc(t.when) + '</b></div><p class="sp">' + esc(t.prompt) + '</p><p class="hint">' + esc(taskStatus(t)) + (t.note && !t.running && !t.finished ? ' · ' + esc(t.note) : t.running && t.note ? ' · ' + esc(t.note) : '') + '</p>' +
+      '<div class="acts"><button type="button" class="btn line sm" data-sact="run" data-sid="' + esc(t.id) + '"' + (t.running ? ' disabled' : '') + '>Run now</button><button type="button" class="btn line sm" data-sact="edit" data-sid="' + esc(t.id) + '">Edit</button>' +
+      '<button type="button" class="btn line sm" data-sact="' + (t.paused ? 'resume' : 'pause') + '" data-sid="' + esc(t.id) + '">' + (t.paused ? 'Resume' : 'Pause') + '</button><button type="button" class="btn line sm danger" data-sact="delete" data-sid="' + esc(t.id) + '">Delete</button></div></div>').join('')
+      : '<p class="pempty">Nothing is scheduled yet. Press the button, or say it in a chat: "every weekday at 7am give me the weather for Evansville".</p>') +
+    '<div class="acts"><button type="button" class="btn sun" data-snew="1"' + (tasks.length >= schedMax ? ' disabled' : '') + '>New scheduled task</button><button type="button" class="btn line" data-sclose="1">Close</button><span class="tsp"></span><span class="hint">' + tasks.length + ' of ' + schedMax + '</span></div>';
+}
+function schedForm(t) {
+  const isNew = !t.id, where = t.chat && chats.some(c => c.id === t.chat) ? 'chat:' + t.chat : t.proj && projects.some(p => p.id === t.proj) ? 'proj:' + t.proj : 'new';
+  const opt = (v, l, sel) => '<option value="' + esc(v) + '"' + (sel ? ' selected' : '') + '>' + esc(l) + '</option>';
+  const tomorrow = new Date(Date.now() + 86400000), pad = n => String(n).padStart(2, '0');
+  return '<h2 id="sdT">' + (isNew ? 'New scheduled task' : 'Edit scheduled task') + '</h2><form id="sform" class="sform">' +
+    '<label class="pf">What should TrivediAI do?<textarea id="sPrompt" rows="4" maxlength="2000" required placeholder="For example: Give me the weather for Evansville and today\'s news headlines.">' + esc(t.prompt || '') + '</textarea></label>' +
+    '<div class="srow"><label class="pf">How often<select id="sRep">' + [['daily', 'Every day'], ['weekdays', 'Every weekday (Mon to Fri)'], ['weekly', 'Every week'], ['monthly', 'Every month'], ['once', 'Only once']].map(([v, l]) => opt(v, l, (t.repeat || 'weekdays') === v)).join('') + '</select></label>' +
+    '<label class="pf" id="sDayL">On<select id="sDay">' + DAYN.map((n, i) => opt(String(i), n, String(t.day || '1') === String(i))).join('') + '</select></label>' +
+    '<label class="pf" id="sDomL">Day of the month<select id="sDom">' + Array.from({ length: 31 }, (_, i) => opt(String(i + 1), String(i + 1), String(t.day || '1') === String(i + 1))).join('') + '</select></label>' +
+    '<label class="pf" id="sDateL">Date<input type="date" id="sDate" value="' + esc(t.date || (tomorrow.getFullYear() + '-' + pad(tomorrow.getMonth() + 1) + '-' + pad(tomorrow.getDate()))) + '"></label>' +
+    '<label class="pf">At<input type="time" id="sTime" required value="' + esc(t.time || '07:00') + '"></label></div>' +
+    '<label class="pf">Put the answers in<select id="sWhere">' + opt('new', 'A new chat (made for this task)', where === 'new') + projects.map(p => opt('proj:' + p.id, 'A new chat in project: ' + p.name, where === 'proj:' + p.id)).join('') + chats.slice(0, 40).map(c => opt('chat:' + c.id, 'This chat: ' + title(c).slice(0, 50), where === 'chat:' + c.id)).join('') + '</select></label>' +
+    (ST.schedMail ? '<label class="chk"><input type="checkbox" id="sMail"' + (t.email ? ' checked' : '') + '> E-mail me the answer too</label>' : '') +
+    '<p class="hint">Uses your time zone (' + esc(TZ()) + '). If the AI computer is off at that time, TrivediAI keeps trying for 2 hours.</p><p class="err" id="sErr" role="alert"></p>' +
+    '<div class="acts"><button type="submit" class="btn sun" id="sSave">Save</button><button type="button" class="btn line" data-scancel="1">Cancel</button></div></form>';
+}
+function schedShow() { const r = $('#sRep'); if (!r) return; $('#sDayL').hidden = r.value !== 'weekly'; $('#sDomL').hidden = r.value !== 'monthly'; $('#sDateL').hidden = r.value !== 'once'; }
+function schedClick(e) {
+  const a = e.target.closest('[data-sact]'); if (a) { schedAct(a.dataset.sact, a.dataset.sid); return; }
+  if (e.target.closest('[data-snew]')) { schedEdit = {}; drawSched(); $('#sPrompt').focus(); return; }
+  if (e.target.closest('[data-scancel]')) { schedEdit = null; drawSched(); return; }
+  if (e.target.closest('[data-sclose]')) $('#sdlg').close();
+}
+async function schedSave(e) {
+  if (e.target.id !== 'sform') return; e.preventDefault();
+  const rep = $('#sRep').value, w = $('#sWhere').value, body = { prompt: $('#sPrompt').value, repeat: rep, time: $('#sTime').value, tz: TZ(), day: rep === 'weekly' ? $('#sDay').value : rep === 'monthly' ? $('#sDom').value : '', date: rep === 'once' ? $('#sDate').value : '',
+    chat: w.startsWith('chat:') ? w.slice(5) : '', proj: w.startsWith('proj:') ? w.slice(5) : '', email: !!($('#sMail') && $('#sMail').checked), model: $('#model').value };
+  $('#sSave').disabled = true; $('#sErr').textContent = '';
+  try {
+    if (schedEdit && schedEdit.id) await api('POST', 'sched/update', { id: schedEdit.id, ...body }); else await api('POST', 'sched', body);
+    schedEdit = null; await loadSched(); drawSched(); drawSchedBtn(); drawThread(true);
+  } catch (err) { $('#sErr').textContent = err.message; $('#sSave').disabled = false; }
+}
 async function boot() {
   try { ST = await api('GET', 'status'); } catch (e) { if (e.status === 401) { location.replace('/signin?next=' + encodeURIComponent('/ai/')); return; } app.innerHTML = '<p class="boot">' + esc(e.message) + '</p>'; return; }
   if (!ST.can) return noAccess();
-  KEY = 'tai.chats.' + (ST.name || ''); await load(); shell(); if (mediaOn() || docOn()) watch();
+  KEY = 'tai.chats.' + (ST.name || ''); await load(); await loadSched(); shell(); if (mediaOn() || docOn()) watch(); setInterval(pollSched, 30000);
   setInterval(async () => { if (busy) return; try { const s = await api('GET', 'status'); if (s.can) { const ch = s.online !== ST.online || s.models.length !== ST.models.length || s.ready !== ST.ready || JSON.stringify(s.media) !== JSON.stringify(ST.media) || JSON.stringify(s.ad) !== JSON.stringify(ST.ad); ST = s; if (ch) drawModes(); if (ch) { drawStatus(); drawThread(true); } } } catch (e) { /* next time */ } }, 30000);
 }
 boot();

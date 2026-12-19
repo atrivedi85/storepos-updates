@@ -12,7 +12,7 @@ Run:  python3 trivedi_home.py            (uses config.json next to this file)
 """
 import base64, ipaddress, json, math, mimetypes, os, re, shutil, signal, socket, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request, uuid
 
-VERSION = '1.25.1'   # 1.25.1 (Dec 19 2026): the chat AI knows where it is (TrivediAI Desktop with its browser, the website, the Android app) and no longer says it is in a sandbox or cannot open pages; asked to open or show a page, it writes the page again in a webpage block. 1.25.0 (Dec 19 2026): website builder: build_website from chat, design rules, a starter-page skill pack, the AI looks at the page it built (computer + phone pictures) and fixes mistakes, no invented prices, no more 'I got stuck' on a finished page, optional code.siteModel. 1.23.0 (Dec 19 2026): the chat AI decides to make a picture or video (make_picture / make_video tools; no Picture / Video buttons). 1.20.0/1.21.0: web search in chat and the Files mode brain. 1.22.0: Document mode (TrivediAI makes Word, Excel, PowerPoint and PDF files: planned by the chat model, built by make_doc.py in the Ad Maker's Python; one-time set-up setup-docs.sh). 1.17.0: browser helper for the TrivediAI Desktop app (agent_start / agent_read: the picture reader picks the next click, typing or page change; owner only). 1.16.0: a message after a video changes that video (quick edits, or only the part asked for made again). 1.15.1: ads: photos matched to scenes (picture reader), ~5 s moving scenes, small logo, reviews quoted with a name. 1.15.0: ads: his photos come to life (people move; the picture reader writes what moves), or stay still if he picks it. 1.14.0: ads: his own photos in every scene (shown as they are, slow camera move), words fit the length, American English voice (Kokoro). 1.13.0: pictures in TrivediAI chat questions go to the picture reader. 1.12.1: each answer of the AI stays in the chat (replies). 1.12.0: files (PDF, Word, Excel as text) and screenshots with any request in a code chat; delete a chat. 1.11.0: before and after pictures of each code change (sample data, Chrome on the Mac); a code change keeps going as one chat. 1.10.0: screenshots for code changes, read by Qwen3-VL. 1.9.1: a list of code changes for trivedipos.com/ai/code. 1.9.0: ads and videos are planned from what the business's website says (words + photos). 1.8.0: several pictures per video (each starts a part) and per ad (scene pictures). 1.7.0: DeepSeek V4 Flash in chat (antirez's ds4, started when picked, put away for other work). 1.6.0: Code mode (the owner asks for a change to his projects; made here on a branch, live only when he presses Make it live). 1.5.0: shared with family logins (own creations, own brand kit). 1.4.0: brand kit from the owner's website. 1.3.1: videos up to 60 s (made in parts). 1.1.0 (Dec 15 2026): TrivediAI chat (Ollama). 1.2.0: pictures and video (Draw Things). 1.3.0: Ad Maker
+VERSION = '1.26.0'   # 1.26.0 (Dec 19 2026): scheduled tasks: the chat AI can call schedule_task(prompt, when) and the page makes the schedule. 1.25.1 (Dec 19 2026): the chat AI knows where it is (TrivediAI Desktop with its browser, the website, the Android app) and no longer says it is in a sandbox or cannot open pages; asked to open or show a page, it writes the page again in a webpage block. 1.25.0 (Dec 19 2026): website builder: build_website from chat, design rules, a starter-page skill pack, the AI looks at the page it built (computer + phone pictures) and fixes mistakes, no invented prices, no more 'I got stuck' on a finished page, optional code.siteModel. 1.23.0 (Dec 19 2026): the chat AI decides to make a picture or video (make_picture / make_video tools; no Picture / Video buttons). 1.20.0/1.21.0: web search in chat and the Files mode brain. 1.22.0: Document mode (TrivediAI makes Word, Excel, PowerPoint and PDF files: planned by the chat model, built by make_doc.py in the Ad Maker's Python; one-time set-up setup-docs.sh). 1.17.0: browser helper for the TrivediAI Desktop app (agent_start / agent_read: the picture reader picks the next click, typing or page change; owner only). 1.16.0: a message after a video changes that video (quick edits, or only the part asked for made again). 1.15.1: ads: photos matched to scenes (picture reader), ~5 s moving scenes, small logo, reviews quoted with a name. 1.15.0: ads: his photos come to life (people move; the picture reader writes what moves), or stay still if he picks it. 1.14.0: ads: his own photos in every scene (shown as they are, slow camera move), words fit the length, American English voice (Kokoro). 1.13.0: pictures in TrivediAI chat questions go to the picture reader. 1.12.1: each answer of the AI stays in the chat (replies). 1.12.0: files (PDF, Word, Excel as text) and screenshots with any request in a code chat; delete a chat. 1.11.0: before and after pictures of each code change (sample data, Chrome on the Mac); a code change keeps going as one chat. 1.10.0: screenshots for code changes, read by Qwen3-VL. 1.9.1: a list of code changes for trivedipos.com/ai/code. 1.9.0: ads and videos are planned from what the business's website says (words + photos). 1.8.0: several pictures per video (each starts a part) and per ad (scene pictures). 1.7.0: DeepSeek V4 Flash in chat (antirez's ds4, started when picked, put away for other work). 1.6.0: Code mode (the owner asks for a change to his projects; made here on a branch, live only when he presses Make it live). 1.5.0: shared with family logins (own creations, own brand kit). 1.4.0: brand kit from the owner's website. 1.3.1: videos up to 60 s (made in parts). 1.1.0 (Dec 15 2026): TrivediAI chat (Ollama). 1.2.0: pictures and video (Draw Things). 1.3.0: Ad Maker
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG_PATH = os.environ.get('TRIVEDI_HOME_CONFIG') or os.path.join(HERE, 'config.json')
 POLLERS = 4                      # how many "anything for me?" calls wait at the same time
@@ -511,6 +511,149 @@ def make_from(name, args, fallback=''):
     return out
 
 
+# Scheduled tasks from chat (Dec 19 2026): "every weekday at 7am give me the weather and the news". The chat model gets a tool schedule_task(prompt, when).
+# Calling it ends the chat turn (like make_picture) and the page gets a["schedule"]; the page asks the website to keep the schedule, and the website runs it
+# at the time in the person's own time zone (cloud/src/ai-sched.js). Only the website page can use it (it sends schedule: true).
+SCHED_REPEATS = ('once', 'daily', 'weekdays', 'weekly', 'monthly')
+SCHED_DAYS = ('monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday')
+
+
+def schedule_tools(on):
+    if not on:
+        return []
+    return [{'type': 'function', 'function': {'name': 'schedule_task', 'description': 'Schedule something to be done LATER or on a repeating schedule, by itself, with the answer posted into this chat. '
+                                               'Call this ONLY when the person asks for something to happen at a later time or regularly ("every weekday at 7am give me...", "every Monday at 9 make a picture...", "tomorrow at 8 remind me...", "on the 1st of every month..."). '
+                                               'NEVER call it for something they want now, or for a question about scheduling. Do not do the task now. '
+                                               'prompt = the instruction exactly as it should be carried out at that time, complete on its own (include the city, topic and anything else the person said). '
+                                               'when = how often and at what time, in the person\'s own words of time; the person\'s time zone is used. If the person did not say a time, ask them first instead of calling this.',
+                                               'parameters': {'type': 'object', 'properties': {
+                                                   'prompt': {'type': 'string', 'description': 'What to do at that time, complete and self-contained'},
+                                                   'when': {'type': 'object', 'description': 'When to run it', 'properties': {
+                                                       'repeat': {'type': 'string', 'enum': list(SCHED_REPEATS), 'description': 'once, daily, weekdays (Monday to Friday), weekly or monthly'},
+                                                       'time': {'type': 'string', 'description': 'Time of day, 24 hour HH:MM (7am = 07:00, 9pm = 21:00)'},
+                                                       'day': {'type': 'string', 'description': 'For weekly: monday ... sunday. For monthly: the day of the month, 1 to 31'},
+                                                       'date': {'type': 'string', 'description': 'For once: the date, YYYY-MM-DD'}}, 'required': ['repeat', 'time']}},
+                                                   'required': ['prompt', 'when']}}}]
+
+
+def sched_time(s):
+    """'7am', '7:30 pm', '19:05', 'noon' -> 'HH:MM' (None if it is not a time)."""
+    s = str(s or '').strip().lower()
+    if not s:
+        return None
+    if re.search(r'\bnoon\b', s):
+        return '12:00'
+    if re.search(r'\bmidnight\b', s):
+        return '00:00'
+    m = (re.search(r'(?<![\d:])(\d{1,2})(?::(\d{2}))?\s*([ap])\.?m\b', s) or re.search(r'\bat\s+(\d{1,2})(?::(\d{2}))?\b', s) or re.fullmatch(r'\s*(\d{1,2}):(\d{2})\s*', s) or re.search(r'(?<![\d-])(\d{1,2}):(\d{2})\b', s))
+    if not m:
+        return None
+    g = m.groups()
+    h, mi = int(g[0]), int(g[1] or 0)
+    ap = g[2] if len(g) > 2 else None
+    if ap:
+        if h < 1 or h > 12:
+            return None
+        h = (0 if h == 12 else h) + (12 if ap == 'p' else 0)
+    if h > 23 or mi > 59:
+        return None
+    return '%02d:%02d' % (h, mi)
+
+
+def sched_day(v):
+    v = str(v or '').strip().lower()
+    for d in SCHED_DAYS:
+        if v and (v == d or v == d[:3] or v == d + 's'):
+            return d
+    return None
+
+
+def parse_when(text, today=None):
+    """The person's words ('every weekday at 7am', 'every Monday at 9', 'on the 1st of every month at 8am', 'tomorrow at 9pm') -> a 'when' dict, or None."""
+    s = str(text or '').lower()
+    t = sched_time(s)
+    if not t:
+        return None
+    today = today or time.localtime()
+    out = {'time': t}
+    if re.search(r'week ?days?\b|monday (to|through|-) friday|mon ?- ?fri', s):
+        out['repeat'] = 'weekdays'
+    elif re.search(r'\b(daily|every ?day|each day|every morning|every evening|every night)\b', s):
+        out['repeat'] = 'daily'
+    elif re.search(r'\b(monthly|every month|each month|of the month)\b', s):
+        m = re.search(r'\b(\d{1,2})(?:st|nd|rd|th)\b', s) or re.search(r'\bday (\d{1,2})\b', s)
+        if not m or not 1 <= int(m.group(1)) <= 31:
+            return None
+        out.update(repeat='monthly', day=str(int(m.group(1))))
+    elif re.search(r'\b(every|each|weekly)\b', s) and any(re.search(r'\b' + d[:3] + r'[a-z]*', s) for d in SCHED_DAYS):
+        d = next(d for d in SCHED_DAYS if re.search(r'\b' + d[:3], s))
+        out.update(repeat='weekly', day=d)
+    else:
+        m = re.search(r'\b(\d{4})-(\d{2})-(\d{2})\b', s)
+        d = None
+        if m:
+            d = '%s-%s-%s' % m.groups()
+        elif re.search(r'\btomorrow\b', s):
+            d = time.strftime('%Y-%m-%d', time.localtime(time.mktime(today) + 86400))
+        elif re.search(r'\b(today|tonight)\b', s):
+            d = time.strftime('%Y-%m-%d', today)
+        if not d:
+            return None
+        out.update(repeat='once', date=d)
+    return out
+
+
+def schedule_from(name, args, fallback=''):
+    """The page's schedule instruction from a schedule_task call (None if it is not one, or the time cannot be understood)."""
+    if name != 'schedule_task':
+        return None
+    if isinstance(args, str):
+        try:
+            args = json.loads(args)
+        except Exception:
+            args = {}
+    args = args if isinstance(args, dict) else {}
+    prompt = str(args.get('prompt') or '').strip() or str(fallback or '').strip()
+    w = args.get('when')
+    if isinstance(w, str):
+        w = parse_when(w)
+    elif not isinstance(w, dict):
+        w = {k: args.get(k) for k in ('repeat', 'time', 'day', 'date') if args.get(k)}
+    if not prompt or not isinstance(w, dict):
+        return None
+    rep = str(w.get('repeat') or w.get('frequency') or '').strip().lower()
+    rep = {'weekday': 'weekdays', 'every weekday': 'weekdays', 'day': 'daily', 'everyday': 'daily', 'week': 'weekly', 'month': 'monthly', 'one time': 'once', 'one-time': 'once'}.get(rep, rep)
+    if rep not in SCHED_REPEATS:
+        return None
+    t = sched_time(w.get('time'))
+    if not t:
+        return None
+    out = {'prompt': prompt[:2000], 'repeat': rep, 'time': t}
+    if rep == 'weekly':
+        d = sched_day(w.get('day'))
+        if not d:
+            return None
+        out['day'] = d
+    elif rep == 'monthly':
+        try:
+            n = int(re.sub(r'\D', '', str(w.get('day') or '')) or 0)
+        except Exception:
+            n = 0
+        if not 1 <= n <= 31:
+            return None
+        out['day'] = str(n)
+    elif rep == 'once':
+        d = str(w.get('date') or '').strip().lower()
+        if d in ('today', 'tonight'):
+            d = time.strftime('%Y-%m-%d')
+        elif d == 'tomorrow':
+            d = time.strftime('%Y-%m-%d', time.localtime(time.time() + 86400))
+        if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', d):
+            return None
+        out['date'] = d
+    return out
+
+
 # Building a website from chat (Dec 19 2026): when this login may use Code mode AND the page can start it (TrivediAI Desktop for Windows), the chat model gets a
 # third kind of tool, build_website. Calling it ends the chat turn; the page then starts Code mode with that request, as if he had pressed Code and typed it.
 WEB_BUILD_RE = re.compile(r'\b(build|make|create|design|write|need|want)\b.{0,60}\b(web ?site|web ?page|landing page|home ?page|web ?app|website)\b', re.I | re.S)
@@ -561,7 +704,7 @@ def surface_text(surface):
     return SURFACE_NOTE.get(surface) and (SURFACE_NOTE[surface] + SURFACE_RULES)
 
 
-def web_system(text, tools, media=None, build=False, surface=''):
+def web_system(text, tools, media=None, build=False, surface='', schedule=False):
     """The website's system line says nothing about the web; this adds what this Mac can do, right after its first paragraph
     (the person's project notes stay at the very end)."""
     if tools:
@@ -577,6 +720,9 @@ def web_system(text, tools, media=None, build=False, surface=''):
     if build:
         add += (' You can build a website, web page, landing page or small app for the person with the tool build_website: it builds real files on their PC and shows the result in the browser on the right. '
                 'When they ask you to build or make one, call build_website with what they want. Do not write the page yourself, and do not say it is done. At most one short friendly line.')
+    if schedule:
+        add += (' You can schedule tasks with the tool schedule_task: when the person asks for something to happen later or on a repeating schedule ("every weekday at 7am give me the weather", "every Monday make a picture"), '
+                'call schedule_task with the complete instruction and when it should run. Do not do the task now. After you call it, say at most one short friendly line. If they gave no time, ask what time first.')
     if surface or build:
         add += ' ' + (surface_text(surface or 'desktop') or '')
     i = text.find('\n\n')
@@ -700,12 +846,14 @@ def web_call(a, name, args):
         with LOCK:
             a['status'] = 'Reading ' + (urllib.parse.urlparse(u).hostname or u[:60])
         return web_open(u)
+    if name == 'schedule_task':
+        return 'I could not understand when. Ask the person for the day and the time (for example: every weekday at 7:00 AM), then try again.'
     return 'Unknown tool ' + str(name)[:40]
 
 
-def ai_run(aid, model, messages, media=None, build=False, surface=''):
+def ai_run(aid, model, messages, media=None, build=False, surface='', schedule=False):
     a = AI[aid]
-    mt = media_tools(media) + build_tools(build)
+    mt = media_tools(media) + build_tools(build) + schedule_tools(schedule)
     tools = ((web_tools() if web_on() else []) + mt) or None
     msgs = [dict(m) for m in messages]
     orig = [m.get('content') for m in msgs]
@@ -714,11 +862,11 @@ def ai_run(aid, model, messages, media=None, build=False, surface=''):
     def no_tools():
         for m, o in zip(msgs, orig):
             if m.get('role') == 'system':
-                m['content'] = web_system(o, False, None, False, surface)
+                m['content'] = web_system(o, False, None, False, surface, False)
     try:
         for m, o in zip(msgs, orig):   # the one system line (the website's) gets what this Mac can do
             if m.get('role') == 'system':
-                m['content'] = web_system(o, web_on(), [t['function']['name'] for t in mt if t['function']['name'] != 'build_website'], build, surface)
+                m['content'] = web_system(o, web_on(), [t['function']['name'] for t in mt if t['function']['name'] in MAKE_TOOLS], build, surface, schedule)
         nudged = False
         while True:
             size = sum(len(m.get('content') or '') for m in msgs) // 3 + 4096 + 1600 * sum(len(m.get('images') or []) for m in msgs) + (12000 if tools else 0)   # room for files, pictures and web pages (about 3 letters a token)
@@ -772,6 +920,11 @@ def ai_run(aid, model, messages, media=None, build=False, surface=''):
                 if mk and ((mk['mode'] == 'image' and (media or {}).get('image')) or (mk['mode'] == 'video' and (media or {}).get('video'))):
                     with LOCK:
                         a['make'] = mk
+                    break
+                sk = next((x for x in (schedule_from(str(((c or {}).get('function') or {}).get('name') or ''), ((c or {}).get('function') or {}).get('arguments'), '') for c in calls) if x), None) if schedule else None
+                if sk:
+                    with LOCK:
+                        a['schedule'] = sk
                     break
                 bk = next((x for x in (build_from(str(((c or {}).get('function') or {}).get('name') or ''), ((c or {}).get('function') or {}).get('arguments'), lastq[0]) for c in calls) if x), None) if build else None
                 if bk:
@@ -869,8 +1022,9 @@ def op_ai_start(a, body):
     mf = b.get('media') if isinstance(b.get('media'), dict) else {}
     mf = {'image': bool(mf.get('image')), 'video': bool(mf.get('video'))}   # DeepSeek has no tools: it just chats
     bf = b.get('build') is True
+    sc = b.get('schedule') is True and model != DS_NAME
     sf = surface_name(b, bf)
-    threading.Thread(target=ds_run if model == DS_NAME else ai_run, args=(aid, msgs, sf) if model == DS_NAME else (aid, model, msgs, mf, bf, sf), daemon=True).start()
+    threading.Thread(target=ds_run if model == DS_NAME else ai_run, args=(aid, msgs, sf) if model == DS_NAME else (aid, model, msgs, mf, bf, sf, sc), daemon=True).start()
     return {'id': aid, 'model': model}, None
 
 
@@ -888,6 +1042,8 @@ def op_ai_read(a, body):
             out['make'] = v['make']
         if v.get('build'):
             out['build'] = v['build']
+        if v.get('schedule'):
+            out['schedule'] = v['schedule']
         if v['done']:
             v['at'] = time.time()
     return out, None

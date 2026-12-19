@@ -257,3 +257,15 @@ button,textarea,select{font:inherit;color:inherit}a{color:var(--go)}
 .docprev{max-height:420px;width:auto;max-width:100%;margin:6px 0;background:#fff;border:1px solid var(--line)}
 .sheetprev{display:block;width:100%;height:240px;border:1px solid var(--line);border-radius:10px;background:#fff;margin:6px 0}
 .dk .docprev,.dk .sheetprev{border-color:#45443f}
+
+/* ===== Dec 19 2026: scheduled tasks (panel, card in a chat, label on what a task wrote, unread dot) ===== */
+.dk .snew .sbadge{margin-left:auto;font-size:12px;font-weight:700;color:var(--dim)}.dk .udot{width:9px;height:9px;border-radius:50%;background:var(--sun);flex:none;margin-left:6px;display:inline-block}.dk .udot[hidden]{display:none}
+.dk .snew{position:relative}.dk .snew .udot{margin-left:4px}
+.dk .schlab{display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:var(--mut);margin:0 0 4px}.dk .schlab svg{width:14px;height:14px}.dk .msg.user .schlab{justify-content:flex-end}
+.dk .schcard{background:#30302e;border:1px solid #45443f;border-radius:14px;padding:12px 14px;display:grid;gap:8px;margin:0 0 10px;max-width:640px}.dk .schcard .sct{display:flex;align-items:center;gap:8px;color:var(--ink)}.dk .schcard .sct svg{color:var(--sun)}
+.dk .schcard .sp{margin:0;color:var(--ink);white-space:pre-wrap;overflow-wrap:anywhere;font-size:14.5px}.dk .schcard .hint{padding:0}
+.dk .kit .btn.line{background:#3a3936;color:var(--ink);box-shadow:inset 0 0 0 1px #4d4b46}.dk .kit .btn.line:hover{background:#45433f}.dk .btn.danger{color:#ffb3a8}
+.dk .kit .btn.sun{background:var(--sun);color:#1c1500}
+.dk .sform{display:grid;gap:12px}.dk .srow{display:flex;flex-wrap:wrap;gap:10px}.dk .srow .pf{flex:1 1 150px}.dk .srow .pf[hidden],.dk #sDayL[hidden],.dk #sDomL[hidden],.dk #sDateL[hidden]{display:none}
+.dk .pf select,.dk .pf input[type=time],.dk .pf input[type=date]{background:#262624;border:1px solid #45443f;color:var(--ink);border-radius:10px;padding:8px 10px;font:15px var(--font);width:100%;box-sizing:border-box}
+.dk .chk{display:flex;align-items:center;gap:8px;font-size:15px}.dk #sbody{max-height:calc(100vh - 90px);overflow:auto}

@@ -34,11 +34,13 @@ async function openPage(parts, opts = {}) {
     if (u.startsWith('/api/tai/part')) return reply(parts[Math.min(n++, parts.length - 1)]);
     if (u.startsWith('/api/tai/media/job')) return reply({ job: { id: 'j1', state: 'waiting' }, now: Date.now() });
     if (u.startsWith('/api/tai/media')) return reply({ job: { id: 'j1', state: 'waiting' } });
+    if (u.startsWith('/api/tai/sched') && opts.sched) return reply(opts.sched(u, method, body));   // scheduled tasks (Dec 19 2026)
     return reply({ error: 'not pretended: ' + u }, 404);
   };
   w.addEventListener('error', e => errors.push('window error: ' + e.message));
   w.addEventListener('unhandledrejection', e => errors.push('window unhandledrejection: ' + (e.reason && e.reason.message || e.reason)));
   if (opts.desktop) { w.opened = []; w.trivediDesktop = { previewHtml: (html, name) => { w.opened.push({ html, name }); return Promise.resolve(true); } }; }
+  if (w.HTMLDialogElement && !w.HTMLDialogElement.prototype.showModal) { w.HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); }; w.HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); }; }   // jsdom has no dialog yet
   w.eval(appJs);   // the real page script
   assert.ok(await until(() => w.document.querySelector('#q') && w.document.querySelector('#send')), 'the chat page did not appear');
   const ask = async text => { w.document.querySelector('#q').value = text; w.document.querySelector('#send').click(); };
@@ -136,4 +138,36 @@ test('live page: a page over 60 KB is not sent, the AI is told it is too big; th
     await q.ask('make a calculator'); assert.ok(await until(() => q.w.document.querySelector('[data-fact="open"]')));
     await sleep(100); assert.equal(askBodies(q)[0].desktop, false); assert.deepEqual(q.errors, []);
   } finally { q.close(); }
+});
+
+// Scheduled tasks (Dec 19 2026)
+const TASK = { id: 's1', title: 'weather', prompt: 'Give me the weather for Evansville and today\'s news headlines.', repeat: 'weekdays', time: '07:00', day: '', date: '', tz: 'America/Chicago', when: 'every weekday at 7:00 AM', chat: '', proj: '', paused: false, next: Date.UTC(2026, 11, 21, 13), last: 0, note: '', running: false, finished: false, email: false };
+test('AI page: the AI schedules a task from chat, the page keeps it and shows a card with Edit / Pause / Delete', async () => {
+  const made = [];
+  const p = await openPage([{ text: 'Sure, I will do that.', next: 21, done: true, schedule: { prompt: TASK.prompt, repeat: 'weekdays', time: '07:00' } }], { sched: (u, m, b) => { if (m === 'POST' && u === '/api/tai/sched') { made.push(b); return { task: { ...TASK } }; } if (m === 'POST' && u === '/api/tai/sched/pause') return { task: { ...TASK, paused: true } }; return { tasks: [], unread: [], max: 10 }; } });
+  try {
+    await p.ask('every weekday at 7am give me the weather for Evansville and the news headlines');
+    assert.ok(await until(() => p.thread().includes('Scheduled: every weekday at 7:00 AM')), 'no schedule card: ' + p.thread().slice(0, 300));
+    assert.equal(made.length, 1); assert.equal(made[0].repeat, 'weekdays'); assert.equal(made[0].time, '07:00'); assert.ok(made[0].tz); assert.ok(made[0].chat);
+    const acts = [...p.w.document.querySelectorAll('[data-sact]')].map(b => b.dataset.sact); assert.deepEqual(acts, ['edit', 'pause', 'delete']);
+    p.w.document.querySelector('[data-sact=pause]').click();
+    assert.ok(await until(() => p.thread().includes('Resume')), 'Pause did not turn into Resume');
+    assert.deepEqual(p.errors, [], p.errors.join(' | '));
+  } finally { p.close(); }
+});
+test('AI page: the Scheduled panel lists tasks, makes a new one, and a chat with a new answer has an unread dot', async () => {
+  const made = [];
+  const p = await openPage([{ text: 'x', next: 1, done: true }], { sched: (u, m, b) => { if (m === 'POST' && u === '/api/tai/sched') { made.push(b); return { task: { ...TASK, id: 's2' } }; } return { tasks: [{ ...TASK }], unread: [], max: 10 }; } });
+  try {
+    const d = p.w.document; d.querySelector('#schBtn').click();
+    assert.ok(await until(() => d.querySelector('#sbody').textContent.includes('every weekday at 7:00 AM')), 'the panel did not list the task');
+    assert.equal(d.querySelector('#schCnt').textContent, '1');
+    d.querySelector('[data-snew]').click();
+    d.querySelector('#sPrompt').value = 'Make a picture for our Instagram post about the weekly special.'; d.querySelector('#sRep').value = 'weekly'; d.querySelector('#sRep').dispatchEvent(new p.w.Event('change', { bubbles: true }));
+    assert.equal(d.querySelector('#sDayL').hidden, false); d.querySelector('#sDay').value = '1'; d.querySelector('#sTime').value = '09:00';
+    d.querySelector('#sform').requestSubmit();
+    assert.ok(await until(() => made.length === 1), 'nothing was sent'); assert.equal(made[0].repeat, 'weekly'); assert.equal(made[0].day, '1'); assert.equal(made[0].time, '09:00');
+    assert.ok(await until(() => !d.querySelector('#sform')), 'the panel did not go back to the list');
+    assert.deepEqual(p.errors, [], p.errors.join(' | '));
+  } finally { p.close(); }
 });

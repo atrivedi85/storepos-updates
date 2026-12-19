@@ -154,7 +154,7 @@ async function hotelCron(env) {
 export default {
   // The timer (wrangler.toml [triggers] crons): Hotel Desk calendar imports. Add other timed jobs here, one after the other.
   // Channex (one account for every hotel): its booking feed is read ONCE for the whole account, then each hotel does its own timed work.
-  async scheduled(event, env, ctx) { ctx.waitUntil((async () => { try { chxConfigure(env); await pollFeed(workerIo(env, 'https://trivedipos.com')); } catch (e) { /* the hotels' own work must still run */ } await hotelCron(env); })()); },
+  async scheduled(event, env, ctx) { ctx.waitUntil((async () => { try { await env.LEDGER.get(env.LEDGER.idFromName('main')).schedTick(); } catch (e) { /* TrivediAI scheduled tasks: the object also wakes itself */ } try { chxConfigure(env); await pollFeed(workerIo(env, 'https://trivedipos.com')); } catch (e) { /* the hotels' own work must still run */ } await hotelCron(env); })()); },
   async fetch(req, env) {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
     const p = new URL(req.url).pathname.split('/').filter(Boolean);
