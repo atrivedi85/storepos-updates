@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -444,14 +445,20 @@ fun Message(m: JSONObject, last: Boolean, tick: Int) {
 fun Composer(tick: Int) {
     val ctx = LocalContext.current
     var plus by remember { mutableStateOf(false) }
-    var camUri by remember { mutableStateOf<Uri?>(null) }
+    var camUri by rememberSaveable { mutableStateOf<Uri?>(null) }   // kept if Android closes the app while the camera is open (Dec 19 2026)
     val photos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(8)) { if (it.isNotEmpty()) S.addUris(it) }
     val files = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { if (it.isNotEmpty()) S.addUris(it) }
-    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> camUri?.let { if (ok) S.addUris(listOf(it)) } }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        val p = ctx.getSharedPreferences("tai", 0)
+        val u = camUri ?: p.getString("camUri", null)?.let { Uri.parse(it) }
+        val chat = p.getString("camChat", "") ?: ""
+        p.edit().remove("camUri").remove("camChat").apply()
+        if (ok && u != null) { if (S.cur == null && chat.isNotEmpty()) S.reopen(chat); S.addUris(listOf(u)) }
+    }
     val micPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) Voice.toggle(ctx, { S.input }, { S.input = it }, { S.say(it) }) else S.say("Allow the microphone to speak to TrivediAI.") }
     val notePerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     val busy = S.busy != null
-    fun takePhoto() { val f = File(ctx.cacheDir, "cam").apply { mkdirs() }.let { File(it, "photo-" + System.currentTimeMillis() + ".jpg") }; val u = FileProvider.getUriForFile(ctx, "com.trivedipos.trivediai.files", f); camUri = u; camera.launch(u) }
+    fun takePhoto() { val f = File(ctx.cacheDir, "cam").apply { mkdirs() }.let { File(it, "photo-" + System.currentTimeMillis() + ".jpg") }; val u = FileProvider.getUriForFile(ctx, "com.trivedipos.trivediai.files", f); camUri = u; ctx.getSharedPreferences("tai", 0).edit().putString("camUri", u.toString()).putString("camChat", S.cur?.id ?: "").apply(); camera.launch(u) }
     fun send() {
         if (busy) { S.stop(); return }
         if (S.mediaOn && S.mode != "chat" && Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) notePerm.launch(Manifest.permission.POST_NOTIFICATIONS)

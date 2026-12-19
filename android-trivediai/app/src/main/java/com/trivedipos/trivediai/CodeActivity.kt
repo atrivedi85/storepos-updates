@@ -45,6 +45,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -311,7 +312,7 @@ private fun CodeComposer() {
     val scope = rememberCoroutineScope()
     var plus by remember { mutableStateOf(false) }
     var sending by remember { mutableStateOf(false) }
-    var camUri by remember { mutableStateOf<Uri?>(null) }
+    var camUri by rememberSaveable { mutableStateOf<Uri?>(null) }
     val vision = S.st?.optJSONObject("code")?.s("vision")?.isNotEmpty() == true
     fun addFiles(us: List<Uri>) = scope.launch {
         for (u in us) {
