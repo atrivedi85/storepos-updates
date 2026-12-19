@@ -656,6 +656,7 @@ def ai_run(aid, model, messages):
                 continue
             if not calls and not said.strip() and used and not a['stop'].is_set() and not nudged:   # searched, then said nothing (Dec 19 2026): ask once for the answer
                 nudged = True
+                used = WEB_MAX_CALLS   # no more tools: it has to write the answer now
                 msgs.append({'role': 'user', 'content': 'Now write your answer to my question using what you found, and end with Sources: and the links you used.'})
                 continue
             if not calls or a['stop'].is_set() or 'tools' not in payload:
