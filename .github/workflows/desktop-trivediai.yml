@@ -9,8 +9,8 @@ on:
         type: boolean
         default: false
   push:
-    branches: [main]
-    paths: ['desktop-trivediai/package.json']
+    branches: [main, 'tai-desktop-*']   # a tai-desktop-* branch only builds (to test), main publishes
+    paths: ['desktop-trivediai/**', '.github/workflows/desktop-trivediai.yml']
 
 permissions:
   contents: write
@@ -53,7 +53,7 @@ jobs:
             desktop-trivediai/release/TrivediAI-Setup.exe.blockmap
             desktop-trivediai/release/latest.yml
       - name: Publish to the release trivediai-desktop-latest
-        if: github.event_name == 'push' || inputs.publish
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || inputs.publish
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
