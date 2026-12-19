@@ -4,9 +4,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 const require = createRequire(import.meta.url);
 const P = require('../lib/preview.js');
-const here = path.dirname(new URL(import.meta.url).pathname);
+const here = path.dirname(fileURLToPath(import.meta.url));   // fileURLToPath: works on Windows too (D:\...)
 const read = f => fs.readFileSync(path.join(here, '..', f), 'utf8');
 
 test('the toolbar name drops .html and odd characters', () => {
