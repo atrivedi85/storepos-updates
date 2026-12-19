@@ -47,16 +47,16 @@ export function taiInit(sql) {
 }
 const chatId = s => (/^[a-z0-9]{4,40}$/.test(String(s || '')) ? String(s) : '');
 
-function mem(L) { if (!L.tai) L.tai = { ans: new Map(), run: new Map(), agent: new Map() }; return L.tai; }   // answer id -> user; user -> answer id being written. In memory only.
+function mem(L) { if (!L.tai) L.tai = { ans: new Map(), run: new Map(), agent: new Map(), build: new Map() }; if (!L.tai.build) L.tai.build = new Map(); return L.tai; }   // answer id -> user; user -> answer id being written. In memory only.
 const fail = (H, e) => H.json(typeof e.code === 'number' ? e.code : 502, { error: e.message || 'Something went wrong.' });
 
 export async function aiUser(L, req, p, me, H) {
   if (!p.startsWith('/api/tai/')) return null;
   const media = !!me.admin || appOn(me, 'aimedia'), can = !!me.admin || appOn(me, 'ai') || media;
-  const WHO = { who: me.username, admin: !!me.admin };
+  const WHO = { who: me.username, admin: !!me.admin }, codeOk = !!me.admin || appOn(me, 'aicode');
   if (p === '/api/tai/status' && req.method === 'GET') {
-    if (!can) return H.json(200, { can: false, name: me.name });
-    if (!studioOnline(L) && !studioOnline(L, 'pc')) return H.json(200, { can: true, name: me.name, admin: !!me.admin, online: false, models: [] });
+    if (!can) return H.json(200, { can: false, name: me.name, build: { allowed: codeOk } });
+    if (!studioOnline(L) && !studioOnline(L, 'pc')) return H.json(200, { can: true, name: me.name, admin: !!me.admin, online: false, models: [], build: { allowed: codeOk } });
     try {
       const ms = await models(L), mac = ms.mac, pc = ms.pc;
       if (!mac && !pc) throw new Error('Your Mac did not answer. Try again.');
@@ -70,10 +70,53 @@ export async function aiUser(L, req, p, me, H) {
       const ad = media ? (ai2 ? { ready: !!ai2.ready, voice: !!ai2.voice, captions: !!ai2.captions, why: String(ai2.why || '').slice(0, 200) } : { ready: false, voice: false, captions: false, why: 'Update Trivedi Home on the Mac to make ads.' }) : null;
       const ci = (studioInfo(L) || {}).code || null;   // Code mode: the site owner only
       const code = me.admin ? (ci ? { ready: !!ci.ready, why: String(ci.why || '').slice(0, 200), model: String(ci.model || ''), tests: !!ci.tests, vision: String(ci.vision || ''), projects: (ci.projects || []).slice(0, 30).map(x => ({ id: String(x.id), name: String(x.name) })) } : { ready: false, why: 'Update Trivedi Home on the Mac to use Code mode.', projects: [] }) : null;
-      return H.json(200, { can: true, name: me.name, admin: !!me.admin, online: true, ready: !!r.ready, models: (r.models || []).slice(0, 30), busy: r.busy || 0, max: r.max || 0, media: mediaSt, ad, code,
+      return H.json(200, { can: true, name: me.name, admin: !!me.admin, online: true, ready: !!r.ready, models: (r.models || []).slice(0, 30), busy: r.busy || 0, max: r.max || 0, media: mediaSt, ad, code, build: { allowed: codeOk },
         computers: me.admin ? { mac: !!mac, pc: !!pc } : undefined });
     }
-    catch (e) { return H.json(200, { can: true, name: me.name, admin: !!me.admin, online: false, models: [], why: e.message }); }
+    catch (e) { return H.json(200, { can: true, name: me.name, admin: !!me.admin, online: false, models: [], why: e.message, build: { allowed: codeOk } }); }
+  }
+  // Code mode for the family (Dec 19 2026): the TrivediAI Desktop app builds websites and small apps in a folder on the person's own PC. The app sends the
+  // task, the project's files and the last command's output; the Mac's coding model answers ONE next action. Own switch 'aicode' (not the chat switch).
+  if (p === '/api/tai/build/step' || p === '/api/tai/build/read') {
+    if (!codeOk) return H.json(403, { error: 'Building apps is not turned on for your login. Ask the owner to turn it on.' });
+    try {
+    const MB = mem(L).build, s = (v, n) => String(v === undefined || v === null ? '' : v).slice(0, n);
+    const safePath = x => typeof x === 'string' && x.length > 0 && x.length <= 300 && !/[\x00-\x1f]/.test(x) && !/^[\\/]/.test(x) && !/^[a-zA-Z]:/.test(x) && !x.split(/[\\/]/).includes('..');
+    if (p === '/api/tai/build/step' && req.method === 'POST') {
+      const b = await H.jbody(1200000), task = typeof b.task === 'string' ? b.task.trim() : '';
+      if (!task) return H.json(400, { error: 'Say what you want built.' });
+      if (task.length > 4000) return H.json(400, { error: 'The task is too long. Keep it under 4,000 letters.' });
+      if (b.history !== undefined && !Array.isArray(b.history)) return H.json(400, { error: 'The history must be a list.' });
+      const pr = b.project;
+      if (!pr || typeof pr !== 'object' || Array.isArray(pr)) return H.json(400, { error: 'The project information is missing.' });
+      if (typeof pr.name !== 'string' || pr.name.length > 60) return H.json(400, { error: 'The project name must be text of 60 letters or less.' });
+      if (!Array.isArray(pr.files) || pr.files.length > 400) return H.json(400, { error: 'The file list must be a list of at most 400 files.' });
+      if (pr.files.some(f => !f || typeof f !== 'object' || !safePath(f.path))) return H.json(400, { error: 'A file path is not allowed. Use paths inside the project folder only.' });
+      const open = pr.open === undefined || pr.open === null ? {} : pr.open;
+      if (typeof open !== 'object' || Array.isArray(open)) return H.json(400, { error: 'The open files must be a list of path and text.' });
+      const keys = Object.keys(open);
+      if (keys.length > 40 || keys.some(k => !safePath(k) || typeof open[k] !== 'string') || keys.reduce((n, k) => n + open[k].length, 0) > 300000) return H.json(400, { error: 'The open files are not valid or are too big (40 files, 300,000 letters).' });
+      const lr = b.lastRun === undefined || b.lastRun === null ? null : b.lastRun;
+      if (lr !== null && (typeof lr !== 'object' || Array.isArray(lr) || !Number.isInteger(lr.exit) || typeof lr.out !== 'string' || lr.out.length > 8000)) return H.json(400, { error: 'The last command result is not valid (exit number and output up to 8,000 letters).' });
+      const tl = b.tools && typeof b.tools === 'object' && !Array.isArray(b.tools) ? b.tools : {};
+      const history = (b.history || []).filter(h => h && typeof h === 'object').slice(-30).map(h => ({ do: s(h.do, 20), path: s(h.path, 300), cmd: s(h.cmd, 2000), say: s(h.say, 2000), result: s(h.result, 4000) }));
+      const out = { task, history, project: { name: pr.name, files: pr.files.map(f => ({ path: f.path, size: Number.isFinite(f.size) ? Math.max(0, Math.floor(f.size)) : 0 })), open: Object.fromEntries(keys.map(k => [k, open[k]])) },
+        lastRun: lr ? { cmd: s(lr.cmd, 2000), exit: lr.exit, out: lr.out } : null, tools: { node: tl.node === true, npm: tl.npm === true, python: tl.python === true, git: tl.git === true } };
+      const r = (await studioRpc(L, 'build_start', WHO, new TextEncoder().encode(JSON.stringify(out)))).data;
+      if (MB.size > 500) MB.clear();
+      MB.set(String(r.id), me.username);
+      return H.json(200, { id: r.id });
+    }
+    if (p === '/api/tai/build/read' && req.method === 'GET') {
+      const id = String(new URL(req.url).searchParams.get('id') || '');
+      if (MB.get(id) !== me.username) return H.json(404, { error: 'That step is no longer available. Try again.' });
+      const r = (await studioRpc(L, 'build_read', { ...WHO, id })).data, o = { done: !!r.done };
+      if (r.action) o.action = r.action;
+      if (r.error) o.error = String(r.error);
+      return H.json(200, o);
+    }
+    return H.json(404, { error: 'Not found' });
+    } catch (e) { return fail(H, e); }
   }
   if (!can) return H.json(403, { error: 'TrivediAI is not turned on for your login. Ask the owner to turn it on.' });
   if (p.startsWith('/api/tai/chats')) {   // saved chats: always only the person's own

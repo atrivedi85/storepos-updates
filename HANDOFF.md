@@ -120,6 +120,12 @@ The entry names the agent and app, explains what changed, links the branch, comm
 
 ## Log
 
+### Dec 19 2026 - Claude (helper): brain of the "Code" mode for the TrivediAI Desktop app (NOT live, branch `tai-build-brain`)
+- New switch **TrivediAI coding (build websites and apps)** (`aicode`) per login, off by default; the owner ticks it on the People page. The owner always has it. `/api/tai/status` now has `build: {allowed}`.
+- Website: `POST /api/tai/build/step` and `GET /api/tai/build/read?id=` (`cloud/src/ai.js`), same two-call pattern as the browser helper. Mac (`home/agent/trivedi_home.py` 1.18.0): `build_start` / `build_read`; the coding model (`code.model`, else any "coder" model, else gpt-oss) answers ONE action: write, edit, read, delete, run, preview, ask_user, done. Dangerous commands are turned into a question. Max 2 at once.
+- Tests added in `cloud/test/ai.test.mjs`; the switch lists in three other tests got `aicode: false`.
+- NOT finished / not live: branch not merged; the Mac must be updated to Trivedi Home 1.18.0 (by the owner); the desktop app side (the loop that does the actions in the folder) is another agent's work.
+
 - **Dec 18 10:35 pm, Claude:** After the 10:13 pm deploy the live server still answered the OLD code for /api/tai/* (new routes said "Not found"), although the deploy said success. Running cloud.yml again by hand (workflow_dispatch) fixed it. If a new /api route says Not found after a green deploy, run the workflow again. Browser helper checked live end to end (owner: step -> Mac -> click on Toggle Bar lamp).
 
 - **Dec 18 10:15 pm, Claude (LIVE, owner OK):** TrivediAI Desktop pieces merged: `/api/tai/agent/step|read` (owner only) + Mac 1.17.0 `agent_start/agent_read` (qwen3-vl picks the next browser action; tested on the Home Assistant demo, 2-7 s), Browser mode in cloud/site/ai/app.js (only inside the desktop app), desktop-trivediai/ (Electron, Windows). Safety in the app: never types passwords/codes, asks Yes before save/send/delete/Enter-in-a-form, shadow-DOM aware page reader. Test installer: release trivediai-desktop-test (pre-release). Public download NOT published; website link hidden (DESKTOP_LIVE=false). Mac install: file 42. Left: owner tests on his PC, then publish by hand.

@@ -40,6 +40,11 @@ function fakeOllama() {
       let b = ''; req.on('data', d => { b += d; }); req.on('end', async () => {
         const q = JSON.parse(b); seen.push(q);
         if (q.tools) { coded.push(q); return res.end(JSON.stringify({ message: codeStep(q) })); }
+        if (q.format === 'json' && /You are the building helper of TrivediAI/.test((q.messages[0] || {}).content || '')) {   // Dec 19 2026: building helper
+          buildSeen.push(q); const t = q.messages[1].content;
+          const a = /GARBAGE/.test(t) ? { do: 'explode', say: 'x' } : /DANGER/.test(t) ? { do: 'run', cmd: 'del /s C:\\Users\\bob\\*', say: 'Cleaning up.' } : /NPMRUN/.test(t) ? { do: 'run', cmd: 'npm install', say: 'Getting ready.' }
+            : { do: 'write', path: 'index.html', content: '<!doctype html><title>Hi</title>', say: 'Making the home page.' };
+          return res.end(JSON.stringify({ message: { role: 'assistant', content: JSON.stringify(a) } })); }
         if (q.format === 'json' && /You control a web browser for the owner/.test((q.messages[0] || {}).content || '')) {   // Dec 18 2026: browser helper
           agentSeen.push(q); const t = q.messages[1].content;
           return res.end(JSON.stringify({ message: { role: 'assistant', content: /GARBAGE/.test(t) ? JSON.stringify({ do: 'fly', say: 'x' }) : JSON.stringify({ do: 'click', ref: 12, say: 'Pressing the Save button.', risky: true }) } })); }
@@ -68,7 +73,7 @@ function fakeOllama() {
   });
 }
 // Code mode stand-in AI: goes through the tools step by step, and tries twice to change files it must not touch.
-let coded = [], looked = [], edits = [], agentSeen = [];
+let coded = [], looked = [], edits = [], agentSeen = [], buildSeen = [];
 function codeStep(q) {
   const done = q.messages.filter(m => m.role === 'tool').length, more = q.messages.some(m => m.role === 'user' && /asked for this as well/.test(m.content));
   const call = (name, args) => ({ role: 'assistant', content: '', tool_calls: [{ function: { name, arguments: args } }] });
@@ -211,7 +216,7 @@ after(async () => {
 
 test('TrivediAI: only logins with the box ticked (and the owner); it says plainly when the Mac is not connected', async () => {
   assert.equal((await fetch(h.url + '/api/tai/status', { headers: { 'x-ld': '1' } })).status, 401);
-  assert.deepEqual((await staff.call('GET', '/api/tai/status')).data, { can: false, name: 'staff1' });
+  assert.deepEqual((await staff.call('GET', '/api/tai/status')).data, { can: false, name: 'staff1', build: { allowed: false } });
   assert.equal((await staff.call('POST', '/api/tai/ask', { messages: [{ role: 'user', content: 'hi' }] })).status, 403);
   const s = (await member.call('GET', '/api/tai/status')).data; assert.equal(s.can, true); assert.equal(s.online, false); assert.deepEqual(s.models, []);
   const r = await member.call('POST', '/api/tai/ask', { messages: [{ role: 'user', content: 'hi' }] }); assert.equal(r.status, 503, JSON.stringify(r.data)); assert.match(r.data.error, /not connected/);
@@ -1041,4 +1046,47 @@ test('TrivediAI browser helper: owner only; the page and screenshot go to the pi
   assert.equal(br.action.do, 'ask_user'); assert.equal(br.action.say, 'I am not sure what to do next.'); assert.equal(br.action.answer, 'I got stuck. Can you tell me what to do next, or do this step yourself?');
   assert.ok(!agentSeen.at(-1).messages[1].images, 'no screenshot, no picture');
   eyes = false;
+});
+
+test('TrivediAI build helper: owner and people with the coding switch only; bad paths refused; the Mac cleans the answer; nobody else can read it', async () => {
+  await makeUser('coder1', { apps: { aicode: true } }); const coder = new Br('10.0.0.21'); await coder.login('coder1');
+  await makeUser('chatonly', { apps: { ai: true } }); const chat = new Br('10.0.0.22'); await chat.login('chatonly');
+  const body = { task: 'Make a website for my bakery', history: [{ do: 'write', path: 'a.txt', cmd: '', say: 'ok', result: 'done' }], project: { name: 'Bakery', files: [{ path: 'a.txt', size: 3 }, { path: 'css/style.css', size: 10 }], open: { 'a.txt': 'hi' } },
+    lastRun: { cmd: 'npm install', exit: 1, out: 'npm ERR! boom' }, tools: { node: true, npm: true, python: false, git: false } };
+  // status says who may build
+  assert.equal((await owner.call('GET', '/api/tai/status')).data.build.allowed, true);
+  assert.equal((await coder.call('GET', '/api/tai/status')).data.build.allowed, true);
+  assert.equal((await chat.call('GET', '/api/tai/status')).data.build.allowed, false);
+  assert.equal((await member.call('GET', '/api/tai/status')).data.build.allowed, false);
+  const no = await chat.call('POST', '/api/tai/build/step', body); assert.equal(no.status, 403); assert.equal(no.data.error, 'Building apps is not turned on for your login. Ask the owner to turn it on.');
+  assert.equal((await chat.call('GET', '/api/tai/build/read?id=x')).status, 403);
+  for (const bad of ['../x', 'C:\\x', '/etc', 'a/../../b', '\\\\server\\share']) assert.equal((await coder.call('POST', '/api/tai/build/step', { ...body, project: { ...body.project, files: [{ path: bad, size: 1 }] } })).status, 400, bad);
+  assert.equal((await coder.call('POST', '/api/tai/build/step', { ...body, project: { ...body.project, open: { '../x': 'a' } } })).status, 400);
+  assert.equal((await coder.call('POST', '/api/tai/build/step', { ...body, task: '' })).status, 400);
+  assert.equal((await coder.call('POST', '/api/tai/build/step', { ...body, task: 'x'.repeat(4001) })).status, 400);
+  assert.equal((await coder.call('POST', '/api/tai/build/step', { ...body, project: { ...body.project, name: 'n'.repeat(61) } })).status, 400);
+  assert.equal((await coder.call('POST', '/api/tai/build/step', { ...body, project: { ...body.project, open: { 'a.txt': 'x'.repeat(300001) } } })).status, 400);
+  assert.equal((await coder.call('POST', '/api/tai/build/step', { ...body, lastRun: { cmd: 'x', exit: 'no', out: '' } })).status, 400);
+  const st = await coder.call('POST', '/api/tai/build/step', body); assert.equal(st.status, 200, JSON.stringify(st.data));
+  const rd = await until(async () => { const r = await coder.call('GET', '/api/tai/build/read?id=' + st.data.id); assert.equal(r.status, 200, JSON.stringify(r.data)); return r.data.done ? r.data : null; }, 'the builder to decide');
+  assert.deepEqual(rd.action, { do: 'write', say: 'Making the home page.', path: 'index.html', content: '<!doctype html><title>Hi</title>' });
+  const q = buildSeen.at(-1); assert.equal(q.model, 'sample-coder:latest'); assert.equal(q.stream, false); assert.equal(q.keep_alive, '10m'); assert.equal(q.options.num_ctx, 32768); assert.equal(q.options.temperature, 0.2);
+  assert.match(q.messages[1].content, /Make a website for my bakery/); assert.match(q.messages[1].content, /css\/style\.css/); assert.match(q.messages[1].content, /npm ERR! boom/); assert.match(q.messages[1].content, /node: installed/); assert.match(q.messages[1].content, /python: NOT installed/);
+  // the owner works too; another person (even with the coding switch) cannot read your step
+  const os = await owner.call('POST', '/api/tai/build/step', body); assert.equal(os.status, 200);
+  await until(async () => (await owner.call('GET', '/api/tai/build/read?id=' + os.data.id)).data.done, 'the owner step');
+  await makeUser('coder2', { apps: { aicode: true } }); const c2 = new Br('10.0.0.23'); await c2.login('coder2');
+  assert.equal((await c2.call('GET', '/api/tai/build/read?id=' + st.data.id)).status, 404);
+  assert.equal((await owner.call('GET', '/api/tai/build/read?id=' + st.data.id)).status, 404);
+  assert.equal((await coder.call('GET', '/api/tai/build/read?id=nothere')).status, 404);
+  // a command that reaches outside the folder, and an action that was made up, become questions
+  const d = await coder.call('POST', '/api/tai/build/step', { ...body, task: 'DANGER please' });
+  const dr = await until(async () => { const r = (await coder.call('GET', '/api/tai/build/read?id=' + d.data.id)).data; return r.done ? r : null; }, 'the dangerous step');
+  assert.equal(dr.action.do, 'ask_user'); assert.match(dr.action.answer, /will not run that command/); assert.ok(!dr.action.cmd);
+  const g = await coder.call('POST', '/api/tai/build/step', { ...body, task: 'GARBAGE please' });
+  const gr = await until(async () => { const r = (await coder.call('GET', '/api/tai/build/read?id=' + g.data.id)).data; return r.done ? r : null; }, 'the garbage step');
+  assert.deepEqual(gr.action, { do: 'ask_user', say: 'I got stuck.', answer: 'I got stuck. Can you say what to do next?' });
+  const n = await coder.call('POST', '/api/tai/build/step', { ...body, task: 'NPMRUN please' });
+  const nr = await until(async () => { const r = (await coder.call('GET', '/api/tai/build/read?id=' + n.data.id)).data; return r.done ? r : null; }, 'the npm step');
+  assert.deepEqual(nr.action, { do: 'run', say: 'Getting ready.', cmd: 'npm install' });
 });

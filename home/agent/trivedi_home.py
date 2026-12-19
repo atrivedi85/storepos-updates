@@ -12,7 +12,7 @@ Run:  python3 trivedi_home.py            (uses config.json next to this file)
 """
 import base64, json, math, mimetypes, os, re, shutil, signal, subprocess, sys, threading, time, urllib.error, urllib.request, uuid
 
-VERSION = '1.17.0'   # 1.17.0: browser helper for the TrivediAI Desktop app (agent_start / agent_read: the picture reader picks the next click, typing or page change; owner only). 1.16.0: a message after a video changes that video (quick edits, or only the part asked for made again). 1.15.1: ads: photos matched to scenes (picture reader), ~5 s moving scenes, small logo, reviews quoted with a name. 1.15.0: ads: his photos come to life (people move; the picture reader writes what moves), or stay still if he picks it. 1.14.0: ads: his own photos in every scene (shown as they are, slow camera move), words fit the length, American English voice (Kokoro). 1.13.0: pictures in TrivediAI chat questions go to the picture reader. 1.12.1: each answer of the AI stays in the chat (replies). 1.12.0: files (PDF, Word, Excel as text) and screenshots with any request in a code chat; delete a chat. 1.11.0: before and after pictures of each code change (sample data, Chrome on the Mac); a code change keeps going as one chat. 1.10.0: screenshots for code changes, read by Qwen3-VL. 1.9.1: a list of code changes for trivedipos.com/ai/code. 1.9.0: ads and videos are planned from what the business's website says (words + photos). 1.8.0: several pictures per video (each starts a part) and per ad (scene pictures). 1.7.0: DeepSeek V4 Flash in chat (antirez's ds4, started when picked, put away for other work). 1.6.0: Code mode (the owner asks for a change to his projects; made here on a branch, live only when he presses Make it live). 1.5.0: shared with family logins (own creations, own brand kit). 1.4.0: brand kit from the owner's website. 1.3.1: videos up to 60 s (made in parts). 1.1.0 (Dec 15 2026): TrivediAI chat (Ollama). 1.2.0: pictures and video (Draw Things). 1.3.0: Ad Maker
+VERSION = '1.18.0'   # 1.18.0: Code mode brain for the family's TrivediAI Desktop app (build_start / build_read: the coding model picks ONE next action to write, edit, read, delete, run, preview or finish; for logins the owner turned 'coding' on). 1.17.0: browser helper for the TrivediAI Desktop app (agent_start / agent_read: the picture reader picks the next click, typing or page change; owner only). 1.16.0: a message after a video changes that video (quick edits, or only the part asked for made again). 1.15.1: ads: photos matched to scenes (picture reader), ~5 s moving scenes, small logo, reviews quoted with a name. 1.15.0: ads: his photos come to life (people move; the picture reader writes what moves), or stay still if he picks it. 1.14.0: ads: his own photos in every scene (shown as they are, slow camera move), words fit the length, American English voice (Kokoro). 1.13.0: pictures in TrivediAI chat questions go to the picture reader. 1.12.1: each answer of the AI stays in the chat (replies). 1.12.0: files (PDF, Word, Excel as text) and screenshots with any request in a code chat; delete a chat. 1.11.0: before and after pictures of each code change (sample data, Chrome on the Mac); a code change keeps going as one chat. 1.10.0: screenshots for code changes, read by Qwen3-VL. 1.9.1: a list of code changes for trivedipos.com/ai/code. 1.9.0: ads and videos are planned from what the business's website says (words + photos). 1.8.0: several pictures per video (each starts a part) and per ad (scene pictures). 1.7.0: DeepSeek V4 Flash in chat (antirez's ds4, started when picked, put away for other work). 1.6.0: Code mode (the owner asks for a change to his projects; made here on a branch, live only when he presses Make it live). 1.5.0: shared with family logins (own creations, own brand kit). 1.4.0: brand kit from the owner's website. 1.3.1: videos up to 60 s (made in parts). 1.1.0 (Dec 15 2026): TrivediAI chat (Ollama). 1.2.0: pictures and video (Draw Things). 1.3.0: Ad Maker
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG_PATH = os.environ.get('TRIVEDI_HOME_CONFIG') or os.path.join(HERE, 'config.json')
 POLLERS = 4                      # how many "anything for me?" calls wait at the same time
@@ -3112,8 +3112,199 @@ def op_agent_read(a, body):
     return out, None
 
 
+# ---------- Build helper (Dec 19 2026): the "Code" mode of the TrivediAI Desktop app ----------
+# The app on a family member's PC sends the task, the project's file list, the open files and the last command's output. The coding model on the Mac
+# picks ONE next action; the app does it in that person's own project folder. The website only relays people the owner turned 'coding' on for.
+# Nothing is written to disk here. Results live in memory for 15 minutes and only the person who asked can read them.
+BUILD = {}                       # step id -> {'done', 'action', 'error', 't', 'who'}
+BUILD_DO = ('write', 'edit', 'read', 'delete', 'run', 'preview', 'ask_user', 'done')
+BUILD_STUCK = {'do': 'ask_user', 'say': 'I got stuck.', 'answer': 'I got stuck. Can you say what to do next?'}
+BUILD_BAD_CMD = (r'\.\.[\\/]', r'[a-zA-Z]:[\\/]', r'rm\s+-[a-z]*r[a-z]*f?\s+/', r'\bformat\s', r'\bdel\s+/s', r'\bshutdown\b', r'\breg\s', r'\brmdir\s+/s', r'\bsudo\b',
+                 r'(curl|wget)\b[^\n]*\|', r'(Invoke-WebRequest|iwr|Invoke-RestMethod|irm)\b[^\n]*\|?\s*(iex|Invoke-Expression)', r'\b(iex|Invoke-Expression)\b', r'\|\s*(sh|bash|zsh|powershell|pwsh|cmd)\b',
+                 r'(^|[\s"\'=])~[\\/]', r'(^|[\s"\'=])/(etc|usr|bin|var|home|root|Users|System|Library)\b', r'%[A-Za-z_]*(USERPROFILE|APPDATA|SYSTEMROOT|WINDIR|HOMEPATH)[A-Za-z_]*%', r'\$env:')
+BUILD_SYSTEM = """You are the building helper of TrivediAI. You build websites and small apps for a person who is NOT a programmer. You work inside ONE project folder on their own computer. You see the TASK, the project name, the list of files in the folder, the contents of the files that are open, the output of the last command you ran (RUN OUTPUT), a short HISTORY of what you already did, and which TOOLS are installed. Pick exactly ONE next action.
+
+Answer with one JSON object only, no other words. Fields:
+  "do": one of "write", "edit", "read", "delete", "run", "preview", "ask_user", "done"
+  "path": a file path inside the folder, with forward slashes, like "index.html" or "css/style.css" (for write, edit, read, delete, and for preview of a page)
+  "content": the COMPLETE new text of the file (for write)
+  "find": the exact old text to replace, copied exactly from the open file (for edit; never empty)
+  "replace": the new text (for edit)
+  "cmd": one shell command to run in the project folder (for run)
+  "url": for preview of a dev server you started, an address like http://localhost:3000
+  "say": ONE short plain sentence for the person about what you are doing now (always)
+  "answer": for done, a short plain summary of what was made and how to open it; for ask_user, the question
+
+Rules:
+1. Keep it simple. For a website, make plain index.html + style.css + script.js. They need no tools and work by just opening index.html. Only use node, npm or python when TOOLS says they are installed AND the person asked for something that really needs them.
+2. Write COMPLETE files. Never use "..." or "rest of the code here" or other placeholders. To change a small part of a big open file use edit, with find copied exactly from the file shown; to change a lot, write the whole file again.
+3. One action per answer. To make several files, write one now and the next ones in the next steps. Look at the file list and HISTORY so you do not repeat yourself.
+4. After you have written a website, use preview so the person can see it. Then, if all is good, finish with done.
+5. Read RUN OUTPUT. If a command failed (exit is not 0) or shows an error, fix the cause. Do not run the same failing command again without changing something.
+6. Only work inside the folder. Never use paths with .. or full paths like C:\\ or /Users. Never delete or change anything outside the folder. Do not install or run anything that is not needed.
+7. Never ask for, type or save passwords, keys, tokens, card numbers or other personal data. If the task needs one, use ask_user and tell the person to add it themselves.
+8. Use simple words in "say" and "answer". No jargon. Write the website text in the language the person used for the task.
+9. If you are not sure what the person wants, use ask_user with one short question.
+10. When everything is made and works, use done with a short summary of what was made and how to open it (for example: open index.html in the folder)."""
+
+
+def build_sweep():
+    with LOCK:
+        for k in [k for k, v in BUILD.items() if time.time() - v['t'] > AGENT_KEEP]:
+            del BUILD[k]
+
+
+def build_safe_path(x):
+    if not isinstance(x, str):
+        return None
+    x = x.strip().replace('\\', '/')
+    if not x or len(x) > 300 or re.search(r'[\x00-\x1f]', x) or x.startswith('/') or re.match(r'^[a-zA-Z]:', x) or x.startswith('~') or '..' in x.split('/'):
+        return None
+    return x
+
+
+def build_cmd_ok(cmd):
+    return not any(re.search(p, cmd, re.I) for p in BUILD_BAD_CMD)
+
+
+def build_clean(o):
+    """Make the model's answer safe: only known actions with the right fields, else ask the person."""
+    try:
+        if not isinstance(o, dict) or o.get('do') not in BUILD_DO:
+            return dict(BUILD_STUCK)
+        d = o['do']
+        say = re.sub(r'\s+', ' ', str(o.get('say') or '')).strip()[:300]
+        out = {'do': d, 'say': say or 'Working on it.'}
+        if d in ('write', 'edit', 'read', 'delete') or (d == 'preview' and o.get('path')):
+            pth = build_safe_path(o.get('path'))
+            if not pth:
+                return dict(BUILD_STUCK)
+            out['path'] = pth
+        if d == 'write':
+            if not isinstance(o.get('content'), str):
+                return dict(BUILD_STUCK)
+            out['content'] = o['content'][:300000]
+        elif d == 'edit':
+            if not isinstance(o.get('find'), str) or not o['find'] or not isinstance(o.get('replace'), str):
+                return dict(BUILD_STUCK)
+            out['find'] = o['find'][:100000]
+            out['replace'] = o['replace'][:100000]
+        elif d == 'run':
+            cmd = str(o.get('cmd') or '').strip()
+            if not cmd or len(cmd) > 400 or '\n' in cmd:
+                return dict(BUILD_STUCK)
+            if not build_cmd_ok(cmd):
+                return {'do': 'ask_user', 'say': 'I will not run that command.',
+                        'answer': 'I will not run that command because it could touch things outside your project folder or change your computer. Tell me what you want to happen and I will find a safe way.'}
+            out['cmd'] = cmd
+        elif d == 'preview':
+            u = str(o.get('url') or '').strip()
+            if u:
+                if not re.fullmatch(r'http://(localhost|127\.0\.0\.1):\d{2,5}(/[^\s]{0,200})?', u):
+                    return dict(BUILD_STUCK)
+                out['url'] = u
+            elif 'path' not in out:
+                return dict(BUILD_STUCK)
+        elif d in ('ask_user', 'done'):
+            ans = str(o.get('answer') or '').strip()[:3000]
+            if not ans:
+                if d == 'ask_user':
+                    return dict(BUILD_STUCK)
+                ans = out['say']
+            out['answer'] = ans
+        return out
+    except Exception:
+        return dict(BUILD_STUCK)
+
+
+def build_prompt(b):
+    pr = b.get('project') or {}
+    hist = []
+    for h in (b.get('history') or [])[-30:]:
+        if isinstance(h, dict):
+            bits = [str(h.get('do') or '')]
+            for k in ('path', 'cmd'):
+                if h.get(k):
+                    bits.append('%s=%s' % (k, json.dumps(str(h[k])[:200], ensure_ascii=False)))
+            hist.append('%d. %s -> %s | %s' % (len(hist) + 1, ' '.join(bits), str(h.get('result') or '')[:300].replace('\n', ' '), str(h.get('say') or '')[:150]))
+    files = ['%s (%s bytes)' % (str(f.get('path'))[:300], f.get('size', 0)) for f in (pr.get('files') or [])[:400] if isinstance(f, dict)]
+    opened = []
+    for k, v in list((pr.get('open') or {}).items())[:40]:
+        opened.append('FILE %s\n```\n%s\n```' % (str(k)[:300], str(v)[:300000]))
+    lr = b.get('lastRun')
+    run = '(nothing run yet)' if not isinstance(lr, dict) else 'command: %s\nexit: %s\n%s' % (str(lr.get('cmd') or '')[:400], lr.get('exit'), str(lr.get('out') or '')[:8000])
+    tl = b.get('tools') or {}
+    tools = ', '.join('%s: %s' % (k, 'installed' if tl.get(k) else 'NOT installed') for k in ('node', 'npm', 'python', 'git'))
+    return ('TASK: %s\n\nPROJECT NAME: %s\n\nTOOLS: %s\n\nFILES IN THE FOLDER:\n%s\n\nOPEN FILES:\n%s\n\nRUN OUTPUT (last command):\n%s\n\nHISTORY (oldest first):\n%s\n\nPick the ONE next action now. JSON only.'
+            % (str(b.get('task') or '')[:4000], str(pr.get('name') or '')[:60], tools, '\n'.join(files) or '(empty folder)', '\n\n'.join(opened) or '(none)', run, '\n'.join(hist) or '(nothing yet)'))
+
+
+def build_model(names):
+    want = (CFG.get('code') or {}).get('model') or 'qwen3-coder-next:latest'
+    if want in names:
+        return want
+    return next((n for n in names if 'coder' in n.lower()), None) or next((n for n in names if 'gpt-oss' in n.lower()), None)
+
+
+def build_run(bid, model, b):
+    try:
+        with ollama('/api/chat', {'model': model, 'messages': [{'role': 'system', 'content': BUILD_SYSTEM}, {'role': 'user', 'content': build_prompt(b)}], 'stream': False, 'format': 'json',
+                                  'keep_alive': '10m', 'options': {'temperature': 0.2, 'num_ctx': 32768}}, timeout=600) as r:
+            t = (json.loads(r.read()).get('message') or {}).get('content') or ''
+        t = re.sub(r'<think>.*?</think>', '', t, flags=re.S).strip()
+        try:
+            o = json.loads(t)
+        except Exception:
+            m = re.search(r'\{.*\}', t, re.S)
+            o = json.loads(m.group(0)) if m else None
+        res = {'done': True, 'action': build_clean(o), 'error': ''}
+    except Exception as x:
+        res = {'done': True, 'action': None, 'error': 'The AI on the Mac could not decide the next step: ' + str(x)[:200]}
+    with LOCK:
+        if bid in BUILD:
+            BUILD[bid].update(res)
+            BUILD[bid]['t'] = time.time()
+
+
+def op_build_start(a, body):
+    if not a.get('who'):
+        raise ValueError('Building apps is not turned on for your login. Ask the owner to turn it on.')
+    build_sweep()
+    try:
+        b = json.loads(body.decode('utf-8'))
+        assert isinstance(b, dict) and isinstance(b.get('project'), dict) and str(b.get('task') or '').strip()
+    except Exception:
+        raise ValueError('Bad request')
+    ms = ai_models()
+    if ms is None:
+        raise ValueError('The AI program (Ollama) is not running on the Mac.')
+    model = build_model([m['name'] for m in ms])
+    if not model:
+        raise ValueError('The coding AI is not installed on the Mac yet, so building apps cannot work.')
+    with LOCK:
+        if sum(1 for v in BUILD.values() if not v['done']) >= 2:
+            raise ValueError("The AI is busy with other people's work, try again in a minute")
+        bid = uuid.uuid4().hex[:16]
+        BUILD[bid] = {'done': False, 'action': None, 'error': '', 't': time.time(), 'who': a.get('who')}
+    threading.Thread(target=build_run, args=(bid, model, b), daemon=True).start()
+    return {'id': bid}, None
+
+
+def op_build_read(a, body):
+    with LOCK:
+        v = BUILD.get(str(a.get('id') or ''))
+        if not v or v.get('who') != a.get('who'):
+            raise ValueError('That step is no longer on the Mac. Try again.')
+        out = {'done': bool(v['done'])}
+        if v['action']:
+            out['action'] = v['action']
+        if v['error']:
+            out['error'] = v['error']
+    return out, None
+
+
 OPS = {'info': op_info, 'jobs': op_jobs, 'new': op_new, 'write': op_write, 'start': op_start, 'cancel': op_cancel, 'delete': op_delete, 'read': op_read, 'log': op_log,
-       'ai_models': op_ai_models, 'ai_start': op_ai_start, 'ai_read': op_ai_read, 'ai_stop': op_ai_stop, 'agent_start': op_agent_start, 'agent_read': op_agent_read,
+       'ai_models': op_ai_models, 'ai_start': op_ai_start, 'ai_read': op_ai_read, 'ai_stop': op_ai_stop, 'agent_start': op_agent_start, 'agent_read': op_agent_read, 'build_start': op_build_start, 'build_read': op_build_read,
        'media_new': op_media_new, 'media_job': op_media_job,
        'ad_new': op_ad_new, 'ad_go': op_ad_go, 'ad_job': op_ad_job, 'brand_info': op_brand_info, 'brand_write': op_brand_write, 'brand_read': op_brand_read, 'brand_delete': op_brand_delete, 'brand_site': op_brand_site, 'brand_answer': op_brand_answer,
        'code_new': op_code_new, 'code_job': op_code_job, 'code_act': op_code_act, 'code_list': op_code_list}
