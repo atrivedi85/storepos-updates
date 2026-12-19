@@ -13,6 +13,7 @@
 // files stay on the Mac and are passed along piece by piece when the page shows, plays or downloads them.
 import { studioRpc, studioOnline, studioInfo, sendFile } from './studio.js';
 import { appOn } from './accounts.js';
+import { memInit, memoryOn, memoryNote, memoryRoutes, applyOps } from './ai-memory.js';   // Dec 19 2026: private memory
 
 const MAX_MSGS = 80, MAX_CHARS = 400000, MAX_ONE = 250000;   // Dec 16 2026: room for files read into a question (PDF, Word, Excel ...)
 const MAX_UP = 4 * 1024 * 1024, MAX_SRC = 2 * 1024 * 1024 * 1024;   // pictures / video: upload pieces of 4 MB, at most 2 GB per file
@@ -68,6 +69,7 @@ const SYSTEM = 'You are TrivediAI, an AI assistant on trivedipos.com. You run on
   '2. A spreadsheet (Excel): write the data as CSV inside a code block whose first line is ```sheet File name.xlsx . First row = column names. Plain numbers without currency signs or commas. The person gets Download Excel and Download CSV buttons.\n' +
   '3. Changing words in a PDF the person attached (a name, a date, a room number) while the PDF keeps its exact look: reply with a code block whose first line is ```pdfedit The attached file name.pdf containing a JSON list like [{"find": "exact text as it appears in the file", "replace": "new text"}]. Copy each find exactly from the attached file text. The page makes the new PDF.\n' +
   '4. A website, web page or landing page (Dec 19 2026): write ONE complete, self-contained HTML page inside a code block whose first line is ```webpage name.html . The page gets Open preview and Download .html buttons, so afterwards say only one short line: on the plain website "Press Open preview to see it."; inside the TrivediAI Desktop app the page opens by itself in the browser on the right, so say "It is open in the browser on the right." Never tell the person to save the code, save a file or open a file themselves, never say you cannot open a browser, never tell the person to upload it to Netlify or anywhere else, and never use a ```document block for a website (that is only for paper documents). When the person asks to change the page later ("make the header blue", "add a tax column"), reply with the COMPLETE updated page in a new ```webpage block with the same name, never only the changed lines. Page rules: all CSS inside one <style> (no frameworks, no outside links); plain JavaScript inside one <script> is fine when the page must calculate, add up or remember things (a calculator, a schedule, a form): keep what it must remember in localStorage; mobile first with <meta name="viewport" content="width=device-width, initial-scale=1"> and CSS grid / flex; sticky top bar, a hero with one clear headline, one sentence and one button, then sections for services, about, contact, and a footer; system font, body 16-18px, line-height 1.6, big headline with clamp(); ONE main colour that suits the business plus one accent, set as CSS variables, with strong text contrast; buttons with padding, rounded corners, hover and :focus-visible styles; cards with soft shadows; no pictures you do not have (use gradients or shapes, no emoji); real specific words about the business the person named, no lorem ipsum; NEVER invent prices, reviews, phone numbers or addresses: write placeholders such as [phone number] and [address].\n' +
+  '5. A chart (Dec 19 2026): when your answer has numbers worth seeing as a picture (sales by month, a comparison, shares of a total), when the person says "chart this" / "graph this", or when they attach a spreadsheet or CSV and ask about it, write ONE code block whose first line is ```chart and whose content is JSON only: {"type":"bar","title":"Sales by month","labels":["Jan","Feb"],"series":[{"name":"Sales","values":[1200,1500]}]}. type is bar, line or pie (pie: one series). Use real numbers (no $ signs or commas) and the same number of values as labels, at most 30 labels and 6 series. Never invent numbers: use only numbers the person gave you or that you can read in their files. Then add one or two short lines saying what the chart shows. The page draws the chart with Download PNG and Download CSV buttons.\n' +
   'Never say you cannot make files: use these blocks. Keep the words around a block short.';
 
 const CHAT_MAX = 1500000, CHAT_KEEP = 300, PROJ_MAX = 100, NOTES_MAX = 8000;
@@ -76,11 +78,12 @@ export function taiInit(sql) {
   sql.exec('CREATE TABLE IF NOT EXISTS tai_chat(user TEXT NOT NULL, id TEXT NOT NULL, title TEXT NOT NULL, data TEXT NOT NULL, upd INTEGER NOT NULL, PRIMARY KEY(user, id)); CREATE INDEX IF NOT EXISTS tai_chat_u ON tai_chat(user, upd)');
   // Projects (Dec 17 2026, like the Claude app): each person's own folders of chats, with notes the AI reads in every chat of the project
   sql.exec('CREATE TABLE IF NOT EXISTS tai_proj(user TEXT NOT NULL, id TEXT NOT NULL, name TEXT NOT NULL, notes TEXT NOT NULL DEFAULT \'\', made INTEGER NOT NULL, PRIMARY KEY(user, id))');
+  memInit(sql);   // memory facts (cloud/src/ai-memory.js)
   try { sql.exec("ALTER TABLE tai_chat ADD COLUMN proj TEXT NOT NULL DEFAULT ''"); } catch (e) { /* already there */ }
 }
 const chatId = s => (/^[a-z0-9]{4,40}$/.test(String(s || '')) ? String(s) : '');
 
-function mem(L) { if (!L.tai) L.tai = { ans: new Map(), run: new Map(), agent: new Map(), build: new Map(), files: new Map() }; if (!L.tai.build) L.tai.build = new Map(); if (!L.tai.files) L.tai.files = new Map(); return L.tai; }   // answer id -> user; user -> answer id being written. In memory only.
+function mem(L) { if (!L.tai) L.tai = { ans: new Map(), run: new Map(), agent: new Map(), build: new Map(), files: new Map() }; if (!L.tai.build) L.tai.build = new Map(); if (!L.tai.files) L.tai.files = new Map(); if (!L.tai.memN) L.tai.memN = new Map(); return L.tai; }   // answer id -> user; user -> answer id being written. In memory only.
 const fail = (H, e) => H.json(typeof e.code === 'number' ? e.code : 502, { error: e.message || 'Something went wrong.' });
 
 export async function aiUser(L, req, p, me, H) {
@@ -204,6 +207,7 @@ export async function aiUser(L, req, p, me, H) {
     } catch (e) { return fail(H, e); }
   }
   if (!can) return H.json(403, { error: 'TrivediAI is not turned on for your login. Ask the owner to turn it on.' });
+  if (p.startsWith('/api/tai/memory')) { if (!can) return H.json(403, { error: 'TrivediAI is not turned on for your login.' }); return memoryRoutes(L.sql, req, p, me, H); }   // the Memory panel (own facts only)
   if (p.startsWith('/api/tai/chats')) {   // saved chats: always only the person's own
     const sql = L.sql, u = me.username;
     if (p === '/api/tai/chats' && req.method === 'GET') return H.json(200, { chats: sql.exec('SELECT id, title, upd, proj FROM tai_chat WHERE user=? ORDER BY upd DESC LIMIT ?', u, CHAT_KEEP).toArray(),
@@ -260,8 +264,9 @@ export async function aiUser(L, req, p, me, H) {
       const imgs = msgs.flatMap(m => m.images || []);
       if (imgs.length > IMG_N || list.some(m => m && Array.isArray(m.images) && m.images.length > IMG_N)) return H.json(400, { error: 'Up to ' + IMG_N + ' pictures in one chat question. Start a new chat for more.' });
       if (imgs.some(x => x.length > IMG_ONE || !/^[A-Za-z0-9+/]+={0,2}$/.test(x)) || imgs.reduce((n, x) => n + x.length, 0) > IMG_ALL) return H.json(400, { error: 'That picture is too big. Try a smaller one.' });
-      let notes = '';
-      if (b.project && chatId(b.project)) { const pr = L.sql.exec('SELECT name, notes FROM tai_proj WHERE user=? AND id=?', me.username, chatId(b.project)).toArray()[0]; if (pr && pr.notes.trim()) notes = '\n\nThis chat is in the person\'s project "' + pr.name + '". Their notes for the project (follow them):\n' + pr.notes; }
+      const memOn = memoryOn(L.sql, me.username);
+      let notes = memoryNote(L.sql, me.username);   // what the AI knows about this person (their Memory panel; off = nothing sent and no remember tool); the project's notes come after it and stay last
+      if (b.project && chatId(b.project)) { const pr = L.sql.exec('SELECT name, notes FROM tai_proj WHERE user=? AND id=?', me.username, chatId(b.project)).toArray()[0]; if (pr && pr.notes.trim()) notes += '\n\nThis chat is in the person\'s project "' + pr.name + '". Their notes for the project (follow them):\n' + pr.notes; }
       if (!msgs.length || msgs[msgs.length - 1].role !== 'user') return H.json(400, { error: 'Type a question first.' });
       if (msgs.length > MAX_MSGS) return H.json(400, { error: 'This chat is very long. Start a new chat.' });
       if (msgs.some(m => m.content.length > MAX_ONE) || msgs.reduce((n, m) => n + m.content.length, 0) > MAX_CHARS) return H.json(400, { error: 'That is too much text for one chat. Shorten it or start a new chat.' });
@@ -282,7 +287,7 @@ export async function aiUser(L, req, p, me, H) {
       const canBuild = b.build === true && codeOk;   // Dec 19 2026: only TrivediAI Desktop (it sends build:true when its Code mode is there) and only for logins that may build
 
       for (const x of order) {
-        const body = new TextEncoder().encode(JSON.stringify({ model: !want || has(x, want) || x === order[0] ? want : '', media: canMake, build: canBuild, messages: [{ role: 'system', content: SYSTEM + notes }, ...msgs] }));
+        const body = new TextEncoder().encode(JSON.stringify({ model: !want || has(x, want) || x === order[0] ? want : '', media: canMake, build: canBuild, memory: memOn, messages: [{ role: 'system', content: SYSTEM + notes }, ...msgs] }));
         try { r = (await rpcOn(L, x, 'ai_start', {}, body)).data; w = x; break; } catch (e) { last = e; if (![400, 503].includes(e.code)) throw e; }
       }
       if (!r) throw last;
@@ -343,11 +348,13 @@ export async function aiUser(L, req, p, me, H) {
     if (p === '/api/tai/part' && req.method === 'GET') {
       const id = String(url.searchParams.get('id') || '');
       if (M.ans.get(id) !== me.username) return H.json(404, { error: 'That answer is no longer available. Ask again.' });
-      const r = (await rpcOn(L, W(id), 'ai_read', { id: bare(id), from: Math.max(0, Number(url.searchParams.get('from')) || 0) })).data;
+      const r = (await rpcOn(L, W(id), 'ai_read', { id: bare(id), from: Math.max(0, Number(url.searchParams.get('from')) || 0), memFrom: M.memN.get(id) || 0 })).data;
+      const memChips = Array.isArray(r.mem) && r.mem.length ? applyOps(L.sql, me.username, r.mem) : [];   // remember / forget calls of the AI: saved in the person's own memory
+      if (memChips.length || r.memNext) { if (M.memN.size > 500) M.memN.clear(); M.memN.set(id, Number(r.memNext) || (M.memN.get(id) || 0) + (r.mem || []).length); }
       if (r.done) { if (M.run.get(me.username) === id) M.run.delete(me.username); }
       const make = media ? cleanMake(r.make) : null;   // the AI chose to make a picture or video: the page starts that job (only when this login may make them)
       const build = codeOk ? cleanBuild(r.build) : null;   // the AI chose to build a website: the desktop app starts Code mode (only when this login may build)
-      return H.json(200, { text: r.text || '', next: r.next || 0, done: !!r.done, ...(r.error ? { error: r.error } : {}), ...(make ? { make } : {}), ...(build ? { build } : {}), stats: r.stats || {}, thinking: !!r.thinking, ...(r.status ? { status: String(r.status).slice(0, 200) } : {}) });   // no empty "error": the Android app treats any "error" key as a failure ("Error 200", Dec 19 2026)
+      return H.json(200, { text: r.text || '', next: r.next || 0, done: !!r.done, ...(r.error ? { error: r.error } : {}), ...(make ? { make } : {}), ...(build ? { build } : {}), ...(memChips.length ? { mem: memChips } : {}), stats: r.stats || {}, thinking: !!r.thinking, ...(r.status ? { status: String(r.status).slice(0, 200) } : {}) });   // no empty "error": the Android app treats any "error" key as a failure ("Error 200", Dec 19 2026)
     }
     if (p.startsWith('/api/tai/code')) {   // Code mode (Dec 16 2026): the site owner asks the Mac AI to change one of his projects; live only when he presses Make it live
       if (!me.admin) return H.json(403, { error: 'Code mode is only for the site owner.' });

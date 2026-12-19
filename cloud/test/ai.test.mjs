@@ -1294,7 +1294,7 @@ test('TrivediAI chat decides itself (Dec 19 2026): "make a picture / video" make
   // a picture: the chat turn ends with a "make" instruction for the page (same fields Picture mode sends)
   let got = await ask(owner, 'MAKEPIC make a picture of a hotel lobby at night');
   assert.deepEqual(got.last.make, { mode: 'image', prompt: 'A hotel lobby at night, warm lamps', shape: 'wide' }); assert.equal(got.text, ''); assert.ok(!('error' in got.last));
-  let q = seen[seen.length - 1], names = q.tools.map(t => t.function.name); assert.deepEqual(names.sort(), ['make_picture', 'make_video', 'open_page', 'web_search']);
+  let q = seen[seen.length - 1], names = q.tools.map(t => t.function.name); assert.deepEqual(names.filter(n => !['remember', 'forget'].includes(n)).sort(), ['make_picture', 'make_video', 'open_page', 'web_search']);   // remember / forget (memory, Dec 19 2026) are on by default and tested in ai-memory.test.mjs
   assert.match(q.messages[0].content, /make pictures and videos/); assert.match(q.tools.find(t => t.function.name === 'make_picture').function.description, /NEVER call it for a question/);
   // a video: seconds and shape; 12 s is shown as the nearest length the page offers (10)
   got = await ask(owner, 'MAKEVID SAYTOO make a 12-second video of rain, tall for Instagram');
