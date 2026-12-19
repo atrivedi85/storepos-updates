@@ -1,5 +1,6 @@
 'use strict';
 const { app, BaseWindow, BrowserWindow, WebContentsView, View, session, ipcMain, shell, dialog, Menu, nativeTheme, globalShortcut, desktopCapturer, screen } = require('electron');
+const googleSignIn = require('./lib/googlesignin');
 nativeTheme.themeSource = 'dark';   // owner (Dec 18 2026): everything dark: window, menus, dialogs, scroll bars, and sites that follow the system
 const path = require('path');
 const fs = require('fs');
@@ -212,6 +213,7 @@ function create() {
   pane = new WebContentsView({ webPreferences: { session: paneSes, contextIsolation: true, nodeIntegration: false, sandbox: true } });
   for (const v of [left, toolbar, pane]) v.setBackgroundColor(IDLE);   // no white flash while a page loads
   frame.addChildView(pane);
+  googleSignIn.attach(paneSes, pane.webContents, paneSes.getUserAgent());   // Google sign-in works in the browser pane
   win.contentView.addChildView(left); win.contentView.addChildView(frame); win.contentView.addChildView(toolbar);
 
   // left: the real chat page. Anything outside trivedipos.com goes to the browser pane.

@@ -27,7 +27,7 @@ const mediaOn = () => !!(ST && ST.media);   // pictures and video; the Ad button
 const adOn = () => mediaOn() && !!ST.ad;
 const docOn = () => !!(ST && ST.online && ST.doc);   // Document mode: Word, Excel, PowerPoint and PDF files; for everyone with TrivediAI chat
 let docCtx = '';   // the words of files attached for "Try again"
-const DESKTOP_LIVE = false;   // the "Desktop app" link shows once the owner OKs the app and it is published
+const DESKTOP_LIVE = true;   // the "Desktop app" link in the sidebar footer (Dec 19 2026: owner OK'd; installer is on the release trivediai-desktop-latest)
 const deskOn = () => !!(window.trivediDesktop && window.trivediDesktop.start);   // inside the TrivediAI Desktop app (Windows): the Browser mode works the browser on the right
 const deskAllowed = () => deskOn() && !!(ST && ST.desk && ST.desk.allowed);   // Browser and Computer mode: the owner, and logins with the "desktop helpers" switch (Dec 19 2026)
 const compOn = () => deskAllowed() && !!(window.trivediDesktop.computer && window.trivediDesktop.computer.start);   // Computer mode: the AI sees the whole screen and uses the mouse and keyboard on this PC
