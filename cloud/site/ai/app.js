@@ -168,7 +168,8 @@ function shell() {
   main.addEventListener('dragleave', e => { if (e.target === main) main.classList.remove('drop'); });
   main.addEventListener('drop', e => { e.preventDefault(); main.classList.remove('drop'); if (e.dataTransfer.files.length) addFiles([...e.dataTransfer.files]); });
   $('#form').onsubmit = e => { e.preventDefault(); busy ? stop() : send($('#q').value); };
-  const q = $('#q'); q.oninput = () => { q.style.height = 'auto'; q.style.height = Math.min(220, q.scrollHeight) + 'px'; };   // the mode changes only when he taps it (owner, Dec 17)
+  const q = $('#q'); q.oninput = () => { q.style.height = 'auto'; const top = Math.max(160, Math.round(window.innerHeight * 0.5)); q.style.height = Math.min(top, q.scrollHeight + 2) + 'px'; q.style.overflowY = q.scrollHeight > top ? 'auto' : 'hidden'; };   // grows with what he types, up to half the window (owner, Dec 18: like the Claude app)
+  addEventListener('resize', () => q.oninput());   // the mode changes only when he taps it (owner, Dec 17)
   if (mediaOn()) {
     $('#modes').addEventListener('click', e => { const b = e.target.closest('[data-mode]'); if (b) { mode = b.dataset.mode; picked = true; takePics(); drawModes(); } });
     $('#shape').onchange = () => { shape = $('#shape').value; }; $('#secs').value = String(secs); $('#secs').onchange = () => { secs = Number($('#secs').value); drawModes(); };
