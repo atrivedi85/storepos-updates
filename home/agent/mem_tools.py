@@ -45,7 +45,7 @@ MEM_NAMES = ('remember', 'forget')
 
 MEM_SYSTEM = (' You have a private memory for this person: use the tool remember when they ask you to remember something or clearly state a lasting fact or preference about themselves or their business, '
               'and forget when they ask you to forget something. Never save passwords, card, bank or ID numbers, or health details: say in one short sentence that you do not keep those. '
-              'After saving, answer in one short friendly line ("Okay, I will remember that.").')
+              'After saving, call the tool ONCE, then answer in ONE short friendly line ("Okay, I will remember that.") and nothing else: do not repeat yourself and do not explain what you did.')
 
 
 def mem_call(a, name, args, lock):
@@ -61,14 +61,18 @@ def mem_call(a, name, args, lock):
         if why:
             return 'Not saved. ' + why + ' Tell the person briefly that you do not keep that kind of thing.'
         with lock:
-            a.setdefault('mem', []).append({'op': 'remember', 'fact': fact})
+            have = a.setdefault('mem', [])
+            if not any(o.get('op') == 'remember' and o.get('fact', '').strip().lower() == fact.lower() for o in have):   # the same fact twice in one turn is kept once
+                have.append({'op': 'remember', 'fact': fact})
         return 'Saved: ' + fact
     if name == 'forget':
         fact = re.sub(r'\s+', ' ', str(args.get('fact') or '')).strip()[:FACT_MAX]
         if not fact:
             return 'Nothing to forget.'
         with lock:
-            a.setdefault('mem', []).append({'op': 'forget', 'fact': fact})
+            have = a.setdefault('mem', [])
+            if not any(o.get('op') == 'forget' and o.get('fact', '').strip().lower() == fact.lower() for o in have):
+                have.append({'op': 'forget', 'fact': fact})
         return 'Forgotten: ' + fact
     return 'Unknown tool ' + str(name)[:40]
 
@@ -78,3 +82,36 @@ def mem_since(a, frm):
     items = a.get('mem') or []
     frm = max(0, int(frm or 0))
     return items[frm:frm + 20], min(len(items), frm + 20)
+
+
+# ---- the words after a remember / forget turn (Dec 19 2026) ----
+# What real models did: looped on remember (4 identical calls), leaked their own reasoning as the answer, or said the confirmation twice.
+MEM_INTENT = re.compile(r"\b(remember|forget|note that|keep in mind|don.?t forget|from now on|always|never)\b|\bI (really )?(like|prefer|love|hate|want you|am|have|own|run|use)\b|\b(our|my) [\w&' ]{1,40}?\b(has|have|is|are|was|were)\b", re.I)
+LEAK = re.compile(r"the system response would be|the assistant'?s final message|wait,? no\b|in the example|let me (think|check|re-?read)|the user (said|wants|is asking|asked)|okay, so the (user|assistant)|the tool (response|result)|\bSaved:", re.I)
+_CONFIRM = re.compile(r"^\s*(okay|ok|sure|got it|alright|noted|done|will do)\b[^.!?\n]{0,60}\b(remember|keep|note|save|saved|forget|forgot|forgotten|that|it)\b[^.!?\n]*[.!]?\s*$", re.I)
+_SHORT = re.compile(r"^\s*(okay|ok|sure|got it|alright|noted|done)[.!, ]*$", re.I)
+
+
+def mem_confirm(ops):
+    last = (ops or [{}])[-1].get('op')
+    return "Done \u2014 I've forgotten that." if last == 'forget' else "Got it \u2014 I'll remember that."
+
+
+def mem_text(text, ops):
+    """The final words of a turn in which remember / forget was used: empty or leaked reasoning -> one short confirmation; doubled confirmation -> one."""
+    t = (text or '').strip()
+    if not ops:
+        return text
+    if not t or LEAK.search(t):
+        return mem_confirm(ops)
+    sents = [x for x in re.split(r'(?<=[.!?])\s+', t) if x.strip()]
+    if len(sents) > 1:
+        out, seen_c = [], False
+        for x in sents:
+            c = bool(_CONFIRM.match(x)) or bool(_SHORT.match(x))
+            if c and seen_c:
+                continue
+            seen_c = seen_c or c
+            out.append(x)
+        t = ' '.join(out)
+    return t

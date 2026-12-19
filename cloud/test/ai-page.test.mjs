@@ -155,6 +155,16 @@ test('AI page: the AI schedules a task from chat, the page keeps it and shows a 
     assert.deepEqual(p.errors, [], p.errors.join(' | '));
   } finally { p.close(); }
 });
+test('AI page: a schedule call with NO words still shows the card (no "No answer came back"), and the ask carries the time zone', async () => {
+  const p = await openPage([{ text: '', next: 0, done: true, schedule: { prompt: 'Remind me to call the plumber.', repeat: 'once', date: '2026-12-20', time: '09:00' } }], { sched: (u, m, b) => (m === 'POST' && u === '/api/tai/sched' ? { task: { ...TASK, repeat: 'once', when: 'Sun, Dec 20 at 9:00 AM' } } : { tasks: [], unread: [], max: 10 }) });
+  try {
+    await p.ask('Remind me tomorrow at 9am to call the plumber');
+    assert.ok(await until(() => p.thread().includes('Scheduled:')), 'no schedule card: ' + p.thread().slice(0, 300));
+    assert.ok(!p.thread().includes('No answer came back'), p.thread().slice(0, 300));
+    const askCall = p.calls.find(c => c.url.startsWith('/api/tai/ask')); assert.ok(askCall.body.tz && askCall.body.tz.length > 2, 'the ask has no tz');
+    assert.deepEqual(p.errors, [], p.errors.join(' | '));
+  } finally { p.close(); }
+});
 test('AI page: the Scheduled panel lists tasks, makes a new one, and a chat with a new answer has an unread dot', async () => {
   const made = [];
   const p = await openPage([{ text: 'x', next: 1, done: true }], { sched: (u, m, b) => { if (m === 'POST' && u === '/api/tai/sched') { made.push(b); return { task: { ...TASK, id: 's2' } }; } return { tasks: [{ ...TASK }], unread: [], max: 10 }; } });

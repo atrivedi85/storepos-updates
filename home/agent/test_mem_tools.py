@@ -86,7 +86,7 @@ class Chat(unittest.TestCase):
         self.assertEqual(out['mem'], [{'op': 'remember', 'fact': 'Our hotel has 55 rooms'}])
         self.assertEqual(out['memNext'], 1)
         self.assertEqual(again['mem'], [], 'the same call is not handed over twice')
-        self.assertEqual(out['text'], 'Okay.', 'an answer that only saved something still says something')
+        self.assertEqual(out['text'], "Got it \u2014 I'll remember that.", 'an answer that only saved something still says something')
 
     def test_memory_off_has_no_tools(self):
         seen, out, _ = self.run_chat(False)

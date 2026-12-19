@@ -58,11 +58,11 @@ export function addFact(sql, u, text) {   // -> { ok, fact?, why? }
 
 // Calls the AI made (from the Mac): saved only when memory is on. Returns what the page shows as chips.
 export function applyOps(sql, u, ops) {
-  const out = [];
+  const out = [], got = new Set();   // got: facts already answered in this batch (a model may call remember with the same fact several times)
   if (!memoryOn(sql, u)) return out;
   for (const o of (Array.isArray(ops) ? ops : []).slice(0, 20)) {
     if (!o || typeof o !== 'object') continue;
-    if (o.op === 'remember') { const r = addFact(sql, u, o.fact); out.push(r.ok ? { op: 'remember', fact: r.fact } : { op: 'refused', fact: String(o.fact || '').slice(0, 60), why: r.why }); }
+    if (o.op === 'remember') { const r = addFact(sql, u, o.fact); if (r.ok) { const k = r.fact.toLowerCase(); if (got.has(k)) continue; got.add(k); } out.push(r.ok ? { op: 'remember', fact: r.fact } : { op: 'refused', fact: String(o.fact || '').slice(0, 60), why: r.why }); }
     else if (o.op === 'forget') {
       const hit = findForget(list(sql, u), o.fact);
       if (!hit.length) { out.push({ op: 'refused', fact: String(o.fact || '').slice(0, 60), why: 'I did not have that in memory.' }); continue; }

@@ -11,7 +11,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { start } from './harness.mjs';
 import { _studioTest } from '../src/studio.js';
-import { checkFact, MEM_MAX } from '../src/ai-memory.js';
+import { checkFact, MEM_MAX, applyOps } from '../src/ai-memory.js';
 globalThis.window = globalThis;
 await import('../../ledger/app/vault.js');
 const V = globalThis.LDVault, PW = 'correct horse battery';
@@ -80,7 +80,7 @@ test('memory rules: passwords, card / ID numbers and health details are refused;
 test('memory: the AI saves what the person asks it to keep, the chip comes back, and the next question carries it', async () => {
   let r = await ask(member, 'REMEMBER: Their hotel has 55 rooms');
   assert.deepEqual(r.mem, [{ op: 'remember', fact: 'Their hotel has 55 rooms' }]); assert.equal(r.text, 'Okay.');
-  const q1 = seen[seen.length - 1]; assert.ok(q1.tools.some(t => t.function.name === 'remember') && q1.tools.some(t => t.function.name === 'forget'), 'the AI is given the memory tools');
+  const q1 = seen[seen.length - 2]; assert.ok(!(seen[seen.length - 1].tools || []).some(t => t.function.name === 'remember'), 'after a save the memory tools are not offered again'); assert.ok(q1.tools.some(t => t.function.name === 'remember') && q1.tools.some(t => t.function.name === 'forget'), 'the AI is given the memory tools');
   assert.deepEqual((await member.call('GET', '/api/tai/memory')).data.facts.map(f => f.fact), ['Their hotel has 55 rooms']);
   r = await ask(member, 'How many rooms do I have?');
   const sys = seen[seen.length - 1].messages[0].content; assert.match(sys, /What you know about this person[^\n]*\n- Their hotel has 55 rooms/);
@@ -135,4 +135,14 @@ test('the chart rule is in the AI\'s instructions, and projects\' notes stay sep
   const p = (await member.call('POST', '/api/tai/chats/project', { name: 'Taxes', notes: 'Use plain words' })).data.project;
   await ask(member, 'hello', { project: p.id }); const s2 = seen[seen.length - 1].messages[0].content; assert.match(s2, /Use plain words/); assert.match(s2, /What you know about this person/);
   const facts = (await member.call('GET', '/api/tai/memory')).data.facts; assert.ok(!facts.some(f => /plain words/.test(f.fact)));
+});
+
+test('memory: a fact that is already there (any case, extra spaces) is not saved again, and the same call made four times shows one chip', async () => {
+  await member.call('POST', '/api/tai/memory/clear', {});
+  const ops = [1, 2, 3, 4].map(() => ({ op: 'remember', fact: 'Evansville Inn & Suites has 55 rooms' }));
+  const chips = applyOps(L.sql, 'member1', ops);
+  assert.equal(chips.length, 1); assert.equal((await member.call('GET', '/api/tai/memory')).data.facts.length, 1);
+  applyOps(L.sql, 'member1', [{ op: 'remember', fact: '  evansville INN & suites has 55   rooms ' }]);
+  assert.deepEqual((await member.call('GET', '/api/tai/memory')).data.facts.map(f => f.fact), ['Evansville Inn & Suites has 55 rooms']);
+  await member.call('POST', '/api/tai/memory/clear', {});
 });

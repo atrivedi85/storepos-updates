@@ -12,7 +12,8 @@ Run:  python3 trivedi_home.py            (uses config.json next to this file)
 """
 import base64, ipaddress, json, math, mimetypes, os, re, shutil, signal, socket, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request, uuid
 
-VERSION = '1.27.0'   # 1.27.0 (Dec 19 2026): TrivediAI memory (remember / forget tools, the website keeps the facts) and charts (the AI writes a chart block, the page draws it). 1.26.0 (Dec 19 2026): scheduled tasks: the chat AI can call schedule_task(prompt, when) and the page makes the schedule. 1.25.1 (Dec 19 2026): the chat AI knows where it is (TrivediAI Desktop with its browser, the website, the Android app) and no longer says it is in a sandbox or cannot open pages; asked to open or show a page, it writes the page again in a webpage block. 1.25.0 (Dec 19 2026): website builder: build_website from chat, design rules, a starter-page skill pack, the AI looks at the page it built (computer + phone pictures) and fixes mistakes, no invented prices, no more 'I got stuck' on a finished page, optional code.siteModel. 1.23.0 (Dec 19 2026): the chat AI decides to make a picture or video (make_picture / make_video tools; no Picture / Video buttons). 1.20.0/1.21.0: web search in chat and the Files mode brain. 1.22.0: Document mode (TrivediAI makes Word, Excel, PowerPoint and PDF files: planned by the chat model, built by make_doc.py in the Ad Maker's Python; one-time set-up setup-docs.sh). 1.17.0: browser helper for the TrivediAI Desktop app (agent_start / agent_read: the picture reader picks the next click, typing or page change; owner only). 1.16.0: a message after a video changes that video (quick edits, or only the part asked for made again). 1.15.1: ads: photos matched to scenes (picture reader), ~5 s moving scenes, small logo, reviews quoted with a name. 1.15.0: ads: his photos come to life (people move; the picture reader writes what moves), or stay still if he picks it. 1.14.0: ads: his own photos in every scene (shown as they are, slow camera move), words fit the length, American English voice (Kokoro). 1.13.0: pictures in TrivediAI chat questions go to the picture reader. 1.12.1: each answer of the AI stays in the chat (replies). 1.12.0: files (PDF, Word, Excel as text) and screenshots with any request in a code chat; delete a chat. 1.11.0: before and after pictures of each code change (sample data, Chrome on the Mac); a code change keeps going as one chat. 1.10.0: screenshots for code changes, read by Qwen3-VL. 1.9.1: a list of code changes for trivedipos.com/ai/code. 1.9.0: ads and videos are planned from what the business's website says (words + photos). 1.8.0: several pictures per video (each starts a part) and per ad (scene pictures). 1.7.0: DeepSeek V4 Flash in chat (antirez's ds4, started when picked, put away for other work). 1.6.0: Code mode (the owner asks for a change to his projects; made here on a branch, live only when he presses Make it live). 1.5.0: shared with family logins (own creations, own brand kit). 1.4.0: brand kit from the owner's website. 1.3.1: videos up to 60 s (made in parts). 1.1.0 (Dec 15 2026): TrivediAI chat (Ollama). 1.2.0: pictures and video (Draw Things). 1.3.0: Ad Maker
+VERSION = '1.27.1'   # 1.27.1 (Dec 19 2026): remember is called once per turn and leaked reasoning becomes one short line; schedule_task is called without asking about the time zone or to confirm.
+# 1.27.0 (Dec 19 2026): TrivediAI memory (remember / forget tools, the website keeps the facts) and charts (the AI writes a chart block, the page draws it). 1.26.0 (Dec 19 2026): scheduled tasks: the chat AI can call schedule_task(prompt, when) and the page makes the schedule. 1.25.1 (Dec 19 2026): the chat AI knows where it is (TrivediAI Desktop with its browser, the website, the Android app) and no longer says it is in a sandbox or cannot open pages; asked to open or show a page, it writes the page again in a webpage block. 1.25.0 (Dec 19 2026): website builder: build_website from chat, design rules, a starter-page skill pack, the AI looks at the page it built (computer + phone pictures) and fixes mistakes, no invented prices, no more 'I got stuck' on a finished page, optional code.siteModel. 1.23.0 (Dec 19 2026): the chat AI decides to make a picture or video (make_picture / make_video tools; no Picture / Video buttons). 1.20.0/1.21.0: web search in chat and the Files mode brain. 1.22.0: Document mode (TrivediAI makes Word, Excel, PowerPoint and PDF files: planned by the chat model, built by make_doc.py in the Ad Maker's Python; one-time set-up setup-docs.sh). 1.17.0: browser helper for the TrivediAI Desktop app (agent_start / agent_read: the picture reader picks the next click, typing or page change; owner only). 1.16.0: a message after a video changes that video (quick edits, or only the part asked for made again). 1.15.1: ads: photos matched to scenes (picture reader), ~5 s moving scenes, small logo, reviews quoted with a name. 1.15.0: ads: his photos come to life (people move; the picture reader writes what moves), or stay still if he picks it. 1.14.0: ads: his own photos in every scene (shown as they are, slow camera move), words fit the length, American English voice (Kokoro). 1.13.0: pictures in TrivediAI chat questions go to the picture reader. 1.12.1: each answer of the AI stays in the chat (replies). 1.12.0: files (PDF, Word, Excel as text) and screenshots with any request in a code chat; delete a chat. 1.11.0: before and after pictures of each code change (sample data, Chrome on the Mac); a code change keeps going as one chat. 1.10.0: screenshots for code changes, read by Qwen3-VL. 1.9.1: a list of code changes for trivedipos.com/ai/code. 1.9.0: ads and videos are planned from what the business's website says (words + photos). 1.8.0: several pictures per video (each starts a part) and per ad (scene pictures). 1.7.0: DeepSeek V4 Flash in chat (antirez's ds4, started when picked, put away for other work). 1.6.0: Code mode (the owner asks for a change to his projects; made here on a branch, live only when he presses Make it live). 1.5.0: shared with family logins (own creations, own brand kit). 1.4.0: brand kit from the owner's website. 1.3.1: videos up to 60 s (made in parts). 1.1.0 (Dec 15 2026): TrivediAI chat (Ollama). 1.2.0: pictures and video (Draw Things). 1.3.0: Ad Maker
 HERE = os.path.dirname(os.path.abspath(__file__))
 try:
     import mem_tools   # remember / forget (Dec 19 2026), next to this file
@@ -709,11 +710,40 @@ def surface_text(surface):
     return SURFACE_NOTE.get(surface) and (SURFACE_NOTE[surface] + SURFACE_RULES)
 
 
-def web_system(text, tools, media=None, build=False, surface='', schedule=False, memory=False):
+SCHED_INTENT = re.compile(r"\b(every|daily|weekdays?|weekly|monthly|remind|tomorrow|tonight|next (week|month|monday|tuesday|wednesday|thursday|friday|saturday|sunday)|on (monday|tuesday|wednesday|thursday|friday|saturday|sunday)|each (day|morning|week|month))\b|\b\d{1,2}(:\d{2})? ?([ap]\.?m)\b", re.I)
+SCHED_QUESTION = re.compile(r"time ?zone|confirm|is that (right|correct|ok)|right\?|correct\?|shall i|should i|would you like me|do you want me|can you (tell|confirm)|which (time|zone)|what time ?zone|just to (confirm|check)", re.I)
+
+
+def tz_ok(z):
+    """The person's time zone name from the page (e.g. America/Chicago) or '' when it is not a real one."""
+    z = str(z or '').strip()
+    if not z or len(z) > 60 or not re.fullmatch(r'[A-Za-z0-9_+\-/]+', z):
+        return ''
+    try:
+        import zoneinfo
+        zoneinfo.ZoneInfo(z)
+        return z
+    except Exception:
+        return ''
+
+
+def today_in(tz):
+    try:
+        import zoneinfo, datetime
+        return datetime.datetime.now(zoneinfo.ZoneInfo(tz)).strftime('%A, %B %d, %Y') if tz else time.strftime('%A, %B %d, %Y')
+    except Exception:
+        return time.strftime('%A, %B %d, %Y')
+
+
+def has_time_words(t):
+    return bool(sched_time(t) or re.search(r'\b(noon|midnight|morning|evening|tonight|afternoon)\b', str(t or ''), re.I))
+
+
+def web_system(text, tools, media=None, build=False, surface='', schedule=False, memory=False, tz=''):
     """The website's system line says nothing about the web; this adds what this Mac can do, right after its first paragraph
     (the person's project notes stay at the very end)."""
     if tools:
-        add = ('Today is ' + time.strftime('%A, %B %d, %Y') + ' (count "today", "tomorrow" and "this weekend" from this date). You can search the web with your tools (web_search, open_page). Use them for anything current: prices, products, where to buy something, news, opening hours, '
+        add = ('Today is ' + today_in(tz) + ' (count "today", "tomorrow" and "this weekend" from this date). You can search the web with your tools (web_search, open_page). Use them for anything current: prices, products, where to buy something, news, opening hours, '
                'facts you are unsure of. Search first, open a page only if the snippets are not enough. After using them, answer plainly and end with a line "Sources:" followed by the links you used as markdown links '
                '(for example [Store name](https://...)). Never say that you cannot browse the internet.')
     else:
@@ -727,7 +757,9 @@ def web_system(text, tools, media=None, build=False, surface='', schedule=False,
                 'When they ask you to build or make one, call build_website with what they want. Do not write the page yourself, and do not say it is done. At most one short friendly line.')
     if schedule:
         add += (' You can schedule tasks with the tool schedule_task: when the person asks for something to happen later or on a repeating schedule ("every weekday at 7am give me the weather", "every Monday make a picture"), '
-                'call schedule_task with the complete instruction and when it should run. Do not do the task now. After you call it, say at most one short friendly line. If they gave no time, ask what time first.')
+                'call schedule_task with the complete instruction and when it should run. Do not do the task now. After you call it, say at most one short friendly line. '
+                'Times the person says are ALWAYS in their own time zone' + (' (' + tz + ')' if tz else '') + ': never ask which time zone. Words like "tomorrow", "Monday" or "next week" count from today\'s date above. '
+                'Call schedule_task right away; never ask the person to confirm. Ask a question only if they gave no time at all (then ask what time).')
     if surface or build:
         add += ' ' + (surface_text(surface or 'desktop') or '')
     if memory:
@@ -858,7 +890,7 @@ def web_call(a, name, args):
     return 'Unknown tool ' + str(name)[:40]
 
 
-def ai_run(aid, model, messages, media=None, build=False, surface='', schedule=False, memory=False):
+def ai_run(aid, model, messages, media=None, build=False, surface='', schedule=False, memory=False, tz=''):
     a = AI[aid]
     mt = media_tools(media) + build_tools(build) + schedule_tools(schedule)
     mm = mem_tools.mem_tools(memory)   # Dec 19 2026: remember / forget (private memory kept on the website)
@@ -866,6 +898,9 @@ def ai_run(aid, model, messages, media=None, build=False, surface='', schedule=F
     msgs = [dict(m) for m in messages]
     orig = [m.get('content') for m in msgs]
     used = 0
+    last_user = ([m.get('content') or '' for m in msgs if m.get('role') == 'user'] or [''])[-1]
+    hold = bool((mm and mem_tools.MEM_INTENT.search(last_user)) or (schedule and SCHED_INTENT.search(last_user)))   # such a question's words are shown when the round ends (a round that only calls a tool shows nothing)
+    after_mem = mem_seen = sretried = False
 
     def no_tools():
         for m, o in zip(msgs, orig):
@@ -874,7 +909,7 @@ def ai_run(aid, model, messages, media=None, build=False, surface='', schedule=F
     try:
         for m, o in zip(msgs, orig):   # the one system line (the website's) gets what this Mac can do
             if m.get('role') == 'system':
-                m['content'] = web_system(o, web_on(), [t['function']['name'] for t in mt if t['function']['name'] in MAKE_TOOLS], build, surface, schedule, bool(mm))
+                m['content'] = web_system(o, web_on(), [t['function']['name'] for t in mt if t['function']['name'] in MAKE_TOOLS], build, surface, schedule, bool(mm), tz)
         nudged = False
         while True:
             size = sum(len(m.get('content') or '') for m in msgs) // 3 + 4096 + 1600 * sum(len(m.get('images') or []) for m in msgs) + (12000 if tools else 0)   # room for files, pictures and web pages (about 3 letters a token)
@@ -909,7 +944,10 @@ def ai_run(aid, model, messages, media=None, build=False, surface='', schedule=F
                     piece = msg.get('content') or ''
                     calls.extend(msg.get('tool_calls') or [])
                     with LOCK:
-                        if piece:
+                        if piece and hold:
+                            said += piece
+                            a['thinking'] = True
+                        elif piece:
                             if not said and a['text'] and not a['text'].endswith('\n'):
                                 piece = '\n\n' + piece
                             a['text'] += piece
@@ -922,6 +960,26 @@ def ai_run(aid, model, messages, media=None, build=False, surface='', schedule=F
                             a['stats'] = {'words': n, 'perSec': round(n / (d / 1e9), 1) if d else 0}
             if retry:
                 continue
+            if hold and not a['stop'].is_set():   # the round's words are decided here: dropped (a tool call or a retry follows) or shown
+                names = [str(((c or {}).get('function') or {}).get('name') or '') for c in calls]
+                said = said.strip()
+                if mm and any(n in mem_tools.MEM_NAMES for n in names):
+                    said = ''   # it saved something: what it said around the call is not the answer
+                elif schedule and 'tools' in payload and not calls and not sretried and said and len(said) < 600 and '?' in said and SCHED_QUESTION.search(said) and has_time_words(last_user):
+                    sretried = True   # it asked about the time zone or for a confirmation although a time was given: one plain push (Dec 19 2026)
+                    msgs.append({'role': 'assistant', 'content': said})
+                    msgs.append({'role': 'user', 'content': 'Call schedule_task now; the time zone is ' + (tz or "the person's own") + '; do not ask to confirm.'})
+                    continue
+                elif after_mem or (mm and a.get('mem')):
+                    said = mem_tools.mem_text(said, a.get('mem'))
+                if said:
+                    with LOCK:
+                        if a['text'] and not a['text'].endswith('\n'):
+                            said_out = '\n\n' + said
+                        else:
+                            said_out = said
+                        a['text'] += said_out
+                a['thinking'] = False
             if mt and 'tools' in payload and not a['stop'].is_set():   # the AI chose to make a picture or video: the turn ends here and the page starts the job
                 lastq = [m.get('content') or '' for m in msgs if m.get('role') == 'user'][-1:] or ['']
                 mk = next((x for x in (make_from(str(((c or {}).get('function') or {}).get('name') or ''), ((c or {}).get('function') or {}).get('arguments'), lastq[0]) for c in calls) if x), None)
@@ -950,18 +1008,24 @@ def ai_run(aid, model, messages, media=None, build=False, surface='', schedule=F
                 continue
             if not calls or a['stop'].is_set() or 'tools' not in payload:
                 break
+            if after_mem and all(str(((c or {}).get('function') or {}).get('name') or '') in mem_tools.MEM_NAMES for c in calls):
+                break   # the one answer round after remembering is over: never loop on remember
             msgs.append({'role': 'assistant', 'content': said, 'tool_calls': calls})
             for c in calls:
                 f = (c or {}).get('function') or {}
                 name = str(f.get('name') or '')
                 if name in mem_tools.MEM_NAMES and mm:   # memory calls are free: they are not searches
                     res = mem_tools.mem_call(a, name, f.get('arguments'), LOCK)
+                    mem_seen = True
                 elif used >= WEB_MAX_CALLS:
                     res = 'No more searches are allowed for this answer. Answer now with what you have.'
                 else:
                     used += 1
                     res = web_call(a, name, f.get('arguments'))
                 msgs.append({'role': 'tool', 'content': res[:12000], 'tool_name': name})
+            if mem_seen and not after_mem:   # it remembered or forgot: the memory tools are not offered again this turn, and one answer round follows
+                after_mem = True
+                tools = [t for t in (tools or []) if t['function']['name'] not in mem_tools.MEM_NAMES] or None
             with LOCK:
                 a['status'] = ''
     except Exception as x:
@@ -970,7 +1034,7 @@ def ai_run(aid, model, messages, media=None, build=False, surface='', schedule=F
     finally:
         with LOCK:
             if not a['text'].strip() and not a['error'] and a.get('mem') and not a.get('make') and not a.get('build'):
-                a['text'] = 'Okay.'   # it only saved or forgot something and said nothing: the chip shows what
+                a['text'] = mem_tools.mem_confirm(a['mem'])   # it only saved or forgot something and said nothing: the chip shows what
             a['done'], a['at'], a['thinking'], a['status'] = True, time.time(), False, ''
 
 
@@ -1037,7 +1101,8 @@ def op_ai_start(a, body):
     sc = b.get('schedule') is True and model != DS_NAME
     mmf = b.get('memory') is True and model != DS_NAME   # private memory is on for this person (the website decides)
     sf = surface_name(b, bf)
-    threading.Thread(target=ds_run if model == DS_NAME else ai_run, args=(aid, msgs, sf) if model == DS_NAME else (aid, model, msgs, mf, bf, sf, sc, mmf), daemon=True).start()
+    tzf = tz_ok(b.get('tz'))   # the person's own time zone (the page knows it), for "tomorrow at 9am"
+    threading.Thread(target=ds_run if model == DS_NAME else ai_run, args=(aid, msgs, sf) if model == DS_NAME else (aid, model, msgs, mf, bf, sf, sc, mmf, tzf), daemon=True).start()
     return {'id': aid, 'model': model}, None
 
 
