@@ -13,30 +13,31 @@
 // files stay on the Mac and are passed along piece by piece when the page shows, plays or downloads them.
 import { studioRpc, studioOnline, studioInfo, sendFile } from './studio.js';
 import { appOn } from './accounts.js';
+import { schedUser, cleanSchedule, schedInit } from './ai-sched.js';
 
 const MAX_MSGS = 80, MAX_CHARS = 400000, MAX_ONE = 250000;   // Dec 16 2026: room for files read into a question (PDF, Word, Excel ...)
 const MAX_UP = 4 * 1024 * 1024, MAX_SRC = 2 * 1024 * 1024 * 1024;   // pictures / video: upload pieces of 4 MB, at most 2 GB per file
 const jobId = s => (/^[a-z0-9]{6,32}$/.test(String(s || '')) ? String(s) : '');
 // Two computers (Dec 18 2026): the Mac, and the owner's Windows PC (RTX 5080) for pictures and a smaller chat model. Jobs and answers
 // made on the PC get "pc" in front of their id (the Mac's ids are hex, so they never start with "p"); the id says where to ask again.
-const W = id => (/^pc[a-z0-9]+$/.test(String(id || '')) ? 'pc' : 'mac');
-const bare = id => (W(id) === 'pc' ? String(id).slice(2) : String(id || ''));
-const tag = (w, id) => (w === 'pc' ? 'pc' : '') + id;
-const tagJob = (w, d) => { if (d && d.job && d.job.id) d.job.id = tag(w, d.job.id); return d; };
+export const W = id => (/^pc[a-z0-9]+$/.test(String(id || '')) ? 'pc' : 'mac');
+export const bare = id => (W(id) === 'pc' ? String(id).slice(2) : String(id || ''));
+export const tag = (w, id) => (w === 'pc' ? 'pc' : '') + id;
+export const tagJob = (w, d) => { if (d && d.job && d.job.id) d.job.id = tag(w, d.job.id); return d; };
 const rpcOn = (L, w, op, args, body) => studioRpc(L, op, args, body, w);
-async function models(L) {   // each connected computer's chat models (and how busy it is)
+export async function models(L) {   // each connected computer's chat models (and how busy it is)
   const out = {};
   await Promise.all(['mac', 'pc'].map(async w => { if (studioOnline(L, w)) { try { out[w] = (await studioRpc(L, 'ai_models', {}, null, w)).data; } catch (e) { /* treated as not there */ } } }));
   return out;
 }
-function mediaInfo(L) {   // what the Mac and the PC can make: pictures / video (null when neither has told us)
+export function mediaInfo(L) {   // what the Mac and the PC can make: pictures / video (null when neither has told us)
   const pinfo = studioInfo(L, 'pc'), pm = (pinfo && pinfo.media) || null, mi0 = (L.studio && studioOnline(L) && L.studio.info && L.studio.info.media) || null;
   return mi0 && pm ? { ...mi0, ready: !!(mi0.ready || pm.ready), image: !!(mi0.image || pm.image), video: !!(mi0.video || pm.video) } : (mi0 || pm);
 }
 // The chat AI may ask for a picture or a video (Dec 19 2026: no Picture / Video buttons any more, the AI decides from the message). The Mac sends what it
 // wants made; this makes sure it is only ever something the page can start as a normal picture / video job.
 const SECS = [3, 5, 8, 10, 15, 20, 30, 45, 60];
-function cleanMake(m) {
+export function cleanMake(m) {
   if (!m || typeof m !== 'object' || (m.mode !== 'image' && m.mode !== 'video')) return null;
   const prompt = String(m.prompt || '').trim().slice(0, 6000); if (!prompt) return null;
   const o = { mode: m.mode, prompt, shape: ['wide', 'square', 'tall'].includes(m.shape) ? m.shape : 'auto' };
@@ -60,9 +61,9 @@ function pageNote(pg, desktop) {
     (desktop ? 'In the TrivediAI Desktop app the browser reloads with your new version by itself; never tell the person to save, copy or open a file. If they only ask you to open or show it, say it is open in the browser on the right. ' : 'They press Open preview on your new page to see it. ') +
     'Here is the current page:\n```html\n' + html + '\n```';
 }
-const NO_MEDIA = '\n\nYou cannot make pictures or videos for this person right now. If they ask for one, say so plainly and do not pretend to have made it.';
+export const NO_MEDIA = '\n\nYou cannot make pictures or videos for this person right now. If they ask for one, say so plainly and do not pretend to have made it.';
 const fname = s => String(s || '').replace(/[\u0000-\u001f\\/:*?"<>|]/g, ' ').trim().slice(0, 120);
-const SYSTEM = 'You are TrivediAI, an AI assistant on trivedipos.com. You run on Trivedi POS\'s own computer, not on another company\'s servers. Answer clearly and get to the point. When you write code, put it in a code block. If you are not sure of something, say so plainly instead of guessing. Files the person attaches are given to you as text inside their message.\n\n' +
+export const SYSTEM = 'You are TrivediAI, an AI assistant on trivedipos.com. You run on Trivedi POS\'s own computer, not on another company\'s servers. Answer clearly and get to the point. When you write code, put it in a code block. If you are not sure of something, say so plainly instead of guessing. Files the person attaches are given to you as text inside their message.\n\n' +
   'FILES (Dec 16 2026): this chat turns special code blocks into files the person can download. Use them whenever the person asks for a file, a document to print, or a spreadsheet:\n' +
   '1. A document (letter, label sheet, flyer, form, invoice, notice, report): write the whole document as ONE HTML page inside a code block whose first line is ```document File name.pdf . Use plain HTML with inline CSS only (no scripts, no outside links or pictures). Set the paper with @page, for example @page { size: A4; margin: 0 } or @page { size: letter; margin: 18mm }, and use real sizes (mm) for things like labels so they line up when printed. The person gets Print / Save as PDF and Download Word buttons.\n' +
   '2. A spreadsheet (Excel): write the data as CSV inside a code block whose first line is ```sheet File name.xlsx . First row = column names. Plain numbers without currency signs or commas. The person gets Download Excel and Download CSV buttons.\n' +
@@ -70,13 +71,16 @@ const SYSTEM = 'You are TrivediAI, an AI assistant on trivedipos.com. You run on
   '4. A website, web page or landing page (Dec 19 2026): write ONE complete, self-contained HTML page inside a code block whose first line is ```webpage name.html . The page gets Open preview and Download .html buttons, so afterwards say only one short line: on the plain website "Press Open preview to see it."; inside the TrivediAI Desktop app the page opens by itself in the browser on the right, so say "It is open in the browser on the right." Never tell the person to save the code, save a file or open a file themselves, never say you cannot open a browser, never tell the person to upload it to Netlify or anywhere else, and never use a ```document block for a website (that is only for paper documents). When the person asks to change the page later ("make the header blue", "add a tax column"), reply with the COMPLETE updated page in a new ```webpage block with the same name, never only the changed lines. Page rules: all CSS inside one <style> (no frameworks, no outside links); plain JavaScript inside one <script> is fine when the page must calculate, add up or remember things (a calculator, a schedule, a form): keep what it must remember in localStorage; mobile first with <meta name="viewport" content="width=device-width, initial-scale=1"> and CSS grid / flex; sticky top bar, a hero with one clear headline, one sentence and one button, then sections for services, about, contact, and a footer; system font, body 16-18px, line-height 1.6, big headline with clamp(); ONE main colour that suits the business plus one accent, set as CSS variables, with strong text contrast; buttons with padding, rounded corners, hover and :focus-visible styles; cards with soft shadows; no pictures you do not have (use gradients or shapes, no emoji); real specific words about the business the person named, no lorem ipsum; NEVER invent prices, reviews, phone numbers or addresses: write placeholders such as [phone number] and [address].\n' +
   'Never say you cannot make files: use these blocks. Keep the words around a block short.';
 
-const CHAT_MAX = 1500000, CHAT_KEEP = 300, PROJ_MAX = 100, NOTES_MAX = 8000;
+export const CHAT_MAX = 1500000;
+const CHAT_KEEP = 300, PROJ_MAX = 100, NOTES_MAX = 8000;
 const IMG_ONE = 2600000, IMG_ALL = 6000000, IMG_N = 4;   // pictures in a question (base64 JPEG, made small in the browser): at most 4, about 4.5 MB in all   // one saved chat at most ~1.5 MB; the newest 300 chats per person are kept
 export function taiInit(sql) {
   sql.exec('CREATE TABLE IF NOT EXISTS tai_chat(user TEXT NOT NULL, id TEXT NOT NULL, title TEXT NOT NULL, data TEXT NOT NULL, upd INTEGER NOT NULL, PRIMARY KEY(user, id)); CREATE INDEX IF NOT EXISTS tai_chat_u ON tai_chat(user, upd)');
   // Projects (Dec 17 2026, like the Claude app): each person's own folders of chats, with notes the AI reads in every chat of the project
   sql.exec('CREATE TABLE IF NOT EXISTS tai_proj(user TEXT NOT NULL, id TEXT NOT NULL, name TEXT NOT NULL, notes TEXT NOT NULL DEFAULT \'\', made INTEGER NOT NULL, PRIMARY KEY(user, id))');
   try { sql.exec("ALTER TABLE tai_chat ADD COLUMN proj TEXT NOT NULL DEFAULT ''"); } catch (e) { /* already there */ }
+  try { sql.exec('ALTER TABLE tai_chat ADD COLUMN unread INTEGER NOT NULL DEFAULT 0'); } catch (e) { /* already there */ }   // Dec 19 2026: a scheduled task wrote into this chat and it was not opened yet
+  schedInit(sql);
 }
 const chatId = s => (/^[a-z0-9]{4,40}$/.test(String(s || '')) ? String(s) : '');
 
@@ -104,7 +108,8 @@ export async function aiUser(L, req, p, me, H) {
       const doc = di ? { ready: !!di.ready, why: String(di.why || '').slice(0, 200) } : { ready: false, why: 'Update Trivedi Home on the Mac to make documents.' };
       const ci = (studioInfo(L) || {}).code || null;   // Code mode: the site owner only
       const code = me.admin ? (ci ? { ready: !!ci.ready, why: String(ci.why || '').slice(0, 200), model: String(ci.model || ''), tests: !!ci.tests, vision: String(ci.vision || ''), projects: (ci.projects || []).slice(0, 30).map(x => ({ id: String(x.id), name: String(x.name) })) } : { ready: false, why: 'Update Trivedi Home on the Mac to use Code mode.', projects: [] }) : null;
-      return H.json(200, { can: true, name: me.name, admin: !!me.admin, online: true, ready: !!r.ready, models: (r.models || []).slice(0, 30), busy: r.busy || 0, max: r.max || 0, media: mediaSt, ad, doc, code, build: { allowed: codeOk }, desk: { allowed: deskOk },
+      const schedMail = !!((L.cfg().mail || {}).user && /^[^\s@<>()"',;:]+@[^\s@<>()"',;:]+\.[A-Za-z]{2,}$/.test(String(me.email || '').trim()));
+      return H.json(200, { can: true, name: me.name, admin: !!me.admin, schedMail, online: true, ready: !!r.ready, models: (r.models || []).slice(0, 30), busy: r.busy || 0, max: r.max || 0, media: mediaSt, ad, doc, code, build: { allowed: codeOk }, desk: { allowed: deskOk },
         computers: me.admin ? { mac: !!mac, pc: !!pc } : undefined });
     }
     catch (e) { return H.json(200, { can: true, name: me.name, admin: !!me.admin, online: false, models: [], why: e.message, build: { allowed: codeOk }, desk: { allowed: deskOk } }); }
@@ -204,9 +209,10 @@ export async function aiUser(L, req, p, me, H) {
     } catch (e) { return fail(H, e); }
   }
   if (!can) return H.json(403, { error: 'TrivediAI is not turned on for your login. Ask the owner to turn it on.' });
+  { const r = await schedUser(L, req, p, me, H, true); if (r) return r; }   // scheduled tasks (ai-sched.js)
   if (p.startsWith('/api/tai/chats')) {   // saved chats: always only the person's own
     const sql = L.sql, u = me.username;
-    if (p === '/api/tai/chats' && req.method === 'GET') return H.json(200, { chats: sql.exec('SELECT id, title, upd, proj FROM tai_chat WHERE user=? ORDER BY upd DESC LIMIT ?', u, CHAT_KEEP).toArray(),
+    if (p === '/api/tai/chats' && req.method === 'GET') return H.json(200, { chats: sql.exec('SELECT id, title, upd, proj, unread FROM tai_chat WHERE user=? ORDER BY upd DESC LIMIT ?', u, CHAT_KEEP).toArray(),
       projects: sql.exec('SELECT id, name, notes, made FROM tai_proj WHERE user=? ORDER BY name COLLATE NOCASE', u).toArray() });
     if (p === '/api/tai/chats/project' && req.method === 'POST') {   // make or rename a project (name and notes)
       const b = await H.jbody(NOTES_MAX * 4 + 2000), name = String(b.name || '').replace(/\s+/g, ' ').trim().slice(0, 80), notes = String(b.notes || '').slice(0, NOTES_MAX);
@@ -231,21 +237,25 @@ export async function aiUser(L, req, p, me, H) {
       sql.exec('UPDATE tai_chat SET proj=? WHERE user=? AND id=?', to, u, id); return H.json(200, { ok: true });
     }
     if (p === '/api/tai/chats/one' && req.method === 'GET') {
-      const r = sql.exec('SELECT id, title, upd, data, proj FROM tai_chat WHERE user=? AND id=?', u, chatId(new URL(req.url).searchParams.get('id'))).toArray()[0];
+      const r = sql.exec('SELECT id, title, upd, data, proj, unread FROM tai_chat WHERE user=? AND id=?', u, chatId(new URL(req.url).searchParams.get('id'))).toArray()[0];
       if (!r) return H.json(404, { error: 'That chat is not saved in your account.' });
       let msgs = []; try { msgs = JSON.parse(r.data); } catch (e) { /* damaged: shown empty */ }
+      if (r.unread) sql.exec('UPDATE tai_chat SET unread=0 WHERE user=? AND id=?', u, r.id);
       return H.json(200, { id: r.id, title: r.title, upd: r.upd, proj: r.proj || '', msgs });
     }
     if (p === '/api/tai/chats/save' && req.method === 'POST') {
       const b = await H.jbody(CHAT_MAX + 20000), id = chatId(b.id);
       if (!id || !Array.isArray(b.msgs)) return H.json(400, { error: 'Bad request' });
-      const data = JSON.stringify(b.msgs.slice(0, 2000));
+      let list = b.msgs.slice(0, 2000), added = 0;
+      const old = sql.exec('SELECT data FROM tai_chat WHERE user=? AND id=?', u, id).toArray()[0];
+      if (old) { try { const have = new Set(list.map(m => m && m.srv).filter(Boolean)); for (const m of JSON.parse(old.data)) if (m && m.srv && !have.has(m.srv)) { list.push(m); added++; } } catch (e) { /* old copy damaged: nothing to keep */ } }   // messages a scheduled task wrote (they carry "srv") are never lost to an older copy of the chat
+      const data = JSON.stringify(list);
       if (data.length > CHAT_MAX) return H.json(413, { error: 'This chat is too long to save. Start a new chat.' });
       const title = String(b.title || '').replace(/\s+/g, ' ').trim().slice(0, 120) || 'Chat', now = Date.now();
       const proj = b.project && sql.exec('SELECT 1 FROM tai_proj WHERE user=? AND id=?', u, chatId(b.project)).toArray().length ? chatId(b.project) : '';
       sql.exec('INSERT INTO tai_chat(user,id,title,data,upd,proj) VALUES(?,?,?,?,?,?) ON CONFLICT(user,id) DO UPDATE SET title=excluded.title, data=excluded.data, upd=excluded.upd' + (b.project === undefined ? '' : ', proj=excluded.proj'), u, id, title, data, now, proj);
       sql.exec('DELETE FROM tai_chat WHERE user=? AND id NOT IN (SELECT id FROM tai_chat WHERE user=? ORDER BY upd DESC LIMIT ?)', u, u, CHAT_KEEP);
-      return H.json(200, { ok: true, upd: now });
+      return H.json(200, { ok: true, upd: now, added });
     }
     if (p === '/api/tai/chats/delete' && req.method === 'POST') { const b = await H.jbody(); sql.exec('DELETE FROM tai_chat WHERE user=? AND id=?', u, chatId(b.id)); return H.json(200, { ok: true }); }
     return H.json(404, { error: 'Not found' });
@@ -282,7 +292,7 @@ export async function aiUser(L, req, p, me, H) {
       const canBuild = b.build === true && codeOk;   // Dec 19 2026: only TrivediAI Desktop (it sends build:true when its Code mode is there) and only for logins that may build
 
       for (const x of order) {
-        const body = new TextEncoder().encode(JSON.stringify({ model: !want || has(x, want) || x === order[0] ? want : '', media: canMake, build: canBuild, messages: [{ role: 'system', content: SYSTEM + notes }, ...msgs] }));
+        const body = new TextEncoder().encode(JSON.stringify({ model: !want || has(x, want) || x === order[0] ? want : '', media: canMake, build: canBuild, schedule: wants && b.sched === true, messages: [{ role: 'system', content: SYSTEM + notes }, ...msgs] }));
         try { r = (await rpcOn(L, x, 'ai_start', {}, body)).data; w = x; break; } catch (e) { last = e; if (![400, 503].includes(e.code)) throw e; }
       }
       if (!r) throw last;
@@ -346,8 +356,9 @@ export async function aiUser(L, req, p, me, H) {
       const r = (await rpcOn(L, W(id), 'ai_read', { id: bare(id), from: Math.max(0, Number(url.searchParams.get('from')) || 0) })).data;
       if (r.done) { if (M.run.get(me.username) === id) M.run.delete(me.username); }
       const make = media ? cleanMake(r.make) : null;   // the AI chose to make a picture or video: the page starts that job (only when this login may make them)
+      const schedule = cleanSchedule(r.schedule);   // the AI chose to schedule a task: the page keeps it (it knows the person's time zone and chat)
       const build = codeOk ? cleanBuild(r.build) : null;   // the AI chose to build a website: the desktop app starts Code mode (only when this login may build)
-      return H.json(200, { text: r.text || '', next: r.next || 0, done: !!r.done, ...(r.error ? { error: r.error } : {}), ...(make ? { make } : {}), ...(build ? { build } : {}), stats: r.stats || {}, thinking: !!r.thinking, ...(r.status ? { status: String(r.status).slice(0, 200) } : {}) });   // no empty "error": the Android app treats any "error" key as a failure ("Error 200", Dec 19 2026)
+      return H.json(200, { text: r.text || '', next: r.next || 0, done: !!r.done, ...(r.error ? { error: r.error } : {}), ...(make ? { make } : {}), ...(build ? { build } : {}), ...(schedule ? { schedule } : {}), stats: r.stats || {}, thinking: !!r.thinking, ...(r.status ? { status: String(r.status).slice(0, 200) } : {}) });   // no empty "error": the Android app treats any "error" key as a failure ("Error 200", Dec 19 2026)
     }
     if (p.startsWith('/api/tai/code')) {   // Code mode (Dec 16 2026): the site owner asks the Mac AI to change one of his projects; live only when he presses Make it live
       if (!me.admin) return H.json(403, { error: 'Code mode is only for the site owner.' });

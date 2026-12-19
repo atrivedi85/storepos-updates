@@ -15,6 +15,7 @@ import { ffInit, ffUser } from './flyfast.js';
 import { boInit, boUser } from './office.js';
 import { studioAgent, studioUser } from './studio.js';
 import { aiUser, taiInit } from './ai.js';
+import { schedTick } from './ai-sched.js';
 import { acctInit, acctPublic, acctUser, acctAdmin, appsOf, appOn, escrowDekOf } from './accounts.js';
 import { poscodeInit, poscodePublic, poscodeAdmin } from './poscode.js';
 
@@ -191,6 +192,9 @@ export class Ledger extends DurableObject {
     this.tickets = {}; this.setup2fa = {}; this.fails = {}; this.globalFails = []; this.ipFails = {};
     this.ai = { pending: new Map() };
   }
+  // TrivediAI scheduled tasks (ai-sched.js): this object wakes itself at the next due time; the Worker's 15-minute timer also calls schedTick() as a safety net.
+  async alarm() { try { await this.schedTick(); } catch (e) { /* the next wake-up tries again */ } }
+  async schedTick(now) { await schedTick(this, now || Date.now(), { sendMail, validEmail }); return true; }
   /* --- tiny storage helpers --- */
   rows(q, ...p) { return this.sql.exec(q, ...p).toArray(); }
   one(q, ...p) { const r = this.rows(q, ...p); return r.length ? r[0] : null; }
