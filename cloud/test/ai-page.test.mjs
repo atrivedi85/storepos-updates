@@ -17,7 +17,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const until = async (fn, ms = 4000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (fn()) return true; await sleep(25); } return false; };
 
 // Opens the page as a signed-in owner whose Mac can make pictures. `parts` are the answers /api/tai/part gives, in order.
-async function openPage(parts) {
+async function openPage(parts, opts = {}) {
   const errors = [], calls = [];
   const onRej = e => errors.push('unhandledRejection: ' + (e && e.message || e)), onExc = e => errors.push('uncaughtException: ' + (e && e.message || e));
   process.on('unhandledRejection', onRej); process.on('uncaughtException', onExc);
@@ -38,6 +38,7 @@ async function openPage(parts) {
   };
   w.addEventListener('error', e => errors.push('window error: ' + e.message));
   w.addEventListener('unhandledrejection', e => errors.push('window unhandledrejection: ' + (e.reason && e.reason.message || e.reason)));
+  if (opts.desktop) { w.opened = []; w.trivediDesktop = { previewHtml: (html, name) => { w.opened.push({ html, name }); return Promise.resolve(true); } }; }
   w.eval(appJs);   // the real page script
   assert.ok(await until(() => w.document.querySelector('#q') && w.document.querySelector('#send')), 'the chat page did not appear');
   const ask = async text => { w.document.querySelector('#q').value = text; w.document.querySelector('#send').click(); };
@@ -77,4 +78,62 @@ test('AI page: the mode bar has Chat but no Picture / Video buttons', async () =
     assert.ok(!names.some(x => /picture|video|image/i.test(x)), 'Picture/Video buttons are back: ' + names);
     assert.ok(!p.w.document.querySelector('[data-mode="image"],[data-mode="video"]'));
   } finally { p.close(); }
+});
+
+const PAGE1 = '<!doctype html><html><head><meta charset="utf-8"><title>Calc</title><style>h1{color:red}</style></head><body><h1>Subway calculator</h1><input id="a"><script>localStorage.setItem("x","1")</script><p>' + 'x'.repeat(300) + '</p></body></html>';
+const PAGE2 = PAGE1.replace('color:red', 'color:blue');
+const answer = (name, html) => ({ text: 'Here you go.\n```webpage ' + name + '\n' + html + '\n```\nIt is open in the browser on the right.', next: 9999, done: true });
+const askBodies = p => p.calls.filter(c => c.method === 'POST' && c.url === '/api/tai/ask').map(c => c.body);
+
+test('live page (desktop app): a page in the answer opens in the browser by itself, then a follow-up carries it and the new page replaces it', async () => {
+  const p = await openPage([answer('Subway calculator.html', PAGE1), answer('Subway calculator.html', PAGE2)], { desktop: true });
+  try {
+    await p.ask('build a subway food cost calculator');
+    assert.ok(await until(() => p.w.opened.length === 1), 'the page did not open by itself in the browser');
+    assert.equal(p.w.opened[0].html, PAGE1); assert.equal(p.w.opened[0].name, 'Subway calculator.html');
+    assert.ok(p.w.document.querySelector('[data-fact="open"]'), 'the card buttons are gone');
+    assert.ok(p.w.document.querySelector('[data-fact="html"]'));
+    const first = askBodies(p)[0]; assert.ok(!first.page, 'no page yet on the first question'); assert.equal(first.desktop, true);
+    assert.ok(await until(() => !p.w.document.querySelector('#send').classList.contains('stop')));
+    await p.ask('make the header blue');
+    assert.ok(await until(() => p.w.opened.length === 2), 'the changed page did not reach the browser');
+    assert.equal(p.w.opened[1].html, PAGE2);
+    const second = askBodies(p)[1];
+    assert.deepEqual(second.page, { name: 'Subway calculator.html', html: PAGE1 }, 'the follow-up must carry the current page');
+    assert.ok(!second.messages.some(m => m.content.includes('<!doctype html>')), 'the old page must not be sent twice in the history');
+    assert.deepEqual(p.errors, []);
+  } finally { p.close(); }
+});
+
+test('live page: "open it in the browser" with a page already made re-opens it with no AI call', async () => {
+  const p = await openPage([answer('Calc.html', PAGE1)], { desktop: true });
+  try {
+    await p.ask('make a calculator'); assert.ok(await until(() => p.w.opened.length === 1));
+    assert.ok(await until(() => !p.w.document.querySelector('#send').classList.contains('stop')));
+    for (const t of ['open it in the browser', 'Please open that page onto the browser', 'go ahead and open it in the browser now']) {
+      const n = p.w.opened.length; await p.ask(t);
+      assert.ok(await until(() => p.w.opened.length === n + 1), 'did not re-open for: ' + t);
+    }
+    assert.equal(askBodies(p).length, 1, 'the AI should not be asked just to re-open');
+    assert.ok(await until(() => p.thread().includes('open in the browser on the right')));
+    // a real change request is NOT mistaken for "open it"
+    const n = askBodies(p).length; await p.ask('open it and add a tax column');
+    assert.ok(await until(() => askBodies(p).length === n + 1), 'a change request must go to the AI');
+  } finally { p.close(); }
+});
+
+test('live page: a page over 60 KB is not sent, the AI is told it is too big; the plain website never auto-opens', async () => {
+  const big = PAGE1.replace('</body>', '<!--' + 'y'.repeat(61000) + '--></body>');
+  const p = await openPage([answer('Big.html', big), { text: 'ok', next: 2, done: true }], { desktop: true });
+  try {
+    await p.ask('make a page'); assert.ok(await until(() => p.w.opened.length === 1));
+    assert.ok(await until(() => !p.w.document.querySelector('#send').classList.contains('stop')));
+    await p.ask('add a column'); assert.ok(await until(() => askBodies(p).length === 2));
+    assert.deepEqual(askBodies(p)[1].page, { name: 'Big.html', tooBig: true });
+  } finally { p.close(); }
+  const q = await openPage([answer('Calc.html', PAGE1)]);   // no desktop app
+  try {
+    await q.ask('make a calculator'); assert.ok(await until(() => q.w.document.querySelector('[data-fact="open"]')));
+    await sleep(100); assert.equal(askBodies(q)[0].desktop, false); assert.deepEqual(q.errors, []);
+  } finally { q.close(); }
 });
