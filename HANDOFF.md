@@ -120,6 +120,8 @@ The entry names the agent and app, explains what changed, links the branch, comm
 
 ## Log
 
+- **Dec 19 8:35 am, Claude (LIVE):** Android TrivediAI chat showed "Error 200": /api/tai/part always sent `error: ''` and the app's Api.call treats any "error" key as a failure. The website now leaves the key out when empty (test checks it). The app should also check for a non-empty error in its next update.
+
 - **2026-12-19, Claude (cloud)**: ai-train/synth_hotel.py: Ask Hotel Desk practice now has many everyday ways of asking for a job, mostly payments and charges ("collect the payment for 105", "post a payment for $65 in room 103", "103 paid 65", "got 65 cash from rm 103", words for numbers, no $ sign, "pls", small typos). A missing amount or payment type is left out of the answer so hotel-act.js asks for it. do_action weight 30 -> 48. Tests: `python3 -m unittest discover -s tests` in ai-train (63 OK). Copied to the AI PC; owner retrains with "Train Ask Hotel Desk.cmd". Also Dec 18: the trained Ollama models were deleted by mistake during a disk clean-up and retrained the same night (all four switched to new models, report in the AI PC out\report.txt).
 - **Dec 18 10:35 pm, Claude:** After the 10:13 pm deploy the live server still answered the OLD code for /api/tai/* (new routes said "Not found"), although the deploy said success. Running cloud.yml again by hand (workflow_dispatch) fixed it. If a new /api route says Not found after a green deploy, run the workflow again. Browser helper checked live end to end (owner: step -> Mac -> click on Toggle Bar lamp).
 
