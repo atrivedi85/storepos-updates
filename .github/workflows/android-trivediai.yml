@@ -33,7 +33,7 @@ jobs:
         env:
           KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
           VERSION_CODE: ${{ github.run_number }}
-          VERSION_NAME: '1.0.2'
+          VERSION_NAME: '1.0.3'
         run: |
           set -o pipefail
           gradle -p android-trivediai assembleDebug assembleRelease bundleRelease --no-daemon --stacktrace 2>&1 | tee build.log

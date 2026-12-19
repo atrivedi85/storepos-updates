@@ -461,7 +461,7 @@ fun Composer(tick: Int) {
     fun takePhoto() { val f = File(ctx.cacheDir, "cam").apply { mkdirs() }.let { File(it, "photo-" + System.currentTimeMillis() + ".jpg") }; val u = FileProvider.getUriForFile(ctx, "com.trivedipos.trivediai.files", f); camUri = u; ctx.getSharedPreferences("tai", 0).edit().putString("camUri", u.toString()).putString("camChat", S.cur?.id ?: "").apply(); camera.launch(u) }
     fun send() {
         if (busy) { S.stop(); return }
-        if (S.mediaOn && S.mode != "chat" && Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) notePerm.launch(Manifest.permission.POST_NOTIFICATIONS)
+        if (S.mediaOn && Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) notePerm.launch(Manifest.permission.POST_NOTIFICATIONS)
         Voice.stopAll(); S.send()
     }
     Column(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 6.dp)) {
@@ -517,8 +517,6 @@ private fun fine(): String {
 @Composable fun Modes() {
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         Pill("Chat", S.mode == "chat") { S.pickMode("chat") }
-        Pill("Picture", S.mode == "image") { S.pickMode("image") }
-        Pill("Video", S.mode == "video") { S.pickMode("video") }
         if (S.adOn) Pill("Ad", S.mode == "ad") { S.pickMode("ad") }
         if (S.mode == "image" || S.mode == "video") { VBar(); listOf("auto" to "Any shape", "wide" to "Wide", "square" to "Square", "tall" to "Tall").forEach { (k, t) -> Pill(t, S.shape == k) { S.shape = k; S.bump() } } }
         if (S.mode == "video") { VBar(); listOf(5, 10, 20, 30, 60).forEach { n -> Pill("$n s", S.secs == n) { S.secs = n; S.bump() } } }
