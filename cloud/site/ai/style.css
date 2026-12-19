@@ -269,3 +269,8 @@ button,textarea,select{font:inherit;color:inherit}a{color:var(--go)}
 .dk .sform{display:grid;gap:12px}.dk .srow{display:flex;flex-wrap:wrap;gap:10px}.dk .srow .pf{flex:1 1 150px}.dk .srow .pf[hidden],.dk #sDayL[hidden],.dk #sDomL[hidden],.dk #sDateL[hidden]{display:none}
 .dk .pf select,.dk .pf input[type=time],.dk .pf input[type=date]{background:#262624;border:1px solid #45443f;color:var(--ink);border-radius:10px;padding:8px 10px;font:15px var(--font);width:100%;box-sizing:border-box}
 .dk .chk{display:flex;align-items:center;gap:8px;font-size:15px}.dk #sbody{max-height:calc(100vh - 90px);overflow:auto}
+/* Working card + folded code (Dec 19 2026) */
+.fcard.working{background:#f6f7fb}.fcard.working .fhead{border:0}.fcard.working .hint{margin:0;padding-top:0;color:var(--mut);font-size:13.5px}
+.fcode{border-top:1px solid var(--line);padding:8px 14px}.fcode summary{cursor:pointer;color:var(--go);font-size:13.5px}.fcode pre{margin:8px 0 0;max-height:320px;overflow:auto;font:12.5px/1.5 var(--mono);background:#0e1630;color:#e7ecff;padding:12px;border-radius:10px}
+.bub>.fcode{border:1px solid var(--line);border-radius:12px;margin:8px 0}
+.dk .fcard.working{background:#33322f}.dk .fcode{border-color:#3d3c39}

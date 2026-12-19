@@ -90,12 +90,22 @@ addEventListener('pagehide', () => { for (const c of chats) { if (!c.msgs || !c.
 /* ----- answer text -> safe HTML: code blocks with a Copy button, `code`, **bold**, headings, lists ----- */
 function link(m, t, u, bare) { let tail = ''; if (bare) { const x = /[.,;:!?]+$/.exec(bare); if (x) { tail = x[0]; bare = bare.slice(0, -tail.length); } u = bare; t = bare.replace(/^https?:\/\/(www\.)?/, '').slice(0, 60); } return '<a href="' + u + '" target="_blank" rel="noopener noreferrer">' + t + '</a>' + tail; }
 function inline(s) { return esc(s).replace(/`([^`\n]+)`/g, '<code>$1</code>').replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>').replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<>()\]]+)/g, link); }   /* links open in a new tab (web search answers end with "Sources:") */
-function md(text) {
+/* Dec 19 2026: while a page / file is being written the chat shows a small working card, not the code; the finished card has a folded "Show code" */
+function workCard(head, code) {
+  const fm = /^(document|sheet|pdfedit|webpage|html?|csv|xlsx|doc)\b\s*(.*)$/i.exec(head), lines = code ? code.split('\n').length : 0;
+  if (!fm && !(/^(css|js|javascript|jsx)$/i.test(head) && lines > 40)) return null;
+  const k = fm ? fm[1].toLowerCase() : 'webpage', file = /^(html?|webpage)$/.test(k) || !fm || (k === 'document' && /\.html?\s*$/i.test(fm[2])), name = fm ? fm[2].trim() : '';
+  return '<div class="fcard working"><div class="fhead"><b>' + esc(file ? 'Building your page' : 'Writing your file') + '</b><span class="wait"><i></i><i></i><i></i></span></div><p class="hint">' + (name ? esc(name) + ' · ' : '') + 'about ' + lines + ' line' + (lines === 1 ? '' : 's') + ' so far</p></div>';
+}
+function withCode(card, code) { return code ? card.replace(/<\/div>$/, '<details class="fcode"><summary>Show code</summary><pre><code>' + esc(code) + '</code></pre></details></div>') : card; }
+function md(text, live) {
   const out = [], parts = String(text).split(/```/);
   parts.forEach((part, i) => {
     if (i % 2) { const nl = part.indexOf('\n'), head = nl >= 0 ? part.slice(0, nl).trim() : '', lang = head.slice(0, 20), code = (nl >= 0 ? part.slice(nl + 1) : part).replace(/\n$/, '');
-      const fm = /^(document|sheet|pdfedit|webpage)\b\s*(.*)$/i.exec(head); if (fm && (i < parts.length - 1)) { out.push(fileCard(fm[1].toLowerCase() === 'document' && /\.html?\s*$/i.test(fm[2]) ? 'webpage' : fm[1].toLowerCase(), fm[2].trim(), code)); return; }
-      if (/^html?$/i.test(head) && i < parts.length - 1 && isPage(code)) { out.push(fileCard('webpage', 'website.html', code)); return; }   // a whole page written in a plain html block is a web page too
+      if (live && i === parts.length - 1) { const wc = workCard(head, code); if (wc) { out.push(wc); return; } }   // still being written: no code on screen, just a working card
+      const fm = /^(document|sheet|pdfedit|webpage)\b\s*(.*)$/i.exec(head); if (fm && (i < parts.length - 1)) { out.push(withCode(fileCard(fm[1].toLowerCase() === 'document' && /\.html?\s*$/i.test(fm[2]) ? 'webpage' : fm[1].toLowerCase(), fm[2].trim(), code), fm[1].toLowerCase() === 'pdfedit' ? '' : code)); return; }
+      if (/^html?$/i.test(head) && i < parts.length - 1 && isPage(code)) { out.push(withCode(fileCard('webpage', 'website.html', code), code)); return; }   // a whole page written in a plain html block is a web page too
+      if (/^(html?|css|js|javascript|jsx)$/i.test(head) && code.split('\n').length > 40) { out.push('<details class="fcode"><summary>Show code (' + code.split('\n').length + ' lines)</summary><pre><code>' + esc(code) + '</code></pre></details>'); return; }   // long page code stays folded
       out.push('<div class="code"><div class="bar"><span>' + esc(lang || 'code') + '</span><button type="button" data-copy>Copy</button></div><pre><code>' + esc(code) + '</code></pre></div>'); return; }
     let list = null; const flush = () => { if (list) { out.push('<' + list.t + '>' + list.items.map(x => '<li>' + x + '</li>').join('') + '</' + list.t + '>'); list = null; } };
     for (const blk of part.split(/\n{2,}/)) {
@@ -354,7 +364,7 @@ function bubble0(m) {
   if (m.agent && m.role === 'assistant') return agentBub(m);
   if (m.media && m.role === 'assistant') return mediaBub(m.media);
   if (m.role === 'user') return '<div class="msg user">' + (m.src ? srcThumb(m.src) : '') + (m.imgs && m.imgs.length ? '<div class="uimgs">' + m.imgs.map(x => '<a href="' + esc(x.thumb) + '" target="_blank" rel="noopener" title="' + esc(x.name) + '"><img src="' + esc(x.thumb) + '" alt="' + esc(x.name) + '"></a>').join('') + '</div>' : '') + (m.docs && m.docs.length ? '<div class="docs">' + m.docs.map(d => '<span class="doc"><b>' + esc(d.kind) + '</b>' + esc(d.name) + '</span>').join('') + '</div>' : '') + (m.pics ? '<div class="docs"><span class="doc">+ ' + m.pics + ' more picture' + (m.pics > 1 ? 's' : '') + '</span></div>' : '') + '<div class="bub">' + (m.ask ? '<span class="tag">' + ({ video: 'Video', ad: 'Ad', code: 'Code', browser: 'Browser' }[m.ask] || 'Picture') + '</span>' : '') + esc(m.content) + '</div></div>';
-  return '<div class="msg ai"><div class="bub">' + (m.content ? md(m.content) : '') + (m.wait ? '<span class="wait"><i></i><i></i><i></i>' + (m.status ? ' ' + esc(m.status) : m.thinking ? ' Thinking' : '') + '</span>' : '') + (m.error ? '<p class="err">' + esc(m.error) + '</p>' : '') + '</div>' + (m.meta ? '<div class="meta">' + esc(m.meta) + (m.content && m.at && !m.wait && 'speechSynthesis' in window ? ' · <button type="button" class="speak" data-speak="' + esc(String(m.at || '')) + '">' + (SPEAK.at === m.at && SPEAK.on ? 'Stop' : 'Listen') + '</button>' : '') + '</div>' : '') + '</div>';
+  return '<div class="msg ai"><div class="bub">' + (m.content ? md(m.content, m.wait) : '') + (m.wait ? '<span class="wait"><i></i><i></i><i></i>' + (m.status ? ' ' + esc(m.status) : m.thinking ? ' Thinking' : '') + '</span>' : '') + (m.error ? '<p class="err">' + esc(m.error) + '</p>' : '') + '</div>' + (m.meta ? '<div class="meta">' + esc(m.meta) + (m.content && m.at && !m.wait && 'speechSynthesis' in window ? ' · <button type="button" class="speak" data-speak="' + esc(String(m.at || '')) + '">' + (SPEAK.at === m.at && SPEAK.on ? 'Stop' : 'Listen') + '</button>' : '') + '</div>' : '') + '</div>';
 }
 function drawThread(keep) {
   syncFolders();

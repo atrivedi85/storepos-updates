@@ -171,3 +171,33 @@ test('AI page: the Scheduled panel lists tasks, makes a new one, and a chat with
     assert.deepEqual(p.errors, [], p.errors.join(' | '));
   } finally { p.close(); }
 });
+
+test('hide code: while a page is being written the chat shows a working card, not the code; the finished card folds the code', async () => {
+  const partial = 'Sure.\n```webpage Game.html\n<!doctype html><html><body>SECRETCODE_LINE\n' + 'var a = 1;\n'.repeat(50);
+  const rest = '</body></html>\n```\nIt is open in the browser on the right.';
+  const p = await openPage([{ text: partial, next: 1, done: false }, { text: '', next: 1, done: false }, { text: '', next: 1, done: false }, { text: '', next: 1, done: false }, { text: rest, next: 2, done: true }]);
+  try {
+    await p.ask('make a game');
+    assert.ok(await until(() => p.thread().includes('Building your page')), 'no working card while streaming');
+    assert.ok(!p.thread().includes('SECRETCODE_LINE') && !p.thread().includes('var a = 1'), 'code is showing while the page is written');
+    assert.ok(/about \d+ lines so far/.test(p.thread()) && p.thread().includes('Game.html'));
+    assert.ok(p.thread().includes('Sure.'), 'text before the code must still show');
+    assert.ok(await until(() => p.w.document.querySelector('[data-fact="open"]')), 'the finished card never appeared');
+    assert.ok(!p.thread().includes('Building your page'));
+    const d = p.w.document.querySelector('.fcard details.fcode'); assert.ok(d && !d.open, 'Show code must be folded');
+    assert.ok(d.querySelector('summary').textContent.includes('Show code'));
+    assert.ok(p.thread().includes('It is open in the browser on the right'), 'text after the code must show');
+    assert.deepEqual(p.errors, []);
+  } finally { p.close(); }
+});
+
+test('hide code: a short js answer still shows its code', async () => {
+  const p = await openPage([{ text: 'Here:\n```js\nfunction add(a, b) {\n  return a + b;\n}\n```\nDone.', next: 5, done: true }]);
+  try {
+    await p.ask('write an add function');
+    assert.ok(await until(() => p.w.document.querySelector('.code pre code')), 'short code is hidden');
+    assert.ok(p.w.document.querySelector('.code code').textContent.includes('return a + b'));
+    assert.ok(!p.w.document.querySelector('.fcode, .working'));
+    assert.deepEqual(p.errors, []);
+  } finally { p.close(); }
+});
