@@ -1,5 +1,6 @@
 name: desktop-trivediai
-# Builds the TrivediAI Desktop installer for Windows. Pushing a new version in desktop-trivediai/package.json publishes it.
+# Builds the TrivediAI Desktop installer for Windows. Pushes only build (tai-desktop-* branches also update the owner's test pre-release).
+# The public download (release trivediai-desktop-latest) is updated only by running this by hand with publish ticked.
 # By hand: Actions > desktop-trivediai > Run workflow (tick "publish" to put it on the download page; leave it off to only test the build).
 on:
   workflow_dispatch:
@@ -9,7 +10,7 @@ on:
         type: boolean
         default: false
   push:
-    branches: [main, 'tai-desktop-*']   # a tai-desktop-* branch only builds (to test), main publishes
+    branches: [main, 'tai-desktop-*']
     paths: ['desktop-trivediai/**', '.github/workflows/desktop-trivediai.yml']
 
 permissions:
@@ -53,7 +54,7 @@ jobs:
             desktop-trivediai/release/TrivediAI-Setup.exe.blockmap
             desktop-trivediai/release/latest.yml
       - name: Publish to the release trivediai-desktop-latest
-        if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || inputs.publish
+        if: github.event_name == 'workflow_dispatch' && inputs.publish   # the public download only when the owner OKs it (run by hand with publish ticked)
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
