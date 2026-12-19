@@ -13,7 +13,8 @@ COMPANIES = ["Acme Roofing", "Blue Harbor Freight", "Cedar Electric", "Dunmore P
 MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
 MON3 = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 WEIGHTS = {"find_stays": 18, "day_list": 14, "housekeeping": 12, "hotel_numbers": 10, "balances": 6, "find_guests": 7, "dnr_search": 6, "weekly_due": 4, "revenue_by_type": 6, "run_report": 9,
-           "do_action": 30, "how_to": 10, "none": 8}   # do_action / how_to added Dec 13 2026 (owner: "train it to do the jobs for the employees")
+           "do_action": 48, "how_to": 10, "none": 8}   # do_action / how_to added Dec 13 2026 (owner: "train it to do the jobs for the employees");
+# do_action raised to 48 on Dec 19 2026 with many more everyday ways of saying a job (owner: "naturally understand the language ... collect the payment for 105")
 
 
 def iso(d):
@@ -258,6 +259,95 @@ def _nights(r):
     return n, (NUMW[n] if r.random() < 0.4 else str(n))
 
 
+# ---- everyday wording (Dec 19 2026): how the front desk really types - no $ sign, "rm 103", "pls", small typos, words for numbers ----
+WORDNUM = {20: "twenty", 25: "twenty five", 30: "thirty", 40: "forty", 45: "forty five", 50: "fifty", 60: "sixty", 65: "sixty five", 75: "seventy five", 80: "eighty", 100: "a hundred", 150: "one fifty", 200: "two hundred", 300: "three hundred"}
+PAY_AMTS = [35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 89, 95, 100, 110, 120, 125, 150, 175, 200, 225, 250, 300, 350, 400, 450, 500, 64.2, 72.5, 89.99, 131.1, 248.75]
+STAFF_TYPOS = [("payment", "pymt"), ("payment", "paymnt"), ("payment", "payement"), ("collect", "colect"), ("received", "recieved"), ("check out", "chk out"), ("checkout", "chkout"), ("please", "pls"), ("room ", "rm "), ("room ", "#")]
+
+
+def money(r, amt):
+    """65 -> "$65" | "65" | "65 dollars" | "65 bucks" | "$65.00" | "sixty five" (the AI must still answer amount 65)."""
+    if isinstance(amt, float):
+        return r.choice([f"${amt:.2f}", f"{amt:.2f}", f"{amt:.2f} dollars"])
+    k = r.randrange(10)
+    if k < 3:
+        return f"${amt}"
+    if k < 5:
+        return str(amt)
+    if k == 5:
+        return f"{amt} dollars"
+    if k == 6:
+        return f"{amt} bucks"
+    if k == 7:
+        return f"${amt}.00"
+    return WORDNUM.get(amt, f"${amt}")
+
+
+def where(r, rm):
+    return r.choice([rm, rm, f"room {rm}", f"room {rm}", f"rm {rm}", f"#{rm}", f"the guest in {rm}", f"the guest in room {rm}"])
+
+
+def messy(s, r):
+    """Sometimes add a friendly lead-in/ending, drop the $ sign or make one small common typo - never touching the numbers."""
+    if r.random() < 0.25:
+        verb = s.split(" ", 1)[0].lower() in ("take", "collect", "post", "put", "charge", "add", "bill", "record", "apply", "check", "run", "extend", "move", "mark", "cancel", "refund", "chk")
+        s = r.choice(["hey ", "pls ", "real quick ", "ok "] + (["can you ", "please ", "go ahead and ", "i need you to ", "could you "] if verb else [])) + s
+    if r.random() < 0.15:
+        s += r.choice([" pls", " please", " thanks", " thank you", " asap", " now"])
+    if r.random() < 0.15:
+        a, b = r.choice(STAFF_TYPOS)
+        if a in s:
+            s = s.replace(a, b, 1)
+    return s
+
+
+def _pay(r, rm, nm, P):
+    """Taking a payment, said every way the desk says it. A missing amount or payment type is left out of the answer
+    (hotel-act.js then asks "How much?" / "Cash or card?" and the next short answer fills it in)."""
+    amt = r.choice(PAY_AMTS)
+    m = money(r, amt)
+    w = where(r, rm)
+    how = r.choice(["cash"] * 4 + CARDS + ["card", "credit card", "card", ""])
+    hw = {"credit card": "credit card", "card": "card"}.get(how, how)
+    meth = how if how in (["cash"] + CARDS) else None          # "card" alone does not say which card: the desk is asked
+    k = r.randrange(6)
+    if k == 0:   # no amount, no type: "collect the payment for 105"
+        t = r.choice([f"collect the payment for {rm}", f"collect payment from {w}", f"take a payment for {w}", f"post a payment on {w}", f"{rm} wants to pay",
+                      f"{rm} is paying now", f"collect from {rm}", f"take payment {rm}", f"{w} is here to pay", f"payment for {rm}", f"{rm} came to pay their balance",
+                      f"collect money from {w}", f"{rm} wants to pay for tonight", f"guest in {rm} wants to pay"])
+        return messy(t, r), P(room=rm)
+    if k == 1 or not meth:   # amount, no type: "post a payment for $65 in room 103"
+        t = r.choice([f"post a payment for {m} in room {rm}", f"post a {m} payment on {w}", f"collect {m} from {w}", f"take {m} from {w}", f"{rm} paid {m}",
+                      f"got {m} from {w}", f"received {m} from {w}", f"{w} gave me {m}", f"{m} for {rm}", f"{m} payment {rm}", f"put a {m} payment on {rm}",
+                      f"{rm} is paying {m}", f"apply {m} to {w}", f"record a {m} payment for {rm}", f"collected {m} from {w}", f"{rm} dropped off {m}"])
+        if hw in ("card", "credit card"):
+            t = r.choice([f"{rm} paid {m} by {hw}", f"run the {hw} for {m} on {rm}", f"take {m} on {hw} from {rm}", f"{w} paid {m} with a {hw}"])
+        return messy(t, r), P(room=rm, amount=amt)
+    if k == 2:   # type, no amount: "103 is paying cash"
+        t = r.choice([f"{rm} is paying {how}", f"take a {how} payment from {w}", f"collect {how} from {rm}", f"{rm} wants to pay with {how}", f"post a {how} payment on {w}"])
+        return messy(t, r), P(room=rm, method=how)
+    t = r.choice([f"take {m} {how} from {w}", f"{rm} paid {m} {how}", f"post a {m} {how} payment on {w}", f"{w} is paying {m} with {how}", f"collect {m} {how} from {rm}",
+                  f"collected {m} {how} from {w}", f"got {m} {how} from {rm}", f"{m} {how} for {rm}", f"{how} payment {m} {rm}", f"{rm} {m} {how}", f"received {m} in {how} from {w}",
+                  f"{w} gave me {m} {how}", f"post {m} {how} to {rm}", f"{rm} paid {m} on their {how}", f"put {m} {how} on {rm}"])
+    if k == 5 and how in CARDS:   # with the card's last 4
+        l4 = str(r.randrange(1000, 10000))
+        t = r.choice([f"{rm} paid {m} on the {how} ending {l4}", f"take {m} on {how} {l4} from {rm}", f"charge the {how} ending in {l4} {m} for {rm}"])
+        return messy(t, r), P(room=rm, amount=amt, method=how, last4=l4)
+    return messy(t, r), P(room=rm, amount=amt, method=how)
+
+
+def _charge(r, rm, P):
+    """Posting a charge, said the everyday way."""
+    code, amts = r.choice(CHARGES)
+    amt = r.choice(amts)
+    m, w = money(r, amt), where(r, rm)
+    t = r.choice([f"charge {rm} {m} {code}", f"add {code} {m} to {w}", f"put {m} {code} on {rm}", f"{rm} owes {m} for {code}", f"bill {w} {m} for {code}",
+                  f"add a {code} to {rm} for {m}", f"{code} {m} room {rm}", f"post {code} {m} to {w}", f"charge {w} for {code} {m}", f"{rm} needs a {m} {code}"])
+    if code == "pet fee" and r.random() < 0.4:
+        t = r.choice([f"{rm} has a dog, add {m} pet fee", f"{w} has a pet, charge {m}"])
+    return messy(t, r), P(room=rm, amount=amt, code=code)
+
+
 def _action(today, r, snap, kind):
     rm, rm2, nm = room(r), room(r), name(r)
     while rm2 == rm:
@@ -279,7 +369,7 @@ def _action(today, r, snap, kind):
         amt = r.choice([20, 30, 50, 75, 100])
         return r.choice([f"re-check in {rm} for {w} nights, ${amt} damage", f"check out and re-check in {rm} for {w} nights and charge ${amt} for damages first"]), P(room=rm, nights=n, amount=amt)
     if a == "check_out":
-        return r.choice([f"check out {rm}", f"checkout room {rm}", f"{rm} is leaving, check them out", f"please check out room {rm}", f"check out the guest in {rm}", f"{rm} checked out"]), P(room=rm)
+        return messy(r.choice([f"check out {rm}", f"checkout room {rm}", f"{rm} is leaving, check them out", f"please check out room {rm}", f"check out the guest in {rm}", f"{rm} checked out", f"{rm} left", f"{rm} is gone check them out", f"chk out {rm}"]), r), P(room=rm)
     if a == "check_in":
         if r.random() < 0.6:
             return r.choice([f"check in {nm}", f"check {nm} in", f"{nm} is here, check them in", f"checkin {nm}"]), P(name=nm)
@@ -292,6 +382,8 @@ def _action(today, r, snap, kind):
         return r.choice([f"extend {rm} {w} nights", f"add {w} nights to room {rm}", f"{rm} wants {w} more nights", f"extend room {rm} by {w} night" + ("s" if n > 1 else "")]), P(room=rm, nights=n)
     if a == "move":
         return r.choice([f"move {rm} to {rm2}", f"move the guest in {rm} to room {rm2}", f"switch {rm} to {rm2}", f"room move {rm} to {rm2}"]), P(room=rm, to=rm2)
+    if a == "post_charge" and r.random() < 0.5:
+        return _charge(r, rm, P)
     if a == "post_charge":
         code, amts = r.choice(CHARGES)
         amt = r.choice(amts)
@@ -299,9 +391,7 @@ def _action(today, r, snap, kind):
             return r.choice([f"add a ${amt} {code} every night on {rm}", f"charge {rm} ${amt} {code} each night", f"put a nightly {code} of ${amt} on room {rm}"]), P(room=rm, amount=amt, code=code, recurring=True)
         return r.choice([f"add a ${amt} {code} to {rm}", f"charge room {rm} ${amt} for {code}", f"post ${amt} {code} on {rm}", f"put a {code} of ${amt} on room {rm}"]), P(room=rm, amount=amt, code=code)
     if a == "take_payment":
-        amt = r.choice([45, 50, 60, 75, 89, 100, 120, 150, 200, 250, 300, 350])
-        how = r.choice(["cash"] * 3 + CARDS)
-        return r.choice([f"take ${amt} {how} from {rm}", f"{rm} paid ${amt} {how}", f"post a ${amt} {how} payment on room {rm}", f"room {rm} is paying ${amt} with {how}"]), P(room=rm, amount=amt, method=how)
+        return _pay(r, rm, nm, P)
     if a == "refund":
         amt = r.choice([10, 20, 25, 40, 50, 75, 100, 150])
         if r.random() < 0.5:
