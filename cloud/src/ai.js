@@ -260,7 +260,7 @@ export async function aiUser(L, req, p, me, H) {
         // the picture model as it loads now): new pictures go to the Mac; the PC still answers chat. Remove the var when PC pictures are fast.
         const pcPics = !(L.env && L.env.PC_PICTURES === 'off');
         const w = from ? W(from) : pcPics && mode === 'image' && !b.source && can('pc', 'image') ? 'pc' : can('mac', mode) || !can('pc', mode) ? 'mac' : 'pc';
-        const r = tagJob(w, (await rpcOn(L, w, 'media_new', { ...WHO, mode, prompt, shape: ['wide', 'square', 'tall'].includes(b.shape) ? b.shape : 'auto', seconds: Math.max(1, Math.min(60, Number(b.seconds) || 5)), source: !!b.source, from: bare(from) })).data);
+        const r = tagJob(w, (await rpcOn(L, w, 'media_new', { ...WHO, mode, prompt, shape: ['wide', 'square', 'tall'].includes(b.shape) ? b.shape : 'auto', seconds: Math.max(1, Math.min(60, Number(b.seconds) || 5)), source: !!b.source, from: bare(from), change: from ? String(b.change || '').slice(0, 1000) : '' })).data);
         L.log(me.username, 'TrivediAI: asked the ' + (w === 'pc' ? 'PC' : 'Mac') + ' for a ' + (mode === 'video' ? 'video' : 'picture'));
         return H.json(200, r);
       }

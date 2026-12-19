@@ -12,7 +12,7 @@ Run:  python3 trivedi_home.py            (uses config.json next to this file)
 """
 import base64, json, math, mimetypes, os, re, shutil, signal, subprocess, sys, threading, time, urllib.error, urllib.request, uuid
 
-VERSION = '1.15.1'   # 1.15.1: ads: photos matched to scenes (picture reader), ~5 s moving scenes, small logo, reviews quoted with a name. 1.15.0: ads: his photos come to life (people move; the picture reader writes what moves), or stay still if he picks it. 1.14.0: ads: his own photos in every scene (shown as they are, slow camera move), words fit the length, American English voice (Kokoro). 1.13.0: pictures in TrivediAI chat questions go to the picture reader. 1.12.1: each answer of the AI stays in the chat (replies). 1.12.0: files (PDF, Word, Excel as text) and screenshots with any request in a code chat; delete a chat. 1.11.0: before and after pictures of each code change (sample data, Chrome on the Mac); a code change keeps going as one chat. 1.10.0: screenshots for code changes, read by Qwen3-VL. 1.9.1: a list of code changes for trivedipos.com/ai/code. 1.9.0: ads and videos are planned from what the business's website says (words + photos). 1.8.0: several pictures per video (each starts a part) and per ad (scene pictures). 1.7.0: DeepSeek V4 Flash in chat (antirez's ds4, started when picked, put away for other work). 1.6.0: Code mode (the owner asks for a change to his projects; made here on a branch, live only when he presses Make it live). 1.5.0: shared with family logins (own creations, own brand kit). 1.4.0: brand kit from the owner's website. 1.3.1: videos up to 60 s (made in parts). 1.1.0 (Dec 15 2026): TrivediAI chat (Ollama). 1.2.0: pictures and video (Draw Things). 1.3.0: Ad Maker
+VERSION = '1.16.0'   # 1.16.0: a message after a video changes that video (quick edits, or only the part asked for made again). 1.15.1: ads: photos matched to scenes (picture reader), ~5 s moving scenes, small logo, reviews quoted with a name. 1.15.0: ads: his photos come to life (people move; the picture reader writes what moves), or stay still if he picks it. 1.14.0: ads: his own photos in every scene (shown as they are, slow camera move), words fit the length, American English voice (Kokoro). 1.13.0: pictures in TrivediAI chat questions go to the picture reader. 1.12.1: each answer of the AI stays in the chat (replies). 1.12.0: files (PDF, Word, Excel as text) and screenshots with any request in a code chat; delete a chat. 1.11.0: before and after pictures of each code change (sample data, Chrome on the Mac); a code change keeps going as one chat. 1.10.0: screenshots for code changes, read by Qwen3-VL. 1.9.1: a list of code changes for trivedipos.com/ai/code. 1.9.0: ads and videos are planned from what the business's website says (words + photos). 1.8.0: several pictures per video (each starts a part) and per ad (scene pictures). 1.7.0: DeepSeek V4 Flash in chat (antirez's ds4, started when picked, put away for other work). 1.6.0: Code mode (the owner asks for a change to his projects; made here on a branch, live only when he presses Make it live). 1.5.0: shared with family logins (own creations, own brand kit). 1.4.0: brand kit from the owner's website. 1.3.1: videos up to 60 s (made in parts). 1.1.0 (Dec 15 2026): TrivediAI chat (Ollama). 1.2.0: pictures and video (Draw Things). 1.3.0: Ad Maker
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG_PATH = os.environ.get('TRIVEDI_HOME_CONFIG') or os.path.join(HERE, 'config.json')
 POLLERS = 4                      # how many "anything for me?" calls wait at the same time
@@ -100,7 +100,7 @@ def all_jobs():
 
 
 def public(j):
-    keep = ('id', 'name', 'kind', 'state', 'made', 'started', 'ended', 'progress', 'note', 'error', 'quality', 'prompt', 'shape', 'seconds', 'eta', 'w', 'h', 'phase', 'scenes', 'lang', 'voice', 'length', 'script', 'pics', 'sources')
+    keep = ('id', 'name', 'kind', 'state', 'made', 'started', 'ended', 'progress', 'note', 'error', 'quality', 'prompt', 'shape', 'seconds', 'eta', 'w', 'h', 'phase', 'scenes', 'lang', 'voice', 'length', 'script', 'pics', 'sources', 'did')
     o = {k: j.get(k) for k in keep}
     o['files'] = {k: {'name': v.get('name'), 'size': v.get('size'), 'got': v.get('got'), 'type': v.get('type')} for k, v in (j.get('files') or {}).items()}
     return o
@@ -616,6 +616,16 @@ def op_media_new(a, body):
         j['needSource'] = True
         if shape == 'auto' and src.get('shape') in SHAPES:
             j['shape'] = src['shape']
+        change = re.sub(r'\s+', ' ', str(a.get('change') or '')).strip()[:1000]
+        if change and ext in VID:            # Dec 18 2026: "change this in the video" edits THAT video (quick edits in place, or only the part asked for)
+            if mode != 'video':
+                raise ValueError('Choose video to change a video.')
+            j['edit'] = {'ask': change, 'from': frm, 'fromKind': src.get('kind'), 'prompt': (src.get('prompt') or '')[:6000]}
+            j['prompt'] = (src.get('prompt') or '')[:6000] or change
+            j['name'] = ('Changed: ' + change)[:60]
+            j['seconds'] = src.get('seconds') or j.get('seconds')
+            if src.get('shape') in SHAPES:
+                j['shape'] = src['shape']
     if not j['needSource'] or j['files'].get('source'):
         j.update(state='waiting', progress=0, note='Waiting for its turn')
         save_job(j)
@@ -778,6 +788,8 @@ def run_media(j):
         ok, why, have = media_ready()
         if not ok:
             return 'failed', why
+        if j.get('edit'):
+            return run_video_edit(j, d, m, logf)
         if URL_RE.search(j.get('prompt') or ''):            # "make a video about www.mybusiness.com": read the website and describe it properly
             better = site_prompt(j, logf)
             if better:
@@ -884,6 +896,289 @@ def save_result(j, out, video, logf):
         except OSError as x:
             logf.write(('\nCould not copy to ' + CFG['copyTo'] + ': ' + str(x) + '\n').encode())
     return 'done', ''
+
+
+# ---------- changing a video that was already made (Dec 18 2026) ----------
+# The owner: "if I want to make a change in that same video, it starts with a new video every time". Now a message after a video
+# changes THAT video. The chat model reads the ask and picks either quick edits, done with ffmpeg on the video itself (nothing is
+# made again: shorter, cut a part, faster/slower, words on screen, music, a voice-over, louder/quieter, brighter/darker, another
+# shape), or a remake of only the part(s) the change is about: the first frame of that part is changed with the picture editor
+# (Qwen Image Edit) and the part is made again from it; the other parts are kept exactly as they were.
+EDIT_RULES = """You change a video that was already made. The person now asks for a change. Decide how to do it.
+
+VIDEO: {secs:.1f} seconds long, {shape}, made in {nparts} part(s) of about {plen:.1f} s each{kind}.
+WHAT THE VIDEO SHOWS (its description): {prompt}
+THE PERSON ASKS: "{ask}"
+
+Answer with JSON only, one of these two:
+1. Quick edits on the video itself (use these whenever they can do what is asked):
+{{"type": "quick", "steps": [ ... ], "did": "one short plain sentence saying what was changed"}}
+Steps, done in order (times in seconds of the video as it is at that step):
+ {{"do": "keep", "from": 0, "to": 8}}            keep only this stretch (shorter, cut the start or the end)
+ {{"do": "cut", "from": 3, "to": 5}}             take out this stretch from the middle
+ {{"do": "speed", "x": 1.5}}                     faster (above 1) or slower (below 1), 0.25 to 4
+ {{"do": "text", "words": "...", "where": "bottom", "from": 0, "to": 4}}   words on screen; where: top, middle or bottom; words in the person's language, at most 12 words
+ {{"do": "music", "on": true}}                   add the music from the person's brand kit
+ {{"do": "sound", "on": false}}                  remove all sound
+ {{"do": "volume", "x": 1.5}}                    louder (above 1) or quieter (below 1)
+ {{"do": "voice", "words": "...", "who": "woman", "at": 0}}   a voice-over saying these words (who: man or woman), starting at "at"
+ {{"do": "light", "amount": 0.15}}               brighter (up to 0.3) or darker (down to -0.3)
+ {{"do": "shape", "to": "tall"}}                 tall (phones), wide or square; nothing is cut off
+2. A remake, only when the change is about WHAT IS IN the video (colors, people, clothes, things added or taken away, weather, place,
+   what happens) and quick edits cannot do it:
+{{"type": "remake", "parts": [1], "change": "the change as an order for a picture editor, for example: make the car red",
+  "prompt": "the full new description of the whole video, with the change", "did": "one short plain sentence"}}
+"parts": the numbers of the parts the change is about ([] means all). "The ending" is the last part, "the start" is part 1.
+{adnote}"""
+
+
+def edit_plan(j, info, logf):
+    model = plan_model()
+    if not model:
+        raise RuntimeError('No chat model is on the Mac to read the change.')
+    ask = EDIT_RULES.format(secs=info['secs'], shape=j.get('shape') or 'wide', nparts=info['nparts'], plen=info['secs'] / max(1, info['nparts']),
+                            kind=' (an ad with voice, captions, logo and an ending card)' if info['ad'] else '',
+                            prompt=(j['edit'].get('prompt') or '(not known)')[:3000], ask=j['edit']['ask'],
+                            adnote='This is an ad: never answer "remake". For a change to what an ad shows, answer {"type": "ad", "did": ""}.' if info['ad'] else '')
+    with ollama('/api/chat', {'model': model, 'messages': [{'role': 'user', 'content': ask}], 'stream': False, 'format': 'json', 'keep_alive': '5m',
+                              'options': {'temperature': 0.1}}, timeout=600) as r:
+        plan = json.loads((json.loads(r.read()).get('message') or {}).get('content') or '{}') or {}
+    logf.write(('change plan: %s\n' % json.dumps(plan)[:3000]).encode())
+    return plan
+
+
+def num(v, lo, hi, dflt):
+    try:
+        return max(lo, min(hi, float(v)))
+    except (TypeError, ValueError):
+        return dflt
+
+
+def has_audio(path):
+    p = subprocess.run([ad_cfg()['ffmpeg'], '-hide_banner', '-i', path], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=60)
+    return 'Audio:' in p.stdout.decode('utf-8', 'replace')
+
+
+def video_wh(path):
+    p = subprocess.run([ad_cfg()['ffmpeg'], '-hide_banner', '-i', path], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=60)
+    m = re.search(r'Video:.*?(\d{2,5})x(\d{2,5})', p.stdout.decode('utf-8', 'replace'))
+    return (int(m.group(1)), int(m.group(2))) if m else (0, 0)
+
+
+def quick_step(st, cur, out, d, k, logf, bd):
+    """One quick edit: cur -> out. Returns a word for what it did, or None when the step made no sense (then cur is kept)."""
+    a, do = ad_cfg(), str(st.get('do') or '')
+    enc, aud = h264(logf), has_audio(cur)
+    secs = media_seconds(cur, logf) or 0
+    ac = ['-c:a', 'aac', '-b:a', '192k'] if aud else ['-an']
+    if do == 'keep':
+        f, t = num(st.get('from'), 0, secs, 0), num(st.get('to'), 0, secs, secs)
+        if t - f < 0.5:
+            return None
+        ffmpeg(['-ss', '%.2f' % f, '-to', '%.2f' % t, '-i', cur] + enc + ac + [out], logf)
+    elif do == 'cut':
+        f, t = num(st.get('from'), 0, secs, 0), num(st.get('to'), 0, secs, 0)
+        if t - f < 0.2 or secs - (t - f) < 0.5:
+            return None
+        if aud:
+            fc = ('[0:v]trim=0:%.2f,setpts=PTS-STARTPTS[v1];[0:v]trim=%.2f,setpts=PTS-STARTPTS[v2];[0:a]atrim=0:%.2f,asetpts=PTS-STARTPTS[a1];'
+                  '[0:a]atrim=%.2f,asetpts=PTS-STARTPTS[a2];[v1][a1][v2][a2]concat=n=2:v=1:a=1[v][a]' % (f, t, f, t))
+            ffmpeg(['-i', cur, '-filter_complex', fc, '-map', '[v]', '-map', '[a]'] + enc + ac + [out], logf)
+        else:
+            fc = '[0:v]trim=0:%.2f,setpts=PTS-STARTPTS[v1];[0:v]trim=%.2f,setpts=PTS-STARTPTS[v2];[v1][v2]concat=n=2:v=1:a=0[v]' % (f, t)
+            ffmpeg(['-i', cur, '-filter_complex', fc, '-map', '[v]'] + enc + ['-an', out], logf)
+    elif do == 'speed':
+        x = num(st.get('x'), 0.25, 4, 1)
+        if abs(x - 1) < 0.05:
+            return None
+        args = ['-i', cur, '-filter:v', 'setpts=PTS/%.3f' % x]
+        if aud:
+            chain, y = [], x
+            while y > 2.0:
+                chain.append('atempo=2.0'); y /= 2.0
+            while y < 0.5:
+                chain.append('atempo=0.5'); y /= 0.5
+            chain.append('atempo=%.3f' % y)
+            args += ['-filter:a', ','.join(chain)]
+        ffmpeg(args + enc + ac + [out], logf)
+    elif do == 'text':
+        words = re.sub(r'\s+', ' ', str(st.get('words') or '')).strip()[:120]
+        cap_tool = a.get('caption') or ''
+        if not words or not os.access(cap_tool, os.X_OK):
+            return None
+        W, H = video_wh(cur)
+        if not W:
+            return None
+        cap = os.path.join(d, 'edit-text%d.png' % k)
+        if subprocess.run([cap_tool, '--text', words, '--width', str(W), '--height', str(H), '--out', cap], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=60).returncode != 0:
+            return None
+        y = {'top': -int(H * 0.64), 'middle': -int(H * 0.34)}.get(str(st.get('where') or 'bottom'), 0)   # the caption tool draws it in the lower third
+        f, t = num(st.get('from'), 0, secs, 0), num(st.get('to'), 0, secs, secs)
+        if t <= f:
+            f, t = 0, secs
+        ffmpeg(['-i', cur, '-i', cap, '-filter_complex', "[0:v][1:v]overlay=0:%d:enable='between(t,%.2f,%.2f)'[v]" % (y, f, t), '-map', '[v]'] + (['-map', '0:a'] if aud else []) + enc + ac + [out], logf)
+    elif do == 'music':
+        music = brand_file('music', bd)
+        if not music:
+            raise RuntimeError('There is no music in your Brand kit yet. Add a song there (Brand kit > Music), then ask again.')
+        vol = 0.18 if aud else 0.7
+        fc = '[1:a]aresample=48000,volume=%.2f,afade=t=out:st=%.2f:d=1.5[mu]' % (vol, max(0, secs - 1.5))
+        fc += (';[0:a]aresample=48000[vo];[vo][mu]amix=inputs=2:normalize=0:duration=first[a]' if aud else ';[mu]anull[a]')
+        ffmpeg(['-i', cur, '-stream_loop', '-1', '-i', music, '-filter_complex', fc, '-map', '0:v', '-map', '[a]', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-t', '%.2f' % secs, out], logf)
+    elif do == 'sound':
+        if st.get('on') or not aud:
+            return None
+        ffmpeg(['-i', cur, '-c:v', 'copy', '-an', out], logf)
+    elif do == 'volume':
+        x = num(st.get('x'), 0, 4, 1)
+        if not aud or abs(x - 1) < 0.05:
+            return None
+        ffmpeg(['-i', cur, '-filter:a', 'volume=%.2f' % x, '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', out], logf)
+    elif do == 'voice':
+        words = re.sub(r'\s+', ' ', str(st.get('words') or '')).strip()[:600]
+        if not words or not (os.access(a.get('python') or '', os.X_OK) and os.path.isfile(a.get('tts') or '')):
+            return None
+        who = 'man' if st.get('who') == 'man' else 'woman'
+        lang = lang_of(words)
+        names = VOICES.get(lang, VOICES['en'])
+        spec, vd = os.path.join(d, 'edit-voice%d.json' % k), os.path.join(d, 'edit-voice%d' % k)
+        with open(spec, 'w', encoding='utf-8') as fh:
+            json.dump({'voice': names[0] if who == 'man' else names[1], 'who': who, 'lang': lang, 'lines': [words]}, fh, ensure_ascii=False)
+        if run_cli([a['python'], a['tts'], spec, vd], logf) != 0 or not os.path.isfile(os.path.join(vd, 'line1.wav')):
+            raise RuntimeError('The AI voice could not be made just now.')
+        at = num(st.get('at'), 0, secs, 0)
+        fc = '[1:a]aresample=48000,adelay=%d:all=1[vo]' % int(at * 1000)
+        fc += (';[0:a]aresample=48000,volume=0.35[bg];[bg][vo]amix=inputs=2:normalize=0:duration=first[a]' if aud else ';[vo]apad[a]')
+        ffmpeg(['-i', cur, '-i', os.path.join(vd, 'line1.wav'), '-filter_complex', fc, '-map', '0:v', '-map', '[a]', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-t', '%.2f' % secs, out], logf)
+    elif do == 'light':
+        b = num(st.get('amount'), -0.3, 0.3, 0)
+        if abs(b) < 0.02:
+            return None
+        ffmpeg(['-i', cur, '-vf', 'eq=brightness=%.3f' % b] + (['-map', '0:v', '-map', '0:a'] if aud else []) + enc + ac + [out], logf)
+    elif do == 'shape':
+        to = str(st.get('to') or '')
+        if to not in SHAPES:
+            return None
+        W, H = SHAPES[to]['video']
+        fc = ('[0:v]split[a][b];[a]scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,boxblur=30:3[bg];'
+              '[b]scale=%d:%d:force_original_aspect_ratio=decrease[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1[v]' % (W, H, W, H, W, H))
+        ffmpeg(['-i', cur, '-filter_complex', fc, '-map', '[v]'] + (['-map', '0:a'] if aud else []) + enc + ac + [out], logf)
+    else:
+        return None
+    return do if os.path.isfile(out) and os.path.getsize(out) > 0 else None
+
+
+def remake_parts(j, d, m, src_job, plan, info, out, logf):
+    """Make again only the part(s) the change is about, each from its own first frame changed by the picture editor."""
+    sd = job_dir(src_job['id'])
+    parts = sorted([os.path.join(sd, f) for f in os.listdir(sd) if re.fullmatch(r'part\d+\.mp4', f)], key=lambda p: int(re.findall(r'\d+', os.path.basename(p))[0]))
+    if src_job.get('edit') or not parts:              # a video made in one go (or already changed once): the whole video is one part
+        parts = [file_path(j, 'source')]
+    n = len(parts)
+    want = sorted({int(x) for x in (plan.get('parts') or []) if str(x).isdigit() and 1 <= int(x) <= n}) or list(range(1, n + 1))
+    W, H = video_wh(parts[0])
+    if not W:
+        return 'failed', 'Could not read the earlier video.'
+    change = re.sub(r'\s+', ' ', str(plan.get('change') or j['edit']['ask'])).strip()[:600]
+    prompt = re.sub(r'\s+', ' ', str(plan.get('prompt') or '')).strip()[:6000] or (j['edit'].get('prompt') or '') + ' ' + change
+    free_chat_memory(logf)
+    new = list(parts)
+    for i, idx in enumerate(want):
+        p = parts[idx - 1]
+        set_progress(j['id'], int(i * 100 / len(want)), 'Changing part %d of %d' % (idx, n) if n > 1 else 'Changing your video')
+        first = os.path.join(d, 'edit-first%d.png' % idx)
+        ffmpeg(['-i', p, '-frames:v', '1', '-update', '1', first], logf)
+        start = keep_person(m, first, os.path.join(d, 'edit-first%d-changed.png' % idx), W, H,
+                            'Keep this picture exactly as it is: the same scene, people, framing and light. Only do this: ' + change, logf) or first
+        if cancelled(j['id']):
+            return 'cancelled', ''
+        seg = os.path.join(d, 'new-part%d.mp4' % idx)
+        frames = video_frames(media_seconds(p, logf) or 5)
+        cmd = [*cli_cmd(m), 'generate', '--local', '--no-download-missing', '--disable-preview', '--model', m['videoModel'], '--prompt', prompt,
+               '--width', str(W), '--height', str(H), '--output', seg, '--frames', str(frames), '--video-format', 'h264', '--image', start, '--crop']
+        if m.get('modelsDir'):
+            cmd += ['--models-dir', m['modelsDir']]
+        cmd += [str(x) for x in m.get('videoArgs') or []]
+        code = run_cli(cmd, logf)
+        if cancelled(j['id']):
+            return 'cancelled', ''
+        if code != 0 or not os.path.isfile(seg):
+            return 'failed', 'The changed part could not be made (code %s).' % code
+        new[idx - 1] = seg
+    if len(new) == 1:
+        shutil.copyfile(new[0], out)
+    else:
+        enc = h264(logf)
+        fixed = []
+        for i, p in enumerate(new):                 # the same size and speed for every part, so they join cleanly
+            q = os.path.join(d, 'join%d.mp4' % (i + 1))
+            ffmpeg(['-i', p, '-vf', 'scale=%d:%d,fps=25,setsar=1' % (W, H), '-an'] + enc + [q], logf)
+            fixed.append(q)
+        lst = os.path.join(d, 'parts.txt')
+        with open(lst, 'w') as fh:
+            fh.write(''.join("file '%s'\n" % p.replace("'", "'\\''") for p in fixed))
+        ffmpeg(['-f', 'concat', '-safe', '0', '-i', lst, '-c', 'copy', '-movflags', '+faststart', out], logf)
+    return None
+
+
+def run_video_edit(j, d, m, logf):
+    src = file_path(j, 'source')
+    if not src or not os.path.isfile(src):
+        return 'failed', 'The earlier video is no longer on the Mac.'
+    if not os.access(ad_cfg().get('ffmpeg') or '', os.X_OK):
+        return 'failed', 'Changing a video needs the Ad Maker set-up on the Mac (ffmpeg).'
+    try:
+        src_job = read_job(j['edit']['from'])
+    except Exception:
+        src_job = {'id': '', 'kind': j['edit'].get('fromKind')}
+    ad = src_job.get('kind') == 'ad' or j['edit'].get('fromKind') == 'ad'
+    secs = media_seconds(src, logf) or float(j.get('seconds') or 5)
+    sd = job_dir(src_job['id']) if src_job.get('id') else ''
+    nparts = len([f for f in os.listdir(sd) if re.fullmatch(r'part\d+\.mp4', f)]) if sd and os.path.isdir(sd) and not ad and not src_job.get('edit') else 1
+    info = {'secs': secs, 'nparts': max(1, nparts), 'ad': ad}
+    set_progress(j['id'], 2, 'Reading your change')
+    try:
+        plan = edit_plan(j, info, logf)
+    except RuntimeError:
+        raise
+    except Exception as x:
+        return 'failed', 'The AI could not read the change just now (%s). Try again.' % str(x)[:120]
+    out = os.path.join(d, 'result.mp4')
+    if os.path.exists(out):
+        os.remove(out)
+    kind = plan.get('type')
+    did = re.sub(r'\s+', ' ', str(plan.get('did') or '')).strip()[:200]
+    if kind == 'ad' or (kind == 'remake' and ad):
+        return 'failed', ('That change is about what the ad shows, so the ad has to be made again: use the Ad Maker with your change. '
+                          'Here I can make an ad shorter, cut a part, add words, music or a voice, change the sound, the light or the shape.')
+    if kind == 'remake':
+        r = remake_parts(j, d, m, src_job, plan, info, out, logf)
+        if r:
+            return r
+    else:
+        steps = [s for s in (plan.get('steps') or []) if isinstance(s, dict)][:8]
+        if not steps:
+            return 'failed', 'I could not tell what to change. Say it another way, for example "make it 5 seconds shorter" or "add the words Grand Opening at the top".'
+        bd = job_brand_dir(j)
+        cur, done = src, []
+        for k, st in enumerate(steps, 1):
+            set_progress(j['id'], 10 + int(80 * (k - 1) / len(steps)), 'Changing your video')
+            nxt = os.path.join(d, 'edit-step%d.mp4' % k)
+            if quick_step(st, cur, nxt, d, k, logf, bd):
+                cur, done = nxt, done + [st.get('do')]
+            if cancelled(j['id']):
+                return 'cancelled', ''
+        if not done:
+            return 'failed', 'That change could not be done on this video. Say it another way, or ask for a new video.'
+        ffmpeg(['-i', cur, '-c', 'copy', '-movflags', '+faststart', out], logf)
+    if not os.path.isfile(out) or os.path.getsize(out) == 0:
+        return 'failed', 'The changed video was not written.'
+    with LOCK:
+        jj = read_job(j['id'])
+        jj['did'] = did or 'Changed as you asked.'
+        jj['seconds'] = round(media_seconds(out, logf) or secs, 1)
+        save_job(jj)
+    return save_result(j, out, True, logf)
 
 
 # ---------- TrivediAI Ad Maker (trivedipos.com/ai, Dec 16 2026) ----------
