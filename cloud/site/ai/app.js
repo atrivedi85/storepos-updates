@@ -377,6 +377,12 @@ async function send(text) {
   if (!text && docs.length) text = docs.length > 1 ? 'Read these files.' : 'Read this file.';
   if (!text && pics.length) text = pics.length > 1 ? 'What is in these pictures?' : 'What is in this picture?';
   if (!text || busy) return;
+  const D0 = window.trivediDesktop, desk = !!(D0 && D0.previewHtml);
+  if (desk && cur && !pics.length && !docs.length && REOPEN.test(text) && currentPage()) {   // "open it in the browser" with a page already made: just show it again, no AI needed
+    const pg = currentPage(); cur.msgs.push({ role: 'user', content: text });
+    showLive(pg).then(ok => { cur.msgs.push({ role: 'assistant', content: ok ? 'It is open in the browser on the right.' : 'I could not open it in the browser. Press Open preview on the page above.' }); $('#q').value = ''; $('#q').style.height = 'auto'; save(); drawChats(); drawThread(true); });
+    return;
+  }
   if (!cur) { cur = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), msgs: [], proj: newProj }; chats.unshift(cur); newProj = ''; }
   const photos = pics.map(x => x.file).filter(Boolean);   // the photos he added: if the AI decides to make a picture / video from them, they are its start
   const um = { role: 'user', content: text }; if (docs.length) { um.docs = docs.map(d => ({ name: d.name, kind: d.kind, chars: d.chars, text: d.text })); docs = []; drawAtt(); }
@@ -388,7 +394,10 @@ async function send(text) {
     let room = 4;   // at most 4 pictures go with a question: the newest ones (full size while the page is open, else the small copy)
     const list = cur.msgs.slice(0, -1).map(m => m.media ? mediaNote(m) : !m.ask && m.content ? { role: m.role, content: withDocs(m), m } : null).filter(Boolean).reverse().map(o => {
       const x = { role: o.role, content: o.content }; if (o.m.imgs && o.m.imgs.length && room > 0) { const all = BIG[o.m.at] || o.m.imgs.map(i => i.thumb); x.images = all.slice(0, room).map(u => String(u).replace(/^data:image\/\w+;base64,/, '')); room -= x.images.length; } return x; }).reverse();
-    const r = await api('POST', 'ask', { model: $('#model').value, project: cur.proj || '', auto: true, build: buildOn(), messages: list });
+    const cp = currentPage(), small = !!(cp && cp.body.length <= PAGE_SEND_MAX);   // the page the person is looking at goes with the question
+    const ask = { model: $('#model').value, project: cur.proj || '', auto: true, build: buildOn(), desktop: desk, messages: small ? list.map(x => x.role === 'assistant' ? { ...x, content: stripPages(x.content) || x.content } : x) : list };
+    if (cp) ask.page = small ? { name: cp.name, html: cp.body } : { name: cp.name, tooBig: true };
+    const r = await api('POST', 'ask', ask);
     busy.id = r.id; let from = 0, miss = 0;
     for (;;) {
       await new Promise(res => setTimeout(res, 450));
@@ -415,6 +424,7 @@ async function send(text) {
   }
   if (!a.content && !a.error) a.error = 'No answer came back. Try again.';
   setBusy(null); save(); drawThread(true); $('#q').focus();
+  if (!a.error && desk) { const ps = pagesIn(a.content); if (ps.length) showLive(ps[ps.length - 1]); }   // a page (or a changed page) is shown in the browser on the right by itself
 }
 function mediaNote(m) {   // what the AI made earlier, in words, so "make it night" can be written as a full new description
   const x = m.media; if (!x || (x.mode !== 'image' && x.mode !== 'video') || !x.prompt) return null;
@@ -724,6 +734,30 @@ const PAGE_CSS = 'html,body{margin:0;height:100%;background:#1f1e1d}iframe{borde
 function pageShell(html, name) {   // the page sits in a sandboxed frame (no access to this site, its sign-in or its data), whether it opens in a tab or in the desktop app's browser pane
   return '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>' + esc(name || 'Preview') + '</title><style>' + PAGE_CSS + '</style><iframe sandbox="allow-scripts allow-forms allow-popups" srcdoc="' + esc(html) + '" title="' + esc(name || 'Preview') + '"></iframe>';
 }
+/* Dec 19 2026: live page. The latest web page of this chat is the "current page": inside the desktop app it opens by itself in the browser on the right,
+   follow-up messages carry it to the AI ("make the header blue"), and the new version replaces it there. */
+const PAGE_SEND_MAX = 60000;   // bigger pages are not sent to the AI (the AI is told it is too big)
+function pageOf(part) {   // one ``` block (text between the fences) -> a page {name, body} or null, same rules as md()
+  const nl = part.indexOf('\n'), head = nl >= 0 ? part.slice(0, nl).trim() : '', code = (nl >= 0 ? part.slice(nl + 1) : part).replace(/\n$/, ''), fm = /^(document|webpage)\b\s*(.*)$/i.exec(head);
+  if (fm && (fm[1].toLowerCase() === 'webpage' || /\.html?\s*$/i.test(fm[2]))) return { name: fm[2].trim() || 'website.html', body: code };
+  if (/^html?$/i.test(head) && isPage(code)) return { name: 'website.html', body: code };
+  return null;
+}
+function pagesIn(text) { const parts = String(text || '').split(/```/); return parts.map((x, i) => i % 2 && i < parts.length - 1 ? pageOf(x) : null).filter(Boolean); }
+function currentPage() {   // the newest page in this chat
+  if (!cur) return null;
+  for (let i = cur.msgs.length - 1; i >= 0; i--) { const m = cur.msgs[i]; if (m.role !== 'assistant' || !m.content) continue; const ps = pagesIn(m.content); if (ps.length) return ps[ps.length - 1]; }
+  return null;
+}
+function stripPages(text) {   // the page itself travels once, in the note; older copies in the chat history are left out
+  const parts = String(text).split(/```/);
+  return parts.map((x, i) => i % 2 && i < parts.length - 1 && pageOf(x) ? '(a web page was here)' : (i % 2 ? '```' + x + (i < parts.length - 1 ? '```' : '') : x)).join('');
+}
+function showLive(p) {   // desktop app: put the page in the browser on the right (raw page: its scripts and saved data work there; the pane keeps no TrivediAI sign-in)
+  const D = window.trivediDesktop; if (!D || !D.previewHtml || !p) return Promise.resolve(false);
+  return Promise.resolve(D.previewHtml(p.body, p.name)).catch(() => false);
+}
+const REOPEN = /^\s*(?:(?:ok(?:ay)?|yes|please|hey|now)[,.! ]*\s*)*(?:can you |could you |would you )?(?:please )?(?:go ahead and )?(?:open|show|pull up|display|reopen|launch|run|load|test)\s+(?:me\s+)?(?:it|that|this|the page|that page|this page|the website|the site|the app|my page|my website|the preview)(?:\s+(?:up\s+)?(?:in|on|onto|into)\s+(?:the\s+|my\s+)?(?:browser|preview|right|pane|side|screen))?(?:\s+(?:for me|now|please|again))*\s*[.!?]*\s*$/i;
 function fileCard(kind, name, body) {
   const k = kind + '|' + name + '|' + body; if (!FILES.has(k)) FILES.set(k, { id: 'f' + FILES.size, kind, name, body }); const f = FILES.get(k), id = f.id;
   if (kind === 'document') {
@@ -785,7 +819,7 @@ async function fileAct(act, id, btn) {
   if (act === 'html') return save2(new Blob([f.body], { type: 'text/html;charset=utf-8' }), fname2(f.name, '.html'));
   if (act === 'open') {
     const shell = pageShell(f.body, f.name), D = window.trivediDesktop;
-    if (D && D.previewHtml) { D.previewHtml(shell).then(ok => { if (!ok) alert('The preview could not be opened. Press Download .html and open the file instead.'); }).catch(() => alert('The preview could not be opened. Press Download .html and open the file instead.')); return; }   // inside the desktop app: the browser pane on the right
+    if (D && D.previewHtml) { D.previewHtml(f.body, f.name).then(ok => { if (!ok) alert('The preview could not be opened. Press Download .html and open the file instead.'); }).catch(() => alert('The preview could not be opened. Press Download .html and open the file instead.')); return; }   // inside the desktop app: the browser pane on the right
     const u = URL.createObjectURL(new Blob([shell], { type: 'text/html;charset=utf-8' })), w = window.open(u, '_blank'); if (!w) alert('Your browser blocked the new tab. Allow pop-ups for this site, or press Download .html.'); setTimeout(() => URL.revokeObjectURL(u), 120000); return;
   }
   if (act === 'word') return save2(new Blob(['<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"></head><body>' + f.body.replace(/<script[\s\S]*?<\/script>/gi, '').replace(/^[\s\S]*?<body[^>]*>|<\/body>[\s\S]*$/gi, '') + '</body></html>'], { type: 'application/msword' }), fname2(f.name, '.doc'));
