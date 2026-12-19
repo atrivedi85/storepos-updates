@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Alex Morgan | [Your profession]</title>
+<meta name="description" content="Alex Morgan is a [profession] based in [City]. See selected work, learn more and get in touch.">
+<style>
+:root{--bg:#fbfaf8;--ink:#17171c;--muted:#585866;--accent:#5b3df5;--accent-d:#4527d6;--soft:#efeafe;--card:#fff;--line:#e5e2dc;--dark:#17171c;--r:18px}
+*{box-sizing:border-box}[hidden]{display:none!important}html{scroll-behavior:smooth}
+body{margin:0;font:18px/1.7 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg)}
+h1,h2,h3{line-height:1.1;margin:0 0 .5em;letter-spacing:-.02em}h2{font-size:clamp(1.8rem,4.4vw,2.6rem)}h3{font-size:1.25rem}p{margin:0 0 1em;color:var(--muted)}a{color:var(--accent-d)}
+.wrap{max-width:1040px;margin:0 auto;padding:0 22px}section{padding:84px 0}
+.eyebrow{display:block;font-weight:700;color:var(--accent-d);font-size:.9rem;margin-bottom:10px}
+.btn{display:inline-block;padding:13px 26px;border-radius:999px;background:var(--accent);color:#fff;font-weight:700;text-decoration:none;border:2px solid var(--accent);transition:transform .15s,background .15s}
+.btn:hover{background:var(--accent-d);transform:translateY(-2px)}.btn.line{background:transparent;color:var(--ink);border-color:var(--ink)}.btn.line:hover{background:var(--ink);color:#fff}
+a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+header.bar{position:sticky;top:0;z-index:20;background:rgba(251,250,248,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.bar .wrap{display:flex;align-items:center;justify-content:space-between;height:64px}
+.logo{font-weight:800;font-size:1.15rem;color:var(--ink);text-decoration:none}.logo i{color:var(--accent);font-style:normal}
+nav ul{display:flex;gap:26px;list-style:none;margin:0;padding:0}nav a{color:var(--ink);text-decoration:none;font-weight:600;font-size:.95rem;padding:6px 0;border-bottom:2px solid transparent}nav a:hover{border-color:var(--accent)}
+.menu{display:none;background:none;border:2px solid var(--ink);color:var(--ink);border-radius:8px;padding:6px 12px;font:inherit;font-weight:700;cursor:pointer}
+.hero{padding:110px 0 80px}.hero .wrap{display:grid;grid-template-columns:1.3fr .7fr;gap:50px;align-items:center}
+.hero h1{font-size:clamp(2.5rem,7vw,4.6rem);font-weight:800}.hero h1 em{font-style:normal;color:var(--accent)}
+.hero p{font-size:1.25rem;max-width:560px}.cta{display:flex;gap:14px;flex-wrap:wrap;margin-top:26px}
+.avatar{aspect-ratio:1;border-radius:50%;background:conic-gradient(from 200deg,#5b3df5,#ff7ab6,#ffb86b,#5b3df5);display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800;font-size:4.5rem;box-shadow:0 24px 50px rgba(91,61,245,.3);max-width:300px;width:100%;justify-self:center}
+.projects{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:26px}
+.proj{background:var(--card);border:1px solid var(--line);border-radius:var(--r);overflow:hidden;text-decoration:none;color:inherit;display:block;transition:transform .2s,box-shadow .2s}
+.proj:hover{transform:translateY(-5px);box-shadow:0 18px 40px rgba(40,30,90,.14)}
+.thumb{height:190px;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;letter-spacing:.06em}
+.t1{background:linear-gradient(135deg,#5b3df5,#8b6dff)}.t2{background:linear-gradient(135deg,#0f766e,#34d399)}.t3{background:linear-gradient(135deg,#be185d,#fb923c)}.t4{background:linear-gradient(135deg,#1e293b,#475569)}
+.proj .in{padding:22px 24px 26px}.proj p{margin:0}.tag{display:inline-block;background:var(--soft);color:var(--accent-d);font-size:.78rem;font-weight:700;border-radius:999px;padding:3px 12px;margin-bottom:10px}
+.about{background:var(--soft)}.split{display:grid;grid-template-columns:1fr 1fr;gap:50px}
+.skills{display:flex;flex-wrap:wrap;gap:10px;padding:0;list-style:none;margin:0}.skills li{background:#fff;border:1px solid #d9d1fb;border-radius:999px;padding:7px 16px;font-weight:600;font-size:.95rem}
+.timeline{border-left:3px solid var(--accent);padding-left:22px}.timeline div{margin-bottom:22px}.timeline b{display:block}.timeline span{color:var(--muted);font-size:.92rem}
+.contact{background:var(--dark);color:#e8e8f0;text-align:center}.contact h2{color:#fff}.contact p{color:#c9c9d6;max-width:520px;margin:0 auto 1.2em}.contact .eyebrow{color:#b6a6ff}
+.contact .btn{background:#fff;color:var(--ink);border-color:#fff}.contact .btn:hover{background:#e8e2ff}
+.links{margin-top:26px;display:flex;justify-content:center;gap:22px;flex-wrap:wrap}.links a{color:#fff}
+footer{background:#0e0e12;color:#a9a9ba;padding:26px 0;text-align:center;font-size:.9rem}
+@media(max-width:780px){.menu{display:block}nav{display:none;position:absolute;top:64px;left:0;right:0;background:var(--bg);padding:10px 22px 20px;border-bottom:1px solid var(--line)}nav.open{display:block}nav ul{flex-direction:column;gap:4px}nav a{display:block;padding:12px 0}.hero{padding:60px 0 40px}.hero .wrap,.split{grid-template-columns:1fr}.avatar{order:-1;max-width:170px;font-size:2.8rem;justify-self:start}section{padding:56px 0}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<header class="bar"><div class="wrap">
+<a class="logo" href="#top">Alex Morgan<i>.</i></a>
+<button class="menu" id="menu" aria-expanded="false" aria-controls="nav">Menu</button>
+<nav id="nav" aria-label="Main"><ul><li><a href="#work">Work</a></li><li><a href="#about">About</a></li><li><a href="#contact">Contact</a></li></ul></nav>
+</div></header>
+<main id="top">
+<section class="hero"><div class="wrap">
+<div><span class="eyebrow">[Profession] in [City]</span>
+<h1>Hi, I'm Alex. I make things that <em>work well</em> and look great.</h1>
+<p>[One or two sentences about what you do and who you help. Keep it plain and friendly.]</p>
+<div class="cta"><a class="btn" href="#work">See my work</a><a class="btn line" href="#contact">Say hello</a></div></div>
+<div class="avatar" role="img" aria-label="Photo placeholder">AM</div>
+</div></section>
+<section id="work" style="padding-top:40px"><div class="wrap">
+<span class="eyebrow">Selected work</span><h2>Recent projects</h2>
+<div class="projects">
+<a class="proj" href="#contact"><div class="thumb t1">[PROJECT IMAGE]</div><div class="in"><span class="tag">[Category]</span><h3>[Project one]</h3><p>One sentence on the problem, what you did and the result.</p></div></a>
+<a class="proj" href="#contact"><div class="thumb t2">[PROJECT IMAGE]</div><div class="in"><span class="tag">[Category]</span><h3>[Project two]</h3><p>One sentence on the problem, what you did and the result.</p></div></a>
+<a class="proj" href="#contact"><div class="thumb t3">[PROJECT IMAGE]</div><div class="in"><span class="tag">[Category]</span><h3>[Project three]</h3><p>One sentence on the problem, what you did and the result.</p></div></a>
+<a class="proj" href="#contact"><div class="thumb t4">[PROJECT IMAGE]</div><div class="in"><span class="tag">[Category]</span><h3>[Project four]</h3><p>One sentence on the problem, what you did and the result.</p></div></a>
+</div></div></section>
+<section id="about" class="about"><div class="wrap split">
+<div><span class="eyebrow">About me</span><h2>A little about me</h2><p>[Write a short, personal paragraph: where you are from, what you care about and how you like to work.]</p><p>When I am not working, [hobby or interest].</p>
+<ul class="skills"><li>[Skill one]</li><li>[Skill two]</li><li>[Skill three]</li><li>[Skill four]</li><li>[Skill five]</li></ul></div>
+<div><h3>Experience</h3><div class="timeline"><div><b>[Role], [Company]</b><span>[Year] - Present</span></div><div><b>[Role], [Company]</b><span>[Year] - [Year]</span></div><div><b>[Degree or training], [School]</b><span>[Year]</span></div></div></div>
+</div></section>
+<section id="contact" class="contact"><div class="wrap">
+<span class="eyebrow">Contact</span><h2>Let's work together</h2>
+<p>Have a project, a question or just want to say hi? I usually reply within a day.</p>
+<a class="btn" href="mailto:hello@example.com">[email address]</a>
+<div class="links"><a href="#contact">[LinkedIn]</a><a href="#contact">[Instagram]</a><a href="tel:+10000000000">[phone number]</a></div>
+</div></section>
+</main>
+<footer>&copy; <span id="yr">2026</span> Alex Morgan &middot; [City]</footer>
+<script>
+var m=document.getElementById('menu'),n=document.getElementById('nav');
+m.addEventListener('click',function(){var o=n.classList.toggle('open');m.setAttribute('aria-expanded',o)});
+n.addEventListener('click',function(e){if(e.target.tagName==='A'){n.classList.remove('open');m.setAttribute('aria-expanded',false)}});
+document.getElementById('yr').textContent=new Date().getFullYear();
+</script>
+</body>
+</html>

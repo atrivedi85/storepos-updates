@@ -12,7 +12,8 @@ export GIT_TERMINAL_PROMPT=0
 say "start: $(date)"
 
 say "== 1. Trivedi Home files =="
-for f in trivedi_home.py code_agent.py; do cp "$S/$f" "$D/$f" && say "copied $f"; done
+for f in trivedi_home.py code_agent.py site_kit.py; do [ -f "$S/$f" ] && cp "$S/$f" "$D/$f" && say "copied $f"; done
+[ -d "$S/site-kit" ] && rm -rf "$D/site-kit" && cp -R "$S/site-kit" "$D/site-kit" && say "copied site-kit (website templates)" 
 say "version: $(grep -m1 '^VERSION' "$D/trivedi_home.py" | cut -c1-60)"
 
 say "== 2. the Mac's copy of the code =="

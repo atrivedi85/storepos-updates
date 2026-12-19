@@ -120,6 +120,8 @@ The entry names the agent and app, explains what changed, links the branch, comm
 
 ## Log
 
+- **Dec 19 2026 - Claude helper - TrivediAI website skill pack (NOT live, branch `site-skill-pack`).** `home/agent/site-kit/` has 6 starter pages (hotel, restaurant, shop, service, portfolio, landing) plus `sections.md` (pricing, FAQ, reviews, gallery, hours, map, form). `home/agent/site_kit.py` picks the closest by keywords (landing if none fit); `build_kit_text()` in `trivedi_home.py` adds that template to the builder's FIRST step of an empty project. `install.sh` and `setup-code.sh` copy `site_kit.py` and `site-kit/` to `~/TrivediHome`; the builder works as before if they are missing. Tests: `home/agent/test_site_kit.py`; cloud 114, hotel 458 pass. NOT finished: not tried with the real Mac model; not merged to main; Mac needs install.sh re-run when it goes live.
+
 - **Dec 19 2:05 pm, Claude (cloud):** FIX live: app.js send() used `make` outside the try block where it was declared (ReferenceError after every chat answer, chats stuck on "Thinking"). Declared at the top of send(). Also LIVE: TrivediAI Desktop 0.4.1 published (trivediai-desktop-latest) + Download page section + sidebar link.
 
 - **Dec 19 1:40 pm, Claude (cloud):** LIVE (owner OK): TrivediAI chat has no Picture / Video buttons; the chat AI decides (make_picture / make_video tools, branch ai-auto-media merged). Mac program 1.23.0 installed with file 50 (tested first with file 49: 10/10 right on gpt-oss and qwen3-vl). Android app unchanged (never sends auto:true) until 1.0.3.

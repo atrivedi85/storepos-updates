@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Casa Fornello | Wood-fired pizza and pasta in [City]</title>
+<meta name="description" content="Wood-fired pizza, fresh pasta and good coffee in [City]. Dine in, take out or order ahead.">
+<style>
+:root{--ink:#2b1d16;--brick:#a8321f;--brick-d:#7e2314;--cream:#fbf3e4;--sand:#f1e3c8;--olive:#4d5a2a;--muted:#5d4a3e;--card:#fffaf0;--r:16px}
+*{box-sizing:border-box}[hidden]{display:none!important}html{scroll-behavior:smooth}
+body{margin:0;font:17px/1.65 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--cream)}
+h1,h2,h3{font-family:Georgia,"Times New Roman",serif;line-height:1.15;margin:0 0 .5em}
+h2{font-size:clamp(1.8rem,4.2vw,2.6rem);color:var(--brick-d)}h3{font-size:1.2rem}p{margin:0 0 1em}a{color:var(--brick-d)}
+.wrap{max-width:1080px;margin:0 auto;padding:0 20px}section{padding:76px 0}
+.eyebrow{display:block;font-style:italic;font-family:Georgia,serif;color:var(--olive);font-size:1.1rem;margin-bottom:6px}
+.btn{display:inline-block;padding:13px 28px;border-radius:10px;background:var(--brick);color:#fff;font-weight:700;text-decoration:none;border:2px solid var(--brick);transition:transform .15s,background .15s}
+.btn:hover{background:var(--brick-d);transform:translateY(-2px)}
+.btn.light{background:var(--cream);color:var(--brick-d);border-color:var(--cream)}.btn.light:hover{background:#fff}
+.btn.line{background:transparent;color:#fff;border-color:#fff}.btn.line:hover{background:rgba(255,255,255,.15)}
+a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--olive);outline-offset:3px}
+header.bar{position:sticky;top:0;z-index:20;background:var(--cream);border-bottom:3px solid var(--brick)}
+.bar .wrap{display:flex;align-items:center;justify-content:space-between;height:66px}
+.logo{font-family:Georgia,serif;font-size:1.45rem;font-weight:700;color:var(--brick);text-decoration:none;letter-spacing:.02em}
+nav ul{display:flex;gap:26px;list-style:none;margin:0;padding:0;align-items:center}
+nav a{color:var(--ink);text-decoration:none;font-weight:600;padding:6px 2px;border-bottom:2px solid transparent}nav a:hover{border-color:var(--brick)}
+nav a.btn{color:#fff;padding:9px 20px}nav a.btn:hover{border-color:var(--brick-d)}
+.menu{display:none;background:none;border:2px solid var(--brick);color:var(--brick);border-radius:8px;padding:6px 12px;font:inherit;font-weight:700;cursor:pointer}
+.hero{background:linear-gradient(120deg,rgba(60,18,8,.94),rgba(126,35,20,.88)),radial-gradient(circle at 80% 20%,#e0a43a,transparent 50%),#7e2314;color:#fff;padding:120px 0 110px;position:relative;overflow:hidden}
+.hero:after{content:"";position:absolute;right:-90px;top:-90px;width:380px;height:380px;border-radius:50%;border:60px solid rgba(255,255,255,.06)}
+.hero h1{font-size:clamp(2.4rem,6.5vw,4.4rem);max-width:13ch;color:#fff}.hero .eyebrow{color:#f4d58d}
+.hero p{font-size:1.2rem;max-width:520px;color:#fbeee0}.cta{display:flex;gap:14px;flex-wrap:wrap;margin-top:28px}
+.tabs{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 28px}
+.tab{padding:9px 20px;border-radius:999px;border:2px solid var(--brick);background:transparent;color:var(--brick-d);font:inherit;font-weight:700;cursor:pointer}
+.tab[aria-selected=true],.tab:hover{background:var(--brick);color:#fff}
+.menu-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px 40px}
+.item{display:flex;gap:10px;align-items:baseline;padding:14px 0;border-bottom:1px dotted #b49a7e}
+.item h3{margin:0;font-size:1.1rem}.item p{margin:2px 0 0;color:var(--muted);font-size:.95rem}
+.item .d{flex:1}.item .pr{font-weight:700;color:var(--brick-d);white-space:nowrap}
+.band{background:var(--sand)}.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:24px}
+.card{background:var(--card);border-radius:var(--r);padding:26px;border:1px solid #e7d6b5;box-shadow:0 4px 16px rgba(80,40,10,.08);transition:transform .2s}.card:hover{transform:translateY(-4px)}
+.dot{width:44px;height:44px;border-radius:50%;background:var(--brick);margin-bottom:14px;box-shadow:inset 0 0 0 8px var(--brick-d)}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:44px;align-items:center}
+.ph{aspect-ratio:4/3;border-radius:var(--r);background:radial-gradient(circle at 30% 30%,#e9b45b,#a8321f 60%,#5a1a0e);display:flex;align-items:center;justify-content:center;color:#ffe9c8;letter-spacing:.1em;font-size:.85rem}
+table{width:100%;border-collapse:collapse}td{padding:10px 0;border-bottom:1px solid #d9c6a2}td:last-child{text-align:right;font-weight:600}
+.reserve{background:var(--olive);color:#f4f6ea}.reserve h2{color:#fff}.reserve .eyebrow{color:#e5ecb8}.reserve a{color:#fff}
+form.r{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;align-items:end;margin-top:20px}
+label{display:block;font-size:.8rem;font-weight:700;margin-bottom:4px;text-transform:uppercase;letter-spacing:.06em}
+input,select{width:100%;padding:12px;border:0;border-radius:10px;font:inherit;background:#fff;color:var(--ink)}
+footer{background:#2b1d16;color:#e8d9c3;padding:36px 0;font-size:.95rem}footer a{color:#fff}
+@media(max-width:760px){.menu{display:block}nav{display:none;position:absolute;top:66px;left:0;right:0;background:var(--cream);padding:10px 20px 20px;border-bottom:3px solid var(--brick)}nav.open{display:block}nav ul{flex-direction:column;align-items:stretch;gap:4px}nav a{display:block;padding:12px 0}nav a.btn{text-align:center}.split{grid-template-columns:1fr}section{padding:52px 0}.hero{padding:76px 0 70px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<header class="bar"><div class="wrap">
+<a class="logo" href="#top">Casa Fornello</a>
+<button class="menu" id="menu" aria-expanded="false" aria-controls="nav">Menu</button>
+<nav id="nav" aria-label="Main"><ul><li><a href="#menu-sec">Menu</a></li><li><a href="#story">Our story</a></li><li><a href="#visit">Visit</a></li><li><a class="btn" href="#reserve">Reserve a table</a></li></ul></nav>
+</div></header>
+<main id="top">
+<section class="hero"><div class="wrap">
+<span class="eyebrow">Wood-fired &middot; made fresh daily</span>
+<h1>Pizza the way it should be</h1>
+<p>Hand-stretched dough, a hot oak fire and ingredients from people we know. Dine in, take out or bring the whole family.</p>
+<div class="cta"><a class="btn light" href="#menu-sec">See the menu</a><a class="btn line" href="#reserve">Reserve a table</a></div>
+</div></section>
+<section id="menu-sec"><div class="wrap">
+<span class="eyebrow">What we cook</span><h2>The menu</h2>
+<div class="tabs" role="tablist" aria-label="Menu sections">
+<button class="tab" role="tab" aria-selected="true" data-t="pizza">Pizza</button>
+<button class="tab" role="tab" aria-selected="false" data-t="pasta">Pasta</button>
+<button class="tab" role="tab" aria-selected="false" data-t="drinks">Coffee &amp; sweets</button></div>
+<div class="menu-list" id="pizza">
+<div class="item"><div class="d"><h3>Margherita</h3><p>Tomato, fresh mozzarella, basil, olive oil.</p></div><span class="pr">[$]</span></div>
+<div class="item"><div class="d"><h3>Pepperoni</h3><p>Spicy pepperoni, mozzarella, tomato.</p></div><span class="pr">[$]</span></div>
+<div class="item"><div class="d"><h3>The Garden</h3><p>Roasted peppers, mushrooms, onion, olives.</p></div><span class="pr">[$]</span></div>
+<div class="item"><div class="d"><h3>Sausage and Fennel</h3><p>House sausage, fennel, mozzarella, chili honey.</p></div><span class="pr">[$]</span></div>
+</div>
+<div class="menu-list" id="pasta" hidden>
+<div class="item"><div class="d"><h3>Spaghetti Pomodoro</h3><p>Slow-cooked tomato sauce, basil, parmesan.</p></div><span class="pr">[$]</span></div>
+<div class="item"><div class="d"><h3>Fettuccine Alfredo</h3><p>Cream, butter, parmesan, black pepper.</p></div><span class="pr">[$]</span></div>
+<div class="item"><div class="d"><h3>Baked Lasagna</h3><p>Layers of beef ragu, ricotta and mozzarella.</p></div><span class="pr">[$]</span></div>
+<div class="item"><div class="d"><h3>Penne Arrabbiata</h3><p>Garlic, chili and tomato. A little hot.</p></div><span class="pr">[$]</span></div>
+</div>
+<div class="menu-list" id="drinks" hidden>
+<div class="item"><div class="d"><h3>Espresso and Cappuccino</h3><p>Rich, smooth and made to order.</p></div><span class="pr">[$]</span></div>
+<div class="item"><div class="d"><h3>Tiramisu</h3><p>Made in house every morning.</p></div><span class="pr">[$]</span></div>
+<div class="item"><div class="d"><h3>Italian Soda</h3><p>Ask for today's flavors.</p></div><span class="pr">[$]</span></div>
+<div class="item"><div class="d"><h3>Gelato</h3><p>Two scoops, rotating flavors.</p></div><span class="pr">[$]</span></div>
+</div>
+<p style="margin-top:22px;color:var(--muted)">Please tell us about any food allergies. Prices and items may change.</p>
+</div></section>
+<section id="story" class="band"><div class="wrap split">
+<div class="ph" role="img" aria-label="Photo placeholder">[PHOTO: the kitchen or the oven]</div>
+<div><span class="eyebrow">Our story</span><h2>Simple food, made with care</h2><p>[Write two or three sentences about who you are, how long you have cooked in [City], and what makes your food special.]</p><p>We bake our bread every morning, make our sauce from scratch and treat every guest like family.</p></div>
+</div></section>
+<section><div class="wrap"><div class="cols">
+<div class="card"><div class="dot"></div><h3>Dine in</h3><p>A warm, relaxed room for dates, families and big tables.</p></div>
+<div class="card"><div class="dot"></div><h3>Take out</h3><p>Order ahead at [phone number] and skip the wait.</p></div>
+<div class="card"><div class="dot"></div><h3>Catering</h3><p>Pizza for parties, offices and events. Ask for a quote.</p></div>
+</div></div></section>
+<section id="reserve" class="reserve"><div class="wrap">
+<span class="eyebrow">Join us</span><h2>Reserve a table</h2><p>Tell us when you are coming and we will confirm by phone or email.</p>
+<form class="r" onsubmit="event.preventDefault();this.querySelector('button').textContent='Thank you, we will confirm soon'">
+<div><label for="d">Date</label><input id="d" type="date" required></div>
+<div><label for="t">Time</label><input id="t" type="time" required></div>
+<div><label for="p">People</label><select id="p"><option>2</option><option>3</option><option>4</option><option>5</option><option>6+</option></select></div>
+<div><label for="nm">Your name</label><input id="nm" required></div>
+<button class="btn light" type="submit">Request</button></form>
+</div></section>
+<section id="visit"><div class="wrap split">
+<div><span class="eyebrow">Find us</span><h2>Come hungry</h2><p>[street address]<br>[City], [State] [ZIP]</p><p><a href="tel:+10000000000">[phone number]</a> &middot; <a href="mailto:hello@example.com">[email address]</a></p></div>
+<table aria-label="Opening hours"><tr><td>Monday - Thursday</td><td>[11:00 - 9:00]</td></tr><tr><td>Friday - Saturday</td><td>[11:00 - 10:00]</td></tr><tr><td>Sunday</td><td>[12:00 - 8:00]</td></tr></table>
+</div></section>
+</main>
+<footer><div class="wrap">&copy; <span id="yr">2026</span> Casa Fornello &middot; [street address], [City] &middot; <a href="tel:+10000000000">[phone number]</a></div></footer>
+<script>
+var m=document.getElementById('menu'),n=document.getElementById('nav');
+m.addEventListener('click',function(){var o=n.classList.toggle('open');m.setAttribute('aria-expanded',o)});
+n.addEventListener('click',function(e){if(e.target.tagName==='A'){n.classList.remove('open');m.setAttribute('aria-expanded',false)}});
+document.querySelectorAll('.tab').forEach(function(b){b.addEventListener('click',function(){
+document.querySelectorAll('.tab').forEach(function(x){x.setAttribute('aria-selected',x===b)});
+['pizza','pasta','drinks'].forEach(function(id){document.getElementById(id).hidden=(id!==b.dataset.t)})})});
+document.getElementById('yr').textContent=new Date().getFullYear();
+</script>
+</body>
+</html>

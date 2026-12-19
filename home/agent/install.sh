@@ -5,7 +5,8 @@ set -e
 S="$(cd "$(dirname "$0")" && pwd)"
 D="$HOME/TrivediHome"
 mkdir -p "$D/data"
-[ "$S" = "$D" ] || for f in trivedi_home.py code_agent.py tts.py caption.swift; do if [ -f "$S/$f" ]; then cp "$S/$f" "$D/"; fi; done   # tts.py, caption.swift: Ad Maker (setup-ad.sh sets those up)
+[ "$S" = "$D" ] || for f in trivedi_home.py code_agent.py tts.py caption.swift site_kit.py; do if [ -f "$S/$f" ]; then cp "$S/$f" "$D/"; fi; done
+[ "$S" = "$D" ] || { [ -d "$S/site-kit" ] && rm -rf "$D/site-kit" && cp -R "$S/site-kit" "$D/site-kit"; } || true   # website starter templates (site_kit.py finds them next to itself)   # tts.py, caption.swift: Ad Maker (setup-ad.sh sets those up)
 [ -f "$D/config.json" ] || sed "s|~/TrivediHome|$D|" "$S/config.example.json" > "$D/config.json"
 chmod 600 "$D/config.json"
 haskey() { /usr/bin/python3 -c 'import json,re,sys; sys.exit(0 if re.fullmatch(r"[a-f0-9]{64}", json.load(open(sys.argv[1])).get("key") or "") else 1)' "$D/config.json"; }
