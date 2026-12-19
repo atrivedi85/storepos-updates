@@ -1,0 +1,63 @@
+name: desktop-trivediai
+# Builds the TrivediAI Desktop installer for Windows. Pushing a new version in desktop-trivediai/package.json publishes it.
+# By hand: Actions > desktop-trivediai > Run workflow (tick "publish" to put it on the download page; leave it off to only test the build).
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Publish the installer (leave off to only build)'
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+    paths: ['desktop-trivediai/package.json']
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: desktop-trivediai
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop-trivediai/package-lock.json
+      - run: npm ci
+      - name: Safety tests
+        run: npm test
+      - name: Build the installer
+        run: npx electron-builder --win nsis --publish never
+      - name: Check the update file points at the installer
+        shell: bash
+        run: |
+          ls release
+          grep -E "^path: TrivediAI-Setup.exe$" release/latest.yml
+          test -f release/TrivediAI-Setup.exe
+          test -f release/TrivediAI-Setup.exe.blockmap
+      - name: Keep a copy with the version in its name
+        shell: bash
+        run: |
+          V=$(node -p "require('./package.json').version")
+          cp release/TrivediAI-Setup.exe "release/TrivediAI-Setup-$V.exe"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TrivediAI-Setup
+          path: |
+            desktop-trivediai/release/TrivediAI-Setup.exe
+            desktop-trivediai/release/TrivediAI-Setup.exe.blockmap
+            desktop-trivediai/release/latest.yml
+      - name: Publish to the release trivediai-desktop-latest
+        if: github.event_name == 'push' || inputs.publish
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=$(node -p "require('./package.json').version")
+          gh release create trivediai-desktop-latest --repo "$GITHUB_REPOSITORY" --title "TrivediAI Desktop" --notes "TrivediAI for Windows. Download TrivediAI-Setup.exe and run it. It updates itself." || true
+          gh release upload trivediai-desktop-latest --repo "$GITHUB_REPOSITORY" release/TrivediAI-Setup.exe release/TrivediAI-Setup.exe.blockmap release/latest.yml "release/TrivediAI-Setup-$V.exe" --clobber

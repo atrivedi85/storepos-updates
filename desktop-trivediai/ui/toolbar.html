@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:#1f1e1d;color:#f4f1ea;font:14px/1.2 "Segoe UI",system-ui,sans-serif;overflow:hidden}
+.bar{display:flex;align-items:center;gap:6px;height:100%;padding:0 8px}
+button{font:inherit;color:inherit;background:#34322f;border:0;border-radius:8px;height:30px;min-width:32px;padding:0 10px;cursor:pointer}
+button:hover:not(:disabled){background:#46433f}button:disabled{opacity:.35;cursor:default}
+input{flex:1;min-width:60px;height:30px;border:1px solid #46433f;border-radius:8px;background:#141312;color:inherit;padding:0 10px;font:inherit}
+input:focus{outline:2px solid #F2B01E;border-color:#F2B01E}
+#stop{display:none;background:#e8590c;color:#fff;font-weight:700;font-size:15px;height:32px;padding:0 18px}
+#stop:hover{background:#ff6b1a}body.run #stop{display:block}
+#bar.load #reload{opacity:.6}
+</style></head><body>
+<div class="bar" id="bar">
+<button id="back" title="Back" aria-label="Back">&#8592;</button><button id="fwd" title="Forward" aria-label="Forward">&#8594;</button><button id="reload" title="Reload" aria-label="Reload">&#8635;</button>
+<input id="addr" type="text" spellcheck="false" aria-label="Web address" placeholder="Type a web address">
+<button id="stop" title="Stop the AI (Esc)">Stop</button>
+<button id="hide" title="Hide the browser (Ctrl+B)">Hide browser</button>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+$('back').onclick=()=>tb.cmd('back');$('fwd').onclick=()=>tb.cmd('forward');$('reload').onclick=()=>tb.cmd('reload');$('hide').onclick=()=>tb.cmd('hide');$('stop').onclick=()=>tb.cmd('stop');
+$('addr').onkeydown=e=>{if(e.key==='Enter'){tb.cmd('go',$('addr').value);}};
+$('addr').onfocus=()=>$('addr').select();
+tb.onState(s=>{$('back').disabled=!s.canBack;$('fwd').disabled=!s.canForward;document.body.classList.toggle('run',!!s.running);$('bar').classList.toggle('load',!!s.loading);if(document.activeElement!==$('addr'))$('addr').value=s.url||'';});
+</script></body></html>

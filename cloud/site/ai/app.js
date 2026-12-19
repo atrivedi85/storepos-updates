@@ -25,6 +25,7 @@ const fileUrl = (job, kind, dl) => '/api/tai/file?job=' + encodeURIComponent(job
 const mmss = ms => { const t = Math.max(0, Math.round(ms / 1000)); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
 const mediaOn = () => !!(ST && ST.media);   // pictures and video; the Ad button also needs ST.ad (adOn)
 const adOn = () => mediaOn() && !!ST.ad;
+const deskOn = () => !!(window.trivediDesktop && window.trivediDesktop.start);   // inside the TrivediAI Desktop app (Windows): the Browser mode works the browser on the right
 const codeOn = () => false;   // Code mode moved to its own page, /ai/code (owner, Dec 16 2026: keep code changes apart from chats); old code cards in chats still show
 
 async function api(method, path, body) {
@@ -118,7 +119,7 @@ function shell() {
       <nav class="tree" id="projs" aria-label="Projects"></nav>
       <div class="shead"><span>Chats</span></div>
       <div class="chats" id="chats"></div>
-      <div class="sfoot"><span id="stat"></span><span>${esc(ST.name || '')} · <a href="/account">My account</a> · <a href="/ai/android">Android app</a> · <a href="/">Home</a></span></div></aside>
+      <div class="sfoot"><span id="stat"></span><span>${esc(ST.name || '')} · <a href="/account">My account</a> · <a href="/ai/android">Android app</a> · <a href="https://github.com/atrivedi85/storepos-updates/releases/download/trivediai-desktop-latest/TrivediAI-Setup.exe">Desktop app</a> · <a href="/">Home</a></span></div></aside>
     <div class="scrim" id="scrim"></div>
     <section class="main"><div class="top"><button type="button" class="ib menu" id="menu" aria-label="Chats and projects">${I.menu}</button><h1 id="ttl"></h1>
       <select id="proj" class="tsel" aria-label="Project for this chat"></select><select id="model" class="tsel" aria-label="AI model"></select></div>
@@ -136,7 +137,7 @@ function shell() {
           <div class="crow"><div class="plus"><button type="button" class="ib" id="clip" aria-label="Add photos, files or a picture from the camera" aria-expanded="false">${I.plus}</button>
             <div class="pmenu" id="pmenu" hidden><button type="button" id="pmFiles">${I.clip}<span>Add photos or files <i>Pictures, PDF, Word, Excel, text</i></span></button><button type="button" id="pmCam">${I.cam}<span>Take a photo <i>For example a math problem to solve</i></span></button></div></div>
             <input type="file" id="file" multiple hidden><input type="file" id="cam" accept="image/*" capture="environment" hidden>
-            ${mediaOn() ? `<div class="modes" id="modes"><div class="seg" role="radiogroup" aria-label="What to make">${[['chat', 'Chat'], ['image', 'Picture'], ['video', 'Video']].concat(adOn() ? [['ad', 'Ad']] : []).concat(codeOn() ? [['code', 'Code']] : []).map(([k, t]) => '<button type="button" role="radio" data-mode="' + k + '">' + t + '</button>').join('')}</div>
+            ${mediaOn() || deskOn() ? `<div class="modes" id="modes"><div class="seg" role="radiogroup" aria-label="What to make">${(mediaOn() ? [['chat', 'Chat'], ['image', 'Picture'], ['video', 'Video']] : [['chat', 'Chat']]).concat(adOn() ? [['ad', 'Ad']] : []).concat(deskOn() ? [['browser', 'Browser']] : []).concat(codeOn() ? [['code', 'Code']] : []).map(([k, t]) => '<button type="button" role="radio" data-mode="' + k + '">' + t + '</button>').join('')}</div>
           <label class="opt" id="shapeL">Shape <select id="shape"><option value="auto">Automatic</option><option value="wide">Wide</option><option value="square">Square</option><option value="tall">Tall (phone)</option></select></label>
           <label class="opt" id="secsL">Length <select id="secs"><option value="3">3 seconds</option><option value="5">5 seconds</option><option value="8">8 seconds</option><option value="10">10 seconds</option><option value="15">15 seconds</option><option value="20">20 seconds</option><option value="30">30 seconds</option><option value="45">45 seconds</option><option value="60">1 minute</option></select></label>
           <span class="adopts" id="adOpts"><label class="opt">Shape <select id="adShape"><option value="tall">Tall (phone)</option><option value="wide">Wide</option><option value="square">Square</option></select></label>
@@ -170,7 +171,7 @@ function shell() {
   $('#form').onsubmit = e => { e.preventDefault(); busy ? stop() : send($('#q').value); };
   const q = $('#q'); q.oninput = () => { q.style.height = 'auto'; const top = Math.max(160, Math.round(window.innerHeight * 0.5)); q.style.height = Math.min(top, q.scrollHeight + 2) + 'px'; q.style.overflowY = q.scrollHeight > top ? 'auto' : 'hidden'; };   // grows with what he types, up to half the window (owner, Dec 18: like the Claude app)
   addEventListener('resize', () => q.oninput());   // the mode changes only when he taps it (owner, Dec 17)
-  if (mediaOn()) {
+  if (mediaOn() || deskOn()) {
     $('#modes').addEventListener('click', e => { const b = e.target.closest('[data-mode]'); if (b) { mode = b.dataset.mode; picked = true; takePics(); drawModes(); } });
     $('#shape').onchange = () => { shape = $('#shape').value; }; $('#secs').value = String(secs); $('#secs').onchange = () => { secs = Number($('#secs').value); drawModes(); };
     $('#kitBtn').onclick = openKit;
@@ -186,7 +187,7 @@ function shell() {
   }
   if (SR) { const ml = $('#micLang'); try { ml.value = localStorage.getItem('tai.micLang') || 'en-US'; } catch (e) { /* none */ } ml.onchange = () => { try { localStorage.setItem('tai.micLang', ml.value); } catch (e) { /* none */ } }; $('#mic').onclick = mic; }
   q.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('#form').requestSubmit(); } };
-  $('#thread').addEventListener('click', e => { const ch = e.target.closest('[data-change]'); if (ch) { const m = findMedia(ch.dataset.change); if (m) { setAttach({ from: m.job, name: m.mode === 'video' ? 'the video above' : 'the picture above', video: m.mode === 'video', edit: m.mode === 'video', thumb: m.mode === 'image' ? fileUrl(m.job) : '' }); mode = m.mode; picked = true; drawModes(); $('#q').focus(); } return; }
+  $('#thread').addEventListener('click', e => { if (agentClick(e)) return; const ch = e.target.closest('[data-change]'); if (ch) { const m = findMedia(ch.dataset.change); if (m) { setAttach({ from: m.job, name: m.mode === 'video' ? 'the video above' : 'the picture above', video: m.mode === 'video', edit: m.mode === 'video', thumb: m.mode === 'image' ? fileUrl(m.job) : '' }); mode = m.mode; picked = true; drawModes(); $('#q').focus(); } return; }
     const ca = e.target.closest('[data-cancel]'); if (ca) { const m = findMedia(ca.dataset.cancel); if (m) api('POST', m.mode === 'ad' ? 'ad/cancel' : m.mode === 'code' ? 'code/cancel' : 'media/cancel', { job: m.job }).then(() => poll(m)).catch(err => alert(err.message)); return; }
     const fb = e.target.closest('[data-fact]'); if (fb) { fileAct(fb.dataset.fact, fb.dataset.fk, fb); return; }
     const sp = e.target.closest('[data-speak]'); if (sp) { speak(sp); return; }
@@ -321,8 +322,9 @@ function mediaBub(m) {
   return '<div class="msg ai"><div class="bub media">' + rw + body + (act.length ? '<div class="acts">' + act.join('') + '</div>' : '') + '</div>' + (meta ? '<div class="meta">' + esc(meta) + '</div>' : '') + '</div>';
 }
 function bubble(m) {
+  if (m.agent && m.role === 'assistant') return agentBub(m);
   if (m.media && m.role === 'assistant') return mediaBub(m.media);
-  if (m.role === 'user') return '<div class="msg user">' + (m.src ? srcThumb(m.src) : '') + (m.imgs && m.imgs.length ? '<div class="uimgs">' + m.imgs.map(x => '<a href="' + esc(x.thumb) + '" target="_blank" rel="noopener" title="' + esc(x.name) + '"><img src="' + esc(x.thumb) + '" alt="' + esc(x.name) + '"></a>').join('') + '</div>' : '') + (m.docs && m.docs.length ? '<div class="docs">' + m.docs.map(d => '<span class="doc"><b>' + esc(d.kind) + '</b>' + esc(d.name) + '</span>').join('') + '</div>' : '') + (m.pics ? '<div class="docs"><span class="doc">+ ' + m.pics + ' more picture' + (m.pics > 1 ? 's' : '') + '</span></div>' : '') + '<div class="bub">' + (m.ask ? '<span class="tag">' + ({ video: 'Video', ad: 'Ad', code: 'Code' }[m.ask] || 'Picture') + '</span>' : '') + esc(m.content) + '</div></div>';
+  if (m.role === 'user') return '<div class="msg user">' + (m.src ? srcThumb(m.src) : '') + (m.imgs && m.imgs.length ? '<div class="uimgs">' + m.imgs.map(x => '<a href="' + esc(x.thumb) + '" target="_blank" rel="noopener" title="' + esc(x.name) + '"><img src="' + esc(x.thumb) + '" alt="' + esc(x.name) + '"></a>').join('') + '</div>' : '') + (m.docs && m.docs.length ? '<div class="docs">' + m.docs.map(d => '<span class="doc"><b>' + esc(d.kind) + '</b>' + esc(d.name) + '</span>').join('') + '</div>' : '') + (m.pics ? '<div class="docs"><span class="doc">+ ' + m.pics + ' more picture' + (m.pics > 1 ? 's' : '') + '</span></div>' : '') + '<div class="bub">' + (m.ask ? '<span class="tag">' + ({ video: 'Video', ad: 'Ad', code: 'Code', browser: 'Browser' }[m.ask] || 'Picture') + '</span>' : '') + esc(m.content) + '</div></div>';
   return '<div class="msg ai"><div class="bub">' + (m.content ? md(m.content) : '') + (m.wait ? '<span class="wait"><i></i><i></i><i></i>' + (m.thinking ? ' Thinking' : '') + '</span>' : '') + (m.error ? '<p class="err">' + esc(m.error) + '</p>' : '') + '</div>' + (m.meta ? '<div class="meta">' + esc(m.meta) + (m.content && m.at && !m.wait && 'speechSynthesis' in window ? ' · <button type="button" class="speak" data-speak="' + esc(String(m.at || '')) + '">' + (SPEAK.at === m.at && SPEAK.on ? 'Stop' : 'Listen') + '</button>' : '') + '</div>' : '') + '</div>';
 }
 function drawThread(keep) {
@@ -349,6 +351,7 @@ function setBusy(b) { busy = b; const s = $('#send'); s.innerHTML = b ? I.stop :
 async function send(text) {
   text = String(text || '').trim();
   if (codeOn() && mode === 'code') return sendCode(text);
+  if (deskOn() && mode === 'browser') return sendBrowser(text);
   if (mediaOn() && mode === 'ad') return sendAd(text);
   if (text && editsNow()) { const e = editable(); attach = { from: e.job, name: e.mode === 'ad' ? 'the ad above' : 'the video above', video: true, edit: true }; mode = 'video'; return sendMedia(text); }
   if (mediaOn() && (mode === 'image' || mode === 'video')) return sendMedia(text);
@@ -402,16 +405,17 @@ function oldGuess() {
   if (mode !== was) drawModes();
 }
 function drawModes() {
-  if (!mediaOn()) return;
+  if (!mediaOn() && !deskOn()) return;
   const ed = editsNow(); document.querySelectorAll('#modes [data-mode]').forEach(b => { const on = b.dataset.mode === mode && !ed; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
-  $('#shapeL').hidden = mode === 'chat' || mode === 'ad' || mode === 'code'; $('#secsL').hidden = mode !== 'video'; $('#adOpts').hidden = mode !== 'ad'; if ($('#codeOpts')) $('#codeOpts').hidden = mode !== 'code'; $('#clip').hidden = mode === 'code';
+  $('#shapeL').hidden = mode === 'chat' || mode === 'ad' || mode === 'code' || mode === 'browser'; $('#secsL').hidden = mode !== 'video'; $('#adOpts').hidden = mode !== 'ad'; if ($('#codeOpts')) $('#codeOpts').hidden = mode !== 'code'; $('#clip').hidden = mode === 'code' || mode === 'browser';
   if (mode === 'code' && !codeOn()) mode = 'chat';
   if (mode === 'ad' && !adOn()) mode = 'chat';
+  if (mode === 'browser' && !deskOn()) mode = 'chat';
   const M = ST.media || {}, A = ST.ad || {}, vo = $('#adVoice').value;
   const miss = mode === 'image' && !M.image ? 'The picture maker is not ready on the Mac yet. ' + (M.why || '') : mode === 'video' && !M.video ? 'The video maker is not ready on the Mac yet. ' + (M.why || '') :
     mode === 'ad' && !A.ready ? 'The Ad Maker is not ready on the Mac yet. ' + (A.why || '') : mode === 'ad' && (vo === 'man' || vo === 'woman') && !A.voice ? 'The AI voice is not set up on the Mac yet. Choose "My recording" or "No voice" for now.' : mode === 'ad' && vo === 'upload' && !(attach && attach.audio) ? 'Add your recording with the paperclip.' : mode === 'code' && !ST.code.ready ? 'Code mode is not ready on the Mac yet. ' + (ST.code.why || '') : '';
-  $('#q').placeholder = editsNow() ? 'Say what to change in the ' + (editable().mode === 'ad' ? 'ad' : 'video') + ' above' : mode === 'video' && attach && attach.edit ? 'Say what to change in the video' : mode === 'image' ? (attach ? 'Say what to change in the picture' : 'Describe the picture to make') : mode === 'video' ? (attach ? 'Say what the video should show' : 'Describe the video to make') : mode === 'ad' ? 'Paste your ad script here' : mode === 'code' ? 'Say what to change, in plain words' : 'Ask TrivediAI anything';
-  $('#fine').textContent = editsNow() ? (editable().mode === 'ad' ? 'Your message changes the ad above (shorter, cut a part, words on screen, music, a voice).' : 'Your message changes the video above (shorter, words on screen, music, a voice, or what it shows).') + ' To ask something else, tap Chat first.' : miss || (mode === 'video' ? (secs > 10 ? 'Longer than 10 seconds: made in parts of up to 10 s that carry on from each other, about ' + Math.round(secs / 10 * 4) + ' minutes. Chat waits until it is done.' : 'Videos take a few minutes. While one is being made, chat answers wait until it is done.') : mode === 'image' ? 'Pictures take about half a minute. Everything is made on our own Mac.' : mode === 'ad' ? 'You check the scenes before anything is made. Your logo, ending card and music come from the Brand kit.' : mode === 'code' ? 'The AI on the Mac makes the change in its own copy. Nothing goes live until you press Make it live.' : 'TrivediAI can be wrong. Check anything important. Your chats are saved in your account.');
+  $('#q').placeholder = mode === 'browser' ? 'Tell the AI what to do in the browser' : editsNow() ? 'Say what to change in the ' + (editable().mode === 'ad' ? 'ad' : 'video') + ' above' : mode === 'video' && attach && attach.edit ? 'Say what to change in the video' : mode === 'image' ? (attach ? 'Say what to change in the picture' : 'Describe the picture to make') : mode === 'video' ? (attach ? 'Say what the video should show' : 'Describe the video to make') : mode === 'ad' ? 'Paste your ad script here' : mode === 'code' ? 'Say what to change, in plain words' : 'Ask TrivediAI anything';
+  $('#fine').textContent = mode === 'browser' ? 'The AI works in the browser on the right. It asks before it saves, sends or deletes anything. You type passwords yourself.' : editsNow() ? (editable().mode === 'ad' ? 'Your message changes the ad above (shorter, cut a part, words on screen, music, a voice).' : 'Your message changes the video above (shorter, words on screen, music, a voice, or what it shows).') + ' To ask something else, tap Chat first.' : miss || (mode === 'video' ? (secs > 10 ? 'Longer than 10 seconds: made in parts of up to 10 s that carry on from each other, about ' + Math.round(secs / 10 * 4) + ' minutes. Chat waits until it is done.' : 'Videos take a few minutes. While one is being made, chat answers wait until it is done.') : mode === 'image' ? 'Pictures take about half a minute. Everything is made on our own Mac.' : mode === 'ad' ? 'You check the scenes before anything is made. Your logo, ending card and music come from the Brand kit.' : mode === 'code' ? 'The AI on the Mac makes the change in its own copy. Nothing goes live until you press Make it live.' : 'TrivediAI can be wrong. Check anything important. Your chats are saved in your account.');
   if (!miss && mode === 'chat' && pics.length) $('#fine').textContent = 'Your picture' + (pics.length > 1 ? 's are' : ' is') + ' read by the picture reader on the Mac (it can read handwriting, math problems and documents).';
   $('#fine').classList.toggle('warn', !!miss);
 }
@@ -917,3 +921,56 @@ async function boot() {
 }
 boot();
 })();
+
+/* ----- Browser mode (TrivediAI Desktop for Windows only): the app works the browser on the right and tells this page each step ----- */
+let AGENT_ACTIVE = '';   // the task that is running right now (older cards in a saved chat are shown as stopped)
+function findAgent(id) { for (const c of chats) for (const m of c.msgs || []) if (m.agent && m.agent.taskId === id) return { chat: c, m }; return null; }
+function agentBub(m) {
+  const g = m.agent, live = g.taskId && g.taskId === AGENT_ACTIVE && ['running', 'asking', 'confirm'].includes(g.state), state = !live && ['running', 'asking', 'confirm'].includes(g.state) ? 'stopped' : g.state, id = esc(g.taskId || '');
+  let body = (g.steps && g.steps.length ? '<ol class="steps agsteps">' + g.steps.map(x => '<li>' + esc(x) + '</li>').join('') + '</ol>' : '');
+  if (live && g.state === 'running') body += '<div class="prog"><span class="wait"><i></i><i></i><i></i></span><b>Working in the browser on the right…</b></div><div class="acts"><button type="button" class="btn line sm" data-agstop="' + id + '">Stop</button></div>';
+  else if (live && g.state === 'confirm') body += '<p class="sum"><b>Is this OK?</b> ' + esc(g.say || '') + (g.label ? ' <span class="hint">(' + esc(g.label) + ')</span>' : '') + '</p><div class="acts"><button type="button" class="btn sun sm" data-agyes="' + id + '">Yes, do it</button><button type="button" class="btn line sm" data-agno="' + id + '">No</button><button type="button" class="btn line sm" data-agstop="' + id + '">Stop</button></div>';
+  else if (live && g.state === 'asking') body += '<p class="sum">' + esc(g.question || '') + '</p><label class="more"><textarea rows="2" id="agt-' + id + '" placeholder="Type here, then press Continue"></textarea></label><div class="acts"><button type="button" class="btn sun sm" data-agcont="' + id + '">Continue</button><button type="button" class="btn line sm" data-agdone="' + id + '">Done</button><button type="button" class="btn line sm" data-agstop="' + id + '">Stop</button></div>';
+  else if (state === 'done') body += '<p class="sum">' + esc(g.answer || 'Finished.') + '</p>';
+  else if (state === 'failed') body += '<p class="err">' + esc(g.error || 'Something went wrong.') + '</p>';
+  else body += '<p class="hint">Stopped.</p>';
+  return '<div class="msg ai"><div class="bub media">' + body + '</div><div class="meta">Browser task' + (state === 'done' ? ' · finished' : '') + '</div></div>';
+}
+function agentClick(e) {
+  const D = window.trivediDesktop; if (!D) return false;
+  const t = e.target.closest('[data-agstop],[data-agyes],[data-agno],[data-agcont],[data-agdone]'); if (!t) return false;
+  const id = t.dataset.agstop || t.dataset.agyes || t.dataset.agno || t.dataset.agcont || t.dataset.agdone, f = findAgent(id); if (!f) return true;
+  const g = f.m.agent;
+  if (t.dataset.agstop) { D.stop(); return true; }
+  if (t.dataset.agyes !== undefined || t.dataset.agno !== undefined) { g.state = 'running'; D.reply({ taskId: id, yes: t.dataset.agyes !== undefined }); }
+  else if (t.dataset.agcont !== undefined) { const box = document.getElementById('agt-' + id); g.state = 'running'; D.reply({ taskId: id, text: box ? box.value : '' }); }
+  else { g.state = 'running'; D.reply({ taskId: id, done: true, text: '' }); }
+  drawThread(true); save(); return true;
+}
+function agentEvent(ev) {
+  if (!ev) return; if (AGENT_PENDING && !AGENT_PENDING.taskId) { AGENT_PENDING.taskId = ev.taskId; AGENT_ACTIVE = ev.taskId; }   // events can arrive before start() has answered
+  const f = findAgent(ev.taskId); if (!f) return;
+  const g = f.m.agent;
+  if (ev.type === 'step') { g.state = 'running'; if (ev.say) g.steps.push(ev.say); }
+  else if (ev.type === 'ask') { g.state = 'asking'; g.question = ev.say || ev.answer || 'Please help with this step.'; }
+  else if (ev.type === 'confirm') { g.state = 'confirm'; g.say = ev.say || ''; g.label = ev.label || ''; }
+  else if (ev.type === 'done') { g.state = 'done'; g.answer = ev.answer || ev.say || 'Finished.'; }
+  else if (ev.type === 'error') { g.state = 'failed'; g.error = ev.say || ev.answer || 'Something went wrong.'; }
+  else if (ev.type === 'stopped') { g.state = 'stopped'; }
+  if (['done', 'failed', 'stopped'].includes(g.state) && AGENT_ACTIVE === ev.taskId) AGENT_ACTIVE = '';
+  drawThread(true); save();
+}
+let agentWired = false, AGENT_PENDING = null;
+async function sendBrowser(text) {
+  if (!text || AGENT_ACTIVE) { if (AGENT_ACTIVE) alert('A browser task is still running. Stop it first, or wait until it finishes.'); return; }
+  const D = window.trivediDesktop;
+  if (!agentWired) { agentWired = true; D.onEvent(agentEvent); }
+  if (!cur) { cur = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), msgs: [], proj: newProj }; chats.unshift(cur); newProj = ''; }
+  const g = AGENT_PENDING = { taskId: '', task: text, steps: [], state: 'running', answer: '' };
+  cur.msgs.push({ role: 'user', content: text, ask: 'browser' }); cur.msgs.push({ role: 'assistant', content: '', agent: g });
+  $('#q').value = ''; $('#q').style.height = 'auto'; picked = false; mode = 'chat'; drawModes();
+  drawChats(); drawThread(); save();
+  try { const id = await D.start(text); g.taskId = id; AGENT_ACTIVE = id; D.showBrowser && D.showBrowser(); }
+  catch (err) { g.state = 'failed'; g.error = err && err.message ? err.message : 'The browser task could not start.'; }
+  AGENT_PENDING = null; drawThread(true); save();
+}
