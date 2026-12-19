@@ -9,7 +9,9 @@ const KEYS = { Enter: 'Enter', Tab: 'Tab', Escape: 'Escape', Backspace: 'Backspa
 const find = ref => '((function f(r){var e=r.querySelector(\'[data-tai="' + Number(ref) + '"]\');if(e)return e;var a=r.querySelectorAll("*");for(var i=0;i<a.length;i++){if(a[i].shadowRoot){var x=f(a[i].shadowRoot);if(x)return x;}}return null;})(document))';
 
 class Pane {
-  constructor(wc) { this.wc = wc; }
+  // wc: the browser's page, or a function that gives the page of the tab shown right now (tabs, 0.6.0)
+  constructor(wc) { this._wc = wc; }
+  get wc() { return typeof this._wc === 'function' ? this._wc() : this._wc; }
   run(code) { return this.wc.executeJavaScript(code, true); }
   getState() { return this.run('(' + extractPageState.toString() + ')(' + JSON.stringify({ sensitive: SENSITIVE_SOURCE }) + ')'); }
   describe(ref) {

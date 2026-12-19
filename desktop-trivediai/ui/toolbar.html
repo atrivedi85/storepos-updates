@@ -1,9 +1,19 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src https: http: data:">
 <style>
 *{box-sizing:border-box}html,body{margin:0;height:100%;background:#1f1e1d;color:#f4f1ea;font:14px/1.2 "Segoe UI",system-ui,sans-serif;overflow:hidden}
-.bar{display:flex;align-items:center;gap:6px;height:100%;padding:0 8px}
+.bar{display:flex;align-items:center;gap:6px;height:44px;padding:0 8px}
+#tabs{display:flex;align-items:flex-end;gap:2px;height:36px;padding:6px 8px 0;background:#141312}
+.tab{display:flex;align-items:center;gap:6px;flex:0 1 190px;min-width:44px;height:30px;padding:0 6px 0 10px;border-radius:8px 8px 0 0;background:#262523;color:#b9b4aa;cursor:default;position:relative}
+.tab:hover{background:#2e2c2a}.tab.on{background:#1f1e1d;color:#f4f1ea;font-weight:600}
+.tab img{width:14px;height:14px;flex:none;border-radius:3px}.tab .dot{width:14px;height:14px;flex:none;border-radius:50%;background:#46433f}
+.tab.ld .dot{background:#F2B01E}
+.tab .t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tab .x{flex:none;width:20px;height:20px;min-width:20px;padding:0;border-radius:50%;background:transparent;font-size:14px;line-height:20px;color:inherit}
+.tab .x:hover{background:#46433f}
+#nt{flex:none;height:26px;min-width:28px;margin:0 0 2px 4px;padding:0;background:transparent;font-size:18px;border-radius:8px}#nt:hover:not(:disabled){background:#34322f}
+body{display:flex;flex-direction:column}
 button{font:inherit;color:inherit;background:#34322f;border:0;border-radius:8px;height:30px;min-width:32px;padding:0 10px;cursor:pointer}
 button:hover:not(:disabled){background:#46433f}button:disabled{opacity:.35;cursor:default}
 input{flex:1;min-width:60px;height:30px;border:1px solid #46433f;border-radius:8px;background:#141312;color:inherit;padding:0 10px;font:inherit}
@@ -16,6 +26,7 @@ input:focus{outline:2px solid #F2B01E;border-color:#F2B01E}
 #sp{display:none}body.pv #sp{display:block;flex:1}
 #dl,#cd{background:#34322f;white-space:nowrap}
 </style></head><body>
+<div id="tabs" role="tablist"><button id="nt" title="New tab (Ctrl+T)" aria-label="New tab">+</button></div>
 <div class="bar" id="bar">
 <button id="back" title="Back" aria-label="Back">&#8592;</button><button id="fwd" title="Forward" aria-label="Forward">&#8594;</button><button id="reload" title="Reload" aria-label="Reload">&#8635;</button>
 <input id="addr" type="text" spellcheck="false" aria-label="Web address" placeholder="Type a web address">
@@ -28,5 +39,13 @@ const $=id=>document.getElementById(id);
 $('back').onclick=()=>tb.cmd('back');$('fwd').onclick=()=>tb.cmd('forward');$('reload').onclick=()=>tb.cmd('reload');$('dl').onclick=()=>tb.cmd('download');$('cd').onclick=()=>tb.cmd('cleardata');$('hide').onclick=()=>tb.cmd('hide');$('stop').onclick=()=>tb.cmd('stop');
 $('addr').onkeydown=e=>{if(e.key==='Enter'){tb.cmd('go',$('addr').value);}};
 $('addr').onfocus=()=>$('addr').select();
-tb.onState(s=>{$('back').disabled=!s.canBack;$('fwd').disabled=!s.canForward;document.body.classList.toggle('run',!!s.running);$('bar').classList.toggle('load',!!s.loading);document.body.classList.toggle('pv',!!s.preview);$('pvn').textContent=s.preview?'Preview: '+s.preview:'';if(document.activeElement!==$('addr'))$('addr').value=s.url||'';});
+function drawTabs(list,canNew){const box=$('tabs'),nt=$('nt');[...box.querySelectorAll('.tab')].forEach(n=>n.remove());
+for(const t of list||[]){const d=document.createElement('div');d.className='tab'+(t.active?' on':'')+(t.loading?' ld':'');d.setAttribute('role','tab');d.title=t.title;
+let ic;if(t.favicon){ic=document.createElement('img');ic.src=t.favicon;ic.alt='';ic.onerror=()=>{const o=document.createElement('span');o.className='dot';ic.replaceWith(o)};}else{ic=document.createElement('span');ic.className='dot';}
+const n=document.createElement('span');n.className='t';n.textContent=t.title;const x=document.createElement('button');x.className='x';x.textContent='\u00d7';x.title='Close tab (Ctrl+W)';x.setAttribute('aria-label','Close tab');
+x.onclick=e=>{e.stopPropagation();tb.cmd('tab-close',t.id)};d.onclick=()=>tb.cmd('tab-switch',t.id);d.onauxclick=e=>{if(e.button===1){e.preventDefault();tb.cmd('tab-close',t.id)}};d.onmousedown=e=>{if(e.button===1)e.preventDefault()};
+d.append(ic,n,x);box.insertBefore(d,nt);}nt.disabled=!canNew;}
+$('nt').onclick=()=>tb.cmd('tab-new');
+tb.onFocus(()=>{$('addr').focus();$('addr').select();});
+tb.onState(s=>{drawTabs(s.tabs,s.canNew);$('back').disabled=!s.canBack;$('fwd').disabled=!s.canForward;document.body.classList.toggle('run',!!s.running);$('bar').classList.toggle('load',!!s.loading);document.body.classList.toggle('pv',!!s.preview);$('pvn').textContent=s.preview?'Preview: '+s.preview:'';if(document.activeElement!==$('addr'))$('addr').value=s.url||'';});
 </script></body></html>

@@ -8,6 +8,7 @@ const os = require('os');
 const crypto = require('crypto');
 const { Agent } = require('./lib/agent');
 const { Pane } = require('./lib/pane');
+const { Tabs, restore, START_URL, MAX_TABS } = require('./lib/tabs');
 const { makeNet } = require('./lib/net');
 const { Builder } = require('./lib/builder');
 const preview = require('./lib/preview');
@@ -26,12 +27,17 @@ const pages = preview.makePages(20);
 
 const HOME = 'https://trivedipos.com/ai/';
 const UPDATE_URL = 'https://github.com/atrivedi85/storepos-updates/releases/download/trivediai-desktop-latest/';
-const TOOLBAR_H = 44, GLOW = 3, SPLIT = 0.42;
+const TABS_H = 36, BAR_H = 44, TOOLBAR_H = TABS_H + BAR_H, GLOW = 3, SPLIT = 0.42;   // the toolbar view holds two rows: the tabs, then the address bar
 const IDLE = '#1f1e1d', ORANGE = '#ff7a1a';
 
 let projectRoot = null;   // the folder of the Code task that is running or ran last: the browser pane may open files only from here
 const approvedCmds = new Map();   // project folder -> commands the person said "don't ask again" for (until the app closes)
-let win, left, frame, toolbar, pane, ses, paneSes, agent = null, browserVisible = true, quitting = false;
+let win, left, frame, toolbar, ses, paneSes, agent = null, browserVisible = true, quitting = false;
+// ---------- tabs (0.6.0): every tab is its own page view in the same browser session (paneSes); only the shown one is visible ----------
+const tabs = new Tabs({ max: MAX_TABS });
+const views = new Map();   // tab id -> WebContentsView (made when the tab is first shown)
+let capturing = false, saveTimer = null;
+const tabsFile = () => path.join(app.getPath('userData'), 'tabs.json');
 
 // ---------- one copy only; remember the window ----------
 if (!app.requestSingleInstanceLock()) { app.quit(); }
@@ -55,7 +61,11 @@ function layout() {
     const rw = w - lw;
     toolbar.setBounds({ x: lw, y: 0, width: rw, height: TOOLBAR_H });
     frame.setBounds({ x: lw, y: TOOLBAR_H, width: rw, height: h - TOOLBAR_H });
-    pane.setBounds({ x: GLOW, y: GLOW, width: Math.max(0, rw - 2 * GLOW), height: Math.max(0, h - TOOLBAR_H - 2 * GLOW) });
+    const pb = { x: GLOW, y: GLOW, width: Math.max(0, rw - 2 * GLOW), height: Math.max(0, h - TOOLBAR_H - 2 * GLOW) };
+    for (const [id, v] of views) {   // every tab follows the pane size, the shown one is the only visible one; page zoom stays 100%
+      v.setBounds(pb); v.setVisible(id === tabs.activeId);
+      if (!capturing) { try { v.webContents.disableDeviceEmulation(); } catch (e) { /* none on */ } }   // a leftover "pretend screen" from the page check would make a page sit small in a corner
+    }
   }
 }
 function showBrowser() { browserVisible = true; layout(); pushState(); }
@@ -63,8 +73,19 @@ function hideBrowser() { if (agent) return; browserVisible = false; layout(); } 
 function glow(on) { frame.setBackgroundColor(on ? ORANGE : IDLE); }
 function pushState() {
   if (!toolbar || toolbar.webContents.isDestroyed()) return;
-  const wc = pane.webContents, nh = wc.navigationHistory;
-  toolbar.webContents.send('tb:state', { url: wc.getURL(), canBack: nh.canGoBack(), canForward: nh.canGoForward(), loading: wc.isLoading(), running: !!agent, preview: previewHtmlNow && preview.isPageUrl(wc.getURL(), previewNameNow) ? previewNameNow : '' });
+  const at = activeTab(), wc = at.webContents, nh = wc.navigationHistory, pv = activePreview();
+  toolbar.webContents.send('tb:state', { url: wc.getURL(), canBack: nh.canGoBack(), canForward: nh.canGoForward(), loading: wc.isLoading(), running: !!agent, preview: pv && preview.isPageUrl(wc.getURL(), pv.name) ? pv.name : '',
+    tabs: tabs.list.map(t => { const v = views.get(t.id); return { id: t.id, title: t.title || hostOf(t.url) || 'New tab', favicon: t.favicon || '', active: t.id === tabs.activeId, loading: !!(v && !v.webContents.isDestroyed() && v.webContents.isLoading()) }; }), canNew: !tabs.full });
+}
+function hostOf(u) { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return ''; } }
+function activePreview() {   // the page the chat wrote that the shown tab holds (kept so the toolbar's Download / Clear data work on it)
+  const t = tabs.active(); if (!t || t.kind !== 'preview') return null;
+  const html = pages.get(t.title); return html ? { name: t.title, html } : null;
+}
+function activeTab() {   // THE browser page now shown: Browser mode, Computer / screen features and the page check all go through here
+  let t = tabs.active();
+  if (!t) t = openTab({ url: START_URL });
+  return viewOf(t);
 }
 function normalize(t) {
   t = String(t || '').trim(); if (!t) return null;
@@ -72,7 +93,79 @@ function normalize(t) {
   if (/^[\w-]+(\.[\w-]+)+(:\d+)?(\/.*)?$/.test(t) || /^localhost(:\d+)?(\/.*)?$/.test(t)) return 'https://' + t;
   return 'https://duckduckgo.com/?q=' + encodeURIComponent(t);
 }
-function openInPane(url) { const u = normalize(url); if (!u || !/^https?:/i.test(u)) return; showBrowser(); pane.webContents.loadURL(u).catch(() => {}); }
+function openInPane(url) {   // a link from the chat: opens in a new tab (in the shown one when 12 are open)
+  const u = normalize(url); if (!u || !/^https?:/i.test(u)) return; showBrowser();
+  if (!openTab({ url: u, after: tabs.activeId })) activeTab().webContents.loadURL(u).catch(() => {});
+}
+
+// ---------- the tab functions ----------
+function saveTabsSoon() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => { try { fs.mkdirSync(path.dirname(tabsFile()), { recursive: true }); fs.writeFileSync(tabsFile(), JSON.stringify(tabs.serialize())); } catch (e) { /* not important */ } }, 400);
+}
+function loadSavedTabs() { try { return restore(JSON.parse(fs.readFileSync(tabsFile(), 'utf8')), MAX_TABS); } catch (e) { return new Tabs({ max: MAX_TABS }); } }
+function makeTabView(tab) {
+  const v = new WebContentsView({ webPreferences: { session: paneSes, contextIsolation: true, nodeIntegration: false, sandbox: true } });
+  v.setBackgroundColor(IDLE); frame.addChildView(v); views.set(tab.id, v);
+  const pw = v.webContents;
+  googleSignIn.attach(paneSes, pw, paneSes.getUserAgent());   // Google sign-in works in every tab
+  // links that want a new window (target=_blank, window.open, Ctrl+click, middle-click) open a new tab
+  pw.setWindowOpenHandler(({ url, disposition }) => {
+    if (/^https?:/i.test(url) && !openTab({ url, after: tab.id, activate: disposition !== 'background-tab' })) pw.loadURL(url).catch(() => {});   // 12 tabs open: use this one
+    return { action: 'deny' };
+  });
+  // a file page may be opened only from the project folder of the Code task (nothing else on this PC)
+  const pageGuard = (e, url) => { if (url.toLowerCase().startsWith(preview.SCHEME + ':') && !(tab.kind === 'preview' && preview.isPageUrl(url, tab.title))) e.preventDefault(); };   // taipage:// only for the page this tab shows
+  const fileGuard = (e, url) => { if (/^file:/i.test(url)) { let ok = false; try { const fp = require('url').fileURLToPath(url); ok = (!!projectRoot && inside(projectRoot, fp)) || path.resolve(fp) === path.join(previewDir, 'preview.html'); } catch (x) { ok = false; } if (!ok) e.preventDefault(); } };
+  pw.on('will-navigate', fileGuard); pw.on('will-redirect', fileGuard); pw.on('will-navigate', pageGuard); pw.on('will-redirect', pageGuard);
+  const where = () => { if (pw.isDestroyed()) return; const u = pw.getURL(); if (!u) return; tabs.update(tab.id, { url: u }); if (tab.kind === 'preview' && !preview.isPageUrl(u, tab.title)) tabs.update(tab.id, { kind: 'web', key: '', title: '' }); };   // a preview tab that goes to another site becomes an ordinary tab
+  for (const ev of ['did-navigate', 'did-navigate-in-page']) pw.on(ev, () => { where(); pushState(); saveTabsSoon(); });
+  for (const ev of ['did-start-loading', 'did-stop-loading']) pw.on(ev, () => { if (!pw.isDestroyed()) pushState(); });
+  pw.on('page-title-updated', (_e, title) => { if (tab.kind === 'web') tabs.update(tab.id, { title: String(title || '').slice(0, 120) }); pushState(); saveTabsSoon(); });
+  pw.on('page-favicon-updated', (_e, icons) => { tabs.update(tab.id, { favicon: icons && /^https?:|^data:image\//i.test(icons[0] || '') ? icons[0] : '' }); pushState(); });
+  pw.on('dom-ready', () => { try { pw.setZoomFactor(1); } catch (e) { /* gone */ } });   // pages fill the pane at 100%
+  pw.on('before-input-event', inputKeys);
+  const b = paneBounds(); v.setBounds(b); v.setVisible(tab.id === tabs.activeId);
+  return v;
+}
+function paneBounds() {
+  const b = win.getContentBounds(), lw = browserVisible ? Math.round(b.width * SPLIT) : b.width, rw = b.width - lw;
+  return { x: GLOW, y: GLOW, width: Math.max(0, rw - 2 * GLOW), height: Math.max(0, b.height - TOOLBAR_H - 2 * GLOW) };
+}
+function viewOf(tab) {   // the page view of a tab; a tab restored from the last run gets its page only when first shown
+  let v = views.get(tab.id);
+  if (!v) { v = makeTabView(tab); if (tab.url) v.webContents.loadURL(tab.url).catch(() => {}); }
+  return v;
+}
+function openTab(o) {
+  if (!win || win.isDestroyed()) return null;
+  const tab = tabs.open(o); if (!tab) return null;
+  if (tabs.evicted) dropView(tabs.evicted.id);
+  viewOf(tab); layout(); pushState(); saveTabsSoon();
+  return tab;
+}
+function dropView(id) {
+  const v = views.get(id); views.delete(id); if (!v) return;
+  try { frame.removeChildView(v); } catch (e) { /* gone */ }
+  try { v.webContents.close(); } catch (e) { /* gone */ }
+}
+function switchTab(id) { if (!tabs.activate(id)) return; viewOf(tabs.get(id)); layout(); pushState(); saveTabsSoon(); }
+function closeTab(id) {
+  const r = tabs.close(id); if (!r) return;
+  dropView(id);
+  if (!tabs.list.length) openTab({ url: START_URL }); else { viewOf(tabs.active()); layout(); pushState(); saveTabsSoon(); }
+}
+function newTab() { showBrowser(); if (openTab({ url: START_URL, after: tabs.activeId }) && toolbar && !toolbar.webContents.isDestroyed()) { toolbar.webContents.focus(); toolbar.webContents.send('tb:focus'); } }
+// Ctrl+T new tab, Ctrl+W close, Ctrl+Tab / Ctrl+Shift+Tab next / previous (whichever side of the window has the keyboard, except the chat's own typing)
+function inputKeys(e, input) {
+  if (input.type !== 'keyDown') return;
+  if (agent && (input.key === 'Escape' || (input.control && input.shift && input.key.toLowerCase() === 's'))) { stopTask(); e.preventDefault(); return; }
+  if (!input.control || input.alt || input.meta || !browserVisible) return;
+  const k = input.key.toLowerCase();
+  if (k === 't' && !input.shift) { newTab(); e.preventDefault(); }
+  else if (k === 'w' && !input.shift) { const t = tabs.active(); if (t) closeTab(t.id); e.preventDefault(); }
+  else if (k === 'tab') { const t = input.shift ? tabs.prev() : tabs.next(); if (t) switchTab(t.id); e.preventDefault(); }
+}
 
 // ---------- the task ----------
 function emitLeft(ev) { if (left && !left.webContents.isDestroyed()) left.webContents.send('tai:event', ev); }
@@ -84,7 +177,7 @@ function startTask(task) {
   if (agent) throw new Error('A browser task is already running. Stop it first.');
   showBrowser();
   const taskId = crypto.randomUUID();
-  const a = agent = new Agent({ task, taskId, pane: new Pane(pane.webContents), net: makeNet(ses), emit: ev => {
+  const a = agent = new Agent({ task, taskId, pane: new Pane(() => activeTab().webContents), net: makeNet(ses), emit: ev => {
     emitLeft(ev);
     if (['done', 'error', 'stopped'].includes(ev.type)) { if (agent === a) agent = null; glow(false); pushState(); }
   } });
@@ -108,11 +201,12 @@ function projectFor(chatId, task) {   // one chat = one project folder; the same
   fs.mkdirSync(dir, { recursive: true });
   return dir;
 }
-function showFile(file) { if (!projectRoot || !inside(projectRoot, path.resolve(file))) return Promise.resolve(); showBrowser(); return pane.webContents.loadURL(pathToFileURL(file).href).catch(() => {}); }
+function showFile(file) { if (!projectRoot || !inside(projectRoot, path.resolve(file))) return Promise.resolve(); showBrowser(); return activeTab().webContents.loadURL(pathToFileURL(file).href).catch(() => {}); }
 // Pictures of the page in the pane, as on a computer (1280 wide) and a phone (390 wide), for the AI to check what it built
 function capturePanePages() {
-  const fit = v => { try { const b = pane.getBounds(); return Math.min(1, Math.max(0.2, b.width / v.w)); } catch (e) { return 1; } };
-  return captureSite(pane.webContents, { fit });
+  const at = activeTab(), fit = v => { try { const b = at.getBounds(); return Math.min(1, Math.max(0.2, b.width / v.w)); } catch (e) { return 1; } };
+  capturing = true;
+  return captureSite(at.webContents, { fit }).finally(() => { capturing = false; layout(); });   // layout() clears the pretend screen again
 }
 function startCode(task, chatId) {
   task = String(task || '').trim();
@@ -124,7 +218,7 @@ function startCode(task, chatId) {
   showBrowser();
   const taskId = crypto.randomUUID();
   const a = agent = new Builder({ task, taskId, root, net: makeNet(ses, 'build'), approved: approvedCmds.get(root), capture: capturePanePages,
-    preview: p => { if (p.file) return showFile(p.file); else if (p.url) { showBrowser(); return pane.webContents.loadURL(p.url).catch(() => {}); } },
+    preview: p => { if (p.file) return showFile(p.file); else if (p.url) { showBrowser(); return activeTab().webContents.loadURL(p.url).catch(() => {}); } },
     emit: ev => {
       emitLeft(ev);
       if (['done', 'error', 'stopped'].includes(ev.type)) { if (agent === a) agent = null; glow(false); pushState(); }
@@ -213,7 +307,7 @@ function create() {
   const st = loadState();
   ses = session.fromPartition('persist:tai-main'); paneSes = session.fromPartition('persist:tai-browser');
   for (const [s, allow] of [[ses, ['clipboard-sanitized-write', 'fullscreen', 'media']], [paneSes, ['clipboard-sanitized-write', 'fullscreen']]]) s.setPermissionRequestHandler((_wc, perm, cb) => cb(allow.includes(perm)));
-  if (process.env.TAI_E2E === '1') require('./test/e2e-hook').install({ ses, paneSes, get: () => ({ left, pane, toolbar, capturePanePages }) });   // TEST ONLY (test/e2e-electron.cjs): fake chat page, no real site
+  if (process.env.TAI_E2E === '1') require('./test/e2e-hook').install({ ses, paneSes, get: () => ({ left, pane: activeTab(), toolbar, capturePanePages, tabs, views }) });   // TEST ONLY (test/e2e-electron.cjs): fake chat page, no real site
   paneSes.protocol.handle(preview.SCHEME, req => { const r = pages.respond(req.url, req.method); return new Response(r.body, { status: r.status, headers: { 'content-type': r.html ? 'text/html; charset=utf-8' : 'text/plain; charset=utf-8', 'cache-control': 'no-store' } }); });   // only the pane's own session serves them (never the TrivediAI sign-in)
   // sites like Google refuse sign-in from apps that call themselves "Electron"
   paneSes.setUserAgent(paneSes.getUserAgent().replace(/ Electron\/\S+/, '').replace(/ trivediai-desktop\/\S+/i, '').replace(/ TrivediAI\/\S+/i, ''));
@@ -224,10 +318,7 @@ function create() {
   left = new WebContentsView({ webPreferences: { session: ses, preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true } });
   toolbar = new WebContentsView({ webPreferences: { preload: path.join(__dirname, 'ui', 'toolbar-preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true } });
   frame = new View(); frame.setBackgroundColor(IDLE);
-  pane = new WebContentsView({ webPreferences: { session: paneSes, contextIsolation: true, nodeIntegration: false, sandbox: true } });
-  for (const v of [left, toolbar, pane]) v.setBackgroundColor(IDLE);   // no white flash while a page loads
-  frame.addChildView(pane);
-  googleSignIn.attach(paneSes, pane.webContents, paneSes.getUserAgent());   // Google sign-in works in the browser pane
+  for (const v of [left, toolbar]) v.setBackgroundColor(IDLE);   // no white flash while a page loads
   win.contentView.addChildView(left); win.contentView.addChildView(frame); win.contentView.addChildView(toolbar);
 
   // left: the real chat page. Anything outside trivedipos.com goes to the browser pane.
@@ -237,27 +328,21 @@ function create() {
   lw.loadURL(HOME);
   lw.on('did-fail-load', (_e, code, desc, url, main) => { if (main && code !== -3) lw.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent('<body style="font:16px Segoe UI,sans-serif;background:#1f1e1d;color:#f4f1ea;padding:40px"><h2>TrivediAI cannot be reached</h2><p>Check that this computer is online.</p><p><a style="color:#F2B01E" href="' + HOME + '">Try again</a></p></body>')); });
 
-  // right: the browser pane (same window for new windows)
-  const pw = pane.webContents;
-  pw.setWindowOpenHandler(({ url }) => { if (/^https?:/i.test(url)) pw.loadURL(url).catch(() => {}); return { action: 'deny' }; });
-  // a file page may be opened only from the project folder of the Code task (nothing else on this PC)
-  const pageGuard = (e, url) => { if (url.toLowerCase().startsWith(preview.SCHEME + ':') && !(previewHtmlNow && preview.isPageUrl(url, previewNameNow))) e.preventDefault(); };   // taipage:// only for the page shown now
-  const fileGuard = (e, url) => { if (/^file:/i.test(url)) { let ok = false; try { const fp = require('url').fileURLToPath(url); ok = (!!projectRoot && inside(projectRoot, fp)) || path.resolve(fp) === path.join(previewDir, 'preview.html'); } catch (x) { ok = false; } if (!ok) e.preventDefault(); } };
-  pw.on('will-navigate', fileGuard); pw.on('will-redirect', fileGuard); pw.on('will-navigate', pageGuard); pw.on('will-redirect', pageGuard);
-  pw.loadURL('https://www.google.com/').catch(() => {});
-  for (const ev of ['did-navigate', 'did-navigate-in-page', 'did-start-loading', 'did-stop-loading', 'page-title-updated']) pw.on(ev, pushState);
+  // right: the browser. Tabs from the last run come back (addresses only); the first run, or an empty list, opens one start tab.
+  const saved = loadSavedTabs();
+  for (const t of saved.list) tabs.list.push(t); tabs.activeId = saved.activeId; tabs.seq = saved.seq;
+  layout();
+  activeTab().webContents.setZoomFactor(1);
 
   toolbar.webContents.loadFile(path.join(__dirname, 'ui', 'toolbar.html')).then(pushState);
   layout(); win.on('resize', layout); win.on('maximize', layout); win.on('unmaximize', layout); win.on('enter-full-screen', layout); win.on('leave-full-screen', layout);
   let t; win.on('resize', () => { clearTimeout(t); t = setTimeout(saveState, 500); }); win.on('move', () => { clearTimeout(t); t = setTimeout(saveState, 500); });
   win.on('close', () => { quitting = true; saveState(); stopTask(); try { if (winInput) winInput.close(); } catch (e) { /* ok */ } if (lastBuilder) lastBuilder.stopServer(); });
-  win.on('closed', () => { for (const v of [left, pane, toolbar]) { try { v.webContents.close(); } catch (e) { /* gone */ } } win = null; });
+  win.on('closed', () => { for (const v of [left, toolbar, ...views.values()]) { try { v.webContents.close(); } catch (e) { /* gone */ } } win = null; });
 
   // Esc and Ctrl+Shift+S stop the task, whichever side has the keyboard
-  for (const v of [left, pane, toolbar]) v.webContents.on('before-input-event', (e, input) => {
-    if (input.type !== 'keyDown' || !agent) return;
-    if (input.key === 'Escape' || (input.control && input.shift && input.key.toLowerCase() === 's')) { stopTask(); e.preventDefault(); }
-  });
+  left.webContents.on('before-input-event', (e, input) => { if (input.type === 'keyDown' && agent && (input.key === 'Escape' || (input.control && input.shift && input.key.toLowerCase() === 's'))) { stopTask(); e.preventDefault(); } });
+  toolbar.webContents.on('before-input-event', inputKeys);   // the tab views are wired in makeTabView
   buildMenu();
 }
 
@@ -291,30 +376,34 @@ ipcMain.handle('tai:reply', (e, r) => { if (fromLeft(e) && agent && r && r.taskI
 ipcMain.handle('tai:show', e => { if (fromLeft(e)) showBrowser(); });
 ipcMain.handle('tai:hide', e => { if (fromLeft(e)) hideBrowser(); });
 const previewDir = path.join(os.tmpdir(), 'trivediai-preview');   // Dec 19 2026: pages the chat wrote ("Open preview"); the pane may open only this one file besides the project folder
-let previewHtmlNow = '', previewNameNow = '';   // the page the chat wrote that the pane shows now (kept so the toolbar's Download can save it)
 ipcMain.handle('tai:preview-html', (e, html, name) => {
   if (!fromLeft(e)) return false;
   try {
     const nm = preview.cleanName(name), url = pages.set(nm, html); if (!url) return false;
-    previewHtmlNow = html; previewNameNow = nm;
-    showBrowser(); pane.webContents.loadURL(url).catch(() => {}); pushState(); return true;   // own address per page name = own saved data
+    showBrowser();
+    const same = tabs.findPreview(preview.slugFor(nm));   // the same page name re-uses its tab; another page opens a new one
+    if (same) {
+      switchTab(same.id); const wc = activeTab().webContents;
+      if (preview.isPageUrl(wc.getURL(), nm)) wc.reload(); else wc.loadURL(url).catch(() => {});
+    } else if (!openTab({ kind: 'preview', key: preview.slugFor(nm), title: nm, url, after: tabs.activeId, evict: true })) return false;   // own address per page name = own saved data
+    pushState(); return true;
   } catch (x) { return false; }
 });
 ipcMain.handle('tai:open', (e, url) => { if (fromLeft(e)) openInPane(url); });
 function clearPageData() {   // the toolbar's "Clear data": forget what this page saved (only this page's address)
-  if (!previewHtmlNow) return;
-  dialog.showMessageBox(win, { type: 'question', buttons: ['Clear data', 'Cancel'], defaultId: 1, cancelId: 1, title: 'TrivediAI', message: 'Forget the data "' + previewNameNow + '" saved?', detail: 'Only this page is cleared. Other pages keep theirs.' })
-    .then(r => r.response === 0 ? paneSes.clearStorageData({ origin: preview.originFor(previewNameNow) }).then(() => pane.webContents.reload()) : null).catch(() => {});
+  const pv = activePreview(); if (!pv) return;
+  dialog.showMessageBox(win, { type: 'question', buttons: ['Clear data', 'Cancel'], defaultId: 1, cancelId: 1, title: 'TrivediAI', message: 'Forget the data "' + pv.name + '" saved?', detail: 'Only this page is cleared. Other pages keep theirs.' })
+    .then(r => r.response === 0 ? paneSes.clearStorageData({ origin: preview.originFor(pv.name) }).then(() => activeTab().webContents.reload()) : null).catch(() => {});
 }
 function savePreviewAs() {   // the toolbar's Download: save the page on this PC only when the person wants it
-  if (!previewHtmlNow) return;
-  dialog.showSaveDialog(win, { defaultPath: path.join(app.getPath('documents'), preview.downloadName(previewNameNow)), filters: [{ name: 'Web page', extensions: ['html'] }] })
-    .then(r => { if (!r.canceled && r.filePath) fs.writeFileSync(r.filePath, previewHtmlNow, 'utf8'); }).catch(() => {});
+  const pv = activePreview(); if (!pv) return;
+  dialog.showSaveDialog(win, { defaultPath: path.join(app.getPath('documents'), preview.downloadName(pv.name)), filters: [{ name: 'Web page', extensions: ['html'] }] })
+    .then(r => { if (!r.canceled && r.filePath) fs.writeFileSync(r.filePath, pv.html, 'utf8'); }).catch(() => {});
 }
 // the toolbar's buttons
 ipcMain.on('tb:cmd', (e, name, arg) => {
   if (!toolbar || e.sender !== toolbar.webContents) return;
-  const wc = pane.webContents;
+  const wc = activeTab().webContents;
   if (name === 'back') { if (wc.navigationHistory.canGoBack()) wc.navigationHistory.goBack(); }
   else if (name === 'forward') { if (wc.navigationHistory.canGoForward()) wc.navigationHistory.goForward(); }
   else if (name === 'reload') wc.reload();
@@ -323,6 +412,9 @@ ipcMain.on('tb:cmd', (e, name, arg) => {
   else if (name === 'download') savePreviewAs();
   else if (name === 'cleardata') clearPageData();
   else if (name === 'stop') stopTask();
+  else if (name === 'tab-new') newTab();
+  else if (name === 'tab-close') closeTab(String(arg));
+  else if (name === 'tab-switch') switchTab(String(arg));
 });
 
 // ---------- updates (from our own GitHub release, nothing else is sent anywhere) ----------

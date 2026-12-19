@@ -11,5 +11,11 @@ exports.install = function (ctx) {
     if (u.hostname === 'trivedipos.com') return new Response(FAKE, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } });
     return new Response('not available in the test', { status: 404 });
   });
+  // the browser pane (its own session) gets a tiny fake site too, so links and window.open can be tried without the internet
+  ctx.paneSes.protocol.handle('https', req => {
+    let u; try { u = new URL(req.url); } catch (e) { return new Response('bad', { status: 400 }); }
+    if (u.hostname === 'e2e.example') return new Response('<!doctype html><meta charset=utf-8><title>Fake site ' + u.pathname + '</title><body style="background:#123456"><h1 id=site>site ' + u.pathname + '</h1></body>', { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } });
+    return new Response('not available in the test', { status: 404 });
+  });
   Object.defineProperty(globalThis, '__e2e', { configurable: true, get: () => Object.assign({ ses: ctx.ses, paneSes: ctx.paneSes, captureSite: require("./../lib/sitecheck").captureSite }, ctx.get()) });
 };

@@ -141,6 +141,78 @@ const PAGE = `<!doctype html><meta charset=utf-8><meta name=viewport content="wi
     await step('the pane page does NOT get the app buttons (window.trivediDesktop)', async () => {
       assert.equal(await inApp(`return await E.pane.webContents.executeJavaScript("typeof window.trivediDesktop")`), 'undefined');
     });
+    // ---- 5: tabs (0.6.0) ----
+    const pv = (name, html) => inApp(`return await E.left.webContents.executeJavaScript('window.trivediDesktop.previewHtml(' + JSON.stringify(${JSON.stringify(html)}) + ',' + JSON.stringify(${JSON.stringify(name)}) + ')')`);
+    const waitPane = async (re, ms) => { let u = ''; for (let t = 0; t < (ms || 60); t++) { u = await inApp(`return E.pane.webContents.getURL()`); if (re.test(u) && !(await inApp(`return E.pane.webContents.isLoading()`))) return u; await sleep(300); } throw new Error('pane URL is ' + u + ', expected ' + re); };
+    const tabList = () => inApp(`return {active:E.tabs.activeId, list:E.tabs.list.map(t=>({id:t.id,kind:t.kind,title:t.title,url:t.url}))}`);
+    const paneText = id => inApp(`return await E.pane.webContents.executeJavaScript("(document.getElementById('${id}')||{}).textContent||''")`);
+    const toolbarCmd = (name, arg) => inApp(`return await E.toolbar.webContents.executeJavaScript(${JSON.stringify("tb.cmd(" + JSON.stringify(name) + "," + JSON.stringify(arg || '') + ")")})`);
+    const pageA = '<!doctype html><title>x</title><body style="margin:0;background:#222;color:#fff"><h1 id=who>page A</h1><p id=ls></p><script>document.getElementById("ls").textContent=localStorage.getItem("k")||"none"</script>';
+    const pageB = '<!doctype html><title>x</title><body style="margin:0;background:#222;color:#fff"><h1 id=who>page B</h1>';
+    let before;
+    await step('tabs: the first page is in its own tab (named after the page); a different page opens a second tab', async () => {
+      before = await tabList();
+      const mine = before.list.filter(t => t.kind === 'preview'); assert.equal(mine.length, 1, 'expected 1 page tab: ' + JSON.stringify(before));
+      assert.equal(mine[0].title, 'My test page'); assert.equal(before.active, mine[0].id);
+      assert.equal(await pv('Page A', pageA), true); await waitPane(/^taipage:\/\//);
+      const a = await tabList(); assert.equal(a.list.length, before.list.length + 1, 'a new page did not get a new tab'); assert.equal(await paneText('who'), 'page A');
+      assert.equal(a.list.find(t => t.id === a.active).title, 'Page A');
+      return a.list.length + ' tabs';
+    });
+    await step('tabs: two pages -> two tabs; sending the same page name again re-uses its tab (and keeps its saved data)', async () => {
+      assert.equal(await pv('Page B', pageB), true); await waitPane(/^taipage:\/\//); await sleep(300);
+      const b = await tabList(); assert.equal(await paneText('who'), 'page B');
+      assert.equal(await pv('Page A', pageA.replace('page A', 'page A v2')), true); await sleep(800); await waitPane(/^taipage:\/\//);
+      const c = await tabList(); assert.equal(c.list.length, b.list.length, 'same name opened another tab'); assert.equal(c.list.find(t => t.id === c.active).title, 'Page A');
+      assert.equal(await paneText('who'), 'page A v2', 'the tab did not reload with the new page');
+      return c.list.length + ' tabs';
+    });
+    await step('tabs: switching shows the right page (only the shown tab is visible, all fill the pane)', async () => {
+      const t = await tabList(), mine = n => t.list.find(x => x.title === n);
+      await toolbarCmd('tab-switch', mine('Page B').id); await sleep(500);
+      assert.equal((await tabList()).active, mine('Page B').id); assert.equal(await paneText('who'), 'page B');
+      await toolbarCmd('tab-switch', mine('My test page').id); await sleep(500);
+      assert.equal(await paneText('msg'), 'clicked', 'switching back did not show the first page as it was left');
+      const lay = await inApp(`const w=electron.BaseWindow.getAllWindows()[0].getContentBounds(), out=[]; for(const [id,v] of E.views){ const b=v.getBounds(); let vis=null; try{vis=v.getVisible()}catch(e){} out.push({id,b,vis}); } const iw=await E.pane.webContents.executeJavaScript('({w:innerWidth,h:innerHeight,z:require?0:0})').catch(()=>null); return {w:w.width,h:w.height,out,active:E.tabs.activeId,iw}`);
+      const bounds = lay.out.map(o => JSON.stringify(o.b)); assert.equal(new Set(bounds).size, 1, 'tab views have different sizes: ' + bounds.join(' '));
+      const shown = lay.out.filter(o => o.vis === true); if (lay.out.every(o => o.vis !== null)) { assert.equal(shown.length, 1, 'visible views: ' + shown.length); assert.equal(shown[0].id, lay.active); }
+      const b = lay.out[0].b; assert.ok(b.width > 300 && b.height > 300, 'pane too small ' + JSON.stringify(b));
+      const inner = await inApp(`return await E.pane.webContents.executeJavaScript("({w:window.innerWidth,h:window.innerHeight,dpr:window.devicePixelRatio})")`);
+      assert.ok(Math.abs(inner.w - b.width) <= 1 && Math.abs(inner.h - b.height) <= 1, 'the page does not fill the pane: page ' + JSON.stringify(inner) + ' pane ' + JSON.stringify(b));
+      assert.equal(await inApp(`return E.pane.webContents.getZoomFactor()`), 1);
+      return 'pane ' + b.width + 'x' + b.height + ', page ' + inner.w + 'x' + inner.h;
+    });
+    await step('tabs: a link with target=_blank and window.open() each open a new tab (not blocked)', async () => {
+      const linkPage = '<!doctype html><title>x</title><body style="margin:0"><a id=l target=_blank href="https://e2e.example/blank" style="display:block;font-size:30px;padding:20px">open</a><button id=w style="font-size:30px;padding:20px" onclick="window.open(\'https://e2e.example/script\')">script</button><h1 id=who>link page</h1>';
+      assert.equal(await pv('Link page', linkPage), true); await waitPane(/^taipage:\/\//); await sleep(300);
+      const clickOn = async id => { const r = await inApp(`return await E.pane.webContents.executeJavaScript("(()=>{const r=document.getElementById('${id}').getBoundingClientRect();return {x:Math.round(r.left+r.width/2),y:Math.round(r.top+r.height/2)}})()")`);
+        await inApp(`const wc=E.pane.webContents; wc.focus(); wc.sendInputEvent({type:'mouseMove',x:${r.x},y:${r.y}}); wc.sendInputEvent({type:'mouseDown',x:${r.x},y:${r.y},button:'left',clickCount:1}); wc.sendInputEvent({type:'mouseUp',x:${r.x},y:${r.y},button:'left',clickCount:1})`); };
+      const n0 = (await tabList()).list.length;
+      await clickOn('l'); await waitPane(/^https:\/\/e2e\.example\/blank/);
+      let t = await tabList(); assert.equal(t.list.length, n0 + 1, 'target=_blank did not open a tab'); assert.equal(await paneText('site'), 'site /blank');
+      const linkTab = t.list.find(x => x.title === 'Link page'); await toolbarCmd('tab-switch', linkTab.id); await sleep(500);
+      await clickOn('w'); await waitPane(/^https:\/\/e2e\.example\/script/);
+      t = await tabList(); assert.equal(t.list.length, n0 + 2, 'window.open did not open a tab'); assert.equal(await paneText('site'), 'site /script');
+      return t.list.length + ' tabs';
+    });
+    await step('tabs: closing works (x on a tab), the one on the right is shown, and closing the last one leaves a fresh tab', async () => {
+      let t = await tabList(), n = t.list.length;
+      await toolbarCmd('tab-close', t.active); await sleep(500);
+      let u = await tabList(); assert.equal(u.list.length, n - 1); assert.ok(!u.list.some(x => x.id === t.active) && u.list.some(x => x.id === u.active), 'no tab shown after closing');
+      assert.equal(await inApp(`return E.views.size`), n - 1, 'the closed tab still has a page view');
+      for (let k = 0; k < 20; k++) { const w = await tabList(); if (w.list.length === 1) { await toolbarCmd('tab-close', w.active); await sleep(500); break; } await toolbarCmd('tab-close', w.active); await sleep(200); }
+      const z = await tabList(); assert.equal(z.list.length, 1, 'expected one fresh tab, got ' + z.list.length); assert.ok(z.list[0].url);
+      return 'ok';
+    });
+    await step('tabs: the keyboard works (Ctrl+T new tab, Ctrl+Tab switch, Ctrl+W close)', async () => {
+      const key = (k, mods) => inApp(`const wc=E.pane.webContents; wc.focus(); wc.sendInputEvent({type:'keyDown',keyCode:${JSON.stringify(k)},modifiers:${JSON.stringify(mods)}}); wc.sendInputEvent({type:'keyUp',keyCode:${JSON.stringify(k)},modifiers:${JSON.stringify(mods)}})`);
+      const n0 = (await tabList()).list.length;
+      await key('T', ['control']); await sleep(600); let t = await tabList(); assert.equal(t.list.length, n0 + 1, 'Ctrl+T did not open a tab');
+      const second = t.active; await key('Tab', ['control']); await sleep(400); t = await tabList(); assert.notEqual(t.active, second, 'Ctrl+Tab did not switch');
+      await key('Tab', ['control', 'shift']); await sleep(400); t = await tabList(); assert.equal(t.active, second, 'Ctrl+Shift+Tab did not go back');
+      await key('W', ['control']); await sleep(500); t = await tabList(); assert.equal(t.list.length, n0, 'Ctrl+W did not close the tab');
+      return 'ok';
+    });
   } catch (e) { results.push({ name: 'test setup', ok: false, detail: e.message }); console.log('FAIL  test setup\n      ' + e.message); }
   const bad = results.filter(r => !r.ok);
   console.log('\n' + (results.length - bad.length) + ' passed, ' + bad.length + ' failed');

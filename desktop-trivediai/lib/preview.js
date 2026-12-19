@@ -64,6 +64,6 @@ function makePages(limit) {
     if (html === undefined || (u.pathname !== '/' && u.pathname !== '/index.html')) return { status: 404, body: 'Not found' };
     return { status: 200, body: html, html: true };
   }
-  return { set, respond, has: name => pages.has(slugFor(name)), clear: name => pages.delete(slugFor(name)) };
+  return { set, respond, get: name => pages.get(slugFor(name)), has: name => pages.has(slugFor(name)), clear: name => pages.delete(slugFor(name)) };
 }
 module.exports = { SCHEME, slugFor, pageUrl, originFor, isPageUrl, makePages, cleanName, downloadName, writePreview, isPreviewUrl, MAX_HTML, FILE };
