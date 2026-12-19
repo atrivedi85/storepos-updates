@@ -3174,7 +3174,11 @@ def build_clean(o):
             return dict(BUILD_STUCK)
         d = o['do']
         say = re.sub(r'\s+', ' ', str(o.get('say') or '')).strip()[:300]
-        out = {'do': d, 'say': say or 'Working on it.'}
+        if not say or say.lower().startswith('working on it'):   # the model often leaves this out: say what the step does
+            f = str(o.get('path') or o.get('cmd') or o.get('url') or '')[:80]
+            say = {'write': 'Writing ' + f, 'edit': 'Changing ' + f, 'read': 'Reading ' + f, 'delete': 'Deleting ' + f, 'run': 'Running: ' + f,
+                   'preview': 'Showing the preview', 'ask_user': 'I have a question', 'done': 'Finished'}.get(d, 'Working on it.')
+        out = {'do': d, 'say': say}
         if d in ('write', 'edit', 'read', 'delete') or (d == 'preview' and o.get('path')):
             pth = build_safe_path(o.get('path'))
             if not pth:
