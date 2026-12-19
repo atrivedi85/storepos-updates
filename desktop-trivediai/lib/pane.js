@@ -5,7 +5,8 @@ const { SENSITIVE_SOURCE } = require('./safety');
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const KEYS = { Enter: 'Enter', Tab: 'Tab', Escape: 'Escape', Backspace: 'Backspace', ArrowDown: 'Down', ArrowUp: 'Up' };
-const find = ref => '(document.querySelector(\'[data-tai="' + Number(ref) + '"]\'))';
+// finds the numbered item, also inside shadow roots (Home Assistant)
+const find = ref => '((function f(r){var e=r.querySelector(\'[data-tai="' + Number(ref) + '"]\');if(e)return e;var a=r.querySelectorAll("*");for(var i=0;i<a.length;i++){if(a[i].shadowRoot){var x=f(a[i].shadowRoot);if(x)return x;}}return null;})(document))';
 
 class Pane {
   constructor(wc) { this.wc = wc; }
@@ -55,7 +56,7 @@ class Pane {
     return 'Pressed ' + name + '.';
   }
   async scroll(dir) {
-    const moved = await this.run('(function(){var d=' + (dir === 'up' ? -1 : 1) + ',h=window.innerHeight*0.7,se=document.scrollingElement||document.documentElement,b=se.scrollTop;window.scrollBy(0,d*h);if(se.scrollTop!==b)return "page";var best=null,bs=0,all=document.querySelectorAll("*");for(var i=0;i<all.length;i++){var e=all[i];if(e.scrollHeight>e.clientHeight+20&&e.clientHeight>100){var o=getComputedStyle(e).overflowY;if(o==="auto"||o==="scroll"){var s=e.clientHeight*e.clientWidth;if(s>bs){bs=s;best=e;}}}}if(best){var b2=best.scrollTop;best.scrollBy(0,d*best.clientHeight*0.7);if(best.scrollTop!==b2)return "box";}return "none";})()');
+    const moved = await this.run('(function(){var d=' + (dir === 'up' ? -1 : 1) + ',h=window.innerHeight*0.7,se=document.scrollingElement||document.documentElement,b=se.scrollTop;window.scrollBy(0,d*h);if(se.scrollTop!==b)return "page";var best=null,bs=0,all=[];(function g(r){var a=r.querySelectorAll("*");for(var j=0;j<a.length;j++){all.push(a[j]);if(a[j].shadowRoot)g(a[j].shadowRoot);}})(document);for(var i=0;i<all.length;i++){var e=all[i];if(e.scrollHeight>e.clientHeight+20&&e.clientHeight>100){var o=getComputedStyle(e).overflowY;if(o==="auto"||o==="scroll"){var s=e.clientHeight*e.clientWidth;if(s>bs){bs=s;best=e;}}}}if(best){var b2=best.scrollTop;best.scrollBy(0,d*best.clientHeight*0.7);if(best.scrollTop!==b2)return "box";}return "none";})()');
     return moved === 'none' ? 'Nothing more to scroll that way.' : 'Scrolled ' + dir + '.';
   }
   async navigate(url) { try { await this.wc.loadURL(url); } catch (e) { if (!/ERR_ABORTED/.test(String(e && e.message))) return 'Could not open that page.'; } return 'Opened.'; }

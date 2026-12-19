@@ -17,6 +17,12 @@ app.whenReady().then(async () => {
   await p.type(2, 'again'); assert.equal(await w.webContents.executeJavaScript('document.getElementById("t").value'), 'again');
   console.log(await p.scroll('down')); assert.ok(await w.webContents.executeJavaScript('scrollY') > 100);
   console.log(await p.key('Tab'));
+  // a button and a box inside a shadow root (Home Assistant pages are built this way)
+  await w.webContents.executeJavaScript('window.scrollTo(0,0);var h=document.createElement("my-card");document.body.prepend(h);var r=h.attachShadow({mode:"open"});r.innerHTML=\'<button onclick="document.title=\\\'shadow\\\'">Turn off pool lights</button><input id=n>\';1');
+  const s2 = await p.getState(); const sb = s2.elements.find(e => /Turn off pool lights/.test(e)); assert.ok(sb, s2.elements.join('|'));
+  await p.click(Number(sb.match(/\[(\d+)\]/)[1])); await p.settle(); assert.equal(await w.webContents.executeJavaScript('document.title'), 'shadow');
+  const si = s2.elements.find(e => /^\[\d+\] input type=text$/.test(e)); await p.type(Number(si.match(/\[(\d+)\]/)[1]), 'Pool');
+  assert.equal(await w.webContents.executeJavaScript('document.querySelector("my-card").shadowRoot.getElementById("n").value'), 'Pool');
   const shot = await p.screenshot(); assert.ok(shot.length > 100); console.log('shot bytes', shot.length);
   console.log('SMOKE OK'); app.exit(0);
 }).catch(e => { console.error('SMOKE FAIL', e); app.exit(1); });

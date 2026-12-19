@@ -48,3 +48,15 @@ test('caps the list at 300', () => {
   const out = dom.window.eval('(' + extractPageState.toString() + ')({noLayout:true})');
   assert.equal(out.elements.length, 300);
 });
+
+test('looks inside shadow roots (Home Assistant): buttons get the words of their custom element, and their text is read', () => {
+  const dom = new JSDOM('<body><ha-card id="c"></ha-card><my-btn id="b" label="Create automation"></my-btn></body>', { runScripts: 'outside-only', url: 'https://ha.test/' });
+  const w = dom.window, d = w.document;
+  const c = d.getElementById('c').attachShadow({ mode: 'open' }); c.innerHTML = '<div>Pool lights are on</div><button aria-label="Turn off pool lights">x</button><input name="alias">';
+  d.getElementById('b').attachShadow({ mode: 'open' }).innerHTML = '<button><slot></slot></button>';
+  const out = w.eval('(' + extractPageState.toString() + ')({noLayout:true})');
+  assert.ok(out.elements.some(e => /button "Turn off pool lights"/.test(e)), out.elements.join('\n'));
+  assert.ok(out.elements.some(e => /button "Create automation"/.test(e)), out.elements.join('\n'));
+  assert.ok(out.elements.some(e => /input type=text name=alias/.test(e)));
+  assert.match(out.text, /Pool lights are on/);
+});
