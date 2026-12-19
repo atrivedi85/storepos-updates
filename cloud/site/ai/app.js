@@ -920,8 +920,6 @@ async function boot() {
   KEY = 'tai.chats.' + (ST.name || ''); await load(); shell(); if (mediaOn()) watch();
   setInterval(async () => { if (busy) return; try { const s = await api('GET', 'status'); if (s.can) { const ch = s.online !== ST.online || s.models.length !== ST.models.length || s.ready !== ST.ready || JSON.stringify(s.media) !== JSON.stringify(ST.media) || JSON.stringify(s.ad) !== JSON.stringify(ST.ad); ST = s; if (ch) drawModes(); if (ch) { drawStatus(); drawThread(true); } } } catch (e) { /* next time */ } }, 30000);
 }
-boot();
-})();
 
 /* ----- Browser mode (TrivediAI Desktop for Windows only): the app works the browser on the right and tells this page each step ----- */
 let AGENT_ACTIVE = '';   // the task that is running right now (older cards in a saved chat are shown as stopped)
@@ -975,3 +973,6 @@ async function sendBrowser(text) {
   catch (err) { g.state = 'failed'; g.error = err && err.message ? err.message : 'The browser task could not start.'; }
   AGENT_PENDING = null; drawThread(true); save();
 }
+
+boot();
+})();   // the Browser mode code above must stay inside: it uses esc, chats and cur (Dec 19 2026)
