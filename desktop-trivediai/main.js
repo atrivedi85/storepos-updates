@@ -10,6 +10,7 @@ const { Agent } = require('./lib/agent');
 const { Pane } = require('./lib/pane');
 const { makeNet } = require('./lib/net');
 const { Builder } = require('./lib/builder');
+const { captureSite } = require('./lib/sitecheck');
 const { Computer } = require('./lib/computer');
 const { Files, rootProblem } = require('./lib/files');
 const { WinInput } = require('./lib/wininput');
@@ -102,7 +103,12 @@ function projectFor(chatId, task) {   // one chat = one project folder; the same
   fs.mkdirSync(dir, { recursive: true });
   return dir;
 }
-function showFile(file) { if (!projectRoot || !inside(projectRoot, path.resolve(file))) return; showBrowser(); pane.webContents.loadURL(pathToFileURL(file).href).catch(() => {}); }
+function showFile(file) { if (!projectRoot || !inside(projectRoot, path.resolve(file))) return Promise.resolve(); showBrowser(); return pane.webContents.loadURL(pathToFileURL(file).href).catch(() => {}); }
+// Pictures of the page in the pane, as on a computer (1280 wide) and a phone (390 wide), for the AI to check what it built
+function capturePanePages() {
+  const fit = v => { try { const b = pane.getBounds(); return Math.min(1, Math.max(0.2, b.width / v.w)); } catch (e) { return 1; } };
+  return captureSite(pane.webContents, { fit });
+}
 function startCode(task, chatId) {
   task = String(task || '').trim();
   if (!task) throw new Error('Tell the AI what to build first.');
@@ -112,8 +118,8 @@ function startCode(task, chatId) {
   if (!approvedCmds.has(root)) approvedCmds.set(root, new Set());
   showBrowser();
   const taskId = crypto.randomUUID();
-  const a = agent = new Builder({ task, taskId, root, net: makeNet(ses, 'build'), approved: approvedCmds.get(root),
-    preview: p => { if (p.file) showFile(p.file); else if (p.url) { showBrowser(); pane.webContents.loadURL(p.url).catch(() => {}); } },
+  const a = agent = new Builder({ task, taskId, root, net: makeNet(ses, 'build'), approved: approvedCmds.get(root), capture: capturePanePages,
+    preview: p => { if (p.file) return showFile(p.file); else if (p.url) { showBrowser(); return pane.webContents.loadURL(p.url).catch(() => {}); } },
     emit: ev => {
       emitLeft(ev);
       if (['done', 'error', 'stopped'].includes(ev.type)) { if (agent === a) agent = null; glow(false); pushState(); }

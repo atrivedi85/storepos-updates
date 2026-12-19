@@ -12,7 +12,7 @@ Run:  python3 trivedi_home.py            (uses config.json next to this file)
 """
 import base64, ipaddress, json, math, mimetypes, os, re, shutil, signal, socket, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request, uuid
 
-VERSION = '1.24.0'   # 1.24.0 (Dec 19 2026): build_website from chat (desktop app) + better website design rules for Code mode. 1.23.0 (Dec 19 2026): the chat AI decides to make a picture or video (make_picture / make_video tools; no Picture / Video buttons). 1.20.0/1.21.0: web search in chat and the Files mode brain. 1.22.0: Document mode (TrivediAI makes Word, Excel, PowerPoint and PDF files: planned by the chat model, built by make_doc.py in the Ad Maker's Python; one-time set-up setup-docs.sh). 1.17.0: browser helper for the TrivediAI Desktop app (agent_start / agent_read: the picture reader picks the next click, typing or page change; owner only). 1.16.0: a message after a video changes that video (quick edits, or only the part asked for made again). 1.15.1: ads: photos matched to scenes (picture reader), ~5 s moving scenes, small logo, reviews quoted with a name. 1.15.0: ads: his photos come to life (people move; the picture reader writes what moves), or stay still if he picks it. 1.14.0: ads: his own photos in every scene (shown as they are, slow camera move), words fit the length, American English voice (Kokoro). 1.13.0: pictures in TrivediAI chat questions go to the picture reader. 1.12.1: each answer of the AI stays in the chat (replies). 1.12.0: files (PDF, Word, Excel as text) and screenshots with any request in a code chat; delete a chat. 1.11.0: before and after pictures of each code change (sample data, Chrome on the Mac); a code change keeps going as one chat. 1.10.0: screenshots for code changes, read by Qwen3-VL. 1.9.1: a list of code changes for trivedipos.com/ai/code. 1.9.0: ads and videos are planned from what the business's website says (words + photos). 1.8.0: several pictures per video (each starts a part) and per ad (scene pictures). 1.7.0: DeepSeek V4 Flash in chat (antirez's ds4, started when picked, put away for other work). 1.6.0: Code mode (the owner asks for a change to his projects; made here on a branch, live only when he presses Make it live). 1.5.0: shared with family logins (own creations, own brand kit). 1.4.0: brand kit from the owner's website. 1.3.1: videos up to 60 s (made in parts). 1.1.0 (Dec 15 2026): TrivediAI chat (Ollama). 1.2.0: pictures and video (Draw Things). 1.3.0: Ad Maker
+VERSION = '1.25.0'   # 1.25.0 (Dec 19 2026): website builder: build_website from chat, design rules, a starter-page skill pack, the AI looks at the page it built (computer + phone pictures) and fixes mistakes, no invented prices, no more 'I got stuck' on a finished page, optional code.siteModel. 1.23.0 (Dec 19 2026): the chat AI decides to make a picture or video (make_picture / make_video tools; no Picture / Video buttons). 1.20.0/1.21.0: web search in chat and the Files mode brain. 1.22.0: Document mode (TrivediAI makes Word, Excel, PowerPoint and PDF files: planned by the chat model, built by make_doc.py in the Ad Maker's Python; one-time set-up setup-docs.sh). 1.17.0: browser helper for the TrivediAI Desktop app (agent_start / agent_read: the picture reader picks the next click, typing or page change; owner only). 1.16.0: a message after a video changes that video (quick edits, or only the part asked for made again). 1.15.1: ads: photos matched to scenes (picture reader), ~5 s moving scenes, small logo, reviews quoted with a name. 1.15.0: ads: his photos come to life (people move; the picture reader writes what moves), or stay still if he picks it. 1.14.0: ads: his own photos in every scene (shown as they are, slow camera move), words fit the length, American English voice (Kokoro). 1.13.0: pictures in TrivediAI chat questions go to the picture reader. 1.12.1: each answer of the AI stays in the chat (replies). 1.12.0: files (PDF, Word, Excel as text) and screenshots with any request in a code chat; delete a chat. 1.11.0: before and after pictures of each code change (sample data, Chrome on the Mac); a code change keeps going as one chat. 1.10.0: screenshots for code changes, read by Qwen3-VL. 1.9.1: a list of code changes for trivedipos.com/ai/code. 1.9.0: ads and videos are planned from what the business's website says (words + photos). 1.8.0: several pictures per video (each starts a part) and per ad (scene pictures). 1.7.0: DeepSeek V4 Flash in chat (antirez's ds4, started when picked, put away for other work). 1.6.0: Code mode (the owner asks for a change to his projects; made here on a branch, live only when he presses Make it live). 1.5.0: shared with family logins (own creations, own brand kit). 1.4.0: brand kit from the owner's website. 1.3.1: videos up to 60 s (made in parts). 1.1.0 (Dec 15 2026): TrivediAI chat (Ollama). 1.2.0: pictures and video (Draw Things). 1.3.0: Ad Maker
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG_PATH = os.environ.get('TRIVEDI_HOME_CONFIG') or os.path.join(HERE, 'config.json')
 POLLERS = 4                      # how many "anything for me?" calls wait at the same time
@@ -3732,9 +3732,10 @@ SITE_DESIGN = """HOW TO MAKE A WEBSITE THAT LOOKS PROFESSIONAL (follow every poi
 - Mobile first: add <meta name="viewport" content="width=device-width, initial-scale=1">; use CSS grid / flex with auto-fit columns, max-width about 1100px centred, no fixed widths. It must look good at 360px and at 1400px.
 - Type and space: system font stack; body 16-18px, line-height 1.6; headline clamp(2rem, 5vw, 3.5rem); one scale of spacing (8, 16, 24, 48, 96px); generous section padding (64-96px).
 - Colour: choose ONE main colour that fits the business (a warm red or brown for food, deep blue or green for hotels and services, black and gold for a premium shop), one accent, a light or dark neutral background. Put the colours in CSS variables at the top. Text must be easy to read (dark on light or light on dark, strong contrast).
+- READABLE TEXT (the most common mistake): text on a dark background, a dark gradient, a dark overlay or a picture must be white or near-white (#fff, #f5f5f5); text on a light background must be dark (#111 to #333). Check EVERY pair of text colour and background colour: the hero headline and sub-line, the nav links, the buttons, the cards and the footer. Never leave the browser's default dark text on a dark navy, green, brown or black hero. Set the colour explicitly on the hero (for example .hero { color: #fff }) and on each dark section.
 - Buttons and links: padding 12px 24px, rounded corners, a hover effect and a visible :focus-visible outline. Cards get a soft shadow and a small hover lift.
 - Pictures: do NOT link to pictures you do not have. Use CSS gradients, simple shapes or a clearly marked placeholder block that looks intentional. No emoji as decoration.
-- Words: write real, specific text about the business the person named (its name, city, services, what makes it good). No lorem ipsum. NEVER invent prices, reviews, awards, years in business, phone numbers, e-mail or street addresses: write clear placeholders like [phone number], [address], [opening hours] that the person can replace.
+- Words: write real, specific text about the business the person named (its name, city, services, what makes it good). No lorem ipsum. NEVER invent facts. Prices and money amounts (no "$129", no "from $99", no "starting at"), phone numbers, e-mail, street addresses, opening hours, reviews and star ratings, awards, and years or numbers ("since 1998", "500 happy guests") may appear ONLY as clear [placeholders] like [price], [phone number], [address], [opening hours], [review], unless the person wrote that exact fact in the request. The city and business name the person gave are fine to use.
 - Finish: <title> and meta description, lang attribute, real <header> <main> <section> <footer> tags, alt text where there are images, smooth scrolling, a working contact area (links like tel: and mailto: with placeholders, or a simple form that is only for show).
 """
 
@@ -3763,6 +3764,7 @@ Rules:
 9. If you are not sure what the person wants, use ask_user with one short question.
 10. When everything is made and works, use done with a short summary of what was made and how to open it (for example: open index.html in the folder).
 11. For a website, write index.html FIRST and make it complete and good-looking (all the sections), then style.css, then script.js only if something really needs it. Link them with <link rel="stylesheet" href="style.css"> and <script src="script.js" defer>. Do not stop at a bare, plain page: a plain black-on-white page with a list of links is a failure.
+12. After a preview of a website you may get a PAGE CHECK: pictures of the page (on a computer and on a phone) were looked at. If it lists problems (text hard to read, parts overlapping or cut off, empty parts, things off the screen on a phone), fix them now with edit or write (for unreadable text: set a white or near-white text colour on the dark background, or a darker overlay), then preview again. If the PAGE CHECK says the page looks good, or it says this was the last check, finish with done.
 """ + SITE_DESIGN
 
 
@@ -3785,9 +3787,71 @@ def build_cmd_ok(cmd):
     return not any(re.search(p, cmd, re.I) for p in BUILD_BAD_CMD)
 
 
-def build_clean(o):
+def build_page(b):
+    """The main web page of the project (index.html, else another .html file, else the last .html the AI wrote), or None."""
+    pr = b.get('project') or {}
+    names = [str(f.get('path')) for f in (pr.get('files') or []) if isinstance(f, dict) and f.get('path')]
+    if 'index.html' in names:
+        return 'index.html'
+    for n in names:
+        if re.search(r'\.html?$', n, re.I):
+            return n
+    for h in reversed(b.get('history') or []):
+        if isinstance(h, dict) and h.get('do') in ('write', 'edit') and re.search(r'\.html?$', str(h.get('path') or ''), re.I):
+            return str(h['path'])
+    return None
+
+
+def build_recover(b):
+    """When a step cannot be understood but the page already exists and is complete: show it (preview), or finish when it was already looked at."""
+    page = build_page(b)
+    if not page:
+        return None
+    hist = [h for h in (b.get('history') or []) if isinstance(h, dict)]
+    txt = (b.get('project') or {}).get('open', {}).get(page) if isinstance((b.get('project') or {}).get('open'), dict) else None
+    wrote = any(h.get('do') == 'write' and str(h.get('path')) == page for h in hist)
+    if not (wrote or (isinstance(txt, str) and re.search(r'</html>', txt, re.I))):
+        return None
+    last_change = max([i for i, h in enumerate(hist) if h.get('do') in ('write', 'edit')] or [-1])
+    seen = any(h.get('do') == 'preview' for h in hist[last_change + 1:]) or isinstance(b.get('check'), dict)
+    if seen:
+        return {'do': 'done', 'say': 'The website is ready.', 'answer': 'The website is made. Open %s in the project folder to see it.' % page}
+    return {'do': 'preview', 'say': 'Showing the website.', 'path': page}
+
+
+def build_unwrap(o):
+    """Models sometimes wrap the action ({"action": {...}}) or use other field names: accept those."""
+    if isinstance(o, list) and len(o) == 1:
+        o = o[0]
+    if isinstance(o, dict) and 'do' not in o:
+        for k in ('action', 'next_action', 'step'):
+            if isinstance(o.get(k), dict):
+                o = o[k]
+                break
+        else:
+            if isinstance(o.get('action'), str):
+                o = dict(o, do=o['action'])
+    if isinstance(o, dict):
+        o = dict(o)
+        for k, alt in (('path', ('file', 'filename', 'file_path')), ('content', ('text', 'code', 'html')), ('cmd', ('command',))):
+            if k not in o:
+                for a_ in alt:
+                    if isinstance(o.get(a_), str):
+                        o[k] = o[a_]
+                        break
+        if isinstance(o.get('do'), str):
+            o['do'] = o['do'].strip().lower()
+    return o
+
+
+def build_clean(o, b=None):
     """Make the model's answer safe: only known actions with the right fields, else ask the person."""
     try:
+        o = build_unwrap(o)
+        if isinstance(o, dict) and o.get('do') == 'preview' and not o.get('path') and not o.get('url') and b:
+            page = build_page(b)      # "preview" without saying which page: the project's page
+            if page:
+                o = dict(o, path=page)
         if not isinstance(o, dict) or o.get('do') not in BUILD_DO:
             return dict(BUILD_STUCK)
         d = o['do']
@@ -3839,7 +3903,76 @@ def build_clean(o):
         return dict(BUILD_STUCK)
 
 
-def build_prompt(b):
+BUILD_VIEWS = {'desktop': 'on a computer screen', 'phone': 'on a phone screen (390 pixels wide)'}
+BUILD_AT = {'top': 'the top of the page', 'lower': 'a part further down the page'}
+BUILD_SHOT_MAX = 300000
+BUILD_CHECK_ASK = ('This is a picture of a web page seen %s (%s). List only real visual problems you can SEE: text that is hard to read because its colour is too close to the colour '
+                   'behind it (dark text on a dark background, light text on a light background, text on a busy picture); parts that overlap each other or are cut off; empty or broken sections or '
+                   'big blank gaps; anything that sticks out past the edge of the screen. Write at most 5 short lines in English, one problem per line, and say which words or which part of the page. '
+                   'Do not comment on style or taste. If nothing is wrong, answer exactly: LOOKS GOOD')
+
+
+def build_shots_ok(shots):
+    """The pictures the app sent with a step: at most 4, each a known view (desktop / phone) of a known part (top / lower), base64 JPEG."""
+    out = []
+    if not isinstance(shots, list):
+        return out
+    for x in shots[:4]:
+        if (isinstance(x, dict) and x.get('view') in BUILD_VIEWS and x.get('at', 'top') in BUILD_AT and isinstance(x.get('shot'), str)
+                and 0 < len(x['shot']) <= BUILD_SHOT_MAX and re.fullmatch(r'[A-Za-z0-9+/]+={0,2}', x['shot'])):
+            out.append({'view': x['view'], 'at': x.get('at', 'top'), 'shot': x['shot']})
+    return out
+
+
+def build_eyes(names):
+    want = (CFG.get('code') or {}).get('vision') or 'qwen3-vl:30b'
+    return want if want in names else next((n for n in names if re.search(r'(^|[-:_])vl\b|vision|llava', n, re.I)), None)
+
+
+def build_check(b, names=None):
+    """Looks at the pictures of the page (desktop and phone) with the picture reader and says what is wrong, in plain words. '' when it cannot look
+    (no pictures, no picture reader, an error): the building then goes on as before."""
+    shots = build_shots_ok(b.get('shots'))
+    if not shots:
+        return ''
+    try:
+        if names is None:
+            ms = ai_models()
+            names = [m['name'] for m in ms] if ms else []
+        eyes = build_eyes(names)
+        if not eyes:
+            return ''
+        problems, looked = [], 0
+        for x in shots:
+            try:
+                with ollama('/api/chat', {'model': eyes, 'messages': [{'role': 'user', 'content': BUILD_CHECK_ASK % (BUILD_VIEWS[x['view']], BUILD_AT[x['at']]), 'images': [x['shot']]}],
+                                          'stream': False, 'keep_alive': '5m', 'options': {'temperature': 0.1}}, timeout=240) as r:
+                    t = (json.loads(r.read()).get('message') or {}).get('content') or ''
+            except Exception:
+                continue
+            t = re.sub(r'<think>.*?</think>', '', t, flags=re.S).strip()
+            if not t:
+                continue
+            looked += 1
+            if re.match(r'\W*looks good\b', t, re.I):
+                continue
+            lines = [re.sub(r'^[\s\-*\d.)]+', '', ln).strip() for ln in t.split('\n')]
+            lines = [ln for ln in lines if len(ln) > 3 and not re.match(r'looks good', ln, re.I)][:5]
+            for ln in lines:
+                problems.append('%s, %s: %s' % (BUILD_VIEWS[x['view']].replace('on a ', '').replace(' screen (390 pixels wide)', ''), BUILD_AT[x['at']], ln[:240]))
+        if not looked:
+            return ''
+        rnd = b.get('check') if isinstance(b.get('check'), dict) else {}
+        last = rnd.get('round', 1) >= 2 if isinstance(rnd.get('round'), int) else False
+        if not problems:
+            return 'The page was checked on a computer screen and a phone screen: it looks good. No fixes are needed; finish with done.'
+        return ('The page was checked (pictures on a computer screen and a phone screen). Problems seen:\n- ' + '\n- '.join(problems[:12])
+                + '\nFix these with edit or write now' + (', then finish with done: this was the last check.' if last else ', then preview again.'))
+    except Exception:
+        return ''
+
+
+def build_prompt(b, check=''):
     pr = b.get('project') or {}
     hist = []
     for h in (b.get('history') or [])[-30:]:
@@ -3857,8 +3990,9 @@ def build_prompt(b):
     run = '(nothing run yet)' if not isinstance(lr, dict) else 'command: %s\nexit: %s\n%s' % (str(lr.get('cmd') or '')[:400], lr.get('exit'), str(lr.get('out') or '')[:8000])
     tl = b.get('tools') or {}
     tools = ', '.join('%s: %s' % (k, 'installed' if tl.get(k) else 'NOT installed') for k in ('node', 'npm', 'python', 'git'))
-    return ('TASK: %s\n\nPROJECT NAME: %s\n\nTOOLS: %s\n\nFILES IN THE FOLDER:\n%s\n\nOPEN FILES:\n%s\n\nRUN OUTPUT (last command):\n%s\n\nHISTORY (oldest first):\n%s\n\nPick the ONE next action now. JSON only.'
-            % (str(b.get('task') or '')[:4000], str(pr.get('name') or '')[:60], tools, '\n'.join(files) or '(empty folder)', '\n\n'.join(opened) or '(none)', run, '\n'.join(hist) or '(nothing yet)'))
+    return ('TASK: %s\n\nPROJECT NAME: %s\n\nTOOLS: %s\n\nFILES IN THE FOLDER:\n%s\n\nOPEN FILES:\n%s\n\nRUN OUTPUT (last command):\n%s\n\nHISTORY (oldest first):\n%s\n%s\nPick the ONE next action now. JSON only.'
+            % (str(b.get('task') or '')[:4000], str(pr.get('name') or '')[:60], tools, '\n'.join(files) or '(empty folder)', '\n\n'.join(opened) or '(none)', run, '\n'.join(hist) or '(nothing yet)',
+               ('\nPAGE CHECK (result of your last preview):\n' + check + '\n') if check else ''))
 
 
 def build_model(names):
@@ -3879,18 +4013,98 @@ def build_kit_text(b):
         return ''
 
 
+BUILD_WEB = re.compile(r'web ?site|web ?page|\bsite\b|landing page|home ?page|\bhtml\b|online presence', re.I)
+BUILD_REMIND = ('Your last reply was not one valid JSON action. Reply with ONE JSON object only, no other words, for example '
+                '{"do": "write", "path": "index.html", "content": "<complete file>", "say": "short sentence"} or {"do": "preview", "path": "index.html", "say": "short sentence"} '
+                'or {"do": "done", "answer": "short summary"}.')
+
+
+def build_is_website(b):
+    """A website request (build_website / new website project) or a project that already holds a web page."""
+    pr = b.get('project') or {}
+    if b.get('website'):
+        return True
+    if any(isinstance(f, dict) and re.search(r'\.html?$', str(f.get('path') or ''), re.I) for f in (pr.get('files') or [])):
+        return True
+    return bool(BUILD_WEB.search(str(b.get('task') or '')))
+
+
+def build_pick_model(names, b, admin=False):
+    """The coding model for this step: the owner's explicit pick (test harness) > code.siteModel for websites > code.model."""
+    asked = str(b.get('model') or '').strip()
+    if asked and admin:
+        if asked not in names:
+            raise ValueError('The model "%s" is not installed on the Mac.' % asked[:60])
+        return asked
+    site = str((CFG.get('code') or {}).get('siteModel') or '').strip()
+    if site and site in names and build_is_website(b):
+        return site
+    return build_model(names)
+
+
+BUILD_MONEY = re.compile(r'(<style\b.*?</style>|<script\b.*?</script>|<!--.*?-->|<[^>]*>)|(\$\s?\d[\d,]*(?:\.\d+)?)', re.S | re.I)
+
+
+def build_scrub_money(html):
+    """Money amounts in the TEXT of a page become [price] (CSS, scripts, comments and tag attributes are left alone)."""
+    return BUILD_MONEY.sub(lambda m: m.group(1) if m.group(1) else '[price]', html)
+
+
+def build_no_invented_prices(b, act):
+    """Safety net: the person gave no "$" amount, so any money amount the AI wrote into a web page is invented: make it [price]."""
+    try:
+        if not isinstance(act, dict) or act.get('do') not in ('write', 'edit') or not re.search(r'\.html?$', str(act.get('path') or ''), re.I):
+            return act
+        if not build_is_website(b) or re.search(r'\$\s?\d', str(b.get('task') or '')):
+            return act
+        key = 'content' if act['do'] == 'write' else 'replace'
+        if isinstance(act.get(key), str):
+            act[key] = build_scrub_money(act[key])
+    except Exception:
+        pass
+    return act
+
+
+def build_parse(t):
+    t = re.sub(r'<think>.*?</think>', '', t or '', flags=re.S).strip()
+    t = re.sub(r'^```(?:json)?\s*|\s*```$', '', t).strip()
+    try:
+        return json.loads(t)
+    except Exception:
+        m = re.search(r'\{.*\}', t, re.S)
+        if m:
+            try:
+                return json.loads(m.group(0))
+            except Exception:
+                pass
+    return None
+
+
+def build_ask(model, msgs):
+    with ollama('/api/chat', {'model': model, 'messages': msgs, 'stream': False, 'format': 'json',
+                              'keep_alive': '10m', 'options': {'temperature': 0.2, 'num_ctx': 32768}}, timeout=600) as r:
+        return (json.loads(r.read()).get('message') or {}).get('content') or ''
+
+
+def build_decide(model, b):
+    """One step: ask the model, retry once with a short reminder when the reply is not JSON, recover when a finished page exists."""
+    check = build_check(b)
+    msgs = [{'role': 'system', 'content': BUILD_SYSTEM}, {'role': 'user', 'content': build_prompt(b, check) + build_kit_text(b)}]
+    t = build_ask(model, msgs)
+    o = build_parse(t)
+    if o is None:
+        t2 = re.sub(r'<think>.*?</think>', '', t, flags=re.S).strip()
+        msgs2 = msgs + [{'role': 'assistant', 'content': t2[:2000]}, {'role': 'user', 'content': BUILD_REMIND}]
+        o = build_parse(build_ask(model, msgs2))
+    act = build_clean(o, b)
+    if act == BUILD_STUCK:
+        act = build_recover(b) or act
+    return build_no_invented_prices(b, act)
+
+
 def build_run(bid, model, b):
     try:
-        with ollama('/api/chat', {'model': model, 'messages': [{'role': 'system', 'content': BUILD_SYSTEM}, {'role': 'user', 'content': build_prompt(b) + build_kit_text(b)}], 'stream': False, 'format': 'json',
-                                  'keep_alive': '10m', 'options': {'temperature': 0.2, 'num_ctx': 32768}}, timeout=600) as r:
-            t = (json.loads(r.read()).get('message') or {}).get('content') or ''
-        t = re.sub(r'<think>.*?</think>', '', t, flags=re.S).strip()
-        try:
-            o = json.loads(t)
-        except Exception:
-            m = re.search(r'\{.*\}', t, re.S)
-            o = json.loads(m.group(0)) if m else None
-        res = {'done': True, 'action': build_clean(o), 'error': ''}
+        res = {'done': True, 'action': build_decide(model, b), 'error': ''}
     except Exception as x:
         res = {'done': True, 'action': None, 'error': 'The AI on the Mac could not decide the next step: ' + str(x)[:200]}
     with LOCK:
@@ -3911,9 +4125,10 @@ def op_build_start(a, body):
     ms = ai_models()
     if ms is None:
         raise ValueError('The AI program (Ollama) is not running on the Mac.')
-    model = build_model([m['name'] for m in ms])
-    if not model:
+    names = [m['name'] for m in ms]
+    if not build_model(names):
         raise ValueError('The coding AI is not installed on the Mac yet, so building apps cannot work.')
+    model = build_pick_model(names, b, bool(a.get('admin')))
     with LOCK:
         if sum(1 for v in BUILD.values() if not v['done']) >= 2:
             raise ValueError("The AI is busy with other people's work, try again in a minute")

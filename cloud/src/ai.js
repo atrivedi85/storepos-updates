@@ -104,7 +104,7 @@ export async function aiUser(L, req, p, me, H) {
     const MB = mem(L).build, s = (v, n) => String(v === undefined || v === null ? '' : v).slice(0, n);
     const safePath = x => typeof x === 'string' && x.length > 0 && x.length <= 300 && !/[\x00-\x1f]/.test(x) && !/^[\\/]/.test(x) && !/^[a-zA-Z]:/.test(x) && !x.split(/[\\/]/).includes('..');
     if (p === '/api/tai/build/step' && req.method === 'POST') {
-      const b = await H.jbody(1200000), task = typeof b.task === 'string' ? b.task.trim() : '';
+      const b = await H.jbody(2000000), task = typeof b.task === 'string' ? b.task.trim() : '';
       if (!task) return H.json(400, { error: 'Say what you want built.' });
       if (task.length > 4000) return H.json(400, { error: 'The task is too long. Keep it under 4,000 letters.' });
       if (b.history !== undefined && !Array.isArray(b.history)) return H.json(400, { error: 'The history must be a list.' });
@@ -121,8 +121,15 @@ export async function aiUser(L, req, p, me, H) {
       if (lr !== null && (typeof lr !== 'object' || Array.isArray(lr) || !Number.isInteger(lr.exit) || typeof lr.out !== 'string' || lr.out.length > 8000)) return H.json(400, { error: 'The last command result is not valid (exit number and output up to 8,000 letters).' });
       const tl = b.tools && typeof b.tools === 'object' && !Array.isArray(b.tools) ? b.tools : {};
       const history = (b.history || []).filter(h => h && typeof h === 'object').slice(-30).map(h => ({ do: s(h.do, 20), path: s(h.path, 300), cmd: s(h.cmd, 2000), say: s(h.say, 2000), result: s(h.result, 4000) }));
+      // Dec 19 2026: pictures of the page the app just previewed (computer and phone), for the picture reader on the Mac to check. Up to 4, JPEG as base64.
+      const shotsIn = b.shots === undefined || b.shots === null ? [] : b.shots;
+      if (!Array.isArray(shotsIn) || shotsIn.length > 4 || shotsIn.some(x => !x || typeof x !== 'object' || !['desktop', 'phone'].includes(x.view) || !['top', 'lower'].includes(x.at === undefined ? 'top' : x.at)
+        || typeof x.shot !== 'string' || x.shot.length < 1 || x.shot.length > 300000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(x.shot))) return H.json(400, { error: 'The page pictures are not valid or are too big.' });
+      const rnd = b.check && typeof b.check === 'object' && !Array.isArray(b.check) && Number.isInteger(b.check.round) ? Math.max(1, Math.min(9, b.check.round)) : 1;
       const out = { task, history, project: { name: pr.name, files: pr.files.map(f => ({ path: f.path, size: Number.isFinite(f.size) ? Math.max(0, Math.floor(f.size)) : 0 })), open: Object.fromEntries(keys.map(k => [k, open[k]])) },
         lastRun: lr ? { cmd: s(lr.cmd, 2000), exit: lr.exit, out: lr.out } : null, tools: { node: tl.node === true, npm: tl.npm === true, python: tl.python === true, git: tl.git === true } };
+      if (me.admin && typeof b.model === 'string' && b.model.trim()) out.model = s(b.model.trim(), 100);   // owner only: a test harness can compare coding models (the Mac also checks admin)
+      if (shotsIn.length) { out.shots = shotsIn.map(x => ({ view: x.view, at: x.at || 'top', shot: x.shot })); out.check = { round: rnd }; }
       const r = (await studioRpc(L, 'build_start', WHO, new TextEncoder().encode(JSON.stringify(out)))).data;
       if (MB.size > 500) MB.clear();
       MB.set(String(r.id), me.username);

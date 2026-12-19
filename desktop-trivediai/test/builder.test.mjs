@@ -135,3 +135,80 @@ test('open files stay under 300000 letters and unknown actions are ignored', asy
   const open = t.bodies[0].project.open; assert.ok(Object.values(open).join('').length <= 300000); assert.equal(Object.keys(open).length, 3);
   assert.equal(t.bodies[1].history[0].result, 'Unknown action');
 });
+
+// ---------- Dec 19 2026: the AI looks at the page it built ----------
+const { captureSite } = require('../lib/sitecheck.js');
+const SHOT = [{ view: 'desktop', at: 'top', shot: 'AAAA' }, { view: 'phone', at: 'top', shot: 'BBBB' }];
+function setupCheck(actions, o = {}) {
+  const t = setup(actions, o); let captures = 0;
+  const b = new Builder({ task: 'make a site', taskId: 'T', root: t.proj, net: { step: async x => { t.bodies.push(JSON.parse(JSON.stringify(x))); return 'id' + (t.bodies.length - 1); }, read: async id => ({ done: true, action: actions[Number(id.slice(2))] }) },
+    emit: e => t.events.push(e), sleep: async () => {}, detect: async () => ({}), preview: p => t.previews.push(p),
+    capture: o.capture || (async () => { captures++; return SHOT; }) });
+  return Object.assign(t, { b, count: () => captures });
+}
+test('preview of a website sends pictures with the next step, once per look', async () => {
+  const t = setupCheck([{ do: 'write', path: 'index.html', content: '<h1>x</h1>' }, { do: 'preview', path: 'index.html' }, { do: 'edit', path: 'index.html', find: 'x', replace: 'y' }, { do: 'done', answer: 'ok' }]);
+  await t.b.run();
+  assert.equal(t.bodies[0].shots, undefined); assert.equal(t.bodies[1].shots, undefined);
+  assert.deepEqual(t.bodies[2].shots, SHOT); assert.deepEqual(t.bodies[2].check, { round: 1 });
+  assert.equal(t.bodies[3].shots, undefined);   // pictures are sent once
+  assert.match(t.bodies[2].history.at(-1).result, /checked/);
+  assert.ok(t.events.some(e => /how the page looks/.test(e.say || '')));
+  assert.equal(t.count(), 2);   // the edit after the first look made "done" look again (round 2), then done is let through
+  assert.deepEqual(t.bodies[3].check, undefined);
+});
+test('done on a website that was never looked at: it is shown and checked first, then done goes through', async () => {
+  const t = setupCheck([{ do: 'write', path: 'index.html', content: '<h1>x</h1>' }, { do: 'done', answer: 'Built' }, { do: 'done', answer: 'Built' }]);
+  await t.b.run();
+  assert.equal(t.events.at(-1).type, 'done'); assert.equal(t.count(), 1);
+  assert.deepEqual(t.previews, [{ file: path.join(t.proj, 'index.html') }]);
+  assert.deepEqual(t.bodies[2].shots, SHOT); assert.match(t.bodies[2].history.at(-1).result, /Held back/);
+  assert.equal(t.bodies.length, 3);
+});
+test('at most 2 check rounds, then done goes through', async () => {
+  const t = setupCheck([{ do: 'write', path: 'index.html', content: 'a' }, { do: 'preview', path: 'index.html' }, { do: 'edit', path: 'index.html', find: 'a', replace: 'b' }, { do: 'preview', path: 'index.html' },
+    { do: 'edit', path: 'index.html', find: 'b', replace: 'c' }, { do: 'preview', path: 'index.html' }, { do: 'done', answer: 'ok' }]);
+  await t.b.run();
+  assert.equal(t.count(), 2); assert.equal(t.events.at(-1).type, 'done');
+  assert.deepEqual(t.bodies[4].check, { round: 2 }); assert.equal(t.bodies[6].shots, undefined);
+  assert.match(t.bodies[6].history.at(-1).result, /already checked twice/);
+});
+test('when pictures cannot be taken, building goes on as before', async () => {
+  for (const cap of [async () => { throw new Error('no'); }, async () => [], undefined]) {
+    const t = setupCheck([{ do: 'write', path: 'index.html', content: 'a' }, { do: 'preview', path: 'index.html' }, { do: 'done', answer: 'ok' }], cap ? { capture: cap } : {});
+    if (!cap) t.b.capture = null;
+    await t.b.run();
+    assert.equal(t.events.at(-1).type, 'done'); assert.ok(t.bodies.every(b => b.shots === undefined)); assert.equal(t.bodies.length, 3);
+  }
+});
+test('nothing written and no page: done is not held back', async () => {
+  const t = setupCheck([{ do: 'done', answer: 'Nothing to do' }]); await t.b.run();
+  assert.equal(t.count(), 0); assert.equal(t.events.at(-1).type, 'done');
+});
+
+function fakePane({ phoneWorks = true, pageH = 3000 } = {}) {
+  const log = []; let w = 700, scroll = 0;
+  const img = (iw) => ({ getSize: () => ({ width: iw, height: 600 }), resize: ({ width }) => img(width), toJPEG: q => Buffer.from('jpg' + iw + 'q' + q + 's' + scroll) });
+  return { log, isLoading: () => false,
+    enableDeviceEmulation: o => { log.push('emu ' + o.viewSize.width); w = o.viewSize.width <= 400 && !phoneWorks ? 1200 : o.viewSize.width; },
+    disableDeviceEmulation: () => { log.push('off'); w = 700; },
+    executeJavaScript: async code => { if (/scrollTo/.test(code)) { scroll = /scrollTo\(0,0\)/.test(code) ? 0 : 1; return null; } return { w, h: 800, sh: pageH }; },
+    capturePage: async () => img(w * 2) };
+}
+test('captureSite: desktop and phone, top and lower; emulation is switched off again', async () => {
+  const wc = fakePane(); const r = await captureSite(wc, { sleep: async () => {} });
+  assert.deepEqual(r.map(x => x.view + ':' + x.at), ['desktop:top', 'desktop:lower', 'phone:top', 'phone:lower']);
+  assert.deepEqual(wc.log, ['emu 1280', 'off', 'emu 390', 'off']);
+  assert.ok(r.every(x => /^[A-Za-z0-9+/]+=*$/.test(x.shot) && x.shot.length < 250000));
+  assert.match(Buffer.from(r[0].shot, 'base64').toString(), /^jpg900/); assert.match(Buffer.from(r[2].shot, 'base64').toString(), /^jpg390/);
+});
+test('captureSite: a short page gives one picture per view; a phone that cannot be made narrow is left out; failures never throw', async () => {
+  const r = await captureSite(fakePane({ pageH: 700, phoneWorks: false }), { sleep: async () => {} });
+  assert.deepEqual(r.map(x => x.view + ':' + x.at), ['desktop:top']);
+  const bad = { isLoading: () => false, executeJavaScript: async () => { throw new Error('x'); }, capturePage: async () => { throw new Error('y'); } };
+  assert.deepEqual(await captureSite(bad, { sleep: async () => {} }), []);
+  const big = fakePane(); const huge = { getSize: () => ({ width: 100, height: 100 }), resize: () => huge, toJPEG: () => Buffer.alloc(400000) }; big.capturePage = async () => huge;
+  assert.deepEqual(await captureSite(big, { sleep: async () => {} }), []);   // too big even at low quality: dropped
+  const noEmu = fakePane(); delete noEmu.enableDeviceEmulation; delete noEmu.disableDeviceEmulation;
+  assert.ok((await captureSite(noEmu, { sleep: async () => {} })).length >= 1);
+});

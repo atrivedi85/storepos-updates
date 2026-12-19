@@ -82,7 +82,7 @@ def first_step_text(b):
             return ''
         out = ('\n\nSTARTER TEMPLATE (%s). Start from this template: keep its structure and quality, change the business name, words, colors and sections to fit the request; '
                'write it as index.html (you may split the CSS into style.css). Keep text readable: light text on dark backgrounds, dark text on light ones. '
-               'Keep clear [placeholders] for phone, address, prices and reviews.\n```html\n%s\n```' % (name, html))
+               'NEVER invent facts: prices and money amounts (no "$129"), phone numbers, e-mail, addresses, opening hours, reviews, ratings, awards and years appear ONLY as [placeholders] like [price], [phone number], [address], [review], unless the person wrote that exact fact in the request. If the template shows an example price or review, replace it with a placeholder.\n```html\n%s\n```' % (name, html))
         sec = sections_text(task, html)
         if sec:
             out += '\n\nEXTRA SECTIONS you may copy in (same style):\n' + sec

@@ -1190,6 +1190,32 @@ test('TrivediAI build helper: owner and people with the coding switch only; bad 
   assert.deepEqual(nr.action, { do: 'run', say: 'Getting ready.', cmd: 'npm install' });
 });
 
+test('TrivediAI build helper: page pictures are checked by the picture reader and the verdict reaches the coding model; bad pictures are refused', async () => {
+  await makeUser('coder4', { apps: { aicode: true } }); const coder = new Br('10.0.0.24'); await coder.login('coder4');
+  const pic = Buffer.from('a pretend picture of the hotel page').toString('base64');
+  const body = { task: 'Make a website for my hotel', history: [{ do: 'preview', path: 'index.html', cmd: '', say: 'Showing', result: 'Showing index.html' }], project: { name: 'Hotel', files: [{ path: 'index.html', size: 3 }], open: { 'index.html': '<h1>hi</h1>' } }, lastRun: null, tools: { node: true } };
+  for (const bad of [[{ view: 'tv', at: 'top', shot: pic }], [{ view: 'phone', at: 'top', shot: 'not base64!' }], [{ view: 'phone', at: 'middle', shot: pic }], [{ view: 'phone', at: 'top', shot: 'A'.repeat(300001) }], 'x', Array(5).fill({ view: 'phone', at: 'top', shot: pic })])
+    assert.equal((await coder.call('POST', '/api/tai/build/step', { ...body, shots: bad })).status, 400, JSON.stringify(bad).slice(0, 60));
+  eyes = true;
+  const before = looked.length, seenBefore = buildSeen.length;
+  const st = await coder.call('POST', '/api/tai/build/step', { ...body, shots: [{ view: 'desktop', at: 'top', shot: pic }, { view: 'phone', shot: pic }], check: { round: 2 } }); assert.equal(st.status, 200, JSON.stringify(st.data));
+  await until(async () => { const r = (await coder.call('GET', '/api/tai/build/read?id=' + st.data.id)).data; return r.done ? r : null; }, 'the checked step');
+  assert.equal(looked.length - before, 2, 'the picture reader looked at both pictures');
+  assert.equal(looked.at(-1).messages[0].images[0], pic);
+  assert.match(looked.at(-1).messages[0].content, /phone screen/);
+  const q = buildSeen.at(-1); assert.equal(buildSeen.length, seenBefore + 1);
+  assert.match(q.messages[1].content, /PAGE CHECK \(result of your last preview\):\nThe page was checked/); assert.match(q.messages[1].content, /Hotel Desk home screen/); assert.match(q.messages[1].content, /last check/);
+  assert.ok(!q.messages[1].content.includes(pic), 'the pictures themselves are not sent to the coding model');
+  // without pictures nothing changes
+  const n = await coder.call('POST', '/api/tai/build/step', body); await until(async () => (await coder.call('GET', '/api/tai/build/read?id=' + n.data.id)).data.done, 'the plain step');
+  assert.ok(!/PAGE CHECK \(result/.test(buildSeen.at(-1).messages[1].content)); assert.equal(looked.length - before, 2);
+  // no picture reader installed: the pictures are ignored and the step still works
+  eyes = false;
+  const m = await coder.call('POST', '/api/tai/build/step', { ...body, shots: [{ view: 'desktop', at: 'top', shot: pic }] }); assert.equal(m.status, 200);
+  const mr = await until(async () => { const r = (await coder.call('GET', '/api/tai/build/read?id=' + m.data.id)).data; return r.done ? r : null; }, 'the step without a reader');
+  assert.equal(mr.action.do, 'write'); assert.ok(!/PAGE CHECK \(result/.test(buildSeen.at(-1).messages[1].content)); assert.equal(looked.length - before, 2);
+});
+
 test('TrivediAI files helper: owner and desktop-helper logins only; paths must be inside the chosen folders; the Mac cleans the answer; nobody else can read it', async () => {
   await makeUser('files1', { apps: { ai: true, aidesk: true } }); const fl = new Br('10.0.0.41'); await fl.login('files1');
   await makeUser('coder3', { apps: { ai: true, aicode: true } }); const coder = new Br('10.0.0.42'); await coder.login('coder3');
