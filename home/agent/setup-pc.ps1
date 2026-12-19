@@ -81,8 +81,10 @@ Say 'Helper started (and starts by itself when you sign in). Sleep is turned off
 # 7. a quick test picture, then connect on the website
 if (Test-Path "$Models\z-image-turbo.ready") {
   Say 'Test picture (the first one takes a minute while the model loads)...'
+  $ErrorActionPreference = 'Continue'   # a harmless warning from the picture tools must not stop the set-up
   & $Py "$D\pc_draw.py" generate --no-download-missing --models-dir $Models --prompt 'A small red cube on a wooden table, soft daylight, photo' --width 1024 --height 1024 --output "$D\test-picture.png" 2>&1 | Select-Object -Last 3 | ForEach-Object { Say $_ }
-  if (Test-Path "$D\test-picture.png") { Say "Test picture made: $D\test-picture.png"; Start-Process "$D\test-picture.png" }
+  if (Test-Path "$D\test-picture.png") { Say "Test picture made: $D\test-picture.png"; Start-Process "$D\test-picture.png" } else { Say 'The test picture was not made - send Claude a photo of this window. Connecting the PC still works for chat.' }
+  $ErrorActionPreference = 'Stop'
 }
 if ($new -or (Ask 'Open the website to connect this PC again?')) { Start-Process "https://trivedipos.com/studio/#pair=$Hash&which=pc"; Say 'On the page that opens, press Connect (sign in first if asked).' }
 Say 'RESULT: finished. You can close this window.'

@@ -120,6 +120,8 @@ The entry names the agent and app, explains what changed, links the branch, comm
 
 ## Log
 
+- **Dec 18 7:30 pm, Claude:** PC set-up ran on the PC (Python, PyTorch, Z-Image Turbo, gpt-oss 20B all in; helper task started) but stopped at the test picture: a diffusers warning (`torch_dtype` deprecated) on stderr became an error in PowerShell. Fixed: pc_draw.py uses `dtype=`, the test step no longer stops on a warning. Owner re-runs the set-up (answers N to the downloads) to make the test picture and press Connect.
+
 - **Dec 18 5:10 pm, Claude:** PC set-up (`home/agent/setup-pc.ps1`) fix: it looked only for the `py` launcher, which was on the PC without any Python, so Python was never installed and the venv step failed. Now it checks for a real Python 3.12 (offers to install it with winget) and stops with a plain message if Python or the venv is missing.
 
 - **Dec 18, Claude (LIVE, merged to main 2:00 pm, owner OK):** Ad Maker 1.15.1 after the owner's Lawman Tactical ad. Photos are now matched to the scene they fit (gpt-oss `match_photos`, each photo once), moving scenes are ~5 s, the camera only pushes in gently, the video AI is told what the place is (`place_words`, stops lanes turning into a bowling alley), the logo is small (11%), and reviews are quoted word for word with the first name. Tested on the Mac with files 34-37 (no live change). Mac install: file 38.

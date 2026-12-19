@@ -66,7 +66,7 @@ def main():
         return 3
     cache = os.path.join(a.models_dir, 'hub') if a.models_dir else None
     Pipe = ZImageImg2ImgPipeline if a.image else ZImagePipeline
-    pipe = Pipe.from_pretrained(REPO, torch_dtype=torch.bfloat16, cache_dir=cache)
+    pipe = Pipe.from_pretrained(REPO, dtype=torch.bfloat16, cache_dir=cache)
     free = torch.cuda.mem_get_info()[0] / 1024 ** 3
     if free < 26:                                        # a 16 GB card: the text reader and the picture model take turns on it
         pipe.enable_model_cpu_offload()
