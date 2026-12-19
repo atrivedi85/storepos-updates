@@ -1,7 +1,7 @@
 {
   "name": "trivediai-desktop",
   "productName": "TrivediAI",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "TrivediAI for Windows: your TrivediAI chat on the left and a browser the AI can work in on the right",
   "main": "main.js",
   "author": "Trivedi POS",
