@@ -70,3 +70,25 @@ jobs:
         run: |
           gh release create trivediai-desktop-test --repo "$GITHUB_REPOSITORY" --prerelease --title "TrivediAI Desktop (test build)" --notes "Test build for the owner only. Not the public download." || true
           gh release upload trivediai-desktop-test --repo "$GITHUB_REPOSITORY" release/TrivediAI-Setup.exe --clobber
+
+  # Real-app check on GitHub's Windows machine (added Dec 19 2026, Claude helper). Starts the real TrivediAI window with a fake chat page
+  # (no sign-in, no real account, no internet needed) and checks "Open preview", the page check at computer and phone width, and that the
+  # browser pane is kept apart from the chat. Runs only for tai-desktop-* branches and by hand. It does NOT gate the build or the publish
+  # (the build job above does not wait for it); look at its green tick / red X on the run page. Make it a gate only after it has been green for a while.
+  e2e:
+    if: (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/tai-desktop-')) || github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: desktop-trivediai
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop-trivediai/package-lock.json
+      - run: npm ci
+      - name: Real app test (Electron on Windows)
+        run: node test/e2e-electron.cjs

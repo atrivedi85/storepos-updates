@@ -27,7 +27,8 @@ async function captureSite(wc, opts) {
       if (typeof wc.enableDeviceEmulation === 'function') {
         try {
           const sc = o.fit ? o.fit(v) : 1;
-          wc.enableDeviceEmulation({ screenPosition: v.view === 'phone' ? 'mobile' : 'desktop', screenSize: { width: v.w, height: v.h }, viewPosition: { x: 0, y: 0 }, viewSize: { width: v.w, height: v.h }, deviceScaleFactor: 1, scale: sc });
+          // 'mobile' makes Chromium lay the page out 980 wide (the real-app test caught this); 'desktop' with a 390 view gives a true 390 phone width
+          wc.enableDeviceEmulation({ screenPosition: 'desktop', screenSize: { width: v.w, height: v.h }, viewPosition: { x: 0, y: 0 }, viewSize: { width: v.w, height: v.h }, deviceScaleFactor: 1, scale: sc });
           emulated = true; await sleep(o.settleMs == null ? 600 : o.settleMs);
         } catch (e) { emulated = false; }
       }
