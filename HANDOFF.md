@@ -120,6 +120,8 @@ The entry names the agent and app, explains what changed, links the branch, comm
 
 ## Log
 
+**Dec 19 2026 - Claude helper:** TrivediAI chat (`cloud/site/ai/app.js`, `style.css`): while a page/file block is being written the chat shows a small "Building your page / Writing your file" card with a line count instead of the code; finished page cards get a folded "Show code". Short code answers unchanged. Tests added in `cloud/test/ai-page.test.mjs`. On branch `ai-hide-code`, NOT live (not merged to main).
+
 - **Dec 19 4:50 pm, Claude (cloud):** Desktop 0.5.2 merged: each previewed page gets its own storage (taipage://<page>/), phone-width page check fixed (was always skipped), Windows e2e test (6/6 green on windows-latest, job 'e2e', not blocking yet). Published to trivediai-desktop-latest.
 
 - **Dec 19 2026, Claude helper - NOT merged, branch `tai-desktop-e2e`:** finished the real-app test (`desktop-trivediai/test/e2e-electron.cjs`, job `e2e` on Windows in `desktop-trivediai.yml`, no sign-in, fake chat page via `TAI_E2E=1` hook). It proves: Open preview shows the page in the right pane, script + click + localStorage work, toolbar says "Preview: name", pane session is separate from chat, pane has no app buttons. REAL BUG FOUND on Windows (and Linux): the phone picture of the page check never worked, because `screenPosition:'mobile'` makes the page lay out 980 wide, so the app skipped it. One-word fix in `lib/sitecheck.js` ('desktop' for both views), on this branch only; test then shows a true ~390 wide picture. The e2e job does not block publishing yet; make it a gate after a few green runs. Not finished: merge to main (owner decides).
