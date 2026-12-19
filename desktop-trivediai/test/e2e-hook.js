@@ -11,5 +11,5 @@ exports.install = function (ctx) {
     if (u.hostname === 'trivedipos.com') return new Response(FAKE, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } });
     return new Response('not available in the test', { status: 404 });
   });
-  Object.defineProperty(globalThis, '__e2e', { configurable: true, get: () => Object.assign({ ses: ctx.ses, paneSes: ctx.paneSes, captureSite: require('../lib/sitecheck').captureSite }, ctx.get()) });
+  Object.defineProperty(globalThis, '__e2e', { configurable: true, get: () => Object.assign({ ses: ctx.ses, paneSes: ctx.paneSes, captureSite: require("./../lib/sitecheck").captureSite }, ctx.get()) });
 };

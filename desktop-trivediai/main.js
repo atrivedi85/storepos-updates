@@ -209,7 +209,7 @@ function create() {
   const st = loadState();
   ses = session.fromPartition('persist:tai-main'); paneSes = session.fromPartition('persist:tai-browser');
   for (const [s, allow] of [[ses, ['clipboard-sanitized-write', 'fullscreen', 'media']], [paneSes, ['clipboard-sanitized-write', 'fullscreen']]]) s.setPermissionRequestHandler((_wc, perm, cb) => cb(allow.includes(perm)));
-  if (process.env.TAI_E2E === '1') require('./test/e2e-hook').install({ ses, paneSes, get: () => ({ left, pane, capturePanePages }) });   // TEST ONLY (test/e2e-electron.cjs): fake chat page, no real site
+  if (process.env.TAI_E2E === '1') require('./test/e2e-hook').install({ ses, paneSes, get: () => ({ left, pane, toolbar, capturePanePages }) });   // TEST ONLY (test/e2e-electron.cjs): fake chat page, no real site
   // sites like Google refuse sign-in from apps that call themselves "Electron"
   paneSes.setUserAgent(paneSes.getUserAgent().replace(/ Electron\/\S+/, '').replace(/ trivediai-desktop\/\S+/i, '').replace(/ TrivediAI\/\S+/i, ''));
 

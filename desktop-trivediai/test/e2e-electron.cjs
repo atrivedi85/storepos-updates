@@ -70,7 +70,7 @@ const PAGE = `<!doctype html><meta charset=utf-8><meta name=viewport content="wi
     });
     // ---- 1: Open preview ----
     await step('previewHtml() shows the page in the RIGHT pane; script runs, click changes text, localStorage works', async () => {
-      const ok = await inApp(`return await E.left.webContents.executeJavaScript('window.trivediDesktop.previewHtml(' + JSON.stringify(${JSON.stringify(PAGE)}) + ')')`);
+      const ok = await inApp(`return await E.left.webContents.executeJavaScript('window.trivediDesktop.previewHtml(' + JSON.stringify(${JSON.stringify(PAGE)}) + ',"My test page")')`);
       assert.equal(ok, true, 'previewHtml returned ' + ok);
       let url = ''; for (let t = 0; t < 40; t++) { url = await inApp(`return E.pane.webContents.getURL()`); if (/preview\.html$/.test(url) && !(await inApp(`return E.pane.webContents.isLoading()`))) break; await sleep(300); }
       assert.match(url, /preview\.html$/, 'pane URL is ' + url);
@@ -85,6 +85,9 @@ const PAGE = `<!doctype html><meta charset=utf-8><meta name=viewport content="wi
       assert.equal(await inApp(`return await E.pane.webContents.executeJavaScript("document.getElementById('msg').textContent")`), 'clicked', 'click did not change the text');
       assert.equal(await inApp(`return await E.pane.webContents.executeJavaScript("localStorage.getItem('k')")`), 'v1', 'localStorage did not keep the value');
       assert.equal(await inApp(`return await E.pane.webContents.executeJavaScript("document.getElementById('ls').textContent")`), 'v1');
+      let tb = ''; for (let k = 0; k < 20; k++) { tb = await inApp(`return await E.toolbar.webContents.executeJavaScript("(document.getElementById('pvn')||{}).textContent||''")`); if (tb) break; await sleep(300); }
+      assert.equal(tb, 'Preview: My test page', 'toolbar shows "' + tb + '"');
+      assert.equal(await inApp(`return await E.toolbar.webContents.executeJavaScript("getComputedStyle(document.getElementById('dl')).display!=='none' && document.getElementById('dl').offsetWidth>0")`), true, 'Download button not visible');
       const shot = await inApp(`const i=await E.pane.webContents.capturePage(); const s=i.getSize(); return {w:s.width,h:s.height,len:i.toPNG().length}`);
       assert.ok(shot.w > 200 && shot.len > 500, 'pane picture is empty: ' + JSON.stringify(shot));
       return url.replace(/^.*[\\/]/, '') + ', pane ' + lay.pane.width + 'x' + lay.pane.height;
@@ -93,10 +96,9 @@ const PAGE = `<!doctype html><meta charset=utf-8><meta name=viewport content="wi
     let shots = null;
     await step('page check (capturePanePages) returns computer and phone pictures', async () => {
       shots = await inApp(`
-        const wc=E.pane.webContents; const seen=[];
-        const spy=new Proxy(wc,{get(t,p){const v=t[p]; if(p==='executeJavaScript') return async(c,g)=>{const r=await v.call(t,c,g); if(/innerWidth/.test(c)) seen.push(r); return r}; return typeof v==='function'?v.bind(t):v}});
-        const fit=v=>{try{const b=E.pane.getBounds();return Math.min(1,Math.max(0.2,b.width/v.w))}catch(e){return 1}};
-        const out=await E.captureSite(spy,{fit});
+        const wc=E.pane.webContents; const seen=[]; const orig=wc.executeJavaScript;
+        wc.executeJavaScript=async function(c,g){const r=await orig.call(wc,c,g); if(/innerWidth/.test(c)) seen.push(r); return r};
+        let out; try { out=await E.capturePanePages(); } finally { wc.executeJavaScript=orig; }   // the app's own page-check code, unchanged
         const ni=b=>electron.nativeImage.createFromBuffer(Buffer.from(b,'base64'));
         return {seen, shots: out.map(o=>{const img=ni(o.shot), s=img.getSize(), bm=img.toBitmap(); const px=(x,y)=>{const i=(y*s.width+x)*4; return [bm[i+2],bm[i+1],bm[i]]}; return {view:o.view, at:o.at, b64:o.shot, edge:px(s.width-3, s.height-3)}})};`);
       const d = shots.shots.find(s => s.view === 'desktop'), p = shots.shots.find(s => s.view === 'phone');
