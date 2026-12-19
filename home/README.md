@@ -64,6 +64,20 @@ The same program also answers TrivediAI chats. It needs **Ollama** running on th
 - `config.json` (all optional): `"ollama"` (where Ollama answers), `"aiMax"` (answers written at the same time, default 3), `"aiModels"` (names to offer; empty = every model Ollama has).
 - The owner's Mac Studio (Dec 15 2026): Ollama is in /Applications, started by `~/Library/LaunchAgents/com.trivedi.ollama.plist`; model `qwen3-coder-next`. The numbered set-up files Claude ran are in the Mac's `Documents/Trivedi AI`.
 
+## Documents: Word, Excel, PowerPoint, PDF (Dec 19 2026, Trivedi Home 1.22.0)
+
+"Document" in trivedipos.com/ai (everyone with TrivediAI chat; owner, `ai` or `aimedia`). A job on the Mac, kind `doc`, made through `POST /api/tai/doc`
+(then the same `/api/tai/media/job`, `/media/cancel` and `/api/tai/file` as pictures; file kinds `result`, `pdf`, `preview`, `previewHtml`).
+- `trivedi_home.py` (`op_doc_new`, `doc_plan`, `run_doc`): the chat model (gpt-oss when Ollama has it) plans a JSON outline (format json, one retry).
+  The file name is the outline's title in plain words.
+- `make_doc.py <spec.json> <out>` builds it with python-docx, openpyxl, python-pptx and reportlab, in the Ad Maker's Python (`doc.python` in config.json, default the
+  Ad Maker's). It also writes `copy.pdf` (Word / PowerPoint; LibreOffice if present, else reportlab), `preview.png` (first page) and, for Excel, `preview.html`
+  (escaped; served as plain text and shown only in a sandboxed frame). Excel gets real `=SUM` formulas, a frozen bold header and number formats.
+- One-time set-up on the Mac: `setup-docs.sh` (installs the packages into `~/TrivediHome/venv`, copies the files, restarts Trivedi Home, makes 4 samples).
+  Before that, a Document job says "Documents need a one-time set-up on the Mac."
+- Tests: `cloud/test/ai.test.mjs` (stand-in Python) and `home/agent/test_make_doc.py` (real builder; skipped where the packages are missing).
+- v1 limits: text only (attached Word / Excel / PDF / text files are read in the browser and sent as words; photos are not read); Gujarati / Hindi in a PDF needs a Unicode font on the Mac.
+
 ## The Windows PC helper (trivedi-ai PC, RTX 5080), added Dec 18 2026
 The PC is a second helper next to the Mac. It runs the same `trivedi_home.py` with its own key (`cfg.pcKeyHash` on the website),
 connected on trivedipos.com/studio ("Connect this PC?", `#pair=<fingerprint>&which=pc`).

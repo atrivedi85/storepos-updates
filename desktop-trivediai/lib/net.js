@@ -1,7 +1,7 @@
 'use strict';
 // Talks to the TrivediAI server with the same sign-in as the chat on the left (same Electron session).
-const BASE = 'https://trivedipos.com/api/tai/agent';
-function makeNet(ses) {
+function makeNet(ses, kind) {
+  const BASE = 'https://trivedipos.com/api/tai/' + (kind || 'agent');
   async function call(method, url, body, signal) {
     let res;
     try {

@@ -237,3 +237,23 @@ button,textarea,select{font:inherit;color:inherit}a{color:var(--go)}
 
 .agsteps{list-style:decimal}.bub .sum{margin:4px 6px}
 .dk .bub .more textarea{width:100%;background:#262624;border:1px solid #45443f;color:var(--ink);border-radius:10px;padding:8px 10px;font:15px var(--font);resize:vertical}.dk .bub .more textarea:focus{outline:2px solid var(--sun);border-color:var(--sun)}   /* browser-task question box, dark like the rest */
+
+/* ===== Code mode bubbles (Dec 19 2026): dark code box for the command, file list ===== */
+.dk .cmdbox{margin:6px 6px 10px;padding:12px 14px;background:#141413;border:1px solid #3d3c39;border-radius:12px;color:#f3f1ea;font:13.5px/1.5 var(--mono);white-space:pre-wrap;word-break:break-all;overflow:auto;max-height:200px}
+.dk .cmdbox code{background:none;padding:0;color:inherit;font:inherit}
+.dk .bfiles{margin:4px 6px 8px;color:var(--mut);font-size:13.5px}.dk .bfiles summary{cursor:pointer}.dk .bfiles div{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.dk .bfiles code{background:#2c2b29;color:#d9d6cd;border-radius:6px;padding:2px 7px;font-size:12.5px}
+
+/* ===== Files mode (Dec 19 2026): folder chip row above the box, dark plan list ===== */
+.dk .fchip{margin:0 0 6px;display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}
+.dk .fchip[hidden]{display:none}
+.dk .fchip .hint{color:var(--mut);font-size:13px}
+.dk .planbox{margin:6px 6px 10px;padding:10px 12px 10px 14px;background:#141413;border:1px solid #3d3c39;border-radius:12px;color:#f3f1ea;font:13px/1.55 var(--mono);max-height:240px;overflow:auto;scrollbar-color:#55534e #141413}
+.dk .planbox ol{margin:0;padding-left:30px}.dk .planbox li{padding:1px 0;word-break:break-all}.dk .planbox li::marker{color:#7d7a72}
+.dk .planbox:focus{outline:2px solid var(--sun)}
+.dk .bub .sum.hint{color:var(--mut)}
+.msg.ai .bub a{color:#8ab4ff;text-decoration:underline;word-break:break-word}
+/* Document mode (Dec 19 2026) */
+.docprev{max-height:420px;width:auto;max-width:100%;margin:6px 0;background:#fff;border:1px solid var(--line)}
+.sheetprev{display:block;width:100%;height:240px;border:1px solid var(--line);border-radius:10px;background:#fff;margin:6px 0}
+.dk .docprev,.dk .sheetprev{border-color:#45443f}

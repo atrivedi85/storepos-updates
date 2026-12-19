@@ -10,9 +10,9 @@ separate tool named in config.json ("engine"); see home/README.md.
 
 Run:  python3 trivedi_home.py            (uses config.json next to this file)
 """
-import base64, json, math, mimetypes, os, re, shutil, signal, subprocess, sys, threading, time, urllib.error, urllib.request, uuid
+import base64, ipaddress, json, math, mimetypes, os, re, shutil, signal, socket, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request, uuid
 
-VERSION = '1.17.0'   # 1.17.0: browser helper for the TrivediAI Desktop app (agent_start / agent_read: the picture reader picks the next click, typing or page change; owner only). 1.16.0: a message after a video changes that video (quick edits, or only the part asked for made again). 1.15.1: ads: photos matched to scenes (picture reader), ~5 s moving scenes, small logo, reviews quoted with a name. 1.15.0: ads: his photos come to life (people move; the picture reader writes what moves), or stay still if he picks it. 1.14.0: ads: his own photos in every scene (shown as they are, slow camera move), words fit the length, American English voice (Kokoro). 1.13.0: pictures in TrivediAI chat questions go to the picture reader. 1.12.1: each answer of the AI stays in the chat (replies). 1.12.0: files (PDF, Word, Excel as text) and screenshots with any request in a code chat; delete a chat. 1.11.0: before and after pictures of each code change (sample data, Chrome on the Mac); a code change keeps going as one chat. 1.10.0: screenshots for code changes, read by Qwen3-VL. 1.9.1: a list of code changes for trivedipos.com/ai/code. 1.9.0: ads and videos are planned from what the business's website says (words + photos). 1.8.0: several pictures per video (each starts a part) and per ad (scene pictures). 1.7.0: DeepSeek V4 Flash in chat (antirez's ds4, started when picked, put away for other work). 1.6.0: Code mode (the owner asks for a change to his projects; made here on a branch, live only when he presses Make it live). 1.5.0: shared with family logins (own creations, own brand kit). 1.4.0: brand kit from the owner's website. 1.3.1: videos up to 60 s (made in parts). 1.1.0 (Dec 15 2026): TrivediAI chat (Ollama). 1.2.0: pictures and video (Draw Things). 1.3.0: Ad Maker
+VERSION = '1.22.0'   # 1.20.0/1.21.0: web search in chat and the Files mode brain. 1.22.0: Document mode (TrivediAI makes Word, Excel, PowerPoint and PDF files: planned by the chat model, built by make_doc.py in the Ad Maker's Python; one-time set-up setup-docs.sh). 1.17.0: browser helper for the TrivediAI Desktop app (agent_start / agent_read: the picture reader picks the next click, typing or page change; owner only). 1.16.0: a message after a video changes that video (quick edits, or only the part asked for made again). 1.15.1: ads: photos matched to scenes (picture reader), ~5 s moving scenes, small logo, reviews quoted with a name. 1.15.0: ads: his photos come to life (people move; the picture reader writes what moves), or stay still if he picks it. 1.14.0: ads: his own photos in every scene (shown as they are, slow camera move), words fit the length, American English voice (Kokoro). 1.13.0: pictures in TrivediAI chat questions go to the picture reader. 1.12.1: each answer of the AI stays in the chat (replies). 1.12.0: files (PDF, Word, Excel as text) and screenshots with any request in a code chat; delete a chat. 1.11.0: before and after pictures of each code change (sample data, Chrome on the Mac); a code change keeps going as one chat. 1.10.0: screenshots for code changes, read by Qwen3-VL. 1.9.1: a list of code changes for trivedipos.com/ai/code. 1.9.0: ads and videos are planned from what the business's website says (words + photos). 1.8.0: several pictures per video (each starts a part) and per ad (scene pictures). 1.7.0: DeepSeek V4 Flash in chat (antirez's ds4, started when picked, put away for other work). 1.6.0: Code mode (the owner asks for a change to his projects; made here on a branch, live only when he presses Make it live). 1.5.0: shared with family logins (own creations, own brand kit). 1.4.0: brand kit from the owner's website. 1.3.1: videos up to 60 s (made in parts). 1.1.0 (Dec 15 2026): TrivediAI chat (Ollama). 1.2.0: pictures and video (Draw Things). 1.3.0: Ad Maker
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG_PATH = os.environ.get('TRIVEDI_HOME_CONFIG') or os.path.join(HERE, 'config.json')
 POLLERS = 4                      # how many "anything for me?" calls wait at the same time
@@ -52,6 +52,10 @@ def load_cfg():
     a.setdefault('ffmpeg', os.path.join(th, 'bin', 'ffmpeg'))
     a.setdefault('caption', os.path.join(th, 'bin', 'caption'))
     a.setdefault('planModel', '')       # empty: gpt-oss if Ollama has it, else the first model
+    dc = c.setdefault('doc', {})        # Document mode (Dec 19 2026): make_doc.py runs in the Ad Maker's private Python (setup-docs.sh adds python-docx, openpyxl, python-pptx, reportlab)
+    dc.setdefault('python', a['python'])
+    dc.setdefault('script', os.path.join(HERE, 'make_doc.py'))
+    dc.setdefault('soffice', '')        # empty: LibreOffice if it is on the Mac, else the PDF copy is made with reportlab
     return c
 
 
@@ -100,7 +104,7 @@ def all_jobs():
 
 
 def public(j):
-    keep = ('id', 'name', 'kind', 'state', 'made', 'started', 'ended', 'progress', 'note', 'error', 'quality', 'prompt', 'shape', 'seconds', 'eta', 'w', 'h', 'phase', 'scenes', 'lang', 'voice', 'length', 'script', 'pics', 'sources', 'did')
+    keep = ('id', 'name', 'kind', 'state', 'made', 'started', 'ended', 'progress', 'note', 'error', 'quality', 'prompt', 'shape', 'seconds', 'eta', 'w', 'h', 'phase', 'scenes', 'lang', 'voice', 'length', 'script', 'pics', 'sources', 'did', 'docKind', 'docTitle')
     o = {k: j.get(k) for k in keep}
     o['files'] = {k: {'name': v.get('name'), 'size': v.get('size'), 'got': v.get('got'), 'type': v.get('type')} for k, v in (j.get('files') or {}).items()}
     return o
@@ -174,7 +178,7 @@ def op_start(a, body):
             raise ValueError('This job is already ' + j['state'] + '.')
         if j.get('kind') == 'code':
             j['pending'] = []
-        need = () if j.get('kind') == 'code' else ((('voice', 'recording'),) if j.get('voice') == 'upload' else ()) if j.get('kind') == 'ad' else ((('source', 'picture or video'),) if j.get('needSource') else ()) if j.get('kind') in MEDIA else (('face', 'face photo'), ('target', 'photo or video to change'))
+        need = () if j.get('kind') in ('code', 'doc') else ((('voice', 'recording'),) if j.get('voice') == 'upload' else ()) if j.get('kind') == 'ad' else ((('source', 'picture or video'),) if j.get('needSource') else ()) if j.get('kind') in MEDIA else (('face', 'face photo'), ('target', 'photo or video to change'))
         for kind, label in need:
             f = j['files'].get(kind)
             if not f or f.get('got') != f.get('size'):
@@ -226,7 +230,7 @@ def op_read(a, body):
     size = os.path.getsize(p)
     f = j['files'][kind]
     base = re.sub(r'[^A-Za-z0-9 ._-]', '_', j.get('name') or 'job').strip() or 'job'
-    meta = {'size': size, 'type': f.get('type') or 'application/octet-stream', 'name': (base + ('' if j.get('kind') in MEDIA else ' - result') + os.path.splitext(f['file'])[1]) if kind == 'result' else f.get('name')}
+    meta = {'size': size, 'type': f.get('type') or 'application/octet-stream', 'name': (base + ('' if j.get('kind') in MEDIA + ('doc',) else ' - result') + os.path.splitext(f['file'])[1]) if kind == 'result' else f.get('name')}
     off, ln = int(a.get('offset') or 0), int(a.get('len') or 0)
     if ln <= 0:
         return meta, None
@@ -380,6 +384,7 @@ def ds_idle_watch():
 
 def ds_run(aid, messages):
     a = AI[aid]
+    messages = [dict(m, content=web_system(m['content'], False)) if m.get('role') == 'system' else m for m in messages]   # DeepSeek has no web tools
     DS['busy'] += 1
     try:
         with LOCK:
@@ -436,38 +441,248 @@ def ai_sweep():
             del AI[k]
 
 
+# ---------- Web search for TrivediAI chat (Dec 19 2026) ----------
+# The chat model gets two tools: web_search(query) and open_page(url). No key needed: search uses DuckDuckGo's plain HTML page.
+# open_page refuses the Mac's own network (localhost, 10.x, 192.168.x ...) so the website can never be used to reach the owner's home network.
+WEB_MAX_CALLS = 6
+WEB_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Safari/605.1.15'
+
+
+def web_cfg():
+    return CFG.get('web') or {}
+
+
+def web_on():
+    return web_cfg().get('enabled', True) is not False
+
+
+def web_tools():
+    return [{'type': 'function', 'function': {'name': 'web_search', 'description': 'Search the web (current information, prices, products, where to buy, news, opening hours). Returns titles, links and short snippets.',
+                                              'parameters': {'type': 'object', 'properties': {'query': {'type': 'string', 'description': 'What to search for'}}, 'required': ['query']}}},
+            {'type': 'function', 'function': {'name': 'open_page', 'description': 'Open one web page (a link from web_search) and read its text.',
+                                              'parameters': {'type': 'object', 'properties': {'url': {'type': 'string', 'description': 'Full http or https address'}}, 'required': ['url']}}}]
+
+
+def web_system(text, tools):
+    """The website's system line says nothing about the web; this adds what this Mac can do, right after its first paragraph
+    (the person's project notes stay at the very end)."""
+    if tools:
+        add = ('Today is ' + time.strftime('%A, %B %d, %Y') + ' (count "today", "tomorrow" and "this weekend" from this date). You can search the web with your tools (web_search, open_page). Use them for anything current: prices, products, where to buy something, news, opening hours, '
+               'facts you are unsure of. Search first, open a page only if the snippets are not enough. After using them, answer plainly and end with a line "Sources:" followed by the links you used as markdown links '
+               '(for example [Store name](https://...)). Never say that you cannot browse the internet.')
+    else:
+        add = 'You cannot browse the internet right now.'
+    i = text.find('\n\n')
+    return (text[:i] + ' ' + add + text[i:]) if i >= 0 else text + ' ' + add
+
+
+def web_public(u):
+    p = urllib.parse.urlparse(u)
+    if p.scheme not in ('http', 'https') or not p.hostname:
+        return False
+    host = p.hostname.lower().rstrip('.')
+    port = p.port or (443 if p.scheme == 'https' else 80)
+    if ('%s:%d' % (host, port)) in [str(x).lower() for x in (web_cfg().get('testAllow') or [])]:   # tests only: a stand-in website on this machine
+        return True
+    if host == 'localhost' or host.endswith(('.localhost', '.local', '.internal', '.lan', '.home.arpa')):
+        return False
+    try:
+        for info in socket.getaddrinfo(host, port):
+            ip = ipaddress.ip_address(info[4][0].split('%')[0])
+            if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast or ip.is_unspecified:
+                return False
+    except Exception:
+        return False
+    return True
+
+
+class _WebRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, hdrs, newurl):
+        if not web_public(newurl):
+            raise urllib.error.URLError('that page sends you to a private address')
+        return super().redirect_request(req, fp, code, msg, hdrs, newurl)
+
+
+_web_opener = urllib.request.build_opener(_WebRedirect)
+
+
+def html_unescape(t):
+    import html as _h
+    return _h.unescape(t)
+
+
+def web_text(raw, ctype):
+    t = raw.decode('utf-8', 'replace')
+    if 'html' in ctype or '<html' in t[:2000].lower():
+        title = re.search(r'<title[^>]*>(.*?)</title>', t, re.I | re.S)
+        t = re.sub(r'(?is)<(script|style|noscript|svg|head|template)\b.*?</\1\s*>', ' ', t)
+        t = re.sub(r'(?is)<!--.*?-->', ' ', t)
+        t = re.sub(r'(?i)</?(p|div|br|li|tr|h[1-6]|section|article)\b[^>]*>', '\n', t)
+        t = re.sub(r'<[^>]+>', ' ', t)
+        t = html_unescape(t)
+        t = re.sub(r'[ \t\r\f\v]+', ' ', t)
+        t = re.sub(r'\s*\n\s*', '\n', t).strip()
+        if title:
+            t = html_unescape(re.sub(r'\s+', ' ', title.group(1))).strip() + '\n\n' + t
+    return t[:8000]
+
+
+def web_open(url):
+    url = str(url or '').strip()
+    if not web_public(url):
+        return 'I cannot open that address (only public web pages can be opened).'
+    try:
+        req = urllib.request.Request(url, headers={'User-Agent': WEB_UA, 'Accept': 'text/html,text/plain;q=0.9,*/*;q=0.5', 'Accept-Language': 'en-US,en;q=0.9'})
+        with _web_opener.open(req, timeout=15) as r:
+            ctype = (r.headers.get('content-type') or '').lower()
+            if ctype and not ('text' in ctype or 'html' in ctype or 'json' in ctype or 'xml' in ctype):
+                return 'That address is not a readable page (' + ctype.split(';')[0] + ').'
+            raw = r.read(2 * 1024 * 1024)
+        return web_text(raw, ctype) or 'The page has no readable text.'
+    except Exception as x:
+        return 'Could not open the page: ' + (str(x)[:150] or 'unknown problem')
+
+
+def chat_search(query):
+    query = str(query or '').strip()[:300]
+    if not query:
+        return 'No search words were given.'
+    base = web_cfg().get('searchUrl') or 'https://html.duckduckgo.com/html/'
+    try:
+        req = urllib.request.Request(base, data=urllib.parse.urlencode({'q': query}).encode(), method='POST',
+                                     headers={'User-Agent': WEB_UA, 'Content-Type': 'application/x-www-form-urlencoded', 'Accept': 'text/html', 'Accept-Language': 'en-US,en;q=0.9'})
+        with urllib.request.urlopen(req, timeout=15) as r:
+            page = r.read(2 * 1024 * 1024).decode('utf-8', 'replace')
+    except Exception as x:
+        return 'The web search failed: ' + (str(x)[:150] or 'unknown problem') + '. Say so plainly and answer from what you know.'
+    clean = lambda z: re.sub(r'\s+', ' ', html_unescape(re.sub(r'<[^>]+>', '', z))).strip()
+    out = []
+    for blk in re.split(r'(?=<a[^>]+class="[^"]*result__a)', page)[1:]:
+        m = re.match(r'<a[^>]+href="([^"]+)"[^>]*>(.*?)</a>', blk, re.S)
+        if not m:
+            continue
+        href = html_unescape(m.group(1))
+        if href.startswith('//'):
+            href = 'https:' + href
+        q = urllib.parse.parse_qs(urllib.parse.urlparse(href).query)
+        if q.get('uddg'):
+            href = q['uddg'][0]
+        if not re.match(r'https?://', href):
+            continue
+        sn = re.search(r'class="[^"]*result__snippet[^"]*"[^>]*>(.*?)</a>', blk, re.S)
+        out.append('%d. %s\n%s\n%s' % (len(out) + 1, clean(m.group(2)), href, clean(sn.group(1)) if sn else ''))
+        if len(out) >= 8:
+            break
+    return '\n\n'.join(out) if out else 'The search found nothing. Try different words.'
+
+
+def web_call(a, name, args):
+    """Run one tool call; a['status'] tells the page what is going on."""
+    if isinstance(args, str):
+        try:
+            args = json.loads(args)
+        except Exception:
+            args = {}
+    args = args if isinstance(args, dict) else {}
+    if name == 'web_search':
+        with LOCK:
+            a['status'] = 'Searching the web: ' + str(args.get('query') or '')[:120]
+        return chat_search(args.get('query'))
+    if name == 'open_page':
+        u = str(args.get('url') or '')
+        with LOCK:
+            a['status'] = 'Reading ' + (urllib.parse.urlparse(u).hostname or u[:60])
+        return web_open(u)
+    return 'Unknown tool ' + str(name)[:40]
+
+
 def ai_run(aid, model, messages):
     a = AI[aid]
+    tools = web_tools() if web_on() else None
+    msgs = [dict(m) for m in messages]
+    orig = [m.get('content') for m in msgs]
+    used = 0
+
+    def no_tools():
+        for m, o in zip(msgs, orig):
+            if m.get('role') == 'system':
+                m['content'] = web_system(o, False)
     try:
-        size = sum(len(m.get('content') or '') for m in messages) // 3 + 4096 + 1600 * sum(len(m.get('images') or []) for m in messages)   # room for files and pictures (about 3 letters a token)
-        ctx = 32768 if size <= 32768 else 65536 if size <= 65536 else 131072   # few sizes: Ollama reloads a model when this changes
-        with ollama('/api/chat', {'model': model, 'messages': messages, 'stream': True, 'keep_alive': '30m', 'options': {'num_ctx': ctx}}, timeout=900) as r:
-            for line in r:
-                if a['stop'].is_set():
-                    break
-                line = line.strip()
-                if not line:
+        for m, o in zip(msgs, orig):   # the one system line (the website's) gets what this Mac can do
+            if m.get('role') == 'system':
+                m['content'] = web_system(o, bool(tools))
+        nudged = False
+        while True:
+            size = sum(len(m.get('content') or '') for m in msgs) // 3 + 4096 + 1600 * sum(len(m.get('images') or []) for m in msgs) + (12000 if tools else 0)   # room for files, pictures and web pages (about 3 letters a token)
+            ctx = 32768 if size <= 32768 else 65536 if size <= 65536 else 131072   # few sizes: Ollama reloads a model when this changes
+            payload = {'model': model, 'messages': msgs, 'stream': True, 'keep_alive': '30m', 'options': {'num_ctx': ctx}}
+            if tools and used < WEB_MAX_CALLS:
+                payload['tools'] = tools
+            calls, said, retry = [], '', False
+            try:
+                r = ollama('/api/chat', payload, timeout=900)
+            except urllib.error.HTTPError as x:
+                if 'tools' in payload and used == 0 and x.code in (400, 404, 422, 501):   # this model cannot use tools: answer without, as before
+                    tools = None
+                    no_tools()
                     continue
-                m = json.loads(line)
-                if m.get('error'):
-                    raise RuntimeError(str(m['error']))
-                msg = m.get('message') or {}
-                piece = msg.get('content') or ''
-                with LOCK:
-                    if piece:
-                        a['text'] += piece
-                        a['thinking'] = False
-                    elif msg.get('thinking') and not a['text']:
-                        a['thinking'] = True
-                    if m.get('done'):
-                        n, d = m.get('eval_count') or 0, m.get('eval_duration') or 0
-                        a['stats'] = {'words': n, 'perSec': round(n / (d / 1e9), 1) if d else 0}
+                raise
+            with r:
+                for line in r:
+                    if a['stop'].is_set():
+                        break
+                    line = line.strip()
+                    if not line:
+                        continue
+                    m = json.loads(line)
+                    if m.get('error'):
+                        if 'tools' in payload and used == 0 and not a['text'] and re.search(r'tool', str(m['error']), re.I):
+                            tools, retry = None, True
+                            no_tools()
+                            break
+                        raise RuntimeError(str(m['error']))
+                    msg = m.get('message') or {}
+                    piece = msg.get('content') or ''
+                    calls.extend(msg.get('tool_calls') or [])
+                    with LOCK:
+                        if piece:
+                            if not said and a['text'] and not a['text'].endswith('\n'):
+                                piece = '\n\n' + piece
+                            a['text'] += piece
+                            said += piece
+                            a['thinking'] = False
+                        elif msg.get('thinking') and not a['text']:
+                            a['thinking'] = True
+                        if m.get('done'):
+                            n, d = m.get('eval_count') or 0, m.get('eval_duration') or 0
+                            a['stats'] = {'words': n, 'perSec': round(n / (d / 1e9), 1) if d else 0}
+            if retry:
+                continue
+            if not calls and not said.strip() and used and not a['stop'].is_set() and not nudged:   # searched, then said nothing (Dec 19 2026): ask once for the answer
+                nudged = True
+                used = WEB_MAX_CALLS   # no more tools: it has to write the answer now
+                msgs.append({'role': 'user', 'content': 'Now write your answer to my question using what you found, and end with Sources: and the links you used.'})
+                continue
+            if not calls or a['stop'].is_set() or 'tools' not in payload:
+                break
+            msgs.append({'role': 'assistant', 'content': said, 'tool_calls': calls})
+            for c in calls:
+                f = (c or {}).get('function') or {}
+                name = str(f.get('name') or '')
+                if used >= WEB_MAX_CALLS:
+                    res = 'No more searches are allowed for this answer. Answer now with what you have.'
+                else:
+                    used += 1
+                    res = web_call(a, name, f.get('arguments'))
+                msgs.append({'role': 'tool', 'content': res[:12000], 'tool_name': name})
+            with LOCK:
+                a['status'] = ''
     except Exception as x:
         with LOCK:
             a['error'] = 'The AI on the Mac stopped: ' + (str(x)[:200] or 'unknown problem')
     finally:
         with LOCK:
-            a['done'], a['at'], a['thinking'] = True, time.time(), False
+            a['done'], a['at'], a['thinking'], a['status'] = True, time.time(), False, ''
 
 
 def op_ai_models(a, body):
@@ -521,7 +736,7 @@ def op_ai_start(a, body):
         if sum(1 for v in AI.values() if not v['done']) >= int(CFG.get('aiMax') or 3):
             raise ValueError('TrivediAI is busy with other people right now. Try again in a moment.')
         aid = uuid.uuid4().hex[:16]
-        AI[aid] = {'text': '', 'done': False, 'error': '', 'stop': threading.Event(), 'at': time.time(), 'stats': {}, 'thinking': False, 'model': model}
+        AI[aid] = {'text': '', 'done': False, 'error': '', 'stop': threading.Event(), 'at': time.time(), 'stats': {}, 'thinking': False, 'status': '', 'model': model}
     threading.Thread(target=ds_run if model == DS_NAME else ai_run, args=(aid, msgs) if model == DS_NAME else (aid, model, msgs), daemon=True).start()
     return {'id': aid, 'model': model}, None
 
@@ -534,6 +749,8 @@ def op_ai_read(a, body):
         frm = max(0, int(a.get('from') or 0))
         text = v['text'][frm:frm + 60000]
         out = {'text': text, 'next': frm + len(text), 'done': v['done'] and frm + len(text) >= len(v['text']), 'error': v['error'], 'stats': v['stats'], 'thinking': v['thinking'], 'model': v['model']}
+        if v.get('status'):
+            out['status'] = v['status']
         if v['done']:
             v['at'] = time.time()
     return out, None
@@ -638,7 +855,7 @@ def op_media_new(a, body):
 def op_media_job(a, body):
     j = read_job(a['job'])
     check_mine(j, a)
-    if j.get('kind') not in MEDIA + ('ad',):
+    if j.get('kind') not in MEDIA + ('ad', 'doc'):
         raise ValueError('That is not a TrivediAI picture or video.')
     o = public(j)
     with LOCK:
@@ -896,6 +1113,180 @@ def save_result(j, out, video, logf):
         except OSError as x:
             logf.write(('\nCould not copy to ' + CFG['copyTo'] + ': ' + str(x) + '\n').encode())
     return 'done', ''
+
+
+# ---------- Documents: Word, Excel, PowerPoint and PDF files (Dec 19 2026) ----------
+# The chat model (gpt-oss when Ollama has it) plans the file as a small JSON outline; make_doc.py (python-docx, openpyxl, python-pptx,
+# reportlab, in the Ad Maker's private Python) builds it, a PDF copy of Word / PowerPoint files, and a first-page picture (Excel: a
+# small table). Nothing here imports those packages, so a Mac without them still runs everything else.
+DOC_KINDS = {'word': 'docx', 'docx': 'docx', 'excel': 'xlsx', 'xlsx': 'xlsx', 'powerpoint': 'pptx', 'pptx': 'pptx', 'pdf': 'pdf'}
+DOC_SETUP = 'Documents need a one-time set-up on the Mac (run setup-docs.sh from the Trivedi AI folder), then try again.'
+DOC_CHECK = {'at': 0, 'ok': False}
+
+
+def doc_cfg():
+    return CFG.get('doc') or {}
+
+
+def doc_ready():
+    dc = doc_cfg()
+    now = time.time()
+    if now - DOC_CHECK['at'] > (120 if DOC_CHECK['ok'] else 8):   # a Mac that is not set up yet is asked again soon, so set-up shows at once                              # asking Python about its packages takes a moment: not on every status
+        ok = bool(os.access(dc.get('python') or '', os.X_OK) and os.path.isfile(dc.get('script') or ''))
+        if ok:
+            try:
+                ok = subprocess.run([dc['python'], '-c', 'import docx, openpyxl, pptx, reportlab'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60).returncode == 0
+            except Exception:
+                ok = False
+        DOC_CHECK.update(at=now, ok=ok)
+    return {'ready': DOC_CHECK['ok'], 'why': '' if DOC_CHECK['ok'] else DOC_SETUP}
+
+
+def op_doc_new(a, body):
+    prompt = re.sub(r'[ \t]+', ' ', str(a.get('prompt') or '')).strip()[:6000]
+    if not prompt:
+        raise ValueError('Say what document to make.')
+    kind = str(a.get('kind') or 'auto').lower()
+    kind = DOC_KINDS.get(kind, 'auto')
+    r = doc_ready()
+    if not r['ready']:
+        raise ValueError(r['why'])
+    jid = uuid.uuid4().hex[:12]
+    os.makedirs(job_dir(jid))
+    j = {'id': jid, 'name': prompt[:60], 'kind': 'doc', 'prompt': prompt, 'docKind': kind, 'context': str(a.get('context') or '')[:60000], 'by': a.get('who'), 'byAdmin': bool(a.get('admin')),
+         'state': 'waiting', 'made': int(time.time() * 1000), 'files': {}, 'progress': 0, 'note': 'Waiting for its turn'}
+    save_job(j)
+    WORK.set()
+    return {'job': public(j)}, None
+
+
+DOC_RULES = """You plan a file for a small-business owner in the United States. Answer with JSON only, in the language the person wrote in.
+THE PERSON ASKS: "{ask}"
+{kind}{context}
+The JSON always has "kind" ("docx" for Word, "xlsx" for Excel, "pptx" for PowerPoint, "pdf"), "title" (a short plain title, 2 to 7 words) and these parts:
+- docx and pdf: "subtitle" (optional) and "blocks": a list, in order, of
+    {{"type": "heading", "text": "...", "level": 1}}  (level 2 for a smaller heading)
+    {{"type": "paragraph", "text": "..."}}
+    {{"type": "bullets", "items": ["..."]}}   {{"type": "numbered", "items": ["..."]}}   {{"type": "checklist", "items": ["..."]}}  (tick boxes, for things to check off)
+    {{"type": "table", "headers": ["..."], "rows": [["..."]]}}
+  Use real, useful, specific content (not "lorem ipsum" or "add details here"). Short sentences. Forms and checklists get tick boxes or blank lines to fill in.
+- xlsx: "sheets": a list of {{"name": "...", "headers": ["..."], "formats": one of text, money, number, integer, percent, date for each column, "rows": [[...]],
+    "totals": {{"label": "Total", "columns": ["names of the columns to add up"]}}}}
+  Numbers are plain numbers (no $ or commas). Where a cell is worked out from others, write a real Excel formula as text, with {{r}} for its own row number
+  (for example "=C{{r}}*D{{r}}"). Add "totals" with the columns to add up (the file gets =SUM formulas). Put 5 to 12 realistic sample rows the person can overwrite,
+  unless they gave the real data. Never leave the headers out.
+- pptx: "subtitle" (optional) and "slides": a list of {{"title": "...", "bullets": ["3 to 5 short bullets"], "notes": "what to say, 1 to 3 sentences"}}. A title slide is added for you.
+  Make exactly the number of slides asked for (the title slide counts as one of them if they gave a number).
+Never write text that claims to be a file, only the JSON."""
+
+
+def doc_plan(j, logf):
+    model = plan_model()
+    if not model:
+        raise RuntimeError('No chat model is on the Mac to plan the document.')
+    kind = j.get('docKind') or 'auto'
+    names = {'docx': 'a Word document (docx)', 'xlsx': 'an Excel spreadsheet (xlsx)', 'pptx': 'a PowerPoint presentation (pptx)', 'pdf': 'a PDF document (pdf)'}
+    ask = DOC_RULES.format(ask=j['prompt'].replace('"', "'"), kind=('The person wants ' + names[kind] + '; "kind" must be "' + kind + '".\n') if kind in names else 'Pick the best kind for this request: a letter, form, checklist or report is docx; numbers, lists with totals or trackers are xlsx; slides or a deck is pptx; "PDF" or a flyer to print is pdf.\n',
+                           context=('\nTHE PERSON ATTACHED THIS (use it):\n<<<\n' + j['context'][:30000] + '\n>>>\n') if j.get('context') else '')
+    last = ''
+    for attempt in range(2):
+        with ollama('/api/chat', {'model': model, 'messages': [{'role': 'user', 'content': ask + ('\nYour last answer was not valid. Answer with the JSON only.' if attempt else '')}], 'stream': False, 'format': 'json', 'keep_alive': '5m',
+                                  'options': {'temperature': 0.3}}, timeout=900) as r:
+            text = (json.loads(r.read()).get('message') or {}).get('content') or ''
+        logf.write(('plan %d: %s\n' % (attempt + 1, text[:4000])).encode())
+        try:
+            spec = json.loads(text)
+        except ValueError:
+            last = 'not JSON'
+            continue
+        if not isinstance(spec, dict):
+            last = 'not an outline'
+            continue
+        k = DOC_KINDS.get(str(spec.get('kind') or '').lower())
+        if kind in names:
+            k = kind
+        if not k:
+            k = 'docx'
+        spec['kind'] = k
+        if not (spec.get('blocks') or spec.get('sections') or spec.get('sheets') or spec.get('slides')):
+            last = 'empty'
+            continue
+        return spec
+    raise RuntimeError('The AI could not plan that document (' + last + '). Try again, maybe with more detail.')
+
+
+def run_doc(j):
+    d = job_dir(j['id'])
+    logf = open(os.path.join(d, 'log.txt'), 'ab')
+    try:
+        r = doc_ready()
+        if not r['ready']:
+            return 'failed', r['why']
+        set_progress(j['id'], 8, 'The AI is planning your document')
+        spec = doc_plan(j, logf)
+        if read_job(j['id']).get('cancel'):
+            return 'cancelled', ''
+        title = re.sub(r'\s+', ' ', re.sub(r'[^\w \-]+', ' ', str(spec.get('title') or ''), flags=re.U)).strip()[:60] or 'Document'
+        ext = {'docx': '.docx', 'xlsx': '.xlsx', 'pptx': '.pptx', 'pdf': '.pdf'}[spec['kind']]
+        with open(os.path.join(d, 'spec.json'), 'w', encoding='utf-8') as f:
+            json.dump(spec, f, ensure_ascii=False)
+        with LOCK:
+            jj = read_job(j['id'])
+            jj.update(name=title, docTitle=title, docKind=spec['kind'], eta=40)
+            save_job(jj)
+        set_progress(j['id'], 45, 'Building your file')
+        out = os.path.join(d, 'result' + ext)
+        for old in ('copy.pdf', 'preview.png', 'preview.html', os.path.basename(out)):
+            if os.path.exists(os.path.join(d, old)):
+                os.remove(os.path.join(d, old))
+        dc = doc_cfg()
+        cmd = [dc['python'], dc['script'], os.path.join(d, 'spec.json'), out] + (['--soffice', dc['soffice']] if dc.get('soffice') else [])
+        with LOCK:
+            proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            RUNNING['proc'] = proc
+        raw = proc.communicate(timeout=600)[0] or b''
+        logf.write(('\n$ ' + ' '.join(cmd) + '\n').encode() + raw)
+        if read_job(j['id']).get('cancel'):
+            return 'cancelled', ''
+        last = (raw.decode('utf-8', 'replace').strip().splitlines() or [''])[-1]
+        try:
+            res = json.loads(last)
+        except ValueError:
+            res = {}
+        if proc.returncode != 0 or not res.get('ok') or not os.path.isfile(out) or os.path.getsize(out) == 0:
+            err = str(res.get('error') or '')
+            return 'failed', err if err else 'The document could not be built. Open the log on the Mac to see why.'
+        set_progress(j['id'], 90, 'Making the preview')
+        files = {'result': (title + ext, 'result' + ext)}
+        if res.get('pdf'):
+            files['pdf'] = (title + '.pdf', res['pdf'])
+        if res.get('preview'):
+            files['preview'] = ('preview.png', res['preview'])
+        if res.get('previewHtml'):
+            files['previewHtml'] = ('preview.html', res['previewHtml'])
+        types = {'.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                 '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation', '.pdf': 'application/pdf', '.png': 'image/png', '.html': 'text/plain'}   # the table preview is sent as plain text, never as a page
+        with LOCK:
+            jj = read_job(j['id'])
+            for k, (nm, fn) in files.items():
+                p = os.path.join(d, os.path.basename(fn))
+                if os.path.isfile(p):
+                    jj['files'][k] = {'name': nm, 'file': os.path.basename(fn), 'size': os.path.getsize(p), 'got': os.path.getsize(p), 'type': types.get(os.path.splitext(fn)[1].lower(), 'application/octet-stream')}
+            save_job(jj)
+        if CFG.get('copyTo'):
+            try:
+                os.makedirs(CFG['copyTo'], exist_ok=True)
+                shutil.copyfile(out, os.path.join(CFG['copyTo'], 'TrivediAI %s %s%s' % (title, j['id'][:6], ext)))
+            except OSError as x:
+                logf.write(('\nCould not copy to ' + CFG['copyTo'] + ': ' + str(x) + '\n').encode())
+        return 'done', ''
+    except subprocess.TimeoutExpired:
+        return 'failed', 'Building the document took too long and was stopped.'
+    except urllib.error.URLError:
+        return 'failed', 'The AI program (Ollama) did not answer on the Mac.'
+    finally:
+        RUNNING['proc'] = None
+        logf.close()
 
 
 # ---------- changing a video that was already made (Dec 18 2026) ----------
@@ -2953,7 +3344,7 @@ def _run_code(j):
 
 # ---------- Browser helper (Dec 18 2026): the brain of the TrivediAI Desktop app ----------
 # The app shows a web page and, for each step, sends the page (text, numbered elements, a screenshot). The picture reader (Ollama,
-# qwen3-vl:30b by default) picks ONE next action. Owner only. Results live in memory for 15 minutes; nothing is written to disk.
+# qwen3-vl:30b by default) picks ONE next action. The owner and logins the owner turned 'aidesk' on for (Dec 19 2026); each person reads only their own steps. Results live in memory for 15 minutes; nothing is written to disk.
 AGENT = {}                       # step id -> {'done', 'action', 'error', 't', 'who'}
 AGENT_KEEP = 900
 AGENT_DO = ('click', 'type', 'key', 'scroll', 'navigate', 'back', 'wait', 'ask_user', 'done')
@@ -2982,6 +3373,108 @@ Rules:
 7. Prefer navigate to a known web address when it is obvious (for example the settings page of a site you know).
 8. Read the HISTORY. Do not repeat an action that failed. After 2 failures of the same thing, try something else or use ask_user.
 9. If the page is still loading or nothing useful shows yet, use wait."""
+
+
+SCREEN_DO = ('click', 'double_click', 'right_click', 'type', 'key', 'scroll', 'open_app', 'wait', 'ask_user', 'done')
+SCREEN_STUCK = {'do': 'ask_user', 'say': 'I am not sure what to do next.', 'answer': 'I got stuck. Can you tell me what to do next, or do this step yourself?', 'risky': False}
+SCREEN_SYSTEM = """You control a Windows computer for the person, like a helper sitting at their keyboard. You are the Computer helper of TrivediAI. You see the TASK, a SCREENSHOT of the whole screen now, the list of open windows, the window in front, and the HISTORY of what you already did. Pick exactly ONE next action.
+
+HOW TO POINT: every position is in NORMALIZED numbers from 0 to 1000 on the screenshot, whatever its real size. x goes from 0 at the LEFT edge to 1000 at the RIGHT edge. y goes from 0 at the TOP edge to 1000 at the BOTTOM edge. So the exact middle of the screen is x=500, y=500, the top left corner is x=0, y=0, and a button in the lower right corner is about x=950, y=950. Always point at the CENTER of the thing to click. Example: a Save button that sits about three quarters of the way to the right and one tenth down is {"do": "click", "x": 750, "y": 100}.
+
+Answer with one JSON object only, no other words. Fields:
+  "do": one of "click", "double_click", "right_click", "type", "key", "scroll", "open_app", "wait", "ask_user", "done"
+  "x", "y": whole numbers 0 to 1000 (for click, double_click, right_click, scroll)
+  "text": the words to type into the thing that has focus (for type; click it first)
+  "keys": a key or a combination like "enter", "tab", "escape", "ctrl+s", "ctrl+c", "alt+tab", "win", "alt+f4" (for key)
+  "direction": "up" or "down" (for scroll), and "amount": 1 to 10 (how far)
+  "name": the program to start, like "Notepad" or "Chrome" (for open_app: it is searched in the Start menu)
+  "say": ONE short plain-English sentence of what you are doing now (always)
+  "risky": true or false (always)
+  "answer": for done, the result for the person (short and plain); for ask_user, the question
+
+Rules:
+1. NEVER type passwords, sign-in codes, security codes, card numbers or bank numbers. Use ask_user and ask the person to type it themselves, then press Continue.
+2. Set "risky": true for anything that sends, saves, deletes, buys or pays, installs or uninstalls, changes settings, restarts or shuts down, or closes something without saving. The app asks the person first. Looking, scrolling, opening a program and typing into a box are not risky.
+3. Never touch the TrivediAI window itself (the window titled TrivediAI). Do not click it, type in it or close it.
+4. If a Windows security prompt (User Account Control, "Do you want to allow this app to make changes") or a sign-in screen appears, use ask_user so the person handles it.
+5. Click first to put the cursor in a box, then type. To open a program use open_app instead of hunting for icons.
+6. When the task is finished, use "done" with a short answer of what you found or did.
+7. Read the HISTORY. Do not repeat an action that did not work. After 2 failures try something else or use ask_user.
+8. If the screen still looks like it is loading, use wait."""
+
+
+def screen_int(v):
+    """0..1000 whole number or None (the model may send 500.0 or "500")."""
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, str) and re.fullmatch(r'\s*-?\d{1,5}(\.\d+)?\s*', v):
+        v = float(v)
+    if isinstance(v, float) and v == v and abs(v) < 1e6:
+        v = int(round(v))
+    if not isinstance(v, int) or v < 0 or v > 1000:
+        return None
+    return v
+
+
+def screen_clean(o):
+    """Make the model's screen answer safe: only known actions with the right fields (coordinates whole numbers 0..1000), else ask the person."""
+    try:
+        if not isinstance(o, dict) or o.get('do') not in SCREEN_DO:
+            return dict(SCREEN_STUCK)
+        d = o['do']
+        say = re.sub(r'\s+', ' ', str(o.get('say') or '')).strip()[:200]
+        out = {'do': d, 'say': say or 'Working on it.', 'risky': o.get('risky') is True}
+        if d in ('click', 'double_click', 'right_click', 'scroll'):
+            x, y = screen_int(o.get('x')), screen_int(o.get('y'))
+            if x is None or y is None:
+                return dict(SCREEN_STUCK)
+            out['x'], out['y'] = x, y
+        if d == 'type':
+            if not isinstance(o.get('text'), str):
+                return dict(SCREEN_STUCK)
+            out['text'] = o['text'][:2000]
+        elif d == 'key':
+            k = re.sub(r'\s+', '', str(o.get('keys') or '')).lower()
+            if not re.fullmatch(r'(?:(?:ctrl|alt|shift|win)\+){0,3}(?:[a-z0-9]|f(?:[1-9]|1[0-2])|enter|tab|escape|esc|backspace|delete|space|up|down|left|right|home|end|pageup|pagedown|win)', k):
+                return dict(SCREEN_STUCK)
+            out['keys'] = k
+        elif d == 'scroll':
+            out['direction'] = 'up' if o.get('direction') == 'up' else 'down'
+            try:
+                n = int(float(o.get('amount') or 3))
+            except Exception:
+                n = 3
+            out['amount'] = max(1, min(10, n))
+        elif d == 'open_app':
+            nm = re.sub(r'\s+', ' ', str(o.get('name') or '')).strip()[:60]
+            if not nm or re.search(r'[\x00-\x1f]', nm):
+                return dict(SCREEN_STUCK)
+            out['name'] = nm
+        elif d in ('ask_user', 'done'):
+            ans = str(o.get('answer') or '').strip()[:3000]
+            if not ans:
+                if d == 'ask_user':
+                    return dict(SCREEN_STUCK)
+                ans = out['say']
+            out['answer'] = ans
+        return out
+    except Exception:
+        return dict(SCREEN_STUCK)
+
+
+def screen_prompt(b):
+    sc = b.get('screen') or {}
+    hist = []
+    for h in (b.get('history') or [])[-30:]:
+        if isinstance(h, dict):
+            bits = [str(h.get('do') or '')]
+            for k in ('x', 'y', 'text', 'keys', 'name', 'direction'):
+                if h.get(k) not in (None, ''):
+                    bits.append('%s=%s' % (k, json.dumps(h[k], ensure_ascii=False)[:200]))
+            hist.append('%d. %s -> %s | %s' % (len(hist) + 1, ' '.join(bits), str(h.get('result') or '')[:200], str(h.get('say') or '')[:150]))
+    apps = [str(x)[:120] for x in (sc.get('apps') or [])[:40]]
+    return ('TASK: %s\n\nSCREEN: %s x %s pixels (you answer in 0-1000 numbers, not pixels)\nWINDOW IN FRONT: %s\nOPEN WINDOWS:\n%s\n\nHISTORY (oldest first):\n%s\n\nPick the ONE next action now. JSON only.'
+            % (str(b.get('task') or '')[:2000], sc.get('width'), sc.get('height'), str(sc.get('focused') or '(unknown)')[:200], '\n'.join('- ' + x for x in apps) or '(none)', '\n'.join(hist) or '(nothing yet)'))
 
 
 def agent_sweep():
@@ -3049,11 +3542,12 @@ def agent_prompt(b):
 
 def agent_run(aid, model, b):
     try:
-        user = {'role': 'user', 'content': agent_prompt(b)}
+        screen = b.get('mode') == 'screen'
+        user = {'role': 'user', 'content': screen_prompt(b) if screen else agent_prompt(b)}
         shot = b.get('shot')
         if isinstance(shot, str) and shot:
             user['images'] = [shot]
-        with ollama('/api/chat', {'model': model, 'messages': [{'role': 'system', 'content': AGENT_SYSTEM}, user], 'stream': False, 'format': 'json',
+        with ollama('/api/chat', {'model': model, 'messages': [{'role': 'system', 'content': SCREEN_SYSTEM if screen else AGENT_SYSTEM}, user], 'stream': False, 'format': 'json',
                                   'keep_alive': '10m', 'options': {'temperature': 0.1}}, timeout=240) as r:
             t = (json.loads(r.read()).get('message') or {}).get('content') or ''
         t = re.sub(r'<think>.*?</think>', '', t, flags=re.S).strip()
@@ -3062,7 +3556,7 @@ def agent_run(aid, model, b):
         except Exception:
             m = re.search(r'\{.*\}', t, re.S)
             o = json.loads(m.group(0)) if m else None
-        res = {'done': True, 'action': agent_clean(o), 'error': ''}
+        res = {'done': True, 'action': (screen_clean(o) if screen else agent_clean(o)), 'error': ''}
     except Exception as x:
         res = {'done': True, 'action': None, 'error': 'The AI on the Mac could not decide the next step: ' + str(x)[:200]}
     with LOCK:
@@ -3072,12 +3566,12 @@ def agent_run(aid, model, b):
 
 
 def op_agent_start(a, body):
-    if not a.get('admin'):
-        raise ValueError('The browser helper is only for the site owner for now.')
+    if not a.get('who'):
+        raise ValueError('The desktop helpers are not turned on for your login. Ask the owner to turn it on.')
     agent_sweep()
     try:
         b = json.loads(body.decode('utf-8'))
-        assert isinstance(b, dict) and isinstance(b.get('page'), dict)
+        assert isinstance(b, dict) and (isinstance(b.get('page'), dict) or (b.get('mode') == 'screen' and isinstance(b.get('screen'), dict) and b.get('shot')))
     except Exception:
         raise ValueError('Bad request')
     ms = ai_models()
@@ -3098,11 +3592,404 @@ def op_agent_start(a, body):
 
 
 def op_agent_read(a, body):
-    if not a.get('admin'):
-        raise ValueError('The browser helper is only for the site owner for now.')
+    if not a.get('who'):
+        raise ValueError('The desktop helpers are not turned on for your login. Ask the owner to turn it on.')
     with LOCK:
         v = AGENT.get(str(a.get('id') or ''))
-        if not v:
+        if not v or v.get('who') != a.get('who'):
+            raise ValueError('That step is no longer on the Mac. Try again.')
+        out = {'done': bool(v['done'])}
+        if v['action']:
+            out['action'] = v['action']
+        if v['error']:
+            out['error'] = v['error']
+    return out, None
+
+
+# ---------- Build helper (Dec 19 2026): the "Code" mode of the TrivediAI Desktop app ----------
+# The app on a family member's PC sends the task, the project's file list, the open files and the last command's output. The coding model on the Mac
+# picks ONE next action; the app does it in that person's own project folder. The website only relays people the owner turned 'coding' on for.
+# Nothing is written to disk here. Results live in memory for 15 minutes and only the person who asked can read them.
+BUILD = {}                       # step id -> {'done', 'action', 'error', 't', 'who'}
+BUILD_DO = ('write', 'edit', 'read', 'delete', 'run', 'preview', 'ask_user', 'done')
+BUILD_STUCK = {'do': 'ask_user', 'say': 'I got stuck.', 'answer': 'I got stuck. Can you say what to do next?'}
+BUILD_BAD_CMD = (r'\.\.[\\/]', r'[a-zA-Z]:[\\/]', r'rm\s+-[a-z]*r[a-z]*f?\s+/', r'\bformat\s', r'\bdel\s+/s', r'\bshutdown\b', r'\breg\s', r'\brmdir\s+/s', r'\bsudo\b',
+                 r'(curl|wget)\b[^\n]*\|', r'(Invoke-WebRequest|iwr|Invoke-RestMethod|irm)\b[^\n]*\|?\s*(iex|Invoke-Expression)', r'\b(iex|Invoke-Expression)\b', r'\|\s*(sh|bash|zsh|powershell|pwsh|cmd)\b',
+                 r'(^|[\s"\'=])~[\\/]', r'(^|[\s"\'=])/(etc|usr|bin|var|home|root|Users|System|Library)\b', r'%[A-Za-z_]*(USERPROFILE|APPDATA|SYSTEMROOT|WINDIR|HOMEPATH)[A-Za-z_]*%', r'\$env:')
+BUILD_SYSTEM = """You are the building helper of TrivediAI. You build websites and small apps for a person who is NOT a programmer. You work inside ONE project folder on their own computer. You see the TASK, the project name, the list of files in the folder, the contents of the files that are open, the output of the last command you ran (RUN OUTPUT), a short HISTORY of what you already did, and which TOOLS are installed. Pick exactly ONE next action.
+
+Answer with one JSON object only, no other words. Fields:
+  "do": one of "write", "edit", "read", "delete", "run", "preview", "ask_user", "done"
+  "path": a file path inside the folder, with forward slashes, like "index.html" or "css/style.css" (for write, edit, read, delete, and for preview of a page)
+  "content": the COMPLETE new text of the file (for write)
+  "find": the exact old text to replace, copied exactly from the open file (for edit; never empty)
+  "replace": the new text (for edit)
+  "cmd": one shell command to run in the project folder (for run)
+  "url": for preview of a dev server you started, an address like http://localhost:3000
+  "say": ONE short plain sentence for the person about what you are doing now (always)
+  "answer": for done, a short plain summary of what was made and how to open it; for ask_user, the question
+
+Rules:
+1. Keep it simple. For a website, make plain index.html + style.css + script.js. They need no tools and work by just opening index.html. Only use node, npm or python when TOOLS says they are installed AND the person asked for something that really needs them.
+2. Write COMPLETE files. Never use "..." or "rest of the code here" or other placeholders. To change a small part of a big open file use edit, with find copied exactly from the file shown; to change a lot, write the whole file again.
+3. One action per answer. To make several files, write one now and the next ones in the next steps. Look at the file list and HISTORY so you do not repeat yourself.
+4. After you have written a website, use preview so the person can see it. Then, if all is good, finish with done.
+5. Read RUN OUTPUT. If a command failed (exit is not 0) or shows an error, fix the cause. Do not run the same failing command again without changing something.
+6. Only work inside the folder. Never use paths with .. or full paths like C:\\ or /Users. Never delete or change anything outside the folder. Do not install or run anything that is not needed.
+7. Never ask for, type or save passwords, keys, tokens, card numbers or other personal data. If the task needs one, use ask_user and tell the person to add it themselves.
+8. Use simple words in "say" and "answer". No jargon. Write the website text in the language the person used for the task.
+9. If you are not sure what the person wants, use ask_user with one short question.
+10. When everything is made and works, use done with a short summary of what was made and how to open it (for example: open index.html in the folder)."""
+
+
+def build_sweep():
+    with LOCK:
+        for k in [k for k, v in BUILD.items() if time.time() - v['t'] > AGENT_KEEP]:
+            del BUILD[k]
+
+
+def build_safe_path(x):
+    if not isinstance(x, str):
+        return None
+    x = x.strip().replace('\\', '/')
+    if not x or len(x) > 300 or re.search(r'[\x00-\x1f]', x) or x.startswith('/') or re.match(r'^[a-zA-Z]:', x) or x.startswith('~') or '..' in x.split('/'):
+        return None
+    return x
+
+
+def build_cmd_ok(cmd):
+    return not any(re.search(p, cmd, re.I) for p in BUILD_BAD_CMD)
+
+
+def build_clean(o):
+    """Make the model's answer safe: only known actions with the right fields, else ask the person."""
+    try:
+        if not isinstance(o, dict) or o.get('do') not in BUILD_DO:
+            return dict(BUILD_STUCK)
+        d = o['do']
+        say = re.sub(r'\s+', ' ', str(o.get('say') or '')).strip()[:300]
+        if not say or say.lower().startswith('working on it'):   # the model often leaves this out: say what the step does
+            f = str(o.get('path') or o.get('cmd') or o.get('url') or '')[:80]
+            say = {'write': 'Writing ' + f, 'edit': 'Changing ' + f, 'read': 'Reading ' + f, 'delete': 'Deleting ' + f, 'run': 'Running: ' + f,
+                   'preview': 'Showing the preview', 'ask_user': 'I have a question', 'done': 'Finished'}.get(d, 'Working on it.')
+        out = {'do': d, 'say': say}
+        if d in ('write', 'edit', 'read', 'delete') or (d == 'preview' and o.get('path')):
+            pth = build_safe_path(o.get('path'))
+            if not pth:
+                return dict(BUILD_STUCK)
+            out['path'] = pth
+        if d == 'write':
+            if not isinstance(o.get('content'), str):
+                return dict(BUILD_STUCK)
+            out['content'] = o['content'][:300000]
+        elif d == 'edit':
+            if not isinstance(o.get('find'), str) or not o['find'] or not isinstance(o.get('replace'), str):
+                return dict(BUILD_STUCK)
+            out['find'] = o['find'][:100000]
+            out['replace'] = o['replace'][:100000]
+        elif d == 'run':
+            cmd = str(o.get('cmd') or '').strip()
+            if not cmd or len(cmd) > 400 or '\n' in cmd:
+                return dict(BUILD_STUCK)
+            if not build_cmd_ok(cmd):
+                return {'do': 'ask_user', 'say': 'I will not run that command.',
+                        'answer': 'I will not run that command because it could touch things outside your project folder or change your computer. Tell me what you want to happen and I will find a safe way.'}
+            out['cmd'] = cmd
+        elif d == 'preview':
+            u = str(o.get('url') or '').strip()
+            if u:
+                if not re.fullmatch(r'http://(localhost|127\.0\.0\.1):\d{2,5}(/[^\s]{0,200})?', u):
+                    return dict(BUILD_STUCK)
+                out['url'] = u
+            elif 'path' not in out:
+                return dict(BUILD_STUCK)
+        elif d in ('ask_user', 'done'):
+            ans = str(o.get('answer') or '').strip()[:3000]
+            if not ans:
+                if d == 'ask_user':
+                    return dict(BUILD_STUCK)
+                ans = out['say']
+            out['answer'] = ans
+        return out
+    except Exception:
+        return dict(BUILD_STUCK)
+
+
+def build_prompt(b):
+    pr = b.get('project') or {}
+    hist = []
+    for h in (b.get('history') or [])[-30:]:
+        if isinstance(h, dict):
+            bits = [str(h.get('do') or '')]
+            for k in ('path', 'cmd'):
+                if h.get(k):
+                    bits.append('%s=%s' % (k, json.dumps(str(h[k])[:200], ensure_ascii=False)))
+            hist.append('%d. %s -> %s | %s' % (len(hist) + 1, ' '.join(bits), str(h.get('result') or '')[:300].replace('\n', ' '), str(h.get('say') or '')[:150]))
+    files = ['%s (%s bytes)' % (str(f.get('path'))[:300], f.get('size', 0)) for f in (pr.get('files') or [])[:400] if isinstance(f, dict)]
+    opened = []
+    for k, v in list((pr.get('open') or {}).items())[:40]:
+        opened.append('FILE %s\n```\n%s\n```' % (str(k)[:300], str(v)[:300000]))
+    lr = b.get('lastRun')
+    run = '(nothing run yet)' if not isinstance(lr, dict) else 'command: %s\nexit: %s\n%s' % (str(lr.get('cmd') or '')[:400], lr.get('exit'), str(lr.get('out') or '')[:8000])
+    tl = b.get('tools') or {}
+    tools = ', '.join('%s: %s' % (k, 'installed' if tl.get(k) else 'NOT installed') for k in ('node', 'npm', 'python', 'git'))
+    return ('TASK: %s\n\nPROJECT NAME: %s\n\nTOOLS: %s\n\nFILES IN THE FOLDER:\n%s\n\nOPEN FILES:\n%s\n\nRUN OUTPUT (last command):\n%s\n\nHISTORY (oldest first):\n%s\n\nPick the ONE next action now. JSON only.'
+            % (str(b.get('task') or '')[:4000], str(pr.get('name') or '')[:60], tools, '\n'.join(files) or '(empty folder)', '\n\n'.join(opened) or '(none)', run, '\n'.join(hist) or '(nothing yet)'))
+
+
+def build_model(names):
+    want = (CFG.get('code') or {}).get('model') or 'qwen3-coder-next:latest'
+    if want in names:
+        return want
+    return next((n for n in names if 'coder' in n.lower()), None) or next((n for n in names if 'gpt-oss' in n.lower()), None)
+
+
+def build_run(bid, model, b):
+    try:
+        with ollama('/api/chat', {'model': model, 'messages': [{'role': 'system', 'content': BUILD_SYSTEM}, {'role': 'user', 'content': build_prompt(b)}], 'stream': False, 'format': 'json',
+                                  'keep_alive': '10m', 'options': {'temperature': 0.2, 'num_ctx': 32768}}, timeout=600) as r:
+            t = (json.loads(r.read()).get('message') or {}).get('content') or ''
+        t = re.sub(r'<think>.*?</think>', '', t, flags=re.S).strip()
+        try:
+            o = json.loads(t)
+        except Exception:
+            m = re.search(r'\{.*\}', t, re.S)
+            o = json.loads(m.group(0)) if m else None
+        res = {'done': True, 'action': build_clean(o), 'error': ''}
+    except Exception as x:
+        res = {'done': True, 'action': None, 'error': 'The AI on the Mac could not decide the next step: ' + str(x)[:200]}
+    with LOCK:
+        if bid in BUILD:
+            BUILD[bid].update(res)
+            BUILD[bid]['t'] = time.time()
+
+
+def op_build_start(a, body):
+    if not a.get('who'):
+        raise ValueError('Building apps is not turned on for your login. Ask the owner to turn it on.')
+    build_sweep()
+    try:
+        b = json.loads(body.decode('utf-8'))
+        assert isinstance(b, dict) and isinstance(b.get('project'), dict) and str(b.get('task') or '').strip()
+    except Exception:
+        raise ValueError('Bad request')
+    ms = ai_models()
+    if ms is None:
+        raise ValueError('The AI program (Ollama) is not running on the Mac.')
+    model = build_model([m['name'] for m in ms])
+    if not model:
+        raise ValueError('The coding AI is not installed on the Mac yet, so building apps cannot work.')
+    with LOCK:
+        if sum(1 for v in BUILD.values() if not v['done']) >= 2:
+            raise ValueError("The AI is busy with other people's work, try again in a minute")
+        bid = uuid.uuid4().hex[:16]
+        BUILD[bid] = {'done': False, 'action': None, 'error': '', 't': time.time(), 'who': a.get('who')}
+    threading.Thread(target=build_run, args=(bid, model, b), daemon=True).start()
+    return {'id': bid}, None
+
+
+def op_build_read(a, body):
+    with LOCK:
+        v = BUILD.get(str(a.get('id') or ''))
+        if not v or v.get('who') != a.get('who'):
+            raise ValueError('That step is no longer on the Mac. Try again.')
+        out = {'done': bool(v['done'])}
+        if v['action']:
+            out['action'] = v['action']
+        if v['error']:
+            out['error'] = v['error']
+    return out, None
+
+
+# ---------- Files helper (Dec 19 2026): the "Files" mode of the TrivediAI Desktop app ----------
+# The app sends the task, a listing of the folders the person chose (names, sizes, dates), the text of files it opened and the last result.
+# The model picks ONE next action; the app does it on the person's own PC (only inside the chosen folders, asks before moving, renaming or deleting).
+# Nothing is written to disk here. Results live in memory for 15 minutes and only the person who asked can read them.
+FILES = {}                       # step id -> {'done', 'action', 'error', 't', 'who'}
+FILES_DO = ('list', 'read', 'mkdir', 'move', 'copy', 'rename', 'write', 'delete', 'plan', 'ask_user', 'done')
+FILES_PLAN_DO = ('move', 'copy', 'rename', 'delete', 'mkdir')
+FILES_STUCK = {'do': 'ask_user', 'say': 'I got stuck.', 'answer': 'I got stuck. Can you say what to do next?'}
+FILES_SYSTEM = """You are the files helper of TrivediAI. You help a person who is NOT a programmer with the files and folders on their own Windows PC: sort, rename, find, summarize and list files. You see the TASK, the folders the person chose (ROOTS), a LISTING of what is inside them, the text of files you opened (OPEN FILES), the result of your last action, and a short HISTORY. Pick exactly ONE next action.
+
+Every path starts with the name of a root folder, then forward slashes, like "Downloads/Invoices/nov.pdf". The root name alone ("Downloads") means that whole folder. You can never touch anything outside the roots.
+
+Answer with one JSON object only, no other words. Fields:
+  "do": one of "list", "read", "mkdir", "move", "copy", "rename", "write", "delete", "plan", "ask_user", "done"
+  "path": a file or folder (list: a folder to look into deeper; read, mkdir, rename, write, delete)
+  "from", "to": move and copy. "to" is the full new path including the file name, or an existing folder to put it in
+  "name": rename: the new name only (no slashes)
+  "content": write: the complete text of a NEW file (a .txt, .csv, .md or .json file); a CSV file has a header row and uses commas
+  "steps": plan: a list of {"do": "move"|"copy"|"rename"|"delete"|"mkdir", "from", "to", "path", "name"} (at most 400)
+  "say": ONE short plain sentence for the person about what you are doing now (always)
+  "answer": for done, a short plain summary (for a summary of documents, the summary itself); for ask_user, the question
+
+Rules:
+1. One action per answer, except "plan". Look at the HISTORY so you do not repeat yourself.
+2. If the job would touch MORE than 20 files, first send ONE "plan" with all the steps (the person says Yes once, then the app does them all). Never move more than 20 files one by one. Make the folders (mkdir) inside the plan too.
+3. Moves, renames and deletes ask the person first; you do not need to ask in words. Use delete only when the person asked for it (files go to the Recycle Bin).
+4. Never overwrite: if a name is taken the app adds " (2)". To make a list of files as a spreadsheet, use write with a .csv file (header row first).
+5. To summarize or search inside documents, use read on them first (text files, CSV, JSON, HTML and PDFs with text can be read; pictures cannot). Then answer with done.
+6. The LISTING may be cut short. Use list on a folder to look deeper. File names and dates in LISTING are all you know about a file you have not read.
+7. Never open, run or change program files. Do not touch files that look private (passwords, keys) unless the person named them.
+8. Use simple words in "say" and "answer". If the task is unclear, use ask_user with one short question. When all is done, use done."""
+
+
+def files_sweep():
+    with LOCK:
+        for k in [k for k, v in FILES.items() if time.time() - v['t'] > AGENT_KEEP]:
+            del FILES[k]
+
+
+def files_safe_path(x):
+    """A path made of a root name and forward slashes. No .., no drive letters, no full paths."""
+    if not isinstance(x, str):
+        return None
+    x = x.strip().replace('\\', '/')
+    if not x or len(x) > 300 or re.search(r'[\x00-\x1f]', x) or x.startswith('/') or re.match(r'^[a-zA-Z]:', x) or x.startswith('~') or '..' in x.split('/'):
+        return None
+    return x
+
+
+def files_clean(o):
+    """Make the model's answer safe: only known actions with the right fields, else ask the person."""
+    try:
+        if not isinstance(o, dict) or o.get('do') not in FILES_DO:
+            return dict(FILES_STUCK)
+        d = o['do']
+        say = re.sub(r'\s+', ' ', str(o.get('say') or '')).strip()[:300]
+        out = {'do': d}
+        if d in ('list', 'read', 'mkdir', 'rename', 'write', 'delete'):
+            pth = files_safe_path(o.get('path'))
+            if not pth:
+                return dict(FILES_STUCK)
+            out['path'] = pth
+        if d in ('move', 'copy'):
+            f, t = files_safe_path(o.get('from')), files_safe_path(o.get('to'))
+            if not f or not t:
+                return dict(FILES_STUCK)
+            out['from'], out['to'] = f, t
+        if d == 'rename':
+            n = str(o.get('name') or '').strip()
+            if not n or len(n) > 200 or re.search(r'[\\/:<>"|?*\x00-\x1f]', n):
+                return dict(FILES_STUCK)
+            out['name'] = n
+        if d == 'write':
+            if not isinstance(o.get('content'), str) or not re.search(r'\.(txt|csv|tsv|md|json|html?|xml|log)$', out['path'], re.I):
+                return dict(FILES_STUCK)
+            out['content'] = o['content'][:1000000]
+        if d == 'plan':
+            steps = []
+            for s in (o.get('steps') or [])[:400] if isinstance(o.get('steps'), list) else []:
+                if not isinstance(s, dict) or s.get('do') not in FILES_PLAN_DO:
+                    return dict(FILES_STUCK)
+                k = {'do': s['do']}
+                if s['do'] in ('move', 'copy'):
+                    k['from'], k['to'] = files_safe_path(s.get('from')), files_safe_path(s.get('to'))
+                    if not k['from'] or not k['to']:
+                        return dict(FILES_STUCK)
+                else:
+                    k['path'] = files_safe_path(s.get('path'))
+                    if not k['path']:
+                        return dict(FILES_STUCK)
+                    if s['do'] == 'rename':
+                        n = str(s.get('name') or '').strip()
+                        if not n or len(n) > 200 or re.search(r'[\\/:<>"|?*\x00-\x1f]', n):
+                            return dict(FILES_STUCK)
+                        k['name'] = n
+                steps.append(k)
+            if not steps:
+                return dict(FILES_STUCK)
+            out['steps'] = steps
+        if not say or say.lower().startswith('working on it'):
+            f = str(out.get('path') or out.get('from') or '')[:80]
+            say = {'list': 'Looking inside ' + f, 'read': 'Reading ' + f, 'mkdir': 'Making the folder ' + f, 'move': 'Moving ' + f, 'copy': 'Copying ' + f, 'rename': 'Renaming ' + f,
+                   'write': 'Writing ' + f, 'delete': 'Deleting ' + f, 'plan': 'I made a plan', 'ask_user': 'I have a question', 'done': 'Finished'}.get(d, 'Working on it.')
+        out['say'] = say
+        if d in ('ask_user', 'done'):
+            ans = str(o.get('answer') or '').strip()[:6000]
+            if not ans:
+                if d == 'ask_user':
+                    return dict(FILES_STUCK)
+                ans = say
+            out['answer'] = ans
+        return out
+    except Exception:
+        return dict(FILES_STUCK)
+
+
+def files_prompt(b):
+    hist = []
+    for h in (b.get('history') or [])[-30:]:
+        if isinstance(h, dict):
+            bits = [str(h.get('do') or '')]
+            for k in ('path', 'from', 'to'):
+                if h.get(k):
+                    bits.append('%s=%s' % (k, json.dumps(str(h[k])[:200], ensure_ascii=False)))
+            hist.append('%d. %s -> %s | %s' % (len(hist) + 1, ' '.join(bits), str(h.get('result') or '')[:300].replace('\n', ' '), str(h.get('say') or '')[:150]))
+    roots = ', '.join(str(r.get('name'))[:60] for r in (b.get('roots') or []) if isinstance(r, dict))
+    lst = ['%s | %s | %s | %s' % (str(f.get('path'))[:300], f.get('kind') or '', f.get('size', 0), str(f.get('modified') or '')[:10]) for f in (b.get('listing') or [])[:1500] if isinstance(f, dict)]
+    opened = ['FILE %s\n```\n%s\n```' % (str(k)[:300], str(v)[:200000]) for k, v in list((b.get('open') or {}).items())[:200]]
+    lr = b.get('lastResult')
+    return ('TASK: %s\n\nROOTS: %s\n\nLISTING (path | kind | size in bytes | date)%s:\n%s\n\nOPEN FILES:\n%s\n\nLAST RESULT:\n%s\n\nHISTORY (oldest first):\n%s\n\nPick the ONE next action now. JSON only.'
+            % (str(b.get('task') or '')[:4000], roots, ' (CUT SHORT, use list to look deeper)' if b.get('more') else '', '\n'.join(lst) or '(empty)', '\n\n'.join(opened) or '(none)',
+               str(lr or '(nothing yet)')[:4000], '\n'.join(hist) or '(nothing yet)'))
+
+
+def files_model(names):
+    want = (CFG.get('files') or {}).get('model') or 'gpt-oss:120b'
+    if want in names:
+        return want
+    return next((n for n in names if 'gpt-oss' in n.lower()), None) or next((n for n in names if '120b' in n.lower()), None) or next((n for n in names if 'coder' in n.lower()), None)
+
+
+def files_run(fid, model, b):
+    try:
+        with ollama('/api/chat', {'model': model, 'messages': [{'role': 'system', 'content': FILES_SYSTEM}, {'role': 'user', 'content': files_prompt(b)}], 'stream': False, 'format': 'json',
+                                  'keep_alive': '10m', 'options': {'temperature': 0.2, 'num_ctx': 65536}}, timeout=600) as r:
+            t = (json.loads(r.read()).get('message') or {}).get('content') or ''
+        t = re.sub(r'<think>.*?</think>', '', t, flags=re.S).strip()
+        try:
+            o = json.loads(t)
+        except Exception:
+            m = re.search(r'\{.*\}', t, re.S)
+            o = json.loads(m.group(0)) if m else None
+        res = {'done': True, 'action': files_clean(o), 'error': ''}
+    except Exception as x:
+        res = {'done': True, 'action': None, 'error': 'The AI on the Mac could not decide the next step: ' + str(x)[:200]}
+    with LOCK:
+        if fid in FILES:
+            FILES[fid].update(res)
+            FILES[fid]['t'] = time.time()
+
+
+def op_files_start(a, body):
+    if not a.get('who'):
+        raise ValueError('The desktop helpers are not turned on for your login. Ask the owner to turn it on.')
+    files_sweep()
+    try:
+        b = json.loads(body.decode('utf-8'))
+        assert isinstance(b, dict) and isinstance(b.get('roots'), list) and str(b.get('task') or '').strip()
+    except Exception:
+        raise ValueError('Bad request')
+    ms = ai_models()
+    if ms is None:
+        raise ValueError('The AI program (Ollama) is not running on the Mac.')
+    model = files_model([m['name'] for m in ms])
+    if not model:
+        raise ValueError('The files AI (gpt-oss) is not installed on the Mac yet, so the Files mode cannot work.')
+    with LOCK:
+        if sum(1 for v in FILES.values() if not v['done']) >= 2:
+            raise ValueError("The AI is busy with other people's work, try again in a minute")
+        fid = uuid.uuid4().hex[:16]
+        FILES[fid] = {'done': False, 'action': None, 'error': '', 't': time.time(), 'who': a.get('who')}
+    threading.Thread(target=files_run, args=(fid, model, b), daemon=True).start()
+    return {'id': fid}, None
+
+
+def op_files_read(a, body):
+    with LOCK:
+        v = FILES.get(str(a.get('id') or ''))
+        if not v or v.get('who') != a.get('who'):
             raise ValueError('That step is no longer on the Mac. Try again.')
         out = {'done': bool(v['done'])}
         if v['action']:
@@ -3113,8 +4000,8 @@ def op_agent_read(a, body):
 
 
 OPS = {'info': op_info, 'jobs': op_jobs, 'new': op_new, 'write': op_write, 'start': op_start, 'cancel': op_cancel, 'delete': op_delete, 'read': op_read, 'log': op_log,
-       'ai_models': op_ai_models, 'ai_start': op_ai_start, 'ai_read': op_ai_read, 'ai_stop': op_ai_stop, 'agent_start': op_agent_start, 'agent_read': op_agent_read,
-       'media_new': op_media_new, 'media_job': op_media_job,
+       'ai_models': op_ai_models, 'ai_start': op_ai_start, 'ai_read': op_ai_read, 'ai_stop': op_ai_stop, 'agent_start': op_agent_start, 'agent_read': op_agent_read, 'build_start': op_build_start, 'build_read': op_build_read, 'files_start': op_files_start, 'files_read': op_files_read,
+       'media_new': op_media_new, 'media_job': op_media_job, 'doc_new': op_doc_new,
        'ad_new': op_ad_new, 'ad_go': op_ad_go, 'ad_job': op_ad_job, 'brand_info': op_brand_info, 'brand_write': op_brand_write, 'brand_read': op_brand_read, 'brand_delete': op_brand_delete, 'brand_site': op_brand_site, 'brand_answer': op_brand_answer,
        'code_new': op_code_new, 'code_job': op_code_job, 'code_act': op_code_act, 'code_list': op_code_list}
 
@@ -3138,7 +4025,7 @@ def info():
     mok, mwhy, have = media_ready()
     adr = ad_ready()
     return {'version': VERSION, 'engineReady': ok, 'engine': what, 'busy': RUNNING['job'], 'freeGB': round(free / 1024 ** 3, 1), 'host': os.uname().nodename if hasattr(os, 'uname') else os.environ.get('COMPUTERNAME', ''),
-            'media': {'ready': mok, 'why': mwhy, 'image': bool(have.get('imageModel')), 'video': bool(have.get('videoModel'))}, 'ad': adr, 'code': code_ready()}
+            'media': {'ready': mok, 'why': mwhy, 'image': bool(have.get('imageModel')), 'video': bool(have.get('videoModel'))}, 'ad': adr, 'code': code_ready(), 'doc': doc_ready()}
 
 
 # ---------- doing the work, one job at a time ----------
@@ -3240,7 +4127,7 @@ def worker():
             ds_stop('a ' + str(nxt.get('kind') or 'job') + ' is being made')
         MEDIA_RUN['video'] = nxt.get('kind') == 'video' or (nxt.get('kind') == 'ad' and nxt.get('phase') == 'make')
         try:
-            state, err = run_code(nxt) if nxt.get('kind') == 'code' else run_ad(nxt) if nxt.get('kind') == 'ad' else run_media(nxt) if nxt.get('kind') in MEDIA else run_job(nxt)
+            state, err = run_code(nxt) if nxt.get('kind') == 'code' else run_ad(nxt) if nxt.get('kind') == 'ad' else run_doc(nxt) if nxt.get('kind') == 'doc' else run_media(nxt) if nxt.get('kind') in MEDIA else run_job(nxt)
         except Exception as x:
             state, err = 'failed', str(x)[:300]
         MEDIA_RUN['video'] = False
