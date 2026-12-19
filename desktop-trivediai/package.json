@@ -1,0 +1,36 @@
+{
+  "name": "trivediai-desktop",
+  "productName": "TrivediAI",
+  "version": "0.1.0",
+  "description": "TrivediAI for Windows: your TrivediAI chat on the left and a browser the AI can work in on the right",
+  "main": "main.js",
+  "author": "Trivedi POS",
+  "license": "UNLICENSED",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/*.test.mjs",
+    "icons": "node scripts/make-icons.mjs",
+    "dist": "electron-builder --win nsis --publish never"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  },
+  "devDependencies": {
+    "electron": "^45.4.1",
+    "electron-builder": "^26.18.0",
+    "jsdom": "^27.0.0",
+    "png-to-ico": "^3.0.2",
+    "sharp": "^0.35.5"
+  },
+  "build": {
+    "appId": "com.trivedipos.trivediai.desktop",
+    "productName": "TrivediAI",
+    "copyright": "Trivedi POS",
+    "directories": { "output": "release", "buildResources": "build" },
+    "files": ["main.js", "preload.js", "ui/**/*", "lib/**/*", "build/icon.png", "package.json"],
+    "publish": [{ "provider": "generic", "url": "https://github.com/atrivedi85/storepos-updates/releases/download/trivediai-desktop-latest/" }],
+    "win": { "target": ["nsis"], "icon": "build/icon.ico", "artifactName": "TrivediAI-Setup.${ext}" },
+    "nsis": { "oneClick": true, "perMachine": false, "deleteAppDataOnUninstall": false }
+  }
+}

@@ -234,3 +234,6 @@ button,textarea,select{font:inherit;color:inherit}a{color:var(--go)}
   .dk .menu{display:grid}.dk .top h1{display:flex}.dk .top h1 span,.dk .top h1 i{display:none}.dk .tsel{max-width:110px}
   .dk .pact,.dk .cdel{opacity:1}.dk .compose{padding:0 10px 8px}.dk .msg.ai{padding-left:0;padding-top:36px}.dk .thread{padding:16px 12px 8px}
 }
+
+.agsteps{list-style:decimal}.bub .sum{margin:4px 6px}
+.dk .bub .more textarea{width:100%;background:#262624;border:1px solid #45443f;color:var(--ink);border-radius:10px;padding:8px 10px;font:15px var(--font);resize:vertical}.dk .bub .more textarea:focus{outline:2px solid var(--sun);border-color:var(--sun)}   /* browser-task question box, dark like the rest */

@@ -47,7 +47,7 @@ export function taiInit(sql) {
 }
 const chatId = s => (/^[a-z0-9]{4,40}$/.test(String(s || '')) ? String(s) : '');
 
-function mem(L) { if (!L.tai) L.tai = { ans: new Map(), run: new Map() }; return L.tai; }   // answer id -> user; user -> answer id being written. In memory only.
+function mem(L) { if (!L.tai) L.tai = { ans: new Map(), run: new Map(), agent: new Map() }; return L.tai; }   // answer id -> user; user -> answer id being written. In memory only.
 const fail = (H, e) => H.json(typeof e.code === 'number' ? e.code : 502, { error: e.message || 'Something went wrong.' });
 
 export async function aiUser(L, req, p, me, H) {
@@ -156,6 +156,39 @@ export async function aiUser(L, req, p, me, H) {
       if (M.ans.size > 500) M.ans.clear();
       M.ans.set(id, me.username); M.run.set(me.username, id);
       return H.json(200, { id, model: r.model, where: w });
+    }
+    // Browser helper (Dec 18 2026): the TrivediAI Desktop app sends the page it is looking at (text, numbered elements, a screenshot); the Mac's picture
+    // reader picks the one next action. Two calls, because one request to the Mac may only wait 30 seconds and the model can take longer.
+    if (p === '/api/tai/agent/step' && req.method === 'POST') {
+      if (!me.admin) return H.json(403, { error: 'The browser helper is only for the site owner for now.' });
+      const b = await H.jbody(1700000), pg = b.page, task = typeof b.task === 'string' ? b.task.trim() : '';
+      if (!task) return H.json(400, { error: 'Say what you want done.' });
+      if (task.length > 2000) return H.json(400, { error: 'The task is too long. Keep it under 2,000 letters.' });
+      if (!pg || typeof pg !== 'object' || Array.isArray(pg) || typeof pg.url !== 'string') return H.json(400, { error: 'The page information is missing.' });
+      if (b.history !== undefined && !Array.isArray(b.history)) return H.json(400, { error: 'The history must be a list.' });
+      if (pg.elements !== undefined && (!Array.isArray(pg.elements) || pg.elements.some(x => typeof x !== 'string'))) return H.json(400, { error: 'The page elements must be a list of lines.' });
+      if (pg.title !== undefined && typeof pg.title !== 'string') return H.json(400, { error: 'The page title must be text.' });
+      if (pg.text !== undefined && typeof pg.text !== 'string') return H.json(400, { error: 'The page text must be text.' });
+      const shot = b.shot === undefined || b.shot === null ? '' : b.shot;
+      if (typeof shot !== 'string' || shot.length > 900000 || (shot && !/^[A-Za-z0-9+/]+={0,2}$/.test(shot))) return H.json(400, { error: 'The screenshot is not valid or is too big.' });
+      const s = (v, n) => String(v === undefined || v === null ? '' : v).slice(0, n);
+      const history = (b.history || []).filter(h => h && typeof h === 'object').slice(-30).map(h => ({ do: s(h.do, 20), ref: Number.isInteger(h.ref) ? h.ref : null, text: s(h.text, 300), url: s(h.url, 500), key: s(h.key, 20), say: s(h.say, 300), result: s(h.result, 300) }));
+      const page = { url: s(pg.url, 1000), title: s(pg.title, 300), text: s(pg.text, 6000), elements: (pg.elements || []).slice(0, 300).map(x => x.slice(0, 300)) };
+      const body = new TextEncoder().encode(JSON.stringify({ task: task, history, page, shot }));
+      const r = (await studioRpc(L, 'agent_start', WHO, body)).data;
+      if (M.agent.size > 500) M.agent.clear();
+      M.agent.set(String(r.id), me.username);
+      return H.json(200, { id: r.id });
+    }
+    if (p === '/api/tai/agent/read' && req.method === 'GET') {
+      if (!me.admin) return H.json(403, { error: 'The browser helper is only for the site owner for now.' });
+      const id = String(url.searchParams.get('id') || '');
+      if (M.agent.get(id) !== me.username) return H.json(404, { error: 'That step is no longer available. Try again.' });
+      const r = (await studioRpc(L, 'agent_read', { ...WHO, id })).data;
+      const out = { done: !!r.done };
+      if (r.action) out.action = r.action;
+      if (r.error) out.error = String(r.error);
+      return H.json(200, out);
     }
     if (p === '/api/tai/part' && req.method === 'GET') {
       const id = String(url.searchParams.get('id') || '');
