@@ -120,6 +120,8 @@ The entry names the agent and app, explains what changed, links the branch, comm
 
 ## Log
 
+- **Dec 18 9:30 pm, Claude (LIVE, owner OK):** TrivediAI chat box grows with the text up to half the window (app.js q.oninput, CSS 50vh). Cause of "stays small": `.dk .box` is a column and the textarea had flex:1 (basis 0), so its height was ignored; now `flex:none`.
+
 - **Dec 18 9:00 pm, Claude (LIVE 9:05 pm, owner OK):** TrivediAI 1.16.0: a message after a finished video or ad changes THAT video (owner: "it starts with a new video every time"). The Mac's chat model picks quick edits done with ffmpeg on the video itself (keep/cut/speed/text/music/sound/volume/voice/light/shape) or a remake of only the part(s) asked for (first frame changed with Qwen Image Edit, then that part made again; other parts kept). Ads: quick edits only. Website: `change` passed with `from` in /api/tai/media; app.js `editable()`/`editsNow()` (tap Chat for a normal question). Tested on the Mac with file 39 (quick 15 s, snow remake 4 min with sound). Mac install: file 40.
 
 - **Dec 18 8:00 pm, Claude:** Owner: disconnect the PC (he has ordered two new Macs, one with 256 GB, to be set up as helpers instead). PC unpaired on the website (computers: mac only). PC picture work dropped; `PC_PICTURES = "off"` stays. The helper files on the PC (C:\TrivediHome, task "TrivediAI PC helper") are left for the owner to remove.
