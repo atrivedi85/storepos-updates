@@ -15,7 +15,7 @@ globalThis.window = globalThis;
 await import('../../ledger/app/vault.js');
 const V = globalThis.LDVault, PW = 'correct horse battery';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-let biz, bizUrl, placesAsked = [], h, L, owner, member, staff, agent, tmp, fake, fakeUrl, seen = [], slow = 0, open = 0, unloaded = [], planned = [], eyes = false;   // eyes: the picture reader is "installed"
+let biz, bizUrl, placesAsked = [], h, L, owner, member, staff, agent, tmp, fake, fakeUrl, seen = [], slow = 0, open = 0, unloaded = [], planned = [], docPlans = [], eyes = false;   // eyes: the picture reader is "installed"
 class Br {
   constructor(ip) { this.jar = {}; this.ip = ip; }
   hdr(extra) { return { 'x-ld': '1', 'cf-connecting-ip': this.ip, cookie: Object.entries(this.jar).map(([k, v]) => k + '=' + v).join('; '), ...extra }; }
@@ -66,6 +66,11 @@ function fakeOllama() {
           return res.end(JSON.stringify({ message: { role: 'assistant', content: /GARBAGE/.test(t) ? JSON.stringify({ do: 'fly', say: 'x' }) : JSON.stringify({ do: 'click', ref: 12, say: 'Pressing the Save button.', risky: true }) } })); }
         if ((q.messages[0] || {}).images) { looked.push(q); return res.end(JSON.stringify({ message: { role: 'assistant', content: 'The Hotel Desk home screen. A blue button labelled "Check-in" sits at the bottom left; it is circled in red. Picture bytes: ' + Buffer.from(q.messages[0].images[0], 'base64').toString() } })); }   // Code mode: the AI answers with tool calls
         if (q.stream === false && !q.format && !q.tools) { planned.push(q); return res.end(JSON.stringify({ message: { role: 'assistant', content: 'A bright indoor shooting range in Evansville, Indiana: a customer in ear protection aims at a paper target in lane 3 while an instructor watches, slow dolly forward.' } })); }
+        if (q.stream === false && q.format === 'json' && /You plan a file for a small-business owner/.test(q.messages[0].content)) {   // Dec 19 2026: Document mode
+          docPlans.push(q); const ask = q.messages[0].content.match(/THE PERSON ASKS: "(.*)"/)[1];
+          const spec = /GARBAGE/.test(ask) ? 'this is not json' : JSON.stringify(/spreadsheet|inventory/.test(ask) ? { kind: 'xlsx', title: 'Vape Shop Inventory', sheets: [{ name: 'Stock', headers: ['Item', 'Qty', 'Cost'], formats: ['text', 'integer', 'money'], rows: [['Pods', 4, 3.5]], totals: { label: 'Total', columns: ['Qty', 'Cost'] } }] }
+            : /empty/.test(ask) ? { kind: 'docx', title: 'Nothing' } : { kind: 'docx', title: 'Cleaning Checklist: Room 1/2!', blocks: [{ type: 'heading', text: 'Bathroom', level: 1 }, { type: 'checklist', items: ['Toilet', 'Sink'] }] });
+          return res.end(JSON.stringify({ message: { role: 'assistant', content: spec } })); }
         if (q.stream === false && q.format === 'json' && /You change a video that was already made/.test(q.messages[0].content)) {   // Dec 18 2026: a change to a video
           edits.push(q); const ask = q.messages[0].content.match(/THE PERSON ASKS: "(.*)"/)[1];
           const plan = /shorter/.test(ask) ? { type: 'quick', steps: [{ do: 'keep', from: 0, to: 6 }, { do: 'text', words: 'Grand Opening', where: 'top', from: 0, to: 3 }, { do: 'fly', x: 1 }], did: 'Made it 6 seconds long and put "Grand Opening" at the top.' }
@@ -171,6 +176,20 @@ if '-encoders' in a: print(' V..... libx264  H.264'); sys.exit(0)
 if a[-2] == '-i' or a[-1].endswith(('.mp3', '.m4a')): print('  Duration: 00:00:12.00, start: 0\\n  Stream #0:0: Video: h264 (High), yuv420p, 1280x768, 25 fps'); sys.exit(0)
 open(a[-1], 'wb').write(b'AD' + bytes(range(256)) * 100)
 `);
+  // Dec 19 2026: stands in for the Ad Maker's Python with the document packages. "-c" is the "are the packages there" check; otherwise it is make_doc.py <spec> <out>.
+  py('fakedoc', `a = sys.argv[1:]
+if a[0] == '-c':
+    sys.exit(0 if os.path.exists(${JSON.stringify(path.join(tmp, 'docs-installed'))}) else 1)
+spec = json.load(open(a[1], encoding='utf-8')); out = a[2]; d = os.path.dirname(out)
+open(${JSON.stringify(path.join(tmp, 'doc.log'))}, 'a', encoding='utf-8').write(json.dumps({'spec': spec, 'out': os.path.basename(out)}) + '\\n')
+open(out, 'wb').write(b'PK-' + spec['title'].encode())
+res = {'ok': True, 'kind': spec['kind'], 'title': spec['title']}
+if spec['kind'] == 'xlsx':
+    open(os.path.join(d, 'preview.html'), 'w').write('<table><tr><td>x</td></tr></table><script>alert(1)</script>'); res['previewHtml'] = 'preview.html'
+else:
+    open(os.path.join(d, 'copy.pdf'), 'wb').write(b'%PDF-stub'); open(os.path.join(d, 'preview.png'), 'wb').write(b'\\x89PNGstub'); res['pdf'] = 'copy.pdf'; res['preview'] = 'preview.png'
+print(json.dumps(res))
+`);
   return py('draw-things-cli', `a = sys.argv[1:]
 open(${JSON.stringify(path.join(tmp, 'cli.log'))}, 'a', encoding='utf-8').write(json.dumps(a) + '\\n')
 v = '--frames' in a
@@ -251,6 +270,7 @@ test('TrivediAI: a question goes to the Mac, the answer comes back in pieces, an
   fs.writeFileSync(path.join(tmp, 'config.json'), JSON.stringify({ server: h.url, key, dataDir: path.join(tmp, 'data'), engine: { type: 'copy' }, ollama: fakeUrl, aiMax: 2, web: { searchUrl: webUrl + '/html/', testAllow: [new URL(webUrl).host] },
     media: { cli: fakeTools(), modelsDir: path.join(tmp, 'models'), imageModel: 'pic.ckpt', videoModel: 'vid.ckpt' },
     ad: { python: path.join(tmp, 'bin', 'fakepython'), tts: path.join(tmp, 'tts.py'), ffmpeg: path.join(tmp, 'bin', 'ffmpeg'), caption: path.join(tmp, 'bin', 'caption'), allowLoopbackSites: true, placesKey: 'test-places-key', placesUrl: bizUrl, searchUrl: bizUrl + '/search', testHosts: { 'www.google.com': bizUrl, 'www.facebook.com': bizUrl, 'www.instagram.com': bizUrl, 'sunrise-motel.test': bizUrl + '/site' } }, code: { dir: path.join(tmp, 'code'), model: 'sample-coder', vision: 'sample-coder', tests: false, repos: { iptv: path.join(tmp, 'iptv-origin.git') } },
+    doc: { python: path.join(tmp, 'bin', 'fakedoc'), script: path.join(tmp, 'tts.py') },
     deepseek: { dir: dsDir, server: 'fake-ds4-server', port: dsPort, idleMinutes: 15 } }));
   agent = spawn('python3', [path.join(root, 'home/agent/trivedi_home.py')], { env: { ...process.env, PATH: path.join(tmp, 'bin') + ':' + process.env.PATH, TRIVEDI_HOME_CONFIG: path.join(tmp, 'config.json') }, stdio: 'ignore' });
   const s = await until(async () => { const r = (await member.call('GET', '/api/tai/status')).data; return r.online && r.models.length ? r : null; }, 'the Mac to connect');
@@ -1192,4 +1212,46 @@ test('TrivediAI files helper: owner and desktop-helper logins only; paths must b
   assert.equal((await ask('OUTSIDE please')).do, 'ask_user');
   assert.deepEqual(await ask('CSVLIST please'), { do: 'write', path: 'Downloads/list.csv', content: 'name,size\na.jpg,5\n', say: 'Making the list.' });
   const plan = await ask('MANYFILES please'); assert.equal(plan.do, 'plan'); assert.equal(plan.steps.length, 4); assert.deepEqual(plan.steps[2], { do: 'rename', path: 'Downloads/b.pdf', name: 'Bill.pdf' }); assert.equal(plan.say, 'Put the photos together');
+});
+
+test('TrivediAI documents (Dec 19 2026): Word, Excel, PowerPoint, PDF files are planned by the chat model and built on the Mac; everyone with TrivediAI may make them; nobody sees another person\'s', async () => {
+  // before the one-time set-up on the Mac: a plain message, nothing is queued
+  const st0 = (await member.call('GET', '/api/tai/status')).data; assert.equal(st0.doc.ready, false); assert.match(st0.doc.why, /one-time set-up/);
+  const no = await member.call('POST', '/api/tai/doc', { prompt: 'a cleaning checklist' }); assert.equal(no.status, 400); assert.match(no.data.error, /one-time set-up/);
+  fs.writeFileSync(path.join(tmp, 'docs-installed'), '1');   // "setup-docs.sh was run"
+  await until(async () => (await member.call('GET', '/api/tai/status')).data.doc.ready, 'the Mac to see the document packages', 150000);
+  assert.equal((await staff.call('POST', '/api/tai/doc', { prompt: 'x' })).status, 403, 'only logins with TrivediAI');
+  assert.equal((await member.call('POST', '/api/tai/doc', { prompt: '   ' })).status, 400);
+  assert.equal((await member.call('POST', '/api/tai/doc', { prompt: 'x'.repeat(6001) })).status, 400);
+  assert.equal((await member.call('POST', '/api/tai/media', { mode: 'image', prompt: 'a cube' })).status, 403, 'pictures still need the pictures box');
+
+  // a Word document for a person who has only the TrivediAI box (no pictures box)
+  const r = await member.call('POST', '/api/tai/doc', { prompt: 'Make me a cleaning checklist for my hotel as a Word file', kind: 'word', context: '[Attached file: rooms.txt]\nRoom 1\n[End of rooms.txt]' }); assert.equal(r.status, 200, JSON.stringify(r.data));
+  const j = await made(member, r.data.job.id, 30000); assert.equal(j.state, 'done', j.error); assert.equal(j.docKind, 'docx'); assert.equal(j.name, 'Cleaning Checklist Room 1 2', 'plain title words');
+  assert.ok(j.files.result && j.files.pdf && j.files.preview && !j.files.previewHtml);
+  const plan = docPlans[docPlans.length - 1].messages[0].content; assert.match(plan, /"kind" must be "docx"/); assert.match(plan, /Room 1/); assert.equal(docPlans[docPlans.length - 1].model, 'sample-coder:latest');
+  const made1 = fs.readFileSync(path.join(tmp, 'doc.log'), 'utf8').trim().split('\n').map(l => JSON.parse(l)).pop(); assert.equal(made1.out, 'result.docx'); assert.equal(made1.spec.blocks[1].type, 'checklist');
+  const dl = await fetch(h.url + '/api/tai/file?job=' + j.id + '&dl=1', { headers: member.hdr() }); assert.equal(dl.status, 200); assert.equal(await dl.text(), 'PK-Cleaning Checklist: Room 1/2!');
+  assert.match(dl.headers.get('content-disposition'), /attachment; filename="Cleaning Checklist Room 1 2\.docx"/); assert.match(dl.headers.get('content-type'), /wordprocessingml/);
+  const pdf = await fetch(h.url + '/api/tai/file?job=' + j.id + '&kind=pdf&dl=1', { headers: member.hdr() }); assert.equal(await pdf.text(), '%PDF-stub'); assert.match(pdf.headers.get('content-disposition'), /Cleaning Checklist Room 1 2\.pdf/);
+  const pic = await fetch(h.url + '/api/tai/file?job=' + j.id + '&kind=preview', { headers: member.hdr() }); assert.equal(pic.headers.get('content-type'), 'image/png');
+  // somebody else cannot see, cancel or download it
+  for (const x of [await owner.call('GET', '/api/tai/media/job?job=' + j.id)]) assert.ok(x.status === 200, 'the site owner may see everything');
+  assert.equal((await fetch(h.url + '/api/tai/file?job=' + j.id, { headers: staff.hdr() })).status, 403);
+  await makeUser('member3', { apps: { ai: true } }); const m3 = new Br('10.0.0.9'); await m3.login('member3');
+  assert.ok((await m3.call('GET', '/api/tai/media/job?job=' + j.id)).status >= 400, 'not one of theirs'); assert.ok((await fetch(h.url + '/api/tai/file?job=' + j.id, { headers: m3.hdr() })).status >= 400);
+
+  // Excel: the AI picks the kind; the table preview is plain text (never a web page, so its script cannot run)
+  const x = await member.call('POST', '/api/tai/doc', { prompt: 'a spreadsheet to track my vape shop inventory with totals' }); const xj = await made(member, x.data.job.id, 30000);
+  assert.equal(xj.state, 'done', xj.error); assert.equal(xj.docKind, 'xlsx'); assert.match(docPlans[docPlans.length - 1].messages[0].content, /Pick the best kind/);
+  assert.ok(xj.files.previewHtml && !xj.files.pdf);
+  const ph = await fetch(h.url + '/api/tai/file?job=' + xj.id + '&kind=previewHtml', { headers: member.hdr() }); assert.match(ph.headers.get('content-type'), /^text\/plain/); assert.match(await ph.text(), /<table>/);
+
+  // a plan the AI gets wrong twice, and one with nothing in it: a plain message
+  const g = await member.call('POST', '/api/tai/doc', { prompt: 'GARBAGE please', kind: 'pdf' }); const gj = await made(member, g.data.job.id, 30000); assert.equal(gj.state, 'failed'); assert.match(gj.error, /could not plan/);
+  const e = await member.call('POST', '/api/tai/doc', { prompt: 'make an empty one' }); const ej = await made(member, e.data.job.id, 30000); assert.equal(ej.state, 'failed');
+  // it can be cancelled while waiting, and nothing about it is kept on the website
+  const tables = L.rows("SELECT name FROM sqlite_master WHERE type='table'").map(t => t.name);
+  for (const t of tables) { let dump = ''; try { dump = JSON.stringify(L.rows('SELECT * FROM ' + t)); } catch (err) { continue; } assert.ok(!dump.includes('cleaning checklist for my hotel') && !dump.includes('Room 1'), t + ' holds the document request'); }
+  fs.rmSync(path.join(tmp, 'docs-installed'));
 });

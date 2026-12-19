@@ -253,3 +253,7 @@ button,textarea,select{font:inherit;color:inherit}a{color:var(--go)}
 .dk .planbox:focus{outline:2px solid var(--sun)}
 .dk .bub .sum.hint{color:var(--mut)}
 .msg.ai .bub a{color:#8ab4ff;text-decoration:underline;word-break:break-word}
+/* Document mode (Dec 19 2026) */
+.docprev{max-height:420px;width:auto;max-width:100%;margin:6px 0;background:#fff;border:1px solid var(--line)}
+.sheetprev{display:block;width:100%;height:240px;border:1px solid var(--line);border-radius:10px;background:#fff;margin:6px 0}
+.dk .docprev,.dk .sheetprev{border-color:#45443f}

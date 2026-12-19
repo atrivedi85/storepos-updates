@@ -68,9 +68,11 @@ export async function aiUser(L, req, p, me, H) {
       const mediaSt = media ? (mi ? { ready: !!mi.ready, image: !!mi.image, video: !!mi.video, why: String(mi.why || '').slice(0, 200) } : { ready: false, image: false, video: false, why: 'Update Trivedi Home on the Mac to make pictures and video.' }) : null;
       const ai2 = (studioInfo(L) || {}).ad || null;   // ads and Code mode: the Mac only
       const ad = media ? (ai2 ? { ready: !!ai2.ready, voice: !!ai2.voice, captions: !!ai2.captions, why: String(ai2.why || '').slice(0, 200) } : { ready: false, voice: false, captions: false, why: 'Update Trivedi Home on the Mac to make ads.' }) : null;
+      const di = (studioInfo(L) || {}).doc || null;   // Document mode (Dec 19 2026): everyone with TrivediAI chat; made on the Mac
+      const doc = di ? { ready: !!di.ready, why: String(di.why || '').slice(0, 200) } : { ready: false, why: 'Update Trivedi Home on the Mac to make documents.' };
       const ci = (studioInfo(L) || {}).code || null;   // Code mode: the site owner only
       const code = me.admin ? (ci ? { ready: !!ci.ready, why: String(ci.why || '').slice(0, 200), model: String(ci.model || ''), tests: !!ci.tests, vision: String(ci.vision || ''), projects: (ci.projects || []).slice(0, 30).map(x => ({ id: String(x.id), name: String(x.name) })) } : { ready: false, why: 'Update Trivedi Home on the Mac to use Code mode.', projects: [] }) : null;
-      return H.json(200, { can: true, name: me.name, admin: !!me.admin, online: true, ready: !!r.ready, models: (r.models || []).slice(0, 30), busy: r.busy || 0, max: r.max || 0, media: mediaSt, ad, code, build: { allowed: codeOk }, desk: { allowed: deskOk },
+      return H.json(200, { can: true, name: me.name, admin: !!me.admin, online: true, ready: !!r.ready, models: (r.models || []).slice(0, 30), busy: r.busy || 0, max: r.max || 0, media: mediaSt, ad, doc, code, build: { allowed: codeOk }, desk: { allowed: deskOk },
         computers: me.admin ? { mac: !!mac, pc: !!pc } : undefined });
     }
     catch (e) { return H.json(200, { can: true, name: me.name, admin: !!me.admin, online: false, models: [], why: e.message, build: { allowed: codeOk }, desk: { allowed: deskOk } }); }
@@ -381,8 +383,18 @@ export async function aiUser(L, req, p, me, H) {
       if (p === '/api/tai/brand/delete' && req.method === 'POST') { const b = await H.jbody(); return H.json(200, (await studioRpc(L, 'brand_delete', { ...WHO, kind: ['logo', 'end', 'music', 'site'].includes(b.kind) ? b.kind : '' })).data); }
       return H.json(404, { error: 'Not found' });
     }
-    if (p.startsWith('/api/tai/media') || p === '/api/tai/file') {   // pictures and video: the site owner only, for now
-      if (!media) return H.json(403, { error: 'Pictures and video are not turned on for your login. Ask the owner.' });
+    if (p.startsWith('/api/tai/media') || p === '/api/tai/file' || p === '/api/tai/doc') {   // pictures and video: only logins with the box ticked; documents (Word, Excel, PowerPoint, PDF): everyone with TrivediAI
+      // A person without the pictures box can still see, cancel and download their own documents (the Mac only answers for the asker's own jobs).
+      if (!media && !['/api/tai/doc', '/api/tai/media/job', '/api/tai/media/cancel', '/api/tai/file'].includes(p)) return H.json(403, { error: 'Pictures and video are not turned on for your login. Ask the owner.' });
+      if (p === '/api/tai/doc' && req.method === 'POST') {
+        const b = await H.jbody(120000), prompt = String(b.prompt || '').trim(), kind = ['auto', 'word', 'excel', 'powerpoint', 'pdf'].includes(b.kind) ? b.kind : 'auto';
+        if (!prompt) return H.json(400, { error: 'Say what document to make.' });
+        if (prompt.length > 6000) return H.json(400, { error: 'That is too long. Keep it under 6,000 letters.' });
+        const context = String(b.context || '').slice(0, 60000);   // the words of files he attached (read in his browser)
+        const r = (await rpcOn(L, 'mac', 'doc_new', { ...WHO, prompt, kind, context })).data;
+        L.log(me.username, 'TrivediAI: asked the Mac for a document (' + kind + ')');
+        return H.json(200, r);
+      }
       if (p === '/api/tai/media' && req.method === 'POST') {
         const b = await H.jbody(60000), mode = b.mode === 'video' ? 'video' : b.mode === 'image' ? 'image' : '', prompt = String(b.prompt || '').trim();
         if (!mode) return H.json(400, { error: 'Choose picture or video.' });
@@ -414,7 +426,7 @@ export async function aiUser(L, req, p, me, H) {
       if (p === '/api/tai/file' && req.method === 'GET') {
         const k = url.searchParams.get('kind'), job = jobId(url.searchParams.get('job'));
         await rpcOn(L, W(job), 'media_job', { ...WHO, job: bare(job) });   // only TrivediAI's own pictures and videos (never a Studio face swap), and only the asker's
-        return await sendFile(L, req, bare(job), k === 'source' ? 'source' : 'result', url.searchParams.get('dl') === '1', 'read', WHO, W(job));
+        return await sendFile(L, req, bare(job), ['source', 'pdf', 'preview', 'previewHtml'].includes(k) ? k : 'result', url.searchParams.get('dl') === '1', 'read', WHO, W(job));
       }
       return H.json(404, { error: 'Not found' });
     }
@@ -423,6 +435,9 @@ export async function aiUser(L, req, p, me, H) {
       if (M.ans.get(id) !== me.username) return H.json(200, { ok: true });
       await rpcOn(L, W(id), 'ai_stop', { id: bare(id) }); return H.json(200, { ok: true });
     }
-  } catch (e) { return fail(H, e); }
+  } catch (e) {
+    if (!media && ['/api/tai/media/job', '/api/tai/media/cancel', '/api/tai/file'].includes(p)) return H.json(403, { error: 'Pictures and video are not turned on for your login. Ask the owner.' });   // a login without the pictures box only reaches its own documents
+    return fail(H, e);
+  }
   return H.json(404, { error: 'Not found' });
 }
