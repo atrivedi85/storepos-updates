@@ -407,7 +407,7 @@ fun Message(m: JSONObject, last: Boolean, tick: Int) {
             if (ds.isNotEmpty()) Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(bottom = 6.dp)) { ds.forEach { DocChip(it.s("kind"), it.s("name"), null) } }
             if (m.optInt("pics") > 0) Text("+ ${m.optInt("pics")} more picture" + (if (m.optInt("pics") > 1) "s" else ""), color = T.mut, fontSize = 13.sp, modifier = Modifier.padding(bottom = 6.dp))
             Column(Modifier.widthIn(max = 330.dp).clip(RoundedCornerShape(18.dp)).background(T.user).combinedClickable(onClick = {}, onLongClick = { clip.setText(AnnotatedString(m.s("content"))); S.toast("Copied") }).padding(horizontal = 14.dp, vertical = 10.dp)) {
-                if (m.s("ask").isNotEmpty()) Text(mapOf("video" to "Video", "ad" to "Ad", "code" to "Code").getOrElse(m.s("ask")) { "Picture" }, color = T.sun, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                if (m.s("ask").isNotEmpty()) Text(mapOf("video" to "Video", "ad" to "Ad", "doc" to "Document", "code" to "Code").getOrElse(m.s("ask")) { "Picture" }, color = T.sun, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 Text(m.s("content"), color = T.ink, fontSize = 16.sp, lineHeight = 22.sp)
             }
         }
@@ -466,11 +466,11 @@ fun Composer(tick: Int) {
     fun takePhoto() { val f = File(ctx.cacheDir, "cam").apply { mkdirs() }.let { File(it, "photo-" + System.currentTimeMillis() + ".jpg") }; val u = FileProvider.getUriForFile(ctx, "com.trivedipos.trivediai.files", f); camUri = u; ctx.getSharedPreferences("tai", 0).edit().putString("camUri", u.toString()).putString("camChat", S.cur?.id ?: "").apply(); camera.launch(u) }
     fun send() {
         if (busy) { S.stop(); return }
-        if (S.mediaOn && Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) notePerm.launch(Manifest.permission.POST_NOTIFICATIONS)
+        if (S.modesOn && Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) notePerm.launch(Manifest.permission.POST_NOTIFICATIONS)
         Voice.stopAll(); S.send()
     }
     Column(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 6.dp)) {
-        if (S.mediaOn) Modes()
+        if (S.modesOn) Modes()
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(T.panel).border(1.dp, T.line, RoundedCornerShape(24.dp)).padding(top = 6.dp)) {
             Attachments()
             BasicTextField(S.input, { S.input = it; S.guess() }, textStyle = TextStyle(color = T.ink, fontSize = 16.sp, lineHeight = 22.sp), cursorBrush = SolidColor(T.sun), maxLines = 8,
@@ -502,11 +502,14 @@ fun Composer(tick: Int) {
     }
 }
 
-private fun placeholder() = when (S.mode) { "image" -> if (S.attach != null) "Say what to change in the picture" else "Describe the picture to make"
+private fun placeholder() = if (S.editsNow()) "Say what to change in the " + (if (S.editable()?.s("mode") == "ad") "ad" else "video") + " above" else when (S.mode) { "doc" -> "Say what to make, for example: a cleaning checklist for my hotel"; "image" -> if (S.attach != null) "Say what to change in the picture" else "Describe the picture to make"
     "video" -> if (S.attach != null) "Say what the video should show" else "Describe the video to make"; "ad" -> "Paste your ad script here"; else -> if (Voice.listening) "Listening…" else "Ask TrivediAI anything" }
 private fun fine(): String {
     val m = S.st?.optJSONObject("media"); val a = S.st?.optJSONObject("ad")
     return when {
+        S.editsNow() -> (if (S.editable()?.s("mode") == "ad") "Your message changes the ad above (shorter, cut a part, words on screen, music, a voice)." else "Your message changes the video above (shorter, words on screen, music, a voice, or what it shows).") + " To ask something else, tap Chat first."
+        S.mode == "doc" && S.st?.optJSONObject("doc")?.optBoolean("ready") != true -> "Documents are not ready on the Mac yet. " + (S.st?.optJSONObject("doc")?.s("why") ?: "")
+        S.mode == "doc" -> "The AI writes the file on our own Mac. You can attach a Word, Excel, PDF or text file for it to use. Check it before you use it."
         S.mode == "image" && m?.optBoolean("image") != true -> "The picture maker is not ready on the Mac yet. " + (m?.s("why") ?: "")
         S.mode == "video" && m?.optBoolean("video") != true -> "The video maker is not ready on the Mac yet. " + (m?.s("why") ?: "")
         S.mode == "ad" && a?.optBoolean("ready") != true -> "The Ad Maker is not ready on the Mac yet. " + (a?.s("why") ?: "")
@@ -521,8 +524,10 @@ private fun fine(): String {
 
 @Composable fun Modes() {
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Pill("Chat", S.mode == "chat") { S.pickMode("chat") }
+        Pill("Chat", S.mode == "chat" && !S.editsNow()) { S.pickMode("chat") }
         if (S.adOn) Pill("Ad", S.mode == "ad") { S.pickMode("ad") }
+        if (S.docOn) Pill("Document", S.mode == "doc") { S.pickMode("doc") }
+        if (S.mode == "doc") { VBar(); listOf("auto" to "Let the AI pick", "word" to "Word", "excel" to "Excel", "powerpoint" to "PowerPoint", "pdf" to "PDF").forEach { (k, t) -> Pill(t, S.docKind == k) { S.docKind = k; S.bump() } } }
         if (S.mode == "image" || S.mode == "video") { VBar(); listOf("auto" to "Any shape", "wide" to "Wide", "square" to "Square", "tall" to "Tall").forEach { (k, t) -> Pill(t, S.shape == k) { S.shape = k; S.bump() } } }
         if (S.mode == "video") { VBar(); listOf(5, 10, 20, 30, 60).forEach { n -> Pill("$n s", S.secs == n) { S.secs = n; S.bump() } } }
         if (S.mode == "ad") {

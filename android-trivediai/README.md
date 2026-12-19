@@ -9,6 +9,7 @@ A native Android app (Kotlin + Jetpack Compose) for TrivediAI (trivedipos.com/ai
 - **PDF and file skills:** the AI's ```document / ```sheet / ```pdfedit blocks become cards: Print / Save as PDF, Word, Excel, CSV, and "change words in my PDF" (pdfbox-android).
 - **Voice:** speak instead of typing (English, Gujarati, Hindi), Listen to an answer.
 - **Pictures, video and ads** (people with "TrivediAI pictures, video & ads"): modes, shapes, lengths, voices, plan review, brand kit, download, notification when finished (`Jobs.kt`).
+- **Documents** (Document mode, everyone with TrivediAI chat): Word, Excel, PowerPoint or PDF made on the Mac; Open / Share / Save. A message right after a finished video changes that video.
 - **TrivediAI Code** (site owner only): `CodeActivity.kt`, kept apart from the chats like /ai/code.
 
 Build: `.github/workflows/android-trivediai.yml` (no PC needed). It signs with the Store POS key from GitHub secrets, puts

@@ -85,7 +85,12 @@ object Api {
         }
     }
 
-    fun fileUrl(job: String, kind: String = "", dl: Boolean = false) = "$BASE/api/tai/file?job=" + Uri.encode(job) + (if (kind == "source") "&kind=source" else "") + (if (dl) "&dl=1" else "")
+    fun fileUrl(job: String, kind: String = "", dl: Boolean = false) = "$BASE/api/tai/file?job=" + Uri.encode(job) + (if (kind in listOf("source", "pdf", "preview", "previewHtml")) "&kind=$kind" else "") + (if (dl) "&dl=1" else "")
+    /** Gets a file from trivedipos.com (a made document) with the sign-in. */
+    suspend fun fetch(url: String): ByteArray = withContext(Dispatchers.IO) {
+        val r = try { http.newCall(Request.Builder().url(url).get().build()).execute() } catch (e: Exception) { throw ApiError(0, "No connection to trivedipos.com. Check the internet and try again.") }
+        r.use { if (!it.isSuccessful) throw ApiError(it.code, "The file could not be downloaded (" + it.code + ")."); it.body?.bytes() ?: ByteArray(0) }
+    }
     fun brandUrl(kind: String, t: Long = 0) = "$BASE/api/tai/brand/file?kind=" + Uri.encode(kind) + (if (t > 0) "&t=$t" else "")
     fun codeView(job: String, kind: String, v: Int = 0) = "$BASE/api/tai/code/view?job=" + Uri.encode(job) + "&kind=" + kind + "&v=" + v
 }

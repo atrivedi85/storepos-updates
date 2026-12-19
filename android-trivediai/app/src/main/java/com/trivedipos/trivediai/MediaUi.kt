@@ -52,6 +52,7 @@ fun MediaBubble(m: JSONObject, tick: Int) {
         if (mode == "code") { Text("A code change from TrivediAI Code. Open TrivediAI Code from the menu to see it.", color = T.mut, fontSize = 14.sp); return@Column }
         if (m.s("rewrote").isNotEmpty()) Text("Changed your earlier request as you asked.", color = T.mut, fontSize = 13.sp)
         if (st == "rewriting") { Dots("Changing your earlier request…"); return@Column }
+        if (mode == "doc") { DocBubble(m, now); return@Column }
         if (mode == "ad" && st == "review" && m.has("plan")) { AdPlan(m); return@Column }
         when {
             st == "done" -> {
@@ -62,7 +63,7 @@ fun MediaBubble(m: JSONObject, tick: Int) {
                     if (mode != "ad") Btn("Change this") { S.changeThis(m) }
                 }
                 val took = m.optLong("took")
-                if (took > 0) Text((when (mode) { "video" -> "Video"; "ad" -> "Ad" + (if (m.optDouble("seconds", 0.0) > 0) " · " + Math.round(m.optDouble("seconds")) + " s long" else ""); else -> "Picture" }) + " · made on the Mac in " + mmss(took), color = T.dim, fontSize = 12.sp)
+                if (took > 0) Text((when (mode) { "video" -> if (m.optBoolean("edit")) "Changed video" else "Video"; "ad" -> "Ad" + (if (m.optDouble("seconds", 0.0) > 0) " · " + Math.round(m.optDouble("seconds")) + " s long" else ""); else -> "Picture" }) + " · made on the Mac in " + mmss(took), color = T.dim, fontSize = 12.sp)
             }
             st == "failed" || st == "cancelled" || m.s("error").isNotEmpty() -> {
                 Text(if (st == "cancelled") "Cancelled." else m.s("error").ifEmpty { "It stopped with a problem." }, color = T.bad, fontSize = 14.sp)
@@ -89,6 +90,50 @@ fun MediaBubble(m: JSONObject, tick: Int) {
                 Text(if (planning) "The AI is splitting your script into scenes. You check them before anything is made." else if (mode == "image") "This takes about half a minute." else "You can close the app. It keeps being made on the Mac, and you get a notification when it is ready.", color = T.mut, fontSize = 13.sp)
                 if (m.s("job").isNotEmpty() && (st == "waiting" || st == "working")) Btn("Cancel") { S.cancel(m) }
             }
+        }
+    }
+}
+
+/** Document mode: a Word, Excel, PowerPoint or PDF file made on the Mac: progress, a preview, and Open / Share / Save. */
+@Composable
+fun DocBubble(m: JSONObject, now: Long) {
+    val ctx = LocalContext.current
+    val st = m.s("state"); val job = m.s("job")
+    val ext = m.s("kind").ifEmpty { "pdf" }
+    val what = mapOf("docx" to "Word document", "xlsx" to "Excel spreadsheet", "pptx" to "PowerPoint slides", "pdf" to "PDF")[ext] ?: "Document"
+    when {
+        st == "done" -> {
+            Text(m.s("title").ifEmpty { what } + " · " + what, color = T.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            if (m.optBoolean("hasPic")) NetImage(Api.fileUrl(job, "preview"), Modifier.fillMaxWidth().heightIn(max = 420.dp).clip(RoundedCornerShape(10.dp)).clickable { S.docFile(ctx, m, pdf = m.optBoolean("hasPdf") && ext != "pdf", share = false) }, desc = "First page of " + m.s("title"))
+            if (m.optBoolean("hasSheet")) {
+                var html by remember(job) { mutableStateOf("") }
+                LaunchedEffect(job) { try { html = String(Api.fetch(Api.fileUrl(job, "previewHtml"))) } catch (e: Exception) { } }
+                if (html.isNotEmpty()) AndroidView({ c -> WebView(c).apply { settings.javaScriptEnabled = false; setBackgroundColor(android.graphics.Color.WHITE); loadDataWithBaseURL(null, html, "text/html", "utf-8", null) } }, Modifier.fillMaxWidth().height(260.dp).clip(RoundedCornerShape(8.dp)))
+            }
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Btn("Open", sun = true) { S.docFile(ctx, m, pdf = false, share = false) }
+                Btn("Share") { S.docFile(ctx, m, pdf = false, share = true) }
+                Btn("Save ." + ext) { S.docSave(ctx, m, false) }
+            }
+            if (m.optBoolean("hasPdf") && ext != "pdf") Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Btn("Open PDF") { S.docFile(ctx, m, pdf = true, share = false) }
+                Btn("Share PDF") { S.docFile(ctx, m, pdf = true, share = true) }
+                Btn("Save PDF") { S.docSave(ctx, m, true) }
+            }
+            val took = m.optLong("took")
+            Text(what + (if (took > 0) " · made on the Mac in " + mmss(took) else "") + " · check it before you use it", color = T.dim, fontSize = 12.sp)
+        }
+        st == "failed" || st == "cancelled" || m.s("error").isNotEmpty() -> {
+            Text(if (st == "cancelled") "Cancelled." else m.s("error").ifEmpty { "It stopped with a problem." }, color = T.bad, fontSize = 14.sp)
+            if (m.has("ask")) Btn("Try again") { S.tryAgain(m) }
+        }
+        else -> {
+            Dots(if (st == "waiting") (if (m.optInt("ahead") > 0) "Waiting for ${m.optInt("ahead")} job" + (if (m.optInt("ahead") > 1) "s" else "") + " ahead of it" else "Starting…") else (m.s("note").ifEmpty { "Working" }) + "…")
+            val el = if (m.optLong("started") > 0) now - m.optLong("started") else 0
+            if (st == "working") Bar(maxOf(4, m.optInt("progress")))
+            if (st == "working" && el > 0) Text(mmss(el), color = T.dim, fontSize = 12.sp)
+            Text("This usually takes a minute or two. You can close the app; you get a notification when the file is ready.", color = T.mut, fontSize = 13.sp)
+            if (job.isNotEmpty() && (st == "waiting" || st == "working")) Btn("Cancel") { S.cancel(m) }
         }
     }
 }

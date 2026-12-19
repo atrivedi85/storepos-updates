@@ -46,7 +46,7 @@ object S {
     var newProj = ""
     var busy: Busy? = null
     var model = ""
-    var mode = "chat"; var picked = false                 // chat, image, video, ad
+    var mode = "chat"; var picked = false                 // chat, image, video, ad, doc
     val pics = ArrayList<Pic>(); val docs = ArrayList<Doc>()
     var attach: Att? = null; val more = ArrayList<Att>()
     var shape = "auto"; var secs = 5
@@ -76,6 +76,10 @@ object S {
     val admin get() = st?.optBoolean("admin") == true
     val mediaOn get() = st?.optJSONObject("media") != null
     val adOn get() = mediaOn && st?.optJSONObject("ad") != null
+    val docOn get() = online && st?.optJSONObject("doc")?.optBoolean("ready") == true   // Document mode (everyone with TrivediAI chat)
+    val modesOn get() = mediaOn || docOn
+    var docKind = "auto"                                  // auto, word, excel, powerpoint, pdf
+    private var docCtx = ""                               // the words of files attached, for "Try again"
     val codeOn get() = admin && st?.optJSONObject("code") != null
     fun models(): List<JSONObject> = st?.list("models") ?: emptyList()
     fun eyesOn() = models().any { Regex("(^|[-:_])vl\\b|vision|llava", RegexOption.IGNORE_CASE).containsMatchIn(it.s("name")) }
@@ -187,6 +191,11 @@ object S {
     }
     fun send() {
         val text0 = input.trim()
+        if (docOn && mode == "doc") { sendDoc(text0); return }
+        if (text0.isNotEmpty() && editsNow()) {   // like the website: a message right after a finished video changes that video
+            val e = editable()!!
+            attach = Att(null, if (e.s("mode") == "ad") "the ad above" else "the video above", video = true, from = e.s("job")); mode = "video"; sendMedia(text0); return
+        }
         if (mediaOn && mode == "ad") { sendAd(text0); return }
         if (mediaOn && (mode == "image" || mode == "video")) { sendMedia(text0); return }
         if (docs.any { it.reading }) { say("Still reading a file. Try again in a moment."); return }
@@ -272,6 +281,7 @@ object S {
         for (u in uris) {
             val n = Readers.name(app, u)
             val pic = Readers.isPic(app, u, n); val vid = Readers.isVid(app, u, n); val aud = Readers.isAud(app, u, n)
+            if (mode == "doc" && (pic || vid || aud)) { say("$n: in Document mode, add a Word, Excel, PDF or text file (photos are not read here yet)."); continue }
             if (mode == "ad" && mediaOn && (aud || vid)) { adVoice = "upload"; attach = Att(u, n, audio = true); continue }
             if (pic && (mode == "chat" || !mediaOn)) { addPic(u, n); continue }
             if (vid && (mode == "chat" || !mediaOn)) { say("$n: videos cannot be read in Chat. Add a photo, or choose Video to change it."); continue }
@@ -352,13 +362,14 @@ object S {
         if (text.isEmpty()) return
         val c = ensureChat(); val ms = c.msgs!!
         val kind = auto?.s("mode") ?: mode
+        val edit = auto == null && attach?.let { it.from.isNotEmpty() && it.video } == true   // changing a finished video: a quick edit of that video, not a new one
         val prev = if (auto == null && !againing && attach == null && more.isEmpty() && text.length < 400 && FOLLOW.containsMatchIn(text) && !NEWONE.containsMatchIn(text)) lastAsk() else null
         againing = false
         val a = if (auto != null) files0.firstOrNull() else attach
         val extra = if (kind != "video") emptyList() else if (auto != null) files0.drop(1).take(7) else more.toList()
         val ask = if (auto != null) JSONObject().put("prompt", text).put("shape", auto.s("shape").ifEmpty { "auto" }).put("seconds", if (auto.optInt("seconds") > 0) auto.optInt("seconds") else 5)
             else JSONObject().put("prompt", text).put("shape", shape).put("seconds", secs)
-        val md = JSONObject().put("key", "k" + newId()).put("mode", kind).put("state", if (prev != null) "rewriting" else if (a?.uri != null) "uploading" else "waiting").put("prompt", text).put("ask", ask)
+        val md = JSONObject().put("key", "k" + newId()).put("mode", kind).put("state", if (prev != null) "rewriting" else if (a?.uri != null) "uploading" else "waiting").put("prompt", text).put("ask", ask).apply { if (edit) put("edit", true) }
         val um = if (auto != null) (ms.lastOrNull { it.s("role") == "user" } ?: JSONObject()) else JSONObject().put("role", "user").put("content", text).put("ask", mode)
         if (auto == null && a != null) um.put("src", JSONObject().put("name", a.name).put("video", a.video).put("local", "").put("from", a.from))
         if (auto == null && extra.isNotEmpty()) um.put("pics", extra.size)
@@ -379,7 +390,7 @@ object S {
                     md.put("ask", na); md.put("state", "waiting"); save(); bump()
                 }
                 val ak = md.getJSONObject("ask")
-                val r = Api.post("media", JSONObject().put("mode", md.s("mode")).put("prompt", prompt).put("shape", ak.s("shape")).put("seconds", ak.optInt("seconds", 5)).put("source", a?.uri != null).put("from", a?.from ?: ""))
+                val r = Api.post("media", JSONObject().put("mode", md.s("mode")).put("prompt", prompt).put("shape", ak.s("shape")).put("seconds", ak.optInt("seconds", 5)).put("source", a?.uri != null).put("from", a?.from ?: "").put("change", if (edit) text else ""))
                 val job = r.getJSONObject("job"); md.put("job", job.s("id"))
                 um.optJSONObject("src")?.put("job", if (!a?.from.isNullOrEmpty()) a!!.from else job.s("id")); save()
                 if (a?.uri != null) {
@@ -392,8 +403,55 @@ object S {
             save(); bump(); watch()
         }
     }
+    /** The finished video or ad that is the last thing in this chat (a plain message now changes it), or null. */
+    fun editable(): JSONObject? {
+        val md = cur?.msgs?.lastOrNull()?.optJSONObject("media") ?: return null
+        return if (md.s("state") == "done" && md.s("job").isNotEmpty() && (md.s("mode") == "video" || md.s("mode") == "ad")) md else null
+    }
+    fun editsNow() = mediaOn && mode == "chat" && !picked && attach == null && docs.isEmpty() && pics.isEmpty() && editable() != null
+
+    // ---------------- document mode: the Mac makes a Word, Excel, PowerPoint or PDF file ----------------
+    fun sendDoc(text: String) {
+        if (text.isEmpty()) return
+        if (docs.any { it.reading }) { say("Still reading a file. Try again in a moment."); return }
+        if (text.length > 6000) { say("That is too long. Keep it under 6,000 letters."); return }
+        val c = ensureChat(); val ms = c.msgs!!
+        val kind = docKind
+        val context = (if (docs.isNotEmpty()) docs.joinToString("\n\n") { "[Attached file: ${it.name}]\n${it.text}\n[End of ${it.name}]" }.take(60000) else docCtx); docCtx = ""
+        val ask = JSONObject().put("prompt", text).put("kind", kind).put("context", context.take(20000))
+        val md = JSONObject().put("key", "k" + newId()).put("mode", "doc").put("state", "waiting").put("prompt", text).put("ask", ask)
+        val um = JSONObject().put("role", "user").put("content", text).put("ask", "doc")
+        if (docs.isNotEmpty()) um.put("docs", JSONArray(docs.map { JSONObject().put("name", it.name).put("kind", it.kind).put("chars", it.text.length).put("text", "") }))
+        ms.add(um); ms.add(JSONObject().put("role", "assistant").put("content", "").put("media", md))
+        docs.clear(); input = ""; picked = false; mode = "chat"; bump(); save()
+        scope.launch {
+            try { val r = Api.post("doc", JSONObject().put("prompt", text).put("kind", kind).put("context", context.take(60000))); val job = r.getJSONObject("job"); md.put("job", job.s("id")); applyJob(md, job, 0) }
+            catch (e: Exception) { md.put("state", "failed"); md.put("error", e.message) }
+            save(); bump(); watch()
+        }
+    }
+    private val DOCMIME = mapOf("docx" to "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "xlsx" to "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "pptx" to "application/vnd.openxmlformats-officedocument.presentationml.presentation", "pdf" to "application/pdf")
+    fun docFileName(md: JSONObject, pdf: Boolean): String {
+        val ext = if (pdf) "pdf" else md.s("kind").ifEmpty { "pdf" }
+        return (md.s("title").replace(Regex("[\\\\/:*?\"<>|]+"), " ").trim().ifEmpty { "TrivediAI document" }).take(60) + "." + ext
+    }
+    /** Gets the made file and opens it in the phone's Word / Excel / PowerPoint / PDF app, or shares it with Android's share sheet. */
+    fun docFile(ctx: Context, md: JSONObject, pdf: Boolean, share: Boolean) = scope.launch {
+        toast("Getting the file…")
+        try {
+            val bytes = Api.fetch(Api.fileUrl(md.s("job"), if (pdf) "pdf" else ""))
+            val name = docFileName(md, pdf); val mime = DOCMIME[if (pdf) "pdf" else md.s("kind")] ?: "application/octet-stream"
+            if (share) FileSkills.share(ctx, name, mime, bytes)
+            else if (!FileSkills.view(ctx, name, mime, bytes)) { say("No app on this phone opens this kind of file. Choose Share to send it to one, or Save to keep it."); }
+        } catch (e: Exception) { say(e.message ?: "The file could not be downloaded.") }
+    }
+    fun docSave(ctx: Context, md: JSONObject, pdf: Boolean) {
+        FileSkills.download(ctx, Api.fileUrl(md.s("job"), if (pdf) "pdf" else "", dl = true), docFileName(md, pdf)); toast("Downloading to Downloads › TrivediAI")
+    }
     fun tryAgain(md: JSONObject) {
         val ask = md.optJSONObject("ask") ?: return
+        if (md.s("mode") == "doc") { mode = "doc"; picked = true; docKind = ask.s("kind").ifEmpty { "auto" }; docCtx = ask.s("context"); sendDoc(ask.s("prompt").ifEmpty { md.s("prompt") }); return }
         if (md.s("mode") == "ad") { adShape = ask.s("shape").ifEmpty { "tall" }; adLen = ask.optInt("length", 30); adVoice = ask.s("voice").let { if (it == "upload") "woman" else it.ifEmpty { "woman" } }; mode = "ad"; picked = true; input = ask.s("prompt"); bump(); return }
         mode = md.s("mode"); picked = true; shape = ask.s("shape").ifEmpty { "auto" }; secs = ask.optInt("seconds", 5); againing = true
         sendMedia(ask.s("prompt").ifEmpty { md.s("prompt") })
@@ -446,6 +504,12 @@ object S {
         if (j.s("error").isNotEmpty()) md.put("error", j.s("error"))
         if (j.s("state") == "done" && j.optLong("started") > 0 && j.optLong("ended") > 0) md.put("took", j.optLong("ended") - j.optLong("started"))
         if (j.s("note").isNotEmpty()) md.put("note", j.s("note"))
+        if (md.s("mode") == "doc") {
+            if (j.s("docKind").isNotEmpty()) md.put("kind", j.s("docKind")); if (j.s("docTitle").isNotEmpty()) md.put("title", j.s("docTitle"))
+            val fs = j.optJSONObject("files")
+            fun has(k: String): Boolean { val v = fs?.opt(k); return v != null && v != JSONObject.NULL && v != false && v != "" && v != 0 }
+            md.put("hasPdf", has("pdf")); md.put("hasPic", has("preview")); md.put("hasSheet", has("previewHtml"))
+        }
         if (md.s("mode") == "ad") {
             if (j.s("phase").isNotEmpty()) md.put("phase", j.s("phase")); md.put("note", j.s("note")); if (j.optDouble("seconds", 0.0) > 0) md.put("seconds", j.optDouble("seconds"))
             if (j.s("state") == "review" && !md.has("plan")) { md.put("plan", JSONArray((j.optJSONArray("scenes") ?: JSONArray()).toString())); if (kit == null) loadKit() }

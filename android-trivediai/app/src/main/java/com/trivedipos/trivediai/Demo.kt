@@ -28,7 +28,7 @@ object Demo {
         if (screen == "signin") { S.needSignIn = true; return }
         S.st = JSONObject().put("can", true).put("name", "Arpit Trivedi").put("admin", true).put("online", true).put("ready", true)
             .put("models", JSONArray().put(JSONObject().put("name", "gpt-oss:120b")).put(JSONObject().put("name", "qwen3-coder-next:latest")).put(JSONObject().put("name", "qwen3-vl:30b")).put(JSONObject().put("name", "deepseek-v4-flash")))
-            .put("media", JSONObject().put("ready", true).put("image", true).put("video", true)).put("ad", JSONObject().put("ready", true).put("voice", true))
+            .put("media", JSONObject().put("ready", true).put("image", true).put("video", true)).put("ad", JSONObject().put("ready", true).put("voice", true)).put("doc", JSONObject().put("ready", true))
             .put("code", JSONObject().put("ready", true).put("model", "qwen3-coder-next:latest").put("vision", "qwen3-vl:30b")
                 .put("projects", JSONArray().put(JSONObject().put("id", "web").put("name", "Website (trivedipos.com)")).put(JSONObject().put("id", "hotel").put("name", "Hotel Desk"))))
         S.model = "gpt-oss:120b"
@@ -49,10 +49,18 @@ object Demo {
             JSONObject().put("role", "assistant").put("content", "").put("media", JSONObject().put("mode", "ad").put("job", "demo2").put("state", "review").put("ask", JSONObject().put("voice", "man").put("shape", "tall").put("length", 30))
                 .put("plan", JSONArray().put(JSONObject().put("show", "A delivery van driving fast on a highway at sunrise").put("say", "Need it in Mumbai today?").put("caption", "Same-day courier").put("seconds", 4))
                     .put(JSONObject().put("show", "A smiling courier handing a parcel to a shop owner").put("say", "FlyFast picks up in Surat and delivers the same day.").put("caption", "Surat → Mumbai").put("seconds", 6)))))))
+        val docs = Chat("c5", "Cleaning checklist", System.currentTimeMillis(), "", ArrayList(listOf(
+            u("A weekly cleaning checklist for my hotel housekeeping").put("ask", "doc"),
+            JSONObject().put("role", "assistant").put("content", "").put("media", JSONObject().put("mode", "doc").put("job", "demo3").put("state", "done").put("kind", "docx").put("title", "Weekly housekeeping checklist").put("took", 71000).put("hasPdf", true)
+                .put("ask", JSONObject().put("prompt", "x").put("kind", "word"))),
+            u("A staff schedule spreadsheet for next week").put("ask", "doc"),
+            JSONObject().put("role", "assistant").put("content", "").put("media", JSONObject().put("mode", "doc").put("job", "demo4").put("state", "working").put("progress", 35).put("started", System.currentTimeMillis() - 40000).put("note", "Writing the spreadsheet").put("ask", JSONObject().put("prompt", "x").put("kind", "excel"))),
+            u("Make the video shorter").put("ask", "video"),
+            JSONObject().put("role", "assistant").put("content", "").put("media", JSONObject().put("mode", "video").put("job", "demo5").put("state", "done").put("edit", true).put("took", 54000).put("ask", JSONObject().put("shape", "wide"))))))
         val chat = Chat("c4", "Night audit", System.currentTimeMillis(), "", ArrayList(listOf(
             u("Explain what a night audit does in a hotel, in simple words"),
             a("A **night audit** is the end-of-day check a hotel does, usually around 2 or 3 in the morning.\n\n### What it does\n\n1. **Closes the day**: everything that happened today is locked, and tomorrow starts.\n2. **Posts room charges**: each guest who stayed gets tonight's room and tax added to their bill.\n3. **Checks the money**: cash, cards and the bills should all match.\n4. **Finds problems**: no-shows, guests who should have left, rooms marked wrong.\n\n| Report | Why it matters |\n|---|---|\n| Occupancy | How many rooms were sold |\n| Revenue | Money made today |\n\nIn Hotel Desk this is one button: **Close the day**."))))
-        S.chats.addAll(listOf(chat, math, files, media))
+        S.chats.addAll(listOf(chat, math, files, media, docs))
         if (screen == "kit") {   // Dec 18 2026: the brand kit after "Sunrise Motel, Evansville IN" was looked up
             fun l(k: String, url: String, how: String, state: String, note: String, use: Boolean?) = JSONObject().put("kind", k).put("url", url).put("how", how).put("state", state).put("note", note).put("use", use ?: JSONObject.NULL)
             fun ph(id: String, src: String, own: Boolean, on: Boolean) = JSONObject().put("id", id).put("src", src).put("own", own).put("on", on).put("use", false)
@@ -61,7 +69,7 @@ object Demo {
                     .put(l("instagram", "https://www.instagram.com/sunrisemotel/", "website", "blocked", "Instagram needs a sign-in to show this page, so nothing could be read.", null)).put(l("facebook", "https://www.facebook.com/sunrisemotel.evv", "search", "ok", "Sunrise Motel — about text, 1 picture", null)))
                 .put("photos", JSONArray().put(ph("g1", "maps", true, true)).put(ph("g2", "maps", false, false)).put(ph("p1", "website", true, true)).put(ph("f1", "facebook", true, true))))
         }
-        S.cur = when (screen) { "home", "drawer" -> null; "files" -> files; "media", "ad" -> media; "math" -> math; else -> chat }
+        S.cur = when (screen) { "home", "drawer" -> null; "files" -> files; "media", "ad" -> media; "docs" -> docs; "math" -> math; else -> chat }
         if (screen == "home") S.input = ""
         if (screen == "drawer") S.cur = math
     }

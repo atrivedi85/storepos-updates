@@ -92,6 +92,18 @@ object FileSkills {
         val u = FileProvider.getUriForFile(ctx, "com.trivedipos.trivediai.files", f)
         ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Share $name"))
     }
+    /** Saves bytes in the app's own share folder and returns the Uri other apps may read (FileProvider). */
+    fun cacheUri(ctx: Context, name: String, bytes: ByteArray): Uri {
+        val dir = File(ctx.cacheDir, "share").apply { mkdirs() }; val f = File(dir, name); f.writeBytes(bytes)
+        return FileProvider.getUriForFile(ctx, "com.trivedipos.trivediai.files", f)
+    }
+    /** Opens a file in the phone's own Word / Excel / PowerPoint / PDF app. Returns false when no app on the phone opens it. */
+    fun view(ctx: Context, name: String, mime: String, bytes: ByteArray): Boolean {
+        val u = cacheUri(ctx, name, bytes)
+        val i = Intent(Intent.ACTION_VIEW).setDataAndType(u, mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        if (ctx !is Activity) i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return try { ctx.startActivity(i); true } catch (e: android.content.ActivityNotFoundException) { false }
+    }
     fun shareText(ctx: Context, text: String) { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "Share")) }
 
     /** Downloads a file from trivedipos.com (a picture, video or ad made on the Mac) into Downloads, with the sign-in. */
