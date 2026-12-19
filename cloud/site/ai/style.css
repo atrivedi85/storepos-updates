@@ -257,3 +257,9 @@ button,textarea,select{font:inherit;color:inherit}a{color:var(--go)}
 .docprev{max-height:420px;width:auto;max-width:100%;margin:6px 0;background:#fff;border:1px solid var(--line)}
 .sheetprev{display:block;width:100%;height:240px;border:1px solid var(--line);border-radius:10px;background:#fff;margin:6px 0}
 .dk .docprev,.dk .sheetprev{border-color:#45443f}
+
+/* Working card + folded code (Dec 19 2026) */
+.fcard.working{background:#f6f7fb}.fcard.working .fhead{border:0}.fcard.working .hint{margin:0;padding-top:0;color:var(--mut);font-size:13.5px}
+.fcode{border-top:1px solid var(--line);padding:8px 14px}.fcode summary{cursor:pointer;color:var(--go);font-size:13.5px}.fcode pre{margin:8px 0 0;max-height:320px;overflow:auto;font:12.5px/1.5 var(--mono);background:#0e1630;color:#e7ecff;padding:12px;border-radius:10px}
+.bub>.fcode{border:1px solid var(--line);border-radius:12px;margin:8px 0}
+.dk .fcard.working{background:#33322f}.dk .fcode{border-color:#3d3c39}
