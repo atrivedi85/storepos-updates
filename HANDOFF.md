@@ -120,6 +120,8 @@ The entry names the agent and app, explains what changed, links the branch, comm
 
 ## Log
 
+- **Dec 19 2026, Claude helper:** TrivediAI for Windows download section on `cloud/site/download.html` (#trivediai) and `DESKTOP_LIVE = true` in `cloud/site/ai/app.js` (sidebar "Desktop app" link). Branch `site-desktop-download` (builds on `tai-desktop-google`). NOT live: to go live, merge to main, then run the workflow desktop-trivediai with "publish" ticked (the download link 404s until then). Tests: cloud 112, hotel 458, desktop 70 pass.
+
 - **Dec 19 1:15 pm, Claude (cloud):** TrivediAI Desktop 0.4.1 (test build): Google sign-in in the browser pane (Google said "Couldn't sign you in - browser may not be secure"). On accounts.google.com only the pane presents itself as Firefox and drops Chrome-only hints (lib/googlesignin.js + 2 tests). Branch tai-desktop-google -> pre-release trivediai-desktop-test. Not merged to main until the owner confirms sign-in works.
 
 - **Dec 19 1:00 pm, Claude (cloud):** Full software check. All tests pass (cloud 112, hotel 458, desktop 68, ledger/shop/terminal/cardhelper, python 68). TrivediAI Android 1.0.2 sent to Google review (closed testing). Fixes (owner OK): PhoneVault iPhone version 1.0.0 -> 1.0.1 (Apple closed the 1.0.0 train, error 90186); cloud.yml test job gets timeout-minutes 20 (a hung run sat 3.5 h). Left: re-run iPhone builds for Hotel Desk and Store POS (cancelled in the failed run); owner can delete branch play-upload-tai102.
