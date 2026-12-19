@@ -1,0 +1,170 @@
+'use strict';
+const { app, BaseWindow, WebContentsView, View, session, ipcMain, shell, dialog, Menu } = require('electron');
+const path = require('path');
+const fs = require('fs');
+const crypto = require('crypto');
+const { Agent } = require('./lib/agent');
+const { Pane } = require('./lib/pane');
+const { makeNet } = require('./lib/net');
+
+const HOME = 'https://trivedipos.com/ai/';
+const UPDATE_URL = 'https://github.com/atrivedi85/storepos-updates/releases/download/trivediai-desktop-latest/';
+const TOOLBAR_H = 44, GLOW = 3, SPLIT = 0.42;
+const IDLE = '#1f1e1d', ORANGE = '#ff7a1a';
+
+let win, left, frame, toolbar, pane, ses, paneSes, agent = null, browserVisible = true, quitting = false;
+
+// ---------- one copy only; remember the window ----------
+if (!app.requestSingleInstanceLock()) { app.quit(); }
+else app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
+
+const stateFile = () => path.join(app.getPath('userData'), 'window.json');
+function loadState() { try { const s = JSON.parse(fs.readFileSync(stateFile(), 'utf8')); return s && s.width ? s : {}; } catch (e) { return {}; } }
+function saveState() { try { if (!win || win.isDestroyed()) return; const b = win.getNormalBounds(); fs.writeFileSync(stateFile(), JSON.stringify({ x: b.x, y: b.y, width: b.width, height: b.height, max: win.isMaximized() })); } catch (e) { /* not important */ } }
+
+const isTrivedi = u => { try { const x = new URL(u); return x.protocol === 'https:' && (x.hostname === 'trivedipos.com' || x.hostname.endsWith('.trivedipos.com')); } catch (e) { return false; } };
+const fromLeft = e => left && e.sender === left.webContents && isTrivedi(e.senderFrame ? e.senderFrame.url : left.webContents.getURL());
+
+// ---------- layout ----------
+function layout() {
+  if (!win || win.isDestroyed()) return;
+  const b = win.getContentBounds(), w = b.width, h = b.height;
+  const lw = browserVisible ? Math.round(w * SPLIT) : w;
+  left.setBounds({ x: 0, y: 0, width: lw, height: h });
+  toolbar.setVisible(browserVisible); frame.setVisible(browserVisible);
+  if (browserVisible) {
+    const rw = w - lw;
+    toolbar.setBounds({ x: lw, y: 0, width: rw, height: TOOLBAR_H });
+    frame.setBounds({ x: lw, y: TOOLBAR_H, width: rw, height: h - TOOLBAR_H });
+    pane.setBounds({ x: GLOW, y: GLOW, width: Math.max(0, rw - 2 * GLOW), height: Math.max(0, h - TOOLBAR_H - 2 * GLOW) });
+  }
+}
+function showBrowser() { browserVisible = true; layout(); pushState(); }
+function hideBrowser() { if (agent) return; browserVisible = false; layout(); }   // the AI needs to see the pane while it works
+function glow(on) { frame.setBackgroundColor(on ? ORANGE : IDLE); }
+function pushState() {
+  if (!toolbar || toolbar.webContents.isDestroyed()) return;
+  const wc = pane.webContents, nh = wc.navigationHistory;
+  toolbar.webContents.send('tb:state', { url: wc.getURL(), canBack: nh.canGoBack(), canForward: nh.canGoForward(), loading: wc.isLoading(), running: !!agent });
+}
+function normalize(t) {
+  t = String(t || '').trim(); if (!t) return null;
+  if (/^https?:\/\//i.test(t)) return t;
+  if (/^[\w-]+(\.[\w-]+)+(:\d+)?(\/.*)?$/.test(t) || /^localhost(:\d+)?(\/.*)?$/.test(t)) return 'https://' + t;
+  return 'https://duckduckgo.com/?q=' + encodeURIComponent(t);
+}
+function openInPane(url) { const u = normalize(url); if (!u || !/^https?:/i.test(u)) return; showBrowser(); pane.webContents.loadURL(u).catch(() => {}); }
+
+// ---------- the task ----------
+function emitLeft(ev) { if (left && !left.webContents.isDestroyed()) left.webContents.send('tai:event', ev); }
+function startTask(task) {
+  task = String(task || '').trim();
+  if (!task) throw new Error('Tell the AI what to do first.');
+  if (task.length > 4000) throw new Error('That is too long. Use fewer words.');
+  if (agent) throw new Error('A browser task is already running. Stop it first.');
+  showBrowser();
+  const taskId = crypto.randomUUID();
+  const a = agent = new Agent({ task, taskId, pane: new Pane(pane.webContents), net: makeNet(ses), emit: ev => {
+    emitLeft(ev);
+    if (['done', 'error', 'stopped'].includes(ev.type)) { if (agent === a) agent = null; glow(false); pushState(); }
+  } });
+  glow(true); pushState();
+  setImmediate(() => a.run());
+  return taskId;
+}
+function stopTask() { if (agent) agent.stop(); }
+
+// ---------- window ----------
+function create() {
+  const st = loadState();
+  ses = session.fromPartition('persist:tai-main'); paneSes = session.fromPartition('persist:tai-browser');
+  for (const [s, allow] of [[ses, ['clipboard-sanitized-write', 'fullscreen', 'media']], [paneSes, ['clipboard-sanitized-write', 'fullscreen']]]) s.setPermissionRequestHandler((_wc, perm, cb) => cb(allow.includes(perm)));
+  // sites like Google refuse sign-in from apps that call themselves "Electron"
+  paneSes.setUserAgent(paneSes.getUserAgent().replace(/ Electron\/\S+/, '').replace(/ trivediai-desktop\/\S+/i, '').replace(/ TrivediAI\/\S+/i, ''));
+
+  win = new BaseWindow({ width: st.width || 1400, height: st.height || 900, x: st.x, y: st.y, minWidth: 1000, minHeight: 650, title: 'TrivediAI', backgroundColor: IDLE, icon: path.join(__dirname, 'build', 'icon.png') });
+  if (st.max) win.maximize();
+
+  left = new WebContentsView({ webPreferences: { session: ses, preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true } });
+  toolbar = new WebContentsView({ webPreferences: { preload: path.join(__dirname, 'ui', 'toolbar-preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true } });
+  frame = new View(); frame.setBackgroundColor(IDLE);
+  pane = new WebContentsView({ webPreferences: { session: paneSes, contextIsolation: true, nodeIntegration: false, sandbox: true } });
+  frame.addChildView(pane);
+  win.contentView.addChildView(left); win.contentView.addChildView(frame); win.contentView.addChildView(toolbar);
+
+  // left: the real chat page. Anything outside trivedipos.com goes to the browser pane.
+  const lw = left.webContents;
+  lw.setWindowOpenHandler(({ url }) => { if (isTrivedi(url)) lw.loadURL(url); else openInPane(url); return { action: 'deny' }; });
+  lw.on('will-navigate', (e, url) => { if (!isTrivedi(url)) { e.preventDefault(); openInPane(url); } });
+  lw.loadURL(HOME);
+  lw.on('did-fail-load', (_e, code, desc, url, main) => { if (main && code !== -3) lw.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent('<body style="font:16px Segoe UI,sans-serif;background:#1f1e1d;color:#f4f1ea;padding:40px"><h2>TrivediAI cannot be reached</h2><p>Check that this computer is online.</p><p><a style="color:#F2B01E" href="' + HOME + '">Try again</a></p></body>')); });
+
+  // right: the browser pane (same window for new windows)
+  const pw = pane.webContents;
+  pw.setWindowOpenHandler(({ url }) => { if (/^https?:/i.test(url)) pw.loadURL(url).catch(() => {}); return { action: 'deny' }; });
+  pw.loadURL('https://www.google.com/').catch(() => {});
+  for (const ev of ['did-navigate', 'did-navigate-in-page', 'did-start-loading', 'did-stop-loading', 'page-title-updated']) pw.on(ev, pushState);
+
+  toolbar.webContents.loadFile(path.join(__dirname, 'ui', 'toolbar.html')).then(pushState);
+  layout(); win.on('resize', layout); win.on('maximize', layout); win.on('unmaximize', layout); win.on('enter-full-screen', layout); win.on('leave-full-screen', layout);
+  let t; win.on('resize', () => { clearTimeout(t); t = setTimeout(saveState, 500); }); win.on('move', () => { clearTimeout(t); t = setTimeout(saveState, 500); });
+  win.on('close', () => { quitting = true; saveState(); stopTask(); });
+  win.on('closed', () => { for (const v of [left, pane, toolbar]) { try { v.webContents.close(); } catch (e) { /* gone */ } } win = null; });
+
+  // Esc and Ctrl+Shift+S stop the task, whichever side has the keyboard
+  for (const v of [left, pane, toolbar]) v.webContents.on('before-input-event', (e, input) => {
+    if (input.type !== 'keyDown' || !agent) return;
+    if (input.key === 'Escape' || (input.control && input.shift && input.key.toLowerCase() === 's')) { stopTask(); e.preventDefault(); }
+  });
+  buildMenu();
+}
+
+function buildMenu() {
+  Menu.setApplicationMenu(Menu.buildFromTemplate([
+    { label: 'TrivediAI', submenu: [
+      { label: 'Stop the AI', accelerator: 'CommandOrControl+Shift+S', click: stopTask },
+      { label: 'Hide or show the browser', accelerator: 'CommandOrControl+B', click: () => { if (browserVisible) hideBrowser(); else showBrowser(); } },
+      { label: 'Open the chat page again', click: () => left.webContents.loadURL(HOME) },
+      { type: 'separator' }, { role: 'quit', label: 'Quit' } ] },
+    { label: 'Edit', submenu: [{ role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }] },
+    { label: 'View', submenu: [{ role: 'zoomIn' }, { role: 'zoomOut' }, { role: 'resetZoom' }, { type: 'separator' }, { role: 'togglefullscreen' }] },
+  ]));
+}
+
+// ---------- the buttons the chat page may press (only from trivedipos.com) ----------
+ipcMain.on('tai:version', e => { e.returnValue = fromLeft(e) ? app.getVersion() : ''; });
+ipcMain.handle('tai:start', (e, task) => { if (!fromLeft(e)) throw new Error('Not allowed.'); return startTask(task); });
+ipcMain.handle('tai:stop', e => { if (fromLeft(e)) stopTask(); });
+ipcMain.handle('tai:reply', (e, r) => { if (fromLeft(e) && agent && r && r.taskId === agent.taskId) agent.reply({ yes: r.yes, text: r.text, done: r.done }); });
+ipcMain.handle('tai:show', e => { if (fromLeft(e)) showBrowser(); });
+ipcMain.handle('tai:hide', e => { if (fromLeft(e)) hideBrowser(); });
+ipcMain.handle('tai:open', (e, url) => { if (fromLeft(e)) openInPane(url); });
+// the toolbar's buttons
+ipcMain.on('tb:cmd', (e, name, arg) => {
+  if (!toolbar || e.sender !== toolbar.webContents) return;
+  const wc = pane.webContents;
+  if (name === 'back') { if (wc.navigationHistory.canGoBack()) wc.navigationHistory.goBack(); }
+  else if (name === 'forward') { if (wc.navigationHistory.canGoForward()) wc.navigationHistory.goForward(); }
+  else if (name === 'reload') wc.reload();
+  else if (name === 'go') { const u = normalize(arg); if (u) wc.loadURL(u).catch(() => {}); wc.focus(); }
+  else if (name === 'hide') hideBrowser();
+  else if (name === 'stop') stopTask();
+});
+
+// ---------- updates (from our own GitHub release, nothing else is sent anywhere) ----------
+function updates() {
+  if (!app.isPackaged) return;
+  let autoUpdater; try { ({ autoUpdater } = require('electron-updater')); } catch (e) { return; }
+  autoUpdater.setFeedURL({ provider: 'generic', url: UPDATE_URL });
+  autoUpdater.autoDownload = true; autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.on('update-downloaded', async info => {
+    const r = await dialog.showMessageBox(win, { type: 'info', buttons: ['Restart to update', 'Later'], defaultId: 0, cancelId: 1, title: 'TrivediAI update', message: 'A new version of TrivediAI is ready (' + info.version + ').', detail: 'Restart now to use it. Your chats are kept.' });
+    if (r.response === 0) { quitting = true; autoUpdater.quitAndInstall(); }
+  });
+  autoUpdater.on('error', () => { /* try again later */ });
+  const check = () => autoUpdater.checkForUpdates().catch(() => {});
+  check(); setInterval(check, 6 * 60 * 60 * 1000);
+}
+
+app.whenReady().then(() => { if (!app.hasSingleInstanceLock()) return; create(); updates(); });
+app.on('window-all-closed', () => app.quit());

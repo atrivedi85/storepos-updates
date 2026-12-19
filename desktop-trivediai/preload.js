@@ -1,0 +1,17 @@
+'use strict';
+// Gives the TrivediAI chat page (left side) a small, fixed set of buttons into the app. Nothing else.
+const { contextBridge, ipcRenderer } = require('electron');
+if (location.origin === 'https://trivedipos.com') {
+  const subs = new Set();
+  ipcRenderer.on('tai:event', (_e, ev) => { subs.forEach(cb => { try { cb(ev); } catch (e) { /* page's problem */ } }); });
+  contextBridge.exposeInMainWorld('trivediDesktop', {
+    version: ipcRenderer.sendSync('tai:version'),
+    start: task => ipcRenderer.invoke('tai:start', String(task || '')),
+    stop: () => ipcRenderer.invoke('tai:stop'),
+    reply: r => ipcRenderer.invoke('tai:reply', { taskId: String(r && r.taskId || ''), yes: r && r.yes === undefined ? undefined : !!(r && r.yes), text: r && r.text != null ? String(r.text) : undefined, done: !!(r && r.done) }),
+    onEvent: cb => { if (typeof cb === 'function') subs.add(cb); return () => subs.delete(cb); },
+    showBrowser: () => ipcRenderer.invoke('tai:show'),
+    hideBrowser: () => ipcRenderer.invoke('tai:hide'),
+    openUrl: url => ipcRenderer.invoke('tai:open', String(url || '')),
+  });
+}
