@@ -3868,9 +3868,20 @@ def build_model(names):
     return next((n for n in names if 'coder' in n.lower()), None) or next((n for n in names if 'gpt-oss' in n.lower()), None)
 
 
+def build_kit_text(b):
+    """Website skill pack (site_kit.py + site-kit/ next to this file): the closest starter template for a new website; '' if the kit is missing."""
+    try:
+        if HERE not in sys.path:
+            sys.path.insert(0, HERE)
+        import site_kit
+        return site_kit.first_step_text(b)
+    except Exception:
+        return ''
+
+
 def build_run(bid, model, b):
     try:
-        with ollama('/api/chat', {'model': model, 'messages': [{'role': 'system', 'content': BUILD_SYSTEM}, {'role': 'user', 'content': build_prompt(b)}], 'stream': False, 'format': 'json',
+        with ollama('/api/chat', {'model': model, 'messages': [{'role': 'system', 'content': BUILD_SYSTEM}, {'role': 'user', 'content': build_prompt(b) + build_kit_text(b)}], 'stream': False, 'format': 'json',
                                   'keep_alive': '10m', 'options': {'temperature': 0.2, 'num_ctx': 32768}}, timeout=600) as r:
             t = (json.loads(r.read()).get('message') or {}).get('content') or ''
         t = re.sub(r'<think>.*?</think>', '', t, flags=re.S).strip()

@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cloud Nine Smoke &amp; Vape | Your local shop in [City]</title>
+<meta name="description" content="Friendly local smoke and vape shop in [City]. Wide selection, fair prices and staff who know their stuff. Must be 21+ with ID.">
+<style>
+:root{--bg:#0e0f13;--panel:#181a21;--panel2:#20232c;--text:#f2f3f7;--muted:#b4b9c6;--accent:#31d6a0;--accent-d:#1fa87e;--warm:#ffb43a;--line:#2d313d;--r:14px}
+*{box-sizing:border-box}[hidden]{display:none!important}html{scroll-behavior:smooth}
+body{margin:0;font:17px/1.65 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--text);background:var(--bg)}
+h1,h2,h3{line-height:1.15;margin:0 0 .5em;letter-spacing:-.01em}h1{font-weight:800}h2{font-size:clamp(1.7rem,4vw,2.4rem)}h3{font-size:1.15rem}p{margin:0 0 1em;color:var(--muted)}a{color:var(--accent)}
+.wrap{max-width:1120px;margin:0 auto;padding:0 20px}section{padding:72px 0}
+.eyebrow{display:inline-block;text-transform:uppercase;letter-spacing:.14em;font-size:.78rem;font-weight:700;color:var(--accent);margin-bottom:10px}
+.btn{display:inline-block;padding:13px 26px;border-radius:10px;background:var(--accent);color:#04281d;font-weight:800;text-decoration:none;border:2px solid var(--accent);transition:transform .15s,background .15s}
+.btn:hover{background:#5ae8bc;transform:translateY(-2px)}.btn.line{background:transparent;color:var(--text);border-color:#5a6072}.btn.line:hover{border-color:var(--accent);color:var(--accent)}
+a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--warm);outline-offset:3px}
+header.bar{position:sticky;top:0;z-index:20;background:rgba(14,15,19,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.bar .wrap{display:flex;align-items:center;justify-content:space-between;height:66px}
+.logo{font-weight:800;font-size:1.25rem;color:var(--text);text-decoration:none}.logo b{color:var(--accent)}
+nav ul{display:flex;gap:26px;list-style:none;margin:0;padding:0}nav a{color:var(--text);text-decoration:none;font-weight:600;font-size:.95rem;padding:6px 0;border-bottom:2px solid transparent}nav a:hover{border-color:var(--accent)}
+.menu{display:none;background:none;border:2px solid #5a6072;color:var(--text);border-radius:8px;padding:6px 12px;font:inherit;font-weight:700;cursor:pointer}
+.age{background:var(--warm);color:#2a1a00;text-align:center;padding:8px 16px;font-weight:700;font-size:.92rem}
+.hero{padding:100px 0 92px;background:radial-gradient(circle at 85% 10%,rgba(49,214,160,.28),transparent 45%),radial-gradient(circle at 10% 90%,rgba(255,180,58,.16),transparent 40%),linear-gradient(180deg,#14161d,#0e0f13)}
+.hero h1{font-size:clamp(2.3rem,6.5vw,4.2rem);max-width:14ch;color:#fff}.hero p{font-size:1.2rem;max-width:560px;color:#d3d7e2}
+.cta{display:flex;gap:14px;flex-wrap:wrap;margin-top:28px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:16px;margin-top:48px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px}.stat b{display:block;font-size:1.05rem;color:#fff}.stat span{font-size:.9rem;color:var(--muted)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:20px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);overflow:hidden;transition:transform .2s,border-color .2s}
+.card:hover{transform:translateY(-4px);border-color:var(--accent)}
+.ph{height:130px;background:linear-gradient(135deg,var(--panel2),#2c3a40);display:flex;align-items:center;justify-content:center;color:#8f98aa;font-size:.8rem;letter-spacing:.1em;text-transform:uppercase}
+.card .in{padding:18px 20px 22px}.card p{margin:0;font-size:.97rem}
+.alt{background:var(--panel)}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:44px;align-items:center}
+.ticks{list-style:none;margin:0;padding:0}.ticks li{padding:10px 0 10px 34px;position:relative;border-bottom:1px solid var(--line);color:#e0e3ec}
+.ticks li:before{content:"";position:absolute;left:4px;top:18px;width:14px;height:8px;border-left:3px solid var(--accent);border-bottom:3px solid var(--accent);transform:rotate(-45deg)}
+.deal{background:linear-gradient(135deg,#127a5c,#1fa87e);border-radius:var(--r);padding:34px;color:#fff}.deal h3,.deal p{color:#fff}.deal .btn{background:#fff;color:#0b4a37;border-color:#fff}
+table{width:100%;border-collapse:collapse}td{padding:11px 0;border-bottom:1px solid var(--line);color:#e0e3ec}td:last-child{text-align:right;font-weight:600}
+.map{min-height:230px;border-radius:var(--r);background:repeating-linear-gradient(0deg,#262a35 0 1px,transparent 1px 28px),repeating-linear-gradient(90deg,#262a35 0 1px,transparent 1px 28px),var(--panel);display:flex;align-items:center;justify-content:center;color:var(--muted);border:1px solid var(--line)}
+footer{border-top:1px solid var(--line);padding:34px 0;font-size:.92rem;color:var(--muted)}footer a{color:var(--text)}
+.fine{font-size:.85rem;color:#98a0b2}
+@media(max-width:760px){.menu{display:block}nav{display:none;position:absolute;top:66px;left:0;right:0;background:#14161d;padding:10px 20px 20px;border-bottom:1px solid var(--line)}nav.open{display:block}nav ul{flex-direction:column;gap:4px}nav a{display:block;padding:12px 0}.split{grid-template-columns:1fr}section{padding:50px 0}.hero{padding:64px 0 60px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<div class="age">Must be 21 or older with a valid ID. We check every time.</div>
+<header class="bar"><div class="wrap">
+<a class="logo" href="#top">Cloud Nine <b>Smoke &amp; Vape</b></a>
+<button class="menu" id="menu" aria-expanded="false" aria-controls="nav">Menu</button>
+<nav id="nav" aria-label="Main"><ul><li><a href="#products">Products</a></li><li><a href="#why">Why us</a></li><li><a href="#deals">Deals</a></li><li><a href="#visit">Visit</a></li></ul></nav>
+</div></header>
+<main id="top">
+<section class="hero"><div class="wrap">
+<span class="eyebrow">[City]'s neighborhood shop</span>
+<h1>Everything you need, one friendly stop</h1>
+<p>A big selection, fair prices and staff who actually know the products. Walk in and ask anything.</p>
+<div class="cta"><a class="btn" href="#products">Browse what we carry</a><a class="btn line" href="#visit">Hours and directions</a></div>
+<div class="stats"><div class="stat"><b>Open late</b><span>[hours]</span></div><div class="stat"><b>Real advice</b><span>Ask our staff, no pressure</span></div><div class="stat"><b>Fair prices</b><span>Match-it-if-you-find-it-lower</span></div></div>
+</div></section>
+<section id="products"><div class="wrap">
+<span class="eyebrow">What we carry</span><h2>Shop by category</h2>
+<div class="grid">
+<article class="card"><div class="ph">[photo]</div><div class="in"><h3>Vapes and e-liquids</h3><p>Devices, pods, coils and a wall of flavors.</p></div></article>
+<article class="card"><div class="ph">[photo]</div><div class="in"><h3>Glass and accessories</h3><p>Pipes, papers, grinders, trays and more.</p></div></article>
+<article class="card"><div class="ph">[photo]</div><div class="in"><h3>Cigars and tobacco</h3><p>Premium and everyday brands, plus lighters.</p></div></article>
+<article class="card"><div class="ph">[photo]</div><div class="in"><h3>Drinks and snacks</h3><p>Cold drinks, candy and chips for the road.</p></div></article>
+</div></div></section>
+<section id="why" class="alt"><div class="wrap split">
+<div><span class="eyebrow">Why shop here</span><h2>A shop that treats you right</h2><ul class="ticks"><li>Knowledgeable, friendly staff</li><li>Clean, bright, well-stocked store</li><li>New products every week</li><li>Rewards for regulars</li></ul></div>
+<div class="deal" id="deals"><span class="eyebrow" style="color:#d9fff0">This week</span><h3>[Weekly deal or loyalty offer]</h3><p>[Describe your current offer here, for example: Buy two, get the third at half price.]</p><a class="btn" href="#visit">Come in today</a></div>
+</div></section>
+<section id="visit"><div class="wrap split">
+<div><span class="eyebrow">Visit us</span><h2>Find the shop</h2><p>[street address]<br>[City], [State] [ZIP]</p><p><a href="tel:+10000000000">[phone number]</a></p>
+<table aria-label="Opening hours"><tr><td>Monday - Thursday</td><td>[9am - 10pm]</td></tr><tr><td>Friday - Saturday</td><td>[9am - 12am]</td></tr><tr><td>Sunday</td><td>[10am - 9pm]</td></tr></table></div>
+<div class="map" role="img" aria-label="Map placeholder">[MAP: put your map here]</div>
+</div></section>
+</main>
+<footer><div class="wrap"><p class="fine">Products are for adults 21 and over only. Some products contain nicotine, which is addictive. [Add the warnings your state requires.]</p>&copy; <span id="yr">2026</span> Cloud Nine Smoke &amp; Vape &middot; [street address], [City] &middot; <a href="tel:+10000000000">[phone number]</a></div></footer>
+<script>
+var m=document.getElementById('menu'),n=document.getElementById('nav');
+m.addEventListener('click',function(){var o=n.classList.toggle('open');m.setAttribute('aria-expanded',o)});
+n.addEventListener('click',function(e){if(e.target.tagName==='A'){n.classList.remove('open');m.setAttribute('aria-expanded',false)}});
+document.getElementById('yr').textContent=new Date().getFullYear();
+</script>
+</body>
+</html>

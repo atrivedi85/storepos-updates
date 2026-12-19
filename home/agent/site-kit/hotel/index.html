@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Harbor Lane Inn | Comfortable rooms in [City]</title>
+<meta name="description" content="Clean, quiet, comfortable rooms with free breakfast and free parking at Harbor Lane Inn in [City]. Book direct for the best rate.">
+<style>
+:root{--ink:#14213d;--navy:#0f2a4a;--navy2:#1c4373;--gold:#d9a441;--gold-d:#9a6b12;--bg:#f7f4ee;--card:#fff;--muted:#4b5a70;--line:#e4dfd3;--r:14px}
+*{box-sizing:border-box}[hidden]{display:none!important}html{scroll-behavior:smooth}
+body{margin:0;font:17px/1.65 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg)}
+h1,h2,h3{font-family:Georgia,"Times New Roman",serif;line-height:1.2;margin:0 0 .5em;color:var(--navy)}
+h2{font-size:clamp(1.7rem,4vw,2.4rem)}h3{font-size:1.25rem}p{margin:0 0 1em}a{color:var(--navy2)}
+.wrap{max-width:1100px;margin:0 auto;padding:0 20px}
+section{padding:72px 0}
+.eyebrow{display:block;text-transform:uppercase;letter-spacing:.14em;font-size:.8rem;font-weight:700;color:var(--gold-d);margin-bottom:10px}
+.btn{display:inline-block;padding:13px 26px;border-radius:999px;background:var(--gold);color:#1b1405;font-weight:700;text-decoration:none;border:2px solid var(--gold);transition:transform .15s,background .15s}
+.btn:hover{background:#e8b653;transform:translateY(-2px)}
+.btn.ghost{background:transparent;color:#fff;border-color:#fff}.btn.ghost:hover{background:rgba(255,255,255,.14)}
+a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+header.bar{position:sticky;top:0;z-index:20;background:var(--navy);color:#fff;box-shadow:0 2px 12px rgba(0,0,0,.25)}
+.bar .wrap{display:flex;align-items:center;justify-content:space-between;height:64px}
+.logo{font-family:Georgia,serif;font-size:1.3rem;font-weight:700;color:#fff;text-decoration:none}.logo span{color:var(--gold)}
+nav ul{display:flex;gap:26px;list-style:none;margin:0;padding:0}
+nav a{color:#fff;text-decoration:none;font-weight:600;font-size:.95rem;padding:6px 2px;border-bottom:2px solid transparent}
+nav a:hover{border-color:var(--gold)}
+.menu{display:none;background:none;border:2px solid #fff;color:#fff;border-radius:8px;padding:6px 12px;font:inherit;font-weight:600;cursor:pointer}
+.hero{background:linear-gradient(135deg,rgba(15,42,74,.96),rgba(28,67,115,.9)),repeating-linear-gradient(45deg,#1c4373 0 12px,#17375f 12px 24px);color:#fff;padding:110px 0 100px}
+.hero h1{color:#fff;font-size:clamp(2.2rem,6vw,4rem);max-width:15ch}
+.hero p{font-size:1.2rem;max-width:560px;color:#e6edf7}
+.hero .eyebrow{color:var(--gold)}.hero .cta{display:flex;gap:14px;flex-wrap:wrap;margin-top:28px}
+.book{background:var(--card);margin-top:-44px;position:relative;border-radius:var(--r);box-shadow:0 14px 40px rgba(15,42,74,.18);padding:22px;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;align-items:end}
+label{display:block;font-size:.8rem;font-weight:700;color:var(--muted);margin-bottom:4px;text-transform:uppercase;letter-spacing:.06em}
+input,select,textarea{width:100%;padding:12px;border:1px solid #c9c3b4;border-radius:10px;font:inherit;background:#fff;color:var(--ink)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:24px}
+.card{background:var(--card);border-radius:var(--r);overflow:hidden;box-shadow:0 4px 18px rgba(20,33,61,.08);border:1px solid var(--line);transition:transform .2s,box-shadow .2s}
+.card:hover{transform:translateY(-4px);box-shadow:0 12px 30px rgba(20,33,61,.15)}
+.ph{height:170px;background:linear-gradient(135deg,var(--navy2),var(--navy));display:flex;align-items:center;justify-content:center;color:#cfdcef;font-size:.85rem;letter-spacing:.08em}
+.card .in{padding:20px}.price{font-weight:700;color:var(--gold-d)}
+.amen{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px}
+.amen li{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px 16px 48px;position:relative;font-weight:600}
+.amen li:before{content:"";position:absolute;left:18px;top:50%;width:14px;height:14px;margin-top:-7px;border-radius:50%;background:var(--gold)}
+.dark{background:var(--navy);color:#e6edf7}.dark h2,.dark h3{color:#fff}.dark .eyebrow{color:var(--gold)}
+.dark .amen li{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.18);color:#fff}
+.quote{background:rgba(255,255,255,.08);border-radius:var(--r);padding:24px}.quote b{color:var(--gold)}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:40px;align-items:center}
+.map{min-height:260px;border-radius:var(--r);background:repeating-linear-gradient(0deg,#dfe6ee 0 1px,transparent 1px 30px),repeating-linear-gradient(90deg,#dfe6ee 0 1px,transparent 1px 30px),#eef2f7;display:flex;align-items:center;justify-content:center;color:var(--muted);border:1px solid var(--line)}
+form.c{display:grid;gap:14px}
+footer{background:#0a1a30;color:#c4d0e2;padding:40px 0;font-size:.95rem}footer a{color:#fff}
+@media(max-width:760px){.menu{display:block}nav{display:none;position:absolute;top:64px;left:0;right:0;background:var(--navy);padding:10px 20px 20px}nav.open{display:block}nav ul{flex-direction:column;gap:6px}nav a{display:block;padding:12px 0}.split{grid-template-columns:1fr}section{padding:52px 0}.hero{padding:70px 0 80px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<header class="bar"><div class="wrap">
+<a class="logo" href="#top">Harbor Lane <span>Inn</span></a>
+<button class="menu" id="menu" aria-expanded="false" aria-controls="nav">Menu</button>
+<nav id="nav" aria-label="Main"><ul><li><a href="#rooms">Rooms</a></li><li><a href="#amenities">Amenities</a></li><li><a href="#reviews">Guests</a></li><li><a href="#area">Area</a></li><li><a href="#contact">Contact</a></li></ul></nav>
+</div></header>
+<main id="top">
+<section class="hero"><div class="wrap">
+<span class="eyebrow">[City], [State]</span>
+<h1>A quiet room and a warm welcome</h1>
+<p>Clean, comfortable rooms, free breakfast and free parking, minutes from [landmark]. Family owned and run.</p>
+<div class="cta"><a class="btn" href="#contact">Book your stay</a><a class="btn ghost" href="#rooms">See the rooms</a></div>
+</div></section>
+<div class="wrap"><form class="book" action="#contact" aria-label="Check availability">
+<div><label for="ci">Check in</label><input id="ci" type="date"></div>
+<div><label for="co">Check out</label><input id="co" type="date"></div>
+<div><label for="gu">Guests</label><select id="gu"><option>1 guest</option><option>2 guests</option><option>3 guests</option><option>4 guests</option></select></div>
+<button class="btn" type="submit">Check rates</button>
+</form></div>
+<section id="rooms"><div class="wrap">
+<span class="eyebrow">Rooms</span><h2>Pick the room that fits your trip</h2>
+<div class="grid">
+<article class="card"><div class="ph">[ROOM PHOTO]</div><div class="in"><h3>Standard King</h3><p>One king bed, work desk, fridge and microwave. Ideal for one or two guests.</p><p class="price">From [$ price] a night</p></div></article>
+<article class="card"><div class="ph">[ROOM PHOTO]</div><div class="in"><h3>Double Queen</h3><p>Two queen beds and room to spread out. A good pick for families and friends.</p><p class="price">From [$ price] a night</p></div></article>
+<article class="card"><div class="ph">[ROOM PHOTO]</div><div class="in"><h3>Suite</h3><p>Separate sitting area, extra space and a kitchenette for longer stays.</p><p class="price">From [$ price] a night</p></div></article>
+</div></div></section>
+<section id="amenities" class="dark"><div class="wrap">
+<span class="eyebrow">Amenities</span><h2>Everything included</h2>
+<ul class="amen">
+<li>Free hot breakfast</li>
+<li>Free Wi-Fi</li>
+<li>Free parking</li>
+<li>24-hour front desk</li>
+<li>Guest laundry</li>
+<li>Pet friendly [fee]</li>
+</ul></div></section>
+<section id="reviews"><div class="wrap">
+<span class="eyebrow">Guests say</span><h2>Kind words from our guests</h2>
+<div class="grid">
+<blockquote class="card in" style="margin:0;padding:22px"><p>"[Guest review: the room was spotless and the staff were so friendly.]"</p><b>[Guest name], [City]</b></blockquote>
+<blockquote class="card in" style="margin:0;padding:22px"><p>"[Guest review: great location and a very good breakfast.]"</p><b>[Guest name], [City]</b></blockquote>
+<blockquote class="card in" style="margin:0;padding:22px"><p>"[Guest review: quiet, comfortable beds, easy check in.]"</p><b>[Guest name], [City]</b></blockquote>
+</div></div></section>
+<section id="area" style="background:#fff"><div class="wrap split">
+<div><span class="eyebrow">The area</span><h2>Close to everything</h2><p>[Distance] to [landmark], [distance] to [restaurants and shopping], and an easy drive to [airport or attraction]. Ask the front desk for our favorite local spots.</p><p><b>Check in</b> [time] &middot; <b>Check out</b> [time]</p></div>
+<div class="map" role="img" aria-label="Map placeholder">[MAP: put your map here]</div>
+</div></section>
+<section id="contact"><div class="wrap split">
+<div><span class="eyebrow">Contact</span><h2>Ready to book?</h2><p>Call us or send a note. We answer fast, and booking direct gets you our best rate.</p>
+<p><b>Phone:</b> <a href="tel:+10000000000">[phone number]</a><br><b>Email:</b> <a href="mailto:info@example.com">[email address]</a><br><b>Address:</b> [street address], [City], [State] [ZIP]</p></div>
+<form class="c" action="#" onsubmit="event.preventDefault();this.querySelector('button').textContent='Thank you, we will reply soon'">
+<div><label for="n">Your name</label><input id="n" required></div>
+<div><label for="e">Email</label><input id="e" type="email" required></div>
+<div><label for="m">Message</label><textarea id="m" rows="4"></textarea></div>
+<button class="btn" type="submit">Send request</button></form>
+</div></section>
+</main>
+<footer><div class="wrap">&copy; <span id="yr">2026</span> Harbor Lane Inn &middot; [street address], [City] &middot; <a href="tel:+10000000000">[phone number]</a></div></footer>
+<script>
+var m=document.getElementById('menu'),n=document.getElementById('nav');
+m.addEventListener('click',function(){var o=n.classList.toggle('open');m.setAttribute('aria-expanded',o)});
+n.addEventListener('click',function(e){if(e.target.tagName==='A'){n.classList.remove('open');m.setAttribute('aria-expanded',false)}});
+document.getElementById('yr').textContent=new Date().getFullYear();
+</script>
+</body>
+</html>
