@@ -27,7 +27,7 @@ if (location.origin === 'https://trivedipos.com') {
     },
     showBrowser: () => ipcRenderer.invoke('tai:show'),
     hideBrowser: () => ipcRenderer.invoke('tai:hide'),
-    previewHtml: html => ipcRenderer.invoke('tai:preview-html', String(html || '')),   // a web page the chat wrote: shown in the browser pane on the right
+    previewHtml: (html, name) => ipcRenderer.invoke('tai:preview-html', String(html || ''), String(name || '')),   // a web page the chat wrote: shown in the browser pane on the right
     openUrl: url => ipcRenderer.invoke('tai:open', String(url || '')),
   });
 }

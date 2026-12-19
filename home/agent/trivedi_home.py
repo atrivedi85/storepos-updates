@@ -12,7 +12,7 @@ Run:  python3 trivedi_home.py            (uses config.json next to this file)
 """
 import base64, ipaddress, json, math, mimetypes, os, re, shutil, signal, socket, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request, uuid
 
-VERSION = '1.25.0'   # 1.25.0 (Dec 19 2026): website builder: build_website from chat, design rules, a starter-page skill pack, the AI looks at the page it built (computer + phone pictures) and fixes mistakes, no invented prices, no more 'I got stuck' on a finished page, optional code.siteModel. 1.23.0 (Dec 19 2026): the chat AI decides to make a picture or video (make_picture / make_video tools; no Picture / Video buttons). 1.20.0/1.21.0: web search in chat and the Files mode brain. 1.22.0: Document mode (TrivediAI makes Word, Excel, PowerPoint and PDF files: planned by the chat model, built by make_doc.py in the Ad Maker's Python; one-time set-up setup-docs.sh). 1.17.0: browser helper for the TrivediAI Desktop app (agent_start / agent_read: the picture reader picks the next click, typing or page change; owner only). 1.16.0: a message after a video changes that video (quick edits, or only the part asked for made again). 1.15.1: ads: photos matched to scenes (picture reader), ~5 s moving scenes, small logo, reviews quoted with a name. 1.15.0: ads: his photos come to life (people move; the picture reader writes what moves), or stay still if he picks it. 1.14.0: ads: his own photos in every scene (shown as they are, slow camera move), words fit the length, American English voice (Kokoro). 1.13.0: pictures in TrivediAI chat questions go to the picture reader. 1.12.1: each answer of the AI stays in the chat (replies). 1.12.0: files (PDF, Word, Excel as text) and screenshots with any request in a code chat; delete a chat. 1.11.0: before and after pictures of each code change (sample data, Chrome on the Mac); a code change keeps going as one chat. 1.10.0: screenshots for code changes, read by Qwen3-VL. 1.9.1: a list of code changes for trivedipos.com/ai/code. 1.9.0: ads and videos are planned from what the business's website says (words + photos). 1.8.0: several pictures per video (each starts a part) and per ad (scene pictures). 1.7.0: DeepSeek V4 Flash in chat (antirez's ds4, started when picked, put away for other work). 1.6.0: Code mode (the owner asks for a change to his projects; made here on a branch, live only when he presses Make it live). 1.5.0: shared with family logins (own creations, own brand kit). 1.4.0: brand kit from the owner's website. 1.3.1: videos up to 60 s (made in parts). 1.1.0 (Dec 15 2026): TrivediAI chat (Ollama). 1.2.0: pictures and video (Draw Things). 1.3.0: Ad Maker
+VERSION = '1.25.1'   # 1.25.1 (Dec 19 2026): the chat AI knows where it is (TrivediAI Desktop with its browser, the website, the Android app) and no longer says it is in a sandbox or cannot open pages; asked to open or show a page, it writes the page again in a webpage block. 1.25.0 (Dec 19 2026): website builder: build_website from chat, design rules, a starter-page skill pack, the AI looks at the page it built (computer + phone pictures) and fixes mistakes, no invented prices, no more 'I got stuck' on a finished page, optional code.siteModel. 1.23.0 (Dec 19 2026): the chat AI decides to make a picture or video (make_picture / make_video tools; no Picture / Video buttons). 1.20.0/1.21.0: web search in chat and the Files mode brain. 1.22.0: Document mode (TrivediAI makes Word, Excel, PowerPoint and PDF files: planned by the chat model, built by make_doc.py in the Ad Maker's Python; one-time set-up setup-docs.sh). 1.17.0: browser helper for the TrivediAI Desktop app (agent_start / agent_read: the picture reader picks the next click, typing or page change; owner only). 1.16.0: a message after a video changes that video (quick edits, or only the part asked for made again). 1.15.1: ads: photos matched to scenes (picture reader), ~5 s moving scenes, small logo, reviews quoted with a name. 1.15.0: ads: his photos come to life (people move; the picture reader writes what moves), or stay still if he picks it. 1.14.0: ads: his own photos in every scene (shown as they are, slow camera move), words fit the length, American English voice (Kokoro). 1.13.0: pictures in TrivediAI chat questions go to the picture reader. 1.12.1: each answer of the AI stays in the chat (replies). 1.12.0: files (PDF, Word, Excel as text) and screenshots with any request in a code chat; delete a chat. 1.11.0: before and after pictures of each code change (sample data, Chrome on the Mac); a code change keeps going as one chat. 1.10.0: screenshots for code changes, read by Qwen3-VL. 1.9.1: a list of code changes for trivedipos.com/ai/code. 1.9.0: ads and videos are planned from what the business's website says (words + photos). 1.8.0: several pictures per video (each starts a part) and per ad (scene pictures). 1.7.0: DeepSeek V4 Flash in chat (antirez's ds4, started when picked, put away for other work). 1.6.0: Code mode (the owner asks for a change to his projects; made here on a branch, live only when he presses Make it live). 1.5.0: shared with family logins (own creations, own brand kit). 1.4.0: brand kit from the owner's website. 1.3.1: videos up to 60 s (made in parts). 1.1.0 (Dec 15 2026): TrivediAI chat (Ollama). 1.2.0: pictures and video (Draw Things). 1.3.0: Ad Maker
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG_PATH = os.environ.get('TRIVEDI_HOME_CONFIG') or os.path.join(HERE, 'config.json')
 POLLERS = 4                      # how many "anything for me?" calls wait at the same time
@@ -382,9 +382,9 @@ def ds_idle_watch():
             ds_stop('not used for %d minutes' % c['idleMinutes'])
 
 
-def ds_run(aid, messages):
+def ds_run(aid, messages, surface=''):
     a = AI[aid]
-    messages = [dict(m, content=web_system(m['content'], False)) if m.get('role') == 'system' else m for m in messages]   # DeepSeek has no web tools
+    messages = [dict(m, content=web_system(m['content'], False, None, False, surface)) if m.get('role') == 'system' else m for m in messages]   # DeepSeek has no web tools
     DS['busy'] += 1
     try:
         with LOCK:
@@ -538,7 +538,30 @@ def build_from(name, args, fallback=''):
     return {'request': req[:4000]} if req else None
 
 
-def web_system(text, tools, media=None, build=False):
+SURFACE_NOTE = {
+    'desktop': ('You are running inside the TrivediAI app on the person\'s Windows PC. A web browser is built into the app, on the right. Any web page or small app you write in a code block whose first line is ```webpage name.html opens in that browser by itself, so the person can try it at once. '
+                'To change it, write the complete updated page again in a new ```webpage block. If they say "open it", "show it", "preview it" or "put it in the browser" after you wrote a page, write the page again in a ```webpage block: that opens it. '),
+    'web': ('You are running on the website trivedipos.com/ai. A page you write in a ```webpage name.html block gets Open preview and Download .html buttons, so afterwards say "Press Open preview to see it." To change it, write the complete updated page again. If they ask to open or show a page you wrote, write it again in a ```webpage block. '),
+    'android': ('You are running in the TrivediAI Android app. Web pages cannot be previewed inside this app, so if the person wants to see a page you wrote, tell them to open trivedipos.com/ai in a browser or use the TrivediAI app on their Windows PC. '),
+    'other': ('You are running in the TrivediAI app or on trivedipos.com/ai. On the website, a page you write in a ```webpage name.html block gets Open preview and Download .html buttons, and in the Windows app it opens in the built-in browser. In the Android app pages cannot be previewed: then tell the person to open trivedipos.com/ai or use the Windows app. '
+              'If they ask to open or show a page you wrote, write it again in a ```webpage block. '),
+}
+SURFACE_RULES = ('Never say you run in a sandbox, or that you cannot open pages, open a browser or make files. Never tell the person to save code into a file and open it themselves. '
+                 'If they ask why something does not work here, say plainly what this app can and cannot do; do not guess a reason.')
+
+
+def surface_name(body, build=False):
+    s = str((body or {}).get('surface') or '').lower()
+    if s in ('desktop', 'web', 'android'):
+        return s
+    return 'desktop' if build else 'other'
+
+
+def surface_text(surface):
+    return SURFACE_NOTE.get(surface) and (SURFACE_NOTE[surface] + SURFACE_RULES)
+
+
+def web_system(text, tools, media=None, build=False, surface=''):
     """The website's system line says nothing about the web; this adds what this Mac can do, right after its first paragraph
     (the person's project notes stay at the very end)."""
     if tools:
@@ -554,6 +577,8 @@ def web_system(text, tools, media=None, build=False):
     if build:
         add += (' You can build a website, web page, landing page or small app for the person with the tool build_website: it builds real files on their PC and shows the result in the browser on the right. '
                 'When they ask you to build or make one, call build_website with what they want. Do not write the page yourself, and do not say it is done. At most one short friendly line.')
+    if surface or build:
+        add += ' ' + (surface_text(surface or 'desktop') or '')
     i = text.find('\n\n')
     return (text[:i] + ' ' + add + text[i:]) if i >= 0 else text + ' ' + add
 
@@ -678,7 +703,7 @@ def web_call(a, name, args):
     return 'Unknown tool ' + str(name)[:40]
 
 
-def ai_run(aid, model, messages, media=None, build=False):
+def ai_run(aid, model, messages, media=None, build=False, surface=''):
     a = AI[aid]
     mt = media_tools(media) + build_tools(build)
     tools = ((web_tools() if web_on() else []) + mt) or None
@@ -689,11 +714,11 @@ def ai_run(aid, model, messages, media=None, build=False):
     def no_tools():
         for m, o in zip(msgs, orig):
             if m.get('role') == 'system':
-                m['content'] = web_system(o, False)
+                m['content'] = web_system(o, False, None, False, surface)
     try:
         for m, o in zip(msgs, orig):   # the one system line (the website's) gets what this Mac can do
             if m.get('role') == 'system':
-                m['content'] = web_system(o, web_on(), [t['function']['name'] for t in mt if t['function']['name'] != 'build_website'], build)
+                m['content'] = web_system(o, web_on(), [t['function']['name'] for t in mt if t['function']['name'] != 'build_website'], build, surface)
         nudged = False
         while True:
             size = sum(len(m.get('content') or '') for m in msgs) // 3 + 4096 + 1600 * sum(len(m.get('images') or []) for m in msgs) + (12000 if tools else 0)   # room for files, pictures and web pages (about 3 letters a token)
@@ -844,7 +869,8 @@ def op_ai_start(a, body):
     mf = b.get('media') if isinstance(b.get('media'), dict) else {}
     mf = {'image': bool(mf.get('image')), 'video': bool(mf.get('video'))}   # DeepSeek has no tools: it just chats
     bf = b.get('build') is True
-    threading.Thread(target=ds_run if model == DS_NAME else ai_run, args=(aid, msgs) if model == DS_NAME else (aid, model, msgs, mf, bf), daemon=True).start()
+    sf = surface_name(b, bf)
+    threading.Thread(target=ds_run if model == DS_NAME else ai_run, args=(aid, msgs, sf) if model == DS_NAME else (aid, model, msgs, mf, bf, sf), daemon=True).start()
     return {'id': aid, 'model': model}, None
 
 
