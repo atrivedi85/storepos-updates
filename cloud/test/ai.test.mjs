@@ -46,6 +46,10 @@ function fakeOllama() {
           const m = n === 0 ? call('web_search', { query: 'blue floral mug where to buy' }) : n === 1 ? call('open_page', { url: 'http://127.0.0.1:1/secret' }) : n === 2 ? call('open_page', { url: 'http://192.168.1.1/router' })
             : n === 3 ? call('open_page', { url: webUrl + '/page/mug' }) : { role: 'assistant', content: 'You can buy it at Mug Shop.\n\nSources:\n- [Mug Shop](' + webUrl + '/page/mug)' };
           return res.end(JSON.stringify({ model: q.model, message: m, done: true })); }
+        if (/MAKEPIC|MAKEVID/.test(lastUser.content) && (q.tools || []).some(t => t.function && /^make_/.test(t.function.name)) && !q.messages.some(m => m.role === 'tool')) {   // Dec 19 2026: the chat AI decides to make a picture / video
+          const vid = /MAKEVID/.test(lastUser.content), nm = vid ? 'make_video' : 'make_picture';
+          if (q.tools.some(t => t.function.name === nm)) return res.end(JSON.stringify({ model: q.model, message: { role: 'assistant', content: /SAYTOO/.test(lastUser.content) ? 'Sure, here it comes.' : '', tool_calls: [{ function: { name: nm, arguments: vid ? { prompt: 'Rain falling on a hotel parking lot at dusk', seconds: 12, shape: 'tall' } : /NOPROMPT/.test(lastUser.content) ? {} : { prompt: 'A hotel lobby at night, warm lamps', shape: 'wide' } } }] }, done: true }));
+        }
         if (q.tools && !webChat) { coded.push(q); return res.end(JSON.stringify({ message: codeStep(q) })); }
         if (q.format === 'json' && /You are the building helper of TrivediAI/.test((q.messages[0] || {}).content || '')) {   // Dec 19 2026: building helper
           buildSeen.push(q); const t = q.messages[1].content;
@@ -1254,4 +1258,30 @@ test('TrivediAI documents (Dec 19 2026): Word, Excel, PowerPoint, PDF files are 
   const tables = L.rows("SELECT name FROM sqlite_master WHERE type='table'").map(t => t.name);
   for (const t of tables) { let dump = ''; try { dump = JSON.stringify(L.rows('SELECT * FROM ' + t)); } catch (err) { continue; } assert.ok(!dump.includes('cleaning checklist for my hotel') && !dump.includes('Room 1'), t + ' holds the document request'); }
   fs.rmSync(path.join(tmp, 'docs-installed'));
+});
+
+test('TrivediAI chat decides itself (Dec 19 2026): "make a picture / video" makes one, a question about pictures is just answered, and the Picture / Video buttons are gone', async () => {
+  await until(async () => (await owner.call('GET', '/api/tai/status')).data.media && (await owner.call('GET', '/api/tai/status')).data.media.ready, 'pictures and video ready');
+  const ask = async (who, text, extra) => { const a = await who.call('POST', '/api/tai/ask', { messages: [{ role: 'user', content: text }], auto: true, ...extra }); assert.equal(a.status, 200, JSON.stringify(a.data)); return answer(who, a.data.id); };
+  // a picture: the chat turn ends with a "make" instruction for the page (same fields Picture mode sends)
+  let got = await ask(owner, 'MAKEPIC make a picture of a hotel lobby at night');
+  assert.deepEqual(got.last.make, { mode: 'image', prompt: 'A hotel lobby at night, warm lamps', shape: 'wide' }); assert.equal(got.text, ''); assert.ok(!('error' in got.last));
+  let q = seen[seen.length - 1], names = q.tools.map(t => t.function.name); assert.deepEqual(names.sort(), ['make_picture', 'make_video', 'open_page', 'web_search']);
+  assert.match(q.messages[0].content, /make pictures and videos/); assert.match(q.tools.find(t => t.function.name === 'make_picture').function.description, /NEVER call it for a question/);
+  // a video: seconds and shape; 12 s is shown as the nearest length the page offers (10)
+  got = await ask(owner, 'MAKEVID SAYTOO make a 12-second video of rain, tall for Instagram');
+  assert.deepEqual(got.last.make, { mode: 'video', prompt: 'Rain falling on a hotel parking lot at dusk', shape: 'tall', seconds: 10 }); assert.equal(got.text, 'Sure, here it comes.', 'a short line may come with it');
+  // no description given: the person's own words are used
+  got = await ask(owner, 'MAKEPIC NOPROMPT a blue door'); assert.equal(got.last.make.mode, 'image'); assert.match(got.last.make.prompt, /^MAKEPIC NOPROMPT a blue door/); assert.equal(got.last.make.shape, 'auto');
+  // a question about pictures: a normal answer and nothing made
+  got = await ask(owner, "What's a good picture size for Facebook?"); assert.match(got.text, /^You asked: What's a good picture size/); assert.ok(!('make' in got.last), 'nothing to make'); assert.ok(seen[seen.length - 1].tools.some(t => t.function.name === 'make_picture'), 'the tools were there, the AI chose not to use them');
+  // anything that is not the website chat (the page's own helper question, the Android app) is never given the tools
+  got = await ask(owner, 'MAKEPIC rewrite this', { auto: false }); assert.ok(!('make' in got.last)); q = seen[seen.length - 1]; assert.ok(!q.tools.some(t => /^make_/.test(t.function.name))); assert.ok(!/cannot make pictures/.test(q.messages[0].content));
+  // a login without pictures & video: no tools, told plainly, and nothing is ever made
+  got = await ask(member, 'MAKEPIC make a picture of a cat'); assert.ok(!('make' in got.last)); q = seen[seen.length - 1];
+  assert.ok(!q.tools.some(t => /^make_/.test(t.function.name))); assert.match(q.messages[0].content, /cannot make pictures or videos for this person right now/);
+  // the page: no Picture / Video buttons in the mode bar; the internal modes, "again" and "change" stay; no word-guessing is used to pick a mode
+  const app = fs.readFileSync(path.join(root, 'cloud/site/ai/app.js'), 'utf8');
+  assert.ok(!/\['image', 'Picture'\]|\['video', 'Video'\]/.test(app), 'no Picture / Video buttons'); assert.match(app, /\[\['chat', 'Chat'\]\]\.concat\(adOn\(\)/);
+  assert.match(app, /data-again/); assert.match(app, /data-change/); assert.match(app, /if \(p\.make\) make = p\.make/); assert.match(app, /function editable\(\)/); assert.match(app, /function guess\(\) \{ return; \}/);
 });

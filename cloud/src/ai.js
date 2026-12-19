@@ -29,6 +29,21 @@ async function models(L) {   // each connected computer's chat models (and how b
   await Promise.all(['mac', 'pc'].map(async w => { if (studioOnline(L, w)) { try { out[w] = (await studioRpc(L, 'ai_models', {}, null, w)).data; } catch (e) { /* treated as not there */ } } }));
   return out;
 }
+function mediaInfo(L) {   // what the Mac and the PC can make: pictures / video (null when neither has told us)
+  const pinfo = studioInfo(L, 'pc'), pm = (pinfo && pinfo.media) || null, mi0 = (L.studio && studioOnline(L) && L.studio.info && L.studio.info.media) || null;
+  return mi0 && pm ? { ...mi0, ready: !!(mi0.ready || pm.ready), image: !!(mi0.image || pm.image), video: !!(mi0.video || pm.video) } : (mi0 || pm);
+}
+// The chat AI may ask for a picture or a video (Dec 19 2026: no Picture / Video buttons any more, the AI decides from the message). The Mac sends what it
+// wants made; this makes sure it is only ever something the page can start as a normal picture / video job.
+const SECS = [3, 5, 8, 10, 15, 20, 30, 45, 60];
+function cleanMake(m) {
+  if (!m || typeof m !== 'object' || (m.mode !== 'image' && m.mode !== 'video')) return null;
+  const prompt = String(m.prompt || '').trim().slice(0, 6000); if (!prompt) return null;
+  const o = { mode: m.mode, prompt, shape: ['wide', 'square', 'tall'].includes(m.shape) ? m.shape : 'auto' };
+  if (m.mode === 'video') { const n = Math.max(1, Math.min(60, Number(m.seconds) || 5)); o.seconds = SECS.reduce((b, x) => (Math.abs(x - n) < Math.abs(b - n) ? x : b), 5); }
+  return o;
+}
+const NO_MEDIA = '\n\nYou cannot make pictures or videos for this person right now. If they ask for one, say so plainly and do not pretend to have made it.';
 const fname = s => String(s || '').replace(/[\u0000-\u001f\\/:*?"<>|]/g, ' ').trim().slice(0, 120);
 const SYSTEM = 'You are TrivediAI, an AI assistant on trivedipos.com. You run on Trivedi POS\'s own computer, not on another company\'s servers. Answer clearly and get to the point. When you write code, put it in a code block. If you are not sure of something, say so plainly instead of guessing. Files the person attaches are given to you as text inside their message.\n\n' +
   'FILES (Dec 16 2026): this chat turns special code blocks into files the person can download. Use them whenever the person asks for a file, a document to print, or a spreadsheet:\n' +
@@ -63,8 +78,7 @@ export async function aiUser(L, req, p, me, H) {
       const names = new Set(((mac && mac.models) || []).map(m => m.name));   // the Mac's models, then the PC's that the Mac does not have
       const r = { ready: !!((mac && mac.ready) || (pc && pc.ready)), busy: ((mac && mac.busy) || 0) + ((pc && pc.busy) || 0), max: ((mac && mac.max) || 0) + ((pc && pc.max) || 0),
         models: [...((mac && mac.models) || []), ...((pc && pc.models) || []).filter(m => m && !names.has(m.name)).map(m => ({ ...m, where: 'pc' }))] };
-      const pinfo = studioInfo(L, 'pc'), pm = (pinfo && pinfo.media) || null, mi0 = (L.studio && studioOnline(L) && L.studio.info && L.studio.info.media) || null;
-      const mi = mi0 && pm ? { ...mi0, ready: !!(mi0.ready || pm.ready), image: !!(mi0.image || pm.image), video: !!(mi0.video || pm.video) } : (mi0 || pm);
+      const mi = mediaInfo(L);
       const mediaSt = media ? (mi ? { ready: !!mi.ready, image: !!mi.image, video: !!mi.video, why: String(mi.why || '').slice(0, 200) } : { ready: false, image: false, video: false, why: 'Update Trivedi Home on the Mac to make pictures and video.' }) : null;
       const ai2 = (studioInfo(L) || {}).ad || null;   // ads and Code mode: the Mac only
       const ad = media ? (ai2 ? { ready: !!ai2.ready, voice: !!ai2.voice, captions: !!ai2.captions, why: String(ai2.why || '').slice(0, 200) } : { ready: false, voice: false, captions: false, why: 'Update Trivedi Home on the Mac to make ads.' }) : null;
@@ -236,8 +250,11 @@ export async function aiUser(L, req, p, me, H) {
       order = order.filter(w => ms[w] || (w === 'mac' && studioOnline(L)));
       if (!order.length) order = ['mac'];
       let r = null, w = order[0], last = null;
+      const wants = b.auto === true, mi = media && wants ? mediaInfo(L) : null,   // only the website page (sends auto:true) can start what the AI makes; the Android app and old pages get plain chat
+         canMake = { image: !!(mi && mi.ready && mi.image), video: !!(mi && mi.ready && mi.video) };   // which of make_picture / make_video the AI is given
+      if (wants && !canMake.image && !canMake.video) notes += NO_MEDIA;
       for (const x of order) {
-        const body = new TextEncoder().encode(JSON.stringify({ model: !want || has(x, want) || x === order[0] ? want : '', messages: [{ role: 'system', content: SYSTEM + notes }, ...msgs] }));
+        const body = new TextEncoder().encode(JSON.stringify({ model: !want || has(x, want) || x === order[0] ? want : '', media: canMake, messages: [{ role: 'system', content: SYSTEM + notes }, ...msgs] }));
         try { r = (await rpcOn(L, x, 'ai_start', {}, body)).data; w = x; break; } catch (e) { last = e; if (![400, 503].includes(e.code)) throw e; }
       }
       if (!r) throw last;
@@ -300,7 +317,8 @@ export async function aiUser(L, req, p, me, H) {
       if (M.ans.get(id) !== me.username) return H.json(404, { error: 'That answer is no longer available. Ask again.' });
       const r = (await rpcOn(L, W(id), 'ai_read', { id: bare(id), from: Math.max(0, Number(url.searchParams.get('from')) || 0) })).data;
       if (r.done) { if (M.run.get(me.username) === id) M.run.delete(me.username); }
-      return H.json(200, { text: r.text || '', next: r.next || 0, done: !!r.done, ...(r.error ? { error: r.error } : {}), stats: r.stats || {}, thinking: !!r.thinking, ...(r.status ? { status: String(r.status).slice(0, 200) } : {}) });   // no empty "error": the Android app treats any "error" key as a failure ("Error 200", Dec 19 2026)
+      const make = media ? cleanMake(r.make) : null;   // the AI chose to make a picture or video: the page starts that job (only when this login may make them)
+      return H.json(200, { text: r.text || '', next: r.next || 0, done: !!r.done, ...(r.error ? { error: r.error } : {}), ...(make ? { make } : {}), stats: r.stats || {}, thinking: !!r.thinking, ...(r.status ? { status: String(r.status).slice(0, 200) } : {}) });   // no empty "error": the Android app treats any "error" key as a failure ("Error 200", Dec 19 2026)
     }
     if (p.startsWith('/api/tai/code')) {   // Code mode (Dec 16 2026): the site owner asks the Mac AI to change one of his projects; live only when he presses Make it live
       if (!me.admin) return H.json(403, { error: 'Code mode is only for the site owner.' });

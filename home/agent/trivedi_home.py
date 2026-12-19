@@ -463,7 +463,55 @@ def web_tools():
                                               'parameters': {'type': 'object', 'properties': {'url': {'type': 'string', 'description': 'Full http or https address'}}, 'required': ['url']}}}]
 
 
-def web_system(text, tools):
+# Pictures and video from chat (Dec 19 2026): there are no Picture / Video buttons any more. The chat model gets two more tools and decides from the message.
+# When it calls one, the chat turn ends and the page gets a "make" instruction (a['make']); the page then starts the usual picture / video job.
+MAKE_SHAPES = ('auto', 'square', 'wide', 'tall')
+MAKE_TOOLS = {'make_picture': 'image', 'make_video': 'video'}
+
+
+def media_tools(flags):
+    """flags: {'image': bool, 'video': bool} from the website (what this login may make and what is ready)."""
+    flags = flags if isinstance(flags, dict) else {}
+    shape = {'type': 'string', 'enum': list(MAKE_SHAPES), 'description': 'auto (default), square, wide (landscape) or tall (portrait, for phones, Instagram stories, TikTok)'}
+    out = []
+    if flags.get('image'):
+        out.append({'type': 'function', 'function': {'name': 'make_picture', 'description': 'Make a NEW picture with the picture maker. Call this ONLY when the person asks you to create, draw, design or generate a picture, image, logo, poster or photo. '
+                                                   'NEVER call it for a question or advice about pictures (sizes, tips, what a picture shows). If the person attached a photo and wants it changed or restyled, call it too: the photo is used as the start. '
+                                                   'prompt = a full, vivid description of the picture in English (subject, place, light, style); when the person is changing an earlier picture, write the whole new description.',
+                                                   'parameters': {'type': 'object', 'properties': {'prompt': {'type': 'string', 'description': 'Full description of the picture'}, 'shape': shape}, 'required': ['prompt']}}})
+    if flags.get('video'):
+        out.append({'type': 'function', 'function': {'name': 'make_video', 'description': 'Make a NEW video with the video maker. Call this ONLY when the person asks you to create, make or generate a video or clip (or to turn an attached photo into a video). '
+                                                   'NEVER call it for a question or advice about videos. If the person attached a photo and asks for a video from it, call it: the photo is the start of the video. '
+                                                   'prompt = a full description of what the video shows and how the camera moves, in English; when changing an earlier video, write the whole new description.',
+                                                   'parameters': {'type': 'object', 'properties': {'prompt': {'type': 'string', 'description': 'Full description of the video'}, 'seconds': {'type': 'integer', 'description': 'Length in seconds, 1 to 60 (default 5)'}, 'shape': shape}, 'required': ['prompt']}}})
+    return out
+
+
+def make_from(name, args, fallback=''):
+    """The page's "make this" instruction from a make_picture / make_video call (None if it is not one)."""
+    mode = MAKE_TOOLS.get(name)
+    if not mode:
+        return None
+    if isinstance(args, str):
+        try:
+            args = json.loads(args)
+        except Exception:
+            args = {}
+    args = args if isinstance(args, dict) else {}
+    prompt = str(args.get('prompt') or '').strip() or str(fallback or '').strip()
+    if not prompt:
+        return None
+    shape = str(args.get('shape') or 'auto').lower()
+    out = {'mode': mode, 'prompt': prompt[:6000], 'shape': shape if shape in MAKE_SHAPES else 'auto'}
+    if mode == 'video':
+        try:
+            out['seconds'] = max(1, min(60, int(float(args.get('seconds') or 5))))
+        except Exception:
+            out['seconds'] = 5
+    return out
+
+
+def web_system(text, tools, media=None):
     """The website's system line says nothing about the web; this adds what this Mac can do, right after its first paragraph
     (the person's project notes stay at the very end)."""
     if tools:
@@ -472,6 +520,10 @@ def web_system(text, tools):
                '(for example [Store name](https://...)). Never say that you cannot browse the internet.')
     else:
         add = 'You cannot browse the internet right now.'
+    if media:
+        add += (' You can also make pictures and videos for the person with your tools (' + ', '.join(media) + '): the picture or video appears in the chat after you call one. '
+                'Use a tool only when the person asks you to make one; if they only ask a question about pictures or videos, or about a photo they attached, just answer. '
+                'When you call one, do not describe the result and do not claim it is done: at most one short friendly line.')
     i = text.find('\n\n')
     return (text[:i] + ' ' + add + text[i:]) if i >= 0 else text + ' ' + add
 
@@ -596,9 +648,10 @@ def web_call(a, name, args):
     return 'Unknown tool ' + str(name)[:40]
 
 
-def ai_run(aid, model, messages):
+def ai_run(aid, model, messages, media=None):
     a = AI[aid]
-    tools = web_tools() if web_on() else None
+    mt = media_tools(media)
+    tools = ((web_tools() if web_on() else []) + mt) or None
     msgs = [dict(m) for m in messages]
     orig = [m.get('content') for m in msgs]
     used = 0
@@ -610,7 +663,7 @@ def ai_run(aid, model, messages):
     try:
         for m, o in zip(msgs, orig):   # the one system line (the website's) gets what this Mac can do
             if m.get('role') == 'system':
-                m['content'] = web_system(o, bool(tools))
+                m['content'] = web_system(o, web_on(), [t['function']['name'] for t in mt])
         nudged = False
         while True:
             size = sum(len(m.get('content') or '') for m in msgs) // 3 + 4096 + 1600 * sum(len(m.get('images') or []) for m in msgs) + (12000 if tools else 0)   # room for files, pictures and web pages (about 3 letters a token)
@@ -658,6 +711,13 @@ def ai_run(aid, model, messages):
                             a['stats'] = {'words': n, 'perSec': round(n / (d / 1e9), 1) if d else 0}
             if retry:
                 continue
+            if mt and 'tools' in payload and not a['stop'].is_set():   # the AI chose to make a picture or video: the turn ends here and the page starts the job
+                lastq = [m.get('content') or '' for m in msgs if m.get('role') == 'user'][-1:] or ['']
+                mk = next((x for x in (make_from(str(((c or {}).get('function') or {}).get('name') or ''), ((c or {}).get('function') or {}).get('arguments'), lastq[0]) for c in calls) if x), None)
+                if mk and ((mk['mode'] == 'image' and (media or {}).get('image')) or (mk['mode'] == 'video' and (media or {}).get('video'))):
+                    with LOCK:
+                        a['make'] = mk
+                    break
             if used and not said.strip() and not a['stop'].is_set() and not nudged and (not calls or 'tools' not in payload):   # searched, then said nothing or asked for a tool it may not use (Dec 19 2026): ask once, plainly
                 nudged = True
                 used = WEB_MAX_CALLS   # no more tools: it has to write the answer now
@@ -741,7 +801,9 @@ def op_ai_start(a, body):
             raise ValueError('TrivediAI is busy with other people right now. Try again in a moment.')
         aid = uuid.uuid4().hex[:16]
         AI[aid] = {'text': '', 'done': False, 'error': '', 'stop': threading.Event(), 'at': time.time(), 'stats': {}, 'thinking': False, 'status': '', 'model': model}
-    threading.Thread(target=ds_run if model == DS_NAME else ai_run, args=(aid, msgs) if model == DS_NAME else (aid, model, msgs), daemon=True).start()
+    mf = b.get('media') if isinstance(b.get('media'), dict) else {}
+    mf = {'image': bool(mf.get('image')), 'video': bool(mf.get('video'))}   # DeepSeek has no tools: it just chats
+    threading.Thread(target=ds_run if model == DS_NAME else ai_run, args=(aid, msgs) if model == DS_NAME else (aid, model, msgs, mf), daemon=True).start()
     return {'id': aid, 'model': model}, None
 
 
@@ -755,6 +817,8 @@ def op_ai_read(a, body):
         out = {'text': text, 'next': frm + len(text), 'done': v['done'] and frm + len(text) >= len(v['text']), 'error': v['error'], 'stats': v['stats'], 'thinking': v['thinking'], 'model': v['model']}
         if v.get('status'):
             out['status'] = v['status']
+        if v.get('make'):
+            out['make'] = v['make']
         if v['done']:
             v['at'] = time.time()
     return out, None

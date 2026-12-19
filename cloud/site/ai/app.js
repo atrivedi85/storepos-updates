@@ -146,7 +146,7 @@ function shell() {
           <div class="crow"><div class="plus"><button type="button" class="ib" id="clip" aria-label="Add photos, files or a picture from the camera" aria-expanded="false">${I.plus}</button>
             <div class="pmenu" id="pmenu" hidden><button type="button" id="pmFiles">${I.clip}<span>Add photos or files <i>Pictures, PDF, Word, Excel, text</i></span></button><button type="button" id="pmCam">${I.cam}<span>Take a photo <i>For example a math problem to solve</i></span></button></div></div>
             <input type="file" id="file" multiple hidden><input type="file" id="cam" accept="image/*" capture="environment" hidden>
-            ${modesOn() ? `<div class="modes" id="modes"><div class="seg" role="radiogroup" aria-label="What to make">${(mediaOn() ? [['chat', 'Chat'], ['image', 'Picture'], ['video', 'Video']] : [['chat', 'Chat']]).concat(adOn() ? [['ad', 'Ad']] : []).concat(docOn() ? [['doc', 'Document']] : []).concat(deskAllowed() ? [['browser', 'Browser']] : []).concat(compOn() ? [['computer', 'Computer']] : []).concat(buildOn() ? [['build', 'Code']] : []).concat(filesOn() ? [['files', 'Files']] : []).concat(codeOn() ? [['code', 'Code']] : []).map(([k, t]) => '<button type="button" role="radio" data-mode="' + k + '">' + t + '</button>').join('')}</div>
+            ${modesOn() ? `<div class="modes" id="modes"><div class="seg" role="radiogroup" aria-label="What to make">${[['chat', 'Chat']].concat(adOn() ? [['ad', 'Ad']] : []).concat(docOn() ? [['doc', 'Document']] : []).concat(deskAllowed() ? [['browser', 'Browser']] : []).concat(compOn() ? [['computer', 'Computer']] : []).concat(buildOn() ? [['build', 'Code']] : []).concat(filesOn() ? [['files', 'Files']] : []).concat(codeOn() ? [['code', 'Code']] : []).map(([k, t]) => '<button type="button" role="radio" data-mode="' + k + '">' + t + '</button>').join('')}</div>
           <label class="opt" id="shapeL">Shape <select id="shape"><option value="auto">Automatic</option><option value="wide">Wide</option><option value="square">Square</option><option value="tall">Tall (phone)</option></select></label>
           <label class="opt" id="secsL">Length <select id="secs"><option value="3">3 seconds</option><option value="5">5 seconds</option><option value="8">8 seconds</option><option value="10">10 seconds</option><option value="15">15 seconds</option><option value="20">20 seconds</option><option value="30">30 seconds</option><option value="45">45 seconds</option><option value="60">1 minute</option></select></label>
           <span class="adopts" id="docOpts" hidden><label class="opt">Make a <select id="docKind"><option value="auto">Let the AI pick</option><option value="word">Word document</option><option value="excel">Excel spreadsheet</option><option value="powerpoint">PowerPoint slides</option><option value="pdf">PDF</option></select></label></span>
@@ -377,6 +377,7 @@ async function send(text) {
   if (!text && pics.length) text = pics.length > 1 ? 'What is in these pictures?' : 'What is in this picture?';
   if (!text || busy) return;
   if (!cur) { cur = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), msgs: [], proj: newProj }; chats.unshift(cur); newProj = ''; }
+  const photos = pics.map(x => x.file).filter(Boolean);   // the photos he added: if the AI decides to make a picture / video from them, they are its start
   const um = { role: 'user', content: text }; if (docs.length) { um.docs = docs.map(d => ({ name: d.name, kind: d.kind, chars: d.chars, text: d.text })); docs = []; drawAtt(); }
   if (pics.length) { um.at = Date.now(); um.imgs = pics.map(x => ({ name: x.name, thumb: x.thumb })); BIG[um.at] = pics.map(x => x.big); pics = []; drawAtt(); }
   cur.msgs.push(um); const a = { role: 'assistant', content: '', wait: true, at: Date.now() }; cur.msgs.push(a);
@@ -384,22 +385,33 @@ async function send(text) {
   const t0 = Date.now();
   try {
     let room = 4;   // at most 4 pictures go with a question: the newest ones (full size while the page is open, else the small copy)
-    const list = cur.msgs.slice(0, -1).filter(m => !m.media && !m.ask && m.content).map(m => ({ role: m.role, content: withDocs(m), m })).reverse().map(o => {
+    const list = cur.msgs.slice(0, -1).map(m => m.media ? mediaNote(m) : !m.ask && m.content ? { role: m.role, content: withDocs(m), m } : null).filter(Boolean).reverse().map(o => {
       const x = { role: o.role, content: o.content }; if (o.m.imgs && o.m.imgs.length && room > 0) { const all = BIG[o.m.at] || o.m.imgs.map(i => i.thumb); x.images = all.slice(0, room).map(u => String(u).replace(/^data:image\/\w+;base64,/, '')); room -= x.images.length; } return x; }).reverse();
-    const r = await api('POST', 'ask', { model: $('#model').value, project: cur.proj || '', messages: list });
-    busy.id = r.id; let from = 0, miss = 0;
+    const r = await api('POST', 'ask', { model: $('#model').value, project: cur.proj || '', auto: true, messages: list });
+    busy.id = r.id; let from = 0, miss = 0, make = null;
     for (;;) {
       await new Promise(res => setTimeout(res, 450));
       let p; try { p = await api('GET', 'part?id=' + r.id + '&from=' + from); miss = 0; } catch (e) { if (e.status === 404 || ++miss > 6) throw e; continue; }
       if (p.text) { a.content += p.text; from = p.next; }
       a.thinking = p.thinking && !a.content; a.status = p.status || '';
       if (p.error) a.error = p.error;
+      if (p.make) make = p.make;   // the AI decided the message asks for a picture or a video
       if (p.done) { a.meta = (r.model || '').replace(/:latest$/, '') + ' · ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s' + (busy.stopped ? ' · stopped' : ''); break; }
       drawThread(true);
     }
   } catch (e) { a.error = e.message; }
-  a.wait = false; delete a.thinking; delete a.status; if (!a.content && !a.error) a.error = 'No answer came back. Try again.';
+  a.wait = false; delete a.thinking; delete a.status;
+  if (make && !a.error) {   // Dec 19 2026: no Picture / Video buttons: the AI chose to make one. Start the same job Picture / Video mode would (with his photos, if he added any).
+    if (!a.content.trim()) cur.msgs.pop(); else delete a.meta;
+    setBusy(null); drawChats(); drawThread(true); $('#q').focus();
+    return sendMedia(make.prompt, { mode: make.mode, shape: make.shape, seconds: make.seconds, files: photos });
+  }
+  if (!a.content && !a.error) a.error = 'No answer came back. Try again.';
   setBusy(null); save(); drawThread(true); $('#q').focus();
+}
+function mediaNote(m) {   // what the AI made earlier, in words, so "make it night" can be written as a full new description
+  const x = m.media; if (!x || (x.mode !== 'image' && x.mode !== 'video') || !x.prompt) return null;
+  return { role: 'assistant', content: '(I made a ' + (x.mode === 'video' ? 'video' : 'picture') + ' for the person. The description I used: ' + String(x.prompt).slice(0, 600) + ')', m: {} };
 }
 /* ----- pictures and video (site owner): made on the Mac by Draw Things; the files stay on the Mac ----- */
 const VWORDS = /\b(video|videos|clip|animate|animation|animated|movie|film)\b/i, PWORDS = /\b(picture|pictures|image|images|photo|photos|drawing|logo|poster|illustration|wallpaper|flyer|painting|artwork)\b/i, MAKE = /\b(make|create|generate|draw|design|paint|render|produce|give me|show me|turn)\b/i;
@@ -593,16 +605,17 @@ async function askOnce(prompt) {
   for (let i = 0; i < 900; i++) { await new Promise(res => setTimeout(res, 500)); const p = await api('GET', 'part?id=' + r.id + '&from=' + from); text += p.text || ''; from = p.next; if (p.error) throw new Error(p.error); if (p.done) break; }
   return text.trim();
 }
-async function sendMedia(text) {
+async function sendMedia(text, auto) {   // auto: the AI chose to make it from a Chat message {mode, shape, seconds, files} (the question and its photos are already in the chat)
   if (!text) { $('#q').focus(); return; }
   if (!cur) { cur = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), msgs: [], proj: newProj }; chats.unshift(cur); newProj = ''; }
-  const edit = !!(attach && attach.from && attach.video);
-  const prev = !edit && !againing && !attach && !more.length && text.length < 400 && FOLLOW.test(text) && !NEWONE.test(text) ? lastAsk() : null; againing = false;
-  const a = attach, extra = mode === 'video' ? more.slice() : [], ask = { prompt: text, shape, seconds: secs };
-  const md = { key: 'k' + Date.now().toString(36), mode, edit: edit || undefined, state: prev ? 'rewriting' : a && a.file ? 'uploading' : 'waiting', prompt: text, ask };
-  cur.msgs.push({ role: 'user', content: text, ask: mode, src: a ? { name: a.name, video: !!a.video, local: a.local || a.thumb || '', from: a.from || '' } : null, pics: extra.length || undefined });
+  const edit = !auto && !!(attach && attach.from && attach.video), kind = auto ? auto.mode : mode;
+  const prev = !auto && !edit && !againing && !attach && !more.length && text.length < 400 && FOLLOW.test(text) && !NEWONE.test(text) ? lastAsk() : null; againing = false;
+  const af = auto ? auto.files || [] : [], fo = f => ({ file: f, name: f.name || 'photo.jpg', video: false });
+  const a = auto ? (af[0] ? fo(af[0]) : null) : attach, extra = kind === 'video' ? (auto ? af.slice(1, 8).map(fo) : more.slice()) : [], ask = auto ? { prompt: text, shape: auto.shape || 'auto', seconds: auto.seconds || 5 } : { prompt: text, shape, seconds: secs };
+  const md = { key: 'k' + Date.now().toString(36), mode: kind, edit: edit || undefined, state: prev ? 'rewriting' : a && a.file ? 'uploading' : 'waiting', prompt: text, ask };
+  if (!auto) cur.msgs.push({ role: 'user', content: text, ask: mode, src: a ? { name: a.name, video: !!a.video, local: a.local || a.thumb || '', from: a.from || '' } : null, pics: extra.length || undefined });
   cur.msgs.push({ role: 'assistant', content: '', media: md });
-  attach = null; more = []; $('#q').value = ''; $('#q').style.height = 'auto'; picked = false; mode = 'chat'; drawAtt();
+  if (!auto) { attach = null; more = []; $('#q').value = ''; $('#q').style.height = 'auto'; picked = false; mode = 'chat'; drawAtt(); }
   drawChats(); drawThread(); save();
   try {
     let prompt = text;
@@ -617,7 +630,7 @@ async function sendMedia(text) {
       md.state = 'waiting'; save(); drawThread(true);
     }
     const r = await api('POST', 'media', { mode: md.mode, prompt, shape: md.ask.shape, seconds: md.ask.seconds, source: !!(a && a.file), from: a && a.from ? a.from : '', change: edit ? text : '' });
-    md.job = r.job.id; const um = cur.msgs[cur.msgs.length - 2]; if (um.src) um.src.job = a.from || md.job; save();
+    md.job = r.job.id; const um = cur.msgs[cur.msgs.length - 2]; if (um && um.src) um.src.job = a.from || md.job; save();
     if (a && a.file) {
       const files = [a].concat(extra), all = files.reduce((n, f) => n + f.file.size, 0); let done = 0;
       for (const [i, f] of files.entries()) { await upload('/api/tai/media/upload?job=' + md.job + (i ? '&kind=source' + (i + 1) : ''), f.file, p => { md.pct = Math.round((done + f.file.size * p / 100) / all * 100); drawThread(true); }); done += f.file.size; }
