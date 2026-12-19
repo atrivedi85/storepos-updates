@@ -1,5 +1,5 @@
 'use strict';
-const { isSensitiveField, isRiskyClick, safeUrl } = require('./safety');
+const { isSensitiveField, isRiskyClick, isSearchField, safeUrl } = require('./safety');
 
 const MAX_STEPS = 40, POLL_MS = 1000, POLL_MAX_MS = 4 * 60 * 1000;
 const sleepReal = ms => new Promise(r => setTimeout(r, ms));
@@ -84,7 +84,8 @@ class Agent {
       this.note(a, 'The person typed it themselves (the app never sees it).'); return false;
     }
     // Anything that saves, sends, deletes, pays and so on needs a Yes.
-    if (a.risky === true || (kind === 'click' && isRiskyClick(meta))) {
+    const enterInForm = kind === 'key' && String(a.key) === 'Enter' && this.lastTyped && !isSearchField(this.lastTyped);   // Enter after typing in a form can save or send it
+    if (a.risky === true || (kind === 'click' && isRiskyClick(meta)) || enterInForm) {
       this.emit({ type: 'confirm', say, label, step });
       const r = await this.wait(); this.check();
       if (!r.yes) { this.note(a, 'The person said no'); return false; }
@@ -92,11 +93,11 @@ class Agent {
     this.emit({ type: 'step', say, step });
     let result = '';
     try {
-      if (kind === 'click') result = await this.pane.click(ref);
-      else if (kind === 'type') result = await this.pane.type(ref, String(a.text == null ? '' : a.text));
+      if (kind === 'click') { result = await this.pane.click(ref); this.lastTyped = null; }
+      else if (kind === 'type') { result = await this.pane.type(ref, String(a.text == null ? '' : a.text)); this.lastTyped = meta || {}; }
       else if (kind === 'key') result = await this.pane.key(String(a.key || ''));
       else if (kind === 'scroll') result = await this.pane.scroll(a.direction === 'up' ? 'up' : 'down');
-      else if (kind === 'navigate') result = await this.pane.navigate(safeUrl(a.url));
+      else if (kind === 'navigate') { result = await this.pane.navigate(safeUrl(a.url)); this.lastTyped = null; }
       else if (kind === 'back') result = await this.pane.back();
       else if (kind === 'wait') result = await this.pane.wait();
       await this.pane.settle();

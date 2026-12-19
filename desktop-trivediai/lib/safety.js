@@ -12,7 +12,10 @@ const SENSITIVE_SOURCE = [
 const SENSITIVE_RE = new RegExp(SENSITIVE_SOURCE, 'i');
 
 // Clicks that need a Yes from the person first (the owner's list).
-const RISKY_RE = /save|submit|send|delete|remove|publish|buy|pay|purchase|order|confirm|apply|restart|reboot|reset|block|disable|uninstall|sign out|log out|install|upgrade|update|create|add/i;
+const RISKY_RE = /\b(save|submit|send|delete|remove|publish|buy|pay|purchase|order|confirm|apply|restart|reboot|reset|block|disable|uninstall|sign out|log out|install|upgrade|update|create|add)\b/i;   // whole words: "Address" or "Download" do not ask
+// A field where Enter only searches (Enter anywhere else may save or send a form, so it asks first).
+const SEARCH_RE = /search|query|filter|find|^q$/i;
+function isSearchField(meta) { return !!meta && (String(meta.type || '').toLowerCase() === 'search' || [meta.name, meta.id, meta.label, meta.placeholder, meta.role].some(v => v && SEARCH_RE.test(String(v)))); }
 
 function isSensitiveField(meta) {
   if (!meta) return false;
@@ -28,4 +31,4 @@ function isRiskyClick(meta) {
 function safeUrl(u) {
   try { const x = new URL(String(u)); return x.protocol === 'http:' || x.protocol === 'https:' ? x.href : null; } catch (e) { return null; }
 }
-module.exports = { SENSITIVE_SOURCE, SENSITIVE_RE, RISKY_RE, isSensitiveField, isRiskyClick, safeUrl };
+module.exports = { SENSITIVE_SOURCE, SENSITIVE_RE, RISKY_RE, isSensitiveField, isRiskyClick, isSearchField, safeUrl };

@@ -69,3 +69,11 @@ test('stops after 40 steps; history is capped at 30', async () => {
   const { agent, events, bodies } = setup(Array(60).fill({ do: 'wait' }));
   await agent.run(); assert.equal(events.at(-1).type, 'error'); assert.equal(bodies.length, 40); assert.equal(bodies[39].history.length, 30);
 });
+test('Enter after typing in a form asks first; Enter in a search box does not', async () => {
+  let s = setup([{ do: 'type', ref: 1, text: 'Pool lights' }, { do: 'key', key: 'Enter' }, { do: 'done', answer: 'k' }], { 1: { tag: 'input', type: 'text', label: 'Automation name' } });
+  let p = s.agent.run(); await tick();
+  assert.ok(s.events.some(e => e.type === 'confirm')); assert.ok(!s.log.some(l => l[0] === 'key'));
+  s.agent.reply({ yes: true }); await p; assert.ok(s.log.some(l => l[0] === 'key'));
+  s = setup([{ do: 'type', ref: 1, text: 'lights' }, { do: 'key', key: 'Enter' }, { do: 'done', answer: 'k' }], { 1: { tag: 'input', type: 'search', label: 'Search' } });
+  await s.agent.run(); assert.ok(!s.events.some(e => e.type === 'confirm')); assert.ok(s.log.some(l => l[0] === 'key'));
+});
