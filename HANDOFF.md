@@ -120,6 +120,8 @@ The entry names the agent and app, explains what changed, links the branch, comm
 
 ## Log
 
+- **Dec 18 9:00 pm, Claude (branch `tai-video-edit`, NOT live):** TrivediAI 1.16.0: a message after a finished video or ad changes THAT video (owner: "it starts with a new video every time"). The Mac's chat model picks quick edits done with ffmpeg on the video itself (keep/cut/speed/text/music/sound/volume/voice/light/shape) or a remake of only the part(s) asked for (first frame changed with Qwen Image Edit, then that part made again; other parts kept). Ads: quick edits only. Website: `change` passed with `from` in /api/tai/media; app.js `editable()`/`editsNow()` (tap Chat for a normal question). Test file 39 on the Mac. Left: owner OK, merge, install on the Mac.
+
 - **Dec 18 8:00 pm, Claude:** Owner: disconnect the PC (he has ordered two new Macs, one with 256 GB, to be set up as helpers instead). PC unpaired on the website (computers: mac only). PC picture work dropped; `PC_PICTURES = "off"` stays. The helper files on the PC (C:\TrivediHome, task "TrivediAI PC helper") are left for the owner to remove.
 
 - **Dec 18 8:00 pm, Claude:** PC helper connected (studio shows "Your PC is connected"); a chat with gpt-oss 20B on the PC worked (43 s incl. load). PC pictures got stuck loading Z-Image (32 GB RAM: Disk 100%, GPU 0%), so `PC_PICTURES = "off"` in wrangler.toml [vars] sends new pictures to the Mac; ai.js reads `L.env.PC_PICTURES`. NOT finished: load the text reader and the picture model one after another in pc_draw.py (or more RAM), then remove the var.

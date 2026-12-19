@@ -42,6 +42,12 @@ function fakeOllama() {
         if (q.tools) { coded.push(q); return res.end(JSON.stringify({ message: codeStep(q) })); }
         if ((q.messages[0] || {}).images) { looked.push(q); return res.end(JSON.stringify({ message: { role: 'assistant', content: 'The Hotel Desk home screen. A blue button labelled "Check-in" sits at the bottom left; it is circled in red. Picture bytes: ' + Buffer.from(q.messages[0].images[0], 'base64').toString() } })); }   // Code mode: the AI answers with tool calls
         if (q.stream === false && !q.format && !q.tools) { planned.push(q); return res.end(JSON.stringify({ message: { role: 'assistant', content: 'A bright indoor shooting range in Evansville, Indiana: a customer in ear protection aims at a paper target in lane 3 while an instructor watches, slow dolly forward.' } })); }
+        if (q.stream === false && q.format === 'json' && /You change a video that was already made/.test(q.messages[0].content)) {   // Dec 18 2026: a change to a video
+          edits.push(q); const ask = q.messages[0].content.match(/THE PERSON ASKS: "(.*)"/)[1];
+          const plan = /shorter/.test(ask) ? { type: 'quick', steps: [{ do: 'keep', from: 0, to: 6 }, { do: 'text', words: 'Grand Opening', where: 'top', from: 0, to: 3 }, { do: 'fly', x: 1 }], did: 'Made it 6 seconds long and put "Grand Opening" at the top.' }
+            : /red/.test(ask) ? { type: 'remake', parts: [2], change: 'make the truck red', prompt: 'a long coastal drive in a red truck', did: 'The truck is red in the last part.' }
+            : /music/.test(ask) ? { type: 'quick', steps: [{ do: 'music', on: true }], did: 'Added your music.' } : { type: 'quick', steps: [], did: '' };
+          return res.end(JSON.stringify({ message: { role: 'assistant', content: JSON.stringify(plan) } })); }
         if (q.stream === false && q.format === 'json') { planned.push(q); return res.end(JSON.stringify({ message: { role: 'assistant', content: JSON.stringify({ scenes: [
           { say: 'ફ્લાયફાસ્ટ સાથે પાર્સલ મોકલો.', show: 'A delivery truck on a highway at sunrise.', caption: 'ઉના → જૂનાગઢ', seconds: 4 },
           { say: 'ઝડપી, સલામત, વિશ્વસનીય.', show: 'A worker scans a parcel in a warehouse.', caption: '', seconds: 3 },
@@ -59,7 +65,7 @@ function fakeOllama() {
   });
 }
 // Code mode stand-in AI: goes through the tools step by step, and tries twice to change files it must not touch.
-let coded = [], looked = [];
+let coded = [], looked = [], edits = [];
 function codeStep(q) {
   const done = q.messages.filter(m => m.role === 'tool').length, more = q.messages.some(m => m.role === 'user' && /asked for this as well/.test(m.content));
   const call = (name, args) => ({ role: 'assistant', content: '', tool_calls: [{ function: { name, arguments: args } }] });
@@ -137,7 +143,7 @@ open(a[a.index('--out') + 1], 'w', encoding='utf-8').write('caption:' + a[a.inde
   py('ffmpeg', `a = sys.argv[1:]
 open(${JSON.stringify(path.join(tmp, 'ffmpeg.log'))}, 'a', encoding='utf-8').write(json.dumps(a, ensure_ascii=False) + '\\n')
 if '-encoders' in a: print(' V..... libx264  H.264'); sys.exit(0)
-if a[-2] == '-i' or a[-1].endswith(('.mp3', '.m4a')): print('  Duration: 00:00:12.00, start: 0'); sys.exit(0)
+if a[-2] == '-i' or a[-1].endswith(('.mp3', '.m4a')): print('  Duration: 00:00:12.00, start: 0\\n  Stream #0:0: Video: h264 (High), yuv420p, 1280x768, 25 fps'); sys.exit(0)
 open(a[-1], 'wb').write(b'AD' + bytes(range(256)) * 100)
 `);
   return py('draw-things-cli', `a = sys.argv[1:]
@@ -401,6 +407,36 @@ test('TrivediAI: a video longer than 10 s is made in parts that carry on from ea
   await owner.call('POST', '/api/tai/media/cancel', { job: cut.data.job.id }); assert.equal((await made(owner, cut.data.job.id, 40000)).state, 'cancelled');
 });
 
+
+test('TrivediAI: a message after a video changes THAT video: quick edits on the video itself, or only the part asked for made again (Dec 18 2026)', async () => {
+  const v = await owner.call('POST', '/api/tai/media', { mode: 'video', prompt: 'a long coastal drive', seconds: 20, shape: 'wide' }); const j = await made(owner, v.data.job.id, 40000); assert.equal(j.state, 'done', j.error);
+  // 1. "shorter, with words": nothing is made again; ffmpeg cuts the video and puts the caption at the top
+  let before = cliCalls().length; const ff0 = ffCalls().length;
+  const e = await owner.call('POST', '/api/tai/media', { mode: 'video', prompt: 'make it shorter and put Grand Opening at the top', from: j.id, change: 'make it shorter and put Grand Opening at the top' });
+  assert.equal(e.status, 200, JSON.stringify(e.data)); const ej = await made(owner, e.data.job.id, 40000); assert.equal(ej.state, 'done', ej.error);
+  assert.equal(cliCalls().length, before, 'no part of the video was made again');
+  assert.equal(ej.did, 'Made it 6 seconds long and put "Grand Opening" at the top.'); assert.match(ej.name, /^Changed: make it shorter/);
+  const ff = ffCalls().slice(ff0);
+  assert.ok(ff.some(c => arg(c, '-to') === '6.00' && /source\.mp4$/.test(arg(c, '-i'))), 'cut to 6 seconds, from the earlier video');
+  assert.ok(ff.some(c => c.some(x => /overlay=0:-\d+:enable='between\(t,0\.00,3\.00\)'/.test(x))), 'the words at the top for the first 3 seconds');
+  assert.match(edits[edits.length - 1].messages[0].content, /made in 2 part/);
+  const f = await fetch(h.url + '/api/tai/file?job=' + ej.id, { headers: owner.hdr() }); assert.equal(f.status, 200);
+  // 2. "make the truck red at the end": only part 2 is made again, from its own first frame; part 1 is kept as it was
+  before = cliCalls().length;
+  const r = await owner.call('POST', '/api/tai/media', { mode: 'video', prompt: 'make the truck red at the end', from: j.id, change: 'make the truck red at the end' });
+  const rj = await made(owner, r.data.job.id, 40000); assert.equal(rj.state, 'done', rj.error);
+  const c = cliCalls().slice(before); assert.equal(c.length, 1, 'one part made again');
+  assert.match(arg(c[0], '--image'), /edit-first2\.png$/); assert.equal(arg(c[0], '--prompt'), 'a long coastal drive in a red truck');
+  const join = ffCalls().filter(x => x.includes('concat')).pop(); const lst = fs.readFileSync(arg(join, '-i'), 'utf8');
+  assert.match(lst, /join1\.mp4[\s\S]*join2\.mp4/); assert.equal(rj.did, 'The truck is red in the last part.');
+  assert.ok(ffCalls().some(x => /part1\.mp4$/.test(arg(x, '-i')) && /join1\.mp4$/.test(x[x.length - 1])), 'part 1 is the old part 1');
+  // 3. "add music": the song from his brand kit goes under the video (an earlier test put one there)
+  const m = await owner.call('POST', '/api/tai/media', { mode: 'video', prompt: 'add music', from: j.id, change: 'add music' }); const mj = await made(owner, m.data.job.id, 40000);
+  assert.equal(mj.state, 'done', mj.error); assert.ok(ffCalls().some(x => x.includes('-stream_loop') && /brand/.test(x[x.indexOf('-stream_loop') + 3])), 'his brand-kit music');
+  // 4. without "change" a "from" still makes a new video from the earlier one (the old way)
+  before = cliCalls().length; const o = await owner.call('POST', '/api/tai/media', { mode: 'video', prompt: 'same but at night', from: j.id }); assert.equal((await made(owner, o.data.job.id, 40000)).state, 'done');
+  assert.ok(cliCalls().length > before);
+});
 
 test('TrivediAI brand kit from a website: logo, name, phone, address and photos are taken; a scene can start from a website photo; an ending card is drawn from it', async () => {
   const big = n => Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47]), Buffer.alloc(40000, n)]);

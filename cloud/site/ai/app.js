@@ -185,7 +185,7 @@ function shell() {
   }
   if (SR) { const ml = $('#micLang'); try { ml.value = localStorage.getItem('tai.micLang') || 'en-US'; } catch (e) { /* none */ } ml.onchange = () => { try { localStorage.setItem('tai.micLang', ml.value); } catch (e) { /* none */ } }; $('#mic').onclick = mic; }
   q.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('#form').requestSubmit(); } };
-  $('#thread').addEventListener('click', e => { const ch = e.target.closest('[data-change]'); if (ch) { const m = findMedia(ch.dataset.change); if (m) { setAttach({ from: m.job, name: m.mode === 'video' ? 'the video above' : 'the picture above', video: m.mode === 'video', thumb: m.mode === 'image' ? fileUrl(m.job) : '' }); mode = m.mode; picked = true; drawModes(); $('#q').focus(); } return; }
+  $('#thread').addEventListener('click', e => { const ch = e.target.closest('[data-change]'); if (ch) { const m = findMedia(ch.dataset.change); if (m) { setAttach({ from: m.job, name: m.mode === 'video' ? 'the video above' : 'the picture above', video: m.mode === 'video', edit: m.mode === 'video', thumb: m.mode === 'image' ? fileUrl(m.job) : '' }); mode = m.mode; picked = true; drawModes(); $('#q').focus(); } return; }
     const ca = e.target.closest('[data-cancel]'); if (ca) { const m = findMedia(ca.dataset.cancel); if (m) api('POST', m.mode === 'ad' ? 'ad/cancel' : m.mode === 'code' ? 'code/cancel' : 'media/cancel', { job: m.job }).then(() => poll(m)).catch(err => alert(err.message)); return; }
     const fb = e.target.closest('[data-fact]'); if (fb) { fileAct(fb.dataset.fact, fb.dataset.fk, fb); return; }
     const sp = e.target.closest('[data-speak]'); if (sp) { speak(sp); return; }
@@ -304,7 +304,7 @@ function mediaBub(m) {
   const rw = m.rewrote ? '<details class="rw"><summary>Changed your earlier request as you asked</summary><p>' + esc(m.rewrote) + '</p></details>' : '';
   if (m.state === 'rewriting') return '<div class="msg ai"><div class="bub media"><div class="prog"><span class="wait"><i></i><i></i><i></i></span><b>Changing your earlier request…</b></div><p class="hint">Your message reads like a change to the last ' + k + ', so the AI is rewriting that request with it first.</p></div></div>';
   if (m.state === 'done') {
-    body = m.mode === 'video' ? '<video class="out" controls playsinline preload="metadata" src="' + esc(fileUrl(m.job)) + '"></video>' : '<a href="' + esc(fileUrl(m.job)) + '" target="_blank" rel="noopener"><img class="out" src="' + esc(fileUrl(m.job)) + '" alt="' + esc(m.prompt || '') + '"></a>';
+    body = (m.did ? '<p class="did">' + esc(m.did) + '</p>' : '') + (m.mode === 'video' ? '<video class="out" controls playsinline preload="metadata" src="' + esc(fileUrl(m.job)) + '"></video>' : '<a href="' + esc(fileUrl(m.job)) + '" target="_blank" rel="noopener"><img class="out" src="' + esc(fileUrl(m.job)) + '" alt="' + esc(m.prompt || '') + '"></a>');
     act.push('<a class="btn line sm" href="' + esc(fileUrl(m.job, '', true)) + '" download>Download</a>', '<button type="button" class="btn line sm" data-change="' + id + '">Change this</button>');
   } else if (m.state === 'failed' || m.state === 'cancelled' || m.error) {
     body = '<p class="err">' + esc(m.state === 'cancelled' ? 'Cancelled.' : (m.error || 'It stopped with a problem.')) + '</p>';
@@ -316,7 +316,7 @@ function mediaBub(m) {
     body = '<div class="prog"><span class="wait"><i></i><i></i><i></i></span><b>' + esc(t) + '</b>' + (m.state === 'working' && el ? '<span class="tm">' + mmss(el) + (eta ? ' · usually about ' + mmss(eta) : '') + '</span>' : '') + '</div>' + (m.state === 'working' ? '<div class="bar"><i style="width:' + pct + '%"></i></div>' : '') + '<p class="hint">' + (m.mode === 'video' ? 'You can close this page. The video keeps being made on the Mac and shows up here when you come back.' : 'This takes about half a minute.') + '</p>';
     if (m.job && (m.state === 'waiting' || m.state === 'working')) act.push('<button type="button" class="btn line sm" data-cancel="' + id + '">Cancel</button>');
   }
-  const meta = m.state === 'done' && m.took ? (m.mode === 'video' ? 'Video' : 'Picture') + ' · made on the Mac in ' + mmss(m.took) : '';
+  const meta = m.state === 'done' && m.took ? (m.edit ? 'Changed video' : m.mode === 'video' ? 'Video' : 'Picture') + ' · made on the Mac in ' + mmss(m.took) : '';
   return '<div class="msg ai"><div class="bub media">' + rw + body + (act.length ? '<div class="acts">' + act.join('') + '</div>' : '') + '</div>' + (meta ? '<div class="meta">' + esc(meta) + '</div>' : '') + '</div>';
 }
 function bubble(m) {
@@ -340,6 +340,7 @@ function drawThread(keep) {
     col._parts = parts;
   }
   if (atEnd || !keep) th.scrollTop = th.scrollHeight;
+  if (mediaOn() && $('#modes')) drawModes();   // the hint under the box follows the last video in the chat
 }
 function newChat() { if (busy) return; cur = null; newProj = ''; drawChats(); drawThread(); $('#q').focus(); }
 function setBusy(b) { busy = b; const s = $('#send'); s.innerHTML = b ? I.stop : I.up; s.classList.toggle('stop', !!b); s.setAttribute('aria-label', b ? 'Stop' : 'Send'); }
@@ -348,6 +349,7 @@ async function send(text) {
   text = String(text || '').trim();
   if (codeOn() && mode === 'code') return sendCode(text);
   if (mediaOn() && mode === 'ad') return sendAd(text);
+  if (text && editsNow()) { const e = editable(); attach = { from: e.job, name: e.mode === 'ad' ? 'the ad above' : 'the video above', video: true, edit: true }; mode = 'video'; return sendMedia(text); }
   if (mediaOn() && (mode === 'image' || mode === 'video')) return sendMedia(text);
   if (docs.some(d => !d.chars)) { alert('Still reading a file. Try again in a moment.'); return; }
   if (!text && docs.length) text = docs.length > 1 ? 'Read these files.' : 'Read this file.';
@@ -407,8 +409,8 @@ function drawModes() {
   const M = ST.media || {}, A = ST.ad || {}, vo = $('#adVoice').value;
   const miss = mode === 'image' && !M.image ? 'The picture maker is not ready on the Mac yet. ' + (M.why || '') : mode === 'video' && !M.video ? 'The video maker is not ready on the Mac yet. ' + (M.why || '') :
     mode === 'ad' && !A.ready ? 'The Ad Maker is not ready on the Mac yet. ' + (A.why || '') : mode === 'ad' && (vo === 'man' || vo === 'woman') && !A.voice ? 'The AI voice is not set up on the Mac yet. Choose "My recording" or "No voice" for now.' : mode === 'ad' && vo === 'upload' && !(attach && attach.audio) ? 'Add your recording with the paperclip.' : mode === 'code' && !ST.code.ready ? 'Code mode is not ready on the Mac yet. ' + (ST.code.why || '') : '';
-  $('#q').placeholder = mode === 'image' ? (attach ? 'Say what to change in the picture' : 'Describe the picture to make') : mode === 'video' ? (attach ? 'Say what the video should show' : 'Describe the video to make') : mode === 'ad' ? 'Paste your ad script here' : mode === 'code' ? 'Say what to change, in plain words' : 'Ask TrivediAI anything';
-  $('#fine').textContent = miss || (mode === 'video' ? (secs > 10 ? 'Longer than 10 seconds: made in parts of up to 10 s that carry on from each other, about ' + Math.round(secs / 10 * 4) + ' minutes. Chat waits until it is done.' : 'Videos take a few minutes. While one is being made, chat answers wait until it is done.') : mode === 'image' ? 'Pictures take about half a minute. Everything is made on our own Mac.' : mode === 'ad' ? 'You check the scenes before anything is made. Your logo, ending card and music come from the Brand kit.' : mode === 'code' ? 'The AI on the Mac makes the change in its own copy. Nothing goes live until you press Make it live.' : 'TrivediAI can be wrong. Check anything important. Your chats are saved in your account.');
+  $('#q').placeholder = editsNow() ? 'Say what to change in the ' + (editable().mode === 'ad' ? 'ad' : 'video') + ' above' : mode === 'video' && attach && attach.edit ? 'Say what to change in the video' : mode === 'image' ? (attach ? 'Say what to change in the picture' : 'Describe the picture to make') : mode === 'video' ? (attach ? 'Say what the video should show' : 'Describe the video to make') : mode === 'ad' ? 'Paste your ad script here' : mode === 'code' ? 'Say what to change, in plain words' : 'Ask TrivediAI anything';
+  $('#fine').textContent = editsNow() ? 'Your message changes the ' + (editable().mode === 'ad' ? 'ad' : 'video') + ' above (shorter, words on screen, music, a voice, or what it shows). To ask something else, tap Chat first.' : miss || (mode === 'video' ? (secs > 10 ? 'Longer than 10 seconds: made in parts of up to 10 s that carry on from each other, about ' + Math.round(secs / 10 * 4) + ' minutes. Chat waits until it is done.' : 'Videos take a few minutes. While one is being made, chat answers wait until it is done.') : mode === 'image' ? 'Pictures take about half a minute. Everything is made on our own Mac.' : mode === 'ad' ? 'You check the scenes before anything is made. Your logo, ending card and music come from the Brand kit.' : mode === 'code' ? 'The AI on the Mac makes the change in its own copy. Nothing goes live until you press Make it live.' : 'TrivediAI can be wrong. Check anything important. Your chats are saved in your account.');
   if (!miss && mode === 'chat' && pics.length) $('#fine').textContent = 'Your picture' + (pics.length > 1 ? 's are' : ' is') + ' read by the picture reader on the Mac (it can read handwriting, math problems and documents).';
   $('#fine').classList.toggle('warn', !!miss);
 }
@@ -551,6 +553,10 @@ const findMedia = key => { for (const c of chats) for (const m of c.msgs || []) 
    earlier request instead of becoming a new one: the chat AI rewrites the earlier request with the change, and that is made. */
 const FOLLOW = /\b(it|that|this|same|again|instead|shorter|longer|less than|more than|under \d|above|previous|last one|the (video|picture|cartoon|clip|script|story))\b/i, NEWONE = /\b(a|an|another|new)\s+(video|picture|photo|image|clip|cartoon|movie|drawing)\b/i;
 let againing = false;   // "Try again" re-sends the same request: never a change of the one before
+/* Dec 18 2026 (owner: "if I want to make a change in that same video, it starts with a new video every time"): when the last thing in
+   the chat is a finished video or ad, the next message changes THAT video, unless he taps Chat (a normal question) or another mode. */
+function editable() { if (!cur || !cur.msgs || !cur.msgs.length) return null; const m = cur.msgs[cur.msgs.length - 1].media; return m && m.state === 'done' && m.job && (m.mode === 'video' || m.mode === 'ad') ? m : null; }
+const editsNow = () => mediaOn() && mode === 'chat' && !picked && !attach && !docs.length && !pics.length && !!editable();
 function lastAsk() { if (!cur) return null; for (let i = cur.msgs.length - 1; i >= 0; i--) { const m = cur.msgs[i]; if (m.media && (m.media.mode === 'image' || m.media.mode === 'video')) return m.media; if (m.role === 'user' && !m.ask) return null; } return null; }
 async function askOnce(prompt) {
   const pick = (ST.models.find(m => /gpt-oss/.test(m.name)) || ST.models.find(m => m.name !== 'deepseek-v4-flash') || {}).name;
@@ -562,9 +568,10 @@ async function askOnce(prompt) {
 async function sendMedia(text) {
   if (!text) { $('#q').focus(); return; }
   if (!cur) { cur = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), msgs: [], proj: newProj }; chats.unshift(cur); newProj = ''; }
-  const prev = !againing && !attach && !more.length && text.length < 400 && FOLLOW.test(text) && !NEWONE.test(text) ? lastAsk() : null; againing = false;
+  const edit = !!(attach && attach.from && attach.video);
+  const prev = !edit && !againing && !attach && !more.length && text.length < 400 && FOLLOW.test(text) && !NEWONE.test(text) ? lastAsk() : null; againing = false;
   const a = attach, extra = mode === 'video' ? more.slice() : [], ask = { prompt: text, shape, seconds: secs };
-  const md = { key: 'k' + Date.now().toString(36), mode, state: prev ? 'rewriting' : a && a.file ? 'uploading' : 'waiting', prompt: text, ask };
+  const md = { key: 'k' + Date.now().toString(36), mode, edit: edit || undefined, state: prev ? 'rewriting' : a && a.file ? 'uploading' : 'waiting', prompt: text, ask };
   cur.msgs.push({ role: 'user', content: text, ask: mode, src: a ? { name: a.name, video: !!a.video, local: a.local || a.thumb || '', from: a.from || '' } : null, pics: extra.length || undefined });
   cur.msgs.push({ role: 'assistant', content: '', media: md });
   attach = null; more = []; $('#q').value = ''; $('#q').style.height = 'auto'; picked = false; mode = 'chat'; drawAtt();
@@ -581,7 +588,7 @@ async function sendMedia(text) {
       prompt = prompt.slice(0, 6000); md.rewrote = prompt; md.prompt = prompt; md.ask = { ...ask, prompt }; if (prev.ask) { md.ask.shape = prev.ask.shape || shape; md.ask.seconds = prev.ask.seconds || secs; }
       md.state = 'waiting'; save(); drawThread(true);
     }
-    const r = await api('POST', 'media', { mode: md.mode, prompt, shape: md.ask.shape, seconds: md.ask.seconds, source: !!(a && a.file), from: a && a.from ? a.from : '' });
+    const r = await api('POST', 'media', { mode: md.mode, prompt, shape: md.ask.shape, seconds: md.ask.seconds, source: !!(a && a.file), from: a && a.from ? a.from : '', change: edit ? text : '' });
     md.job = r.job.id; const um = cur.msgs[cur.msgs.length - 2]; if (um.src) um.src.job = a.from || md.job; save();
     if (a && a.file) {
       const files = [a].concat(extra), all = files.reduce((n, f) => n + f.file.size, 0); let done = 0;
@@ -596,6 +603,7 @@ async function sendMedia(text) {
 function applyJob(md, j, now) {
   if (!j) return;
   const skew = now ? Date.now() - now : 0;
+  if (j.did) md.did = j.did;
   md.state = j.state === 'new' ? md.state : j.state; md.progress = j.progress || 0; md.eta = j.eta || md.eta; md.ahead = j.ahead || 0;
   if (j.started) md.started = j.started + skew;
   if (j.error) md.error = j.error;
