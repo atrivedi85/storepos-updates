@@ -102,7 +102,7 @@ object Demo {
             u("How many rooms did Evansville Inn sell last night, and what were the sales at the vape shop yesterday?"),
             a("**Evansville Inn & Suites, last night**\n\n- Rooms sold: **41 of 55** (75% full)\n- Room revenue: **$3,128.40**\n\n**Vape & Smoke Studio, yesterday**\n\n- Sales: **$1,874.15** over 63 sales\n\nThe hotel was a little busier than the same night last week.", "gpt-oss:120b · 8.4 s")
                 .put("src", JSONArray().put(JSONObject().put("app", "hotel").put("name", "Hotel Desk").put("place", "Evansville Inn & Suites").put("what", "last night"))
-                    .put(JSONObject().put("app", "pos").put("name", "Store POS").put("place", "Vape & Smoke Studio").put("what", "sales yesterday"))))
+                    .put(JSONObject().put("app", "pos").put("name", "Store POS").put("place", "Vape & Smoke Studio").put("what", "sales yesterday")))
         )))
         S.chats.add(0, appsChat)
         S.cur = when (screen) {
