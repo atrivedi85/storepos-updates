@@ -120,6 +120,7 @@ The entry names the agent and app, explains what changed, links the branch, comm
 
 ## Log
 
+- **Dec 20 (Claude, cloud)** — LIVE (owner said yes): spelling help in the TrivediAI chat box (cloud/site/ai/spell.js + vendor nspell/dictionary-en) and desktop 0.6.4 right-click spelling menu (lib/contextmenu.js). Android next.
 **Dec 20 (Claude helper) — spelling help in the TrivediAI chat box. NOT live: branch `ai-spelling` (website) and `tai-desktop-spell` (same code, for the Windows build check); owner has not approved yet.**
 - Website `cloud/site/ai`: new `spell.js` + `vendor/nspell.min.js`, `en.aff`, `en.dic`, `LICENSES.txt` (nspell MIT, dictionary-en MIT AND BSD; loaded only when the page is idle or at the first key). A dark "Did you mean" line above the chat box (tap a suggestion, "× Keep" adds the word to a per-person list); words are fixed as you type only when the fix is obvious (alaram to alarm, teh to the), Backspace right after puts the original back; on Enter the last word is fixed before sending. Switch "Fix spelling as I type" under the chat box (default on, localStorage; when off the suggestions still show). Only when the EN language box says English. Names, ALL CAPS, numbers, web addresses, file names, `code` and pasted text are left alone. All `?v=` tags are now `20261220a`.
 - Desktop app 0.6.4 (`desktop-trivediai`): spell checker on (en-US) and a right-click menu in the chat and the browser pane (suggestions, Add to dictionary, Cut / Copy / Paste / Select all, Copy link): `lib/contextmenu.js` + test.
