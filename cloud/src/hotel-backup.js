@@ -14,7 +14,7 @@ const SKIP_KV = ['backupDays', 'lastNightly'];   // about the nightly copies the
 // every table that holds the hotel's own records, in the order they are put back
 export const GF_BACKUP_MAX = 25e6;   // characters of guest photos (Staff Chat / folio pictures) in one download; past that the small preview stays and the full picture is left out
 export const ID_BACKUP_MAX = 30e6;   // characters of ID photos (AI Check-in) in one backup file; the restore accepts files up to 40 MB
-export const TABLES = ['kv', 'res', 'lines', 'blocks', 'audits', 'companies', 'ar', 'grps', 'shifts', 'dnr', 'members', 'work_orders', 'log', 'ari', 'allot', 'media', 'breq', 'setlog', 'hklog', 'auditpack', 'signins', 'lostfound', 'cardtx', 'profiles', 'imports', 'pcfiles', 'guestfiles', 'gthreads', 'gmsgs'];   // gthreads / gmsgs = Guest Messages (hotel-guestmsg.js)
+export const TABLES = ['kv', 'res', 'lines', 'blocks', 'audits', 'companies', 'ar', 'grps', 'shifts', 'dnr', 'members', 'work_orders', 'log', 'ari', 'allot', 'media', 'breq', 'setlog', 'hklog', 'auditpack', 'signins', 'lostfound', 'cardtx', 'profiles', 'imports', 'pcfiles', 'guestfiles', 'gthreads', 'gmsgs', 'hkdamage'];   // gthreads / gmsgs = Guest Messages (hotel-guestmsg.js); hkdamage = damage photos from the housekeeping screen (hotel-hk.js)
 const JSON_COL = { kv: 'v' };   // tables whose column named here (or "data") holds JSON text
 const jcol = t => JSON_COL[t] || 'data';
 const HAS_JSON = new Set(['kv', 'res', 'audits', 'companies', 'grps', 'shifts', 'dnr', 'members', 'breq', 'auditpack', 'lostfound', 'profiles', 'imports']);
@@ -26,18 +26,19 @@ function scrub(v) { if (typeof v === 'string') return v.length > 12 ? maskCards(
 
 /* ---------- reading everything ---------- */
 export function readAll(core, o) {
-  o = o || {}; const tables = {}, counts = {}; let skippedIds = 0, skippedGf = 0;
+  o = o || {}; const tables = {}, counts = {}; let skippedIds = 0, skippedGf = 0, skippedHk = 0;
   for (const t of TABLES) {
     if (t === 'media' && o.media === false) { tables[t] = []; counts[t] = 0; continue; }
     let rows; try { rows = core.rows('SELECT * FROM ' + t + (t === 'pcfiles' ? (o.ids === false ? " WHERE kind='sig'" : " WHERE kind IN ('sig','aiid') ORDER BY at DESC") : '')); } catch (e) { rows = []; }
     if (t === 'kv') rows = rows.filter(r => !SECRET_KV.includes(r.k) && !SKIP_KV.includes(r.k));
     if (t === 'pcfiles') { let tot = 0; rows = rows.filter(r => { if (r.kind !== 'aiid') return true; tot += String(r.data || '').length; if (tot > ID_BACKUP_MAX) { skippedIds++; return false; } return true; }); }   // newest ID photos first; a very large pile is cut so the file can still be made and restored
     if (t === 'guestfiles') { let tot = 0; rows = rows.slice().sort((a, b) => b.at - a.at).map(r => { if (o.ids === false || (tot += String(r.data || '').length) > GF_BACKUP_MAX) { if (o.ids !== false) skippedGf++; return { ...r, data: '' }; } return r; }); }   // newest first; the nightly copies keep only the small previews
+    if (t === 'hkdamage') { let tot = 0; rows = rows.slice().sort((a, b) => b.at - a.at).map(r => { if (o.ids === false || (tot += String(r.data || '').length) > GF_BACKUP_MAX) { if (o.ids !== false && r.data) skippedHk++; return { ...r, data: '' }; } return r; }); }   // damage photos: same as guest photos (the download has the full pictures, the nightly copies keep only the small previews)
     if (t === 'media') { tables[t] = rows; counts[t] = rows.length; continue; }
-    tables[t] = rows.map(r => { const x = { ...r }; if (HAS_JSON.has(t)) { try { x[jcol(t)] = JSON.parse(x[jcol(t)]); } catch (e) { /* kept as text */ } } return t === 'pcfiles' || t === 'media' || t === 'guestfiles' ? x : scrub(x); }); counts[t] = rows.length;
+    tables[t] = rows.map(r => { const x = { ...r }; if (HAS_JSON.has(t)) { try { x[jcol(t)] = JSON.parse(x[jcol(t)]); } catch (e) { /* kept as text */ } } return t === 'pcfiles' || t === 'media' || t === 'guestfiles' || t === 'hkdamage' ? x : scrub(x); }); counts[t] = rows.length;
   }
   const cfg = (tables.kv.find(k => k.k === 'config') || {}).v || {};
-  return { format: 'hotel-desk-backup', version: 1, created: new Date(o.at || now()).toISOString(), idPhotosLeftOut: skippedIds, guestPhotosLeftOut: skippedGf, hotel: { name: cfg.name || '', businessDate: cfg.bdate || '' }, counts, tables };
+  return { format: 'hotel-desk-backup', version: 1, created: new Date(o.at || now()).toISOString(), idPhotosLeftOut: skippedIds, guestPhotosLeftOut: skippedGf, damagePhotosLeftOut: skippedHk, hotel: { name: cfg.name || '', businessDate: cfg.bdate || '' }, counts, tables };
 }
 
 /* ---------- the files ---------- */

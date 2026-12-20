@@ -1,5 +1,5 @@
 /* Hotel Desk: Owner view across all hotels (owner.js). Dark, on purpose: the numbers stand out on a phone at night. */
-.own{background:#0b1626;color:#e6edf7;border-radius:12px;padding:14px 16px 18px;margin:8px 0}
+.own{background:#0b1626;color:#e6edf7;border-radius:12px;padding:14px 16px 18px;margin:8px 0 84px}   /* room at the bottom so the floating Staff Chat button never covers the last row */
 .own .hint,.own small{color:#9db0cc}
 .own-top{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.own-top h1{margin:0;color:#fff;flex:1 1 auto;text-align:left}
 .own .btn.sm{background:#1d3558;color:#e6edf7;border:1px solid #2f4d7a}
@@ -21,7 +21,7 @@ main .own .own-tab th,main .own .own-tab td{padding:4px 10px;border-bottom:1px s
 .own-card h3 small{text-transform:none;letter-spacing:0;font-weight:400}
 .own-r{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid #1d3050}.own-r span{color:#b9c8de}.own-r b{font-weight:600;text-align:right}
 .own-foot{margin-top:14px}
-@media (max-width:700px){.own-tab{display:none}.own-cards{display:block}.own{padding:10px 10px 16px;border-radius:0;margin:0 -8px}}
+@media (max-width:700px){.own-tab{display:none}.own-cards{display:block}.own{padding:10px 10px 16px;border-radius:0;margin:0 -8px 84px}}
 @media (min-width:701px) and (max-width:900px){.own-tab table{min-width:0}}
 main .own .own-tab th,main .own .own-tab td{height:auto;line-height:1.25;color:#e6edf7}
 main .own .own-tab th:first-child{color:#c3d1e6!important;font-weight:400}

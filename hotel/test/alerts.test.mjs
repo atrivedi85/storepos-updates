@@ -106,6 +106,17 @@ await t('a room marked clean: the front desk is told (and the manager who asked 
   await okOp('roomCond', { rooms: ['102', '103', '104'], cond: 'D' }, gm); reset(); await okOp('roomCond', { rooms: ['102', '103', '104'], cond: 'C' }, hks); assert.equal(to('desk').length, 1, 'three rooms at once = one message'); assert.match(to('desk')[0].data.body, /^102, 103, 104\./);
 });
 
+await t('the housekeeping screen (hkMark): Clean or Inspected tells the front desk like the desk\'s own button; Dirty / Cleaning / a second mark say nothing', async () => {
+  clock(T0 += 30 * 6e4); reset();
+  await okOp('hkMark', { room: '105', status: 'dirty' }, hk); await okOp('hkMark', { room: '105', status: 'cleaning' }, hk); assert.equal(sent.length, 0, 'dirty and cleaning are not news');
+  clock(T0 += 30 * 6e4); await okOp('hkMark', { room: '105', status: 'clean' }, hk);
+  assert.deepEqual(sent.map(s => s.who).sort(), ['desk', 'gm']); assert.equal(to('desk')[0].data.title, 'Room 105 is clean \u00b7 Alert Inn'); assert.equal(to('desk')[0].data.url, '/hotel/#go=' + hotel + '/room/105');
+  clock(T0 += 30 * 6e4); reset(); await okOp('hkMark', { room: '105', status: 'inspected' }, hks); assert.equal(sent.length, 0, 'clean -> inspected: the room was already ready');
+  clock(T0 += 30 * 6e4); await okOp('hkMark', { room: '106', status: 'dirty' }, hk); reset(); await okOp('hkMark', { room: '106', status: 'inspected' }, hks);
+  assert.equal(to('desk').length, 1, 'dirty -> inspected counts as clean'); assert.equal(to('desk')[0].data.title, 'Room 106 is clean \u00b7 Alert Inn');
+  assert.ok(!JSON.stringify(sent).match(/Sue|Mia|hk\.|hks/), 'no staff names in the message');
+});
+
 await t('a guest due today who is still not checked in: told once at the hotel\'s time (default 8 PM), listing last names only; the time is a hotel setting', async () => {
   core.setKv('alDone', {}); const ar = await book('Late', D, addDays(D, 1), desk, { room: '105' }); reset();
   await site.cron(at(D, '19:50')); assert.equal(sent.length, 0, 'not yet'); clock(at(D, '20:07')); await site.cron(at(D, '20:07'));

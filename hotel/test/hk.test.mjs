@@ -82,6 +82,16 @@ await t('damage report: photo + note stored on the room; housekeeping can send, 
   await okOp('hkDamageAdd', { room: '103', note: 'note only' }, hks); assert.equal((await okOp('hkDamageList', {}, owner)).list[0].hasPhoto, false);
 });
 
+await t('backup: damage photos are in the download (full), the nightly copy keeps only the small previews, and a restore brings them back', async () => {
+  const BK = await import(path.join(repo, 'cloud/src/hotel-backup.js')); assert.ok(BK.TABLES.includes('hkdamage'));
+  await okOp('hkDamageAdd', { room: '103', note: 'Backup test: cracked mirror', photo: jpg(3000, 9), thumb: jpg(500, 8) }, hk);
+  const full = BK.readAll(core, {}); const mine = full.tables.hkdamage.filter(x => /Backup test/.test(x.note)); assert.equal(mine.length, 1, 'the report is in the download'); assert.ok(mine[0].data.length > 3000 && mine[0].thumb.length > 100, 'full picture and small preview');
+  const night = BK.readAll(core, { media: false, ids: false }); const nm = night.tables.hkdamage.filter(x => /Backup test/.test(x.note)); assert.equal(nm.length, 1); assert.equal(nm[0].data, ''); assert.ok(nm[0].thumb.length > 100, 'the nightly copy keeps the small preview only');
+  const text = JSON.stringify(full), chk = BK.restoreCheck(core, text); assert.equal(chk.counts.hkdamage, full.tables.hkdamage.length);
+  const bad = JSON.parse(text); bad.tables.hkdamage[0].nothere = 1; assert.throws(() => BK.restoreCheck(core, JSON.stringify(bad)), /unknown column/);
+  const old = JSON.parse(text); delete old.tables.hkdamage; assert.equal(BK.restoreCheck(core, JSON.stringify(old)).counts.hkdamage, 0, 'a backup made before this version still restores');
+});
+
 await t('offline queue rules: the newest change for a room wins, the first "seen" is kept, a change back to the start disappears', () => {
   let q = [];
   q = OFF.mergeQueue(q, { kind: 'mark', room: '101', status: 'cleaning', base: 'dirty', seen: 100, at: 1 });

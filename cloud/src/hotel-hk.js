@@ -58,7 +58,7 @@ function mark(core, c, me, a) {
   }
   if (have === status) return ok({ applied: true, room, status, word: WORD[status], markAt: stamp(cur), same: true });
   const sp = SPEC[status]; RW.condChange(core, c, me, [room], sp.cond);
-  core.setCond([room], { cond: sp.cond, stage: sp.stage, markAt: now, markBy: nameOf(me) }, true);
+  core.setCond([room], { cond: sp.cond, stage: sp.stage, markAt: now, markBy: nameOf(me) }, true);   // setCond also tells hotel-alerts.js: a room that goes from Dirty/Cleaning to Clean or Inspected sends the "room is clean" notification (test in alerts.test.mjs)
   core.log(me.username, 'room ' + room + ' → ' + WORD[status] + (a.queued ? ' (sent after the connection came back)' : ''));
   return ok({ applied: true, room, status, word: WORD[status], markAt: now });
 }

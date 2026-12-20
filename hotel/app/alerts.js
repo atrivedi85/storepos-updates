@@ -66,6 +66,6 @@ function pnGo(route) { let tries = 0; const t = setInterval(() => { if (S && S.m
 })();
 (function () {
   const s = document.createElement('style');
-  s.textContent = '.mbox .alwrap{max-height:calc(100vh - 230px);overflow-y:auto;padding-right:4px}.alwrap .alsec{margin:12px 0;display:flex;flex-direction:column;gap:10px}.alwrap .alrow{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--line,#2c3a4f);border-radius:8px}.alwrap .alrow input,.alwrap .chk input{margin-top:4px;width:20px;height:20px}.alwrap .chk{display:flex;gap:10px;align-items:flex-start;color:var(--ink)}.alwrap select{margin-left:8px}.alwarn{background:#fff4d6;border:1px solid #e8c870;color:#6b4e00;padding:10px 12px;border-radius:8px;font-size:14px}';
+  s.textContent = 'body:has(#modal .alwrap) #chFab,body:has(#modal .alwrap) #asFab{display:none}#pnBox{padding-bottom:84px}.mbox .alwrap{max-height:calc(100vh - 230px);overflow-y:auto;padding-right:4px}.alwrap .alsec{margin:12px 0;display:flex;flex-direction:column;gap:10px}.alwrap .alrow{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--line,#2c3a4f);border-radius:8px}.alwrap .alrow input,.alwrap .chk input{margin-top:4px;width:20px;height:20px}.alwrap .chk{display:flex;gap:10px;align-items:flex-start;color:var(--ink)}.alwrap select{margin-left:8px}.alwarn{background:#fff4d6;border:1px solid #e8c870;color:#6b4e00;padding:10px 12px;border-radius:8px;font-size:14px}';
   document.head.appendChild(s);
 })();

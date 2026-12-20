@@ -41,3 +41,5 @@ body.kiosk #modal .mback:not(#kiw){display:none}
 #kiw .kiwset{border-top:1px solid var(--line);margin-top:14px;padding-top:8px}
 #kiw .kipic{max-width:100%;max-height:200px;border:1px solid var(--line);border-radius:6px;background:#fff;margin-top:6px}
 #kiw .kiwstart{margin:8px 0}
+/* the floating green Staff Chat button must never sit over the staff window's buttons */
+body:has(#kiw) #chFab,body:has(#kiw) #asFab{display:none}
