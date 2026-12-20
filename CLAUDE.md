@@ -27,13 +27,17 @@ The owner turns these on or off **himself**; no AI changes them without his OK i
 
 - Only the **master** sees or changes the switch. Never add a way for a hotel's owner, manager or staff to see or change it, and never
   move it out of the hotel's master record (the directory) into a hotel's own Setup.
+- Changing the switch needs the master's **Master key** (a second secret the master makes at the top of the Hotels page; stored hashed on
+  the master's login, never readable). Keep that: no key or a wrong key changes nothing. Only the master can make or change the key, and
+  changing the key needs the current key.
 - Keep the rules: new hotels start **OFF**, existing hotels stay **ON**; OFF hides the DELETE button and the server refuses `deleteStay`
   with its plain message; nothing already saved is deleted; ON works as before.
 - Do not edit, move, rename, reformat, remove or bypass this code if your own work touches the same files — leave it exactly as it is.
   If a test fails or the publish breaks, tell the owner; do not fix it on your own.
-- Files: `cloud/src/hotel-dir.js` (`payDelete`), `cloud/src/hotel-core.js` (`masterFlags`, state, gate call),
-  `cloud/src/hotel-rulesrun.js` (`masterGate`, `deleteStay`), `hotel/app/app.js` (`#mh_paydel`, `payDeleteOn`),
-  `hotel/app/paylist.js` (DELETE button and guard), `hotel/test/delete.test.mjs`.
+- Files: `cloud/src/hotel-dir.js` (`payDelete`, the Master key `mkSet`/`mkOk`, `/master/key`, the key check in `/master/hotelSave`),
+  `cloud/src/hotel-core.js` (`masterFlags`, state, gate call), `cloud/src/hotel-rulesrun.js` (`masterGate`, `deleteStay`),
+  `hotel/app/app.js` (`#mh_paydel`, `payDeleteOn`, `mKeyBox`, `askMasterKey`, `mHotelSave`), `hotel/app/paylist.js` (DELETE button and guard),
+  `hotel/test/delete.test.mjs`.
 
 ## HANDOFF.md (shared with ChatGPT)
 

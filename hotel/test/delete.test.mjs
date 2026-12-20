@@ -70,9 +70,20 @@ await t('the master\'s switch: a new hotel starts OFF, the owner cannot change i
   const r = await op('deleteStay', { res: A, confirm: confA, reason: 'test' });
   assert.equal(r.status, 403, 'OFF refuses deleteStay'); assert.equal(r.json.error, SWITCH_MSG);
   assert.ok(resOf(A), 'the stay is still there'); assert.equal(lineN(A), linesA, 'no folio line was deleted');
-  // the master turns it ON
-  await ok('/master/hotelSave', { id: hotel, name: 'Delete Inn', paidThrough: '', note: '', payDelete: true }, { cookie: masterTok, keep: true });
-  assert.equal((await get('/state')).masterFlags.payDelete, true, 'ON after the master turned it on');
+  // the Master key: only the master can make it or change it, and changing the switch needs it (owner's rule, Dec 20 2026)
+  assert.equal((await call('POST', '/master/key', { new: 'owner-key-123' })).status, 403, 'an owner cannot make the Master key');
+  assert.equal((await get('/state')).masterFlags.payDelete, false, 'still OFF');
+  await ok('/master/key', { new: 'master-key-123' }, { cookie: masterTok, keep: true });
+  assert.equal((await call('GET', '/master/hotels', null, { cookie: masterTok, keep: true })).json.mkSet, true, 'the Master key is made');
+  // the Master key is stored hashed, never in plain words
+  assert.equal(site.dirDb.prepare("SELECT data FROM d_users WHERE hotel=''").get().data.includes('master-key-123'), false, 'the Master key is not stored in plain words');
+  // changing the switch without (or with the wrong) Master key is refused and changes nothing
+  assert.equal((await call('POST', '/master/hotelSave', { id: hotel, name: 'Delete Inn', paidThrough: '', note: '', payDelete: true }, { cookie: masterTok, keep: true })).status, 403, 'the Master key is required');
+  assert.equal((await call('POST', '/master/hotelSave', { id: hotel, name: 'Delete Inn', paidThrough: '', note: '', payDelete: true, mkey: 'wrong-key-123' }, { cookie: masterTok, keep: true })).status, 403, 'a wrong Master key is refused');
+  assert.equal((await get('/state')).masterFlags.payDelete, false, 'still OFF');
+  // the master turns it ON with the Master key
+  await ok('/master/hotelSave', { id: hotel, name: 'Delete Inn', paidThrough: '', note: '', payDelete: true, mkey: 'master-key-123' }, { cookie: masterTok, keep: true });
+  assert.equal((await get('/state')).masterFlags.payDelete, true, 'ON after the master turned it on with the Master key');
   const h = (await call('GET', '/master/hotels', null, { cookie: masterTok, keep: true })).json.hotels.find(x => x.id === hotel);
   assert.equal(h.payDelete, true, 'the master\'s hotel list carries the switch');
 });
@@ -137,13 +148,15 @@ await t('the other guest keeps everything; the activity log says a stay was dele
 
 await t('switching the switch OFF deletes nothing; switching it ON again lets the DELETE work', async () => {
   const nb = lineN(B), before = await paylist();
-  await ok('/master/hotelSave', { id: hotel, name: 'Delete Inn', paidThrough: '', note: '', payDelete: false }, { cookie: masterTok, keep: true });
+  // the master key is needed for the change; a switch change without it is refused and changes nothing
+  assert.equal((await call('POST', '/master/hotelSave', { id: hotel, name: 'Delete Inn', paidThrough: '', note: '', payDelete: false }, { cookie: masterTok, keep: true })).status, 403, 'the Master key is needed to turn it off');
+  await ok('/master/hotelSave', { id: hotel, name: 'Delete Inn', paidThrough: '', note: '', payDelete: false, mkey: 'master-key-123' }, { cookie: masterTok, keep: true });
   assert.equal((await get('/state')).masterFlags.payDelete, false, 'OFF for the hotel');
   const r = await op('deleteStay', { res: B, confirm: confB, reason: 'test OFF' });
   assert.equal(r.status, 403); assert.equal(r.json.error, SWITCH_MSG);
   assert.ok(resOf(B), 'guest B is still there'); assert.equal(lineN(B), nb, 'no folio line was deleted');
   assert.deepEqual((await paylist()).map(x => x.id), before.map(x => x.id), 'the report still shows the same payments');
-  await ok('/master/hotelSave', { id: hotel, name: 'Delete Inn', paidThrough: '', note: '', payDelete: true }, { cookie: masterTok, keep: true });
+  await ok('/master/hotelSave', { id: hotel, name: 'Delete Inn', paidThrough: '', note: '', payDelete: true, mkey: 'master-key-123' }, { cookie: masterTok, keep: true });
   assert.equal((await get('/state')).masterFlags.payDelete, true, 'ON again');
   await okOp('deleteStay', { res: B, confirm: confB, reason: 'switched on again' });
   assert.equal(resOf(B), null, 'with it ON the DELETE works as before');

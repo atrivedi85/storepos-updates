@@ -9,7 +9,7 @@ after every change, so the NAS always has the complete, current set.
 
 ## Protected code — do not change without the owner's OK (owner's rule, Dec 20 2026)
 
-The owner turns these on or off himself. Today: the master's **Hotels → Edit hotel** switch "Delete button in report and then payments by type (cash, Visa, MC, Amex...)" (`payDelete`) and the red **DELETE** button on Hotel Desk **Reports > Payments by Type** it controls. Only the master may see or change it; never give a hotel's owner, manager or staff a way to change it. Details and the file list: `HANDOFF.md` → "Protected code".
+The owner turns these on or off himself. Today: the master's **Hotels → Edit hotel** switch "Delete button in report and then payments by type (cash, Visa, MC, Amex...)" (`payDelete`), the red **DELETE** button on Hotel Desk **Reports > Payments by Type** it controls, and the **Master key** the master types to change a switch. Only the master may see or change them; never give a hotel's owner, manager or staff a way to change them. Details and the file list: `HANDOFF.md` → "Protected code".
 
 ## Map — what is where
 

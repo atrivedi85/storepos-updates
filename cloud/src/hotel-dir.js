@@ -51,6 +51,17 @@ export class DirectoryCore {
   hashPw(pw, salt) { if (this.opts.scrypt) return this.opts.scrypt(String(pw), salt); return nc.scryptSync(String(pw), Buffer.from(salt, 'hex'), 64, { N: 16384, r: 8, p: 1, maxmem: 64 * 1024 * 1024 }).toString('hex'); }
   setPw(u, pw) { if (String(pw || '').length < 8) throw err(400, 'The password needs at least 8 characters.'); if (String(pw).length > 200) throw err(400, 'That password is too long.'); u.salt = nc.randomBytes(16).toString('hex'); u.hash = this.hashPw(pw, u.salt); }
   pwOk(u, pw) { if (!u || !u.hash) { this.hashPw(pw || '', '00'.repeat(16)); return false; } return nc.timingSafeEqual(Buffer.from(this.hashPw(pw || '', u.salt), 'hex'), Buffer.from(u.hash, 'hex')); }
+  // Master key (owner's rule, Dec 20 2026): a second secret that only the master knows, typed before a per-hotel master switch
+  // (today: the Delete button on Payments by Type) is changed. Stored hashed on the master's login (mkSalt/mkHash), never readable.
+  // PROTECTED CODE: do not change or remove without the owner's OK in so many words — see HANDOFF.md "Protected code".
+  mkSet(u) { return !!(u && u.mkSalt && u.mkHash); }
+  mkOk(u, key) {
+    if (!this.mkSet(u)) return false;
+    const f = this.kv('mkfail', {}), k = u.email, c = f[k] || { n: 0, until: 0 };
+    if (c.until > now()) throw err(429, 'Too many wrong Master keys. Wait 10 minutes and try again.');
+    if (this.pwOk({ hash: u.mkHash, salt: u.mkSalt }, String(key || ''))) { if (c.n || c.until) { delete f[k]; this.setKv('mkfail', f); } return true; }
+    c.n++; if (c.n >= 8) { c.n = 0; c.until = now() + 6e5; } f[k] = c; this.setKv('mkfail', f); return false;
+  }
   // Recovery code: ONE per login, 12 characters like K7Q2-M9XD-4TPA. Only a salted slow hash is kept (u.rc), never the code. A new code replaces the old one.
   makeCode(u) {
     let c = ''; while (c.length < 12) { const b = nc.randomBytes(1)[0]; if (b < 248) c += CODE_CHARS[b % 31]; }   // 248 = 31 * 8, so every character is equally likely
@@ -457,7 +468,15 @@ export class DirectoryCore {
       const hotels = all.map(h => this.ensureSlug(h)).sort((a, b) => a.name.localeCompare(b.name)).map(h => { const o = h.ownerEmail ? this.user(h.ownerEmail) : null; return { ...h, trial: this.trialOf(h), users: cnt[h.id] || 0, ownerName: o ? o.name : '', ownerSignedIn: !!(o && o.lastLogin), ownerHotels: h.ownerEmail ? per[h.ownerEmail] || 1 : 0 }; });
       const owners = this.rows("SELECT data FROM d_users WHERE hotel<>''").map(x => JSON.parse(x.data)).filter(u => u.role === 'owner' && !u.disabled).map(u => ({ email: u.email, name: u.name || u.email, hotels: per[u.email] || 0 })).sort((a, b) => a.name.localeCompare(b.name));
       const m = this.kv('mail', null) || {};
-      return { status: 200, json: { hotels, owners, mail: { host: m.host || 'smtp.gmail.com', port: m.port || 465, user: m.user || '', fromName: m.fromName || 'Hotel Desk', hasPass: !!m.pass } } };
+      return { status: 200, json: { hotels, owners, mkSet: this.mkSet(this.user(me.email)), mail: { host: m.host || 'smtp.gmail.com', port: m.port || 465, user: m.user || '', fromName: m.fromName || 'Hotel Desk', hasPass: !!m.pass } } };
+    }
+    if (p === '/master/key' && POST) {   // the Master key: a second secret typed before a per-hotel switch changes (owner's rule, Dec 20 2026). PROTECTED CODE — see HANDOFF.md.
+      const u = this.user(me.email), nk = String(b.new || ''), had = this.mkSet(u);
+      if (nk.length < 8) throw err(400, 'Choose a Master key with at least 8 characters.');
+      if (nk.length > 200) throw err(400, 'That Master key is too long.');
+      if (had) { if (!b.old) throw err(403, 'Type your current Master key.'); if (!this.mkOk(u, b.old)) throw err(403, 'That Master key is not right.'); }
+      u.mkSalt = nc.randomBytes(16).toString('hex'); u.mkHash = this.hashPw(nk, u.mkSalt); this.saveUser(u);
+      this.log(me.email, had ? 'changed the Master key' : 'made a Master key'); return ok({ set: true });
     }
     if (p === '/master/hotelSave' && POST) {
       let h = b.id ? this.hotel(b.id) : null; const isNew = !h; if (b.id && !h) throw err(404, 'That hotel was not found.');
@@ -478,7 +497,16 @@ export class DirectoryCore {
         else owner = { email, hotel: h.id, name: clip(b.ownerName, 80) || email, role: 'owner', created: now(), createdBy: me.email };
       }
       h.name = name; h.paidThrough = b.paidThrough || ''; h.note = clip(b.note, 500);
-      if (!isNew && 'payDelete' in b) h.payDelete = !!b.payDelete;   // the master's switch for this hotel (new hotels always start OFF). PROTECTED (owner's rule, Dec 20 2026): only the master may change it — see HANDOFF.md "Protected code".
+      if (!isNew && 'payDelete' in b) {   // the master's switch for this hotel (new hotels always start OFF). PROTECTED (owner's rule, Dec 20 2026): only the master may change it, and only with the Master key — see HANDOFF.md "Protected code".
+        const was = h.payDelete !== false, want = !!b.payDelete;
+        if (was !== want) {
+          const mu = this.user(me.email);
+          if (!this.mkSet(mu)) throw err(400, 'Make your Master key first (top of the Hotels page, Master key > Make a Master key), then change this switch. Nothing was changed.');
+          if (!b.mkey) throw err(403, 'Type your Master key to change this switch.');
+          if (!this.mkOk(mu, b.mkey)) throw err(403, 'That Master key is not right. Nothing was changed.');
+          h.payDelete = want;
+        }
+      }
       if (b.slug !== undefined && b.slug !== '' && b.slug !== h.slug) { const sl = String(b.slug).toLowerCase(); if (!/^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/.test(sl) || /--/.test(sl)) throw err(400, 'The booking address can use letters, numbers and single dashes (3 to 40 characters).'); if (this.allHotels().some(x => x.slug === sl && x.id !== h.id)) throw err(409, 'Another hotel already uses that booking address.'); h.slug = sl; }
       this.saveHotel(h); this.ensureSlug(h);
       if (owner) { this.saveUser(owner); out = await this.invite(owner, req.origin, me.name); }

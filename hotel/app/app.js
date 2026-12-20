@@ -339,11 +339,11 @@ function linkBox(title, r, email) {   // shows the "choose your password" link a
 function pwBox() { const me0 = S ? S.me : M && M.user; if (me0 && me0.trivedi) { $('#modal').innerHTML = `<div class="mback"><div class="mbox sm"><div class="mtitle">My password</div><p>Your password is your <b>Trivedi account</b> password. It's the same in every Trivedi app.</p><p class="hint">Change it on your account page. Forgot it? Use "Forgot password" on the sign-in screen: we e-mail you a link.</p><div class="mfoot"><button class="btn" data-act="closeModal">Close</button><a class="btn blue" href="/account" target="_blank" rel="noopener">Open my account</a></div></div></div>`; return; } $('#modal').innerHTML = `<div class="mback"><div class="mbox sm"><div class="mtitle">My password</div><div class="grid"><label class="c12">Current password<input type="password" id="pw_old" autocomplete="current-password"></label><label class="c12">New password (8 or more)<input type="password" id="pw_new" autocomplete="new-password"></label></div><div class="mfoot"><button class="btn" data-act="closeModal">Cancel</button><button class="btn green" data-act="pwSave">Change password</button></div><p class="hint" style="margin-top:14px">Recovery code: <b>${(S ? S.me : M.user).recovery ? 'you have one' : 'not made yet'}</b> · <a href="#" data-act="rcAsk">Make a new recovery code</a></p></div></div>`; }
 
 /* ---------- master account: the hotels you sell to ---------- */
-async function masterLoad(user) { const r = await api('/master/hotels'); M = { user: user || (M && M.user), hotels: r.hotels, owners: r.owners, mail: r.mail }; masterDraw(); }
+async function masterLoad(user) { const r = await api('/master/hotels'); M = { user: user || (M && M.user), hotels: r.hotels, owners: r.owners, mail: r.mail, mkSet: !!r.mkSet }; masterDraw(); }
 function masterDraw() {
   hbFresh();
   const today = localToday(), on = M.hotels.filter(h => h.status === 'active').length;
-  $('#app').innerHTML = `<header><div class="brand"><img src="icon.png" alt="">Hotel Desk · Master account</div><nav></nav><div class="who"><b>${esc(M.user.name)}</b><a href="#" data-act="myPw" style="color:#8fb4ff">My password</a> · <a href="#" data-act="logout" style="color:#8fb4ff">Sign out</a></div></header>
+  $('#app').innerHTML = `<header><div class="brand"><img src="icon.png" alt="">Hotel Desk · Master account</div><nav></nav><div class="who"><b>${esc(M.user.name)}</b><a href="#" data-act="myPw" style="color:#8fb4ff">My password</a> · <a href="#" data-act="mKey" style="color:#8fb4ff">Master key${M.mkSet ? '' : ' (not set)'}</a> · <a href="#" data-act="logout" style="color:#8fb4ff">Sign out</a></div></header>
   <main>${rcBanner()}<h1>Hotels</h1><div class="bar"><button class="btn green" data-act="mHotelNew">+ Add a hotel</button><button class="btn teal" data-act="mTestHotel">+ Test hotel (55 rooms)</button><button class="btn" data-act="mMail">E-mail settings${M.mail.user && M.mail.hasPass ? '' : ' (not set up)'}</button><span class="hint">${M.hotels.length} hotels · ${on} on · ${M.hotels.length - on} off</span></div>
   ${M.mail.user && M.mail.hasPass ? '' : '<div class="card" style="margin-bottom:12px;border-color:var(--amber)"><b>E-mail is not set up yet.</b> Until it is, "Forgot password" and new-login e-mails cannot be sent. You can still copy each new login\'s link and send it yourself. Click E-mail settings to set it up.</div>'}
   ${M.hotels.length ? `<div class="wrap mtab"><table><tr><th>Hotel</th><th>Owner</th><th>Status</th><th>Paid through</th><th class="num">Logins</th><th>Note</th><th></th></tr>${M.hotels.map(h => `<tr><td><b>${esc(h.name)}</b><br><span class="hint">since ${new Date(h.created).toLocaleDateString()}</span></td><td>${h.ownerEmail ? `${esc(h.ownerName)}${h.ownerHotels > 1 ? ` <span class="badge a">${h.ownerHotels} hotels</span>` : ''}<br><span class="hint">${esc(h.ownerEmail)}${h.ownerSignedIn ? '' : ' · has not signed in yet'}</span>` : '<span class="badge a">Test hotel</span><br><span class="hint">no owner login · use Open</span>'}</td>
@@ -353,7 +353,7 @@ function masterDraw() {
     <div class="mown">${h.ownerEmail ? `<b>${esc(h.ownerName)}</b>${h.ownerHotels > 1 ? ` <span class="badge a">${h.ownerHotels} hotels</span>` : ''}<span>${esc(h.ownerEmail)}${h.ownerSignedIn ? '' : ' · has not signed in yet'}</span>` : '<span class="badge a">Test hotel</span><span>no owner login · use Open</span>'}</div>
     <div class="mfacts"><span>${h.users} login${h.users === 1 ? '' : 's'}</span>${h.paidThrough ? `<span>Paid through ${dshort(h.paidThrough)}${h.paidThrough < today ? ' <span class="badge r">past due</span>' : ''}</span>` : ''}${h.note ? `<span class="mnote">${esc(h.note)}</span>` : ''}</div>
     <div class="mbtns"><button class="btn blue" data-act="mOpen" data-id="${h.id}">Open</button><button class="btn" data-act="mHotelEdit" data-id="${h.id}">Edit</button>${h.ownerEmail ? `<button class="btn" data-act="mInvite" data-id="${h.id}">Owner link</button>` : ''}${h.trial ? `<button class="btn green" data-act="mTrialPaid" data-id="${h.id}">Make paid</button><button class="btn" data-act="mTrialMore" data-id="${h.id}">+7 days</button>` : ''}${h.status === 'active' ? `<button class="btn moff" data-act="mStatus" data-id="${h.id}" data-to="off">Turn off</button>` : `<button class="btn green" data-act="mStatus" data-id="${h.id}" data-to="active">Turn on</button>`}</div></div>`).join('')}</div>` : '<div class="empty">No hotels yet. Click "Add a hotel" to make the first one.</div>'}
-  <p class="hint" style="margin-top:14px"><b>Turn off</b> is the kill switch: everyone at that hotel is signed out at once and nobody there can sign in until you turn it on again. Their data is kept. <b>Open</b> lets you go into a hotel as its owner (to help them or set it up). <b>Owner link</b> makes a fresh link for the owner to choose a password. <b>Free trial</b> hotels were started by the owner from the sign-in screen: after 7 days they are read-only until you click <b>Make paid</b> (or give <b>+7 days</b>).</p></main>`;
+  <p class="hint" style="margin-top:14px"><b>Turn off</b> is the kill switch: everyone at that hotel is signed out at once and nobody there can sign in until you turn it on again. Their data is kept. <b>Open</b> lets you go into a hotel as its owner (to help them or set it up). <b>Owner link</b> makes a fresh link for the owner to choose a password. <b>Free trial</b> hotels were started by the owner from the sign-in screen: after 7 days they are read-only until you click <b>Make paid</b> (or give <b>+7 days</b>). <b>Master key</b> is your second secret: you type it to change a hotel's switch (today: the Delete button in Payments by Type).</p></main>`;
 }
 function mHotelBox(h) {
   // PROTECTED CODE (owner's rule, Dec 20 2026): the master-only switch #mh_paydel (payDelete) and mHotelSave's payDelete field below —
@@ -362,10 +362,50 @@ function mHotelBox(h) {
   $('#modal').innerHTML = `<div class="mback"><div class="mbox"><div class="mtitle">${n ? 'Add a hotel' : 'Edit ' + esc(h.name)}</div><div class="grid"><label class="c12">Hotel name<input id="mh_name" maxlength="80" value="${esc(h.name)}"></label>
     ${n ? `${(M.owners || []).length ? `<label class="c12">Owner<select id="mh_owner"><option value="">A new owner (they get a link to choose a password)</option>${M.owners.map(o => `<option value="${esc(o.email)}">${esc(o.name)} (${esc(o.email)}) - has ${o.hotels} hotel${o.hotels === 1 ? '' : 's'}</option>`).join('')}</select></label>` : ''}<label class="c6" id="mh_newo">Owner's name<input id="mh_ownerName" maxlength="80"></label><label class="c6" id="mh_newe">Owner's e-mail address<input id="mh_ownerEmail" type="email" maxlength="120"></label><label class="c6">Start with<select id="mh_template"><option value="blank">A blank hotel (owner adds rooms)</option><option value="ky55">My hotel's 55 rooms, rates and taxes</option></select></label><label class="c6">Time zone<select id="mh_tz">${[['America/New_York', 'Eastern'], ['America/Chicago', 'Central'], ['America/Denver', 'Mountain'], ['America/Phoenix', 'Arizona'], ['America/Los_Angeles', 'Pacific'], ['America/Anchorage', 'Alaska'], ['Pacific/Honolulu', 'Hawaii']].map(z => `<option value="${z[0]}">${z[1]}</option>`).join('')}</select></label>` : ''}
     <label class="c6">Paid through (for your records)<input type="date" id="mh_paid" value="${esc(h.paidThrough || '')}"></label><label class="c12">Note (only you see it)<input id="mh_note" maxlength="500" value="${esc(h.note || '')}"></label>
-    ${n ? '' : `<label class="c12 chk"><input type="checkbox" id="mh_paydel" ${payDel ? 'checked' : ''}>Delete button in report and then payments by type (cash, Visa, MC, Amex...)</label>`}</div>
+    ${n ? '' : `<label class="c12 chk"><input type="checkbox" id="mh_paydel" data-old="${payDel ? 1 : 0}" ${payDel ? 'checked' : ''}>Delete button in report and then payments by type (cash, Visa, MC, Amex...)</label>`}</div>
     ${n ? `<p class="hint" style="margin:10px 0 0">A new owner gets a link to choose their password. Then they sign in and make logins for their general manager and employees. The Delete button in Payments by Type starts OFF; you can turn it on after adding the hotel.</p>`
-      : `<p class="hint" style="margin:6px 0 0"><b>Delete button in Payments by Type</b> — On: the red DELETE button on Reports &rsaquo; Payments by Type is shown and works. Off: the button is hidden and the server refuses it. Nothing already saved is deleted, and turning it back on shows everything again. Only you (the master) see this switch; the hotel's own Setup cannot change it.</p>`}
+      : `<p class="hint" style="margin:6px 0 0"><b>Delete button in Payments by Type</b> — On: the red DELETE button on Reports &rsaquo; Payments by Type is shown and works. Off: the button is hidden and the server refuses it. Nothing already saved is deleted, and turning it back on shows everything again. Only you (the master) see this switch; the hotel's own Setup cannot change it. Changing this switch asks for your <b>Master key</b>.</p>`}
     <div class="err" id="mh_err"></div><div class="mfoot">${n ? '' : `<button class="btn red" data-act="mHotelDel" data-id="${esc(h.id)}" style="margin-right:auto">Delete this hotel</button>`}<button class="btn" data-act="closeModal">Cancel</button><button class="btn green" data-act="mHotelSave" data-id="${esc(h.id || '')}">${n ? 'Add hotel' : 'Save'}</button></div></div></div>`;
+}
+// Master key (owner's rule, Dec 20 2026): a second secret that only the master knows. It is typed when a hotel's master switch
+// (today: the Delete button on Payments by Type) is changed; the server checks it (hotel-dir.js /master/key and /master/hotelSave).
+// PROTECTED CODE: do not change or remove without the owner's OK in so many words — see HANDOFF.md "Protected code".
+let MKEYASK = '';
+function mKeyBox() {
+  const set = !!(M && M.mkSet);
+  $('#modal').innerHTML = `<div class="mback"><div class="mbox sm"><div class="mtitle">${set ? 'Change the Master key' : 'Make a Master key'}</div>
+    <p class="hint">A Master key is a second password that only you know. You type it every time you turn a hotel's switch on or off (today: the Delete button in Payments by Type). It is kept hashed — nobody can read it — and changing it needs the current key.</p>
+    <div class="grid">${set ? `<label class="c12">Current Master key<input id="mk_old" type="password" autocomplete="current-password"></label>` : ''}<label class="c12">New Master key (8 or more characters)<input id="mk_new" type="password" autocomplete="new-password"></label><label class="c12">New Master key again<input id="mk_new2" type="password" autocomplete="new-password"></label></div>
+    <div class="err" id="mk_err"></div><div class="mfoot"><button class="btn" data-act="closeModal">Cancel</button><button class="btn green" data-act="mKeySave">Save</button></div></div></div>`;
+  const f = $('#mk_old') || $('#mk_new'); if (f) f.focus();
+}
+async function mKeySave() {
+  const old = $('#mk_old') ? $('#mk_old').value : '', n1 = $('#mk_new').value, n2 = $('#mk_new2').value, err = $('#mk_err');
+  if (n1 !== n2) { err.textContent = 'The two new Master keys are not the same.'; return; }
+  if (n1.length < 8) { err.textContent = 'Choose a Master key with at least 8 characters.'; return; }
+  try { await api('/master/key', { old, new: n1 }); } catch (x) { err.textContent = x.message; return; }
+  $('#modal').innerHTML = ''; await masterLoad(); toast('Master key saved.');
+}
+// Ask for the Master key before a per-hotel switch changes. Resolves to the typed key ('' if left empty) or null on Cancel.
+async function askMasterKey() {
+  MKEYASK = '';
+  const yes = await askBox('Master key', `<p class="hint">Type your Master key to change this switch. If you have not made one yet, Cancel and use <b>Master key</b> at the top of the Hotels page.</p><div class="grid"><label class="c12">Master key<input id="mk_ask" type="password" autocomplete="current-password"></label></div>`, 'Continue');
+  return yes ? MKEYASK : null;
+}
+// Save the Add/Edit hotel window. If the switch changed, the Master key is asked for and checked by the server.
+async function mHotelSave(el) {
+  const id = el.dataset.id, pd = $('#mh_paydel'), changing = !!id && !!pd && (pd.checked !== (pd.dataset.old === '1'));
+  let mkey = '';
+  if (changing) {
+    const k = await askMasterKey(); if (k == null) return;   // Cancel: the Edit hotel window stays as it was
+    mkey = k;
+    if (!mkey) { const e = $('#mh_err'); if (e) e.textContent = 'Type your Master key to change this switch.'; return; }
+  }
+  const ex = !id && $('#mh_owner') ? $('#mh_owner').value : '', email = id ? '' : (ex || $('#mh_ownerEmail').value.trim());
+  try {
+    const r = await api('/master/hotelSave', id ? { id, name: $('#mh_name').value, paidThrough: $('#mh_paid').value, note: $('#mh_note').value, ...(pd ? { payDelete: pd.checked, ...(changing ? { mkey } : {}) } : {}) } : { name: $('#mh_name').value, ownerName: $('#mh_ownerName').value, ownerEmail: email, existingOwner: !!ex, template: $('#mh_template').value, tz: $('#mh_tz').value, paidThrough: $('#mh_paid').value, note: $('#mh_note').value });
+    $('#modal').innerHTML = ''; await masterLoad(); if (r.link) linkBox('Hotel added. Send the owner their link', r, email); else if (r.existingOwner) toast('Hotel added. ' + r.existingOwner + ' can now open it (no new login was made).'); else toast('Saved.');
+  } catch (x) { const e = $('#mh_err'); if (e) e.textContent = x.message; else toast(x.message, true); }
 }
 function mMailBox() {
   const m = M.mail;
@@ -2360,7 +2400,9 @@ document.addEventListener('click', async e => {
   if (a === 'mTrialMore') return run(async () => { await api('/master/trialEnd', { id: el.dataset.id, days: 7 }); await masterLoad(); toast('7 more free days given.'); });
   if (a === 'mTestHotel') return run(async () => { const n = M.hotels.filter(h => h.test).length; const r = await api('/master/hotelSave', { test: true, name: 'Test Hotel' + (n ? ' ' + (n + 1) : ''), note: 'Practice hotel for testing' }); await api('/master/open', { id: r.id }); hbFresh(); M = null; S = null; view = { name: 'home', tapeStart: '', q: '', floor: '', rep: '', from: '', to: '', setup: '' }; await refresh(); toast('Test hotel ready. Click "All hotels" to go back.'); });
   if (a === 'mHotelEdit') return mHotelBox(M.hotels.find(h => h.id === el.dataset.id));
-  if (a === 'mHotelSave') { try { const id = el.dataset.id, ex = !id && $('#mh_owner') ? $('#mh_owner').value : '', email = id ? '' : (ex || $('#mh_ownerEmail').value.trim()), pd = $('#mh_paydel'); const r = await api('/master/hotelSave', id ? { id, name: $('#mh_name').value, paidThrough: $('#mh_paid').value, note: $('#mh_note').value, ...(pd ? { payDelete: pd.checked } : {}) } : { name: $('#mh_name').value, ownerName: $('#mh_ownerName').value, ownerEmail: email, existingOwner: !!ex, template: $('#mh_template').value, tz: $('#mh_tz').value, paidThrough: $('#mh_paid').value, note: $('#mh_note').value }); $('#modal').innerHTML = ''; await masterLoad(); if (r.link) linkBox('Hotel added. Send the owner their link', r, email); else if (r.existingOwner) toast('Hotel added. ' + r.existingOwner + ' can now open it (no new login was made).'); else toast('Saved.'); } catch (x) { $('#mh_err').textContent = x.message; } return; }
+  if (a === 'mHotelSave') { mHotelSave(el); return; }
+  if (a === 'mKey') return mKeyBox();
+  if (a === 'mKeySave') return mKeySave();
   // Delete a hotel for good (master only): the name must be typed exactly; everything of that hotel is wiped
   if (a === 'mHotelDel') return run(async () => { const h = M.hotels.find(x => x.id === el.dataset.id); if (!h) return;
     const t = prompt('Delete ' + h.name + ' FOR GOOD?\n\nIts reservations, guests, folios, reports, setup and logins are wiped and cannot be brought back.\n\nType the hotel\'s name exactly to delete it:'); if (t == null) return;
@@ -2553,7 +2595,7 @@ document.addEventListener('click', async e => {
   if (a === 'memSave') return memSave();
   if (a === 'memAdjust') return memAdjust();
   if (a === 'memSort') { const c = el.dataset.col, s = view.memSort || { col: 'number', dir: 'asc' }; view.memSort = s.col === c && s.dir === 'asc' ? { col: c, dir: 'desc' } : { col: c, dir: 'asc' }; return render(); }
-  if (a === 'askYes') { ciAmen = !!($('#ci_amen') && $('#ci_amen').checked); return askDone(true); }
+  if (a === 'askYes') { ciAmen = !!($('#ci_amen') && $('#ci_amen').checked); if ($('#mk_ask')) MKEYASK = $('#mk_ask').value.trim(); return askDone(true); }
   if (a === 'askNo') return askDone(false);
   if (a === 'impOpen') return impOpen();
   if (a === 'impClose') { const w = $('#imp'); if (w) w.remove(); return; }
