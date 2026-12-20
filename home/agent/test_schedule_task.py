@@ -117,8 +117,85 @@ class ScheduleTask(unittest.TestCase):
         self.assertNotIn('remember', names)
 
     def test_version(self):
-        self.assertIn(th.VERSION, ('1.26.0', '1.27.0', '1.27.1', '1.28.1', '1.28.0', '1.28.2', '1.28.3', '1.28.4', '1.28.5', '1.29.0', '1.27.2', '1.27.3'))   # 1.27.0 added memory and charts on top of scheduling
+        self.assertIn(th.VERSION, ('1.26.0', '1.27.0', '1.27.1', '1.28.1', '1.28.0', '1.28.2', '1.28.3', '1.28.4', '1.28.5', '1.28.6', '1.29.0', '1.29.1', '1.27.2', '1.27.3'))   # 1.27.0 added memory and charts on top of scheduling
 
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class TextCall(unittest.TestCase):
+    """Dec 20 2026: gpt-oss wrote {"name": "schedule_task", ...} as plain text for "tomorrow at 3pm remind me to call the plumber"."""
+    def setUp(self):   # the model path (the words shortcut is tested in Direct below)
+        self._sd = th.sched_direct
+        th.sched_direct = lambda *a, **k: None
+
+    def tearDown(self):
+        th.sched_direct = self._sd
+
+    def test_text_call_is_asked_again_and_never_shown(self):
+        seen = []
+        real = {'name': 'schedule_task', 'arguments': {'prompt': 'Remind me to call the plumber.', 'when': {'repeat': 'once', 'date': '2026-12-21', 'time': '15:00'}}}
+
+        def ollama(path, data=None, timeout=20):
+            if path == '/api/tags':
+                return FakeResp(json.dumps({'models': [{'name': 'qwen3:30b'}]}).encode())
+            seen.append(data)
+            if len(seen) == 1:
+                msg = {'role': 'assistant', 'content': '{\n  "name": "schedule_task",\n  "arguments": {"time": "now", "task": "unspecified"}\n}'}
+            else:
+                msg = {'role': 'assistant', 'content': '', 'tool_calls': [{'function': real}]}
+            return FakeResp((json.dumps({'message': msg, 'done': True}) + '\n').encode())
+        old = th.ollama
+        th.ollama = ollama
+        try:
+            body = {'model': 'qwen3:30b', 'schedule': True, 'tz': 'America/Chicago', 'messages': [{'role': 'system', 'content': SYS}, {'role': 'user', 'content': 'tomorrow at 3pm remind me to call the plumber'}]}
+            r, _ = th.op_ai_start({}, json.dumps(body).encode())
+            for _ in range(100):
+                if th.AI[r['id']]['done']:
+                    break
+                time.sleep(0.05)
+            out, _ = th.op_ai_read({'id': r['id'], 'from': 0}, b'')
+        finally:
+            th.ollama = old
+        self.assertEqual(out['schedule'], {'prompt': 'Remind me to call the plumber.', 'repeat': 'once', 'date': '2026-12-21', 'time': '15:00'})
+        self.assertNotIn('schedule_task', out.get('text') or '')
+        self.assertEqual(len(seen), 2)
+        self.assertIn('You wrote the tool call as text', seen[1]['messages'][-1]['content'])
+        self.assertIn('today is', seen[1]['messages'][-1]['content'])
+
+
+class Direct(unittest.TestCase):
+    """Dec 20 2026: a plain "do this later" message is scheduled from the person's own words, without the model."""
+    def test_the_owners_examples(self):
+        f = lambda t: th.sched_direct(t, 'America/Chicago')
+        self.assertEqual(f('remind me every day at 8am to check the night audit report'), {'prompt': 'Remind me to check the night audit report.', 'repeat': 'daily', 'time': '08:00'})
+        self.assertEqual(f('every Monday at 9 in the morning send me a summary of hotel news'), {'prompt': 'Send me a summary of hotel news.', 'repeat': 'weekly', 'time': '09:00', 'day': 'monday'})
+        self.assertEqual(f('schedule a task: on the first of every month at 9am, remind me to pay the electric bill'), {'prompt': 'Remind me to pay the electric bill.', 'repeat': 'monthly', 'time': '09:00', 'day': '1'})
+        self.assertEqual(f('every weekday at 7am give me the weather for Evansville'), {'prompt': 'Give me the weather for Evansville.', 'repeat': 'weekdays', 'time': '07:00'})
+        self.assertEqual(f('set a reminder for tomorrow at 9am: call the bank')['prompt'], 'Call the bank.')
+        r = f('next Friday at 10am remind me to renew the hotel insurance')
+        self.assertEqual((r['repeat'], r['time'], r['prompt']), ('once', '10:00', 'Remind me to renew the hotel insurance.'))
+
+    def test_dates(self):
+        sun = time.strptime('2026-12-20 10:00', '%Y-%m-%d %H:%M')   # a Sunday
+        self.assertEqual(th.parse_when('tomorrow at 3pm', sun), {'time': '15:00', 'repeat': 'once', 'date': '2026-12-21'})
+        self.assertEqual(th.parse_when('next friday at 10am', sun)['date'], '2026-12-25')
+        self.assertEqual(th.parse_when('on sunday at 10am', sun)['date'], '2026-12-27')   # the next Sunday, not today
+        self.assertEqual(th.parse_when('on the fifteenth of every month at noon', sun), {'time': '12:00', 'repeat': 'monthly', 'day': '15'})
+
+    def test_left_to_the_model(self):
+        f = lambda t: th.sched_direct(t, 'America/Chicago')
+        for t in ('what time is it in Chicago usually when the night audit runs?', 'what should I do every day at 8am?', 'make a picture of a cat',
+                  'remind me to pay the electric bill on the first of every month',   # no time: the model asks what time
+                  'every day at 8am'):   # nothing to do
+            self.assertIsNone(f(t), t)
+
+    def test_chat_turn_ends_with_the_schedule_and_no_model_call(self):
+        out, seen = run_chat(None, text='tomorrow at 3pm remind me to call the plumber')
+        self.assertEqual(out['schedule']['prompt'], 'Remind me to call the plumber.')
+        self.assertEqual(out['schedule']['time'], '15:00')
+        self.assertEqual(seen, [])
+        out, seen = run_chat(None, schedule=False, text='tomorrow at 3pm remind me to call the plumber')
+        self.assertNotIn('schedule', out)   # the page did not ask for scheduling: normal chat
+        self.assertEqual(len(seen), 1)
