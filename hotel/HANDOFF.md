@@ -27,6 +27,7 @@ It is the short version. The long history is `hotel/README.md` (130 KB) and the 
 - **Owner's next idea:** turn a feature on or off per hotel, set ONLY by the master on the Hotels page (Edit hotel window, `mHotelBox` in `hotel/app/app.js`).
   - Copy how Setup > Features works (`moduleGate` in `cloud/src/hotel-rulesrun.js`, and "Switched-off features" in `app.js`), but store the switch with the master's hotel settings, so hotel owners and managers cannot change it.
   - New hotels start OFF. Hotels that use the feature today stay ON. Switching it off hides the feature and the server refuses it, but deletes nothing.
+  - Built Dec 20 for the DELETE button on Payments by Type only (`payDelete` on the hotel's directory record; `masterGate` in `hotel-rulesrun.js`); the general idea for other features is still open.
 - **Tests now:** `node --no-warnings hotel/test/api.test.mjs "$PWD"` must say ALL 518 PASSED (or more). The cloud tests are 196. Never weaken a test.
 
 ## 1. What Hotel Desk is

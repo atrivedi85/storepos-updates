@@ -567,6 +567,15 @@ export function moduleGate(c, op, a) {
   const m = MOD[op]; if (m && R(c).modules[m[0]] === false) throw err(403, m[1] + ' ' + (/^The /.test(m[1]) ? 'is' : 'are') + ' turned off at this hotel (Setup > Features).');
   if (R(c).modules.packages === false && op === 'resSave' && a && a.pkg) throw err(403, 'Packages are turned off at this hotel (Setup > Features).');
 }
+// Features the master switches per hotel (owner, Dec 20 2026). The switch is stored on the hotel's record in the directory
+// (hotel-dir.js hotelSave, the master's Edit hotel window), NOT in the hotel's own Setup, so an owner, a manager or the staff cannot see
+// or change it. hotel-core.js reads it from the hotel record on every request into core.masterFlags; OFF means the screen hides it and
+// the server refuses it, and nothing already saved is deleted.
+const MF = { payDelete: 'Delete button in report and then payments by type (cash, Visa, MC, Amex...)' };
+const MFOP = { deleteStay: 'payDelete' };
+export function masterGate(core, op) {
+  const k = MFOP[op]; if (k && core.masterFlags && core.masterFlags[k] === false) throw err(403, MF[k] + ' is not turned on for this hotel. Ask Hotel Desk support.');
+}
 export function afterCheckOut(c, r, me) {
   if (R(c).privacy.idKeep === 'discard' && (r.guestId || r.dob)) { r.guestId = ''; r.dob = ''; r.history.push({ at: now(), by: me.username, what: 'Guest ID removed at check-out' }); }
 }

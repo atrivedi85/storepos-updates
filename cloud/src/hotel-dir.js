@@ -143,7 +143,9 @@ export class DirectoryCore {
   }
   // Free trial: { until, ended, daysLeft } for a trial hotel, null for a normal (paid) one.
   trialOf(h) { if (!h || !h.trial || !h.trial.until) return null; const left = h.trial.until - now(); return { until: h.trial.until, ended: left <= 0, daysLeft: Math.max(0, Math.ceil(left / 864e5)) }; }
-  hotelPub(h) { return { id: h.id, name: h.name, status: h.status, template: h.template, tz: h.tz, slug: this.ensureSlug(h).slug, trial: this.trialOf(h), rooms0: h.rooms0 || 0 }; }
+  // payDelete: the DELETE button on Payments by Type (owner's master switch, Dec 20 2026). Stored here so only the master can change it;
+  // hotels made before the switch existed have no value and keep it ON.
+  hotelPub(h) { return { id: h.id, name: h.name, status: h.status, template: h.template, tz: h.tz, slug: this.ensureSlug(h).slug, trial: this.trialOf(h), rooms0: h.rooms0 || 0, payDelete: h.payDelete !== false }; }
   masterEmail() { const r = this.one("SELECT email FROM d_users WHERE hotel='' LIMIT 1"); return r ? r.email : ''; }
   offMessage(h) { return 'The Hotel Desk account for ' + (h ? h.name : 'this hotel') + ' is turned off. Please contact your Hotel Desk provider.'; }
   // Who is this browser, and which hotel are they working in?
@@ -270,7 +272,7 @@ export class DirectoryCore {
       const ipKey = req.ip ? sha(req.ip).slice(0, 16) : '';
       if (tc.n >= TRIALS_PER_DAY || (ipKey && (tc.ip[ipKey] || 0) >= TRIALS_PER_IP_DAY)) throw err(429, 'Too many free trials were started today. Please try again tomorrow, or contact us.');
       const u = { email, name, role: 'owner', created: now(), createdBy: 'free trial' }; this.setPw(u, b.password);
-      const h = { id: nc.randomBytes(9).toString('hex'), name: hotelName, status: 'active', created: now(), template: 'blank', tz, ownerEmail: email, paidThrough: '', note: 'Free trial', trial: { started: now(), until: now() + TRIAL_DAYS * 864e5 }, rooms0: Math.max(0, Math.min(300, parseInt(b.rooms, 10) || 0)) };
+      const h = { id: nc.randomBytes(9).toString('hex'), name: hotelName, status: 'active', created: now(), template: 'blank', tz, ownerEmail: email, paidThrough: '', note: 'Free trial', payDelete: false, trial: { started: now(), until: now() + TRIAL_DAYS * 864e5 }, rooms0: Math.max(0, Math.min(300, parseInt(b.rooms, 10) || 0)) };
       u.hotel = h.id; this.saveHotel(h); this.ensureSlug(h); this.saveUser(u);
       tc.n++; if (ipKey) tc.ip[ipKey] = (tc.ip[ipKey] || 0) + 1; this.setKv('trialcount', tc);
       this.log(email, 'started a free trial: ' + hotelName);
@@ -462,7 +464,7 @@ export class DirectoryCore {
       if (b.paidThrough && !/^\d{4}-\d{2}-\d{2}$/.test(b.paidThrough)) throw err(400, 'Check the paid-through date.');
       let owner = null, existing = null, out = {};
       if (isNew && b.test) {   // a practice hotel with no owner login: the master uses it through "Open"
-        h = { id: nc.randomBytes(9).toString('hex'), status: 'active', created: now(), template: 'ky55', tz: clip(b.tz, 40) || 'America/New_York', ownerEmail: '', test: true };
+        h = { id: nc.randomBytes(9).toString('hex'), status: 'active', created: now(), template: 'ky55', tz: clip(b.tz, 40) || 'America/New_York', ownerEmail: '', test: true, payDelete: false };
       } else if (isNew) {
         const email = normEmail(b.ownerEmail); if (!validEmail(email)) throw err(400, 'Type the owner\'s e-mail address.');
         const ex = this.user(email);
@@ -470,11 +472,12 @@ export class DirectoryCore {
           if (!ex || ex.role !== 'owner' || !ex.hotel) throw err(400, 'There is no owner login with that e-mail address.');
           if (ex.disabled) throw err(400, 'That owner login is turned off.');
         } else if (ex) throw err(409, 'That e-mail address already has a Hotel Desk login. Use a different e-mail address for this owner.');
-        h = { id: nc.randomBytes(9).toString('hex'), status: 'active', created: now(), template: b.template === 'ky55' ? 'ky55' : 'blank', tz: clip(b.tz, 40) || 'America/New_York', ownerEmail: email };
+        h = { id: nc.randomBytes(9).toString('hex'), status: 'active', created: now(), template: b.template === 'ky55' ? 'ky55' : 'blank', tz: clip(b.tz, 40) || 'America/New_York', ownerEmail: email, payDelete: false };
         if (ex) { ex.access = [...new Set([...(ex.access || []), h.id])]; existing = ex; }
         else owner = { email, hotel: h.id, name: clip(b.ownerName, 80) || email, role: 'owner', created: now(), createdBy: me.email };
       }
       h.name = name; h.paidThrough = b.paidThrough || ''; h.note = clip(b.note, 500);
+      if (!isNew && 'payDelete' in b) h.payDelete = !!b.payDelete;   // the master's switch for this hotel (new hotels always start OFF)
       if (b.slug !== undefined && b.slug !== '' && b.slug !== h.slug) { const sl = String(b.slug).toLowerCase(); if (!/^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/.test(sl) || /--/.test(sl)) throw err(400, 'The booking address can use letters, numbers and single dashes (3 to 40 characters).'); if (this.allHotels().some(x => x.slug === sl && x.id !== h.id)) throw err(409, 'Another hotel already uses that booking address.'); h.slug = sl; }
       this.saveHotel(h); this.ensureSlug(h);
       if (owner) { this.saveUser(owner); out = await this.invite(owner, req.origin, me.name); }
