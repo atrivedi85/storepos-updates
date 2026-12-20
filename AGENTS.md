@@ -15,6 +15,22 @@ and reaches main only when he presses "Make it live". Its commits are by **"Triv
 HANDOFF log line. Treat them exactly like DeepSeek's: do not edit, undo or "clean up" them unless the owner asks in so many words;
 if one breaks a test or the publish, tell the owner what broke. Code: `home/agent/code_agent.py`, set up on the Mac with file 17.
 
+## Protected code — the owner's master switches (owner's rule, Dec 20 2026)
+
+The owner turns these on or off **himself**; no AI changes them without his OK in so many words. Today: the switch
+**"Delete button in report and then payments by type (cash, Visa, MC, Amex...)"** in the master's **Hotels → Edit hotel** window
+(`payDelete`), and the red **DELETE** button on Hotel Desk **Reports > Payments by Type** that it turns on or off.
+
+- Only the **master** sees or changes the switch. Never add a way for a hotel's owner, manager or staff to see or change it, and never
+  move it out of the hotel's master record (the directory) into a hotel's own Setup.
+- Keep the rules: new hotels start **OFF**, existing hotels stay **ON**; OFF hides the DELETE button and the server refuses `deleteStay`
+  with its plain message; nothing already saved is deleted; ON works as before.
+- Do not edit, move, rename, reformat, remove or bypass this code if your own work touches the same files — leave it exactly as it is.
+  If a test fails or the publish breaks, tell the owner; do not fix it on your own.
+- Files: `cloud/src/hotel-dir.js` (`payDelete`), `cloud/src/hotel-core.js` (`masterFlags`, state, gate call),
+  `cloud/src/hotel-rulesrun.js` (`masterGate`, `deleteStay`), `hotel/app/app.js` (`#mh_paydel`, `payDeleteOn`),
+  `hotel/app/paylist.js` (DELETE button and guard), `hotel/test/delete.test.mjs`.
+
 ## HANDOFF.md (shared with ChatGPT)
 
 **Before starting:** read `HANDOFF.md` (the "Now" section and newest log entries).

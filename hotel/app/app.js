@@ -356,6 +356,8 @@ function masterDraw() {
   <p class="hint" style="margin-top:14px"><b>Turn off</b> is the kill switch: everyone at that hotel is signed out at once and nobody there can sign in until you turn it on again. Their data is kept. <b>Open</b> lets you go into a hotel as its owner (to help them or set it up). <b>Owner link</b> makes a fresh link for the owner to choose a password. <b>Free trial</b> hotels were started by the owner from the sign-in screen: after 7 days they are read-only until you click <b>Make paid</b> (or give <b>+7 days</b>).</p></main>`;
 }
 function mHotelBox(h) {
+  // PROTECTED CODE (owner's rule, Dec 20 2026): the master-only switch #mh_paydel (payDelete) and mHotelSave's payDelete field below —
+  // do not edit, move or remove without the owner's OK in so many words; see HANDOFF.md "Protected code".
   const n = !h; h = h || { name: '', paidThrough: '', note: '' }; const payDel = h.payDelete !== false;   // old hotels have no value: ON
   $('#modal').innerHTML = `<div class="mback"><div class="mbox"><div class="mtitle">${n ? 'Add a hotel' : 'Edit ' + esc(h.name)}</div><div class="grid"><label class="c12">Hotel name<input id="mh_name" maxlength="80" value="${esc(h.name)}"></label>
     ${n ? `${(M.owners || []).length ? `<label class="c12">Owner<select id="mh_owner"><option value="">A new owner (they get a link to choose a password)</option>${M.owners.map(o => `<option value="${esc(o.email)}">${esc(o.name)} (${esc(o.email)}) - has ${o.hotels} hotel${o.hotels === 1 ? '' : 's'}</option>`).join('')}</select></label>` : ''}<label class="c6" id="mh_newo">Owner's name<input id="mh_ownerName" maxlength="80"></label><label class="c6" id="mh_newe">Owner's e-mail address<input id="mh_ownerEmail" type="email" maxlength="120"></label><label class="c6">Start with<select id="mh_template"><option value="blank">A blank hotel (owner adds rooms)</option><option value="ky55">My hotel's 55 rooms, rates and taxes</option></select></label><label class="c6">Time zone<select id="mh_tz">${[['America/New_York', 'Eastern'], ['America/Chicago', 'Central'], ['America/Denver', 'Mountain'], ['America/Phoenix', 'Arizona'], ['America/Los_Angeles', 'Pacific'], ['America/Anchorage', 'Alaska'], ['Pacific/Honolulu', 'Hawaii']].map(z => `<option value="${z[0]}">${z[1]}</option>`).join('')}</select></label>` : ''}
@@ -831,6 +833,7 @@ async function openRes(id) { let r = S.res.find(x => x.id === +id); if (!r) { co
 const dnrOn = () => !(S.config && S.config.rules && S.config.rules.modules && S.config.rules.modules.dnr === false);   // the owner can switch the whole Do Not Rent feature off for a hotel
 // The master's per-hotel switch (master's Hotels > Edit; stored with the hotel in the directory, not in the hotel's own Setup):
 // OFF hides the red DELETE button on Reports > Payments by Type and the server refuses deleteStay. Nothing saved is deleted.
+// PROTECTED CODE (owner's rule, Dec 20 2026): do not change or bypass this switch without the owner's OK in so many words — see HANDOFF.md "Protected code".
 const payDeleteOn = () => !(S && S.masterFlags && S.masterFlags.payDelete === false);
 function dnrMatchC(r) {
   if (!dnrOn()) return null;   // same rule as the server (cloud/src/hotel-dnr.js): guest ID, or last AND first name; two different birthdays are two different people

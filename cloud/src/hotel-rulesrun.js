@@ -477,6 +477,8 @@ export function voidFolio(core, c, me, a) {
 }
 
 
+// PROTECTED CODE (owner's rule, Dec 20 2026): the DELETE button on Payments by Type and the master's on/off switch for it (masterGate below)
+// must not be changed, removed or bypassed without the owner's OK in so many words — see HANDOFF.md "Protected code".
 // Delete a stay for good (owner, Dec 13 2026): the owner asked for a DELETE button beside VOID on the Payments screen
 // (Reports > Payments by Type), so a stay put in by mistake, or money typed in that was never taken, can be taken out completely.
 // The reservation, its folio lines (charges, taxes and every payment), its card-terminal records and the guest's files and messages are
@@ -567,6 +569,7 @@ export function moduleGate(c, op, a) {
   const m = MOD[op]; if (m && R(c).modules[m[0]] === false) throw err(403, m[1] + ' ' + (/^The /.test(m[1]) ? 'is' : 'are') + ' turned off at this hotel (Setup > Features).');
   if (R(c).modules.packages === false && op === 'resSave' && a && a.pkg) throw err(403, 'Packages are turned off at this hotel (Setup > Features).');
 }
+// PROTECTED CODE (owner's rule, Dec 20 2026): do not change this gate or its message without the owner's OK in so many words; see HANDOFF.md "Protected code".
 // Features the master switches per hotel (owner, Dec 20 2026). The switch is stored on the hotel's record in the directory
 // (hotel-dir.js hotelSave, the master's Edit hotel window), NOT in the hotel's own Setup, so an owner, a manager or the staff cannot see
 // or change it. hotel-core.js reads it from the hotel record on every request into core.masterFlags; OFF means the screen hides it and

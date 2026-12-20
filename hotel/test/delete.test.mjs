@@ -1,3 +1,5 @@
+// PROTECTED CODE (owner's rule, Dec 20 2026): these checks guard the DELETE button on Payments by Type and the master-only switch for it
+// (payDelete). Do not delete, weaken or skip them without the owner's OK in so many words — see HANDOFF.md "Protected code".
 // Hotel Desk: tests for DELETE on the Payments screen (Reports > Payments by Type), Dec 13 2026, and the master's per-hotel switch (Dec 20 2026).
 // One action takes a stay out for good: the reservation, its charges, its taxes and every payment, so the guest is in no list or report
 // and the money in the reports goes down. Owner / manager only, the confirmation number and a reason are asked for, and a guest still
@@ -60,6 +62,10 @@ await t('the master\'s switch: a new hotel starts OFF, the owner cannot change i
   // only the master can change the switch
   assert.equal((await call('POST', '/master/hotelSave', { id: hotel, name: 'Delete Inn', payDelete: true })).status, 403, 'an owner cannot change the master switch');
   assert.equal((await get('/state')).masterFlags.payDelete, false, 'still OFF after the owner tried');
+  // the hotel's own Setup cannot change it either: the switch is not one of Setup > Features' fields
+  const rs = await call('POST', '/op', { op: 'rulesSave', a: { page: 'modules', values: { payDelete: true } } });
+  assert.equal(rs.status, 400, 'the hotel Setup has no such setting'); assert.match(rs.json.error, /Unknown setting "payDelete"/);
+  assert.equal((await get('/state')).masterFlags.payDelete, false, 'the hotel Setup cannot turn the master switch on');
   // OFF: the server refuses the DELETE and nothing is deleted
   const r = await op('deleteStay', { res: A, confirm: confA, reason: 'test' });
   assert.equal(r.status, 403, 'OFF refuses deleteStay'); assert.equal(r.json.error, SWITCH_MSG);

@@ -50,6 +50,8 @@ function payDraw() {
   ${PL.gone ? `<p class="hint">${PL.gone} payment${PL.gone === 1 ? '' : 's'} that ${PL.gone === 1 ? 'was' : 'were'} later voided or changed ${PL.gone === 1 ? 'is' : 'are'} not listed. The folio shows them.</p>` : ''}`;
 }
 const plSelRows = () => PL.rows.filter(r => PL.sel.has(r.id) && plCan(r));
+// PROTECTED CODE (owner's rule, Dec 20 2026): the DELETE button and its master switch (payDeleteOn in app.js) must not be changed,
+// removed or bypassed without the owner's OK in so many words — see HANDOFF.md "Protected code".
 // DELETE (owner, Dec 13 2026): the stay goes for good. The owner asked for it beside VOID: a stay put in by mistake, or money typed in
 // that was never taken, is taken out completely: the reservation, every folio line, the card records and the guest's files go, so the guest
 // is in no list or report and revenue, tax and payments go down. Nothing is kept and nothing can be put back. It asks for the reason, the

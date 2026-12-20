@@ -145,6 +145,7 @@ export class DirectoryCore {
   trialOf(h) { if (!h || !h.trial || !h.trial.until) return null; const left = h.trial.until - now(); return { until: h.trial.until, ended: left <= 0, daysLeft: Math.max(0, Math.ceil(left / 864e5)) }; }
   // payDelete: the DELETE button on Payments by Type (owner's master switch, Dec 20 2026). Stored here so only the master can change it;
   // hotels made before the switch existed have no value and keep it ON.
+  // PROTECTED CODE (owner's rule, Dec 20 2026): do not change this switch without the owner's OK in so many words — see HANDOFF.md "Protected code".
   hotelPub(h) { return { id: h.id, name: h.name, status: h.status, template: h.template, tz: h.tz, slug: this.ensureSlug(h).slug, trial: this.trialOf(h), rooms0: h.rooms0 || 0, payDelete: h.payDelete !== false }; }
   masterEmail() { const r = this.one("SELECT email FROM d_users WHERE hotel='' LIMIT 1"); return r ? r.email : ''; }
   offMessage(h) { return 'The Hotel Desk account for ' + (h ? h.name : 'this hotel') + ' is turned off. Please contact your Hotel Desk provider.'; }
@@ -477,7 +478,7 @@ export class DirectoryCore {
         else owner = { email, hotel: h.id, name: clip(b.ownerName, 80) || email, role: 'owner', created: now(), createdBy: me.email };
       }
       h.name = name; h.paidThrough = b.paidThrough || ''; h.note = clip(b.note, 500);
-      if (!isNew && 'payDelete' in b) h.payDelete = !!b.payDelete;   // the master's switch for this hotel (new hotels always start OFF)
+      if (!isNew && 'payDelete' in b) h.payDelete = !!b.payDelete;   // the master's switch for this hotel (new hotels always start OFF). PROTECTED (owner's rule, Dec 20 2026): only the master may change it — see HANDOFF.md "Protected code".
       if (b.slug !== undefined && b.slug !== '' && b.slug !== h.slug) { const sl = String(b.slug).toLowerCase(); if (!/^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/.test(sl) || /--/.test(sl)) throw err(400, 'The booking address can use letters, numbers and single dashes (3 to 40 characters).'); if (this.allHotels().some(x => x.slug === sl && x.id !== h.id)) throw err(409, 'Another hotel already uses that booking address.'); h.slug = sl; }
       this.saveHotel(h); this.ensureSlug(h);
       if (owner) { this.saveUser(owner); out = await this.invite(owner, req.origin, me.name); }

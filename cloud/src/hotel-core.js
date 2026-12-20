@@ -1046,6 +1046,8 @@ export class HotelCore {
     if (req.hotel && req.hotel.id) { this.hotelId = req.hotel.id; this.hotelName = clip(req.hotel.name, 80) || this.hotelName || ''; }
     this.hotelTz = (req.hotel && req.hotel.tz) || this.hotelTz || 'America/New_York'; this.hotelSlug = (req.hotel && req.hotel.slug) || this.hotelSlug || ''; if (req.origin) this.origin = req.origin;
     // Features the master can switch per hotel (stored with the hotel in the directory, hotel-dir.js hotelSave): OFF only when set to false.
+    // PROTECTED CODE (owner's rule, Dec 20 2026): the master's switches, today payDelete (DELETE button on Payments by Type). Do not change,
+    // move or bypass without the owner's OK in so many words — see HANDOFF.md "Protected code".
     this.masterFlags = { payDelete: !(req.hotel && req.hotel.payDelete === false) };
     try { this.addDepositCode(); } catch (e) { /* next time */ } try { this.petRoomTax(); } catch (e) { /* next time */ } try { this.earlyCheckinNoTax(); } catch (e) { /* next time */ }
     try { this.fixRoom220(); } catch (e) { /* tries again next time */ }
@@ -1131,7 +1133,7 @@ export class HotelCore {
     if (p !== '/op' || !POST) throw err(404, 'Not found.');
     const a = b.a || {}, ok = x => ({ status: 200, json: { ok: true, ...(x || {}) } });
     RW.moduleGate(c, b.op, a);
-    RW.masterGate(this, b.op);   // features turned on / off for this hotel by the master (hotel-rulesrun.js masterGate)
+    RW.masterGate(this, b.op);   // features turned on / off for this hotel by the master (hotel-rulesrun.js masterGate). PROTECTED CODE (owner's rule, Dec 20 2026): do not bypass — see HANDOFF.md "Protected code".
     switch (b.op) {
       case 'roomCond': { const rooms = (a.rooms || []).filter(no => c.rooms.some(r => r.no === no)); if (a.cond === 'R') a.cond = 'C'; if (!['C', 'D'].includes(a.cond)) throw err(400, 'Pick Clean or Dirty.'); RW.condChange(this, c, me, rooms, a.cond); this.setCond(rooms, { cond: a.cond }, true); this.log(me.username, 'rooms ' + rooms.join(',') + ' → ' + a.cond); return ok(); }
       case 'hkSet': { if (!c.rooms.some(r => r.no === a.room)) throw err(400, 'Room not found.'); const patch = {}; if ('dnd' in a) patch.dnd = !!a.dnd; if ('hk' in a) patch.hk = clip(a.hk, 40); if ('note' in a) patch.note = clip(a.note, 200); this.setCond([a.room], patch); return ok(); }

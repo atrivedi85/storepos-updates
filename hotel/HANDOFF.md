@@ -8,7 +8,7 @@ It is the short version. The long history is `hotel/README.md` (130 KB) and the 
 
 ## 0. Where we are now (Dec 20, 2026)
 
-- **Live (cache tag `?v=20261220x`):**
+- **Live (cache tag `?v=20261220z`):**
   - Phone notifications: `cloud/src/hotel-alerts.js`, `hotel/app/alerts.js`, `notify.js`.
   - Works without internet: `offline.js`, `offcore.js`, `sw.js`. Housekeepers keep guest names in the offline copy; the owner chose this.
   - Housekeeping screen: `hk.js`, `cloud/src/hotel-hk.js`.
@@ -28,7 +28,8 @@ It is the short version. The long history is `hotel/README.md` (130 KB) and the 
   - Copy how Setup > Features works (`moduleGate` in `cloud/src/hotel-rulesrun.js`, and "Switched-off features" in `app.js`), but store the switch with the master's hotel settings, so hotel owners and managers cannot change it.
   - New hotels start OFF. Hotels that use the feature today stay ON. Switching it off hides the feature and the server refuses it, but deletes nothing.
   - Built Dec 20 for the DELETE button on Payments by Type only (`payDelete` on the hotel's directory record; `masterGate` in `hotel-rulesrun.js`); the general idea for other features is still open.
-- **Tests now:** `node --no-warnings hotel/test/api.test.mjs "$PWD"` must say ALL 518 PASSED (or more). The cloud tests are 196. Never weaken a test.
+- **Master's per-hotel switch (live Dec 20, all `?v=` tags now `20261220z`):** the master's Hotels → Edit hotel window has the switch "Delete button in report and then payments by type (cash, Visa, MC, Amex...)". Only the master sees or changes it; new hotels start OFF, existing hotels stay ON; OFF hides the red DELETE button on Reports > Payments by Type and the server refuses `deleteStay` (nothing saved is deleted); ON works as before. **Protected code — do not change it without the owner's OK (rule 8).**
+- **Tests now:** `node --no-warnings hotel/test/api.test.mjs "$PWD"` must say ALL 522 PASSED (or more). The cloud tests are 196. Never weaken a test.
 
 ## 1. What Hotel Desk is
 
@@ -52,6 +53,7 @@ It is the short version. The long history is `hotel/README.md` (130 KB) and the 
 5. **Run the tests** before you finish (section 6). Fix the code, never delete or weaken a test to make it pass.
 6. **Write the Log**: add an entry at the top of the Log in the top-level `HANDOFF.md` (date, who, what changed, which files, tests, what is NOT finished), in the same commit.
 7. **Plain words** in every reply and release note.
+8. **Protected code — do not change without the owner's OK:** never edit, move, rename, reformat, remove or bypass the master's per-hotel switch "Delete button in report and then payments by type (cash, Visa, MC, Amex...)" (`#mh_paydel` / `payDelete` / `masterGate`), or the DELETE button on Payments by Type it controls, unless the owner asks for that exact change in so many words. Only the master may see or change the switch; never put it in a hotel's own Setup or give an owner, manager or staff a way to change it. Keep: new hotels OFF, existing hotels ON; OFF hides the button and refuses `deleteStay`; nothing saved is deleted. Files: `cloud/src/hotel-dir.js`, `cloud/src/hotel-core.js`, `cloud/src/hotel-rulesrun.js`, `hotel/app/app.js`, `hotel/app/paylist.js`, `hotel/test/delete.test.mjs`. More in the top-level `HANDOFF.md` ("Protected code").
 
 ## 3. How a change goes live
 
@@ -130,7 +132,8 @@ node --import ./cloud/test/hooks.mjs --test cloud/test/*.test.mjs        # websi
 
 ## 9. Recent changes (newest first, all live)
 
-- Dec 13 (NOT live, on branch `hotel-delete-stay`, waiting for the owner's OK): DELETE beside VOID on Payments by Type deletes a stay, its charges, taxes, payments and guest details for good.
+- Dec 20: the master's per-hotel switch for the DELETE button on Payments by Type is live (master's Hotels → Edit hotel; only the master; new hotels OFF, existing hotels ON; OFF hides the button and the server refuses it; nothing saved is deleted). **Protected code — do not change without the owner's OK (rule 8).**
+- Dec 13: DELETE beside VOID on Payments by Type deletes a stay, its charges, taxes, payments and guest details for good (live since Dec 13).
 - Dec 12: Miscellaneous (MS) no tax at all hotels and for new hotels.
 - Dec 11: Hotel Journal Detail can pick charges / payments, several at once (cash + cards), with Code column, line count and total.
 - Dec 11: Reservation page Stay Info / Guest Info / Payment Info text 16 px. Room Blocking list in room-number order (group "put back" links folded away).
