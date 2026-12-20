@@ -12,7 +12,7 @@ Run:  python3 trivedi_home.py            (uses config.json next to this file)
 """
 import base64, ipaddress, json, math, mimetypes, os, re, shutil, signal, socket, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request, uuid
 
-VERSION = '1.28.5'   # 1.28.5 (Dec 20 2026): a model stuck in Ollama's 'Stopping...' is stopped before a code / video job (it made Code mode time out). 1.28.4 1.28.4 (Dec 20 2026): browser / computer steps capped at 700 tokens + one retry (qwen3-vl wrote 25,000 tokens on the real UniFi page), step log data/agent-steps.jsonl, icon_guard understands typos and ignores tick boxes. 1.28.3: 1.28.3 (Dec 19 2026): icon_guard hovers unnamed icons when nothing on the page names the task's word; release of the busy gauge (1.28.1), chat takeover of browser/PC (1.28.0) and desktop icon hints.
+VERSION = '1.29.0'   # 1.29.0 (Dec 20 2026): TrivediAI app connections - read-only lookups in Hotel Desk, Store POS and Back Office (hotel_numbers, hotel_stays, store_sales, office_payouts), run by the website as the signed-in person. 1.28.5 (Dec 20 2026): a model stuck in Ollama's 'Stopping...' is stopped before a code / video job (it made Code mode time out). 1.28.4 1.28.4 (Dec 20 2026): browser / computer steps capped at 700 tokens + one retry (qwen3-vl wrote 25,000 tokens on the real UniFi page), step log data/agent-steps.jsonl, icon_guard understands typos and ignores tick boxes. 1.28.3: 1.28.3 (Dec 19 2026): icon_guard hovers unnamed icons when nothing on the page names the task's word; release of the busy gauge (1.28.1), chat takeover of browser/PC (1.28.0) and desktop icon hints.
 # 1.27.3 (Dec 19 2026): browser helper understands icon-only buttons: icon hints, numbers on the screenshot, hover to read tooltips. 1.27.2 (Dec 19 2026): browser helper goes where the person's words point (alarm -> Alarm Manager), no unasked filter changes, done only with a real answer. 1.27.1 (Dec 19 2026): remember is called once per turn and leaked reasoning becomes one short line; schedule_task is called without asking about the time zone or to confirm.
 # 1.28.1 (Dec 19 2026): answers how busy the Mac is (processor, graphics, memory, jobs) for the gauge on trivedipos.com/ai (load_stats.py).
 # 1.27.1 (Dec 19 2026): remember is called once per turn and leaked reasoning becomes one short line; schedule_task is called without asking about the time zone or to confirm.
@@ -545,6 +545,88 @@ def schedule_tools(on):
                                                    'required': ['prompt', 'when']}}}]
 
 
+# App connections (Dec 20 2026): the AI looks things up in the person's own apps (Hotel Desk, Store POS, Back Office), READ ONLY.
+# The Mac never holds the data: a call ends up in a["ask"]; the website (cloud/src/ai-apps.js) runs it with the signed-in person's own rights while the page
+# polls, and sends the short text back with the RPC ai_tool. Offered only when the website says which apps this login has (body "apps": {app: [place names]}).
+APP_TOOL_APP = {'hotel_numbers': 'hotel', 'hotel_stays': 'hotel', 'store_sales': 'pos', 'office_payouts': 'office'}
+APP_LABEL = {'hotel': 'Hotel Desk', 'pos': 'Store POS', 'office': 'Back Office'}
+APP_MAX = 4      # lookups per answer
+APP_WAIT = 60    # seconds to wait for the website's answer
+
+
+def apps_clean(v):
+    out = {}
+    if isinstance(v, dict):
+        for k in ('hotel', 'pos', 'office'):
+            names = [re.sub(r'\s+', ' ', str(x))[:80] for x in (v.get(k) or []) if isinstance(x, (str, int))][:8]
+            if k in v and names:
+                out[k] = names
+    return out
+
+
+def app_tools(apps):
+    if not apps:
+        return []
+    dates = {'from': {'type': 'string', 'description': 'First day, YYYY-MM-DD (work it out from today\'s date)'}, 'to': {'type': 'string', 'description': 'Last day, YYYY-MM-DD (same as from for one day)'}}
+    out = []
+    if apps.get('hotel'):
+        out.append({'type': 'function', 'function': {'name': 'hotel_numbers', 'description': 'Look up the person\'s own hotel numbers in Hotel Desk: rooms sold, occupancy, ADR, RevPAR and revenue for a day or a range of days. Use for "how many rooms did we sell last night", "what was the ADR". Hotels: ' + '; '.join(apps['hotel']) + '.',
+                                                    'parameters': {'type': 'object', 'properties': dict({'hotel': {'type': 'string', 'description': 'Which hotel (name)'}}, **dates), 'required': ['hotel', 'from', 'to']}}})
+        out.append({'type': 'function', 'function': {'name': 'hotel_stays', 'description': 'Look up guests in the person\'s own Hotel Desk. kind = arrivals (checking in on a date), departures, in_house (staying now), room (who is in a room and what it owes), guest (find a guest by name), balances (everyone who owes money). Hotels: ' + '; '.join(apps['hotel']) + '.',
+                                                    'parameters': {'type': 'object', 'properties': {'hotel': {'type': 'string', 'description': 'Which hotel (name)'}, 'kind': {'type': 'string', 'enum': ['arrivals', 'departures', 'in_house', 'room', 'guest', 'balances']},
+                                                                                                   'date': {'type': 'string', 'description': 'For arrivals / departures / in_house: YYYY-MM-DD (today if left out)'}, 'room': {'type': 'string', 'description': 'For kind room: the room number'}, 'guest': {'type': 'string', 'description': 'For kind guest: the name'}}, 'required': ['hotel', 'kind']}}})
+    if apps.get('pos'):
+        out.append({'type': 'function', 'function': {'name': 'store_sales', 'description': 'Look up the sales of the person\'s own store from Store POS: number of sales, money taken, tax, refunds, how people paid, best sellers. Stores: ' + '; '.join(apps['pos']) + '.',
+                                                    'parameters': {'type': 'object', 'properties': dict({'store': {'type': 'string', 'description': 'Which store (name)'}}, **dates), 'required': ['store', 'from', 'to']}}})
+    if apps.get('office'):
+        out.append({'type': 'function', 'function': {'name': 'office_payouts', 'description': 'Look up the Back Office cash book of one hotel: cash paid to people, other cash expenses, cash taken to the bank, and cash that should be on hand. Use for "how much cash did managers pay out this week". Places: ' + '; '.join(apps['office']) + '.',
+                                                    'parameters': {'type': 'object', 'properties': dict({'place': {'type': 'string', 'description': 'Which hotel (name)'}}, **dates), 'required': ['place', 'from', 'to']}}})
+    return out
+
+
+APP_SYSTEM = (' You can look things up in the person\'s OWN apps with your tools (hotel_numbers, hotel_stays, store_sales, office_payouts): they are read only and the person already has access to them. '
+              'For any question about their own hotels, store or cash, call the tool and use only what it returns. Never guess or invent a number, name or room; if the tool says it cannot, tell the person plainly. '
+              'After the answer, name where it came from in a few words (for example "From Hotel Desk"). Money in the result is in dollars; do not show anything the tool marked [removed].')
+
+
+def app_call(a, name, args, n):
+    """Ask the website to run one lookup and wait (a few seconds) for its short text answer."""
+    if isinstance(args, str):
+        try:
+            args = json.loads(args)
+        except Exception:
+            args = {}
+    args = args if isinstance(args, dict) else {}
+    keep = {k: re.sub(r'\s+', ' ', str(v))[:80] for k, v in args.items() if k in ('hotel', 'kind', 'date', 'room', 'guest', 'store', 'place', 'from', 'to') and isinstance(v, (str, int, float))}
+    ev = threading.Event()
+    with LOCK:
+        a['ask'] = {'n': n, 'tool': name, 'args': keep}
+        a['ask_ev'], a['ask_res'] = ev, None
+        a['status'] = 'Looking in ' + APP_LABEL.get(APP_TOOL_APP.get(name), 'your app') + '...'
+    t0 = time.time()
+    while not ev.wait(0.4) and time.time() - t0 < APP_WAIT and not a['stop'].is_set():
+        pass
+    with LOCK:
+        res = a.get('ask_res')
+        a['ask'] = a['ask_ev'] = a['ask_res'] = None
+        a['status'] = ''
+    return res or 'The lookup did not come back in time. Tell the person plainly that you could not look it up just now.'
+
+
+def op_ai_tool(a, body):
+    with LOCK:
+        v = AI.get(str(a.get('id') or ''))
+        ask = v.get('ask') if v else None
+        if not v or not ask or ask.get('n') != a.get('n'):
+            return {'ok': False}, None
+        v['ask_res'] = str(a.get('result') or '')[:6000]
+        ev = v.get('ask_ev')
+    if ev:
+        ev.set()
+    return {'ok': True}, None
+
+
+
 def sched_time(s):
     """'7am', '7:30 pm', '19:05', 'noon' -> 'HH:MM' (None if it is not a time)."""
     s = str(s or '').strip().lower()
@@ -785,7 +867,7 @@ def has_time_words(t):
     return bool(sched_time(t) or re.search(r'\b(noon|midnight|morning|evening|tonight|afternoon)\b', str(t or ''), re.I))
 
 
-def web_system(text, tools, media=None, build=False, surface='', schedule=False, memory=False, tz='', desk=False, comp=False):
+def web_system(text, tools, media=None, build=False, surface='', schedule=False, memory=False, tz='', desk=False, comp=False, apps=None):
     """The website's system line says nothing about the web; this adds what this Mac can do, right after its first paragraph
     (the person's project notes stay at the very end)."""
     if tools:
@@ -813,6 +895,8 @@ def web_system(text, tools, media=None, build=False, surface='', schedule=False,
                 'After you call it, say at most one short friendly line. Do not use a tool for a plain question or for advice. If they ask to change the page you wrote in a ```webpage block, write that page again instead.')
     if surface or build or desk or comp:
         add += ' ' + (surface_text(surface or 'desktop') or '')
+    if apps:
+        add += APP_SYSTEM + ' Hotels, stores and places you can open: ' + '; '.join(k + ': ' + ', '.join(v) for k, v in apps.items()) + '.'
     if memory:
         add += mem_tools.MEM_SYSTEM   # Dec 19 2026: the remember / forget tools
     i = text.find('\n\n')
@@ -943,11 +1027,13 @@ def web_call(a, name, args):
     return 'Unknown tool ' + str(name)[:40]
 
 
-def ai_run(aid, model, messages, media=None, build=False, surface='', schedule=False, memory=False, tz='', desk=False, comp=False):
+def ai_run(aid, model, messages, media=None, build=False, surface='', schedule=False, memory=False, tz='', desk=False, comp=False, apps=None):
     a = AI[aid]
+    ap = app_tools(apps)
+    apn, appn = {t['function']['name'] for t in ap}, 0
     mt = media_tools(media) + build_tools(build) + schedule_tools(schedule) + desk_tools(desk, comp)
     mm = mem_tools.mem_tools(memory)   # Dec 19 2026: remember / forget (private memory kept on the website)
-    tools = ((web_tools() if web_on() else []) + mt + mm) or None
+    tools = ((web_tools() if web_on() else []) + mt + mm + ap) or None
     msgs = [dict(m) for m in messages]
     orig = [m.get('content') for m in msgs]
     used = 0
@@ -962,7 +1048,7 @@ def ai_run(aid, model, messages, media=None, build=False, surface='', schedule=F
     try:
         for m, o in zip(msgs, orig):   # the one system line (the website's) gets what this Mac can do
             if m.get('role') == 'system':
-                m['content'] = web_system(o, web_on(), [t['function']['name'] for t in mt if t['function']['name'] in MAKE_TOOLS], build, surface, schedule, bool(mm), tz, desk, comp)
+                m['content'] = web_system(o, web_on(), [t['function']['name'] for t in mt if t['function']['name'] in MAKE_TOOLS], build, surface, schedule, bool(mm), tz, desk, comp, apps if ap else None)
         nudged = False
         while True:
             size = sum(len(m.get('content') or '') for m in msgs) // 3 + 4096 + 1600 * sum(len(m.get('images') or []) for m in msgs) + (12000 if tools else 0)   # room for files, pictures and web pages (about 3 letters a token)
@@ -1083,6 +1169,9 @@ def ai_run(aid, model, messages, media=None, build=False, surface='', schedule=F
                 if name in mem_tools.MEM_NAMES and mm:   # memory calls are free: they are not searches
                     res = mem_tools.mem_call(a, name, f.get('arguments'), LOCK)
                     mem_seen = True
+                elif name in apn:   # a lookup in the person's own apps: the website runs it for them (read only)
+                    appn += 1
+                    res = app_call(a, name, f.get('arguments'), appn) if appn <= APP_MAX else 'No more lookups are allowed for this answer. Answer now with what you have.'
                 elif used >= WEB_MAX_CALLS:
                     res = 'No more searches are allowed for this answer. Answer now with what you have.'
                 else:
@@ -1168,9 +1257,10 @@ def op_ai_start(a, body):
     mmf = b.get('memory') is True and model != DS_NAME   # private memory is on for this person (the website decides)
     dkf = b.get('desk') is True and model != DS_NAME   # the website says this login may use the browser helper in TrivediAI Desktop
     cpf = b.get('comp') is True and model != DS_NAME   # ... and the Computer helper
+    apf = apps_clean(b.get('apps')) if model != DS_NAME else {}   # the apps the website lets this login look things up in (names of hotels / stores / places)
     sf = surface_name(b, bf)
     tzf = tz_ok(b.get('tz'))   # the person's own time zone (the page knows it), for "tomorrow at 9am"
-    threading.Thread(target=ds_run if model == DS_NAME else ai_run, args=(aid, msgs, sf) if model == DS_NAME else (aid, model, msgs, mf, bf, sf, sc, mmf, tzf, dkf, cpf), daemon=True).start()
+    threading.Thread(target=ds_run if model == DS_NAME else ai_run, args=(aid, msgs, sf) if model == DS_NAME else (aid, model, msgs, mf, bf, sf, sc, mmf, tzf, dkf, cpf, apf), daemon=True).start()
     return {'id': aid, 'model': model}, None
 
 
@@ -1192,6 +1282,8 @@ def op_ai_read(a, body):
             out['schedule'] = v['schedule']
         if v.get('use'):
             out['use'] = v['use']
+        if v.get('ask') and not v['done']:   # a lookup in one of the person's apps waits for the website
+            out['ask'] = v['ask']
         if v.get('mem'):   # remember / forget calls the website stores (from number memFrom on)
             out['mem'], out['memNext'] = mem_tools.mem_since(v, a.get('memFrom'))
         if v['done']:
@@ -4865,7 +4957,7 @@ def op_ai_load(a, body):
 
 
 OPS = {'info': op_info, 'jobs': op_jobs, 'new': op_new, 'write': op_write, 'start': op_start, 'cancel': op_cancel, 'delete': op_delete, 'read': op_read, 'log': op_log,
-       'ai_models': op_ai_models, 'ai_load': op_ai_load, 'ai_start': op_ai_start, 'ai_read': op_ai_read, 'ai_stop': op_ai_stop, 'agent_start': op_agent_start, 'agent_read': op_agent_read, 'build_start': op_build_start, 'build_read': op_build_read, 'files_start': op_files_start, 'files_read': op_files_read,
+       'ai_models': op_ai_models, 'ai_load': op_ai_load, 'ai_start': op_ai_start, 'ai_read': op_ai_read, 'ai_stop': op_ai_stop, 'ai_tool': op_ai_tool, 'agent_start': op_agent_start, 'agent_read': op_agent_read, 'build_start': op_build_start, 'build_read': op_build_read, 'files_start': op_files_start, 'files_read': op_files_read,
        'media_new': op_media_new, 'media_job': op_media_job, 'doc_new': op_doc_new,
        'ad_new': op_ad_new, 'ad_go': op_ad_go, 'ad_job': op_ad_job, 'brand_info': op_brand_info, 'brand_write': op_brand_write, 'brand_read': op_brand_read, 'brand_delete': op_brand_delete, 'brand_site': op_brand_site, 'brand_answer': op_brand_answer,
        'code_new': op_code_new, 'code_job': op_code_job, 'code_act': op_code_act, 'code_list': op_code_list}

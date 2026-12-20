@@ -179,6 +179,7 @@ function shell() {
         
             <span class="tsp"></span>${SR ? '<select id="micLang" class="mlang" aria-label="Language you speak"><option value="en-US">EN</option><option value="gu-IN">ગુ</option><option value="hi-IN">हि</option></select><button type="button" class="mic" id="mic" aria-label="Speak instead of typing" title="Speak instead of typing"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3 3 0 003-3V6a3 3 0 00-6 0v6a3 3 0 003 3zm5-3a5 5 0 01-10 0M12 17v4m-3 0h6"/></svg></button>' : ''}<button class="send" id="send" type="submit" aria-label="Send">${I.up}</button></div></form>
       <p class="fine" id="fine">TrivediAI can be wrong. Check anything important. Your chats are saved in your account.</p></div></section></div>`;
+  if (window.TaiApps) window.TaiApps.mount({ api, side: $('.side') });   // Your apps button + panel (apps.js)
   if (window.TaiMemory) window.TaiMemory.mount({ api, side: $('.side') });   // Memory button + panel (memory.js)
   if (window.TaiGauge) window.TaiGauge.mount({ api, top: $('.top') });   // "Mac: Busy" chip + panel (gauge.js)
   $('#new').onclick = () => { newChat(); $('#sh').classList.remove('open'); };
@@ -368,7 +369,7 @@ function bubble0(m) {
   if (m.agent && m.role === 'assistant') return agentBub(m);
   if (m.media && m.role === 'assistant') return mediaBub(m.media);
   if (m.role === 'user') return '<div class="msg user">' + (m.src ? srcThumb(m.src) : '') + (m.imgs && m.imgs.length ? '<div class="uimgs">' + m.imgs.map(x => '<a href="' + esc(x.thumb) + '" target="_blank" rel="noopener" title="' + esc(x.name) + '"><img src="' + esc(x.thumb) + '" alt="' + esc(x.name) + '"></a>').join('') + '</div>' : '') + (m.docs && m.docs.length ? '<div class="docs">' + m.docs.map(d => '<span class="doc"><b>' + esc(d.kind) + '</b>' + esc(d.name) + '</span>').join('') + '</div>' : '') + (m.pics ? '<div class="docs"><span class="doc">+ ' + m.pics + ' more picture' + (m.pics > 1 ? 's' : '') + '</span></div>' : '') + '<div class="bub">' + (m.ask ? '<span class="tag">' + ({ video: 'Video', ad: 'Ad', code: 'Code', browser: 'Browser' }[m.ask] || 'Picture') + '</span>' : '') + esc(m.content) + '</div></div>';
-  return '<div class="msg ai"><div class="bub">' + (m.content ? md(m.content, m.wait) : '') + (m.wait ? '<span class="wait"><i></i><i></i><i></i>' + (m.status ? ' ' + esc(m.status) : m.thinking ? ' Thinking' : '') + '</span>' : '') + (m.error ? '<p class="err">' + esc(m.error) + '</p>' : '') + '</div>' + (window.TaiMemory ? window.TaiMemory.chips(m) : '') + (m.meta ? '<div class="meta">' + esc(m.meta) + (m.content && m.at && !m.wait && 'speechSynthesis' in window ? ' · <button type="button" class="speak" data-speak="' + esc(String(m.at || '')) + '">' + (SPEAK.at === m.at && SPEAK.on ? 'Stop' : 'Listen') + '</button>' : '') + '</div>' : '') + '</div>';
+  return '<div class="msg ai"><div class="bub">' + (m.content ? md(m.content, m.wait) : '') + (m.wait ? '<span class="wait"><i></i><i></i><i></i>' + (m.status ? ' ' + esc(m.status) : m.thinking ? ' Thinking' : '') + '</span>' : '') + (m.error ? '<p class="err">' + esc(m.error) + '</p>' : '') + '</div>' + (window.TaiApps ? window.TaiApps.chips(m) : '') + (window.TaiMemory ? window.TaiMemory.chips(m) : '') + (m.meta ? '<div class="meta">' + esc(m.meta) + (m.content && m.at && !m.wait && 'speechSynthesis' in window ? ' · <button type="button" class="speak" data-speak="' + esc(String(m.at || '')) + '">' + (SPEAK.at === m.at && SPEAK.on ? 'Stop' : 'Listen') + '</button>' : '') + '</div>' : '') + '</div>';
 }
 function drawThread(keep) {
   syncFolders();
@@ -425,7 +426,7 @@ async function send(text) {
     const list = cur.msgs.slice(0, -1).map(m => m.media ? mediaNote(m) : !m.ask && m.content ? { role: m.role, content: withDocs(m), m } : null).filter(Boolean).reverse().map(o => {
       const x = { role: o.role, content: o.content }; if (o.m.imgs && o.m.imgs.length && room > 0) { const all = BIG[o.m.at] || o.m.imgs.map(i => i.thumb); x.images = all.slice(0, room).map(u => String(u).replace(/^data:image\/\w+;base64,/, '')); room -= x.images.length; } return x; }).reverse();
     const cp = currentPage(), small = !!(cp && cp.body.length <= PAGE_SEND_MAX);   // the page the person is looking at goes with the question
-    const ask = { model: $('#model').value, project: cur.proj || '', auto: true, sched: true, tz: TZ(), build: buildOn(), desktop: desk, desk: deskAllowed(), comp: compOn(), messages: cp ? list.map(x => x.role === 'assistant' ? { ...x, content: stripPages(x.content) || x.content } : x) : list };   // old copies of the page never travel (Dec 19 2026: a big page rewritten a few times made 'too much text')
+    const ask = { model: $('#model').value, project: cur.proj || '', auto: true, sched: true, tz: TZ(), build: buildOn(), desktop: desk, desk: deskAllowed(), comp: compOn(), apps: window.TaiApps ? window.TaiApps.wanted() : [], messages: cp ? list.map(x => x.role === 'assistant' ? { ...x, content: stripPages(x.content) || x.content } : x) : list };   // old copies of the page never travel (Dec 19 2026: a big page rewritten a few times made 'too much text')
     if (cp) ask.page = small ? { name: cp.name, html: cp.body } : { name: cp.name, tooBig: true };
     const r = await api('POST', 'ask', ask);
     busy.id = r.id; let from = 0, miss = 0;
@@ -437,6 +438,7 @@ async function send(text) {
       if (p.error) a.error = p.error;
       if (p.make) make = p.make;
       if (p.schedule) sch = p.schedule;   // the AI chose to schedule a task: the page keeps it (below)
+      if (p.src) a.src = (a.src || []).concat([p.src]);   // the AI looked something up in one of the person's apps (Your apps): a small source chip under the answer
       if (p.mem && p.mem.length) a.mem = (a.mem || []).concat(p.mem);   // the AI saved or forgot something (Memory): a small chip under the answer
       if (p.use && ((p.use.kind === 'browser' && deskAllowed()) || (p.use.kind === 'computer' && compOn()))) use = p.use;   // the AI took over the browser or the PC (Dec 19 2026): the same Browser / Computer task the buttons start (below)
       if (p.build && buildOn()) bld = p.build;   // the AI decided the message asks for a website: Code mode builds it (TrivediAI Desktop only)   // the AI decided the message asks for a picture or a video

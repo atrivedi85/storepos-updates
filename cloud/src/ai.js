@@ -15,6 +15,7 @@ import { studioRpc, studioOnline, studioInfo, sendFile } from './studio.js';
 import { appOn } from './accounts.js';
 import { schedUser, cleanSchedule, schedInit, validTz } from './ai-sched.js';
 import { loadFor } from './ai-load.js';   // Dec 19 2026: the "how busy is the AI computer" gauge
+import { appsList, allowedFor, runLookup, MAX_LOOKUPS } from './ai-apps.js';   // Dec 20 2026: look things up in the person's own apps (read only)
 import { memInit, memoryOn, memoryNote, memoryRoutes, applyOps } from './ai-memory.js';   // Dec 19 2026: private memory
 
 const MAX_MSGS = 80, MAX_CHARS = 400000, MAX_ONE = 250000;   // Dec 16 2026: room for files read into a question (PDF, Word, Excel ...)
@@ -99,7 +100,7 @@ export function taiInit(sql) {
 }
 const chatId = s => (/^[a-z0-9]{4,40}$/.test(String(s || '')) ? String(s) : '');
 
-function mem(L) { if (!L.tai) L.tai = { ans: new Map(), run: new Map(), agent: new Map(), build: new Map(), files: new Map() }; if (!L.tai.build) L.tai.build = new Map(); if (!L.tai.files) L.tai.files = new Map(); if (!L.tai.memN) L.tai.memN = new Map(); return L.tai; }   // answer id -> user; user -> answer id being written. In memory only.
+function mem(L) { if (!L.tai) L.tai = { ans: new Map(), run: new Map(), agent: new Map(), build: new Map(), files: new Map() }; if (!L.tai.build) L.tai.build = new Map(); if (!L.tai.files) L.tai.files = new Map(); if (!L.tai.memN) L.tai.memN = new Map(); if (!L.tai.appsOn) { L.tai.appsOn = new Map(); L.tai.asked = new Map(); } return L.tai; }   // answer id -> user; user -> answer id being written. In memory only.
 const fail = (H, e) => H.json(typeof e.code === 'number' ? e.code : 502, { error: e.message || 'Something went wrong.' });
 
 export async function aiUser(L, req, p, me, H) {
@@ -284,6 +285,7 @@ export async function aiUser(L, req, p, me, H) {
   }
   const M = mem(L), url = new URL(req.url);
   try {
+    if (p === '/api/tai/apps' && req.method === 'GET') return H.json(200, { apps: await appsList(L, me, H) });   // "Your apps": which apps TrivediAI may look at for this login (names only)
     if (p === '/api/tai/ask' && req.method === 'POST') {
       const b = await H.jbody(MAX_CHARS * 4 + IMG_ALL + 8000), list = Array.isArray(b.messages) ? b.messages : [];
       const msgs = list.filter(m => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string' && (m.content.trim() || (m.role === 'user' && Array.isArray(m.images) && m.images.length)))
@@ -314,16 +316,18 @@ export async function aiUser(L, req, p, me, H) {
       if (wants && !canMake.image && !canMake.video) notes += NO_MEDIA;
       notes += pageNote(b.page, b.desktop === true, b.surface === 'android');
       const canDesk = b.desktop === true && deskOk && b.desk === true, canComp = b.desktop === true && deskOk && b.comp === true;   // Dec 19 2026: plain Chat takes over the browser / the PC in TrivediAI Desktop (only for logins with the desktop helpers)
+      const apps = wants ? await allowedFor(L, me, H, b.apps) : { apps: [], places: {} };   // Dec 20 2026: only apps this login has AND the person left switched on
       const canBuild = b.build === true && codeOk;   // Dec 19 2026: only TrivediAI Desktop (it sends build:true when its Code mode is there) and only for logins that may build
 
       for (const x of order) {
-        const body = new TextEncoder().encode(JSON.stringify({ model: !want || has(x, want) || x === order[0] ? want : '', media: canMake, build: canBuild, memory: memOn, schedule: wants && b.sched === true, tz: validTz(b.tz) ? b.tz : undefined, surface: ['desktop', 'web', 'android'].includes(b.surface) ? b.surface : undefined, desk: canDesk, comp: canComp, messages: [{ role: 'system', content: SYSTEM + notes }, ...msgs] }));
+        const body = new TextEncoder().encode(JSON.stringify({ model: !want || has(x, want) || x === order[0] ? want : '', media: canMake, build: canBuild, memory: memOn, schedule: wants && b.sched === true, tz: validTz(b.tz) ? b.tz : undefined, surface: ['desktop', 'web', 'android'].includes(b.surface) ? b.surface : undefined, desk: canDesk, comp: canComp, apps: apps.apps.length ? apps.places : undefined, messages: [{ role: 'system', content: SYSTEM + notes }, ...msgs] }));
         try { r = (await rpcOn(L, x, 'ai_start', {}, body)).data; w = x; break; } catch (e) { last = e; if (![400, 503].includes(e.code)) throw e; }
       }
       if (!r) throw last;
       const id = tag(w, r.id);
       if (M.ans.size > 500) M.ans.clear();
       M.ans.set(id, me.username); M.run.set(me.username, id);
+      if (M.appsOn.size > 500) { M.appsOn.clear(); M.asked.clear(); } M.appsOn.set(id, apps.apps);
       return H.json(200, { id, model: r.model, where: w });
     }
     // Desktop helpers (Dec 18 2026, widened Dec 19 2026): the TrivediAI Desktop app sends what it is looking at; the Mac's picture reader picks the one next
@@ -386,7 +390,17 @@ export async function aiUser(L, req, p, me, H) {
       const schedule = cleanSchedule(r.schedule);   // the AI chose to schedule a task: the page keeps it (it knows the person's time zone and chat)
       const use = cleanUse(r.use, { browser: deskOk, computer: deskOk });   // the AI chose to take over the browser or the PC: the desktop app starts that task (only when this login may use the helpers)
       const build = codeOk ? cleanBuild(r.build) : null;   // the AI chose to build a website: the desktop app starts Code mode (only when this login may build)
-      return H.json(200, { text: r.text || '', next: r.next || 0, done: !!r.done, ...(r.error ? { error: r.error } : {}), ...(make ? { make } : {}), ...(build ? { build } : {}), ...(use ? { use } : {}), ...(schedule ? { schedule } : {}), ...(memChips.length ? { mem: memChips } : {}), stats: r.stats || {}, thinking: !!r.thinking, ...(r.status ? { status: String(r.status).slice(0, 200) } : {}) });   // no empty "error": the Android app treats any "error" key as a failure ("Error 200", Dec 19 2026)
+      let src = null;   // Dec 20 2026: the AI asked to look something up in one of the person's apps: run it as them (read only), hand the short text back to the Mac, show a source chip
+      if (r.ask && typeof r.ask === 'object' && Number.isInteger(r.ask.n) && !r.done) {
+        const key = id + ':' + r.ask.n;
+        if (!M.asked.has(key)) {
+          M.asked.set(key, 1); const done = [...M.asked.keys()].filter(k => k.startsWith(id + ':')).length;
+          const res = done > MAX_LOOKUPS ? { ok: false, text: 'No more lookups are allowed for this answer. Answer now with what you have.' } : await runLookup(L, me, H, M.appsOn.get(id) || [], String(r.ask.tool || ''), r.ask.args);
+          try { await rpcOn(L, W(id), 'ai_tool', { id: bare(id), n: r.ask.n, result: res.text.slice(0, 6000) }); } catch (e) { /* the Mac stopped waiting */ }
+          if (res.ok && res.src) src = res.src;
+        }
+      }
+      return H.json(200, { ...(src ? { src } : {}), text: r.text || '', next: r.next || 0, done: !!r.done, ...(r.error ? { error: r.error } : {}), ...(make ? { make } : {}), ...(build ? { build } : {}), ...(use ? { use } : {}), ...(schedule ? { schedule } : {}), ...(memChips.length ? { mem: memChips } : {}), stats: r.stats || {}, thinking: !!r.thinking, ...(r.status ? { status: String(r.status).slice(0, 200) } : {}) });   // no empty "error": the Android app treats any "error" key as a failure ("Error 200", Dec 19 2026)
     }
     if (p.startsWith('/api/tai/code')) {   // Code mode (Dec 16 2026): the site owner asks the Mac AI to change one of his projects; live only when he presses Make it live
       if (!me.admin) return H.json(403, { error: 'Code mode is only for the site owner.' });

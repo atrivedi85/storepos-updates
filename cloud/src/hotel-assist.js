@@ -143,6 +143,30 @@ const RP_table = (heading, cols, rows) => ({ type: 'table', heading, cols: cols.
 const CARDISH = /(?:\d[ -]?){13,19}/g;
 export function scrub(v) { if (typeof v === 'string') return v.replace(CARDISH, '[removed]'); if (Array.isArray(v)) return v.map(scrub); if (v && typeof v === 'object') { const o = {}; for (const k of Object.keys(v)) o[k] = scrub(v[k]); return o; } return v; }
 
+/* ---------- TrivediAI app connections (Dec 20 2026): a SHORT, read-only version of the lookups above for the TrivediAI chat ----------
+   cloud/src/ai-apps.js asks the hotel's own object (hotel.js kind 'aiq', only our own Worker can) as the signed-in person, with the role that person has at THIS hotel.
+   Only these four lookups, never do_action / how_to / run_report / dnr / housekeeping. Nothing is written or logged here. The answer is plain text: no guest ID,
+   phone, e-mail, card or reservation id, and any long run of digits is blanked. */
+export const AI_TOOLS = ['hotel_numbers', 'day_list', 'find_stays', 'balances'];
+const money = c => (c < 0 ? '-' : '') + '$' + (Math.abs(Number(c) || 0) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const kvText = ([label, v, kind]) => label + ': ' + (kind === '$' ? money(v) : kind === '%' ? v + '%' : v);
+export function lookup(core, me, tool, params) {
+  if (!assistAllowed(me)) throw err(403, 'This login cannot look things up in Hotel Desk (housekeeping logins use the housekeeping screen).');
+  if (!AI_TOOLS.includes(tool)) throw err(400, 'That lookup is not available.');
+  const c = core.cfg(); if (!core.kv('config', null)) throw err(404, 'This hotel is not set up yet.');
+  const out = RUNNERS[tool](core, c, me, params && typeof params === 'object' ? params : {}), lines = [];
+  if (out.summary) lines.push(out.summary);
+  for (const b of ((out.doc && out.doc.blocks) || [])) {
+    if (b.type === 'kv') for (const r of b.rows) lines.push(kvText(r));
+    else if (b.type === 'table') { lines.push((b.heading || 'Table') + ':'); for (const r of b.rows.slice(0, 25)) lines.push('- ' + b.cols.map((col, i) => col.h + ' ' + (col.k === '$' ? money(r[i]) : r[i])).join(', ')); }
+    else if (b.type === 'note') lines.push('Note: ' + b.text);
+  }
+  const st = out.stays || [];
+  for (const r of st.slice(0, 25)) lines.push('- Room ' + (r.room || '(none yet)') + ', ' + r.name + ', ' + r.arrive + ' to ' + r.depart + ' (' + r.nights + ' nights), ' + r.status + (r.company ? ', company ' + r.company : '') + (typeof r.balance === 'number' ? ', balance ' + money(r.balance) : ''));
+  if (st.length > 25) lines.push('(Showing the first 25 of ' + (out.total || st.length) + '.)');
+  return { text: scrub(lines.join('\n')).slice(0, 5000), total: out.total == null ? null : out.total, asked: scrub(out.asked || '') };
+}
+
 /* ---------- step 1: the person asked. Check them, then hotel.js asks the AI PC (task 'assistAsk'). ---------- */
 export function prepare(core, c, me, b, limited) {
   if (!assistAllowed(me)) throw err(403, 'Ask Hotel Desk is for the front desk, the night auditor, a manager or the owner. Housekeeping logins use the housekeeping screen.');
