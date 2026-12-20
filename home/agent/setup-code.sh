@@ -12,7 +12,7 @@ export GIT_TERMINAL_PROMPT=0
 say "start: $(date)"
 
 say "== 1. Trivedi Home files =="
-for f in trivedi_home.py code_agent.py site_kit.py mem_tools.py; do [ -f "$S/$f" ] && cp "$S/$f" "$D/$f" && say "copied $f"; done
+for f in trivedi_home.py code_agent.py site_kit.py mem_tools.py load_stats.py; do [ -f "$S/$f" ] && cp "$S/$f" "$D/$f" && say "copied $f"; done
 [ -d "$S/site-kit" ] && rm -rf "$D/site-kit" && cp -R "$S/site-kit" "$D/site-kit" && say "copied site-kit (website templates)" 
 say "version: $(grep -m1 '^VERSION' "$D/trivedi_home.py" | cut -c1-60)"
 

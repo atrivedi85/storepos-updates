@@ -180,6 +180,7 @@ function shell() {
             <span class="tsp"></span>${SR ? '<select id="micLang" class="mlang" aria-label="Language you speak"><option value="en-US">EN</option><option value="gu-IN">ગુ</option><option value="hi-IN">हि</option></select><button type="button" class="mic" id="mic" aria-label="Speak instead of typing" title="Speak instead of typing"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3 3 0 003-3V6a3 3 0 00-6 0v6a3 3 0 003 3zm5-3a5 5 0 01-10 0M12 17v4m-3 0h6"/></svg></button>' : ''}<button class="send" id="send" type="submit" aria-label="Send">${I.up}</button></div></form>
       <p class="fine" id="fine">TrivediAI can be wrong. Check anything important. Your chats are saved in your account.</p></div></section></div>`;
   if (window.TaiMemory) window.TaiMemory.mount({ api, side: $('.side') });   // Memory button + panel (memory.js)
+  if (window.TaiGauge) window.TaiGauge.mount({ api, top: $('.top') });   // "Mac: Busy" chip + panel (gauge.js)
   $('#new').onclick = () => { newChat(); $('#sh').classList.remove('open'); };
   $('#menu').onclick = () => $('#sh').classList.toggle('open'); $('#scrim').onclick = () => $('#sh').classList.remove('open');
   $('#newProj').onclick = () => editProj(null);

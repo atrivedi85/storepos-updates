@@ -14,6 +14,7 @@
 import { studioRpc, studioOnline, studioInfo, sendFile } from './studio.js';
 import { appOn } from './accounts.js';
 import { schedUser, cleanSchedule, schedInit, validTz } from './ai-sched.js';
+import { loadFor } from './ai-load.js';   // Dec 19 2026: the "how busy is the AI computer" gauge
 import { memInit, memoryOn, memoryNote, memoryRoutes, applyOps } from './ai-memory.js';   // Dec 19 2026: private memory
 
 const MAX_MSGS = 80, MAX_CHARS = 400000, MAX_ONE = 250000;   // Dec 16 2026: room for files read into a question (PDF, Word, Excel ...)
@@ -105,6 +106,12 @@ export async function aiUser(L, req, p, me, H) {
   if (!p.startsWith('/api/tai/')) return null;
   const media = !!me.admin || appOn(me, 'aimedia'), can = !!me.admin || appOn(me, 'ai') || media;
   const WHO = { who: me.username, admin: !!me.admin }, codeOk = !!me.admin || appOn(me, 'aicode'), deskOk = !!me.admin || appOn(me, 'aidesk');
+  // The busy gauge (Dec 19 2026): anyone who can use TrivediAI sees how busy the Mac is; other people's jobs show only as "another person".
+  if (p === '/api/tai/load' && req.method === 'GET') {
+    if (!can) return H.json(403, { error: 'TrivediAI is not turned on for your login.' });
+    const M = mem(L);   // makes sure L.tai is set up before the gauge keeps its answer there
+    return H.json(200, await loadFor(L, me, { online: l => studioOnline(l), rpc: l => studioRpc(l, 'ai_load', {}), owner: id => M.ans.get(id) }));
+  }
   if (p === '/api/tai/status' && req.method === 'GET') {
     if (!can) return H.json(200, { can: false, name: me.name, build: { allowed: codeOk }, desk: { allowed: deskOk } });
     if (!studioOnline(L) && !studioOnline(L, 'pc')) return H.json(200, { can: true, name: me.name, admin: !!me.admin, online: false, models: [], build: { allowed: codeOk }, desk: { allowed: deskOk } });
