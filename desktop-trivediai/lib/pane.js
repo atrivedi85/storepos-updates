@@ -2,6 +2,7 @@
 // Works the browser pane: reads the page and does clicks, typing, keys and scrolling with real input events.
 const { extractPageState } = require('./pagestate');
 const { SENSITIVE_SOURCE } = require('./safety');
+const { drawMarks, clearMarks } = require('./marks');
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const KEYS = { Enter: 'Enter', Tab: 'Tab', Escape: 'Escape', Backspace: 'Backspace', ArrowDown: 'Down', ArrowUp: 'Up' };
@@ -13,12 +14,20 @@ class Pane {
   constructor(wc) { this._wc = wc; }
   get wc() { return typeof this._wc === 'function' ? this._wc() : this._wc; }
   run(code) { return this.wc.executeJavaScript(code, true); }
-  getState() { return this.run('(' + extractPageState.toString() + ')(' + JSON.stringify({ sensitive: SENSITIVE_SOURCE }) + ')'); }
+  async getState() {
+    const st = await this.run('(' + extractPageState.toString() + ')(' + JSON.stringify({ sensitive: SENSITIVE_SOURCE }) + ')');
+    try { await this.run('window.__taiFloat=null'); } catch (e) { /* ok */ }   // a tooltip is told once, for the step after the hover
+    return st;
+  }
   describe(ref) {
     return this.run('(function(){var el=' + find(ref) + ';if(!el)return null;var t=el.tagName.toLowerCase();return {tag:t,type:t==="input"?String(el.type||"").toLowerCase():"",name:el.getAttribute("name")||"",id:el.id||"",placeholder:el.getAttribute("placeholder")||"",autocomplete:el.getAttribute("autocomplete")||"",label:(el.getAttribute("aria-label")||(el.labels&&el.labels[0]&&el.labels[0].textContent)||(t==="input"||t==="select"||t==="textarea"?"":el.textContent)||el.getAttribute("title")||"").replace(/\\s+/g," ").trim().slice(0,80)};})()');
   }
   async screenshot() {
-    let img = await this.wc.capturePage();
+    // numbered badges on the picture (same numbers as ELEMENTS); always taken off again, even when something fails
+    try { await this.run('(' + drawMarks.toString() + ')({max:60})'); } catch (e) { /* a picture without badges is still fine */ }
+    let img;
+    try { img = await this.wc.capturePage(); }
+    finally { try { await this.run('(' + clearMarks.toString() + ')()'); } catch (e) { /* page is gone, so are the badges */ } }
     const s = img.getSize();
     if (!s.width) return '';
     if (s.width > 1024) img = img.resize({ width: 1024, quality: 'good' });
@@ -30,6 +39,7 @@ class Pane {
     return r;
   }
   async click(ref) {
+    try { await this.run('window.__taiFloat=null'); } catch (e) { /* ok */ }
     await sleep(60);
     const r = await this.rectOf(ref); await sleep(120);
     const r2 = await this.rectOf(ref);   // after the scroll has settled
@@ -38,6 +48,19 @@ class Pane {
     this.wc.sendInputEvent({ type: 'mouseDown', x, y, button: 'left', clickCount: 1 });
     this.wc.sendInputEvent({ type: 'mouseUp', x, y, button: 'left', clickCount: 1 });
     return 'Clicked.';
+  }
+  // move the mouse over an item and wait, so its tooltip shows; tells what the tooltip says (icons, 0.6.2)
+  async hover(ref) {
+    await sleep(60);
+    await this.rectOf(ref); await sleep(120);
+    const r2 = await this.rectOf(ref);
+    const x = Math.round(r2.x + r2.w / 2), y = Math.round(r2.y + r2.h / 2);
+    await this.run('(' + extractPageState.toString() + ')({baseline:true})');   // what floats on the page before the mouse arrives
+    this.wc.sendInputEvent({ type: 'mouseMove', x: x - 3, y: y - 3 });
+    this.wc.sendInputEvent({ type: 'mouseMove', x, y });
+    await sleep(600);
+    const t = await this.run('(' + extractPageState.toString() + ')(' + JSON.stringify({ tooltipOnly: true, sensitive: SENSITIVE_SOURCE }) + ')');
+    return t && t.tooltip ? 'Hovered. Tooltip: "' + t.tooltip + '"' : 'Hovered. No tooltip appeared.';
   }
   async type(ref, text) {
     const kind = await this.run('(function(){var el=' + find(ref) + ';return el?el.tagName.toLowerCase():""})()');

@@ -1,7 +1,7 @@
 {
   "name": "trivediai-desktop",
   "productName": "TrivediAI",
-  "version": "0.6.0",
+  "version": "0.6.2",
   "description": "TrivediAI for Windows: your TrivediAI chat, a browser the AI can work in, a Code mode, a Files mode, and a Computer mode that uses your mouse and keyboard",
   "main": "main.js",
   "author": "Trivedi POS",

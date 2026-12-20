@@ -344,7 +344,7 @@ export async function aiUser(L, req, p, me, H) {
         if (pg.title !== undefined && typeof pg.title !== 'string') return H.json(400, { error: 'The page title must be text.' });
         if (pg.text !== undefined && typeof pg.text !== 'string') return H.json(400, { error: 'The page text must be text.' });
         const history = (b.history || []).filter(h => h && typeof h === 'object').slice(-30).map(h => ({ do: s(h.do, 20), ref: Number.isInteger(h.ref) ? h.ref : null, text: s(h.text, 300), url: s(h.url, 500), key: s(h.key, 20), say: s(h.say, 300), result: s(h.result, 300) }));
-        const page = { url: s(pg.url, 1000), title: s(pg.title, 300), text: s(pg.text, 6000), elements: (pg.elements || []).slice(0, 300).map(x => x.slice(0, 300)) };
+        const page = { url: s(pg.url, 1000), title: s(pg.title, 300), text: s(pg.text, 6000), tooltip: s(pg.tooltip, 300), elements: (pg.elements || []).slice(0, 300).map(x => x.slice(0, 300)) };
         out = { mode, task, history, page, shot };
       }
       const r = (await studioRpc(L, 'agent_start', WHO, new TextEncoder().encode(JSON.stringify(out)))).data;
