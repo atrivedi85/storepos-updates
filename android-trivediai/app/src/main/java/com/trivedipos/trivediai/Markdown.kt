@@ -165,7 +165,7 @@ fun Markdown(text: String, fileCard: @Composable (Blk.File) -> Unit) {
             is Blk.Items -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 b.items.forEachIndexed { k, it -> Row { Text(if (b.ordered) "${b.start + k}." else "•", style = body.copy(color = T.mut), modifier = Modifier.widthIn(min = 22.dp)); RichText(it, body) } }
             }
-            is Blk.Code -> CodeBox(b.lang, b.code)
+            is Blk.Code -> ChartOrCode(b.lang, b.code)
             is Blk.Table -> TableBox(b.rows)
             is Blk.File -> fileCard(b)
         }

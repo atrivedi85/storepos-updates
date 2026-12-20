@@ -216,7 +216,7 @@ object S {
         input = ""; val b = Busy(); busy = b; bump()
         val t0 = System.currentTimeMillis()
         scope.launch {
-            var make: JSONObject? = null
+            var make: JSONObject? = null; var sch: JSONObject? = null
             try {
                 var room = 4
                 val src = ms.dropLast(1).filter { (it.optJSONObject("media") != null || it.s("ask").isEmpty()) && (it.optJSONObject("media") != null || it.s("content").isNotEmpty()) }
@@ -230,7 +230,7 @@ object S {
                     if (imgs.isNotEmpty() && room > 0) { val all = BIG[m.optLong("at")] ?: imgs.map { it.s("thumb").substringAfter("base64,") }; val take = all.take(room); x.put("images", JSONArray(take)); room -= take.size }
                     x
                 }.reversed()
-                val ask = JSONObject().put("model", model).put("project", c.proj).put("auto", true).put("surface", "android").put("messages", JSONArray(list))
+                val ask = JSONObject().put("model", model).put("project", c.proj).put("auto", true).put("surface", "android").put("sched", true).put("tz", java.util.TimeZone.getDefault().id).put("messages", JSONArray(list))
                 if (pgAll != null) { val pn = pgAll.name.ifEmpty { "website.html" }; ask.put("page", if (pg != null) JSONObject().put("name", pn).put("html", pg.body) else JSONObject().put("name", pn).put("tooBig", true)) }
                 val r = Api.post("ask", ask)
                 b.id = r.s("id"); var from = 0L; var miss = 0
@@ -240,6 +240,8 @@ object S {
                     if (p.s("text").isNotEmpty()) { a.put("content", a.s("content") + p.s("text")); from = p.optLong("next") }
                     a.put("thinking", p.optBoolean("thinking") && a.s("content").isEmpty())
                     if (p.s("error").isNotEmpty()) a.put("error", p.s("error"))
+                    p.optJSONObject("schedule")?.let { sch = it }   // the AI chose to schedule a task: a card with Pause / Delete comes (below)
+                    p.optJSONArray("mem")?.let { if (it.length() > 0) { val all = a.optJSONArray("mem") ?: JSONArray().also { n -> a.put("mem", n) }; for (i in 0 until it.length()) all.put(it.get(i)) } }   // saved / forgot something: a small chip under the answer
                     p.optJSONObject("make")?.let { make = it }   // the AI decided this message asks for a picture or a video
                     if (p.optBoolean("done")) { a.put("meta", r.s("model").removeSuffix(":latest") + " · " + String.format("%.1f", (System.currentTimeMillis() - t0) / 1000.0) + " s" + if (b.stopped) " · stopped" else ""); break }
                     bump()
@@ -251,6 +253,12 @@ object S {
                 if (a.s("content").isBlank()) ms.remove(a) else a.remove("meta")
                 busy = null; c.upd = System.currentTimeMillis(); bump()
                 sendMedia(mk.s("prompt"), mk, photos); return@launch
+            }
+            val sc = sch
+            if (sc != null && a.s("error").isEmpty()) {   // a scheduled task: no answer now, a card
+                if (a.s("content").isBlank()) ms.remove(a) else a.remove("meta")
+                busy = null; c.upd = System.currentTimeMillis(); bump()
+                Sched.addCard(c, sc, model); save(); bump(); return@launch
             }
             if (a.s("content").isEmpty() && a.s("error").isEmpty()) a.put("error", "No answer came back. Try again.")
             if (backToPage && cur === c) { backToPage = false; Md.pages(a.s("content")).lastOrNull()?.let { openPage(it) } }   // the viewer was open when they asked: show the new page

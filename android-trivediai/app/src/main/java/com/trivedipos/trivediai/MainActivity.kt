@@ -193,25 +193,29 @@ fun ChatScreen(tick: Int) {
     val ctx = LocalContext.current
     var editProj by remember { mutableStateOf<Proj?>(null) }
     var showKit by remember { mutableStateOf(Api.demo && Demo.screen == "kit") }
+    var panel by remember { mutableStateOf(if (Api.demo) when (Demo.screen) { "gauge" -> "gauge"; "scheduled" -> "sched"; "memory" -> "mem"; else -> "" } else "") }
+    LaunchedEffect(Unit) { while (true) { if (S.foreground) Gauge.refresh(); delay(15000) } }   // the chip: about every 15 s, only while the app is in front
+    LaunchedEffect(Unit) { while (true) { if (S.foreground) Sched.poll(); delay(30000) } }
     BackHandler(drawer.isOpen) { scope.launch { drawer.close() } }
     if (Api.demo && Demo.screen == "drawer") LaunchedEffect(Unit) { drawer.open() }
     ModalNavigationDrawer(drawerState = drawer, drawerContent = {
         ModalDrawerSheet(drawerContainerColor = T.side, modifier = Modifier.width(310.dp)) {
-            Drawer(tick, close = { scope.launch { drawer.close() } }, editProj = { editProj = it })
+            Drawer(tick, close = { scope.launch { drawer.close() } }, editProj = { editProj = it }, panel = { panel = it })
         }
     }) {
         Column(Modifier.fillMaxSize().background(T.bg).systemBarsPadding().imePadding()) {
-            TopBar(tick, menu = { scope.launch { drawer.open() } }, kit = { showKit = true })
+            TopBar(tick, menu = { scope.launch { drawer.open() } }, kit = { showKit = true }, gauge = { panel = "gauge" })
             Box(Modifier.weight(1f)) { Thread(tick) }
             Composer(tick)
         }
     }
     editProj?.let { p -> ProjectDialog(p) { editProj = null } }
     if (showKit) BrandKit { showKit = false }
+    when (panel) { "gauge" -> GaugeSheet { panel = "" }; "sched" -> SchedSheet { panel = "" }; "mem" -> MemSheet { panel = "" } }
 }
 
 @Composable
-fun Drawer(tick: Int, close: () -> Unit, editProj: (Proj) -> Unit) {
+fun Drawer(tick: Int, close: () -> Unit, editProj: (Proj) -> Unit, panel: (String) -> Unit) {
     val ctx = LocalContext.current
     var q by remember { mutableStateOf("") }
     var delChat by remember { mutableStateOf<Chat?>(null) }
@@ -254,6 +258,14 @@ fun Drawer(tick: Int, close: () -> Unit, editProj: (Proj) -> Unit) {
             Spacer(Modifier.height(12.dp))
         }
         HorizontalDivider(color = T.line)
+        Row(Modifier.fillMaxWidth().clickable { close(); panel("sched") }.padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.Schedule, null, tint = T.mut, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(12.dp)); Text("Scheduled", color = T.ink, fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+            val n = SchedLogic.active(Sched.tasks); if (n > 0) Text(n.toString(), color = T.dim, fontSize = 13.sp)
+            if (Sched.unread.isNotEmpty()) Box(Modifier.padding(start = 8.dp).size(8.dp).clip(CircleShape).background(T.sun))
+        }
+        Row(Modifier.fillMaxWidth().clickable { close(); panel("mem") }.padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.Psychology, null, tint = T.mut, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(12.dp)); Text("Memory", color = T.ink, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+        }
         if (S.codeOn) Row(Modifier.fillMaxWidth().clickable { close(); ctx.startActivity(Intent(ctx, CodeActivity::class.java)) }.padding(horizontal = 20.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Filled.Code, null, tint = T.sun, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(12.dp))
             Column { Text("TrivediAI Code", color = T.ink, fontSize = 15.sp, fontWeight = FontWeight.Medium); Text("Change your projects (owner only)", color = T.dim, fontSize = 12.sp) }
@@ -283,7 +295,7 @@ fun Drawer(tick: Int, close: () -> Unit, editProj: (Proj) -> Unit) {
 }
 
 @Composable
-fun TopBar(tick: Int, menu: () -> Unit, kit: () -> Unit) {
+fun TopBar(tick: Int, menu: () -> Unit, kit: () -> Unit, gauge: () -> Unit) {
     var more by remember { mutableStateOf(false) }
     var models by remember { mutableStateOf(false) }
     var move by remember { mutableStateOf(false) }
@@ -307,6 +319,7 @@ fun TopBar(tick: Int, menu: () -> Unit, kit: () -> Unit) {
                 if (S.models().isEmpty()) DropdownMenuItem(text = { Text("No model is installed on the Mac yet.", color = T.mut) }, onClick = { models = false })
             }
         }
+        GaugeChip(gauge)
         IconButton(onClick = { S.newChat() }) { Icon(Icons.Outlined.AddComment, "New chat", tint = T.ink) }
         Box {
             IconButton(onClick = { more = true }) { Icon(Icons.Filled.MoreVert, "More", tint = T.ink) }
@@ -412,6 +425,7 @@ fun Message(m: JSONObject, last: Boolean, tick: Int) {
             val ds = m.list("docs")
             if (ds.isNotEmpty()) Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(bottom = 6.dp)) { ds.forEach { DocChip(it.s("kind"), it.s("name"), null) } }
             if (m.optInt("pics") > 0) Text("+ ${m.optInt("pics")} more picture" + (if (m.optInt("pics") > 1) "s" else ""), color = T.mut, fontSize = 13.sp, modifier = Modifier.padding(bottom = 6.dp))
+            SchedLabel(m)
             Column(Modifier.widthIn(max = 330.dp).clip(RoundedCornerShape(18.dp)).background(T.user).combinedClickable(onClick = {}, onLongClick = { clip.setText(AnnotatedString(m.s("content"))); S.toast("Copied") }).padding(horizontal = 14.dp, vertical = 10.dp)) {
                 if (m.s("ask").isNotEmpty()) Text(mapOf("video" to "Video", "ad" to "Ad", "doc" to "Document", "code" to "Code").getOrElse(m.s("ask")) { "Picture" }, color = T.sun, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 Text(m.s("content"), color = T.ink, fontSize = 16.sp, lineHeight = 22.sp)
@@ -422,11 +436,14 @@ fun Message(m: JSONObject, last: Boolean, tick: Int) {
     Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp)) {
         Star(26.dp)
         Spacer(Modifier.height(8.dp))
+        if (m.s("schedCard").isNotEmpty()) { SchedCard(m.s("schedCard")); return@Column }
+        SchedLabel(m)
         val md = m.optJSONObject("media")
         if (md != null) { MediaBubble(md, tick); return@Column }
         SelectionContainer { Column { if (m.s("content").isNotEmpty()) Markdown(m.s("content")) { FileCard(it) } } }
         if (m.optBoolean("wait")) Box(Modifier.padding(top = 8.dp)) { Dots(if (m.optBoolean("thinking")) "Thinking" else "") }
         if (m.s("error").isNotEmpty()) Text(m.s("error"), color = T.bad, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp))
+        MemChips(m)
         if (!m.optBoolean("wait") && (m.s("content").isNotEmpty() || m.s("error").isNotEmpty())) Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             val at = m.optLong("at")
             if (m.s("content").isNotEmpty()) {
