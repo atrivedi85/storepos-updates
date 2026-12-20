@@ -14,6 +14,7 @@ import { _test as ledgerCrypto, sendMail } from './ledger.js';
 import { publicHandle } from './hotel-book.js';
 import * as UF from './hotel-unifi.js';
 import { runAny, viaLedger } from './hotel-ai.js';
+import { lookup as aiLookup } from './hotel-assist.js';
 import { syncAllFeeds } from './hotel-channels.js';
 import { dnrPrepare, dnrFinish } from './hotel-dnr.js';
 import * as CARD from './hotel-card.js';
@@ -99,6 +100,12 @@ export class Hotel extends DurableObject {
       if (u.pathname !== '/hotel/api/train' || req.method !== 'GET') return out(404, { error: 'Not found.' });
       this.core = this.core || new HotelCore(this.ctx.storage.sql);
       return out(200, u.searchParams.get('kind') === 'replies' ? { rows: exportReplies(this.core) } : { rows: exportAsks(this.core) });   // replies: masked guest message -> desk reply pairs (hotel-reply.js)
+    }
+    if (kind === 'aiq') {   // TrivediAI app connections (cloud/src/ai-apps.js, inside Ledger): ONE read-only lookup as the person who asked, short plain text back (hotel-assist.js lookup). Nothing is written or logged. index.js removes every x-hd-* header a browser sends.
+      if (req.headers.get('x-hd-internal') !== '1' || u.pathname !== '/hotel/api/aiq' || req.method !== 'POST') return out(404, { error: 'Not found.' });
+      this.core = this.core || new HotelCore(this.ctx.storage.sql);
+      try { const x = body || {}, user = x.user && typeof x.user === 'object' ? x.user : {}; return out(200, { ok: true, ...aiLookup(this.core, { username: String(user.username || '').slice(0, 120), role: String(user.role || ''), master: user.role === 'master', name: String(user.name || '').slice(0, 80) }, String(x.tool || ''), x.params) }); }
+      catch (e) { return out(typeof e.code === 'number' ? e.code : 500, { error: typeof e.code === 'number' ? e.message : 'Hotel Desk could not answer that.' }); }
     }
     if (kind === 'chx') {   // Channex hands us a booking or a guest message (hotel-channex-hub.js). Only our own Worker sends this (index.js removes every x-hd-* header a browser sends).
       if (req.headers.get('x-hd-internal') !== '1' || u.pathname !== '/hotel/api/channex' || req.method !== 'POST') return out(404, { error: 'Not found.' });

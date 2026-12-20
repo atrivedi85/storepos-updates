@@ -1,0 +1,5 @@
+/* TrivediAI "Your apps" (Dec 20 2026): the switches panel and the source chip under an answer */
+.dk .srcchips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 0 2px}
+.dk .srcchip{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:3px 10px;border-radius:999px;background:#242a30;border:1px solid #3a4a58;color:#b9d6ee;font-size:12.5px;line-height:1.5;overflow-wrap:anywhere}
+.dk .srcchip::before{content:'';width:6px;height:6px;border-radius:50%;background:#5aa9e6;flex:none}
+.dk .applist{list-style:none;margin:10px 0;padding:0;display:grid;gap:8px}
