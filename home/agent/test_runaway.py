@@ -66,3 +66,27 @@ class Runaway(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class AppDates(unittest.TestCase):
+    """Dec 20 2026: qwen3.6 asked Hotel Desk for "yesterday" as 2024-05-19 and "this week" as 2024-05-13..19."""
+    def test_far_dates_go_back_to_the_model(self):
+        import datetime
+        td = datetime.date.today()
+        self.assertIn('far from today', th.app_bad_date({'from': '2024-05-19', 'to': '2024-05-19'}))
+        self.assertIn('Today is ' + td.isoformat(), th.app_bad_date({'from': '2024-05-19'}))
+        self.assertIn('does not exist', th.app_bad_date({'from': '2026-02-30'}))
+        self.assertEqual(th.app_bad_date({'from': (td - datetime.timedelta(days=1)).isoformat(), 'to': td.isoformat()}), '')
+        self.assertEqual(th.app_bad_date({'from': (td - datetime.timedelta(days=300)).isoformat()}), '')   # last spring is fine
+        self.assertEqual(th.app_bad_date({'hotel': 'x'}), '')
+
+    def test_wrong_date_never_reaches_the_website_and_only_once(self):
+        a = {'stop': __import__('threading').Event(), 'tz': ''}
+        r = th.app_call(a, 'hotel_numbers', {'hotel': 'Evansville', 'from': '2024-05-19', 'to': '2024-05-19'}, 1)
+        self.assertIn('far from today', r)
+        self.assertNotIn('ask', {k: v for k, v in a.items() if v})   # nothing was asked of the website
+
+    def test_tool_descriptions_carry_today(self):
+        import datetime
+        t = th.app_tools({'hotel': ['A']}, '')
+        self.assertIn('Today is ' + datetime.date.today().isoformat(), json.dumps(t))

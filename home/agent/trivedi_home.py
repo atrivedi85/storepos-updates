@@ -10,6 +10,7 @@ separate tool named in config.json ("engine"); see home/README.md.
 
 Run:  python3 trivedi_home.py            (uses config.json next to this file)
 """
+import datetime
 import base64, ipaddress, json, math, mimetypes, os, re, shutil, signal, socket, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request, uuid
 
 VERSION = '1.29.1'   # 1.29.1 (Dec 20 2026): a chat round that thinks over 5 minutes / 30,000 characters without answering is stopped and tried once with short thinking (qwen3.6 ran away for 13-36 minutes and blocked the Mac); the app tools get today's dates outright. release of 1.29.0 and 1.28.6 together. 1.29.0 (Dec 20 2026): TrivediAI app connections - read-only lookups in Hotel Desk, Store POS and Back Office (hotel_numbers, hotel_stays, store_sales, office_payouts), run by the website as the signed-in person. 1.28.5 (Dec 20 2026): a model stuck in Ollama's 'Stopping...' is stopped before a code / video job (it made Code mode time out). 1.28.4 1.28.4 (Dec 20 2026): browser / computer steps capped at 700 tokens + one retry (qwen3-vl wrote 25,000 tokens on the real UniFi page), step log data/agent-steps.jsonl, icon_guard understands typos and ignores tick boxes. 1.28.3: 1.28.3 (Dec 19 2026): icon_guard hovers unnamed icons when nothing on the page names the task's word; release of the busy gauge (1.28.1), chat takeover of browser/PC (1.28.0) and desktop icon hints. 1.28.6: a plain "remind me tomorrow at 3pm ..." / "every Monday at 9 ..." is scheduled from the person's own words without the model (sched_direct); a schedule_task call written as text (gpt-oss, "tomorrow at 3pm") is never shown and is asked for again as a real tool call. 1.28.5 1.28.5 (Dec 20 2026): a model stuck in Ollama's 'Stopping...' is stopped before a code / video job (it made Code mode time out). 1.28.4 1.28.4 (Dec 20 2026): browser / computer steps capped at 700 tokens + one retry (qwen3-vl wrote 25,000 tokens on the real UniFi page), step log data/agent-steps.jsonl, icon_guard understands typos and ignores tick boxes. 1.28.3: 1.28.3 (Dec 19 2026): icon_guard hovers unnamed icons when nothing on the page names the task's word; release of the busy gauge (1.28.1), chat takeover of browser/PC (1.28.0) and desktop icon hints.
@@ -568,10 +569,12 @@ def apps_clean(v):
     return out
 
 
-def app_tools(apps):
+def app_tools(apps, tz=''):
     if not apps:
         return []
-    dates = {'from': {'type': 'string', 'description': 'First day, YYYY-MM-DD (work it out from today\'s date)'}, 'to': {'type': 'string', 'description': 'Last day, YYYY-MM-DD (same as from for one day)'}}
+    td = app_today(tz)
+    dates = {'from': {'type': 'string', 'description': 'First day, YYYY-MM-DD. Today is ' + td.isoformat() + ', yesterday (last night) is ' + (td - datetime.timedelta(days=1)).isoformat() + '.'},
+             'to': {'type': 'string', 'description': 'Last day, YYYY-MM-DD (same as from for one day). Today is ' + td.isoformat() + '.'}}
     out = []
     if apps.get('hotel'):
         out.append({'type': 'function', 'function': {'name': 'hotel_numbers', 'description': 'Look up the person\'s own hotel numbers in Hotel Desk: rooms sold, occupancy, ADR, RevPAR and revenue for a day or a range of days. Use for "how many rooms did we sell last night", "what was the ADR". Hotels: ' + '; '.join(apps['hotel']) + '.',
@@ -593,6 +596,32 @@ APP_SYSTEM = (' You can look things up in the person\'s OWN apps with your tools
               'After the answer, name where it came from in a few words (for example "From Hotel Desk"). Money in the result is in dollars; do not show anything the tool marked [removed].')
 
 
+def app_today(tz=''):
+    try:
+        import zoneinfo
+        return datetime.datetime.now(zoneinfo.ZoneInfo(tz)).date() if tz else datetime.date.today()
+    except Exception:
+        return datetime.date.today()
+
+
+def app_bad_date(args, tz=''):
+    """A from / to / date far from today (qwen3.6 asked for "yesterday" as 2024-05-19): the text that sends the model back, or ''."""
+    td = app_today(tz)
+    for k in ('from', 'to', 'date'):
+        v = str(args.get(k) or '')
+        m = re.match(r'^(\d{4})-(\d{2})-(\d{2})$', v)
+        if not m:
+            continue
+        try:
+            d = datetime.date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+        except ValueError:
+            return 'The date ' + v + ' does not exist. Today is ' + td.isoformat() + '. Call the tool again with real dates.'
+        if abs((d - td).days) > 400:
+            return ('The date ' + v + ' is far from today. Today is ' + td.isoformat() + ' (' + td.strftime('%A') + '); yesterday is ' + (td - datetime.timedelta(days=1)).isoformat() +
+                    '. If the person did not name that year, call the tool again with the right dates.')
+    return ''
+
+
 def app_call(a, name, args, n):
     """Ask the website to run one lookup and wait (a few seconds) for its short text answer."""
     if isinstance(args, str):
@@ -602,6 +631,10 @@ def app_call(a, name, args, n):
             args = {}
     args = args if isinstance(args, dict) else {}
     keep = {k: re.sub(r'\s+', ' ', str(v))[:80] for k, v in args.items() if k in ('hotel', 'kind', 'date', 'room', 'guest', 'store', 'place', 'from', 'to') and isinstance(v, (str, int, float))}
+    bad = app_bad_date(keep, a.get('tz') or '')
+    if bad and not a.get('date_fixed'):   # once per answer: the model gets the right dates instead of the website getting a wrong lookup
+        a['date_fixed'] = True
+        return bad
     ev = threading.Event()
     with LOCK:
         a['ask'] = {'n': n, 'tool': name, 'args': keep}
@@ -1097,7 +1130,8 @@ def web_call(a, name, args):
 
 def ai_run(aid, model, messages, media=None, build=False, surface='', schedule=False, memory=False, tz='', desk=False, comp=False, apps=None):
     a = AI[aid]
-    ap = app_tools(apps)
+    ap = app_tools(apps, tz)
+    a['tz'] = tz
     apn, appn = {t['function']['name'] for t in ap}, 0
     mt = media_tools(media) + build_tools(build) + schedule_tools(schedule) + desk_tools(desk, comp)
     mm = mem_tools.mem_tools(memory)   # Dec 19 2026: remember / forget (private memory kept on the website)
