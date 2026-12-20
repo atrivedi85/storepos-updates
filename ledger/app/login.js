@@ -312,7 +312,7 @@
     const codeForm = (msg) => {
       $('f').innerHTML = head + `<p class="muted small" style="margin:6px 0 0">${msg}</p>
         <label class="field">6-digit code<input type="text" id="tCode" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123456" style="font-family:var(--f-num);font-size:20px;letter-spacing:4px"></label>
-        <label class="small" style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" class="check" id="tTrust"> Trust this device for 30 days (don't use on a shared computer)</label>
+        <label class="small" style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" class="check" id="tTrust" checked> Trust this device, so I am not asked for a code again (untick on a shared computer)</label>
         <p class="err" id="err" role="alert"></p>
         <button class="btn primary" id="go" type="submit">Verify and sign in</button>
         <p class="tip">${method === 'email' ? '<button class="link" type="button" id="tResend">Send a new code</button>' : r.canEmail ? '<button class="link" type="button" id="tResend">Email me a code instead</button>' : 'Lost your phone? Use "Forgot your password?" with your recovery code, or ask the owner to reset two-step sign-in.'}</p>`;

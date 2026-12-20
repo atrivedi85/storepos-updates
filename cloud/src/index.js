@@ -272,7 +272,10 @@ export default {
       if (!w.ok) return w;
       const who = await w.json(); if (!who.hotel) return J({ error: 'Open a hotel first.' }, 400);
       h.set('x-hd-who', encodeURIComponent(JSON.stringify(who)));
-      return env.HOTEL.get(env.HOTEL.idFromName('h:' + who.hotel.id)).fetch(new Request(req, { headers: h }));
+      const hr = await env.HOTEL.get(env.HOTEL.idFromName('h:' + who.hotel.id)).fetch(new Request(req, { headers: h }));
+      const renew = w.headers.get('set-cookie');   // stay signed in: the directory renewed this Hotel Desk session today, so the browser's cookie is re-sent
+      if (renew && hr.status !== 101 && !hr.headers.get('set-cookie')) { const rr = new Response(hr.body, hr); rr.headers.append('Set-Cookie', renew); return rr; }
+      return hr;
     }
     if (path.startsWith('/api/pos/internal')) return J({ error: 'Not found' }, 404);   // only the relay and Ledger Desk talk to each other here
     if (path === '/api/my-access' && req.method === 'GET') return myAccess(req, env);   // My account page: what the signed-in person can open (Ledger Desk + Store POS from Ledger Desk's object, hotels from the Hotel Desk directory)

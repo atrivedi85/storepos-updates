@@ -1,7 +1,7 @@
 // PdfStudio accounts API (invite-only). Mounted by index.js under /pdfstudio/api/*
 import { handleEsign } from './esign.js';
 const enc = new TextEncoder();
-const SESSION_DAYS = 30;
+const SESSION_DAYS = 400;   // stay signed in (Dec 19 2026): about 400 days, the most a browser keeps a cookie; renewed whenever the apps check in (route 'me')
 const INVITE_DAYS = 7;
 const PBKDF2_ITER = 100000; // Workers cap PBKDF2 at 100k iterations
 const MAX_FAILS = 5;
@@ -159,7 +159,7 @@ async function recordFail(env, key) {
 }
 
 import { handleFiles, purgeUserFiles } from './files.js';
-import { ledgerCall, ledgerTokenFrom, ledgerTokenFromRequest, sealToken, openToken } from './ledger.js';
+import { ledgerCall, ledgerTokenFrom, ledgerTokenFromRequest, trustedTokenFromRequest, sealToken, openToken } from './ledger.js';
 
 const AUTH_RE = /^[A-Za-z0-9+/=]{20,120}$/;
 const MOVED = 'Accounts are managed in Ledger Desk now. Sign in with your Ledger Desk username and password.';
@@ -188,10 +188,13 @@ async function finishLedgerLogin(env, r, keys) {
   }
   const s = await createSession(env, user.id, ld);
   await env.DB.prepare('UPDATE users SET last_login = ? WHERE id = ?').bind(Date.now(), user.id).run();
-  return json(
+  const res = json(
     { token: s.token, expiresAt: s.expires, user: { username: user.username, email: user.email, role: user.role } },
     200, { 'set-cookie': sessionCookie(s.token, SESSION_DAYS * 86400) }
   );
+  // Trusted device (Ledger Desk's ld_t): hand it on to the browser so the two-step code is not asked again on this device.
+  for (const c of r.cookies || []) if (/^ld_t=/.test(c)) res.headers.append('set-cookie', c);
+  return res;
 }
 
 export async function handleApi(request, env, url, ctx) {
@@ -232,7 +235,7 @@ export async function handleApi(request, env, url, ctx) {
     const ip = request.headers.get('cf-connecting-ip') || 'local';
     const keys = [`u:${username}`, `ip:${ip}`];
     for (const k of keys) if (await tooManyFails(env, k)) return fail(429, 'Too many failed attempts. Try again in 15 minutes.');
-    return finishLedgerLogin(env, await ledgerCall(env, '/api/login', { body: { username, auth: authValue } }), keys);
+    return finishLedgerLogin(env, await ledgerCall(env, '/api/login', { body: { username, auth: authValue }, trustedCookie: trustedTokenFromRequest(request) }), keys);
   }
 
   // Two-step sign-in (only for people who turned it on in Ledger Desk)
@@ -241,7 +244,7 @@ export async function handleApi(request, env, url, ctx) {
     const ip = request.headers.get('cf-connecting-ip') || 'local';
     const keys = [`ip2:${ip}`];
     for (const k of keys) if (await tooManyFails(env, k)) return fail(429, 'Too many failed attempts. Try again in 15 minutes.');
-    return finishLedgerLogin(env, await ledgerCall(env, '/api/login/2fa', { body: { ticket: String(b.ticket || ''), code: String(b.code || '') } }), keys);
+    return finishLedgerLogin(env, await ledgerCall(env, '/api/login/2fa', { body: { ticket: String(b.ticket || ''), code: String(b.code || ''), trust: b.trust !== false } }), keys);
   }
   if (route === 'login/2fa/email' && method === 'POST') {
     const b = await readJson(request);

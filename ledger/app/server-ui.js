@@ -25,7 +25,7 @@
     let st; try { st = await SV.api('/api/me/2fa'); } catch (e) { toast(e.message); return; }
     const status = st.method === 'app' ? '✓ On: code from an <b>authenticator app</b>.' : st.method === 'email' ? '✓ On: code emailed to <b>' + esc(st.email) + '</b>.' : st.required ? 'The owner requires it. You\'ll set it up by email at your next sign-in, or set it up now.' : 'Off. Signing in only needs your password.';
     modal(`<h2>Two-step sign-in</h2>
-      <p class="muted small" style="margin-top:0">After your password, Ledger Desk asks for a 6-digit code, so a stolen password alone can't get in. On a device you trust you can skip the code for 30 days.</p>
+      <p class="muted small" style="margin-top:0">After your password, Ledger Desk asks for a 6-digit code, so a stolen password alone can't get in. On a device you trust you are not asked for the code again while you keep using it.</p>
       <p>${status}${st.trusted ? ' <span class="small muted">(' + st.trusted + ' trusted device' + (st.trusted === 1 ? '' : 's') + ')</span>' : ''}</p>
       <div id="tfaBody"><div class="toolbar" style="margin:0;flex-wrap:wrap">
         <button class="btn${st.method === 'email' ? '' : ' primary'}" id="tEmailBtn"${st.canEmail ? '' : ' disabled title="The owner hasn\'t set up email sending (Logins › Email for invites)"'}>Use email codes</button>
