@@ -1027,5 +1027,6 @@ await t('sign out ends the session; no password or mail password is stored in pl
 { const ALT = await import('./alerts.test.mjs'); n += ALT.count; }   // phone notifications: events per role and setting, not-checked-in, 7 AM summary, no storms, tokens, no guest details
 { const HKT = await import('./hk.test.mjs'); n += HKT.count; }   // housekeeping screen (four words, damage photos, no money) + the offline waiting-list rules
 { const OUI = await import('./offline-ui.test.mjs'); n += OUI.count; }   // the offline bar and waiting list in a pretend browser (jsdom)
+{ const WNT = await import('./whatsnew.test.mjs'); n += WNT.count; }   // the "What's new" box once per update, the bell entry and dot, no box on the kiosk (pretend browser)
 { const OVT = await import('./overview.test.mjs'); n += OVT.count; }   // Owner view across hotels + widget numbers: same figures as the reports, only hotels the login may open, housekeeping refused
 console.log('\nALL ' + n + ' PASSED');

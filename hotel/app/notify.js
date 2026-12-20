@@ -14,7 +14,7 @@ const nfWhen = at => at ? new Date(at).toLocaleString('en-US', { month: 'short',
 // The bell button for the top bar. Nothing at all for logins that have no bell (housekeeping).
 function nfBell() {
   const c = nfCounts(); if (!c) return ''; const n = nfTotal();
-  return `<button type="button" class="nfbell" data-nf="bell" aria-label="Notifications${n ? ', ' + n + ' new' : ''}" title="Notifications"><span class="nfic">🔔</span>${n ? `<span class="nfbadge" id="nfBadge">${nfBadge(n)}</span>` : ''}</button>`;
+  return `<button type="button" class="nfbell" data-nf="bell" aria-label="Notifications${n ? ', ' + n + ' new' : ''}" title="Notifications"><span class="nfic">🔔</span>${typeof wnUnseen === 'function' && wnUnseen() ? '<span class="wndot" title="Something new to read"></span>' : ''}${n ? `<span class="nfbadge" id="nfBadge">${nfBadge(n)}</span>` : ''}</button>`;
 }
 function nfTabsOf() { const c = nfCounts() || {}; return ['bookings', 'changes', 'alerts'].filter(t => t in c).concat(boss() ? ['activity'] : []); }
 // Where a click on a line goes (owner, Dec 4): res:<id> opens the reservation, folio:<id> opens the guest folio (payments and charges)
@@ -28,7 +28,7 @@ function nfPanelHtml() {
   const tabs = NF.tabs, c = nfCounts() || {}, d = NF.cache[NF.tab];
   const head = tabs.map(t => `<button type="button" class="nftab${t === NF.tab ? ' on' : ''}" data-nf="tab" data-tab="${t}">${NF_NAMES[t]}${c[t] ? `<span class="nfbadge sm">${nfBadge(c[t])}</span>` : ''}</button>`).join('');
   const body = !d ? '<div class="nfempty">Loading…</div>' : d.items.length ? d.items.map(x => nfCard(x, NF.tab)).join('') : `<div class="nfempty">${NF_EMPTY[NF.tab]}</div>`;
-  return `<div class="mback nfback" id="nfwin"><div class="nfpanel" role="dialog" aria-label="Notifications"><div class="nftabs">${head}</div><div class="nflist">${body}</div><div class="nffoot"><button type="button" class="btn sm" data-nf="all" data-tab="${NF.tab}">See all</button></div></div></div>`;
+  return `<div class="mback nfback" id="nfwin"><div class="nfpanel" role="dialog" aria-label="Notifications"><div class="nftabs">${head}</div><div class="nflist">${body}</div><div class="nffoot"><button type="button" class="btn sm" data-nf="all" data-tab="${NF.tab}">See all</button>${typeof wnUnseen === 'function' ? `<button type="button" class="btn sm" data-wn="open">What's new${wnUnseen() ? ' •' : ''}</button>` : ''}</div></div></div>`;
 }
 async function nfOpen(tab) {
   NF.tabs = nfTabsOf(); if (!NF.tabs.length) return;
