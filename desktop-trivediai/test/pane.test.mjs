@@ -25,8 +25,8 @@ test('a key that is not allowed sends nothing; a Pane without the guard still wo
   assert.equal(await pane.key('Tab'), 'Pressed Tab.'); assert.equal(log.length, 2);
 });
 test('main.js wires the guard: inputKeys ignores keys pressed by the helper, the helper pane is made with it', async () => {
-  const fs = await import('node:fs'), path = await import('node:path');
-  const main = fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'main.js'), 'utf8');
+  const fs = await import('node:fs'), { fileURLToPath } = await import('node:url');
+  const main = fs.readFileSync(fileURLToPath(new URL('../main.js', import.meta.url)), 'utf8');
   assert.match(main, /function inputKeys\(e, input\) \{\s*if \(input\.type !== 'keyDown' \|\| synthKeys > 0\) return;/);
   assert.match(main, /Object\.assign\(new Pane\(\(\) => activeTab\(\)\.webContents\), \{ synthetic \}\)/);
 });
