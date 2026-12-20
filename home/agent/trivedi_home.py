@@ -12,7 +12,7 @@ Run:  python3 trivedi_home.py            (uses config.json next to this file)
 """
 import base64, ipaddress, json, math, mimetypes, os, re, shutil, signal, socket, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request, uuid
 
-VERSION = '1.29.1'   # 1.29.1 (Dec 20 2026): release of 1.29.0 and 1.28.6 together. 1.29.0 (Dec 20 2026): TrivediAI app connections - read-only lookups in Hotel Desk, Store POS and Back Office (hotel_numbers, hotel_stays, store_sales, office_payouts), run by the website as the signed-in person. 1.28.5 (Dec 20 2026): a model stuck in Ollama's 'Stopping...' is stopped before a code / video job (it made Code mode time out). 1.28.4 1.28.4 (Dec 20 2026): browser / computer steps capped at 700 tokens + one retry (qwen3-vl wrote 25,000 tokens on the real UniFi page), step log data/agent-steps.jsonl, icon_guard understands typos and ignores tick boxes. 1.28.3: 1.28.3 (Dec 19 2026): icon_guard hovers unnamed icons when nothing on the page names the task's word; release of the busy gauge (1.28.1), chat takeover of browser/PC (1.28.0) and desktop icon hints. 1.28.6: a plain "remind me tomorrow at 3pm ..." / "every Monday at 9 ..." is scheduled from the person's own words without the model (sched_direct); a schedule_task call written as text (gpt-oss, "tomorrow at 3pm") is never shown and is asked for again as a real tool call. 1.28.5 1.28.5 (Dec 20 2026): a model stuck in Ollama's 'Stopping...' is stopped before a code / video job (it made Code mode time out). 1.28.4 1.28.4 (Dec 20 2026): browser / computer steps capped at 700 tokens + one retry (qwen3-vl wrote 25,000 tokens on the real UniFi page), step log data/agent-steps.jsonl, icon_guard understands typos and ignores tick boxes. 1.28.3: 1.28.3 (Dec 19 2026): icon_guard hovers unnamed icons when nothing on the page names the task's word; release of the busy gauge (1.28.1), chat takeover of browser/PC (1.28.0) and desktop icon hints.
+VERSION = '1.29.1'   # 1.29.1 (Dec 20 2026): a chat round that thinks over 5 minutes / 30,000 characters without answering is stopped and tried once with short thinking (qwen3.6 ran away for 13-36 minutes and blocked the Mac); the app tools get today's dates outright. release of 1.29.0 and 1.28.6 together. 1.29.0 (Dec 20 2026): TrivediAI app connections - read-only lookups in Hotel Desk, Store POS and Back Office (hotel_numbers, hotel_stays, store_sales, office_payouts), run by the website as the signed-in person. 1.28.5 (Dec 20 2026): a model stuck in Ollama's 'Stopping...' is stopped before a code / video job (it made Code mode time out). 1.28.4 1.28.4 (Dec 20 2026): browser / computer steps capped at 700 tokens + one retry (qwen3-vl wrote 25,000 tokens on the real UniFi page), step log data/agent-steps.jsonl, icon_guard understands typos and ignores tick boxes. 1.28.3: 1.28.3 (Dec 19 2026): icon_guard hovers unnamed icons when nothing on the page names the task's word; release of the busy gauge (1.28.1), chat takeover of browser/PC (1.28.0) and desktop icon hints. 1.28.6: a plain "remind me tomorrow at 3pm ..." / "every Monday at 9 ..." is scheduled from the person's own words without the model (sched_direct); a schedule_task call written as text (gpt-oss, "tomorrow at 3pm") is never shown and is asked for again as a real tool call. 1.28.5 1.28.5 (Dec 20 2026): a model stuck in Ollama's 'Stopping...' is stopped before a code / video job (it made Code mode time out). 1.28.4 1.28.4 (Dec 20 2026): browser / computer steps capped at 700 tokens + one retry (qwen3-vl wrote 25,000 tokens on the real UniFi page), step log data/agent-steps.jsonl, icon_guard understands typos and ignores tick boxes. 1.28.3: 1.28.3 (Dec 19 2026): icon_guard hovers unnamed icons when nothing on the page names the task's word; release of the busy gauge (1.28.1), chat takeover of browser/PC (1.28.0) and desktop icon hints.
 # 1.27.3 (Dec 19 2026): browser helper understands icon-only buttons: icon hints, numbers on the screenshot, hover to read tooltips. 1.27.2 (Dec 19 2026): browser helper goes where the person's words point (alarm -> Alarm Manager), no unasked filter changes, done only with a real answer. 1.27.1 (Dec 19 2026): remember is called once per turn and leaked reasoning becomes one short line; schedule_task is called without asking about the time zone or to confirm.
 # 1.28.1 (Dec 19 2026): answers how busy the Mac is (processor, graphics, memory, jobs) for the gauge on trivedipos.com/ai (load_stats.py).
 # 1.27.1 (Dec 19 2026): remember is called once per turn and leaked reasoning becomes one short line; schedule_task is called without asking about the time zone or to confirm.
@@ -551,6 +551,10 @@ def schedule_tools(on):
 APP_TOOL_APP = {'hotel_numbers': 'hotel', 'hotel_stays': 'hotel', 'store_sales': 'pos', 'office_payouts': 'office'}
 APP_LABEL = {'hotel': 'Hotel Desk', 'pos': 'Store POS', 'office': 'Back Office'}
 APP_MAX = 4      # lookups per answer
+# Dec 20 2026: qwen3.6 sometimes thought for 13, 16 and 36 minutes without writing a word; meanwhile no other model could load and every
+# chat waited. A round that thinks this long without writing is stopped (closing the stream makes Ollama stop) and tried once with short thinking.
+RUNAWAY_SECS = 300
+RUNAWAY_THINK = 30000   # characters of thinking with no answer yet
 APP_WAIT = 60    # seconds to wait for the website's answer
 
 
@@ -903,6 +907,22 @@ def tz_ok(z):
         return ''
 
 
+def app_dates(tz):
+    """Dec 20 2026: the models asked Hotel Desk / Store POS for "yesterday" as 2024-05-20 and "this week" as Dec 14-16: give them the dates outright."""
+    try:
+        import zoneinfo, datetime
+        d = datetime.datetime.now(zoneinfo.ZoneInfo(tz)).date() if tz else datetime.date.today()
+    except Exception:
+        import datetime
+        d = datetime.date.today()
+    f = lambda x: x.isoformat()
+    wk = d - datetime.timedelta(days=d.weekday())
+    lm_end = d.replace(day=1) - datetime.timedelta(days=1)
+    return (' Dates for the tools (use these, never guess a year): today ' + f(d) + ' (' + d.strftime('%A') + '); yesterday and "last night" ' + f(d - datetime.timedelta(days=1)) +
+            '; this week ' + f(wk) + ' to ' + f(d) + '; last week ' + f(wk - datetime.timedelta(days=7)) + ' to ' + f(wk - datetime.timedelta(days=1)) +
+            '; this month ' + f(d.replace(day=1)) + ' to ' + f(d) + '; last month ' + f(lm_end.replace(day=1)) + ' to ' + f(lm_end) + '.')
+
+
 def today_in(tz):
     try:
         import zoneinfo, datetime
@@ -944,7 +964,7 @@ def web_system(text, tools, media=None, build=False, surface='', schedule=False,
     if surface or build or desk or comp:
         add += ' ' + (surface_text(surface or 'desktop') or '')
     if apps:
-        add += APP_SYSTEM + ' Hotels, stores and places you can open: ' + '; '.join(k + ': ' + ', '.join(v) for k, v in apps.items()) + '.'
+        add += APP_SYSTEM + ' Hotels, stores and places you can open: ' + '; '.join(k + ': ' + ', '.join(v) for k, v in apps.items()) + '.' + app_dates(tz)
     if memory:
         add += mem_tools.MEM_SYSTEM   # Dec 19 2026: the remember / forget tools
     i = text.find('\n\n')
@@ -1088,6 +1108,7 @@ def ai_run(aid, model, messages, media=None, build=False, surface='', schedule=F
     last_user = ([m.get('content') or '' for m in msgs if m.get('role') == 'user'] or [''])[-1]
     hold = bool((mm and mem_tools.MEM_INTENT.search(last_user)) or (schedule and SCHED_INTENT.search(last_user)) or ((desk or comp) and DESK_INTENT.search(last_user)))   # such a question's words are shown when the round ends (a round that only calls a tool shows nothing)
     after_mem = mem_seen = sretried = uretried = jretried = False
+    short_think, think_ok = False, True   # short_think: set after a runaway round (RUNAWAY_SECS); think_ok: the model takes the think setting
 
     def no_tools():
         for m, o in zip(msgs, orig):
@@ -1102,12 +1123,20 @@ def ai_run(aid, model, messages, media=None, build=False, surface='', schedule=F
             size = sum(len(m.get('content') or '') for m in msgs) // 3 + 4096 + 1600 * sum(len(m.get('images') or []) for m in msgs) + (12000 if tools else 0)   # room for files, pictures and web pages (about 3 letters a token)
             ctx = 32768 if size <= 32768 else 65536 if size <= 65536 else 131072   # few sizes: Ollama reloads a model when this changes
             payload = {'model': model, 'messages': msgs, 'stream': True, 'keep_alive': '30m', 'options': {'num_ctx': ctx}}
+            if short_think:
+                if think_ok:
+                    payload['think'] = 'low' if 'gpt-oss' in model else False
+                payload['options']['num_predict'] = 4096
             if tools and used < WEB_MAX_CALLS:
                 payload['tools'] = tools
             calls, said, retry = [], '', False
+            t_round, think_n, runaway = time.time(), 0, False
             try:
                 r = ollama('/api/chat', payload, timeout=900)
             except urllib.error.HTTPError as x:
+                if 'think' in payload and x.code == 400:   # this model does not take the think setting: just the shorter answer limit
+                    think_ok = False
+                    continue
                 if 'tools' in payload and used == 0 and x.code in (400, 404, 422, 501):   # this model cannot use tools: answer without, as before
                     tools = None
                     no_tools()
@@ -1130,6 +1159,10 @@ def ai_run(aid, model, messages, media=None, build=False, surface='', schedule=F
                     msg = m.get('message') or {}
                     piece = msg.get('content') or ''
                     calls.extend(msg.get('tool_calls') or [])
+                    think_n += len(msg.get('thinking') or '')
+                    if not said and not calls and not m.get('done') and (think_n > RUNAWAY_THINK or time.time() - t_round > RUNAWAY_SECS):
+                        runaway = True
+                        break
                     with LOCK:
                         if piece and hold:
                             said += piece
@@ -1146,6 +1179,12 @@ def ai_run(aid, model, messages, media=None, build=False, surface='', schedule=F
                             n, d = m.get('eval_count') or 0, m.get('eval_duration') or 0
                             a['stats'] = {'words': n, 'perSec': round(n / (d / 1e9), 1) if d else 0}
             if retry:
+                continue
+            if runaway and not a['stop'].is_set():
+                log('chat: ' + model + ' thought %d s / %d characters without answering: stopped' % (time.time() - t_round, think_n))
+                if short_think:
+                    raise RuntimeError('The AI got stuck thinking about this one and was stopped, so it does not hold up the Mac. Please ask again, maybe in other words.')
+                short_think = True
                 continue
             if hold and not a['stop'].is_set():   # the round's words are decided here: dropped (a tool call or a retry follows) or shown
                 names = [str(((c or {}).get('function') or {}).get('name') or '') for c in calls]
