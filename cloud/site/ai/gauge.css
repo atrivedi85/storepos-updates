@@ -25,5 +25,6 @@
 .gjob{display:flex;justify-content:space-between;gap:10px;font-size:13.5px;margin:7px 0}.gjob span:last-child{color:#9a9aa5;text-align:right}
 .gdot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:8px}
 .gnote{margin-top:12px;background:#1b1a12;border:1px solid #3a3320;border-radius:10px;padding:9px 11px;font-size:13px;color:#e8d9a8}
-@media(max-width:640px){.gfull{display:none}.gword{display:inline}.gchip{padding-right:10px}.gpanel{position:fixed;top:56px;right:12px}}
+/* narrow (phones, the desktop app's left side): just the coloured ring, and room is kept for the account chip so the gauge is never hidden under it */
+@media(max-width:900px){.gfull,.gword{display:none}.gchip{padding:4px;gap:0}.top{padding-right:176px}.top select{max-width:104px}.gpanel{position:fixed;top:56px;right:12px;left:auto;max-width:calc(100vw - 24px)}}
 @media(prefers-reduced-motion:no-preference){.gring,.gdial{transition:background .4s}}
