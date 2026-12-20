@@ -403,7 +403,7 @@ export class HotelCore {
   nightRate(r, d) { return r.rates && r.rates[d] != null ? r.rates[d] : (r.rate || 0); }
   balance(id) { return this.one('SELECT COALESCE(SUM(amount),0) n FROM lines WHERE res=?', id).n; }
   resSave(a, me, c) {
-    const isNew = !a.id, boss = ['owner', 'manager'].includes(me.role) || !!me.internal || !me.role; const r = isNew ? { id: 0, status: 'reserved', created: now(), createdBy: me.username, history: [] } : this.getRes(a.id);
+    const isNew = !a.id, boss = ['owner', 'manager'].includes(me.role) || !!me.internal || !me.role; const r = isNew ? { id: 0, status: 'reserved', created: now(), createdBy: me.username, madeOn: c.bdate, history: [] } : this.getRes(a.id);   // madeOn: the business date it was made (keep-the-rate rule below)
     if (!isNew && !ACTIVE.includes(r.status)) throw err(400, 'This reservation is ' + r.status + ' and cannot be changed. Reinstate it first.');
     const before = JSON.stringify([r.arrive, r.depart, r.type, r.room, r.rate]), was = { arrive: r.arrive, depart: r.depart, type: r.type, groupId: r.groupId || 0, companyId: r.companyId || 0, card: r.payType === 'Card' };
     for (const [k, n] of [['first', 60], ['last', 60], ['addr1', 100], ['addr2', 100], ['city', 60], ['state', 30], ['zip', 15], ['country', 40], ['phone', 30], ['email', 100], ['guestId', 40], ['vehicle', 40],
@@ -447,7 +447,9 @@ export class HotelCore {
       r.rate = cents(a.rate); r.rateManual = true; r.rates = null; r.wk = false; delete r.sp; delete r.cardNights; }
     // Owner, Dec 8 2026 (One life): a stay made longer (or shorter) KEEPS the rate the guest already has. The weekly or another standard price is used only when
     // the owner or a manager asks for it (reprice, "Use the standard rate"). New nights get the rate of the stay's last night; nights already priced keep theirs.
-    else if (!isNew && !a.reprice && !r.rateManual && !r.dayUse && r.rates && Object.keys(r.rates).length && was.type === r.type && was.groupId === (r.groupId || 0) && was.companyId === (r.companyId || 0) && (was.arrive !== r.arrive || was.depart !== r.depart) && r.arrive <= was.arrive && r.depart >= was.depart) {   // made longer only: a shorter stay follows the weekly-not-reached rules below
+    // Owner, Dec 20 2026: NOT when the stay is made longer on the same business day it was made (no night charged yet): then it is priced for its new length,
+    // as if booked that way (a 1-night walk-in changed to 7 nights gets the weekly price).
+    else if (!isNew && !a.reprice && !r.rateManual && !r.dayUse && r.madeOn !== c.bdate && r.rates && Object.keys(r.rates).length && was.type === r.type && was.groupId === (r.groupId || 0) && was.companyId === (r.companyId || 0) && (was.arrive !== r.arrive || was.depart !== r.depart) && r.arrive <= was.arrive && r.depart >= was.depart) {   // made longer only: a shorter stay follows the weekly-not-reached rules below
       const old = r.rates, keys = Object.keys(old).sort(), rates = {};
       for (let d = r.arrive; d < r.depart; d = addDays(d, 1)) rates[d] = old[d] != null ? old[d] : old[d < keys[0] ? keys[0] : keys.filter(k => k < d).pop() || keys[keys.length - 1]];
       if (r.cardNights) { const cn = r.cardNights.filter(d => rates[d] != null), add = Object.keys(rates).filter(d => old[d] == null && r.cardNights.includes(keys[keys.length - 1])); r.cardNights = [...new Set(cn.concat(add))]; if (!r.cardNights.length) delete r.cardNights; }

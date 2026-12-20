@@ -51,6 +51,9 @@ await t('Rates by Date: a weekly price replaces the normal price of every night,
 await t('reservation: 7 nights save with the weekly price on each night, 6 nights with the normal price; a new stay length re-prices', async () => {
   const a = addDays(D, 60), r7 = await save( { last: 'Week', first: 'Will', arrive: a, depart: addDays(a, 7), type: 'NK' }); assert.deepEqual(Object.values(r7.rates), Array(7).fill(3571)); assert.equal(r7.rate, 3571); assert.equal(r7.rateManual, false);
   const r6 = await save( { last: 'Six', first: 'Sam', arrive: a, depart: addDays(a, 6), type: 'NK' }); assert.deepEqual(Object.values(r6.rates), Array(6).fill(6000));
+  { const s6 = await save( { last: 'Same', first: 'Day', arrive: a, depart: addDays(a, 1), type: 'NK' }); const ext = await save( { id: s6.id, depart: addDays(a, 7) });
+    assert.deepEqual(Object.values(ext.rates), Array(7).fill(3571), 'made longer on the SAME day it was made (owner, Dec 20): priced for the new length, the weekly price'); assert.equal(ext.wk, true); }
+  { const o = core().getRes(r6.id); o.madeOn = addDays(D, -3); core().putRes(o); }   // a stay made on an earlier day
   const keep = await save( { id: r6.id, depart: addDays(a, 7) }); assert.deepEqual(Object.values(keep.rates), Array(7).fill(6000), 'one more night: the stay KEEPS its rate (owner, Dec 8: a manager decides on the weekly price)'); assert.equal(keep.wk, false);
   const up = await save( { id: r6.id, reprice: true }); assert.deepEqual(Object.values(up.rates), Array(7).fill(3571), 'the manager asks for the standard price: every night gets the weekly price');
   const down = await save( { id: r6.id, depart: addDays(a, 3) }); assert.deepEqual(Object.values(down.rates), Array(3).fill(6000), 'shorter again: normal price');
