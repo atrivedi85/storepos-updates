@@ -40,7 +40,7 @@ function fakeOllama() {
     if (req.url === '/api/generate' && req.method === 'POST') { let b = ''; req.on('data', d => { b += d; }); req.on('end', () => { const q = JSON.parse(b); unloaded.push(q); if (q.keep_alive === 0) loadedNow.delete(q.model); res.end('{}'); }); return; }
     if (req.url === '/api/chat' && req.method === 'POST') {
       let b = ''; req.on('data', d => { b += d; }); req.on('end', async () => {
-        const q = JSON.parse(b); seen.push(q); if (q.model) loadedNow.add(q.model);
+        const q = JSON.parse(b); seen.push(q); if (q.model === 'sample-coder:latest') loadedNow.add(q.model);   // the stand-in keeps only its main model in memory
         const webChat = q.tools && q.tools.some(t => t.function && t.function.name === 'web_search'), lastUser = [...q.messages].reverse().find(m => m.role === 'user');
         if (webChat && /NOTOOLS/.test(lastUser.content)) { res.statusCode = 400; return res.end(JSON.stringify({ error: 'registry.ollama.ai/library/sample-coder:latest does not support tools' })); }
         if (/WEBTEST/.test(lastUser.content)) {   // chat with web tools: search, then try three pages (two refused, one fine), then answer with sources
