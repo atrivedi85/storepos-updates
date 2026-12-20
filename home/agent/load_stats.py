@@ -11,8 +11,14 @@ _LOCK = threading.Lock()
 _CACHE = {'at': 0.0, 'val': None}
 
 
+_BIN = {'sysctl': '/usr/sbin/sysctl', 'ioreg': '/usr/sbin/ioreg', 'vm_stat': '/usr/bin/vm_stat', 'top': '/usr/bin/top'}   # the program is started by launchd with a short PATH (no /usr/sbin): use full paths
+
+
 def _run(cmd, timeout=2.5):
     try:
+        full = _BIN.get(cmd[0])
+        if full and os.path.exists(full):
+            cmd = [full] + list(cmd[1:])
         return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout).stdout or ''
     except Exception:
         return ''
