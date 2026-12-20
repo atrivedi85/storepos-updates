@@ -12,7 +12,7 @@ Run:  python3 trivedi_home.py            (uses config.json next to this file)
 """
 import base64, ipaddress, json, math, mimetypes, os, re, shutil, signal, socket, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request, uuid
 
-VERSION = '1.28.3'   # 1.28.3 (Dec 19 2026): icon_guard hovers unnamed icons when nothing on the page names the task's word; release of the busy gauge (1.28.1), chat takeover of browser/PC (1.28.0) and desktop icon hints.
+VERSION = '1.28.4'   # 1.28.4 (Dec 20 2026): browser / computer steps capped at 700 tokens + one retry (qwen3-vl wrote 25,000 tokens on the real UniFi page), step log data/agent-steps.jsonl, icon_guard understands typos and ignores tick boxes. 1.28.3: 1.28.3 (Dec 19 2026): icon_guard hovers unnamed icons when nothing on the page names the task's word; release of the busy gauge (1.28.1), chat takeover of browser/PC (1.28.0) and desktop icon hints.
 # 1.27.3 (Dec 19 2026): browser helper understands icon-only buttons: icon hints, numbers on the screenshot, hover to read tooltips. 1.27.2 (Dec 19 2026): browser helper goes where the person's words point (alarm -> Alarm Manager), no unasked filter changes, done only with a real answer. 1.27.1 (Dec 19 2026): remember is called once per turn and leaked reasoning becomes one short line; schedule_task is called without asking about the time zone or to confirm.
 # 1.28.1 (Dec 19 2026): answers how busy the Mac is (processor, graphics, memory, jobs) for the gauge on trivedipos.com/ai (load_stats.py).
 # 1.27.1 (Dec 19 2026): remember is called once per turn and leaked reasoning becomes one short line; schedule_task is called without asking about the time zone or to confirm.
@@ -3980,16 +3980,23 @@ def agent_clean(o):
 
 # Icon-only menus (Dec 19 2026, UniFi Protect "alarms" went to Detections): the models guess the only named item when the menu
 # is icons with no names. When no element mentions the task's main words, unnamed icons are hovered (their tooltip read) first.
-GUARD_STOP = set('what which have show check open find list please page there this that with from them they does into take over browser website site make sure about give tell want need look see the and for are can you your mine my our all any some'.split())
+GUARD_STOP = set('what which have show check open find list please page pages there this that with from them they does into take over browser website site make sure about give tell want need look see the and for are can you your mine my our all any some where when active turned enabled currently right now just only also'.split())
+GUARD_NAV = ('button', 'link', 'menuitem', 'tab', 'a', 'navigation')
 GUARD_HOVERS = 5
 def _guard_words(task, where):
+    """The task's main words (typos kept: matched loosely below), minus words that only say where we already are."""
     ws = []
     for w in re.findall(r'[a-z]{4,}', str(task or '').lower()):
-        st = w[:5]
-        if w in GUARD_STOP or st in where or st in ws:
+        if w in GUARD_STOP or w[:5] in where or w in ws:
             continue
-        ws.append(st)
+        ws.append(w)
     return ws
+def _guard_hit(w, text):
+    """Does word w (maybe misspelt: alaram) appear in text? Same first 5 letters, or a close spelling of one of its words."""
+    import difflib
+    if w[:5] in text:
+        return True
+    return any(difflib.SequenceMatcher(None, w, x[:len(w) + 1]).ratio() >= 0.8 for x in re.findall(r'[a-z]{4,}', text))
 def _guard_els(els):
     out = []
     for e in els or []:
@@ -4011,11 +4018,11 @@ def icon_guard(b, act):
         if not words:
             return act
         els = _guard_els(pg.get('elements'))
-        if any(w in e['low'] for e in els for w in words):
-            return act   # something on the page already names it: the model can pick it
+        if any(_guard_hit(w, e['low']) for e in els if e['role'] in GUARD_NAV for w in words):
+            return act   # a button or link already names it: the model can pick it (a 'Smoke Alarm' tick box does not count)
         hist = [h for h in (b.get('history') or []) if isinstance(h, dict)]
         tip = str(pg.get('tooltip') or '').strip()
-        if tip and hist and hist[-1].get('do') == 'hover' and isinstance(hist[-1].get('ref'), int) and any(w in tip.lower() for w in words):
+        if tip and hist and hist[-1].get('do') == 'hover' and isinstance(hist[-1].get('ref'), int) and any(_guard_hit(w, tip.lower()) for w in words):
             return {'do': 'click', 'ref': hist[-1]['ref'], 'say': ('Opening ' + tip)[:200], 'risky': False}
         if act.get('do') != 'click':
             return act
@@ -4049,29 +4056,68 @@ def agent_prompt(b):
             % (str(b.get('task') or '')[:2000], str(pg.get('url') or '')[:1000], str(pg.get('title') or '')[:300], '\n'.join(hist) or '(nothing yet)', '\n'.join(els) or '(none)', tipline, str(pg.get('text') or '')[:6000]))
 
 
-def agent_run(aid, model, b):
+# A browser / computer step is one small JSON answer (about 50-150 tokens). On a real UniFi page (Dec 20 2026) qwen3-vl wrote 25,000+
+# tokens for one step and hit the 4-minute cut-off, so each step is capped and an answer that is not valid JSON is asked for once more.
+AGENT_MAX_TOKENS = 700
+AGENT_LOG_KEEP = 150
+def agent_log(rec):
+    """The last steps of the browser / computer helper, on this Mac only (data/agent-steps.jsonl), to see what it saw and decided."""
     try:
-        screen = b.get('mode') == 'screen'
+        p = os.path.join(CFG['dataDir'], 'agent-steps.jsonl')
+        with open(p, 'a', encoding='utf-8') as f:
+            f.write(json.dumps(rec, ensure_ascii=False)[:60000] + '\n')
+        if os.path.getsize(p) > 4000000:
+            with open(p, encoding='utf-8') as f:
+                keep = f.readlines()[-AGENT_LOG_KEEP:]
+            with open(p, 'w', encoding='utf-8') as f:
+                f.writelines(keep)
+    except Exception:
+        pass
+
+
+def agent_ask(model, msgs):
+    with ollama('/api/chat', {'model': model, 'messages': msgs, 'stream': False, 'format': 'json', 'keep_alive': '10m',
+                              'options': {'temperature': 0.1, 'num_predict': AGENT_MAX_TOKENS}}, timeout=150) as r:
+        j = json.loads(r.read())
+    t = re.sub(r'<think>.*?</think>', '', (j.get('message') or {}).get('content') or '', flags=re.S).strip()
+    try:
+        o = json.loads(t)
+    except Exception:
+        m = re.search(r'\{.*\}', t, re.S)
+        try:
+            o = json.loads(m.group(0)) if m else None
+        except Exception:
+            o = None
+    return o, t, j.get('eval_count')
+
+
+def agent_run(aid, model, b):
+    t0 = time.time(); screen = b.get('mode') == 'screen'; raw = ''; n = None; tries = 0; act = None
+    try:
         user = {'role': 'user', 'content': screen_prompt(b) if screen else agent_prompt(b)}
         shot = b.get('shot')
         if isinstance(shot, str) and shot:
             user['images'] = [shot]
-        with ollama('/api/chat', {'model': model, 'messages': [{'role': 'system', 'content': SCREEN_SYSTEM if screen else AGENT_SYSTEM}, user], 'stream': False, 'format': 'json',
-                                  'keep_alive': '10m', 'options': {'temperature': 0.1}}, timeout=240) as r:
-            t = (json.loads(r.read()).get('message') or {}).get('content') or ''
-        t = re.sub(r'<think>.*?</think>', '', t, flags=re.S).strip()
-        try:
-            o = json.loads(t)
-        except Exception:
-            m = re.search(r'\{.*\}', t, re.S)
-            o = json.loads(m.group(0)) if m else None
-        res = {'done': True, 'action': (screen_clean(o) if screen else icon_guard(b, agent_clean(o))), 'error': ''}
+        msgs = [{'role': 'system', 'content': SCREEN_SYSTEM if screen else AGENT_SYSTEM}, user]
+        o, raw, n = agent_ask(model, msgs); tries = 1
+        if not isinstance(o, dict) or not o.get('do'):
+            o, raw, n = agent_ask(model, msgs + [{'role': 'assistant', 'content': raw[:400]},
+                                                 {'role': 'user', 'content': 'That was not one short JSON object. Answer again with ONLY the JSON object for the ONE next action, under 60 words.'}])
+            tries = 2
+        act = screen_clean(o) if screen else icon_guard(b, agent_clean(o))
+        res = {'done': True, 'action': act, 'error': ''}
     except Exception as x:
         res = {'done': True, 'action': None, 'error': 'The AI on the Mac could not decide the next step: ' + str(x)[:200]}
     with LOCK:
         if aid in AGENT:
             AGENT[aid].update(res)
             AGENT[aid]['t'] = time.time()
+    pg = b.get('page') or {}
+    agent_log({'at': time.strftime('%Y-%m-%d %H:%M:%S'), 'secs': round(time.time() - t0, 1), 'tries': tries, 'tokens': n, 'model': model, 'mode': b.get('mode'),
+               'task': str(b.get('task') or '')[:300], 'url': str(pg.get('url') or '')[:300], 'title': str(pg.get('title') or '')[:200],
+               'tooltip': str(pg.get('tooltip') or '')[:200], 'history': [{k: h.get(k) for k in ('do', 'ref', 'say', 'result')} for h in (b.get('history') or [])[-8:] if isinstance(h, dict)],
+               'elements': [str(e)[:200] for e in (pg.get('elements') or [])[:150]], 'text': str(pg.get('text') or '')[:800],
+               'raw': raw[:600], 'action': act, 'error': res.get('error')})
 
 
 def op_agent_start(a, body):

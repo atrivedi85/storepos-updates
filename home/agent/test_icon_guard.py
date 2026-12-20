@@ -69,6 +69,60 @@ class IconGuard(unittest.TestCase):
         act = {'do': 'click', 'ref': 5, 'say': 'x'}
         self.assertEqual(th.icon_guard({'page': {'elements': 7}, 'task': 3}, act), act)
 
+    def test_typo_in_task(self):
+        # Dec 20 2026: "can you open the page in unifi where all the alaram are active"
+        t = 'can you open the page in unifi where all the alaram are active'
+        a = th.icon_guard(body(task=t), {'do': 'click', 'ref': 5, 'say': 'x'})
+        self.assertEqual(a['do'], 'hover')
+        h = [{'do': 'hover', 'ref': 3}]
+        a = th.icon_guard(body(task=t, hist=h, tip='Alarm Manager'), {'do': 'click', 'ref': 5, 'say': 'x'})
+        self.assertEqual((a['do'], a['ref']), ('click', 3))
+
+    def test_tick_boxes_do_not_count_as_the_way_there(self):
+        els = BARE + ['[30] checkbox "Smoke Alarm" unchecked', '[31] checkbox "CO Alarm" unchecked']
+        a = th.icon_guard(body(els=els), {'do': 'click', 'ref': 30, 'say': 'x'})
+        self.assertEqual(a['do'], 'hover')
+
+
+class StepCap(unittest.TestCase):
+    """A step that runs away (no valid JSON) is asked once more, quickly, instead of running for 4 minutes."""
+    def setUp(self):
+        self.calls = []
+        self.old = th.agent_ask
+        self.olog = th.agent_log
+        th.agent_log = lambda rec: self.calls.append(('log', rec))
+
+    def tearDown(self):
+        th.agent_ask = self.old
+        th.agent_log = self.olog
+
+    def run_step(self, answers):
+        it = iter(answers)
+        def fake(model, msgs):
+            self.calls.append(('ask', msgs))
+            o = next(it)
+            return o, '' if o else 'x' * 50, 700
+        th.agent_ask = fake
+        th.AGENT['t1'] = {'done': False, 'action': None, 'error': '', 't': 0}
+        th.agent_run('t1', 'qwen3-vl:30b', body())
+        return th.AGENT.pop('t1')
+
+    def test_retry_once(self):
+        v = self.run_step([None, {'do': 'hover', 'ref': 2, 'say': 'x'}])
+        self.assertEqual(v['action']['do'], 'hover')
+        self.assertEqual(sum(1 for c in self.calls if c[0] == 'ask'), 2)
+        log = [c[1] for c in self.calls if c[0] == 'log'][0]
+        self.assertEqual(log['tries'], 2)
+        self.assertIn('[5] button "Detections"', log['elements'])
+
+    def test_good_answer_no_retry(self):
+        v = self.run_step([{'do': 'click', 'ref': 3, 'say': 'x'}])
+        self.assertEqual((v['action']['do'], v['action']['ref']), ('click', 3))
+        self.assertEqual(sum(1 for c in self.calls if c[0] == 'ask'), 1)
+
+    def test_cap_is_small(self):
+        self.assertLessEqual(th.AGENT_MAX_TOKENS, 1000)
+
 
 if __name__ == '__main__':
     unittest.main()
