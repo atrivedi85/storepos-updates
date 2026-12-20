@@ -36,6 +36,8 @@ Test with `typeof window.HotelAndroid !== 'undefined'`. **Only pages under `http
 
 | `HotelAndroid.cardSale(json)` `cardRefund` `cardVoid` `cardTest` `cardBatch` `cardCancel` `cardLookup` | Card terminal (PAX A35 on the same Wi-Fi, POSLink over TCP, `PaxLink.java`). `json` is text like `{"ecr":"H1abc12","ip":"192.168.1.50","port":10009,"version":"1.28","timeoutSec":300,"cents":1500,"tranNo":""}` (the server makes it; `tranNo` is for a void). The call returns at once; the answer comes back through `window.hotelCardResult(text)`. A money request is never sent twice; a lost answer is looked up by the ECR reference and otherwise reported as `unknown`. `typeof HotelAndroid.cardSale !== 'undefined'` says the app can do it. Trusted pages only. |
 
+| `HotelAndroid.kioskMode(on, pin)` | Tablet check-in kiosk (Dec 20 2026, NOT released). `on = true` keeps the screen on; with `pin = true` it also pins the app (`startLockTask`: Android asks once to confirm, and the Home / Recents buttons stop working until `kioskMode(false, false)`). The page calls it when staff start the kiosk (and again after an app restart while it runs) and when a manager PIN ends it. A tablet that refuses pinning still runs the kiosk. Not tested on a real tablet yet: check that the ID scanner and the camera still open while pinned (if not, the setting `hd_kiosk_pin` = `0` in the page's localStorage turns pinning off). Trusted pages only. |
+
 Functions the page can define (the app calls them if they exist):
 
 - `window.hotelAndroidScan(text, error)` - result of `scanId()`. On success `text` is the raw barcode text (AAMVA format) and `error` is `""`. If cancelled: `('', 'Cancelled')`; on a problem: `('', '<message>')`.
@@ -59,3 +61,7 @@ Inside the app (or when chosen on a phone-size screen) Hotel Desk shows simple *
 ## Card terminal (`PaxLink.java`, added Dec 2, 2026, NOT released)
 
 `PaxLink.java` is plain Java (no Android classes) and the twin of `terminal/poslink.js`: STX/ETX/LRC framing, ACK/NAK, request never sent twice, Cancel (A14) on a new connection, up to 3 R02 look-ups by ECR reference, else `unknown`; one request at a time per terminal; the same ECR reference gives the same answer. `MainActivity.Bridge.card*` runs it on a background thread and returns the safe fields through `window.hotelCardResult`. The terminal's IP comes from Hotel Desk (Setup > Card Terminal); the app has no setting of its own. No new permission is needed (INTERNET is there; the terminal must be on the same Wi-Fi). Test without a phone: `sh android-hotel/test/run-paxlink-test.sh` (compiles it and runs 23 checks against `terminal/test/mock-pax-terminal.js`). The Android build itself (`android-hotel.yml`) was NOT run for this change: the bridge code in MainActivity.java was only syntax-checked.
+
+## Kiosk (`hotel/app/kiosk.js`, Dec 20 2026, NOT live)
+
+In kiosk mode the page shows only the guest check-in screens. Back does nothing (`hotelAndroidBack` returns true). Leaving needs a manager PIN. The ID scanner (`scanId`) and card terminal (`cardSale`, answers go to the signed-in desk session) are the same calls the desk uses. Details: `hotel/README.md` > Tablet check-in kiosk.

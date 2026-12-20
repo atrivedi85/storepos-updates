@@ -26,6 +26,7 @@ import * as CU from './hotel-catchup.js';
 import * as UF from './hotel-unifi.js';
 import * as DNR from './hotel-dnr.js';
 import * as CARD from './hotel-card.js';
+import * as KI from './hotel-kiosk.js';
 import * as NF from './hotel-notify.js';
 import * as CH from './hotel-chat.js';
 import * as GP from './hotel-gphoto.js';
@@ -127,7 +128,7 @@ export function taxWithRoom(c, k) { const rm = (c.codes || []).find(x => x.code 
 export class HotelCore {
   constructor(sql) {
     this.sql = sql;
-    for (const q of ['CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT)', CARD.TABLE, 'CREATE INDEX IF NOT EXISTS cardtx_res ON cardtx(res)', 'CREATE INDEX IF NOT EXISTS cardtx_idem ON cardtx(idem)',
+    for (const q of ['CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT)', CARD.TABLE, KI.TABLE, 'CREATE INDEX IF NOT EXISTS cardtx_res ON cardtx(res)', 'CREATE INDEX IF NOT EXISTS cardtx_idem ON cardtx(idem)',
       'CREATE TABLE IF NOT EXISTS res(id INTEGER PRIMARY KEY, status TEXT, arrive TEXT, depart TEXT, room TEXT, name TEXT, data TEXT NOT NULL)',
       'CREATE TABLE IF NOT EXISTS lines(id INTEGER PRIMARY KEY AUTOINCREMENT, res INTEGER NOT NULL, bdate TEXT, at INTEGER, code TEXT, descr TEXT, comment TEXT, amount INTEGER NOT NULL, user TEXT)',
       'CREATE INDEX IF NOT EXISTS lines_res ON lines(res)', 'CREATE INDEX IF NOT EXISTS lines_bdate ON lines(bdate)',
@@ -364,7 +365,7 @@ export class HotelCore {
     this.log('system', what + ', ' + r.last); this.note('changes', 'Room ' + r.room, 'res:' + r.id, what);
   }
   // Removes a reservation completely (used by Undo import only). Channels that are on get the nights queued again.
-  dropRes(r) { this.sql.exec('DELETE FROM res WHERE id=?', r.id); this.sql.exec('DELETE FROM pcfiles WHERE res=?', r.id); GP.erase(this, r.id); const c = this.kv('config', null); if (c && queueWanted(this, c) && ['reserved', 'inhouse'].includes(r.status) && !r.dayUse) touchAri(this, c, r.type, r.arrive, r.depart); }
+  dropRes(r) { this.sql.exec('DELETE FROM res WHERE id=?', r.id); this.sql.exec('DELETE FROM pcfiles WHERE res=?', r.id); this.sql.exec('DELETE FROM kioskci WHERE res=?', r.id); GP.erase(this, r.id); const c = this.kv('config', null); if (c && queueWanted(this, c) && ['reserved', 'inhouse'].includes(r.status) && !r.dayUse) touchAri(this, c, r.type, r.arrive, r.depart); }
   touchRoom(c, room, start, endInclusive) { const rm = (c.rooms || []).find(x => x.no === room); if (rm) touchAri(this, c, rm.type, start, addDays(endInclusive, 1)); }
   activeRes() { return this.rows("SELECT data FROM res WHERE status IN ('reserved','inhouse')").map(x => JSON.parse(x.data)); }
   blocks() { return this.rows('SELECT * FROM blocks'); }
@@ -1113,6 +1114,7 @@ export class HotelCore {
     if (p === '/ai/read' && POST) { desk(); return AI.prepare(this, c, me, b); }   // AI Check-in: the website then asks the owner's AI PC (see hotel.js) and builds the card
     if (p === '/backup/info' || p === '/backup/download' || p === '/backup/nightly') { desk(); return this.backupGet(p, req, me, c); }
     if (p === '/import/info') { mgr(); return { status: 200, json: IM.info(this, c) }; }
+    if (KI.isGet(p)) return KI.get(this, p, req, me, c);   // tablet check-in kiosk, desk side (hotel-kiosk.js)
     if (CARD.isGet(p)) { desk(); return CARD.get(this, p, req, me, c, { boss }); }   // card terminal (hotel-card.js)
     if (SELL.isGet(p)) { desk(); return SELL.get(this, p, req, me, c, { boss, mgr }); }
     if (p !== '/op' || !POST) throw err(404, 'Not found.');
@@ -1408,6 +1410,7 @@ export class HotelCore {
       }
     }
     const po = PC.pcOp(this, b.op, a, me, c); if (po) return po;
+    if (KI.isOp(b.op)) return KI.op(this, b.op, a, me, c);
     if (/^(restore|import)/.test(b.op)) return this.extraOp(b.op, a, me, c, { boss, mgr });
     if (CARD.isOp(b.op)) { desk(); return CARD.op(this, b.op, a, me, c, { boss }); }
     const so = SELL.op(this, b.op, a, me, c, { boss, mgr }); if (so) return so;

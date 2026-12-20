@@ -349,6 +349,19 @@ public class MainActivity extends Activity {
             ui.post(new Runnable() { @Override public void run() { startScan(); } });
         }
 
+        // ---- tablet check-in kiosk (Dec 20 2026): keeps the screen on, and (pin = true) pins the app so the guest cannot leave it with Home / Recents.
+        //      Android asks the person at the tablet to confirm the pinning once. Turned off again by kioskMode(false, false) after a manager PIN. ----
+        @JavascriptInterface
+        public void kioskMode(final boolean on, final boolean pin) {
+            if (!trustedPage()) return;
+            ui.post(new Runnable() { @Override public void run() {
+                try {
+                    if (on) getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); else getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                    if (Build.VERSION.SDK_INT >= 21) { if (on && pin) startLockTask(); else if (!on) stopLockTask(); }
+                } catch (Throwable ignored) { }   // a tablet that refuses pinning still runs the kiosk page
+            } });
+        }
+
         // ---- card terminal (PAX A35 on the same Wi-Fi, POSLink over TCP; see PaxLink.java). Each call takes a JSON text
         //      {"ecr","ip","port","version","timeoutSec","cents","tranNo"}; the answer comes back through window.hotelCardResult(json). ----
         @JavascriptInterface public void cardSale(String json) { cardRun("sale", json); }
