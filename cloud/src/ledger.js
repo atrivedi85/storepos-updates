@@ -22,7 +22,9 @@ import { poscodeInit, poscodePublic, poscodeAdmin } from './poscode.js';
 const VERSION = '3.0.0-web';
 // The very first login (the owner) needs this one-time code, so nobody else can claim the owner login on the public website.
 const OWNER_SETUP_HASH = '27e4aa6461035bfb3696c37c2efaae91f0a33baa6c67304aa92ac4b231ad40f6';
-const SESSION_DAYS = 30;
+// Stay signed in (owner's rule, Dec 19 2026): a session and a trusted device last about 400 days (the most a browser keeps a cookie)
+// and slide: every day of use pushes them out again, and the cookie is re-sent, so people who keep using Trivedi apps are never signed out.
+const SESSION_DAYS = 400, TRUST_DAYS = 400;
 const CHUNK = 900000;
 const ROLES = ['edit', 'view'];
 const now = () => Date.now();
@@ -189,7 +191,7 @@ export class Ledger extends DurableObject {
       CREATE TABLE IF NOT EXISTS conflicts(id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT, file TEXT, at INTEGER);
       CREATE TABLE IF NOT EXISTS log(id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, line TEXT);`);
     posInit(this.sql); taiInit(this.sql); mathInit(this.sql); ffInit(this.sql); boInit(this.sql); acctInit(this.sql); poscodeInit(this.sql);
-    this.tickets = {}; this.setup2fa = {}; this.fails = {}; this.globalFails = []; this.ipFails = {};
+    this.outCookies = new WeakMap(); this.tickets = {}; this.setup2fa = {}; this.fails = {}; this.globalFails = []; this.ipFails = {};
     this.ai = { pending: new Map() };
   }
   // TrivediAI scheduled tasks (ai-sched.js): this object wakes itself at the next due time; the Worker's 15-minute timer also calls schedTick() as a safety net.
@@ -231,8 +233,10 @@ export class Ledger extends DurableObject {
     const k = sha(m[1]), s = this.one('SELECT user, exp FROM sessions WHERE h=?', k);
     if (!s || s.exp < now()) { if (s) this.sql.exec('DELETE FROM sessions WHERE h=?', k); return null; }
     const u = this.findUser(s.user); if (!u || u.disabled || u.pending) return null;
-    // Sliding session: people who keep using it stay signed in. Renewed to 30 days from now, written at most once a day.
-    if (s.exp - now() < (SESSION_DAYS - 1) * 864e5) this.sql.exec('UPDATE sessions SET exp=? WHERE h=?', now() + SESSION_DAYS * 864e5, k);
+    // Sliding session: people who keep using it stay signed in. Renewed to 400 days from now, written at most once a day,
+    // and the browser's cookie is re-sent with a fresh Max-Age (fetch() below adds it to the answer), or the browser would drop it on its own.
+    if (s.exp - now() < (SESSION_DAYS - 1) * 864e5) { this.sql.exec('UPDATE sessions SET exp=? WHERE h=?', now() + SESSION_DAYS * 864e5, k); this.addCookie(req, cookie(m[1], SESSION_DAYS * 86400)); }
+    this.renewTrusted(req, u);
     return { user: u, key: k };
   }
   dropSessionsOf(username, exceptKey) { this.sql.exec('DELETE FROM sessions WHERE user=? AND h<>?', username, exceptKey || ''); this.ctx.waitUntil(posKick(this, username).catch(() => {})); }
@@ -250,8 +254,22 @@ export class Ledger extends DurableObject {
   tfaRequired(u) { return !!(u.tfa && u.tfa.method) || !!this.cfg().require2fa; }
   isTrusted(req, u) {
     const m = /(?:^|;\s*)ld_t=([a-f0-9]{64})/.exec(req.headers.get('cookie') || ''); if (!m || !u.tfa || !u.tfa.trusted) return false;
-    const h = sha(m[1]); u.tfa.trusted = u.tfa.trusted.filter(t => t.exp > now()); return u.tfa.trusted.some(t => t.h === h);
+    const h = sha(m[1]); u.tfa.trusted = u.tfa.trusted.filter(t => t.exp > now()); const t = u.tfa.trusted.find(x => x.h === h);
+    if (!t) return false;
+    this.slideTrust(req, u, t, m[1]); return true;   // a trusted device that is used stays trusted (the caller saves the user)
   }
+  // Trusted device: pushed out to 400 days from now at most once a day; ld_t is re-sent with it.
+  slideTrust(req, u, t, token) {
+    if (t.exp - now() >= (TRUST_DAYS - 1) * 864e5) return false;
+    t.exp = now() + TRUST_DAYS * 864e5; this.addCookie(req, trustedCookie(token, TRUST_DAYS * 86400)); return true;
+  }
+  // Every signed-in request keeps this browser's trusted-device entry fresh too, so the code is not asked for after a long quiet sign-in.
+  renewTrusted(req, u) {
+    const m = /(?:^|;\s*)ld_t=([a-f0-9]{64})/.exec(req.headers.get('cookie') || ''); if (!m || !u.tfa || !u.tfa.trusted) return;
+    const h = sha(m[1]), t = u.tfa.trusted.find(x => x.h === h && x.exp > now());
+    if (t && this.slideTrust(req, u, t, m[1])) this.saveUser(u);
+  }
+  addCookie(req, c) { let a = this.outCookies.get(req); if (!a) this.outCookies.set(req, a = []); a.push(c); }
   async sendCode(t, u, to) {
     const C = this.cfg();
     if (!C.mail || !C.mail.user) throw httpErr(400, 'Ledger Desk can\'t send email yet. Ask the owner to set up "Email for invites" on the Logins screen, or use an authenticator app.');
@@ -360,8 +378,17 @@ export class Ledger extends DurableObject {
   async webSocketClose(ws, code) { try { ws.close(code === 1005 ? 1000 : code, 'bye'); } catch (e) { /* closed */ } }
 
   async fetch(req) {
-    try { return await this.handle(req); }
-    catch (e) { if (typeof e.code !== 'number') this.log('error:', e.stack || e.message); return json(typeof e.code === 'number' ? e.code : 500, { error: typeof e.code === 'number' ? e.message : 'Something went wrong on the server.' }); }
+    let res;
+    try { res = await this.handle(req); }
+    catch (e) { if (typeof e.code !== 'number') this.log('error:', e.stack || e.message); res = json(typeof e.code === 'number' ? e.code : 500, { error: typeof e.code === 'number' ? e.message : 'Something went wrong on the server.' }); }
+    // Stay signed in: re-send ld_s / ld_t with a fresh Max-Age when a session or trusted device was renewed. Never over a cookie this answer sets itself (sign-in, sign-out).
+    const more = this.outCookies.get(req);
+    if (more && more.length && res.status !== 101) {
+      const own = res.headers.getSetCookie ? res.headers.getSetCookie() : [];
+      const add = more.filter(c => !own.some(o => o.split('=')[0] === c.split('=')[0]));
+      if (add.length) { res = new Response(res.body, res); for (const c of add) res.headers.append('Set-Cookie', c); }
+    }
+    return res;
   }
   async handle(req) {
     const url = new URL(req.url), p = url.pathname, q = k => url.searchParams.get(k);
@@ -496,7 +523,7 @@ export class Ledger extends DurableObject {
         if (t.method === 'setup') { u.email = t.to; u.tfa = { method: 'email', trusted: [] }; }
         u.tfa = u.tfa || { method: 'email', trusted: [] }; u.tfa.trusted = (u.tfa.trusted || []).filter(x => x.exp > now());
         const heads = [cookie(this.newSession(u.username, req), SESSION_DAYS * 86400)];
-        if (b.trust) { const tok = rnd(32).toString('hex'); u.tfa.trusted.push({ h: sha(tok), exp: now() + 30 * 864e5, at: new Date().toISOString() }); u.tfa.trusted = u.tfa.trusted.slice(-10); heads.push(trustedCookie(tok, 30 * 86400)); }
+        if (b.trust) { const tok = rnd(32).toString('hex'); u.tfa.trusted.push({ h: sha(tok), exp: now() + TRUST_DAYS * 864e5, at: new Date().toISOString() }); u.tfa.trusted = u.tfa.trusted.slice(-10); heads.push(trustedCookie(tok, TRUST_DAYS * 86400)); }
         u.lastLogin = new Date().toISOString(); this.saveUser(u); this.log('signed in (two-step):', u.username);
         return json(200, { ok: true, vault: u.vault, needRecovery: !!u.needRecovery, noBooks: !!u.needRecovery && !this.hasBooks(u.username), escrow: !!u.escrow }, { 'Set-Cookie': heads });
       }
@@ -808,7 +835,7 @@ export class Ledger extends DurableObject {
       if (p === '/api/admin/reset' && req.method === 'POST') {
         if (u.username === me.username) return json(400, { error: 'Change your own password with "Change password" instead.' });
         const bad = pwProblem(b.auth); if (bad) return json(400, { error: bad });
-        this.setPw(u, b.auth); u.mustChange = true; u.needRecovery = true; this.saveUser(u); this.dropSessionsOf(u.username);
+        this.setPw(u, b.auth); u.mustChange = true; u.needRecovery = true; if (u.tfa) u.tfa.trusted = []; this.saveUser(u); this.dropSessionsOf(u.username);
         delete this.fails[u.username];   // a reset also lifts the "too many wrong passwords" wait for this login (Dec 15 2026)
         this.log(me.username, 'reset the password of', u.username);
         return json(200, { ok: true, noBooks: !this.hasBooks(u.username) });

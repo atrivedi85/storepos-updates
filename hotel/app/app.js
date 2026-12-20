@@ -202,7 +202,7 @@ async function trivediIn(email, pw) {
     else msg = r.need2fa === 'email' ? 'We e-mailed a code to <b>' + esc(r.to) + '</b>. It works for 10 minutes.' : 'Type the code from your authenticator app.';
     for (let i = 0; i < 5; i++) {
       const code = await askCode(msg + (i ? ' <b>That code wasn\'t right.</b> Try again.' : ''));
-      try { r = await ldPost('/api/login/2fa', { ticket, code, trust: false }); break; } catch (e) { if (e.status !== 401 || /Sign in again/.test(e.message)) throw e; }
+      try { r = await ldPost('/api/login/2fa', { ticket, code, trust: true }); break; } catch (e) { if (e.status !== 401 || /Sign in again/.test(e.message)) throw e; }
     }
     if (r.need2fa || !r.ok) throw new Error('Too many wrong codes. Sign in again.');
   }

@@ -7,10 +7,11 @@ const dec = new TextDecoder();
 export const ledgerBase = (env) => String(env.LEDGER_URL || 'https://trivedipos.com').replace(/\/$/, '');
 
 // Returns { status, data, cookies } - never throws; status 0 means Ledger Desk could not be reached.
-export async function ledgerCall(env, path, { method = 'POST', body, token, timeout = 10000, retry = true } = {}) {
+export async function ledgerCall(env, path, { method = 'POST', body, token, trustedCookie, timeout = 10000, retry = true } = {}) {
   const headers = { 'x-ld': '1' };
   if (body !== undefined) headers['content-type'] = 'application/json';
   if (token) headers.cookie = `ld_s=${token}`;
+  if (trustedCookie) headers.cookie = (headers.cookie ? headers.cookie + '; ' : '') + `ld_t=${trustedCookie}`;   // the browser's trusted-device cookie, so Ledger Desk does not ask for the code again
   try {
     // Talk to Ledger Desk directly through the Cloudflare service binding (no trip over the public internet);
     // fall back to a normal web request if the binding is missing. Retry once if Cloudflare hiccups (5xx from the edge).
@@ -34,6 +35,11 @@ export const ledgerTokenFrom = (cookies) => {
 };
 export const ledgerTokenFromRequest = (request) => {
   const m = (request.headers.get('cookie') || '').match(/(?:^|;\s*)ld_s=([a-f0-9]{64})/);
+  return m ? m[1] : null;
+};
+
+export const trustedTokenFromRequest = (request) => {
+  const m = (request.headers.get('cookie') || '').match(/(?:^|;\s*)ld_t=([a-f0-9]{64})/);
   return m ? m[1] : null;
 };
 

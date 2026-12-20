@@ -16,7 +16,7 @@ import * as nc from 'node:crypto';
 import { Buffer } from 'node:buffer';
 import { dnrClean, dnrCanRemove } from './hotel-dnr.js';
 
-const SESSION_DAYS = 14, RESET_MIN = 60, INVITE_DAYS = 7, TRIAL_DAYS = 7, TRIALS_PER_IP_DAY = 3, TRIALS_PER_DAY = 40;
+const SESSION_DAYS = 400, RESET_MIN = 60, INVITE_DAYS = 7, TRIAL_DAYS = 7, TRIALS_PER_IP_DAY = 3, TRIALS_PER_DAY = 40;
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';   // no 0 O 1 I L: nothing that looks like something else
 const normCode = c => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 40);   // typed with or without dashes / spaces, any case
 const now = () => Date.now();
@@ -129,7 +129,10 @@ export class DirectoryCore {
     const k = sha(m[1]), s = this.one('SELECT email, exp, as_hotel FROM d_sessions WHERE h=?', k);
     if (!s || s.exp < now()) { if (s) this.sql.exec('DELETE FROM d_sessions WHERE h=?', k); return null; }
     const u = this.user(s.email); if (!u || u.disabled) return null;
-    return { user: u, key: k, as: s.as_hotel || '' };
+    // Stay signed in (Dec 19 2026): about 400 days, renewed at most once a day; `renew` is the fresh cookie the answer must carry.
+    let renew = '';
+    if (s.exp - now() < (SESSION_DAYS - 1) * 864e5) { this.sql.exec('UPDATE d_sessions SET exp=? WHERE h=?', now() + SESSION_DAYS * 864e5, k); renew = this.cookie(m[1], SESSION_DAYS * 86400); }
+    return { user: u, key: k, as: s.as_hotel || '', renew };
   }
   startSession(u) {
     const token = nc.randomBytes(32).toString('hex');
@@ -181,7 +184,7 @@ export class DirectoryCore {
   }
 
   async handle(req) {
-    try { return await this.route(req); }
+    try { const r = await this.route(req); if (r && !r.cookie && req.renewCookie) r.cookie = req.renewCookie; return r; }
     catch (e) { if (e.code) return { status: e.code, json: { error: e.message } }; return { status: 500, json: { error: 'Something went wrong on the server. ' + String(e && e.message || e).slice(0, 200) } }; }
   }
   async route(req) {
@@ -307,6 +310,7 @@ export class DirectoryCore {
       this.log(u.email, 'chose a new password with a recovery code'); return { status: 200, json: { ok: true, recoveryCode }, cookie: this.startSession(u) };
     }
     const s = this.session(req.cookie); if (!s) throw err(401, 'Please sign in.');
+    if (s.renew) req.renewCookie = s.renew;
     const me = s.user;
     if (p === '/auth/switch' && POST) {   // a login with access to more than one hotel moves to another one
       const u = s.user; if (u.role === 'master') throw err(400, 'The master account uses Open.'); const id = String(b.hotel || '');
