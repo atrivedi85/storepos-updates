@@ -1379,3 +1379,13 @@ test('TrivediAI chat builds websites (Dec 19 2026): build_website is only offere
   const py = fs.readFileSync(path.join(root, 'home/agent/trivedi_home.py'), 'utf8'); assert.match(py, /HOW TO MAKE A WEBSITE THAT LOOKS PROFESSIONAL/); assert.match(py, /\[phone number\]/);
   const dm = fs.readFileSync(path.join(root, 'desktop-trivediai/preload.js'), 'utf8'); assert.match(dm, /previewHtml/);
 });
+
+test('TrivediAI busy gauge (Dec 19 2026): the real Mac answers ai_load; the website hands everyone the same numbers and no names', async () => {
+  const m = (await member.call('GET', '/api/tai/load')).data, o = (await owner.call('GET', '/api/tai/load')).data;
+  assert.equal(m.online, true); assert.ok(['free', 'busy', 'full'].includes(m.state)); assert.equal(m.max, 2);   // aiMax: 2 in this test's config
+  assert.equal(m.model, 'sample-coder:latest');   // from the stand-in Ollama's /api/ps
+  for (const k of ['cpu', 'gpu', 'memUsedGB', 'memTotalGB']) assert.ok(m[k] === null || typeof m[k] === 'number', k);
+  assert.ok(Array.isArray(m.jobs) && m.jobs.every(j => !('who' in j) && !('id' in j)));
+  assert.equal(o.max, m.max);
+  const text = JSON.stringify(m); assert.ok(!/owner1|member1|staff1/.test(text));
+});

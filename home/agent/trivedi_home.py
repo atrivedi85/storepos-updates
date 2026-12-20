@@ -12,7 +12,7 @@ Run:  python3 trivedi_home.py            (uses config.json next to this file)
 """
 import base64, ipaddress, json, math, mimetypes, os, re, shutil, signal, socket, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request, uuid
 
-VERSION = '1.27.1'   # 1.27.1 (Dec 19 2026): remember is called once per turn and leaked reasoning becomes one short line; schedule_task is called without asking about the time zone or to confirm.
+VERSION = '1.28.1'   # 1.28.1 (Dec 19 2026): answers how busy the Mac is (processor, graphics, memory, jobs) for the gauge on trivedipos.com/ai (load_stats.py).
 # 1.27.0 (Dec 19 2026): TrivediAI memory (remember / forget tools, the website keeps the facts) and charts (the AI writes a chart block, the page draws it). 1.26.0 (Dec 19 2026): scheduled tasks: the chat AI can call schedule_task(prompt, when) and the page makes the schedule. 1.25.1 (Dec 19 2026): the chat AI knows where it is (TrivediAI Desktop with its browser, the website, the Android app) and no longer says it is in a sandbox or cannot open pages; asked to open or show a page, it writes the page again in a webpage block. 1.25.0 (Dec 19 2026): website builder: build_website from chat, design rules, a starter-page skill pack, the AI looks at the page it built (computer + phone pictures) and fixes mistakes, no invented prices, no more 'I got stuck' on a finished page, optional code.siteModel. 1.23.0 (Dec 19 2026): the chat AI decides to make a picture or video (make_picture / make_video tools; no Picture / Video buttons). 1.20.0/1.21.0: web search in chat and the Files mode brain. 1.22.0: Document mode (TrivediAI makes Word, Excel, PowerPoint and PDF files: planned by the chat model, built by make_doc.py in the Ad Maker's Python; one-time set-up setup-docs.sh). 1.17.0: browser helper for the TrivediAI Desktop app (agent_start / agent_read: the picture reader picks the next click, typing or page change; owner only). 1.16.0: a message after a video changes that video (quick edits, or only the part asked for made again). 1.15.1: ads: photos matched to scenes (picture reader), ~5 s moving scenes, small logo, reviews quoted with a name. 1.15.0: ads: his photos come to life (people move; the picture reader writes what moves), or stay still if he picks it. 1.14.0: ads: his own photos in every scene (shown as they are, slow camera move), words fit the length, American English voice (Kokoro). 1.13.0: pictures in TrivediAI chat questions go to the picture reader. 1.12.1: each answer of the AI stays in the chat (replies). 1.12.0: files (PDF, Word, Excel as text) and screenshots with any request in a code chat; delete a chat. 1.11.0: before and after pictures of each code change (sample data, Chrome on the Mac); a code change keeps going as one chat. 1.10.0: screenshots for code changes, read by Qwen3-VL. 1.9.1: a list of code changes for trivedipos.com/ai/code. 1.9.0: ads and videos are planned from what the business's website says (words + photos). 1.8.0: several pictures per video (each starts a part) and per ad (scene pictures). 1.7.0: DeepSeek V4 Flash in chat (antirez's ds4, started when picked, put away for other work). 1.6.0: Code mode (the owner asks for a change to his projects; made here on a branch, live only when he presses Make it live). 1.5.0: shared with family logins (own creations, own brand kit). 1.4.0: brand kit from the owner's website. 1.3.1: videos up to 60 s (made in parts). 1.1.0 (Dec 15 2026): TrivediAI chat (Ollama). 1.2.0: pictures and video (Draw Things). 1.3.0: Ad Maker
 HERE = os.path.dirname(os.path.abspath(__file__))
 try:
@@ -3406,6 +3406,11 @@ def op_ad_job(a, body):
 
 # ---------- Code mode (Dec 16 2026, site owner only): see code_agent.py ----------
 import code_agent
+try:
+    import load_stats   # the gauge numbers (Dec 19 2026); an old Mac set-up without the file just reports nothing
+except ImportError:
+    import types
+    load_stats = types.SimpleNamespace(snapshot=lambda fn=None: {'cpu': None, 'gpu': None, 'memUsedGB': None, 'memTotalGB': None, 'model': None})
 
 
 def code_cfg():
@@ -4611,8 +4616,54 @@ def op_files_read(a, body):
     return out, None
 
 
+# ---------- "How busy is the Mac?" (Dec 19 2026): numbers and jobs for the gauge on trivedipos.com/ai ----------
+# The website keeps this answer for a few seconds and hides other people's names and words (it only keeps the kind and the timing).
+LOAD_KINDS = {'image': 'image', 'video': 'video', 'ad': 'ad', 'doc': 'doc', 'code': 'build'}
+
+
+def loaded_model():
+    try:
+        with ollama('/api/ps', timeout=3) as r:
+            ms = [m.get('name') for m in (json.loads(r.read()).get('models') or []) if m.get('name')]
+        if ms:
+            return ms[0]
+    except Exception:
+        pass
+    return DS_NAME if DS.get('proc') else None
+
+
+def load_jobs():
+    """Running and waiting work: [{kind, who, state: running|waiting, left: seconds or None}] (waiting ones in line order)."""
+    out, now = [], time.time()
+    try:
+        with LOCK:
+            for k, v in AI.items():
+                if not v['done']:
+                    out.append({'kind': 'chat', 'who': None, 'id': k, 'state': 'running', 'left': None})
+            for table, kind in ((AGENT, 'browser'), (BUILD, 'build'), (FILES, 'files')):
+                for v in table.values():
+                    if not v.get('done'):
+                        out.append({'kind': kind, 'who': v.get('who'), 'state': 'running', 'left': None})
+        jobs = [j for j in all_jobs() if j.get('kind') in LOAD_KINDS and (j.get('state') in ('working', 'waiting') or j.get('live') == 'working')]
+        jobs.sort(key=lambda j: j.get('made', 0))
+        for j in jobs:
+            run = j.get('state') == 'working' or j.get('live') == 'working'
+            left = None
+            if run and j.get('eta') and j.get('started'):
+                left = max(0, int(j['eta'] - (now * 1000 - j['started']) / 1000))
+            out.append({'kind': LOAD_KINDS[j['kind']], 'who': j.get('by'), 'state': 'running' if run else 'waiting', 'left': left})
+    except Exception:
+        pass
+    return out
+
+
+def op_ai_load(a, body):
+    s = load_stats.snapshot(loaded_model)
+    return dict(s, jobs=load_jobs(), max=int(CFG.get('aiMax') or 3), video=bool(MEDIA_RUN['video'])), None
+
+
 OPS = {'info': op_info, 'jobs': op_jobs, 'new': op_new, 'write': op_write, 'start': op_start, 'cancel': op_cancel, 'delete': op_delete, 'read': op_read, 'log': op_log,
-       'ai_models': op_ai_models, 'ai_start': op_ai_start, 'ai_read': op_ai_read, 'ai_stop': op_ai_stop, 'agent_start': op_agent_start, 'agent_read': op_agent_read, 'build_start': op_build_start, 'build_read': op_build_read, 'files_start': op_files_start, 'files_read': op_files_read,
+       'ai_models': op_ai_models, 'ai_load': op_ai_load, 'ai_start': op_ai_start, 'ai_read': op_ai_read, 'ai_stop': op_ai_stop, 'agent_start': op_agent_start, 'agent_read': op_agent_read, 'build_start': op_build_start, 'build_read': op_build_read, 'files_start': op_files_start, 'files_read': op_files_read,
        'media_new': op_media_new, 'media_job': op_media_job, 'doc_new': op_doc_new,
        'ad_new': op_ad_new, 'ad_go': op_ad_go, 'ad_job': op_ad_job, 'brand_info': op_brand_info, 'brand_write': op_brand_write, 'brand_read': op_brand_read, 'brand_delete': op_brand_delete, 'brand_site': op_brand_site, 'brand_answer': op_brand_answer,
        'code_new': op_code_new, 'code_job': op_code_job, 'code_act': op_code_act, 'code_list': op_code_list}
