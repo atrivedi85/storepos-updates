@@ -31,14 +31,16 @@ async function makeUser(name, extra) { const nv = await V.newVault(PW), u = { us
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function until(fn, what, ms = 15000) { const t0 = Date.now(); for (;;) { const v = await fn(); if (v) return v; if (Date.now() - t0 > ms) assert.fail('timed out waiting for ' + what); await sleep(120); } }
 // The stand-in for Ollama: lists two models and "answers" by sending back words one line at a time, like the real one.
+const loadedNow = new Set(['sample-coder:latest']);   // the models the stand-in Ollama has loaded right now
 function fakeOllama() {
   return http.createServer((req, res) => {
     if (req.url === '/api/tags') return res.end(JSON.stringify({ models: [{ name: 'sample-coder:latest', size: 51 * 1024 ** 3 }, { name: 'sample-big:120b', size: 65 * 1024 ** 3 }].concat(eyes ? [{ name: 'sample-eyes-vl:7b', size: 19 * 1024 ** 3 }] : []) }));
-    if (req.url === '/api/ps') return res.end(JSON.stringify({ models: [{ name: 'sample-coder:latest' }] }));
-    if (req.url === '/api/generate' && req.method === 'POST') { let b = ''; req.on('data', d => { b += d; }); req.on('end', () => { unloaded.push(JSON.parse(b)); res.end('{}'); }); return; }
+    // like the real Ollama (Dec 20 2026): a model asked to let go (keep_alive 0) leaves /api/ps until a chat loads it again (Mac 1.28.5 waits for that before a video)
+    if (req.url === '/api/ps') return res.end(JSON.stringify({ models: [...loadedNow].map(name => ({ name })) }));
+    if (req.url === '/api/generate' && req.method === 'POST') { let b = ''; req.on('data', d => { b += d; }); req.on('end', () => { const q = JSON.parse(b); unloaded.push(q); if (q.keep_alive === 0) loadedNow.delete(q.model); res.end('{}'); }); return; }
     if (req.url === '/api/chat' && req.method === 'POST') {
       let b = ''; req.on('data', d => { b += d; }); req.on('end', async () => {
-        const q = JSON.parse(b); seen.push(q);
+        const q = JSON.parse(b); seen.push(q); if (q.model) loadedNow.add(q.model);
         const webChat = q.tools && q.tools.some(t => t.function && t.function.name === 'web_search'), lastUser = [...q.messages].reverse().find(m => m.role === 'user');
         if (webChat && /NOTOOLS/.test(lastUser.content)) { res.statusCode = 400; return res.end(JSON.stringify({ error: 'registry.ollama.ai/library/sample-coder:latest does not support tools' })); }
         if (/WEBTEST/.test(lastUser.content)) {   // chat with web tools: search, then try three pages (two refused, one fine), then answer with sources
