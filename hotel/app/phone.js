@@ -117,6 +117,7 @@ function phMore() {
     ${phHotelItems()}
     <button type="button" class="btn" data-ph="full">Full Hotel Desk</button>
     ${lock ? `<button type="button" class="btn" data-ph="lock2">${phLockOn() ? 'Turn off the fingerprint / face lock' : 'Lock the app with fingerprint / face'}</button>` : ''}
+    ${typeof pnPhoneBtn === 'function' ? pnPhoneBtn() : ''}
     <button type="button" class="btn" data-act="myPw">My password</button>
     ${phApp() || /iPhone|iPad|iPod/.test(navigator.userAgent) ? '' : '<a class="btn" href="/hotel/app" download>Get the Android app</a>'}
     <button type="button" class="btn red" data-act="logout">Sign out</button>

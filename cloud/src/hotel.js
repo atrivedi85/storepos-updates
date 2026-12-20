@@ -22,6 +22,7 @@ import { exportAsks } from './hotel-train.js';
 import { exportReplies } from './hotel-reply.js';
 import * as CX from './hotel-channex.js';
 import * as CXO from './hotel-ota-channex.js';
+import * as AL from './hotel-alerts.js';
 
 const SEC = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY', 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' };
 const RAW_SEC = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY' };
@@ -34,7 +35,17 @@ export class Hotel extends DurableObject {
     try { const r = await this.env.LEDGER.get(this.env.LEDGER.idFromName('main')).fetch(new Request('https://ledger/api/pos/internal/store-totals?email=' + encodeURIComponent(email), { headers: { 'x-ld': '1' } })); const j = await r.json(); return Array.isArray(j.stores) ? j.stores : []; }
     catch (e) { return null; }
   }
+  // Every request, and the 15-minute timer: afterwards send what the phone notifications (hotel-alerts.js) queued, without making the person wait for it.
   async fetch(req) {
+    try { return await this.fetchInner(req); } finally { this.sendAlerts(); }
+  }
+  sendAlerts() {
+    try {
+      const core = this.core; if (!core || !core.outbox || !core.outbox.length) return;
+      const job = AL.flush(core, { fcmKey: (this.env && this.env.HOTEL_FCM_KEY) || '', fetchFn: (a, b) => fetch(a, b) }); try { this.ctx.waitUntil(job); } catch (e) { /* it still runs */ }
+    } catch (e) { /* a notification never stops the hotel */ }
+  }
+  async fetchInner(req) {
     const u = new URL(req.url); let body = null; CXO.configure(this.env);
     if (req.method === 'POST') {
       // Browsers send an Origin on POST: only this website may post here.
@@ -131,7 +142,7 @@ export class Hotel extends DurableObject {
     if (!who || !who.user || !who.hotel) return out(401, { error: 'Please sign in.' });
     // A free trial that ended (hotel-dir.js trialOf): the hotel can still be looked at, but nothing can be changed until the master turns it on for good.
     if (who.hotel.trial && who.hotel.trial.ended && req.method === 'POST' && !who.user.master) return out(403, { error: 'Your free trial has ended, so Hotel Desk is read-only now. You can still look at everything. To keep using it, contact us' + (who.hotel.contact ? ' at ' + who.hotel.contact : '') + '.', trialEnded: true });
-    this.core = this.core || new HotelCore(this.ctx.storage.sql); this.chxFlags(this.core);
+    this.core = this.core || new HotelCore(this.ctx.storage.sql); this.chxFlags(this.core); this.core.fcmReady = !!(this.env && this.env.HOTEL_FCM_KEY);
     this.cardWire();
     await dnrPrepare(this.core, this.dirCall(u), who.hotel, base);   // a recent copy of the owner group's Do Not Rent list (hotel-dnr.js)
     let r = this.core.handle({ ...base, me: who.user, hotel: who.hotel, origin: u.origin });
@@ -155,7 +166,8 @@ export class Hotel extends DurableObject {
   chxFlags(core) { const e = CXO.envOf(this.env); core.chxKey = !!e.key; core.chxHook = !!e.secret; core.chxStaging = CXO.isStaging(e.base); }
   chxDeps(u) { const e = CXO.envOf(this.env); return { client: e.key ? CXO.makeClient({ key: e.key, base: e.base, fetchFn: (a, b) => fetch(a, b) }) : null, hasKey: !!e.key, secret: e.secret, base: e.base, origin: u.origin, dir: this.dirCall(u) }; }
   chxAlarm() { try { if (this.core && this.env.CHANNEX_API_KEY && CX.wantSend(this.core)) this.ctx.storage.getAlarm().then(a => { if (!a) return this.ctx.storage.setAlarm(Date.now() + 15000); }).catch(() => {}); } catch (e) { /* the 15-minute timer sends it */ } }
-  async alarm() {
+  async alarm() { try { await this.alarmInner(); } finally { this.sendAlerts(); } }
+  async alarmInner() {
     CXO.configure(this.env); this.core = this.core || new HotelCore(this.ctx.storage.sql); const meta = this.core.kv('chxhotel', null); if (!meta || !this.core.kv('config', null)) return;
     this.core.hotelId = meta.id; this.core.hotelTz = meta.tz || 'America/New_York'; this.core.origin = meta.origin || 'https://trivedipos.com'; this.chxFlags(this.core);
     let r = null; try { r = await CX.sendNow(this.core, this.chxDeps(new URL(this.core.origin))); } catch (e) { r = null; }

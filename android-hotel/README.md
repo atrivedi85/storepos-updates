@@ -21,6 +21,35 @@ a barcode scanner for the back of a driver license, the camera for ID photos, an
   `android.useAndroidX=true` is set because that library brings AndroidX along. The app's own code uses only the Android framework (the lock is the framework `BiometricPrompt`, like PdfStudio).
 - Not supported inside the app (same as the browser limits of a web view): saving CSV files from Reports (they are `blob:` downloads) and printing with the page's Print button.
 
+## Phone notifications: the owner's one-time setup (plain words)
+
+Hotel Desk can send messages to staff phones: a new booking or cancellation, a guest message, a room marked clean, a guest not checked in by a set time,
+the night audit finished (with its problems), and for the owner a 7 AM summary for each hotel. Staff Chat messages use the same road.
+Everything is built. **It stays silent until the owner does these steps once** (about 15 minutes). The app builds and works fine without them.
+The Firebase project "Hotel Desk" (`hotel-desk-9ec84`) from Dec 7 may already exist: then start at step 3.
+
+1. Go to **console.firebase.google.com**, sign in, **Add project**, name it "Hotel Desk" (Analytics off).
+2. In the project: **Add app > Android**. Android package name exactly `com.trivedipos.hoteldesk`. Then **Download google-services.json**.
+3. In the same project: gear icon > **Project settings > Service accounts > Generate new private key**. A small file (JSON) downloads. This is the server key.
+4. On GitHub (repo `atrivedi85/storepos-updates`) > **Settings > Secrets and variables > Actions > New repository secret**. Make these:
+   - `HOTEL_GOOGLE_SERVICES`: open the downloaded **google-services.json** in Notepad, copy everything, paste it. (Or `HOTEL_GOOGLE_SERVICES_B64` with the same file turned into base64, if you prefer. One of the two is enough.)
+   - `HOTEL_FCM_KEY`: open the **service account key file** from step 3, copy everything, paste it. The server (Cloudflare) gets it from GitHub by itself the next time the website is published (`cloud.yml`); nobody pastes it into Cloudflare by hand.
+     It holds the project name too, so there is no third secret to make.
+5. Build the app again: GitHub > Actions > **Hotel Desk Android app** > Run workflow (branch `main`), then upload the new `HotelDesk.aab` to Google Play like any update. The log of the build says "Notifications: on".
+6. On each phone: install the new version, open Hotel Desk, sign in, allow notifications when Android asks. Then **menu > Notifications** shows "1 phone ready"; press **Send me a test**.
+   The owner must open each of his hotels once on his phone (Evansville, One life, Onelife North): every hotel keeps its own list of phones.
+
+The names above are the same ones the Staff Chat notifications already use (`HOTEL_FCM_KEY`, `HOTEL_GOOGLE_SERVICES`), so one setup serves both.
+Never put either file in the repo. `android-hotel/app/google-services.json` is in `.gitignore`.
+
+### How it works (for the next AI)
+
+- The page registers the phone's Firebase token after sign-in (`HotelAndroid.getPushToken()`, `window.chAppToken`, op `chatPushSub`, in `hotel/app/chat.js`); signing out sends `chatPushOff`. The server keeps one row per phone per login per hotel (`chatsub`, `cloud/src/hotel-push.js`).
+- `cloud/src/hotel-alerts.js` decides who gets which event (per person choices in `kv alUsers`, the hotel's "not checked in by" time in `kv alCfg`), joins and limits them, and `hotel-push.js deliver()` sends through Firebase (FCM HTTP v1, service account key from `HOTEL_FCM_KEY`, read for one request only).
+- The data message has `title, body, tag, url, kind`. `PushService.java` shows it on a channel for its kind (`booked/cancelled` = "New bookings", `guestMsg`, `roomClean`, `notIn`, `audit`, `morning`), so each kind can be muted in Android's own settings.
+- Tapping opens `https://trivedipos.com/hotel/#go=<hotel id>/<screen>` (`res/<id>`, `room/<no>`, `audit/<date>`, `gmsg`, `arrivals`). `MainActivity` loads it at start, or calls `window.pnOpenRoute(...)` when already open (`hotel/app/alerts.js`). Only addresses starting with `/hotel/` are accepted.
+- The workflow builds a test build on any branch (Run workflow) and only publishes to the `hoteldesk-android-latest` release from `main`.
+
 ## Contract for the web app (JavaScript)
 
 Inside the app, the page has an object `window.HotelAndroid`, and the user agent ends with ` HotelDeskAndroid/<version>`.

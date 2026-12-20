@@ -23,11 +23,14 @@ jobs:
           KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
         run: |
           if [ -n "$KS_B64" ]; then echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.jks"; echo "KS_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"; echo "SIGNED=release" >> "$GITHUB_ENV"; else echo "SIGNED=debug" >> "$GITHUB_ENV"; fi
-      - name: Firebase settings for Staff Chat notifications (from the repository secret, if set)
+      - name: Firebase settings for phone notifications (from the repository secret, if set; the app builds fine without it)
         env:
           GS: ${{ secrets.HOTEL_GOOGLE_SERVICES }}
+          GSB: ${{ secrets.HOTEL_GOOGLE_SERVICES_B64 }}
         run: |
-          if [ -n "$GS" ]; then printf '%s' "$GS" > android-hotel/app/google-services.json; echo "Notifications: on"; else echo "Notifications: off (no HOTEL_GOOGLE_SERVICES secret)"; fi
+          if [ -n "$GS" ]; then printf '%s' "$GS" > android-hotel/app/google-services.json; echo "Notifications: on"
+          elif [ -n "$GSB" ]; then echo "$GSB" | base64 -d > android-hotel/app/google-services.json; echo "Notifications: on (from the base64 secret)"
+          else echo "Notifications: off (no HOTEL_GOOGLE_SERVICES secret)"; fi
       - name: Build APK and Play Store bundle
         env:
           KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
@@ -37,6 +40,7 @@ jobs:
           set -o pipefail
           gradle -p android-hotel assembleRelease bundleRelease --no-daemon --stacktrace 2>&1 | tee build.log
       - name: Publish to the hoteldesk-android-latest release
+        if: github.ref == 'refs/heads/main'   # a test build from another branch is built but never published
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
