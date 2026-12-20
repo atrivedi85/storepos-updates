@@ -121,6 +121,7 @@ The entry names the agent and app, explains what changed, links the branch, comm
 ---
 
 ## Log
+- 2026-12-20 (Claude): live Demo Inn (only) filled with made-up data for Google reviewers: night audits run Dec 2 -> Dec 19, then about 60 made-up stays (names from demo-seed.mjs, phones (555) 010-xxxx, card last4 4242): 19 in house, 10 arrivals left today, 21 future bookings, card/cash payments, one more night audit (business date now Dec 20). Rate rules NOT changed. No real hotel touched.
 - 2026-12-20 (Claude helper): Owner view "All my hotels": removed the "Last 30 days" row; added Credit card, Grocery and Total revenue (= cash + credit card + grocery) under Yesterday and Month to date, with vs-last-month arrows. Grocery comes from the Grocery Cash Drawer (hotel-grocery.js groceryByDay), which never touches folios, so it is not inside cash or card and nothing is counted twice. Files: cloud/src/hotel-overview.js, hotel/app/owner.js, owner.css, hotel/app/index.html (?v=20261220o), hotel/test/overview.test.mjs. Branch `hd-owner-revenue`, LIVE Dec 20 (owner said yes); all ?v= tags now 20261220x.
 
 - 2026-12-20 (Claude): Hotel Desk Android 1.1.0 (build 18) sent to Google Play PRODUCTION for review (first production release), country: United States only (owner's choice). Store short + full description replaced from android-hotel/play/listing/ (old screenshots and feature graphic kept). Temp branch play-upload-hd110 deleted with Mac file 75. Waiting on Google review (up to 7 days).
