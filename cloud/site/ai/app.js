@@ -204,7 +204,7 @@ function shell() {
   main.addEventListener('dragover', e => { e.preventDefault(); main.classList.add('drop'); });
   main.addEventListener('dragleave', e => { if (e.target === main) main.classList.remove('drop'); });
   main.addEventListener('drop', e => { e.preventDefault(); main.classList.remove('drop'); if (e.dataTransfer.files.length) addFiles([...e.dataTransfer.files]); });
-  $('#form').onsubmit = e => { e.preventDefault(); busy ? stop() : send($('#q').value); };
+  $('#form').onsubmit = e => { e.preventDefault(); if (!busy && window.TaiSpell) TaiSpell.beforeSend(); busy ? stop() : send($('#q').value); };   // spelling help (spell.js): fix the last word first
   const q = $('#q'); q.oninput = () => { q.style.height = 'auto'; const top = Math.max(160, Math.round(window.innerHeight * 0.5)); q.style.height = Math.min(top, q.scrollHeight + 2) + 'px'; q.style.overflowY = q.scrollHeight > top ? 'auto' : 'hidden'; };   // grows with what he types, up to half the window (owner, Dec 18: like the Claude app)
   addEventListener('resize', () => q.oninput());   // the mode changes only when he taps it (owner, Dec 17)
   if (modesOn()) {
@@ -222,6 +222,7 @@ function shell() {
     drawModes();
   }
   if (SR) { const ml = $('#micLang'); try { ml.value = localStorage.getItem('tai.micLang') || 'en-US'; } catch (e) { /* none */ } ml.onchange = () => { try { localStorage.setItem('tai.micLang', ml.value); } catch (e) { /* none */ } }; $('#mic').onclick = mic; }
+  if (window.TaiSpell) TaiSpell.mount({ q, form: $('#form'), fine: $('#fine'), langOk: () => { const ml = $('#micLang'); return !ml || /^en/i.test(ml.value); } });   // "Did you mean" line, fix as you type, on/off switch
   q.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('#form').requestSubmit(); } };
   $('#thread').addEventListener('click', e => { if (agentClick(e)) return; const ch = e.target.closest('[data-change]'); if (ch) { const m = findMedia(ch.dataset.change); if (m) { setAttach({ from: m.job, name: m.mode === 'video' ? 'the video above' : 'the picture above', video: m.mode === 'video', edit: m.mode === 'video', thumb: m.mode === 'image' ? fileUrl(m.job) : '' }); mode = m.mode; picked = true; drawModes(); $('#q').focus(); } return; }
     const ca = e.target.closest('[data-cancel]'); if (ca) { const m = findMedia(ca.dataset.cancel); if (m) api('POST', m.mode === 'ad' ? 'ad/cancel' : m.mode === 'code' ? 'code/cancel' : 'media/cancel', { job: m.job }).then(() => poll(m)).catch(err => alert(err.message)); return; }

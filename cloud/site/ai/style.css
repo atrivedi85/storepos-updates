@@ -274,3 +274,18 @@ button,textarea,select{font:inherit;color:inherit}a{color:var(--go)}
 .fcode{border-top:1px solid var(--line);padding:8px 14px}.fcode summary{cursor:pointer;color:var(--go);font-size:13.5px}.fcode pre{margin:8px 0 0;max-height:320px;overflow:auto;font:12.5px/1.5 var(--mono);background:#0e1630;color:#e7ecff;padding:12px;border-radius:10px}
 .bub>.fcode{border:1px solid var(--line);border-radius:12px;margin:8px 0}
 .dk .fcard.working{background:#33322f}.dk .fcode{border-color:#3d3c39}
+/* Spelling help (Dec 20 2026): "Did you mean" line above the chat box. It floats over the page, so the chat box never moves. */
+.dk .box{position:relative}
+.spell{position:absolute;left:10px;right:10px;bottom:calc(100% + 6px);z-index:5;pointer-events:none}
+.spin{display:inline-flex;flex-wrap:wrap;align-items:center;gap:2px 8px;max-width:100%;background:#2b2a28;border:1px solid #4a4945;border-radius:12px;padding:3px 8px;font-size:14px;color:var(--ink);box-shadow:0 4px 14px rgba(0,0,0,.35);pointer-events:auto}
+.spin .spw{color:#ff8a7a;text-decoration:line-through;text-decoration-thickness:1px}.spin .sparr,.spin .spdot,.spin .spno{color:var(--mut)}
+.spin button{all:unset;box-sizing:border-box;cursor:pointer;min-height:32px;padding:0 8px;border-radius:8px;display:inline-flex;align-items:center;font-size:14px;color:var(--go);font-weight:600}
+.spin button:hover{background:#3a3936}.spin button:focus-visible{outline:2px solid var(--go)}
+.spin button.spkeep{color:var(--mut);font-weight:500}
+.spsw{display:flex;align-items:center;justify-content:center;gap:8px;margin:6px auto 0;font-size:13px;color:var(--mut);cursor:pointer;min-height:28px}
+.spsw input{position:absolute;opacity:0;width:1px;height:1px}
+.spsw .swk{width:32px;height:18px;border-radius:9px;background:#45443f;position:relative;transition:background .15s}
+.spsw .swk::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#f3f1ea;transition:transform .15s}
+.spsw input:checked+.swk{background:#5b7bd6}.spsw input:checked+.swk::after{transform:translateX(14px)}
+.spsw input:focus-visible+.swk{outline:2px solid var(--go);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){.spsw .swk,.spsw .swk::after{transition:none}}

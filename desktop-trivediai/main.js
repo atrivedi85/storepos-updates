@@ -1,5 +1,5 @@
 'use strict';
-const { app, BaseWindow, BrowserWindow, WebContentsView, View, session, protocol, ipcMain, shell, dialog, Menu, nativeTheme, globalShortcut, desktopCapturer, screen } = require('electron');
+const { clipboard, app, BaseWindow, BrowserWindow, WebContentsView, View, session, protocol, ipcMain, shell, dialog, Menu, nativeTheme, globalShortcut, desktopCapturer, screen } = require('electron');
 const googleSignIn = require('./lib/googlesignin');
 nativeTheme.themeSource = 'dark';   // owner (Dec 18 2026): everything dark: window, menus, dialogs, scroll bars, and sites that follow the system
 const path = require('path');
@@ -20,6 +20,7 @@ const { makeOverlay } = require('./lib/overlay');
 const { capture } = require('./lib/screen');
 const { safeProjectName, inside } = require('./lib/safety');
 const { pathToFileURL } = require('url');
+const { buildItems } = require('./lib/contextmenu');
 
 // pages the chat writes get their own address (taipage://<name>/) so each keeps its own saved data; must be registered before the app is ready
 protocol.registerSchemesAsPrivileged([{ scheme: preview.SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: false } }]);
@@ -124,7 +125,7 @@ function makeTabView(tab) {
   pw.on('page-title-updated', (_e, title) => { if (tab.kind === 'web') tabs.update(tab.id, { title: String(title || '').slice(0, 120) }); pushState(); saveTabsSoon(); });
   pw.on('page-favicon-updated', (_e, icons) => { tabs.update(tab.id, { favicon: icons && /^https?:|^data:image\//i.test(icons[0] || '') ? icons[0] : '' }); pushState(); });
   pw.on('dom-ready', () => { try { pw.setZoomFactor(1); } catch (e) { /* gone */ } });   // pages fill the pane at 100%
-  pw.on('before-input-event', inputKeys);
+  pw.on('before-input-event', inputKeys); rightClick(pw, paneSes);
   const b = paneBounds(); v.setBounds(b); v.setVisible(tab.id === tabs.activeId);
   return v;
 }
@@ -304,6 +305,17 @@ function startComputer(task) {
 }
 ipcMain.on('bar:stop', e => { if (overlay && overlay.barContents() && e.sender === overlay.barContents()) stopTask(); });
 
+
+// ---------- right-click menu (0.6.4): spelling suggestions, Add to dictionary, Cut / Copy / Paste / Select all, Copy link ----------
+function rightClick(wc, sess) {
+  wc.on('context-menu', (_e, params) => {
+    const items = buildItems(params); if (!items.length) return;
+    const doIt = { replace: it => wc.replaceMisspelling(it.arg), addword: it => sess.addWordToSpellCheckerDictionary(it.arg), cut: () => wc.cut(), copy: () => wc.copy(), paste: () => wc.paste(), selectAll: () => wc.selectAll(), copyLink: it => clipboard.writeText(it.arg) };
+    Menu.buildFromTemplate(items.map(it => it.type === 'separator' ? { type: 'separator' } : { label: it.label, enabled: it.enabled !== false, click: () => { if (doIt[it.action]) doIt[it.action](it); } })).popup({ window: win });
+  });
+}
+function spellOn(sess) { try { sess.setSpellCheckerEnabled(true); sess.setSpellCheckerLanguages(['en-US']); } catch (e) { /* no spell checker here */ } }
+
 // ---------- window ----------
 function create() {
   const st = loadState();
@@ -314,6 +326,7 @@ function create() {
   // sites like Google refuse sign-in from apps that call themselves "Electron"
   paneSes.setUserAgent(paneSes.getUserAgent().replace(/ Electron\/\S+/, '').replace(/ trivediai-desktop\/\S+/i, '').replace(/ TrivediAI\/\S+/i, ''));
 
+  spellOn(ses); spellOn(paneSes);   // red underline + suggestions in the chat box and in the browser pane
   win = new BaseWindow({ width: st.width || 1400, height: st.height || 900, x: st.x, y: st.y, minWidth: 1000, minHeight: 650, title: 'TrivediAI', backgroundColor: IDLE, icon: path.join(__dirname, 'build', 'icon.png') });
   if (st.max) win.maximize();
 
@@ -327,6 +340,7 @@ function create() {
   const lw = left.webContents;
   lw.setWindowOpenHandler(({ url }) => { if (isTrivedi(url)) lw.loadURL(url); else openInPane(url); return { action: 'deny' }; });
   lw.on('will-navigate', (e, url) => { if (!isTrivedi(url)) { e.preventDefault(); openInPane(url); } });
+  rightClick(lw, ses);
   lw.loadURL(HOME);
   lw.on('did-fail-load', (_e, code, desc, url, main) => { if (main && code !== -3) lw.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent('<body style="font:16px Segoe UI,sans-serif;background:#1f1e1d;color:#f4f1ea;padding:40px"><h2>TrivediAI cannot be reached</h2><p>Check that this computer is online.</p><p><a style="color:#F2B01E" href="' + HOME + '">Try again</a></p></body>')); });
 
