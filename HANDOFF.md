@@ -120,6 +120,8 @@ The entry names the agent and app, explains what changed, links the branch, comm
 
 ## Log
 
+- **Dec 19 7:30 pm, Claude (cloud):** LIVE (owner OK): one TrivediAI tick box (ai-one-box) + stay signed in (stay-signed-in: 400-day sliding sessions with cookie refresh, trusted devices 400 days sliding, Hotel Desk 400 days, PdfStudio 400 days).
+
 - **Dec 19 7:15 pm, Claude (cloud):** branch ai-one-box (not live): ONE TrivediAI tick box (owner): appOn(ai) also gives aimedia/aicode/aidesk; old pictures-only logins still count as TrivediAI on (not widened to coding). people.js + Ledger Desk logins show one box. Tests updated: every old 'ai alone refused' check now refuses a login WITHOUT TrivediAI and allows one with it; privacy checks unchanged.
 
 - **Dec 19 2026, Claude helper, NOT live (branch `ai-one-box`):** ONE TrivediAI tick box now gives chat, pictures/video/ads, coding and desktop helpers (`appOn` in `cloud/src/accounts.js`; `people.js` shows one box; Ledger Desk's people list now also has the one TrivediAI box). An old login that only has `aimedia` still counts as TrivediAI (chat + pictures, not coding). Old aimedia/aicode/aidesk values stay in the data, hidden. 16 cloud tests changed to the new rule: refusals now use a login with NO TrivediAI (staff), plus new checks that `ai` alone is allowed; privacy checks (jobs, steps, brand kit) kept. Tests: cloud 152, hotel 458, python 68. Open: owner must merge/release.
