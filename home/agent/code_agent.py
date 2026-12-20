@@ -13,7 +13,12 @@ import json, os, re, shutil, subprocess, time, urllib.request
 
 PROJECTS = {
     'website': {'home': '/', 'name': 'Website pages (home, account, download)', 'edit': ['cloud/site/'], 'look': ['cloud/site/index.html', 'cloud/site/site.css', 'cloud/site/account.html'], 'tests': ['cloud']},
-    'hotel': {'home': '/hotel/', 'name': 'Hotel Desk', 'edit': ['hotel/app/', 'cloud/src/hotel'], 'look': ['hotel/HANDOFF.md', 'hotel/README.md'], 'tests': ['hotel', 'cloud']},
+    'hotel': {'home': '/hotel/', 'name': 'Hotel Desk', 'edit': ['hotel/app/', 'cloud/src/hotel'], 'look': ['hotel/HANDOFF.md', 'hotel/README.md'], 'tests': ['hotel', 'cloud'],
+              'rules': 'How charges work: everything posted to a bill is a posting code in each hotel\'s settings (config.codes: code, name, type ROOM / MISC / payment types, '
+                       'tax = the tax codes it gets). The owner\'s own fees (early check-in, late check-out, cleaning ...) are usually codes he added in Setup > Posting Codes, '
+                       'so searching the code for their name finds nothing. The starting list is in cloud/src/hotel-core.js (const codes = [C(...)]). Taxes are added in '
+                       'postCharge() and preTax() in cloud/src/hotel-core.js. To change every hotel\'s settings once, copy addDepositCode() / earlyCheckinNoTax() '
+                       '(run from the same place, kept in kv so it runs once). Tests for charges: hotel/test/charge.test.mjs.'},
     'books': {'home': '/books/', 'name': 'Ledger Desk', 'edit': ['ledger/', 'cloud/src/ledger.js'], 'look': ['ledger/README.md'], 'tests': ['cloud']},
     'office': {'home': '/office/', 'name': 'Back Office', 'edit': ['cloud/site/office/', 'cloud/src/office.js'], 'look': ['cloud/site/office/'], 'tests': ['cloud']},
     'fly': {'home': '/flyfast/', 'name': 'FlyFast', 'edit': ['cloud/site/flyfast/', 'cloud/src/flyfast.js'], 'look': ['cloud/site/flyfast/'], 'tests': ['cloud']},
@@ -127,7 +132,16 @@ class Tools:
         if len(text) < 2:
             raise ValueError('Search for at least 2 letters.')
         low, hits = text.lower(), []
-        for dp, dn, fn in os.walk(full):
+        # Dec 20 2026: the model searched with patterns (postCharge\\(r, early.*fee, a|b) and got "Not found" for code that was there.
+        rx = None
+        if re.search(r'[\\.*+?|()\[\]{}^$]', text):
+            try:
+                rx = re.compile(text, re.I)
+            except re.error:
+                rx = None
+        hit = (lambda line: rx.search(line) is not None) if rx else (lambda line: low in line.lower())
+        walk = [(os.path.dirname(full), [], [os.path.basename(full)])] if os.path.isfile(full) else os.walk(full)   # a file given as the folder
+        for dp, dn, fn in walk:
             dn[:] = [d for d in dn if d not in SKIP_DIRS and not d.startswith('.')]
             for n in fn:
                 if not n.endswith(('.js', '.mjs', '.html', '.css', '.json', '.md', '.py', '.sh', '.toml', '.txt', '.kt', '.swift', '.sql')):
@@ -139,7 +153,7 @@ class Tools:
                 try:
                     with open(f, encoding='utf-8', errors='replace') as fh:
                         for i, line in enumerate(fh, 1):
-                            if low in line.lower():
+                            if hit(line):
                                 hits.append('%s:%d: %s' % (rel, i, line.strip()[:200]))
                                 if len(hits) >= 60:
                                     return '\n'.join(hits) + '\n(more results not shown; search for something more exact)'
@@ -147,7 +161,11 @@ class Tools:
                     pass
         return '\n'.join(hits) or 'Not found.'
 
-    def read_file(self, path, start_line=1, end_line=None):
+    def read_file(self, path, start_line=None, end_line=None, offset=None, limit=None, start=None, end=None, line=None, lines=None):
+        # Dec 20 2026: the model asked for {"offset": "575.0", "end_line": 700}; offset was dropped, so it got lines 1-400 thirty times.
+        num = lambda v: int(float(v)) if v not in (None, '') else None
+        start_line = num(start_line) or num(offset) or num(start) or num(line) or 1
+        end_line = num(end_line) or num(end) or ((start_line + num(limit or lines) - 1) if num(limit or lines) else None)
         full, r = self.path(path)
         if not os.path.isfile(full):
             raise ValueError('No such file: ' + r)
@@ -294,7 +312,7 @@ def agent(j, root, c, ollama, model, note, cancelled, logf):
     if not j.get('more'):
         msgs.append({'role': 'user', 'content': 'Begin.'})
     end = time.time() + c['maxMinutes'] * 60
-    summary, nudged, cuts = '', 0, 0
+    summary, nudged, cuts, same = '', 0, 0, {}
     for step in range(c['maxSteps']):
         if cancelled():
             raise InterruptedError()
@@ -335,7 +353,16 @@ def agent(j, root, c, ollama, model, note, cancelled, logf):
                 f = getattr(t, name) if name in ('list_files', 'search', 'read_file', 'replace_text', 'write_file', 'run_tests') else None
                 if not f:
                     raise ValueError('There is no tool called ' + str(name))
-                res = f(**{k: v for k, v in args.items() if k in f.__code__.co_varnames})
+                key = name + json.dumps(args, sort_keys=True, ensure_ascii=False)
+                same[key] = same.get(key, 0) + 1
+                if same[key] >= 3 and name in ('read_file', 'search', 'list_files'):
+                    raise ValueError('You already did exactly this %d times and got the same answer each time. Do something else: read other lines '
+                                     '(read_file with start_line and end_line), search for other words, or make the change with replace_text.' % (same[key] - 1))
+                known = f.__code__.co_varnames[1:f.__code__.co_argcount]
+                odd = [k for k in args if k not in known]
+                res = f(**{k: v for k, v in args.items() if k in known})
+                if odd:
+                    res = str(res) + '\n(Note: %s has no %s; its arguments are: %s.)' % (name, ', '.join(odd), ', '.join(k for k in known if not k.startswith('_')))
             except Exception as x:
                 res = 'Problem: ' + str(x)
             res = str(res)
