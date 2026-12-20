@@ -31,6 +31,8 @@ jobs:
           if [ -n "$GS" ]; then printf '%s' "$GS" > android-hotel/app/google-services.json; echo "Notifications: on"
           elif [ -n "$GSB" ]; then echo "$GSB" | base64 -d > android-hotel/app/google-services.json; echo "Notifications: on (from the base64 secret)"
           else echo "Notifications: off (no HOTEL_GOOGLE_SERVICES secret)"; fi
+      - name: Home-screen widget maths test (plain Java)
+        run: sh android-hotel/test/run-widget-test.sh
       - name: Build APK and Play Store bundle
         env:
           KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}

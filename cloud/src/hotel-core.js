@@ -34,6 +34,7 @@ import * as AH from './hotel-audithist.js';
 import * as GR from './hotel-grocery.js';
 import * as NM from './hotel-nightmail.js';
 import * as AL from './hotel-alerts.js';
+import * as OV from './hotel-overview.js';
 // The folio a guest gets by e-mail shows how it should look: an edited line and its reversal (with their taxes) are left out and the
 // "[edited by ...]" notes taken off (same rule as cleanFolioLines in hotel/app/app.js). The balance does not change.
 function cleanFolioLines(lines) {
@@ -1081,6 +1082,7 @@ export class HotelCore {
     if (p === '/company') { desk(); RW.moduleGate(c, 'companySave', {}); const co = this.company(req.query.id); if (!co) throw err(404, 'That company was not found.'); return { status: 200, json: { company: co, ledger: this.rows('SELECT * FROM ar WHERE company=? ORDER BY id DESC LIMIT 1000', co.id), balance: this.arBalance(co.id) } }; }
     if (p === '/group') { desk(); RW.moduleGate(c, 'groupSave', {}); const g = this.group(req.query.id); if (!g) throw err(404, 'That group was not found.'); return { status: 200, json: { group: g, members: this.rows('SELECT data FROM res').map(x => JSON.parse(x.data)).filter(r => r.groupId === g.id).map(({ history, ...r }) => ({ ...r, bal: this.balance(r.id) })) } }; }
     if (p === '/report') { desk(); const x = RP.run(this, c, req.query, me); return { status: 200, json: x || this.report(req.query, c) }; }
+    if (p === '/overview/one') return OV.oneRoute(this, c, me, req.query);   // Owner view + Android widget: this hotel's numbers (hotel-overview.js); housekeeping is refused there
     if (p === '/rules') { mgr(); return { status: 200, json: RW.rulesView(this, c) }; }
     if (p === '/setlog') { mgr(); return { status: 200, json: { rows: RU.historyList(this, req.query) } }; }
     if (p === '/quote') { desk(); const q = req.query, ar = clip(q.arrive, 10), de = clip(q.depart, 10); if (!isDate(ar) || !isDate(de) || de <= ar) throw err(400, 'Check the dates.');

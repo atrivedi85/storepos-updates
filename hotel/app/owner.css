@@ -1,0 +1,29 @@
+/* Hotel Desk: Owner view across all hotels (owner.js). Dark, on purpose: the numbers stand out on a phone at night. */
+.own{background:#0b1626;color:#e6edf7;border-radius:12px;padding:14px 16px 18px;margin:8px 0}
+.own .hint,.own small{color:#9db0cc}
+.own-top{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.own-top h1{margin:0;color:#fff;flex:1 1 auto;text-align:left}
+.own .btn.sm{background:#1d3558;color:#e6edf7;border:1px solid #2f4d7a}
+.own-open{background:none;border:0;color:#7cc0ff;font:inherit;font-weight:700;font-size:1.05em;cursor:pointer;padding:6px 4px;min-height:44px;text-align:left}
+.own-open:hover,.own-open:focus-visible{text-decoration:underline;outline:2px solid #7cc0ff;outline-offset:2px;border-radius:4px}
+.own-tab{overflow-x:auto}.own-tab table{width:100%;border-collapse:collapse;min-width:520px}
+main .own .own-tab table,main .own .own-tab tr,main .own .own-tab th,main .own .own-tab td{background:transparent!important;border-color:#1d3050}
+main .own .own-tab th,main .own .own-tab td{padding:4px 10px;border-bottom:1px solid #1d3050;text-align:right;font-variant-numeric:tabular-nums;vertical-align:middle;background:transparent;color:#e6edf7;font-size:1em}
+.own .own-tab th:first-child{text-align:left;font-weight:400;color:#b9c8de}
+.own .own-tab thead th{text-align:right;border-bottom:2px solid #2f4d7a;position:sticky;top:0;background:#0b1626!important}
+.own .own-tab tr.own-sec th,.own .own-tab tr.own-sec td{background:#12233d!important;color:#fff;font-weight:700;padding-top:9px;padding-bottom:9px;letter-spacing:.02em}
+.own-tab tr.own-sec td small{font-weight:400}
+.own-d{margin-left:6px;font-weight:600}.own-d.up{color:#4fd18b}.own-d.dn{color:#ff7b7b}
+.own-spark{vertical-align:middle;margin-right:6px}.own-sp{font-size:.85em;color:#9db0cc}
+.own-cards{display:none}
+.own-card{background:#12233d;border:1px solid #1d3050;border-radius:12px;padding:6px 14px 12px;margin:12px 0}
+.own-card h2{margin:4px 0;font-size:1.15em}
+.own-card h3{margin:14px 0 4px;font-size:.8em;text-transform:uppercase;letter-spacing:.06em;color:#9db0cc;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.own-card h3 small{text-transform:none;letter-spacing:0;font-weight:400}
+.own-r{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid #1d3050}.own-r span{color:#b9c8de}.own-r b{font-weight:600;text-align:right}
+.own-foot{margin-top:14px}
+@media (max-width:700px){.own-tab{display:none}.own-cards{display:block}.own{padding:10px 10px 16px;border-radius:0;margin:0 -8px}}
+@media (min-width:701px) and (max-width:900px){.own-tab table{min-width:0}}
+main .own .own-tab th,main .own .own-tab td{height:auto;line-height:1.25;color:#e6edf7}
+main .own .own-tab th:first-child{color:#c3d1e6!important;font-weight:400}
+main .own .own-tab tr.own-sec th{color:#fff!important;font-weight:700}
+#app main.ios .own .own-tab table:not(.rt):not(.tape) td,#app main.ios .own .own-tab table:not(.rt):not(.tape) th{padding:3px 10px;height:auto;border-bottom:1px solid #1d3050}

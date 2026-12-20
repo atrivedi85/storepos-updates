@@ -194,7 +194,7 @@ public class MainActivity extends Activity {
 
         restoreSessionCookie();
         if (lockEnabled()) { locked = true; autoPrompt = true; showCover(true); }
-        web.loadUrl(startUrl(getIntent()));   // tapped a Staff Chat or hotel notification: open that screen
+        web.loadUrl(startUrl(getIntent()));   // tapped a Staff Chat or hotel notification, or the home-screen widget: open that screen
         live = this;
         startPush();
     }
@@ -243,10 +243,21 @@ public class MainActivity extends Activity {
 
     // ---------------------------------------------------------------- lifecycle
 
+    /** Where the page starts: the chat after a notification tap, a hotel's arrivals after a widget tap (see WidgetData.openUrl), else Home. */
+    private String startUrl(Intent i) {
+        if (i == null) return APP_URL;
+        String open = i.getStringExtra(EXTRA_OPEN);
+        if ("chat".equals(open)) return APP_URL + "#chat";
+        if ("arrivals".equals(open)) return WidgetData.openUrl(APP_URL, i.getStringExtra("hotel"), System.currentTimeMillis());
+        String go = goRoute(i);
+        return go != null ? APP_URL + "#go=" + go : APP_URL;
+    }
+
     @Override protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
         setIntent(i);
         if (i != null && "chat".equals(i.getStringExtra(EXTRA_OPEN))) web.evaluateJavascript("try{window.chOpenFromApp&&window.chOpenFromApp()}catch(e){}", null);
+        if (i != null && "arrivals".equals(i.getStringExtra(EXTRA_OPEN))) web.loadUrl(startUrl(i));   // the widget: open that hotel on its arrivals
         String go = goRoute(i);
         if (go != null) web.evaluateJavascript("try{window.pnOpenRoute&&window.pnOpenRoute(" + org.json.JSONObject.quote(go) + ")}catch(e){}", null);
     }
@@ -256,12 +267,6 @@ public class MainActivity extends Activity {
         if (i == null || !"url".equals(i.getStringExtra(EXTRA_OPEN))) return null;
         String u = PushService.safeUrl(i.getStringExtra(EXTRA_URL)); int k = u == null ? -1 : u.indexOf("#go=");
         return k < 0 ? null : u.substring(k + 4);
-    }
-
-    private String startUrl(Intent i) {
-        if (i != null && "chat".equals(i.getStringExtra(EXTRA_OPEN))) return APP_URL + "#chat";
-        String go = goRoute(i);
-        return go != null ? APP_URL + "#go=" + go : APP_URL;
     }
 
     @Override protected void onPause() {

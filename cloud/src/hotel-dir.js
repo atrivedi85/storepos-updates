@@ -318,6 +318,13 @@ export class DirectoryCore {
       this.sql.exec('UPDATE d_sessions SET as_hotel=? WHERE h=?', id === u.hotel ? '' : id, s.key); return { status: 200, json: { ok: true } };
     }
     if (p === '/auth/logout' && POST) { this.sql.exec('DELETE FROM d_sessions WHERE h=?', s.key); return { status: 200, json: { ok: true }, cookie: this.cookie('', 0) }; }
+    if (p === '/auth/overview') {   // Owner view / widget (hotel-overview.js): every hotel this login may open, each with the login's role there. Only our own Worker asks (index.js).
+      if (!req.internal) throw err(404, 'Not found.'); const u = s.user, mk = (h, role, master) => ({ user: { email: u.email, name: u.name, role, title: u.title || '', master }, hotel: { ...this.hotelPub(h), contact: h.trial ? this.masterEmail() : undefined } });
+      if (u.role === 'master') return { status: 200, json: { list: this.allHotels().filter(h => h.status === 'active').map(h => mk(h, 'owner', true)) } };
+      const home = this.hotel(u.hotel); if (!home || home.status !== 'active') throw err(403, this.offMessage(home));
+      const hs = [home].concat((u.access || []).map(i => this.hotel(i)).filter(x => x && x.status === 'active' && x.id !== home.id));
+      return { status: 200, json: { list: hs.map(h => mk(h, this.roleAt(u, h), false)) } };
+    }
     if (p === '/auth/whoami') return { status: 200, json: this.whoami(s) };
     if ((p === '/account/password' || p === '/account/recovery') && POST && me.trivedi) throw err(400, 'Your password is your Trivedi account password. Change it at trivedipos.com/account.');
     if (p === '/account/password' && POST) { if (!this.pwOk(me, b.old)) throw err(400, 'The current password is wrong.'); this.setPw(me, b.new); this.saveUser(me); this.sql.exec('DELETE FROM d_sessions WHERE email=? AND h<>?', me.email, s.key); return ok(); }

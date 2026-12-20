@@ -89,3 +89,18 @@ Inside the app (or when chosen on a phone-size screen) Hotel Desk shows simple *
 ## Card terminal (`PaxLink.java`, added Dec 2, 2026, NOT released)
 
 `PaxLink.java` is plain Java (no Android classes) and the twin of `terminal/poslink.js`: STX/ETX/LRC framing, ACK/NAK, request never sent twice, Cancel (A14) on a new connection, up to 3 R02 look-ups by ECR reference, else `unknown`; one request at a time per terminal; the same ECR reference gives the same answer. `MainActivity.Bridge.card*` runs it on a background thread and returns the safe fields through `window.hotelCardResult`. The terminal's IP comes from Hotel Desk (Setup > Card Terminal); the app has no setting of its own. No new permission is needed (INTERNET is there; the terminal must be on the same Wi-Fi). Test without a phone: `sh android-hotel/test/run-paxlink-test.sh` (compiles it and runs 23 checks against `terminal/test/mock-pax-terminal.js`). The Android build itself (`android-hotel.yml`) was NOT run for this change: the bridge code in MainActivity.java was only syntax-checked.
+
+## Home-screen widget "Hotel Desk today" (added Dec 20, 2026, NOT released)
+
+Two widgets in the phone's widget list: **Hotel Desk today (small)** (2x1) and **Hotel Desk today** (4x2). Dark, like the app.
+- Shows **arrivals still to come, departures still to go, occupancy % and rooms left to sell** for today, plus "Updated 10:42 AM".
+  A login that can open more than one hotel (the owner) gets "All hotels" first, then each hotel: **tap the hotel name** to switch (it is remembered per widget).
+- **Tap the small arrow** to refresh now. **Tap anywhere else** to open the app on that hotel's arrivals (the app opens `https://trivedipos.com/hotel/?w=<time>#hotel=<id>&go=arrivals`; the web page switches to that hotel and shows Arrivals; "All hotels" just opens the app).
+- Refreshes by itself **every 30 minutes** through Android's own widget timer (`updatePeriodMillis`, so no alarms, services or wake locks of ours, and Android spares the battery). It needs no new library.
+- Where the numbers come from: `GET https://trivedipos.com/hotel/api/overview?lite=1` (read-only, today's counts only; `cloud/src/hotel-overview.js`), sent with the Hotel Desk sign-in the app already keeps (`saveSession`, key `session` in the app's private storage).
+  If nobody has signed in on the phone yet the widget says "Open Hotel Desk and sign in"; if the sign-in ran out, "Sign in again"; a housekeeping login gets "Not available for this login"; no connection keeps the last numbers and says "Could not refresh - last 10:42 AM".
+- It keeps **only counts** (and the hotel's name) in its own private storage `hoteldesk_widget`, no guest names, no money, no password. Removing the last widget clears them.
+- Code: `HotelWidget.java` (shared), `HotelWidgetSmall.java`, `HotelWidgetMedium.java`, `WidgetData.java` (plain Java maths: All hotels total, occupancy, switching, safe address), layouts `res/layout/widget_small.xml` and `widget_medium.xml`, settings `res/xml/widget_*_info.xml`, two `<receiver>` lines in the manifest, and a small change in `MainActivity` (`startUrl`).
+- Test the maths without a phone: `sh android-hotel/test/run-widget-test.sh` (11 checks; also runs in the build). The server side is tested in `hotel/test/overview.test.mjs`.
+- Not tested on a real phone yet: the first install should be looked at by the owner (add the widget, sign in, tap name / arrow / body).
+- The build workflow now publishes the release only for `main`; a run by hand on another branch just builds (a test), so a test build never replaces the live app.

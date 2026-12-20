@@ -93,6 +93,7 @@ function phBody() {
   if (n === 'arr') return `<h1>Arrivals today</h1>${phList(arr, phCiBtn, 'Nobody is due to arrive today.')}`;
   if (n === 'in') return `<h1>In house</h1>${phList(inn, phCoBtn, 'Nobody is checked in.')}`;
   if (n === 'out') { const rest = inn.filter(r => r.depart > d); return `<h1>Check out</h1><h2>Leaving today</h2>${phList(out, phCoBtn, 'Nobody is due out today.')}<h2>Staying longer</h2>${phList(rest, phCoBtn, 'Nobody else is in house.')}`; }
+  if (n === 'owner') return typeof ownScreen === 'function' ? ownScreen() : '';
   if (n === 'find') {
     const l = PH.found;
     return `<h1>Find guest</h1><form class="phfind" id="phFindForm"><input id="pfq" placeholder="Last name, phone or confirmation #" value="${esc(PH.q)}" autocomplete="off" enterkeyhint="search"><button type="submit" class="btn blue">Find</button></form>` +
@@ -103,7 +104,7 @@ function phBody() {
   <div class="phgrid">${aiOn() ? tile('data-aa="open"', '📷', 'AI Check-in', 'photo of the ID', 'ph-blue') : ''}${tile('data-ph="walk"', '🚶', 'Walk-in', 'new guest, no booking', 'ph-teal')}
   ${tile('data-ph="out"', '🚗', 'Check out', out.length + ' leaving today', 'ph-red')}${tile('data-ph="scan"', '🪪', 'Scan ID', 'barcode on the back', 'ph-green')}
   ${tile('data-ph="arr"', '🛎', 'Arrivals', arr.length + ' today')}${tile('data-ph="in"', '🧳', 'In house', inn.length + ' guests')}
-  ${tile('data-ph="find"', '🔎', 'Find guest', '')}${asOn() ? tile('data-as="open"', '💬', 'Ask', 'ask in plain words') : ''}${typeof chTileSub === 'function' ? tile('data-ch="open"', '👥', 'Staff Chat', `<span data-chsub>${chTileSub()}</span>`) : ''}</div>
+  ${typeof ownCan === 'function' && ownCan() ? tile('data-ow="go"', '🏨', 'All my hotels', 'owner view') : ''}${tile('data-ph="find"', '🔎', 'Find guest', '')}${asOn() ? tile('data-as="open"', '💬', 'Ask', 'ask in plain words') : ''}${typeof chTileSub === 'function' ? tile('data-ch="open"', '👥', 'Staff Chat', `<span data-chsub>${chTileSub()}</span>`) : ''}</div>
   <p class="phfull"><a href="#" data-ph="full">Full Hotel Desk</a></p>`;
 }
 function phPaint() {
@@ -142,7 +143,7 @@ document.addEventListener('click', e => {
   const el = e.target.closest('[data-ph]'); if (!el) return; e.preventDefault();
   if (document.activeElement && document.activeElement.closest && document.activeElement.closest('.menu')) document.activeElement.blur();
   const a = el.dataset.ph;
-  if (['home', 'arr', 'in', 'out', 'find'].includes(a)) return phGo(a);
+  if (['home', 'arr', 'in', 'out', 'find', 'owner'].includes(a)) return phGo(a);
   if (a === 'walk') return openNew('walkin');
   if (a === 'scan') return phScanNew();
   if (a === 'more') return phMore();
