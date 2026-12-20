@@ -55,6 +55,63 @@ const PAGE = `<!doctype html><meta charset=utf-8><meta name=viewport content="wi
 <button id=b style="font-size:24px;padding:10px 20px" onclick="document.getElementById('msg').textContent='clicked';localStorage.setItem('k','v1');document.getElementById('ls').textContent=localStorage.getItem('k')">Press me</button>
 <p id=ls>-</p><p id=w></p><script>document.getElementById('w').textContent='script ran';</script></body>`;
 
+
+// ---- icon-only menus (0.6.2): names for unnamed icons, numbered badges that never stay on the page, hover tooltips ----
+// Kept in its own function so it merges cleanly with the other e2e parts.
+const ICON_PAGE = `<!doctype html><meta charset=utf-8><title>icons</title><body style="margin:0;font:16px sans-serif">
+<nav style="display:flex;gap:12px;padding:16px">
+<button id=i1 data-testid="nav-dashboard" style="width:44px;height:44px"><svg width=20 height=20><circle cx=10 cy=10 r=8 /></svg></button>
+<button id=i2 data-testid="nav-alarm-manager" aria-current="page" style="width:44px;height:44px"><svg width=20 height=20><rect width=18 height=18 /></svg></button>
+<button id=i3 style="width:44px;height:44px" onmouseover="if(!document.getElementById('tip')){var t=document.createElement('div');t.id='tip';t.setAttribute('role','tooltip');t.textContent='Playback';t.style.cssText='position:fixed;left:200px;top:70px;background:#333;color:#fff;padding:4px 8px';document.body.appendChild(t)}" onmouseout="var t=document.getElementById('tip');if(t)t.remove()"><svg width=20 height=20><path d="M2 2h16v16z"/></svg></button>
+<button id=i4 style="width:44px;height:44px" onmouseover="if(!document.getElementById('tip2')){var t=document.createElement('div');t.id='tip2';t.textContent='Detections';t.style.cssText='position:absolute;left:260px;top:70px;background:#333;color:#fff;padding:4px 8px';document.body.appendChild(t)}" onmouseout="var t=document.getElementById('tip2');if(t)t.remove()"><svg width=20 height=20><path d="M2 18h16L10 2z"/></svg></button>
+</nav><h1 id=pg>Icon page</h1></body>`;
+async function iconE2E(h) {
+  const { step, inApp, pv, waitPane, sleep } = h;
+  const paneJs = `const wc=E.pane.webContents; const {Pane}=process.mainModule.require(${JSON.stringify(path.join(__dirname, '..', 'lib', 'pane.js'))}); const p=new Pane(wc);`;
+  let state = null;
+  await step('icons: an icon-only menu gets names (data-testid) and the open one is marked current', async () => {
+    assert.equal(await pv('Icon menu', ICON_PAGE), true); await waitPane(/^taipage:\/\//); await sleep(400);
+    state = await inApp(`${paneJs} const s=await p.getState(); return {elements:s.elements, tooltip:s.tooltip}`);
+    const e = state.elements.join('\n');
+    assert.match(e, /\[1\] button \(icon: nav-dashboard\)/, e);
+    assert.match(e, /\[2\] button \(icon: nav-alarm-manager\) current/, e);
+    assert.match(e, /\[3\] button$/m, 'the tooltip-only icon has no name to give: ' + e);
+    assert.equal(state.tooltip, '');
+    return state.elements.length + ' items';
+  });
+  await step('icons: the screenshot is taken with numbered badges up, and none are left on the page afterwards (also after an error)', async () => {
+    const r = await inApp(`${paneJs}
+      await p.getState();
+      const rect=()=>wc.executeJavaScript("JSON.stringify(document.getElementById('i1').getBoundingClientRect())");
+      const before=await rect(); const seen=[]; const orig=wc.capturePage;
+      wc.capturePage=async function(){ seen.push(await wc.executeJavaScript("(()=>{var o=document.getElementById('tai-marks-overlay');return o?{n:o.children.length,txt:[...o.children].map(c=>c.textContent).join(','),pe:getComputedStyle(o).pointerEvents,hit:(document.elementFromPoint(38,38).closest('button')||{}).id}:null})()")); return orig.apply(wc, arguments); };
+      let shot, afterErr;
+      try { shot=await p.screenshot(); } finally { wc.capturePage=orig; }
+      const left1=await wc.executeJavaScript("!!document.getElementById('tai-marks-overlay')");
+      wc.capturePage=async function(){ throw new Error('capture failed'); }; let msg='';
+      try { await p.screenshot(); } catch(e){ msg=e.message; } finally { wc.capturePage=orig; }
+      afterErr=await wc.executeJavaScript("!!document.getElementById('tai-marks-overlay')");
+      return {seen, left1, afterErr, msg, same: before===await rect(), len: shot.length};`);
+    assert.equal(r.seen.length, 1); assert.ok(r.seen[0], 'no badges were up while the picture was taken');
+    assert.ok(r.seen[0].n >= 4, 'badges: ' + JSON.stringify(r.seen[0]));
+    for (const n of ['1', '2', '3', '4']) assert.ok(r.seen[0].txt.split(',').includes(n), 'badge ' + n + ' missing: ' + r.seen[0].txt);
+    assert.equal(r.seen[0].pe, 'none'); assert.equal(r.seen[0].hit, 'i1', 'the badges are in the way of the mouse');
+    assert.equal(r.left1, false, 'badges left on the page after the picture');
+    assert.equal(r.msg, 'capture failed'); assert.equal(r.afterErr, false, 'badges left on the page after an error');
+    assert.equal(r.same, true, 'the badges moved the page'); assert.ok(r.len > 500, 'empty picture');
+    return r.seen[0].n + ' badges, removed';
+  });
+  await step('icons: hover shows the tooltip text (role=tooltip and a plain floating box) and the next page read reports it', async () => {
+    const r = await inApp(`${paneJs}
+      const a=await p.hover(3); const s=await p.getState(); const b=await p.hover(4); const s2=await p.getState(); const c=await p.hover(1); const s3=await p.getState();
+      return {a, tip:s.tooltip, b, tip2:s2.tooltip, c, tip3:s3.tooltip};`);
+    assert.equal(r.a, 'Hovered. Tooltip: "Playback"'); assert.equal(r.tip, 'Playback');
+    assert.equal(r.b, 'Hovered. Tooltip: "Detections"', JSON.stringify(r)); assert.equal(r.tip2, 'Detections');
+    assert.equal(r.c, 'Hovered. No tooltip appeared.'); assert.equal(r.tip3, '');
+    return 'ok';
+  });
+}
+
 (async () => {
   const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'tai-e2e-'));
   const args = ['.', `--inspect=${PORT}`, `--user-data-dir=${userData}`, ...(process.argv.includes('--no-sandbox') ? ['--no-sandbox'] : [])];
@@ -323,6 +380,7 @@ const PAGE = `<!doctype html><meta charset=utf-8><meta name=viewport content="wi
       assert.ok(Math.abs(sz.w / sz.h - c.width / c.height) < 0.05, 'the picture is not the shape of the screen: ' + sz.w + 'x' + sz.h + ' vs ' + c.width + 'x' + c.height);
       return 'screen ' + c.width + 'x' + c.height + ', picture ' + sz.w + 'x' + sz.h + ', ' + Math.round(buf.length / 1024) + ' KB';
     });
+    await iconE2E({ step, inApp, pv, waitPane, sleep });
   } catch (e) { results.push({ name: 'test setup', ok: false, detail: e.message }); console.log('FAIL  test setup\n      ' + e.message); }
   const bad = results.filter(r => !r.ok);
   console.log('\n' + (results.length - bad.length) + ' passed, ' + bad.length + ' failed');

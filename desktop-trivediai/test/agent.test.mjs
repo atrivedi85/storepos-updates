@@ -9,7 +9,7 @@ function setup(actions, metaByRef = {}) {
     getState: async () => ({ url: 'https://x.test', title: 't', text: 'hi', elements: ['[1] button "Go"'], meta: metaByRef }),
     describe: async ref => metaByRef[ref] || null, screenshot: async () => 'AAAA', settle: async () => {},
   };
-  for (const k of ['click', 'type', 'key', 'scroll', 'navigate', 'back', 'wait']) pane[k] = async (...a) => { log.push([k, ...a]); return 'ok'; };
+  for (const k of ['click', 'type', 'hover', 'key', 'scroll', 'navigate', 'back', 'wait']) pane[k] = async (...a) => { log.push([k, ...a]); return 'ok'; };
   const net = { step: async b => { bodies.push(b); return 'id' + (i++); }, read: async id => ({ done: true, action: actions[Number(id.slice(2))] }) };
   const agent = new Agent({ task: 'do it', taskId: 'T', pane, net, emit: e => events.push(e), sleep: async () => {} });
   return { agent, log, events, bodies };
@@ -76,4 +76,27 @@ test('Enter after typing in a form asks first; Enter in a search box does not', 
   s.agent.reply({ yes: true }); await p; assert.ok(s.log.some(l => l[0] === 'key'));
   s = setup([{ do: 'type', ref: 1, text: 'lights' }, { do: 'key', key: 'Enter' }, { do: 'done', answer: 'k' }], { 1: { tag: 'input', type: 'search', label: 'Search' } });
   await s.agent.run(); assert.ok(!s.events.some(e => e.type === 'confirm')); assert.ok(s.log.some(l => l[0] === 'key'));
+});
+
+test('hover (icons, 0.6.2): looks at the item, reads the tooltip back to the model, needs no Yes and passes the tooltip along', async () => {
+  const { agent, log, events, bodies } = setup([{ do: 'hover', ref: 1, say: 'Looking at the icon' }, { do: 'done', answer: 'k' }], { 1: { tag: 'button', label: '' } });
+  agent.pane.hover = async ref => { log.push(['hover', ref]); return 'Hovered. Tooltip: "Alarm Manager"'; };
+  agent.pane.getState = async () => ({ url: 'https://x.test', title: 't', text: 'hi', elements: ['[1] button'], meta: { 1: { tag: 'button', label: '' } }, tooltip: 'Alarm Manager' });
+  await agent.run();
+  assert.deepEqual(log, [['hover', 1]]);
+  assert.ok(!events.some(e => e.type === 'confirm'));
+  assert.equal(events.find(e => e.type === 'step').say, 'Looking at the icon');
+  assert.equal(bodies[0].page.tooltip, 'Alarm Manager');
+  assert.equal(bodies[1].history[0].do, 'hover');
+  assert.equal(bodies[1].history[0].result, 'Hovered. Tooltip: "Alarm Manager"');
+});
+test('hover on an item that is gone is told to the model and does nothing', async () => {
+  const { agent, log, bodies } = setup([{ do: 'hover', ref: 9 }, { do: 'done', answer: 'k' }]);
+  await agent.run();
+  assert.equal(log.length, 0); assert.match(bodies[1].history[0].result, /not on the page/);
+});
+test('hover that fails is reported, not thrown', async () => {
+  const { agent, bodies } = setup([{ do: 'hover', ref: 1 }, { do: 'done', answer: 'k' }], { 1: { tag: 'button', label: 'x' } });
+  agent.pane.hover = async () => { throw new Error('boom'); };
+  await agent.run(); assert.match(bodies[1].history[0].result, /did not work: boom/);
 });

@@ -13,6 +13,7 @@ Run:  python3 trivedi_home.py            (uses config.json next to this file)
 import base64, ipaddress, json, math, mimetypes, os, re, shutil, signal, socket, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request, uuid
 
 VERSION = '1.28.3'   # 1.28.3 (Dec 19 2026): release of the busy gauge (1.28.1), chat takeover of browser/PC (1.28.0) and desktop icon hints.
+# 1.27.3 (Dec 19 2026): browser helper understands icon-only buttons: icon hints, numbers on the screenshot, hover to read tooltips. 1.27.2 (Dec 19 2026): browser helper goes where the person's words point (alarm -> Alarm Manager), no unasked filter changes, done only with a real answer. 1.27.1 (Dec 19 2026): remember is called once per turn and leaked reasoning becomes one short line; schedule_task is called without asking about the time zone or to confirm.
 # 1.28.1 (Dec 19 2026): answers how busy the Mac is (processor, graphics, memory, jobs) for the gauge on trivedipos.com/ai (load_stats.py).
 # 1.27.1 (Dec 19 2026): remember is called once per turn and leaked reasoning becomes one short line; schedule_task is called without asking about the time zone or to confirm.
 # 1.27.0 (Dec 19 2026): TrivediAI memory (remember / forget tools, the website keeps the facts) and charts (the AI writes a chart block, the page draws it). 1.26.0 (Dec 19 2026): scheduled tasks: the chat AI can call schedule_task(prompt, when) and the page makes the schedule. 1.25.1 (Dec 19 2026): the chat AI knows where it is (TrivediAI Desktop with its browser, the website, the Android app) and no longer says it is in a sandbox or cannot open pages; asked to open or show a page, it writes the page again in a webpage block. 1.25.0 (Dec 19 2026): website builder: build_website from chat, design rules, a starter-page skill pack, the AI looks at the page it built (computer + phone pictures) and fixes mistakes, no invented prices, no more 'I got stuck' on a finished page, optional code.siteModel. 1.23.0 (Dec 19 2026): the chat AI decides to make a picture or video (make_picture / make_video tools; no Picture / Video buttons). 1.20.0/1.21.0: web search in chat and the Files mode brain. 1.22.0: Document mode (TrivediAI makes Word, Excel, PowerPoint and PDF files: planned by the chat model, built by make_doc.py in the Ad Maker's Python; one-time set-up setup-docs.sh). 1.17.0: browser helper for the TrivediAI Desktop app (agent_start / agent_read: the picture reader picks the next click, typing or page change; owner only). 1.16.0: a message after a video changes that video (quick edits, or only the part asked for made again). 1.15.1: ads: photos matched to scenes (picture reader), ~5 s moving scenes, small logo, reviews quoted with a name. 1.15.0: ads: his photos come to life (people move; the picture reader writes what moves), or stay still if he picks it. 1.14.0: ads: his own photos in every scene (shown as they are, slow camera move), words fit the length, American English voice (Kokoro). 1.13.0: pictures in TrivediAI chat questions go to the picture reader. 1.12.1: each answer of the AI stays in the chat (replies). 1.12.0: files (PDF, Word, Excel as text) and screenshots with any request in a code chat; delete a chat. 1.11.0: before and after pictures of each code change (sample data, Chrome on the Mac); a code change keeps going as one chat. 1.10.0: screenshots for code changes, read by Qwen3-VL. 1.9.1: a list of code changes for trivedipos.com/ai/code. 1.9.0: ads and videos are planned from what the business's website says (words + photos). 1.8.0: several pictures per video (each starts a part) and per ad (scene pictures). 1.7.0: DeepSeek V4 Flash in chat (antirez's ds4, started when picked, put away for other work). 1.6.0: Code mode (the owner asks for a change to his projects; made here on a branch, live only when he presses Make it live). 1.5.0: shared with family logins (own creations, own brand kit). 1.4.0: brand kit from the owner's website. 1.3.1: videos up to 60 s (made in parts). 1.1.0 (Dec 15 2026): TrivediAI chat (Ollama). 1.2.0: pictures and video (Draw Things). 1.3.0: Ad Maker
@@ -3794,14 +3795,14 @@ def _run_code(j):
 # qwen3-vl:30b by default) picks ONE next action. The owner and logins the owner turned 'aidesk' on for (Dec 19 2026); each person reads only their own steps. Results live in memory for 15 minutes; nothing is written to disk.
 AGENT = {}                       # step id -> {'done', 'action', 'error', 't', 'who'}
 AGENT_KEEP = 900
-AGENT_DO = ('click', 'type', 'key', 'scroll', 'navigate', 'back', 'wait', 'ask_user', 'done')
+AGENT_DO = ('click', 'type', 'hover', 'key', 'scroll', 'navigate', 'back', 'wait', 'ask_user', 'done')
 AGENT_KEYS = ('Enter', 'Tab', 'Escape', 'Backspace', 'ArrowDown', 'ArrowUp')
 AGENT_STUCK = {'do': 'ask_user', 'say': 'I am not sure what to do next.', 'answer': 'I got stuck. Can you tell me what to do next, or do this step yourself?', 'risky': False}
 AGENT_SYSTEM = """You control a web browser for the owner. You are the browser helper of TrivediAI. You see the task, the page now (address, title, visible text, a numbered list of ELEMENTS and maybe a screenshot) and the HISTORY of what you already did. Pick exactly ONE next action.
 
 Answer with one JSON object only, no other words. Fields:
-  "do": one of "click", "type", "key", "scroll", "navigate", "back", "wait", "ask_user", "done"
-  "ref": the number n of an element [n] from ELEMENTS (for click and type)
+  "do": one of "click", "type", "hover", "key", "scroll", "navigate", "back", "wait", "ask_user", "done"
+  "ref": the number n of an element [n] from ELEMENTS (for click, type and hover)
   "text": the words to type (for type)
   "key": one of "Enter", "Tab", "Escape", "Backspace", "ArrowDown", "ArrowUp" (for key)
   "url": a full http or https address (for navigate)
@@ -3819,7 +3820,12 @@ Rules:
 6. If a CAPTCHA or an "are you human" check shows, use ask_user. If the page is a sign-in page, use ask_user and ask the person to sign in themselves.
 7. Prefer navigate to a known web address when it is obvious (for example the settings page of a site you know).
 8. Read the HISTORY. Do not repeat an action that failed. After 2 failures of the same thing, try something else or use ask_user.
-9. If the page is still loading or nothing useful shows yet, use wait."""
+9. If the page is still loading or nothing useful shows yet, use wait.
+10. Go where the person's own words point. Look in ELEMENTS for a link or button whose name, (icon: ...) hint or href has the main word of the task, also in another form (alarm -> Alarm Manager, alarm-manager, alarms). Never pick a page with a different meaning (Detections or Events are not Alarms).
+11. Do not tick boxes, change filters or change settings that the task did not ask for.
+12. Use "done" only when the answer really answers the task. For "what ... do I have", "show me", "list" or "check" tasks, give the things themselves by name, read from the page (for example each alarm and whether it is on). If the page does not show them, keep looking or use ask_user. Never finish with only "I viewed the page" or a count.
+13. The screenshot has a small yellow number on each item. It is the same number as [n] in ELEMENTS. An item with no name shows only a picture: look at the screenshot to see what the icon is, and use its (icon: ...) hint. "current" means the page you are on.
+14. If several unnamed icons could be the right one, use "hover" on them one at a time (at most 6) and read the TOOLTIP, instead of picking an item with a different name."""
 
 
 SCREEN_DO = ('click', 'double_click', 'right_click', 'type', 'key', 'scroll', 'open_app', 'wait', 'ask_user', 'done')
@@ -3938,7 +3944,7 @@ def agent_clean(o):
         d = o['do']
         say = re.sub(r'\s+', ' ', str(o.get('say') or '')).strip()[:200]
         out = {'do': d, 'say': say or 'Working on it.', 'risky': o.get('risky') is True}
-        if d in ('click', 'type'):
+        if d in ('click', 'type', 'hover'):
             ref = o.get('ref')
             if isinstance(ref, str) and re.fullmatch(r'\s*\[?\d{1,5}\]?\s*', ref):
                 ref = int(re.sub(r'\D', '', ref))
@@ -3983,8 +3989,10 @@ def agent_prompt(b):
                     bits.append('%s=%s' % (k, json.dumps(h[k], ensure_ascii=False)[:200]))
             hist.append('%d. %s -> %s | %s' % (len(hist) + 1, ' '.join(bits), str(h.get('result') or '')[:200], str(h.get('say') or '')[:150]))
     els = [str(x)[:300] for x in (pg.get('elements') or [])[:300]]
-    return ('TASK: %s\n\nPAGE ADDRESS: %s\nPAGE TITLE: %s\n\nHISTORY (oldest first):\n%s\n\nELEMENTS:\n%s\n\nPAGE TEXT:\n%s\n\nPick the ONE next action now. JSON only.'
-            % (str(b.get('task') or '')[:2000], str(pg.get('url') or '')[:1000], str(pg.get('title') or '')[:300], '\n'.join(hist) or '(nothing yet)', '\n'.join(els) or '(none)', str(pg.get('text') or '')[:6000]))
+    tip = re.sub(r'\s+', ' ', str(pg.get('tooltip') or '')).strip()[:300]
+    tipline = ('TOOLTIP SHOWING NOW (after your hover): %s\n\n' % tip) if tip else ''
+    return ('TASK: %s\n\nPAGE ADDRESS: %s\nPAGE TITLE: %s\n\nHISTORY (oldest first):\n%s\n\nELEMENTS:\n%s\n\n%sPAGE TEXT:\n%s\n\nPick the ONE next action now. JSON only.'
+            % (str(b.get('task') or '')[:2000], str(pg.get('url') or '')[:1000], str(pg.get('title') or '')[:300], '\n'.join(hist) or '(nothing yet)', '\n'.join(els) or '(none)', tipline, str(pg.get('text') or '')[:6000]))
 
 
 def agent_run(aid, model, b):

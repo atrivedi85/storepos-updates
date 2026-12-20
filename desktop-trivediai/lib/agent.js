@@ -6,7 +6,7 @@ const sleepReal = ms => new Promise(r => setTimeout(r, ms));
 class Stopped extends Error {}
 
 // The loop: look at the page -> ask the server what to do -> do it -> repeat.
-// pane: { getState, describe, screenshot, click, type, key, scroll, navigate, back, wait, settle }
+// pane: { getState, describe, screenshot, click, hover, type, key, scroll, navigate, back, wait, settle }
 // net:  { step(body, signal) -> id, read(id, signal) -> {done, action, error} }
 class Agent {
   constructor({ task, taskId, pane, net, emit, maxSteps, sleep }) {
@@ -28,7 +28,7 @@ class Agent {
         this.check();
         const state = await this.pane.getState(); this.check();
         const shot = await this.pane.screenshot(); this.check();
-        const id = await this.net.step({ task: this.task, history: this.history.slice(-30), page: { url: state.url, title: state.title, text: state.text, elements: state.elements }, shot }, this.abort.signal);
+        const id = await this.net.step({ task: this.task, history: this.history.slice(-30), page: { url: state.url, title: state.title, text: state.text, elements: state.elements, tooltip: state.tooltip || '' }, shot }, this.abort.signal);
         const action = await this.poll(id); this.check();
         const end = await this.doAction(action, state, step);
         if (end) { this.finished = true; return; }
@@ -65,11 +65,11 @@ class Agent {
       if (r.done) { this.emit({ type: 'done', answer: 'Stopped here, as you asked.', step }); return true; }
       this.note(a, String(r.text || '') || 'The person pressed Continue'); return false;
     }
-    const known = ['click', 'type', 'key', 'scroll', 'navigate', 'back', 'wait'];
+    const known = ['click', 'type', 'hover', 'key', 'scroll', 'navigate', 'back', 'wait'];
     if (!known.includes(kind)) { this.note(a, 'Unknown action'); return false; }
     const ref = a.ref != null ? Number(a.ref) : null;
     let meta = state.meta && ref != null ? state.meta[ref] : null;
-    if (ref != null && (kind === 'click' || kind === 'type')) { try { const live = await this.pane.describe(ref); if (live) meta = live; else { this.note(a, 'That item is not on the page any more. Look at the page again.'); return false; } } catch (e) { /* use the first read */ } }
+    if (ref != null && (kind === 'click' || kind === 'type' || kind === 'hover')) { try { const live = await this.pane.describe(ref); if (live) meta = live; else { this.note(a, 'That item is not on the page any more. Look at the page again.'); return false; } } catch (e) { /* use the first read */ } }
     const label = meta ? meta.label || meta.name || meta.tag : '';
     const say = String(a.say || defaultSay(kind, a, label));
     if (kind === 'navigate' && !safeUrl(a.url)) { this.emit({ type: 'step', say, step }); this.note(a, 'Only web addresses (http or https) are allowed.'); return false; }
@@ -94,20 +94,21 @@ class Agent {
     let result = '';
     try {
       if (kind === 'click') { result = await this.pane.click(ref); this.lastTyped = null; }
+      else if (kind === 'hover') result = await this.pane.hover(ref);
       else if (kind === 'type') { result = await this.pane.type(ref, String(a.text == null ? '' : a.text)); this.lastTyped = meta || {}; }
       else if (kind === 'key') result = await this.pane.key(String(a.key || ''));
       else if (kind === 'scroll') result = await this.pane.scroll(a.direction === 'up' ? 'up' : 'down');
       else if (kind === 'navigate') { result = await this.pane.navigate(safeUrl(a.url)); this.lastTyped = null; }
       else if (kind === 'back') result = await this.pane.back();
       else if (kind === 'wait') result = await this.pane.wait();
-      await this.pane.settle();
+      if (kind !== 'hover') await this.pane.settle();
     } catch (e) { result = 'That did not work: ' + (e && e.message ? e.message : 'unknown problem'); }
     this.note(a, result || 'Done'); return false;
   }
 }
 function defaultSay(kind, a, label) {
   const l = label ? ' "' + label + '"' : '';
-  return kind === 'click' ? 'Click' + l : kind === 'type' ? 'Type in' + l : kind === 'key' ? 'Press ' + (a.key || 'a key') : kind === 'scroll' ? 'Scroll ' + (a.direction === 'up' ? 'up' : 'down')
+  return kind === 'hover' ? 'Look at' + l : kind === 'click' ? 'Click' + l : kind === 'type' ? 'Type in' + l : kind === 'key' ? 'Press ' + (a.key || 'a key') : kind === 'scroll' ? 'Scroll ' + (a.direction === 'up' ? 'up' : 'down')
     : kind === 'navigate' ? 'Open ' + (a.url || 'a page') : kind === 'back' ? 'Go back' : 'Wait a moment';
 }
 module.exports = { Agent, MAX_STEPS };
