@@ -1,0 +1,5 @@
+First release on Google Play for everyone.
+• Room board, reservations, check-in with ID scan and check-out
+• Housekeeping, night audit and daily reports
+• Phone and tablet screens, staff logins, staff chat
+• New hotels can try it free for 7 days

@@ -1,0 +1,46 @@
+Hotel Desk is a front desk system for small independent hotels and motels. Run your desk from your phone or tablet, and from the computer at the front counter. It is all the same hotel, so what one person changes, everyone sees at once.
+
+WHO IT IS FOR
+Owners, managers, front desk staff, night auditors and housekeepers at small hotels and motels. Hotel Desk is built by a hotel owner and is used every day at his own hotels.
+
+WHAT YOU CAN DO
+
+• Room board. See every room on one board: who is staying, who is arriving, which rooms are clean, dirty or out of order.
+
+• Reservations and walk-ins. Make a booking, change dates, or take a walk-in guest in a few taps. Find any guest by last name, phone number or confirmation number.
+
+• Check-in with ID scan. Take a photo of the guest's ID, or scan the barcode on the back of a US or Canadian driver license, and the guest card fills in for you. You check every box before you save. Nothing is saved until you press the button.
+
+• Check-out. See who leaves today, see the balance, and check them out with one tap.
+
+• Guest folio. Room charges, taxes, extra charges and payments for every stay, with printed folios and registration cards.
+
+• Card terminal. Hotels that use a supported card terminal can take card payments from the folio. Full card numbers are never stored in Hotel Desk.
+
+• Housekeeping. Mark rooms clean or dirty, add notes, flag Do Not Disturb, and send work orders. Housekeeping staff see only the housekeeping screen.
+
+• Night audit. Close the business day with a night audit, then see rooms sold, occupancy, average daily rate and revenue in the daily reports. Past audits are kept in the history.
+
+• Rates by date. Set weekend, holiday and seasonal rates by room type.
+
+• Booking sites. Hotels can connect Booking.com and Expedia through Channex, so bookings arrive in Hotel Desk. This is set up in the hotel's account.
+
+• Staff logins. Give each person their own login: owner, manager, front desk, night auditor or housekeeping. People only see what their job needs.
+
+• Staff chat. Talk to your team inside the app and send photos.
+
+• Ask Hotel Desk. Type a question in plain words, for example "Who arrives today?", and get the answer from your hotel's own records. It only looks things up. It never changes anything.
+
+• Phone, tablet and computer. Simple phone screens for the everyday jobs, and the full Hotel Desk when you need it. Turn on fingerprint, face or screen-lock protection for the app if you like.
+
+HOW TO GET STARTED
+1. Install the app.
+2. On the sign-in screen, tap "Try it free for 7 days" to set up your own hotel, with no card needed. Or sign in with the login your hotel already has.
+3. After the free week, write to us to keep your hotel going.
+
+Questions or want a demo? Write to atrivedi2508@gmail.com or visit trivedipos.com/hotel.
+
+PRIVACY
+No ads. The camera opens only when you tap a camera button. Privacy policy: https://trivedipos.com/hotel/privacy
+
+Hotel Desk is for hotel staff. It does not take bookings from the public.
