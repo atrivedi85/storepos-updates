@@ -12,7 +12,7 @@ Run:  python3 trivedi_home.py            (uses config.json next to this file)
 """
 import base64, ipaddress, json, math, mimetypes, os, re, shutil, signal, socket, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request, uuid
 
-VERSION = '1.28.4'   # 1.28.4 (Dec 20 2026): browser / computer steps capped at 700 tokens + one retry (qwen3-vl wrote 25,000 tokens on the real UniFi page), step log data/agent-steps.jsonl, icon_guard understands typos and ignores tick boxes. 1.28.3: 1.28.3 (Dec 19 2026): icon_guard hovers unnamed icons when nothing on the page names the task's word; release of the busy gauge (1.28.1), chat takeover of browser/PC (1.28.0) and desktop icon hints.
+VERSION = '1.28.5'   # 1.28.5 (Dec 20 2026): a model stuck in Ollama's 'Stopping...' is stopped before a code / video job (it made Code mode time out). 1.28.4 1.28.4 (Dec 20 2026): browser / computer steps capped at 700 tokens + one retry (qwen3-vl wrote 25,000 tokens on the real UniFi page), step log data/agent-steps.jsonl, icon_guard understands typos and ignores tick boxes. 1.28.3: 1.28.3 (Dec 19 2026): icon_guard hovers unnamed icons when nothing on the page names the task's word; release of the busy gauge (1.28.1), chat takeover of browser/PC (1.28.0) and desktop icon hints.
 # 1.27.3 (Dec 19 2026): browser helper understands icon-only buttons: icon hints, numbers on the screenshot, hover to read tooltips. 1.27.2 (Dec 19 2026): browser helper goes where the person's words point (alarm -> Alarm Manager), no unasked filter changes, done only with a real answer. 1.27.1 (Dec 19 2026): remember is called once per turn and leaked reasoning becomes one short line; schedule_task is called without asking about the time zone or to confirm.
 # 1.28.1 (Dec 19 2026): answers how busy the Mac is (processor, graphics, memory, jobs) for the gauge on trivedipos.com/ai (load_stats.py).
 # 1.27.1 (Dec 19 2026): remember is called once per turn and leaked reasoning becomes one short line; schedule_task is called without asking about the time zone or to confirm.
@@ -1437,6 +1437,31 @@ def free_chat_memory(logf):
             logf.write(('let go of chat model ' + n + '\n').encode())
     except Exception as x:
         logf.write(('could not ask Ollama to let go: ' + str(x)[:200] + '\n').encode())
+    unstick_models(logf)
+
+
+def unstick_models(logf, wait=45):
+    """Dec 20 2026: a model can hang in Ollama's "Stopping..." for good (qwen3.6:27b, mlx runner). Then the next model never loads and
+    the job ends with "timed out". Wait a little for models that are being put away; a runner still there after that is stopped."""
+    t0 = time.time()
+    while True:
+        try:
+            with ollama('/api/ps', timeout=6) as r:
+                left = [m for m in (json.loads(r.read()).get('models') or []) if m.get('name')]
+        except Exception as x:
+            logf.write(('could not see Ollama models: ' + str(x)[:200] + '\n').encode())
+            return
+        if not left:
+            return
+        if time.time() - t0 > wait:
+            for m in left:
+                n = m['name']
+                r = subprocess.run(['/usr/bin/pkill', '-f', 'ollama runner --model ' + n + ' '], capture_output=True)
+                logf.write(('model ' + n + ' did not let go in ' + str(wait) + ' s: stopped its runner (' + str(r.returncode) + ')\n').encode())
+                log('Ollama model ' + n + ' was stuck letting go: stopped its runner')
+            time.sleep(5)
+            return
+        time.sleep(3)
 
 
 def run_media(j):
