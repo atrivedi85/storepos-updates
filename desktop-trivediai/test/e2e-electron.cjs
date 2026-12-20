@@ -117,12 +117,12 @@ async function iconE2E(h) {
   const args = ['.', `--inspect=${PORT}`, `--user-data-dir=${userData}`, ...(process.argv.includes('--no-sandbox') ? ['--no-sandbox'] : [])];
   child = spawn(electronExe, args, { cwd: path.join(__dirname, '..'), env: Object.assign({}, process.env, { TAI_E2E: '1', ELECTRON_ENABLE_LOGGING: '1' }) });
   child.stdout.on('data', d => { log += d; }); child.stderr.on('data', d => { log += d; });
-  const killer = setTimeout(() => { console.log('TIMEOUT'); finish(1); }, 150000);
+  const killer = setTimeout(() => { console.log('TIMEOUT'); finish(1); }, 240000);
   function finish(code) { clearTimeout(killer); try { child.kill(); } catch (e) { /* gone */ } setTimeout(() => process.exit(code), 500); }
   try {
     await connect();
     await step('app starts and the (fake) chat page loads on the left with the real buttons', async () => {
-      let v = ''; for (let t = 0; t < 60 && !v; t++) { await sleep(500); v = await inApp(`const l=E&&E.left; if(!l) return ''; try{return await l.webContents.executeJavaScript("typeof window.trivediDesktop==='object' && typeof window.trivediDesktop.previewHtml==='function' ? location.href : ''")}catch(e){return ''}`); }
+      let v = ''; for (let t = 0; t < 60 && !v; t++) { await sleep(500); try { v = await inApp(`const l=E&&E.left; if(!l) return ''; try{return await l.webContents.executeJavaScript("typeof window.trivediDesktop==='object' && typeof window.trivediDesktop.previewHtml==='function' ? location.href : ''")}catch(e){return ''}`); } catch (e) { v = ''; /* the window is not up yet: ask again */ } }
       assert.ok(v, 'the chat page did not get window.trivediDesktop.previewHtml (preload / origin check)'); return v;
     });
     // ---- 1: Open preview ----
@@ -254,11 +254,16 @@ async function iconE2E(h) {
     });
     await step('tabs: closing works (x on a tab), the one on the right is shown, and closing the last one leaves a fresh tab', async () => {
       let t = await tabList(), n = t.list.length;
-      await toolbarCmd('tab-close', t.active); await sleep(500);
-      let u = await tabList(); assert.equal(u.list.length, n - 1); assert.ok(!u.list.some(x => x.id === t.active) && u.list.some(x => x.id === u.active), 'no tab shown after closing');
-      assert.equal(await inApp(`return E.views.size`), n - 1, 'the closed tab still has a page view');
+      await toolbarCmd('tab-close', t.active);
+      let u = await tabList(); for (let k = 0; k < 40 && u.list.length !== n - 1; k++) { await sleep(250); u = await tabList(); }
+      assert.equal(u.list.length, n - 1); assert.ok(!u.list.some(x => x.id === t.active) && u.list.some(x => x.id === u.active), 'no tab shown after closing');
+      // the page view of a closed tab goes a moment after the tab does: wait for the real state (views = tabs) instead of a fixed pause
+      let vs = -1; for (let k = 0; k < 40; k++) { vs = await inApp(`return E.views.size`); if (vs === n - 1) break; await sleep(250); }
+      assert.equal(vs, n - 1, 'the closed tab still has a page view');
+      assert.equal(await inApp(`return E.tabs.list.length`), n - 1);
       for (let k = 0; k < 20; k++) { const w = await tabList(); if (w.list.length === 1) { await toolbarCmd('tab-close', w.active); await sleep(500); break; } await toolbarCmd('tab-close', w.active); await sleep(200); }
-      const z = await tabList(); assert.equal(z.list.length, 1, 'expected one fresh tab, got ' + z.list.length); assert.ok(z.list[0].url);
+      let z = await tabList(); for (let k = 0; k < 40 && !(z.list.length === 1 && z.list[0].url); k++) { await sleep(250); z = await tabList(); }
+      assert.equal(z.list.length, 1, 'expected one fresh tab, got ' + z.list.length); assert.ok(z.list[0].url);
       return 'ok';
     });
     await step('tabs: the keyboard works (Ctrl+T new tab, Ctrl+Tab switch, Ctrl+W close)', async () => {
@@ -269,6 +274,40 @@ async function iconE2E(h) {
       await key('Tab', ['control', 'shift']); await sleep(400); t = await tabList(); assert.equal(t.active, second, 'Ctrl+Shift+Tab did not go back');
       await key('W', ['control']); await sleep(500); t = await tabList(); assert.equal(t.list.length, n0, 'Ctrl+W did not close the tab');
       return 'ok';
+    });
+    // ---- 5b: Code mode previews open in their OWN tab (0.6.5) ----
+    await step('Code preview: opens in a NEW tab, the person\'s own page tab is not replaced, and the same preview again re-uses that tab', async () => {
+      const dirs = await inApp(`return {docs: electron.app.getPath('documents'), ud: electron.app.getPath('userData')}`);
+      const proj = path.join(dirs.docs, 'TrivediAI Projects', 'e2e-codetab-' + process.pid);
+      fs.mkdirSync(proj, { recursive: true });
+      const html = v => '<!doctype html><meta charset=utf-8><title>code</title><body><h1 id=who>' + v + '</h1></body>';
+      try {
+        fs.writeFileSync(path.join(proj, 'index.html'), html('code v1'));
+        fs.writeFileSync(path.join(dirs.ud, 'projects.json'), JSON.stringify({ e2echat: proj }));
+        const codePreview = () => inApp(`return await E.left.webContents.executeJavaScript("window.trivediDesktop.code.preview('e2echat')")`);
+        // the person's own page, in its own tab
+        await toolbarCmd('tab-new'); await sleep(300);
+        await toolbarCmd('go', 'https://e2e.example/mine'); await waitPane(/^https:\/\/e2e\.example\/mine/);
+        const mine = (await tabList()).active, n0 = (await tabList()).list.length;
+        assert.equal(await paneText('site'), 'site /mine');
+        // 1st preview
+        assert.equal(await codePreview(), true, 'the app said there was nothing to preview');
+        let t = await tabList(); for (let k = 0; k < 40 && t.list.length !== n0 + 1; k++) { await sleep(250); t = await tabList(); }
+        assert.equal(t.list.length, n0 + 1, 'the preview did not open a second tab (tabs: ' + JSON.stringify(t.list.map(x => x.kind + ':' + x.url)) + ')');
+        const pvTab = t.list.find(x => x.id === t.active); assert.notEqual(pvTab.id, mine, 'the preview replaced the person\'s tab instead of opening a new one');
+        assert.equal(pvTab.kind, 'preview'); assert.match(pvTab.url, /^file:/);
+        await waitPane(/^file:/); assert.equal(await paneText('who'), 'code v1');
+        const still = await inApp(`const v=E.views.get(${JSON.stringify(mine)}); return v ? {url:v.webContents.getURL(), site: await v.webContents.executeJavaScript("(document.getElementById('site')||{}).textContent||''")} : null`);
+        assert.ok(still, 'the first tab lost its page view'); assert.equal(still.url, 'https://e2e.example/mine'); assert.equal(still.site, 'site /mine', 'the first tab no longer shows its page');
+        // the same preview again: the file changed, still 2 tabs, the preview tab reloads
+        fs.writeFileSync(path.join(proj, 'index.html'), html('code v2'));
+        assert.equal(await codePreview(), true);
+        let v2 = ''; for (let k = 0; k < 40; k++) { await sleep(250); const a = await tabList(); if (a.active === pvTab.id) { v2 = await paneText('who'); if (v2 === 'code v2') break; } }
+        assert.equal(v2, 'code v2', 'the preview tab did not reload');
+        t = await tabList(); assert.equal(t.list.length, n0 + 1, 'the same preview piled up another tab'); assert.equal(t.active, pvTab.id);
+        assert.ok(t.list.some(x => x.id === mine && x.url === 'https://e2e.example/mine'));
+        return t.list.length + ' tabs';
+      } finally { try { fs.rmSync(proj, { recursive: true, force: true }); } catch (e) { /* leave it */ } }
     });
     // ---- 6: Browser mode, the whole task (Dec 19 2026). The real app, the real left page and buttons, the real pane and agent; only the TrivediAI server is pretend
     //         (a scripted brain, see test/e2e-hook.js) and the website is a small fake one. Nothing signs in anywhere. ----

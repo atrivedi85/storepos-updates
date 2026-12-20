@@ -8,7 +8,7 @@ const os = require('os');
 const crypto = require('crypto');
 const { Agent } = require('./lib/agent');
 const { Pane } = require('./lib/pane');
-const { Tabs, restore, START_URL, MAX_TABS } = require('./lib/tabs');
+const { Tabs, restore, codeKey, START_URL, MAX_TABS } = require('./lib/tabs');
 const { makeNet } = require('./lib/net');
 const { Builder } = require('./lib/builder');
 const preview = require('./lib/preview');
@@ -74,19 +74,21 @@ function hideBrowser() { if (agent) return; browserVisible = false; layout(); } 
 function glow(on) { frame.setBackgroundColor(on ? ORANGE : IDLE); }
 function pushState() {
   if (!toolbar || toolbar.webContents.isDestroyed()) return;
-  const at = activeTab(), wc = at.webContents, nh = wc.navigationHistory, pv = activePreview();
+  const at = activeTab(); if (!at) return;
+  const wc = at.webContents, nh = wc.navigationHistory, pv = activePreview();
   toolbar.webContents.send('tb:state', { url: wc.getURL(), canBack: nh.canGoBack(), canForward: nh.canGoForward(), loading: wc.isLoading(), running: !!agent, preview: pv && preview.isPageUrl(wc.getURL(), pv.name) ? pv.name : '',
     tabs: tabs.list.map(t => { const v = views.get(t.id); return { id: t.id, title: t.title || hostOf(t.url) || 'New tab', favicon: t.favicon || '', active: t.id === tabs.activeId, loading: !!(v && !v.webContents.isDestroyed() && v.webContents.isLoading()) }; }), canNew: !tabs.full });
 }
 function hostOf(u) { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return ''; } }
 function activePreview() {   // the page the chat wrote that the shown tab holds (kept so the toolbar's Download / Clear data work on it)
-  const t = tabs.active(); if (!t || t.kind !== 'preview') return null;
+  const t = tabs.active(); if (!t || t.kind !== 'preview' || t.src === 'code') return null;
   const html = pages.get(t.title); return html ? { name: t.title, html } : null;
 }
 function activeTab() {   // THE browser page now shown: Browser mode, Computer / screen features and the page check all go through here
+  if (!win || win.isDestroyed() || !frame) return null;   // before the window exists there is no page (the test hook polls until there is one)
   let t = tabs.active();
   if (!t) t = openTab({ url: START_URL });
-  return viewOf(t);
+  return t ? viewOf(t) : null;
 }
 function normalize(t) {
   t = String(t || '').trim(); if (!t) return null;
@@ -106,6 +108,7 @@ function saveTabsSoon() {
 }
 function loadSavedTabs() { try { return restore(JSON.parse(fs.readFileSync(tabsFile(), 'utf8')), MAX_TABS); } catch (e) { return new Tabs({ max: MAX_TABS }); } }
 function makeTabView(tab) {
+  if (!frame) return null;   // the window is not made yet
   const v = new WebContentsView({ webPreferences: { session: paneSes, contextIsolation: true, nodeIntegration: false, sandbox: true } });
   v.setBackgroundColor(IDLE); frame.addChildView(v); views.set(tab.id, v);
   const pw = v.webContents;
@@ -119,7 +122,7 @@ function makeTabView(tab) {
   const pageGuard = (e, url) => { if (url.toLowerCase().startsWith(preview.SCHEME + ':') && !(tab.kind === 'preview' && preview.isPageUrl(url, tab.title))) e.preventDefault(); };   // taipage:// only for the page this tab shows
   const fileGuard = (e, url) => { if (/^file:/i.test(url)) { let ok = false; try { const fp = require('url').fileURLToPath(url); ok = (!!projectRoot && inside(projectRoot, fp)) || path.resolve(fp) === path.join(previewDir, 'preview.html'); } catch (x) { ok = false; } if (!ok) e.preventDefault(); } };
   pw.on('will-navigate', fileGuard); pw.on('will-redirect', fileGuard); pw.on('will-navigate', pageGuard); pw.on('will-redirect', pageGuard);
-  const where = () => { if (pw.isDestroyed()) return; const u = pw.getURL(); if (!u) return; tabs.update(tab.id, { url: u }); if (tab.kind === 'preview' && !preview.isPageUrl(u, tab.title)) tabs.update(tab.id, { kind: 'web', key: '', title: '' }); };   // a preview tab that goes to another site becomes an ordinary tab
+  const where = () => { if (pw.isDestroyed()) return; const u = pw.getURL(); if (!u) return; tabs.update(tab.id, { url: u }); if (tab.kind === 'preview' && (tab.src === 'code' ? !codeKey(u) : !preview.isPageUrl(u, tab.title))) tabs.update(tab.id, { kind: 'web', key: '', title: '', src: '' }); };   // a preview tab that goes to another site becomes an ordinary tab
   for (const ev of ['did-navigate', 'did-navigate-in-page']) pw.on(ev, () => { where(); pushState(); saveTabsSoon(); });
   for (const ev of ['did-start-loading', 'did-stop-loading']) pw.on(ev, () => { if (!pw.isDestroyed()) pushState(); });
   pw.on('page-title-updated', (_e, title) => { if (tab.kind === 'web') tabs.update(tab.id, { title: String(title || '').slice(0, 120) }); pushState(); saveTabsSoon(); });
@@ -135,11 +138,11 @@ function paneBounds() {
 }
 function viewOf(tab) {   // the page view of a tab; a tab restored from the last run gets its page only when first shown
   let v = views.get(tab.id);
-  if (!v) { v = makeTabView(tab); if (tab.url) v.webContents.loadURL(tab.url).catch(() => {}); }
+  if (!v) { v = makeTabView(tab); if (v && tab.url) v.webContents.loadURL(tab.url).catch(() => {}); }
   return v;
 }
 function openTab(o) {
-  if (!win || win.isDestroyed()) return null;
+  if (!win || win.isDestroyed() || !frame) return null;   // no tab (and no half-made tab in the list) before the window is ready
   const tab = tabs.open(o); if (!tab) return null;
   if (tabs.evicted) dropView(tabs.evicted.id);
   viewOf(tab); layout(); pushState(); saveTabsSoon();
@@ -204,10 +207,30 @@ function projectFor(chatId, task) {   // one chat = one project folder; the same
   fs.mkdirSync(dir, { recursive: true });
   return dir;
 }
-function showFile(file) { if (!projectRoot || !inside(projectRoot, path.resolve(file))) return Promise.resolve(); showBrowser(); return activeTab().webContents.loadURL(pathToFileURL(file).href).catch(() => {}); }
+function showFile(file) { if (!projectRoot || !inside(projectRoot, path.resolve(file))) return Promise.resolve(); return showCodePreview(pathToFileURL(file).href, path.basename(projectRoot)); }
+// A Code-mode preview (a project page or a localhost address) opens in its OWN tab and that tab is shown; the person's other tabs are never replaced.
+// The same page again reloads that tab. When 12 tabs are open it re-uses a preview tab; it never closes an ordinary tab.
+function showCodePreview(url, name) {
+  const key = codeKey(url); if (!key) return Promise.resolve();
+  showBrowser();
+  let tab = tabs.findPreview(key), wc;
+  if (tab) {
+    switchTab(tab.id); wc = viewOf(tab).webContents;
+    if (wc.getURL() === url) wc.reload(); else wc.loadURL(url).catch(() => {});
+  } else {
+    tab = openTab({ kind: 'preview', src: 'code', key, title: 'Preview: ' + String(name || hostOf(url) || 'page').slice(0, 60), url, after: tabs.activeId, evict: true });
+    if (!tab) return Promise.resolve();   // 12 ordinary tabs are open and none is a preview: nothing is replaced
+    wc = viewOf(tab).webContents;
+  }
+  return new Promise(res => {   // the Code helper looks at the page next: wait until it has loaded (at most 10 seconds)
+    const done = () => { clearTimeout(t); try { wc.removeListener('did-stop-loading', done); } catch (e) { /* gone */ } res(); }, t = setTimeout(done, 10000);
+    if (wc.isDestroyed()) return done(); wc.on('did-stop-loading', done);
+  });
+}
 // Pictures of the page in the pane, as on a computer (1280 wide) and a phone (390 wide), for the AI to check what it built
 function capturePanePages() {
-  const at = activeTab(), fit = v => { try { const b = at.getBounds(); return Math.min(1, Math.max(0.2, b.width / v.w)); } catch (e) { return 1; } };
+  const at = activeTab(); if (!at) return Promise.resolve([]);
+  const fit = v => { try { const b = at.getBounds(); return Math.min(1, Math.max(0.2, b.width / v.w)); } catch (e) { return 1; } };
   capturing = true;
   return captureSite(at.webContents, { fit }).finally(() => { capturing = false; layout(); });   // layout() clears the pretend screen again
 }
@@ -221,7 +244,7 @@ function startCode(task, chatId) {
   showBrowser();
   const taskId = crypto.randomUUID();
   const a = agent = new Builder({ task, taskId, root, net: makeNet(ses, 'build'), approved: approvedCmds.get(root), capture: capturePanePages,
-    preview: p => { if (p.file) return showFile(p.file); else if (p.url) { showBrowser(); return activeTab().webContents.loadURL(p.url).catch(() => {}); } },
+    preview: p => { if (p.file) return showFile(p.file); else if (p.url) return showCodePreview(p.url, hostOf(p.url)); },
     emit: ev => {
       emitLeft(ev);
       if (['done', 'error', 'stopped'].includes(ev.type)) { if (agent === a) agent = null; glow(false); pushState(); }
@@ -321,7 +344,7 @@ function create() {
   const st = loadState();
   ses = session.fromPartition('persist:tai-main'); paneSes = session.fromPartition('persist:tai-browser');
   for (const [s, allow] of [[ses, ['clipboard-sanitized-write', 'fullscreen', 'media']], [paneSes, ['clipboard-sanitized-write', 'fullscreen']]]) s.setPermissionRequestHandler((_wc, perm, cb) => cb(allow.includes(perm)));
-  if (process.env.TAI_E2E === '1') require('./test/e2e-hook').install({ ses, paneSes, get: () => ({ left, pane: activeTab(), toolbar, capturePanePages, tabs, views }) });   // TEST ONLY (test/e2e-electron.cjs): fake chat page, no real site
+  if (process.env.TAI_E2E === '1') require('./test/e2e-hook').install({ ses, paneSes, get: () => ({ left, pane: activeTab(), toolbar, capturePanePages, tabs, views, showCodePreview }) });   // TEST ONLY (test/e2e-electron.cjs): fake chat page, no real site
   paneSes.protocol.handle(preview.SCHEME, req => { const r = pages.respond(req.url, req.method); return new Response(r.body, { status: r.status, headers: { 'content-type': r.html ? 'text/html; charset=utf-8' : 'text/plain; charset=utf-8', 'cache-control': 'no-store' } }); });   // only the pane's own session serves them (never the TrivediAI sign-in)
   // sites like Google refuse sign-in from apps that call themselves "Electron"
   paneSes.setUserAgent(paneSes.getUserAgent().replace(/ Electron\/\S+/, '').replace(/ trivediai-desktop\/\S+/i, '').replace(/ TrivediAI\/\S+/i, ''));
