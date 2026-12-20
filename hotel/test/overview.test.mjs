@@ -36,7 +36,7 @@ await t('the numbers are the ones the Hotel Desk reports use (agg / dailyRows / 
   assert.ok(a.sold >= 1 && a.roomRev > 0, 'made-up data really has a sold room'); assert.equal(h.yesterday.cash, m.cash); assert.equal(h.yesterday.cash, 5000);
   const m0 = y.slice(0, 7) + '-01', mt = RP.agg(core, c, m0, y); assert.deepEqual([h.mtd.sold, h.mtd.occ, h.mtd.adr, h.mtd.revpar, h.mtd.roomRev], [mt.sold, mt.occ, mt.adr, mt.revpar, mt.roomRev]);
   const lm = OV.lastMonthRange(m0, y), lmA = RP.agg(core, c, lm.from, lm.to); assert.deepEqual([h.lastMonth.from, h.lastMonth.to, h.lastMonth.roomRev], [lm.from, lm.to, lmA.roomRev]);
-  const rows = RP.dailyRows(core, c, addDays(y, -29), y); assert.equal(h.spark.occ.length, 30); assert.deepEqual(h.spark.occ, rows.map(x => x.occ)); assert.equal(h.spark.occ.at(-1), a.occ);
+  assert.ok(!('spark' in h), 'the 30-day occupancy line is gone');
   assert.deepEqual([h.today.sold, h.today.occ, h.today.arrivalsLeft, h.today.departuresLeft, h.today.ooo, h.today.total], [s.sold, s.occ, s.arrivalsLeft, s.dueOut, s.ooo, s.total]);
   assert.equal(h.today.arrivalsLeft, 1); assert.equal(h.today.dirty, 1); assert.equal(h.today.roomsLeft, Math.max(0, s.vacant - 1)); assert.equal(h.money, true);
   // the same figures are on the Manager Flash report (the day column)
@@ -46,6 +46,37 @@ await t('same days last month: from the 1st of the month before, to the same day
   assert.deepEqual(OV.lastMonthRange('2026-12-01', '2026-12-19'), { from: '2026-11-01', to: '2026-11-19' });
   assert.deepEqual(OV.lastMonthRange('2026-03-01', '2026-03-31'), { from: '2026-02-01', to: '2026-02-28' });
   assert.deepEqual(OV.lastMonthRange('2027-01-01', '2027-01-15'), { from: '2026-12-01', to: '2026-12-15' });
+});
+await t('credit card, grocery and total revenue: made-up card and grocery money, grocery is never counted twice, no "Last 30 days"', async () => {
+  const core = site.coreOf(hA), y = D, m0 = y.slice(0, 7) + '-01', g0 = by(await ov(ann), hA);
+  assert.equal(g0.yesterday.card, 0); assert.equal(g0.yesterday.grocery, 0); assert.equal(g0.yesterday.total, 5000, 'total = cash 5000 + card 0 + grocery 0');
+  // a card payment on a stay checked in for the day before (business date D), and grocery cash logged for the same day
+  const b = await okOp(ann, 'resSave', { last: 'Brown', first: 'Bo', arrive: addDays(D, 1), depart: addDays(D, 2), type: 'NK', room: '106', rate: 7000 });
+  await okOp(ann, 'checkIn', { id: b.id, dirtyOk: true });
+  const cashBefore = MONEY.moneyByDay(core, y, y).days[0].cash;
+  core.sql.exec('INSERT INTO grocery(bdate,cents,who,note,by,at) VALUES(?,?,?,?,?,?)', y, 1234, 'Made Up', '', 'ann', Date.now());
+  core.sql.exec('INSERT INTO grocery(bdate,cents,who,note,by,at) VALUES(?,?,?,?,?,?)', y, 500, 'Made Up', '', 'ann', Date.now());
+  core.sql.exec('INSERT INTO grocery(bdate,cents,who,note,by,at,void) VALUES(?,?,?,?,?,?,1)', y, 99999, 'Made Up', 'removed', 'ann', Date.now());   // a removed entry is not counted
+  core.sql.exec('INSERT INTO grocery(bdate,cents,who,note,by,at) VALUES(?,?,?,?,?,?)', m0, 700, 'Made Up', '', 'ann', Date.now());   // earlier in the month
+  let h = by(await ov(ann), hA);
+  assert.equal(h.yesterday.grocery, 1734); assert.equal(h.mtd.grocery, 1734 + (m0 === y ? 0 : 700));
+  assert.equal(h.yesterday.cash, cashBefore, 'grocery is not inside cash'); assert.equal(h.yesterday.card, 0, 'grocery is not inside credit card');
+  // card money: a credit-card payment dated to business day D
+  const st = core.kv('config', null), cardCode = (st.codes || []).find(k => k.type === 'CRED'); assert.ok(cardCode, 'template has a credit card payment code');
+  core.sql.exec("INSERT INTO lines(res,bdate,code,amount,user) VALUES(?,?,?,?,?)", b.id, y, cardCode.code, -4000, 'ann');
+  h = by(await ov(ann), hA); const m = MONEY.moneyByDay(core, y, y).days[0];
+  assert.equal(h.yesterday.card, 4000); assert.equal(h.yesterday.card, m.card);
+  assert.equal(h.yesterday.total, h.yesterday.cash + 4000 + 1734); assert.equal(h.yesterday.total, 5000 + 4000 + 1734);
+  assert.equal(h.mtd.total, h.mtd.cash + h.mtd.card + h.mtd.grocery); assert.equal(h.lastMonth.total, h.lastMonth.cash + h.lastMonth.card + h.lastMonth.grocery);
+  assert.ok('card' in h.vs && 'grocery' in h.vs && 'total' in h.vs);
+  // the grocery cash drawer never writes folio lines, so it cannot be in cash or card
+  assert.equal(core.rows("SELECT COUNT(*) n FROM lines WHERE upper(code) LIKE '%GROC%' OR lower(descr) LIKE '%grocer%'")[0].n, 0);
+  // front desk: no money rows at all
+  assert.ok(!by(await ov(deskA), hA).yesterday);
+  // the screen has the new rows and no "Last 30 days"
+  const fs = await import('node:fs'); const js = fs.readFileSync(path.join(repo, 'hotel/app/owner.js'), 'utf8');
+  for (const w of ["'Credit card'", "'Grocery'", "'Total revenue'", 'Total revenue = cash + credit card + grocery']) assert.ok(js.includes(w), w);
+  assert.ok(!/Last 30 days/.test(js) && !/spark/i.test(js));
 });
 await t('a login sees only the hotels it may open: Ann has two, Bob one; Bob cannot ask for Ann\'s hotel', async () => {
   const a = await ov(ann); assert.deepEqual(a.json.hotels.map(h => h.name), ['Alpha Inn', 'Alpha Two']); assert.ok(!by(a, hB));
@@ -57,11 +88,11 @@ await t('a login sees only the hotels it may open: Ann has two, Bob one; Bob can
 await t('the master sees the hotels he can open', async () => { const r = await ov(mst); assert.equal(r.status, 200); const ids = r.json.hotels.map(h => h.id); for (const id of [hA, hA2, hB]) assert.ok(ids.includes(id)); assert.equal(by(r, hA).money, true); });
 await t('housekeeping gets nothing; the front desk gets today\'s counts but no money; a manager gets everything', async () => {
   const k = await ov(hkA); assert.equal(k.status, 403); assert.equal((await ov(hkA, 'lite=1')).status, 403); assert.equal((await ov(hkA, 'hotels=' + hA)).status, 403);
-  const d = await ov(deskA); assert.equal(d.status, 200); const h = by(d, hA); assert.equal(h.money, false); assert.ok(!h.yesterday && !h.mtd && !h.spark); assert.equal(h.today.arrivalsLeft, 1); assert.deepEqual(d.json.hotels.map(x => x.id), [hA]);
+  const d = await ov(deskA); assert.equal(d.status, 200); const h = by(d, hA); assert.equal(h.money, false); assert.ok(!h.yesterday && !h.mtd); assert.equal(h.today.arrivalsLeft, 1); assert.deepEqual(d.json.hotels.map(x => x.id), [hA]);
   const g = await ov(mgrA); assert.equal(by(g, hA).money, true); assert.ok(by(g, hA).yesterday);
 });
 await t('the widget asks for the short answer (lite): today\'s counts only, for every hotel the login may open', async () => {
-  const r = await ov(ann, 'lite=1'); assert.equal(r.status, 200); assert.equal(r.json.lite, true); for (const h of r.json.hotels) { assert.ok(h.today); assert.ok(!h.yesterday && !h.spark && !h.mtd); }
+  const r = await ov(ann, 'lite=1'); assert.equal(r.status, 200); assert.equal(r.json.lite, true); for (const h of r.json.hotels) { assert.ok(h.today); assert.ok(!h.yesterday && !h.mtd); }
   assert.equal(by(r, hA).today.arrivalsLeft, 1); assert.equal((await ov(deskA, 'lite=1')).status, 200);
 });
 await t('nothing is changed and nothing private leaves: no guest names, no card or login details in the answer', async () => {

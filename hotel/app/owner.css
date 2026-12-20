@@ -13,7 +13,8 @@ main .own .own-tab th,main .own .own-tab td{padding:4px 10px;border-bottom:1px s
 .own .own-tab tr.own-sec th,.own .own-tab tr.own-sec td{background:#12233d!important;color:#fff;font-weight:700;padding-top:9px;padding-bottom:9px;letter-spacing:.02em}
 .own-tab tr.own-sec td small{font-weight:400}
 .own-d{margin-left:6px;font-weight:600}.own-d.up{color:#4fd18b}.own-d.dn{color:#ff7b7b}
-.own-spark{vertical-align:middle;margin-right:6px}.own-sp{font-size:.85em;color:#9db0cc}
+.own .own-tab tr.own-tot th,.own .own-tab tr.own-tot td{font-weight:700;color:#fff}main .own .own-tab tr.own-tot th:first-child{color:#fff!important;font-weight:700}
+.own-r.own-tot{font-weight:700}.own-r.own-tot span{color:#fff}
 .own-cards{display:none}
 .own-card{background:#12233d;border:1px solid #1d3050;border-radius:12px;padding:6px 14px 12px;margin:12px 0}
 .own-card h2{margin:4px 0;font-size:1.15em}
