@@ -345,9 +345,13 @@ test('TrivediAI: the owner turns it on and off per person in People and logins',
 
 test('TrivediAI pictures and video: only the site owner; made on the Mac; play, download, change it, cancel; nothing kept on the website', async () => {
   const st = (await owner.call('GET', '/api/tai/status')).data; assert.deepEqual(st.media, { ready: true, image: true, video: true, why: '' });
-  assert.equal((await member.call('GET', '/api/tai/status')).data.media, null);
-  assert.equal((await member.call('POST', '/api/tai/media', { mode: 'image', prompt: 'a cube' })).status, 403);
-  assert.equal((await member.call('GET', '/api/tai/file?job=abcdef123456')).status, 403);
+  // Dec 19 2026: ONE TrivediAI box. A login with only "ai" now has pictures and video; a login WITHOUT TrivediAI (staff) is still refused.
+  assert.equal((await staff.call('GET', '/api/tai/status')).data.media, undefined);
+  assert.equal((await staff.call('POST', '/api/tai/media', { mode: 'image', prompt: 'a cube' })).status, 403);
+  assert.equal((await staff.call('GET', '/api/tai/file?job=abcdef123456')).status, 403);
+  assert.deepEqual((await member.call('GET', '/api/tai/status')).data.media, { ready: true, image: true, video: true, why: '' });
+  assert.equal((await member.call('POST', '/api/tai/media', { mode: 'image', prompt: '  ' })).status, 400, 'allowed in (bad words are refused, not the person)');
+  assert.ok([400, 404].includes((await member.call('GET', '/api/tai/file?job=abcdef123456')).status), 'allowed in, but there is no such job of theirs (not a 403)');
   assert.equal((await owner.call('POST', '/api/tai/media', { mode: 'song', prompt: 'x' })).status, 400);
   assert.equal((await owner.call('POST', '/api/tai/media', { mode: 'image', prompt: '  ' })).status, 400);
 
@@ -411,9 +415,11 @@ test('TrivediAI pictures and video: only the site owner; made on the Mac; play, 
 
 test('TrivediAI Ad Maker: brand kit, a plan to check, then the ad is made with voice, captions, logo, music and ending card', async () => {
   const st = (await owner.call('GET', '/api/tai/status')).data; assert.deepEqual(st.ad, { ready: true, voice: true, captions: true, why: '' });
-  assert.equal((await member.call('GET', '/api/tai/status')).data.ad, null);
-  assert.equal((await member.call('POST', '/api/tai/ad', { script: 'A long enough script here' })).status, 403);
-  assert.equal((await member.call('GET', '/api/tai/brand')).status, 403);
+  assert.equal((await staff.call('GET', '/api/tai/status')).data.ad, undefined);   // no TrivediAI at all: refused
+  assert.equal((await staff.call('POST', '/api/tai/ad', { script: 'A long enough script here' })).status, 403);
+  assert.equal((await staff.call('GET', '/api/tai/brand')).status, 403);
+  assert.deepEqual((await member.call('GET', '/api/tai/status')).data.ad, { ready: true, voice: true, captions: true, why: '' });   // Dec 19 2026: "ai" alone is enough
+  assert.equal((await member.call('GET', '/api/tai/brand')).status, 200);
 
   // the brand kit: saved once on the Mac
   const bup = async (kind, off, body, total, name) => (await fetch(h.url + '/api/tai/brand/upload?kind=' + kind + '&offset=' + off + '&total=' + total + '&name=' + encodeURIComponent(name), { method: 'POST', headers: owner.hdr({ 'content-type': 'application/octet-stream' }), body })).json();
@@ -526,7 +532,8 @@ test('TrivediAI brand kit from a website: logo, name, phone, address and photos 
   });
   await new Promise(r => site.listen(0, '127.0.0.1', r)); const url = 'http://127.0.0.1:' + site.address().port + '/';
   try {
-    assert.equal((await member.call('POST', '/api/tai/brand/site', { url })).status, 403);
+    assert.equal((await staff.call('POST', '/api/tai/brand/site', { url })).status, 403);   // no TrivediAI at all
+    assert.notEqual((await member.call('POST', '/api/tai/brand/site', { url })).status, 403);   // Dec 19 2026: "ai" alone is enough
     assert.equal((await owner.call('POST', '/api/tai/brand/site', { url: 'ab' })).status, 400, 'too short to be a website or a business name');
     assert.equal((await owner.call('POST', '/api/tai/brand/site', { url: 'http://192.168.1.1/' })).status, 400, 'never the home network');
     const r = await owner.call('POST', '/api/tai/brand/site', { url }); assert.equal(r.status, 200, JSON.stringify(r.data));
@@ -614,8 +621,12 @@ test('TrivediAI shared with family: with "pictures, video & ads" ticked a login 
   // the box alone opens chat, pictures, video and the Ad Maker; a plain TrivediAI login still has chat only
   const st = (await bro.call('GET', '/api/tai/status')).data; assert.equal(st.can, true); assert.equal(st.admin, false);
   assert.deepEqual(st.media, { ready: true, image: true, video: true, why: '' }); assert.equal(st.ad.ready, true);
-  assert.equal((await member.call('POST', '/api/tai/media', { mode: 'image', prompt: 'a cube' })).status, 403);
-  assert.equal((await staff.call('POST', '/api/tai/media', { mode: 'image', prompt: 'a cube' })).status, 403);
+  assert.equal((await staff.call('POST', '/api/tai/media', { mode: 'image', prompt: 'a cube' })).status, 403);   // no TrivediAI: refused
+  assert.equal((await member.call('POST', '/api/tai/media', { mode: 'image', prompt: '  ' })).status, 400);   // Dec 19 2026: a plain TrivediAI login is let in too (this is only the empty-words check)
+  assert.equal((await member.call('GET', '/api/tai/status')).data.media.image, true);
+  // old data: a login that only has the old pictures box still counts as TrivediAI on, so nobody lost access
+  assert.equal((await bro.call('GET', '/api/me')).data.apps.ai, false); assert.equal((await bro.call('GET', '/api/tai/chats')).status, 200);
+  assert.equal((await bro.call('GET', '/api/tai/status')).data.build.allowed, false, 'old pictures-only data is not widened to coding');
 
   // each has their own brand kit; the owner's stays the owner's
   const bup = async (who, kind, body, name) => (await fetch(h.url + '/api/tai/brand/upload?kind=' + kind + '&offset=0&total=' + body.length + '&name=' + encodeURIComponent(name), { method: 'POST', headers: who.hdr({ 'content-type': 'application/octet-stream' }), body })).json();
@@ -826,7 +837,8 @@ test('TrivediAI with two computers (Dec 18 2026): the PC answers its own chat mo
     const pj = await made(owner, pic.data.job.id); assert.equal(pj.state, 'done', pj.error); assert.equal(pj.id, pic.data.job.id);
     assert.ok(cliCalls().slice(c0).some(c => arg(c, '--prompt') === 'a red bus made on the PC' && arg(c, '--output').startsWith(pdir)), 'made in the PC\'s folder');
     const f = await fetch(h.url + '/api/tai/file?job=' + pic.data.job.id, { headers: owner.hdr() }); assert.equal(f.status, 200); assert.equal(new TextDecoder().decode((await f.arrayBuffer()).slice(0, 7)), 'PICTURE');
-    assert.equal((await fetch(h.url + '/api/tai/file?job=' + pic.data.job.id, { headers: member.hdr() })).status, 403, 'not somebody else\'s');
+    assert.equal((await fetch(h.url + '/api/tai/file?job=' + pic.data.job.id, { headers: member.hdr() })).status, 400, 'not somebody else\'s (Dec 19 2026: a TrivediAI login is let in, but the job is the owner\'s: refused)');
+    assert.equal((await fetch(h.url + '/api/tai/file?job=' + pic.data.job.id, { headers: staff.hdr() })).status, 403, 'no TrivediAI at all');
     const ch = await owner.call('POST', '/api/tai/media', { mode: 'image', prompt: 'make it blue', from: pic.data.job.id }); assert.match(ch.data.job.id, /^pc/, '"Change this" stays where the picture is');
     assert.equal((await made(owner, ch.data.job.id)).state, 'done');
     const ph = await owner.call('POST', '/api/tai/media', { mode: 'image', prompt: 'me at the beach', source: true }); assert.doesNotMatch(ph.data.job.id, /^pc/, 'from his photo: the Mac (same person)');
@@ -1089,9 +1101,10 @@ test('TrivediAI browser helper: owner and desktop-helper logins only; the page a
   eyes = true;
   const page = { url: 'https://example.test/settings', title: 'Settings', text: 'Settings page. Save your changes.', elements: ['[12] button "Save"', '[7] input type=text name=q placeholder="Search" value="abc"'] };
   const body = { task: 'Press save on this page', history: [{ do: 'click', ref: 7, text: '', url: '', key: '', say: 'Opening the search box.', result: 'ok' }], page, shot: Buffer.from('fake jpeg bytes').toString('base64') };
-  assert.equal((await member.call('POST', '/api/tai/agent/step', body)).status, 403);
-  const no = await member.call('POST', '/api/tai/agent/step', body); assert.equal(no.data.error, 'The desktop helpers are not turned on for your login. Ask the owner to turn it on.');
-  assert.equal((await owner.call('GET', '/api/tai/status')).data.desk.allowed, true); assert.equal((await member.call('GET', '/api/tai/status')).data.desk.allowed, false);
+  assert.equal((await staff.call('POST', '/api/tai/agent/step', body)).status, 403);   // no TrivediAI at all
+  const no = await staff.call('POST', '/api/tai/agent/step', body); assert.equal(no.data.error, 'TrivediAI is not turned on for your login. Ask the owner to turn it on.');
+  assert.equal((await owner.call('GET', '/api/tai/status')).data.desk.allowed, true); assert.equal((await staff.call('GET', '/api/tai/status')).data.desk.allowed, false);
+  assert.equal((await member.call('GET', '/api/tai/status')).data.desk.allowed, true, 'Dec 19 2026: "ai" alone gives the desktop helpers');
   assert.equal((await owner.call('POST', '/api/tai/agent/step', { ...body, task: '' })).status, 400);
   assert.equal((await owner.call('POST', '/api/tai/agent/step', { ...body, task: 'x'.repeat(2001) })).status, 400);
   assert.equal((await owner.call('POST', '/api/tai/agent/step', { ...body, page: null })).status, 400);
@@ -1105,7 +1118,8 @@ test('TrivediAI browser helper: owner and desktop-helper logins only; the page a
   assert.equal(q.messages[1].images.length, 1); assert.equal(Buffer.from(q.messages[1].images[0], 'base64').toString(), 'fake jpeg bytes', 'the screenshot reached the picture reader');
   assert.match(q.messages[1].content, /Press save on this page/); assert.match(q.messages[1].content, /\[12\] button "Save"/); assert.match(q.messages[1].content, /Opening the search box/);
   // somebody else (even a signed-in member) cannot read the owner's step
-  assert.equal((await member.call('GET', '/api/tai/agent/read?id=' + st.data.id)).status, 403);
+  assert.equal((await staff.call('GET', '/api/tai/agent/read?id=' + st.data.id)).status, 403);
+  assert.equal((await member.call('GET', '/api/tai/agent/read?id=' + st.data.id)).status, 404, 'allowed in, but it is not their step');
   await makeUser('owner2', { admin: true }); const o2 = new Br('10.0.0.9'); await o2.login('owner2');
   assert.equal((await o2.call('GET', '/api/tai/agent/read?id=' + st.data.id)).status, 404);
   assert.equal((await owner.call('GET', '/api/tai/agent/read?id=nothere')).status, 404);
@@ -1122,8 +1136,9 @@ test('TrivediAI Computer mode: the whole screen goes to the picture reader; coor
   await makeUser('desk1', { apps: { ai: true, aidesk: true } }); const desk = new Br('10.0.0.31'); await desk.login('desk1');
   const shot = Buffer.from('fake screen jpeg').toString('base64');
   const body = { mode: 'screen', task: 'Open Notepad', history: [{ do: 'click', x: 10, y: 990, text: '', say: 'Opening Start.', result: 'Clicked.' }], screen: { width: 1920, height: 1080, apps: ['Untitled - Notepad', 'TrivediAI'], focused: 'TrivediAI' }, shot };
-  assert.equal((await member.call('POST', '/api/tai/agent/step', body)).status, 403);
-  assert.equal((await member.call('GET', '/api/tai/agent/read?id=x')).status, 403);
+  assert.equal((await staff.call('POST', '/api/tai/agent/step', body)).status, 403);   // no TrivediAI at all
+  assert.equal((await staff.call('GET', '/api/tai/agent/read?id=x')).status, 403);
+  assert.equal((await member.call('GET', '/api/tai/agent/read?id=x')).status, 404, 'Dec 19 2026: "ai" alone is let in (no such step)');
   assert.equal((await desk.call('GET', '/api/tai/status')).data.desk.allowed, true);
   assert.equal((await desk.call('POST', '/api/tai/agent/step', { ...body, shot: '' })).status, 400, 'a screenshot is required');
   assert.equal((await desk.call('POST', '/api/tai/agent/step', { ...body, screen: null })).status, 400);
@@ -1155,10 +1170,13 @@ test('TrivediAI build helper: owner and people with the coding switch only; bad 
   // status says who may build
   assert.equal((await owner.call('GET', '/api/tai/status')).data.build.allowed, true);
   assert.equal((await coder.call('GET', '/api/tai/status')).data.build.allowed, true);
-  assert.equal((await chat.call('GET', '/api/tai/status')).data.build.allowed, false);
-  assert.equal((await member.call('GET', '/api/tai/status')).data.build.allowed, false);
-  const no = await chat.call('POST', '/api/tai/build/step', body); assert.equal(no.status, 403); assert.equal(no.data.error, 'Building apps is not turned on for your login. Ask the owner to turn it on.');
-  assert.equal((await chat.call('GET', '/api/tai/build/read?id=x')).status, 403);
+  // Dec 19 2026: ONE TrivediAI box. "ai" alone now allows building; only a login WITHOUT TrivediAI is refused.
+  assert.equal((await chat.call('GET', '/api/tai/status')).data.build.allowed, true);
+  assert.equal((await member.call('GET', '/api/tai/status')).data.build.allowed, true);
+  assert.equal((await staff.call('GET', '/api/tai/status')).data.build.allowed, false);
+  const no = await staff.call('POST', '/api/tai/build/step', body); assert.equal(no.status, 403); assert.equal(no.data.error, 'Building apps is not turned on for your login. Ask the owner to turn it on.');
+  assert.equal((await staff.call('GET', '/api/tai/build/read?id=x')).status, 403);
+  assert.equal((await chat.call('GET', '/api/tai/build/read?id=x')).status, 404, 'allowed in (no such step)');
   for (const bad of ['../x', 'C:\\x', '/etc', 'a/../../b', '\\\\server\\share']) assert.equal((await coder.call('POST', '/api/tai/build/step', { ...body, project: { ...body.project, files: [{ path: bad, size: 1 }] } })).status, 400, bad);
   assert.equal((await coder.call('POST', '/api/tai/build/step', { ...body, project: { ...body.project, open: { '../x': 'a' } } })).status, 400);
   assert.equal((await coder.call('POST', '/api/tai/build/step', { ...body, task: '' })).status, 400);
@@ -1221,9 +1239,11 @@ test('TrivediAI files helper: owner and desktop-helper logins only; paths must b
   await makeUser('coder3', { apps: { ai: true, aicode: true } }); const coder = new Br('10.0.0.42'); await coder.login('coder3');
   const body = { task: 'Sort my Downloads by type', history: [{ do: 'list', path: 'Downloads', from: '', to: '', say: 'Looking.', result: 'ok' }], roots: [{ name: 'Downloads', path: 'Downloads' }],
     listing: [{ path: 'Downloads/a.jpg', size: 5, modified: '2026-11-03', kind: 'image' }, { path: 'Downloads/Taxes', size: 0, modified: '2026-10-01', kind: 'folder' }], open: { 'Downloads/notes.txt': 'hello' }, lastResult: 'Nothing yet' };
-  // the coding switch is not enough: Files mode is a desktop helper
-  const no = await coder.call('POST', '/api/tai/files/step', body); assert.equal(no.status, 403); assert.equal(no.data.error, 'The desktop helpers are not turned on for your login. Ask the owner to turn it on.');
-  assert.equal((await member.call('GET', '/api/tai/files/read?id=x')).status, 403);
+  // Dec 19 2026: one box: a login with TrivediAI ("ai", with or without the old coding switch) has the desktop helpers; one WITHOUT TrivediAI does not
+  const no = await staff.call('POST', '/api/tai/files/step', body); assert.equal(no.status, 403); assert.equal(no.data.error, 'The desktop helpers are not turned on for your login. Ask the owner to turn it on.');
+  assert.equal((await staff.call('GET', '/api/tai/files/read?id=x')).status, 403);
+  assert.equal((await member.call('GET', '/api/tai/files/read?id=x')).status, 404, 'allowed in (no such step)');
+  assert.equal((await coder.call('GET', '/api/tai/files/read?id=x')).status, 404);
   assert.equal((await fl.call('GET', '/api/tai/status')).data.desk.allowed, true);
   const bad = async (patch, why) => assert.equal((await fl.call('POST', '/api/tai/files/step', { ...body, ...patch })).status, 400, why);
   await bad({ task: '' }, 'no task'); await bad({ task: 'x'.repeat(4001) }, 'long task'); await bad({ roots: [] }, 'no folder'); await bad({ roots: [{ name: 'A/B' }] }, 'slash in a folder name'); await bad({ roots: Array(6).fill({ name: 'D' }) }, 'too many folders');
@@ -1255,7 +1275,8 @@ test('TrivediAI documents (Dec 19 2026): Word, Excel, PowerPoint, PDF files are 
   assert.equal((await staff.call('POST', '/api/tai/doc', { prompt: 'x' })).status, 403, 'only logins with TrivediAI');
   assert.equal((await member.call('POST', '/api/tai/doc', { prompt: '   ' })).status, 400);
   assert.equal((await member.call('POST', '/api/tai/doc', { prompt: 'x'.repeat(6001) })).status, 400);
-  assert.equal((await member.call('POST', '/api/tai/media', { mode: 'image', prompt: 'a cube' })).status, 403, 'pictures still need the pictures box');
+  assert.equal((await member.call('POST', '/api/tai/media', { mode: 'image', prompt: '  ' })).status, 400, 'Dec 19 2026: pictures come with the one TrivediAI box (only the empty-words check refuses)');
+  assert.equal((await staff.call('POST', '/api/tai/media', { mode: 'image', prompt: 'a cube' })).status, 403, 'no TrivediAI: no pictures');
 
   // a Word document for a person who has only the TrivediAI box (no pictures box)
   const r = await member.call('POST', '/api/tai/doc', { prompt: 'Make me a cleaning checklist for my hotel as a Word file', kind: 'word', context: '[Attached file: rooms.txt]\nRoom 1\n[End of rooms.txt]' }); assert.equal(r.status, 200, JSON.stringify(r.data));
@@ -1305,9 +1326,15 @@ test('TrivediAI chat decides itself (Dec 19 2026): "make a picture / video" make
   got = await ask(owner, "What's a good picture size for Facebook?"); assert.match(got.text, /^You asked: What's a good picture size/); assert.ok(!('make' in got.last), 'nothing to make'); assert.ok(seen[seen.length - 1].tools.some(t => t.function.name === 'make_picture'), 'the tools were there, the AI chose not to use them');
   // anything that is not the website chat (the page's own helper question, the Android app) is never given the tools
   got = await ask(owner, 'MAKEPIC rewrite this', { auto: false }); assert.ok(!('make' in got.last)); q = seen[seen.length - 1]; assert.ok(!q.tools.some(t => /^make_/.test(t.function.name))); assert.ok(!/cannot make pictures/.test(q.messages[0].content));
-  // a login without pictures & video: no tools, told plainly, and nothing is ever made
-  got = await ask(member, 'MAKEPIC make a picture of a cat'); assert.ok(!('make' in got.last)); q = seen[seen.length - 1];
-  assert.ok(!q.tools.some(t => /^make_/.test(t.function.name))); assert.match(q.messages[0].content, /cannot make pictures or videos for this person right now/);
+  // Dec 19 2026: ONE TrivediAI box: a login with only "ai" gets the picture tools too, and a login without TrivediAI cannot chat at all
+  got = await ask(member, 'MAKEPIC make a picture of a cat'); assert.equal(got.last.make.mode, 'image'); q = seen[seen.length - 1];
+  assert.ok(q.tools.some(t => /^make_/.test(t.function.name))); assert.ok(!/cannot make pictures or videos/.test(q.messages[0].content));
+  assert.equal((await staff.call('POST', '/api/tai/ask', { messages: [{ role: 'user', content: 'MAKEPIC make a picture of a cat' }], auto: true })).status, 403);
+  // when the Mac cannot make pictures right now (not set up): no tools, told plainly, and nothing is ever made
+  const off = { ready: false, image: false, video: false, why: 'not set up' }, hold = [];   // the real agent keeps refreshing its info, so the "off" answer is pinned for a moment
+  for (const w of ['mac', 'pc']) { const S0 = _studioTest.st(L, w), real = Object.getOwnPropertyDescriptor(S0, 'info'); hold.push([S0, real]); const cur = S0.info; if (cur) Object.defineProperty(S0, 'info', { configurable: true, get: () => ({ ...cur, media: off }), set() {} }); }
+  try { got = await ask(member, 'MAKEPIC make a picture of a cat'); assert.ok(!('make' in got.last)); q = seen[seen.length - 1];
+    assert.ok(!q.tools.some(t => /^make_/.test(t.function.name))); assert.match(q.messages[0].content, /cannot make pictures or videos for this person right now/); } finally { for (const [S0, real] of hold) { delete S0.info; if (real) Object.defineProperty(S0, 'info', real); } }
   // the page: no Picture / Video buttons in the mode bar; the internal modes, "again" and "change" stay; no word-guessing is used to pick a mode
   const app = fs.readFileSync(path.join(root, 'cloud/site/ai/app.js'), 'utf8');
   assert.ok(!/\['image', 'Picture'\]|\['video', 'Video'\]/.test(app), 'no Picture / Video buttons'); assert.match(app, /\[\['chat', 'Chat'\]\]\.concat\(adOn\(\)/);
@@ -1317,7 +1344,7 @@ test('TrivediAI chat decides itself (Dec 19 2026): "make a picture / video" make
 test('TrivediAI chat builds websites (Dec 19 2026): build_website is only offered to logins that may build and only from the desktop app; web pages in chat get Open preview / Download .html; the mode row wraps', async () => {
   await makeUser('builder1', { apps: { ai: true, aicode: true } }); const builder = new Br('10.0.0.31'); await builder.login('builder1');
   const ask = async (who, text, extra) => { const a = await who.call('POST', '/api/tai/ask', { messages: [{ role: 'user', content: text }], auto: true, ...extra }); assert.equal(a.status, 200, JSON.stringify(a.data)); return answer(who, a.data.id); };
-  const st = (await builder.call('GET', '/api/tai/status')).data; assert.equal(st.build.allowed, true); assert.equal((await member.call('GET', '/api/tai/status')).data.build.allowed, false);
+  const st = (await builder.call('GET', '/api/tai/status')).data; assert.equal(st.build.allowed, true); assert.equal((await member.call('GET', '/api/tai/status')).data.build.allowed, true); assert.equal((await staff.call('GET', '/api/tai/status')).data.build.allowed, false);
   // desktop app (build:true) + login that may build: the tool is there, the AI calls it, the page gets the request
   let got = await ask(builder, 'MAKESITE please build me a website for my motel', { build: true });
   assert.deepEqual(got.last.build, { request: 'A website for Sunrise Motel in Evansville with rooms and a contact page' }); assert.equal(got.text, 'On it.');
@@ -1338,8 +1365,10 @@ test('TrivediAI chat builds websites (Dec 19 2026): build_website is only offere
   // Android app (Dec 19 2026): the surface goes on to the Mac, and the page note says Open page
   got = await ask(owner, 'make it red', { surface: 'android', page: { name: 'Calc.html', html: '<html>PAGEMARK3</html>' } }); q = seen[seen.length - 1]; assert.match(q.messages[0].content, /running in the TrivediAI Android app/); assert.match(q.messages[0].content, /Open page and Share \.html/); assert.match(q.messages[0].content, /looking at this page open in the app \(Calc\.html\)/); assert.match(q.messages[0].content, /press Open page/); assert.match(q.messages[0].content, /PAGEMARK3/);
   got = await ask(owner, 'hello', { surface: 'bogus' }); q = seen[seen.length - 1]; assert.ok(!/Android app\. A web page/.test(q.messages[0].content), 'an unknown surface is not the Android one');
-  // a login that may NOT build never gets the tool, even if the page asks
-  got = await ask(member, 'MAKESITE build a website', { build: true }); assert.ok(!('build' in got.last)); q = seen[seen.length - 1]; assert.ok(!(q.tools || []).some(t => t.function.name === 'build_website')); assert.ok(!/build_website/.test(q.messages[0].content));
+  // a login without TrivediAI is refused outright; Dec 19 2026: a login with only "ai" may build, so it gets the tool when the desktop app asks
+  assert.equal((await staff.call('POST', '/api/tai/ask', { messages: [{ role: 'user', content: 'MAKESITE build a website' }], auto: true, build: true })).status, 403);
+  got = await ask(member, 'MAKESITE build a website', {}); assert.ok(!('build' in got.last), 'not from the plain website');
+  got = await ask(member, 'MAKESITE build a website', { build: true }); assert.ok('build' in got.last); q = seen[seen.length - 1]; assert.ok((q.tools || []).some(t => t.function.name === 'build_website'));
   // the page (static): web pages get Open preview + Download .html (never Word); Code starts from chat; the mode row wraps
   const app = fs.readFileSync(path.join(root, 'cloud/site/ai/app.js'), 'utf8'), css = fs.readFileSync(path.join(root, 'cloud/site/ai/style.css'), 'utf8');
   assert.match(app, /data-fact="open"[^]*Open preview/); assert.match(app, /data-fact="html"[^]*Download \.html/); assert.match(app, /\(document\|sheet\|pdfedit\|webpage\)/); assert.match(app, /isPage\(code\)/);

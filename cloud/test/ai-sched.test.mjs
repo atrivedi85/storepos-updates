@@ -119,7 +119,7 @@ test('a run: at the time the question goes to the Mac and the answer lands in th
   answers[0] = { text: 'Sunny, 41 F in Evansville.\n\nHeadlines: 1) ...' };
   await tick(1000); assert.equal(started.length, 1);   // due: asked the Mac
   const q = started[0]; assert.equal(q.messages[1].content, c.prompt); assert.match(q.messages[0].content, /scheduled task/); assert.equal(q.schedule, false);
-  assert.equal(q.media.image, false);   // a member without the pictures box cannot make them
+  assert.equal(q.media.image, true);   // Dec 19 2026: the one TrivediAI box also gives pictures (a login without TrivediAI cannot schedule at all: see the 'switched off' test)
   await tick(5000);   // the answer is read
   const ch = chatOf('member1', 'chat1'); assert.ok(ch, 'the chat was made'); assert.equal(ch.unread, 1);
   const a = ch.msgs.find(m => m.role === 'assistant'); assert.match(a.content, /Sunny/); assert.equal(a.sched.when, 'every weekday at 7:00 AM'); assert.ok(a.srv);
