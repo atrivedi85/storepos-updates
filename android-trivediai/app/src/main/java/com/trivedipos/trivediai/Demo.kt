@@ -79,7 +79,25 @@ object Demo {
                     .put(l("instagram", "https://www.instagram.com/sunrisemotel/", "website", "blocked", "Instagram needs a sign-in to show this page, so nothing could be read.", null)).put(l("facebook", "https://www.facebook.com/sunrisemotel.evv", "search", "ok", "Sunrise Motel — about text, 1 picture", null)))
                 .put("photos", JSONArray().put(ph("g1", "maps", true, true)).put(ph("g2", "maps", false, false)).put(ph("p1", "website", true, true)).put(ph("f1", "facebook", true, true))))
         }
-        S.cur = when (screen) { "home", "drawer" -> null; "files" -> files; "media", "ad" -> media; "docs" -> docs; "math" -> math; else -> chat }
+        // Dec 20 2026: made-up data for the gauge, Scheduled, Memory and chart screenshots
+        Gauge.info = LoadLogic.parse(JSONObject("""{"can":true,"online":true,"state":"busy","busy":2,"max":3,"waiting":1,"place":1,"cpu":46,"gpu":71,"memUsedGB":58,"memTotalGB":96,"model":"gpt-oss:120b",
+            "jobs":[{"kind":"chat","mine":true,"state":"running","left":null},{"kind":"video","mine":false,"state":"running","left":150},{"kind":"image","mine":true,"state":"waiting","left":null}]}"""))
+        val now = System.currentTimeMillis()
+        Sched.tasks.clear(); Sched.max = 10
+        Sched.tasks.add(SchedTask("s1", "Give me the weather for Evansville and today's news", "every weekday at 7:00 AM", "America/Chicago", "c9", false, now + 20 * 3600000L, now - 4 * 3600000L, "", false, false))
+        Sched.tasks.add(SchedTask("s2", "Make a list of rooms that are not cleaned yet and remind me to call housekeeping", "every day at 11:30 AM", "America/Chicago", "c9", true, 0, now - 30 * 3600000L, "", false, false))
+        Sched.tasks.add(SchedTask("s3", "Write the monthly note to my staff about the schedule", "on the 1st of every month at 9:00 AM", "America/Chicago", "c9", false, now + 11 * 86400000L, 0, "", false, false))
+        Mem.state = MemState(true, 100, listOf("Our hotel has 55 rooms", "I like short answers", "Evansville Inn is open all year", "Housekeeping starts at 9 am", "My brother helps with the front desk").mapIndexed { i, f -> MemFact("m$i", f) })
+        val chart = Chat("c6", "Sales by month", System.currentTimeMillis(), "", ArrayList(listOf(
+            u("Chart our room sales for the first half of the year. Also remember that our hotel has 55 rooms."),
+            a("Here are the room sales by month.\n\n```chart\n{\"type\":\"bar\",\"title\":\"Room sales by month\",\"labels\":[\"Jan\",\"Feb\",\"Mar\",\"Apr\",\"May\",\"Jun\"],\"series\":[{\"name\":\"2026\",\"values\":[18200,16400,21300,24800,27100,30500]},{\"name\":\"2025\",\"values\":[15900,15100,19800,22000,24600,26900]}]}\n```\n\nJune is the best month, and every month beat last year.")
+                .put("mem", JSONArray().put(JSONObject().put("op", "remember").put("fact", "Our hotel has 55 rooms"))),
+            u("Show how the rooms were booked, as a pie chart"),
+            a("```chart\n{\"type\":\"pie\",\"title\":\"Where bookings came from\",\"labels\":[\"Walk-in\",\"Booking.com\",\"Expedia\",\"Phone\"],\"series\":[{\"name\":\"Bookings\",\"values\":[120,340,180,60]}]}\n```\n\nBooking.com brings the most guests."))))
+        S.chats.add(0, chart)
+        S.cur = when (screen) {
+            "chart" -> chart
+            "home", "drawer" -> null; "files" -> files; "media", "ad" -> media; "docs" -> docs; "math" -> math; else -> chat }
         if (screen == "home") S.input = ""
         if (screen == "drawer") S.cur = math
     }

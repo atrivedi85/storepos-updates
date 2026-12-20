@@ -53,6 +53,7 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")   // real JSON in the JVM tests (Android's own is empty there)
     implementation("com.tom-roush:pdfbox-android:2.0.27.0")   // PDF skills: read the words of a PDF, change words in a PDF
 }
 configurations.all {
