@@ -1,10 +1,33 @@
 # Hotel Desk: START HERE (for ChatGPT / Codex and any new helper)
 
-Last brought up to date: **Dec 13, 2026** (by Claude). Read this whole file before your first Hotel Desk change.
+Last brought up to date: **Dec 20, 2026** (by Claude). Read this whole file before your first Hotel Desk change.
 It is the short version. The long history is `hotel/README.md` (130 KB) and the Log in the top-level `HANDOFF.md`
 (newest entries first). The rules for every AI in this repo are in `AGENTS.md` (ChatGPT) and `CLAUDE.md` (Claude): same rules.
 
 ---
+
+## 0. Where we are now (Dec 20, 2026)
+
+- **Live (cache tag `?v=20261220x`):**
+  - Phone notifications: `cloud/src/hotel-alerts.js`, `hotel/app/alerts.js`, `notify.js`.
+  - Works without internet: `offline.js`, `offcore.js`, `sw.js`. Housekeepers keep guest names in the offline copy; the owner chose this.
+  - Housekeeping screen: `hk.js`, `cloud/src/hotel-hk.js`.
+  - Check-in kiosk: `kiosk.js`, `cloud/src/hotel-kiosk.js`.
+  - **All my hotels** owner view (Run > All my hotels): `owner.js`, `cloud/src/hotel-overview.js`.
+    - Rows: Cash taken, Credit card, Grocery, and Total revenue (= cash + card + grocery; checks are not in it).
+    - "Last 30 days" was removed (owner's choice).
+  - Early check-in fee code ECI is never taxed.
+  - **What's new** box plus a list under the bell: `hotel/app/whatsnew.js`.
+    - **After every change staff will see, add an entry at the TOP of `WN_LIST`**: id = date + letter, then date, tag, title, 2-5 plain lines, and an optional one-line `hk` for housekeepers.
+- **Android app 1.1.0** is in Google Play production review (United States only) since Dec 20.
+  - The store listing must not mention the card terminal, Booking.com / Expedia, or the free trial.
+  - After approval, the owner tries the home-screen widget.
+- **Demo Inn** is filled with made-up guests (Dec 20) for Google's reviewers. Never put real guests there.
+- **Not tried on a real device yet:** widget, kiosk, push notifications (Firebase `HOTEL_FCM_KEY` may be missing; Notifications > "Send me a test" shows it), PAX terminal.
+- **Owner's next idea:** turn a feature on or off per hotel, set ONLY by the master on the Hotels page (Edit hotel window, `mHotelBox` in `hotel/app/app.js`).
+  - Copy how Setup > Features works (`moduleGate` in `cloud/src/hotel-rulesrun.js`, and "Switched-off features" in `app.js`), but store the switch with the master's hotel settings, so hotel owners and managers cannot change it.
+  - New hotels start OFF. Hotels that use the feature today stay ON. Switching it off hides the feature and the server refuses it, but deletes nothing.
+- **Tests now:** `node --no-warnings hotel/test/api.test.mjs "$PWD"` must say ALL 518 PASSED (or more). The cloud tests are 196. Never weaken a test.
 
 ## 1. What Hotel Desk is
 
