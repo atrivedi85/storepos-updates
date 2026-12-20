@@ -24,6 +24,16 @@ object Demo {
     private fun u(t: String) = JSONObject().put("role", "user").put("content", t)
     private fun a(t: String, meta: String = "gpt-oss:120b · 6.2 s") = JSONObject().put("role", "assistant").put("content", t).put("meta", meta).put("at", System.nanoTime())
 
+    /** spell1 / spell2: types "Please set an alaram " into the chat box through the real spelling code (made-up checker answers). spell1 has "Fix spelling as I type" off, so the suggestions line shows; spell2 has it on, so it fixes the word. */
+    fun typeSpell() {
+        Spell.fake = mapOf("alaram" to listOf("alarm", "alarms"))
+        Spell.autoOn = screen == "spell2"; Spell.noticeMs = 120000
+        val old = androidx.compose.ui.text.input.TextFieldValue("Please set an alaram", androidx.compose.ui.text.TextRange(20))
+        S.input = old.text; Spell.value = old
+        val nv = androidx.compose.ui.text.input.TextFieldValue("Please set an alaram ", androidx.compose.ui.text.TextRange(21))
+        val use = Spell.onChange(old, nv); Spell.value = use; S.input = use.text
+    }
+
     fun fill() {
         if (screen == "signin") { S.needSignIn = true; return }
         S.st = JSONObject().put("can", true).put("name", "Arpit Trivedi").put("admin", true).put("online", true).put("ready", true)

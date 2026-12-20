@@ -32,6 +32,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -44,6 +47,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -460,6 +466,7 @@ fun Composer(tick: Int) {
     val micPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) Voice.toggle(ctx, { S.input }, { S.input = it }, { S.say(it) }) else S.say("Allow the microphone to speak to TrivediAI.") }
     val notePerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     val busy = S.busy != null
+    LaunchedEffect(Unit) { Spell.init(ctx); if (Api.demo && Demo.screen.startsWith("spell")) Demo.typeSpell() }
     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
     val kb = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     LaunchedEffect(S.focusInput) { if (S.focusInput > 0) { delay(250); try { focus.requestFocus(); kb?.show() } catch (e: Exception) { } } }   // "Ask for a change" from a page
@@ -467,13 +474,16 @@ fun Composer(tick: Int) {
     fun send() {
         if (busy) { S.stop(); return }
         if (S.modesOn && Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) notePerm.launch(Manifest.permission.POST_NOTIFICATIONS)
-        Voice.stopAll(); S.send()
+        Voice.stopAll(); Spell.beforeSend { S.send() }
     }
     Column(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 6.dp)) {
         if (S.modesOn) Modes()
+        SpellRow()
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(T.panel).border(1.dp, T.line, RoundedCornerShape(24.dp)).padding(top = 6.dp)) {
             Attachments()
-            BasicTextField(S.input, { S.input = it; S.guess() }, textStyle = TextStyle(color = T.ink, fontSize = 16.sp, lineHeight = 22.sp), cursorBrush = SolidColor(T.sun), maxLines = 8,
+            val tf = Spell.cur()
+            BasicTextField(tf, { nv -> val use = Spell.onChange(tf, nv); Spell.value = use; S.input = use.text; S.guess() }, textStyle = TextStyle(color = T.ink, fontSize = 16.sp, lineHeight = 22.sp), cursorBrush = SolidColor(T.sun), maxLines = 8,
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, autoCorrect = true, keyboardType = KeyboardType.Text),
                 modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(horizontal = 16.dp, vertical = 10.dp).focusRequester(focus),
                 decorationBox = { inner -> Box { if (S.input.isEmpty()) Text(placeholder(), color = T.dim, fontSize = 16.sp); inner() } })
             Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -499,8 +509,33 @@ fun Composer(tick: Int) {
             }
         }
         Text(fine(), color = T.dim, fontSize = 11.5.sp, modifier = Modifier.fillMaxWidth().padding(top = 5.dp, start = 8.dp, end = 8.dp))
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { Spell.setAuto(!Spell.autoOn) }.padding(start = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Fix spelling as I type", color = T.mut, fontSize = 12.sp, modifier = Modifier.weight(1f))
+            Switch(Spell.autoOn, { Spell.setAuto(it) }, modifier = Modifier.scale(0.7f).height(30.dp), colors = SwitchDefaults.colors(checkedTrackColor = T.sun, checkedThumbColor = T.night, uncheckedTrackColor = T.line, uncheckedThumbColor = T.mut, uncheckedBorderColor = T.line))
+        }
     }
 }
+
+/** The "Did you mean" line above the chat box: alaram -> alarm, up to 3 taps, and Keep. After an automatic fix: Changed "x" to "y" and Undo. */
+@Composable private fun SpellRow() {
+    val w = Spell.shown; val n = Spell.notice
+    if (w == null && n == null) return
+    Row(Modifier.fillMaxWidth().padding(bottom = 6.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (w != null) {
+            Text(w.word, color = T.bad, fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 6.dp))
+            Text("\u2192", color = T.dim, fontSize = 14.sp)
+            if (w.suggestions.isEmpty()) Text("no suggestion", color = T.dim, fontSize = 13.sp)
+            w.suggestions.forEach { x -> SpellChip(x, T.ink, "Change ${w.word} to $x") { Spell.replace(w, x) } }
+            SpellChip("\u00d7 Keep", T.mut, "Keep the spelling ${w.word} and stop asking") { Spell.keepWord(w) }
+        } else if (n != null) {
+            Text("Changed \u201c${n.orig}\u201d to \u201c${n.fixed}\u201d", color = T.mut, fontSize = 13.sp, modifier = Modifier.padding(start = 6.dp))
+            if (Spell.canUndo()) { Text("\u00b7", color = T.dim, fontSize = 14.sp); SpellChip("Undo", T.go, "Undo: put ${n.orig} back") { Spell.undo() } }
+        }
+    }
+}
+@Composable private fun SpellChip(label: String, color: Color, desc: String, click: () -> Unit) =
+    Text(label, color = color, fontSize = 14.sp, modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(T.panel).border(1.dp, T.line, RoundedCornerShape(16.dp))
+        .semantics { contentDescription = desc }.clickable(onClick = click).padding(horizontal = 12.dp, vertical = 6.dp))
 
 private fun placeholder() = if (S.editsNow()) "Say what to change in the " + (if (S.editable()?.s("mode") == "ad") "ad" else "video") + " above" else when (S.mode) { "doc" -> "Say what to make, for example: a cleaning checklist for my hotel"; "image" -> if (S.attach != null) "Say what to change in the picture" else "Describe the picture to make"
     "video" -> if (S.attach != null) "Say what the video should show" else "Describe the video to make"; "ad" -> "Paste your ad script here"; else -> if (Voice.listening) "Listening…" else "Ask TrivediAI anything" }
