@@ -1016,6 +1016,7 @@ await t('sign out ends the session; no password or mail password is stored in pl
 { const AT = await import('./aicheckin.test.mjs'); n += AT.count; }   // AI Check-in: ID photo + sentence -> card, Check in now / Save for the desk, ID photo storage, who may look, backup, clean-up (stand-in AI PC)
 { const AS = await import('./assist.test.mjs'); n += AS.count; }   // Ask Hotel Desk: question -> one read-only lookup, roles, no card data, AI PC off (stand-in AI PC)
 { const CT = await import('./card.test.mjs'); n += CT.count; }   // card terminal (PAX A35): pairing, sale/void/refund, unknown, one at a time, no card data (fake Card Helper on the real POSLink driver + pretend terminal)
+{ const KT = await import('./kiosk.test.mjs'); n += KT.count; }   // tablet check-in kiosk: find rules + rate limit, staff approval before check-in, signature / ID stored, payment amount from the server, the kiosk token reaches nothing else
 { const LT = await import('./ailearn.test.mjs'); n += LT.count; }   // AI learning loops: what staff asked (masked, thumbs), the new lookups, what the AI misread on IDs (counts only), yellow "check this" boxes
 { const AT = await import('./autoaudit.test.mjs'); n += AT.count; }   // the automatic night audit (on by default), its safety guard, the saved paperwork and Night Audit History
 { const NT = await import('./notify.test.mjs'); n += NT.count; }   // the notification bell and the Activity log book

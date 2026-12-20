@@ -1,0 +1,43 @@
+/* Hotel Desk tablet check-in kiosk (kiosk.js). Staff window: the normal Hotel Desk look. Guest screens (body.kiosk): light, friendly, very large text for a tablet. */
+html:has(body.kiosk),html.look2:has(body.kiosk),body.kiosk,html.look2 body.kiosk{background:#f4f1ea;overflow:auto}
+body.kiosk > *:not(#app):not(#modal):not(#toast):not(script){display:none!important}
+body.kiosk #modal .mback:not(#kiw){display:none}
+.kiroot{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:28px 40px;color:#1d2a3a;font-size:26px;position:relative}
+.kibody{width:100%;max-width:880px;display:flex;flex-direction:column;gap:18px}
+.kihead{font-size:24px;letter-spacing:.08em;text-transform:uppercase;color:#7a5c2e;font-weight:700}
+.kih1{font-size:44px;line-height:1.15;margin:0;color:#14213d}
+.kip{margin:0;font-size:28px;line-height:1.4}.kibigp{font-size:34px}
+.kismall{margin:0;font-size:20px;color:#5b6b85}
+.kilab{display:flex;flex-direction:column;gap:8px;font-size:24px;font-weight:600}
+.kiin{font-size:32px;min-height:68px;padding:12px 18px;border:2px solid #b9c3d3;border-radius:14px;background:#fff;width:100%}
+.kiin:focus{outline:4px solid #1f5fbf55;border-color:#1f5fbf}
+.kirow{display:flex;gap:16px;flex-wrap:wrap}
+.kibtn{display:inline-flex;align-items:center;justify-content:center;font-size:30px;font-weight:700;min-height:84px;padding:0 36px;border-radius:18px;background:#1f5fbf;color:#fff;border:0;cursor:pointer;flex:1 1 280px;text-align:center}
+.kibtn.green{background:#1e9e5a}.kibtn.ghost{background:#fff;color:#1f3a63;border:2px solid #b9c3d3}
+.kibody>.kibtn{flex:none}
+.kibtn:active{transform:scale(.98)}
+.kicard{background:#fff;border-radius:20px;padding:22px 28px;box-shadow:0 2px 14px #0001;display:flex;flex-direction:column;gap:6px;font-size:26px}
+.kibig{font-size:42px;font-weight:800;color:#14213d}
+.kierr{margin:0;padding:12px 18px;background:#fde8e8;color:#a12020;border-radius:12px;font-size:24px}
+.kiok{margin:0;color:#157a45;font-weight:700;font-size:28px}
+.kiprog{font-size:22px;color:#5b6b85}
+.kipol{max-height:230px;overflow:auto;background:#fff;border:2px solid #d5dbe6;border-radius:14px;padding:6px 20px;font-size:21px;line-height:1.45}
+.kichk{display:flex;gap:14px;align-items:center;font-size:26px}.kichk input{width:34px;height:34px}
+.kisig{position:relative;background:#fff;border:3px dashed #b9c3d3;border-radius:16px;touch-action:none}
+.kisig canvas{display:block;width:100%;height:220px;touch-action:none}
+.kisig.has{border-style:solid;border-color:#1f5fbf}.kisighint{position:absolute;left:0;right:0;top:50%;text-align:center;color:#b0b8c6;font-size:26px;pointer-events:none;transform:translateY(-50%)}.kisig.has .kisighint{display:none}
+.kihide{position:absolute;left:-9999px;width:1px;height:1px}
+.kistaff{position:absolute;right:14px;bottom:10px;font-size:15px;color:#c9c2b4;text-decoration:none;padding:10px}
+.kiwarn{position:fixed;left:0;right:0;bottom:0;background:#14213d;color:#fff;text-align:center;padding:18px;font-size:26px;z-index:70}
+.kimask{position:fixed;inset:0;background:rgba(20,33,61,.85);display:flex;align-items:center;justify-content:center;z-index:80}
+.kipin{background:#fff;border-radius:22px;padding:30px 36px;width:min(560px,92vw);display:flex;flex-direction:column;gap:14px}.kipin h2{margin:0;font-size:34px}.kipin p{margin:0;font-size:22px}
+/* the staff window */
+#kiw .kiwc{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:8px 0;background:#fff}
+#kiw .kiwrow{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:6px 0}
+#kiw .kiwwarn{color:#8a5a00;background:#fff4d6;border-radius:6px;padding:4px 8px;margin:4px 0;font-size:14px}
+#kiw .kiwact{display:flex;gap:10px;margin-top:8px}
+#kiw .kiwdec{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}#kiw .kiwdec[hidden]{display:none}
+#kiw .kiwdec input{flex:1 1 260px}
+#kiw .kiwset{border-top:1px solid var(--line);margin-top:14px;padding-top:8px}
+#kiw .kipic{max-width:100%;max-height:200px;border:1px solid var(--line);border-radius:6px;background:#fff;margin-top:6px}
+#kiw .kiwstart{margin:8px 0}

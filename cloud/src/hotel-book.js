@@ -9,6 +9,7 @@ import { offer, ctxFor, availAt, restrAt, nightRateFor, typeInfoOf, addDays, nig
 import { icalExport } from './hotel-channels.js';
 import { mediaGet, roomTotal, feeAmount } from './hotel-sell.js';
 import { pcLine, pcView, pcSave } from './hotel-precheck.js';
+import { publicKiosk } from './hotel-kiosk.js';
 
 const now = () => Date.now();
 const clip = (s, n) => String(s == null ? '' : s).trim().slice(0, n);
@@ -205,6 +206,7 @@ export function publicHandle(core, req) {
       if (p === '/pub/pcview') return { status: 200, json: pcView(core, c, req, q.token) };
       if (req.method !== 'POST') throw err(404, 'Not found.'); return pcSave(core, c, req, b);
     }
+    if (p === '/pub/kiosk') return publicKiosk(core, c, req);   // the tablet check-in kiosk: needs its own secret token (hotel-kiosk.js); works even when online booking is off
     if (p === '/pub/wifiinfo') return { status: 200, json: UF.portalInfo(core, c, req.hotel) };   // the hotel Wi-Fi sign-in page (hotel-unifi.js); works without online booking
     if (p === '/pub/wifiauth') return UF.extAuth(core, c, req, limited);   // UniFi External Authorization posts the guest's room number + last name here (hotel-unifi.js)
     if (p === '/pub/wifilogin') { if (req.method !== 'POST') throw err(404, 'Not found.'); return UF.portalLogin(core, c, req, limited); }
