@@ -63,6 +63,12 @@ function pageNote(pg, desktop, android) {
     'Here is the current page:\n```html\n' + html + '\n```';
 }
 export const NO_MEDIA = '\n\nYou cannot make pictures or videos for this person right now. If they ask for one, say so plainly and do not pretend to have made it.';
+export function trimHistory(msgs) {   // keeps the newest messages that fit MAX_MSGS / MAX_CHARS; a too-long older message is cut short with a note
+  for (const m of msgs.slice(0, -1)) if (m.content.length > MAX_ONE) m.content = m.content.slice(0, 2000) + '\n[... the rest of this earlier message was left out because it was very long ...]';
+  while (msgs.length > MAX_MSGS || (msgs.length > 1 && msgs.reduce((n, m) => n + m.content.length, 0) > MAX_CHARS)) msgs.splice(0, 1);
+  while (msgs.length > 1 && msgs[0].role !== 'user') msgs.splice(0, 1);   // the history starts with a question
+  return msgs;
+}
 const fname = s => String(s || '').replace(/[\u0000-\u001f\\/:*?"<>|]/g, ' ').trim().slice(0, 120);
 export const SYSTEM = 'You are TrivediAI, an AI assistant on trivedipos.com. You run on Trivedi POS\'s own computer, not on another company\'s servers. Answer clearly and get to the point. When you write code, put it in a code block. If you are not sure of something, say so plainly instead of guessing. Files the person attaches are given to you as text inside their message.\n\n' +
   'FILES (Dec 16 2026): this chat turns special code blocks into files the person can download. Use them whenever the person asks for a file, a document to print, or a spreadsheet:\n' +
@@ -278,8 +284,9 @@ export async function aiUser(L, req, p, me, H) {
       let notes = memoryNote(L.sql, me.username);   // what the AI knows about this person (their Memory panel; off = nothing sent and no remember tool); the project's notes come after it and stay last
       if (b.project && chatId(b.project)) { const pr = L.sql.exec('SELECT name, notes FROM tai_proj WHERE user=? AND id=?', me.username, chatId(b.project)).toArray()[0]; if (pr && pr.notes.trim()) notes += '\n\nThis chat is in the person\'s project "' + pr.name + '". Their notes for the project (follow them):\n' + pr.notes; }
       if (!msgs.length || msgs[msgs.length - 1].role !== 'user') return H.json(400, { error: 'Type a question first.' });
-      if (msgs.length > MAX_MSGS) return H.json(400, { error: 'This chat is very long. Start a new chat.' });
-      if (msgs.some(m => m.content.length > MAX_ONE) || msgs.reduce((n, m) => n + m.content.length, 0) > MAX_CHARS) return H.json(400, { error: 'That is too much text for one chat. Shorten it or start a new chat.' });
+      // Dec 19 2026: a long chat no longer stops with "too much text": the newest messages go, the oldest are left out (the question itself must still fit)
+      if (msgs[msgs.length - 1].content.length > MAX_ONE) return H.json(400, { error: 'That is too much text for one chat. Shorten it or start a new chat.' });
+      trimHistory(msgs);
       const prev = M.run.get(me.username);
       if (prev) { try { const r = (await rpcOn(L, W(prev), 'ai_read', { id: bare(prev), from: 1e9 })).data; if (!r.done) return H.json(429, { error: 'Your last question is still being answered. Wait for it or press Stop.' }); } catch (e) { /* that answer is gone */ } M.run.delete(me.username); }
       // Which computer answers: the one that has the model asked for; if both have it, the less busy one; pictures in a question go to the
