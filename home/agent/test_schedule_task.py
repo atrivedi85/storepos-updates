@@ -117,7 +117,7 @@ class ScheduleTask(unittest.TestCase):
         self.assertNotIn('remember', names)
 
     def test_version(self):
-        self.assertIn(th.VERSION, ('1.26.0', '1.27.0', '1.27.1'))   # 1.27.0 added memory and charts on top of scheduling
+        self.assertIn(th.VERSION, ('1.26.0', '1.27.0', '1.27.1', '1.27.2'))   # 1.27.0 added memory and charts on top of scheduling
 
 
 if __name__ == '__main__':
