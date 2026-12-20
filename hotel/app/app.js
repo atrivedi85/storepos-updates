@@ -1841,7 +1841,7 @@ function sdTaxesPage() {
 function sdCodesPage(c) {
   const th = ['Code', 'Name', 'Type'].concat(c.taxes.map(t => esc(t.code)), ['']);
   const rows = SD.rows.map((k, i) => ({ k, i }));
-  return `<p class="hint">Everything that can be posted to a guest's bill. ROOM and MISC are charges; CASH, CRED, AREC and GFTCRD are payments; ADMIN is for write-offs. Tick the taxes each charge gets. RM (Room Charge) must stay: the night audit posts it.</p>
+  return `<p class="hint">Everything that can be posted to a guest's bill. ROOM and MISC are charges; CASH, CRED, AREC and GFTCRD are payments; ADMIN is for write-offs. Tick the taxes each charge gets. RM (Room Charge) must stay: the night audit posts it. The early check-in fee (ECI, or any charge named early check-in) never gets tax.</p>
     <div class="bar"><input id="codeQ" type="search" placeholder="Quick search" style="max-width:260px" aria-label="Quick search"></div>` +
     sdTable(th, rows.map(({ k, i }) => `<td>${sdIn(i, 'code', k.code, '', 'maxlength="8" style="width:80px;text-transform:uppercase"')}</td><td>${sdIn(i, 'name', k.name, '', 'maxlength="60"')}</td><td>${sdSel('type', k.type, CODE_TYPES)}</td>${c.taxes.map(t => `<td class="ctr"><input type="checkbox" data-f="tax" data-v="${esc(t.code)}" ${(k.tax || []).includes(t.code) ? 'checked' : ''} aria-label="${esc(t.code)}"></td>`).join('')}${sdDelBtn(i, k.code === 'RM')}`), { empty: 'No posting codes.' }) + sdFoot('+ Add Posting Code');
 }

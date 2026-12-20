@@ -29,6 +29,28 @@ await t('"Deposit Kept (no tax)" is a charge every hotel has: exactly the amount
   c2.codes.push({ code: 'SECD', name: 'Security deposit forfeited', type: 'MISC', tax: [] }); core.setKv('config', c2); core.sql.exec("DELETE FROM kv WHERE k='depCode'"); core.addDepositCode(); assert.ok(!core.kv('config').codes.some(x => x.code === 'DEPK'));
 });
 
+await t('early check-in fee (owner, Dec 20 2026): never taxed, whatever is ticked; every hotel gets one', async () => {
+  const k = cfg.codes.find(x => x.code === 'ECI'); assert.ok(k, 'a new hotel has it'); assert.deepEqual(k.tax, []); assert.equal(k.type, 'MISC');
+  const n0 = lines().length, b0 = bal(); await okOp('post', { res: id, kind: 'charge', code: 'ECI', amount: 2500, comment: 'in at 10 am' });
+  assert.deepEqual(lines().slice(n0).map(l => [l.code, l.amount]), [['ECI', 2500]]); assert.equal(bal() - b0, 2500);
+  // someone ticks the taxes in Setup > Posting Codes: the save takes them off again
+  const c0 = (await call('GET', '/state')).json.config; const codes = c0.codes.map(x => x.code === 'ECI' ? { ...x, tax: c0.taxes.map(t => t.code) } : x);
+  await okOp('configSave', { config: { codes } }); assert.deepEqual(core.kv('config').codes.find(x => x.code === 'ECI').tax, []);
+  // even if the stored setting has taxes (an old hotel, a hand-made code), posting adds none, also with "the amount already includes tax"
+  const c = core.kv('config'); c.codes.push({ code: 'EARLY', name: 'Early check-in', type: 'ROOM', tax: c.taxes.map(t => t.code) }); core.setKv('config', c);
+  const n1 = lines().length; await okOp('post', { res: id, kind: 'charge', code: 'EARLY', amount: 3000 }); assert.deepEqual(lines().slice(n1).map(l => [l.code, l.amount]), [['EARLY', 3000]]);
+  const n2 = lines().length; await okOp('post', { res: id, kind: 'charge', code: 'EARLY', amount: 3000, inclTax: true }); assert.deepEqual(lines().slice(n2).map(l => [l.code, l.amount]), [['EARLY', 3000]]);
+  // a hotel made before this change: its taxed early check-in charge loses the tax once; the room charge and late check-out keep theirs
+  const c2 = core.kv('config'); c2.codes = c2.codes.filter(x => x.code !== 'ECI' && x.code !== 'EARLY'); c2.codes.push({ code: 'ECI', name: 'Early Check-in', type: 'MISC', tax: ['T1', 'T2'] }, { code: 'LCO', name: 'Late Check-out', type: 'MISC', tax: ['T1', 'T2'] }); core.setKv('config', c2);
+  core.sql.exec("DELETE FROM kv WHERE k='eciNoTax'"); core.earlyCheckinNoTax(); const c3 = core.kv('config');
+  assert.deepEqual(c3.codes.find(x => x.code === 'ECI').tax, []); assert.deepEqual(c3.codes.find(x => x.code === 'LCO').tax, ['T1', 'T2']); assert.ok(c3.codes.find(x => x.code === 'RM').tax.length > 0);
+  assert.equal(c3.codes.filter(x => x.code === 'ECI').length, 1, 'no second one added');
+  // a hotel with no early check-in charge gets one, only once
+  c3.codes = c3.codes.filter(x => x.code !== 'ECI'); core.setKv('config', c3); core.sql.exec("DELETE FROM kv WHERE k='eciNoTax'"); core.earlyCheckinNoTax();
+  assert.deepEqual(core.kv('config').codes.find(x => x.code === 'ECI'), { code: 'ECI', name: 'Early Check-in Fee (no tax)', type: 'MISC', tax: [] });
+  const c4 = core.kv('config'); c4.codes = c4.codes.filter(x => x.code !== 'ECI'); core.setKv('config', c4); core.earlyCheckinNoTax(); assert.ok(!core.kv('config').codes.some(x => x.code === 'ECI'), 'only once');
+});
+
 await t('"the amount already includes tax": the pre-tax amount is worked out so the folio grows by exactly what was typed', async () => {
   const k = cfg.codes.find(x => x.code === 'PET'); assert.ok(k.tax.length >= 2, 'the pet charge is taxed');
   for (const total of [2500, 10000, 11024, 1999, 33333, 7, 100]) {

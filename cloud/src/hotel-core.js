@@ -93,7 +93,7 @@ function starterConfig(template) {
   const all = ['T1', 'T2', 'T3'];
   const C = (code, name, type, tax) => ({ code, name, type, tax: tax || [] });
   const codes = [C('RM', 'Room Charge', 'ROOM', all), C('NS', 'No Show Charge', 'ROOM', all), C('CXL', 'Cancellation / Early Check-out', 'ROOM', all), C('RL', 'Rollaway Charge', 'ROOM', all),
-    C('PET', 'Pet Charge', 'MISC', all), C('DAMG', 'Damages / Missing items', 'MISC'), C('DEPK', 'Deposit Kept (no tax)', 'MISC'), C('MS', 'Miscellaneous', 'MISC'), C('MR', 'Meeting Room', 'MISC', ['T1']), C('LV', 'Valet / Laundry', 'MISC', ['T1']),
+    C('PET', 'Pet Charge', 'MISC', all), C('DAMG', 'Damages / Missing items', 'MISC'), C('DEPK', 'Deposit Kept (no tax)', 'MISC'), C('ECI', 'Early Check-in Fee (no tax)', 'MISC'), C('MS', 'Miscellaneous', 'MISC'), C('MR', 'Meeting Room', 'MISC', ['T1']), C('LV', 'Valet / Laundry', 'MISC', ['T1']),
     C('LD', 'Phone Charge', 'MISC', ['T1']), C('FX', 'Fax Charge', 'MISC', ['T1']),
     C('CA', 'Cash', 'CASH'), C('CK', 'Check', 'CASH'), C('VI', 'Visa', 'CRED'), C('MC', 'Master Card', 'CRED'), C('AX', 'American Express', 'CRED'), C('DS', 'Discover', 'CRED'),
     C('DB', 'Direct Bill', 'AREC'), C('GC', 'Gift Card', 'GFTCRD'), C('GR', 'Guest Refund', 'CASH'), C('PO', 'Cash Paid Out', 'CASH'), C('WO', 'Write-off', 'ADMIN'), C('ADM', 'Admin.', 'ADMIN')];
@@ -119,6 +119,9 @@ const idNorm = x => String(x || '').replace(/[^a-z0-9]/gi, '').toLowerCase();
 const nameNorm = x => String(x || '').trim().toLowerCase();
 
 // The taxes of a charge plus the taxes of the room charge (owner, Dec 7 2026: recurring charges and pet fees get sales tax AND innkeeper's tax).
+// Owner (Dec 20 2026): "make sure it does not charge tax on the early check-in fee". A charge named early check-in (or code ECI) never gets tax,
+// whatever boxes are ticked in Setup > Posting Codes.
+export const noTaxCharge = k => !!k && (String(k.code || '').toUpperCase() === 'ECI' || /\bearly[\s-]*check[\s-]*in\b/i.test(String(k.name || '')));
 export function taxWithRoom(c, k) { const rm = (c.codes || []).find(x => x.code === 'RM') || (c.codes || []).find(x => x.type === 'ROOM') || {}; return [...new Set([...(k.tax || []), ...(rm.tax || [])])].filter(tc => (c.taxes || []).some(t => t.code === tc)); }
 
 export class HotelCore {
@@ -554,7 +557,7 @@ export class HotelCore {
   // The pre-tax amount whose taxes (worked out the same way postCharge does, exemptions included) add up to `total`. When no amount lands
   // exactly on the cent (rare, with several taxes), the closest one that does not go over.
   preTax(r, c, k, total) {
-    const pcts = (k.tax || []).map(tc => c.taxes.find(x => x.code === tc)).filter(t => t && !RW.taxExempt(this, c, r, t)).map(t => t.pct); if (!pcts.length) return total;
+    const pcts = (noTaxCharge(k) ? [] : k.tax || []).map(tc => c.taxes.find(x => x.code === tc)).filter(t => t && !RW.taxExempt(this, c, r, t)).map(t => t.pct); if (!pcts.length) return total;
     const withTax = b => b + pcts.reduce((s, p) => s + Math.round(b * p / 100), 0), guess = Math.round(total / (1 + pcts.reduce((s, p) => s + p, 0) / 100)); let best = 0;
     for (let b = guess + 3; b >= Math.max(1, guess - 3); b--) { const w = withTax(b); if (w === total) return b; if (w < total && !best) best = b; }
     return best || Math.max(1, guess);
@@ -572,10 +575,18 @@ export class HotelCore {
     for (const k of c.codes) if (['ROOM', 'MISC'].includes(k.type) && (k.code === 'PET' || /\bpets?\b/i.test(k.name))) { const t = taxWithRoom(c, k); if (t.length > (k.tax || []).length) { k.tax = t; ch++; } }
     if (ch) { this.setKv('config', c); this.log('system', 'pet charges now get the same taxes as the room charge'); } this.setKv('petTax', { at: now() });
   }
+  // Once per hotel (owner, Dec 20 2026): no tax on the early check-in fee. An early check-in charge loses its taxes; a hotel with none gets
+  // "Early Check-in Fee (no tax)" (code ECI) so the desk has one to post.
+  earlyCheckinNoTax() {
+    if (this.kv('eciNoTax', null)) return; const c = this.kv('config', null); if (!c || !Array.isArray(c.codes)) return; let ch = 0;
+    for (const k of c.codes) if (['ROOM', 'MISC'].includes(k.type) && noTaxCharge(k) && (k.tax || []).length) { k.tax = []; ch++; this.log('system', 'the charge "' + k.name + '" no longer gets tax (early check-in fee)'); }
+    if (!c.codes.some(k => ['ROOM', 'MISC'].includes(k.type) && noTaxCharge(k)) && !c.codes.some(k => k.code === 'ECI')) { c.codes.push({ code: 'ECI', name: 'Early Check-in Fee (no tax)', type: 'MISC', tax: [] }); ch++; this.log('system', 'added the charge "Early Check-in Fee (no tax)"'); }
+    if (ch) this.setKv('config', c); this.setKv('eciNoTax', { at: now() });
+  }
   postCharge(r, c, code, amount, comment, user, meta) {   // a charge (or a negative adjustment) plus its taxes
     const k = c.codes.find(x => x.code === code); if (!k) throw err(400, 'Pick what to post.');
     this.addLine(r.id, c, code, amount, comment, user, '', meta);
-    const tl = []; for (const tc of (meta && meta.roomTax ? taxWithRoom(c, k) : k.tax || [])) { const t = c.taxes.find(x => x.code === tc); if (!t || RW.taxExempt(this, c, r, t)) continue; const amt = Math.round(amount * t.pct / 100); if (amt) tl.push([t.code, amt]); }
+    const tl = []; for (const tc of (noTaxCharge(k) ? [] : meta && meta.roomTax ? taxWithRoom(c, k) : k.tax || [])) { const t = c.taxes.find(x => x.code === tc); if (!t || RW.taxExempt(this, c, r, t)) continue; const amt = Math.round(amount * t.pct / 100); if (amt) tl.push([t.code, amt]); }
     // meta.total ("the amount already includes tax"): when no pre-tax amount lands on the typed total to the cent, the last cent or two go on the first tax line
     if (meta && meta.total > 0 && tl.length) { const d = meta.total - amount - tl.reduce((s2, x) => s2 + x[1], 0); if (d > 0 && d <= 3) tl[0][1] += d; }
     for (const [tcode, amt] of tl) this.addLine(r.id, c, tcode, amt, '', user, '', { par: code });
@@ -627,7 +638,7 @@ export class HotelCore {
     this.addLine(r.id, c, L.code, -L.amount, tag, me.username, L.descr, { rsn: why });
     for (const t of taxes) this.addLine(r.id, c, t.code, -t.amount, '', me.username, t.descr, { par: L.code });
     if (amt > 0) { this.addLine(r.id, c, L.code, sg * amt, (L.comment ? L.comment.replace(/^EDIT #\d+: .*$/, '') : '') || 'Corrected (was line ' + L.id + ')', me.username, L.descr, { rsn: why, repl: L.id });
-      if (keepTax) for (const tc of k.tax || []) { const t = c.taxes.find(x => x.code === tc); if (!t || RW.taxExempt(this, c, r, t)) continue; const v = Math.round(amt * t.pct / 100); if (v) this.addLine(r.id, c, t.code, sg * v, '', me.username, '', { par: L.code }); } }
+      if (keepTax) for (const tc of (noTaxCharge(k) ? [] : k.tax || [])) { const t = c.taxes.find(x => x.code === tc); if (!t || RW.taxExempt(this, c, r, t)) continue; const v = Math.round(amt * t.pct / 100); if (v) this.addLine(r.id, c, t.code, sg * v, '', me.username, '', { par: L.code }); } }
     r.history = r.history || []; r.history.push({ at: now(), by: me.username, what: (adj ? 'Adjustment line ' : 'Line ') + L.id + ' (' + (L.descr || L.code) + ' ' + (L.amount / 100).toFixed(2) + ') edited: ' + (amt !== mag ? 'now ' + (sg * amt / 100).toFixed(2) : 'same amount') + (keepTax ? '' : ', no tax') + ' · ' + why });
     this.putRes(r);
   }
@@ -1023,7 +1034,7 @@ export class HotelCore {
     }
     if (req.hotel && req.hotel.id) { this.hotelId = req.hotel.id; this.hotelName = clip(req.hotel.name, 80) || this.hotelName || ''; }
     this.hotelTz = (req.hotel && req.hotel.tz) || this.hotelTz || 'America/New_York'; this.hotelSlug = (req.hotel && req.hotel.slug) || this.hotelSlug || ''; if (req.origin) this.origin = req.origin;
-    try { this.addDepositCode(); } catch (e) { /* next time */ } try { this.petRoomTax(); } catch (e) { /* next time */ }
+    try { this.addDepositCode(); } catch (e) { /* next time */ } try { this.petRoomTax(); } catch (e) { /* next time */ } try { this.earlyCheckinNoTax(); } catch (e) { /* next time */ }
     try { this.fixRoom220(); } catch (e) { /* tries again next time */ }
     try { RW.migrateAutoAudit(this); } catch (e) { /* the timer tries again */ } try { RW.migrateAuditTime6(this); } catch (e) { /* the timer tries again */ }   // once: the automatic night audit is ON for hotels that never chose
     const c = this.cfg(), boss = ['owner', 'manager'].includes(me.role), mgr = () => { if (!boss) throw err(403, 'Only the owner or a manager can do that.'); };
@@ -1379,7 +1390,7 @@ export class HotelCore {
         for (const r of c.rooms) { if (!r.sched) r.sched = c.cleanSchedules[0].id; if (!c.cleanSchedules.some(x => x.id === r.sched)) { const o = oldSched.find(x => x.id === r.sched); const used = c.rooms.filter(x => x.sched === r.sched).map(x => x.no); throw err(400, o ? 'The cleaning schedule "' + o.name + '" is still used by room' + (used.length === 1 ? ' ' : 's ') + used.join(', ') + '. Change those rooms to another schedule first.' : 'Room ' + r.no + ' has an unknown cleaning schedule.'); } }
         if (Array.isArray(n.taxes)) { const js = c.rules.taxrules.jurisdictions.map(j => j.name), oldT = c.taxes || [];
           c.taxes = n.taxes.map(t => { const code = clip(t.code, 6).toUpperCase(), jur = 'jur' in t ? clip(t.jur, 40) : ((oldT.find(x => x.code === code) || {}).jur || ''); if (jur && !js.includes(jur)) throw err(400, 'The tax authority "' + jur + '" is not in the list (Setup > Tax Exemptions).'); return { code, name: clip(t.name, 60), pct: Math.max(0, Math.min(50, Number(t.pct) || 0)), ...(jur ? { jur } : {}) }; }).filter(t => t.code); }
-        if (Array.isArray(n.codes)) { c.codes = n.codes.map(k => ({ code: clip(k.code, 8).toUpperCase(), name: clip(k.name, 60), type: clip(k.type, 8).toUpperCase(), tax: (k.tax || []).filter(x => c.taxes.some(t => t.code === x)), ...(('gl' in k ? clip(k.gl, 20) : ((c.codes.find(x => x.code === clip(k.code, 8).toUpperCase()) || {}).gl || '')) ? { gl: 'gl' in k ? clip(k.gl, 20) : (c.codes.find(x => x.code === clip(k.code, 8).toUpperCase()) || {}).gl } : {}) })).filter(k => k.code); for (const k of c.codes) if (!CODE_TYPES.includes(k.type)) throw err(400, 'The posting code ' + k.code + ' has an unknown type (' + k.type + ').'); if (!c.codes.some(k => k.code === 'RM')) throw err(400, 'Keep the RM (Room Charge) code. The night audit needs it.'); }
+        if (Array.isArray(n.codes)) { c.codes = n.codes.map(k => ({ code: clip(k.code, 8).toUpperCase(), name: clip(k.name, 60), type: clip(k.type, 8).toUpperCase(), tax: noTaxCharge(k) ? [] : (k.tax || []).filter(x => c.taxes.some(t => t.code === x)), ...(('gl' in k ? clip(k.gl, 20) : ((c.codes.find(x => x.code === clip(k.code, 8).toUpperCase()) || {}).gl || '')) ? { gl: 'gl' in k ? clip(k.gl, 20) : (c.codes.find(x => x.code === clip(k.code, 8).toUpperCase()) || {}).gl } : {}) })).filter(k => k.code); for (const k of c.codes) if (!CODE_TYPES.includes(k.type)) throw err(400, 'The posting code ' + k.code + ' has an unknown type (' + k.type + ').'); if (!c.codes.some(k => k.code === 'RM')) throw err(400, 'Keep the RM (Room Charge) code. The night audit needs it.'); }
         if (Array.isArray(n.packages)) c.packages = n.packages.map(k => ({ code: clip(k.code, 8).toUpperCase(), name: clip(k.name, 60), price: Math.max(0, cents(k.price || 0)), charge: clip(k.charge, 8).toUpperCase() || 'MS' })).filter(k => k.code).slice(0, 50);
         if (Array.isArray(n.rateRules)) { c.rateRules = n.rateRules.map(k => ({ name: clip(k.name, 40), from: k.from, to: k.to, days: (k.days || []).map(Number).filter(x => x >= 0 && x <= 6), type: clip(k.type, 8).toUpperCase() || '*', rate: cents(k.rate) })).slice(0, 300); for (const k of c.rateRules) { if (!isDate(k.from) || !isDate(k.to) || k.to < k.from) throw err(400, 'Check the dates on the rate line "' + k.name + '".'); if (k.type !== '*' && !c.types.some(t => t.code === k.type)) throw err(400, 'The rate line "' + k.name + '" has an unknown room type (' + k.type + ').'); if (!(k.rate >= 0)) throw err(400, 'Check the rate on the line "' + k.name + '".'); } }
         if ('policies' in n) c.policies = this.cleanPolicies(n.policies);
