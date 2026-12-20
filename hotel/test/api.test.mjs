@@ -1024,4 +1024,6 @@ await t('sign out ends the session; no password or mail password is stored in pl
 { const CXT = await import('./channex.test.mjs'); n += CXT.count; }   // Channex (booking sites): per-hotel master switch, content sync, ARI deltas + 10/min limit, webhook + feed, bookings in, guest messages, recovery (fake Channex, no network)
 { const DLT = await import('./delete.test.mjs'); n += DLT.count; }   // DELETE on the Payments screen: a stay, its charges and its money go for good (its own hotel)
 { const ALT = await import('./alerts.test.mjs'); n += ALT.count; }   // phone notifications: events per role and setting, not-checked-in, 7 AM summary, no storms, tokens, no guest details
+{ const HKT = await import('./hk.test.mjs'); n += HKT.count; }   // housekeeping screen (four words, damage photos, no money) + the offline waiting-list rules
+{ const OUI = await import('./offline-ui.test.mjs'); n += OUI.count; }   // the offline bar and waiting list in a pretend browser (jsdom)
 console.log('\nALL ' + n + ' PASSED');

@@ -17,7 +17,9 @@ const gname = r => (r.last || '') + (r.first ? ', ' + r.first : '');
 const localToday = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
 
 async function api(path, body) {
-  const r = await fetch('/hotel/api' + path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : { cache: 'no-store' });
+  let r; try { r = await fetch('/hotel/api' + path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : { cache: 'no-store' }); }
+  catch (x) { const e = new Error('No internet connection.'); e.offline = true; if (typeof offDown === 'function') offDown(); throw e; }   // offline.js: the page keeps working from its saved copy
+  if (typeof offUp === 'function') offUp();
   let j = {}; try { j = await r.json(); } catch (e) { /* not json */ }
   if (!r.ok) { if (j.trialEnded && HTRIAL && !HTRIAL.ended) { HTRIAL.ended = true; HTRIAL.daysLeft = 0; } const e = new Error(j.error || 'The server did not answer (' + r.status + ').'); e.status = r.status; e.data = j; throw e; }
   return j;
@@ -25,9 +27,11 @@ async function api(path, body) {
 // A rule can ask first (a "yes", a manager PIN, a reason): the pop-up in rules.js collects the answer and the same request is sent again.
 const op = async (name, a) => {
   a = { ...(a || {}) };
+  if (typeof offIsDown === 'function' && offIsDown() && !['chatList', 'signedOut'].includes(name)) { if (offQueueable(name)) return offQueue(name, a); throw offNeedsNet(name); }   // offline.js
   for (let i = 0; i < 6; i++) {
     try { return await api('/op', { op: name, a }); }
     catch (e) {
+      if (e.offline && typeof offQueueable === 'function' && offQueueable(name)) return offQueue(name, a);
       const n = e.data && e.data.need; if (!n || typeof ruAsk !== 'function') throw e;
       const x = await ruAsk(n, e.message); if (!x) { e.cancelled = true; throw e; }
       const { ok, ...rest } = x; if (ok) a.ok = [...(a.ok || []), ok]; Object.assign(a, rest);
@@ -92,7 +96,10 @@ const mhLinks = (tag, cls) => (MH || []).map(h => h.name === S.config.name ? `<$
 // "Open" on trivedipos.com/account links to /hotel/#hotel=<id>. The id is only a request: once signed in, the server decides (Open for the master, Switch for a login that has access to it).
 let wantHotel = (/^#hotel=([A-Za-z0-9_-]{1,64})$/.exec(location.hash) || [])[1] || '';
 if (wantHotel) { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* old browser */ } }
-async function refresh() {
+async function refresh() {   // when the server cannot be reached, offline.js puts the last saved copy on the screen
+  try { return await refreshMain(); } catch (e) { if (e.offline && typeof offFallback === 'function' && await offFallback()) return; throw e; }
+}
+async function refreshMain() {
   if (!S) {
     let w = await api('/auth/whoami');
     if (wantHotel) {
@@ -102,7 +109,7 @@ async function refresh() {
     HTRIAL = w.hotel && w.hotel.trial ? { ...w.hotel.trial, contact: w.hotel.contact || '', master: !!w.user.master } : null;
     if (w.user.role === 'master' && !w.hotel) { S = null; return masterLoad(w.user); } M = null;
   }
-  S = await api('/state'); if (!view.tapeStart) view.tapeStart = addDays(S.config.bdate, -1); render();
+  S = await api('/state'); if (typeof offSave === 'function') offSave(S); if (!view.tapeStart) view.tapeStart = addDays(S.config.bdate, -1); render();
 }
 
 /* ---------- helpers on the data ---------- */
@@ -391,7 +398,7 @@ function render() {
 const IC_PERSON = '<svg class="ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>';
 const IC_BUILD = '<svg class="ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M5 21V4h9v17M14 9h5v12M3 21h18M8 8h3M8 12h3M8 16h3"/></svg>';
 // Every screen that goes in <main>. Home has no "ios" class on <main>, so the iOS look in style.css can never reach it.
-const VIEWS = () => ({ home: vHome, tape: vTape, arrivals: vArrivals, inhouse: vInHouse, departures: vDepartures, hk: vHk, wo: vWo, reports: vReports, setup: vSetup, find: vFind, dnr: vDnr, lf: vLf, members: vMembers, groups: vGroups, companies: vCompanies, stats: vStats, channels: vChannels, gmsg: typeof vGmsg === 'function' ? vGmsg : vHome });
+const VIEWS = () => ({ home: vHome, tape: vTape, arrivals: vArrivals, inhouse: vInHouse, departures: vDepartures, hk: isHkRole() && typeof vHkSimple === 'function' ? vHkSimple : vHk, wo: vWo, reports: vReports, setup: vSetup, find: vFind, dnr: vDnr, lf: vLf, members: vMembers, groups: vGroups, companies: vCompanies, stats: vStats, channels: vChannels, gmsg: typeof vGmsg === 'function' ? vGmsg : vHome });
 function paint(hk, nav) {
   if (typeof phOn === 'function') { const on = phOn(); document.body.classList.toggle('phone', on); if (on) return phPaint(); }   // the simple Phone screens (phone.js)
   const it = (label, attr) => `<a href="#" ${attr}>${label}</a>`, N = (v, label) => it(label, `data-nav="${v}"`), A = (a, label, x) => it(label, `data-act="${a}" ${x || ''}`);
@@ -606,7 +613,7 @@ function vHk() {
   return `<h1>Housekeeping</h1>${typeof hkSayBar === 'function' ? hkSayBar() : ''}<div class="bar hkfilter"><select id="hkFloor" aria-label="Floor"><option value="">All floors</option>${floors.map(f => `<option ${view.floor === f ? 'selected' : ''} value="${esc(f)}">Floor ${esc(f)}</option>`).join('')}</select>
     <label class="swk hkdirty"><input type="checkbox" id="hkDirty" ${view.hkDirty ? 'checked' : ''}><i></i><span>Dirty only</span></label>
     <span class="hkcnt"><span class="badge r">${cnt('D')} dirty</span><span class="badge g">${cnt('C')} clean</span></span><span class="flex hkdesk"></span>
-    <span class="hkdesk hint">Rooms</span><input class="hkdesk" id="hkFrom" placeholder="from" style="width:80px"><input class="hkdesk" id="hkTo" placeholder="to" style="width:80px"><button class="btn sm red hkdesk" data-act="hkRange" data-cond="D">Dirty</button><button class="btn sm green hkdesk" data-act="hkRange" data-cond="C">Clean</button><button class="btn sm hkdesk" data-act="printHk">Print check-off list</button><button class="btn sm" data-nav="wo">🔧 Work Orders${(S.workorders || []).filter(w => w.status === 'open').length ? ' (' + (S.workorders || []).filter(w => w.status === 'open').length + ')' : ''}</button></div>
+    <span class="hkdesk hint">Rooms</span><input class="hkdesk" id="hkFrom" placeholder="from" style="width:80px"><input class="hkdesk" id="hkTo" placeholder="to" style="width:80px"><button class="btn sm red hkdesk" data-act="hkRange" data-cond="D">Dirty</button><button class="btn sm green hkdesk" data-act="hkRange" data-cond="C">Clean</button><button class="btn sm hkdesk" data-act="printHk">Print check-off list</button>${typeof hkDmgBtn === 'function' ? hkDmgBtn() : ''}<button class="btn sm" data-nav="wo">🔧 Work Orders${(S.workorders || []).filter(w => w.status === 'open').length ? ' (' + (S.workorders || []).filter(w => w.status === 'open').length + ')' : ''}</button></div>
   <div class="wrap hkwrap"><table><tr><th>Room</th><th>Type</th><th>Room status</th><th>Condition</th><th>Service</th><th>Assigned to</th><th>Do not disturb</th><th>Notes</th><th></th></tr>
   ${rooms.map(rm => { const st = S.roomstate[rm.no] || {}; return `<tr><td><b>${esc(rm.no)}</b>${wrench(rm.no)}</td><td>${esc(rm.type)}</td><td>${roomBadge(rm)}${hkIdBtn(rm.no)}</td><td>${condBtns(rm.no)}</td><td>${service(rm.no)}</td>
     <td><select data-hk="hk" data-room="${esc(rm.no)}" style="min-height:34px;padding:4px 8px"><option value=""></option>${S.config.housekeepers.map(h => `<option ${st.hk === h ? 'selected' : ''}>${esc(h)}</option>`).join('')}</select></td>
@@ -2325,7 +2332,7 @@ document.addEventListener('click', async e => {
   if (a === 'condMenu') { const was = el.getAttribute('aria-expanded') === 'true'; e.stopPropagation(); return was ? condMenuClose() : condMenuOpen(el); }
   if (a === 'cond') return run(async () => { e.stopPropagation(); condMenuClose(); await op('roomCond', { rooms: [el.dataset.room], cond: el.dataset.cond }); await refresh(); });
   if (a === 'switchHotel') return run(async () => { await api('/auth/switch', { hotel: el.dataset.h }); hbFresh(); S = null; view.setup = ''; await refresh(); });
-  if (a === 'logout') return run(async () => { setNoAutoSso(true); if (typeof chPushOff === 'function') { if (typeof clHang === 'function') { clHang(); clRingHide(); } chClose(); await chPushOff(); CH.pushFor = ''; CH.lastCount = -1; CH.greeted = false; } try { await api('/op', { op: 'signedOut', a: {} }); } catch (e) { /* signing out still works */ } await api('/auth/logout', {}); if (typeof phClearSession === 'function') phClearSession(); S = null; M = null; showLogin(); });
+  if (a === 'logout') return run(async () => { setNoAutoSso(true); if (typeof chPushOff === 'function') { if (typeof clHang === 'function') { clHang(); clRingHide(); } chClose(); await chPushOff(); CH.pushFor = ''; CH.lastCount = -1; CH.greeted = false; } try { await api('/op', { op: 'signedOut', a: {} }); } catch (e) { /* signing out still works */ } await api('/auth/logout', {}); if (typeof offClear === 'function') await offClear(); if (typeof phClearSession === 'function') phClearSession(); S = null; M = null; showLogin(); });
   if (a === 'forgot') return showLogin('', 'forgot');
   if (a === 'trialMode') return showLogin('', 'trial');
   if (a === 'loginBack') return showLogin('', 'signin');
@@ -2608,8 +2615,8 @@ async function autoRefresh() {
     if (autoBusy() || holdsWork()) return;   // a window was opened or typing started while the answer was on its way: leave the screen alone, the next check catches up
     const always = view.name === 'setup' && view.setup === 'card';   // Card Terminal reads its own data: drawn every time
     if (!always && stateSig(s) === stateSig(S)) return;   // nothing changed: do not touch the screen
-    S = s; if (!view.tapeStart) view.tapeStart = addDays(S.config.bdate, -1); render();
-  } catch (e) { if (e.status === 401 || e.status === 403) { S = null; showLogin(e.status === 403 ? e.message : ''); } }
+    S = s; if (typeof offSave === 'function') offSave(S); if (!view.tapeStart) view.tapeStart = addDays(S.config.bdate, -1); render();
+  } catch (e) { if (e.offline) return; if (e.status === 401 || e.status === 403) { S = null; showLogin(e.status === 403 ? e.message : ''); } }
 }
 setInterval(autoRefresh, 20000);
 // After each release every open screen moves to the new version by itself (owner, Dec 4: people stayed on the old screens).

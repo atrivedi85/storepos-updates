@@ -1,0 +1,46 @@
+/* Hotel Desk: offline bar, offline board and the simple housekeeping screen (Dec 20 2026). Dark, phone first. */
+#offbar{position:fixed;top:0;left:0;right:0;z-index:9000;font:600 14px/1.35 system-ui,sans-serif}
+#offbar .offl{background:#7a4a00;color:#ffe9c2;padding:8px 14px;display:flex;align-items:center;gap:8px;border-bottom:1px solid #b9770e}
+#offbar.up .offl{background:#12408a;color:#dbe8ff;border-color:#2563eb}
+#offbar .offdot{width:9px;height:9px;border-radius:50%;background:#ffb020;flex:none}
+#offbar .offn{background:#3a1d1d;color:#ffd9d9;padding:8px 14px;border-bottom:1px solid #8a2f2f;font-weight:500}
+#offbar .offn button{margin-left:8px;background:#fff;color:#14213d;border:0;border-radius:6px;padding:3px 10px;font-weight:700}
+body.offline{padding-top:38px}
+.offmain{background:#0b1424;color:#e6ecf5;padding:12px}.offmain .hint{color:#9fb0c8}
+.offtabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}.offtabs button{background:#13233d;color:#d5deeb;border:1px solid #243b5e;border-radius:10px;padding:10px 14px;font-weight:600;min-height:44px}
+.offtabs button.on{background:#2563eb;color:#fff;border-color:#2563eb}.offtabs .offretry{margin-left:auto;background:transparent}
+.offfl{font-weight:700;color:#9fb0c8;margin:12px 0 6px}.offgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px}
+.offroom{background:#13233d;border:2px solid #243b5e;border-radius:12px;color:#e6ecf5;padding:8px;text-align:left;display:flex;flex-direction:column;gap:2px;min-height:76px}
+.offroom b{font-size:20px}.offroom span{font-size:13px;font-weight:700}.offroom i{font-size:12px;font-style:normal;color:#9fb0c8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.offroom.dirty{border-color:#d93a3a}.offroom.cleaning{border-color:#d98b12}.offroom.clean{border-color:#1e9e5a}.offroom.inspected{border-color:#3b82f6}
+.offtbl{width:100%;border-collapse:collapse;color:#e6ecf5}.offtbl th{text-align:left;color:#9fb0c8;font-size:13px}.offtbl td,.offtbl th{padding:8px;border-bottom:1px solid #243b5e}
+.offmenu{display:flex;flex-direction:column;gap:8px;min-width:260px}.offbtn{min-height:52px;border-radius:10px;font-size:17px;font-weight:700;border:2px solid #243b5e;background:#13233d;color:#e6ecf5}
+.offbtn.on{outline:3px solid #fff}.offbtn.dirty{background:#d93a3a;border-color:#d93a3a}.offbtn.cleaning{background:#d98b12;border-color:#d98b12}.offbtn.clean{background:#1e9e5a;border-color:#1e9e5a}.offbtn.inspected{background:#2563eb;border-color:#2563eb}
+/* the simple housekeeping screen */
+.hks{max-width:560px;margin:0 auto;color:#e6ecf5;display:flex;flex-direction:column;gap:12px;padding-bottom:40px}
+.hks h1{margin:0;font-size:24px;color:#fff}.hkstop{display:flex;align-items:baseline;justify-content:space-between}.hksme{color:#9fb0c8;font-weight:600}
+.hksfilter{display:flex;gap:8px;align-items:center}.hksfilter button,.hksfilter select{min-height:48px;border-radius:12px;border:1px solid #243b5e;background:#13233d;color:#d5deeb;font-size:16px;font-weight:700;padding:0 16px}
+.hksfilter button.on{background:#2563eb;border-color:#2563eb;color:#fff}.hksfilter .hkswol{margin-left:auto}
+.hkssum{display:flex;gap:8px;flex-wrap:wrap}.hkssum span{border-radius:20px;padding:5px 12px;font-weight:700;font-size:14px;background:#13233d;border:1px solid #243b5e}
+.hkssum .dirty{color:#ff8a8a}.hkssum .cleaning{color:#ffc766}.hkssum .clean{color:#6fe3a2}.hkssum .inspected{color:#8fb4ff}
+.hksc{background:#0f1c33;border:1px solid #243b5e;border-left:6px solid #243b5e;border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.hksc.dirty{border-left-color:#d93a3a}.hksc.cleaning{border-left-color:#d98b12}.hksc.clean{border-left-color:#1e9e5a}.hksc.inspected{border-left-color:#3b82f6}
+.hksh{display:flex;align-items:center;gap:10px}.hksno{font-size:34px;font-weight:800;color:#fff;line-height:1}.hksty{color:#9fb0c8;font-weight:600;flex:1}
+.hksbd{border-radius:20px;padding:4px 12px;font-weight:800;font-size:14px}.hksbd.dirty{background:#4a1a1a;color:#ff9b9b}.hksbd.cleaning{background:#4a3200;color:#ffc766}.hksbd.clean{background:#0f3d28;color:#6fe3a2}.hksbd.inspected{background:#12306b;color:#9fc0ff}
+.hksinfo{color:#c3d0e4;font-size:15px}.hkso{color:#ffb020}.hksnote{background:#13233d;border-radius:8px;padding:8px 10px;color:#e6ecf5;font-size:15px}
+.hksbtns{display:grid;gap:8px;grid-template-columns:1fr 1fr}.hksbtns.n3{grid-template-columns:1fr 1fr 1fr}
+.hksb{min-height:64px;border-radius:14px;border:2px solid #243b5e;background:#13233d;color:#c3d0e4;font-size:18px;font-weight:800}
+.hksb.on.dirty{background:#d93a3a;border-color:#d93a3a;color:#fff}.hksb.on.cleaning{background:#d98b12;border-color:#d98b12;color:#fff}.hksb.on.clean{background:#1e9e5a;border-color:#1e9e5a;color:#fff}.hksb.on.inspected{background:#2563eb;border-color:#2563eb;color:#fff}
+.hksmore{display:flex;gap:8px}.hksmore button{flex:1;min-height:52px;border-radius:12px;border:1px dashed #3a5584;background:transparent;color:#d5deeb;font-size:16px;font-weight:700}
+.hkdmgwin{max-width:440px;width:92vw;margin:0 auto}.hkdmgimg{width:100%;border-radius:10px;margin:6px 0}.hkdmgwin textarea{width:100%;font-size:16px;min-height:80px;box-sizing:border-box}.hkdmgerr{color:#d93a3a;font-weight:700;min-height:18px}
+.hkdmgbtns{display:flex;gap:8px;justify-content:flex-end;margin-top:8px}.hkdmgbtns .btn{min-height:48px;font-size:16px}
+.hkdrow{display:flex;gap:10px;padding:8px 0;border-bottom:1px solid #d0d8e6}.hkdth{width:84px;height:84px;flex:none;border:0;border-radius:8px;overflow:hidden;padding:0;background:#dfe6f1}.hkdth img{width:100%;height:100%;object-fit:cover}
+/* the page behind them is dark too (the look in look2.css would make it light) */
+html body main.offmain,html body main:has(.hks){background:#0b1424!important}
+.offtabs .offretry{color:#d5deeb}
+body:has(.hkdmgwin) #chFab,body:has(.offmenu) #chFab{display:none}
+.hkdmgwin h3{margin-top:0}
+html body .mbox.hkdmgwin,html body .mbox.offmenu{background:#0f1c33;color:#e6ecf5}
+.hkdmgwin .hkdmgimg{max-height:42vh;object-fit:contain;background:#000}.hkdmgwin h3,.hkdmgwin label,.hkdmgwin p{color:#e6ecf5}
+.offmenu .btn{min-height:48px}
+#modal .mbox.hkdmgwin,#modal .mbox.offmenu{background:#0f1c33!important;color:#e6ecf5}

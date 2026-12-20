@@ -137,6 +137,14 @@ public class MainActivity extends Activity {
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         s.setSupportZoom(false);
+        // Offline (Dec 20 2026): the page keeps its app files in a service worker (hotel/app/sw.js) and its last saved copy in IndexedDB (DOM storage, on above).
+        // Service workers run in a WebView by default on Android 7+; this only says how they may read the network and files.
+        try {
+            android.webkit.ServiceWorkerWebSettings sw = android.webkit.ServiceWorkerController.getInstance().getServiceWorkerWebSettings();
+            sw.setCacheMode(WebSettings.LOAD_DEFAULT);
+            sw.setAllowContentAccess(false);
+            sw.setAllowFileAccess(false);
+        } catch (Throwable ignored) { /* the app still works online */ }
         s.setUserAgentString(s.getUserAgentString() + " HotelDeskAndroid/" + versionName());
 
         CookieManager cm = CookieManager.getInstance();
@@ -158,15 +166,26 @@ public class MainActivity extends Activity {
                 String sc = u.getScheme() == null ? "" : u.getScheme();
                 if (sc.equals("about") || sc.equals("blob") || sc.equals("data")) return false;
                 if (sc.equals("file")) return !OFFLINE_URL.equals(u.toString());
-                if (sc.equals("https") && isOurHost(u.getHost())) return false;
+                if (sc.equals("https") && isOurHost(u.getHost())) { triedCache = false; return false; }
                 try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (Exception ignored) { }
                 return true;
             }
             @Override public void onReceivedError(WebView view, WebResourceRequest req, WebResourceError err) {
-                if (req.isForMainFrame()) view.loadUrl(OFFLINE_URL);
+                if (!req.isForMainFrame()) return;
+                // No internet and the service worker could not answer: try the phone's own saved copy of the page once, then show the plain offline page.
+                if (!triedCache && !isOnline() && req.getUrl() != null && "https".equals(req.getUrl().getScheme())) {
+                    triedCache = true;
+                    view.getSettings().setCacheMode(WebSettings.LOAD_CACHE_ELSE_NETWORK);
+                    view.loadUrl(req.getUrl().toString());
+                    return;
+                }
+                view.loadUrl(OFFLINE_URL);
             }
             @Override public void onPageStarted(WebView view, String url, android.graphics.Bitmap icon) { curUrl = url == null ? "" : url; }
-            @Override public void onPageFinished(WebView view, String url) { curUrl = url == null ? "" : url; CookieManager.getInstance().flush(); }
+            @Override public void onPageFinished(WebView view, String url) {
+                curUrl = url == null ? "" : url; CookieManager.getInstance().flush();
+                if (curUrl.startsWith("https://")) { view.getSettings().setCacheMode(WebSettings.LOAD_DEFAULT); if (isOnline()) triedCache = false; }   // the saved-copy mode is only for loading the page itself
+            }
             @Override public void onReceivedHttpError(WebView view, WebResourceRequest req, android.webkit.WebResourceResponse resp) {
                 // The server was busy (5xx) for the main page: show "Try again" instead of a blank or login-looking page.
                 if (req.isForMainFrame() && resp != null && resp.getStatusCode() >= 500) view.loadUrl(OFFLINE_URL);
@@ -202,6 +221,16 @@ public class MainActivity extends Activity {
             if (!a.trustedPage()) return;
             a.web.evaluateJavascript("try{window.chAppToken&&window.chAppToken(" + org.json.JSONObject.quote(t) + ")}catch(e){}", null);
         } });
+    }
+
+    private boolean triedCache = false;
+
+    private boolean isOnline() {
+        try {
+            android.net.ConnectivityManager cm = (android.net.ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+            android.net.NetworkInfo ni = cm == null ? null : cm.getActiveNetworkInfo();
+            return ni != null && ni.isConnected();
+        } catch (Throwable e) { return true; }
     }
 
     static boolean isOurHost(String h) {
