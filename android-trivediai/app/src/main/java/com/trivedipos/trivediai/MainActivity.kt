@@ -193,9 +193,10 @@ fun ChatScreen(tick: Int) {
     val ctx = LocalContext.current
     var editProj by remember { mutableStateOf<Proj?>(null) }
     var showKit by remember { mutableStateOf(Api.demo && Demo.screen == "kit") }
-    var panel by remember { mutableStateOf(if (Api.demo) when (Demo.screen) { "gauge" -> "gauge"; "scheduled" -> "sched"; "memory" -> "mem"; else -> "" } else "") }
+    var panel by remember { mutableStateOf(if (Api.demo) when (Demo.screen) { "gauge" -> "gauge"; "scheduled" -> "sched"; "memory" -> "mem"; "apps2" -> "apps"; else -> "" } else "") }
     LaunchedEffect(Unit) { while (true) { if (S.foreground) Gauge.refresh(); delay(15000) } }   // the chip: about every 15 s, only while the app is in front
-    LaunchedEffect(Unit) { while (true) { if (S.foreground) Sched.poll(); delay(30000) } }
+    LaunchedEffect(Unit) { if (!Api.demo) Apps.restore(); while (true) { if (S.foreground) Sched.poll(); delay(30000) } }
+    LaunchedEffect(drawer.isOpen) { if (drawer.isOpen) Apps.load() }   // on start and each time the drawer opens: which apps this login has
     BackHandler(drawer.isOpen) { scope.launch { drawer.close() } }
     if (Api.demo && Demo.screen == "drawer") LaunchedEffect(Unit) { drawer.open() }
     ModalNavigationDrawer(drawerState = drawer, drawerContent = {
@@ -211,7 +212,7 @@ fun ChatScreen(tick: Int) {
     }
     editProj?.let { p -> ProjectDialog(p) { editProj = null } }
     if (showKit) BrandKit { showKit = false }
-    when (panel) { "gauge" -> GaugeSheet { panel = "" }; "sched" -> SchedSheet { panel = "" }; "mem" -> MemSheet { panel = "" } }
+    when (panel) { "gauge" -> GaugeSheet { panel = "" }; "sched" -> SchedSheet { panel = "" }; "mem" -> MemSheet { panel = "" }; "apps" -> AppsSheet { panel = "" } }
 }
 
 @Composable
@@ -265,6 +266,9 @@ fun Drawer(tick: Int, close: () -> Unit, editProj: (Proj) -> Unit, panel: (Strin
         }
         Row(Modifier.fillMaxWidth().clickable { close(); panel("mem") }.padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.Psychology, null, tint = T.mut, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(12.dp)); Text("Memory", color = T.ink, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+        }
+        if (Apps.list.isNotEmpty()) Row(Modifier.fillMaxWidth().clickable { close(); panel("apps") }.padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.Apps, null, tint = T.mut, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(12.dp)); Text("Your apps", color = T.ink, fontSize = 15.sp, fontWeight = FontWeight.Medium)
         }
         if (S.codeOn) Row(Modifier.fillMaxWidth().clickable { close(); ctx.startActivity(Intent(ctx, CodeActivity::class.java)) }.padding(horizontal = 20.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Filled.Code, null, tint = T.sun, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(12.dp))
@@ -444,6 +448,7 @@ fun Message(m: JSONObject, last: Boolean, tick: Int) {
         if (m.optBoolean("wait")) Box(Modifier.padding(top = 8.dp)) { Dots(if (m.optBoolean("thinking")) "Thinking" else "") }
         if (m.s("error").isNotEmpty()) Text(m.s("error"), color = T.bad, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp))
         MemChips(m)
+        SrcChips(m)
         if (!m.optBoolean("wait") && (m.s("content").isNotEmpty() || m.s("error").isNotEmpty())) Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             val at = m.optLong("at")
             if (m.s("content").isNotEmpty()) {
