@@ -103,7 +103,7 @@ object Spell {
     // ---- the chat box ----
     private fun keepSet(): Set<String> = if (sessionKeep.isEmpty()) keep else keep + sessionKeep
     fun cur(): TextFieldValue = if (value.text == S.input) value else TextFieldValue(S.input, TextRange(S.input.length))
-    private fun setValue(v: TextFieldValue) { value = v; S.input = v.text }
+    private fun put(v: TextFieldValue) { value = v; S.input = v.text }
     private val refreshRun = Runnable { refresh() }
     private val noticeRun = Runnable { notice = null; refresh() }
 
@@ -136,7 +136,7 @@ object Spell {
             val fixed = SpellLogic.sureFix(word, v.raw); if (fixed.isEmpty()) return@lookup
             val nt = SpellLogic.replaceRange(text, t.start, t.end, fixed); val nc = caret + fixed.length - (t.end - t.start)
             fix = SpellLogic.Fix(word, fixed, t.start, nc, nt)
-            setValue(TextFieldValue(nt, TextRange(nc)))
+            put(TextFieldValue(nt, TextRange(nc)))
             shown = null; notice = Notice(word, fixed)
             main.removeCallbacks(noticeRun); main.postDelayed(noticeRun, noticeMs)
         }
@@ -163,7 +163,7 @@ object Spell {
         if (w.end > text.length || text.substring(w.start, w.end) != w.word) return
         val c = SpellLogic.shiftCaret(cur().selection.start, w.start, w.end, repl.length)
         fix = null; shown = null
-        setValue(TextFieldValue(SpellLogic.replaceRange(text, w.start, w.end, repl), TextRange(c)))
+        put(TextFieldValue(SpellLogic.replaceRange(text, w.start, w.end, repl), TextRange(c)))
         refresh()
     }
     fun keepWord(w: Wrong) {
@@ -175,7 +175,7 @@ object Spell {
         val f = fix ?: return
         if (cur().text != f.value) return
         sessionKeep.add(f.orig.lowercase()); fix = null; main.removeCallbacks(noticeRun); notice = null
-        setValue(TextFieldValue(SpellLogic.undoneText(f), TextRange(SpellLogic.undoneCaret(f))))
+        put(TextFieldValue(SpellLogic.undoneText(f), TextRange(SpellLogic.undoneCaret(f))))
         refresh()
     }
     fun canUndo() = fix?.let { cur().text == it.value } == true
@@ -193,7 +193,7 @@ object Spell {
         lookup(word) { v ->
             if (!done && v != null && v.wrong && cur().text == text) {
                 val fixed = SpellLogic.sureFix(word, v.raw)
-                if (fixed.isNotEmpty()) setValue(TextFieldValue(SpellLogic.replaceRange(text, t.start, t.end, fixed), TextRange(text.length + fixed.length - word.length)))
+                if (fixed.isNotEmpty()) put(TextFieldValue(SpellLogic.replaceRange(text, t.start, t.end, fixed), TextRange(text.length + fixed.length - word.length)))
             }
             once()
         }
