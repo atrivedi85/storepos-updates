@@ -121,6 +121,8 @@ The entry names the agent and app, explains what changed, links the branch, comm
 ---
 
 ## Log
+- 2026-12-20 (Claude helper): Owner view "All my hotels": removed the "Last 30 days" row; added Credit card, Grocery and Total revenue (= cash + credit card + grocery) under Yesterday and Month to date, with vs-last-month arrows. Grocery comes from the Grocery Cash Drawer (hotel-grocery.js groceryByDay), which never touches folios, so it is not inside cash or card and nothing is counted twice. Files: cloud/src/hotel-overview.js, hotel/app/owner.js, owner.css, hotel/app/index.html (?v=20261220o), hotel/test/overview.test.mjs. Branch `hd-owner-revenue`, NOT live, NOT merged to main (owner has not seen it yet).
+
 - 2026-12-20 (Claude): Hotel Desk Android 1.1.0 (build 18) sent to Google Play PRODUCTION for review (first production release), country: United States only (owner's choice). Store short + full description replaced from android-hotel/play/listing/ (old screenshots and feature graphic kept). Temp branch play-upload-hd110 deleted with Mac file 75. Waiting on Google review (up to 7 days).
 
 - **Dec 20 (Claude, cloud)** — LIVE (owner said yes): hd-release = Hotel Desk phone notifications + 7 AM summary, offline mode, housekeeping screen with damage photos, owner view "All my hotels" + Android widget, check-in kiosk, Android 1.1.0, Play listing. Owner's choices: housekeepers keep full guest details online AND in the offline copy on their phones (names; still no phone / ID / card / money on the device); "rooms left to sell" = empty rooms minus arrivals still due; listing without card terminal, booking sites or free trial. Not tried yet on a real phone / tablet / PAX terminal.

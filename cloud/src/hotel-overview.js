@@ -2,14 +2,15 @@
 // Read-only. Nothing here changes a hotel.
 //   hotelNumbers(core, c, me, lite)  runs INSIDE one hotel (route GET /overview/one in hotel-core.js) and uses the same functions the Hotel Desk
 //                                     reports use: hotel-reports.js agg() (rooms sold, occupancy, ADR, RevPAR, room revenue for a period),
-//                                     dailyRows() (the 30-day occupancy line), core.stats() (the Home screen's numbers) and hotel-money.js
-//                                     moneyByDay() (cash taken). No money maths is repeated here.
+//                                     core.stats() (the Home screen's numbers), hotel-money.js moneyByDay() (cash and credit card taken, by business day)
+//                                     and hotel-grocery.js groceryByDay() (the Grocery Cash Drawer's cash, kept apart from folios). No money maths is repeated here.
 //   gather(list, askOne, opts)       runs in the Worker (index.js; hotel/test/site.mjs does the same in tests): asks every hotel this login may
 //                                     open, each with the login's own role there, and puts the answers side by side.
 // Who sees what: housekeeping logins get nothing. The front desk and night auditor get today's counts only; the owner, a manager and the master
 // get the money numbers too. A hotel the login may not open is refused (403), never skipped quietly.
 import * as RP from './hotel-reports.js';
 import { moneyByDay } from './hotel-money.js';
+import { groceryByDay } from './hotel-grocery.js';
 import { addDays, isDate } from './hotel-repkit.js';
 
 export const NO_HK = ['hk', 'hks'];
@@ -27,14 +28,16 @@ export function lastMonthRange(from, to) {
 }
 
 function period(core, c, from, to) {
-  const a = RP.agg(core, c, from, to), cash = takenBy(core, from, to);
-  return { from, to, sold: a.sold, avail: a.avail, occ: a.occ, adr: a.adr, revpar: a.revpar, roomRev: a.roomRev, cash: cash.cash, taken: cash.taken };
+  const a = RP.agg(core, c, from, to), cash = takenBy(core, from, to), grocery = groceryTotal(core, from, to);
+  // total = cash + credit card + grocery. Grocery sales are never posted to a folio (hotel-grocery.js keeps its own table), so none of it is inside cash or card: nothing is counted twice.
+  return { from, to, sold: a.sold, avail: a.avail, occ: a.occ, adr: a.adr, revpar: a.revpar, roomRev: a.roomRev, cash: cash.cash, card: cash.card, taken: cash.taken, grocery, total: cash.cash + cash.card + grocery };
 }
 function takenBy(core, from, to) {
-  const r = moneyByDay(core, from, to); let cash = 0, taken = 0;
-  for (const d of (r.days || [])) { cash += d.cash; taken += d.cash + d.check + d.card + d.other; }
-  return { cash, taken };
+  const r = moneyByDay(core, from, to); let cash = 0, card = 0, taken = 0;
+  for (const d of (r.days || [])) { cash += d.cash; card += d.card; taken += d.cash + d.check + d.card + d.other; }
+  return { cash, card, taken };
 }
+function groceryTotal(core, from, to) { const r = groceryByDay(core, from, to); return (r.days || []).reduce((s, d) => s + (d.cents || 0), 0); }
 
 // The numbers of one hotel. `me` is the login's role in THIS hotel. lite = today's counts only (the widget).
 export function hotelNumbers(core, c, me, lite) {
@@ -46,10 +49,8 @@ export function hotelNumbers(core, c, me, lite) {
   if (lite || !(MONEY_ROLES.includes(me.role) || me.master)) return out;
   const y = addDays(c.bdate, -1), m0 = y.slice(0, 7) + '-01', lm = lastMonthRange(m0, y);
   const yest = period(core, c, y, y), mtd = period(core, c, m0, y), last = period(core, c, lm.from, lm.to);
-  const spark = RP.dailyRows(core, c, addDays(y, -29), y).map(x => x.occ);
   return { ...out, money: true, yesterday: yest, mtd, lastMonth: last,
-    vs: { roomRev: pctChange(mtd.roomRev, last.roomRev), occ: Math.round((mtd.occ - last.occ) * 100) / 100, adr: pctChange(mtd.adr, last.adr), revpar: pctChange(mtd.revpar, last.revpar), cash: pctChange(mtd.cash, last.cash) },
-    spark: { from: addDays(y, -29), to: y, occ: spark } };
+    vs: { roomRev: pctChange(mtd.roomRev, last.roomRev), occ: Math.round((mtd.occ - last.occ) * 100) / 100, adr: pctChange(mtd.adr, last.adr), revpar: pctChange(mtd.revpar, last.revpar), cash: pctChange(mtd.cash, last.cash), card: pctChange(mtd.card, last.card), grocery: pctChange(mtd.grocery, last.grocery), total: pctChange(mtd.total, last.total) } };
 }
 
 // The Worker side. list = what the directory says this login may open: [{ user, hotel }] (the same objects Hotel Desk's own screens get, one per hotel,
