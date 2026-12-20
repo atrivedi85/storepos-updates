@@ -93,7 +93,7 @@ object Demo {
             a("Here are the room sales by month.\n\n```chart\n{\"type\":\"bar\",\"title\":\"Room sales by month\",\"labels\":[\"Jan\",\"Feb\",\"Mar\",\"Apr\",\"May\",\"Jun\"],\"series\":[{\"name\":\"2026\",\"values\":[18200,16400,21300,24800,27100,30500]},{\"name\":\"2025\",\"values\":[15900,15100,19800,22000,24600,26900]}]}\n```\n\nJune is the best month, and every month beat last year.")
                 .put("mem", JSONArray().put(JSONObject().put("op", "remember").put("fact", "Our hotel has 55 rooms"))),
             u("Show how the rooms were booked, as a pie chart"),
-            a("```chart\n{\"type\":\"pie\",\"title\":\"Where bookings came from\",\"labels\":[\"Walk-in\",\"Booking.com\",\"Expedia\",\"Phone\"],\"series\":[{\"name\":\"Bookings\",\"values\":[120,340,180,60]}]}\n```\n\nBooking.com brings the most guests.")))))
+            a("```chart\n{\"type\":\"pie\",\"title\":\"Where bookings came from\",\"labels\":[\"Walk-in\",\"Booking.com\",\"Expedia\",\"Phone\"],\"series\":[{\"name\":\"Bookings\",\"values\":[120,340,180,60]}]}\n```\n\nBooking.com brings the most guests."))))
         S.chats.add(0, chart)
         S.cur = when (screen) {
             "chart" -> chart
