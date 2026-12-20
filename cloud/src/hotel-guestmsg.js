@@ -5,6 +5,7 @@
 // and a reply that contains a card number is refused. Only logins that can open reservations see any of it (not housekeeping), and only for a hotel that has
 // Channex ON and "Guest messages" ON (two master-only switches, hotel-channex.js).
 // hotel-core.js calls: TABLES, isOp, op, counts. hotel-channex.js calls: messageIn, sendReply, catchup, purge.
+import * as AL from './hotel-alerts.js';
 const clip = (s, n) => String(s == null ? '' : s).trim().slice(0, n);
 const short = (v, n) => { const s = String(v == null ? '' : v).replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
 function err(code, msg) { const e = new Error(msg); e.code = code; return e; }
@@ -51,6 +52,7 @@ function addMsg(core, t, m, base) {
   core.sql.exec('INSERT INTO gmsgs(thread,cx,dir,text,sender,at,state,err,att) VALUES(?,?,?,?,?,?,?,?,?)', t.id, clip(m.cx, 60), out ? 'out' : 'in', text, clip(sender, 20), at, 'ok', '', att.length ? JSON.stringify(att) : '');
   const id = core.one('SELECT MAX(id) n FROM gmsgs').n, upd = at >= (t.last_at || 0);
   core.sql.exec('UPDATE gthreads SET last_at=?, last_text=?, unread=unread+? WHERE id=?', upd ? at : t.last_at, upd ? short(text || 'Attachment', 140) : t.last_text, sender === 'guest' ? 1 : 0, t.id);
+  if (sender === 'guest') AL.onGuestMsg(core, t, at);   // phone notification (hotel-alerts.js)
   return id;
 }
 export function purge(core, at) {

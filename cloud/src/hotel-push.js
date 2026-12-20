@@ -75,12 +75,25 @@ async function fcmSend(core, cfg, subs, msg, nowMs, fetchFn) {
   const tok = await fcmToken(cfg, nowMs, fetchFn); if (!tok) return;
   await Promise.all(subs.map(async s => {
     try {
-      const data = { title: msg.title, body: msg.body, tag: msg.tag, url: msg.url, call: msg.call ? '1' : '' };
+      const data = { title: msg.title, body: msg.body, tag: msg.tag, url: msg.url, call: msg.call ? '1' : '', kind: msg.kind || '' };
       const r = await fetchFn('https://fcm.googleapis.com/v1/projects/' + encodeURIComponent(cfg.project_id) + '/messages:send', { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' },
         body: JSON.stringify({ message: { token: s.endpoint.slice(4), data, android: { priority: 'HIGH', ttl: '86400s' }, apns: { headers: { 'apns-priority': '10' }, payload: { aps: { alert: { title: msg.title, body: msg.body }, sound: 'default', 'thread-id': msg.tag } } } } }) });
       if (r && (r.status === 404 || (r.status === 400 && /UNREGISTERED|INVALID_ARGUMENT/.test(r.text ? await r.text() : '')))) dropSub(core, s.endpoint);   // that app was removed or signed out
     } catch (e) { /* one phone that cannot be reached does not stop the others */ }
   }));
+}
+
+// Sends one message to the given phones (Firebase) and browsers (Web Push). Used by Staff Chat (run) and by the phone notifications (hotel-alerts.js).
+export async function deliver(core, subs, msg, now, fetchFn) {
+    const apps = subs.filter(s => s.endpoint.startsWith('fcm:')), cfg = fcmCfg(core.fcmKey); if (apps.length && cfg) await fcmSend(core, cfg, apps, msg, now, fetchFn);
+    const k = await keys(core), web = subs.filter(s => !s.endpoint.startsWith('fcm:')); if (!k || !web.length) return; const payload = JSON.stringify(msg);
+    await Promise.all(web.map(async s => {
+      try {
+        if (!okEndpoint(s.endpoint)) { dropSub(core, s.endpoint); return; }
+        const r = await fetchFn(s.endpoint, { method: 'POST', headers: { 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', TTL: '86400', Urgency: 'high', Authorization: await vapid(k, s.endpoint, now) }, body: await encrypt(s, payload), signal: typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(5000) : undefined });
+        if (r && (r.status === 404 || r.status === 410)) dropSub(core, s.endpoint);   // that browser no longer wants them
+      } catch (e) { /* one browser that cannot be reached does not stop the others */ }
+    }));
 }
 
 // The tasks hotel.js runs for the chat: key = give the screen the public key (made on first use); send = tell everybody else's browsers.
@@ -92,15 +105,7 @@ export async function run(core, task, fetchFn) {
     core.sql.exec('DELETE FROM chatsub WHERE at < ?', now - SUB_KEEP_MS);
     const subs = task.only ? core.rows('SELECT * FROM chatsub WHERE user = ? AND user <> ? LIMIT 50', String(task.only), String(task.except || '')) : core.rows('SELECT * FROM chatsub WHERE user <> ? LIMIT 200', String(task.except || ''));   // a call: only the person called if (!subs.length) return {};
     const msg = { title: String(task.from || 'Staff Chat').slice(0, 60) + (core.hotelName ? ' · ' + core.hotelName : ''), body: (task.todo ? '📌 ' : '') + String(task.text || '').slice(0, 160), tag: task.call ? 'hotel-desk-call' : 'hotel-desk-chat', url: '/hotel/#chat', call: !!task.call };
-    const apps = subs.filter(s => s.endpoint.startsWith('fcm:')), cfg = fcmCfg(core.fcmKey); if (apps.length && cfg) await fcmSend(core, cfg, apps, msg, now, fetchFn);
-    const k = await keys(core), web = subs.filter(s => !s.endpoint.startsWith('fcm:')); if (!k || !web.length) return {}; const payload = JSON.stringify(msg);
-    await Promise.all(web.map(async s => {
-      try {
-        if (!okEndpoint(s.endpoint)) { dropSub(core, s.endpoint); return; }
-        const r = await fetchFn(s.endpoint, { method: 'POST', headers: { 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', TTL: '86400', Urgency: 'high', Authorization: await vapid(k, s.endpoint, now) }, body: await encrypt(s, payload), signal: typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(5000) : undefined });
-        if (r && (r.status === 404 || r.status === 410)) dropSub(core, s.endpoint);   // that browser no longer wants them
-      } catch (e) { /* one browser that cannot be reached does not stop the others */ }
-    }));
+    await deliver(core, subs, msg, now, fetchFn);
   } catch (e) { /* a notification never stops a message */ }
   return {};
 }

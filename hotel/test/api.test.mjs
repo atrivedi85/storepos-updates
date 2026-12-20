@@ -1023,4 +1023,5 @@ await t('sign out ends the session; no password or mail password is stored in pl
 { const PT = await import('./pricing.test.mjs'); n += PT.count; }   // the short-stay price (4-night price) and the card price
 { const CXT = await import('./channex.test.mjs'); n += CXT.count; }   // Channex (booking sites): per-hotel master switch, content sync, ARI deltas + 10/min limit, webhook + feed, bookings in, guest messages, recovery (fake Channex, no network)
 { const DLT = await import('./delete.test.mjs'); n += DLT.count; }   // DELETE on the Payments screen: a stay, its charges and its money go for good (its own hotel)
+{ const ALT = await import('./alerts.test.mjs'); n += ALT.count; }   // phone notifications: events per role and setting, not-checked-in, 7 AM summary, no storms, tokens, no guest details
 console.log('\nALL ' + n + ' PASSED');

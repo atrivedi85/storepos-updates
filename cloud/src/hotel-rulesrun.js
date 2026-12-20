@@ -8,6 +8,7 @@ import { chargeFee } from './hotel-sell.js';
 import { pcLine, pcCleanup } from './hotel-precheck.js';
 import { nightlyJob } from './hotel-backup.js';
 import * as NM from './hotel-nightmail.js';
+import * as AL from './hotel-alerts.js';
 
 const nightsBetween = (a, b) => Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 864e5);
 const R = c => c.rules;
@@ -224,14 +225,14 @@ function auditJob(core, c, ms, mails) {
   if (behind > AUTO_MAX_BEHIND) {
     if (core.kv('auditBehind', '') !== t.date) {
       core.setKv('auditBehind', t.date); const text = "The hotel's date is " + behind + ' days behind, so the automatic night audit is waiting. Run the night audit, or ask the owner to fix the date.';
-      core.note('alerts', 'Night audit', '', text);
+      core.note('alerts', 'Night audit', '', text); AL.onAuditHeld(core, text);
       if (A.alertEmail) mails.push(sendTo(c, A.alertEmail, 'Night audit is waiting \u00b7 ' + c.name, text + '\n\nThe business date is ' + c.bdate + ' and the date at the hotel is ' + t.date + '.\n'));
     }
     return 0;
   }
   const blockers = auditBlockers(core, c);
   if (blockers.length && A.onBlock === 'hold') {
-    const held = core.kv('auditHeld', null); if (!held || held.bdate !== c.bdate) { core.setKv('auditHeld', { bdate: c.bdate, at: now(), blockers }); core.note('alerts', 'Night audit', '', 'The automatic night audit for ' + c.bdate + ' did not run: ' + blockers.length + ' problem' + (blockers.length > 1 ? 's' : '') + ' to fix first.'); if (A.alertEmail) mails.push(sendTo(c, A.alertEmail, 'Night audit not run for ' + c.bdate + ' · ' + c.name, 'The automatic night audit did not run because:\n\n' + blockers.map(b => '- ' + b.label + ': ' + b.items.join(', ')).join('\n') + '\n\nSolve these and run the night audit by hand (Run > Night Audit).\n')); }
+    const held = core.kv('auditHeld', null); if (!held || held.bdate !== c.bdate) { core.setKv('auditHeld', { bdate: c.bdate, at: now(), blockers }); core.note('alerts', 'Night audit', '', 'The automatic night audit for ' + c.bdate + ' did not run: ' + blockers.length + ' problem' + (blockers.length > 1 ? 's' : '') + ' to fix first.'); AL.onAuditHeld(core, 'The automatic night audit for ' + c.bdate + ' did not run: ' + blockers.length + ' problem' + (blockers.length > 1 ? 's' : '') + ' to fix first.'); if (A.alertEmail) mails.push(sendTo(c, A.alertEmail, 'Night audit not run for ' + c.bdate + ' · ' + c.name, 'The automatic night audit did not run because:\n\n' + blockers.map(b => '- ' + b.label + ': ' + b.items.join(', ')).join('\n') + '\n\nSolve these and run the night audit by hand (Run > Night Audit).\n')); }
     return 0;
   }
   const d = c.bdate;

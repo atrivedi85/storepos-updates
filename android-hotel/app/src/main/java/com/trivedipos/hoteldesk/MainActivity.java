@@ -76,7 +76,7 @@ public class MainActivity extends Activity {
     static final String BASE_HOST = "trivedipos.com";
     private boolean cameraDirect = false;   // the last picker was the camera itself (not the Camera / Files chooser)
     static final int REQ_FILE = 2, REQ_CAM_WEB = 3, REQ_CAM_CHOOSER = 4, REQ_UNLOCK = 5, REQ_NOTIF = 6;
-    static final String PREFS = "hoteldesk_app", KEY_SESSION = "session", KEY_LD = "ld_session", KEY_LOCK = "applock", EXTRA_OPEN = "open";
+    static final String PREFS = "hoteldesk_app", KEY_SESSION = "session", KEY_LD = "ld_session", KEY_LOCK = "applock", EXTRA_OPEN = "open", EXTRA_URL = "openUrl";
     private static volatile MainActivity live;   // for PushService: a new Firebase token is passed to the open page
     static final Pattern SESSION_RE = Pattern.compile("[a-f0-9]{64}");
     static final long RELOCK_AFTER_MS = 2 * 60_000L;   // app lock: ask again after this long in the background
@@ -175,7 +175,7 @@ public class MainActivity extends Activity {
 
         restoreSessionCookie();
         if (lockEnabled()) { locked = true; autoPrompt = true; showCover(true); }
-        web.loadUrl(getIntent() != null && "chat".equals(getIntent().getStringExtra(EXTRA_OPEN)) ? APP_URL + "#chat" : APP_URL);   // tapped a Staff Chat notification
+        web.loadUrl(startUrl(getIntent()));   // tapped a Staff Chat or hotel notification: open that screen
         live = this;
         startPush();
     }
@@ -218,6 +218,21 @@ public class MainActivity extends Activity {
         super.onNewIntent(i);
         setIntent(i);
         if (i != null && "chat".equals(i.getStringExtra(EXTRA_OPEN))) web.evaluateJavascript("try{window.chOpenFromApp&&window.chOpenFromApp()}catch(e){}", null);
+        String go = goRoute(i);
+        if (go != null) web.evaluateJavascript("try{window.pnOpenRoute&&window.pnOpenRoute(" + org.json.JSONObject.quote(go) + ")}catch(e){}", null);
+    }
+
+    // A hotel notification carries "/hotel/#go=<hotel id>/<screen>" (PushService.safeUrl checked it). Returns the part after "#go=" or null.
+    private static String goRoute(Intent i) {
+        if (i == null || !"url".equals(i.getStringExtra(EXTRA_OPEN))) return null;
+        String u = PushService.safeUrl(i.getStringExtra(EXTRA_URL)); int k = u == null ? -1 : u.indexOf("#go=");
+        return k < 0 ? null : u.substring(k + 4);
+    }
+
+    private String startUrl(Intent i) {
+        if (i != null && "chat".equals(i.getStringExtra(EXTRA_OPEN))) return APP_URL + "#chat";
+        String go = goRoute(i);
+        return go != null ? APP_URL + "#go=" + go : APP_URL;
     }
 
     @Override protected void onPause() {
