@@ -230,7 +230,7 @@ object S {
                     if (imgs.isNotEmpty() && room > 0) { val all = BIG[m.optLong("at")] ?: imgs.map { it.s("thumb").substringAfter("base64,") }; val take = all.take(room); x.put("images", JSONArray(take)); room -= take.size }
                     x
                 }.reversed()
-                val ask = JSONObject().put("model", model).put("project", c.proj).put("auto", true).put("surface", "android").put("sched", true).put("tz", java.util.TimeZone.getDefault().id).put("messages", JSONArray(list))
+                val ask = JSONObject().put("model", model).put("project", c.proj).put("auto", true).put("surface", "android").put("sched", true).put("apps", Apps.wanted()).put("tz", java.util.TimeZone.getDefault().id).put("messages", JSONArray(list))
                 if (pgAll != null) { val pn = pgAll.name.ifEmpty { "website.html" }; ask.put("page", if (pg != null) JSONObject().put("name", pn).put("html", pg.body) else JSONObject().put("name", pn).put("tooBig", true)) }
                 val r = Api.post("ask", ask)
                 b.id = r.s("id"); var from = 0L; var miss = 0
@@ -242,6 +242,7 @@ object S {
                     if (p.s("error").isNotEmpty()) a.put("error", p.s("error"))
                     p.optJSONObject("schedule")?.let { sch = it }   // the AI chose to schedule a task: a card with Pause / Delete comes (below)
                     p.optJSONArray("mem")?.let { if (it.length() > 0) { val all = a.optJSONArray("mem") ?: JSONArray().also { n -> a.put("mem", n) }; for (i in 0 until it.length()) all.put(it.get(i)) } }   // saved / forgot something: a small chip under the answer
+                    AppsLogic.addSrc(a, p)   // the AI looked something up in one of the person's apps (Your apps): a small source chip under the answer
                     p.optJSONObject("make")?.let { make = it }   // the AI decided this message asks for a picture or a video
                     if (p.optBoolean("done")) { a.put("meta", r.s("model").removeSuffix(":latest") + " · " + String.format("%.1f", (System.currentTimeMillis() - t0) / 1000.0) + " s" + if (b.stopped) " · stopped" else ""); break }
                     bump()

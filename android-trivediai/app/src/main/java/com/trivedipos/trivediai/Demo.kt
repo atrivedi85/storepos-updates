@@ -95,8 +95,19 @@ object Demo {
             u("Show how the rooms were booked, as a pie chart"),
             a("```chart\n{\"type\":\"pie\",\"title\":\"Where bookings came from\",\"labels\":[\"Walk-in\",\"Booking.com\",\"Expedia\",\"Phone\"],\"series\":[{\"name\":\"Bookings\",\"values\":[120,340,180,60]}]}\n```\n\nBooking.com brings the most guests."))))
         S.chats.add(0, chart)
+        // Dec 20 2026: made-up data for the "Your apps" screenshots (apps = an answer with the source chips, apps2 = the Your apps sheet)
+        Apps.list = AppsLogic.parse(JSONObject("""{"apps":[{"id":"hotel","name":"Hotel Desk","places":["Evansville Inn & Suites","One Life Studio & Suites","Onelife North"]},{"id":"pos","name":"Store POS","places":["Vape & Smoke Studio"]},{"id":"office","name":"Back Office","places":["My hotels"]}]}"""))
+        Apps.off = setOf("office"); Apps.loaded = true
+        val appsChat = Chat("c7", "Last night at Evansville", System.currentTimeMillis(), "", ArrayList(listOf(
+            u("How many rooms did Evansville Inn sell last night, and what were the sales at the vape shop yesterday?"),
+            a("**Evansville Inn & Suites, last night**\n\n- Rooms sold: **41 of 55** (75% full)\n- Room revenue: **$3,128.40**\n\n**Vape & Smoke Studio, yesterday**\n\n- Sales: **$1,874.15** over 63 sales\n\nThe hotel was a little busier than the same night last week.", "gpt-oss:120b · 8.4 s")
+                .put("src", JSONArray().put(JSONObject().put("app", "hotel").put("name", "Hotel Desk").put("place", "Evansville Inn & Suites").put("what", "last night"))
+                    .put(JSONObject().put("app", "pos").put("name", "Store POS").put("place", "Vape & Smoke Studio").put("what", "sales yesterday")))
+        )))
+        S.chats.add(0, appsChat)
         S.cur = when (screen) {
             "chart" -> chart
+            "apps", "apps2" -> appsChat
             "home", "drawer" -> null; "files" -> files; "media", "ad" -> media; "docs" -> docs; "math" -> math; else -> chat }
         if (screen == "home") S.input = ""
         if (screen == "drawer") S.cur = math

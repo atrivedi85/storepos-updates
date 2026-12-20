@@ -123,6 +123,25 @@ object Mem {
     fun add(text: String) = run { Api.post("memory/save", JSONObject().put("fact", text)); load() }
 }
 
+/** Your apps: GET /api/tai/apps (which apps and places this login may use) and one switch per app, kept on the phone (default on). */
+object Apps {
+    var list by mutableStateOf<List<AppInfo>>(emptyList())
+    var off by mutableStateOf<Set<String>>(emptySet())
+    var loaded by mutableStateOf(false)
+    var err by mutableStateOf("")
+    private fun prefs() = S.app.getSharedPreferences("tai", 0)
+    fun restore() { off = AppsLogic.offFrom(prefs().getString("appsOff", "")) }
+    fun isOn(id: String) = id !in off
+    fun set(id: String, on: Boolean) { off = if (on) off - id else off + id; prefs().edit().putString("appsOff", AppsLogic.offToString(off)).apply() }
+    fun wanted() = AppsLogic.wanted(list, off)
+    suspend fun load() {
+        if (Api.demo) return
+        try { list = AppsLogic.parse(Api.get("apps")); err = ""; loaded = true }
+        catch (e: ApiError) { if (e.status == 401 || e.status == 403) { list = emptyList(); loaded = true } else if (!loaded) err = e.message ?: "" }
+        catch (e: Exception) { if (!loaded) err = e.message ?: "" }
+    }
+}
+
 // ============================================================ the busy gauge
 
 private fun gcolor(st: String) = when (st) { "free" -> T.ok; "busy" -> T.sun; "full" -> T.bad; else -> T.dim }
@@ -313,6 +332,45 @@ private fun lcolor(p: Int) = when (LoadLogic.level(p)) { 2 -> T.bad; 1 -> T.sun;
                 FileSkills.share(ctx, ChartLogic.fileSlug(spec.title) + ".png", "image/png", out.toByteArray())
             }
             Btn("Copy CSV") { clip.setText(AnnotatedString(ChartLogic.csv(spec))); S.toast("CSV copied") }
+        }
+    }
+}
+
+// ============================================================ Your apps
+
+/** The small chip under an answer that used one of the person's apps: "From Hotel Desk · Evansville Inn & Suites". */
+@Composable fun SrcChips(m: JSONObject) {
+    val chips = remember(m.optJSONArray("src")?.length()) { AppsLogic.chips(m) }
+    if (chips.isEmpty()) return
+    Row(Modifier.padding(top = 6.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        chips.forEach { c -> Row(Modifier.clip(RoundedCornerShape(50)).background(Color(0xFF242A30)).border(1.dp, Color(0xFF3A4A58), RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 4.dp)
+            .semantics { contentDescription = c.text + ". TrivediAI looked this up for you, read only." }, verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(6.dp).clip(CircleShape).background(Color(0xFF5AA9E6))); Text(" " + c.text, color = Color(0xFFB9D6EE), fontSize = 12.sp, maxLines = 1) } }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable fun AppsSheet(close: () -> Unit) {
+    LaunchedEffect(Unit) { Apps.load() }
+    ModalBottomSheet(close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = T.panel, contentColor = T.ink) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Your apps", color = T.ink, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+            Text("TrivediAI can look things up in your own apps to answer you, for example how many rooms a hotel sold last night. It only reads: it never changes anything, and it only sees what your login can already open.", color = T.dim, fontSize = 13.sp, lineHeight = 18.sp)
+            if (Apps.err.isNotEmpty()) Text(Apps.err, color = T.bad, fontSize = 14.sp)
+            if (!Apps.loaded && Apps.err.isEmpty()) Dots("Loading")
+            if (Apps.loaded && Apps.list.isEmpty()) Text("No apps are connected to your login yet. Ask the owner to turn on Hotel Desk, Store POS or the Back Office for you.", color = T.mut, fontSize = 14.sp, lineHeight = 20.sp)
+            Apps.list.forEach { a ->
+                val on = Apps.isOn(a.id)
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(T.bg).clickable { Apps.set(a.id, !on) }.padding(start = 14.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(a.name, color = T.ink, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                        if (a.places.isNotEmpty()) Text(a.places.joinToString(" \u00b7 "), color = T.dim, fontSize = 12.sp, lineHeight = 17.sp)
+                    }
+                    Switch(on, { Apps.set(a.id, it) }, colors = SwitchDefaults.colors(checkedTrackColor = T.sun, checkedThumbColor = T.night, uncheckedTrackColor = T.line, uncheckedThumbColor = T.mut, uncheckedBorderColor = T.line))
+                }
+            }
+            Text("The switches are kept on this phone. Passwords, card numbers and ID numbers are never shown to TrivediAI.", color = T.dim, fontSize = 12.sp)
+            Row { Btn("Close", onClick = close) }
         }
     }
 }
