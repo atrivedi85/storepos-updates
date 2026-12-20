@@ -114,6 +114,15 @@ WEATHER = {'name': 'schedule_task', 'arguments': {'prompt': 'Weather for Evansvi
 
 
 class Schedule(unittest.TestCase):
+    # These check the chat model's own scheduling (the fallback). Since Dec 20 2026 a plain "remind me ... at 7am" is scheduled from the
+    # words without the model (sched_direct, tested in test_schedule_task.py), so it is switched off here to keep testing the model path.
+    def setUp(self):
+        self._sd = th.sched_direct
+        th.sched_direct = lambda *a, **k: None
+
+    def tearDown(self):
+        th.sched_direct = self._sd
+
     def test_system_text_has_the_zone_and_no_confirm_rule(self):
         out, seen = chat(lambda d: reply('Hi'), 'hello', schedule=True, tz='America/Chicago')
         s = seen[0]['messages'][0]['content']

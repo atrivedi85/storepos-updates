@@ -12,7 +12,7 @@ Run:  python3 trivedi_home.py            (uses config.json next to this file)
 """
 import base64, ipaddress, json, math, mimetypes, os, re, shutil, signal, socket, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request, uuid
 
-VERSION = '1.28.5'   # 1.28.5 (Dec 20 2026): a model stuck in Ollama's 'Stopping...' is stopped before a code / video job (it made Code mode time out). 1.28.4 1.28.4 (Dec 20 2026): browser / computer steps capped at 700 tokens + one retry (qwen3-vl wrote 25,000 tokens on the real UniFi page), step log data/agent-steps.jsonl, icon_guard understands typos and ignores tick boxes. 1.28.3: 1.28.3 (Dec 19 2026): icon_guard hovers unnamed icons when nothing on the page names the task's word; release of the busy gauge (1.28.1), chat takeover of browser/PC (1.28.0) and desktop icon hints.
+VERSION = '1.28.6'   # 1.28.6 (Dec 20 2026): a plain "remind me tomorrow at 3pm ..." / "every Monday at 9 ..." is scheduled from the person's own words without the model (sched_direct); a schedule_task call written as text (gpt-oss, "tomorrow at 3pm") is never shown and is asked for again as a real tool call. 1.28.5 1.28.5 (Dec 20 2026): a model stuck in Ollama's 'Stopping...' is stopped before a code / video job (it made Code mode time out). 1.28.4 1.28.4 (Dec 20 2026): browser / computer steps capped at 700 tokens + one retry (qwen3-vl wrote 25,000 tokens on the real UniFi page), step log data/agent-steps.jsonl, icon_guard understands typos and ignores tick boxes. 1.28.3: 1.28.3 (Dec 19 2026): icon_guard hovers unnamed icons when nothing on the page names the task's word; release of the busy gauge (1.28.1), chat takeover of browser/PC (1.28.0) and desktop icon hints.
 # 1.27.3 (Dec 19 2026): browser helper understands icon-only buttons: icon hints, numbers on the screenshot, hover to read tooltips. 1.27.2 (Dec 19 2026): browser helper goes where the person's words point (alarm -> Alarm Manager), no unasked filter changes, done only with a real answer. 1.27.1 (Dec 19 2026): remember is called once per turn and leaked reasoning becomes one short line; schedule_task is called without asking about the time zone or to confirm.
 # 1.28.1 (Dec 19 2026): answers how busy the Mac is (processor, graphics, memory, jobs) for the gauge on trivedipos.com/ai (load_stats.py).
 # 1.27.1 (Dec 19 2026): remember is called once per turn and leaked reasoning becomes one short line; schedule_task is called without asking about the time zone or to confirm.
@@ -577,9 +577,51 @@ def sched_day(v):
     return None
 
 
+ORDINAL_WORDS = ('first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth', 'eleventh', 'twelfth', 'thirteenth', 'fourteenth',
+                 'fifteenth', 'sixteenth', 'seventeenth', 'eighteenth', 'nineteenth', 'twentieth')
+# Dec 20 2026: neither gpt-oss nor qwen3.6 made schedules reliably (text instead of the tool, "which time zone?", "what date is next Friday?",
+# once a 3-minute stall). A plain "do this later" message whose time the program can read is scheduled straight away, without the model.
+SCHED_DO = re.compile(r"\b(remind me|remind us|schedule|set (up )?(a |an )?(reminder|task|alarm)|send me|give me|make me|tell me|text me|email me|post|every (day|morning|evening|night|week|weekday|month|monday|tuesday|wednesday|thursday|friday|saturday|sunday))\b", re.I)
+SCHED_ASK = re.compile(r"^\s*(what|why|how|when|where|which|who|is|are|was|were|does|do|did|should|would|could i|can i|will it)\b", re.I)
+SCHED_CUT = (r"\bschedule (a|an|the)? ?task\s*:?", r"\bset (up )?(a |an )?(reminder|task)( for me)?\s*:?", r"\b(please|can you|could you|will you)\b",
+             r"\bon the \d{1,2}(st|nd|rd|th)?( day)? of (every|each|the) month\b", r"\bon the (" + '|'.join(ORDINAL_WORDS) + r") of (every|each|the) month\b",
+             r"\b(every|each)\s+(day|morning|evening|night|weekday|week|month|monday|tuesday|wednesday|thursday|friday|saturday|sunday)s?\b",
+             r"\b(daily|weekly|monthly|on weekdays|weekdays)\b", r"\b(next|this|coming|on)\s+(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b",
+             r"\bon the \d{1,2}(st|nd|rd|th)?( day)? of (every|each|the) month\b", r"\bon the (" + '|'.join(ORDINAL_WORDS) + r") of (every|each|the) month\b",
+             r"\b(tomorrow|today|tonight)\b", r"\bon \d{4}-\d{2}-\d{2}\b",
+             r"\b(at|by|around)\s+(\d{1,2}(:\d{2})?\s*(a\.?m\.?|p\.?m\.?)?|noon|midnight)(\s+in the (morning|afternoon|evening))?", r"\b\d{1,2}(:\d{2})?\s*(a\.?m\.?|p\.?m\.?)\b", r"\bin the (morning|afternoon|evening)\b")
+
+
+def sched_direct(text, tz=''):
+    """A schedule made from the person's own words, or None (then the chat model handles the message as before)."""
+    s = str(text or '').strip()
+    if not s or len(s) > 300 or '\n' in s or not SCHED_DO.search(s):
+        return None
+    if SCHED_ASK.search(s) and not re.match(r'\s*(can|could|will) you\b', s, re.I):
+        return None   # a question about scheduling, not a request
+    try:
+        import zoneinfo, datetime
+        today = datetime.datetime.now(zoneinfo.ZoneInfo(tz)).timetuple() if tz else time.localtime()
+    except Exception:
+        today = time.localtime()
+    w = parse_when(s, today)
+    if not w:
+        return None
+    p = s
+    for rx in SCHED_CUT:
+        p = re.sub(rx, ' ', p, flags=re.I)
+    p = re.sub(r'\s+([,.!?])', r'\1', re.sub(r'\s{2,}', ' ', p)).strip(' ,.:;-!?')
+    p = re.sub(r'^(for|to|that)\b\s*:?\s*', '', p, flags=re.I).strip(' ,.:;-!?')   # "set a reminder for tomorrow at 9am: call the bank" -> "call the bank"
+    if len(p.split()) < 2:
+        return None
+    p = p[0].upper() + p[1:]
+    return schedule_from('schedule_task', {'prompt': p + ('' if p.endswith(('.', '!', '?')) else '.'), 'when': w})
+
+
 def parse_when(text, today=None):
     """The person's words ('every weekday at 7am', 'every Monday at 9', 'on the 1st of every month at 8am', 'tomorrow at 9pm') -> a 'when' dict, or None."""
     s = str(text or '').lower()
+    s = re.sub(r'\b(' + '|'.join(ORDINAL_WORDS) + r')\b', lambda m: str(ORDINAL_WORDS.index(m.group(1)) + 1) + 'th', s)   # "the first of every month" -> 1th (Dec 20 2026)
     t = sched_time(s)
     if not t:
         return None
@@ -606,6 +648,11 @@ def parse_when(text, today=None):
             d = time.strftime('%Y-%m-%d', time.localtime(time.mktime(today) + 86400))
         elif re.search(r'\b(today|tonight)\b', s):
             d = time.strftime('%Y-%m-%d', today)
+        else:   # "next Friday at 10am", "on Tuesday at 2pm", "this Saturday at noon" (Dec 20 2026): the next such day (not today)
+            m = re.search(r'\b(next|on|this|coming)\s+(' + '|'.join(SCHED_DAYS) + r')\b', s)
+            if m:
+                want = SCHED_DAYS.index(m.group(2)); ahead = (want - today.tm_wday) % 7 or 7
+                d = time.strftime('%Y-%m-%d', time.localtime(time.mktime(today) + ahead * 86400))
         if not d:
             return None
         out.update(repeat='once', date=d)
@@ -757,6 +804,7 @@ def surface_text(surface):
 
 
 SCHED_INTENT = re.compile(r"\b(every|daily|weekdays?|weekly|monthly|remind|tomorrow|tonight|next (week|month|monday|tuesday|wednesday|thursday|friday|saturday|sunday)|on (monday|tuesday|wednesday|thursday|friday|saturday|sunday)|each (day|morning|week|month))\b|\b\d{1,2}(:\d{2})? ?([ap]\.?m)\b", re.I)
+SCHED_TEXT_CALL = re.compile(r'["\']?(name|function)["\']?\s*:\s*["\']schedule_task|\bschedule_task\s*\(', re.I)   # a tool call written out as text
 SCHED_QUESTION = re.compile(r"time ?zone|confirm|is that (right|correct|ok)|right\?|correct\?|shall i|should i|would you like me|do you want me|can you (tell|confirm)|which (time|zone)|what time ?zone|just to (confirm|check)", re.I)
 
 
@@ -953,7 +1001,7 @@ def ai_run(aid, model, messages, media=None, build=False, surface='', schedule=F
     used = 0
     last_user = ([m.get('content') or '' for m in msgs if m.get('role') == 'user'] or [''])[-1]
     hold = bool((mm and mem_tools.MEM_INTENT.search(last_user)) or (schedule and SCHED_INTENT.search(last_user)) or ((desk or comp) and DESK_INTENT.search(last_user)))   # such a question's words are shown when the round ends (a round that only calls a tool shows nothing)
-    after_mem = mem_seen = sretried = uretried = False
+    after_mem = mem_seen = sretried = uretried = jretried = False
 
     def no_tools():
         for m, o in zip(msgs, orig):
@@ -1018,6 +1066,12 @@ def ai_run(aid, model, messages, media=None, build=False, surface='', schedule=F
                 said = said.strip()
                 if mm and any(n in mem_tools.MEM_NAMES for n in names):
                     said = ''   # it saved something: what it said around the call is not the answer
+                elif schedule and 'tools' in payload and not calls and not jretried and said and len(said) < 1500 and SCHED_TEXT_CALL.search(said):
+                    jretried = True   # Dec 20 2026: gpt-oss wrote {"name": "schedule_task", ...} as text ("tomorrow at 3pm"): never shown; one push to call the tool for real
+                    msgs.append({'role': 'assistant', 'content': said})
+                    msgs.append({'role': 'user', 'content': 'You wrote the tool call as text. Call the schedule_task tool itself now, not as text. prompt = what to do, in my words. '
+                                 'when = {repeat, time (24 hour HH:MM), day or date}. For one time only use repeat "once" with date YYYY-MM-DD; today is ' + today_in(tz) + '.'})
+                    continue
                 elif schedule and 'tools' in payload and not calls and not sretried and said and len(said) < 600 and '?' in said and SCHED_QUESTION.search(said) and has_time_words(last_user):
                     sretried = True   # it asked about the time zone or for a confirmation although a time was given: one plain push (Dec 19 2026)
                     msgs.append({'role': 'assistant', 'content': said})
@@ -1170,6 +1224,12 @@ def op_ai_start(a, body):
     cpf = b.get('comp') is True and model != DS_NAME   # ... and the Computer helper
     sf = surface_name(b, bf)
     tzf = tz_ok(b.get('tz'))   # the person's own time zone (the page knows it), for "tomorrow at 9am"
+    quick = sched_direct(msgs[-1]['content'], tzf) if sc and not msgs[-1].get('images') else None
+    if quick:   # Dec 20 2026: a plain "remind me tomorrow at 3pm ..." is scheduled from his own words, no model needed (the models were unreliable at it)
+        with LOCK:
+            AI[aid].update(done=True, schedule=quick, status='')
+        log('chat: scheduled from the words (' + quick['repeat'] + ' ' + quick['time'] + ')')
+        return {'id': aid, 'model': model}, None
     threading.Thread(target=ds_run if model == DS_NAME else ai_run, args=(aid, msgs, sf) if model == DS_NAME else (aid, model, msgs, mf, bf, sf, sc, mmf, tzf, dkf, cpf), daemon=True).start()
     return {'id': aid, 'model': model}, None
 
