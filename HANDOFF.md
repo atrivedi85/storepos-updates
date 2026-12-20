@@ -20,6 +20,8 @@ The entry names the agent and app, explains what changed, links the branch, comm
 
 ## Now (state of each product)
 
+**Google Play uploads (owner's rule, Dec 20 2026):** an upload done through the Play Console page puts the app file on a temporary branch named `play-upload-...`. Right after the upload, delete it: on the Mac run `Documents/Trivedi AI/75 Delete upload branches on GitHub.command` (deletes every `play-upload-*` / `pv-play-upload*` branch with the Mac's Keychain GitHub key, nothing else). Don't leave them for the owner.
+
 **Store POS** (`source/`, Windows + Android tablet + web back office /pos)
 - **1.25.0 (Dec 10): card terminal (PAX A35)** — Settings > Card terminal on each Windows register (off until ticked). Live $1 sale / void / refund passed Dec 10; PAX is the default type since 1.28.1.
 - **1.24.0 (Dec 10): licenses made on trivedipos.com/account** ("Store POS licenses" box, owner needs two-step sign-in on) are accepted; a second trusted public key is built in. Registers older than 1.24 only accept License Maker keys.
@@ -120,6 +122,7 @@ The entry names the agent and app, explains what changed, links the branch, comm
 
 ## Log
 
+- **Dec 20 (Claude, cloud)** — Deleted the 5 temporary Play upload branches from the Mac (file 75); file 75 now cleans any `play-upload-*` branch and is run after every Play upload (rule under "Now").
 - **Dec 20 (Claude, cloud)** — LIVE: no tax on the early check-in fee (hotel-eci-notax merged; checked on all hotels). Why Code mode failed on it (job b1b746e92dfe log): qwen3-coder-next called read_file with {"offset":"575.0"} and got lines 1-400 about 30 times (offset was silently dropped), and search took plain text only, so patterns like postCharge\\(r found nothing. Fix on branch `mac-code-tools` (code_agent.py): read_file takes offset/limit/start/end and numbers as text, search takes patterns and a file as the folder, the same read/search 3 times is stopped with a message, unknown arguments are pointed out, and the Hotel Desk project gets a note on how posting codes and taxes work. test_code_tools.py. Install on the Mac with file 74 (waits for running jobs).
 - **Dec 20 (Claude, cloud)** — branch `hotel-eci-notax`, NOT live: owner asked for no tax on the early check-in fee. `noTaxCharge(k)` in cloud/src/hotel-core.js (code ECI or a charge named early check-in): postCharge, preTax ("amount includes tax"), line edits and configSave never give it tax. Once per hotel `earlyCheckinNoTax()` takes the tax off an existing early check-in charge (Onelife North's ECI had T1+T2) and adds "Early Check-in Fee (no tax)" (ECI, MISC) where there is none; new hotels get it too. Hint on Setup > Posting Codes. Test in hotel/test/charge.test.mjs. Fees already posted are not changed.
 - **Dec 20 (Claude, cloud)** — TrivediAI Android 1.0.6 (versionCode 27, spelling help) merged to main and sent to Google Play review on the closed-testing (Alpha) track (1.0.5 was approved Dec 19). Temp branch `play-upload-tai106` holds the AAB for the upload: owner to delete it (Claude can't delete branches from here). Mac 1.28.5 (stuck-model fix, branch `mac-unstick`) waits for the owner's OK to install.
