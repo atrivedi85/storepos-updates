@@ -28,6 +28,8 @@ jobs:
           GS: ${{ secrets.HOTEL_GOOGLE_SERVICES }}
         run: |
           if [ -n "$GS" ]; then printf '%s' "$GS" > android-hotel/app/google-services.json; echo "Notifications: on"; else echo "Notifications: off (no HOTEL_GOOGLE_SERVICES secret)"; fi
+      - name: Home-screen widget maths test (plain Java)
+        run: sh android-hotel/test/run-widget-test.sh
       - name: Build APK and Play Store bundle
         env:
           KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
@@ -37,6 +39,7 @@ jobs:
           set -o pipefail
           gradle -p android-hotel assembleRelease bundleRelease --no-daemon --stacktrace 2>&1 | tee build.log
       - name: Publish to the hoteldesk-android-latest release
+        if: github.ref == 'refs/heads/main'   # a build run by hand on another branch is only a test: it never touches the live release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

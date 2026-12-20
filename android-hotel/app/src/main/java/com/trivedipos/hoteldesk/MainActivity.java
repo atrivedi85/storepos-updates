@@ -175,7 +175,7 @@ public class MainActivity extends Activity {
 
         restoreSessionCookie();
         if (lockEnabled()) { locked = true; autoPrompt = true; showCover(true); }
-        web.loadUrl(getIntent() != null && "chat".equals(getIntent().getStringExtra(EXTRA_OPEN)) ? APP_URL + "#chat" : APP_URL);   // tapped a Staff Chat notification
+        web.loadUrl(startUrl(getIntent()));   // tapped a Staff Chat notification, or the home-screen widget
         live = this;
         startPush();
     }
@@ -214,10 +214,20 @@ public class MainActivity extends Activity {
 
     // ---------------------------------------------------------------- lifecycle
 
+    /** Where the page starts: the chat after a notification tap, a hotel's arrivals after a widget tap (see WidgetData.openUrl), else Home. */
+    private String startUrl(Intent i) {
+        if (i == null) return APP_URL;
+        String open = i.getStringExtra(EXTRA_OPEN);
+        if ("chat".equals(open)) return APP_URL + "#chat";
+        if ("arrivals".equals(open)) return WidgetData.openUrl(APP_URL, i.getStringExtra("hotel"), System.currentTimeMillis());
+        return APP_URL;
+    }
+
     @Override protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
         setIntent(i);
         if (i != null && "chat".equals(i.getStringExtra(EXTRA_OPEN))) web.evaluateJavascript("try{window.chOpenFromApp&&window.chOpenFromApp()}catch(e){}", null);
+        if (i != null && "arrivals".equals(i.getStringExtra(EXTRA_OPEN))) web.loadUrl(startUrl(i));   // the widget: open that hotel on its arrivals
     }
 
     @Override protected void onPause() {

@@ -43,6 +43,16 @@
             android:exported="false"
             android:grantUriPermissions="true" />
 
+        <!-- Home-screen widget "Hotel Desk today": today's arrivals, departures, occupancy and rooms left (HotelWidget.java). Two sizes. Android refreshes it every 30 minutes. -->
+        <receiver android:name=".HotelWidgetSmall" android:label="Hotel Desk today (small)" android:exported="true">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_small_info" />
+        </receiver>
+        <receiver android:name=".HotelWidgetMedium" android:label="Hotel Desk today" android:exported="true">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_medium_info" />
+        </receiver>
+
         <!-- Staff Chat notifications (Firebase Cloud Messaging) -->
         <service android:name=".PushService" android:exported="false">
             <intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT" /></intent-filter>

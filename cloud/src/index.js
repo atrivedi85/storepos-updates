@@ -8,6 +8,7 @@ import { checkLicense, looksShort } from './poscode.js';
 export { Ledger } from './ledger.js';
 export { Hotel } from './hotel.js';
 import { renderBookPage, BOOK_HEADERS } from './hotel-book.js';
+import { gather as gatherOverview } from './hotel-overview.js';
 import { workerIo, pollFeed, handleWebhook } from './hotel-channex-hub.js';
 import { configure as chxConfigure } from './hotel-ota-channex.js';
 
@@ -267,6 +268,14 @@ export default {
           try { const r = await env.LEDGER.get(env.LEDGER.idFromName('main')).fetch(new Request(new URL('/api/me', req.url), { headers: { cookie: req.headers.get('cookie') || '' } })); if (r.ok && (await r.json()).admin === true) h.set('x-hd-owner', '1'); } catch (e) { /* not the owner */ }
         }
         h.set('x-hd-kind', 'dir'); return dir.fetch(new Request(req, { headers: h }));
+      }
+      if (sub === '/overview' && req.method === 'GET') {   // Owner view across hotels + Android widget (hotel-overview.js): asks each hotel this login may open, read-only
+        const lr = await dir.fetch(new Request(new URL('/hotel/api/auth/overview', req.url), { headers: { cookie: req.headers.get('cookie') || '', 'x-hd-kind': 'dir', 'x-hd-internal': '1' } }));
+        if (!lr.ok) return lr; const q = new URL(req.url).searchParams, lite = q.get('lite') === '1';
+        try {
+          const out = await gatherOverview((await lr.json()).list, async who => { const hh = new Headers({ 'x-hd-who': encodeURIComponent(JSON.stringify(who)), 'Content-Type': 'application/json' }); const r = await env.HOTEL.get(env.HOTEL.idFromName('h:' + who.hotel.id)).fetch(new Request(new URL('/hotel/api/overview/one' + (lite ? '?lite=1' : ''), req.url), { method: 'GET', headers: hh })); return { status: r.status, json: await r.json() }; }, { ids: (q.get('hotels') || '').split(',').map(x => x.trim()).filter(Boolean), lite });
+          return new Response(JSON.stringify(out), { headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
+        } catch (e) { return J({ error: e.code ? e.message : 'Something went wrong on the server.' }, e.code || 500); }
       }
       const w = await dir.fetch(new Request(new URL('/hotel/api/auth/whoami', req.url), { headers: { cookie: req.headers.get('cookie') || '', 'x-hd-kind': 'dir' } }));
       if (!w.ok) return w;

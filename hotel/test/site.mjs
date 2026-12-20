@@ -26,6 +26,12 @@ export async function makeSite(repo) {
   async function handle({ method, path: p, query, body, cookie, owner, ip, sso }) {
     const origin = 'http://localhost:' + (process.env.PORT || 8791);
     if (/^\/(auth|master|account)\//.test(p)) return dir.handle({ method, path: p, query: query || {}, body, cookie: cookie || '', origin, ip, ledgerAdmin: !!owner, ssoEmail: sso || '' });
+    if (p === '/overview' && method === 'GET') {   // same as index.js: ask every hotel this login may open (hotel-overview.js)
+      const lr = await dir.handle({ method: 'GET', path: '/auth/overview', query: {}, cookie: cookie || '', origin, internal: true }); if (lr.status !== 200) return lr;
+      const OV = await import(path.join(repo, 'cloud/src/hotel-overview.js')), lite = (query || {}).lite === '1';
+      try { return { status: 200, json: await OV.gather(lr.json.list, async who => { const core = coreOf(who.hotel.id); core.hotelId = who.hotel.id; return core.handle({ method: 'GET', path: '/overview/one', query: lite ? { lite: '1' } : {}, me: who.user, hotel: who.hotel, origin }); }, { ids: String((query || {}).hotels || '').split(',').map(x => x.trim()).filter(Boolean), lite }) }; }
+      catch (e) { return { status: e.code || 500, json: { error: e.message } }; }
+    }
     const w = await dir.handle({ method: 'GET', path: '/auth/whoami', query: {}, cookie: cookie || '', origin }); if (w.status !== 200) return w;
     if (!w.json.hotel) return { status: 400, json: { error: 'Open a hotel first.' } };
     if (w.json.hotel.trial && w.json.hotel.trial.ended && method === 'POST' && !w.json.user.master) return { status: 403, json: { error: 'Your free trial has ended, so Hotel Desk is read-only now.', trialEnded: true } };   // same as hotel.js

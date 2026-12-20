@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_small_desc">Arrivals, departures, occupancy and rooms left today (small)</string>
+    <string name="widget_medium_desc">Arrivals, departures, occupancy and rooms left today, with the time it was updated</string>
+</resources>
