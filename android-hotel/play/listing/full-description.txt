@@ -15,15 +15,11 @@ WHAT YOU CAN DO
 
 • Guest folio. Room charges, taxes, extra charges and payments for every stay, with printed folios and registration cards.
 
-• Card terminal. Hotels that use a supported card terminal can take card payments from the folio. Full card numbers are never stored in Hotel Desk.
-
 • Housekeeping. Mark rooms clean or dirty, add notes, flag Do Not Disturb, and send work orders. Housekeeping staff see only the housekeeping screen.
 
 • Night audit. Close the business day with a night audit, then see rooms sold, occupancy, average daily rate and revenue in the daily reports. Past audits are kept in the history.
 
 • Rates by date. Set weekend, holiday and seasonal rates by room type.
-
-• Booking sites. Hotels can connect Booking.com and Expedia through Channex, so bookings arrive in Hotel Desk. This is set up in the hotel's account.
 
 • Staff logins. Give each person their own login: owner, manager, front desk, night auditor or housekeeping. People only see what their job needs.
 
@@ -35,10 +31,8 @@ WHAT YOU CAN DO
 
 HOW TO GET STARTED
 1. Install the app.
-2. On the sign-in screen, tap "Try it free for 7 days" to set up your own hotel, with no card needed. Or sign in with the login your hotel already has.
-3. After the free week, write to us to keep your hotel going.
-
-Questions or want a demo? Write to atrivedi2508@gmail.com or visit trivedipos.com/hotel.
+2. Sign in with the login your hotel gives you.
+3. To set up Hotel Desk for your own hotel, write to atrivedi2508@gmail.com or visit trivedipos.com/hotel.
 
 PRIVACY
 No ads. The camera opens only when you tap a camera button. Privacy policy: https://trivedipos.com/hotel/privacy

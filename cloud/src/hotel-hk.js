@@ -1,12 +1,12 @@
-// Hotel Desk: the simple housekeeping screen and damage photos (owner, Dec 20 2026). hotel-core.js calls: TABLES, isOp, op, stripState, statusOf.
+// Hotel Desk: the simple housekeeping screen and damage photos (owner, Dec 20 2026). hotel-core.js calls: TABLES, isOp, op, statusOf.
 // Room status words on the housekeeping screen, kept on top of the two conditions the hotel already uses (Clean / Dirty):
 //   Dirty     = condition D, no stage          Cleaning  = condition D, stage "cleaning" (the room is being cleaned right now)
 //   Clean     = condition C, no stage          Inspected = condition C, stage "inspected" (a supervisor or the desk looked at it)
 // So every rule, report and screen that only knows Clean / Dirty keeps working. Any other change of condition (desk, check-out, night audit) clears the stage.
 // A change that was made while the phone had no internet is sent later with `seen` = the time stamp the phone had for that room. If the server's room
 // has changed since (someone else was faster), the SERVER wins: nothing is changed and the answer says what the room is now, so the person is told.
-// Housekeeping logins (hk, hks) never get money, rates, folios, names or phone numbers: stripState() removes them from what /state sends, and every
-// other desk action refuses them (hotel-core.js desk()). Damage photos go in the table hkdamage (a copy of the bytes, this hotel only).
+// Housekeeping logins (hk, hks) get the same /state as before this screen existed (owner's choice, Dec 20: housekeepers need to know the guest details); the
+// screen itself shows no money or names, and every other desk action refuses them (hotel-core.js desk()). Damage photos go in the table hkdamage (a copy of the bytes, this hotel only).
 import { maskCards } from './hotel-backup.js';
 import * as RW from './hotel-rulesrun.js';
 const clip = (s, n) => String(s == null ? '' : s).trim().slice(0, n);
@@ -31,19 +31,6 @@ export function statusOf(st) {
   return cond === 'D' ? (st.stage === 'cleaning' ? 'cleaning' : 'dirty') : (st.stage === 'inspected' ? 'inspected' : 'clean');
 }
 const stamp = st => Math.max(+st.markAt || 0, +st.cleanAt || 0, +st.dirtyAt || 0);   // the last time anybody changed this room (the server's clock)
-
-// What /state may carry for a housekeeping login: the rooms, their condition, who is in them (a number, no names) and nothing about money.
-const KEEP_CFG = ['name', 'address', 'phone', 'bdate', 'rooms', 'housekeepers', 'checkoutTime', 'checkinTime', 'cleanSchedules', 'woReasons', 'wifiOn'];   // a list of what stays, so a setting added later is left out until someone adds it here
-export function stripState(st, bdate) {
-  if (!st || !st.config) return st;
-  const cfg = {}; for (const k of KEEP_CFG) if (st.config[k] !== undefined) cfg[k] = st.config[k];
-  cfg.types = (st.config.types || []).map(t => ({ code: t.code, name: t.name }));
-  const priv = ((st.config.rules || {}).privacy || {});   // only this one rule stays: whether housekeeping may look at a guest's ID photo (the owner's own switch)
-  if (priv.hkSeeId) cfg.rules = { privacy: { hkSeeId: true } };
-  const hkr = (st.config.rules || {}).hkrules; if (hkr) cfg.rules = { ...(cfg.rules || {}), hkrules: { cleanMin: hkr.cleanMin, inspect: hkr.inspect } };
-  const res = (st.res || []).filter(r => ['inhouse', 'reserved'].includes(r.status) || (r.status === 'out' && r.depart >= (bdate || ''))).map(r => ({ id: r.id, room: r.room || '', status: r.status, arrive: r.arrive, depart: r.depart, dayUse: !!r.dayUse, crib: !!r.crib, rollaway: !!r.rollaway, type: r.type, aiId: !!r.aiId, last: '', first: '' }));
-  return { ...st, config: cfg, res, bal: {}, stats: null, companies: [], arBal: {}, groups: [], members: [], shift: null, lostfound: [], brand: { name: (st.brand || {}).name || '' }, rewards: { enabled: false }, repTop: [], reportCat: [], notify: undefined };
-}
 
 /* ---------- the four words ---------- */
 function mark(core, c, me, a) {

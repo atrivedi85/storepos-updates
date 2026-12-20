@@ -26,16 +26,20 @@ await t('setup: a hotel with an owner, a front desk, a housekeeper and a supervi
   await okOp('roomCond', { rooms: ['102'], cond: 'C' }, desk); await okOp('checkIn', { id: r1.id, dirtyOk: true }, desk);
 });
 
-await t('housekeeping gets no money, rates, folios, guest names or phone numbers in what the server sends', async () => {
-  const s = await st(hk), txt = JSON.stringify(s);
-  assert.ok(!/Smokey|Sam|555-010|sam@example|8000/.test(txt.replace(/"cond"/g, '')), 'no guest details: ' + txt.slice(0, 80));
-  assert.deepEqual(s.bal, {}); assert.equal(s.stats, null); assert.deepEqual(s.companies, []);
-  const g = s.res.find(r => r.room === '102'); assert.ok(g, 'the room still shows as occupied'); assert.equal(g.status, 'inhouse'); assert.equal(g.last, ''); assert.equal(g.rate, undefined); assert.equal(g.phone, undefined);
-  for (const k of ['rates', 'taxes', 'codes', 'packages', 'rateRules', 'cardPct', 'payFeePct', 'midNights', 'selling', 'channels', 'weeklyNights']) assert.equal(s.config[k], undefined, k); assert.equal(s.rewards.tiers, undefined);
-  for (const ty of s.config.types) assert.equal(ty.rate, undefined);
+await t('housekeeping logins get the same /state as before the new screen (owner\'s choice: housekeepers need to know the guest details); the desk is unchanged too', async () => {
+  const s = await st(hk), p = await st(hks), d = await st(desk), txt = JSON.stringify(s);
+  const g = s.res.find(r => r.room === '102'); assert.ok(g, 'the room shows as occupied'); assert.equal(g.status, 'inhouse');
+  assert.equal(g.last, 'Smokey'); assert.equal(g.first, 'Sam'); assert.equal(g.phone, '555-010-0102'); assert.equal(g.email, 'sam@example.com'); assert.ok(g.rate > 0, 'the rate is still there');
+  assert.ok(txt.includes('Smokey'), 'guest names are in what housekeeping receives');
+  assert.equal(p.res.find(r => r.room === '102').last, 'Smokey', 'the supervisor too');
+  // what main already withheld from housekeeping stays withheld (this is the old rule in state0, not new)
+  assert.deepEqual(s.companies, []); assert.deepEqual(s.members, []); assert.equal(s.hkDmg, undefined, 'the damage count button is for the desk side only'); assert.deepEqual(s.reportCat, []);
+  // the settings are the full ones, as before
+  for (const k of ['rates', 'taxes', 'codes', 'types', 'rooms']) assert.equal(JSON.stringify(s.config[k]), JSON.stringify(d.config[k]), 'config.' + k + ' is the same as the desk gets');
   assert.ok(s.config.rooms.length > 5); assert.ok(Array.isArray(s.config.housekeepers));
-  const d = await st(desk); assert.ok(d.res.some(r => r.last === 'Smokey') && d.config.codes, 'the desk still sees everything');
-  assert.equal((await st(hks)).res.find(r => r.room === '102').last, '');
+  assert.ok(d.res.some(r => r.last === 'Smokey') && d.config.codes, 'the desk still sees everything');
+  const dk = Object.keys(d).filter(k => !['hkDmg', 'companies', 'members', 'reportCat', 'repTop', 'arBal', 'bal', 'shift', 'lostfound', 'stats', 'rewards', 'groups', 'notify', 'chat', 'gm', 'lastAudit'].includes(k));
+  const missing = dk.filter(k => !(k in s)); console.log('   (withheld from housekeeping, as on main: ' + missing.join(', ') + ')'); assert.ok(dk.length - missing.length > 10, 'housekeeping still receives most of the state');
 });
 
 await t('the server refuses housekeeping on every money and guest action (both roles)', async () => {
@@ -115,6 +119,6 @@ await t('what is kept on the device: guest names yes, card / ID numbers / phone 
   assert.equal(OFF.savedText(new Date(2026, 11, 20, 10, 42).getTime()), '10:42 AM'); assert.match(OFF.bannerText(new Date(2026, 11, 20, 10, 42).getTime(), 0), /^Offline — showing the last saved copy from 10:42 AM$/);
   assert.equal(OFF.bannerText(new Date(2026, 11, 20, 10, 42).getTime(), 3), 'Offline — showing the last saved copy from 10:42 AM · 3 changes waiting to send');
   assert.equal(OFF.fresh(snap, 1000 + 71 * 36e5), true); assert.equal(OFF.fresh(snap, 1000 + 73 * 36e5), false);
-  const hkSnap = OFF.slim({ ...state, me: { name: 'M', role: 'hk' } }, 5); assert.equal(hkSnap.full.me.role, 'hk', 'the housekeeping screen is kept whole (it holds no guest details already)');
+  const hkSnap = OFF.slim({ ...state, me: { name: 'M', role: 'hk' } }, 5); assert.equal(hkSnap.full.me.role, 'hk'); const hkTxt = JSON.stringify(hkSnap); for (const bad of ['555', 'a@b.c', 'D1234567', '8000', '5000', '9900', '4111', 'Smokey']) assert.ok(!hkTxt.includes(bad), 'the copy kept on the housekeeping phone has no ' + bad); assert.ok(hkSnap.full.config.rooms.length >= 1 && hkSnap.full.res.length >= 1, 'but the rooms and who is in them are kept');
 });
 console.log('hk tests: ' + n + ' groups ALL PASSED'); export const count = n;

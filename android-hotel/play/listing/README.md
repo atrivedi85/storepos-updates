@@ -7,8 +7,8 @@ Nothing here has been put into Play Console. The owner (or a helper he asks) cop
 | --- | --- | --- |
 | `app-name.txt` | App name | 27 characters (max 30) |
 | `short-description.txt` | Short description | 76 characters (max 80) |
-| `full-description.txt` | Full description | 2979 characters (max 4000) |
-| `whats-new.txt` | Release notes ("What's new") when you create the production release | 241 characters (max 500) |
+| `full-description.txt` | Full description | 2575 characters (max 4000) |
+| `whats-new.txt` | Release notes ("What's new") when you create the production release | 205 characters (max 500) |
 | `feature-graphic-1024x500.png` | Feature graphic | 1024 x 500 |
 | `screenshots/phone/01` to `08` | Phone screenshots (8; order matters, first is shown first) | 1080 x 1920 |
 | `screenshots/tablet-7in/01`, `02` | 7-inch tablet screenshots | 1200 x 1920 |
@@ -20,8 +20,8 @@ Phone screenshots in order: 1 room board, 2 check-in with ID scan, 3 arrivals, 4
 
 ## Things for the owner to check before uploading
 
-- `full-description.txt` mentions a card terminal, Booking.com / Expedia through Channex, and the 7-day free trial. All are in Hotel Desk, but delete a line if you do not want it on Google Play.
-- The pictures show the web app inside the phone frame, as it looks in the app. Rates by Date shows short rule names because the screen is narrow.
+- Owner's choices (Dec 20): the description has no card terminal line, no Booking.com / Expedia (Channex) line and nothing about the 7-day free trial; "How to get started" says to sign in with the hotel's login, or write to the owner / visit trivedipos.com/hotel to set up a hotel. The sign-in picture (08) is taken with the free-trial box removed (`make-shots.mjs`).
+- The pictures show the web app inside the phone frame, as it looks in the app. Rates by Date is taken on a wider screen so the rule names show in full.
 - The shots are made at 1080 wide; Play also accepts them for tablets, but 7 and 10 inch have their own folders so Play shows the right layout.
 
 ## Demo hotel

@@ -698,7 +698,9 @@ export class HotelCore {
       stayovers: inh.filter(r => r.depart > d).length, dayUse: inh.filter(r => r.dayUse).length, comp: inh.filter(r => !r.dayUse && !r.noPost && r.depart > d && this.nightRate(r, d) === 0).length, adults: inh.reduce((s, r) => s + (r.adults || 0), 0), children: inh.reduce((s, r) => s + (r.children || 0), 0),
       occ: sellable ? Math.round(sold / sellable * 10000) / 100 : 0, occAll: total ? Math.round(sold / total * 10000) / 100 : 0, roomRev: rev, adr: sold ? Math.round(rev / sold) : 0, revpar: total ? Math.round(rev / total) : 0 };
   }
-  state(me) { const st = this.state0(me); return HK_ROLES.includes(me.role) ? HKS.stripState(st, (st.config || {}).bdate) : st; }
+  state(me) {   // housekeeping logins get the same as before (owner's choice, Dec 20: "housekeepers need to know that"); the screen's own device copy is trimmed in offcore.js
+    return this.state0(me);
+  }
   state0(me) {
     const c = this.cfg(), act = this.activeRes(), blks = this.blocks();
     const recent = this.rows("SELECT data FROM res WHERE status NOT IN ('reserved','inhouse') AND depart>=? ORDER BY id DESC LIMIT 400", addDays(c.bdate || '2000-01-01', -3)).map(x => JSON.parse(x.data));

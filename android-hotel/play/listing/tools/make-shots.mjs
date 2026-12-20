@@ -34,7 +34,7 @@ await device('phone', 480, 720, 2.25, async (p, sh, act, full) => {
   await sh('home');
   await p.click('.phtile:has(b:text-is("AI Check-in"))'); await p.waitForSelector('#aiFile', { state: 'attached' });
   await p.setInputFiles('#aiFile', { name: 'id.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(await p.evaluate(sample), 'base64') }); await p.waitForSelector('#aiPrev img'); await p.fill('#aiText', 'King for a week'); await p.click('#aiGo');
-  await p.waitForSelector('.aiban:has-text("Read by AI")'); await p.waitForTimeout(500); await p.evaluate(() => { document.querySelector('.aiban').scrollIntoView({ block: 'start' }); window.scrollBy(0, -110); }); await sh('checkin');
+  await p.waitForSelector('.aiban:has-text("Read by AI")'); await p.waitForTimeout(500); const hideStyle = await p.addStyleTag({ content: '#app{visibility:hidden}.mback{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background:#0b1424!important}' }); await p.evaluate(() => { document.querySelector('.aiban').scrollIntoView({ block: 'start' }); window.scrollBy(0, -110); }); await sh('checkin'); await hideStyle.evaluate(e => e.remove());
   await p.click('[data-aa=close]'); await p.waitForSelector('.phgrid');
   await p.click('.phtile:has(b:text-is("Arrivals"))'); await p.waitForSelector('.phcard'); await sh('arrivals'); await p.click('[data-ph=home]');
   await p.click('.phtile:has(b:text-is("Check out"))'); await p.waitForSelector('.phcard'); await sh('checkout'); await p.click('[data-ph=home]');
@@ -43,10 +43,10 @@ await device('phone', 480, 720, 2.25, async (p, sh, act, full) => {
 await device('phf', 600, 900, 1.8, async (p, sh, act, full) => {
   await full(); await tape(p, sh); await folio(p, sh, act); await p.evaluate(() => document.querySelector('#modal').innerHTML = ''); await hk(p, sh); await flash(p, sh, act);
 });
-await device('phr', 720, 1080, 1.5, async (p, sh, act, full) => { await full(); await act('setupGo', { tab: 'rates' }); await p.waitForTimeout(900); await p.evaluate(() => window.scrollTo(0, 0)); await sh('rates'); });
+await device('phr', 900, 1350, 1.2, async (p, sh, act, full) => { await full(); await act('setupGo', { tab: 'rates' }); await p.waitForTimeout(900); await p.evaluate(() => { window.scrollTo(0, 0); document.querySelectorAll('#app table input[type=text], #app table input:not([type])').forEach(i => { i.style.minWidth = '170px'; }); }); await sh('rates'); });
 // 7-inch tablet (600 x 840 at 2 = 1200 x 1680) and 10-inch tablet (800 x 1120 at 2 = 1600 x 2240)
 await device('t7', 600, 840, 2, async (p, sh, act, full) => { await full(); await tape(p, sh); await hk(p, sh); });
 await device('t10', 800, 1120, 2, async (p, sh, act, full) => { await full(); await folio(p, sh, act); await p.evaluate(() => document.querySelector('#modal').innerHTML = ''); await flash(p, sh, act); await p.evaluate(() => { view.name = 'home'; render(); }); await audit(p, sh); });
 // sign-in screen (a fresh visitor)
-const sctx = await b.newContext({ viewport: { width: 480, height: 720 }, deviceScaleFactor: 2.25, isMobile: true, hasTouch: true }), sp = await sctx.newPage(); await sp.addInitScript(stub); await sp.goto(base); await sp.waitForSelector('#lu'); await sp.waitForTimeout(800); await sp.screenshot({ path: out + '/phone-signin.png' }); console.log('raw signin');
+const sctx = await b.newContext({ viewport: { width: 480, height: 720 }, deviceScaleFactor: 2.25, isMobile: true, hasTouch: true }), sp = await sctx.newPage(); await sp.addInitScript(stub); await sp.goto(base); await sp.waitForSelector('#lu'); await sp.waitForTimeout(800); await sp.evaluate(() => document.querySelectorAll('.trialask').forEach(e => e.remove())); await sp.waitForTimeout(300); await sp.screenshot({ path: out + '/phone-signin.png' }); console.log('raw signin');
 await b.close();

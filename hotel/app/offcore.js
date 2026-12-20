@@ -32,16 +32,25 @@
   const conflictText = (newer, wanted) => 'Room ' + newer.room + ': ' + (newer.by || 'Someone') + ' already changed it to ' + (WORD[newer.status] || newer.status) + ' at ' + timeText(newer.at) + ', so that was kept. Your change to ' + (WORD[wanted] || wanted) + ' was not saved.';
   const fresh = (snap, now) => !!snap && (now - snap.savedAt) <= MAX_AGE;
   const pick = (o, keys) => { const r = {}; for (const k of keys) if (o[k] !== undefined) r[k] = o[k]; return r; };
-  // What is stored on the device. Housekeeping's state is already stripped by the server, so it is kept whole (the housekeeping screen needs it all).
+  // The housekeeping login gets the full /state from the server (owner's choice), but the copy kept on the PHONE is trimmed: rooms, room state, who is in
+  // a room (a number only: no names, phone, money). The housekeeping screen needs nothing else.
+  const KEEP_CFG = ['name', 'address', 'phone', 'bdate', 'rooms', 'housekeepers', 'checkoutTime', 'checkinTime', 'cleanSchedules', 'woReasons', 'wifiOn'];
+  function deviceCopy(S) {
+    const st = S || {}, c = st.config || {}, cfg = {}; for (const k of KEEP_CFG) if (c[k] !== undefined) cfg[k] = c[k];
+    cfg.rooms = (c.rooms || []).map(r => pick(r, ['no', 'type', 'floor', 'sched', 'nosmoke', 'accessible', 'rentLast', 'connects']));
+    cfg.types = (c.types || []).map(t => ({ code: t.code, name: t.name }));
+    const bd = c.bdate || '', res = (st.res || []).filter(r => ['inhouse', 'reserved'].includes(r.status) || (r.status === 'out' && r.depart >= bd)).map(r => ({ id: r.id, room: r.room || '', status: r.status, arrive: r.arrive, depart: r.depart, dayUse: !!r.dayUse, crib: !!r.crib, rollaway: !!r.rollaway, type: r.type, last: '', first: '' }));
+    return { ...st, config: cfg, res, bal: {}, stats: null, companies: [], arBal: {}, groups: [], members: [], shift: null, lostfound: [], brand: { name: (st.brand || {}).name || '' }, rewards: { enabled: false }, repTop: [], reportCat: [], notify: undefined, hkDmg: undefined };
+  }
   function slim(S, now) {
     const role = (S.me || {}).role;
-    if (role === 'hk' || role === 'hks') return { v: 1, savedAt: now, role, full: S };
+    if (role === 'hk' || role === 'hks') return { v: 1, savedAt: now, role, full: deviceCopy(S) };
     return { v: 1, savedAt: now, role, hotel: pick(S.config || {}, ['name', 'bdate']), me: pick(S.me || {}, ['name', 'email', 'role']),
       rooms: ((S.config || {}).rooms || []).map(r => pick(r, ['no', 'type', 'floor'])),
       roomstate: Object.fromEntries(Object.entries(S.roomstate || {}).map(([k, v]) => [k, pick(v, ['cond', 'stage', 'dnd', 'note', 'markAt', 'markBy'])])),
       blocks: (S.blocks || []).map(b => pick(b, ['room', 'start', 'end', 'reason'])),
       res: (S.res || []).filter(r => ['inhouse', 'reserved'].includes(r.status) || (r.status === 'out' && r.depart >= (S.config || {}).bdate)).map(r => pick(r, ['id', 'last', 'first', 'room', 'type', 'status', 'arrive', 'depart', 'adults', 'children', 'dayUse', 'vip', 'crib', 'rollaway'])) };
   }
-  const api = { SPEC, WORD, MAX_AGE, statusOf, mergeQueue, pending, pendingText, applyToRoomstate, savedText, bannerText, conflictText, fresh, slim };
+  const api = { deviceCopy, SPEC, WORD, MAX_AGE, statusOf, mergeQueue, pending, pendingText, applyToRoomstate, savedText, bannerText, conflictText, fresh, slim };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else g.HDOff = api;
 })(typeof window !== 'undefined' ? window : globalThis);
