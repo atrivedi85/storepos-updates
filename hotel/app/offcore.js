@@ -39,7 +39,7 @@
     const st = S || {}, c = st.config || {}, cfg = {}; for (const k of KEEP_CFG) if (c[k] !== undefined) cfg[k] = c[k];
     cfg.rooms = (c.rooms || []).map(r => pick(r, ['no', 'type', 'floor', 'sched', 'nosmoke', 'accessible', 'rentLast', 'connects']));
     cfg.types = (c.types || []).map(t => ({ code: t.code, name: t.name }));
-    const bd = c.bdate || '', res = (st.res || []).filter(r => ['inhouse', 'reserved'].includes(r.status) || (r.status === 'out' && r.depart >= bd)).map(r => ({ id: r.id, room: r.room || '', status: r.status, arrive: r.arrive, depart: r.depart, dayUse: !!r.dayUse, crib: !!r.crib, rollaway: !!r.rollaway, type: r.type, last: '', first: '' }));
+    const bd = c.bdate || '', res = (st.res || []).filter(r => ['inhouse', 'reserved'].includes(r.status) || (r.status === 'out' && r.depart >= bd)).map(r => ({ id: r.id, room: r.room || '', status: r.status, arrive: r.arrive, depart: r.depart, dayUse: !!r.dayUse, crib: !!r.crib, rollaway: !!r.rollaway, type: r.type, last: r.last || '', first: r.first || '' }));   // owner (Dec 20 2026): housekeepers see guest names offline too, as they do online
     return { ...st, config: cfg, res, bal: {}, stats: null, companies: [], arBal: {}, groups: [], members: [], shift: null, lostfound: [], brand: { name: (st.brand || {}).name || '' }, rewards: { enabled: false }, repTop: [], reportCat: [], notify: undefined, hkDmg: undefined };
   }
   function slim(S, now) {
