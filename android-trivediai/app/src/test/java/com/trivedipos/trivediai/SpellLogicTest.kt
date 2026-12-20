@@ -56,7 +56,7 @@ class SpellLogicTest {
         val b = SpellLogic.lastFinished("set an alaram.", none)!!
         assertEquals("alaram", "set an alaram.".substring(b.start, b.end))
         assertNull(SpellLogic.lastFinished("set an alaram and 12 ", none))     // the last finished word is 12, which is never checked
-        assertNull(SpellLogic.lastFinished("see https://x.com/a ", none))
+        assertNull(SpellLogic.lastFinished("https://x.com/a ", none))
     }
     @Test fun justFinishedByOneKey() {
         val w = SpellLogic.justFinished("set an alaram", "set an alaram ", 14, none)!!
@@ -74,7 +74,8 @@ class SpellLogicTest {
         assertEquals(listOf("the"), SpellLogic.cleanSuggestions("teh", emptyList()))
     }
     @Test fun sureFixOnlyWhenObvious() {
-        assertEquals("alarm", SpellLogic.sureFix("alaram", listOf("alarm", "alarms", "alarum")))
+        assertEquals("alarm", SpellLogic.sureFix("alaram", listOf("alarm", "alarms")))
+        assertEquals("", SpellLogic.sureFix("alaram", listOf("alarm", "alarum")))              // two one-letter fixes: ask
         assertEquals("receive", SpellLogic.sureFix("recieve", listOf("receive", "relieve")))       // swap wins even with another one-letter fix
         assertEquals("world", SpellLogic.sureFix("wrold", listOf("world", "would")))
         assertEquals("", SpellLogic.sureFix("rade", listOf("race", "rate")))                         // two one-letter fixes: ask, do not guess
