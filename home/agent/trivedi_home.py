@@ -12,7 +12,7 @@ Run:  python3 trivedi_home.py            (uses config.json next to this file)
 """
 import base64, ipaddress, json, math, mimetypes, os, re, shutil, signal, socket, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request, uuid
 
-VERSION = '1.28.3'   # 1.28.3 (Dec 19 2026): release of the busy gauge (1.28.1), chat takeover of browser/PC (1.28.0) and desktop icon hints.
+VERSION = '1.28.3'   # 1.28.3 (Dec 19 2026): icon_guard hovers unnamed icons when nothing on the page names the task's word; release of the busy gauge (1.28.1), chat takeover of browser/PC (1.28.0) and desktop icon hints.
 # 1.27.3 (Dec 19 2026): browser helper understands icon-only buttons: icon hints, numbers on the screenshot, hover to read tooltips. 1.27.2 (Dec 19 2026): browser helper goes where the person's words point (alarm -> Alarm Manager), no unasked filter changes, done only with a real answer. 1.27.1 (Dec 19 2026): remember is called once per turn and leaked reasoning becomes one short line; schedule_task is called without asking about the time zone or to confirm.
 # 1.28.1 (Dec 19 2026): answers how busy the Mac is (processor, graphics, memory, jobs) for the gauge on trivedipos.com/ai (load_stats.py).
 # 1.27.1 (Dec 19 2026): remember is called once per turn and leaked reasoning becomes one short line; schedule_task is called without asking about the time zone or to confirm.
@@ -3978,6 +3978,60 @@ def agent_clean(o):
         return dict(AGENT_STUCK)
 
 
+# Icon-only menus (Dec 19 2026, UniFi Protect "alarms" went to Detections): the models guess the only named item when the menu
+# is icons with no names. When no element mentions the task's main words, unnamed icons are hovered (their tooltip read) first.
+GUARD_STOP = set('what which have show check open find list please page there this that with from them they does into take over browser website site make sure about give tell want need look see the and for are can you your mine my our all any some'.split())
+GUARD_HOVERS = 5
+def _guard_words(task, where):
+    ws = []
+    for w in re.findall(r'[a-z]{4,}', str(task or '').lower()):
+        st = w[:5]
+        if w in GUARD_STOP or st in where or st in ws:
+            continue
+        ws.append(st)
+    return ws
+def _guard_els(els):
+    out = []
+    for e in els or []:
+        m = re.match(r'\s*\[(\d{1,5})\]\s*(\w+)(.*)$', str(e))
+        if not m:
+            continue
+        rest = m.group(3)
+        named = bool(re.search(r'"[^"]*\w[^"]*"', rest) or '(icon:' in rest or 'href=' in rest)
+        out.append({'ref': int(m.group(1)), 'role': m.group(2).lower(), 'named': named, 'low': (m.group(2) + rest).lower()})
+    return out
+def icon_guard(b, act):
+    """Swap a guessed click for a hover on an unnamed icon, or click the icon whose tooltip matched. Leaves everything else alone."""
+    try:
+        if not isinstance(act, dict) or b.get('mode') == 'screen':
+            return act
+        pg = b.get('page') or {}
+        where = (str(pg.get('url') or '') + ' ' + str(pg.get('title') or '')).lower()
+        words = _guard_words(b.get('task'), where)
+        if not words:
+            return act
+        els = _guard_els(pg.get('elements'))
+        if any(w in e['low'] for e in els for w in words):
+            return act   # something on the page already names it: the model can pick it
+        hist = [h for h in (b.get('history') or []) if isinstance(h, dict)]
+        tip = str(pg.get('tooltip') or '').strip()
+        if tip and hist and hist[-1].get('do') == 'hover' and isinstance(hist[-1].get('ref'), int) and any(w in tip.lower() for w in words):
+            return {'do': 'click', 'ref': hist[-1]['ref'], 'say': ('Opening ' + tip)[:200], 'risky': False}
+        if act.get('do') != 'click':
+            return act
+        byref = {e['ref']: e for e in els}
+        tgt = byref.get(act.get('ref'))
+        if not tgt or not tgt['named']:
+            return act
+        hovered = {h.get('ref') for h in hist if h.get('do') == 'hover'}
+        todo = [e['ref'] for e in els if not e['named'] and e['role'] in ('button', 'link', 'menuitem', 'tab') and e['ref'] not in hovered]
+        if len(hovered) >= GUARD_HOVERS or len(todo) + len(hovered) < 2 or not todo:
+            return act
+        return {'do': 'hover', 'ref': todo[0], 'say': 'Checking what this icon is', 'risky': False}
+    except Exception:
+        return act
+
+
 def agent_prompt(b):
     pg = b.get('page') or {}
     hist = []
@@ -4011,7 +4065,7 @@ def agent_run(aid, model, b):
         except Exception:
             m = re.search(r'\{.*\}', t, re.S)
             o = json.loads(m.group(0)) if m else None
-        res = {'done': True, 'action': (screen_clean(o) if screen else agent_clean(o)), 'error': ''}
+        res = {'done': True, 'action': (screen_clean(o) if screen else icon_guard(b, agent_clean(o))), 'error': ''}
     except Exception as x:
         res = {'done': True, 'action': None, 'error': 'The AI on the Mac could not decide the next step: ' + str(x)[:200]}
     with LOCK:
