@@ -157,8 +157,10 @@ function closeTab(id) {
 }
 function newTab() { showBrowser(); if (openTab({ url: START_URL, after: tabs.activeId }) && toolbar && !toolbar.webContents.isDestroyed()) { toolbar.webContents.focus(); toolbar.webContents.send('tb:focus'); } }
 // Ctrl+T new tab, Ctrl+W close, Ctrl+Tab / Ctrl+Shift+Tab next / previous (whichever side of the window has the keyboard, except the chat's own typing)
+let synthKeys = 0;   // > 0 while the browser helper presses a key itself (0.6.1): its own Escape must not count as the person pressing Esc to stop it
+const synthetic = fn => { synthKeys++; try { return fn(); } finally { synthKeys--; } };
 function inputKeys(e, input) {
-  if (input.type !== 'keyDown') return;
+  if (input.type !== 'keyDown' || synthKeys > 0) return;
   if (agent && (input.key === 'Escape' || (input.control && input.shift && input.key.toLowerCase() === 's'))) { stopTask(); e.preventDefault(); return; }
   if (!input.control || input.alt || input.meta || !browserVisible) return;
   const k = input.key.toLowerCase();
@@ -177,7 +179,7 @@ function startTask(task) {
   if (agent) throw new Error('A browser task is already running. Stop it first.');
   showBrowser();
   const taskId = crypto.randomUUID();
-  const a = agent = new Agent({ task, taskId, pane: new Pane(() => activeTab().webContents), net: makeNet(ses), emit: ev => {
+  const a = agent = new Agent({ task, taskId, pane: Object.assign(new Pane(() => activeTab().webContents), { synthetic }), net: makeNet(ses), emit: ev => {
     emitLeft(ev);
     if (['done', 'error', 'stopped'].includes(ev.type)) { if (agent === a) agent = null; glow(false); pushState(); }
   } });

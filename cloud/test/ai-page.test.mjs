@@ -27,7 +27,7 @@ async function openPage(parts, opts = {}) {
   const reply = (obj, status = 200) => Promise.resolve({ ok: status < 400, status, json: async () => obj, text: async () => JSON.stringify(obj) });
   w.fetch = (url, o = {}) => {
     const u = String(url), method = o.method || 'GET', body = o.body ? JSON.parse(o.body) : null; calls.push({ method, url: u, body });
-    if (u.startsWith('/api/tai/status')) return reply({ can: true, name: 'tester', online: true, ready: true, models: [{ name: 'qwen:latest' }], media: true, ad: false, doc: false });
+    if (u.startsWith('/api/tai/status')) return reply({ can: true, name: 'tester', online: true, ready: true, models: [{ name: 'qwen:latest' }], media: true, ad: false, doc: false, ...(opts.helpers ? { desk: { allowed: opts.helpers.allowed !== false } } : {}) });
     if (u.startsWith('/api/tai/chats/save')) return reply({ ok: true });
     if (u.startsWith('/api/tai/chats')) return reply({ chats: [], projects: [] });
     if (u.startsWith('/api/tai/ask')) return reply({ id: 'a1', model: 'qwen:latest' });
@@ -40,6 +40,12 @@ async function openPage(parts, opts = {}) {
   w.addEventListener('error', e => errors.push('window error: ' + e.message));
   w.addEventListener('unhandledrejection', e => errors.push('window unhandledrejection: ' + (e.reason && e.reason.message || e.reason)));
   if (opts.desktop) { w.opened = []; w.trivediDesktop = { previewHtml: (html, name) => { w.opened.push({ html, name }); return Promise.resolve(true); } }; }
+  if (opts.helpers) {   // Dec 19 2026: the desktop app with its Browser and Computer helpers (a fake window.trivediDesktop that records what is started)
+    w.started = []; let seq = 0;
+    w.trivediDesktop = { version: '0.6.1', previewHtml: () => Promise.resolve(true), onEvent: cb => { w.pushEvent = cb; return () => {}; }, showBrowser: () => { w.started.push({ shown: true }); return Promise.resolve(); }, stop: () => Promise.resolve(),
+      start: task => { w.started.push({ kind: 'browser', task }); return Promise.resolve('b' + (++seq)); },
+      ...(opts.helpers.computer === false ? {} : { computer: { start: (task, chat) => { w.started.push({ kind: 'computer', task, chat }); return Promise.resolve('c' + (++seq)); } } }) };
+  }
   if (w.HTMLDialogElement && !w.HTMLDialogElement.prototype.showModal) { w.HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); }; w.HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); }; }   // jsdom has no dialog yet
   w.eval(appJs);   // the real page script
   assert.ok(await until(() => w.document.querySelector('#q') && w.document.querySelector('#send')), 'the chat page did not appear');
@@ -209,5 +215,59 @@ test('hide code: a short js answer still shows its code', async () => {
     assert.ok(p.w.document.querySelector('.code code').textContent.includes('return a + b'));
     assert.ok(!p.w.document.querySelector('.fcode, .working'));
     assert.deepEqual(p.errors, []);
+  } finally { p.close(); }
+});
+
+test('chat takes over the browser and the PC (Dec 19 2026): the flags go with the question; p.use starts Browser / Computer mode in the same chat with no second message of his', async () => {
+  const p = await openPage([{ text: 'On it.', next: 6, done: true, use: { kind: 'browser', task: 'Turn on the lamp in Home Assistant' } },
+    { text: '', next: 0, done: true, use: { kind: 'computer', task: 'Open Notepad and type hello' } }], { helpers: {} });
+  try {
+    await p.ask('go to my Home Assistant and turn on the lamp');
+    assert.ok(await until(() => p.w.started.some(x => x.kind === 'browser')), 'the Browser task did not start');
+    const b = askBodies(p)[0]; assert.equal(b.desk, true); assert.equal(b.comp, true); assert.equal(b.desktop, true);
+    assert.deepEqual(p.w.started.filter(x => x.kind), [{ kind: 'browser', task: 'Turn on the lamp in Home Assistant' }]);
+    await sleep(100);
+    const th = p.thread(); assert.ok(th.includes('go to my Home Assistant and turn on the lamp'), 'his message is shown'); assert.ok(th.includes('On it.'), 'the AI\'s short line is kept');
+    assert.ok(p.w.document.querySelector('[data-agstop]'), 'the running card has a Stop button');
+    assert.equal(p.w.document.querySelectorAll('.msg.user').length, 1, 'only his own message, no copy of it');
+    // the helper reports back through the same events the Browser button uses
+    const id = 'b1'; p.w.pushEvent({ taskId: id, type: 'step', say: 'Open the lamp page' }); p.w.pushEvent({ taskId: id, type: 'done', answer: 'The lamp is on.' });
+    assert.ok(await until(() => p.thread().includes('The lamp is on.')), 'events did not reach the chat');
+    assert.ok(await until(() => !p.w.document.querySelector('#send').classList.contains('stop')));
+    // a second answer: the Computer helper (no words from the AI)
+    await p.ask('open Notepad and type hello');
+    assert.ok(await until(() => p.w.started.some(x => x.kind === 'computer')), 'the Computer task did not start');
+    assert.equal(p.w.started.find(x => x.kind === 'computer').task, 'Open Notepad and type hello'); assert.ok(p.w.started.find(x => x.kind === 'computer').chat, 'it is started inside the chat');
+    await sleep(100);
+    assert.ok(p.w.document.querySelector('.meta') && /Computer task/.test(p.thread()), 'a Computer task card is shown: ' + p.thread().slice(-300));
+    assert.equal(p.w.document.querySelectorAll('.msg.user').length, 2);
+    assert.deepEqual(p.errors, [], p.errors.join(' | '));
+  } finally { p.close(); }
+});
+
+test('chat takes over the browser: no flags without the helpers, and a use the page may not start is ignored', async () => {
+  const off = await openPage([{ text: 'Sorry.', next: 6, done: true, use: { kind: 'browser', task: 'x' } }], { helpers: { allowed: false } });
+  try {
+    await off.ask('go to my Home Assistant'); assert.ok(await until(() => off.thread().includes('Sorry.')));
+    const b = askBodies(off)[0]; assert.equal(b.desk, false); assert.equal(b.comp, false);
+    assert.equal(off.w.started.filter(x => x.kind).length, 0, 'a login without the helpers must not start a task'); assert.deepEqual(off.errors, []);
+  } finally { off.close(); }
+  const nocomp = await openPage([{ text: 'No.', next: 3, done: true, use: { kind: 'computer', task: 'Open Notepad' } }], { helpers: { computer: false } });
+  try {
+    await nocomp.ask('open Notepad'); assert.ok(await until(() => nocomp.thread().includes('No.')));
+    assert.equal(askBodies(nocomp)[0].desk, true); assert.equal(askBodies(nocomp)[0].comp, false);
+    assert.equal(nocomp.w.started.filter(x => x.kind).length, 0, 'no Computer helper in this app: nothing starts');
+  } finally { nocomp.close(); }
+  const web = await openPage([{ text: 'Hi.', next: 3, done: true }]);
+  try { await web.ask('hello'); assert.ok(await until(() => web.thread().includes('Hi.'))); assert.equal(askBodies(web)[0].desk, false); assert.equal(askBodies(web)[0].comp, false); } finally { web.close(); }
+});
+
+test('chat takes over the browser: while a task is running a new one is not started; the person is told to stop it first', async () => {
+  const p = await openPage([{ text: 'On it.', next: 6, done: true, use: { kind: 'browser', task: 'First job' } }, { text: 'Sure.', next: 5, done: true, use: { kind: 'browser', task: 'Second job' } }], { helpers: {} });
+  try {
+    await p.ask('go to site one.com'); assert.ok(await until(() => p.w.started.some(x => x.task === 'First job')));
+    assert.ok(await until(() => !p.w.document.querySelector('#send').classList.contains('stop')));
+    await p.ask('now go to site two.com'); assert.ok(await until(() => /still running/.test(p.thread())), 'no plain warning: ' + p.thread().slice(-300));
+    assert.ok(!p.w.started.some(x => x.task === 'Second job')); assert.deepEqual(p.errors, []);
   } finally { p.close(); }
 });

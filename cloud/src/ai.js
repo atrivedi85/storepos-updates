@@ -46,6 +46,11 @@ export function cleanMake(m) {
   if (m.mode === 'video') { const n = Math.max(1, Math.min(60, Number(m.seconds) || 5)); o.seconds = SECS.reduce((b, x) => (Math.abs(x - n) < Math.abs(b - n) ? x : b), 5); }
   return o;
 }
+export function cleanUse(m, allow) {   // the chat AI chose to take over the browser or the PC: what the desktop app hands to Browser / Computer mode (nothing else)
+  if (!m || typeof m !== 'object' || !allow) return null;
+  const kind = m.kind === 'browser' || m.kind === 'computer' ? m.kind : '', task = String(m.task || '').trim().slice(0, 2000);
+  return kind && task && allow[kind] ? { kind, task } : null;
+}
 export function cleanBuild(m) {   // the chat AI chose to build a website: what the page hands to Code mode (nothing else)
   if (!m || typeof m !== 'object') return null;
   const request = String(m.request || '').trim().slice(0, 4000); return request ? { request } : null;
@@ -308,10 +313,11 @@ export async function aiUser(L, req, p, me, H) {
          canMake = { image: !!(mi && mi.ready && mi.image), video: !!(mi && mi.ready && mi.video) };   // which of make_picture / make_video the AI is given
       if (wants && !canMake.image && !canMake.video) notes += NO_MEDIA;
       notes += pageNote(b.page, b.desktop === true, b.surface === 'android');
+      const canDesk = b.desktop === true && deskOk && b.desk === true, canComp = b.desktop === true && deskOk && b.comp === true;   // Dec 19 2026: plain Chat takes over the browser / the PC in TrivediAI Desktop (only for logins with the desktop helpers)
       const canBuild = b.build === true && codeOk;   // Dec 19 2026: only TrivediAI Desktop (it sends build:true when its Code mode is there) and only for logins that may build
 
       for (const x of order) {
-        const body = new TextEncoder().encode(JSON.stringify({ model: !want || has(x, want) || x === order[0] ? want : '', media: canMake, build: canBuild, memory: memOn, schedule: wants && b.sched === true, tz: validTz(b.tz) ? b.tz : undefined, surface: ['desktop', 'web', 'android'].includes(b.surface) ? b.surface : undefined, messages: [{ role: 'system', content: SYSTEM + notes }, ...msgs] }));
+        const body = new TextEncoder().encode(JSON.stringify({ model: !want || has(x, want) || x === order[0] ? want : '', media: canMake, build: canBuild, memory: memOn, schedule: wants && b.sched === true, tz: validTz(b.tz) ? b.tz : undefined, surface: ['desktop', 'web', 'android'].includes(b.surface) ? b.surface : undefined, desk: canDesk, comp: canComp, messages: [{ role: 'system', content: SYSTEM + notes }, ...msgs] }));
         try { r = (await rpcOn(L, x, 'ai_start', {}, body)).data; w = x; break; } catch (e) { last = e; if (![400, 503].includes(e.code)) throw e; }
       }
       if (!r) throw last;
@@ -378,8 +384,9 @@ export async function aiUser(L, req, p, me, H) {
       if (r.done) { if (M.run.get(me.username) === id) M.run.delete(me.username); }
       const make = media ? cleanMake(r.make) : null;   // the AI chose to make a picture or video: the page starts that job (only when this login may make them)
       const schedule = cleanSchedule(r.schedule);   // the AI chose to schedule a task: the page keeps it (it knows the person's time zone and chat)
+      const use = cleanUse(r.use, { browser: deskOk, computer: deskOk });   // the AI chose to take over the browser or the PC: the desktop app starts that task (only when this login may use the helpers)
       const build = codeOk ? cleanBuild(r.build) : null;   // the AI chose to build a website: the desktop app starts Code mode (only when this login may build)
-      return H.json(200, { text: r.text || '', next: r.next || 0, done: !!r.done, ...(r.error ? { error: r.error } : {}), ...(make ? { make } : {}), ...(build ? { build } : {}), ...(schedule ? { schedule } : {}), ...(memChips.length ? { mem: memChips } : {}), stats: r.stats || {}, thinking: !!r.thinking, ...(r.status ? { status: String(r.status).slice(0, 200) } : {}) });   // no empty "error": the Android app treats any "error" key as a failure ("Error 200", Dec 19 2026)
+      return H.json(200, { text: r.text || '', next: r.next || 0, done: !!r.done, ...(r.error ? { error: r.error } : {}), ...(make ? { make } : {}), ...(build ? { build } : {}), ...(use ? { use } : {}), ...(schedule ? { schedule } : {}), ...(memChips.length ? { mem: memChips } : {}), stats: r.stats || {}, thinking: !!r.thinking, ...(r.status ? { status: String(r.status).slice(0, 200) } : {}) });   // no empty "error": the Android app treats any "error" key as a failure ("Error 200", Dec 19 2026)
     }
     if (p.startsWith('/api/tai/code')) {   // Code mode (Dec 16 2026): the site owner asks the Mac AI to change one of his projects; live only when he presses Make it live
       if (!me.admin) return H.json(403, { error: 'Code mode is only for the site owner.' });

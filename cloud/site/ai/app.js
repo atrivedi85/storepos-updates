@@ -418,13 +418,13 @@ async function send(text) {
   if (pics.length) { um.at = Date.now(); um.imgs = pics.map(x => ({ name: x.name, thumb: x.thumb })); BIG[um.at] = pics.map(x => x.big); pics = []; drawAtt(); }
   cur.msgs.push(um); const a = { role: 'assistant', content: '', wait: true, at: Date.now() }; cur.msgs.push(a);
   $('#q').value = ''; $('#q').style.height = 'auto'; setBusy({}); drawChats(); drawThread();
-  const t0 = Date.now(); let make = null, bld = null, sch = null;   // the AI chose to make a picture / video (declared out here: it is used after the try)
+  const t0 = Date.now(); let make = null, bld = null, sch = null, use = null;   // the AI chose to make a picture / video (declared out here: it is used after the try)
   try {
     let room = 4;   // at most 4 pictures go with a question: the newest ones (full size while the page is open, else the small copy)
     const list = cur.msgs.slice(0, -1).map(m => m.media ? mediaNote(m) : !m.ask && m.content ? { role: m.role, content: withDocs(m), m } : null).filter(Boolean).reverse().map(o => {
       const x = { role: o.role, content: o.content }; if (o.m.imgs && o.m.imgs.length && room > 0) { const all = BIG[o.m.at] || o.m.imgs.map(i => i.thumb); x.images = all.slice(0, room).map(u => String(u).replace(/^data:image\/\w+;base64,/, '')); room -= x.images.length; } return x; }).reverse();
     const cp = currentPage(), small = !!(cp && cp.body.length <= PAGE_SEND_MAX);   // the page the person is looking at goes with the question
-    const ask = { model: $('#model').value, project: cur.proj || '', auto: true, sched: true, tz: TZ(), build: buildOn(), desktop: desk, messages: cp ? list.map(x => x.role === 'assistant' ? { ...x, content: stripPages(x.content) || x.content } : x) : list };   // old copies of the page never travel (Dec 19 2026: a big page rewritten a few times made 'too much text')
+    const ask = { model: $('#model').value, project: cur.proj || '', auto: true, sched: true, tz: TZ(), build: buildOn(), desktop: desk, desk: deskAllowed(), comp: compOn(), messages: cp ? list.map(x => x.role === 'assistant' ? { ...x, content: stripPages(x.content) || x.content } : x) : list };   // old copies of the page never travel (Dec 19 2026: a big page rewritten a few times made 'too much text')
     if (cp) ask.page = small ? { name: cp.name, html: cp.body } : { name: cp.name, tooBig: true };
     const r = await api('POST', 'ask', ask);
     busy.id = r.id; let from = 0, miss = 0;
@@ -437,6 +437,7 @@ async function send(text) {
       if (p.make) make = p.make;
       if (p.schedule) sch = p.schedule;   // the AI chose to schedule a task: the page keeps it (below)
       if (p.mem && p.mem.length) a.mem = (a.mem || []).concat(p.mem);   // the AI saved or forgot something (Memory): a small chip under the answer
+      if (p.use && ((p.use.kind === 'browser' && deskAllowed()) || (p.use.kind === 'computer' && compOn()))) use = p.use;   // the AI took over the browser or the PC (Dec 19 2026): the same Browser / Computer task the buttons start (below)
       if (p.build && buildOn()) bld = p.build;   // the AI decided the message asks for a website: Code mode builds it (TrivediAI Desktop only)   // the AI decided the message asks for a picture or a video
       if (p.done) { a.meta = (r.model || '').replace(/:latest$/, '') + ' · ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s' + (busy.stopped ? ' · stopped' : ''); break; }
       drawThread(true);
@@ -451,6 +452,14 @@ async function send(text) {
     if (!a.content.trim()) cur.msgs.pop(); else delete a.meta;
     setBusy(null); drawChats(); drawThread(true); $('#q').focus();
     return sendMedia(make.prompt, { mode: make.mode, shape: make.shape, seconds: make.seconds, files: photos });
+  }
+  if (use && !a.error) {   // Dec 19 2026: plain Chat takes over the browser or the PC: no need to press Browser / Computer first, the same task starts in this chat (no second message of his)
+    if (AGENT_ACTIVE) { a.content = (a.content.trim() ? a.content.trim() + '\n\n' : '') + 'A task is still running. Press Stop on it (or wait until it finishes), then ask me again.'; }
+    else {
+      if (!a.content.trim()) cur.msgs.pop(); else delete a.meta;
+      setBusy(null); drawChats(); drawThread(true); $('#q').focus();
+      return use.kind === 'computer' ? sendComputer(use.task, { fromChat: true }) : sendBrowser(use.task, { fromChat: true });
+    }
   }
   if (bld && !a.error && !AGENT_ACTIVE) {   // Dec 19 2026: no need to press Code first: the same building flow starts with his words
     if (!a.content.trim()) cur.msgs.pop(); else delete a.meta;
@@ -1246,14 +1255,14 @@ function agentEvent(ev) {
   drawThread(true); save();
 }
 let agentWired = false, AGENT_PENDING = null;
-async function sendBrowser(text) {
+async function sendBrowser(text, o) {   // o.fromChat: the AI started it from a plain chat answer (his own message is already there)
   if (!text || AGENT_ACTIVE) { if (AGENT_ACTIVE) alert('A browser task is still running. Stop it first, or wait until it finishes.'); return; }
   const D = window.trivediDesktop;
   if (!agentWired) { agentWired = true; D.onEvent(agentEvent); }
   if (!cur) { cur = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), msgs: [], proj: newProj }; chats.unshift(cur); newProj = ''; }
   const g = AGENT_PENDING = { taskId: '', task: text, steps: [], state: 'running', answer: '' };
-  cur.msgs.push({ role: 'user', content: text, ask: 'browser' }); cur.msgs.push({ role: 'assistant', content: '', agent: g });
-  $('#q').value = ''; $('#q').style.height = 'auto'; picked = false; mode = 'chat'; drawModes();
+  if (!(o && o.fromChat)) cur.msgs.push({ role: 'user', content: text, ask: 'browser' }); cur.msgs.push({ role: 'assistant', content: '', agent: g });
+  if (!(o && o.fromChat)) { $('#q').value = ''; $('#q').style.height = 'auto'; } picked = false; mode = 'chat'; drawModes();
   drawChats(); drawThread(); save();
   try { const id = await D.start(text); g.taskId = id; AGENT_ACTIVE = id; D.showBrowser && D.showBrowser(); }
   catch (err) { g.state = 'failed'; g.error = err && err.message ? err.message : 'The browser task could not start.'; }
@@ -1313,14 +1322,14 @@ async function sendFiles(text) {
 }
 
 /* ----- Computer mode (TrivediAI Desktop for Windows only): the AI sees the whole screen and uses the mouse and keyboard in any program ----- */
-async function sendComputer(text) {
+async function sendComputer(text, o) {
   if (!text || AGENT_ACTIVE) { if (AGENT_ACTIVE) alert('A task is still running. Stop it first, or wait until it finishes.'); return; }
   const D = window.trivediDesktop;
   if (!agentWired) { agentWired = true; D.onEvent(agentEvent); }
   if (!cur) { cur = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), msgs: [], proj: newProj }; chats.unshift(cur); newProj = ''; }
   const g = AGENT_PENDING = { kind: 'computer', taskId: '', task: text, steps: [], state: 'running', answer: '' };
-  cur.msgs.push({ role: 'user', content: text, ask: 'computer' }); cur.msgs.push({ role: 'assistant', content: '', agent: g });
-  $('#q').value = ''; $('#q').style.height = 'auto'; picked = false; mode = 'chat'; drawModes();
+  if (!(o && o.fromChat)) cur.msgs.push({ role: 'user', content: text, ask: 'computer' }); cur.msgs.push({ role: 'assistant', content: '', agent: g });
+  if (!(o && o.fromChat)) { $('#q').value = ''; $('#q').style.height = 'auto'; } picked = false; mode = 'chat'; drawModes();
   drawChats(); drawThread(); save();
   try { const id = await D.computer.start(text, cur.id); g.taskId = id; AGENT_ACTIVE = id; }
   catch (err) { g.state = 'failed'; g.error = err && err.message ? err.message : 'The computer task could not start.'; }

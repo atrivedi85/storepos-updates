@@ -52,6 +52,10 @@ function fakeOllama() {
         }
         if (/MAKESITE/.test(lastUser.content) && (q.tools || []).some(t => t.function && t.function.name === 'build_website') && !q.messages.some(m => m.role === 'tool'))   // Dec 19 2026: the chat AI decides to build a website
           return res.end(JSON.stringify({ model: q.model, message: { role: 'assistant', content: 'On it.', tool_calls: [{ function: { name: 'build_website', arguments: /NOREQ/.test(lastUser.content) ? {} : { request: 'A website for Sunrise Motel in Evansville with rooms and a contact page' } } }] }, done: true }));
+        if (/USEDESK/.test(lastUser.content) && (q.tools || []).some(t => t.function && /^use_/.test(t.function.name)) && !q.messages.some(m => m.role === 'tool')) {   // Dec 19 2026: plain Chat takes over the browser / the PC
+          const nm = /USECOMP/.test(lastUser.content) ? 'use_computer' : 'use_browser';
+          if (q.tools.some(t => t.function.name === nm)) return res.end(JSON.stringify({ model: q.model, message: { role: 'assistant', content: 'On it.', tool_calls: [{ function: { name: nm, arguments: { task: nm === 'use_computer' ? 'Open Notepad and type hello' : 'Turn on the lamp in Home Assistant' } } }] }, done: true }));
+        }
         if (q.tools && !webChat) { coded.push(q); return res.end(JSON.stringify({ message: codeStep(q) })); }
         if (q.format === 'json' && /You are the building helper of TrivediAI/.test((q.messages[0] || {}).content || '')) {   // Dec 19 2026: building helper
           buildSeen.push(q); const t = q.messages[1].content;
@@ -1339,6 +1343,36 @@ test('TrivediAI chat decides itself (Dec 19 2026): "make a picture / video" make
   const app = fs.readFileSync(path.join(root, 'cloud/site/ai/app.js'), 'utf8');
   assert.ok(!/\['image', 'Picture'\]|\['video', 'Video'\]/.test(app), 'no Picture / Video buttons'); assert.match(app, /\[\['chat', 'Chat'\]\]\.concat\(adOn\(\)/);
   assert.match(app, /data-again/); assert.match(app, /data-change/); assert.match(app, /if \(p\.make\) make = p\.make/); assert.match(app, /function editable\(\)/); assert.match(app, /function guess\(\) \{ return; \}/);
+});
+
+test('TrivediAI chat takes over the browser and the PC (Dec 19 2026): use_browser / use_computer are offered only from the desktop app to logins with the desktop helpers; /part carries `use`; the page starts Browser / Computer mode', async () => {
+  await makeUser('pics1', { apps: { aimedia: true } }); const pics = new Br('10.0.0.61'); await pics.login('pics1');   // old pictures-only login: chat yes, desktop helpers no
+  const ask = async (who, text, extra) => { const a = await who.call('POST', '/api/tai/ask', { messages: [{ role: 'user', content: text }], auto: true, ...extra }); assert.equal(a.status, 200, JSON.stringify(a.data)); return answer(who, a.data.id); };
+  const tools = () => (seen[seen.length - 1].tools || []).map(t => t.function.name).filter(n => /^use_/.test(n));
+  assert.equal((await pics.call('GET', '/api/tai/status')).data.desk.allowed, false); assert.equal((await member.call('GET', '/api/tai/status')).data.desk.allowed, true);
+  // the desktop app (desktop + desk + comp) and a login with the helpers: both tools, the AI calls one, the page gets {kind, task}
+  let got = await ask(member, 'USEDESK go to my Home Assistant and turn on the lamp', { desktop: true, desk: true, comp: true });
+  assert.deepEqual(got.last.use, { kind: 'browser', task: 'Turn on the lamp in Home Assistant' }); assert.equal(got.text, 'On it.'); assert.deepEqual(tools(), ['use_browser', 'use_computer']);
+  assert.match(seen[seen.length - 1].messages[0].content, /running inside the TrivediAI app on the person's Windows PC/, 'the desktop note, without the build flag');
+  got = await ask(owner, 'USEDESK USECOMP open Notepad and type hello', { desktop: true, desk: true, comp: true }); assert.deepEqual(got.last.use, { kind: 'computer', task: 'Open Notepad and type hello' });
+  // only the browser helper (the Computer button is not there: not on Windows, or the app is old)
+  got = await ask(member, 'USEDESK USECOMP open Notepad', { desktop: true, desk: true }); assert.deepEqual(tools(), ['use_browser']); assert.ok(!('use' in got.last), 'a tool that was not offered is not used');
+  // not from the plain website, the Android app, or an old page: no flag from the desktop app, no tool, and the flags alone do not count
+  got = await ask(member, 'USEDESK go to my Home Assistant', {}); assert.deepEqual(tools(), []); assert.ok(!('use' in got.last));
+  got = await ask(member, 'USEDESK go to my Home Assistant', { desk: true, comp: true }); assert.deepEqual(tools(), [], 'desk / comp without desktop:true are ignored'); assert.ok(!('use' in got.last));
+  got = await ask(member, 'USEDESK go to my Home Assistant', { surface: 'android', desktop: true }); assert.deepEqual(tools(), []);
+  // a login without the desktop helpers never gets the tools, even if the page asks
+  got = await ask(pics, 'USEDESK go to my Home Assistant', { desktop: true, desk: true, comp: true }); assert.deepEqual(tools(), [], 'no helpers for this login'); assert.ok(!('use' in got.last));
+  assert.equal((await staff.call('POST', '/api/tai/ask', { messages: [{ role: 'user', content: 'USEDESK go to my Home Assistant' }], auto: true, desktop: true, desk: true, comp: true })).status, 403);
+  // what /part may carry: the Mac's answer is cleaned (only browser / computer, a real task, and only for a login that may use the helpers)
+  const { cleanUse } = await import('../src/ai.js');
+  assert.deepEqual(cleanUse({ kind: 'browser', task: ' do it ' }, { browser: true, computer: true }), { kind: 'browser', task: 'do it' });
+  assert.equal(cleanUse({ kind: 'computer', task: 'x' }, { browser: true, computer: false }), null); assert.equal(cleanUse({ kind: 'rm', task: 'x' }, { browser: true, computer: true }), null);
+  assert.equal(cleanUse({ kind: 'browser', task: '  ' }, { browser: true }), null); assert.equal(cleanUse({ kind: 'browser', task: 'x' }, null), null); assert.equal(cleanUse(null, { browser: true }), null);
+  assert.equal(cleanUse({ kind: 'browser', task: 'x'.repeat(5000) }, { browser: true }).task.length, 2000);
+  // the page (static): the flags go with the question, `use` starts the same Browser / Computer task as the buttons, with no second message
+  const app = fs.readFileSync(path.join(root, 'cloud/site/ai/app.js'), 'utf8');
+  assert.match(app, /desk: deskAllowed\(\), comp: compOn\(\)/); assert.match(app, /if \(p\.use && \(\(p\.use\.kind === 'browser' && deskAllowed\(\)\) \|\| \(p\.use\.kind === 'computer' && compOn\(\)\)\)\) use = p\.use/);
 });
 
 test('TrivediAI chat builds websites (Dec 19 2026): build_website is only offered to logins that may build and only from the desktop app; web pages in chat get Open preview / Download .html; the mode row wraps', async () => {
