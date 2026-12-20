@@ -7,6 +7,7 @@ A native Android app (Kotlin + Jetpack Compose) for TrivediAI (trivedipos.com/ai
 - **Chat:** projects with notes, chat history in the account, model picker, answers shown word by word, Markdown (headings, lists, tables, code with Copy), Copy / Listen / Share / Ask again.
 - **Photos and files:** camera, photo picker, files (PDF, Word, Excel, PowerPoint, text, code), read on the phone. Scanned PDFs go to the picture reader (first 4 pages). Share into TrivediAI from any app.
 - **PDF and file skills:** the AI's ```document / ```sheet / ```pdfedit blocks become cards: Print / Save as PDF, Word, Excel, CSV, and "change words in my PDF" (pdfbox-android).
+- **Spelling help (1.0.6):** a "Did you mean" line above the chat box and "Fix spelling as I type" (switch under the small print), using the phone's own spell checker (`Spell.kt`, rules in `SpellLogic.kt`, tests in `app/src/test`). English only.
 - **Voice:** speak instead of typing (English, Gujarati, Hindi), Listen to an answer.
 - **Pictures, video and ads** (people with "TrivediAI pictures, video & ads"): modes, shapes, lengths, voices, plan review, brand kit, download, notification when finished (`Jobs.kt`).
 - **Documents** (Document mode, everyone with TrivediAI chat): Word, Excel, PowerPoint or PDF made on the Mac; Open / Share / Save. A message right after a finished video changes that video.
