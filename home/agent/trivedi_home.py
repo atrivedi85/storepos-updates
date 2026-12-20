@@ -12,7 +12,8 @@ Run:  python3 trivedi_home.py            (uses config.json next to this file)
 """
 import base64, ipaddress, json, math, mimetypes, os, re, shutil, signal, socket, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request, uuid
 
-VERSION = '1.27.1'   # 1.27.1 (Dec 19 2026): remember is called once per turn and leaked reasoning becomes one short line; schedule_task is called without asking about the time zone or to confirm.
+VERSION = '1.28.0'   # 1.28.0 (Dec 19 2026): plain Chat can take over the browser and the PC in TrivediAI Desktop (use_browser / use_computer tools; the page starts the same Browser / Computer task the buttons start).
+# 1.27.1 (Dec 19 2026): remember is called once per turn and leaked reasoning becomes one short line; schedule_task is called without asking about the time zone or to confirm.
 # 1.27.0 (Dec 19 2026): TrivediAI memory (remember / forget tools, the website keeps the facts) and charts (the AI writes a chart block, the page draws it). 1.26.0 (Dec 19 2026): scheduled tasks: the chat AI can call schedule_task(prompt, when) and the page makes the schedule. 1.25.1 (Dec 19 2026): the chat AI knows where it is (TrivediAI Desktop with its browser, the website, the Android app) and no longer says it is in a sandbox or cannot open pages; asked to open or show a page, it writes the page again in a webpage block. 1.25.0 (Dec 19 2026): website builder: build_website from chat, design rules, a starter-page skill pack, the AI looks at the page it built (computer + phone pictures) and fixes mistakes, no invented prices, no more 'I got stuck' on a finished page, optional code.siteModel. 1.23.0 (Dec 19 2026): the chat AI decides to make a picture or video (make_picture / make_video tools; no Picture / Video buttons). 1.20.0/1.21.0: web search in chat and the Files mode brain. 1.22.0: Document mode (TrivediAI makes Word, Excel, PowerPoint and PDF files: planned by the chat model, built by make_doc.py in the Ad Maker's Python; one-time set-up setup-docs.sh). 1.17.0: browser helper for the TrivediAI Desktop app (agent_start / agent_read: the picture reader picks the next click, typing or page change; owner only). 1.16.0: a message after a video changes that video (quick edits, or only the part asked for made again). 1.15.1: ads: photos matched to scenes (picture reader), ~5 s moving scenes, small logo, reviews quoted with a name. 1.15.0: ads: his photos come to life (people move; the picture reader writes what moves), or stay still if he picks it. 1.14.0: ads: his own photos in every scene (shown as they are, slow camera move), words fit the length, American English voice (Kokoro). 1.13.0: pictures in TrivediAI chat questions go to the picture reader. 1.12.1: each answer of the AI stays in the chat (replies). 1.12.0: files (PDF, Word, Excel as text) and screenshots with any request in a code chat; delete a chat. 1.11.0: before and after pictures of each code change (sample data, Chrome on the Mac); a code change keeps going as one chat. 1.10.0: screenshots for code changes, read by Qwen3-VL. 1.9.1: a list of code changes for trivedipos.com/ai/code. 1.9.0: ads and videos are planned from what the business's website says (words + photos). 1.8.0: several pictures per video (each starts a part) and per ad (scene pictures). 1.7.0: DeepSeek V4 Flash in chat (antirez's ds4, started when picked, put away for other work). 1.6.0: Code mode (the owner asks for a change to his projects; made here on a branch, live only when he presses Make it live). 1.5.0: shared with family logins (own creations, own brand kit). 1.4.0: brand kit from the owner's website. 1.3.1: videos up to 60 s (made in parts). 1.1.0 (Dec 15 2026): TrivediAI chat (Ollama). 1.2.0: pictures and video (Draw Things). 1.3.0: Ad Maker
 HERE = os.path.dirname(os.path.abspath(__file__))
 try:
@@ -687,9 +688,52 @@ def build_from(name, args, fallback=''):
     return {'request': req[:4000]} if req else None
 
 
+# Taking over the browser and the PC from plain chat (Dec 19 2026): in TrivediAI Desktop the chat model gets two more tools. use_browser(task) works a website in the
+# built-in browser (open, click, fill in, read, change settings in Home Assistant / UniFi); use_computer(task) uses the mouse and keyboard on the person's Windows PC.
+# Calling one ends the chat turn (like build_website) and the page gets a["use"] = {kind, task}; the page then starts the same task the Browser / Computer button starts.
+# Offered only when the page says it is the desktop app and this login may use the helpers (the website decides: desk / comp flags).
+USE_NAMES = {'use_browser': 'browser', 'use_computer': 'computer'}
+DESK_INTENT = re.compile(r"\b(go to|click|log ?in to|sign ?in to|turn (it |the \w+ )?(on|off)|switch (on|off)|toggle|home ?assistant|unifi|take over|control my|use my (pc|computer|mouse)|open (notepad|calculator|excel|word|chrome|file explorer|the (web ?site|site|page|browser|settings|folder|downloads))|on (the|my|that) (web ?site|site|page|pc|computer|screen)|in (the|my) (browser|pc|computer))\b|\b[\w-]+\.(com|net|org|io|ai)\b", re.I)
+DESK_REFUSE = re.compile(r"can'?t|cannot|can not|unable|not able|don'?t have|do not have|no (way|access|ability)|sandbox|only (a|an) (text|language)|as an ai|i'?m not (able|allowed)|i (would|can) (suggest|recommend)|you (can|could|should|may|might) (try|open|go|click|use|press|type)|here'?s how|follow these steps|step 1|\?", re.I)
+
+
+def desk_tools(browser, computer):
+    out = []
+    if browser:
+        out.append({'type': 'function', 'function': {'name': 'use_browser', 'description': 'Take over the built-in web browser (on the right of this app) and do something on a website for the person: open a site, click, fill in a form, read a page, change a setting in Home Assistant, UniFi, a router or any other site. '
+                                                     'Call this for ANYTHING the person wants done on a web page or website ("go to my Home Assistant and turn on the lamp", "open that site and click the button", "check my UniFi for new devices"). '
+                                                     'NEVER call it for a plain question you can answer, for advice, or for facts you can search. If they ask to change the web page YOU wrote in a ```webpage block, rewrite that page instead of calling this. '
+                                                     'task = what to do, complete and in the person\'s own words (the site, the thing to click or change, anything they said). Do not invent facts. Never ask for passwords: the browser helper asks the person to type those.',
+                                                     'parameters': {'type': 'object', 'properties': {'task': {'type': 'string', 'description': 'What to do in the browser, in the person\'s words'}}, 'required': ['task']}}})
+    if computer:
+        out.append({'type': 'function', 'function': {'name': 'use_computer', 'description': 'Use the mouse and keyboard on the person\'s Windows PC, outside the browser: open and use programs (Notepad, Excel, File Explorer), change Windows settings, work with the files shown on the screen. '
+                                                     'Call this ONLY for things outside the browser (apps, files, Windows settings) that the person asks you to do now ("open Notepad and type hello", "open the Downloads folder"). '
+                                                     'For anything on a website use use_browser instead. NEVER call it for a question or advice. '
+                                                     'task = what to do on the PC, complete and in the person\'s own words.',
+                                                     'parameters': {'type': 'object', 'properties': {'task': {'type': 'string', 'description': 'What to do on the PC, in the person\'s words'}}, 'required': ['task']}}})
+    return out
+
+
+def use_from(name, args, fallback=''):
+    """The page's instruction from a use_browser / use_computer call (None if it is not one)."""
+    kind = USE_NAMES.get(name)
+    if not kind:
+        return None
+    if isinstance(args, str):
+        try:
+            args = json.loads(args)
+        except Exception:
+            args = {}
+    args = args if isinstance(args, dict) else {}
+    task = str(args.get('task') or args.get('request') or '').strip() or str(fallback or '').strip()
+    return {'kind': kind, 'task': task[:2000]} if task else None
+
+
 SURFACE_NOTE = {
     'desktop': ('You are running inside the TrivediAI app on the person\'s Windows PC. A web browser is built into the app, on the right. Any web page or small app you write in a code block whose first line is ```webpage name.html opens in that browser by itself, so the person can try it at once. '
-                'To change it, write the complete updated page again in a new ```webpage block. If they say "open it", "show it", "preview it" or "put it in the browser" after you wrote a page, write the page again in a ```webpage block: that opens it. '),
+                'To change it, write the complete updated page again in a new ```webpage block. If they say "open it", "show it", "preview it" or "put it in the browser" after you wrote a page, write the page again in a ```webpage block: that opens it. '
+                'This app can also take over the built-in browser (open sites, click, fill in forms, change settings in Home Assistant or UniFi) and use the mouse and keyboard on this PC. '
+                'When the person asks you to do something on a website or on their PC, never say you cannot: use the browser or computer tool if you have one; if you do not have one, tell them to press the Browser button (for a website) or the Computer button (for the PC) above the message box. '),
     'web': ('You are running on the website trivedipos.com/ai. A page you write in a ```webpage name.html block gets Open preview and Download .html buttons, so afterwards say "Press Open preview to see it." To change it, write the complete updated page again. If they ask to open or show a page you wrote, write it again in a ```webpage block. '),
     'android': ('You are running in the TrivediAI Android app. A web page you write in a code block whose first line is ```webpage name.html gets Open page and Share .html buttons: Open page shows it full screen in the app so the person can try it, and a button there lets them ask for a change. So afterwards say "Press Open page to see it." To change it, write the complete updated page again in a new ```webpage block. If they ask to open or show a page you wrote, write it again in a ```webpage block. '),
     'other': ('You are running in the TrivediAI app or on trivedipos.com/ai. On the website, a page you write in a ```webpage name.html block gets Open preview and Download .html buttons, and in the Windows app it opens in the built-in browser. In the Android app the same block gets Open page and Share .html buttons. '
@@ -703,7 +747,7 @@ def surface_name(body, build=False):
     s = str((body or {}).get('surface') or '').lower()
     if s in ('desktop', 'web', 'android'):
         return s
-    return 'desktop' if build else 'other'
+    return 'desktop' if (build or (body or {}).get('desk') is True or (body or {}).get('comp') is True) else 'other'
 
 
 def surface_text(surface):
@@ -739,7 +783,7 @@ def has_time_words(t):
     return bool(sched_time(t) or re.search(r'\b(noon|midnight|morning|evening|tonight|afternoon)\b', str(t or ''), re.I))
 
 
-def web_system(text, tools, media=None, build=False, surface='', schedule=False, memory=False, tz=''):
+def web_system(text, tools, media=None, build=False, surface='', schedule=False, memory=False, tz='', desk=False, comp=False):
     """The website's system line says nothing about the web; this adds what this Mac can do, right after its first paragraph
     (the person's project notes stay at the very end)."""
     if tools:
@@ -760,7 +804,12 @@ def web_system(text, tools, media=None, build=False, surface='', schedule=False,
                 'call schedule_task with the complete instruction and when it should run. Do not do the task now. After you call it, say at most one short friendly line. '
                 'Times the person says are ALWAYS in their own time zone' + (' (' + tz + ')' if tz else '') + ': never ask which time zone. Words like "tomorrow", "Monday" or "next week" count from today\'s date above. '
                 'Call schedule_task right away; never ask the person to confirm. Ask a question only if they gave no time at all (then ask what time).')
-    if surface or build:
+    if desk or comp:
+        add += (' You can take over this app\'s browser and this PC for the person. ' + ('Use the tool use_browser for anything on a web page or website (open a site, click, fill in, read, change settings in Home Assistant, UniFi and similar). ' if desk else '')
+                + ('Use the tool use_computer only for things outside the browser (programs, files, Windows settings). ' if comp else '')
+                + 'When the person asks for something like that, call the tool right away with what they want, in their words. Never say you cannot do it, never explain how they could do it themselves, and never ask them to confirm: the helper asks before anything risky. '
+                'After you call it, say at most one short friendly line. Do not use a tool for a plain question or for advice. If they ask to change the page you wrote in a ```webpage block, write that page again instead.')
+    if surface or build or desk or comp:
         add += ' ' + (surface_text(surface or 'desktop') or '')
     if memory:
         add += mem_tools.MEM_SYSTEM   # Dec 19 2026: the remember / forget tools
@@ -885,22 +934,24 @@ def web_call(a, name, args):
         with LOCK:
             a['status'] = 'Reading ' + (urllib.parse.urlparse(u).hostname or u[:60])
         return web_open(u)
+    if name in USE_NAMES:
+        return 'I could not understand the task. Ask the person what they want done, then try again.'
     if name == 'schedule_task':
         return 'I could not understand when. Ask the person for the day and the time (for example: every weekday at 7:00 AM), then try again.'
     return 'Unknown tool ' + str(name)[:40]
 
 
-def ai_run(aid, model, messages, media=None, build=False, surface='', schedule=False, memory=False, tz=''):
+def ai_run(aid, model, messages, media=None, build=False, surface='', schedule=False, memory=False, tz='', desk=False, comp=False):
     a = AI[aid]
-    mt = media_tools(media) + build_tools(build) + schedule_tools(schedule)
+    mt = media_tools(media) + build_tools(build) + schedule_tools(schedule) + desk_tools(desk, comp)
     mm = mem_tools.mem_tools(memory)   # Dec 19 2026: remember / forget (private memory kept on the website)
     tools = ((web_tools() if web_on() else []) + mt + mm) or None
     msgs = [dict(m) for m in messages]
     orig = [m.get('content') for m in msgs]
     used = 0
     last_user = ([m.get('content') or '' for m in msgs if m.get('role') == 'user'] or [''])[-1]
-    hold = bool((mm and mem_tools.MEM_INTENT.search(last_user)) or (schedule and SCHED_INTENT.search(last_user)))   # such a question's words are shown when the round ends (a round that only calls a tool shows nothing)
-    after_mem = mem_seen = sretried = False
+    hold = bool((mm and mem_tools.MEM_INTENT.search(last_user)) or (schedule and SCHED_INTENT.search(last_user)) or ((desk or comp) and DESK_INTENT.search(last_user)))   # such a question's words are shown when the round ends (a round that only calls a tool shows nothing)
+    after_mem = mem_seen = sretried = uretried = False
 
     def no_tools():
         for m, o in zip(msgs, orig):
@@ -909,7 +960,7 @@ def ai_run(aid, model, messages, media=None, build=False, surface='', schedule=F
     try:
         for m, o in zip(msgs, orig):   # the one system line (the website's) gets what this Mac can do
             if m.get('role') == 'system':
-                m['content'] = web_system(o, web_on(), [t['function']['name'] for t in mt if t['function']['name'] in MAKE_TOOLS], build, surface, schedule, bool(mm), tz)
+                m['content'] = web_system(o, web_on(), [t['function']['name'] for t in mt if t['function']['name'] in MAKE_TOOLS], build, surface, schedule, bool(mm), tz, desk, comp)
         nudged = False
         while True:
             size = sum(len(m.get('content') or '') for m in msgs) // 3 + 4096 + 1600 * sum(len(m.get('images') or []) for m in msgs) + (12000 if tools else 0)   # room for files, pictures and web pages (about 3 letters a token)
@@ -970,6 +1021,14 @@ def ai_run(aid, model, messages, media=None, build=False, surface='', schedule=F
                     msgs.append({'role': 'assistant', 'content': said})
                     msgs.append({'role': 'user', 'content': 'Call schedule_task now; the time zone is ' + (tz or "the person's own") + '; do not ask to confirm.'})
                     continue
+                elif (desk or comp) and 'tools' in payload and not calls and not uretried and said and len(said) < 1500 and DESK_REFUSE.search(said) and DESK_INTENT.search(last_user):
+                    uretried = True   # it said it cannot, explained how the person could do it, or asked instead of calling the tool: one plain push (Dec 19 2026)
+                    msgs.append({'role': 'assistant', 'content': said})
+                    pc = comp and (not desk or re.search(r'\b(notepad|excel|word|file explorer|folder|windows|desktop|my (pc|computer))\b', last_user, re.I))
+                    msgs.append({'role': 'user', 'content': 'You can do this yourself. Call ' + ('use_computer' if pc else 'use_browser') + ' now with the task, in my words. Do not ask me anything and do not explain.'})
+                    continue
+                elif (desk or comp) and any(n in USE_NAMES for n in names):
+                    said = said if len(said) <= 240 else ''   # it called the tool: only a short line around the call is the answer
                 elif after_mem or (mm and a.get('mem')):
                     said = mem_tools.mem_text(said, a.get('mem'))
                 if said:
@@ -991,6 +1050,11 @@ def ai_run(aid, model, messages, media=None, build=False, surface='', schedule=F
                 if sk:
                     with LOCK:
                         a['schedule'] = sk
+                    break
+                uk = next((x for x in (use_from(str(((c or {}).get('function') or {}).get('name') or ''), ((c or {}).get('function') or {}).get('arguments'), lastq[0]) for c in calls) if x), None) if (desk or comp) else None
+                if uk and ((uk['kind'] == 'browser' and desk) or (uk['kind'] == 'computer' and comp)):
+                    with LOCK:
+                        a['use'] = uk
                     break
                 bk = next((x for x in (build_from(str(((c or {}).get('function') or {}).get('name') or ''), ((c or {}).get('function') or {}).get('arguments'), lastq[0]) for c in calls) if x), None) if build else None
                 if bk:
@@ -1033,7 +1097,7 @@ def ai_run(aid, model, messages, media=None, build=False, surface='', schedule=F
             a['error'] = 'The AI on the Mac stopped: ' + (str(x)[:200] or 'unknown problem')
     finally:
         with LOCK:
-            if not a['text'].strip() and not a['error'] and a.get('mem') and not a.get('make') and not a.get('build'):
+            if not a['text'].strip() and not a['error'] and a.get('mem') and not a.get('make') and not a.get('build') and not a.get('use'):
                 a['text'] = mem_tools.mem_confirm(a['mem'])   # it only saved or forgot something and said nothing: the chip shows what
             a['done'], a['at'], a['thinking'], a['status'] = True, time.time(), False, ''
 
@@ -1100,9 +1164,11 @@ def op_ai_start(a, body):
     bf = b.get('build') is True
     sc = b.get('schedule') is True and model != DS_NAME
     mmf = b.get('memory') is True and model != DS_NAME   # private memory is on for this person (the website decides)
+    dkf = b.get('desk') is True and model != DS_NAME   # the website says this login may use the browser helper in TrivediAI Desktop
+    cpf = b.get('comp') is True and model != DS_NAME   # ... and the Computer helper
     sf = surface_name(b, bf)
     tzf = tz_ok(b.get('tz'))   # the person's own time zone (the page knows it), for "tomorrow at 9am"
-    threading.Thread(target=ds_run if model == DS_NAME else ai_run, args=(aid, msgs, sf) if model == DS_NAME else (aid, model, msgs, mf, bf, sf, sc, mmf, tzf), daemon=True).start()
+    threading.Thread(target=ds_run if model == DS_NAME else ai_run, args=(aid, msgs, sf) if model == DS_NAME else (aid, model, msgs, mf, bf, sf, sc, mmf, tzf, dkf, cpf), daemon=True).start()
     return {'id': aid, 'model': model}, None
 
 
@@ -1122,6 +1188,8 @@ def op_ai_read(a, body):
             out['build'] = v['build']
         if v.get('schedule'):
             out['schedule'] = v['schedule']
+        if v.get('use'):
+            out['use'] = v['use']
         if v.get('mem'):   # remember / forget calls the website stores (from number memFrom on)
             out['mem'], out['memNext'] = mem_tools.mem_since(v, a.get('memFrom'))
         if v['done']:

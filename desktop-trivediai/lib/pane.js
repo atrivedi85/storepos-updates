@@ -10,7 +10,8 @@ const find = ref => '((function f(r){var e=r.querySelector(\'[data-tai="' + Numb
 
 class Pane {
   // wc: the browser's page, or a function that gives the page of the tab shown right now (tabs, 0.6.0)
-  constructor(wc) { this._wc = wc; }
+  // opts.synthetic(fn): runs fn while the app presses keys ITSELF, so the app's own Esc / Ctrl+Shift+S "stop the AI" keys can tell them from the person's (0.6.1)
+  constructor(wc, opts) { this._wc = wc; this.synthetic = (opts && opts.synthetic) || (fn => fn()); }
   get wc() { return typeof this._wc === 'function' ? this._wc() : this._wc; }
   run(code) { return this.wc.executeJavaScript(code, true); }
   getState() { return this.run('(' + extractPageState.toString() + ')(' + JSON.stringify({ sensitive: SENSITIVE_SOURCE }) + ')'); }
@@ -52,9 +53,12 @@ class Pane {
   }
   async key(name) {
     const code = KEYS[name]; if (!code) return 'That key is not allowed.';
-    this.wc.sendInputEvent({ type: 'keyDown', keyCode: code });
-    if (code === 'Enter') this.wc.sendInputEvent({ type: 'char', keyCode: '\r' });
-    this.wc.sendInputEvent({ type: 'keyUp', keyCode: code });
+    const wc = this.wc;
+    this.synthetic(() => {
+      wc.sendInputEvent({ type: 'keyDown', keyCode: code });
+      if (code === 'Enter') wc.sendInputEvent({ type: 'char', keyCode: '\r' });
+      wc.sendInputEvent({ type: 'keyUp', keyCode: code });
+    });
     return 'Pressed ' + name + '.';
   }
   async scroll(dir) {

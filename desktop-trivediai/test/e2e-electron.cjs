@@ -213,6 +213,116 @@ const PAGE = `<!doctype html><meta charset=utf-8><meta name=viewport content="wi
       await key('W', ['control']); await sleep(500); t = await tabList(); assert.equal(t.list.length, n0, 'Ctrl+W did not close the tab');
       return 'ok';
     });
+    // ---- 6: Browser mode, the whole task (Dec 19 2026). The real app, the real left page and buttons, the real pane and agent; only the TrivediAI server is pretend
+    //         (a scripted brain, see test/e2e-hook.js) and the website is a small fake one. Nothing signs in anywhere. ----
+    const leftJs = js => inApp(`return await E.left.webContents.executeJavaScript(${JSON.stringify(js)})`);
+    const paneEval = js => inApp(`return await E.pane.webContents.executeJavaScript(${JSON.stringify(js)})`);
+    const waitEvents = async (type, ms) => { let ev = []; for (let t = 0; t < (ms || 120); t++) { ev = await leftJs('window.__ev'); if (ev.some(e => e.type === type)) return ev; await sleep(250); } throw new Error('no "' + type + '" event reached the chat page; events: ' + JSON.stringify(ev)); };
+    const brainReset = () => inApp(`E.brain.calls.length=0; E.brain.queue.length=0; 1`);
+    let formTab = null;
+    await step('Browser mode: a task types in box 1, clicks Go 2 and finishes (real typing and clicking in the shown tab; events reach the chat page)', async () => {
+      assert.equal(await leftJs("window.trivediDesktop.openUrl('https://e2e.example/form')"), null);
+      await waitPane(/^https:\/\/e2e\.example\/form$/);
+      formTab = (await tabList()).active;
+      assert.equal(await paneText('site'), 'form /form');
+      await leftJs("window.__ev=[]; window.trivediDesktop.onEvent(function(e){ window.__ev.push(e); }); 1");
+      await brainReset();
+      await inApp(`const B=E.brain; B.queue.push(
+        b=>({do:'type', ref:E.refOf(b,/Box 1/), text:'hello 123', say:'Type hello 123 in box 1'}),
+        b=>({do:'click', ref:E.refOf(b,/Go 2/), say:'Press Go 2'}),
+        {do:'done', answer:'I typed hello 123 and pressed Go 2.'}); 1`);
+      const taskId = await leftJs("window.trivediDesktop.start('Type hello 123 into box 1 and press Go 2')");
+      assert.ok(/^[0-9a-f-]{36}$/.test(taskId), 'start() gave ' + taskId);
+      const ev = await waitEvents('done');
+      assert.equal(ev.filter(e => e.type === 'step').length, 2, 'steps: ' + JSON.stringify(ev.map(e => e.type)));
+      assert.ok(ev.every(e => e.taskId === taskId), 'events carry the task id');
+      assert.equal(ev.find(e => e.type === 'done').answer, 'I typed hello 123 and pressed Go 2.');
+      assert.ok(!ev.some(e => e.type === 'error' || e.type === 'ask' || e.type === 'confirm'), 'unexpected events: ' + JSON.stringify(ev));
+      assert.equal(await paneEval("document.getElementById('box1').value"), 'hello 123', 'the text was not typed into box 1 of the shown tab');
+      assert.equal(await paneEval("document.getElementById('out').textContent"), 'clicked 2:hello 123', 'Go 2 was not clicked (or was clicked before the typing)');
+      const calls = await inApp(`return E.brain.calls`);
+      assert.equal(calls.length, 3, 'the brain was asked ' + calls.length + ' times');
+      assert.equal(calls[0].task, 'Type hello 123 into box 1 and press Go 2');
+      assert.equal(calls[0].url, 'https://e2e.example/form', 'the page the helper saw is not the shown tab: ' + calls[0].url);
+      assert.ok(calls[0].elements.some(e => /Box 1/.test(e)) && calls[0].elements.some(e => /Go 2/.test(e)), 'the numbered items are missing: ' + JSON.stringify(calls[0].elements));
+      assert.ok(/form \/form/.test(calls[0].text), 'page text missing');
+      assert.ok(calls[0].shotLen > 1000 && calls[0].shotHead.startsWith('/9j/'), 'no JPEG picture of the page went with the question (' + calls[0].shotLen + ')');
+      assert.ok(calls[2].history.length === 2 && calls[2].history[0].do === 'type' && calls[2].history[1].do === 'click', 'history: ' + JSON.stringify(calls[2].history));
+      assert.ok(/Typed/.test(calls[1].history[0].result) && /Clicked/.test(calls[2].history[1].result), 'results: ' + JSON.stringify(calls[2].history));
+      const tb = await inApp(`return await E.toolbar.webContents.executeJavaScript("document.body.className+'|'+(document.getElementById('stop')||{}).hidden")`).catch(() => '');
+      return calls.length + ' steps, shot ' + calls[0].shotLen + ' chars' + (tb ? ', toolbar ' + tb : '');
+    });
+    await step('Browser mode: the app never types into a password box (it asks the person), asks before Save, and "No" leaves the page alone', async () => {
+      await paneEval("document.getElementById('out').textContent='nothing yet'; 1");
+      await leftJs('window.__ev=[]; 1'); await brainReset();
+      await inApp(`E.brain.queue.push(
+        b=>({do:'type', ref:E.refOf(b,/Password/), text:'hunter2', say:'Type the password'}),
+        b=>({do:'click', ref:E.refOf(b,/Save/), say:'Press Save'}),
+        {do:'done', answer:'Stopped before saving.'}); 1`);
+      const taskId = await leftJs("window.trivediDesktop.start('Fill in the password and save')");
+      let ev = await waitEvents('ask');
+      assert.ok(ev.find(e => e.type === 'ask').sensitive === true, 'the password question was not marked private');
+      assert.equal(await paneEval("document.getElementById('pw').value"), '', 'the AI typed into the password box');
+      await leftJs(`window.trivediDesktop.reply({ taskId: ${JSON.stringify(taskId)}, text: '' })`);
+      ev = await waitEvents('confirm');
+      assert.equal(ev.find(e => e.type === 'confirm').label, 'Save');
+      assert.equal(await paneEval("document.getElementById('out').textContent"), 'nothing yet', 'Save was pressed before the person said Yes');
+      await leftJs(`window.trivediDesktop.reply({ taskId: ${JSON.stringify(taskId)}, yes: false })`);
+      ev = await waitEvents('done');
+      assert.equal(await paneEval("document.getElementById('out').textContent"), 'nothing yet', 'Save was pressed after No');
+      assert.equal(await paneEval("document.getElementById('pw').value"), '');
+      return 'ask, confirm, done';
+    });
+    await step('Browser mode: with two tabs open the task works the tab that is SHOWN (and leaves the other one alone); Stop ends a task', async () => {
+      assert.equal(await leftJs("window.trivediDesktop.openUrl('https://e2e.example/form2')"), null);
+      await waitPane(/^https:\/\/e2e\.example\/form2$/);
+      const second = (await tabList()).active; assert.notEqual(second, formTab);
+      await leftJs('window.__ev=[]; 1'); await brainReset();
+      await inApp(`E.brain.queue.push(b=>({do:'type', ref:E.refOf(b,/Box 1/), text:'second tab', say:'Type'}), {do:'done', answer:'ok'}); 1`);
+      await leftJs("window.trivediDesktop.start('Type in box 1')"); await waitEvents('done');
+      assert.equal(await paneEval("document.getElementById('box1').value"), 'second tab', 'the shown tab did not get the text');
+      const calls = await inApp(`return E.brain.calls`); assert.equal(calls[0].url, 'https://e2e.example/form2');
+      await toolbarCmd('tab-switch', formTab); await sleep(500);
+      assert.equal(await paneEval("document.getElementById('box1').value"), 'hello 123', 'the other tab was changed');
+      // a task that switches tab while it works follows the tab that is shown at each step
+      await leftJs('window.__ev=[]; 1'); await brainReset();
+      await inApp(`E.brain.queue.push(b=>{ E.tabs.activate('${second}'); return {do:'wait', say:'Wait'}; }, b=>({do:'type', ref:E.refOf(b,/Box 1/), text:'followed', say:'Type'}), {do:'done', answer:'ok'}); 1`);
+      await leftJs("window.trivediDesktop.start('Follow the shown tab')"); await waitEvents('done');
+      const calls2 = await inApp(`return E.brain.calls`); assert.equal(calls2[1].url, 'https://e2e.example/form2', 'the second step still looked at the old tab');
+      // Stop
+      await leftJs('window.__ev=[]; 1'); await brainReset();
+      await inApp(`E.brain.queue.push({do:'ask_user', answer:'Waiting for you'}); 1`);
+      const id = await leftJs("window.trivediDesktop.start('Wait for me')"); await waitEvents('ask');
+      await leftJs('window.trivediDesktop.stop()'); await waitEvents('stopped');
+      const ok = await leftJs("window.trivediDesktop.start('Another task right after')");   // a new task can start after Stop
+      assert.ok(ok && ok !== id); await sleep(1500); await leftJs('window.trivediDesktop.stop()');
+      return 'ok';
+    });
+    await step('Browser mode: when the AI presses Escape on the page (to close a pop-up), that does not stop its own task', async () => {
+      await leftJs('window.__ev=[]; 1'); await brainReset();
+      await inApp(`E.brain.queue.push({do:'key', key:'Escape', say:'Close the pop-up'}, {do:'done', answer:'Closed it.'}); 1`);
+      await leftJs("window.trivediDesktop.start('Close the pop-up')");
+      const ev = await waitEvents('done', 80);
+      assert.ok(!ev.some(e => e.type === 'stopped'), 'the AI pressing Escape stopped its own task: ' + JSON.stringify(ev.map(e => e.type)));
+      return 'ok';
+    });
+    await step('Browser mode: the PERSON pressing Esc in the browser still stops the task', async () => {
+      await leftJs('window.__ev=[]; 1'); await brainReset();
+      await inApp(`E.brain.queue.push({do:'ask_user', answer:'Waiting for you'}); 1`);
+      await leftJs("window.trivediDesktop.start('Wait for the person')"); await waitEvents('ask');
+      await inApp(`const wc=E.pane.webContents; wc.focus(); wc.sendInputEvent({type:'keyDown',keyCode:'Escape'}); wc.sendInputEvent({type:'keyUp',keyCode:'Escape'}); 1`);
+      await waitEvents('stopped', 40); return 'ok';
+    });
+    // ---- 7: Computer mode can see the screen (Dec 19 2026). Only the picture part is run here: it is what Computer mode looks at on every step; the mouse and keyboard stay untouched. ----
+    await step('Computer mode: the screen picture (the same capture the Computer button uses) is a real JPEG with the screen size', async () => {
+      const c = await inApp(`return await E.captureScreen()`);
+      assert.ok(c && typeof c.shot === 'string' && c.shot.length > 1000, 'the screen picture is empty');
+      const buf = Buffer.from(c.shot, 'base64'), sz = jpegWidth(buf);
+      assert.ok(sz.w >= 300 && sz.w <= 1280 && sz.h >= 200, 'picture ' + sz.w + 'x' + sz.h);
+      assert.ok(c.width >= 640 && c.height >= 480 && Number.isInteger(c.width) && Number.isInteger(c.height), 'screen size ' + c.width + 'x' + c.height);
+      assert.ok(Math.abs(sz.w / sz.h - c.width / c.height) < 0.05, 'the picture is not the shape of the screen: ' + sz.w + 'x' + sz.h + ' vs ' + c.width + 'x' + c.height);
+      return 'screen ' + c.width + 'x' + c.height + ', picture ' + sz.w + 'x' + sz.h + ', ' + Math.round(buf.length / 1024) + ' KB';
+    });
   } catch (e) { results.push({ name: 'test setup', ok: false, detail: e.message }); console.log('FAIL  test setup\n      ' + e.message); }
   const bad = results.filter(r => !r.ok);
   console.log('\n' + (results.length - bad.length) + ' passed, ' + bad.length + ' failed');
