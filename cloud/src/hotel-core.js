@@ -29,6 +29,7 @@ import * as CARD from './hotel-card.js';
 import * as NF from './hotel-notify.js';
 import * as CH from './hotel-chat.js';
 import * as GP from './hotel-gphoto.js';
+import * as HKS from './hotel-hk.js';
 import * as AH from './hotel-audithist.js';
 import * as GR from './hotel-grocery.js';
 import * as NM from './hotel-nightmail.js';
@@ -165,6 +166,7 @@ export class HotelCore {
       'CREATE TABLE IF NOT EXISTS profiles(id INTEGER PRIMARY KEY AUTOINCREMENT, data TEXT NOT NULL)',
       'CREATE TABLE IF NOT EXISTS imports(id INTEGER PRIMARY KEY AUTOINCREMENT, data TEXT NOT NULL)',
       'CREATE TABLE IF NOT EXISTS asklog(id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, bdate TEXT, role TEXT, q TEXT, norm TEXT, tool TEXT, params TEXT, outcome TEXT, total INTEGER, vote INTEGER DEFAULT 0, want TEXT)',   // Ask Hotel Desk questions (masked text, never the answer): hotel-learn.js
+      ...HKS.TABLES,   // housekeeping damage photos (hotel-hk.js)
       'CREATE TABLE IF NOT EXISTS repuse(day TEXT NOT NULL, id TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY(day, id))',   // how often each report is opened (only the report id): fills the TOP 10 LIST on Reports
       'CREATE TABLE IF NOT EXISTS uxlog(day TEXT NOT NULL, kind TEXT NOT NULL, place TEXT NOT NULL, msg TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY(day, kind, place, msg))',   // where people get stuck (hotel-learn.js): counts per day, masked messages, never who
       'CREATE TABLE IF NOT EXISTS aireads(id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, bdate TEXT, state TEXT, idtype TEXT, filled TEXT, wrong TEXT)',   // AI Check-in: which boxes staff changed, per issuing state (names only): hotel-learn.js
@@ -494,7 +496,7 @@ export class HotelCore {
   }
   roomState() { return this.kv('roomstate', {}); }
   setCond(rooms, patch, noLog) { const s = this.roomState(), t = this.clock(); if (patch.cond === 'R') patch = { ...patch, cond: 'C' };   // 'Ready' retired: it is just Clean now
-    if (patch.cond === 'D' && !noLog) { const bd = (this.kv('config', null) || {}).bdate || ''; for (const no of rooms) if (((s[no] || {}).cond || 'C') !== 'D') this.sql.exec("INSERT INTO hklog(at,bdate,room,from_c,to_c,user,kind) VALUES(?,?,?,?,?,?,'sys')", t, bd, no, (s[no] || {}).cond || 'C', 'D', 'system'); } if (patch.cond && !patch.stamp) patch = { ...patch, [{ C: 'cleanAt', D: 'dirtyAt' }[patch.cond]]: t }; for (const no of rooms) s[no] = { cond: 'C', ...(s[no] || {}), ...patch }; this.setKv('roomstate', s); }
+    if (patch.cond === 'D' && !noLog) { const bd = (this.kv('config', null) || {}).bdate || ''; for (const no of rooms) if (((s[no] || {}).cond || 'C') !== 'D') this.sql.exec("INSERT INTO hklog(at,bdate,room,from_c,to_c,user,kind) VALUES(?,?,?,?,?,?,'sys')", t, bd, no, (s[no] || {}).cond || 'C', 'D', 'system'); } if (patch.cond && !patch.stamp) patch = { ...patch, [{ C: 'cleanAt', D: 'dirtyAt' }[patch.cond]]: t, ...('stage' in patch ? {} : { stage: '', markAt: t }) }; for (const no of rooms) s[no] = { cond: 'C', ...(s[no] || {}), ...patch }; this.setKv('roomstate', s); }
   checkIn(r, me, c, a) {
     if (r.status !== 'reserved') throw err(400, 'This reservation is ' + r.status + '.');
     const dnrSeen = !a.dnrDone && this.dnrCheck(r, a);
@@ -692,14 +694,15 @@ export class HotelCore {
       stayovers: inh.filter(r => r.depart > d).length, dayUse: inh.filter(r => r.dayUse).length, comp: inh.filter(r => !r.dayUse && !r.noPost && r.depart > d && this.nightRate(r, d) === 0).length, adults: inh.reduce((s, r) => s + (r.adults || 0), 0), children: inh.reduce((s, r) => s + (r.children || 0), 0),
       occ: sellable ? Math.round(sold / sellable * 10000) / 100 : 0, occAll: total ? Math.round(sold / total * 10000) / 100 : 0, roomRev: rev, adr: sold ? Math.round(rev / sold) : 0, revpar: total ? Math.round(rev / total) : 0 };
   }
-  state(me) {
+  state(me) { const st = this.state0(me); return HK_ROLES.includes(me.role) ? HKS.stripState(st, (st.config || {}).bdate) : st; }
+  state0(me) {
     const c = this.cfg(), act = this.activeRes(), blks = this.blocks();
     const recent = this.rows("SELECT data FROM res WHERE status NOT IN ('reserved','inhouse') AND depart>=? ORDER BY id DESC LIMIT 400", addDays(c.bdate || '2000-01-01', -3)).map(x => JSON.parse(x.data));
     const bal = {}; for (const x of this.rows("SELECT res, SUM(amount) n FROM lines WHERE res IN (SELECT id FROM res WHERE status IN ('reserved','inhouse') OR depart>=?) GROUP BY res", addDays(c.bdate || '2000-01-01', -3))) bal[x.res] = x.n;
     const slim = r => { const { history, ...x } = r; return x; };
     const arBal = {}; for (const x of this.rows('SELECT company, SUM(amount) n FROM ar GROUP BY company')) arBal[x.company] = x.n;
     const hk = HK_ROLES.includes(me.role), rwShow = !hk && c.rewards.enabled;
-    return { rewards: c.rewards, ...(rwShow ? { members: this.members().slice(-2000).map(m => this.slimMember(m, c.rewards)) } : { members: [] }), me: { email: me.email, name: me.name, role: me.role, master: !!me.master, title: me.title || '', hotels: me.hotels || [], trivedi: !!me.trivedi }, auditHeld: this.kv("auditHeld", null), rulesMeta: RU.META(), companies: hk ? [] : this.companies(), arBal: hk ? {} : arBal, groups: hk ? [] : this.groups().filter(g => g.depart >= addDays(c.bdate || '2000-01-01', -3)), shift: hk ? null : this.openShift({ username: clip(me.name || me.email, 60) }), config: c, brand: this.folioBrand(c), roomstate: this.roomState(), res: act.concat(recent).map(slim), blocks: blks, bal, workorders: this.woList(), lostfound: hk ? [] : this.lfList(), ...(hk ? {} : { dnr: this.dnrList(), dnrGroup: this.dnrGroup ? { shared: true, hotelId: this.dnrGroup.hotelId, hotelName: this.dnrGroup.hotelName, hotels: this.dnrGroup.hotels } : { shared: false, hotelId: this.hotelId || '', hotelName: this.hotelName || '' }, dnrCategories: DNR.DNR_CATEGORIES }), stats: c.bdate ? this.stats(c, act, blks) : null, at: now() };
+    return { rewards: c.rewards, ...(rwShow ? { members: this.members().slice(-2000).map(m => this.slimMember(m, c.rewards)) } : { members: [] }), me: { email: me.email, name: me.name, role: me.role, master: !!me.master, title: me.title || '', hotels: me.hotels || [], trivedi: !!me.trivedi }, auditHeld: this.kv("auditHeld", null), rulesMeta: RU.META(), companies: hk ? [] : this.companies(), arBal: hk ? {} : arBal, groups: hk ? [] : this.groups().filter(g => g.depart >= addDays(c.bdate || '2000-01-01', -3)), shift: hk ? null : this.openShift({ username: clip(me.name || me.email, 60) }), config: c, brand: this.folioBrand(c), roomstate: this.roomState(), res: act.concat(recent).map(slim), blocks: blks, bal, workorders: this.woList(), lostfound: hk ? [] : this.lfList(), ...(hk ? {} : { dnr: this.dnrList(), dnrGroup: this.dnrGroup ? { shared: true, hotelId: this.dnrGroup.hotelId, hotelName: this.dnrGroup.hotelName, hotels: this.dnrGroup.hotels } : { shared: false, hotelId: this.hotelId || '', hotelName: this.hotelName || '' }, dnrCategories: DNR.DNR_CATEGORIES }), stats: c.bdate ? this.stats(c, act, blks) : null, at: now(), ...(hk ? {} : { hkDmg: this.one('SELECT COUNT(*) n FROM hkdamage').n }) };
   }
   /* ---------- work orders ---------- */
   woRow(x) { return { id: x.id, room: x.room, reason: x.reason, notes: x.notes, status: x.status, createdAt: x.created_at, createdBy: x.created_by, bdate: x.created_bdate, doneAt: x.done_at, doneBy: x.done_by, blockId: x.ooo_block_id, prio: x.prio || 'medium', kind: x.kind || 'task', dueAt: x.due_at || 0, late: x.status === 'open' ? !!x.due_at && x.due_at < this.clock() : !!x.due_at && !!x.done_at && x.done_at > x.due_at }; }
@@ -1140,6 +1143,7 @@ export class HotelCore {
     if (this.curOwner && me.username) { const on = this.kv('ownerNames', []); if (!on.includes(me.username)) this.setKv('ownerNames', on.concat(me.username).slice(-10)); }   // lines from before the own column: the owner's name marks them
     if (AH.isOp(b.op)) return AH.op(this, b.op, a, me, c);   // Night Audit History and the folios of one night (hotel-audithist.js): the role is checked there
     if (CH.isOp(b.op)) return CH.op(this, b.op, a, me);   // Staff Chat (hotel-chat.js): everyone who can sign in to this hotel, housekeeping too
+    if (HKS.isOp(b.op)) return HKS.op(this, b.op, a, me, c);   // housekeeping screen (hotel-hk.js): hkMark and hkDamageAdd for housekeeping too; the rest checks the role itself
     if (GP.isOp(b.op)) return GP.op(this, b.op, a, me, c);   // Guest photos (hotel-gphoto.js): housekeeping may attach a chat photo, the desk sees them, owner and manager delete
     if (CX.isOp(b.op)) return CX.op(this, b.op, a, me, c);   // Channex panel (hotel-channex.js): the master switches it, owners and managers look
     if (GM.isOp(b.op)) return GM.op(this, b.op, a, me);   // Guest Messages (hotel-guestmsg.js): everyone who can open reservations

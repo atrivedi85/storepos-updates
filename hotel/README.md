@@ -781,6 +781,17 @@ What the owner must do in Channex and at the sites: in the Channex dashboard con
 
 NOT built: the "Channel API" connect flow (the owner connects the sites in the Channex dashboard), and Channex's certification run. Doc points not confirmed (the PMS certification pages could not be read): exact webhook signature headers (both the secret header and an HMAC check are accepted), exact 10-per-minute counting, and whether Channex wants `min_stay_arrival` or `min_stay_through` for each site.
 
+## Offline mode and the housekeeping screen (Dec 20, 2026; branch `hd-offline-hk`, NOT released)
+
+**Offline (`hotel/app/offcore.js` = tested rules, `offline.js` = storage + screens, `sw.js` = app files).**
+- After each good `/state` the page saves a slim copy in IndexedDB (`hotel-desk-offline`, key `snap`, at most every 30 s). Desk side: rooms, room state, blocks, today's in-house / reserved / departed stays with names, dates, room, type. Never phone, e-mail, ID or card data, rates or balances. Housekeeping logins: the whole (already stripped) state. Older than 72 hours: not shown. Cleared at Logout.
+- `api()` turns a failed `fetch` into an error with `offline = true` and calls `offDown()`; `offUp()` runs on the next good answer or the 8-second probe of `/auth/whoami`. `refresh()` (wrapper around `refreshMain()`; do not rename: `channels.js` has its own `refresh0`) falls back to `offFallback()`.
+- Waiting list (key `queue`): only `roomCond`, `hkMark`, `hkDamageAdd` can wait; every other `op()` while offline throws "You are offline. This needs the internet." Rules in `HDOff.mergeQueue`: newest change per room wins, the first `seen` stamp (room's last-changed time as the phone knew it, server clock) and `base` word are kept, a change back to the base word disappears, damage reports are never merged.
+- Sending: `hkMark {room,status,seen,queued:true}`. Server (`hotel-hk.js`): if the room changed after `seen` and is not already in the wanted word, nothing is changed and the answer is `applied:false` with the room's word, who and when; the page shows that in the bar. Online taps send no `seen` (always apply).
+- `sw.js`: files with `?v=` are cache-first, the start page is network-first (4 s) with the kept copy as fallback and refreshes the list of kept files; `/hotel/api/*`, booking pages, the card helper and wifi pages are never touched. The first visit must be online.
+
+**Housekeeping screen (`hk.js`, `hk.css`, `cloud/src/hotel-hk.js`).** Roles already existed (`hk`, `hks`). Words: Dirty = cond D; Cleaning = cond D + `stage:'cleaning'`; Clean = cond C; Inspected = cond C + `stage:'inspected'` (only hks, desk, night, manager, owner / master). Room state also gets `markAt` / `markBy` (set by `setCond` on every condition change, which also clears `stage`). `/state` for `hk` / `hks` goes through `HKS.stripState` (allow-list of settings; guests only as room, dates, status, crib / rollaway; no balances, stats, companies, groups, members). Damage: table `hkdamage` (photo up to 1.4 MB JPEG / PNG / WebP + 90 KB thumb, note masked for card numbers, 30 per room, kept 120 days); ops `hkDamageAdd` (any login), `hkDamageList` / `hkDamageGet` (desk side), `hkDamageDelete` (owner, manager). Tests: `hotel/test/hk.test.mjs`, `offline-ui.test.mjs`; pictures: `hotel/test/hk-shots.mjs`.
+
 ## Test before pushing
 
 ```
