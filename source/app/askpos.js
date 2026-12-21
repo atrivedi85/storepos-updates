@@ -34,6 +34,12 @@
     if (u.acctRole) return u.acctRole === 'owner' || u.acctRole === 'manager';
     return u.role === 'admin' || u.role === 'manager';
   }
+  // Money totals (owner's choice, Dec 21 2026): a Cashier sees counts but not money, the same as the phone screens.
+  function canMoney() {
+    var u = S.user; if (!u) return false;
+    if (u.acctRole) return u.acctRole !== 'cashier';
+    return canChange() || can('reports_view');
+  }
   function canAsk() { return !!S.user && (can('txn_view') || can('reports_view') || can('items_view') || canChange()); }
 
   /* ---------- 2. which items the AI gets to see ---------- */
@@ -190,9 +196,11 @@
     var R = await getReport(range);
     if (a.ask === 'best_sellers') {
       var items = Object.keys(R.items || {}).map(function (k) { return R.items[k]; }).sort(function (x, y) { return y.qty - x.qty; }).slice(0, 10);
+      if (!canMoney()) return { type: 'table', title: 'Best sellers ' + name, head: ['Item', 'Sold'], rows: items.map(function (it) { return [it.name, num(it.qty)]; }), empty: 'No sales ' + name + '.' };
       return { type: 'table', title: 'Best sellers ' + name, head: ['Item', 'Sold', 'Sales'], rows: items.map(function (it) { return [it.name, num(it.qty), $$(it.sales)]; }), empty: 'No sales ' + name + '.' };
     }
     if (a.ask === 'sales') {
+      if (!canMoney()) return { type: 'msg', cls: 'warn', reply: 'Sales money totals are for an Owner, a Manager or a Reports login.' };
       var rows = [['Sales', String(R.n || 0)], ['Net sales', $$(R.net || 0)], ['Tax', $$(R.tax || 0)], ['Total taken', $$(R.total || 0)]];
       Object.keys(R.tend || {}).forEach(function (k) { rows.push([k, $$(R.tend[k])]); });
       if (R.refN) rows.splice(1, 0, ['Refunds', R.refN + ' (' + $$(R.refunds || 0) + ')']);
@@ -223,7 +231,7 @@
     var q = acts.filter(function (a) { return a && a.kind === 'question'; })[0];
     if (q) {
       if (!canAsk()) { setView({ type: 'msg', cls: 'warn', reply: 'You are not allowed to see that.' }); return; }
-      try { var v = await answer(q); v.reply = res.reply; setView(v); }
+      try { var v = await answer(q); if (v.type !== 'msg') v.reply = res.reply; setView(v); }
       catch (e) { setView({ type: 'msg', cls: 'warn', reply: 'I couldn\u2019t read the sales right now (' + esc(e && e.message || e) + '). Try again in a moment.' }); }
       return;
     }

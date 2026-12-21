@@ -104,8 +104,19 @@ test('a cashier can still ask a question; best sellers come from the report data
   await ask(p, 'what sold most this week?');
   assert.ok(await until(() => /Best sellers this week/.test(txt(p))));
   const rows = [...panel(p).querySelectorAll('tbody tr')].map(r => r.textContent);
-  assert.match(rows[0], /Coke Can.*20/); assert.match(rows[1], /Red Bull.*\$31\.41/);
+  assert.match(rows[0], /Coke Can.*20/); assert.match(rows[1], /Red Bull.*9/); assert.ok(!/\$/.test(rows.join(' ')), 'a cashier sees no money in best sellers (owner, Dec 21)');
   p.close();
+});
+
+test('a cashier gets no money totals; an owner does', async () => {
+  const rep = () => ({ n: 3, net: 50, tax: 4, total: 54, items: {}, tend: { Cash: 54 } });
+  const q = { status: 200, json: { reply: '', actions: [{ kind: 'question', ask: 'sales', range: 'today' }] } };
+  const c = await openPos({ user: { acctRole: 'cashier', name: 'Sam' }, report: rep, intent: async () => q });
+  await ask(c, 'what were sales today?');
+  assert.ok(await until(() => /for an Owner, a Manager or a Reports login/.test(txt(c)))); assert.ok(!/54\.00/.test(txt(c))); c.close();
+  const o = await openPos({ report: rep, intent: async () => q });
+  await ask(o, 'what were sales today?');
+  assert.ok(await until(() => /54\.00/.test(txt(o)))); o.close();
 });
 
 test('low stock answer uses the same rule as Reports', async () => {
