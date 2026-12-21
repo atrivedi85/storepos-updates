@@ -176,6 +176,7 @@ function json(code, body, headers) {
   return new Response(JSON.stringify(body), { status: code, headers: h });
 }
 const cookie = (token, maxAgeSec) => 'ld_s=' + token + '; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=' + maxAgeSec;
+const TRUST_MAX = 30;   // trusted devices kept per login (oldest dropped first)
 const trustedCookie = (token, maxAgeSec) => 'ld_t=' + token + '; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=' + maxAgeSec;
 
 export class Ledger extends DurableObject {
@@ -524,7 +525,9 @@ export class Ledger extends DurableObject {
         if (t.method === 'setup') { u.email = t.to; u.tfa = { method: 'email', trusted: [] }; }
         u.tfa = u.tfa || { method: 'email', trusted: [] }; u.tfa.trusted = (u.tfa.trusted || []).filter(x => x.exp > now());
         const heads = [cookie(this.newSession(u.username, req), SESSION_DAYS * 86400)];
-        if (b.trust) { const tok = rnd(32).toString('hex'); u.tfa.trusted.push({ h: sha(tok), exp: now() + TRUST_DAYS * 864e5, at: new Date().toISOString() }); u.tfa.trusted = u.tfa.trusted.slice(-10); heads.push(trustedCookie(tok, TRUST_DAYS * 86400)); }
+        if (b.trust) {   // up to 30 trusted devices (owner, Dec 21 2026: 10 filled up and pushed his own devices out); this browser's old entry is replaced, not repeated
+          const old = /(?:^|;\s*)ld_t=([a-f0-9]{64})/.exec(req.headers.get('cookie') || ''); if (old) { const oh = sha(old[1]); u.tfa.trusted = u.tfa.trusted.filter(x => x.h !== oh); }
+          const tok = rnd(32).toString('hex'); u.tfa.trusted.push({ h: sha(tok), exp: now() + TRUST_DAYS * 864e5, at: new Date().toISOString() }); u.tfa.trusted = u.tfa.trusted.slice(-TRUST_MAX); heads.push(trustedCookie(tok, TRUST_DAYS * 86400)); }
         u.lastLogin = new Date().toISOString(); this.saveUser(u); this.log('signed in (two-step):', u.username);
         return json(200, { ok: true, vault: u.vault, needRecovery: !!u.needRecovery, noBooks: !!u.needRecovery && !this.hasBooks(u.username), escrow: !!u.escrow }, { 'Set-Cookie': heads });
       }
