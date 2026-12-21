@@ -221,8 +221,16 @@ def _deposit(r):
     return r.choice(["ACH CREDIT", "ACH CREDIT CORP PAYMENT", "PREAUTHORIZED CREDIT"]) + " " + r.choice(["EASTWOOD STAFFING", "NORTHLINE TRUCKING", "REDWOOD BUILDERS", "SUMMIT CRANE CO"]), r.choice(["", "room block", "weekly rooms"]), round(r.uniform(500, 6000), 2), DEPOSITS
 
 
-def _reversal(r):   # money coming back from a failed or reversed payment is a deposit, not income
-    return r.choice(["EFT Debit Reversal", "EFT DEBIT REVERSAL", "ACH RETURN CREDIT", "REVERSAL POS PURCHASE"]), r.choice(["", "reversal", "returned"]), round(r.uniform(12, 900), 2), DEPOSITS
+def _reversal(r):   # owner's rule: a reversal cancels the payment it reverses, so it goes to THAT payment's category (a returned payroll ACH -> Payroll)
+    k = r.randrange(3)
+    if k == 0:   # a payroll or vendor ACH that came back
+        p0, m0, a0, c = _bank_expense(r)
+    elif k == 1:   # a card payment that came back
+        p0, m0, a0, c = _card_payment(r)
+    else:
+        p0, m0, a0, c = _loan_payment(r)
+    word = r.choice(["EFT Debit Reversal", "EFT DEBIT REVERSAL", "ACH RETURN CREDIT", "RETURNED ITEM CREDIT"])
+    return word, (p0 + (" " + m0 if m0 else "")).strip()[:60], round(abs(a0), 2), c
 
 
 def _card_charge(r):
@@ -294,8 +302,10 @@ def _row(kind, r):
     else:  # loan_side
         p, m, a, c, loan = _loan_side(r)
         return p, m, a, c, loan, "loan", False
-    if kind in ("deposit", "reversal"):
+    if kind == "deposit":
         return p, m, round(a, 2), c, bank, "bank", True
+    if kind == "reversal":   # money in, but not a deposit: it cancels the earlier payment
+        return p, m, round(a, 2), c, bank, "bank", False
     if kind in ("other_biz", "savings") and a > 0:
         return p, m, round(a, 2), c, bank, "bank", True
     return p, m, round(a, 2), c, bank, "bank", False

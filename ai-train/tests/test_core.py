@@ -287,7 +287,11 @@ class WiderPractice(unittest.TestCase):
         pairs, cats = synth_ledger.generate(4000)
         names = {c["name"] for c in cats}
         self.assertEqual({p["category"] for p in pairs} - names, set())
-        for p in pairs:
+        rev = [p for p in pairs if re.search(r"REVERSAL|RETURN CREDIT|RETURNED ITEM CREDIT", p["payee"], re.I)]
+        self.assertTrue(rev)
+        for p in rev:   # owner's rule: a reversal cancels the payment it reverses -> same category, money in, not a deposit
+            self.assertGreater(p["amount"], 0); self.assertFalse(p["bankDeposit"]); self.assertNotIn(p["category"], ("Bank Deposits (not income)", "Refunds & Credits"))
+        for p in [p for p in pairs if p not in rev]:
             if p["bankDeposit"]:
                 self.assertIn(p["category"], ("Bank Deposits (not income)", "Savings", "Transfers with My Other Businesses"), p)
             if "Card" in p["category"] and p["accountKind"] == "bank":
