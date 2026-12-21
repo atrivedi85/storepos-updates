@@ -232,6 +232,48 @@ body.osk-on .mback{bottom:var(--oskh,330px)}body.osk-on #app{height:calc(100vh -
  .ebar{padding:6px 8px;gap:6px}
  .ebar .btn,.ebar button{padding:8px 10px;font-size:14px}
 }
+/* ---- Phone back office (web only): everything below starts with body.bo-phone, which only the web back office on a narrow screen gets (see PH()). The register and the tablet never match. ---- */
+body.bo-phone{--panel:#0f1b2d;--panel2:#13243d;--ink:#e6ecf5;--mut:#93a4bf;--line:#243652;background:#0b1424;user-select:none}
+body.bo-phone #webAcctBar{height:38px;padding:0 10px}body.bo-phone.webacct #app{height:calc(100vh - 38px);height:calc(100dvh - 38px)}
+body.bo-phone main{background:var(--panel)}
+body.bo-phone .ph{height:100%;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:12px 12px 24px;color:var(--ink)}
+body.bo-phone .phh h1{margin:4px 0 2px;font-size:22px;font-weight:700}body.bo-phone .phs{color:var(--mut);font-size:13px}body.bo-phone .phs.pad{padding:14px 4px}
+body.bo-phone .phlink{color:#7cc0ff;font-size:13px;text-decoration:underline;padding:4px}
+body.bo-phone .phbig{background:linear-gradient(135deg,#1f5fbf,#173f80);border-radius:16px;padding:16px;margin:12px 0}body.bo-phone .phbig small{color:#cfe0ff;font-size:13px}body.bo-phone .phbig b{display:block;font-size:38px;font-weight:700;margin:2px 0 4px;color:#fff}
+body.bo-phone .phd{font-weight:700;font-size:14px}body.bo-phone .phd.up{color:#7dffb4}body.bo-phone .phd.dn{color:#ffb0b0}body.bo-phone .phbig .phs{color:#cfe0ff}
+body.bo-phone .phk{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}body.bo-phone .phk.one{grid-template-columns:1fr}
+body.bo-phone .phk>div{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:12px}body.bo-phone .phk small{display:block;color:var(--mut);font-size:12px}body.bo-phone .phk b{font-size:20px;font-weight:700;display:block;margin-top:2px}body.bo-phone .phk em,body.bo-phone .phrow em{display:block;font-style:normal;color:var(--mut);font-size:12px;font-weight:400}
+body.bo-phone .phc{display:block;width:100%;text-align:left;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:12px;margin:8px 0;color:var(--ink)}body.bo-phone .phc h3{margin:0 0 6px;font-size:15px}
+body.bo-phone .phgo{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:56px}body.bo-phone .phgo h3{margin:0}body.bo-phone .phgo>b{font-size:24px}
+body.bo-phone .phrow{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;padding:7px 0;border-bottom:1px solid var(--line);font-size:15px}body.bo-phone .phrow:last-child{border-bottom:0}body.bo-phone .phrow b{white-space:nowrap}body.bo-phone .phrow.tot{font-weight:700}
+body.bo-phone .phrow u{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:8px}
+body.bo-phone .phbar{display:flex;height:12px;border-radius:6px;overflow:hidden;background:#0b1424;margin:4px 0 8px}body.bo-phone .dn{color:#ff8f8f}
+body.bo-phone .phchips{display:flex;gap:6px;overflow-x:auto;padding:6px 0;margin:2px 0}body.bo-phone .phchips button{flex:none;padding:9px 14px;border-radius:20px;background:var(--panel2);border:1px solid var(--line);color:var(--ink);font-size:14px;font-weight:600;min-height:40px}body.bo-phone .phchips button.on{background:var(--blue);border-color:var(--blue);color:#fff}body.bo-phone .phchips.sub button{font-size:13px;padding:7px 12px;min-height:34px}
+body.bo-phone .phin{width:100%;background:#0b1424;border:1px solid var(--line);border-radius:10px;padding:12px;font-size:16px;color:var(--ink);margin:4px 0 6px;min-height:46px}body.bo-phone .phin.sm{width:110px;margin:0;text-align:right}
+body.bo-phone .phsum{color:var(--mut);font-size:13px;padding:6px 2px}
+body.bo-phone .phsale{display:flex;width:100%;justify-content:space-between;gap:10px;text-align:left;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:12px;margin:6px 0;color:var(--ink);align-items:center;min-height:58px}body.bo-phone .phsale .l,body.bo-phone .phsale .r{display:flex;flex-direction:column;min-width:0}body.bo-phone .phsale .r{align-items:flex-end}body.bo-phone .phsale .l b{overflow:hidden;text-overflow:ellipsis}body.bo-phone .phsale em{font-style:normal;color:var(--mut);font-size:12px}body.bo-phone .phsale>b{font-size:17px;white-space:nowrap}body.bo-phone .phsale.open{border-color:var(--blue)}
+body.bo-phone .phdet{background:#0b1424;border:1px solid var(--line);border-radius:0 0 12px 12px;padding:4px 12px;margin:-8px 0 8px}
+body.bo-phone .bd{font-style:normal;font-size:11px;background:#33415c;border-radius:6px;padding:2px 6px;margin-left:4px}body.bo-phone .bd.r{background:#8a2a2a}
+body.bo-phone .phb{display:block;width:100%;background:var(--blue);color:#fff;border-radius:12px;padding:14px;font-weight:700;font-size:16px;margin:6px 0;min-height:50px}
+body.bo-phone .phbtns{margin-top:10px}
+body.bo-phone .phtg{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}body.bo-phone .phtg.sub{padding:6px 0 10px 14px}body.bo-phone .phtg em{display:block;font-style:normal;color:var(--mut);font-size:12px;font-weight:400}body.bo-phone .phtg input[type=checkbox]{width:26px;height:26px}body.bo-phone .phtg select{background:#0b1424;border:1px solid var(--line);border-radius:8px;padding:8px;color:var(--ink);font-size:15px}
+body.bo-phone footer.phnav{height:60px;padding:0;gap:0;background:#0b1424;border-top:1px solid var(--line);justify-content:space-around}body.bo-phone footer.phnav button{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px;color:#93a4bf;min-height:60px;background:none}body.bo-phone footer.phnav button i{font-style:normal;font-size:20px;line-height:1}body.bo-phone footer.phnav button.on{color:#7cc0ff}
+/* the existing screens, readable on a phone and dark (Transactions, Settings, Members ...) */
+body.bo-phone .sett,body.bo-phone .split{background:var(--panel)}body.bo-phone .sbody,body.bo-phone .edp,body.bo-phone .ebody,body.bo-phone .listp{background:var(--panel);color:var(--ink);overflow:auto}
+body.bo-phone .sbody{padding:12px}body.bo-phone .sec,body.bo-phone .il,body.bo-phone .card{background:var(--panel2);border-color:var(--line);color:var(--ink)}
+body.bo-phone .stabs{background:#0b1424;border-color:var(--line)}body.bo-phone .stabs button{color:#cfd8e6}body.bo-phone .stabs button.on{background:var(--blue);color:#fff}
+body.bo-phone .tbl{display:block;overflow-x:auto;color:var(--ink);background:transparent}body.bo-phone .tbl th{background:#13243d;color:#cfd8e6}body.bo-phone .tbl td{border-color:var(--line);background:transparent;color:var(--ink)}body.bo-phone .tbl tr{background:transparent}
+body.bo-phone .stabs button{background:#13243d;border-radius:8px;margin:6px 3px;color:#cfd8e6}body.bo-phone .stabs{padding:0 4px}
+/* Members: one card for each person */
+body.bo-phone .sett:has(.stabs button.on[data-v="members"]) .tbl,body.bo-phone .sett:has(.stabs button.on[data-v="members"]) .tbl tbody{display:block;overflow:visible}
+body.bo-phone .sett:has(.stabs button.on[data-v="members"]) .tbl tr{display:block;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 0}
+body.bo-phone .sett:has(.stabs button.on[data-v="members"]) .tbl tr:first-child:has(th){display:none}
+body.bo-phone .sett:has(.stabs button.on[data-v="members"]) .tbl td{display:block;border:0;padding:4px 0}
+body.bo-phone .sett:has(.stabs button.on[data-v="members"]) .tbl select{width:100%}body.bo-phone .sett:has(.stabs button.on[data-v="members"]) .tbl .btn{width:100%;margin-top:4px}
+body.bo-phone .sbody input,body.bo-phone .sbody select,body.bo-phone .sbody textarea,body.bo-phone .lhead input,body.bo-phone .lhead select{background:#0b1424;border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:10px;min-height:42px;max-width:100%}
+body.bo-phone .sbody .fgrid{grid-template-columns:1fr!important}body.bo-phone .sbody .btn{background:#2a3b58;color:#fff}body.bo-phone .sbody .btn.red{background:var(--red)}body.bo-phone .sbody .btn.blue{background:var(--blue)}
+body.bo-phone .sbody .hint,body.bo-phone .hint{color:var(--mut)}body.bo-phone .sbody h2{font-size:19px}body.bo-phone .badge{background:#33415c;color:#e6ecf5}body.bo-phone .badge.g{background:#175c3a}
+body.bo-phone .mbox{background:#13243d;color:var(--ink);border:1px solid var(--line)}body.bo-phone .mbox .fld span{color:var(--mut)}body.bo-phone .mbox input,body.bo-phone .mbox select{background:#0b1424;border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:10px;min-height:46px;width:100%;font-size:16px}body.bo-phone .mbox .btn{background:#2a3b58;color:#fff}body.bo-phone .mbox .btn.green{background:var(--green)}body.bo-phone .mbox .btn.red{background:var(--red)}
 </style>
 </head>
 <body>
@@ -465,7 +507,7 @@ function render(){custPush();
  if(!S.user){$('#app').innerHTML=renderLogin();return}
  if(S.screen==='pay'&&!S.cart.lines.length)S.screen='register';
  if(DESK&&S.lic&&S.lic.locked&&(S.screen==='register'||S.screen==='pay')){$('#app').innerHTML=`<main>${renderLicLock()}</main>${footer()}`;tick();return}
- const f={register:renderRegister,home:renderHome,pay:renderPay,items:renderItems,orders:renderOrders,receive:renderReceive,po:renderPO,cats:renderCats,vendors:renderVendors,accounting:renderAccounting,reports:renderReports,promos:renderPromos,settings:renderSettings}[S.screen]||renderRegister;
+ const f=(PH()&&PHR[S.screen])||{register:renderRegister,home:renderHome,pay:renderPay,items:renderItems,orders:renderOrders,receive:renderReceive,po:renderPO,cats:renderCats,vendors:renderVendors,accounting:renderAccounting,reports:renderReports,promos:renderPromos,settings:renderSettings}[S.screen]||renderRegister;
  $('#app').innerHTML=`<main>${f()}</main>${footer()}`;tick();saveCart();
  if(S.screen==='register'){requestAnimationFrame(()=>{const el=document.querySelector('.line.sel');el&&el.scrollIntoView({block:'nearest'})})}
 }
@@ -479,6 +521,7 @@ function catColorTools(){const cs=S.settings.categories||[];const one=cs.length&
  <div class="hint" style="margin:10px 0 6px">Category buttons on the register:</div><div class="seg">${[['stripe','Color stripe on the side'],['fill','Fully colored']].map(([k,l])=>`<button class="${st===k?'on':''}" data-a="catStyle" data-v="${k}">${l}</button>`).join('')}</div>
  <p class="hint" style="margin-bottom:0">Item buttons on the register use their category's color, unless an item has its own color (Inventory → item → Button color).</p></div>`}
 function footer(){
+ if(PH())return phFooter();
  const tabs=[['register','Register'],['home','Home']];
  return `<footer><div class="who"><b>${esc(TITLES[S.screen])}</b><span>Logged in: ${esc(S.user.name)}</span></div>
  <div class="nav">${tabs.filter(t=>!t[2]||can(t[2])).map(t=>`<button class="${(t[0]==='register')===(S.screen==='register'||S.screen==='pay')?'on':''}" data-a="go" data-v="${t[0]}">${t[1]}</button>`).join('')}</div>
@@ -1979,6 +2022,124 @@ document.addEventListener('keydown',e=>{const t=e.target,tag=t.tagName;
   clearTimeout(scanIdle);scanIdle=setTimeout(()=>{if(scanLooksFast())scanDone()},180)}});
 window.addEventListener('beforeunload',e=>{if(!DESK&&S.dirty){e.preventDefault();e.returnValue=''}});
 
+/* ---------- Phone back office (web only, narrow screens) — Store POS Back Office phone app and any phone browser ----------
+   Everything here is switched on only by PH(): the web back office (WEB) on a screen narrower than 600px. On the register, the tablet and a wide browser PH() is false,
+   body never gets the class "bo-phone", and none of this code or its CSS does anything. "Use the full layout" (More) turns it off for a browser. */
+const PHQ=(WEB&&window.matchMedia)?window.matchMedia('(max-width:599px)'):null;
+const phFull=()=>{try{return localStorage.getItem('bo_layout')==='full'}catch(e){return false}};
+const PH=()=>!!(WEB&&PHQ&&PHQ.matches&&!phFull());
+function phApply(){document.body.classList.toggle('bo-phone',PH())}
+const phM=n=>{n=Number(n)||0;return (n<0?'-':'')+'$'+Math.abs(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})};
+const phM0=n=>{n=Number(n)||0;return (n<0?'-':'')+'$'+Math.abs(Math.round(n)).toLocaleString('en-US')};
+const phTime=t=>new Date(t).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
+const PH_ROWS={r:'today',sr:'today',sq:'',open:null,rr:'summary',iq:'',ifilter:'all',T:null,TL:0,sales:null,prefs:null,msg:''};
+S.ph=PH_ROWS;
+/** The numbers on the Today screen from two reports (today so far, and last week the same weekday up to this time). Plain maths, tested. */
+function phKpis(R,W){R=R||{};W=W||{};const tend=R.tend||{},card=(tend.Credit||0)+(tend.Debit||0),cash=tend.Cash||0,total=R.total||0,other=Object.entries(tend).reduce((s,[k,v])=>s+(k==='Cash'||k==='Credit'||k==='Debit'?0:v||0),0);
+ const wt=W.total||0,d=total-wt;return{total,n:R.n||0,avg:R.n?total/R.n:0,cash,card,other,refN:R.refN||0,refAmt:Math.abs(R.refunds||0),weekTotal:wt,weekN:W.n||0,delta:d,pct:wt>0?Math.round(d/wt*1000)/10:null}}
+const phLow=()=>S.products.filter(p=>p&&!p.nonInventory&&!p.discontinued&&(+p.stock||0)<=(+p.low||0)).sort((x,y)=>(+x.stock||0)-(+y.stock||0));
+function phRange(r){const[a,b]=rangeOf(r);return[a,Math.min(b,Date.now()+60000)]}
+async function phLoadToday(){const now=Date.now(),s=new Date(now);s.setHours(0,0,0,0);const a=s.getTime();const wa=new Date(a);wa.setDate(wa.getDate()-7);const wb=new Date(now);wb.setDate(wb.getDate()-7);
+ try{if(can('reports_view')){const[R,W]=await Promise.all([posAPI.report(a,now),posAPI.report(wa.getTime(),wb.getTime())]);S.ph.T={R,W,at:now,day:wa.toLocaleDateString([],{weekday:'long'})}}
+  else{const r=await posAPI.ordersQuery({a,b:now,q:'',sku:null,status:['paid','refunded'],limit:1});S.ph.T={count:r.count,at:now,only:1}}}
+ catch(e){S.ph.T={err:e.message,at:now}}S.ph.TL=0;if(S.screen==='today')render()}
+function phFmtDelta(k){if(k.weekTotal<=0)return`<span class="phd">No sales this time last week to compare</span>`;const up=k.delta>=0;return`<span class="phd ${up?'up':'dn'}">${up?'▲':'▼'} ${phM0(Math.abs(k.delta))}${k.pct==null?'':' ('+(up?'+':'')+k.pct+'%)'}</span> <span class="phs">vs ${esc(S.ph.T.day||'last week')} so far (${phM0(k.weekTotal)})</span>`}
+function phToday(){const T=S.ph.T;if(!T||(Date.now()-T.at>60000&&!S.ph.TL)){if(!S.ph.TL){S.ph.TL=1;phLoadToday()}}
+ const nm=esc(S.settings.storeName||'Your store');
+ if(!T)return`<div class="ph"><div class="phh"><h1>${nm}</h1><div class="phs">Loading today…</div></div></div>`;
+ if(T.err)return`<div class="ph"><div class="phh"><h1>${nm}</h1></div><div class="phc"><b>Could not load today.</b><div class="phs">${esc(T.err)}</div><button class="phb" data-a="phRefresh">Try again</button></div></div>`;
+ if(T.only)return`<div class="ph"><div class="phh"><h1>${nm}</h1><div class="phs">Today · ${esc(new Date().toLocaleDateString([],{weekday:'long',month:'short',day:'numeric'}))}</div></div><div class="phk one"><div><small>Sales so far</small><b>${T.count}</b></div></div><div class="phc"><span class="phs">Money numbers are for owner, manager and reports-only logins.</span></div></div>`;
+ const k=phKpis(T.R,T.W),items=Object.values(T.R.items||{}).sort((x,y)=>y.sales-x.sales).slice(0,5),low=phLow();const bar=(v,t)=>t>0?Math.max(2,Math.round(v/t*100)):0,tot=k.cash+k.card+k.other;
+ return`<div class="ph"><div class="phh"><h1>${nm}</h1><div class="phs">Today · ${esc(new Date().toLocaleDateString([],{weekday:'long',month:'short',day:'numeric'}))} · updated ${phTime(T.at)} <button class="phlink" data-a="phRefresh">Refresh</button></div></div>
+ <div class="phbig"><small>Sales so far</small><b>${phM(k.total)}</b><div>${phFmtDelta(k)}</div></div>
+ <div class="phk"><div><small>Number of sales</small><b>${k.n}</b></div><div><small>Average sale</small><b>${phM(k.avg)}</b></div><div><small>Refunds</small><b>${k.refN?phM(k.refAmt):'None'}</b>${k.refN?`<em>${k.refN} refund${k.refN===1?'':'s'}</em>`:''}</div><div><small>Last week, same time</small><b>${k.weekN} sales</b></div></div>
+ <div class="phc"><h3>Cash and card</h3><div class="phbar"><i style="width:${bar(k.cash,tot)}%;background:#4fd18b"></i><i style="width:${bar(k.card,tot)}%;background:#7cc0ff"></i>${k.other>0?`<i style="width:${bar(k.other,tot)}%;background:#d98b12"></i>`:''}</div>
+ <div class="phrow"><span><u style="background:#4fd18b"></u>Cash</span><b>${phM(k.cash)}</b></div><div class="phrow"><span><u style="background:#7cc0ff"></u>Card</span><b>${phM(k.card)}</b></div>${k.other>0?`<div class="phrow"><span><u style="background:#d98b12"></u>Other (EBT, check…)</span><b>${phM(k.other)}</b></div>`:''}</div>
+ <div class="phc"><h3>Best sellers today</h3>${items.map(i=>`<div class="phrow"><span>${esc(i.name)}<em>${i.qty} sold</em></span><b>${phM(i.sales)}</b></div>`).join('')||'<div class="phs">No sales yet today.</div>'}</div>
+ ${can('items_view')?`<button class="phc phgo" data-a="phLowOpen"><span><h3>Low stock</h3><span class="phs">${low.length?low.length+' item'+(low.length===1?'':'s')+' at or below the alert level':'Nothing is low'}</span></span><b class="${low.length?'dn':''}">${low.length}</b></button>`:''}</div>`}
+async function phLoadSales(){const[a,b]=phRange(S.ph.sr),q=S.ph.sq.trim(),key=[a,q,ORDV].join('|');
+ try{const sku=q.length>=4&&!/^\d{1,4}$/.test(q)&&findSku(q)?findSku(q).sku:null;const r=await posAPI.ordersQuery({a,b,q,sku,status:null,limit:150});S.ph.sales={key,rows:r.rows,count:r.count,total:r.total}}catch(e){S.ph.sales={key,rows:[],count:0,total:0,err:e.message}}
+ if(S.screen==='phsales')phSalesUpd()}
+const PH_RANGES=[['today','Today'],['yesterday','Yesterday'],['week','This week'],['month','This month']];
+const phChips=(cur,act)=>`<div class="phchips">${PH_RANGES.map(([k,t])=>`<button class="${cur===k?'on':''}" data-a="${act}" data-v="${k}">${t}</button>`).join('')}</div>`;
+function phSaleCard(o){const pay=[...new Set((o.payments||[]).map(p=>p.type))].join(' + '),isR=o.status==='refund',open=S.ph.open===o.id;
+ return`<button class="phsale ${open?'open':''}" data-a="phSaleOpen" data-v="${esc(o.id)}"><span class="l"><b>#${o.num} ${isR?'<i class="bd r">REFUND</i>':o.status==='void'?'<i class="bd r">VOID</i>':o.status==='refunded'?'<i class="bd">refunded</i>':''}</b><em>${esc(new Date(o.time).toLocaleString([],{weekday:'short',hour:'numeric',minute:'2-digit'}))} · ${esc(o.user||'')}${pay?' · '+esc(pay):''}</em></span><b class="${isR?'dn':''}">${phM(o.total)}</b></button>
+ ${open?`<div class="phdet">${(o.lines||[]).map(l=>`<div class="phrow"><span>${esc(l.name)}<em>${l.qty} × ${phM(l.price)}</em></span><b>${phM(l.net)}</b></div>`).join('')}<div class="phrow"><span>Tax</span><b>${phM(o.tax)}</b></div><div class="phrow tot"><span>Total</span><b>${phM(o.total)}</b></div></div>`:''}`}
+function phSalesList(){const s=S.ph.sales;if(!s)return'<div class="phs pad">Loading…</div>';if(s.err)return`<div class="phs pad">${esc(s.err)}</div>`;return`<div class="phsum">${s.count.toLocaleString()} transaction${s.count===1?'':'s'} · ${phM(s.total)}${s.count>s.rows.length?` · newest ${s.rows.length}`:''}</div>${s.rows.map(phSaleCard).join('')||'<div class="phs pad">No sales in this period.</div>'}`}
+function phSalesUpd(){const el=$('#phList');if(el)el.innerHTML=phSalesList();else render()}
+function phSales(){if(!can('txn_view'))return`<div class="ph"><div class="phc">${esc(S.user.name)} can't look at past sales.</div></div>`;const[a]=phRange(S.ph.sr),key=[a,S.ph.sq.trim(),ORDV].join('|');if(!S.ph.sales||S.ph.sales.key!==key){if(!S.ph.sl){S.ph.sl=1;phLoadSales().finally(()=>S.ph.sl=0)}}
+ return`<div class="ph"><div class="phh"><h1>Sales</h1></div>${phChips(S.ph.sr,'phSR')}<input class="phin" id="phSq" placeholder="Search # , item or card last 4" value="${esc(S.ph.sq)}" autocomplete="off"><div id="phList">${phSalesList()}</div></div>`}
+async function phLoadCash(a,b){const key=[a,b,ORDV].join('|');if(DC.phc&&DC.phc.key===key)return;if(DC.phcL)return;DC.phcL=1;try{const r=await posAPI.ordersQuery({a,b,q:'',sku:null,status:null,limit:5000});const m={};for(const o of r.rows){if(o.status==='void')continue;const u=o.user||'?',c=m[u]=m[u]||{n:0,total:0,ref:0};if(o.status==='refund'){c.ref++;c.total+=o.total}else{c.n++;c.total+=o.total}}DC.phc={key,m}}catch(e){DC.phc={key,m:{},err:e.message}}DC.phcL=0;if(S.screen==='reports')render()}
+const PH_REP=[['summary','Summary'],['best','Best sellers'],['cats','Categories'],['cash','Cashiers'],['pay','Payments']];
+function phReports(){const r=S.rep;if(!PH_RANGES.some(x=>x[0]===r.range))r.range='today';const[a,b]=rangeOf(r.range,r.from,r.to),R=reportData(a,b);
+ const head=`<div class="phh"><h1>Reports</h1></div>${phChips(r.range,'phRR')}<div class="phchips sub">${PH_REP.map(([k,t])=>`<button class="${S.ph.rr===k?'on':''}" data-a="phRT" data-v="${k}">${t}</button>`).join('')}</div>`;
+ if(!R)return`<div class="ph">${head}<div class="phs pad">Crunching the numbers…</div></div>`;const pct=(s,c)=>s?(((s-c)/s)*100).toFixed(0)+'%':'—';let body='';
+ if(S.ph.rr==='summary')body=`<div class="phk"><div><small>Net sales</small><b>${phM(R.net)}</b></div><div><small>Total collected</small><b>${phM(R.total)}</b></div><div><small>Transactions</small><b>${R.n.toLocaleString()}</b></div><div><small>Average sale</small><b>${phM(R.n?R.total/R.n:0)}</b></div><div><small>Discounts</small><b>${phM(R.disc)}</b></div><div><small>Tax collected</small><b>${phM(R.tax)}</b></div><div><small>Gross profit</small><b>${phM(R.net-R.cost)}</b></div><div><small>Cash expected</small><b>${phM(R.cashExpected)}</b></div></div>${R.refN?`<div class="phc"><div class="phrow"><span>${R.refN} refund${R.refN===1?'':'s'}</span><b class="dn">${phM(Math.abs(R.refunds))}</b></div></div>`:''}${(R.payouts||[]).length?`<div class="phc"><h3>Cash payouts</h3>${R.payouts.map(p=>`<div class="phrow"><span>${esc(p.type||p.reason||'Pay out')}<em>${esc(fmtDT(p.time))}</em></span><b>${phM(p.amount)}</b></div>`).join('')}</div>`:''}`;
+ else if(S.ph.rr==='best')body=`<div class="phc">${Object.values(R.items).sort((x,y)=>y.qty-x.qty).slice(0,40).map((i,n)=>`<div class="phrow"><span>${n+1}. ${esc(i.name)}<em>${i.qty} sold · margin ${pct(i.sales,i.cost)}</em></span><b>${phM(i.sales)}</b></div>`).join('')||'<div class="phs">No sales.</div>'}</div>`;
+ else if(S.ph.rr==='cats')body=`<div class="phc">${Object.entries(R.cats).sort((x,y)=>y[1].sales-x[1].sales).map(([k,v])=>`<div class="phrow"><span>${esc(k)}<em>${Math.round(v.qty*100)/100} sold · margin ${pct(v.sales,v.cost)}</em></span><b>${phM(v.sales)}</b></div>`).join('')||'<div class="phs">No sales.</div>'}</div>`;
+ else if(S.ph.rr==='pay')body=`<div class="phc"><h3>Payments</h3>${Object.entries(R.tend).map(([k,v])=>`<div class="phrow"><span>${esc(k)}</span><b>${phM(v)}</b></div>`).join('')||'<div class="phs">None</div>'}${R.payTot?`<div class="phrow"><span>Pay outs</span><b>-${phM(R.payTot)}</b></div>`:''}</div><div class="phc"><h3>Taxes</h3>${Object.entries(R.taxes).map(([k,v])=>`<div class="phrow"><span>${esc(k)}</span><b>${phM(v)}</b></div>`).join('')||'<div class="phs">None</div>'}</div>`;
+ else{phLoadCash(a,b);const C=DC.phc&&DC.phc.key===[a,b,ORDV].join('|')?DC.phc:null;body=!C?'<div class="phs pad">Loading…</div>':`<div class="phc">${Object.entries(C.m).sort((x,y)=>y[1].total-x[1].total).map(([u,c])=>`<div class="phrow"><span>${esc(u)}<em>${c.n} sale${c.n===1?'':'s'}${c.ref?' · '+c.ref+' refund'+(c.ref===1?'':'s'):''} · avg ${phM(c.n?c.total/c.n:0)}</em></span><b>${phM(c.total)}</b></div>`).join('')||'<div class="phs">No sales.</div>'}</div>`}
+ return`<div class="ph">${head}${body}${can('reports_print')?`<div class="phbtns"><button class="phb" data-a="repCsv">Item sales (CSV)</button><button class="phb" data-a="repPage">Print / PDF</button></div>`:''}</div>`}
+function phItemList(){const q=S.ph.iq.trim().toUpperCase();let l=S.ph.ifilter==='low'?phLow():S.ph.ifilter==='check'?S.products.filter(needsCheck):S.products.filter(p=>p&&!p.discontinued);
+ if(q){const ex=findSku(S.ph.iq.trim());l=l.filter(p=>p===ex||String(p.name||'').toUpperCase().includes(q)||String(p.sku||'').toUpperCase().includes(q))}else if(S.ph.ifilter==='all')l=l.slice().sort((x,y)=>String(x.name).localeCompare(String(y.name)));
+ const n=l.length;return`<div class="phsum">${n.toLocaleString()} item${n===1?'':'s'}${n>60?' · showing 60 — type to search':''}</div>`+l.slice(0,60).map(p=>{const low=!p.nonInventory&&(+p.stock||0)<=(+p.low||0);return`<button class="phsale" data-a="phItem" data-v="${esc(p.sku)}"><span class="l"><b>${esc(p.name)}</b><em>${esc(p.sku)}${p.cat?' · '+esc(p.cat):''}</em></span><span class="r"><b>${phM(p.price)}</b><em class="${low?'dn':''}">${p.nonInventory?'not tracked':(+p.stock||0)+' in stock'}${low?' · low':''}</em></span></button>`}).join('')||'<div class="phs pad">No items found.</div>'}
+function phItems(){if(!can('items_view'))return`<div class="ph"><div class="phc">${esc(S.user.name)} can't look at items.</div></div>`;
+ return`<div class="ph"><div class="phh"><h1>Items</h1></div><input class="phin" id="phIq" placeholder="Search name, SKU or barcode" value="${esc(S.ph.iq)}" autocomplete="off"><div class="phchips">${[['all','All'],['low','Low stock ('+phLow().length+')'],...(can('items_edit')?[['check','Price check']]:[])].map(([k,t])=>`<button class="${S.ph.ifilter===k?'on':''}" data-a="phIF" data-v="${k}">${t}</button>`).join('')}</div><div id="phList">${phItemList()}</div></div>`}
+function phNotif(){const P=S.ph.prefs;if(!P){phLoadPrefs();return`<div class="ph"><div class="phh"><h1>Notifications</h1></div><div class="phs pad">Loading…</div></div>`}
+ if(P.err)return`<div class="ph"><div class="phh"><h1>Notifications</h1></div><div class="phc"><div class="phs">${esc(P.err)}</div></div></div>`;const p=P.prefs,app=!!(window.PosAndroid&&PosAndroid.getPushToken);
+ const tg=(k,t,d)=>`<label class="phtg"><span><b>${t}</b><em>${d}</em></span><input type="checkbox" data-pf="${k}" ${p[k]?'checked':''}></label>`;
+ return`<div class="ph"><div class="phh"><h1>Notifications</h1><div class="phs">${esc(S.settings.storeName||'')}</div></div>
+ ${!app?'<div class="phc"><div class="phs">Notifications come to the Store POS Back Office phone app. Install it on your phone, sign in there and choose here.</div></div>':!P.ready?'<div class="phc"><div class="phs"><b>Notifications are not switched on at the server yet.</b> Your choices are saved and will start working when the owner finishes the one-time setup (see the app\'s README).</div></div>':P.phones<1?'<div class="phc"><div class="phs">This phone is not registered yet. Allow notifications when Android asks, then reopen the app.</div></div>':''}
+ <div class="phc">${tg('eod','End-of-day summary','Sales, cash and card once the day is done')}<label class="phtg sub"><span><em>Send it after</em></span><select data-pf="eodHour">${Array.from({length:24},(_,h)=>`<option value="${h}" ${p.eodHour===h?'selected':''}>${(h%12||12)+(h<12?' AM':' PM')}</option>`).join('')}</select></label>
+ ${tg('low','Low stock','When items are at or below their alert level (once a day)')}${tg('refund','Large refund','When a refund is at least this much')}<label class="phtg sub"><span><em>Refund amount ($)</em></span><input class="phin sm" type="number" inputmode="decimal" min="0" data-pf="refundOver" value="${p.refundOver}"></label>${tg('nosale','No-sale drawer opens','When the drawer is opened without a sale')}</div>
+ <div class="phbtns"><button class="phb" data-a="phTest">Send me a test notification</button></div>${S.ph.msg?`<div class="phs pad"><b>${esc(S.ph.msg)}</b></div>`:''}</div>`}
+const phSid=async()=>{const a=await posAPI.acctInfo();return a&&a.storeId};
+async function phLoadPrefs(){if(S.ph.pl)return;S.ph.pl=1;try{const id=await phSid();const r=await fetch('/api/pos/push/prefs?storeId='+encodeURIComponent(id),{credentials:'same-origin',headers:{'x-ld':'1'}});const d=await r.json();S.ph.prefs=r.ok?d:{err:r.status===403?'Notifications are for owner, manager and reports-only logins.':(d.error||'Could not load.')}}catch(e){S.ph.prefs={err:e.message}}S.ph.pl=0;if(S.screen==='phnotif')render()}
+async function phSavePrefs(){try{const id=await phSid();await fetch('/api/pos/push/prefs',{method:'POST',credentials:'same-origin',headers:{'x-ld':'1','Content-Type':'application/json'},body:JSON.stringify({storeId:id,prefs:S.ph.prefs.prefs})});toast('Saved')}catch(e){toast(e.message,1)}}
+async function phPushReg(){try{if(!(window.PosAndroid&&PosAndroid.getPushToken))return;const t=PosAndroid.getPushToken();if(!t)return;await fetch('/api/pos/push/sub',{method:'POST',credentials:'same-origin',headers:{'x-ld':'1','Content-Type':'application/json'},body:JSON.stringify({token:t})})}catch(e){}}
+window.chAppToken=t=>{phPushReg()};
+function phMore(){const tiles=[['orders','🧾','Transactions','Full list, refunds and payouts',can('txn_view')],['phnotif','🔔','Notifications','End of day, low stock, refunds',true],...(S.user&&S.user.acctRole==='owner'?[['members','👥','Members','Who can open this store',true]]:[]),['settings','⚙️','Settings','Store, tax, users and more',can('settings')],['full','🖥️','Use the full layout','The wide screens, for tablets or a computer',true]].filter(t=>t[4]);
+ return`<div class="ph"><div class="phh"><h1>${esc(S.settings.storeName||'More')}</h1><div class="phs">Signed in as ${esc(S.user.name)} · ${esc(({owner:'Owner',manager:'Manager',cashier:'Cashier',reports:'Reports only'})[S.user.acctRole]||'')}</div></div>${tiles.map(([k,ic,n,d])=>`<button class="phc phgo" data-a="phMore" data-v="${k}"><span><h3>${ic} ${n}</h3><span class="phs">${d}</span></span><b>›</b></button>`).join('')}</div>`}
+const PHR={today:phToday,phsales:phSales,items:phItems,reports:phReports,home:phMore,phnotif:phNotif};
+Object.assign(TITLES,{today:'Today',phsales:'Sales',phnotif:'Notifications'});
+function phFooter(){const g=S.screen,on=k=>k==='more'?!['today','phsales','items','reports'].includes(g):g===k;
+ const tabs=[['today','●','Today',can('reports_view')||can('txn_view')],['phsales','☰','Sales',can('txn_view')],['items','▤','Items',can('items_view')],['reports','▥','Reports',can('reports_view')],['home','⋯','More',true]].filter(t=>t[3]);
+ return`<footer class="phnav">${tabs.map(([k,ic,t])=>`<button class="${on(k==='home'?'more':k)?'on':''}" data-a="go" data-v="${k}"><i>${ic}</i>${t}</button>`).join('')}</footer>`}
+function phItemSheet(sku){const p=findSku(sku);if(!p)return;const ed=can('items_edit'),st=can('stock')&&!p.nonInventory;
+ openModal(`<div class="mtitle">${esc(p.name)}</div><div class="msub">${esc(p.sku)} · ${p.nonInventory?'stock not tracked':(+p.stock||0)+' in stock · alert at '+(+p.low||0)}</div>
+ <label class="fld"><span>Price ($)</span><input id="phPrice" type="number" inputmode="decimal" step="0.01" min="0" value="${money(p.price)}" ${ed?'':'disabled'}></label>
+ ${p.nonInventory?'':`<label class="fld"><span>Stock — set to</span><input id="phStock" type="number" inputmode="decimal" step="1" value="${+p.stock||0}" ${st?'':'disabled'}></label>`}
+ ${ed||st?'':'<p class="hint">You can look but not change.</p>'}<div class="mbtns">${cancelBtn()}${ed||st?`<button class="btn green" data-a="phItemSave" data-v="${esc(p.sku)}">Save</button>`:''}</div>`)}
+Object.assign(A,{
+ phRefresh(){S.ph.T=null;S.ph.TL=0;S.ph.sales=null;render();if(window.boRefresh)window.boRefresh(true)},
+ phLowOpen(){S.ph.ifilter='low';S.ph.iq='';S.screen='items';render()},
+ phSR(d){S.ph.sr=d.v;S.ph.sales=null;render()},
+ phSaleOpen(d){S.ph.open=S.ph.open===d.v?null:d.v;phSalesUpd()},
+ phRR(d){S.rep.range=d.v;render()},phRT(d){S.ph.rr=d.v;render()},
+ phIF(d){S.ph.ifilter=d.v;render()},
+ phItem(d){phItemSheet(d.v)},
+ phItemSave(d){const p=findSku(d.v);if(!p)return;const pr=$('#phPrice'),sk=$('#phStock');let ch=[];
+  if(pr&&can('items_edit')&&!pr.disabled&&pr.value!==''&&Math.abs(r2(pr.value)-(p.price||0))>0.004){const v=r2(pr.value);if(!(v>=0)){toast('Price must be a number',1);return}if(p.priceCheck)delete p.priceCheck;p.price=v;ch.push('Price '+phM(v))}
+  if(sk&&can('stock')&&!sk.disabled&&sk.value!==''&&Math.abs(r2(sk.value)-(+p.stock||0))>0.0001){const before=+p.stock||0,after=r2(sk.value);p.stock=after;S.invlog.push({time:Date.now(),sku:p.sku,name:p.name,change:r2(after-before),reason:'Count correction (phone)',user:S.user.name,before,after,cost:p.cost});saveKV('invlog');ch.push('Stock '+after)}
+  closeModal();if(!ch.length){toast('Nothing changed');return}DB.put('products',clone(p));PCN.at=0;render();toast('Saved — '+ch.join(', '))},
+ phMore(d){if(d.v==='full'){try{localStorage.setItem('bo_layout','full')}catch(e){}phApply();render();toast('Full layout. Turn the phone back to portrait or reload to return.');return}
+  if(d.v==='members'){S.screen='settings';A.setTab({v:'members'});return}A.go(d)},
+ async phTest(){S.ph.msg='Sending…';render();try{const id=await phSid();const r=await fetch('/api/pos/push/test',{method:'POST',credentials:'same-origin',headers:{'x-ld':'1','Content-Type':'application/json'},body:JSON.stringify({storeId:id})});const d=await r.json();S.ph.msg=!r.ok?(d.error||'Could not send'):!d.ready?'Not switched on at the server yet (the owner sets this up once).':d.phones<1?'This phone is not registered. Open the Back Office app and allow notifications.':d.sent?'Sent. It should arrive in a moment.':'Firebase did not accept it.'}catch(e){S.ph.msg=e.message}render()}});
+document.addEventListener('input',e=>{const t=e.target;if(!PH())return;if(t.id==='phSq'){S.ph.sq=t.value;S.ph.sales=null;clearTimeout(phSqT);phSqT=setTimeout(()=>phLoadSales(),300)}else if(t.id==='phIq'){S.ph.iq=t.value;const el=$('#phList');if(el)el.innerHTML=phItemList()}});
+let phSqT;
+document.addEventListener('change',e=>{const t=e.target,k=t.dataset&&t.dataset.pf;if(!k||!S.ph.prefs||!S.ph.prefs.prefs)return;const p=S.ph.prefs.prefs;p[k]=t.type==='checkbox'?t.checked:Number(t.value);phSavePrefs()});
+window.boRefresh=async function(fromBtn){try{if(window.posAPI&&posAPI.linkSyncNow)await posAPI.linkSyncNow()}catch(e){}if(typeof bumpOrders==='function')bumpOrders();S.ph.T=null;S.ph.TL=0;S.ph.sales=null;S.ph.prefs=null;if(S.user)render();return true};
+if(PHQ){const ch=()=>{const was=document.body.classList.contains('bo-phone');phApply();if(was!==PH()&&S.user){if(PH()&&!PHR[S.screen])S.screen=can('reports_view')?'today':'home';render()}};PHQ.addEventListener?PHQ.addEventListener('change',ch):PHQ.addListener(ch)}
+setInterval(()=>{if(PH()&&S.screen==='today'&&!modalOpen()&&S.ph.T&&Date.now()-S.ph.T.at>60000)S.ph.TL=0,render()},30000);
+
+/* Android app hooks (only used inside the Store POS Back Office app): Back button, and "list is at the top" so pull to refresh does not fight scrolling */
+window.posAndroidBack=function(){if(!PH())return false;if(modalOpen()){closeModal();return true}
+ if(S.screen==='phnotif'||S.screen==='settings'||S.screen==='orders'){S.screen='home';render();return true}
+ if(S.screen!=='today'&&S.screen!=='home'){S.screen=can('reports_view')?'today':'home';render();return true}return false};
+(function(){if(!window.PosAndroid||!PosAndroid.setAtTop)return;let last=null,st=null;
+ const report=()=>{let top=true;const ph=document.querySelector('.ph');const sc=[document.scrollingElement,ph,...document.querySelectorAll('.ph *')].filter(Boolean);for(const el of sc){if(el.scrollTop>2){top=false;break}}if(top!==last){last=top;try{PosAndroid.setAtTop(top)}catch(e){}}};
+ document.addEventListener('scroll',report,true);const a=document.getElementById('app');if(a&&window.MutationObserver)new MutationObserver(()=>{clearTimeout(st);st=setTimeout(report,50)}).observe(a,{childList:true});report()})();
+
 /* ---------- boot ---------- */
 async function boot(){
  if(WEB){const b=document.createElement('div');b.id='webAcctBar';b.innerHTML='<div id="acctSlot"></div>';document.body.insertBefore(b,document.getElementById('app'));document.body.classList.add('webacct')}
@@ -1993,6 +2154,7 @@ async function boot(){
  if(!S.setupMode&&!S.settings.ebtSetup){S.settings.ebtSetup=1;if(!S.settings.categories.some(c=>c.ebt)){const c=S.settings.categories.find(c=>c.name.toUpperCase()==='EBT');if(c)c.ebt=true;else S.settings.categories.push({name:'EBT',color:'#1e9e5a',ebt:true})}saveKV('settings')}
  if(!S.setupMode&&!S.settings.ebtItemOnly){S.settings.ebtItemOnly=1;const ch=S.products.filter(p=>!p.ebt&&catIsEbt(p.cat));ch.forEach(p=>p.ebt=true);if(ch.length)DB.putMany('products',ch);saveKV('settings')}
  if(WEB&&posAPI.acctInfo&&!S.setupMode){const ai=await posAPI.acctInfo();if(ai)S.user=acctUser(ai)}
+ phApply();if(PH()&&S.user&&!S.setupMode){S.screen=can('reports_view')||can('txn_view')?'today':'home';phPushReg()}
  reindex();render();setInterval(tick,1000);logoRaster();
  if(DESK){S.lic=await posAPI.licenseState().catch(()=>null);render();setInterval(async()=>{const was=S.lic&&S.lic.locked;S.lic=await posAPI.licenseState().catch(()=>S.lic);if(S.lic&&S.lic.locked!==was&&S.user)render()},3600000)}
  if(window.posAPI&&posAPI.onSync)posAPI.onSync(ch=>{if(ch&&ch.full)reloadAll();else applyRemote(ch)});
