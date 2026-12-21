@@ -26,13 +26,17 @@ import java.util.List;
 
 /**
  * Home-screen widget "Hotel Desk today" (Dec 20 2026, two sizes: HotelWidgetSmall 2x1 and HotelWidgetMedium 4x2).
- * Shows today's arrivals still to come, departures still to go, occupancy and rooms left to sell for one hotel, or "All hotels" for a login that can open
- * several; tap the hotel name to switch. Tap the small refresh arrow to refresh now; tap anywhere else to open the app on that hotel's arrivals.
- * It asks https://trivedipos.com/hotel/api/overview?lite=1 (read-only, counts only) with the Hotel Desk sign-in the app already keeps (MainActivity.KEY_SESSION).
+ * Shows the numbers the owner chose (HotelWidgetConfig; up to 4 on the small one, 8 on the medium one) for one hotel, or "All hotels" for a login that can open
+ * several; tap the hotel name to switch. Tap the gear to change the numbers, the refresh arrow to refresh now, a number to open that screen in Hotel Desk
+ * (In house, Arrivals, Departures, the owner view for money), anywhere else to open the app on that hotel's arrivals.
+ * It asks https://trivedipos.com/hotel/api/overview?lite=1 (read-only, counts, and money only for logins that see money) with the Hotel Desk sign-in the app already keeps (MainActivity.KEY_SESSION).
  * It refreshes by itself every 30 minutes (updatePeriodMillis: Android's own battery-friendly timer, no alarms or services of ours) and keeps only the counts.
  */
 public abstract class HotelWidget extends AppWidgetProvider {
     static final String ACTION_REFRESH = "com.trivedipos.hoteldesk.WIDGET_REFRESH", ACTION_SWITCH = "com.trivedipos.hoteldesk.WIDGET_SWITCH";
+    static final int[] TILE = { R.id.w_t0, R.id.w_t1, R.id.w_t2, R.id.w_t3, R.id.w_t4, R.id.w_t5, R.id.w_t6, R.id.w_t7 };
+    static final int[] VAL = { R.id.w_v0, R.id.w_v1, R.id.w_v2, R.id.w_v3, R.id.w_v4, R.id.w_v5, R.id.w_v6, R.id.w_v7 };
+    static final int[] LAB = { R.id.w_l0, R.id.w_l1, R.id.w_l2, R.id.w_l3, R.id.w_l4, R.id.w_l5, R.id.w_l6, R.id.w_l7 };
     static final String WPREFS = "hoteldesk_widget";   // counts, time and which hotel each widget shows
     static final String API_URL = "https://trivedipos.com/hotel/api/overview?lite=1";
     static final String S_OK = "ok", S_SIGNIN = "signin", S_OFFLINE = "offline", S_NONE = "none";
@@ -64,7 +68,7 @@ public abstract class HotelWidget extends AppWidgetProvider {
 
     @Override public void onDeleted(Context ctx, int[] ids) {
         SharedPreferences.Editor e = ctx.getSharedPreferences(WPREFS, Context.MODE_PRIVATE).edit();
-        for (int id : ids) e.remove("sel" + id);
+        for (int id : ids) e.remove("sel" + id).remove("keys" + id);
         e.apply();
     }
 
@@ -98,6 +102,9 @@ public abstract class HotelWidget extends AppWidgetProvider {
                 JSONObject k = new JSONObject();   // only counts (and the hotel's own name)
                 k.put("id", id); k.put("name", h.optString("name", "Hotel").substring(0, Math.min(40, h.optString("name", "Hotel").length())));
                 k.put("arr", t.optInt("arrivalsLeft")); k.put("dep", t.optInt("departuresLeft"));
+                k.put("inh", t.optInt("inHouse", t.optInt("sold"))); k.put("ooo", t.optInt("ooo", -1)); k.put("dirty", t.optInt("dirty", -1));
+                JSONObject wm = h.optJSONObject("wm");   // money: only there for logins that see money in the owner view
+                if (wm != null) { JSONObject m = new JSONObject(); m.put("rev", wm.optLong("roomRev")); m.put("cash", wm.optLong("cash")); m.put("card", wm.optLong("card")); m.put("gro", wm.optLong("grocery")); m.put("tot", wm.optLong("total")); m.put("yrev", wm.optLong("yRoomRev")); m.put("yadr", wm.optLong("yAdr")); m.put("ysold", wm.optLong("ySold")); k.put("m", m); }
                 k.put("sold", t.optInt("sold")); k.put("sell", Math.max(0, t.optInt("total") - t.optInt("ooo"))); k.put("left", t.optInt("roomsLeft"));
                 keep.put(k);
             }
@@ -117,7 +124,10 @@ public abstract class HotelWidget extends AppWidgetProvider {
         List<WidgetData.Hotel> out = new ArrayList<>();
         try {
             JSONArray a = new JSONArray(ctx.getSharedPreferences(WPREFS, Context.MODE_PRIVATE).getString("hotels", "[]"));
-            for (int i = 0; i < a.length(); i++) { JSONObject k = a.getJSONObject(i); out.add(new WidgetData.Hotel(k.getString("id"), k.getString("name"), k.getInt("arr"), k.getInt("dep"), k.getInt("sold"), k.getInt("sell"), k.getInt("left"))); }
+            for (int i = 0; i < a.length(); i++) { JSONObject k = a.getJSONObject(i); 
+                JSONObject m = k.optJSONObject("m");
+                WidgetData.Money mo = m == null ? null : new WidgetData.Money(m.optLong("rev"), m.optLong("cash"), m.optLong("card"), m.optLong("gro"), m.optLong("tot"), m.optLong("yrev"), m.optLong("yadr"), m.optLong("ysold"));
+                out.add(new WidgetData.Hotel(k.getString("id"), k.getString("name"), k.getInt("arr"), k.getInt("dep"), k.getInt("sold"), k.getInt("sell"), k.getInt("left"), k.optInt("inh", k.getInt("sold")), k.optInt("ooo", -1), k.optInt("dirty", -1), mo)); }
         } catch (Throwable ignored) { out.clear(); }
         return out;
     }
@@ -137,7 +147,7 @@ public abstract class HotelWidget extends AppWidgetProvider {
 
     private static PendingIntent self(Context ctx, Class<?> cls, String action, int id, int req) {
         Intent i = new Intent(ctx, cls).setAction(action).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
-        return PendingIntent.getBroadcast(ctx, id * 10 + req, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        return PendingIntent.getBroadcast(ctx, id * 100 + req, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
     static RemoteViews views(Context ctx, int id, boolean small) {
@@ -148,28 +158,40 @@ public abstract class HotelWidget extends AppWidgetProvider {
         String state = p.getString("state", S_SIGNIN); long at = p.getLong("at", 0);
         boolean have = !ch.isEmpty() && at > 0;
         WidgetData.Hotel h = have ? ch.get(WidgetData.indexOf(ch, p.getString("sel" + id, ""))) : null;
-        v.setTextViewText(R.id.w_name, h == null ? "Hotel Desk" : h.name + (ch.size() > 1 ? "  ▾" : ""));
-        if (h != null) {
-            v.setTextViewText(R.id.w_arr, String.valueOf(h.arrivals)); v.setTextViewText(R.id.w_dep, String.valueOf(h.departures));
-            v.setTextViewText(R.id.w_occ, h.occ() + "%"); v.setTextViewText(R.id.w_left, String.valueOf(h.left));
-        } else {
-            v.setTextViewText(R.id.w_arr, "–"); v.setTextViewText(R.id.w_dep, "–"); v.setTextViewText(R.id.w_occ, "–"); v.setTextViewText(R.id.w_left, "–");
+        v.setTextViewText(R.id.w_name, h == null ? "Hotel Desk" : h.name + (ch.size() > 1 ? "  \u25BE" : ""));
+        // the numbers this widget was set to show (nothing saved yet: the defaults, so a widget made before choosing existed keeps working)
+        List<String> keys = WidgetData.parseKeys(p.getString("keys" + id, null), small);
+        String hid = h == null ? "" : h.id;
+        for (int i = 0; i < (small ? 4 : 8); i++) {
+            if (i >= keys.size()) { v.setViewVisibility(TILE[i], View.GONE); continue; }   // fewer numbers: the others share the width
+            WidgetData.Metric m = WidgetData.metric(keys.get(i));
+            String val = WidgetData.valueText(h, m.key);
+            v.setViewVisibility(TILE[i], View.VISIBLE);
+            v.setTextViewText(VAL[i], val); v.setTextViewTextSize(VAL[i], android.util.TypedValue.COMPLEX_UNIT_SP, WidgetData.textSp(val));
+            v.setTextColor(VAL[i], "left".equals(m.key) && h != null ? 0xFF4FD18B : 0xFFFFFFFF);
+            v.setTextViewText(LAB[i], m.shortLabel);
+            Intent go = new Intent(ctx, MainActivity.class).setAction(Intent.ACTION_MAIN).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                    .putExtra(MainActivity.EXTRA_OPEN, "widget").putExtra("hotel", hid).putExtra("to", m.route);
+            v.setOnClickPendingIntent(TILE[i], PendingIntent.getActivity(ctx, id * 100 + 10 + i, go, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
         }
+        if (!small) v.setViewVisibility(R.id.w_row2, keys.size() > 4 ? View.VISIBLE : View.GONE);   // one row only when 4 or fewer: it gets the whole height
         String when = at > 0 ? DateFormat.getTimeInstance(DateFormat.SHORT).format(new Date(at)) : "";
         String note;
-        if (S_SIGNIN.equals(state) && !have) note = "Open Hotel Desk and sign in";
-        else if (S_SIGNIN.equals(state)) note = "Sign in again · last " + when;
+        if (S_SIGNIN.equals(state) && !have) note = small ? "Sign in first" : "Open Hotel Desk and sign in";
+        else if (S_SIGNIN.equals(state)) note = "Sign in again \u00B7 last " + when;
         else if (S_NONE.equals(state) && !have) note = "Not available for this login";
-        else if (S_OFFLINE.equals(state)) note = have ? "Could not refresh · last " + when : "No connection";
-        else note = have ? "Updated " + when : "Loading…";
+        else if (S_OFFLINE.equals(state)) note = have ? "Could not refresh \u00B7 last " + when : "No connection";
+        else note = have ? "Updated " + when : "Loading\u2026";
         v.setTextViewText(R.id.w_updated, note);
         v.setViewVisibility(R.id.w_updated, View.VISIBLE);
-        // taps: the name switches hotel, the arrow refreshes, the rest opens the app on that hotel's arrivals
+        // taps: the name switches hotel, the gear changes the numbers, the arrow refreshes, a number opens its screen, the rest opens the app on that hotel's arrivals
         v.setOnClickPendingIntent(R.id.w_name, self(ctx, cls, ACTION_SWITCH, id, 1));
         v.setOnClickPendingIntent(R.id.w_refresh, self(ctx, cls, ACTION_REFRESH, id, 2));
+        Intent cfg = new Intent(ctx, HotelWidgetConfig.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
+        v.setOnClickPendingIntent(R.id.w_gear, PendingIntent.getActivity(ctx, id * 100 + 4, cfg, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
         Intent open = new Intent(ctx, MainActivity.class).setAction(Intent.ACTION_MAIN).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                .putExtra(MainActivity.EXTRA_OPEN, "arrivals").putExtra("hotel", h == null ? "" : h.id);
-        v.setOnClickPendingIntent(R.id.w_root, PendingIntent.getActivity(ctx, id * 10 + 3, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
+                .putExtra(MainActivity.EXTRA_OPEN, "arrivals").putExtra("hotel", hid);
+        v.setOnClickPendingIntent(R.id.w_root, PendingIntent.getActivity(ctx, id * 100 + 3, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
         return v;
     }
 }

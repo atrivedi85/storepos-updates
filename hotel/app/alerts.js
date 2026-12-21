@@ -52,7 +52,12 @@ async function pnOpenRoute(route) {
     if (what === 'room') { view.name = 'hk'; return render(); }
     if (what === 'audit' && typeof ahOpen === 'function') return ahOpen();
     if (what === 'gmsg') { view.name = 'gmsg'; return render(); }
-    if (what === 'arrivals') { view.name = 'arrivals'; return render(); }
+    const ph = typeof phOn === 'function' && phOn();   // the phone's simple screens (phone.js) have their own names
+    if (what === 'arrivals') { if (ph) return phGo('arr'); view.name = 'arrivals'; return render(); }
+    if (what === 'inhouse') { if (ph) return phGo('in'); view.name = 'inhouse'; return render(); }   // the Android widget's numbers (HotelWidget.java)
+    if (what === 'departures') { if (ph) return phGo('out'); view.name = 'departures'; return render(); }
+    if (what === 'owner' && typeof ownCan === 'function' && ownCan()) { if (ph) return phGo('owner'); view.name = 'owner'; return render(); }
+    if (what === 'owner') { view.name = 'reports'; return render(); }   // one hotel only: no owner view, the reports have the money
     view.name = 'home'; return render();
   });
   return true;

@@ -249,6 +249,7 @@ public class MainActivity extends Activity {
         String open = i.getStringExtra(EXTRA_OPEN);
         if ("chat".equals(open)) return APP_URL + "#chat";
         if ("arrivals".equals(open)) return WidgetData.openUrl(APP_URL, i.getStringExtra("hotel"), System.currentTimeMillis());
+        if ("widget".equals(open)) return WidgetData.openUrl(APP_URL, i.getStringExtra("hotel"), System.currentTimeMillis(), i.getStringExtra("to"));   // a tapped widget number
         String go = goRoute(i);
         return go != null ? APP_URL + "#go=" + go : APP_URL;
     }
@@ -257,7 +258,7 @@ public class MainActivity extends Activity {
         super.onNewIntent(i);
         setIntent(i);
         if (i != null && "chat".equals(i.getStringExtra(EXTRA_OPEN))) web.evaluateJavascript("try{window.chOpenFromApp&&window.chOpenFromApp()}catch(e){}", null);
-        if (i != null && "arrivals".equals(i.getStringExtra(EXTRA_OPEN))) web.loadUrl(startUrl(i));   // the widget: open that hotel on its arrivals
+        if (i != null && ("arrivals".equals(i.getStringExtra(EXTRA_OPEN)) || "widget".equals(i.getStringExtra(EXTRA_OPEN)))) web.loadUrl(startUrl(i));   // the widget: open that hotel on its arrivals
         String go = goRoute(i);
         if (go != null) web.evaluateJavascript("try{window.pnOpenRoute&&window.pnOpenRoute(" + org.json.JSONObject.quote(go) + ")}catch(e){}", null);
     }
