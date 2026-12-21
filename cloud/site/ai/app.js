@@ -90,23 +90,62 @@ addEventListener('pagehide', () => { for (const c of chats) { if (!c.msgs || !c.
 /* ----- answer text -> safe HTML: code blocks with a Copy button, `code`, **bold**, headings, lists ----- */
 function link(m, t, u, bare) { let tail = ''; if (bare) { const x = /[.,;:!?]+$/.exec(bare); if (x) { tail = x[0]; bare = bare.slice(0, -tail.length); } u = bare; t = bare.replace(/^https?:\/\/(www\.)?/, '').slice(0, 60); } return '<a href="' + u + '" target="_blank" rel="noopener noreferrer">' + t + '</a>' + tail; }
 function inline(s) { return esc(s).replace(/`([^`\n]+)`/g, '<code>$1</code>').replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>').replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<>()\]]+)/g, link); }   /* links open in a new tab (web search answers end with "Sources:") */
-/* Dec 19 2026: while a page / file is being written the chat shows a small working card, not the code; the finished card has a folded "Show code" */
-function workCard(head, code) {
-  const fm = /^(document|sheet|pdfedit|webpage|html?|csv|xlsx|doc)\b\s*(.*)$/i.exec(head), lines = code ? code.split('\n').length : 0;
-  if (!fm && !(/^(css|js|javascript|jsx)$/i.test(head) && lines > 40)) return null;
-  const k = fm ? fm[1].toLowerCase() : 'webpage', file = /^(html?|webpage)$/.test(k) || !fm || (k === 'document' && /\.html?\s*$/i.test(fm[2])), name = fm ? fm[2].trim() : '';
-  return '<div class="fcard working"><div class="fhead"><b>' + esc(file ? 'Building your page' : 'Writing your file') + '</b><span class="wait"><i></i><i></i><i></i></span></div><p class="hint">' + (name ? esc(name) + ' · ' : '') + 'about ' + lines + ' line' + (lines === 1 ? '' : 's') + ' so far</p></div>';
+/* Dec 19 2026: while a page / file is being written the chat shows a small working card, not the code; the finished card has a folded "Show code".
+   Dec 21 2026 (owner: "no need to see all this coding"): EVERY code block of FOLD_LINES lines or more is folded into one dark card (title, line
+   count, Show code, Copy, Download, and Open website for a web page). The "Show code in answers" switch under the message box un-folds them all. */
+const FOLD_LINES = 8, OPENED = new Map();   // OPENED: blocks the person opened or closed by hand (the answer is redrawn while it streams)
+let showCode = false; try { showCode = localStorage.getItem('tai.showCode') === '1'; } catch (e) { /* none */ }
+const BAR = '<div class="cprog" aria-hidden="true"><i></i></div>';
+const hash = t => { let h = 5381; for (let i = 0; i < t.length; i++) h = (h * 33 ^ t.charCodeAt(i)) >>> 0; return h.toString(36) + t.length.toString(36); };
+const lineCount = code => (code ? code.split('\n').length : 0);
+const linesWord = n => n + ' line' + (n === 1 ? '' : 's');
+function codeKind(head, code) {   // the block's first line and its text -> what to call it, and the file ending for Download
+  const l = (String(head || '').split(/\s+/)[0] || '').toLowerCase();
+  if (/^(html?|webpage)$/.test(l) || (!l && /<(html|body)[\s>]/i.test(code))) return { title: 'Website code', lang: 'HTML', ext: '.html', page: /<(html|body)[\s>]/i.test(code) || l === 'webpage' };
+  const k = { css: ['CSS', '.css'], js: ['JavaScript', '.js'], javascript: ['JavaScript', '.js'], jsx: ['JavaScript', '.js'], py: ['Python', '.py'], python: ['Python', '.py'] }[l];
+  if (k) return { title: k[0] + ' code', lang: k[0], ext: k[1] };
+  if (l === 'text' || l === 'txt') return { title: 'Text', lang: '', ext: '.txt' };
+  return { title: 'Code', lang: l.slice(0, 20), ext: '.txt' };
 }
-function withCode(card, code) { return code ? card.replace(/<\/div>$/, '<details class="fcode"><summary>Show code</summary><pre><code>' + esc(code) + '</code></pre></details></div>') : card; }
+function codeDetails(code) {
+  const k = hash(code), open = OPENED.has(k) ? OPENED.get(k) : showCode;
+  return '<details class="fcode"' + (open ? ' open' : '') + '><summary data-ck="' + k + '"><span class="sh">Show code</span><span class="hd">Hide code</span></summary><pre><code>' + esc(code) + '</code></pre></details>';
+}
+// the dark card for one finished block; f: its entry in FILES (the buttons work from it)
+function codeCard(f, info, code) {
+  const n = lineCount(code), btn = (label, attr) => '<button type="button" class="cbtn" ' + attr + ' data-fk="' + f.id + '">' + label + '</button>';
+  return '<div class="ccard"><div class="chead"><span aria-hidden="true">📄</span><b>' + esc(info.title) + '</b><span>' + (info.lang && !info.title.startsWith(info.lang) ? ' · ' + esc(info.lang) : '') + ' · ' + linesWord(n) + '</span></div>' +
+    '<div class="cacts">' + codeDetails(code) + btn('Copy', 'data-fact="copy"') + (info.ext === '.html' ? btn('Download .html', 'data-fact="html"') : btn('Download', 'data-fact="dl"')) +
+    (info.page ? btn(info.openLabel || 'Open website', 'data-fact="open"') : '') + '</div></div>';
+}
+function blockCard(head, code) {
+  const info = codeKind(head, code), name = info.ext === '.html' ? 'website.html' : 'code' + info.ext, k = 'code|' + name + '|' + code;
+  if (!FILES.has(k)) FILES.set(k, { id: 'f' + FILES.size, kind: 'code', name, ext: info.ext, body: code });
+  return codeCard(FILES.get(k), info, code);
+}
+function writingCard(head, code) {
+  const info = codeKind(head, code);
+  return '<div class="ccard writing"><div class="chead"><span aria-hidden="true">📄</span><b>Writing code… ' + linesWord(lineCount(code)) + '</b><span>' + (info.lang ? ' · ' + esc(info.lang) : '') + '</span></div>' + BAR + '</div>';
+}
+function workCard(head, code) {   // a page or a file being written (not plain code)
+  const fm = /^(document|sheet|pdfedit|webpage|html?|csv|xlsx|doc)\b\s*(.*)$/i.exec(head); if (!fm) return null;
+  const k = fm[1].toLowerCase(), file = /^(html?|webpage)$/.test(k) || (k === 'document' && /\.html?\s*$/i.test(fm[2])), name = fm[2].trim(), n = lineCount(code);
+  if (file && showCode) return null;
+  return '<div class="fcard working"><div class="fhead"><b>' + esc(file ? 'Building your page' : 'Writing your file') + '</b><span class="wait"><i></i><i></i><i></i></span></div><p class="hint">' + (name ? esc(name) + ' · ' : '') + (file ? 'Writing code… ' : '') + 'about ' + linesWord(n) + ' so far</p>' + BAR + '</div>';
+}
+function withCode(card, code) { return code ? card.replace(/<\/div>$/, () => codeDetails(code) + '</div>') : card; }
 function md(text, live) {
   const out = [], parts = String(text).split(/```/);
   parts.forEach((part, i) => {
     if (i % 2) { const nl = part.indexOf('\n'), head = nl >= 0 ? part.slice(0, nl).trim() : '', lang = head.slice(0, 20), code = (nl >= 0 ? part.slice(nl + 1) : part).replace(/\n$/, '');
-      if (live && i === parts.length - 1) { const wc = workCard(head, code); if (wc) { out.push(wc); return; } }   // still being written: no code on screen, just a working card
-      const fm = /^(document|sheet|pdfedit|webpage)\b\s*(.*)$/i.exec(head); if (fm && (i < parts.length - 1)) { out.push(withCode(fileCard(fm[1].toLowerCase() === 'document' && /\.html?\s*$/i.test(fm[2]) ? 'webpage' : fm[1].toLowerCase(), fm[2].trim(), code), fm[1].toLowerCase() === 'pdfedit' ? '' : code)); return; }
+      if (live && i === parts.length - 1) {   // still being written: no code on screen, just a working card
+        const wc = workCard(head, code); if (wc) { out.push(wc); return; }
+        if (!showCode && lineCount(code) >= FOLD_LINES && !/^chart$/i.test(head)) { out.push(writingCard(head, code)); return; }
+      }
+      const fm = /^(document|sheet|pdfedit|webpage)\b\s*(.*)$/i.exec(head); if (fm && (i < parts.length - 1)) { const kind = fm[1].toLowerCase() === 'document' && /\.html?\s*$/i.test(fm[2]) ? 'webpage' : fm[1].toLowerCase(), card = fileCard(kind, fm[2].trim(), code); out.push(kind === 'webpage' || kind === 'pdfedit' ? card : withCode(card, code)); return; }
       if (/^chart$/i.test(head) && i < parts.length - 1 && window.TaiCharts) { const ch = window.TaiCharts.card(code); if (ch) { out.push(ch); return; } }   // Dec 19 2026: a ```chart block is drawn as a chart; bad JSON falls through to the plain code block below
-      if (/^html?$/i.test(head) && i < parts.length - 1 && isPage(code)) { out.push(withCode(fileCard('webpage', 'website.html', code), code)); return; }   // a whole page written in a plain html block is a web page too
-      if (/^(html?|css|js|javascript|jsx)$/i.test(head) && code.split('\n').length > 40) { out.push('<details class="fcode"><summary>Show code (' + code.split('\n').length + ' lines)</summary><pre><code>' + esc(code) + '</code></pre></details>'); return; }   // long page code stays folded
+      if (/^html?$/i.test(head) && i < parts.length - 1 && isPage(code)) { out.push(fileCard('webpage', 'website.html', code)); return; }   // a whole page written in a plain html block is a web page too
+      if (lineCount(code) >= FOLD_LINES) { out.push(blockCard(head, code)); return; }
       out.push('<div class="code"><div class="bar"><span>' + esc(lang || 'code') + '</span><button type="button" data-copy>Copy</button></div><pre><code>' + esc(code) + '</code></pre></div>'); return; }
     let list = null; const flush = () => { if (list) { out.push('<' + list.t + '>' + list.items.map(x => '<li>' + x + '</li>').join('') + '</' + list.t + '>'); list = null; } };
     for (const blk of part.split(/\n{2,}/)) {
@@ -224,8 +263,10 @@ function shell() {
   }
   if (SR || window.PCSpeech) { const ml = $('#micLang'); try { ml.value = localStorage.getItem('tai.micLang') || 'en-US'; } catch (e) { /* none */ } ml.onchange = () => { try { localStorage.setItem('tai.micLang', ml.value); } catch (e) { /* none */ } }; if (SR) $('#mic').onclick = mic; }
   if (window.TaiSpell) TaiSpell.mount({ q, form: $('#form'), fine: $('#fine'), langOk: () => { const ml = $('#micLang'); return !ml || /^en/i.test(ml.value); } });   // "Did you mean" line, fix as you type, on/off switch
+  codeSwitch();
   q.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('#form').requestSubmit(); } };
-  $('#thread').addEventListener('click', e => { if (agentClick(e)) return; const ch = e.target.closest('[data-change]'); if (ch) { const m = findMedia(ch.dataset.change); if (m) { setAttach({ from: m.job, name: m.mode === 'video' ? 'the video above' : 'the picture above', video: m.mode === 'video', edit: m.mode === 'video', thumb: m.mode === 'image' ? fileUrl(m.job) : '' }); mode = m.mode; picked = true; drawModes(); $('#q').focus(); } return; }
+  $('#thread').addEventListener('click', e => { const sm = e.target.closest('summary[data-ck]'); if (sm) OPENED.set(sm.dataset.ck, !sm.parentNode.open);   // remembered before the browser flips it
+    if (agentClick(e)) return; const ch = e.target.closest('[data-change]'); if (ch) { const m = findMedia(ch.dataset.change); if (m) { setAttach({ from: m.job, name: m.mode === 'video' ? 'the video above' : 'the picture above', video: m.mode === 'video', edit: m.mode === 'video', thumb: m.mode === 'image' ? fileUrl(m.job) : '' }); mode = m.mode; picked = true; drawModes(); $('#q').focus(); } return; }
     const ca = e.target.closest('[data-cancel]'); if (ca) { const m = findMedia(ca.dataset.cancel); if (m) api('POST', m.mode === 'ad' ? 'ad/cancel' : m.mode === 'code' ? 'code/cancel' : 'media/cancel', { job: m.job }).then(() => poll(m)).catch(err => alert(err.message)); return; }
     const fb = e.target.closest('[data-fact]'); if (fb) { fileAct(fb.dataset.fact, fb.dataset.fk, fb); return; }
     const sp = e.target.closest('[data-speak]'); if (sp) { speak(sp); return; }
@@ -239,6 +280,14 @@ function shell() {
   const planEdit = e => { const f = e.target.closest('[data-f]'); if (!f) return; const m = findMedia(f.dataset.k); if (m && m.plan && m.plan[f.dataset.i]) { m.plan[f.dataset.i][f.dataset.f] = f.value; save(); if (f.tagName === 'SELECT') { f.blur(); drawThread(true); } } };
   $('#thread').addEventListener('input', planEdit); $('#thread').addEventListener('change', planEdit);
   drawStatus(); drawChats(); drawThread();
+}
+function codeSwitch() {   // "Show code in answers", beside "Fix spelling as I type" (Dec 21 2026); off unless the person turns it on
+  const row = document.createElement('div'); row.className = 'sws'; $('#fine').insertAdjacentElement('afterend', row);
+  const spell = $('#spellOn'); if (spell) row.appendChild(spell.closest('label'));
+  const lab = document.createElement('label'); lab.className = 'spsw'; lab.title = 'When this is off, long code in an answer stays folded';
+  lab.innerHTML = '<input type="checkbox" role="switch" id="showCode"><span class="swk" aria-hidden="true"></span><span>Show code in answers</span>'; row.appendChild(lab);
+  const cb = lab.querySelector('input'); cb.checked = showCode;
+  cb.addEventListener('change', () => { showCode = cb.checked; try { localStorage.setItem('tai.showCode', showCode ? '1' : '0'); } catch (e) { /* none */ } OPENED.clear(); drawThread(true); });
 }
 function drawStatus() {
   const on = ST.online && ST.ready !== false && ST.models.length;
@@ -814,7 +863,7 @@ function fileCard(kind, name, body) {
   }
   if (kind === 'webpage') {
     return '<div class="fcard"><div class="fhead"><b>' + esc(name || 'website.html') + '</b><span>Web page</span></div><iframe class="fprev" sandbox="allow-scripts allow-forms" title="Preview of ' + esc(name || 'the web page') + '" srcdoc="' + esc(body) + '"></iframe>' +
-      '<div class="acts"><button type="button" class="btn sun sm" data-fact="open" data-fk="' + id + '">Open preview</button><button type="button" class="btn line sm" data-fact="html" data-fk="' + id + '">Download .html</button></div></div>';
+      codeCard(f, { title: 'Website code', lang: 'HTML', ext: '.html', page: true, openLabel: 'Open preview' }, body) + '</div>';   // a ```webpage card keeps the name the AI tells people to press
   }
   if (kind === 'sheet') {
     const rows = csv(body);
@@ -860,10 +909,15 @@ function xlsx(rows, sheet) {
     ['xl/styles.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="1"><fill><patternFill patternType="none"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="2"><xf/><xf fontId="1" applyFont="1"/></cellXfs></styleSheet>'],
     ['xl/worksheets/sheet1.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>' + data + '</sheetData></worksheet>']]);
 }
+async function copyText(t) {
+  try { await navigator.clipboard.writeText(t); return true; } catch (e) { /* older app windows: the old way below */ }
+  try { const a = document.createElement('textarea'); a.value = t; a.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(a); a.select(); const ok = document.execCommand('copy'); a.remove(); return ok; } catch (e) { return false; }
+}
 async function fileAct(act, id, btn) {
   const f = [...FILES.values()].find(x => x.id === id); if (!f) return;
   if (act === 'print') { const fr = btn.closest('.fcard').querySelector('iframe'); fr.contentWindow.postMessage('print', '*'); return; }
-  if (act === 'html') return save2(new Blob([f.body], { type: 'text/html;charset=utf-8' }), fname2(f.name, '.html'));
+  if (act === 'dl') return save2(new Blob([f.body], { type: 'text/plain;charset=utf-8' }), f.name);   // code that is not a web page
+  if (act === 'copy') return copyText(f.body).then(ok => { btn.textContent = ok ? 'Copied' : 'Could not copy'; setTimeout(() => { btn.textContent = 'Copy'; }, 1500); });
   if (act === 'open') {
     const shell = pageShell(f.body, f.name), D = window.trivediDesktop;
     if (D && D.previewHtml) { D.previewHtml(f.body, f.name).then(ok => { if (!ok) alert('The preview could not be opened. Press Download .html and open the file instead.'); }).catch(() => alert('The preview could not be opened. Press Download .html and open the file instead.')); return; }   // inside the desktop app: the browser pane on the right
@@ -946,7 +1000,7 @@ function speak(btn) {
   const at = Number(btn.dataset.speak), was = SPEAK.on && SPEAK.at === at; speechSynthesis.cancel(); SPEAK.on = false; SPEAK.at = null;
   if (!was) {
     const m = cur && cur.msgs.find(x => x.at === at); if (!m) return;
-    const t = m.content.replace(/```[\s\S]*?```/g, ' ').replace(/[*#`>_]/g, '').replace(/\s+/g, ' ').trim(), u = new SpeechSynthesisUtterance(t);
+    const t = m.content.replace(/```[\s\S]*?(```|$)/g, ' ').replace(/[*#`>_]/g, '').replace(/\s+/g, ' ').trim(), u = new SpeechSynthesisUtterance(t);
     u.lang = /[\u0A80-\u0AFF]/.test(t) ? 'gu-IN' : /[\u0900-\u097F]/.test(t) ? 'hi-IN' : 'en-US';
     const v = speechSynthesis.getVoices().find(x => x.lang && x.lang.toLowerCase().startsWith(u.lang.slice(0, 2))); if (v) u.voice = v;
     u.onend = u.onerror = () => { SPEAK.on = false; SPEAK.at = null; drawThread(true); };

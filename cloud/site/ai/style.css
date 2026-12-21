@@ -289,3 +289,20 @@ button,textarea,select{font:inherit;color:inherit}a{color:var(--go)}
 .spsw input:checked+.swk{background:#5b7bd6}.spsw input:checked+.swk::after{transform:translateX(14px)}
 .spsw input:focus-visible+.swk{outline:2px solid var(--go);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){.spsw .swk,.spsw .swk::after{transition:none}}
+/* Folded code (Dec 21 2026): one dark card per code block; the code shows only after Show code */
+.ccard{margin:10px 0;border:1px solid #3d3c39;border-radius:12px;background:#1a1a19;color:#f3f1ea;padding:10px 12px;min-width:0;text-align:left;white-space:normal}
+.fcard .ccard{margin:10px}
+.chead{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 6px;font-size:14.5px}.chead b{font-weight:600}.chead b+span{color:#b4b1a8;margin-left:-6px;white-space:pre}
+.cacts{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;min-width:0}
+.cbtn,.cacts summary{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;min-height:36px;padding:0 12px;border:1px solid #4a4945;border-radius:9px;background:#2b2a28;color:#f3f1ea;font:600 13px var(--font);cursor:pointer;list-style:none}
+.cbtn:hover,.cacts summary:hover{background:#3a3936}.cbtn:focus-visible,.cacts summary:focus-visible{outline:2px solid #ffc531;outline-offset:2px}
+.cacts summary::-webkit-details-marker{display:none}
+.cacts .fcode,.dk .cacts .fcode{border:0;padding:0;margin:0;min-width:0}.cacts .fcode[open]{order:1;flex-basis:100%}
+.fcode summary .hd,.fcode[open] summary .sh{display:none}.fcode[open] summary .hd{display:inline}
+.cacts .fcode pre{max-height:420px;background:#0f0f0e;color:#e9e7df;border:1px solid #33322f;white-space:pre}
+.cprog{height:3px;border-radius:2px;background:#3a3936;overflow:hidden;margin-top:10px}.cprog i{display:block;width:35%;height:100%;border-radius:2px;background:#ffc531;animation:cprog 1.4s ease-in-out infinite}
+.fcard.working .cprog{margin:0 14px 12px}
+@keyframes cprog{0%{transform:translateX(-100%)}100%{transform:translateX(290%)}}
+@media (prefers-reduced-motion:reduce){.cprog i{animation:none;width:100%;opacity:.5}}
+.sws{display:flex;flex-wrap:wrap;justify-content:center;column-gap:22px}.sws .spsw{margin:6px 0 0}
+.fcode pre code,.dk .bub .fcode pre code{background:none;padding:0;border-radius:0;color:inherit;font:inherit}

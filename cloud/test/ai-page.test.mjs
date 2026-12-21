@@ -271,3 +271,90 @@ test('chat takes over the browser: while a task is running a new one is not star
     assert.ok(!p.w.started.some(x => x.task === 'Second job')); assert.deepEqual(p.errors, []);
   } finally { p.close(); }
 });
+
+/* ----- Dec 21 2026 (owner: "no need to see all this coding"): every long code block is folded; "Show code in answers" un-folds ----- */
+const LONG_PY = Array.from({ length: 12 }, (_, i) => 'total_' + i + ' = ' + i).join('\n');
+const BAKERY = '<div>\n<body class="bakery">\n' + '<p>Fresh bread</p>\n'.repeat(20) + '</body>\n</div>';   // not a whole page, but has <body
+const oneAnswer = text => [{ text, next: text.length, done: true }];
+const $$ = (p, s) => [...p.w.document.querySelectorAll(s)];
+
+test('folded code: a long block is one card with its language and line count; Show code opens it; Copy and Download work; short snippets stay', async () => {
+  const p = await openPage(oneAnswer('Here it is.\n```python\n' + LONG_PY + '\n```\nRun it with:\n```\npython3 main.py\n```\nThat is all.'));
+  try {
+    const copied = [], saved = [];
+    Object.defineProperty(p.w.navigator, 'clipboard', { value: { writeText: t => { copied.push(t); return Promise.resolve(); } }, configurable: true });
+    p.w.URL.createObjectURL = b => { saved.push({ blob: b }); return 'blob:x'; }; p.w.URL.revokeObjectURL = () => {};
+    p.w.HTMLAnchorElement.prototype.click = function () { if (this.download) saved[saved.length - 1].name = this.download; };
+    await p.ask('add some numbers');
+    assert.ok(await until(() => p.w.document.querySelector('.ccard') && p.thread().includes('That is all.')), 'no folded card');
+    assert.equal($$(p, '.ccard').length, 1);
+    assert.match(p.w.document.querySelector('.chead').textContent, /Python code · 12 lines/);
+    const d = p.w.document.querySelector('.ccard details'); assert.ok(!d.open, 'must be folded'); assert.match(d.querySelector('summary').textContent, /Show code/);
+    assert.ok(p.thread().includes('Here it is.'));
+    assert.equal(p.w.document.querySelector('.code code').textContent, 'python3 main.py', 'a short snippet is shown as before');
+    d.querySelector('summary').click(); assert.ok(await until(() => d.open), 'Show code did not open it'); assert.equal(d.querySelector('pre code').textContent, LONG_PY);
+    assert.ok(!p.w.document.querySelector('[data-fact="open"]'), 'Open website is only for web pages');
+    p.w.document.querySelector('[data-fact="copy"]').click(); assert.ok(await until(() => copied.length === 1)); assert.equal(copied[0], LONG_PY);
+    const dl = p.w.document.querySelector('[data-fact="dl"]'); assert.equal(dl.textContent, 'Download'); dl.click();
+    assert.equal(saved[0].name, 'code.py');
+    assert.deepEqual(p.errors, [], p.errors.join(' | '));
+  } finally { p.close(); }
+});
+
+test('folded code: an HTML block gets Open website (the app shows it in its own tab; a browser gets a sandboxed new tab)', async () => {
+  const app = await openPage(oneAnswer('Your bakery:\n```html\n' + BAKERY + '\n```'), { desktop: true });
+  try {
+    await app.ask('build me a bakery website'); assert.ok(await until(() => app.w.document.querySelector('[data-fact="open"]')));
+    assert.match(app.w.document.querySelector('.chead').textContent, /Website code · HTML · 24 lines/);
+    app.w.document.querySelector('[data-fact="open"]').click(); assert.ok(await until(() => app.w.opened.length === 1)); assert.equal(app.w.opened[0].html, BAKERY);
+    assert.deepEqual(app.errors, []);
+  } finally { app.close(); }
+  const web = await openPage(oneAnswer('```html\n' + BAKERY + '\n```'));
+  try {
+    const tabs = [], blobs = []; web.w.URL.createObjectURL = b => { blobs.push(b); return 'blob:page'; }; web.w.URL.revokeObjectURL = () => {}; web.w.open = (u, t) => { tabs.push([u, t]); return {}; };
+    await web.ask('build me a bakery website'); assert.ok(await until(() => web.w.document.querySelector('[data-fact="open"]')));
+    web.w.document.querySelector('[data-fact="open"]').click();
+    assert.deepEqual(tabs, [['blob:page', '_blank']]);
+    const shell = await new Promise(res => { const r = new web.w.FileReader(); r.onload = () => res(r.result); r.readAsText(blobs[0]); });
+    assert.match(shell, /<iframe sandbox="allow-scripts allow-forms allow-popups" srcdoc=/);
+    assert.deepEqual(web.errors, []);
+  } finally { web.close(); }
+});
+
+test('folded code: while it streams only "Writing code… N lines" shows', async () => {
+  const p = await openPage([{ text: 'Sure.\n```python\n' + LONG_PY, next: 1, done: false }, ...Array(5).fill({ text: '', next: 1, done: false }), { text: '\n```', next: 2, done: true }]);
+  try {
+    await p.ask('write the script');
+    assert.ok(await until(() => p.thread().includes('Writing code… 12 lines')), 'no writing card: ' + p.thread().slice(-200));
+    assert.ok(!p.thread().includes('total_3'), 'code scrolls by while it is written');
+    assert.ok(await until(() => p.w.document.querySelector('[data-fact="copy"]')), 'the finished card never appeared');
+    assert.ok(!p.thread().includes('Writing code')); assert.deepEqual(p.errors, []);
+  } finally { p.close(); }
+});
+
+test('folded code: "Show code in answers" is off at first, un-folds everything, and is remembered', async () => {
+  const p = await openPage(oneAnswer('```python\n' + LONG_PY + '\n```\n```webpage Bakery.html\n<!doctype html><html><body>\n' + '<p>x</p>\n'.repeat(10) + '</body></html>\n```'));
+  try {
+    await p.ask('build it'); assert.ok(await until(() => $$(p, '.ccard details').length === 2));
+    const sw = p.w.document.querySelector('#showCode'); assert.ok(sw && !sw.checked, 'the switch is off at first'); assert.match(sw.closest('label').textContent, /Show code in answers/);
+    assert.ok($$(p, '.ccard details').every(d => !d.open));
+    sw.click(); assert.ok(await until(() => $$(p, '.ccard details').every(d => d.open)), 'still folded with the switch on');
+    assert.equal(p.w.localStorage.getItem('tai.showCode'), '1');
+    sw.click(); assert.ok(await until(() => $$(p, '.ccard details').every(d => !d.open))); assert.equal(p.w.localStorage.getItem('tai.showCode'), '0');
+    assert.deepEqual(p.errors, []);
+  } finally { p.close(); }
+});
+
+test('folded code: Listen does not read code aloud (also an unfinished block)', async () => {
+  for (const tail of ['\n```\nEnjoy.', '']) {
+    const p = await openPage(oneAnswer('Here is your script.\n```python\n' + LONG_PY + tail));
+    try {
+      const said = [];
+      p.w.speechSynthesis = { speak: u => said.push(u.text), cancel() {}, getVoices: () => [] }; p.w.SpeechSynthesisUtterance = function (t) { this.text = t; };
+      await p.ask('write it'); assert.ok(await until(() => p.w.document.querySelector('[data-speak]')));
+      p.w.document.querySelector('[data-speak]').click();
+      assert.equal(said.length, 1); assert.ok(said[0].includes('Here is your script.')); assert.ok(!/total_/.test(said[0]), 'code was read aloud: ' + said[0]);
+      assert.deepEqual(p.errors, []);
+    } finally { p.close(); }
+  }
+});
