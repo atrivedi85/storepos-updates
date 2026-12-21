@@ -1,0 +1,3 @@
+• Long code in answers is now folded into one small card, with Show code, Copy, Download, Share and Open website
+• New switch under the message box: Show code in answers
+• Listen no longer reads code aloud

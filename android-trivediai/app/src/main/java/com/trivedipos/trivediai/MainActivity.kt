@@ -78,7 +78,7 @@ class MainActivity : ComponentActivity() {
         Api.demo = BuildConfig.DEBUG && intent.getBooleanExtra("demo", false)
         if (Api.demo) Demo.screen = intent.getStringExtra("screen") ?: "chat"
         if (Api.demo && Demo.screen == "code") { startActivity(Intent(this, CodeActivity::class.java).putExtra("demo", true)); finish(); return }
-        Voice.load(this); Jobs.channel(this)
+        Voice.load(this); CodeShow.load(this); Jobs.channel(this)
         setContent { TaiTheme { Root() } }
         if (S.st == null || Api.demo) S.boot()
         shared(intent)
@@ -444,7 +444,7 @@ fun Message(m: JSONObject, last: Boolean, tick: Int) {
         SchedLabel(m)
         val md = m.optJSONObject("media")
         if (md != null) { MediaBubble(md, tick); return@Column }
-        SelectionContainer { Column { if (m.s("content").isNotEmpty()) Markdown(m.s("content")) { FileCard(it) } } }
+        SelectionContainer { Column { if (m.s("content").isNotEmpty()) Markdown(m.s("content"), m.optBoolean("wait")) { FileCard(it) } } }
         if (m.optBoolean("wait")) Box(Modifier.padding(top = 8.dp)) { Dots(if (m.optBoolean("thinking")) "Thinking" else "") }
         if (m.s("error").isNotEmpty()) Text(m.s("error"), color = T.bad, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp))
         MemChips(m)
@@ -531,10 +531,16 @@ fun Composer(tick: Int) {
             }
         }
         Text(fine(), color = T.dim, fontSize = 11.5.sp, modifier = Modifier.fillMaxWidth().padding(top = 5.dp, start = 8.dp, end = 8.dp))
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { Spell.setAuto(!Spell.autoOn) }.padding(start = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Fix spelling as I type", color = T.mut, fontSize = 12.sp, modifier = Modifier.weight(1f))
-            Switch(Spell.autoOn, { Spell.setAuto(it) }, modifier = Modifier.scale(0.7f).height(30.dp), colors = SwitchDefaults.colors(checkedTrackColor = T.sun, checkedThumbColor = T.night, uncheckedTrackColor = T.line, uncheckedThumbColor = T.mut, uncheckedBorderColor = T.line))
-        }
+        SwitchRow("Fix spelling as I type", Spell.autoOn) { Spell.setAuto(it) }
+        SwitchRow("Show code in answers", CodeShow.on) { CodeShow.set(ctx, it) }
+    }
+}
+
+/** One small switch under the message box. */
+@Composable private fun SwitchRow(label: String, on: Boolean, set: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { set(!on) }.padding(start = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = T.mut, fontSize = 12.sp, modifier = Modifier.weight(1f))
+        Switch(on, set, modifier = Modifier.scale(0.7f).height(30.dp), colors = SwitchDefaults.colors(checkedTrackColor = T.sun, checkedThumbColor = T.night, uncheckedTrackColor = T.line, uncheckedThumbColor = T.mut, uncheckedBorderColor = T.line))
     }
 }
 

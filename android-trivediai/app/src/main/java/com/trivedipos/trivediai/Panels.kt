@@ -316,9 +316,9 @@ private fun lcolor(p: Int) = when (LoadLogic.level(p)) { 2 -> T.bad; 1 -> T.sun;
 // ============================================================ charts
 
 /** A ```chart block in an answer: drawn like the website's, with Share as PNG and Copy CSV. Not a usable chart: the plain code block. */
-@Composable fun ChartOrCode(lang: String, code: String) {
-    val spec = remember(code) { if (lang.equals("chart", true)) ChartLogic.parse(code) else null }
-    if (spec == null) CodeBox(lang, code) else ChartCard(spec)
+@Composable fun ChartOrCode(b: Blk.Code, live: Boolean) {
+    val spec = remember(b.code) { if (b.lang.equals("chart", true)) ChartLogic.parse(b.code) else null }
+    if (spec == null) CodeBlock(b, live) else ChartCard(spec)
 }
 @Composable fun ChartCard(spec: ChartSpec) {
     val ctx = LocalContext.current; val clip = LocalClipboardManager.current

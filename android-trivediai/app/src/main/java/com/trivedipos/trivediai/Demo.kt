@@ -105,7 +105,20 @@ object Demo {
                     .put(JSONObject().put("app", "pos").put("name", "Store POS").put("place", "Vape & Smoke Studio").put("what", "sales yesterday")))
         )))
         S.chats.add(0, appsChat)
+        // Dec 21 2026: made-up answers with long code, for the folded-code screenshots
+        val site = "<!doctype html>\n<html>\n<head>\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<style>\nbody{margin:0;font-family:sans-serif;background:#fff8ee;color:#3a2a1a}\nheader{background:#8a4b22;color:#fff;padding:40px 24px}\nsection{padding:24px}\nbutton{padding:14px 22px;border:0;border-radius:10px;background:#8a4b22;color:#fff;font-size:17px}\n</style>\n</head>\n<body>\n<header><h1>Sample Corner Bakery</h1><p>Fresh bread every morning.</p></header>\n<section>\n<h2>Today</h2>\n<p id=\"n\">Tap the button.</p>\n<button onclick=\"document.getElementById('n').textContent='JavaScript works: 12 loaves left'\">How much bread?</button>\n</section>\n</body>\n</html>"
+        val py = (1..12).joinToString("\n") { "total_$it = $it" }
+        val codeAsk = u("Make me a one-page website for my bakery, and a small script")
+        val codeChat = Chat("c8", "Bakery website", System.currentTimeMillis(), "", ArrayList(listOf(codeAsk,
+            a("Here is your page.\n\n```html\n$site\n```\n\nAnd the script:\n\n```python\n$py\n```\n\nRun it with:\n\n```\npython3 main.py\n```"))))
+        val writing = Chat("c9", "Bakery website", System.currentTimeMillis(), "", ArrayList(listOf(codeAsk,
+            a("Sure.\n\n```python\n$py", "").put("wait", true),
+            u("And the web page"), a("```webpage Bakery.html\n$site", "").put("wait", true))))
+        if (screen == "fold" || screen == "writing" || screen == "unfold" || screen == "site") { S.chats.add(0, codeChat); CodeShow.on = screen == "unfold" }
+        if (screen == "site") S.page = S.Page("website.html", site)
         S.cur = when (screen) {
+            "fold", "unfold", "site" -> codeChat
+            "writing" -> writing
             "chart" -> chart
             "apps", "apps2" -> appsChat
             "home", "drawer" -> null; "files" -> files; "media", "ad" -> media; "docs" -> docs; "math" -> math; else -> chat }

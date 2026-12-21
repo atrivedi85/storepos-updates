@@ -34,14 +34,15 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** Answers are written in Markdown. This turns them into phone text: headings, lists, tables, quotes, code with Copy, and
- *  the file cards (document, sheet, pdfedit) the same way the website does. */
+/** Answers are written in Markdown. This turns them into phone text: headings, lists, tables, quotes, code with Copy (long code
+ *  folded, see CodeFold.kt), and the file cards (document, sheet, pdfedit) the same way the website does. */
 sealed class Blk {
     class Para(val text: String) : Blk()
     class Head(val text: String, val level: Int) : Blk()
     class Items(val items: List<String>, val ordered: Boolean, val start: Int) : Blk()
     class Quote(val text: String) : Blk()
-    class Code(val lang: String, val code: String) : Blk()
+    /** head: the whole first line after ```; closed: the ending ``` has arrived. */
+    class Code(val lang: String, val code: String, val head: String = lang, val closed: Boolean = true) : Blk()
     class Table(val rows: List<List<String>>) : Blk()
     class File(val kind: String, val name: String, val body: String) : Blk()
     object Rule : Blk()
@@ -91,7 +92,7 @@ object Md {
                 endP(); val head = f.groupValues[1].trim(); val body = ArrayList<String>(); i++; var closed = false
                 while (i < lines.size) { if (lines[i].trim().startsWith("```")) { closed = true; i++; break }; body.add(lines[i]); i++ }
                 val file = asFile(head, body.joinToString("\n"), closed)
-                if (file != null) out.add(file) else out.add(Blk.Code(head.take(20), body.joinToString("\n")))
+                if (file != null) out.add(file) else out.add(Blk.Code(head.take(20), body.joinToString("\n"), head, closed))
                 continue
             }
             val t = l.trim()
@@ -154,7 +155,7 @@ fun RichText(s: String, style: TextStyle, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun Markdown(text: String, fileCard: @Composable (Blk.File) -> Unit) {
+fun Markdown(text: String, live: Boolean = false, fileCard: @Composable (Blk.File) -> Unit) {
     val body = TextStyle(color = T.ink, fontSize = 16.sp, lineHeight = 24.sp)
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         for (b in Md.parse(text)) when (b) {
@@ -165,7 +166,7 @@ fun Markdown(text: String, fileCard: @Composable (Blk.File) -> Unit) {
             is Blk.Items -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 b.items.forEachIndexed { k, it -> Row { Text(if (b.ordered) "${b.start + k}." else "•", style = body.copy(color = T.mut), modifier = Modifier.widthIn(min = 22.dp)); RichText(it, body) } }
             }
-            is Blk.Code -> ChartOrCode(b.lang, b.code)
+            is Blk.Code -> ChartOrCode(b, live)
             is Blk.Table -> TableBox(b.rows)
             is Blk.File -> fileCard(b)
         }

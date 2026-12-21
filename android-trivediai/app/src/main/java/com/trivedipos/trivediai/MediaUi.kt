@@ -208,12 +208,7 @@ fun FileCard(f: Blk.File) {
         }
         when (f.kind) {
             "webpage" -> {
-                val fn = FileSkills.htmlName(f.name)
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Btn("Open page", sun = true) { S.openPage(f) }
-                    Btn("Share .html") { FileSkills.share(ctx, fn, "text/html", f.body.toByteArray()) }
-                    Btn("Save .html") { out = FileSkills.saveDownload(ctx, fn, "text/html", f.body.toByteArray()) }
-                }
+                CodeCard(CodeFold.info("webpage", f.body), f.body, FileSkills.htmlName(f.name), openLabel = "Open page")
             }
             "document" -> {
                 val html = FileSkills.cleanHtml(f.body)
@@ -224,6 +219,7 @@ fun FileCard(f: Blk.File) {
                     Btn("Save Word") { out = FileSkills.saveDownload(ctx, FileSkills.fname(f.name, ".doc"), "application/msword", FileSkills.word(f.body)) }
                     Btn("Share Word") { FileSkills.share(ctx, FileSkills.fname(f.name, ".doc"), "application/msword", FileSkills.word(f.body)) }
                 }
+                CodeToggle(f.body)
             }
             "sheet" -> {
                 val rows = remember(f.body) { FileSkills.csv(f.body) }
@@ -235,6 +231,7 @@ fun FileCard(f: Blk.File) {
                     Btn("Share Excel") { FileSkills.share(ctx, FileSkills.fname(f.name, ".xlsx"), x, FileSkills.xlsx(rows, FileSkills.fname(f.name, ""))) }
                     Btn("Save CSV") { out = FileSkills.saveDownload(ctx, FileSkills.fname(f.name, ".csv"), "text/csv", ("\uFEFF" + f.body).toByteArray()) }
                 }
+                CodeToggle(f.body)
             }
             else -> {
                 val list = remember(f.body) { try { val a = JSONArray(f.body); (0 until a.length()).map { a.getJSONObject(it) }.map { FileSkills.Edit(it.s("find"), it.s("replace")) } } catch (e: Exception) { emptyList() } }

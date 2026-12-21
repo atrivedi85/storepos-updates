@@ -60,7 +60,7 @@ object Voice {
     fun speak(ctx: Context, at: Long, text: String) {
         if (speakingAt == at) { tts?.stop(); speakingAt = -1; return }
         tts?.stop()
-        val t = text.replace(Regex("```[\\s\\S]*?```"), " ").replace(Regex("[*#`>_|]"), "").replace(Regex("\\s+"), " ").trim()
+        val t = CodeFold.speakable(text)   // code is not read aloud
         val loc = when { Regex("[\\u0A80-\\u0AFF]").containsMatchIn(t) -> Locale("gu", "IN"); Regex("[\\u0900-\\u097F]").containsMatchIn(t) -> Locale("hi", "IN"); else -> Locale.US }
         fun go() {
             val e = tts ?: return; e.language = loc; speakingAt = at
