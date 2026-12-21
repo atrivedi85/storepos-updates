@@ -133,7 +133,11 @@ export class Hotel extends DurableObject {
     if (kind === 'dir') {
       this.dir = this.dir || new DirectoryCore(this.ctx.storage.sql, { scrypt: ledgerCrypto.scrypt64, sendMail });
       const r = await this.dir.handle({ ...base, cookie: req.headers.get('cookie') || '', origin: u.origin, ledgerAdmin: req.headers.get('x-hd-owner') === '1', ssoEmail: req.headers.get('x-hd-sso') || '', internal: req.headers.get('x-hd-internal') === '1', ip: req.headers.get('cf-connecting-ip') || '' });
-      if (r.json && r.json.wipe) {   // a deleted hotel: its own stored data is wiped too (master only, see /master/hotelDelete)
+      if (r.json && Array.isArray(r.json.wipes)) {   // the timer's sweep of the Deleted hotels bin: hotels kept 180 days are wiped now (see /internal/binSweep)
+        const ids = r.json.wipes; delete r.json.wipes; r.json.wiped = 0;
+        for (const id of ids) { try { await this.env.HOTEL.get(this.env.HOTEL.idFromName('h:' + id)).fetch(new Request(u.origin + '/hotel/api/wipe', { method: 'POST', headers: { 'x-hd-kind': 'wipe', 'x-hd-internal': '1' } })); r.json.wiped++; } catch (e) { /* tried again? no: the record is gone, so the next sweep cannot; the data stays unreachable */ } }
+      }
+      if (r.json && r.json.wipe) {   // erased for good (Erase now, /master/binErase): its own stored data is wiped too
         const id = r.json.wipe; delete r.json.wipe; try { await this.env.HOTEL.get(this.env.HOTEL.idFromName('h:' + id)).fetch(new Request(u.origin + '/hotel/api/wipe', { method: 'POST', headers: { 'x-hd-kind': 'wipe', 'x-hd-internal': '1' } })); r.json.wiped = true; } catch (e) { r.json.wiped = false; }
       }
       return out(r.status, r.json, r.cookie);
@@ -170,6 +174,8 @@ export class Hotel extends DurableObject {
   async alarmInner() {
     CXO.configure(this.env); this.core = this.core || new HotelCore(this.ctx.storage.sql); const meta = this.core.kv('chxhotel', null); if (!meta || !this.core.kv('config', null)) return;
     this.core.hotelId = meta.id; this.core.hotelTz = meta.tz || 'America/New_York'; this.core.origin = meta.origin || 'https://trivedipos.com'; this.chxFlags(this.core);
+    // A hotel in Deleted hotels (or erased) sends nothing to Channex: ask the directory before sending, and stop the timer if it is not switched on.
+    try { const d = await this.dirCall(new URL(this.core.origin))('/internal/lookup?id=' + encodeURIComponent(meta.id), 'GET'); if (d.status === 404 || (d.json && d.json.hotel && d.json.hotel.status === 'deleted')) return; } catch (e) { /* the directory did not answer: carry on as before */ }
     let r = null; try { r = await CX.sendNow(this.core, this.chxDeps(new URL(this.core.origin))); } catch (e) { r = null; }
     const att = (this.core.kv('chxalarm', { n: 0 }).n || 0) + 1; if (CX.wantSend(this.core) && att < 6) { this.core.setKv('chxalarm', { n: att }); await this.ctx.storage.setAlarm(Date.now() + 65000); } else this.core.setKv('chxalarm', { n: 0 });   // waiting for Channex's 10-a-minute limit, or a failed send: a few more tries, then the 15-minute timer
   }

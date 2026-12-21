@@ -351,7 +351,7 @@ function masterDraw() {
   hbFresh();
   const today = localToday(), on = M.hotels.filter(h => h.status === 'active').length;
   $('#app').innerHTML = `<header><div class="brand"><img src="icon.png" alt="">Hotel Desk · Master account</div><nav></nav><div class="who"><b>${esc(M.user.name)}</b><a href="#" data-act="myPw" style="color:#8fb4ff">My password</a> · <a href="#" data-act="mKey" style="color:#8fb4ff">Master key${M.mkSet ? '' : ' (not set)'}</a> · <a href="#" data-act="logout" style="color:#8fb4ff">Sign out</a></div></header>
-  <main>${rcBanner()}<h1>Hotels</h1><div class="bar"><button class="btn green" data-act="mHotelNew">+ Add a hotel</button><button class="btn teal" data-act="mTestHotel">+ Test hotel (55 rooms)</button><button class="btn" data-act="mMail">E-mail settings${M.mail.user && M.mail.hasPass ? '' : ' (not set up)'}</button><span class="hint">${M.hotels.length} hotels · ${on} on · ${M.hotels.length - on} off</span></div>
+  <main>${rcBanner()}<h1>Hotels</h1><div class="bar"><button class="btn green" data-act="mHotelNew">+ Add a hotel</button><button class="btn teal" data-act="mTestHotel">+ Test hotel (55 rooms)</button><button class="btn" data-act="mMail">E-mail settings${M.mail.user && M.mail.hasPass ? '' : ' (not set up)'}</button><button class="btn" data-act="binOpen">Deleted hotels</button><span class="hint">${M.hotels.length} hotels · ${on} on · ${M.hotels.length - on} off</span></div>
   ${M.mail.user && M.mail.hasPass ? '' : '<div class="card" style="margin-bottom:12px;border-color:var(--amber)"><b>E-mail is not set up yet.</b> Until it is, "Forgot password" and new-login e-mails cannot be sent. You can still copy each new login\'s link and send it yourself. Click E-mail settings to set it up.</div>'}
   ${M.hotels.length ? `<div class="wrap mtab"><table><tr><th>Hotel</th><th>Owner</th><th>Status</th><th>Paid through</th><th class="num">Logins</th><th>Note</th><th></th></tr>${M.hotels.map(h => `<tr><td><b>${esc(h.name)}</b><br><span class="hint">since ${new Date(h.created).toLocaleDateString()}</span></td><td>${h.ownerEmail ? `${esc(h.ownerName)}${h.ownerHotels > 1 ? ` <span class="badge a">${h.ownerHotels} hotels</span>` : ''}<br><span class="hint">${esc(h.ownerEmail)}${h.ownerSignedIn ? '' : ' · has not signed in yet'}</span>` : '<span class="badge a">Test hotel</span><br><span class="hint">no owner login · use Open</span>'}</td>
     <td>${h.status === 'active' ? '<span class="badge g">ON</span>' : '<span class="badge r">OFF</span>'}${h.trial ? (h.trial.ended ? '<br><span class="badge r">Trial ended · read-only</span>' : `<br><span class="badge a">Free trial · ${h.trial.daysLeft} day${h.trial.daysLeft === 1 ? '' : 's'} left</span>`) : ''}</td><td>${h.paidThrough ? dshort(h.paidThrough) + (h.paidThrough < today ? ' <span class="badge r">past due</span>' : '') : ''}</td><td class="num">${h.users}</td><td>${esc(h.note || '')}</td>
@@ -360,7 +360,7 @@ function masterDraw() {
     <div class="mown">${h.ownerEmail ? `<b>${esc(h.ownerName)}</b>${h.ownerHotels > 1 ? ` <span class="badge a">${h.ownerHotels} hotels</span>` : ''}<span>${esc(h.ownerEmail)}${h.ownerSignedIn ? '' : ' · has not signed in yet'}</span>` : '<span class="badge a">Test hotel</span><span>no owner login · use Open</span>'}</div>
     <div class="mfacts"><span>${h.users} login${h.users === 1 ? '' : 's'}</span>${h.paidThrough ? `<span>Paid through ${dshort(h.paidThrough)}${h.paidThrough < today ? ' <span class="badge r">past due</span>' : ''}</span>` : ''}${h.note ? `<span class="mnote">${esc(h.note)}</span>` : ''}</div>
     <div class="mbtns"><button class="btn blue" data-act="mOpen" data-id="${h.id}">Open</button><button class="btn" data-act="mHotelEdit" data-id="${h.id}">Edit</button>${h.ownerEmail ? `<button class="btn" data-act="mInvite" data-id="${h.id}">Owner link</button>` : ''}${h.trial ? `<button class="btn green" data-act="mTrialPaid" data-id="${h.id}">Make paid</button><button class="btn" data-act="mTrialMore" data-id="${h.id}">+7 days</button>` : ''}${h.status === 'active' ? `<button class="btn moff" data-act="mStatus" data-id="${h.id}" data-to="off">Turn off</button>` : `<button class="btn green" data-act="mStatus" data-id="${h.id}" data-to="active">Turn on</button>`}</div></div>`).join('')}</div>` : '<div class="empty">No hotels yet. Click "Add a hotel" to make the first one.</div>'}
-  <p class="hint" style="margin-top:14px"><b>Turn off</b> is the kill switch: everyone at that hotel is signed out at once and nobody there can sign in until you turn it on again. Their data is kept. <b>Open</b> lets you go into a hotel as its owner (to help them or set it up). <b>Owner link</b> makes a fresh link for the owner to choose a password. <b>Free trial</b> hotels were started by the owner from the sign-in screen: after 7 days they are read-only until you click <b>Make paid</b> (or give <b>+7 days</b>). <b>Master key</b> is your second secret: you type it to change a hotel's switch (today: the Delete button in Payments by Type).</p></main>`;
+  <p class="hint" style="margin-top:14px"><b>Turn off</b> is the kill switch: everyone at that hotel is signed out at once and nobody there can sign in until you turn it on again. Their data is kept. <b>Open</b> lets you go into a hotel as its owner (to help them or set it up). <b>Owner link</b> makes a fresh link for the owner to choose a password. <b>Free trial</b> hotels were started by the owner from the sign-in screen: after 7 days they are read-only until you click <b>Make paid</b> (or give <b>+7 days</b>). <b>Master key</b> is your second secret: you type it to change a hotel's switch (today: the Delete button in Payments by Type).</p><p class="hint"><b>Delete this hotel</b> (in Edit) does not erase anything: the hotel goes to <b>Deleted hotels</b> and stays there for 180 days. Everyone is signed out and nobody can open it or sign in. <b>Restore</b> brings it back exactly as it was. <b>Erase now</b> needs your Master key.</p></main>`;
 }
 function mHotelBox(h) {
   // PROTECTED CODE (owner's rule, Dec 20 2026): the master-only switch #mh_paydel (payDelete) and mHotelSave's payDelete field below —
@@ -413,6 +413,39 @@ async function mHotelSave(el) {
     const r = await api('/master/hotelSave', id ? { id, name: $('#mh_name').value, paidThrough: $('#mh_paid').value, note: $('#mh_note').value, ...(pd ? { payDelete: pd.checked, ...(changing ? { mkey } : {}) } : {}) } : { name: $('#mh_name').value, ownerName: $('#mh_ownerName').value, ownerEmail: email, existingOwner: !!ex, template: $('#mh_template').value, tz: $('#mh_tz').value, paidThrough: $('#mh_paid').value, note: $('#mh_note').value });
     $('#modal').innerHTML = ''; await masterLoad(); if (r.link) linkBox('Hotel added. Send the owner their link', r, email); else if (r.existingOwner) toast('Hotel added. ' + r.existingOwner + ' can now open it (no new login was made).'); else toast('Saved.');
   } catch (x) { const e = $('#mh_err'); if (e) e.textContent = x.message; else toast(x.message, true); }
+}
+// Deleted hotels (Dec 2026): Delete this hotel only moves a hotel here for 180 days; Restore brings it back; Erase now (Master key + name) wipes it for good.
+let BIN = [];
+const binDay = t => new Date(t).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+async function binShow() {
+  const r = await api('/master/bin'); BIN = r.list || []; const old = $('#binlist'); if (old) old.remove();
+  $('#modal').insertAdjacentHTML('beforeend', `<div class="mback" id="binlist"><div class="mbox"><div class="mtitle">Deleted hotels</div>
+    <p class="hint">A deleted hotel waits here for ${r.days} days. Nobody can open it or sign in to it. Restore brings it back exactly as it was. After ${r.days} days it is erased for good.</p>
+    ${BIN.length ? BIN.map(b => `<div class="card" style="margin-bottom:10px"><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><div style="flex:1;min-width:200px"><b>${esc(b.name)}</b><br><span class="hint">Deleted on ${esc(binDay(b.deletedAt))} by ${esc(b.deletedBy || 'the master')}</span><br><span class="hint">Erased for good on <b>${esc(binDay(b.eraseOn))}</b></span></div><div class="acts"><button class="btn green" data-act="binRestore" data-id="${esc(b.id)}">Restore</button><button class="btn red" data-act="binErase" data-id="${esc(b.id)}">Erase now</button></div></div></div>`).join('') : '<div class="empty">No deleted hotels.</div>'}
+    <div class="mfoot"><button class="btn" data-act="binClose">Close</button></div></div></div>`);
+}
+// Asks for the hotel's name (kind 'del' = move to Deleted hotels, 'erase' = erase for good, which also asks for the Master key).
+let BINNAME = null;
+function binNameBox(kind, id, name) {
+  BINNAME = { kind, id, name }; const old = $('#binname'); if (old) old.remove();
+  const del = kind === 'del';
+  $('#modal').insertAdjacentHTML('beforeend', `<div class="mback" id="binname"><div class="mbox sm"><div class="mtitle thin">${del ? 'Delete ' + esc(name) + '?' : 'Erase ' + esc(name) + ' for good?'}</div>
+    ${del ? `<p><b>Nothing is erased.</b> ${esc(name)} moves to <b>Deleted hotels</b> and waits there for 180 days.</p><p class="hint">Everyone at it is signed out right now, and nobody can open it or sign in to it. Its guests, reservations, folios, logins and booking-site connection are all kept, so you can press <b>Restore</b> and it comes back exactly as it was. After 180 days it is erased for good.</p>`
+      : `<p><b>This cannot be undone.</b> All of ${esc(name)}'s reservations, guests, folios, reports, setup and logins are wiped now, without waiting for the 180 days.</p><p class="hint">You will be asked for your Master key next.</p>`}
+    <div class="grid"><label class="c12">Type the hotel's name exactly to continue<input id="bn_name" autocomplete="off" placeholder="${esc(name)}"></label></div><div class="err" id="bn_err"></div>
+    <div class="mfoot"><button class="btn" data-act="binNameNo">Cancel</button><button class="btn red" data-act="binNameGo">${del ? 'Move to Deleted hotels' : 'Erase for good'}</button></div></div></div>`);
+  $('#bn_name').focus();
+}
+async function binNameGo() {
+  const b = BINNAME; if (!b) return; const t = $('#bn_name').value.trim(), err = $('#bn_err');
+  if (t !== b.name) { err.textContent = 'The name did not match. Nothing was changed.'; return; }
+  if (b.kind === 'del') {
+    await api('/master/hotelDelete', { id: b.id, confirm: t }); const x = $('#binname'); if (x) x.remove(); $('#modal').innerHTML = ''; await masterLoad(); toast(b.name + ' moved to Deleted hotels. You can restore it for 180 days.'); return;
+  }
+  const k = await askMasterKey(); if (k == null) return;   // Cancel: the name window stays
+  if (!k) { err.textContent = 'Type your Master key to erase.'; return; }
+  try { await api('/master/binErase', { id: b.id, confirm: t, mkey: k }); } catch (x) { err.textContent = x.message; return; }
+  const y = $('#binname'); if (y) y.remove(); await masterLoad(); await binShow(); toast(b.name + ' was erased for good.', true);
 }
 function mMailBox() {
   const m = M.mail;
@@ -2411,11 +2444,14 @@ document.addEventListener('click', async e => {
   if (a === 'mHotelSave') { mHotelSave(el); return; }
   if (a === 'mKey') return mKeyBox();
   if (a === 'mKeySave') return mKeySave();
-  // Delete a hotel for good (master only): the name must be typed exactly; everything of that hotel is wiped
-  if (a === 'mHotelDel') return run(async () => { const h = M.hotels.find(x => x.id === el.dataset.id); if (!h) return;
-    const t = prompt('Delete ' + h.name + ' FOR GOOD?\n\nIts reservations, guests, folios, reports, setup and logins are wiped and cannot be brought back.\n\nType the hotel\'s name exactly to delete it:'); if (t == null) return;
-    if (t.trim() !== h.name) return toast('The name did not match. Nothing was deleted.', true);
-    const x = await api('/master/hotelDelete', { id: h.id, confirm: t.trim() }); $('#modal').innerHTML = ''; await masterLoad(); toast(h.name + ' was deleted.' + (x.wiped === false ? ' (Its stored data could not be wiped just now.)' : ''), true); });
+  // Delete a hotel (master only): it only moves to Deleted hotels and stays 180 days. The name must be typed exactly.
+  if (a === 'mHotelDel') { const h = M.hotels.find(x => x.id === el.dataset.id); if (h) binNameBox('del', h.id, h.name); return; }
+  if (a === 'binOpen') return run(binShow);
+  if (a === 'binClose') { const b = $('#binlist'); if (b) b.remove(); return; }
+  if (a === 'binRestore') return run(async () => { const b = BIN.find(x => x.id === el.dataset.id); if (!b) return; if (!confirm('Restore ' + b.name + '?\n\nIt comes back exactly as it was: its data, logins, access and booking-site connection. Everyone there can sign in again.')) return; await api('/master/binRestore', { id: b.id }); await masterLoad(); await binShow(); toast(b.name + ' is back.'); });
+  if (a === 'binErase') { const b = BIN.find(x => x.id === el.dataset.id); if (b) binNameBox('erase', b.id, b.name); return; }
+  if (a === 'binNameNo') { const b = $('#binname'); if (b) b.remove(); return; }
+  if (a === 'binNameGo') return run(binNameGo);
   if (a === 'mStatus') return run(async () => { const h = M.hotels.find(x => x.id === el.dataset.id), off = el.dataset.to === 'off'; if (off && !confirm('Turn OFF ' + h.name + '?\n\nEveryone there is signed out right now and nobody at that hotel can sign in until you turn it back on. Their data is kept.')) return; await api('/master/status', { id: h.id, status: el.dataset.to }); await masterLoad(); toast(h.name + (off ? ' is OFF.' : ' is ON.'), off); });
   if (a === 'mInvite') return run(async () => { const h = M.hotels.find(x => x.id === el.dataset.id); if (!confirm('Make a new "choose your password" link for ' + h.ownerEmail + '?')) return; linkBox('Owner link for ' + h.name, await api('/master/ownerInvite', { id: h.id }), h.ownerEmail); });
   if (a === 'mOpen') return run(async () => { await api('/master/open', { id: el.dataset.id }); hbFresh(); M = null; S = null; $('#modal').innerHTML = ''; view = { name: 'home', tapeStart: '', q: '', floor: '', rep: '', from: '', to: '', setup: '' }; await refresh(); });

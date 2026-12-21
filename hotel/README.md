@@ -877,3 +877,16 @@ A tablet at the front desk runs the Hotel Desk Android app in kiosk mode. The gu
 - Reservation Notes: **🎤 Voice note** and **Add a recording...** (voice memo / call recording: m4a, mp3, wav, webm, ogg). The words are added as `Voice note (12/20 6:50 PM): ...`; the desk still presses Save Changes. The audio is never saved.
 - Server: `cloud/src/hotel-voice.js`; routes `GET /voice/status` and `POST /voice/transcribe` (any signed-in login, housekeeping too; 20 a minute per person; max 3 minutes, about 7.7 MB of base64; the page sends it as `{ audio }`). Hint words sent to the AI: the person's first name, staff first names from the chat list, room type names, room numbers. Nothing is kept; the log says only who and when. If the AI PC is off or its program is old the answer is a plain sentence (`offline` / error text) and the page keeps working.
 - The browser helper is shared: `cloud/site/speech.js` (served at `/speech.js`). Test: `hotel/test/voice.test.mjs`.
+
+## Deleted hotels (bin) — Dec 20 2026, branch `hd-soft-delete`, NOT live yet
+
+- Master page > Hotels > Edit > **Delete this hotel** (type the name) no longer erases anything. It moves the hotel to **Deleted hotels** for **180 days**.
+  Code: `/master/hotelDelete`, `/master/bin`, `/master/binRestore`, `/master/binErase`, `/internal/binSweep` in `cloud/src/hotel-dir.js`; screens `binShow` / `binNameBox` in `hotel/app/app.js`; tests `hotel/test/bin.test.mjs`.
+- In the bin the hotel's directory record has `status: 'deleted'` and `deleted: { at, by, byEmail, prev }`. Because every list and timer already asks for `status === 'active'`, it is skipped everywhere
+  (sign-in, whoami, switch hotel, owner view, `/internal/hotels` = timers / Channex / Back Office picks / AI training, `/internal/lookup` = booking page and calendar links, `/internal/access` = TrivediAI, Channex routing). The master's Hotels list, owners list and access pickers use `liveHotels()`.
+  The hotel's own Durable Object data is NOT touched. Its Channex alarm checks the directory first and stops if the hotel is deleted (`hotel.js` `alarmInner`).
+- Logins are NOT deleted. A login whose only hotel is in the bin is blocked ("This hotel is turned off"). A login whose home is the binned hotel but who can open another hotel is moved there (as before).
+  Their full records (with password hashes) and the Channex mapping are saved in the directory under key `bin:<hotel id>` (never in any list) so **Restore** puts them back (a password changed meanwhile is kept).
+- **Restore** brings back status (on, or off if the kill switch was on), logins, access and Channex mapping, and writes a log line. **Erase now** needs the Master key (`mkOk`) and the typed name, then does the old full wipe (`eraseHotel`, then hotel.js wipes the hotel's data).
+- Automatic erase: the existing 15-minute timer (`hotelCron` in `cloud/src/index.js`) calls `/internal/binSweep`, which erases hotels with `deleted.at` 180 days or more ago (never earlier) and logs it. There is no separate daily alarm; the check is cheap.
+- The kill switch (**Turn off / Turn on**) is unchanged, but refuses a hotel that is in the bin.

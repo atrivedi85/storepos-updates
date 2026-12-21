@@ -63,7 +63,7 @@ export async function makeSite(repo) {
     return { status: 404, json: { error: 'Not found' } };
   }
   // The 15-minute timer (hotel.js, cron): calendar links, then the hotel's own timed rules. `ms` pretends it is another time; mails go through the directory like the real thing.
-  const cron = async (ms, tz) => { const done = []; for (const [id, h] of hotels) { if (!h.core.kv('config', null)) continue; h.core.origin = 'http://localhost:' + (process.env.PORT || 8791); await syncAllFeeds(h.core, h.core.cfg(), site.fetchFn); chxFlags(h.core, id); try { await CX.tick(h.core, chxDeps(h.core.origin), { id, name: h.core.cfg().name, tz: tz || 'America/New_York' }); } catch (e) { /* tried again next time */ } const t = h.core.cronTick({ id, tz: tz || 'America/New_York' }, ms); await AL.flush(h.core, { fcmKey: site.fcmKey || '', fetchFn: site.fetchFn, now: ms }); await sendMails(id, t.mails); done.push(...t.done); } return done; };
+  const cron = async (ms, tz) => { const done = []; for (const [id, h] of hotels) { if (!h.core.kv('config', null)) continue; if ((dir.hotel(id) || {}).status === 'deleted') continue;   /* same as the real timer: a hotel in Deleted hotels is not in the directory's list, so nothing runs for it */ h.core.origin = 'http://localhost:' + (process.env.PORT || 8791); await syncAllFeeds(h.core, h.core.cfg(), site.fetchFn); chxFlags(h.core, id); try { await CX.tick(h.core, chxDeps(h.core.origin), { id, name: h.core.cfg().name, tz: tz || 'America/New_York' }); } catch (e) { /* tried again next time */ } const t = h.core.cronTick({ id, tz: tz || 'America/New_York' }, ms); await AL.flush(h.core, { fcmKey: site.fcmKey || '', fetchFn: site.fetchFn, now: ms }); await sendMails(id, t.mails); done.push(...t.done); } return done; };
   // The helper's own door (hotel.js kind 'card'): pair with a code, connect with a token, send a message.
   const CARD = await import(path.join(repo, 'cloud/src/hotel-card.js'));
   const helperCore = id => { const c = coreOf(id); c.hotelId = id; return c; };
@@ -73,5 +73,7 @@ export async function makeSite(repo) {
     drop: h => { (site.cardLive.get(h.hotel) || new Set()).delete(h.id); },
     send: (h, m) => { const core = helperCore(h.hotel); core.cardLive = () => [...(site.cardLive.get(h.hotel) || [])]; core.cardSend = (hid, x) => { if (!(site.cardLive.get(h.hotel) || new Set()).has(hid)) return false; site.jobs.push({ hotel: h.hotel, hid, msg: x }); if (site.onJob) Promise.resolve().then(() => site.onJob(h.hotel, hid, x)); return true; }; return CARD.onHelperMessage(core, { id: h.id, name: h.name }, m); }
   };
-  return Object.assign(site, { chxDeps, chxIo, helper, handle, pub, cron, mails, dirDb, hotels, addDays, coreOf });
+  // The timer's sweep of the Deleted hotels bin (index.js hotelCron, then hotel.js wipes each hotel's own data): -> the ids that were erased
+  const sweep = async () => { const r = await dir.handle({ method: 'POST', path: '/internal/binSweep', query: {}, body: {}, internal: true, cookie: '', origin: 'http://localhost:' + (process.env.PORT || 8791) }); for (const id of r.json.wipes || []) hotels.delete(id); return r.json.wipes || []; };
+  return Object.assign(site, { dir, sweep, chxDeps, chxIo, helper, handle, pub, cron, mails, dirDb, hotels, addDays, coreOf });
 }

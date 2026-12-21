@@ -16,6 +16,7 @@ import * as nc from 'node:crypto';
 import { Buffer } from 'node:buffer';
 import { dnrClean, dnrCanRemove } from './hotel-dnr.js';
 
+const BIN_DAYS = 180;   // Deleted hotels bin (Dec 2026): a deleted hotel is kept this many days before it is erased for good
 const SESSION_DAYS = 400, RESET_MIN = 60, INVITE_DAYS = 7, TRIAL_DAYS = 7, TRIALS_PER_IP_DAY = 3, TRIALS_PER_DAY = 40;
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';   // no 0 O 1 I L: nothing that looks like something else
 const normCode = c => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 40);   // typed with or without dashes / spaces, any case
@@ -27,6 +28,7 @@ const validEmail = s => s.length <= 120 && /^[^\s@<>()"',;:]+@[^\s@<>()"',;:]+\.
 function err(code, msg) { const e = new Error(msg); e.code = code; return e; }
 const HOTEL_ROLES = ['owner', 'manager', 'desk', 'night', 'hks', 'hk'];
 const ROLE_GIVE = ['manager', 'desk', 'night', 'hks', 'hk'];   // roles an owner may give a person in a hotel that is not their home
+const BIN_MSG = 'That hotel is in Deleted hotels. Restore it first.';
 const ROLE_NAME = { master: 'Master', owner: 'Owner', manager: 'Manager', desk: 'Front desk', night: 'Night auditor', hks: 'Housekeeping supervisor', hk: 'Housekeeping' };
 
 export class DirectoryCore {
@@ -80,6 +82,9 @@ export class DirectoryCore {
   hotel(id) { const r = this.one('SELECT data FROM d_hotels WHERE id=?', String(id || '')); return r ? JSON.parse(r.data) : null; }
   // The short name in the hotel's public booking address (trivedipos.com/hotel/book/<slug>). Made from the hotel's name; the master may change it.
   allHotels() { return this.rows('SELECT data FROM d_hotels').map(x => JSON.parse(x.data)); }
+  // Deleted hotels bin (Dec 2026): "Delete this hotel" only moves it here (status 'deleted', h.deleted = { at, by, prev }). Every check that says
+  // status === 'active' therefore skips it by itself; liveHotels() is for the lists that do not check the status.
+  liveHotels() { return this.allHotels().filter(h => h.status !== 'deleted'); }
   ensureSlug(h) {
     if (h.slug) return h; let base = String(h.name || 'hotel').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30).replace(/-+$/, '') || 'hotel'; if (base.length < 3) base += '-hotel';
     const taken = new Set(this.allHotels().filter(x => x.id !== h.id).map(x => x.slug)); let s = base; while (taken.has(s)) s = base + '-' + nc.randomBytes(2).toString('hex');
@@ -90,7 +95,7 @@ export class DirectoryCore {
   // "An owner's hotels": every hotel whose ownerEmail is this e-mail, plus the owner's home hotel. Used for who may be given access to what.
   ownerHotelIds(email) {
     email = normEmail(email); if (!email) return [];
-    const ids = this.allHotels().filter(h => h.ownerEmail === email).map(h => h.id), u = this.user(email);
+    const ids = this.liveHotels().filter(h => h.ownerEmail === email).map(h => h.id), u = this.user(email);
     if (u && u.hotel && this.hotel(u.hotel) && !ids.includes(u.hotel)) ids.push(u.hotel);
     return ids;
   }
@@ -98,7 +103,7 @@ export class DirectoryCore {
   // ---- the shared Do Not Rent list (hotel-dnr.js): one list per owner, shared by all hotels with that ownerEmail ----
   dnrGroupOf(hotelId) {
     const h = this.hotel(hotelId), key = h ? normEmail(h.ownerEmail) : ''; if (!key) return { key: '', hotels: [] };
-    return { key, hotels: this.allHotels().filter(x => normEmail(x.ownerEmail) === key).map(x => ({ id: x.id, name: x.name })) };
+    return { key, hotels: this.liveHotels().filter(x => normEmail(x.ownerEmail) === key).map(x => ({ id: x.id, name: x.name })) };
   }
   dnrView(hotelId) {
     const g = this.dnrGroupOf(hotelId); if (!g.key) return { group: false };
@@ -131,6 +136,21 @@ export class DirectoryCore {
     this.sql.exec('UPDATE d_dnr SET gone=1, data=? WHERE id=?', JSON.stringify(e), Number(id));   // kept (not erased) so the history can still be looked up
     return this.dnrView(hotelId);
   }
+  // The old full delete: the hotel's record, its bin copy and its logins go; other logins lose access to it. hotel.js then wipes the hotel's own stored data.
+  eraseHotel(h) {
+    for (const u of this.rows('SELECT data FROM d_users').map(x => JSON.parse(x.data))) {
+      const acc = (u.access || []).filter(x => x !== h.id);
+      if (u.hotel === h.id) { if (acc.length) { u.hotel = acc[0]; u.access = acc.filter(x => x !== acc[0]); this.saveUser(u); } else { this.sql.exec('DELETE FROM d_sessions WHERE email=?', u.email); this.sql.exec('DELETE FROM d_tokens WHERE email=?', u.email); this.sql.exec('DELETE FROM d_users WHERE email=?', u.email); } }
+      else if ((u.access || []).includes(h.id)) { u.access = acc; this.saveUser(u); }
+    }
+    this.sql.exec("UPDATE d_sessions SET as_hotel='' WHERE as_hotel=?", h.id); this.sql.exec('DELETE FROM d_hotels WHERE id=?', h.id); this.sql.exec('DELETE FROM d_kv WHERE k=?', 'bin:' + h.id);
+    { const m = this.kv('chxmap', {}); for (const k of Object.keys(m)) if (m[k].hotel === h.id) delete m[k]; this.setKv('chxmap', m); }
+  }
+  // Every timer run: hotels that have been in Deleted hotels for BIN_DAYS days (180) or more are erased for good. Never earlier. -> the ids to wipe.
+  binSweep() {
+    const gone = []; for (const h of this.allHotels()) if (h.status === 'deleted' && h.deleted && h.deleted.at && now() - h.deleted.at >= BIN_DAYS * 864e5) { this.eraseHotel(h); gone.push(h.id); this.log('timer', 'erased hotel ' + h.name + ' (' + h.id + ') for good: 180 days in Deleted hotels'); }
+    return gone;
+  }
   // Takes the hotels in `gone` away from login u at once: any session of theirs that is inside one of them goes back to their home hotel.
   dropSessions(email, gone) { if (!gone.length) return; this.sql.exec("UPDATE d_sessions SET as_hotel='' WHERE email=? AND as_hotel IN (" + gone.map(() => '?').join(',') + ')', email, ...gone); }
   pubUser(u) { return { email: u.email, name: u.name || u.email, title: u.title || '', access: u.access || [], roles: u.roles || {}, role: u.role, disabled: !!u.disabled, hasPassword: !!u.hash || !!u.trivedi, hasRecovery: !!u.rc, trivedi: !!u.trivedi, lastLogin: u.lastLogin || 0 }; }
@@ -159,13 +179,13 @@ export class DirectoryCore {
   // PROTECTED CODE (owner's rule, Dec 20 2026): do not change this switch without the owner's OK in so many words — see HANDOFF.md "Protected code".
   hotelPub(h) { return { id: h.id, name: h.name, status: h.status, template: h.template, tz: h.tz, slug: this.ensureSlug(h).slug, trial: this.trialOf(h), rooms0: h.rooms0 || 0, payDelete: h.payDelete !== false }; }
   masterEmail() { const r = this.one("SELECT email FROM d_users WHERE hotel='' LIMIT 1"); return r ? r.email : ''; }
-  offMessage(h) { return 'The Hotel Desk account for ' + (h ? h.name : 'this hotel') + ' is turned off. Please contact your Hotel Desk provider.'; }
+  offMessage(h) { if (h && h.status === 'deleted') return 'This hotel is turned off. Please contact your Hotel Desk provider.'; return 'The Hotel Desk account for ' + (h ? h.name : 'this hotel') + ' is turned off. Please contact your Hotel Desk provider.'; }
   // Who is this browser, and which hotel are they working in?
   whoami(s) {
     const u = s.user;
     if (u.role === 'master') {
       if (!s.as) return { user: { email: u.email, name: u.name, role: 'master', master: true, recovery: !!u.rc, trivedi: !!u.trivedi }, hotel: null };
-      const h = this.hotel(s.as); if (!h) { this.sql.exec("UPDATE d_sessions SET as_hotel='' WHERE h=?", s.key); return { user: { email: u.email, name: u.name, role: 'master', master: true, recovery: !!u.rc, trivedi: !!u.trivedi }, hotel: null }; }
+      const h = this.hotel(s.as); if (!h || h.status === 'deleted') { this.sql.exec("UPDATE d_sessions SET as_hotel='' WHERE h=?", s.key); return { user: { email: u.email, name: u.name, role: 'master', master: true, recovery: !!u.rc, trivedi: !!u.trivedi }, hotel: null }; }
       return { user: { email: u.email, name: u.name, role: 'owner', master: true, recovery: !!u.rc, trivedi: !!u.trivedi }, hotel: this.hotelPub(h) };
     }
     const home = this.hotel(u.hotel); if (!home) throw err(403, 'This login is not attached to a hotel any more.');
@@ -220,12 +240,13 @@ export class DirectoryCore {
       return { status: 200, json: { key: k } };
     }
     if (p === '/internal/hotels') { if (!req.internal) throw err(404, 'Not found.'); return { status: 200, json: { hotels: this.allHotels().filter(h => h.status === 'active').map(h => ({ id: h.id, name: h.name, tz: h.tz, slug: this.ensureSlug(h).slug })) } }; }
+    if (p === '/internal/binSweep') { if (!req.internal || !POST) throw err(404, 'Not found.'); return ok({ wipes: this.binSweep() }); }
     if (p === '/internal/access') {   // My account page: which hotels may this e-mail open, and as what? Names, ids and roles only (only our own Worker can ask, after Ledger Desk vouched for the e-mail)
       if (!req.internal) throw err(404, 'Not found.'); const email = normEmail((req.query || {}).email), u = validEmail(email) ? this.user(email) : null;
       if (!u || u.disabled) return { status: 200, json: { linked: false, master: false, hotels: [] } };
       const one = (h, role) => ({ id: h.id, name: h.name, role, roleName: ROLE_NAME[role] || role, status: h.status });
       let list;
-      if (u.role === 'master') list = this.allHotels().map(h => one(h, 'master'));   // the master can open every hotel, turned off or not
+      if (u.role === 'master') list = this.liveHotels().map(h => one(h, 'master'));   // the master can open every hotel, turned off or not
       else { const home = this.hotel(u.hotel); list = [home].concat((u.access || []).map(i => this.hotel(i))).filter(h => h && h.status === 'active').map(h => one(h, this.roleAt(u, h))); }
       list = [...new Map(list.map(h => [h.id, h])).values()].sort((a, b) => a.name.localeCompare(b.name));
       return { status: 200, json: { linked: true, master: u.role === 'master', hotels: list } };
@@ -334,7 +355,7 @@ export class DirectoryCore {
     if (p === '/auth/logout' && POST) { this.sql.exec('DELETE FROM d_sessions WHERE h=?', s.key); return { status: 200, json: { ok: true }, cookie: this.cookie('', 0) }; }
     if (p === '/auth/overview') {   // Owner view / widget (hotel-overview.js): every hotel this login may open, each with the login's role there. Only our own Worker asks (index.js).
       if (!req.internal) throw err(404, 'Not found.'); const u = s.user, mk = (h, role, master) => ({ user: { email: u.email, name: u.name, role, title: u.title || '', master }, hotel: { ...this.hotelPub(h), contact: h.trial ? this.masterEmail() : undefined } });
-      if (u.role === 'master') return { status: 200, json: { list: this.allHotels().filter(h => h.status === 'active').map(h => mk(h, 'owner', true)) } };
+      if (u.role === 'master') return { status: 200, json: { list: this.liveHotels().filter(h => h.status === 'active').map(h => mk(h, 'owner', true)) } };
       const home = this.hotel(u.hotel); if (!home || home.status !== 'active') throw err(403, this.offMessage(home));
       const hs = [home].concat((u.access || []).map(i => this.hotel(i)).filter(x => x && x.status === 'active' && x.id !== home.id));
       return { status: 200, json: { list: hs.map(h => mk(h, this.roleAt(u, h), false)) } };
@@ -365,11 +386,11 @@ export class DirectoryCore {
           .filter(u => u.email !== me.email && u.email !== ownerEmail && (u.access || []).includes(cur)).map(sharedView);
         return mine.concat(others).sort((a, b) => (a.homeHotel ? 1 : 0) - (b.homeHotel ? 1 : 0) || HOTEL_ROLES.indexOf(a.role) - HOTEL_ROLES.indexOf(b.role) || a.name.localeCompare(b.name));
       };
-      if (p === '/account/users') return { status: 200, json: { users: list(), may, canAccess, hotels: canAccess ? (me.role === 'master' ? [...new Set([cur, ...this.allHotels().map(x => x.id)])] : owned).map(i => this.hotel(i)).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name)).map(x => ({ id: x.id, name: x.name, active: x.status === 'active', current: x.id === cur })) : [], mailOn: !!(this.kv('mail', null) || {}).user } };
+      if (p === '/account/users') return { status: 200, json: { users: list(), may, canAccess, hotels: canAccess ? (me.role === 'master' ? [...new Set([cur, ...this.liveHotels().map(x => x.id)])] : owned).map(i => this.hotel(i)).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name)).map(x => ({ id: x.id, name: x.name, active: x.status === 'active', current: x.id === cur })) : [], mailOn: !!(this.kv('mail', null) || {}).user } };
       // Sets u.access to exactly `chosen` for the hotels the editor owns; entries the editor may not touch stay as they were.
       // The master may also give a hotel of another owner (the old behaviour); such entries are only removed when the master sends accessAll: true.
       const setAccess = (u, chosen, all) => {
-        const grantable = me.role === 'master' ? this.allHotels().map(x => x.id) : owned, touch = me.role === 'master' && all ? grantable : owned;
+        const grantable = me.role === 'master' ? this.liveHotels().map(x => x.id) : owned, touch = me.role === 'master' && all ? grantable : owned;
         const want = [...new Set((Array.isArray(chosen) ? chosen : []).map(String))].filter(i => i !== cur && i !== u.hotel), old = u.access || [];
         for (const i of want) {
           const x = this.hotel(i); if (!x) throw err(404, 'One of those hotels was not found.');
@@ -464,7 +485,7 @@ export class DirectoryCore {
     if (me.role !== 'master') throw err(403, 'Only the master account can do that.');
     if (p === '/master/hotels') {
       const cnt = {}; for (const r of this.rows("SELECT hotel, COUNT(*) n FROM d_users WHERE hotel<>'' GROUP BY hotel")) cnt[r.hotel] = r.n;
-      const all = this.allHotels(), per = {}; for (const h of all) if (h.ownerEmail) per[h.ownerEmail] = (per[h.ownerEmail] || 0) + 1;
+      const all = this.liveHotels(), per = {}; for (const h of all) if (h.ownerEmail) per[h.ownerEmail] = (per[h.ownerEmail] || 0) + 1;
       const hotels = all.map(h => this.ensureSlug(h)).sort((a, b) => a.name.localeCompare(b.name)).map(h => { const o = h.ownerEmail ? this.user(h.ownerEmail) : null; return { ...h, trial: this.trialOf(h), users: cnt[h.id] || 0, ownerName: o ? o.name : '', ownerSignedIn: !!(o && o.lastLogin), ownerHotels: h.ownerEmail ? per[h.ownerEmail] || 1 : 0 }; });
       const owners = this.rows("SELECT data FROM d_users WHERE hotel<>''").map(x => JSON.parse(x.data)).filter(u => u.role === 'owner' && !u.disabled).map(u => ({ email: u.email, name: u.name || u.email, hotels: per[u.email] || 0 })).sort((a, b) => a.name.localeCompare(b.name));
       const m = this.kv('mail', null) || {};
@@ -480,6 +501,7 @@ export class DirectoryCore {
     }
     if (p === '/master/hotelSave' && POST) {
       let h = b.id ? this.hotel(b.id) : null; const isNew = !h; if (b.id && !h) throw err(404, 'That hotel was not found.');
+      if (h && h.status === 'deleted') throw err(409, BIN_MSG);
       const name = clip(b.name, 80); if (!name) throw err(400, 'Type the hotel\'s name.');
       if (b.paidThrough && !/^\d{4}-\d{2}-\d{2}$/.test(b.paidThrough)) throw err(400, 'Check the paid-through date.');
       let owner = null, existing = null, out = {};
@@ -513,34 +535,66 @@ export class DirectoryCore {
       if (existing) { this.saveUser(existing); out = { existingOwner: existing.name || existing.email }; }
       this.log(me.email, (isNew ? 'added hotel ' : 'changed hotel ') + h.name); return ok({ id: h.id, ...out });
     }
-    // Delete a hotel for good (owner, Dec 4: the old test hotels). The master must type the hotel's name exactly. The hotel, its logins and their
-    // sign-ins are removed here; other logins lose access to it; hotel.js then wipes the hotel's own stored data (reservations, folios, setup).
+    // Delete a hotel (owner, Dec 4: the old test hotels; Dec 20: it now goes to the Deleted hotels bin and stays 180 days, so a mistake can be undone).
+    // The master must type the hotel's name exactly. Nothing is erased: the hotel is only marked deleted (status 'deleted'), everybody at it is signed out and
+    // its logins cannot sign in ("This hotel is turned off"); Channex is disconnected; its own stored data stays untouched. Restore puts it all back.
+    // Erase now (/master/binErase, Master key + name) and the automatic erase after BIN_DAYS days (/internal/binSweep) do the old full wipe (eraseHotel).
     if (p === '/master/hotelDelete' && POST) {
-      const h = this.hotel(b.id); if (!h) throw err(404, 'That hotel was not found.');
+      const h = this.hotel(b.id); if (!h || h.status === 'deleted') throw err(404, 'That hotel was not found.');
       if (String(b.confirm || '').trim() !== h.name) throw err(400, 'Type the hotel\'s name exactly (' + h.name + ') to delete it.');
+      const snap = { users: [], chx: {} };
+      this.sql.exec('DELETE FROM d_sessions WHERE email IN (SELECT email FROM d_users WHERE hotel=?)', h.id);   // everyone whose home is this hotel is signed out at once
       for (const u of this.rows('SELECT data FROM d_users').map(x => JSON.parse(x.data))) {
-        const acc = (u.access || []).filter(x => x !== h.id);
-        if (u.hotel === h.id) { if (acc.length) { u.hotel = acc[0]; u.access = acc.filter(x => x !== acc[0]); this.saveUser(u); } else { this.sql.exec('DELETE FROM d_sessions WHERE email=?', u.email); this.sql.exec('DELETE FROM d_tokens WHERE email=?', u.email); this.sql.exec('DELETE FROM d_users WHERE email=?', u.email); } }
-        else if ((u.access || []).includes(h.id)) { u.access = acc; this.saveUser(u); }
+        if (u.hotel === h.id) {
+          snap.users.push(JSON.parse(JSON.stringify(u)));   // the login exactly as stored (kept only in the bin record, never shown)
+          const acc = (u.access || []).filter(x => x !== h.id && ((this.hotel(x) || {}).status !== 'deleted'));
+          if (acc.length) { u.hotel = acc[0]; u.access = acc.filter(x => x !== acc[0]); this.saveUser(u); }   // a login that can open another hotel goes there; the others stay as they are and are blocked because their hotel is turned off
+        }
       }
-      this.sql.exec("UPDATE d_sessions SET as_hotel='' WHERE as_hotel=?", h.id); this.sql.exec('DELETE FROM d_hotels WHERE id=?', h.id); { const m = this.kv('chxmap', {}); for (const k of Object.keys(m)) if (m[k].hotel === h.id) delete m[k]; this.setKv('chxmap', m); }
-      this.log(me.email, 'deleted hotel ' + h.name + ' (' + h.id + ')'); return ok({ wipe: h.id, name: h.name });
+      this.sql.exec("UPDATE d_sessions SET as_hotel='' WHERE as_hotel=?", h.id);
+      { const m = this.kv('chxmap', {}); for (const k of Object.keys(m)) if (m[k].hotel === h.id) { snap.chx[k] = m[k]; delete m[k]; } this.setKv('chxmap', m); }
+      this.setKv('bin:' + h.id, snap);
+      h.deleted = { at: now(), by: clip(me.name || me.email, 80), byEmail: me.email, prev: h.status === 'off' ? 'off' : 'active' }; h.status = 'deleted'; this.saveHotel(h);
+      this.log(me.email, 'moved hotel ' + h.name + ' (' + h.id + ') to Deleted hotels'); return ok({ binned: h.id, name: h.name, eraseOn: h.deleted.at + BIN_DAYS * 864e5 });
+    }
+    if (p === '/master/bin') {   // the Deleted hotels list: name, who and when, and the day it is erased for good (never anything from the hotel's data or logins)
+      const list = this.allHotels().filter(h => h.status === 'deleted').sort((a, b) => ((b.deleted || {}).at || 0) - ((a.deleted || {}).at || 0)).map(h => ({ id: h.id, name: h.name, deletedAt: (h.deleted || {}).at || 0, deletedBy: (h.deleted || {}).by || '', eraseOn: ((h.deleted || {}).at || 0) + BIN_DAYS * 864e5, users: ((this.kv('bin:' + h.id, null) || {}).users || []).length }));
+      return { status: 200, json: { list, days: BIN_DAYS, mkSet: this.mkSet(this.user(me.email)) } };
+    }
+    if (p === '/master/binRestore' && POST) {
+      const h = this.hotel(b.id); if (!h || h.status !== 'deleted') throw err(404, 'That hotel is not in Deleted hotels.');
+      const snap = this.kv('bin:' + h.id, { users: [], chx: {} });
+      for (const old of snap.users || []) {   // put each login back; a password changed meanwhile is kept
+        const cur = this.user(old.email);
+        if (!cur) this.saveUser(old); else if (cur.hotel !== h.id) { cur.hotel = old.hotel; cur.access = old.access || []; this.saveUser(cur); }
+      }
+      { const m = this.kv('chxmap', {}); for (const k of Object.keys(snap.chx || {})) if (!m[k] || m[k].hotel === h.id) m[k] = snap.chx[k]; this.setKv('chxmap', m); }
+      h.status = (h.deleted || {}).prev === 'off' ? 'off' : 'active'; delete h.deleted; this.saveHotel(h); this.sql.exec('DELETE FROM d_kv WHERE k=?', 'bin:' + h.id);
+      this.log(me.email, 'restored hotel ' + h.name + ' (' + h.id + ') from Deleted hotels'); return ok({ restored: h.id, name: h.name });
+    }
+    if (p === '/master/binErase' && POST) {   // Erase now: needs the Master key and the hotel's name, then the full wipe
+      const h = this.hotel(b.id); if (!h || h.status !== 'deleted') throw err(404, 'That hotel is not in Deleted hotels.');
+      const mu = this.user(me.email);
+      if (!this.mkSet(mu)) throw err(400, 'Make your Master key first (top of the Hotels page, Master key > Make a Master key), then erase. Nothing was erased.');
+      if (!this.mkOk(mu, b.mkey)) throw err(403, 'That Master key is not right. Nothing was erased.');
+      if (String(b.confirm || '').trim() !== h.name) throw err(400, 'Type the hotel\'s name exactly (' + h.name + ') to erase it for good. Nothing was erased.');
+      this.eraseHotel(h); this.log(me.email, 'erased hotel ' + h.name + ' (' + h.id + ') for good (Erase now)'); return ok({ wipe: h.id, name: h.name });
     }
     if (p === '/master/trialEnd' && POST) {   // a free-trial hotel: make it a normal (paid) hotel, or give it more days
-      const h = this.hotel(b.id); if (!h) throw err(404, 'That hotel was not found.'); if (!h.trial) throw err(400, 'This hotel is not on a free trial.');
+      const h = this.hotel(b.id); if (!h) throw err(404, 'That hotel was not found.'); if (h.status === 'deleted') throw err(409, BIN_MSG); if (!h.trial) throw err(400, 'This hotel is not on a free trial.');
       const days = Number(b.days) || 0;
       if (days > 0) { h.trial.until = Math.max(h.trial.until, now()) + Math.min(days, 90) * 864e5; this.log(me.email, 'gave ' + h.name + ' ' + days + ' more trial days'); }
       else { h.trialWas = h.trial; delete h.trial; if (h.note === 'Free trial') h.note = 'Was a free trial'; this.log(me.email, 'made ' + h.name + ' a paid hotel (trial ended)'); }
       this.saveHotel(h); return ok({ trial: this.trialOf(h) });
     }
     if (p === '/master/status' && POST) {   // the kill switch
-      const h = this.hotel(b.id); if (!h) throw err(404, 'That hotel was not found.'); if (!['active', 'off'].includes(b.status)) throw err(400, 'Pick on or off.');
+      const h = this.hotel(b.id); if (!h) throw err(404, 'That hotel was not found.'); if (h.status === 'deleted') throw err(409, BIN_MSG); if (!['active', 'off'].includes(b.status)) throw err(400, 'Pick on or off.');
       h.status = b.status; h.statusAt = now(); this.saveHotel(h);
       if (b.status === 'off') this.sql.exec('DELETE FROM d_sessions WHERE email IN (SELECT email FROM d_users WHERE hotel=?)', h.id);   // everyone at that hotel is signed out at once
       this.log(me.email, 'turned ' + h.name + ' ' + b.status); return ok();
     }
-    if (p === '/master/ownerInvite' && POST) { const h = this.hotel(b.id), u = h && h.ownerEmail && this.user(h.ownerEmail); if (!u) throw err(404, 'This hotel has no owner login.'); return ok(await this.invite(u, req.origin, me.name)); }
-    if (p === '/master/open' && POST) { if (!this.hotel(b.id)) throw err(404, 'That hotel was not found.'); this.sql.exec('UPDATE d_sessions SET as_hotel=? WHERE h=?', b.id, s.key); return ok(); }
+    if (p === '/master/ownerInvite' && POST) { const h = this.hotel(b.id), u = h && h.status !== 'deleted' && h.ownerEmail && this.user(h.ownerEmail); if (!u) throw err(404, 'This hotel has no owner login.'); return ok(await this.invite(u, req.origin, me.name)); }
+    if (p === '/master/open' && POST) { const oh = this.hotel(b.id); if (!oh) throw err(404, 'That hotel was not found.'); if (oh.status === 'deleted') throw err(409, BIN_MSG); this.sql.exec('UPDATE d_sessions SET as_hotel=? WHERE h=?', b.id, s.key); return ok(); }
     if (p === '/master/close' && POST) { this.sql.exec("UPDATE d_sessions SET as_hotel='' WHERE h=?", s.key); return ok(); }
     if (p === '/master/mail' && POST) {
       const m = this.kv('mail', null) || {}; const user = clip(b.user, 120);

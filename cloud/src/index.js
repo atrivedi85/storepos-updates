@@ -148,6 +148,7 @@ async function hotelPublic(req, env) {
 // Every 15 minutes: each active hotel reads the calendar links it imports, then runs its own timed rules (the hotel object does the work: hotel.js, kind 'cron').
 async function hotelCron(env) {
   let list = []; try { const r = await HOTEL_DIR(env).fetch(new Request('https://trivedipos.com/hotel/api/internal/hotels', { headers: { 'x-hd-kind': 'dir', 'x-hd-internal': '1' } })); list = (await r.json()).hotels || []; } catch (e) { return; }
+  try { await HOTEL_DIR(env).fetch(new Request('https://trivedipos.com/hotel/api/internal/binSweep', { method: 'POST', headers: { 'x-hd-kind': 'dir', 'x-hd-internal': '1', 'Content-Type': 'application/json' }, body: '{}' })); } catch (e) { /* Deleted hotels bin: hotels kept 180 days are erased for good; tried again at the next run */ }
   // One hotel after the other, each on its own: a hotel that fails (or is slow) never stops the rest. A hotel that is switched off is not in the list.
   for (const h of list) { try { await env.HOTEL.get(env.HOTEL.idFromName('h:' + h.id)).fetch(new Request('https://trivedipos.com/hotel/api/cron', { method: 'POST', headers: { 'x-hd-kind': 'cron', 'x-hd-hotel': encodeURIComponent(JSON.stringify(h)), 'Content-Type': 'application/json' }, body: '{}' })); } catch (e) { /* the next run tries again */ } }
 }
