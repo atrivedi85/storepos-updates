@@ -7,7 +7,7 @@ set -e
 cd "$(dirname "$0")"
 rm -rf public && mkdir -p public/pos/lib
 cp -r site/. public/
-cp ../source/app/index.html ../source/app/web-shim.js ../source/app/android-shim.js ../source/app/package.json ../source/app/icon.png public/pos/
+cp ../source/app/index.html ../source/app/web-shim.js ../source/app/android-shim.js ../source/app/package.json ../source/app/icon.png ../source/app/askpos.js public/pos/
 cp ../source/app/lib/pdf.js ../source/app/lib/pdf.worker.js public/pos/lib/
 cp ../source/app/icon.png public/icon.png
 # Ledger Desk (trivedipos.com/books)
