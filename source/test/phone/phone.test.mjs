@@ -1,0 +1,87 @@
+// Store POS Back Office, phone layout: checks in a pretend browser (jsdom) that the phone screens appear ONLY in the web back office on a narrow screen
+// and never on the register / tablet / a wide browser, that the roles are respected, and that the phone maths and item changes are right. Made-up data.
+//   NODE_PATH=/opt/npm-tools/node_modules node --no-warnings source/test/phone/phone.test.mjs "$PWD"
+import assert from 'node:assert/strict'; import fs from 'node:fs'; import path from 'node:path'; import { createRequire } from 'node:module';
+import { phoneHtml } from './page.mjs';
+const repo = process.argv[2] || process.cwd(), require = createRequire('/opt/npm-tools/node_modules/'), { JSDOM } = require('jsdom');
+const wait = ms => new Promise(r => setTimeout(r, ms)); let n = 0;
+const t = async (name, fn) => { await fn(); n++; console.log('ok  ' + name); };
+async function open(fake, narrow = true, pre) {
+  const dom = new JSDOM(phoneHtml(repo, fake), { runScripts: 'dangerously', pretendToBeVisual: true, url: 'https://trivedipos.com/pos/', beforeParse(w) {
+    w.matchMedia = q => ({ matches: narrow && /max-width:\s*599px/.test(q), media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
+    w.HTMLElement.prototype.scrollIntoView = function () {}; w.scrollTo = () => {}; if (pre) pre(w);
+  } });
+  await wait(700); return dom.window;
+}
+const ev = (w, c) => w.eval(c), cls = w => w.document.body.className, tabs = w => [...w.document.querySelectorAll('footer.phnav button')].map(b => b.textContent.replace(/[^A-Za-z]/g, ''));
+
+await t('the web back office on a phone: the phone layout is on, Today shows and the five tabs are there', async () => {
+  const w = await open({ role: 'owner' }); assert.match(cls(w), /bo-phone/); assert.equal(ev(w, 'S.screen'), 'today'); assert.deepEqual(tabs(w), ['Today', 'Sales', 'Items', 'Reports', 'More']);
+  const txt = w.document.querySelector('.ph').textContent; assert.match(txt, /Sample Smoke Shop/); assert.match(txt, /Sales so far/); assert.match(txt, /Average sale/); assert.match(txt, /Cash and card/); assert.match(txt, /Refunds/); assert.match(txt, /vs .* so far|No sales this time last week/);
+});
+await t('the register program (not the web back office) never gets the phone layout, even in a narrow window', async () => {
+  const w = await open({ role: 'owner', web: false }, true); assert.ok(!/bo-phone/.test(cls(w)), cls(w)); assert.equal(w.document.querySelector('footer.phnav'), null); assert.equal(ev(w, 'PH()'), false); assert.equal(ev(w, 'WEB'), false);
+  assert.equal(ev(w, 'S.screen'), 'register', 'it still starts on the register'); ev(w, "S.screen='home';render()"); assert.equal(w.document.querySelector('.ph'), null);
+});
+await t('a wide browser on the web back office keeps the normal wide screens', async () => {
+  const w = await open({ role: 'owner' }, false); assert.ok(!/bo-phone/.test(cls(w))); assert.equal(ev(w, 'S.screen'), 'register'); assert.equal(w.document.querySelector('footer.phnav'), null); assert.ok(w.document.querySelector('footer .nav'));
+});
+await t('"Use the full layout" turns the phone layout off and it stays off after a reload', async () => {
+  const w = await open({ role: 'owner' }); ev(w, "A.phMore({v:'full'})"); assert.ok(!/bo-phone/.test(cls(w))); assert.equal(w.localStorage.getItem('bo_layout'), 'full'); assert.equal(ev(w, 'PH()'), false);
+});
+await t('every phone style rule starts with body.bo-phone (so nothing can reach the register)', () => {
+  const html = fs.readFileSync(path.join(repo, 'source/app/index.html'), 'utf8'), i = html.indexOf('/* ---- Phone back office (web only)'), j = html.indexOf('</style>', i); assert.ok(i > 0 && j > i);
+  const css = html.slice(i, j).replace(/\/\*[\s\S]*?\*\//g, ''); let depth = 0, sel = '', bad = [];
+  for (const ch of css) { if (ch === '{') { if (depth === 0 && !sel.trim().split(',').every(s => s.trim().startsWith('body.bo-phone'))) bad.push(sel.trim().slice(0, 80)); depth++; sel = ''; } else if (ch === '}') { depth--; sel = ''; } else if (depth === 0) sel += ch; }
+  assert.deepEqual(bad, [], 'rules not scoped: ' + bad.join(' | '));
+});
+{
+  const w = await open({ role: 'owner' });
+  await t('Today maths: totals, average, cash and card, other tenders, refunds, vs last week', () => {
+    const k = ev(w, `JSON.stringify(phKpis({total:1200,n:40,tend:{Cash:300,Credit:500,Debit:100,EBT:50},refN:2,refunds:-30},{total:1000,n:35}))`), x = JSON.parse(k);
+    assert.deepEqual([x.total, x.n, x.avg, x.cash, x.card, x.other, x.refN, x.refAmt, x.delta, x.pct], [1200, 40, 30, 300, 600, 50, 2, 30, 200, 20]);
+    const e = JSON.parse(ev(w, 'JSON.stringify(phKpis({total:0,n:0,tend:{}},{total:0,n:0}))')); assert.deepEqual([e.avg, e.pct, e.weekTotal], [0, null, 0]);
+  });
+  await t('the Today numbers on screen match the pretend store', async () => {
+    const R = JSON.parse(ev(w, 'JSON.stringify(S.ph.T.R)')); const txt = w.document.querySelector('.ph').textContent;
+    assert.ok(txt.includes('$' + R.total.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })), 'sales so far shown'); assert.ok(R.n > 10);
+  });
+  await t('Sales: the list, a period, the search, and a sale opens to its items', async () => {
+    ev(w, "A.go({v:'phsales'})"); await wait(300); assert.ok(w.document.querySelectorAll('.phsale').length > 5); ev(w, "A.phSR({v:'yesterday'})"); await wait(300); assert.match(w.document.querySelector('.phsum').textContent, /transactions/);
+    ev(w, "document.querySelector('.phsale').click()"); assert.ok(w.document.querySelector('.phdet'));
+  });
+  await t('Items: search, low-stock list, and a price and stock change is saved and logged', async () => {
+    ev(w, "A.go({v:'items'})"); const low = ev(w, 'phLow().length'); assert.ok(low >= 3); ev(w, "A.phIF({v:'low'})"); assert.equal(w.document.querySelectorAll('.phsale').length, low);
+    const sku = ev(w, 'phLow()[0].sku'); ev(w, `A.phItem({v:'${sku}'})`); w.document.querySelector('#phPrice').value = '13.49'; w.document.querySelector('#phStock').value = '24'; ev(w, `A.phItemSave({v:'${sku}'})`);
+    const p = ev(w, `JSON.stringify(findSku('${sku}'))`), q = JSON.parse(p); assert.equal(q.price, 13.49); assert.equal(q.stock, 24); const lg = JSON.parse(ev(w, 'JSON.stringify(S.invlog.at(-1))')); assert.equal(lg.change, 24); assert.equal(lg.after, 24); assert.match(lg.reason, /phone/);
+    assert.ok(ev(w, 'phLow().length') === low - 1, 'no longer low'); assert.equal(JSON.parse(ev(w, 'JSON.stringify(__FAKE_STATE.puts.at(-1)[1])')).price, 13.49, 'saved to the store data like the wide screen does');
+  });
+  await t('Reports: summary, best sellers, categories, cashiers and payments each show something', async () => {
+    ev(w, "A.go({v:'reports'})"); await wait(300);
+    for (const k of ['summary', 'best', 'cats', 'cash', 'pay']) { ev(w, `A.phRT({v:'${k}'})`); await wait(250); assert.ok(w.document.querySelector('.ph').textContent.length > 120, k); }
+    ev(w, "A.phRT({v:'cash'})"); await wait(300); assert.match(w.document.querySelector('.ph').textContent, /Sam|Dana|Priya/);
+  });
+  await t('Members: the owner reaches it from More; it opens the members list', async () => {
+    ev(w, "A.go({v:'home'})"); assert.match(w.document.querySelector('.ph').textContent, /Members/); ev(w, "A.phMore({v:'members'})"); await wait(300); assert.match(w.document.body.textContent, /who can open Sample Smoke Shop/);
+  });
+  await t('Notifications: choices load, and a change is sent to the server', async () => {
+    const calls = []; const f = w.fetch; w.fetch = (u, i) => { calls.push([String(u), i && i.body]); return f(u, i); };
+    ev(w, "A.go({v:'phnotif'})"); await wait(300); assert.match(w.document.querySelector('.ph').textContent, /End-of-day summary/);
+    const box = w.document.querySelector('[data-pf="low"]'); box.checked = false; box.dispatchEvent(new w.Event('change', { bubbles: true })); await wait(100);
+    const c = calls.find(x => x[0].includes('/api/pos/push/prefs') && x[1]); assert.ok(c); assert.equal(JSON.parse(c[1]).prefs.low, false);
+  });
+}
+await t('roles: a cashier sees Today (counts only), Sales and More; no Items, no Reports, no money', async () => {
+  const w = await open({ role: 'cashier' }); assert.deepEqual(tabs(w), ['Today', 'Sales', 'More']); const txt = w.document.querySelector('.ph').textContent; assert.match(txt, /Sales so far/); assert.ok(!/\$\d/.test(txt), 'no money for a cashier: ' + txt);
+  ev(w, "A.go({v:'reports'})"); assert.notEqual(ev(w, 'S.screen'), 'reports'); ev(w, "A.go({v:'home'})"); assert.ok(!/Members/.test(w.document.querySelector('.ph').textContent));
+});
+await t('roles: "Reports only" sees Today, Sales, Items (look only) and Reports; it cannot change an item', async () => {
+  const w = await open({ role: 'reports' }); assert.deepEqual(tabs(w), ['Today', 'Sales', 'Items', 'Reports', 'More']);
+  const sku = ev(w, 'S.products[0].sku'), price = ev(w, 'S.products[0].price'); ev(w, `A.go({v:'items'});A.phItem({v:'${sku}'})`); assert.equal(w.document.querySelector('#phPrice').disabled, true); assert.equal(w.document.querySelector('[data-a="phItemSave"]'), null);
+  w.document.querySelector('#phPrice').disabled = false; w.document.querySelector('#phPrice').value = '1'; ev(w, `A.phItemSave({v:'${sku}'})`); assert.equal(ev(w, 'S.products[0].price'), price, 'the server-side rule is also checked in the code, not only by the disabled box');
+});
+await t('roles: a manager changes items and sees reports but has no Members or Settings', async () => {
+  const w = await open({ role: 'manager' }); ev(w, "A.go({v:'home'})"); const txt = w.document.querySelector('.ph').textContent; assert.ok(!/Members/.test(txt) && !/Settings/.test(txt)); assert.match(txt, /Transactions/);
+  assert.equal(ev(w, "can('items_edit')"), true);
+});
+console.log('phone layout tests: ' + n + ' groups ALL PASSED'); process.exit(0);

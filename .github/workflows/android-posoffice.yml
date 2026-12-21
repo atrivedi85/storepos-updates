@@ -1,0 +1,63 @@
+name: Store POS Back Office Android app
+on:
+  push:
+    paths: ['android-posoffice/**', '.github/workflows/android-posoffice.yml']   # every branch is built (a test build), only main is published
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Signing key (from repository secrets, if set)
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KS_B64" ]; then echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.jks"; echo "KS_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"; echo "SIGNED=release" >> "$GITHUB_ENV"; else echo "SIGNED=debug" >> "$GITHUB_ENV"; fi
+      - name: Firebase settings for phone notifications (from the repository secret, if set; the app builds fine without it)
+        env:
+          GS: ${{ secrets.POSOFFICE_GOOGLE_SERVICES }}
+          GSB: ${{ secrets.POSOFFICE_GOOGLE_SERVICES_B64 }}
+        run: |
+          if [ -n "$GS" ]; then printf '%s' "$GS" > android-posoffice/app/google-services.json; echo "Notifications: on"
+          elif [ -n "$GSB" ]; then echo "$GSB" | base64 -d > android-posoffice/app/google-services.json; echo "Notifications: on (from the base64 secret)"
+          else echo "Notifications: off (no POSOFFICE_GOOGLE_SERVICES secret)"; fi
+      - name: Home-screen widget maths test (plain Java)
+        run: sh android-posoffice/test/run-widget-test.sh
+      - name: Build APK and Play Store bundle
+        env:
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          VERSION_CODE: ${{ github.run_number }}
+        run: |
+          export VERSION_NAME=$(tr -d ' \r\n' < android-posoffice/version.txt)
+          set -o pipefail
+          gradle -p android-posoffice assembleRelease bundleRelease --no-daemon --stacktrace 2>&1 | tee build.log
+      - name: Publish to the posoffice-android-latest release
+        if: github.ref == 'refs/heads/main'   # a test build from another branch is built but never published
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android-posoffice/app/build/outputs/apk/release/app-release.apk PosOffice.apk
+          cp android-posoffice/app/build/outputs/bundle/release/app-release.aab PosOffice.aab
+          V=$(tr -d ' \r\n' < android-posoffice/version.txt)
+          printf '{"version":"%s","build":%s,"signed":"%s","commit":"%s"}\n' "$V" "${{ github.run_number }}" "$SIGNED" "${{ github.sha }}" > posoffice-android-build.json
+          gh release view posoffice-android-latest >/dev/null 2>&1 || gh release create posoffice-android-latest --title "Store POS Back Office for Android" --notes "Latest Android build of Store POS Back Office." --latest=false
+          gh release upload posoffice-android-latest PosOffice.apk PosOffice.aab posoffice-android-build.json --clobber
+      - name: Save the build log if something failed
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ -f build.log ] || echo "no build log (failed before the build step)" > build.log
+          mkdir -p /tmp/logrepo && cp build.log /tmp/logrepo/build.log && cd /tmp/logrepo
+          echo "run ${{ github.run_number }} commit ${{ github.sha }}" > info.txt
+          git init -q && git add . && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "build log ${{ github.run_number }}"
+          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" HEAD:ci-logs-posoffice

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Store POS Back Office</string>
+    <string name="widget_small_desc">Up to 4 store numbers you choose: today\'s sales, number of sales, cash, card and more (small)</string>
+    <string name="widget_medium_desc">Up to 8 store numbers you choose: today\'s sales, number of sales, average, cash, card, refunds, yesterday and this week</string>
+</resources>

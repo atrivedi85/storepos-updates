@@ -9,6 +9,7 @@
 // valid account session AND is a current member; removing a member closes their connections at once, and the store PC
 // only answers an account-made device token when the relay vouches for that same person on the same request.
 import * as SPEECH from './speech.js';
+import { pushTables, validToken, cleanPrefs, prefsOf, pushReady, sendTo, widgetStore, pushAfterTotals, localParts, addDays } from './pos-push.js';
 const ROLES = ['owner', 'manager', 'cashier', 'reports'];
 const ID = /^[A-Za-z0-9_-]{16,64}$/;
 const validWrapped = k => typeof k === 'string' && /^[A-Za-z0-9+/=]{300,1200}$/.test(k);
@@ -17,6 +18,8 @@ export function posInit(sql) {
   sql.exec(`CREATE TABLE IF NOT EXISTS stores(id TEXT PRIMARY KEY, name TEXT NOT NULL, owner TEXT NOT NULL, created INTEGER NOT NULL, dev_hash TEXT, devices TEXT, seen INTEGER);
     CREATE TABLE IF NOT EXISTS pos_daily(store_id TEXT NOT NULL, day TEXT NOT NULL, data TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(store_id, day));
     CREATE TABLE IF NOT EXISTS store_members(store_id TEXT NOT NULL, user TEXT NOT NULL, role TEXT NOT NULL, wrapped TEXT, added_by TEXT, created INTEGER NOT NULL, PRIMARY KEY(store_id, user));`);
+  pushTables(sql);
+  try { sql.exec('ALTER TABLE stores ADD COLUMN tz TEXT'); } catch (e) { /* already there */ }
   try { sql.exec('ALTER TABLE sessions ADD COLUMN created INTEGER'); } catch (e) { /* already there */ }
   try { sql.exec('ALTER TABLE sessions ADD COLUMN ua TEXT'); } catch (e) { /* already there */ }
   try { sql.exec('ALTER TABLE sessions ADD COLUMN ip TEXT'); } catch (e) { /* already there */ }
@@ -40,6 +43,7 @@ export function cleanDay(d) {
   if (!d || typeof d !== 'object' || !/^\d{4}-\d{2}-\d{2}$/.test(d.day || '')) return null;
   const obj = (o, n, f) => Object.fromEntries(Object.entries(o && typeof o === 'object' && !Array.isArray(o) ? o : {}).slice(0, n).map(([k, v]) => [txt(k, 40).replace(/\d{6,}/g, '#'), f(v)]));
   return { day: d.day, sales: Math.max(0, Math.round(num(d.sales))), amount: num(d.amount), refunds: Math.max(0, Math.round(num(d.refunds))), refundAmt: num(d.refundAmt), tax: num(d.tax), discount: num(d.discount),
+    ...['noSale', 'lowStock'].reduce((o, k) => (d[k] == null ? o : { ...o, [k]: Math.max(0, Math.round(num(d[k]))) }), {}), ...(d.maxRefund == null ? {} : { maxRefund: Math.max(0, num(d.maxRefund)) }),
     pay: obj(d.pay, 12, num), hours: Array.from({ length: 24 }, (_, i) => Math.max(0, Math.round(num((d.hours || [])[i])))), cats: obj(d.cats, 40, v => ({ net: num(v && v.net), qty: num(v && v.qty) })),
     top: (Array.isArray(d.top) ? d.top : []).slice(0, 10).map(x => ({ name: txt(x && x.name, 60).replace(/\d{6,}/g, '#'), qty: num(x && x.qty), net: num(x && x.net) })) };
 }
@@ -119,9 +123,13 @@ export async function posPublic(L, req, url, H) {
     return H.json(200, { ok: true, members: L.rows('SELECT user FROM store_members WHERE store_id=?', st.id).map(r => r.user) });
   }
   if (p === '/api/pos/device/totals') {   // daily totals from the store PC (numbers only; checked and cut to size here)
-    const days = (Array.isArray(b.days) ? b.days : []).slice(0, 14).map(cleanDay).filter(Boolean);
+    const days = (Array.isArray(b.days) ? b.days : []).slice(0, 14).map(cleanDay).filter(Boolean), prev = {};
+    for (const d of days) { const r = L.one('SELECT data FROM pos_daily WHERE store_id=? AND day=?', st.id, d.day); if (r) { try { prev[d.day] = JSON.parse(r.data); } catch (e) { /* none */ } } }
+    let tz = ''; try { tz = String(b.tz || '').slice(0, 60); if (tz) new Intl.DateTimeFormat('en-US', { timeZone: tz }); } catch (e) { tz = ''; }
+    if (tz && tz !== st.tz) { L.sql.exec('UPDATE stores SET tz=? WHERE id=?', tz, st.id); st.tz = tz; }
     for (const d of days) L.sql.exec('INSERT OR REPLACE INTO pos_daily(store_id, day, data, at) VALUES(?,?,?,?)', st.id, d.day, JSON.stringify(d), H.now());
     L.sql.exec('DELETE FROM pos_daily WHERE store_id=? AND day<?', st.id, dayStr(H.now() - 400 * 864e5));
+    try { await pushAfterTotals(L, st, days, prev, H.now()); } catch (e) { /* a notification never stops the totals */ }
     return H.json(200, { ok: true, days: days.length });
   }
   if (p === '/api/pos/device/unlink') {
@@ -150,6 +158,37 @@ export async function posUser(L, req, url, me, s, H) {
   }
   if (!p.startsWith('/api/pos/')) return null;
 
+  // ---- the phone app "Store POS Back Office" (android-posoffice): widget numbers and notifications. Numbers only. ----
+  if (p === '/api/pos/widget') {   // every store this login belongs to: today, yesterday, this week. A cashier gets counts but no money.
+    const now = H.now(), since = addDays(localParts('', now).day, -16);
+    const stores = L.rows('SELECT s.id, s.name, s.seen, s.tz, m.role FROM store_members m JOIN stores s ON s.id=m.store_id WHERE m.user=? AND m.wrapped IS NOT NULL ORDER BY s.name LIMIT 20', me.username).map(r => {
+      const rows = L.rows('SELECT data, at FROM pos_daily WHERE store_id=? AND day>=? ORDER BY day', r.id, since), days = rows.map(x => { try { return JSON.parse(x.data); } catch (e) { return null; } }).filter(Boolean);
+      return widgetStore({ ...r, updated: rows.reduce((m, x) => Math.max(m, x.at || 0), 0) }, r.role, days, now);
+    });
+    return j(200, { ok: true, now, stores });
+  }
+  if (p === '/api/pos/push/sub' && req.method === 'POST') {   // this phone's Firebase token (the app sends it after sign-in)
+    const b = await H.jbody(4000); if (!validToken(b.token)) return j(400, { error: 'Bad phone token.' });
+    L.sql.exec('INSERT OR REPLACE INTO pos_push_sub(token,user,at) VALUES(?,?,?)', b.token, me.username, H.now());
+    L.sql.exec('DELETE FROM pos_push_sub WHERE user=? AND token NOT IN (SELECT token FROM pos_push_sub WHERE user=? ORDER BY at DESC LIMIT 6)', me.username, me.username);
+    return j(200, { ok: true });
+  }
+  if (p === '/api/pos/push/off' && req.method === 'POST') {
+    const b = await H.jbody(4000); L.sql.exec('DELETE FROM pos_push_sub WHERE token=? AND user=?', String(b.token || ''), me.username); return j(200, { ok: true });
+  }
+  if (p === '/api/pos/push/prefs' || p === '/api/pos/push/test') {
+    const b = req.method === 'POST' ? await H.jbody(4000) : {}, sid = String(b.storeId || url.searchParams.get('storeId') || '');
+    const m = ID.test(sid) ? member(L, sid, me.username) : null;
+    if (!m) return j(403, { error: 'You are not a member of that store.' });
+    if (!['owner', 'manager', 'reports'].includes(m.role)) return j(403, { error: 'Notifications are for owners, managers and reports logins.' });
+    if (p.endsWith('/test')) {
+      const toks = L.rows('SELECT token FROM pos_push_sub WHERE user=?', me.username).map(r => r.token);
+      if (!pushReady(L.env)) return j(200, { ok: true, ready: false, sent: 0, phones: toks.length });
+      return j(200, { ok: true, ready: true, phones: toks.length, sent: await sendTo(L, toks, { title: 'Store POS Back Office', body: 'This is a test. Notifications are working on this phone.', kind: 'test' }) });
+    }
+    if (req.method === 'POST' && b.prefs) L.sql.exec('INSERT OR REPLACE INTO pos_push_pref(store_id,user,data) VALUES(?,?,?)', sid, me.username, JSON.stringify(cleanPrefs(b.prefs)));
+    return j(200, { ok: true, prefs: prefsOf(L, sid, me.username), ready: pushReady(L.env), phones: L.one('SELECT COUNT(*) n FROM pos_push_sub WHERE user=?', me.username).n });
+  }
   if (p === '/api/pos/stores') {
     const list = L.rows('SELECT s.id, s.name, s.owner, s.seen, m.role, m.wrapped FROM store_members m JOIN stores s ON s.id=m.store_id WHERE m.user=? ORDER BY s.name', me.username)
       .map(r => ({ storeId: r.id, name: r.name, role: r.role, owner: label(L.findUser(r.owner)) || r.owner, wrappedKey: r.wrapped || null, pending: !r.wrapped, pcSeen: r.seen || 0 }));
