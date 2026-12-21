@@ -19,7 +19,7 @@ It is the short version. The long history is `hotel/README.md` (130 KB) and the 
   - Early check-in fee code ECI is never taxed.
   - **What's new** box plus a list under the bell: `hotel/app/whatsnew.js`.
     - **After every change staff will see, add an entry at the TOP of `WN_LIST`**: id = date + letter, then date, tag, title, 2-5 plain lines, and an optional one-line `hk` for housekeepers.
-- **Android app 1.1.0** is in Google Play production review (United States only) since Dec 20.
+- **Android app 1.1.0** is LIVE on Google Play (United States), approved Dec 20.
   - The store listing must not mention the card terminal, Booking.com / Expedia, or the free trial.
   - After approval, the owner tries the home-screen widget.
 - **Demo Inn** is filled with made-up guests (Dec 20) for Google's reviewers. Never put real guests there.
