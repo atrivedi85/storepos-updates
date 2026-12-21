@@ -162,7 +162,7 @@ def _guests(today, r, snap, kind):
 
 def _day_list(today, r, snap, kind):
     k = r.choice(["arrivals", "departures", "in_house", "checked_out"])
-    words = {"arrivals": ["who is arriving", "arrivals", "who arrives", "show arrivals"], "departures": ["who is leaving", "departures", "who departs", "show departures"],
+    words = {"arrivals": ["who is arriving", "arrivals", "who arrives", "show arrivals", "who is due in", "who is coming in", "who checks in"], "departures": ["who is leaving", "departures", "who departs", "show departures", "who is due out", "who is due out today", "which rooms are due out", "due outs", "who has to check out", "who is checking out", "list of due outs", "who is supposed to leave"],
              "in_house": ["who is in house", "guests in house", "who is staying"], "checked_out": ["who checked out", "checked out guests", "show checkouts"]}[k]
     base = r.choice(words)
     if k == "in_house" and r.random() < 0.5:
@@ -195,9 +195,9 @@ def _numbers(today, r, snap, kind):
 def _balances(today, r, snap, kind):
     t = r.randrange(4)
     if t == 0:
-        return r.choice(["who owes money", "guests who owe money", "who has a balance"]), {}
+        return r.choice(["who owes money", "guests who owe money", "who has a balance", "balances owed", "which rooms still owe money", "who has not paid", "unpaid balances", "who still owes us"]), {}
     if t == 1:
-        return r.choice(["balances for guests in house", "who owes money in house"]), {"scope": "in_house"}
+        return r.choice(["balances for guests in house", "who owes money in house", "who in house has not paid", "in house balances owed"]), {"scope": "in_house"}
     if t == 2:
         return r.choice(["balances including checked out guests", "all guests who owe money", "who owes us money, even checked out guests"]), {"scope": "all"}
     return "show balances", {}
@@ -342,7 +342,7 @@ def _charge(r, rm, P):
     amt = r.choice(amts)
     m, w = money(r, amt), where(r, rm)
     t = r.choice([f"charge {rm} {m} {code}", f"add {code} {m} to {w}", f"put {m} {code} on {rm}", f"{rm} owes {m} for {code}", f"bill {w} {m} for {code}",
-                  f"add a {code} to {rm} for {m}", f"{code} {m} room {rm}", f"post {code} {m} to {w}", f"charge {w} for {code} {m}", f"{rm} needs a {m} {code}"])
+                  f"add a {code} to {rm} for {m}", f"{code} {m} room {rm}", f"post {code} {m} to {w}", f"charge {w} for {code} {m}", f"{rm} needs a {m} {code}"] + ([f"{rm} wants a late check out, charge {m}", f"late check out for {rm} {m}", f"{w} stayed past 11, charge {m} late checkout"] if code == "late checkout" else []))
     if code == "pet fee" and r.random() < 0.4:
         t = r.choice([f"{rm} has a dog, add {m} pet fee", f"{w} has a pet, charge {m}"])
     return messy(t, r), P(room=rm, amount=amt, code=code)
@@ -369,7 +369,7 @@ def _action(today, r, snap, kind):
         amt = r.choice([20, 30, 50, 75, 100])
         return r.choice([f"re-check in {rm} for {w} nights, ${amt} damage", f"check out and re-check in {rm} for {w} nights and charge ${amt} for damages first"]), P(room=rm, nights=n, amount=amt)
     if a == "check_out":
-        return messy(r.choice([f"check out {rm}", f"checkout room {rm}", f"{rm} is leaving, check them out", f"please check out room {rm}", f"check out the guest in {rm}", f"{rm} checked out", f"{rm} left", f"{rm} is gone check them out", f"chk out {rm}"]), r), P(room=rm)
+        return messy(r.choice([f"check out {rm}", f"checkout room {rm}", f"{rm} is leaving, check them out", f"please check out room {rm}", f"check out the guest in {rm}", f"{rm} checked out", f"{rm} left", f"{rm} is gone check them out", f"chk out {rm}", f"{rm} is leaving", f"{rm} is leaving now", f"she paid, check her out of {rm}", f"he paid, check him out of {rm}", f"they paid, check out {rm}", f"{rm} dropped the key, check out", f"{rm} is done, check out", f"guest in {rm} is checking out", f"c/o {rm}", f"departure {rm} check out", f"{rm} turned in the key", f"check out {where(r, rm)} please"]), r), P(room=rm)
     if a == "check_in":
         if r.random() < 0.6:
             return r.choice([f"check in {nm}", f"check {nm} in", f"{nm} is here, check them in", f"checkin {nm}"]), P(name=nm)
@@ -377,11 +377,11 @@ def _action(today, r, snap, kind):
     if a == "extend":
         if r.random() < 0.3:
             d = r.choice(WEEKDAYS)
-            return r.choice([f"{rm} wants to stay till {d}", f"extend {rm} until {d}", f"keep room {rm} till {d}"]), P(room=rm, until=d)
+            return r.choice([f"{rm} wants to stay till {d}", f"extend {rm} until {d}", f"keep room {rm} till {d}", f"extend {rm} through {d}", f"{rm} is staying until {d}", f"let {rm} stay until {d}"]), P(room=rm, until=d)
         n, w = _nights(r)
-        return r.choice([f"extend {rm} {w} nights", f"add {w} nights to room {rm}", f"{rm} wants {w} more nights", f"extend room {rm} by {w} night" + ("s" if n > 1 else "")]), P(room=rm, nights=n)
+        return r.choice([f"extend {rm} {w} nights", f"add {w} nights to room {rm}", f"{rm} wants {w} more nights", f"extend room {rm} by {w} night" + ("s" if n > 1 else ""), f"add {w} more nights to {rm}", f"add {w} more nights to {rm}", f"{rm} is staying {w} more nights", f"{rm} wants to stay {w} more nights", f"keep {rm} for {w} more nights", f"{rm} needs {w} more nights", f"extend stay for {rm} {w} more nights", f"{rm} wants to extend {w} nights"]), P(room=rm, nights=n)
     if a == "move":
-        return r.choice([f"move {rm} to {rm2}", f"move the guest in {rm} to room {rm2}", f"switch {rm} to {rm2}", f"room move {rm} to {rm2}"]), P(room=rm, to=rm2)
+        return r.choice([f"move {rm} to {rm2}", f"move the guest in {rm} to room {rm2}", f"switch {rm} to {rm2}", f"room move {rm} to {rm2}", f"change room {rm} to {rm2}", f"change {rm} to room {rm2}", f"{rm} wants to change rooms, put them in {rm2}", f"{rm} needs a different room, give them {rm2}", f"transfer {rm} to {rm2}", f"put the guest in {rm} into {rm2}", f"room change {rm} to {rm2}"]), P(room=rm, to=rm2)
     if a == "post_charge" and r.random() < 0.5:
         return _charge(r, rm, P)
     if a == "post_charge":
@@ -400,7 +400,7 @@ def _action(today, r, snap, kind):
         if r.random() < 0.5:
             c = r.choice(CARDS)
             return r.choice([f"refund ${amt} to the {c} on {rm}", f"{rm} needs a ${amt} refund on their {c}"]), P(room=rm, amount=amt, method=c)
-        return r.choice([f"refund ${amt} cash to {rm}", f"give room {rm} ${amt} back in cash"]), P(room=rm, amount=amt, method="cash")
+        return messy(r.choice([f"refund ${amt} cash to {rm}", f"give room {rm} ${amt} back in cash", f"refund {rm} {amt} in cash", f"give {rm} their ${amt} back", f"{rm} needs ${amt} back, cash", f"cash refund ${amt} for room {rm}"]), r), P(room=rm, amount=amt, method="cash")
     if a == "room_status":
         cond = r.choice(["clean", "dirty", "ready"])
         if r.random() < 0.5:
@@ -420,10 +420,10 @@ def _action(today, r, snap, kind):
 
 
 # ---------- how_to: the employee asks HOW to do something (topic ids from hotel-help.js TOPICS / the HELP list) ----------
-HOWTO = {"refund": ["how do I give a refund", "how to refund a guest"], "split": ["how do I split a payment between cash and card", "guest wants to pay half cash half card, how"],
+HOWTO = {"refund": ["how do I give a refund", "how to refund a guest", "guest needs money back, how", "how do I refund a card payment"], "split": ["how do I split a payment between cash and card", "guest wants to pay half cash half card, how", "split payment cash and visa", "how do i do a split payment", "guest is paying part cash and part card", "how to take two payments for one guest", "how do I split the bill between two cards"],
          "payment": ["how do I take a payment", "where do I post a payment"], "walkin": ["how do I check in a walk in", "guest has no reservation, how do I check them in"],
          "aicheckin": ["how do I use ai check in", "how does the photo of the id check in work"], "checkout": ["how do I check out a guest", "where is check out"],
-         "newres": ["how do I make a reservation", "how to book a room for next week"], "changestay": ["how do I extend a stay", "how to move a guest to another room"],
+         "newres": ["how do I make a reservation", "how to book a room for next week"], "changestay": ["how do I extend a stay", "how to move a guest to another room", "how do I shorten a stay", "how do I make a guest leave earlier", "how to change the departure date", "guest wants to leave a day early, what do I do", "how do I change the number of nights"],
          "cancel": ["how do I cancel a reservation", "how to mark a no show"], "charge": ["how do I add a pet fee", "how to post a damage charge"],
          "shift": ["how do I close my shift", "where is the shift report"], "nightaudit": ["how do I run the night audit", "how to close the day"],
          "housekeeping": ["how do I mark rooms clean", "where do I set rooms dirty"], "ooo": ["how do I take a room out of order", "how to block a room for repairs"],
@@ -432,6 +432,9 @@ HOWTO = {"refund": ["how do I give a refund", "how to refund a guest"], "split":
 
 
 def _howto(today, r, snap, kind):
+    if r.random() < 0.12:   # shortening a stay is not a job the assistant can do (extend only adds nights): it points to the help topic
+        rm, n = room(r), r.randrange(1, 4)
+        return r.choice([f"make {rm} leave tomorrow", f"shorten the stay for {rm}", f"take {n} nights off {rm}", f"shorten room {rm} by {n} night" + ("s" if n > 1 else ""), f"make {rm} depart a day early"]), {"topic": "changestay"}
     t = r.choice(list(HOWTO))
     return r.choice(HOWTO[t]), {"topic": t}
 

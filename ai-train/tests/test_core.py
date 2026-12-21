@@ -276,3 +276,47 @@ class GuestReplies(unittest.TestCase):
             ex = make_data.reply_example(it)
             self.assertEqual(scoring.score_reply(ex["meta"], ex["messages"][-1]["content"])[0], 1, it)
             self.assertEqual(ex["messages"][0]["content"], prompts.REPLY_SYS)
+
+
+class WiderPractice(unittest.TestCase):
+    """Dec 20 2026: the made-up bank lines and hotel questions were widened. These checks keep them honest."""
+    DENY = ["ASHIRVAD", "JAGS", "RAJU", "TRIVEDI", "EVANSVILLE", "ONE LIFE"]
+
+    def test_ledger_categories_exist_and_house_rules_hold(self):
+        import synth_ledger
+        pairs, cats = synth_ledger.generate(4000)
+        names = {c["name"] for c in cats}
+        self.assertEqual({p["category"] for p in pairs} - names, set())
+        for p in pairs:
+            if p["bankDeposit"]:
+                self.assertIn(p["category"], ("Bank Deposits (not income)", "Savings", "Transfers with My Other Businesses"), p)
+            if "Card" in p["category"] and p["accountKind"] == "bank":
+                self.assertLess(p["amount"], 0)
+            if p["category"] in ("Owner's Draw", "Bank & Card Fees", "Payroll"):
+                self.assertLess(p["amount"], 0)
+        seen = {p["category"] for p in pairs}
+        for need in ("Bank Deposits (not income)", "Transfers with My Other Businesses", "Owner's Draw", "Bank & Card Fees", "Payroll", "Amex Card", "Equipment Loan"):
+            self.assertIn(need, seen)
+        self.assertGreater(len({p["payee"] for p in pairs}), 400)
+
+    def test_ledger_is_deterministic_and_has_no_real_names(self):
+        import synth_ledger
+        a, _ = synth_ledger.generate(500)
+        b, _ = synth_ledger.generate(500)
+        self.assertEqual(a, b)
+        blob = json.dumps(synth_ledger.generate(3000)[0]).upper() + open(os.path.join(AI, "synth_ledger.py"), encoding="utf-8").read().upper() + open(os.path.join(AI, "synth_hotel.py"), encoding="utf-8").read().upper()
+        for w in self.DENY:
+            self.assertNotIn(w, blob)
+
+    def test_hotel_examples_use_only_real_tools_and_do_not_cross_train_and_exam(self):
+        import synth_hotel
+        snap = make_data.load_snapshot()
+        real = set(snap["tools"]) | {"do_action", "how_to", "none"}
+        items = synth_hotel.generate(3000, snap)
+        self.assertLessEqual({i["tool"] for i in items}, real)
+        for i in items:
+            if i["tool"] == "do_action":
+                self.assertIn(i["params"]["action"], ["check_in", "check_out", "extend", "move", "post_charge", "take_payment", "refund", "room_status", "out_of_order", "cancel_res", "no_show", "recheck"])
+        tr, ev = make_data.build_hotel(snap, 1500, [], common.rng("split"))
+        key = lambda r: (r["messages"][0]["content"], r["messages"][1]["content"])
+        self.assertFalse({key(r) for r in tr} & {key(r) for r in ev})

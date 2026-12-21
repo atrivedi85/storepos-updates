@@ -82,7 +82,8 @@ def ledger_reason(stats, key, cat, payee):
 def examples_from(pool, batch_ids, k, rnd):
     """'PAYEE (money out) -> category' lines like Ledger Desk's own list of past choices (one per payee, never the transactions being asked)."""
     seen, out = set(), []
-    cand = [t for t in pool if t["_id"] not in batch_ids]
+    batch_payees = {t["payee"] for t in pool if t["_id"] in batch_ids}   # the same payee text with another memo is still the question being asked
+    cand = [t for t in pool if t["_id"] not in batch_ids and t["payee"] not in batch_payees]
     rnd.shuffle(cand)
     for t in cand:
         key = payee_key(t["payee"]) + "|" + ("o" if t["amount"] < 0 else "i")
@@ -179,7 +180,13 @@ def build_hotel(snapshot, n_synth, real_rows, rnd, salt="b"):
         today = r.get("today") or "2026-12-03"
         for _ in range(2 if r.get("n", 1) >= 2 else 1):
             items.append({"q": r["q"], "tool": r["tool"], "params": r["params"], "today": today, "kind": kind, "source": "real"})
-    train, ev = split_eval(items, rnd, key=lambda it: it["tool"])
+    seen, uniq = set(), []
+    for it in items:   # the same sentence, day and kind again adds nothing and must never be in both the practice and the exam
+        k = (it["q"], it["today"], it["kind"])
+        if k not in seen:
+            seen.add(k)
+            uniq.append(it)
+    train, ev = split_eval(uniq, rnd, key=lambda it: it["tool"])
     return [hotel_example(snapshot, it) for it in train], [hotel_example(snapshot, it) for it in ev]
 
 
