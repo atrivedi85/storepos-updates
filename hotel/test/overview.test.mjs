@@ -95,6 +95,26 @@ await t('the widget asks for the short answer (lite): today\'s counts only, for 
   const r = await ov(ann, 'lite=1'); assert.equal(r.status, 200); assert.equal(r.json.lite, true); for (const h of r.json.hotels) { assert.ok(h.today); assert.ok(!h.yesterday && !h.mtd); }
   assert.equal(by(r, hA).today.arrivalsLeft, 1); assert.equal((await ov(deskA, 'lite=1')).status, 200);
 });
+await t('widget numbers (lite): in house, arrivals, departures, rooms left, occupancy, out of order, dirty rooms, and the money, all equal to the report functions', async () => {
+  const jo = (await call('GET', '/state', null, ann)).json.res.find(x => x.last === 'Jones'); await okOp(ann, 'post', { res: jo.id, kind: 'payment', code: 'CA', amount: 1200 });   // cash taken today
+  const r = await ov(ann, 'lite=1'); const h = by(r, hA), core = site.coreOf(hA), c = core.cfg(), s = core.stats(c), t0 = c.bdate;
+  assert.equal(h.wm.cash, 1200, 'today\'s cash so far');
+  assert.equal(h.today.inHouse, s.sold); assert.equal(h.today.arrivalsLeft, s.arrivalsLeft); assert.equal(h.today.departuresLeft, s.dueOut); assert.equal(h.today.occ, s.occ);
+  assert.equal(h.today.ooo, s.ooo); assert.equal(h.today.roomsLeft, Math.max(0, s.vacant - s.arrivalsLeft)); assert.equal(h.today.dirty, 1, 'room 105 was marked dirty and nobody is in it');
+  assert.equal(h.today.arrivalsLeft, 1, 'Jo Jones arrives today'); assert.equal(h.today.roomsLeft, s.vacant - 1);
+  const now = RP.agg(core, c, t0, t0), cash = MONEY.moneyByDay(core, t0, t0), prev = RP.agg(core, c, D, D), pc = MONEY.moneyByDay(core, D, D);
+  assert.equal(h.money, true); assert.equal(h.wm.roomRev, now.roomRev); assert.equal(h.wm.cash, cash.days.reduce((x, d) => x + d.cash, 0)); assert.equal(h.wm.card, cash.days.reduce((x, d) => x + d.card, 0));
+  assert.equal(h.wm.total, h.wm.cash + h.wm.card + h.wm.grocery, 'total = cash + card + grocery, like the owner view');
+  assert.equal(h.wm.yRoomRev, prev.roomRev); assert.equal(h.wm.yAdr, prev.adr); assert.equal(h.wm.ySold, prev.sold); assert.ok(prev.roomRev > 0 && prev.adr > 0, 'made-up data has yesterday room revenue');
+  assert.equal(pc.days[0].cash, 5000);
+  const full = by(await ov(ann), hA); assert.equal(h.wm.yRoomRev, full.yesterday.roomRev); assert.equal(h.wm.yAdr, full.yesterday.adr);
+  const o2 = by(r, hA2); assert.equal(o2.today.inHouse, 0);
+});
+await t('widget money is hidden from the front desk (no money fields at all); a manager and the master get it', async () => {
+  const d = by(await ov(deskA, 'lite=1'), hA); assert.equal(d.money, false); assert.ok(!('wm' in d)); assert.ok(d.today.inHouse >= 0 && d.today.arrivalsLeft === 1);
+  const txt = JSON.stringify(d); for (const k of ['roomRev', 'cash', 'card', 'grocery', 'yAdr']) assert.ok(!txt.includes(k), k + ' must not reach the front desk');
+  assert.ok(by(await ov(mgrA, 'lite=1'), hA).wm); assert.ok(by(await ov(mst, 'lite=1'), hA).wm); assert.equal((await ov(hkA, 'lite=1')).status, 403);
+});
 await t('nothing is changed and nothing private leaves: no guest names, no card or login details in the answer', async () => {
   const r = await ov(ann); const txt = JSON.stringify(r.json); for (const w of ['Smith', 'Jones', 'ann@alpha.com', 'password', '4242']) assert.ok(!txt.includes(w), w);
   assert.equal((await call('POST', '/overview', {}, ann)).status, 404);

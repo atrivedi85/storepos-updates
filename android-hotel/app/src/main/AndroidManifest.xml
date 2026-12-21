@@ -43,7 +43,7 @@
             android:exported="false"
             android:grantUriPermissions="true" />
 
-        <!-- Home-screen widget "Hotel Desk today": today's arrivals, departures, occupancy and rooms left (HotelWidget.java). Two sizes. Android refreshes it every 30 minutes. -->
+        <!-- Home-screen widget "Hotel Desk today": the numbers the owner chooses (HotelWidget.java, HotelWidgetConfig.java): small 4x1 shows up to 4, medium 4x2 up to 8. Android refreshes it every 30 minutes. -->
         <receiver android:name=".HotelWidgetSmall" android:label="Hotel Desk today (small)" android:exported="true">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_small_info" />
@@ -52,6 +52,11 @@
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_medium_info" />
         </receiver>
+
+        <!-- "What should this widget show?" settings screen: opens when a widget is added, from Reconfigure (Android 12+) and from the gear on the widget -->
+        <activity android:name=".HotelWidgetConfig" android:exported="true" android:theme="@style/HotelTheme" android:excludeFromRecents="true">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" /></intent-filter>
+        </activity>
 
         <!-- Staff Chat notifications (Firebase Cloud Messaging) -->
         <service android:name=".PushService" android:exported="false">

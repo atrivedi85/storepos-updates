@@ -44,9 +44,16 @@ export function hotelNumbers(core, c, me, lite) {
   if (!me || !me.role || NO_HK.includes(me.role)) throw err(403, 'Housekeeping logins can only use the housekeeping screen.');
   const s = core.stats(c), st = core.roomState(), inRoom = new Set(core.activeRes().filter(r => r.status === 'inhouse').map(r => r.room));
   const dirty = c.rooms.filter(rm => !inRoom.has(rm.no) && ((st[rm.no] || {}).cond || 'C') === 'D').length;
-  const today = { bdate: c.bdate, total: s.total, ooo: s.ooo, sold: s.sold, vacant: s.vacant, occ: s.occ, arrivalsLeft: s.arrivalsLeft, arrivalsToday: s.checkedIn + s.arrivalsLeft, departuresLeft: s.dueOut, dirty, roomsLeft: Math.max(0, s.vacant - s.arrivalsLeft) };
+  const today = { bdate: c.bdate, inHouse: s.sold, total: s.total, ooo: s.ooo, sold: s.sold, vacant: s.vacant, occ: s.occ, arrivalsLeft: s.arrivalsLeft, arrivalsToday: s.checkedIn + s.arrivalsLeft, departuresLeft: s.dueOut, dirty, roomsLeft: Math.max(0, s.vacant - s.arrivalsLeft) };
   const out = { name: c.name || '', bdate: c.bdate, role: me.role, today, money: false };
-  if (lite || !(MONEY_ROLES.includes(me.role) || me.master)) return out;
+  const seesMoney = MONEY_ROLES.includes(me.role) || me.master;   // the one rule for money: owner, manager and master (the widget follows it too)
+  if (lite) {
+    if (!seesMoney) return out;
+    // Android widget (Dec 20 2026): today so far and yesterday's room revenue / ADR, from the same period() the owner view uses. Kept under `wm` so the owner view's own fields are untouched.
+    const now = period(core, c, c.bdate, c.bdate), yd = addDays(c.bdate, -1), prev = period(core, c, yd, yd);
+    return { ...out, money: true, wm: { roomRev: now.roomRev, cash: now.cash, card: now.card, grocery: now.grocery, total: now.total, yRoomRev: prev.roomRev, yAdr: prev.adr, ySold: prev.sold } };
+  }
+  if (!seesMoney) return out;
   const y = addDays(c.bdate, -1), m0 = y.slice(0, 7) + '-01', lm = lastMonthRange(m0, y);
   const yest = period(core, c, y, y), mtd = period(core, c, m0, y), last = period(core, c, lm.from, lm.to);
   return { ...out, money: true, yesterday: yest, mtd, lastMonth: last,
