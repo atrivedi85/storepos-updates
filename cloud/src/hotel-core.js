@@ -113,6 +113,12 @@ function defaultRewards() {
     { name: 'Gold', min: 6000, message: 'Gold member. Greet the guest by name and offer a late check-out if we can.', amenity: 'Snack basket' },
     { name: 'Platinum', min: 15000, message: 'Platinum member. Our most loyal guest: offer a room upgrade if one is free.', amenity: 'Fruit and a handwritten note' }] };
 }
+// What each login may do (owner, Dec 20 2026): Setup > Logins has switches per person. A role starts as it always was (manager: all on;
+// night auditor: night audit on; front desk / housekeeping: off); the owner turns single things on or off. Stored by e-mail in kv 'perms'.
+// Owner-only things (Payments by Type, deleting a stay, Logins) are NOT switches and stay owner-only.
+export const PERM_KEYS = ['rate', 'edit', 'money', 'audit', 'reports', 'setup'];
+const PERM_DEF = { manager: { rate: 1, edit: 1, money: 1, audit: 1, reports: 1, setup: 1 }, night: { audit: 1 } };
+export const permDefaults = role => Object.fromEntries(PERM_KEYS.map(k => [k, !!(PERM_DEF[role] || {})[k]]));
 const HK_ROLES = ['hk', 'hks'];   // housekeeping and housekeeping supervisor: the housekeeping screen only (the supervisor may also mark rooms Ready)
 const NUMKEYS = [['perNight', 'Points per night'], ['perDollar', 'Points per dollar'], ['pointValue', 'Point value (cents)'], ['minRedeem', 'Minimum points to redeem']];
 /* Housekeeping defaults: cleaning schedules (F = full, L = light, N = none, one letter per day) and work order reasons. */
@@ -410,7 +416,7 @@ export class HotelCore {
   nightRate(r, d) { return r.rates && r.rates[d] != null ? r.rates[d] : (r.rate || 0); }
   balance(id) { return this.one('SELECT COALESCE(SUM(amount),0) n FROM lines WHERE res=?', id).n; }
   resSave(a, me, c) {
-    const isNew = !a.id, boss = ['owner', 'manager'].includes(me.role) || !!me.internal || !me.role; const r = isNew ? { id: 0, status: 'reserved', created: now(), createdBy: me.username, madeOn: c.bdate, history: [] } : this.getRes(a.id);   // madeOn: the business date it was made (keep-the-rate rule below)
+    const isNew = !a.id, boss = this.permsOf(me).rate; /* boss here = may change the rate (Setup > Logins switch "Change room rates") */ const r = isNew ? { id: 0, status: 'reserved', created: now(), createdBy: me.username, madeOn: c.bdate, history: [] } : this.getRes(a.id);   // madeOn: the business date it was made (keep-the-rate rule below)
     if (!isNew && !ACTIVE.includes(r.status)) throw err(400, 'This reservation is ' + r.status + ' and cannot be changed. Reinstate it first.');
     const before = JSON.stringify([r.arrive, r.depart, r.type, r.room, r.rate]), was = { arrive: r.arrive, depart: r.depart, type: r.type, groupId: r.groupId || 0, companyId: r.companyId || 0, card: r.payType === 'Card' };
     for (const [k, n] of [['first', 60], ['last', 60], ['addr1', 100], ['addr2', 100], ['city', 60], ['state', 30], ['zip', 15], ['country', 40], ['phone', 30], ['email', 100], ['guestId', 40], ['vehicle', 40],
@@ -603,7 +609,7 @@ export class HotelCore {
   // Line edit (owner or manager): correct one posted charge. The old line and its taxes are reversed with lines that say why, then the
   // charge is posted again at the new amount, with or without its taxes. Nothing is deleted, so the folio and the reports keep the trail.
   lineEdit(a, me, c) {
-    if (!['owner', 'manager'].includes(me.role)) throw err(403, 'Only an owner or a manager can edit a line.');
+    if (!this.permsOf(me).edit) throw err(403, 'Only an owner, a manager, or a login allowed to edit folio lines, can edit a line.');
     const r = this.getRes(a.res), why = clip(String(a.reason || '').trim(), 120); if (!why) throw err(400, 'Type why the line is changed.');
     const lines = this.rows('SELECT * FROM lines WHERE res=? ORDER BY id', r.id), i = lines.findIndex(l => l.id === Number(a.id)), L = lines[i];
     if (L && L.par && c.taxes.some(t => t.code === L.code)) {   // a tax line (Erin, Dec 4): change it or type 0 to take it off; only that tax changes
@@ -709,7 +715,7 @@ export class HotelCore {
     const slim = r => { const { history, ...x } = r; return x; };
     const arBal = {}; for (const x of this.rows('SELECT company, SUM(amount) n FROM ar GROUP BY company')) arBal[x.company] = x.n;
     const hk = HK_ROLES.includes(me.role), rwShow = !hk && c.rewards.enabled;
-    return { rewards: c.rewards, ...(rwShow ? { members: this.members().slice(-2000).map(m => this.slimMember(m, c.rewards)) } : { members: [] }), me: { email: me.email, name: me.name, role: me.role, master: !!me.master, title: me.title || '', hotels: me.hotels || [], trivedi: !!me.trivedi }, masterFlags: this.masterFlags || { payDelete: true }, auditHeld: this.kv("auditHeld", null), rulesMeta: RU.META(), companies: hk ? [] : this.companies(), arBal: hk ? {} : arBal, groups: hk ? [] : this.groups().filter(g => g.depart >= addDays(c.bdate || '2000-01-01', -3)), shift: hk ? null : this.openShift({ username: clip(me.name || me.email, 60) }), config: c, brand: this.folioBrand(c), roomstate: this.roomState(), res: act.concat(recent).map(slim), blocks: blks, bal, workorders: this.woList(), lostfound: hk ? [] : this.lfList(), ...(hk ? {} : { dnr: this.dnrList(), dnrGroup: this.dnrGroup ? { shared: true, hotelId: this.dnrGroup.hotelId, hotelName: this.dnrGroup.hotelName, hotels: this.dnrGroup.hotels } : { shared: false, hotelId: this.hotelId || '', hotelName: this.hotelName || '' }, dnrCategories: DNR.DNR_CATEGORIES }), stats: c.bdate ? this.stats(c, act, blks) : null, at: now(), ...(hk ? {} : { hkDmg: this.one('SELECT COUNT(*) n FROM hkdamage').n }) };
+    return { rewards: c.rewards, ...(rwShow ? { members: this.members().slice(-2000).map(m => this.slimMember(m, c.rewards)) } : { members: [] }), me: { email: me.email, name: me.name, role: me.role, master: !!me.master, title: me.title || '', hotels: me.hotels || [], trivedi: !!me.trivedi, can: this.permsOf(me) }, ...(me.role === 'owner' || me.master ? { perms: this.kv('perms', {}) } : {}), masterFlags: this.masterFlags || { payDelete: true }, auditHeld: this.kv("auditHeld", null), rulesMeta: RU.META(), companies: hk ? [] : this.companies(), arBal: hk ? {} : arBal, groups: hk ? [] : this.groups().filter(g => g.depart >= addDays(c.bdate || '2000-01-01', -3)), shift: hk ? null : this.openShift({ username: clip(me.name || me.email, 60) }), config: c, brand: this.folioBrand(c), roomstate: this.roomState(), res: act.concat(recent).map(slim), blocks: blks, bal, workorders: this.woList(), lostfound: hk ? [] : this.lfList(), ...(hk ? {} : { dnr: this.dnrList(), dnrGroup: this.dnrGroup ? { shared: true, hotelId: this.dnrGroup.hotelId, hotelName: this.dnrGroup.hotelName, hotels: this.dnrGroup.hotels } : { shared: false, hotelId: this.hotelId || '', hotelName: this.hotelName || '' }, dnrCategories: DNR.DNR_CATEGORIES }), stats: c.bdate ? this.stats(c, act, blks) : null, at: now(), ...(hk ? {} : { hkDmg: this.one('SELECT COUNT(*) n FROM hkdamage').n }) };
   }
   /* ---------- work orders ---------- */
   woRow(x) { return { id: x.id, room: x.room, reason: x.reason, notes: x.notes, status: x.status, createdAt: x.created_at, createdBy: x.created_by, bdate: x.created_bdate, doneAt: x.done_at, doneBy: x.done_by, blockId: x.ooo_block_id, prio: x.prio || 'medium', kind: x.kind || 'task', dueAt: x.due_at || 0, late: x.status === 'open' ? !!x.due_at && x.due_at < this.clock() : !!x.due_at && !!x.done_at && x.done_at > x.due_at }; }
@@ -1033,10 +1039,15 @@ export class HotelCore {
     try { const res = this.route(req); try { const t = UF.afterReq(this, req, res); if (t) res.task = t; } catch (e) { /* Wi-Fi never stops a check-in */ } return res; }
     catch (e) { if (e.code) return { status: e.code, json: { error: e.message, ...(e.extra || {}) } }; return { status: 500, json: { error: 'Something went wrong on the server. ' + String(e && e.message || e).slice(0, 200) } }; }
   }
+  permsOf(me) {
+    if (!me || me.master || me.internal || !me.role || me.role === 'owner') return Object.fromEntries(PERM_KEYS.map(k => [k, true]));
+    const d = permDefaults(me.role), o = this.kv('perms', {})[String(me.email || '').toLowerCase()] || {};
+    return Object.fromEntries(PERM_KEYS.map(k => [k, k in o ? !!o[k] : d[k]]));
+  }
   route(req) {
     const p = req.path, b = req.body || {}, POST = req.method === 'POST';
     const me = req.me; if (!me || !me.role) throw err(401, 'Please sign in.');
-    me.username = clip(me.name || me.email, 60);
+    me.username = clip(me.name || me.email, 60); me.can = this.permsOf(me);
     if (!this.kv('config', null)) {   // first visit: make the hotel from its starter setup
       const h = req.hotel || {}, c0 = starterConfig(h.template); c0.name = clip(h.name, 80) || 'My Hotel';
       const n0 = Math.min(300, Number(h.rooms0) || 0);   // a free trial says how many rooms it has: start with that many King rooms (101, 102 ... 30 to a floor) that the owner renames in Setup
@@ -1055,7 +1066,8 @@ export class HotelCore {
     try { RW.migrateAutoAudit(this); } catch (e) { /* the timer tries again */ } try { RW.migrateAuditTime6(this); } catch (e) { /* the timer tries again */ }   // once: the automatic night audit is ON for hotels that never chose
     const c = this.cfg(), boss = ['owner', 'manager'].includes(me.role), mgr = () => { if (!boss) throw err(403, 'Only the owner or a manager can do that.'); };
     const isHk = HK_ROLES.includes(me.role), desk = () => { if (isHk) throw err(403, 'Housekeeping logins can only use the housekeeping screen.'); };
-    const aud = () => { if (!(boss || me.role === 'night')) throw err(403, 'Only the owner, a manager or the night auditor can do that.'); };
+    const aud = () => { if (!me.can.audit) throw err(403, 'Only the owner, a manager or the night auditor can do that.'); };
+    const stp = () => { if (!me.can.setup) throw err(403, 'Only the owner, a manager, or a login the owner allowed to change Setup, can do that.'); };
     if (p === '/state') { noteSignin(this, me); AL.touch(this, me); const st0 = this.state(me); st0.tz = this.hotelTz || ''; try { const u = UF.cfgOf(this); if (st0.config) st0.config = { ...st0.config, wifiOn: !!(u.on && u.key) }; } catch (e) { /* no Wi-Fi */ } return { status: 200, json: { ...st0, notify: NF.counts(this, me), chat: CH.counts(this, me), gm: GM.counts(this, me), lastAudit: RP.lastAudited(this), repTop: this.repTop(c), reportCat: HK_ROLES.includes(me.role) ? [] : RP.metaFor(me) } }; }
     // Tape Chart history (Dec 4): past stays for the weeks the desk scrolls back to. Stays are never deleted after check-out; /state only
     // carries the last 3 days, so older ones come from here, slimmed to what a bar shows. At most 62 days at a time, up to 400 days back.
@@ -1091,8 +1103,8 @@ export class HotelCore {
     if (p === '/group') { desk(); RW.moduleGate(c, 'groupSave', {}); const g = this.group(req.query.id); if (!g) throw err(404, 'That group was not found.'); return { status: 200, json: { group: g, members: this.rows('SELECT data FROM res').map(x => JSON.parse(x.data)).filter(r => r.groupId === g.id).map(({ history, ...r }) => ({ ...r, bal: this.balance(r.id) })) } }; }
     if (p === '/report') { desk(); const x = RP.run(this, c, req.query, me); return { status: 200, json: x || this.report(req.query, c) }; }
     if (p === '/overview/one') return OV.oneRoute(this, c, me, req.query);   // Owner view + Android widget: this hotel's numbers (hotel-overview.js); housekeeping is refused there
-    if (p === '/rules') { mgr(); return { status: 200, json: RW.rulesView(this, c) }; }
-    if (p === '/setlog') { mgr(); return { status: 200, json: { rows: RU.historyList(this, req.query) } }; }
+    if (p === '/rules') { stp(); return { status: 200, json: RW.rulesView(this, c) }; }
+    if (p === '/setlog') { stp(); return { status: 200, json: { rows: RU.historyList(this, req.query) } }; }
     if (p === '/quote') { desk(); const q = req.query, ar = clip(q.arrive, 10), de = clip(q.depart, 10); if (!isDate(ar) || !isDate(de) || de <= ar) throw err(400, 'Check the dates.');
       if (!c.types.some(t => t.code === q.type)) throw err(400, 'Pick a room type.'); const ages = String(q.ages || '').split(',').filter(Boolean).map(Number).filter(n => n >= 0 && n < 18);
       const o = ariOffer(this, c, ariCtx(this, c, ar, de), { type: q.type, plan: clip(q.plan, 12) || 'BAR', arrive: ar, depart: de, adults: Math.max(1, +q.adults || 1), children: Math.max(0, +q.children || 0), childAges: ages.length ? ages : undefined, rooms: 1, channel: 'desk', desk: true });
@@ -1120,16 +1132,16 @@ export class HotelCore {
       const pick = k => (L.find(r => String(r[k] || '').trim()) || {})[k] || '', z = L.find(r => r.status !== 'reserved') || L[0];
       return { status: 200, json: { ok: true, found: L.length, stays: L.filter(r => r.status !== 'reserved').length, last: { arrive: z.arrive, depart: z.depart, room: z.room || '', type: z.type || '', id: z.id }, phone: pick('phone'), email: pick('email'), vip: L.some(r => r.vip), types: [...new Set(L.map(r => r.type).filter(Boolean))].slice(0, 3) } }; }
     // UniFi guest Wi-Fi (hotel-unifi.js): settings for owner / manager; the desk can make a guest's Wi-Fi code. Calls to UniFi run as tasks (hotel.js).
-    if (p === '/unifi') { mgr(); return { status: 200, json: { ok: true, unifi: UF.screenCfg(UF.cfgOf(this)), slug: this.hotelSlug || '' } }; }
-    if (p === '/unifi/save' && POST) { mgr(); const u = UF.save(this, b); this.log(me.username, 'changed the UniFi Wi-Fi settings'); return { status: 200, json: { ok: true, unifi: u } }; }
-    if (p === '/unifi/authlog') { mgr(); return { status: 200, json: { ok: true, log: this.kv('wifiauthlog', []) } }; }   // what UniFi's External Authorization really sent (last 2 days)
-    if (p === '/unifi/test' && POST) { mgr(); return { status: 200, json: { ok: true }, task: { kind: 'unifi', act: 'test' } }; }
+    if (p === '/unifi') { stp(); return { status: 200, json: { ok: true, unifi: UF.screenCfg(UF.cfgOf(this)), slug: this.hotelSlug || '' } }; }
+    if (p === '/unifi/save' && POST) { stp(); const u = UF.save(this, b); this.log(me.username, 'changed the UniFi Wi-Fi settings'); return { status: 200, json: { ok: true, unifi: u } }; }
+    if (p === '/unifi/authlog') { stp(); return { status: 200, json: { ok: true, log: this.kv('wifiauthlog', []) } }; }   // what UniFi's External Authorization really sent (last 2 days)
+    if (p === '/unifi/test' && POST) { stp(); return { status: 200, json: { ok: true }, task: { kind: 'unifi', act: 'test' } }; }
     if (p === '/unifi/code' && POST) { desk(); const r = this.getRes(b.res); return { status: 200, json: { ok: true }, task: { kind: 'unifi', act: 'code', res: r.id, again: !!b.again, who: me.username } }; }
     if (p === '/auditcheck') { desk(); return { status: 200, json: { ok: true, items: AC.checks(this, c), kinds: AC.KIND_NAMES } }; }   // Fix before the night audit (hotel-auditcheck.js): plain rules, read only
     if (p === '/ailearn') { mgr(); return { status: 200, json: LR.report(this, c), task: { kind: 'posTotals', email: String(me.email || '') } }; }   // + Store POS daily totals of the stores this login's e-mail owns or manages (hotel.js asks Ledger Desk)   // owner / manager: What staff asked + How well the AI reads IDs
     if (p === '/ai/read' && POST) { desk(); return AI.prepare(this, c, me, b); }   // AI Check-in: the website then asks the owner's AI PC (see hotel.js) and builds the card
     if (p === '/backup/info' || p === '/backup/download' || p === '/backup/nightly') { desk(); return this.backupGet(p, req, me, c); }
-    if (p === '/import/info') { mgr(); return { status: 200, json: IM.info(this, c) }; }
+    if (p === '/import/info') { stp(); return { status: 200, json: IM.info(this, c) }; }
     if (KI.isGet(p)) return KI.get(this, p, req, me, c);   // tablet check-in kiosk, desk side (hotel-kiosk.js)
     if (CARD.isGet(p)) { desk(); return CARD.get(this, p, req, me, c, { boss }); }   // card terminal (hotel-card.js)
     if (SELL.isGet(p)) { desk(); return SELL.get(this, p, req, me, c, { boss, mgr }); }
@@ -1183,7 +1195,7 @@ export class HotelCore {
         return ok({ lines: L, posted: bal, total: L.reduce((t, x) => t + x.amount, 0), stay: this.stayOwed(r, c) }); }
       // Future folio rate change (owner, Dec 9 2026): the owner or a manager types a new rate on a night that is not posted yet, and the night audit posts that
       // rate on that night. toEnd: the same rate for that night and every later night of the stay. Taxes follow the rate as usual.
-      case 'nightRateSet': { if (!(['owner', 'manager'].includes(me.role) || !me.role)) throw err(403, 'Only the owner or a manager can change the rate.');
+      case 'nightRateSet': { if (!this.permsOf(me).rate) throw err(403, 'Only the owner, a manager, or a login allowed to change rates, can change the rate.');
         const r = this.getRes(a.id), on = String(a.on || ''), v = cents(a.rate);
         if (!['reserved', 'inhouse'].includes(r.status) || r.dayUse) throw err(400, 'The rate can be changed night by night only on a stay that is booked or checked in.');
         if (v < 0 || v > 10000000) throw err(400, 'Type a rate of 0 or more.'); if (!(on >= r.arrive && on < r.depart)) throw err(400, 'That night is not part of this stay.');
@@ -1337,9 +1349,18 @@ export class HotelCore {
         this.log(me.username, 'group import ' + g.name + ': ' + created + ' created, ' + problems.length + ' problems'); return ok({ created, problems, ids });
       }
       case 'blockRemove': { const bk = this.one('SELECT * FROM blocks WHERE id=?', Number(a.id) || 0); if (bk) { this.log(me.username, 'out of order removed ' + bk.room + ' ' + bk.start + ' to ' + bk.end); this.note('changes', 'Room block', 'blocks', 'Room ' + bk.room + ' block removed (' + bk.start + ' to ' + bk.end + ') by ' + clip(me.username, 30)); } this.sql.exec('DELETE FROM blocks WHERE id=?', Number(a.id) || 0); if (bk) this.touchRoom(c, bk.room, bk.start, bk.end); return ok(); }
-      case 'rulesSave': { mgr(); const n = RU.savePage(this, c, me, clip(a.page, 20), a.values); RW.afterRules(this, c, clip(a.page, 20)); SELL.afterConfig(this, c); return ok({ changed: n, rules: this.cfg().rules }); }
+      case 'rulesSave': { stp(); const n = RU.savePage(this, c, me, clip(a.page, 20), a.values); RW.afterRules(this, c, clip(a.page, 20)); SELL.afterConfig(this, c); return ok({ changed: n, rules: this.cfg().rules }); }
       case 'pinSet': { RU.pinSet(this, me, a.pin); return ok(); }
-      case 'pinReset': { mgr(); RU.pinReset(this, me, a.email); return ok({ pins: RU.pinList(this) }); }
+      case 'permsSave': {   // Setup > Logins: what one login may do (owner / master only)
+        if (!(me.role === 'owner' || me.master)) throw err(403, 'Only the owner can change what a login may do.');
+        const em = String(a.email || '').trim().toLowerCase(); if (!em || em.length > 120) throw err(400, 'Pick the login first.');
+        const role = String(a.role || ''); if (['owner', 'hk', 'hks'].includes(role)) throw err(400, 'This login cannot be given these switches.');
+        const d = permDefaults(role), n = {}; for (const k of PERM_KEYS) if (a.can && k in a.can && !!a.can[k] !== d[k]) n[k] = !!a.can[k];
+        const all = this.kv('perms', {}); if (Object.keys(n).length) all[em] = n; else delete all[em]; this.setKv('perms', all);
+        this.log(me.username, 'changed what ' + em + ' may do: ' + (PERM_KEYS.map(k => k + ' ' + (k in n ? (n[k] ? 'on' : 'off') : 'as role')).join(', ')));
+        return ok({ perms: all });
+      }
+      case 'pinReset': { stp(); RU.pinReset(this, me, a.email); return ok({ pins: RU.pinList(this) }); }
       // Owner only (Dec 8 2026, One life): undo a night audit that closed a day too early (the business date is ahead of the hotel's own date).
       // Takes back exactly what that audit did: its room/tax/extra/no-show charges, stays it extended, no-shows and day-use check-outs it made;
       // work done since then on the too-early date moves back to the reopened date. Tonight's audit then posts the night once, as normal.
@@ -1387,7 +1408,7 @@ export class HotelCore {
       case 'bdateCatchUp': { if (me.role !== 'owner' && !me.master) throw err(403, 'Only the owner can move the business date.'); return ok(this.bdateCatchUp(me, c, a)); }
       case 'postMissedNights': { if (me.role !== 'owner' && !me.master) throw err(403, 'Only the owner can post missed nights.'); return ok(this.postMissedNights(me, c, a)); }
       case 'configSave': {
-        mgr(); const n = a.config || {}, before = JSON.parse(JSON.stringify(c));
+        stp(); const n = a.config || {}, before = JSON.parse(JSON.stringify(c));
         for (const [k, len] of [['name', 80], ['address', 200], ['phone', 40], ['checkoutTime', 10], ['checkinTime', 10], ['regText', 4000], ['gm', 60], ['city', 60], ['state', 30], ['zip', 15], ['resPhone', 40], ['fax', 40], ['taxId', 30]]) if (k in n) c[k] = clip(n[k], len);
         if (Array.isArray(n.types)) { c.types = n.types.map(t => ({ code: clip(t.code, 8).toUpperCase(), name: clip(t.name, 60), rate: cents(t.rate), weekly: 'weekly' in t ? (t.weekly === '' || t.weekly == null ? 0 : Math.max(0, cents(t.weekly))) : ((c.types.find(x => x.code === clip(t.code, 8).toUpperCase()) || {}).weekly || 0), ...(((m) => m > 0 ? { mid: m } : {})('mid' in t ? (t.mid === '' || t.mid == null ? 0 : Math.max(0, cents(t.mid))) : ((c.types.find(x => x.code === clip(t.code, 8).toUpperCase()) || {}).mid || 0))) })).filter(t => t.code); if (!c.types.length) throw err(400, 'Keep at least one room type.'); }
         if ('weeklyAutoOn' in n) c.weeklyAutoOn = !!n.weeklyAutoOn;   // owner, Dec 16 2026: OFF unless ticked (the old 'weeklyAuto' key, on by default, is ignored)

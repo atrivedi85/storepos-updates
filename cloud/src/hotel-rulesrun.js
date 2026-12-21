@@ -414,7 +414,7 @@ export function rateChangeFix(core, c, me, a, r, old) {
 /* ---------- money: PINs, limits, approvals, reasons, foreign cash, express laundry ---------- */
 // Works out what a payment / refund / adjustment / charge needs before it is posted. Returns what to record on the line.
 export function moneyRules(core, c, me, a, k, amt, kind, isPay, refund) {
-  const Cs = R(c).cashier, boss = isBoss(me), out = { amt, comment: clip(a.comment, 150), meta: {}, extra: null };
+  const Cs = R(c).cashier, boss = me.can ? !!me.can.money : isBoss(me), out = { amt, comment: clip(a.comment, 150), meta: {}, extra: null };   // me.can.money: Setup > Logins "Refunds and adjustments" (Dec 20 2026)
   if (me.internal) return out;
   const isMoney = kind === 'adjust' || kind === 'payment'; if (isMoney) RU.needOwnPin(core, c, me, a);
   if (kind === 'adjust') {

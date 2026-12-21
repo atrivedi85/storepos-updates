@@ -444,7 +444,8 @@ export const CATALOG = [
   { id: 'reminders', cat: 'Accounts Receivable Reports', name: 'Payment Reminders', desc: 'Companies with bills past due, how late they are, the reminder stage and how many reminders went out.', who: 'boss', opts: [] },
   ...R2.CATALOG];
 // who may open a report: desk = everyone; audit = owner, manager, night auditor; boss = owner or manager; owner = the owner only (owner's choice, Dec 13 2026: Payments by Type)
-const canOpen = (e, me) => e.who === 'desk' || (e.who === 'audit' && ['owner', 'manager', 'night'].includes(me.role)) || (e.who === 'boss' && ['owner', 'manager'].includes(me.role)) || (e.who === 'owner' && me.role === 'owner');
+// me.can (Setup > Logins switches, Dec 20 2026): "See manager reports" opens the manager reports, "Run the night audit" the audit reports. Owner-only stays owner-only.
+const canOpen = (e, me) => e.who === 'desk' || (e.who === 'audit' && (['owner', 'manager', 'night'].includes(me.role) || !!(me.can && (me.can.audit || me.can.reports)))) || (e.who === 'boss' && (['owner', 'manager'].includes(me.role) && !(me.can && me.can.reports === false) || !!(me.can && me.can.reports))) || (e.who === 'owner' && me.role === 'owner');
 export const metaFor = me => CATALOG.filter(x => !x.hidden && canOpen(x, me)).map(({ id, cat, name, desc, opts, back, fwd, endBack, monthStart, top, lastDay }) => ({ id, cat, name, desc, opts, back, fwd, endBack, monthStart, top, lastDay }));
 // Runs a report. Returns null when the name is not one of these. `me` is checked against who may see it.
 export function run(core, c, q, me) {
