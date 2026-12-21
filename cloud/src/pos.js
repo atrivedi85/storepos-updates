@@ -44,12 +44,36 @@ export function cleanDay(d) {
   const obj = (o, n, f) => Object.fromEntries(Object.entries(o && typeof o === 'object' && !Array.isArray(o) ? o : {}).slice(0, n).map(([k, v]) => [txt(k, 40).replace(/\d{6,}/g, '#'), f(v)]));
   return { day: d.day, sales: Math.max(0, Math.round(num(d.sales))), amount: num(d.amount), refunds: Math.max(0, Math.round(num(d.refunds))), refundAmt: num(d.refundAmt), tax: num(d.tax), discount: num(d.discount),
     ...['noSale', 'lowStock'].reduce((o, k) => (d[k] == null ? o : { ...o, [k]: Math.max(0, Math.round(num(d[k]))) }), {}), ...(d.maxRefund == null ? {} : { maxRefund: Math.max(0, num(d.maxRefund)) }),
+    ...(Array.isArray(d.lowItems) ? { lowItems: d.lowItems.filter(x => typeof x === 'string').slice(0, 20).map(x => txt(x, 60).replace(/\d{6,}/g, '#')) } : {}),
     pay: obj(d.pay, 12, num), hours: Array.from({ length: 24 }, (_, i) => Math.max(0, Math.round(num((d.hours || [])[i])))), cats: obj(d.cats, 40, v => ({ net: num(v && v.net), qty: num(v && v.qty) })),
     top: (Array.isArray(d.top) ? d.top : []).slice(0, 10).map(x => ({ name: txt(x && x.name, 60).replace(/\d{6,}/g, '#'), qty: num(x && x.qty), net: num(x && x.net) })) };
 }
 const member = (L, id, user) => L.one('SELECT * FROM store_members WHERE store_id=? AND user=?', id, user);
 const owners = (L, id) => L.rows("SELECT user FROM store_members WHERE store_id=? AND role='owner'", id);
 const label = u => (u && (u.name || u.username)) || '';
+
+/** A store is unlinked or gone: its members, daily summaries and notification choices go with it (nothing of another store is touched). */
+function forgetStore(L, id) {
+  for (const t of ['store_members', 'pos_daily', 'pos_push_pref', 'pos_push_sent']) L.sql.exec('DELETE FROM ' + t + ' WHERE store_id=?', id);
+  L.sql.exec('DELETE FROM stores WHERE id=?', id);
+}
+/** Stores where this person is the only owner while other people are still members. Deleting the login would take those people's access, so it waits. */
+export function posDeleteBlockers(L, user) {
+  return L.rows("SELECT s.name FROM store_members m JOIN stores s ON s.id=m.store_id WHERE m.user=? AND m.role='owner' AND (SELECT COUNT(*) FROM store_members o WHERE o.store_id=m.store_id AND o.role='owner' AND o.user<>m.user)=0 AND (SELECT COUNT(*) FROM store_members x WHERE x.store_id=m.store_id AND x.user<>m.user)>0", user).map(r => r.name);
+}
+/** Account deletion (check posDeleteBlockers first): this person's memberships, phone tokens and notification choices go, and so does every store
+ *  that was theirs alone, with its daily summaries. A store with another owner or other members stays for them. Returns how many stores were removed. */
+export function posDeleteUser(L, user) {
+  let removed = 0;
+  for (const m of L.rows('SELECT store_id, role FROM store_members WHERE user=?', user)) {
+    const others = L.one('SELECT COUNT(*) n FROM store_members WHERE store_id=? AND user<>?', m.store_id, user).n;
+    if (!others && m.role === 'owner') { forgetStore(L, m.store_id); removed++; continue; }
+    const next = L.one("SELECT user FROM store_members WHERE store_id=? AND role='owner' AND user<>? ORDER BY created LIMIT 1", m.store_id, user);
+    if (next) L.sql.exec('UPDATE stores SET owner=? WHERE id=? AND owner=?', next.user, m.store_id, user);
+  }
+  for (const t of ['store_members', 'pos_push_sub', 'pos_push_pref']) L.sql.exec('DELETE FROM ' + t + ' WHERE user=?', user);
+  return removed;
+}
 
 /* ---------- called by Ledger.handle before the normal session check ---------- */
 export async function posPublic(L, req, url, H) {
@@ -134,7 +158,7 @@ export async function posPublic(L, req, url, H) {
   }
   if (p === '/api/pos/device/unlink') {
     const us = L.rows('SELECT user FROM store_members WHERE store_id=?', st.id).map(r => r.user);
-    L.sql.exec('DELETE FROM store_members WHERE store_id=?', st.id); L.sql.exec('DELETE FROM stores WHERE id=?', st.id);
+    forgetStore(L, st.id);
     for (const u of us) await posKick(L, u, st.id);
     return H.json(200, { ok: true });
   }
@@ -249,7 +273,7 @@ export async function posUser(L, req, url, me, s, H) {
   }
   if (p === '/api/pos/store/unlink') {
     const us = L.rows('SELECT user FROM store_members WHERE store_id=?', id).map(r => r.user);
-    L.sql.exec('DELETE FROM store_members WHERE store_id=?', id); L.sql.exec('DELETE FROM stores WHERE id=?', id);
+    forgetStore(L, id);
     for (const u of us) await posKick(L, u, id);
     L.log(me.username, 'unlinked store', id); return j(200, { ok: true });
   }

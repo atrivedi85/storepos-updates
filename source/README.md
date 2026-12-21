@@ -22,6 +22,11 @@
 `python3 source/tools/build_update.py source/app updates "what changed"` → `updates/StorePOS-Update-x.y.z.posupdate`.
 Registers install it from Settings → Import / Backup (Check online, or open the file). Store data is never touched.
 
+## Daily totals for the phone back office (Windows store PC)
+`main.js` `dayTotals` / `lowStockNow` / `sendTotals` send numbers to the owner's Trivedi account every 15 minutes while open (last 7 days): sales figures,
+`maxRefund` (biggest single refund, dollars), `noSale` (count of **Open Drawer** presses, kept in kv `nosales` with time and cashier, also shown in Reports),
+and on today only `lowStock` (count) + `lowItems` (at most 20 names). Never costs, customers, cards or cashiers. Test: `node source/test/totals.test.mjs`.
+
 ## Deleting transactions (owner only, 1.18)
 Transactions → **🗑 Delete** tab (only for the Owner role, only on the Windows store PC, not on tablets, the web back office or a linked PC).
 `ordersFind` / `ordersDelete` in main.js search and remove rows from `orders` + `order_lines` in one database transaction and record each

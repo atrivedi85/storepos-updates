@@ -7,7 +7,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { Buffer } from 'node:buffer';
 import * as nodeCrypto from 'node:crypto';
 import { connect } from 'cloudflare:sockets';
-import { posInit, posPublic, posUser, posAcceptInvite, posKick } from './pos.js';
+import { posInit, posPublic, posUser, posAcceptInvite, posKick, posDeleteBlockers, posDeleteUser } from './pos.js';
 import { mergeAsks } from './hotel-train.js';
 import { mergeReplies } from './hotel-reply.js';
 import { mathInit, mathUser, mathPublic } from './math.js';
@@ -848,25 +848,29 @@ export class Ledger extends DurableObject {
         this.log(me.username, 'reset the password of', u.username);
         return json(200, { ok: true, noBooks: !this.hasBooks(u.username) });
       }
-      if (p === '/api/admin/delete' && req.method === 'POST') {   // delete a login for good (only one that owns no books and no store)
+      if (p === '/api/admin/delete' && req.method === 'POST') {   // delete a login for good (only one that owns no books; a store that is theirs alone goes with them)
         if (u.username === me.username) return json(400, { error: 'You can\'t delete your own login.' });
         if (u.admin) return json(400, { error: 'An owner login can\'t be deleted.' });
         const owned = this.one('SELECT COUNT(*) n FROM companies WHERE owner=?', u.username).n;
         if (owned) return json(409, { error: (u.name || u.username) + ' still owns ' + owned + ' compan' + (owned === 1 ? 'y' : 'ies') + ' of books. Those books would be lost, so the login can\'t be deleted. Turn the login off instead.' });
-        const stores = this.one("SELECT COUNT(*) n FROM store_members WHERE user=? AND role='owner'", u.username).n;
-        if (stores) return json(409, { error: (u.name || u.username) + ' is an owner of ' + stores + ' Store POS store' + (stores === 1 ? '' : 's') + '. Remove them from the store first, or turn the login off instead.' });
+        const blocked = posDeleteBlockers(this, u.username);
+        if (blocked.length) return json(409, { error: (u.name || u.username) + ' is the only owner of ' + blocked.join(', ') + ', and other people use it. Make someone else an owner first (or unlink the store on the store PC), then delete the login.' });
         this.dropSessionsOf(u.username);   // signs them out everywhere, including store PCs
         let shared = 0;
         for (const r of this.rows('SELECT file, keys FROM companies')) {
           const k = JSON.parse(r.keys); if (k.members && k.members[u.username]) { delete k.members[u.username]; this.writeKeys(r.file, k); shared++; }
         }
-        this.sql.exec('DELETE FROM store_members WHERE user=?', u.username);
+        const stores = posDeleteUser(this, u.username);   // memberships, phone tokens, notification choices, and the daily summaries of stores that were theirs alone
+        this.sql.exec('DELETE FROM acct_tokens WHERE user=?', u.username);
+        this.sql.exec('DELETE FROM tai_mem WHERE user=?', u.username); this.sql.exec('DELETE FROM tai_memset WHERE user=?', u.username); this.sql.exec('DELETE FROM tai_sched WHERE user=?', u.username);   // TrivediAI memory and scheduled tasks
+        for (const k of this.rows('SELECT id FROM math_kids WHERE user=?', u.username)) for (const q of ['DELETE FROM math_skill WHERE kid=?', 'DELETE FROM math_days WHERE kid=?', 'DELETE FROM math_ksess WHERE kid=?']) this.sql.exec(q, k.id);
+        this.sql.exec('DELETE FROM math_kids WHERE user=?', u.username); this.sql.exec('DELETE FROM math_scores WHERE user=?', u.username);   // Kids Math: their children's profiles and scores
         this.sql.exec('DELETE FROM sessions WHERE user=?', u.username);
         this.sql.exec('DELETE FROM usettings WHERE username=?', u.username);
         this.sql.exec('DELETE FROM tai_chat WHERE user=?', u.username); this.sql.exec('DELETE FROM tai_proj WHERE user=?', u.username);   // their TrivediAI saved chats go with the login
         this.sql.exec('DELETE FROM users WHERE username=?', u.username);
-        this.log(me.username, 'deleted the login', u.username, '(removed from ' + shared + ' shared compan' + (shared === 1 ? 'y' : 'ies') + ')');
-        return json(200, { ok: true, shared });
+        this.log(me.username, 'deleted the login', u.username, '(removed from ' + shared + ' shared compan' + (shared === 1 ? 'y' : 'ies') + (stores ? ', ' + stores + ' store' + (stores === 1 ? '' : 's') + ' of their own removed' : '') + ')');
+        return json(200, { ok: true, shared, stores });
       }
       if (p === '/api/admin/disable' && req.method === 'POST') {
         if (u.username === me.username) return json(400, { error: 'You can\'t turn off your own login.' });

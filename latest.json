@@ -1,7 +1,7 @@
 {
- "version": "1.28.3",
- "notes": "Quick keys: Remove Line and Age Check are now red so they stand out (also: the dot on the touch keypad no longer clears a price)",
- "url": "updates/StorePOS-Update-1.28.3.posupdate",
- "sha256": "d805a8f9069411103683ddc7b6d11b3c68c6d7b1c761d61076542581b6cdb197",
+ "version": "1.28.4",
+ "notes": "Phone back office: sales totals every 15 minutes, low-stock and big-refund alerts, and no-sale drawer opens are counted (also shown in Reports)",
+ "url": "updates/StorePOS-Update-1.28.4.posupdate",
+ "sha256": "0cbbc74386276e781eb116eb8336d4e83068337c0f86421176ae66540bdf452b",
  "cloudUrl": "https://trivedipos.com"
 }

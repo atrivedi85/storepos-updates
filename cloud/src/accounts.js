@@ -193,6 +193,7 @@ function renameEverywhere(L, from, to) {
   x('UPDATE store_members SET user=? WHERE user=?', to, from);
   x('UPDATE store_members SET added_by=? WHERE added_by=?', to, from);
   x('UPDATE stores SET owner=? WHERE owner=?', to, from);
+  x('UPDATE pos_push_sub SET user=? WHERE user=?', to, from); x('UPDATE pos_push_pref SET user=? WHERE user=?', to, from);   // the phone app's notifications follow too
   x('UPDATE conflicts SET username=? WHERE username=?', to, from);
   try { x('UPDATE math_scores SET user=? WHERE user=?', to, from); x('UPDATE math_kids SET user=? WHERE user=?', to, from); } catch (e) { /* no math tables */ }
   x('DELETE FROM acct_tokens WHERE user=?', from);

@@ -1,5 +1,5 @@
 // Raw phone pictures for the Play listing: the real back office page in phone mode with the pretend store from source/test/phone
-// ("Sample Smoke Shop", everyday made-up items, made-up sales). No server, no real data.
+// (renamed here to "Sample Corner Shop", everyday made-up items, made-up sales). No server, no real data.
 //   node android-posoffice/play/listing/tools/make-shots.mjs "$PWD" /tmp/po-raw
 // Picture 8 (widget settings) is a native Android screen, so it is DRAWN here from the same words and colours as
 // activity_widget_config.xml / WidgetData.java. Replace it with a real phone capture when there is one.
@@ -16,6 +16,7 @@ swap(/var NAMES = \[\[[^\n]*\]\];/, 'var NAMES = ' + JSON.stringify(items) + ';'
 swap('makeDay(ds, d === 0', 'makeDay(ds + 8 * 3600e3, d === 0');        // the shop opens at 8 in the morning
 swap('[[18.99, \'Sam\'], [64.5, \'Dana\']]', '[[6.49, \'Sam\'], [14.99, \'Dana\']]');
 swap('cat: \'Disposables\', cost: 11', 'cat: \'Drinks\', cost: 1');
+html = html.split('Sample Smoke Shop').join('Sample Corner Shop');
 const ask = fs.readFileSync(path.join(repo, 'source/app/askpos.js'), 'utf8').replace(/<\/script>/g, '<\\/script>');
 const i = html.lastIndexOf('</body>'); html = html.slice(0, i) + '<script>' + ask + '</script>' + html.slice(i);
 
@@ -36,14 +37,14 @@ await ev(() => { const o = S.ph.sales.rows.find(x => x.status === 'paid' && x.li
 await ev(() => { S.ph.open = null; S.ph.ifilter = 'low'; A.go({ v: 'items' }); }); await shot('low-stock');
 await ev(() => { S.ph.ifilter = 'all'; render(); const x = S.products.find(q => q.name === 'Cola 12-pack'); A.phItem({ v: x.sku }); document.getElementById('phPrice').value = '8.49'; }); await shot('price');
 await ev(() => closeModal());
-console.log('Ask Store POS button visible in the phone layout:', await ev(() => !!document.querySelector('#apBtn,[data-askpos-open]')));
+if (!await ev(() => !!document.querySelector('footer.phnav [data-askpos-open]'))) throw new Error('the phone Ask button is missing');
 await ev(() => {
   const ids = S.products.filter(q => q.name.startsWith('Sparkling Water')).map(q => String(q.sku));
   window.fetch = () => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ reply: 'Raise all three sparkling waters by 25 cents.', actions: [{ kind: 'price', ids, add: 0.25 }] }) });
-  AskPOS.open(); document.getElementById('ap_text').value = 'Raise all sparkling water by 25 cents'; document.querySelector('#askpos [data-ap="send"]').click();
+  document.querySelector('footer.phnav [data-askpos-open]').click(); document.getElementById('ap_text').value = 'Raise all sparkling water by 25 cents'; document.querySelector('#askpos [data-ap="send"]').click();
 }); await wait(500);
 await ev(() => { document.getElementById('ap_text').value = ''; document.activeElement.blur(); document.getElementById('ap_text').placeholder = 'Type what you want'; }); await shot('ask');
-await ev(() => { AskPOS.close(); A.go({ v: 'reports' }); }); await wait(500); await shot('reports');
+await ev(() => { AskPOS.close(); document.querySelector('.ph')?.scrollTo?.(0, 0); A.go({ v: 'reports' }); }); await wait(500); await shot('reports');
 
 // widget settings (drawn)
 const metrics = [["Today's sales total", 1], ['Number of sales today', 0], ['Average sale today', 1], ['Cash today', 1], ['Card today', 1], ['Refunds today', 1], ["Yesterday's total", 1], ['This week so far (from Sunday)', 1]];

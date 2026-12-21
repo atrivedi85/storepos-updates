@@ -6,14 +6,17 @@ import { phoneHtml } from './page.mjs';
 const repo = process.argv[2] || process.cwd(), require = createRequire('/opt/npm-tools/node_modules/'), { JSDOM } = require('jsdom');
 const wait = ms => new Promise(r => setTimeout(r, ms)); let n = 0;
 const t = async (name, fn) => { await fn(); n++; console.log('ok  ' + name); };
+const askJs = () => '<script>' + fs.readFileSync(path.join(repo, 'source/app/askpos.js'), 'utf8').replace(/<\/script>/g, '<\\/script>') + '</script>';
+// the real page adds askpos.js with a script tag after boot; jsdom loads no files, so it is put in here
 async function open(fake, narrow = true, pre) {
-  const dom = new JSDOM(phoneHtml(repo, fake), { runScripts: 'dangerously', pretendToBeVisual: true, url: 'https://trivedipos.com/pos/', beforeParse(w) {
+  let html = phoneHtml(repo, fake); const end = html.lastIndexOf('</body>'); html = html.slice(0, end) + askJs() + html.slice(end);
+  const dom = new JSDOM(html, { runScripts: 'dangerously', pretendToBeVisual: true, url: 'https://trivedipos.com/pos/', beforeParse(w) {
     w.matchMedia = q => ({ matches: narrow && /max-width:\s*599px/.test(q), media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
     w.HTMLElement.prototype.scrollIntoView = function () {}; w.scrollTo = () => {}; if (pre) pre(w);
   } });
   await wait(700); return dom.window;
 }
-const ev = (w, c) => w.eval(c), cls = w => w.document.body.className, tabs = w => [...w.document.querySelectorAll('footer.phnav button')].map(b => b.textContent.replace(/[^A-Za-z]/g, ''));
+const ev = (w, c) => w.eval(c), cls = w => w.document.body.className, tabs = w => [...w.document.querySelectorAll('footer.phnav button:not(.phask)')].map(b => b.textContent.replace(/[^A-Za-z]/g, ''));
 
 await t('the web back office on a phone: the phone layout is on, Today shows and the five tabs are there', async () => {
   const w = await open({ role: 'owner' }); assert.match(cls(w), /bo-phone/); assert.equal(ev(w, 'S.screen'), 'today'); assert.deepEqual(tabs(w), ['Today', 'Sales', 'Items', 'Reports', 'More']);
@@ -83,5 +86,22 @@ await t('roles: "Reports only" sees Today, Sales, Items (look only) and Reports;
 await t('roles: a manager changes items and sees reports but has no Members or Settings', async () => {
   const w = await open({ role: 'manager' }); ev(w, "A.go({v:'home'})"); const txt = w.document.querySelector('.ph').textContent; assert.ok(!/Members/.test(txt) && !/Settings/.test(txt)); assert.match(txt, /Transactions/);
   assert.equal(ev(w, "can('items_edit')"), true);
+});
+await t('Ask Store POS on the phone: in the bottom bar and under More, and it opens the panel; Back closes it', async () => {
+  for (const role of ['owner', 'manager', 'reports', 'cashier']) {
+    const w = await open({ role }), btn = w.document.querySelector('footer.phnav [data-askpos-open]');
+    assert.ok(btn, role + ': the Ask button shows'); assert.match(btn.textContent, /Ask/); assert.equal(w.document.querySelector('#askpos'), null);
+    btn.click(); assert.ok(w.document.querySelector('#askpos'), role + ': the panel opens'); assert.match(w.document.querySelector('#askpos').textContent, /Ask Store POS/);
+    assert.equal(ev(w, 'window.posAndroidBack()'), true); assert.equal(w.document.querySelector('#askpos'), null, 'Back closes it');
+    ev(w, "A.go({v:'home'})"); const tile = w.document.querySelector('.ph [data-v="ask"]'); assert.ok(tile, role + ': entry under More'); tile.click(); assert.ok(w.document.querySelector('#askpos'));
+  }
+});
+await t('Ask Store POS: nobody signed in or no permission means no button; the wide screen has no phone button', async () => {
+  const w = await open({ role: 'cashier' }); ev(w, "S.user={...S.user,role:'none',acctRole:null,perms:{}};render()"); assert.equal(w.document.querySelector('[data-askpos-open]'), null);
+  const wide = await open({ role: 'owner' }, false); assert.equal(wide.document.querySelector('.phask'), null); assert.equal(wide.document.querySelectorAll('[data-askpos-open]').length <= 1, true);
+});
+await t('More has "Delete my account" and "Privacy policy"', async () => {
+  const w = await open({ role: 'cashier' }); ev(w, "A.go({v:'home'})"); assert.match(w.document.querySelector('.ph [data-v="privacy"]').textContent, /Privacy policy/); assert.match(w.document.querySelector('.ph [data-v="delacct"]').textContent, /Delete my account/);
+  assert.match(fs.readFileSync(path.join(repo, 'source/app/index.html'), 'utf8'), /d\.v==='delacct'\)\{location\.href='\/delete-account'/);
 });
 console.log('phone layout tests: ' + n + ' groups ALL PASSED'); process.exit(0);

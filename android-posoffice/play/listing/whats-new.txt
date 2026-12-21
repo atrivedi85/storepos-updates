@@ -3,4 +3,5 @@ First release.
 • Low stock, price changes and stock counts
 • Ask Store POS: type a change and confirm it
 • Reports, Members and roles
-• Home screen widget and optional notifications
+• Home screen widget
+• Turn on alerts for end of day, large refunds, low stock and no-sale

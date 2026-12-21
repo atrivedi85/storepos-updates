@@ -1,6 +1,6 @@
 # Google Play listing material: Store POS Back Office (NOT uploaded)
 
-Pictures use the made-up "Sample Smoke Shop" with everyday made-up items and made-up sales.
+Pictures use the made-up "Sample Corner Shop" with everyday made-up items and made-up sales.
 
 | File | Play Console field |
 | --- | --- |
@@ -12,13 +12,17 @@ Pictures use the made-up "Sample Smoke Shop" with everyday made-up items and mad
 | `feature-graphic.png` | Feature graphic, 1024 x 500 |
 | `screenshots/phone/01` to `08` | Phone screenshots, 1080 x 1920 |
 | `data-safety.md`, `content-rating.md` | App content forms |
+| `reviewer-login.md` | App access (the test sign-in for Google's reviewer) |
+
+Privacy policy URL: https://trivedipos.com/posoffice-privacy  ·  Account deletion URL: https://trivedipos.com/delete-account
 
 ## Do not upload before these are done
-1. **Ask Store POS has no button in the phone layout** (the app). It only shows after "More > Use the full layout". Add the button, or remove Ask Store POS from the description, What's new and picture 06.
-2. **Notifications are off** until the Firebase setup in `../../README.md` is done. Low-stock and no-sale messages also need a register update, so the description does not promise them.
-3. **Picture 08 is drawn** from the widget settings screen's words and colours, not captured from a phone. Replace it with a real capture.
-4. In picture 06 the typing box hint was shortened.
-5. The privacy and account-deletion items in `data-safety.md` ("Fix first").
+1. **Merge `posoffice-fixes` to main** (Ask button, privacy page, delete-account page and clean-up go live then).
+2. **Turn notifications on** (the Firebase setup in `../../README.md`). The description and What's new offer the alerts; if this is not done, take those lines out. Low-stock and no-sale alerts need Store POS 1.28.4 or newer on the store computer.
+3. **Replace picture 08 with a real phone capture** when there is one. It is drawn from the widget settings screen's words and colours.
+4. **Set up the reviewer login** (`reviewer-login.md`).
+
+In picture 06 the typing box hint was shortened and the AI's answer is a pretend one.
 
 ## Redo the pictures
     node android-posoffice/play/listing/tools/make-shots.mjs "$PWD" /tmp/po-raw
