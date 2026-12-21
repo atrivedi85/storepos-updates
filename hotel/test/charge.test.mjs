@@ -162,6 +162,21 @@ await t('future folio: a manager changes the rate of one night, or that night an
   assert.equal(core.getRes(g).rates[site.addDays(D, 3)], 4500); assert.match(core.getRes(g).history.at(-1).what, /^Rate for .* changed to 45\.00/);
   assert.equal((await call('POST', '/op', { op: 'nightRateSet', a: { id: g, on: site.addDays(D, 9), rate: 100 } })).status, 400, 'not a night of this stay');
   assert.equal((await call('POST', '/op', { op: 'nightRateSet', a: { id: g, on: site.addDays(D, -1), rate: 100 } })).status, 400);
+  // Setup > Logins switches (owner, Dec 20 2026): a front desk login cannot change a rate until the owner turns "Change room rates" on for that person
+  { const as = (role, email) => ({ email, name: role + ' person', role }), run = (me, opn, a) => { try { core.route({ path: '/op', method: 'POST', body: { op: opn, a }, me }); return 200; } catch (e) { return e.status || e.code || 500; } };
+    const desk = as('desk', 'dee@example.com'), mgr = as('manager', 'max@example.com');
+    assert.equal(run(desk, 'nightRateSet', { id: g, on: site.addDays(D, 3), rate: 4400 }), 403, 'front desk: off by default');
+    assert.equal(run(desk, 'permsSave', { email: 'dee@example.com', role: 'desk', can: { rate: true } }), 403, 'only the owner turns switches');
+    await okOp('permsSave', { email: 'dee@example.com', role: 'desk', can: { rate: true } });
+    assert.equal(run(desk, 'nightRateSet', { id: g, on: site.addDays(D, 3), rate: 4400 }), 200, 'front desk with "Change room rates" on'); assert.equal(core.getRes(g).rates[site.addDays(D, 3)], 4400);
+    assert.equal(run(as('desk', 'other@example.com'), 'nightRateSet', { id: g, on: site.addDays(D, 3), rate: 4300 }), 403, 'only that person');
+    assert.equal(run(mgr, 'nightRateSet', { id: g, on: site.addDays(D, 3), rate: 4500 }), 200, 'manager: on by default');
+    await okOp('permsSave', { email: 'max@example.com', role: 'manager', can: { rate: false } });
+    assert.equal(run(mgr, 'nightRateSet', { id: g, on: site.addDays(D, 3), rate: 4300 }), 403, 'manager with the switch turned off');
+    assert.deepEqual((await call('GET', '/state')).json.perms, { 'dee@example.com': { rate: true }, 'max@example.com': { rate: false } }, 'only the changes from the role are kept');
+    assert.equal(run(desk, 'configSave', { config: {} }), 403, 'front desk still cannot change Setup');
+    await okOp('permsSave', { email: 'dee@example.com', role: 'desk', can: {} }); await okOp('permsSave', { email: 'max@example.com', role: 'manager', can: { rate: true, edit: true, money: true, audit: true, reports: true, setup: true } });
+    assert.deepEqual((await call('GET', '/state')).json.perms, {}, 'back to how the roles work'); }
   // saving the reservation again (no change) keeps the nights as typed
   const r0 = (await call('GET', '/state')).json.res.find(x => x.id === g); await okOp('resSave', { ...r0, rate: null, rateManual: false });
   assert.deepEqual(rm(await okOp('folioFuture', { id: g })), [6000, 4844, 4500, 4500]);
