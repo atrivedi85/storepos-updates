@@ -17,6 +17,7 @@ import { appOn } from './accounts.js';
 import { schedUser, cleanSchedule, schedInit, validTz } from './ai-sched.js';
 import { loadFor } from './ai-load.js';   // Dec 19 2026: the "how busy is the AI computer" gauge
 import { appsList, allowedFor, runLookup, MAX_LOOKUPS } from './ai-apps.js';   // Dec 20 2026: look things up in the person's own apps (read only)
+import { posIntent } from './pos-intent.js';   // Dec 21 2026: "Ask Store POS" (docs/ask-store-pos.md)
 import { memInit, memoryOn, memoryNote, memoryRoutes, applyOps } from './ai-memory.js';   // Dec 19 2026: private memory
 
 const MAX_MSGS = 80, MAX_CHARS = 400000, MAX_ONE = 250000;   // Dec 16 2026: room for files read into a question (PDF, Word, Excel ...)
@@ -106,6 +107,7 @@ const fail = (H, e) => H.json(typeof e.code === 'number' ? e.code : 502, { error
 
 export async function aiUser(L, req, p, me, H) {
   if (!p.startsWith('/api/tai/')) return null;
+  if (p === '/api/tai/pos-intent') return posIntent(L, req, me, H);   // Dec 21 2026: needs Store POS on the login, not the TrivediAI box
   const media = !!me.admin || appOn(me, 'aimedia'), can = !!me.admin || appOn(me, 'ai') || media;
   const WHO = { who: me.username, admin: !!me.admin }, codeOk = !!me.admin || appOn(me, 'aicode'), deskOk = !!me.admin || appOn(me, 'aidesk');
   // The busy gauge (Dec 19 2026): anyone who can use TrivediAI sees how busy the Mac is; other people's jobs show only as "another person".
