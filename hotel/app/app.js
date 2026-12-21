@@ -779,6 +779,7 @@ function resForm(r, mode) {
     <div class="sgrid wide" style="margin-top:10px"><label for="r_companyId">Company:</label><div class="sc rinl"><span class="sv">${esc(co ? co.name : 'None')}</span><span class="se"><select id="r_companyId" ${ro}><option value="0">None</option>${S.companies.filter(c => !c.inactive || c.id === +r.companyId).sort((a, b) => a.name.localeCompare(b.name)).map(c => `<option value="${c.id}" ${c.id === +r.companyId ? 'selected' : ''}>${esc(c.name)}${c.directBill ? ' · direct bill' : ''}</option>`).join('')}</select></span>${locked ? '' : '<a href="#" class="sm" data-act="findCo">Find Company</a>'}</div>
       <label for="r_requests">Special requests:</label><input id="r_requests" maxlength="300" value="${esc(r.requests || '')}" ${ro}>
       <label for="r_notes">Notes:</label><textarea id="r_notes" rows="3" maxlength="1000" ${ro}>${esc(r.notes || '')}</textarea>
+      ${!ro && typeof vnBar === 'function' ? vnBar('r_notes') : ''}
       <label for="r_pets">Pets:</label><input id="r_pets" class="num2" value="${esc(r.pets == null ? '' : r.pets)}" ${ro} inputmode="numeric" maxlength="1">
       ${r.alert ? `<label>Desk alert:</label><div class="sc">${esc(r.alert)}</div>` : ''}</div>${alsoHtml}</div>`;
   const guestP = `${typeof wifiLine === 'function' ? wifiLine(r) : ''}<div class="acts gtop">${locked ? '' : '<button type="button" class="btn blue" data-act="gsToggle">GUEST SEARCH</button> <button type="button" class="btn" data-act="scanId">SCAN ID</button>'}</div>

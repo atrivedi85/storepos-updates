@@ -50,7 +50,7 @@ export class Hotel extends DurableObject {
     if (req.method === 'POST') {
       // Browsers send an Origin on POST: only this website may post here.
       const o = req.headers.get('Origin'); if (o && new URL(o).host !== u.host) return out(403, { error: 'Not allowed.' });
-      const t = await req.text(); if (t.length > (/\/op$/.test(u.pathname) && /^\{"op":"restore/.test(t) ? 40e6 : 2e6)) return out(413, { error: 'Too big.' });   // a backup to restore may be large
+      const t = await req.text(); if (t.length > (/\/op$/.test(u.pathname) && /^\{"op":"restore/.test(t) ? 40e6 : /\/voice\/transcribe$/.test(u.pathname) ? 8e6 : 2e6)) return out(413, { error: 'Too big.' });   // a backup to restore may be large
       try { body = t ? JSON.parse(t) : {}; } catch (e) { return out(400, { error: 'Bad request.' }); }
     } else if (req.method !== 'GET') return out(405, { error: 'Not allowed.' });
     const base = { method: req.method, path: u.pathname.replace(/^\/hotel\/api/, ''), query: Object.fromEntries(u.searchParams), body };

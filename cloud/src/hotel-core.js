@@ -18,6 +18,7 @@ import { recheck as recheckIn } from './hotel-recheck.js';
 import * as BK from './hotel-backup.js';
 import * as IM from './hotel-import.js';
 import * as AI from './hotel-ai.js';
+import * as VOICE from './hotel-voice.js';
 import * as AS from './hotel-assist.js';
 import * as LR from './hotel-learn.js';
 import * as RPLY from './hotel-reply.js';
@@ -1104,6 +1105,8 @@ export class HotelCore {
     if (p === '/assist/ask' && POST) { desk(); return AS.prepare(this, c, me, b, AI.limited); }   // Ask Hotel Desk: the website then asks the owner's AI PC to pick a read-only lookup (see hotel.js)
     if (p === '/repuse' && POST) { desk(); const id = String((b && b.id) || ''); if (/^[a-z0-9]{2,24}$/.test(id) && !AI.limited(this, 'repuse:' + me.username, 30, 60e3)) this.sql.exec('INSERT INTO repuse(day,id,n) VALUES(?,?,1) ON CONFLICT(day,id) DO UPDATE SET n=n+1', c.bdate, id); return { status: 200, json: { ok: true, repTop: this.repTop(c) } }; }   // a report was opened: count it (TOP 10 LIST)
     if (p === '/ux' && POST) return LR.recordUx(this, c, me, b, AI.limited);   // any login: counts of red messages, half-finished windows and screens opened (hotel-learn.js)
+    if (p === '/voice/status') return VOICE.statusTask();   // any signed-in login: may the microphone button record for the AI PC? (hotel-voice.js; hotel.js asks the website)
+    if (p === '/voice/transcribe' && POST) return VOICE.prepare(this, c, me, b, AI.limited);   // any signed-in login (housekeeping too): a recording becomes text on the AI PC; nothing is kept
     if (p === '/gm/suggest' && POST) { desk(); return RPLY.prepare(this, c, me, b, AI.limited); }   // Guest Messages: a draft reply from the owner's AI PC (hotel-reply.js); nothing is sent or kept
     if (p === '/assist/vote' && POST) { desk(); return LR.vote(this, c, me, b, AI.limited, AS.assistAllowed); }   // "Was this helpful?" thumbs (hotel-learn.js)
     if (p === '/ai/catchup' && POST) { mgr(); return CU.prepare(this, c, me, b, PC.picture, AI.limited); }   // Catch up from a photo or pasted report (hotel-catchup.js): read only, the screen adds the rows with the ordinary operations

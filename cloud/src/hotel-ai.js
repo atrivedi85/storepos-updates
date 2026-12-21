@@ -21,6 +21,7 @@ import * as UF from './hotel-unifi.js';
 import * as CX from './hotel-channex.js';
 import * as PU from './hotel-push.js';
 import * as RPLY from './hotel-reply.js';
+import * as VOICE from './hotel-voice.js';
 import { visionHint, hintsFor } from './hotel-ai-hints.js';
 
 export const OFF_TEXT = 'The AI PC is off. Check in the usual way.';
@@ -60,6 +61,7 @@ export async function runAny(core, task, fetchFn, aiFn, chxDeps) {
   if (task.kind === 'assistAsk') return AS.run(core, task, aiFn, failure);
   if (task.kind === 'catchupRead') return CU.run(core, task, aiFn, failure);
   if (task.kind === 'replySuggest') return RPLY.run(core, task, aiFn, failure);   // Guest Messages: Suggest reply (hotel-reply.js)
+  if (task.kind === 'transcribe' || task.kind === 'voiceStatus') return VOICE.run(core, task, aiFn);   // voice to text on the AI PC (hotel-voice.js)
   if (task.kind === 'unifi') return UF.run(core, task, fetchFn);
   if (task.kind === 'push') return PU.run(core, task, fetchFn);   // Staff Chat notifications (hotel-push.js)
   return runTask(core, core.cfg(), task, fetchFn);

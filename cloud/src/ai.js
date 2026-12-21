@@ -11,6 +11,7 @@
 // Pictures, video and ads (Dec 16 2026): the site owner and every login with "TrivediAI pictures, video & ads" (app switch
 // "aimedia") ticked. The Mac is told who asks ("who"); each person sees only their own creations and has their own brand kit. They are jobs on the Mac (made by Draw Things there); the
 // files stay on the Mac and are passed along piece by piece when the page shows, plays or downloads them.
+import * as SPEECH from './speech.js';
 import { studioRpc, studioOnline, studioInfo, sendFile } from './studio.js';
 import { appOn } from './accounts.js';
 import { schedUser, cleanSchedule, schedInit, validTz } from './ai-sched.js';
@@ -112,6 +113,14 @@ export async function aiUser(L, req, p, me, H) {
     if (!can) return H.json(403, { error: 'TrivediAI is not turned on for your login.' });
     const M = mem(L);   // makes sure L.tai is set up before the gauge keeps its answer there
     return H.json(200, await loadFor(L, me, { online: l => studioOnline(l), rpc: l => studioRpc(l, 'ai_load', {}), owner: id => M.ans.get(id) }));
+  }
+  // Voice to text for the chat box (Dec 20 2026): the recording goes to the AI PC (Whisper), not the Mac. The words come back; nothing is kept (speech.js).
+  if (p === '/api/tai/transcribe' && (req.method === 'POST' || req.method === 'GET')) {
+    if (!can) return H.json(403, { error: 'TrivediAI is not turned on for your login.' });
+    if (req.method === 'GET') return H.json(200, { can: SPEECH.speechReady(L) });
+    const b = await H.jbody(SPEECH.BODY_LIMIT);
+    try { return H.json(200, await SPEECH.transcribe(L, me.username, b)); }
+    catch (e) { return H.json(typeof e.code === 'number' ? e.code : 502, { error: e.message, ...(e.off ? { off: true } : {}), ...(e.update ? { update: true } : {}) }); }
   }
   if (p === '/api/tai/status' && req.method === 'GET') {
     if (!can) return H.json(200, { can: false, name: me.name, build: { allowed: codeOk }, desk: { allowed: deskOk } });

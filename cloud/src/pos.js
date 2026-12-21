@@ -8,6 +8,7 @@
 // Cutting someone off does not rely on them forgetting a key: the relay (Hub) only lets a web browser in when it has a
 // valid account session AND is a current member; removing a member closes their connections at once, and the store PC
 // only answers an account-made device token when the relay vouches for that same person on the same request.
+import * as SPEECH from './speech.js';
 const ROLES = ['owner', 'manager', 'cashier', 'reports'];
 const ID = /^[A-Za-z0-9_-]{16,64}$/;
 const validWrapped = k => typeof k === 'string' && /^[A-Za-z0-9+/=]{300,1200}$/.test(k);
@@ -61,10 +62,15 @@ export async function posPublic(L, req, url, H) {
   // Two kinds only, both jobs the AI PC already has: 'vision' (read the fields of a picture) and 'text' (answer one question). The picture is passed on and forgotten; only who/when/what kind is logged.
   if (p === '/api/pos/internal/hotel-ai') {
     if (req.method !== 'POST') return H.json(405, { error: 'Method not allowed.' });
-    const b = await H.jbody(2e6), hotel = String(b.hotel || ''), kind = b.kind, inp = b.body || {};
-    if (!/^[A-Za-z0-9_-]{1,64}$/.test(hotel) || !['vision', 'text', 'reply'].includes(kind)) return H.json(400, { error: 'Bad request.' });
+    const b = await H.jbody(SPEECH.BODY_LIMIT + 2e6), hotel = String(b.hotel || ''), kind = b.kind, inp = b.body || {};   // big enough for a 3-minute recording (kind 'transcribe')
+    if (!/^[A-Za-z0-9_-]{1,64}$/.test(hotel) || !['vision', 'text', 'reply', 'transcribe', 'transcribeStatus'].includes(kind)) return H.json(400, { error: 'Bad request.' });
+    if (kind === 'transcribeStatus') return H.json(200, { ok: true, result: { can: SPEECH.speechReady(L) } });   // the microphone button asks this; it is not counted below
     const t = H.now(); L.hotelAi = L.hotelAi || {}; const hits = L.hotelAi[hotel] = (L.hotelAi[hotel] || []).filter(x => x > t - 60e3);
     if (hits.length >= 30) return H.json(429, { error: 'Too many AI requests from this hotel this minute. Wait a moment and try again.' });
+    if (kind === 'transcribe') {   // Hotel Desk voice to text (hotel-voice.js): the desk's recording; the words come back and nothing is kept
+      try { const r = await SPEECH.transcribe(L, 'hotel ' + hotel, { audio: inp.audio, hint: inp.hint, lang: inp.lang }); return H.json(200, { ok: true, result: r }); }
+      catch (e) { return H.json(typeof e.code === 'number' ? e.code : 502, { error: e.message, ...(e.off ? { off: true } : {}), ...(e.update ? { update: true } : {}) }); }
+    }
     const ai = L.aiSocket(); if (!ai) return H.json(503, { error: 'The AI PC is off. Check in the usual way.', off: true });
     hits.push(t);
     if (kind === 'vision') {

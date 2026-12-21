@@ -15,6 +15,7 @@ import { ffInit, ffUser } from './flyfast.js';
 import { boInit, boUser } from './office.js';
 import { studioAgent, studioUser } from './studio.js';
 import { aiUser, taiInit } from './ai.js';
+import * as SPEECH from './speech.js';
 import { schedTick } from './ai-sched.js';
 import { acctInit, acctPublic, acctUser, acctAdmin, appsOf, appOn, escrowDekOf } from './accounts.js';
 import { poscodeInit, poscodePublic, poscodeAdmin } from './poscode.js';
@@ -368,7 +369,7 @@ export class Ledger extends DurableObject {
     if (m.t === 'status') {
       this.ai.status = m.status || null;
       this.ai.statusAt = now();
-      ws.serializeAttachment({ pdfstudioScan: m.status?.pdfstudioScan === true, reply: m.status?.reply === true });   // reply: the AI PC program has the Guest Messages "Suggest reply" job
+      ws.serializeAttachment({ pdfstudioScan: m.status?.pdfstudioScan === true, reply: m.status?.reply === true, transcribe: m.status?.transcribe === true });   // reply: the AI PC program has the Guest Messages "Suggest reply" job
       return;
     }
     if (m.t === 'ping') { ws.send('{"t":"pong"}'); return; }
@@ -763,6 +764,13 @@ export class Ledger extends DurableObject {
       const out = await this.aiCall('/api/ai/train-collect', { company, categories: cats, pairs, reset: !!b.reset }, 90e3);
       this.log(me.username, 'sent', pairs.length, 'categorized transactions to the AI PC for training (not kept on the website)');
       return json(200, { ok: true, saved: Number(out && out.saved) || 0, total: Number(out && out.total) || 0 });
+    }
+    // Voice to text on the AI PC (speech.js): any signed-in Ledger Desk login. GET .../status says if the microphone button may be shown.
+    if (p === '/api/ai/transcribe/status' && req.method === 'GET') return json(200, { can: SPEECH.speechReady(this) });
+    if (p === '/api/ai/transcribe' && req.method === 'POST') {
+      const b = await jbody(SPEECH.BODY_LIMIT);
+      try { return json(200, { ...(await SPEECH.transcribe(this, me.username, b)), by: 'local' }); }
+      catch (e) { return json(typeof e.code === 'number' ? e.code : 502, { error: e.message, ...(e.off ? { off: true } : {}), ...(e.update ? { update: true } : {}) }); }
     }
     if (p.startsWith('/api/ai/') && req.method === 'POST') {
       const b = await jbody(p === '/api/ai/check' || p === '/api/ai/document' || p === '/api/ai/statement-page' ? 15e6 : 3e6);

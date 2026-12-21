@@ -1,13 +1,78 @@
 // Hotel Desk: talk instead of typing (owner, Dec 4). A 🎤 button next to the boxes where people type sentences (Ask Hotel Desk,
-// AI Check-in "What does the guest want?", and the housekeeping "say it" box). It uses the browser's own speech recognition (Chrome and Edge
-// on a computer). On a phone the keyboard's own microphone already does this, so the button is only shown where the browser can listen.
-// Loaded after app.js. Nothing is sent anywhere by this file except what the browser itself does to turn speech into text.
+// AI Check-in "What does the guest want?", and the housekeeping "say it" box).
+// Two ways, chosen by itself:
+//  1. The hotel's AI PC can turn voice into text (Dec 20): press the 🎤 once to start recording (red dot and seconds), press again to stop; the words
+//     appear in the box. Works on phones, tablets and the Android app. Also a "Voice note" on a reservation's Notes. The audio is never saved.
+//  2. Otherwise today's way: the browser's own speech recognition (Chrome and Edge on a computer), shown only where the browser can listen.
+// Loaded after app.js. The sound goes only to the owner's own AI PC through trivedipos.com (cloud/src/hotel-voice.js) and is thrown away after the words come back.
 'use strict';
-const VOICE = { rec: null, target: '' };
-const voiceOk = () => { try { return !!(window.SpeechRecognition || window.webkitSpeechRecognition) && !(typeof appBridge === 'function' && appBridge()); } catch (e) { return false; } };
+const VOICE = { rec: null, target: '', ai: null, aiAt: 0, pc: null };
+// may the 🎤 record for the AI PC? Asks the website (GET /voice/status) about every 2 minutes; the answer is "no" while the AI PC is off or too old.
+function voiceProbe() {
+  if (!window.PCSpeech || typeof api !== 'function' || (VOICE.aiAt && Date.now() - VOICE.aiAt < 120e3)) return; VOICE.aiAt = Date.now();
+  api('/voice/status').then(j => { VOICE.ai = !!(j && j.can); }, e => { VOICE.ai = false; if (e && e.status === 401) VOICE.aiAt = 0; });
+}
+setInterval(() => { try { if (typeof S !== 'undefined' && S) voiceProbe(); } catch (e) { /* not signed in yet */ } }, 30e3);
+const pcMicOk = () => { voiceProbe(); return VOICE.ai === true && !!window.PCSpeech && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) && !!window.MediaRecorder; };
+const browserMicOk = () => { try { return !!(window.SpeechRecognition || window.webkitSpeechRecognition) && !(typeof appBridge === 'function' && appBridge()); } catch (e) { return false; } };
+const voiceOk = () => pcMicOk() || browserMicOk();
 const micBtn = (target, submit) => voiceOk() ? `<button type="button" class="btn micbtn" data-mic="${target}" ${submit ? 'data-micgo="1"' : ''} aria-label="Talk instead of typing" title="Talk instead of typing">🎤</button>` : '';
+
+/* ---------- recording for the AI PC ---------- */
+// One recording at a time. `find()` gets the button again (the screen may have been redrawn while recording); `idle` is its normal label.
+function pcFlag(btn, text, on) { if (!btn) return; btn.innerHTML = text; btn.classList.toggle('rec', !!on); btn.classList.toggle('on', false); }
+function pcReset(find, idle) { const b = find(); if (b) { pcFlag(b, idle, false); b.disabled = false; } }
+async function pcWords(wav) { const j = await api('/voice/transcribe', { audio: wav.b64 }); if (!j.ok) throw new Error(j.error || 'The AI could not turn that into text just now. Type instead.'); return String(j.text || '').trim(); }
+function pcToggle(find, idle, onText) {
+  const b0 = find(); if (!b0) return; const key = (b0.dataset.mic || '') + '|' + (b0.dataset.vn || '') + '|' + (b0.dataset.box || '');
+  const cur = VOICE.pc;
+  if (cur && cur.key === key) {   // pressed again: stop and turn it into words
+    VOICE.pc = null; pcFlag(find(), 'Working…', false); const w = find(); if (w) w.disabled = true;
+    cur.rec.stop().then(pcWords).then(t => { pcReset(find, idle); if (!t) toast('Nothing was heard. Try again, closer to the microphone.', true); else onText(t); })
+      .catch(e => { pcReset(find, idle); if (e.message !== 'cancelled') toast(e.message, true); });
+    return;
+  }
+  if (cur) { cur.rec.cancel(); VOICE.pc = null; pcReset(cur.find, cur.idle); }   // another box was recording: drop that one
+  PCSpeech.record({ onTick: s => { const b = find(); if (b && VOICE.pc && VOICE.pc.key === key) pcFlag(b, '<span class="recdot"></span> ' + PCSpeech.clock(s), true); }, onAuto: () => toast('That is the 3-minute limit. Turning it into text.') })
+    .then(rec => { VOICE.pc = { rec, find, idle, key }; pcFlag(find(), '<span class="recdot"></span> 0:00', true); })
+    .catch(e => { toast(e.message, true); });
+}
+function pcFile(file, find, idle, onText) {
+  const b = find(); if (b) { b.disabled = true; pcFlag(b, 'Reading…', false); }
+  PCSpeech.blobToWav(file).then(pcWords).then(t => { pcReset(find, idle); if (!t) toast('Nothing was heard in that recording.', true); else onText(t); }).catch(e => { pcReset(find, idle); toast(e.message, true); });
+}
+// the 🎤 next to a box: the words are added after what is already there
+function pcMic(btn) {
+  const id = btn.dataset.mic, box = document.getElementById(id), go = !!btn.dataset.micgo; if (!box) return;
+  pcToggle(() => document.querySelector('[data-mic="' + id + '"]'), '🎤', t => {
+    const b2 = document.getElementById(id); if (!b2) return; b2.value = ((b2.value ? b2.value.replace(/\s*$/, ' ') : '') + t).trim(); b2.dispatchEvent(new Event('input', { bubbles: true }));
+    if (go) { const f = b2.closest('form'); if (f) f.requestSubmit(); else if (b2.id === 'hkSay') hkSayRun(); }
+  });
+}
+
+/* ---------- a voice note on a reservation's Notes ---------- */
+// "Voice note (12/20 6:50 PM): words" is added to the Notes box. The desk still presses Save Changes. The audio is not saved anywhere.
+const vnStamp = () => stamp(Date.now()).replace(',', '');
+function vnAdd(boxId, text) {
+  const box = document.getElementById(boxId); if (!box) return; const max = +box.getAttribute('maxlength') || 1000;
+  let add = 'Voice note (' + vnStamp() + '): ' + text, cur = box.value.replace(/\s+$/, ''); const sep = cur ? '\n' : '';
+  if (cur.length + sep.length + add.length > max) { add = add.slice(0, Math.max(0, max - cur.length - sep.length)); toast('The Notes box is full, so only part of the voice note was added.', true); }
+  if (!add) return; box.value = cur + sep + add; box.dispatchEvent(new Event('input', { bubbles: true })); toast('Voice note added to Notes. Press Save Changes to keep it.');
+}
+const vnBar = boxId => pcMicOk() ? `<span></span><div class="vnbar"><button type="button" class="btn sm vnrec" data-vn="rec" data-box="${boxId}" title="Record a short voice note; the words are added to Notes">🎤 Voice note</button> <button type="button" class="btn sm vnfile" data-vn="file" data-box="${boxId}" title="Pick a voice memo or call recording; the words are added to Notes">Add a recording…</button><input type="file" class="vnpick" accept="audio/*,.m4a,.mp3,.wav,.webm,.ogg,.aac,.mp4" hidden data-box="${boxId}"><span class="hint">The sound is not saved, only the words.</span></div>` : '';
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('[data-vn]'); if (!b) return; e.preventDefault(); const box = b.dataset.box;
+  if (b.dataset.vn === 'rec') pcToggle(() => document.querySelector('[data-vn="rec"][data-box="' + box + '"]'), '🎤 Voice note', t => vnAdd(box, t));
+  else { const i = b.parentNode.querySelector('.vnpick'); if (i) { i.value = ''; i.click(); } }
+});
+document.addEventListener('change', e => {
+  const i = e.target && e.target.classList && e.target.classList.contains('vnpick') ? e.target : null; if (!i || !i.files || !i.files[0]) return; const box = i.dataset.box, f = i.files[0];
+  pcFile(f, () => document.querySelector('[data-vn="file"][data-box="' + box + '"]'), 'Add a recording…', t => vnAdd(box, t));
+});
+
 function micStop() { if (VOICE.rec) { try { VOICE.rec.stop(); } catch (e) { /* stopped */ } } VOICE.rec = null; document.querySelectorAll('.micbtn.on').forEach(b => b.classList.remove('on')); }
 function micStart(btn) {
+  if (pcMicOk()) return pcMic(btn);   // the AI PC can listen: record and send (see above). Otherwise the browser's own listening, as before.
   if (VOICE.rec) { const same = VOICE.target === btn.dataset.mic; micStop(); if (same) return; }
   const Rec = window.SpeechRecognition || window.webkitSpeechRecognition, box = document.getElementById(btn.dataset.mic); if (!Rec || !box) return;
   const r = new Rec(); r.lang = 'en-US'; r.interimResults = true; r.maxAlternatives = 1; VOICE.rec = r; VOICE.target = btn.dataset.mic; btn.classList.add('on');

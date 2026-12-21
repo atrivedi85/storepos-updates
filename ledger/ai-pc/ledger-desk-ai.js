@@ -3,10 +3,10 @@
    asks Ollama on this PC, and sends the answer back. Books are never stored here; only the data each request needs passes through.
    Run with the Ledger Desk Server runtime:  ELECTRON_RUN_AS_NODE=1 "Ledger Desk Server.exe" ledger-desk-ai.js  (or any Node 18+). */
 'use strict';
-const http = require('http'), tls = require('tls'), crypto = require('crypto'), fs = require('fs'), path = require('path');
+const http = require('http'), tls = require('tls'), crypto = require('crypto'), fs = require('fs'), path = require('path'), os = require('os'), cp = require('child_process');
 const DIR = process.env.LDAI_HOME || __dirname, CONFIG_PATH = path.join(DIR, 'config.json'), LOG_PATH = path.join(DIR, 'ledger-desk-ai.log');
 // ledgerModel / hotelAskModel / idReadModel / guestReplyModel: the models the AI PC trained for itself (ai-train/evaluate.py writes them here only when they beat the plain model). Empty = use textModel / visionModel.
-const DEFAULTS = { url: 'wss://trivedipos.com/api/ai-pc', key: '', ollama: 'http://127.0.0.1:11434', textModel: 'qwen2.5:7b', visionModel: 'qwen2.5vl:7b', ledgerModel: '', hotelAskModel: '', idReadModel: '', guestReplyModel: '', trainDir: '' };
+const DEFAULTS = { url: 'wss://trivedipos.com/api/ai-pc', key: '', ollama: 'http://127.0.0.1:11434', textModel: 'qwen2.5:7b', visionModel: 'qwen2.5vl:7b', ledgerModel: '', hotelAskModel: '', idReadModel: '', guestReplyModel: '', trainDir: '', whisperPython: '', whisperWorker: '' };   // whisperPython / whisperWorker: only to override the speech program (normally found next to this file / in ai-train\.venv)
 function readJSON(p, d) { try { return JSON.parse(fs.readFileSync(p, 'utf8').replace(/^﻿/, '')); } catch (e) { return d; } }
 let CFG = Object.assign({}, DEFAULTS, readJSON(CONFIG_PATH, {}));
 CFG.aiEnabled = true;
@@ -64,9 +64,9 @@ async function aiStatus() {
     const have = (t.models || []).map(m => m.name);
     const has = n => have.some(h => h === n || h === n + ':latest');
     TAGS = new Set(have); tagsAt = Date.now();
-    return { ok: true, textModel: CFG.textModel, visionModel: CFG.visionModel, hasText: has(CFG.textModel), hasVision: has(CFG.visionModel), pdfstudioScan: canRunPdfStudioScan() && has(CFG.visionModel), reply: has(CFG.textModel), training: trainingActive() ? true : undefined,
+    return { ok: true, textModel: CFG.textModel, visionModel: CFG.visionModel, hasText: has(CFG.textModel), hasVision: has(CFG.visionModel), pdfstudioScan: canRunPdfStudioScan() && has(CFG.visionModel), reply: has(CFG.textModel), transcribe: whisperAvailable() ? true : undefined, training: trainingActive() ? true : undefined,
       trained: { ledger: modelFor('ledger') !== CFG.textModel, hotelAsk: modelFor('hotelAsk') !== CFG.textModel, idRead: modelFor('idRead') !== CFG.visionModel } };
-  } catch (e) { return { ok: false, reason: e.message }; }
+  } catch (e) { return { ok: false, reason: e.message, transcribe: whisperAvailable() ? true : undefined }; }
 }
 
 // ---------------- the AI jobs (same as Ledger Desk Server 2.0) ----------------
@@ -296,7 +296,80 @@ function onTrainData(m) {
   log('train-export', kind + ':', out.ok ? out.rows.length + ' rows' : out.error);
 }
 
-const JOBS = {'/api/ai/train-collect': aiTrainCollect,  '/api/ai/pdfstudio/scan': aiPdfStudioScan, '/api/ai/categorize': aiCategorize, '/api/ai/ask': aiAsk, '/api/ai/reply': aiReply, '/api/ai/check': aiCheck, '/api/ai/explain': aiExplain, '/api/ai/review': aiReview, '/api/ai/document': aiDocument, '/api/ai/statement-page': aiStatementPage };
+// ---------------- speech to text (Whisper large-v3-turbo, whisper_worker.py) ----------------
+// The Python worker lives in the trainer's private Python folder (ai-train\.venv, made by "Train AI.cmd"; "Get speech AI.cmd" adds what Whisper needs).
+// It is started on the first transcribe job, kept loaded (fast), restarted if it dies, stopped while training runs (frees the graphics card) and after 30 minutes without use.
+// The audio is written to a temp file only for the moment the worker reads it, then deleted. Neither the audio nor the words are ever logged.
+const MAX_AUDIO_BYTES = 16000 * 2 * 180 + 44;
+const whisperPy = () => {
+  if (CFG.whisperPython) return CFG.whisperPython;
+  const v = path.join(trainDir(), '.venv');
+  for (const f of [path.join(v, 'Scripts', 'python.exe'), path.join(v, 'bin', 'python')]) if (fs.existsSync(f)) return f;
+  return '';
+};
+const whisperScript = () => CFG.whisperWorker || path.join(__dirname, 'whisper_worker.py');
+const whisperAvailable = () => { try { const p = whisperPy(); return !!p && fs.existsSync(p) && fs.existsSync(whisperScript()); } catch (e) { return false; } };
+let W = null, wUsed = 0;
+function whisperStop(why) {
+  const w = W; W = null; if (!w) return;
+  try { w.proc.kill(); } catch (e) { /* gone */ }
+  for (const [, p] of w.pending) { clearTimeout(p.to); p.reject(httpErr(503, why || 'The speech program was stopped. Try again.')); }
+  w.pending.clear(); if (w.onReady) w.onReady(false);
+  log('speech program stopped' + (why ? ': ' + why : ''));
+}
+function whisperStart() {
+  if (W) return W;
+  const args = [whisperScript()];
+  const proc = cp.spawn(whisperPy(), args, { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, env: Object.assign({}, process.env, { PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8', PYTHONUNBUFFERED: '1', HF_HUB_DISABLE_TELEMETRY: '1' }) });
+  const w = W = { proc, pending: new Map(), ready: false, buf: '', readyWait: [], onReady: null };
+  w.onReady = ok => { w.readyWait.splice(0).forEach(f => f(ok)); };
+  proc.stdout.setEncoding('utf8');
+  proc.stdout.on('data', d => {
+    w.buf += d; let i;
+    while ((i = w.buf.indexOf('\n')) >= 0) {
+      const line = w.buf.slice(0, i).trim(); w.buf = w.buf.slice(i + 1); if (!line) continue;
+      let m; try { m = JSON.parse(line); } catch (e) { continue; }
+      if (m.ready !== undefined && m.id === undefined) { w.ready = !!m.ready; w.onReady(w.ready); if (!m.ready) { log('speech program could not start'); } continue; }
+      const p = w.pending.get(m.id); if (!p) continue; w.pending.delete(m.id); clearTimeout(p.to);
+      if (m.ok) p.resolve(String(m.text || '')); else p.reject(httpErr(502, m.error || 'The speech program could not read that recording.'));
+    }
+  });
+  proc.stderr.on('data', () => { /* library chatter: never logged (it could echo words) */ });
+  proc.on('error', e => { if (W === w) { W = null; for (const [, p] of w.pending) { clearTimeout(p.to); p.reject(httpErr(503, 'The speech program could not be started on the AI PC.')); } w.pending.clear(); w.onReady(false); log('speech program error', e.code || ''); } });
+  proc.on('exit', () => { if (W === w) { W = null; for (const [, p] of w.pending) { clearTimeout(p.to); p.reject(httpErr(503, 'The speech program stopped. Try again.')); } w.pending.clear(); w.onReady(false); log('speech program exited'); } });
+  return w;
+}
+function whisperAsk(req, ms) {
+  const w = whisperStart(), id = crypto.randomBytes(6).toString('hex');
+  return new Promise((resolve, reject) => {
+    let timer = null;
+    const arm = left => { timer = setTimeout(() => { w.pending.delete(id); reject(httpErr(504, 'The speech program took too long.')); if (W === w) whisperStop('timeout'); }, left); };
+    const send = () => { w.pending.set(id, { resolve, reject, to: timer }); try { w.proc.stdin.write(JSON.stringify(Object.assign({ id }, req)) + '\n'); } catch (e) { clearTimeout(timer); w.pending.delete(id); reject(httpErr(503, 'The speech program stopped. Try again.')); } };
+    if (w.ready) { arm(ms); send(); }
+    else { arm(ms + 240e3); w.readyWait.push(ok => { if (!ok) { clearTimeout(timer); reject(httpErr(503, 'The speech program could not start on the AI PC. Run "Get speech AI" there once.')); return; } clearTimeout(timer); arm(ms); send(); }); }
+  });
+}
+// body: { audio: base64 of a 16 kHz mono 16-bit WAV, hint?: 'words the speaker may say', lang?: 'en' }  ->  { text }
+async function aiTranscribe(body) {
+  if (!whisperAvailable()) throw httpErr(503, 'Speech is not set up on the AI PC yet. Run "Get speech AI" there once.');
+  const b64 = typeof body.audio === 'string' ? body.audio : '';
+  if (!b64 || !/^[A-Za-z0-9+/]+={0,2}$/.test(b64) || b64.length % 4) throw httpErr(400, 'Send one recording.');
+  const buf = Buffer.from(b64, 'base64');
+  if (buf.length > MAX_AUDIO_BYTES) throw httpErr(400, 'The recording is longer than 3 minutes.');
+  if (buf.length < 44 || buf.toString('latin1', 0, 4) !== 'RIFF' || buf.toString('latin1', 8, 12) !== 'WAVE') throw httpErr(400, 'The recording is not in the right format.');
+  const lang = /^[a-z]{2,3}$/.test(String(body.lang || '')) ? body.lang : 'en', hint = clip(String(body.hint || '').replace(/[\r\n]+/g, ' '), 400);
+  const tmp = path.join(os.tmpdir(), 'ldai-' + crypto.randomBytes(8).toString('hex') + '.wav');
+  fs.writeFileSync(tmp, buf, { mode: 0o600 }); wUsed = Date.now();
+  try { const text = await whisperAsk({ path: tmp, lang, hint }, 120e3); return { text: clip(text, 20000).trim() }; }
+  finally { try { fs.unlinkSync(tmp); } catch (e) { /* already gone */ } wUsed = Date.now(); }
+}
+function whisperTick() {   // every few seconds: free the graphics card while training, and after 30 quiet minutes
+  if (!W) return;
+  if (trainingActive()) whisperStop('training is running'); else if (!W.pending.size && Date.now() - wUsed > 30 * 60e3) whisperStop('not used for 30 minutes');
+}
+process.on('exit', () => { try { if (W) W.proc.kill(); } catch (e) { /* gone */ } });
+
+const JOBS = {'/api/ai/transcribe': aiTranscribe, '/api/ai/train-collect': aiTrainCollect,  '/api/ai/pdfstudio/scan': aiPdfStudioScan, '/api/ai/categorize': aiCategorize, '/api/ai/ask': aiAsk, '/api/ai/reply': aiReply, '/api/ai/check': aiCheck, '/api/ai/explain': aiExplain, '/api/ai/review': aiReview, '/api/ai/document': aiDocument, '/api/ai/statement-page': aiStatementPage };
 let chain = Promise.resolve();
 const oneAtATime = fn => { const p = chain.then(fn, fn); chain = p.catch(() => {}); return p; };
 
@@ -372,9 +445,10 @@ function start() {
   log('Ledger Desk AI starting. Website:', CFG.url, '· Ollama:', CFG.ollama, '· text model:', CFG.textModel, '· vision model:', CFG.visionModel, ledgerNote());
   connect();
   setInterval(pollExportRequest, 8e3);
+  setInterval(whisperTick, 8e3);
   // When this program or its settings (config.json, for example a new trained model from "Train AI") are updated, stop; run-ai.vbs starts the new version a few seconds later.
   for (const f of [__filename, CONFIG_PATH]) fs.watchFile(f, { interval: 10e3 }, (cur, prev) => { if (cur.mtimeMs !== prev.mtimeMs) { log('updated (' + path.basename(f) + '), restarting'); setTimeout(() => process.exit(0), 500); } });
 }
 const ledgerNote = () => ['ledgerModel', 'hotelAskModel', 'idReadModel', 'guestReplyModel'].filter(k => CFG[k]).map(k => k + ': ' + CFG[k]).join(', ');
 if (require.main === module) start();
-else module.exports = { CFG: () => CFG, modelFor, isHotelAsk, aiReply, aiTrainCollect, trainingActive, pollExportRequest, onTrainData, onMessage, setTags: t => { TAGS = t; tagsAt = Date.now(); }, reloadConfig: () => { CFG = Object.assign({}, DEFAULTS, readJSON(CONFIG_PATH, {})); CFG.aiEnabled = true; }, setSocket: s => { sock = s; }, aiAsk, aiCategorize, aiPdfStudioScan, JOBS, privDir };
+else module.exports = { CFG: () => CFG, modelFor, isHotelAsk, aiReply, aiTrainCollect, trainingActive, pollExportRequest, aiTranscribe, whisperStop, whisperTick, whisperAvailable, onTrainData, onMessage, setTags: t => { TAGS = t; tagsAt = Date.now(); }, reloadConfig: () => { CFG = Object.assign({}, DEFAULTS, readJSON(CONFIG_PATH, {})); CFG.aiEnabled = true; }, setSocket: s => { sock = s; }, aiAsk, aiCategorize, aiPdfStudioScan, JOBS, privDir };

@@ -31,6 +31,8 @@ After training, it gives the old and new AI the same exam. **It only switches to
 
 **Every week by itself (optional):** double-click `Train AI weekly.cmd` and press 1. It runs Sundays at 3:00 AM if the PC is on and not asleep. Press 2 to turn it off. It only runs between 10 PM and 7 AM.
 
+**Speech to text (Dec 20 2026):** `Get speech AI.cmd` installs what Whisper needs into the same `.venv` and downloads the speech model once (about 1.6 GB), so the AI PC can turn voice into text (see `ledger/ai-pc/README.md`). It does not change Ollama or any trained model; training stops the speech program to free the graphics card.
+
 ## How the new model reaches Ollama (packing)
 
 After practice, the new AI sits in `out\<skill>\merged` as big files (about 15 GB). Newer Ollama (0.40 and later) can no longer pack these by itself, so this folder does it with the free **llama.cpp** tools:

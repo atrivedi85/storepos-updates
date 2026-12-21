@@ -29,6 +29,7 @@ It is the short version. The long history is `hotel/README.md` (130 KB) and the 
   - New hotels start OFF. Hotels that use the feature today stay ON. Switching it off hides the feature and the server refuses it, but deletes nothing.
   - Built Dec 20 for the DELETE button on Payments by Type only (`payDelete` on the hotel's directory record; `masterGate` in `hotel-rulesrun.js`); the general idea for other features is still open.
 - **Master's per-hotel switch (live Dec 20, all `?v=` tags now `20261220z2`):** the master's Hotels → Edit hotel window has the switch "Delete button in report and then payments by type (cash, Visa, MC, Amex...)". Only the master sees or changes it, and changing it asks for the master's **Master key** (made at the top of the master's Hotels page; stored hashed; no key or a wrong key changes nothing). New hotels start OFF, existing hotels stay ON; OFF hides the red DELETE button on Reports > Payments by Type and the server refuses `deleteStay` (nothing saved is deleted); ON works as before. **Protected code — do not change it or the Master key without the owner's OK (rule 8).**
+- **Voice to text on the AI PC (Dec 20, NOT live, branch `speech-ai`):** the 🎤 and a Voice note under reservation Notes; see `hotel/README.md` (last section) and `cloud/src/hotel-voice.js`. Cache tag `20261220z3`.
 - **Tests now:** `node --no-warnings hotel/test/api.test.mjs "$PWD"` must say ALL 522 PASSED (or more). The cloud tests are 196. Never weaken a test.
 
 ## 1. What Hotel Desk is

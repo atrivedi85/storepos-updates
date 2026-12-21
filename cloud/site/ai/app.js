@@ -177,7 +177,7 @@ function shell() {
           <button type="button" class="btn line sm" id="kitBtn">Brand kit</button></span>
           ${codeOn() ? '<span class="adopts" id="codeOpts"><label class="opt">Project <select id="codeProj"><option value="">Pick one</option>' + (ST.code.projects || []).map(x => '<option value="' + esc(x.id) + '">' + esc(x.name) + '</option>').join('') + '</select></label></span>' : ''}</div>` : ''}
         
-            <span class="tsp"></span>${SR ? '<select id="micLang" class="mlang" aria-label="Language you speak"><option value="en-US">EN</option><option value="gu-IN">ગુ</option><option value="hi-IN">हि</option></select><button type="button" class="mic" id="mic" aria-label="Speak instead of typing" title="Speak instead of typing"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3 3 0 003-3V6a3 3 0 00-6 0v6a3 3 0 003 3zm5-3a5 5 0 01-10 0M12 17v4m-3 0h6"/></svg></button>' : ''}<button class="send" id="send" type="submit" aria-label="Send">${I.up}</button></div></form>
+            <span class="tsp"></span>${SR || window.PCSpeech ? '<select id="micLang" class="mlang"' + (SR ? '' : ' hidden') + ' aria-label="Language you speak"><option value="en-US">EN</option><option value="gu-IN">ગુ</option><option value="hi-IN">हि</option></select><button type="button" class="mic" id="mic"' + (SR ? '' : ' hidden') + ' aria-label="Speak instead of typing" title="Speak instead of typing"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3 3 0 003-3V6a3 3 0 00-6 0v6a3 3 0 003 3zm5-3a5 5 0 01-10 0M12 17v4m-3 0h6"/></svg></button><span class="micsec" id="micSec" hidden></span>' : ''}<button class="send" id="send" type="submit" aria-label="Send">${I.up}</button></div></form>
       <p class="fine" id="fine">TrivediAI can be wrong. Check anything important. Your chats are saved in your account.</p></div></section></div>`;
   if (window.TaiApps) window.TaiApps.mount({ api, side: $('.side') });   // Your apps button + panel (apps.js)
   if (window.TaiMemory) window.TaiMemory.mount({ api, side: $('.side') });   // Memory button + panel (memory.js)
@@ -222,7 +222,7 @@ function shell() {
     $('#siteOut').addEventListener('change', e => { const c = e.target.closest('[data-ph]'); if (c) api('POST', 'brand/answer', { photo: c.dataset.ph, on: c.checked }).then(drawKit).catch(err => alert(err.message)); });
     drawModes();
   }
-  if (SR) { const ml = $('#micLang'); try { ml.value = localStorage.getItem('tai.micLang') || 'en-US'; } catch (e) { /* none */ } ml.onchange = () => { try { localStorage.setItem('tai.micLang', ml.value); } catch (e) { /* none */ } }; $('#mic').onclick = mic; }
+  if (SR || window.PCSpeech) { const ml = $('#micLang'); try { ml.value = localStorage.getItem('tai.micLang') || 'en-US'; } catch (e) { /* none */ } ml.onchange = () => { try { localStorage.setItem('tai.micLang', ml.value); } catch (e) { /* none */ } }; if (SR) $('#mic').onclick = mic; }
   if (window.TaiSpell) TaiSpell.mount({ q, form: $('#form'), fine: $('#fine'), langOk: () => { const ml = $('#micLang'); return !ml || /^en/i.test(ml.value); } });   // "Did you mean" line, fix as you type, on/off switch
   q.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('#form').requestSubmit(); } };
   $('#thread').addEventListener('click', e => { if (agentClick(e)) return; const ch = e.target.closest('[data-change]'); if (ch) { const m = findMedia(ch.dataset.change); if (m) { setAttach({ from: m.job, name: m.mode === 'video' ? 'the video above' : 'the picture above', video: m.mode === 'video', edit: m.mode === 'video', thumb: m.mode === 'image' ? fileUrl(m.job) : '' }); mode = m.mode; picked = true; drawModes(); $('#q').focus(); } return; }
@@ -915,7 +915,22 @@ async function pdfReplace(buf, edits) {
 }
 /* ----- Voice: speak instead of typing (the browser's own speech recognition), and Listen to an answer ----- */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-let rec = null;
+let rec = null, pcOn = false, pcRec = null;
+// Record for the AI PC: press to start, press again to stop; the words are added to the message box (nothing is sent by itself).
+async function pcMic() {
+  const b = $('#mic'), q = $('#q'), sec = $('#micSec'), ml = $('#micLang'), lang = ml ? ml.value.slice(0, 2) : 'en';
+  const idle = () => { b.classList.remove('on'); b.disabled = false; b.setAttribute('aria-label', 'Speak instead of typing'); if (sec) sec.hidden = true; };
+  if (pcRec) {
+    const r = pcRec; pcRec = null; b.classList.remove('on'); b.disabled = true; b.setAttribute('aria-label', 'Turning your voice into text'); if (sec) { sec.hidden = false; sec.textContent = 'Working…'; }
+    try { const w = await r.stop(), t = (await PCSpeech.send('/api/tai/transcribe', w.b64, '', lang)).trim(); if (t) { q.value = (q.value ? q.value.replace(/\s*$/, ' ') : '') + t; q.dispatchEvent(new Event('input')); } else alert('Nothing was heard. Try again, closer to the microphone.'); }
+    catch (e) { if (e.message !== 'cancelled') alert(e.message); }
+    idle(); q.focus(); return;
+  }
+  try {
+    pcRec = await PCSpeech.record({ onTick: s => { if (sec) { sec.hidden = false; sec.textContent = '● ' + PCSpeech.clock(s); } }, onAuto: () => { alert('That is the 3-minute limit. Turning it into text now.'); } });
+    b.classList.add('on'); b.setAttribute('aria-label', 'Stop recording'); if (sec) { sec.hidden = false; sec.textContent = '● 0:00'; }
+  } catch (e) { pcRec = null; alert(e.message); }
+}
 function mic() {
   const b = $('#mic'), q = $('#q');
   if (rec) { rec.stop(); return; }

@@ -25,3 +25,10 @@ The AI PC can teach itself better models for bookkeeping, "Ask Hotel Desk" and r
 - Websocket `{t:'train-export', kind:'hotel'}` (asked for by `ai-train` through a request file, checked every 8 s) returns anonymous, re-masked "Ask Hotel Desk" questions; owner-only on the website, 1 per minute, 12 per hour. No guest data is ever included.
 - While training runs, `data/training.lock` exists (valid 12 hours) and website AI jobs get a plain "the AI is teaching itself, try again later" answer.
 - Copy the new `ledger-desk-ai.js` onto the AI PC like any update (see above).
+
+## Speech to text (added 2026-12-20, branch `speech-ai`)
+
+- New job `/api/ai/transcribe`: body `{ audio: <base64 of a 16 kHz mono 16-bit WAV, at most 3 minutes>, hint?: 'Room 214, King, Maria', lang?: 'en' }`, answer `{ text }`. The status reports `transcribe: true` when the trainer's private Python (`..\ai-train\.venv\Scripts\python.exe`, or `whisperPython` in `config.json`) and `whisper_worker.py` (next to this file, or `whisperWorker`) are there.
+- Engine: Whisper large-v3-turbo through Hugging Face transformers (`whisper_worker.py`), fp16 on the graphics card, CPU if there is none. The worker is started at the first job, stays loaded, is restarted if it dies, is stopped while training runs (frees the graphics card), after 30 minutes without use and when this program exits. A job times out after 120 s.
+- Privacy: the audio is written to a temp file only while the worker reads it, then deleted. Neither the audio nor the words are logged (only "done /api/ai/transcribe 1.2 s").
+- Set up: copy `ledger-desk-ai.js` **and** `whisper_worker.py` to `ledger-ai\`, then double-click `ai-train\Get speech AI.cmd` once (installs what is missing into the `.venv`, downloads about 1.6 GB). Test: `cloud/test/ai-pc-speech.test.mjs` (fake worker, no real model).

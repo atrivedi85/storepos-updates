@@ -1029,4 +1029,5 @@ await t('sign out ends the session; no password or mail password is stored in pl
 { const OUI = await import('./offline-ui.test.mjs'); n += OUI.count; }   // the offline bar and waiting list in a pretend browser (jsdom)
 { const WNT = await import('./whatsnew.test.mjs'); n += WNT.count; }   // the "What's new" box once per update, the bell entry and dot, no box on the kiosk (pretend browser)
 { const OVT = await import('./overview.test.mjs'); n += OVT.count; }   // Owner view across hotels + widget numbers: same figures as the reports, only hotels the login may open, housekeeping refused
+{ const VT = await import('./voice.test.mjs'); n += VT.count; }   // voice to text on the AI PC: status flag, hint words, 3-minute limit, rate limit, off / old AI PC, nothing logged
 console.log('\nALL ' + n + ' PASSED');
