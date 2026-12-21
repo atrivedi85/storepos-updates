@@ -13,7 +13,8 @@ COMPANIES = ["Acme Roofing", "Blue Harbor Freight", "Cedar Electric", "Dunmore P
 MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
 MON3 = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 WEIGHTS = {"find_stays": 18, "day_list": 14, "housekeeping": 12, "hotel_numbers": 10, "balances": 6, "find_guests": 7, "dnr_search": 6, "weekly_due": 4, "revenue_by_type": 6, "run_report": 9,
-           "do_action": 48, "how_to": 10, "none": 8}   # do_action / how_to added Dec 13 2026 (owner: "train it to do the jobs for the employees");
+           "do_action": 48, "talk": 34, "how_to": 10, "none": 8}   # do_action / how_to added Dec 13 2026 (owner: "train it to do the jobs for the employees");
+# "talk" (Dec 20 2026) = more do_action examples said the way people really talk; the answer's tool is do_action.
 # do_action raised to 48 on Dec 19 2026 with many more everyday ways of saying a job (owner: "naturally understand the language ... collect the payment for 105")
 
 
@@ -419,6 +420,137 @@ def _action(today, r, snap, kind):
     return r.choice([f"mark {rm} as a no show", f"the reservation in {rm} is a no show"]), P(room=rm)
 
 
+# ---------- talk: the same jobs said the way people really talk, text and leave voice notes (owner, Dec 20 2026:
+# "think of any different way that people could say to check people in or collect a payment ... and train it that way").
+# Same answers (action + arguments) as _action, so hotel-act.js does exactly the same thing.
+DIG = {"0": "oh", "1": "one", "2": "two", "3": "three", "4": "four", "5": "five", "6": "six", "7": "seven", "8": "eight", "9": "nine"}
+TENS = {20: "twenty", 30: "thirty", 40: "forty", 50: "fifty", 60: "sixty", 70: "seventy", 80: "eighty", 90: "ninety"}
+WHO = ["the guest", "the lady", "the guy", "the man", "the woman", "the couple", "the family", "the gentleman", "she", "he", "they", "the customer", "the worker", "the contractor"]
+LEAD = ["hey ", "hi ", "ok so ", "so ", "um ", "yeah ", "hey can you ", "quick one, ", "real quick, ", "when you get a sec, ", "front desk here, ", "", "", "", ""]
+TAIL = ["", "", "", " thanks", " thank you", " please", " ty", " when you can", " real quick", " for me", " asap", " if you can"]
+
+
+def say_room(r, rm):
+    """A room the way people say it out loud or type it."""
+    k = r.randrange(12)
+    if k == 0 and len(rm) == 3:
+        return " ".join(DIG[d] for d in rm) if rm[1] == "0" else DIG[rm[0]] + " " + rm[1:]      # "one oh five", "two 14"
+    return r.choice([rm, rm, rm, f"room {rm}", f"room {rm}", f"rm {rm}", f"#{rm}", f"number {rm}"])
+
+
+def say_money(r, amt):
+    if amt == int(amt) and int(amt) in TENS and r.random() < 0.3:
+        return r.choice([TENS[int(amt)] + " dollars", TENS[int(amt)] + " bucks", TENS[int(amt)]])
+    if amt == int(amt) and r.random() < 0.25:
+        return r.choice([f"{int(amt)} bucks", f"{int(amt)} dollars"])
+    return money(r, amt)
+
+
+def talky(s, r):
+    s = r.choice(LEAD) + s + r.choice(TAIL)
+    return s.replace("  ", " ").strip()
+
+
+def _talk(today, r, snap, kind):
+    rm, rm2, nm = room(r), room(r), name(r)
+    while rm2 == rm:
+        rm2 = room(r)
+    R, R2, w = say_room(r, rm), say_room(r, rm2), r.choice(WHO)
+    a = r.choices(["take_payment", "check_in", "check_out", "move", "room_status", "extend", "post_charge", "refund", "out_of_order", "cancel_res", "no_show"],
+                  weights=[16, 12, 12, 11, 12, 10, 6, 5, 4, 4, 4])[0]
+    P = lambda **k: dict(action=a, **k)
+    if a == "take_payment":
+        amt = r.choice(PAY_AMTS); m = say_money(r, amt)
+        how = r.choice(["cash", "cash", "cash", "visa", "mastercard", "amex", "discover", None, None])
+        hw = {"cash": r.choice(["cash", "in cash", "cash money"]), None: ""}.get(how, r.choice([f"on a {how}", f"with {how}", f"on their {how}", f"{how}"]))
+        k = r.randrange(4)
+        if k == 0:   # no amount: the card asks how much
+            t = r.choice([f"{w} in {R} is at the desk wanting to pay", f"{R} is down here to settle up", f"{R} wants to pay up", f"can you ring up {R}",
+                          f"{R} is ready to pay", f"{w} from {R} came down to pay the bill", f"{R} wants to pay what they owe", f"{R} wants to settle the balance",
+                          f"{R} needs to pay for tonight", f"{w} in {R} wants to pay for another night", f"{R} wants to square up"])
+            said = bool(hw) and r.random() < 0.6
+            return talky(t + (" " + hw if said else ""), r), (P(room=rm, method=how) if said else P(room=rm))
+        t = r.choice([f"{w} in {R} just gave me {m} {hw}", f"{R} just handed me {m} {hw}", f"{R} paid me {m} {hw}", f"got {m} {hw} from {R}, put it on there",
+                      f"{R} came by and paid {m} {hw}", f"{w} in {R} paid {m} {hw} for tonight", f"{R} left {m} {hw} at the desk", f"put {m} {hw} toward {R}",
+                      f"{R} paid {m} {hw} toward the balance", f"{w} from {R} dropped off {m} {hw}", f"I took {m} {hw} from {R}", f"{R} is paying {m} {hw} right now",
+                      f"{m} {hw} came in from {R}", f"{R} gave {m} {hw}, can you put that in", f"{R} wants to pay {m} {hw}", f"apply the {m} {hw} {w} gave me to {R}"])
+        return talky(t, r), (P(room=rm, amount=amt, method=how) if how else P(room=rm, amount=amt))
+    if a == "check_in":
+        if r.random() < 0.6:
+            t = r.choice([f"{nm} is here", f"{nm} just walked in, get them checked in", f"{nm} is at the desk for check in", f"{nm} made it, check them in",
+                          f"I have {nm} here to check in", f"{nm} arrived", f"can you check in {nm}", f"{nm} is here for their reservation", f"go ahead and check {nm} in",
+                          f"{nm} showed up", f"the reservation for {nm}, they're here now", f"let's get {nm} in their room"])
+            return talky(t, r), P(name=nm)
+        t = r.choice([f"the guest for {R} just got here", f"{R}'s guest is here", f"check in whoever is booked in {R}", f"{R} is here, check them in",
+                      f"the people for {R} arrived", f"go ahead and check in {R}", f"{w} booked in {R} is at the desk"])
+        return talky(t, r), P(room=rm)
+    if a == "check_out":
+        t = r.choice([f"{R} just left", f"{w} in {R} dropped the key off", f"{R} turned in their key", f"{R} is gone", f"{R} is out", f"{R} checked out this morning",
+                      f"{w} from {R} is leaving now", f"{R} is all done, they left", f"{R} brought the keys back", f"{R} left the key in the room, they're gone",
+                      f"{R} is checking out", f"{w} in {R} is heading out", f"close out {R}", f"{R} is done", f"{R} moved out", f"{R} left early"])
+        return talky(t, r), P(room=rm)
+    if a == "move":
+        why = r.choice(["", "", "", " the ac isn't working", " the tv is broken", " the toilet is clogged", " they want a bigger room", " they want two beds", " it smells like smoke",
+                        " the heat won't turn on", " they want to be downstairs", " the neighbors are loud", " the shower is broken", " they want a king"])
+        t = r.choice([f"{w} in {R} needs a new room,{why} put them in {R2}", f"switch {R} over to {R2}", f"{R} wants to switch to {R2}", f"put {R} in {R2} instead",
+                      f"{R} is moving to {R2}", f"{R} needs to move,{why} give them {R2}", f"swap {R} into {R2}", f"move {w} from {R} over to {R2}",
+                      f"{R} can't stay in that room,{why} move them to {R2}", f"I moved {w} from {R} to {R2}", f"take {R} and put them in {R2}", f"{R} goes to {R2} now"])
+        return talky(t.replace(",,", ","), r), P(room=rm, to=rm2)
+    if a == "room_status":
+        cond = r.choice(["clean", "clean", "dirty", "ready"])
+        rooms = [rm] + ([rm2] if r.random() < 0.5 else [])
+        if len(rooms) == 2 and r.random() < 0.4:
+            rm3 = room(r)
+            if rm3 not in rooms:
+                rooms.append(rm3)
+        lst = ", ".join(rooms[:-1]) + (" and " if len(rooms) > 1 else "") + rooms[-1] if len(rooms) > 1 else say_room(r, rooms[0])
+        if cond in ("clean", "ready"):
+            t = r.choice([f"{lst} {'is' if len(rooms) == 1 else 'are'} done", f"housekeeping finished {lst}", f"just finished {lst}", f"{lst} {'is' if len(rooms) == 1 else 'are'} cleaned",
+                          f"done with {lst}", f"{lst} good to go", f"{lst} {'is' if len(rooms) == 1 else 'are'} {cond} now", f"I cleaned {lst}", f"{lst} {'is' if len(rooms) == 1 else 'are'} {cond}",
+                          f"{lst} {'is' if len(rooms) == 1 else 'are'} ready for the next guest" if cond == "ready" else f"{lst} cleaned and done",
+                          f"maria finished {lst}", f"all done with {lst}", f"{lst} {'has' if len(rooms) == 1 else 'have'} been cleaned", f"flipped {lst}"])
+        else:
+            t = r.choice([f"{lst} still needs cleaning", f"{lst} {'is' if len(rooms) == 1 else 'are'} dirty", f"{lst} need{'s' if len(rooms) == 1 else ''} to be cleaned",
+                          f"{lst} {'is' if len(rooms) == 1 else 'are'} a mess", f"don't sell {lst}, {'it' if len(rooms) == 1 else 'they'} still {'needs' if len(rooms) == 1 else 'need'} cleaning",
+                          f"{lst} {'was' if len(rooms) == 1 else 'were'} not cleaned yet", f"set {lst} back to dirty", f"{lst} isn't clean"])
+        return talky(t, r), P(rooms=rooms, cond=cond)
+    if a == "extend":
+        if r.random() < 0.35:
+            d = r.choice(WEEKDAYS)
+            t = r.choice([f"{w} in {R} wants to stay till {d}", f"{R} is staying through {d}", f"{R} wants to keep the room until {d}", f"{R} is gonna stay until {d}",
+                          f"{R} needs the room till {d}", f"keep {R} through {d}", f"{R} isn't leaving until {d}"])
+            return talky(t, r), P(room=rm, until=d)
+        n, wd = _nights(r)
+        t = r.choice([f"{R} wants {wd} more night" + ("s" if n > 1 else ""), f"{w} in {R} is staying {wd} more night" + ("s" if n > 1 else ""),
+                      f"{R} needs the room for {wd} more night" + ("s" if n > 1 else ""), f"{R} wants to stay another night" if n == 1 else f"{R} wants to stay {wd} more days",
+                      f"{R} isn't leaving today, they want {wd} more", f"{R} decided to stay {wd} extra night" + ("s" if n > 1 else ""), f"{w} in {R} asked to keep the room {wd} more night" + ("s" if n > 1 else "")])
+        return talky(t, r), P(room=rm, nights=n)
+    if a == "post_charge":
+        code, amts = r.choice(CHARGES); amt = r.choice(amts); m = say_money(r, amt)
+        t = r.choice([f"{R} has to pay a {m} {code}", f"{w} in {R} owes a {code}, {m}", f"hit {R} with a {m} {code}", f"{R} gets a {code}, it's {m}",
+                      f"{R} needs to be charged {m} for the {code}", f"we need to charge {R} {m} for {code}"])
+        if code == "smoking fee":
+            t = r.choice([t, f"{R} was smoking in the room, charge them {m}", f"{R} smells like smoke, put the {m} smoking fee on"])
+        if code == "damage":
+            t = r.choice([t, f"{R} broke the lamp, charge {m}", f"{w} in {R} damaged the room, {m}"])
+        return talky(t, r), P(room=rm, amount=amt, code=code)
+    if a == "refund":
+        amt = r.choice([10, 20, 25, 40, 50, 75, 100]); m = say_money(r, amt)
+        t = r.choice([f"{R} needs {m} back in cash", f"give {w} in {R} {m} back, cash", f"{R} overpaid, give them {m} back in cash", f"we owe {R} {m}, I gave it back in cash",
+                      f"pay {R} back {m} cash"])
+        return talky(t, r), P(room=rm, amount=amt, method="cash")
+    if a == "out_of_order":
+        why, d = r.choice(OOO_WHY), r.randrange(1, 6)
+        t = r.choice([f"don't rent {R} for {d} days, {why}", f"{R} can't be rented, {why}, block it for {d} days", f"close {R} for {d} days because of the {why}",
+                      f"block {R} for {d} days, {why}", f"{R} is down for {d} days, {why}"])
+        return talky(t, r), P(rooms=[rm], days=d, reason=why)
+    if a == "cancel_res":
+        t = r.choice([f"{nm} called and isn't coming", f"{nm} cancelled", f"{nm} doesn't need the room anymore", f"{nm} said cancel their booking", f"take {nm} off the books, they cancelled"])
+        return talky(t, r), P(name=nm)
+    t = r.choice([f"{nm} never showed up", f"{nm} didn't show", f"{nm} never came", f"{nm} is a no-show", f"looks like {nm} isn't coming, no show"])
+    return talky(t, r), P(name=nm)
+
+
 # ---------- how_to: the employee asks HOW to do something (topic ids from hotel-help.js TOPICS / the HELP list) ----------
 HOWTO = {"refund": ["how do I give a refund", "how to refund a guest", "guest needs money back, how", "how do I refund a card payment"], "split": ["how do I split a payment between cash and card", "guest wants to pay half cash half card, how", "split payment cash and visa", "how do i do a split payment", "guest is paying part cash and part card", "how to take two payments for one guest", "how do I split the bill between two cards"],
          "payment": ["how do I take a payment", "where do I post a payment"], "walkin": ["how do I check in a walk in", "guest has no reservation, how do I check them in"],
@@ -439,7 +571,7 @@ def _howto(today, r, snap, kind):
     return r.choice(HOWTO[t]), {"topic": t}
 
 
-MAKERS = {"find_stays": _stays, "find_guests": _guests, "day_list": _day_list, "housekeeping": _housekeeping, "hotel_numbers": _numbers, "balances": _balances, "dnr_search": _dnr,
+MAKERS = {"talk": _talk, "find_stays": _stays, "find_guests": _guests, "day_list": _day_list, "housekeeping": _housekeeping, "hotel_numbers": _numbers, "balances": _balances, "dnr_search": _dnr,
           "weekly_due": _weekly, "revenue_by_type": _revtype, "run_report": _report, "do_action": _action, "how_to": _howto, "none": _none}
 
 
@@ -453,5 +585,5 @@ def generate(n, snapshot, salt="b"):
         today = datetime.date(2026, 6, 1) + datetime.timedelta(days=r.randrange(0, 700))
         kind = r.choices(["boss", "desk", "night"], weights=[5, 3, 2])[0]
         text, params = MAKERS[tool](today, r, snapshot, kind)
-        out.append({"q": cap(text, r), "tool": tool if params is not None else "none", "params": params or {}, "today": iso(today), "kind": kind})
+        out.append({"q": cap(text, r), "tool": ("do_action" if tool == "talk" else tool) if params is not None else "none", "params": params or {}, "today": iso(today), "kind": kind})
     return out

@@ -278,6 +278,26 @@ class GuestReplies(unittest.TestCase):
             self.assertEqual(ex["messages"][0]["content"], prompts.REPLY_SYS)
 
 
+class TalkPractice(unittest.TestCase):
+    """Dec 20 2026: the jobs said the way people talk ("101 just handed me sixty bucks", "housekeeping finished 105 and 106")."""
+    def test_talk_answers_match_the_sentence(self):
+        rows = synth_hotel.generate(3000, SNAP)
+        acts = [x for x in rows if x["tool"] == "do_action"]
+        self.assertGreater(len(acts), 900)
+        self.assertTrue(any("bucks" in x["q"].lower() or "handed me" in x["q"].lower() for x in acts))
+        words = {"cash": "cash", "visa": "visa", "mastercard": "mastercard", "amex": "amex", "discover": "discover"}
+        for x in acts:
+            p = x["params"]
+            if p["action"] == "take_payment" and p.get("method"):
+                self.assertIn(words[p["method"]], x["q"].lower(), x)
+            if p["action"] == "move":
+                self.assertTrue(p.get("room") and p.get("to") and p["room"] != p["to"], x)
+            if p["action"] == "room_status":
+                self.assertIn(p["cond"], ("clean", "dirty", "ready"), x)
+                for no in p["rooms"][1:]:
+                    self.assertIn(no, x["q"], x)
+
+
 class WiderPractice(unittest.TestCase):
     """Dec 20 2026: the made-up bank lines and hotel questions were widened. These checks keep them honest."""
     DENY = ["ASHIRVAD", "JAGS", "RAJU", "TRIVEDI", "EVANSVILLE", "ONE LIFE"]
