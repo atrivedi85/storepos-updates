@@ -1,0 +1,6 @@
+First release.
+• Today's sales, sales history and best sellers
+• Low stock, price changes and stock counts
+• Ask Store POS: type a change and confirm it
+• Reports, Members and roles
+• Home screen widget and optional notifications

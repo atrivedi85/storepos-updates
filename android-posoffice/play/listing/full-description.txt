@@ -1,0 +1,37 @@
+Store POS Back Office is the companion phone app for Store POS, the point-of-sale system for retail stores. See how your store is doing and make everyday changes from your phone.
+
+IMPORTANT: This is not a cash register and it does not work on its own. You need a store that runs Store POS with Cloud Sync, and a Trivedi account that has been linked to that store.
+
+WHAT YOU CAN DO
+
+• Today. Sales so far, number of sales, average sale, cash and card, refunds, best sellers, and how today compares with the same day last week.
+
+• Sales history. Look through sales for today, yesterday, this week or this month. Search by receipt number or item, and open any sale to see its lines, tax and total.
+
+• Low stock. See which items are at or below their alert level.
+
+• Prices and stock. Change a price or correct a stock count. Your registers get the change like any other edit.
+
+• Ask Store POS. Type what you want, for example "Raise all sparkling water by 25 cents". The app shows you exactly what would change. Nothing changes until you tap Yes. You can also ask what sold most or what is low. This feature needs our AI computer to be online.
+
+• Reports. Summary, best sellers, categories, cashiers, payments and taxes.
+
+• Members and roles. The store owner can invite people and choose what each one may do: Owner, Manager, Cashier or Reports only.
+
+• Home screen widget. Put your chosen numbers on your home screen, such as today's sales, number of sales, average sale, cash, card, refunds, yesterday or this week. The widget's numbers can be up to an hour old, and it shows when the store computer was last heard from.
+
+• Notifications. Choose an end-of-day summary, or a message when a large refund is made.
+
+WHAT YOU NEED
+1. A store using Store POS, with Cloud Sync turned on and linked to a Trivedi account.
+2. A Trivedi account: the owner's, or one the owner has invited.
+3. An internet connection. Keep the store computer on and online so your phone has the latest information.
+
+YOUR STORE DATA
+The items and sales that sync to your phone are locked with your store's own key. A few things are different, so that certain features can work:
+• A summary of each day (totals, payment types, sales by hour and category, and the best-selling item names) is sent to our server for the widget and notifications.
+• When you use Ask Store POS, your sentence and the matching items (names, prices, stock and categories) are sent through our server to our own AI computer.
+All of this travels over an encrypted connection. There are no ads.
+
+Delete account: https://trivedipos.com/delete-account
+Questions? Write to atrivedi2508@gmail.com.
