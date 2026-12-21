@@ -109,3 +109,19 @@ test('PdfStudio and Hotel Desk sign-ins are long-lived too (settings)', async ()
   assert.match(rd('pdfstudio/worker/api.js'), /const SESSION_DAYS = 400;/);
   assert.match(rd('cloud/src/hotel-dir.js'), /const SESSION_DAYS = 400,/);
 });
+
+test('up to 30 trusted devices are kept (owner, Dec 21 2026), and a browser that is trusted again replaces its own entry', async () => {
+  skew = 0; await makeUser('many@example.com', { tfa: { method: 'app', secret: SECRET, trusted: [] } });
+  const first = jar(); await loginWithCode(first, 'many@example.com', true);
+  for (let i = 0; i < 15; i++) { later(0.001); await loginWithCode(jar(), 'many@example.com', true); }   // 15 more devices
+  const again = jar(); again.c.ld_t = first.c.ld_t; assert.ok(!(await login(again, 'many@example.com')).data.need2fa, 'the first device is still trusted after 15 others');
+  const count = async b => (await call(b, 'GET', '/api/me/2fa')).data.trusted;
+  assert.equal(await count(first), 16);
+  // a browser whose trust cookie is still there signs in with the code and ticks Trust again: no extra entry
+  const b = jar(); await loginWithCode(b, 'many@example.com', true); assert.equal(await count(b), 17);
+  delete b.c.ld_s; const r = await login(b, 'many@example.com'); assert.ok(!r.data.need2fa);
+  const r2 = await call(b, 'POST', '/api/login/2fa', { ticket: (await login(jar(), 'many@example.com')).data.ticket, code: totp(SECRET), trust: true });
+  assert.equal(r2.status, 200); assert.ok((await count(b)) <= 17, 'trusting the same browser again does not add a repeat');
+  for (let i = 0; i < 20; i++) await loginWithCode(jar(), 'many@example.com', true);
+  assert.equal(await count(b), 30, 'never more than 30');
+});
