@@ -482,7 +482,7 @@ function footer(){
  const tabs=[['register','Register'],['home','Home']];
  return `<footer><div class="who"><b>${esc(TITLES[S.screen])}</b><span>Logged in: ${esc(S.user.name)}</span></div>
  <div class="nav">${tabs.filter(t=>!t[2]||can(t[2])).map(t=>`<button class="${(t[0]==='register')===(S.screen==='register'||S.screen==='pay')?'on':''}" data-a="go" data-v="${t[0]}">${t[1]}</button>`).join('')}</div>
- ${DESK&&S.lic&&['trial','grace','trialover','expired','wrongpc'].includes(S.lic.status)||(DESK&&S.lic&&S.lic.status==='licensed'&&S.lic.expires&&S.lic.daysLeft<=14)?`<button class="lock" style="background:${S.lic.locked?'var(--red)':'var(--amber)'}" data-a="licOpen">${S.lic.status==='trial'?`Trial: ${S.lic.daysLeft}d`:S.lic.locked?'License needed':`License: ${S.lic.daysLeft}d`}</button>`:''}<div class="clock" id="clock"></div><button class="fs" data-a="fullscreen" title="Full screen">⛶</button>${can('items_view')&&pcCount()?`<button class="lock" style="background:#b45309" data-a="pcShow" data-v="check" title="Items that need a price check">🔔 ${pcCount()}</button>`:''}${payOf(S.user).type==='hourly'||clockOpen(S.user)?`<button class="lock" style="background:${clockOpen(S.user)?'#15803d':'#475569'}" data-a="clockMe" title="Clock in / out">⏱ ${clockOpen(S.user)?'Clock Out':'Clock In'}</button>`:''}<button class="lock" data-a="lock">🔒 Lock</button></footer>`;
+ ${DESK&&S.lic&&['trial','grace','trialover','expired','wrongpc'].includes(S.lic.status)||(DESK&&S.lic&&S.lic.status==='licensed'&&S.lic.expires&&S.lic.daysLeft<=14)?`<button class="lock" style="background:${S.lic.locked?'var(--red)':'var(--amber)'}" data-a="licOpen">${S.lic.status==='trial'?`Trial: ${S.lic.daysLeft}d`:S.lic.locked?'License needed':`License: ${S.lic.daysLeft}d`}</button>`:''}<div class="clock" id="clock"></div><button class="fs" data-a="fullscreen" title="Full screen">⛶</button>${typeof askposBtn==='function'?askposBtn():''}${can('items_view')&&pcCount()?`<button class="lock" style="background:#b45309" data-a="pcShow" data-v="check" title="Items that need a price check">🔔 ${pcCount()}</button>`:''}${payOf(S.user).type==='hourly'||clockOpen(S.user)?`<button class="lock" style="background:${clockOpen(S.user)?'#15803d':'#475569'}" data-a="clockMe" title="Clock in / out">⏱ ${clockOpen(S.user)?'Clock Out':'Clock In'}</button>`:''}<button class="lock" data-a="lock">🔒 Lock</button></footer>`;
 }
 function tick(){const el=$('#clock');if(!el)return;const n=new Date();el.innerHTML=`<b>${n.toLocaleTimeString([],{hour:'numeric',minute:'2-digit',second:'2-digit'})}</b>${n.toLocaleDateString([],{weekday:'short',month:'short',day:'numeric',year:'numeric'})}`}
 function renderSetup(){const v=id=>{const e=document.getElementById(id);return e?e.value:''};
@@ -2004,6 +2004,8 @@ async function boot(){
  if(DESK){S.stats=await posAPI.stats().catch(()=>null);posAPI.onHistory(histUI);const hs=await posAPI.historyState();if(hs.running)histUI(hs)}
  if(DB.mem)toast('Storage is not available in this browser — nothing will be saved',1);
 }
+/* ASKPOS: Ask Store POS box, web back office only (source/app/askpos.js) */
+if(WEB){const s=document.createElement('script');s.src='askpos.js';document.body.appendChild(s)}
 boot();
 </script>
 </body>
