@@ -837,7 +837,7 @@ let win = null, quitting = false;
 /* ---------- tablets on the store network (Android Store POS linked to this PC) ---------- */
 const http = require('http');
 function bumpEpoch() { cfg.syncEpoch = (Number(cfg.syncEpoch) || 0) + 1; saveCfg(); }
-const UNION_KV = { payouts: r => r.id, timeclock: r => r.id, invoices: r => r.id, porders: r => r.id, invlog: r => `${r.time}|${r.sku}|${r.change}` };
+const UNION_KV = { nosales: r => r.id, payouts: r => r.id, timeclock: r => r.id, invoices: r => r.id, porders: r => r.id, invlog: r => `${r.time}|${r.sku}|${r.change}` };
 function mergeKv(key, local, incoming) {
   if (key === 'settings') return { ...(incoming || {}), nextOrder: local && local.nextOrder ? local.nextOrder : (incoming || {}).nextOrder };
   const kf = UNION_KV[key];
@@ -1114,26 +1114,44 @@ async function acctTick() {
 setInterval(acctTick, 3 * 60000); setTimeout(acctTick, 25000);
 /* --- daily sales totals for the owner's Trivedi account (owner, Dec 9): shown in Hotel Desk > Setup > Learning Center ---
    Only numbers per day: sales count and amount, refunds, tax, discounts, payment types, sales per hour, per category, the 10 best sellers
-   (name and amounts). Never a customer, a card digit, a cashier or a single sale. Sent at most once an hour, the last 7 days. Switch: cfg.cloud.shareTotals. */
+   (name and amounts), the biggest single refund, the number of no-sale drawer opens and, for today, how many items are low on stock (at most 20
+   names, never costs). Never a customer, a card digit, a cashier or a single sale. Sent every 15 minutes while open, the last 7 days. Switch: cfg.cloud.shareTotals. */
 const c2 = n => Math.round((Number(n) || 0) * 100) / 100;
 function localDay(t) { const d = new Date(t); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 function dayTotals(day) {
   const [y, m, dd] = day.split('-').map(Number), start = new Date(y, m - 1, dd).getTime(), end = new Date(y, m - 1, dd + 1).getTime();
-  const t = { day, sales: 0, amount: 0, refunds: 0, refundAmt: 0, tax: 0, discount: 0, pay: {}, hours: Array(24).fill(0), cats: {}, top: [] };
+  const t = { day, sales: 0, amount: 0, refunds: 0, refundAmt: 0, tax: 0, discount: 0, maxRefund: 0, noSale: 0, pay: {}, hours: Array(24).fill(0), cats: {}, top: [] };
   for (const r of db.prepare("SELECT status, total, data FROM orders WHERE time>=? AND time<? AND status IN ('paid','refunded','refund')").all(start, end)) {
     let o = {}; try { o = JSON.parse(r.data); } catch (e) { continue; }
-    if (r.status === 'refund') { t.refunds++; t.refundAmt += Math.abs(Number(r.total) || 0); } else { t.sales++; t.amount += Number(r.total) || 0; t.hours[new Date(Number(o.time) || start).getHours()]++; }
+    if (r.status === 'refund') { const back = Math.abs(Number(r.total) || 0); t.refunds++; t.refundAmt += back; t.maxRefund = Math.max(t.maxRefund, back); } else { t.sales++; t.amount += Number(r.total) || 0; t.hours[new Date(Number(o.time) || start).getHours()]++; }
     t.tax += Number(o.tax) || 0; t.discount += Math.abs(Number(o.discount) || 0);
     for (const p of Array.isArray(o.payments) ? o.payments : []) { const k = String(p.type || 'Other').replace(/[^A-Za-z /-]/g, '').slice(0, 20) || 'Other'; t.pay[k] = c2((t.pay[k] || 0) + (Number(p.amount) || 0)); }
   }
   for (const c of db.prepare('SELECT cat, SUM(net) net, SUM(qty) qty FROM order_lines WHERE time>=? AND time<? GROUP BY cat ORDER BY net DESC LIMIT 40').all(start, end)) t.cats[String(c.cat || 'Other').slice(0, 40)] = { net: c2(c.net), qty: c2(c.qty) };
   const nameOf = sku => { try { const r = Q.products && Q.products.get ? Q.products.get.get(sku) : db.prepare('SELECT data FROM products WHERE sku=?').get(sku); return String((JSON.parse(r.data) || {}).name || sku).slice(0, 60); } catch (e) { return String(sku).slice(0, 60); } };
   t.top = db.prepare('SELECT sku, SUM(qty) qty, SUM(net) net FROM order_lines WHERE time>=? AND time<? GROUP BY sku ORDER BY qty DESC LIMIT 10').all(start, end).map(x => ({ name: nameOf(x.sku), qty: c2(x.qty), net: c2(x.net) }));
-  t.amount = c2(t.amount); t.refundAmt = c2(t.refundAmt); t.tax = c2(t.tax); t.discount = c2(t.discount); return t;
+  t.amount = c2(t.amount); t.refundAmt = c2(t.refundAmt); t.tax = c2(t.tax); t.discount = c2(t.discount); t.maxRefund = c2(t.maxRefund);
+  const ns = db.prepare("SELECT data FROM kv WHERE key='nosales'").get();   // the "Open Drawer" quick key, logged by index.html
+  try { t.noSale = (JSON.parse(ns.data) || []).filter(x => x && x.time >= start && x.time < end).length; } catch (e) { /* none yet */ }
+  return t;
 }
+// the same rule as the Reports low-stock list in index.html. Names only.
+function lowStockNow() {
+  const low = [];
+  for (const r of db.prepare('SELECT data FROM products').all()) {
+    let p; try { p = JSON.parse(r.data); } catch (e) { continue; }
+    if (!p || p.nonInventory || p.discontinued) continue;
+    const stock = Number(p.stock) || 0;
+    if (stock <= (Number(p.low) || 0)) low.push({ stock, name: String(p.name || p.sku || '').slice(0, 60) });
+  }
+  low.sort((a, b) => a.stock - b.stock);
+  return { lowStock: low.length, lowItems: low.slice(0, 20).map(x => x.name) };
+}
+const TOTALS_EVERY = 900e3;   // 15 minutes; checked on the 3-minute account tick, with a minute of slack so a tick a moment early is not skipped
 async function sendTotals(a) {
-  if (!a || cfg.cloud.shareTotals === false || Date.now() - (cfg.cloud.totalsAt || 0) < 3600e3) return;
+  if (!a || cfg.cloud.shareTotals === false || Date.now() - (cfg.cloud.totalsAt || 0) < TOTALS_EVERY - 60e3) return;
   const days = []; for (let i = 6; i >= 0; i--) days.push(dayTotals(localDay(Date.now() - i * 864e5)));
+  Object.assign(days[days.length - 1], lowStockNow());   // stock levels are "right now", so only on today
   await ACCT.deviceTotals(cloudUrl(), a.device, { tz: Intl.DateTimeFormat().resolvedOptions().timeZone || '', days });
   cfg.cloud.totalsAt = Date.now(); saveCfg();
 }

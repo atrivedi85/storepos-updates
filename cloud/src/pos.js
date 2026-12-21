@@ -44,6 +44,7 @@ export function cleanDay(d) {
   const obj = (o, n, f) => Object.fromEntries(Object.entries(o && typeof o === 'object' && !Array.isArray(o) ? o : {}).slice(0, n).map(([k, v]) => [txt(k, 40).replace(/\d{6,}/g, '#'), f(v)]));
   return { day: d.day, sales: Math.max(0, Math.round(num(d.sales))), amount: num(d.amount), refunds: Math.max(0, Math.round(num(d.refunds))), refundAmt: num(d.refundAmt), tax: num(d.tax), discount: num(d.discount),
     ...['noSale', 'lowStock'].reduce((o, k) => (d[k] == null ? o : { ...o, [k]: Math.max(0, Math.round(num(d[k]))) }), {}), ...(d.maxRefund == null ? {} : { maxRefund: Math.max(0, num(d.maxRefund)) }),
+    ...(Array.isArray(d.lowItems) ? { lowItems: d.lowItems.filter(x => typeof x === 'string').slice(0, 20).map(x => txt(x, 60).replace(/\d{6,}/g, '#')) } : {}),
     pay: obj(d.pay, 12, num), hours: Array.from({ length: 24 }, (_, i) => Math.max(0, Math.round(num((d.hours || [])[i])))), cats: obj(d.cats, 40, v => ({ net: num(v && v.net), qty: num(v && v.qty) })),
     top: (Array.isArray(d.top) ? d.top : []).slice(0, 10).map(x => ({ name: txt(x && x.name, 60).replace(/\d{6,}/g, '#'), qty: num(x && x.qty), net: num(x && x.net) })) };
 }

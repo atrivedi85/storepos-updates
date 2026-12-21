@@ -83,6 +83,14 @@ test('totals: extra numbers are kept as numbers; junk is cut', async () => {
   const t = todayParts().day; assert.equal((await send([mk(t, { lowStock: '7', noSale: 2, maxRefund: 15, customer: 'Jane' })])).status, 200);
   const row = JSON.parse(L.one('SELECT data FROM pos_daily WHERE store_id=? AND day=?', STORE, t).data); assert.equal(row.lowStock, 7); assert.equal(row.noSale, 2); assert.equal(row.maxRefund, 15); assert.equal(row.customer, undefined);
 });
+test('totals: low-stock item names are kept (at most 20, cut short, no long digit runs); the widget never shows them', async () => {
+  const t = todayParts().day, lowItems = ['Blue Lighter', 'Card 4111111111111111', 'x'.repeat(200), { name: 'Jane', cost: 3 }, ...Array.from({ length: 40 }, (_, i) => 'Item ' + i)];
+  assert.equal((await send([mk(t, { lowStock: 44, lowItems, noSale: 0, maxRefund: 12.34, costs: [1], customers: ['Jane'] })])).status, 200);
+  const row = JSON.parse(L.one('SELECT data FROM pos_daily WHERE store_id=? AND day=?', STORE, t).data);
+  assert.equal(row.lowItems.length, 20); assert.equal(row.lowItems[0], 'Blue Lighter'); assert.equal(row.lowItems[1], 'Card #'); assert.equal(row.lowItems[2].length, 60);
+  assert.ok(row.lowItems.every(x => typeof x === 'string')); assert.equal(row.maxRefund, 12.34); assert.equal(row.costs, undefined); assert.equal(row.customers, undefined);
+  const w = await new B(h.url).login('olivia').then(b => b.call('GET', '/api/pos/widget')); assert.ok(!/Blue Lighter|lowItems/.test(JSON.stringify(w.data)));
+});
 test('notifications: phone token, choices (end of day on, the rest off), test message', async () => {
   const o = await new B(h.url).login('olivia'), c = await new B(h.url).login('carl');
   assert.equal((await o.call('POST', '/api/pos/push/sub', { token: 'bad' })).status, 400);
