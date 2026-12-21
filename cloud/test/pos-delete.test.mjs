@@ -4,6 +4,10 @@
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { start } from './harness.mjs';
+import fs from 'node:fs';
+import path from 'node:path';
+import { execSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 globalThis.window = globalThis;
 await import('../../ledger/app/vault.js');
 const V = globalThis.LDVault, PW = 'correct horse battery', W = 'w'.repeat(400);
@@ -62,6 +66,8 @@ test('deleting the login removes their data and their own store, and leaves ever
   for (const u of ['partner', 'other']) assert.equal(count('pos_push_sub', 'user=?', u), 1, u);
 });
 test('the privacy and delete-account pages are served and say what the app needs', async () => {
+  const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');   // the pages are copied into cloud/public by build-public.sh (CI runs tests before building)
+  if (!fs.existsSync(path.join(repo, 'cloud/public/posoffice-privacy.html'))) execSync('bash cloud/build-public.sh', { cwd: repo, stdio: 'ignore' });
   for (const [p, want] of [['/posoffice-privacy', /Store POS Back Office Privacy Policy/], ['/delete-account', /Store POS Back Office/]]) {
     const r = await fetch(h.url + p); assert.equal(r.status, 200, p); const t = await r.text(); assert.match(t, want); assert.match(t, /atrivedi2508@gmail\.com/);
   }
