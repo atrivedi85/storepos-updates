@@ -3450,7 +3450,8 @@
     "selectDestinationTable": "منزل کی میز منتخب کریں",
     "tableMovedSuccess": "آرڈر {from} سے {to} پر منتقل ہو گیا",
     "tableMoveFailed": "میز کا آرڈر منتقل کرنے میں ناکامی",
-    "targetTableOccupied": "منزل کی میز پر پہلے سے فعال آرڈر موجود ہے"
+    "targetTableOccupied": "منزل کی میز پر پہلے سے فعال آرڈر موجود ہے",
+    "statusBillPrinted": "بل پرنٹ ہو گیا"
   },
   "tax": {
     "actionActivate": "پیک فعال ہو گیا",

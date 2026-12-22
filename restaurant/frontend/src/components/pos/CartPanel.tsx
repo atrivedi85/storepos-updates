@@ -38,6 +38,7 @@ import { isPrepaidBilling, usePosSettingsStore } from '@/store/pos-settings';
 import { useTranslations } from 'use-intl';
 import toast from 'react-hot-toast';
 import type { Table, Order, OrderItem, CartItem } from '@/lib/types';
+import { keepOpenLineVisible, useOpenCheckLine } from '@/hooks/useOpenCheckLine';
 import { useFormatCurrency } from '@/hooks/useFormatCurrency';
 import { cartLineUnitPrice, cartVariantUnitPrice } from '@/lib/cart-price';
 import { tenantCan } from '@/lib/permissions';
@@ -105,19 +106,6 @@ export function resolveFullModeOrderTypeChromePx(
   return fullSpacingUnits * spacingUnitPx + ORDER_TYPE_ICON_PX + SUBPIXEL_FIT_GUARD_PX;
 }
 
-/** Line ids and quantities, used to notice which check line was just added or increased. */
-function cartLineSnapshot(items: CartItem[]) {
-  return {
-    key: items.map((i) => `${i.id}:${i.quantity}`).join('|'),
-    qty: new Map(items.map((i) => [i.id, i.quantity])),
-  };
-}
-
-/** Ref callback: runs once when a line opens, so a just-added item is never below the fold. */
-function keepOpenLineVisible(node: HTMLDivElement | null) {
-  node?.scrollIntoView?.({ block: 'nearest' });
-}
-
 const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
 export default function CartPanel({
@@ -158,17 +146,7 @@ export default function CartPanel({
   const priceOverrideOpen = Boolean(priceOverrideTarget);
   const [detailsDrawerOpen, setDetailsDrawerOpen] = useState(false);
   const [orderNotesExpanded, setOrderNotesExpanded] = useState(false);
-  const [activeLineId, setActiveLineId] = useState<string | null>(null);
-  const [seenLines, setSeenLines] = useState(() => cartLineSnapshot(cart.items));
-  const currentLines = cartLineSnapshot(cart.items);
-  if (currentLines.key !== seenLines.key) {
-    const touched = cart.items.findLast((i) => (seenLines.qty.get(i.id) ?? 0) < i.quantity);
-    setSeenLines(currentLines);
-    if (touched) setActiveLineId(touched.id);
-  }
-  const openLineId = cart.items.some((i) => i.id === activeLineId)
-    ? activeLineId
-    : (cart.items.at(-1)?.id ?? null);
+  const { openLineId, openLine } = useOpenCheckLine(cart.items);
   const effectiveDetailsDrawerOpen = detailsDrawerOpen && !existingOrder;
   useEffect(() => {
     onModalOpenChange?.(priceOverrideOpen || effectiveDetailsDrawerOpen);
@@ -919,11 +897,11 @@ export default function CartPanel({
                     tabIndex={0}
                     aria-expanded={isActive}
                     data-testid="cart-item-toggle"
-                    onClick={() => setActiveLineId(item.id)}
+                    onClick={() => openLine(item.id)}
                     onKeyDown={(e) => {
                       if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
                         e.preventDefault();
-                        setActiveLineId(item.id);
+                        openLine(item.id);
                       }
                     }}
                     className="flex min-h-12 cursor-pointer items-start gap-2 rounded-xl px-2 py-2.5 touch-manipulation active:bg-accent"

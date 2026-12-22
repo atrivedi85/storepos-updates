@@ -3450,7 +3450,8 @@
     "selectDestinationTable": "Chagua meza unakohamishia",
     "tableMovedSuccess": "Oda imehamishwa kutoka {from} kwenda {to}",
     "tableMoveFailed": "Imeshindikana kuhamisha oda ya meza",
-    "targetTableOccupied": "Meza unakohamishia tayari ina oda inayoendelea"
+    "targetTableOccupied": "Meza unakohamishia tayari ina oda inayoendelea",
+    "statusBillPrinted": "Bili imechapishwa"
   },
   "tax": {
     "actionActivate": "Kifurushi kimewashwa",

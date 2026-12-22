@@ -3450,7 +3450,8 @@
     "selectDestinationTable": "Zaɓi teburin da za a maida",
     "tableMovedSuccess": "An motsa oda daga {from} zuwa {to}",
     "tableMoveFailed": "An kasa motsa odar tebur",
-    "targetTableOccupied": "Teburin da za a maida yana da oda mai aiki tuni"
+    "targetTableOccupied": "Teburin da za a maida yana da oda mai aiki tuni",
+    "statusBillPrinted": "An buga lissafi"
   },
   "tax": {
     "actionActivate": "An kunna fakiti",

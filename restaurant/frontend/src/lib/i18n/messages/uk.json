@@ -3450,7 +3450,8 @@
     "selectDestinationTable": "Виберіть цільовий стіл",
     "tableMovedSuccess": "Замовлення перенесено з {from} на {to}",
     "tableMoveFailed": "Не вдалося перенести замовлення столу",
-    "targetTableOccupied": "На цільовому столі вже є активне замовлення"
+    "targetTableOccupied": "На цільовому столі вже є активне замовлення",
+    "statusBillPrinted": "Рахунок надруковано"
   },
   "tax": {
     "actionActivate": "Пакет активовано",

@@ -27,7 +27,7 @@ export function TableTurnoverBadge({ seatedAt }: { seatedAt: string }) {
 
   return (
     <span
-      className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full ${TURNOVER_TIER_CLASSES[tier]}`}
+      className={`text-[13px] font-semibold whitespace-nowrap tabular-nums px-2 py-0.5 rounded-full ${TURNOVER_TIER_CLASSES[tier]}`}
     >
       {label}
     </span>

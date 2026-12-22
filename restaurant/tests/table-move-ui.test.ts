@@ -307,6 +307,24 @@ function testServerStandaloneMoveTableSafeguards() {
   console.log('  ✓ MoveTableModal custom formatPrice and apiClient rendering verified');
 }
 
+function testTableToneOrder() {
+  const { tableTone, TABLE_TONES, TABLE_TONE_STYLES } = require('../frontend/src/lib/table-tone');
+  const printed = '2026-12-22 18:00:00';
+  assert.equal(tableTone('available', null, null), 'available');
+  assert.equal(tableTone('occupied', { status: 'preparing' }, null), 'open');
+  assert.equal(tableTone('occupied', { status: 'ready' }, null), 'ready');
+  assert.equal(tableTone('occupied', { status: 'served' }, printed), 'bill');
+  assert.equal(
+    tableTone('occupied', { status: 'ready' }, printed),
+    'ready',
+    'food to carry out matters more than a printed bill',
+  );
+  assert.equal(tableTone('reserved', null, printed), 'reserved', 'a free table ignores old bills');
+  const chips = TABLE_TONES.map((tone: string) => TABLE_TONE_STYLES[tone].chip);
+  assert.equal(new Set(chips).size, chips.length, 'every state has its own label colours');
+  console.log('  ✓ Table states: free, open order, food ready, bill printed');
+}
+
 function testTablePickerTreatsOpenOrderAsOccupied() {
   const { posTableStatus } = TablePickerModalModule;
   const TablePickerModal = TablePickerModalModule.default;
@@ -353,7 +371,7 @@ function testTablePickerTreatsOpenOrderAsOccupied() {
     onClose: () => undefined,
   });
   const markup = ReactDOMServer.renderToStaticMarkup(element);
-  assert.ok(markup.includes('pos.tableOccupied'), 'the picker badges the table as occupied');
+  assert.ok(markup.includes('serverApp.openOrder'), 'the picker words the table as an open order');
   assert.ok(markup.includes('#ORD-OPEN-7'), 'the picker shows the open order number');
 
   const findButton = (node: any): any => {
@@ -410,8 +428,8 @@ function testTableFloorViewOccupiedPrecedenceAndFloorplanScale() {
     );
 
     assert.ok(
-      gridMarkup.includes('aria-label="T1 — tables.statusOccupied"'),
-      'table with both open order and local held draft renders as occupied',
+      gridMarkup.includes('aria-label="T1 — serverApp.openOrder"'),
+      'table with both open order and local held draft renders as an open order',
     );
     assert.ok(
       gridMarkup.includes('$42.50'),
@@ -465,6 +483,7 @@ async function main() {
     testMoveTableModalRendering();
     testMoveTableModalFilteringAndEdgeCases();
     testServerStandaloneMoveTableSafeguards();
+    testTableToneOrder();
     testTablePickerTreatsOpenOrderAsOccupied();
     testTableFloorViewOccupiedPrecedenceAndFloorplanScale();
   } finally {

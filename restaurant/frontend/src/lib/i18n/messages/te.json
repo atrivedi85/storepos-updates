@@ -3450,7 +3450,8 @@
     "selectDestinationTable": "గమ్యస్థాన టేబుల్ ఎంచుకోండి",
     "tableMovedSuccess": "ఆర్డర్ {from} నుండి {to} కు తరలించబడింది",
     "tableMoveFailed": "టేబుల్ ఆర్డర్ తరలించడం విఫలమైంది",
-    "targetTableOccupied": "గమ్యస్థాన టేబుల్లో ఇప్పటికే యాక్టివ్ ఆర్డర్ ఉంది"
+    "targetTableOccupied": "గమ్యస్థాన టేబుల్లో ఇప్పటికే యాక్టివ్ ఆర్డర్ ఉంది",
+    "statusBillPrinted": "బిల్లు ప్రింట్ అయింది"
   },
   "tax": {
     "actionActivate": "ప్యాక్ యాక్టివేట్ చేయబడింది",

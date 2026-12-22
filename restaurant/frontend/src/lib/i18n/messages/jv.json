@@ -3450,7 +3450,8 @@
     "selectDestinationTable": "Pilih meja ancas",
     "tableMovedSuccess": "Pesenan dipindhahake saka {from} menyang {to}",
     "tableMoveFailed": "Gagal mindhahake pesenan meja",
-    "targetTableOccupied": "Meja ancas wis duwe pesenan aktif"
+    "targetTableOccupied": "Meja ancas wis duwe pesenan aktif",
+    "statusBillPrinted": "Tagihan wis dicithak"
   },
   "tax": {
     "actionActivate": "Paket diuripake",

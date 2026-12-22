@@ -397,6 +397,25 @@ async function main() {
       'cust-reservation-1',
       'explicit order customer takes precedence over the reserved customer',
     );
+    const billMarkOnTable = async () => {
+      const res = await api(baseUrl, '/api/tables', { headers: authHeader });
+      return res.data.tables.find((table: any) => table.id === 'tbl-reservation').bill_printed_at;
+    };
+    const openOrderId = reservationOrderWithMismatch.data.order.id;
+    db.prepare(
+      `INSERT INTO bills (bill_number, order_id, subtotal, total, payment_status, created_at, updated_at)
+       VALUES ('BILL-TABLE-MARK', ?, 1, 1, 'unpaid', ?, ?)`,
+    ).run(openOrderId, now(), now());
+    assertEqualOrThrow(await billMarkOnTable(), null, 'an unprinted bill leaves the table alone');
+    db.prepare("UPDATE bills SET printed_at = ? WHERE bill_number = 'BILL-TABLE-MARK'").run(now());
+    assertEqualOrThrow(
+      typeof (await billMarkOnTable()),
+      'string',
+      'the table list says when the open order has a printed, unpaid bill',
+    );
+    db.prepare("UPDATE bills SET payment_status = 'paid' WHERE bill_number = 'BILL-TABLE-MARK'").run();
+    assertEqualOrThrow(await billMarkOnTable(), null, 'a paid bill no longer marks the table');
+    db.prepare("DELETE FROM bills WHERE bill_number = 'BILL-TABLE-MARK'").run();
     db.prepare("UPDATE orders SET status = 'completed' WHERE id = ?").run(
       reservationOrderWithMismatch.data.order.id,
     );

@@ -3450,7 +3450,8 @@
     "selectDestinationTable": "حدد الطاولة الوجهة",
     "tableMovedSuccess": "تم نقل الطلب من {from} إلى {to}",
     "tableMoveFailed": "فشل نقل طلب الطاولة",
-    "targetTableOccupied": "الطاولة الوجهة تحتوي بالفعل على طلب نشط"
+    "targetTableOccupied": "الطاولة الوجهة تحتوي بالفعل على طلب نشط",
+    "statusBillPrinted": "طُبعت الفاتورة"
   },
   "tax": {
     "actionActivate": "تم تفعيل الحزمة",

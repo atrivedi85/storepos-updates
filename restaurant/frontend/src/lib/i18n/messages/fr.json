@@ -3450,7 +3450,8 @@
     "selectDestinationTable": "Sélectionner la table de destination",
     "tableMovedSuccess": "Commande déplacée de {from} vers {to}",
     "tableMoveFailed": "Échec du déplacement de la commande de table",
-    "targetTableOccupied": "La table de destination a déjà une commande active"
+    "targetTableOccupied": "La table de destination a déjà une commande active",
+    "statusBillPrinted": "Addition imprimée"
   },
   "tax": {
     "actionActivate": "Module activé",

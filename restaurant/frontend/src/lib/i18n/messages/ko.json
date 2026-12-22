@@ -3450,7 +3450,8 @@
     "selectDestinationTable": "이동할 대상 테이블 선택",
     "tableMovedSuccess": "주문이 {from} 에서 {to} (으)로 이동되었습니다",
     "tableMoveFailed": "테이블 주문 이동 실패",
-    "targetTableOccupied": "대상 테이블에 이미 활성 주문이 있습니다"
+    "targetTableOccupied": "대상 테이블에 이미 활성 주문이 있습니다",
+    "statusBillPrinted": "계산서 출력됨"
   },
   "tax": {
     "actionActivate": "세금 팩이 활성화되었습니다",

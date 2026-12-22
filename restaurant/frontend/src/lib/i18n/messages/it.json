@@ -3450,7 +3450,8 @@
     "selectDestinationTable": "Seleziona tavolo di destinazione",
     "tableMovedSuccess": "Ordine spostato da {from} a {to}",
     "tableMoveFailed": "Impossibile spostare l'ordine del tavolo",
-    "targetTableOccupied": "Il tavolo di destinazione ha già un ordine attivo"
+    "targetTableOccupied": "Il tavolo di destinazione ha già un ordine attivo",
+    "statusBillPrinted": "Conto stampato"
   },
   "tax": {
     "actionActivate": "Pack attivato",

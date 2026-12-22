@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import toast from 'react-hot-toast';
 import {
   Plus,
+  Power,
   X,
   RotateCcw,
   Pencil,
@@ -30,6 +31,14 @@ import {
   ITEM_STATUS_LABEL_KEYS,
   TABLE_STATUS_LABEL_KEYS,
 } from '@/lib/i18n-enums';
+import { TABLE_TONE_STYLES, tableTone } from '@/lib/table-tone';
+import { useTableToneLabel } from '@/hooks/useTableToneLabel';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { TableTurnoverBadge } from '@/components/tables/TableTurnoverBadge';
 import { useFormatCurrency } from '@/hooks/useFormatCurrency';
 import { RemovalDialog, type RemovalTarget } from '@/components/removal/RemovalDialog';
@@ -38,20 +47,12 @@ import { Overlay } from '@/components/ui/overlay';
 import { usePendingAction } from '@/hooks/usePendingAction';
 import ReserveModal from '@/components/tables/ReserveModal';
 
-const statusColors: Record<string, string> = {
-  available: 'bg-green-500',
-  occupied: 'bg-red-500',
-  reserved: 'bg-yellow-500',
-  cleaning: 'bg-gray-500',
-  held: 'bg-blue-500',
-};
-
 type OrdersKey = keyof AppConfig['Messages']['orders'];
 
 const itemStatusLabelKey = (status: OrderItem['status']): OrdersKey =>
   ITEM_STATUS_LABEL_KEYS[status] ?? 'itemStatusPending';
 
-const ORDER_CARD_CLASS = 'bg-muted/60 dark:bg-muted/45 rounded-xl p-3';
+const ORDER_CARD_CLASS = 'bg-background/50 rounded-xl p-3';
 const ORDER_STATUS_COLORS: Record<string, string> = {
   pending: 'bg-yellow-100 dark:bg-amber-500/15 text-yellow-700 dark:text-amber-300',
   preparing: 'bg-blue-100 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300',
@@ -59,7 +60,7 @@ const ORDER_STATUS_COLORS: Record<string, string> = {
   served: 'bg-purple-100 dark:bg-purple-500/15 text-purple-700 dark:text-purple-300',
 };
 const orderStatusBadgeClass = (s: string) =>
-  `text-xs px-2 py-0.5 rounded-full ${ORDER_STATUS_COLORS[s] ?? 'bg-muted text-muted-foreground'}`;
+  `text-sm px-2 py-0.5 rounded-full ${ORDER_STATUS_COLORS[s] ?? 'bg-muted text-muted-foreground'}`;
 
 const itemStatusColors: Record<string, { bg: string; text: string; dot: string }> = {
   pending: {
@@ -105,6 +106,7 @@ export default function TablesPage() {
   const router = useRouter();
   const tOrders = useTranslations('orders');
   const fmt = useFormatCurrency();
+  const toneLabel = useTableToneLabel();
   const { currentTenant } = useAuthStore();
   const canManageTables = tenantCan(currentTenant, 'tables.manage');
   const canReadOrders = tenantCan(currentTenant, 'orders.read');
@@ -588,10 +590,10 @@ export default function TablesPage() {
           <button
             type="button"
             onClick={() => setSelectedFloor('all')}
-            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${
+            className={`inline-flex items-center gap-1.5 min-h-12 rounded-full border px-4 text-base font-semibold transition-colors ${
               floorFilter === 'all'
                 ? 'border-brand bg-brand text-white'
-                : 'border-border bg-card text-muted-foreground hover:border-brand hover:text-brand'
+                : 'border-input bg-card text-foreground hover:bg-accent active:bg-accent'
             }`}
           >
             <span>{tTables('allFloors')}</span>
@@ -613,12 +615,12 @@ export default function TablesPage() {
                 <button
                   type="button"
                   onClick={() => setSelectedFloor(floor)}
-                  className={`inline-flex items-center gap-1.5 border px-3 py-1.5 text-sm font-medium transition-colors ${
+                  className={`inline-flex min-h-12 items-center gap-1.5 border px-4 text-base font-semibold transition-colors ${
                     canManageTables ? 'rounded-s-full pe-2' : 'rounded-full'
                   } ${
                     isSelected
                       ? 'border-brand bg-brand text-white'
-                      : 'border-border bg-card text-muted-foreground hover:border-brand hover:text-brand'
+                      : 'border-input bg-card text-foreground hover:bg-accent active:bg-accent'
                   }`}
                 >
                   <span>{floor}</span>
@@ -638,13 +640,13 @@ export default function TablesPage() {
                         e.stopPropagation();
                         setFloorMenuFor((cur) => (cur === floor ? null : floor));
                       }}
-                      className={`inline-flex items-center justify-center rounded-e-full border border-s-0 px-2 py-1.5 text-sm transition-colors ${
+                      className={`inline-flex items-center justify-center min-h-12 min-w-12 rounded-e-full border border-s-0 text-sm transition-colors ${
                         isSelected
                           ? 'border-brand bg-brand text-white hover:bg-brand-hover'
-                          : 'border-border bg-card text-muted-foreground hover:border-brand hover:text-brand'
+                          : 'border-input bg-card text-foreground hover:bg-accent active:bg-accent'
                       }`}
                     >
-                      <MoreHorizontal size={14} />
+                      <MoreHorizontal size={20} />
                     </button>
                     {menuOpen && (
                       <div
@@ -659,7 +661,7 @@ export default function TablesPage() {
                             setFloorMenuFor(null);
                             setFloorRenameOpen({ from: floor, to: floor });
                           }}
-                          className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-start text-sm text-foreground hover:bg-muted"
+                          className="flex min-h-12 w-full items-center gap-2 rounded-lg px-3 text-start text-base text-foreground hover:bg-muted"
                         >
                           <Pencil size={14} /> {tTables('renameFloor')}
                         </button>
@@ -670,7 +672,7 @@ export default function TablesPage() {
                             setFloorMenuFor(null);
                             setFloorDeleteTarget(floor);
                           }}
-                          className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-start text-sm text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40"
+                          className="flex min-h-12 w-full items-center gap-2 rounded-lg px-3 text-start text-base text-rd-red-text hover:bg-rd-red-tint"
                         >
                           <Trash2 size={14} /> {tTables('deleteFloor')}
                         </button>
@@ -687,10 +689,10 @@ export default function TablesPage() {
               type="button"
               onClick={() => setSelectedFloor('__unassigned__')}
               title={tTables('floorplanUnassignedHint')}
-              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${
+              className={`inline-flex items-center gap-1.5 min-h-12 rounded-full border px-4 text-base font-semibold transition-colors ${
                 floorFilter === '__unassigned__'
                   ? 'border-brand bg-brand text-white'
-                  : 'border-border bg-card text-muted-foreground hover:border-brand hover:text-brand'
+                  : 'border-input bg-card text-foreground hover:bg-accent active:bg-accent'
               }`}
             >
               <span>{tTables('floorplanUnassigned')}</span>
@@ -708,7 +710,7 @@ export default function TablesPage() {
                 setFloorForm({ name: '', tableName: suggestTableName(), capacity: '4' });
                 setFloorFormOpen(true);
               }}
-              className="inline-flex items-center gap-1 rounded-full border border-dashed border-border bg-card px-3 py-1.5 text-sm font-medium text-muted-foreground hover:border-brand hover:text-brand transition-colors"
+              className="inline-flex items-center min-h-12 gap-1 rounded-full border border-dashed border-input bg-card px-4 text-base font-semibold text-foreground hover:bg-accent active:bg-accent transition-colors"
             >
               <Plus size={14} /> {tTables('addFloor')}
             </button>
@@ -752,6 +754,11 @@ export default function TablesPage() {
                         table.status === 'cleaning');
                     const canReserveTable =
                       canManageTables && Boolean(table.is_active) && table.status === 'available';
+                    const tone = tableTone(
+                      table.status,
+                      table.current_order || table.activeOrder,
+                      table.bill_printed_at,
+                    );
                     const showFooter =
                       canViewTableOrder || canMoveThisTable || canMarkAvailable || canReserveTable;
 
@@ -759,76 +766,78 @@ export default function TablesPage() {
                       <div
                         key={table.id}
                         data-testid={`table-card-${table.id}`}
-                        className={`bg-card rounded-2xl border border-border flex flex-col justify-between hover:shadow-md transition-shadow ${
-                          hasOrders ? 'border-s-4 border-s-brand' : ''
-                        } ${!table.is_active ? 'opacity-60' : ''}`}
+                        data-tone={tone}
+                        className={`flex flex-col justify-between rounded-2xl border-2 ${TABLE_TONE_STYLES[tone].surface} ${
+                          !table.is_active ? 'opacity-60' : ''
+                        }`}
                       >
                         {/* Zone 1: Header */}
-                        <div className="px-4 py-3 border-b border-border flex items-center justify-between gap-2 flex-wrap">
-                          <div className="flex items-center gap-2 min-w-0 flex-wrap">
-                            <h3 className="font-bold text-foreground truncate">{table.name}</h3>
-                            <span className="text-xs text-muted-foreground whitespace-nowrap">
-                              · {tTables('capacitySeats', { count: table.capacity })}
-                            </span>
-                            {locationBadge(table, hideFloorInBadge)}
-                          </div>
-                          <div className="flex items-center gap-2 shrink-0 flex-wrap">
-                            {table.status === 'occupied' && table.seated_at && (
-                              <TableTurnoverBadge seatedAt={table.seated_at} />
-                            )}
-                            <span className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium bg-muted text-foreground">
+                        <div className="flex items-start gap-2 ps-4 pe-1 pt-2">
+                          <div className="min-w-0 flex-1 pt-1.5">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <h3 className="truncate text-2xl font-bold leading-tight text-foreground">
+                                {table.name}
+                              </h3>
                               <span
-                                className={`w-2 h-2 rounded-full ${statusColors[table.status]}`}
-                              />
-                              {tTables(TABLE_STATUS_LABEL_KEYS[table.status])}
-                            </span>
-                            {canManageTables && (
-                              <div className="flex items-center gap-2">
-                                <button
-                                  type="button"
-                                  onClick={() => openEdit(table)}
-                                  className="text-xs text-muted-foreground hover:text-foreground font-medium inline-flex items-center gap-1"
-                                >
-                                  <Pencil size={12} /> {tTables('editTable')}
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => toggleActive(table)}
-                                  className={`text-xs font-medium inline-flex items-center gap-1 ${
-                                    !table.is_active
-                                      ? 'text-green-600 hover:text-green-700'
-                                      : 'text-red-500 hover:text-red-700'
-                                  }`}
-                                >
-                                  {!table.is_active ? (
-                                    <>
-                                      <RotateCcw size={12} /> {tTables('reactivate')}
-                                    </>
-                                  ) : (
-                                    tTables('deactivate')
-                                  )}
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setRemoval({ entity: 'table', id: table.id })}
-                                  className="text-xs text-red-500 hover:text-red-700 font-medium"
-                                >
-                                  {tCommon('delete')}
-                                </button>
-                              </div>
-                            )}
+                                className={`rounded-lg px-2.5 py-1 text-base font-bold leading-tight ${TABLE_TONE_STYLES[tone].chip}`}
+                              >
+                                {toneLabel(tone)}
+                              </span>
+                              {table.status === 'occupied' && table.seated_at && (
+                                <TableTurnoverBadge seatedAt={table.seated_at} />
+                              )}
+                            </div>
+                            <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                              {tTables('capacitySeats', { count: table.capacity })}
+                              {locationBadge(table, hideFloorInBadge)}
+                            </div>
                           </div>
+                          {canManageTables && (
+                            <DropdownMenu>
+                              <DropdownMenuTrigger asChild>
+                                <button
+                                  type="button"
+                                  data-testid={`table-actions-${table.id}`}
+                                  aria-label={`${tTables('editTable')}: ${table.name}`}
+                                  className="touch-target shrink-0 rounded-xl text-foreground hover:bg-accent active:bg-accent"
+                                >
+                                  <MoreHorizontal size={22} />
+                                </button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end" className="w-52">
+                                <DropdownMenuItem
+                                  onSelect={() => openEdit(table)}
+                                  className="min-h-12 gap-2 text-base"
+                                >
+                                  <Pencil size={18} /> {tTables('editTable')}
+                                </DropdownMenuItem>
+                                <DropdownMenuItem
+                                  onSelect={() => toggleActive(table)}
+                                  className="min-h-12 gap-2 text-base"
+                                >
+                                  {table.is_active ? <Power size={18} /> : <RotateCcw size={18} />}
+                                  {table.is_active ? tTables('deactivate') : tTables('reactivate')}
+                                </DropdownMenuItem>
+                                <DropdownMenuItem
+                                  onSelect={() => setRemoval({ entity: 'table', id: table.id })}
+                                  className="min-h-12 gap-2 text-base text-rd-red-text focus:bg-rd-red-tint focus:text-rd-red-text"
+                                >
+                                  <Trash2 size={18} /> {tCommon('delete')}
+                                </DropdownMenuItem>
+                              </DropdownMenuContent>
+                            </DropdownMenu>
+                          )}
                         </div>
 
                         {/* Zone 2: Body */}
                         <div className="px-4 py-3 flex-1 flex flex-col justify-center space-y-2.5">
                           {table.status === 'reserved' && table.reservation_customer_name && (
-                            <div className="rounded-lg bg-yellow-50 dark:bg-yellow-950/40 px-3 py-2">
-                              <p className="text-xs text-yellow-700 dark:text-yellow-300 font-medium truncate">
+                            <div className="rounded-lg bg-rd-amber-tint px-3 py-2">
+                              <p className="text-sm text-rd-amber font-medium truncate">
                                 {table.reservation_customer_name}
                               </p>
                               {table.reservation_customer_phone && (
-                                <p className="text-xs text-yellow-600 dark:text-yellow-400 mt-0.5">
+                                <p className="text-sm text-rd-amber mt-0.5">
                                   <Ltr>{table.reservation_customer_phone}</Ltr>
                                 </p>
                               )}
@@ -858,13 +867,13 @@ export default function TablesPage() {
                                             #<Ltr>{order.order_number}</Ltr>
                                           </span>
                                           {order.customer?.name && (
-                                            <span className="text-xs text-muted-foreground truncate">
+                                            <span className="text-sm text-muted-foreground truncate">
                                               · {order.customer.name}
                                             </span>
                                           )}
                                         </div>
                                         <div className="flex items-center gap-2 shrink-0">
-                                          <span className="text-xs font-semibold text-foreground">
+                                          <span className="text-sm font-semibold text-foreground">
                                             <Ltr>{fmt(Number(order.total || 0))}</Ltr>
                                           </span>
                                           <span className={orderStatusBadgeClass(order.status)}>
@@ -881,7 +890,7 @@ export default function TablesPage() {
                                             return (
                                               <div
                                                 key={item.id}
-                                                className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs ${sc.bg}`}
+                                                className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-sm ${sc.bg}`}
                                               >
                                                 <div
                                                   className={`w-1.5 h-1.5 rounded-full ${sc.dot} flex-shrink-0`}
@@ -901,7 +910,7 @@ export default function TablesPage() {
                                             );
                                           })}
                                           {overflowCount > 0 && (
-                                            <p className="text-xs text-muted-foreground px-2 pt-0.5">
+                                            <p className="text-sm text-muted-foreground px-2 pt-0.5">
                                               +{overflowCount}
                                             </p>
                                           )}
@@ -913,17 +922,17 @@ export default function TablesPage() {
                               </div>
                             ) : table.status === 'reserved' ? (
                               !table.reservation_customer_name ? (
-                                <p className="text-xs text-yellow-700 dark:text-yellow-300 font-medium">
+                                <p className="text-sm text-rd-amber font-medium">
                                   {tTables(TABLE_STATUS_LABEL_KEYS.reserved)}
                                 </p>
                               ) : null
                             ) : (
-                              <p className="text-xs text-muted-foreground">
+                              <p className="text-sm text-muted-foreground">
                                 {tTables('noActiveOrders')}
                               </p>
                             )
                           ) : table.status === 'reserved' && !table.reservation_customer_name ? (
-                            <p className="text-xs text-yellow-700 dark:text-yellow-300 font-medium">
+                            <p className="text-sm text-rd-amber font-medium">
                               {tTables(TABLE_STATUS_LABEL_KEYS.reserved)}
                             </p>
                           ) : null}
@@ -931,7 +940,7 @@ export default function TablesPage() {
 
                         {/* Zone 3: Footer */}
                         {showFooter && (
-                          <div className="px-4 py-2.5 border-t border-border flex flex-wrap items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-2 px-3 pb-3 pt-1">
                             {canViewTableOrder && (
                               <button
                                 type="button"
@@ -940,25 +949,25 @@ export default function TablesPage() {
                                     `/orders?table=${encodeURIComponent(String(table.id))}`,
                                   )
                                 }
-                                className="text-xs text-brand hover:text-brand-hover font-medium inline-flex items-center gap-1"
+                                className="touch-target gap-2 rounded-xl border border-input bg-card px-4 text-base font-semibold text-foreground hover:bg-accent active:bg-accent"
                               >
-                                <Eye size={12} /> {tTables('viewOrder')}
+                                <Eye size={18} /> {tTables('viewOrder')}
                               </button>
                             )}
                             {canMoveThisTable && (
                               <button
                                 type="button"
                                 onClick={() => setMovingTable(table)}
-                                className="text-xs text-brand hover:text-brand-hover font-medium inline-flex items-center gap-1"
+                                className="touch-target gap-2 rounded-xl border border-input bg-card px-4 text-base font-semibold text-foreground hover:bg-accent active:bg-accent"
                               >
-                                <ArrowRightLeft size={12} /> {tTables('moveTable')}
+                                <ArrowRightLeft size={18} /> {tTables('moveTable')}
                               </button>
                             )}
                             {canMarkAvailable && (
                               <button
                                 type="button"
                                 onClick={() => updateStatus(table.id, 'available')}
-                                className="text-xs text-brand hover:text-brand-hover font-medium"
+                                className="touch-target gap-2 rounded-xl border border-input bg-card px-4 text-base font-semibold text-foreground hover:bg-accent active:bg-accent"
                               >
                                 {tTables('markAvailable')}
                               </button>
@@ -967,7 +976,7 @@ export default function TablesPage() {
                               <button
                                 type="button"
                                 onClick={() => setReservingTable(table)}
-                                className="text-xs text-yellow-600 dark:text-yellow-400 hover:text-yellow-700 font-medium"
+                                className="touch-target gap-2 rounded-xl border border-input bg-card px-4 text-base font-semibold text-foreground hover:bg-accent active:bg-accent"
                               >
                                 {tTables('reserve')}
                               </button>
@@ -1020,7 +1029,7 @@ export default function TablesPage() {
                 type="button"
                 onClick={closeTableForm}
                 disabled={saving}
-                className="text-gray-400 hover:text-muted-foreground"
+                className="touch-target -me-3 -mt-2 text-muted-foreground hover:text-foreground"
               >
                 <X size={20} />
               </button>
@@ -1039,7 +1048,7 @@ export default function TablesPage() {
                   value={form.name}
                   onChange={(e) => setForm({ ...form, name: e.target.value })}
                   placeholder={tTables('tableNamePlaceholder')}
-                  className="w-full px-3 py-2 border border-gray-300 dark:border-border rounded-lg outline-none focus:ring-2 focus:ring-brand"
+                  className="w-full px-3 py-2 border border-input bg-background rounded-lg outline-none focus:ring-2 focus:ring-brand"
                   required
                 />
               </div>
@@ -1057,7 +1066,7 @@ export default function TablesPage() {
                     min="1"
                     value={form.capacity}
                     onChange={(e) => setForm({ ...form, capacity: e.target.value })}
-                    className="w-full px-3 py-2 border border-gray-300 dark:border-border rounded-lg outline-none focus:ring-2 focus:ring-brand"
+                    className="w-full px-3 py-2 border border-input bg-background rounded-lg outline-none focus:ring-2 focus:ring-brand"
                     required
                   />
                 </div>
@@ -1076,7 +1085,7 @@ export default function TablesPage() {
                         value={newFloorInput}
                         onChange={(e) => setNewFloorInput(e.target.value)}
                         placeholder={tTables('floorName')}
-                        className="w-full px-3 py-2 border border-gray-300 dark:border-border bg-card rounded-lg outline-none focus:ring-2 focus:ring-brand"
+                        className="w-full px-3 py-2 border border-input bg-background rounded-lg outline-none focus:ring-2 focus:ring-brand"
                         autoFocus
                         required
                       />
@@ -1104,7 +1113,7 @@ export default function TablesPage() {
                           setForm({ ...form, floor: e.target.value });
                         }
                       }}
-                      className="w-full px-3 py-2 border border-gray-300 dark:border-border bg-card rounded-lg outline-none focus:ring-2 focus:ring-brand"
+                      className="w-full px-3 py-2 border border-input bg-background rounded-lg outline-none focus:ring-2 focus:ring-brand"
                     >
                       <option value="">{tTables('floorplanUnassigned')}</option>
                       {selectableFloors.map((f) => (
@@ -1130,7 +1139,7 @@ export default function TablesPage() {
                     type="text"
                     value={form.section}
                     onChange={(e) => setForm({ ...form, section: e.target.value })}
-                    className="w-full px-3 py-2 border border-gray-300 dark:border-border rounded-lg outline-none focus:ring-2 focus:ring-brand"
+                    className="w-full px-3 py-2 border border-input bg-background rounded-lg outline-none focus:ring-2 focus:ring-brand"
                   />
                 </div>
               )}

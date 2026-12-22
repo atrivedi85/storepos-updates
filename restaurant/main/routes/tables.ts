@@ -100,7 +100,23 @@ function tableShape(
     activeOrder: visibleCurrentOrder,
     current_order: visibleCurrentOrder,
     seated_at: visibleCurrentOrder?.created_at ?? null,
+    bill_printed_at: unpaidPrintedBillAt(db, currentOrder?.id),
   };
+}
+
+/** When the guest already holds a printed bill that is not fully paid, the table is about to turn. */
+function unpaidPrintedBillAt(
+  db: ReturnType<typeof getDatabase>,
+  orderId: number | undefined,
+): string | null {
+  if (!orderId) return null;
+  const bill = db
+    .prepare(
+      `SELECT MAX(printed_at) AS printed_at FROM bills
+       WHERE order_id = ? AND printed_at IS NOT NULL AND payment_status IN ('unpaid', 'partial')`,
+    )
+    .get(orderId) as { printed_at: string | null } | undefined;
+  return bill?.printed_at ?? null;
 }
 
 /** Normalize a customer-facing table name without coercing objects or nullish values. */

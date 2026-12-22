@@ -3,39 +3,29 @@
 import axios, { AxiosInstance } from 'axios';
 import toast from 'react-hot-toast';
 import {
-  ArrowRightLeft,
-  Bell,
-  CheckCircle2,
   ChefHat,
-  Circle,
   Delete,
-  Flame,
   KeyRound,
   LayoutGrid,
   LogOut,
   Mail,
-  Minus,
-  Plus,
   RefreshCw,
-  Send,
-  ShoppingCart,
   Smartphone,
-  SquarePen,
-  Trash2,
   UserRound,
 } from 'lucide-react';
-import { Drawer, DrawerContent, DrawerTrigger } from '@/components/ui/drawer';
+import { Drawer, DrawerContent } from '@/components/ui/drawer';
+import { ServerSendBar, ServerTicketDock } from '@/components/server-app/ServerTicketDock';
+import { ServerTableList } from '@/components/server-app/ServerTableList';
+import { ServerTicketPanel } from '@/components/server-app/ServerTicketPanel';
 import { Button } from '@/components/ui/button';
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { parsePhone } from '@/lib/phone';
 import { useSyncServerLanguage } from '@/lib/i18n';
-import { useTranslations, type AppConfig } from 'use-intl';
-import { Ltr } from '@/components/layout/Ltr';
+import { useTranslations } from 'use-intl';
 import { toastApiError } from '@/lib/api-error';
 import { parseLoginFailure } from '@/lib/login-errors';
 import { formatCurrencyForTenant } from '@/lib/countries';
 import { createPaymentIdempotencyKey } from '@/lib/payment-idempotency';
-import { formatItemHeading } from '@/lib/printer/item-heading';
 import { generateCartItemId } from '@/lib/cart-identity';
 import { productNeedsCustomizer, scannedVariantNeedsCustomizer } from '@/lib/product-variants';
 import AddonModal from '@/components/pos/AddonModal';
@@ -75,6 +65,7 @@ type Table = {
   status?: string;
   activeOrder?: Order | null;
   current_order?: Order | null;
+  bill_printed_at?: string | null;
 };
 type OrderItem = {
   id: number;
@@ -103,8 +94,6 @@ type ServerAppInfo = {
   item_sort?: PosItemSort;
 };
 
-type ServerAppKey = keyof AppConfig['Messages']['serverApp'];
-
 const TOKEN_KEY = 'flocafe:server-app-token';
 
 function createApi(): AxiosInstance {
@@ -126,40 +115,6 @@ function createApi(): AxiosInstance {
     },
   );
   return api;
-}
-
-function itemStatusIcon(status: string, t: (key: ServerAppKey) => string) {
-  if (status === 'preparing')
-    return (
-      <Flame
-        size={15}
-        className="text-orange-500 dark:text-orange-400"
-        aria-label={t('statusPreparing')}
-      />
-    );
-  if (status === 'ready')
-    return (
-      <Bell
-        size={15}
-        className="text-emerald-600 dark:text-emerald-400"
-        aria-label={t('statusReady')}
-      />
-    );
-  if (status === 'served')
-    return (
-      <CheckCircle2
-        size={15}
-        className="text-blue-600 dark:text-blue-400"
-        aria-label={t('statusServed')}
-      />
-    );
-  return (
-    <Circle
-      size={15}
-      className="text-gray-400 dark:text-gray-500"
-      aria-label={t('statusWaiting')}
-    />
-  );
 }
 
 function money(value: number | string, regional: ServerAppInfo | null) {
@@ -199,10 +154,8 @@ export default function ServerStandalonePage() {
   useSyncServerLanguage('/api/server-app/info');
   const t = useTranslations('serverApp');
   const tAuth = useTranslations('auth');
-  const tTables = useTranslations('tables');
   const tCommon = useTranslations('common');
   const tNav = useTranslations('nav');
-  const tPos = useTranslations('pos');
   const tSettings = useTranslations('settings');
   const tStaff = useTranslations('staff');
 
@@ -1484,7 +1437,7 @@ export default function ServerStandalonePage() {
                       setPin(e.target.value.replace(/\D/g, '').slice(0, 6));
                     }}
                     placeholder="••••"
-                    className="h-11 w-full rounded-lg border border-input bg-card px-3 text-center font-mono text-lg tracking-[0.5em] text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                    className="h-12 w-full rounded-lg border border-input bg-card px-3 text-center font-mono text-lg tracking-[0.5em] text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
                   />
 
                   <div className="grid grid-cols-3 gap-2" dir="ltr">
@@ -1494,7 +1447,7 @@ export default function ServerStandalonePage() {
                         type="button"
                         data-testid={`pin-pad-digit-${digit}`}
                         onClick={() => appendPinDigit(digit)}
-                        className="h-11 rounded-lg border border-border bg-muted/50 text-base font-semibold text-foreground transition-colors hover:bg-muted"
+                        className="h-12 rounded-lg border border-border bg-muted/50 text-base font-semibold text-foreground transition-colors hover:bg-muted"
                       >
                         {digit}
                       </button>
@@ -1503,7 +1456,7 @@ export default function ServerStandalonePage() {
                       type="button"
                       data-testid="pin-pad-clear"
                       onClick={clearPin}
-                      className="h-11 rounded-lg border border-border bg-muted/50 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted"
+                      className="h-12 rounded-lg border border-border bg-muted/50 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted"
                     >
                       {tCommon('clear')}
                     </button>
@@ -1511,7 +1464,7 @@ export default function ServerStandalonePage() {
                       type="button"
                       data-testid="pin-pad-digit-0"
                       onClick={() => appendPinDigit('0')}
-                      className="h-11 rounded-lg border border-border bg-muted/50 text-base font-semibold text-foreground transition-colors hover:bg-muted"
+                      className="h-12 rounded-lg border border-border bg-muted/50 text-base font-semibold text-foreground transition-colors hover:bg-muted"
                     >
                       0
                     </button>
@@ -1520,7 +1473,7 @@ export default function ServerStandalonePage() {
                       data-testid="pin-pad-backspace"
                       onClick={backspacePin}
                       aria-label={tCommon('delete')}
-                      className="flex h-11 items-center justify-center rounded-lg border border-border bg-muted/50 text-muted-foreground transition-colors hover:bg-muted"
+                      className="flex h-12 items-center justify-center rounded-lg border border-border bg-muted/50 text-muted-foreground transition-colors hover:bg-muted"
                     >
                       <Delete size={16} />
                     </button>
@@ -1581,7 +1534,7 @@ export default function ServerStandalonePage() {
                 dir="ltr"
                 placeholder={t('emailPlaceholder')}
                 required
-                className="h-11 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
+                className="h-12 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
               />
               <input
                 value={password}
@@ -1590,7 +1543,7 @@ export default function ServerStandalonePage() {
                 type="password"
                 placeholder={tAuth('password')}
                 required
-                className="h-11 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
+                className="h-12 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
               />
               <label className="flex items-center gap-2 text-sm text-muted-foreground">
                 <input
@@ -1603,7 +1556,7 @@ export default function ServerStandalonePage() {
               </label>
               <button
                 disabled={loginLoading}
-                className="h-11 w-full rounded-lg bg-brand font-semibold text-white disabled:opacity-60"
+                className="h-12 w-full rounded-lg bg-brand font-semibold text-white disabled:opacity-60"
               >
                 {loginLoading ? tAuth('signingIn') : tAuth('signIn')}
               </button>
@@ -1640,221 +1593,77 @@ export default function ServerStandalonePage() {
     );
   }
 
-  const ticketPanelBody = (
-    <>
-      <div className="flex items-center justify-between">
-        <h2 className="text-sm font-semibold">{t('currentTicket')}</h2>
-        {currentOrder && activeTable && canMoveTable && (
-          <button
-            type="button"
-            disabled={sending}
-            onClick={() => {
-              if (sendInFlightRef.current) return;
-              setMobileCartOpen(false);
-              setMoveTableModalOpen(true);
-            }}
-            className="flex items-center gap-1 text-xs font-medium text-brand hover:underline disabled:opacity-50"
-          >
-            <ArrowRightLeft size={13} />
-            {tTables('moveTable')}
-          </button>
-        )}
-      </div>
-      <div className="mt-3 grid grid-cols-2 gap-2">
-        <input
-          value={customerPhone}
-          disabled={sending}
-          onChange={(event) => handleCustomerPhoneChange(event.target.value)}
-          dir="ltr"
-          placeholder={t('phonePlaceholder')}
-          className="h-10 rounded-lg border border-border bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-brand focus:outline-none disabled:opacity-50"
-        />
-        <input
-          value={customerName}
-          disabled={sending}
-          onChange={
-            customerMatch ? undefined : (event) => handleCustomerNameChange(event.target.value)
-          }
-          readOnly={!!customerMatch}
-          placeholder={
-            customerSearched
-              ? customerMatch
-                ? ''
-                : t('customerNamePlaceholder')
-              : t('customerNamePlaceholder')
-          }
-          className={`h-10 rounded-lg border px-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-brand focus:outline-none disabled:opacity-50 ${customerMatch ? 'border-border bg-muted' : 'border-border bg-background'}`}
-        />
-      </div>
-      {customerSearched && (
-        <p
-          className={`mt-1 text-xs font-medium ${customerMatch ? 'text-green-600 dark:text-green-400' : 'text-red-500 dark:text-red-400'}`}
-        >
-          {customerMatch ? tPos('customerFound') : tPos('newCustomerEnterName')}
-        </p>
-      )}
-
-      {currentOrder?.items && currentOrder.items.length > 0 && (
-        <div className="mt-4 border-t border-border pt-3">
-          <p className="mb-2 text-xs font-semibold uppercase text-muted-foreground">
-            {t('kitchen')}
-          </p>
-          <div className="space-y-2">
-            {currentOrder.items.map((item) => (
-              <div key={item.id} className="flex items-center gap-2 text-sm">
-                {itemStatusIcon(item.status, t)}
-                <span className="min-w-0 flex-1 truncate">
-                  <Ltr>{item.quantity}</Ltr> x{' '}
-                  {formatItemHeading(item.product_name, item.variant_selection)}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      <div className="mt-4 border-t border-border pt-3">
-        <p className="mb-2 text-xs font-semibold uppercase text-muted-foreground">
-          {t('newItems')}
-        </p>
-        {draft.length === 0 ? (
-          <p className="py-6 text-center text-sm text-muted-foreground">{t('emptyDraft')}</p>
-        ) : (
-          <div className="space-y-3">
-            {draft.map((line) => (
-              <div key={line.id} className="rounded-lg border border-border p-2">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-medium">
-                      {line.variant
-                        ? `${line.product.name} (${line.variant.name})`
-                        : line.product.name}
-                    </span>
-                    {line.addons.length > 0 && (
-                      <div className="mt-0.5 space-y-0.5">
-                        {line.addons.map((addon) => (
-                          <p key={addon.id} className="truncate text-xs text-muted-foreground">
-                            + {addon.name}
-                            {(addon.quantity || 1) > 1 ? ` x${addon.quantity}` : ''}
-                          </p>
-                        ))}
-                      </div>
-                    )}
-                    {line.special_instructions && (
-                      <p className="mt-0.5 truncate text-xs italic text-muted-foreground">
-                        {line.special_instructions}
-                      </p>
-                    )}
-                  </div>
-                  <button
-                    disabled={sending}
-                    onClick={() => removeDraftLine(line.id)}
-                    aria-label={tCommon('removeItem')}
-                    className="shrink-0 rounded-md p-1 text-muted-foreground hover:text-red-500 disabled:opacity-50"
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                </div>
-                <div className="mt-2 flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <button
-                      disabled={sending}
-                      onClick={() => changeQty(line.id, -1)}
-                      className="rounded-md border border-border bg-card p-1 disabled:opacity-50"
-                    >
-                      <Minus size={14} />
-                    </button>
-                    <span className="w-6 text-center text-sm font-semibold">
-                      <Ltr>{line.quantity}</Ltr>
-                    </span>
-                    <button
-                      disabled={sending}
-                      onClick={() => changeQty(line.id, 1)}
-                      className="rounded-md border border-border bg-card p-1 disabled:opacity-50"
-                    >
-                      <Plus size={14} />
-                    </button>
-                  </div>
-                  <button
-                    disabled={sending}
-                    onClick={() => openEditDraftModal(line)}
-                    className="flex items-center gap-1 rounded-full bg-amber-100 px-2 py-1 text-xs font-medium text-amber-700 hover:bg-amber-200 disabled:opacity-50 dark:bg-amber-950/40 dark:text-amber-300 dark:hover:bg-amber-950/60"
-                  >
-                    <SquarePen size={12} />
-                    {tCommon('edit')}
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {draft.length > 0 && (
-        <div className="mt-3">
-          <textarea
-            value={orderNotes}
-            disabled={sending}
-            onChange={(event) => handleOrderNotesChange(event.target.value)}
-            placeholder={tPos('orderNotesPlaceholder')}
-            rows={2}
-            maxLength={200}
-            className="w-full resize-none rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-brand focus:outline-none disabled:opacity-50"
-          />
-          <p className="mt-0.5 text-end text-xs text-muted-foreground">
-            <Ltr>{orderNotes.length}/200</Ltr>
-          </p>
-        </div>
-      )}
-
-      <div className="mt-4 flex items-center justify-between border-t border-border pt-3">
-        <span className="text-sm text-muted-foreground">{t('draftTotal')}</span>
-        <span className="text-lg font-bold">
-          <Ltr>{money(draftTotal, regional)}</Ltr>
-        </span>
-      </div>
-      <button
-        onClick={sendDraft}
-        disabled={
-          !selectedTableId ||
-          orderLoadedTableId !== selectedTableId ||
-          draft.length === 0 ||
-          sending
-        }
-        className="mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-brand font-semibold text-white disabled:opacity-50"
-      >
-        <Send size={17} />
-        {sending ? t('sending') : currentOrder ? t('addToOrder') : t('sendToKitchen')}
-      </button>
-    </>
+  const ticketPanel = (
+    <ServerTicketPanel
+      currentOrder={currentOrder}
+      draft={draft}
+      sending={sending}
+      canMove={Boolean(currentOrder && activeTable && canMoveTable)}
+      onMove={() => {
+        if (sendInFlightRef.current) return;
+        setMobileCartOpen(false);
+        setMoveTableModalOpen(true);
+      }}
+      customer={{
+        phone: customerPhone,
+        name: customerName,
+        matched: Boolean(customerMatch),
+        searched: customerSearched,
+        onPhoneChange: handleCustomerPhoneChange,
+        onNameChange: handleCustomerNameChange,
+      }}
+      orderNotes={orderNotes}
+      onOrderNotesChange={handleOrderNotesChange}
+      onRemoveLine={removeDraftLine}
+      onChangeQty={changeQty}
+      onEditLine={openEditDraftModal}
+      formatPrice={(amount) => money(amount, regional)}
+    />
   );
+  const sendBar = {
+    total: money(draftTotal, regional),
+    sending,
+    disabled:
+      !selectedTableId || orderLoadedTableId !== selectedTableId || draft.length === 0 || sending,
+    addsToOrder: Boolean(currentOrder),
+    onSend: sendDraft,
+  };
 
   return (
-    <div className="min-h-screen bg-background text-foreground">
-      {soundClient && <SoundAlertCenter key={user.id} surface="pos" transport={soundClient} />}
-      <header className="sticky top-0 z-20 border-b border-border bg-card/95 px-3 py-2 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center gap-3">
+    <div className="flex h-dvh flex-col overflow-hidden bg-background text-foreground">
+      {soundClient && (
+        <SoundAlertCenter
+          key={user.id}
+          surface="pos"
+          transport={soundClient}
+          floatingClassName="top-2 end-44 flex-col-reverse items-end"
+        />
+      )}
+      <header className="z-20 shrink-0 border-b border-border bg-card px-3 py-2">
+        <div className="flex items-center gap-2">
           <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand text-white">
             <ChefHat size={18} />
           </div>
           <div className="min-w-0 flex-1">
-            <h1 className="truncate text-base font-semibold">{t('title')}</h1>
-            <p className="truncate text-xs text-muted-foreground">
+            <p className="truncate text-sm text-muted-foreground">{t('title')}</p>
+            <h1 className="truncate text-xl font-bold leading-tight">
               {activeTable
                 ? t('tableLabel', {
                     name: activeTable.name ?? String(activeTable.number),
                   })
                 : t('selectTable')}
-            </p>
+            </h1>
           </div>
           {api && <ServerWaitingCars client={api} />}
+          {/* Keeps the header clear for the floating sound button. */}
+          <span aria-hidden="true" className="w-12 shrink-0" />
           <button
             disabled={sending}
             onClick={handleRefresh}
             aria-label={tSettings('refresh')}
-            className="flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-border p-2 text-muted-foreground disabled:opacity-50"
+            className="touch-target rounded-xl border border-border text-foreground active:bg-accent disabled:opacity-50"
           >
-            <RefreshCw size={17} />
+            <RefreshCw size={20} />
           </button>
           <button
             type="button"
@@ -1863,16 +1672,16 @@ export default function ServerStandalonePage() {
             onClick={() => setCredentialsOpen(true)}
             aria-label={tAuth('changePasswordAndPin')}
             title={tAuth('changePasswordAndPin')}
-            className="flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-border p-2 text-muted-foreground disabled:opacity-50"
+            className="touch-target rounded-xl border border-border text-foreground active:bg-accent disabled:opacity-50"
           >
-            <KeyRound size={17} />
+            <KeyRound size={20} />
           </button>
           <button
             onClick={logout}
             aria-label={tNav('logout')}
-            className="flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-border p-2 text-muted-foreground"
+            className="touch-target rounded-xl border border-border text-foreground active:bg-accent"
           >
-            <LogOut size={17} />
+            <LogOut size={20} />
           </button>
         </div>
       </header>
@@ -1884,35 +1693,15 @@ export default function ServerStandalonePage() {
           <p className="max-w-sm text-sm text-muted-foreground">{t('noTablesHint')}</p>
         </div>
       ) : (
-        <main className="mx-auto grid max-w-6xl min-w-0 gap-3 p-3 lg:grid-cols-[220px_1fr_340px]">
-          <section className="min-w-0 rounded-lg border border-border bg-card p-3">
-            <h2 className="mb-2 text-xs font-semibold uppercase text-muted-foreground">
-              {t('tables')}
-            </h2>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-1">
-              {tables.map((table) => {
-                const selected = table.id === selectedTableId;
-                const order = table.activeOrder || table.current_order;
-                return (
-                  <button
-                    key={table.id}
-                    disabled={sending}
-                    onClick={() => selectTable(table.id)}
-                    className={`min-h-14 rounded-lg border px-2 py-2 text-start disabled:opacity-50 ${selected ? 'border-brand bg-brand/10' : 'border-border bg-card'}`}
-                  >
-                    <span className="block truncate text-sm font-semibold">
-                      {table.name || table.number}
-                    </span>
-                    <span className="text-xs text-muted-foreground">
-                      {order ? t('openOrder') : tTables('statusAvailable')}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </section>
+        <main className="flex min-h-0 flex-1 flex-col gap-2 p-2 min-[900px]:grid min-[900px]:grid-cols-[180px_minmax(0,1fr)_minmax(340px,28%)]">
+          <ServerTableList
+            tables={tables}
+            selectedTableId={selectedTableId}
+            disabled={sending}
+            onSelect={selectTable}
+          />
 
-          <section className="flex h-[calc(100dvh-5rem)] min-h-96 min-w-0 flex-col rounded-lg border border-border bg-card p-3">
+          <section className="flex min-h-0 min-w-0 flex-1 flex-col rounded-2xl border border-border bg-background p-2">
             <ProductGrid
               categories={categories}
               products={products}
@@ -1943,35 +1732,31 @@ export default function ServerStandalonePage() {
               cartQuantities={draftQuantities}
               formatPrice={(amount) => money(amount, regional)}
               showImages={true}
-              gridClassName="grid-cols-2 sm:grid-cols-3 xl:grid-cols-4"
               searchPlaceholder={t('searchMenu')}
             />
           </section>
 
-          <section className="hidden min-w-0 rounded-lg border border-border bg-card p-3 md:block md:sticky md:top-16 md:self-start">
-            {ticketPanelBody}
+          <section className="hidden min-h-0 min-w-0 flex-col overflow-hidden rounded-2xl border border-border bg-card min-[900px]:flex">
+            <div className="min-h-0 flex-1 overflow-y-auto p-3">{ticketPanel}</div>
+            <ServerSendBar {...sendBar} />
           </section>
         </main>
       )}
 
-      <Drawer open={mobileCartOpen} onOpenChange={setMobileCartOpen}>
-        <DrawerTrigger asChild>
-          <button
-            className="fixed bottom-5 end-5 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-brand text-white shadow-lg hover:bg-brand-hover active:bg-brand-hover md:hidden"
-            aria-label={t('currentTicket')}
-          >
-            <ShoppingCart size={22} />
-            {draftItemCount > 0 && (
-              <span className="absolute -top-0.5 -end-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-red-500 text-xs font-bold text-white">
-                <Ltr>{draftItemCount}</Ltr>
-              </span>
-            )}
-          </button>
-        </DrawerTrigger>
-        <DrawerContent className="max-h-[85vh] text-foreground">
-          <div className="max-h-[80vh] overflow-y-auto px-3 pb-3">{ticketPanelBody}</div>
-        </DrawerContent>
-      </Drawer>
+      {/* Upright tablet and phone: the ticket is docked at the bottom and opens on tap. */}
+      {tables.length > 0 && (
+        <Drawer open={mobileCartOpen} onOpenChange={setMobileCartOpen}>
+          <ServerTicketDock
+            {...sendBar}
+            draftItemCount={draftItemCount}
+            sentItemCount={currentOrder?.items?.length ?? 0}
+          />
+          <DrawerContent className="max-h-[88dvh] text-foreground">
+            <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">{ticketPanel}</div>
+            <ServerSendBar {...sendBar} />
+          </DrawerContent>
+        </Drawer>
+      )}
 
       {addonModalProduct && (
         <AddonModal

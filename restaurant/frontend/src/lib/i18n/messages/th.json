@@ -3450,7 +3450,8 @@
     "selectDestinationTable": "เลือกโต๊ะปลายทาง",
     "tableMovedSuccess": "ย้ายออเดอร์จาก {from} ไป {to} สำเร็จ",
     "tableMoveFailed": "ย้ายออเดอร์ของโต๊ะไม่สำเร็จ",
-    "targetTableOccupied": "โต๊ะปลายทางมีออเดอร์ที่ใช้งานอยู่แล้ว"
+    "targetTableOccupied": "โต๊ะปลายทางมีออเดอร์ที่ใช้งานอยู่แล้ว",
+    "statusBillPrinted": "พิมพ์บิลแล้ว"
   },
   "tax": {
     "actionActivate": "เปิดใช้แพ็กแล้ว",

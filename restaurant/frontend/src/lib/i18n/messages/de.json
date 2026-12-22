@@ -3450,7 +3450,8 @@
     "selectDestinationTable": "Ziel-Tisch auswählen",
     "tableMovedSuccess": "Bestellung von {from} nach {to} verschoben",
     "tableMoveFailed": "Fehler beim Verschieben der Tischbestellung",
-    "targetTableOccupied": "Ziel-Tisch hat bereits eine aktive Bestellung"
+    "targetTableOccupied": "Ziel-Tisch hat bereits eine aktive Bestellung",
+    "statusBillPrinted": "Rechnung gedruckt"
   },
   "tax": {
     "actionActivate": "Steuerpaket aktiviert",

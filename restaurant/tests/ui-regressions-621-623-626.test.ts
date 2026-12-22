@@ -1022,7 +1022,7 @@ async function run() {
       );
       assert.match(
         waitingKdsMarkup,
-        /<span class="text-base font-semibold text-yellow-800 dark:text-yellow-200">Waiting<\/span>/,
+        /<span class="text-lg font-bold text-yellow-800 dark:text-yellow-200">Waiting<\/span>/,
         'waiting KDS labels use dark-mode text in rendered KdsWorkspace output',
       );
 

@@ -3450,7 +3450,8 @@
     "selectDestinationTable": "ਮੰਜ਼ਿਲ ਟੇਬਲ ਚੁਣੋ",
     "tableMovedSuccess": "ਆਰਡਰ {from} ਤੋਂ {to} ਉੱਤੇ ਤਬਦੀਲ ਕੀਤਾ ਗਿਆ",
     "tableMoveFailed": "ਟੇਬਲ ਆਰਡਰ ਤਬਦੀਲ ਕਰਨ ਵਿੱਚ ਅਸਫਲ",
-    "targetTableOccupied": "ਮੰਜ਼ਿਲ ਟੇਬਲ ਉੱਤੇ ਪਹਿਲਾਂ ਹੀ ਇੱਕ ਸਰਗਰਮ ਆਰਡਰ ਹੈ"
+    "targetTableOccupied": "ਮੰਜ਼ਿਲ ਟੇਬਲ ਉੱਤੇ ਪਹਿਲਾਂ ਹੀ ਇੱਕ ਸਰਗਰਮ ਆਰਡਰ ਹੈ",
+    "statusBillPrinted": "ਬਿੱਲ ਪ੍ਰਿੰਟ ਹੋਇਆ"
   },
   "tax": {
     "actionActivate": "ਪੈਕ ਚਾਲੂ ਕੀਤਾ ਗਿਆ",

@@ -3450,7 +3450,8 @@
     "selectDestinationTable": "Select destination table",
     "tableMovedSuccess": "Order moved from {from} to {to}",
     "tableMoveFailed": "Failed to move table order",
-    "targetTableOccupied": "Destination table already has an active order"
+    "targetTableOccupied": "Destination table already has an active order",
+    "statusBillPrinted": "Bill printed"
   },
   "tax": {
     "actionActivate": "Pack activated",

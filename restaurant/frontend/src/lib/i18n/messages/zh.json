@@ -3450,7 +3450,8 @@
     "selectDestinationTable": "选择目标桌位",
     "tableMovedSuccess": "订单已从 {from} 移至 {to}",
     "tableMoveFailed": "移动桌位订单失败",
-    "targetTableOccupied": "目标桌位已有进行中的订单"
+    "targetTableOccupied": "目标桌位已有进行中的订单",
+    "statusBillPrinted": "账单已打印"
   },
   "tax": {
     "actionActivate": "税务包已激活",

@@ -2,23 +2,23 @@ import type { Table } from '@/lib/types';
 
 export const statusRing: Record<Table['status'], string> = {
   available: 'border-emerald-500',
-  occupied: 'border-red-500',
+  occupied: 'border-rd-blue-text',
   reserved: 'border-amber-500',
   cleaning: 'border-gray-400',
   held: 'border-sky-500',
 };
 
 export const statusText: Record<Table['status'], string> = {
-  available: 'text-emerald-600',
-  occupied: 'text-red-600',
-  reserved: 'text-amber-600',
-  cleaning: 'text-gray-500',
-  held: 'text-sky-600',
+  available: 'text-rd-green-text',
+  occupied: 'text-rd-blue-text',
+  reserved: 'text-rd-amber',
+  cleaning: 'text-muted-foreground',
+  held: 'text-rd-blue-text',
 };
 
 export const statusDot: Record<Table['status'], string> = {
   available: 'bg-emerald-500',
-  occupied: 'bg-red-500',
+  occupied: 'bg-rd-blue-text',
   reserved: 'bg-amber-500',
   cleaning: 'bg-gray-400',
   held: 'bg-sky-500',

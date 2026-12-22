@@ -3450,7 +3450,8 @@
     "selectDestinationTable": "Pumili ng pupuntahang mesa",
     "tableMovedSuccess": "Nailipat ang order mula {from} patungong {to}",
     "tableMoveFailed": "Nabigong ilipat ang order sa mesa",
-    "targetTableOccupied": "May aktibong order na ang pupuntahang mesa"
+    "targetTableOccupied": "May aktibong order na ang pupuntahang mesa",
+    "statusBillPrinted": "Na-print ang bill"
   },
   "tax": {
     "actionActivate": "Na-activate ang pack",

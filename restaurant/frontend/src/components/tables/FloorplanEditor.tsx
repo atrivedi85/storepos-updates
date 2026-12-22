@@ -24,10 +24,11 @@ import {
 import type { Order, Table } from '@/lib/types';
 import { useTranslations } from 'use-intl';
 import { TABLE_STATUS_LABEL_KEYS } from '@/lib/i18n';
+import { TABLE_TONES, TABLE_TONE_STYLES, tableTone } from '@/lib/table-tone';
+import { useTableToneLabel } from '@/hooks/useTableToneLabel';
 import { TableTurnoverBadge } from '@/components/tables/TableTurnoverBadge';
 import { Ltr } from '@/components/layout/Ltr';
 import {
-  LEGEND,
   VIRTUAL_WIDTH,
   chairPoints,
   computeCanvasAspect,
@@ -156,6 +157,7 @@ export default function FloorplanEditor({
 }) {
   const edit = mode === 'edit' && canManage;
   const t = useTranslations('tables');
+  const toneLabel = useTableToneLabel();
   const tCommon = useTranslations('common');
   const canvasRef = useRef<HTMLDivElement>(null);
   const trayRef = useRef<HTMLDivElement>(null);
@@ -686,6 +688,7 @@ export default function FloorplanEditor({
     const reservedName = tb.status === 'reserved' ? tb.reservation_customer_name : null;
     const activeOrder = activeOrderOf(tb);
     const seatedAt = tb.seated_at || activeOrder?.created_at;
+    const tone = tableTone(tb.status, activeOrder, tb.bill_printed_at);
 
     return (
       <div className="relative" data-seats={tb.capacity} style={{ width: w, height: h }}>
@@ -699,35 +702,30 @@ export default function FloorplanEditor({
           />
         ))}
         <div
-          className={`flex h-full w-full flex-col items-center justify-center gap-0.5 bg-card px-1 ${
+          className={`flex h-full w-full flex-col items-center justify-center gap-0.5 px-1 ${
             round ? 'rounded-full' : 'rounded-xl'
-          } border-[3px] ${statusRing[tb.status]} ${dragging ? 'shadow-2xl' : 'shadow-md'}`}
+          } border-[3px] ${TABLE_TONE_STYLES[tone].surface} ${dragging ? 'shadow-2xl' : ''}`}
         >
           <span
-            className={`max-w-full truncate font-bold leading-tight text-foreground ${scale < 1 ? 'text-[9px]' : 'text-[13px]'}`}
+            className={`max-w-full truncate font-bold leading-tight text-foreground ${scale < 1 ? 'text-[9px]' : 'text-lg'}`}
           >
             <Ltr>{tb.name}</Ltr>
           </span>
           {scale >= 1 && (
             <>
               <span
-                className={`text-[9px] font-semibold uppercase tracking-wide ${statusText[tb.status]}`}
+                className={`max-w-full truncate rounded px-1 text-[13px] font-semibold leading-tight ${TABLE_TONE_STYLES[tone].chip}`}
               >
-                {t(TABLE_STATUS_LABEL_KEYS[tb.status])}
+                {toneLabel(tone)}
               </span>
               {tb.status === 'occupied' && seatedAt && (
                 <div className="max-w-full truncate">
                   <TableTurnoverBadge seatedAt={seatedAt} />
                 </div>
               )}
-              {activeOrder && (
-                <span className="max-w-full truncate text-[9px] font-semibold text-muted-foreground">
-                  <Ltr>#{activeOrder.order_number}</Ltr>
-                </span>
-              )}
               {reservedName && (
                 <span
-                  className="max-w-full truncate text-[9px] font-medium text-amber-600 dark:text-amber-400"
+                  className="max-w-full truncate text-xs font-medium text-rd-amber"
                   title={reservedName}
                 >
                   {reservedName}
@@ -756,7 +754,7 @@ export default function FloorplanEditor({
     if (tb.status === 'occupied' && onViewOrder) {
       actions.push({
         label: t('viewOrder'),
-        icon: <Eye size={15} />,
+        icon: <Eye size={20} />,
         run: () => {
           setActionTable(null);
           onViewOrder(tb);
@@ -766,7 +764,7 @@ export default function FloorplanEditor({
     if (tb.status === 'occupied' && onMoveTable) {
       actions.push({
         label: t('moveTable'),
-        icon: <ArrowRightLeft size={15} />,
+        icon: <ArrowRightLeft size={20} />,
         run: () => {
           setActionTable(null);
           onMoveTable(tb);
@@ -777,7 +775,7 @@ export default function FloorplanEditor({
       if (tb.status === 'available') {
         actions.push({
           label: t('reserveTable'),
-          icon: <Users size={15} />,
+          icon: <Users size={20} />,
           run: () => {
             setActionTable(null);
             onReserve?.(tb);
@@ -785,20 +783,20 @@ export default function FloorplanEditor({
         });
         actions.push({
           label: t('markCleaning'),
-          icon: <Sparkles size={15} />,
+          icon: <Sparkles size={20} />,
           run: () => setTableStatus(tb, 'cleaning'),
         });
       }
       if (tb.status !== 'available' && tb.status !== 'occupied') {
         actions.push({
           label: t('markAvailable'),
-          icon: <Table2 size={15} />,
+          icon: <Table2 size={20} />,
           run: () => setTableStatus(tb, 'available'),
         });
       }
       actions.push({
         label: t('editTable'),
-        icon: <Pencil size={15} />,
+        icon: <Pencil size={20} />,
         run: () => {
           setActionTable(null);
           openEdit(tb);
@@ -807,7 +805,7 @@ export default function FloorplanEditor({
       if (posOf(tb) !== null) {
         actions.push({
           label: tCommon('remove'),
-          icon: <Trash2 size={15} />,
+          icon: <Trash2 size={20} />,
           run: () => {
             setActionTable(null);
             setEdits((p) => ({ ...p, [tb.id]: null }));
@@ -1182,13 +1180,13 @@ export default function FloorplanEditor({
       )}
 
       <div className="mt-4 flex flex-wrap items-center gap-2">
-        {LEGEND.map((s) => (
+        {TABLE_TONES.map((s) => (
           <span
             key={s}
-            className="flex items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1 text-xs text-muted-foreground shadow-sm"
+            className="flex items-center gap-2 rounded-full border border-border bg-card px-3 py-1.5 text-sm text-muted-foreground"
           >
-            <span className={`inline-block h-2 w-2 rounded-full ${statusDot[s]}`} />
-            {t(TABLE_STATUS_LABEL_KEYS[s])}
+            <span className={`inline-block size-3 rounded-full ${TABLE_TONE_STYLES[s].dot}`} />
+            {toneLabel(s)}
           </span>
         ))}
       </div>
@@ -1264,12 +1262,12 @@ export default function FloorplanEditor({
             <div className="mb-4 flex items-center gap-3">
               <span className={`h-3 w-3 rounded-full ${statusDot[actionTable.status]}`} />
               <div>
-                <p className="text-base font-bold text-foreground">
+                <p className="text-2xl font-bold text-foreground">
                   <Ltr>{actionTable.name}</Ltr>
                 </p>
                 <div className="flex items-center gap-2 mt-0.5">
                   <p
-                    className={`text-xs font-semibold uppercase tracking-wide ${statusText[actionTable.status]}`}
+                    className={`text-base font-semibold ${statusText[actionTable.status]}`}
                   >
                     {t(TABLE_STATUS_LABEL_KEYS[actionTable.status])} · {seats(actionTable.capacity)}
                   </p>
@@ -1289,7 +1287,7 @@ export default function FloorplanEditor({
                 <button
                   key={a.label}
                   onClick={() => a.run()}
-                  className="flex w-full items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 text-sm font-medium text-foreground hover:bg-accent hover:text-accent-foreground"
+                  className="flex min-h-14 w-full items-center gap-3 rounded-xl border border-input bg-secondary px-4 text-lg font-semibold text-foreground hover:bg-accent hover:text-accent-foreground"
                 >
                   {a.icon}
                   {a.label}

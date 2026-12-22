@@ -3450,7 +3450,8 @@
     "selectDestinationTable": "Zgjidh tavolinën e destinacionit",
     "tableMovedSuccess": "Porosia u lëviz nga {from} te {to}",
     "tableMoveFailed": "Dështoi lëvizja e porosisë së tavolinës",
-    "targetTableOccupied": "Tavolina e destinacionit tashmë ka një porosi aktive"
+    "targetTableOccupied": "Tavolina e destinacionit tashmë ka një porosi aktive",
+    "statusBillPrinted": "Fatura u printua"
   },
   "tax": {
     "actionActivate": "Pakoja u aktivizua",

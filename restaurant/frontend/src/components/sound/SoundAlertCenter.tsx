@@ -32,9 +32,11 @@ type Props = {
   snapshot?: KdsSnapshotInput;
   /** Sits the device button in the dashboard status bar, clear of the sidebar and cart. */
   inStatusBar?: boolean;
+  /** Where the round sound button sits on screens without a status bar. */
+  floatingClassName?: string;
 };
 
-export function SoundAlertCenter({ transport, surface, snapshot, inStatusBar = false }: Props) {
+export function SoundAlertCenter({ transport, surface, snapshot, inStatusBar = false, floatingClassName }: Props) {
   const t = useTranslations('sounds');
   const [alerts, setAlerts] = useState<ActiveAlert[]>([]);
   const [ready, setReady] = useState(
@@ -204,8 +206,10 @@ export function SoundAlertCenter({ transport, surface, snapshot, inStatusBar = f
       </div>
       <div
         // Below dialogs and drawers, so it never covers their actions.
-        className={`fixed z-30 flex flex-col items-start gap-2 ${
-          inStatusBar ? 'bottom-0.5 start-1/3' : 'bottom-3 start-3'
+        className={`fixed z-30 flex gap-2 ${
+          inStatusBar
+            ? 'bottom-0.5 start-1/3 flex-col items-start'
+            : (floatingClassName ?? 'bottom-3 end-3 flex-col items-end')
         }`}
       >
         {panelOpen && (
@@ -247,7 +251,7 @@ export function SoundAlertCenter({ transport, surface, snapshot, inStatusBar = f
             title={t('deviceSettings')}
             onClick={() => setPanelOpen((open) => !open)}
             className={`flex items-center justify-center rounded-full border border-border bg-card text-foreground shadow ${
-              inStatusBar ? 'h-7 w-7' : 'h-11 w-11'
+              inStatusBar ? 'h-7 w-7' : 'h-12 w-12'
             }`}
           >
             {device.muted || !ready ? (

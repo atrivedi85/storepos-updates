@@ -3450,7 +3450,8 @@
     "selectDestinationTable": "गंतव्य टेबल निवडा",
     "tableMovedSuccess": "ऑर्डर {from} वरून {to} वर हलवली",
     "tableMoveFailed": "टेबल ऑर्डर हलवण्यात अयशस्वी",
-    "targetTableOccupied": "गंतव्य टेबलवर आधीच सक्रिय ऑर्डर आहे"
+    "targetTableOccupied": "गंतव्य टेबलवर आधीच सक्रिय ऑर्डर आहे",
+    "statusBillPrinted": "बिल प्रिंट झाले"
   },
   "tax": {
     "actionActivate": "पॅक सक्रिय केले",

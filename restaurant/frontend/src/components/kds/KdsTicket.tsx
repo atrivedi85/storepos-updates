@@ -92,7 +92,7 @@ export function KdsItemLine({ item, onOpen }: { item: KdsOrderItem; onOpen: () =
         e.stopPropagation();
         onOpen();
       }}
-      className="min-h-12 w-full rounded-lg px-1.5 py-2 text-start touch-manipulation hover:bg-white/5 active:bg-white/10"
+      className="min-h-12 w-full px-1.5 py-2 text-start touch-manipulation hover:bg-white/5 active:bg-white/10"
     >
       <div className="flex items-start gap-2 text-xl leading-snug">
         <span
@@ -168,17 +168,14 @@ export function KdsTicket({ order, status, items, onItemOpen, onBump, busy }: Kd
               {t('tableLabel', { name: tableName })}
             </p>
           )}
-          <Ltr
-            as="span"
-            className={cn(
-              'block font-extrabold tracking-tight break-all',
-              tableName
-                ? 'text-[15px] leading-snug text-muted-foreground'
-                : 'text-[22px] leading-tight text-foreground',
-            )}
-          >
-            #{order.order_number}
-          </Ltr>
+          {!tableName && (
+            <Ltr
+              as="span"
+              className="block font-extrabold tracking-tight text-[22px] leading-tight text-foreground break-words"
+            >
+              #{order.order_number}
+            </Ltr>
+          )}
         </div>
         <span
           data-testid="kds-ticket-clock"
@@ -198,7 +195,15 @@ export function KdsTicket({ order, status, items, onItemOpen, onBump, busy }: Kd
         </span>
       </div>
 
-      <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
+      <div className="mb-1.5 flex flex-wrap items-center gap-x-2 gap-y-1.5">
+        {tableName && (
+          <Ltr
+            as="span"
+            className="font-extrabold tracking-tight text-[15px] leading-snug text-muted-foreground"
+          >
+            #{order.order_number}
+          </Ltr>
+        )}
         <Badge
           variant="outline"
           className={cn(

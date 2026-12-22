@@ -3450,7 +3450,8 @@
     "selectDestinationTable": "Hedef masayı seçin",
     "tableMovedSuccess": "Sipariş {from} masasından {to} masasına taşındı",
     "tableMoveFailed": "Masa siparişi taşınamadı",
-    "targetTableOccupied": "Hedef masada zaten aktif bir sipariş var"
+    "targetTableOccupied": "Hedef masada zaten aktif bir sipariş var",
+    "statusBillPrinted": "Hesap yazdırıldı"
   },
   "tax": {
     "actionActivate": "Vergi paketi etkinleştirildi",

@@ -3450,7 +3450,8 @@
     "selectDestinationTable": "Selecionar mesa de destino",
     "tableMovedSuccess": "Pedido movido de {from} para {to}",
     "tableMoveFailed": "Falha ao mover o pedido da mesa",
-    "targetTableOccupied": "A mesa de destino já possui um pedido ativo"
+    "targetTableOccupied": "A mesa de destino já possui um pedido ativo",
+    "statusBillPrinted": "Conta impressa"
   },
   "tax": {
     "actionActivate": "Pacote ativado",

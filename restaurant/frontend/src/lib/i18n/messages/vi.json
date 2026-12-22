@@ -3450,7 +3450,8 @@
     "selectDestinationTable": "Chọn bàn đích",
     "tableMovedSuccess": "Đã chuyển đơn hàng từ {from} sang {to}",
     "tableMoveFailed": "Không thể chuyển đơn hàng bàn",
-    "targetTableOccupied": "Bàn đích đã có đơn hàng đang hoạt động"
+    "targetTableOccupied": "Bàn đích đã có đơn hàng đang hoạt động",
+    "statusBillPrinted": "Đã in hóa đơn"
   },
   "tax": {
     "actionActivate": "Đã kích hoạt gói",

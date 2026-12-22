@@ -3450,7 +3450,8 @@
     "selectDestinationTable": "移動先のテーブルを選択",
     "tableMovedSuccess": "注文が {from} から {to} に移動しました",
     "tableMoveFailed": "テーブル注文の移動に失敗しました",
-    "targetTableOccupied": "移動先のテーブルにはすでにアクティブな注文があります"
+    "targetTableOccupied": "移動先のテーブルにはすでにアクティブな注文があります",
+    "statusBillPrinted": "会計伝票印刷済み"
   },
   "tax": {
     "actionActivate": "パックを有効化",

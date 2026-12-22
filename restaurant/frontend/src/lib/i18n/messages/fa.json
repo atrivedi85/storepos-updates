@@ -3450,7 +3450,8 @@
     "selectDestinationTable": "انتخاب میز مقصد",
     "tableMovedSuccess": "سفارش از {from} به {to} منتقل شد",
     "tableMoveFailed": "انتقال سفارش میز انجام نشد",
-    "targetTableOccupied": "میز مقصد در حال حاضر سفارش فعال دارد"
+    "targetTableOccupied": "میز مقصد در حال حاضر سفارش فعال دارد",
+    "statusBillPrinted": "صورتحساب چاپ شد"
   },
   "tax": {
     "actionActivate": "بسته فعال شد",

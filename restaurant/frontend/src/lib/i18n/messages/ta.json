@@ -3450,7 +3450,8 @@
     "selectDestinationTable": "சேரும் மேசையைத் தேர்ந்தெடுக்கவும்",
     "tableMovedSuccess": "ஆர்டர் {from} இலிருந்து {to} க்கு நகர்த்தப்பட்டது",
     "tableMoveFailed": "மேசை ஆர்டரை நகர்த்த முடியவில்லை",
-    "targetTableOccupied": "சேரும் மேசையில் ஏற்கனவே செயலில் உள்ள ஆர்டர் உள்ளது"
+    "targetTableOccupied": "சேரும் மேசையில் ஏற்கனவே செயலில் உள்ள ஆர்டர் உள்ளது",
+    "statusBillPrinted": "பில் அச்சிடப்பட்டது"
   },
   "tax": {
     "actionActivate": "தொகுப்பு இயக்கப்பட்டது",

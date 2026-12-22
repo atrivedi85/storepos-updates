@@ -3450,7 +3450,8 @@
     "selectDestinationTable": "Pilih meja tujuan",
     "tableMovedSuccess": "Pesanan dipindahkan dari {from} ke {to}",
     "tableMoveFailed": "Gagal memindahkan pesanan meja",
-    "targetTableOccupied": "Meja tujuan sudah memiliki pesanan aktif"
+    "targetTableOccupied": "Meja tujuan sudah memiliki pesanan aktif",
+    "statusBillPrinted": "Tagihan dicetak"
   },
   "tax": {
     "actionActivate": "Paket diaktifkan",
