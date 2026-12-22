@@ -1,4 +1,4 @@
 First release.
 • Ledger Desk, PdfStudio and TrivediAI in one app
-• One sign-in and a bar to switch between them
-• Share to TrivediAI, open PDFs with PdfStudio, app lock
+• One sign-in, switch from Home or the Apps button
+• Scan receipts and documents, app lock
