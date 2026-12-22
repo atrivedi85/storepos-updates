@@ -1116,7 +1116,7 @@ html.mob .page.tool-signfield .handle[data-h=se] { display: block; width: calc(2
 html.mob .page.tool-signfield .sfdel { width: calc(30 * var(--u)); height: calc(30 * var(--u)); line-height: calc(22 * var(--u)); font-size: calc(22 * var(--u)); right: calc(-28 * var(--u)); top: calc(-30 * var(--u)); }
 html.mob .page.tool-signfield .handle[data-h=se]::after, html.mob .page.tool-signfield .sfdel::after { content: ''; position: absolute; inset: calc(-12px / var(--scale-factor, 1)); }
 /* Send for signature: the main button keeps its colour in the panel, boxes are readable over text, long contacts wrap */
-html.mob #optionsbar.esm-dock .btn.primary { background: var(--accent); border-color: transparent; color: #fff; }
+html.mob #optionsbar.esm-dock .btn.primary { background: #7250ee; border-color: transparent; color: #fff; }
 html.mob #optionsbar.esm-dock .btn.danger { color: var(--danger); }
 html.mob .page.tool-signfield .obj.signfield { border-width: 2px !important; box-shadow: inset 0 0 0 100px rgba(255, 255, 255, .72); }
 .esm .cpanel .crow .ct { white-space: normal; overflow-wrap: anywhere; display: flex; flex-direction: column; }
