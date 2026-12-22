@@ -214,6 +214,10 @@ function OrderDetailContent({
   const payBadge = payStatus ? paymentStatusBadge[payStatus] : null;
 
   const orderBills = getOrderBills(order);
+  const orderTip = orderBills.reduce(
+    (sum, candidate) => sum + Number(candidate.tip_amount || 0),
+    0,
+  );
   const splitBills = orderBills.filter((candidate) => Boolean(candidate.split_group_id));
   const paymentReferences = orderBills.flatMap((candidate) =>
     normalizeBillPaymentDetails(candidate.payment_details).filter((line) =>
@@ -829,6 +833,12 @@ function OrderDetailContent({
               <span>{tCommon('total')}</span>
               <span>{fmt(total)}</span>
             </div>
+            {orderTip > 0 && (
+              <div data-testid="order-tip" className="flex justify-between text-foreground">
+                <span>{tReceipt('tip')}</span>
+                <span className="font-medium tabular-nums">{fmt(orderTip)}</span>
+              </div>
+            )}
           </div>
 
           {bill && payStatus === 'partial' && (

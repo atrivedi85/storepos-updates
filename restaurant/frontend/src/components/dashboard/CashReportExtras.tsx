@@ -12,6 +12,8 @@ export interface CashReportExtrasData {
   cancelledCents: number;
   salesByOrderType: { type: string; count: number; total_cents: number }[];
   partnerSales?: ChannelMoneyRow[];
+  /** Tips taken in the period, kept apart from sales; absent when none were taken. */
+  tips?: { cashCents: number; nonCashCents: number };
 }
 
 export interface ChannelMoneyRow {
@@ -128,6 +130,12 @@ export function CashReportExtrasSection({
         value: fmtCents(extras.cancelledCents),
       },
     );
+    if (extras.tips) {
+      rows.push(
+        { key: 'tips-cash', label: t('tipsCash'), value: fmtCents(extras.tips.cashCents) },
+        { key: 'tips-card', label: t('tipsCard'), value: fmtCents(extras.tips.nonCashCents) },
+      );
+    }
   }
   const typeRows = extras?.salesByOrderType ?? [];
   const partnerRows = extras?.partnerSales ?? [];
