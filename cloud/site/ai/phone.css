@@ -228,3 +228,5 @@ html.ph .itop{padding-left:16px}
   .dk button:active,.dk .btn:active,.dk summary:active{scale:1}
   html.ph .dk .wait.live em,html.ph .dk .prog>b{color:var(--mut);background:none}
 }
+/* QA WebKit Dec 22: an iPhone zooms the page when a box with letters under 16px is tapped (also with smaller iPhone text sizes). */
+html.ph .dk :is(input:not([type=checkbox]):not([type=radio]):not([type=range]),textarea,select){font-size:max(16px,1rem)!important}

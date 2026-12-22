@@ -215,3 +215,7 @@ html .mobile-nav .tv-search { display: none !important; }
   .ph-quicks { grid-template-columns: repeat(auto-fit, minmax(4.75rem, 1fr)); }
 }
 @media (max-width: 760px) { .mobile-nav button { font-size: min(.69rem, 3.4vw); } }
+/* QA WebKit Dec 22: an iPhone zooms the whole page when a box with letters under 16px is tapped, and it stays zoomed. */
+@media (pointer: coarse) and (max-width: 1100px) {
+  :is(.field > input, .field > select, .field > textarea, .modal-card input:not([type=checkbox]):not([type=radio]), .modal-card select, .modal-card textarea, .ph-card-head select) { font-size: max(16px, 1rem) !important; }
+}
