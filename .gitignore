@@ -12,3 +12,5 @@ home/agent/config.json
 home/agent/data/
 __pycache__/
 android-posoffice/app/google-services.json
+ios-suite/Generated/
+ios-suite/*.xcodeproj/
