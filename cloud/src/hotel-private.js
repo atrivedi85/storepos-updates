@@ -11,9 +11,9 @@ function err(code, msg) { const e = new Error(msg); e.code = code; return e; }
 const clip = (s, n) => String(s == null ? '' : s).trim().slice(0, n);
 
 export const NOT_IN_VISIT = 'This hotel is private. Support cannot do that here. Only the hotel\'s own owner can.';
-export const AI_OFF = 'This hotel is private, so the AI is off. The owner can turn it on in Setup > Privacy.';
-export const CHX_OFF = 'This hotel is private. Its owner has to allow Booking.com / Expedia first, in Setup > Privacy.';
-export const NO_OWN_MAIL = 'This hotel is private, so e-mails with guests or figures are only sent from the hotel\'s own e-mail account. The owner can set it up in Setup > Privacy.';
+export const AI_OFF = 'This hotel is private, so the AI is off. The owner can turn it on in Setup > Who can see my hotel.';
+export const CHX_OFF = 'This hotel is private. Its owner has to allow Booking.com / Expedia first, in Setup > Who can see my hotel.';
+export const NO_OWN_MAIL = 'This hotel is private, so e-mails with guests or figures are only sent from the hotel\'s own e-mail account. The owner can set it up in Setup > Who can see my hotel.';
 
 // GET routes of one hotel that a support visitor may look at.
 export const VISIT_GET = new Set([
@@ -52,17 +52,22 @@ export const visiting = req => isPrivate(req) && !!(req.me && req.me.master);
 const EMAILS = /[^\s@<>()"',;:\\]+@[^\s@<>()"',;:\\]+\.[a-z]{2,}/g;
 const emailsIn = x => (JSON.stringify(x == null ? '' : x).toLowerCase().match(EMAILS) || []);
 
-// A support visitor may not type a NEW e-mail address anywhere (a later e-mail would go there): every address in what
-// is being saved must already be on the record that is changed, or in the hotel's setup.
-function newAddress(core, a) {
-  if (!emailsIn(a).length) return false;
-  const known = [core.kv('config', null)];
+// A support visitor may not type a NEW e-mail address anywhere (a later e-mail would go there). An address passes only when
+// it is already on the very record that is being changed. Setup (configSave, sellSave) compares with the setup only: an address
+// that a guest's booking brought in does not count, else the software owner could book a stay and then put that address in.
+function newAddress(core, op, a) {
+  const have = emailsIn(a); if (!have.length) return false;
   const res = id => { const r = id ? core.one('SELECT data FROM res WHERE id=?', Number(id) || 0) : null; return r ? JSON.parse(r.data) : null; };
-  known.push(res(a.id), res(a.res));
-  if (a.id) { try { known.push(core.company(Number(a.id))); } catch (e) { /* not a company */ } }
-  const have = new Set(emailsIn(known));
-  return emailsIn(a).some(x => !have.has(x));
+  let known = null;
+  if (op === 'configSave' || op === 'sellSave') known = core.kv('config', null);
+  else if (op === 'resSave') known = res(a.id);
+  else if (op === 'companySave') { try { known = a.id ? core.company(Number(a.id)) : null; } catch (e) { known = null; } }
+  else if (a.res && !a.id) known = res(a.res);
+  const ok = new Set(emailsIn(known));
+  return have.some(x => !ok.has(x));
 }
+// Who gets the night audit report is never changed in a support visit, not even to an address the hotel already uses.
+const auditMailMoved = (core, a) => { const n = a.config || {}; if (!('auditMail' in n)) return false; const l = v => [...new Set(emailsIn(v))].sort().join(' '); return l(n.auditMail) !== l((core.kv('config', null) || {}).auditMail); };
 
 // Throws when this request must not happen in a private hotel.
 export function gate(core, req) {
@@ -71,10 +76,11 @@ export function gate(core, req) {
   if (visiting(req)) {
     if (p === '/op') {
       if (!VISIT_OPS.has(op)) throw err(403, NOT_IN_VISIT);
-      if (newAddress(core, a)) throw err(403, 'This hotel is private. Support cannot type a new e-mail address here. The hotel\'s own staff can.');
+      if (op === 'configSave' && auditMailMoved(core, a)) throw err(403, NOT_IN_VISIT);
+      if (newAddress(core, op, a)) throw err(403, 'This hotel is private. Support cannot type a new e-mail address here. The hotel\'s own staff can.');
     } else if (POST ? !VISIT_POST.has(p) : !VISIT_GET.has(p)) throw err(403, NOT_IN_VISIT);
     // guests' ID pictures are never opened in a support visit (the signature on the registration card may be)
-    if (p === '/pcfile' && (req.query || {}).kind !== 'sig') throw err(403, NOT_IN_VISIT);
+    if ((p === '/pcfile' || p === '/kiosk/pic') && (req.query || {}).kind !== 'sig') throw err(403, NOT_IN_VISIT);
   }
   if (POST && AI_PATHS.has(p) && !req.hotel.aiOk) throw err(403, AI_OFF);
   if (p === '/op' && CHX_OPS.has(op) && !req.hotel.chxOk && !(op === 'chxSwitch' && !a.on && !a.msgOn)) throw err(403, CHX_OFF);

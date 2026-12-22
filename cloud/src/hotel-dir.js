@@ -28,7 +28,7 @@ const validEmail = s => s.length <= 120 && /^[^\s@<>()"',;:]+@[^\s@<>()"',;:]+\.
 function err(code, msg) { const e = new Error(msg); e.code = code; return e; }
 const HOTEL_ROLES = ['owner', 'manager', 'desk', 'night', 'hks', 'hk'];
 const ROLE_GIVE = ['manager', 'desk', 'night', 'hks', 'hk'];   // roles an owner may give a person in a hotel that is not their home
-const PRIVATE_MSG = 'This hotel is private. Only its owner can let you in (Setup > Privacy).';
+const PRIVATE_MSG = 'This hotel is private. Only its owner can let you in (Setup > Who can see my hotel).';
 const VISIT_MSG = 'This hotel is private. Support cannot change logins or privacy here. Only the hotel\'s own people can.';
 const LOGIN_MSG = 'That login belongs to a private hotel. Only that hotel can change it.';
 const BIN_MSG = 'That hotel is in Deleted hotels. Restore it first.';

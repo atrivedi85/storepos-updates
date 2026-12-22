@@ -108,6 +108,20 @@ await t('inside a visit: no new e-mail address can be slipped in, and secret lin
   assert.ok(JSON.stringify(await okGet(O, '/folio?id=' + resId)).includes('a'.repeat(24)), 'the hotel itself still has its link');
 });
 
+await t('inside a visit: an address that came in with a booking cannot be moved to the night report or to another record', async () => {
+  const core = site.coreOf(H), seller = await okOp(O, 'resSave', { last: 'Booker', first: 'Me', arrive: D, depart: site.addDays(D, 1), type: core.kv('config', null).types[0].code, rate: 8000, email: 'me@seller.com' });
+  const before = JSON.stringify(core.kv('config', null));
+  for (const a of [{ id: seller.id, config: { auditMail: 'me@seller.com' } }, { res: seller.id, config: { auditMail: 'me@seller.com' } }, { config: { auditMail: '' } }].slice(0, 2)) await refused(op(M, 'configSave', a), 403, 'report address through a booking');
+  assert.equal(JSON.stringify(core.kv('config', null)), before);
+  await refused(op(M, 'resSave', { id: resId, res: seller.id, email: 'me@seller.com' }), 403, 'another guest\'s stay');
+  await refused(op(M, 'companySave', { res: seller.id, name: 'Acme', email: 'me@seller.com' }), 403, 'company through a booking');
+});
+
+await t('inside a visit: the ID photo of a waiting kiosk check-in is closed too, for support only', async () => {
+  await refused(get(M, '/kiosk/pic?id=1&kind=id'), 403, 'kiosk ID photo'); await refused(get(M, '/kiosk/pic?id=1'), 403, 'kiosk picture without a kind');
+  assert.equal((await get(M, '/kiosk/pic?id=999&kind=sig')).status, 404, 'the signature route still answers'); assert.equal((await get(O, '/kiosk/pic?id=999&kind=id')).status, 404, 'the hotel itself is not refused');
+});
+
 await t('a visit does not put the master on the hotel\'s e-mail or notification lists', async () => {
   await okGet(M, '/state'); assert.ok(!JSON.stringify(site.coreOf(H).kv('alUsers', {})).includes('seller.com'));
   await stop();

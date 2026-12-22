@@ -88,3 +88,7 @@ routes, not somebody who changes the code or reads the database. Also:
 - Hotels that already exist are not private.
 - During a visit he sees what is on the screen and can copy or print it. Guest photos from Staff Chat are visible then.
 - He can see a private hotel's name, number of logins, whether the owner has signed in, and the e-mail about a new hotel.
+
+## Found by the break-in check (Dec 22) and closed
+- `/kiosk/pic` with kind `id` (ID photo of a waiting kiosk check-in): refused in a visit, like `/pcfile`.
+- An e-mail address passes in a visit only when it is on the very record being changed; for setup only when it is already in the setup. Before, an address from any booking could be put in as the night report address. The night report address itself can never be changed in a visit.
