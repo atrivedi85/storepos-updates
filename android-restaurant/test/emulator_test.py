@@ -29,8 +29,14 @@ def nodes():
         t = adb('exec-out', 'uiautomator', 'dump', '/dev/tty')
         i, j = t.find('<?xml'), t.rfind('</hierarchy>')
         if i >= 0 and j > 0:
-            try: return list(ET.fromstring(t[i:j + 12]).iter('node'))
-            except ET.ParseError: pass
+            try: ns = list(ET.fromstring(t[i:j + 12]).iter('node'))
+            except ET.ParseError: ns = []
+            slow = next((n for n in ns if "isn't responding" in (n.get('text') or '')), None)
+            if slow is None and ns: return ns
+            if slow is not None:   # the slow emulator's own home screen: put its message away. Ours would be a real fault.
+                if 'Restaurant Desk' in slow.get('text'): check('the app always responds', False)
+                w = next((n for n in ns if n.get('text') in ('Close app', 'Wait')), None)
+                if w is not None: sh('input tap %d %d' % middle(w))
         time.sleep(1)
     return []
 def label(n): return (n.get('text') or '') + '\n' + (n.get('content-desc') or '')
@@ -98,7 +104,8 @@ def main():
     print(sh('dumpsys package com.google.android.webview | grep versionName'))
     print(sh(f'dumpsys package {PKG} | grep -A12 "requested permissions"'))
     sh('settings put global hide_error_dialogs 1'); sh('settings put secure immersive_mode_confirmations confirmed'); sh('settings put secure show_ime_with_hard_keyboard 1')
-    turn('portrait')
+    sh('am wait-for-broadcast-idle'); time.sleep(20); nodes()
+    turn('portrait'); nodes()
 
     # 1. first start: nothing is announced on the emulator's network
     launch(); check('first start asks for the PC', wait('Find the restaurant PC')); shot('find-searching')
