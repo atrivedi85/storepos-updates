@@ -1,0 +1,20 @@
+Trivedi puts three of the Trivedi tools in one app. Sign in once and switch between them from the bar at the bottom.
+
+Ledger Desk
+Bookkeeping and accounts for your business.
+
+PdfStudio
+Edit, scan and sign PDF files. Open a PDF from another app with PdfStudio, or share it to PdfStudio.
+
+TrivediAI
+A private AI assistant that runs on our own computer. Ask questions, write, add photos and files, speak instead of typing, and have answers read aloud. Some accounts can also make pictures, videos, ads and documents, and get a notice when they are ready.
+
+Also in the app
+• Share photos, files or text from another app to TrivediAI
+• Save files to Downloads, then open or share them
+• Print
+• App lock with your fingerprint or PIN
+
+You need a Trivedi account. Each app must be turned on for your account; one that is not turned on shows as "Not turned on for your account".
+
+This app needs an internet connection.

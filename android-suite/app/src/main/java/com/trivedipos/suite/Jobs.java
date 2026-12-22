@@ -47,6 +47,8 @@ public class Jobs extends JobService {
         schedule(c);
     }
 
+    static void resume(Context c) { schedule(c); }
+
     static void clear(Context c) {
         store(c).edit().clear().apply();
         schedule(c);

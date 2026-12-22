@@ -147,6 +147,7 @@ public class MainActivity extends Activity {
         look = new Ui(this);
         lock = new Lock(this, look);
         files.onSaved = this::savedBar;
+        Jobs.resume(this);   // a phone restart forgets the 15-minute check: start it again if something was being made
         demo = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0 && getIntent().getBooleanExtra("demo", false);
         try (InputStream in = getAssets().open("shim.js")) { shim = readAll(in); } catch (Exception e) { Log.e(TAG, "no shim", e); }
         getWindow().setStatusBarColor(Ui.NIGHT);
@@ -304,6 +305,11 @@ public class MainActivity extends Activity {
 
     private void menu() {
         Ui.Sheet s = look.new Sheet(userName.isEmpty() ? "Trivedi" : userName, null);
+        if (screen == Screen.SIGNIN) {   // not signed in yet: no account to open and nothing to sign out of
+            s.row(R.drawable.ic_reload, "Reload this page", () -> { if (gate != null) reload(gate); })
+                    .row(R.drawable.ic_shield, "Privacy and delete account", this::privacy).show();
+            return;
+        }
         if (screen == Screen.TOOL) s.row(R.drawable.ic_reload, "Reload this page", () -> { Pane p = panes.get(current); if (p != null) reload(p); });
         s.row(R.drawable.ic_person, "My account", () -> openPage(SuiteLogic.BASE + "/account"));
         if ("ok".equals(lock.status())) s.toggle(R.drawable.ic_lock, "App lock (fingerprint or PIN)", lock.on(), this::setLock);
@@ -327,6 +333,7 @@ public class MainActivity extends Activity {
     }
 
     void showHome() {
+        if (gate != null && !knowAccess) { show(Screen.SIGNIN); return; }   // not signed in: there is no Home yet
         boolean again = screen == Screen.HOME;
         if (homeView != null) content.removeView(homeView);
         SuiteLogic.Tool last = null;
