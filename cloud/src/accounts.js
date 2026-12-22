@@ -84,6 +84,7 @@ export async function acctPublic(L, req, p, H, ip) {
     const email = String(req.headers.get('x-tp-hotel-email') || '').trim().toLowerCase();
     if (!H.validEmail(email)) return j(404, { error: 'Not found' });
     if (L.findUser(email) || L.emailTaken(email)) return j(200, { ok: true, existed: true });   // already has a Trivedi account: nothing to do
+    if (H.goneBefore(email)) return j(200, { ok: true, existed: true });   // this person deleted their Trivedi account: do not make it again behind their back
     const bad = H.pwProblem(b.auth); if (bad || !H.validVault(b.vault) || H.pwProblem(b.recAuth)) return j(400, { error: 'Bad key data' });
     let name = ''; try { name = decodeURIComponent(req.headers.get('x-tp-hotel-name') || ''); } catch (e) { /* none */ }
     const u = { username: email, email, name: H.clip(name, 80) || email, admin: false, created: new Date().toISOString(), emailVerified: true, fromHotel: true, apps: { ...DEFAULT_APPS, pdf: false, draft: false, hotel: true }, vault: { pw: H.cleanWrap(b.vault.pw), rec: H.cleanWrap(b.vault.rec) } };
@@ -106,6 +107,7 @@ export async function acctPublic(L, req, p, H, ip) {
     const name = H.clip(b.name, 80).trim(); if (name.length < 2) return j(400, { error: 'Type your name.' });
     const old = L.findUser(username);
     if ((old && !(old.pending && !old.emailVerified)) || L.emailTaken(email, username)) return j(409, { error: 'There is already an account with this email. Sign in, or use "Forgot your password?".' });
+    if (await H.stillGoing(username)) return j(409, { error: 'The old account with this email is still being removed. Try again in a few minutes.' });
     const bad = H.pwProblem(b.auth); if (bad) return j(400, { error: bad });
     if (!H.validVault(b.vault) || H.pwProblem(b.recAuth)) return j(400, { error: 'Bad key data. Reload the page and try again.' });
     const u = { username, email, name, admin: false, created: new Date().toISOString(), pending: true, emailVerified: false, signup: true, apps: { ...DEFAULT_APPS }, vault: { pw: H.cleanWrap(b.vault.pw), rec: H.cleanWrap(b.vault.rec) } };

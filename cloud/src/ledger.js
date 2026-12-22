@@ -7,7 +7,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { Buffer } from 'node:buffer';
 import * as nodeCrypto from 'node:crypto';
 import { connect } from 'cloudflare:sockets';
-import { posInit, posPublic, posUser, posAcceptInvite, posKick, posDeleteBlockers, posDeleteUser } from './pos.js';
+import { posInit, posPublic, posUser, posAcceptInvite, posKick } from './pos.js';
 import { mergeAsks } from './hotel-train.js';
 import { mergeReplies } from './hotel-reply.js';
 import { mathInit, mathUser, mathPublic } from './math.js';
@@ -19,6 +19,7 @@ import * as SPEECH from './speech.js';
 import { schedTick } from './ai-sched.js';
 import { acctInit, acctPublic, acctUser, acctAdmin, appsOf, appOn, escrowDekOf } from './accounts.js';
 import { poscodeInit, poscodePublic, poscodeAdmin } from './poscode.js';
+import { delInit, delPublic, delUser, eraseUser, blockersFor, runPurges, purgePdf, purgeComputer, pendingFor, goneBefore } from './account-delete.js';   // deleting an account removes everything of that person (Dec 21 2026)
 
 const VERSION = '3.0.0-web';
 // The very first login (the owner) needs this one-time code, so nobody else can claim the owner login on the public website.
@@ -192,13 +193,14 @@ export class Ledger extends DurableObject {
       CREATE TABLE IF NOT EXISTS usettings(username TEXT PRIMARY KEY, data TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS conflicts(id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT, file TEXT, at INTEGER);
       CREATE TABLE IF NOT EXISTS log(id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, line TEXT);`);
-    posInit(this.sql); taiInit(this.sql); mathInit(this.sql); ffInit(this.sql); boInit(this.sql); acctInit(this.sql); poscodeInit(this.sql);
+    posInit(this.sql); taiInit(this.sql); mathInit(this.sql); ffInit(this.sql); boInit(this.sql); acctInit(this.sql); poscodeInit(this.sql); delInit(this.sql);
+    this.onComputerPoll = (w, info) => { this.ctx.waitUntil(purgeComputer(this, w, info).catch(() => {})); };   // files of deleted accounts on the AI computers
     this.outCookies = new WeakMap(); this.tickets = {}; this.setup2fa = {}; this.fails = {}; this.globalFails = []; this.ipFails = {};
     this.ai = { pending: new Map() };
   }
   // TrivediAI scheduled tasks (ai-sched.js): this object wakes itself at the next due time; the Worker's 15-minute timer also calls schedTick() as a safety net.
   async alarm() { try { await this.schedTick(); } catch (e) { /* the next wake-up tries again */ } }
-  async schedTick(now) { await schedTick(this, now || Date.now(), { sendMail, validEmail }); return true; }
+  async schedTick(now) { try { await runPurges(this); } catch (e) { this.log('deletion queue:', e && e.message); } await schedTick(this, now || Date.now(), { sendMail, validEmail }); return true; }
   /* --- tiny storage helpers --- */
   rows(q, ...p) { return this.sql.exec(q, ...p).toArray(); }
   one(q, ...p) { const r = this.rows(q, ...p); return r.length ? r[0] : null; }
@@ -411,7 +413,11 @@ export class Ledger extends DurableObject {
     if (req.method === 'POST' && req.headers.get('x-ld') !== '1') return json(403, { error: 'Blocked' });
 
     // Trivedi accounts for Store POS: the relay's own check and the store PC's device token (see pos.js)
-    const H = { json, jbody, now, sha, rnd, clip, normUser, validEmail, sendMail, pwProblem, validVault, validWrap, cleanWrap, crypto: nodeCrypto, appOn };
+    const H = { json, jbody, now, sha, rnd, clip, normUser, validEmail, sendMail, pwProblem, validVault, validWrap, cleanWrap, crypto: nodeCrypto, appOn, totpOk, goneBefore: e => goneBefore(this, H, e) };
+    { const r = await delPublic(this, req, p, H); if (r) return r; }   // PdfStudio checks that a deletion request is real
+    // A user name whose old files are still being removed from PdfStudio cannot be taken again yet
+    const stillGoing = async name => { if (!pendingFor(this, name, 'pdf')) return false; await purgePdf(this); return pendingFor(this, name, 'pdf'); };
+    H.stillGoing = stillGoing;
     { const r = await studioAgent(this, req, url, H); if (r) return r; }   // the owner's Mac asks for Studio work here (its own key, studio.js)
     { const r = await posPublic(this, req, url, H); if (r) return r; }
     { const r = await acctPublic(this, req, p, H, ip); if (r) return r; }
@@ -443,7 +449,7 @@ export class Ledger extends DurableObject {
       if (!inv || invStatus(inv) !== 'waiting') { this.noteFail('#invite'); return json(410, { error: 'This invite link can\'t be used. Ask the owner for a new one.' }); }
       const username = normUser(b.username);
       if (!validUser(username)) return json(400, { error: 'Use 2–32 letters or numbers for the user name (dots, dashes and underscores are OK).' });
-      if (this.findUser(username)) return json(400, { error: 'That user name is taken. Pick another one.' });
+      if (this.findUser(username) || await stillGoing(username)) return json(400, { error: 'That user name is taken. Pick another one.' });
       const bad = pwProblem(b.auth); if (bad) return json(400, { error: bad });
       if (!validVault(b.vault) || pwProblem(b.recAuth)) return json(400, { error: 'Bad key data. Reload the page and try again.' });
       const u = { username, name: clip(b.name, 80) || inv.name || username, admin: false, created: new Date().toISOString(), lastLogin: new Date().toISOString(), invitedBy: inv.by, vault: { pw: cleanWrap(b.vault.pw), rec: cleanWrap(b.vault.rec) } };
@@ -574,6 +580,7 @@ export class Ledger extends DurableObject {
       delete me.mustChange; delete me.needRecovery; delete me.escrow; this.saveUser(me); this.dropSessionsOf(me.username, s.key); this.log(me.username, 'started over with a new key (lost recovery code)');
       return json(200, { ok: true });
     }
+    { const r = await delUser(this, req, p, me, H); if (r) return r; }   // "Delete my account" (account-delete.js)
     if (me.needRecovery && p !== '/api/ai/status') return json(403, { error: 'Unlock your books with your recovery code first.' });
     { const r = await poscodeAdmin(this, req, p, me, H); if (r) return r; }   // the site owner makes Store POS short codes (poscode.js)
     { const r = await acctUser(this, req, p, me, H); if (r) return r; }   // books-key copy, app switches (accounts.js)
@@ -840,6 +847,7 @@ export class Ledger extends DurableObject {
       }
       if (p === '/api/admin/pos-only' && req.method === 'POST') { const b = await jbody(); const u = this.findUser(b.username); if (!u) return json(404, { error: 'No such login' }); if (b.value) u.posOnly = true; else delete u.posOnly; u.apps = { ...(u.apps || {}), books: !b.value }; this.saveUser(u); return json(200, { ok: true }); }
       if (p === '/api/admin/log') return json(200, { lines: this.rows('SELECT at, line FROM log ORDER BY id DESC LIMIT 300') });
+      if (p === '/api/admin/deletions') return json(200, { audit: this.rows('SELECT at, by, user, what FROM del_audit ORDER BY id DESC LIMIT 200'), waiting: this.rows('SELECT user, target, before, tries, last, err FROM del_purge ORDER BY id') });
       const b = req.method === 'POST' ? await jbody() : {};
       const u = this.findUser(b.username); if (!u) return json(404, { error: 'No such login' });
       if (p === '/api/admin/2fa-reset' && req.method === 'POST') { delete u.tfa; this.saveUser(u); return json(200, { ok: true }); }
@@ -851,29 +859,17 @@ export class Ledger extends DurableObject {
         this.log(me.username, 'reset the password of', u.username);
         return json(200, { ok: true, noBooks: !this.hasBooks(u.username) });
       }
-      if (p === '/api/admin/delete' && req.method === 'POST') {   // delete a login for good (only one that owns no books; a store that is theirs alone goes with them)
+      if (p === '/api/admin/delete' && req.method === 'POST') {   // delete a login for good (only one that owns no books; what is theirs alone goes with them)
         if (u.username === me.username) return json(400, { error: 'You can\'t delete your own login.' });
         if (u.admin) return json(400, { error: 'An owner login can\'t be deleted.' });
         const owned = this.one('SELECT COUNT(*) n FROM companies WHERE owner=?', u.username).n;
         if (owned) return json(409, { error: (u.name || u.username) + ' still owns ' + owned + ' compan' + (owned === 1 ? 'y' : 'ies') + ' of books. Those books would be lost, so the login can\'t be deleted. Turn the login off instead.' });
-        const blocked = posDeleteBlockers(this, u.username);
-        if (blocked.length) return json(409, { error: (u.name || u.username) + ' is the only owner of ' + blocked.join(', ') + ', and other people use it. Make someone else an owner first (or unlink the store on the store PC), then delete the login.' });
-        this.dropSessionsOf(u.username);   // signs them out everywhere, including store PCs
-        let shared = 0;
-        for (const r of this.rows('SELECT file, keys FROM companies')) {
-          const k = JSON.parse(r.keys); if (k.members && k.members[u.username]) { delete k.members[u.username]; this.writeKeys(r.file, k); shared++; }
-        }
-        const stores = posDeleteUser(this, u.username);   // memberships, phone tokens, notification choices, and the daily summaries of stores that were theirs alone
-        this.sql.exec('DELETE FROM acct_tokens WHERE user=?', u.username);
-        this.sql.exec('DELETE FROM tai_mem WHERE user=?', u.username); this.sql.exec('DELETE FROM tai_memset WHERE user=?', u.username); this.sql.exec('DELETE FROM tai_sched WHERE user=?', u.username);   // TrivediAI memory and scheduled tasks
-        for (const k of this.rows('SELECT id FROM math_kids WHERE user=?', u.username)) for (const q of ['DELETE FROM math_skill WHERE kid=?', 'DELETE FROM math_days WHERE kid=?', 'DELETE FROM math_ksess WHERE kid=?']) this.sql.exec(q, k.id);
-        this.sql.exec('DELETE FROM math_kids WHERE user=?', u.username); this.sql.exec('DELETE FROM math_scores WHERE user=?', u.username);   // Kids Math: their children's profiles and scores
-        this.sql.exec('DELETE FROM sessions WHERE user=?', u.username);
-        this.sql.exec('DELETE FROM usettings WHERE username=?', u.username);
-        this.sql.exec('DELETE FROM tai_chat WHERE user=?', u.username); this.sql.exec('DELETE FROM tai_proj WHERE user=?', u.username);   // their TrivediAI saved chats go with the login
-        this.sql.exec('DELETE FROM users WHERE username=?', u.username);
-        this.log(me.username, 'deleted the login', u.username, '(removed from ' + shared + ' shared compan' + (shared === 1 ? 'y' : 'ies') + (stores ? ', ' + stores + ' store' + (stores === 1 ? '' : 's') + ' of their own removed' : '') + ')');
-        return json(200, { ok: true, shared, stores });
+        const blocked = await blockersFor(this, u, false);
+        if (blocked.length) return json(409, { error: blocked[0] });
+        const what = eraseUser(this, u, me.username, H);   // everything of theirs: see account-delete.js
+        await purgePdf(this);
+        this.ctx.waitUntil(Promise.all([purgeComputer(this, 'mac'), purgeComputer(this, 'pc')]).catch(() => {}));
+        return json(200, { ok: true, shared: what.sharedBooksLeft || 0, stores: what.stores || 0, pending: this.rows('SELECT target FROM del_purge WHERE user=?', u.username).map(r => r.target) });
       }
       if (p === '/api/admin/disable' && req.method === 'POST') {
         if (u.username === me.username) return json(400, { error: 'You can\'t turn off your own login.' });
