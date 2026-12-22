@@ -29,7 +29,7 @@ def nodes():
         t = adb('exec-out', 'uiautomator', 'dump', '/dev/tty')
         i, j = t.find('<?xml'), t.rfind('</hierarchy>')
         if i >= 0 and j > 0:
-            try: ns = list(ET.fromstring(t[i:j + 12]).iter('node'))
+            try: ns = [n.attrib for n in ET.fromstring(t[i:j + 12]).iter('node')]   # plain dicts
             except ET.ParseError: ns = []
             slow = next((n for n in ns if "isn't responding" in (n.get('text') or '')), None)
             if slow is None and ns: return ns
@@ -108,7 +108,7 @@ def main():
     turn('portrait'); nodes()
 
     # 1. first start: nothing is announced on the emulator's network
-    launch(); check('first start asks for the PC', wait('Find the restaurant PC')); shot('find-searching')
+    launch(); check('first start asks for the PC', wait('Find the restaurant PC')); check('the keyboard does not jump up by itself', 'mInputShown=true' not in sh('dumpsys input_method')); shot('find-searching')
     check('says what to check when nothing is found', wait('No restaurant PC found', 30)); shot('find-nothing-found')
     e = next((n for n in nodes() if n.get('class', '').endswith('EditText')), None)
     sh('input tap %d %d' % middle(e)); time.sleep(1.5); sh('input text 8.8.8.8'); shot('find-keyboard'); sh('input keyevent 66')

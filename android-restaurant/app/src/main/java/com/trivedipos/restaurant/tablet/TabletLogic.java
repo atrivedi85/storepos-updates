@@ -42,7 +42,7 @@ final class TabletLogic {
     static final String E_EMPTY = "Type the address of the restaurant PC, for example 192.168.1.20";
     static final String E_FORM = "That does not look right. It should look like 192.168.1.20";
     static final String E_HTTPS = "Leave out https. Type only the numbers, for example 192.168.1.20";
-    static final String E_PUBLIC = "That address is not on your own Wi-Fi. It usually starts with 192.168. or 10.";
+    static final String E_PUBLIC = "That address is not on your own Wi-Fi. The PC's address usually starts with 192.168";
 
     static Address parseAddress(String typed) {
         String s = typed == null ? "" : typed.trim().toLowerCase(Locale.ROOT);

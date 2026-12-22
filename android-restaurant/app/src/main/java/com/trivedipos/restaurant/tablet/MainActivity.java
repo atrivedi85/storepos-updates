@@ -462,7 +462,8 @@ public class MainActivity extends Activity {
         int w = Math.min(dp(560), Math.min(getResources().getDisplayMetrics().widthPixels, getResources().getDisplayMetrics().heightPixels) - dp(32));
         mid.addView(c, new FrameLayout.LayoutParams(w, -2, Gravity.CENTER));
         ScrollView s = new ScrollView(this); s.setFillViewport(true); s.addView(mid, new ViewGroup.LayoutParams(-1, -2));
-        s.setFocusableInTouchMode(true);   // so the keyboard does not jump up by itself
+        s.setFocusableInTouchMode(true); s.setDescendantFocusability(ViewGroup.FOCUS_BEFORE_DESCENDANTS);   // so the keyboard does not jump up by itself
+        if (Build.VERSION.SDK_INT >= 26) s.setDefaultFocusHighlightEnabled(false);   // no grey haze over the screen after a key press
         panel.removeAllViews(); panel.addView(s, fill()); panel.setVisibility(View.VISIBLE);
         web.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         s.requestFocus();
