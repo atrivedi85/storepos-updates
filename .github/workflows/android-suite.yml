@@ -52,6 +52,14 @@ jobs:
             android-suite/app/build/outputs/apk/debug/app-debug.apk
             android-suite/app/build/outputs/apk/release/app-release.apk
             android-suite/app/build/outputs/bundle/release/app-release.aab
+      - name: Test build to the trivedi-suite-android-test release (other branches)
+        if: github.ref != 'refs/heads/main'   # so the owner can install the test copy on his phone before anything is published
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android-suite/app/build/outputs/apk/release/app-release.apk Trivedi-test.apk
+          gh release view trivedi-suite-android-test >/dev/null 2>&1 || gh release create trivedi-suite-android-test --prerelease --title "Trivedi for Android (test build)" --notes "Test build for the owner to try. Not the published app."
+          gh release upload trivedi-suite-android-test Trivedi-test.apk --clobber
       - name: Publish to the trivedi-suite-android-latest release (main only)
         if: github.ref == 'refs/heads/main'   # a test build from another branch is built but never published
         env:
