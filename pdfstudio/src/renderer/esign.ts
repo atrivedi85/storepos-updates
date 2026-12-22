@@ -5,9 +5,12 @@
 // This file: the send dialogs, the dashboard (cards), request details, templates and the owner's e-signature settings.
 import type { App } from './app';
 import type { SignFieldObj } from './types';
+import type { DocTab } from './doc';
 import { buildPdf } from './pdfops';
 import { SIGNER_COLORS, type EsignDraft } from './editor';
 import { el, esc, modal, toast, download } from './util';
+import { detailsProblem, fieldsProblem, peopleProblem, tidyCopies, tidySigners, type SignerEntry } from './esign-logic';
+import { esignDock, isPhoneLayout, openPhoneSend } from './esign-phone';
 import { loadProfile, saveProfile, loadContacts, recordUsed, attachSuggest, contactsPanel, getSavePref, setSavePref, EMAIL_OK, type Contact } from './contacts';
 
 interface Signer {
@@ -15,7 +18,7 @@ interface Signer {
   emailedAt?: number; emailError?: string; viewedAt?: number; signedAt?: number; declinedAt?: number; declineReason?: string; ip?: string; ua?: string; browser?: string;
   idMethod?: string; hasAccessCode?: boolean; emailCode?: boolean; idVerifiedAt?: number; invitedAt?: number; remindedAt?: number;
 }
-interface Field { id: string; page: number; signer: number; kind: SignFieldObj['kind']; x: number; y: number; w: number; h: number; label: string; required?: boolean; options?: string[] }
+export interface Field { id: string; page: number; signer: number; kind: SignFieldObj['kind']; x: number; y: number; w: number; h: number; label: string; required?: boolean; options?: string[] }
 interface Req {
   id: string; title: string; message: string; fileName: string; status: string; createdAt: number; completedAt?: number; finalizedAt?: number;
   notifyEmail: string; docHash: string; finalHash?: string; fields: Field[]; signers: Signer[];
@@ -26,7 +29,7 @@ interface Req {
 }
 interface Tpl { id: string; name: string; title: string; message: string; fileName: string; roles: { name: string }[]; fields: Field[]; ordered: boolean; deadlineDays: number; reminderDays: number; hasThumb: boolean; createdAt: number }
 
-const cleanErr = (e: any) => String(e?.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
+export const cleanErr = (e: any) => String(e?.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
 const when = (t?: number | null) => (t ? new Date(t).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '');
 const day = (t?: number | null) => (t ? new Date(t).toLocaleDateString([], { dateStyle: 'medium' }) : '');
 const api = () => window.api;
@@ -34,8 +37,9 @@ const api = () => window.api;
 export function setupEsign(app: App) {
   app.editor.onEsign = {
     send: () => { void send(app); },
-    editSigners: () => { void editSigners(app, false); },
+    editSigners: () => { if (isPhoneLayout()) void openPhoneSend(app, 'who'); else void editSigners(app, false); },
     cancel: () => cancelDraft(app),
+    dock: (bar) => esignDock(app, bar),
   };
 }
 
@@ -127,33 +131,33 @@ async function editSigners(app: App, first: boolean): Promise<boolean> {
   const r = await modal(first ? 'Send for signature' : 'Signers', box, [{ label: 'Cancel', value: 'cancel' }, { label: first ? 'Next: place boxes' : 'Save', kind: 'primary', value: 'ok' }]);
   hooks.forEach((h) => h.destroy()); panel.destroy();
   if (r !== 'ok') return false;
-  const signers = rows.map((x) => ({ name: x.name.value.trim(), email: x.email.value.trim().toLowerCase(), accessCode: x.code.value.trim(), emailCode: x.otp.checked, orig: x.orig })).filter((x) => x.name || x.email);
-  const bad = signers.find((x) => !x.name || !EMAIL_OK.test(x.email));
-  if (!signers.length || bad) { toast(bad ? `Check the name and email for ${bad.name || bad.email}` : 'Add at least one signer', true); ed.esign = { ...d, ordered: ordered.checked, signers: signers.length ? signers : d.signers }; return editSigners(app, first); }
-  const dup = signers.find((x, i) => signers.findIndex((y) => y.email === x.email) !== i);
-  if (dup) { toast(`${dup.email} is listed twice. Each signer needs their own email address.`, true); ed.esign = { ...d, ordered: ordered.checked, signers }; return editSigners(app, first); }
-  const shortCode = signers.find((x) => x.accessCode && x.accessCode.length < 4);
-  if (shortCode) { toast(`The access code for ${shortCode.name} must be at least 4 characters`, true); ed.esign = { ...d, ordered: ordered.checked, signers }; return editSigners(app, first); }
-  const copies = copyRows.map((x) => ({ name: x.name.value.trim(), email: x.email.value.trim().toLowerCase() })).filter((x) => x.name || x.email);
-  const badCopy = copies.find((x) => !x.name || !EMAIL_OK.test(x.email));
-  if (badCopy) { toast(`Check the name and email for ${badCopy.name || badCopy.email}`, true); ed.esign = { ...d, ordered: ordered.checked, signers, copies }; return editSigners(app, first); }
-  // boxes follow their person when people are moved; boxes of removed people go to the first signer
+  const signers = tidySigners(rows.map((x) => ({ name: x.name.value, email: x.email.value, accessCode: x.code.value, emailCode: x.otp.checked, orig: x.orig })));
+  const copies = tidyCopies(copyRows.map((x) => ({ name: x.name.value, email: x.email.value })));
+  const problem = peopleProblem(signers, copies, EMAIL_OK.test);
+  if (problem) { toast(problem.message, true); ed.esign = { ...d, ordered: ordered.checked, signers: signers.length ? signers : d.signers, copies }; return editSigners(app, first); }
+  applyPeople(app, d, signers, copies, ordered.checked, title.value, msg.value);
+  return true;
+}
+
+/** Puts a checked list of people into the draft. Boxes follow their person when people are moved; boxes of removed people go to the first signer. */
+export function applyPeople(app: App, d: EsignDraft, signers: SignerEntry[], copies: { name: string; email: string }[], ordered: boolean, title: string, message: string) {
+  const ed = app.editor;
   const map = new Map<number, number>(); signers.forEach((s, i) => { if (s.orig >= 0) map.set(s.orig, i); });
   const t = app.active;
   if (t) for (const list2 of Object.values(t.objects)) for (const o of list2 || []) if (o.type === 'signfield') o.signer = map.has(o.signer) ? map.get(o.signer)! : 0;
-  ed.esign = { ...d, signers: signers.map(({ orig, ...s }) => s), copies, ordered: ordered.checked, title: title.value.trim() || d.title, message: msg.value.trim(), cur: Math.min(d.cur, signers.length - 1) };
+  ed.esign = { ...d, signers: signers.map(({ orig, ...s }) => s), copies, ordered, title: title.trim() || d.title, message: message.trim(), cur: Math.max(0, Math.min(d.cur, signers.length - 1)) };
   ed.refresh(); ed.buildOptions();
-  return true;
 }
 
 export async function startSend(app: App) {
   if (!app.active) { toast('Open the PDF you want signed first', true); return; }
+  if (isPhoneLayout()) { await openPhoneSend(app, app.editor.esign ? 'where' : 'who'); return; }
   if (!app.editor.esign && !(await editSigners(app, true))) return;
   app.editor.setTool('signfield');
   toast('Pick a signer and box type above, then click on the page where they should fill in');
 }
 
-function cancelDraft(app: App) {
+export function cancelDraft(app: App) {
   const t = app.active;
   if (t) {
     const has = Object.values(t.objects).some((l) => (l || []).some((o) => o.type === 'signfield'));
@@ -183,17 +187,18 @@ async function thumbOf(bytes: Uint8Array): Promise<string | null> {
 }
 
 // ---------------- step 2: send ----------------
-async function send(app: App) {
-  const t = app.active, d = app.editor.esign;
-  if (!t || !d) return;
+export function collectFields(t: DocTab): Field[] {
   const fields: Field[] = [];
   for (const [p, list] of Object.entries(t.objects)) for (const o of list || []) if (o.type === 'signfield')
     fields.push({ id: o.id, page: Number(p), signer: o.signer, kind: o.kind, x: o.x, y: o.y, w: o.w, h: o.h, label: o.label, required: o.required !== false, options: o.options });
-  if (!fields.length) { toast('Click on the page to add at least one box first', true); return; }
-  const missing = d.signers.filter((_, i) => !fields.some((f) => f.signer === i));
-  if (missing.length) { toast(`${missing.map((m) => m.name).join(', ')} ${missing.length > 1 ? 'have' : 'has'} no boxes yet. Add one, or remove them in Edit signers.`, true); return; }
-  const badChoice = fields.find((f) => (f.kind === 'dropdown' || f.kind === 'radio') && (f.options?.length || 0) < 2);
-  if (badChoice) { toast('A dropdown or choose-one box needs at least two choices. Click it and type them.', true); return; }
+  return fields;
+}
+async function send(app: App) {
+  const t = app.active, d = app.editor.esign;
+  if (!t || !d) return;
+  const fields = collectFields(t);
+  const boxProblem = fieldsProblem(fields, d.signers);
+  if (boxProblem) { toast(boxProblem, true); return; }
   let emailReady = true;
   try { emailReady = (await api().esign('GET', 'settings')).emailReady; } catch { /* the server will say */ }
   const body = el('div');
@@ -215,10 +220,15 @@ async function send(app: App) {
   const days = Math.trunc(Number(dl.value));
   d.deadlineDays = days; d.reminderDays = Number(rmd.value);
   try { localStorage.setItem('pdfstudio.esignFrom', frm.value.trim()); if (EMAIL_OK.test(notifyEmail)) localStorage.setItem('pdfstudio.esignNotify', notifyEmail); } catch { /* none */ }
-  if (!EMAIL_OK.test(notifyEmail)) { toast('Type your real email address, so you are told when everyone has signed', true); return send(app); }
-  if (!(days >= 3 && days <= 90)) { toast('The deadline must be between 3 and 90 days', true); return send(app); }
   const fromName = frm.value.trim();
-  if (!fromName) { toast('Type your name, so the signers know who sent it', true); return send(app); }
+  const detail = detailsProblem(notifyEmail, days, fromName, EMAIL_OK.test);
+  if (detail) { toast(detail, true); return send(app); }
+  await doSend(app, t, d, fields, fromName, notifyEmail, me.username || '');
+}
+
+/** Makes the request on the server, takes the boxes off the document and shows the dashboard. false = not sent (the draft stays). */
+export async function doSend(app: App, t: DocTab, d: EsignDraft, fields: Field[], fromName: string, notifyEmail: string, username: string): Promise<boolean> {
+  const days = d.deadlineDays || 30;
   void saveProfile({ fromName, notifyEmail });
   try {
     app.editor.select(null);
@@ -226,7 +236,7 @@ async function send(app: App) {
     const { bytes } = await buildPdf(t);
     const thumb = await thumbOf(bytes);
     const meta = {
-      title: d.title, message: d.message, fileName: t.name, signers: d.signers, copies: d.copies || [], fields, notifyEmail, fromName: fromName || me.username || '',
+      title: d.title, message: d.message, fileName: t.name, signers: d.signers, copies: d.copies || [], fields, notifyEmail, fromName: fromName || username,
       ordered: d.ordered !== false, deadlineDays: days, reminderDays: d.reminderDays, draftId: d.draftId, thumb,
     };
     const res = await api().esignCreate(meta, bytes) as Req;
@@ -240,7 +250,8 @@ async function send(app: App) {
     if (failed.length) toast(`Sent, but the email to ${failed.map((s) => s.email).join(', ')} did not go out. Use "Copy link" in Signing requests.`, true);
     else toast(`Sent. ${res.ordered ? `${res.signers[0].name} is first.` : `${res.signers.length} signer${res.signers.length > 1 ? 's were' : ' was'} emailed.`} Track it under Sign → Signing requests.`);
     void requestsPanel(app);
-  } catch (e) { toast(`Could not send: ${cleanErr(e)}`, true); }
+    return true;
+  } catch (e) { toast(`Could not send: ${cleanErr(e)}`, true); return false; }
 }
 
 // ---------------- the dashboard ----------------

@@ -19,6 +19,12 @@ jobs:
           node-version: 22
       - name: Install build tools
         run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Safety checks (quick tests without a browser; a failing one stops the publish)
+        run: |
+          for t in scripts/t-*.mjs; do
+            case "$t" in *-ui.mjs) continue ;; esac   # needs a browser
+            echo "== $t"; node --import ../cloud/test/hooks.mjs "$t"
+          done
       - name: Build the web editor
         run: node build.mjs
       - name: Put PdfStudio online at Cloudflare (trivedipos.com/pdfstudio)

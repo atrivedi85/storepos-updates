@@ -41,7 +41,7 @@ export const DOC_SHEETS: Record<'comment' | 'sign' | 'text' | 'more' | 'file', S
     ] },
   ],
   file: [{ label: '', items: [
-    it('rename', 'Rename', 'rename'), it('save', 'Save', 'save'), it('saveAs', 'Download a copy', 'extract'),
+    it('share', 'Share', 'share'), it('rename', 'Rename', 'rename'), it('save', 'Save', 'save'), it('saveAs', 'Download a copy', 'extract'),
     it('print', 'Print', 'print'), it('send', 'Send for signature', 'sign'), it('saveCloud', 'Save to cloud files', 'cloud'),
     it('cloud', 'Cloud files', 'files'), it('open', 'Open another PDF', 'open'), it('delete', 'Delete', 'trash'),
   ] }],
@@ -50,7 +50,6 @@ export const DOC_SHEETS: Record<'comment' | 'sign' | 'text' | 'more' | 'file', S
 /** Desktop toolbar buttons that are not tiles in a sheet, and where they are on a phone. */
 export const DOC_ELSEWHERE: Record<string, string> = {
   organize: 'Organize in the bottom bar',
-  share: 'Share button at the top',
   sign: 'Fill & sign in the bottom bar',
   undo: 'round button above the bottom bar',
   redo: 'round button above the bottom bar',
@@ -135,6 +134,20 @@ export function insertItem<T>(list: T[], item: T, at: number | null = null): T[]
 }
 /** A quarter turn to the right swaps the sides. */
 export const turnedSize = (w: number, h: number) => ({ w: h, h: w });
+
+// ---------- Organize pages ----------
+/** Card width that puts two pages side by side on a phone (360-430px wide). The grid has 10px at each side and between
+ *  cards, and each card adds 20px of its own. Kept to the slider's steps and limits; wider screens get more per row. */
+export function phoneCardWidth(screenWidth: number): number {
+  const two = Math.floor((screenWidth - 30) / 2) - 20;
+  return Math.max(70, Math.min(180, two - (two % 5)));
+}
+/** A page that is almost all white paper (text, lines): its thin letters fade when drawn small, so they are darkened. */
+export function mostlyPaper(rgba: ArrayLike<number>): boolean {
+  let ink = 0, n = 0;
+  for (let i = 0; i + 2 < rgba.length; i += 16, n++) if (rgba[i] + rgba[i + 1] + rgba[i + 2] < 690) ink++;
+  return n > 0 && ink / n < 0.2;
+}
 
 // ---------- inside the Trivedi app ----------
 export interface AppEnv { search: string; userAgent: string; hasTrivediApp: boolean; remembered?: boolean }

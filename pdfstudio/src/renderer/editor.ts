@@ -16,7 +16,7 @@ export const FONT_CSS: Record<FontKey, string> = {
 const CAP_TOOLS: ToolName[] = ['draw', 'shape', 'note', 'textbox', 'date', 'field', 'place', 'erase', 'signfield', 'snip'];
 /** one colour per signer in "Send for signature" */
 export const SIGNER_COLORS = ['#e3a400', '#2f80ed', '#27ae60', '#e5484d', '#8e44ad', '#16a085', '#d35400', '#c2185b', '#5d6d7e', '#00838f'];
-const SF_LABEL: Record<SignFieldObj['kind'], string> = { signature: 'Signature', initials: 'Initials', date: 'Date signed', text: 'Name', number: 'Number', checkbox: 'Checkbox', dropdown: 'Dropdown', radio: 'Choose one' };
+export const SF_LABEL: Record<SignFieldObj['kind'], string> = { signature: 'Signature', initials: 'Initials', date: 'Date signed', text: 'Name', number: 'Number', checkbox: 'Checkbox', dropdown: 'Dropdown', radio: 'Choose one' };
 // Right-click quick actions on selected text (Milan, Dec 2026): four fixed (Copy text, Highlight, Comment, Paste image) plus two the user can set.
 export type QuickAction = 'none' | 'underline' | 'strike' | 'note' | 'copy';
 export const QUICK_ACTIONS: { id: QuickAction; label: string }[] = [
@@ -60,7 +60,7 @@ export class Editor {
   /** "Send for signature" in progress (signers + which box type is being placed) */
   esign: (EsignDraft & { required?: boolean }) | null = null;
   /** set by the esign module: opens the send dialog / signer list */
-  onEsign: { send: () => void; editSigners: () => void; cancel: () => void } | null = null;
+  onEsign: { send: () => void; editSigners: () => void; cancel: () => void; dock?: (bar: HTMLElement) => boolean } | null = null;
   private pvs = new Set<PageView>();
   private stopTouchEdit: (() => void) | null = null;
   private imageClip: { asset: Omit<Asset, 'url'>; w: number; h: number; png?: Promise<Blob> } | null = null;
@@ -1243,6 +1243,9 @@ export class Editor {
   // ---------------- options bar ----------------
   buildOptions() {
     const bar = document.getElementById('optionsbar')!;
+    // Send for signature on a phone has its own panel under the page (esign-phone.ts)
+    if (this.tool === 'signfield' && this.esign && this.onEsign?.dock?.(bar)) return;
+    bar.classList.remove('esm-dock');
     bar.replaceChildren();
     const o = this.opt;
     const so = this.selObj;
