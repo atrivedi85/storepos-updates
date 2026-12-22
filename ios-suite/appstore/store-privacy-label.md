@@ -20,4 +20,4 @@ Privacy Policy URL: https://trivedipos.com/trivedi-privacy (live since Dec 21).
 | Contacts (address book), Location, Health, Sensitive Info, Browsing History, Search History, Purchases, Usage Data, Diagnostics, Device ID | No | |
 
 Third-party AI (5.1.2(i)): **none**; the models run only on the owner's own computers, locally installed, DeepSeek too (owner confirmed Dec 21). Web search words go to DuckDuckGo and business lookups for ads to Google; the privacy page says so.
-Keep `Resources/PrivacyInfo.xcprivacy` in step with this table (it may need Phone Number, Physical Address, Payment Info and Other Data Types added).
+`Resources/PrivacyInfo.xcprivacy` lists the same types (Phone Number, Physical Address, Payment Info and Other Data added December 22); keep them in step.
