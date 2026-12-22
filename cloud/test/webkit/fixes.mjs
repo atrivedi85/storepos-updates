@@ -71,18 +71,22 @@ const PW = 'correct horse battery';
   await page.goto(h.url + '/ai/'); await page.locator('#q').waitFor();
   await page.evaluate(() => { document.documentElement.style.fontSize = '14px'; });
   ok(await fontPx(page, '#q') >= 16, 'TrivediAI: the message box stays 16px with small iPhone text');
-  await page.setViewportSize({ width: 667, height: 375 });   // a small phone turned sideways
-  await page.goto(h.url + '/ai/');
-  await page.locator('#q').waitFor({ timeout: 20000 }).catch(async e => { await page.screenshot({ path: 'qa-out/fail-ai.png' }).catch(() => {}); console.log(await page.evaluate(() => document.body.innerText.slice(0, 500))); throw e; });
-  const back = await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor);
+  // a small phone turned sideways: a fresh window of that size (old headless engines cannot be resized)
+  const side = await browser.newContext({ viewport: { width: 667, height: 375 }, hasTouch: true, isMobile: true, colorScheme: 'dark', bypassCSP: !!process.env.QA_BYPASS_CSP, reducedMotion: 'reduce', storageState: await c.storageState() });
+  const sp = await side.newPage();
+  await sp.route('**/api/tai/**', r => { const u = r.request().url(); r.fulfill({ contentType: 'application/json', body: JSON.stringify(u.includes('/status') ? { can: true, name: 'Test', online: true, ready: true, models: [{ name: 'x' }] } : { chats: [], projects: [], tasks: [], unread: [], apps: [] }) }); });
+  await sp.goto(h.url + '/ai/');
+  await sp.locator('#q').waitFor({ timeout: 20000 }).catch(async e => { await sp.screenshot({ path: 'qa-out/fail-ai.png' }).catch(() => {}); console.log(await sp.evaluate(() => document.body.innerText.slice(0, 500))); throw e; });
+  const back = await sp.evaluate(() => getComputedStyle(document.documentElement).backgroundColor);
   ok(back === 'rgb(38, 38, 36)' || back === 'rgb(15, 21, 34)', 'TrivediAI: the page behind the chat is dark (' + back + ')');
-  const menu = page.locator('.top button[aria-label*=chats i], .top button[aria-label*=menu i], #menu').first();
-  if (await menu.isVisible()) await menu.click();
-  await page.waitForTimeout(400);
-  await page.locator('#setBtn').scrollIntoViewIfNeeded();
-  const b = await page.locator('#setBtn').boundingBox();
-  if (!(b && b.y >= 0 && b.y + b.height <= 376)) { await page.screenshot({ path: 'qa-out/fail-settings.png' }).catch(() => {}); console.log(JSON.stringify(b), await page.evaluate(() => { const s = document.querySelector('.dk .side'); return [document.documentElement.className, document.querySelector('.dk').className, s.scrollHeight, s.clientHeight, s.scrollTop, getComputedStyle(s).overflowY, innerWidth, innerHeight].join(' '); })); }
-  ok(b && b.y >= 0 && b.y + b.height <= 376, 'TrivediAI: Settings can be reached on a phone turned sideways');
+  const menu = sp.locator('#menu');
+  if (await menu.isVisible()) await menu.click({ force: !!process.env.QA_BYPASS_CSP });
+  await sp.waitForTimeout(500);
+  await sp.locator('#setBtn').evaluate(e => e.scrollIntoView({ block: 'nearest' }));
+  const bx = await sp.locator('#setBtn').boundingBox();
+  if (!(bx && bx.y >= 0 && bx.y + bx.height <= 376)) { await sp.screenshot({ path: 'qa-out/fail-settings.png' }).catch(() => {}); console.log(JSON.stringify(bx), await sp.evaluate(() => [innerWidth, innerHeight, document.documentElement.className].join(' '))); }
+  ok(bx && bx.y >= 0 && bx.y + bx.height <= 376, 'TrivediAI: Settings can be reached on a phone turned sideways');
+  await side.close();
   await c.close();
 }
 // 3. TrivediAI where the browser has no speech recognition (the iPhone app): the mic records for the AI PC when it can.
