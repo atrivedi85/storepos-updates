@@ -155,6 +155,12 @@ final class WebTests: XCTestCase {
         XCTAssertEqual(after, "|1|half a sentence", "the page does not show its own error, and the typed words are kept")
     }
 
+    func testAPreviewWindowHasWhitePaper() {
+        let p = WebPane(kind: .popup, host: Spy(), configuration: WKWebViewConfiguration())
+        XCTAssertTrue(p.web.isOpaque)
+        XCTAssertEqual(p.web.backgroundColor, .white)
+    }
+
     func testWhichDragIsBack() {
         XCTAssertTrue(WebPane.isBackSwipe(startX: 3, velocity: CGPoint(x: 400, y: 40)))
         XCTAssertFalse(WebPane.isBackSwipe(startX: 120, velocity: CGPoint(x: 400, y: 0)))

@@ -89,6 +89,12 @@ final class WebPane: NSObject, ObservableObject, Identifiable, WKNavigationDeleg
         web.backgroundColor = Theme.nightUI
         web.scrollView.backgroundColor = Theme.nightUI
         web.underPageBackgroundColor = Theme.nightUI
+        if popup {                                      // a page the AI wrote may set no colours: black words need white paper
+            web.isOpaque = true
+            web.backgroundColor = .white
+            web.scrollView.backgroundColor = .white
+            web.underPageBackgroundColor = .white
+        }
         #if DEBUG
         web.isInspectable = true
         #endif
