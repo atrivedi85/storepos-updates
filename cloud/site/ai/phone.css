@@ -232,7 +232,6 @@ html.ph .itop{padding-left:16px}
 /* a phone turned sideways can be wider than the 860px drawer rules in style.css: keep the single column there too */
 html.ph .dk{grid-template-columns:minmax(0,1fr)}
 html.ph .dk .menu{display:grid}
-html.ph .dk .top h1{display:flex}html.ph .dk .top h1 span,html.ph .dk .top h1 i{display:none}
 html.ph .dk .msg.ai{padding-left:0;padding-top:36px}
 
 /* QA Dec 21: Send and the busy dial are easy to tap */
