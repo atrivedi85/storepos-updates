@@ -209,3 +209,23 @@ export function walkthroughReducer(
 export function shouldSave(before: WalkthroughState, after: WalkthroughState): boolean {
   return before.phase === 'ready' && after.phase === 'saving';
 }
+
+export type WalkthroughNotice = 'saved' | 'stopped' | 'notFound' | 'saveFailed';
+
+/**
+ * What to tell the person when a walkthrough ends, or null while it runs. "Stopped" is only for a
+ * person stopping or cancelling; a saved change never gets it.
+ */
+export function walkthroughEndNotice(state: WalkthroughState): WalkthroughNotice | null {
+  switch (state.phase) {
+    case 'saved':
+      return 'saved';
+    case 'cancelled':
+    case 'stopped':
+      return 'stopped';
+    case 'failed':
+      return state.reason === 'saveFailed' ? 'saveFailed' : 'notFound';
+    default:
+      return null;
+  }
+}

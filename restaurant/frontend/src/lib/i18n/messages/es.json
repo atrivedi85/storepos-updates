@@ -5321,7 +5321,9 @@
     "showNotFound": "No se pudo mostrar en la pantalla. El cambio sigue esperando en el asistente.",
     "showSetting": "Mostrar los cambios en pantalla",
     "showSettingHint": "La pantalla va al artículo y muestra el valor nuevo antes de que confirme.",
-    "toolCatalogProductPrice": "Propuesta de cambio de precio"
+    "toolCatalogProductPrice": "Propuesta de cambio de precio",
+    "showSavedLine": "{field} guardado: {name} {value}",
+    "showBigChange": "Cambio grande: revise el precio"
   },
   "tour": {
     "startTour": "Iniciar recorrido",

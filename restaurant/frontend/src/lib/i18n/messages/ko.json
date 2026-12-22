@@ -5321,7 +5321,9 @@
     "showNotFound": "화면에 표시할 수 없습니다. 변경 사항은 어시스턴트에서 기다리고 있습니다.",
     "showSetting": "변경 사항을 화면에 표시",
     "showSettingHint": "확인하기 전에 화면이 해당 항목으로 이동해 새 값을 보여 줍니다.",
-    "toolCatalogProductPrice": "가격 변경 제안"
+    "toolCatalogProductPrice": "가격 변경 제안",
+    "showSavedLine": "{field} 저장됨: {name} {value}",
+    "showBigChange": "큰 변경입니다. 가격을 확인하세요"
   },
   "tour": {
     "startTour": "둘러보기 시작",

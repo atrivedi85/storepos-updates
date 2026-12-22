@@ -5321,7 +5321,9 @@
     "showNotFound": "Haikuwezekana kuonyesha hili kwenye skrini. Badiliko bado linasubiri kwa msaidizi.",
     "showSetting": "Onyesha mabadiliko kwenye skrini",
     "showSettingHint": "Skrini huenda kwenye bidhaa na kuonyesha thamani mpya kabla hujathibitisha.",
-    "toolCatalogProductPrice": "Pendekezo la kubadilisha bei"
+    "toolCatalogProductPrice": "Pendekezo la kubadilisha bei",
+    "showSavedLine": "{field} imehifadhiwa: {name} {value}",
+    "showBigChange": "Badiliko kubwa: kagua bei"
   },
   "tour": {
     "startTour": "Anza ziara",

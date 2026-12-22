@@ -20,7 +20,7 @@ export function AiErrorNotice({ error, canRetry, onTryAgain, onNewConversation }
   if (!presentation.messageKey) return null;
   const retryAfterMs = Number(error.details?.retryAfterMs);
   const text =
-    presentation.useServerMessage && error.message
+    (presentation.useServerMessage || error.details?.serviceMessage === true) && error.message
       ? error.message
       : error.code === 'rate_limited' && retryAfterMs > 0
         ? t('errRateLimitedIn', { seconds: Math.max(1, Math.ceil(retryAfterMs / 1000)) })

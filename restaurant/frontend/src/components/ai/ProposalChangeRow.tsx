@@ -3,6 +3,7 @@
 import { useTranslations } from 'use-intl';
 import type { AiProposalChange } from '@shared/ai';
 import { useFormatCurrency } from '@/hooks/useFormatCurrency';
+import { isBigPriceChange } from '@/lib/ai-walkthrough/registry';
 import { formatChangeTarget } from './panel-helpers';
 
 type AiTranslate = ReturnType<typeof useTranslations<'ai'>>;
@@ -162,6 +163,15 @@ export function ProposalChangeRow({ change }: { change: AiProposalChange }) {
         <div className="text-muted-foreground">
           {show(change.field, change.before)} → {show(change.field, change.after)}
         </div>
+      )}
+      {change.field === 'price' && isBigPriceChange(change.before, change.after) && (
+        <p
+          role="alert"
+          data-testid="ai-big-change"
+          className="mt-1 rounded-md border border-amber-500/60 bg-amber-500/15 px-2 py-1 font-semibold text-amber-800 dark:text-amber-200"
+        >
+          {t('showBigChange')}
+        </p>
       )}
       {change.entityType === 'customer' && (
         <p className="mt-1 text-[11px] text-muted-foreground">{t('proposalContactHint')}</p>

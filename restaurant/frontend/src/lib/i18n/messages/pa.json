@@ -5321,7 +5321,9 @@
     "showNotFound": "ਇਹ ਸਕਰੀਨ ਉੱਤੇ ਨਹੀਂ ਦਿਖਾਇਆ ਜਾ ਸਕਿਆ। ਤਬਦੀਲੀ ਅਜੇ ਵੀ ਸਹਾਇਕ ਵਿੱਚ ਉਡੀਕ ਰਹੀ ਹੈ।",
     "showSetting": "ਤਬਦੀਲੀਆਂ ਸਕਰੀਨ ਉੱਤੇ ਦਿਖਾਓ",
     "showSettingHint": "ਸਕਰੀਨ ਉਸ ਆਈਟਮ ਉੱਤੇ ਜਾਂਦੀ ਹੈ ਅਤੇ ਤੁਹਾਡੀ ਪੁਸ਼ਟੀ ਤੋਂ ਪਹਿਲਾਂ ਨਵਾਂ ਮੁੱਲ ਦਿਖਾਉਂਦੀ ਹੈ।",
-    "toolCatalogProductPrice": "ਕੀਮਤ ਬਦਲਣ ਦਾ ਪ੍ਰਸਤਾਵ"
+    "toolCatalogProductPrice": "ਕੀਮਤ ਬਦਲਣ ਦਾ ਪ੍ਰਸਤਾਵ",
+    "showSavedLine": "{field} ਸੰਭਾਲਿਆ ਗਿਆ: {name} {value}",
+    "showBigChange": "ਵੱਡੀ ਤਬਦੀਲੀ: ਕੀਮਤ ਜਾਂਚੋ"
   },
   "tour": {
     "startTour": "ਟੂਰ ਸ਼ੁਰੂ ਕਰੋ",

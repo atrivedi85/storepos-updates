@@ -106,7 +106,7 @@ export function TrivediAiCard({
       case 'switched_off':
         return t('errKeyOff');
       case 'ai_offline':
-        return t('errAiOffline');
+        return value.message || t('errAiOffline');
       case 'busy':
         return value.retryAfterSeconds
           ? t('errRateLimitedIn', { seconds: value.retryAfterSeconds })
@@ -116,7 +116,7 @@ export function TrivediAiCard({
       case 'offline_mode':
         return t('errOffline');
       default:
-        return t('taiTestUnreachable');
+        return value.message || t('taiTestUnreachable');
     }
   };
 

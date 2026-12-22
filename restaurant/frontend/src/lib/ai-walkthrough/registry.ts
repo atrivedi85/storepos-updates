@@ -30,6 +30,8 @@ export type WalkthroughPlan = {
   field: string;
   before: string | number | null;
   after: string | number | null;
+  /** A price more than three times, or less than a third of, the current one: worth a second look. */
+  bigChange: boolean;
 };
 
 type TargetSpec = {
@@ -81,6 +83,18 @@ function hrefFor(page: WalkthroughPage, searchName: string, stamp: number): stri
   return `${base}${join}search=${encodeURIComponent(searchName)}&opened=${stamp}`;
 }
 
+export const BIG_PRICE_CHANGE_FACTOR = 3;
+
+/**
+ * A typing slip catcher, for display only: true when the new price is more than three times the
+ * current price or less than a third of it. A current price of zero (or less) is never flagged.
+ */
+export function isBigPriceChange(before: unknown, after: unknown): boolean {
+  if (typeof before !== 'number' || typeof after !== 'number') return false;
+  if (!Number.isFinite(before) || !Number.isFinite(after) || before <= 0 || after < 0) return false;
+  return after > before * BIG_PRICE_CHANGE_FACTOR || after < before / BIG_PRICE_CHANGE_FACTOR;
+}
+
 /** The walkthrough for one change, or null when it has to stay a card. */
 export function planWalkthrough(change: AiProposalChange, stamp = 0): WalkthroughPlan | null {
   if (!change || typeof change !== 'object') return null;
@@ -119,6 +133,7 @@ export function planWalkthrough(change: AiProposalChange, stamp = 0): Walkthroug
     field: change.field,
     before: change.before,
     after: change.after,
+    bigChange: spec.format === 'money' && isBigPriceChange(change.before, change.after),
   };
 }
 

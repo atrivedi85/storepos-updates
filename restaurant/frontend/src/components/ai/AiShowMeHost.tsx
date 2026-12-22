@@ -15,6 +15,7 @@ import {
   shouldSave,
   typedText,
   typingSteps,
+  walkthroughEndNotice,
   walkthroughReducer,
   walkthroughTimerMs,
   type WalkthroughEvent,
@@ -28,9 +29,11 @@ type Found = { row: Box | null; field: Box };
 
 const RING = 6;
 const DOCK_WIDTH = 360;
-const DOCK_HEIGHT = 190;
+const DOCK_HEIGHT = 240;
 const EDGE = 12;
 const LOOK_EVERY_MS = 120;
+/** One notice at a time: a new show replaces what the last one said. */
+const SHOW_TOAST_ID = 'ai-show-me';
 
 function boxOf(element: Element): Box {
   const rect = element.getBoundingClientRect();
@@ -146,8 +149,9 @@ function Running({ request }: { request: AiShowRequest }) {
   const dockRef = useRef<HTMLDivElement | null>(null);
   const bannerRef = useRef<HTMLDivElement | null>(null);
 
-  // Start once, from the first change.
+  // Start once, from the first change. A notice left from an earlier show is taken away.
   useEffect(() => {
+    toast.dismiss(SHOW_TOAST_ID);
     dispatch({
       type: 'start',
       count: plans.length,
@@ -220,18 +224,38 @@ function Running({ request }: { request: AiShowRequest }) {
   }, [active, dispatch]);
 
   // When it is over: say what happened, give the screen back, and bring the assistant back.
+  const notice = walkthroughEndNotice(state);
   useEffect(() => {
-    if (active || phase === 'idle') return;
-    if (phase === 'saved') {
-      toast.success(tSettings('allSaved'));
+    if (!notice) return;
+    if (notice === 'saved') {
+      const lines = plans.map((item) =>
+        t('showSavedLine', {
+          field:
+            item.field === 'price'
+              ? t('proposalFieldPrice')
+              : item.field === 'name'
+                ? t('proposalFieldName')
+                : item.field === 'is_available'
+                  ? t('proposalFieldAvailability')
+                  : item.field === 'value'
+                    ? t('proposalFieldValue')
+                    : tSettings('footerMessage'),
+          name: item.entityName,
+          value: display(item, item.after),
+        })
+          .replace(/\s+/g, ' ')
+          .trim(),
+      );
+      toast.success(lines.join(' · '), { id: SHOW_TOAST_ID, duration: 4000 });
       window.dispatchEvent(new Event(AI_SHOW_APPLIED_EVENT));
-    } else if (phase === 'failed' && state.reason === 'notFound') {
-      toast(t('showNotFound'));
-    } else if (phase === 'stopped') {
-      toast(t('showStopped'));
+    } else if (notice === 'notFound') {
+      toast(t('showNotFound'), { id: SHOW_TOAST_ID });
+    } else if (notice === 'stopped') {
+      toast(t('showStopped'), { id: SHOW_TOAST_ID });
     }
     clear();
-  }, [active, phase, state.reason, clear, t, tSettings]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- one notice per ending
+  }, [notice]);
 
   useLayoutEffect(() => {
     if (phase === 'ready') dockRef.current?.focus();
@@ -247,7 +271,27 @@ function Running({ request }: { request: AiShowRequest }) {
   const viewportWidth = window.innerWidth;
   const viewportHeight = window.innerHeight;
 
-  // Pointer: waits at the side, glides to the item, then to the field.
+  // The box the new value is typed in: over the field, wide enough for the whole value.
+  const typed = typedText(newText, state.typed, state.typeSteps);
+  const alignEnd = plan.format === 'money';
+  const last = state.index === state.count - 1;
+  let chip: Box | null = null;
+  if (field) {
+    const width = Math.min(
+      Math.max(field.width + RING * 2, Array.from(newText).length * 10 + 32),
+      520,
+      viewportWidth - EDGE * 2,
+    );
+    const left = alignEnd ? field.left + field.width + RING - width : field.left - RING;
+    chip = {
+      top: field.top - RING,
+      left: clamp(left, EDGE, viewportWidth - width - EDGE),
+      width,
+      height: Math.max(40, field.height + RING * 2),
+    };
+  }
+
+  // Pointer: waits at the side, glides to the item, then rests at the corner of the value box.
   let pointer = { x: viewportWidth - 160, y: viewportHeight / 2 };
   let glideMs = 0;
   if (field && phase === 'toItem') {
@@ -257,25 +301,25 @@ function Running({ request }: { request: AiShowRequest }) {
       y: target.top + target.height / 2,
     };
     glideMs = TO_ITEM_MS;
-  } else if (field && phase !== 'finding') {
-    // Rest just under the corner of the field, so the value stays readable.
-    pointer = { x: field.left + field.width - 2, y: field.top + field.height + RING };
+  } else if (chip && phase !== 'finding') {
+    pointer = { x: chip.left + chip.width - 4, y: chip.top + chip.height - 2 };
     glideMs = TO_FIELD_MS;
   }
   if (state.reducedMotion) glideMs = 0;
 
-  const typed = typedText(newText, state.typed, state.typeSteps);
-  const alignEnd = plan.format === 'money' || plan.format === 'number';
-  const dockBelow = field ? field.top + field.height + RING + 44 : 0;
-  const dockTop = field
+  const dockBelow = chip ? chip.top + chip.height + 38 : 0;
+  const dockTop = chip
     ? dockBelow + DOCK_HEIGHT <= viewportHeight - EDGE
       ? dockBelow
-      : Math.max(64, field.top - RING - 14 - DOCK_HEIGHT)
+      : Math.max(64, chip.top - 14 - DOCK_HEIGHT)
     : 0;
-  const dockLeft = field
-    ? clamp(field.left + field.width - DOCK_WIDTH, EDGE, viewportWidth - DOCK_WIDTH - EDGE)
+  const dockLeft = chip
+    ? clamp(
+        alignEnd ? chip.left + chip.width - DOCK_WIDTH : chip.left,
+        EDGE,
+        viewportWidth - DOCK_WIDTH - EDGE,
+      )
     : 0;
-  const last = state.index === state.count - 1;
 
   return createPortal(
     <div data-testid="ai-show" data-phase={phase}>
@@ -334,20 +378,11 @@ function Running({ request }: { request: AiShowRequest }) {
         />
       )}
 
-      {showValue && field && (
+      {showValue && chip && (
         <div
           data-testid="ai-show-value"
-          className={`pointer-events-none fixed z-[2303] flex items-center rounded-lg bg-card px-3 text-base font-semibold tabular-nums text-foreground outline outline-2 outline-primary ring-4 ring-primary/30 ${alignEnd ? 'justify-end' : plan.format === 'text' ? 'justify-start' : 'justify-center'}`}
-          style={{
-            top: field.top - RING,
-            minWidth: field.width + RING * 2,
-            maxWidth: Math.min(520, viewportWidth - EDGE * 2),
-            height: Math.max(40, field.height + RING * 2),
-            // Money grows to the left so the figures stay in their column.
-            ...(alignEnd
-              ? { right: Math.max(EDGE, viewportWidth - (field.left + field.width + RING)) }
-              : { left: Math.max(EDGE, field.left - RING) }),
-          }}
+          className={`pointer-events-none fixed z-[2303] flex items-center rounded-lg bg-card px-3 text-base font-semibold tabular-nums text-foreground outline outline-2 outline-primary ring-4 ring-primary/30 ${alignEnd ? 'justify-end' : 'justify-start'}`}
+          style={{ top: chip.top, left: chip.left, width: chip.width, height: chip.height }}
         >
           <span className="truncate whitespace-pre">{typed}</span>
           {phase === 'typing' && (
@@ -382,6 +417,15 @@ function Running({ request }: { request: AiShowRequest }) {
               </span>
             </p>
           </div>
+          {plan.bigChange && (
+            <p
+              role="alert"
+              data-testid="ai-show-big-change"
+              className="rounded-lg border border-amber-500/60 bg-amber-500/15 px-3 py-2 text-sm font-semibold text-amber-800 dark:text-amber-200"
+            >
+              {t('showBigChange')}
+            </p>
+          )}
           <p className="text-sm text-muted-foreground">{t('showNothingSaved')}</p>
           <div className="flex gap-2">
             <Button

@@ -5321,7 +5321,9 @@
     "showNotFound": "Nuk mund të tregohej në ekran. Ndryshimi pret ende tek asistenti.",
     "showSetting": "Trego ndryshimet në ekran",
     "showSettingHint": "Ekrani shkon te artikulli dhe tregon vlerën e re para se të konfirmoni.",
-    "toolCatalogProductPrice": "Propozim për ndryshim çmimi"
+    "toolCatalogProductPrice": "Propozim për ndryshim çmimi",
+    "showSavedLine": "{field} u ruajt: {name} {value}",
+    "showBigChange": "Ndryshim i madh: kontrolloni çmimin"
   },
   "tour": {
     "startTour": "Nis turin",

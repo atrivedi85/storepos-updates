@@ -5321,7 +5321,9 @@
     "showNotFound": "Не вдалося показати це на екрані. Зміна й далі чекає в асистенті.",
     "showSetting": "Показувати зміни на екрані",
     "showSettingHint": "Екран переходить до позиції й показує нове значення до вашого підтвердження.",
-    "toolCatalogProductPrice": "Пропозиція змінити ціну"
+    "toolCatalogProductPrice": "Пропозиція змінити ціну",
+    "showSavedLine": "{field} збережено: {name} {value}",
+    "showBigChange": "Велика зміна: перевірте ціну"
   },
   "tour": {
     "startTour": "Почати огляд",

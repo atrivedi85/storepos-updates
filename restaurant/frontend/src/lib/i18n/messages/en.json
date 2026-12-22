@@ -5321,7 +5321,9 @@
     "showNotFound": "Could not show this on the screen. The change is still waiting in the assistant.",
     "showSetting": "Show changes on screen",
     "showSettingHint": "The screen goes to the item and shows the new value before you confirm.",
-    "toolCatalogProductPrice": "Price change proposal"
+    "toolCatalogProductPrice": "Price change",
+    "showSavedLine": "{field} saved: {name} {value}",
+    "showBigChange": "Big change: check the price"
   },
   "tour": {
     "startTour": "Start tour",

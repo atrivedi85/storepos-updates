@@ -5321,7 +5321,9 @@
     "showNotFound": "Không thể hiển thị trên màn hình. Thay đổi vẫn đang chờ trong trợ lý.",
     "showSetting": "Hiển thị thay đổi trên màn hình",
     "showSettingHint": "Màn hình chuyển đến món và hiển thị giá trị mới trước khi bạn xác nhận.",
-    "toolCatalogProductPrice": "Đề xuất thay đổi giá"
+    "toolCatalogProductPrice": "Đề xuất thay đổi giá",
+    "showSavedLine": "Đã lưu {field}: {name} {value}",
+    "showBigChange": "Thay đổi lớn: hãy kiểm tra giá"
   },
   "tour": {
     "startTour": "Bắt đầu tham quan",

@@ -5321,7 +5321,9 @@
     "showNotFound": "یہ اسکرین پر نہیں دکھایا جا سکا۔ تبدیلی اب بھی اسسٹنٹ میں منتظر ہے۔",
     "showSetting": "تبدیلیاں اسکرین پر دکھائیں",
     "showSettingHint": "اسکرین آئٹم پر جاتی ہے اور آپ کی تصدیق سے پہلے نئی قدر دکھاتی ہے۔",
-    "toolCatalogProductPrice": "قیمت بدلنے کی تجویز"
+    "toolCatalogProductPrice": "قیمت بدلنے کی تجویز",
+    "showSavedLine": "{field} محفوظ ہو گیا: {name} {value}",
+    "showBigChange": "بڑی تبدیلی: قیمت دیکھ لیں"
   },
   "tour": {
     "startTour": "ٹور شروع کریں",

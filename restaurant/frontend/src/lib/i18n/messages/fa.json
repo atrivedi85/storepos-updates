@@ -5321,7 +5321,9 @@
     "showNotFound": "نمایش آن روی صفحه ممکن نشد. تغییر هنوز در دستیار منتظر است.",
     "showSetting": "نمایش تغییرها روی صفحه",
     "showSettingHint": "صفحه به سراغ کالا می‌رود و پیش از تأیید شما مقدار تازه را نشان می‌دهد.",
-    "toolCatalogProductPrice": "پیشنهاد تغییر قیمت"
+    "toolCatalogProductPrice": "پیشنهاد تغییر قیمت",
+    "showSavedLine": "{field} ذخیره شد: {name} {value}",
+    "showBigChange": "تغییر بزرگ: قیمت را بررسی کنید"
   },
   "tour": {
     "startTour": "شروع تور",

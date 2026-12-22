@@ -5321,7 +5321,9 @@
     "showNotFound": "এটি পর্দায় দেখানো যায়নি। পরিবর্তনটি এখনও সহকারীতে অপেক্ষা করছে।",
     "showSetting": "পরিবর্তন পর্দায় দেখান",
     "showSettingHint": "পর্দা আইটেমটিতে যায় এবং আপনি নিশ্চিত করার আগে নতুন মান দেখায়।",
-    "toolCatalogProductPrice": "দাম পরিবর্তনের প্রস্তাব"
+    "toolCatalogProductPrice": "দাম পরিবর্তনের প্রস্তাব",
+    "showSavedLine": "{field} সংরক্ষিত হয়েছে: {name} {value}",
+    "showBigChange": "বড় পরিবর্তন: দাম দেখে নিন"
   },
   "tour": {
     "startTour": "ট্যুর শুরু করুন",

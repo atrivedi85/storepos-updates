@@ -24,7 +24,7 @@ export function isTransientFailure(err: unknown): boolean {
   if (!(err instanceof AiError) || err.usage) return false;
   if (err instanceof ProviderHttpError) {
     // The service already waited its full time for an answer; asking again doubles the wait.
-    if (err.upstreamStatus === 504 && upstreamErrorCode(err.upstreamBody) === 'ai_timeout') {
+    if (upstreamErrorCode(err.upstreamBody) === 'ai_timeout') {
       return false;
     }
     return TRANSIENT_HTTP.has(err.upstreamStatus);

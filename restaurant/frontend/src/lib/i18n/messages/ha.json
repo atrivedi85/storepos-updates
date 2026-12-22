@@ -5321,7 +5321,9 @@
     "showNotFound": "Ba a iya nuna wannan a allo ba. Canjin yana nan yana jira a wurin mataimaki.",
     "showSetting": "Nuna canje-canje a allo",
     "showSettingHint": "Allon yana zuwa wurin kayan kuma yana nuna sabon ƙima kafin ku tabbatar.",
-    "toolCatalogProductPrice": "Shawarar canza farashi"
+    "toolCatalogProductPrice": "Shawarar canza farashi",
+    "showSavedLine": "An ajiye {field}: {name} {value}",
+    "showBigChange": "Babban canji: duba farashin"
   },
   "tour": {
     "startTour": "Fara rangadin",

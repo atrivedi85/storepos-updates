@@ -34,7 +34,12 @@ export type TrivediAiStatus = {
   otherServiceInUse: boolean;
 };
 
-export type TrivediAiTestResult = { state: TrivediAiTestState; retryAfterSeconds?: number };
+export type TrivediAiTestResult = {
+  state: TrivediAiTestState;
+  retryAfterSeconds?: number;
+  /** The service's own short sentence (for example: update the program on the AI computer). */
+  message?: string;
+};
 
 export function isTrivediAiKeyFormat(value: unknown): value is string {
   return typeof value === 'string' && TRIVEDIAI_KEY_PATTERN.test(value.trim());

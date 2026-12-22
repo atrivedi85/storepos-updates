@@ -5,10 +5,16 @@
 import { strict as assert } from 'node:assert';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import type { AiProposalChange } from '../shared/ai';
+import { AI_SEMANTIC_TOOL_NAMES, AI_TOOL_IDS, type AiProposalChange } from '../shared/ai';
+import {
+  TOOL_LABEL_KEYS,
+  proposalTitleKeys,
+  toolLabelKey,
+} from '../frontend/src/components/ai/tool-labels';
 import {
   WALKTHROUGH_TARGETS,
   canAutoShowFrom,
+  isBigPriceChange,
   planProposalWalkthrough,
   planWalkthrough,
 } from '../frontend/src/lib/ai-walkthrough/registry';
@@ -19,6 +25,7 @@ import {
   shouldSave,
   typedText,
   typingSteps,
+  walkthroughEndNotice,
   walkthroughReducer,
   walkthroughShowMs,
   walkthroughTimerMs,
@@ -351,5 +358,109 @@ assert.ok(
 );
 const charges = read('frontend/src/components/settings/ChargesSettingsCard.tsx');
 assert.ok(charges.includes('data-ai-row={charge.id}') && charges.includes('data-ai-field="value"'));
+
+// Every tool has a plain name, in every place a tool id becomes words, so "unknown" cannot come back.
+const english = JSON.parse(read('frontend/src/lib/i18n/messages/en.json')).ai as Record<
+  string,
+  string
+>;
+for (const id of [...AI_TOOL_IDS, ...AI_SEMANTIC_TOOL_NAMES]) {
+  const key = toolLabelKey(id.replace(/\./g, '_'));
+  assert.ok(key, `tool ${id} has a label`);
+  assert.ok(english[key!]?.trim(), `the label of ${id} has wording`);
+  assert.notEqual(english[key!].toLowerCase(), 'unknown');
+}
+// The tools in the code are the ones in the list above: a new tool file cannot skip the label.
+const definitionDir = path.join(__dirname, '..', 'main/services/ai/tools/definitions');
+for (const file of fs.readdirSync(definitionDir)) {
+  const source = fs.readFileSync(path.join(definitionDir, file), 'utf8');
+  for (const match of source.matchAll(/^\s+id: '([a-z_.]+)',$/gm)) {
+    assert.ok(toolLabelKey(match[1].replace(/\./g, '_')), `tool ${match[1]} (${file}) has a label`);
+  }
+}
+for (const key of Object.values(TOOL_LABEL_KEYS)) assert.ok(english[key], `${key} is worded`);
+assert.equal(english[toolLabelKey('catalog_product_price')!], 'Price change');
+assert.deepEqual(proposalTitleKeys([change(), change({ id: 'x' })]), ['toolCatalogProductPrice']);
+assert.deepEqual(
+  proposalTitleKeys([
+    change(),
+    change({ tool: 'catalog.product.update' as AiProposalChange['tool'] }),
+  ]),
+  ['toolCatalogProductPrice', 'toolCatalogProductUpdate'],
+);
+assert.deepEqual(proposalTitleKeys([{ tool: 'made.up' }]), ['toolGeneric'], 'never "unknown"');
+const cardSource = read('frontend/src/components/ai/AiProposalSection.tsx');
+assert.ok(!cardSource.includes('{proposal.modelId}'), 'the card is not headed by a model id');
+
+// The "Stopped" notice: only when a person stops or cancels, never after Confirm, never mid-show.
+for (let i = 0; i <= toReady.length; i += 1) {
+  assert.equal(
+    walkthroughEndNotice(run(toReady.slice(0, i)).state),
+    null,
+    'no notice while it runs',
+  );
+}
+assert.equal(walkthroughEndNotice(run([...toReady, { type: 'confirm' }]).state), null);
+assert.equal(
+  walkthroughEndNotice(run([...toReady, { type: 'confirm' }, { type: 'saveOk' }]).state),
+  'saved',
+);
+assert.equal(
+  walkthroughEndNotice(
+    run([...toReady, { type: 'confirm' }, { type: 'touch' }, { type: 'saveOk' }, { type: 'stop' }])
+      .state,
+  ),
+  'saved',
+  'a saved change is never reported as stopped',
+);
+assert.equal(
+  walkthroughEndNotice(run([...toReady, { type: 'confirm' }, { type: 'saveFailed' }]).state),
+  'saveFailed',
+);
+assert.equal(walkthroughEndNotice(run([...toReady, { type: 'cancel' }]).state), 'stopped');
+assert.equal(walkthroughEndNotice(run([...toReady, { type: 'touch' }]).state), 'stopped');
+assert.equal(walkthroughEndNotice(run([start(), { type: 'stop' }]).state), 'stopped');
+assert.equal(walkthroughEndNotice(run([start(), { type: 'notFound' }]).state), 'notFound');
+assert.equal((host.match(/showStopped/g) ?? []).length, 1, 'one place says Stopped');
+assert.ok(
+  /notice === 'stopped'\) \{\s+toast\(t\('showStopped'\)/.test(host),
+  'and only for that notice',
+);
+assert.ok(/toast\.dismiss\(SHOW_TOAST_ID\)/.test(host), 'a new show clears the last notice');
+assert.ok(!host.includes("tSettings('allSaved')"), 'the saved notice says what was saved');
+assert.equal(english.showSavedLine, '{field} saved: {name} {value}');
+
+// Big change: more than three times, or less than a third; presentation only.
+const big: [number, number, boolean][] = [
+  [3.75, 12.99, true],
+  [11.5, 12.99, false],
+  [10, 30, false],
+  [10, 30.01, true],
+  [9, 3, false],
+  [9, 2.99, true],
+  [12.99, 1.29, true],
+  [10, 0, true],
+  [0, 12.99, false],
+  [-1, 5, false],
+];
+for (const [before, after, expected] of big) {
+  assert.equal(isBigPriceChange(before, after), expected, `${before} -> ${after}`);
+  assert.equal(planWalkthrough(change({ before, after }))!.bigChange, expected);
+}
+assert.equal(isBigPriceChange('3.75', 12.99), false);
+assert.equal(isBigPriceChange(3.75, Number.NaN), false);
+assert.equal(planWalkthrough(change({ field: 'name', before: 'A', after: 'B' }))!.bigChange, false);
+assert.equal(charge.bigChange, false, 'only prices are checked');
+assert.ok(host.includes('ai-show-big-change') && host.includes("t('showBigChange')"));
+const rowSource = read('frontend/src/components/ai/ProposalChangeRow.tsx');
+assert.ok(
+  rowSource.includes('ai-big-change') &&
+    rowSource.includes('isBigPriceChange(change.before, change.after)'),
+);
+assert.equal(english.showBigChange, 'Big change: check the price');
+assert.ok(
+  !/isBigPriceChange|BIG_PRICE/.test(read('main/services/ai/proposals/product.ts')),
+  'the backend rules are unchanged',
+);
 
 console.log('ai-show-me tests passed');

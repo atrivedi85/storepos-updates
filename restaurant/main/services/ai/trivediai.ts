@@ -156,7 +156,10 @@ export async function testTrivediAi(): Promise<TrivediAiTestResult> {
         };
         break;
       case 'ai_offline':
-        result = { state: 'ai_offline' };
+        result = {
+          state: 'ai_offline',
+          ...(failure.details?.serviceMessage ? { message: failure.message } : {}),
+        };
         break;
       case 'rate_limited':
         result = {
@@ -171,7 +174,10 @@ export async function testTrivediAi(): Promise<TrivediAiTestResult> {
         result = { state: 'offline_mode' };
         break;
       default:
-        result = { state: 'unreachable' };
+        result = {
+          state: 'unreachable',
+          ...(failure.details?.serviceMessage ? { message: failure.message } : {}),
+        };
     }
   }
   getDatabase()

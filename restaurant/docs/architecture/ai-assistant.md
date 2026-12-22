@@ -798,6 +798,12 @@ assignment decides whether it is used.
 - **Address.** The installed program always uses the fixed address. A development build reads
   `RESTAURANT_DESK_TAI_URL` when it is a loopback HTTP address, which is how the tests point it at
   `tests/helpers/mock-trivediai.cjs`.
+- **Errors.** An OpenAI-style error body is mapped by its `error.code` first (`invalid_api_key`,
+  `access_denied`, `rate_limit_exceeded`, `ai_offline`, `ai_timeout`, `request_too_large`,
+  `not_found`) and by the HTTP status otherwise; `error.type` is not used. An `error` line inside a
+  stream is classified the same way. For a 503 the service's own sentence is passed on
+  (`details.serviceMessage`) when it is one plain line of at most 200 characters without markup,
+  addresses or key-like text; the plain "not connected" case keeps the app's translated sentence.
 - **Slow local models.** `openai-compatible` and `local` providers wait 150 seconds for a plain
   reply and 240 seconds for a streamed one, longer than the 120 seconds TrivediAI allows itself.
   Comment lines in the event stream are ignored. Tool arguments that fail to parse are repaired
@@ -825,6 +831,11 @@ script.
   `applySelected`, which posts `POST /api/ai/proposals/:id/apply` with the shown change ids, so
   permissions, audit and undo are those of the card. After a save the page content is remounted
   to reload its data.
+- **Notices and warnings.** A saved change is announced with its field, name and value
+  (`showSavedLine`); "Stopped" appears only after a person stops or cancels
+  (`walkthroughEndNotice`). A price above three times or below a third of the current one
+  (`isBigPriceChange`, display only) shows "Big change: check the price" on the card and in the
+  Confirm box. Card titles come from `tool-labels.ts`, which a test keeps complete.
 - **Starting it.** Each proposal card with a showable selected change has a Show me button. With
   "Show changes on screen" on (a per-device preference, default on) a proposal produced by the
   turn that just finished is shown at once, except on `/pos` and `/kds`.

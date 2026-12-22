@@ -5321,7 +5321,9 @@
     "showNotFound": "Das konnte nicht auf dem Bildschirm gezeigt werden. Die Änderung wartet weiter im Assistenten.",
     "showSetting": "Änderungen auf dem Bildschirm zeigen",
     "showSettingHint": "Der Bildschirm geht zum Artikel und zeigt den neuen Wert, bevor Sie bestätigen.",
-    "toolCatalogProductPrice": "Vorschlag für Preisänderung"
+    "toolCatalogProductPrice": "Vorschlag für Preisänderung",
+    "showSavedLine": "{field} gespeichert: {name} {value}",
+    "showBigChange": "Große Änderung: Preis prüfen"
   },
   "tour": {
     "startTour": "Rundgang starten",

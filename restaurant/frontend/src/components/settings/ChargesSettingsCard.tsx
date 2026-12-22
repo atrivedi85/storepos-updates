@@ -289,10 +289,12 @@ export function ChargesSettingsCard({ canManage }: { canManage: boolean }) {
                 <p data-ai-field="name" className="font-medium text-foreground truncate">
                   {charge.name}
                 </p>
-                <p data-ai-field="value" className="text-xs text-muted-foreground">
-                  {charge.type === 'percentage'
-                    ? t('chargePercentValue', { value: charge.value })
-                    : t('chargeFixedValue', { value: fmt(charge.value) })}
+                <p className="text-xs text-muted-foreground">
+                  <span data-ai-field="value">
+                    {charge.type === 'percentage'
+                      ? t('chargePercentValue', { value: charge.value })
+                      : t('chargeFixedValue', { value: fmt(charge.value) })}
+                  </span>
                   {' · '}
                   {charge.calculation_basis === 'net' ? t('chargeBasisNet') : t('chargeBasisGross')}
                   {' · '}

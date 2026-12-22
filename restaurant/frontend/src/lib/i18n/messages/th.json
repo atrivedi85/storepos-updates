@@ -5321,7 +5321,9 @@
     "showNotFound": "แสดงบนหน้าจอไม่ได้ การเปลี่ยนแปลงยังรออยู่ในผู้ช่วย",
     "showSetting": "แสดงการเปลี่ยนแปลงบนหน้าจอ",
     "showSettingHint": "หน้าจอจะไปที่รายการและแสดงค่าใหม่ก่อนที่คุณจะยืนยัน",
-    "toolCatalogProductPrice": "ข้อเสนอเปลี่ยนราคา"
+    "toolCatalogProductPrice": "ข้อเสนอเปลี่ยนราคา",
+    "showSavedLine": "บันทึก{field}แล้ว: {name} {value}",
+    "showBigChange": "เปลี่ยนแปลงมาก: โปรดตรวจสอบราคา"
   },
   "tour": {
     "startTour": "เริ่มทัวร์",

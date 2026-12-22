@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { ProposalDiscernmentCue } from './ProposalDiscernmentCue';
 import type { PendingProposal, UndoableBatch } from './panel-helpers';
 import { ProposalChangeRow, changeSummary } from './ProposalChangeRow';
+import { proposalTitleKeys } from './tool-labels';
 
 type AiProposalSectionProps = {
   proposals: readonly PendingProposal[];
@@ -48,7 +49,11 @@ export function AiProposalSection({
             data-testid="ai-proposal-card"
             className="space-y-2 rounded-xl border border-border bg-background p-3 text-xs"
           >
-            <div className="font-semibold">{proposal.modelId}</div>
+            <div className="font-semibold" data-testid="ai-proposal-title">
+              {proposalTitleKeys(proposal.changes)
+                .map((key) => t(key))
+                .join(', ')}
+            </div>
             <ul className="space-y-1.5">
               {proposal.changes.map((change) => (
                 <li key={change.id} className="flex items-start gap-2">

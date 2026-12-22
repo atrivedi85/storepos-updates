@@ -5321,7 +5321,9 @@
     "showNotFound": "Ora bisa dituduhake ing layar. Owah-owahan isih ngenteni ing asisten.",
     "showSetting": "Tuduhna owah-owahan ing layar",
     "showSettingHint": "Layar tumuju menyang barang lan nuduhake nilai anyar sadurunge sampeyan konfirmasi.",
-    "toolCatalogProductPrice": "Usulan owah-owahan rega"
+    "toolCatalogProductPrice": "Usulan owah-owahan rega",
+    "showSavedLine": "{field} wis disimpen: {name} {value}",
+    "showBigChange": "Owah-owahan gedhe: priksa regane"
   },
   "tour": {
     "startTour": "Miwiti tur",

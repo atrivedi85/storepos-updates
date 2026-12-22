@@ -5321,7 +5321,9 @@
     "showNotFound": "इसे स्क्रीन पर नहीं दिखाया जा सका। बदलाव अब भी सहायक में इंतज़ार कर रहा है।",
     "showSetting": "बदलाव स्क्रीन पर दिखाएँ",
     "showSettingHint": "स्क्रीन उस आइटम पर जाती है और आपकी पुष्टि से पहले नया मान दिखाती है।",
-    "toolCatalogProductPrice": "कीमत बदलने का प्रस्ताव"
+    "toolCatalogProductPrice": "कीमत बदलने का प्रस्ताव",
+    "showSavedLine": "{field} सहेजा गया: {name} {value}",
+    "showBigChange": "बड़ा बदलाव: कीमत जाँच लें"
   },
   "tour": {
     "startTour": "टूर शुरू करें",

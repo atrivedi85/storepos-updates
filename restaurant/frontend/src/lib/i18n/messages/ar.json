@@ -5321,7 +5321,9 @@
     "showNotFound": "تعذّر عرض هذا على الشاشة. التغيير ما زال بانتظارك في المساعد.",
     "showSetting": "عرض التغييرات على الشاشة",
     "showSettingHint": "تنتقل الشاشة إلى الصنف وتعرض القيمة الجديدة قبل أن تؤكد.",
-    "toolCatalogProductPrice": "اقتراح تغيير السعر"
+    "toolCatalogProductPrice": "اقتراح تغيير السعر",
+    "showSavedLine": "تم حفظ {field}: {name} {value}",
+    "showBigChange": "تغيير كبير: تحقق من السعر"
   },
   "tour": {
     "startTour": "ابدأ الجولة",

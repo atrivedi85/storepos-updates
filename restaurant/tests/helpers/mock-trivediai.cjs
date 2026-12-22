@@ -8,8 +8,12 @@
  * Each call to /chat/completions takes the next scripted reply:
  *   { text }                               a plain answer
  *   { toolCalls: [{ name, arguments }] }   arguments: an object, or a string sent exactly as given
- *   { error: 401|403|400|413|429|503|504, retryAfter } one of the contract's errors
- * plus optional { keepAlives: n } (comment lines before the answer) and { delayMs }.
+ *   { error: 400|401|403|404|413|429|503|504, retryAfter, message, code } one of the contract's
+ *                                          errors: the contract word is in error.code, the usual
+ *                                          OpenAI kind in error.type
+ *   { streamError: 503, text }             text first, then the error as one line inside the stream
+ * plus optional { keepAlives: n } (comment lines before the answer), { delayMs } and { split: true }
+ * (tool-call arguments in two fragments; the real service sends tool calls whole, at the end).
  * With nothing scripted it answers "OK".
  */
 const http = require('node:http');
@@ -17,24 +21,40 @@ const { randomBytes } = require('node:crypto');
 
 const MAX_BODY_BYTES = 1_500_000;
 
+// status: [error.code (the contract word), error.type (the usual OpenAI kind), message]
 const ERRORS = {
-  400: ['invalid_request_error', 'That request could not be read.'],
-  401: ['invalid_api_key', 'That key is not right. Copy it again from My account.'],
-  403: ['access_denied', 'This key is switched off.'],
-  413: ['request_too_large', 'That is too much to send at once.'],
-  429: ['rate_limit_exceeded', 'The AI is busy. Try again in a moment.'],
-  503: ['ai_offline', 'The AI computer is not connected right now.'],
-  504: ['ai_timeout', 'The AI took too long to answer.'],
+  400: ['invalid_request_error', 'invalid_request_error', 'That request could not be read.'],
+  401: [
+    'invalid_api_key',
+    'authentication_error',
+    'That key is not right. Copy it again from My account.',
+  ],
+  403: ['access_denied', 'permission_error', 'This key is switched off.'],
+  404: ['not_found', 'invalid_request_error', 'That model is not available for this key.'],
+  413: ['request_too_large', 'invalid_request_error', 'That is too much to send at once.'],
+  429: ['rate_limit_exceeded', 'rate_limit_error', 'The AI is busy. Try again in a moment.'],
+  503: ['ai_offline', 'server_error', 'The AI computer is not connected right now.'],
+  504: ['ai_timeout', 'server_error', 'The AI took too long to answer.'],
 };
+
+function errorBody(status, override = {}) {
+  const [code, type, message] = ERRORS[status] ?? ERRORS[400];
+  return {
+    error: {
+      message: override.message ?? message,
+      type: override.type ?? type,
+      code: override.code ?? code,
+    },
+  };
+}
 
 function makeKey() {
   return `rdk_${randomBytes(48).toString('base64url').slice(0, 43)}`;
 }
 
-function sendError(res, status, extraHeaders = {}) {
-  const [code, message] = ERRORS[status] ?? ERRORS[400];
+function sendError(res, status, extraHeaders = {}, override = {}) {
   res.writeHead(status, { 'Content-Type': 'application/json', ...extraHeaders });
-  res.end(JSON.stringify({ error: { message, type: code, code } }));
+  res.end(JSON.stringify(errorBody(status, override)));
 }
 
 function wireToolCalls(reply) {
@@ -85,7 +105,7 @@ async function startMockTrivediAi(options = {}) {
     if (reply.error) {
       const headers =
         reply.retryAfter !== undefined ? { 'Retry-After': String(reply.retryAfter) } : {};
-      return sendError(res, reply.error, headers);
+      return sendError(res, reply.error, headers, { message: reply.message, code: reply.code });
     }
     const calls = wireToolCalls(reply);
     const text = reply.text ?? (calls.length > 0 ? '' : 'OK');
@@ -130,7 +150,18 @@ async function startMockTrivediAi(options = {}) {
     for (let i = 0; i < (reply.keepAlives ?? 0); i += 1) res.write(': keep-alive\n\n');
     chunk({ role: 'assistant', content: '' });
     for (const piece of text.match(/\S+\s*/g) ?? []) chunk({ content: piece });
-    for (const call of calls) {
+    if (reply.streamError) {
+      // A failure inside the stream: one error line, then the end marker.
+      res.write(
+        `data: ${JSON.stringify(errorBody(reply.streamError, { message: reply.message }))}\n\n`,
+      );
+      return res.end('data: [DONE]\n\n');
+    }
+    if (calls.length > 0 && !reply.split) {
+      // The real service sends tool calls whole, in one chunk at the end of the stream.
+      chunk({ tool_calls: calls });
+    }
+    for (const call of reply.split ? calls : []) {
       const [first = '', second] = splitInTwo(call.function.arguments);
       chunk({
         tool_calls: [

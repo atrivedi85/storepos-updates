@@ -5321,7 +5321,9 @@
     "showNotFound": "Bu ekranda gösterilemedi. Değişiklik asistanda bekliyor.",
     "showSetting": "Değişiklikleri ekranda göster",
     "showSettingHint": "Ekran ürüne gider ve siz onaylamadan önce yeni değeri gösterir.",
-    "toolCatalogProductPrice": "Fiyat değişikliği önerisi"
+    "toolCatalogProductPrice": "Fiyat değişikliği önerisi",
+    "showSavedLine": "{field} kaydedildi: {name} {value}",
+    "showBigChange": "Büyük değişiklik: fiyatı kontrol edin"
   },
   "tour": {
     "startTour": "Turu başlat",

@@ -5321,7 +5321,9 @@
     "showNotFound": "Impossible de le montrer à l'écran. Le changement attend toujours dans l'assistant.",
     "showSetting": "Montrer les changements à l'écran",
     "showSettingHint": "L'écran va jusqu'à l'article et montre la nouvelle valeur avant votre confirmation.",
-    "toolCatalogProductPrice": "Proposition de changement de prix"
+    "toolCatalogProductPrice": "Proposition de changement de prix",
+    "showSavedLine": "{field} enregistré : {name} {value}",
+    "showBigChange": "Grand écart : vérifiez le prix"
   },
   "tour": {
     "startTour": "Démarrer la visite",

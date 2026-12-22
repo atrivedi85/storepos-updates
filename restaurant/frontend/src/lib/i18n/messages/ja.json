@@ -5321,7 +5321,9 @@
     "showNotFound": "画面に表示できませんでした。変更はアシスタントで待機しています。",
     "showSetting": "変更を画面に表示する",
     "showSettingHint": "確認の前に、画面がその項目へ移動して新しい値を表示します。",
-    "toolCatalogProductPrice": "価格変更の提案"
+    "toolCatalogProductPrice": "価格変更の提案",
+    "showSavedLine": "{field}を保存しました: {name} {value}",
+    "showBigChange": "大きな変更です。価格を確認してください"
   },
   "tour": {
     "startTour": "ツアーを開始",

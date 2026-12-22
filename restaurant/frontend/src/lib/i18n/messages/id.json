@@ -5321,7 +5321,9 @@
     "showNotFound": "Tidak dapat ditunjukkan di layar. Perubahan masih menunggu di asisten.",
     "showSetting": "Tunjukkan perubahan di layar",
     "showSettingHint": "Layar membuka item dan menunjukkan nilai baru sebelum Anda mengonfirmasi.",
-    "toolCatalogProductPrice": "Usulan perubahan harga"
+    "toolCatalogProductPrice": "Usulan perubahan harga",
+    "showSavedLine": "{field} disimpan: {name} {value}",
+    "showBigChange": "Perubahan besar: periksa harganya"
   },
   "tour": {
     "startTour": "Mulai tur",

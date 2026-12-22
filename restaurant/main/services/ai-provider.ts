@@ -21,6 +21,7 @@ import {
 } from './ai-provider-errors';
 import { requestSse } from './ai-provider-stream';
 import { normalizeProviderUsage } from './ai/usage-payload';
+import { statusForUpstreamCode, upstreamErrorCode } from './ai/errors';
 import { FloCreditsProvider } from './ai/credits/provider';
 import { isValidAiApiKeyFormat, OPENROUTER_BASE_URL, stripTrailingSlashes } from './ai-credentials';
 
@@ -715,7 +716,9 @@ export class OpenAiCompatibleProvider implements AiProvider {
         return;
       }
       if (chunk.error && typeof chunk.error === 'object') {
-        throw new AiError(502, 'AI provider reported an error while streaming');
+        // A failure inside the stream carries the same error object as a failed request.
+        const body = JSON.stringify({ error: chunk.error }).slice(0, 4096);
+        throw new ProviderHttpError(statusForUpstreamCode(upstreamErrorCode(body)), body);
       }
       if (typeof chunk.model === 'string' && chunk.model) model = chunk.model;
       if (chunk.usage && typeof chunk.usage === 'object') usage = chunk.usage;

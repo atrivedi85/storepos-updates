@@ -275,11 +275,28 @@ async function main(): Promise<void> {
   assertEqualOrThrow(undone.status, 200, 'undo works');
   assertEqualOrThrow(price(), 11.5, 'the old price is back');
 
-  // The same change streamed: the tool call arrives in fragments and is still exact.
+  // The same change streamed: whole tool call at the end (as the service sends it), then in fragments.
   mock.reset();
   mock.next(
     {
       keepAlives: 2,
+      toolCalls: [
+        { name: 'catalog_product_price', arguments: { product_id: 'prod-burger', price: 12.99 } },
+      ],
+    },
+    { text: 'Ready for you to check.' },
+  );
+  const whole = (await stream({ message: 'make the cheeseburger 12.99' })).find(
+    (event) => event.event === 'done',
+  );
+  assertOrThrow(whole?.data.proposalId, 'a tool call sent whole at the end prepares the proposal');
+  assertEqualOrThrow(price(), 11.5, 'and saves nothing');
+  await post(`/proposals/${whole!.data.proposalId}/discard`);
+  mock.reset();
+  mock.next(
+    {
+      keepAlives: 2,
+      split: true,
       toolCalls: [
         { name: 'catalog_product_price', arguments: { product_id: 'prod-burger', price: 12.99 } },
       ],
@@ -420,6 +437,73 @@ async function main(): Promise<void> {
   assertEqualOrThrow(mock.requests.length, 1, 'a 120 second timeout is not silently repeated');
   const tooLarge = await failing({ error: 413 });
   assertEqualOrThrow(tooLarge.code, 'context_limit', '413 asks for a shorter conversation');
+  // The contract word in error.code decides, whatever the status or error.type say.
+  const byCode = await failing({ error: 500, code: 'ai_offline' }, 2);
+  assertEqualOrThrow(byCode.code, 'ai_offline', 'error.code wins over the HTTP status');
+  const typeOnly = await failing({ error: 400, code: 'rate_limit_exceeded' });
+  assertEqualOrThrow(typeOnly.code, 'rate_limited', 'error.code wins over error.type');
+  const notFound = await failing({ error: 404 });
+  assertEqualOrThrow(notFound.code, 'model_unavailable', 'not_found asks for another model');
+  // A 503 with the service's own short sentence shows that sentence; a long or odd one does not.
+  const UPDATE = 'The AI computer needs an update. Please update Trivedi Home on the Mac.';
+  const needsUpdate = await failing({ error: 503, message: UPDATE }, 2);
+  assertEqualOrThrow(needsUpdate.code, 'ai_offline', 'still the offline code');
+  assertEqualOrThrow(
+    needsUpdate.message,
+    `${UPDATE} The register keeps working.`,
+    'the service sentence is shown',
+  );
+  assertEqualOrThrow(
+    needsUpdate.details.serviceMessage,
+    true,
+    'and marked as the service own words',
+  );
+  for (const odd of [
+    'x'.repeat(400),
+    `Key ${realKey} failed`,
+    'See https://evil.example/fix now',
+    '<b>broken</b> page',
+  ]) {
+    const plain = await failing({ error: 503, message: odd }, 2);
+    assertEqualOrThrow(
+      plain.message,
+      'The AI computer is not connected right now. The register keeps working.',
+      'a long, key-like or odd sentence falls back to the fixed one',
+    );
+  }
+  mock.reset();
+  mock.next({ error: 503, message: UPDATE });
+  const testUpdate = await test();
+  assertEqualOrThrow(testUpdate.state, 'ai_offline', 'test: offline state');
+  assertOrThrow(testUpdate.message.startsWith(UPDATE), 'test: with the service sentence');
+  // A failure inside the stream, after some text: one error line before the end marker.
+  mock.reset();
+  mock.next({ text: 'Let me look', streamError: 503 });
+  const midStream = await stream({ message: 'Hi' });
+  const midError = midStream.find((event) => event.event === 'error');
+  assertEqualOrThrow(midError?.data.code, 'ai_offline', 'a mid-stream error keeps its code');
+  assertEqualOrThrow(mock.requests.length, 1, 'nothing is retried once text has streamed');
+  assertOrThrow(
+    !midStream.some((event) => event.event === 'done'),
+    'the broken reply is not saved',
+  );
+  mock.reset();
+  mock.next({ text: 'One moment', streamError: 504 });
+  assertEqualOrThrow(
+    (await stream({ message: 'Hi' })).find((event) => event.event === 'error')?.data.code,
+    'timeout',
+    'a mid-stream timeout is a timeout',
+  );
+  // The models list may name real models besides trivediai; the app keeps asking for trivediai.
+  const models = await fetch(`${mock.baseUrl}/models`, {
+    headers: { Authorization: `Bearer ${realKey}` },
+  }).then((res) => res.json());
+  assertOrThrow(models.data.length > 1 && models.data[0].id === 'trivediai', 'models list shape');
+  mock.reset();
+  mock.next({ text: 'Hello' });
+  await post('/chat', { message: 'Hi' });
+  assertEqualOrThrow(mock.requests[0].body.model, 'trivediai', 'chat asks for trivediai');
+
   // A streamed turn that fails before any text answers with the same body.
   mock.reset();
   mock.next({ error: 503 }, { error: 503 });

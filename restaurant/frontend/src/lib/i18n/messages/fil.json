@@ -5321,7 +5321,9 @@
     "showNotFound": "Hindi ito maipakita sa screen. Naghihintay pa rin ang pagbabago sa assistant.",
     "showSetting": "Ipakita ang mga pagbabago sa screen",
     "showSettingHint": "Pupunta ang screen sa item at ipapakita ang bagong halaga bago mo kumpirmahin.",
-    "toolCatalogProductPrice": "Mungkahing pagbabago ng presyo"
+    "toolCatalogProductPrice": "Mungkahing pagbabago ng presyo",
+    "showSavedLine": "Na-save ang {field}: {name} {value}",
+    "showBigChange": "Malaking pagbabago: suriin ang presyo"
   },
   "tour": {
     "startTour": "Simulan ang tour",
