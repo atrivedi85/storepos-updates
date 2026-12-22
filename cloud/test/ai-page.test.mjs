@@ -472,3 +472,76 @@ test('answers: a table is drawn as a table in its own sideways-scrolling box', a
     assert.match(css, /\.tbl\{[^}]*overflow-x:auto/);
   } finally { p.close(); }
 });
+
+test('phone: the ad options are one button and a sheet with every choice; the lists keep the values', async () => {
+  const p = await openPage(OK, { phone: true, status: { ad: { ready: true, voice: true } } });
+  try {
+    q1(p, '#clip').click(); q1(p, '#tlist [data-tmode="ad"]').click();
+    assert.equal(q1(p, '#adSumT').textContent, 'Tall (phone) · About 15 s · AI voice, woman');
+    q1(p, '#adSum').click(); assert.ok(q1(p, '#adsheet').hasAttribute('open'), 'the sheet did not open');
+    assert.deepEqual([...p.w.document.querySelectorAll('#adbody legend')].map(x => x.textContent), ['Shape', 'Length', 'Voice', 'Your photos']);
+    q1(p, '[data-adv="adShape"][data-v="wide"]').click(); q1(p, '[data-adv="adLen"][data-v="60"]').click(); q1(p, '[data-adv="adVoice"][data-v="man"]').click();
+    assert.equal(q1(p, '#adShape').value, 'wide'); assert.equal(q1(p, '#adLen').value, '60');
+    assert.equal(q1(p, '[data-adv="adShape"][data-v="wide"]').getAttribute('aria-checked'), 'true');
+    assert.equal(q1(p, '#adSumT').textContent, 'Wide · About 1 min · AI voice, man');
+    assert.equal(p.w.trivediAI.back(), true, 'Back closes the sheet'); assert.ok(!q1(p, '#adsheet').hasAttribute('open'));
+    assert.match(css, /html\.ph \.dk #adOpts>\.opt,html\.ph \.dk #adOpts>\.btn\{display:none\}/);
+    assert.deepEqual(p.errors, []);
+  } finally { p.close(); }
+});
+
+test('uncensored models switch: only the owner with such a model sees it, off at first, and it asks the server', async () => {
+  const none = await openPage(OK, { status: { admin: true, uncensored: { on: false, count: 0 } } });
+  try { assert.ok(!q1(none, '#uncSw')); } finally { none.close(); }
+  const other = await openPage(OK, {});
+  try { assert.ok(!q1(other, '#uncSw')); } finally { other.close(); }
+  const p = await openPage(OK, { status: { admin: true, uncensored: { on: false, count: 2 } } });
+  try {
+    const sw = q1(p, '#uncSw'); assert.ok(sw && !sw.checked);
+    sw.click();
+    assert.ok(await until(() => p.calls.some(c => c.url === '/api/tai/safety' && c.method === 'POST')));
+    assert.deepEqual(p.calls.find(c => c.url === '/api/tai/safety').body, { uncensored: true });
+  } finally { p.close(); }
+});
+
+test('a refused picture shows the plain message in the chat', async () => {
+  const p = await openPage([{ text: '', next: 0, done: true, make: { mode: 'image', prompt: 'x', shape: 'auto' } }], { before: w => { const f = w.fetch; w.fetch = (u, o) => (String(u) === '/api/tai/media' ? Promise.resolve({ ok: false, status: 400, json: async () => ({ error: 'I can\'t make that. TrivediAI is for ages 13 and up.', refused: true }) }) : f(u, o)); } });
+  try { await p.ask('draw it'); assert.ok(await until(() => p.thread().includes('for ages 13 and up')), p.thread()); }
+  finally { p.close(); }
+});
+
+test('large text: iPhone\'s text size sets the root size, within limits, and the phone screens are written in rem', () => {
+  const src = fs.readFileSync(path.join(root, 'cloud/site/ai/textsize.js'), 'utf8');
+  for (const page of ['cloud/site/ai/index.html', 'cloud/site/ai/code/index.html']) assert.match(fs.readFileSync(path.join(root, page), 'utf8'), /textsize\.js\?v=/);
+  const run = (ua, apple) => {
+    const dom = new JSDOM('<!doctype html><body></body>', { runScripts: 'outside-only' }), w = dom.window;
+    Object.defineProperty(w.navigator, 'userAgent', { value: ua });
+    w.getComputedStyle = () => ({ fontSize: apple + 'px' });
+    w.eval(src); const out = w.document.documentElement.style.fontSize; w.close(); return out;
+  };
+  const iphone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)';
+  assert.equal(run(iphone, 17), '16px');     // iPhone's normal size = no change
+  assert.ok(Math.abs(parseFloat(run(iphone, 23)) - 23 * 16 / 17) < 0.001);
+  assert.equal(run(iphone, 53), '28px'); assert.equal(run(iphone, 10), '14px');
+  assert.equal(run('Mozilla/5.0 (Windows NT 10.0)', 23), '');   // computers and Android are left alone
+  for (const f of ['style.css', 'phone.css', 'code/code.css', 'memchart.css', 'gauge.css']) assert.ok(!/font-size:\s*\d[\d.]*px|font:[^;}]*?[ :]\d[\d.]*px[ /]/.test(fs.readFileSync(path.join(root, 'cloud/site/ai', f), 'utf8').replace(/clamp\([^)]*\)/g, '')), 'a px text size is left in ' + f);
+});
+
+test('code page on a phone: the chat page\'s look, big buttons, and in the app no website links', async () => {
+  const dom = new JSDOM(fs.readFileSync(path.join(root, 'cloud/site/ai/code/index.html'), 'utf8').replace(/<script[^>]*><\/script>/g, ''), { url: 'https://trivedipos.com/ai/code/?inapp=1', runScripts: 'outside-only', pretendToBeVisual: true });
+  const w = dom.window;
+  w.matchMedia = q => ({ matches: /max-width/.test(q), addEventListener() {} });
+  w.fetch = url => Promise.resolve({ ok: true, status: 200, json: async () => (String(url).includes('status') ? { can: true, admin: true, name: 'tester', code: { ready: true, model: 'sample', projects: [{ id: 'web', name: 'Website' }] } } : { changes: [] }) });
+  w.eval(fs.readFileSync(path.join(root, 'cloud/site/ai/code/code.js'), 'utf8'));
+  try {
+    assert.ok(await until(() => w.document.querySelector('.hello')), 'the code page did not appear');
+    const root_ = w.document.documentElement; assert.ok(root_.classList.contains('ph') && root_.classList.contains('inapp'));
+    assert.notEqual(w.document.activeElement.id, 'q', 'the keyboard must not jump up on a phone');
+    w.document.querySelector('#menu').click(); assert.ok(w.document.querySelector('#sh').classList.contains('open'));
+    assert.equal(w.document.querySelector('#menu').getAttribute('aria-expanded'), 'true');
+    assert.ok([...w.document.querySelectorAll('.sfoot a')].filter(a => /My account|Home/.test(a.textContent)).every(a => a.closest('.webonly')));
+    const code = fs.readFileSync(path.join(root, 'cloud/site/ai/code/code.css'), 'utf8');
+    assert.match(code, /html\.inapp [^{]*\.webonly\{display:none!important\}/);
+    assert.match(code, /html\.ph \.ib\{width:44px;height:44px/);
+  } finally { w.close(); }
+});

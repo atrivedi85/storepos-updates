@@ -6,6 +6,23 @@
 (function () {
 'use strict';
 const $ = s => document.querySelector(s), app = $('#app');
+// Phones and the owner's apps (Dec 21 2026): the same look and the same rules as the chat page (../app.js).
+const ROOT = document.documentElement;
+const INAPP = (() => { try { if (/[?&]inapp=1(&|$)/.test(location.search)) { sessionStorage.setItem('tai.inapp', '1'); return true; } if (sessionStorage.getItem('tai.inapp') === '1') return true; } catch (e) { /* private mode */ } return !!window.trivediApp || /\bTrivediApp\b/.test(navigator.userAgent || ''); })();
+const PHONE_Q = window.matchMedia ? window.matchMedia('(max-width: 600px)') : null;
+const phone = () => !!(PHONE_Q && PHONE_Q.matches);
+const pageClasses = () => { ROOT.classList.toggle('inapp', INAPP); ROOT.classList.toggle('ph', phone()); };
+pageClasses();
+function fit() {   // the keyboard: the page takes exactly the part of the screen that can be seen
+  const vv = window.visualViewport; if (!vv || vv.scale > 1.05) return;
+  if (phone()) { ROOT.style.setProperty('--vvh', Math.round(vv.height) + 'px'); ROOT.style.setProperty('--vvt', Math.round(vv.offsetTop) + 'px'); }
+  else { ROOT.style.removeProperty('--vvh'); ROOT.style.removeProperty('--vvt'); }
+}
+function drawer(open) {
+  const sh = $('#sh'); if (!sh) return;
+  sh.classList.toggle('open', !!open); $('#menu').setAttribute('aria-expanded', String(!!open));
+  $('.side').inert = !!(window.matchMedia && window.matchMedia('(max-width: 860px)').matches) && !open;   // a closed drawer is not reachable
+}
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.4 6.6L21 11l-6.6 2.4L12 20l-2.4-6.6L3 11l6.6-2.4z"/></svg>';
 const I = {   // small line icons
@@ -52,11 +69,11 @@ function shell() {
     <button type="button" class="snew" id="new">${I.plus}<span>New chat</span></button>
     <div class="shead">Projects</div>
     <nav class="tree" id="list" aria-label="Projects and chats"></nav>
-    <div class="sfoot"><span id="stat"></span><span class="who">${esc(ST.name || '')} · <a href="/account">My account</a> · <a href="/">Home</a></span></div>
+    <div class="sfoot"><span id="stat"></span><span class="who">${esc(ST.name || '')}<span class="webonly"> · <a href="/account">My account</a> · <a href="/">Home</a></span> · <a href="/ai/">Chat</a></span></div>
   </aside>
   <div class="scrim" id="scrim"></div>
   <section class="main">
-    <header class="top"><button type="button" class="ib menu" id="menu" aria-label="Projects and chats">${I.menu}</button><div class="crumb" id="ttl"></div><span class="tsp"></span><button type="button" class="dbtn" id="del" data-act="delete" hidden>${I.trash}<span>Delete chat</span></button></header>
+    <header class="top"><button type="button" class="ib menu" id="menu" aria-label="Projects and chats" aria-expanded="false">${I.menu}</button><div class="crumb" id="ttl"></div><span class="tsp"></span><button type="button" class="dbtn" id="del" data-act="delete" hidden>${I.trash}<span>Delete chat</span></button></header>
     <div class="thread" id="thread"><div class="col" id="col"></div></div>
     <form class="composer" id="cf" autocomplete="off">
       <div class="box">
@@ -80,12 +97,16 @@ function shell() {
   </section></div>`;
   const sh = $('#sh'), q = $('#q');
   $('#new').onclick = () => startNew('');
-  $('#menu').onclick = () => sh.classList.toggle('open'); $('#scrim').onclick = () => sh.classList.remove('open');
+  $('#menu').onclick = () => drawer(!sh.classList.contains('open')); $('#scrim').onclick = () => drawer(false);
+  addEventListener('keydown', e => { if (e.key === 'Escape') drawer(false); });
+  if (PHONE_Q && PHONE_Q.addEventListener) PHONE_Q.addEventListener('change', () => { pageClasses(); fit(); drawer(false); });
+  if (window.visualViewport) { window.visualViewport.addEventListener('resize', fit); window.visualViewport.addEventListener('scroll', fit); fit(); }
+  drawer(false);
   $('#list').onclick = e => {
     const n = e.target.closest('[data-new]'); if (n) { startNew(n.dataset.new); return; }
     const t = e.target.closest('[data-proj]'); if (t) { closed[t.dataset.proj] = !closed[t.dataset.proj]; try { localStorage.setItem('tai.code.closed', JSON.stringify(closed)); } catch (er) { /* none */ } drawList(); return; }
     const dl = e.target.closest('[data-del]'); if (dl) { delChat(dl.dataset.del); return; }
-    const b = e.target.closest('[data-id]'); if (b) { sh.classList.remove('open'); open(b.dataset.id); }
+    const b = e.target.closest('[data-id]'); if (b) { drawer(false); open(b.dataset.id); }
   };
   const th = $('#thread');
   th.addEventListener('scroll', () => { stick = th.scrollHeight - th.scrollTop - th.clientHeight < 160; }, { passive: true });
@@ -108,7 +129,7 @@ function shell() {
 }
 function startNew(project) {
   pick = null; job = null; shots = []; docs = []; newProject = project || '';
-  $('#sh').classList.remove('open'); drawList(); drawMain(); $('#q').value = ''; $('#q').focus();
+  drawer(false); drawList(); drawMain(); $('#q').value = ''; if (!phone() && !INAPP) $('#q').focus();
 }
 function drawList() {
   const ps = ST.code.projects || [];
