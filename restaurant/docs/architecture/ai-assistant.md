@@ -63,7 +63,7 @@ available for non-streaming callers.
   the old pair. After an `error` event or a stop nothing was saved, so **Try again** resends the
   original message.
 - **Errors.** `components/ai/ai-errors.ts` maps each error code to a translated message and its next
-  step: the AI settings for `invalid_credentials`, `model_unavailable`, `capability_unavailable`
+  step: `ai_offline` and `timeout` have their own sentences, and the AI settings for `invalid_credentials`, `model_unavailable`, `capability_unavailable`
   (which shows the server's sentence, because it names the reason), `tool_calling_unsupported`,
   `budget_exceeded`, `request_budget_exceeded`, `insufficient_credits` and `consent_required`; a new
   conversation for `context_limit`; **Try again** when the event is `retryable`. `rate_limited` states
@@ -384,7 +384,8 @@ that opens the normal screen. A tier 2 tool also declares `confirm` (`prepare` a
 | `catalog_propose` (`catalog.propose`)                                     | propose                 | `ai.use`, `catalog.manage`                                           | Stages pending `ai_proposals` for product `name`, `description`, or `is_available` via `prepareProposal()` (committed atomically with the chat turn)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `settings_text_propose` (`settings.text_propose`)                         | propose                 | `ai.use`, `settings.manage`                                          | Stages pending `ai_proposals` for `receipt_footer` or `qr_card_text` via `prepareProposal()` (committed atomically with the chat turn)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `catalog_product_create` (`catalog.product.create`)                       | propose, chat only      | `ai.use`, `catalog.manage`                                           | Stages up to 25 new products (`name`, required `price` the user stated, optional `description`, `category_id`, `is_available`). Never sets tax, cost, stock or discounts; tax stays on the products route default                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| `catalog_product_update` (`catalog.product.update`)                       | propose, chat only      | `ai.use`, `catalog.manage`                                           | Stages edits to product `name`, `description`, `category_id` or `is_available`. Accepts no price, tax, cost, stock or discount field. Offered in place of `catalog_describe` and `catalog_propose`                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `catalog_product_update` (`catalog.product.update`)                       | propose, chat only      | `ai.use`, `catalog.manage`                                           | Stages edits to product `name`, `description`, `category_id` or `is_available`. Accepts no price (see `catalog_product_price`), tax, cost, stock or discount field. Offered in place of `catalog_describe` and `catalog_propose`                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `catalog_product_price` (`catalog.product.price`) | propose, chat only | `ai.use`, `catalog.manage` | Stages a new menu price for one existing product (`product_id`, `price` as the user stated it, 0 to 1,000,000). Refused for a product sold in variants, whose prices live on the variants. Applying writes `products.price`, audits `product.price_changed` and emits `menu.product.price_changed` |
 | `catalog_category_create` (`catalog.category.create`)                     | propose, chat only      | `ai.use`, `catalog.manage`                                           | Stages up to 25 new categories (`name`, optional `description`, `parent_id`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `catalog_category_update` (`catalog.category.update`)                     | propose, chat only      | `ai.use`, `catalog.manage`                                           | Stages edits to category `name`, `description` or `is_available`; it cannot move or delete a category                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `customers_create` (`customers.create`)                                   | propose, chat only      | `ai.use`, `customers.create`                                         | Stages up to 25 new customers (`name`, optional `phone`, `email`, `address`, `notes`). No loyalty points, balances or credit                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
@@ -402,7 +403,7 @@ that opens the normal screen. A tier 2 tool also declares `confirm` (`prepare` a
 | `menu_import_propose` (`menu.import.propose`)                             | prepare only, chat only | `ai.use`, `catalog.import-export`                                    | A draft of up to 120 menu items read from an attachment, as a card that opens the products import review; writes nothing                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 
 `catalog_describe` and `catalog_propose` still run by name and keep their stored proposals, but are
-not offered to the model: `catalog_product_update` does the same job. The six write tools above are
+not offered to the model: `catalog_product_update` does the same job. The seven catalogue and customer write tools above are
 `chatOnly`, so no local MCP token can list, grant or run them. `products` and `general`
 conversations offer the catalogue tools, `customers` and `general` the customer tools.
 
@@ -775,6 +776,59 @@ Demo mode always selects the deterministic mock provider. It refuses API key mod
 read, snapshot, or clear a credential, and makes no network requests, including when optional
 network calls are disabled.
 
+## TrivediAI
+
+TrivediAI is the built-in service of this product (`shared/trivediai.ts`,
+`main/services/ai/trivediai.ts`). It is saved as an `openai-compatible` provider named TrivediAI at
+the fixed address `https://trivedipos.com/api/tai/v1` with the model `trivediai`, so every rule of a
+saved provider applies: the key lives in the vault, consent is per provider, and the chat
+assignment decides whether it is used.
+
+- **Routes (owner, `ai.manage`).** `GET /api/ai/trivediai` returns the status. `POST
+  /api/ai/trivediai/connect` needs `consent: true` and a key shaped `rdk_` plus 43 URL-safe
+  characters; it saves the provider with consent and assigns `chat` to it. `PUT
+  /api/ai/trivediai/enabled` turns the chat assignment on or off and keeps the key. `POST
+  /api/ai/trivediai/test` sends one fixed short message with no store data and no tools and
+  answers with one state: `ok`, `wrong_key`, `switched_off`, `ai_offline`, `busy` (with
+  `retryAfterSeconds`), `timeout`, `unreachable` or `offline_mode`. `DELETE /api/ai/trivediai`
+  removes the provider and its key.
+- **Settings.** `TrivediAiCard` is the first card of Settings, AI assistant: key field, consent,
+  Connect, Test, the on or off switch and "Show changes on screen". The provider list sits under
+  "Other AI services". The Flo Credits card stays hidden.
+- **Address.** The installed program always uses the fixed address. A development build reads
+  `RESTAURANT_DESK_TAI_URL` when it is a loopback HTTP address, which is how the tests point it at
+  `tests/helpers/mock-trivediai.cjs`.
+- **Slow local models.** `openai-compatible` and `local` providers wait 150 seconds for a plain
+  reply and 240 seconds for a streamed one, longer than the 120 seconds TrivediAI allows itself.
+  Comment lines in the event stream are ignored. Tool arguments that fail to parse are repaired
+  only for a code fence or a trailing comma; anything else returns `invalid_arguments` to the
+  model, which may send the call again, and nothing runs.
+
+## Show me
+
+A pending proposal can be shown on screen before it is confirmed. The walkthrough is derived in
+the renderer from the proposal's changes; the model supplies no selector, coordinate, address or
+script.
+
+- **Registry.** `frontend/src/lib/ai-walkthrough/registry.ts` maps `(entityType, field)` to a fixed
+  page and marker: product `price`, `name` and `is_available`, category `name` and `is_available`,
+  the `receipt_footer` setting, and charge `name` and `value`. Creates, unknown fields and ids
+  outside `[A-Za-z0-9_.:-]{1,128}` return no plan, and the change stays a card. Rows carry
+  `data-ai-row` (categories use `data-category-id`) and fields `data-ai-field`; the receipt footer
+  is found by its element id.
+- **State machine.** `machine.ts` moves through `finding`, `toItem`, `toField`, `typing` and
+  `ready`. Only `confirm` in `ready` on the last change leads to `saving`; a touch, a key or Stop
+  ends it from any earlier phase. With reduced motion it jumps from `finding` to `ready`.
+- **Host.** `AiShowMeHost` (mounted in the dashboard layout) navigates with the plan's address,
+  draws the banner, pointer, highlight and the new value over the field, and never clicks or
+  types into the page. A full-screen shield takes the first touch. Confirm calls the panel's
+  `applySelected`, which posts `POST /api/ai/proposals/:id/apply` with the shown change ids, so
+  permissions, audit and undo are those of the card. After a save the page content is remounted
+  to reload its data.
+- **Starting it.** Each proposal card with a showable selected change has a Show me button. With
+  "Show changes on screen" on (a per-device preference, default on) a proposal produced by the
+  turn that just finished is shown at once, except on `/pos` and `/kds`.
+
 ## Flo Credits
 
 `flo-credits` is a built-in provider with no key and no editable fields (`system: true` in the provider
@@ -845,13 +899,14 @@ errors, so classification does not parse message text for them.
 
 | Code                                                                                      | Cause                                                                                                                    | Retryable | Next step the panel offers                              |
 | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | --------- | ------------------------------------------------------- |
-| `invalid_credentials`                                                                     | Provider answered 401 or 403                                                                                             | no        | Open the AI settings                                    |
+| `invalid_credentials`                                                                     | Provider answered 401 or 403; a 403 with the code `access_denied` adds `details.reason = switched_off`                   | no        | Open the AI settings                                    |
 | `insufficient_credits`                                                                    | Provider answered 402, or the Flo Credits balance cannot cover the request                                               | no        | Top up or switch provider in the AI settings            |
 | `account_suspended`, `credits_disabled`, `credits_update_required`, `credits_unavailable` | Flo Credits refused: account suspended, turned off by the server, protocol too old, or not usable now (`details.reason`) | no        | Open the AI settings                                    |
 | `model_unavailable`                                                                       | 404, or a 400 saying the model does not exist                                                                            | no        | Pick another model; a fallback is used first            |
 | `tool_calling_unsupported`                                                                | 400 or 422 about tools, after the no-tools retry                                                                         | no        | Choose a compatible model                               |
 | `rate_limited`                                                                            | 429; `details.retryAfterMs` carries `Retry-After`                                                                        | yes       | Try again, with the wait shown                          |
-| `timeout`, `provider_unreachable`                                                         | Timeout, refused or dropped connection, 5xx                                                                              | yes       | Try again; a fallback is used first                     |
+| `timeout`, `provider_unreachable`                                                         | Timeout (also an upstream 504), refused or dropped connection, other 5xx                                                 | yes       | Try again; a fallback is used first                     |
+| `ai_offline`                                                                              | 503 whose body carries the code `ai_offline` (TrivediAI: the AI computer is not connected)                               | yes       | Try again                                               |
 | `context_limit`                                                                           | 413, or a 400 about context length                                                                                       | no        | Start a new conversation, after one summarise-and-retry |
 | `content_blocked`                                                                         | 400 naming a content or safety policy                                                                                    | no        | Rephrase the request                                    |
 | `capability_unavailable`                                                                  | No usable model for the capability; `details` is `{ capability, reason }`                                                | no        | Open the AI settings                                    |
@@ -863,7 +918,8 @@ errors, so classification does not parse message text for them.
 
 1. A transient failure (429, 408, 500, 502, 503, 504, 529, a timeout, or a refused or dropped
    connection, with no usage billed) is retried once on the same model after about 0.6 to 0.85 seconds.
-   A `Retry-After` of at most 5 seconds sets that pause; a longer one skips the retry.
+   A `Retry-After` of at most 5 seconds sets that pause; a longer one skips the retry. A 504 with the
+   code `ai_timeout` is not retried, because the service already waited its full time.
 2. If the retry fails, or the model is unavailable, each fallback of the assignment is tried once, in
    order. A fallback runs only when its provider has the owner's consent and the model is not stored as
    unsupported for the capability (for chat, also not as unsupported for tool calling). Credentials,
@@ -990,7 +1046,7 @@ change exist:
 
 - **Edits** are field-level `(entityType, entityId, field)` changes with `before`, `after` and
   `expectedUpdatedAt`: product `name`, `description`, `is_available` (mapped to `products.is_active`),
-  `image_url` and `category_id`; category `name`, `description` and `is_available`
+  `image_url`, `category_id` and `price` (only through `catalog.product.price`); category `name`, `description` and `is_available`
   (`categories.is_active`); customer `name`, `phone`, `email`, `address` and `notes`; and the text
   settings `receipt_footer` (`bill_footer_message`) and `qr_card_text` (`table_qr_design.footer`);
   and charge `name`, `value` and `is_active` (the `custom_charges` setting).
@@ -1003,8 +1059,9 @@ change exist:
   is rejected by the tool schema and again by the server, and the tax fields stay on the products
   route default. A customer create never reactivates an inactive customer with the same phone.
 
-Creates and edits accept no price, tax, cost, stock, discount, loyalty, balance or credit field, and
-there is no delete tool. Everything is strictly validated for type, bounds and active rows again at
+Creates and edits accept no tax, cost, stock, discount, loyalty, balance or credit field, and the
+only price edit is the menu price of one product through `catalog.product.price`. There is no
+delete tool. Everything is strictly validated for type, bounds and active rows again at
 apply time, and the renderer's `POST /api/ai/proposals` body goes through the same normalisation as a
 tool's changes; `operation: 'archive'` is rejected there. The apply path requires an explicit
 non-empty selection when `selectedIds` is passed, keeps unselected changes pending on partial apply
@@ -1120,6 +1177,8 @@ npm run test:ai-local-mcp
 npm run test:ai-usage
 npm run test:ai-usage-merge
 npm run test:ai-resilience
+npm run test:trivediai-provider
+npm run test:ai-show-me
 npm run test:ai-degraded-mode
 npm run test:ai-data-lifecycle
 npm run lint

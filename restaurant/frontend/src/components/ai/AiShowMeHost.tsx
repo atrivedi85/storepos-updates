@@ -258,16 +258,15 @@ function Running({ request }: { request: AiShowRequest }) {
     };
     glideMs = TO_ITEM_MS;
   } else if (field && phase !== 'finding') {
-    pointer = {
-      x: field.left + Math.min(field.width - 6, field.width / 2 + 28),
-      y: field.top + field.height / 2 + 4,
-    };
+    // Rest just under the corner of the field, so the value stays readable.
+    pointer = { x: field.left + field.width - 2, y: field.top + field.height + RING };
     glideMs = TO_FIELD_MS;
   }
   if (state.reducedMotion) glideMs = 0;
 
   const typed = typedText(newText, state.typed, state.typeSteps);
-  const dockBelow = field ? field.top + field.height + RING + 14 : 0;
+  const alignEnd = plan.format === 'money' || plan.format === 'number';
+  const dockBelow = field ? field.top + field.height + RING + 44 : 0;
   const dockTop = field
     ? dockBelow + DOCK_HEIGHT <= viewportHeight - EDGE
       ? dockBelow
@@ -321,11 +320,11 @@ function Running({ request }: { request: AiShowRequest }) {
         />
       )}
 
-      {showField && field && (
+      {showField && !showValue && field && (
         <div
           aria-hidden="true"
           data-testid="ai-show-highlight"
-          className="pointer-events-none fixed z-[2302] rounded-lg outline outline-2 outline-primary ring-4 ring-primary/30 motion-safe:transition-all motion-safe:duration-200"
+          className="pointer-events-none fixed z-[2302] rounded-lg outline outline-2 outline-primary ring-4 ring-primary/30"
           style={{
             top: field.top - RING,
             left: field.left - RING,
@@ -338,15 +337,19 @@ function Running({ request }: { request: AiShowRequest }) {
       {showValue && field && (
         <div
           data-testid="ai-show-value"
-          className={`pointer-events-none fixed z-[2303] flex items-center overflow-hidden rounded-md bg-card px-3 text-base font-semibold tabular-nums text-foreground ${plan.format === 'money' || plan.format === 'number' ? 'justify-end' : plan.format === 'text' ? 'justify-start' : 'justify-center'}`}
+          className={`pointer-events-none fixed z-[2303] flex items-center rounded-lg bg-card px-3 text-base font-semibold tabular-nums text-foreground outline outline-2 outline-primary ring-4 ring-primary/30 ${alignEnd ? 'justify-end' : plan.format === 'text' ? 'justify-start' : 'justify-center'}`}
           style={{
-            top: field.top - RING + 2,
-            left: field.left - RING + 2,
-            width: field.width + RING * 2 - 4,
-            height: field.height + RING * 2 - 4,
+            top: field.top - RING,
+            minWidth: field.width + RING * 2,
+            maxWidth: Math.min(520, viewportWidth - EDGE * 2),
+            height: Math.max(40, field.height + RING * 2),
+            // Money grows to the left so the figures stay in their column.
+            ...(alignEnd
+              ? { right: Math.max(EDGE, viewportWidth - (field.left + field.width + RING)) }
+              : { left: Math.max(EDGE, field.left - RING) }),
           }}
         >
-          <span className="truncate">{typed}</span>
+          <span className="truncate whitespace-pre">{typed}</span>
           {phase === 'typing' && (
             <span aria-hidden="true" className="ms-0.5 h-5 w-0.5 shrink-0 bg-primary" />
           )}

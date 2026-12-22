@@ -36,8 +36,11 @@ and audit.
   A create is one record, applied or skipped as a whole, written by the same function the
   products, categories and customers routes use, and reversed by the soft delete the UI uses, which
   refuses with `409` when the record changed or is referenced. A proposal touches at most 25
-  records; larger changes need a confirmed tier 2 path. Money, tax, cost, stock, discount and
-  loyalty fields are never proposable, and there is no delete tool.
+  records; larger changes need a confirmed tier 2 path. Tax, cost, stock, discount and
+  loyalty fields are never proposable, and there is no delete tool. The menu price of one
+  existing product is proposable through its own switchable tool (`catalog.product.price`): the
+  owner asked for price changes by conversation, the price is the figure the person stated, the
+  card shows before and after, and applying needs `catalog.manage` like the Products screen.
   The one exception is the owner's charge definitions (`setup.propose`: service, packaging and
   other charges), because they are owner-configured settings with a reviewable before and after
   and the Settings > Charges validation. Charge proposals set no tax category, and tax settings,
