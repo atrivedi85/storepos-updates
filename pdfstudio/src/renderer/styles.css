@@ -18,7 +18,7 @@
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); }
 button, input, select, textarea { font: inherit; color: inherit; }
 .hidden { display: none !important; }
-#app { display: flex; flex-direction: column; height: 100vh; }
+#app { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }   /* dvh: an iPad's browser bars do not cover the bottom */
 .spacer { flex: 1; }
 
 /* top bar */

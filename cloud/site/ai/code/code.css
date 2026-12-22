@@ -157,3 +157,5 @@ html.ph .send{width:40px;height:40px;border-radius:50%;flex:none;margin:2px 0 2p
 html.ph .pmenu{bottom:52px}
 html.ph .pmenu button{min-height:44px}
 html.ph .fine{font-size:.6875rem;line-height:1.35;margin:6px 8px 0}
+/* QA WebKit Dec 22: no page zoom on an iPhone when a box is tapped. */
+html.ph :is(input:not([type=checkbox]):not([type=radio]),textarea,select){font-size:max(16px,1rem)!important}

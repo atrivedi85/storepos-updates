@@ -307,3 +307,10 @@ button,textarea,select{font:inherit;color:inherit}a{color:var(--go)}
 @media (prefers-reduced-motion:reduce){.cprog i{animation:none;width:100%;opacity:.5}}
 .sws{display:flex;flex-wrap:wrap;justify-content:center;column-gap:22px}.sws .spsw{margin:6px 0 0}
 .fcode pre code,.dk .bub .fcode pre code{background:none;padding:0;border-radius:0;color:inherit;font:inherit}
+/* QA WebKit Dec 22. The page behind the dark chat is dark too (an iPhone / iPad showed white when pulled past the edge). */
+html:has(.dk),html:has(.dk) body{background:var(--c-bg)}
+/* Safari, phone turned sideways, the computer layout: keep clear of the notch. */
+html:not(.ph) body:has(.dk){padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
+@media(max-width:860px){html:not(.ph) .dk .side{padding-left:max(10px,env(safe-area-inset-left))}}
+/* A short screen (phone sideways): the whole side bar scrolls, or Settings is pushed off the bottom and cannot be reached. */
+@media(max-height:520px){html:not(.ph) .dk .side{overflow-y:auto}html:not(.ph) .dk .chats{flex:none;overflow:visible}}

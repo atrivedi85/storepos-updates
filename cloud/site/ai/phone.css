@@ -228,7 +228,6 @@ html.ph .itop{padding-left:16px}
   .dk button:active,.dk .btn:active,.dk summary:active{scale:1}
   html.ph .dk .wait.live em,html.ph .dk .prog>b{color:var(--mut);background:none}
 }
-
 /* a phone turned sideways can be wider than the 860px drawer rules in style.css: keep the single column there too */
 html.ph .dk{grid-template-columns:minmax(0,1fr)}
 html.ph .dk .menu{display:grid}
@@ -237,3 +236,5 @@ html.ph .dk .msg.ai{padding-left:0;padding-top:36px}
 /* QA Dec 21: Send and the busy dial are easy to tap */
 html.ph .dk .send{width:44px;height:44px;margin:0 0 0 2px}
 html.ph .dk .gchip{min-width:44px;min-height:44px;justify-content:center}
+/* QA WebKit Dec 22: an iPhone zooms the page when a box with letters under 16px is tapped (also with smaller iPhone text sizes). */
+html.ph .dk :is(input:not([type=checkbox]):not([type=radio]):not([type=range]),textarea,select){font-size:max(16px,1rem)!important}
