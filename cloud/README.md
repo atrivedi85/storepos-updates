@@ -50,6 +50,18 @@ The private key that signs license keys is NOT on the server: keys are still mad
 (`signer()`: made once on first use, kept in table `pos_lic`, private half never leaves the Ledger object) and returns a short code; `POST /api/poscode/key {code}` gives the owner the long key; `GET /api/poscode/pub`
 returns the public half, which is built in as `LIC_PUB2_DER` here and `LIC_PUB2` in Store POS 1.24+. If the Ledger object's storage were ever wiped, a new key would be made and Store POS would need its new public half.
 
+## TrivediAI chat page on phones and inside the owner's apps (Dec 21 2026)
+Phone layout = window 600 px or less (`site/ai/phone.css`, class `ph` on `<html>`): menu / model / new chat on top, modes behind the + button,
+switches in menu > Settings, chat history in a drawer with search.
+"In app" (class `inapp`: hides the account button, brand and app download links) is on when ANY of these is true: `?inapp=1`,
+a user agent containing `TrivediApp`, or `window.trivediApp` set before the page loads.
+The app may set the CSS variable `--app-bottom-inset` on `<html>` when its own bar covers the bottom of the page.
+Hooks (`window.trivediAI`, event `trivediai-ready`): `newChat()`, `openHistory()`, `closeHistory()`, `openSettings()`, `focusComposer()`,
+`back()` (false when there is nothing to close), `shareIn(text, files)` (files: File objects or `{name, mime, b64}`).
+"Report this answer" (the three dots under an answer): `POST /api/tai/report` in `src/ai.js`, table `tai_report` (with a copy of the answer),
+10 new an hour per person, newest 500 kept, removed with the account. The owner reads them in TrivediAI > menu > Settings > Reported answers
+(`GET /api/tai/reports`, `POST /api/tai/reports/done`).
+
 ## FlyFast (`/flyfast`, Dec 13 2026)
 
 Transport / parcel booking (LR) system for the owner, modeled on the ivcargo.in screens he uses (own name, colors, logo). Web only.

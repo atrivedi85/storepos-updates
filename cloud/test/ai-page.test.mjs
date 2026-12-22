@@ -22,14 +22,15 @@ async function openPage(parts, opts = {}) {
   const onRej = e => errors.push('unhandledRejection: ' + (e && e.message || e)), onExc = e => errors.push('uncaughtException: ' + (e && e.message || e));
   process.on('unhandledRejection', onRej); process.on('uncaughtException', onExc);
   const vc = new VirtualConsole(); vc.on('jsdomError', e => errors.push('jsdomError: ' + (e.detail && e.detail.message || e.message)));
-  const dom = new JSDOM(html.replace(/<script src="app.js[^"]*"><\/script>/, ''), { url: 'https://trivedipos.com/ai/', runScripts: 'outside-only', pretendToBeVisual: true, virtualConsole: vc });
+  const dom = new JSDOM(html.replace(/<script src="app.js[^"]*"><\/script>/, ''), { url: opts.url || 'https://trivedipos.com/ai/', runScripts: 'outside-only', pretendToBeVisual: true, virtualConsole: vc });
   const w = dom.window; let n = 0;
   const reply = (obj, status = 200) => Promise.resolve({ ok: status < 400, status, json: async () => obj, text: async () => JSON.stringify(obj) });
   w.fetch = (url, o = {}) => {
     const u = String(url), method = o.method || 'GET', body = o.body ? JSON.parse(o.body) : null; calls.push({ method, url: u, body });
-    if (u.startsWith('/api/tai/status')) return reply({ can: true, name: 'tester', online: true, ready: true, models: [{ name: 'qwen:latest' }], media: true, ad: false, doc: false, ...(opts.helpers ? { desk: { allowed: opts.helpers.allowed !== false } } : {}) });
+    if (u.startsWith('/api/tai/status')) return reply({ can: true, name: 'tester', online: true, ready: true, models: [{ name: 'qwen:latest' }], media: true, ad: false, doc: false, ...(opts.helpers ? { desk: { allowed: opts.helpers.allowed !== false } } : {}), ...opts.status });
     if (u.startsWith('/api/tai/chats/save')) return reply({ ok: true });
     if (u.startsWith('/api/tai/chats')) return reply({ chats: [], projects: [] });
+    if (u.startsWith('/api/tai/report')) return reply(...(opts.report ? opts.report(u, method, body) : [{ ok: true }]));
     if (u.startsWith('/api/tai/ask')) return reply({ id: 'a1', model: 'qwen:latest' });
     if (u.startsWith('/api/tai/part')) return reply(parts[Math.min(n++, parts.length - 1)]);
     if (u.startsWith('/api/tai/media/job')) return reply({ job: { id: 'j1', state: 'waiting' }, now: Date.now() });
@@ -47,6 +48,8 @@ async function openPage(parts, opts = {}) {
       ...(opts.helpers.computer === false ? {} : { computer: { start: (task, chat) => { w.started.push({ kind: 'computer', task, chat }); return Promise.resolve('c' + (++seq)); } } }) };
   }
   if (w.HTMLDialogElement && !w.HTMLDialogElement.prototype.showModal) { w.HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); }; w.HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); }; }   // jsdom has no dialog yet
+  if (opts.phone) w.matchMedia = q => ({ matches: /max-width:\s*(600|860)px/.test(q), addEventListener() {}, removeEventListener() {} });
+  if (opts.before) opts.before(w);
   w.eval(appJs);   // the real page script
   assert.ok(await until(() => w.document.querySelector('#q') && w.document.querySelector('#send')), 'the chat page did not appear');
   const ask = async text => { w.document.querySelector('#q').value = text; w.document.querySelector('#send').click(); };
@@ -357,4 +360,115 @@ test('folded code: Listen does not read code aloud (also an unfinished block)', 
       assert.deepEqual(p.errors, []);
     } finally { p.close(); }
   }
+});
+
+/* ----- the phone screen and the owner's apps (Dec 21 2026) ----- */
+const css = fs.readFileSync(path.join(root, 'cloud/site/ai/phone.css'), 'utf8');
+const q1 = (p, s) => p.w.document.querySelector(s);
+const OK = [{ text: 'ok', next: 2, done: true }];
+
+test('phone: the two switches are in the Settings sheet, not under the message box, and are still remembered', async () => {
+  const p = await openPage(OK, { phone: true });
+  try {
+    assert.ok(p.w.document.documentElement.classList.contains('ph'));
+    const sws = q1(p, '#sws'); assert.ok(sws.closest('#setdlg'), 'the switches are not in the settings sheet');
+    assert.ok(sws.querySelector('#showCode'));
+    q1(p, '#setBtn').click(); assert.ok(q1(p, '#setdlg').hasAttribute('open'), 'Settings did not open from the menu');
+    q1(p, '#showCode').click(); assert.equal(p.w.localStorage.getItem('tai.showCode'), '1');
+    assert.deepEqual(p.errors, []);
+  } finally { p.close(); }
+  const d = await openPage(OK);   // on a computer they stay under the box
+  try { assert.ok(!q1(d, '#sws').closest('#setdlg'), 'the switches moved on a computer'); assert.ok(!d.w.document.documentElement.classList.contains('ph')); }
+  finally { d.close(); }
+});
+
+test('phone: modes are behind the + button, the picked one is a chip with a way back, and the mode row never wraps', async () => {
+  const p = await openPage(OK, { phone: true, status: { ad: true, doc: true } });
+  try {
+    assert.match(css, /html\.ph \.dk \.modes\{[^}]*flex-wrap:nowrap[^}]*overflow-x:auto/);
+    assert.match(css, /html\.ph \.dk \.modes\.idle[^{]*\{display:none\}/);
+    assert.ok(q1(p, '#modes').classList.contains('idle'), 'the mode row shows in plain chat');
+    assert.ok(q1(p, '#mchip').hidden);
+    q1(p, '#clip').click(); assert.ok(q1(p, '#tools').hasAttribute('open'), '+ did not open the tools sheet');
+    const rows = q1(p, '#tlist').textContent; for (const n of ['Photos and files', 'Camera', 'Ad', 'Document']) assert.ok(rows.includes(n), n + ' is missing: ' + rows);
+    q1(p, '#tlist [data-tmode="doc"]').click(); assert.ok(!q1(p, '#tools').hasAttribute('open'));
+    assert.ok(!q1(p, '#mchip').hidden && q1(p, '#mchip').textContent.includes('Document'), 'no chip for the picked mode');
+    assert.ok(!q1(p, '#modes').classList.contains('idle'));
+    q1(p, '#mchip').click(); assert.ok(q1(p, '#mchip').hidden, 'the chip did not go back to chat');
+    assert.deepEqual(p.errors, []);
+  } finally { p.close(); }
+});
+
+test('phone: the empty chat greets the person by first name', async () => {
+  const p = await openPage(OK, { phone: true });
+  try { assert.equal(q1(p, '.empty h2.greet').textContent, 'Hi Tester'); }
+  finally { p.close(); }
+});
+
+test('owner\'s apps: ?inapp=1, the TrivediApp browser name and window.trivediApp each switch on in-app mode, which hides the repeated header parts and the app download links', async () => {
+  const ways = [{ url: 'https://trivedipos.com/ai/?inapp=1' }, { before: w => Object.defineProperty(w.navigator, 'userAgent', { value: 'Mozilla/5.0 (Linux; Android) Mobile TrivediApp/1.0' }) }, { before: w => { w.trivediApp = true; } }];
+  for (const w of ways) {
+    const p = await openPage(OK, { phone: true, ...w });
+    try {
+      assert.ok(p.w.document.documentElement.classList.contains('inapp'), 'not in-app: ' + Object.keys(w));
+      const links = [...p.w.document.querySelectorAll('a')].filter(a => /Android app|Desktop app/.test(a.textContent));
+      assert.equal(links.length, 2); assert.ok(links.every(a => a.closest('.webonly')), 'a download link would show inside the app');
+      assert.equal(p.w.trivediAI.inApp, true); assert.deepEqual(p.errors, []);
+    } finally { p.close(); }
+  }
+  assert.match(css, /html\.inapp \[data-account-bar\][^{]*html\.inapp \.webonly[^{]*\{display:none!important\}/);
+  const p = await openPage(OK, { phone: true });
+  try { assert.ok(!p.w.document.documentElement.classList.contains('inapp'), 'a plain browser looks like the app'); }
+  finally { p.close(); }
+});
+
+test('owner\'s apps: window.trivediAI opens history, goes back, focuses the box and takes shared words and files', async () => {
+  const p = await openPage(OK, { phone: true, url: 'https://trivedipos.com/ai/?inapp=1', status: { doc: true } });
+  try {
+    const h = p.w.trivediAI;
+    const said = []; p.w.alert = m => said.push(m); p.w.Blob.prototype.text = async () => 'abc';   // jsdom's File cannot be read; a real browser can
+    assert.equal(h.back(), false, 'nothing to close yet');
+    h.openHistory(); assert.ok(q1(p, '#sh').classList.contains('open')); assert.equal(h.back(), true); assert.ok(!q1(p, '#sh').classList.contains('open'));
+    h.openSettings(); assert.equal(h.back(), true);
+    h.focusComposer(); assert.equal(p.w.document.activeElement.id, 'q');
+    assert.equal(h.shareIn('from another app', [{ name: 'note.txt', mime: 'text/plain', b64: Buffer.from('abc').toString('base64') }]), true);
+    assert.equal(q1(p, '#q').value, 'from another app');
+    assert.ok(await until(() => q1(p, '#att').textContent.includes('note.txt')), 'the shared file is not attached');
+    assert.equal(h.newChat(), true);
+    assert.deepEqual(said, []);
+    assert.deepEqual(p.errors, []);
+  } finally { p.close(); }
+});
+
+test('answers: a row of icon buttons; More > Report sends the reason and note and says thanks', async () => {
+  const p = await openPage([{ text: 'Cash is $5.', next: 11, done: true }], { phone: true });
+  try {
+    await p.ask('how much cash'); assert.ok(await until(() => q1(p, '[data-more]')), 'no More button under the answer');
+    assert.ok(q1(p, '.msg.ai .meta .tvact[data-acopy]') && q1(p, '.msg.ai .meta .tvagain[data-reask]'), 'the apps would add their own Copy / Ask again twice');
+    q1(p, '[data-more]').click(); assert.ok(!q1(p, '.amenu').hidden); q1(p, '[data-report]').click();
+    assert.ok(q1(p, '#rdlg').hasAttribute('open'));
+    q1(p, '#rbody input[value="offensive"]').checked = true; q1(p, '#rNote').value = 'not nice'; q1(p, '#rSend').click();
+    assert.ok(await until(() => q1(p, '#rbody').textContent.includes('Thanks, this was sent to the owner of this TrivediAI.')));
+    const c = p.calls.find(c => c.url === '/api/tai/report' && c.method === 'POST');
+    assert.equal(c.body.reason, 'offensive'); assert.equal(c.body.note, 'not nice'); assert.equal(c.body.answer, 'Cash is $5.'); assert.ok(c.body.chat && c.body.msg);
+    assert.deepEqual(p.errors, []);
+  } finally { p.close(); }
+});
+
+test('answers: when a report cannot be sent the reason is shown and the button works again', async () => {
+  const p = await openPage(OK, { report: () => [{ error: 'That is a lot of reports in one hour. Try again later.' }, 429] });
+  try {
+    await p.ask('hi'); assert.ok(await until(() => q1(p, '[data-report]')));
+    q1(p, '[data-more]').click(); q1(p, '[data-report]').click(); q1(p, '#rSend').click();
+    assert.ok(await until(() => q1(p, '#rErr').textContent.includes('a lot of reports'))); assert.equal(q1(p, '#rSend').disabled, false);
+  } finally { p.close(); }
+});
+
+test('answers: a table is drawn as a table in its own sideways-scrolling box', async () => {
+  const p = await openPage([{ text: '| Payment | Total |\n|---|---|\n| Cash | $412 |\n', next: 40, done: true }]);
+  try {
+    await p.ask('totals'); assert.ok(await until(() => q1(p, '.msg.ai .tbl table td')), 'no table: ' + p.thread());
+    assert.ok(!p.thread().includes('|---'));
+    assert.match(css, /\.tbl\{[^}]*overflow-x:auto/);
+  } finally { p.close(); }
 });
