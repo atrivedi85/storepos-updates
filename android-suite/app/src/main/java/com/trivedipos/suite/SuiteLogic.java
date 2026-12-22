@@ -37,6 +37,53 @@ public final class SuiteLogic {
     /** The line under an app's name on its Home card. */
     public static String cardLine(Tool t, boolean on) { return on ? t.line : "Not turned on for your account"; }
 
+    // ------------------------------------------------------------------ Home
+
+    /** The large card on Home: the app used last if the login still has it, else the first one it has (null = none). */
+    public static Tool featured(List<Tool> enabled, Tool last) {
+        if (last != null && enabled.contains(last)) return last;
+        return enabled.isEmpty() ? null : enabled.get(0);
+    }
+
+    /** "Good morning, Sam" (hour 0-23, the person's full name; no name = no comma). */
+    public static String greeting(int hour, String name) {
+        String hi = hour >= 4 && hour < 12 ? "Good morning" : hour >= 12 && hour < 17 ? "Good afternoon" : "Good evening";
+        String first = name == null ? "" : name.trim().split("\\s+")[0];
+        if (first.length() > 24 || first.indexOf('@') >= 0) first = "";
+        return first.isEmpty() ? hi : hi + ", " + first;
+    }
+
+    /** The line about the AI computer, from /api/tai/load (the same words as the chip inside TrivediAI). */
+    public static String gaugeLine(boolean online, String state, int busy, int max) {
+        if (!online) return "Mac: Off";
+        if ("full".equals(state)) return "Mac: Full, you would wait in line";
+        if ("busy".equals(state)) return "Mac: Busy, " + Math.max(0, busy) + " of " + Math.max(1, max);
+        return "Mac: Ready";
+    }
+
+    // ------------------------------------------------------------------ finished jobs and shared files
+
+    public static boolean jobFinished(String state) {
+        return "done".equals(state) || "failed".equals(state) || "review".equals(state) || "cancelled".equals(state);
+    }
+
+    /** The words of the notification, the same as the TrivediAI app's; null = say nothing (cancelled by the person). */
+    public static String doneText(String mode, String state, String error) {
+        String what = "video".equals(mode) ? "Your video" : "ad".equals(mode) ? "Your ad" : "doc".equals(mode) ? "Your document" : "Your picture";
+        if ("done".equals(state)) return what + " is ready.";
+        if ("review".equals(state)) return "The plan for your ad is ready to check.";
+        if ("failed".equals(state)) return what + " stopped: " + (blank(error) ? "a problem on the Mac." : error);
+        return null;
+    }
+
+    /** Which app a share or "open with" is for, from the entry of the manifest it came through (null = an ordinary start). */
+    public static Tool shareTarget(String component) {
+        if (component == null) return null;
+        if (component.endsWith(".ShareToAi")) return Tool.AI;
+        if (component.endsWith(".OpenInPdf")) return Tool.PDF;
+        return null;
+    }
+
     // ------------------------------------------------------------------ where a link goes
 
     public enum Kind {

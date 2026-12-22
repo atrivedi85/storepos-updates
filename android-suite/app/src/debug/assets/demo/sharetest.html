@@ -1,0 +1,6 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{background:#262624;color:#f1efe8;font:16px sans-serif;padding:16px}textarea{width:100%}</style></head><body><b>TrivediAI share test</b><p id="o">waiting</p><button id="new">New chat</button><p><input type="file" id="file" multiple></p><textarea id="q" rows="4"></textarea><script>
+function say(t){document.getElementById('o').textContent+=' | '+t;console.log('SELFTEST '+t)}
+document.getElementById('file').onchange=function(){say('shared file '+[].map.call(this.files,function(f){return f.name+' '+f.size}).join(','))};
+document.getElementById('q').oninput=function(){say('shared text '+this.value)};
+say('speech recognition '+(typeof window.webkitSpeechRecognition));
+</script></body></html>

@@ -32,6 +32,40 @@ public class SuiteLogicTest {
         eq(SuiteLogic.cardLine(Tool.PDF, false), "Not turned on for your account", "greyed card words");
         eq(SuiteLogic.cardLine(Tool.PDF, true), Tool.PDF.line, "card words");
 
+        // the large card on Home
+        eq(SuiteLogic.featured(all, Tool.AI), Tool.AI, "last used is large");
+        eq(SuiteLogic.featured(all, null), Tool.LEDGER, "first time: Ledger Desk is large");
+        eq(SuiteLogic.featured(SuiteLogic.enabled(false, true, true, false), Tool.LEDGER), Tool.PDF, "last used was turned off");
+        eq(SuiteLogic.featured(SuiteLogic.enabled(false, false, false, false), Tool.AI), null, "no apps: no large card");
+
+        // greeting
+        eq(SuiteLogic.greeting(8, "Sam Sample"), "Good morning, Sam", "morning");
+        eq(SuiteLogic.greeting(13, "Sam"), "Good afternoon, Sam", "afternoon");
+        eq(SuiteLogic.greeting(22, ""), "Good evening", "no name");
+        eq(SuiteLogic.greeting(2, null), "Good evening", "night");
+        eq(SuiteLogic.greeting(9, "sam@example.com"), "Good morning", "an e-mail address is not a name");
+
+        // the AI computer's line
+        eq(SuiteLogic.gaugeLine(false, "free", 0, 3), "Mac: Off", "off");
+        eq(SuiteLogic.gaugeLine(true, "free", 0, 3), "Mac: Ready", "ready");
+        eq(SuiteLogic.gaugeLine(true, "busy", 2, 3), "Mac: Busy, 2 of 3", "busy");
+        eq(SuiteLogic.gaugeLine(true, "full", 3, 3), "Mac: Full, you would wait in line", "full");
+
+        // finished jobs
+        eq(SuiteLogic.jobFinished("working"), false, "working");
+        eq(SuiteLogic.jobFinished("waiting"), false, "waiting");
+        eq(SuiteLogic.jobFinished("review"), true, "ad plan to check");
+        eq(SuiteLogic.doneText("video", "done", ""), "Your video is ready.", "video done");
+        eq(SuiteLogic.doneText("image", "done", ""), "Your picture is ready.", "picture done");
+        eq(SuiteLogic.doneText("doc", "failed", ""), "Your document stopped: a problem on the Mac.", "failed with no reason");
+        eq(SuiteLogic.doneText("ad", "review", ""), "The plan for your ad is ready to check.", "ad plan");
+        eq(SuiteLogic.doneText("ad", "cancelled", ""), null, "cancelled: nothing to say");
+
+        // share and "open with"
+        eq(SuiteLogic.shareTarget("com.trivedipos.suite.ShareToAi"), Tool.AI, "share to TrivediAI");
+        eq(SuiteLogic.shareTarget("com.trivedipos.suite.OpenInPdf"), Tool.PDF, "open with PdfStudio");
+        eq(SuiteLogic.shareTarget("com.trivedipos.suite.MainActivity"), null, "ordinary start");
+
         // one-app shortcut
         eq(SuiteLogic.shortcut(SuiteLogic.enabled(false, true, false, false)), Tool.PDF, "only PdfStudio opens straight away");
         eq(SuiteLogic.shortcut(all), null, "three apps: Home");

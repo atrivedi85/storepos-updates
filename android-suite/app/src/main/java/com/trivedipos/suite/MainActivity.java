@@ -2,7 +2,6 @@ package com.trivedipos.suite;
 
 import android.Manifest;
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.Intent;
@@ -11,9 +10,6 @@ import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
-import android.graphics.Color;
-import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -29,7 +25,6 @@ import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
 import android.util.Base64;
 import android.util.Log;
-import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
@@ -51,14 +46,13 @@ import android.widget.FrameLayout;
 import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.PopupMenu;
-import android.widget.ScrollView;
 import android.widget.TextView;
 
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
 import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.BufferedReader;
@@ -71,6 +65,7 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Calendar;
 import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.List;
@@ -86,8 +81,7 @@ public class MainActivity extends Activity {
     static final String TAG = "TrivediSuite";
     static final String SIGNIN_URL = SuiteLogic.BASE + "/signin?next=%2Faccount";
     static final int REQ_FILE = 2, REQ_CAM_CHOOSER = 3, REQ_WEB_PERM = 4;
-    static final int BG = 0xFF0B1424, BAR = 0xFF111E36, CARD = 0xFF16253F, ACCENT = 0xFF7CC0FF, TEXT = 0xFFFFFFFF, MUTED = 0xFF9FB0C8, OFF = 0xFF5C6B85;
-    static final Set<String> ORIGINS = new HashSet<>(Arrays.asList(SuiteLogic.BASE, "https://www." + SuiteLogic.HOST));
+        static final Set<String> ORIGINS = new HashSet<>(Arrays.asList(SuiteLogic.BASE, "https://www." + SuiteLogic.HOST));
 
     enum Screen { LOADING, SIGNIN, HOME, TOOL, PAGE }
 
@@ -96,7 +90,8 @@ public class MainActivity extends Activity {
         SuiteLogic.Tool tool;                 // null = the sign-in or account screen
         WebView web;
         SwipeRefreshLayout frame;
-        LinearLayout error;
+        FrameLayout box;
+        View error, placeholder, progress;
         boolean started, clearHistory, failed;
         volatile boolean canPull;
     }
@@ -122,8 +117,17 @@ public class MainActivity extends Activity {
     private LinearLayout topBar, bottomBar;
     private FrameLayout content, popupBox;
     private ImageButton homeButton;
+    private ImageView barIcon;
     private TextView barTitle;
     private View homeView, loadingView;
+    private Home home;
+    private Ui look;
+    private Lock lock;
+    private final Voice voice = new Voice();
+    private SharedIn waitingShare;
+    private String gauge = "";
+    private boolean entered;                  // Home's cards come in once, not every time you return
+    private LinearLayout savedBar;
 
     private ValueCallback<Uri[]> fileCb;
     private File cameraFile;
@@ -140,55 +144,40 @@ public class MainActivity extends Activity {
         super.onCreate(b);
         prefs = getSharedPreferences("suite", MODE_PRIVATE);
         files = new Files(this);
+        look = new Ui(this);
+        lock = new Lock(this, look);
+        files.onSaved = this::savedBar;
         demo = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0 && getIntent().getBooleanExtra("demo", false);
         try (InputStream in = getAssets().open("shim.js")) { shim = readAll(in); } catch (Exception e) { Log.e(TAG, "no shim", e); }
-        getWindow().setStatusBarColor(BG);
-        getWindow().setNavigationBarColor(BG);
+        getWindow().setStatusBarColor(Ui.NIGHT);
+        getWindow().setNavigationBarColor(Ui.NIGHT);
         CookieManager.getInstance().setAcceptCookie(true);
         buildFrame();
         if (demo) Demo.start(this, getIntent().getStringExtra("screen"));
         else {
+            lock.start((ViewGroup) findViewById(android.R.id.content));
+            if (b == null) waitingShare = SharedIn.from(getIntent());
             show(Screen.LOADING);
             checkAccess(true);
         }
     }
 
-    private int dp(int v) { return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics()); }
-
-    private TextView text(String s, int sp, int color, boolean bold) {
-        TextView t = new TextView(this);
-        t.setText(s);
-        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
-        t.setTextColor(color);
-        if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
-        return t;
+    @Override protected void onNewIntent(Intent in) {
+        super.onNewIntent(in);
+        setIntent(in);
+        if (demo) return;
+        SharedIn s = SharedIn.from(in);
+        if (s != null) { waitingShare = s; if (knowAccess && screen != Screen.SIGNIN) takeShare(); }
+        else if (in.getBooleanExtra("openAi", false) && enabled.contains(SuiteLogic.Tool.AI)) openTool(SuiteLogic.Tool.AI, null);
     }
 
-    private static GradientDrawable round(int color, float r) {
-        GradientDrawable g = new GradientDrawable();
-        g.setColor(color);
-        g.setCornerRadius(r);
-        return g;
-    }
+    private int dp(int v) { return look.dp(v); }
 
     private static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT, WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
 
-    private ImageButton iconButton(int icon, String says) {
-        ImageButton b = new ImageButton(this);
-        b.setImageResource(icon);
-        b.setImageTintList(ColorStateList.valueOf(TEXT));
-        TypedValue tv = new TypedValue();
-        getTheme().resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, tv, true);
-        b.setBackgroundResource(tv.resourceId);
-        b.setContentDescription(says);
-        b.setMinimumWidth(dp(56));
-        return b;
-    }
-
     private void buildFrame() {
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(BG);
+        LinearLayout root = look.column();
+        root.setBackgroundColor(Ui.NIGHT);
         root.setOnApplyWindowInsetsListener((v, in) -> {
             int l, t, r, bt;
             boolean keyboard = false;
@@ -206,16 +195,21 @@ public class MainActivity extends Activity {
         });
 
         topBar = new LinearLayout(this);
-        topBar.setBackgroundColor(BAR);
+        topBar.setBackgroundColor(Ui.SURFACE);
         topBar.setGravity(Gravity.CENTER_VERTICAL);
-        homeButton = iconButton(R.drawable.ic_home, "Home");
-        homeButton.setOnClickListener(v -> { closePopup(); if (screen == Screen.SIGNIN) return; showHome(); });
-        topBar.addView(homeButton, new LinearLayout.LayoutParams(dp(56), dp(52)));
-        barTitle = text("", 18, TEXT, true);
-        topBar.addView(barTitle, new LinearLayout.LayoutParams(0, WRAP, 1));
-        ImageButton more = iconButton(R.drawable.ic_more, "More");
-        more.setOnClickListener(this::menu);
-        topBar.addView(more, new LinearLayout.LayoutParams(dp(56), dp(52)));
+        topBar.setMinimumHeight(dp(52));
+        homeButton = look.iconButton(R.drawable.ic_home, "Home");
+        homeButton.setOnClickListener(v -> { closePopup(); if (screen != Screen.SIGNIN) showHome(); });
+        topBar.addView(homeButton, new LinearLayout.LayoutParams(dp(52), dp(52)));
+        barIcon = look.image(R.drawable.ic_ai, null);
+        topBar.addView(barIcon, look.lp(dp(24), dp(24), 16, 0));
+        barTitle = look.text("", 18, Ui.PAPER, true);
+        LinearLayout.LayoutParams title = new LinearLayout.LayoutParams(0, WRAP, 1);
+        title.leftMargin = dp(12);
+        topBar.addView(barTitle, title);
+        ImageButton more = look.iconButton(R.drawable.ic_more, "Account, settings and sign out");
+        more.setOnClickListener(v -> menu());
+        topBar.addView(more, new LinearLayout.LayoutParams(dp(52), dp(52)));
         root.addView(topBar, new LinearLayout.LayoutParams(MATCH, WRAP));
 
         FrameLayout middle = new FrameLayout(this);
@@ -224,16 +218,24 @@ public class MainActivity extends Activity {
         popupBox = new FrameLayout(this);
         popupBox.setVisibility(View.GONE);
         middle.addView(popupBox, new FrameLayout.LayoutParams(MATCH, MATCH));
+        savedBar = new LinearLayout(this);
+        savedBar.setVisibility(View.GONE);
+        FrameLayout.LayoutParams sp = new FrameLayout.LayoutParams(Math.min(getResources().getDisplayMetrics().widthPixels - dp(24), dp(480)), WRAP, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        sp.bottomMargin = dp(12);
+        middle.addView(savedBar, sp);
         root.addView(middle, new LinearLayout.LayoutParams(MATCH, 0, 1));
 
         bottomBar = new LinearLayout(this);
-        bottomBar.setBackgroundColor(BAR);
-        root.addView(bottomBar, new LinearLayout.LayoutParams(MATCH, dp(62)));
+        bottomBar.setBackgroundColor(Ui.SURFACE);
+        bottomBar.setBaselineAligned(false);
+        bottomBar.setMinimumHeight(dp(64));
+        root.addView(bottomBar, new LinearLayout.LayoutParams(MATCH, WRAP));
 
-        LinearLayout load = new LinearLayout(this);
+        LinearLayout load = look.column();
         load.setGravity(Gravity.CENTER);
-        load.setBackgroundColor(BG);
-        load.addView(text("Opening…", 17, MUTED, false));
+        load.setBackgroundColor(Ui.NIGHT);
+        load.addView(look.image(R.drawable.ic_splash_mark, "Trivedi"), look.lp(dp(128), dp(128), 0, 0));
+        load.addView(look.text("Opening your apps", Ui.BODY, Ui.MIST, false), look.lp(WRAP, WRAP, 0, 8));
         loadingView = load;
         content.addView(loadingView, new FrameLayout.LayoutParams(MATCH, MATCH));
         setContentView(root);
@@ -244,137 +246,212 @@ public class MainActivity extends Activity {
     // ---------------------------------------------------------------- screens
 
     private void show(Screen s) {
+        Screen was = screen;
         screen = s;
+        savedBar.setVisibility(View.GONE);
         loadingView.setVisibility(s == Screen.LOADING ? View.VISIBLE : View.GONE);
         if (homeView != null) homeView.setVisibility(s == Screen.HOME ? View.VISIBLE : View.GONE);
         if (gate != null) gate.frame.setVisibility(s == Screen.SIGNIN ? View.VISIBLE : View.GONE);
         if (page != null) page.frame.setVisibility(s == Screen.PAGE ? View.VISIBLE : View.GONE);
-        for (Pane p : panes.values()) p.frame.setVisibility(s == Screen.TOOL && p.tool == current ? View.VISIBLE : View.INVISIBLE);
+        for (Pane p : panes.values()) {
+            boolean here = s == Screen.TOOL && p.tool == current;
+            if (here && (was != Screen.TOOL || p.frame.getVisibility() != View.VISIBLE)) Ui.fadeIn(p.frame);
+            p.frame.setVisibility(here ? View.VISIBLE : View.INVISIBLE);
+        }
         updateBars();
     }
 
     private void updateBars() {
-        boolean tool = screen == Screen.TOOL, pg = screen == Screen.PAGE;
-        topBar.setVisibility(tool || pg || popup != null ? View.VISIBLE : View.GONE);
-        barTitle.setText(popup != null ? "Preview" : tool && current != null ? current.title : pg ? "My account" : "");
-        bottomBar.setVisibility((tool || pg) && popup == null && !keyboardUp && enabled.size() > 1 ? View.VISIBLE : View.GONE);
+        boolean tool = screen == Screen.TOOL, pg = screen == Screen.PAGE, signin = screen == Screen.SIGNIN;
+        boolean switcher = (tool || pg) && popup == null && !keyboardUp && enabled.size() > 1;
+        topBar.setVisibility(tool || pg || signin || popup != null ? View.VISIBLE : View.GONE);
+        barTitle.setText(popup != null ? "Preview" : tool && current != null ? current.title : pg ? "My account" : signin ? "Sign in to Trivedi" : "");
+        // Home is in the bottom bar; the top one only when there is no bottom bar (one app, or typing)
+        homeButton.setVisibility(popup != null || (!switcher && !signin) ? View.VISIBLE : View.GONE);
+        barIcon.setVisibility(switcher && tool && popup == null ? View.VISIBLE : View.GONE);
+        if (tool && current != null) barIcon.setImageResource(Ui.appIcon(current));
+        if (homeButton.getVisibility() == View.GONE && barIcon.getVisibility() == View.GONE) ((LinearLayout.LayoutParams) barTitle.getLayoutParams()).leftMargin = dp(20);
+        else ((LinearLayout.LayoutParams) barTitle.getLayoutParams()).leftMargin = dp(12);
+        barTitle.requestLayout();
+        bottomBar.setVisibility(switcher ? View.VISIBLE : View.GONE);
         bottomBar.removeAllViews();
-        for (SuiteLogic.Tool t : enabled) {
-            boolean here = tool && t == current;
-            LinearLayout tab = new LinearLayout(this);
-            tab.setOrientation(LinearLayout.VERTICAL);
-            tab.setGravity(Gravity.CENTER);
-            tab.setClickable(true);
-            tab.setContentDescription("Switch to " + t.title);
-            ImageView i = new ImageView(this);
-            i.setImageResource(t == SuiteLogic.Tool.LEDGER ? R.drawable.ic_tab_ledger : t == SuiteLogic.Tool.PDF ? R.drawable.ic_tab_pdf : R.drawable.ic_tab_ai);
-            i.setImageTintList(ColorStateList.valueOf(here ? ACCENT : MUTED));
-            i.setPadding(dp(14), dp(2), dp(14), dp(2));
-            if (here) i.setBackground(round(0xFF213A63, dp(14)));
-            tab.addView(i, new LinearLayout.LayoutParams(dp(58), dp(30)));
-            tab.addView(text(t.title, 12, here ? TEXT : MUTED, here));
-            tab.setOnClickListener(v -> openTool(t, null));
-            bottomBar.addView(tab, new LinearLayout.LayoutParams(0, MATCH, 1));
-        }
+        if (!switcher) return;
+        tab(null, "Home", R.drawable.ic_home, false);
+        for (SuiteLogic.Tool t : enabled)
+            tab(t, t.title, t == SuiteLogic.Tool.LEDGER ? R.drawable.ic_tab_ledger : t == SuiteLogic.Tool.PDF ? R.drawable.ic_tab_pdf : R.drawable.ic_tab_ai, tool && t == current);
     }
 
-    private void menu(View anchor) {
-        PopupMenu m = new PopupMenu(this, anchor);
-        if (screen == Screen.TOOL) m.getMenu().add(0, 1, 0, "Reload this page");
-        m.getMenu().add(0, 2, 0, "My account");
-        m.getMenu().add(0, 3, 0, "Privacy and delete account");
-        m.getMenu().add(0, 4, 0, "Sign out");
-        m.setOnMenuItemClickListener(i -> {
-            if (i.getItemId() == 1) { Pane p = panes.get(current); if (p != null) reload(p); }
-            else if (i.getItemId() == 2) openPage(SuiteLogic.BASE + "/account");
-            else if (i.getItemId() == 3) privacy();
-            else askSignOut();
-            return true;
-        });
-        m.show();
+    private void tab(final SuiteLogic.Tool t, String name, int icon, boolean here) {
+        LinearLayout tab = look.column();
+        tab.setGravity(Gravity.CENTER_HORIZONTAL);
+        tab.setPadding(0, dp(8), 0, dp(8));
+        tab.setClickable(true);
+        tab.setFocusable(true);
+        tab.setContentDescription(t == null ? "Home" : (here ? name + ", open now" : "Switch to " + name));
+        tab.setBackground(look.touch(Ui.SURFACE, 16));
+        ImageView i = look.image(icon, null);
+        i.setImageTintList(ColorStateList.valueOf(here ? Ui.AMBER : Ui.MIST));
+        i.setPadding(dp(18), dp(4), dp(18), dp(4));
+        if (here) i.setBackground(look.shape(Ui.mix(Ui.AMBER, Ui.SURFACE, 0.16f), 16));
+        tab.addView(i, new LinearLayout.LayoutParams(dp(60), dp(32)));
+        TextView label = look.text(name, Ui.CAPTION, here ? Ui.AMBER : Ui.MIST, here);
+        label.setGravity(Gravity.CENTER);
+        label.setSingleLine(true);
+        tab.addView(label, look.lp(WRAP, WRAP, 0, 4));
+        tab.setOnClickListener(v -> { if (t == null) showHome(); else if (!(screen == Screen.TOOL && t == current)) openTool(t, null); });
+        bottomBar.addView(tab, new LinearLayout.LayoutParams(0, WRAP, 1));
+    }
+
+    private void menu() {
+        Ui.Sheet s = look.new Sheet(userName.isEmpty() ? "Trivedi" : userName, null);
+        if (screen == Screen.TOOL) s.row(R.drawable.ic_reload, "Reload this page", () -> { Pane p = panes.get(current); if (p != null) reload(p); });
+        s.row(R.drawable.ic_person, "My account", () -> openPage(SuiteLogic.BASE + "/account"));
+        if ("ok".equals(lock.status())) s.toggle(R.drawable.ic_lock, "App lock (fingerprint or PIN)", lock.on(), this::setLock);
+        s.row(R.drawable.ic_shield, "Privacy and delete account", this::privacy);
+        s.row(R.drawable.ic_leave, "Sign out", this::askSignOut);
+        s.show();
+    }
+
+    private void setLock(boolean on) {
+        lock.set(on);
+        Pane p = panes.get(SuiteLogic.Tool.PDF);
+        if (p != null) p.web.evaluateJavascript("window.__trivediLock&&(window.__trivediLock.on=" + lock.on() + ")", null);
     }
 
     private void privacy() {
-        final String[] names = {"PdfStudio privacy policy", "TrivediAI privacy policy", "Delete my account"};
-        final String[] paths = {"/pdfstudio-privacy", "/ai/privacy", "/delete-account"};
-        new AlertDialog.Builder(this).setTitle("Privacy and delete account").setItems(names, (d, w) -> openPage(SuiteLogic.BASE + paths[w])).show();
+        look.new Sheet("Privacy and delete account", null)
+                .row(R.drawable.ic_shield, "PdfStudio privacy policy", () -> openPage(SuiteLogic.BASE + "/pdfstudio-privacy"))
+                .row(R.drawable.ic_shield, "TrivediAI privacy policy", () -> openPage(SuiteLogic.BASE + "/ai/privacy"))
+                .row(R.drawable.ic_leave, "Delete my account", () -> openPage(SuiteLogic.BASE + "/delete-account"))
+                .show();
     }
 
     void showHome() {
+        boolean again = screen == Screen.HOME;
         if (homeView != null) content.removeView(homeView);
-        homeView = buildHome();
+        SuiteLogic.Tool last = null;
+        try { last = SuiteLogic.Tool.valueOf(prefs.getString("last", "")); } catch (Exception ignored) { }
+        home = new Home(look, SuiteLogic.greeting(Calendar.getInstance().get(Calendar.HOUR_OF_DAY), userName), enabled, last, homeNote, gauge, !entered, new Home.Actions() {
+            @Override public void open(SuiteLogic.Tool t) { openTool(t, null); }
+            @Override public void account() { openPage(SuiteLogic.BASE + "/account"); }
+            @Override public void privacy() { MainActivity.this.privacy(); }
+            @Override public void menu() { MainActivity.this.menu(); }
+        });
+        entered = true;
+        SwipeRefreshLayout r = new SwipeRefreshLayout(this);   // pull down on Home: check again what is turned on
+        r.setColorSchemeColors(Ui.AMBER);
+        r.setProgressBackgroundColorSchemeColor(Ui.RAISED);
+        r.addView(home.view);
+        r.setOnRefreshListener(() -> { if (demo) r.setRefreshing(false); else checkAccess(false); });
+        homeView = r;
         content.addView(homeView, new FrameLayout.LayoutParams(MATCH, MATCH));
         show(Screen.HOME);
+        if (!again) Ui.fadeIn(homeView);
+        askGauge();
     }
 
-    private View buildHome() {
-        LinearLayout l = new LinearLayout(this);
-        l.setOrientation(LinearLayout.VERTICAL);
-        l.setPadding(dp(20), dp(20), dp(20), dp(24));
+    /** "Mac: Ready / Busy" for Home, from the same call the chip inside TrivediAI makes, with the same sign-in. */
+    private void askGauge() {
+        if (demo || !enabled.contains(SuiteLogic.Tool.AI)) return;
+        final String cookie = CookieManager.getInstance().getCookie(SuiteLogic.BASE + "/");
+        if (cookie == null) return;
+        new Thread(() -> {
+            HttpURLConnection c = null;
+            try {
+                c = (HttpURLConnection) new URL(SuiteLogic.BASE + "/api/tai/load").openConnection();
+                c.setConnectTimeout(6000);
+                c.setReadTimeout(8000);
+                c.setInstanceFollowRedirects(false);
+                c.setRequestProperty("Cookie", cookie);
+                c.setRequestProperty("x-ld", "1");
+                if (c.getResponseCode() != 200) return;
+                try (InputStream in = c.getInputStream()) {
+                    JSONObject j = new JSONObject(readAll(in));
+                    final String line = SuiteLogic.gaugeLine(j.optBoolean("online", true), j.optString("state"), j.optInt("busy"), j.optInt("max", 3));
+                    ui.post(() -> setGauge(line));
+                }
+            } catch (Exception ignored) { } finally { if (c != null) c.disconnect(); }
+        }).start();
+    }
 
-        LinearLayout head = new LinearLayout(this);
-        head.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout who = new LinearLayout(this);
-        who.setOrientation(LinearLayout.VERTICAL);
-        who.addView(text("Trivedi", 30, TEXT, true));
-        who.addView(text(userName.isEmpty() ? "Signed in" : "Signed in as " + userName, 15, MUTED, false));
-        head.addView(who, new LinearLayout.LayoutParams(0, WRAP, 1));
-        TextView out = text("Sign out", 15, ACCENT, true);
-        out.setPadding(dp(14), dp(12), dp(4), dp(12));
-        out.setOnClickListener(v -> askSignOut());
-        head.addView(out);
-        l.addView(head, new LinearLayout.LayoutParams(MATCH, WRAP));
+    void setGauge(String line) {
+        gauge = line;
+        if (home != null) home.hint(line);
+    }
 
-        if (!homeNote.isEmpty()) {
-            TextView n = text(homeNote, 14, 0xFFFFD27A, false);
-            n.setPadding(0, dp(12), 0, 0);
-            l.addView(n);
+    /** "Saved to Downloads" with Open and Share, over whatever is on screen. */
+    private void savedBar(String name, Uri uri, String mime) {
+        savedBar.removeAllViews();
+        savedBar.setGravity(Gravity.CENTER_VERTICAL);
+        savedBar.setPadding(dp(16), dp(8), dp(8), dp(8));
+        savedBar.setBackground(look.shape(Ui.RAISED, 20));   // 20 = 12 (buttons) + 8 (padding)
+        savedBar.setElevation(dp(6));
+        LinearLayout words = look.column();
+        words.addView(look.text("Saved to Downloads", Ui.BODY, Ui.PAPER, true));
+        TextView n = look.text(name, Ui.CAPTION, Ui.MIST, false);
+        n.setSingleLine(true);
+        n.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        words.addView(n, look.lp(WRAP, WRAP, 0, 4));
+        savedBar.addView(words, new LinearLayout.LayoutParams(0, WRAP, 1));
+        for (final String what : new String[]{"Open", "Share"}) {
+            TextView b = look.button(what, false);
+            b.setPadding(dp(14), dp(12), dp(14), dp(12));
+            b.setOnClickListener(v -> {
+                savedBar.setVisibility(View.GONE);
+                Intent i = what.equals("Open") ? new Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime)
+                        : new Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, uri);
+                i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                i.setClipData(ClipData.newRawUri(name, uri));
+                try { startActivity(what.equals("Open") ? i : Intent.createChooser(i, "Share")); }
+                catch (Exception e) { files.toast("No app on this phone can open this kind of file."); }
+            });
+            savedBar.addView(b, look.lp(WRAP, WRAP, 4, 0));
         }
+        savedBar.setVisibility(View.VISIBLE);
+        Ui.fadeIn(savedBar);
+        ui.removeCallbacks(hideSaved);
+        ui.postDelayed(hideSaved, 7000);
+    }
 
-        for (SuiteLogic.Tool t : SuiteLogic.Tool.values()) {
-            boolean on = enabled.contains(t);
-            LinearLayout card = new LinearLayout(this);
-            card.setGravity(Gravity.CENTER_VERTICAL);
-            card.setPadding(dp(16), dp(18), dp(16), dp(18));
-            card.setBackground(round(on ? CARD : 0xFF101B30, dp(18)));
-            ImageView icon = new ImageView(this);
-            icon.setImageResource(t == SuiteLogic.Tool.LEDGER ? R.drawable.ic_ledger : t == SuiteLogic.Tool.PDF ? R.drawable.ic_pdf : R.drawable.ic_ai);
-            if (!on) { icon.setAlpha(0.35f); android.graphics.ColorMatrix gray = new android.graphics.ColorMatrix(); gray.setSaturation(0); icon.setColorFilter(new android.graphics.ColorMatrixColorFilter(gray)); }
-            card.addView(icon, new LinearLayout.LayoutParams(dp(56), dp(56)));
-            LinearLayout words = new LinearLayout(this);
-            words.setOrientation(LinearLayout.VERTICAL);
-            words.setPadding(dp(16), 0, 0, 0);
-            words.addView(text(t.title, 20, on ? TEXT : OFF, true));
-            words.addView(text(SuiteLogic.cardLine(t, on), 14, on ? MUTED : OFF, false));
-            card.addView(words, new LinearLayout.LayoutParams(0, WRAP, 1));
-            if (on) card.setOnClickListener(v -> openTool(t, null));
-            card.setContentDescription(t.title + ". " + SuiteLogic.cardLine(t, on));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(MATCH, WRAP);
-            lp.topMargin = dp(16);
-            l.addView(card, lp);
-        }
+    private final Runnable hideSaved = () -> { if (savedBar.getVisibility() == View.VISIBLE) Ui.fadeOut(savedBar); };
 
-        LinearLayout links = new LinearLayout(this);
-        links.setGravity(Gravity.CENTER);
-        links.setPadding(0, dp(22), 0, 0);
-        TextView acct = text("My account", 14, ACCENT, false), priv = text("Privacy and delete account", 14, ACCENT, false);
-        acct.setPadding(dp(10), dp(12), dp(10), dp(12));
-        priv.setPadding(dp(10), dp(12), dp(10), dp(12));
-        acct.setOnClickListener(v -> openPage(SuiteLogic.BASE + "/account"));
-        priv.setOnClickListener(v -> privacy());
-        links.addView(acct);
-        links.addView(priv);
-        l.addView(links, new LinearLayout.LayoutParams(MATCH, WRAP));
+    // ---------------------------------------------------------------- files and words shared from other apps
 
-        ScrollView sv = new ScrollView(this);
-        sv.setBackgroundColor(BG);
-        sv.addView(l);
-        SwipeRefreshLayout r = new SwipeRefreshLayout(this);   // pull down on Home: check again what is turned on
-        r.setColorSchemeColors(ACCENT);
-        r.setProgressBackgroundColorSchemeColor(CARD);
-        r.addView(sv);
-        r.setOnRefreshListener(() -> { if (demo) r.setRefreshing(false); else checkAccess(false); });
-        return r;
+    private void takeShare() {
+        final SharedIn s = waitingShare;
+        if (s == null || demo) return;
+        waitingShare = null;
+        if (!enabled.contains(s.tool)) { files.toast(s.tool.title + " is not turned on for your account."); return; }
+        openTool(s.tool, null);
+        new Thread(() -> {
+            try {
+                final JSONArray f = s.read(getContentResolver());
+                ui.post(() -> handIn(s, f, 0));
+            } catch (Throwable e) {
+                String m = e.getMessage();
+                files.toast(m != null && m.startsWith("That is") ? m : "Could not open that file.");
+            }
+        }).start();
+    }
+
+    /** Waits until the page is ready, then gives it the shared files. */
+    private void handIn(final SharedIn s, final JSONArray f, final int tries) {
+        final Pane p = panes.get(s.tool);
+        if (p == null || isFinishing()) return;
+        String ready = s.tool == SuiteLogic.Tool.PDF ? "typeof window.pdfAndroidOpen==='function'" : "!!(window.__trivediShare&&document.getElementById('q'))";
+        p.web.evaluateJavascript(ready, v -> {
+            if (!"true".equals(v)) {
+                if (tries < 120) ui.postDelayed(() -> handIn(s, f, tries + 1), 500);
+                else files.toast("The page did not open, so the file was not added. Share it again.");
+                return;
+            }
+            if (s.tool == SuiteLogic.Tool.PDF) {
+                for (int i = 0; i < f.length(); i++) {
+                    JSONObject o = f.optJSONObject(i);
+                    p.web.evaluateJavascript("window.pdfAndroidOpen(" + JSONObject.quote(o.optString("name")) + "," + JSONObject.quote(o.optString("b64")) + ")", null);
+                }
+            } else p.web.evaluateJavascript("window.__trivediShare(" + JSONObject.quote(s.text) + "," + f + ")", null);
+        });
     }
 
     // ---------------------------------------------------------------- who is signed in, and what they have
@@ -426,7 +503,7 @@ public class MainActivity extends Activity {
             if (user == null || apps == null) return;
             String who = user.optString("email", "") + "|" + user.optString("name", "");
             String before = prefs.getString("who", "");
-            if (!before.isEmpty() && !before.equals(who)) { dropPanes(); WebStorage.getInstance().deleteAllData(); }   // another person: nothing of the last one stays
+            if (!before.isEmpty() && !before.equals(who)) { dropPanes(); WebStorage.getInstance().deleteAllData(); Jobs.clear(this); }   // another person: nothing of the last one stays
             userName = user.optString("name", "");
             List<SuiteLogic.Tool> now = SuiteLogic.enabled(apps.optBoolean("books"), apps.optBoolean("pdf"), apps.optBoolean("ai"), apps.optBoolean("aimedia"));
             boolean changed = !now.equals(enabled);
@@ -439,7 +516,9 @@ public class MainActivity extends Activity {
             if (signingIn) {
                 keepSignInView();
                 SuiteLogic.Tool only = SuiteLogic.shortcut(now);
-                if (only != null) openTool(only, null); else showHome();
+                if (waitingShare != null) takeShare();
+                else if (getIntent().getBooleanExtra("openAi", false) && now.contains(SuiteLogic.Tool.AI)) openTool(SuiteLogic.Tool.AI, null);
+                else if (only != null) openTool(only, null); else showHome();
             } else if (screen == Screen.HOME) showHome();
             else if (screen == Screen.TOOL && !now.contains(current)) showHome();
             else if (changed) updateBars();
@@ -452,11 +531,21 @@ public class MainActivity extends Activity {
                 enabled = fromCsv(saved);
                 userName = prefs.getString("name", "");
                 knowAccess = true;
-                homeNote = "Could not reach trivedipos.com. Check your internet, then pull down to try again.";
+                homeNote = offline() + " Then pull down to check again.";
                 showHome();
             } else openSignIn();   // shows its own "Try again" if there is no internet
-        } else if (screen == Screen.HOME) { homeNote = "Could not reach trivedipos.com. Check your internet, then pull down to try again."; showHome(); }
-        else if (screen == Screen.SIGNIN) files.toast("Could not reach trivedipos.com. Check your internet.");
+        } else if (screen == Screen.HOME) { homeNote = offline() + " Then pull down to check again."; showHome(); }
+        else if (screen == Screen.SIGNIN) files.toast(offline());
+    }
+
+    private boolean connected() {
+        android.net.ConnectivityManager m = (android.net.ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+        android.net.NetworkInfo n = m == null ? null : m.getActiveNetworkInfo();
+        return n != null && n.isConnected();
+    }
+
+    private String offline() {
+        return connected() ? "trivedipos.com is not answering. Wait a minute." : "You're offline. Check Wi-Fi or mobile data.";
     }
 
     private static String csv(List<SuiteLogic.Tool> l) {
@@ -506,8 +595,8 @@ public class MainActivity extends Activity {
     }
 
     private void askSignOut() {
-        new AlertDialog.Builder(this).setTitle("Sign out?").setMessage("You will sign in again to use Ledger Desk, PdfStudio and TrivediAI on this phone.")
-                .setPositiveButton("Sign out", (d, w) -> signOut()).setNegativeButton("Stay signed in", null).show();
+        look.new Sheet("Sign out?", "You will sign in again to use Ledger Desk, PdfStudio and TrivediAI on this phone.")
+                .buttons("Sign out", this::signOut, "Stay signed in").show();
     }
 
     private void signOut() {
@@ -523,6 +612,9 @@ public class MainActivity extends Activity {
         cm.setCookie(SuiteLogic.BASE + "/pdfstudio", "pdfs_session=; Path=/pdfstudio; Max-Age=0; Secure");
         cm.flush();
         prefs.edit().clear().apply();
+        Jobs.clear(this);
+        ((android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE)).cancelAll();
+        gauge = "";
         dropPanes();
         WebStorage.getInstance().deleteAllData();   // recent PDFs and drafts kept by the pages
         deleteFolder(new File(getCacheDir(), "shared"));
@@ -562,6 +654,7 @@ public class MainActivity extends Activity {
         Pane p = panes.get(t);
         if (p == null) { p = newPane(t, t == SuiteLogic.Tool.LEDGER ? "ledger" : t == SuiteLogic.Tool.PDF ? "pdf" : "ai"); panes.put(t, p); }
         current = t;
+        prefs.edit().putString("last", t.name()).apply();
         show(Screen.TOOL);
         p.web.requestFocus();
         if (url != null || !p.started) {
@@ -627,7 +720,7 @@ public class MainActivity extends Activity {
 
     private void reload(Pane p) {
         p.failed = false;
-        p.error.setVisibility(View.GONE);
+        hideError(p);
         String u = p.web.getUrl();
         if (u == null || u.startsWith("about:") || u.startsWith("chrome-error:")) p.web.loadUrl(p == gate ? SIGNIN_URL : p.tool != null ? p.tool.url() : SuiteLogic.BASE + "/account");
         else p.web.reload();
@@ -645,7 +738,7 @@ public class MainActivity extends Activity {
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         s.setSupportZoom(false);
-        w.setBackgroundColor(BG);
+        w.setBackgroundColor(Ui.NIGHT);
         CookieManager.getInstance().setAcceptThirdPartyCookies(w, false);
     }
 
@@ -673,12 +766,19 @@ public class MainActivity extends Activity {
         web.setWebViewClient(client());
 
         p.frame = new SwipeRefreshLayout(this);
-        p.frame.setColorSchemeColors(ACCENT);
-        p.frame.setProgressBackgroundColorSchemeColor(CARD);
+        p.frame.setColorSchemeColors(Ui.AMBER);
+        p.frame.setProgressBackgroundColorSchemeColor(Ui.RAISED);
         FrameLayout box = new FrameLayout(this);
+        p.box = box;
         box.addView(web, new FrameLayout.LayoutParams(MATCH, MATCH));
-        p.error = errorPanel(p);
-        box.addView(p.error, new FrameLayout.LayoutParams(MATCH, MATCH));
+        p.placeholder = placeholder(tool);
+        box.addView(p.placeholder, new FrameLayout.LayoutParams(MATCH, MATCH));
+        View line = new View(this);   // the thin line that shows a page is loading
+        line.setBackgroundColor(Ui.AMBER);
+        line.setPivotX(0);
+        line.setVisibility(View.GONE);
+        p.progress = line;
+        box.addView(line, new FrameLayout.LayoutParams(MATCH, dp(2), Gravity.TOP));
         p.frame.addView(box, new ViewGroup.LayoutParams(MATCH, MATCH));
         // pull to refresh in Ledger Desk only: TrivediAI would lose what is typed, and PdfStudio's page is drawn on with the finger
         p.frame.setEnabled(tool == SuiteLogic.Tool.LEDGER);
@@ -690,25 +790,28 @@ public class MainActivity extends Activity {
         return p;
     }
 
-    private LinearLayout errorPanel(final Pane p) {
-        LinearLayout l = new LinearLayout(this);
-        l.setOrientation(LinearLayout.VERTICAL);
+    private View placeholder(SuiteLogic.Tool t) {
+        LinearLayout l = look.column();
         l.setGravity(Gravity.CENTER);
-        l.setBackgroundColor(BG);
-        l.setClickable(true);
-        l.setPadding(dp(32), dp(32), dp(32), dp(32));
-        l.addView(text("Could not open this page", 20, TEXT, true));
-        TextView why = text("Check your internet connection, then try again.", 15, MUTED, false);
-        why.setGravity(Gravity.CENTER);
-        why.setPadding(0, dp(10), 0, dp(20));
-        l.addView(why);
-        TextView again = text("Try again", 16, 0xFF06101F, true);
-        again.setBackground(round(ACCENT, dp(22)));
-        again.setPadding(dp(34), dp(12), dp(34), dp(12));
-        again.setOnClickListener(v -> reload(p));
-        l.addView(again, new LinearLayout.LayoutParams(WRAP, WRAP));
-        l.setVisibility(View.GONE);
+        l.setBackgroundColor(Ui.NIGHT);
+        l.addView(look.image(t == null ? R.drawable.ic_splash_mark : Ui.appIcon(t), null), look.lp(dp(t == null ? 128 : 64), dp(t == null ? 128 : 64), 0, 0));
+        l.addView(look.text("Opening " + (t == null ? "trivedipos.com" : t.title), Ui.BODY, Ui.MIST, false), look.lp(WRAP, WRAP, 0, 16));
         return l;
+    }
+
+    private void showError(Pane p) {
+        hideError(p);
+        boolean on = connected();
+        p.error = look.state(on ? R.drawable.ic_reload : R.drawable.ic_offline, on ? "trivedipos.com is not answering" : "You're offline",
+                on ? "Wait a minute, then tap Try again." : "Check Wi-Fi or mobile data, then tap Try again.", "Try again", () -> reload(p));
+        p.box.addView(p.error, new FrameLayout.LayoutParams(MATCH, MATCH));
+        p.placeholder.setVisibility(View.GONE);
+        p.progress.setVisibility(View.GONE);
+    }
+
+    private void hideError(Pane p) {
+        if (p.error != null) p.box.removeView(p.error);
+        p.error = null;
     }
 
     /** Our helper script and message channel, only for pages of trivedipos.com. */
@@ -724,7 +827,8 @@ public class MainActivity extends Activity {
         });
         // The sign-in web view later becomes Ledger Desk's, so it (and the account screen) get the Ledger Desk script from the start.
         if (fresh) WebViewCompat.addDocumentStartJavaScript(web, "window.__trivediTool=" + JSONObject.quote("page".equals(kind) ? "ledger" : kind)
-                + ";window.__trivediVersion=" + JSONObject.quote(versionName()) + ";\n" + shim, ORIGINS);
+                + ";window.__trivediVersion=" + JSONObject.quote(versionName()) + ";window.__trivediSpeech=" + Voice.available(this)
+                + ";window.__trivediLock={status:" + JSONObject.quote(lock.status()) + ",on:" + lock.on() + "};\n" + shim, ORIGINS);
     }
 
     /** A message from our helper script (assets/shim.js). */
@@ -760,6 +864,17 @@ public class MainActivity extends Activity {
                 case "pdfPrint": if (pdf) files.printPdf(SuiteLogic.fileName(m.optString("name"), null, null, "application/pdf"), pdfBytes(m)); break;
                 case "speak": if (ai) speak(m.optString("text"), m.optString("lang")); break;
                 case "hush": if (ai && tts != null) tts.stop(); ttsWaiting = null; break;
+                case "copy":
+                    ((android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Copied", m.optString("text")));
+                    break;
+                case "shareText":
+                    startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, m.optString("text")), "Share"));
+                    break;
+                case "job": if (ai) { Jobs.seen(this, m.optString("job"), m.optString("mode"), m.optString("state")); if (!SuiteLogic.jobFinished(m.optString("state"))) files.askNotif(); } break;
+                case "mic": if (ai) listen(p, m.optString("lang")); break;
+                case "micStop": voice.stop(); break;
+                case "micAbort": voice.cancel(); break;
+                case "lock": if (pdf) setLock(m.optBoolean("on")); break;
                 default: break;
             }
         } catch (Throwable e) {
@@ -791,7 +906,7 @@ public class MainActivity extends Activity {
                 if (!(o instanceof Pane)) return;
                 Pane p = (Pane) o;
                 p.failed = false;
-                p.error.setVisibility(View.GONE);
+                hideError(p);
                 // in case the page moved on without asking: signed in
                 if (p == gate && url != null && SuiteLogic.route(url).kind == SuiteLogic.Kind.ACCOUNT && "/account".equals(Uri.parse(url).getPath())) { view.stopLoading(); CookieManager.getInstance().flush(); checkAccess(true); }
             }
@@ -800,6 +915,8 @@ public class MainActivity extends Activity {
                 if (!(o instanceof Pane)) return;
                 Pane p = (Pane) o;
                 p.frame.setRefreshing(false);
+                if (p.placeholder.getVisibility() == View.VISIBLE) Ui.fadeOut(p.placeholder);
+                p.progress.setVisibility(View.GONE);
                 CookieManager.getInstance().flush();
                 if (p.clearHistory && !p.failed) { p.clearHistory = false; view.clearHistory(); }
                 // PdfStudio shows its own sign-in form when the session has ended
@@ -817,7 +934,7 @@ public class MainActivity extends Activity {
                 if (!(o instanceof Pane)) return;
                 Pane p = (Pane) o;
                 p.failed = true;
-                p.error.setVisibility(View.VISIBLE);
+                showError(p);
             }
         };
     }
@@ -825,6 +942,14 @@ public class MainActivity extends Activity {
     private WebChromeClient chrome(final WebView owner) {
         return new WebChromeClient() {
             @Override public boolean onShowFileChooser(WebView w, ValueCallback<Uri[]> cb, FileChooserParams p) { return showChooser(cb, p); }
+            @Override public void onProgressChanged(WebView w, int percent) {
+                Object o = w.getTag();
+                if (!(o instanceof Pane)) return;
+                Pane p = (Pane) o;
+                p.progress.setVisibility(percent < 100 && !p.failed ? View.VISIBLE : View.GONE);
+                p.progress.setScaleX(Math.max(5, percent) / 100f);
+                if (percent >= 90 && p.placeholder.getVisibility() == View.VISIBLE && !p.failed) Ui.fadeOut(p.placeholder);
+            }
             @Override public void onPermissionRequest(PermissionRequest req) { webPermission(owner, req); }
             @Override public void onPermissionRequestCanceled(PermissionRequest req) { if (pendingPerm == req) pendingPerm = null; }
             @Override public boolean onCreateWindow(WebView view, boolean dialog, boolean userGesture, Message result) {
@@ -971,6 +1096,27 @@ public class MainActivity extends Activity {
         if (p != null) p.web.evaluateJavascript("window.__trivediSpoken&&window.__trivediSpoken()", null);
     }
 
+    // ---------------------------------------------------------------- speaking instead of typing
+
+    private static final int REQ_MIC = 5;
+    private Pane micPane;
+    private String micLang = "en-US";
+
+    private void listen(Pane p, String lang) {
+        micPane = p;
+        micLang = lang.isEmpty() ? "en-US" : lang;
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) { requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_MIC); return; }
+        voice.start(this, micLang, new Voice.Heard() {
+            @Override public void words(String text, boolean last) { heard("words(" + JSONObject.quote(text) + "," + last + ")"); }
+            @Override public void error(String code) { heard("error(" + JSONObject.quote(code) + ")"); }
+            @Override public void end() { heard("end()"); }
+        });
+    }
+
+    private void heard(String call) {
+        if (micPane != null && micPane.web.getTag() == micPane) micPane.web.evaluateJavascript("window.__trivediSR&&window.__trivediSR." + call, null);
+    }
+
     // ---------------------------------------------------------------- camera, microphone, choosing files
 
     /** The pages may use the camera (PdfStudio's scanner) and the microphone (speaking instead of typing); only our own site. */
@@ -996,7 +1142,9 @@ public class MainActivity extends Activity {
         super.onRequestPermissionsResult(req, perms, results);
         boolean ok = results.length > 0;
         for (int r : results) ok &= r == PackageManager.PERMISSION_GRANTED;
-        if (req == REQ_WEB_PERM && pendingPerm != null) {
+        if (req == REQ_MIC) {
+            if (ok && micPane != null) listen(micPane, micLang); else { heard("error('not-allowed')"); heard("end()"); }
+        } else if (req == REQ_WEB_PERM && pendingPerm != null) {
             if (ok) pendingPerm.grant(pendingPerm.getResources()); else { pendingPerm.deny(); files.toast("Not allowed. You can allow it in Android Settings > Apps > Trivedi > Permissions."); }
             pendingPerm = null;
         } else if (req == REQ_CAM_CHOOSER && pendingParams != null) {
@@ -1063,7 +1211,10 @@ public class MainActivity extends Activity {
                 cam.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
                 chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS, new Intent[]{cam});
             }
-            startActivityForResult(chooser, REQ_FILE);
+            lock.expectReturn = true;
+            // "Take a photo" asks for the camera itself: open it straight away
+            Intent direct = p.isCaptureEnabled() && withCamera ? (Intent) ((android.os.Parcelable[]) chooser.getParcelableArrayExtra(Intent.EXTRA_INITIAL_INTENTS))[0] : null;
+            startActivityForResult(direct != null ? direct : chooser, REQ_FILE);
         } catch (ActivityNotFoundException e) {
             if (fileCb != null) { fileCb.onReceiveValue(null); fileCb = null; }
         }
@@ -1071,6 +1222,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (req == Lock.REQ_UNLOCK) { lock.result(res == RESULT_OK); return; }
         if (req != REQ_FILE || fileCb == null) return;
         Uri[] out = null;
         if (res == RESULT_OK) {
@@ -1092,6 +1244,7 @@ public class MainActivity extends Activity {
     // ---------------------------------------------------------------- back, pause, resume
 
     @Override public void onBackPressed() {
+        if (lock.locked()) { moveTaskToBack(true); return; }
         if (popup != null) { if (popup.canGoBack()) popup.goBack(); else closePopup(); return; }
         if (screen == Screen.TOOL) {
             final Pane p = panes.get(current);
@@ -1110,17 +1263,21 @@ public class MainActivity extends Activity {
         CookieManager.getInstance().flush();
         for (Pane p : panes.values()) p.web.onPause();
         if (tts != null) { tts.stop(); spoken(); }
+        voice.stop();
+        lock.pause();
         super.onPause();
     }
 
     @Override protected void onResume() {
         super.onResume();
+        lock.resume();
         for (Pane p : panes.values()) p.web.onResume();
         if (knowAccess && SystemClock.elapsedRealtime() - lastCheck > 60_000) checkAccess(false);   // signed out elsewhere, or an app switched on or off
     }
 
     @Override protected void onDestroy() {
         if (tts != null) tts.shutdown();
+        voice.cancel();
         dropPanes();
         super.onDestroy();
     }
@@ -1135,6 +1292,31 @@ public class MainActivity extends Activity {
         userName = name;
         enabled = apps;
         knowAccess = false;
+    }
+
+    void demoLast(SuiteLogic.Tool t) { prefs.edit().putString("last", t.name()).apply(); }
+
+    void demoSignIn() {
+        userName = "";
+        openSignIn();
+    }
+
+    void demoOffline() {
+        openTool(SuiteLogic.Tool.LEDGER, "about:blank");
+        ui.postDelayed(() -> showError(panes.get(SuiteLogic.Tool.LEDGER)), 800);
+    }
+
+    void demoMenu() { ui.postDelayed(this::menu, 600); }
+
+    void demoSaved() { files.save("made-up".getBytes(StandardCharsets.UTF_8), "text/csv", "March sales.csv", null); }
+
+    /** As if another app had shared a file: the same hand-over to the page. */
+    void demoShare(SuiteLogic.Tool t, String text, String name, String mime) {
+        try {
+            JSONArray f = new JSONArray().put(new JSONObject().put("name", name).put("mime", mime).put("b64", Base64.encodeToString("made-up file".getBytes(StandardCharsets.UTF_8), Base64.NO_WRAP)));
+            SharedIn s = SharedIn.demo(t, text);
+            ui.postDelayed(() -> handIn(s, f, 0), 1500);
+        } catch (Exception e) { Log.w(TAG, "demo share", e); }
     }
 
     void demoPage(SuiteLogic.Tool t, String html) {

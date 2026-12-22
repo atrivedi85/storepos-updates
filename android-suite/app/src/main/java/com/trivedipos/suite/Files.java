@@ -46,13 +46,17 @@ final class Files {
     private final List<Runnable> waiting = new ArrayList<>();   // saves waiting for the storage permission (Android 9 and older)
     private boolean askedNotif;
 
+    interface Saved { void show(String name, Uri uri, String mime); }
+    /** The app's own "Saved to Downloads: Open / Share" bar (Android 10 and newer). */
+    Saved onSaved;
+
     Files(Activity a) { this.a = a; }
 
     void toast(final String m) { ui.post(() -> Toast.makeText(a, m, Toast.LENGTH_LONG).show()); }
 
     private boolean needStorage() { return Build.VERSION.SDK_INT < 29 && a.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED; }
 
-    private void askNotif() {
+    void askNotif() {
         if (askedNotif || Build.VERSION.SDK_INT < 33) return;
         askedNotif = true;
         if (a.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) a.requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIF);
@@ -81,6 +85,7 @@ final class Files {
                     if (u == null) throw new Exception("no file");
                     try (OutputStream o = a.getContentResolver().openOutputStream(u)) { o.write(data); }
                     notifySaved(name, u, kind);
+                    if (onSaved != null) ui.post(() -> onSaved.show(name, u, kind)); else toast("Saved to Downloads: " + name);
                 } else {
                     File dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
                     dir.mkdirs();
@@ -90,11 +95,11 @@ final class Files {
                     MediaScannerConnection.scanFile(a, new String[]{f.getPath()}, null, null);
                     DownloadManager dm = (DownloadManager) a.getSystemService(Context.DOWNLOAD_SERVICE);
                     dm.addCompletedDownload(f.getName(), "Saved from Trivedi", true, kind, f.getPath(), data.length, true);   // shows the notification
+                    toast("Saved to Downloads: " + f.getName());
                 }
-                toast("Saved to Downloads: " + name);
                 if (done != null) ui.post(() -> done.accept(name));
             } catch (Throwable e) {
-                toast("Could not save the file.");
+                toast("Could not save the file. Check the free space on the phone, then try again.");
                 if (done != null) ui.post(() -> done.accept(null));
             }
         }).start();
@@ -108,7 +113,7 @@ final class Files {
             int id = (int) (System.currentTimeMillis() & 0x7fffffff);
             PendingIntent open = PendingIntent.getActivity(a, id, view, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
             nm.notify(id, new Notification.Builder(a, CHANNEL).setSmallIcon(R.drawable.ic_stat_download)
-                    .setContentTitle(name).setContentText("Saved to Downloads. Tap to open.").setContentIntent(open).setAutoCancel(true).build());
+                    .setColor(Ui.AMBER).setContentTitle(name).setContentText("Saved to Downloads. Tap to open.").setContentIntent(open).setAutoCancel(true).build());
         } catch (Throwable ignored) { /* the file is saved either way */ }
     }
 
@@ -129,7 +134,7 @@ final class Files {
             r.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name);
             ((DownloadManager) a.getSystemService(Context.DOWNLOAD_SERVICE)).enqueue(r);
             toast("Downloading " + name);
-        } catch (Exception e) { toast("Download failed."); }
+        } catch (Exception e) { toast("Download failed. Check your internet, then try again."); }
     }
 
     /** The guessed name Android would use when the page gives none. */

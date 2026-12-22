@@ -17,11 +17,18 @@ final class Demo {
         String s = screen == null ? "home" : screen;
         boolean grey = s.equals("grey");
         a.demoSetUp("Sam Sample", SuiteLogic.enabled(true, !grey, true, false));
+        a.demoLast(s.equals("homeai") ? SuiteLogic.Tool.AI : SuiteLogic.Tool.LEDGER);
         switch (s) {
             case "ledger": case "selftest": a.demoPage(SuiteLogic.Tool.LEDGER, read(a, s)); break;
             case "pdf": case "pdftest": a.demoPage(SuiteLogic.Tool.PDF, read(a, s)); break;
             case "ai": case "aitest": a.demoPage(SuiteLogic.Tool.AI, read(a, s)); break;
-            default: a.showHome();
+            case "sharetest": a.demoPage(SuiteLogic.Tool.AI, read(a, s)); a.demoShare(SuiteLogic.Tool.AI, "please check this", "suite shared.csv", "text/csv"); break;
+            case "pdfshare": a.demoPage(SuiteLogic.Tool.PDF, read(a, s)); a.demoShare(SuiteLogic.Tool.PDF, "", "suite shared.pdf", "application/pdf"); break;
+            case "offline": a.demoOffline(); break;
+            case "signin": a.demoSignIn(); break;
+            case "menu": a.showHome(); a.demoMenu(); break;
+            case "saved": a.demoPage(SuiteLogic.Tool.LEDGER, read(a, "ledger")); a.demoSaved(); break;
+            default: a.showHome(); a.setGauge("Mac: Busy, 1 of 3");
         }
     }
 
