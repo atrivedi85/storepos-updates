@@ -43,6 +43,7 @@ jobs:
       HAS_CHANNEX_KEY: ${{ secrets.CHANNEX_API_KEY != '' }}
       HAS_CHANNEX_HOOK: ${{ secrets.CHANNEX_WEBHOOK_SECRET != '' }}
       HAS_FCM_KEY: ${{ secrets.HOTEL_FCM_KEY != '' }}
+      HAS_MAIL_SECRET: ${{ secrets.MAIL_SECRET != '' }}
     steps:
       - uses: actions/checkout@v4
       - name: Waiting for the Cloudflare key
@@ -91,6 +92,17 @@ jobs:
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: cloud
           secrets: HOTEL_FCM_KEY
+      # TrivediAI Gmail / Calendar connections: the key that seals the saved app passwords. Optional: without it the server makes and keeps its own.
+      - name: Set the mail sealing key on the server (only when it exists)
+        if: env.HAS_TOKEN == 'true' && env.HAS_MAIL_SECRET == 'true'
+        uses: cloudflare/wrangler-action@v3
+        env:
+          MAIL_SECRET: ${{ secrets.MAIL_SECRET }}
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: cloud
+          secrets: MAIL_SECRET
       - name: Check it answers
         if: env.HAS_TOKEN == 'true'
         run: |
