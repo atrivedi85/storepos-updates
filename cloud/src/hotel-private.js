@@ -95,7 +95,7 @@ export function scrub(x, depth) {
   return out;
 }
 
-/* ---------- Setup > Privacy, inside the hotel's own object (owner of this private hotel only, never the master) ---------- */
+/* ---------- Setup > Who can see my hotel, inside the hotel's own object (owner of this private hotel only, never the master) ---------- */
 const OPS = new Set(['aiConsent', 'channexConsent', 'mailOwnSave', 'mailOwnTest', 'mailOwnClear']);
 export const isOp = n => OPS.has(n);
 function ownerOnly(req) {
