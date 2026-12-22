@@ -2,7 +2,7 @@
 // so they open again without a connection. Nothing here is sent anywhere.
 export interface RecentEntry {
   id: string; key: string; name: string; size: number; time: number; starred: boolean;
-  source: 'device' | 'cloud' | 'scan' | 'new'; path?: string; thumb?: string;
+  source: 'device' | 'cloud' | 'scan' | 'new'; path?: string; thumb?: string; pages?: number;
 }
 const KEEP = 20;
 let dbp: Promise<IDBDatabase> | null = null;
@@ -78,7 +78,7 @@ export async function recordRecent(info: { key: string; name: string; source: Re
   const meta: RecentEntry = {
     id: old?.id || `r${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
     key: info.key, name: info.name, size: bytes.length, time: Date.now(), starred: old?.starred || false,
-    source: info.source, path: info.path, thumb: info.thumb || old?.thumb,
+    source: info.source, path: info.path, thumb: info.thumb || old?.thumb, pages: old?.pages,
   };
   await putRecent(meta, bytes);
   await trimRecents();
