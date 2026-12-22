@@ -4,10 +4,12 @@ import { PDFDocument } from 'pdf-lib';
 import { el, esc, modal, toast } from './util';
 import { icon } from './icons';
 import { canvasFromImage, suggestScanCleanup } from './scan-ai';
+import { insertItem, moveItems, pdfName, removeItem, scanName } from './mobile-logic';
+import { enableDragSort } from './dragsort';
 import { applyFilter, detectDocument, insetQuad, outputSize, warpPerspective, type Filter, type Img, type Pt, type Quad } from './imgproc';
 
 export type ScanMode = 'scan' | 'photos';
-export interface ScanHost { finish(bytes: Uint8Array, name: string): Promise<void> }
+export interface ScanHost { finish(bytes: Uint8Array, name: string, opts?: { searchable: boolean }): Promise<void> }
 
 interface ScanPage { blob: Blob; w: number; h: number; thumb: string }
 
@@ -27,14 +29,25 @@ const PAGE_REMOVAL_TIME = 360;
 const FRAME_MARGIN = 0.015;
 const CORNER_TOLERANCE = 0.022;
 const FILTERS: { id: Filter; label: string }[] = [
-  { id: 'color', label: 'Color' }, { id: 'gray', label: 'Grayscale' }, { id: 'bw', label: 'Black & White' }, { id: 'original', label: 'Original' },
+  { id: 'original', label: 'Original' }, { id: 'color', label: 'Auto colour' }, { id: 'gray', label: 'Grayscale' }, { id: 'bw', label: 'Black & white' },
 ];
 
-const pad = (n: number) => String(n).padStart(2, '0');
-/** "Scan 2026-11-24 11-49.pdf" in the phone's local time. */
-export function scanName(prefix = 'Scan', d = new Date()) {
-  return `${prefix} ${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}-${pad(d.getMinutes())}.pdf`;
+export { scanName };
+const isPhone = () => document.documentElement.classList.contains('mob');
+
+/** A quarter turn to the right. */
+function turnCanvas(src: CanvasImageSource & { width: number; height: number }): HTMLCanvasElement {
+  const c = canvasOf(src.height, src.width);
+  const g = c.getContext('2d')!;
+  g.translate(c.width, 0); g.rotate(Math.PI / 2); g.drawImage(src, 0, 0);
+  return c;
 }
+const thumbOf = (c: HTMLCanvasElement) => {
+  const k = Math.min(1, 360 / Math.max(c.width, c.height));
+  const t = canvasOf(Math.max(1, Math.round(c.width * k)), Math.max(1, Math.round(c.height * k)));
+  t.getContext('2d')!.drawImage(c, 0, 0, t.width, t.height);
+  return t.toDataURL('image/jpeg', 0.75);
+};
 
 const wait = (ms = 0) => new Promise<void>((r) => setTimeout(r, ms));
 const canvasOf = (w: number, h: number) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
@@ -64,7 +77,11 @@ export class Scanner {
   private previewFrame: number | undefined;
   private waitForPageRemoval = false;
   private queue: File[] = [];
-  private screen: 'base' | 'crop' | 'filter' | 'busy' = 'base';
+  private screen: 'base' | 'crop' | 'filter' | 'review' | 'busy' = 'base';
+  private replaceAt: number | null = null;   // Retake: the new picture takes this page's place
+  private name = '';
+  private searchable = false;
+  private stopSort?: () => void;
   private cur: { src: HTMLCanvasElement; img?: Img; quad: Quad; base?: Img; filter: Filter; fromCamera: boolean; detected: boolean } | null = null;
   private closed = false;
 
@@ -203,11 +220,12 @@ export class Scanner {
     if (this.closed) return;
     this.stopPreview();
     this.screen = 'base'; this.cur = null;
+    this.stopSort?.(); this.stopSort = undefined;
     const r = this.root;
     r.className = 'scn scn-base';
     const top = el('div', 'scn-top');
     const x = el('button', 'scn-btn', { 'aria-label': 'Close' }, icon('close')); x.onclick = () => void this.back();
-    const title = el('div', 'scn-title', {}, this.mode === 'photos' ? 'Photos to PDF' : 'Scan');
+    const title = el('div', 'scn-title', {}, this.replaceAt !== null ? `Retake page ${this.replaceAt + 1}` : this.mode === 'photos' ? 'Photos to PDF' : 'Scan');
     const photos = el('button', 'scn-btn txt', {}, `${icon('photos')}<span>Photos</span>`); photos.onclick = () => this.pickPhotos(false);
     top.append(x, title, photos);
     const mid = el('div', 'scn-mid');
@@ -236,7 +254,7 @@ export class Scanner {
     shut.onclick = () => this.shoot();
     const done = el('button', 'btn primary scn-done', {}, 'Done');
     done.style.visibility = this.pages.length ? 'visible' : 'hidden';
-    done.onclick = () => void this.finish();
+    done.onclick = () => this.wrapUp();
     bar.append(cnt, shut, done);
     r.replaceChildren(top, mid, strip, bar);
     if (video) {
@@ -255,9 +273,11 @@ export class Scanner {
       const l = el('button', '', { 'aria-label': 'Move earlier' }, '‹'), d = el('button', 'del', { 'aria-label': 'Delete page' }, '×'), rr = el('button', '', { 'aria-label': 'Move later' }, '›');
       l.disabled = i === 0; rr.disabled = i === this.pages.length - 1;
       l.onclick = () => this.move(i, -1); rr.onclick = () => this.move(i, 1);
-      d.onclick = () => { this.pages.splice(i, 1); this.showBase(); };
+      d.onclick = () => { this.pages = removeItem(this.pages, i); this.replaceAt = null; this.showBase(); };
       row.append(l, d, rr);
       c.append(row);
+      // phones: tap the small picture to see every page big, with rotate, retake, delete and drag to re-order
+      c.onclick = () => { if (isPhone()) this.showReview(); };
       box.append(c);
     });
   }
@@ -265,6 +285,7 @@ export class Scanner {
     const j = i + d;
     if (j < 0 || j >= this.pages.length) return;
     [this.pages[i], this.pages[j]] = [this.pages[j], this.pages[i]];
+    this.replaceAt = null;
     this.showBase();
   }
 
@@ -416,7 +437,14 @@ export class Scanner {
     } catch { toast('Those corners do not make a page. Move them apart.', true); this.showCrop(); return; }
     const top = el('div', 'scn-top');
     const back = el('button', 'scn-btn txt', {}, `${icon('chevl')}<span>Crop</span>`); back.onclick = () => this.showCrop();
-    top.append(back, el('div', 'scn-title', {}, 'Choose a look'), el('span', 'scn-gap'));
+    const turn = el('button', 'scn-btn', { type: 'button', 'aria-label': 'Rotate', 'data-act': 'rotate' }, icon('rotr'));
+    turn.onclick = async () => {
+      const c = turnCanvas(canvasFromImage(cur.base!));
+      cur.base = toImg(c);
+      out.width = c.width; out.height = c.height;
+      await draw();
+    };
+    top.append(back, el('div', 'scn-title', {}, 'Choose a look'), turn);
     const stage = el('div', 'scn-stage');
     const out = canvasOf(sz.w, sz.h); out.className = 'scn-out';
     stage.append(out);
@@ -433,8 +461,8 @@ export class Scanner {
     }
     const bar = el('div', 'scn-bar filt');
     const retake = el('button', 'btn', {}, cur.fromCamera ? 'Retake' : 'Skip'); retake.onclick = () => void this.retake();
-    const add = el('button', 'btn', { 'data-act': 'add' }, 'Add page'); add.onclick = async () => { if (await this.commit()) await this.afterAdd(); };
-    const done = el('button', 'btn primary', { 'data-act': 'done' }, 'Done'); done.onclick = async () => { if (await this.commit()) await this.finish(); };
+    const add = el('button', 'btn', { 'data-act': 'add' }, this.replaceAt !== null ? 'Keep and scan more' : 'Add page'); add.onclick = async () => { if (await this.commit()) await this.afterAdd(); };
+    const done = el('button', 'btn primary', { 'data-act': 'done' }, 'Done'); done.onclick = async () => { if (await this.commit()) this.wrapUp(); };
     bar.append(retake, add, done);
     if (typeof window.api?.scanAi === 'function') {
       const ai = el('button', 'btn', { type: 'button' }, 'Suggest cleanup with AI PC');
@@ -466,9 +494,10 @@ export class Scanner {
       const c = canvasOf(f.width, f.height);
       c.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(f.data), f.width, f.height), 0, 0);
       const blob = await blobOf(c, pageType(cur.filter));
-      const t = canvasOf(Math.max(1, Math.round(f.width * Math.min(1, 140 / Math.max(f.width, f.height)))), Math.max(1, Math.round(f.height * Math.min(1, 140 / Math.max(f.width, f.height)))));
-      t.getContext('2d')!.drawImage(c, 0, 0, t.width, t.height);
-      this.pages.push({ blob, w: f.width, h: f.height, thumb: t.toDataURL('image/jpeg', 0.7) });
+      const page = { blob, w: f.width, h: f.height, thumb: thumbOf(c) };
+      if (this.replaceAt !== null && this.replaceAt < this.pages.length) this.pages = insertItem(removeItem(this.pages, this.replaceAt), page, this.replaceAt);
+      else this.pages = insertItem(this.pages, page);
+      this.replaceAt = null;
       if (cur.fromCamera && cur.detected) this.waitForPageRemoval = true;
       return true;
     } catch (e: any) {
@@ -486,6 +515,78 @@ export class Scanner {
     if (this.queue.length) await this.nextFromQueue(); else this.showBase();
   }
 
+  // ---------- review (phones): every page, drag to re-order, rotate, retake, delete, then Save PDF ----------
+  /** "Done": phones look the pages over first; the desktop makes the PDF straight away, as before. */
+  private wrapUp() {
+    if (isPhone() && this.pages.length) this.showReview(); else void this.finish();
+  }
+
+  private showReview() {
+    if (this.closed) return;
+    this.stopPreview();
+    this.stopSort?.();
+    this.screen = 'review'; this.cur = null; this.replaceAt = null;
+    this.name ||= scanName(this.mode === 'photos' ? 'Photos' : 'Scan').replace(/\.pdf$/i, '');
+    const r = this.root;
+    const old = r.querySelector('.scn-grid')?.scrollTop || 0;
+    r.className = 'scn scn-review';
+    const top = el('div', 'scn-top');
+    const back = el('button', 'scn-btn txt', { type: 'button' }, `${icon('chevl')}<span>Camera</span>`); back.onclick = () => this.showBase();
+    top.append(back, el('div', 'scn-title', {}, `${this.pages.length} page${this.pages.length === 1 ? '' : 's'}`), el('span', 'scn-gap'));
+    const grid = el('div', 'scn-grid');
+    this.pages.forEach((p, i) => {
+      const card = el('div', 'scn-card', { 'data-i': String(i) });
+      card.append(el('div', 'scn-pic', {}, `<img alt="Page ${i + 1}" src="${p.thumb}" draggable="false"><b>${i + 1}</b>`));
+      const row = el('div', 'scn-card-btns');
+      const rot = el('button', '', { type: 'button', 'aria-label': `Rotate page ${i + 1}`, 'data-act': 'rotate' }, icon('rotr'));
+      const again = el('button', '', { type: 'button', 'aria-label': `Retake page ${i + 1}`, 'data-act': 'retake' }, icon('camera'));
+      const del = el('button', '', { type: 'button', 'aria-label': `Delete page ${i + 1}`, 'data-act': 'delete' }, icon('trash'));
+      rot.onclick = () => void this.turnPage(i);
+      again.onclick = () => { this.replaceAt = i; this.showBase(); if (!this.video) this.pickPhotos(true); };
+      del.onclick = () => { this.pages = removeItem(this.pages, i); if (this.pages.length) this.showReview(); else this.showBase(); };
+      row.append(rot, again, del);
+      card.append(row);
+      grid.append(card);
+    });
+    const more = el('button', 'scn-addcard', { type: 'button', 'data-act': 'more' }, `${icon('plus')}<span>Add page</span>`);
+    more.onclick = () => this.showBase();
+    grid.append(more);
+    const foot = el('div', 'scn-save');
+    const name = el('input', '', { type: 'text', id: 'scnName', 'aria-label': 'Name of the PDF', value: this.name, spellcheck: 'false' });
+    name.oninput = () => { this.name = name.value; };
+    const ocr = el('label', 'scn-ocr', {}, '<span><b>Make text searchable</b><small>Reads English on this phone</small></span><input type="checkbox" id="scnOcr">');
+    const box = ocr.querySelector('input')!;
+    box.checked = this.searchable;
+    box.onchange = () => { this.searchable = box.checked; };
+    const save = el('button', 'btn primary', { type: 'button', 'data-act': 'save' }, 'Save PDF');
+    save.onclick = () => void this.finish();
+    foot.append(el('p', 'scn-tip', {}, this.pages.length > 1 ? 'Press and hold a page, then drag it to change the order.' : 'Add more pages, or save.'), name, ocr, save);
+    r.replaceChildren(top, grid, foot);
+    grid.scrollTop = old;
+    this.stopSort = enableDragSort({
+      container: grid, scroller: grid, itemSel: '.scn-card', grid: true,
+      dragSet: (i) => [i],
+      onDrop: (from, to) => this.reorderPages(from, to),
+    });
+  }
+
+  reorderPages(from: number[], to: number) {
+    this.pages = moveItems(this.pages, from, to);
+    if (this.screen === 'review') this.showReview();
+  }
+
+  private async turnPage(i: number) {
+    const p = this.pages[i];
+    if (!p || this.screen !== 'review') return;
+    this.screen = 'busy';
+    try {
+      const c = turnCanvas(await fileToCanvas(p.blob));
+      const blob = await blobOf(c, p.blob.type || 'image/jpeg');
+      this.pages[i] = { blob, w: c.width, h: c.height, thumb: thumbOf(c) };
+    } catch { toast('Could not rotate that page', true); }
+    this.showReview();
+  }
+
   // ---------- finish ----------
   async finish() {
     if (!this.pages.length) { toast('Scan a page first', true); return; }
@@ -495,19 +596,22 @@ export class Scanner {
     await wait(30);
     try {
       const bytes = await buildPdfFromPages(this.pages);
-      const name = scanName(this.mode === 'photos' ? 'Photos' : 'Scan');
+      const name = pdfName(this.name) || scanName(this.mode === 'photos' ? 'Photos' : 'Scan');
       this.close();
-      await this.host.finish(bytes, name);
+      await this.host.finish(bytes, name, { searchable: this.searchable });
     } catch (e: any) {
       toast(`Could not make the PDF: ${e?.message || e}`, true);
-      this.showBase();
+      if (!this.closed) this.wrapUpFailed();
     }
   }
+
+  private wrapUpFailed() { if (isPhone()) this.showReview(); else this.showBase(); }
 
   /** Android back button / close X. Returns true (it always handles the press while the scanner is up). */
   async back(): Promise<boolean> {
     if (this.screen === 'filter') { this.showCrop(); return true; }
     if (this.screen === 'crop') { await this.retake(); return true; }
+    if (this.screen === 'review') { this.showBase(); return true; }
     if (this.screen === 'busy') return true;
     if (this.pages.length || this.queue.length) {
       this.stopPreview();
@@ -522,6 +626,7 @@ export class Scanner {
 
   close() {
     this.closed = true;
+    this.stopSort?.();
     this.stopCamera();
     this.root.remove();
     document.body.classList.remove('scanning');

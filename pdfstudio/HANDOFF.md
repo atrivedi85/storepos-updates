@@ -3,6 +3,17 @@
 Project: PDF editor for Windows, web, and Android. The live Windows version is listed at `https://trivedipos.com/pdfstudio/latest.yml`.
 Owner's site: trivedipos.com (Cloudflare). Installer/updates live in R2 bucket `pdfstudio-downloads`, served by the Worker in `worker/` at https://trivedipos.com/pdfstudio/.
 
+## December 21, 2026 — new phone layout (Claude helper). NOT live: branch `pdfstudio-phone`
+
+- Phones (`html.mob`, width 820px or less, and the phone apps) get a new dark layout. The desktop layout is unchanged.
+- Home is your documents (search, sort, list or grid, a menu on each one) with **Scan**, Open a PDF and From photos at the bottom. A document has a top bar (back, rename, share, more) and five tools at the bottom (Comment, Fill & sign, Text, Organize, More), each a bottom sheet. The list of which button is where is `src/renderer/mobile-logic.ts`.
+- Scanning ends on a review screen: reorder, rotate, retake, delete, name, optional "Make text searchable" (runs on the phone).
+- Inside the all-in-one app (`?inapp=1`, `TrivediApp` in the user agent, or `window.trivediApp`): no PdfStudio header on home, no App lock switch, no free-trial offer, no desktop download. The app may set the CSS variable `--host-bottom-inset`.
+- The old `.mh-nav`, `.mh-scroll`, `.mh-fab`, `.mh-fabmenu` names are gone, so the Android app's added styles for them now do nothing and can be removed there.
+- Documents still live where they did (on the phone: last 20 plus starred; cloud files). No version change: web and Android load the built editor on deploy; the Windows program has nothing new for it.
+- Test: `node scripts/t-phone-logic.mjs`, `node scripts/t-mobile.js`. Not tried on a real phone.
+- Already failing before this work: `t-scan-ai.mjs` ("process is not defined"), 3 checks in `t-session-worker.mjs` (they expect 30-day sign-ins), and `t-organize.js` "Move left twice" now and then.
+
 ## December 15, 2026 — 1.3.7: form-fill fixes (owner saw errors on Save)
 
 - Owner filled a PDF form and on Save got red toasts: radio fields "radPrmGender.radPrmGender" / "radMedHist2a…" / "radMedHist2m…" → "PDFDocument has no form field with the name …", and "txtSpouseFullName: Attempted to set text with length=69 for TextField with maxLength=60".

@@ -128,14 +128,15 @@ export async function editEmbeddedImage(app: App) {
   });
 }
 
-export async function readScanText(app: App) {
+/** `pages` given = the caller already asked (the scanner's "Make text searchable"), so no second question. */
+export async function readScanText(app: App, pages?: number[]) {
   const tab = app.active;
   if (!tab) return;
-  const indices = app.targetPages();
+  const indices = pages || app.targetPages();
   await app.runOp(async () => {
     const before = tab.bytes;
     const count = indices.length === 1 ? 'page ' + (indices[0] + 1) : indices.length + ' selected pages';
-    const action = await modal('Recognize scanned text', 'Read English text on ' + count + '. You can select, search and copy the text, and keep it by saving the PDF.', [
+    const action = pages ? 'recognize' : await modal('Recognize scanned text', 'Read English text on ' + count + '. You can select, search and copy the text, and keep it by saving the PDF.', [
       { label: 'Cancel', value: 'cancel' }, { label: 'Recognize text', value: 'recognize', kind: 'primary' },
     ]);
     if (action !== 'recognize' || app.active !== tab || tab.bytes !== before) return;

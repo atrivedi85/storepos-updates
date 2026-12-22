@@ -37,9 +37,9 @@ small{color:var(--mut)}.foot{margin-top:22px;color:var(--mut);font-size:13px;lin
 <h1>PdfStudio</h1><p class="lead">View, annotate, edit, sign and organize PDFs. Use it in your browser or install it on your PC.</p>
 <div class="g">
 <section class="c"><h2>Use in your browser</h2><p>Nothing to install. Sign in and start editing on any computer. Your cloud files are always there.</p><a class="b" href="/pdfstudio/app/">Open web version</a><small>Chrome or Edge recommended</small></section>
-<section class="c"><h2>Windows desktop app</h2><p>Works offline, with local files and your cloud library syncing when you're online.</p>${download}</section>
+<section class="c" id="desktopDl"><h2>Windows desktop app</h2><p>Works offline, with local files and your cloud library syncing when you're online.</p>${download}</section>
 </div>
 <p class="foot"><a href="/" style="color:inherit">&larr; Back to all apps</a></p>
 <p class="foot">PdfStudio uses your Ledger Desk account. Sign in with your Ledger Desk username and password. Need an account? Ask the owner.</p>
-</main><script src="/account-bar.js" defer></script></body></html>`;
+</main><script>if(window.trivediApp||/TrivediApp/.test(navigator.userAgent)||new URLSearchParams(location.search).get('inapp')==='1')document.getElementById('desktopDl').remove();</script><script src="/account-bar.js" defer></script></body></html>`;
 }

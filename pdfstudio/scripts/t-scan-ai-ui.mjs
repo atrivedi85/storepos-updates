@@ -53,7 +53,9 @@ try {
     await page.goto('http://127.0.0.1:' + server.address().port + '/');
     await page.waitForFunction(() => window.app?.openBytes);
     await page.evaluate(b => window.app.openBytes(Uint8Array.from(b), 'Sample invoice.pdf'), [...bytes]);
-    const tools = page.getByRole('button', { name: 'AI scan tools' });
+    // phones: More in the bottom bar, then the AI scan tools tile
+    const tools = mobile ? { click: async () => { await page.locator('#mdocBar [data-doc=more]').click(); await page.locator('.msheet [data-id=scanAi]').click(); } }
+      : page.getByRole('button', { name: 'AI scan tools' });
     await tools.click();
     await page.getByText('Extract information…', { exact: true }).click();
     await page.getByText('PdfStudio sends an image', { exact: false }).waitFor();
