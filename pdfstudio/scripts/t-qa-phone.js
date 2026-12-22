@@ -75,7 +75,7 @@ async function newPage(browser, url, opts = {}) {
   const q = await newPage(browser, url);
   const fit = await q.evaluate(() => {
     document.documentElement.classList.add('inapp'); document.documentElement.style.setProperty('--host-bottom-inset', '64px');
-    const bg = document.createElement('div'); bg.className = 'msheet-bg'; bg.innerHTML = '<div class="msheet" style="height:2000px"></div>'; document.body.append(bg);
+    const bg = document.createElement('div'); bg.className = 'msheet-bg'; bg.innerHTML = '<div class="msheet" style="height:2000px;animation:none"></div>'; document.body.append(bg);
     const sheetGap = innerHeight - bg.firstChild.getBoundingClientRect().bottom; bg.remove();
     const root = document.getElementById('modal-root'); root.innerHTML = '<div class="modal"></div>';
     const t = document.getElementById('toasts'); t.innerHTML = '<div>Saved</div>'; const toastTop = t.getBoundingClientRect().top; root.innerHTML = ''; t.innerHTML = '';
