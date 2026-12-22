@@ -141,7 +141,7 @@ async function runTests() {
     );
     assert.match(
       kanbanMarkup,
-      /&quot;No onions&quot;/,
+      />No onions<\/span>/,
       'KDS Kanban card renders item special instructions alongside add-on pills',
     );
     assert.doesNotMatch(
@@ -161,43 +161,38 @@ async function runTests() {
     );
     assert.match(
       kanbanMarkup,
-      /&quot;Extra hot&quot;/,
+      />Extra hot<\/span>/,
       'KDS Kanban voided column renders item special instructions inline',
     );
     assert.match(
       kanbanMarkup,
-      /bg-blue-100\/90 text-blue-900 dark:bg-blue-950\/90 dark:text-blue-200/,
-      'KDS Kanban add-on badges use borderless WCAG AA light and dark classes',
+      /<ul class="[^"]*text-\[17px\][^"]*text-rd-blue-text[^"]*"><li>\+ /,
+      'KDS Kanban modifiers are listed one per line at 17px in the readable blue',
     );
     assert.match(
       kanbanMarkup,
-      /border-s-3 border-red-500 bg-red-50 text-red-900 dark:bg-red-950\/90 dark:text-red-200/,
-      'KDS Kanban item special instructions use high-contrast callout strip classes in light and dark mode',
+      /data-testid="kds-(?:allergy-)?note" class="[^"]*text-\[17px\]/,
+      'KDS Kanban item notes render as a framed note at 17px',
     );
     assert.match(
       kanbanMarkup,
-      /border-s-4 border-amber-500 bg-amber-50 text-amber-900 dark:bg-amber-950\/80 dark:text-amber-200/,
-      'KDS Kanban order special instructions include WCAG AA dark mode classes',
+      /data-testid="kds-note" class="[^"]*bg-rd-amber-tint[^"]*text-rd-amber/,
+      'KDS Kanban order notes stand out in amber (contrast measured in navy-theme.test.ts)',
     );
     assert.match(
       kanbanMarkup,
-      /rounded-2xl bg-muted\/40 dark:bg-muted\/25/,
-      'KDS Kanban columns use borderless tonal surface lanes',
+      /rounded-2xl border border-border bg-background/,
+      'KDS Kanban columns are framed lanes one step darker than their tickets',
     );
     assert.match(
       kanbanMarkup,
-      /rounded-xl bg-card shadow-sm ring-1 ring-border\/50 border-t-4/,
-      'KDS Kanban order cards use elevated ticket surface with border-t-4 status accent',
+      /data-testid="kds-ticket"[^>]*class="[^"]*rounded-xl border-t-\[6px\]/,
+      'KDS Kanban order cards use elevated ticket surface with a 6px status accent',
     );
     assert.match(
       kanbanMarkup,
-      /divide-y divide-border\/40 -mx-1/,
+      /-mx-1 divide-y divide-white\/10/,
       'KDS Kanban order items use hairline dividers instead of nested bordered boxes',
-    );
-    assert.match(
-      kanbanMarkup,
-      /border-transparent dark:border-transparent/,
-      'KDS Kanban order cards use borderless order type badges in light and dark mode',
     );
     assert.doesNotMatch(
       kanbanMarkup,
@@ -217,14 +212,73 @@ async function runTests() {
     );
     assert.match(
       kanbanMarkup,
-      /text-slate-700 dark:text-slate-200 line-through[\s\S]*?Latte/,
+      /text-muted-foreground line-through[\s\S]*?Latte/,
       'KDS Kanban VoidedColumn renders voided item heading with high-contrast struck-through text',
     );
     assert.match(
       kanbanMarkup,
-      /class="[^"]*font-extrabold text-lg tracking-tight[^"]*"[^>]*>#KDS-1513<\//,
+      /class="[^"]*font-extrabold tracking-tight[^"]*"[^>]*>#KDS-1513<\//,
       'KDS Kanban card header renders #order_number in large extrabold typography',
     );
+
+    // Tickets change colour as they wait, using the limits from settings.
+    const { kdsAgeStage, parseKdsAgeLimits, useKdsAgeStore } = require('../frontend/src/lib/kds-age');
+    const { KdsTicket, mentionsAllergy } = require('../frontend/src/components/kds/KdsTicket');
+    const limits = { warn: 8, late: 15 };
+    const minute = 60_000;
+    for (const [waited, stage] of [
+      [0, 'fresh'],
+      [7.99, 'fresh'],
+      [8, 'warn'],
+      [14.99, 'warn'],
+      [15, 'late'],
+      [600, 'late'],
+    ] as const) {
+      assert.equal(kdsAgeStage(0, waited * minute, limits), stage, `${waited} minutes is ${stage}`);
+    }
+    assert.equal(kdsAgeStage(NaN, 0, limits), 'fresh', 'a ticket without a time stays neutral');
+    assert.deepEqual(parseKdsAgeLimits({ kds_warn_minutes: 5, kds_late_minutes: 9 }), {
+      warn: 5,
+      late: 9,
+    });
+    for (const bad of [null, {}, { kds_warn_minutes: 9, kds_late_minutes: 5 }]) {
+      assert.deepEqual(parseKdsAgeLimits(bad), limits, 'unusable limits fall back to 8 and 15');
+    }
+    const ticketMarkup = (minutesAgo: number, status: string) =>
+      ReactDOMServer.renderToStaticMarkup(
+        React.createElement(
+          IntlProvider,
+          { locale: 'en', messages: enMessages, timeZone: 'UTC' },
+          React.createElement(KdsTicket, {
+            order: {
+              ...sampleOrders[0],
+              created_at: new Date(Date.now() - minutesAgo * minute).toISOString(),
+            },
+            status,
+            items: sampleOrders[0].items,
+            onItemOpen: () => {},
+            onBump: () => {},
+          }),
+        ),
+      );
+    assert.match(ticketMarkup(2, 'pending'), /data-age="fresh"[^>]*bg-card/);
+    assert.match(ticketMarkup(9, 'pending'), /data-age="warn"[^>]*bg-rd-age-warn/);
+    assert.match(ticketMarkup(20, 'preparing'), /data-age="late"[^>]*bg-rd-age-late/);
+    assert.match(ticketMarkup(20, 'served'), /data-age="fresh"/, 'delivered food stops ageing');
+    Object.assign(useKdsAgeStore.getInitialState(), { limits: { warn: 1, late: 30 } });
+    assert.match(ticketMarkup(2, 'pending'), /data-age="warn"/, 'the saved limits are used');
+    Object.assign(useKdsAgeStore.getInitialState(), { limits });
+    assert.match(
+      ticketMarkup(2, 'preparing'),
+      /data-testid="kds-bump"[^>]*h-16|h-16[^>]*data-testid="kds-bump"/,
+      'a ticket has one large button that moves it on',
+    );
+    assert.match(ticketMarkup(2, 'preparing'), /Mark as Ready/);
+    assert.doesNotMatch(ticketMarkup(2, 'served'), /kds-bump/, 'nothing follows delivered');
+    for (const note of ['ALLERGY: tree nuts', 'Alergia al maní', 'allergic to milk']) {
+      assert.equal(mentionsAllergy(note), true, note);
+    }
+    assert.equal(mentionsAllergy('No onions, extra energy'), false);
 
     const tabsMarkup = ReactDOMServer.renderToStaticMarkup(
       React.createElement(
@@ -239,53 +293,48 @@ async function runTests() {
     );
     assert.doesNotMatch(
       tabsMarkup,
-      /opacity-50/,
+      /(?<!disabled:)opacity-50/,
       'KDS Tabs view unselected tab buttons do not blend with opacity-50',
     );
     assert.match(
       tabsMarkup,
-      /text-slate-700 dark:text-slate-200 hover:text-foreground hover:bg-card\/60/,
+      /font-medium text-foreground hover:bg-accent/,
       'KDS Tabs view unselected tab buttons use clean borderless high-contrast classes',
     );
     assert.match(
       tabsMarkup,
-      /bg-blue-100\/90 text-blue-900 dark:bg-blue-950\/90 dark:text-blue-200/,
-      'KDS Tabs view add-on badges use borderless WCAG AA light and dark classes',
+      /<ul class="[^"]*text-\[17px\][^"]*text-rd-blue-text[^"]*"><li>\+ /,
+      'KDS Tabs view modifiers are listed one per line at 17px in the readable blue',
     );
     assert.match(
       tabsMarkup,
-      /border-s-3 border-red-500 bg-red-50 text-red-900 dark:bg-red-950\/90 dark:text-red-200/,
-      'KDS Tabs view item special instructions use high-contrast callout strip classes in light and dark mode',
+      /data-testid="kds-(?:allergy-)?note" class="[^"]*text-\[17px\]/,
+      'KDS Tabs view item notes render as a framed note at 17px',
     );
     assert.match(
       tabsMarkup,
-      /border-s-4 border-amber-500 bg-amber-50 text-amber-900 dark:bg-amber-950\/80 dark:text-amber-200/,
-      'KDS Tabs view order special instructions include WCAG AA dark mode classes',
+      /data-testid="kds-note" class="[^"]*bg-rd-amber-tint[^"]*text-rd-amber/,
+      'KDS Tabs view order notes stand out in amber (contrast measured in navy-theme.test.ts)',
     );
     assert.match(
       tabsMarkup,
-      /bg-muted\/50 p-1 rounded-xl inline-flex flex-wrap items-center/,
+      /inline-flex shrink-0 flex-wrap items-center gap-1\.5 rounded-xl bg-card p-1/,
       'KDS Tabs view uses modern segmented tab bar',
     );
     assert.match(
       tabsMarkup,
-      /bg-card shadow-xs ring-1 ring-border\/60/,
-      'KDS Tabs view active tab uses elevated card surface with subtle ring',
+      /min-h-12[^\"]*bg-brand font-semibold text-white/,
+      'KDS Tabs view active tab is a solid blue 48px target',
     );
     assert.match(
       tabsMarkup,
-      /rounded-xl bg-card shadow-sm ring-1 ring-border\/50 border-t-4/,
-      'KDS Tabs view order cards use elevated ticket surface with border-t-4 status accent',
+      /data-testid="kds-ticket"[^>]*class="[^"]*rounded-xl border-t-\[6px\]/,
+      'KDS Tabs view order cards use elevated ticket surface with a 6px status accent',
     );
     assert.match(
       tabsMarkup,
-      /divide-y divide-border\/40 -mx-1/,
+      /-mx-1 divide-y divide-white\/10/,
       'KDS Tabs view order items use hairline dividers instead of nested bordered boxes',
-    );
-    assert.match(
-      tabsMarkup,
-      /border-transparent dark:border-transparent/,
-      'KDS Tabs view order cards use borderless order type badges in light and dark mode',
     );
     assert.doesNotMatch(
       tabsMarkup,
@@ -294,7 +343,7 @@ async function runTests() {
     );
     assert.match(
       tabsMarkup,
-      /class="[^"]*font-extrabold text-lg tracking-tight[^"]*"[^>]*>#KDS-1513<\//,
+      /class="[^"]*font-extrabold tracking-tight[^"]*"[^>]*>#KDS-1513<\//,
       'KDS Tabs card header renders #order_number in large extrabold typography',
     );
 
@@ -318,8 +367,8 @@ async function runTests() {
     );
     assert.match(
       modalMarkup,
-      /bg-red-50 dark:bg-red-950\/60 border-s-4 border-red-500/,
-      'KdsItemModal special instructions box includes dark mode classes and clean callout strip',
+      /data-testid="kds-(?:allergy-)?note"/,
+      'KdsItemModal shows the item note with the same framed note as the ticket',
     );
     assert.match(
       modalMarkup,
@@ -328,13 +377,13 @@ async function runTests() {
     );
     assert.match(
       modalMarkup,
-      /bg-muted text-slate-700 dark:text-slate-300 line-through/,
-      'KdsItemModal past step pill uses high-contrast slate text on bg-muted',
+      /bg-muted text-muted-foreground line-through/,
+      'KdsItemModal past step pill uses readable text on its fill',
     );
     assert.match(
       modalMarkup,
-      /text-slate-700 dark:text-slate-200 text-base font-semibold border-2 border-border bg-muted/,
-      'KdsItemModal Back button uses high-contrast slate text on bg-muted',
+      /min-h-14[^\"]*text-foreground text-base font-semibold border border-input bg-secondary/,
+      'KdsItemModal Back button uses readable text on its fill',
     );
 
     const loginMarkup = ReactDOMServer.renderToStaticMarkup(

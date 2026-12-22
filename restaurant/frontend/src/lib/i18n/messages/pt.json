@@ -2992,7 +2992,12 @@
     "logoUnsupportedWarning": "{printer} não imprime imagens, por isso as contas saem sem o logotipo.",
     "dtRequiredFields": "Campos obrigatórios",
     "dtAlertMinutes": "Alerta de espera após (minutos, 0 desativa)",
-    "oneShiftPerStaffReportsHint": "Ative para que cada caixa tenha sua própria gaveta e relatório Z em Meus relatórios."
+    "oneShiftPerStaffReportsHint": "Ative para que cada caixa tenha sua própria gaveta e relatório Z em Meus relatórios.",
+    "kdsAgeTitle": "Cores de espera dos pedidos",
+    "kdsAgeHint": "Os pedidos ficam âmbar e depois vermelhos quanto mais esperam. Todas as telas da cozinha usam estes limites.",
+    "kdsAgeWarn": "Ficar âmbar após (minutos)",
+    "kdsAgeLate": "Ficar vermelho após (minutos)",
+    "kdsAgeInvalid": "Use minutos inteiros de 1 a 240. O vermelho deve vir depois do âmbar."
   },
   "setup": {
     "alreadyCompleted": "A configuração já foi concluída nesta instalação. Redirecionando para o login…",

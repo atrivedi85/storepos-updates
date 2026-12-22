@@ -2992,7 +2992,12 @@
     "logoUnsupportedWarning": "{printer} tidak dapat mencetak gambar, sehingga struknya dicetak tanpa logo.",
     "dtRequiredFields": "Kolom wajib",
     "dtAlertMinutes": "Peringatan tunggu setelah (menit, 0 untuk mematikan)",
-    "oneShiftPerStaffReportsHint": "Aktifkan agar setiap kasir mendapat laci dan laporan Z sendiri di Laporan saya."
+    "oneShiftPerStaffReportsHint": "Aktifkan agar setiap kasir mendapat laci dan laporan Z sendiri di Laporan saya.",
+    "kdsAgeTitle": "Warna waktu tunggu tiket",
+    "kdsAgeHint": "Tiket berubah kuning lalu merah semakin lama menunggu. Semua layar dapur memakai batas ini.",
+    "kdsAgeWarn": "Jadi kuning setelah (menit)",
+    "kdsAgeLate": "Jadi merah setelah (menit)",
+    "kdsAgeInvalid": "Gunakan menit bulat dari 1 sampai 240. Merah harus setelah kuning."
   },
   "setup": {
     "alreadyCompleted": "Pengaturan awal sudah selesai dilakukan pada instalasi ini. Mengalihkan ke layar masuk…",

@@ -2992,7 +2992,12 @@
     "logoUnsupportedWarning": "{printer} 無法列印圖片，因此帳單列印時不含標誌。",
     "dtRequiredFields": "必填欄位",
     "dtAlertMinutes": "等候提醒時間（分鐘，0 為關閉）",
-    "oneShiftPerStaffReportsHint": "開啟後，每位收銀員在「我的報表」中都有自己的錢箱與 Z 報表。"
+    "oneShiftPerStaffReportsHint": "開啟後，每位收銀員在「我的報表」中都有自己的錢箱與 Z 報表。",
+    "kdsAgeTitle": "單據等待顏色",
+    "kdsAgeHint": "單據等待越久，會先變黃再變紅。所有廚房螢幕都使用這兩個時限。",
+    "kdsAgeWarn": "變黃時間（分鐘）",
+    "kdsAgeLate": "變紅時間（分鐘）",
+    "kdsAgeInvalid": "請輸入 1 到 240 的整數分鐘。變紅時間必須晚於變黃時間。"
   },
   "setup": {
     "alreadyCompleted": "此安裝已完成設定。正在跳轉到登入…",

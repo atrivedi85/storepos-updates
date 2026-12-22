@@ -2992,7 +2992,12 @@
     "logoUnsupportedWarning": "{printer} không in được hình ảnh, nên hóa đơn in ra không có logo.",
     "dtRequiredFields": "Trường bắt buộc",
     "dtAlertMinutes": "Cảnh báo chờ sau (phút, 0 để tắt)",
-    "oneShiftPerStaffReportsHint": "Bật để mỗi thu ngân có ngăn kéo và báo cáo Z riêng trong Báo cáo của tôi."
+    "oneShiftPerStaffReportsHint": "Bật để mỗi thu ngân có ngăn kéo và báo cáo Z riêng trong Báo cáo của tôi.",
+    "kdsAgeTitle": "Màu chờ của phiếu",
+    "kdsAgeHint": "Phiếu chuyển sang màu hổ phách rồi màu đỏ khi chờ lâu hơn. Mọi màn hình bếp đều dùng các giới hạn này.",
+    "kdsAgeWarn": "Chuyển màu hổ phách sau (phút)",
+    "kdsAgeLate": "Chuyển màu đỏ sau (phút)",
+    "kdsAgeInvalid": "Nhập số phút nguyên từ 1 đến 240. Màu đỏ phải đến sau màu hổ phách."
   },
   "setup": {
     "alreadyCompleted": "Bản cài đặt này đã hoàn tất thiết lập. Đang chuyển đến đăng nhập…",

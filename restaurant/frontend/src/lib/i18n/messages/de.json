@@ -2992,7 +2992,12 @@
     "logoUnsupportedWarning": "{printer} kann keine Bilder drucken, daher werden Rechnungen ohne Logo gedruckt.",
     "dtRequiredFields": "Pflichtfelder",
     "dtAlertMinutes": "Wartehinweis nach (Minuten, 0 schaltet ihn aus)",
-    "oneShiftPerStaffReportsHint": "Aktivieren, damit jeder Kassierer seine eigene Kasse und seinen Z-Bericht unter Meine Berichte erhält."
+    "oneShiftPerStaffReportsHint": "Aktivieren, damit jeder Kassierer seine eigene Kasse und seinen Z-Bericht unter Meine Berichte erhält.",
+    "kdsAgeTitle": "Wartefarben der Bons",
+    "kdsAgeHint": "Bons werden erst gelb, dann rot, je länger sie warten. Alle Küchenbildschirme verwenden diese Grenzen.",
+    "kdsAgeWarn": "Gelb nach (Minuten)",
+    "kdsAgeLate": "Rot nach (Minuten)",
+    "kdsAgeInvalid": "Ganze Minuten von 1 bis 240 eingeben. Rot muss später als Gelb sein."
   },
   "setup": {
     "alreadyCompleted": "Die Ersteinrichtung wurde bereits abgeschlossen. Weiterleitung zur Anmeldung…",

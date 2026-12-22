@@ -433,6 +433,10 @@ async function run() {
       'Fresh DB migration seeds kds_default_view = kanban on standalone /api/kds/info',
     );
     assert(
+      defaultInfoRes.body.kds_warn_minutes === 8 && defaultInfoRes.body.kds_late_minutes === 15,
+      'Standalone /api/kds/info gives kitchen tablets the ticket ageing limits',
+    );
+    assert(
       defaultInfoRes.body.theme_mode === null,
       'Standalone /api/kds/info returns theme_mode = null when theme_mode is unset',
     );

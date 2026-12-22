@@ -2992,7 +2992,12 @@
     "logoUnsupportedWarning": "{printer} no puede imprimir imágenes, así que sus cuentas salen sin el logotipo.",
     "dtRequiredFields": "Campos obligatorios",
     "dtAlertMinutes": "Aviso de espera después de (minutos, 0 lo desactiva)",
-    "oneShiftPerStaffReportsHint": "Actívalo para que cada cajero tenga su propia caja e informe Z en Mis informes."
+    "oneShiftPerStaffReportsHint": "Actívalo para que cada cajero tenga su propia caja e informe Z en Mis informes.",
+    "kdsAgeTitle": "Colores de espera de los tickets",
+    "kdsAgeHint": "Los tickets se ponen ámbar y luego rojo cuanto más esperan. Todas las pantallas de cocina usan estos límites.",
+    "kdsAgeWarn": "Pasar a ámbar después de (minutos)",
+    "kdsAgeLate": "Pasar a rojo después de (minutos)",
+    "kdsAgeInvalid": "Usa minutos enteros de 1 a 240. El rojo debe ser posterior al ámbar."
   },
   "setup": {
     "alreadyCompleted": "La configuración ya se completó en esta instalación. Redirigiendo al inicio de sesión…",

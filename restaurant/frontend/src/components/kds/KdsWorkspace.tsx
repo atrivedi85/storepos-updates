@@ -1,14 +1,43 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AccountCredentialsDialog } from '@/components/auth/AccountCredentialsDialog';
 import { KdsHeader } from '@/components/kds/KdsHeader';
 import { KdsKanbanBoard } from '@/components/kds/KdsKanbanBoard';
 import { KdsTabsView } from '@/components/kds/KdsTabsView';
+import { parseKdsAgeLimits, useKdsAgeStore } from '@/lib/kds-age';
 import { useKdsView } from '@/hooks/useKdsView';
 import type { UseKdsConnectionResult } from '@/hooks/useKdsConnection';
 import { SoundAlertCenter } from '@/components/sound/SoundAlertCenter';
 import { soundTransport } from '@/lib/sound/client';
+
+const AGE_LIMITS_REFRESH_MS = 60_000;
+
+/** Keeps the amber/red waiting limits in step with settings, so a change reaches the tablets. */
+function useKdsAgeLimitsSync(conn: UseKdsConnectionResult) {
+  const client = conn.api;
+  // The standalone display reads the public info route; the dashboard reads its settings route.
+  const url = conn.credentialEndpoints?.me.startsWith('/api/') ? '/api/kds/info' : '/settings/kds';
+  useEffect(() => {
+    if (!client) return;
+    let cancelled = false;
+    const load = () =>
+      client
+        .get(url)
+        .then(({ data }) => {
+          if (!cancelled) useKdsAgeStore.getState().setLimits(parseKdsAgeLimits(data));
+        })
+        .catch(() => {
+          // Keep the limits already in use; the next refresh tries again.
+        });
+    void load();
+    const id = setInterval(load, AGE_LIMITS_REFRESH_MS);
+    return () => {
+      cancelled = true;
+      clearInterval(id);
+    };
+  }, [client, url]);
+}
 
 /** Renders the KDS header, active view mode, and self-service credentials dialog. */
 export function KdsWorkspace({
@@ -18,6 +47,7 @@ export function KdsWorkspace({
   conn: UseKdsConnectionResult;
   serverDefault: 'tabs' | 'kanban' | null;
 }) {
+  useKdsAgeLimitsSync(conn);
   const { viewMode, setViewMode } = useKdsView(serverDefault);
   const [credentialsOpen, setCredentialsOpen] = useState(false);
   const handleChangeView = (nextView: 'tabs' | 'kanban') => {

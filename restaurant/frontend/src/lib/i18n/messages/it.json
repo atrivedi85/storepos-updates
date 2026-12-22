@@ -2992,7 +2992,12 @@
     "logoUnsupportedWarning": "{printer} non può stampare immagini, quindi i conti vengono stampati senza logo.",
     "dtRequiredFields": "Campi obbligatori",
     "dtAlertMinutes": "Avviso di attesa dopo (minuti, 0 lo disattiva)",
-    "oneShiftPerStaffReportsHint": "Attiva per dare a ogni cassiere il proprio cassetto e report Z in I miei report."
+    "oneShiftPerStaffReportsHint": "Attiva per dare a ogni cassiere il proprio cassetto e report Z in I miei report.",
+    "kdsAgeTitle": "Colori di attesa delle comande",
+    "kdsAgeHint": "Le comande diventano ambra e poi rosse man mano che aspettano. Tutti gli schermi di cucina usano questi limiti.",
+    "kdsAgeWarn": "Ambra dopo (minuti)",
+    "kdsAgeLate": "Rosso dopo (minuti)",
+    "kdsAgeInvalid": "Usa minuti interi da 1 a 240. Il rosso deve venire dopo l'ambra."
   },
   "setup": {
     "alreadyCompleted": "La configurazione è già stata completata su questa installazione. Reindirizzamento all'accesso…",

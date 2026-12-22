@@ -1,4 +1,5 @@
 import { Router, Request, Response, RequestHandler } from 'express';
+import { planKdsSettingsUpdate, readKdsSettings } from '../services/kds-settings';
 import expressRateLimit from 'express-rate-limit';
 import { isAllowedPrivateIp } from '../middleware/security';
 import { randomUUID } from 'crypto';
@@ -802,10 +803,7 @@ router.get(
   requireAnyPermission('settings.view', 'kitchen.use'),
   (_req: Request, res: Response) => {
     try {
-      const s = getAllSettings(getDatabase());
-      res.json({
-        kds_default_view: s.kds_default_view === 'tabs' ? 'tabs' : 'kanban',
-      });
+      res.json(readKdsSettings(getAllSettings(getDatabase())));
     } catch (error: any) {
       res.locals.postHogError = error;
       console.error('[API] Internal error:', error);
@@ -820,17 +818,12 @@ router.put(
   requireAnyPermission('settings.manage', 'kitchen.use'),
   (req: Request, res: Response) => {
     try {
-      const { kds_default_view } = req.body;
-      if (kds_default_view !== undefined && !['tabs', 'kanban'].includes(kds_default_view)) {
-        return res.status(400).json({ error: 'kds_default_view must be "tabs" or "kanban"' });
+      const plan = planKdsSettingsUpdate(req.body, getAllSettings(getDatabase()));
+      if ('error' in plan) return res.status(400).json({ error: plan.error });
+      if (Object.keys(plan.updates).length > 0) {
+        auditedSettings('kds', () => upsertSettings(getDatabase(), plan.updates));
       }
-      if (kds_default_view !== undefined) {
-        auditedSettings('kds', () => upsertSettings(getDatabase(), { kds_default_view }));
-      }
-      const s = getAllSettings(getDatabase());
-      res.json({
-        kds_default_view: s.kds_default_view === 'tabs' ? 'tabs' : 'kanban',
-      });
+      res.json(readKdsSettings(getAllSettings(getDatabase())));
     } catch (error: any) {
       res.locals.postHogError = error;
       console.error('[API] Internal error:', error);

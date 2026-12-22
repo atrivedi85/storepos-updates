@@ -1402,6 +1402,46 @@ async function main() {
       'kanban',
       'GET /api/settings/kds falls back to kanban when kds_default_view is unset',
     );
+
+    // Ticket waiting colours: defaults without stored rows, saved as a pair, bad pairs refused.
+    const ageOf = (body: any) => `${body.kds_warn_minutes}/${body.kds_late_minutes}`;
+    assertEqualOrThrow(ageOf(unsetFallbackRes.body), '8/15', 'ticket ageing defaults to 8 and 15');
+    const savedAges = await request(app)
+      .put('/api/settings/kds')
+      .set(authHeader)
+      .send({ kds_warn_minutes: 5, kds_late_minutes: 12 });
+    assertEqualOrThrow(savedAges.status, 200, 'owner can change the ticket ageing limits');
+    assertEqualOrThrow(ageOf(savedAges.body), '5/12', 'PUT returns the saved limits');
+    assertEqualOrThrow(
+      savedAges.body.kds_default_view,
+      'kanban',
+      'saving the limits leaves the default view alone',
+    );
+    for (const [body, why] of [
+      [{ kds_warn_minutes: 12, kds_late_minutes: 12 }, 'equal limits'],
+      [{ kds_warn_minutes: 20 }, 'amber above the stored red limit'],
+      [{ kds_warn_minutes: 0, kds_late_minutes: 5 }, 'zero minutes'],
+      [{ kds_warn_minutes: 2.5, kds_late_minutes: 5 }, 'part minutes'],
+      [{ kds_warn_minutes: 5, kds_late_minutes: 'soon' }, 'words'],
+      [{ kds_warn_minutes: 5, kds_late_minutes: 241 }, 'more than four hours'],
+    ] as const) {
+      const refused = await request(app).put('/api/settings/kds').set(authHeader).send(body);
+      assertEqualOrThrow(refused.status, 400, `PUT /api/settings/kds refuses ${why}`);
+    }
+    const agesAfterRefusals = await request(app).get('/api/settings/kds').set(chefAuth);
+    assertEqualOrThrow(ageOf(agesAfterRefusals.body), '5/12', 'refused updates change nothing');
+    const wildcardAge = await request(app)
+      .put('/api/settings/kds_warn_minutes')
+      .set(authHeader)
+      .send({ value: '99' });
+    assertEqualOrThrow(
+      wildcardAge.status >= 400,
+      true,
+      'the generic settings route cannot bypass the ageing checks',
+    );
+    db.prepare("UPDATE settings SET value = '30' WHERE key = 'kds_warn_minutes'").run();
+    const brokenPair = await request(app).get('/api/settings/kds').set(authHeader);
+    assertEqualOrThrow(ageOf(brokenPair.body), '8/15', 'an impossible stored pair reads as 8 and 15');
   } finally {
     closeDatabase();
     fs.rmSync(testDir, { recursive: true, force: true });

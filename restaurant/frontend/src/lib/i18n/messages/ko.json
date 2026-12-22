@@ -2992,7 +2992,12 @@
     "logoUnsupportedWarning": "{printer}은(는) 이미지를 인쇄할 수 없어 계산서가 로고 없이 인쇄됩니다.",
     "dtRequiredFields": "필수 항목",
     "dtAlertMinutes": "대기 알림 시간(분, 0이면 끔)",
-    "oneShiftPerStaffReportsHint": "켜면 각 계산원이 내 보고서에서 자신의 금전함과 Z 보고서를 볼 수 있습니다."
+    "oneShiftPerStaffReportsHint": "켜면 각 계산원이 내 보고서에서 자신의 금전함과 Z 보고서를 볼 수 있습니다.",
+    "kdsAgeTitle": "주문서 대기 색상",
+    "kdsAgeHint": "주문서는 대기 시간이 길어지면 노란색, 그다음 빨간색으로 바뀝니다. 모든 주방 화면에 적용됩니다.",
+    "kdsAgeWarn": "노란색으로 바뀌는 시간(분)",
+    "kdsAgeLate": "빨간색으로 바뀌는 시간(분)",
+    "kdsAgeInvalid": "1~240 사이의 정수 분을 입력하세요. 빨간색은 노란색보다 늦어야 합니다."
   },
   "setup": {
     "alreadyCompleted": "이 설치에서는 초기 설정이 이미 완료되었습니다. 로그인으로 이동합니다…",

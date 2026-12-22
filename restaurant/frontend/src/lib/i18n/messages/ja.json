@@ -2992,7 +2992,12 @@
     "logoUnsupportedWarning": "{printer} は画像を印刷できないため、会計伝票はロゴなしで印刷されます。",
     "dtRequiredFields": "必須項目",
     "dtAlertMinutes": "待ち時間の警告（分、0で無効）",
-    "oneShiftPerStaffReportsHint": "オンにすると、各レジ担当者がマイレポートで自分専用のドロワーとZレポートを使えます。"
+    "oneShiftPerStaffReportsHint": "オンにすると、各レジ担当者がマイレポートで自分専用のドロワーとZレポートを使えます。",
+    "kdsAgeTitle": "伝票の待ち時間の色",
+    "kdsAgeHint": "伝票は待ち時間が長くなると黄色、次に赤に変わります。すべてのキッチン画面がこの設定を使います。",
+    "kdsAgeWarn": "黄色に変わるまで（分）",
+    "kdsAgeLate": "赤に変わるまで（分）",
+    "kdsAgeInvalid": "1〜240 の整数の分で入力してください。赤は黄色より後にしてください。"
   },
   "setup": {
     "alreadyCompleted": "このインストールではセットアップが完了しています。ログインへ移動します…",

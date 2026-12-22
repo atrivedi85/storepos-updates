@@ -2992,7 +2992,12 @@
     "logoUnsupportedWarning": "{printer} 无法打印图像，因此账单打印时不含徽标。",
     "dtRequiredFields": "必填字段",
     "dtAlertMinutes": "等候提醒时间（分钟，0 为关闭）",
-    "oneShiftPerStaffReportsHint": "开启后，每位收银员在“我的报表”中都有自己的钱箱和 Z 报表。"
+    "oneShiftPerStaffReportsHint": "开启后，每位收银员在“我的报表”中都有自己的钱箱和 Z 报表。",
+    "kdsAgeTitle": "单据等待颜色",
+    "kdsAgeHint": "单据等待越久，会先变黄再变红。所有厨房屏幕都使用这两个时限。",
+    "kdsAgeWarn": "变黄时间（分钟）",
+    "kdsAgeLate": "变红时间（分钟）",
+    "kdsAgeInvalid": "请输入 1 到 240 的整数分钟。变红时间必须晚于变黄时间。"
   },
   "setup": {
     "alreadyCompleted": "此安装已完成设置。正在跳转到登录…",

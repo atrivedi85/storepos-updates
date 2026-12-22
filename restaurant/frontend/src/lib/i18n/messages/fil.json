@@ -2992,7 +2992,12 @@
     "logoUnsupportedWarning": "Hindi makapag-print ng larawan ang {printer}, kaya walang logo ang mga bill nito.",
     "dtRequiredFields": "Mga kinakailangang field",
     "dtAlertMinutes": "Alerto sa paghihintay pagkalipas ng (minuto, 0 para i-off)",
-    "oneShiftPerStaffReportsHint": "I-on ito para magkaroon ang bawat cashier ng sariling drawer at Z report sa Aking mga ulat."
+    "oneShiftPerStaffReportsHint": "I-on ito para magkaroon ang bawat cashier ng sariling drawer at Z report sa Aking mga ulat.",
+    "kdsAgeTitle": "Mga kulay ng paghihintay ng ticket",
+    "kdsAgeHint": "Nagiging dilaw at pagkatapos ay pula ang ticket habang tumatagal ang paghihintay. Ginagamit ng lahat ng kitchen screen ang mga limitasyong ito.",
+    "kdsAgeWarn": "Maging dilaw pagkalipas ng (minuto)",
+    "kdsAgeLate": "Maging pula pagkalipas ng (minuto)",
+    "kdsAgeInvalid": "Gumamit ng buong minuto mula 1 hanggang 240. Dapat mas huli ang pula kaysa sa dilaw."
   },
   "setup": {
     "alreadyCompleted": "Nakumpleto na ang setup sa installation na ito. Nireredirect sa pag-login…",

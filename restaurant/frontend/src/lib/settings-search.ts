@@ -1312,8 +1312,11 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
       'kdsDefaultViewTabsHint',
       'kdsDefaultViewKanban',
       'kdsDefaultViewKanbanHint',
+      'kdsAgeTitle',
+      'kdsAgeHint',
     ],
     keywords: [
+      'ticket colors',
       'kds default view',
       'kanban',
       'kanban board',

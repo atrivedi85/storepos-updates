@@ -2992,7 +2992,12 @@
     "logoUnsupportedWarning": "{printer} ne peut pas imprimer d'images : ses additions sortent sans le logo.",
     "dtRequiredFields": "Champs obligatoires",
     "dtAlertMinutes": "Alerte d’attente après (minutes, 0 pour désactiver)",
-    "oneShiftPerStaffReportsHint": "Activez pour que chaque caissier ait son propre tiroir et son rapport Z dans Mes rapports."
+    "oneShiftPerStaffReportsHint": "Activez pour que chaque caissier ait son propre tiroir et son rapport Z dans Mes rapports.",
+    "kdsAgeTitle": "Couleurs d'attente des tickets",
+    "kdsAgeHint": "Les tickets passent à l'orange puis au rouge quand ils attendent. Tous les écrans de cuisine utilisent ces limites.",
+    "kdsAgeWarn": "Orange après (minutes)",
+    "kdsAgeLate": "Rouge après (minutes)",
+    "kdsAgeInvalid": "Saisissez des minutes entières de 1 à 240. Le rouge doit venir après l'orange."
   },
   "setup": {
     "alreadyCompleted": "La configuration a déjà été effectuée sur cette installation. Redirection vers la connexion…",

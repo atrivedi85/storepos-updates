@@ -2992,7 +2992,12 @@
     "logoUnsupportedWarning": "{printer} ora bisa nyetak gambar, mula tagihane dicetak tanpa logo.",
     "dtRequiredFields": "Kolom sing wajib",
     "dtAlertMinutes": "Pepeling ngenteni sawisé (menit, 0 kanggo mateni)",
-    "oneShiftPerStaffReportsHint": "Aktifake supaya saben kasir duwe laci lan laporan Z dhewe ing Laporanku."
+    "oneShiftPerStaffReportsHint": "Aktifake supaya saben kasir duwe laci lan laporan Z dhewe ing Laporanku.",
+    "kdsAgeTitle": "Werna wektu nunggu tiket",
+    "kdsAgeHint": "Tiket dadi kuning banjur abang yen nungguné saya suwé. Kabèh layar pawon nganggo wates iki.",
+    "kdsAgeWarn": "Dadi kuning sawisé (menit)",
+    "kdsAgeLate": "Dadi abang sawisé (menit)",
+    "kdsAgeInvalid": "Gunakna menit wutuh saka 1 nganti 240. Abang kudu sawisé kuning."
   },
   "setup": {
     "alreadyCompleted": "Pangaturan wiwitan wis rampung ditindakake ing pamasangan iki. Ngalihake menyang layar mlebu…",

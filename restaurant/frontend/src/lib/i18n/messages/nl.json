@@ -2992,7 +2992,12 @@
     "logoUnsupportedWarning": "{printer} kan geen afbeeldingen afdrukken, dus bonnen worden zonder logo afgedrukt.",
     "dtRequiredFields": "Verplichte velden",
     "dtAlertMinutes": "Wachtmelding na (minuten, 0 zet uit)",
-    "oneShiftPerStaffReportsHint": "Zet dit aan zodat elke kassier een eigen lade en Z-rapport krijgt in Mijn rapporten."
+    "oneShiftPerStaffReportsHint": "Zet dit aan zodat elke kassier een eigen lade en Z-rapport krijgt in Mijn rapporten.",
+    "kdsAgeTitle": "Wachtkleuren van bonnen",
+    "kdsAgeHint": "Bonnen worden oranje en daarna rood naarmate ze langer wachten. Alle keukenschermen gebruiken deze grenzen.",
+    "kdsAgeWarn": "Oranje na (minuten)",
+    "kdsAgeLate": "Rood na (minuten)",
+    "kdsAgeInvalid": "Gebruik hele minuten van 1 tot 240. Rood moet later komen dan oranje."
   },
   "setup": {
     "alreadyCompleted": "De installatie is bij deze installatie al voltooid. Omleiden naar inloggen…",

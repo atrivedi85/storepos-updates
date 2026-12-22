@@ -2992,7 +2992,12 @@
     "logoUnsupportedWarning": "{printer} haiwezi kuchapisha picha, kwa hivyo bili zake huchapishwa bila nembo.",
     "dtRequiredFields": "Sehemu zinazohitajika",
     "dtAlertMinutes": "Tahadhari ya kusubiri baada ya (dakika, 0 huizima)",
-    "oneShiftPerStaffReportsHint": "Washa hii ili kila keshia apate droo yake na ripoti ya Z katika Ripoti zangu."
+    "oneShiftPerStaffReportsHint": "Washa hii ili kila keshia apate droo yake na ripoti ya Z katika Ripoti zangu.",
+    "kdsAgeTitle": "Rangi za kusubiri za tiketi",
+    "kdsAgeHint": "Tiketi hugeuka njano kisha nyekundu kadiri zinavyosubiri. Skrini zote za jikoni hutumia mipaka hii.",
+    "kdsAgeWarn": "Kuwa njano baada ya (dakika)",
+    "kdsAgeLate": "Kuwa nyekundu baada ya (dakika)",
+    "kdsAgeInvalid": "Tumia dakika kamili kuanzia 1 hadi 240. Nyekundu lazima ije baada ya njano."
   },
   "setup": {
     "alreadyCompleted": "Usanidi tayari umekamilishwa kwenye usakinishaji huu. Inaelekeza kwenye kuingia…",

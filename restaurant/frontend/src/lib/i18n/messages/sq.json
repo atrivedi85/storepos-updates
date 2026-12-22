@@ -2992,7 +2992,12 @@
     "logoUnsupportedWarning": "{printer} nuk mund të printojë imazhe, prandaj faturat printohen pa logo.",
     "dtRequiredFields": "Fushat e detyrueshme",
     "dtAlertMinutes": "Sinjalizim pritjeje pas (minuta, 0 e çaktivizon)",
-    "oneShiftPerStaffReportsHint": "Aktivizojeni që çdo arkëtar të ketë sirtarin dhe raportin Z të vet te Raportet e mia."
+    "oneShiftPerStaffReportsHint": "Aktivizojeni që çdo arkëtar të ketë sirtarin dhe raportin Z të vet te Raportet e mia.",
+    "kdsAgeTitle": "Ngjyrat e pritjes së porosive",
+    "kdsAgeHint": "Porositë bëhen portokalli, pastaj të kuqe, sa më gjatë presin. Të gjitha ekranet e kuzhinës i përdorin këto kufij.",
+    "kdsAgeWarn": "Portokalli pas (minuta)",
+    "kdsAgeLate": "E kuqe pas (minuta)",
+    "kdsAgeInvalid": "Përdorni minuta të plota nga 1 deri në 240. E kuqja duhet të vijë pas portokallisë."
   },
   "setup": {
     "alreadyCompleted": "Konfigurimi në këtë instalim është përfunduar. Po ridrejtohemi te hyrja...",

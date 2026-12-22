@@ -90,28 +90,8 @@ console.log('ok   dark is the only look and the choosers are hidden');
 
 const touchTarget = css.match(/\.touch-target \{([^}]+)\}/)?.[1] ?? '';
 assert.match(touchTarget, /min-height: 48px;\s*min-width: 48px;/, 'touch floor is 48px');
-const { buttonVariants } = (() => {
-  const Module = require('node:module');
-  const frontendRequire = Module.createRequire(path.join(ROOT, 'frontend/package.json'));
-  const original = Module._resolveFilename;
-  const packages = new Map<string, string>(
-    ['react', 'react/jsx-runtime', 'radix-ui', 'clsx', 'tailwind-merge', 'class-variance-authority'].map(
-      (name) => [name, frontendRequire.resolve(name)],
-    ),
-  );
-  Module._resolveFilename = function (request: string, ...rest: unknown[]) {
-    const next = request.startsWith('@/')
-      ? path.join(ROOT, 'frontend/src', request.slice(2))
-      : (packages.get(request) ?? request);
-    return original.call(this, next, ...rest);
-  };
-  try {
-    return require('../frontend/src/components/ui/button');
-  } finally {
-    Module._resolveFilename = original;
-  }
-})();
-assert.match(buttonVariants({ size: 'touch' }), /\bh-12\b/, 'touch size is 48px');
-assert.match(buttonVariants({ size: 'xl' }), /\bh-14\b/, 'main action size is 56px');
-assert.match(buttonVariants({ size: '2xl' }), /\bh-16\b/, 'largest action size is 64px');
+const button = read('components/ui/button.tsx');
+assert.match(button, /touch: 'h-12 min-w-12 /, 'touch size is 48px');
+assert.match(button, /xl: "h-14 min-w-14 /, 'main action size is 56px');
+assert.match(button, /'2xl':\s*"h-16 min-w-16 /, 'largest action size is 64px');
 console.log('ok   touch sizes: 48px floor, 56px and 64px main actions');

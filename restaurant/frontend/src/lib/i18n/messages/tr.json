@@ -2992,7 +2992,12 @@
     "logoUnsupportedWarning": "{printer} görsel yazdıramaz, bu yüzden adisyonlar logosuz yazdırılır.",
     "dtRequiredFields": "Zorunlu alanlar",
     "dtAlertMinutes": "Bekleme uyarısı süresi (dakika, 0 kapatır)",
-    "oneShiftPerStaffReportsHint": "Her kasiyerin Raporlarım içinde kendi çekmecesi ve Z raporu olması için bunu açın."
+    "oneShiftPerStaffReportsHint": "Her kasiyerin Raporlarım içinde kendi çekmecesi ve Z raporu olması için bunu açın.",
+    "kdsAgeTitle": "Fiş bekleme renkleri",
+    "kdsAgeHint": "Fişler bekledikçe önce turuncu, sonra kırmızı olur. Tüm mutfak ekranları bu sınırları kullanır.",
+    "kdsAgeWarn": "Turuncuya dönme süresi (dakika)",
+    "kdsAgeLate": "Kırmızıya dönme süresi (dakika)",
+    "kdsAgeInvalid": "1 ile 240 arasında tam dakika girin. Kırmızı, turuncudan sonra olmalıdır."
   },
   "setup": {
     "alreadyCompleted": "Kurulum bu cihazda zaten tamamlandı. Giriş ekranına yönlendiriliyorsunuz…",

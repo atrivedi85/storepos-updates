@@ -2992,7 +2992,12 @@
     "logoUnsupportedWarning": "{printer} cannot print images, so its bills print without the logo.",
     "dtRequiredFields": "Required fields",
     "dtAlertMinutes": "Waiting alert after (minutes, 0 turns it off)",
-    "oneShiftPerStaffReportsHint": "Turn this on so each cashier gets their own drawer and Z report in My reports."
+    "oneShiftPerStaffReportsHint": "Turn this on so each cashier gets their own drawer and Z report in My reports.",
+    "kdsAgeTitle": "Ticket waiting colors",
+    "kdsAgeHint": "Tickets turn amber, then red, the longer they wait. Every kitchen screen uses these limits.",
+    "kdsAgeWarn": "Turn amber after (minutes)",
+    "kdsAgeLate": "Turn red after (minutes)",
+    "kdsAgeInvalid": "Use whole minutes from 1 to 240. Red must come later than amber."
   },
   "setup": {
     "alreadyCompleted": "Setup has already been completed on this install. Redirecting to login…",
