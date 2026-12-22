@@ -278,7 +278,7 @@ export async function schedTick(L, now = Date.now(), D = null) {
   if (L._schedBusy) return; L._schedBusy = true;
   try {
     const st = { started: 0 };
-    const rows = L.sql.exec('SELECT * FROM tai_sched ORDER BY due DESC, next').toArray();
+    const rows = L._schedRows = L.sql.exec('SELECT * FROM tai_sched ORDER BY due DESC, next').toArray();   // a rename in the middle updates these (account-names.js)
     for (const t of rows) {
       try {
         if (!t.due) {
@@ -292,7 +292,7 @@ export async function schedTick(L, now = Date.now(), D = null) {
         await stepRun(L, t, user, now, D, st);
       } catch (e) { try { setRow(L, t, { retry: now + RETRY_EVERY, note: 'Waiting to run: ' + String((e && e.message) || e).slice(0, 150) }); } catch (x) { /* next tick */ } }
     }
-  } finally { L._schedBusy = false; schedArm(L, now); }
+  } finally { L._schedBusy = false; L._schedRows = null; schedArm(L, now); }
 }
 export function schedArm(L, now = Date.now()) {   // wake up at the next moment something is due
   let at = Infinity;
