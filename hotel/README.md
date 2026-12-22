@@ -795,7 +795,7 @@ NOT built: the "Channel API" connect flow (the owner connects the sites in the C
 ## Private hotel, and "set up your own hotel" (Dec 22 2026, branch `hotel-private-server`, NOT live)
 
 **Private hotel.** The seller (the master login, who is also the site admin) cannot open it or see its guests or numbers
-unless the hotel's own owner lets support in (Setup > Privacy: 1 hour or 24 hours, Stop at any time, every visit listed).
+unless the hotel's own owner lets support in (Setup > Who can see my hotel: 1 hour or 24 hours, Stop at any time, every visit listed).
 - A hotel is private when its master record says `private: true`. Missing means not private, so **existing hotels are unchanged**.
   New hotels are private unless the master ticks "This is my own hotel" (an owner who already has a private hotel only gets private ones).
 - Every route and action, and what a support visit may do with it: `docs/hotel-private-locks.md`. The lists are in
