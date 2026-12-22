@@ -142,7 +142,7 @@ test('his own video, added in Chat: asked for on the Mac as a change of THAT vid
     let r = await on.call('POST', '/api/tai/media', { mode: 'video', prompt: 'cut the first 5 seconds', change: 'cut the first 5 seconds', source: true, editUp: true });
     assert.equal(r.status, 503); assert.match(r.data.error, /cannot change your own videos right now/); assert.equal(args.length, 0, 'an older Mac program is never asked');
     S.info = { ...S.info, media: { ...S.info.media, videoEdit: true } };
-    assert.equal((await on.call('GET', '/api/tai/status')).data.media.videoEdit, true);
+    assert.equal((await on.call('GET', '/api/tai/status')).data.videoEdit, true);
     r = await on.call('POST', '/api/tai/media', { mode: 'video', prompt: 'cut the first 5 seconds', change: 'cut the first 5 seconds', source: true, editUp: true });
     assert.equal(r.status, 200, JSON.stringify(r.data)); assert.equal(args.length, 1); assert.equal(args[0].editUp, true); assert.equal(args[0].change, 'cut the first 5 seconds'); assert.equal(args[0].source, true); assert.equal(args[0].from, '');
     r = await on.call('POST', '/api/tai/media', { mode: 'video', prompt: 'a dog', source: true }); assert.equal(r.status, 200); assert.ok(!('editUp' in args[1]), 'a start photo is not a change'); assert.equal(args[1].change, '');

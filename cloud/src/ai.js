@@ -185,7 +185,7 @@ export async function aiUser(L, req, p, me, H) {
       const r = { ready: !!((mac && mac.ready) || (pc && pc.ready)), busy: ((mac && mac.busy) || 0) + ((pc && pc.busy) || 0), max: ((mac && mac.max) || 0) + ((pc && pc.max) || 0),
         models: [...((mac && mac.models) || []), ...((pc && pc.models) || []).filter(m => m && !names.has(m.name)).map(m => ({ ...m, where: 'pc' }))] };
       const mi = mediaInfo(L);
-      const mediaSt = media ? (mi ? { ready: !!mi.ready, image: !!mi.image, video: !!mi.video, videoEdit: !!(studioOnline(L) && ((studioInfo(L) || {}).media || {}).videoEdit), why: String(mi.why || '').slice(0, 200) } : { ready: false, image: false, video: false, why: 'Update Trivedi Home on the Mac to make pictures and video.' }) : null;
+      const mediaSt = media ? (mi ? { ready: !!mi.ready, image: !!mi.image, video: !!mi.video, why: String(mi.why || '').slice(0, 200) } : { ready: false, image: false, video: false, why: 'Update Trivedi Home on the Mac to make pictures and video.' }) : null;
       const ai2 = (studioInfo(L) || {}).ad || null;   // ads and Code mode: the Mac only
       const ad = media ? (ai2 ? { ready: !!ai2.ready, voice: !!ai2.voice, captions: !!ai2.captions, why: String(ai2.why || '').slice(0, 200) } : { ready: false, voice: false, captions: false, why: 'Update Trivedi Home on the Mac to make ads.' }) : null;
       const di = (studioInfo(L) || {}).doc || null;   // Document mode (Dec 19 2026): everyone with TrivediAI chat; made on the Mac
@@ -193,7 +193,7 @@ export async function aiUser(L, req, p, me, H) {
       const ci = (studioInfo(L) || {}).code || null;   // Code mode: the site owner only
       const code = me.admin ? (ci ? { ready: !!ci.ready, why: String(ci.why || '').slice(0, 200), model: String(ci.model || ''), tests: !!ci.tests, vision: String(ci.vision || ''), projects: (ci.projects || []).slice(0, 30).map(x => ({ id: String(x.id), name: String(x.name) })) } : { ready: false, why: 'Update Trivedi Home on the Mac to use Code mode.', projects: [] }) : null;
       const schedMail = !!((L.cfg().mail || {}).user && /^[^\s@<>()"',;:]+@[^\s@<>()"',;:]+\.[A-Za-z]{2,}$/.test(String(me.email || '').trim()));
-      return H.json(200, { can: true, mediaAllowed: media, name: me.name, admin: !!me.admin, schedMail, online: true, ready: !!r.ready, models: (r.models || []).slice(0, 30), busy: r.busy || 0, max: r.max || 0, media: mediaSt, ad, doc, code, build: { allowed: codeOk }, desk: { allowed: deskOk },
+      return H.json(200, { can: true, mediaAllowed: media, name: me.name, admin: !!me.admin, schedMail, online: true, ready: !!r.ready, models: (r.models || []).slice(0, 30), busy: r.busy || 0, max: r.max || 0, media: mediaSt, ...(media && studioOnline(L) && ((studioInfo(L) || {}).media || {}).videoEdit ? { videoEdit: true } : {}), ad, doc, code, build: { allowed: codeOk }, desk: { allowed: deskOk },
         computers: me.admin ? { mac: !!mac, pc: !!pc } : undefined, uncensored: me.admin ? { on: showAll, count: hidden } : undefined });
     }
     catch (e) { return H.json(200, { can: true, mediaAllowed: media, name: me.name, admin: !!me.admin, online: false, models: [], why: e.message, build: { allowed: codeOk }, desk: { allowed: deskOk } }); }

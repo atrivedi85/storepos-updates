@@ -1010,7 +1010,7 @@ function attClick(e) {
 }
 /* Dec 22 2026 (owner: "I want to be able to upload my video and make edit on that"): a video added in Chat is changed by the next message
    (cut, faster, words, music, voice, light, shape), or, when the message is a question about it, 4 pictures from it go to the picture reader. */
-const vidEditOn = () => !!(mediaOn() && ST.media && ST.media.videoEdit);
+const vidEditOn = () => !!(mediaOn() && ST.videoEdit);
 const ownVid = () => !!(mode === 'chat' && attach && attach.video && attach.file);
 function addVid(f) {
   if (!vidEditOn() && !eyesOn()) { alert(mediaOn() ? 'The Mac cannot open videos right now. Try again later.' : 'Videos are not turned on for your login. Ask the account owner.'); return; }

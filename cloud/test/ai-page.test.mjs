@@ -565,7 +565,7 @@ test('pictures switched off for this login: no picture or video ideas or buttons
 const vidFile = (w, name = 'VID-20261212-WA0019.mp4') => new w.File([new Uint8Array(2048)], name, { type: 'video/mp4' });
 const addVideo = async (p, name) => { const w = p.w; w.URL.createObjectURL = () => 'blob:x'; w.URL.revokeObjectURL = () => {}; const alerts = []; w.alert = m => alerts.push(m); const inp = w.document.querySelector('#file'); Object.defineProperty(inp, 'files', { configurable: true, value: [vidFile(w, name)] }); inp.dispatchEvent(new w.Event('change')); await sleep(60); return alerts; };
 test('his own video in Chat: it is attached (no "cannot be read" message), and the next message changes that video on the Mac', async () => {
-  const p = await openPage([{ text: '', next: 0, done: true }], { status: { media: { ready: true, image: true, video: true, videoEdit: true } } });
+  const p = await openPage([{ text: '', next: 0, done: true }], { status: { videoEdit: true } });
   try {
     const alerts = await addVideo(p); assert.deepEqual(alerts, []); const d = p.w.document;
     assert.match(d.querySelector('#att').textContent, /VID-20261212-WA0019\.mp4/); assert.equal(d.querySelector('#q').placeholder, 'Say what to change in your video'); assert.match(d.querySelector('#fine').textContent, /cut the first 5 seconds/);
