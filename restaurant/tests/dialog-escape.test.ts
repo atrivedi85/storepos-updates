@@ -49,6 +49,8 @@ const OWN_HANDLING = new Set([
   'components/pos/PrepaidCheckoutModal.tsx',
   'components/pos/TableCheckoutModal.tsx',
   'components/layout/StatusBar.tsx',
+  // Show me: Escape (and any other key) stops the show through its own key handler.
+  'components/ai/AiShowMeHost.tsx',
 ]);
 const NOT_DIALOGS = new Set([
   'components/tour/TourHost.tsx',
