@@ -1,0 +1,8 @@
+// Test helper for the emulator run only: it announces itself like the restaurant PC does and passes the traffic on to the real server (10.0.2.2).
+plugins { id 'com.android.application' }
+android {
+    namespace 'com.trivedipos.fakepc'
+    compileSdk 36
+    defaultConfig { applicationId 'com.trivedipos.fakepc'; minSdk 24; targetSdk 34; versionCode 1; versionName '1' }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
