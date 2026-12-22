@@ -1146,7 +1146,9 @@ export default function PrepaidCheckoutModal({
           </div>
           {Number(success.bill.tip_amount) > 0 && (
             <p data-testid="settled-tip" className="text-base tabular-nums">
-              {tReceipt('tip')} {currencyFmt(Number(success.bill.tip_amount))}
+              {tReceipt('tip')} {currencyFmt(Number(success.bill.tip_amount))} ·{' '}
+              {tReceipt('totalPaid')}{' '}
+              {currencyFmt(Number(success.bill.paid_amount) + Number(success.bill.tip_amount))}
             </p>
           )}
           {settledChangeAmount > 0 && (

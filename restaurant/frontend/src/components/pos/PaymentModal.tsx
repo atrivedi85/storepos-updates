@@ -3907,7 +3907,11 @@ export default function PaymentModal({
                   </div>
                   {Number(settledBill?.tip_amount) > 0 && (
                     <p data-testid="settled-tip" className="text-base tabular-nums">
-                      {tReceipt('tip')} {currencyFmt(Number(settledBill?.tip_amount))}
+                      {tReceipt('tip')} {currencyFmt(Number(settledBill?.tip_amount))} ·{' '}
+                      {tReceipt('totalPaid')}{' '}
+                      {currencyFmt(
+                        Number(settledBill?.paid_amount) + Number(settledBill?.tip_amount),
+                      )}
                     </p>
                   )}
                   {paidChangeAmount > 0 && (

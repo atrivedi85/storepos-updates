@@ -79,7 +79,7 @@ export function TipStepDialog({
         showCloseButton={false}
         aria-describedby={undefined}
         data-testid="tip-step"
-        className="flex max-h-[calc(100dvh-1.5rem)] w-full flex-col gap-4 overflow-y-auto rounded-[20px] p-5 sm:max-w-3xl sm:p-6"
+        className="flex max-h-[calc(100dvh-1.5rem)] w-full flex-col gap-3 overflow-y-auto rounded-[20px] p-5 sm:max-w-3xl sm:p-6"
       >
         <div className="flex items-end justify-between gap-4">
           <DialogTitle className="text-2xl font-semibold">{t('tipTitle')}</DialogTitle>
@@ -103,11 +103,19 @@ export function TipStepDialog({
                 onClick={() => setChoice({ kind: 'percentage', percentage: item.percentage })}
                 className={cn(
                   CHOICE_BASE,
-                  'min-h-28 gap-1 px-2',
+                  // Shorter while the number pad is open, so Pay stays on a 768px-high screen.
+                  choice?.kind === 'other' ? 'min-h-16 px-2' : 'min-h-28 gap-1 px-2',
                   active ? CHOICE_ACTIVE : CHOICE_IDLE,
                 )}
               >
-                <span className="text-3xl font-bold tabular-nums">{item.percentage}%</span>
+                <span
+                  className={cn(
+                    'font-bold tabular-nums',
+                    choice?.kind === 'other' ? 'text-xl' : 'text-3xl',
+                  )}
+                >
+                  {item.percentage}%
+                </span>
                 <span
                   className={cn(
                     'text-lg font-semibold tabular-nums',
