@@ -99,7 +99,7 @@ async function pvAct(a, el) {
     if (a === 'let') { await api('/account/supportOpen', { hours: +el.dataset.h }); toast('Support is let in. You can stop it at any time.'); }
     else if (a === 'stop') { await api('/account/supportClose', {}); PV.h.support = null; toast('Stopped. Support cannot open your hotel now.'); }
     else if (a === 'mailSave') { await op('mailOwnSave', { host: $('#pv_host').value.trim(), port: +$('#pv_port').value, user: $('#pv_user').value.trim(), pass: $('#pv_pass').value, fromName: $('#pv_from').value.trim() }); toast('E-mail saved.'); }
-    else if (a === 'mailTest') { err('#pv_mailmsg', 'Sending…'); const r = await op('mailOwnTest', {}); err('#pv_mailmsg', ''); toast(r && r.to ? 'Test e-mail sent to ' + r.to + '.' : 'Test e-mail sent.'); }
+    else if (a === 'mailTest') { err('#pv_mailmsg', 'Sending…'); const r = await op('mailOwnTest', {}); if (r && r.sent === false) throw new Error('The test e-mail could not be sent. ' + (r.error || 'Check the address and the app password.')); err('#pv_mailmsg', ''); toast(r && r.to ? 'Test e-mail sent to ' + r.to + '.' : 'Test e-mail sent.'); }
     else if (a === 'mailClear') { if (!confirm('Remove your e-mail account? E-mails with guests or money in them will not be sent.')) return; await op('mailOwnClear', {}); toast('E-mail account removed.'); }
     if ($('#pvWin')) await pvDraw();
     render();
@@ -141,8 +141,11 @@ const pvBoxLine = (h, isNew) => isNew
 function pvOwnBody(path, body) { const b = path === '/master/hotelSave' && !body.id && !body.test ? $('#mh_own') : null; return b ? { ...body, own: b.checked } : body; }
 // a new owner link that the server does not show to the seller (private hotel)
 function pvNoLink(title, r, email) {
-  $('#modal').innerHTML = `<div class="mback"><div class="mbox sm"><div class="mtitle">${esc(title)}</div><p>${r.sent ? 'We e-mailed the link to <b>' + esc(email) + '</b>.' : '<b>The e-mail could not be sent.</b> Check E-mail settings and try again.'}</p><p class="hint">This hotel is private, so the link is not shown to you.</p><div class="mfoot"><button class="btn blue" data-act="closeModal">Done</button></div></div></div>`;
+  $('#modal').innerHTML = `<div class="mback"><div class="mbox sm"><div class="mtitle">${esc(title)}</div><p>${r.sent ? 'We e-mailed the link to <b>' + esc(email) + '</b>.' : '<b>' + esc(r.message || 'The e-mail could not be sent. Check E-mail settings and try again.') + '</b>'}</p>${r.message ? '' : '<p class="hint">This hotel is private, so the link is not shown to you.</p>'}<div class="mfoot"><button class="btn blue" data-act="closeModal">Done</button></div></div></div>`;
 }
+
+// an e-mail was not sent (private hotel without its own account): say so after the "saved" message
+const pvMailOff = msg => setTimeout(() => toast(msg, true), 2700);
 
 /* ---------- events ---------- */
 document.addEventListener('click', e => {

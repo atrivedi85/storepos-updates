@@ -24,6 +24,7 @@ async function api(path, body) {
   let j = {}; try { j = await r.json(); } catch (e) { /* not json */ }
   if (!r.ok && typeof pvApiError === 'function') pvApiError(path);   // privacy.js: the seller's visit to a private hotel may be over
   if (!r.ok) { if (j.trialEnded && HTRIAL && !HTRIAL.ended) { HTRIAL.ended = true; HTRIAL.daysLeft = 0; } const e = new Error(j.error || 'The server did not answer (' + r.status + ').'); e.status = r.status; e.data = j; throw e; }
+  if (j.mailOff && typeof pvMailOff === 'function') pvMailOff(j.mailOff);   // privacy.js: a private hotel without its own e-mail account
   return j;
 }
 // A rule can ask first (a "yes", a manager PIN, a reason): the pop-up in rules.js collects the answer and the same request is sent again.
@@ -417,6 +418,7 @@ async function mHotelSave(el) {
   try {
     const r = await api('/master/hotelSave', id ? { id, name: $('#mh_name').value, paidThrough: $('#mh_paid').value, note: $('#mh_note').value, ...(pd ? { payDelete: pd.checked, ...(changing ? { mkey } : {}) } : {}) } : { name: $('#mh_name').value, ownerName: $('#mh_ownerName').value, ownerEmail: email, existingOwner: !!ex, template: $('#mh_template').value, tz: $('#mh_tz').value, paidThrough: $('#mh_paid').value, note: $('#mh_note').value });
     $('#modal').innerHTML = ''; await masterLoad(); if (r.link) linkBox('Hotel added. Send the owner their link', r, email); else if (r.existingOwner) toast('Hotel added. ' + r.existingOwner + ' can now open it (no new login was made).'); else toast('Saved.');
+    if (!id && !r.link && !r.existingOwner && typeof pvNoLink === 'function') pvNoLink('Hotel added', r, email);   // privacy.js: a private hotel's link is only e-mailed
   } catch (x) { const e = $('#mh_err'); if (e) e.textContent = x.message; else toast(x.message, true); }
 }
 // Deleted hotels (Dec 2026): Delete this hotel only moves a hotel here for 180 days; Restore brings it back; Erase now (Master key + name) wipes it for good.
