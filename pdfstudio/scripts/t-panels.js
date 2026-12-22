@@ -52,7 +52,10 @@ async function suite(browser, label, viewport, phone) {
   const shot = (n) => page.screenshot({ path: path.join(SHOTS, `${phone ? 'phone' : 'desktop'}-${n}.png`) });
   const openPanel = async () => {
     if (await page.locator('#cpanel:not(.hidden)').count()) return;
-    await page.locator('[data-action=comments]').click();
+    if (phone) {   // phones: Comment in the bottom bar, then All comments
+      await page.locator('#mdocBar [data-doc=comment]').click();
+      await page.locator('.msheet [data-id=comments]').click();
+    } else await page.locator('[data-action=comments]').click();
     await page.waitForSelector('#cpanel:not(.hidden) .cp-body');
     await page.waitForTimeout(300);
   };
@@ -177,7 +180,7 @@ async function suite(browser, label, viewport, phone) {
 
   // --- Find a tool ---
   const ft = {
-    open: async () => { if (phone) await page.locator('[data-action=findTool]').click(); else await page.keyboard.press('Control+k'); await page.waitForSelector('.ft-box input'); },
+    open: async () => { if (phone) { await page.locator('#mdocBar [data-doc=more]').click(); await page.locator('.msheet [data-id=findTool]').click(); } else await page.keyboard.press('Control+k'); await page.waitForSelector('.ft-box input'); },
     type: async (t) => { await page.locator('.ft-box input').fill(t); await page.waitForTimeout(100); },
     labels: () => page.locator('.ft-item b').allInnerTexts(),
   };

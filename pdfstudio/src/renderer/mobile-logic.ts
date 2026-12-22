@@ -14,7 +14,7 @@ export const DOC_SHEETS: Record<'comment' | 'sign' | 'text' | 'more' | 'file', S
   ] }],
   sign: [
     { label: 'Fill and sign', items: [
-      it('signature', 'Signature', 'sign'), it('initials', 'Initials', 'type'), it('textbox', 'Type text', 'text'),
+      it('signature', 'Signature', 'sign'), it('initials', 'Initials', 'type'), it('textbox', 'Type text', 'textfield'),
       it('date', 'Date', 'calendar'), it('field', 'Form fields', 'form'),
     ] },
     { label: 'Ask others to sign', items: [

@@ -226,7 +226,7 @@ export class Mobile {
     foot.append(find);
     const invite = $('#inviteBtn');
     if (invite && !invite.classList.contains('hidden')) {
-      const b = el('button', 'mh-find', { type: 'button', 'data-id': 'invite' }, `${icon('invite')}<span>Invite a friend</span>`);
+      const b = el('button', 'mh-invite', { type: 'button', 'data-id': 'invite' }, `${icon('invite')}<span>Invite a friend</span>`);
       b.onclick = () => { closeSheet(); invite.click(); };
       foot.append(b);
     }
@@ -244,7 +244,7 @@ export class Mobile {
     head.append(el('h1', 'mh-title', {}, 'Documents'));
     const search = el('button', 'mh-ico', { type: 'button', id: 'mhSearch', 'aria-label': 'Search your files', 'aria-pressed': String(this.searching) }, icon('search'));
     search.onclick = () => { this.searching = !this.searching; if (!this.searching) this.query = ''; this.render(); if (this.searching) (this.root.querySelector('.mh-q input') as HTMLInputElement | null)?.focus(); };
-    const tools = el('button', 'mh-ico', { type: 'button', id: 'mhTools', 'aria-label': 'All tools' }, icon('apps'));
+    const tools = el('button', 'mh-ico', { type: 'button', id: 'mhTools', 'aria-label': 'All tools' }, icon('tools'));
     tools.onclick = () => this.openTools();
     head.append(search, tools);
     scroll.append(head);
@@ -350,10 +350,7 @@ export class Mobile {
     }
     if (!rows.length) {
       if (!all.length && this.tab === 'recent' && !this.query.trim()) {
-        const empty = el('div', 'mh-empty first', {}, `${EMPTY_ART}<h2>Scan your first document</h2><p>Point your camera at a page. PdfStudio finds the edges, cleans it up and makes a PDF.</p>`);
-        const go = el('button', 'btn primary', { type: 'button', 'data-id': 'firstscan' }, `${icon('camera')}<span>Scan a document</span>`);
-        go.onclick = () => this.runTool('scan');
-        empty.append(go);
+        const empty = el('div', 'mh-empty first', {}, `${EMPTY_ART}<h2>Scan your first document</h2><p>Tap Scan and point your camera at a page. PdfStudio finds the edges, cleans it up and makes a PDF.</p>`);
         box.append(empty);
         return;
       }
@@ -505,6 +502,14 @@ export class Mobile {
 
     // the options of a tool (or of the chosen object) show only when there is something to choose
     new MutationObserver(() => this.syncDoc()).observe($('#optionsbar'), { childList: true });
+    // the number of comments, shown on the Comment button too
+    const badge = document.querySelector('[data-action=comments] .cbadge');
+    if (badge) {
+      const copy = el('b', 'cbadge hidden');
+      $('#mdocBar [data-doc=comment]').append(copy);
+      new MutationObserver(() => { copy.textContent = badge.textContent; copy.className = badge.className; })
+        .observe(badge, { childList: true, characterData: true, subtree: true, attributes: true });
+    }
     $('#pageInput').addEventListener('change', () => this.syncDoc());
   }
 

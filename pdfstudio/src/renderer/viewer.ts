@@ -191,7 +191,9 @@ export class DocView {
     const info = t.pages[Math.min(t.currentPage, t.pages.length - 1)] || { w: 612, h: 792 };
     const availW = Math.max(100, this.root.clientWidth - (this.root.clientWidth <= 600 ? 16 : 48));
     const availH = Math.max(100, this.root.clientHeight - 36);
-    t.zoom = t.zoomMode === 'fitwidth' ? availW / info.w : Math.min(availW / info.w, availH / info.h);
+    // phones: fit the widest page, so a landscape page among portrait ones does not push the others sideways
+    const fitW = document.documentElement.classList.contains('mob') ? Math.max(...t.pages.map((p) => p.w)) : info.w;
+    t.zoom = t.zoomMode === 'fitwidth' ? availW / fitW : Math.min(availW / info.w, availH / info.h);
     t.zoom = Math.max(0.1, Math.min(6, t.zoom));
   }
 
