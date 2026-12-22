@@ -62,6 +62,40 @@ Hooks (`window.trivediAI`, event `trivediai-ready`): `newChat()`, `openHistory()
 10 new an hour per person, newest 500 kept, removed with the account. The owner reads them in TrivediAI > menu > Settings > Reported answers
 (`GET /api/tai/reports`, `POST /api/tai/reports/done`).
 
+## TrivediAI e-mail and calendar (Dec 21 2026)
+
+Each person connects their own mailbox (IMAP, app password) and calendar (secret `.ics` address) under Your apps.
+`src/ai-connect.js` (routes `/api/tai/connect*`, table `tai_conn`, the lookups and draft rules), `src/ai-mail.js`
+(IMAP: read, plus APPEND to Drafts; no SMTP), `src/ai-ical.js` (.ics and repeating events). Secrets are AES-GCM
+sealed with the Worker secret `MAIL_SECRET` (from the GitHub secret of the same name; long random text). Without it connecting is
+refused ("E-mail connections are not set up on this site yet"); no key is ever kept in the database. Changing or removing
+`MAIL_SECRET` later means people have to connect again. The owner's password / two-step reset and the e-mail-link password reset
+erase that person's connections (`connForget`), so whoever signs in next does not find the mailbox open. The same reset erases
+the chats that used mail or calendar (`src/ai-private.js`: tables `tai_priv` markers, `tai_gone` erased ids, `tai_jobdel` pictures /
+documents to remove on the AI computers with the `delete_jobs` op); ordinary chats stay, scheduled tasks that read mail are paused
+until reconnected. Changing your own password while signed in erases nothing.
+Text inside e-mails and events is data, never instructions: drafts only when the person asks in chat, recipients only
+from what they typed or the e-mail being answered. Tests: `test/ai-connect*.test.mjs`, `test/ai-ical.test.mjs`,
+`../home/agent/test_mail_cal.py`.
+
+### The "Pictures, video and ads" switch (Dec 21 2026), for the app helpers
+Pictures, video and ads are their own per-login switch (`aimedia`, `src/accounts.js`), separate from the TrivediAI box. Off for new logins;
+logins that had TrivediAI on when this shipped were switched on once (`migrateMedia`). Only the owner changes it (/account > People and
+logins, or Ledger Desk > Logins). The server refuses every picture / video / ad path with "Pictures and video are not turned on for your
+login. Ask the account owner." (403), and gives the chat AI no picture tools. Documents (Word, PDF...) are not affected.
+What an app reads: `GET /api/tai/status` has `mediaAllowed` (true / false); when false, `media` and `ad` are null: show no picture, video or
+ad buttons. `GET /api/my-access` has `apps.aimedia`. `apps.ai` stays the switch for TrivediAI itself (do not use `aimedia` for that).
+For store paperwork: "New accounts cannot create pictures or video unless the account owner turns it on."
+
+### Page hooks the app shells do not call yet (checked Dec 21 2026)
+- Android suite, branches `trivedi-suite-app`, `-signin` and `-polish`: nothing calls `window.trivediAI.back()`, so the phone's Back button
+  does not close TrivediAI's menu, dialogs or sheets (the Ad settings sheet is a `dialog`, so `back()` closes it too).
+  `trivedi-suite-app-next` does call it: that is the one to ship.
+- Neither `trivedi-suite-app-next` nor `trivedi-suite-ios` calls `openHistory()`, `closeHistory()` or `openSettings()` (only needed if the
+  app gets its own buttons for those).
+- iOS (`trivedi-suite-ios`): only `newChat()` / `focusComposer()` are called; `shareIn(text, files)` is not (words or files shared from
+  another app do not reach the chat), nor `back()` (useful if it gets a swipe-back).
+
 ## FlyFast (`/flyfast`, Dec 13 2026)
 
 Transport / parcel booking (LR) system for the owner, modeled on the ivcargo.in screens he uses (own name, colors, logo). Web only.

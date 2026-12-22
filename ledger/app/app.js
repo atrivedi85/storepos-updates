@@ -830,7 +830,7 @@
     const p = viewState.import.pending;
     return sampleBanner() + `<div class="page-head"><div><h1>Import statements</h1><p class="sub">${CO ? 'Importing into <b>' + esc(S.company) + '</b>. ' : ''}QuickBooks Web Connect (.qbo), Quicken (.qfx) and Money (.ofx) statement files, a <b>CSV</b> download, or the <b>PDF statement</b> from your bank or card (a scanned PDF is read by your AI PC). A CSV is read in this browser.</p></div></div>
     ${scanPanel()}${p ? importReview(p) : `
-    <div class="drop" id="drop"><strong>Drop your .QBO, .CSV or PDF statement here</strong><span class="muted">or</span>
+    <div class="drop" id="drop"><strong>${matchMedia('(pointer: coarse)').matches ? 'Choose your .QBO, .CSV or PDF statement' : 'Drop your .QBO, .CSV or PDF statement here'}</strong><span class="muted">or</span>
       <div style="margin-top:10px;display:flex;gap:10px;justify-content:center;flex-wrap:wrap"><label class="btn primary" for="fileIn" style="display:inline-block">📄 Choose .QBO file…</label><input type="file" id="fileIn" accept=".qbo,.qfx,.ofx,.QBO,.QFX,.OFX" multiple hidden><label class="btn primary" for="pdfIn" style="display:inline-block">📑 Upload PDF statement…</label><input type="file" id="pdfIn" accept="application/pdf,.pdf,.PDF" multiple hidden><label class="btn primary" for="csvIn" style="display:inline-block">📊 Choose .CSV file…</label><input type="file" id="csvIn" accept=".csv,text/csv,.txt" multiple hidden></div>
       ${viewState.import.busy ? `<p class="small" style="margin-top:12px"><span class="spin"></span>${esc(viewState.import.busy)}</p>` : ''}
       <p class="small muted" style="margin-top:12px">Duplicates are skipped automatically, so it is safe to import overlapping date ranges.</p></div>
@@ -1346,6 +1346,7 @@
     });
     S.txns = S.txns.filter(t => !set.has(t.id));
     S.deleted = S.deleted.concat(keys);
+    if (window.ledgerPhotos && window.ledgerPhotos.deleted) window.ledgerPhotos.deleted(gone);   // their photos go once Undo is gone
     ids.forEach(id => viewState.register.sel.delete(id));
     save(); render();
     toast((gone.length === 1 ? '“' + gone[0].payee + '” deleted' : gone.length + ' transactions deleted') + (keys.length ? '. Re-importing won\'t bring ' + (gone.length === 1 ? 'it' : 'them') + ' back.' : ''), 'Undo', () => {
@@ -1401,7 +1402,7 @@
     <div class="panel" style="padding:0">${S.rules.length ? `<div class="table-wrap"><table><thead><tr><th>#</th><th>Payee contains</th><th>Applies to</th><th>Category</th><th>Rename to</th><th></th></tr></thead><tbody>
     ${S.rules.map((r, i) => `<tr data-rule="${r.id}"><td class="num small muted">${i + 1}</td><td><b>${esc(r.match)}</b></td><td class="small">${r.sign === 'out' ? 'Money out' : r.sign === 'in' ? 'Money in' : 'Both'}</td><td>${esc((acc(r.categoryId) || { name: '(deleted account)' }).name)}</td><td class="small">${esc(r.rename || '')}</td>
       <td style="white-space:nowrap;text-align:right"><button class="btn sm" data-act="ruleUp" ${i ? '' : 'disabled'} aria-label="Move up">↑</button> <button class="btn sm" data-act="editRule">Edit</button> <button class="btn sm danger" data-act="delRule">Delete</button></td></tr>`).join('')}
-    </tbody></table></div>` : '<div class="empty">No rules yet. Click <b>Rule</b> next to any transaction to create one from its payee.</div>'}</div>`;
+    </tbody></table></div>` : '<div class="empty">No rules yet. ' + (matchMedia('(max-width: 600px)').matches ? 'Tap a transaction, then tick <b>Always do this</b> when you pick its category.' : 'Click <b>Rule</b> next to any transaction to create one from its payee.') + '</div>'}</div>`;
 
   // ======================= REPORTS =======================
   function reportRange() {
@@ -1706,11 +1707,17 @@
   afterRender.settings = () => {
     $('#restoreIn').addEventListener('change', async e => {
       const f = e.target.files[0]; if (!f) return;
+      e.target.value = '';   // the same file can be chosen again
       try {
-        const data = JSON.parse(await f.text());
+        const photos = window.ledgerPhotos && window.ledgerPhotos.hasPhotos && await window.ledgerPhotos.hasPhotos(f) ? await window.ledgerPhotos.readBackup(f) : null;
+        const data = photos ? photos.data : JSON.parse(await f.text());
         if (!data || !Array.isArray(data.accounts) || !Array.isArray(data.txns)) throw new Error('bad');
         if (!(await confirmBox('Replace your books with this backup?', (data.company && data.company !== S.company ? 'Careful: this backup is for ' + data.company + ', but you are in ' + S.company + '. ' : '') + 'Everything in ' + S.company + ' will be replaced by ' + f.name + ' (' + data.txns.length + ' transactions).', 'Restore'))) return;
-        const keepName = S.company; S = data; S.company = keepName; migrate(); save(); render(); toast('Backup restored');
+        if (photos) {
+          try { await photos.send(); }
+          catch (err) { toast(err.cancelled ? 'Restore cancelled. Your books were not changed.' : 'Not restored, your books were not changed: ' + err.message); return; }
+        }
+        const keepName = S.company, trash = S.photoTrash; S = data; S.company = keepName; if (trash) S.photoTrash = trash; migrate(); save(); render(); toast('Backup restored');
       } catch (err) { toast('That file is not a Ledger Desk backup.'); }
     });
   };
@@ -1909,7 +1916,7 @@
     },
     saveCo: () => { S.company = $('#sCo').value.trim() || 'My Company'; save(); render(); fillCompanies(); toast('Saved'); },
     backup: () => downloadFile('LedgerDesk-backup-' + String(S.company || 'books').replace(/[\\/:*?"<>|]/g, '').trim() + '-' + today() + '.json', JSON.stringify(S, null, 1), 'application/json'),
-    wipe: async () => { if (await confirmBox('Erase all data for ' + S.company + '?', 'This removes every account, transaction and rule in ' + S.company + '. Save a backup first if you might need it.', 'Erase everything', true)) { const keepName = S.company; S = freshBooks(); S.company = keepName; migrate(); save(); go('dashboard'); toast('All data erased'); } }
+    wipe: async () => { if (await confirmBox('Erase all data for ' + S.company + '?', 'This removes every account, transaction and rule in ' + S.company + '. Save a backup first if you might need it.', 'Erase everything', true)) { const keepName = S.company, old = S; S = freshBooks(); S.company = keepName; if (old.photoTrash) S.photoTrash = old.photoTrash; if (window.ledgerPhotos && window.ledgerPhotos.deleted) window.ledgerPhotos.deleted(old.txns.concat((old.business || {}).documents || [])); migrate(); save(); go('dashboard'); toast('All data erased'); } }
   };
   // ======================= RESTORE FROM QUICKBOOKS =======================
   // QuickBooks backup files (.QBB/.QBW) only open in QuickBooks, so the restore reads what QuickBooks exports:

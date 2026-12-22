@@ -1,3 +1,4 @@
+import { PHONE_QUERY } from './mobile-logic';
 import { printTab } from './print';
 import { shrinkDialog } from './shrink';
 import { DocTab } from './doc';
@@ -706,7 +707,8 @@ export class App implements PageHooks {
     const w = Math.min(targetW, pageW * 0.6);
     this.editor.pending = { asset: a.id, w, h: w * (a.h / a.w), repeat };
     this.editor.setTool('place');
-    toast('Click on the page to place it (or drag to size it). Esc cancels.');
+    // phones already say "Tap the page to place it" in the bar; this mouse-and-Esc message sat on top of the buttons (QA Dec 21)
+    if (!document.documentElement.classList.contains('mob')) toast('Click on the page to place it (or drag to size it). Esc cancels.');
   }
 
   async insertImage() {
@@ -922,7 +924,7 @@ function bind() {
   ((window as any).__dbg ||= {}).fakeUpdate = onUpdate;
   new ResizeObserver(() => app.view?.refit()).observe($('#stage'));
   // Phones: the page thumbnails are a slide-in drawer (button in the toolbar, tap the dark area or a page to close)
-  const phone = window.matchMedia('(max-width: 820px)');
+  const phone = window.matchMedia(PHONE_QUERY);
   const setDrawer = (open: boolean) => document.body.classList.toggle('side-open', open && phone.matches);
   $('#sideToggle').onclick = () => setDrawer(!document.body.classList.contains('side-open'));
   $('#sideBackdrop').onclick = () => setDrawer(false);
@@ -1040,12 +1042,12 @@ function setupToolbarFit() {
     g.classList.toggle('ovfg', kids.length > 0 && kids.every((k) => k.classList.contains('ovf')));
   });
   const fits = () => bar.scrollWidth <= bar.clientWidth + 1;
-  bar.addEventListener('scroll', () => { if (bar.scrollLeft && !document.documentElement.classList.contains('mob') && window.innerWidth > 820) bar.scrollLeft = 0; });   // never slide sideways
+  bar.addEventListener('scroll', () => { if (bar.scrollLeft && !document.documentElement.classList.contains('mob') && !window.matchMedia(PHONE_QUERY).matches) bar.scrollLeft = 0; });   // never slide sideways
   const fit = () => {
     folded().forEach((e) => e.classList.remove('ovf'));
     bar.querySelectorAll('.ovfg').forEach((g) => g.classList.remove('ovfg'));
     more.classList.add('hidden');
-    if (document.documentElement.classList.contains('mob') || window.innerWidth <= 820) return;
+    if (document.documentElement.classList.contains('mob') || window.matchMedia(PHONE_QUERY).matches) return;
     if (fits()) return;
     more.classList.remove('hidden');
     for (const sel of FOLD_ORDER) {

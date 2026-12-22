@@ -42,6 +42,9 @@ export async function cropDialog(title: string, picture: HTMLImageElement | HTML
   };
   whole.onclick = () => { r = { x: 0, y: 0, w: 1, h: 1 }; draw(); };
 
+  // A quick flick of the box on a touch screen could make Chrome swallow the next tap (the Crop button did nothing). `touch-action: none`
+  // alone does not stop that; cancelling the touch move does.
+  stage.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
   stage.addEventListener('pointerdown', (ev) => {
     if (!ev.isPrimary || ev.button !== 0) return;
     ev.preventDefault();

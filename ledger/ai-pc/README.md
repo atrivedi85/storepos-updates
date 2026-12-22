@@ -11,9 +11,26 @@ Installed on the AI PC in `%LOCALAPPDATA%\Programs\Ledger Desk Server\ledger-ai\
 `config.json` (never in git) holds the AI PC key. The website only stores its SHA-256; make a new key with
 `POST /api/admin/ai-key` as the owner (this disconnects the old one). Log: `ledger-desk-ai.log` next to the script.
 
-**Updating this program:** `ledger-desk-ai.js` lives on the AI PC (not pulled from GitHub by itself). To get a newer version (for example the one that adds scanned statements, `/api/ai/statement-page`),
-copy the new `ledger/ai-pc/ledger-desk-ai.js` over the one in `%LOCALAPPDATA%\Programs\Ledger Desk Server\ledger-ai\`. It notices its own file changed and restarts within about 10-15 seconds (`run-ai.vbs` starts it again); keep `config.json` as it is.
-Until then the website says "the Ledger Desk AI program on your AI PC is too old to read scanned statements". The vision model must be installed: `ollama pull qwen2.5vl:7b` (the check pictures already need it).
+## Updating this program (by hand)
+
+**The owner copies `ledger-desk-ai.js` onto the AI PC by hand** (his decision, Dec 21 2026). Self-update is built in but **OFF**: with no
+`"autoUpdate": true` in `config.json` the program never asks the website for a version and downloads nothing.
+
+After a change is live, on the AI PC:
+1. Open `https://trivedipos.com/ai-pc/ledger-desk-ai.js` in the browser and press Ctrl+S. Save it as `ledger-desk-ai.js` (Save as type: All files).
+2. Press Windows key + R, paste `%LOCALAPPDATA%\Programs\Ledger Desk Server\ledger-ai` and press Enter.
+3. Rename the old `ledger-desk-ai.js` to `ledger-desk-ai.old.js` (replace an earlier `.old` one), then move the new one in. Do not touch `config.json`.
+4. If it does not restart by itself within a minute, double-click `Start Ledger Desk AI.cmd` (or restart the PC).
+5. Open `ledger-desk-ai.log`: the last lines should show the new version number and `connected`.
+
+`whisper_worker.py` and `ai-train/` are copied the same way. The vision model must be installed for pictures and scanned statements: `ollama pull qwen2.5vl:7b`.
+
+### Self-update (off; only if the owner asks for it)
+With `"autoUpdate": true` in `config.json` the program reads `https://trivedipos.com/ai-pc/version.json` (made by `cloud/build-public.sh`) at start and once a day.
+A higher `PROGRAM_VERSION` is downloaded from the same site over HTTPS, checked against its size and SHA-256, tried with `--self-test`, swapped in, and
+`run-ai.vbs` starts it; never while a job or training is running. There is no signature, so whoever can publish the website could then change this program.
+The old file is kept as `ledger-desk-ai.previous.js` and put back if the new one stops more than 3 times in its first minute. A file edited on the AI PC is not overwritten.
+Raise `PROGRAM_VERSION` (top of the file) with every change, so the log shows which copy is running.
 
 ## Self-training (added 2026-12-03)
 

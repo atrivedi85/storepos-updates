@@ -56,7 +56,7 @@ export async function start({ port = 0, publicDir = path.join(root, 'cloud/publi
     try {
       const r = await handle(await toRequest(inc));
       const h = {}; for (const [k, v] of r.headers) if (k !== 'set-cookie') h[k] = v;
-      const sc = r.headers.getSetCookie ? r.headers.getSetCookie() : []; if (sc.length) h['set-cookie'] = sc;
+      const sc = r.headers.getSetCookie ? r.headers.getSetCookie() : []; if (sc.length) h['set-cookie'] = process.env.QA_PLAIN_COOKIES ? sc.map(c => c.replace('; Secure', '')) : sc;   // WebKit drops Secure cookies on http://localhost
       out.writeHead(r.status, h); out.end(Buffer.from(await r.arrayBuffer()));
     } catch (e) { console.error('harness error', e); out.writeHead(500); out.end(String(e && e.stack || e)); }
   });

@@ -10,6 +10,8 @@
     if (window.trivediApp || window.__trivediTool || /TrivediApp/.test(navigator.userAgent) || sessionStorage.getItem('ld-inapp') === '1') document.documentElement.classList.add('inapp');
   } catch (e) { /* shown as on the web */ }
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  // /books/#scan or /books/?do=scan: remembered here so it is still known after signing in (hooks.js acts on it)
+  try { if (location.hash === '#scan' || /[?&]do=scan\b/.test(location.search)) sessionStorage.setItem('ld-do-scan', Date.now()); } catch (e) { /* the address alone still works */ }
   async function api(url, opts) {
     opts = opts || {};
     const r = await fetch(url, Object.assign({ credentials: 'same-origin', cache: 'no-store' }, opts, { headers: Object.assign({ 'X-LD': '1' }, opts.headers || {}) }));
@@ -111,7 +113,7 @@
         try {
           if (!x.key) { if (x.role !== 'owner') waitingIn.push(x.ownerName || x.owner); continue; }
           const ck = cks[x.file] = await V.unlockCompanyKey(priv, x.key), h = await V.openHeader(ck, x.hdr);
-          list.push({ file: x.file, name: (h.name || 'Company') + (x.role === 'owner' ? '' : ' (from ' + x.ownerName + ')'), plainName: h.name || 'Company', ofxIds: h.ofxIds || [], role: x.role, owner: x.owner, ownerName: x.ownerName, shared: x.shared });
+          list.push({ file: x.file, name: (h.name || 'Company') + (x.role === 'owner' ? '' : ' (from ' + x.ownerName + ')'), plainName: h.name || 'Company', ofxIds: h.ofxIds || [], role: x.role, owner: x.owner, ownerName: x.ownerName, shared: x.shared, saved: x.saved });
         } catch (e) {}
       }
       list.sort((a, b) => (a.role === 'owner' ? 0 : 1) - (b.role === 'owner' ? 0 : 1) || a.name.localeCompare(b.name));
@@ -130,7 +132,7 @@
     // ----- saving: lock, then send; newest copy wins, one request at a time, retried if the connection drops -----
     let pristine = null;
     let want = null, busy = false, extCb = null, conflictCb = null, waiters = [], retry = 0, viewWarned = 0;
-    let deleting = false;
+    let deleting = false, lastSaveOk = true;
     const creates = {};
     function flushed() { return (busy || want) ? new Promise(r => waiters.push(r)) : Promise.resolve(); }
     async function adopt(envText) { try { const t = await V.openBooks(cks[cur], envText); text = t; if (extCb) extCb(t); } catch (e) {} }
@@ -149,7 +151,7 @@
           let r;
           if (isNew && w.file === cur) { r = await createLocked(w.file, w.json); isNew = false; try { await post('/api/companies/current', { file: w.file }); } catch (e) {} }
           else r = await post('/api/books/save?file=' + enc(w.file) + '&if=' + enc(version || ''), await V.sealBooks(cks[w.file], w.json));
-          retry = 0; banner(null);
+          retry = 0; banner(null); lastSaveOk = true;
           version = r.version;
           if (r.conflict) {
             want = null; // anything queued was based on the old copy
@@ -158,10 +160,12 @@
           } else {
             text = w.json;
             const it = co.list.find(c => c.file === w.file);
+            if (it) it.saved = Date.now();
             try { const d = JSON.parse(w.json); if (it && it.role === 'owner') it.name = it.plainName = d.company || it.name; } catch (e) {}
           }
         } catch (e) {
           if (e.message === 'signed out') break;
+          lastSaveOk = false;
           if (e.status >= 400 && e.status < 500) { banner('Not saved: ' + e.message, 'err'); break; }
           if (!want) want = w;
           retry = Math.min(retry + 1, 6);
@@ -281,14 +285,14 @@
       try { sessionStorage.setItem('ld-company-deleted', '1'); } catch (e) {}
       location.reload();
     }
-    window.ledgerServer = { me, api, post, flushed, banner, onConflict: cb => { conflictCb = cb; }, dek, createLocked, readCompany, deleteCompany, newFile: V.newCompanyFile, share, current: () => Object.assign({ file: cur, saved: !isNew }, curEntry(), { role: isNew ? 'owner' : curRole }), companies: () => co.list };
+    window.ledgerServer = { me, api, post, flushed, saveOk: () => lastSaveOk, banner, onConflict: cb => { conflictCb = cb; }, dek, createLocked, readCompany, deleteCompany, newFile: V.newCompanyFile, share, current: () => Object.assign({ file: cur, saved: !isNew }, curEntry(), { role: isNew ? 'owner' : curRole }), companies: () => co.list };
 
     if (co.list.some(x => x.role === 'owner')) {
       const run = async () => { const n = await share.finishPending(); if (n) { banner(n + ' waiting share' + (n === 1 ? '' : 's') + ' finished: the people you invited can now open those companies.', 'info'); setTimeout(() => banner(null), 7000); } };
       setTimeout(run, 1500); setInterval(run, 60000);
     }
     main.innerHTML = '';
-    ['core.js', 'xlsx.js', 'merchants.js', 'qbimport.js', 'app.js', 'ai.js', 'server-ui.js', 'statements.js', 'checks.js', 'pdfstmt.js', 'csvstmt.js', 'scanstmt.js', 'aichat.js', 'tax.js', 'aitasks.js', 'business.js', 'journals.js', 'voice.js', 'scan.js', 'phone.js', 'companies.js', 'aiconsent.js'].forEach(src => {
+    ['core.js', 'xlsx.js', 'merchants.js', 'qbimport.js', 'app.js', 'ai.js', 'server-ui.js', 'statements.js', 'checks.js', 'pdfstmt.js', 'csvstmt.js', 'scanstmt.js', 'aichat.js', 'tax.js', 'aitasks.js', 'business.js', 'journals.js', 'voice.js', 'scan.js', 'photos.js', 'phone.js', 'companies.js', 'aiconsent.js', 'hooks.js'].forEach(src => {
       const s = document.createElement('script'); s.src = src; s.async = false; document.body.appendChild(s);
     });
   }

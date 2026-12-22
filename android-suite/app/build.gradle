@@ -1,0 +1,58 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'com.trivedipos.suite'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'com.trivedipos.suite'
+        minSdk 26
+        targetSdk 36
+        versionCode 1 + ((System.getenv('VERSION_CODE') ?: '1') as int)
+        versionName System.getenv('VERSION_NAME') ?: '1.0.0'
+    }
+
+    signingConfigs {
+        release {
+            def ks = System.getenv('KS_FILE')
+            if (ks) {
+                storeFile file(ks)
+                storePassword System.getenv('KS_PASS')
+                keyAlias System.getenv('KS_ALIAS') ?: 'storepos'
+                keyPassword System.getenv('KS_PASS')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            signingConfig System.getenv('KS_FILE') ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    lint { checkReleaseBuilds false; abortOnError false }
+}
+
+// Test builds only: the screenshot pages use the website's real stylesheets, so the pictures show what the pages look like in the app.
+def demoCss = layout.buildDirectory.dir('generated/demoCss').get().asFile
+def copyDemoCss = tasks.register('copyDemoCss', Copy) {
+    into new File(demoCss, 'demo')
+    from('../../ledger/app/style.css') { rename { 'ledger.css' } }
+    from('../../cloud/site/ai/style.css') { rename { 'ai.css' } }
+    from('../../pdfstudio/src/renderer/styles.css') { rename { 'pdf.css' } }
+}
+android.sourceSets.debug.assets.srcDir demoCss
+preBuild.dependsOn copyDemoCss
+
+dependencies {
+    implementation 'androidx.swiperefreshlayout:swiperefreshlayout:1.1.0'
+    // safe page-to-app messages (tells us which frame and website a message came from)
+    implementation 'androidx.webkit:webkit:1.12.1'
+    implementation 'androidx.fragment:fragment:1.8.5'
+    implementation platform('org.jetbrains.kotlin:kotlin-bom:1.8.22')
+}

@@ -1,4 +1,5 @@
 ﻿import * as pdfjsLib from 'pdfjs-dist';
+import { PHONE_QUERY } from './mobile-logic';
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
 import type { Asset, Box, FormFieldInfo, FormValue, ObjectsByPage, PageInfo, Snapshot } from './types';
 import { uid, toast } from './util';
@@ -37,7 +38,7 @@ export class DocTab {
   future: Snapshot[] = [];
   dirty = false;
   // A new document opens showing the whole page; on a phone-size screen it fits the width instead (a whole page would be too small to read).
-  zoomMode: ZoomMode = (typeof window !== 'undefined' && window.innerWidth <= 820) ? 'fitwidth' : 'fitpage';
+  zoomMode: ZoomMode = (typeof window !== 'undefined' && window.matchMedia(PHONE_QUERY).matches) ? 'fitwidth' : 'fitpage';
   zoom = 1;
   currentPage = 0;
   selectedPages = new Set<number>();
@@ -64,10 +65,6 @@ export class DocTab {
   async load(bytes: Uint8Array) {
     const old = this.pdf;
     this.bytes = bytes;
-    this.version++;
-    this.scanCache.clear(); this.scanKnown.clear();
-    this.textCache.clear();
-    this.pageCache.clear();
     // A damaged file (broken page list, missing page, bad xref) opens from a repaired copy; those are the bytes we keep and save.
     const opened = await openWithRepair(pdfjsLib, bytes, {
       cMapUrl: base('cmaps'), cMapPacked: true,
@@ -75,6 +72,12 @@ export class DocTab {
       iccUrl: base('iccs'), wasmUrl: base('wasm'),
     });
     this.pdf = opened.pdf;
+    // Forget the old pages only now that the new document is in place. Cleared any earlier, something that asked for a page while
+    // the new one was still opening (a thumbnail being drawn) put the OLD page back, and the screen showed the wrong pages.
+    this.version++;
+    this.scanCache.clear(); this.scanKnown.clear();
+    this.textCache.clear();
+    this.pageCache.clear();
     this.badPages = new Set(opened.badPages);
     if (opened.repaired) { this.bytes = opened.bytes; this.dirty = true; }
     if (old) (old as any).destroy?.()?.catch?.(() => {});

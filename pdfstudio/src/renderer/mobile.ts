@@ -4,13 +4,14 @@
 import type { App } from './app';
 import type { DocTab } from './doc';
 import type { ToolName } from './types';
-import { $, baseName, closeMenu, download, el, esc, modal, prompt, showMenu, toast, type MenuItem } from './util';
+import { $, baseName, closeMenu, download, el, esc, modal, prompt, showMenu, toast, toastAction, type MenuItem } from './util';
 import { icon } from './icons';
 import { appBridge, appLock, isAndroid, shareBytes } from './native';
 import { getBytes, fmtSize, fmtWhen, listRecents, putRecent, recordRecent, removeRecent, type RecentEntry } from './recents';
 import { openScanner, scannerBack, scannerOpen } from './scan';
 import { appendPdfs, buildPdf } from './pdfops';
 import { finalizeForSave, unlockForAppend } from './protect';
+import { esignPhoneBack } from './esign-phone';
 import { startSend, requestsPanel, templatesPanel, settingsPanel } from './esign';
 import { editEmbeddedImage, readScanText } from './pdf-editing';
 import { scanAiMenu } from './scan-ai';
@@ -19,10 +20,9 @@ import { PDFDocument } from 'pdf-lib';
 import { closeSheet, openSheet, sheetOpen } from './sheet';
 import {
   DOC_SHEETS, HOME_TOOLS, SORT_LABEL, isInApp, listDocs, metaLine, pdfName, uniqueName,
-  type Filter, type SortBy,
+  type Filter, type SortBy, PHONE_QUERY,
 } from './mobile-logic';
 
-const NARROW = '(max-width: 820px)';
 type View = 'home' | 'files' | 'tools';
 
 const lsGet = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
@@ -57,7 +57,7 @@ export class Mobile {
   private keys = new WeakMap<DocTab, string>();
   private root!: HTMLElement;
   private listBox!: HTMLElement;
-  private mq = window.matchMedia(NARROW);
+  private mq = window.matchMedia(PHONE_QUERY);
 
   constructor(private app: App) {}
 
@@ -79,12 +79,16 @@ export class Mobile {
     document.documentElement.classList.toggle('mob', this.mob);
     this.root.classList.toggle('hidden', !this.mob);
     closeSheet();
-    if (!this.mob) { document.body.classList.remove('mhome', 'mtool', 'midle'); return; }
+    if (!this.mob) { document.body.classList.remove('mhome', 'mtool', 'midle', 'msign'); this.redrawSignPanel(); return; }
     this.home = !this.app.active;
     this.sync();
     this.render();
+    this.redrawSignPanel();
     this.syncDoc();
   }
+
+  /** Turning the phone can switch between the two layouts while boxes are being placed. */
+  private redrawSignPanel() { if (this.app.editor?.tool === 'signfield') this.app.editor.buildOptions(); }
 
   private sync() {
     document.body.classList.toggle('mhome', this.mob && this.home);
@@ -180,6 +184,8 @@ export class Mobile {
         const t = this.app.active;
         // text recognition runs on the phone itself (the same reader as "Make searchable"), no AI PC needed
         if (opts?.searchable && t) await readScanText(this.app, t.pages.map((_, i) => i));
+        // say it is kept, with Share right there
+        if (t && this.mob && this.app.active === t) toastAction(`Saved ${t.name} on this phone`, 'Share', () => void this.app.share());
       },
     });
   }
@@ -257,6 +263,7 @@ export class Mobile {
       scroll.append(bar);
     }
     if (this.searching) scroll.append(this.searchRow());
+    scroll.tabIndex = 0; scroll.setAttribute('role', 'region'); scroll.setAttribute('aria-label', 'Your documents');   // reachable with a keyboard
     scroll.append(this.filterRow(), this.listBox = el('div', 'mh-list' + (this.grid ? ' grid' : '')));
     r.append(scroll);
 
@@ -524,6 +531,8 @@ export class Mobile {
     document.body.classList.toggle('midle', idle);
     document.body.classList.toggle('mtool', !!t && tool !== 'select' && tool !== 'signfield');
     document.body.classList.toggle('mmulti', this.app.tabs.length > 1);
+    // placing boxes for Send for signature: its own panel replaces the bottom bar (esign-phone.ts)
+    document.body.classList.toggle('msign', !!t && tool === 'signfield' && !!this.app.editor.esign);
     const name = document.querySelector('#mdocName b');
     if (!name) return;
     name.textContent = t ? `${t.dirty ? '• ' : ''}${t.name}` : '';
@@ -619,6 +628,7 @@ export class Mobile {
     }
     if (document.querySelector('#menu-root .menu')) { closeMenu(); return true; }
     if (sheetOpen()) { closeSheet(); return true; }
+    if (esignPhoneBack(this.app)) return true;
     if (this.app.findTool?.isOpen) { this.app.findTool.close(); return true; }
     if (this.app.panels?.isOpen) { this.app.panels.hide(); return true; }
     if (scannerOpen()) { void scannerBack(); return true; }

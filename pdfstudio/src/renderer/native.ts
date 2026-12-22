@@ -1,4 +1,6 @@
 // Bridge to the Android wrapper app (window.PdfAndroid) or the iPhone/iPad app (window.PdfIOS, same calls) and phone helpers. Everything here works when the bridge is absent.
+import { toastAction } from './util';
+
 const w = window as any;
 
 /** The app around the page: Android's window.PdfAndroid or the iPhone/iPad app's window.PdfIOS (same calls). undefined in a normal browser. */
@@ -43,13 +45,21 @@ export function androidSave(name: string, bytes: Uint8Array): boolean {
   return true;
 }
 
-/** Share a file: Android share sheet, else the browser share sheet with the file, else download it. */
+/** Share a file: Android share sheet, else the browser share sheet with the file, else download it.
+ *  A browser only opens its share sheet straight after a tap. When preparing the file took too long it refuses; then a
+ *  "Share" button is shown (the file is ready, so that tap works) instead of downloading, which the host apps would catch. */
 export async function shareBytes(name: string, bytes: Uint8Array, type = 'application/pdf'): Promise<'shared' | 'downloaded' | 'cancelled'> {
   if (typeof appBridge()?.shareFile === 'function') { appBridge().shareFile(name, toBase64(bytes)); return 'shared'; }
   try {
     const file = new File([bytes as BlobPart], name, { type });
     if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], title: name }); return 'shared'; }
-  } catch (e: any) { if (e?.name === 'AbortError') return 'cancelled'; }
+  } catch (e: any) {
+    if (e?.name === 'AbortError') return 'cancelled';
+    if (e?.name === 'NotAllowedError') {
+      toastAction(`${name} is ready`, 'Share', () => void shareBytes(name, bytes, type));
+      return 'cancelled';
+    }
+  }
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([bytes as BlobPart], { type }));
   a.download = name; document.body.appendChild(a); a.click(); a.remove();

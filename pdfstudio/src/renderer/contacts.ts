@@ -101,6 +101,13 @@ export function attachSuggest(inputs: HTMLInputElement[], all: () => Contact[], 
     }
     const r = inp.getBoundingClientRect();
     menu.style.cssText = `display:block;left:${r.left}px;top:${r.bottom + 2}px;min-width:${Math.max(r.width, 260)}px`;
+    // Send for signature on a phone: the list must not cover the Next button, so it goes above the box or gets shorter and scrolls
+    const foot = inp.closest('.esm')?.querySelector('.esm-foot');
+    if (!foot) return;
+    const limit = foot.getBoundingClientRect().top - 4, tall = menu.offsetHeight;
+    if (r.bottom + 2 + tall <= limit) return;
+    if (r.top - 2 - tall >= 0) menu.style.top = `${r.top - 2 - tall}px`;
+    else { menu.style.maxHeight = `${Math.max(0, limit - r.bottom - 2)}px`; menu.style.overflowY = 'auto'; }
   };
   const onKey = (e: KeyboardEvent) => {
     const t = e.target as HTMLElement;

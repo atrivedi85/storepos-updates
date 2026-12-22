@@ -9,15 +9,20 @@
 .dk button:active:not(:disabled),.dk .btn:active,.dk summary:active{scale:.96;opacity:.8}
 .dk .compose{position:relative;min-width:0}
 .dk :is(button,summary,a,select,input):focus-visible{outline:2px solid var(--go)!important;outline-offset:2px}
-.mid,#newTop,.mchip,.greet,.day,.phonly,.amark{display:none}
+.mid,#newTop,.mchip,.greet,.day,.phonly,.amark,.adsum{display:none}
+.ownsw{display:flex;align-items:center;gap:12px;min-height:52px;cursor:pointer}.ownsw>span{flex:1;display:grid;line-height:1.35}.ownsw small{color:var(--mut);font-size:.8125rem}.ownsw input{width:22px;height:22px;flex:none}
+.adset{border:0;margin:0;padding:0;min-width:0}.adset legend{font-weight:600;padding:0;margin-bottom:8px}.adset>div{display:flex;flex-wrap:wrap;gap:8px}
+.dk .adset button{all:unset;box-sizing:border-box;cursor:pointer;display:inline-flex;align-items:center;min-height:44px;padding:6px 16px;border-radius:14px;border:1px solid var(--c-edge);color:var(--ink);font-size:.9375rem;line-height:1.3}
+.dk .adset button[aria-checked=true]{background:var(--ink);border-color:var(--ink);color:var(--c-bg);font-weight:600}
+#adbody{display:grid;gap:18px}
 .jump{position:absolute;right:16px;bottom:calc(100% + 8px);z-index:6;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;cursor:pointer;background:var(--c-pop);color:var(--ink);border:1px solid var(--c-edge2);box-shadow:0 6px 18px rgba(0,0,0,.4);padding:0;animation:pop .16s ease-out}
 .find{display:flex;align-items:center;gap:8px;margin:0 2px 8px;padding:0 10px;border-radius:10px;border:1px solid var(--c-line);background:var(--c-card);color:var(--dim);flex:none}
 .dk .find svg{width:16px;height:16px}
-.dk .find input{flex:1;min-width:0;border:0;background:none;color:var(--ink);font:14.5px var(--font);min-height:36px;outline:0!important;padding:0}
+.dk .find input{flex:1;min-width:0;border:0;background:none;color:var(--ink);font:.9062rem var(--font);min-height:36px;outline:0!important;padding:0}
 .find:focus-within{border-color:var(--c-edge2)}
 .dk .me{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:10px;padding:6px;margin:0 -6px;border-radius:10px;color:var(--ink);min-width:0}.dk .me:hover{background:var(--c-hover)}
-.me i{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--c-chip);font-style:normal;font-weight:600;font-size:13px}
-.me>span{flex:1;min-width:0;display:grid;line-height:1.25}.me b{font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.me small{color:var(--dim);font-size:12px}
+.me i{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--c-chip);font-style:normal;font-weight:600;font-size:.8125rem}
+.me>span{flex:1;min-width:0;display:grid;line-height:1.25}.me b{font-weight:600;font-size:.875rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.me small{color:var(--dim);font-size:.75rem}
 .dk .me svg{width:18px;height:18px;color:var(--mut)}
 .skel{display:grid;gap:12px;padding-top:4px}
 .skel i{display:block;height:13px;border-radius:7px;background:var(--c-chip);animation:skel 1.2s ease-in-out infinite alternate}
@@ -28,7 +33,7 @@
 .msg.ai .bub a.btn{color:var(--ink);text-decoration:none}.msg.ai .bub a.btn.sun{color:#1c1500}
 @media (hover:none){.dk .pick1:hover:not(.on),.dk .abtn:hover:not(.on),.dk .me:hover{background:none}}
 .tbl{margin:0 0 12px;max-width:100%;overflow-x:auto;border:1px solid var(--c-line);border-radius:12px;overscroll-behavior-x:contain}
-.tbl table{border-collapse:collapse;font-size:14px;line-height:1.4;min-width:100%;font-variant-numeric:tabular-nums}
+.tbl table{border-collapse:collapse;font-size:.875rem;line-height:1.4;min-width:100%;font-variant-numeric:tabular-nums}
 .tbl th,.tbl td{padding:8px 12px;text-align:left;border-bottom:1px solid var(--c-line);white-space:nowrap;overflow-wrap:normal}
 .tbl th{font-weight:600;background:var(--c-card)}.tbl tr:last-child td{border-bottom:0}
 /* the row of buttons under an answer */
@@ -37,24 +42,24 @@
 .dk .abtn{all:unset;box-sizing:border-box;cursor:pointer;width:34px;height:34px;display:grid;place-items:center;border-radius:10px;color:var(--mut)}
 .dk .abtn:hover{background:var(--c-hover);color:var(--ink)}.dk .abtn.on{color:var(--ink);background:var(--c-hover)}
 .dk .abtn svg{width:17px;height:17px}
-.ainfo{font-size:12px;color:var(--dim);min-width:0;overflow-wrap:anywhere}
+.ainfo{font-size:.75rem;color:var(--dim);min-width:0;overflow-wrap:anywhere}
 .amenu{position:absolute;left:0;bottom:calc(100% + 4px);z-index:8;background:var(--c-pop);border:1px solid var(--c-edge2);border-radius:14px;padding:5px;box-shadow:0 12px 30px rgba(0,0,0,.45);animation:pop .14s ease-out;white-space:nowrap}
 .amenu[hidden]{display:none}
-.dk .amenu button{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:10px;min-height:44px;padding:0 14px 0 10px;border-radius:10px;font-size:14.5px;color:var(--ink)}
+.dk .amenu button{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:10px;min-height:44px;padding:0 14px 0 10px;border-radius:10px;font-size:.9062rem;color:var(--ink)}
 .dk .amenu button:hover{background:var(--c-hover)}.dk .amenu svg{width:18px;height:18px}
 /* sheets: model, tools, report, the owner's list */
 .picks{display:grid;gap:2px}
 .dk .pick1{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:14px;min-height:52px;padding:6px 10px;border-radius:14px;color:var(--ink);min-width:0}
 .dk .pick1:hover,.dk .pick1.on{background:var(--c-hover)}
 .pick1 i{flex:none;width:38px;height:38px;border-radius:12px;display:grid;place-items:center;background:var(--c-chip)}
-.pick1>span{flex:1;min-width:0;display:grid;line-height:1.3}.pick1 b{font-weight:600}.pick1 small{color:var(--mut);font-size:13px}
+.pick1>span{flex:1;min-width:0;display:grid;line-height:1.3}.pick1 b{font-weight:600}.pick1 small{color:var(--mut);font-size:.8125rem}
 .rform{display:grid;gap:14px}.reasons{border:0;margin:0;padding:0;display:grid;gap:8px}.reasons legend{font-weight:600;padding:0;margin-bottom:8px}
 .reason{display:flex;align-items:center;gap:12px;min-height:46px;padding:0 14px;border:1px solid var(--c-edge);border-radius:14px;cursor:pointer}
 .reason:has(input:checked){border-color:var(--ink);background:var(--c-hover)}.reason input{accent-color:var(--ink);width:18px;height:18px;margin:0}
 #rbody>p{margin:0}#rbody .hint,#repbody .hint{padding:0}#rbody .err:empty{display:none}
 #repbody{max-height:calc(100vh - 90px);overflow:auto}.rep details summary{cursor:pointer;color:var(--go);min-height:32px}
 #setSws .sws{justify-content:flex-start;flex-direction:column;align-items:stretch;gap:0}
-#setSws .spsw{justify-content:flex-start;flex-direction:row-reverse;min-height:52px;margin:0;font-size:15px;color:var(--ink);gap:12px;border-bottom:1px solid var(--c-line)}
+#setSws .spsw{justify-content:flex-start;flex-direction:row-reverse;min-height:52px;margin:0;font-size:.9375rem;color:var(--ink);gap:12px;border-bottom:1px solid var(--c-line)}
 #setSws .spsw>span:last-child{flex:1}#setSws .swk{flex:none}
 
 /* ---------- the app's own colours, on phones and in the apps ---------- */
@@ -65,7 +70,7 @@ html.ph .gpanel,html.inapp .gpanel{background:var(--c-panel);border-color:var(--
 html.ph .gdial div,html.inapp .gdial div{background:var(--c-panel)}
 html.ph .dk .mark,html.inapp .dk .mark{background:none}
 html.ph .dk .empty .mark svg,html.inapp .dk .empty .mark svg,html.ph .dk .brand .mark svg{fill:var(--sun)}
-html.ph .dk .day,html.inapp .dk .day{display:block;margin:14px 10px 4px;font-size:12px;font-weight:600;color:var(--dim)}
+html.ph .dk .day,html.inapp .dk .day{display:block;margin:14px 10px 4px;font-size:.75rem;font-weight:600;color:var(--dim)}
 html.ph .dk .day:first-child{margin-top:4px}
 
 /* ---------- in the owner's apps: no second header ---------- */
@@ -114,9 +119,13 @@ html.ph .dk .phonly{display:inline}
 html.ph .dk .wait.live:not(:has(em))::after{content:"";width:10px;height:10px;border-radius:50%;background:var(--mut);animation:skel .7s ease-in-out infinite alternate}
 html.ph .dk .wait.live em,html.ph .dk .prog>b{color:transparent;background:linear-gradient(90deg,var(--mut) 30%,var(--ink) 50%,var(--mut) 70%) 0 0/220% 100%;-webkit-background-clip:text;background-clip:text;animation:shimmer 1.8s linear infinite;font-weight:500}
 @keyframes shimmer{from{background-position:100% 0}to{background-position:-120% 0}}
+/* code while it is being written: no chip behind each line, and the top strip in the phone's own colour (QA Dec 21) */
+html.ph .dk .bub .code code,html.inapp .dk .bub .code code{background:none;color:inherit}
+html.ph .dk .code .bar,html.inapp .dk .code .bar{background:var(--c-card);flex:none;min-height:40px}
+html.ph .dk .code .bar button{min-height:40px;padding:0 14px}
 /* cards */
 html.ph .ccard{border-radius:16px;padding:12px 14px;margin:14px 0}
-html.ph .cbtn,html.ph .cacts summary{min-height:44px;padding:0 14px;border-radius:12px;font-size:14px}
+html.ph .cbtn,html.ph .cacts summary{min-height:44px;padding:0 14px;border-radius:12px;font-size:.875rem}
 html.ph .fcard{border-radius:16px}html.ph .fcard .ccard{margin:8px}
 html.ph .fprev{height:min(300px,45vh)}
 html.ph .dk .bub .out{max-height:56vh;border-radius:18px}html.ph .dk .bub.media{padding:0;gap:10px}
@@ -133,8 +142,8 @@ html.ph .dk .empty h2.ask,html.ph .dk .empty p{display:none}
 html.ph .dk .empty h2.greet{display:block;font-size:2rem;font-weight:400;letter-spacing:-.02em;margin:16px 0 28px;max-width:100%;overflow-wrap:anywhere}
 html.ph .dk .empty .mark{width:44px!important;height:44px!important;flex:none}html.ph .dk .empty .mark svg{width:40px;height:40px}
 html.ph .dk .ideas{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
-html.ph .dk .ideas button{display:block;border-radius:999px;padding:0 16px;min-height:44px;background:none;border:1px solid var(--c-edge);font-size:.875rem}
-html.ph .dk .ideas b{font-weight:500;color:var(--mut);line-height:42px}
+html.ph .dk .ideas button{display:flex;align-items:center;border-radius:999px;padding:0 16px;min-height:44px;background:none;border:1px solid var(--c-edge);font-size:.875rem}
+html.ph .dk .ideas b{font-weight:500;color:var(--mut);line-height:1.3}
 html.ph .dk .ideas span{display:none}
 html.ph .dk .ideas button:nth-child(n+5){display:none}
 @media (max-height:520px){html.ph .dk .empty .mark{display:none}html.ph .dk .empty h2.greet{margin:0 0 14px;font-size:1.5rem}html.ph .dk .ideas button:nth-child(n+3){display:none}}
@@ -148,16 +157,16 @@ html.ph .dk .box textarea:focus-visible{outline:0}
 html.ph .dk .crow{flex-wrap:nowrap;gap:2px;min-width:0}
 html.ph .dk .crow .ib,html.ph .dk .mic{width:44px;height:44px;border-radius:50%;flex:none}
 html.ph .dk .crow .ib svg{width:23px;height:23px}
-html.ph .dk .mlang{min-height:44px;min-width:36px;text-align:center;font-size:12px}
+html.ph .dk .mlang{min-height:44px;min-width:36px;text-align:center;font-size:.75rem}
 html.ph .dk .send{width:40px;height:40px;border-radius:50%;margin:2px 0 2px 2px}
 html.ph .dk .mchip:not([hidden]){all:unset;box-sizing:border-box;cursor:pointer;display:inline-flex;align-items:center;gap:8px;min-height:36px;padding:0 12px 0 14px;border-radius:999px;background:var(--c-chip);color:var(--ink);font-size:.8125rem;font-weight:600;min-width:0;white-space:nowrap}
-.mchip span{overflow:hidden;text-overflow:ellipsis}.mchip i{font-style:normal;color:var(--mut);font-size:11px}
+.mchip span{overflow:hidden;text-overflow:ellipsis}.mchip i{font-style:normal;color:var(--mut);font-size:.6875rem}
 /* attachments: small tiles above the text */
 html.ph .dk .att{margin:4px 4px 2px;gap:8px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
 html.ph .dk .chipx{position:relative;flex:none;flex-direction:column;justify-content:center;gap:4px;width:76px;height:76px;padding:4px;border-radius:14px;overflow:hidden}
 html.ph .dk .chipx img,html.ph .dk .chipx video{position:absolute;inset:0;width:100%;height:100%;border-radius:0}
 html.ph .dk .chipx img~.nm,html.ph .dk .chipx video~.nm{display:none}
-html.ph .dk .chipx .nm{max-width:100%;font-size:10px;line-height:1.2;color:var(--mut)}
+html.ph .dk .chipx .nm{max-width:100%;font-size:.625rem;line-height:1.2;color:var(--mut)}
 html.ph .dk .chipx button{position:absolute;top:0;right:0;width:32px;height:32px;border-radius:0 0 0 12px;background:rgba(5,8,16,.65);color:#fff}
 html.ph .dk .fine{font-size:.6875rem;line-height:1.35;margin:6px 8px 0}
 html.ph .dk .fine.plain{margin-bottom:-2px}
@@ -169,8 +178,16 @@ html.ph .dk .modes::-webkit-scrollbar{display:none}
 html.ph .dk .modes>*{flex:none}
 html.ph .dk .adopts{flex-wrap:nowrap;padding-right:28px}
 html.ph .dk .modes{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent)}html.ph .dk .opt{white-space:nowrap}
-html.ph .dk .opt select{min-height:38px;border-radius:999px;font-size:14px;padding:0 8px;background:var(--c-panel)}
+html.ph .dk .opt select{min-height:38px;border-radius:999px;font-size:.875rem;padding:0 8px;background:var(--c-panel)}
 html.ph .dk .adopts .btn.sm{min-height:38px;border-radius:999px;white-space:nowrap}
+/* ad mode: one button instead of a row of lists */
+html.ph .dk #adOpts{flex:1;min-width:0;padding-right:0}
+html.ph .dk #adOpts[hidden]{display:none}
+html.ph .dk #adOpts>.opt,html.ph .dk #adOpts>.btn{display:none}
+html.ph .dk .adsum{all:unset;box-sizing:border-box;cursor:pointer;display:flex;flex-wrap:wrap;align-items:center;column-gap:10px;width:100%;min-height:44px;padding:6px 16px;border-radius:16px;background:var(--c-panel);border:1px solid var(--c-line);font-size:.875rem;line-height:1.35}
+.adsum span{color:var(--mut);min-width:0}.adsum::after{content:"\203A";margin-left:auto;color:var(--mut);font-size:1.25rem}
+html.ph .dk .modes:has(#adOpts:not([hidden])){-webkit-mask-image:none;mask-image:none;white-space:normal}
+html.ph .dk .modes>#adOpts{flex:1 1 auto}
 html.ph .spell{left:4px;right:4px}
 /* the drawer */
 html.ph .dk .side{position:fixed;inset:var(--vvt,0px) auto auto 0;height:var(--vvh,100%);width:min(86vw,330px);z-index:20;overflow-y:auto;overscroll-behavior:contain;border-right:0;padding:calc(10px + env(safe-area-inset-top)) 10px 0 max(10px,env(safe-area-inset-left));translate:-101% 0;transition:translate .24s cubic-bezier(.2,.8,.2,1),visibility .24s;visibility:hidden}
@@ -189,7 +206,7 @@ html.ph .dk .citem>svg{display:none}
 html.ph .dk .cdel,html.ph .dk .pact{width:44px;height:44px;opacity:.5}
 html.ph .dk .pempty{margin-left:10px}
 html.ph .dk .sfoot{position:sticky;bottom:0;background:var(--c-side);margin:0 -10px;padding:10px 16px calc(10px + max(env(safe-area-inset-bottom),var(--app-bottom-inset,0px)));border-top-color:var(--c-line)}
-html.ph .dk .sfoot .webonly{font-size:12px}
+html.ph .dk .sfoot .webonly{font-size:.75rem}
 /* sheets come up from the bottom */
 html.ph .dk dialog.kit{position:fixed;inset:auto 0 0 0;margin:0;width:100%;max-width:100%;max-height:calc(var(--vvh,100vh) - 24px);border:0;border-radius:26px 26px 0 0;background:var(--c-panel);overflow:auto;overscroll-behavior:contain}
 html.ph .dk dialog.kit[open]{animation:sheet .26s cubic-bezier(.2,.8,.2,1)}
@@ -211,3 +228,13 @@ html.ph .itop{padding-left:16px}
   .dk button:active,.dk .btn:active,.dk summary:active{scale:1}
   html.ph .dk .wait.live em,html.ph .dk .prog>b{color:var(--mut);background:none}
 }
+/* a phone turned sideways can be wider than the 860px drawer rules in style.css: keep the single column there too */
+html.ph .dk{grid-template-columns:minmax(0,1fr)}
+html.ph .dk .menu{display:grid}
+html.ph .dk .msg.ai{padding-left:0;padding-top:36px}
+
+/* QA Dec 21: Send and the busy dial are easy to tap */
+html.ph .dk .send{width:44px;height:44px;margin:0 0 0 2px}
+html.ph .dk .gchip{min-width:44px;min-height:44px;justify-content:center}
+/* QA WebKit Dec 22: an iPhone zooms the page when a box with letters under 16px is tapped (also with smaller iPhone text sizes). */
+html.ph .dk :is(input:not([type=checkbox]):not([type=radio]):not([type=range]),textarea,select){font-size:max(16px,1rem)!important}

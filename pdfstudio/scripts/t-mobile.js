@@ -239,6 +239,8 @@ const pickWith = async (page, clickFn, files) => {
   check('OCR is optional and off', !(await page.locator('#scnOcr').isChecked()));
   await page.locator('[data-act=save]').click();
   await page.waitForSelector('.page canvas', { timeout: 20000 });
+  await page.locator('.toast.act', { hasText: 'on this phone' }).waitFor({ timeout: 20000 }).catch(() => {});
+  check('after a scan: a Saved message with Share', (await page.locator('.toast.act', { hasText: 'on this phone' }).locator('button').allInnerTexts()).join().toLowerCase() === 'share');
   await page.waitForTimeout(600);
   const doc = await page.evaluate(() => ({ n: window.app.active.pages.length, name: window.app.active.name, hasCam: !!document.querySelector('.scn') }));
   check('scan finished: document with 2 pages is open', doc.n === 2 && !doc.hasCam, JSON.stringify(doc));
@@ -278,6 +280,30 @@ const pickWith = async (page, clickFn, files) => {
   // Android-style back inside the scanner flow
   await p2.locator('#mobBack').click(); await p2.waitForTimeout(400);
   await p2.context().close();
+
+  // ================= Share with the browser's own share sheet (phones, and inside other apps) =================
+  {
+    const p4 = await newPage(browser, url, { viewport: { width: 360, height: 740 }, init: `
+      window.__shared = []; window.__block = false;
+      navigator.canShare = (d) => !!d.files?.length;
+      navigator.share = async (d) => { if (window.__block) { window.__block = false; throw new DOMException('no tap', 'NotAllowedError'); } window.__shared.push([d.files[0].name, d.files[0].type, d.files[0].size]); };` });
+    await pickWith(p4, () => p4.locator('.mh-actions [data-id=open]').click(), [SAMPLE]);
+    await p4.waitForSelector('.page canvas', { timeout: 15000 });
+    await p4.locator('#mdocMore').click(); await p4.locator('.msheet [data-id=share]').click(); await p4.waitForTimeout(800);
+    const s = await p4.evaluate(() => window.__shared);
+    check('Share in the document menu gives the PDF file to the phone', s.length === 1 && s[0][0] === 'sample.pdf' && s[0][1] === 'application/pdf' && s[0][2] > 500, JSON.stringify(s));
+    await p4.evaluate(() => { window.__block = true; });
+    await p4.locator('#mdocShare').click(); await p4.locator('.toast.act', { hasText: 'is ready' }).locator('button').click(); await p4.waitForTimeout(500);
+    check('if the browser wants a fresh tap, a Share button is offered and works', (await p4.evaluate(() => window.__shared.length)) === 2);
+    // draw colours: one row at 360px
+    await p4.evaluate(() => window.app.editor.setTool('draw'));
+    const tops = await p4.locator('#optionsbar .swatch').evaluateAll((l) => l.map((e) => Math.round(e.getBoundingClientRect().top)));
+    check('draw colours are one row at 360px', tops.length >= 9 && new Set(tops).size === 1, tops.join(','));
+    const wide = await p4.evaluate(() => { const r = document.querySelector('#optionsbar input[type=color]').getBoundingClientRect(); return { right: r.right, sw: document.documentElement.scrollWidth }; });
+    check('and the colour picker is still on screen', wide.right <= 360 && wide.sw <= 360, JSON.stringify(wide));
+    await p4.screenshot({ path: path.join(shots, 'colours-360.png') });
+    await p4.context().close();
+  }
 
   // ================= Android bridge =================
   const b64 = fs.readFileSync(SAMPLE).toString('base64');

@@ -177,7 +177,7 @@
   const baseUrl = () => location.origin + '/books';
   const INV_LABEL = { waiting: 'Waiting', used: 'Used', expired: 'Expired', cancelled: 'Cancelled' };
 
-  const APP_NAMES = [['books', 'Ledger Desk'], ['pos', 'Store POS back office'], ['pdf', 'PdfStudio'], ['draft', 'DraftStudio'], ['math', 'Kids Math'], ['hotel', 'Hotel Desk'], ['fly', 'FlyFast'], ['ai', 'TrivediAI']];
+  const APP_NAMES = [['books', 'Ledger Desk'], ['pos', 'Store POS back office'], ['pdf', 'PdfStudio'], ['draft', 'DraftStudio'], ['math', 'Kids Math'], ['hotel', 'Hotel Desk'], ['fly', 'FlyFast'], ['ai', 'TrivediAI'], ['aimedia', 'Pictures, video and ads']];
   const appBoxes = (u, act) => APP_NAMES.map(([k, n]) => `<label class="small" style="margin-right:10px;white-space:nowrap"><input type="checkbox" class="check" data-app="${k}"${act ? ' data-act="' + act + '"' : ''} ${(US.pick[u.username] && k in US.pick[u.username] ? US.pick[u.username][k] : u.apps && u.apps[k]) ? 'checked' : ''}> ${n}</label>`).join('');
   views.users = () => {
     if (!US.busy && Date.now() - (US.at || 0) > 4000) { US.busy = true; US.at = Date.now(); loadUsers().finally(() => { US.busy = false; }); }
@@ -372,12 +372,15 @@
     try { await SV.post('/api/admin/delete', { username }); toast('Login deleted: ' + username); loadUsers(); } catch (e) { toast(e.message); }
   };
 
+  // pictures, video and ads need TrivediAI; TrivediAI off takes them with it. Returns the other box that has to follow, or null.
+  const appFollow = el => { const other = el.dataset.app === 'aimedia' && el.checked ? 'ai' : el.dataset.app === 'ai' && !el.checked ? 'aimedia' : ''; const o = other && el.closest('tr').querySelector('input[data-app="' + other + '"]'); if (!o || o.checked === el.checked) return null; o.checked = el.checked; return o; };
   acts.uApp = async el => {   // owner: turn one app on or off for one person
     const username = el.closest('tr').dataset.user, k = el.dataset.app, on = el.checked, n = (APP_NAMES.find(x => x[0] === k) || [k, k])[1];
-    try { await SV.post('/api/admin/apps', { username, apps: { [k]: on } }); toast(n + (on ? ' turned on for ' : ' turned off for ') + username); } catch (e) { el.checked = !on; toast(e.message); }
+    const o = appFollow(el), apps = { [k]: on }; if (o) apps[o.dataset.app] = on;
+    try { await SV.post('/api/admin/apps', { username, apps }); toast(n + (on ? ' turned on for ' : ' turned off for ') + username); } catch (e) { el.checked = !on; toast(e.message); }
     loadUsers();
   };
-  acts.uPick = el => { const username = el.closest('tr').dataset.user; (US.pick[username] = US.pick[username] || {})[el.dataset.app] = el.checked; };   // remembered across the 4-second refresh
+  acts.uPick = el => { const username = el.closest('tr').dataset.user, o = appFollow(el), p = (US.pick[username] = US.pick[username] || {}); p[el.dataset.app] = el.checked; if (o) p[o.dataset.app] = o.checked; };   // remembered across the 4-second refresh
   acts.uApprove = async el => {
     const tr = el.closest('tr'), username = tr.dataset.user, apps = {};
     tr.querySelectorAll('input[data-app]').forEach(c => { apps[c.dataset.app] = c.checked; });

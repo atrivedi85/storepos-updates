@@ -1,5 +1,7 @@
 // One Trivedi account (Dec 2026): sign up with an email, the owner approves, per-app switches, password reset by email.
 import { Buffer } from 'node:buffer';
+import { connForget } from './ai-connect.js';
+import { moveName, moveNameInMemory } from './account-names.js';
 // Runs inside the Ledger Durable Object (ledger.js), next to the existing logins.
 //
 // - Sign-up: anyone can make an account with their email as the user name. They confirm the email (link), then the
@@ -15,7 +17,7 @@ export const APPS = ['books', 'pos', 'pdf', 'draft', 'math', 'hotel', 'fly', 'ai
 // draft = DraftStudio (trivedipos.com/draft, its own Worker asks /api/me)
 const LEGACY = u => ({ books: !u.posOnly, pos: true, pdf: true, draft: true, math: !u.posOnly, hotel: true, fly: false, ai: false, aimedia: false, aicode: false, aidesk: false });   // hotel: Hotel Desk still needs a Hotel Desk login with the same e-mail
 export function appsOf(u) { const d = LEGACY(u), a = u.apps || {}; const o = {}; for (const k of APPS) o[k] = u.admin ? true : (k in a ? !!a[k] : d[k]); return o; }
-const AI_ALL = ['aimedia', 'aicode', 'aidesk'];   // Dec 19 2026 (owner): ONE TrivediAI tick box gives everything: chat, pictures/video/ads, coding, desktop helpers
+const AI_ALL = ['aicode', 'aidesk'];   // Dec 19 2026 (owner): the TrivediAI tick box gives chat, coding and desktop helpers. Dec 21 2026 (owner): pictures, video and ads ('aimedia') are their OWN switch, off for new people
 export const appOn = (u, app) => { const a = appsOf(u); return !!a[app] || (AI_ALL.includes(app) && !!a.ai) || (app === 'ai' && !!a.aimedia); };   // old data: a login that only had the pictures box still counts as TrivediAI on, so nobody loses access (not transitive: it does not also get coding / helpers)
 const cleanApps = (x, base) => { const o = { ...base }; for (const k of APPS) if (x && typeof x[k] === 'boolean') o[k] = x[k]; return o; };
 export const DEFAULT_APPS = { books: false, pos: false, pdf: true, draft: true, math: false, hotel: false, fly: false, ai: false, aimedia: false, aicode: false, aidesk: false };   // owner's choice for approved sign-ups: PdfStudio only
@@ -24,7 +26,18 @@ import { note, tell, siteDate, emailFor, dropResetLinks, IF_NOT_YOU } from './pr
 const SITE = 'https://trivedipos.com';
 const TOKEN_MIN = { verify: 24 * 60, reset: 30 };
 
+// Dec 21 2026 (owner): pictures, video and ads got their own switch. Run ONCE: every login that has TrivediAI on today keeps them.
+// Logins made or switched on after this get them only when the owner ticks "Pictures, video and ads".
+export function migrateMedia(L) {
+  if (L.one("SELECT k FROM acct_done WHERE k='media-split'")) return 0;
+  let n = 0;
+  for (const u of L.users()) if (!u.admin && appsOf(u).ai) { u.apps = { ...u.apps, aimedia: true }; L.saveUser(u); n++; }
+  L.sql.exec("INSERT INTO acct_done(k) VALUES('media-split')");
+  return n;
+}
+
 export function acctInit(sql) {
+  sql.exec('CREATE TABLE IF NOT EXISTS acct_done(k TEXT PRIMARY KEY)');
   sql.exec('CREATE TABLE IF NOT EXISTS acct_tokens(h TEXT PRIMARY KEY, user TEXT NOT NULL, kind TEXT NOT NULL, exp INTEGER NOT NULL)');
 }
 
@@ -167,6 +180,7 @@ export async function acctPublic(L, req, p, H, ip) {
     else u.needRecovery = true;   // no copy of the books key: the recovery code (or starting over) opens the books
     if (u.tfa && u.tfa.trusted) u.tfa.trusted = [];
     delete L.fails[u.username];   // a new password also lifts the "too many wrong passwords" wait for this login
+    connForget(L, u.username, 'password reset by e-mail link');
     L.saveUser(u); L.dropSessionsOf(u.username); L.log(u.username, 'reset their password by email', u.needRecovery ? '(books need the recovery code)' : '(books reopened)');
     dropResetLinks(L, u.username); note(L, u.username, 'Your password was changed with a reset link sent to your e-mail.');
     await tell(L, H, u, 'Your Trivedi POS password was changed', 'Your password was changed on ' + siteDate() + ' with a reset link sent to this e-mail address.\n\n' + IF_NOT_YOU);
@@ -177,35 +191,8 @@ export async function acctPublic(L, req, p, H, ip) {
 
 /* --- move an old user name (e.g. "raj") to the person's email as the sign-in name --- */
 // The password check and the recovery-code check are both made with the user name, so the browser sends new ones
-// (made with the same password and a NEW recovery code). Everything owned under the old name moves to the new one.
-function renameEverywhere(L, from, to) {
-  const x = (q, ...a) => L.sql.exec(q, ...a);
-  x('UPDATE sessions SET user=? WHERE user=?', to, from);
-  x('UPDATE usettings SET username=? WHERE username=?', to, from);
-  x('UPDATE tai_chat SET user=? WHERE user=?', to, from); x('UPDATE tai_proj SET user=? WHERE user=?', to, from);   // TrivediAI saved chats follow the new sign-in name
-  x('UPDATE companies SET owner=? WHERE owner=?', to, from);
-  for (const r of L.rows('SELECT file, keys FROM companies')) {
-    const k = JSON.parse(r.keys); let ch = false;
-    if (k.owner === from) { k.owner = to; ch = true; }
-    if (k.members && k.members[from]) { k.members[to] = k.members[from]; delete k.members[from]; ch = true; }
-    if (k.members) for (const m of Object.values(k.members)) if (m && m.by === from) { m.by = to; ch = true; }
-    if (ch) x('UPDATE companies SET keys=? WHERE file=?', JSON.stringify(k), r.file);
-  }
-  x('UPDATE store_members SET user=? WHERE user=?', to, from);
-  x('UPDATE store_members SET added_by=? WHERE added_by=?', to, from);
-  x('UPDATE stores SET owner=? WHERE owner=?', to, from);
-  x('UPDATE pos_push_sub SET user=? WHERE user=?', to, from); x('UPDATE pos_push_pref SET user=? WHERE user=?', to, from);   // the phone app's notifications follow too
-  x('UPDATE conflicts SET username=? WHERE username=?', to, from);
-  try { x('UPDATE math_scores SET user=? WHERE user=?', to, from); x('UPDATE math_kids SET user=? WHERE user=?', to, from); } catch (e) { /* no math tables */ }
-  x('DELETE FROM acct_tokens WHERE user=?', from);
-  x('UPDATE acct_activity SET user=? WHERE user=?', to, from);
-  for (const r of L.rows('SELECT id, hash, data FROM invites')) {
-    const i = JSON.parse(r.data); let ch = false;
-    if (i.by === from) { i.by = to; ch = true; } if (i.usedBy === from) { i.usedBy = to; ch = true; }
-    if (ch) x('UPDATE invites SET data=? WHERE id=?', JSON.stringify(i), r.id);
-  }
-  for (const u of L.users()) if (u.invitedBy === from || u.approvedBy === from) { if (u.invitedBy === from) u.invitedBy = to; if (u.approvedBy === from) u.approvedBy = to; L.saveUser(u); }
-}
+// (made with the same password and a NEW recovery code). Everything owned under the old name moves to the new one:
+// the list of places is account-names.js.
 
 /* --- signed in: app switches, sign-in name --- */
 // The old copy of a login's books key, for the moment right after a password reset of someone who has not saved a recovery code yet.
@@ -276,10 +263,16 @@ export async function acctUser(L, req, p, me, H) {
       if (H.sha(String(b.code || '').replace(/\D/g, '') + '|' + from) !== c.h) { if (++c.tries >= 5) delete L.renameCodes[from]; return H.json(400, { error: 'That code isn\'t right.' }); }
       delete L.renameCodes[from];
     }
-    const u = { ...me, username: email, email, formerUsernames: [...(me.formerUsernames || []), from].slice(-5) };
+    if (await H.stillGoing(email)) return H.json(409, { error: 'The old account with this email is still being removed. Try again in a few minutes.' });
+    const u = { ...me, username: email, email, aiName: me.aiName || from, formerUsernames: [...(me.formerUsernames || []), from].slice(-5) };
     L.setPw(u, b.newAuth); keepCodeOnRename(u, from);   // the saved recovery code keeps working until the new one is typed back (own-key.js)
-    L.sql.exec('DELETE FROM users WHERE username=?', from); L.saveUser(u);
-    renameEverywhere(L, from, email);
+    try {   // all of it or none of it
+      L.ctx.storage.transactionSync(() => { L.sql.exec('DELETE FROM users WHERE username=?', from); L.saveUser(u); moveName(L, from, email); });
+    } catch (e) {
+      L.log('rename of', from, 'failed, nothing changed:', e && e.message);
+      return H.json(409, { error: 'Your sign-in name could not be changed, so nothing was changed. Ask the owner for help.' });
+    }
+    moveNameInMemory(L, from, email);
     L.log(from, 'now signs in as', email);
     return H.json(200, { ok: true, username: email });
   }
@@ -323,6 +316,7 @@ export async function acctAdmin(L, req, p, me, H) {
     L.log(me.username, 'denied sign-up', u.username); return j(200, { ok: true });
   }
   const apps = cleanApps(b.apps, appsOf(u));
+  if (b.apps && b.apps.ai === false && b.apps.aimedia !== true) apps.aimedia = false;   // TrivediAI switched off: its pictures switch goes off with it
   u.apps = apps; if (apps.books) delete u.posOnly; else u.posOnly = true;
   if (p === '/api/admin/approve') {
     if (!u.pending) return j(400, { error: 'This login is already approved.' });

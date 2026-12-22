@@ -76,5 +76,13 @@ check('window.trivediApp', env({ hasTrivediApp: true }));
 check('remembered for the session', env({ remembered: true }));
 check('?inapp=0 is not', !env({ search: '?inapp=0' }));
 
+// Organize pages: two cards side by side on phones
+same('card width for 2 per row at 360 / 390 / 430', [360, 390, 430].map(m.phoneCardWidth), [145, 160, 180]);
+check('two cards and their gaps fit, three do not', [360, 375, 390, 412, 430].every((w) => { const c = m.phoneCardWidth(w) + 20; return 2 * c + 30 <= w && 3 * c + 40 > w; }));
+check('a wide screen does not get giant cards', m.phoneCardWidth(800) === 180);
+const px = (dark, total) => { const a = []; for (let i = 0; i < total * 4; i++) a.push(255, 255, 255, 255); for (let i = 0; i < dark * 4; i++) a.fill(40, i * 4, i * 4 + 3); return a; };
+check('a text page is darkened, a picture page is left alone', m.mostlyPaper(px(5, 100)) === true && m.mostlyPaper(px(60, 100)) === false && m.mostlyPaper([]) === false);
+check('the document menu has Share', m.DOC_SHEETS.file[0].items.some((i) => i.id === 'share'));
+
 console.log(fails ? `\n${fails} FAILED` : '\nALL PASSED');
 process.exit(fails ? 1 : 0);

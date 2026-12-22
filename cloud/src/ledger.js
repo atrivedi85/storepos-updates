@@ -18,12 +18,15 @@ import { studioAgent, studioUser } from './studio.js';
 import { aiUser, taiInit } from './ai.js';
 import * as SPEECH from './speech.js';
 import { schedTick } from './ai-sched.js';
-import { acctInit, acctPublic, acctUser, acctAdmin, appsOf, appOn, escrowDekOf } from './accounts.js';
+import { acctInit, migrateMedia, acctPublic, acctUser, acctAdmin, appsOf, appOn, escrowDekOf } from './accounts.js';
 import { saved, booksPrivacyOf, waitingCount, ownKeyUser, startOver, askForCode, codeId, setAsideCount } from './own-key.js';   // the website keeps no copy of books keys (Dec 22 2026)
 import { poscodeInit, poscodePublic, poscodeAdmin } from './poscode.js';
 import { aiConsentInit, aiConsentUser, aiGate, trainAllowed, trained, forgetCompany, flushForget } from './ai-consent.js';
 import { privacyInit, privacyUser, ownerReset2fa, note, dropResetLinks } from './privacy.js';   // Sign-in activity, owner resets (Dec 21 2026)
 import { delInit, delPublic, delUser, eraseUser, blockersFor, runPurges, purgePdf, purgeComputer, pendingFor, goneBefore } from './account-delete.js';   // deleting an account removes everything of that person (Dec 21 2026)
+import { connForget } from './ai-connect.js';   // a reset also erases the person's e-mail / calendar connections and the chats that used them
+import { runJobDeletes } from './ai-private.js';
+import { oldNameOfSomeone } from './account-names.js';
 
 const VERSION = '3.0.0-web';
 // The very first login (the owner) needs this one-time code, so nobody else can claim the owner login on the public website.
@@ -199,14 +202,15 @@ export class Ledger extends DurableObject {
       CREATE TABLE IF NOT EXISTS conflicts(id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT, file TEXT, at INTEGER);
       CREATE TABLE IF NOT EXISTS log(id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, line TEXT);`);
     posInit(this.sql); taiInit(this.sql); mathInit(this.sql); ffInit(this.sql); boInit(this.sql); acctInit(this.sql); poscodeInit(this.sql); delInit(this.sql);
+    migrateMedia(this);
     privacyInit(this.sql); aiConsentInit(this.sql);
-    this.onComputerPoll = (w, info) => { this.ctx.waitUntil(purgeComputer(this, w, info).catch(() => {})); };   // files of deleted accounts on the AI computers
+    this.onComputerPoll = (w, info) => { this.ctx.waitUntil(Promise.all([purgeComputer(this, w, info), runJobDeletes(this, info, w)]).catch(() => {})); };   // files of deleted accounts and of erased chats on the AI computers
     this.outCookies = new WeakMap(); this.tickets = {}; this.setup2fa = {}; this.fails = {}; this.globalFails = []; this.ipFails = {};
     this.ai = { pending: new Map() };
   }
   // TrivediAI scheduled tasks (ai-sched.js): this object wakes itself at the next due time; the Worker's 15-minute timer also calls schedTick() as a safety net.
   async alarm() { try { await this.schedTick(); } catch (e) { /* the next wake-up tries again */ } }
-  async schedTick(now) { try { await runPurges(this); } catch (e) { this.log('deletion queue:', e && e.message); } await schedTick(this, now || Date.now(), { sendMail, validEmail }); return true; }
+  async schedTick(now) { try { await runPurges(this); await runJobDeletes(this); } catch (e) { this.log('deletion queue:', e && e.message); } await schedTick(this, now || Date.now(), { sendMail, validEmail }); return true; }
   /* --- tiny storage helpers --- */
   rows(q, ...p) { return this.sql.exec(q, ...p).toArray(); }
   one(q, ...p) { const r = this.rows(q, ...p); return r.length ? r[0] : null; }
@@ -319,11 +323,11 @@ export class Ledger extends DurableObject {
   }
   entryFor(me, c) {
     const keys = c.keys, mine = (keys.members || {})[me.username], ou = this.findUser(c.owner) || { name: c.owner };
-    return { file: c.file, hdr: c.hdr ? JSON.parse(c.hdr) : null, owner: c.owner, ownerName: ou.name || c.owner, role: c.owner === me.username ? 'owner' : mine.role, key: mine ? mine.key : null, shared: Object.keys(keys.members || {}).filter(n => n !== c.owner).length };
+    return { file: c.file, saved: Number(String(c.version || '').split('-')[0]) || 0, hdr: c.hdr ? JSON.parse(c.hdr) : null, owner: c.owner, ownerName: ou.name || c.owner, role: c.owner === me.username ? 'owner' : mine.role, key: mine ? mine.key : null, shared: Object.keys(keys.members || {}).filter(n => n !== c.owner).length };
   }
   listCompanies(me) {
     const out = [];
-    for (const r of this.rows('SELECT file, owner, keys, hdr FROM companies')) {
+    for (const r of this.rows('SELECT file, owner, keys, hdr, version FROM companies')) {
       const c = { ...r, keys: JSON.parse(r.keys) };
       if (!c.hdr) continue;
       if (c.owner === me.username) out.push(this.entryFor(me, c));
@@ -457,7 +461,7 @@ export class Ledger extends DurableObject {
       if (!inv || invStatus(inv) !== 'waiting') { this.noteFail('#invite'); return json(410, { error: 'This invite link can\'t be used. Ask the owner for a new one.' }); }
       const username = normUser(b.username);
       if (!validUser(username)) return json(400, { error: 'Use 2–32 letters or numbers for the user name (dots, dashes and underscores are OK).' });
-      if (this.findUser(username) || await stillGoing(username)) return json(400, { error: 'That user name is taken. Pick another one.' });
+      if (this.findUser(username) || oldNameOfSomeone(this, username) || await stillGoing(username)) return json(400, { error: 'That user name is taken. Pick another one.' });
       const bad = pwProblem(b.auth); if (bad) return json(400, { error: bad });
       if (!validVault(b.vault) || pwProblem(b.recAuth)) return json(400, { error: 'Bad key data. Reload the page and try again.' });
       const u = { username, name: clip(b.name, 80) || inv.name || username, admin: false, created: new Date().toISOString(), lastLogin: new Date().toISOString(), invitedBy: inv.by, vault: { pw: cleanWrap(b.vault.pw), rec: cleanWrap(b.vault.rec) } };
@@ -634,10 +638,21 @@ export class Ledger extends DurableObject {
       editAccess();
       if (!b || typeof b.iv !== 'string' || !/^[A-Za-z0-9+/=]{16}$/.test(b.iv) || typeof b.ct !== 'string' || !/^[A-Za-z0-9+/]+={0,2}$/.test(b.ct)) return json(400, { error: 'Only locked photos can be saved.' });
       const prefix = 'att:' + file + ':';
-      if (this.one('SELECT COUNT(*) n FROM blobs WHERE substr(name,1,?)=?', prefix.length, prefix).n >= ATTACH_MAX) return json(409, { error: 'This company has the most photos it can keep.' });
-      const id = rnd(12).toString('hex');
+      // Restoring a backup sends each photo with the id the books already know it by. One that is still here is left as it is.
+      if (b.id !== undefined && !/^[a-f0-9]{24}$/.test(String(b.id))) return json(400, { error: 'Bad photo id.' });
+      if (b.id && this.one('SELECT 1 x FROM blobs WHERE name=? LIMIT 1', prefix + b.id)) return json(200, { id: b.id, had: true });
+      if (this.one('SELECT COUNT(DISTINCT name) n FROM blobs WHERE substr(name,1,?)=?', prefix.length, prefix).n >= ATTACH_MAX) return json(409, { error: 'This company has the most photos it can keep.' });
+      const id = b.id || rnd(12).toString('hex');
       this.putBlob(prefix + id, JSON.stringify({ iv: b.iv, ct: b.ct }));
       return json(200, { id });
+    }
+    // Remove photos whose entry was deleted. The browser asks only after the books without them are saved (ledger/app/photos.js).
+    if (p === '/api/attach/delete' && req.method === 'POST') {
+      const b = await jbody();
+      if (this.access(me, b?.file).role === 'view') return json(403, { error: 'You can only view this company.' });
+      const ids = Array.isArray(b.ids) ? b.ids.slice(0, 500).filter(id => typeof id === 'string' && /^[a-f0-9]{24}$/.test(id)) : [];
+      for (const id of ids) this.sql.exec('DELETE FROM blobs WHERE name=?', 'att:' + b.file + ':' + id);
+      return json(200, { ok: true, removed: ids.length });
     }
     if (p === '/api/companies/delete' && req.method === 'POST') {
       const b = await jbody();
@@ -897,7 +912,7 @@ export class Ledger extends DurableObject {
       const b = req.method === 'POST' ? await jbody() : {};
       const u = this.findUser(b.username); if (!u) return json(404, { error: 'No such login' });
       if (p === '/api/admin/2fa-reset' && req.method === 'POST') ownerReset2fa(this, u, me, H);   // e-mails them, lists it, and locks their books until they confirm
-      if (p === '/api/admin/2fa-reset' && req.method === 'POST') { delete u.tfa; this.saveUser(u); return json(200, { ok: true }); }
+      if (p === '/api/admin/2fa-reset' && req.method === 'POST') { delete u.tfa; this.saveUser(u); connForget(this, u.username, 'the owner reset two-step sign-in'); return json(200, { ok: true }); }
       // The owner can't choose or learn anyone's password any more (Dec 21 2026): only "Send a reset link" (/api/admin/reset-link, accounts.js).
       if (p === '/api/admin/reset') return json(410, { error: 'Passwords can no longer be set for someone else. Use "Send a reset link": it goes to their own e-mail.' });
       if (p === '/api/admin/delete' && req.method === 'POST') {   // delete a login for good (only one that owns no books; what is theirs alone goes with them)

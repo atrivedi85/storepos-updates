@@ -26,9 +26,11 @@
   .card .field { margin-top: 12px; }
   .card input { background: var(--bg); color: var(--ink); border: 1px solid #60779c; border-radius: 6px; }
   .card .btn:not(.primary) { background: var(--panel-2); color: var(--ink); border: 1px solid #60779c; }
-  .card input { width: 100%; font-size: 15px; padding: 9px 10px; }
+  .card input { width: 100%; font-size: 15px; padding: 9px 10px; min-height: 44px; }
+  @media (pointer: coarse) { .card input:not(.check) { font-size: max(16px, 1rem); } .card .tip button.link { min-height: 44px; } }   /* iPhone zooms the page for boxes under 16px */
   .card input.check { width: 16px; height: 16px; flex: none; padding: 0; }
   .tip .link { font-size: 12px; }
+  @media (pointer: coarse) { .tip .link { display: inline-block; min-height: 44px; padding: 12px 0; } }
   .card .btn { width: 100%; margin-top: 18px; padding: 10px; font-size: 15px; }
   .err { color: var(--neg); min-height: 20px; margin: 12px 0 0; font-size: 13px; }
   .tip { color: var(--muted); font-size: 12px; margin: 16px 0 0; }
@@ -64,8 +66,8 @@
   <p class="tip" id="tip"><button class="link" type="button" id="forgot">Forgot your password?</button> We'll email you a link.<br>New here? <button class="link" type="button" id="signup">Create an account</button></p>
   <p class="lock" id="lockNote" hidden>🔒 Your books are locked with a key made from your password, right here in your browser. The server stores only locked files and no copy of your key. You save a recovery code, so keep it safe.</p>
 </form>
-<script src="/books/vault.js?v=20261222r"></script>
-<script src="/books/keys.js?v=20261222r"></script>
-<script src="/books/login.js?v=20261222r"></script>
+<script src="/books/vault.js?v=20261222c"></script>
+<script src="/books/keys.js?v=20261222c"></script>
+<script src="/books/login.js?v=20261222c"></script>
 </body>
 </html>

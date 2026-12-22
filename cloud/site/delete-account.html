@@ -6,10 +6,11 @@
 <title>Delete your account · Trivedi POS</title>
 <meta name="description" content="How to delete your Trivedi POS account and data (Store POS Back Office, PdfStudio and other Trivedi apps).">
 <meta name="theme-color" content="#0b1526">
+<meta name="color-scheme" content="dark">
 <link rel="icon" href="/icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
-<link rel="stylesheet" href="/site.css?v=20261216">
+<link rel="stylesheet" href="/site.css?v=20261222c">
 <style>
 .prose{max-width:760px}
 .prose h2{font-size:21px;letter-spacing:-.01em;margin:34px 0 8px}
@@ -33,19 +34,15 @@
 #self .warn{border:1px solid #e9c37a;background:#fdf6e6;border-radius:12px;padding:14px 16px;margin:12px 0 16px}
 #self .warn ul{margin:8px 0 0}
 @media (max-width:560px){.prose .card{padding:20px}}
-@media (prefers-color-scheme:dark){
-:root{--ink:#e8eefb;--muted:#9fb0cb;--line:#24344f;--bg:#0b1526;--card:#111f36;--accent:#5a9bf0;--accent-600:#78aef5;--accent-soft:#16294a;--bad:#ff8d85}
-.prose p,.prose li{color:#c9d5ea}
+/* always dark, like My account: the colours come from site.css (body.acct) */
+.prose p,.prose li{color:var(--ink)}
 .prose .card h2,.prose h1,.prose h3{color:var(--ink)}
-.btn.sec,.btn.danger{background:#152642;border-color:#34496e}
-.btn.danger:hover{background:#2a1c2a}
-.btn.pri{color:#071220}
-input.f{background:#0b1526;border-color:#34496e;color:var(--ink)}
-#self .warn{background:#2a2211;border-color:#7a5c1f}
-}
+.prose table{background:var(--card)}.prose th{background:var(--panel-2)}
+.prose .note{border-color:var(--line)}
+#self .warn{background:var(--warn-soft);border-color:var(--warn)}
 </style>
 </head>
-<body>
+<body class="acct">
 <header class="top"><div class="wrap">
   <a class="brand" href="/"><img src="/icon.png" alt="" width="34" height="34">Trivedi POS</a>
   <nav class="nav" aria-label="Main"><details class="dd"><summary>Products</summary><div class="ddm">
@@ -131,7 +128,7 @@ input.f{background:#0b1526;border-color:#34496e;color:var(--ink)}
 </div></footer>
 <script>document.getElementById('y').textContent = new Date().getFullYear();</script>
 <script src="/books/vault.js"></script>
-<script src="/delete-account.js?v=1"></script>
+<script src="/delete-account.js?v=20261222c"></script>
 <script src="/account-bar.js" defer></script>
 </body>
 </html>
