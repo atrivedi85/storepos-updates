@@ -1,6 +1,6 @@
 /* /account, site owner only: People and logins (Dec 13 2026). The same screen as Ledger Desk > Logins, on the main site, so the owner
    doesn't have to open (and unlock) Ledger Desk: approve or deny sign-ups with their apps, turn apps on or off per person, turn a login
-   off or on, reset a password or two-step sign-in, delete a login. Uses the same server calls (/api/admin/*, cloud/src/ledger.js + accounts.js).
+   off or on, send a password reset link or reset two-step sign-in, delete a login. Uses the same server calls (/api/admin/*, cloud/src/ledger.js + accounts.js).
    Hidden for everyone else (the list call answers 403). Invites and invite e-mail settings stay in Ledger Desk > Logins. */
 (function () {
   'use strict';
@@ -52,7 +52,7 @@
           '<div style="font-size:13px;opacity:.75">' + esc(u.email || u.username) + '</div><div style="font-size:12px;opacity:.6">Last sign-in: ' + esc(when(u.lastLogin)) + (u.companies ? ' · ' + u.companies + ' compan' + (u.companies === 1 ? 'y' : 'ies') : '') + '</div></td>' +
           '<td style="' + TD + '">' + (u.admin ? '<span style="opacity:.7">All apps</span>' : boxes(u, false)) + '</td>' +
           '<td style="' + TD + ';white-space:nowrap;text-align:right">' + (u.admin ? '' :
-            '<button class="btn line sm" data-reset="' + esc(u.username) + '">Reset password</button> ' + (u.tfa ? '<button class="btn line sm" data-tfa="' + esc(u.username) + '">Reset two-step</button> ' : '') +
+            '<button class="btn line sm" data-reset="' + esc(u.username) + '">Send a reset link</button> ' + (u.tfa ? '<button class="btn line sm" data-tfa="' + esc(u.username) + '">Reset two-step</button> ' : '') +
             '<button class="btn line sm" data-toggle="' + esc(u.username) + '">' + (u.disabled ? 'Turn on' : 'Turn off') + '</button> <button class="btn line sm" style="color:#b91c1c" data-del="' + esc(u.username) + '">Delete</button>') + '</td></tr>';
       }).join('') || '<tr><td colspan="3" style="' + TD + '">Nobody matches.</td></tr>') +
       '</tbody></table></div><p style="font-size:14px;opacity:.8">To invite someone by email, they can simply sign up at trivedipos.com and show up above for approval. Invite links and the invite email settings are still in Ledger Desk › Logins.</p></div>';
@@ -97,17 +97,15 @@
         act(api('POST', '/api/admin/delete', { username: u.username }).then(function () { return 'Login deleted: ' + u.name; })); };
     });
     Array.prototype.forEach.call(box.querySelectorAll('[data-tfa]'), function (b) {
-      b.onclick = function () { var u = byU(b.dataset.tfa); if (!confirm('Reset two-step sign-in for ' + u.name + '? They sign in once with just their password, then set it up again.')) return;
+      b.onclick = function () { var u = byU(b.dataset.tfa); if (!confirm('Reset two-step sign-in for ' + u.name + '? They sign in once with just their password, then set it up again. They get an e-mail about it now, and their books stay locked until they confirm with their password.')) return;
         act(api('POST', '/api/admin/2fa-reset', { username: u.username }).then(function () { return 'Two-step sign-in reset for ' + u.name + '.'; })); };
     });
     Array.prototype.forEach.call(box.querySelectorAll('[data-reset]'), function (b) {
       b.onclick = function () {
-        var u = byU(b.dataset.reset), c = 'abcdefghjkmnpqrstuvwxyz23456789', a = new Uint32Array(12), s = ''; crypto.getRandomValues(a); a.forEach(function (v) { s += c[v % c.length]; });
-        var who = u.name + ' (' + (u.email || u.username) + ')';
-        var pw = prompt('Temporary password for ' + who + ' (at least 10 characters).\nThey sign in with: ' + (u.email || u.username) + '\nTell it to them; they choose their own password right after signing in.', s.slice(0, 6) + '-' + s.slice(6));
-        if (pw === null) return; if (pw.length < 10) { say('Use at least 10 characters for the temporary password.', false); return view(); }
-        if (!window.LDVault) { say('Reload the page and try again.', false); return view(); }
-        act(window.LDVault.authFor(u.username, pw).then(function (auth) { return api('POST', '/api/admin/reset', { username: u.username, auth: auth }); }).then(function (r) { return 'Password reset for ' + who + '. They sign in as ' + (u.email || u.username) + ' with the temporary password: ' + pw; }));
+        var u = byU(b.dataset.reset), to = u.email || (u.username.indexOf('@') >= 0 ? u.username : '');
+        if (!to) { say(u.name + ' has no e-mail address, so a link cannot be sent. They can add one in My account while signed in. A store staff login with no books can be deleted and invited again.', false); return view(); }
+        if (!confirm('Send ' + u.name + ' a password reset link?\n\nIt goes to ' + to + ', their own e-mail. It works for 30 minutes, one time. You do not see the link or their password.')) return;
+        act(api('POST', '/api/admin/reset-link', { username: u.username }).then(function () { return 'Reset link sent to ' + to + '.'; }));
       };
     });
   }

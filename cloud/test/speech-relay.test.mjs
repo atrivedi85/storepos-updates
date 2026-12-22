@@ -24,11 +24,12 @@ function connect(status) {
       else ws.send(JSON.stringify({ t: 'done', id: m.id, error: 'unexpected ' + m.path })); });
   });
 }
+const CO = 'c-0123456789abcdef.json';   // the company open in Ledger Desk (the AI needs a yes for it: ai-consent.js)
 class Br {
   constructor(ip) { this.jar = {}; this.ip = ip; }
   hdr(extra) { return { 'x-ld': '1', 'cf-connecting-ip': this.ip, cookie: Object.entries(this.jar).map(([k, v]) => k + '=' + v).join('; '), ...extra }; }
   async call(method, p, body) {
-    const r = await fetch(h.url + p, { method, redirect: 'manual', headers: this.hdr(body ? { 'content-type': 'application/json' } : {}), body: body ? JSON.stringify(body) : undefined });
+    const r = await fetch(h.url + p, { method, redirect: 'manual', headers: this.hdr({ ...(body ? { 'content-type': 'application/json' } : {}), ...(p === '/api/ai/transcribe' ? { 'x-ld-co': CO } : {}) }), body: body ? JSON.stringify(body) : undefined });
     for (const c of r.headers.getSetCookie()) { const m = /^([a-z_]+)=([^;]*)/.exec(c); if (m && m[2]) this.jar[m[1]] = m[2]; }
     let data = {}; try { data = await r.json(); } catch (e) { /* none */ }
     return { status: r.status, data };
@@ -42,6 +43,7 @@ before(async () => {
   const C = L.cfg(); C.aiKeyHash = crypto.createHash('sha256').update(AIKEY).digest('hex'); L.setCfg(C);
   await makeUser('owner1', { admin: true }); await makeUser('books1', { apps: { books: true } }); await makeUser('plain1', { apps: { hotel: true } });
   owner = new Br('10.0.1.1'); await owner.login('owner1'); books = new Br('10.0.1.2'); await books.login('books1'); nobody = new Br('10.0.1.3'); await nobody.login('plain1');
+  assert.equal((await books.call('POST', '/api/me/ai-use', { file: CO, on: true })).status, 200);
 });
 after(() => { try { ai && ai.close(); } catch (e) { /* closed */ } h.close(); });
 

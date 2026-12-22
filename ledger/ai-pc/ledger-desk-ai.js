@@ -45,7 +45,9 @@ async function chatJSON(model, messages, schema, numCtx, limits) {
   if (limits) req.options.num_predict = limits.numPredict;
   const r = await ollama('/api/chat', req, limits?.timeout);
   const txt = (r.message && r.message.content) || '';
-  try { return JSON.parse(txt); } catch (e) { const m = /\{[\s\S]*\}/.exec(txt); if (m) return JSON.parse(m[0]); throw new Error('The AI answer was not in the expected format. Try again.'); }
+  // A parse error message can quote the answer, which holds what was in the document, so it is never passed on or logged.
+  for (const s of [txt, (/\{[\s\S]*\}/.exec(txt) || [])[0]]) { if (s) try { return JSON.parse(s); } catch (e) { /* try the next */ } }
+  throw new Error('The AI answer was not in the expected format. Try again.');
 }
 // Which model does which job. A trained model is used only while it is really installed in Ollama; if it is missing the plain model answers (never an error).
 const SKILLS = { ledger: ['ledgerModel', 'textModel'], hotelAsk: ['hotelAskModel', 'textModel'], idRead: ['idReadModel', 'visionModel'], guestReply: ['guestReplyModel', 'textModel'] };
@@ -262,9 +264,9 @@ function trainingActive() {
 }
 // The owner's own categorized transactions, sent from the Ledger Desk screen "Teach my AI PC from these books" (cloud/src/ledger.js /api/ai/train-books).
 async function aiTrainCollect(body) {
-  const company = clip(body.company, 80) || 'My company', key = company.toLowerCase();
+  const company = clip(body.company, 80) || 'My company', key = company.toLowerCase(), file = clip(body.file, 80);
   const cats = (body.categories || []).slice(0, 400).map(c => ({ name: clip(c.name, 80), type: clip(c.type, 12) })).filter(c => c.name);
-  const pairs = (body.pairs || []).slice(0, 3000).map(x => ({ company, date: /^\d{4}-\d{2}-\d{2}$/.test(x.date || '') ? x.date : '', payee: clip(x.payee, 120), memo: clip(x.memo, 160), amount: Math.round((Number(x.amount) || 0) * 100) / 100, account: clip(x.account, 80), accountKind: clip(x.accountKind, 20), bankDeposit: !!x.bankDeposit, category: clip(x.category, 80) })).filter(x => x.payee && x.category);
+  const pairs = (body.pairs || []).slice(0, 3000).map(x => ({ company, file, date: /^\d{4}-\d{2}-\d{2}$/.test(x.date || '') ? x.date : '', payee: clip(x.payee, 120), memo: clip(x.memo, 160), amount: Math.round((Number(x.amount) || 0) * 100) / 100, account: clip(x.account, 80), accountKind: clip(x.accountKind, 20), bankDeposit: !!x.bankDeposit, category: clip(x.category, 80) })).filter(x => x.payee && x.category);
   if (!pairs.length || !cats.length) throw httpErr(400, 'Nothing to learn from');
   const f = path.join(privDir(), 'ledger-pairs.jsonl'), cf = path.join(privDir(), 'ledger-categories.json');
   let old = []; try { old = fs.readFileSync(f, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)); } catch (e) { /* first time */ }
@@ -277,6 +279,21 @@ async function aiTrainCollect(body) {
   all[company] = cats; writeAtomic(cf, JSON.stringify(all));
   log('train-collect:', pairs.length, 'transactions received,', old.length, 'kept on this PC');
   return { saved: pairs.length, total: old.length };
+}
+// "Delete what was learned from this company" (the company's owner pressed it, or the company was deleted). Rows saved before the
+// file id was recorded are matched by company name. The trained model itself forgets at the next training run.
+async function aiTrainForget(body) {
+  const file = clip(body.file, 80), name = String(clip(body.company, 80) || '').toLowerCase();
+  const f = path.join(privDir(), 'ledger-pairs.jsonl'), cf = path.join(privDir(), 'ledger-categories.json');
+  let rows = []; try { rows = fs.readFileSync(f, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)); } catch (e) { return { removed: 0 }; }
+  const mine = x => (file && x.file === file) || (!x.file && name && String(x.company || '').toLowerCase() === name);
+  const gone = rows.filter(mine), left = rows.filter(x => !mine(x));
+  writeAtomic(f, left.map(x => JSON.stringify(x)).join('\n') + (left.length ? '\n' : ''));
+  let all = {}; try { all = JSON.parse(fs.readFileSync(cf, 'utf8')); } catch (e) { /* none */ }
+  for (const c of new Set(gone.map(x => x.company))) if (!left.some(x => x.company === c)) delete all[c];
+  writeAtomic(cf, JSON.stringify(all));
+  log('train-forget:', gone.length, 'transactions removed,', left.length, 'kept on this PC');
+  return { removed: gone.length };
 }
 // "Train AI.cmd" asks for the question list by dropping data/private/export-request.json; this program (the only one connected to the website) asks and writes the answer next to it.
 let exportWait = null;
@@ -370,8 +387,10 @@ function whisperTick() {   // every few seconds: free the graphics card while tr
   if (trainingActive()) whisperStop('training is running'); else if (!W.pending.size && Date.now() - wUsed > 30 * 60e3) whisperStop('not used for 30 minutes');
 }
 process.on('exit', () => { try { if (W) W.proc.kill(); } catch (e) { /* gone */ } });
+// A recording is deleted as soon as it is text. If this PC was switched off in the middle, the leftover file goes at the next start.
+function removeOldRecordings() { try { for (const n of fs.readdirSync(os.tmpdir())) if (/^ldai-[a-f0-9]{16}\.wav$/.test(n)) fs.unlinkSync(path.join(os.tmpdir(), n)); } catch (e) { /* ignore */ } }
 
-const JOBS = {'/api/ai/transcribe': aiTranscribe, '/api/ai/train-collect': aiTrainCollect,  '/api/ai/pdfstudio/scan': aiPdfStudioScan, '/api/ai/categorize': aiCategorize, '/api/ai/ask': aiAsk, '/api/ai/reply': aiReply, '/api/ai/check': aiCheck, '/api/ai/explain': aiExplain, '/api/ai/review': aiReview, '/api/ai/document': aiDocument, '/api/ai/statement-page': aiStatementPage };
+const JOBS = {'/api/ai/transcribe': aiTranscribe, '/api/ai/train-collect': aiTrainCollect, '/api/ai/train-forget': aiTrainForget, '/api/ai/pdfstudio/scan': aiPdfStudioScan, '/api/ai/categorize': aiCategorize, '/api/ai/ask': aiAsk, '/api/ai/reply': aiReply, '/api/ai/check': aiCheck, '/api/ai/explain': aiExplain, '/api/ai/review': aiReview, '/api/ai/document': aiDocument, '/api/ai/statement-page': aiStatementPage };
 let chain = Promise.resolve();
 const oneAtATime = fn => { const p = chain.then(fn, fn); chain = p.catch(() => {}); return p; };
 
@@ -490,6 +509,8 @@ function reconnect(why) {
   setTimeout(connect, retry); retry = Math.min(retry * 2, 120e3);
 }
 async function pushStatus() { const st = await aiStatus(); send({ t: 'status', status: st }); return st; }
+// What may go in this PC's log about a failed job: our own fixed sentences and error codes, never anything from the job itself.
+const logSafe = e => typeof e.code === 'number' || /^(The AI |Ollama sent)/.test(e.message) ? e.message : /^Ollama:/.test(e.message) ? 'the AI program reported an error' : 'error ' + (e.code || e.name || '');
 async function onMessage(text) {
   let m; try { m = JSON.parse(text); } catch (e) { return; }
   if (m.t === 'train-data') { try { onTrainData(m); } catch (e) { log('train-data error', e.message); } return; }
@@ -497,11 +518,11 @@ async function onMessage(text) {
   if (restarting) { send({ t: 'done', id: m.id, error: 'Your AI PC is restarting after an update. Try again in a minute.' }); return; }
   const fn = JOBS[m.path];
   if (!fn) { send({ t: 'done', id: m.id, error: 'This AI PC does not know ' + m.path + '. Update Ledger Desk AI.' }); return; }
-  if (m.path !== '/api/ai/train-collect' && trainingActive()) { send({ t: 'done', id: m.id, error: 'Your AI PC is teaching itself right now (this is the weekly training). It answers again when that is finished, usually within a few hours.' }); return; }
+  if (!/train-(collect|forget)$/.test(m.path) && trainingActive()) { send({ t: 'done', id: m.id, error: 'The AI PC is teaching itself right now (this is the weekly training). It answers again when that is finished, usually within a few hours.' }); return; }
   const t0 = Date.now();
   jobsRunning++;
   try { const result = await oneAtATime(() => fn(m.body || {})); send({ t: 'done', id: m.id, result }); log('done', m.path, ((Date.now() - t0) / 1000).toFixed(1) + ' s'); }
-  catch (e) { send({ t: 'done', id: m.id, error: e.message }); log('error', m.path, e.message); }
+  catch (e) { send({ t: 'done', id: m.id, error: e.message }); log('error', m.path, logSafe(e)); }
   finally { jobsRunning--; }
 }
 function connect() {
@@ -549,6 +570,7 @@ function start() {
   if (CFG.autoUpdate === true) scheduleUpdates(Number(process.env.LDAI_UPDATE_DELAY_MS) || 30e3);
   log('Ledger Desk AI version', String(PROGRAM_VERSION) + '.');
   log('Ledger Desk AI starting. Website:', CFG.url, '· Ollama:', CFG.ollama, '· text model:', CFG.textModel, '· vision model:', CFG.visionModel, ledgerNote());
+  removeOldRecordings();
   connect();
   setInterval(pollExportRequest, 8e3);
   setInterval(whisperTick, 8e3);

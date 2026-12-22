@@ -1,7 +1,8 @@
 // Ledger Desk on trivedipos.com (moved from "Ledger Desk Server" on the owner's PC).
 // One Durable Object ("Ledger") keeps the logins, invites, sessions and the LOCKED company books in its own SQLite.
-// Books are locked (AES-256-GCM) in each person's browser with a key made from their password; this server only ever
-// stores locked files and can't open them. The AI runs on the owner's own AI PC ("Ledger Desk AI"), which connects out
+// Books are locked (AES-256-GCM) in each person's browser with a key made from their password; this server stores the locked files.
+// Where it also holds a copy of a person's key for password resets (accounts.js), it is able to open those books.
+// The AI runs on the site owner's AI PC ("Ledger Desk AI"), which connects out
 // to this server; the server passes AI requests to it.
 import { DurableObject } from 'cloudflare:workers';
 import { Buffer } from 'node:buffer';
@@ -19,6 +20,8 @@ import * as SPEECH from './speech.js';
 import { schedTick } from './ai-sched.js';
 import { acctInit, migrateMedia, acctPublic, acctUser, acctAdmin, appsOf, appOn, escrowDekOf } from './accounts.js';
 import { poscodeInit, poscodePublic, poscodeAdmin } from './poscode.js';
+import { aiConsentInit, aiConsentUser, aiGate, trainAllowed, trained, forgetCompany, flushForget } from './ai-consent.js';
+import { privacyInit, privacyUser, ownerReset2fa, note, dropResetLinks } from './privacy.js';   // Sign-in activity, owner resets (Dec 21 2026)
 import { delInit, delPublic, delUser, eraseUser, blockersFor, runPurges, purgePdf, purgeComputer, pendingFor, goneBefore } from './account-delete.js';   // deleting an account removes everything of that person (Dec 21 2026)
 import { connForget } from './ai-connect.js';   // a reset also erases the person's e-mail / calendar connections and the chats that used them
 import { runJobDeletes } from './ai-private.js';
@@ -198,6 +201,7 @@ export class Ledger extends DurableObject {
       CREATE TABLE IF NOT EXISTS log(id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, line TEXT);`);
     posInit(this.sql); taiInit(this.sql); mathInit(this.sql); ffInit(this.sql); boInit(this.sql); acctInit(this.sql); poscodeInit(this.sql); delInit(this.sql);
     migrateMedia(this);
+    privacyInit(this.sql); aiConsentInit(this.sql);
     this.onComputerPoll = (w, info) => { this.ctx.waitUntil(Promise.all([purgeComputer(this, w, info), runJobDeletes(this, info, w)]).catch(() => {})); };   // files of deleted accounts and of erased chats on the AI computers
     this.outCookies = new WeakMap(); this.tickets = {}; this.setup2fa = {}; this.fails = {}; this.globalFails = []; this.ipFails = {};
     this.ai = { pending: new Map() };
@@ -338,7 +342,7 @@ export class Ledger extends DurableObject {
   /* --- the AI PC (Ledger Desk AI connects here and answers AI requests) --- */
   aiSocket() { return this.ctx.getWebSockets('ai')[0] || null; }
   async aiCall(path, body, timeout = 300e3) {
-    const ws = this.aiSocket(); if (!ws) throw httpErr(503, 'The AI PC is not connected. Start Ledger Desk AI on your AI PC.');
+    const ws = this.aiSocket(); if (!ws) throw httpErr(503, 'The AI PC is not connected right now. Try again later.');
     const id = rnd(8).toString('hex');
     return new Promise((resolve, reject) => {
       const to = setTimeout(() => { this.ai.pending.delete(id); reject(httpErr(504, 'The AI took too long to answer.')); }, timeout);
@@ -376,6 +380,7 @@ export class Ledger extends DurableObject {
     if (m.t === 'status') {
       this.ai.status = m.status || null;
       this.ai.statusAt = now();
+      this.ctx.waitUntil(flushForget(this).catch(() => {}));   // "delete what was learned" asked while the AI PC was off
       ws.serializeAttachment({ pdfstudioScan: m.status?.pdfstudioScan === true, reply: m.status?.reply === true, transcribe: m.status?.transcribe === true });   // reply: the AI PC program has the Guest Messages "Suggest reply" job
       return;
     }
@@ -490,7 +495,8 @@ export class Ledger extends DurableObject {
       if (!validWrap(b.vaultPw)) return json(400, { error: 'Bad key data.' });
       delete this.fails[username];
       this.setPw(u, b.auth); u.vault = { pw: cleanWrap(b.vaultPw), rec: u.vault.rec };
-      delete u.mustChange; delete u.needRecovery; u.lastLogin = new Date().toISOString(); this.saveUser(u); this.dropSessionsOf(u.username);
+      delete u.mustChange; delete u.needRecovery; delete u.booksHold; u.lastLogin = new Date().toISOString(); this.saveUser(u); this.dropSessionsOf(u.username);
+      dropResetLinks(this, username); note(this, username, 'Your password was reset with your recovery code.');
       this.log(username, 'reset their password with the recovery code');
       return json(200, { ok: true }, { 'Set-Cookie': cookie(this.newSession(username, req), SESSION_DAYS * 86400) });
     }
@@ -549,7 +555,8 @@ export class Ledger extends DurableObject {
     const me = s.user;
 
     if (p === '/api/logout' && req.method === 'POST') { this.sql.exec('DELETE FROM sessions WHERE h=?', s.key); this.ctx.waitUntil(posKick(this, me.username).catch(() => {})); return json(200, { ok: true }, { 'Set-Cookie': cookie('', 0) }); }
-    if (p === '/api/me') return json(200, { ...publicUser(me), version: VERSION, vault: me.vault, needRecovery: !!me.needRecovery, pub: me.pub || null, priv: me.priv || null, web: true, email: me.email || '', posOnly: !!me.posOnly, apps: appsOf(me), escrow: !!me.escrow, formerUsernames: me.formerUsernames || [] });
+    { const r = await privacyUser(this, req, p, me, H); if (r) return r; }   // activity list, and books locked until a password confirm (privacy.js)
+    if (p === '/api/me') return json(200, { booksHold: !!me.booksHold, ...publicUser(me), version: VERSION, vault: me.vault, needRecovery: !!me.needRecovery, pub: me.pub || null, priv: me.priv || null, web: true, email: me.email || '', posOnly: !!me.posOnly, apps: appsOf(me), escrow: !!me.escrow, formerUsernames: me.formerUsernames || [] });
     if (p === '/api/password' && req.method === 'POST') {
       const b = await jbody();
       if (!this.checkPw(me, b.old)) return json(400, { error: 'Your current password is not right.' });
@@ -558,6 +565,7 @@ export class Ledger extends DurableObject {
       if (b.vaultRec && !validWrap(b.vaultRec)) return json(400, { error: 'Bad key data.' });
       this.setPw(me, b.auth); me.vault = { pw: cleanWrap(b.vaultPw), rec: b.vaultRec ? cleanWrap(b.vaultRec) : me.vault.rec };
       delete me.mustChange; delete me.needRecovery; this.saveUser(me); this.dropSessionsOf(me.username, s.key); this.log(me.username, 'changed password');
+      dropResetLinks(this, me.username); note(this, me.username, 'You changed your password.');
       return json(200, { ok: true });
     }
     if (p === '/api/recovery/new' && req.method === 'POST') {
@@ -581,7 +589,7 @@ export class Ledger extends DurableObject {
       // old books can't be opened any more: set them aside (renamed owner), not deleted
       this.sql.exec("UPDATE companies SET owner = '#locked:' || owner || ':' || ? WHERE owner=?", stamp(), me.username);
       this.setPw(me, b.auth); this.setRec(me, b.recAuth); me.vault = { pw: cleanWrap(b.vault.pw), rec: cleanWrap(b.vault.rec) };
-      delete me.mustChange; delete me.needRecovery; delete me.escrow; this.saveUser(me); this.dropSessionsOf(me.username, s.key); this.log(me.username, 'started over with a new key (lost recovery code)');
+      delete me.mustChange; delete me.needRecovery; delete me.escrow; dropResetLinks(this, me.username); note(this, me.username, 'You started over with a new password and a new key.'); this.saveUser(me); this.dropSessionsOf(me.username, s.key); this.log(me.username, 'started over with a new key (lost recovery code)');
       return json(200, { ok: true });
     }
     { const r = await delUser(this, req, p, me, H); if (r) return r; }   // "Delete my account" (account-delete.js)
@@ -653,6 +661,7 @@ export class Ledger extends DurableObject {
         this.sql.exec('DELETE FROM conflicts WHERE file=?', a.file);
         this.sql.exec('DELETE FROM blobs WHERE substr(name,1,?)=?', ('att:' + a.file + ':').length, 'att:' + a.file + ':');
         this.sql.exec('DELETE FROM companies WHERE file=?', a.file);
+        forgetCompany(this, a.file);
         this.sql.exec("UPDATE usettings SET data=json_remove(data,'$.current') WHERE json_extract(data,'$.current')=?", a.file);
         this.log(me.username, 'deleted company', a.file);
       });
@@ -748,6 +757,8 @@ export class Ledger extends DurableObject {
     if (p.startsWith('/api/import/')) return json(404, { error: 'Not available on the website' });
 
     // ----- AI (answered by the owner's AI PC) -----
+    { const r = await aiConsentUser(this, req, url, me, H); if (r) return r; }   // "Use the AI computer for my documents", per person per company (ai-consent.js)
+    { const r = aiGate(this, req, p, me, H); if (r) return r; }
     if (p === '/api/ai/status') {
       if (!this.aiSocket()) return json(200, { ok: false, reason: 'The AI PC is not connected.', gemini: { available: false, on: false } });
       const st = this.ai.status || { ok: true, hasText: true, hasVision: true };
@@ -767,9 +778,11 @@ export class Ledger extends DurableObject {
         return json(200, { ok: true });
       }
       if (b.action === 'email-confirm') {
+        const was = String(me.email || '').toLowerCase();
         const t = this.setup2fa[me.username + ':email']; if (t && this.emailTaken(t.to, me.username)) return json(400, { error: 'That email address belongs to another account. Use a different one.' });
         if (!t || !t.code || t.codeExp < now() || sha(String(b.code || '').replace(/\D/g, '') + '|' + t.id) !== t.code) return json(400, { error: 'That code isn\'t right.' });
         me.email = t.to; me.tfa = { method: 'email', trusted: (me.tfa && me.tfa.trusted) || [] }; delete this.setup2fa[me.username + ':email']; this.saveUser(me);
+        if (was !== t.to.toLowerCase()) { dropResetLinks(this, me.username); note(this, me.username, 'Your e-mail address was set to ' + t.to + '.'); }
         return json(200, { ok: true });
       }
       if (b.action === 'app-start') { const secret = b32enc(rnd(20)); this.setup2fa[me.username + ':app'] = secret; return json(200, { secret, uri: 'otpauth://totp/' + encodeURIComponent('Trivedi:' + (me.email || me.username)) + '?secret=' + secret + '&issuer=Trivedi' }); }
@@ -808,7 +821,10 @@ export class Ledger extends DurableObject {
       const pairs = (Array.isArray(b.pairs) ? b.pairs : []).slice(0, 3000).map(x => ({ date: /^\d{4}-\d{2}-\d{2}$/.test(String(x && x.date)) ? x.date : '', payee: clip(x && x.payee, 120), memo: clip(x && x.memo, 160), amount: Math.round((Number(x && x.amount) || 0) * 100) / 100, account: clip(x && x.account, 80), accountKind: clip(x && x.accountKind, 20), bankDeposit: !!(x && x.bankDeposit), category: clip(x && x.category, 80) })).filter(x => x.payee && x.category);
       if (!pairs.length || !cats.length) return json(400, { error: 'There are no categorized transactions to send.' });
       this.trainHits.push(t);
-      const out = await this.aiCall('/api/ai/train-collect', { company, categories: cats, pairs, reset: !!b.reset }, 90e3);
+      const file = String(b.file || ''), no = trainAllowed(this, me, file);
+      if (no) return json(403, { error: no });
+      trained(this, file);
+      const out = await this.aiCall('/api/ai/train-collect', { company, file, categories: cats, pairs, reset: !!b.reset }, 90e3);
       this.log(me.username, 'sent', pairs.length, 'categorized transactions to the AI PC for training (not kept on the website)');
       return json(200, { ok: true, saved: Number(out && out.saved) || 0, total: Number(out && out.total) || 0 });
     }
@@ -887,16 +903,10 @@ export class Ledger extends DurableObject {
       if (p === '/api/admin/deletions') return json(200, { audit: this.rows('SELECT at, by, user, what FROM del_audit ORDER BY id DESC LIMIT 200'), waiting: this.rows('SELECT user, target, before, tries, last, err FROM del_purge ORDER BY id') });
       const b = req.method === 'POST' ? await jbody() : {};
       const u = this.findUser(b.username); if (!u) return json(404, { error: 'No such login' });
+      if (p === '/api/admin/2fa-reset' && req.method === 'POST') ownerReset2fa(this, u, me, H);   // e-mails them, lists it, and locks their books until they confirm
       if (p === '/api/admin/2fa-reset' && req.method === 'POST') { delete u.tfa; this.saveUser(u); connForget(this, u.username, 'the owner reset two-step sign-in'); return json(200, { ok: true }); }
-      if (p === '/api/admin/reset' && req.method === 'POST') {
-        if (u.username === me.username) return json(400, { error: 'Change your own password with "Change password" instead.' });
-        const bad = pwProblem(b.auth); if (bad) return json(400, { error: bad });
-        this.setPw(u, b.auth); u.mustChange = true; u.needRecovery = true; if (u.tfa) u.tfa.trusted = []; this.saveUser(u); this.dropSessionsOf(u.username);
-        delete this.fails[u.username];   // a reset also lifts the "too many wrong passwords" wait for this login (Dec 15 2026)
-        this.log(me.username, 'reset the password of', u.username);
-        connForget(this, u.username, 'the owner reset the password');
-        return json(200, { ok: true, noBooks: !this.hasBooks(u.username) });
-      }
+      // The owner can't choose or learn anyone's password any more (Dec 21 2026): only "Send a reset link" (/api/admin/reset-link, accounts.js).
+      if (p === '/api/admin/reset') return json(410, { error: 'Passwords can no longer be set for someone else. Use "Send a reset link": it goes to their own e-mail.' });
       if (p === '/api/admin/delete' && req.method === 'POST') {   // delete a login for good (only one that owns no books; what is theirs alone goes with them)
         if (u.username === me.username) return json(400, { error: 'You can\'t delete your own login.' });
         if (u.admin) return json(400, { error: 'An owner login can\'t be deleted.' });
