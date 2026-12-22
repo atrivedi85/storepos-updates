@@ -40,5 +40,5 @@
     var cp = document.getElementById('pcCopy'); if (cp) cp.onclick = function () { (navigator.clipboard ? navigator.clipboard.writeText(fresh) : Promise.reject()).then(function () { cp.textContent = 'Copied'; }, function () { cp.textContent = 'Select the code and copy it'; }); };
     Array.prototype.forEach.call(box.querySelectorAll('[data-del]'), function (b) { b.onclick = function () { if (!confirm('Remove the short code ' + b.dataset.del + '?')) return; api('POST', '/api/poscode/delete', { code: b.dataset.del }).then(function (d) { codes = d.codes; note = ''; fresh = ''; view(); }).catch(function (e) { note = e.message; ok = false; view(); }); }; });
   }
-  api('GET', '/api/poscode/list').then(function (d) { codes = d.codes || []; view(); }).catch(function () { /* not the site owner, or not signed in: show nothing */ });
+  api('GET', '/api/me').then(function (m) { return m.admin ? api('GET', '/api/poscode/list') : null; }).then(function (d) { if (d) { codes = d.codes || []; view(); } }).catch(function () { /* not the site owner, or not signed in: show nothing */ });
 })();

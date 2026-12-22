@@ -830,7 +830,7 @@
     const p = viewState.import.pending;
     return sampleBanner() + `<div class="page-head"><div><h1>Import statements</h1><p class="sub">${CO ? 'Importing into <b>' + esc(S.company) + '</b>. ' : ''}QuickBooks Web Connect (.qbo), Quicken (.qfx) and Money (.ofx) statement files, a <b>CSV</b> download, or the <b>PDF statement</b> from your bank or card (a scanned PDF is read by your AI PC). A CSV is read in this browser.</p></div></div>
     ${scanPanel()}${p ? importReview(p) : `
-    <div class="drop" id="drop"><strong>Drop your .QBO, .CSV or PDF statement here</strong><span class="muted">or</span>
+    <div class="drop" id="drop"><strong>${matchMedia('(pointer: coarse)').matches ? 'Choose your .QBO, .CSV or PDF statement' : 'Drop your .QBO, .CSV or PDF statement here'}</strong><span class="muted">or</span>
       <div style="margin-top:10px;display:flex;gap:10px;justify-content:center;flex-wrap:wrap"><label class="btn primary" for="fileIn" style="display:inline-block">📄 Choose .QBO file…</label><input type="file" id="fileIn" accept=".qbo,.qfx,.ofx,.QBO,.QFX,.OFX" multiple hidden><label class="btn primary" for="pdfIn" style="display:inline-block">📑 Upload PDF statement…</label><input type="file" id="pdfIn" accept="application/pdf,.pdf,.PDF" multiple hidden><label class="btn primary" for="csvIn" style="display:inline-block">📊 Choose .CSV file…</label><input type="file" id="csvIn" accept=".csv,text/csv,.txt" multiple hidden></div>
       ${viewState.import.busy ? `<p class="small" style="margin-top:12px"><span class="spin"></span>${esc(viewState.import.busy)}</p>` : ''}
       <p class="small muted" style="margin-top:12px">Duplicates are skipped automatically, so it is safe to import overlapping date ranges.</p></div>
@@ -1402,7 +1402,7 @@
     <div class="panel" style="padding:0">${S.rules.length ? `<div class="table-wrap"><table><thead><tr><th>#</th><th>Payee contains</th><th>Applies to</th><th>Category</th><th>Rename to</th><th></th></tr></thead><tbody>
     ${S.rules.map((r, i) => `<tr data-rule="${r.id}"><td class="num small muted">${i + 1}</td><td><b>${esc(r.match)}</b></td><td class="small">${r.sign === 'out' ? 'Money out' : r.sign === 'in' ? 'Money in' : 'Both'}</td><td>${esc((acc(r.categoryId) || { name: '(deleted account)' }).name)}</td><td class="small">${esc(r.rename || '')}</td>
       <td style="white-space:nowrap;text-align:right"><button class="btn sm" data-act="ruleUp" ${i ? '' : 'disabled'} aria-label="Move up">↑</button> <button class="btn sm" data-act="editRule">Edit</button> <button class="btn sm danger" data-act="delRule">Delete</button></td></tr>`).join('')}
-    </tbody></table></div>` : '<div class="empty">No rules yet. Click <b>Rule</b> next to any transaction to create one from its payee.</div>'}</div>`;
+    </tbody></table></div>` : '<div class="empty">No rules yet. ' + (matchMedia('(max-width: 600px)').matches ? 'Tap a transaction, then tick <b>Always do this</b> when you pick its category.' : 'Click <b>Rule</b> next to any transaction to create one from its payee.') + '</div>'}</div>`;
 
   // ======================= REPORTS =======================
   function reportRange() {

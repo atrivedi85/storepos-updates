@@ -155,3 +155,7 @@ export interface AppEnv { search: string; userAgent: string; hasTrivediApp: bool
 export function isInApp(e: AppEnv): boolean {
   return !!e.remembered || e.hasTrivediApp || /(^|[\s;(])TrivediApp\b/.test(e.userAgent) || new URLSearchParams(e.search).get('inapp') === '1';
 }
+
+/** The phone layout: a narrow window, or a phone turned sideways (short touch screen whose shorter side is small, so tablets keep theirs).
+ *  styles.css uses the same test in its @media rules. */
+export const PHONE_QUERY = '(max-width: 820px), (pointer: coarse) and (max-height: 500px) and (max-device-width: 500px), (pointer: coarse) and (max-height: 500px) and (max-device-height: 500px)';
