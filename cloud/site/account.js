@@ -1,6 +1,7 @@
 /* /account — profile, password, two-step sign-in, signed-in devices, and what I can open (hotels, companies, stores, apps: /api/my-access). Uses the same server calls as Ledger Desk. */
 (function () {
   'use strict';
+  var yr = document.getElementById('y'); if (yr) yr.textContent = new Date().getFullYear();   // here, because the page's rules block a script written in the page
   var V = window.LDVault, app = document.getElementById('app'), me = null, tfa = null, sessions = [], access = null, coNames = {};
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var ROLE = { owner: 'Owner', manager: 'Manager', cashier: 'Cashier', reports: 'Reports only' };
