@@ -55,7 +55,7 @@ tail -100 out/all-log.txt > out/log.txt
 cat out/downloads.txt out/entries.txt out/log.txt
 adb logcat -d | grep -q "FATAL EXCEPTION" && { adb logcat -d | grep -A30 "FATAL EXCEPTION" | head -60; exit 1; }
 for f in "suite selftest.csv" "suite selftest data.txt" "suite selftest.pdf"; do grep -q "$f" out/downloads.txt || { echo "MISSING download: $f"; exit 1; }; done
-for w in "shared file suite shared.csv 12" "shared text please check this" "opened suite shared.pdf 12" "speech recognition" "shortcut ASK" "shortcut SCAN" "scan pressed"; do grep -q "$w" out/log.txt || { echo "MISSING self-test line: $w"; exit 1; }; done
+for w in "shared file suite shared.csv 12" "shared text please check this" "opened suite shared.pdf 12" "speech recognition" "shortcut ASK" "shortcut SCAN" "scan pressed"; do grep -q "$w" out/all-log.txt || { echo "MISSING self-test line: $w"; exit 1; }; done
 grep -q ShareToAi out/entries.txt && grep -q OpenInPdf out/entries.txt || { echo "MISSING share entries"; exit 1; }
 # a redesigned page must be told how much the Apps row covers, and have it
 grep -q "inset told 40 page has \"40px\"" out/all-log.txt || { echo "MISSING: the redesigned page was not given the bottom inset"; exit 1; }

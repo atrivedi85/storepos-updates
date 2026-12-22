@@ -344,7 +344,7 @@ public class MainActivity extends Activity {
         if (p == null || p.web == null) return;
         boolean shown = appsRow.getVisibility() == View.VISIBLE && screen == Screen.TOOL && panes.get(current) == p;
         int px = SuiteLogic.bottomInset(shown, p.ownLayout, widthDp());
-        p.web.evaluateJavascript(SuiteLogic.insetScript(px), demo ? v -> p.web.evaluateJavascript("document.documentElement.style.getPropertyValue('--app-bottom-inset')", got -> Log.i(TAG, "inset told " + px + " page has " + got)) : null);
+        p.web.evaluateJavascript(SuiteLogic.insetScript(px), demo && px > 0 ? v -> p.web.evaluateJavascript("document.documentElement.style.getPropertyValue('--app-bottom-inset')", got -> Log.i(TAG, "inset told " + px + " page has " + got)) : null);
     }
 
     private int widthDp() { return getResources().getConfiguration().screenWidthDp; }
