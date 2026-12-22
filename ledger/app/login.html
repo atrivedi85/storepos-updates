@@ -4,10 +4,21 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'">
-<title>Sign in · Trivedi POS</title>
+<title>Sign in to Trivedi</title>
 <link rel="stylesheet" href="/books/style.css">
-<link rel="icon" href="/books/icon.png">
+<meta name="theme-color" content="#0b1526">
+<link rel="icon" href="/icon.png">
 <style>
+  /* The Trivedi account's own colours (the website's blue and navy), not Ledger Desk's green. :root:root beats style.css. */
+  :root:root { --accent: #1f6fd1; --accent-ink: #ffffff; --accent-soft: #e3eefc; --link: #1a5fb8; --side: #0b1526; --bg: #f3f6fb; --panel: #ffffff; --panel-2: #eef2f8; --line: #d7deea; --ink: #0f1b2d; --muted: #51607a; }
+  @media (prefers-color-scheme: dark) { :root:root { --accent-soft: #17304f; --link: #7db4ff; --side: #0b1526; --bg: #0b1526; --panel: #132033; --panel-2: #1a2a42; --line: #2b3d59; --ink: #e8eef7; --muted: #9fb0c7; } }
+  .card .link, .card a:not(.btn) { color: var(--link); }
+  .tv-mark { flex: none; display: block; }
+  .card .brand { align-items: center; gap: 12px; }
+  .card .brand > div { min-width: 0; }
+  .card .brand-name { font-size: 20px; line-height: 1.2; }
+  .card .brand-co { color: var(--muted); font-size: 13px; line-height: 1.35; margin-top: 2px; max-width: none; white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+  .toapp { color: var(--muted); font-size: 12px; margin: -10px 0 6px; }
   body { display: grid; place-items: center; min-height: 100%; padding: 16px; background: var(--side); }
   .card { background: var(--panel); border-radius: 12px; padding: 28px; width: min(380px, 100%); box-shadow: 0 20px 60px rgba(0,0,0,.35); }
   .brand { padding: 0; margin-bottom: 20px; }
@@ -28,9 +39,10 @@
 <body>
 <form class="card" id="f" autocomplete="on">
   <div class="brand">
-    <div class="mark" aria-hidden="true"><span></span><span></span><span></span></div>
-    <div><div class="brand-name">Ledger Desk</div><div class="brand-co" id="sub" style="color:var(--muted)">Sign in with your Trivedi account</div></div>
+    <img class="tv-mark" src="/trivedi-icon.png" alt="" width="44" height="44">
+    <div><div class="brand-name" id="title">Sign in to Trivedi</div><div class="brand-co" id="sub">One account for all your apps</div></div>
   </div>
+  <p class="toapp" id="toApp" hidden></p>
   <div id="setup" hidden>
     <h1 style="font-size:19px">Set up the owner login</h1>
     <p class="muted small" style="margin:6px 0 0">Ledger Desk on this website has no logins yet. Create the owner login with your one-time setup code. You'll invite your friends after this.</p>
@@ -52,6 +64,6 @@
   <p class="lock" id="lockNote" hidden>🔒 Your books are locked with a key made from your password, right here in your browser. The server stores only locked files, plus a locked copy of your key so a forgotten password can be reset by email.</p>
 </form>
 <script src="/books/vault.js"></script>
-<script src="/books/login.js?v=20261215d"></script>
+<script src="/books/login.js?v=20261221a"></script>
 </body>
 </html>

@@ -116,7 +116,7 @@
       api('POST', '/api/me/2fa', { action: 'email-send', email: to }).then(function () { note.tfaStep = 'email'; note.tfaTo = to; note.tfa = ''; view(); }, function (e) { note.tfa = e.message; note.tfa_ok = false; view(); });
     });
     on('tEmailOk', function () { tfaCall({ action: 'email-confirm', code: $('tCode').value }, 'Two-step sign-in is on (email codes).'); });
-    app.querySelectorAll('[data-co]').forEach(function (b) { b.onclick = function () { b.disabled = true; api('POST', '/api/companies/current', { file: b.dataset.co }).catch(function () { /* just open Ledger Desk */ }).then(function () { location.href = '/books/'; }); }; });
+    app.querySelectorAll('[data-co]').forEach(function (b) { b.onclick = function () { b.disabled = true; try { localStorage.setItem('ld-co', b.dataset.co); } catch (e) { } api('POST', '/api/companies/current', { file: b.dataset.co }).catch(function () { /* just open Ledger Desk */ }).then(function () { location.href = '/books/'; }); }; });
     on('coShow', async function () {
       var pw = $('coPw').value; note.co = ''; note.co_ok = false; if (!pw) { note.co = 'Type your password first.'; return view(); }
       $('coShow').disabled = true; $('coShow').textContent = 'Opening…';
@@ -143,7 +143,7 @@
     if (m.needRecovery) throw Object.assign(new Error('x'), { status: 401 });
     me = m; ownerLinks(); return load();
   }).catch(function (e) {
-    if (e.status === 401) { location.replace('/books/login?next=/account'); return; }
+    if (e.status === 401) { location.replace('/signin?next=/account'); return; }
     app.innerHTML = '<div class="card"><p class="err">' + esc(e.message) + '</p></div>';
   });
 })();

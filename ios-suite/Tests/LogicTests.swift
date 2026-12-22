@@ -115,9 +115,9 @@ final class LogicTests: XCTestCase {
     }
 
     func testShortcutsAndInitials() {
-        XCTAssertEqual(Logic.quickActions(Tool.allCases), [.ask, .scan])
-        XCTAssertEqual(Logic.quickActions([.ledger]), [])
-        XCTAssertEqual(Logic.quickActions([.ledger, .pdf]), [.scan])
+        XCTAssertEqual(Logic.quickActions(Tool.allCases), [.ask, .scan, .receipt])
+        XCTAssertEqual(Logic.quickActions([.ledger]), [.receipt])
+        XCTAssertEqual(Logic.quickActions([.ledger, .pdf]), [.scan, .receipt])
         XCTAssertEqual(Logic.initials("Sam Sample"), "SS")
         XCTAssertEqual(Logic.initials("sam"), "S")
         XCTAssertEqual(Logic.initials("sam@example.com"), "S")

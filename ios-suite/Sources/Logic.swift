@@ -34,16 +34,17 @@ enum Tool: String, CaseIterable, Identifiable {
 
 /// A Home shortcut. Each presses something that exists in that app's page (the script answers true once it did).
 enum Quick: String, CaseIterable, Identifiable {
-    case ask, scan
+    case ask, scan, receipt
 
     var id: String { rawValue }
-    var tool: Tool { self == .ask ? .ai : .pdf }
-    var title: String { self == .ask ? "Ask TrivediAI" : "Scan to PDF" }
-    var symbol: String { self == .ask ? "sparkles" : "viewfinder" }
+    var tool: Tool { self == .ask ? .ai : self == .scan ? .pdf : .ledger }
+    var title: String { self == .ask ? "Ask TrivediAI" : self == .scan ? "Scan to PDF" : "Scan a receipt" }
+    var symbol: String { self == .ask ? "sparkles" : self == .scan ? "viewfinder" : "doc.viewfinder" }
     var script: String {
         switch self {
-        case .ask: return "(function(){var n=document.getElementById('new'),q=document.getElementById('q');if(!n||!q)return false;n.click();q.focus();return true})()"
+        case .ask: return "(function(){var a=window.trivediAI;if(a&&a.newChat){a.newChat();a.focusComposer();return true}var n=document.getElementById('new'),q=document.getElementById('q');if(!n||!q)return false;n.click();q.focus();return true})()"
         case .scan: return "(function(){var b=document.querySelector('.mh-nav [data-nav=scan]');if(!b)return false;b.click();return true})()"
+        case .receipt: return "(function(){var L=window.ledgerDeskApp;if(!L||!L.views||!L.views.scan)return false;L.go('scan');return true})()"
         }
     }
 }

@@ -4,11 +4,16 @@
 (function () {
   'use strict';
   const V = window.LDVault, enc = encodeURIComponent;
+  // Inside the Trivedi phone app (it has its own title bar and menu) the page leaves out its own branding: see phone.css
+  try {
+    if (/[?&]inapp=1\b/.test(location.search)) sessionStorage.setItem('ld-inapp', '1');
+    if (window.trivediApp || window.__trivediTool || /TrivediApp/.test(navigator.userAgent) || sessionStorage.getItem('ld-inapp') === '1') document.documentElement.classList.add('inapp');
+  } catch (e) { /* shown as on the web */ }
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   async function api(url, opts) {
     opts = opts || {};
     const r = await fetch(url, Object.assign({ credentials: 'same-origin', cache: 'no-store' }, opts, { headers: Object.assign({ 'X-LD': '1' }, opts.headers || {}) }));
-    if (r.status === 401) { V.forgetKeys(); location.href = '/books/login'; throw new Error('signed out'); }
+    if (r.status === 401) { V.forgetKeys(); location.href = '/signin?next=%2Fbooks%2F'; throw new Error('signed out'); }
     let data = {}; try { data = await r.json(); } catch (e) {}
     if (!r.ok) { const err = new Error(data.error || ('Server error ' + r.status)); err.status = r.status; throw err; }
     return data;
@@ -33,7 +38,7 @@
         <p class="small" id="ulErr" style="color:var(--neg);min-height:18px"></p>
         <div class="toolbar"><button class="btn primary" id="ulGo" type="submit">Unlock</button><button class="link" type="button" id="ulOut">Sign out</button></div></form></div>`;
       document.getElementById('ulPw').focus();
-      document.getElementById('ulOut').onclick = async () => { try { await post('/api/logout', {}); } catch (e) {} location.href = '/books/login'; };
+      document.getElementById('ulOut').onclick = async () => { try { await post('/api/logout', {}); } catch (e) {} location.href = '/signin?next=%2Fbooks%2F'; };
       document.getElementById('ulF').onsubmit = async e => {
         e.preventDefault();
         const b = document.getElementById('ulGo'); b.disabled = true; b.textContent = 'Unlocking…';
@@ -49,11 +54,11 @@
     try { me = await api('/api/me'); }
     catch (e) { if (e.message !== 'signed out') fail('Could not reach Ledger Desk. Check your internet connection, then reload this page.'); return; }
     if (((me.apps && me.apps.books === false) || me.posOnly) && !me.admin) { main.innerHTML = '<div class="empty" style="max-width:460px;margin:12vh auto;text-align:center"><h2 style="margin:0 0 8px">Ledger Desk is not turned on for you</h2><p>Your account is for the store back office. Ask the owner to turn on Ledger Desk.</p><p><a class="btn primary" href="/pos/" style="display:inline-block;padding:10px 18px;text-decoration:none">Open the store back office</a></p></div>'; return; }
-    if (me.needRecovery) { V.forgetKeys(); try { await post('/api/logout', {}); } catch (e) {} location.href = '/books/login'; return; }
+    if (me.needRecovery) { V.forgetKeys(); try { await post('/api/logout', {}); } catch (e) {} location.href = '/signin?next=%2Fbooks%2F'; return; }
     dek = await V.keptKey(me.username);
     if (!dek) dek = await askToUnlock(me);
     if (!me.escrow) (async () => { try { const b = new Uint8Array(await crypto.subtle.exportKey('raw', dek)); let x = ''; for (const c of b) x += String.fromCharCode(c); await post('/api/me/escrow', { dek: btoa(x) }); } catch (e) { /* tried again next time */ } })();   // locked copy so a forgotten password can be reset by email
-    main.innerHTML = '<div class="empty"><span class="spin"></span>Unlocking your books…</div>';
+    main.innerHTML = '<div class="empty"><span class="spin"></span>Unlocking your books…</div><div class="skeleton" aria-hidden="true"><i></i><i></i><i></i><i></i></div>';
     let priv, curRole = 'owner';
     const waitingIn = []; // companies someone is sharing with me that their browser hasn't handed over yet
     const cks = {}; // company file -> that company's own key (unlocked in this browser only)
@@ -81,7 +86,9 @@
       }
       list.sort((a, b) => (a.role === 'owner' ? 0 : 1) - (b.role === 'owner' ? 0 : 1) || a.name.localeCompare(b.name));
       co = { list };
-      cur = c.current && list.some(x => x.file === c.current) ? c.current : (list[0] && list[0].file);
+      // this phone or computer opens the company it had open last; a new one opens the account's last company
+      let mine = null; try { mine = localStorage.getItem('ld-co'); } catch (e) {}
+      cur = [mine, c.current].find(f => f && list.some(x => x.file === f)) || (list[0] && list[0].file);
       if (cur) {
         const b = await api('/api/books?file=' + enc(cur));
         version = b.version; curRole = b.role || 'owner';
@@ -220,7 +227,7 @@
         switchTo: async file => {
           banner('Opening…', 'info');
           await flushed();
-          try { if (creates[file]) await creates[file]; await post('/api/companies/current', { file }); }
+          try { if (creates[file]) await creates[file]; await post('/api/companies/current', { file }); try { localStorage.setItem('ld-co', file); } catch (e) {} }
           catch (e) { banner('Could not switch company: ' + e.message, 'err'); return; }
           location.reload();
         }
@@ -248,7 +255,7 @@
       setTimeout(run, 1500); setInterval(run, 60000);
     }
     main.innerHTML = '';
-    ['core.js', 'xlsx.js', 'merchants.js', 'qbimport.js', 'app.js', 'ai.js', 'server-ui.js', 'statements.js', 'checks.js', 'pdfstmt.js', 'csvstmt.js', 'scanstmt.js', 'aichat.js', 'tax.js', 'aitasks.js', 'business.js', 'journals.js', 'voice.js'].forEach(src => {
+    ['core.js', 'xlsx.js', 'merchants.js', 'qbimport.js', 'app.js', 'ai.js', 'server-ui.js', 'statements.js', 'checks.js', 'pdfstmt.js', 'csvstmt.js', 'scanstmt.js', 'aichat.js', 'tax.js', 'aitasks.js', 'business.js', 'journals.js', 'voice.js', 'scan.js', 'phone.js', 'companies.js'].forEach(src => {
       const s = document.createElement('script'); s.src = src; s.async = false; document.body.appendChild(s);
     });
   }

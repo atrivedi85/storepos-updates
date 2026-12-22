@@ -13,8 +13,8 @@ Category: Business (second: Productivity). Price: Free. Availability: United Sta
 3. **5.1.1(v) Account deletion (high).** The sign-in page lets people create an account, so deletion must be possible in the app. The app links to
    the delete page, but that page only asks for an **e-mail**; Apple normally refuses e-mail-only deletion. Fix on the website: a signed-in
    "Delete my account" button that starts the deletion. Not built.
-4. **1.2 / AI content (medium).** AI creation apps need filtering, reporting, blocking and contact details. Reporting: the app adds "Report"
-   (starts an e-mail). Blocking: the owner approves and can turn off accounts. Filtering: only what the AI model itself refuses.
+4. **1.2 / AI content (medium).** AI creation apps need filtering, reporting, blocking and contact details. Reporting: under an answer, More > "Report this answer" (sent to the
+   owner), and Home > account button > "Report an AI answer" (starts an e-mail). Blocking: the owner approves and can turn off accounts. Filtering: only what the AI model itself refuses.
 5. **2.1 Demo account (certain if missing).** Needs a working login and the Mac switched on.
 6. **5.1.1 Privacy policy (medium).** No page covers Ledger Desk (see urls.md).
 7. **3.1 Payments (low).** Nothing is sold in the app; keep it that way (no "buy" links inside).

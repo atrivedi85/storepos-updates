@@ -26,13 +26,13 @@ website's code only. **Nothing has been tried signed in, on a real iPhone, with 
 | Take a photo | yes (opens the camera) | code; needs a real iPhone |
 | Voice typing: English, Gujarati, Hindi | yes with a note: the web view's own speech typing (Apple's); Gujarati depends on what Apple's speech service supports | test (it exists); speaking needs a real iPhone |
 | Listen (read aloud) | yes (the iPhone's voice) | test (it exists); hearing needs a real iPhone |
-| Copy, Share, Ask again under an answer | yes, added by the app | test (buttons); needs a signed-in check |
+| Copy, Share, Ask again under an answer | yes (the website's own icons) | code; needs a signed-in check |
 | "Ask TrivediAI" shortcut on Home | yes (opens a new chat with the box ready) | screenshot with a made-up page; needs a signed-in check |
-| Report an answer | yes (new; starts an e-mail) | test (button), code |
+| Report an answer | yes (More > Report this answer, sent to the owner) | code; needs a signed-in check |
 | Copy your own message | yes (press and hold, select) | code |
 | Fix spelling as I type, Did you mean | yes (website's) | code |
 | Chat history, delete, Move to project (buttons always visible) | yes | code; needs a signed-in check |
-| Search chats | yes, added by the app | code; needs a signed-in check |
+| Search chats | yes (the website's own search) | code; needs a signed-in check |
 | Projects with notes, Scheduled tasks, Memory, Your apps switches and source chips | yes | code |
 | Saved chats across devices | yes | code |
 | Files handed over from other apps (PDF, picture, Word, Excel, PowerPoint, CSV, text file; 25 MB) | yes with a note: the entry is named "Trivedi"; it asks PdfStudio or TrivediAI when both fit | test (hand-over to a made-up page); not tried from another app |

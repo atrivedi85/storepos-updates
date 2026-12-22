@@ -855,7 +855,7 @@ async function handle(req, res) {
       me.email = t.to; me.tfa = { method: 'email', trusted: (me.tfa && me.tfa.trusted) || [] }; delete SETUP[me.username + ':email']; saveUsers(); log(me.username, 'turned on two-step sign-in by email');
       return send(res, 200, { ok: true });
     }
-    if (b.action === 'app-start') { const secret = b32enc(crypto.randomBytes(20)); SETUP[me.username + ':app'] = secret; return send(res, 200, { secret, uri: 'otpauth://totp/' + encodeURIComponent('Ledger Desk:' + me.username) + '?secret=' + secret + '&issuer=' + encodeURIComponent('Ledger Desk') }); }
+    if (b.action === 'app-start') { const secret = b32enc(crypto.randomBytes(20)); SETUP[me.username + ':app'] = secret; return send(res, 200, { secret, uri: 'otpauth://totp/' + encodeURIComponent('Trivedi:' + (me.email || me.username)) + '?secret=' + secret + '&issuer=Trivedi' }); }
     if (b.action === 'app-confirm') {
       const secret = SETUP[me.username + ':app']; if (!secret || !totpOk(secret, String(b.code || '').replace(/\D/g, ''))) return send(res, 400, { error: 'That code isn\'t right. Check the time on your phone is set automatically.' });
       me.tfa = { method: 'app', secret, trusted: (me.tfa && me.tfa.trusted) || [] }; delete SETUP[me.username + ':app']; saveUsers(); log(me.username, 'turned on two-step sign-in with an authenticator app');

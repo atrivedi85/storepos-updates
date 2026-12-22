@@ -30,7 +30,7 @@ People sign in to the Store POS back office (`/pos`) with the **same Trivedi acc
 - **Store PC** links with `/api/pos/store/link` (signed in once, then only a device token is kept; it proves it controls the store by the relay password).
 - `/api/pos/internal/*` and `/v1/store/<id>/internal/*` are for the servers talking to each other and are refused from the internet.
 - **Invites:** a store owner can invite by email. If the person has no account yet an ordinary Ledger Desk invite is made (7 days, with `inv.pos`), emailed if the site's invite email is set up, otherwise shown as a link to copy. Those accounts are marked `posOnly` (they cannot make Ledger Desk companies until the site owner calls `/api/admin/pos-only` with `value:false`).
-- **Website pages:** `site/index.html`, `download.html`, `account.html` + `account.js`, `site.css`, `account-bar.js` (the account button, top-right on every page; `build-public.sh` adds it to `/pos` and `/books`; PdfStudio adds it in `pdfstudio/build.mjs` and its Worker pages). The sign-in page takes `?next=/path` and returns there.
+- **Website pages:** `site/index.html`, `download.html`, `account.html` + `account.js`, `site.css`, `account-bar.js` (the account button, top-right on every page; `build-public.sh` adds it to `/pos` and `/books`; PdfStudio adds it in `pdfstudio/build.mjs` and its Worker pages). The one Trivedi account sign-in is `/signin` (page `ledger/app/login.html` + `login.js`; `/books/login` still works). It takes `?next=/path` (this website only) and returns there; with none it goes to My account.
 - **Tests:** `node --import ./cloud/test/hooks.mjs --test cloud/test/accounts.test.mjs` runs the real Worker code in Node. `cloud/test/browser.mjs` drives Chromium (see the file header).
 - **My account page lists what I can open (Dec 2026):** `GET /api/my-access` (answered in `index.js`, function `myAccess`) is one read-only answer for `site/account.js`: Ledger Desk's object gives the person's app switches, companies and stores (`acctUser` in `accounts.js`), and the Hotel Desk directory gives the hotels for the account's e-mail (`/internal/access` in `hotel-dir.js`, role per hotel; the master gets every hotel). Only names, ids and roles. If one side fails the other is still returned, with a note in `notes`. An app the owner switched off for the person is hidden; an app with nothing in it shows one grey line. The "Open" buttons are plain links: hotels go to `/hotel/#hotel=<id>` (Hotel Desk switches to it after sign-in, and the server still checks access: Open for the master, Switch for a login that has it), companies call `/api/companies/current` then go to `/books/`, stores go to `/pos/?store=<id>`. Company names are locked with the books key, so the page shows "My company 1" until the person types their password ("Show names"). Test: `cloud/test/my-access.test.mjs`.
 
@@ -49,6 +49,18 @@ The private key that signs license keys is NOT on the server: keys are still mad
 **Making licenses on the website (same day):** `POST /api/poscode/new {store, exp, machine}` (site owner, two-step sign-in must be ON) signs a normal `SPOS-` key with the server's own Ed25519 key
 (`signer()`: made once on first use, kept in table `pos_lic`, private half never leaves the Ledger object) and returns a short code; `POST /api/poscode/key {code}` gives the owner the long key; `GET /api/poscode/pub`
 returns the public half, which is built in as `LIC_PUB2_DER` here and `LIC_PUB2` in Store POS 1.24+. If the Ledger object's storage were ever wiped, a new key would be made and Store POS would need its new public half.
+
+## TrivediAI chat page on phones and inside the owner's apps (Dec 21 2026)
+Phone layout = window 600 px or less (`site/ai/phone.css`, class `ph` on `<html>`): menu / model / new chat on top, modes behind the + button,
+switches in menu > Settings, chat history in a drawer with search.
+"In app" (class `inapp`: hides the account button, brand and app download links) is on when ANY of these is true: `?inapp=1`,
+a user agent containing `TrivediApp`, or `window.trivediApp` set before the page loads.
+The app may set the CSS variable `--app-bottom-inset` on `<html>` when its own bar covers the bottom of the page.
+Hooks (`window.trivediAI`, event `trivediai-ready`): `newChat()`, `openHistory()`, `closeHistory()`, `openSettings()`, `focusComposer()`,
+`back()` (false when there is nothing to close), `shareIn(text, files)` (files: File objects or `{name, mime, b64}`).
+"Report this answer" (the three dots under an answer): `POST /api/tai/report` in `src/ai.js`, table `tai_report` (with a copy of the answer),
+10 new an hour per person, newest 500 kept, removed with the account. The owner reads them in TrivediAI > menu > Settings > Reported answers
+(`GET /api/tai/reports`, `POST /api/tai/reports/done`).
 
 ## FlyFast (`/flyfast`, Dec 13 2026)
 

@@ -276,7 +276,7 @@ button.payee { text-align: left; font: inherit; font-weight: 500; }
   .nav-open #ledgerSidebar { visibility: visible; box-shadow: 14px 0 38px #101d1530; }
   .nav-backdrop { display: block; position: fixed; inset: 0 0 calc(54px + env(safe-area-inset-bottom)); z-index: 11; padding: 0; border: 0; background: #0e201966; }
   .mobile-nav {
-    z-index: 13; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px;
+    z-index: 13; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px;
     padding: 5px 5px calc(5px + env(safe-area-inset-bottom)); background: var(--panel); border-top: 1px solid var(--workspace-edge);
   }
   .mobile-nav button {
@@ -291,6 +291,74 @@ button.payee { text-align: left; font: inherit; font-weight: 500; }
   .dashboard-summary { gap: 6px; }
   .dashboard-summary .kpi { padding: 9px 7px; }
   .workspace .toolbar { max-width: 100%; }
+}
+
+/* The company button at the top of every screen, and its list (companies.js) */
+.co-switch {
+  display: flex; align-items: center; gap: 10px; min-width: 0; max-width: 380px; min-height: 44px; padding: 4px 12px;
+  border: 1px solid var(--workspace-edge); border-radius: 10px; background: var(--workspace-side); color: var(--ink); cursor: pointer; text-align: left;
+}
+.co-switch:hover, .co-switch:focus-visible { border-color: var(--workspace-accent); }
+.co-switch-text { display: grid; min-width: 0; }
+.co-switch small { color: var(--workspace-muted); font-size: 10px; text-transform: uppercase; letter-spacing: .075em; line-height: 1.2; }
+.co-switch b { font-size: 14px; line-height: 1.2; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.co-switch-caret { flex: none; margin-left: auto; width: 8px; height: 8px; border-right: 2px solid var(--workspace-accent); border-bottom: 2px solid var(--workspace-accent); transform: translateY(-2px) rotate(45deg); }
+.co-switch ~ .search-trigger { margin-right: auto; }
+#coSheet { border: 1px solid var(--workspace-edge); border-radius: 14px; background: var(--panel); color: var(--ink); padding: 14px; width: min(100% - 24px, 460px); max-height: min(80vh, 680px); margin: min(10vh, 88px) auto auto; box-shadow: 0 24px 80px #0c1d2340; }
+#coSheet::backdrop { background: #12272199; }
+.co-sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.co-sheet-head h2 { margin: 0; font-size: 17px; }
+.co-sheet-head .btn { min-height: 44px; }
+#coFind { width: 100%; min-height: 44px; margin-bottom: 8px; padding: 9px 12px; font-size: 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+#coRows { display: grid; gap: 4px; }
+.co-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 52px; padding: 9px 14px; border: 1px solid var(--workspace-edge); border-radius: 10px; background: transparent; cursor: pointer; text-align: left; font-size: 15px; }
+.co-row span { min-width: 0; overflow-wrap: anywhere; }
+.co-row i { font-style: normal; font-weight: 700; color: var(--workspace-accent); }
+.co-row:hover, .co-row:focus-visible { border-color: var(--workspace-accent); }
+.co-row.on { background: var(--workspace-selected); border-color: var(--workspace-accent); font-weight: 700; }
+.co-add { margin-top: 8px; border-style: dashed; color: var(--workspace-accent); font-weight: 650; }
+.co-none { padding: 10px; }
+
+/* Scan a bill or receipt (scan.js) */
+.scan-box { max-width: 560px; }
+.scan-buttons { display: grid; gap: 8px; margin-top: 12px; }
+.scan-big { min-height: 48px; font-size: 15px; }
+.scan-link { min-height: 44px; }
+.scan-pages { display: flex; gap: 10px; overflow-x: auto; margin-bottom: 10px; }
+.scan-pages figure { margin: 0; flex: 0 0 auto; width: 104px; display: grid; gap: 4px; }
+.scan-pages figure:only-child { width: 100%; }
+.scan-thumb { padding: 0; border: 1px solid var(--line); border-radius: 8px; background: #fff; overflow: hidden; cursor: zoom-in; }
+.scan-thumb img { display: block; width: 100%; height: 138px; object-fit: cover; object-position: top; }
+.scan-pages figure:only-child .scan-thumb img { height: 260px; object-fit: contain; }
+.scan-x { min-height: 44px; }
+.scan-full { display: block; width: 100%; margin-bottom: 8px; border-radius: 6px; background: #fff; }
+.scan-review .field { margin-top: 10px; }
+.scan-review input, .scan-review select { width: 100%; min-width: 0; min-height: 44px; font-size: 16px; }
+.scan-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 10px; align-items: start; }
+.field.flagged input, .field.flagged select { border-color: var(--warn); border-width: 2px; }
+.scan-flag { display: block; margin-top: 3px; padding: 4px 8px; border-radius: 6px; background: var(--warn-soft); color: var(--warn); font-size: 12px; font-weight: 600; }
+.scan-how { display: block; margin-top: 3px; color: var(--workspace-accent); font-size: 12px; font-weight: 600; }
+.scan-lines { margin-top: 10px; }
+.scan-lines summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
+.scan-lines ul { list-style: none; margin: 0; padding: 0; }
+.scan-lines li { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+.scan-note, .scan-dup { margin: 10px 0; padding: 12px; border: 1px solid var(--warn); border-radius: 10px; background: var(--warn-soft); }
+.scan-note .btn { margin-top: 8px; min-height: 44px; }
+.scan-dup-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; }
+.scan-dup-row .btn { min-height: 44px; }
+.scan-done { text-align: center; }
+.scan-tick { width: 62px; height: 62px; margin: 4px auto 8px; border-radius: 50%; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); font-size: 32px; font-weight: 700; }
+.scan-done-title { font-size: 18px; font-weight: 700; margin: 0; }
+@media (max-width: 760px) {
+  .co-switch { flex: 1; max-width: none; }
+  .co-switch b { font-size: 15px; }
+  .co-switch ~ .search-trigger { flex: none; margin: 0; width: 44px; min-height: 44px; justify-content: center; padding: 0; }
+  .co-switch ~ .search-trigger > span:not(.search-icon) { display: none; }
+  .co-switch ~ .search-trigger .search-icon { margin: 0; }
+  #coSheet { width: 100%; max-width: 100%; margin: auto 0 0; border-radius: 18px 18px 0 0; max-height: 85vh; padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
+  .workspace .scan-cta { flex: 1 0 100%; min-height: 48px; font-size: 15px; }
+  .mobile-nav button.scan-tab { font-weight: 700; color: var(--workspace-accent); }
+  .scan-box { padding: 12px; }
 }
 
 /* Sales and purchase documents */

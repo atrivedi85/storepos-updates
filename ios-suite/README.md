@@ -15,11 +15,12 @@ Look and words follow the Android app (`android-suite/`, DESIGN section of its R
 | `Resources/shim.js` | helper put into the website's pages (printing, PdfStudio calls, files into TrivediAI, buttons under answers) |
 | `TRIVEDIAI-PARITY.md`, `appstore/` | what matches the old app; App Store listing drafts and review risks |
 
-Look: no bar of the app's own over Ledger Desk, PdfStudio or TrivediAI (the page's header leads); one standard tab bar (a rail on iPad);
-Home has the date, a greeting, the three apps as equal rows, two shortcuts (Ask TrivediAI, Scan to PDF) and the account button. Inside the
-app `shim.js` (`SKIN`, the same list as Android's) moves Ledger Desk's and PdfStudio's own bottom tabs to the top and restyles the sign-in
-page as "Trivedi". Download links for other platforms and PdfStudio's free-trial offer are hidden (App Store rules). The app links
-https://trivedipos.com/trivedi-privacy (branch `trivedi-suite-store`: **merge it before release**). Pages also get `?inapp=1`, `TrivediApp/<version>` in the user agent and `window.trivediApp`. A sign-in always ends on Home.
+Look (same as the Android app): no bar of the app's own over Ledger Desk, PdfStudio or TrivediAI (the page leads). On iPhone, Home has a
+standard tab bar; inside an app there is only a slim **Apps** row under the page (Home, the apps, Account and settings), so there are never two
+bottom bars. iPad has a rail on the left. Home: date, greeting, the three apps as equal rows, shortcuts (Ask TrivediAI, Scan to PDF, Scan a
+receipt), account button. Ledger Desk, TrivediAI and the sign-in card know they are in the app (`?inapp=1`, `TrivediApp/<version>`,
+`window.trivediApp`) and are not restyled. `shim.js` (`SKIN`) only hides download links and PdfStudio's free-trial offer (App Store rules),
+moves PdfStudio's own bottom tabs to the top, and hides website headers on the account and privacy pages.
 
 The neutral "Sign in to Trivedi" card (branch `unified-signin`) keeps the address `/signin`, so nothing changes here when it goes live.
 
@@ -32,8 +33,8 @@ Downloads go to the app's own folder, visible in the Files app as "Trivedi". The
 `ios.yml` (matrix `ios-suite`): simulator build, then `ci.sh` (XCTest on a simulator, screenshots of made-up screens at 1320x2868 and
 2064x2752; artifact `suite-ios-screenshots`, and a `SCREENSHOTS_TREE=` line in the log of branch builds). Nothing is signed or uploaded.
 On a Mac: `brew install xcodegen`, `cd ios-suite && xcodegen generate`, open `Trivedi.xcodeproj`. Pictures: `python3 gen_icons.py`.
-Demo screens (debug builds): launch argument `-demo home|off|one|profile|ledger|pdf|ai|saved|offline|signin|quickask|quickscan`. The three demo pages are
-the website's real stylesheets around made-up words (copied from the Android app's demo pages; refresh them if the website's look changes).
+Demo screens (debug builds): launch argument `-demo home|off|one|profile|ledger|pdf|ai|saved|offline|signin|quickask|quickscan|quickreceipt`. The demo pages are the
+website's real styles around made-up words (copied from the Android app's demo pages; refresh them if the website's look changes).
 
 ## Steps still to do (owner / main session)
 
@@ -43,7 +44,7 @@ the website's real stylesheets around made-up words (copied from the Android app
    `IOS_SUITE_TESTFLIGHT` = `yes`. Without it the upload steps for this app are skipped. Then run "iPhone / iPad apps" (or push).
 4. TestFlight: add testers; try on a real iPhone and iPad: sign in with two-step, Trust this device, all three apps, mic, camera, Listen,
    downloads, printing, "Open in Trivedi", app lock.
-5. Website: merge `trivedi-suite-store` (the privacy page), and add an in-account "Delete my account" button (see `appstore/README.md`, risks).
+5. Website: add an in-account "Delete my account" button (see `appstore/README.md`, risks).
 6. Listing: paste `appstore/` texts; screenshots iPhone 6.9" 1320x2868 and iPad 13" 2064x2752 (made-up data; the CI ones can be used
    once they show what the owner wants); create the demo login with made-up data and type it into App Store Connect.
 7. **The owner** clicks Save on App Privacy and Age Rating, and does the final Submit. Nobody else submits.

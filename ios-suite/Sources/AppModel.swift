@@ -548,8 +548,8 @@ final class AppModel: ObservableObject, PaneHost {
         case "profile":
             stub(.ledger); screen = .home
             Task { try? await Task.sleep(nanoseconds: 1_500_000_000); showProfile = true }
-        case "quickscan", "quickask":
-            let q: Quick = d == "quickask" ? .ask : .scan
+        case "quickscan", "quickask", "quickreceipt":
+            let q: Quick = d == "quickask" ? .ask : d == "quickscan" ? .scan : .receipt
             stub(q.tool); screen = .home
             Task { try? await Task.sleep(nanoseconds: 1_500_000_000); quick(q) }
         default:

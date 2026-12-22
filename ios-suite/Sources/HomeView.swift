@@ -82,7 +82,7 @@ struct HomeView: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Shortcuts").font(.subheadline.weight(.semibold)).foregroundColor(Theme.mist).padding(.leading, 4)
                 .accessibilityAddTraits(.isHeader)
-            let layout = stacked ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
+            let layout = stacked || list.count > 2 ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
             layout {
                 ForEach(list) { q in
                     Button { model.quick(q) } label: {

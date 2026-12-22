@@ -23,13 +23,18 @@ struct RootView: View {
                     if model.screen == .page { PageBar(model: model) }
                     content
                     if let file = model.saved { SavedBar(model: model, file: file) }
-                    if model.screen == .signIn {
+                    if model.screen == .signIn, let gate = model.gate {
+                        PageFoot(pane: gate) {
                         Button { model.openPage("/trivedi-privacy") } label: {
                             Text("Privacy policy").font(.footnote).foregroundColor(Theme.mist).frame(minWidth: 120, minHeight: 44)
                         }
                         .buttonStyle(PressStyle())
+                        }
                     }
-                    if model.switcher && !rail && !typing { TabBar(model: model) }
+                    if model.switcher && !rail && !typing {
+                        // inside an app its own page has a bottom bar (or message box): a slim row then, never a second tab bar
+                        if model.screen == .tool { AppsRow(model: model) } else { TabBar(model: model) }
+                    }
                 }
                 .background(alignment: .top) { StatusStrip(model: model) }
             }
@@ -80,6 +85,15 @@ struct RootView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .animation(still ? nil : .easeOut(duration: 0.16), value: model.screen)
+    }
+}
+
+/// The space under a page, in the page's own colour.
+struct PageFoot<Content: View>: View {
+    @ObservedObject var pane: WebPane
+    @ViewBuilder var content: Content
+    var body: some View {
+        content.frame(maxWidth: .infinity).background(Color(uiColor: pane.topColor ?? Theme.nightUI).ignoresSafeArea(edges: .bottom))
     }
 }
 
@@ -185,6 +199,38 @@ struct TabBar: UIViewRepresentable {
         context.coordinator.pick = { t in if let t = t { model.open(t) } else { model.showHome() } }
         let index = model.screen == .tool ? (tools.firstIndex(of: model.current).map { $0 + 1 }) : model.screen == .home ? 0 : nil
         bar.selectedItem = index.flatMap { bar.items?[$0] }
+    }
+}
+
+/// On a phone, inside an app: one slim "Apps" row under the page, the same as the Android app.
+struct AppsRow: View {
+    @ObservedObject var model: AppModel
+
+    var body: some View {
+        Menu {
+            Button { model.showHome() } label: { Label("Home", systemImage: "house") }
+            ForEach(model.enabled) { t in
+                Button { model.open(t) } label: {
+                    Label(t == model.current ? "\(t.title) (open now)" : t.title, systemImage: t == model.current ? "checkmark" : Theme.symbol(t))
+                }
+            }
+            Button { model.showProfile = true } label: { Label("Account and settings", systemImage: "person.crop.circle") }
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "square.grid.2x2.fill").foregroundColor(Theme.amber)
+                Text("Apps").foregroundColor(Theme.paper)
+                Image(systemName: "chevron.up").font(.caption2.weight(.bold)).foregroundColor(Theme.mist)
+            }
+            .font(.footnote.weight(.semibold))
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .menuOrder(.fixed)
+        .background(Theme.night)
+        .overlay(alignment: .top) { Theme.line.frame(height: 0.5) }
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+        .accessibilityLabel("Apps. \(model.current.title) is open. Switch app or open settings")
+        .accessibilityIdentifier("apps-row")
     }
 }
 

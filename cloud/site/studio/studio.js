@@ -145,7 +145,7 @@
       if (!s.online) { S.jobs = []; return; }
       return api('GET', '/api/studio/jobs').then(function (d) { S.jobs = d.jobs || []; }, function () { /* keep the last list */ });
     }).then(function () { if (!S.busy) view(); }, function (e) {
-      if (e.status === 401) { location.replace('/books/login?next=/studio/'); return; }
+      if (e.status === 401) { location.replace('/signin?next=/studio/'); return; }
       app.innerHTML = '<div class="card"><h2>' + (e.status === 403 ? 'This page is private' : 'Could not load') + '</h2><p>' + esc(e.status === 403 ? 'It is only for the site owner.' : e.message) + '</p></div>'; stop = true;
     });
   }
