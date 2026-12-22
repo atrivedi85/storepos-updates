@@ -26,11 +26,17 @@ For the owner and his staff, one-handed on a phone. Calm and quiet: the page you
 
 **No frame** (what changed on Dec 21, after the owner tried it on his phone: "it doesn't really look that polished")
 - No app bar over the three apps: each page's own header leads, and the status bar takes its colour. Before, there were two headers.
-- One bottom bar: Home, the apps, More (reload, account, app lock, privacy, sign out). Ledger Desk's and PdfStudio's own bottom tabs move to the top of their page inside the app.
-- Home is three equal rows (before: one giant and two small), a live Mac line on TrivediAI, two shortcuts, and the account button at the top right.
+- Never two bottom bars. On a phone, inside an app, the app shows only a slim 40dp **Apps** row (tap or swipe up: Home, Ledger Desk, PdfStudio, TrivediAI, Account and settings). Wider than 760dp (tablets), where no page has a bottom bar, the app keeps its tabs: Home, the apps, More.
+- Home is three equal rows (before: one giant and two small), a live Mac line on TrivediAI, shortcuts ("Scan a receipt" appears once the website's Ledger Desk has scanning: `/books/scan.js`), and the account button at the top right.
 - Sign-in: no floating box and no app bar; the app mark, "Trivedi" and the fields sit on the app's background, with the privacy link at the bottom.
 
-**How the pages are touched:** only inside this app, by one style sheet the app adds (`SKIN` at the top of `assets/shim.js`, every selector in that one list). The website's files are not changed. If the website renames something, that rule does nothing and the page shows as on any phone: check the pictures after big web changes.
+**Telling the pages** they are inside the app, three ways: `?inapp=1` on every address the app opens, `TrivediApp/<version>` in the web view's name, and `window.trivediApp = {platform:'android', version}` before the page's scripts run.
+
+**A page that knows the app** says so (`class="inapp"` on `<html>`, `window.trivediAI.inApp`, or the sign-in card's `.tv-mark`). Then the app's layout changes are not applied to it, the Apps row lies over the bottom of the page, and both `--app-bottom-inset` and `--host-bottom-inset` are set to the row's height (0 otherwise). A page that does not say so gets the changes below, and the row sits under it.
+
+**Back:** preview window, then the page's own hook (`window.trivediAI.back()`, `window.pdfAndroidBack()`; for Ledger Desk the helper closes its sheets, boxes and More screen), then page history, then Home.
+
+**How the older pages are touched:** only inside this app, by one style sheet the app adds (`SKIN` at the top of `assets/shim.js`, every selector in that one list). The website's files are not changed. If the website renames something, that rule does nothing and the page shows as on any phone: check the pictures after big web changes.
 
 ## Code
 
@@ -41,7 +47,7 @@ For the owner and his staff, one-handed on a phone. Calm and quiet: the page you
 | `Home.java`, `Ui.java` | Home, and the look (colours, buttons, sheets, error screens) |
 | `assets/shim.js` | helper put into the website's pages: saving, printing, copy, share, speech, job watching, chat search |
 | `Jobs.java`, `Voice.java`, `Lock.java`, `SharedIn.java`, `Files.java` | notices, speech typing, app lock, share / open with, Downloads |
-| `Demo.java`, `src/debug/assets/demo/` | made-up screens for pictures and the self-test (debug builds only; they use the website's real style sheets) |
+| `Demo.java`, `src/debug/assets/demo/` | made-up screens for pictures and the self-test (debug builds only; they use the website's real style sheets). `next-*.html` are still copies of the redesigned pages that are not live yet: delete them once those are live |
 
 `TRIVEDIAI-PARITY.md` compares this with the separate TrivediAI and PdfStudio Android apps.
 
