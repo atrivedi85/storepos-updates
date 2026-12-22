@@ -93,7 +93,13 @@ async function page(re, ms = 30000) {
         const find = sel.startsWith('js:') ? sel.slice(3) : `document.querySelector(${JSON.stringify(sel)})`;
         await wait(() => ev(`(()=>{const e=${find};if(e)e.scrollIntoView({block:'center',inline:'center',behavior:'instant'});return !!e})()`), 'element ' + sel, 15000);
         await sleep(500);
-        const r = await wait(() => ev(`(()=>{const e=${find};if(!e)return null;e.scrollIntoView({block:'center',inline:'center',behavior:'instant'});const r=e.getBoundingClientRect();return r.width?{x:r.x+r.width/2,y:r.y+r.height/2}:null})()`), 'element ' + sel, 15000);
+        // A finger goes where the thing is now: wait until it has stopped moving (the keyboard sliding up resizes and scrolls the page).
+        let last = '', same = 0;
+        const r = await wait(async () => {
+          const v = await ev(`(()=>{const e=${find};if(!e)return null;e.scrollIntoView({block:'center',inline:'center',behavior:'instant'});const r=e.getBoundingClientRect();return r.width?{x:r.x+r.width/2,y:r.y+r.height/2,vh:visualViewport.height}:null})()`);
+          const now = JSON.stringify(v); same = v && now === last ? same + 1 : 0; last = now;
+          return same >= 2 && { x: v.x, y: v.y };
+        }, 'element ' + sel + ' to hold still', 15000);
         await c.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [r] });
         await c.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
         await sleep(900);
@@ -598,6 +604,8 @@ await check('delete account (a made-up login), then the app is signed out', asyn
   await p.tap('js:[...document.querySelectorAll("button")].find(b=>b.textContent==="Continue")');
   const word = await p.until("(/Type (\\S+) to confirm/.exec(document.body.innerText)||[])[1]", 'the confirm word');
   await p.type('input[name=password]', PASSWORD); await p.type('input[name=confirm]', word);
+  // the keyboard comes up late on the slow test phone and moves the button: wait for it (tap then waits for the page to hold still)
+  await wait(ime, 'the keyboard', 20000);
   await p.tap('form button[type=submit]');
   await p.until("/has been deleted/.test(document.body.innerText)", 'deleted', 30000); shot('45-deleted');
   need(/"exists":false/.test(control('user?user=' + USERS.drew)), 'still there');
