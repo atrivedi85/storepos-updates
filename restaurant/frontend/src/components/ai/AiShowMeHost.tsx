@@ -283,11 +283,13 @@ function Running({ request }: { request: AiShowRequest }) {
       viewportWidth - EDGE * 2,
     );
     const left = alignEnd ? field.left + field.width + RING - width : field.left - RING;
+    // Centred on the field, so a small line of text is covered evenly and its neighbours stay readable.
+    const height = Math.max(32, field.height + RING * 2);
     chip = {
-      top: field.top - RING,
+      top: field.top + field.height / 2 - height / 2,
       left: clamp(left, EDGE, viewportWidth - width - EDGE),
       width,
-      height: Math.max(40, field.height + RING * 2),
+      height,
     };
   }
 
