@@ -17,6 +17,7 @@ import { SAFETY_RULES } from '../src/ai-safety.js';
 import { MEDIA_OFF } from '../src/ai.js';
 import crypto from 'node:crypto';
 import { parseMail } from '../src/ai-mail.js';
+import { useFakeMail, sent, body, to } from './fake-smtp.mjs';
 globalThis.window = globalThis;
 await import('../../ledger/app/vault.js');
 const V = globalThis.LDVault, PW = 'correct horse battery';
@@ -415,7 +416,13 @@ test('a reset by the owner or by e-mail link erases that person\'s connections, 
   assert.equal((await gus.b.call('POST', '/api/admin/reset-link', { username: fay.addr })).status, 403);
   assert.equal((await owner.call('POST', '/api/admin/reset', { username: fay.addr, auth: temp })).status, 410);
   assert.deepEqual(rows(fay.addr), ['cal', 'gmail'], 'a refused reset changes nothing');
-  assert.equal((await resetByLink(fay.addr, 'temporary horse battery', '10.0.2.8')).status, 200);
+  // the admin "Send a reset link" path, start to end: the link goes to the person's own e-mail, and using it erases
+  useFakeMail(L);
+  assert.equal((await owner.call('POST', '/api/admin/reset-link', { username: fay.addr })).status, 200);
+  await until(async () => sent.some(m => to(m).includes(fay.addr) && /reset=[a-f0-9]{64}/.test(body(m))), 'the reset e-mail');
+  assert.deepEqual(rows(fay.addr), ['cal', 'gmail'], 'sending the link changes nothing');
+  const link = /reset=([a-f0-9]{64})/.exec(body(sent.find(m => to(m).includes(fay.addr) && /reset=[a-f0-9]{64}/.test(body(m)))))[1];
+  assert.equal((await new Br('10.0.2.8').call('POST', '/api/reset', { token: link, auth: await V.authFor(fay.addr, 'temporary horse battery') })).status, 200);
   assert.deepEqual(rows(fay.addr), []);
   assert.equal((await owner.call('POST', '/api/admin/2fa-reset', { username: gus.addr })).status, 200);
   assert.deepEqual(rows(gus.addr), []);
