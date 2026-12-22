@@ -139,7 +139,10 @@ async function ocrChecks(page, bytes, rightClick = false) {
   await openPdf(page, bytes);
   await atPage(page, 1);
   const snapshot = await pixels(page, 1);
-  await page.locator('[data-action=ocr]').click();
+  if (await page.locator('#mdocBar').isVisible()) {   // phones: Text in the bottom bar, then Make searchable
+    await page.locator('#mdocBar [data-doc=text]').click();
+    await page.locator('.msheet [data-id=ocr]').click();
+  } else await page.locator('[data-action=ocr]').click();
   await page.getByRole('button', { name: 'Recognize text', exact: true }).last().click();
   await page.getByText('Text is ready to select and copy on 1 page.').waitFor({ timeout: 30_000 });
   const text = await page.evaluate(async () => (await window.app.active.getText(1)).text);

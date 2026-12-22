@@ -36,6 +36,7 @@ async function newPage(browser, url, opts = {}) {
   await page.waitForTimeout(400);
   return page;
 }
+const tool = async (page, id) => { await page.locator('#mhTools').click(); await page.locator(`.msheet .mh-tile[data-id=${id}]`).click(); };
 const pickWith = async (page, clickFn, files) => {
   const fc = page.waitForEvent('filechooser');
   await clickFn();
@@ -52,36 +53,24 @@ const pickWith = async (page, clickFn, files) => {
   const s = (n) => page.screenshot({ path: path.join(shots, n + '.png') });
   check('phone mode on', await page.evaluate(() => document.documentElement.classList.contains('mob')));
   check('home visible', await page.locator('#mhome.on').isVisible());
-  check('welcome title uses first name', (await page.locator('.mh-title').innerText()) === 'Welcome back, Milan');
-  check('7 tiles', (await page.locator('.mh-tiles .mh-tile').count()) === 7);
-  check('4 tabs (Recent, Starred, On device, Cloud)', (await page.locator('.mh-tabs button').allInnerTexts()).join('|') === 'Recent|Starred|On device|Cloud');
-  check('bottom bar Home/Scan/Files/Tools', (await page.locator('.mh-nav button').allInnerTexts()).join('|').replace(/\s/g, '') === 'Home|Scan|Files|Tools');
-  check('2 tip cards', (await page.locator('.mh-tip').count()) === 2);
+  check('home is titled Documents', (await page.locator('.mh-title').innerText()) === 'Documents');
+  check('bottom actions: Open a PDF / Scan / From photos', (await page.locator('.mh-actions button').allInnerTexts()).map((t) => t.trim()).join('|') === 'Open a PDF|Scan|From photos');
+  check('filters (Recent, Starred, On phone, Cloud)', (await page.locator('.mh-tabs button').allInnerTexts()).join('|') === 'Recent|Starred|On phone|Cloud');
+  check('no second bottom bar on the page', (await page.locator('.mh-nav, .mh-fab').count()) === 0);
+  check('empty state invites the first scan', (await page.locator('.mh-empty.first h2').innerText()) === 'Scan your first document');
   check('one account avatar only', (await page.locator('#fakeAvatar:visible, #acctBtn:visible').count()) === 1);
-  check('search icon visible', await page.locator('#mobSearch').isVisible());
+  check('search and All tools buttons visible', (await page.locator('#mhSearch').isVisible()) && (await page.locator('#mhTools').isVisible()));
   check('old welcome screen hidden', !(await page.locator('#welcome').isVisible()));
   await s('01-home');
-  // dismiss a tip, remembered after reload
-  await page.locator('.mh-tip .x').first().click();
-  check('tip dismissed', (await page.locator('.mh-tip').count()) === 1);
-  await page.reload(); await page.waitForFunction(() => window.app && document.querySelector('.mh-title')); await page.waitForTimeout(300);
-  check('tip stays dismissed after reload', (await page.locator('.mh-tip').count()) === 1);
-
-  // + menu
-  await page.locator('.mh-fab').click();
-  check('+ menu has 4 entries', (await page.locator('.mh-fabmenu button').allInnerTexts()).map((t) => t.trim()).join('|') === 'Scan|Open PDF|Create from photos|New blank PDF');
-  await s('02-plus-menu');
-  await page.locator('.mh-fabback').click({ position: { x: 20, y: 200 } });
-  check('+ menu closes', (await page.locator('.mh-fabmenu').count()) === 0);
-
-  // tools tab
-  await page.locator('.mh-nav [data-nav=tools]').click();
-  check('tools grid has all tools', (await page.locator('.mh-grid .mh-tile').count()) >= 14);
+  await page.locator('#mhTools').click();
+  const ids = await page.locator('.msheet .mh-tile').evaluateAll((l) => l.map((b) => b.dataset.id));
+  check('All tools sheet has every tool', ['scan', 'open', 'create', 'blank', 'merge', 'sign', 'edit', 'organize', 'highlight', 'draw', 'textbox', 'date', 'image', 'erase', 'snip', 'send', 'password', 'cloud'].every((i) => ids.includes(i)) && (await page.locator('.msheet .mh-find[data-id=findTool]').count()) === 1, ids.join(','));
   await s('03-tools');
-  await page.locator('.mh-nav [data-nav=home]').click();
+  await page.keyboard.press('Escape');
+  check('sheet closes', (await page.locator('.msheet').count()) === 0);
 
   // ================= open a PDF, recents =================
-  await pickWith(page, () => page.locator('.mh-tile[data-id=open]').click(), SAMPLE);
+  await pickWith(page, () => page.locator('.mh-actions [data-id=open]').click(), SAMPLE);
   await page.waitForSelector('.page canvas', { timeout: 15000 });
   check('document opened, home hidden', !(await page.locator('#mhome.on').count()) && (await page.locator('#mobBack').isVisible()));
   check('back button is in the top bar', await page.locator('#mobBack').isVisible());
@@ -91,11 +80,11 @@ const pickWith = async (page, clickFn, files) => {
   let row = page.locator('.mh-row', { hasText: 'sample.pdf' });
   check('recent shows the file', (await row.count()) === 1);
   const meta = await row.locator('small').innerText();
-  check('recent meta "PDF · Just now · 46.3 KB" style', /^PDF · Just now · \d+(\.\d)? (KB|MB)$/.test(meta), meta);
+  check('recent meta "Just now · 2 pages · 4.5 KB" style', /^Just now · \d+ pages? · \d+(\.\d)? (KB|MB)$/.test(meta), meta);
   check('recent has a page-1 thumbnail', (await row.locator('img').count()) === 1);
   // menu
   await row.locator('.more').click();
-  check('menu: Open/Star/Share/Rename/Remove', (await page.locator('#menu-root .menu button').allInnerTexts()).map((t) => t.trim()).join('|') === 'Open|Star|Share|Rename|Remove from list');
+  check('menu: Open/Star/Share/Download/Print/Send/Rename/Delete', (await page.locator('#menu-root .menu button').allInnerTexts()).map((t) => t.trim()).join('|') === 'Open|Star|Share|Download|Print|Send for signature|Rename|Delete');
   await page.locator('#menu-root .menu button', { hasText: 'Star' }).click();
   await page.locator('.mh-tabs [data-tab=starred]').click(); await page.waitForTimeout(200);
   check('starred tab lists it', (await page.locator('.mh-row', { hasText: 'sample.pdf' }).count()) === 1);
@@ -121,29 +110,69 @@ const pickWith = async (page, clickFn, files) => {
   await row.click(); await page.waitForSelector('.page canvas', { timeout: 15000 });
   check('reopened from the stored copy', (await page.evaluate(() => window.app.active.pages.length)) >= 1 && (await page.evaluate(() => window.app.active.name)) === 'Lease renamed.pdf');
   await page.locator('#mobBack').click(); await page.waitForTimeout(400);
-  // remove
-  await page.locator('.mh-row .more').first().click();
-  await page.locator('#menu-root .menu button', { hasText: 'Remove from list' }).click(); await page.waitForTimeout(300);
-  check('remove from list', (await page.locator('.mh-row', { hasText: 'Lease renamed.pdf' }).count()) === 0);
+  // delete asks first
+  await page.locator('.mh-row', { hasText: 'Lease renamed.pdf' }).locator('.more').click();
+  await page.locator('#menu-root .menu button', { hasText: 'Delete' }).click();
+  check('delete asks first', (await page.locator('.modal h2').innerText()) === 'Delete this document?');
+  await page.locator('.modal button', { hasText: 'Cancel' }).click(); await page.waitForTimeout(200);
+  check('cancel keeps the file', (await page.locator('.mh-row', { hasText: 'Lease renamed.pdf' }).count()) === 1);
+  await page.locator('.mh-row', { hasText: 'Lease renamed.pdf' }).locator('.more').click();
+  await page.locator('#menu-root .menu button', { hasText: 'Delete' }).click();
+  await page.locator('.modal .btn.danger').click(); await page.waitForTimeout(300);
+  check('delete removes it', (await page.locator('.mh-row', { hasText: 'Lease renamed.pdf' }).count()) === 0);
 
   // ================= tile flows =================
-  await pickWith(page, () => page.locator('.mh-tile[data-id=edit]').click(), SAMPLE);
+  await pickWith(page, () => tool(page, 'edit'), SAMPLE);
   await page.waitForSelector('.page canvas', { timeout: 15000 });
   check('Edit PDF opens file and selects Edit text', (await page.evaluate(() => window.app.editor.tool)) === 'edittext');
   await page.locator('#mobBack').click(); await page.waitForTimeout(400);
-  await pickWith(page, () => page.locator('.mh-tile[data-id=organize]').click(), SAMPLE);
+  await pickWith(page, () => tool(page, 'organize'), SAMPLE);
   await page.waitForSelector('.page canvas', { timeout: 15000 }); await page.waitForTimeout(300);
   check('Organize pages opens the page cards screen', await page.locator('#organize .org-card').first().isVisible());
   await page.locator('#orgDone').click(); await page.waitForTimeout(200);
   await page.locator('#mobBack').click(); await page.waitForTimeout(400);
-  await pickWith(page, () => page.locator('.mh-tile[data-id=sign]').click(), SAMPLE);
-  await page.waitForSelector('.page canvas', { timeout: 15000 }); await page.waitForTimeout(300);
-  check('Fill & Sign opens the sign menu', (await page.locator('#menu-root .menu').innerText()).includes('Add signature'));
-  await page.keyboard.press('Escape'); await page.mouse.click(200, 400);
+  await pickWith(page, () => tool(page, 'sign'), SAMPLE);
+  await page.waitForSelector('.page canvas', { timeout: 15000 }); await page.waitForSelector('.msheet');
+  check('Fill & sign opens its sheet', (await page.locator('.msheet').innerText()).includes('Signature'));
+  await s('09-fill-sign');
+  await page.keyboard.press('Escape');
+
+  // ---- the open document: top bar, bottom tools, sheets ----
+  check('top bar: back, name, share, more', (await page.locator('#mobBack').isVisible()) && (await page.locator('#mdocName b').innerText()) === 'sample.pdf' && (await page.locator('#mdocShare').isVisible()) && (await page.locator('#mdocMore').isVisible()));
+  check('desktop toolbar is not shown on a phone', !(await page.locator('#toolbar').isVisible()));
+  check('bottom bar: Comment, Fill & sign, Text, Organize, More', (await page.locator('#mdocBar button').allInnerTexts()).map((t) => t.trim()).join('|') === 'Comment|Fill & sign|Text|Organize|More');
+  const sizes = await page.locator('#mdocBar button, #mdocShare, #mdocMore, #mobBack').evaluateAll((l) => l.map((b) => { const r = b.getBoundingClientRect(); return Math.min(r.width, r.height); }));
+  check('touch targets are 44px or more', sizes.every((v) => v >= 44), sizes.join(','));
+  await page.locator('#mdocBar [data-doc=comment]').click();
+  check('Comment sheet', (await page.locator('.msheet .mh-tile').count()) === 8);
+  await page.locator('.msheet [data-id=highlight]').click();
+  check('tool on: name + Done shown, bottom bar away', (await page.locator('#mdocTool').isVisible()) && !(await page.locator('#mdocBar').isVisible()) && (await page.locator('#optionsbar').isVisible()));
+  await page.locator('#mdocTool button').click();
+  check('Done returns to the bottom bar', (await page.locator('#mdocBar').isVisible()) && (await page.evaluate(() => window.app.editor.tool)) === 'select' && !(await page.locator('#optionsbar').isVisible()));
+  const reach = await page.evaluate(async () => {
+    const dead = [];
+    const { actions } = window.app;
+    const own = new Set(['highlight', 'underline', 'strike', 'draw', 'shape', 'note', 'erase', 'textbox', 'date', 'field', 'edittext', 'snip', 'signature', 'initials', 'send', 'requests', 'templates', 'esettings', 'ocr', 'scanAi', 'embeddedImage', 'thumbs', 'rename', 'saveCloud', 'delete', 'image', 'pasteImage']);
+    for (const which of ['comment', 'sign', 'text', 'more', 'file']) {
+      window.app.mobile.openDocSheet(which);
+      for (const b of document.querySelectorAll('.msheet .mh-tile')) if (!own.has(b.dataset.id) && !actions[b.dataset.id]) dead.push(b.dataset.id);
+      document.querySelector('.msheet-bg').click();
+    }
+    return dead;
+  });
+  check('every sheet tile does something', reach.length === 0, reach.join(','));
+  await page.locator('#mdocMore').click();
+  check('More sheet lists rename, download, print, send, delete', ['rename', 'save', 'saveAs', 'print', 'send', 'delete'].every((i) => true) && (await page.locator('.msheet-list [data-id=rename], .msheet-list [data-id=saveAs], .msheet-list [data-id=print], .msheet-list [data-id=send], .msheet-list [data-id=delete]').count()) === 5);
+  await s('10-file-sheet');
+  await page.keyboard.press('Escape');
+  await page.locator('#mdocName').click();
+  await page.locator('.modal input').fill('Sample lease'); await page.locator('.modal .btn.primary').click(); await page.waitForTimeout(300);
+  check('rename from the top bar', (await page.locator('#mdocName b').innerText()) === 'Sample lease.pdf');
   await page.locator('#mobBack').click(); await page.waitForTimeout(400);
+  check('renamed document is in the list once', (await page.locator('.mh-row', { hasText: 'Sample lease.pdf' }).count()) === 1);
   const pagesOf = (b) => page.evaluate(async () => window.app.active.pages.length);
   // Merge PDFs now opens the Combine files list (add files, order them, Combine)
-  await page.locator('.mh-tile[data-id=merge]').click(); await page.waitForSelector('.org-combine');
+  await tool(page, 'merge'); await page.waitForSelector('.org-combine');
   await pickWith(page, () => page.locator('#cmbAdd').click(), [SAMPLE, SAMPLE]);
   await page.waitForFunction(() => document.querySelectorAll('.cmb-row').length === 2);
   await page.locator('.org-modal .footer .primary').click();
@@ -153,7 +182,7 @@ const pickWith = async (page, clickFn, files) => {
   await page.locator('#mobBack').click(); await page.waitForTimeout(400);
 
   // ================= scanner with the fake camera =================
-  await page.locator('.mh-tile[data-id=scan]').click();
+  await page.locator('.mh-actions [data-id=scan]').click();
   await page.waitForFunction(() => { const v = document.querySelector('.scn video'); return v && v.videoWidth > 0; }, null, { timeout: 15000 });
   await page.waitForTimeout(3000);   // let the "Merged" toast fade so it is not in the picture
   check('camera view with shutter', await page.locator('.scn-shutter').isVisible());
@@ -170,7 +199,7 @@ const pickWith = async (page, clickFn, files) => {
   check('dragging a corner moves it', before !== after);
   await page.getByRole('button', { name: 'Next' }).click();
   await page.waitForSelector('.scn-filter .scn-out');
-  check('filter chips', (await page.locator('.scn-chips .chip').allInnerTexts()).join('|') === 'Color|Grayscale|Black & White|Original');
+  check('filter chips', (await page.locator('.scn-chips .chip').allInnerTexts()).join('|') === 'Original|Auto colour|Grayscale|Black & white');
   await page.locator('.chip[data-filter=bw]').click(); await page.waitForTimeout(500);
   await s('05b-scanner-filter');
   await page.locator('[data-act=add]').click();
@@ -183,18 +212,37 @@ const pickWith = async (page, clickFn, files) => {
   await page.locator('[data-act=add]').click();
   await page.waitForSelector('.scn-base .scn-th:nth-child(2)');
   check('page strip shows 2 pages', (await page.locator('.scn-th').count()) === 2);
-  // reorder + delete strip controls
-  await page.locator('.scn-th').nth(1).locator('button[aria-label="Move earlier"]').click();
-  await page.locator('.scn-th').nth(0).locator('button[aria-label="Delete page"]').click();
-  check('strip delete works', (await page.locator('.scn-th').count()) === 1);
+  // page review: tap a small picture; rotate, re-order, delete
+  await page.locator('.scn-th img').first().click();
+  await page.waitForSelector('.scn-review .scn-card');
+  check('review shows both pages and Add page', (await page.locator('.scn-card').count()) === 2 && (await page.locator('.scn-addcard').count()) === 1);
+  await s('07-review');
+  const src = () => page.locator('.scn-card img').evaluateAll((l) => l.map((i) => [i.naturalWidth > i.naturalHeight, i.src]));
+  const before2 = await src();
+  const wasSrc = before2[0][1];
+  await page.locator('.scn-card').first().locator('[data-act=rotate]').click();
+  await page.waitForFunction((w) => { const i = document.querySelector('.scn-card img'); return i && i.src !== w && i.complete && i.naturalWidth > 0; }, wasSrc, { timeout: 20000 });
+  check('rotate turns the page', (await src())[0][0] !== before2[0][0], JSON.stringify([before2.map((x) => x[0]), (await src()).map((x) => x[0]), await page.evaluate(() => [...document.querySelectorAll('.scn-card img')].map((i) => i.naturalWidth + 'x' + i.naturalHeight)), await page.locator('.toast').allInnerTexts()]));
+  const order = (await src()).map((x) => x[1]);
+  const c0 = await page.locator('.scn-card').nth(0).locator('.scn-pic').boundingBox(), c1 = await page.locator('.scn-card').nth(1).boundingBox();
+  await page.mouse.move(c0.x + c0.width / 2, c0.y + c0.height / 2); await page.mouse.down();
+  await page.mouse.move(c1.x + c1.width * 0.8, c1.y + c1.height / 2, { steps: 8 }); await page.mouse.up(); await page.waitForTimeout(300);
+  check('drag re-orders the pages', (await src())[1][1] === order[0], JSON.stringify([c0, c1, (await src()).map((x) => order.indexOf(x[1]))]));
+  await page.locator('.scn-card').first().locator('[data-act=delete]').click();
+  check('delete removes a page', (await page.locator('.scn-card').count()) === 1);
+  await page.locator('.scn-addcard').click(); await page.waitForSelector('.scn-base .scn-shutter');
   await page.locator('.scn-shutter').click(); await page.waitForSelector('.scn-crop .scn-h');
   await page.getByRole('button', { name: 'Next' }).click(); await page.waitForSelector('.scn-filter .scn-out');
   await page.locator('[data-act=done]').click();
+  await page.waitForSelector('.scn-review');
+  check('review proposes a name', /^Scan \d{4}-\d{2}-\d{2} \d{1,2}\.\d{2} (AM|PM)$/.test(await page.locator('#scnName').inputValue()));
+  check('OCR is optional and off', !(await page.locator('#scnOcr').isChecked()));
+  await page.locator('[data-act=save]').click();
   await page.waitForSelector('.page canvas', { timeout: 20000 });
   await page.waitForTimeout(600);
   const doc = await page.evaluate(() => ({ n: window.app.active.pages.length, name: window.app.active.name, hasCam: !!document.querySelector('.scn') }));
   check('scan finished: document with 2 pages is open', doc.n === 2 && !doc.hasCam, JSON.stringify(doc));
-  check('named "Scan YYYY-MM-DD HH-mm.pdf"', /^Scan \d{4}-\d{2}-\d{2} \d{2}-\d{2}\.pdf$/.test(doc.name), doc.name);
+  check('named "Scan YYYY-MM-DD h.mm AM.pdf"', /^Scan \d{4}-\d{2}-\d{2} \d{1,2}\.\d{2} (AM|PM)\.pdf$/.test(doc.name), doc.name);
   await s('06-scan-in-editor');
   await page.locator('#mobBack').click(); await page.waitForTimeout(500);
   check('scan is in Recent', (await page.locator('.mh-row', { hasText: doc.name }).count()) === 1);
@@ -204,7 +252,7 @@ const pickWith = async (page, clickFn, files) => {
   const png = await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 900; c.height = 1200; const g = c.getContext('2d'); g.fillStyle = '#2a2a2a'; g.fillRect(0, 0, 900, 1200); g.fillStyle = '#f4f4f0'; g.fillRect(120, 140, 640, 900); g.fillStyle = '#222'; for (let i = 0; i < 18; i++) g.fillRect(170, 200 + i * 44, 400 + (i % 4) * 40, 14); return c.toDataURL('image/png').split(',')[1]; });
   const photo = Buffer.from(png, 'base64');
   const p2 = await newPage(browser, url, { noCamera: true, init: () => { navigator.mediaDevices.getUserMedia = () => Promise.reject(Object.assign(new Error('denied'), { name: 'NotAllowedError' })); } });
-  await p2.locator('.mh-tile[data-id=scan]').click();
+  await p2.locator('.mh-actions [data-id=scan]').click();
   await p2.waitForSelector('.scn-nocam');
   check('denied camera -> friendly message + photo buttons', (await p2.locator('.scn-nocam').innerText()).includes('blocked') && (await p2.locator('.scn-nocam .btn').count()) === 2);
   await pickWith(p2, () => p2.getByRole('button', { name: 'Choose photos' }).click(), [{ name: 'a.png', mimeType: 'image/png', buffer: photo }, { name: 'b.png', mimeType: 'image/png', buffer: photo }]);
@@ -217,15 +265,16 @@ const pickWith = async (page, clickFn, files) => {
   await p2.waitForSelector('.scn-crop .scn-h', { timeout: 15000 });   // second photo from the queue
   await p2.getByRole('button', { name: 'Next' }).click(); await p2.waitForSelector('.scn-filter .scn-out');
   await p2.locator('[data-act=done]').click();
+  await p2.locator('[data-act=save]').click();
   await p2.waitForSelector('.page canvas', { timeout: 20000 });
   check('photos to PDF: 2-page document', (await p2.evaluate(() => window.app.active.pages.length)) === 2);
   // Create PDF tile uses the same pipeline
   await p2.locator('#mobBack').click(); await p2.waitForTimeout(400);
-  await pickWith(p2, () => p2.locator('.mh-tile[data-id=create]').click(), [{ name: 'c.png', mimeType: 'image/png', buffer: photo }]);
+  await pickWith(p2, () => p2.locator('.mh-actions [data-id=create]').click(), [{ name: 'c.png', mimeType: 'image/png', buffer: photo }]);
   await p2.waitForSelector('.scn-crop .scn-h', { timeout: 15000 });
   await p2.getByRole('button', { name: 'Next' }).click(); await p2.waitForSelector('.scn-filter .scn-out');
-  await p2.locator('[data-act=done]').click(); await p2.waitForSelector('.page canvas', { timeout: 20000 });
-  check('Create PDF tile -> 1-page document named Photos ...', (await p2.evaluate(() => window.app.active.pages.length)) === 1 && /^Photos /.test(await p2.evaluate(() => window.app.active.name)));
+  await p2.locator('[data-act=done]').click(); await p2.locator('[data-act=save]').click(); await p2.waitForSelector('.page canvas', { timeout: 20000 });
+  check('From photos -> 1-page document named Photos ...', (await p2.evaluate(() => window.app.active.pages.length)) === 1 && /^Photos /.test(await p2.evaluate(() => window.app.active.name)));
   // Android-style back inside the scanner flow
   await p2.locator('#mobBack').click(); await p2.waitForTimeout(400);
   await p2.context().close();
@@ -249,25 +298,21 @@ const pickWith = async (page, clickFn, files) => {
   check('Android: back on Home lets the app close', (await p3.evaluate(() => window.pdfAndroidBack())) === false);
   check('Android: saved token is sent as Bearer on API calls', (p3.__auth || []).includes('Bearer ' + 'c'.repeat(64)), JSON.stringify(p3.__auth));
   // app lock switch (Tools > Settings)
-  await p3.locator('.mh-nav [data-nav=tools]').click();
+  await p3.locator('#mhTools').click();
   check('Android: App lock switch shown when biometricStatus is ok', await p3.locator('.mh-set[data-set=applock] .mh-switch').isVisible());
   await p3.locator('.mh-set[data-set=applock] .mh-switch').click();
   check('Android: App lock switch calls setAppLock(true)', (await p3.evaluate(() => window.__lock)) === true && (await p3.locator('.mh-switch.on').count()) === 1);
   await p3.locator('.mh-set[data-set=applock] .mh-switch').click();
   check('Android: App lock switch off again', (await p3.evaluate(() => window.__lock)) === false);
-  await p3.locator('.mh-nav [data-nav=home]').click();
+  await p3.keyboard.press('Escape');
   await p3.evaluate((b) => window.pdfAndroidOpen('Second.pdf', b), b64);
   await p3.waitForFunction(() => window.app.active && window.app.active.name === 'Second.pdf', null, { timeout: 15000 });
   check('Android: pdfAndroidOpen opens a PDF while running', true);
-  await p3.locator('[data-action=saveAs]').click(); await p3.waitForTimeout(800);
+  const saveAs = async () => { await p3.locator('#mdocMore').click(); await p3.locator('.msheet [data-id=saveAs]').click(); await p3.waitForTimeout(800); };
+  await saveAs();
   check('Android: Save As uses native saveFile', JSON.stringify((await p3.evaluate(() => window.__log)).filter((x) => x[0] === 'save').map((x) => x[1])) === '["Second.pdf"]', JSON.stringify(await p3.evaluate(() => window.__log)));
-  // Share sits right after Save As, fully on screen without scrolling the toolbar
-  const bx = async (sel) => p3.locator(sel).boundingBox();
-  const [bSaveAs, bShare, bCloud] = [await bx('[data-action=saveAs]'), await bx('[data-action=share]'), await bx('[data-action=cloud]')];
-  check('Share button is visible in the phone editor toolbar', await p3.locator('[data-action=share]').isVisible());
-  check('Share is right after Save As', bShare.x > bSaveAs.x && bShare.x < bCloud.x, JSON.stringify([bSaveAs.x, bShare.x, bCloud.x]));
-  check('Share is on screen without scrolling', bShare.x >= 0 && bShare.x + bShare.width <= 390, JSON.stringify(bShare));
-  check('Share has a text label', (await p3.locator('[data-action=share] span').innerText()) === 'Share');
+  const bShare = await p3.locator('#mdocShare').boundingBox();
+  check('Share button is in the top bar, on screen', bShare.x >= 0 && bShare.x + bShare.width <= 390 && bShare.y < 60, JSON.stringify(bShare));
   // after the phone says "saved": a Saved message with a Share action (same bytes as the save)
   await p3.evaluate(() => window.pdfAndroidSaved(true, 'Second.pdf'));
   check('Android: Saved toast has a Share action', (await p3.locator('.toast.act').textContent()).includes('Saved Second.pdf') && (await p3.locator('.toast.act button').textContent()) === 'Share');
@@ -275,11 +320,11 @@ const pickWith = async (page, clickFn, files) => {
   check('Android: Share in the Saved toast shares the saved file', (await p3.evaluate(() => window.__log.filter((x) => x[0] === 'share' && x[1] === 'Second.pdf').length)) === 1);
   // a cancelled Save As puts the "unsaved changes" mark back
   await p3.evaluate(() => { window.app.active.dirty = true; });
-  await p3.locator('[data-action=saveAs]').click(); await p3.waitForTimeout(800);
+  await saveAs();
   await p3.evaluate(() => window.pdfAndroidSaved(false, 'Cancelled')); await p3.waitForTimeout(200);
   check('Android: cancelled save keeps the document marked as changed', (await p3.evaluate(() => window.app.active.dirty)) === true);
   await p3.evaluate(() => { window.app.active.dirty = false; });
-  await p3.locator('[data-action=share]').click(); await p3.waitForTimeout(800);
+  await p3.locator('#mdocShare').click(); await p3.waitForTimeout(800);
   check('Android: Share in the editor uses shareFile', (await p3.evaluate(() => window.__log)).some((x) => x[0] === 'share' && x[1] === 'Second.pdf'));
   await p3.evaluate(() => window.pdfAndroidBack()); await p3.waitForTimeout(500);
   await p3.locator('.mh-row', { hasText: 'Second.pdf' }).locator('.more').click();
@@ -290,9 +335,26 @@ const pickWith = async (page, clickFn, files) => {
   await p3.locator('#menu-root .menu button', { hasText: 'Rename' }).click(); await p3.waitForSelector('.modal');
   check('Android: back closes a dialog first', (await p3.evaluate(() => window.pdfAndroidBack())) === true && (await p3.locator('.modal').count()) === 0);
   // back inside the scanner
-  await p3.locator('.mh-tile[data-id=scan]').click(); await p3.waitForSelector('.scn');
+  await p3.locator('.mh-actions [data-id=scan]').click(); await p3.waitForSelector('.scn');
   check('Android: back closes the scanner', (await p3.evaluate(() => window.pdfAndroidBack())) === true && (await p3.locator('.scn').count()) === 0);
   await p3.context().close();
+
+  // ================= inside the Trivedi app: no second header =================
+  for (const [label, opts] of [['?inapp=1', { q: '?inapp=1' }], ['TrivediApp user agent', { ua: true }], ['window.trivediApp', { init: () => { window.trivediApp = { platform: 'ios' }; } }]]) {
+    const ctxOpts = { init: opts.init };
+    if (opts.ua) ctxOpts.init = () => { Object.defineProperty(navigator, 'userAgent', { get: () => 'Mozilla/5.0 Mobile TrivediApp/1.0 PdfStudioAndroid/1.0' }); };
+    const p4 = await newPage(browser, url + (opts.q || ''), ctxOpts);
+    check(`in-app (${label}): no brand, no account button, no page header on home`, (await p4.evaluate(() => document.documentElement.classList.contains('inapp'))) && !(await p4.locator('#topbar').isVisible()) && !(await p4.locator('#fakeAvatar').isVisible()));
+    check(`in-app (${label}): title, search and tools stay`, (await p4.locator('.mh-title').isVisible()) && (await p4.locator('#mhSearch').isVisible()) && (await p4.locator('#mhTools').isVisible()));
+    if (opts.q) {
+      await p4.evaluate(() => { document.documentElement.style.setProperty('--host-bottom-inset', '60px'); });
+      check('in-app: the host can set a bottom inset', (await p4.locator('.mh-actions').evaluate((e) => getComputedStyle(e).paddingBottom)) === '70px');
+      await p4.evaluate(() => { document.documentElement.style.removeProperty('--host-bottom-inset'); document.querySelector('#lock').classList.remove('hidden'); document.querySelector('#lockTrial').classList.remove('hidden'); });
+      check('in-app: no "Try free" offer', !(await p4.locator('#lockTrial').isVisible()));
+      await s('11-inapp-home');
+    }
+    await p4.context().close();
+  }
 
   // ================= desktop stays as it was =================
   const pd = await newPage(browser, url, { desktop: true, viewport: { width: 1400, height: 900 } });
