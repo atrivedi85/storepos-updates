@@ -6323,7 +6323,7 @@ export function restoreBackup(
         backupSchemaVersion: 0,
         currentSchemaVersion: getCurrentSchemaVersion(),
         tablesRestored: 0,
-        error: 'Restore source is not a readable Flo database file',
+        error: 'Restore source is not a readable Restaurant Desk database file',
       };
     }
 

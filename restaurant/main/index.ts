@@ -822,7 +822,7 @@ function restartForModeSwitch(onFailure?: (error: unknown) => void): void {
       .showMessageBox({
         type: 'info',
         title: PRODUCT_NAME,
-        message: 'Open Flo again to finish switching modes.',
+        message: `Open ${PRODUCT_NAME} again to finish switching modes.`,
         buttons: ['OK'],
       })
       .finally(() => app.quit());
@@ -1906,7 +1906,7 @@ async function initialize(): Promise<void> {
             'Initialization Error',
             liveDirectory
               ? `Demo mode could not start: ${fatalStartupError}\n\nFlo will open in live mode the next time.`
-              : `Failed to start Flo: ${fatalStartupError}`,
+              : `Failed to start ${PRODUCT_NAME}: ${fatalStartupError}`,
           );
         }
       } catch (dialogError) {

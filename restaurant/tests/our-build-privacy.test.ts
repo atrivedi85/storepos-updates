@@ -347,6 +347,27 @@ async function testServicesStaySilent(): Promise<void> {
       'no review entry in the Help menu',
     );
 
+    // Staff must not be offered features that cannot work.
+    const { isHiddenUpstreamSetting } = require('../frontend/src/lib/upstream-settings');
+    for (const id of ['cloud-services', 'privacy-telemetry', 'software-updates', 'revflo-mobile']) {
+      assert.equal(isHiddenUpstreamSetting(id), true, `${id} is hidden from settings search`);
+    }
+    assert.equal(isHiddenUpstreamSetting('online-ordering'), false);
+    const express = require('express');
+    const { supportTicketRoutes } = require('../main/routes/support-ticket');
+    const ticketApp = express();
+    ticketApp.use(express.json());
+    ticketApp.use('/t', supportTicketRoutes);
+    const ticketResponse = await require('supertest')(ticketApp)
+      .post('/t/pre-login')
+      .send({ subject: 'Help', message: 'Help', client_ticket_id: 'x' });
+    assert.equal(ticketResponse.status, 404, 'support tickets are refused, not queued for FloCafe');
+    assert.equal(
+      db.prepare('SELECT COUNT(*) AS n FROM support_ticket_outbox').get().n,
+      0,
+      'nothing is stored for sending to FloCafe',
+    );
+
     await new Promise((resolve) => setTimeout(resolve, 300));
     cloudSync.stop();
     connectConnector.stop?.();

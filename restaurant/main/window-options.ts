@@ -263,7 +263,7 @@ export function getPopupWindowOptions(
   return {
     width: isBlank ? 800 : 1280,
     height: isBlank ? 600 : 800,
-    title: isBlank ? 'Print Receipt' : 'Flo - Kitchen Display',
+    title: isBlank ? 'Print Receipt' : `${PRODUCT_NAME} - Kitchen Display`,
     autoHideMenuBar: isBlank,
     ...(isBackgroundLaunch(env) ? { show: false } : {}),
     webPreferences: {
@@ -280,7 +280,7 @@ export function getKdsWindowOptions(
   return {
     width: 1200,
     height: 800,
-    title: 'Flo - Kitchen Display',
+    title: `${PRODUCT_NAME} - Kitchen Display`,
     ...(isBackgroundLaunch(env) ? { show: false } : {}),
     webPreferences: {
       contextIsolation: true,

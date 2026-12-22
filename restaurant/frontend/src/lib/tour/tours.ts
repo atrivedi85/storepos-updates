@@ -461,8 +461,8 @@ const PAGE_EXTRAS: Record<string, readonly TourStep[]> = {
     {
       id: 'support-tabs',
       target: 'support-tabs',
-      title: 'Ticket or diagnostics',
-      body: 'Send a support request from one tab, or check this device for problems from the other before you write to us.',
+      title: 'Diagnostics',
+      body: 'Check this device for problems here before you contact us.',
     },
   ],
   '/audit': [
@@ -951,7 +951,7 @@ const PAGES: readonly PageSpec[] = [
     route: '/support',
     title: 'Support',
     when: 'Get help with Restaurant Desk.',
-    what: 'Send a support request with the details of your problem, or run diagnostics on this device to see what might be wrong.',
+    what: 'Run diagnostics on this device to see what might be wrong, and find the product details.',
     permission: 'support.use',
   },
   {

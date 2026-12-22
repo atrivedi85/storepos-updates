@@ -162,7 +162,7 @@ assert.match(
 );
 assert.match(
   nsis,
-  /!macro customUnInstall[\s\S]*delete rule name="FloCafe Secure Network"[\s\S]*!macroend/,
+  /!macro customUnInstall[\s\S]*delete rule name="Restaurant Desk Secure Network"[\s\S]*!macroend/,
   'uninstall removes the rule by name',
 );
 assert.ok(

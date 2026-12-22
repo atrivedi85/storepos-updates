@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from '../shared/our-build';
 import express, { Express, Request, Response, NextFunction } from 'express';
 import cors from 'cors';
 import { WebSocketServer } from 'ws';
@@ -301,7 +302,7 @@ export function startServer(): Promise<void> {
       res.status(db.ok ? 200 : 503).json({
         status: db.ok ? 'ok' : 'error',
         db: db.ok ? 'ok' : db.error,
-        service: 'Flo Local API',
+        service: `${PRODUCT_NAME} Local API`,
         demo: isDemoMode(),
         store_build: isStoreBuild(),
         offline: isOfflineMode(),
@@ -358,7 +359,7 @@ export function startServer(): Promise<void> {
       app.get('/', (_req: Request, res: Response) => {
         res.send(`
           <html><body style="font-family:sans-serif;padding:2rem">
-            <h2>Flo – Frontend not built</h2>
+            <h2>${PRODUCT_NAME} – Frontend not built</h2>
             <p>Run <code>npm run build:frontend</code> then restart the app.</p>
           </body></html>
         `);

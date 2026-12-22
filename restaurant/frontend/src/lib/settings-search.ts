@@ -1,3 +1,5 @@
+import { isHiddenUpstreamSetting } from '@/lib/upstream-settings';
+
 export type SettingsTabValue =
   | 'store'
   | 'receipts-printers'
@@ -2193,6 +2195,7 @@ export function isSettingsEntryVisible(
   entry: SettingsSearchEntry,
   permissions: SettingsPermissions = DEFAULT_SETTINGS_PERMISSIONS,
 ): boolean {
+  if (isHiddenUpstreamSetting(entry.id)) return false;
   if (!entry.permission) return true;
   return Boolean(permissions[entry.permission]);
 }

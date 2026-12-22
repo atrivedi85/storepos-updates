@@ -1,5 +1,6 @@
 'use client';
 
+import { upstreamServicesEnabled } from '@shared/our-build';
 import { useEffect, useSyncExternalStore } from 'react';
 import { usePathname } from 'next/navigation';
 import { Bot } from 'lucide-react';
@@ -85,9 +86,13 @@ export default function TitleBar() {
               <Bot size={16} />
             </button>
           )}
-          <ReviewFloCafeButton compact />
-          <SupportFloCafeButton compact />
-          <UpdateBadge />
+          {upstreamServicesEnabled() && (
+            <>
+              <ReviewFloCafeButton compact />
+              <SupportFloCafeButton compact />
+              <UpdateBadge />
+            </>
+          )}
         </div>
       </div>
 

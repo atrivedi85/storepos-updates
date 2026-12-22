@@ -550,7 +550,7 @@ export function validationChecklist(
   add(
     4,
     semverAtLeast(APP_VERSION, pack.minFloVersion),
-    `FloCafe ${APP_VERSION} satisfies minimum compatible version ${pack.minFloVersion}`,
+    `Restaurant Desk ${APP_VERSION} satisfies minimum compatible version ${pack.minFloVersion}`,
   );
   const digestMatches =
     version.digest === createHash('sha256').update(signedArtifactJson).digest('hex');

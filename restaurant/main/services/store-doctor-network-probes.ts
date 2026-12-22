@@ -3,6 +3,7 @@
  * for Store Doctor.
  */
 
+import { upstreamServicesOff } from '../../shared/our-build';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { app, safeStorage } from 'electron';
@@ -591,5 +592,10 @@ export function evaluateIntegrations(
     });
   }
 
+  // FloCafe's cloud and phone app are not part of our build, so there is nothing to check.
+  if (upstreamServicesOff()) {
+    const ours = (item: { id: string }) => !/(^|\.)(cloud|connect)$/.test(item.id);
+    return { checks: checks.filter(ours), attention: attention.filter(ours) };
+  }
   return { checks, attention };
 }

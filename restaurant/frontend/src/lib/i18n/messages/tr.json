@@ -3604,7 +3604,7 @@
     "storeWide": "Mağaza geneli",
     "storeWideCharge": "Mağaza geneli ücret",
     "subtitle": "Mağazanızın bulunduğu ülke için doğrulanmış vergi kurallarını etkinleştirin. Restaurant Desk standart ürün vergi grubunu otomatik olarak uygular; istisnalar ürün bazında değiştirilebilir.",
-    "supportUnavailable": "{country} için vergi desteği henüz mevcut değil. Eklentiyi Restaurant Desk ekibinden talep ettik ve yakında geliştireceğiz. Hazır olana kadar vergiler kapalı kalacaktır.",
+    "supportUnavailable": "{country} için vergi yapılandırması henüz mevcut değil",
     "target": "Hedef",
     "taxableBase": "Vergiye tabi matrah",
     "testCalculation": "Hesaplama testi",

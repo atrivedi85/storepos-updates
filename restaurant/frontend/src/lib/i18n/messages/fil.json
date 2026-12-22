@@ -3604,7 +3604,7 @@
     "storeWide": "Pang-tindahan",
     "storeWideCharge": "Singil sa buong tindahan",
     "subtitle": "I-enable ang mga na-verify na panuntunan sa buwis para sa bansa ng iyong tindahan.",
-    "supportUnavailable": "Hindi pa available ang suporta sa buwis para sa {country}. Mananatiling off ang buwis hanggang sa maging handa ito.",
+    "supportUnavailable": "Hindi pa available ang configuration ng buwis para sa {country}",
     "target": "Target",
     "taxableBase": "Mabubuwisang base",
     "testCalculation": "Subukan ang kalkulasyon",
