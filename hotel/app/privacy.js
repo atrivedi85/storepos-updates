@@ -12,10 +12,12 @@ const pvPrivate = () => !!(S && S.me && PV.h && PV.h.private);
 const pvOwner = () => pvPrivate() && S.me.role === 'owner' && !S.me.master;
 const pvPending = () => pvOwner() && !PV.h.ack;
 const pvOn = until => !!until && +new Date(until) > Date.now();
-// "3:10 PM" today, "Dec 23, 3:10 PM" on another day
-const pvTime = t => new Date(t).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
-const pvWhen = t => { const d = new Date(t); return (d.toDateString() === new Date().toDateString() ? '' : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + ', ') + pvTime(t); };
-const pvStamp = t => new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + ', ' + pvTime(t);
+// "3:10 PM" today, "Dec 23, 3:10 PM" on another day. Inside a hotel the times are the hotel's clock, like the Home screen.
+const pvTz = o => (S && S.tz ? { ...o, timeZone: S.tz } : o);
+const pvTime = t => new Date(t).toLocaleTimeString('en-US', pvTz({ hour: 'numeric', minute: '2-digit' }));
+const pvDay = (t, o) => new Date(t).toLocaleDateString('en-US', pvTz(o));
+const pvWhen = t => { const o = { month: 'short', day: 'numeric' }, d = pvDay(t, o); return (d === pvDay(Date.now(), o) ? '' : d + ', ') + pvTime(t); };
+const pvStamp = t => pvDay(t, { month: 'short', day: 'numeric' }) + ', ' + pvTime(t);
 const pvPlain = e => e && e.offline ? 'No internet connection. Nothing was changed.' : (e && e.message) || 'That did not work. Try again.';
 
 /* ---------- the pop-up, once, for the owner ---------- */
@@ -67,7 +69,7 @@ function pvWindow() {
     ? `<p>Support can open this hotel until <b>${esc(pvWhen(d.support.until))}</b>. While it is on, support can see everything in your hotel.</p><div class="pvbtns"><button type="button" class="btn red" data-pv="stop">Stop now</button></div>`
     : '<p>Only if you need help. While it is on, support can see everything in your hotel.</p><div class="pvbtns"><button type="button" class="btn blue" data-pv="let" data-h="1">Let support in for 1 hour</button><button type="button" class="btn" data-pv="let" data-h="24">For 24 hours</button></div>'}</div>
   <div class="card pvc"><b>Support visits</b>${rows.length
-    ? `<table class="pvtab"><thead><tr><th>When</th><th>You allowed</th><th>What happened</th></tr></thead><tbody>${rows.map(r => `<tr><td>${esc(r.when)}</td><td data-l="You allowed: ">${esc(r.allowed)}</td><td>${esc(r.what)}</td></tr>`).join('')}</tbody></table>`
+    ? `<div class="pvtab" role="table"><div class="pvr pvrh" role="row"><span role="columnheader">When</span><span role="columnheader">You allowed</span><span role="columnheader">What happened</span></div>${rows.map(r => `<div class="pvr" role="row"><span role="cell">${esc(r.when)}</span><span role="cell" data-l="You allowed: ">${esc(r.allowed)}</span><span role="cell">${esc(r.what)}</span></div>`).join('')}</div>`
     : '<p class="hint">Nobody has been let in yet.</p>'}</div>
   <div class="card pvc"><b>AI features</b><p>AI Check-in, Ask Hotel Desk, suggested replies and voice notes. The AI runs on a computer that belongs to the software owner. What you ask it and the photos you give it are sent there.</p>${sw('pv_ai', i.ai, 'Use the AI features')}</div>
   <div class="card pvc"><b>Booking.com and Expedia</b><p>These bookings go through the software owner's Channex account, where he could see them.</p>${sw('pv_chx', i.channex, 'Allow Booking.com and Expedia')}</div>
@@ -250,9 +252,10 @@ setInterval(pvTick, 500);
     + '.pvlead{font-size:17px;line-height:1.45;margin:6px 0 14px}.pvc{margin-bottom:10px;line-height:1.45}.pvc ul{margin:6px 0 0;padding-left:20px;line-height:1.55}.pvc p{margin:6px 0 10px}.pvp{line-height:1.45;margin:10px 0}.pvh{margin-left:6px}'
     + '.pvbtns{display:flex;gap:8px;flex-wrap:wrap}.pvbtns .btn{min-height:40px}.pvmore summary{cursor:pointer;min-height:40px;display:flex;align-items:center;gap:6px;color:#007aff;font-weight:600}.pvmore summary::before{content:"\\25B8"}.pvmore[open] summary::before{content:"\\25BE"}'
     + '#modal .pvmore .card{box-shadow:none;background:#f2f2f7}#modal .mfoot [data-pv=ack]{min-height:44px}'
-    + '#modal table.pvtab{width:100%;margin-top:8px}#modal .pvtab td{white-space:normal}'
+    + '.pvtab{margin-top:8px}.pvr{display:grid;grid-template-columns:120px 90px 1fr;gap:10px;padding:10px 12px;border-bottom:1px solid #c6c6c8}.pvr:last-child{border-bottom:0}.pvrh{background:#f2f2f7;color:#6d6d72;font-size:13px;font-weight:600;padding:8px 12px}'
+    + '.pvask .err:empty,.pvwin .err:empty,.pvcreate .err:empty{display:none}'
     + '@media (max-width:700px){#modal .mbox.pvask,#modal .mbox.pvwin{max-height:96vh;overflow-y:auto}.pvbtns .btn{flex:1 1 auto}'
-    + '#modal .pvtab thead{display:none}#modal .pvtab,#modal .pvtab tbody,#modal .pvtab tr,#modal .pvtab td{display:block;width:auto}#modal .pvtab tr{padding:8px 0;border-bottom:1px solid #c6c6c8}#modal .pvtab td{border:0;padding:1px 0}#modal .pvtab td[data-l]:not(:empty)::before{content:attr(data-l);color:#6d6d72}}'
+    + '.pvrh{display:none}.pvr{display:block;padding:8px 0}.pvr span{display:block}.pvr span:empty{display:none}.pvr span[data-l]::before{content:attr(data-l);color:#6d6d72}}'
     + '.pvstrip{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:#fff4d6;border:1px solid #e8c46a;color:#5c4200;border-radius:10px;padding:4px 6px 4px 12px;margin-bottom:10px;font-size:14.5px;min-height:50px}'
     + '.pvstop{min-height:40px;min-width:72px;border:0;border-radius:8px;background:#d93a3a;color:#fff;font-weight:700;font-size:15px;cursor:pointer}'
     + '.badge.pvb{background:#0b1424;color:#fff}.grid .pvnote,#mh_ownhint{grid-column:1/-1;margin:0}.pvlock[disabled]{opacity:.4;cursor:not-allowed}.acts .pvwhy{flex-basis:100%}.mbtns .pvwhy{flex-basis:100%;grid-column:1/-1}';
