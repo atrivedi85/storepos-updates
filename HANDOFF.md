@@ -144,6 +144,14 @@ The owner decides these himself. **No AI edits, moves, renames, reformats, remov
 
 ## Log
 
+### 2026-12-22 - Claude helper - recovery codes: review findings fixed (branch `privacy-keys`, still NOT live)
+- A second first-time save is refused (the losing screen says to use the first code). Off switch `BOOKS_CODE_STEP` in `cloud/wrangler.toml`. Old pages can never upload a key copy. Tested rollback patch `docs/privacy-keys-rollback.patch` (made against `eaeea2c`). **Read `docs/privacy-keys-go-live.md` before publishing; never revert.**
+- Also: honest "a copy existed until <date>" sentence; save needs a tick; "lost my code" confirm and "Open set-aside books" (Company & Backup); owner must approve giving a reset helper access again; a sign-in rename keeps the old code until a new one is saved; store-only reset fixed; stronger password lock and common-password check; dark code screens.
+- Tested: website 317/317, Hotel Desk 539/539, Ledger Desk browser tests incl. keys (63) and rollback (9). `pdfstudio-recovery-e2e` fails here and on `main` alike. NOT tried on a real iPhone or Android.
+- Changed tests on purpose: `own-key.test.mjs`, `rename.test.mjs` (the rename request no longer sends a new code), `keys-e2e.mjs`.
+- NOT done: the books key itself is not replaced (design in the go-live doc); Hotel Desk sign-in still sends the typed password (proposed fix in the doc).
+- Merging with `fix-rename-crop` (also on `release-dec22`, `qa-webkit`): conflict in the `accounts.js` rename block, keep `L.setPw(u, b.newAuth); keepCodeOnRename(u, from);` plus their lines; their rename test must stop sending `recAuth`/`vaultRec` and its old-name check must allow `u.recName`. New per-person fields to register: `noCopy.id`, `hadCopy`, `recName`, `renewCode`, `setAside[].pw/restored`, company `members[].again`. No new tables.
+
 ### 2026-12-22 - Claude helper - the website keeps no copy of books keys (branch `privacy-keys`, NOT live)
 - Owner's OK: "Yes, remove the copies" (forgotten password + lost recovery code = books gone). `privacy-fixes` is merged into this branch, so publishing this branch publishes both.
 - New: `cloud/src/own-key.js`, `ledger/app/keys.js`. Nobody's key is accepted any more. At next sign-in (or next time Ledger Desk opens) a person with books saves a recovery code (download / print / copy) and types two groups back; only then is their old copy erased. The owner sees only a count. Reset by e-mail link then needs the code; without it the old books are set aside, never deleted.

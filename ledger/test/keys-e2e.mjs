@@ -189,6 +189,15 @@ try {
     ok(names.some(n => /Sample/.test(n)), tag + ': and opens in the company list (' + names.join(', ') + ')');
     await ctx.close();
   }
+  // ---------- still signed in, but the browser window was closed: the unlock screen ----------
+  for (const [phone, tag] of [[true, 'phone'], [false, 'desktop']]) {
+    const { ctx, page } = await device(phone);
+    await signIn(page, 'owner@example.com', PW); await opened(page);
+    await page.evaluate(() => sessionStorage.clear()); await page.reload(); await page.locator('#ulPw').waitFor();
+    await shot(page, '12-unlock-' + tag);
+    await page.locator('#ulPw').fill(PW); await page.locator('#ulGo').click(); await opened(page);
+    ok(true, tag + ': the unlock screen opens the books with the password'); await ctx.close(); }
+
   // ---------- two devices at once: only one code, and the other screen says so ----------
   { keys['two@example.com'] = await person('two@example.com', 'Tess Twice');
     const first = await device(false), second = await device(true);
@@ -202,7 +211,7 @@ try {
     await step(second.page, 'taken');
     ok((await second.page.locator('.ldk').innerText()).includes('A recovery code was already saved on another device. Use that one.'), 'two devices: the second screen is told plainly');
     ok(!(await second.page.locator('body').innerText()).includes(lost.split('-')[0]) && !(await second.page.locator('#ldkCode').count()), 'two devices: its useless code is gone from the screen');
-    await shot(second.page, '9-taken-phone');
+    await shot(second.page, '9-taken-phone'); await second.page.setViewportSize({ width: 1280, height: 860 }); await shot(second.page, '9-taken-desktop');
     await V.unlockWithRecovery(L.findUser('two@example.com').vault, won); await assert.rejects(V.unlockWithRecovery(L.findUser('two@example.com').vault, lost));
     ok(true, 'two devices: the first code is the one that works');
     await first.ctx.close(); await second.ctx.close(); }
@@ -234,7 +243,7 @@ try {
     const o = await device(true); await signIn(o.page, 'pat@example.com', PW); await opened(o.page);
     await o.page.locator('#cYes').waitFor();
     ok((await o.page.locator('#modalCard').innerText()).includes('Kim Helper reset their password. Give them access again?') && waiting(), 'owner is asked; nothing is handed over before the answer');
-    await shot(o.page, '11-give-access-again-phone');
+    await shot(o.page, '11-give-access-again-phone'); await o.page.setViewportSize({ width: 1280, height: 860 }); await shot(o.page, '11-give-access-again-desktop');
     await o.page.locator('#cNo').click(); await o.page.waitForTimeout(500);
     ok(waiting(), 'saying no (or closing) leaves them out');
     await o.page.reload(); await opened(o.page); await o.page.locator('#cYes').click();
