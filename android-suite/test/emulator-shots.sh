@@ -14,8 +14,14 @@ shot() { adb exec-out screencap -p > "out/$1.png"; }
 adb shell am start -n $P/.MainActivity >/dev/null; sleep 0.4; shot splash; sleep 25; shot signin-real
 { echo "process: $(adb shell pidof $P)"; adb shell dumpsys activity activities | grep -E "ResumedActivity"
   adb logcat -d | grep -E "TrivediSuite|AndroidRuntime|FATAL|$P|am_crash|chromium|ANR in" | grep -vE "AppsFilter|AiAi|WindowManager|nativeloader" | head -150; } > out/first-start.txt || true
-# the signed-out app must still be in front after its first start
-adb shell dumpsys activity activities | grep -E "ResumedActivity" | grep -q "$P" || { cat out/first-start.txt; echo "the app was not in front after the first start"; adb shell am start -n $P/.MainActivity >/dev/null; sleep 10; shot signin-real-again; LEFT=1; }
+# The signed-out app must still be in front after its first start. A new test phone sometimes restarts Google Play services, and Android
+# then closes every app using them ("depends on provider ... in dying proc"): for that one reason only, open it again and look again.
+front() { adb shell dumpsys activity activities | grep -E "ResumedActivity" | grep -q "$P"; }
+if ! front; then
+  adb logcat -d | grep -E "Killing [0-9]+:$P/.*depends on provider com\.google\.android\.gms.*dying proc" || { cat out/first-start.txt; echo "MISSING: the app left the screen after its first start"; exit 1; }
+  adb shell am start -n $P/.MainActivity >/dev/null; sleep 20; shot signin-real
+  front || { cat out/first-start.txt; echo "MISSING: the app did not stay in front when opened again"; exit 1; }
+fi
 adb logcat -d | grep -q "FATAL EXCEPTION" && { cat out/first-start.txt; adb logcat -d | grep -A30 "FATAL EXCEPTION" | head -60; exit 1; }
 # large phone (411 x 914 dp)
 for s in home homeai grey ledger pdf ai menu signin; do start $s 8; shot $s; done
@@ -62,5 +68,4 @@ for w in "shared file suite shared.csv 12" "shared text please check this" "open
 grep -q ShareToAi out/entries.txt && grep -q OpenInPdf out/entries.txt || { echo "MISSING share entries"; exit 1; }
 # a redesigned page must be told how much the Apps row covers, and have it
 grep -q "inset told 40 page has \"40px\"" out/all-log.txt || { echo "MISSING: the redesigned page was not given the bottom inset"; exit 1; }
-[ -z "${LEFT:-}" ] || { echo "MISSING: the first start did not stay in front"; exit 1; }
 echo "self-test passed"
