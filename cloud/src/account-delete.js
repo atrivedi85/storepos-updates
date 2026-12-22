@@ -107,6 +107,7 @@ export function eraseUser(L, u, by, H) {
     drop('tasks', 'tai_sched WHERE user IN ' + IN, ...names);
     drop('reports', 'tai_report WHERE user IN ' + IN, ...names);   // "Report this answer"
     for (const t of ['tai_priv', 'tai_gone', 'tai_jobdel']) x('DELETE FROM ' + t + ' WHERE user IN ' + IN, ...names);   // marks of chats that used mail / calendar
+    x('DELETE FROM tai_safety WHERE user IN ' + IN, ...names);   // the "Uncensored models" switch: a new login of this name must not get it
     drop('connections', 'tai_conn WHERE user IN ' + IN, ...names);   // connected Gmail / calendar: the sealed app password and address
     // Kids Math
     for (const k of L.rows('SELECT id FROM math_kids WHERE user IN ' + IN, ...names)) for (const t of ['math_skill', 'math_days', 'math_ksess']) x('DELETE FROM ' + t + ' WHERE kid=?', k.id);

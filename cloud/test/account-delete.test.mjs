@@ -115,6 +115,7 @@ test('deleting removes each kind of data and leaves everyone else alone', async 
     q('INSERT INTO tai_proj(user,id,name,made) VALUES(?,?,?,?)', u, 'p' + id, 'n', now);
     q('INSERT INTO tai_mem(user,id,fact,made) VALUES(?,?,?,?)', u, 'm' + id, 'f', now);
     q('INSERT INTO tai_memset(user,off) VALUES(?,1)', u);
+    q('INSERT INTO tai_safety(user,uncensored) VALUES(?,1)', u);
     q("INSERT INTO tai_sched(user,id,title,prompt,rep,hhmm,tz,made) VALUES(?,?,'t','p','once','09:00','UTC',1)", u, 's' + id);
     q('INSERT INTO math_kids(id,user,name,grade,at) VALUES(?,?,?,?,?)', +id, u, 'kid', 2, now);
     q('INSERT INTO math_days(kid,day,n,ok) VALUES(?,?,1,1)', +id, '2026-12-20');
@@ -134,8 +135,9 @@ test('deleting removes each kind of data and leaves everyone else alone', async 
   assert.ok(r.set.some(c => /^ld_s=;.*Max-Age=0/.test(c)));
   assert.equal(L.findUser('raj@real.test'), null);
   assert.equal((await call(jar, 'GET', '/api/me')).status, 401);
-  for (const t of ['tai_chat', 'tai_proj', 'tai_mem', 'tai_memset', 'tai_sched', 'tai_report', 'math_kids', 'bo_member', 'ff_member', 'sessions']) assert.equal(n(t, "user IN ('raj@real.test','raj')"), 0, t);
+  for (const t of ['tai_chat', 'tai_proj', 'tai_mem', 'tai_memset', 'tai_safety', 'tai_sched', 'tai_report', 'math_kids', 'bo_member', 'ff_member', 'sessions']) assert.equal(n(t, "user IN ('raj@real.test','raj')"), 0, t);
   for (const t of ['tai_chat', 'tai_proj', 'tai_mem', 'tai_sched', 'tai_report', 'math_kids', 'bo_member']) assert.equal(n(t, "user='mina'"), 1, t);
+  assert.equal(n('tai_safety', "user='mina'"), 1);
   assert.equal(n('math_days', 'kid=1'), 0); assert.equal(n('math_days', 'kid=2'), 1);
   assert.equal(n('usettings', "username='raj@real.test'"), 0);
   assert.equal(n('companies', "file='solo'"), 0); assert.equal(n('blobs', "name='books:solo'"), 0);
