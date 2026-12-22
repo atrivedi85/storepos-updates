@@ -71,6 +71,19 @@ const PW = 'correct horse battery';
   ok(await fontPx(page, '#q') >= 16, 'TrivediAI: the message box stays 16px with small iPhone text');
   await c.close();
 }
+// 3. TrivediAI where the browser has no speech recognition (the iPhone app): the mic records for the AI PC when it can.
+{
+  const c = await phone(); await c.addInitScript(() => { delete window.SpeechRecognition; delete window.webkitSpeechRecognition; if (!window.MediaRecorder) window.MediaRecorder = function () {}; if (!navigator.mediaDevices) Object.defineProperty(navigator, 'mediaDevices', { value: {} }); });
+  const page = await c.newPage();
+  await page.goto(h.url + '/signin?next=/account'); await page.locator('#user').fill('owner@example.com'); await page.locator('#pw').fill(PW); await page.locator('#go').click(); await page.waitForURL(/\/account/);
+  await page.route('**/api/tai/**', r => { const u = r.request().url(); r.fulfill({ contentType: 'application/json', body: JSON.stringify(u.includes('/status') ? { can: true, name: 'Test', online: true, ready: true, models: [{ name: 'x' }] } : u.includes('/transcribe') ? { can: true } : { chats: [], projects: [], tasks: [], unread: [], apps: [] }) }); });
+  await page.goto(h.url + '/ai/'); await page.locator('#q').waitFor();
+  await page.locator('#mic').waitFor({ state: 'visible', timeout: 5000 });
+  ok(await page.locator('#micLang').isVisible(), 'TrivediAI: the microphone is offered when the AI PC can write down speech');
+  await c.close();
+}
+// 4. PdfStudio's height follows the visible screen, not the screen without the browser bars.
+ok(/#app \{[^}]*height: 100dvh/.test(fs.readFileSync(path.join(web, 'styles.css'), 'utf8')), 'PdfStudio uses the visible height (100dvh)');
 await browser.close(); srv.close(); h.close();
 console.log(passed + ' checks passed');
 process.exit(0);

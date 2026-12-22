@@ -341,6 +341,8 @@ function shell() {
     drawModes();
   }
   if (SR || window.PCSpeech) { const ml = $('#micLang'); try { ml.value = localStorage.getItem('tai.micLang') || 'en-US'; } catch (e) { /* none */ } ml.onchange = () => { try { localStorage.setItem('tai.micLang', ml.value); } catch (e) { /* none */ } }; if (SR) $('#mic').onclick = mic; }
+  // no speech recognition of its own (the iPhone app's web view): the mic records for the AI PC, shown only when that can write it down
+  if (!SR && window.PCSpeech && navigator.mediaDevices && window.MediaRecorder) PCSpeech.available('/api/tai/transcribe').then(can => { const b = $('#mic'); if (can && b) { b.hidden = false; $('#micLang').hidden = false; b.onclick = pcMic; } });
   if (window.TaiSpell) TaiSpell.mount({ q, form: $('#form'), fine: $('#fine'), langOk: () => { const ml = $('#micLang'); return !ml || /^en/i.test(ml.value); } });   // "Did you mean" line, fix as you type, on/off switch
   codeSwitch();
   q.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('#form').requestSubmit(); } };

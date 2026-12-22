@@ -7,6 +7,9 @@ on:
     paths: ['.github/workflows/qa-webkit.yml', 'cloud/test/webkit/**']
 permissions:
   contents: write
+concurrency:
+  group: qa-webkit
+  cancel-in-progress: true
 jobs:
   look:
     strategy:
