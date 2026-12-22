@@ -13,7 +13,12 @@ const sharp = require('sharp');
 const jpeg = await sharp(Buffer.from('<svg width="1000" height="560" xmlns="http://www.w3.org/2000/svg"><rect width="1000" height="560" fill="#e5e5e5"/><g font-family="sans-serif" font-size="55" fill="#202020"><text x="55" y="100">Sample Invoice</text><text x="55" y="200">Invoice number: INV-8241</text><text x="55" y="300">Date: July 14, 2026</text><text x="55" y="400">Total: $42.50</text></g></svg>')).jpeg().toBuffer();
 const image = jpeg.toString('base64');
 const aiSource = await readFile(new URL('../../ledger/ai-pc/ledger-desk-ai.js', import.meta.url), 'utf8');
-const block = aiSource.slice(aiSource.indexOf('function canRunPdfStudioScan'), aiSource.indexOf('const JOBS ='));
+// Only the two PdfStudio functions (the check and the job), so other jobs added to the AI PC program do not end up in the sandbox.
+const from = aiSource.indexOf('function canRunPdfStudioScan');
+const job = aiSource.indexOf('async function aiPdfStudioScan', from);
+const end = /\r?\n}\r?\n/.exec(aiSource.slice(job));
+assert.ok(from >= 0 && job > from && end, 'the PdfStudio scan job is in the AI PC program');
+const block = aiSource.slice(from, job + end.index + end[0].length);
 const local = process.argv.includes('--local-model');
 let calls = 0;
 const sandbox = {
