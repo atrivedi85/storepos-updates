@@ -17,7 +17,7 @@ function wireSub() { const s = $('#sub'); if (!s) return; s.querySelectorAll('bu
 function toast(m, bad) { const t = $('#toast'); t.textContent = m; t.className = 'on' + (bad ? ' bad' : ''); clearTimeout(toast.t); toast.t = setTimeout(() => { t.className = ''; }, bad ? 5000 : 2200); }
 async function api(method, path, body) {
   const r = await fetch('/api/bo/' + path, { method, credentials: 'same-origin', headers: { 'x-ld': '1', ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
-  if (r.status === 401) { location.href = '/books/login?next=' + encodeURIComponent('/office/'); throw new Error('Please sign in.'); }
+  if (r.status === 401) { location.href = '/signin?next=' + encodeURIComponent('/office/'); throw new Error('Please sign in.'); }
   let d = {}; try { d = await r.json(); } catch (e) { /* none */ } if (!r.ok) throw new Error(d.error || 'Error ' + r.status); return d;
 }
 async function run(btn, fn) { if (btn) btn.disabled = true; try { return await fn(); } catch (e) { toast(e.message, true); } finally { if (btn) btn.disabled = false; } }

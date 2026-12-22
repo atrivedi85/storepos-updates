@@ -88,7 +88,7 @@
 
 <section class="h-acct">
   <div><h2>One Trivedi account opens everything.</h2><p>New here? Create an account with your email. The owner approves it, turns on the apps you need, and you get an email.</p></div>
-  <a class="h-btn dark" id="bandJoin" href="/books/login?signup=1">Create an account</a><a class="h-btn plain" id="bandSign" href="/books/login?next=/account">Sign in</a>
+  <a class="h-btn dark" id="bandJoin" href="/signup">Create an account</a><a class="h-btn plain" id="bandSign" href="/signin?next=/account">Sign in</a>
 </section>
 </div>
 </main>
@@ -100,7 +100,7 @@
   <div class="legal">© <span id="y"></span> Indo American LLC. All rights reserved.</div>
 </div></footer>
 <script>document.getElementById('y').textContent=new Date().getFullYear();
-document.addEventListener('tp-account',function(e){var m=e.detail,h=document.getElementById('heroSign'),b=document.getElementById('bandSign');['heroJoin','bandJoin'].forEach(function(id){var j=document.getElementById(id);if(j)j.hidden=!!m});if(m){h.textContent='My account';h.href='/account';b.textContent='Open my account';b.href='/account'}else{h.textContent='Sign in';h.href='/books/login?next=/';b.textContent='Sign in';b.href='/books/login?next=/account'}});</script>
+document.addEventListener('tp-account',function(e){var m=e.detail,h=document.getElementById('heroSign'),b=document.getElementById('bandSign');['heroJoin','bandJoin'].forEach(function(id){var j=document.getElementById(id);if(j)j.hidden=!!m});if(m){h.textContent='My account';h.href='/account';b.textContent='Open my account';b.href='/account'}else{h.textContent='Sign in';h.href='/signin?next=/';b.textContent='Sign in';b.href='/signin?next=/account'}});</script>
 <script src="/account-bar.js" defer></script>
 </body>
 </html>

@@ -986,7 +986,7 @@ function showTrial(st: AuthSt) {
   el.append(who, inBtn);
   $('#inviteBtn').classList.add('hidden');
   app.mobile.setUser(null);
-  app.mobile.setTrial({ daysLeft: st.daysLeft || 0, signIn: () => trialSignIn(), join: () => openSiteApp('/books/login?signup=1&next=%2Fpdfstudio%2Fapp%2F') });
+  app.mobile.setTrial({ daysLeft: st.daysLeft || 0, signIn: () => trialSignIn(), join: () => openSiteApp('/signin?signup=1&next=%2Fpdfstudio%2Fapp%2F') });
   const btn = $('#acctBtn') as HTMLButtonElement;
   btn.classList.remove('hidden');
   btn.title = left;
@@ -999,7 +999,7 @@ function showTrial(st: AuthSt) {
       { label: 'Cloud files and Send for signature need an account', disabled: true },
       { sep: true },
       { label: 'Sign in…', icon: 'logout', action: () => trialSignIn() },
-      { label: 'Create an account', icon: 'invite', action: () => openSiteApp('/books/login?signup=1&next=%2Fpdfstudio%2Fapp%2F') },
+      { label: 'Create an account', icon: 'invite', action: () => openSiteApp('/signin?signup=1&next=%2Fpdfstudio%2Fapp%2F') },
     ], r.right - 260, r.bottom + 4);
   };
 }
@@ -1193,7 +1193,7 @@ function promptLogin(message?: string): Promise<void> {
         ticket = r.ticket;
         pwRows.classList.add('hidden'); codeRows.classList.remove('hidden');
         $('#lockResend').classList.toggle('hidden', !r.canEmail);
-        sub.textContent = r.need2fa === 'email' ? `We emailed a 6-digit code to ${r.to || 'you'}.` : r.need2fa === 'app' ? 'Enter the 6-digit code from your authenticator app.' : 'Two-step sign-in is required. Set it up in Ledger Desk first, then sign in here.';
+        sub.textContent = r.need2fa === 'email' ? `We emailed a 6-digit code to ${r.to || 'you'}.` : r.need2fa === 'app' ? 'Open your authenticator app and type the 6-digit code for Trivedi (older set-ups show it as Ledger Desk).' : 'Two-step sign-in is required. Set it up in Ledger Desk first, then sign in here.';
         code.focus();
       } else {
         err.textContent = r.error || 'Sign-in failed.';

@@ -278,7 +278,7 @@ export class Ledger extends DurableObject {
     if (t.sentAt && t.sentAt > now() - 30e3) throw httpErr(429, 'A code was just sent. Wait 30 seconds to ask for another.');
     const code = String(randInt(0, 1e6)).padStart(6, '0');
     t.code = sha(code + '|' + t.id); t.sentAt = now(); t.codeExp = now() + 10 * 60e3; t.to = to;
-    await sendMail(C.mail, { to, fromName: 'Ledger Desk', subject: 'Your Ledger Desk sign-in code: ' + code, text: 'Your Ledger Desk sign-in code is ' + code + '\n\nIt works for 10 minutes. If you didn\'t just try to sign in as ' + u.username + ', someone may know your password: change it in Ledger Desk.\n' });
+    await sendMail(C.mail, { to, fromName: 'Trivedi', subject: 'Your Trivedi sign-in code: ' + code, text: 'Your Trivedi sign-in code is ' + code + '\n\nIt works for 10 minutes. If you didn\'t just try to sign in as ' + u.username + ', someone may know your password: change it on trivedipos.com/account.\n' });
   }
   /* --- companies --- */
   // Does this login have any books its key opens (its own companies, set-aside ones, or companies shared with it)? A login with none
@@ -728,7 +728,7 @@ export class Ledger extends DurableObject {
         me.email = t.to; me.tfa = { method: 'email', trusted: (me.tfa && me.tfa.trusted) || [] }; delete this.setup2fa[me.username + ':email']; this.saveUser(me);
         return json(200, { ok: true });
       }
-      if (b.action === 'app-start') { const secret = b32enc(rnd(20)); this.setup2fa[me.username + ':app'] = secret; return json(200, { secret, uri: 'otpauth://totp/' + encodeURIComponent('Ledger Desk:' + me.username) + '?secret=' + secret + '&issuer=' + encodeURIComponent('Ledger Desk') }); }
+      if (b.action === 'app-start') { const secret = b32enc(rnd(20)); this.setup2fa[me.username + ':app'] = secret; return json(200, { secret, uri: 'otpauth://totp/' + encodeURIComponent('Trivedi:' + (me.email || me.username)) + '?secret=' + secret + '&issuer=Trivedi' }); }
       if (b.action === 'app-confirm') {
         const secret = this.setup2fa[me.username + ':app']; if (!secret || !totpOk(secret, String(b.code || '').replace(/\D/g, ''))) return json(400, { error: 'That code isn\'t right. Check the time on your phone is set automatically.' });
         me.tfa = { method: 'app', secret, trusted: (me.tfa && me.tfa.trusted) || [] }; delete this.setup2fa[me.username + ':app']; this.saveUser(me);

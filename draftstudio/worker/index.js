@@ -27,7 +27,7 @@ export default {
     // The licence texts are public (they have to be readable by anyone who is given the program).
     if (!p.startsWith('/licenses/')) {
       const me = await whoIs(env, request);
-      if (me.status === 401) { if (p === '/' || p === '/index.html') return Response.redirect(url.origin + '/books/login?next=' + encodeURIComponent(BASE + '/'), 302); return new Response('Sign in first.', { status: 401 }); }
+      if (me.status === 401) { if (p === '/' || p === '/index.html') return Response.redirect(url.origin + '/signin?next=' + encodeURIComponent(BASE + '/'), 302); return new Response('Sign in first.', { status: 401 }); }
       if (me.status !== 200) return page(503, 'One moment', '<p>DraftStudio could not check your sign-in just now. Please try again in a minute.</p><a href="/draft/">Try again</a>');
       if (!me.admin && me.apps.draft === false) return page(403, 'DraftStudio is turned off', '<p>DraftStudio is turned off for this login. Ask the owner to turn it on in Ledger Desk, under Logins.</p><a href="/">Back to trivedipos.com</a>');
     }
