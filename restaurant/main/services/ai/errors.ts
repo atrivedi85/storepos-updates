@@ -13,6 +13,7 @@ export const AI_ERROR_CODES = [
   'rate_limited',
   'timeout',
   'provider_unreachable',
+  'ai_offline',
   'context_limit',
   'budget_exceeded',
   'request_budget_exceeded',
@@ -44,6 +45,7 @@ export type AiStructuredError = {
 const RETRYABLE_CODES = new Set<AiErrorCode>([
   'timeout',
   'provider_unreachable',
+  'ai_offline',
   'rate_limited',
   'offline',
 ]);
@@ -60,6 +62,7 @@ const PLAIN: Partial<Record<AiErrorCode, string>> = {
   tool_calling_unsupported: 'This model cannot run actions.',
   timeout: 'The provider did not respond in time.',
   provider_unreachable: 'The provider could not be reached or did not respond.',
+  ai_offline: 'The AI computer is not connected right now. The register keeps working.',
   context_limit: 'The conversation is too long for this model.',
   insufficient_credits: 'The provider account has no credit left.',
   content_blocked: 'The provider refused this request (content policy).',
@@ -71,6 +74,16 @@ function rateLimitedMessage(retryAfterMs: number | undefined): string {
   return `The provider's rate limit was reached. Try again in about ${seconds} second${seconds === 1 ? '' : 's'}.`;
 }
 
+/** The `error.code` of an OpenAI-style error body; only compared against known codes, never shown. */
+export function upstreamErrorCode(body: string): string {
+  try {
+    const code = (JSON.parse(body) as { error?: { code?: unknown } } | null)?.error?.code;
+    return typeof code === 'string' ? code.slice(0, 64) : '';
+  } catch {
+    return '';
+  }
+}
+
 function fromProviderHttp(err: ProviderHttpError): {
   code: AiErrorCode;
   retryable: boolean;
@@ -79,7 +92,23 @@ function fromProviderHttp(err: ProviderHttpError): {
 } {
   const status = err.upstreamStatus;
   const body = err.upstreamBody;
-  if (status === 401 || status === 403) return { code: 'invalid_credentials', retryable: false };
+  const upstreamCode = upstreamErrorCode(body);
+  if (status === 401 || status === 403) {
+    // A key that was switched off needs a different next step than a mistyped one.
+    const switchedOff = status === 403 && upstreamCode === 'access_denied';
+    return {
+      code: 'invalid_credentials',
+      retryable: false,
+      ...(switchedOff
+        ? {
+            message: 'This AI key is switched off, or the account no longer has the AI service.',
+            details: { reason: 'switched_off' },
+          }
+        : {}),
+    };
+  }
+  if (status === 503 && upstreamCode === 'ai_offline') return { code: 'ai_offline', retryable: true };
+  if (status === 504) return { code: 'timeout', retryable: true };
   if (status === 402) return { code: 'insufficient_credits', retryable: false };
   if (status === 429) {
     return {

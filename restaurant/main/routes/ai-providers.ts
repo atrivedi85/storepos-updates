@@ -17,6 +17,13 @@ import {
 } from '../services/ai/registry';
 import { sendAiTestMessage } from '../services/ai/test-message';
 import {
+  connectTrivediAi,
+  disconnectTrivediAi,
+  getTrivediAiStatus,
+  setTrivediAiEnabled,
+  testTrivediAi,
+} from '../services/ai/trivediai';
+import {
   getAiToolSettings,
   listSwitchableAiTools,
   saveAiToolSettings,
@@ -113,6 +120,52 @@ router.post(
   handle(async (req, res) => {
     const actorId = String((req as Request & { user?: { userId?: string } }).user?.userId || '');
     res.json(await sendAiTestMessage(actorId, String(req.params.id), req.body?.model));
+  }),
+);
+
+router.get(
+  '/trivediai',
+  manage,
+  handle((_req, res) => {
+    res.json({ status: getTrivediAiStatus() });
+  }),
+);
+
+router.post(
+  '/trivediai/connect',
+  manage,
+  handle((req, res) => {
+    const status = connectTrivediAi(req.body ?? {});
+    audit('trivediai', 'connected with consent');
+    res.json({ status });
+  }),
+);
+
+router.put(
+  '/trivediai/enabled',
+  manage,
+  handle((req, res) => {
+    const status = setTrivediAiEnabled(req.body?.enabled);
+    audit('trivediai', status.enabled ? 'assistant on' : 'assistant off');
+    res.json({ status });
+  }),
+);
+
+router.post(
+  '/trivediai/test',
+  manage,
+  handle(async (_req, res) => {
+    res.json({ result: await testTrivediAi(), status: getTrivediAiStatus() });
+  }),
+);
+
+router.delete(
+  '/trivediai',
+  manage,
+  handle((_req, res) => {
+    const status = disconnectTrivediAi();
+    audit('trivediai', 'removed');
+    res.json({ status });
   }),
 );
 

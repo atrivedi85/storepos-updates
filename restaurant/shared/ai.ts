@@ -35,6 +35,7 @@ export const AI_TOOL_IDS = [
   'settings.text.propose',
   'catalog.product.create',
   'catalog.product.update',
+  'catalog.product.price',
   'catalog.category.create',
   'catalog.category.update',
   'customers.create',
@@ -92,6 +93,7 @@ export const AI_SEMANTIC_TOOL_NAMES = [
   'setup_propose',
   'catalog_product_create',
   'catalog_product_update',
+  'catalog_product_price',
   'catalog_category_create',
   'catalog_category_update',
   'customers_create',
@@ -151,6 +153,7 @@ export type AiProposalField =
   | 'notes'
   | 'value'
   | 'is_active'
+  | 'price'
   | 'record';
 /** Values of a record a proposal creates; the reviewer sees them all. */
 export type AiProposalRecord = Record<string, string | number | boolean | null>;

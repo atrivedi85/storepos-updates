@@ -1,7 +1,7 @@
 import { AiError } from '../ai-error';
 import { ProviderHttpError } from '../ai-provider-errors';
 import type { AiChatResult, AiProvider } from '../ai-provider';
-import { classifyAiError, tagAiProvider, type AiErrorCode } from './errors';
+import { classifyAiError, tagAiProvider, upstreamErrorCode, type AiErrorCode } from './errors';
 
 /** Timing of the one automatic retry; tests set the delay to zero. */
 export const aiRetryPolicy = { retryDelayMs: 600, jitterMs: 250, maxRetryAfterMs: 5_000 };
@@ -22,7 +22,13 @@ const TRANSIENT_HTTP = new Set([408, 429, 500, 502, 503, 504, 529]);
 /** Worth one more try: rate limits, 5xx, timeouts and dropped connections that billed nothing. */
 export function isTransientFailure(err: unknown): boolean {
   if (!(err instanceof AiError) || err.usage) return false;
-  if (err instanceof ProviderHttpError) return TRANSIENT_HTTP.has(err.upstreamStatus);
+  if (err instanceof ProviderHttpError) {
+    // The service already waited its full time for an answer; asking again doubles the wait.
+    if (err.upstreamStatus === 504 && upstreamErrorCode(err.upstreamBody) === 'ai_timeout') {
+      return false;
+    }
+    return TRANSIENT_HTTP.has(err.upstreamStatus);
+  }
   const { code } = classifyAiError(err);
   return code === 'timeout' || err.code === 'provider_unreachable';
 }

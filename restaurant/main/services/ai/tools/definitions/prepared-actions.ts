@@ -31,7 +31,7 @@ const actionsPrepare: AiTool = {
   contexts: ['general', 'inventory', 'sales', 'customers', 'products'],
   confirm: preparedAction,
   description:
-    'Prepare a refund, an order or item cancellation or void, a discount, a price change, or the deletion of a product, category or customer. The assistant cannot do any of these: this only leaves a card that opens the normal screen, where a person completes it with the usual approval. Never ask for, accept or repeat a PIN. Tell the user to finish it on the screen and never say it is done. Give ids from lookups, and the value exactly as the user stated it.',
+    'Prepare a refund, an order or item cancellation or void, a discount, a price change (only when catalog_product_price is not offered), or the deletion of a product, category or customer. The assistant cannot do any of these: this only leaves a card that opens the normal screen, where a person completes it with the usual approval. Never ask for, accept or repeat a PIN. Tell the user to finish it on the screen and never say it is done. Give ids from lookups, and the value exactly as the user stated it.',
   argsSummary: (args) =>
     Object.fromEntries(ID_KEYS.filter((key) => args[key] !== undefined).map((k) => [k, args[k]])),
   inputSchema: {

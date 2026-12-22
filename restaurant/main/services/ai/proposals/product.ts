@@ -35,15 +35,28 @@ type ProductRow = {
   updated_at: string | null;
 };
 
-const EDIT_FIELDS = new Set(['name', 'description', 'is_available', 'image_url', 'category_id']);
+const EDIT_FIELDS = new Set([
+  'name',
+  'description',
+  'is_available',
+  'image_url',
+  'category_id',
+  'price',
+]);
+/** Above any real menu price; keeps a slip of the keyboard from becoming a stored price. */
+export const AI_PRODUCT_PRICE_MAX = 1_000_000;
 
-/** Edits each tool may propose. Money, tax, cost, stock and discounts are never listed. */
+/**
+ * Edits each tool may propose. Tax, cost, stock and discounts are never listed. The menu price has
+ * its own tool, so the owner can switch it off on its own.
+ */
 const TOOL_FIELDS: Partial<Record<AiToolId, ReadonlySet<string>>> = {
   'catalog.describe': new Set(['description']),
   'catalog.propose': new Set(['name', 'description', 'is_available']),
   'images.propose': new Set(['image_url']),
   'catalog.product.update': new Set(['name', 'description', 'is_available', 'category_id']),
   'catalog.product.create': new Set(['record']),
+  'catalog.product.price': new Set(['price']),
 };
 
 const CREATE_KEYS = new Set(['name', 'price', 'description', 'category_id', 'is_available']);
@@ -112,6 +125,27 @@ function normalizeRecord(tool: AiToolId, raw: unknown): AiProposalRecord {
   };
 }
 
+/** A price is the figure the person stated: a plain number, never text, never negative. */
+export function normalizePrice(raw: unknown): number {
+  if (typeof raw !== 'number' || !Number.isFinite(raw) || raw < 0 || raw > AI_PRODUCT_PRICE_MAX) {
+    throw new AiError(400, `A price must be a number from 0 to ${AI_PRODUCT_PRICE_MAX}`);
+  }
+  return Math.round(raw * 10_000) / 10_000;
+}
+
+/** Items sold in sizes carry their prices on each size; the single price is not what is charged. */
+export function assertSinglePrice(productId: string): void {
+  const sized = getDatabase()
+    .prepare('SELECT 1 FROM product_variants WHERE product_id = ? AND archived_at IS NULL LIMIT 1')
+    .get(productId);
+  if (sized) {
+    throw new AiError(
+      409,
+      'This item is sold in sizes with their own prices. Change those on the Products page.',
+    );
+  }
+}
+
 function normalizeAfter(field: string, raw: unknown): ProposalValue {
   if (raw !== undefined && raw !== null && !isPrimitiveOrNull(raw)) {
     throw new AiError(400, `Invalid after value for ${field}`);
@@ -136,6 +170,8 @@ function normalizeAfter(field: string, raw: unknown): ProposalValue {
     }
     case 'is_available':
       return normalizeAvailability(raw, 'is_available');
+    case 'price':
+      return normalizePrice(raw);
     case 'category_id': {
       const categoryId = readText(raw, 'category_id', 128);
       assertCategoryUsable(categoryId);
@@ -155,14 +191,21 @@ function normalizeBefore(field: string, raw: unknown): ProposalValue {
   if (raw === undefined || raw === null) return null;
   if (!isPrimitiveOrNull(raw)) throw new AiError(400, `Invalid before value for ${field}`);
   if (field === 'is_available') return normalizeAvailability(raw, 'before');
+  if (field === 'price') {
+    if (typeof raw !== 'number' || !Number.isFinite(raw)) {
+      throw new AiError(400, 'Invalid before value for price');
+    }
+    return raw;
+  }
   if (typeof raw !== 'string') throw new AiError(400, `Invalid before value for ${field}`);
   return raw;
 }
 
 function columnFor(
   field: string,
-): 'name' | 'description' | 'is_active' | 'category_id' | 'image_url' {
+): 'name' | 'description' | 'is_active' | 'category_id' | 'image_url' | 'price' {
   switch (field) {
+    case 'price':
     case 'name':
     case 'description':
     case 'category_id':
@@ -235,6 +278,7 @@ export const productAdapter: ProposalAdapter = {
         )
         .run(value, nextAiFlag, ts, change.entityId);
     } else {
+      if (change.field === 'price') assertSinglePrice(change.entityId);
       result = db
         .prepare(
           `UPDATE products SET ${columnFor(change.field)} = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL`,
@@ -248,11 +292,17 @@ export const productAdapter: ProposalAdapter = {
       change.field === 'is_available' && Number(product.is_active) !== Number(value);
     const nextIsActive =
       change.field === 'is_available' ? Boolean(value) : Boolean(product.is_active);
+    const priceChanged = change.field === 'price' && Number(product.price) !== Number(value);
     const events: DomainEventType[] = ['menu.product.updated'];
     if (availabilityChanged) events.push('menu.product.availability_changed');
+    if (priceChanged) events.push('menu.product.price_changed');
     recordAudit({
       db,
-      action: availabilityChanged ? 'product.availability_changed' : 'product.updated',
+      action: priceChanged
+        ? 'product.price_changed'
+        : availabilityChanged
+          ? 'product.availability_changed'
+          : 'product.updated',
       entityId: change.entityId,
       entityName: change.field === 'name' && typeof value === 'string' ? value : product.name,
       before: { [change.field]: change.before },
@@ -261,7 +311,7 @@ export const productAdapter: ProposalAdapter = {
       actor: { type: 'staff', id: ctx.userId },
       source: 'ai',
       events,
-      eventData: { price: product.price, is_active: nextIsActive },
+      eventData: { price: priceChanged ? Number(value) : product.price, is_active: nextIsActive },
     });
     return { updatedAt: ts };
   },

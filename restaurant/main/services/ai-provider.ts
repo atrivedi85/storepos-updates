@@ -524,6 +524,15 @@ export async function requestJson(
   });
 }
 
+/**
+ * A small model on someone's own computer (TrivediAI, a local server) answers slowly. Its waits are
+ * longer than a cloud service's, and longer than the 120 seconds TrivediAI itself allows, so its own
+ * "timed out" answer arrives first.
+ */
+const SELF_HOSTED_KINDS = new Set<AiProviderKind>(['openai-compatible', 'local']);
+export const SELF_HOSTED_TIMEOUT_MS = 150_000;
+export const SELF_HOSTED_STREAM_TIMEOUT_MS = 240_000;
+
 export class OpenAiCompatibleProvider implements AiProvider {
   constructor(
     private kind: AiProviderKind,
@@ -577,9 +586,13 @@ export class OpenAiCompatibleProvider implements AiProvider {
     const timeoutMs =
       typeof input.timeoutMs === 'number' && Number.isFinite(input.timeoutMs) && input.timeoutMs > 0
         ? input.timeoutMs
-        : input.onDelta
-          ? 120_000
-          : 60_000;
+        : SELF_HOSTED_KINDS.has(this.kind)
+          ? input.onDelta
+            ? SELF_HOSTED_STREAM_TIMEOUT_MS
+            : SELF_HOSTED_TIMEOUT_MS
+          : input.onDelta
+            ? 120_000
+            : 60_000;
     const offlineSignal = getOfflineModeAbortSignal();
     const timeoutSignal = AbortSignal.timeout(timeoutMs);
     const signals: AbortSignal[] = [offlineSignal, timeoutSignal];

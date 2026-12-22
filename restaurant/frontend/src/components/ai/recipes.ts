@@ -312,6 +312,7 @@ const CONSEQUENTIAL_PROPOSAL_TOOLS: ReadonlySet<AiToolId> = new Set([
   'catalog.propose',
   'catalog.product.create',
   'catalog.product.update',
+  'catalog.product.price',
   'catalog.category.create',
   'catalog.category.update',
   'menu.import.propose',
