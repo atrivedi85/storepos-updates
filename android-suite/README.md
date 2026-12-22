@@ -85,3 +85,5 @@ status `e2e-screenshots`). The test phone's web view is old, so `site.mjs` adds 
 - Shares and "open with" take 25 MB at most.
 - Notices for finished pictures and videos are checked every 15 minutes while the app is closed (Android's shortest).
 - Play listing drafts are in `play/listing/`; see the open points in `data-safety.md` and `content-rating.md`.
+
+Pictures from that test are kept in `test-shots/` (`fix-...-before/after` show what was fixed).
