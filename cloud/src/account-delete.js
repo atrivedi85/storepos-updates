@@ -105,6 +105,7 @@ export function eraseUser(L, u, by, H) {
     drop('chats', 'tai_chat WHERE user IN ' + IN, ...names); drop('projects', 'tai_proj WHERE user IN ' + IN, ...names);
     drop('memory', 'tai_mem WHERE user IN ' + IN, ...names); x('DELETE FROM tai_memset WHERE user IN ' + IN, ...names);
     drop('tasks', 'tai_sched WHERE user IN ' + IN, ...names);
+    drop('restaurantKeys', 'tai_rdkey WHERE user IN ' + IN, ...names);   // Restaurant Desk AI keys (ai-keys.js): they stop working at once
     drop('reports', 'tai_report WHERE user IN ' + IN, ...names);   // "Report this answer"
     for (const t of ['tai_priv', 'tai_gone', 'tai_jobdel']) x('DELETE FROM ' + t + ' WHERE user IN ' + IN, ...names);   // marks of chats that used mail / calendar
     drop('connections', 'tai_conn WHERE user IN ' + IN, ...names);   // connected Gmail / calendar: the sealed app password and address
@@ -204,6 +205,7 @@ async function preview(L, me) {
   const chats = n('tai_chat WHERE user IN ');
   del.push('TrivediAI: your saved chats' + (chats ? ' (' + chats + ')' : '') + ', projects, memory, scheduled tasks and reports.');
   if (n('tai_conn WHERE user IN ')) del.push('TrivediAI: your connected e-mail and calendar, with the saved app password and calendar address.');
+  if (n('tai_rdkey WHERE user IN ')) del.push('TrivediAI: your Restaurant Desk AI keys. Any restaurant PC that uses one stops getting answers at once.');
   del.push('TrivediAI pictures, videos, documents, brand kit and uploaded files on our AI computers. They are removed when that computer is next online.');
   const kids = n('math_kids WHERE user IN ');
   del.push('Kids Math: ' + (kids ? plural(kids, 'child profile') + ' and their scores.' : 'your children\'s profiles and scores, if any.'));

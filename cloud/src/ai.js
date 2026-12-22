@@ -20,6 +20,7 @@ import { appsList, allowedFor, runLookup, MAX_LOOKUPS } from './ai-apps.js';   /
 import { pendingFor } from './account-delete.js';
 import { connectRoutes, connInit, draftAsked, addressesIn, CONNECT_APPS, CONNECT_TOOLS, MAX_DRAFTS } from './ai-connect.js';   // Gmail (read + drafts) and Calendar, per person
 import { privInit, markPriv, isGone, usedPrivate } from './ai-private.js';   // chats that used e-mail / calendar: marked, erased by a reset
+import { keysInit, keyRoutes } from './ai-keys.js';   // Dec 22 2026: Restaurant Desk AI keys (My account)
 import { posIntent } from './pos-intent.js';   // Dec 21 2026: "Ask Store POS" (docs/ask-store-pos.md)
 import { SAFETY_RULES, checkPrompt, safetyInit, wantsUncensored, setUncensored, safeLists, modelFor, uncensored } from './ai-safety.js';   // Dec 21 2026: safety for a 13+ app
 import { memInit, memoryOn, memoryNote, memoryRoutes, applyOps } from './ai-memory.js';   // Dec 19 2026: private memory
@@ -102,6 +103,7 @@ export function taiInit(sql) {
   // Projects (Dec 17 2026, like the Claude app): each person's own folders of chats, with notes the AI reads in every chat of the project
   sql.exec('CREATE TABLE IF NOT EXISTS tai_proj(user TEXT NOT NULL, id TEXT NOT NULL, name TEXT NOT NULL, notes TEXT NOT NULL DEFAULT \'\', made INTEGER NOT NULL, PRIMARY KEY(user, id))');
   safetyInit(sql);
+  keysInit(sql);   // Restaurant Desk AI keys (ai-keys.js)
   memInit(sql);   // memory facts (cloud/src/ai-memory.js)
   try { sql.exec("ALTER TABLE tai_chat ADD COLUMN proj TEXT NOT NULL DEFAULT ''"); } catch (e) { /* already there */ }
   try { sql.exec('ALTER TABLE tai_chat ADD COLUMN unread INTEGER NOT NULL DEFAULT 0'); } catch (e) { /* already there */ }   // Dec 19 2026: a scheduled task wrote into this chat and it was not opened yet
@@ -147,6 +149,7 @@ const fail = (H, e) => H.json(typeof e.code === 'number' ? e.code : 502, { error
 
 export async function aiUser(L, req, p, me, H) {
   if (!p.startsWith('/api/tai/')) return null;
+  if (p === '/api/tai/keys' || p.startsWith('/api/tai/keys/')) return keyRoutes(L, req, p, me, H);   // Dec 22 2026: Restaurant Desk AI keys (ai-keys.js)
   if (p === '/api/tai/pos-intent') return posIntent(L, req, me, H);   // Dec 21 2026: needs Store POS on the login, not the TrivediAI box
   const media = !!me.admin || appOn(me, 'aimedia'), can = !!me.admin || appOn(me, 'ai') || media;
   const WHO = { who: me.username, admin: !!me.admin }, codeOk = !!me.admin || appOn(me, 'aicode'), deskOk = !!me.admin || appOn(me, 'aidesk');

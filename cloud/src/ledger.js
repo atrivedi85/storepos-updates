@@ -16,6 +16,7 @@ import { ffInit, ffUser } from './flyfast.js';
 import { boInit, boUser } from './office.js';
 import { studioAgent, studioUser } from './studio.js';
 import { aiUser, taiInit } from './ai.js';
+import { aiOpenAI } from './ai-openai.js';   // Dec 22 2026: TrivediAI for Restaurant Desk (its own key, never the website sign-in)
 import * as SPEECH from './speech.js';
 import { schedTick } from './ai-sched.js';
 import { acctInit, migrateMedia, acctPublic, acctUser, acctAdmin, appsOf, appOn, escrowDekOf } from './accounts.js';
@@ -420,6 +421,9 @@ export class Ledger extends DurableObject {
       this.ctx.acceptWebSocket(server, ['ai']); this.log('AI PC connected');
       return new Response(null, { status: 101, webSocket: client });
     }
+    // TrivediAI for Restaurant Desk: a PC program with a "Restaurant Desk AI key" (ai-openai.js). Everything under /api/tai/v1/ is answered there and goes no further,
+    // so a key can never reach another route. It stands before the x-ld check because that program is not a browser page (no cookie is read, so no forged page can use it).
+    if (p.startsWith('/api/tai/v1/')) return aiOpenAI(this, req, url, { json, now }, ip);
     if (req.method === 'POST' && req.headers.get('x-ld') !== '1') return json(403, { error: 'Blocked' });
 
     // Trivedi accounts for Store POS: the relay's own check and the store PC's device token (see pos.js)
