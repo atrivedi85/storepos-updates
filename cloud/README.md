@@ -62,6 +62,25 @@ Hooks (`window.trivediAI`, event `trivediai-ready`): `newChat()`, `openHistory()
 10 new an hour per person, newest 500 kept, removed with the account. The owner reads them in TrivediAI > menu > Settings > Reported answers
 (`GET /api/tai/reports`, `POST /api/tai/reports/done`).
 
+## TrivediAI for Restaurant Desk (Dec 22 2026, branch `tai-restaurant-bridge`, not live yet)
+
+A doorway in the "OpenAI" chat format so the assistant inside Restaurant Desk (a Windows PC in each restaurant) can use TrivediAI.
+Full description, the contract and the owner's steps: `docs/trivediai-for-restaurant-desk.md`.
+- **Addresses:** `GET /api/tai/v1/models`, `POST /api/tai/v1/chat/completions` (tool calling; streaming or not). `src/ai-openai.js`.
+- **Sign-in is a key, not the website cookie:** `Authorization: Bearer rdk_...`. `ledger.js` sends everything under `/api/tai/v1/` straight to
+  `aiOpenAI()` (before the `x-ld` check, because the caller is a PC program) and nothing else ever reads a key, so a key opens only these
+  two addresses. `index.js` answers `OPTIONS` there with 405 and no CORS headers (no browser access).
+- **Keys:** `src/ai-keys.js`, table `tai_rdkey` (only the SHA-256 of a key; name, made, last used, on/off and counts). Routes for the signed-in
+  person, hooked into `ai.js`: `GET /api/tai/keys`, `POST /api/tai/keys/new`, `/switch`, `/delete`. Box "Restaurant Desk AI keys" on My account:
+  `site/rdkeys.js`. For logins with TrivediAI on and the site owner; the site owner sees and can switch off everybody's. A rename moves the
+  keys (`account-names.js`), deleting a login deletes them (`account-delete.js`).
+- **The Mac:** new requests `ai_raw_models`, `ai_raw_start`, `ai_raw_read`, `ai_raw_stop` (Trivedi Home 1.33.0). The model gets only the caller's
+  messages and tools; a tool call is handed back, never run; only tool-calling models, never an uncensored one; its own limit (`rawMax`, 2).
+  An older Mac program answers "Unknown request", which becomes a 503 that says to update Trivedi Home on the Mac.
+- **Nothing of a conversation is stored or logged.** Per key only: last used, questions, failed, tokens. Do not add request logging here.
+- **Limits** (`LIMITS` in `ai-openai.js`): 30 questions a minute per key, 120 seconds per answer, 1.5 MB per request, 64 tools.
+- Tests: `test/ai-openai.test.mjs` (real Mac program, pretend Ollama), `test/ai-keys-page.test.mjs`, `../home/agent/test_raw_chat.py`.
+
 ## TrivediAI e-mail and calendar (Dec 21 2026)
 
 Each person connects their own mailbox (IMAP, app password) and calendar (secret `.ics` address) under Your apps.

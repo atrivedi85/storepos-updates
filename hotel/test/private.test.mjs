@@ -90,7 +90,7 @@ await t('inside a visit: nothing that outlives it or takes data away', async () 
     ['icalNew', { kind: 'type', key: 'NK' }], ['feedSave', {}], ['chSave', {}], ['pcSend', { id: resId }], ['activityCsv', {}], ['restorePreview', {}], ['restoreRun', {}], ['importRun', {}],
     ['mailOwnSave', { user: 'me@seller.com', pass: 'x' }], ['mailOwnTest', {}], ['mailOwnClear', {}], ['aiConsent', { on: true }], ['channexConsent', { on: true }], ['gmReply', {}], ['aNewThingNobodyListed', {}]];
   for (const [name, a] of bad) await refused(op(M, name, a), 403, name);
-  for (const p of ['/backup/info', '/backup/download', '/backup/nightly?day=' + D, '/feeds', '/card/setup', '/kiosk/info', '/privacy/info', '/ailearn', '/overview/one']) await refused(get(M, p), 403, p);
+  for (const p of ['/backup/info', '/backup/download', '/backup/nightly?day=' + D, '/feeds', '/card/setup', '/kiosk/info', '/privacy/info', '/ailearn', '/overview/one', '/pcfile?id=1&kind=id', '/pcfile?id=1&kind=aiid']) await refused(get(M, p), 403, p);
   for (const p of ['/ai/read', '/assist/ask', '/ai/catchup', '/voice/transcribe', '/gm/suggest', '/unifi/save', '/unifi/test', '/unifi/code', '/assist/vote']) await refused(post(M, p, {}), 403, p);
   for (const p of ['/account/userSave', '/account/userPassword', '/account/userEmail', '/account/userInvite', '/account/accessRole', '/account/accessRemove', '/account/password', '/account/recovery'])
     await refused(post(M, p, { email: 'desk@quiet.com', password: 'taken-over-123', newEmail: 'me2@seller.com', name: 'x', role: 'desk' }), 403, p);

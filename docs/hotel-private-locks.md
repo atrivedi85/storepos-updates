@@ -1,0 +1,90 @@
+# Private hotel: every route and action, and what was decided
+
+Private hotel = the hotel's master record has `private: true`. "Support" = the master login (the seller, who is also the site admin).
+A support visit is possible only while the hotel's own owner has let support in (1 or 24 hours).
+Code: `cloud/src/hotel-private.js` (lists), `hotel-dir.js`, `hotel-core.js`, `hotel.js`. Anything not listed as allowed is **refused**.
+
+## 1. Inside the hotel, during a support visit
+
+### GET
+| Route | Support |
+|---|---|
+| /state /tapehist /folio /find /guest /member /members /company /group /report /rules /setlog /quote /hkstats /weather /budget /ai/plan /import/info /guest/lookup /unifi /unifi/authlog /auditcheck /kiosk/list /kiosk/pic /card/info /card/tx /card/list /ari /sell /conflicts /chlog /breqs /chbookings /voice/status | allowed (secret link fields are removed from every answer) |
+| /pcfile?kind=sig (signature) | allowed |
+| /pcfile with kind id or aiid (guest ID picture) | refused |
+| /backup/info /backup/download /backup/nightly /feeds /card/setup /kiosk/info /privacy/info /ailearn /overview/one, anything else | refused |
+
+### POST (not /op)
+| Route | Support |
+|---|---|
+| /repuse /ux (screen counters) | allowed |
+| /ai/read /assist/ask /ai/catchup /voice/transcribe /gm/suggest | refused (and refused for staff too until the owner turns the AI on) |
+| /assist/vote /unifi/save /unifi/test /unifi/code, anything else | refused |
+
+### POST /op, allowed
+An action that carries an e-mail address not already on that record or in the hotel's setup is refused.
+
+| Area | Actions |
+|---|---|
+| Rooms, housekeeping, maintenance | roomCond hkSet hkMark hkDamageAdd hkDamageList hkDamageGet woAdd woDone lfSave remindAdd remindDone remindDel |
+| Reservations and folio | folioPrint folioFuture nightRateSet resSave walkIn aiCheckIn checkIn dnrAdd dnrRemove undoCheckIn checkOut recheck undoCheckOut cancel reinstate noShow lineEdit post voidLine voidFolio history recurAdd recurRemove optimize blockAdd blockAddMany blockRemove |
+| Members, companies, groups, shifts | memberSave memberAdjust memberLink memberUnlink companySave arPay groupSave groupImport shiftOpen shiftPeek shiftClose |
+| Night audit (on screen) | auditUndo nightAudit auditMailPreview bdateCatchUp postMissedNights auditHistory auditFolios |
+| Rooms and rates setup | configSave sellSave mediaSave mediaDelete ariBulk chPreview chParse breqAccept breqDecline resAgent |
+| Chat, photos, messages, activity, grocery, ID cards, kiosk | chatHintDone chatCount chatList chatPost chatSeen chatTodo chatDone chatPhoto chatReact guestFileAdd guestFilePick guestFileList guestFileGet gmList gmOpen notifyList notifySeen activityList signedOut grocAdd grocList grocVoid idPhotoSave idPrinted kioskEnd kioskStopAll kioskApprove kioskDecline |
+| Booking.com / Expedia (only if the owner allowed it) | chxStatus chxSwitch chxSync chxFull chxRecover |
+
+### POST /op, refused
+| Why | Actions |
+|---|---|
+| Removes records for good | deleteStay lfDelete hkDamageDelete guestFileDelete chatDelete |
+| Sends e-mail or messages out | emailPay emailConf emailFolio auditMailSend gmReply |
+| Logins, PINs, permissions, rules | pinSet pinReset permsSave rulesSave |
+| Takes data away, or brings data in | restorePreview restoreRun importHeaders importPreview importRun importUndo activityCsv pcSend pcClear |
+| Lasts after the visit (devices, links, connections, notifications) | chatPushKey chatPushSub chatPushOff callPeople callStart callPoll callAnswer callSignal callEnd alertsGet alertsSave alertsTest kioskStart kioskSet cardTermSave cardPairNew cardUnpair cardStart cardResult cardLookup cardCancel cardDismiss chSave chClear chSync feedSave feedDelete feedSync icalNew |
+| The owner's own choices | aiConsent channexConsent mailOwnSave mailOwnTest mailOwnClear |
+| Anything unknown | refused |
+
+The master's DELETE switch and Master key are unchanged; private hotels start with the switch off.
+
+## 2. Website and directory routes
+
+| Route | Private hotel |
+|---|---|
+| /master/open | refused without the owner's grant; every open and leave is listed for the owner |
+| /master/hotels | listed by name with "private" and the end of a grant; grant details, privacy answers and AI/Channex consent are removed |
+| /master/hotelSave | new hotels are private unless "my own hotel"; editing never changes private or the owner's address |
+| /master/ownerInvite, the invite on a new hotel | e-mail only. If e-mail cannot be sent and the owner has never signed in, the first link is shown once (listed for the owner) |
+| /master/hotelDelete /binRestore /binErase /trialEnd /status | work as for any hotel; they show no guest data |
+| /master/bin /master/setup /master/mail /master/mailTest /master/key /master/close | unchanged; no hotel data |
+| /auth/overview (All my hotels, widget), /overview | private hotels left out for the master, even during a visit |
+| /auth/switch and the hotel list for the master | private hotels left out |
+| /auth/sso | a private hotel's login needs a Trivedi account that proved the address itself, or the account linked before |
+| /auth/own | one private hotel of one's own, see hotel/README.md |
+| /auth/trial | a trial hotel is private |
+| /auth/login /forgot /reset /recover | work; resets and new passwords are listed for the owner |
+| /auth/logout /whoami | the master loses the hotel when there is no grant |
+| /account/* writes while the master has a private hotel open | all refused |
+| /account/users /userSave /accessRole /accessRemove /userPassword /userEmail /userInvite from another hotel | private hotels are not offered; a login that can open a private hotel can only be changed by its own people |
+| /account/privacy /privacyAck /supportOpen /supportClose /setupHide | the hotel's own owner only |
+| /internal/access (My account, TrivediAI) | left out for the master; for others TrivediAI needs the AI switch |
+| /internal/hotels | marked private; the timer still runs them, Back Office and AI training leave them out |
+| /internal/mail (shared mail account) | refused |
+| Back Office /money /grocery /hotels /place | refused or left out, also a hotel typed by hand or linked before; no answer from the directory counts as refused |
+| AI training export | never, consent or not |
+| Public booking page, pre-check-in, kiosk, iCal, Wi-Fi, card helper, Channex webhook | work as before (guests and devices, not support) |
+| Do Not Rent list | private hotels of an owner share their own list, apart from open hotels |
+| Backup file | the hotel's own e-mail password is not in it |
+
+## 3. What this does NOT protect against
+The seller runs the program, the website, the database and the domain. These locks stop the screens and the normal
+routes, not somebody who changes the code or reads the database. Also:
+- The shared mail account (Hotels > E-mail) and the Trivedi account mail are his. A private hotel without its own
+  e-mail account gets sign-in and reset links through them, and he could read a link there. The same happens when its own
+  account fails (listed for the owner).
+- As site admin he controls Trivedi accounts (for example resetting two-step sign-in, or reading the mail that resets one).
+- If e-mail is not working when the hotel is made, he is shown the first sign-in link once.
+- The AI computer and the Channex account are his, after the owner allows them.
+- Hotels that already exist are not private.
+- During a visit he sees what is on the screen and can copy or print it. Guest photos from Staff Chat are visible then.
+- He can see a private hotel's name, number of logins, whether the owner has signed in, and the e-mail about a new hotel.

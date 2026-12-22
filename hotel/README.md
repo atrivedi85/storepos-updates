@@ -792,6 +792,27 @@ NOT built: the "Channel API" connect flow (the owner connects the sites in the C
 
 **Housekeeping screen (`hk.js`, `hk.css`, `cloud/src/hotel-hk.js`).** Roles already existed (`hk`, `hks`). Words: Dirty = cond D; Cleaning = cond D + `stage:'cleaning'`; Clean = cond C; Inspected = cond C + `stage:'inspected'` (only hks, desk, night, manager, owner / master). Room state also gets `markAt` / `markBy` (set by `setCond` on every condition change, which also clears `stage`). `/state` for `hk` / `hks` is unchanged from before this screen (owner's choice Dec 20: housekeepers need to know the guest details); the screen itself shows no money or names. Damage: table `hkdamage` (photo up to 1.4 MB JPEG / PNG / WebP + 90 KB thumb, note masked for card numbers, 30 per room, kept 120 days); ops `hkDamageAdd` (any login), `hkDamageList` / `hkDamageGet` (desk side), `hkDamageDelete` (owner, manager). Tests: `hotel/test/hk.test.mjs`, `offline-ui.test.mjs`; pictures: `hotel/test/hk-shots.mjs`.
 
+## Private hotel, and "set up your own hotel" (Dec 22 2026, branch `hotel-private-server`, NOT live)
+
+**Private hotel.** The seller (the master login, who is also the site admin) cannot open it or see its guests or numbers
+unless the hotel's own owner lets support in (Setup > Privacy: 1 hour or 24 hours, Stop at any time, every visit listed).
+- A hotel is private when its master record says `private: true`. Missing means not private, so **existing hotels are unchanged**.
+  New hotels are private unless the master ticks "This is my own hotel" (an owner who already has a private hotel only gets private ones).
+- Every route and action, and what a support visit may do with it: `docs/hotel-private-locks.md`. The lists are in
+  `cloud/src/hotel-private.js`. **Anything new is refused during a support visit until you add it to an allow list.** A new
+  route or list outside the hotel's own object (directory, Ledger Desk, AI) must also leave private hotels out itself.
+- AI and Booking.com / Expedia stay off until the owner allows them. Guest e-mails and reports go only through the hotel's
+  own e-mail account. Timer, night audit, booking page, kiosk, turn off, bin and restore work as for any hotel.
+
+**Set up your own hotel.** When the site admin switches the Hotel Desk box from off to on for a Trivedi account that has
+proved its e-mail address, that person may set up ONE hotel: private, not a trial, DELETE switch off, blank template.
+- `/api/me` says `canAddHotel`. `POST /hotel/api/auth/sso` answers `{ setup: true, name, email }` when there is no Hotel Desk login yet.
+- `POST /hotel/api/auth/own { hotelName, rooms, tz }` makes the hotel and signs in. A second one is refused.
+- `whoami.hotel.setupCard` is true for that owner until `POST /account/setupHide`.
+
+Tests: `hotel/test/private.test.mjs` (run by `api.test.mjs`) and `cloud/test/hotel-private.test.mjs`. In `test/site.mjs` new
+hotels are NOT private unless a test asks (`makeSite(repo, { privateByDefault: true })`), so the older tests read as before.
+
 ## Test before pushing
 
 ```

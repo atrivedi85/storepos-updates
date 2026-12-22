@@ -13,7 +13,7 @@ Run:  python3 trivedi_home.py            (uses config.json next to this file)
 import datetime
 import base64, ipaddress, json, math, mimetypes, os, re, shutil, signal, socket, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request, uuid
 
-VERSION = '1.32.0'   # 1.32.0 (Dec 21 2026): safety for a 13+ app - uncensored (abliterated) models are never picked or offered unless the website says the owner switched them on, and the document, ad and website-building planners get the safety rules. 1.31.0 (Dec 21 2026): the chat AI can read the person's connected Gmail / mailbox and calendar (mail_search, mail_read, mail_unread_summary, calendar_events, calendar_today, calendar_next; run by the website), save an e-mail DRAFT when asked (mail_draft; it can never send), a "how's my day" brief, and after reading them no web / browser / schedule / memory tool in that answer; 'delete_jobs' - removes the pictures / videos / documents of chats erased by a password reset. 1.30.0 (Dec 21 2026): 'delete_user' - when a Trivedi account is deleted the website has this computer remove that person's pictures, videos, documents, uploads, brand kit and helper step log. 1.29.1 (Dec 20 2026): a chat round that thinks over 5 minutes / 30,000 characters without answering is stopped and tried once with short thinking (qwen3.6 ran away for 13-36 minutes and blocked the Mac); the app tools get today's dates outright. release of 1.29.0 and 1.28.6 together. 1.29.0 (Dec 20 2026): TrivediAI app connections - read-only lookups in Hotel Desk, Store POS and Back Office (hotel_numbers, hotel_stays, store_sales, office_payouts), run by the website as the signed-in person. 1.28.5 (Dec 20 2026): a model stuck in Ollama's 'Stopping...' is stopped before a code / video job (it made Code mode time out). 1.28.4 1.28.4 (Dec 20 2026): browser / computer steps capped at 700 tokens + one retry (qwen3-vl wrote 25,000 tokens on the real UniFi page), step log data/agent-steps.jsonl, icon_guard understands typos and ignores tick boxes. 1.28.3: 1.28.3 (Dec 19 2026): icon_guard hovers unnamed icons when nothing on the page names the task's word; release of the busy gauge (1.28.1), chat takeover of browser/PC (1.28.0) and desktop icon hints. 1.28.6: a plain "remind me tomorrow at 3pm ..." / "every Monday at 9 ..." is scheduled from the person's own words without the model (sched_direct); a schedule_task call written as text (gpt-oss, "tomorrow at 3pm") is never shown and is asked for again as a real tool call. 1.28.5 1.28.5 (Dec 20 2026): a model stuck in Ollama's 'Stopping...' is stopped before a code / video job (it made Code mode time out). 1.28.4 1.28.4 (Dec 20 2026): browser / computer steps capped at 700 tokens + one retry (qwen3-vl wrote 25,000 tokens on the real UniFi page), step log data/agent-steps.jsonl, icon_guard understands typos and ignores tick boxes. 1.28.3: 1.28.3 (Dec 19 2026): icon_guard hovers unnamed icons when nothing on the page names the task's word; release of the busy gauge (1.28.1), chat takeover of browser/PC (1.28.0) and desktop icon hints.
+VERSION = '1.33.0'   # 1.33.0 (Dec 22 2026): TrivediAI for Restaurant Desk - a plain chat for another program (ai_raw_models / ai_raw_start / ai_raw_read / ai_raw_stop): only the caller's messages and tools, tool calls handed back and never run here, only tool-calling models and never an uncensored one, its own limit (config rawMax, 2), nothing kept after delivery. 1.32.0 (Dec 21 2026): safety for a 13+ app - uncensored (abliterated) models are never picked or offered unless the website says the owner switched them on, and the document, ad and website-building planners get the safety rules. 1.31.0 (Dec 21 2026): the chat AI can read the person's connected Gmail / mailbox and calendar (mail_search, mail_read, mail_unread_summary, calendar_events, calendar_today, calendar_next; run by the website), save an e-mail DRAFT when asked (mail_draft; it can never send), a "how's my day" brief, and after reading them no web / browser / schedule / memory tool in that answer; 'delete_jobs' - removes the pictures / videos / documents of chats erased by a password reset. 1.30.0 (Dec 21 2026): 'delete_user' - when a Trivedi account is deleted the website has this computer remove that person's pictures, videos, documents, uploads, brand kit and helper step log. 1.29.1 (Dec 20 2026): a chat round that thinks over 5 minutes / 30,000 characters without answering is stopped and tried once with short thinking (qwen3.6 ran away for 13-36 minutes and blocked the Mac); the app tools get today's dates outright. release of 1.29.0 and 1.28.6 together. 1.29.0 (Dec 20 2026): TrivediAI app connections - read-only lookups in Hotel Desk, Store POS and Back Office (hotel_numbers, hotel_stays, store_sales, office_payouts), run by the website as the signed-in person. 1.28.5 (Dec 20 2026): a model stuck in Ollama's 'Stopping...' is stopped before a code / video job (it made Code mode time out). 1.28.4 1.28.4 (Dec 20 2026): browser / computer steps capped at 700 tokens + one retry (qwen3-vl wrote 25,000 tokens on the real UniFi page), step log data/agent-steps.jsonl, icon_guard understands typos and ignores tick boxes. 1.28.3: 1.28.3 (Dec 19 2026): icon_guard hovers unnamed icons when nothing on the page names the task's word; release of the busy gauge (1.28.1), chat takeover of browser/PC (1.28.0) and desktop icon hints. 1.28.6: a plain "remind me tomorrow at 3pm ..." / "every Monday at 9 ..." is scheduled from the person's own words without the model (sched_direct); a schedule_task call written as text (gpt-oss, "tomorrow at 3pm") is never shown and is asked for again as a real tool call. 1.28.5 1.28.5 (Dec 20 2026): a model stuck in Ollama's 'Stopping...' is stopped before a code / video job (it made Code mode time out). 1.28.4 1.28.4 (Dec 20 2026): browser / computer steps capped at 700 tokens + one retry (qwen3-vl wrote 25,000 tokens on the real UniFi page), step log data/agent-steps.jsonl, icon_guard understands typos and ignores tick boxes. 1.28.3: 1.28.3 (Dec 19 2026): icon_guard hovers unnamed icons when nothing on the page names the task's word; release of the busy gauge (1.28.1), chat takeover of browser/PC (1.28.0) and desktop icon hints.
 # 1.27.3 (Dec 19 2026): browser helper understands icon-only buttons: icon hints, numbers on the screenshot, hover to read tooltips. 1.27.2 (Dec 19 2026): browser helper goes where the person's words point (alarm -> Alarm Manager), no unasked filter changes, done only with a real answer. 1.27.1 (Dec 19 2026): remember is called once per turn and leaked reasoning becomes one short line; schedule_task is called without asking about the time zone or to confirm.
 # 1.28.1 (Dec 19 2026): answers how busy the Mac is (processor, graphics, memory, jobs) for the gauge on trivedipos.com/ai (load_stats.py).
 # 1.27.1 (Dec 19 2026): remember is called once per turn and leaked reasoning becomes one short line; schedule_task is called without asking about the time zone or to confirm.
@@ -41,6 +41,9 @@ def load_cfg():
     c.setdefault('ollama', 'http://127.0.0.1:11434')   # TrivediAI: where Ollama answers on this Mac
     c.setdefault('aiMax', 3)             # how many answers may be written at the same time
     c.setdefault('aiModels', [])         # leave empty to offer every model Ollama has; or name the ones to offer
+    c.setdefault('rawMax', 2)            # TrivediAI for Restaurant Desk (Dec 22 2026): how many of ITS questions may be answered at the same time (next to aiMax)
+    c.setdefault('rawModel', '')         # the model Restaurant Desk gets; empty = the one already in memory, else the first that can call tools
+    c.setdefault('rawModels', [])        # leave empty to allow every tool-calling model on the chat list; or name the ones to allow
     m = c.setdefault('media', {})        # TrivediAI pictures and video, made by draw-things-cli (Draw Things' own command-line tool)
     m.setdefault('cli', os.path.join(os.path.expanduser('~'), 'TrivediHome', 'bin', 'draw-things-cli'))
     # Its own copy of the models: macOS does not let other programs read the files inside the Draw Things app's folder
@@ -1584,6 +1587,257 @@ def op_ai_stop(a, body):
         v = AI.get(str(a.get('id') or ''))
         if v:
             v['stop'].set()
+    return {'ok': True}, None
+
+
+# ---------- TrivediAI for Restaurant Desk (Dec 22 2026): a plain chat for another program ----------
+# Restaurant Desk (a Windows PC in a restaurant) has its own assistant with its own tools (add a modifier, change a price, clock somebody in ...).
+# It talks to trivedipos.com in the "OpenAI" chat format; the website hands the conversation here ("ai_raw_start") and fetches the answer in
+# pieces ("ai_raw_read"), like chat does. What is different from TrivediAI chat, on purpose:
+#  - the model gets ONLY the caller's messages and the caller's tools: none of TrivediAI's own system lines, memory, web search, pictures,
+#    apps or schedule tools;
+#  - a tool the model asks for is NEVER run here: the name and the arguments go back and the restaurant's PC runs it;
+#  - only models that can call tools, and never an uncensored one;
+#  - its own small limit (config "rawMax", 2 at once) next to the chat limit ("aiMax"), and it is refused while the Mac is full with the
+#    owner's own chats, makes a video or runs DeepSeek: a restaurant can never take the owner's places;
+#  - nothing is written to disk or to the log but "which model, ok or failed, how many tokens"; the answer is erased from memory as soon as
+#    the website says it has it ("ai_raw_stop"), or a minute after it was finished if the website never says so.
+RAW = {}                         # answer id -> {'text', 'calls', 'done', 'error', 'stop', 'at', 'usage', 'finish', 'model'}  (memory only)
+RAW_KEEP = 60                    # seconds a finished answer waits to be fetched
+RAW_SILENT = 150                 # seconds Ollama may say nothing before the question is given up (so a place is never held for long)
+RAW_LONGEST = 180                # seconds for one whole answer
+RAW_NAME = 'trivediai'           # "pick the best model that can call tools"
+TOOLS_OK = {}                    # (name, digest) -> this model can call tools
+RAW_BUSY = 'TrivediAI is busy with other people right now. Try again in a moment.'
+
+
+def can_tools(name, digest):
+    """Can this model call tools? Ollama says so in /api/show ("capabilities"); an older Ollama shows it in the model's template."""
+    key = (name, digest)
+    if key not in TOOLS_OK:
+        try:
+            with ollama('/api/show', {'model': name}, timeout=5) as r:
+                j = json.loads(r.read())
+        except Exception:
+            return False             # asked again next time
+        caps = j.get('capabilities')
+        TOOLS_OK[key] = ('tools' in caps) if isinstance(caps, list) else ('.Tools' in str(j.get('template') or ''))
+    return TOOLS_OK[key]
+
+
+def raw_models():
+    """The models another program may use: on the chat list, not uncensored, not DeepSeek (no tools), able to call tools. None = Ollama is not answering."""
+    ms = all_models()
+    if ms is None:
+        return None
+    try:
+        with ollama('/api/tags', timeout=6) as r:
+            dig = {m.get('name'): m.get('digest') or '' for m in (json.loads(r.read()).get('models') or [])}
+    except Exception:
+        return None
+    allow = [str(x) for x in (CFG.get('rawModels') or [])]
+    out = []
+    for m in ms:
+        n = m['name']
+        if m.get('uncensored') or n == DS_NAME or n not in dig or '/' in n or UNCENSORED_WORDS.search(n):
+            continue
+        if allow and n not in allow and n.split(':')[0] not in allow:
+            continue
+        if can_tools(n, dig[n]):
+            out.append(n)
+    return out
+
+
+def raw_pick(names, asked):
+    """The model for one question. A real name must be on the list. "trivediai" (or nothing): the one named in config ("rawModel"), else the
+    one Ollama already has in memory (so the owner's chat model is not pushed out), else the first on the list (what chat picks too)."""
+    if asked and asked != RAW_NAME:
+        return asked if asked in names else None
+    want = str(CFG.get('rawModel') or '')
+    if want in names:
+        return want
+    try:
+        with ollama('/api/ps', timeout=3) as r:
+            for m in (json.loads(r.read()).get('models') or []):
+                if m.get('name') in names:
+                    return m['name']
+    except Exception:
+        pass
+    return names[0] if names else None
+
+
+def raw_running():
+    return sum(1 for v in RAW.values() if not v['done'])
+
+
+def raw_sweep():
+    now = time.time()
+    with LOCK:
+        for k in [k for k, v in RAW.items() if (v['done'] and now - v['at'] > RAW_KEEP) or now - v['made'] > RAW_LONGEST + RAW_SILENT + RAW_KEEP]:
+            del RAW[k]
+
+
+RAW_TOOL_NAME = re.compile(r'[A-Za-z0-9_-]{1,64}')
+
+
+def raw_clean(b):
+    """Only what Ollama needs, in the shapes Ollama takes; anything else in the request is dropped. Raises ValueError for a wrong shape."""
+    msgs = []
+    for m in (b.get('messages') if isinstance(b.get('messages'), list) else []):
+        if not isinstance(m, dict) or m.get('role') not in ('system', 'user', 'assistant', 'tool') or not isinstance(m.get('content', ''), str):
+            raise ValueError('Bad request')
+        o = {'role': m['role'], 'content': m.get('content') or ''}
+        if m['role'] == 'assistant' and m.get('tool_calls'):
+            calls = []
+            for c in (m['tool_calls'] if isinstance(m['tool_calls'], list) else []):
+                f = c.get('function') if isinstance(c, dict) else None
+                if not isinstance(f, dict) or not RAW_TOOL_NAME.fullmatch(str(f.get('name') or '')) or not isinstance(f.get('arguments'), dict):
+                    raise ValueError('Bad request')
+                calls.append({'function': {'name': f['name'], 'arguments': f['arguments']}})
+            o['tool_calls'] = calls
+        if m['role'] == 'tool':
+            if not RAW_TOOL_NAME.fullmatch(str(m.get('tool_name') or '')):
+                raise ValueError('Bad request')
+            o['tool_name'] = m['tool_name']
+        msgs.append(o)
+    if not msgs:
+        raise ValueError('Nothing to answer')
+    tools = []
+    for t in (b.get('tools') if isinstance(b.get('tools'), list) else [])[:64]:
+        f = t.get('function') if isinstance(t, dict) else None
+        if not isinstance(f, dict) or not RAW_TOOL_NAME.fullmatch(str(f.get('name') or '')):
+            raise ValueError('Bad request')
+        p = f.get('parameters')
+        tools.append({'type': 'function', 'function': {'name': f['name'], 'description': str(f.get('description') or '')[:4000], 'parameters': p if isinstance(p, dict) else {'type': 'object', 'properties': {}}}})
+    temp = b.get('temperature')
+    temp = max(0.0, min(2.0, float(temp))) if isinstance(temp, (int, float)) and not isinstance(temp, bool) else None
+    mx = b.get('max_tokens')
+    mx = max(1, min(8192, int(mx))) if isinstance(mx, (int, float)) and not isinstance(mx, bool) else 2048
+    return msgs, tools, temp, mx
+
+
+def op_ai_raw_models(a, body):
+    names = raw_models()
+    with LOCK:
+        busy = raw_running()
+    return {'ready': names is not None, 'models': [{'name': n} for n in (names or [])], 'busy': busy, 'max': int(CFG.get('rawMax') or 2)}, None
+
+
+def op_ai_raw_start(a, body):
+    raw_sweep()
+    try:
+        b = json.loads(body.decode('utf-8'))
+    except Exception:
+        raise ValueError('Bad request')
+    if not isinstance(b, dict):
+        raise ValueError('Bad request')
+    msgs, tools, temp, mx = raw_clean(b)
+    if MEDIA_RUN['video'] or DS['proc'] or DS['starting']:   # a video needs all the memory; DeepSeek too, and it is never stopped for another program
+        return {'busy': True, 'why': RAW_BUSY}, None
+    names = raw_models()
+    if names is None:
+        raise ValueError('The AI program (Ollama) is not running on the Mac.')
+    model = raw_pick(names, str(b.get('model') or ''))
+    if not model:
+        return {'none': True}, None
+    with LOCK:
+        if raw_running() >= int(CFG.get('rawMax') or 2) or sum(1 for v in AI.values() if not v['done']) >= int(CFG.get('aiMax') or 3):
+            return {'busy': True, 'why': RAW_BUSY}, None
+        rid = uuid.uuid4().hex[:16]
+        RAW[rid] = {'text': '', 'calls': [], 'done': False, 'error': '', 'stop': threading.Event(), 'made': time.time(), 'at': time.time(), 'usage': {'prompt': 0, 'completion': 0}, 'finish': 'stop', 'model': model}
+    threading.Thread(target=raw_run, args=(rid, model, msgs, tools, temp, mx), daemon=True).start()
+    return {'id': rid, 'model': model}, None
+
+
+def raw_run(rid, model, msgs, tools, temp, max_tokens):
+    a = RAW[rid]
+    t0 = time.time()
+    try:
+        size = (sum(len(m.get('content') or '') + (len(json.dumps(m['tool_calls'])) if m.get('tool_calls') else 0) for m in msgs) + len(json.dumps(tools))) // 3 + 4096
+        ctx = 32768 if size <= 32768 else 65536 if size <= 65536 else 131072   # the same few sizes as chat: Ollama reloads a model when this changes
+        payload = {'model': model, 'messages': msgs, 'stream': True, 'keep_alive': '30m', 'options': {'num_ctx': ctx, 'num_predict': max_tokens},
+                   'think': 'low' if 'gpt-oss' in model else False}   # a quick answer for a register: no long thinking
+        if temp is not None:
+            payload['options']['temperature'] = temp
+        if tools:
+            payload['tools'] = tools
+        try:
+            r = ollama('/api/chat', payload, timeout=RAW_SILENT)
+        except urllib.error.HTTPError as x:
+            if x.code != 400:
+                raise
+            del payload['think']     # this model does not take the think setting
+            r = ollama('/api/chat', payload, timeout=RAW_SILENT)
+        with r:
+            for line in r:
+                if a['stop'].is_set():
+                    break
+                if time.time() - t0 > RAW_LONGEST:
+                    raise RuntimeError('too long')
+                line = line.strip()
+                if not line:
+                    continue
+                m = json.loads(line)
+                if m.get('error'):
+                    raise RuntimeError('ollama')
+                msg = m.get('message') or {}
+                calls = []
+                for c in (msg.get('tool_calls') or []):
+                    f = (c.get('function') or {}) if isinstance(c, dict) else {}
+                    g = f.get('arguments')
+                    if isinstance(g, str):
+                        try:
+                            g = json.loads(g)
+                        except Exception:
+                            g = {}
+                    if f.get('name'):
+                        calls.append({'name': str(f['name'])[:64], 'arguments': g if isinstance(g, dict) else {}})   # handed back, never run here
+                with LOCK:
+                    a['text'] += msg.get('content') or ''
+                    a['calls'] += calls
+                    if m.get('done'):
+                        a['usage'] = {'prompt': int(m.get('prompt_eval_count') or 0), 'completion': int(m.get('eval_count') or 0)}
+                        a['finish'] = 'length' if m.get('done_reason') == 'length' else 'stop'
+                if m.get('done'):
+                    break
+    except Exception as x:
+        a['error'] = 'The AI could not answer that. Try again.'
+        log('restaurant chat: ' + model + ' failed (' + type(x).__name__ + ')')   # never the words
+    else:
+        if not a['stop'].is_set():
+            log('restaurant chat: ' + model + ' ok, %d + %d tokens' % (a['usage']['prompt'], a['usage']['completion']))
+    finally:
+        with LOCK:
+            a['done'], a['at'] = True, time.time()
+            if a['stop'].is_set():   # nobody is waiting for it any more
+                RAW.pop(rid, None)
+        t = threading.Timer(RAW_KEEP + 1, raw_sweep)
+        t.daemon = True
+        t.start()
+
+
+def op_ai_raw_read(a, body):
+    with LOCK:
+        v = RAW.get(str(a.get('id') or ''))
+        if not v:
+            raise ValueError('That answer is no longer on the Mac. Ask again.')
+        frm = max(0, int(a.get('from') or 0))
+        text = v['text'][frm:frm + 60000]
+        end = v['done'] and frm + len(text) >= len(v['text'])
+        out = {'text': text, 'next': frm + len(text), 'done': end, 'error': v['error'], 'model': v['model']}
+        if end:
+            out.update(calls=v['calls'], finish=v['finish'], usage=v['usage'])
+    return out, None
+
+
+def op_ai_raw_stop(a, body):
+    """The website has the whole answer, or gave up: erase it here now."""
+    with LOCK:
+        v = RAW.get(str(a.get('id') or ''))
+        if v:
+            v['stop'].set()
+            if v['done']:
+                RAW.pop(str(a.get('id')), None)
     return {'ok': True}, None
 
 
@@ -5228,6 +5482,9 @@ def load_jobs():
             for k, v in AI.items():
                 if not v['done']:
                     out.append({'kind': 'chat', 'who': None, 'id': k, 'state': 'running', 'left': None})
+            for k, v in RAW.items():   # Restaurant Desk questions show on the gauge as a chat of "another person"
+                if not v['done']:
+                    out.append({'kind': 'chat', 'who': None, 'id': 'raw' + k, 'state': 'running', 'left': None})
             for table, kind in ((AGENT, 'browser'), (BUILD, 'build'), (FILES, 'files')):
                 for v in table.values():
                     if not v.get('done'):
@@ -5373,6 +5630,7 @@ def op_delete_jobs(a, body):
 
 
 OPS = {'delete_jobs': op_delete_jobs, 'delete_user': op_delete_user, 'info': op_info, 'jobs': op_jobs, 'new': op_new, 'write': op_write, 'start': op_start, 'cancel': op_cancel, 'delete': op_delete, 'read': op_read, 'log': op_log,
+       'ai_raw_models': op_ai_raw_models, 'ai_raw_start': op_ai_raw_start, 'ai_raw_read': op_ai_raw_read, 'ai_raw_stop': op_ai_raw_stop,
        'ai_models': op_ai_models, 'ai_load': op_ai_load, 'ai_start': op_ai_start, 'ai_read': op_ai_read, 'ai_stop': op_ai_stop, 'ai_tool': op_ai_tool, 'agent_start': op_agent_start, 'agent_read': op_agent_read, 'build_start': op_build_start, 'build_read': op_build_read, 'files_start': op_files_start, 'files_read': op_files_read,
        'media_new': op_media_new, 'media_job': op_media_job, 'doc_new': op_doc_new,
        'ad_new': op_ad_new, 'ad_go': op_ad_go, 'ad_job': op_ad_job, 'brand_info': op_brand_info, 'brand_write': op_brand_write, 'brand_read': op_brand_read, 'brand_delete': op_brand_delete, 'brand_site': op_brand_site, 'brand_answer': op_brand_answer,
