@@ -29,7 +29,7 @@ const tick = async (ms = 0) => { NOW += ms; await schedTick(L, NOW, D); };
 let drain;
 before(async () => {
   h = await start(); await fetch(h.url + '/api/setup-needed'); L = h.inst('ledger|main');
-  await makeUser('owner1', { admin: true, email: 'owner@example.com' }); await makeUser('member1', { apps: { ai: true }, email: 'm@example.com' }); await makeUser('staff1', { apps: { hotel: true } });
+  await makeUser('owner1', { admin: true, email: 'owner@example.com' }); await makeUser('member1', { apps: { ai: true, aimedia: true }, email: 'm@example.com' }); await makeUser('staff1', { apps: { hotel: true } });
   owner = new Br('10.0.0.1'); await owner.login('owner1'); member = new Br('10.0.0.2'); await member.login('member1'); staff = new Br('10.0.0.3'); await staff.login('staff1');
   L.schedNow = () => NOW; L.setCfg({ ...L.cfg(), mail: { user: 'site@example.com' } });
   S = _studioTest.st(L); S.info = { version: '1.26.0', media: { ready: true, image: true, video: false } };
@@ -119,7 +119,7 @@ test('a run: at the time the question goes to the Mac and the answer lands in th
   answers[0] = { text: 'Sunny, 41 F in Evansville.\n\nHeadlines: 1) ...' };
   await tick(1000); assert.equal(started.length, 1);   // due: asked the Mac
   const q = started[0]; assert.equal(q.messages[1].content, c.prompt); assert.match(q.messages[0].content, /scheduled task/); assert.equal(q.schedule, false);
-  assert.equal(q.media.image, true);   // Dec 19 2026: the one TrivediAI box also gives pictures (a login without TrivediAI cannot schedule at all: see the 'switched off' test)
+  assert.equal(q.media.image, true);   // member1 has the pictures switch (Dec 21 2026); without it: ai-media-switch.test.mjs (a login without TrivediAI cannot schedule at all: see the 'switched off' test)
   await tick(5000);   // the answer is read
   const ch = chatOf('member1', 'chat1'); assert.ok(ch, 'the chat was made'); assert.equal(ch.unread, 1);
   const a = ch.msgs.find(m => m.role === 'assistant'); assert.match(a.content, /Sunny/); assert.equal(a.sched.when, 'every weekday at 7:00 AM'); assert.ok(a.srv);

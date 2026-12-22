@@ -17,9 +17,11 @@ import { studioAgent, studioUser } from './studio.js';
 import { aiUser, taiInit } from './ai.js';
 import * as SPEECH from './speech.js';
 import { schedTick } from './ai-sched.js';
-import { acctInit, acctPublic, acctUser, acctAdmin, appsOf, appOn, escrowDekOf } from './accounts.js';
+import { acctInit, migrateMedia, acctPublic, acctUser, acctAdmin, appsOf, appOn, escrowDekOf } from './accounts.js';
 import { poscodeInit, poscodePublic, poscodeAdmin } from './poscode.js';
 import { delInit, delPublic, delUser, eraseUser, blockersFor, runPurges, purgePdf, purgeComputer, pendingFor, goneBefore } from './account-delete.js';   // deleting an account removes everything of that person (Dec 21 2026)
+import { connForget } from './ai-connect.js';   // a reset also erases the person's e-mail / calendar connections and the chats that used them
+import { runJobDeletes } from './ai-private.js';
 
 const VERSION = '3.0.0-web';
 // The very first login (the owner) needs this one-time code, so nobody else can claim the owner login on the public website.
@@ -195,13 +197,14 @@ export class Ledger extends DurableObject {
       CREATE TABLE IF NOT EXISTS conflicts(id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT, file TEXT, at INTEGER);
       CREATE TABLE IF NOT EXISTS log(id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, line TEXT);`);
     posInit(this.sql); taiInit(this.sql); mathInit(this.sql); ffInit(this.sql); boInit(this.sql); acctInit(this.sql); poscodeInit(this.sql); delInit(this.sql);
-    this.onComputerPoll = (w, info) => { this.ctx.waitUntil(purgeComputer(this, w, info).catch(() => {})); };   // files of deleted accounts on the AI computers
+    migrateMedia(this);
+    this.onComputerPoll = (w, info) => { this.ctx.waitUntil(Promise.all([purgeComputer(this, w, info), runJobDeletes(this, info, w)]).catch(() => {})); };   // files of deleted accounts and of erased chats on the AI computers
     this.outCookies = new WeakMap(); this.tickets = {}; this.setup2fa = {}; this.fails = {}; this.globalFails = []; this.ipFails = {};
     this.ai = { pending: new Map() };
   }
   // TrivediAI scheduled tasks (ai-sched.js): this object wakes itself at the next due time; the Worker's 15-minute timer also calls schedTick() as a safety net.
   async alarm() { try { await this.schedTick(); } catch (e) { /* the next wake-up tries again */ } }
-  async schedTick(now) { try { await runPurges(this); } catch (e) { this.log('deletion queue:', e && e.message); } await schedTick(this, now || Date.now(), { sendMail, validEmail }); return true; }
+  async schedTick(now) { try { await runPurges(this); await runJobDeletes(this); } catch (e) { this.log('deletion queue:', e && e.message); } await schedTick(this, now || Date.now(), { sendMail, validEmail }); return true; }
   /* --- tiny storage helpers --- */
   rows(q, ...p) { return this.sql.exec(q, ...p).toArray(); }
   one(q, ...p) { const r = this.rows(q, ...p); return r.length ? r[0] : null; }
@@ -884,13 +887,14 @@ export class Ledger extends DurableObject {
       if (p === '/api/admin/deletions') return json(200, { audit: this.rows('SELECT at, by, user, what FROM del_audit ORDER BY id DESC LIMIT 200'), waiting: this.rows('SELECT user, target, before, tries, last, err FROM del_purge ORDER BY id') });
       const b = req.method === 'POST' ? await jbody() : {};
       const u = this.findUser(b.username); if (!u) return json(404, { error: 'No such login' });
-      if (p === '/api/admin/2fa-reset' && req.method === 'POST') { delete u.tfa; this.saveUser(u); return json(200, { ok: true }); }
+      if (p === '/api/admin/2fa-reset' && req.method === 'POST') { delete u.tfa; this.saveUser(u); connForget(this, u.username, 'the owner reset two-step sign-in'); return json(200, { ok: true }); }
       if (p === '/api/admin/reset' && req.method === 'POST') {
         if (u.username === me.username) return json(400, { error: 'Change your own password with "Change password" instead.' });
         const bad = pwProblem(b.auth); if (bad) return json(400, { error: bad });
         this.setPw(u, b.auth); u.mustChange = true; u.needRecovery = true; if (u.tfa) u.tfa.trusted = []; this.saveUser(u); this.dropSessionsOf(u.username);
         delete this.fails[u.username];   // a reset also lifts the "too many wrong passwords" wait for this login (Dec 15 2026)
         this.log(me.username, 'reset the password of', u.username);
+        connForget(this, u.username, 'the owner reset the password');
         return json(200, { ok: true, noBooks: !this.hasBooks(u.username) });
       }
       if (p === '/api/admin/delete' && req.method === 'POST') {   // delete a login for good (only one that owns no books; what is theirs alone goes with them)

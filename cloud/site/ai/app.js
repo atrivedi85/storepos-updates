@@ -113,6 +113,13 @@ async function openChat(c) {
   }
   loadingId = ''; cur = c; drawChats(); drawThread(); if (mediaOn() || docOn()) watch();
 }
+const gone = [];   // chats the server erased (password or two-step reset): taken off this page too
+function dropErased(list) {
+  chats = chats.filter(c => !list.includes(c)); list.forEach(c => delete saved[c.id]);
+  const open = list.includes(cur); if (open) cur = null;
+  drawChats(); if (open) drawThread();
+  alert('A chat that used your e-mail or calendar was erased because your password or two-step sign-in was reset.');
+}
 function save(now) { clearTimeout(saveT); saveT = setTimeout(flush, now ? 0 : 700); }
 async function flush() {
   if (saving) return save();
@@ -122,9 +129,11 @@ async function flush() {
       if (!c.msgs || !c.msgs.length) continue;
       const body = cleanMsgs(c.msgs), j = JSON.stringify(body);
       if (saved[c.id] === j) continue;
-      await api('POST', 'chats/save', { id: c.id, title: title(c).slice(0, 120), msgs: body, project: c.proj || '' });
+      const r = await api('POST', 'chats/save', { id: c.id, title: title(c).slice(0, 120), msgs: body, project: c.proj || '' });
       saved[c.id] = j; c.moved = false;
+      if (r.erased) gone.push(c);
     }
+    if (gone.length) dropErased(gone.splice(0));
     if (!chats.some(c => c.moved)) try { localStorage.removeItem(KEY); } catch (e) { /* none */ }
     if (saveErr) { saveErr = ''; drawStatus(); }
   } catch (e) { saveErr = 'Not saved to your account yet (' + e.message + '). Trying again…'; drawStatus(); setTimeout(() => save(), 10000); }
@@ -252,12 +261,14 @@ function shell() {
           <div id="kitRows"></div><div class="acts"><button class="btn dark" value="close">Done</button></div></form></dialog>
         <dialog class="kit" id="setdlg" aria-labelledby="setT"><div class="kitbox"><h2 id="setT">Settings</h2>
           <div id="setSws"></div>
+          ${ST.admin && ST.uncensored && (ST.uncensored.on || ST.uncensored.count) ? '<label class="ownsw"><span><b>Uncensored models (only you)</b><small>Off keeps them out of the model list. Nobody else ever sees them.</small></span><input type="checkbox" id="uncSw"' + (ST.uncensored.on ? ' checked' : '') + '></label>' : ''}
           ${ST.admin ? '<button type="button" class="btn line" id="repsBtn">Reported answers</button>' : ''}
           <p class="hint">To report an answer, press the three dots under it.</p>
           <div class="acts"><button type="button" class="btn line" id="setClose">Close</button><span class="tsp"></span><a class="webonly" href="/account">My account</a></div></div></dialog>
         <dialog class="kit" id="msheet" aria-labelledby="msT"><div class="kitbox"><h2 id="msT">Model</h2><div class="picks" id="mlist"></div>
           <label class="pf" id="sProjL">Project for this chat<select id="sProj"></select></label></div></dialog>
         <dialog class="kit" id="tools" aria-labelledby="tlT"><div class="kitbox"><h2 id="tlT">Add to your message</h2><div class="picks" id="tlist"></div></div></dialog>
+        <dialog class="kit" id="adsheet" aria-labelledby="asT"><div class="kitbox"><h2 id="asT">Ad settings</h2><div id="adbody"></div></div></dialog>
         <dialog class="kit" id="rdlg" aria-labelledby="rpT"><div class="kitbox" id="rbody"></div></dialog>
         <dialog class="kit" id="reps" aria-labelledby="rsT"><div class="kitbox" id="repbody"></div></dialog>
         <dialog class="kit" id="sdlg" aria-labelledby="sdT"><div class="kitbox" id="sbody"></div></dialog>
@@ -275,7 +286,7 @@ function shell() {
           <label class="opt" id="shapeL">Shape <select id="shape"><option value="auto">Automatic</option><option value="wide">Wide</option><option value="square">Square</option><option value="tall">Tall (phone)</option></select></label>
           <label class="opt" id="secsL">Length <select id="secs"><option value="3">3 seconds</option><option value="5">5 seconds</option><option value="8">8 seconds</option><option value="10">10 seconds</option><option value="15">15 seconds</option><option value="20">20 seconds</option><option value="30">30 seconds</option><option value="45">45 seconds</option><option value="60">1 minute</option></select></label>
           <span class="adopts" id="docOpts" hidden><label class="opt">Make a <select id="docKind"><option value="auto">Let the AI pick</option><option value="word">Word document</option><option value="excel">Excel spreadsheet</option><option value="powerpoint">PowerPoint slides</option><option value="pdf">PDF</option></select></label></span>
-          <span class="adopts" id="adOpts"><label class="opt">Shape <select id="adShape"><option value="tall">Tall (phone)</option><option value="wide">Wide</option><option value="square">Square</option></select></label>
+          <span class="adopts" id="adOpts"><button type="button" class="adsum" id="adSum" aria-haspopup="dialog"><b>Ad settings</b><span id="adSumT"></span></button><label class="opt">Shape <select id="adShape"><option value="tall">Tall (phone)</option><option value="wide">Wide</option><option value="square">Square</option></select></label>
           <label class="opt">Length <select id="adLen"><option value="15">About 15 s</option><option value="30">About 30 s</option><option value="60">About 1 min</option><option value="90">About 1½ min</option></select></label>
           <label class="opt">Voice <select id="adVoice"><option value="woman">AI voice, woman</option><option value="man">AI voice, man</option><option value="upload">My recording</option><option value="none">No voice</option></select></label>
           <label class="opt">Your photos <select id="adPhotos"><option value="move">Bring to life (people move)</option><option value="still">Show as they are</option></select></label>
@@ -429,6 +440,8 @@ function wireShell() {
   $('#mchip').onclick = () => { const c = $('#modes [data-mode="chat"]'); if (c) c.click(); };
   $('#sProj').onchange = () => { $('#proj').value = $('#sProj').value; moveChat(); };
   if ($('#repsBtn')) $('#repsBtn').onclick = openReports;
+  if ($('#uncSw')) $('#uncSw').onchange = () => { const b = $('#uncSw'); b.disabled = true; api('POST', 'safety', { uncensored: b.checked }).then(() => location.reload()).catch(err => { b.checked = !b.checked; b.disabled = false; alert(err.message); }); };
+  if ($('#adSum')) { $('#adSum').onclick = openAdSheet; $('#adbody').addEventListener('click', adSheetClick); $('#adsheet').addEventListener('click', e => { if (e.target.tagName === 'DIALOG') e.target.close(); }); }
   $('#rdlg').addEventListener('click', reportClick); $('#rdlg').addEventListener('submit', sendReport);
   $('#reps').addEventListener('click', reportsClick);
   for (const id of ['#setdlg', '#msheet', '#tools', '#rdlg', '#reps']) $(id).addEventListener('click', e => { if (e.target.tagName === 'DIALOG') e.target.close(); });   // a tap on the dark part around a sheet
@@ -644,13 +657,13 @@ function adBub(m) {
         '<label>Words on screen <input data-k="' + id + '" data-i="' + i + '" data-f="caption" value="' + esc(sc.caption) + '" placeholder="None"></label>' +
         ((m.picNames || []).length || (KITINFO && KITINFO.site && (KITINFO.site.photos || []).length) ? '<label>Picture <span class="pick"><select data-k="' + id + '" data-i="' + i + '" data-f="photo"><option value="">The AI makes it</option>' + (m.picNames || []).map((nm, n) => '<option value="u' + (n + 1) + '"' + (sc.photo === 'u' + (n + 1) ? ' selected' : '') + '>My picture ' + (n + 1) + ': ' + esc(nm.slice(0, 40)) + '</option>').join('') + ((KITINFO && KITINFO.site && KITINFO.site.photos) || []).filter(p => p.use !== false || sc.photo === p.id).map(p => '<option value="' + p.id + '"' + (sc.photo === p.id ? ' selected' : '') + '>' + (PHN[p.src] || 'Website photo') + ' ' + p.id.slice(1) + '</option>').join('') + '</select>' + (sc.photo && /^[pgfi]/.test(sc.photo) ? '<img src="/api/tai/brand/file?kind=photo:' + esc(sc.photo) + '" alt="">' : '') + '</span></label>' : '') + '</div>' +
         (n > 1 ? '<button type="button" class="x" data-drop="' + id + '" data-i="' + i + '" aria-label="Remove scene ' + (i + 1) + '">✕</button>' : '') + '</div>').join('') + '</div>';
-    act.push('<button type="button" class="btn sun sm" data-make="' + id + '">Make the ad</button>', '<button type="button" class="btn line sm" data-cancel="' + id + '">Cancel</button>');
+    if (adOn()) act.push('<button type="button" class="btn sun sm" data-make="' + id + '">Make the ad</button>', '<button type="button" class="btn line sm" data-cancel="' + id + '">Cancel</button>');
   } else if (m.state === 'done') {
     body = '<video class="out" controls playsinline preload="metadata" src="' + esc(fileUrl(m.job)) + '"></video>';
     act.push('<a class="btn line sm" href="' + esc(fileUrl(m.job, '', true)) + '" download>Download</a>');
   } else if (m.state === 'failed' || m.state === 'cancelled' || m.error) {
     body = '<p class="err">' + esc(m.state === 'cancelled' ? 'Cancelled.' : (m.error || 'It stopped with a problem.')) + '</p>';
-    if (m.ask) act.push('<button type="button" class="btn line sm" data-again="' + id + '">Try again</button>');
+    if (m.ask && mediaOn()) act.push('<button type="button" class="btn line sm" data-again="' + id + '">Try again</button>');
   } else {
     const planning = m.phase !== 'make';
     const t = m.state === 'uploading' ? 'Sending your files to the Mac… ' + (m.pct || 0) + '%' : m.state === 'waiting' ? (m.ahead ? 'Waiting for ' + m.ahead + ' job' + (m.ahead > 1 ? 's' : '') + ' ahead of it' : 'Starting…') : planning ? 'Planning the scenes…' : (m.note || 'Making your ad') + '…';
@@ -673,10 +686,10 @@ function mediaBub(m) {
   if (m.state === 'rewriting') return '<div class="msg ai"><div class="bub media"><div class="prog"><span class="wait"><i></i><i></i><i></i></span><b>Changing your earlier request…</b></div><p class="hint">Your message reads like a change to the last ' + k + ', so the AI is rewriting that request with it first.</p></div></div>';
   if (m.state === 'done') {
     body = (m.did ? '<p class="did">' + esc(m.did) + '</p>' : '') + (m.mode === 'video' ? '<video class="out" controls playsinline preload="metadata" src="' + esc(fileUrl(m.job)) + '"></video>' : '<a href="' + esc(fileUrl(m.job)) + '" target="_blank" rel="noopener"><img class="out" src="' + esc(fileUrl(m.job)) + '" alt="' + esc(m.prompt || '') + '"></a>');
-    act.push('<a class="btn line sm" href="' + esc(fileUrl(m.job, '', true)) + '" download>Download</a>', '<button type="button" class="btn line sm" data-change="' + id + '">Change this</button>');
+    act.push('<a class="btn line sm" href="' + esc(fileUrl(m.job, '', true)) + '" download>Download</a>', ...(mediaOn() ? ['<button type="button" class="btn line sm" data-change="' + id + '">Change this</button>'] : []));
   } else if (m.state === 'failed' || m.state === 'cancelled' || m.error) {
     body = '<p class="err">' + esc(m.state === 'cancelled' ? 'Cancelled.' : (m.error || 'It stopped with a problem.')) + '</p>';
-    if (m.ask) act.push('<button type="button" class="btn line sm" data-again="' + id + '">Try again</button>');
+    if (m.ask && mediaOn()) act.push('<button type="button" class="btn line sm" data-again="' + id + '">Try again</button>');
   } else {
     const t = m.state === 'uploading' ? 'Sending your file to the Mac… ' + (m.pct || 0) + '%' : m.state === 'waiting' ? (m.ahead ? 'Waiting for ' + m.ahead + ' job' + (m.ahead > 1 ? 's' : '') + ' ahead of it' : 'Starting…') : /^Making part/.test(m.note || '') ? m.note + '…' : 'Making your ' + k + '…';
     const el = m.started ? Date.now() - m.started : 0, eta = (m.eta || 0) * 1000;
@@ -762,7 +775,7 @@ async function send(text) {
     const list = cur.msgs.slice(0, -1).map(m => m.media ? mediaNote(m) : !m.ask && m.content ? { role: m.role, content: withDocs(m), m } : null).filter(Boolean).reverse().map(o => {
       const x = { role: o.role, content: o.content }; if (o.m.imgs && o.m.imgs.length && room > 0) { const all = BIG[o.m.at] || o.m.imgs.map(i => i.thumb); x.images = all.slice(0, room).map(u => String(u).replace(/^data:image\/\w+;base64,/, '')); room -= x.images.length; } return x; }).reverse();
     const cp = currentPage(), small = !!(cp && cp.body.length <= PAGE_SEND_MAX);   // the page the person is looking at goes with the question
-    const ask = { model: $('#model').value, project: cur.proj || '', auto: true, sched: true, tz: TZ(), build: buildOn(), desktop: desk, desk: deskAllowed(), comp: compOn(), apps: window.TaiApps ? window.TaiApps.wanted() : [], messages: cp ? list.map(x => x.role === 'assistant' ? { ...x, content: stripPages(x.content) || x.content } : x) : list };   // old copies of the page never travel (Dec 19 2026: a big page rewritten a few times made 'too much text')
+    const ask = { model: $('#model').value, chat: cur.id, project: cur.proj || '', auto: true, sched: true, tz: TZ(), build: buildOn(), desktop: desk, desk: deskAllowed(), comp: compOn(), apps: window.TaiApps ? window.TaiApps.wanted() : [], messages: cp ? list.map(x => x.role === 'assistant' ? { ...x, content: stripPages(x.content) || x.content } : x) : list };   // old copies of the page never travel (Dec 19 2026: a big page rewritten a few times made 'too much text')
     if (cp) ask.page = small ? { name: cp.name, html: cp.body } : { name: cp.name, tooBig: true };
     const r = await api('POST', 'ask', ask);
     busy.id = r.id; let from = 0, miss = 0;
@@ -833,8 +846,25 @@ function oldGuess() {
   mode = attach ? (VWORDS.test(t) || (attach.video && !PWORDS.test(t)) ? 'video' : 'image') : MAKE.test(t) && VWORDS.test(t) ? 'video' : MAKE.test(t) && PWORDS.test(t) ? 'image' : 'chat';
   if (mode !== was) drawModes();
 }
+/* ----- Ad settings on a phone (Dec 21 2026): one button that says what is picked, and a sheet with every choice in full.
+   The four lists (#adShape ...) stay the only place the values live, so a computer shows them as before. ----- */
+const AD_PICKS = [['adShape', 'Shape'], ['adLen', 'Length'], ['adVoice', 'Voice'], ['adPhotos', 'Your photos']];
+function drawAdSum() { const el = $('#adSumT'); if (el) el.textContent = AD_PICKS.slice(0, 3).map(([id]) => { const s = $('#' + id); return s.options[s.selectedIndex].textContent; }).join(' · '); }
+function drawAdSheet() {
+  $('#adbody').innerHTML = AD_PICKS.map(([id, name]) => { const s = $('#' + id); return '<fieldset class="adset"><legend>' + name + '</legend><div role="radiogroup" aria-label="' + name + '">' +
+    [...s.options].map(o => '<button type="button" role="radio" aria-checked="' + (o.value === s.value) + '" data-adv="' + id + '" data-v="' + esc(o.value) + '">' + esc(o.textContent) + '</button>').join('') + '</div></fieldset>'; }).join('') +
+    '<div class="acts"><button type="button" class="btn line" data-adkit>Brand kit</button><span class="tsp"></span><button type="button" class="btn sun" data-addone>Done</button></div>';
+}
+function openAdSheet() { drawAdSheet(); $('#adsheet').showModal(); }
+function adSheetClick(e) {
+  const b = e.target.closest('[data-adv]');
+  if (b) { const s = $('#' + b.dataset.adv); s.value = b.dataset.v; s.dispatchEvent(new Event('change')); drawAdSheet(); drawAdSum(); const n = $('#adbody [data-adv="' + b.dataset.adv + '"][aria-checked="true"]'); if (n) n.focus(); return; }
+  if (e.target.closest('[data-adkit]')) { $('#adsheet').close(); $('#kitBtn').click(); }
+  else if (e.target.closest('[data-addone]')) $('#adsheet').close();
+}
 function drawModes() {
   if (!modesOn()) return;
+  drawAdSum();
   const ed = editsNow(); document.querySelectorAll('#modes [data-mode]').forEach(b => { const on = b.dataset.mode === mode && !ed; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
   $('#shapeL').hidden = mode === 'chat' || mode === 'ad' || mode === 'code' || mode === 'browser' || mode === 'computer' || mode === 'build' || mode === 'files' || mode === 'doc'; $('#docOpts').hidden = mode !== 'doc'; $('#secsL').hidden = mode !== 'video'; $('#adOpts').hidden = mode !== 'ad'; if ($('#codeOpts')) $('#codeOpts').hidden = mode !== 'code'; $('#clip').hidden = mode === 'code' || mode === 'browser' || mode === 'computer' || mode === 'build' || mode === 'files';
   if (mode === 'code' && !codeOn()) mode = 'chat';
@@ -970,7 +1000,7 @@ async function addFiles(files) {
     if (mode === 'doc' && (pic || vid || aud)) { alert(f.name + ': in Document mode attach a Word, Excel, PDF or text file (photos are not read here yet).'); continue; }
     if (mode === 'ad' && (aud || vid)) { $('#adVoice').value = 'upload'; setAttach({ file: f, name: f.name, audio: true }); continue; }
     if (pic && (mode === 'chat' || !mediaOn())) { await addPic(f); continue; }   // in Chat a picture is a question about it (Picture mode changes pictures)
-    if (vid && (mode === 'chat' || !mediaOn())) { alert(f.name + ': videos cannot be read in Chat. Add a photo, or use Video to change it.'); continue; }
+    if (vid && (mode === 'chat' || !mediaOn())) { alert(f.name + ': videos cannot be read in Chat. Add a photo' + (mediaOn() ? ', or use Video to change it.' : '.')); continue; }
     if (pic || vid) {
       if (mode === 'ad') { if (!pic) continue; if (more.length >= 8) { alert('Up to 8 pictures for an ad.'); break; } more.push({ file: f, name: f.name, local: URL.createObjectURL(f) }); continue; }
       if (!attach || attach.from) { setAttach({ file: f, name: f.name, video: vid }); continue; }

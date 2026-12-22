@@ -1,5 +1,6 @@
 // One Trivedi account (Dec 2026): sign up with an email, the owner approves, per-app switches, password reset by email.
 import { Buffer } from 'node:buffer';
+import { connForget } from './ai-connect.js';
 // Runs inside the Ledger Durable Object (ledger.js), next to the existing logins.
 //
 // - Sign-up: anyone can make an account with their email as the user name. They confirm the email (link), then the
@@ -15,14 +16,25 @@ export const APPS = ['books', 'pos', 'pdf', 'draft', 'math', 'hotel', 'fly', 'ai
 // draft = DraftStudio (trivedipos.com/draft, its own Worker asks /api/me)
 const LEGACY = u => ({ books: !u.posOnly, pos: true, pdf: true, draft: true, math: !u.posOnly, hotel: true, fly: false, ai: false, aimedia: false, aicode: false, aidesk: false });   // hotel: Hotel Desk still needs a Hotel Desk login with the same e-mail
 export function appsOf(u) { const d = LEGACY(u), a = u.apps || {}; const o = {}; for (const k of APPS) o[k] = u.admin ? true : (k in a ? !!a[k] : d[k]); return o; }
-const AI_ALL = ['aimedia', 'aicode', 'aidesk'];   // Dec 19 2026 (owner): ONE TrivediAI tick box gives everything: chat, pictures/video/ads, coding, desktop helpers
+const AI_ALL = ['aicode', 'aidesk'];   // Dec 19 2026 (owner): the TrivediAI tick box gives chat, coding and desktop helpers. Dec 21 2026 (owner): pictures, video and ads ('aimedia') are their OWN switch, off for new people
 export const appOn = (u, app) => { const a = appsOf(u); return !!a[app] || (AI_ALL.includes(app) && !!a.ai) || (app === 'ai' && !!a.aimedia); };   // old data: a login that only had the pictures box still counts as TrivediAI on, so nobody loses access (not transitive: it does not also get coding / helpers)
 const cleanApps = (x, base) => { const o = { ...base }; for (const k of APPS) if (x && typeof x[k] === 'boolean') o[k] = x[k]; return o; };
 export const DEFAULT_APPS = { books: false, pos: false, pdf: true, draft: true, math: false, hotel: false, fly: false, ai: false, aimedia: false, aicode: false, aidesk: false };   // owner's choice for approved sign-ups: PdfStudio only
 const SITE = 'https://trivedipos.com';
 const TOKEN_MIN = { verify: 24 * 60, reset: 30 };
 
+// Dec 21 2026 (owner): pictures, video and ads got their own switch. Run ONCE: every login that has TrivediAI on today keeps them.
+// Logins made or switched on after this get them only when the owner ticks "Pictures, video and ads".
+export function migrateMedia(L) {
+  if (L.one("SELECT k FROM acct_done WHERE k='media-split'")) return 0;
+  let n = 0;
+  for (const u of L.users()) if (!u.admin && appsOf(u).ai) { u.apps = { ...u.apps, aimedia: true }; L.saveUser(u); n++; }
+  L.sql.exec("INSERT INTO acct_done(k) VALUES('media-split')");
+  return n;
+}
+
 export function acctInit(sql) {
+  sql.exec('CREATE TABLE IF NOT EXISTS acct_done(k TEXT PRIMARY KEY)');
   sql.exec('CREATE TABLE IF NOT EXISTS acct_tokens(h TEXT PRIMARY KEY, user TEXT NOT NULL, kind TEXT NOT NULL, exp INTEGER NOT NULL)');
 }
 
@@ -170,6 +182,7 @@ export async function acctPublic(L, req, p, H, ip) {
     if (b.vaultPw) { u.vault = { pw: H.cleanWrap(b.vaultPw), rec: u.vault.rec }; delete u.needRecovery; }
     else u.needRecovery = true;   // no copy of the books key: the recovery code (or starting over) opens the books
     if (u.tfa && u.tfa.trusted) u.tfa.trusted = [];
+    connForget(L, u.username, 'password reset by e-mail link');
     L.saveUser(u); L.dropSessionsOf(u.username); L.log(u.username, 'reset their password by email', b.vaultPw ? '(books reopened)' : '(books need the recovery code)');
     return j(200, { ok: true, username: u.username });   // the page then signs in normally (two-step sign-in still applies)
   }
@@ -183,6 +196,8 @@ function renameEverywhere(L, from, to) {
   const x = (q, ...a) => L.sql.exec(q, ...a);
   x('UPDATE sessions SET user=? WHERE user=?', to, from);
   x('UPDATE usettings SET username=? WHERE username=?', to, from);
+  x('UPDATE tai_conn SET user=? WHERE user=?', to, from);   // connected Gmail / calendar follow too
+  for (const t of ['tai_priv', 'tai_gone', 'tai_jobdel']) x('UPDATE ' + t + ' SET user=? WHERE user=?', to, from);
   x('UPDATE tai_chat SET user=? WHERE user=?', to, from); x('UPDATE tai_proj SET user=? WHERE user=?', to, from);   // TrivediAI saved chats follow the new sign-in name
   x('UPDATE companies SET owner=? WHERE owner=?', to, from);
   for (const r of L.rows('SELECT file, keys FROM companies')) {
@@ -304,6 +319,7 @@ export async function acctAdmin(L, req, p, me, H) {
     L.log(me.username, 'denied sign-up', u.username); return j(200, { ok: true });
   }
   const apps = cleanApps(b.apps, appsOf(u));
+  if (b.apps && b.apps.ai === false && b.apps.aimedia !== true) apps.aimedia = false;   // TrivediAI switched off: its pictures switch goes off with it
   u.apps = apps; if (apps.books) delete u.posOnly; else u.posOnly = true;
   if (p === '/api/admin/approve') {
     if (!u.pending) return j(400, { error: 'This login is already approved.' });

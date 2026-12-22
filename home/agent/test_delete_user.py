@@ -82,6 +82,21 @@ class DeleteUser(unittest.TestCase):
         self.assertTrue(again['done'])
         self.assertEqual(again['counts']['jobs'], 0)
 
+    def test_erased_chats_only_the_named_jobs_of_that_person_go(self):
+        job('chat0001aaaa', 'kim')                                       # made in an erased chat
+        job('chat0002aaaa', 'kim')                                       # made in an ordinary chat
+        job('chat0003aaaa', 'mina@example.com')                          # named, but somebody else's
+        r, _ = th.OPS['delete_jobs']({'who': ['kim'], 'ids': ['chat0001aaaa', 'chat0003aaaa']}, None)
+        self.assertTrue(r['done'], r)
+        left = os.listdir(th.JOBS_DIR)
+        self.assertNotIn('chat0001aaaa', left)
+        self.assertIn('chat0002aaaa', left)
+        self.assertIn('chat0003aaaa', left)
+        for a in ({}, {'who': [], 'ids': []}, {'who': ['kim']}, {'who': ['kim'], 'ids': 'chat0002aaaa'}):
+            with self.assertRaises(ValueError):
+                th.op_delete_jobs(a, None)
+        self.assertIn('chat0002aaaa', os.listdir(th.JOBS_DIR))
+
     def test_a_running_job_is_stopped_first(self):
         job('busy0001aaaa', 'sam', state='working')
         th.RUNNING['job'] = 'busy0001aaaa'

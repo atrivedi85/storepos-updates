@@ -1,6 +1,6 @@
 /* "How busy is the AI computer?" gauge (Dec 19 2026). Script: gauge.js. Colours match the approved mock-up. */
 .gwrap{position:relative;flex:none}
-.gchip{--gc:#f0b429;--gb:#3a3320;--gbg:#16140e;display:inline-flex;align-items:center;gap:8px;min-height:36px;border:1px solid var(--gb);border-radius:999px;padding:4px 12px 4px 6px;background:var(--gbg);color:#ececf1;font:13px/1.2 var(--font);cursor:pointer;white-space:nowrap}
+.gchip{--gc:#f0b429;--gb:#3a3320;--gbg:#16140e;display:inline-flex;align-items:center;gap:8px;min-height:36px;border:1px solid var(--gb);border-radius:999px;padding:4px 12px 4px 6px;background:var(--gbg);color:#ececf1;font:.8125rem/1.2 var(--font);cursor:pointer;white-space:nowrap}
 .gchip b{color:var(--gc);font-weight:600}
 .gchip:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
 .gchip.g-free{--gc:#4ade80;--gb:#24402f;--gbg:#101a14}
@@ -11,20 +11,20 @@
 .gchip.g-off .gring{background:#3a3a42}
 .gring i{width:18px;height:18px;border-radius:50%;background:var(--gbg);display:block}
 .gword{display:none}
-.gpanel{position:absolute;top:calc(100% + 10px);right:0;width:400px;max-width:calc(100vw - 24px);z-index:30;background:#141418;border:1px solid #2a2a31;border-radius:16px;padding:18px;color:#ececf1;box-shadow:0 18px 50px rgba(0,0,0,.6);font:15px/1.45 var(--font)}
+.gpanel{position:absolute;top:calc(100% + 10px);right:0;width:400px;max-width:calc(100vw - 24px);z-index:30;background:#141418;border:1px solid #2a2a31;border-radius:16px;padding:18px;color:#ececf1;box-shadow:0 18px 50px rgba(0,0,0,.6);font:.9375rem/1.45 var(--font)}
 .gpanel:focus{outline:none}
-.gpanel h2{font:600 15px var(--font);margin:0 0 2px;color:#ececf1}.gsub{color:#9a9aa5;font-size:13px;margin-bottom:14px}
+.gpanel h2{font:600 .9375rem var(--font);margin:0 0 2px;color:#ececf1}.gsub{color:#9a9aa5;font-size:.8125rem;margin-bottom:14px}
 .gbig{display:flex;align-items:center;gap:16px;margin-bottom:16px}
 .gdial{width:92px;height:92px;border-radius:50%;background:conic-gradient(var(--gc) 0 var(--p,0%),#26262d 0);display:grid;place-items:center;flex:none}
-.gdial div{width:68px;height:68px;border-radius:50%;background:#141418;display:grid;place-items:center;font-size:20px;font-weight:700;color:var(--gc)}
-.gbig p{margin:0}.gbig .gt{font-size:17px;font-weight:600}.gbig .gs{color:#9a9aa5;font-size:13px}
-.grow{display:flex;align-items:center;gap:10px;font-size:13.5px;margin:9px 0}.grow span{width:108px;flex:none;color:#b9b9c3}
+.gdial div{width:68px;height:68px;border-radius:50%;background:#141418;display:grid;place-items:center;font-size:1.25rem;font-weight:700;color:var(--gc)}
+.gbig p{margin:0}.gbig .gt{font-size:1.0625rem;font-weight:600}.gbig .gs{color:#9a9aa5;font-size:.8125rem}
+.grow{display:flex;align-items:center;gap:10px;font-size:.8438rem;margin:9px 0}.grow span{width:108px;flex:none;color:#b9b9c3}
 .gbar{flex:1;height:8px;border-radius:99px;background:#26262d;overflow:hidden}.gbar i{display:block;height:100%;border-radius:99px}
 .grow em{font-style:normal;width:88px;white-space:nowrap;text-align:right;color:#cfcfd6}
 .gpanel hr{border:0;border-top:1px solid #24242b;margin:14px 0}
-.gjob{display:flex;justify-content:space-between;gap:10px;font-size:13.5px;margin:7px 0}.gjob span:last-child{color:#9a9aa5;text-align:right}
+.gjob{display:flex;justify-content:space-between;gap:10px;font-size:.8438rem;margin:7px 0}.gjob span:last-child{color:#9a9aa5;text-align:right}
 .gdot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:8px}
-.gnote{margin-top:12px;background:#1b1a12;border:1px solid #3a3320;border-radius:10px;padding:9px 11px;font-size:13px;color:#e8d9a8}
+.gnote{margin-top:12px;background:#1b1a12;border:1px solid #3a3320;border-radius:10px;padding:9px 11px;font-size:.8125rem;color:#e8d9a8}
 /* narrow (phones, the desktop app's left side): just the coloured ring, and room is kept for the account chip so the gauge is never hidden under it */
 @media(max-width:900px){.gfull,.gword{display:none}.gchip{padding:4px;gap:0}.top{padding-right:176px}.top select{max-width:104px}.gpanel{position:fixed;top:56px;right:12px;left:auto;max-width:calc(100vw - 24px)}}
 @media(prefers-reduced-motion:no-preference){.gring,.gdial{transition:background .4s}}

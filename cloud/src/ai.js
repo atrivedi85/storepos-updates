@@ -18,7 +18,10 @@ import { schedUser, cleanSchedule, schedInit, validTz } from './ai-sched.js';
 import { loadFor } from './ai-load.js';   // Dec 19 2026: the "how busy is the AI computer" gauge
 import { appsList, allowedFor, runLookup, MAX_LOOKUPS } from './ai-apps.js';   // Dec 20 2026: look things up in the person's own apps (read only)
 import { pendingFor } from './account-delete.js';
+import { connectRoutes, connInit, draftAsked, addressesIn, CONNECT_APPS, CONNECT_TOOLS, MAX_DRAFTS } from './ai-connect.js';   // Gmail (read + drafts) and Calendar, per person
+import { privInit, markPriv, isGone, usedPrivate } from './ai-private.js';   // chats that used e-mail / calendar: marked, erased by a reset
 import { posIntent } from './pos-intent.js';   // Dec 21 2026: "Ask Store POS" (docs/ask-store-pos.md)
+import { SAFETY_RULES, checkPrompt, safetyInit, wantsUncensored, setUncensored, safeLists, modelFor, uncensored } from './ai-safety.js';   // Dec 21 2026: safety for a 13+ app
 import { memInit, memoryOn, memoryNote, memoryRoutes, applyOps } from './ai-memory.js';   // Dec 19 2026: private memory
 
 const MAX_MSGS = 80, MAX_CHARS = 400000, MAX_ONE = 250000;   // Dec 16 2026: room for files read into a question (PDF, Word, Excel ...)
@@ -73,6 +76,8 @@ function pageNote(pg, desktop, android) {
     'Here is the current page:\n```html\n' + html + '\n```';
 }
 export const NO_MEDIA = '\n\nYou cannot make pictures or videos for this person right now. If they ask for one, say so plainly and do not pretend to have made it.';
+export const MEDIA_OFF = 'Pictures and video are not turned on for your login. Ask the account owner.';   // the 'aimedia' switch is off
+export const NO_MEDIA_OFF = '\n\nPictures, video and ads are turned off for this person\'s login. If they ask for one, answer: "' + MEDIA_OFF + '" Do not pretend to have made it.';
 export function trimHistory(msgs) {   // keeps the newest messages that fit MAX_MSGS / MAX_CHARS; a too-long older message is cut short with a note
   for (const m of msgs.slice(0, -1)) if (m.content.length > MAX_ONE) m.content = m.content.slice(0, 2000) + '\n[... the rest of this earlier message was left out because it was very long ...]';
   while (msgs.length > MAX_MSGS || (msgs.length > 1 && msgs.reduce((n, m) => n + m.content.length, 0) > MAX_CHARS)) msgs.splice(0, 1);
@@ -87,7 +92,7 @@ export const SYSTEM = 'You are TrivediAI, an AI assistant on trivedipos.com. You
   '3. Changing words in a PDF the person attached (a name, a date, a room number) while the PDF keeps its exact look: reply with a code block whose first line is ```pdfedit The attached file name.pdf containing a JSON list like [{"find": "exact text as it appears in the file", "replace": "new text"}]. Copy each find exactly from the attached file text. The page makes the new PDF.\n' +
   '4. A website, web page or landing page (Dec 19 2026): write ONE complete, self-contained HTML page inside a code block whose first line is ```webpage name.html . The page gets Open preview and Download .html buttons, so afterwards say only one short line: on the plain website "Press Open preview to see it."; inside the TrivediAI Desktop app the page opens by itself in the browser on the right, so say "It is open in the browser on the right." Never tell the person to save the code, save a file or open a file themselves, never say you cannot open a browser, never tell the person to upload it to Netlify or anywhere else, and never use a ```document block for a website (that is only for paper documents). When the person asks to change the page later ("make the header blue", "add a tax column"), reply with the COMPLETE updated page in a new ```webpage block with the same name, never only the changed lines. Page rules: all CSS inside one <style> (no frameworks, no outside links); plain JavaScript inside one <script> is fine when the page must calculate, add up or remember things (a calculator, a schedule, a form): keep what it must remember in localStorage; mobile first with <meta name="viewport" content="width=device-width, initial-scale=1"> and CSS grid / flex; sticky top bar, a hero with one clear headline, one sentence and one button, then sections for services, about, contact, and a footer; system font, body 16-18px, line-height 1.6, big headline with clamp(); ONE main colour that suits the business plus one accent, set as CSS variables, with strong text contrast; buttons with padding, rounded corners, hover and :focus-visible styles; cards with soft shadows; no pictures you do not have (use gradients or shapes, no emoji); real specific words about the business the person named, no lorem ipsum; NEVER invent prices, reviews, phone numbers or addresses: write placeholders such as [phone number] and [address].\n' +
   '5. A chart (Dec 19 2026): when your answer has numbers worth seeing as a picture (sales by month, a comparison, shares of a total), when the person says "chart this" / "graph this", or when they attach a spreadsheet or CSV and ask about it, write ONE code block whose first line is ```chart and whose content is JSON only: {"type":"bar","title":"Sales by month","labels":["Jan","Feb"],"series":[{"name":"Sales","values":[1200,1500]}]}. type is bar, line or pie (pie: one series). Use real numbers (no $ signs or commas) and the same number of values as labels, at most 30 labels and 6 series. Never invent numbers: use only numbers the person gave you or that you can read in their files. Then add one or two short lines saying what the chart shows. The page draws the chart with Download PNG and Download CSV buttons.\n' +
-  'Never say you cannot make files: use these blocks. Keep the words around a block short.';
+  'Never say you cannot make files: use these blocks. Keep the words around a block short.\n\n' + SAFETY_RULES;
 
 export const CHAT_MAX = 1500000;
 const CHAT_KEEP = 300, PROJ_MAX = 100, NOTES_MAX = 8000;
@@ -96,10 +101,13 @@ export function taiInit(sql) {
   sql.exec('CREATE TABLE IF NOT EXISTS tai_chat(user TEXT NOT NULL, id TEXT NOT NULL, title TEXT NOT NULL, data TEXT NOT NULL, upd INTEGER NOT NULL, PRIMARY KEY(user, id)); CREATE INDEX IF NOT EXISTS tai_chat_u ON tai_chat(user, upd)');
   // Projects (Dec 17 2026, like the Claude app): each person's own folders of chats, with notes the AI reads in every chat of the project
   sql.exec('CREATE TABLE IF NOT EXISTS tai_proj(user TEXT NOT NULL, id TEXT NOT NULL, name TEXT NOT NULL, notes TEXT NOT NULL DEFAULT \'\', made INTEGER NOT NULL, PRIMARY KEY(user, id))');
+  safetyInit(sql);
   memInit(sql);   // memory facts (cloud/src/ai-memory.js)
   try { sql.exec("ALTER TABLE tai_chat ADD COLUMN proj TEXT NOT NULL DEFAULT ''"); } catch (e) { /* already there */ }
   try { sql.exec('ALTER TABLE tai_chat ADD COLUMN unread INTEGER NOT NULL DEFAULT 0'); } catch (e) { /* already there */ }   // Dec 19 2026: a scheduled task wrote into this chat and it was not opened yet
   schedInit(sql);
+  connInit(sql);   // connected mailboxes and calendars (ai-connect.js)
+  privInit(sql);   // which chats used them (ai-private.js); after memInit and schedInit, it adds columns to their tables
   // "Report this answer" (Dec 21 2026): what people flag, for the owner of this TrivediAI to read. Only the owner can list or remove them.
   sql.exec('CREATE TABLE IF NOT EXISTS tai_report(id TEXT PRIMARY KEY, user TEXT NOT NULL, name TEXT NOT NULL, chat TEXT NOT NULL, msg TEXT NOT NULL, reason TEXT NOT NULL, note TEXT NOT NULL DEFAULT \'\', answer TEXT NOT NULL DEFAULT \'\', at INTEGER NOT NULL)');
 }
@@ -130,7 +138,11 @@ async function reports(L, req, p, me, H, can) {
 }
 const chatId = s => (/^[a-z0-9]{4,40}$/.test(String(s || '')) ? String(s) : '');
 
-function mem(L) { if (!L.tai) L.tai = { ans: new Map(), run: new Map(), agent: new Map(), build: new Map(), files: new Map() }; if (!L.tai.build) L.tai.build = new Map(); if (!L.tai.files) L.tai.files = new Map(); if (!L.tai.memN) L.tai.memN = new Map(); if (!L.tai.appsOn) { L.tai.appsOn = new Map(); L.tai.asked = new Map(); } return L.tai; }   // answer id -> user; user -> answer id being written. In memory only.
+function mem(L) { if (!L.tai) L.tai = { ans: new Map(), run: new Map(), agent: new Map(), build: new Map(), files: new Map() }; if (!L.tai.build) L.tai.build = new Map(); if (!L.tai.files) L.tai.files = new Map(); if (!L.tai.memN) L.tai.memN = new Map(); if (!L.tai.appsOn) { L.tai.appsOn = new Map(); L.tai.asked = new Map(); } if (!L.tai.chatOf) L.tai.chatOf = new Map(); if (!L.tai.tz) { L.tai.tz = new Map(); L.tai.draft = new Map(); L.tai.drafted = new Map(); L.tai.lastDraft = new Map(); } return L.tai; }   // answer id -> user; user -> answer id being written. In memory only.
+function refused(L, me, H, no, what) {   // the words themselves are never logged
+  if (L.log) L.log(me.username, 'TrivediAI: a ' + what + ' request was refused by the safety check (' + no.kind + ')');
+  return H.json(400, { error: no.message, refused: true });
+}
 const fail = (H, e) => H.json(typeof e.code === 'number' ? e.code : 502, { error: e.message || 'Something went wrong.' });
 
 export async function aiUser(L, req, p, me, H) {
@@ -152,12 +164,19 @@ export async function aiUser(L, req, p, me, H) {
     try { return H.json(200, await SPEECH.transcribe(L, me.username, b)); }
     catch (e) { return H.json(typeof e.code === 'number' ? e.code : 502, { error: e.message, ...(e.off ? { off: true } : {}), ...(e.update ? { update: true } : {}) }); }
   }
+  if (p === '/api/tai/safety' && req.method === 'POST') {   // the owner's own switch for uncensored models; nobody else has it
+    if (!me.admin) return H.json(403, { error: 'Only the owner can do this.' });
+    const b = await H.jbody(); setUncensored(L.sql, me, b.uncensored === true);
+    if (L.log) L.log(me.username, 'turned uncensored TrivediAI models ' + (b.uncensored === true ? 'on' : 'off') + ' for themselves');
+    return H.json(200, { ok: true, on: wantsUncensored(L.sql, me) });
+  }
   if (p === '/api/tai/report' || p === '/api/tai/reports' || p === '/api/tai/reports/done') return reports(L, req, p, me, H, can);
   if (p === '/api/tai/status' && req.method === 'GET') {
-    if (!can) return H.json(200, { can: false, name: me.name, build: { allowed: codeOk }, desk: { allowed: deskOk } });
-    if (!studioOnline(L) && !studioOnline(L, 'pc')) return H.json(200, { can: true, name: me.name, admin: !!me.admin, online: false, models: [], build: { allowed: codeOk }, desk: { allowed: deskOk } });
+    if (!can) return H.json(200, { can: false, mediaAllowed: media, name: me.name, build: { allowed: codeOk }, desk: { allowed: deskOk } });
+    if (!studioOnline(L) && !studioOnline(L, 'pc')) return H.json(200, { can: true, mediaAllowed: media, name: me.name, admin: !!me.admin, online: false, models: [], build: { allowed: codeOk }, desk: { allowed: deskOk } });
     try {
-      const ms = await models(L), mac = ms.mac, pc = ms.pc;
+      const every = await models(L), showAll = wantsUncensored(L.sql, me), ms = safeLists(every, showAll), mac = ms.mac, pc = ms.pc;
+      const hidden = new Set(Object.values(every).flatMap(c => (c.models || []).filter(uncensored).map(m => m.name))).size;
       if (!mac && !pc) throw new Error('Your Mac did not answer. Try again.');
       const names = new Set(((mac && mac.models) || []).map(m => m.name));   // the Mac's models, then the PC's that the Mac does not have
       const r = { ready: !!((mac && mac.ready) || (pc && pc.ready)), busy: ((mac && mac.busy) || 0) + ((pc && pc.busy) || 0), max: ((mac && mac.max) || 0) + ((pc && pc.max) || 0),
@@ -171,10 +190,10 @@ export async function aiUser(L, req, p, me, H) {
       const ci = (studioInfo(L) || {}).code || null;   // Code mode: the site owner only
       const code = me.admin ? (ci ? { ready: !!ci.ready, why: String(ci.why || '').slice(0, 200), model: String(ci.model || ''), tests: !!ci.tests, vision: String(ci.vision || ''), projects: (ci.projects || []).slice(0, 30).map(x => ({ id: String(x.id), name: String(x.name) })) } : { ready: false, why: 'Update Trivedi Home on the Mac to use Code mode.', projects: [] }) : null;
       const schedMail = !!((L.cfg().mail || {}).user && /^[^\s@<>()"',;:]+@[^\s@<>()"',;:]+\.[A-Za-z]{2,}$/.test(String(me.email || '').trim()));
-      return H.json(200, { can: true, name: me.name, admin: !!me.admin, schedMail, online: true, ready: !!r.ready, models: (r.models || []).slice(0, 30), busy: r.busy || 0, max: r.max || 0, media: mediaSt, ad, doc, code, build: { allowed: codeOk }, desk: { allowed: deskOk },
-        computers: me.admin ? { mac: !!mac, pc: !!pc } : undefined });
+      return H.json(200, { can: true, mediaAllowed: media, name: me.name, admin: !!me.admin, schedMail, online: true, ready: !!r.ready, models: (r.models || []).slice(0, 30), busy: r.busy || 0, max: r.max || 0, media: mediaSt, ad, doc, code, build: { allowed: codeOk }, desk: { allowed: deskOk },
+        computers: me.admin ? { mac: !!mac, pc: !!pc } : undefined, uncensored: me.admin ? { on: showAll, count: hidden } : undefined });
     }
-    catch (e) { return H.json(200, { can: true, name: me.name, admin: !!me.admin, online: false, models: [], why: e.message, build: { allowed: codeOk }, desk: { allowed: deskOk } }); }
+    catch (e) { return H.json(200, { can: true, mediaAllowed: media, name: me.name, admin: !!me.admin, online: false, models: [], why: e.message, build: { allowed: codeOk }, desk: { allowed: deskOk } }); }
   }
   // Code mode for the family (Dec 19 2026): the TrivediAI Desktop app builds websites and small apps in a folder on the person's own PC. The app sends the
   // task, the project's files and the last command's output; the Mac's coding model answers ONE next action. Own switch 'aicode' (not the chat switch).
@@ -272,6 +291,7 @@ export async function aiUser(L, req, p, me, H) {
   }
   if (!can) return H.json(403, { error: 'TrivediAI is not turned on for your login. Ask the owner to turn it on.' });
   { const r = await schedUser(L, req, p, me, H, true); if (r) return r; }   // scheduled tasks (ai-sched.js)
+  if (p.startsWith('/api/tai/connect')) return connectRoutes(L, req, p, me, H, can);
   if (p.startsWith('/api/tai/memory')) { if (!can) return H.json(403, { error: 'TrivediAI is not turned on for your login.' }); return memoryRoutes(L.sql, req, p, me, H); }   // the Memory panel (own facts only)
   if (p.startsWith('/api/tai/chats')) {   // saved chats: always only the person's own
     const sql = L.sql, u = me.username;
@@ -309,6 +329,7 @@ export async function aiUser(L, req, p, me, H) {
     if (p === '/api/tai/chats/save' && req.method === 'POST') {
       const b = await H.jbody(CHAT_MAX + 20000), id = chatId(b.id);
       if (!id || !Array.isArray(b.msgs)) return H.json(400, { error: 'Bad request' });
+      if (isGone(L, u, id)) return H.json(200, { ok: true, erased: true });   // erased by a reset: a page that was still open cannot bring it back
       let list = b.msgs.slice(0, 2000), added = 0;
       const old = sql.exec('SELECT data FROM tai_chat WHERE user=? AND id=?', u, id).toArray()[0];
       if (old) { try { const have = new Set(list.map(m => m && m.srv).filter(Boolean)); for (const m of JSON.parse(old.data)) if (m && m.srv && !have.has(m.srv)) { list.push(m); added++; } } catch (e) { /* old copy damaged: nothing to keep */ } }   // messages a scheduled task wrote (they carry "srv") are never lost to an older copy of the chat
@@ -316,6 +337,7 @@ export async function aiUser(L, req, p, me, H) {
       if (data.length > CHAT_MAX) return H.json(413, { error: 'This chat is too long to save. Start a new chat.' });
       const title = String(b.title || '').replace(/\s+/g, ' ').trim().slice(0, 120) || 'Chat', now = Date.now();
       const proj = b.project && sql.exec('SELECT 1 FROM tai_proj WHERE user=? AND id=?', u, chatId(b.project)).toArray().length ? chatId(b.project) : '';
+      if (usedPrivate(list)) markPriv(L, u, id);
       sql.exec('INSERT INTO tai_chat(user,id,title,data,upd,proj) VALUES(?,?,?,?,?,?) ON CONFLICT(user,id) DO UPDATE SET title=excluded.title, data=excluded.data, upd=excluded.upd' + (b.project === undefined ? '' : ', proj=excluded.proj'), u, id, title, data, now, proj);
       sql.exec('DELETE FROM tai_chat WHERE user=? AND id NOT IN (SELECT id FROM tai_chat WHERE user=? ORDER BY upd DESC LIMIT ?)', u, u, CHAT_KEEP);
       return H.json(200, { ok: true, upd: now, added });
@@ -345,7 +367,8 @@ export async function aiUser(L, req, p, me, H) {
       if (prev) { try { const r = (await rpcOn(L, W(prev), 'ai_read', { id: bare(prev), from: 1e9 })).data; if (!r.done) return H.json(429, { error: 'Your last question is still being answered. Wait for it or press Stop.' }); } catch (e) { /* that answer is gone */ } M.run.delete(me.username); }
       // Which computer answers: the one that has the model asked for; if both have it, the less busy one; pictures in a question go to the
       // Mac's picture reader. If that computer cannot answer now (making a video, not connected), the other answers with its own model.
-      const want = typeof b.model === 'string' ? b.model.slice(0, 120) : '', ms = await models(L), has = (w, m) => !!(ms[w] && (ms[w].models || []).some(x => x.name === m));
+      const asked = typeof b.model === 'string' ? b.model.slice(0, 120) : '', every = await models(L), showAll = wantsUncensored(L.sql, me), ms = safeLists(every, showAll), has = (w, m) => !!(ms[w] && (ms[w].models || []).some(x => x.name === m));
+      const want = ms.mac || ms.pc ? (has('mac', asked) || has('pc', asked) ? asked : '') : asked;   // a hidden model that is asked for is not used
       const load = w => (ms[w] ? (ms[w].busy || 0) / Math.max(1, ms[w].max || 1) : 9);
       let order = imgs.length ? ['mac', 'pc'] : want && has('pc', want) && !has('mac', want) ? ['pc', 'mac'] : want && has('pc', want) && load('pc') < load('mac') ? ['pc', 'mac'] : !want && load('pc') < load('mac') ? ['pc', 'mac'] : ['mac', 'pc'];
       order = order.filter(w => ms[w] || (w === 'mac' && studioOnline(L)));
@@ -353,21 +376,30 @@ export async function aiUser(L, req, p, me, H) {
       let r = null, w = order[0], last = null;
       const wants = b.auto === true, mi = media && wants ? mediaInfo(L) : null,   // only the website page (sends auto:true) can start what the AI makes; the Android app and old pages get plain chat
          canMake = { image: !!(mi && mi.ready && mi.image), video: !!(mi && mi.ready && mi.video) };   // which of make_picture / make_video the AI is given
-      if (wants && !canMake.image && !canMake.video) notes += NO_MEDIA;
+      if (!media) notes += NO_MEDIA_OFF; else if (wants && !canMake.image && !canMake.video) notes += NO_MEDIA;
       notes += pageNote(b.page, b.desktop === true, b.surface === 'android');
       const canDesk = b.desktop === true && deskOk && b.desk === true, canComp = b.desktop === true && deskOk && b.comp === true;   // Dec 19 2026: plain Chat takes over the browser / the PC in TrivediAI Desktop (only for logins with the desktop helpers)
       const apps = wants ? await allowedFor(L, me, H, b.apps) : { apps: [], places: {} };   // Dec 20 2026: only apps this login has AND the person left switched on
+      const said = msgs.filter(m => m.role === 'user').map(m => m.content), draftOk = apps.apps.includes('mail') && draftAsked(said);   // e-mail drafts only when the person asks in chat
+      const prevD = draftOk && M.lastDraft.get(me.username);   // "make it shorter": the AI is told what its draft said (the page's history only holds the answer line)
+      if (prevD && said.length > 1 && Date.now() - prevD.at < 3600e3) notes += '\n\nThe e-mail draft you saved last (call mail_draft again to change it): To: ' + (prevD.d.to || '(none)') + ' | Subject: ' + prevD.d.subject + '\n' + prevD.d.body.slice(0, 3000);
       const canBuild = b.build === true && codeOk;   // Dec 19 2026: only TrivediAI Desktop (it sends build:true when its Code mode is there) and only for logins that may build
 
       for (const x of order) {
-        const body = new TextEncoder().encode(JSON.stringify({ model: !want || has(x, want) || x === order[0] ? want : '', media: canMake, build: canBuild, memory: memOn, schedule: wants && b.sched === true, tz: validTz(b.tz) ? b.tz : undefined, surface: ['desktop', 'web', 'android'].includes(b.surface) ? b.surface : undefined, desk: canDesk, comp: canComp, apps: apps.apps.length ? apps.places : undefined, messages: [{ role: 'system', content: SYSTEM + notes }, ...msgs] }));
+        const use = modelFor(every, ms, x, want);
+        if (use === null) { last = last || Object.assign(new Error('No AI model is available right now.'), { code: 503 }); continue; }
+        const body = new TextEncoder().encode(JSON.stringify({ model: use, uncensored: showAll || undefined, media: canMake, build: canBuild, memory: memOn, schedule: wants && b.sched === true, tz: validTz(b.tz) ? b.tz : undefined, surface: ['desktop', 'web', 'android'].includes(b.surface) ? b.surface : undefined, desk: canDesk, comp: canComp, apps: apps.apps.length ? apps.places : undefined, messages: [{ role: 'system', content: SYSTEM + notes }, ...msgs] }));
         try { r = (await rpcOn(L, x, 'ai_start', {}, body)).data; w = x; break; } catch (e) { last = e; if (![400, 503].includes(e.code)) throw e; }
       }
       if (!r) throw last;
       const id = tag(w, r.id);
       if (M.ans.size > 500) M.ans.clear();
       M.ans.set(id, me.username); M.run.set(me.username, id);
-      if (M.appsOn.size > 500) { M.appsOn.clear(); M.asked.clear(); } M.appsOn.set(id, apps.apps);
+      const chat = chatId(b.chat);
+      if (M.chatOf.size > 500) M.chatOf.clear(); if (chat) M.chatOf.set(id, chat);
+      if (prevD && said.length > 1 && Date.now() - prevD.at < 3600e3) markPriv(L, me.username, chat);   // the last draft went into this question
+      if (M.appsOn.size > 500) { M.appsOn.clear(); M.asked.clear(); } M.appsOn.set(id, apps.apps); if (M.tz.size > 500) M.tz.clear(); if (validTz(b.tz)) M.tz.set(id, b.tz);
+      if (M.draft.size > 500) { M.draft.clear(); M.drafted.clear(); } if (draftOk) M.draft.set(id, { ok: true, typed: addressesIn(said.join(' ')) });
       return H.json(200, { id, model: r.model, where: w });
     }
     // Desktop helpers (Dec 18 2026, widened Dec 19 2026): the TrivediAI Desktop app sends what it is looking at; the Mac's picture reader picks the one next
@@ -423,10 +455,11 @@ export async function aiUser(L, req, p, me, H) {
       const id = String(url.searchParams.get('id') || '');
       if (M.ans.get(id) !== me.username) return H.json(404, { error: 'That answer is no longer available. Ask again.' });
       const r = (await rpcOn(L, W(id), 'ai_read', { id: bare(id), from: Math.max(0, Number(url.searchParams.get('from')) || 0), memFrom: M.memN.get(id) || 0 })).data;
-      const memChips = Array.isArray(r.mem) && r.mem.length ? applyOps(L.sql, me.username, r.mem) : [];   // remember / forget calls of the AI: saved in the person's own memory
+      const memChips = Array.isArray(r.mem) && r.mem.length ? applyOps(L.sql, me.username, r.mem, M.chatOf.get(id)) : [];   // remember / forget calls of the AI: saved in the person's own memory
       if (memChips.length || r.memNext) { if (M.memN.size > 500) M.memN.clear(); M.memN.set(id, Number(r.memNext) || (M.memN.get(id) || 0) + (r.mem || []).length); }
       if (r.done) { if (M.run.get(me.username) === id) M.run.delete(me.username); }
       const make = media ? cleanMake(r.make) : null;   // the AI chose to make a picture or video: the page starts that job (only when this login may make them)
+      const offNote = !media && r.done && cleanMake(r.make) && !String(r.text || '').includes(MEDIA_OFF) ? MEDIA_OFF : '';   // it tried anyway: say why nothing was made
       const schedule = cleanSchedule(r.schedule);   // the AI chose to schedule a task: the page keeps it (it knows the person's time zone and chat)
       const use = cleanUse(r.use, { browser: deskOk, computer: deskOk });   // the AI chose to take over the browser or the PC: the desktop app starts that task (only when this login may use the helpers)
       const build = codeOk ? cleanBuild(r.build) : null;   // the AI chose to build a website: the desktop app starts Code mode (only when this login may build)
@@ -434,13 +467,20 @@ export async function aiUser(L, req, p, me, H) {
       if (r.ask && typeof r.ask === 'object' && Number.isInteger(r.ask.n) && !r.done) {
         const key = id + ':' + r.ask.n;
         if (!M.asked.has(key)) {
-          M.asked.set(key, 1); const done = [...M.asked.keys()].filter(k => k.startsWith(id + ':')).length;
-          const res = done > MAX_LOOKUPS ? { ok: false, text: 'No more lookups are allowed for this answer. Answer now with what you have.' } : await runLookup(L, me, H, M.appsOn.get(id) || [], String(r.ask.tool || ''), r.ask.args);
+          const tool = String(r.ask.tool || ''), isDraft = tool === 'mail_draft';
+          M.asked.set(key, isDraft ? 2 : 1); const done = [...M.asked].filter(([k, v]) => k.startsWith(id + ':') && v === 1).length;   // drafts are counted on their own
+          if (CONNECT_TOOLS[tool]) markPriv(L, me.username, M.chatOf.get(id));
+          const on = M.appsOn.get(id) || [], max = on.some(x => CONNECT_APPS[x]) ? MAX_LOOKUPS + 2 : MAX_LOOKUPS;   // "how's my day" needs the calendar, the unread list and then a message or two
+          let res;
+          if (isDraft && (M.drafted.get(id) || 0) >= MAX_DRAFTS) res = { ok: false, text: 'No more drafts are allowed for this answer.' };
+          else if (!isDraft && done > max) res = { ok: false, text: 'No more lookups are allowed for this answer. Answer now with what you have.' };
+          else { if (isDraft) M.drafted.set(id, (M.drafted.get(id) || 0) + 1); res = await runLookup(L, me, H, on, tool, r.ask.args, M.tz.get(id), M.draft.get(id)); }
+          if (res.draft) M.lastDraft.set(me.username, { at: Date.now(), d: res.draft });
           try { await rpcOn(L, W(id), 'ai_tool', { id: bare(id), n: r.ask.n, result: res.text.slice(0, 6000) }); } catch (e) { /* the Mac stopped waiting */ }
           if (res.ok && res.src) src = res.src;
         }
       }
-      return H.json(200, { ...(src ? { src } : {}), text: r.text || '', next: r.next || 0, done: !!r.done, ...(r.error ? { error: r.error } : {}), ...(make ? { make } : {}), ...(build ? { build } : {}), ...(use ? { use } : {}), ...(schedule ? { schedule } : {}), ...(memChips.length ? { mem: memChips } : {}), stats: r.stats || {}, thinking: !!r.thinking, ...(r.status ? { status: String(r.status).slice(0, 200) } : {}) });   // no empty "error": the Android app treats any "error" key as a failure ("Error 200", Dec 19 2026)
+      return H.json(200, { ...(src ? { src } : {}), text: (r.text || '') + offNote, next: r.next || 0, done: !!r.done, ...(r.error ? { error: r.error } : {}), ...(make ? { make } : {}), ...(build ? { build } : {}), ...(use ? { use } : {}), ...(schedule ? { schedule } : {}), ...(memChips.length ? { mem: memChips } : {}), stats: r.stats || {}, thinking: !!r.thinking, ...(r.status ? { status: String(r.status).slice(0, 200) } : {}) });   // no empty "error": the Android app treats any "error" key as a failure ("Error 200", Dec 19 2026)
     }
     if (p.startsWith('/api/tai/code')) {   // Code mode (Dec 16 2026): the site owner asks the Mac AI to change one of his projects; live only when he presses Make it live
       if (!me.admin) return H.json(403, { error: 'Code mode is only for the site owner.' });
@@ -473,7 +513,7 @@ export async function aiUser(L, req, p, me, H) {
       return H.json(404, { error: 'Not found' });
     }
     if (p.startsWith('/api/tai/ad') || p.startsWith('/api/tai/brand')) {   // Ad Maker and its brand kit: the site owner only, for now
-      if (!media) return H.json(403, { error: 'The Ad Maker is not turned on for your login. Ask the owner.' });
+      if (!media) return H.json(403, { error: MEDIA_OFF });
       // a new login under the name of a deleted one must not see the old brand kit before the Mac has removed it (account-delete.js)
       if (!me.admin && pendingFor(L, me.username, 'mac')) return H.json(503, { error: 'Old files under this name are still being removed from the AI computer. Try again later.' });
       const piece = async () => { const bytes = new Uint8Array(await req.arrayBuffer()); return bytes; };
@@ -481,6 +521,7 @@ export async function aiUser(L, req, p, me, H) {
         const b = await H.jbody(40000), script = String(b.script || '').trim();
         if (script.length < 10) return H.json(400, { error: 'Paste the script of the ad (what it should say or show).' });
         if (script.length > 6000) return H.json(400, { error: 'That script is too long. Keep it under 6,000 letters.' });
+        const no = checkPrompt(script); if (no) return refused(L, me, H, no, 'ad');
         const body = new TextEncoder().encode(JSON.stringify({ script, shape: ['tall', 'wide', 'square'].includes(b.shape) ? b.shape : 'tall', length: Math.max(8, Math.min(180, Number(b.length) || 30)), voice: ['man', 'woman', 'upload', 'none'].includes(b.voice) ? b.voice : 'woman', pics: Math.max(0, Math.min(8, Number(b.pics) || 0)), photos: b.photos === 'still' ? 'still' : 'move' }));
         const r = (await studioRpc(L, 'ad_new', WHO, body)).data;
         L.log(me.username, 'TrivediAI: asked the Mac to plan an ad');
@@ -498,6 +539,7 @@ export async function aiUser(L, req, p, me, H) {
       if (p === '/api/tai/ad/go' && req.method === 'POST') {
         const b = await H.jbody(120000), scenes = Array.isArray(b.scenes) ? b.scenes.slice(0, 40).map(x => ({ say: String((x && x.say) || '').slice(0, 600), show: String((x && x.show) || '').slice(0, 600), caption: String((x && x.caption) || '').slice(0, 60), seconds: Number(x && x.seconds) || 4, photo: /^[pugfi]\d{1,3}$/.test(String((x && x.photo) || '')) ? String(x.photo) : '' })) : [];
         if (!scenes.length) return H.json(400, { error: 'Keep at least one scene.' });
+        const no = checkPrompt(...scenes.flatMap(x => [x.say, x.show, x.caption])); if (no) return refused(L, me, H, no, 'ad');
         return H.json(200, (await studioRpc(L, 'ad_go', WHO, new TextEncoder().encode(JSON.stringify({ job: jobId(b.job), scenes, photos: ['move', 'still'].includes(b.photos) ? b.photos : undefined })))).data);
       }
       if (p === '/api/tai/ad/cancel' && req.method === 'POST') { const b = await H.jbody(); return H.json(200, (await studioRpc(L, 'cancel', { ...WHO, job: jobId(b.job) })).data); }
@@ -527,7 +569,7 @@ export async function aiUser(L, req, p, me, H) {
     }
     if (p.startsWith('/api/tai/media') || p === '/api/tai/file' || p === '/api/tai/doc') {   // pictures and video: only logins with the box ticked; documents (Word, Excel, PowerPoint, PDF): everyone with TrivediAI
       // A person without the pictures box can still see, cancel and download their own documents (the Mac only answers for the asker's own jobs).
-      if (!media && !['/api/tai/doc', '/api/tai/media/job', '/api/tai/media/cancel', '/api/tai/file'].includes(p)) return H.json(403, { error: 'Pictures and video are not turned on for your login. Ask the owner.' });
+      if (!media && !['/api/tai/doc', '/api/tai/media/job', '/api/tai/media/cancel', '/api/tai/file'].includes(p)) return H.json(403, { error: MEDIA_OFF });
       if (p === '/api/tai/doc' && req.method === 'POST') {
         const b = await H.jbody(120000), prompt = String(b.prompt || '').trim(), kind = ['auto', 'word', 'excel', 'powerpoint', 'pdf'].includes(b.kind) ? b.kind : 'auto';
         if (!prompt) return H.json(400, { error: 'Say what document to make.' });
@@ -541,6 +583,7 @@ export async function aiUser(L, req, p, me, H) {
         const b = await H.jbody(60000), mode = b.mode === 'video' ? 'video' : b.mode === 'image' ? 'image' : '', prompt = String(b.prompt || '').trim();
         if (!mode) return H.json(400, { error: 'Choose picture or video.' });
         if (!prompt) return H.json(400, { error: 'Say what to make.' });
+        const no = checkPrompt(prompt, b.change); if (no) return refused(L, me, H, no, mode);
         if (prompt.length > 6000) return H.json(400, { error: 'That is too long. Keep it under 6,000 letters.' });   // was 2,000 (owner, Dec 16 2026: a 6-scene video script did not fit)
         // Which computer makes it (Dec 18 2026): a new picture (no photo of his) on the PC when it is connected and has a picture model;
         // pictures from his photo (the "same person" model), videos and "Change this" of a Mac result on the Mac. If the right one is off, the other.
@@ -578,7 +621,7 @@ export async function aiUser(L, req, p, me, H) {
       await rpcOn(L, W(id), 'ai_stop', { id: bare(id) }); return H.json(200, { ok: true });
     }
   } catch (e) {
-    if (!media && ['/api/tai/media/job', '/api/tai/media/cancel', '/api/tai/file'].includes(p)) return H.json(403, { error: 'Pictures and video are not turned on for your login. Ask the owner.' });   // a login without the pictures box only reaches its own documents
+    if (!media && ['/api/tai/media/job', '/api/tai/media/cancel', '/api/tai/file'].includes(p)) return H.json(403, { error: MEDIA_OFF });   // a login without the pictures box only reaches its own documents
     return fail(H, e);
   }
   return H.json(404, { error: 'Not found' });
