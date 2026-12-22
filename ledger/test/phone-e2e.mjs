@@ -22,7 +22,7 @@ const APP_SKIN = '@media (max-width:760px){.workspace-top{display:none!important
 
 const h = await start(); await fetch(h.url + '/api/setup-needed');
 const ledger = h.inst('ledger|main');
-{ const nv = await V.newVault(PW), user = { username: 'tester@example.com', email: 'tester@example.com', name: 'Test Bookkeeper', admin: true, created: new Date().toISOString(), vault: nv.vault };
+{ const nv = await V.newVault(PW), user = { username: 'tester@example.com', email: 'tester@example.com', name: 'Test Bookkeeper', admin: true, created: new Date().toISOString(), vault: nv.vault, noCopy: { at: new Date().toISOString() } };
   ledger.setPw(user, await V.authFor('tester@example.com', PW)); ledger.setRec(user, await V.recAuthFor('tester@example.com', nv.recovery)); ledger.saveUser(user); }
 
 const browser = await chromium.launch({ args: ['--no-sandbox'] });

@@ -41,7 +41,7 @@ const CHECKS = [{ checkNumber: '1001', amount: 100, date: '2025-01-09', payee: '
 // ---------- the website, a user, a fake AI PC ----------
 const h = await start(); await fetch(h.url + '/api/setup-needed');
 const L = h.inst('ledger|main');
-{ const nv = await V.newVault(PW), user = { username: 'raj', name: 'Raj Trivedi', admin: true, created: new Date().toISOString(), vault: nv.vault };
+{ const nv = await V.newVault(PW), user = { username: 'raj', name: 'Raj Trivedi', admin: true, created: new Date().toISOString(), vault: nv.vault, noCopy: { at: new Date().toISOString() } };
   L.setPw(user, await V.authFor('raj', PW)); L.setRec(user, await V.recAuthFor('raj', nv.recovery)); L.saveUser(user); }
 const AIKEY = crypto.randomBytes(32).toString('hex');
 { const C = L.cfg(); C.aiKeyHash = crypto.createHash('sha256').update(AIKEY).digest('hex'); L.setCfg(C); }

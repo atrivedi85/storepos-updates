@@ -54,7 +54,7 @@
             <h1>Save your recovery code</h1>
             <p>${opts.replace ? 'This is a new code. Your old one stops working when you finish.' : 'Your books are locked with your password. From now on this code is the only other way to open them: the website keeps no copy of your key.'}</p>
             <p class="ldk-warn">${esc(WARNING)}</p>
-            <div class="ldk-code" id="ldkCode">${groups.map(g => '<span>' + esc(g) + '</span>').join('-<wbr>')}</div>
+            <div class="ldk-code" id="ldkCode">${groups.map((g, i) => '<span>' + esc(g) + (i < 4 ? '-' : '') + '</span>').join('<wbr>')}</div>
             <div class="ldk-row"><button class="btn" type="button" data-k="save">Download</button><button class="btn" type="button" data-k="print">Print</button><button class="btn" type="button" data-k="copy">Copy</button></div>
             <p class="ldk-note">${kept ? 'Next you type part of it back.' : 'Download, print or copy it, and keep it somewhere safe (not only on this device).'}</p>
             <button class="btn primary ldk-go" type="button" data-k="next"${kept ? '' : ' disabled'}>I saved it, continue</button>

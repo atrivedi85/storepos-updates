@@ -51,7 +51,7 @@
       const d = await fetch('/api/setup-needed', { credentials: 'same-origin' }).then(r => r.json()); KEYCOPY = KEYCOPY || !!d.keyCopy;
       if (mode !== 'login') return;
       if (d.needed) { mode = 'setup'; $('setup').hidden = false; newPassword('Create my login', 'First-time setup'); $('name').focus(); }
-      else if (location.pathname !== '/signup' && params.get('recover') === '1') showForgot();
+      else if (location.pathname !== '/signup' && params.get('recover') === '1') (KEYCOPY ? showForgotEmail : showForgot)();
       else $('user').focus();
     } catch (e) { $('err').textContent = 'Could not reach the server. Check your internet connection.'; }
   }
@@ -287,7 +287,7 @@
       <label class="field">New password again<input type="password" id="rPw2" autocomplete="new-password"></label>
       <p class="err" id="err" role="alert"></p>
       <button class="btn primary" id="go" type="submit">Save new password</button>
-      <p class="tip">Lost the recovery code too? Use "Forgot your password?" to get your account back by e-mail. Your old books stay locked without the code.<br><a href="${signInUrl}">${fromPdfStudio ? 'Back to PdfStudio sign-in' : 'Back to sign in'}</a></p>`;
+      <p class="tip">Lost the recovery code too? Use "Forgot your password?" to get your account back by e-mail. Your old books stay locked without the code.<br>${KEYCOPY ? '<button class="link" type="button" id="useMail">E-mail me a reset link</button><br>' : ''}<a href="${signInUrl}">${fromPdfStudio ? 'Back to PdfStudio sign-in' : 'Back to sign in'}</a></p>`;
     const err = m => { $('err').textContent = m; $('go').disabled = false; $('go').textContent = 'Save new password'; };
     $('f').onsubmit = async e => {
       e.preventDefault(); $('err').textContent = '';
@@ -303,6 +303,7 @@
         await V.keepKey(username, dek); location.href = NEXT;
       } catch (x) { err(x.message === 'wrong' ? 'That recovery code isn\'t right.' : x.message); }
     };
+    if ($('useMail')) $('useMail').onclick = showForgotEmail;
     ($('fUser').value ? $('rCode') : $('fUser')).focus();
   }
   if ($('forgot')) $('forgot').onclick = showForgotEmail;

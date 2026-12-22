@@ -71,7 +71,7 @@ try {
   await import('../app/vault.js');
   const V = globalThis.LDVault, password = randomUUID();
   const { vault } = await V.newVault(password);
-  const user = { username: 'mail-owner', name: 'Test Owner', admin: true, vault };
+  const user = { username: 'mail-owner', name: 'Test Owner', admin: true, vault, noCopy: { at: new Date().toISOString() } };
   ledger.setPw(user, await V.authFor(user.username, password));
   ledger.saveUser(user);
   browser = await chromium.launch({ channel: 'chrome' });

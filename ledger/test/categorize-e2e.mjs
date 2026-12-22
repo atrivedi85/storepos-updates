@@ -15,7 +15,7 @@ const PW = 'correct horse battery';
 
 const h = await start(); await fetch(h.url + '/api/setup-needed');
 const L = h.inst('ledger|main');
-{ const nv = await V.newVault(PW), user = { username: 'raj', name: 'Raj Trivedi', admin: true, created: new Date().toISOString(), vault: nv.vault };
+{ const nv = await V.newVault(PW), user = { username: 'raj', name: 'Raj Trivedi', admin: true, created: new Date().toISOString(), vault: nv.vault, noCopy: { at: new Date().toISOString() } };
   L.setPw(user, await V.authFor('raj', PW)); L.setRec(user, await V.recAuthFor('raj', nv.recovery)); L.saveUser(user); }
 
 const browser = await chromium.launch({ args: ['--no-sandbox'] });

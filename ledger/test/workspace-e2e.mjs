@@ -31,7 +31,7 @@ try {
   const V = globalThis.LDVault;
   const password = 'fixture password for local tests';
   const { vault, recovery } = await V.newVault(password);
-  const user = { username: 'tester', name: 'Test Bookkeeper', admin: true, created: new Date().toISOString(), vault };
+  const user = { username: 'tester', name: 'Test Bookkeeper', admin: true, created: new Date().toISOString(), vault, noCopy: { at: new Date().toISOString() } };
   ledger.setPw(user, await V.authFor(user.username, password));
   ledger.setRec(user, await V.recAuthFor(user.username, recovery));
   ledger.saveUser(user);
