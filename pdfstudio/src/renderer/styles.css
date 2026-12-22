@@ -517,10 +517,12 @@ html.mob body:not(.mhome):not(.mtool) #mdocBar { display: grid; grid-template-co
 #mdocBar button:active { background: var(--hover); }
 #mdocBar button { position: relative; }
 #mdocBar .cbadge { top: 6px; right: calc(50% - 22px); }
-html.mob #optionsbar { padding: 6px 12px; min-height: 52px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; background: var(--panel); border: 0; gap: 14px; animation: mup .18s var(--ease); }
+html.mob #optionsbar { padding: 6px 12px; min-height: 52px; flex-wrap: wrap; row-gap: 8px; max-height: 148px; overflow-y: auto; scrollbar-width: none; background: var(--panel); border: 0; gap: 14px; animation: mup .18s var(--ease); }
 html.mob body.midle #optionsbar, html.mob body.mhome #optionsbar { display: none; }
 html.mob body.mtool #optionsbar { padding-bottom: calc(6px + var(--bottom)); }
-html.mob #optionsbar > * { flex: none; }
+html.mob #optionsbar > * { flex: none; max-width: 100%; }
+html.mob #optionsbar .swatches { flex-wrap: wrap; gap: 6px; }
+html.mob .modal .swatch { width: 28px; height: 28px; box-shadow: inset 0 0 0 1px rgba(255,255,255,.45); }
 html.mob #optionsbar .opt-hint, html.mob body.mtool #optionsbar .opt-title { display: none; }
 html.mob #optionsbar .scanhint { display: inline; }
 html.mob #optionsbar .swatch { width: 30px; height: 30px; }
@@ -1004,6 +1006,16 @@ html.mob .scn-poly polygon { stroke: #8f73ff; }
 html.mob .scn-chips { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; padding: 8px 12px; }
 html.mob .scn-chips .chip { min-height: 44px; padding: 4px; border-radius: 12px; border-color: #2c2f3b; background: #181a22; font-size: .8125rem; line-height: 1.2; }
 html.mob .scn-chips > .btn { grid-column: 1 / -1; }
+html.mob .scn-chips .chip { white-space: nowrap; font-size: .75rem; }
 html.mob .scn-bar .btn { font-size: .875rem; white-space: nowrap; padding: 0 8px; }
 html.mob .scn-chips .chip.on { background: #7c5cff; border-color: #7c5cff; }
 html.mob .scn-bar { gap: 8px; min-height: 80px; }
+
+/* small phones: all four filters stay on screen */
+@media (max-width: 380px) { html.mob .mh-tabs { gap: 6px; padding: 0 12px; } html.mob .mh-tabs button { flex: 1 1 auto; padding: 0 8px; } html.mob .scn-chips { gap: 4px; padding: 8px; } html.mob .scn-chips .chip { font-size: .6875rem; padding: 4px 2px; } }
+/* Organize pages on a phone: every button visible, and a light round tick on each page */
+html.mob #organize .org-bar { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); overflow: visible; padding-left: 4px; padding-right: 4px; }
+html.mob #organize .org-bar .tb { min-width: 0; min-height: 52px; padding: 6px 1px; }
+html.mob #organize .org-bar .tb span { white-space: normal; text-align: center; line-height: 1.15; }
+html.mob #organize .org-chk { appearance: none; -webkit-appearance: none; top: 4px; left: 4px; border-radius: 50%; border: 2px solid #6b7080; background: rgba(255, 255, 255, .9); }
+html.mob #organize .org-chk:checked { border-color: var(--accent); background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M4 10.5l4 4 8-9' fill='none' stroke='white' stroke-width='2.5'/%3E%3C/svg%3E") center / 100% no-repeat; }
