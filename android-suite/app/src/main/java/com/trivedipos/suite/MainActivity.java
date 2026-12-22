@@ -1363,7 +1363,7 @@ public class MainActivity extends Activity {
     }
 
     private void micRefused() {
-        files.toast("To speak, allow the microphone in Android Settings > Apps > Trivedi > Permissions.");
+        files.toast("Turn on the microphone: Settings > Apps > Trivedi.");
         heard("error('aborted')");   // the page stops listening without its own message
         heard("end()");
     }
@@ -1400,7 +1400,7 @@ public class MainActivity extends Activity {
         if (req == REQ_MIC) {
             if (ok && micPane != null) listen(micPane, micLang); else micRefused();
         } else if (req == REQ_WEB_PERM && pendingPerm != null) {
-            if (ok) pendingPerm.grant(pendingPerm.getResources()); else { pendingPerm.deny(); files.toast("Not allowed. You can allow it in Android Settings > Apps > Trivedi > Permissions."); }
+            if (ok) pendingPerm.grant(pendingPerm.getResources()); else { pendingPerm.deny(); files.toast("Not allowed. See Settings > Apps > Trivedi."); }
             pendingPerm = null;
         } else if (req == REQ_CAM_CHOOSER && pendingParams != null) {
             launchChooser(pendingParams, ok);

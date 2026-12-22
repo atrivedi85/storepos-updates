@@ -367,17 +367,22 @@ await check('shortcut Ask TrivediAI: new chat, keyboard up, composer above it', 
 
 await check('share text, a link, one photo and several photos into TrivediAI', async () => {
   const got = [];
-  for (const [what, expect] of [['text', 'Words shared from another app'], ['link', 'https://example.com/a-shared-page'], ['photo', 'shared-photo'], ['photos', 'shared-3']]) {
-    await home(); 
-    sh(`am start -n com.trivedipos.sender/.Send --es what ${what} --es to ShareToAi`); await sleep(2500);
-    const p = await page(AI);
-    await sleep(2500); if (closeMessage()) await sleep(800);
-    if (what.startsWith('photo') && messages.some(m => /picture reader/.test(m))) { got.push(what + ' (arrived; the pretend AI computer cannot read pictures, the page said so)'); messages = []; continue; }
-    await p.until(`(document.getElementById('q').value+' '+document.body.innerText+' '+[...document.images].map(i=>i.alt).join(' ')+' '+[...document.querySelectorAll('[title]')].map(e=>e.title).join(' ')).includes(${JSON.stringify(expect)})`, 'the shared ' + what, 30000);
-    await sleep(800); shot('23-shared-' + what); got.push(what);
-    await p.ev("(()=>{const q=document.getElementById('q');q.value='';q.dispatchEvent(new Event('input'));document.querySelectorAll('[data-drop],[data-rm],.att button,#atts button').forEach(b=>b.click())})()");
+  for (const [what, words, files] of [['text', 'Words shared from another app', 0], ['link', 'https://example.com/a-shared-page', 0], ['photo', '', 1], ['photos', '', 3]]) {
+    const p = await openApp('TrivediAI');
+    await p.until('!!(window.trivediAI&&trivediAI.shareIn)', 'the page’s share hook');
+    // note what the app hands the page
+    await p.ev("(()=>{window.__got=null;if(!trivediAI.__t){const o=trivediAI.shareIn.bind(trivediAI);trivediAI.shareIn=(t,f)=>{window.__got={text:t,files:(f||[]).map(x=>({name:x.name,size:(x.b64||'').length}))};return o(t,f)};trivediAI.__t=1}})()");
+    await home();
+    sh(`am start -n com.trivedipos.sender/.Send --es what ${what} --es to ShareToAi`); await sleep(4000);
+    if (closeMessage()) await sleep(1000);
+    const q = await page(AI);
+    const g = await q.until('window.__got', 'the shared ' + what, 30000);
+    need(g.files.length === files && g.files.every(f => f.size > 1000), what + ': the page got ' + JSON.stringify(g));
+    if (words) await q.until(`document.getElementById('q').value.includes(${JSON.stringify(words)})`, 'the words in the message box');
+    await sleep(800); if (closeMessage()) await sleep(800); shot('23-shared-' + what); got.push(what);
+    await q.ev("(()=>{const i=document.getElementById('q');i.value='';i.dispatchEvent(new Event('input'))})()");
   }
-  return got.join(', ');
+  return got.join(', ') + (messages.some(m => /picture reader/.test(m)) ? ' (the pretend AI computer cannot read pictures; the page said so)' : '');
 });
 
 await check('the share list of the phone offers TrivediAI and PdfStudio', async () => {
@@ -390,10 +395,10 @@ await check('links: privacy and delete-account stay inside; mail, phone and othe
   const notes = [];
   for (const [href, inside] of [['/trivedi-privacy', true], ['mailto:someone@example.com', false], ['tel:5550100', false], ['https://example.com/', false], ['/hotel/', false]]) {
     const p = await openApp('TrivediAI');
-    sh('logcat -c');
+    sh('log -t E2ELINK "link"');
     await p.ev(`(()=>{let a=document.getElementById('__t');if(!a){a=document.createElement('a');a.id='__t';document.body.appendChild(a)}a.href=${JSON.stringify(href)};a.textContent='TEST LINK';a.style.cssText='position:fixed;left:40px;top:300px;z-index:99999;background:#fff;color:#000;padding:20px;display:block'})()`);
     await p.tap('#__t'); await sleep(2500);
-    const front = resumed(), toast = /ACTION_VIEW|act=android.intent.action.(VIEW|DIAL|SENDTO)/.test(sh('logcat -d -s ActivityTaskManager:I'));
+    const front = resumed(), toast = /ACTION_VIEW|act=android.intent.action.(VIEW|DIAL|SENDTO)/.test(sh('logcat -d -s ActivityTaskManager:I E2ELINK:I').split('E2ELINK').pop());
     if (inside) { need(front === P, href + ' left the app'); await see('Privacy', 10000); shot('24-privacy-inside'); await back(2000); need(await page(AI), 'did not come back'); }
     else { need(front !== P || toast || /mailto/.test(href), href + ' stayed inside: ' + front); notes.push(href + ' -> ' + (front === P ? (toast ? 'asked the phone' : 'no app on the test phone') : front)); }
     for (let i = 0; i < 4 && !inFront(); i++) await back(1500);

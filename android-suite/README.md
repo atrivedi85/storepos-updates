@@ -51,6 +51,27 @@ For the owner and his staff, one-handed on a phone. Calm and quiet: the page you
 
 `TRIVEDIAI-PARITY.md` compares this with the separate TrivediAI and PdfStudio Android apps.
 
+## Permissions (the build fails if the list changes; see `test/permissions.txt`)
+
+| Permission | Why |
+| --- | --- |
+| INTERNET, ACCESS_NETWORK_STATE | the three apps are web pages; "you're offline" wording |
+| CAMERA | PdfStudio's page scanner and "take a photo" when a page asks for a file; asked only then |
+| RECORD_AUDIO, MODIFY_AUDIO_SETTINGS | speaking to TrivediAI; asked only when the mic is pressed |
+| POST_NOTIFICATIONS | "saved to Downloads" and "your video is ready"; asked on the first download or job |
+| USE_BIOMETRIC | the optional app lock |
+| WRITE_EXTERNAL_STORAGE (Android 9 and older only) | saving to Downloads on old phones |
+
+No location, contacts, phone, all-files or package-list permissions. No native libraries.
+
+## End-to-end test (`test/e2e/`)
+
+The workflow job `e2e` installs the app on an Android 15 test phone and drives it against a local copy of the website (`site.mjs`: the repo's
+Worker code and pages plus the real PdfStudio, with made-up logins). The test phone is told that trivedipos.com is the test computer and to
+trust its throwaway certificate (`trust.sh`), so the app is exactly as built and nothing reaches the real website. `sender/` is a tiny
+"other app" that shares files into Trivedi and answers "Choose file". Results print in the log; pictures are kept as git objects (commit
+status `e2e-screenshots`). The test phone's web view is old, so `site.mjs` adds the JavaScript PdfStudio's viewer needs (`old-webview-fill.js`).
+
 ## Test, build, publish
 
 - `sh android-suite/test/run-logic-test.sh` and `node android-suite/test/shim.test.mjs`
