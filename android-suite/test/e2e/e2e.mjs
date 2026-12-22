@@ -141,6 +141,12 @@ async function openApp(name) {
   await tap(name);
   return page(name === 'Ledger Desk' ? BOOKS : name === 'PdfStudio' ? PDF : AI);
 }
+// Ledger Desk asks for the password again after the app has been closed (its key is not kept on the phone): type it, as a person would.
+async function unlockIfAsked(p) {
+  await p.until("!!(window.ledgerDeskApp&&ledgerDeskApp.S)||!!document.getElementById('ulPw')", 'the books or the unlock box');
+  if (await p.ev("!!document.getElementById('ulPw')")) { await p.type('#ulPw', PASSWORD); await p.ev("document.getElementById('ulGo').click()"); }
+  await p.until("!!(window.ledgerDeskApp&&ledgerDeskApp.S)", 'the books');
+}
 async function switcher(item) {
   await tap(/^Apps\. Switch to Home|^More$|Account, settings and sign out/);
   if (item) await tap(item);
@@ -292,7 +298,7 @@ await check('Save a PDF to Downloads from PdfStudio', async () => {
 
 await check('download a backup file from Ledger Desk (.json and .ldbackup)', async () => {
   const p = await openApp('Ledger Desk');
-  await p.until("!!(window.ledgerDeskApp&&ledgerDeskApp.S)", 'the books');
+  await unlockIfAsked(p);
   await p.ev("ledgerDeskApp.go('settings')");
   await p.tap('[data-act="backup"]');
   await wait(() => /LedgerDesk-backup-.*\.json/.test(sh('ls /sdcard/Download')), 'the .json backup', 15000);
@@ -303,7 +309,7 @@ await check('download a backup file from Ledger Desk (.json and .ldbackup)', asy
 
 await check('choose a file on a page (Ledger Desk CSV import)', async () => {
   const p = await openApp('Ledger Desk');
-  await p.until("!!(window.ledgerDeskApp&&ledgerDeskApp.S)", 'the books');
+  await unlockIfAsked(p);
   await p.ev("ledgerDeskApp.go('import')");
   await p.tap('label[for="csvIn"]'); await sleep(1500); shot('16-file-chooser');
   await tap('Sample picker', 15000);
@@ -351,6 +357,8 @@ await check('PdfStudio scan asks for the camera and shows the scanner', async ()
 await check('shortcut Scan a receipt', async () => {
   await home(); await tap('Scan a receipt');
   const p = await page(BOOKS);
+  await p.until("!!document.getElementById('ulPw')||!!document.getElementById('scanCamera')", 'the scan screen or the unlock box');
+  if (await p.ev("!!document.getElementById('ulPw')")) { await p.type('#ulPw', PASSWORD); await p.ev("document.getElementById('ulGo').click()"); }
   await p.until("/receipt|bill/i.test(document.body.innerText)&&!!document.getElementById('scanCamera')", 'the scan screen'); await sleep(1000); shot('21-scan-receipt');
 });
 
@@ -501,6 +509,21 @@ await check('the website is down (error from the server)', async () => {
   control('down?on=0');
   need(msg, 'no message');
   await tap('Try again'); await page(AI, 30000);
+});
+
+await check('opened from the app list: Back on Home only hides the app, Ledger Desk stays unlocked', async () => {
+  const fromAppList = async () => {
+    await key(3, 1500);
+    sh('input swipe 540 1900 540 400 200'); await sleep(1500);
+    const icon = await wait(() => ui().find(n => n.package !== P && (n.text === 'Trivedi' || n['content-desc'] === 'Trivedi')), 'the Trivedi icon in the app list', 10000);
+    tapNode(icon); await sleep(3000);
+  };
+  sh('am force-stop ' + P); await fromAppList(); await see(HOME_WORDS, 20000);
+  await tap('Ledger Desk'); await unlockIfAsked(await page(BOOKS));
+  await home(); await back(2500); need(!inFront(), 'Back on Home did not leave the app');
+  await fromAppList(); await see(HOME_WORDS, 10000); await tap('Ledger Desk'); await sleep(2000);
+  const p = await page(BOOKS);
+  need(await p.ev("!!(window.ledgerDeskApp&&ledgerDeskApp.S)&&!document.getElementById('ulPw')"), 'Ledger Desk asked for the password again');
 });
 
 await check('TalkBack: every native button and row has words', async () => {
