@@ -333,7 +333,7 @@
     if (!canEdit()) return head('Scan a bill or receipt', L.S.company) + '<div class="panel scan-box"><p>This company was shared with you to look at only, so nothing can be added.</p></div>';
     if (ST.step === 'start') return head('Scan a bill or receipt', 'Into ' + L.S.company) + `<div class="panel scan-box">
       <p class="muted">Take a clear photo of the whole page. Your AI PC reads it, you check it, and then you save it.</p>
-      <div class="scan-buttons"><button type="button" class="btn primary scan-big" data-act="scanCamera">📷 Take a photo</button>
+      <div class="scan-buttons"><button type="button" class="btn primary scan-big scan-cta" data-act="scanCamera">Take a photo</button>
       <button type="button" class="btn scan-big" data-act="scanChoose">Choose a photo or PDF</button></div>
       ${ST.adding ? '<p><span class="spin"></span>Opening…</p>' : ''}</div>`;
     if (ST.step === 'pages') return head('Scan a bill or receipt', 'Into ' + L.S.company) + `<div class="panel scan-box">${thumbs(true)}
