@@ -16,7 +16,7 @@ final class ScreenTests: XCTestCase {
     override func tearDown() {
         if let run = testRun, run.failureCount + run.unexpectedExceptionCount > 0 {
             shot("FAILED-" + name.components(separatedBy: " ").last!.dropLast())
-            print("E2E-TREE \(app.debugDescription.prefix(6000))")
+            diag("tree " + name, String(app.debugDescription.prefix(12000)))
         }
         XCUIDevice.shared.orientation = .portrait
         app.terminate()
@@ -244,6 +244,7 @@ final class ScreenTests: XCTestCase {
         app.buttons["Close"].firstMatch.tap()
 
         // choose the PDF that was just saved, through the iPhone's own picker
+        control("forget")
         webButton("Choose a file").tap()
         let choose = app.buttons["Choose File"].firstMatch
         if choose.waitForExistence(timeout: 8) { choose.tap() }
@@ -253,17 +254,25 @@ final class ScreenTests: XCTestCase {
             let browse = app.buttons["Browse"].firstMatch
             if browse.exists { browse.tap(); sleep(2) }
         }
-        if item.waitForExistence(timeout: 8) {
-            item.tap()
-            let open = app.buttons["Open"].firstMatch
-            if open.waitForExistence(timeout: 3) && open.isHittable { open.tap() }
-            must(words("Got Made up report"), "the page got the file", 20)
-            print("E2E-UPLOAD ok")
-            shot("17-uploaded")
-        } else {
-            shot("16-picker-nothing")
-            print("E2E-UPLOAD not-tested: the saved file was not offered by the simulator's picker")
+        must(item, "the saved PDF in the iPhone's file picker", 12)
+        diag("picker", "cell: \(item.frame) \(item.label) hittable=\(item.isHittable)")
+        item.tap()
+        sleep(3); shot("16b-picked")
+        let open = app.buttons["Open"].firstMatch
+        if open.exists && open.isHittable { diag("picker", "Open button tapped"); open.tap() }
+        let got = words("Got Made up report").waitForExistence(timeout: 20)
+        if !got {
+            diag("upload", "the page heard: \(control("seen"))")
+            diag("upload", app.debugDescription)
         }
+        XCTAssertTrue(got, "the page got the file")
+        print("E2E-UPLOAD ok")
+        shot("17-uploaded")
+    }
+
+    /// Lines the build log keeps (ci.sh prints every E2E- line).
+    private func diag(_ what: String, _ words: String) {
+        for line in words.split(separator: "\n") { print("E2E-DIAG \(what): \(line)") }
     }
 
     private func closeShare() {
@@ -410,10 +419,13 @@ final class ScreenTests: XCTestCase {
         must(webButton("Continue"), "Continue", 30)
         sleep(1); shot("23-delete-account")
         webButton("Continue").tap()
-        let pw = web.secureTextFields.firstMatch
+        // the kept-alive sign-in page behind must not be reachable (it was: the test then typed into ITS boxes)
+        XCTAssertFalse(web.textFields["Email or user name"].exists, "a hidden page's boxes are out of reach")
+        let pw = web.secureTextFields.matching(NSPredicate(format: "label CONTAINS[c] %@", "Your password")).firstMatch
         must(pw, "password box")
         fill(pw, password)
-        let confirm = web.textFields.firstMatch
+        let confirm = web.textFields.matching(NSPredicate(format: "label CONTAINS[c] %@", "to confirm")).firstMatch
+        must(confirm, "the confirm box")
         for _ in 0..<3 where !confirm.isHittable { web.firstMatch.swipeUp() }
         hideKeyboard()
         for _ in 0..<3 where !confirm.isHittable { web.firstMatch.swipeUp() }

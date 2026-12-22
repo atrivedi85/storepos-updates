@@ -88,11 +88,15 @@ const PAGE = fs.readFileSync(path.join(repo, 'ios-suite/e2e/page.html'));
 
 // ---------- the front door: https://localhost ----------
 let offline = false;
+let seen = [];   // what the test page said happened in it
 function control(u) {
   const q = u.searchParams, what = q.get('do');
   if (what === 'offline') offline = true;
   else if (what === 'online') offline = false;
   else if (what === 'expire') { L.sql.exec('DELETE FROM sessions'); db.exec('DELETE FROM sessions'); }
+  else if (what === 'note') seen.push(String(q.get('w')).slice(0, 200));
+  else if (what === 'forget') seen = [];
+  else if (what === 'seen') return { seen };
   else if (what === 'has') return { has: !!L.findUser(q.get('u')) };
   return { ok: true, offline };
 }

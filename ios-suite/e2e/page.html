@@ -23,6 +23,11 @@ document.getElementById('share').onclick = () => navigator.share({ text: 'Made-u
 document.getElementById('answer').onclick = () => window.webkit.messageHandlers.trivedi.postMessage({ t: 'shareText', text: 'Made-up answer' });
 document.getElementById('print').onclick = () => window.print();
 document.getElementById('page').onclick = () => { const u = URL.createObjectURL(new Blob(['<!doctype html><meta name=viewport content="width=device-width"><h1>Made-up web page</h1>'], { type: 'text/html' })); window.open(u, '_blank'); setTimeout(() => URL.revokeObjectURL(u), 1000); };
+const note = w => fetch('/e2e/control?do=note&w=' + encodeURIComponent(w)).catch(() => {});
+for (const e of ['click', 'change', 'cancel', 'input']) document.getElementById('f').addEventListener(e, function () { note(e + ' ' + [...this.files].map(f => f.name + ' ' + f.size).join(',')); });
+document.addEventListener('visibilitychange', () => note('visibility ' + document.visibilityState));
+window.addEventListener('pagehide', () => note('pagehide'));
+note('loaded');
 document.getElementById('f').onchange = function () { const f = this.files[0]; document.getElementById('got').textContent = f ? 'Got ' + f.name + ', ' + f.size + ' bytes' : 'No file yet'; };
 window.trivediAI = { inApp: true, ready: true, back() { const l = document.getElementById('layer'); if (l.hidden) return false; l.hidden = true; document.getElementById('closed').textContent = 'The layer was closed'; return true; } };
 </script></body></html>

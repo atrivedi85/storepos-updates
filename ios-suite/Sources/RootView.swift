@@ -378,7 +378,7 @@ struct PaneView: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            WebContainer(web: pane.web)
+            WebContainer(web: pane.web, shown: shown)
             if !pane.loadedOnce && !pane.failed {
                 VStack(spacing: 16) {
                     ProgressView().tint(Theme.mist)
@@ -426,15 +426,22 @@ struct OfflineView: View {
 
 struct WebContainer: UIViewRepresentable {
     let web: WKWebView
+    /// A page kept alive behind another one. SwiftUI's accessibilityHidden does not reach into a web view, so it is
+    /// told here too: VoiceOver (and the screen tests) must not find the boxes of a page that is not on the screen.
+    let shown: Bool
 
     func makeUIView(context: Context) -> UIView {
         let box = UIView()
         box.backgroundColor = Theme.nightUI
         attach(box)
+        box.accessibilityElementsHidden = !shown
         return box
     }
 
-    func updateUIView(_ box: UIView, context: Context) { if web.superview !== box { attach(box) } }
+    func updateUIView(_ box: UIView, context: Context) {
+        if web.superview !== box { attach(box) }
+        box.accessibilityElementsHidden = !shown
+    }
 
     private func attach(_ box: UIView) {
         box.subviews.forEach { $0.removeFromSuperview() }

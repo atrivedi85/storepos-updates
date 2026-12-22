@@ -64,7 +64,8 @@ run_tests() { # device log-name extra xcodebuild arguments...
   local dev="$1" log="$2"; shift 2
   TEST_RUNNER_TRIVEDI_SHOTS="$OUT" xcodebuild test -project Trivedi.xcodeproj -scheme Trivedi -destination "id=$dev" -derivedDataPath "$DD" \
     -parallel-testing-enabled NO "$@" > "$OUT/$log" 2>&1 || FAILED=1
-  grep -E "Test (Case|Suite).*(passed|failed)|Executed|error:|WEBVIEW-CAN|E2E-[A-Z]|TEST (SUCCEEDED|FAILED)" "$OUT/$log" | head -150 || tail -60 "$OUT/$log"
+  grep -E "Test (Case|Suite).*(passed|failed)|Executed|error:|WEBVIEW-CAN|E2E-[A-Z]|TEST (SUCCEEDED|FAILED)" "$OUT/$log" | grep -v '^E2E-DIAG' | head -200 || tail -60 "$OUT/$log"
+  grep '^E2E-DIAG' "$OUT/$log" | head -900 || true
 }
 
 boot "$PHONE"
@@ -87,6 +88,11 @@ ready() {
 echo "== Pictures of made-up screens"
 ready "$PHONE"
 for s in home off profile ledger pdf ai saved offline one; do shot "$PHONE" "phone-$s" "$s"; done
+# the app is always dark: the same screens with the device set to the light look, then the dark one
+for look in light dark; do
+  xcrun simctl ui "$PHONE" appearance "$look"
+  for s in home ledger pdf ai; do shot "$PHONE" "phone-$look-$s" "$s"; done
+done
 xcrun simctl shutdown "$PHONE"
 
 echo "== Screen tests (iPad)"
@@ -97,7 +103,10 @@ run_tests "$PAD" ui-pad.log -only-testing:TrivediUITests/ScreenTests/test01SignI
   -only-testing:TrivediUITests/ScreenTests/test07SessionExpiryReturnsToWhereYouWere -only-testing:TrivediUITests/ScreenTests/test12ShareAnswerPrintOpenPageAndSafeArea \
   -only-testing:TrivediUITests/ScreenTests/test10OneAppLoginAndLargeText
 ready "$PAD"
-for s in home off ledger ai; do shot "$PAD" "pad-$s" "$s"; done
+for look in light dark; do
+  xcrun simctl ui "$PAD" appearance "$look"
+  for s in home off ledger pdf ai saved offline; do shot "$PAD" "pad-$look-$s" "$s"; done
+done
 
 ls "$APP" "$APP/PlugIns" | head -40
 [ -f "$APP/PlugIns/TrivediShare.appex/Info.plist" ] || { echo "error: the Share Extension is not in the app"; FAILED=1; }

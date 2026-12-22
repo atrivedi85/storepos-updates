@@ -108,7 +108,22 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       ok: ${{ steps.c.outputs.ok }}
+      matrix: ${{ steps.m.outputs.matrix }}
     steps:
+      # What gets signed. main (or started by hand): the apps that go to TestFlight. Any other branch: only Trivedi, archived,
+      # signed for the App Store and checked by Apple, but NOT uploaded, so signing and packaging errors show before main.
+      # The separate iPhone PdfStudio app (ios-pdfstudio, com.trivedipos.pdfstudio) is not uploaded any more: the owner is
+      # removing it from App Store Connect (Trivedi has PdfStudio in it). It is still built for the Simulator above.
+      - id: m
+        env:
+          ALL: ${{ github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' }}
+        run: |
+          SUITE='{"app":"ios-suite","scheme":"Trivedi","bundle":"com.trivedipos.suite"}'
+          if [ "$ALL" = true ]; then
+            echo 'matrix={"include":[{"app":"ios-hotel","scheme":"HotelDesk","bundle":"com.trivedipos.hoteldesk"},{"app":"ios-storepos","scheme":"StorePOS","bundle":"com.storeposapp.pos"},{"app":"ios-phonevault","scheme":"PhoneVault","bundle":"app.homevaultbackupapp.homevaultbackup"},'"$SUITE"']}' >> "$GITHUB_OUTPUT"
+          else
+            echo 'matrix={"include":['"$SUITE"']}' >> "$GITHUB_OUTPUT"
+          fi
       - id: c
         env:
           E: ${{ secrets.APPLE_TEAM_ID }}
@@ -120,35 +135,20 @@ jobs:
           if [ -n "$E" ] && [ -n "$F" ] && [ -n "$G" ] && { [ -n "$H" ] || [ -n "$H2" ]; }; then echo "ok=true" >> "$GITHUB_OUTPUT"; else echo "ok=false" >> "$GITHUB_OUTPUT"; echo "Apple secrets missing: TestFlight upload skipped"; fi
 
   testflight:
-    # Runs even if another app's simulator build failed (each app archives on its own). Skipped unless the Apple secrets exist (APPLE_TEAM_ID, ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8), and only on main or when started by hand.
+    # Runs even if another app's simulator build failed (each app archives on its own). Skipped unless the Apple secrets exist (APPLE_TEAM_ID, ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8).
+    # On main (or started by hand) it uploads to TestFlight. On other branches it only checks Trivedi (see secrets-check).
     # Signing is done by Apple ("cloud signing") with the App Store Connect API key: no certificate or profile files are needed.
     # The API key must have the Admin role (needed for Apple-managed distribution certificates).
     needs: [build, secrets-check]
-    if: ${{ !cancelled() && needs.secrets-check.outputs.ok == 'true' && (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') }}
+    if: ${{ !cancelled() && needs.secrets-check.outputs.ok == 'true' }}
     runs-on: macos-26   # Xcode 27 needs macOS 26.6+; Apple requires the iOS 27 SDK for uploads from April 2027 (ITMS-90725)
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - app: ios-hotel
-            scheme: HotelDesk
-            bundle: com.trivedipos.hoteldesk
-          - app: ios-pdfstudio
-            scheme: PdfStudio
-            bundle: com.trivedipos.pdfstudio
-          - app: ios-storepos
-            scheme: StorePOS
-            bundle: com.storeposapp.pos
-          - app: ios-phonevault
-            scheme: PhoneVault
-            bundle: app.homevaultbackupapp.homevaultbackup
-          # Trivedi (all-in-one): its upload is OFF until the App ID and the App Store Connect app exist, then set the
-          # repository variable IOS_SUITE_TESTFLIGHT to yes (ios-suite/README.md). Until then every step below is skipped for it.
-          - app: ios-suite
-            scheme: Trivedi
-            bundle: com.trivedipos.suite
+      # Trivedi's upload is OFF unless the repository variable IOS_SUITE_TESTFLIGHT is yes (ios-suite/README.md)
+      matrix: ${{ fromJSON(needs.secrets-check.outputs.matrix) }}
     env:
-      SKIP: ${{ matrix.app == 'ios-suite' && vars.IOS_SUITE_TESTFLIGHT != 'yes' }}
+      UPLOAD: ${{ github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' }}
+      SKIP: ${{ matrix.app == 'ios-suite' && vars.IOS_SUITE_TESTFLIGHT != 'yes' && (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') }}
       TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
       KEY_ID: ${{ secrets.ASC_KEY_ID }}
       ISSUER: ${{ secrets.ASC_ISSUER_ID }}
@@ -218,8 +218,33 @@ jobs:
             -exportOptionsPlist "$RUNNER_TEMP/export.plist" -allowProvisioningUpdates \
             -authenticationKeyPath "$KEY_PATH" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER" 2>&1 | tail -60
           ls -la "$RUNNER_TEMP/out"
+      - name: Check the Trivedi package (version, export answer, privacy file, icon, usage texts, extension)
+        if: env.SKIP != 'true' && matrix.app == 'ios-suite'
+        env:
+          SHARE: ${{ vars.IOS_SUITE_SHARE }}
+        run: |
+          set -euo pipefail
+          sips -g hasAlpha ios-suite/Resources/Assets.xcassets/AppIcon.appiconset/icon-1024.png | grep -q 'hasAlpha: no'
+          rm -rf "$RUNNER_TEMP/ipa" && unzip -q "$RUNNER_TEMP"/out/*.ipa -d "$RUNNER_TEMP/ipa"
+          A="$RUNNER_TEMP/ipa/Payload/Trivedi.app"
+          val() { /usr/libexec/PlistBuddy -c "Print :$1" "$A/Info.plist"; }
+          echo "version $(val CFBundleShortVersionString) build $(val CFBundleVersion)"
+          [ "$(val CFBundleVersion)" = "${{ github.run_number }}" ]
+          [ "$(val CFBundleIdentifier)" = com.trivedipos.suite ]
+          [ "$(val ITSAppUsesNonExemptEncryption)" = false ]
+          for k in NSCameraUsageDescription NSMicrophoneUsageDescription NSSpeechRecognitionUsageDescription NSPhotoLibraryUsageDescription NSPhotoLibraryAddUsageDescription NSFaceIDUsageDescription; do [ -n "$(val $k)" ]; done
+          plutil -lint "$A/PrivacyInfo.xcprivacy"
+          [ -f "$A/Assets.car" ]
+          codesign --verify --deep --strict "$A"
+          codesign -d --entitlements - --xml "$A" 2>/dev/null | plutil -p - || true
+          if [ "$SHARE" = yes ]; then [ -d "$A/PlugIns/TrivediShare.appex" ]; else [ ! -e "$A/PlugIns" ]; if codesign -d --entitlements - --xml "$A" 2>/dev/null | grep -q application-groups; then echo "error: an App Group without the extension"; exit 1; fi; fi
+          echo "PACKAGE-CHECK ok"
+      - name: Apple's own check of the package (nothing is uploaded)
+        if: env.SKIP != 'true' && env.UPLOAD != 'true'
+        run: |
+          xcrun altool --validate-app --type ios -f "$RUNNER_TEMP"/out/*.ipa --apiKey "$KEY_ID" --apiIssuer "$ISSUER"
       - name: Upload to TestFlight
-        if: env.SKIP != 'true'
+        if: env.SKIP != 'true' && env.UPLOAD == 'true'
         run: |
           xcrun altool --upload-app --type ios -f "$RUNNER_TEMP"/out/*.ipa --apiKey "$KEY_ID" --apiIssuer "$ISSUER"
       - name: Remove the key file
