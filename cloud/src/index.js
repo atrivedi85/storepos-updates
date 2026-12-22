@@ -181,7 +181,7 @@ export default {
     // TrivediAI Android app (Dec 17 2026): the newest signed APK from the GitHub release made by android-trivediai.yml, and its privacy page
     if (path === '/ai/android' || path === '/ai/android/') return Response.redirect('https://github.com/atrivedi85/storepos-updates/releases/download/trivediai-android-latest/TrivediAI.apk', 302);
     if (path === '/ai/privacy' || path === '/ai/privacy/') { const r = await env.ASSETS.fetch(new Request(new URL('/ai-privacy', req.url), { method: 'GET' })); if (r.status >= 300 && r.status < 400) { const r2 = await env.ASSETS.fetch(new Request(new URL(r.headers.get('Location') || '/ai-privacy.html', req.url), { method: 'GET' })); return new Response(r2.body, { status: 200, headers: r2.headers }); } return r; }
-    if (path === '/pdfstudio-privacy' || path === '/posoffice-privacy' || path === '/delete-account') {
+    if (path === '/pdfstudio-privacy' || path === '/posoffice-privacy' || path === '/trivedi-privacy' || path === '/delete-account') {
       const r = await env.ASSETS.fetch(new Request(new URL(path, req.url), { method: 'GET' }));
       if (r.status >= 300 && r.status < 400) { const r2 = await env.ASSETS.fetch(new Request(new URL(r.headers.get('Location') || path + '.html', req.url), { method: 'GET' })); return new Response(r2.body, { status: 200, headers: r2.headers }); }
       return r;
