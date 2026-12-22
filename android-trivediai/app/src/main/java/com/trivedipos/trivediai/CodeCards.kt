@@ -110,10 +110,12 @@ object CodeShow {
 
 /** The small bar that moves while code is being written. */
 @Composable private fun MovingBar(modifier: Modifier = Modifier) {
+    val ctx = LocalContext.current
+    val still = remember { android.provider.Settings.Global.getFloat(ctx.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }   // animations off on the phone: a quiet full bar, like the website
     val at by rememberInfiniteTransition(label = "code").animateFloat(-1f, 2.9f, infiniteRepeatable(tween(1400, easing = EaseInOut)), label = "bar")
     Box(modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFF3A3936)).drawBehind {
-        val w = size.width * 0.35f
-        drawRoundRect(T.sun, topLeft = Offset(w * at, 0f), size = Size(w, size.height), cornerRadius = CornerRadius(size.height / 2))
+        val w = size.width * (if (still) 1f else 0.35f)
+        drawRoundRect(T.sun, topLeft = Offset(if (still) 0f else w * at, 0f), size = Size(w, size.height), cornerRadius = CornerRadius(size.height / 2), alpha = if (still) 0.5f else 1f)
     })
 }
 

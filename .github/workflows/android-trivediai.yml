@@ -102,6 +102,8 @@ jobs:
             find apks -name app-debug.apk -exec adb install -r {} \;
             mkdir -p out
             for s in signin home chat math files media drawer code kit docs spell1 spell2 gauge scheduled memory chart apps apps2 fold writing unfold site; do adb shell am force-stop com.trivedipos.trivediai; adb shell am start -n com.trivedipos.trivediai/.MainActivity --ez demo true --es screen $s; sleep 7; adb exec-out screencap -p > out/$s.png; done
+            adb shell am force-stop com.trivedipos.trivediai; adb shell am start -n com.trivedipos.trivediai/.MainActivity --ez demo true --es screen fold; sleep 6; adb shell input tap 195 1050; sleep 2; adb exec-out screencap -p > out/fold-tapped.png
+            adb shell am force-stop com.trivedipos.trivediai; adb shell am start -n com.trivedipos.trivediai/.MainActivity --ez demo true --es screen site; sleep 7; adb shell input tap 300 1170; sleep 2; adb exec-out screencap -p > out/site-tapped.png
             adb shell am force-stop com.trivedipos.trivediai; adb shell am start -n com.trivedipos.trivediai/.MainActivity --ez demo true --es screen home; sleep 6; adb shell input tap 99 2100; sleep 2; adb exec-out screencap -p > out/plus.png
             adb shell am force-stop com.trivedipos.trivediai; adb shell am start -n com.trivedipos.trivediai/.MainActivity --ez demo true --es screen home; sleep 6; adb shell input tap 300 200; sleep 2; adb exec-out screencap -p > out/models.png
             adb shell am force-stop com.trivedipos.trivediai; adb shell am start -n com.trivedipos.trivediai/.MainActivity --ez demo true --es screen media; sleep 6; adb shell input tap 609 1840; sleep 2; adb exec-out screencap -p > out/adopts.png
