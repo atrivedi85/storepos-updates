@@ -427,6 +427,7 @@ html.mob #mdocTop { display: flex; flex: 1; min-width: 0; align-items: center; g
 /* inside the Trivedi app: it shows its own account menu and app name, so no second header */
 html.mob.inapp .brand, html.mob.inapp #acctSlot, html.mob.inapp #acctBtn, html.mob.inapp [data-account-bar] { display: none !important; }
 html.mob.inapp body.mhome #topbar { display: none; }
+html.inapp #lockTrial { display: none !important; }
 
 html.mob #tabbar { display: none !important; }
 html.mob body.mmulti:not(.mhome) #tabbar { display: flex !important; padding: 6px 8px; min-height: 0; background: var(--bg); border-bottom: 1px solid var(--line); gap: 6px; }

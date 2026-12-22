@@ -84,7 +84,7 @@ async function exercise(browser, platform) {
     const port = server.address().port;
     await page.goto(`http://127.0.0.1:${port}/${platform === 'Windows' ? 'desktop' : 'web'}/`);
     if (platform === 'Android') {
-      await page.locator('.mh-tile[data-id="scan"]').first().click();
+      await page.locator('.mh-actions [data-id="scan"]').click();
     } else {
       await page.locator('[data-action="scan"]').click();
       await page.getByText('Scan with the camera…', { exact: true }).click();
