@@ -1345,6 +1345,7 @@
     });
     S.txns = S.txns.filter(t => !set.has(t.id));
     S.deleted = S.deleted.concat(keys);
+    if (window.ledgerPhotos && window.ledgerPhotos.deleted) window.ledgerPhotos.deleted(gone);   // their photos go once Undo is gone
     ids.forEach(id => viewState.register.sel.delete(id));
     save(); render();
     toast((gone.length === 1 ? '“' + gone[0].payee + '” deleted' : gone.length + ' transactions deleted') + (keys.length ? '. Re-importing won\'t bring ' + (gone.length === 1 ? 'it' : 'them') + ' back.' : ''), 'Undo', () => {
@@ -1705,11 +1706,17 @@
   afterRender.settings = () => {
     $('#restoreIn').addEventListener('change', async e => {
       const f = e.target.files[0]; if (!f) return;
+      e.target.value = '';   // the same file can be chosen again
       try {
-        const data = JSON.parse(await f.text());
+        const photos = window.ledgerPhotos && window.ledgerPhotos.hasPhotos && await window.ledgerPhotos.hasPhotos(f) ? await window.ledgerPhotos.readBackup(f) : null;
+        const data = photos ? photos.data : JSON.parse(await f.text());
         if (!data || !Array.isArray(data.accounts) || !Array.isArray(data.txns)) throw new Error('bad');
         if (!(await confirmBox('Replace your books with this backup?', (data.company && data.company !== S.company ? 'Careful: this backup is for ' + data.company + ', but you are in ' + S.company + '. ' : '') + 'Everything in ' + S.company + ' will be replaced by ' + f.name + ' (' + data.txns.length + ' transactions).', 'Restore'))) return;
-        const keepName = S.company; S = data; S.company = keepName; migrate(); save(); render(); toast('Backup restored');
+        if (photos) {
+          try { await photos.send(); }
+          catch (err) { toast(err.cancelled ? 'Restore cancelled. Your books were not changed.' : 'Not restored, your books were not changed: ' + err.message); return; }
+        }
+        const keepName = S.company, trash = S.photoTrash; S = data; S.company = keepName; if (trash) S.photoTrash = trash; migrate(); save(); render(); toast('Backup restored');
       } catch (err) { toast('That file is not a Ledger Desk backup.'); }
     });
   };
@@ -1908,7 +1915,7 @@
     },
     saveCo: () => { S.company = $('#sCo').value.trim() || 'My Company'; save(); render(); fillCompanies(); toast('Saved'); },
     backup: () => downloadFile('LedgerDesk-backup-' + String(S.company || 'books').replace(/[\\/:*?"<>|]/g, '').trim() + '-' + today() + '.json', JSON.stringify(S, null, 1), 'application/json'),
-    wipe: async () => { if (await confirmBox('Erase all data for ' + S.company + '?', 'This removes every account, transaction and rule in ' + S.company + '. Save a backup first if you might need it.', 'Erase everything', true)) { const keepName = S.company; S = freshBooks(); S.company = keepName; migrate(); save(); go('dashboard'); toast('All data erased'); } }
+    wipe: async () => { if (await confirmBox('Erase all data for ' + S.company + '?', 'This removes every account, transaction and rule in ' + S.company + '. Save a backup first if you might need it.', 'Erase everything', true)) { const keepName = S.company, old = S; S = freshBooks(); S.company = keepName; if (old.photoTrash) S.photoTrash = old.photoTrash; if (window.ledgerPhotos && window.ledgerPhotos.deleted) window.ledgerPhotos.deleted(old.txns.concat((old.business || {}).documents || [])); migrate(); save(); go('dashboard'); toast('All data erased'); } }
   };
   // ======================= RESTORE FROM QUICKBOOKS =======================
   // QuickBooks backup files (.QBB/.QBW) only open in QuickBooks, so the restore reads what QuickBooks exports:

@@ -7,5 +7,6 @@
   "ledgerModel": "",
   "hotelAskModel": "",
   "idReadModel": "",
-  "trainDir": ""
+  "trainDir": "",
+  "autoUpdate": false
 }

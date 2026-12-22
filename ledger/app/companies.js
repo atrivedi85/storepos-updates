@@ -9,6 +9,21 @@
   const KEEP = 'ld-view';   // the screen to come back to after the page reloads with the other company
   const KEEP_VIEWS = ['accounts', 'dashboard', 'register', 'reports', 'import', 'scan', 'purchaseBills'];
 
+  // What is known about another company without opening its books: when it was last saved, and when this device last had it open
+  const seenKey = file => 'ld-seen:' + file;
+  try { localStorage.setItem(seenKey(CO.current()), Date.now()); } catch (e) { /* just not shown */ }
+  function when(ms) {
+    const day = x => new Date(x).setHours(0, 0, 0, 0), gap = Math.round((day(Date.now()) - day(ms)) / 864e5);
+    return gap <= 0 ? 'today' : gap === 1 ? 'yesterday' : new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: new Date(ms).getFullYear() === new Date().getFullYear() ? undefined : 'numeric' });
+  }
+  function about(c) {
+    let seen = 0; try { seen = Number(localStorage.getItem(seenKey(c.file))) || 0; } catch (e) { /* none */ }
+    const parts = [c.file === CO.current() ? 'Open now' : seen ? 'Opened here ' + when(seen) : 'Not opened on this device yet'];
+    if (c.saved) parts.push('last saved ' + when(c.saved));
+    if (c.role === 'view') parts.push('view only');
+    else if (c.shared && (!c.role || c.role === 'owner')) parts.push('shared with ' + c.shared);
+    return parts.join(' · ');
+  }
   const nameOf = c => c.file === CO.current() && (!c.role || c.role === 'owner') ? L.S.company : c.name;
   const list = () => {
     const all = CO.list().slice();
@@ -33,12 +48,12 @@
     const found = list().filter(c => !q || nameOf(c).toLowerCase().includes(q));
     return found.map(c => {
       const on = c.file === CO.current();
-      return `<button type="button" class="co-row${on ? ' on' : ''}" data-co="${esc(c.file)}"${on ? ' aria-current="true"' : ''}><span>${esc(nameOf(c))}</span><i aria-hidden="true">${on ? '✓' : ''}</i></button>`;
+      return `<button type="button" class="co-row${on ? ' on' : ''}" data-co="${esc(c.file)}"${on ? ' aria-current="true"' : ''}><span>${esc(nameOf(c))}<small class="co-about">${esc(about(c))}</small></span><i aria-hidden="true">${on ? '✓' : ''}</i></button>`;
     }).join('') || '<p class="muted co-none">No company matches.</p>';
   }
   function open() {
     const many = list().length > 6;
-    sheet.innerHTML = `<div class="co-sheet-head"><h2 id="coSheetTitle">Choose a company</h2><button type="button" class="btn" id="coClose">Close</button></div>
+    sheet.innerHTML = `<div class="co-sheet-head"><h2 id="coSheetTitle">Your companies</h2><button type="button" class="btn" id="coClose">Close</button></div>
       ${many ? '<input type="search" id="coFind" placeholder="Search companies" autocomplete="off" aria-label="Search companies">' : ''}
       <div id="coRows">${rows('')}</div>
       <button type="button" class="co-row co-add" id="coAdd"><span>+ Add a company</span></button>`;

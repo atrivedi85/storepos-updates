@@ -314,11 +314,11 @@ export class Ledger extends DurableObject {
   }
   entryFor(me, c) {
     const keys = c.keys, mine = (keys.members || {})[me.username], ou = this.findUser(c.owner) || { name: c.owner };
-    return { file: c.file, hdr: c.hdr ? JSON.parse(c.hdr) : null, owner: c.owner, ownerName: ou.name || c.owner, role: c.owner === me.username ? 'owner' : mine.role, key: mine ? mine.key : null, shared: Object.keys(keys.members || {}).filter(n => n !== c.owner).length };
+    return { file: c.file, saved: Number(String(c.version || '').split('-')[0]) || 0, hdr: c.hdr ? JSON.parse(c.hdr) : null, owner: c.owner, ownerName: ou.name || c.owner, role: c.owner === me.username ? 'owner' : mine.role, key: mine ? mine.key : null, shared: Object.keys(keys.members || {}).filter(n => n !== c.owner).length };
   }
   listCompanies(me) {
     const out = [];
-    for (const r of this.rows('SELECT file, owner, keys, hdr FROM companies')) {
+    for (const r of this.rows('SELECT file, owner, keys, hdr, version FROM companies')) {
       const c = { ...r, keys: JSON.parse(r.keys) };
       if (!c.hdr) continue;
       if (c.owner === me.username) out.push(this.entryFor(me, c));
@@ -622,10 +622,21 @@ export class Ledger extends DurableObject {
       editAccess();
       if (!b || typeof b.iv !== 'string' || !/^[A-Za-z0-9+/=]{16}$/.test(b.iv) || typeof b.ct !== 'string' || !/^[A-Za-z0-9+/]+={0,2}$/.test(b.ct)) return json(400, { error: 'Only locked photos can be saved.' });
       const prefix = 'att:' + file + ':';
-      if (this.one('SELECT COUNT(*) n FROM blobs WHERE substr(name,1,?)=?', prefix.length, prefix).n >= ATTACH_MAX) return json(409, { error: 'This company has the most photos it can keep.' });
-      const id = rnd(12).toString('hex');
+      // Restoring a backup sends each photo with the id the books already know it by. One that is still here is left as it is.
+      if (b.id !== undefined && !/^[a-f0-9]{24}$/.test(String(b.id))) return json(400, { error: 'Bad photo id.' });
+      if (b.id && this.one('SELECT 1 x FROM blobs WHERE name=? LIMIT 1', prefix + b.id)) return json(200, { id: b.id, had: true });
+      if (this.one('SELECT COUNT(DISTINCT name) n FROM blobs WHERE substr(name,1,?)=?', prefix.length, prefix).n >= ATTACH_MAX) return json(409, { error: 'This company has the most photos it can keep.' });
+      const id = b.id || rnd(12).toString('hex');
       this.putBlob(prefix + id, JSON.stringify({ iv: b.iv, ct: b.ct }));
       return json(200, { id });
+    }
+    // Remove photos whose entry was deleted. The browser asks only after the books without them are saved (ledger/app/photos.js).
+    if (p === '/api/attach/delete' && req.method === 'POST') {
+      const b = await jbody();
+      if (this.access(me, b?.file).role === 'view') return json(403, { error: 'You can only view this company.' });
+      const ids = Array.isArray(b.ids) ? b.ids.slice(0, 500).filter(id => typeof id === 'string' && /^[a-f0-9]{24}$/.test(id)) : [];
+      for (const id of ids) this.sql.exec('DELETE FROM blobs WHERE name=?', 'att:' + b.file + ':' + id);
+      return json(200, { ok: true, removed: ids.length });
     }
     if (p === '/api/companies/delete' && req.method === 'POST') {
       const b = await jbody();
