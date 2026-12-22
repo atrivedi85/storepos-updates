@@ -72,3 +72,27 @@ test('make a key (shown once, with Copy), see it in the list, switch it off and 
   d.querySelector('[data-del]').click(); await wait(300);
   assert.equal(L.rows('SELECT COUNT(*) n FROM tai_rdkey')[0].n, 0); assert.equal(d.querySelectorAll('tbody tr').length, 0);
 });
+
+test('Restaurant POS is its own tab: shown only to people with something on it, and it hides the rest of My account', async () => {
+  const html = fs.readFileSync(new URL('../site/account.html', import.meta.url), 'utf8'), src = fs.readFileSync(new URL('../site/rdkeys.js', import.meta.url), 'utf8');
+  assert.match(html, /<div id="acctTabs"><\/div>/);
+  const open = async (cookie, hash = '') => {
+    const dom = new JSDOM('<div id="acctTabs"></div><div id="ownerLinks"></div><div id="people"></div><div id="posCodes"></div><div id="app">mine</div><div id="rdKeys"></div>', { url: 'https://trivedipos.com/account' + hash, runScripts: 'outside-only' }), w = dom.window;
+    w.fetch = (u, o) => fetch(h.url + u, { method: o.method, headers: { ...o.headers, cookie }, body: o.body });
+    w.eval(src); await wait(); return w.document;
+  };
+  let d = await open(await cookieOf('noai@example.com'));
+  assert.equal(d.getElementById('acctTabs').innerHTML, ''); assert.equal(d.getElementById('app').hidden, false);
+  d = await open(await cookieOf('chef@example.com'));
+  const names = [...d.querySelectorAll('[role=tab]')].map(b => b.textContent);
+  assert.deepEqual(names, ['My account', 'Restaurant POS']);
+  assert.equal(d.getElementById('app').hidden, false); assert.equal(d.getElementById('rdKeys').hidden, true);
+  d.querySelector('[data-tab=r]').click();
+  assert.equal(d.getElementById('app').hidden, true); assert.equal(d.getElementById('rdKeys').hidden, false);
+  assert.equal(d.querySelector('[data-tab=r]').getAttribute('aria-selected'), 'true');
+  assert.match(d.getElementById('rdKeys').textContent, /different product from Store POS/);
+  d.querySelector('[data-tab=a]').click();
+  assert.equal(d.getElementById('app').hidden, false); assert.equal(d.getElementById('rdKeys').hidden, true);
+  d = await open(await cookieOf('chef@example.com'), '#restaurant');
+  assert.equal(d.getElementById('rdKeys').hidden, false); assert.equal(d.getElementById('people').hidden, true);
+});

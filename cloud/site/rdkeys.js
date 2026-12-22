@@ -22,9 +22,24 @@
           '<td style="padding:8px 0;text-align:right;white-space:nowrap"><button class="btn line sm" data-sw="' + esc(k.id) + '" data-on="' + (k.on ? '0' : '1') + '">' + (k.on ? 'Switch off' : 'Switch on') + '</button> <button class="btn line sm" data-del="' + esc(k.id) + '" data-name="' + esc(k.name) + '">Delete</button></td></tr>';
       }).join('') + '</tbody></table></div>';
   }
+  /* Restaurant POS has its own tab on My account (owner, Dec 22 2026), so nobody takes it for Store POS. The tab row shows only to people who
+     have something on it; everybody else sees My account exactly as before. Open it directly with /account#restaurant. */
+  var tabsBox = document.getElementById('acctTabs'), REST = ['ownerLinks', 'people', 'posCodes', 'app'], tab = location.hash === '#restaurant' ? 'r' : 'a';
+  function tabs(has) {
+    if (!tabsBox) return;
+    var r = has && tab === 'r';
+    REST.forEach(function (id) { var el = document.getElementById(id); if (el) el.hidden = r; });
+    box.hidden = has && !r;
+    if (!has) { tabsBox.innerHTML = ''; return; }
+    var b = function (k, label) { var on = tab === k; return '<button type="button" role="tab" data-tab="' + k + '" aria-selected="' + on + '" style="font:inherit;font-weight:700;font-size:16px;min-height:48px;padding:10px 18px;cursor:pointer;background:none;border:0;border-bottom:3px solid ' + (on ? 'var(--accent)' : 'transparent') + ';color:' + (on ? 'var(--ink)' : 'var(--muted)') + '">' + label + '</button>'; };
+    tabsBox.innerHTML = '<div role="tablist" aria-label="My account sections" style="display:flex;gap:6px;flex-wrap:wrap;border-bottom:1px solid var(--line);margin-top:18px">' + b('a', 'My account') + b('r', 'Restaurant POS') + '</div>';
+    Array.prototype.forEach.call(tabsBox.querySelectorAll('[data-tab]'), function (el) { el.onclick = function () { tab = el.dataset.tab; try { history.replaceState(null, '', tab === 'r' ? '#restaurant' : location.pathname); } catch (e) { /* the tab still changes */ } tabs(true); var now = tabsBox.querySelector('[aria-selected="true"]'); if (now) now.focus(); }; });
+  }
   function view() {
-    if (!data || (!data.can && !data.keys.length && !(data.others || []).length)) { box.innerHTML = ''; return; }
+    if (!data || (!data.can && !data.keys.length && !(data.others || []).length)) { box.innerHTML = ''; tabs(false); return; }
+    tabs(true);
     box.innerHTML = '<div class="card" style="margin-top:22px" id="rdKeysCard"><h2>Restaurant Desk AI keys</h2>' +
+      '<p style="font-weight:700">Restaurant Desk is the restaurant POS. It is a different product from Store POS: nothing on this tab changes a Store POS register, its licenses or its back office.</p>' +
       '<p>A key lets the assistant inside Restaurant Desk (on the restaurant\'s PC) ask TrivediAI. Make one key for each restaurant, then paste it in Restaurant Desk under Settings &gt; AI. ' +
       'The key is shown only once, so copy it right away. If a PC is lost or a key gets out, switch that key off or delete it here and the PC stops getting answers at once.</p>' +
       (data.can ? '<label class="lbl" for="rkName">Name for the key (the restaurant)</label><input class="f" id="rkName" maxlength="60" autocomplete="off" placeholder="Main Street Grill">' : '<p>TrivediAI is not turned on for your login, so you cannot make new keys.</p>') +
