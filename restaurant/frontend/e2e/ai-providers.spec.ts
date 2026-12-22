@@ -24,6 +24,10 @@ test('owner adds a provider, consents, picks a chat model, and removes it', asyn
     await page.locator('button[type="submit"]').click();
     await page.waitForURL(/\/(pos|orders|dashboard|settings)/, { timeout: 20000 });
     await page.goto(`${BASE}/settings?tab=ai`);
+    // Other AI services sit behind a disclosure; TrivediAI is shown first.
+    await page.getByTestId('ai-other-services').evaluate((el) => {
+      (el as HTMLDetailsElement).open = true;
+    });
 
     const card = page.getByTestId('ai-providers');
     await card.getByRole('combobox').first().selectOption('local');
@@ -124,6 +128,10 @@ test('owner filters a cached model list, picks a model and sees a vanished saved
     await page.locator('button[type="submit"]').click();
     await page.waitForURL(/\/(pos|orders|dashboard|settings)/, { timeout: 20000 });
     await page.goto(`${BASE}/settings?tab=ai`);
+    // Other AI services sit behind a disclosure; TrivediAI is shown first.
+    await page.getByTestId('ai-other-services').evaluate((el) => {
+      (el as HTMLDetailsElement).open = true;
+    });
 
     const card = page.getByTestId('ai-providers');
     await expect(card.getByRole('alert')).toContainText('acme/gone');

@@ -1,7 +1,7 @@
 'use client';
 
 import { upstreamServicesEnabled } from '@shared/our-build';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'use-intl';
 import toast from 'react-hot-toast';
 import api from '@/lib/api';
@@ -71,6 +71,9 @@ export default function AiSettingsTab({ isActive }: { isActive: boolean }) {
   const [preview, setPreview] = useState<SentPreview | null>(null);
   const credits = useAiCredits(isActive);
   const [creditsInput, setCreditsInput] = useState('0');
+  // Another AI service already in use is shown opened, so the owner sees what is set.
+  const [otherOpen, setOtherOpen] = useState(false);
+  const openOther = useCallback(() => setOtherOpen(true), []);
   const loadedRef = useRef(false);
   const dirtyRef = useRef(false);
 
@@ -166,8 +169,13 @@ export default function AiSettingsTab({ isActive }: { isActive: boolean }) {
 
   return (
     <SettingsTabShell>
-      <TrivediAiCard isActive={isActive} />
-      <details data-testid="ai-other-services" className="group">
+      <TrivediAiCard isActive={isActive} onOtherServiceInUse={openOther} />
+      <details
+        data-testid="ai-other-services"
+        className="group"
+        open={otherOpen}
+        onToggle={(event) => setOtherOpen(event.currentTarget.open)}
+      >
         <summary className="flex min-h-12 cursor-pointer items-center rounded-2xl border border-border bg-card px-6 text-sm font-medium">
           {t('otherAiServices')}
         </summary>

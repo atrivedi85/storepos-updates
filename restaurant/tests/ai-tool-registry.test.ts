@@ -289,7 +289,7 @@ async function main(): Promise<void> {
     read.body.tools.every(
       (t: any) =>
         t.tier === 0 ||
-        /^(catalog\.(product|category)\.|customers\.)(create|update)$/.test(t.id) ||
+        /^(catalog\.(product|category)\.|customers\.)(create|update|price)$/.test(t.id) ||
         t.id === 'setup.propose' ||
         t.tier === 2 ||
         t.tier === 3,

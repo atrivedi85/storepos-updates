@@ -21,7 +21,13 @@ function apiErrorMessage(error: unknown): string | undefined {
 }
 
 /** The built-in AI service: paste the key, agree, Test, and one switch for the assistant. */
-export function TrivediAiCard({ isActive }: { isActive: boolean }) {
+export function TrivediAiCard({
+  isActive,
+  onOtherServiceInUse,
+}: {
+  isActive: boolean;
+  onOtherServiceInUse?: () => void;
+}) {
   const t = useTranslations('ai');
   const tCommon = useTranslations('common');
   const tSettings = useTranslations('settings');
@@ -43,13 +49,15 @@ export function TrivediAiCard({ isActive }: { isActive: boolean }) {
     api
       .get('/ai/trivediai')
       .then(({ data }) => {
-        if (!cancelled) setStatus(data?.status ?? null);
+        if (cancelled) return;
+        setStatus(data?.status ?? null);
+        if (data?.status?.otherServiceInUse) onOtherServiceInUse?.();
       })
       .catch((error) => toast.error(apiErrorMessage(error) || tCommon('saveFailed')));
     return () => {
       cancelled = true;
     };
-  }, [isActive, tCommon]);
+  }, [isActive, tCommon, onOtherServiceInUse]);
 
   const test = useCallback(async () => {
     setTesting(true);
