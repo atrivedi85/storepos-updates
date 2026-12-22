@@ -100,6 +100,7 @@ const mhLinks = (tag, cls) => (MH || []).map(h => h.name === S.config.name ? `<$
 let wantHotel = (/^#hotel=([A-Za-z0-9_-]{1,64})(?:&go=arrivals)?$/.exec(location.hash) || [])[1] || '', wantGo = /&go=arrivals$/.test(location.hash) ? 'arrivals' : '';   // &go=arrivals: the Android home-screen widget opens the hotel on its arrivals
 if (wantHotel) { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* old browser */ } }
 async function refresh() {   // when the server cannot be reached, offline.js puts the last saved copy on the screen
+  if (typeof pvCreating === 'function' && pvCreating()) return;   // privacy.js: the "Set up your hotel" screen is up, there is no hotel yet
   try { return await refreshMain(); } catch (e) { if (e.offline && typeof offFallback === 'function' && await offFallback()) return; throw e; }
 }
 async function refreshMain() {
@@ -201,7 +202,7 @@ const noAutoSso = () => { try { return sessionStorage.getItem('hd-no-sso') === '
 const setNoAutoSso = on => { try { if (on) sessionStorage.setItem('hd-no-sso', '1'); else sessionStorage.removeItem('hd-no-sso'); } catch (e) { /* private window */ } };
 async function tryTrivedi() {   // already signed in to the Trivedi account in this browser: open Hotel Desk without asking again
   if (noAutoSso()) return false;
-  try { await api('/auth/sso', {}); await refresh(); return true; } catch (e) { return false; }
+  try { const r = await api('/auth/sso', {}); if (r.setup && typeof pvCreateScreen === 'function') { pvCreateScreen(r); return true; } await refresh(); return true; } catch (e) { return false; }
 }
 const ldPost = (url, body) => fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-LD': '1' }, body: JSON.stringify(body) }).then(async r => { let d = {}; try { d = await r.json(); } catch (e) { /* none */ } if (!r.ok) { const x = new Error(d.error || 'Could not reach the server'); x.status = r.status; throw x; } return d; });
 async function joinTrivedi(email, pw) {   // makes the Trivedi account with this e-mail and password (if there is none yet); never stops the front desk
@@ -253,7 +254,7 @@ async function trivediIn(email, pw) {
   }
   // Unlock the books key here too and keep it for this window (same place Ledger Desk keeps it), so opening Ledger Desk from the Apps button does not ask for the password again (Dec 8).
   if (r.vault) { try { const dek = await V.unlockWithPassword(r.vault, pw); await V.keepKey(username, dek); if (!r.escrow) { const raw = new Uint8Array(await crypto.subtle.exportKey('raw', dek)); let s = ''; for (const x of raw) s += String.fromCharCode(x); await ldPost('/api/me/escrow', { dek: btoa(s) }); } } catch (e) { /* next time */ } }
-  await api('/auth/sso', {}); setNoAutoSso(false);
+  const so = await api('/auth/sso', {}); setNoAutoSso(false); if (so.setup && typeof pvCreateScreen === 'function') pvCreateScreen(so);   // privacy.js: may add their own hotel and has none yet
 }
 // After an owner password reset: the temporary password worked, now the employee picks their own (returns it, or null when they close the box)
 function newPasswordAfterReset() {
@@ -505,7 +506,7 @@ function paint(hk, nav) {
   $('#app').innerHTML = `<header class="${hk ? 'hkbar' : ''}"><div class="brand"><img src="icon.png" alt="">${esc(S.config.name)}</div><nav class="menus">${menus}</nav>
     <div class="hright">${S.me.master ? (mhLoad(), menu('⇄ All hotels', [mhLinks('a', ''), A('mClose', '◀ Hotel list (master page)', 'class="mhall"')], 'hotelsw')) : (S.me.hotels || []).length > 1 ? menu('⇄ Switch hotel', S.me.hotels.map(h => h.current ? `<a href="#" class="on" aria-current="true">✓ ${esc(h.name)}</a>` : A('switchHotel', esc(h.name), 'data-h="' + esc(h.id) + '"')), 'hotelsw') : ''}${typeof phBackBtn === 'function' ? phBackBtn() : ''}${typeof nfBell === 'function' ? nfBell() : ''}${hk ? '' : '<span class="rj"><input id="roomJump" placeholder="Room #" autocomplete="off" aria-label="Room number"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg></span><input class="find" id="find" placeholder="Find guest or conf. #">'}
     ${menu(IC_PERSON + ' ' + esc(S.me.name), [A('myPw', 'My password'), ...(typeof pnMenuItem === 'function' ? pnMenuItem() : []), ...(typeof phMenuItems === 'function' ? phMenuItems() : []), A('logout', 'Logout')], 'user')}<span class="bdate">${esc(dshort(B()))}</span>${hk ? '<button type="button" class="btn sm hklogout" data-act="logout">Logout</button>' : ''}</div></header>
-    <main class="${view.name === 'home' || !VIEWS()[view.name] ? '' : 'ios'}">${typeof pvStrip === 'function' ? pvStrip() : ''}${trialBanner()}${rcBanner()}${remBar()}${oweBar()}<div class="hline">${IC_BUILD}<span>${esc(S.config.name)}</span>${view.name === 'home' && typeof wxBar === 'function' ? wxBar() : ''}</div>${(VIEWS()[view.name] || vHome)()}</main>`;
+    <main class="${view.name === 'home' || !VIEWS()[view.name] ? '' : 'ios'}">${typeof pvStrip === 'function' ? pvStrip() : ''}${trialBanner()}${rcBanner()}${remBar()}${oweBar()}${view.name === 'home' && typeof pvSteps === 'function' ? pvSteps() : ''}<div class="hline">${IC_BUILD}<span>${esc(S.config.name)}</span>${view.name === 'home' && typeof wxBar === 'function' ? wxBar() : ''}</div>${(VIEWS()[view.name] || vHome)()}</main>`;
 }
 
 /* ---------- Home ---------- */

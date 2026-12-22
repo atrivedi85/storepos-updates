@@ -55,7 +55,10 @@ http.createServer(async (req, res) => {
   }
   if (u.pathname.startsWith('/hotel/api/')) {
     let t = ''; for await (const c of req) t += c;
-    const r = await site.handle({ method: req.method, path: u.pathname.replace('/hotel/api', ''), query: Object.fromEntries(u.searchParams), body: t ? JSON.parse(t) : null, cookie: req.headers.cookie || '', owner: process.env.OWNER === '1' });
+    // a stand-in for "signed in with a Trivedi account" (index.js asks Ledger Desk): a test sets the cookie test_sso to made-up JSON
+    const m = /(?:^|; )test_sso=([^;]+)/.exec(req.headers.cookie || ''), me = m ? JSON.parse(decodeURIComponent(m[1])) : null;
+    const who = me ? { sso: me.email, ssoProved: true, ssoId: me.email + '|1', canAddHotel: !!me.canAddHotel, ssoName: encodeURIComponent(me.name || '') } : {};
+    const r = await site.handle({ method: req.method, path: u.pathname.replace('/hotel/api', ''), query: Object.fromEntries(u.searchParams), body: t ? JSON.parse(t) : null, cookie: req.headers.cookie || '', owner: process.env.OWNER === '1', ...who });
     const h = { 'Content-Type': 'application/json' }; if (r.cookie) h['Set-Cookie'] = r.cookie; res.writeHead(r.status, h); return res.end(JSON.stringify(r.json));
   }
   let f = u.pathname.replace(/^\/hotel\/?/, '') || 'index.html'; f = path.join(repo, 'hotel/app', path.normalize(f));

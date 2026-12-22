@@ -6,8 +6,8 @@
 //   - The seller's Hotels page: "Private" badge, Open locked until the owner lets him in.
 // A hotel that is not private gets nothing new. Every server text goes through esc().
 'use strict';
-const PV = { h: null, at: 0, busy: false, data: null, info: null, masterAt: 0 };
-const pvFrom = w => { const h = w && w.hotel; PV.h = h ? { id: h.id, private: !!h.private, support: h.support || null, ack: !!h.privacyAck } : null; PV.at = Date.now(); };
+const PV = { h: null, at: 0, busy: false, data: null, info: null, masterAt: 0, creating: false, users: null };
+const pvFrom = w => { const h = w && w.hotel; PV.h = h ? { id: h.id, private: !!h.private, support: h.support || null, ack: !!h.privacyAck, setupCard: !!h.setupCard } : null; PV.at = Date.now(); if (h) PV.creating = false; };
 const pvPrivate = () => !!(S && S.me && PV.h && PV.h.private);
 const pvOwner = () => pvPrivate() && S.me.role === 'owner' && !S.me.master;
 const pvPending = () => pvOwner() && !PV.h.ack;
@@ -147,11 +147,63 @@ function pvNoLink(title, r, email) {
 // an e-mail was not sent (private hotel without its own account): say so after the "saved" message
 const pvMailOff = msg => setTimeout(() => toast(msg, true), 2700);
 
+/* ---------- "Set up your hotel": a person the site admin switched Hotel Desk on for, with no hotel yet ---------- */
+const PV_ZONES = [['America/New_York', 'Eastern'], ['America/Chicago', 'Central'], ['America/Denver', 'Mountain'], ['America/Phoenix', 'Arizona'], ['America/Los_Angeles', 'Pacific'], ['America/Anchorage', 'Alaska'], ['Pacific/Honolulu', 'Hawaii']];
+const pvCreating = () => PV.creating;
+function pvCreateScreen(who) {
+  PV.creating = true; S = null; M = null; $('#modal').innerHTML = '';
+  let mine = ''; try { mine = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (e) { /* Eastern */ }
+  const zones = PV_ZONES.some(z => z[0] === mine) || !mine ? PV_ZONES : [[mine, mine.replace(/_/g, ' ')], ...PV_ZONES];
+  const first = String(who.name || '').trim().split(' ')[0];
+  $('#app').innerHTML = `<form class="login pvcreate" id="pvNew"><h1>Set up your hotel</h1><p class="hint">Welcome${first ? ', ' + esc(first) : ''}. You can add one hotel. It takes a minute, and you can change everything later.</p><label>Hotel name<input id="pvn_name" maxlength="80" autocomplete="organization" required></label><label>How many rooms?<input id="pvn_rooms" type="number" min="1" max="300" inputmode="numeric" placeholder="for example 40"></label><label>Time zone<select id="pvn_tz">${zones.map(z => `<option value="${esc(z[0])}"${z[0] === mine ? ' selected' : ''}>${esc(z[1])}</option>`).join('')}</select></label><button class="btn blue" type="submit" id="pvn_go">Create my hotel</button><div class="err" id="pvn_err" role="alert"></div><p class="hint" style="margin-top:14px">Work at a hotel that already uses Hotel Desk? Ask your manager to add your e-mail (${esc(who.email || '')}) instead.</p><p class="hint"><a href="#" data-pv="signout" class="pvout">Sign out</a></p></form>`;
+  $('#pvNew').onsubmit = async e => {
+    e.preventDefault(); const go = $('#pvn_go'), err = $('#pvn_err'); if (go.disabled) return;
+    const name = $('#pvn_name').value.trim(); if (!name) { err.textContent = 'Type the name of your hotel.'; return; }
+    go.disabled = true; err.textContent = '';
+    try { await api('/auth/own', { hotelName: name, rooms: $('#pvn_rooms').value, tz: $('#pvn_tz').value }); }
+    catch (x) { go.disabled = false; err.textContent = pvPlain(x); return; }
+    PV.creating = false; S = null; view.name = 'home'; view.setup = '';
+    await run(refresh); if (typeof wnSeenNow === 'function' && S) wnSeenNow();   // a brand-new hotel has nothing "new" to read about
+    if (typeof phSaveSession === 'function') phSaveSession();
+  };
+  $('#pvn_name').focus();
+}
+function pvSignOut() { PV.creating = false; setNoAutoSso(true); showLogin(); }
+
+/* ---------- Home of a hotel its owner set up: "Finish setting up your hotel" ---------- */
+// The ticks come from the hotel's real settings. SAMPLE = the three room types a blank hotel starts with (hotel-core.js).
+const PV_SAMPLE = 'K:King:9000,QQ:Two Queens:9500,STE:Suite:12000';
+function pvSteps() {
+  if (!S || !PV.h || !PV.h.setupCard || S.me.role !== 'owner' || S.me.master) return '';
+  pvLoadUsers();
+  const c = S.config, types = (c.types || []).map(t => t.code + ':' + t.name + ':' + t.rate).join(','), rooms = (c.rooms || []).length;
+  const steps = [
+    ['property', !!(c.address && c.phone), 'Address and phone', 'Shown on receipts and confirmations'],
+    ['types', types !== PV_SAMPLE, 'Room types and prices', types !== PV_SAMPLE ? (c.types || []).map(t => t.name).join(', ') : 'King, Two Queens, Suite: change them to yours'],
+    ['rooms', rooms > 0, 'Rooms', rooms ? rooms + (rooms === 1 ? ' room' : ' rooms') + ': check the room numbers' : 'Add many at once, like 101 to 120'],
+    ['taxes', (c.taxes || []).some(t => t.pct > 0), 'Taxes', (c.taxes || []).some(t => t.pct > 0) ? 'Shown on every folio' : 'They start at 0'],
+    ['users', PV.users > 1, 'Logins for your staff', 'Managers, front desk, housekeeping']];
+  return `<section class="card pvsteps" aria-label="Finish setting up your hotel"><div class="pvshead"><b>Finish setting up your hotel</b><button type="button" class="pvhide" data-pv="hide">Hide this</button></div>${steps.map(([tab, done, title, sub]) => `<div class="pvstep${done ? ' done' : ''}"><span class="pvtick" role="img" aria-label="${done ? 'Done' : 'Not done yet'}">${done ? '✓' : ''}</span><span class="pvswords"><b>${title}</b><span class="hint">${esc(sub)}</span></span><button type="button" class="btn sm${done ? '' : ' blue'}" data-act="setupGo" data-tab="${tab}">${done ? 'Change' : 'Open'}</button></div>`).join('')}</section>`;
+}
+// how many logins the hotel has, asked at most every few seconds while the card is on screen
+function pvLoadUsers() {
+  if (PV.usersFor === PV.h.id && Date.now() - PV.usersAt < 8000) return;
+  if (PV.usersFor !== PV.h.id) PV.users = null;
+  PV.usersFor = PV.h.id; PV.usersAt = Date.now(); const id = PV.h.id;
+  api('/account/users').then(r => { const n = (r.users || []).length; if (PV.h && PV.h.id === id && n !== PV.users) { PV.users = n; render(); } }).catch(() => {});
+}
+async function pvHide() {
+  try { await api('/account/setupHide', {}); PV.h.setupCard = false; render(); }
+  catch (e) { toast(pvPlain(e), true); }
+}
+
 /* ---------- events ---------- */
 document.addEventListener('click', e => {
   const el = e.target.closest && e.target.closest('[data-pv]'); if (!el) return; e.preventDefault(); const a = el.dataset.pv;
   if (a === 'ack') return pvAck();
   if (a === 'open') return pvOpen();
+  if (a === 'signout') return pvSignOut();
+  if (a === 'hide') return pvHide();
   return pvAct(a, el);
 });
 document.addEventListener('change', e => {
@@ -204,5 +256,9 @@ setInterval(pvTick, 500);
     + '.pvstrip{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:#fff4d6;border:1px solid #e8c46a;color:#5c4200;border-radius:10px;padding:4px 6px 4px 12px;margin-bottom:10px;font-size:14.5px;min-height:50px}'
     + '.pvstop{min-height:40px;min-width:72px;border:0;border-radius:8px;background:#d93a3a;color:#fff;font-weight:700;font-size:15px;cursor:pointer}'
     + '.badge.pvb{background:#0b1424;color:#fff}.grid .pvnote,#mh_ownhint{grid-column:1/-1;margin:0}.pvlock[disabled]{opacity:.4;cursor:not-allowed}.acts .pvwhy{flex-basis:100%}.mbtns .pvwhy{flex-basis:100%;grid-column:1/-1}';
+  s.textContent += '.pvcreate .err{margin-top:8px}.pvout{display:inline-flex;align-items:center;min-height:40px}'
+    + '.pvsteps{margin-bottom:14px;padding:12px 20px 4px}.pvshead{display:flex;justify-content:space-between;align-items:center;gap:10px}.pvshead b{font-size:19px}.pvhide{background:none;border:0;min-height:40px;padding:0 4px;text-decoration:underline;color:#5b6b85;cursor:pointer;font-size:14px}'
+    + '.pvstep{display:flex;align-items:center;gap:12px;padding:9px 0;border-top:1px solid #e2e8f0}.pvtick{width:26px;height:26px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;font-weight:700;border:2px solid #c5d0e0}.pvstep.done .pvtick{background:#12a150;border-color:#12a150;color:#fff}.pvswords{flex:1;min-width:0;display:flex;flex-direction:column}.pvstep .btn{min-height:40px;min-width:76px;flex:none}'
+    + '@media (max-width:700px){.pvsteps{padding:10px 12px 2px}.pvshead b{font-size:17px}}';
   document.head.appendChild(s);
 })();
