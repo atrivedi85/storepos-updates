@@ -8,7 +8,7 @@ const PROGRAM_VERSION = 2;
 const http = require('http'), https = require('https'), vm = require('vm'), tls = require('tls'), crypto = require('crypto'), fs = require('fs'), path = require('path'), os = require('os'), cp = require('child_process');
 const DIR = process.env.LDAI_HOME || __dirname, CONFIG_PATH = path.join(DIR, 'config.json'), LOG_PATH = path.join(DIR, 'ledger-desk-ai.log');
 // ledgerModel / hotelAskModel / idReadModel / guestReplyModel: the models the AI PC trained for itself (ai-train/evaluate.py writes them here only when they beat the plain model). Empty = use textModel / visionModel.
-const DEFAULTS = { url: 'wss://trivedipos.com/api/ai-pc', key: '', ollama: 'http://127.0.0.1:11434', textModel: 'qwen2.5:7b', visionModel: 'qwen2.5vl:7b', ledgerModel: '', hotelAskModel: '', idReadModel: '', guestReplyModel: '', trainDir: '', whisperPython: '', whisperWorker: '', autoUpdate: true, updateUrl: 'https://trivedipos.com/ai-pc/version.json' };   // whisperPython / whisperWorker: only to override the speech program (normally found next to this file / in ai-train\.venv)
+const DEFAULTS = { url: 'wss://trivedipos.com/api/ai-pc', key: '', ollama: 'http://127.0.0.1:11434', textModel: 'qwen2.5:7b', visionModel: 'qwen2.5vl:7b', ledgerModel: '', hotelAskModel: '', idReadModel: '', guestReplyModel: '', trainDir: '', whisperPython: '', whisperWorker: '', autoUpdate: false, updateUrl: 'https://trivedipos.com/ai-pc/version.json' };   // whisperPython / whisperWorker: only to override the speech program (normally found next to this file / in ai-train\.venv)
 function readJSON(p, d) { try { return JSON.parse(fs.readFileSync(p, 'utf8').replace(/^﻿/, '')); } catch (e) { return d; } }
 let CFG = Object.assign({}, DEFAULTS, readJSON(CONFIG_PATH, {}));
 CFG.aiEnabled = true;
@@ -376,10 +376,11 @@ let chain = Promise.resolve();
 const oneAtATime = fn => { const p = chain.then(fn, fn); chain = p.catch(() => {}); return p; };
 
 // ---------------- updating itself ----------------
-// At start and once a day the program asks trivedipos.com which version is published (ai-pc/version.json: version, file, size, sha256).
+// OFF unless config.json says "autoUpdate": true (owner's decision, Dec 21 2026: he copies this file over by hand). When off, the
+// website is never asked and nothing is downloaded. When on: at start and once a day the program asks trivedipos.com which version is published (ai-pc/version.json: version, file, size, sha256).
 // A higher number is downloaded over HTTPS from the same site, checked against the size and SHA-256, tried out ("--self-test"), and only
 // then put in place of this file; run-ai.vbs starts it again. Never while a job is running. The old file is kept as
-// ledger-desk-ai.previous.js and is put back by itself if the new one keeps stopping. Turn it off with "autoUpdate": false in config.json.
+// ledger-desk-ai.previous.js and is put back by itself if the new one keeps stopping.
 const SELF = __filename, STATE_PATH = path.join(DIR, 'update-state.json');
 const PREVIOUS = path.join(__dirname, 'ledger-desk-ai.previous.js'), DOWNLOAD = path.join(__dirname, 'ledger-desk-ai.new.js');
 const sha256 = b => crypto.createHash('sha256').update(b).digest('hex');
@@ -434,7 +435,7 @@ function updateHealthy() { const s = readState(); if (s.probation) { delete s.pr
 
 // -> 'off' | 'current' | 'busy' | 'skipped' | 'failed' | 'updated'
 async function checkForUpdate() {
-  if (CFG.autoUpdate === false) return 'off';
+  if (CFG.autoUpdate !== true) return 'off';   // only the word true in config.json turns it on
   if (updating || restarting) return 'busy';
   updating = true;
   try {
@@ -545,7 +546,7 @@ function connect() {
 function start() {
   try { if (updateStartup() === 'rolled back') return; } catch (e) { log('Update setup:', e.message); }
   setTimeout(() => { try { updateHealthy(); } catch (e) { /* next start */ } }, 60e3);
-  scheduleUpdates(Number(process.env.LDAI_UPDATE_DELAY_MS) || 30e3);
+  if (CFG.autoUpdate === true) scheduleUpdates(Number(process.env.LDAI_UPDATE_DELAY_MS) || 30e3);
   log('Ledger Desk AI version', String(PROGRAM_VERSION) + '.');
   log('Ledger Desk AI starting. Website:', CFG.url, '· Ollama:', CFG.ollama, '· text model:', CFG.textModel, '· vision model:', CFG.visionModel, ledgerNote());
   connect();
