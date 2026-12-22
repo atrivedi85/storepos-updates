@@ -13,10 +13,6 @@ final class LogicTests: XCTestCase {
         XCTAssertEqual(Tool.allCases.count, 3)
         XCTAssertEqual(Logic.cardLine(.pdf, on: false), "Not turned on for your account")
         XCTAssertEqual(Logic.cardLine(.pdf, on: true), Tool.pdf.line)
-        XCTAssertEqual(Logic.featured(all, last: .ai), .ai)
-        XCTAssertEqual(Logic.featured(all, last: nil), .ledger)
-        XCTAssertEqual(Logic.featured([.pdf, .ai], last: .ledger), .pdf)
-        XCTAssertNil(Logic.featured([], last: .ai))
     }
 
     func testOneAppShortcut() {
@@ -114,5 +110,15 @@ final class LogicTests: XCTestCase {
         XCTAssertEqual(Logic.targets(forExtension: "docx", enabled: all), [.ai])
         XCTAssertEqual(Logic.targets(forExtension: "pdf", enabled: [.ai]), [.ai])
         XCTAssertEqual(Logic.targets(forExtension: "xlsx", enabled: [.ledger, .pdf]), [])
+    }
+
+    func testShortcutsAndInitials() {
+        XCTAssertEqual(Logic.quickActions(Tool.allCases), [.ask, .scan])
+        XCTAssertEqual(Logic.quickActions([.ledger]), [])
+        XCTAssertEqual(Logic.quickActions([.ledger, .pdf]), [.scan])
+        XCTAssertEqual(Logic.initials("Sam Sample"), "SS")
+        XCTAssertEqual(Logic.initials("sam"), "S")
+        XCTAssertEqual(Logic.initials("sam@example.com"), "S")
+        XCTAssertEqual(Logic.initials("  "), "")
     }
 }

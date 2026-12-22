@@ -229,6 +229,20 @@ final class AppModel: ObservableObject, PaneHost {
         if let u = url { p.load(u) } else if !p.started { p.load(t.url) }
     }
 
+    /// A Home shortcut: open the app, and once its page is ready press the thing in it (give up quietly after a while).
+    func quick(_ q: Quick) {
+        open(q.tool)
+        press(q, tries: 0)
+    }
+
+    private func press(_ q: Quick, tries: Int) {
+        guard screen == .tool, current == q.tool, let p = panes[q.tool] else { return }
+        p.web.evaluateJavaScript(q.script) { [weak self] done, _ in
+            if (done as? Bool) == true || tries >= 40 { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self?.press(q, tries: tries + 1) }
+        }
+    }
+
     func showHome() {
         if gate != nil && !knowAccess { screen = .signIn; return }   // not signed in: there is no Home yet
         popup = nil
@@ -508,14 +522,14 @@ final class AppModel: ObservableObject, PaneHost {
         enabled = d == "off" ? [.ledger, .pdf] : d == "one" ? [.ai] : Tool.allCases
         knowAccess = true
         entered = false
-        gauge = d == "off" ? "" : "Mac: Ready"
+        gauge = d == "off" ? "" : "Mac: Busy, 1 of 3"
         func stub(_ t: Tool) {
             let p = WebPane(kind: PaneKind(rawValue: t.rawValue)!, host: self)
             panes[t] = p
-            if let u = Bundle.main.url(forResource: "demo-\(t.rawValue == "ai" ? "ai" : t.rawValue == "pdf" ? "pdf" : "ledger")", withExtension: "html"),
+            if let u = Bundle.main.url(forResource: "demo-\(t.rawValue)", withExtension: "html"),
                let html = try? String(contentsOf: u, encoding: .utf8) {
                 p.started = true
-                p.web.loadHTMLString(html, baseURL: t.url)
+                p.web.loadHTMLString(html, baseURL: URL(string: t.url.absoluteString + "demo"))
             }
         }
         switch d {
@@ -534,6 +548,10 @@ final class AppModel: ObservableObject, PaneHost {
         case "profile":
             stub(.ledger); screen = .home
             Task { try? await Task.sleep(nanoseconds: 1_500_000_000); showProfile = true }
+        case "quickscan", "quickask":
+            let q: Quick = d == "quickask" ? .ask : .scan
+            stub(q.tool); screen = .home
+            Task { try? await Task.sleep(nanoseconds: 1_500_000_000); quick(q) }
         default:
             screen = .home
         }

@@ -116,14 +116,8 @@ final class WebPane: NSObject, ObservableObject, Identifiable, WKNavigationDeleg
         ucc.removeAllUserScripts()
         guard let u = Bundle.main.url(forResource: "shim", withExtension: "js"), let shim = try? String(contentsOf: u, encoding: .utf8) else { return }
         let tool = kind.tool?.rawValue ?? "page"
-        let setup = "window.trivediApp={platform:'ios',version:'\(Self.version)'};" + signInLook() + "window.__trivediTool='\(tool)';window.__trivediVersion='\(Self.version)';window.__trivediLock={status:'\(lockInfo.status)',on:\(lockInfo.on)};"
+        let setup = "window.trivediApp={platform:'ios',version:'\(Self.version)'};" + "window.__trivediTool='\(tool)';window.__trivediVersion='\(Self.version)';window.__trivediLock={status:'\(lockInfo.status)',on:\(lockInfo.on)};"
         ucc.addUserScript(WKUserScript(source: setup + "\n" + shim, injectionTime: .atDocumentStart, forMainFrameOnly: true))
-    }
-
-    /// The sign-in page gets the app mark for the picture at the top of its card.
-    private func signInLook() -> String {
-        guard kind == .gate || kind == .ledger, let png = UIImage(named: "LaunchMark")?.pngData() else { return "" }
-        return "window.__trivediMark='data:image/png;base64,\(png.base64EncodedString())';"
     }
 
     func load(_ url: URL) {

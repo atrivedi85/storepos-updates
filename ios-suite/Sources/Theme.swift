@@ -4,18 +4,18 @@ import UIKit
 /// The look, the same as the Android app (android-suite/README.md, DESIGN): dark only, one amber accent kept for
 /// the main button and the open tab, each app tinted with its own colour, the system font, an 8pt grid.
 enum Theme {
-    static let nightUI = UIColor(rgb: 0x0F1522)
-    static let surfaceUI = UIColor(rgb: 0x182032)
-    static let amberUI = UIColor(rgb: 0xF4B942)
+    static let nightUI = UIColor(rgb: 0x101217)
+    static let surfaceUI = UIColor(rgb: 0x191C23)
+    static let amberUI = UIColor(rgb: 0xF2B84B)
     static let night = Color(uiColor: nightUI)
     static let surface = Color(uiColor: surfaceUI)
-    static let raised = Color(uiColor: UIColor(rgb: 0x232E46))
-    static let paper = Color(uiColor: UIColor(rgb: 0xF1F4F9))
-    static let mist = Color(uiColor: UIColor(rgb: 0x9EABC2))
+    static let raised = Color(uiColor: UIColor(rgb: 0x232833))
+    static let paper = Color(uiColor: UIColor(rgb: 0xECEEF3))
+    static let mist = Color(uiColor: UIColor(rgb: 0x99A1B0))
     static let amber = Color(uiColor: amberUI)
     static let onAmber = Color(uiColor: UIColor(rgb: 0x231800))
-    static let mistUI = UIColor(rgb: 0x9EABC2)
-    static let lineUI = UIColor(rgb: 0x2E3A54)
+    static let mistUI = UIColor(rgb: 0x99A1B0)
+    static let lineUI = UIColor(rgb: 0x333845)
     static let line = Color(uiColor: lineUI)
 
     static func picture(_ t: Tool) -> String { t == .ledger ? "AppLedger" : t == .pdf ? "AppPdf" : "AppAI" }
@@ -25,13 +25,6 @@ enum Theme {
 extension UIColor {
     convenience init(rgb: UInt32) {
         self.init(red: CGFloat((rgb >> 16) & 255) / 255, green: CGFloat((rgb >> 8) & 255) / 255, blue: CGFloat(rgb & 255) / 255, alpha: 1)
-    }
-}
-
-/// A list row lights up while pressed.
-struct RowStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label.background(Color.white.opacity(configuration.isPressed ? 0.06 : 0))
     }
 }
 

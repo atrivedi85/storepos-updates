@@ -43,7 +43,7 @@ for n in (1, 2, 3):
 put('LaunchMark.imageset', 'Contents.json', {"images": [{"filename": "mark@%dx.png" % n, "idiom": "universal", "scale": "%dx" % n} for n in (1, 2, 3)], "info": INFO})
 
 put('LaunchBackground.colorset', 'Contents.json', {"colors": [{"idiom": "universal", "color": {"color-space": "srgb",
-    "components": {"red": "0x0F", "green": "0x15", "blue": "0x22", "alpha": "1.000"}}}], "info": INFO})
+    "components": {"red": "0x10", "green": "0x12", "blue": "0x17", "alpha": "1.000"}}}], "info": INFO})
 
 def app_picture(name, image):
     os.makedirs(A + '/%s.imageset' % name, exist_ok=True)
@@ -54,7 +54,7 @@ res = '../android-suite/app/src/main/res/drawable-nodpi'
 def android_png(name):
     path = os.path.join(res, name)
     if os.path.exists(path): return Image.open(path).convert('RGBA')
-    data = subprocess.check_output(['git', 'show', 'origin/trivedi-suite-app:android-suite/app/src/main/res/drawable-nodpi/' + name])
+    data = subprocess.check_output(['git', 'show', 'origin/trivedi-suite-app-polish:android-suite/app/src/main/res/drawable-nodpi/' + name])
     with tempfile.NamedTemporaryFile(suffix='.png', delete=False) as t: t.write(data)
     return Image.open(t.name).convert('RGBA')
 

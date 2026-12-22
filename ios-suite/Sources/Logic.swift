@@ -32,6 +32,22 @@ enum Tool: String, CaseIterable, Identifiable {
     var url: URL { URL(string: Logic.base + path)! }
 }
 
+/// A Home shortcut. Each presses something that exists in that app's page (the script answers true once it did).
+enum Quick: String, CaseIterable, Identifiable {
+    case ask, scan
+
+    var id: String { rawValue }
+    var tool: Tool { self == .ask ? .ai : .pdf }
+    var title: String { self == .ask ? "Ask TrivediAI" : "Scan to PDF" }
+    var symbol: String { self == .ask ? "sparkles" : "viewfinder" }
+    var script: String {
+        switch self {
+        case .ask: return "(function(){var n=document.getElementById('new'),q=document.getElementById('q');if(!n||!q)return false;n.click();q.focus();return true})()"
+        case .scan: return "(function(){var b=document.querySelector('.mh-nav [data-nav=scan]');if(!b)return false;b.click();return true})()"
+        }
+    }
+}
+
 enum Logic {
     static let host = "trivedipos.com"
     static let base = "https://" + host
@@ -63,10 +79,16 @@ enum Logic {
 
     static func cardLine(_ t: Tool, on: Bool) -> String { on ? t.line : notTurnedOn }
 
-    /// The large card on Home: the app used last if the login still has it, else the first one it has.
-    static func featured(_ enabled: [Tool], last: Tool?) -> Tool? {
-        if let l = last, enabled.contains(l) { return l }
-        return enabled.first
+    /// The shortcuts under the apps on Home, only for apps this login has.
+    static func quickActions(_ enabled: [Tool]) -> [Quick] { Quick.allCases.filter { enabled.contains($0.tool) } }
+
+    /// The one or two letters in the round account button ("Sam Sample" = "SS"; nothing usable = "").
+    static func initials(_ name: String) -> String {
+        let words = name.split(whereSeparator: { $0.isWhitespace })
+        guard let first = words.first?.first else { return "" }
+        var out = String(first)
+        if !name.contains("@"), words.count > 1, let last = words.last?.first { out.append(last) }
+        return out.uppercased()
     }
 
     /// "Good morning, Sam" (no name = no comma).
