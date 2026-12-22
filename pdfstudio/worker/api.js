@@ -158,7 +158,8 @@ async function recordFail(env, key) {
   await env.DB.prepare('DELETE FROM attempts WHERE at < ?').bind(Date.now() - FAIL_WINDOW_MS).run();
 }
 
-import { handleFiles, purgeUserFiles } from './files.js';
+import { handleFiles } from './files.js';
+import { purgeUser, purgeByTicket } from './purge-user.js';   // account deletion
 import { ledgerCall, ledgerTokenFrom, ledgerTokenFromRequest, trustedTokenFromRequest, sealToken, openToken } from './ledger.js';
 
 const AUTH_RE = /^[A-Za-z0-9+/=]{20,120}$/;
@@ -220,6 +221,8 @@ export async function handleApi(request, env, url, ctx) {
   if (route.startsWith('esign/')) return handleEsign(request, env, url, route, () => authenticate(request, env, url), ctx);
 
   // ---- public ----
+  // The account server says a Trivedi account was deleted: remove everything kept here for it. The ticket is checked with the account server.
+  if (route === 'internal/purge-user' && method === 'POST') return purgeByTicket(env, await readJson(request));
   // "Email or user name": turns an email into the Ledger Desk user name the sign-in value is made with
   if (route === 'login/resolve' && method === 'POST') {
     const b = await readJson(request);
@@ -379,12 +382,7 @@ export async function handleApi(request, env, url, ctx) {
     }
     if ((m = sub.match(/^users\/([a-f0-9]+)$/)) && method === 'DELETE') {
       if (m[1] === auth.user.id) return fail(400, 'You cannot delete your own account.');
-      await purgeUserFiles(env, m[1]);
-      await purgeUserEsign(env, m[1]);
-      await env.DB.batch([
-        env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(m[1]),
-        env.DB.prepare('DELETE FROM users WHERE id = ?').bind(m[1]),
-      ]);
+      await purgeUser(env, m[1]);
       return json({ ok: true });
     }
   }
@@ -438,36 +436,3 @@ async function makeInvite(env, url, { email, role, userId = null, createdBy, sen
   return out;
 }
 const inviteResponse = (r) => r.error ? fail(r.status, r.error) : json(r);
-
-// Deleting a user also removes everything PdfStudio keeps for them: saved signatures, contacts,
-// sender profile, and documents they sent for signature (rows + stored PDFs). Tables may not exist yet.
-async function purgeUserEsign(env, uid) {
-  const run = async (sql, ...a) => { try { return await env.DB.prepare(sql).bind(...a).run(); } catch (e) { return null; } };
-  let reqs = [];
-  try { reqs = (await env.DB.prepare('SELECT id FROM esign_requests WHERE owner_id = ?').bind(uid).all()).results || []; } catch (e) { reqs = []; }
-  for (const r of reqs) {
-    try {
-      let cursor;
-      do {
-        const page = await env.FILES.list({ prefix: `esign/${r.id}/`, cursor });
-        const keys = page.objects.map(o => o.key);
-        if (keys.length) await env.FILES.delete(keys);
-        cursor = page.truncated ? page.cursor : undefined;
-      } while (cursor);
-    } catch (e) { /* keep going */ }
-    await run('DELETE FROM esign_events WHERE request_id = ?', r.id);
-    await run('DELETE FROM esign_copies WHERE request_id = ?', r.id);
-    await run('DELETE FROM esign_otps WHERE signer_id IN (SELECT id FROM esign_signers WHERE request_id = ?)', r.id);
-    await run('DELETE FROM esign_tries WHERE signer_id IN (SELECT id FROM esign_signers WHERE request_id = ?)', r.id);
-    await run('DELETE FROM esign_signers WHERE request_id = ?', r.id);
-  }
-  try {
-    const tpls = (await env.DB.prepare('SELECT id FROM esign_templates WHERE owner_id = ?').bind(uid).all()).results || [];
-    for (const t of tpls) await env.FILES.delete([`esign/tpl/${t.id}.pdf`, `esign/tpl/${t.id}.jpg`]);
-  } catch (e) { /* no templates table yet */ }
-  await run('DELETE FROM esign_templates WHERE owner_id = ?', uid);
-  await run('DELETE FROM esign_requests WHERE owner_id = ?', uid);
-  await run('DELETE FROM esign_signatures WHERE owner_id = ?', uid);
-  await run('DELETE FROM esign_contacts WHERE owner_id = ?', uid);
-  await run('DELETE FROM esign_profile WHERE owner_id = ?', uid);
-}

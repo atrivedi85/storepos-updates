@@ -84,7 +84,7 @@ async function exercise(browser, platform) {
     const port = server.address().port;
     await page.goto(`http://127.0.0.1:${port}/${platform === 'Windows' ? 'desktop' : 'web'}/`);
     if (platform === 'Android') {
-      await page.locator('.mh-tile[data-id="scan"]').first().click();
+      await page.locator('.mh-actions [data-id="scan"]').click();
     } else {
       await page.locator('[data-action="scan"]').click();
       await page.getByText('Scan with the camera…', { exact: true }).click();
@@ -140,6 +140,7 @@ async function exercise(browser, platform) {
     await crop.waitFor({ timeout: 5000 });
     await page.getByRole('button', { name: 'Next', exact: true }).click();
     await page.getByRole('button', { name: 'Done', exact: true }).click();
+    if (platform === 'Android') await page.getByRole('button', { name: 'Save PDF', exact: true }).click();   // phones look the pages over first
     await page.waitForFunction(() => window.app.active?.pdf.numPages === 2);
     assert.equal(await page.evaluate(() => window.cameraTrack.readyState), 'ended');
     assert.deepEqual(errors, []);

@@ -242,6 +242,7 @@ export class App implements PageHooks {
   }
 
   onPageChanged(i: number) {
+    this.mobile?.syncDoc();
     this.thumbs.setCurrent(i);
     ($('#pageInput') as HTMLInputElement).value = String(i + 1);
   }
@@ -255,6 +256,7 @@ export class App implements PageHooks {
   }
 
   updateUi() {
+    this.mobile?.syncDoc();
     const t = this.active;
     $('#pageTotal').textContent = `/ ${t ? t.pages.length : 0}`;
     ($('#pageInput') as HTMLInputElement).value = t ? String(t.currentPage + 1) : '1';
@@ -281,6 +283,7 @@ export class App implements PageHooks {
   }
 
   syncToolbar() {
+    this.mobile?.syncDoc();
     const t = this.active;
     document.querySelectorAll<HTMLButtonElement>('.tb.tool').forEach((b) => b.classList.toggle('active', !!t && b.dataset.tool === this.editor.tool));
     document.querySelectorAll<HTMLButtonElement>('#toolbar .tb').forEach((b) => {

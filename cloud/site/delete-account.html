@@ -22,6 +22,27 @@
 .prose th{background:#f0f4fa;font-size:13.5px;letter-spacing:.03em}
 .prose .note{background:var(--accent-soft);border:1px solid #cfe0f7;border-radius:12px;padding:14px 16px;margin:18px 0}
 .prose .tblwrap{overflow-x:auto}
+#self h3{margin:18px 0 6px}
+#self form{display:grid;gap:14px;max-width:420px}
+#self label{display:grid;gap:6px;font-weight:600}
+#self .row{display:flex;flex-wrap:wrap;gap:10px}
+#self .btn.sec.sm{justify-self:start}
+#self .who{color:var(--muted)}
+#self .strong{font-weight:700}
+#self .err{color:var(--bad);font-weight:600;margin:0}
+#self .warn{border:1px solid #e9c37a;background:#fdf6e6;border-radius:12px;padding:14px 16px;margin:12px 0 16px}
+#self .warn ul{margin:8px 0 0}
+@media (max-width:560px){.prose .card{padding:20px}}
+@media (prefers-color-scheme:dark){
+:root{--ink:#e8eefb;--muted:#9fb0cb;--line:#24344f;--bg:#0b1526;--card:#111f36;--accent:#5a9bf0;--accent-600:#78aef5;--accent-soft:#16294a;--bad:#ff8d85}
+.prose p,.prose li{color:#c9d5ea}
+.prose .card h2,.prose h1,.prose h3{color:var(--ink)}
+.btn.sec,.btn.danger{background:#152642;border-color:#34496e}
+.btn.danger:hover{background:#2a1c2a}
+.btn.pri{color:#071220}
+input.f{background:#0b1526;border-color:#34496e;color:var(--ink)}
+#self .warn{background:#2a2211;border-color:#7a5c1f}
+}
 </style>
 </head>
 <body>
@@ -40,8 +61,11 @@
 <main class="page"><div class="wrap prose">
 <h1>Delete your account</h1>
 <p class="sub">How to delete your Trivedi POS account and the data stored with it, or just delete some of your data and keep the account. One account is used for Store POS Back Office, PdfStudio, Ledger Desk, TrivediAI, Kids Math and our other Trivedi apps.</p>
-<div class="card"><h2>Option 1. Delete my account and data</h2>
-<p>Works for every Trivedi app, including the Trivedi app (Ledger Desk, PdfStudio and TrivediAI), Store POS Back Office and PdfStudio. You do not need the app to ask.</p>
+<div class="card" id="self" hidden></div>
+<noscript><p>Turn on JavaScript to delete your account yourself, or use the e-mail request below.</p></noscript>
+
+<div class="card"><h2>Option 1. Ask us by e-mail to delete my account and data</h2>
+<p>For anyone who cannot sign in. Works for every Trivedi app, including the Trivedi app (Ledger Desk, PdfStudio and TrivediAI), Store POS Back Office and PdfStudio. You do not need the app to ask.</p>
 <ol class="steps">
 <li>Send an email <b>from the email address on your account</b> to <a href="mailto:atrivedi2508@gmail.com?subject=Delete%20my%20account">atrivedi2508@gmail.com</a>.</li>
 <li>Use the subject <b>Delete my account</b>, and include your username.</li>
@@ -55,8 +79,10 @@
 <li><b>Your account:</b> username, name, email, password hash and sign-in sessions.</li>
 <li><b>Store POS Back Office:</b> your membership of every store, your phone's notification token and your notification choices. For a store that only you use, also the link to the store and its daily sales summaries.</li>
 <li><b>PdfStudio:</b> your cloud files, saved signatures and initials, saved contacts and sender profile, and documents you sent for signature with their signing links, signers' entries and the audit trail we hold.</li>
-<li><b>Ledger Desk:</b> your access to books shared with you, our locked copy of your unlocking key, and the books you own (see below).</li>
-<li><b>TrivediAI:</b> saved chats, projects, memory and scheduled tasks, and the pictures, videos, ads, documents and brand kit kept for you on our AI computers.</li>
+<li><b>Ledger Desk:</b> companies (books) that only you use, with the receipt photos kept in them, your access to books shared with you, and our locked copy of your unlocking key.</li>
+<li><b>TrivediAI:</b> saved chats, projects, memory, scheduled tasks and the reports you sent about answers.</li>
+<li><b>Files on our AI computers:</b> the pictures, videos, ads, documents and brand kit made for you, and the files you uploaded. These are removed when that computer is next online, so it can take longer if it is switched off.</li>
+<li><b>FlyFast:</b> your membership, and a company that only you work in.</li>
 <li><b>Kids Math:</b> the children's profiles and scores under your account.</li>
 </ul></div>
 
@@ -64,15 +90,18 @@
 <ul>
 <li>A store that has another owner stays for them. We only remove you from it.</li>
 <li>If you are the <b>only owner</b> of a store that other people use, make one of them an Owner first, or unlink the store on the store computer (Settings &rarr; Tablets &rarr; Unlink). We never delete other people's access without that step.</li>
-<li>If you own companies (books) in Ledger Desk, save a copy and delete them first, or tell us in your email what you want done with them.</li>
+<li>Companies (books) in Ledger Desk that <b>only you</b> use are erased for good with your account. Save a backup first if you may need them.</li>
+<li>If other people use a company you own, give them a backup to open as their own company first. It is never taken away from them.</li>
+<li>If you are the owner of a hotel in Hotel Desk or of a FlyFast company that other people use, it has to be handed to someone else first. Your Hotel Desk sign-in is separate; ask the hotel owner to remove it.</li>
 <li>Records that belong to a business you work with (for example hotel guest and booking records in Hotel Desk) stay with that business.</li>
 </ul></div>
 
 <div class="card"><h2>What may be kept, and for how long</h2>
 <ul>
 <li><b>Data on your own computers</b>, such as the Store POS program's records on the store computer. It is yours and we cannot remove it.</li>
-<li><b>Copies other people already have.</b> A signer who received or downloaded a signed copy keeps it; we cannot take it back from their device or email.</li>
+<li><b>Copies other people already have.</b> A signer who received or downloaded a signed copy keeps it; we cannot take it back from their device or email. Download links and the online check for documents you sent stop working.</li>
 <li><b>Encrypted Cloud Sync messages</b> still waiting for a store computer. They can only be read with the store's key.</li>
+<li><b>A record that the account was deleted:</b> the username, the date and how many items of each kind were removed, never their content. Also a scrambled fingerprint of the e-mail address, so the account is not made again by accident.</li>
 <li><b>Our security log</b> of account actions, which can show your username (only the most recent 5,000 lines are kept).</li>
 <li><b>Server logs and backups</b> held by our hosting provider (Cloudflare), which expire on their normal schedule, normally within 30 days.</li>
 <li><b>Records we must keep by law</b> or need to resolve a dispute. We will tell you if this applies.</li>
@@ -101,6 +130,8 @@
   <div class="legal">&copy; <span id="y"></span> Indo American LLC. All rights reserved.</div>
 </div></footer>
 <script>document.getElementById('y').textContent = new Date().getFullYear();</script>
+<script src="/books/vault.js"></script>
+<script src="/delete-account.js?v=1"></script>
 <script src="/account-bar.js" defer></script>
 </body>
 </html>

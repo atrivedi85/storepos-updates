@@ -17,6 +17,7 @@ import { appOn } from './accounts.js';
 import { schedUser, cleanSchedule, schedInit, validTz } from './ai-sched.js';
 import { loadFor } from './ai-load.js';   // Dec 19 2026: the "how busy is the AI computer" gauge
 import { appsList, allowedFor, runLookup, MAX_LOOKUPS } from './ai-apps.js';   // Dec 20 2026: look things up in the person's own apps (read only)
+import { pendingFor } from './account-delete.js';
 import { posIntent } from './pos-intent.js';   // Dec 21 2026: "Ask Store POS" (docs/ask-store-pos.md)
 import { memInit, memoryOn, memoryNote, memoryRoutes, applyOps } from './ai-memory.js';   // Dec 19 2026: private memory
 
@@ -473,6 +474,8 @@ export async function aiUser(L, req, p, me, H) {
     }
     if (p.startsWith('/api/tai/ad') || p.startsWith('/api/tai/brand')) {   // Ad Maker and its brand kit: the site owner only, for now
       if (!media) return H.json(403, { error: 'The Ad Maker is not turned on for your login. Ask the owner.' });
+      // a new login under the name of a deleted one must not see the old brand kit before the Mac has removed it (account-delete.js)
+      if (!me.admin && pendingFor(L, me.username, 'mac')) return H.json(503, { error: 'Old files under this name are still being removed from the AI computer. Try again later.' });
       const piece = async () => { const bytes = new Uint8Array(await req.arrayBuffer()); return bytes; };
       if (p === '/api/tai/ad' && req.method === 'POST') {
         const b = await H.jbody(40000), script = String(b.script || '').trim();
