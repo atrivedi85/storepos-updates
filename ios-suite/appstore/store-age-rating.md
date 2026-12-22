@@ -1,12 +1,11 @@
-# App Store age rating (owner's decision Dec 21 2026: 13+). Use this instead of `age-rating.md`, which still says 18+.
+# App Store age rating (owner's decision Dec 21 2026: 13+).
 
 ## Read this first: is 13+ honest?
 
-**The answers below give 13+, but only if TrivediAI's picture and video maker cannot make sexual pictures.** Today we found **no content
-filter** in our own program; it relies on what the local models refuse, and the configured picture model is widely reported to be able to
-draw nudity (not tested by us). Apple says you must count what the AI assistant can do. "Frequent sexual content or nudity" is **18+**, and
-explicit pictures are not allowed in the App Store at any rating. Apple's rule 1.2 also requires a filter for AI creation apps.
-**To truly get 13+:** add a filter on the AI computers, or switch pictures, videos and ads off for store-app users. Then use the table below.
+**The answers below give 13+ on these conditions** (owner's decision Dec 21 2026): "Pictures, video and ads" is a separate per-person switch
+that is **OFF for new accounts**; every chat carries safety rules, picture / video / ad requests go through a word check, and uncensored models are
+hidden. The word check is English only and does not look at the pictures that come out. So do **not** turn the pictures switch on for a
+store user who may be a child, or for the App Review demo account. Apple counts what the assistant can do, and may still ask about this.
 
 A second judgement call: **Unrestricted web access = No**, because the app has no browser (TrivediAI searches and writes an answer; other
 links open in Safari). If Apple decides the AI's web search counts, the rating becomes **16+**; getting back to 13+ would mean turning web
@@ -27,7 +26,7 @@ search off for the store app.
 | Medical or treatment information | **Infrequent** (13+) |
 | Health or wellness topics | Yes |
 | Mature or suggestive themes | Infrequent |
-| Sexual content or nudity | **Infrequent** (13+). Only truthful with the filter above |
+| Sexual content or nudity | **Infrequent** (13+). See the conditions above |
 | Graphic sexual content and nudity | None |
 | Cartoon or fantasy violence / Realistic violence | Infrequent / None |
 | Prolonged graphic or sadistic violence | None |

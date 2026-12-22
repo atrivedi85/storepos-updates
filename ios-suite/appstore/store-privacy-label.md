@@ -1,6 +1,6 @@
 # App Store Connect > App Privacy: answers (checked against the code, December 21, 2026)
 
-Use these instead of `app-privacy.md` where they differ. Privacy Policy URL: https://trivedipos.com/trivedi-privacy (live since Dec 21).
+Privacy Policy URL: https://trivedipos.com/trivedi-privacy (live since Dec 21).
 
 - Collect data? **Yes**. Used to track? **No** for everything. Every type: **linked to the person**, purpose **App Functionality** only.
 

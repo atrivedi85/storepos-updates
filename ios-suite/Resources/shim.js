@@ -58,6 +58,14 @@
     document.addEventListener('DOMContentLoaded', function () { plain(); new MutationObserver(plain).observe(document.body, { childList: true, subtree: true }); });
   }
 
+  // ---- the back swipe: the page closes what is open on top first; false = nothing to close. Same rule as the Android app.
+  window.__trivediBack = function () {
+    if (window.trivediAI && window.trivediAI.back) return !!window.trivediAI.back();
+    if (window.pdfAndroidBack) return !!window.pdfAndroidBack();
+    if (tool === 'ledger' && window.ledgerDesk && window.ledgerDesk.ready && window.ledgerDesk.back) return !!window.ledgerDesk.back();
+    return false;
+  };
+
   // ---- the colour at the top of the page, so the app can carry it up behind the clock
   var lastTop = null;
   function top() {

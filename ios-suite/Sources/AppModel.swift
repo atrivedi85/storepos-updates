@@ -467,7 +467,7 @@ final class AppModel: ObservableObject, PaneHost {
 
     /// Waits until the page is ready, then gives it the file.
     static func hand(_ f: Incoming, to p: WebPane, tries: Int = 120, failed: @MainActor () -> Void) async {
-        let ready = p.kind == .pdf ? "typeof window.pdfAndroidOpen==='function'" : "!!(window.__trivediShare&&document.getElementById('q'))"
+        let ready = p.kind == .pdf ? "typeof window.pdfAndroidOpen==='function'" : "!!(window.__trivediShare&&document.getElementById('q')&&(!window.trivediAI||window.trivediAI.ready))"
         for _ in 0..<tries {
             if ((try? await p.web.evaluateJavaScript(ready)) as? Bool) == true {
                 let file = ["name": f.name, "mime": f.mime, "b64": f.data.base64EncodedString()]

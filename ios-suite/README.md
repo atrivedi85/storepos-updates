@@ -12,7 +12,7 @@ Look and words follow the Android app (`android-suite/`, DESIGN section of its R
 | `Sources/WebPane.swift` | one web view: downloads, camera / mic permission, alerts, preview windows, offline |
 | `Sources/Access.swift` | `/api/my-access`, sign-in cookies (kept in the Keychain, never the password), sign out |
 | `Sources/HomeView.swift`, `RootView.swift`, `Theme.swift` | the app's own screens and look |
-| `Resources/shim.js` | helper put into the website's pages (printing, PdfStudio calls, files into TrivediAI, buttons under answers) |
+| `Resources/shim.js` | helper put into the website's pages (printing, PdfStudio calls, files into TrivediAI, buttons under answers, the back swipe) |
 | `TRIVEDIAI-PARITY.md`, `appstore/` | what matches the old app; App Store listing drafts and review risks |
 
 Look (same as the Android app): no bar of the app's own over Ledger Desk, PdfStudio or TrivediAI (the page leads). On iPhone, Home has a
@@ -27,6 +27,9 @@ The neutral "Sign in to Trivedi" card (branch `unified-signin`) keeps the addres
 Sign-in: the website's `/signin` page. Its web view then becomes Ledger Desk's, so the books it unlocked stay unlocked. After iOS closes the app,
 Ledger Desk asks for the password once again (the books' key lives only in the open page), as on Android.
 Downloads go to the app's own folder, visible in the Files app as "Trivedi". They stay after Sign out.
+
+A swipe from the left edge inside a tool asks the page to close what is on top (`window.trivediAI.back()`, `window.ledgerDesk.back()`,
+PdfStudio's hook); with nothing to close it goes back a page. Same rule as the Android Back button.
 
 ## Build and test
 
@@ -44,7 +47,7 @@ website's real styles around made-up words (copied from the Android app's demo p
    `IOS_SUITE_TESTFLIGHT` = `yes`. Without it the upload steps for this app are skipped. Then run "iPhone / iPad apps" (or push).
 4. TestFlight: add testers; try on a real iPhone and iPad: sign in with two-step, Trust this device, all three apps, mic, camera, Listen,
    downloads, printing, "Open in Trivedi", app lock.
-5. Website: add an in-account "Delete my account" button (see `appstore/README.md`, risks).
+5. Check "Delete my account" in the app on a real iPhone (it is live on the website; risks in `appstore/store-guideline-risks.md`).
 6. Listing: paste `appstore/` texts; screenshots iPhone 6.9" 1320x2868 and iPad 13" 2064x2752 (made-up data; the CI ones can be used
    once they show what the owner wants); create the demo login with made-up data and type it into App Store Connect.
 7. **The owner** clicks Save on App Privacy and Age Rating, and does the final Submit. Nobody else submits.

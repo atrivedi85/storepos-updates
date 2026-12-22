@@ -109,6 +109,8 @@ const tick = () => new Promise(r => setTimeout(r, 5));
   ok(page('ai', { trivediAI: { back: () => false } }).w.__trivediBack() === false, 'TrivediAI had nothing to close');
   ok(page('pdf', { pdfAndroidBack: () => true }).w.__trivediBack() === true, "PdfStudio's hook");
   ok(page('ai').w.__trivediBack() === false, 'a page without a hook');
+  ok(page('ledger', { ledgerDesk: { ready: true, back: () => true } }).w.__trivediBack() === true, "Ledger Desk's own hook closed something");
+  ok(page('ledger', { ledgerDesk: { ready: true, back: () => false } }).w.__trivediBack() === false, "Ledger Desk's own hook had nothing to close");
   const done = [];
   const books = found => page('ledger', { ledgerDeskApp: { closeModal: () => done.push('modal') }, document: { head: { appendChild() { } }, createElement: () => ({}), addEventListener() { }, body: null, querySelector: q => found[q] || null } }).w.__trivediBack();
   ok(books({ 'dialog[open]': { close: () => done.push('sheet') } }), 'Ledger: a sheet');
