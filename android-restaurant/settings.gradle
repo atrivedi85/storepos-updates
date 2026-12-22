@@ -1,0 +1,8 @@
+pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+dependencyResolutionManagement {
+  repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+  repositories { google(); mavenCentral() }
+}
+rootProject.name = "RestaurantDeskTablet"
+include ':app'
+include ':fakepc'   // test helper only (pretends to be the restaurant PC on the emulator); never given to anyone
