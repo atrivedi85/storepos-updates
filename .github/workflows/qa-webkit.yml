@@ -1,0 +1,63 @@
+# QA only (branch qa-webkit): looks at the owner's pages in the iPhone's browser engine with made-up data.
+# Publishes nothing to the website. Pictures and findings go to the branch qa-webkit-shots.
+name: QA in WebKit (iPhone engine)
+on:
+  push:
+    branches: [qa-webkit]
+    paths: ['.github/workflows/qa-webkit.yml', 'cloud/test/webkit/**']
+permissions:
+  contents: write
+jobs:
+  look:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: now, os: macos-latest, pw: '1.63.0', devices: 'ip15,se,max,ipad,ipadpro', orient: 'p,l', modes: 'web,app' }
+          - { name: ios18, os: ubuntu-22.04, pw: '1.49.1', devices: 'ip15', orient: 'p', modes: 'app' }
+          - { name: ios17, os: ubuntu-22.04, pw: '1.44.1', devices: 'ip15', orient: 'p', modes: 'app' }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Test helpers and WebKit
+        run: |
+          sudo mkdir -p /opt/npm-tools && sudo chown "$USER" /opt/npm-tools
+          npm install --prefix /opt/npm-tools --no-audit --no-fund ws@8 jsdom@24 playwright@${{ matrix.pw }}
+          cd /opt/npm-tools && npx playwright install --with-deps webkit
+      - name: Build the pages
+        run: |
+          (cd pdfstudio && npm ci --ignore-scripts --no-audit --no-fund && node build.mjs)
+          bash cloud/build-public.sh
+      - name: Look at every screen
+        run: |
+          mkdir -p qa-out
+          DEVICES=${{ matrix.devices }} ORIENT=${{ matrix.orient }} MODES=${{ matrix.modes }} node --no-warnings --import ./cloud/test/hooks.mjs cloud/test/webkit/qa-webkit.mjs qa-out 2>&1 | tee qa-out/log.txt
+      - name: Checks for the fixes, in WebKit
+        if: always()
+        run: |
+          if [ -f cloud/test/webkit/fixes.mjs ]; then ENGINE=webkit node --no-warnings --import ./cloud/test/hooks.mjs cloud/test/webkit/fixes.mjs 2>&1 | tee qa-out/fixes.txt; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qa-${{ matrix.name }}
+          path: qa-out
+  publish:
+    needs: look
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: ${{ runner.temp }}/shots
+      - name: Put pictures and findings on the branch qa-webkit-shots (one commit, replaced each time)
+        run: |
+          cd "${{ runner.temp }}/shots"
+          echo "run ${{ github.run_id }} commit ${{ github.sha }}" > RUN.txt
+          git init -q && git checkout -q -b qa-webkit-shots
+          git add -A && git -c user.name=qa-webkit -c user.email=noreply@github.com commit -qm "WebKit QA pictures for ${{ github.sha }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" qa-webkit-shots
