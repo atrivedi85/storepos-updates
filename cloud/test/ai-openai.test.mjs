@@ -279,6 +279,11 @@ test('nothing from a conversation is stored or logged: only which key, when, how
   isErr(await ask({ messages: U(SECRET + ' FAIL') }), 503, 'ai_offline');
   isErr(await ask({ messages: U(SECRET), n: 3 }), 400, 'invalid_request_error');
   assert.ok(seen.some(q => JSON.stringify(q).includes(SECRET)), 'the model did get the words');
+  // even when something unexpected breaks inside, the answer keeps its shape and the log gets nothing
+  const real = L.findUser; let broke = 0;
+  L.findUser = () => { broke++; throw new Error('boom ' + SECRET); };
+  try { isErr(await ask({ messages: U(SECRET) }), 503, 'ai_offline'); } finally { L.findUser = real; }
+  assert.equal(broke, 1);
   const words = /ZEBRA|kitchen|Secret menu|note_order/i;
   for (const t of L.rows("SELECT name FROM sqlite_master WHERE type='table'")) assert.ok(!words.test(JSON.stringify(L.rows('SELECT * FROM "' + t.name + '"'))), 'found conversation words in table ' + t.name);
   assert.ok(!words.test(JSON.stringify([...(L.oai ? [...L.oai.hits.keys()] : [])])));

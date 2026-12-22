@@ -192,8 +192,12 @@ function shape(r, q) {   // what the model asked for, in the OpenAI shapes
 
 // ---------- the doorway ----------
 export async function aiOpenAI(L, req, url, H, ip) {
+  if (!url.pathname.startsWith('/api/tai/v1/')) return null;
+  // Whatever goes wrong inside, the answer keeps the error shape and nothing is written to the log (an error text could carry words of the request).
+  try { return await doorway(L, req, url, H, ip); } catch (e) { return oerr(H, 503, 'ai_offline', SAY.silent); }
+}
+async function doorway(L, req, url, H, ip) {
   const p = url.pathname;
-  if (!p.startsWith('/api/tai/v1/')) return null;
   const M = mem(L), now = H.now();
   // 1. the key (the website cookie is never looked at here)
   const lockout = (M.bad.get(ip) || []).filter(t => now - t < 300000);
