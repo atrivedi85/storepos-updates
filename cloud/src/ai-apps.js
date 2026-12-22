@@ -8,10 +8,12 @@
 // How a question round-trips (same path as /api/tai/part for the other tools): the Mac's model asks for a tool -> the Mac's answer says "ask": {n, tool, args}
 // -> the page polls /api/tai/part -> THIS file runs the lookup with the person's own rights (never a public HTTP call with their cookie) -> the short text result
 // goes back to the Mac (RPC ai_tool) -> the model writes the answer. The page gets a small "src" chip ("From Hotel Desk · Evansville Inn & Suites").
+// Dec 2026: the person's own Gmail / other mailbox and calendar are two more "apps" (mail_*, calendar_*; ai-connect.js).
 // Hard limits: read only, only apps the login has switched on (appOn), only places that login can open, short plain text (a few KB), never a card number,
 // an ID, a phone number, an e-mail or a password (hotel-assist.js lookup blanks long digit runs and only sends the fields named there).
 import { appOn } from './accounts.js';
 import { boUser } from './office.js';
+import { connected, connLookup, CONNECT_APPS, CONNECT_TOOLS } from './ai-connect.js';   // the person's own Gmail / calendar (read only)
 
 export const APP_NAMES = { hotel: 'Hotel Desk', pos: 'Store POS', office: 'Back Office' };
 export const TOOL_APP = { hotel_numbers: 'hotel', hotel_stays: 'hotel', store_sales: 'pos', office_payouts: 'office' };
@@ -80,6 +82,7 @@ export async function appsList(L, me, H) {
 export async function allowedFor(L, me, H, wanted) {   // -> { apps: ['hotel',...], places: { hotel: [names], ... } }
   const want = new Set((Array.isArray(wanted) ? wanted : []).map(String)), have = await appsList(L, me, H), out = { apps: [], places: {} };
   for (const a of have) if (want.has(a.id)) { out.apps.push(a.id); out.places[a.id] = a.places.slice(0, 8); }
+  for (const [id, names] of Object.entries(connected(L, me.username))) if (want.has(id)) { out.apps.push(id); out.places[id] = names; }   // connected = the person said yes; never cached
   return out;
 }
 
@@ -148,17 +151,17 @@ async function officeLookup(L, me, H, a) {
 }
 
 // One lookup for the person who asked. `enabled` = the apps the page left switched on for this question (stored when the question was asked).
-export async function runLookup(L, me, H, enabled, tool, args) {
-  const app = TOOL_APP[tool];
+export async function runLookup(L, me, H, enabled, tool, args, tz) {
+  const app = TOOL_APP[tool] || CONNECT_TOOLS[tool];
   if (!app) return fail('That lookup does not exist.');
   const a = args && typeof args === 'object' && !Array.isArray(args) ? args : {};
-  if (!(enabled || []).includes(app)) return fail(APP_NAMES[app] + ' is switched off for TrivediAI in this chat. Tell the person they can switch it on under Your apps.');
+  if (!(enabled || []).includes(app)) return fail((APP_NAMES[app] || CONNECT_APPS[app]) + ' is switched off for TrivediAI in this chat. Tell the person they can switch it on under Your apps.');
   if ((app === 'hotel' && !appOn(me, 'hotel')) || (app === 'pos' && !appOn(me, 'pos'))) return fail(APP_NAMES[app] + ' is not turned on for this login.');
   const t = H.now(), hits = (L.aiAppHits = L.aiAppHits || new Map()), mine = (hits.get(me.username) || []).filter(x => x > t - 60e3);
   if (mine.length >= 30) return fail('Too many lookups this minute. Wait a moment.');
   mine.push(t); hits.set(me.username, mine); if (hits.size > 300) hits.clear();
   try {
-    const r = tool === 'store_sales' ? await posLookup(L, me, H, a) : tool === 'office_payouts' ? await officeLookup(L, me, H, a) : await hotelLookup(L, me, H, tool, a);
+    const r = CONNECT_TOOLS[tool] ? await connLookup(L, me, tool, a, tz, H.now()) : tool === 'store_sales' ? await posLookup(L, me, H, a) : tool === 'office_payouts' ? await officeLookup(L, me, H, a) : await hotelLookup(L, me, H, tool, a);
     return r.ok ? { ...r, text: r.text.replace(CARDISH, '[removed]') } : r;
   } catch (e) { return fail('The lookup did not work just now.'); }
 }

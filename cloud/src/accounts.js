@@ -183,6 +183,7 @@ function renameEverywhere(L, from, to) {
   const x = (q, ...a) => L.sql.exec(q, ...a);
   x('UPDATE sessions SET user=? WHERE user=?', to, from);
   x('UPDATE usettings SET username=? WHERE username=?', to, from);
+  x('UPDATE tai_conn SET user=? WHERE user=?', to, from);   // connected Gmail / calendar follow too
   x('UPDATE tai_chat SET user=? WHERE user=?', to, from); x('UPDATE tai_proj SET user=? WHERE user=?', to, from);   // TrivediAI saved chats follow the new sign-in name
   x('UPDATE companies SET owner=? WHERE owner=?', to, from);
   for (const r of L.rows('SELECT file, keys FROM companies')) {
