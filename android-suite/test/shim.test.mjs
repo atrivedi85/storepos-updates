@@ -34,7 +34,7 @@ const tick = () => new Promise(r => setTimeout(r, 5));
   await w.fetch('/api/tai/ad', { method: 'POST', body: '{}' });
   await w.fetch('/api/tai/chats');
   await tick();
-  assert.deepEqual(sent, [{ t: 'job', job: 'j1', mode: 'video', state: 'waiting' }, { t: 'job', job: 'j1', mode: '', state: 'done' }, { t: 'job', job: 'a1', mode: 'ad', state: 'planning' }]); passed++;
+  assert.deepEqual(sent.filter(m => m.t !== 'layout'), [{ t: 'job', job: 'j1', mode: 'video', state: 'waiting' }, { t: 'job', job: 'j1', mode: '', state: 'done' }, { t: 'job', job: 'a1', mode: 'ad', state: 'planning' }]); passed++;
 }
 { // the mic: the page's own speech code gets the phone's words
   const { w, sent } = page('ai', { __trivediSpeech: true });
@@ -90,7 +90,7 @@ const tick = () => new Promise(r => setTimeout(r, 5));
   };
   const old = run('ledger', { path: '/books/' });
   ok(old.css().includes('.mobile-nav{grid-row:1'), "today's Ledger Desk still gets the skin");
-  ok(!old.sent.some(m => m.t === 'layout'), 'and it claims no layout of its own');
+  ok(old.sent.filter(m => m.t === 'layout').map(m => m.own).join() === 'false', 'and it says once that it has no layout of its own');
   for (const [tool, path, how] of [['ledger', '/books/', { cls: ['inapp'] }], ['pdf', '/pdfstudio/app/', { cls: ['mob', 'inapp'] }], ['ai', '/ai/', { ai: { inApp: true } }], ['ai', '/ai/', { data: { inapp: '1' } }]]) {
     const n = run(tool, { path, ...how });
     ok(n.css() === n.w.__trivediSkin.list.always && !/mobile-nav|mh-nav|\.dk|#topbar/.test(n.css()), 'redesigned page is left alone: ' + tool);

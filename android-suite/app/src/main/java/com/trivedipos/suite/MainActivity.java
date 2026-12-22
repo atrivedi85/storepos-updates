@@ -343,7 +343,8 @@ public class MainActivity extends Activity {
     private void tellInset(Pane p) {
         if (p == null || p.web == null) return;
         boolean shown = appsRow.getVisibility() == View.VISIBLE && screen == Screen.TOOL && panes.get(current) == p;
-        p.web.evaluateJavascript(SuiteLogic.insetScript(SuiteLogic.bottomInset(shown, p.ownLayout, widthDp())), null);
+        int px = SuiteLogic.bottomInset(shown, p.ownLayout, widthDp());
+        p.web.evaluateJavascript(SuiteLogic.insetScript(px), demo ? v -> p.web.evaluateJavascript("document.documentElement.style.getPropertyValue('--app-bottom-inset')", got -> Log.i(TAG, "inset told " + px + " page has " + got)) : null);
     }
 
     private int widthDp() { return getResources().getConfiguration().screenWidthDp; }
@@ -1018,7 +1019,8 @@ public class MainActivity extends Activity {
             switch (t) {
                 case "pull": p.canPull = m.optBoolean("ok"); break;
                 case "chrome": p.chrome = SuiteLogic.parseColor(m.optString("color")); if (screen == Screen.TOOL && panes.get(current) == p || screen == Screen.SIGNIN && p == gate) updateBars(); break;
-                case "layout": p.ownLayout = m.optBoolean("own"); if (screen == Screen.TOOL && panes.get(current) == p) updateBars(); break;
+                case "layout": p.ownLayout = m.optBoolean("own");   // each new page says for itself (not reset on page start: that can arrive after this)
+                    if (demo) Log.i(TAG, "layout own " + p.ownLayout); if (screen == Screen.TOOL && panes.get(current) == p) updateBars(); break;
                 case "save": {
                     String mime = m.optString("mime");
                     files.save(Base64.decode(m.optString("data"), Base64.DEFAULT), mime, SuiteLogic.fileName(m.optString("name"), null, null, mime), null);
@@ -1085,7 +1087,6 @@ public class MainActivity extends Activity {
                 if (!(o instanceof Pane)) return;
                 Pane p = (Pane) o;
                 p.failed = false;
-                p.ownLayout = false;   // the new page says for itself
                 hideError(p);
                 // in case the page moved on without asking: signed in
                 if (p == gate && url != null && SuiteLogic.route(url).kind == SuiteLogic.Kind.ACCOUNT && "/account".equals(Uri.parse(url).getPath())) { view.stopLoading(); CookieManager.getInstance().flush(); checkAccess(true); }

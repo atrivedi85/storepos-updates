@@ -72,7 +72,7 @@
     if (window.trivediAI && window.trivediAI.inApp) return true;
     return !!(SKIN.signinPaths.test(path) && document.querySelector && document.querySelector('.card .tv-mark'));
   }
-  var sheet = null, own = false;
+  var sheet = null, own = null;   // every page tells the app once, either way, and again if it changes
   function layout() {
     var now = announced();
     if (now === own || !sheet) return;

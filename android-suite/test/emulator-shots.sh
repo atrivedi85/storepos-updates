@@ -50,10 +50,13 @@ for s in home grey ai; do start $s 9; shot tablet-$s; done
 adb shell wm size reset; adb shell wm density reset
 adb shell ls -l /sdcard/Download > out/downloads.txt 2>&1
 adb shell dumpsys package $P | grep -E "ShareToAi|OpenInPdf" | head -20 > out/entries.txt
-adb logcat -d | grep -E "TrivediSuite|SELFTEST|AndroidRuntime|FATAL" | tail -100 > out/log.txt || true
+adb logcat -d | grep -E "TrivediSuite|SELFTEST|AndroidRuntime|FATAL" > out/all-log.txt || true
+tail -100 out/all-log.txt > out/log.txt
 cat out/downloads.txt out/entries.txt out/log.txt
 adb logcat -d | grep -q "FATAL EXCEPTION" && { adb logcat -d | grep -A30 "FATAL EXCEPTION" | head -60; exit 1; }
 for f in "suite selftest.csv" "suite selftest data.txt" "suite selftest.pdf"; do grep -q "$f" out/downloads.txt || { echo "MISSING download: $f"; exit 1; }; done
 for w in "shared file suite shared.csv 12" "shared text please check this" "opened suite shared.pdf 12" "speech recognition" "shortcut ASK" "shortcut SCAN" "scan pressed"; do grep -q "$w" out/log.txt || { echo "MISSING self-test line: $w"; exit 1; }; done
 grep -q ShareToAi out/entries.txt && grep -q OpenInPdf out/entries.txt || { echo "MISSING share entries"; exit 1; }
+# a redesigned page must be told how much the Apps row covers, and have it
+grep -q "inset told 40 page has \"40px\"" out/all-log.txt || { echo "MISSING: the redesigned page was not given the bottom inset"; exit 1; }
 echo "self-test passed"
