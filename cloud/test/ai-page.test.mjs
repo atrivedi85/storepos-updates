@@ -27,7 +27,7 @@ async function openPage(parts, opts = {}) {
   const reply = (obj, status = 200) => Promise.resolve({ ok: status < 400, status, json: async () => obj, text: async () => JSON.stringify(obj) });
   w.fetch = (url, o = {}) => {
     const u = String(url), method = o.method || 'GET', body = o.body ? JSON.parse(o.body) : null; calls.push({ method, url: u, body });
-    if (u.startsWith('/api/tai/status')) return reply({ can: true, name: 'tester', online: true, ready: true, models: [{ name: 'qwen:latest' }], media: true, ad: false, doc: false, ...(opts.helpers ? { desk: { allowed: opts.helpers.allowed !== false } } : {}), ...opts.status });
+    if (u.startsWith('/api/tai/status')) return reply({ can: true, name: 'tester', online: true, ready: true, models: [{ name: 'qwen:latest' }], media: opts.noMedia ? null : true, mediaAllowed: !opts.noMedia, ad: false, doc: false, ...(opts.helpers ? { desk: { allowed: opts.helpers.allowed !== false } } : {}), ...opts.status });
     if (u.startsWith('/api/tai/chats/save')) return reply({ ok: true });
     if (u.startsWith('/api/tai/chats')) return reply({ chats: [], projects: [] });
     if (u.startsWith('/api/tai/report')) return reply(...(opts.report ? opts.report(u, method, body) : [{ ok: true }]));
@@ -544,4 +544,19 @@ test('code page on a phone: the chat page\'s look, big buttons, and in the app n
     assert.match(code, /html\.inapp [^{]*\.webonly\{display:none!important\}/);
     assert.match(code, /html\.ph \.ib\{width:44px;height:44px/);
   } finally { w.close(); }
+});
+
+test('pictures switched off for this login: no picture or video ideas or buttons, and no picture job is asked for', async () => {
+  const p = await openPage([{ text: 'Pictures and video are not turned on for your login. Ask the account owner.', next: 1, done: true }], { noMedia: true, phone: true });
+  try {
+    const d = p.w.document;
+    assert.ok(!/Make a picture|Make a video/.test(d.querySelector('#app').textContent), 'no picture or video ideas');
+    d.querySelector('#clip').click();
+    assert.ok(!/Make a (picture|video)/.test([...d.querySelectorAll('[data-tsay]')].map(x => x.getAttribute('data-tsay')).join(' ')), 'no picture rows behind +');
+    assert.equal(d.querySelector('#modes [data-mode="image"], #modes [data-mode="video"], #modes [data-mode="ad"]'), null);
+    await p.ask('make a picture of a dog');
+    assert.ok(await until(() => p.thread().includes('Ask the account owner.')));
+    assert.ok(!p.calls.some(c => c.url.startsWith('/api/tai/media')), 'no picture job asked for');
+    assert.deepEqual(p.errors, [], p.errors.join(' | '));
+  } finally { p.close(); }
 });

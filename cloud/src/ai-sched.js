@@ -15,7 +15,7 @@
 import { studioRpc } from './studio.js';
 import { appOn } from './accounts.js';
 import { checkPrompt, wantsUncensored, safeLists, modelFor } from './ai-safety.js';   // Dec 21 2026
-import { SYSTEM, NO_MEDIA, CHAT_MAX, cleanMake, mediaInfo, models, W, bare, tag, tagJob } from './ai.js';
+import { SYSTEM, NO_MEDIA, NO_MEDIA_OFF, MEDIA_OFF, CHAT_MAX, cleanMake, mediaInfo, models, W, bare, tag, tagJob } from './ai.js';
 
 export const MAX_TASKS = 10, MAX_PROMPT = 2000, RETRY_WINDOW = 2 * 3600 * 1000, RETRY_EVERY = 2 * 60 * 1000, POLL_EVERY = 4000, MAX_RUN = 25 * 60 * 1000, MAX_START = 3;
 const REPEATS = ['once', 'daily', 'weekdays', 'weekly', 'monthly'];
@@ -221,6 +221,8 @@ async function finishRun(L, t, user, r, now, D) {
   }
   if (r.error && !text && !mdJob) {   // the Mac stopped without an answer
     msgs.push({ role: 'assistant', content: '', srv: key, sched: lab, at: now, error: String(r.error) });
+  } else if (!allow && cleanMake(r.make) && !text.includes(MEDIA_OFF)) {   // the task asked for a picture or video, and this login may not make them
+    msgs.push({ role: 'assistant', content: '', srv: key + 'm', sched: lab, at: now, error: MEDIA_OFF });
   } else if (!text && !mdJob && msgs.length === 1) msgs.push({ role: 'assistant', content: '', srv: key, sched: lab, at: now, error: 'No answer came back.' });
   addToChat(L, t, msgs, now);
   keep(L, t, now, { last: now, note: r.error && !text && !mdJob ? 'It stopped with a problem: ' + String(r.error).slice(0, 150) : 'Ran at ' + new Date(now).toISOString().slice(0, 16).replace('T', ' ') + ' UTC' });
@@ -252,7 +254,7 @@ async function stepRun(L, t, user, now, D, st) {
     const allow = !!user.admin || appOn(user, 'aimedia'), mi = allow ? mediaInfo(L) : null, canMake = { image: !!(mi && mi.ready && mi.image), video: !!(mi && mi.ready && mi.video) };
     let notes = '';
     if (t.proj) { const pr = one(L.sql, 'SELECT name, notes FROM tai_proj WHERE user=? AND id=?', t.user, t.proj); if (pr && pr.notes.trim()) notes += '\n\nThis chat is in the person\'s project "' + pr.name + '". Their notes for the project (follow them):\n' + pr.notes; }
-    if (!canMake.image && !canMake.video) notes += NO_MEDIA;
+    if (!allow) notes += NO_MEDIA_OFF; else if (!canMake.image && !canMake.video) notes += NO_MEDIA;
     notes += '\n\nThis is a scheduled task: the person asked for it to run by itself (' + describe(t) + '), and nobody is waiting to answer questions. Do the whole task now and give the finished result. Do not ask questions and do not offer options.';
     let err = null;
     for (const w of order) {

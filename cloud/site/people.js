@@ -5,7 +5,7 @@
 (function () {
   'use strict';
   var box = document.getElementById('people'); if (!box) return;
-  var APPS = [['books', 'Ledger Desk'], ['pos', 'Store POS back office'], ['pdf', 'PdfStudio'], ['draft', 'DraftStudio'], ['math', 'Kids Math'], ['hotel', 'Hotel Desk'], ['fly', 'FlyFast'], ['ai', 'TrivediAI']]   // Dec 19 2026 (owner): one TrivediAI box gives chat, pictures/video/ads, coding and desktop helpers;
+  var APPS = [['books', 'Ledger Desk'], ['pos', 'Store POS back office'], ['pdf', 'PdfStudio'], ['draft', 'DraftStudio'], ['math', 'Kids Math'], ['hotel', 'Hotel Desk'], ['fly', 'FlyFast'], ['ai', 'TrivediAI'], ['aimedia', 'Pictures, video and ads (TrivediAI)']]   // the TrivediAI box gives chat, coding and desktop helpers; pictures/video/ads are their own box (Dec 21 2026), off for new people;
   var users = null, note = '', ok = true, pick = {}, find = '', busy = false, boPlaces = [], boMem = {};   // Back Office (trivedipos.com/office): the hotels set up there, and who is a manager of which (place id + '|' + user)
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   function api(method, path, body) {
@@ -68,8 +68,10 @@
     Array.prototype.forEach.call(box.querySelectorAll('input[data-app]'), function (c) {
       c.onchange = function () {
         var n = c.dataset.u, k = c.dataset.app, on = c.checked, name = APPS.filter(function (a) { return a[0] === k; })[0][1];
-        if (c.dataset.pick) { (pick[n] = pick[n] || {})[k] = on; return; }
-        var o = {}; o[k] = on;
+        var other = k === 'aimedia' && on ? 'ai' : k === 'ai' && !on ? 'aimedia' : '';   // pictures need TrivediAI; TrivediAI off takes pictures with it
+        var oc = other && box.querySelector('input[data-app="' + other + '"][data-u="' + n.replace(/"/g, '\\"') + '"]');
+        if (c.dataset.pick) { (pick[n] = pick[n] || {})[k] = on; if (oc) { oc.checked = on; pick[n][other] = on; } return; }
+        var o = {}; o[k] = on; if (oc && oc.checked !== on) o[other] = on;
         act(api('POST', '/api/admin/apps', { username: n, apps: o }).then(function () { return name + (on ? ' turned on for ' : ' turned off for ') + byU(n).name + '.'; }));
       };
     });

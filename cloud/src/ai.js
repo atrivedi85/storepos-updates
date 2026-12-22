@@ -74,6 +74,8 @@ function pageNote(pg, desktop, android) {
     'Here is the current page:\n```html\n' + html + '\n```';
 }
 export const NO_MEDIA = '\n\nYou cannot make pictures or videos for this person right now. If they ask for one, say so plainly and do not pretend to have made it.';
+export const MEDIA_OFF = 'Pictures and video are not turned on for your login. Ask the account owner.';   // the 'aimedia' switch is off
+export const NO_MEDIA_OFF = '\n\nPictures, video and ads are turned off for this person\'s login. If they ask for one, answer: "' + MEDIA_OFF + '" Do not pretend to have made it.';
 export function trimHistory(msgs) {   // keeps the newest messages that fit MAX_MSGS / MAX_CHARS; a too-long older message is cut short with a note
   for (const m of msgs.slice(0, -1)) if (m.content.length > MAX_ONE) m.content = m.content.slice(0, 2000) + '\n[... the rest of this earlier message was left out because it was very long ...]';
   while (msgs.length > MAX_MSGS || (msgs.length > 1 && msgs.reduce((n, m) => n + m.content.length, 0) > MAX_CHARS)) msgs.splice(0, 1);
@@ -166,8 +168,8 @@ export async function aiUser(L, req, p, me, H) {
   }
   if (p === '/api/tai/report' || p === '/api/tai/reports' || p === '/api/tai/reports/done') return reports(L, req, p, me, H, can);
   if (p === '/api/tai/status' && req.method === 'GET') {
-    if (!can) return H.json(200, { can: false, name: me.name, build: { allowed: codeOk }, desk: { allowed: deskOk } });
-    if (!studioOnline(L) && !studioOnline(L, 'pc')) return H.json(200, { can: true, name: me.name, admin: !!me.admin, online: false, models: [], build: { allowed: codeOk }, desk: { allowed: deskOk } });
+    if (!can) return H.json(200, { can: false, mediaAllowed: media, name: me.name, build: { allowed: codeOk }, desk: { allowed: deskOk } });
+    if (!studioOnline(L) && !studioOnline(L, 'pc')) return H.json(200, { can: true, mediaAllowed: media, name: me.name, admin: !!me.admin, online: false, models: [], build: { allowed: codeOk }, desk: { allowed: deskOk } });
     try {
       const every = await models(L), showAll = wantsUncensored(L.sql, me), ms = safeLists(every, showAll), mac = ms.mac, pc = ms.pc;
       const hidden = new Set(Object.values(every).flatMap(c => (c.models || []).filter(uncensored).map(m => m.name))).size;
@@ -184,10 +186,10 @@ export async function aiUser(L, req, p, me, H) {
       const ci = (studioInfo(L) || {}).code || null;   // Code mode: the site owner only
       const code = me.admin ? (ci ? { ready: !!ci.ready, why: String(ci.why || '').slice(0, 200), model: String(ci.model || ''), tests: !!ci.tests, vision: String(ci.vision || ''), projects: (ci.projects || []).slice(0, 30).map(x => ({ id: String(x.id), name: String(x.name) })) } : { ready: false, why: 'Update Trivedi Home on the Mac to use Code mode.', projects: [] }) : null;
       const schedMail = !!((L.cfg().mail || {}).user && /^[^\s@<>()"',;:]+@[^\s@<>()"',;:]+\.[A-Za-z]{2,}$/.test(String(me.email || '').trim()));
-      return H.json(200, { can: true, name: me.name, admin: !!me.admin, schedMail, online: true, ready: !!r.ready, models: (r.models || []).slice(0, 30), busy: r.busy || 0, max: r.max || 0, media: mediaSt, ad, doc, code, build: { allowed: codeOk }, desk: { allowed: deskOk },
+      return H.json(200, { can: true, mediaAllowed: media, name: me.name, admin: !!me.admin, schedMail, online: true, ready: !!r.ready, models: (r.models || []).slice(0, 30), busy: r.busy || 0, max: r.max || 0, media: mediaSt, ad, doc, code, build: { allowed: codeOk }, desk: { allowed: deskOk },
         computers: me.admin ? { mac: !!mac, pc: !!pc } : undefined, uncensored: me.admin ? { on: showAll, count: hidden } : undefined });
     }
-    catch (e) { return H.json(200, { can: true, name: me.name, admin: !!me.admin, online: false, models: [], why: e.message, build: { allowed: codeOk }, desk: { allowed: deskOk } }); }
+    catch (e) { return H.json(200, { can: true, mediaAllowed: media, name: me.name, admin: !!me.admin, online: false, models: [], why: e.message, build: { allowed: codeOk }, desk: { allowed: deskOk } }); }
   }
   // Code mode for the family (Dec 19 2026): the TrivediAI Desktop app builds websites and small apps in a folder on the person's own PC. The app sends the
   // task, the project's files and the last command's output; the Mac's coding model answers ONE next action. Own switch 'aicode' (not the chat switch).
@@ -367,7 +369,7 @@ export async function aiUser(L, req, p, me, H) {
       let r = null, w = order[0], last = null;
       const wants = b.auto === true, mi = media && wants ? mediaInfo(L) : null,   // only the website page (sends auto:true) can start what the AI makes; the Android app and old pages get plain chat
          canMake = { image: !!(mi && mi.ready && mi.image), video: !!(mi && mi.ready && mi.video) };   // which of make_picture / make_video the AI is given
-      if (wants && !canMake.image && !canMake.video) notes += NO_MEDIA;
+      if (!media) notes += NO_MEDIA_OFF; else if (wants && !canMake.image && !canMake.video) notes += NO_MEDIA;
       notes += pageNote(b.page, b.desktop === true, b.surface === 'android');
       const canDesk = b.desktop === true && deskOk && b.desk === true, canComp = b.desktop === true && deskOk && b.comp === true;   // Dec 19 2026: plain Chat takes over the browser / the PC in TrivediAI Desktop (only for logins with the desktop helpers)
       const apps = wants ? await allowedFor(L, me, H, b.apps) : { apps: [], places: {} };   // Dec 20 2026: only apps this login has AND the person left switched on
@@ -443,6 +445,7 @@ export async function aiUser(L, req, p, me, H) {
       if (memChips.length || r.memNext) { if (M.memN.size > 500) M.memN.clear(); M.memN.set(id, Number(r.memNext) || (M.memN.get(id) || 0) + (r.mem || []).length); }
       if (r.done) { if (M.run.get(me.username) === id) M.run.delete(me.username); }
       const make = media ? cleanMake(r.make) : null;   // the AI chose to make a picture or video: the page starts that job (only when this login may make them)
+      const offNote = !media && r.done && cleanMake(r.make) && !String(r.text || '').includes(MEDIA_OFF) ? MEDIA_OFF : '';   // it tried anyway: say why nothing was made
       const schedule = cleanSchedule(r.schedule);   // the AI chose to schedule a task: the page keeps it (it knows the person's time zone and chat)
       const use = cleanUse(r.use, { browser: deskOk, computer: deskOk });   // the AI chose to take over the browser or the PC: the desktop app starts that task (only when this login may use the helpers)
       const build = codeOk ? cleanBuild(r.build) : null;   // the AI chose to build a website: the desktop app starts Code mode (only when this login may build)
@@ -456,7 +459,7 @@ export async function aiUser(L, req, p, me, H) {
           if (res.ok && res.src) src = res.src;
         }
       }
-      return H.json(200, { ...(src ? { src } : {}), text: r.text || '', next: r.next || 0, done: !!r.done, ...(r.error ? { error: r.error } : {}), ...(make ? { make } : {}), ...(build ? { build } : {}), ...(use ? { use } : {}), ...(schedule ? { schedule } : {}), ...(memChips.length ? { mem: memChips } : {}), stats: r.stats || {}, thinking: !!r.thinking, ...(r.status ? { status: String(r.status).slice(0, 200) } : {}) });   // no empty "error": the Android app treats any "error" key as a failure ("Error 200", Dec 19 2026)
+      return H.json(200, { ...(src ? { src } : {}), text: (r.text || '') + offNote, next: r.next || 0, done: !!r.done, ...(r.error ? { error: r.error } : {}), ...(make ? { make } : {}), ...(build ? { build } : {}), ...(use ? { use } : {}), ...(schedule ? { schedule } : {}), ...(memChips.length ? { mem: memChips } : {}), stats: r.stats || {}, thinking: !!r.thinking, ...(r.status ? { status: String(r.status).slice(0, 200) } : {}) });   // no empty "error": the Android app treats any "error" key as a failure ("Error 200", Dec 19 2026)
     }
     if (p.startsWith('/api/tai/code')) {   // Code mode (Dec 16 2026): the site owner asks the Mac AI to change one of his projects; live only when he presses Make it live
       if (!me.admin) return H.json(403, { error: 'Code mode is only for the site owner.' });
@@ -489,7 +492,7 @@ export async function aiUser(L, req, p, me, H) {
       return H.json(404, { error: 'Not found' });
     }
     if (p.startsWith('/api/tai/ad') || p.startsWith('/api/tai/brand')) {   // Ad Maker and its brand kit: the site owner only, for now
-      if (!media) return H.json(403, { error: 'The Ad Maker is not turned on for your login. Ask the owner.' });
+      if (!media) return H.json(403, { error: MEDIA_OFF });
       // a new login under the name of a deleted one must not see the old brand kit before the Mac has removed it (account-delete.js)
       if (!me.admin && pendingFor(L, me.username, 'mac')) return H.json(503, { error: 'Old files under this name are still being removed from the AI computer. Try again later.' });
       const piece = async () => { const bytes = new Uint8Array(await req.arrayBuffer()); return bytes; };
@@ -545,7 +548,7 @@ export async function aiUser(L, req, p, me, H) {
     }
     if (p.startsWith('/api/tai/media') || p === '/api/tai/file' || p === '/api/tai/doc') {   // pictures and video: only logins with the box ticked; documents (Word, Excel, PowerPoint, PDF): everyone with TrivediAI
       // A person without the pictures box can still see, cancel and download their own documents (the Mac only answers for the asker's own jobs).
-      if (!media && !['/api/tai/doc', '/api/tai/media/job', '/api/tai/media/cancel', '/api/tai/file'].includes(p)) return H.json(403, { error: 'Pictures and video are not turned on for your login. Ask the owner.' });
+      if (!media && !['/api/tai/doc', '/api/tai/media/job', '/api/tai/media/cancel', '/api/tai/file'].includes(p)) return H.json(403, { error: MEDIA_OFF });
       if (p === '/api/tai/doc' && req.method === 'POST') {
         const b = await H.jbody(120000), prompt = String(b.prompt || '').trim(), kind = ['auto', 'word', 'excel', 'powerpoint', 'pdf'].includes(b.kind) ? b.kind : 'auto';
         if (!prompt) return H.json(400, { error: 'Say what document to make.' });
@@ -597,7 +600,7 @@ export async function aiUser(L, req, p, me, H) {
       await rpcOn(L, W(id), 'ai_stop', { id: bare(id) }); return H.json(200, { ok: true });
     }
   } catch (e) {
-    if (!media && ['/api/tai/media/job', '/api/tai/media/cancel', '/api/tai/file'].includes(p)) return H.json(403, { error: 'Pictures and video are not turned on for your login. Ask the owner.' });   // a login without the pictures box only reaches its own documents
+    if (!media && ['/api/tai/media/job', '/api/tai/media/cancel', '/api/tai/file'].includes(p)) return H.json(403, { error: MEDIA_OFF });   // a login without the pictures box only reaches its own documents
     return fail(H, e);
   }
   return H.json(404, { error: 'Not found' });
