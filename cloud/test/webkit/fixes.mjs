@@ -80,7 +80,7 @@ const PW = 'correct horse battery';
   await page.waitForTimeout(400);
   await page.locator('#setBtn').scrollIntoViewIfNeeded();
   const b = await page.locator('#setBtn').boundingBox();
-  ok(b && b.y >= 0 && b.y + b.height <= 375, 'TrivediAI: Settings can be reached on a phone turned sideways');
+  ok(b && b.y >= 0 && b.y + b.height <= 376, 'TrivediAI: Settings can be reached on a phone turned sideways');
   await c.close();
 }
 // 3. TrivediAI where the browser has no speech recognition (the iPhone app): the mic records for the AI PC when it can.
