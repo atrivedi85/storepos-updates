@@ -7,7 +7,7 @@ on:
     paths: ['restaurant/**', '.github/workflows/restaurant-windows.yml']
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write   # only to save the try-out pictures on the throw-away branch ci-restaurant-windows
 concurrency:
   group: restaurant-windows-${{ github.ref }}
   cancel-in-progress: true
@@ -62,10 +62,9 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $data = Get-ChildItem $env:APPDATA -Directory | Where-Object Name -match 'restaurant' | Select-Object -First 1
-          $db = Get-ChildItem $data.FullName -Recurse -Filter *.db | Where-Object FullName -notmatch 'backup' | Select-Object -First 1
-          "Database: $($db.FullName)"
-          Stop-Process -Name 'Restaurant Desk' -Force; Start-Sleep 4
+          $db = Get-Item "$env:APPDATA/Restaurant Desk/flo.db"
+          "Database: $($db.FullName) $($db.Length) bytes"
+          Stop-Process -Name 'Restaurant Desk' -Force -ErrorAction SilentlyContinue; Start-Sleep 4
           $setup = Get-ChildItem release/*.exe | Where-Object Name -notmatch 'uninst|elevate' | Select-Object -First 1
           Start-Process $setup.FullName -ArgumentList '/S' -Wait
           if (!(Test-Path $db.FullName)) { throw 'Database gone after installing again' }
@@ -74,6 +73,17 @@ jobs:
           if (!(Test-Path $db.FullName)) { throw 'Database gone after removing' }
           netsh advfirewall firewall show rule name="Restaurant Desk Tablets"; if (!$LASTEXITCODE) { throw 'Firewall rule left behind' }
           "Removed cleanly, database kept"; exit 0
+      - name: Save the pictures and log on the throw-away branch
+        if: always()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ -d try ] || exit 0
+          rm -rf "$RUNNER_TEMP/out" && cp -r try "$RUNNER_TEMP/out" && cd "$RUNNER_TEMP/out"
+          echo "run ${{ github.run_id }} commit ${{ github.sha }}" > info.txt
+          git init -q && git add . && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "try-out ${{ github.run_number }}"
+          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" HEAD:refs/heads/ci-restaurant-windows
       - uses: actions/upload-artifact@v4
         if: always()
         with:
