@@ -28,6 +28,7 @@ const OWNER_SETUP_HASH = '27e4aa6461035bfb3696c37c2efaae91f0a33baa6c67304aa92ac4
 // and slide: every day of use pushes them out again, and the cookie is re-sent, so people who keep using Trivedi apps are never signed out.
 const SESSION_DAYS = 400, TRUST_DAYS = 400;
 const CHUNK = 900000;
+const ATTACH_MAX = 5000;   // photos kept per company
 const ROLES = ['edit', 'view'];
 const now = () => Date.now();
 const stamp = () => new Date().toISOString().replace(/[:.]/g, '-');
@@ -605,6 +606,27 @@ export class Ledger extends DurableObject {
       const version = this.saveBooks(file, text); this.log(me.username, 'created company', file);
       return json(200, { file, version });
     }
+    // Photos kept with a company's entries (scanned bills and receipts). Each one is locked in the browser with its own key,
+    // and that key is inside the locked books: this server stores the locked bytes only and can't look at them.
+    if (p === '/api/attach') {
+      const file = q('file');
+      if (req.method === 'GET') {
+        this.access(me, file);
+        const id = q('id') || '', text = /^[a-f0-9]{24}$/.test(id) ? this.getBlob('att:' + file + ':' + id) : null;
+        return text ? json(200, JSON.parse(text)) : json(404, { error: 'That photo was not found.' });
+      }
+      if (req.method !== 'POST') return json(405, { error: 'Method not allowed.' });
+      const editAccess = () => { if (this.access(me, file).role === 'view') throw httpErr(403, 'You can only view this company. The photo was not saved.'); };
+      editAccess();
+      const b = await jbody(2e6);
+      editAccess();
+      if (!b || typeof b.iv !== 'string' || !/^[A-Za-z0-9+/=]{16}$/.test(b.iv) || typeof b.ct !== 'string' || !/^[A-Za-z0-9+/]+={0,2}$/.test(b.ct)) return json(400, { error: 'Only locked photos can be saved.' });
+      const prefix = 'att:' + file + ':';
+      if (this.one('SELECT COUNT(*) n FROM blobs WHERE substr(name,1,?)=?', prefix.length, prefix).n >= ATTACH_MAX) return json(409, { error: 'This company has the most photos it can keep.' });
+      const id = rnd(12).toString('hex');
+      this.putBlob(prefix + id, JSON.stringify({ iv: b.iv, ct: b.ct }));
+      return json(200, { id });
+    }
     if (p === '/api/companies/delete' && req.method === 'POST') {
       const b = await jbody();
       const a = this.access(me, b?.file);
@@ -615,6 +637,7 @@ export class Ledger extends DurableObject {
       this.ctx.storage.transactionSync(() => {
         this.sql.exec("DELETE FROM blobs WHERE name=? OR name IN (SELECT 'conflict:' || id FROM conflicts WHERE file=?)", 'books:' + a.file, a.file);
         this.sql.exec('DELETE FROM conflicts WHERE file=?', a.file);
+        this.sql.exec('DELETE FROM blobs WHERE substr(name,1,?)=?', ('att:' + a.file + ':').length, 'att:' + a.file + ':');
         this.sql.exec('DELETE FROM companies WHERE file=?', a.file);
         this.sql.exec("UPDATE usettings SET data=json_remove(data,'$.current') WHERE json_extract(data,'$.current')=?", a.file);
         this.log(me.username, 'deleted company', a.file);

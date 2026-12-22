@@ -100,6 +100,33 @@ export function taiInit(sql) {
   try { sql.exec("ALTER TABLE tai_chat ADD COLUMN proj TEXT NOT NULL DEFAULT ''"); } catch (e) { /* already there */ }
   try { sql.exec('ALTER TABLE tai_chat ADD COLUMN unread INTEGER NOT NULL DEFAULT 0'); } catch (e) { /* already there */ }   // Dec 19 2026: a scheduled task wrote into this chat and it was not opened yet
   schedInit(sql);
+  // "Report this answer" (Dec 21 2026): what people flag, for the owner of this TrivediAI to read. Only the owner can list or remove them.
+  sql.exec('CREATE TABLE IF NOT EXISTS tai_report(id TEXT PRIMARY KEY, user TEXT NOT NULL, name TEXT NOT NULL, chat TEXT NOT NULL, msg TEXT NOT NULL, reason TEXT NOT NULL, note TEXT NOT NULL DEFAULT \'\', answer TEXT NOT NULL DEFAULT \'\', at INTEGER NOT NULL)');
+}
+export const REPORT_REASONS = ['wrong', 'offensive', 'other'];
+const REPORT_HOUR = 10, REPORT_KEEP = 500;   // at most 10 reports an hour from one person; the newest 500 are kept
+async function reports(L, req, p, me, H, can) {
+  const sql = L.sql;
+  if (p === '/api/tai/report' && req.method === 'POST') {
+    if (!can) return H.json(403, { error: 'TrivediAI is not turned on for your login.' });
+    const b = await H.jbody(40000), text = (v, n) => (typeof v === 'string' ? v : '').slice(0, n);
+    const chat = chatId(b.chat), msg = /^[\w.-]{1,60}$/.test(String(b.msg || '')) ? String(b.msg) : '';
+    if (!chat || !msg || !REPORT_REASONS.includes(b.reason)) return H.json(400, { error: 'Pick a reason and try again.' });
+    const note = text(b.note, 1000).trim(), answer = text(b.answer, 4000);
+    const old = sql.exec('SELECT id FROM tai_report WHERE user=? AND chat=? AND msg=?', me.username, chat, msg).toArray()[0];   // the same answer twice: one report, updated
+    if (!old && sql.exec('SELECT COUNT(*) n FROM tai_report WHERE user=? AND at>?', me.username, Date.now() - 36e5).one().n >= REPORT_HOUR) return H.json(429, { error: 'That is a lot of reports in one hour. Try again later.' });
+    if (old) sql.exec('UPDATE tai_report SET reason=?, note=?, answer=?, at=? WHERE id=?', b.reason, note, answer, Date.now(), old.id);
+    else {
+      sql.exec('INSERT INTO tai_report(id,user,name,chat,msg,reason,note,answer,at) VALUES(?,?,?,?,?,?,?,?,?)', 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), me.username, String(me.name || me.username).slice(0, 80), chat, msg, b.reason, note, answer, Date.now());
+      sql.exec('DELETE FROM tai_report WHERE id NOT IN (SELECT id FROM tai_report ORDER BY at DESC LIMIT ?)', REPORT_KEEP);
+      if (L.log) L.log(me.username, 'reported a TrivediAI answer', b.reason);
+    }
+    return H.json(200, { ok: true });
+  }
+  if (!me.admin) return H.json(403, { error: 'Only the owner can do this.' });
+  if (p === '/api/tai/reports' && req.method === 'GET') return H.json(200, { reports: sql.exec('SELECT id, user, name, chat, msg, reason, note, answer, at FROM tai_report ORDER BY at DESC LIMIT ?', REPORT_KEEP).toArray() });
+  if (p === '/api/tai/reports/done' && req.method === 'POST') { const b = await H.jbody(); sql.exec('DELETE FROM tai_report WHERE id=?', String(b.id || '')); return H.json(200, { ok: true }); }
+  return H.json(404, { error: 'Not found' });
 }
 const chatId = s => (/^[a-z0-9]{4,40}$/.test(String(s || '')) ? String(s) : '');
 
@@ -125,6 +152,7 @@ export async function aiUser(L, req, p, me, H) {
     try { return H.json(200, await SPEECH.transcribe(L, me.username, b)); }
     catch (e) { return H.json(typeof e.code === 'number' ? e.code : 502, { error: e.message, ...(e.off ? { off: true } : {}), ...(e.update ? { update: true } : {}) }); }
   }
+  if (p === '/api/tai/report' || p === '/api/tai/reports' || p === '/api/tai/reports/done') return reports(L, req, p, me, H, can);
   if (p === '/api/tai/status' && req.method === 'GET') {
     if (!can) return H.json(200, { can: false, name: me.name, build: { allowed: codeOk }, desk: { allowed: deskOk } });
     if (!studioOnline(L) && !studioOnline(L, 'pc')) return H.json(200, { can: true, name: me.name, admin: !!me.admin, online: false, models: [], build: { allowed: codeOk }, desk: { allowed: deskOk } });

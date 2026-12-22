@@ -17,9 +17,47 @@ const I = {
   trash: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 002 2h6a2 2 0 002-2l1-12M9 7V4h6v3"/></svg>', pen: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></svg>',
   menu: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>', clip: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5l-8.6 8.6a5.5 5.5 0 01-7.8-7.8l8.6-8.6a3.7 3.7 0 015.2 5.2l-8.6 8.6a1.8 1.8 0 01-2.6-2.6l8-8"/></svg>',
   clock: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',
+  copy: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M15 5.5A1.5 1.5 0 0013.5 4H6a2 2 0 00-2 2v7.5A1.5 1.5 0 005.5 15"/></svg>',
+  sound: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5l4.5 4v-13l-4.500 4zM15.5 9a4 4 0 010 6M18 6.5a8 8 0 010 11"/></svg>',
+  share: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 7.5l4-4 4 4M6 11v7a2 2 0 002 2h8a2 2 0 002-2v-7"/></svg>',
+  again: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 12a7.5 7.5 0 11-2.2-5.3M19.5 3.5v4h-4"/></svg>',
+  more: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.5" cy="12" r="1.4" fill="currentColor"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><circle cx="18.5" cy="12" r="1.4" fill="currentColor"/></svg>',
+  flag: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4M5 5h11l-2 3.5 2 3.5H5"/></svg>',
+  gear: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></svg>',
+  down: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg>',
+  chev: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>',
+  search: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>',
+  image: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="10" r="1.6"/><path d="M5 18l5-5 3.5 3.500L17 13l3.500 3.500"/></svg>',
+  film: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5.5" width="17" height="13" rx="2.5"/><path d="M10 9.5v5l4.5-2.5z"/></svg>',
+  ad: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h3l8 4V6l-8 4zM18.500 9.500a3.500 3.500 0 010 5M7 14l1.500 5h2.500"/></svg>',
+  page: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l5 5v13H7a2 2 0 01-2-2V5a2 2 0 012-2zM14 3v5h5M9 13h6M9 17h6"/></svg>',
+  globe: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.500"/><path d="M3.500 12h17M12 3.500c3 3 3 14 0 17M12 3.500c-3 3-3 14 0 17"/></svg>',
+  screen: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M9 21h6M12 17v4"/></svg>',
+  code: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7l-5 5 5 5M15 7l5 5-5 5"/></svg>',
   cam: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l1.5-2h7L17 8h3a1 1 0 011 1v9a1 1 0 01-1 1H4a1 1 0 01-1-1V9a1 1 0 011-1z"/><circle cx="12" cy="13" r="3.5"/></svg>',
 };
 try { shut = JSON.parse(localStorage.getItem('tai.shut') || '{}') || {}; } catch (e) { /* none */ }
+/* ----- Where the page is running (Dec 21 2026) -----
+   "In app" = shown inside the owner's own Android / iPhone app. Any ONE of these says so:
+     1. the address has ?inapp=1 (remembered for the rest of the visit),
+     2. the browser name (user agent) has "TrivediApp" (both apps send "TrivediApp/<version>"),
+     3. the app set window.trivediApp before the page loaded.
+   In app the page hides what the app already shows (account button, brand, app download links).
+   The app may set the CSS variable --app-bottom-inset (for example "56px") on <html> when its own bar covers the bottom of the page.
+   Hooks for the app: window.trivediAI (see hooks() below). "Phone" = a window 600 px wide or less (class "ph" on <html>). */
+const ROOT = document.documentElement;
+function inAppNow() {
+  let v = false;
+  try { if (/[?&]inapp=1(&|$)/.test(location.search)) { v = true; sessionStorage.setItem('tai.inapp', '1'); } else v = sessionStorage.getItem('tai.inapp') === '1'; } catch (e) { /* private mode */ }
+  return v || !!window.trivediApp || /\bTrivediApp\b/.test(navigator.userAgent || '');
+}
+const INAPP = inAppNow();
+const media = q => (window.matchMedia ? window.matchMedia(q) : null);
+const PHONE_Q = media('(max-width: 600px)'), NARROW_Q = media('(max-width: 860px)');
+const phone = () => !!(PHONE_Q && PHONE_Q.matches), narrow = () => !!(NARROW_Q && NARROW_Q.matches);
+const pageClasses = () => { ROOT.classList.toggle('inapp', INAPP); ROOT.classList.toggle('ph', phone()); };
+pageClasses();
+const focusQ = () => { const q = $('#q'); if (q && !phone() && !INAPP) q.focus(); };   // on a phone the keyboard only opens when the person taps the box
 const eyesOn = () => !!(ST && (ST.models || []).some(m => /(^|[-:_])vl\b|vision|llava/i.test(m.name)));   // the picture reader is on the Mac
 let mode = 'chat', picked = false, attach = null, more = [], docs = [], shape = 'auto', secs = 5;   // attach: the first picture/video (or the ad recording); more: up to 7 more pictures; docs: files read into a chat question   // pictures and video (site owner): what the next message makes
 const PIECE = 4 * 1024 * 1024, PIC = /\.(jpe?g|jfif|png|webp|heic|heif|avif|gif|bmp|tiff?)$/i, VID = /\.(mp4|mov|m4v|webm|mkv|avi)$/i;
@@ -57,16 +95,22 @@ async function load() {
     save(true);
   }
 }
+let loadingId = '';   // the chat that is being fetched (a placeholder is on screen)
+const SKEL = '<div class="skel" role="status" aria-label="Loading the chat"><i class="u"></i><i></i><i></i><i class="s"></i><i class="u s"></i><i></i><i class="s"></i></div>';
 async function openChat(c) {
+  loadingId = '';
   if (!c.msgs || unreadIds.has(c.id)) {
+    if (!c.msgs) { loadingId = c.id; const col = $('#col'); col.dataset.key = ''; col._parts = null; col.innerHTML = SKEL; drawTitle(String(title(c)).slice(0, 80), ''); $('#jump').hidden = true; }
+    const want = loadingId;
     try {
       const r = await api('GET', 'chats/one?id=' + encodeURIComponent(c.id));
       if (!c.msgs) { c.msgs = fixMsgs(r.msgs || []); saved[c.id] = JSON.stringify(cleanMsgs(c.msgs)); } else mergeSrv(c, fixMsgs(r.msgs || []));
       unreadIds.delete(c.id);
     }
-    catch (e) { alert(e.message); return; }
+    catch (e) { if (want && loadingId !== want) return; loadingId = ''; drawThread(); alert(e.message); return; }
+    if (want && loadingId !== want) return;   // the person went somewhere else while it loaded
   }
-  cur = c; drawChats(); drawThread(); if (mediaOn() || docOn()) watch();
+  loadingId = ''; cur = c; drawChats(); drawThread(); if (mediaOn() || docOn()) watch();
 }
 function save(now) { clearTimeout(saveT); saveT = setTimeout(flush, now ? 0 : 700); }
 async function flush() {
@@ -147,18 +191,27 @@ function md(text, live) {
       if (/^html?$/i.test(head) && i < parts.length - 1 && isPage(code)) { out.push(fileCard('webpage', 'website.html', code)); return; }   // a whole page written in a plain html block is a web page too
       if (lineCount(code) >= FOLD_LINES) { out.push(blockCard(head, code)); return; }
       out.push('<div class="code"><div class="bar"><span>' + esc(lang || 'code') + '</span><button type="button" data-copy>Copy</button></div><pre><code>' + esc(code) + '</code></pre></div>'); return; }
-    let list = null; const flush = () => { if (list) { out.push('<' + list.t + '>' + list.items.map(x => '<li>' + x + '</li>').join('') + '</' + list.t + '>'); list = null; } };
+    let list = null, tbl = null;
+    const endT = () => {   // | a | b | with a |---| line under the first row: a table in its own sideways-scrolling box
+      if (!tbl) return; const rows = tbl; tbl = null;
+      const cells = l => l.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(x => x.trim());
+      if (rows.length < 2 || !/^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(rows[1])) { out.push('<p>' + rows.map(inline).join('<br>') + '</p>'); return; }
+      out.push('<div class="tbl" tabindex="0"><table><thead><tr>' + cells(rows[0]).map(x => '<th>' + inline(x) + '</th>').join('') + '</tr></thead><tbody>' + rows.slice(2).map(l => '<tr>' + cells(l).map(x => '<td>' + inline(x) + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>');
+    };
+    const flush = () => { if (list) { out.push('<' + list.t + '>' + list.items.map(x => '<li>' + x + '</li>').join('') + '</' + list.t + '>'); list = null; } };
     for (const blk of part.split(/\n{2,}/)) {
       const lines = blk.split('\n').filter(l => l.trim()); if (!lines.length) continue; let para = [];
       const endP = () => { if (para.length) { out.push('<p>' + para.join('<br>') + '</p>'); para = []; } };
       for (const l of lines) {
         let m;
+        if (/^\s*\|.*\|\s*$/.test(l)) { endP(); flush(); (tbl = tbl || []).push(l); continue; }
+        endT();
         if ((m = /^\s{0,3}#{1,4}\s+(.*)$/.exec(l))) { endP(); flush(); out.push('<h3>' + inline(m[1]) + '</h3>'); }
         else if ((m = /^\s*[-*•]\s+(.*)$/.exec(l))) { endP(); if (!list || list.t !== 'ul') { flush(); list = { t: 'ul', items: [] }; } list.items.push(inline(m[1])); }
         else if ((m = /^\s*\d+[.)]\s+(.*)$/.exec(l))) { endP(); if (!list || list.t !== 'ol') { flush(); list = { t: 'ol', items: [] }; } list.items.push(inline(m[1])); }
         else { flush(); para.push(inline(l)); }
       }
-      endP();
+      endP(); endT();
     }
     flush();
   });
@@ -179,31 +232,43 @@ const title = c => (c.msgs ? (c.msgs.find(m => m.role === 'user') || {}).content
 function shell() {
   // Dec 17 2026 (owner): looks like the Claude app, the same as TrivediAI Code: dark; projects with their chats, then the other chats;
   // the message box at the bottom with + (photos, files, camera), the mic and send.
-  app.innerHTML = `<div class="shell dk" id="sh"><aside class="side"><div class="brand"><span class="mark">${STAR}</span>TrivediAI</div>
+  ROOT.classList.add('tai-chat');
+  app.innerHTML = `<div class="shell dk" id="sh"><aside class="side" id="side" aria-label="Chats and settings"><div class="brand"><span class="mark">${STAR}</span>TrivediAI</div>
+      <label class="find">${I.search}<input type="search" id="find" class="tvfind" placeholder="Search chats" aria-label="Search chats" autocomplete="off" enterkeyhint="search"></label>
       <button type="button" class="snew" id="new">${I.plus}<span>New chat</span></button>
       <button type="button" class="snew" id="schBtn">${I.clock}<span>Scheduled</span><b class="sbadge" id="schCnt"></b><i class="udot" id="schDot" hidden></i></button>
       <div class="shead"><span>Projects</span><button type="button" class="ib" id="newProj" aria-label="New project" title="New project">${I.plus}</button></div>
       <nav class="tree" id="projs" aria-label="Projects"></nav>
       <div class="shead"><span>Chats</span></div>
       <div class="chats" id="chats"></div>
-      <div class="sfoot"><span id="stat"></span><span>${esc(ST.name || '')} · <a href="/account">My account</a> · <a href="/ai/android">Android app</a>${DESKTOP_LIVE ? ' · <a href="https://github.com/atrivedi85/storepos-updates/releases/download/trivediai-desktop-latest/TrivediAI-Setup.exe">Desktop app</a>' : ''} · <a href="/">Home</a></span></div></aside>
+      <div class="sfoot"><button type="button" class="me" id="setBtn" aria-label="Settings"><i aria-hidden="true">${esc((firstName()[0] || 'T').toUpperCase())}</i><span><b>${esc(ST.name || '')}</b><small>Settings</small></span>${I.gear}</button><span id="stat"></span><span class="webonly"><a href="/account">My account</a> · <a href="/ai/android">Android app</a>${DESKTOP_LIVE ? ' · <a href="https://github.com/atrivedi85/storepos-updates/releases/download/trivediai-desktop-latest/TrivediAI-Setup.exe">Desktop app</a>' : ''} · <a href="/">Home</a></span></div></aside>
     <div class="scrim" id="scrim"></div>
-    <section class="main"><div class="top"><button type="button" class="ib menu" id="menu" aria-label="Chats and projects">${I.menu}</button><h1 id="ttl"></h1>
-      <select id="proj" class="tsel" aria-label="Project for this chat"></select><select id="model" class="tsel" aria-label="AI model"></select></div>
+    <section class="main"><div class="top"><button type="button" class="ib menu" id="menu" aria-label="Chats and projects" aria-expanded="false" aria-controls="side">${I.menu}</button><h1 id="ttl"></h1>
+      <select id="proj" class="tsel" aria-label="Project for this chat"></select><select id="model" class="tsel" aria-label="AI model"></select><div class="mid" id="mid"><button type="button" class="mbtn" id="mbtn" aria-haspopup="dialog"><b id="mttl"></b><span><small id="mmodel"></small>${I.chev}</span></button></div><button type="button" class="ib" id="newTop" aria-label="New chat" title="New chat">${I.pen}</button></div>
       <div class="thread" id="thread"><div class="col" id="col"></div></div>
-      <div class="compose"><dialog class="kit" id="kit" aria-labelledby="kitT"><form method="dialog" class="kitbox"><h2 id="kitT">Brand kit</h2><p class="hint">Saved on the Mac and put on every ad.</p>
+      <div class="compose"><button type="button" class="jump" id="jump" aria-label="Jump to the latest message" title="Jump to latest" hidden>${I.down}</button><dialog class="kit" id="kit" aria-labelledby="kitT"><form method="dialog" class="kitbox"><h2 id="kitT">Brand kit</h2><p class="hint">Saved on the Mac and put on every ad.</p>
           <div class="ksite"><label for="siteUrl"><b>Your business</b><span>Type your website, or your business name and city. We find your Google Maps, Facebook and Instagram too. You can also paste links, one per line.</span></label><div class="krow2"><textarea id="siteUrl" rows="2" placeholder="flyfast.in&#10;or: Evansville Inn &amp; Suites, Evansville IN" autocomplete="off"></textarea><button type="button" class="btn dark sm" id="siteGo">Get my business info</button></div><div id="siteOut"></div></div>
           <div id="kitRows"></div><div class="acts"><button class="btn dark" value="close">Done</button></div></form></dialog>
-        
- <dialog class="kit" id="sdlg" aria-labelledby="sdT"><div class="kitbox" id="sbody"></div></dialog>
+        <dialog class="kit" id="setdlg" aria-labelledby="setT"><div class="kitbox"><h2 id="setT">Settings</h2>
+          <div id="setSws"></div>
+          ${ST.admin ? '<button type="button" class="btn line" id="repsBtn">Reported answers</button>' : ''}
+          <p class="hint">To report an answer, press the three dots under it.</p>
+          <div class="acts"><button type="button" class="btn line" id="setClose">Close</button><span class="tsp"></span><a class="webonly" href="/account">My account</a></div></div></dialog>
+        <dialog class="kit" id="msheet" aria-labelledby="msT"><div class="kitbox"><h2 id="msT">Model</h2><div class="picks" id="mlist"></div>
+          <label class="pf" id="sProjL">Project for this chat<select id="sProj"></select></label></div></dialog>
+        <dialog class="kit" id="tools" aria-labelledby="tlT"><div class="kitbox"><h2 id="tlT">Add to your message</h2><div class="picks" id="tlist"></div></div></dialog>
+        <dialog class="kit" id="rdlg" aria-labelledby="rpT"><div class="kitbox" id="rbody"></div></dialog>
+        <dialog class="kit" id="reps" aria-labelledby="rsT"><div class="kitbox" id="repbody"></div></dialog>
+        <dialog class="kit" id="sdlg" aria-labelledby="sdT"><div class="kitbox" id="sbody"></div></dialog>
         <dialog class="kit" id="pdlg" aria-labelledby="pdT"><form method="dialog" class="kitbox" id="pform"><h2 id="pdT">New project</h2>
           <label class="pf">Name<input id="pName" maxlength="80" placeholder="For example: Hotel marketing" required></label>
           <label class="pf">Notes for the AI <span>(optional) What TrivediAI should know or do in every chat of this project</span><textarea id="pNotes" rows="5" maxlength="8000" placeholder="For example: We run 3 hotels in Evansville, Indiana. Answer in simple words."></textarea></label>
           <div class="acts"><button type="submit" class="btn sun" value="save" id="pSave">Save</button><button type="button" class="btn line" id="pCancel">Cancel</button><span class="tsp"></span><button type="button" class="btn line danger" id="pDel" hidden>Delete project</button></div></form></dialog>
         <form class="box" id="form"><div class="att" id="att" hidden></div><div class="att fchip" id="fchip" hidden></div>
-          <textarea id="q" rows="1" placeholder="Ask TrivediAI anything" aria-label="Your question"></textarea>
+          <textarea id="q" rows="1" placeholder="Ask TrivediAI anything" aria-label="Your question" enterkeyhint="send"></textarea>
           <div class="crow"><div class="plus"><button type="button" class="ib" id="clip" aria-label="Add photos, files or a picture from the camera" aria-expanded="false">${I.plus}</button>
             <div class="pmenu" id="pmenu" hidden><button type="button" id="pmFiles">${I.clip}<span>Add photos or files <i>Pictures, PDF, Word, Excel, text</i></span></button><button type="button" id="pmCam">${I.cam}<span>Take a photo <i>For example a math problem to solve</i></span></button></div></div>
+            <button type="button" class="mchip" id="mchip" hidden></button>
             <input type="file" id="file" multiple hidden><input type="file" id="cam" accept="image/*" capture="environment" hidden>
             ${modesOn() ? `<div class="modes" id="modes"><div class="seg" role="radiogroup" aria-label="What to make">${[['chat', 'Chat']].concat(adOn() ? [['ad', 'Ad']] : []).concat(docOn() ? [['doc', 'Document']] : []).concat(deskAllowed() ? [['browser', 'Browser']] : []).concat(compOn() ? [['computer', 'Computer']] : []).concat(buildOn() ? [['build', 'Code']] : []).concat(filesOn() ? [['files', 'Files']] : []).concat(codeOn() ? [['code', 'Code']] : []).map(([k, t]) => '<button type="button" role="radio" data-mode="' + k + '">' + t + '</button>').join('')}</div>
           <label class="opt" id="shapeL">Shape <select id="shape"><option value="auto">Automatic</option><option value="wide">Wide</option><option value="square">Square</option><option value="tall">Tall (phone)</option></select></label>
@@ -221,10 +286,12 @@ function shell() {
   if (window.TaiApps) window.TaiApps.mount({ api, side: $('.side') });   // Your apps button + panel (apps.js)
   if (window.TaiMemory) window.TaiMemory.mount({ api, side: $('.side') });   // Memory button + panel (memory.js)
   if (window.TaiGauge) window.TaiGauge.mount({ api, top: $('.top') });   // "Mac: Busy" chip + panel (gauge.js)
-  $('#new').onclick = () => { newChat(); $('#sh').classList.remove('open'); };
-  $('#menu').onclick = () => $('#sh').classList.toggle('open'); $('#scrim').onclick = () => $('#sh').classList.remove('open');
+  $('#new').onclick = () => { newChat(); drawer(false); };
+  $('#newTop').onclick = () => newChat();
+  $('#menu').onclick = () => drawer(!$('#sh').classList.contains('open')); $('#scrim').onclick = () => drawer(false);
+  wireShell();
   $('#newProj').onclick = () => editProj(null);
-  $('#schBtn').onclick = () => { schedEdit = null; drawSched(); $('#sdlg').showModal(); $('#sh').classList.remove('open'); };
+  $('#schBtn').onclick = () => { schedEdit = null; drawSched(); $('#sdlg').showModal(); drawer(false); };
   $('#sdlg').addEventListener('click', schedClick); $('#sdlg').addEventListener('submit', schedSave); $('#sdlg').addEventListener('change', e => { if (e.target.id === 'sRep') schedShow(); });
   $('#thread').addEventListener('click', e => { const sc = e.target.closest('[data-sact]'); if (sc) schedAct(sc.dataset.sact, sc.dataset.sid); });
   $('#fchip').addEventListener('click', foldersClick);
@@ -232,7 +299,7 @@ function shell() {
   $('#pform').onsubmit = saveProj; $('#pDel').onclick = delProj;
   $('#projs').addEventListener('click', sideClick); $('#chats').addEventListener('click', sideClick);
   $('#proj').onchange = moveChat;
-  $('#clip').onclick = e => { e.stopPropagation(); const m = $('#pmenu'); m.hidden = !m.hidden; $('#clip').setAttribute('aria-expanded', String(!m.hidden)); };
+  $('#clip').onclick = e => { e.stopPropagation(); if (phone()) return openTools(); const m = $('#pmenu'); m.hidden = !m.hidden; $('#clip').setAttribute('aria-expanded', String(!m.hidden)); };
   document.addEventListener('click', e => { if (!e.target.closest('.plus')) { $('#pmenu').hidden = true; $('#clip').setAttribute('aria-expanded', 'false'); } });
   $('#pmFiles').onclick = () => { $('#pmenu').hidden = true; $('#file').accept = mode === 'ad' ? 'audio/*,video/*,image/*,.m4a,.mp3,.wav,.jpg,.jpeg,.png,.heic' : mode === 'image' || mode === 'video' ? 'image/*,video/*,.jpg,.jpeg,.jfif,.png,.heic,.heif,.webp,.mov,.mp4' : ''; $('#file').click(); };
   $('#pmCam').onclick = () => { $('#pmenu').hidden = true; $('#cam').click(); };
@@ -244,8 +311,8 @@ function shell() {
   main.addEventListener('dragover', e => { e.preventDefault(); main.classList.add('drop'); });
   main.addEventListener('dragleave', e => { if (e.target === main) main.classList.remove('drop'); });
   main.addEventListener('drop', e => { e.preventDefault(); main.classList.remove('drop'); if (e.dataTransfer.files.length) addFiles([...e.dataTransfer.files]); });
-  $('#form').onsubmit = e => { e.preventDefault(); if (!busy && window.TaiSpell) TaiSpell.beforeSend(); busy ? stop() : send($('#q').value); };   // spelling help (spell.js): fix the last word first
-  const q = $('#q'); q.oninput = () => { q.style.height = 'auto'; const top = Math.max(160, Math.round(window.innerHeight * 0.5)); q.style.height = Math.min(top, q.scrollHeight + 2) + 'px'; q.style.overflowY = q.scrollHeight > top ? 'auto' : 'hidden'; };   // grows with what he types, up to half the window (owner, Dec 18: like the Claude app)
+  $('#form').onsubmit = e => { e.preventDefault(); if (!busy && window.TaiSpell) TaiSpell.beforeSend(); if (busy) return stop(); if (loadingId) return; stick = true; if (cur) cur.upd = Date.now(); if (phone() && $('#q').value.trim()) $('#q').blur(); send($('#q').value); };   // spelling help (spell.js): fix the last word first
+  const q = $('#q'); q.oninput = () => { q.style.height = 'auto'; const top = phone() ? Math.round((parseFloat(getComputedStyle(q).lineHeight) || 24) * 6 + 14) : Math.max(160, Math.round(window.innerHeight * 0.5)); q.style.height = Math.min(top, q.scrollHeight + 2) + 'px'; q.style.overflowY = q.scrollHeight > top ? 'auto' : 'hidden'; };   // grows with what he types, up to half the window (owner, Dec 18: like the Claude app)
   addEventListener('resize', () => q.oninput());   // the mode changes only when he taps it (owner, Dec 17)
   if (modesOn()) {
     $('#modes').addEventListener('click', e => { const b = e.target.closest('[data-mode]'); if (b) { mode = b.dataset.mode; picked = true; takePics(); drawModes(); } });
@@ -266,6 +333,7 @@ function shell() {
   codeSwitch();
   q.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('#form').requestSubmit(); } };
   $('#thread').addEventListener('click', e => { const sm = e.target.closest('summary[data-ck]'); if (sm) OPENED.set(sm.dataset.ck, !sm.parentNode.open);   // remembered before the browser flips it
+    if (answerClick(e)) return;
     if (agentClick(e)) return; const ch = e.target.closest('[data-change]'); if (ch) { const m = findMedia(ch.dataset.change); if (m) { setAttach({ from: m.job, name: m.mode === 'video' ? 'the video above' : 'the picture above', video: m.mode === 'video', edit: m.mode === 'video', thumb: m.mode === 'image' ? fileUrl(m.job) : '' }); mode = m.mode; picked = true; drawModes(); $('#q').focus(); } return; }
     const ca = e.target.closest('[data-cancel]'); if (ca) { const m = findMedia(ca.dataset.cancel); if (m) api('POST', m.mode === 'ad' ? 'ad/cancel' : m.mode === 'code' ? 'code/cancel' : 'media/cancel', { job: m.job }).then(() => poll(m)).catch(err => alert(err.message)); return; }
     const fb = e.target.closest('[data-fact]'); if (fb) { fileAct(fb.dataset.fact, fb.dataset.fk, fb); return; }
@@ -275,14 +343,212 @@ function shell() {
     const mk = e.target.closest('[data-make]'); if (mk) { const m = findMedia(mk.dataset.make); if (m) makeAd(m, mk); return; }
     const rm = e.target.closest('[data-drop]'); if (rm) { const m = findMedia(rm.dataset.drop); if (m && m.plan && m.plan.length > 1) { m.plan.splice(Number(rm.dataset.i), 1); save(); drawThread(true); } return; }
     const ag = e.target.closest('[data-again]'); if (ag) { const m = findMedia(ag.dataset.again); if (m && m.ask && m.mode === 'ad') { mode = 'ad'; picked = true; drawModes(); $('#adShape').value = m.ask.shape; $('#adLen').value = String(m.ask.length); $('#adVoice').value = m.ask.voice === 'upload' ? 'woman' : m.ask.voice; if (m.ask.photos) $('#adPhotos').value = m.ask.photos; send(m.ask.prompt); return; } if (m && m.ask && m.mode === 'doc') { mode = 'doc'; picked = true; drawModes(); $('#docKind').value = m.ask.kind || 'auto'; docCtx = m.ask.context || ''; send(m.ask.prompt); return; } if (m && m.ask) { againing = true; mode = m.mode; picked = true; shape = m.ask.shape || 'auto'; secs = m.ask.seconds || 5; if ($('#shape')) $('#shape').value = shape; if ($('#secs')) $('#secs').value = String(secs); drawModes(); send(m.ask.prompt); } return; }
-    const b = e.target.closest('[data-copy]'); if (b) { navigator.clipboard.writeText(b.closest('.code').querySelector('code').textContent).then(() => { b.textContent = 'Copied'; setTimeout(() => { b.textContent = 'Copy'; }, 1500); }); } const i = e.target.closest('[data-idea]'); if (i) send(i.dataset.idea); });
-  $('#model').onchange = () => { localStorage.setItem('tai.model', $('#model').value); };
+    const b = e.target.closest('[data-copy]'); if (b) { navigator.clipboard.writeText(b.closest('.code').querySelector('code').textContent).then(() => { b.textContent = 'Copied'; setTimeout(() => { b.textContent = 'Copy'; }, 1500); }); } const i = e.target.closest('[data-idea]'); if (i) { const t = i.dataset.idea; if (/:\s$/.test(t) && phone()) { $('#q').value = t; $('#q').dispatchEvent(new Event('input')); $('#q').focus(); } else send(t); } });
+  $('#model').onchange = () => { localStorage.setItem('tai.model', $('#model').value); drawModelName(); };
   const planEdit = e => { const f = e.target.closest('[data-f]'); if (!f) return; const m = findMedia(f.dataset.k); if (m && m.plan && m.plan[f.dataset.i]) { m.plan[f.dataset.i][f.dataset.f] = f.value; save(); if (f.tagName === 'SELECT') { f.blur(); drawThread(true); } } };
   $('#thread').addEventListener('input', planEdit); $('#thread').addEventListener('change', planEdit);
-  drawStatus(); drawChats(); drawThread();
+  place(); drawStatus(); drawChats(); drawThread(); hooks();
 }
+/* ----- phone layout and the app (Dec 21 2026) ----- */
+const FINE = 'TrivediAI can be wrong. Check anything important. Your chats are saved in your account.';
+const FINE_PH = 'TrivediAI can be wrong. Check anything important.';
+const fineText = () => (phone() ? FINE_PH : FINE);
+const firstName = () => { const w = String((ST && ST.name) || '').trim().split(/\s+/)[0] || ''; return w.charAt(0).toUpperCase() + w.slice(1); };
+function place() {   // phone / apps: switches live in Settings; on a phone the gauge joins the middle control and the mode options get their own row
+  pageClasses();
+  const sws = $('#sws'), modes = $('#modes'), gauge = $('#gauge'), sheet = phone() || INAPP;
+  if (sws) { if (sheet) { if (sws.parentNode !== $('#setSws')) $('#setSws').appendChild(sws); } else if (sws.previousElementSibling !== $('#fine')) $('#fine').insertAdjacentElement('afterend', sws); }
+  if (modes) { if (phone()) { if (modes.nextElementSibling !== $('#form')) $('#form').insertAdjacentElement('beforebegin', modes); } else { const tsp = $('#form .crow .tsp'); if (modes.parentNode !== tsp.parentNode) tsp.parentNode.insertBefore(modes, tsp); } }
+  if (gauge) { if (phone()) { if (gauge.parentNode !== $('#mid')) $('#mid').prepend(gauge); } else if (gauge.parentNode === $('#mid')) $('#model').insertAdjacentElement('afterend', gauge); }
+  if ($('#fine').textContent === FINE || $('#fine').textContent === FINE_PH) $('#fine').textContent = fineText();
+  const foot = $('#side .sfoot'), extra = [$('#appsBtn'), $('#memBtn')].filter(Boolean);   // "Your apps" and Memory sit with the other rows on a phone, at the bottom on a computer
+  for (const b of extra) { if (phone() || INAPP) { if (b.nextElementSibling === foot || b.nextElementSibling === $('#memBtn')) $('#schBtn').parentNode.insertBefore(b, $('#side .shead')); } else if (b.nextElementSibling !== foot && b.nextElementSibling !== $('#memBtn')) $('#side').insertBefore(b, foot); }
+  drawer($('#sh').classList.contains('open'));
+}
+const modelLabel = n => (n === 'deepseek-v4-flash' ? 'DeepSeek V4 Flash' : String(n || '').replace(/:latest$/, ''));
+function drawModelName() { const el = $('#mmodel'); if (el) el.textContent = $('#model').value ? modelLabel($('#model').value) : 'Not connected'; }
+function drawTitle(name, proj) {
+  $('#ttl').innerHTML = (proj ? '<span>' + esc(proj) + '</span><i>/</i>' : '') + '<b>' + esc(name || 'New chat') + '</b>';
+  $('#mttl').textContent = name || (INAPP ? 'New chat' : 'TrivediAI');
+}
+const pickRow = (attr, icon, name, line, on) => '<button type="button" class="pick1' + (on ? ' on' : '') + '" ' + attr + (on ? ' aria-current="true"' : '') + '>' + (icon ? '<i aria-hidden="true">' + icon + '</i>' : '') + '<span><b>' + esc(name) + '</b>' + (line ? '<small>' + esc(line) + '</small>' : '') + '</span>' + (on ? CK : '') + '</button>';
+const TOOLS = { ad: [I.ad, 'Ad', 'Turn a script into a video ad'], doc: [I.page, 'Document', 'Word, Excel, PowerPoint or PDF'], browser: [I.globe, 'Browser', 'Let the AI work a web page'], computer: [I.screen, 'Computer', 'Let the AI use this PC'], build: [I.code, 'Code', 'Build a website or small app'], files: [I.folder, 'Files', 'Sort and change files in a folder'] };
+function openTools() {   // the + button on a phone: attach, or pick what to make
+  let h = pickRow('data-tl="files"', I.clip, 'Photos and files', 'Pictures, PDF, Word, Excel, text') + pickRow('data-tl="cam"', I.cam, 'Camera', 'For example a math problem to solve');
+  for (const b of document.querySelectorAll('#modes [data-mode]')) { const t = TOOLS[b.dataset.mode]; if (t) h += pickRow('data-tmode="' + b.dataset.mode + '"', t[0], t[1], t[2], b.classList.contains('on')); }
+  if (mediaOn()) h += pickRow('data-tsay="Make a picture of "', I.image, 'Picture', 'Describe it and it is drawn for you') + pickRow('data-tsay="Make a video of "', I.film, 'Video', 'A short clip from your words');
+  $('#tlist').innerHTML = h; $('#tools').showModal();
+}
+function toolClick(e) {
+  const b = e.target.closest('[data-tl],[data-tmode],[data-tsay]'); if (!b) return;
+  $('#tools').close();
+  if (b.dataset.tl) $(b.dataset.tl === 'cam' ? '#pmCam' : '#pmFiles').click();
+  else if (b.dataset.tmode) $('#modes [data-mode="' + b.dataset.tmode + '"]').click();
+  else { const q = $('#q'), c = $('#modes [data-mode="chat"]'); if (c && mode !== 'chat') c.click(); if (!q.value.trim()) q.value = b.dataset.tsay; q.dispatchEvent(new Event('input')); q.focus(); }
+}
+function openModels() {
+  $('#mlist').innerHTML = ST.models.map(m => pickRow('data-model="' + esc(m.name) + '"', '', modelLabel(m.name), m.where === 'pc' ? 'On the PC' : 'On the Mac', m.name === $('#model').value)).join('') || '<p class="hint">The AI computer is not connected.</p>';
+  drawProjSel(); $('#msheet').showModal();
+}
+function drawModeChip() {   // the chosen tool shows as a small chip in the message box; its X goes back to chat
+  const chip = $('#mchip'); if (!chip) return;
+  const ed = editsNow(), name = ed ? 'Editing the ' + (editable().mode === 'ad' ? 'ad' : 'video') : TOOLS[mode] ? TOOLS[mode][1] : mode === 'video' ? 'Video' : mode === 'image' ? 'Picture' : '';
+  chip.hidden = !name; if (name) { chip.innerHTML = '<span>' + name + '</span><i aria-hidden="true">✕</i>'; chip.setAttribute('aria-label', 'Stop: ' + name + ', back to chat'); }
+  if ($('#modes')) $('#modes').classList.toggle('idle', mode === 'chat');
+}
+function drawer(open) {
+  const sh = $('#sh'); if (!sh) return;
+  sh.classList.toggle('open', !!open); $('#menu').setAttribute('aria-expanded', String(!!open));
+  $('#side').inert = narrow() && !open;   // a closed drawer is not reachable by Tab or a screen reader
+  if (open && narrow()) { const q = $('#q'); if (q) q.blur(); }
+}
+let stick = true;   // true: the list follows the answer as it is written; false: the person scrolled up
+const fromEnd = th => th.scrollHeight - th.scrollTop - th.clientHeight;
+function drawJump() { const th = $('#thread'), b = $('#jump'); if (th && b) b.hidden = stick || !!loadingId || fromEnd(th) < 80; }
+function toEnd() { const th = $('#thread'); stick = true; if (th) th.scrollTop = th.scrollHeight; drawJump(); }
+function fit() {   // the keyboard: the chat takes exactly the part of the screen that can be seen
+  const vv = window.visualViewport; if (!vv) return;
+  if (vv.scale > 1.05) return;   // the person is zooming in: leave the page alone
+  if (phone()) { ROOT.style.setProperty('--vvh', Math.round(vv.height) + 'px'); ROOT.style.setProperty('--vvt', Math.round(vv.offsetTop) + 'px'); }
+  else { ROOT.style.removeProperty('--vvh'); ROOT.style.removeProperty('--vvt'); }
+  ROOT.classList.toggle('kb', window.innerHeight - vv.height > 120);
+  if (stick && $('#col') && $('#col').querySelector('.msg')) toEnd();
+}
+function wireShell() {
+  const th = $('#thread');
+  th.addEventListener('scroll', () => { stick = fromEnd(th) < 40; drawJump(); }, { passive: true });
+  th.addEventListener('load', () => { if (stick && $('#col').querySelector('.msg')) th.scrollTop = th.scrollHeight; }, true);   // a picture that loads late
+  $('#jump').onclick = toEnd;
+  $('#find').oninput = () => drawChats();
+  $('#setBtn').onclick = () => openSettings();
+  $('#setClose').onclick = () => $('#setdlg').close();
+  $('#mbtn').onclick = openModels;
+  $('#mlist').addEventListener('click', e => { const b = e.target.closest('[data-model]'); if (!b) return; $('#model').value = b.dataset.model; $('#model').dispatchEvent(new Event('change')); $('#msheet').close(); });
+  $('#tlist').addEventListener('click', toolClick);
+  $('#mchip').onclick = () => { const c = $('#modes [data-mode="chat"]'); if (c) c.click(); };
+  $('#sProj').onchange = () => { $('#proj').value = $('#sProj').value; moveChat(); };
+  if ($('#repsBtn')) $('#repsBtn').onclick = openReports;
+  $('#rdlg').addEventListener('click', reportClick); $('#rdlg').addEventListener('submit', sendReport);
+  $('#reps').addEventListener('click', reportsClick);
+  for (const id of ['#setdlg', '#msheet', '#tools', '#rdlg', '#reps']) $(id).addEventListener('click', e => { if (e.target.tagName === 'DIALOG') e.target.close(); });   // a tap on the dark part around a sheet
+  document.addEventListener('click', e => { if (!e.target.closest('.abtns')) closeMenus(); });
+  let sx = null; const side = $('#side');   // swipe the drawer closed
+  side.addEventListener('touchstart', e => { sx = e.touches[0].clientX; }, { passive: true });
+  side.addEventListener('touchend', e => { if (sx !== null && e.changedTouches[0].clientX - sx < -60) drawer(false); sx = null; }, { passive: true });
+  addEventListener('keydown', e => { if (e.key === 'Escape' && $('#sh').classList.contains('open')) drawer(false); });
+  for (const q of [PHONE_Q, NARROW_Q]) if (q && q.addEventListener) q.addEventListener('change', () => { place(); fit(); drawChats(); drawThread(true); });
+  if (window.visualViewport) { window.visualViewport.addEventListener('resize', fit); window.visualViewport.addEventListener('scroll', fit); fit(); }
+  // iPhone zooms the page when a small field is tapped: stop that (pinch zoom still works there)
+  if (/iP(hone|ad|od)/.test(navigator.userAgent)) { const v = document.querySelector('meta[name=viewport]'); if (v) v.content += ', maximum-scale=1'; }
+}
+function openSettings() { drawer(false); const d = $('#setdlg'); if (!d.open) d.showModal(); }
+function hooks() {   // what the owner's apps may call. All are safe to call at any time.
+  const h = {
+    ready: true, inApp: INAPP,
+    newChat: () => { if (busy) return false; while (h.back()) { /* close everything on top */ } newChat(); return true; },
+    openHistory: () => { drawer(true); return true; },
+    closeHistory: () => { drawer(false); return true; },
+    openSettings: () => { openSettings(); return true; },
+    focusComposer: () => { while (h.back()) { /* close everything on top */ } $('#q').focus(); return true; },
+    back: () => {   // for a Back button: closes what is open on top; false when there is nothing to close
+      const d = document.querySelector('dialog[open]'); if (d) { d.close(); return true; }
+      if (document.querySelector('.amenu:not([hidden])') || !$('#pmenu').hidden) { $('#pmenu').hidden = true; closeMenus(); return true; }
+      if ($('#sh').classList.contains('open')) { drawer(false); return true; }
+      return false;
+    },
+    shareIn: (text, files) => {   // words and files from another app, put into a new chat ready to send. files: File objects, or { name, mime, b64 }
+      if (!h.newChat()) return false;
+      const list = [...(files || [])].map(f => (f && f.b64 !== undefined ? new File([Uint8Array.from(atob(f.b64), c => c.charCodeAt(0))], f.name || 'file', { type: f.mime || '' }) : f));
+      if (list.length) addFiles(list);
+      if (text) { const q = $('#q'); q.value = q.value ? q.value + '\n' + text : String(text); q.dispatchEvent(new Event('input')); }
+      return true;
+    },
+  };
+  window.trivediAI = h;
+  dispatchEvent(new Event('trivediai-ready'));
+}
+
+/* ----- the row of buttons under an answer (Dec 21 2026): Copy, Listen, Share, Ask again, and More > Report this answer.
+   The classes "tvact" and "tvagain" tell the helper scripts of the Android / iPhone apps that these buttons are already here. ----- */
+const mid = m => String(m.at || m.srv || (m.media && (m.media.job || m.media.key)) || 'i' + (cur ? cur.msgs.indexOf(m) : 0));
+const findMsg = id => (cur ? cur.msgs.find(m => mid(m) === id) : null);
+const appBridge = () => !!(window.TrivediNative || (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.trivedi));
+function shareText(text) {   // the owner's apps open the phone's own share sheet; a browser uses its own
+  try {
+    if (window.TrivediNative) return window.TrivediNative.postMessage(JSON.stringify({ t: 'shareText', text }));
+    if (appBridge()) return window.webkit.messageHandlers.trivedi.postMessage({ t: 'shareText', text });
+  } catch (e) { return; }
+  if (navigator.share) navigator.share({ text }).catch(() => {});
+}
+function answerBar(m, info) {
+  const id = esc(mid(m)), last = !!cur && cur.msgs[cur.msgs.length - 1] === m, text = !m.media && !!m.content;
+  const b = (cls, attr, label, icon) => '<button type="button" class="abtn ' + cls + '" ' + attr + ' aria-label="' + label + '" title="' + label + '">' + icon + '</button>';
+  const speaking = SPEAK.at === m.at && SPEAK.on;
+  return '<div class="meta ansacts"><span class="abtns">' +
+    (text ? b('tvact', 'data-acopy="' + id + '"', 'Copy', I.copy) : '') +
+    (text && m.at && 'speechSynthesis' in window ? b('speak xtra' + (speaking ? ' on' : ''), 'data-speak="' + esc(String(m.at)) + '"', speaking ? 'Stop' : 'Listen', speaking ? I.stop : I.sound) : '') +
+    (text && (appBridge() || navigator.share) ? b('xtra', 'data-ashare="' + id + '"', 'Share', I.share) : '') +
+    (last && !m.media ? b('tvagain' + (text ? '' : ' tvact'), 'data-reask="' + id + '"', 'Ask again', I.again) : '') +
+    (text || m.media ? b('tvact', 'data-more="' + id + '" aria-expanded="false" aria-haspopup="true"', 'More', I.more) + '<span class="amenu" hidden><button type="button" data-report="' + id + '">' + I.flag + '<span>Report this answer</span></button></span>' : '') +
+    '</span>' + (info ? '<span class="ainfo">' + info + '</span>' : '') + '<span class="amark" aria-hidden="true">' + STAR + '</span></div>';
+}
+function closeMenus(keep) { document.querySelectorAll('.amenu:not([hidden])').forEach(x => { if (x === keep) return; x.hidden = true; const b = x.parentNode.querySelector('[data-more]'); if (b) b.setAttribute('aria-expanded', 'false'); }); }
+function answerClick(e) {
+  const t = e.target.closest('[data-acopy],[data-ashare],[data-reask],[data-more],[data-report]'); if (!t) return false;
+  if (t.dataset.more !== undefined) { const menu = t.parentNode.querySelector('.amenu'), show = menu.hidden; closeMenus(menu); menu.hidden = !show; t.setAttribute('aria-expanded', String(show)); if (show) menu.querySelector('button').focus(); return true; }
+  const m = findMsg(t.dataset.acopy || t.dataset.ashare || t.dataset.reask || t.dataset.report); if (!m) return true;
+  if (t.dataset.acopy !== undefined) copyText(m.content).then(ok => { t.innerHTML = ok ? CK : I.copy; t.setAttribute('aria-label', ok ? 'Copied' : 'Could not copy'); setTimeout(() => { t.innerHTML = I.copy; t.setAttribute('aria-label', 'Copy'); }, 1500); });
+  else if (t.dataset.ashare !== undefined) shareText(m.content);
+  else if (t.dataset.reask !== undefined) askAgain(m);
+  else { closeMenus(); openReport(m); }
+  return true;
+}
+function askAgain(m) {   // the same question once more (with the same files and pictures)
+  if (busy) return;
+  let um = null; for (let i = cur.msgs.indexOf(m) - 1; i >= 0; i--) if (cur.msgs[i].role === 'user') { um = cur.msgs[i]; break; }
+  if (!um) return;
+  if (um.docs) docs = um.docs.map(d => ({ ...d }));
+  if (um.imgs) pics = um.imgs.map((x, i) => ({ name: x.name, thumb: x.thumb, big: (BIG[um.at] || [])[i] || x.thumb }));
+  stick = true; send(um.content);
+}
+/* Report this answer: stored for the owner of this TrivediAI (cloud/src/ai.js, /api/tai/report). */
+let REP = null;
+function openReport(m) {
+  REP = { chat: cur.id, msg: mid(m), answer: String(m.content || (m.media && (m.media.did || m.media.prompt)) || (m.media ? m.media.mode : '')).slice(0, 4000) };
+  $('#rbody').innerHTML = '<h2 id="rpT">Report this answer</h2><form class="rform"><fieldset class="reasons"><legend>What is wrong with it?</legend>' +
+    [['wrong', 'Wrong or harmful'], ['offensive', 'Offensive'], ['other', 'Something else']].map(([v, l], i) => '<label class="reason"><input type="radio" name="reason" value="' + v + '"' + (i ? '' : ' checked') + '><span>' + l + '</span></label>').join('') +
+    '</fieldset><label class="pf">Note <span>(optional)</span><textarea id="rNote" rows="3" maxlength="1000" placeholder="Say what happened"></textarea></label>' +
+    '<p class="hint">A copy of this answer and your note are sent to the owner of this TrivediAI.</p><p class="err" id="rErr" role="alert"></p>' +
+    '<div class="acts"><button type="submit" class="btn sun" id="rSend">Send report</button><button type="button" class="btn line" data-rclose="1">Cancel</button></div></form>';
+  $('#rdlg').showModal();
+}
+function reportClick(e) { if (e.target.closest('[data-rclose]')) $('#rdlg').close(); }
+async function sendReport(e) {
+  e.preventDefault(); const btn = $('#rSend'), why = $('#rbody input[name=reason]:checked'); btn.disabled = true; $('#rErr').textContent = '';
+  try {
+    await api('POST', 'report', { ...REP, reason: why ? why.value : 'other', note: $('#rNote').value });
+    $('#rbody').innerHTML = '<h2 id="rpT">Report sent</h2><p role="status">Thanks, this was sent to the owner of this TrivediAI.</p><div class="acts"><button type="button" class="btn sun" data-rclose="1">Done</button></div>';
+  } catch (err) { $('#rErr').textContent = err.message; btn.disabled = false; }
+}
+const WHY = { wrong: 'Wrong or harmful', offensive: 'Offensive', other: 'Something else' };
+const REPH = '<h2 id="rsT">Reported answers</h2>', REPC = '<div class="acts"><button type="button" class="btn line" data-sclose="1">Close</button></div>';
+async function openReports() {
+  $('#setdlg').close(); $('#repbody').innerHTML = REPH + '<p class="hint">Loading…</p>'; $('#reps').showModal();
+  try { drawReports((await api('GET', 'reports')).reports || []); } catch (e) { $('#repbody').innerHTML = REPH + '<p class="err">' + esc(e.message) + '</p>' + REPC; }
+}
+function drawReports(list) {
+  $('#repbody').innerHTML = REPH + (list.length ? list.map(r => '<div class="schcard rep"><div class="sct"><b>' + esc(WHY[r.reason] || r.reason) + '</b></div><p class="hint">' + esc(r.name || r.user) + ' · ' + esc(new Date(r.at).toLocaleString()) + '</p>' +
+    (r.note ? '<p class="sp">' + esc(r.note) + '</p>' : '') + (r.answer ? '<details><summary>The answer</summary><p class="sp">' + esc(r.answer) + '</p></details>' : '') +
+    '<div class="acts"><button type="button" class="btn line sm" data-rdone="' + esc(r.id) + '">Done, remove it</button></div></div>').join('') : '<p class="pempty">Nothing has been reported.</p>') + REPC;
+}
+function reportsClick(e) {
+  if (e.target.closest('[data-sclose]')) return $('#reps').close();
+  const b = e.target.closest('[data-rdone]'); if (!b) return; b.disabled = true;
+  api('POST', 'reports/done', { id: b.dataset.rdone }).then(() => api('GET', 'reports')).then(r => drawReports(r.reports || [])).catch(err => { b.disabled = false; alert(err.message); });
+}
+
 function codeSwitch() {   // "Show code in answers", beside "Fix spelling as I type" (Dec 21 2026); off unless the person turns it on
-  const row = document.createElement('div'); row.className = 'sws'; $('#fine').insertAdjacentElement('afterend', row);
+  const row = document.createElement('div'); row.className = 'sws'; row.id = 'sws'; $('#fine').insertAdjacentElement('afterend', row);
   const spell = $('#spellOn'); if (spell) row.appendChild(spell.closest('label'));
   const lab = document.createElement('label'); lab.className = 'spsw'; lab.title = 'When this is off, long code in an answer stays folded';
   lab.innerHTML = '<input type="checkbox" role="switch" id="showCode"><span class="swk" aria-hidden="true"></span><span>Show code in answers</span>'; row.appendChild(lab);
@@ -296,33 +562,44 @@ function drawStatus() {
   const want = localStorage.getItem('tai.model'), sel = $('#model');
   sel.innerHTML = ST.models.map(m => '<option value="' + esc(m.name) + '"' + (m.name === want ? ' selected' : '') + '>' + esc((m.name === 'deepseek-v4-flash' ? 'DeepSeek V4 Flash' : m.name.replace(/:latest$/, '')) + (m.where === 'pc' ? ' · PC' : '')) + '</option>').join('') || '<option value="">No model</option>';
   sel.hidden = ST.models.length < 2;
+  drawModelName();
 }
 const chatRow = c => '<div class="crow2' + (cur && c.id === cur.id ? ' on' : '') + '"><button type="button" class="citem" data-id="' + c.id + '">' + I.chat + '<span>' + esc(title(c).slice(0, 60)) + '</span>' + (unreadIds.has(c.id) && !(cur && c.id === cur.id) ? '<i class="udot" title="New scheduled answer"></i>' : '') + '</button>' +
   '<button type="button" class="ib cdel" data-del="' + c.id + '" aria-label="Delete chat: ' + esc(title(c).slice(0, 50)) + '" title="Delete this chat">' + I.trash + '</button></div>';
+function dayRows(list) {   // phone / apps: the chats under Today, Yesterday, Earlier
+  const t0 = new Date(); t0.setHours(0, 0, 0, 0); const y0 = t0.getTime() - 86400000;
+  let h = '', was = '';
+  for (const c of list) { const u = c.upd || Date.now(), g = u >= t0.getTime() ? 'Today' : u >= y0 ? 'Yesterday' : 'Earlier'; if (g !== was) { h += '<p class="day">' + g + '</p>'; was = g; } h += chatRow(c); }
+  return h;
+}
 function drawChats() {
+  const want = ($('#find') ? $('#find').value : '').trim().toLowerCase(), hit = c => !want || String(title(c)).toLowerCase().includes(want);
   $('#projs').innerHTML = projects.map(p => {
-    const rows = chats.filter(c => c.proj === p.id), closed = shut[p.id] === undefined ? !(cur && cur.proj === p.id) && !rows.length : shut[p.id];
+    const rows = chats.filter(c => c.proj === p.id && hit(c)), closed = want ? false : shut[p.id] === undefined ? !(cur && cur.proj === p.id) && !rows.length : shut[p.id];
+    if (want && !rows.length) return '';
     return '<div class="pgroup"><div class="prow"><button type="button" class="ptog' + (closed ? '' : ' open') + '" data-tog="' + esc(p.id) + '" aria-expanded="' + !closed + '">' + I.caret + I.folder + '<span>' + esc(p.name) + '</span>' + (rows.length ? '<b>' + rows.length + '</b>' : '') + '</button>' +
       '<button type="button" class="ib pact" data-pedit="' + esc(p.id) + '" aria-label="Edit project ' + esc(p.name) + '" title="Name and notes">' + I.pen + '</button>' +
       '<button type="button" class="ib pact" data-pnew="' + esc(p.id) + '" aria-label="New chat in ' + esc(p.name) + '" title="New chat in this project">' + I.plus + '</button></div>' +
       (closed ? '' : rows.map(chatRow).join('') || '<p class="pempty">No chats yet. Press + to start one.</p>') + '</div>';
-  }).join('') || '<p class="pempty">Keep chats about one thing together, with notes the AI reads. Press + to make a project.</p>';
-  $('#chats').innerHTML = chats.filter(c => !c.proj || !projects.some(p => p.id === c.proj)).map(chatRow).join('');
+  }).join('') || (want ? '' : '<p class="pempty">Keep chats about one thing together, with notes the AI reads. Press + to make a project.</p>');
+  const loose = chats.filter(c => (!c.proj || !projects.some(p => p.id === c.proj)) && hit(c));
+  $('#chats').innerHTML = (phone() || INAPP ? dayRows(loose) : loose.map(chatRow).join('')) || (want && !$('#projs').innerHTML ? '<p class="pempty">No chats match.</p>' : '');
   drawProjSel(); drawSchedBtn();
 }
 function drawProjSel() {
   const sel = $('#proj'), at = cur ? cur.proj || '' : newProj;
   sel.innerHTML = '<option value="">No project</option>' + projects.map(p => '<option value="' + esc(p.id) + '"' + (p.id === at ? ' selected' : '') + '>' + esc(p.name) + '</option>').join('');
   sel.value = projects.some(p => p.id === at) ? at : ''; sel.hidden = !projects.length;
+  if ($('#sProj')) { $('#sProj').innerHTML = sel.innerHTML; $('#sProj').value = sel.value; $('#sProjL').hidden = !projects.length; }
 }
 async function sideClick(e) {
   const t = e.target.closest('[data-tog]'); if (t) { shut[t.dataset.tog] = t.classList.contains('open'); try { localStorage.setItem('tai.shut', JSON.stringify(shut)); } catch (er) { /* none */ } drawChats(); return; }
   const pe = e.target.closest('[data-pedit]'); if (pe) { editProj(projects.find(p => p.id === pe.dataset.pedit)); return; }
-  const pn = e.target.closest('[data-pnew]'); if (pn) { if (busy) return; newProj = pn.dataset.pnew; shut[newProj] = false; $('#sh').classList.remove('open'); cur = null; drawChats(); drawThread(); $('#q').focus(); return; }
+  const pn = e.target.closest('[data-pnew]'); if (pn) { if (busy) return; newProj = pn.dataset.pnew; shut[newProj] = false; drawer(false); cur = null; loadingId = ''; stick = true; drawChats(); drawThread(); focusQ(); return; }
   const d = e.target.closest('[data-del]');
   if (d) { if (confirm('Delete this chat from your account? It is gone on every device.')) { const id = d.dataset.del; api('POST', 'chats/delete', { id }).then(() => { chats = chats.filter(c => c.id !== id); delete saved[id]; if (cur && cur.id === id) cur = null; drawChats(); drawThread(); }).catch(err => alert(err.message)); } return; }
   const b = e.target.closest('[data-id]'); if (!b || busy) return;
-  $('#sh').classList.remove('open'); const c = chats.find(x => x.id === b.dataset.id); if (c) openChat(c);
+  drawer(false); const c = chats.find(x => x.id === b.dataset.id); if (c) { stick = true; openChat(c); }
 }
 function editProj(p) {
   const d = $('#pdlg'); d.dataset.id = p ? p.id : '';
@@ -416,18 +693,26 @@ function bubble(m) {
 function bubble0(m) {
   if (m.schedCard) return schedCardBub(m);
   if (m.agent && m.role === 'assistant') return agentBub(m);
-  if (m.media && m.role === 'assistant') return mediaBub(m.media);
+  if (m.media && m.role === 'assistant') {   // a finished picture, video, ad or document can be reported too
+    const h = mediaBub(m.media); if (m.media.state !== 'done') return h;
+    const was = /<div class="meta">([^<]*)<\/div><\/div>$/.exec(h);
+    return (was ? h.slice(0, was.index) : h.replace(/<\/div>$/, '')) + answerBar(m, was ? was[1] : '') + '</div>';
+  }
   if (m.role === 'user') return '<div class="msg user">' + (m.src ? srcThumb(m.src) : '') + (m.imgs && m.imgs.length ? '<div class="uimgs">' + m.imgs.map(x => '<a href="' + esc(x.thumb) + '" target="_blank" rel="noopener" title="' + esc(x.name) + '"><img src="' + esc(x.thumb) + '" alt="' + esc(x.name) + '"></a>').join('') + '</div>' : '') + (m.docs && m.docs.length ? '<div class="docs">' + m.docs.map(d => '<span class="doc"><b>' + esc(d.kind) + '</b>' + esc(d.name) + '</span>').join('') + '</div>' : '') + (m.pics ? '<div class="docs"><span class="doc">+ ' + m.pics + ' more picture' + (m.pics > 1 ? 's' : '') + '</span></div>' : '') + '<div class="bub">' + (m.ask ? '<span class="tag">' + ({ video: 'Video', ad: 'Ad', code: 'Code', browser: 'Browser' }[m.ask] || 'Picture') + '</span>' : '') + esc(m.content) + '</div></div>';
-  return '<div class="msg ai"><div class="bub">' + (m.content ? md(m.content, m.wait) : '') + (m.wait ? '<span class="wait"><i></i><i></i><i></i>' + (m.status ? ' ' + esc(m.status) : m.thinking ? ' Thinking' : '') + '</span>' : '') + (m.error ? '<p class="err">' + esc(m.error) + '</p>' : '') + '</div>' + (window.TaiApps ? window.TaiApps.chips(m) : '') + (window.TaiMemory ? window.TaiMemory.chips(m) : '') + (m.meta ? '<div class="meta">' + esc(m.meta) + (m.content && m.at && !m.wait && 'speechSynthesis' in window ? ' · <button type="button" class="speak" data-speak="' + esc(String(m.at || '')) + '">' + (SPEAK.at === m.at && SPEAK.on ? 'Stop' : 'Listen') + '</button>' : '') + '</div>' : '') + '</div>';
+  return '<div class="msg ai"><div class="bub">' + (m.content ? md(m.content, m.wait) : '') + (m.wait ? '<span class="wait live"><i></i><i></i><i></i>' + (m.status ? ' <em>' + esc(m.status) + '</em>' : m.thinking ? ' <em>Thinking</em>' : m.content ? '' : ' <em class="phonly">Working</em>') + '</span>' : '') + (m.error ? '<p class="err">' + esc(m.error) + '</p>' : '') + '</div>' + (window.TaiApps ? window.TaiApps.chips(m) : '') + (window.TaiMemory ? window.TaiMemory.chips(m) : '') + (!m.wait && (m.content || (m.error && cur && cur.msgs[cur.msgs.length - 1] === m)) ? answerBar(m, esc(m.meta || '')) : m.meta ? '<div class="meta">' + esc(m.meta) + '</div>' : '') + '</div>';
 }
 function drawThread(keep) {
   syncFolders();
-  const col = $('#col'), th = $('#thread'), atEnd = th.scrollHeight - th.scrollTop - th.clientHeight < 80;
+  if (loadingId) return;   // the placeholder stays until the chat arrives
+  const col = $('#col'), th = $('#thread');
+  if (!keep) stick = true;
+  const atEnd = stick && th.scrollHeight - th.scrollTop - th.clientHeight < 80;
   const pj = projects.find(p => p.id === (cur ? cur.proj : newProj));
-  $('#ttl').innerHTML = (pj ? '<span>' + esc(pj.name) + '</span><i>/</i>' : '') + '<b>' + esc(cur ? title(cur).slice(0, 80) : 'New chat') + '</b>';
+  drawTitle(cur ? title(cur).slice(0, 80) : '', pj ? pj.name : '');
+  drawModeChip();
   const off = !ST.online ? '<div class="banner"><b>The AI computer is not connected right now.</b> ' + (ST.admin ? 'Check that the Mac is on and that Trivedi Home is running.' : 'Try again in a little while.') + '</div>' : ST.ready === false ? '<div class="banner"><b>The AI program is not running on the Mac.</b></div>' : !ST.models.length ? '<div class="banner"><b>No AI model is installed on the Mac yet.</b></div>' : '';
-  if (!cur || !cur.msgs.length) { col.dataset.key = ''; col._parts = null; col.innerHTML = off + `<div class="empty"><span class="mark" style="width:54px;height:54px;border-radius:16px;margin:0 auto">${STAR}</span><h2>What can I help with?</h2><p>${mediaOn() ? 'Ask a question, add a photo to ask about it (a math problem, a letter, a bill), or make a picture or video.' : eyesOn() ? 'Ask a question, or add a photo with + and ask about it (a math problem, a letter, a bill).' : 'Ask a question, paste something to fix, or try one of these.'}</p>
-      <div class="ideas">${(mediaOn() ? [['Make a picture', 'Make a picture of a cozy hotel lobby at night with warm lamps and a welcome sign.'], ['Make a video', 'Make a video of rain falling on a hotel parking lot at dusk, the camera slowly moving toward the lit entrance.']] : []).concat([['Write a message', 'Write a friendly reminder to staff about clocking in on time.'], ['Explain something', 'Explain what a night audit does in a hotel, in simple words.'], ['Fix my writing', 'Fix the grammar and make this sound professional: '], ['Help with code', 'Write a JavaScript function that adds up a list of prices in cents and returns dollars.']]).map(([a, b]) => '<button type="button" data-idea="' + esc(b) + '"><b>' + a + '</b>' + esc(b) + '</button>').join('')}</div></div>`; return; }
+  if (!cur || !cur.msgs.length) { col.dataset.key = ''; col._parts = null; col.innerHTML = off + `<div class="empty"><span class="mark" style="width:54px;height:54px;border-radius:16px;margin:0 auto">${STAR}</span><h2 class="ask">What can I help with?</h2><h2 class="greet">Hi ${esc(firstName())}</h2><p>${mediaOn() ? 'Ask a question, add a photo to ask about it (a math problem, a letter, a bill), or make a picture or video.' : eyesOn() ? 'Ask a question, or add a photo with + and ask about it (a math problem, a letter, a bill).' : 'Ask a question, paste something to fix, or try one of these.'}</p>
+      <div class="ideas">${(mediaOn() ? [['Make a picture', 'Make a picture of a cozy hotel lobby at night with warm lamps and a welcome sign.'], ['Make a video', 'Make a video of rain falling on a hotel parking lot at dusk, the camera slowly moving toward the lit entrance.']] : []).concat([['Write a message', 'Write a friendly reminder to staff about clocking in on time.'], ['Explain something', 'Explain what a night audit does in a hotel, in simple words.'], ['Fix my writing', 'Fix the grammar and make this sound professional: '], ['Help with code', 'Write a JavaScript function that adds up a list of prices in cents and returns dollars.']]).map(([a, b]) => '<button type="button" data-idea="' + esc(b) + '"><b>' + a + '</b><span>' + esc(b) + '</span></button>').join('')}</div></div>`; th.scrollTop = 0; drawJump(); return; }
   // Only messages that changed are redrawn, so a video that is playing keeps playing while another one is being made.
   const parts = cur.msgs.map(bubble), key = cur.id + '|' + off;
   if (col.dataset.key !== key || !col._parts || col._parts.length > parts.length) { col.dataset.key = key; col.innerHTML = off + parts.map(h => '<div class="mw">' + h + '</div>').join(''); col._parts = parts; }
@@ -437,9 +722,10 @@ function drawThread(keep) {
     col._parts = parts;
   }
   if (atEnd || !keep) th.scrollTop = th.scrollHeight;
+  drawJump();
   if ((mediaOn() || docOn()) && $('#modes')) drawModes();   // the hint under the box follows the last video in the chat
 }
-function newChat() { if (busy) return; cur = null; newProj = ''; pendId = ''; drawChats(); drawThread(); $('#q').focus(); }
+function newChat() { if (busy) return; cur = null; newProj = ''; pendId = ''; loadingId = ''; drawChats(); drawThread(); focusQ(); }
 function setBusy(b) { busy = b; const s = $('#send'); s.innerHTML = b ? I.stop : I.up; s.classList.toggle('stop', !!b); s.setAttribute('aria-label', b ? 'Stop' : 'Send'); }
 
 async function send(text) {
@@ -467,7 +753,7 @@ async function send(text) {
   const photos = pics.map(x => x.file).filter(Boolean);   // the photos he added: if the AI decides to make a picture / video from them, they are its start
   const um = { role: 'user', content: text }; if (docs.length) { um.docs = docs.map(d => ({ name: d.name, kind: d.kind, chars: d.chars, text: d.text })); docs = []; drawAtt(); }
   if (pics.length) { um.at = Date.now(); um.imgs = pics.map(x => ({ name: x.name, thumb: x.thumb })); BIG[um.at] = pics.map(x => x.big); pics = []; drawAtt(); }
-  cur.msgs.push(um); const a = { role: 'assistant', content: '', wait: true, at: Date.now() }; cur.msgs.push(a);
+  cur.upd = Date.now(); cur.msgs.push(um); const a = { role: 'assistant', content: '', wait: true, at: Date.now() }; cur.msgs.push(a);
   $('#q').value = ''; $('#q').style.height = 'auto'; setBusy({}); drawChats(); drawThread();
   const t0 = Date.now(); let make = null, bld = null, sch = null, use = null;   // the AI chose to make a picture / video (declared out here: it is used after the try)
   try {
@@ -502,24 +788,24 @@ async function send(text) {
   }
   if (make && !a.error) {   // Dec 19 2026: no Picture / Video buttons: the AI chose to make one. Start the same job Picture / Video mode would (with his photos, if he added any).
     if (!a.content.trim()) cur.msgs.pop(); else delete a.meta;
-    setBusy(null); drawChats(); drawThread(true); $('#q').focus();
+    setBusy(null); drawChats(); drawThread(true); focusQ();
     return sendMedia(make.prompt, { mode: make.mode, shape: make.shape, seconds: make.seconds, files: photos });
   }
   if (use && !a.error) {   // Dec 19 2026: plain Chat takes over the browser or the PC: no need to press Browser / Computer first, the same task starts in this chat (no second message of his)
     if (AGENT_ACTIVE) { a.content = (a.content.trim() ? a.content.trim() + '\n\n' : '') + 'A task is still running. Press Stop on it (or wait until it finishes), then ask me again.'; }
     else {
       if (!a.content.trim()) cur.msgs.pop(); else delete a.meta;
-      setBusy(null); drawChats(); drawThread(true); $('#q').focus();
+      setBusy(null); drawChats(); drawThread(true); focusQ();
       return use.kind === 'computer' ? sendComputer(use.task, { fromChat: true }) : sendBrowser(use.task, { fromChat: true });
     }
   }
   if (bld && !a.error && !AGENT_ACTIVE) {   // Dec 19 2026: no need to press Code first: the same building flow starts with his words
     if (!a.content.trim()) cur.msgs.pop(); else delete a.meta;
-    setBusy(null); drawChats(); drawThread(true); $('#q').focus();
+    setBusy(null); drawChats(); drawThread(true); focusQ();
     return sendBuild(bld.request);
   }
   if (!a.content && !a.error) a.error = 'No answer came back. Try again.';
-  setBusy(null); save(); drawThread(true); $('#q').focus();
+  setBusy(null); save(); drawThread(true); focusQ();
   if (!a.error && desk) { const ps = pagesIn(a.content); if (ps.length) showLive(ps[ps.length - 1]); }   // a page (or a changed page) is shown in the browser on the right by itself
 }
 function mediaNote(m) {   // what the AI made earlier, in words, so "make it night" can be written as a full new description
@@ -562,9 +848,11 @@ function drawModes() {
   const miss = mode === 'image' && !M.image ? 'The picture maker is not ready on the Mac yet. ' + (M.why || '') : mode === 'video' && !M.video ? 'The video maker is not ready on the Mac yet. ' + (M.why || '') :
     mode === 'ad' && !A.ready ? 'The Ad Maker is not ready on the Mac yet. ' + (A.why || '') : mode === 'ad' && (vo === 'man' || vo === 'woman') && !A.voice ? 'The AI voice is not set up on the Mac yet. Choose "My recording" or "No voice" for now.' : mode === 'ad' && vo === 'upload' && !(attach && attach.audio) ? 'Add your recording with the paperclip.' : mode === 'code' && !ST.code.ready ? 'Code mode is not ready on the Mac yet. ' + (ST.code.why || '') : '';
   $('#q').placeholder = mode === 'doc' ? 'Say what to make, for example: a cleaning checklist for my hotel' : mode === 'files' ? 'Tell the AI what to do with your files' : mode === 'build' ? 'Tell the AI what to build (a website, a small app…)' : mode === 'browser' ? 'Tell the AI what to do in the browser' : mode === 'computer' ? 'Tell the AI what to do on this PC' : editsNow() ? 'Say what to change in the ' + (editable().mode === 'ad' ? 'ad' : 'video') + ' above' : mode === 'video' && attach && attach.edit ? 'Say what to change in the video' : mode === 'image' ? (attach ? 'Say what to change in the picture' : 'Describe the picture to make') : mode === 'video' ? (attach ? 'Say what the video should show' : 'Describe the video to make') : mode === 'ad' ? 'Paste your ad script here' : mode === 'code' ? 'Say what to change, in plain words' : 'Ask TrivediAI anything';
-  $('#fine').textContent = mode === 'doc' ? 'The AI writes the file on our own Mac. You can attach a Word, Excel, PDF or text file for it to use. Check it before you use it.' : mode === 'files' ? 'The AI only touches the folders you choose. It asks before it moves, renames or deletes anything (deleted files go to the Recycle Bin).' : mode === 'build' ? 'The AI builds in a folder on this PC (Documents › TrivediAI Projects). It asks before it runs or deletes anything.' : mode === 'browser' ? 'The AI works in the browser on the right. It asks before it saves, sends or deletes anything. You type passwords yourself.' : mode === 'computer' ? 'The AI uses your mouse and keyboard. It asks before it saves, sends, deletes or installs anything. Press Ctrl+Shift+F12 to stop.' : editsNow() ? (editable().mode === 'ad' ? 'Your message changes the ad above (shorter, cut a part, words on screen, music, a voice).' : 'Your message changes the video above (shorter, words on screen, music, a voice, or what it shows).') + ' To ask something else, tap Chat first.' : miss || (mode === 'video' ? (secs > 10 ? 'Longer than 10 seconds: made in parts of up to 10 s that carry on from each other, about ' + Math.round(secs / 10 * 4) + ' minutes. Chat waits until it is done.' : 'Videos take a few minutes. While one is being made, chat answers wait until it is done.') : mode === 'image' ? 'Pictures take about half a minute. Everything is made on our own Mac.' : mode === 'ad' ? 'You check the scenes before anything is made. Your logo, ending card and music come from the Brand kit.' : mode === 'code' ? 'The AI on the Mac makes the change in its own copy. Nothing goes live until you press Make it live.' : 'TrivediAI can be wrong. Check anything important. Your chats are saved in your account.');
+  $('#fine').textContent = mode === 'doc' ? 'The AI writes the file on our own Mac. You can attach a Word, Excel, PDF or text file for it to use. Check it before you use it.' : mode === 'files' ? 'The AI only touches the folders you choose. It asks before it moves, renames or deletes anything (deleted files go to the Recycle Bin).' : mode === 'build' ? 'The AI builds in a folder on this PC (Documents › TrivediAI Projects). It asks before it runs or deletes anything.' : mode === 'browser' ? 'The AI works in the browser on the right. It asks before it saves, sends or deletes anything. You type passwords yourself.' : mode === 'computer' ? 'The AI uses your mouse and keyboard. It asks before it saves, sends, deletes or installs anything. Press Ctrl+Shift+F12 to stop.' : editsNow() ? (editable().mode === 'ad' ? 'Your message changes the ad above (shorter, cut a part, words on screen, music, a voice).' : 'Your message changes the video above (shorter, words on screen, music, a voice, or what it shows).') + (phone() ? ' To ask something else, press the X in the box.' : ' To ask something else, tap Chat first.') : miss || (mode === 'video' ? (secs > 10 ? 'Longer than 10 seconds: made in parts of up to 10 s that carry on from each other, about ' + Math.round(secs / 10 * 4) + ' minutes. Chat waits until it is done.' : 'Videos take a few minutes. While one is being made, chat answers wait until it is done.') : mode === 'image' ? 'Pictures take about half a minute. Everything is made on our own Mac.' : mode === 'ad' ? 'You check the scenes before anything is made. Your logo, ending card and music come from the Brand kit.' : mode === 'code' ? 'The AI on the Mac makes the change in its own copy. Nothing goes live until you press Make it live.' : fineText());
   if (!miss && mode === 'chat' && pics.length) $('#fine').textContent = 'Your picture' + (pics.length > 1 ? 's are' : ' is') + ' read by the picture reader on the Mac (it can read handwriting, math problems and documents).';
   $('#fine').classList.toggle('warn', !!miss);
+  $('#fine').classList.toggle('plain', !miss && $('#fine').textContent === fineText());
+  drawModeChip();
 }
 function setAttach(a) {
   if (attach && attach.local) URL.revokeObjectURL(attach.local);
@@ -589,7 +877,8 @@ function drawAtt() {
   pics.forEach((x, i) => parts.push(chip('p' + i, x.thumb, false, 'Picture', x.name)));
   el.hidden = !parts.length; el.innerHTML = parts.join('');
   drawModes();
-  if (!mediaOn()) $('#fine').textContent = pics.length ? 'Your picture' + (pics.length > 1 ? 's are' : ' is') + ' read by the picture reader on the Mac (it can read handwriting, math problems and documents).' : 'TrivediAI can be wrong. Check anything important. Your chats are saved in your account.';
+  if (!mediaOn()) $('#fine').textContent = pics.length ? 'Your picture' + (pics.length > 1 ? 's are' : ' is') + ' read by the picture reader on the Mac (it can read handwriting, math problems and documents).' : fineText();
+  if (!mediaOn()) $('#fine').classList.toggle('plain', !pics.length);
 }
 /* Files read into a chat question, in this browser: PDF (pdf.js), Word, Excel, PowerPoint (their XML inside the zip), and text or code files. */
 const TXT = /\.(txt|md|markdown|csv|tsv|json|xml|html?|js|mjs|cjs|ts|tsx|jsx|py|css|scss|sql|ya?ml|log|ini|toml|cfg|conf|env\.example|java|kt|swift|c|cc|cpp|h|hpp|cs|php|rb|go|rs|sh|bat|ps1|vb|r|m|pl|lua|dart|svg|rtf)$/i;
@@ -1207,7 +1496,7 @@ async function addSchedCard(s) {
     const r = await api('POST', 'sched', { prompt: s.prompt, repeat: s.repeat, time: s.time, day: s.day, date: s.date, tz: TZ(), chat: chat.id, proj: chat.proj || '', model: $('#model').value });
     tasks.push(r.task); chat.msgs.push({ role: 'assistant', content: '', schedCard: r.task.id });
   } catch (e) { chat.msgs.push({ role: 'assistant', content: '', error: 'I could not schedule that: ' + e.message }); }
-  setBusy(null); save(); drawChats(); drawThread(); $('#q').focus();
+  setBusy(null); save(); drawChats(); drawThread(); focusQ();
 }
 async function schedAct(act, id) {
   const t = taskById(id); if (!t) return;

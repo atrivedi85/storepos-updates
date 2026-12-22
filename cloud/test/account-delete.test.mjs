@@ -121,8 +121,9 @@ test('deleting removes each kind of data and leaves everyone else alone', async 
     q('INSERT INTO bo_member(place,user,at) VALUES(1,?,1)', u);
     q('INSERT INTO usettings(username,data) VALUES(?,?)', u, '{}');
   }
-  q('CREATE TABLE IF NOT EXISTS tai_report(id INTEGER PRIMARY KEY, user TEXT)'); q("INSERT INTO tai_report(user) VALUES('raj@real.test'),('mina')");
+  for (const [i, u] of [['rp1', 'raj@real.test'], ['rp2', 'mina']]) q("INSERT INTO tai_report(id,user,name,chat,msg,reason,at) VALUES(?,?,'n','c','m','other',1)", i, u);
   company('solo', 'raj@real.test', ['raj@real.test']); company('minas', 'mina', ['mina', 'raj@real.test']);
+  q("INSERT INTO blobs(name,n,data) VALUES('att:solo:aa',0,'x'),('att:minas:bb',0,'x')");   // receipt photos
   q("INSERT INTO ff_co(id,name,owner,data,at) VALUES(8,'Solo Freight','raj@real.test','{}',1)"); q("INSERT INTO ff_member(co,user,role,at) VALUES(8,'raj@real.test','owner',1)");
   q("INSERT INTO invites(id,hash,data) VALUES('i1','h',?)", JSON.stringify({ by: 'boss', sentTo: 'raj@real.test' })); q("INSERT INTO invites(id,hash,data) VALUES('i2','h',?)", JSON.stringify({ by: 'mina' }));
   pdfUser('u1', 'raj@real.test'); pdfUser('u2', 'mina');
@@ -138,6 +139,7 @@ test('deleting removes each kind of data and leaves everyone else alone', async 
   assert.equal(n('math_days', 'kid=1'), 0); assert.equal(n('math_days', 'kid=2'), 1);
   assert.equal(n('usettings', "username='raj@real.test'"), 0);
   assert.equal(n('companies', "file='solo'"), 0); assert.equal(n('blobs', "name='books:solo'"), 0);
+  assert.equal(n('blobs', "name='att:solo:aa'"), 0); assert.equal(n('blobs', "name='att:minas:bb'"), 1);
   assert.equal(n('companies', "file='minas'"), 1); assert.equal(n('blobs', "name='books:minas'"), 1);
   assert.deepEqual(Object.keys(JSON.parse(L.one("SELECT keys FROM companies WHERE file='minas'").keys).members), ['mina']);
   assert.equal(n('ff_co', 'id=8'), 0); assert.equal(n('invites', "id='i1'"), 0); assert.equal(n('invites', "id='i2'"), 1);

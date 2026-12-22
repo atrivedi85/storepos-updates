@@ -24,7 +24,6 @@ export function delInit(sql) {
 const emailOf = u => String(u.email || (String(u.username).includes('@') ? u.username : '')).trim().toLowerCase();
 const marks = a => a.map(() => '?').join(',');
 const count = (L, q, ...p) => L.one('SELECT COUNT(*) n FROM ' + q, ...p).n;
-const hasTable = (L, t) => !!L.one("SELECT 1 x FROM sqlite_master WHERE type='table' AND name=?", t);
 const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many || one + 's');
 
 /** The person's sign-in name plus earlier ones ("raj" before it became an e-mail), except any that somebody else uses now. */
@@ -88,6 +87,7 @@ export function eraseUser(L, u, by, H) {
     // Ledger Desk: books only they can open go; access to other people's books is removed
     for (const c of companiesOf(L, names).mine) {
       x("DELETE FROM blobs WHERE name=? OR name IN (SELECT 'conflict:' || id FROM conflicts WHERE file=?)", 'books:' + c.file, c.file);
+      x('DELETE FROM blobs WHERE substr(name,1,?)=?', ('att:' + c.file + ':').length, 'att:' + c.file + ':');   // receipt and bill photos
       x('DELETE FROM conflicts WHERE file=?', c.file); x('DELETE FROM companies WHERE file=?', c.file); what.books = (what.books || 0) + 1;
     }
     for (const r of L.rows('SELECT file, keys FROM companies')) {
@@ -103,7 +103,7 @@ export function eraseUser(L, u, by, H) {
     drop('chats', 'tai_chat WHERE user IN ' + IN, ...names); drop('projects', 'tai_proj WHERE user IN ' + IN, ...names);
     drop('memory', 'tai_mem WHERE user IN ' + IN, ...names); x('DELETE FROM tai_memset WHERE user IN ' + IN, ...names);
     drop('tasks', 'tai_sched WHERE user IN ' + IN, ...names);
-    if (hasTable(L, 'tai_report')) drop('reports', 'tai_report WHERE user IN ' + IN, ...names);   // "Report this answer"
+    drop('reports', 'tai_report WHERE user IN ' + IN, ...names);   // "Report this answer"
     // Kids Math
     for (const k of L.rows('SELECT id FROM math_kids WHERE user IN ' + IN, ...names)) for (const t of ['math_skill', 'math_days', 'math_ksess']) x('DELETE FROM ' + t + ' WHERE kid=?', k.id);
     drop('children', 'math_kids WHERE user IN ' + IN, ...names); drop('scores', 'math_scores WHERE user IN ' + IN, ...names);
@@ -193,7 +193,7 @@ async function preview(L, me) {
   const names = namesOf(L, me), IN = '(' + marks(names) + ')', books = companiesOf(L, names), ff = flyfastOf(L, names), h = await hotelsOf(L, me);
   const n = q => count(L, q + IN, ...names), del = ['Your sign-in: user name, name, e-mail, password, two-step sign-in and every signed-in device.'];
   const own = books.mine.length;
-  if (own) del.push(plural(own, 'company of books', 'companies of books') + ' in Ledger Desk that only you use. They are erased for good: save a backup first if you may ever need them.');
+  if (own) del.push(plural(own, 'company of books', 'companies of books') + ' in Ledger Desk that only you use, with their receipt photos. They are erased for good: save a backup first if you may ever need them.');
   del.push('Your access to books and stores that other people shared with you.');
   del.push('Store POS: your notifications, and any store only you use with its daily sales summaries.');
   del.push('PdfStudio: your cloud files, saved signatures and contacts, and the documents you sent for signature (their signing links stop working).');
