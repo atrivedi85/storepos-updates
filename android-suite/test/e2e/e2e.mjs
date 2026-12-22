@@ -198,9 +198,14 @@ await check('rotating on the sign-in screen keeps what was typed', async () => {
   const s = await page(SIGNIN);
   await s.type('#user', 'half typed'); 
   sh('wm user-rotation lock 1'); await sleep(2500); shot('04-signin-landscape');
-  const v = await (await page(SIGNIN)).ev("document.getElementById('user').value");
+  const q = await page(SIGNIN);
+  const v = await q.ev("document.getElementById('user').value");
+  const box = await q.ev("(()=>{const r=document.activeElement.getBoundingClientRect();return{id:document.activeElement.id,top:r.top,bottom:r.bottom,vh:innerHeight}})()");
+  const typing = ime();
   sh('wm user-rotation lock 0'); await sleep(2500);
   need(v === 'half typed', 'value is now ' + JSON.stringify(v));
+  need(!typing || (box.id && box.top >= -1 && box.bottom <= box.vh + 1), 'the box being typed in is hidden: ' + JSON.stringify(box));
+  return JSON.stringify({ keyboard: typing, ...box });
 });
 
 await check('two-step code screen', async () => {
