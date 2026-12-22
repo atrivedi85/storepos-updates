@@ -7,7 +7,12 @@ import {
   SettingsSectionHeader,
 } from '@/components/settings/SettingsSectionCard';
 import { SettingsTabShell } from '@/components/settings/SettingsTabShell';
-import { PRODUCT_NAME, PRODUCT_WEBSITE, UPSTREAM_CREDIT } from '@shared/our-build';
+import {
+  PRODUCT_NAME,
+  PRODUCT_WEBSITE,
+  UPSTREAM_CREDIT,
+  upstreamServicesEnabled,
+} from '@shared/our-build';
 
 export interface MoreApp {
   id: string;
@@ -54,7 +59,7 @@ export function AboutSettingsTab({ moreApps, moreAppsLoading }: AboutSettingsTab
         </div>
       </SettingsSectionCard>
 
-      {(moreAppsLoading || moreApps.length > 0) && (
+      {(upstreamServicesEnabled() || moreApps.length > 0) && (
         <SettingsSectionCard data-setting-section="more-apps">
           <SettingsSectionHeader
             icon={<Smartphone size={20} />}

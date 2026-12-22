@@ -1,5 +1,6 @@
 'use client';
 
+import { PRODUCT_NAME } from '@shared/our-build';
 import { useCallback, useSyncExternalStore } from 'react';
 import { ChefHat, KeyRound, LogOut, Moon, Sun, Wifi, WifiOff } from 'lucide-react';
 import { useTranslations } from 'use-intl';
@@ -80,7 +81,7 @@ export function KdsHeader({
       <div className="flex items-center gap-3 mb-3">
         <ChefHat size={24} className="text-brand dark:text-indigo-300" />
         <div>
-          <h1 className="text-xl font-bold text-foreground">{t('title')}</h1>
+          <h1 className="text-xl font-bold text-foreground">{`${PRODUCT_NAME} · ${t('title')}`}</h1>
           <p className="text-xs text-slate-700 dark:text-slate-300">
             {userName} ({userRole})
           </p>

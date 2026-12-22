@@ -65,7 +65,7 @@ async function run() {
   const serverPort = getServerAppPort();
 
   console.log('------------------------------------------------------------');
-  console.log(`FloCafe POS & Back Office: http://localhost:${apiPort}`);
+  console.log(`Restaurant Desk POS & Back Office: http://localhost:${apiPort}`);
   console.log(`Kitchen Display System:    http://localhost:${kdsPort}`);
   console.log(`Server Companion App:      http://localhost:${serverPort}`);
   console.log('------------------------------------------------------------');

@@ -175,10 +175,7 @@ assert.equal(
   'build/installer.nsh',
   'the NSIS include is wired into the build',
 );
-assert.ok(
-  !JSON.stringify(pkg.build.appx).includes('installer.nsh'),
-  'APPX does not use NSIS scripts',
-);
+assert.equal(pkg.build.appx, undefined, 'our build has no APPX (Microsoft Store) package');
 
 // Lifecycle ordering in the main process.
 const index = read('main/index.ts');
