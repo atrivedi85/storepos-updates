@@ -155,6 +155,7 @@ public class MainActivity extends Activity {
         try (InputStream in = getAssets().open("shim.js")) { shim = readAll(in); } catch (Exception e) { Log.e(TAG, "no shim", e); }
         paintTop(Ui.NIGHT);
         getWindow().setNavigationBarColor(Ui.NIGHT);
+        if (Build.VERSION.SDK_INT >= 30) getWindow().setDecorFitsSystemWindows(false);
         CookieManager.getInstance().setAcceptCookie(true);
         buildFrame();
         if (demo) Demo.start(this, getIntent().getStringExtra("screen"));
@@ -363,7 +364,8 @@ public class MainActivity extends Activity {
         if (screen == Screen.TOOL) s.row(R.drawable.ic_reload, "Reload this page", () -> { Pane p = panes.get(current); if (p != null) reload(p); });
         s.row(R.drawable.ic_person, "My account", () -> openPage(SuiteLogic.BASE + "/account"));
         if ("ok".equals(lock.status())) s.toggle(R.drawable.ic_lock, "App lock (fingerprint or PIN)", lock.on(), this::setLock);
-        s.row(R.drawable.ic_shield, "Privacy and delete account", this::privacy);
+        s.row(R.drawable.ic_shield, "Privacy policy", () -> openPage(SuiteLogic.BASE + "/trivedi-privacy"));
+        s.row(R.drawable.ic_delete, "Delete my account", () -> openPage(SuiteLogic.BASE + "/delete-account"));
         s.row(R.drawable.ic_leave, "Sign out", this::askSignOut);
         s.show();
     }
@@ -376,9 +378,8 @@ public class MainActivity extends Activity {
 
     private void privacy() {
         look.new Sheet("Privacy and delete account", null)
-                .row(R.drawable.ic_shield, "PdfStudio privacy policy", () -> openPage(SuiteLogic.BASE + "/pdfstudio-privacy"))
-                .row(R.drawable.ic_shield, "TrivediAI privacy policy", () -> openPage(SuiteLogic.BASE + "/ai/privacy"))
-                .row(R.drawable.ic_leave, "Delete my account", () -> openPage(SuiteLogic.BASE + "/delete-account"))
+                .row(R.drawable.ic_shield, "Privacy policy", () -> openPage(SuiteLogic.BASE + "/trivedi-privacy"))
+                .row(R.drawable.ic_delete, "Delete my account", () -> openPage(SuiteLogic.BASE + "/delete-account"))
                 .show();
     }
 

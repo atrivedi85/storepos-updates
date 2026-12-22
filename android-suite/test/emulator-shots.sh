@@ -12,6 +12,8 @@ start() { adb shell am force-stop $P; adb shell am start -n $P/.MainActivity --e
 shot() { adb exec-out screencap -p > "out/$1.png"; }
 # the real splash screen and the real sign-in page of the website, signed out (no data on it)
 adb shell am start -n $P/.MainActivity >/dev/null; sleep 0.4; shot splash; sleep 25; shot signin-real
+adb logcat -d | grep -E "TrivediSuite|AndroidRuntime|FATAL|$P|am_crash" | head -80 > out/first-start.txt || true
+adb logcat -d | grep -q "FATAL EXCEPTION" && { cat out/first-start.txt; adb logcat -d | grep -A30 "FATAL EXCEPTION" | head -60; exit 1; }
 # large phone (411 x 914 dp)
 for s in home homeai grey ledger pdf ai menu signin; do start $s 8; shot $s; done
 start saved 6; shot saved
@@ -46,7 +48,7 @@ adb shell ls -l /sdcard/Download > out/downloads.txt 2>&1
 adb shell dumpsys package $P | grep -E "ShareToAi|OpenInPdf" | head -20 > out/entries.txt
 adb logcat -d | grep -E "TrivediSuite|SELFTEST|AndroidRuntime|FATAL" | tail -100 > out/log.txt || true
 cat out/downloads.txt out/entries.txt out/log.txt
-grep -q "FATAL EXCEPTION" out/log.txt && exit 1
+adb logcat -d | grep -q "FATAL EXCEPTION" && { adb logcat -d | grep -A30 "FATAL EXCEPTION" | head -60; exit 1; }
 for f in "suite selftest.csv" "suite selftest data.txt" "suite selftest.pdf"; do grep -q "$f" out/downloads.txt || { echo "MISSING download: $f"; exit 1; }; done
 for w in "shared file suite shared.csv 12" "shared text please check this" "opened suite shared.pdf 12" "speech recognition" "shortcut ASK" "shortcut SCAN" "scan pressed"; do grep -q "$w" out/log.txt || { echo "MISSING self-test line: $w"; exit 1; }; done
 grep -q ShareToAi out/entries.txt && grep -q OpenInPdf out/entries.txt || { echo "MISSING share entries"; exit 1; }

@@ -11,11 +11,14 @@
   // ---- the pages inside the app: no second header and no second bottom bar. Every selector the app touches is in this one list.
   // If the website changes a name, that rule simply does nothing.
   var SKIN = {
-    // the website's own account button would offer Hotel Desk, Store POS and its own Sign out; the app has its own menu
-    always: '[data-account-bar]{display:none!important}',
+    // the website's own account button would offer Hotel Desk, Store POS and its own Sign out; the app has its own menu.
+    // Inside the app there is also nothing to download and no "try it free" offer (app store rules): those go too.
+    always: '[data-account-bar]{display:none!important}'
+      + 'a[href="/ai/android"],a[href="https://trivedipos.com/ai/android"],a[href="/download"],a[href^="/download#"],a[href="https://trivedipos.com/download"],a[href*="atrivedi85/storepos-updates/releases/"]{display:none!important}'
+      + '#lockTrial,.mh-trial{display:none!important}',
     // account and privacy pages: the app shows its own back bar, so the website's header (with its links to other products) goes
     site: 'header.top{display:none!important}',
-    sitePaths: /^\/(account|delete-account|pdfstudio-privacy|ai-privacy|ai\/privacy)\/?$/,
+    sitePaths: /^\/(account|delete-account|trivedi-privacy|pdfstudio-privacy|ai-privacy|ai\/privacy)\/?$/,
     // sign-in: no floating box; the fields sit on the app's background under the app's mark and name
     signinPaths: /^\/(signin|signup|books\/login|books\/invite)\/?$/,
     signin: 'html,body{background:#101217!important;margin:0}body{min-height:100vh!important;display:grid!important;align-content:center!important;justify-items:center!important;box-sizing:border-box;padding:24px 20px!important}'
@@ -33,12 +36,16 @@
     // Ledger Desk on a phone: its own four sections move to the top (in place of a header row that only held search),
     // so there is one bar at the bottom, the app's. Search stays, as a button at the end of that row.
     ledger: '@media (max-width:760px){.workspace-top{display:none!important}.shell{grid-template-rows:auto minmax(0,1fr)!important}'
-      + '.mobile-nav{grid-row:1!important;grid-template-columns:repeat(4,minmax(0,1fr)) 44px!important;padding:6px 8px!important;border-top:0!important;border-bottom:1px solid var(--workspace-edge)!important}'
+      + '.mobile-nav{grid-row:1!important;grid-template-columns:repeat(4,auto) 44px!important;justify-content:space-between;padding:6px 8px!important;border-top:0!important;border-bottom:1px solid var(--workspace-edge)!important}'
       + '.workspace{grid-row:2!important}#ledgerSidebar{top:56px!important;bottom:0!important}.nav-backdrop{inset:56px 0 0!important}'
-      + '.mobile-nav button{min-height:44px!important;border-radius:12px!important}.mobile-nav .tv-search::before{content:"";width:13px;height:13px;border:2px solid currentColor;border-radius:50%;box-shadow:5px 5px 0 -4px currentColor}}',
+      + '.mobile-nav button{min-height:44px!important;border-radius:12px!important;padding:5px 8px!important}'
+      + '.mobile-nav .tv-search::before{content:"";width:20px;height:20px;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'black\' stroke-width=\'2\' stroke-linecap=\'round\'%3E%3Ccircle cx=\'10.5\' cy=\'10.5\' r=\'6\'/%3E%3Cpath d=\'M15 15l5 5\'/%3E%3C/svg%3E") center/contain no-repeat}}',
     ai: '.dk .top{padding-right:10px!important}',
     // PdfStudio's phone home: its tabs move under its header; its first tab is called "Start" so there are not two "Home"s
-    pdf: '.mh-nav{top:0!important;bottom:auto!important;border-top:0!important;border-bottom:1px solid var(--line);padding-bottom:0!important}'
+    // its home is dark but its header bar is white on the web: in the app the header matches the home, and shows the name
+    pdf: 'body.mhome #topbar{background:#1f2335!important;border-bottom-color:#2e3450!important}body.mhome #topbar .tb,body.mhome #topbar .tb svg{color:#e6e8f0!important;stroke:#e6e8f0}'
+      + 'body.mhome #topbar .brand span{display:inline!important;color:#e6e8f0}'
+      + '.mh-nav{top:0!important;bottom:auto!important;border-top:0!important;border-bottom:1px solid var(--line);padding-bottom:0!important}'
       + '.mh-nav button{flex-direction:row!important;justify-content:center;min-height:48px!important;gap:6px!important;padding:4px!important;font-size:13px!important}.mh-nav svg{width:18px!important;height:18px!important}'
       + '.mh-nav [data-nav=home] span{font-size:0}.mh-nav [data-nav=home] span::after{content:"Start";font-size:13px}'
       + '.mh-scroll{padding-top:58px!important;padding-bottom:96px!important}.mh-fab{bottom:16px!important}.mh-fabmenu{bottom:88px!important}',

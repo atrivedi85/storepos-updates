@@ -120,6 +120,8 @@ public class SuiteLogicTest {
         goes("https://trivedipos.com/office/", Kind.BROWSER, null);
         goes("https://trivedipos.com/download", Kind.BROWSER, null);
         goes("https://trivedipos.com/ai/android", Kind.BROWSER, null);
+        goes("https://trivedipos.com/trivedi-privacy", Kind.ACCOUNT, null);
+        goes("https://trivedipos.com/delete-account", Kind.ACCOUNT, null);
         goes("https://trivedipos.com/booksx", Kind.BROWSER, null);
         goes("https://trivedipos.com/aix/", Kind.BROWSER, null);
         goes("https://google.com/books/", Kind.BROWSER, null);

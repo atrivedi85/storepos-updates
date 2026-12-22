@@ -182,7 +182,7 @@ public final class SuiteLogic {
         if (p.length() > 1 && p.endsWith("/")) p = p.substring(0, p.length() - 1);
         if (p.isEmpty() || p.equals("/")) return r(Kind.HOME);
         if (p.equals("/signin") || p.equals("/signup") || p.equals("/books/login") || p.equals("/books/invite")) return r(Kind.SIGN_IN);
-        if (p.equals("/account") || p.equals("/delete-account") || p.equals("/pdfstudio-privacy") || p.equals("/ai/privacy") || p.equals("/ai-privacy")) return r(Kind.ACCOUNT);
+        if (p.equals("/account") || p.equals("/delete-account") || p.equals("/trivedi-privacy") || p.equals("/pdfstudio-privacy") || p.equals("/ai/privacy") || p.equals("/ai-privacy")) return r(Kind.ACCOUNT);
         if (p.equals("/ai/android")) return r(Kind.BROWSER);    // an app download
         if (under(p, "/books")) return new Route(Kind.TOOL, Tool.LEDGER);
         if (under(p, "/pdfstudio")) return new Route(Kind.TOOL, Tool.PDF);
