@@ -95,6 +95,7 @@ public class MainActivity extends Activity {
         View error, placeholder, progress;
         boolean started, clearHistory, failed;
         volatile boolean canPull;
+        boolean ownLayout;                    // the page says it has its own in-app layout
         int chrome;                           // the colour at the top of its page (0 = not told yet)
     }
 
@@ -117,7 +118,8 @@ public class MainActivity extends Activity {
     private String homeNote = "";
 
     private LinearLayout root, pageBar, bottomBar, tabs;
-    private View topStrip, signinFoot;
+    private View topStrip, signinFoot, appsRow, appsLine;
+    private boolean ledgerScans;              // the website's Ledger Desk can scan a receipt
     private FrameLayout content, popupBox;
     private ImageButton backButton;
     private TextView barTitle;
@@ -152,6 +154,7 @@ public class MainActivity extends Activity {
         files.onSaved = this::savedBar;
         Jobs.resume(this);   // a phone restart forgets the 15-minute check: start it again if something was being made
         demo = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0 && getIntent().getBooleanExtra("demo", false);
+        ledgerScans = demo || prefs.getBoolean("ledgerScans", false);
         try (InputStream in = getAssets().open("shim.js")) { shim = readAll(in); } catch (Exception e) { Log.e(TAG, "no shim", e); }
         paintTop(Ui.NIGHT);
         getWindow().setNavigationBarColor(Ui.NIGHT);
@@ -230,6 +233,9 @@ public class MainActivity extends Activity {
         FrameLayout.LayoutParams sp = new FrameLayout.LayoutParams(Math.min(getResources().getDisplayMetrics().widthPixels - dp(24), dp(480)), WRAP, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
         sp.bottomMargin = dp(12);
         middle.addView(savedBar, sp);
+        appsRow = appsRow();
+        appsRow.setVisibility(View.GONE);
+        middle.addView(appsRow, new FrameLayout.LayoutParams(MATCH, dp(SuiteLogic.APPS_ROW), Gravity.BOTTOM));
         root.addView(middle, new LinearLayout.LayoutParams(MATCH, 0, 1));
 
         bottomBar = look.column();
@@ -290,6 +296,58 @@ public class MainActivity extends Activity {
         updateBars();
     }
 
+    /** The slim "Apps" row: the whole width opens the list, by a tap or a swipe up. */
+    private View appsRow() {
+        FrameLayout row = new FrameLayout(this);
+        appsLine = new View(this);
+        appsLine.setBackgroundColor(Ui.LINE);
+        row.addView(appsLine, new FrameLayout.LayoutParams(MATCH, dp(1), Gravity.TOP));
+        LinearLayout pill = new LinearLayout(this);
+        pill.setGravity(Gravity.CENTER);
+        pill.setPadding(dp(14), 0, dp(16), 0);
+        pill.setBackground(look.shape(Ui.RAISED, 14));
+        ImageView icon = look.image(R.drawable.ic_apps, null);
+        icon.setImageTintList(ColorStateList.valueOf(Ui.AMBER));
+        pill.addView(icon, new LinearLayout.LayoutParams(dp(16), dp(16)));
+        TextView words = look.text("Apps", Ui.CAPTION, Ui.PAPER, true);
+        words.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, Ui.CAPTION);   // the row has one height
+        pill.addView(words, look.lp(WRAP, WRAP, 8, 0));
+        row.addView(pill, new FrameLayout.LayoutParams(WRAP, dp(28), Gravity.CENTER));
+        row.setFocusable(true);
+        final float[] down = new float[1];
+        row.setOnTouchListener((v, e) -> {
+            if (e.getActionMasked() == MotionEvent.ACTION_DOWN) down[0] = e.getRawY();
+            else if (e.getActionMasked() == MotionEvent.ACTION_UP && down[0] - e.getRawY() > dp(24)) { apps(); return true; }
+            return false;
+        });
+        row.setOnClickListener(v -> { v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); apps(); });
+        return row;
+    }
+
+    /** The list behind the "Apps" row. */
+    private void apps() {
+        final SuiteLogic.Tool open = screen == Screen.TOOL ? current : null;
+        List<String> words = SuiteLogic.switcherItems(enabled, open);
+        Ui.Sheet s = look.new Sheet("Apps", null);
+        s.row(R.drawable.ic_tab_home, words.get(0), this::showHome);
+        for (int i = 0; i < enabled.size(); i++) {
+            final SuiteLogic.Tool t = enabled.get(i);
+            s.row(t == SuiteLogic.Tool.LEDGER ? R.drawable.ic_tab_ledger : t == SuiteLogic.Tool.PDF ? R.drawable.ic_tab_pdf : R.drawable.ic_tab_ai,
+                    words.get(i + 1), () -> { if (!(screen == Screen.TOOL && t == current)) openTool(t, null); });
+        }
+        s.row(R.drawable.ic_tab_more, words.get(words.size() - 1), this::menu);
+        s.show();
+    }
+
+    /** Tells a page how much of its bottom the app covers (0 unless the "Apps" row lies over it). */
+    private void tellInset(Pane p) {
+        if (p == null || p.web == null) return;
+        boolean shown = appsRow.getVisibility() == View.VISIBLE && screen == Screen.TOOL && panes.get(current) == p;
+        p.web.evaluateJavascript(SuiteLogic.insetScript(SuiteLogic.bottomInset(shown, p.ownLayout, widthDp())), null);
+    }
+
+    private int widthDp() { return getResources().getConfiguration().screenWidthDp; }
+
     private void updateBars() {
         boolean tool = screen == Screen.TOOL, pg = screen == Screen.PAGE;
         boolean bar = pg || popup != null;
@@ -298,12 +356,29 @@ public class MainActivity extends Activity {
         backButton.setContentDescription(popup != null ? "Close preview" : "Back");
         barTitle.setText(popup != null ? "Preview" : pg && page != null ? SuiteLogic.pageTitle(page.web.getUrl() != null ? page.web.getUrl() : pageUrl) : "");
         boolean switcher = (tool || pg) && popup == null && !keyboardUp && !enabled.isEmpty();
-        bottomBar.setVisibility(switcher ? View.VISIBLE : View.GONE);
-        signinFoot.setVisibility(screen == Screen.SIGNIN && popup == null && !keyboardUp ? View.VISIBLE : View.GONE);
+        boolean compact = SuiteLogic.compactSwitcher(widthDp());
+        bottomBar.setVisibility(switcher && !compact ? View.VISIBLE : View.GONE);
         Pane p = tool ? panes.get(current) : null;
-        paintTop(p != null && popup == null && p.chrome != 0 && p.error == null ? p.chrome : Ui.NIGHT);
+        boolean over = p != null && p.error == null && SuiteLogic.rowOverPage(p.ownLayout, widthDp());
+        boolean row = switcher && compact;
+        appsRow.setVisibility(row ? View.VISIBLE : View.GONE);
+        appsRow.setBackgroundColor(over ? 0 : Ui.NIGHT);
+        appsLine.setVisibility(over ? View.GONE : View.VISIBLE);
+        appsRow.setContentDescription(SuiteLogic.switcherSays(enabled, tool ? current : null));
+        FrameLayout.LayoutParams cp = (FrameLayout.LayoutParams) content.getLayoutParams();
+        int under = row && !over ? dp(SuiteLogic.APPS_ROW) : 0;
+        if (cp.bottomMargin != under) { cp.bottomMargin = under; content.setLayoutParams(cp); }
+        FrameLayout.LayoutParams sp = (FrameLayout.LayoutParams) savedBar.getLayoutParams();
+        sp.bottomMargin = dp(row ? SuiteLogic.APPS_ROW + 12 : 12);
+        savedBar.setLayoutParams(sp);
+        tellInset(p);
+        signinFoot.setVisibility(screen == Screen.SIGNIN && popup == null && !keyboardUp ? View.VISIBLE : View.GONE);
+        Pane shownPane = screen == Screen.SIGNIN ? gate : p;
+        int top = shownPane != null && popup == null && shownPane.chrome != 0 && shownPane.error == null ? shownPane.chrome : Ui.NIGHT;
+        paintTop(top);
+        signinFoot.setBackgroundColor(screen == Screen.SIGNIN ? top : Ui.NIGHT);   // the sign-in card's page and the foot are one colour
         updateBack();
-        if (!switcher) return;
+        if (!switcher || compact) return;
         drawTabs(tool);
     }
 
@@ -387,7 +462,7 @@ public class MainActivity extends Activity {
         if (gate != null && !knowAccess) { show(Screen.SIGNIN); return; }   // not signed in: there is no Home yet
         boolean again = screen == Screen.HOME;
         if (homeView != null) content.removeView(homeView);
-        home = new Home(look, SuiteLogic.greeting(Calendar.getInstance().get(Calendar.HOUR_OF_DAY), userName), userName, enabled, homeNote, gauge, !entered, new Home.Actions() {
+        home = new Home(look, SuiteLogic.greeting(Calendar.getInstance().get(Calendar.HOUR_OF_DAY), userName), userName, enabled, SuiteLogic.quickActions(enabled, ledgerScans), homeNote, gauge, !entered, new Home.Actions() {
             @Override public void open(SuiteLogic.Tool t) { openTool(t, null); }
             @Override public void quick(SuiteLogic.Quick q) { openTool(q.tool, null); press(q, 0); }
             @Override public void menu() { MainActivity.this.menu(); }
@@ -410,7 +485,7 @@ public class MainActivity extends Activity {
         final Pane p = panes.get(q.tool);
         if (p == null || isFinishing() || screen != Screen.TOOL || current != q.tool) return;
         p.web.evaluateJavascript(q.script, v -> {
-            if (!"true".equals(v)) { if (tries < 40) ui.postDelayed(() -> press(q, tries + 1), 300); return; }
+            if (!"true".equals(v)) { if (tries < (q == SuiteLogic.Quick.RECEIPT ? 300 : 40)) ui.postDelayed(() -> press(q, tries + 1), 300); return; }
             if (demo) Log.i(TAG, "shortcut " + q.name());
             if (q == SuiteLogic.Quick.ASK) {
                 android.view.inputmethod.InputMethodManager k = (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
@@ -418,6 +493,30 @@ public class MainActivity extends Activity {
                 ui.postDelayed(() -> k.showSoftInput(p.web, 0), 150);
             }
         });
+    }
+
+    /** Does the website's Ledger Desk have receipt scanning? Then Home offers "Scan a receipt". */
+    private void askScan() {
+        final String cookie = CookieManager.getInstance().getCookie(SuiteLogic.BASE + "/");
+        new Thread(() -> {
+            HttpURLConnection c = null;
+            try {
+                c = (HttpURLConnection) new URL(SuiteLogic.SCAN_CHECK).openConnection();
+                c.setConnectTimeout(6000);
+                c.setReadTimeout(8000);
+                c.setInstanceFollowRedirects(false);
+                if (cookie != null) c.setRequestProperty("Cookie", cookie);
+                int code = c.getResponseCode();
+                if (code >= 500) return;
+                final boolean has = SuiteLogic.scanCheckSays(code, c.getContentType());
+                ui.post(() -> {
+                    if (has == ledgerScans || !knowAccess) return;
+                    ledgerScans = has;
+                    prefs.edit().putBoolean("ledgerScans", has).apply();
+                    if (screen == Screen.HOME) showHome();
+                });
+            } catch (Exception ignored) { } finally { if (c != null) c.disconnect(); }
+        }).start();
     }
 
     /** "Mac: Ready / Busy" for Home, from the same call the chip inside TrivediAI makes, with the same sign-in. */
@@ -508,7 +607,7 @@ public class MainActivity extends Activity {
     private void handIn(final SharedIn s, final JSONArray f, final int tries) {
         final Pane p = panes.get(s.tool);
         if (p == null || isFinishing()) return;
-        String ready = s.tool == SuiteLogic.Tool.PDF ? "typeof window.pdfAndroidOpen==='function'" : "!!(window.__trivediShare&&document.getElementById('q'))";
+        String ready = s.tool == SuiteLogic.Tool.PDF ? "typeof window.pdfAndroidOpen==='function'" : "!!(window.__trivediShare&&document.getElementById('q')&&(!window.trivediAI||window.trivediAI.ready))";
         p.web.evaluateJavascript(ready, v -> {
             if (!"true".equals(v)) {
                 if (tries < 120) ui.postDelayed(() -> handIn(s, f, tries + 1), 500);
@@ -584,6 +683,7 @@ public class MainActivity extends Activity {
             boolean typedPassword = screen == Screen.SIGNIN;
             boolean signingIn = typedPassword || screen == Screen.LOADING;
             for (SuiteLogic.Tool t : SuiteLogic.Tool.values()) if (!now.contains(t)) drop(t);
+            if (now.contains(SuiteLogic.Tool.LEDGER)) askScan();
             if (signingIn) {
                 keepSignInView();
                 SuiteLogic.Tool only = SuiteLogic.openAfterSignIn(typedPassword, now);
@@ -636,7 +736,7 @@ public class MainActivity extends Activity {
         if (gate == null) gate = newPane(null, "page");
         gate.started = true;
         show(Screen.SIGNIN);
-        gate.web.loadUrl(SIGNIN_URL);
+        gate.web.loadUrl(SuiteLogic.inApp(SIGNIN_URL));
     }
 
     /**
@@ -731,7 +831,7 @@ public class MainActivity extends Activity {
         if (url == null && !p.started && demo) { p.started = true; Demo.load(this, t); return; }
         if (url != null || !p.started) {
             p.started = true;
-            p.web.loadUrl(url != null ? url : t.url());
+            p.web.loadUrl(SuiteLogic.inApp(url != null ? url : t.url()));
         }
     }
 
@@ -745,7 +845,7 @@ public class MainActivity extends Activity {
         page.started = true;
         page.clearHistory = true;
         show(Screen.PAGE);
-        page.web.loadUrl(url);
+        page.web.loadUrl(SuiteLogic.inApp(url));
     }
 
     private void leavePage() {
@@ -797,7 +897,7 @@ public class MainActivity extends Activity {
         p.failed = false;
         hideError(p);
         String u = p.web.getUrl();
-        if (u == null || u.startsWith("about:") || u.startsWith("chrome-error:")) p.web.loadUrl(p == gate ? SIGNIN_URL : p.tool != null ? p.tool.url() : SuiteLogic.BASE + "/account");
+        if (u == null || u.startsWith("about:") || u.startsWith("chrome-error:")) p.web.loadUrl(SuiteLogic.inApp(p == gate ? SIGNIN_URL : p.tool != null ? p.tool.url() : SuiteLogic.BASE + "/account"));
         else p.web.reload();
     }
 
@@ -828,9 +928,7 @@ public class MainActivity extends Activity {
         web.setTag(p);
         if (fresh) {
             settings(web);
-            String ua = web.getSettings().getUserAgentString() + " TrivediApp/" + versionName();
-            if ("pdf".equals(kind)) ua += " PdfStudioAndroid/" + versionName();   // PdfStudio's phone layout
-            web.getSettings().setUserAgentString(ua);
+            web.getSettings().setUserAgentString(SuiteLogic.userAgent(web.getSettings().getUserAgentString(), versionName(), "pdf".equals(kind)));
             web.getSettings().setSupportMultipleWindows(true);
         }
         setUpScripts(web, kind, fresh);
@@ -905,7 +1003,8 @@ public class MainActivity extends Activity {
         });
         // The sign-in web view later becomes Ledger Desk's, so it (and the account screen) get the Ledger Desk script from the start.
         if (fresh) WebViewCompat.addDocumentStartJavaScript(web, "window.__trivediTool=" + JSONObject.quote("page".equals(kind) ? "ledger" : kind)
-                + ";window.__trivediVersion=" + JSONObject.quote(versionName()) + ";window.__trivediSpeech=" + Voice.available(this)
+                + ";" + SuiteLogic.appFlag(versionName())
+                + "window.__trivediVersion=" + JSONObject.quote(versionName()) + ";window.__trivediSpeech=" + Voice.available(this)
                 + ";window.__trivediLock={status:" + JSONObject.quote(lock.status()) + ",on:" + lock.on() + "};\n" + shim, ORIGINS);
     }
 
@@ -918,7 +1017,8 @@ public class MainActivity extends Activity {
             boolean pdf = p.tool == SuiteLogic.Tool.PDF, ai = p.tool == SuiteLogic.Tool.AI;
             switch (t) {
                 case "pull": p.canPull = m.optBoolean("ok"); break;
-                case "chrome": p.chrome = SuiteLogic.parseColor(m.optString("color")); if (screen == Screen.TOOL && panes.get(current) == p) updateBars(); break;
+                case "chrome": p.chrome = SuiteLogic.parseColor(m.optString("color")); if (screen == Screen.TOOL && panes.get(current) == p || screen == Screen.SIGNIN && p == gate) updateBars(); break;
+                case "layout": p.ownLayout = m.optBoolean("own"); if (screen == Screen.TOOL && panes.get(current) == p) updateBars(); break;
                 case "save": {
                     String mime = m.optString("mime");
                     files.save(Base64.decode(m.optString("data"), Base64.DEFAULT), mime, SuiteLogic.fileName(m.optString("name"), null, null, mime), null);
@@ -985,6 +1085,7 @@ public class MainActivity extends Activity {
                 if (!(o instanceof Pane)) return;
                 Pane p = (Pane) o;
                 p.failed = false;
+                p.ownLayout = false;   // the new page says for itself
                 hideError(p);
                 // in case the page moved on without asking: signed in
                 if (p == gate && url != null && SuiteLogic.route(url).kind == SuiteLogic.Kind.ACCOUNT && "/account".equals(Uri.parse(url).getPath())) { view.stopLoading(); CookieManager.getInstance().flush(); checkAccess(true); }
@@ -997,6 +1098,7 @@ public class MainActivity extends Activity {
                 if (p.placeholder.getVisibility() == View.VISIBLE) Ui.fadeOut(p.placeholder);
                 p.progress.setVisibility(View.GONE);
                 CookieManager.getInstance().flush();
+                tellInset(p);
                 if (p.clearHistory && !p.failed) { p.clearHistory = false; view.clearHistory(); }
                 // PdfStudio shows its own sign-in form when the session has ended
                 if (p.tool == SuiteLogic.Tool.PDF && view.getTitle() != null && view.getTitle().contains("Sign in")) checkAccess(false);
@@ -1342,18 +1444,26 @@ public class MainActivity extends Activity {
 
     @Override public void onBackPressed() {
         if (lock.locked()) { moveTaskToBack(true); return; }
-        if (popup != null) { if (popup.canGoBack()) popup.goBack(); else closePopup(); return; }
-        if (screen == Screen.TOOL) {
-            final Pane p = panes.get(current);
-            if (p == null) { showHome(); return; }
-            // PdfStudio closes its own dialogs and screens first
-            p.web.evaluateJavascript("(function(){try{return window.pdfAndroidBack?!!window.pdfAndroidBack():false}catch(e){return false}})()", v -> {
-                if ("true".equals(v) || screen != Screen.TOOL || panes.get(current) != p) return;
-                if (p.web.canGoBack()) p.web.goBack(); else showHome();
-            });
-        } else if (screen == Screen.PAGE) { if (page != null && page.web.canGoBack()) page.web.goBack(); else leavePage(); }
-        else if (screen == Screen.SIGNIN && gate != null && gate.web.canGoBack()) gate.web.goBack();
-        else moveTaskToBack(true);   // keep the pages as they are
+        final Pane p = screen == Screen.TOOL ? panes.get(current) : screen == Screen.PAGE ? page : screen == Screen.SIGNIN ? gate : null;
+        if (screen == Screen.TOOL && p == null && popup == null) { showHome(); return; }
+        back(p, false);
+    }
+
+    private void back(final Pane p, boolean pageAsked) {
+        boolean canGoBack = p != null && p.web.canGoBack();
+        switch (SuiteLogic.back(popup != null, popup != null && popup.canGoBack(), screen == Screen.TOOL, screen == Screen.PAGE, screen == Screen.SIGNIN, pageAsked, canGoBack)) {
+            case PREVIEW_BACK: popup.goBack(); break;
+            case CLOSE_PREVIEW: closePopup(); break;
+            case ASK_PAGE:   // the page closes its own sheets, dialogs and screens first
+                p.web.evaluateJavascript("(function(){try{return window.__trivediBack?!!window.__trivediBack():false}catch(e){return false}})()", v -> {
+                    if (!"true".equals(v) && screen == Screen.TOOL && panes.get(current) == p && popup == null) back(p, true);
+                });
+                break;
+            case PAGE_BACK: p.web.goBack(); break;
+            case HOME: showHome(); break;
+            case LEAVE_PAGE: leavePage(); break;
+            default: moveTaskToBack(true);   // keep the pages as they are
+        }
     }
 
     @Override protected void onPause() {

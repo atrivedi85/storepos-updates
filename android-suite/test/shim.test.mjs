@@ -74,4 +74,58 @@ const tick = () => new Promise(r => setTimeout(r, 5));
   ok(!at('ledger', '/books/').includes('form.card'), 'sign-in look only on sign-in');
   ok(!/https?:\/\//.test(S.signin.replace(/http:\/\/www\.w3\.org\/2000\/svg/g, '')), 'the sign-in look loads nothing from outside');
 }
+{ // a redesigned page says it knows the app: the layout changes are not applied to it
+  const run = (tool, { path = '/', cls = [], data = {}, ai, sel = {} } = {}) => {
+    const sheets = [], listeners = {};
+    const extra = {
+      location: { pathname: path }, addEventListener: (t, f) => { listeners[t] = f; }, trivediAI: ai,
+      document: {
+        head: { appendChild: s => sheets.push(s) }, createElement: () => ({}), addEventListener() { }, body: null, readyState: 'complete',
+        documentElement: { classList: { contains: c => cls.includes(c) }, dataset: data },
+        querySelector: q => sel[q] || null, getElementById: () => null,
+      },
+    };
+    const p = page(tool, extra);
+    return { ...p, listeners, cls, css: () => sheets[0].textContent };
+  };
+  const old = run('ledger', { path: '/books/' });
+  ok(old.css().includes('.mobile-nav{grid-row:1'), "today's Ledger Desk still gets the skin");
+  ok(!old.sent.some(m => m.t === 'layout'), 'and it claims no layout of its own');
+  for (const [tool, path, how] of [['ledger', '/books/', { cls: ['inapp'] }], ['pdf', '/pdfstudio/app/', { cls: ['mob', 'inapp'] }], ['ai', '/ai/', { ai: { inApp: true } }], ['ai', '/ai/', { data: { inapp: '1' } }]]) {
+    const n = run(tool, { path, ...how });
+    ok(n.css() === n.w.__trivediSkin.list.always && !/mobile-nav|mh-nav|\.dk|#topbar/.test(n.css()), 'redesigned page is left alone: ' + tool);
+    ok(n.sent.some(m => m.t === 'layout' && m.own === true), 'and the app is told it has its own layout: ' + tool);
+  }
+  const late = run('ai', { path: '/ai/' });
+  ok(late.css().includes('.dk .top'), 'before the page says anything');
+  late.cls.push('inapp'); late.listeners['trivediai-ready']();
+  ok(late.css() === late.w.__trivediSkin.list.always && late.sent.at(-1).own === true, 'the skin is taken back once the page says it, even late');
+  ok(run('page', { path: '/signin', sel: { '.card .tv-mark': {} } }).css().includes('form.card') === false, 'the sign-in card with its own T mark is not restyled');
+  ok(run('page', { path: '/books/login' }).css().includes('form.card'), 'an older sign-in page still is');
+  ok(run('page', { path: '/account', sel: { '.card .tv-mark': {} } }).css().includes('header.top'), 'the mark only counts on sign-in pages');
+}
+{ // Back asks the page first
+  ok(page('ai', { trivediAI: { back: () => true } }).w.__trivediBack() === true, 'TrivediAI closed something');
+  ok(page('ai', { trivediAI: { back: () => false } }).w.__trivediBack() === false, 'TrivediAI had nothing to close');
+  ok(page('pdf', { pdfAndroidBack: () => true }).w.__trivediBack() === true, "PdfStudio's hook");
+  ok(page('ai').w.__trivediBack() === false, 'a page without a hook');
+  const done = [];
+  const books = found => page('ledger', { ledgerDeskApp: { closeModal: () => done.push('modal') }, document: { head: { appendChild() { } }, createElement: () => ({}), addEventListener() { }, body: null, querySelector: q => found[q] || null } }).w.__trivediBack();
+  ok(books({ 'dialog[open]': { close: () => done.push('sheet') } }), 'Ledger: a sheet');
+  ok(books({ '#modal:not([hidden])': { querySelector: () => ({ click: () => done.push('cancel') }) } }), 'Ledger: a box with Cancel');
+  ok(books({ '#modal:not([hidden])': { querySelector: () => null } }), 'Ledger: a box without one');
+  ok(books({ '.shell.nav-open #navBackdrop': { click: () => done.push('more') } }), 'Ledger: the More screen');
+  ok(!books({}), 'Ledger: nothing open');
+  assert.deepEqual(done, ['sheet', 'cancel', 'modal', 'more']); passed++;
+}
+{ // shared files: the page's own hook when it has one, else the old way
+  const got = [];
+  const files = [{ name: 'a.csv', mime: 'text/csv', b64: 'YQ==' }];
+  const bare = { head: { appendChild() { } }, createElement: () => ({}), addEventListener() { }, body: null };
+  page('ai', { trivediAI: { shareIn: (t, f) => { got.push([t, f.length]); return true; } }, document: { ...bare, getElementById: () => { got.push('old way'); return null; } } }).w.__trivediShare('hi', files);
+  assert.deepEqual(got, [['hi', 1]]); passed++;
+  got.length = 0;
+  page('ai', { document: { ...bare, getElementById: id => { got.push(id); return null; } } }).w.__trivediShare('hi', []);
+  ok(got.includes('new') && got.includes('q'), 'no hook: the old way');
+}
 console.log(passed + ' passed, 0 failed');

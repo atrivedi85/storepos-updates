@@ -62,11 +62,36 @@
   var path = (window.location && window.location.pathname) || '/';
   // a demo page of a test build stands in for the app's own page
   path = path.replace(/demo$/, '');
+  // ---- a redesigned page says it knows the app; it lays itself out, so the app's changes to its layout are taken back.
+  //   Ledger Desk, PdfStudio and TrivediAI put class "inapp" on <html> (TrivediAI also window.trivediAI.inApp);
+  //   the one Trivedi sign-in card carries its own T mark (.tv-mark).
+  function announced() {
+    var h = document.documentElement;
+    if (h && h.classList && h.classList.contains('inapp')) return true;
+    if (h && h.dataset && h.dataset.inapp) return true;
+    if (window.trivediAI && window.trivediAI.inApp) return true;
+    return !!(SKIN.signinPaths.test(path) && document.querySelector && document.querySelector('.card .tv-mark'));
+  }
+  var sheet = null, own = false;
+  function layout() {
+    var now = announced();
+    if (now === own || !sheet) return;
+    own = now;
+    sheet.textContent = now ? SKIN.always : skinFor(tool, path);
+    var b = now && document.querySelector && document.querySelector('.tv-search'); if (b) b.remove();
+    post({ t: 'layout', own: now });
+  }
   function style() {
     var s = document.createElement('style');
     s.textContent = skinFor(tool, path);
     (document.head || document.documentElement).appendChild(s);
-    var ready = function () { if (tool === 'ledger') searchButton(); watchTop(); };
+    sheet = s;
+    var ready = function () {
+      layout(); if (tool === 'ledger' && !own) searchButton(); watchTop();
+      // some pages say so only once their sign-in has been checked
+      if (window.MutationObserver && document.documentElement) new MutationObserver(function () { layout(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-inapp'] });
+      if (window.addEventListener) { window.addEventListener('trivediai-ready', layout); window.addEventListener('load', layout); }
+    };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ready); else ready();
   }
   // the Ledger Desk header held the quick search: keep it reachable
@@ -83,7 +108,8 @@
     if (!window.getComputedStyle || !document.querySelector) return;
     var last = '';
     var look = function () {
-      var list = SKIN.sitePaths.test(path) || SKIN.signinPaths.test(path) ? [] : SKIN.top[tool] || [], el = null;
+      // a redesigned Ledger Desk has its sections at the bottom, so only its header counts as the top
+      var list = SKIN.sitePaths.test(path) || SKIN.signinPaths.test(path) ? [] : own && tool === 'ledger' ? ['.workspace-top'] : SKIN.top[tool] || [], el = null;
       for (var i = 0; i < list.length && !el; i++) { var x = document.querySelector(list[i]); if (x && x.offsetHeight) el = x; }
       var c = '';
       [el, document.body, document.documentElement].some(function (n) {
@@ -98,6 +124,25 @@
     document.addEventListener('click', function () { setTimeout(look, 350); }, true);
   }
   if (document.head) style(); else document.addEventListener('DOMContentLoaded', style);
+
+  // ---- the phone's Back button: the page closes what is open on top first; false = nothing to close
+  window.__trivediBack = function () {
+    if (window.trivediAI && window.trivediAI.back) return !!window.trivediAI.back();
+    if (window.pdfAndroidBack) return !!window.pdfAndroidBack();
+    if (tool !== 'ledger' || !document.querySelector) return false;
+    // Ledger Desk has no hook of its own: its sheets (company, add, category, search), its boxes and its More screen
+    var d = document.querySelector('dialog[open]');
+    if (d) { d.close(); return true; }
+    var m = document.querySelector('#modal:not([hidden])');
+    if (m) {
+      var no = m.querySelector('#cNo,#mCancel,#phClose,#cancel');
+      if (no) no.click(); else if (window.ledgerDeskApp) window.ledgerDeskApp.closeModal(); else return false;
+      return true;
+    }
+    var back = document.querySelector('.shell.nav-open #navBackdrop');
+    if (back) { back.click(); return true; }
+    return false;
+  };
 
   // ---- downloads of files made inside the page
   var made = new Map(), create = URL.createObjectURL.bind(URL);
@@ -220,6 +265,8 @@
 
     // ---- files and words shared from another app: a new chat with them ready to send
     window.__trivediShare = function (text, files) {
+      var a = window.trivediAI;
+      if (a && a.shareIn && a.shareIn(text, files)) return;
       var n = document.getElementById('new'); if (n) n.click();
       var q = document.getElementById('q');
       if (files && files.length) {
@@ -252,7 +299,7 @@
       var words = function (msg) { var b = msg.querySelector('.bub'); return b ? b.innerText.trim() : ''; };
       var draw = function () {
         var chats = document.getElementById('chats');
-        if (chats && !document.querySelector('.tvfind')) {
+        if (chats && !document.querySelector('.tvfind') && !document.getElementById('find')) {   // the redesigned page searches by itself
           var f = document.createElement('input'); f.className = 'tvfind'; f.type = 'search'; f.placeholder = 'Search chats'; f.setAttribute('aria-label', 'Search chats');
           f.oninput = filter; chats.parentNode.insertBefore(f, chats);
         }

@@ -32,7 +32,7 @@ final class Home {
     private View aiDot;
     private final Ui ui;
 
-    Home(Ui ui, String greeting, String name, List<SuiteLogic.Tool> enabled, String note, String hint, boolean entrance, Actions act) {
+    Home(Ui ui, String greeting, String name, List<SuiteLogic.Tool> enabled, List<SuiteLogic.Quick> actions, String note, String hint, boolean entrance, Actions act) {
         this.ui = ui;
         Configuration cfg = ui.c.getResources().getConfiguration();
         boolean wide = cfg.screenWidthDp >= 600;
@@ -69,13 +69,12 @@ final class Home {
         }
 
         LinearLayout quick = ui.column();
-        List<SuiteLogic.Quick> actions = SuiteLogic.quickActions(enabled);
         if (!actions.isEmpty()) {
             TextView label = ui.text("Shortcuts", Ui.BODY, Ui.MIST, true);
             label.setPadding(ui.dp(4), 0, 0, 0);
             if (android.os.Build.VERSION.SDK_INT >= 28) label.setAccessibilityHeading(true);
             quick.addView(label);
-            boolean stacked = wide || cfg.fontScale > 1.15f;
+            boolean stacked = wide || cfg.fontScale > 1.15f || actions.size() > 2;
             LinearLayout set = new LinearLayout(ui.c);
             set.setOrientation(stacked ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
             set.setBaselineAligned(false);
@@ -188,7 +187,7 @@ final class Home {
         b.setMinimumHeight(ui.dp(56));
         b.setPadding(ui.dp(16), ui.dp(12), ui.dp(12), ui.dp(12));
         b.setBackground(ui.touch(Ui.SURFACE, Ui.R_CARD));
-        ImageView i = ui.image(q == SuiteLogic.Quick.ASK ? R.drawable.ic_tab_ai : R.drawable.ic_scan, null);
+        ImageView i = ui.image(q == SuiteLogic.Quick.ASK ? R.drawable.ic_tab_ai : q == SuiteLogic.Quick.RECEIPT ? R.drawable.ic_tab_ledger : R.drawable.ic_scan, null);
         i.setImageTintList(android.content.res.ColorStateList.valueOf(Ui.AMBER));
         b.addView(i, ui.lp(ui.dp(22), ui.dp(22), 0, 0));
         LinearLayout.LayoutParams w = new LinearLayout.LayoutParams(0, Ui.WRAP, 1);

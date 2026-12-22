@@ -40,6 +40,58 @@ public class SuiteLogicTest {
         eq(SuiteLogic.openAfterSignIn(false, SuiteLogic.enabled(true, false, false, false)), Tool.LEDGER, "starting up signed in with one app opens it");
         eq(SuiteLogic.openAfterSignIn(false, all), null, "starting up with three apps: Home");
 
+        // every address the app opens says it is in the app, without breaking what the address already had
+        eq(SuiteLogic.inApp(Tool.AI.url()), "https://trivedipos.com/ai/?inapp=1", "plain address");
+        eq(SuiteLogic.inApp(SuiteLogic.SIGNIN_URL), "https://trivedipos.com/signin?next=%2Faccount&inapp=1", "keeps the query");
+        eq(SuiteLogic.inApp("https://trivedipos.com/books/?a=1&b=2#x?y"), "https://trivedipos.com/books/?a=1&b=2&inapp=1#x?y", "before the #");
+        eq(SuiteLogic.inApp("https://trivedipos.com/books/?"), "https://trivedipos.com/books/?inapp=1", "empty query");
+        eq(SuiteLogic.inApp("https://trivedipos.com/ai/?inapp=1&z=2"), "https://trivedipos.com/ai/?inapp=1&z=2", "not twice");
+        eq(SuiteLogic.route(SuiteLogic.inApp(SuiteLogic.BASE + "/account")).kind, Kind.ACCOUNT, "still the account page");
+        eq(SuiteLogic.inApp("about:blank"), "about:blank", "not a page of ours");
+        eq(SuiteLogic.inApp("https://example.com/x"), "https://example.com/x", "other sites are left alone");
+        eq(SuiteLogic.userAgent("Mozilla", "1.2.0", false), "Mozilla TrivediApp/1.2.0", "browser name");
+        eq(SuiteLogic.userAgent("Mozilla", "1.2.0", true), "Mozilla TrivediApp/1.2.0 PdfStudioAndroid/1.2.0", "browser name, PdfStudio");
+        eq(SuiteLogic.appFlag("1.2.0"), "window.trivediApp={platform:'android',version:'1.2.0'};", "window.trivediApp");
+        eq(SuiteLogic.appFlag("1'};alert(1)//"), "window.trivediApp={platform:'android',version:'1alert1'};", "nothing can break out of it");
+
+        // the slim Apps row: never two tab bars
+        eq(SuiteLogic.compactSwitcher(360), true, "small phone");
+        eq(SuiteLogic.compactSwitcher(411), true, "large phone");
+        eq(SuiteLogic.compactSwitcher(800), false, "tablet keeps the tabs");
+        eq(SuiteLogic.rowOverPage(true, 411), true, "a redesigned page keeps room for the row");
+        eq(SuiteLogic.rowOverPage(false, 411), false, "today's page: the row sits under it");
+        eq(SuiteLogic.rowOverPage(true, 700), false, "wide: the row sits under it");
+        eq(SuiteLogic.bottomInset(true, true, 411), SuiteLogic.APPS_ROW, "covered: the row's height");
+        eq(SuiteLogic.bottomInset(false, true, 411), 0, "hidden: 0");
+        eq(SuiteLogic.bottomInset(true, false, 411), 0, "under the page: covers nothing");
+        eq(SuiteLogic.bottomInset(true, true, 800), 0, "tablet tabs are under the page");
+        eq(SuiteLogic.insetScript(40).contains("'--app-bottom-inset','40px'"), true, "TrivediAI's variable");
+        eq(SuiteLogic.insetScript(40).contains("'--host-bottom-inset','40px'"), true, "Ledger Desk and PdfStudio's variable");
+        eq(SuiteLogic.switcherItems(all, Tool.PDF).toString(), "[Home, Ledger Desk, PdfStudio (open now), TrivediAI, Account and settings]", "the Apps list");
+        eq(SuiteLogic.switcherItems(SuiteLogic.enabled(false, false, true, false), Tool.AI).toString(), "[Home, TrivediAI (open now), Account and settings]", "only the apps this login has");
+        eq(SuiteLogic.switcherSays(all, Tool.LEDGER), "Apps. Switch to Home, PdfStudio, TrivediAI. Ledger Desk is open", "what TalkBack says");
+        eq(SuiteLogic.switcherSays(all, null), "Apps. Switch to Home, Ledger Desk, PdfStudio, TrivediAI", "over an account page");
+
+        // Back: preview, then the page's own hook, then its history, then Home
+        eq(SuiteLogic.back(true, false, true, false, false, false, true), SuiteLogic.Back.CLOSE_PREVIEW, "preview first");
+        eq(SuiteLogic.back(true, true, true, false, false, false, true), SuiteLogic.Back.PREVIEW_BACK, "back inside the preview");
+        eq(SuiteLogic.back(false, false, true, false, false, false, true), SuiteLogic.Back.ASK_PAGE, "the page's hook before its history");
+        eq(SuiteLogic.back(false, false, true, false, false, true, true), SuiteLogic.Back.PAGE_BACK, "nothing to close: history");
+        eq(SuiteLogic.back(false, false, true, false, false, true, false), SuiteLogic.Back.HOME, "no history: Home");
+        eq(SuiteLogic.back(false, false, false, true, false, false, false), SuiteLogic.Back.LEAVE_PAGE, "leave the account page");
+        eq(SuiteLogic.back(false, false, false, true, false, false, true), SuiteLogic.Back.PAGE_BACK, "account page history");
+        eq(SuiteLogic.back(false, false, false, false, true, false, true), SuiteLogic.Back.PAGE_BACK, "sign-in history");
+        eq(SuiteLogic.back(false, false, false, false, false, false, false), SuiteLogic.Back.LEAVE_APP, "from Home: leave");
+
+        // "Scan a receipt" only once the website's Ledger Desk can do it
+        eq(SuiteLogic.quickActions(all, true).toString(), "[ASK, SCAN, RECEIPT]", "with scanning");
+        eq(SuiteLogic.quickActions(all, false).toString(), "[ASK, SCAN]", "without");
+        eq(SuiteLogic.quickActions(SuiteLogic.enabled(false, true, true, false), true).toString(), "[ASK, SCAN]", "no Ledger Desk, no receipt");
+        eq(SuiteLogic.scanCheckSays(200, "application/javascript; charset=utf-8"), true, "the file is there");
+        eq(SuiteLogic.scanCheckSays(404, "text/html"), false, "not there");
+        eq(SuiteLogic.scanCheckSays(200, "text/html"), false, "a page in its place");
+        eq(SuiteLogic.scanCheckSays(200, null), false, "no type");
+
         // the large card on Home
         // shortcuts: only for apps the login has; no receipt scanning (nothing in Ledger Desk can be pressed for it yet)
         eq(SuiteLogic.quickActions(all).toString(), "[ASK, SCAN]", "both shortcuts");

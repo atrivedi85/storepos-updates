@@ -54,9 +54,14 @@ public final class SuiteLogic {
      */
     public enum Quick {
         ASK(Tool.AI, "Ask TrivediAI",
-                "(function(){var n=document.getElementById('new'),q=document.getElementById('q');if(!n||!q)return false;n.click();q.focus();return true})()"),
+                "(function(){var a=window.trivediAI;if(a&&a.newChat){a.newChat();a.focusComposer();return true}"
+                        + "var n=document.getElementById('new'),q=document.getElementById('q');if(!n||!q)return false;n.click();q.focus();return true})()"),
         SCAN(Tool.PDF, "Scan to PDF",
-                "(function(){var b=document.querySelector('.mh-nav [data-nav=scan]');if(!b)return false;b.click();return true})()");
+                // the redesigned PdfStudio's big Scan button, else today's Scan tab
+                "(function(){var b=document.querySelector('.mh-actions [data-id=scan]')||document.querySelector('.mh-nav [data-nav=scan]');if(!b)return false;b.click();return true})()"),
+        /** Only the redesigned Ledger Desk has this (see quickActions): its own "scan" screen. */
+        RECEIPT(Tool.LEDGER, "Scan a receipt",
+                "(function(){var L=window.ledgerDeskApp;if(!L||!L.views||!L.views.scan)return false;L.go('scan');return true})()");
 
         public final Tool tool;
         public final String title, script;
@@ -64,10 +69,103 @@ public final class SuiteLogic {
     }
 
     /** Only the shortcuts whose app this login has. */
-    public static List<Quick> quickActions(List<Tool> enabled) {
+    public static List<Quick> quickActions(List<Tool> enabled) { return quickActions(enabled, false); }
+
+    /** ledgerScans = the website's Ledger Desk has its receipt scanning (the app asks the website; see SCAN_CHECK). */
+    public static List<Quick> quickActions(List<Tool> enabled, boolean ledgerScans) {
         List<Quick> out = new ArrayList<>();
-        for (Quick q : Quick.values()) if (enabled.contains(q.tool)) out.add(q);
+        for (Quick q : Quick.values()) if (enabled.contains(q.tool) && (q != Quick.RECEIPT || ledgerScans)) out.add(q);
         return out;
+    }
+
+    /** The file that is only there once Ledger Desk can scan a receipt. */
+    public static final String SCAN_CHECK = BASE + "/books/scan.js";
+
+    public static boolean scanCheckSays(int status, String contentType) {
+        return status == 200 && contentType != null && contentType.toLowerCase(Locale.ROOT).contains("javascript");
+    }
+
+    // ------------------------------------------------------------------ inside the app: telling the pages, and the app switcher
+
+    /** Every page of ours the app opens says so in its address (?inapp=1), keeping whatever the address already had. */
+    public static String inApp(String url) {
+        Route r = route(url);
+        if (r.kind == Kind.BLOCK || r.kind == Kind.BROWSER || url == null || !url.startsWith("https://")) return url;
+        int hash = url.indexOf('#');
+        String head = hash < 0 ? url : url.substring(0, hash), tail = hash < 0 ? "" : url.substring(hash);
+        int q = head.indexOf('?');
+        if (q >= 0) for (String part : head.substring(q + 1).split("&")) if (part.equals("inapp=1")) return url;
+        String join = q < 0 ? "?" : head.endsWith("?") || head.endsWith("&") ? "" : "&";
+        return head + join + "inapp=1" + tail;
+    }
+
+    /** The web view's name with the app's added (PdfStudio also gets the name that switches its phone layout on). */
+    public static String userAgent(String base, String version, boolean pdf) {
+        return base + " TrivediApp/" + version + (pdf ? " PdfStudioAndroid/" + version : "");
+    }
+
+    /** window.trivediApp, set before the page's own scripts run. The version is our own build's (digits and dots). */
+    public static String appFlag(String version) {
+        return "window.trivediApp={platform:'android',version:'" + (version == null ? "" : version.replaceAll("[^0-9A-Za-z.\\-]", "")) + "'};";
+    }
+
+    /** The height of the slim "Apps" row, in dp (which is also the page's CSS pixel). */
+    public static final int APPS_ROW = 40;
+
+    /**
+     * On a phone the pages have their own bottom bar (or message box), so the app shows only a slim "Apps" row, never a second tab bar.
+     * Wider than 760 none of the pages has a bottom bar, and the app keeps its tabs.
+     */
+    public static boolean compactSwitcher(int widthDp) { return widthDp <= 760; }
+
+    /**
+     * Whether the slim row lies over the bottom of the page, which then keeps that much room free itself. Only for a page that says it
+     * knows the app (ownLayout), on a phone; otherwise the row sits under the page.
+     */
+    public static boolean rowOverPage(boolean ownLayout, int widthDp) { return ownLayout && widthDp <= 600; }
+
+    /** What the pages are told in --app-bottom-inset and --host-bottom-inset: how much of their bottom the app covers. */
+    public static int bottomInset(boolean switcherShown, boolean ownLayout, int widthDp) {
+        return switcherShown && compactSwitcher(widthDp) && rowOverPage(ownLayout, widthDp) ? APPS_ROW : 0;
+    }
+
+    /** The script that sets both variables on the page. */
+    public static String insetScript(int px) {
+        return "(function(){var s=document.documentElement&&document.documentElement.style;if(!s)return;"
+                + "s.setProperty('--app-bottom-inset','" + px + "px');s.setProperty('--host-bottom-inset','" + px + "px')})()";
+    }
+
+    /** The lines of the "Apps" list: Home, the apps this login has (the open one marked), then More. */
+    public static List<String> switcherItems(List<Tool> enabled, Tool open) {
+        List<String> out = new ArrayList<>();
+        out.add("Home");
+        for (Tool t : enabled) out.add(t == open ? t.title + " (open now)" : t.title);
+        out.add("Account and settings");
+        return out;
+    }
+
+    /** What TalkBack says for the "Apps" row. */
+    public static String switcherSays(List<Tool> enabled, Tool open) {
+        StringBuilder sb = new StringBuilder("Apps. Switch to Home");
+        for (Tool t : enabled) if (t != open) sb.append(", ").append(t.title);
+        if (open != null) sb.append(". ").append(open.title).append(" is open");
+        return sb.toString();
+    }
+
+    // ------------------------------------------------------------------ Back
+
+    public enum Back { CLOSE_PREVIEW, PREVIEW_BACK, ASK_PAGE, PAGE_BACK, HOME, LEAVE_PAGE, LEAVE_APP }
+
+    /**
+     * What Back does, in this order: a preview window first; in an app the page's own hook (ask it), then the page's history, then Home.
+     * pageAsked = the hook has answered "nothing to close".
+     */
+    public static Back back(boolean preview, boolean previewCanGoBack, boolean inTool, boolean onPage, boolean onSignIn, boolean pageAsked, boolean canGoBack) {
+        if (preview) return previewCanGoBack ? Back.PREVIEW_BACK : Back.CLOSE_PREVIEW;
+        if (inTool) return !pageAsked ? Back.ASK_PAGE : canGoBack ? Back.PAGE_BACK : Back.HOME;
+        if (onPage) return canGoBack ? Back.PAGE_BACK : Back.LEAVE_PAGE;
+        if (onSignIn && canGoBack) return Back.PAGE_BACK;
+        return Back.LEAVE_APP;
     }
 
     /** The one or two letters in the round account button ("Sam Sample" = "SS"; nothing usable = ""). */
