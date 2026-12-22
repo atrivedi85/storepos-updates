@@ -339,6 +339,8 @@ export class Editor {
   attach(pv: PageView) {
     this.pvs.add(pv);
     pv.capLayer.addEventListener('pointerdown', (e) => this.capDown(pv, e));
+    // a quick finger drag with a tool (Snip, Draw, Shape...) could make Chrome swallow the next tap; `touch-action: none` alone does not stop that
+    pv.capLayer.addEventListener('touchmove', (e) => { if (pv.el.classList.contains('capture')) e.preventDefault(); }, { passive: false });
     pv.el.addEventListener('pointerdown', (e) => this.pageDown(pv, e));
     pv.el.addEventListener('pointermove', (e) => this.pageMove(pv, e));
     pv.el.addEventListener('pointerleave', () => this.clearHover(pv));
