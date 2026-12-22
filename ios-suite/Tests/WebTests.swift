@@ -21,7 +21,7 @@ final class WebTests: XCTestCase {
 
     private var window: UIWindow?
 
-    private func page(_ kind: PaneKind, _ body: String, _ spy: Spy) async throws -> WebPane {
+    private func page(_ kind: PaneKind, _ body: String, _ spy: Spy, path: String? = nil) async throws -> WebPane {
         let p = WebPane(kind: kind, host: spy)
         let w = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 700))
         let v = UIViewController()
@@ -29,7 +29,7 @@ final class WebTests: XCTestCase {
         w.rootViewController = v
         w.makeKeyAndVisible()
         window = w
-        p.web.loadHTMLString("<!doctype html><meta charset=utf-8><body>\(body)", baseURL: URL(string: "https://trivedipos.com/\(kind == .pdf ? "pdfstudio/app/" : kind == .ai ? "ai/" : "books/")")!)
+        p.web.loadHTMLString("<!doctype html><meta charset=utf-8><body>\(body)", baseURL: URL(string: "https://trivedipos.com/\(path ?? (kind == .pdf ? "pdfstudio/app/" : kind == .ai ? "ai/" : "books/"))")!)
         try await until { p.loadedOnce && !p.web.isLoading }
         return p
     }
@@ -94,6 +94,18 @@ final class WebTests: XCTestCase {
         try await Task.sleep(nanoseconds: 300_000_000)
         let opened = try await js(pdf, "window.got")
         XCTAssertEqual(opened, "a b.pdf:aGk=")
+    }
+
+    /// App Store rules: no links or words about other platforms, and no free-trial offer, inside the app.
+    func testNoStoreOffersInside() async throws {
+        let body = "<a id=a href='/ai/android'>Android app</a><a id=b href='https://github.com/atrivedi85/storepos-updates/releases/download/x.exe'>Desktop app</a>"
+            + "<div id=lockTrial>Try free</div><span class=apsub id=c>Your AI assistant. Also an Android app.</span>"
+        let p = try await page(.page, body, Spy(), path: "account")
+        try await Task.sleep(nanoseconds: 500_000_000)
+        let shown = try await js(p, "['a','b','lockTrial'].map(i=>getComputedStyle(document.getElementById(i)).display).join(',')")
+        XCTAssertEqual(shown, "none,none,none")
+        let words = try await js(p, "document.getElementById('c').textContent")
+        XCTAssertEqual(words, "Your AI assistant.")
     }
 
     func testButtonsUnderAnswers() async throws {

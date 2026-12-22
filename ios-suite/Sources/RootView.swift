@@ -24,7 +24,7 @@ struct RootView: View {
                     content
                     if let file = model.saved { SavedBar(model: model, file: file) }
                     if model.screen == .signIn {
-                        Button { model.openPage("/ai/privacy") } label: {
+                        Button { model.openPage("/trivedi-privacy") } label: {
                             Text("Privacy policy").font(.footnote).foregroundColor(Theme.mist).frame(minWidth: 120, minHeight: 44)
                         }
                         .buttonStyle(PressStyle())
@@ -248,8 +248,7 @@ struct ProfileSheet: View {
                     }
                 }
                 Section("Privacy and help") {
-                    row("PdfStudio privacy policy", "hand.raised") { model.openPage("/pdfstudio-privacy") }
-                    row("TrivediAI privacy policy", "hand.raised") { model.openPage("/ai/privacy") }
+                    row("Privacy policy", "hand.raised") { model.openPage("/trivedi-privacy") }
                     if model.enabled.contains(.ai) { row("Report an AI answer", "exclamationmark.bubble") { model.asking = .report("") } }
                     row("Delete my account", "person.crop.circle.badge.xmark") { model.openPage("/delete-account") }
                 }

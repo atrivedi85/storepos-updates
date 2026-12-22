@@ -151,7 +151,7 @@ enum Logic {
         if p.count > 1 && p.hasSuffix("/") { p = String(p.dropLast()) }
         if p.isEmpty || p == "/" { return Route(.home) }
         if ["/signin", "/signup", "/books/login", "/books/invite"].contains(p) { return Route(.signIn) }
-        if ["/account", "/delete-account", "/pdfstudio-privacy", "/ai/privacy", "/ai-privacy"].contains(p) { return Route(.account) }
+        if ["/account", "/delete-account", "/trivedi-privacy", "/pdfstudio-privacy", "/ai/privacy", "/ai-privacy"].contains(p) { return Route(.account) }
         if p == "/ai/android" { return Route(.browser) }
         func under(_ root: String) -> Bool { p == root || p.hasPrefix(root + "/") }
         if under("/books") { return Route(.tool, .ledger) }

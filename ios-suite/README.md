@@ -18,10 +18,10 @@ Look and words follow the Android app (`android-suite/`, DESIGN section of its R
 Look: no bar of the app's own over Ledger Desk, PdfStudio or TrivediAI (the page's header leads); one standard tab bar (a rail on iPad);
 Home has the date, a greeting, the three apps as equal rows, two shortcuts (Ask TrivediAI, Scan to PDF) and the account button. Inside the
 app `shim.js` (`SKIN`, the same list as Android's) moves Ledger Desk's and PdfStudio's own bottom tabs to the top and restyles the sign-in
-page as "Trivedi". Pages also get `?inapp=1`, `TrivediApp/<version>` in the user agent and `window.trivediApp`. A sign-in always ends on Home.
+page as "Trivedi". Download links for other platforms and PdfStudio's free-trial offer are hidden (App Store rules). The app links
+https://trivedipos.com/trivedi-privacy (branch `trivedi-suite-store`: **merge it before release**). Pages also get `?inapp=1`, `TrivediApp/<version>` in the user agent and `window.trivediApp`. A sign-in always ends on Home.
 
-**When the neutral sign-in page (branch `unified-signin`) goes live:** change `AppModel`'s sign-in address, add the new path to
-`Logic.route` (an unknown path opens in Safari), to `SKIN.signinPaths` in `shim.js`, and to the tests.
+The neutral "Sign in to Trivedi" card (branch `unified-signin`) keeps the address `/signin`, so nothing changes here when it goes live.
 
 Sign-in: the website's `/signin` page. Its web view then becomes Ledger Desk's, so the books it unlocked stay unlocked. After iOS closes the app,
 Ledger Desk asks for the password once again (the books' key lives only in the open page), as on Android.

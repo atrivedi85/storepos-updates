@@ -66,6 +66,8 @@ final class LogicTests: XCTestCase {
         goes("https://trivedipos.com/delete-account", .account)
         goes("https://trivedipos.com/pdfstudio-privacy", .account)
         goes("https://trivedipos.com/ai/privacy", .account)
+        goes("https://trivedipos.com/trivedi-privacy", .account)
+        goes("https://trivedipos.com/delete-account", .account)
         goes("https://trivedipos.com/", .home)
         goes("https://trivedipos.com/api/tai/file?job=1", .inside)
         goes("blob:https://trivedipos.com/1234", .inside)

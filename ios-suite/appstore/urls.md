@@ -4,9 +4,9 @@
 | --- | --- |
 | Support URL | https://trivedipos.com/#contact |
 | Marketing URL | https://trivedipos.com/ |
-| Privacy Policy URL | https://trivedipos.com/ai/privacy (**temporary, see below**) |
+| Privacy Policy URL | https://trivedipos.com/trivedi-privacy |
 | Delete account | https://trivedipos.com/delete-account |
 
-**Before submitting:** no page on the website covers all three tools. PdfStudio has /pdfstudio-privacy and TrivediAI has /ai/privacy;
-**Ledger Desk has none**. Publish one combined page (draft: `android-suite/play/listing/privacy-draft.md` on the Android branch) and use it
-here and for Android. These addresses come from the website's code (`cloud/src/index.js`); they were not opened from the build session.
+**Before submitting:** `/trivedi-privacy` (one page for all three tools) is on branch `trivedi-suite-store` and is **not live yet**. It must be merged
+first: the app links to it from the sign-in screen and the account sheet. These addresses come from the website's code; they were not opened from
+the build session. The `store-*.md` files on that branch (review notes, privacy label, age rating, guideline risks) belong with this folder.

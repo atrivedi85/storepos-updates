@@ -15,18 +15,22 @@
   // ---- the pages inside the app: no second header and no second bottom bar. The same list as the Android app's shim.js (SKIN);
   // if the website changes a name, that rule simply does nothing.
   var SKIN = {
-    // the website's own account button would offer Hotel Desk, Store POS and its own Sign out; the app has its own menu
-    always: '[data-account-bar]{display:none!important}',
+    // the website's own account button would offer Hotel Desk, Store POS and its own Sign out; the app has its own menu.
+    // Inside the app there is also nothing to download and no "try it free" offer (app store rules): those go too.
+    always: '[data-account-bar]{display:none!important}'
+      + 'a[href="/ai/android"],a[href="https://trivedipos.com/ai/android"],a[href="/download"],a[href^="/download#"],a[href="https://trivedipos.com/download"],a[href*="atrivedi85/storepos-updates/releases/"]{display:none!important}'
+      + '#lockTrial,.mh-trial{display:none!important}',
     // account and privacy pages: the app shows its own back bar, so the website's header (with its links to other products) goes
     site: 'header.top,body>footer,footer.foot{display:none!important}',
-    sitePaths: /^\/(account|delete-account|pdfstudio-privacy|ai-privacy|ai\/privacy)\/?$/,
+    sitePaths: /^\/(account|delete-account|trivedi-privacy|pdfstudio-privacy|ai-privacy|ai\/privacy)\/?$/,
     // sign-in: no floating box; the fields sit on the app's background under the app's mark and name
     signinPaths: /^\/(signin|signup|books\/login|books\/invite)\/?$/,
     signin: 'html,body{background:#101217!important;margin:0}body{min-height:100vh!important;display:grid!important;align-content:center!important;justify-items:center!important;box-sizing:border-box;padding:24px 20px!important}'
       + 'form.card{background:transparent!important;box-shadow:none!important;padding:0!important;width:min(360px,100%)!important}'
       + '.card .brand{flex-direction:column!important;align-items:center!important;text-align:center;gap:14px!important;margin:0 0 20px!important}'
       + '.card .brand::before{content:"";width:72px;height:72px;border-radius:20px;background:#1a1d25 center/56px no-repeat url("data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'168 176 688 686\'%3E%3Crect x=\'168\' y=\'176\' width=\'688\' height=\'464\' rx=\'72\' fill=\'%23fff\'/%3E%3Cpath d=\'M344 262h336v92H563v202H461V354H344z\' fill=\'%231f5fbf\'/%3E%3Crect x=\'168\' y=\'704\' width=\'168\' height=\'158\' rx=\'40\' fill=\'%231e9e5a\'/%3E%3Crect x=\'428\' y=\'704\' width=\'168\' height=\'158\' rx=\'40\' fill=\'%237c5cff\'/%3E%3Crect x=\'688\' y=\'704\' width=\'168\' height=\'158\' rx=\'40\' fill=\'%23ffc531\'/%3E%3C/svg%3E")}'
-      + '.card .brand .mark{display:none!important}'
+      // (img.tv-mark and .toapp are on the neutral "Sign in to Trivedi" card, branch unified-signin: the app's mark takes their place)
+      + '.card .brand .mark,.card .brand img.tv-mark,.card .toapp{display:none!important}'
       + '.card .brand-name{font-size:0!important;color:#eceef3!important}.card .brand-name::after{content:"Trivedi";font:500 28px/1.2 -apple-system,system-ui,sans-serif}'
       + '.card .brand-co{max-width:none!important;white-space:normal!important;font-size:14px!important;color:#99a1b0!important;margin-top:6px}'
       + '.card input:not(.check){min-height:52px;border-radius:12px!important;border:1px solid #333845!important;background:#191c23!important;color:#eceef3!important;padding:0 14px!important;font-size:16px!important;box-sizing:border-box}'
@@ -37,21 +41,20 @@
     // Ledger Desk on a phone: its own four sections move to the top (in place of a header row that only held search),
     // so there is one bar at the bottom, the app's. Search stays, as a button at the end of that row.
     ledger: '@media (max-width:760px){.workspace-top{display:none!important}.shell{grid-template-rows:auto minmax(0,1fr)!important}'
-      + '.mobile-nav{grid-row:1!important;grid-template-columns:repeat(4,minmax(0,1fr)) 44px!important;padding:6px 8px!important;border-top:0!important;border-bottom:1px solid var(--workspace-edge)!important}'
+      + '.mobile-nav{grid-row:1!important;grid-template-columns:repeat(4,auto) 44px!important;justify-content:space-between;padding:6px 8px!important;border-top:0!important;border-bottom:1px solid var(--workspace-edge)!important}'
       + '.workspace{grid-row:2!important}#ledgerSidebar{top:56px!important;bottom:0!important}.nav-backdrop{inset:56px 0 0!important}'
-      + '.mobile-nav button{min-height:44px!important;border-radius:12px!important}.mobile-nav .tv-search::before{content:"";width:13px;height:13px;border:2px solid currentColor;border-radius:50%;box-shadow:5px 5px 0 -4px currentColor}}',
+      + '.mobile-nav button{min-height:44px!important;border-radius:12px!important;padding:5px 8px!important}'
+      + '.mobile-nav .tv-search::before{content:"";width:20px;height:20px;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'black\' stroke-width=\'2\' stroke-linecap=\'round\'%3E%3Ccircle cx=\'10.5\' cy=\'10.5\' r=\'6\'/%3E%3Cpath d=\'M15 15l5 5\'/%3E%3C/svg%3E") center/contain no-repeat}}',
     ai: '.dk .top{padding-right:10px!important}',
     // PdfStudio's phone home: its tabs move under its header; its first tab is called "Start" so there are not two "Home"s
-    pdf: '.mh-nav{top:0!important;bottom:auto!important;border-top:0!important;border-bottom:1px solid var(--line);padding-bottom:0!important}'
+    // its home is dark but its header bar is white on the web: in the app the header matches the home, and shows the name
+    pdf: 'body.mhome #topbar{background:#1f2335!important;border-bottom-color:#2e3450!important}body.mhome #topbar .tb,body.mhome #topbar .tb svg{color:#e6e8f0!important;stroke:#e6e8f0}'
+      + 'body.mhome #topbar .brand span{display:inline!important;color:#e6e8f0}'
+      + '.mh-nav{top:0!important;bottom:auto!important;border-top:0!important;border-bottom:1px solid var(--line);padding-bottom:0!important}'
       + '.mh-nav button{flex-direction:row!important;justify-content:center;min-height:48px!important;gap:6px!important;padding:4px!important;font-size:13px!important}.mh-nav svg{width:18px!important;height:18px!important}'
       + '.mh-nav [data-nav=home] span{font-size:0}.mh-nav [data-nav=home] span::after{content:"Start";font-size:13px}'
-      + '.mh-scroll{padding-top:58px!important;padding-bottom:96px!important}.mh-fab{bottom:16px!important}.mh-fabmenu{bottom:88px!important}',
+      + '.mh-scroll{padding-top:58px!important;padding-bottom:96px!important}.mh-fab{bottom:16px!important}.mh-fabmenu{bottom:88px!important}'
   };
-  function skinFor(tool, path) {
-    if (SKIN.signinPaths.test(path)) return SKIN.always + SKIN.signin;
-    if (SKIN.sitePaths.test(path)) return SKIN.always + SKIN.site;
-    return SKIN.always + (tool === 'ledger' || tool === 'ai' || tool === 'pdf' ? SKIN[tool] : '');
-  }
   // (a demo page of a test build stands in for the app's own page)
   var path = location.pathname.replace(/demo$/, '');
   var signIn = SKIN.signinPaths.test(path);
@@ -77,6 +80,14 @@
     nav.appendChild(b);
   }
   if (document.head) style(); else document.addEventListener('DOMContentLoaded', style);
+
+  // App Store rule: no mention of other phone platforms. CSS hides the links; these words have to be taken out of My account.
+  if (/^\/account\/?$/.test(path)) {
+    var plain = function () {
+      document.querySelectorAll('.apsub').forEach(function (n) { var t = n.textContent.replace(/\s*Also an Android app\.?/i, ''); if (t !== n.textContent) n.textContent = t; });
+    };
+    document.addEventListener('DOMContentLoaded', function () { plain(); new MutationObserver(plain).observe(document.body, { childList: true, subtree: true }); });
+  }
 
   // ---- the colour at the top of the page, so the app can carry it up behind the clock
   var lastTop = null;
@@ -151,14 +162,14 @@
     var extra = function () {
       var st = document.createElement('style');
       st.textContent = '.dk .pact,.dk .cdel{opacity:1!important}.tvfind{margin:0 4px 6px;padding:10px 12px;border-radius:10px;border:1px solid #3d3c39;background:#2b2a28;color:#f3f1ea;font:inherit;font-size:16px;min-width:0}'
-        + '.tvact{all:unset;cursor:pointer;margin-left:14px;text-decoration:underline;display:inline-block;min-width:44px;min-height:44px;line-height:44px;text-align:center}';
+        + '.tvapp{all:unset;cursor:pointer;margin-left:14px;text-decoration:underline;display:inline-block;min-width:44px;min-height:44px;line-height:44px;text-align:center}';
       document.head.appendChild(st);
       var filter = function () {
         var box = document.querySelector('.tvfind'), want = box ? box.value.trim().toLowerCase() : '';
         document.querySelectorAll('#chats .crow2').forEach(function (r) { var d = !want || r.textContent.toLowerCase().indexOf(want) >= 0 ? '' : 'none'; if (r.style.display !== d) r.style.display = d; });
       };
       var button = function (label, run) {
-        var b = document.createElement('button'); b.type = 'button'; b.className = 'tvact'; b.textContent = label; b.onclick = function () { run(b); }; return b;
+        var b = document.createElement('button'); b.type = 'button'; b.className = 'tvact tvapp'; b.textContent = label; b.onclick = function () { run(b); }; return b;
       };
       var words = function (msg) { var b = msg.querySelector('.bub'); return b ? b.innerText.trim() : ''; };
       var draw = function () {
