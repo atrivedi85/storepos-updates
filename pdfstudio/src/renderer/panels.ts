@@ -3,6 +3,7 @@
 //    and the ones that were already inside the PDF (read with pdf.js). Click one to jump to it; PdfStudio notes can be edited,
 //    answered and deleted from here.
 //  - Attachments: files stored inside the PDF (the paperclip). Open, save, add and remove.
+import { PHONE_QUERY } from './mobile-logic';
 import {
   PDFDict, PDFArray, PDFName, PDFString, PDFHexString, PDFRef, type PDFDocument,
 } from 'pdf-lib';
@@ -347,7 +348,7 @@ export class Panels {
       pv.searchLayer.appendChild(f);
       setTimeout(() => f.remove(), 1800);
     }
-    if (window.matchMedia('(max-width: 820px)').matches) this.hide();
+    if (window.matchMedia(PHONE_QUERY).matches) this.hide();
   }
 
   // ---------- attachments ----------

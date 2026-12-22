@@ -53,7 +53,9 @@ function inAppNow() {
 }
 const INAPP = inAppNow();
 const media = q => (window.matchMedia ? window.matchMedia(q) : null);
-const PHONE_Q = media('(max-width: 600px)'), NARROW_Q = media('(max-width: 860px)');
+// a phone turned sideways is still a phone: short touch screen whose shorter side is small (tablets and computer windows are not)
+const SIDEWAYS = '(pointer: coarse) and (max-height: 500px) and (max-device-width: 500px), (pointer: coarse) and (max-height: 500px) and (max-device-height: 500px)';
+const PHONE_Q = media('(max-width: 600px), ' + SIDEWAYS), NARROW_Q = media('(max-width: 860px), ' + SIDEWAYS);
 const phone = () => !!(PHONE_Q && PHONE_Q.matches), narrow = () => !!(NARROW_Q && NARROW_Q.matches);
 const pageClasses = () => { ROOT.classList.toggle('inapp', INAPP); ROOT.classList.toggle('ph', phone()); };
 pageClasses();
