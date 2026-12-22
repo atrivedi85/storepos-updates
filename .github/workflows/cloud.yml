@@ -23,6 +23,8 @@ jobs:
           npm install --prefix /opt/npm-tools --no-audit --no-fund ws@8 jsdom@24
       - name: Hotel Desk tests (bookings, money, rules, reports, Channex, card terminal ...)
         run: node --no-warnings hotel/test/api.test.mjs "$PWD"
+      - name: Put the website pages together for the tests (some tests open the real pages)
+        run: bash cloud/build-public.sh
       - name: Website tests (accounts, Ledger Desk links, Hotel Desk app, AI PC ...)
         run: node --import ./cloud/test/hooks.mjs --test cloud/test/*.test.mjs
       - name: Reminder - was HANDOFF.md updated?
