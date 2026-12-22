@@ -26,6 +26,7 @@
       </div>
       <div class="nav-group"><span>Books</span>
         <button data-view="register">Transactions <span class="badge" id="uncatBadge" hidden></span></button>
+        <button data-view="scan">Scan a bill or receipt</button>
         <button data-view="import">Import .QBO / CSV / PDF</button>
         <button data-view="rules">Bank Rules</button>
       </div>
@@ -51,7 +52,7 @@
   </aside>
   <div class="workspace">
     <header class="workspace-top">
-      <button id="workspaceSearch" class="search-trigger" type="button" aria-haspopup="dialog" aria-controls="quickSearch" disabled>
+      <button id="workspaceSearch" class="search-trigger" type="button" aria-haspopup="dialog" aria-controls="quickSearch" aria-label="Quick search" disabled>
         <span class="search-icon" aria-hidden="true"></span><span>Quick search</span><kbd aria-hidden="true">Ctrl K</kbd>
       </button>
       <div id="acctSlot"></div>
@@ -62,6 +63,7 @@
   <nav class="mobile-nav" id="mobileNav" aria-label="Main pages">
     <button type="button" data-mobile-view="dashboard">Dashboard</button>
     <button type="button" data-mobile-view="register">Transactions</button>
+    <button type="button" data-mobile-view="scan" class="scan-tab" aria-label="Scan a bill or receipt">📷 Scan</button>
     <button type="button" data-mobile-view="reports">Reports</button>
     <button type="button" id="navToggle" aria-expanded="false" aria-controls="ledgerSidebar">More</button>
   </nav>

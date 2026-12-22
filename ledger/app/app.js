@@ -168,6 +168,7 @@
     if (S.theme === 'light' || S.theme === 'dark') r.setAttribute('data-theme', S.theme); else r.removeAttribute('data-theme');
     $('#brandCo').textContent = S.company || 'My Company';
     document.title = 'Ledger Desk · ' + (S.company || 'My Company');
+    const top = $('#coName'); if (top) top.textContent = S.company || 'My Company';   // the company button at the top (companies.js)
   }
 
   // ---------------- companies (desktop app) ----------------
@@ -358,6 +359,7 @@
   const views = {};
   function go(v, opts) {
     if (!Object.hasOwn(views, v)) return;
+    if (window.ledgerScanGo) window.ledgerScanGo();   // a finished scan is cleared when you move on (scan.js)
     view = v;
     setMobileMenu(false);
     document.querySelectorAll('#nav [data-view], #mobileNav [data-mobile-view]').forEach(b => {
@@ -497,7 +499,7 @@
     const periodOptions = ['thisMonth', 'lastMonth', 'thisQuarter', 'ytd', 'last12'];
     return sampleBanner() + `
     <div class="page-head"><div><h1>Dashboard</h1><p class="sub">${esc(S.company)}</p></div>
-      <div class="toolbar" style="margin:0"><button class="btn" data-act="goto" data-v="import">Import statement</button><button class="btn" data-act="newIncome">Record income</button><button class="btn primary" data-act="newTxn">Add transaction</button></div></div>
+      <div class="toolbar" style="margin:0"><button class="btn primary scan-cta" data-act="goto" data-v="scan">📷 Scan a bill or receipt</button><button class="btn" data-act="goto" data-v="import">Import statement</button><button class="btn" data-act="newIncome">Record income</button><button class="btn primary" data-act="newTxn">Add transaction</button></div></div>
     <div class="dashboard-heading"><h2>Financial overview</h2><select data-change="dashRange" aria-label="Dashboard period">${periodOptions.map(key =>
       `<option value="${key}"${key === range ? ' selected' : ''}>${R[key][0]}</option>`).join('')}</select></div>
     <div class="grid dashboard-summary">
@@ -526,7 +528,7 @@
       </tbody></table></div></div>`;
   };
   function onboarding() {
-    return `<div class="page-head"><div><h1>Welcome to Ledger Desk</h1><p class="sub">Bookkeeping for ${esc(S.company)}, stored ${WHERE}.</p></div></div>
+    return `<div class="page-head"><div><h1>Welcome to Ledger Desk</h1><p class="sub">Bookkeeping for ${esc(S.company)}, stored ${WHERE}.</p></div><div class="toolbar" style="margin:0"><button class="btn primary scan-cta" data-act="goto" data-v="scan">📷 Scan a bill or receipt</button></div></div>
     <div class="grid two">
       <div class="panel"><h2>Start with your credit card statement</h2>
         <ol class="steps">
@@ -679,7 +681,7 @@
     return sampleBanner() + `
     <div class="page-head"><div><h1>${single ? esc(single.name) : 'Transactions'}</h1>
       <p class="sub">${isCat ? '<button class="link" data-act="goto" data-v="accounts">← Chart of Accounts</button> · ' : ''}${list.length} transaction${list.length === 1 ? '' : 's'} · ${isCat ? 'total ' + money(catTotal) + ' (for the dates picked)' : 'out ' + money(totalOut) + ' · in ' + money(totalIn)}${single && !isCat ? (hasJournalPostings ? ' · ledger balance ' : ' · balance ') + money(C.natural(single, C.debits(accountingRows())[single.id])) + (credit ? ' owed' : '') : ''}</p></div>
-      <div class="toolbar" style="margin:0">${nUncat ? `<button class="btn${st.uncat && st.group !== false ? ' primary' : ''}" data-act="groupPayees" title="Show the uncategorized transactions grouped by payee: pick a category once for the whole group">Group by payee (${nUncat} to sort)</button>` : ''}<button class="btn" data-act="exportRegister">Export CSV</button><button class="btn" data-act="autoAll" title="Categorize uncategorized transactions and match transfers">Auto-categorize</button><button class="btn" data-act="newIncome">Record income</button><button class="btn primary" data-act="newTxn">Add transaction</button></div></div>
+      <div class="toolbar" style="margin:0">${nUncat ? `<button class="btn${st.uncat && st.group !== false ? ' primary' : ''}" data-act="groupPayees" title="Show the uncategorized transactions grouped by payee: pick a category once for the whole group">Group by payee (${nUncat} to sort)</button>` : ''}<button class="btn" data-act="exportRegister">Export CSV</button><button class="btn scan-cta" data-act="goto" data-v="scan">📷 Scan a bill or receipt</button><button class="btn" data-act="autoAll" title="Categorize uncategorized transactions and match transfers">Auto-categorize</button><button class="btn" data-act="newIncome">Record income</button><button class="btn primary" data-act="newTxn">Add transaction</button></div></div>
     ${clearing ? `<div class="notice">Bank deposits land here instead of in income. Record your income with <b>Record income</b> and choose "Already in a bank deposit". This balance is deposits you haven't recorded as income or sorted yet.</div>` : ''}
     ${hasJournalPostings ? `<div class="notice">Journal entries for this account appear in the <button class="link" data-act="journalLedger" data-acct="${esc(single.id)}">General Ledger</button>.</div>` : ''}
     <div class="toolbar">
@@ -737,9 +739,11 @@
         <label class="field" style="grid-column:1/-1">Memo<input type="text" id="mMemo" value="${esc(t.memo)}"></label>
         ${hasStores() ? `<label class="field" style="grid-column:1/-1">Store<select id="mStore">${storeOptions(t.store && storeById(t.store) ? t.store : '', "The account's store" + (storeById((acc(t.accountId) || {}).store) ? ' (' + storeName(acc(t.accountId).store) + ')' : ''))}</select></label>` : ''}
       </div>
+      ${t.att && t.att.length && window.ledgerPhotos ? '<p><button type="button" class="btn" id="mPhoto">📎 See the photo</button></p>' : ''}
       <p class="small muted" id="mErr"></p>
       <div class="actions">${isNew ? '' : '<button class="btn danger" id="mDel">Delete</button><button class="btn" id="mIgn" style="margin-right:auto">' + (t.ignored ? 'Restore' : 'Ignore') + '</button>'}<button class="btn" id="mCancel">Cancel</button><button class="btn primary" id="mSave">Save</button></div>`, card => {
       card.querySelector('#mCancel').onclick = closeModal;
+      const photo = card.querySelector('#mPhoto'); if (photo) photo.onclick = () => window.ledgerPhotos.view(t.att);
       if (!isNew) {
         card.querySelector('#mDel').onclick = () => { closeModal(); deleteTxns([t.id]); };
         card.querySelector('#mIgn').onclick = () => { closeModal(); ignoreTxns([t.id], !t.ignored); };
@@ -1144,7 +1148,8 @@
       return dup;
     }
     // the same transaction may already be here from the other kind of file (a PDF statement vs. the bank's QBO file)
-    const other = S.txns.filter(t => t.accountId === targetId && (s.source === 'csv' ? (t.source === 'qbo' || t.source === 'pdf') : s.source === 'pdf' ? t.source !== 'pdf' : (t.source === 'pdf' || t.source === 'csv')));
+    // (a scanned receipt is the same charge as its bank line too, so it is not entered a second time)
+    const other = S.txns.filter(t => t.accountId === targetId && (s.source === 'csv' ? (t.source === 'qbo' || t.source === 'pdf' || t.source === 'scan') : s.source === 'pdf' ? t.source !== 'pdf' : (t.source === 'pdf' || t.source === 'csv' || t.source === 'scan')));
     // one for one, same amount: first the rows on the very same day, then what is left within 3 days (the nearest day wins),
     // so a payment that repeats every few days is not mistaken for the one before it
     const used = new Set();
@@ -2138,7 +2143,8 @@
   window.ledgerDeskApp = {
     get S() { return S; }, C, M, views, acts, afterRender, viewState, go, render, save, toast, modal, closeModal, confirmBox,
     acc, sysAcc, isUncat, live, allowedCat, defaultCat, isBankDeposit, catOptions, sortAccs, registers, memorized, suggestMatch,
-    esc, money, usDate, uid, today, ranges, TYPE_LABEL, similarKey, similarGroups, stores, storeOf, storeName, storeOptions, journals, updateBadge, txnModal, incomeModal, doImport, readFiles, deleteTxns, ignoreTxns, matchTransfers, smartCategorizeExisting, applyRulesToUncat, get view() { return view; }
+    esc, money, usDate, uid, today, ranges, TYPE_LABEL, similarKey, similarGroups, storeOf, storeName, storeOptions, journals, updateBadge, txnModal, incomeModal, doImport, readFiles, deleteTxns, ignoreTxns, matchTransfers, smartCategorizeExisting, applyRulesToUncat, get view() { return view; },
+    stores, companies: CO ? { current: () => CUR, list: () => CO.list().list, add: addCompanyModal, switchTo: async f => { save(); await CO.switchTo(f); } } : null
   };
   if (FILE) FILE.onExternalChange(applyExternal);
   setInterval(() => { if (pendingExternal && $('#modal').hidden) { const t = pendingExternal; pendingExternal = null; applyExternal(t); } }, 1000);

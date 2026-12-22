@@ -81,7 +81,9 @@
       }
       list.sort((a, b) => (a.role === 'owner' ? 0 : 1) - (b.role === 'owner' ? 0 : 1) || a.name.localeCompare(b.name));
       co = { list };
-      cur = c.current && list.some(x => x.file === c.current) ? c.current : (list[0] && list[0].file);
+      // this phone or computer opens the company it had open last; a new one opens the account's last company
+      let mine = null; try { mine = localStorage.getItem('ld-co'); } catch (e) {}
+      cur = [mine, c.current].find(f => f && list.some(x => x.file === f)) || (list[0] && list[0].file);
       if (cur) {
         const b = await api('/api/books?file=' + enc(cur));
         version = b.version; curRole = b.role || 'owner';
@@ -220,7 +222,7 @@
         switchTo: async file => {
           banner('Opening…', 'info');
           await flushed();
-          try { if (creates[file]) await creates[file]; await post('/api/companies/current', { file }); }
+          try { if (creates[file]) await creates[file]; await post('/api/companies/current', { file }); try { localStorage.setItem('ld-co', file); } catch (e) {} }
           catch (e) { banner('Could not switch company: ' + e.message, 'err'); return; }
           location.reload();
         }
@@ -248,7 +250,7 @@
       setTimeout(run, 1500); setInterval(run, 60000);
     }
     main.innerHTML = '';
-    ['core.js', 'xlsx.js', 'merchants.js', 'qbimport.js', 'app.js', 'ai.js', 'server-ui.js', 'statements.js', 'checks.js', 'pdfstmt.js', 'csvstmt.js', 'scanstmt.js', 'aichat.js', 'tax.js', 'aitasks.js', 'business.js', 'journals.js', 'voice.js'].forEach(src => {
+    ['core.js', 'xlsx.js', 'merchants.js', 'qbimport.js', 'app.js', 'ai.js', 'server-ui.js', 'statements.js', 'checks.js', 'pdfstmt.js', 'csvstmt.js', 'scanstmt.js', 'aichat.js', 'tax.js', 'aitasks.js', 'business.js', 'journals.js', 'voice.js', 'scan.js', 'companies.js'].forEach(src => {
       const s = document.createElement('script'); s.src = src; s.async = false; document.body.appendChild(s);
     });
   }
