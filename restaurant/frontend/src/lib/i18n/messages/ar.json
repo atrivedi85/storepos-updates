@@ -498,7 +498,11 @@
     "partnerDeliveryCost": "تكلفة التوصيل",
     "partnerRiderCash": "النقد الذي أعاده السائقون",
     "partnerNet": "الصافي",
-    "partnerPayout": "الدفعة المتوقعة"
+    "partnerPayout": "الدفعة المتوقعة",
+    "tipsTitle": "الإكراميات",
+    "tipsCash": "إكراميات نقدية",
+    "tipsCard": "إكراميات البطاقة وغيرها",
+    "tipsByStaff": "الإكراميات حسب الموظف"
   },
   "diagnosticsPrompt": {
     "body": "سجّل FloCafe {count, plural, one {مشكلة واحدة} two {مشكلتين} few {# مشاكل} many {# مشكلة} other {# مشكلة}} على هذا الجهاز. هل تُرسَل تقارير الأخطاء تلقائياً؟ تساعدنا في إيجاد الأخطاء في FloCafe ولا تحتوي على بيانات عملاء أو مدفوعات.",
@@ -1443,7 +1447,12 @@
     "dtNoWaiting": "لا توجد سيارات منتظرة",
     "dtWaitingMinutes": "انتظار {minutes} د",
     "dtWaitingTooLong": "انتظار طويل: {minutes} د",
-    "dtLoadFailed": "تعذّر تحميل السيارات المنتظرة"
+    "dtLoadFailed": "تعذّر تحميل السيارات المنتظرة",
+    "tipTitle": "إضافة إكرامية",
+    "tipNoTip": "بدون إكرامية",
+    "tipOther": "مبلغ آخر",
+    "tipTotalWithTip": "الإجمالي مع الإكرامية",
+    "tipAddTo": "إضافة الإكرامية إلى"
   },
   "printTest": {
     "amt": "المبلغ",
@@ -1935,7 +1944,9 @@
     "taxDetails": "تفاصيل الضرائب",
     "taxIncluded": "الضريبة مشمولة حيثما ينطبق ذلك",
     "thankYou": "شكرًا على زيارتكم!",
-    "totalTax": "إجمالي الضريبة"
+    "totalTax": "إجمالي الضريبة",
+    "tip": "إكرامية",
+    "totalPaid": "إجمالي المدفوع"
   },
   "restore": {
     "failedWith": "فشل الاستعادة: {error}",
@@ -2992,7 +3003,13 @@
     "logoUnsupportedWarning": "لا يمكن للطابعة {printer} طباعة الصور، لذا تُطبع فواتيرها بدون الشعار.",
     "dtRequiredFields": "الحقول المطلوبة",
     "dtAlertMinutes": "تنبيه الانتظار بعد (بالدقائق، 0 لإيقافه)",
-    "oneShiftPerStaffReportsHint": "فعّل هذا ليحصل كل أمين صندوق على درجه الخاص وتقرير Z في تقاريري."
+    "oneShiftPerStaffReportsHint": "فعّل هذا ليحصل كل أمين صندوق على درجه الخاص وتقرير Z في تقاريري.",
+    "tipsEnabledHint": "اطلب الإكرامية عند استلام الدفع. تُسجَّل الإكراميات بمعزل عن المبيعات.",
+    "tipsPercentages": "النسب المقترحة",
+    "tipsBase": "احسب النسب على",
+    "tipsBasePreTax": "المبلغ قبل الضريبة",
+    "tipsBasePostTax": "المبلغ بعد الضريبة",
+    "tipsTitle": "الإكراميات"
   },
   "setup": {
     "alreadyCompleted": "تم الانتهاء من عملية الإعداد في هذا التثبيت. يتم إعادة التوجيه إلى صفحة تسجيل الدخول…",

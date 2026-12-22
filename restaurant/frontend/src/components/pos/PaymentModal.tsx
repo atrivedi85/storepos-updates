@@ -69,6 +69,8 @@ import { useAuthStore } from '@/store/auth';
 import { tenantCan } from '@/lib/permissions';
 import { hasRole, ROLE_ACCESS } from '@shared/role-permissions';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import { useTipStep } from '@/hooks/use-tip-step';
+import { billMoneyMinor, type PendingPaymentAttempt } from '@/lib/tip-step';
 import { CurrencyTouchNumberPad } from '@/components/pos/TouchNumberPad';
 import {
   defaultDiscountTypeForMode,
@@ -133,24 +135,6 @@ type AppliedEqualShare = {
   amountInput: string;
   balanceMinor: number;
   payers: number;
-};
-
-// One payment request frozen at submission. The backend hashes the bill, the
-// payment lines and the customer, so a retry that changes any of them conflicts
-// with the key already recorded for a committed attempt.
-type PendingPaymentAttempt = {
-  billId: string | number;
-  key: string;
-  operationId: string | null;
-  zeroBalance: boolean;
-  lines: {
-    method: string;
-    amount: number | null;
-    payment_method_id?: number;
-    transaction_id?: string;
-  }[];
-  customerId: string | number | null;
-  balanceAtSubmit?: number;
 };
 
 function getSessionStorageSafe() {
@@ -225,7 +209,7 @@ export default function PaymentModal({
   const cartCustomerId = useCartStore((s) => s.customerId);
   const selectedCustomer = useCartStore((s) => s.customer);
   const effectiveCustomerId = bill.customer_id || cartCustomerId || null;
-  const { confirm, ConfirmDialog, isConfirmOpen } = useConfirm();
+  const { confirm, ConfirmDialog, isConfirmOpen: confirmDialogOpen } = useConfirm();
   const t = useTranslations('pos');
   const tExpenses = useTranslations('expenses');
   const locale = useLocale();
@@ -1029,7 +1013,7 @@ export default function PaymentModal({
 
   const walletAmt = toStoredUnit(parseFloat(walletAmount) || 0);
   const attemptTotalMinor = (attempt: PendingPaymentAttempt) =>
-    attempt.lines.reduce((sum, line) => sum + toMinorUnits(Number(line.amount) || 0), 0);
+    billMoneyMinor(attempt.lines, minorFactor);
   const attemptNonCashMinor = (attempt: PendingPaymentAttempt) =>
     attempt.lines
       .filter((line) => line.method !== 'cash')
@@ -1113,6 +1097,12 @@ export default function PaymentModal({
     return builtIn ? t(BUILT_IN_PAYMENT_KEYS[builtIn.key]) : custom?.name || tCommon('unknown');
   };
 
+  const { addTip, TipDialog } = useTipStep({
+    minorFactor,
+    remainingMinor,
+    lineLabel: (line) => tenderLabel({ ...line, amount: '' }),
+  });
+  const isConfirmOpen = confirmDialogOpen || Boolean(TipDialog);
   const equalShareStateRef = useRef({
     billId: bill.id,
     remainingMinor,
@@ -2145,7 +2135,8 @@ export default function PaymentModal({
           return;
         }
       }
-      const attempt = buildPendingAttempt();
+      const attempt = await addTip(buildPendingAttempt(), bill);
+      if (!attempt) return;
       lockAttempt(attempt);
       await submitPaymentAttempt(attempt, true);
     } finally {
@@ -3914,6 +3905,15 @@ export default function PaymentModal({
                       {t('paid')}
                     </span>
                   </div>
+                  {Number(settledBill?.tip_amount) > 0 && (
+                    <p data-testid="settled-tip" className="text-base tabular-nums">
+                      {tReceipt('tip')} {currencyFmt(Number(settledBill?.tip_amount))} ·{' '}
+                      {tReceipt('totalPaid')}{' '}
+                      {currencyFmt(
+                        Number(settledBill?.paid_amount) + Number(settledBill?.tip_amount),
+                      )}
+                    </p>
+                  )}
                   {paidChangeAmount > 0 && (
                     <div
                       data-testid="settled-change-banner"
@@ -4117,6 +4117,7 @@ export default function PaymentModal({
         />
       )}
       {ConfirmDialog}
+      {TipDialog}
     </div>
   );
 }

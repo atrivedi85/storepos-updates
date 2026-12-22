@@ -498,7 +498,11 @@
     "partnerDeliveryCost": "配送成本",
     "partnerRiderCash": "骑手交回的现金",
     "partnerNet": "净额",
-    "partnerPayout": "预计结算款"
+    "partnerPayout": "预计结算款",
+    "tipsTitle": "小费",
+    "tipsCash": "现金小费",
+    "tipsCard": "刷卡及其他小费",
+    "tipsByStaff": "员工小费"
   },
   "diagnosticsPrompt": {
     "body": "FloCafe 在此设备上记录了 {count, plural, other {# 个问题}}。自动发送错误报告吗？这些报告帮助我们找出 FloCafe 的缺陷，并且不含客户或支付数据。",
@@ -1443,7 +1447,12 @@
     "dtNoWaiting": "没有等候中的车辆",
     "dtWaitingMinutes": "已等候 {minutes} 分钟",
     "dtWaitingTooLong": "等候过久：{minutes} 分钟",
-    "dtLoadFailed": "无法加载等候中的车辆"
+    "dtLoadFailed": "无法加载等候中的车辆",
+    "tipTitle": "添加小费",
+    "tipNoTip": "不加小费",
+    "tipOther": "其他金额",
+    "tipTotalWithTip": "含小费总额",
+    "tipAddTo": "将小费加到"
   },
   "printTest": {
     "amt": "金额",
@@ -1935,7 +1944,9 @@
     "taxDetails": "税费明细",
     "taxIncluded": "适用时价格已含税",
     "thankYou": "感谢光临！",
-    "totalTax": "税金合计"
+    "totalTax": "税金合计",
+    "tip": "小费",
+    "totalPaid": "实付总额"
   },
   "restore": {
     "failedWith": "恢复失败：{error}",
@@ -2992,7 +3003,13 @@
     "logoUnsupportedWarning": "{printer} 无法打印图像，因此账单打印时不含徽标。",
     "dtRequiredFields": "必填字段",
     "dtAlertMinutes": "等候提醒时间（分钟，0 为关闭）",
-    "oneShiftPerStaffReportsHint": "开启后，每位收银员在“我的报表”中都有自己的钱箱和 Z 报表。"
+    "oneShiftPerStaffReportsHint": "开启后，每位收银员在“我的报表”中都有自己的钱箱和 Z 报表。",
+    "tipsEnabledHint": "收款时询问小费。小费与销售额分开记录。",
+    "tipsPercentages": "建议比例",
+    "tipsBase": "比例计算基准",
+    "tipsBasePreTax": "税前金额",
+    "tipsBasePostTax": "税后金额",
+    "tipsTitle": "小费"
   },
   "setup": {
     "alreadyCompleted": "此安装已完成设置。正在跳转到登录…",

@@ -277,6 +277,7 @@ export async function serializeDailySalesExportXlsx(
     { header: 'method', key: 'method', width: 18 },
     { header: 'amount', key: 'amount', width: 14 },
     { header: 'transaction_id', key: 'transaction_id', width: 28 },
+    ...(hasTips(dataset) ? [{ header: 'tip_amount', key: 'tip_amount', width: 14 }] : []),
   ];
   paymentsSheet.getRow(1).font = { bold: true };
   paymentsSheet.views = [{ state: 'frozen', ySplit: 1 }];
@@ -284,12 +285,18 @@ export async function serializeDailySalesExportXlsx(
   for (const payment of dataset.payments) {
     const entry = paymentsSheet.addRow({ ...payment });
     entry.getCell('amount').numFmt = moneyFmt;
+    if (payment.tip_amount) entry.getCell('tip_amount').numFmt = moneyFmt;
   }
 
   addOrderTypesSheet(workbook, dataset, moneyFmt);
 
   const buffer = await workbook.xlsx.writeBuffer();
   return Buffer.from(buffer);
+}
+
+/** The payments list gains a tip column only when a payment in it carried a tip. */
+function hasTips(dataset: DailySalesExportDataset): boolean {
+  return dataset.payments.some((payment) => (payment.tip_amount ?? 0) > 0);
 }
 
 export function serializeDailySalesExportCsv(
@@ -345,9 +352,15 @@ export function serializeDailySalesExportCsv(
       );
     }
   } else if (part === 'payments') {
-    lines.push(toCsvRow([...DAILY_SALES_PAYMENT_COLUMNS]));
+    const withTips = hasTips(dataset);
+    lines.push(toCsvRow([...DAILY_SALES_PAYMENT_COLUMNS, ...(withTips ? ['tip_amount'] : [])]));
     for (const payment of dataset.payments) {
-      lines.push(toCsvRow(DAILY_SALES_PAYMENT_COLUMNS.map((column) => payment[column])));
+      lines.push(
+        toCsvRow([
+          ...DAILY_SALES_PAYMENT_COLUMNS.map((column) => payment[column]),
+          ...(withTips ? [payment.tip_amount ?? 0] : []),
+        ]),
+      );
     }
   } else {
     lines.push(toCsvRow([...DAILY_SALES_ITEM_COLUMNS]));

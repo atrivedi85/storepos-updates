@@ -1,3 +1,5 @@
+import { TIPS_SEARCH_ENTRY } from './settings-search-tips';
+
 export type SettingsTabValue =
   | 'store'
   | 'receipts-printers'
@@ -805,6 +807,7 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
       'dutch bill',
     ],
   },
+  TIPS_SEARCH_ENTRY,
   {
     id: 'card-transaction-id',
     tab: 'payments',

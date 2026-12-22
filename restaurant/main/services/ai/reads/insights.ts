@@ -40,6 +40,7 @@ export function cashStatus(ctx: ToolContext) {
     const parts = {
       openingFloat: totals.openingFloatCents,
       cashSales: totals.cashSalesCents,
+      ...(totals.cashTipsCents > 0 ? { cashTips: totals.cashTipsCents } : {}),
       payIn: totals.payInCents,
       payOut: -totals.payOutCents,
       safeDrop: -totals.safeDropCents,
@@ -65,7 +66,7 @@ export function cashStatus(ctx: ToolContext) {
       openShiftCount: shifts.length,
       shifts,
       howToRead:
-        'expectedCash is the drawer total the X report shows for the shift (opening float plus cash sales and pay-ins, minus pay-outs, safe drops and cash refunds). payOut, safeDrop and cashRefunds are negative in the breakdown.',
+        'expectedCash is the drawer total the X report shows for the shift (opening float plus cash sales, cash tips and pay-ins, minus pay-outs, safe drops and cash refunds). payOut, safeDrop and cashRefunds are negative in the breakdown.',
     },
   };
 }

@@ -263,6 +263,14 @@ function verifyPrepaidCheckoutModalDiscountPreservation(): void {
         { key: 'card', icon: Icon },
       ],
     },
+    // Tips are off in this suite: the tip step passes the request through untouched.
+    '@/hooks/use-tip-step': {
+      useTipStep: () => ({
+        addTip: async (attempt: unknown) => attempt,
+        addTipToLines: (lines: unknown) => lines,
+        TipDialog: null,
+      }),
+    },
     '@/hooks/useFormatCurrency': {
       useFormatCurrency: () => (amount: number) => `฿${amount.toFixed(2)}`,
     },

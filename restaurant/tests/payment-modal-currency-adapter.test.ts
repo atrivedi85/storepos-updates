@@ -432,6 +432,14 @@ async function runModalKeypadIntegrationTests() {
         { key: 'card', icon: Icon },
       ],
     },
+    // Tips are off in this suite: the tip step passes the request through untouched.
+    '@/hooks/use-tip-step': {
+      useTipStep: () => ({
+        addTip: async (attempt: unknown) => attempt,
+        addTipToLines: (lines: unknown) => lines,
+        TipDialog: null,
+      }),
+    },
     '@/hooks/useFormatCurrency': { useFormatCurrency: () => (amount: number) => String(amount) },
     '@/hooks/useFormatNumber': { useFormatNumber: () => (amount: number) => String(amount) },
     '@/hooks/useCurrencyUnitAdapter': { useCurrencyUnitAdapter: () => jpyAdapter },
@@ -638,6 +646,14 @@ async function runCatalogSaveBoundaryTests() {
     '@/store/auth': { useAuthStore: () => ({ currentTenant }) },
     '@/hooks/use-confirm': {
       useConfirm: () => ({ confirm: async () => true, ConfirmDialog: null }),
+    },
+    // Tips are off in this suite: the tip step passes the request through untouched.
+    '@/hooks/use-tip-step': {
+      useTipStep: () => ({
+        addTip: async (attempt: unknown) => attempt,
+        addTipToLines: (lines: unknown) => lines,
+        TipDialog: null,
+      }),
     },
     '@/hooks/useFormatCurrency': { useFormatCurrency: () => (amount: number) => String(amount) },
     'react-hot-toast': {

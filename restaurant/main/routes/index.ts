@@ -30,6 +30,7 @@ import { settingsRoutes } from './settings';
 import { diagnosticsPromptRoutes } from './diagnostics-prompt';
 import { reviewPromptRoutes } from './review-prompt';
 import { paymentMethodRoutes } from './payment-methods';
+import { tipReportRoutes, tipSettingsRoutes } from './tips';
 import { reportRoutes } from './reports';
 import { kdsRoutes } from './kds';
 import { customerDisplayFeedRoutes } from './customer-display-feed';
@@ -148,11 +149,13 @@ export function registerRoutes(app: Express): void {
   app.use('/api/users', staffRoutes); // same router, dual-mounted
   // Registered before the settings wildcard, which would otherwise swallow it.
   app.use('/api/settings/diagnostics-prompt', diagnosticsPromptRoutes);
+  app.use('/api/settings/tips', tipSettingsRoutes);
   app.use('/api/review-prompt', reviewPromptRoutes);
   app.use('/api/settings', settingsRoutes);
   app.use('/api/payment-methods', paymentMethodRoutes);
   app.use('/api/reports/order-types', orderTypeReportRoutes);
   app.use('/api/reports/partners', partnerReportRoutes);
+  app.use('/api/reports/tips', tipReportRoutes);
   app.use('/api/reports', reportRoutes);
   app.use('/api/kds', kdsRoutes);
   app.use('/api/customer-display', customerDisplayFeedRoutes);

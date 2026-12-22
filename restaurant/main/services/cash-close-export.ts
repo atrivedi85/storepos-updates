@@ -55,6 +55,9 @@ export interface CashCloseExtrasExport {
   cancelled: number;
   salesByOrderType: { type: string; count: number; total: number }[];
   partnerSales: CashClosePartnerExportRow[];
+  /** Tips are listed apart from sales; present only when a tip was taken. */
+  cashTips?: number;
+  nonCashTips?: number;
 }
 
 export interface CashClosePartnerExportRow {
@@ -229,6 +232,12 @@ function extrasMetrics(report: CashCloseExportBase): ReportMetric[] {
           ['Voided Total', extras.voided],
           ['Cancelled Orders', extras.cancellationCount],
           ['Cancelled Total', extras.cancelled],
+        ] as ReportMetric[])
+      : []),
+    ...(extras && extras.cashTips !== undefined
+      ? ([
+          ['Cash Tips (in drawer, not sales)', extras.cashTips],
+          ['Card and Other Tips (not in drawer, not sales)', extras.nonCashTips ?? 0],
         ] as ReportMetric[])
       : []),
   ];

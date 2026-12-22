@@ -14,6 +14,7 @@ import { useTranslations } from 'use-intl';
 import { useFormatDate } from '@/hooks/useFormatDate';
 import type { CustomPaymentMethod } from '@/lib/payment-methods';
 import { CashVarianceSettingsCard } from '@/components/settings/CashVarianceSettingsCard';
+import { TipSettingsCard } from '@/components/settings/TipSettingsCard';
 import { RemovalDialog, type RemovalTarget } from '@/components/removal/RemovalDialog';
 
 interface MergeRecord {
@@ -359,6 +360,8 @@ export function PaymentMethodsSettings({
           />
         )}
       </SettingsSectionCard>
+
+      <TipSettingsCard isAdmin={isAdmin} />
 
       <SettingsSectionCard
         data-setting-section="require-open-shift"

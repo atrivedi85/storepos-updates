@@ -471,8 +471,8 @@ returns bounded rows with a `truncated` flag. Dates are store business dates, ra
 
 The context-aware tools reuse existing code. `shifts_cash_status` lists the open shifts (a cashier
 sees only their own) with `computeSessionAggregates` and `sessionExpectedCash`, the functions behind
-the X report, and breaks the expected cash into opening float, cash sales, pay-ins, pay-outs, safe
-drops and cash refunds; `otherAdjustments` is whatever the listed parts do not explain, normally
+the X report, and breaks the expected cash into opening float, cash sales, cash tips (when
+any were taken), pay-ins, pay-outs, safe drops and cash refunds; `otherAdjustments` is whatever the listed parts do not explain, normally
 zero. `reports_anomalies` counts voided items, cancellations, discounts, price overrides (from
 `order_audit_log`) and refunds per staff member and per day over at most 90 days, and flags a person
 or day with at least 3 cases and at least twice the average of the others; the result states the

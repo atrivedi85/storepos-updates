@@ -689,3 +689,20 @@ export function migration150To164(getDb: () => Database.Database): Entry[] {
     { version: 164, name: 'add_kitchen_station_routing', up: () => kitchenStationRouting(getDb()) },
   ];
 }
+
+/** Migration 165: tips. Each bill keeps the running sum of the tips on its payment lines. */
+export function billTipAmount(db: Database.Database): void {
+  const existing = new Set(
+    (db.prepare('PRAGMA table_info(bills)').all() as { name: string }[]).map((c) => c.name),
+  );
+  if (!existing.has('tip_amount')) {
+    db.exec('ALTER TABLE bills ADD COLUMN tip_amount REAL NOT NULL DEFAULT 0');
+  }
+}
+
+export function migration150To165(getDb: () => Database.Database): Entry[] {
+  return [
+    ...migration150To164(getDb),
+    { version: 165, name: 'add_bill_tip_amount', up: () => billTipAmount(getDb()) },
+  ];
+}

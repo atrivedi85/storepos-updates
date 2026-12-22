@@ -38,7 +38,7 @@ Backend owns all logic; the frontend never computes totals.
 - **Items:** products on paid bills, split via `bill_items`; exclude `status IN ('cancelled','voided','void_adjustment')`; include `refunded` originals (they were collected; cash reversal lives only in `refunds_issued`). Group by `product_id` + snapshot `product_name` + `product_sku`. Add-ons fold into the parent item. Order-level discounts are Summary-only. Ingredient cost, profit, and margin use frozen `order_items.ingredient_cost` on lines with `ingredient_cost_known = 1` (allocated by `bi.quantity / oi.quantity` on split bills) against ex-tax net item sales of those known-cost lines (`known_cost_net_item_sales`); `cost_status` and `cost_coverage_status` are `known`, `partial`, or `unknown` (when `unknown`, cost, profit, and margin are `null`; see [product invariants](product-invariants.md#supplies-stock-and-recipe-depletion)).
 - **Payments:** one row per `bills.payment_details` ledger line of every bill paid in the window, including lines recorded on an earlier day for a bill settled in this one. `payment_time` is the line's timestamp in the store timezone (`YYYY-MM-DD HH:MM:SS`); `method` resolves custom methods to their current name; `transaction_id` is the stored external reference verbatim (empty when none), so card lines can be matched against the card terminal's batch report. Refunds are not rows here.
 - **`discount_total`** = order-level (`bills.discount_amount`) + item-level discounts.
-- **No** tips, no alternate refund attribution, no `net_ex_tax` metric.
+- **No** tips in any total (a tip is listed only in the `Payments` part's `tip_amount` column), no alternate refund attribution, no `net_ex_tax` metric.
 
 ### Reconciliation identities
 
@@ -77,7 +77,8 @@ Backend owns all logic; the frontend never computes totals.
 
 ### Payments columns
 
-`bill_number`, `order_number`, `payment_time`, `method`, `amount`, `transaction_id`.
+`bill_number`, `order_number`, `payment_time`, `method`, `amount`, `transaction_id`. When any listed
+payment carried a tip, a last column `tip_amount` follows; it is never part of `amount`.
 
 ## API
 

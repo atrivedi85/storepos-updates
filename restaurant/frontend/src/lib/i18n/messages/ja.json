@@ -498,7 +498,11 @@
     "partnerDeliveryCost": "配達費用",
     "partnerRiderCash": "配達員からの返金現金",
     "partnerNet": "純額",
-    "partnerPayout": "入金予定額"
+    "partnerPayout": "入金予定額",
+    "tipsTitle": "チップ",
+    "tipsCash": "現金チップ",
+    "tipsCard": "カード・その他のチップ",
+    "tipsByStaff": "スタッフ別チップ"
   },
   "diagnosticsPrompt": {
     "body": "FloCafe はこの端末で {count, plural, other {# 件の問題}} を記録しました。エラーレポートを自動で送信しますか？レポートは FloCafe の不具合を見つけるのに役立ち、顧客データや支払いデータは含まれません。",
@@ -1443,7 +1447,12 @@
     "dtNoWaiting": "待機中の車はありません",
     "dtWaitingMinutes": "{minutes}分待ち",
     "dtWaitingTooLong": "長時間待ち：{minutes}分",
-    "dtLoadFailed": "待機中の車を読み込めませんでした"
+    "dtLoadFailed": "待機中の車を読み込めませんでした",
+    "tipTitle": "チップを追加",
+    "tipNoTip": "チップなし",
+    "tipOther": "その他の金額",
+    "tipTotalWithTip": "チップ込み合計",
+    "tipAddTo": "チップの追加先"
   },
   "printTest": {
     "amt": "金額",
@@ -1935,7 +1944,9 @@
     "taxDetails": "税の詳細",
     "taxIncluded": "該当する場合は税込み",
     "thankYou": "ご来店ありがとうございます！",
-    "totalTax": "税額合計"
+    "totalTax": "税額合計",
+    "tip": "チップ",
+    "totalPaid": "お支払い合計"
   },
   "restore": {
     "failedWith": "復元に失敗しました：{error}",
@@ -2992,7 +3003,13 @@
     "logoUnsupportedWarning": "{printer} は画像を印刷できないため、会計伝票はロゴなしで印刷されます。",
     "dtRequiredFields": "必須項目",
     "dtAlertMinutes": "待ち時間の警告（分、0で無効）",
-    "oneShiftPerStaffReportsHint": "オンにすると、各レジ担当者がマイレポートで自分専用のドロワーとZレポートを使えます。"
+    "oneShiftPerStaffReportsHint": "オンにすると、各レジ担当者がマイレポートで自分専用のドロワーとZレポートを使えます。",
+    "tipsEnabledHint": "お会計時にチップを確認します。チップは売上とは別に管理されます。",
+    "tipsPercentages": "おすすめのパーセント",
+    "tipsBase": "パーセントの計算基準",
+    "tipsBasePreTax": "税抜金額",
+    "tipsBasePostTax": "税込金額",
+    "tipsTitle": "チップ"
   },
   "setup": {
     "alreadyCompleted": "このインストールではセットアップが完了しています。ログインへ移動します…",

@@ -498,7 +498,11 @@
     "partnerDeliveryCost": "Kostoja e dërgesës",
     "partnerRiderCash": "Paratë e dorëzuara nga korrierët",
     "partnerNet": "Neto",
-    "partnerPayout": "Pagesa e pritshme"
+    "partnerPayout": "Pagesa e pritshme",
+    "tipsTitle": "Bakshishe",
+    "tipsCash": "Bakshishe me para në dorë",
+    "tipsCard": "Bakshishe me kartë dhe të tjera",
+    "tipsByStaff": "Bakshishe sipas punonjësit"
   },
   "diagnosticsPrompt": {
     "body": "FloCafe regjistroi {count, plural, one {# problem} other {# probleme}} në këtë pajisje. Të dërgohen raportet e gabimeve automatikisht? Ato na ndihmojnë të gjejmë gabime në FloCafe dhe nuk përmbajnë të dhëna klientësh ose pagesash.",
@@ -1443,7 +1447,12 @@
     "dtNoWaiting": "Asnjë makinë në pritje",
     "dtWaitingMinutes": "Në pritje {minutes} min",
     "dtWaitingTooLong": "Pritje shumë e gjatë: {minutes} min",
-    "dtLoadFailed": "Makinat në pritje nuk u ngarkuan"
+    "dtLoadFailed": "Makinat në pritje nuk u ngarkuan",
+    "tipTitle": "Shto bakshish",
+    "tipNoTip": "Pa bakshish",
+    "tipOther": "Shumë tjetër",
+    "tipTotalWithTip": "Totali me bakshish",
+    "tipAddTo": "Shto bakshishin te"
   },
   "printTest": {
     "amt": "Shuma",
@@ -1935,7 +1944,9 @@
     "taxDetails": "Detajet e taksës",
     "taxIncluded": "Taksa e përfshirë kur zbatohet",
     "thankYou": "Faleminderit për vizitën!",
-    "totalTax": "Taksa totale"
+    "totalTax": "Taksa totale",
+    "tip": "Bakshish",
+    "totalPaid": "Totali i paguar"
   },
   "restore": {
     "failedWith": "Riktherja dështoi: {error}",
@@ -2992,7 +3003,13 @@
     "logoUnsupportedWarning": "{printer} nuk mund të printojë imazhe, prandaj faturat printohen pa logo.",
     "dtRequiredFields": "Fushat e detyrueshme",
     "dtAlertMinutes": "Sinjalizim pritjeje pas (minuta, 0 e çaktivizon)",
-    "oneShiftPerStaffReportsHint": "Aktivizojeni që çdo arkëtar të ketë sirtarin dhe raportin Z të vet te Raportet e mia."
+    "oneShiftPerStaffReportsHint": "Aktivizojeni që çdo arkëtar të ketë sirtarin dhe raportin Z të vet te Raportet e mia.",
+    "tipsEnabledHint": "Kërko bakshish gjatë pagesës. Bakshishet mbahen veçmas nga shitjet.",
+    "tipsPercentages": "Përqindjet e sugjeruara",
+    "tipsBase": "Llogarit përqindjet mbi",
+    "tipsBasePreTax": "Shuma para tatimit",
+    "tipsBasePostTax": "Shuma pas tatimit",
+    "tipsTitle": "Bakshishe"
   },
   "setup": {
     "alreadyCompleted": "Konfigurimi në këtë instalim është përfunduar. Po ridrejtohemi te hyrja...",

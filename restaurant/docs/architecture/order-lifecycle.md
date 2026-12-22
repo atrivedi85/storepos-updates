@@ -316,6 +316,7 @@ same fields:
   `false`, toggled under Settings → Payment methods), a built-in `card` line without one is a `400`
   with display code `card_transaction_id_required`; custom methods are unaffected. The POS payment
   and prepaid checkout dialogs then ask for the card terminal's number on the card line.
+- `tip_amount`: an optional tip on this line, in major units. See [Tips](#tips).
 - `notes` (up to 1024 UTF-16 code units); serialized payment-line JSON is limited to 8192 UTF-16
   code units.
 - `customer_id`: if neither the bill nor order has a customer, a non-wallet payment may attach one;
@@ -366,6 +367,42 @@ its amount via `PATCH /api/bills/:id/payments/:index/method` (see [the Bills API
 legacy untagged lines missing `cash_session_id` remain closed, and shiftless (`cash_session_id = 0`)
 non-cash lines switched to cash attach to the actor's same-day open shift when one exists or require
 an open shift when `require_open_shift` is enabled.
+
+## Tips
+
+A tip rides on one payment line and is kept apart from the bill. It is stored as `tip_amount` on the
+line in `bill.payment_details`, with the bill's running sum in `bills.tip_amount`;
+`GET /api/orders/:id` reports the sum over the order's bills. A tip is not part of the bill or order
+total, `paid_amount`, or `balance`. It is not taxed or discounted, earns no loyalty points, and is not in
+any sales, payment-method, or staff-sales figure. The rules are in
+[`main/services/tips.ts`](../../main/services/tips.ts):
+
+- Tips are off until `tips_enabled` is set. While off, a non-zero `tip_amount` is a `400` and checkout
+  shows no tip step.
+- A tip is zero or positive, with no more decimal places than the currency allows. All tips on one bill
+  may add up to at most five times the bill's total.
+- A tip needs money applied to the bill on the same request. A paid or zero-balance bill, and a loyalty
+  wallet line, cannot take one.
+- On a non-cash line `amount` is the bill part, so the guest is charged `amount + tip_amount`. On a cash
+  line `amount` is the cash handed over: the tip comes out first, the rest pays the bill, and what is
+  left is the change. Cash that covers only the tip is a `400`. An omitted cash amount means the balance
+  plus the tip.
+- Refunds are limited to the bill's paid amount and never include the tip, which stays recorded on the
+  bill.
+- Correcting a line's payment method keeps its tip, so the tip moves between cash and non-cash tips with
+  the payment.
+
+Suggested percentages (default 18, 20, and 22) are worked out on the payment's share of the bill before
+tax (default) or after tax. The tip step only chooses an amount; the backend checks it.
+
+**Cash drawer.** Expected cash for a shift or a day includes cash tips, because that money is in the
+drawer. Card and other non-cash tips are not in the drawer and are not added. Tips paid out to staff in
+cash are recorded as a Pay Out. Tips are counted at each payment line's own time, or by the shift that
+took it. X and Z reports list cash tips and non-cash tips apart from sales when any were taken.
+
+**Per staff member.** `GET /api/reports/tips` credits each tip to the person who took the payment (the
+line's `collected_by`). If that is missing it uses the shift opener, then the order's creator, and marks
+the row `estimated`.
 
 ## Settlement and completion
 

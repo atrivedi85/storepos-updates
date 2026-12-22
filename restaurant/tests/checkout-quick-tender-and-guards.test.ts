@@ -636,6 +636,16 @@ function installCheckoutComponentMocks(
     if (request === '@/components/ApproverSelect') {
       return { ApproverSelect: () => null };
     }
+    // Tips are off in these suites: the tip step passes the request through untouched.
+    if (request === '@/hooks/use-tip-step') {
+      return {
+        useTipStep: () => ({
+          addTip: async (attempt: unknown) => attempt,
+          addTipToLines: (lines: unknown) => lines,
+          TipDialog: null,
+        }),
+      };
+    }
     if (request === '@/components/ui/dialog') {
       return {
         Dialog: ({ open, children }: any) =>

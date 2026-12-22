@@ -498,7 +498,11 @@
     "partnerDeliveryCost": "外送成本",
     "partnerRiderCash": "外送員繳回的現金",
     "partnerNet": "淨額",
-    "partnerPayout": "預計撥款"
+    "partnerPayout": "預計撥款",
+    "tipsTitle": "小費",
+    "tipsCash": "現金小費",
+    "tipsCard": "刷卡及其他小費",
+    "tipsByStaff": "員工小費"
   },
   "diagnosticsPrompt": {
     "body": "FloCafe 在這部裝置上記錄了 {count, plural, other {# 個問題}}。自動傳送錯誤報告嗎？這些報告幫助我們找出 FloCafe 的缺陷，而且不含顧客或付款資料。",
@@ -1443,7 +1447,12 @@
     "dtNoWaiting": "沒有等候中的車輛",
     "dtWaitingMinutes": "已等候 {minutes} 分鐘",
     "dtWaitingTooLong": "等候過久：{minutes} 分鐘",
-    "dtLoadFailed": "無法載入等候中的車輛"
+    "dtLoadFailed": "無法載入等候中的車輛",
+    "tipTitle": "新增小費",
+    "tipNoTip": "不加小費",
+    "tipOther": "其他金額",
+    "tipTotalWithTip": "含小費總額",
+    "tipAddTo": "將小費加到"
   },
   "printTest": {
     "amt": "金額",
@@ -1935,7 +1944,9 @@
     "taxDetails": "稅費明細",
     "taxIncluded": "適用時價格已含稅",
     "thankYou": "感謝光臨！",
-    "totalTax": "稅金合計"
+    "totalTax": "稅金合計",
+    "tip": "小費",
+    "totalPaid": "實付總額"
   },
   "restore": {
     "failedWith": "復原失敗：{error}",
@@ -2992,7 +3003,13 @@
     "logoUnsupportedWarning": "{printer} 無法列印圖片，因此帳單列印時不含標誌。",
     "dtRequiredFields": "必填欄位",
     "dtAlertMinutes": "等候提醒時間（分鐘，0 為關閉）",
-    "oneShiftPerStaffReportsHint": "開啟後，每位收銀員在「我的報表」中都有自己的錢箱與 Z 報表。"
+    "oneShiftPerStaffReportsHint": "開啟後，每位收銀員在「我的報表」中都有自己的錢箱與 Z 報表。",
+    "tipsEnabledHint": "收款時詢問小費。小費與銷售額分開記錄。",
+    "tipsPercentages": "建議比例",
+    "tipsBase": "比例計算基準",
+    "tipsBasePreTax": "稅前金額",
+    "tipsBasePostTax": "稅後金額",
+    "tipsTitle": "小費"
   },
   "setup": {
     "alreadyCompleted": "此安裝已完成設定。正在跳轉到登入…",

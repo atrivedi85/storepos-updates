@@ -498,7 +498,11 @@
     "partnerDeliveryCost": "Gharama ya usafirishaji",
     "partnerRiderCash": "Pesa taslimu zilizorejeshwa na wasafirishaji",
     "partnerNet": "Halisi",
-    "partnerPayout": "Malipo yanayotarajiwa"
+    "partnerPayout": "Malipo yanayotarajiwa",
+    "tipsTitle": "Bakshishi",
+    "tipsCash": "Bakshishi za pesa taslimu",
+    "tipsCard": "Bakshishi za kadi na nyinginezo",
+    "tipsByStaff": "Bakshishi kwa mfanyakazi"
   },
   "diagnosticsPrompt": {
     "body": "FloCafe ilirekodi {count, plural, one {tatizo #} other {matatizo #}} kwenye kifaa hiki. Tuma ripoti za hitilafu kiotomatiki? Zinatusaidia kupata hitilafu katika FloCafe na hazina data ya wateja au malipo.",
@@ -1443,7 +1447,12 @@
     "dtNoWaiting": "Hakuna gari linalosubiri",
     "dtWaitingMinutes": "Inasubiri dakika {minutes}",
     "dtWaitingTooLong": "Imesubiri sana: dakika {minutes}",
-    "dtLoadFailed": "Imeshindwa kupakia magari yanayosubiri"
+    "dtLoadFailed": "Imeshindwa kupakia magari yanayosubiri",
+    "tipTitle": "Ongeza bakshishi",
+    "tipNoTip": "Hakuna bakshishi",
+    "tipOther": "Kiasi kingine",
+    "tipTotalWithTip": "Jumla pamoja na bakshishi",
+    "tipAddTo": "Ongeza bakshishi kwa"
   },
   "printTest": {
     "amt": "Kiasi",
@@ -1935,7 +1944,9 @@
     "taxDetails": "Maelezo ya Kodi",
     "taxIncluded": "Kodi imejumuishwa inapohusika",
     "thankYou": "Asante kwa kututembelea!",
-    "totalTax": "Jumla ya Kodi"
+    "totalTax": "Jumla ya Kodi",
+    "tip": "Bakshishi",
+    "totalPaid": "Jumla iliyolipwa"
   },
   "restore": {
     "failedWith": "Urejeshaji umeshindikana: {error}",
@@ -2992,7 +3003,13 @@
     "logoUnsupportedWarning": "{printer} haiwezi kuchapisha picha, kwa hivyo bili zake huchapishwa bila nembo.",
     "dtRequiredFields": "Sehemu zinazohitajika",
     "dtAlertMinutes": "Tahadhari ya kusubiri baada ya (dakika, 0 huizima)",
-    "oneShiftPerStaffReportsHint": "Washa hii ili kila keshia apate droo yake na ripoti ya Z katika Ripoti zangu."
+    "oneShiftPerStaffReportsHint": "Washa hii ili kila keshia apate droo yake na ripoti ya Z katika Ripoti zangu.",
+    "tipsEnabledHint": "Omba bakshishi unapopokea malipo. Bakshishi huwekwa kando na mauzo.",
+    "tipsPercentages": "Asilimia zinazopendekezwa",
+    "tipsBase": "Kokotoa asilimia kwa",
+    "tipsBasePreTax": "Kiasi kabla ya kodi",
+    "tipsBasePostTax": "Kiasi baada ya kodi",
+    "tipsTitle": "Bakshishi"
   },
   "setup": {
     "alreadyCompleted": "Usanidi tayari umekamilishwa kwenye usakinishaji huu. Inaelekeza kwenye kuingia…",

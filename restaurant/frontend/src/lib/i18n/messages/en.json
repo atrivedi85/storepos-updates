@@ -498,7 +498,11 @@
     "partnerDeliveryCost": "Delivery cost",
     "partnerRiderCash": "Cash returned by riders",
     "partnerNet": "Net",
-    "partnerPayout": "Expected payout"
+    "partnerPayout": "Expected payout",
+    "tipsTitle": "Tips",
+    "tipsCash": "Cash tips",
+    "tipsCard": "Card and other tips",
+    "tipsByStaff": "Tips by staff member"
   },
   "diagnosticsPrompt": {
     "body": "FloCafe recorded {count, plural, one {# problem} other {# problems}} on this device. Send error reports automatically? They help us find bugs in FloCafe and contain no customer or payment data.",
@@ -1443,7 +1447,12 @@
     "dtNoWaiting": "No cars waiting",
     "dtWaitingMinutes": "Waiting {minutes} min",
     "dtWaitingTooLong": "Waiting too long: {minutes} min",
-    "dtLoadFailed": "Could not load waiting cars"
+    "dtLoadFailed": "Could not load waiting cars",
+    "tipTitle": "Add a tip",
+    "tipNoTip": "No tip",
+    "tipOther": "Other amount",
+    "tipTotalWithTip": "Total with tip",
+    "tipAddTo": "Add tip to"
   },
   "printTest": {
     "amt": "Amt",
@@ -1935,7 +1944,9 @@
     "taxDetails": "Tax Details",
     "taxIncluded": "Tax included where applicable",
     "thankYou": "Thank you for your visit!",
-    "totalTax": "Total Tax"
+    "totalTax": "Total Tax",
+    "tip": "Tip",
+    "totalPaid": "Total paid"
   },
   "restore": {
     "failedWith": "Restore failed: {error}",
@@ -2992,7 +3003,13 @@
     "logoUnsupportedWarning": "{printer} cannot print images, so its bills print without the logo.",
     "dtRequiredFields": "Required fields",
     "dtAlertMinutes": "Waiting alert after (minutes, 0 turns it off)",
-    "oneShiftPerStaffReportsHint": "Turn this on so each cashier gets their own drawer and Z report in My reports."
+    "oneShiftPerStaffReportsHint": "Turn this on so each cashier gets their own drawer and Z report in My reports.",
+    "tipsEnabledHint": "Ask for a tip when taking payment. Tips are kept apart from sales.",
+    "tipsPercentages": "Suggested percentages",
+    "tipsBase": "Work out percentages on",
+    "tipsBasePreTax": "Amount before tax",
+    "tipsBasePostTax": "Amount after tax",
+    "tipsTitle": "Tips"
   },
   "setup": {
     "alreadyCompleted": "Setup has already been completed on this install. Redirecting to login…",

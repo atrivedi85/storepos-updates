@@ -17,6 +17,8 @@ import { useFormatCurrency } from '@/hooks/useFormatCurrency';
 import { useFormatNumber } from '@/hooks/useFormatNumber';
 import { useCurrencyUnitAdapter } from '@/hooks/useCurrencyUnitAdapter';
 import { getCountryByCode, getCurrencyMinorUnitFactor } from '@/lib/countries';
+import { settledChangeMinor } from '@/lib/tip-step';
+import { useTipStep } from '@/hooks/use-tip-step';
 import {
   allowCurrencyDecimalKey,
   getDiscountInputStep,
@@ -61,6 +63,7 @@ export interface PrepaidPayment {
   payment_method_id?: number;
   amount: number;
   transaction_id?: string;
+  tip_amount?: number;
 }
 
 export interface PrepaidDiscount {
@@ -171,6 +174,7 @@ export default function PrepaidCheckoutModal({
   const customer = cart.customer;
   const t = useTranslations('pos');
   const tCommon = useTranslations('common');
+  const tReceipt = useTranslations('receipt');
   const tOrders = useTranslations('orders');
   const locale = useLocale();
   const currencyFmt = useFormatCurrency();
@@ -615,25 +619,26 @@ export default function PrepaidCheckoutModal({
       ? (totalPaymentMinor - remainingMinor) / minorFactor
       : 0;
 
+  const tenderLabel = (line: Pick<PrepaidPayment, 'method' | 'payment_method_id'>) => {
+    const builtIn = PAYMENT_METHODS.find(
+      (method) => method.key === line.method && line.payment_method_id === undefined,
+    );
+    const custom = customMethods.find((method) => method.id === line.payment_method_id);
+    return builtIn ? t(BUILT_IN_PAYMENT_KEYS[builtIn.key]) : custom?.name || tCommon('unknown');
+  };
+  const { addTipToLines, TipDialog } = useTipStep({
+    minorFactor,
+    remainingMinor,
+    lineLabel: tenderLabel,
+  });
+
   const activeAmountLabel =
     amountTarget?.kind === 'discount'
       ? t('discount')
       : amountTarget?.kind === 'wallet'
         ? t('loyaltyWallet')
         : amountTarget?.kind === 'payment' && payments[amountTarget.index]
-          ? (() => {
-              const payment = payments[amountTarget.index];
-              const builtIn = PAYMENT_METHODS.find(
-                (method) =>
-                  method.key === payment.method && payment.payment_method_id === undefined,
-              );
-              const custom = customMethods.find(
-                (method) => method.id === payment.payment_method_id,
-              );
-              return builtIn
-                ? t(BUILT_IN_PAYMENT_KEYS[builtIn.key])
-                : custom?.name || tCommon('unknown');
-            })()
+          ? tenderLabel(payments[amountTarget.index])
           : t('payment');
 
   const activeAmountValue =
@@ -713,7 +718,7 @@ export default function PrepaidCheckoutModal({
     return [];
   })();
 
-  const handleConfirm = (paymentRows = payments) => {
+  const handleConfirm = async (paymentRows = payments) => {
     if (inFlightRef.current || locked) return;
     if (hasInvalidFixedDiscount) {
       toast.error(unitAdapter.maxDecimals === 0 ? t('fixedDiscountMinimum') : t('discountInvalid'));
@@ -828,8 +833,18 @@ export default function PrepaidCheckoutModal({
           }
         : null;
 
+    const tipStep = addTipToLines(splitLines, walletAmt, {
+      total: remaining,
+      tax_amount: preview.taxAmount,
+    });
+    const tippedLines = tipStep instanceof Promise ? await tipStep : tipStep;
+    if (!tippedLines) {
+      inFlightRef.current = false;
+      setProcessing(false);
+      return;
+    }
     const submission: [PrepaidPayment[], number, PrepaidDiscount | null] = [
-      splitLines,
+      tippedLines,
       walletAmt,
       finalDiscount,
     ];
@@ -845,43 +860,15 @@ export default function PrepaidCheckoutModal({
   };
 
   const recordSettledSuccess = (result: PrepaidSuccess) => {
-    const serverDetails = Array.isArray(result.bill.payment_details)
-      ? result.bill.payment_details
-      : null;
-    if (
-      serverDetails &&
-      serverDetails.some(
-        (detail) =>
-          typeof detail?.change_amount === 'number' || typeof detail?.tendered_amount === 'number',
-      )
-    ) {
-      const serverChange =
-        serverDetails.reduce(
-          (sum, detail) => sum + toMinorUnits(Number(detail?.change_amount) || 0),
-          0,
-        ) / minorFactor;
-      setSettledChangeAmount(serverChange > 0 ? serverChange : 0);
-      setSuccess(result);
-      return;
-    }
     const submitted = lastSubmissionRef.current;
-    if (submitted) {
-      const [splitLines, submittedWallet] = submitted;
-      const cashSubmittedMinor = splitLines
-        .filter((line) => line.method === 'cash' && line.payment_method_id === undefined)
-        .reduce((sum, line) => sum + toMinorUnits(Number(line.amount) || 0), 0);
-      const totalSubmittedMinor =
-        splitLines.reduce((sum, line) => sum + toMinorUnits(Number(line.amount) || 0), 0) +
-        toMinorUnits(Number(submittedWallet) || 0);
-      const billTotalMinor = toMinorUnits(Number(result.bill.total) || 0);
-      const computedChange =
-        cashSubmittedMinor > 0 && totalSubmittedMinor > billTotalMinor
-          ? (totalSubmittedMinor - billTotalMinor) / minorFactor
-          : 0;
-      setSettledChangeAmount(computedChange);
-    } else {
-      setSettledChangeAmount(change > 0 ? change : 0);
-    }
+    const settledChange = settledChangeMinor(
+      result.bill,
+      submitted ? { lines: submitted[0], walletAmount: submitted[1] } : null,
+      minorFactor,
+    );
+    setSettledChangeAmount(
+      settledChange === null ? Math.max(0, change) : settledChange / minorFactor,
+    );
     setSuccess(result);
   };
 
@@ -958,7 +945,7 @@ export default function PrepaidCheckoutModal({
           setProcessing(false);
         });
     } else {
-      handleConfirm();
+      void handleConfirm();
     }
   };
 
@@ -1004,7 +991,7 @@ export default function PrepaidCheckoutModal({
   const keyboardActionRef = useRef<((e: KeyboardEvent) => void) | null>(null);
   useEffect(() => {
     keyboardActionRef.current = (e: KeyboardEvent) => {
-      if (e.defaultPrevented) return;
+      if (e.defaultPrevented || TipDialog) return;
       const target = e.target as HTMLElement | null;
       const tag = target?.tagName;
       const isInput =
@@ -1157,6 +1144,13 @@ export default function PrepaidCheckoutModal({
               {t('paid')}
             </span>
           </div>
+          {Number(success.bill.tip_amount) > 0 && (
+            <p data-testid="settled-tip" className="text-base tabular-nums">
+              {tReceipt('tip')} {currencyFmt(Number(success.bill.tip_amount))} ·{' '}
+              {tReceipt('totalPaid')}{' '}
+              {currencyFmt(Number(success.bill.paid_amount) + Number(success.bill.tip_amount))}
+            </p>
+          )}
           {settledChangeAmount > 0 && (
             <div
               data-testid="settled-change-banner"
@@ -2194,6 +2188,7 @@ export default function PrepaidCheckoutModal({
           </div>
         </div>
       </div>
+      {TipDialog}
     </div>
   );
 }

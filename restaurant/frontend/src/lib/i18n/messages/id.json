@@ -498,7 +498,11 @@
     "partnerDeliveryCost": "Biaya pengiriman",
     "partnerRiderCash": "Uang tunai disetor kurir",
     "partnerNet": "Bersih",
-    "partnerPayout": "Perkiraan pencairan"
+    "partnerPayout": "Perkiraan pencairan",
+    "tipsTitle": "Tip",
+    "tipsCash": "Tip tunai",
+    "tipsCard": "Tip kartu dan lainnya",
+    "tipsByStaff": "Tip per staf"
   },
   "diagnosticsPrompt": {
     "body": "FloCafe mencatat {count, plural, other {# masalah}} di perangkat ini. Kirim laporan galat secara otomatis? Laporan ini membantu kami menemukan bug di FloCafe dan tidak berisi data pelanggan atau pembayaran.",
@@ -1443,7 +1447,12 @@
     "dtNoWaiting": "Tidak ada mobil yang menunggu",
     "dtWaitingMinutes": "Menunggu {minutes} mnt",
     "dtWaitingTooLong": "Menunggu terlalu lama: {minutes} mnt",
-    "dtLoadFailed": "Tidak dapat memuat mobil yang menunggu"
+    "dtLoadFailed": "Tidak dapat memuat mobil yang menunggu",
+    "tipTitle": "Tambah tip",
+    "tipNoTip": "Tanpa tip",
+    "tipOther": "Jumlah lain",
+    "tipTotalWithTip": "Total dengan tip",
+    "tipAddTo": "Tambahkan tip ke"
   },
   "printTest": {
     "amt": "Jml",
@@ -1935,7 +1944,9 @@
     "taxDetails": "Rincian Pajak",
     "taxIncluded": "Pajak termasuk di mana berlaku",
     "thankYou": "Terima kasih atas kunjungan Anda!",
-    "totalTax": "Total Pajak"
+    "totalTax": "Total Pajak",
+    "tip": "Uang tip",
+    "totalPaid": "Total dibayar"
   },
   "restore": {
     "failedWith": "Pemulihan gagal: {error}",
@@ -2992,7 +3003,13 @@
     "logoUnsupportedWarning": "{printer} tidak dapat mencetak gambar, sehingga struknya dicetak tanpa logo.",
     "dtRequiredFields": "Kolom wajib",
     "dtAlertMinutes": "Peringatan tunggu setelah (menit, 0 untuk mematikan)",
-    "oneShiftPerStaffReportsHint": "Aktifkan agar setiap kasir mendapat laci dan laporan Z sendiri di Laporan saya."
+    "oneShiftPerStaffReportsHint": "Aktifkan agar setiap kasir mendapat laci dan laporan Z sendiri di Laporan saya.",
+    "tipsEnabledHint": "Tawarkan tip saat menerima pembayaran. Tip dicatat terpisah dari penjualan.",
+    "tipsPercentages": "Persentase yang disarankan",
+    "tipsBase": "Hitung persentase dari",
+    "tipsBasePreTax": "Jumlah sebelum pajak",
+    "tipsBasePostTax": "Jumlah setelah pajak",
+    "tipsTitle": "Tip"
   },
   "setup": {
     "alreadyCompleted": "Pengaturan awal sudah selesai dilakukan pada instalasi ini. Mengalihkan ke layar masuk…",

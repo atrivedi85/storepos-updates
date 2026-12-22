@@ -498,7 +498,11 @@
     "partnerDeliveryCost": "Chi phí giao hàng",
     "partnerRiderCash": "Tiền mặt tài xế nộp lại",
     "partnerNet": "Thực thu",
-    "partnerPayout": "Khoản thanh toán dự kiến"
+    "partnerPayout": "Khoản thanh toán dự kiến",
+    "tipsTitle": "Tiền boa",
+    "tipsCash": "Tiền boa tiền mặt",
+    "tipsCard": "Tiền boa qua thẻ và khác",
+    "tipsByStaff": "Tiền boa theo nhân viên"
   },
   "diagnosticsPrompt": {
     "body": "FloCafe đã ghi nhận {count, plural, other {# vấn đề}} trên thiết bị này. Tự động gửi báo cáo lỗi? Báo cáo giúp chúng tôi tìm lỗi trong FloCafe và không chứa dữ liệu khách hàng hay thanh toán.",
@@ -1443,7 +1447,12 @@
     "dtNoWaiting": "Không có xe đang chờ",
     "dtWaitingMinutes": "Đã chờ {minutes} phút",
     "dtWaitingTooLong": "Chờ quá lâu: {minutes} phút",
-    "dtLoadFailed": "Không tải được danh sách xe đang chờ"
+    "dtLoadFailed": "Không tải được danh sách xe đang chờ",
+    "tipTitle": "Thêm tiền boa",
+    "tipNoTip": "Không boa",
+    "tipOther": "Số tiền khác",
+    "tipTotalWithTip": "Tổng cộng gồm tiền boa",
+    "tipAddTo": "Thêm tiền boa vào"
   },
   "printTest": {
     "amt": "Số tiền",
@@ -1935,7 +1944,9 @@
     "taxDetails": "Chi tiết thuế",
     "taxIncluded": "Thuế đã bao gồm khi áp dụng",
     "thankYou": "Cảm ơn quý khách đã ghé thăm!",
-    "totalTax": "Tổng thuế"
+    "totalTax": "Tổng thuế",
+    "tip": "Tiền boa",
+    "totalPaid": "Tổng đã thanh toán"
   },
   "restore": {
     "failedWith": "Khôi phục thất bại: {error}",
@@ -2992,7 +3003,13 @@
     "logoUnsupportedWarning": "{printer} không in được hình ảnh, nên hóa đơn in ra không có logo.",
     "dtRequiredFields": "Trường bắt buộc",
     "dtAlertMinutes": "Cảnh báo chờ sau (phút, 0 để tắt)",
-    "oneShiftPerStaffReportsHint": "Bật để mỗi thu ngân có ngăn kéo và báo cáo Z riêng trong Báo cáo của tôi."
+    "oneShiftPerStaffReportsHint": "Bật để mỗi thu ngân có ngăn kéo và báo cáo Z riêng trong Báo cáo của tôi.",
+    "tipsEnabledHint": "Hỏi tiền boa khi nhận thanh toán. Tiền boa được ghi riêng, không tính vào doanh thu.",
+    "tipsPercentages": "Tỷ lệ phần trăm gợi ý",
+    "tipsBase": "Tính phần trăm trên",
+    "tipsBasePreTax": "Số tiền trước thuế",
+    "tipsBasePostTax": "Số tiền sau thuế",
+    "tipsTitle": "Tiền boa"
   },
   "setup": {
     "alreadyCompleted": "Bản cài đặt này đã hoàn tất thiết lập. Đang chuyển đến đăng nhập…",

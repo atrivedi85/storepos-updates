@@ -62,7 +62,7 @@ export async function printXReport(
     tax_components: aggregates.taxComponents,
     staff_sales: aggregates.staffSales,
     expected_cash_cents: expectedCents,
-    extras: computeCashReportExtras(db, start, end),
+    extras: computeCashReportExtras(db, start, end, session?.id),
     open_exposure: { orderCount: exposure.orderCount, amountCents: exposure.amountCents },
   };
   const { printZReport } = require('../printers/thermal');

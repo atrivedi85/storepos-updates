@@ -498,7 +498,11 @@
     "partnerDeliveryCost": "Costo di consegna",
     "partnerRiderCash": "Contanti consegnati dai rider",
     "partnerNet": "Netto",
-    "partnerPayout": "Accredito previsto"
+    "partnerPayout": "Accredito previsto",
+    "tipsTitle": "Mance",
+    "tipsCash": "Mance in contanti",
+    "tipsCard": "Mance con carta e altro",
+    "tipsByStaff": "Mance per dipendente"
   },
   "diagnosticsPrompt": {
     "body": "FloCafe ha registrato {count, plural, one {# problema} other {# problemi}} su questo dispositivo. Inviare automaticamente i rapporti di errore? Ci aiutano a trovare i bug di FloCafe e non contengono dati di clienti o pagamenti.",
@@ -1443,7 +1447,12 @@
     "dtNoWaiting": "Nessuna auto in attesa",
     "dtWaitingMinutes": "In attesa da {minutes} min",
     "dtWaitingTooLong": "Attesa troppo lunga: {minutes} min",
-    "dtLoadFailed": "Impossibile caricare le auto in attesa"
+    "dtLoadFailed": "Impossibile caricare le auto in attesa",
+    "tipTitle": "Aggiungi mancia",
+    "tipNoTip": "Nessuna mancia",
+    "tipOther": "Altro importo",
+    "tipTotalWithTip": "Totale con mancia",
+    "tipAddTo": "Aggiungi mancia a"
   },
   "printTest": {
     "amt": "Importo",
@@ -1935,7 +1944,9 @@
     "taxDetails": "Dettaglio imposte",
     "taxIncluded": "Imposta inclusa dove applicabile",
     "thankYou": "Grazie per la visita!",
-    "totalTax": "Imposta totale"
+    "totalTax": "Imposta totale",
+    "tip": "Mancia",
+    "totalPaid": "Totale pagato"
   },
   "restore": {
     "failedWith": "Ripristino non riuscito: {error}",
@@ -2992,7 +3003,13 @@
     "logoUnsupportedWarning": "{printer} non può stampare immagini, quindi i conti vengono stampati senza logo.",
     "dtRequiredFields": "Campi obbligatori",
     "dtAlertMinutes": "Avviso di attesa dopo (minuti, 0 lo disattiva)",
-    "oneShiftPerStaffReportsHint": "Attiva per dare a ogni cassiere il proprio cassetto e report Z in I miei report."
+    "oneShiftPerStaffReportsHint": "Attiva per dare a ogni cassiere il proprio cassetto e report Z in I miei report.",
+    "tipsEnabledHint": "Chiedi la mancia al momento del pagamento. Le mance sono tenute separate dalle vendite.",
+    "tipsPercentages": "Percentuali suggerite",
+    "tipsBase": "Calcola le percentuali su",
+    "tipsBasePreTax": "Importo prima delle imposte",
+    "tipsBasePostTax": "Importo dopo le imposte",
+    "tipsTitle": "Mance"
   },
   "setup": {
     "alreadyCompleted": "La configurazione è già stata completata su questa installazione. Reindirizzamento all'accesso…",

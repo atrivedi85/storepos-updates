@@ -319,9 +319,13 @@ export interface Bill {
         timestamp: string;
         tendered_amount?: number;
         change_amount?: number;
+        /** Tip that rode on this payment; never part of `amount`. */
+        tip_amount?: number;
         transaction_id?: string;
       }[]
     | null;
+  /** Sum of the tips on this bill's payments; never part of `total` or `paid_amount`. */
+  tip_amount?: number;
   payment_method_correction?: {
     correctable: boolean;
     reason: string | null;

@@ -498,7 +498,11 @@
     "partnerDeliveryCost": "Kuɗin isarwa",
     "partnerRiderCash": "Tsabar kuɗin da masu kai kaya suka dawo da su",
     "partnerNet": "Ragowar kuɗi",
-    "partnerPayout": "Kuɗin da ake sa ran biya"
+    "partnerPayout": "Kuɗin da ake sa ran biya",
+    "tipsTitle": "Kyaututtuka",
+    "tipsCash": "Kyaututtukan kuɗin hannu",
+    "tipsCard": "Kyaututtukan kati da sauransu",
+    "tipsByStaff": "Kyaututtuka bisa ma'aikaci"
   },
   "diagnosticsPrompt": {
     "body": "FloCafe ya rubuta {count, plural, one {matsala #} other {matsaloli #}} a wannan na'urar. A aika rahoton kuskure kai tsaye? Suna taimaka mana mu sami kurakurai a FloCafe kuma ba su da bayanan abokin ciniki ko biyan kuɗi.",
@@ -1443,7 +1447,12 @@
     "dtNoWaiting": "Babu motar da ke jira",
     "dtWaitingMinutes": "Jira na minti {minutes}",
     "dtWaitingTooLong": "Jira ya yi tsawo: minti {minutes}",
-    "dtLoadFailed": "An kasa ɗora motocin da ke jira"
+    "dtLoadFailed": "An kasa ɗora motocin da ke jira",
+    "tipTitle": "Ƙara kyauta",
+    "tipNoTip": "Babu kyauta",
+    "tipOther": "Wani adadi",
+    "tipTotalWithTip": "Jimla tare da kyauta",
+    "tipAddTo": "Ƙara kyauta zuwa"
   },
   "printTest": {
     "amt": "Kuɗi",
@@ -1935,7 +1944,9 @@
     "taxDetails": "Bayanan Haraji",
     "taxIncluded": "An haɗa da haraji inda ya dace",
     "thankYou": "Mun gode da ziyararku!",
-    "totalTax": "Jimillar Haraji"
+    "totalTax": "Jimillar Haraji",
+    "tip": "Kyauta",
+    "totalPaid": "Jimlar da aka biya"
   },
   "restore": {
     "failedWith": "Maido da bayanai ya gaza: {error}",
@@ -2992,7 +3003,13 @@
     "logoUnsupportedWarning": "{printer} ba ya iya buga hotuna, saboda haka ana buga takardun kuɗinsa ba tare da tambari ba.",
     "dtRequiredFields": "Filayen da ake buƙata",
     "dtAlertMinutes": "Faɗakarwar jira bayan (mintuna, 0 yana kashewa)",
-    "oneShiftPerStaffReportsHint": "Kunna wannan don kowane mai karɓar kuɗi ya sami nasa aljihun kuɗi da rahoton Z a Rahotannina."
+    "oneShiftPerStaffReportsHint": "Kunna wannan don kowane mai karɓar kuɗi ya sami nasa aljihun kuɗi da rahoton Z a Rahotannina.",
+    "tipsEnabledHint": "Nemi kyauta lokacin karɓar biyan kuɗi. Ana ajiye kyaututtuka daban da tallace-tallace.",
+    "tipsPercentages": "Kashi-kashin da aka ba da shawara",
+    "tipsBase": "Lissafa kashi bisa",
+    "tipsBasePreTax": "Adadi kafin haraji",
+    "tipsBasePostTax": "Adadi bayan haraji",
+    "tipsTitle": "Kyaututtuka"
   },
   "setup": {
     "alreadyCompleted": "An riga an kammala saitin farko a wannan manhajar da aka girka. Ana turawa zuwa shafin shiga…",

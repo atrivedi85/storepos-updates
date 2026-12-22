@@ -7,7 +7,7 @@ import {
   type LabelResolver,
   type KotDocument,
   type KotPrintData,
-  optionalPaymentAmount,
+  paymentTenderFields,
   type PaymentSnapshot,
   type PrintContext,
   type PrintData,
@@ -161,16 +161,11 @@ function baseDirectionFor(
 
 function parsePaymentDetails(raw: Bill['payment_details']): PaymentSnapshot[] {
   if (!Array.isArray(raw)) return [];
-  return raw.map((entry) => {
-    const tendered = optionalPaymentAmount(entry?.tendered_amount);
-    const change = optionalPaymentAmount(entry?.change_amount);
-    return {
-      method: String(entry?.method ?? ''),
-      amount: Number(entry?.amount) || 0,
-      ...(tendered !== undefined ? { tendered } : {}),
-      ...(change !== undefined ? { change } : {}),
-    };
-  });
+  return raw.map((entry) => ({
+    method: String(entry?.method ?? ''),
+    amount: Number(entry?.amount) || 0,
+    ...paymentTenderFields(entry ?? {}),
+  }));
 }
 
 /** Normalize a Bill and nested Order into authoritative PrintData. */

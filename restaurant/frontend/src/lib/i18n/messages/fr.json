@@ -498,7 +498,11 @@
     "partnerDeliveryCost": "Coût de livraison",
     "partnerRiderCash": "Espèces remises par les livreurs",
     "partnerNet": "Montant net",
-    "partnerPayout": "Versement attendu"
+    "partnerPayout": "Versement attendu",
+    "tipsTitle": "Pourboires",
+    "tipsCash": "Pourboires en espèces",
+    "tipsCard": "Pourboires par carte et autres",
+    "tipsByStaff": "Pourboires par employé"
   },
   "diagnosticsPrompt": {
     "body": "FloCafe a enregistré {count, plural, one {# problème} other {# problèmes}} sur cet appareil. Envoyer automatiquement les rapports d'erreur ? Ils nous aident à trouver les bogues de FloCafe et ne contiennent aucune donnée client ni de paiement.",
@@ -1443,7 +1447,12 @@
     "dtNoWaiting": "Aucune voiture en attente",
     "dtWaitingMinutes": "En attente depuis {minutes} min",
     "dtWaitingTooLong": "Attente trop longue : {minutes} min",
-    "dtLoadFailed": "Impossible de charger les voitures en attente"
+    "dtLoadFailed": "Impossible de charger les voitures en attente",
+    "tipTitle": "Ajouter un pourboire",
+    "tipNoTip": "Sans pourboire",
+    "tipOther": "Autre montant",
+    "tipTotalWithTip": "Total avec pourboire",
+    "tipAddTo": "Ajouter le pourboire à"
   },
   "printTest": {
     "amt": "Montant",
@@ -1935,7 +1944,9 @@
     "taxDetails": "Détails des taxes",
     "taxIncluded": "Taxes incluses le cas échéant",
     "thankYou": "Merci de votre visite !",
-    "totalTax": "Total des taxes"
+    "totalTax": "Total des taxes",
+    "tip": "Pourboire",
+    "totalPaid": "Total payé"
   },
   "restore": {
     "failedWith": "Échec de la restauration : {error}",
@@ -2992,7 +3003,13 @@
     "logoUnsupportedWarning": "{printer} ne peut pas imprimer d'images : ses additions sortent sans le logo.",
     "dtRequiredFields": "Champs obligatoires",
     "dtAlertMinutes": "Alerte d’attente après (minutes, 0 pour désactiver)",
-    "oneShiftPerStaffReportsHint": "Activez pour que chaque caissier ait son propre tiroir et son rapport Z dans Mes rapports."
+    "oneShiftPerStaffReportsHint": "Activez pour que chaque caissier ait son propre tiroir et son rapport Z dans Mes rapports.",
+    "tipsEnabledHint": "Proposer un pourboire lors de l'encaissement. Les pourboires sont comptés à part des ventes.",
+    "tipsPercentages": "Pourcentages suggérés",
+    "tipsBase": "Calculer les pourcentages sur",
+    "tipsBasePreTax": "Montant hors taxes",
+    "tipsBasePostTax": "Montant taxes comprises",
+    "tipsTitle": "Pourboires"
   },
   "setup": {
     "alreadyCompleted": "La configuration a déjà été effectuée sur cette installation. Redirection vers la connexion…",

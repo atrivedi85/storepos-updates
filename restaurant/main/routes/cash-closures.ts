@@ -48,6 +48,7 @@ import { getTenantCurrency } from '../services/refund';
 import { computeCashReportExtras, parseStoredJsonArray } from '../services/cash-report-extras';
 import { closureVarianceFields } from '../services/cash-variance';
 import { openSessionsBlockingDayClose } from '../services/cash-day-close-guards';
+import { tipTotals } from '../services/tips';
 import {
   getOpenSession,
   NO_CASH_SESSION_ID,
@@ -353,6 +354,8 @@ export interface DayAggregates {
   refundedCents: number;
   netCollectedCents: number;
   cashSalesCents: number;
+  /** Cash tips sit in the drawer but are never sales. */
+  cashTipsCents: number;
   cashRefundsByCreatedAtCents: number;
   openingFloatCents: number;
   payInCents: number;
@@ -403,13 +406,14 @@ export function computeDayAggregates(
 /**
  * Single home for the expected-cash formula shared by day close, session
  * close, and the live session snapshot (#279): opening float plus active
- * movements plus cash sales minus cash refunds (drawer reality).
+ * movements plus cash sales and cash tips minus cash refunds (drawer reality).
  */
 export function expectedCashFromAggregates(
   aggregates: Pick<
     DayAggregates,
     | 'openingFloatCents'
     | 'cashSalesCents'
+    | 'cashTipsCents'
     | 'payInCents'
     | 'payOutCents'
     | 'safeDropCents'
@@ -419,6 +423,7 @@ export function expectedCashFromAggregates(
   return (
     aggregates.openingFloatCents +
     aggregates.cashSalesCents +
+    aggregates.cashTipsCents +
     aggregates.payInCents -
     aggregates.payOutCents -
     aggregates.safeDropCents -
@@ -618,6 +623,7 @@ export function sessionExpectedCash(
   return (
     Number(session.opening_float_cents || 0) +
     Math.round(Number(eventTotals.sales_cents || 0)) +
+    tipTotals(db, { start, end, sessionId: session.id }).cashCents +
     movementTotals.payInCents -
     movementTotals.payOutCents -
     movementTotals.safeDropCents -
@@ -1153,6 +1159,7 @@ export function computePeriodAggregates(
     refundedCents,
     netCollectedCents: grossCollectedCents - refundedCents,
     cashSalesCents: salesCents,
+    cashTipsCents: tipTotals(db, { start, end, sessionId: session?.id }).cashCents,
     cashRefundsByCreatedAtCents: refundsCents,
     openingFloatCents: openingFloatOverride ?? movementTotals.openingFloatCents,
     payInCents: movementTotals.payInCents,
