@@ -1,3 +1,4 @@
+import { THEME_CHOICE } from './helpers/theme';
 import { test, expect, request as playwrightRequest } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -110,7 +111,8 @@ test.describe('Global Command Palette', () => {
 
     await page.goto(`${BASE}/dashboard`);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 15_000 });
-    await expect(page.locator('html')).not.toHaveClass(/\bdark\b/);
+    if (THEME_CHOICE) await expect(page.locator('html')).not.toHaveClass(/\bdark\b/);
+    else await expect(page.locator('html')).toHaveClass(/\bdark\b/);
 
     // Open with Ctrl+K outside /pos
     await page.keyboard.press('Control+k');
@@ -167,7 +169,9 @@ test.describe('Global Command Palette', () => {
     // Switch to Actions chip and verify real actions render
     await actionsChip.click();
     await expect(actionsChip).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByTestId('command-palette-item-action-toggle-theme')).toBeVisible();
+    await expect(page.getByTestId('command-palette-item-action-toggle-theme')).toHaveCount(
+      THEME_CHOICE ? 1 : 0,
+    );
     await expect(page.getByTestId('command-palette-item-action-lock-terminal')).toBeVisible();
 
     // Switch back to All, search a settings synonym ("58mm"), and navigate via Enter
@@ -276,7 +280,8 @@ test.describe('Global Command Palette', () => {
 
     await page.goto(`${BASE}/orders`);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 15_000 });
-    await expect(page.locator('html')).not.toHaveClass(/\bdark\b/);
+    if (THEME_CHOICE) await expect(page.locator('html')).not.toHaveClass(/\bdark\b/);
+    else await expect(page.locator('html')).toHaveClass(/\bdark\b/);
 
     // Trigger Toggle Light / Dark Theme quick action from Command Palette
     await page.keyboard.press('Control+k');
@@ -286,8 +291,13 @@ test.describe('Global Command Palette', () => {
     const input = page.getByTestId('command-palette-input');
     await input.fill('dark theme');
     const themeAction = page.getByTestId('command-palette-item-action-toggle-theme');
-    await expect(themeAction).toBeVisible();
-    await themeAction.click();
+    if (THEME_CHOICE) {
+      await expect(themeAction).toBeVisible();
+      await themeAction.click();
+    } else {
+      await expect(themeAction, 'dark-only builds offer no theme switch').toHaveCount(0);
+      await page.keyboard.press('Escape');
+    }
 
     await expect(dialog).not.toBeVisible();
     await expect(page.locator('html')).toHaveClass(/\bdark\b/);
@@ -310,26 +320,28 @@ test.describe('Global Command Palette', () => {
     await page.keyboard.press('Escape');
     await expect(dialog).not.toBeVisible();
 
-    // Live OS color scheme change while palette is open in 'system' mode flips to opposite theme
-    await page.emulateMedia({ colorScheme: 'light' });
-    const systemPut = await page.request.put(`${BASE}/api/settings/theme_mode`, {
-      headers: { Authorization: `Bearer ${token}` },
-      data: { value: 'system' },
-    });
-    expect(systemPut.ok()).toBe(true);
-    await page.reload();
-    await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 15_000 });
-    await expect(page.locator('html')).not.toHaveClass(/\bdark\b/);
+    if (THEME_CHOICE) {
+      // Live OS color scheme change while palette is open in 'system' mode flips to opposite theme
+      await page.emulateMedia({ colorScheme: 'light' });
+      const systemPut = await page.request.put(`${BASE}/api/settings/theme_mode`, {
+        headers: { Authorization: `Bearer ${token}` },
+        data: { value: 'system' },
+      });
+      expect(systemPut.ok()).toBe(true);
+      await page.reload();
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 15_000 });
+      await expect(page.locator('html')).not.toHaveClass(/\bdark\b/);
 
-    await page.keyboard.press('Control+k');
-    await expect(dialog).toBeVisible();
-    await page.emulateMedia({ colorScheme: 'dark' });
-    await expect(page.locator('html')).toHaveClass(/\bdark\b/);
+      await page.keyboard.press('Control+k');
+      await expect(dialog).toBeVisible();
+      await page.emulateMedia({ colorScheme: 'dark' });
+      await expect(page.locator('html')).toHaveClass(/\bdark\b/);
 
-    await input.fill('dark theme');
-    await page.getByTestId('command-palette-item-action-toggle-theme').click();
-    await expect(dialog).not.toBeVisible();
-    await expect(page.locator('html')).not.toHaveClass(/\bdark\b/);
+      await input.fill('dark theme');
+      await page.getByTestId('command-palette-item-action-toggle-theme').click();
+      await expect(dialog).not.toBeVisible();
+      await expect(page.locator('html')).not.toHaveClass(/\bdark\b/);
+    }
 
     // RTL Arabic + Dark mode check
     const darkRtlPut = await page.request.put(`${BASE}/api/settings/theme_mode`, {

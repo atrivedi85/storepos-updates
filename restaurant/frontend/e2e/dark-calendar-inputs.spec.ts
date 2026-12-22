@@ -1,3 +1,4 @@
+import { THEME_CHOICE } from './helpers/theme';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test, expect, type Locator, type Page } from '@playwright/test';
@@ -54,9 +55,11 @@ async function setThemeMode(page: Page, mode: 'light' | 'dark'): Promise<void> {
 async function assertThemedInput(
   page: Page,
   input: Locator,
-  expectedTheme: 'dark' | 'light',
+  requestedTheme: 'dark' | 'light',
   expectedIconClass: 'lucide-calendar-days' | 'lucide-clock' = 'lucide-calendar-days',
 ): Promise<void> {
+  // A dark-only build must stay dark even after 'light' was stored.
+  const expectedTheme = THEME_CHOICE ? requestedTheme : 'dark';
   await expect(input).toBeVisible({ timeout: 15_000 });
 
   const styles = await input.evaluate((el) => {

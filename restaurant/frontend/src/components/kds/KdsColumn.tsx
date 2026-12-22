@@ -35,6 +35,7 @@ export function KdsColumn({ status, count, children }: KdsColumnProps) {
       </div>
       <div
         ref={ref}
+        data-testid={`kds-dropzone-${status}`}
         className={`min-h-0 flex-1 space-y-2.5 overflow-y-auto p-2 transition-colors ${
           isDropTarget ? 'bg-rd-blue-tint ring-2 ring-rd-blue-text ring-inset' : ''
         }`}

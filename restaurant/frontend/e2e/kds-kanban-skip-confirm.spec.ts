@@ -99,16 +99,12 @@ test('KDS kanban requires confirmation when skipping preparation stages', async 
   );
 
   // Column drop targets
-  const getColumn = (name: string) =>
-    page
-      .locator('div.flex-1.min-w-\\[260px\\]')
-      .filter({ has: page.getByText(name, { exact: true }) })
-      .locator('div[style*="min-height"]');
+  const getColumn = (status: string) => page.getByTestId(`kds-dropzone-${status}`);
 
-  const waitingCol = getColumn('Waiting');
-  const preparingCol = getColumn('Preparing');
-  const readyCol = getColumn('Ready');
-  const deliveredCol = getColumn('Delivered');
+  const waitingCol = getColumn('pending');
+  const preparingCol = getColumn('preparing');
+  const readyCol = getColumn('ready');
+  const deliveredCol = getColumn('served');
 
   await expect(waitingCol).toBeVisible();
   await expect(preparingCol).toBeVisible();
@@ -127,7 +123,7 @@ test('KDS kanban requires confirmation when skipping preparation stages', async 
   await expect(waitingCard).not.toHaveClass(/pointer-events-none/);
   await expect(waitingCard.getByText('+ Extra Cheese ×2', { exact: true })).toBeVisible();
   await expect(waitingCard.getByText('+ Bacon', { exact: true })).toBeVisible();
-  await expect(waitingCard.getByText('"No onions"', { exact: true })).toBeVisible();
+  await expect(waitingCard.getByText('No onions', { exact: true })).toBeVisible();
   await expect(waitingCard.getByText('+2', { exact: true })).toHaveCount(0);
 
   // Helper for dnd-kit pointer drag and drop from card header
@@ -183,7 +179,9 @@ test('KDS kanban requires confirmation when skipping preparation stages', async 
     page.getByText('This will mark the item as Delivered and skip the stages in between.'),
   ).toBeVisible({ timeout: 10000 });
   const cancelBtn = page.getByRole('button', { name: 'Cancel' });
-  const confirmDeliveredBtn = page.getByRole('button', { name: 'Mark as Delivered' });
+  const confirmDeliveredBtn = page
+    .locator('[role="dialog"], [role="alertdialog"]')
+    .getByRole('button', { name: 'Mark as Delivered' });
   await expect(cancelBtn).toBeVisible({ timeout: 10000 });
   await expect(confirmDeliveredBtn).toBeVisible({ timeout: 10000 });
 

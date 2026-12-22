@@ -119,6 +119,28 @@ input[type="number"] {
   }
 }
 
+/* Small 600px-tall screens: tighten the check's header and footer so the lines keep the room. */
+@media (max-height: 640px) {
+  .pos-cart-head,
+  .pos-cart-foot {
+    padding-block: 0.125rem;
+  }
+
+  .pos-cart-head > * + *,
+  .pos-cart-foot > * + * {
+    margin-block-start: 0.25rem;
+  }
+
+  .pos-cart-total {
+    flex-direction: row;
+    align-items: baseline;
+  }
+
+  .pos-cart-foot > div:last-child > button {
+    height: 3rem;
+  }
+}
+
 /* Short viewports: the cart column becomes the single scroll owner, so order
  * type, totals and checkout stay reachable however long the item list is. */
 @media (max-height: 500px) {

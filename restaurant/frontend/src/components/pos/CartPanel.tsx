@@ -448,7 +448,7 @@ export default function CartPanel({
       }
     >
       {/* Order Type + Compact OrderDetailsSummary */}
-      <div className="px-3 py-2 border-b border-border space-y-2">
+      <div className="pos-cart-head px-3 py-2 border-b border-border space-y-2">
         {existingOrder &&
           existingOrder.release_status &&
           existingOrder.release_status !== 'released' && (
@@ -1014,7 +1014,7 @@ export default function CartPanel({
                       >
                         <Trash2 size={18} />
                       </button>
-                      <div className="ms-auto flex items-center gap-1 shrink-0">
+                      <div className="ms-auto flex items-center gap-1.5 shrink-0">
                         {canOverridePrice && (
                           <button
                             type="button"
@@ -1057,7 +1057,7 @@ export default function CartPanel({
       <div
         data-testid="cart-footer"
         data-tour="pos-cart-footer"
-        className="px-3 pt-2 pb-3 border-t border-border bg-card space-y-2"
+        className="pos-cart-foot px-3 pt-2 pb-3 border-t border-border bg-card space-y-2"
       >
         {/* Order Notes (shown only when non-empty or toggled open) */}
         {(cart.orderNotes.length > 0 || orderNotesExpanded) && (
@@ -1112,7 +1112,7 @@ export default function CartPanel({
               </button>
             )}
           </span>
-          <span className="ms-auto flex flex-col items-end gap-1 min-w-0">
+          <span className="pos-cart-total ms-auto flex flex-col items-end gap-1 min-w-0">
             <span className="text-sm font-semibold text-muted-foreground">{t('subtotal')}</span>
             <span
               data-testid="cart-subtotal"

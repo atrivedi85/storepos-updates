@@ -458,7 +458,7 @@ async function run() {
     assert.match(
       openLine,
       new RegExp(
-        `<div class="ms-auto flex items-center gap-1 shrink-0"><button type="button" class="${box48} shrink-0 rounded-lg[^"]*" aria-label="Override price"[^>]*>[\\s\\S]*?<button type="button" class="${box48} shrink-0 rounded-lg[^"]*" aria-label="Edit"[^>]*>[\\s\\S]*?<div class="inline-flex items-center rounded-full border border-input bg-card"><button type="button" class="${box48} rounded-full[^"]*" aria-label="Remove">[\\s\\S]*?<input type="number" inputMode="decimal"[^>]*aria-label="Quantity"[^>]*/><button type="button"(?: data-tour="pos-cart-plus")? class="${box48} rounded-full[^"]*" aria-label="Add Items">`,
+        `<div class="ms-auto flex items-center gap-1\\.5 shrink-0"><button type="button" class="${box48} shrink-0 rounded-lg[^"]*" aria-label="Override price"[^>]*>[\\s\\S]*?<button type="button" class="${box48} shrink-0 rounded-lg[^"]*" aria-label="Edit"[^>]*>[\\s\\S]*?<div class="inline-flex items-center rounded-full border border-input bg-card"><button type="button" class="${box48} rounded-full[^"]*" aria-label="Remove">[\\s\\S]*?<input type="number" inputMode="decimal"[^>]*aria-label="Quantity"[^>]*/><button type="button"(?: data-tour="pos-cart-plus")? class="${box48} rounded-full[^"]*" aria-label="Add Items">`,
       ),
       'rendered CartPanel gives Override Price, Edit, and quantity stepper buttons non-overlapping 48px touch target boxes around the quantity input',
     );
