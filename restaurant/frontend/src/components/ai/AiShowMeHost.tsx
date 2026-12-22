@@ -6,6 +6,7 @@ import { createPortal } from 'react-dom';
 import toast from 'react-hot-toast';
 import { useTranslations } from 'use-intl';
 import { Button } from '@/components/ui/button';
+import { pushEscapeLayer } from '@/components/ui/overlay';
 import { useFormatCurrency } from '@/hooks/useFormatCurrency';
 import {
   TO_FIELD_MS,
@@ -220,7 +221,14 @@ function Running({ request }: { request: AiShowRequest }) {
       dispatch({ type: stateRef.current.phase === 'ready' ? 'cancel' : 'touch' });
     };
     window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
+    // Top of the shared Escape stack while the show runs, so no dialog underneath closes instead.
+    const popEscapeLayer = pushEscapeLayer({
+      current: () => dispatch({ type: stateRef.current.phase === 'ready' ? 'cancel' : 'touch' }),
+    });
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      popEscapeLayer();
+    };
   }, [active, dispatch]);
 
   // When it is over: say what happened, give the screen back, and bring the assistant back.
@@ -340,7 +348,7 @@ function Running({ request }: { request: AiShowRequest }) {
         ref={bannerRef}
         role="status"
         data-testid="ai-show-banner"
-        className="fixed start-1/2 top-3 z-[2305] flex -translate-x-1/2 items-center gap-3 rounded-full border border-primary bg-card py-1.5 ps-5 pe-1.5 text-sm font-medium text-foreground shadow-2xl rtl:translate-x-1/2"
+        className="fixed start-1/2 top-[calc(var(--flo-sidebar-block-start,0px)+0.75rem)] z-[2305] flex -translate-x-1/2 items-center gap-3 rounded-full border border-primary bg-card py-1.5 ps-5 pe-1.5 text-sm font-medium text-foreground shadow-2xl rtl:translate-x-1/2"
       >
         <span className="relative flex size-2.5">
           <span className="absolute inline-flex size-full rounded-full bg-primary opacity-60 motion-safe:animate-ping" />
