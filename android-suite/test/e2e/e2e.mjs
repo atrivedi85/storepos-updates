@@ -598,10 +598,12 @@ await check('delete account (a made-up login), then the app is signed out', asyn
   await p.tap('js:[...document.querySelectorAll("button")].find(b=>b.textContent==="Continue")');
   const word = await p.until("(/Type (\\S+) to confirm/.exec(document.body.innerText)||[])[1]", 'the confirm word');
   await p.type('input[name=password]', PASSWORD); await p.type('input[name=confirm]', word);
+  // put the keyboard away first: while it slides up the button moves and the finger tap missed it (seen on main too, Dec 22)
+  await p.ev('document.activeElement.blur()'); await wait(async () => !ime(), 'the keyboard to close', 10000).catch(() => {}); await sleep(1500);
   await p.tap('form button[type=submit]');
   await p.until("/has been deleted/.test(document.body.innerText)", 'deleted', 30000); shot('45-deleted');
   need(/"exists":false/.test(control('user?user=' + USERS.drew)), 'still there');
-  await back(1000);   // the keyboard or the page
+  await sleep(500);
   if (find(/^Back$/)) await tap(/^Back$/);
   await page(SIGNIN, 25000); await sleep(1500); shot('46-after-delete');
 });
