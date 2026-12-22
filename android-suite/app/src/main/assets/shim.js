@@ -36,9 +36,9 @@
     // Ledger Desk on a phone: its own four sections move to the top (in place of a header row that only held search),
     // so there is one bar at the bottom, the app's. Search stays, as a button at the end of that row.
     ledger: '@media (max-width:760px){.workspace-top{display:none!important}.shell{grid-template-rows:auto minmax(0,1fr)!important}'
-      + '.mobile-nav{grid-row:1!important;grid-template-columns:repeat(4,auto) 44px!important;justify-content:space-between;padding:6px 8px!important;border-top:0!important;border-bottom:1px solid var(--workspace-edge)!important}'
+      + '.mobile-nav{grid-row:1!important;grid-template-columns:repeat(4,auto) 40px!important;justify-content:space-between;padding:6px 8px!important;border-top:0!important;border-bottom:1px solid var(--workspace-edge)!important}'
       + '.workspace{grid-row:2!important}#ledgerSidebar{top:56px!important;bottom:0!important}.nav-backdrop{inset:56px 0 0!important}'
-      + '.mobile-nav button{min-height:44px!important;border-radius:12px!important;padding:5px 8px!important}'
+      + '.mobile-nav button{min-height:44px!important;border-radius:12px!important;padding:5px 2px!important;min-width:44px;overflow:hidden;text-overflow:ellipsis}'
       + '.mobile-nav .tv-search::before{content:"";width:20px;height:20px;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'black\' stroke-width=\'2\' stroke-linecap=\'round\'%3E%3Ccircle cx=\'10.5\' cy=\'10.5\' r=\'6\'/%3E%3Cpath d=\'M15 15l5 5\'/%3E%3C/svg%3E") center/contain no-repeat}}',
     ai: '.dk .top{padding-right:10px!important}',
     // PdfStudio's phone home: its tabs move under its header; its first tab is called "Start" so there are not two "Home"s
@@ -48,6 +48,7 @@
       + '.mh-nav{top:0!important;bottom:auto!important;border-top:0!important;border-bottom:1px solid var(--line);padding-bottom:0!important}'
       + '.mh-nav button{flex-direction:row!important;justify-content:center;min-height:48px!important;gap:6px!important;padding:4px!important;font-size:13px!important}.mh-nav svg{width:18px!important;height:18px!important}'
       + '.mh-nav [data-nav=home] span{font-size:0}.mh-nav [data-nav=home] span::after{content:"Start";font-size:13px}'
+      + '.mh-tiles,.mh-tips{scroll-padding:0 16px}'
       + '.mh-scroll{padding-top:58px!important;padding-bottom:96px!important}.mh-fab{bottom:16px!important}.mh-fabmenu{bottom:88px!important}',
     // whose background colour the phone's status bar takes, first one that is showing
     top: { ledger: ['.mobile-nav', '.workspace-top'], ai: ['.dk .top'], pdf: ['#topbar'], page: [] }

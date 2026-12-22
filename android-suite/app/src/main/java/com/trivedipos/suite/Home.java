@@ -103,9 +103,10 @@ final class Home {
 
         FrameLayout centre = new FrameLayout(ui.c);
         int width = cfg.screenWidthDp > 880 ? ui.dp(880) : Ui.MATCH;
-        centre.addView(page, new FrameLayout.LayoutParams(width, Ui.WRAP, Gravity.CENTER_HORIZONTAL));
+        centre.addView(page, new FrameLayout.LayoutParams(width, Ui.WRAP, wide ? Gravity.CENTER : Gravity.CENTER_HORIZONTAL));   // tablets: balanced, not stuck to the top
         ScrollView sv = new ScrollView(ui.c);
         sv.setBackgroundColor(Ui.NIGHT);
+        sv.setFillViewport(true);
         sv.addView(centre);
         view = sv;
     }
