@@ -251,6 +251,13 @@ export class DirectoryCore {
       list = [...new Map(list.map(h => [h.id, h])).values()].sort((a, b) => a.name.localeCompare(b.name));
       return { status: 200, json: { linked: true, master: u.role === 'master', hotels: list } };
     }
+    if (p === '/internal/owned') {   // account deletion (account-delete.js): hotels this e-mail owns that other people sign in to, and where it has a login
+      if (!req.internal) throw err(404, 'Not found.'); const email = normEmail((req.query || {}).email), u = validEmail(email) ? this.user(email) : null;
+      const others = h => this.rows("SELECT data FROM d_users WHERE hotel<>''").map(x => JSON.parse(x.data)).some(o => o.email !== email && (o.hotel === h.id || (o.access || []).includes(h.id)));
+      const owned = validEmail(email) ? this.liveHotels().filter(h => normEmail(h.ownerEmail) === email && others(h)).map(h => h.name) : [];
+      const linked = u && u.role !== 'master' ? [u.hotel].concat(u.access || []).map(i => this.hotel(i)).filter(Boolean).map(h => h.name) : [];
+      return { status: 200, json: { owned, master: !!u && u.role === 'master', linked } };
+    }
     // Channex (hotel-channex.js): which hotel owns which Channex property, so the account-wide booking feed and the webhook can be sent to the right hotel. Only our own hotel objects and the Worker can ask.
     if (p === '/internal/channex/set') {
       if (!req.internal || !POST) throw err(404, 'Not found.'); const hid = String(b.hotel || ''), pid = clip(b.propertyId, 60); if (!this.hotel(hid) || !pid) throw err(404, 'Not found.');

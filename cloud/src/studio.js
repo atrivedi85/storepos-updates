@@ -15,7 +15,7 @@ const ONLINE_MS = 45000;      // the Mac counts as online if it asked within thi
 const CHUNK = 1024 * 1024;    // bytes per piece when a file is read from the Mac
 const MAX_UP = 4 * 1024 * 1024;   // biggest upload piece the page may send
 const MAX_FILE = 8 * 1024 * 1024 * 1024;   // 8 GB per file
-const OPS = new Set(['info', 'jobs', 'new', 'write', 'start', 'cancel', 'delete', 'read', 'log', 'ai_models', 'ai_start', 'ai_read', 'ai_stop', 'media_new', 'media_job', 'doc_new', 'ad_new', 'ad_go', 'ad_job', 'brand_info', 'brand_write', 'brand_read', 'brand_delete', 'code_new', 'code_job', 'code_act', 'code_list']);   // ai_*, media_*: TrivediAI (ai.js)
+const OPS = new Set(['info', 'jobs', 'new', 'write', 'start', 'cancel', 'delete', 'read', 'log', 'delete_user', 'ai_models', 'ai_start', 'ai_read', 'ai_stop', 'media_new', 'media_job', 'doc_new', 'ad_new', 'ad_go', 'ad_job', 'brand_info', 'brand_write', 'brand_read', 'brand_delete', 'code_new', 'code_job', 'code_act', 'code_list']);   // ai_*, media_*: TrivediAI (ai.js)
 
 const b64u = { enc: s => btoa(unescape(encodeURIComponent(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''), dec: s => decodeURIComponent(escape(atob(String(s).replace(/-/g, '+').replace(/_/g, '/')))) };
 const cleanId = s => (/^[a-z0-9]{6,32}$/.test(String(s || '')) ? String(s) : '');
@@ -63,6 +63,7 @@ export async function studioAgent(L, req, url, H) {
       delete info.finished; S.info = info;
       for (const f of done) await mailDone(L, C, f, H);
     }
+    if (L.onComputerPoll) L.onComputerPoll(w, S.info);   // deleted accounts: ask this computer to remove their files (account-delete.js)
     const item = S.queue.shift() || await new Promise(resolve => { const w = { resolve, to: setTimeout(() => { const i = S.waiters.indexOf(w); if (i >= 0) S.waiters.splice(i, 1); resolve(null); }, POLL_MS) }; S.waiters.push(w); });
     if (L.cfg()[WHO_KEY[w]] !== kh) return H.json(403, { error: 'Wrong key. Make a new one on trivedipos.com/studio.' });   // the owner made a new key while this call waited
     S.seen = Date.now();
