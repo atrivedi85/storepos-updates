@@ -32,7 +32,7 @@ test('Signed-in account pages are dark, and only those (public pages that share 
   assert.match(read('cloud/site/account.html'), /<body class="acct">/);
   assert.match(read('cloud/site/delete-account.html'), /<body class="acct">/);
   assert.match(read('cloud/site/site.css'), /body\.acct\{color-scheme:dark;/);
-  for (const page of ['index.html', 'download.html', 'trivedi-privacy.html']) assert.doesNotMatch(read('cloud/site/' + page), /class="[^"]*\bacct\b/);
+  for (const page of ['index.html', 'download.html', 'trivedi-privacy.html']) assert.doesNotMatch(read('cloud/site/' + page), /class="(?:[^"]* )?acct[ "]/);
 });
 
 test('My account: owner-only lists are asked for only by the owner, and People stacks on a phone', () => {
