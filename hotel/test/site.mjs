@@ -30,11 +30,11 @@ export async function makeSite(repo, { privateByDefault = false } = {}) {
     return { client: d.client, secret: d.secret, route: async pid => { const r = await dir.handle({ method: 'GET', path: '/internal/channex/route', query: { property: pid }, internal: true, cookie: '', origin }); return r.json; }, apply: (id, rev) => hotelDo(id, { act: 'apply', rev }), message: (id, payload) => hotelDo(id, { act: 'message', payload }) }; };
   site.chxPoll = () => HUB.pollFeed(chxIo());
   site.chxWebhook = (raw, headers, now) => HUB.handleWebhook(chxIo(), raw, headers, now);
-  async function handle({ method, path: p, query, body, cookie, owner, ip, sso, ssoProved, ssoId }) {
+  async function handle({ method, path: p, query, body, cookie, owner, ip, sso, ssoProved, ssoId, canAddHotel, ssoName }) {
     const origin = 'http://localhost:' + (process.env.PORT || 8791);
     if (!privateByDefault && p === '/master/hotelSave' && body && !body.id && !('own' in body)) body = { ...body, own: true };
     if (!privateByDefault && p === '/auth/trial') { const r = await dir.handle({ method, path: p, query: query || {}, body, cookie: cookie || '', origin, ip }); if (r.status === 200) { const h = dir.hotel(r.json.hotel); delete h.private; dir.saveHotel(h); } return r; }
-    if (/^\/(auth|master|account)\//.test(p)) return dir.handle({ method, path: p, query: query || {}, body, cookie: cookie || '', origin, ip, ledgerAdmin: !!owner, ssoEmail: sso || '', ssoProved: !!ssoProved, ssoId: ssoId || '' });
+    if (/^\/(auth|master|account)\//.test(p)) return dir.handle({ method, path: p, query: query || {}, body, cookie: cookie || '', origin, ip, ledgerAdmin: !!owner, ssoEmail: sso || '', ssoProved: !!ssoProved, ssoId: ssoId || '', canAddHotel: !!canAddHotel, ssoName: ssoName || '' });
     if (p === '/overview' && method === 'GET') {   // same as index.js: ask every hotel this login may open (hotel-overview.js)
       const lr = await dir.handle({ method: 'GET', path: '/auth/overview', query: {}, cookie: cookie || '', origin, internal: true }); if (lr.status !== 200) return lr;
       const OV = await import(path.join(repo, 'cloud/src/hotel-overview.js')), lite = (query || {}).lite === '1';

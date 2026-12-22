@@ -140,7 +140,7 @@ export class DirectoryCore {
   // What the screens and the hotel object are told about privacy (beside hotelPub).
   privPub(h, u) {
     const p = this.isPrivate(h), g = p ? this.grantOf(h) : null;
-    return { private: p, support: g ? { until: g.until } : null, privacyAck: !!h.privacyAck, aiOk: !p || !!h.aiOk, chxOk: !p || !!h.chxOk, mine: !!u && u.role !== 'master' && normEmail(h.ownerEmail) === u.email };
+    return { private: p, support: g ? { until: g.until } : null, privacyAck: !!h.privacyAck, aiOk: !p || !!h.aiOk, chxOk: !p || !!h.chxOk, mine: !!u && u.role !== 'master' && normEmail(h.ownerEmail) === u.email, ...(h.selfMade && !h.setupHidden && !!u && normEmail(h.ownerEmail) === u.email ? { setupCard: true } : {}) };
   }
   // Sends a sign-in e-mail (invite, reset). A private hotel's own e-mail account is used when it has one.
   async loginMail(u, subject, text) {
@@ -236,6 +236,11 @@ export class DirectoryCore {
   // PROTECTED CODE (owner's rule, Dec 20 2026): do not change this switch without the owner's OK in so many words — see HANDOFF.md "Protected code".
   hotelPub(h) { return { id: h.id, name: h.name, status: h.status, template: h.template, tz: h.tz, slug: this.ensureSlug(h).slug, trial: this.trialOf(h), rooms0: h.rooms0 || 0, payDelete: h.payDelete !== false }; }
   masterEmail() { const r = this.one("SELECT email FROM d_users WHERE hotel='' LIMIT 1"); return r ? r.email : ''; }
+  // "Add your own hotel": has this e-mail, or this Trivedi account under another address, a Hotel Desk login or a hotel made already?
+  // The account is told apart by the time it was made (the second half of ssoId), which a change of e-mail or user name keeps.
+  acctKey(ssoId) { const t = String(ssoId || '').split(/\||%7C/i)[1]; return t ? 'acct:' + t : ''; }
+  madeOwn(email, ssoId) { const m = this.kv('ownmade', {}), k = this.acctKey(ssoId); return !!(m[normEmail(email)] || (k && m[k])); }
+  hasLogin(email, ssoId) { const k = this.acctKey(ssoId); return !!this.user(email) || (!!k && this.rows('SELECT data FROM d_users').some(x => this.acctKey(JSON.parse(x.data).ssoId) === k)); }
   offMessage(h) { if (h && h.status === 'deleted') return 'This hotel is turned off. Please contact your Hotel Desk provider.'; return 'The Hotel Desk account for ' + (h ? h.name : 'this hotel') + ' is turned off. Please contact your Hotel Desk provider.'; }
   // Who is this browser, and which hotel are they working in?
   whoami(s) {
@@ -313,7 +318,7 @@ export class DirectoryCore {
     if (p === '/internal/binSweep') { if (!req.internal || !POST) throw err(404, 'Not found.'); return ok({ wipes: this.binSweep() }); }
     if (p === '/internal/access') {   // My account page: which hotels may this e-mail open, and as what? Names, ids and roles only (only our own Worker can ask, after Ledger Desk vouched for the e-mail)
       if (!req.internal) throw err(404, 'Not found.'); const email = normEmail((req.query || {}).email), u = validEmail(email) ? this.user(email) : null;
-      if (!u || u.disabled) return { status: 200, json: { linked: false, master: false, hotels: [] } };
+      if (!u || u.disabled) return { status: 200, json: { linked: false, master: false, hotels: [], ...(!u && this.madeOwn(email) ? { made: true } : {}) } };
       const one = (h, role) => ({ id: h.id, name: h.name, role, roleName: ROLE_NAME[role] || role, status: h.status, ...(this.isPrivate(h) ? { private: true, aiOk: !!h.aiOk } : {}) });
       let list;
       if (u.role === 'master') list = this.liveHotels().filter(h => !this.isPrivate(h)).map(h => one(h, 'master'));   // the master can open every hotel, turned off or not
@@ -371,6 +376,8 @@ export class DirectoryCore {
     if (p === '/auth/sso' && POST) {   // signed in with a Trivedi account (index.js asked Ledger Desk and vouches for the e-mail in x-hd-sso)
       const email = normEmail(req.ssoEmail); if (!email) throw err(401, 'Sign in first.');
       const u = this.user(email);
+      // may set up a hotel and has no login at all: the screen shows "Set up your hotel" (no session yet)
+      if (!u && req.canAddHotel && req.ssoProved && !this.hasLogin(email, req.ssoId) && !this.madeOwn(email, req.ssoId)) { let name = ''; try { name = decodeURIComponent(req.ssoName || ''); } catch (e) { /* none */ } return { status: 200, json: { ok: true, setup: true, name: clip(name, 80), email } }; }
       if (!u || u.disabled) throw err(403, 'Your Trivedi account (' + email + ') has no Hotel Desk login. Ask your manager to add this e-mail in Setup › Logins.');
       if (u.role !== 'master') { const h = this.hotel(u.hotel); if (!h || h.status !== 'active') throw err(403, this.offMessage(h)); }
       // A private hotel: the Trivedi account must have proved the e-mail address itself (a link or code sent to it), or be the same
@@ -379,6 +386,23 @@ export class DirectoryCore {
       if (req.ssoId) { u.ssoId = req.ssoId; this.saveUser(u); }
       if (!u.pwSetBy && (!u.trivedi || u.hash || u.rc)) { u.trivedi = true; delete u.hash; delete u.salt; delete u.rc; this.log(email, 'now uses only the Trivedi account password (Hotel Desk password removed)'); }   // one account, one password
       this.log(email, 'signed in with the Trivedi account'); return { status: 200, json: { ok: true }, cookie: this.startSession(u) };
+    }
+    if (p === '/auth/own' && POST) {   // "Set up your hotel": one hotel of one's own, after the site admin switched Hotel Desk on (index.js asked Ledger Desk)
+      const email = normEmail(req.ssoEmail); if (!email) throw err(401, 'Sign in first.');
+      if (!req.canAddHotel || !req.ssoProved) throw err(403, 'This account cannot add a hotel. Ask the person who gave you Hotel Desk to switch it on for you, and make sure your e-mail address is confirmed.');
+      if (this.hasLogin(email, req.ssoId)) throw err(409, 'You already have a Hotel Desk login. Sign in to use it.');
+      if (this.madeOwn(email, req.ssoId)) throw err(409, 'You already set up your hotel once. Ask Hotel Desk support to add another one.');
+      const hotelName = clip(b.hotelName, 80); if (!hotelName) throw err(400, 'Type the name of your hotel.');
+      let name = ''; try { name = clip(decodeURIComponent(req.ssoName || ''), 80); } catch (e) { /* none */ } name = name || email;
+      let tz = clip(b.tz, 40) || 'America/New_York'; try { new Intl.DateTimeFormat('en-US', { timeZone: tz }); } catch (e) { tz = 'America/New_York'; }
+      // everything below up to the e-mail runs without waiting, so two quick presses make one hotel
+      const h = { id: nc.randomBytes(9).toString('hex'), name: hotelName, status: 'active', created: now(), template: 'blank', tz, ownerEmail: email, paidThrough: '', note: 'Set up by the owner', payDelete: false, private: true, selfMade: true, rooms0: Math.max(0, Math.min(300, parseInt(b.rooms, 10) || 0)) };
+      const u = { email, name, role: 'owner', hotel: h.id, trivedi: true, ssoId: req.ssoId || '', created: now(), createdBy: 'own setup' };
+      this.saveHotel(h); this.ensureSlug(h); this.saveUser(u);
+      const made = this.kv('ownmade', {}), k = this.acctKey(req.ssoId); made[email] = now(); if (k) made[k] = now(); this.setKv('ownmade', made);
+      this.log(email, 'set up their own hotel: ' + hotelName); const cookie = this.startSession(u);
+      const m = this.masterEmail(); if (m) await this.mail(m, 'New Hotel Desk hotel: ' + hotelName, 'Someone set up their own hotel in Hotel Desk.\n\nHotel: ' + hotelName + '\nName: ' + name + '\nE-mail: ' + email + '\n');
+      return { status: 200, json: { ok: true, hotel: h.id }, cookie };
     }
     if (p === '/auth/trial' && POST) {   // free trial: a new hotel and its owner login, signed in at once (anyone, from the sign-in screen or the app)
       const hotelName = clip(b.hotelName, 80), name = clip(b.name, 80), email = normEmail(b.email), tz = clip(b.tz, 40) || 'America/New_York';
@@ -465,6 +489,11 @@ export class DirectoryCore {
       if (h.support) { delete h.support; this.saveHotel(h); this.visit(h.id, 'revoke', clip(me.name || me.email, 80) + ' stopped the support access.'); this.log(me.email, 'stopped support access to ' + h.id); }
       this.sql.exec("UPDATE d_sessions SET as_hotel='' WHERE as_hotel=? AND email IN (SELECT email FROM d_users WHERE hotel='')", h.id);
       return ok();
+    }
+    if (p === '/account/setupHide' && POST) {   // "Hide this" on the "Finish setting up your hotel" card (a hotel its owner set up)
+      const w = this.whoami(s), h = w.hotel && this.hotel(w.hotel.id); if (!h) throw err(400, 'Open a hotel first.');
+      if (me.role === 'master' || normEmail(h.ownerEmail) !== me.email) throw err(403, 'Only the owner of this hotel can do that.');
+      h.setupHidden = true; this.saveHotel(h); return ok();
     }
     if (me.role === 'master' && POST && p.startsWith('/account/') && s.as && this.isPrivate(this.hotel(s.as))) throw err(403, VISIT_MSG);
     if ((p === '/account/password' || p === '/account/recovery') && POST && me.trivedi) throw err(400, 'Your password is your Trivedi account password. Change it at trivedipos.com/account.');

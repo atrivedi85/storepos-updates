@@ -21,7 +21,8 @@
   function boxes(u, waiting) {
     return APPS.map(function (a) {
       var on = waiting ? (pick[u.username] && a[0] in pick[u.username] ? pick[u.username][a[0]] : !!(u.apps || {})[a[0]]) : !!(u.apps || {})[a[0]];
-      return '<label><input type="checkbox" data-app="' + a[0] + '" data-u="' + esc(u.username) + '"' + (waiting ? ' data-pick="1"' : '') + (on ? ' checked' : '') + '>' + a[1] + '</label>';
+      return '<label><input type="checkbox" data-app="' + a[0] + '" data-u="' + esc(u.username) + '"' + (waiting ? ' data-pick="1"' : '') + (on ? ' checked' : '') + '>' + a[1] + '</label>' +
+        (a[0] === 'hotel' ? '<span class="p-hint" style="font-size:12px;color:var(--muted);align-self:center">Lets this person set up one hotel of their own. It is private: you cannot see its numbers.</span>' : '');
     }).join('') + (waiting ? '' : boBoxes(u));
   }
   function boBoxes(u) {   // Back Office is per hotel: one tick box for each hotel set up in Back Office > Setup

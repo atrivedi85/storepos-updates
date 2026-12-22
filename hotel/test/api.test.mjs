@@ -1031,4 +1031,5 @@ await t('sign out ends the session; no password or mail password is stored in pl
 { const WNT = await import('./whatsnew.test.mjs'); n += WNT.count; }   // the "What's new" box once per update, the bell entry and dot, no box on the kiosk (pretend browser)
 { const OVT = await import('./overview.test.mjs'); n += OVT.count; }   // Owner view across hotels + widget numbers: same figures as the reports, only hotels the login may open, housekeeping refused
 { const VT = await import('./voice.test.mjs'); n += VT.count; }   // voice to text on the AI PC: status flag, hint words, 3-minute limit, rate limit, off / old AI PC, nothing logged
+{ const PV = await import('./private.test.mjs'); n += PV.count; }   // private hotels: the seller cannot open or see them without the owner's OK; "add your own hotel" (its own website stand-in and hotels)
 console.log('\nALL ' + n + ' PASSED');
