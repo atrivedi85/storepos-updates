@@ -206,3 +206,4 @@ body.acct code{color:var(--ink)}
 @media(max-width:700px){body.acct .page{padding-top:28px}body.acct .card{padding:18px}body.acct .wrap{padding:0 14px}}
 body.acct table.t .btn{white-space:nowrap}
 body.acct table.t th,body.acct table.t td{padding-left:6px;padding-right:6px}
+@media(max-width:380px){.nav{gap:0}.nav a,.dd summary{padding-left:7px;padding-right:7px}}
