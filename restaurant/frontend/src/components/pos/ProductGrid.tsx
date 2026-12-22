@@ -450,13 +450,14 @@ export default function ProductGrid({
             return (
               <ProductTile
                 key={product.id}
+                data-testid="pos-product-card"
                 product={product}
                 inCartQty={inCartQty}
                 showPhoto={menuHasPhotos}
                 categoryStripeClass={categoryStripeClass(product)}
                 disabled={disabled}
                 formatPrice={fmt}
-                onPick={() => {
+                onClick={() => {
                   if (disabled) return;
                   const quantity = parsedSearch?.quantity ?? 1;
                   if (!validateSelectionQuantity(product, quantity)) return;

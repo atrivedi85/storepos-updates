@@ -10,6 +10,11 @@ primitives in [`frontend/src/components/ui/`](../frontend/src/components/ui).
 FloCafe uses Tailwind CSS v4 (`@import "tailwindcss";`) with `@theme inline` mappings in
 `frontend/src/app/globals.css` and `@custom-variant dark (&:is(.dark *));`.
 
+Restaurant Desk ships one look, dark navy (`DARK_ONLY` in `frontend/src/store/theme.ts`; the light and
+system choosers are hidden). Its palette is the `--rd-*` block in `globals.css`. Solid fills are
+`bg-rd-blue`, `bg-rd-green`, `bg-rd-red` (white labels) and `bg-rd-amber` (`text-rd-amber-ink`); coloured
+words use the `text-rd-*-text` shades; waiting time uses `bg-rd-age-warn` and `bg-rd-age-late`.
+
 Use semantic token utilities instead of raw hex literals or ad-hoc palette classes when adding or
 updating UI:
 
@@ -58,11 +63,12 @@ resolve predictably.
 POS terminals, kitchen displays, and waiter devices are operated by touch during service.
 
 - Use the `.touch-target` component utility (`frontend/src/app/globals.css`) on icon buttons,
-  quantity steppers, close buttons, and compact interactive controls. It enforces `min-height: 44px`,
-  `min-width: 44px`, centered inline-flex alignment, and `touch-action: manipulation` (disabling
+  quantity steppers, close buttons, and compact interactive controls. It enforces `min-height: 48px`,
+  `min-width: 48px`, centered inline-flex alignment, and `touch-action: manipulation` (disabling
   double-tap zoom delay).
-- Primary POS actions, keypad keys, and checkout controls should meet or exceed the 44x44 px floor
-  (`min-h-11` / `min-w-11` or `.touch-target`).
+- Primary POS actions, keypad keys, and checkout controls should meet or exceed the 48x48 px floor
+  (`min-h-12` / `min-w-12` or `.touch-target`). `Button` offers `touch` (48px), `xl` (56px) and `2xl`
+  (64px); use `xl` or `2xl` for Place order, Send to kitchen, Pay, Hold and Bump.
 - Native `<input type="number">` spinners are hidden globally in `globals.css`; pair numeric fields
   with explicit `-` / `+` buttons sized for touch.
 

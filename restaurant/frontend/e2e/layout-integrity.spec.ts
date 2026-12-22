@@ -846,8 +846,8 @@ test.describe('checkout controls stay visible while catalog and cart content scr
       await expect(locator, `${label} button is visible`).toBeVisible();
       const box = await locator.boundingBox();
       expect(box, `${label} button has bounds`).not.toBeNull();
-      expect(box!.width, `${label} button width >= 28px`).toBeGreaterThanOrEqual(28);
-      expect(box!.height, `${label} button height >= 28px`).toBeGreaterThanOrEqual(28);
+      expect(box!.width, `${label} button width >= 48px`).toBeGreaterThanOrEqual(48);
+      expect(box!.height, `${label} button height >= 48px`).toBeGreaterThanOrEqual(48);
     }
 
     const overrideBox = (await overrideBtn.boundingBox())!;

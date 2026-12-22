@@ -18,7 +18,8 @@ export interface ProductTileProps {
   /** Tailwind background class for the category colour edge, when the category has a colour. */
   categoryStripeClass: string | null;
   disabled: boolean;
-  onPick: () => void;
+  onClick: () => void;
+  'data-testid': string;
   formatPrice: (amount: number) => string;
 }
 
@@ -29,8 +30,9 @@ export function ProductTile({
   showPhoto,
   categoryStripeClass,
   disabled,
-  onPick,
+  onClick,
   formatPrice,
+  'data-testid': testId,
 }: ProductTileProps) {
   const t = useTranslations('pos');
   const tracked = Boolean(product.track_inventory);
@@ -51,12 +53,12 @@ export function ProductTile({
 
   return (
     <button
-      data-testid="pos-product-card"
+      data-testid={testId}
       data-tour="pos-product-card"
       data-layout={showPhoto ? 'photo' : 'text'}
       type="button"
       disabled={disabled}
-      onClick={onPick}
+      onClick={onClick}
       className={`relative flex flex-col overflow-hidden rounded-2xl border border-input bg-card text-start transition-colors cursor-pointer touch-manipulation hover:border-rd-blue-text active:border-rd-blue-text active:bg-accent focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-50 disabled:cursor-not-allowed ${
         showPhoto ? 'min-h-36 p-2.5' : 'min-h-24 justify-between gap-2 py-3 ps-4.5 pe-2.5'
       }`}

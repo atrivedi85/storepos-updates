@@ -44,7 +44,7 @@ Follow [docs/STYLEGUIDE.md](../docs/STYLEGUIDE.md):
   `text-muted-foreground`, `bg-brand`, `border-border`) and compose classes with `cn()`.
 - Avoid new hardcoded hex literals outside `globals.css`, `AccentTheme.tsx`, `theme-palette.mjs`,
   and thermal/browser print renderers (`src/lib/printer/`, `src/lib/table-qr-output.ts`).
-- Meet the 44x44 px touch floor (`.touch-target` or `min-h-11 min-w-11`) on POS controls and apply
+- Meet the 48x48 px touch floor (`.touch-target` or `min-h-12 min-w-12`) on POS controls and apply
   `tabular-nums` to prices, totals, quantities, and timers.
 - Use logical spacing (`ms-*`, `me-*`, `ps-*`, `pe-*`, `start-*`, `end-*`), `<Ltr>` for LTR
   islands, and `.rtl-flip` for directional icons.
