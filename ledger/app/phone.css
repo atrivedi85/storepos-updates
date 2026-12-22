@@ -182,3 +182,20 @@ html .mobile-nav .tv-search { display: none !important; }
   html.inapp body .shell > #ledgerSidebar { top: 0 !important; bottom: var(--nav-h) !important; }
   html.inapp body .shell > .nav-backdrop { inset: 0 0 var(--nav-h) !important; }
 }
+
+/* QA Dec 21: on a phone the Edit transaction / Add expense window was wider than the screen (a long list made its column grow),
+   so Account, Money in and Delete were cut off. Let the columns shrink and the buttons wrap. */
+@media (max-width: 600px) {
+  .modal-card .grid > * { min-width: 0; }
+  .modal-card .field :is(input:not([type=checkbox]):not([type=radio]), select, textarea) { width: 100%; min-width: 0; }
+  .modal-card .actions { flex-wrap: wrap; }
+}
+/* QA Dec 21: the Taxes screen scrolled sideways, the "nothing yet" words on Payments were cut off, and at large text sizes
+   the four home buttons printed over each other and the bottom labels read "Das...". */
+@media (max-width: 600px) {
+  .workspace main select, .workspace main input { max-width: 100%; }
+  .workspace main table:has(td.empty) thead { display: none; }
+  .workspace main table td.empty { white-space: normal; }
+  .ph-quicks { grid-template-columns: repeat(auto-fit, minmax(4.75rem, 1fr)); }
+}
+@media (max-width: 760px) { .mobile-nav button { font-size: min(.69rem, 3.4vw); } }

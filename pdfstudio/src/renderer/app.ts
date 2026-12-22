@@ -706,7 +706,8 @@ export class App implements PageHooks {
     const w = Math.min(targetW, pageW * 0.6);
     this.editor.pending = { asset: a.id, w, h: w * (a.h / a.w), repeat };
     this.editor.setTool('place');
-    toast('Click on the page to place it (or drag to size it). Esc cancels.');
+    // phones already say "Tap the page to place it" in the bar; this mouse-and-Esc message sat on top of the buttons (QA Dec 21)
+    if (!document.documentElement.classList.contains('mob')) toast('Click on the page to place it (or drag to size it). Esc cancels.');
   }
 
   async insertImage() {

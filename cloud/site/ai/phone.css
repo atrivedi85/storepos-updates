@@ -114,6 +114,10 @@ html.ph .dk .phonly{display:inline}
 html.ph .dk .wait.live:not(:has(em))::after{content:"";width:10px;height:10px;border-radius:50%;background:var(--mut);animation:skel .7s ease-in-out infinite alternate}
 html.ph .dk .wait.live em,html.ph .dk .prog>b{color:transparent;background:linear-gradient(90deg,var(--mut) 30%,var(--ink) 50%,var(--mut) 70%) 0 0/220% 100%;-webkit-background-clip:text;background-clip:text;animation:shimmer 1.8s linear infinite;font-weight:500}
 @keyframes shimmer{from{background-position:100% 0}to{background-position:-120% 0}}
+/* code while it is being written: no chip behind each line, and the top strip in the phone's own colour (QA Dec 21) */
+html.ph .dk .bub .code code,html.inapp .dk .bub .code code{background:none;color:inherit}
+html.ph .dk .code .bar,html.inapp .dk .code .bar{background:var(--c-card);flex:none;min-height:40px}
+html.ph .dk .code .bar button{min-height:40px;padding:0 14px}
 /* cards */
 html.ph .ccard{border-radius:16px;padding:12px 14px;margin:14px 0}
 html.ph .cbtn,html.ph .cacts summary{min-height:44px;padding:0 14px;border-radius:12px;font-size:14px}

@@ -77,7 +77,8 @@ const buildOn = () => deskOn() && !!(ST && ST.build && ST.build.allowed) && !!(w
 const codeOn = () => false;   // Code mode moved to its own page, /ai/code (owner, Dec 16 2026: keep code changes apart from chats); old code cards in chats still show
 
 async function api(method, path, body) {
-  const r = await fetch('/api/tai/' + path, { method, credentials: 'same-origin', headers: { 'x-ld': '1', ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  const r = await fetch('/api/tai/' + path, { method, credentials: 'same-origin', headers: { 'x-ld': '1', ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined })
+    .catch(() => { throw new Error('No internet connection. Check it and try again.'); });   // not the browser's "Failed to fetch"
   let d = {}; try { d = await r.json(); } catch (e) { /* none */ }
   if (!r.ok) throw Object.assign(new Error(d.error || 'Error ' + r.status), { status: r.status }); return d;
 }
