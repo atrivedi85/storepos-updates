@@ -11,9 +11,9 @@ function err(code, msg) { const e = new Error(msg); e.code = code; return e; }
 const clip = (s, n) => String(s == null ? '' : s).trim().slice(0, n);
 
 export const NOT_IN_VISIT = 'This hotel is private. Support cannot do that here. Only the hotel\'s own owner can.';
-export const AI_OFF = 'This hotel is private, so the AI is off. The owner can turn it on in Setup > Privacy.';
-export const CHX_OFF = 'This hotel is private. Its owner has to allow Booking.com / Expedia first, in Setup > Privacy.';
-export const NO_OWN_MAIL = 'This hotel is private, so e-mails with guests or figures are only sent from the hotel\'s own e-mail account. The owner can set it up in Setup > Privacy.';
+export const AI_OFF = 'This hotel is private, so the AI is off. The owner can turn it on in Setup > Who can see my hotel.';
+export const CHX_OFF = 'This hotel is private. Its owner has to allow Booking.com / Expedia first, in Setup > Who can see my hotel.';
+export const NO_OWN_MAIL = 'This hotel is private, so e-mails with guests or figures are only sent from the hotel\'s own e-mail account. The owner can set it up in Setup > Who can see my hotel.';
 
 // GET routes of one hotel that a support visitor may look at.
 export const VISIT_GET = new Set([
@@ -87,7 +87,7 @@ export function scrub(x, depth) {
   return out;
 }
 
-/* ---------- Setup > Privacy, inside the hotel's own object (owner of this private hotel only, never the master) ---------- */
+/* ---------- Setup > Who can see my hotel, inside the hotel's own object (owner of this private hotel only, never the master) ---------- */
 const OPS = new Set(['aiConsent', 'channexConsent', 'mailOwnSave', 'mailOwnTest', 'mailOwnClear']);
 export const isOp = n => OPS.has(n);
 function ownerOnly(req) {

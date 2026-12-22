@@ -28,7 +28,7 @@ const validEmail = s => s.length <= 120 && /^[^\s@<>()"',;:]+@[^\s@<>()"',;:]+\.
 function err(code, msg) { const e = new Error(msg); e.code = code; return e; }
 const HOTEL_ROLES = ['owner', 'manager', 'desk', 'night', 'hks', 'hk'];
 const ROLE_GIVE = ['manager', 'desk', 'night', 'hks', 'hk'];   // roles an owner may give a person in a hotel that is not their home
-const PRIVATE_MSG = 'This hotel is private. Only its owner can let you in (Setup > Privacy).';
+const PRIVATE_MSG = 'This hotel is private. Only its owner can let you in (Setup > Who can see my hotel).';
 const VISIT_MSG = 'This hotel is private. Support cannot change logins or privacy here. Only the hotel\'s own people can.';
 const LOGIN_MSG = 'That login belongs to a private hotel. Only that hotel can change it.';
 const BIN_MSG = 'That hotel is in Deleted hotels. Restore it first.';
@@ -112,7 +112,7 @@ export class DirectoryCore {
     if (g.until > now()) return g;
     this.visit(h.id, 'expired', 'The support time ran out. The provider can no longer open the hotel.', g.until); delete h.support; this.saveHotel(h); return null;
   }
-  // The list the owner sees in Setup > Privacy. The same line twice within 10 minutes is kept once, so it cannot be flooded.
+  // The list the owner sees in Setup > Who can see my hotel. The same line twice within 10 minutes is kept once, so it cannot be flooded.
   visit(hotelId, kind, text, at) {
     const data = JSON.stringify({ text: clip(text, 300) }), last = this.one('SELECT at, kind, data FROM d_visits WHERE hotel=? ORDER BY id DESC LIMIT 1', hotelId);
     if (last && last.kind === kind && last.data === data && now() - last.at < 6e5) return;
@@ -472,7 +472,7 @@ export class DirectoryCore {
       return { status: 200, json: { list: hs.map(h => mk(h, this.roleAt(u, h), false)) } };
     }
     if (p === '/auth/whoami') return { status: 200, json: this.whoami(s) };
-    /* ----- private hotel: Setup > Privacy (the hotel's own owner) ----- */
+    /* ----- private hotel: Setup > Who can see my hotel (the hotel's own owner) ----- */
     if (p === '/account/privacy' || p === '/account/privacyAck' || p === '/account/supportOpen' || p === '/account/supportClose') {
       const w = this.whoami(s), h = w.hotel && this.hotel(w.hotel.id); if (!h) throw err(400, 'Open a hotel first.');
       if (me.role === 'master' || w.user.role !== 'owner' || normEmail(h.ownerEmail) !== me.email) throw err(403, 'Only the owner of this hotel can do that.');
