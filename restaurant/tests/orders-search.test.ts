@@ -767,6 +767,12 @@ test('FloorplanEditor View order navigates to /orders?table=<id> and OrdersPage 
     '@/hooks/useOrdersLayout': {
       useOrdersLayoutPreference: () => ({ layout: 'split' }),
     },
+    '@/components/ui/dropdown-menu': {
+      DropdownMenu: ({ children }: { children: unknown }) => children,
+      DropdownMenuTrigger: ({ children }: { children: unknown }) => children,
+      DropdownMenuContent: ({ children }: { children: unknown }) => children,
+      DropdownMenuItem: ({ children }: { children: unknown }) => children,
+    },
     '@/components/ui/button': { Button: ButtonStub },
     '@/components/layout/Ltr': { Ltr: ({ children }: { children: unknown }) => children },
     '@/components/tables/TableTurnoverBadge': { TableTurnoverBadge: () => null },

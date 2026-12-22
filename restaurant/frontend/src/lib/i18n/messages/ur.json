@@ -3009,7 +3009,12 @@
     "tipsBase": "فیصد کا حساب اس پر کریں",
     "tipsBasePreTax": "ٹیکس سے پہلے کی رقم",
     "tipsBasePostTax": "ٹیکس کے بعد کی رقم",
-    "tipsTitle": "ٹِپس"
+    "tipsTitle": "ٹِپس",
+    "kdsAgeTitle": "ٹکٹ کے انتظار کے رنگ",
+    "kdsAgeHint": "ٹکٹ جتنا زیادہ انتظار کریں پہلے زرد پھر سرخ ہو جاتے ہیں۔ کچن کی تمام اسکرینیں یہی حدیں استعمال کرتی ہیں۔",
+    "kdsAgeWarn": "زرد ہونے کا وقت (منٹ)",
+    "kdsAgeLate": "سرخ ہونے کا وقت (منٹ)",
+    "kdsAgeInvalid": "1 سے 240 تک پورے منٹ درج کریں۔ سرخ، زرد کے بعد ہونا چاہیے۔"
   },
   "setup": {
     "alreadyCompleted": "اس انسٹال کا سیٹ اپ پہلے ہی مکمل ہو چکا ہے۔ سائن ان پر بھیج رہا ہے…",
@@ -3462,7 +3467,8 @@
     "selectDestinationTable": "منزل کی میز منتخب کریں",
     "tableMovedSuccess": "آرڈر {from} سے {to} پر منتقل ہو گیا",
     "tableMoveFailed": "میز کا آرڈر منتقل کرنے میں ناکامی",
-    "targetTableOccupied": "منزل کی میز پر پہلے سے فعال آرڈر موجود ہے"
+    "targetTableOccupied": "منزل کی میز پر پہلے سے فعال آرڈر موجود ہے",
+    "statusBillPrinted": "بل پرنٹ ہو گیا"
   },
   "tax": {
     "actionActivate": "پیک فعال ہو گیا",

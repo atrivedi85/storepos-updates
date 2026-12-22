@@ -3009,7 +3009,12 @@
     "tipsBase": "Llogarit përqindjet mbi",
     "tipsBasePreTax": "Shuma para tatimit",
     "tipsBasePostTax": "Shuma pas tatimit",
-    "tipsTitle": "Bakshishe"
+    "tipsTitle": "Bakshishe",
+    "kdsAgeTitle": "Ngjyrat e pritjes së porosive",
+    "kdsAgeHint": "Porositë bëhen portokalli, pastaj të kuqe, sa më gjatë presin. Të gjitha ekranet e kuzhinës i përdorin këto kufij.",
+    "kdsAgeWarn": "Portokalli pas (minuta)",
+    "kdsAgeLate": "E kuqe pas (minuta)",
+    "kdsAgeInvalid": "Përdorni minuta të plota nga 1 deri në 240. E kuqja duhet të vijë pas portokallisë."
   },
   "setup": {
     "alreadyCompleted": "Konfigurimi në këtë instalim është përfunduar. Po ridrejtohemi te hyrja...",
@@ -3462,7 +3467,8 @@
     "selectDestinationTable": "Zgjidh tavolinën e destinacionit",
     "tableMovedSuccess": "Porosia u lëviz nga {from} te {to}",
     "tableMoveFailed": "Dështoi lëvizja e porosisë së tavolinës",
-    "targetTableOccupied": "Tavolina e destinacionit tashmë ka një porosi aktive"
+    "targetTableOccupied": "Tavolina e destinacionit tashmë ka një porosi aktive",
+    "statusBillPrinted": "Fatura u printua"
   },
   "tax": {
     "actionActivate": "Pakoja u aktivizua",

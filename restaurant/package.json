@@ -104,6 +104,7 @@
     "test:settings-ipc-rbac": "node tests/run-electron-node-test.cjs tests/settings-ipc-rbac.test.ts",
     "test:menu-surface": "tsx --tsconfig tests/tsconfig.json -r ./tests/register-tsx.cjs tests/menu-surface.test.ts",
     "test:pos-keyboard-shortcuts": "tsx --tsconfig tests/tsconfig.json -r ./tests/register-tsx.cjs tests/pos-keyboard-shortcuts.test.ts",
+    "test:navy-theme": "tsx --tsconfig tests/tsconfig.json -r ./tests/register-tsx.cjs tests/navy-theme.test.ts",
     "test:theme-fouc-script": "tsx --tsconfig tests/tsconfig.json -r ./tests/register-tsx.cjs tests/theme-fouc-script.test.ts",
     "test:ui-regressions-621-623-626": "tsx --tsconfig tests/tsconfig.json -r ./tests/register-tsx.cjs tests/ui-regressions-621-623-626.test.ts",
     "test:themed-date-time-inputs": "tsx --tsconfig tests/tsconfig.json -r ./tests/register-tsx.cjs tests/themed-date-time-inputs.test.ts",

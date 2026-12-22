@@ -111,7 +111,7 @@ export default function ReserveModal({ table, onClose, onDone }: ReserveModalPro
           <h2 className="text-lg font-bold">
             {tNav('tables')} · {table.name}
           </h2>
-          <button onClick={onClose} className="text-gray-400 hover:text-muted-foreground">
+          <button onClick={onClose} className="text-muted-foreground hover:text-muted-foreground">
             <X size={20} />
           </button>
         </div>
@@ -119,16 +119,14 @@ export default function ReserveModal({ table, onClose, onDone }: ReserveModalPro
         {selected ? (
           <div className="flex items-center justify-between px-3 py-2.5 bg-brand-light dark:bg-[var(--color-brand-light)] rounded-xl mb-4">
             <div>
-              <p className="font-semibold text-brand dark:text-indigo-300 text-sm">
-                {selected.name}
-              </p>
-              <p className="text-xs text-brand/70 dark:text-indigo-300">
+              <p className="font-semibold text-brand text-sm">{selected.name}</p>
+              <p className="text-xs text-brand/70">
                 <Ltr>{selected.phone}</Ltr>
               </p>
             </div>
             <button
               onClick={() => setSelected(null)}
-              className="text-brand dark:text-indigo-300 hover:text-brand-hover dark:hover:text-indigo-200"
+              className="text-brand hover:text-brand-hover dark:hover:text-indigo-200"
             >
               <X size={14} />
             </button>
@@ -139,7 +137,7 @@ export default function ReserveModal({ table, onClose, onDone }: ReserveModalPro
             <div className="relative mb-2">
               <Search
                 size={14}
-                className="absolute start-2.5 top-1/2 -translate-y-1/2 text-gray-400"
+                className="absolute start-2.5 top-1/2 -translate-y-1/2 text-muted-foreground"
               />
               <input
                 type="text"
@@ -165,7 +163,7 @@ export default function ReserveModal({ table, onClose, onDone }: ReserveModalPro
                     className="w-full text-start px-3 py-2 hover:bg-muted text-sm border-b border-border last:border-0"
                   >
                     <span className="font-medium">{c.name}</span>
-                    <span className="text-gray-400 ms-2 text-xs">
+                    <span className="text-muted-foreground ms-2 text-xs">
                       <Ltr>{c.phone}</Ltr>
                     </span>
                   </button>

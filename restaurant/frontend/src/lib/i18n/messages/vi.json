@@ -3009,7 +3009,12 @@
     "tipsBase": "Tính phần trăm trên",
     "tipsBasePreTax": "Số tiền trước thuế",
     "tipsBasePostTax": "Số tiền sau thuế",
-    "tipsTitle": "Tiền boa"
+    "tipsTitle": "Tiền boa",
+    "kdsAgeTitle": "Màu chờ của phiếu",
+    "kdsAgeHint": "Phiếu chuyển sang màu hổ phách rồi màu đỏ khi chờ lâu hơn. Mọi màn hình bếp đều dùng các giới hạn này.",
+    "kdsAgeWarn": "Chuyển màu hổ phách sau (phút)",
+    "kdsAgeLate": "Chuyển màu đỏ sau (phút)",
+    "kdsAgeInvalid": "Nhập số phút nguyên từ 1 đến 240. Màu đỏ phải đến sau màu hổ phách."
   },
   "setup": {
     "alreadyCompleted": "Bản cài đặt này đã hoàn tất thiết lập. Đang chuyển đến đăng nhập…",
@@ -3462,7 +3467,8 @@
     "selectDestinationTable": "Chọn bàn đích",
     "tableMovedSuccess": "Đã chuyển đơn hàng từ {from} sang {to}",
     "tableMoveFailed": "Không thể chuyển đơn hàng bàn",
-    "targetTableOccupied": "Bàn đích đã có đơn hàng đang hoạt động"
+    "targetTableOccupied": "Bàn đích đã có đơn hàng đang hoạt động",
+    "statusBillPrinted": "Đã in hóa đơn"
   },
   "tax": {
     "actionActivate": "Đã kích hoạt gói",

@@ -1137,7 +1137,9 @@ export default function PrepaidCheckoutModal({
               : t('paymentRecorded')}
           </p>
           <p className="text-3xl font-bold tracking-tight tabular-nums text-foreground">
-            {currencyFmt(Number(success.bill.total) || 0)}
+            {currencyFmt(
+              (Number(success.bill.total) || 0) + (Number(success.bill.tip_amount) || 0),
+            )}
           </p>
           <div>
             <span className="inline-flex items-center rounded-full border border-emerald-500/35 bg-emerald-500/12 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
@@ -1146,9 +1148,8 @@ export default function PrepaidCheckoutModal({
           </div>
           {Number(success.bill.tip_amount) > 0 && (
             <p data-testid="settled-tip" className="text-base tabular-nums">
-              {tReceipt('tip')} {currencyFmt(Number(success.bill.tip_amount))} ·{' '}
-              {tReceipt('totalPaid')}{' '}
-              {currencyFmt(Number(success.bill.paid_amount) + Number(success.bill.tip_amount))}
+              {t('total')} {currencyFmt(Number(success.bill.total))} · {tReceipt('tip')}{' '}
+              {currencyFmt(Number(success.bill.tip_amount))}
             </p>
           )}
           {settledChangeAmount > 0 && (

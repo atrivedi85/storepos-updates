@@ -3,7 +3,9 @@
 import { X } from 'lucide-react';
 import type { Table } from '@/lib/types';
 import { useHeldOrdersStore } from '@/store/held-orders';
-import { useTranslations, type AppConfig } from 'use-intl';
+import { useTranslations } from 'use-intl';
+import { TABLE_TONE_STYLES, tableTone } from '@/lib/table-tone';
+import { useTableToneLabel } from '@/hooks/useTableToneLabel';
 import { TableTurnoverBadge } from '@/components/tables/TableTurnoverBadge';
 import { posTableStatus } from '@/lib/pos-home-view';
 import { Overlay } from '@/components/ui/overlay';
@@ -24,35 +26,6 @@ interface Props {
   onClose: () => void;
 }
 
-type PosKey = keyof AppConfig['Messages']['pos'];
-
-export const statusStyles: Record<
-  string,
-  { border: string; badge: string; badgeKey: PosKey | null }
-> = {
-  available: { border: 'border-border hover:border-brand/40', badge: '', badgeKey: null },
-  occupied: {
-    border: 'border-orange-300 dark:border-orange-800/40 bg-orange-50 dark:bg-orange-950/40',
-    badge: 'bg-orange-500',
-    badgeKey: 'tableOccupied',
-  },
-  reserved: {
-    border: 'border-yellow-300 dark:border-yellow-800/40 bg-yellow-50 dark:bg-yellow-950/40',
-    badge: 'bg-yellow-500',
-    badgeKey: 'tableReserved',
-  },
-  cleaning: {
-    border: 'border-gray-300 dark:border-border bg-muted',
-    badge: 'bg-gray-500',
-    badgeKey: 'tableCleaning',
-  },
-  held: {
-    border: 'border-blue-400 dark:border-blue-800/40 bg-blue-50 dark:bg-blue-950/40',
-    badge: 'bg-blue-500',
-    badgeKey: 'tableHeld',
-  },
-};
-
 export default function TablePickerModal({
   tables,
   selectedTableId,
@@ -65,6 +38,7 @@ export default function TablePickerModal({
 }: Props) {
   const heldOrders = useHeldOrdersStore();
   const t = useTranslations('pos');
+  const toneLabel = useTableToneLabel();
 
   const handleClick = (table: Table) => {
     if (heldOrders.hasHeldOrder(table.id)) {
@@ -100,7 +74,7 @@ export default function TablePickerModal({
     >
       <div
         data-tour="pos-table-picker"
-        className="bg-card border border-border shadow-xl rounded-2xl p-6 w-full max-w-lg max-h-[80vh] overflow-y-auto"
+        className="bg-card border border-border shadow-xl rounded-2xl p-6 w-full max-w-2xl max-h-[88vh] overflow-y-auto"
       >
         <div className="flex justify-between items-center mb-4">
           <h2 id="table-picker-modal-title" className="text-lg font-bold">
@@ -115,12 +89,16 @@ export default function TablePickerModal({
           </button>
         </div>
 
-        <div className="grid grid-cols-3 gap-3">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           {tables.map((table) => {
             const isHeld = heldOrders.hasHeldOrder(table.id);
             const isSelected = selectedTableId === table.id;
             const status = posTableStatus(table);
-            const style = statusStyles[status] || statusStyles.available;
+            const tone = tableTone(
+              isHeld && status !== 'occupied' ? 'held' : status,
+              table.current_order || table.activeOrder,
+              table.bill_printed_at,
+            );
             const isDisabled = status === 'cleaning';
 
             return (
@@ -128,32 +106,23 @@ export default function TablePickerModal({
                 key={table.id}
                 onClick={() => !isDisabled && handleClick(table)}
                 disabled={isDisabled}
-                className={`min-h-28 p-4 rounded-xl border-2 text-center transition-colors relative ${
-                  isSelected
-                    ? 'border-brand bg-brand-light'
-                    : isHeld
-                      ? statusStyles.held.border
-                      : style.border
-                } ${isDisabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
+                className={`flex min-h-28 flex-col items-center justify-center gap-1 rounded-xl border-2 p-3 text-center touch-manipulation transition-colors active:bg-accent ${
+                  TABLE_TONE_STYLES[tone].surface
+                } ${isSelected ? 'ring-3 ring-white/90' : ''} ${
+                  isDisabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
+                }`}
               >
-                {isHeld && (
-                  <span className="absolute -top-2 -end-2 bg-blue-500 text-white text-[10px] px-1.5 py-0.5 rounded-full font-bold">
-                    {t('tableHeld')}
-                  </span>
-                )}
-                {!isHeld && style.badgeKey && (
-                  <span
-                    className={`absolute -top-2 -end-2 ${style.badge} text-white text-[10px] px-1.5 py-0.5 rounded-full font-bold`}
-                  >
-                    {t(style.badgeKey)}
-                  </span>
-                )}
-                <p className="font-bold text-foreground">{table.name}</p>
-                <p className="text-xs text-muted-foreground">
+                <p className="text-xl font-bold leading-tight text-foreground">{table.name}</p>
+                <span
+                  className={`rounded-md px-2 py-0.5 text-sm font-semibold ${TABLE_TONE_STYLES[tone].chip}`}
+                >
+                  {toneLabel(tone)}
+                </span>
+                <p className="text-sm text-muted-foreground">
                   {t('tableSeats', { count: table.capacity })}
                 </p>
                 {status === 'occupied' && (table.current_order || table.activeOrder) && (
-                  <p className="text-xs text-orange-600 dark:text-orange-400 font-medium mt-1">
+                  <p className="text-sm text-muted-foreground">
                     #{(table.current_order || table.activeOrder)?.order_number}
                   </p>
                 )}

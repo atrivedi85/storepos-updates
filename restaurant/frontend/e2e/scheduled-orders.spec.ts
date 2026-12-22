@@ -334,13 +334,13 @@ test('POS scheduled orders: Send to kitchen at, prepay without early release, au
   await expect(cartShell.getByTestId('pos-schedule-section')).toBeVisible();
   await expect(cartShell.getByText('Send to kitchen at')).toBeVisible();
 
-  // Short screen (1024x600) Delivery compact layout check: cart items scroll area >= 300px
+  // Short screen (1024x600) Delivery compact layout check: cart items scroll area >= 230px (48px controls)
   await page.setViewportSize({ width: 1024, height: 600 });
   await page.getByTestId('pos-product-card').first().click();
   await expect(page.getByTestId('cart-item')).toHaveCount(1);
   const shortDeliveryCartBox = await page.getByTestId('cart-items-scroll').boundingBox();
   expect(shortDeliveryCartBox).not.toBeNull();
-  expect(shortDeliveryCartBox!.height).toBeGreaterThanOrEqual(300);
+  expect(shortDeliveryCartBox!.height).toBeGreaterThanOrEqual(230);
   await captureScreenshot(page, '00c-pos-short-screen-1024x600-delivery-cart.png');
   await page.setViewportSize({ width: 1280, height: 720 });
 

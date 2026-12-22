@@ -3009,7 +3009,12 @@
     "tipsBase": "Lissafa kashi bisa",
     "tipsBasePreTax": "Adadi kafin haraji",
     "tipsBasePostTax": "Adadi bayan haraji",
-    "tipsTitle": "Kyaututtuka"
+    "tipsTitle": "Kyaututtuka",
+    "kdsAgeTitle": "Launukan jiran tikiti",
+    "kdsAgeHint": "Tikiti na zama rawaya sannan ja idan jira ya daɗe. Duk allunan kicin suna amfani da waɗannan iyakoki.",
+    "kdsAgeWarn": "Zama rawaya bayan (mintuna)",
+    "kdsAgeLate": "Zama ja bayan (mintuna)",
+    "kdsAgeInvalid": "Yi amfani da cikakkun mintuna daga 1 zuwa 240. Ja dole ya zo bayan rawaya."
   },
   "setup": {
     "alreadyCompleted": "An riga an kammala saitin farko a wannan manhajar da aka girka. Ana turawa zuwa shafin shiga…",
@@ -3462,7 +3467,8 @@
     "selectDestinationTable": "Zaɓi teburin da za a maida",
     "tableMovedSuccess": "An motsa oda daga {from} zuwa {to}",
     "tableMoveFailed": "An kasa motsa odar tebur",
-    "targetTableOccupied": "Teburin da za a maida yana da oda mai aiki tuni"
+    "targetTableOccupied": "Teburin da za a maida yana da oda mai aiki tuni",
+    "statusBillPrinted": "An buga lissafi"
   },
   "tax": {
     "actionActivate": "An kunna fakiti",

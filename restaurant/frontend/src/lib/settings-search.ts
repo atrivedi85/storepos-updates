@@ -1,3 +1,4 @@
+import { KDS_VIEW_SEARCH_ENTRY } from './settings-search-kds';
 import { TIPS_SEARCH_ENTRY } from './settings-search-tips';
 import { isHiddenUpstreamSetting } from '@/lib/upstream-settings';
 
@@ -1303,30 +1304,7 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
       'port 3002',
     ],
   },
-  {
-    id: 'kds-default-view',
-    fallbackSectionId: 'kds-enable',
-    tab: 'kds',
-    groupLabelKey: 'navGroupOperations',
-    tabLabelKey: 'tabKds',
-    titleKey: 'kdsDefaultView',
-    hintKey: 'kdsDefaultViewHint',
-    extraKeys: [
-      'kdsDefaultViewTabs',
-      'kdsDefaultViewTabsHint',
-      'kdsDefaultViewKanban',
-      'kdsDefaultViewKanbanHint',
-    ],
-    keywords: [
-      'kds default view',
-      'kanban',
-      'kanban board',
-      'kds columns',
-      'kds tabs',
-      'chef view',
-      'drag items',
-    ],
-  },
+  KDS_VIEW_SEARCH_ENTRY,
   {
     id: 'customer-display',
     tab: 'kds',

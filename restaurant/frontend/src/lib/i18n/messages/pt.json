@@ -3009,7 +3009,12 @@
     "tipsBase": "Calcular as porcentagens sobre",
     "tipsBasePreTax": "Valor antes dos impostos",
     "tipsBasePostTax": "Valor depois dos impostos",
-    "tipsTitle": "Gorjetas"
+    "tipsTitle": "Gorjetas",
+    "kdsAgeTitle": "Cores de espera dos pedidos",
+    "kdsAgeHint": "Os pedidos ficam âmbar e depois vermelhos quanto mais esperam. Todas as telas da cozinha usam estes limites.",
+    "kdsAgeWarn": "Ficar âmbar após (minutos)",
+    "kdsAgeLate": "Ficar vermelho após (minutos)",
+    "kdsAgeInvalid": "Use minutos inteiros de 1 a 240. O vermelho deve vir depois do âmbar."
   },
   "setup": {
     "alreadyCompleted": "A configuração já foi concluída nesta instalação. Redirecionando para o login…",
@@ -3462,7 +3467,8 @@
     "selectDestinationTable": "Selecionar mesa de destino",
     "tableMovedSuccess": "Pedido movido de {from} para {to}",
     "tableMoveFailed": "Falha ao mover o pedido da mesa",
-    "targetTableOccupied": "A mesa de destino já possui um pedido ativo"
+    "targetTableOccupied": "A mesa de destino já possui um pedido ativo",
+    "statusBillPrinted": "Conta impressa"
   },
   "tax": {
     "actionActivate": "Pacote ativado",

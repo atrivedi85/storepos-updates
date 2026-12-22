@@ -51,6 +51,8 @@ const COPIED_SETTINGS = new Set([
   'theme_mode',
   'kds_enabled',
   'kds_default_view',
+  'kds_warn_minutes',
+  'kds_late_minutes',
   'server_app_enabled',
   'split_checks_enabled',
   'held_orders_enabled',

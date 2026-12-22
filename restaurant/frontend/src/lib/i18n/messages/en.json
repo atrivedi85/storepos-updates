@@ -1019,7 +1019,7 @@
     "customerUpdateFailed": "Failed to update customer",
     "customerUpdated": "Customer updated",
     "customisable": "Customisable",
-    "decreasePax": "Decrease pax",
+    "decreasePax": "Fewer guests",
     "delivery": "Delivery",
     "deliveryAddress": "Delivery address",
     "expectedPayment": "Expected payment",
@@ -1045,7 +1045,7 @@
     "holdButton": "Hold",
     "holdOrderFailed": "Failed to hold order",
     "holdTable": "Hold Table",
-    "increasePax": "Increase pax",
+    "increasePax": "More guests",
     "invalidPhone": "Phone number is not valid for {country}",
     "itemCount": "{count, plural, one {# item} other {# items}}",
     "items": "Items",
@@ -1096,7 +1096,7 @@
     "outOfStock": "Out of Stock",
     "packaging": "Packaging",
     "paid": "Paid",
-    "pax": "Pax",
+    "pax": "Guests",
     "pay": "Pay",
     "payment": "Payment",
     "paymentAboveBalance": "Non-cash and loyalty wallet payments cannot exceed the balance",
@@ -3009,7 +3009,12 @@
     "tipsBase": "Work out percentages on",
     "tipsBasePreTax": "Amount before tax",
     "tipsBasePostTax": "Amount after tax",
-    "tipsTitle": "Tips"
+    "tipsTitle": "Tips",
+    "kdsAgeTitle": "Ticket waiting colors",
+    "kdsAgeHint": "Tickets turn amber, then red, the longer they wait. Every kitchen screen uses these limits.",
+    "kdsAgeWarn": "Turn amber after (minutes)",
+    "kdsAgeLate": "Turn red after (minutes)",
+    "kdsAgeInvalid": "Use whole minutes from 1 to 240. Red must come later than amber."
   },
   "setup": {
     "alreadyCompleted": "Setup has already been completed on this install. Redirecting to login…",
@@ -3462,7 +3467,8 @@
     "selectDestinationTable": "Select destination table",
     "tableMovedSuccess": "Order moved from {from} to {to}",
     "tableMoveFailed": "Failed to move table order",
-    "targetTableOccupied": "Destination table already has an active order"
+    "targetTableOccupied": "Destination table already has an active order",
+    "statusBillPrinted": "Bill printed"
   },
   "tax": {
     "actionActivate": "Pack activated",

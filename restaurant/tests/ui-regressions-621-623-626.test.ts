@@ -417,17 +417,38 @@ async function run() {
         onEditItem: () => {},
       }),
     );
-    const removeBtnIndex = cartMarkup.indexOf('data-testid="cart-item-remove-btn"');
-    const itemNameIndex = cartMarkup.indexOf('>Espresso</p>');
-    const qtyIndex = cartMarkup.indexOf('data-testid="cart-item-qty"');
-    assert.ok(
-      removeBtnIndex > 0 && itemNameIndex > removeBtnIndex && qtyIndex > itemNameIndex,
-      'rendered CartPanel places the delete button before the item name on row 1, ahead of the row 2 quantity stepper',
+    const lineMarkups = cartMarkup.split('data-testid="cart-item"').slice(1);
+    assert.equal(lineMarkups.length, 2, 'rendered CartPanel lists both check lines');
+    const [closedLine, openLine] = lineMarkups;
+    assert.match(
+      closedLine,
+      /data-active="false"[\s\S]*aria-expanded="false"[\s\S]*data-testid="cart-item-qty"[^>]*>2×<\/span>[\s\S]*>Espresso<\/p>/,
+      'a closed check line shows quantity then name',
+    );
+    assert.doesNotMatch(
+      closedLine,
+      /cart-item-remove-btn|aria-label="Add Items"/,
+      'a closed check line carries no remove or quantity buttons that a finger could hit by mistake',
     );
     assert.match(
-      cartMarkup,
-      /data-testid="cart-item-remove-btn"[^>]*class="[^"]*touch-target h-7 w-7 min-h-7 min-w-7 shrink-0 rounded-md text-red-500 dark:text-red-400/,
-      'rendered CartPanel delete button uses red styling and a real 28px touch target box',
+      openLine,
+      /data-active="true"[\s\S]*>House Beans<\/p>/,
+      'the last line added is the open one',
+    );
+    assert.ok(
+      openLine.indexOf('data-testid="cart-item-remove-btn"') >
+        openLine.indexOf('>House Beans</p>') &&
+        openLine.indexOf('data-testid="cart-item-remove-btn"') <
+          openLine.indexOf('aria-label="Override price"'),
+      'the open line puts the delete button on its control row, at the far end from the quantity stepper',
+    );
+    const box48 = 'touch-target h-12 w-12 min-h-12 min-w-12';
+    assert.match(
+      openLine,
+      new RegExp(
+        `data-testid="cart-item-remove-btn"[^>]*class="${box48} shrink-0 rounded-lg text-rd-red-text`,
+      ),
+      'rendered CartPanel delete button uses red styling and a 48px touch target box',
     );
     assert.doesNotMatch(
       cartMarkup,
@@ -435,19 +456,18 @@ async function run() {
       'rendered CartPanel does not expand control hit areas with overlapping after:-inset pseudo-elements',
     );
     assert.match(
-      cartMarkup,
-      /<div class="ms-auto flex items-center gap-1\.5 shrink-0"><button type="button" class="touch-target h-7 w-7 min-h-7 min-w-7 shrink-0 rounded-md[^"]*" aria-label="Override price"[^>]*>[\s\S]*?<button type="button" class="touch-target h-7 w-7 min-h-7 min-w-7 shrink-0 rounded-md[^"]*" aria-label="Edit"[^>]*>[\s\S]*?<div class="inline-flex items-center rounded-full border border-border bg-muted\/50 p-0\.5"><button type="button" class="touch-target h-7 w-7 min-h-7 min-w-7 rounded-full[^"]*" aria-label="Remove">[\s\S]*?<button type="button"(?: data-tour="pos-cart-plus")? class="touch-target h-7 w-7 min-h-7 min-w-7 rounded-full[^"]*" aria-label="Add Items">/,
-      'rendered CartPanel gives Override Price, Edit, and quantity stepper buttons non-overlapping 28px touch target boxes with gap-1.5 separation',
+      openLine,
+      new RegExp(
+        `<div class="ms-auto flex items-center gap-1\\.5 shrink-0"><button type="button" class="${box48} shrink-0 rounded-lg[^"]*" aria-label="Override price"[^>]*>[\\s\\S]*?<button type="button" class="${box48} shrink-0 rounded-lg[^"]*" aria-label="Edit"[^>]*>[\\s\\S]*?<div class="inline-flex items-center rounded-full border border-input bg-card"><button type="button" class="${box48} rounded-full[^"]*" aria-label="Remove">[\\s\\S]*?<input type="number" inputMode="decimal"[^>]*aria-label="Quantity"[^>]*/><button type="button"(?: data-tour="pos-cart-plus")? class="${box48} rounded-full[^"]*" aria-label="Add Items">`,
+      ),
+      'rendered CartPanel gives Override Price, Edit, and quantity stepper buttons non-overlapping 48px touch target boxes around the quantity input',
     );
     assert.match(
       cartMarkup,
-      /<button type="button" class="touch-target h-7 w-7 min-h-7 min-w-7 rounded-full[^"]*" aria-label="Remove">[\s\S]*?<input type="number" inputMode="decimal"[^>]*aria-label="Quantity"[^>]*\/><button type="button"(?: data-tour="pos-cart-plus")? class="touch-target h-7 w-7 min-h-7 min-w-7 rounded-full[^"]*" aria-label="Add Items">/,
-      'rendered CartPanel fractional quantity stepper buttons use real 28px touch target boxes without overlapping the quantity input',
-    );
-    assert.match(
-      cartMarkup,
-      /<button type="button" aria-label="Decrease pax" class="touch-target h-7 w-7 min-h-7 min-w-7 rounded-full[^"]*">[\s\S]*?<input aria-label="Pax"[^>]*\/><button type="button" aria-label="Increase pax" class="touch-target h-7 w-7 min-h-7 min-w-7 rounded-full[^"]*">/,
-      'rendered CartPanel PAX stepper buttons use real 28px touch target boxes without overlapping the PAX input',
+      new RegExp(
+        `<button type="button" aria-label="Fewer guests" class="${box48} rounded-full[^"]*">[\\s\\S]*?<input aria-label="Guests"[^>]*/><button type="button" aria-label="More guests" class="${box48} rounded-full[^"]*">`,
+      ),
+      'rendered CartPanel PAX stepper buttons use 48px touch target boxes without overlapping the PAX input',
     );
     assert.doesNotMatch(
       cartMarkup,
@@ -456,8 +476,8 @@ async function run() {
     );
     assert.match(
       cartMarkup,
-      /<div class="flex flex-wrap gap-2"><button[^>]*class="[^"]*shrink-0 px-3"[^>]*>[\s\S]*?<span class="truncate">Hold<\/span>[\s\S]*?<button[^>]*class="[^"]*flex-1 min-w-0 px-3[^"]*bg-brand text-white[^"]*"[^>]*><span class="truncate">Place Order<\/span>/,
-      'rendered CartPanel footer keeps Hold compact (shrink-0 px-3) and gives Place Order the remaining width (flex-1 min-w-0 px-3) with brand CTA styling',
+      /<div class="flex flex-wrap gap-2 [^"]*h-14[^"]*"><button[^>]*class="[^"]*shrink-0 px-4"[^>]*>[\s\S]*?<span class="truncate">Hold<\/span>[\s\S]*?<button[^>]*class="[^"]*flex-1 min-w-0 px-3[^"]*bg-brand text-white[^"]*"[^>]*><span class="truncate">Place Order<\/span>/,
+      'rendered CartPanel footer keeps Hold compact (shrink-0 px-4), makes both 56px tall (h-14) and gives Place Order the remaining width (flex-1 min-w-0 px-3) with brand CTA styling',
     );
 
     // Rendered brand token & dark-mode surface checks for CashCloseModal and KdsLoginForm
@@ -1005,7 +1025,7 @@ async function run() {
       );
       assert.match(
         waitingKdsMarkup,
-        /<span class="text-base font-semibold text-yellow-800 dark:text-yellow-200">Waiting<\/span>/,
+        /<span class="text-lg font-bold text-yellow-800 dark:text-yellow-200">Waiting<\/span>/,
         'waiting KDS labels use dark-mode text in rendered KdsWorkspace output',
       );
 

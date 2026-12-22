@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { useThemeMode, THEME_REHYDRATION_EVENT } from '@/store/theme';
+import { useThemeMode, DARK_ONLY, THEME_REHYDRATION_EVENT } from '@/store/theme';
 import type { ThemeMode } from '@/store/theme';
 import api from '@/lib/api';
 
@@ -184,7 +184,8 @@ export function ThemeSync() {
         : null;
 
     const apply = () => {
-      const isDark = mode === 'dark' || (mode === 'system' && Boolean(media?.matches));
+      const isDark =
+        DARK_ONLY === true || mode === 'dark' || (mode === 'system' && Boolean(media?.matches));
       html.classList.toggle('dark', isDark);
       if (window.electronAPI || authoritative.current || useThemeMode.getState().serverSynced) {
         try {

@@ -3898,7 +3898,11 @@ export default function PaymentModal({
                   </div>
                   <p className="text-base font-semibold text-foreground">{t('paymentRecorded')}</p>
                   <p className="text-3xl font-bold tracking-tight tabular-nums text-foreground">
-                    {currencyFmt(paidAmount ?? Math.min(totalPayment, remaining))}
+                    {currencyFmt(
+                      Number(settledBill?.tip_amount) > 0
+                        ? Number(settledBill?.paid_amount) + Number(settledBill?.tip_amount)
+                        : (paidAmount ?? Math.min(totalPayment, remaining)),
+                    )}
                   </p>
                   <div>
                     <span className="inline-flex items-center rounded-full border border-emerald-500/35 bg-emerald-500/12 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
@@ -3907,11 +3911,8 @@ export default function PaymentModal({
                   </div>
                   {Number(settledBill?.tip_amount) > 0 && (
                     <p data-testid="settled-tip" className="text-base tabular-nums">
-                      {tReceipt('tip')} {currencyFmt(Number(settledBill?.tip_amount))} ·{' '}
-                      {tReceipt('totalPaid')}{' '}
-                      {currencyFmt(
-                        Number(settledBill?.paid_amount) + Number(settledBill?.tip_amount),
-                      )}
+                      {t('total')} {currencyFmt(Number(settledBill?.paid_amount))} ·{' '}
+                      {tReceipt('tip')} {currencyFmt(Number(settledBill?.tip_amount))}
                     </p>
                   )}
                   {paidChangeAmount > 0 && (

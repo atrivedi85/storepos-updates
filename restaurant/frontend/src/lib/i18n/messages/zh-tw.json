@@ -3009,7 +3009,12 @@
     "tipsBase": "比例計算基準",
     "tipsBasePreTax": "稅前金額",
     "tipsBasePostTax": "稅後金額",
-    "tipsTitle": "小費"
+    "tipsTitle": "小費",
+    "kdsAgeTitle": "單據等待顏色",
+    "kdsAgeHint": "單據等待越久，會先變黃再變紅。所有廚房螢幕都使用這兩個時限。",
+    "kdsAgeWarn": "變黃時間（分鐘）",
+    "kdsAgeLate": "變紅時間（分鐘）",
+    "kdsAgeInvalid": "請輸入 1 到 240 的整數分鐘。變紅時間必須晚於變黃時間。"
   },
   "setup": {
     "alreadyCompleted": "此安裝已完成設定。正在跳轉到登入…",
@@ -3462,7 +3467,8 @@
     "selectDestinationTable": "選擇目標桌位",
     "tableMovedSuccess": "訂單已從 {from} 移至 {to}",
     "tableMoveFailed": "移動桌位訂單失敗",
-    "targetTableOccupied": "目標桌位已有進行中的訂單"
+    "targetTableOccupied": "目標桌位已有進行中的訂單",
+    "statusBillPrinted": "帳單已列印"
   },
   "tax": {
     "actionActivate": "稅務包已啟用",

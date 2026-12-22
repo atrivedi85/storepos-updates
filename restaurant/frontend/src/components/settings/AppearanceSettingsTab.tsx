@@ -7,7 +7,7 @@ import { useTranslations } from 'use-intl';
 import { ArrowUpDown, LayoutPanelTop, SunMoon } from 'lucide-react';
 import api from '@/lib/api';
 import { clearKdsThemeOverride } from '@/lib/i18n/server-language';
-import { useThemeMode, type ThemeMode } from '@/store/theme';
+import { useThemeMode, DARK_ONLY, type ThemeMode } from '@/store/theme';
 import { useOrdersLayoutPreference } from '@/hooks/useOrdersLayout';
 import { usePosSortPreference } from '@/hooks/usePosSort';
 import { POS_CATEGORY_SORTS, POS_ITEM_SORTS } from '@/lib/pos-sort';
@@ -191,51 +191,53 @@ export function AppearanceSettingsTab({ isAdmin, tenantId }: AppearanceSettingsT
 
   return (
     <SettingsTabShell>
-      <SettingsSectionCard data-setting-section="appearance-theme">
-        <SettingsSectionHeader
-          icon={<SunMoon size={20} />}
-          title={t('themeTitle')}
-          className="mb-4"
-        />
-        <div className="flex gap-3" role="radiogroup" aria-label={t('themeTitle')}>
-          {(['light', 'dark', 'system'] as const).map((m) => {
-            const active = themeMode === m;
-            const label =
-              m === 'light' ? t('themeLight') : m === 'dark' ? t('themeDark') : t('themeSystem');
-            return (
-              <button
-                key={m}
-                type="button"
-                role="radio"
-                aria-checked={active}
-                disabled={savingTheme}
-                onClick={() => {
-                  if (!active) void saveThemeMode(m);
-                  else clearKdsThemeOverride();
-                }}
-                className={`text-start rounded-lg border-2 px-4 py-3 transition flex-1 ${
-                  active
-                    ? 'border-brand bg-brand/5'
-                    : 'border-border hover:border-gray-300 dark:border-border'
-                } ${savingTheme ? 'opacity-60 cursor-not-allowed' : ''}`}
-              >
-                <div className="flex items-center gap-2">
-                  <span
-                    aria-hidden="true"
-                    className={`inline-block w-4 h-4 rounded-full border-2 flex items-center justify-center ${
-                      active ? 'border-brand' : 'border-gray-300 dark:border-border'
-                    }`}
-                  >
-                    {active && <span className="block w-2 h-2 rounded-full bg-brand" />}
-                  </span>
-                  <span className="font-medium text-foreground">{label}</span>
-                </div>
-              </button>
-            );
-          })}
-        </div>
-        <AccentThemePicker />
-      </SettingsSectionCard>
+      {DARK_ONLY !== true && (
+        <SettingsSectionCard data-setting-section="appearance-theme">
+          <SettingsSectionHeader
+            icon={<SunMoon size={20} />}
+            title={t('themeTitle')}
+            className="mb-4"
+          />
+          <div className="flex gap-3" role="radiogroup" aria-label={t('themeTitle')}>
+            {(['light', 'dark', 'system'] as const).map((m) => {
+              const active = themeMode === m;
+              const label =
+                m === 'light' ? t('themeLight') : m === 'dark' ? t('themeDark') : t('themeSystem');
+              return (
+                <button
+                  key={m}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  disabled={savingTheme}
+                  onClick={() => {
+                    if (!active) void saveThemeMode(m);
+                    else clearKdsThemeOverride();
+                  }}
+                  className={`text-start rounded-lg border-2 px-4 py-3 transition flex-1 ${
+                    active
+                      ? 'border-brand bg-brand/5'
+                      : 'border-border hover:border-gray-300 dark:border-border'
+                  } ${savingTheme ? 'opacity-60 cursor-not-allowed' : ''}`}
+                >
+                  <div className="flex items-center gap-2">
+                    <span
+                      aria-hidden="true"
+                      className={`inline-block w-4 h-4 rounded-full border-2 flex items-center justify-center ${
+                        active ? 'border-brand' : 'border-gray-300 dark:border-border'
+                      }`}
+                    >
+                      {active && <span className="block w-2 h-2 rounded-full bg-brand" />}
+                    </span>
+                    <span className="font-medium text-foreground">{label}</span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+          <AccentThemePicker />
+        </SettingsSectionCard>
+      )}
 
       <SettingsSectionCard data-setting-section="orders-layout">
         <SettingsSectionHeader

@@ -1,5 +1,6 @@
 import { PRODUCT_NAME } from '../shared/our-build';
 import express, { Express, Request, Response, NextFunction } from 'express';
+import { readKdsSettings } from './services/kds-settings';
 import { changeContextMiddleware } from './services/change-context';
 import expressRateLimit from 'express-rate-limit';
 import cors from 'cors';
@@ -263,7 +264,7 @@ export function startKdsServer(): Promise<void> {
           res.json({
             language: s.language || null,
             country: s.country || null,
-            kds_default_view: s.kds_default_view === 'tabs' ? 'tabs' : 'kanban',
+            ...readKdsSettings(s),
             theme_mode:
               s.theme_mode === 'light' || s.theme_mode === 'dark' || s.theme_mode === 'system'
                 ? s.theme_mode

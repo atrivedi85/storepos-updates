@@ -1,3 +1,4 @@
+import { THEME_CHOICE } from './helpers/theme';
 import { request, test, expect, type APIRequestContext, type Page } from '@playwright/test';
 import { captureEvidenceScreenshot } from './helpers/evidence';
 import { E2E_BASE_URL as BASE } from './helpers/urls';
@@ -60,7 +61,7 @@ test('POS hides the floating mobile cart button on tablet and desktop viewports 
   expect(box!.height, 'mobile cart button height >= 44px').toBeGreaterThanOrEqual(44);
 });
 
-test('sidebar theme toggle button does not clip horizontally or vertically across locales, sidebar states, and theme modes (#1069)', async ({
+test('the screens stay dark and offer no light choice, whatever theme was stored before', async ({
   page,
 }) => {
   await page.goto(`${BASE}/auth/login`);
@@ -68,166 +69,201 @@ test('sidebar theme toggle button does not clip horizontally or vertically acros
   await page.locator('#password').fill(E2E_PASSWORD);
   await page.locator('button[type="submit"]').click();
   await page.waitForURL(/\/pos/, { timeout: 20000 });
-
-  const locales = [
-    {
-      code: 'vi',
-      title: 'Giao diện',
-      modes: [
-        { mode: 'system', label: 'Theo hệ thống' },
-        { mode: 'light', label: 'Sáng' },
-        { mode: 'dark', label: 'Tối' },
-      ],
-    },
-    {
-      code: 'tr',
-      title: 'Tema ve Renk Modu',
-      modes: [
-        { mode: 'system', label: 'Sistem Varsayılanı' },
-        { mode: 'light', label: 'Açık Tema' },
-        { mode: 'dark', label: 'Koyu Tema' },
-      ],
-    },
-  ] as const;
-
-  const resetThemeToSystem = async () => {
-    const res = await page.request.put(`${BASE}/api/settings/theme_mode`, {
+  const setMode = (value: string) =>
+    page.request.put(`${BASE}/api/settings/theme_mode`, {
       headers: { Authorization: `Bearer ${getE2eToken()}` },
-      data: { value: 'system' },
+      data: { value },
     });
-    expect(res.ok(), 'resetting theme_mode=system must succeed').toBeTruthy();
-  };
-
   try {
-    const sidebar = page.locator('[data-slot="sidebar"]');
-    const themeButton = page.getByTestId('sidebar-theme-toggle');
-
-    for (const locale of locales) {
-      await resetThemeToSystem();
-      await setLanguage(page, locale.code);
-      await page.goto(`${BASE}/pos`);
-      await expect(sidebar).toHaveAttribute('data-state', 'expanded');
-      await expect(themeButton).toBeVisible();
-
-      for (const { mode, label } of locale.modes) {
-        const context = `${locale.code} expanded (${mode})`;
-        await expect(themeButton, `${context}: title visible`).toContainText(locale.title);
-        await expect(themeButton, `${context}: mode label visible`).toContainText(label);
-
-        const metrics = await themeButton.evaluate((el) => {
-          const spans = Array.from(el.querySelectorAll('span')).map((span) => ({
-            text: span.textContent,
-            clientWidth: span.clientWidth,
-            scrollWidth: span.scrollWidth,
-            clientHeight: span.clientHeight,
-            scrollHeight: span.scrollHeight,
-          }));
-          return {
-            clientWidth: el.clientWidth,
-            scrollWidth: el.scrollWidth,
-            clientHeight: el.clientHeight,
-            scrollHeight: el.scrollHeight,
-            spans,
-          };
-        });
-
-        expect(
-          metrics.scrollWidth,
-          `${context}: button must not overflow horizontally (${JSON.stringify(metrics)})`,
-        ).toBeLessThanOrEqual(metrics.clientWidth + 1);
-        expect(
-          metrics.scrollHeight,
-          `${context}: button must not overflow vertically (${JSON.stringify(metrics)})`,
-        ).toBeLessThanOrEqual(metrics.clientHeight + 2);
-        expect(metrics.spans.length, `${context}: renders title and mode spans`).toBe(2);
-        for (const span of metrics.spans) {
-          expect(
-            span.clientWidth,
-            `${context}: span "${span.text}" has visible width`,
-          ).toBeGreaterThan(0);
-          expect(
-            span.clientHeight,
-            `${context}: span "${span.text}" has visible height`,
-          ).toBeGreaterThan(0);
-          expect(
-            span.scrollWidth,
-            `${context}: span "${span.text}" must not clip horizontally`,
-          ).toBeLessThanOrEqual(span.clientWidth + 1);
-          expect(
-            span.scrollHeight,
-            `${context}: span "${span.text}" must not clip vertically`,
-          ).toBeLessThanOrEqual(span.clientHeight + 2);
-        }
-
-        await Promise.all([
-          page.waitForResponse(
-            (r) => r.url().includes('/api/settings/theme_mode') && r.request().method() === 'PUT',
-          ),
-          themeButton.click(),
-        ]);
-      }
-
-      await page.keyboard.press('Control+b');
-      await expect(sidebar).toHaveAttribute('data-collapsible', 'icon');
-      await expect(themeButton).toHaveCSS('width', '32px');
-
-      for (const { mode } of locale.modes) {
-        const context = `${locale.code} collapsed (${mode})`;
-        await expect(themeButton.locator('svg'), `${context}: icon visible`).toBeVisible();
-
-        const collapsedMetrics = await themeButton.evaluate((el) => {
-          const spans = Array.from(el.querySelectorAll('span')).map((span) => ({
-            text: span.textContent,
-            clientWidth: span.clientWidth,
-            scrollWidth: span.scrollWidth,
-            clientHeight: span.clientHeight,
-            scrollHeight: span.scrollHeight,
-          }));
-          return {
-            clientWidth: el.clientWidth,
-            scrollWidth: el.scrollWidth,
-            clientHeight: el.clientHeight,
-            scrollHeight: el.scrollHeight,
-            spans,
-          };
-        });
-
-        expect(collapsedMetrics.clientWidth, `${context}: compact width`).toBe(32);
-        expect(collapsedMetrics.clientHeight, `${context}: compact height`).toBe(32);
-        expect(
-          collapsedMetrics.scrollWidth,
-          `${context}: collapsed button must not overflow horizontally`,
-        ).toBeLessThanOrEqual(collapsedMetrics.clientWidth + 1);
-        expect(
-          collapsedMetrics.scrollHeight,
-          `${context}: collapsed button must not overflow vertically`,
-        ).toBeLessThanOrEqual(collapsedMetrics.clientHeight + 2);
-        for (const span of collapsedMetrics.spans) {
-          expect(span.clientWidth, `${context}: span "${span.text}" hidden when collapsed`).toBe(0);
-          expect(span.clientHeight, `${context}: span "${span.text}" hidden when collapsed`).toBe(
-            0,
-          );
-        }
-
-        await Promise.all([
-          page.waitForResponse(
-            (r) => r.url().includes('/api/settings/theme_mode') && r.request().method() === 'PUT',
-          ),
-          themeButton.click(),
-        ]);
-      }
-
-      await page.keyboard.press('Control+b');
-      await expect(sidebar).toHaveAttribute('data-state', 'expanded');
-      await expect
-        .poll(async () => themeButton.evaluate((el) => el.clientWidth))
-        .toBeGreaterThan(100);
+    expect((await setMode('light')).ok()).toBeTruthy();
+    await page.evaluate(() => localStorage.setItem('flo-theme-resolved', 'light'));
+    await page.emulateMedia({ colorScheme: 'light' });
+    for (const path of ['/pos', '/tables', '/settings?tab=appearance&theme=light']) {
+      await page.goto(`${BASE}${path}`);
+      await expect(page.locator('[data-slot="sidebar"]').first()).toBeVisible();
+      await expect(page.locator('html')).toHaveClass(/(^|\s)dark(\s|$)/);
+      await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(15, 27, 45)');
     }
+    await expect(page.getByTestId('sidebar-theme-toggle')).toHaveCount(0);
+    await expect(page.locator('[data-setting-section="appearance-theme"]')).toHaveCount(0);
   } finally {
-    await resetThemeToSystem().catch(() => {});
-    await setLanguage(page, 'en');
+    await setMode('system');
   }
 });
+
+// Only a build made with NEXT_PUBLIC_THEME_CHOICE=1 has the chooser this checks.
+const themeChoiceTest = THEME_CHOICE ? test : test.skip;
+themeChoiceTest(
+  'sidebar theme toggle button does not clip horizontally or vertically across locales, sidebar states, and theme modes (#1069)',
+  async ({ page }) => {
+    await page.goto(`${BASE}/auth/login`);
+    await page.locator('#email').fill('owner@flo.local');
+    await page.locator('#password').fill(E2E_PASSWORD);
+    await page.locator('button[type="submit"]').click();
+    await page.waitForURL(/\/pos/, { timeout: 20000 });
+
+    const locales = [
+      {
+        code: 'vi',
+        title: 'Giao diện',
+        modes: [
+          { mode: 'system', label: 'Theo hệ thống' },
+          { mode: 'light', label: 'Sáng' },
+          { mode: 'dark', label: 'Tối' },
+        ],
+      },
+      {
+        code: 'tr',
+        title: 'Tema ve Renk Modu',
+        modes: [
+          { mode: 'system', label: 'Sistem Varsayılanı' },
+          { mode: 'light', label: 'Açık Tema' },
+          { mode: 'dark', label: 'Koyu Tema' },
+        ],
+      },
+    ] as const;
+
+    const resetThemeToSystem = async () => {
+      const res = await page.request.put(`${BASE}/api/settings/theme_mode`, {
+        headers: { Authorization: `Bearer ${getE2eToken()}` },
+        data: { value: 'system' },
+      });
+      expect(res.ok(), 'resetting theme_mode=system must succeed').toBeTruthy();
+    };
+
+    try {
+      const sidebar = page.locator('[data-slot="sidebar"]');
+      const themeButton = page.getByTestId('sidebar-theme-toggle');
+
+      for (const locale of locales) {
+        await resetThemeToSystem();
+        await setLanguage(page, locale.code);
+        await page.goto(`${BASE}/pos`);
+        await expect(sidebar).toHaveAttribute('data-state', 'expanded');
+        await expect(themeButton).toBeVisible();
+
+        for (const { mode, label } of locale.modes) {
+          const context = `${locale.code} expanded (${mode})`;
+          await expect(themeButton, `${context}: title visible`).toContainText(locale.title);
+          await expect(themeButton, `${context}: mode label visible`).toContainText(label);
+
+          const metrics = await themeButton.evaluate((el) => {
+            const spans = Array.from(el.querySelectorAll('span')).map((span) => ({
+              text: span.textContent,
+              clientWidth: span.clientWidth,
+              scrollWidth: span.scrollWidth,
+              clientHeight: span.clientHeight,
+              scrollHeight: span.scrollHeight,
+            }));
+            return {
+              clientWidth: el.clientWidth,
+              scrollWidth: el.scrollWidth,
+              clientHeight: el.clientHeight,
+              scrollHeight: el.scrollHeight,
+              spans,
+            };
+          });
+
+          expect(
+            metrics.scrollWidth,
+            `${context}: button must not overflow horizontally (${JSON.stringify(metrics)})`,
+          ).toBeLessThanOrEqual(metrics.clientWidth + 1);
+          expect(
+            metrics.scrollHeight,
+            `${context}: button must not overflow vertically (${JSON.stringify(metrics)})`,
+          ).toBeLessThanOrEqual(metrics.clientHeight + 2);
+          expect(metrics.spans.length, `${context}: renders title and mode spans`).toBe(2);
+          for (const span of metrics.spans) {
+            expect(
+              span.clientWidth,
+              `${context}: span "${span.text}" has visible width`,
+            ).toBeGreaterThan(0);
+            expect(
+              span.clientHeight,
+              `${context}: span "${span.text}" has visible height`,
+            ).toBeGreaterThan(0);
+            expect(
+              span.scrollWidth,
+              `${context}: span "${span.text}" must not clip horizontally`,
+            ).toBeLessThanOrEqual(span.clientWidth + 1);
+            expect(
+              span.scrollHeight,
+              `${context}: span "${span.text}" must not clip vertically`,
+            ).toBeLessThanOrEqual(span.clientHeight + 2);
+          }
+
+          await Promise.all([
+            page.waitForResponse(
+              (r) => r.url().includes('/api/settings/theme_mode') && r.request().method() === 'PUT',
+            ),
+            themeButton.click(),
+          ]);
+        }
+
+        await page.keyboard.press('Control+b');
+        await expect(sidebar).toHaveAttribute('data-collapsible', 'icon');
+        await expect(themeButton).toHaveCSS('width', '32px');
+
+        for (const { mode } of locale.modes) {
+          const context = `${locale.code} collapsed (${mode})`;
+          await expect(themeButton.locator('svg'), `${context}: icon visible`).toBeVisible();
+
+          const collapsedMetrics = await themeButton.evaluate((el) => {
+            const spans = Array.from(el.querySelectorAll('span')).map((span) => ({
+              text: span.textContent,
+              clientWidth: span.clientWidth,
+              scrollWidth: span.scrollWidth,
+              clientHeight: span.clientHeight,
+              scrollHeight: span.scrollHeight,
+            }));
+            return {
+              clientWidth: el.clientWidth,
+              scrollWidth: el.scrollWidth,
+              clientHeight: el.clientHeight,
+              scrollHeight: el.scrollHeight,
+              spans,
+            };
+          });
+
+          expect(collapsedMetrics.clientWidth, `${context}: compact width`).toBe(32);
+          expect(collapsedMetrics.clientHeight, `${context}: compact height`).toBe(32);
+          expect(
+            collapsedMetrics.scrollWidth,
+            `${context}: collapsed button must not overflow horizontally`,
+          ).toBeLessThanOrEqual(collapsedMetrics.clientWidth + 1);
+          expect(
+            collapsedMetrics.scrollHeight,
+            `${context}: collapsed button must not overflow vertically`,
+          ).toBeLessThanOrEqual(collapsedMetrics.clientHeight + 2);
+          for (const span of collapsedMetrics.spans) {
+            expect(span.clientWidth, `${context}: span "${span.text}" hidden when collapsed`).toBe(
+              0,
+            );
+            expect(span.clientHeight, `${context}: span "${span.text}" hidden when collapsed`).toBe(
+              0,
+            );
+          }
+
+          await Promise.all([
+            page.waitForResponse(
+              (r) => r.url().includes('/api/settings/theme_mode') && r.request().method() === 'PUT',
+            ),
+            themeButton.click(),
+          ]);
+        }
+
+        await page.keyboard.press('Control+b');
+        await expect(sidebar).toHaveAttribute('data-state', 'expanded');
+        await expect
+          .poll(async () => themeButton.evaluate((el) => el.clientWidth))
+          .toBeGreaterThan(100);
+      }
+    } finally {
+      await resetThemeToSystem().catch(() => {});
+      await setLanguage(page, 'en');
+    }
+  },
+);
 
 test('sidebar renders one localized primary navigation landmark wrapping nav links and excluding non-navigation controls across desktop, collapsed, keyboard, RTL, and mobile states (#1097)', async ({
   page,
@@ -696,7 +732,9 @@ test.describe('checkout controls stay visible while catalog and cart content scr
     expect(
       cartScrollBox!.height,
       'cart items container maintains usable height on 1024x600 display',
-    ).toBeGreaterThanOrEqual(300);
+      // 48px touch targets and a 32px total leave less room than the old 28px controls did;
+      // a closed check line is about 50px, so this still shows more than four lines.
+    ).toBeGreaterThanOrEqual(230);
 
     const placeOrder = page.getByRole('button', { name: 'Place Order' });
     const viewport = page.viewportSize();
@@ -730,7 +768,7 @@ test.describe('checkout controls stay visible while catalog and cart content scr
     expect(
       deliveryCartScrollBox!.height,
       'cart items container maintains usable height with compact Delivery header on 1024x600 display',
-    ).toBeGreaterThanOrEqual(300);
+    ).toBeGreaterThanOrEqual(230);
 
     await cartShell.evaluate((element) => {
       element.scrollTop = element.scrollHeight;
@@ -831,8 +869,8 @@ test.describe('checkout controls stay visible while catalog and cart content scr
       'button[aria-label="Remove"]:not([data-testid="cart-item-remove-btn"])',
     );
     const plusBtn = cartItem.getByRole('button', { name: 'Add Items' });
-    const decreasePaxBtn = cartShell.getByRole('button', { name: 'Decrease pax' });
-    const increasePaxBtn = cartShell.getByRole('button', { name: 'Increase pax' });
+    const decreasePaxBtn = cartShell.getByRole('button', { name: 'Fewer guests' });
+    const increasePaxBtn = cartShell.getByRole('button', { name: 'More guests' });
 
     for (const [label, locator] of [
       ['remove', removeBtn],
@@ -846,8 +884,8 @@ test.describe('checkout controls stay visible while catalog and cart content scr
       await expect(locator, `${label} button is visible`).toBeVisible();
       const box = await locator.boundingBox();
       expect(box, `${label} button has bounds`).not.toBeNull();
-      expect(box!.width, `${label} button width >= 28px`).toBeGreaterThanOrEqual(28);
-      expect(box!.height, `${label} button height >= 28px`).toBeGreaterThanOrEqual(28);
+      expect(box!.width, `${label} button width >= 48px`).toBeGreaterThanOrEqual(48);
+      expect(box!.height, `${label} button height >= 48px`).toBeGreaterThanOrEqual(48);
     }
 
     const overrideBox = (await overrideBtn.boundingBox())!;

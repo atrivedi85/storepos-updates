@@ -100,16 +100,14 @@ function groupInitialAddons(addons: Addon[]): Record<string | number, Addon[]> {
 
 function variantPillClassName(isSelected: boolean, soldOut: boolean): string {
   if (soldOut) return 'border-border opacity-50 cursor-not-allowed';
-  if (isSelected)
-    return 'border-brand bg-[var(--color-brand-light)] text-brand dark:text-indigo-300';
+  if (isSelected) return 'border-brand bg-[var(--color-brand-light)] text-brand';
   return 'border-border hover:border-brand/40';
 }
 
 function addonRowClassName(isSelected: boolean, soldOut: boolean): string {
-  if (isSelected)
-    return 'border-brand bg-[var(--color-brand-light)] text-brand dark:text-indigo-300';
+  if (isSelected) return 'border-brand bg-[var(--color-brand-light)] text-brand';
   if (soldOut) return 'border-border opacity-50 cursor-not-allowed';
-  return 'border-border hover:border-gray-300 dark:hover:border-border dark:border-border';
+  return 'border-input';
 }
 
 /**
@@ -349,7 +347,7 @@ export default function AddonModal({
                     >
                       <span className="font-medium text-foreground">{variant.name}</span>
                       <span
-                        className={`text-xs ${isSel ? 'text-brand dark:text-indigo-300 font-semibold' : 'text-muted-foreground'}`}
+                        className={`text-sm ${isSel ? 'text-brand font-semibold' : 'text-muted-foreground'}`}
                       >
                         {fmt(variantUnitPrice(variant))}
                       </span>
@@ -376,9 +374,7 @@ export default function AddonModal({
                   <h3 className="font-semibold text-sm text-foreground">{group.name}</h3>
                   <span className="flex items-center gap-2">
                     {Boolean(group.is_required) && (
-                      <span className="text-xs font-medium text-red-500 dark:text-red-400">
-                        {t('required')}
-                      </span>
+                      <span className="text-sm font-medium text-rd-red-text">{t('required')}</span>
                     )}
                     {group.max_selection
                       ? (() => {
@@ -387,7 +383,7 @@ export default function AddonModal({
                           return (
                             <span
                               className={`font-semibold transition-all ${
-                                isZero ? 'text-sm text-amber-500' : 'text-xs text-sky-500'
+                                isZero ? 'text-sm text-rd-amber' : 'text-sm text-rd-blue-text'
                               }`}
                             >
                               {isZero
@@ -400,7 +396,7 @@ export default function AddonModal({
                   </span>
                 </div>
                 {group.description && (
-                  <p className="text-xs text-muted-foreground mb-2">{group.description}</p>
+                  <p className="text-sm text-muted-foreground mb-2">{group.description}</p>
                 )}
                 <div className="space-y-1.5">
                   {activeAddons.map((addon) => {
@@ -428,11 +424,9 @@ export default function AddonModal({
                           : atGroupCap
                             ? t('addonLimitedByGroup')
                             : undefined;
-                    const priceTone = isSel
-                      ? 'text-brand dark:text-indigo-300 font-semibold'
-                      : 'text-muted-foreground';
+                    const priceTone = isSel ? 'text-brand font-semibold' : 'text-muted-foreground';
                     const counterButton =
-                      'touch-target rounded flex items-center justify-center text-brand dark:text-indigo-300 hover:bg-brand-light dark:hover:bg-[var(--color-brand-light)] active:bg-brand-light dark:active:bg-[var(--color-brand-light)]';
+                      'touch-target rounded flex items-center justify-center text-brand hover:bg-brand-light dark:hover:bg-[var(--color-brand-light)] active:bg-brand-light dark:active:bg-[var(--color-brand-light)]';
                     const badges = addonStockBadges(soldOut, lowStock, {
                       outOfStock: t('outOfStock'),
                       lowStock: t('lowStock'),
@@ -442,7 +436,7 @@ export default function AddonModal({
                       return (
                         <div
                           key={addon.id}
-                          className={`w-full min-h-14 flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl border text-sm transition-colors ${addonRowClassName(isSel, soldOut)}`}
+                          className={`w-full min-h-14 flex items-center justify-between gap-3 px-3 py-1 rounded-xl border text-base transition-colors ${addonRowClassName(isSel, soldOut)}`}
                         >
                           <div className="flex items-center gap-2">
                             <span className="font-medium text-foreground">
@@ -454,7 +448,7 @@ export default function AddonModal({
                                   })
                                 : addon.name}
                             </span>
-                            <span className={`text-xs ${priceTone}`}>
+                            <span className={`text-sm ${priceTone}`}>
                               {addonQty > 0
                                 ? null
                                 : Number(addon.price) === 0
@@ -472,7 +466,7 @@ export default function AddonModal({
                                   className={counterButton}
                                   aria-label={t('decreaseAddonQuantity', { name: addon.name })}
                                 >
-                                  <Minus size={14} />
+                                  <Minus size={20} />
                                 </RepeatButton>
                                 <span
                                   tabIndex={0}
@@ -491,7 +485,7 @@ export default function AddonModal({
                                       updateAddonQuantity(group, addon, -1);
                                     }
                                   }}
-                                  className="text-sm font-bold w-7 text-center text-brand dark:text-indigo-300 tabular-nums outline-none focus:ring-2 focus:ring-brand/40 rounded"
+                                  className="text-sm font-bold w-7 text-center text-brand tabular-nums outline-none focus:ring-2 focus:ring-brand/40 rounded"
                                 >
                                   {addonQty}
                                 </span>
@@ -503,7 +497,7 @@ export default function AddonModal({
                                   aria-label={t('increaseAddonQuantity', { name: addon.name })}
                                   title={limitReason}
                                 >
-                                  <Plus size={14} />
+                                  <Plus size={20} />
                                 </RepeatButton>
                               </div>
                             ) : (
@@ -512,10 +506,10 @@ export default function AddonModal({
                                 disabled={plusDisabled}
                                 onClick={() => updateAddonQuantity(group, addon, 1)}
                                 aria-label={t('increaseAddonQuantity', { name: addon.name })}
-                                className={`touch-target rounded-full bg-muted flex items-center justify-center text-muted-foreground hover:bg-muted active:bg-muted disabled:cursor-not-allowed disabled:opacity-50`}
+                                className={`touch-target rounded-full bg-accent text-foreground flex items-center justify-center hover:bg-rd-blue active:bg-rd-blue disabled:cursor-not-allowed disabled:opacity-50`}
                                 title={limitReason}
                               >
-                                <Plus size={14} />
+                                <Plus size={20} />
                               </button>
                             )}
                           </div>
@@ -526,11 +520,11 @@ export default function AddonModal({
                     return (
                       <div
                         key={addon.id}
-                        className={`w-full min-h-14 flex items-center justify-between gap-3 px-3 py-2.5 rounded-lg border text-sm transition-colors ${addonRowClassName(isSel, soldOut)}`}
+                        className={`w-full min-h-14 flex items-center justify-between gap-3 px-3 py-1 rounded-xl border text-base transition-colors ${addonRowClassName(isSel, soldOut)}`}
                       >
                         <div className="flex items-center gap-2">
                           <span className="font-medium text-foreground">{addon.name}</span>
-                          <span className={`text-xs ${priceTone}`}>
+                          <span className={`text-sm ${priceTone}`}>
                             {Number(addon.price) === 0
                               ? t('freeAddon')
                               : `+${fmt(Number(addon.price))}`}
@@ -545,9 +539,9 @@ export default function AddonModal({
                                 onClick={() => toggleAddonCheckbox(group, addon)}
                                 className={counterButton}
                               >
-                                <Minus size={14} />
+                                <Minus size={20} />
                               </button>
-                              <span className="text-sm font-bold w-5 text-center text-brand dark:text-indigo-300 tabular-nums">
+                              <span className="text-sm font-bold w-5 text-center text-brand tabular-nums">
                                 1
                               </span>
                               <button
@@ -555,7 +549,7 @@ export default function AddonModal({
                                 disabled
                                 className="touch-target rounded flex items-center justify-center text-muted-foreground cursor-not-allowed opacity-50"
                               >
-                                <Plus size={14} />
+                                <Plus size={20} />
                               </button>
                             </div>
                           ) : (
@@ -563,9 +557,9 @@ export default function AddonModal({
                               type="button"
                               disabled={plusDisabled}
                               onClick={() => toggleAddonCheckbox(group, addon)}
-                              className={`touch-target rounded-full bg-muted flex items-center justify-center text-muted-foreground hover:bg-muted active:bg-muted disabled:cursor-not-allowed disabled:opacity-50`}
+                              className={`touch-target rounded-full bg-accent text-foreground flex items-center justify-center hover:bg-rd-blue active:bg-rd-blue disabled:cursor-not-allowed disabled:opacity-50`}
                             >
-                              <Plus size={14} />
+                              <Plus size={20} />
                             </button>
                           )}
                         </div>
@@ -579,7 +573,7 @@ export default function AddonModal({
                     : group.min_selection || 0;
                   if (requiredMin > 0 && count < requiredMin) {
                     return (
-                      <p className="mt-1 text-xs text-red-500 dark:text-red-400">
+                      <p className="mt-1 text-sm text-rd-red-text">
                         {t('selectAtLeast', { count: requiredMin })}
                       </p>
                     );
@@ -602,7 +596,7 @@ export default function AddonModal({
               maxLength={100}
               className="w-full min-h-11 rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground outline-none focus:ring-2 focus:ring-brand"
             />
-            <p className="text-xs text-muted-foreground text-end mt-0.5">
+            <p className="text-sm text-muted-foreground text-end mt-0.5">
               {instructions.length}/100
             </p>
           </div>
@@ -616,7 +610,7 @@ export default function AddonModal({
                   ? setQty(Math.max(1, quantity - 1))
                   : setQty(Math.max(step, roundToQuantityPrecision(quantity - step, step)))
               }
-              className="touch-target rounded-full bg-muted flex items-center justify-center hover:bg-muted active:bg-muted"
+              className="touch-target rounded-full bg-accent flex items-center justify-center hover:bg-rd-blue active:bg-rd-blue"
               aria-label={t('remove')}
             >
               <Minus size={18} />
@@ -666,13 +660,13 @@ export default function AddonModal({
                   : setQty(roundToQuantityPrecision(quantity + step, step))
               }
               disabled={!canIncreaseItemQty}
-              className="touch-target rounded-full bg-muted flex items-center justify-center hover:bg-muted active:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
+              className="touch-target rounded-full bg-accent flex items-center justify-center hover:bg-rd-blue active:bg-rd-blue disabled:cursor-not-allowed disabled:opacity-50"
               aria-label={t('addItems')}
             >
               <Plus size={18} />
             </button>
           </div>
-          <Button onClick={handleAdd} disabled={!isValid} className="w-full" size="lg">
+          <Button onClick={handleAdd} disabled={!isValid} className="w-full" size="xl">
             {mode === 'edit'
               ? t('saveItemChanges', { total: fmt(itemTotal) })
               : t('addToCart', { total: fmt(itemTotal) })}

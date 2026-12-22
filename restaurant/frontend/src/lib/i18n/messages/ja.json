@@ -3009,7 +3009,12 @@
     "tipsBase": "パーセントの計算基準",
     "tipsBasePreTax": "税抜金額",
     "tipsBasePostTax": "税込金額",
-    "tipsTitle": "チップ"
+    "tipsTitle": "チップ",
+    "kdsAgeTitle": "伝票の待ち時間の色",
+    "kdsAgeHint": "伝票は待ち時間が長くなると黄色、次に赤に変わります。すべてのキッチン画面がこの設定を使います。",
+    "kdsAgeWarn": "黄色に変わるまで（分）",
+    "kdsAgeLate": "赤に変わるまで（分）",
+    "kdsAgeInvalid": "1〜240 の整数の分で入力してください。赤は黄色より後にしてください。"
   },
   "setup": {
     "alreadyCompleted": "このインストールではセットアップが完了しています。ログインへ移動します…",
@@ -3462,7 +3467,8 @@
     "selectDestinationTable": "移動先のテーブルを選択",
     "tableMovedSuccess": "注文が {from} から {to} に移動しました",
     "tableMoveFailed": "テーブル注文の移動に失敗しました",
-    "targetTableOccupied": "移動先のテーブルにはすでにアクティブな注文があります"
+    "targetTableOccupied": "移動先のテーブルにはすでにアクティブな注文があります",
+    "statusBillPrinted": "会計伝票印刷済み"
   },
   "tax": {
     "actionActivate": "パックを有効化",

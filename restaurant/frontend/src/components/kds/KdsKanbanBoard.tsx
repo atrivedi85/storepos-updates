@@ -1,30 +1,22 @@
 'use client';
 
-import KdsDriveThroughBadge from './KdsDriveThroughBadge';
-import KdsPartnerBadge from './KdsPartnerBadge';
 import { PointerActivationConstraints, PointerSensor } from '@dnd-kit/dom';
 import { DragDropProvider, useDraggable, type DragEndEvent } from '@dnd-kit/react';
-import { Clock } from 'lucide-react';
 import { memo, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
-import { ElapsedTime } from '@/components/kds/ElapsedTime';
 import { KdsColumn } from '@/components/kds/KdsColumn';
 import { KdsItemModal } from '@/components/kds/KdsItemModal';
-import { Badge } from '@/components/ui/badge';
+import { KdsTicket } from '@/components/kds/KdsTicket';
 import {
   STATUS_CONFIG,
   STATUS_ORDER,
   normalizeKitchenStatus,
-  ORDER_TYPE_BADGE_STYLES,
   type KitchenStatus,
   type KdsOrder,
   type KdsOrderItem,
 } from '@/hooks/useKdsConnection';
-import { ORDER_TYPE_LABEL_KEYS, type OrderType } from '@/lib/order-types';
 import { useTranslations } from 'use-intl';
 import { useConfirm } from '@/hooks/use-confirm';
-import { Ltr } from '@/components/layout/Ltr';
-import { formatItemHeading } from '@/lib/printer/item-heading';
 
 export interface KdsKanbanBoardProps {
   orders: KdsOrder[];
@@ -127,13 +119,17 @@ export function KdsKanbanBoard({ orders, updating, updateItemStatus }: KdsKanban
       if (!proceed) return;
     }
 
+    await moveItems(sourceData.itemIds, sourceData.fromStatus, targetData.status, !skipsStage);
+  }
+
+  async function moveItems(
+    itemIds: number[],
+    from: KitchenStatus,
+    to: KitchenStatus,
+    silent: boolean,
+  ) {
     const results = await Promise.all(
-      sourceData.itemIds.map((id) =>
-        updateItemStatus(id, targetData.status, {
-          silent: !skipsStage,
-          expectedStatus: sourceData.fromStatus,
-        }),
-      ),
+      itemIds.map((id) => updateItemStatus(id, to, { silent, expectedStatus: from })),
     );
     const failed = results.filter((result) => !result).length;
     if (failed > 0) {
@@ -153,7 +149,10 @@ export function KdsKanbanBoard({ orders, updating, updateItemStatus }: KdsKanban
         ]}
         onDragEnd={handleDragEnd}
       >
-        <div className="flex gap-3 px-1 overflow-x-auto flex-1 min-h-0">
+        <div
+          data-testid="kds-board"
+          className="flex min-h-0 flex-1 gap-3 overflow-x-auto portrait:max-lg:grid portrait:max-lg:auto-rows-fr portrait:max-lg:grid-cols-2"
+        >
           {STATUS_ORDER.map((status) => {
             const groups = groupsByStatus[status];
             return (
@@ -166,6 +165,7 @@ export function KdsKanbanBoard({ orders, updating, updateItemStatus }: KdsKanban
                     items={items}
                     updating={updating}
                     onItemOpen={(item) => setModalItem({ item, orderNumber: order.order_number })}
+                    onBump={(itemIds, from, to) => moveItems(itemIds, from, to, true)}
                   />
                 ))}
               </KdsColumn>
@@ -201,7 +201,7 @@ export function KdsKanbanBoard({ orders, updating, updateItemStatus }: KdsKanban
   );
 }
 
-// onItemOpen is intentionally ignored: it only opens the item modal and is recreated every render.
+// The callbacks are intentionally ignored: they are recreated every render and only read their arguments.
 function kanbanOrderCardPropsEqual(
   prev: { order: KdsOrder; status: KitchenStatus; items: KdsOrderItem[]; updating: number | null },
   next: { order: KdsOrder; status: KitchenStatus; items: KdsOrderItem[]; updating: number | null },
@@ -221,18 +221,18 @@ const KanbanOrderCard = memo(function KanbanOrderCard({
   items,
   updating,
   onItemOpen,
+  onBump,
 }: {
   order: KdsOrder;
   status: KitchenStatus;
   items: KdsOrderItem[];
   updating: number | null;
   onItemOpen: (item: KdsOrderItem) => void;
+  onBump: (itemIds: number[], from: KitchenStatus, to: KitchenStatus) => Promise<void>;
 }) {
-  const t = useTranslations('kds');
-  const tOrders = useTranslations('orders');
-  const config = STATUS_CONFIG[status];
   const itemIds = items.map((i) => i.id);
-  const busy = items.some((i) => updating === i.id);
+  const [bumping, setBumping] = useState(false);
+  const busy = bumping || items.some((i) => updating === i.id);
   const { ref, isDragging } = useDraggable({
     id: `order-${order.id}-${status}`,
     data: { itemIds, fromStatus: status },
@@ -245,84 +245,17 @@ const KanbanOrderCard = memo(function KanbanOrderCard({
         isDragging ? 'opacity-40' : ''
       } ${busy ? 'pointer-events-none opacity-60' : ''}`}
     >
-      <div
-        className={`rounded-xl bg-card shadow-sm ring-1 ring-border/50 border-t-4 ${config.border} p-3 flex flex-col`}
-      >
-        <div className="flex justify-between items-center mb-2 gap-2">
-          <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
-            <Ltr as="span" className="font-extrabold text-lg tracking-tight shrink-0">
-              #{order.order_number}
-            </Ltr>
-            <Badge
-              variant="outline"
-              className={`${ORDER_TYPE_BADGE_STYLES[order.type] || 'bg-muted text-foreground'} border-transparent dark:border-transparent`}
-            >
-              {ORDER_TYPE_LABEL_KEYS[order.type as OrderType]
-                ? tOrders(ORDER_TYPE_LABEL_KEYS[order.type as OrderType])
-                : order.type}
-            </Badge>
-            <KdsDriveThroughBadge info={order.drive_through} />
-            <KdsPartnerBadge info={order.partner} />
-            {order.table?.name && (
-              <Badge variant="secondary">{t('tableLabel', { name: order.table.name })}</Badge>
-            )}
-          </div>
-          <div className="flex items-center gap-1 text-sm text-slate-700 dark:text-slate-300 font-mono shrink-0">
-            <Clock size={12} />
-            <Ltr>
-              <ElapsedTime dateStr={order.created_at} />
-            </Ltr>
-          </div>
-        </div>
-
-        {order.special_instructions && (
-          <p className="mb-2.5 px-2.5 py-1.5 border-s-4 border-amber-500 bg-amber-50 text-amber-900 dark:bg-amber-950/80 dark:text-amber-200 rounded-e-md text-sm font-medium break-words">
-            📝 {order.special_instructions}
-          </p>
-        )}
-
-        <div className="divide-y divide-border/40 -mx-1">
-          {items.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={(e) => {
-                e.stopPropagation();
-                onItemOpen(item);
-              }}
-              className="w-full text-start px-2 py-2 first:pt-1.5 last:pb-1 hover:bg-muted/60 active:bg-muted/80 active:scale-[0.99] transition rounded-md"
-            >
-              <div className="flex items-center gap-2">
-                <span className={`text-base font-bold w-6 shrink-0 ${config.text}`}>
-                  {item.quantity}×
-                </span>
-                <span className="text-lg font-semibold text-foreground flex-1 truncate">
-                  {formatItemHeading(item.product_name, item.variant_selection)}
-                </span>
-              </div>
-              {item.addons && item.addons.length > 0 && (
-                <div className="ms-[26px] flex flex-wrap gap-1 mt-1.5">
-                  {item.addons.map((addon, i) => (
-                    <span
-                      key={`${addon.id ?? addon.name}-${i}`}
-                      className="text-xs font-medium bg-blue-100/90 text-blue-900 dark:bg-blue-950/90 dark:text-blue-200 px-2 py-0.5 rounded-md"
-                    >
-                      + {addon.name}
-                      {(addon.quantity || 1) > 1 ? ` ×${addon.quantity}` : ''}
-                    </span>
-                  ))}
-                </div>
-              )}
-              {item.special_instructions && (
-                <p className="ms-[26px] mt-1.5 px-2 py-0.5 border-s-3 border-red-500 bg-red-50 text-red-900 dark:bg-red-950/90 dark:text-red-200 rounded-e text-xs font-semibold italic break-words">
-                  {`"${item.special_instructions}"`}
-                </p>
-              )}
-            </button>
-          ))}
-        </div>
-      </div>
+      <KdsTicket
+        order={order}
+        status={status}
+        items={items}
+        onItemOpen={onItemOpen}
+        busy={busy}
+        onBump={(next) => {
+          setBumping(true);
+          void onBump(itemIds, status, next).finally(() => setBumping(false));
+        }}
+      />
     </div>
   );
 }, kanbanOrderCardPropsEqual);
@@ -340,74 +273,26 @@ function VoidedColumn({
   const count = groups.reduce((sum, g) => sum + g.items.length, 0);
 
   return (
-    <div className="rounded-2xl bg-muted/40 dark:bg-muted/25 border border-border/70 flex-1 min-w-[260px] flex flex-col overflow-hidden">
-      <div className={`flex items-center gap-2 px-3.5 py-2.5 ${config.bg}`}>
+    <div className="flex min-h-0 min-w-[240px] flex-1 flex-col overflow-hidden rounded-2xl border border-border bg-background portrait:max-lg:min-w-0">
+      <div className={`flex min-h-12 items-center gap-2 px-3.5 ${config.bg}`}>
         <div className={`w-2.5 h-2.5 rounded-full ${config.color}`} />
-        <span className={`text-base font-semibold ${config.text}`}>{t(config.labelKey)}</span>
-        <span className="ms-auto text-xs px-2 py-0.5 rounded-full bg-card/80 text-foreground font-semibold tabular-nums shadow-2xs">
+        <span className={`text-lg font-bold ${config.text}`}>{t(config.labelKey)}</span>
+        <span className="ms-auto min-w-8 rounded-full bg-background px-2.5 py-0.5 text-center text-base font-bold tabular-nums text-foreground">
           {count}
         </span>
       </div>
-      <div
-        className="flex-1 p-2.5 space-y-2.5 overflow-y-auto"
-        style={{ minHeight: '60vh', maxHeight: 'calc(100vh - 220px)' }}
-      >
+      <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto p-2">
         {groups.map(({ order, items }) => (
-          <div
+          <KdsTicket
             key={order.id}
-            className={`rounded-xl bg-card shadow-sm ring-1 ring-border/50 border-t-4 ${config.border} p-3 flex flex-col`}
-          >
-            <div className="flex items-center gap-1.5 min-w-0 flex-wrap mb-2">
-              <Ltr as="span" className="font-extrabold text-lg tracking-tight shrink-0">
-                #{order.order_number}
-              </Ltr>
-              <KdsDriveThroughBadge info={order.drive_through} />
-              <KdsPartnerBadge info={order.partner} />
-              {order.table?.name && (
-                <Badge variant="secondary">{t('tableLabel', { name: order.table.name })}</Badge>
-              )}
-            </div>
-            <div className="divide-y divide-border/40 -mx-1">
-              {items.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => onItemOpen(item, order.order_number)}
-                  className="w-full text-start px-2 py-2 first:pt-1.5 last:pb-1 hover:bg-muted/60 active:bg-muted/80 active:scale-[0.99] transition rounded-md"
-                >
-                  <div className="flex items-center gap-2">
-                    <span className={`text-base font-bold w-6 shrink-0 ${config.text}`}>
-                      {item.quantity}×
-                    </span>
-                    <span className="text-lg text-slate-700 dark:text-slate-200 line-through font-semibold flex-1 truncate">
-                      {formatItemHeading(item.product_name, item.variant_selection)}
-                    </span>
-                  </div>
-                  {item.addons && item.addons.length > 0 && (
-                    <div className="ms-[26px] flex flex-wrap gap-1 mt-1.5">
-                      {item.addons.map((addon, i) => (
-                        <span
-                          key={`${addon.id ?? addon.name}-${i}`}
-                          className="text-xs font-medium bg-blue-100/90 text-blue-900 dark:bg-blue-950/90 dark:text-blue-200 px-2 py-0.5 rounded-md"
-                        >
-                          + {addon.name}
-                          {(addon.quantity || 1) > 1 ? ` ×${addon.quantity}` : ''}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                  {item.special_instructions && (
-                    <p className="ms-[26px] mt-1.5 px-2 py-0.5 border-s-3 border-red-500 bg-red-50 text-red-900 dark:bg-red-950/90 dark:text-red-200 rounded-e text-xs font-semibold italic break-words">
-                      {`"${item.special_instructions}"`}
-                    </p>
-                  )}
-                </button>
-              ))}
-            </div>
-          </div>
+            order={order}
+            status="voided"
+            items={items}
+            onItemOpen={(item) => onItemOpen(item, order.order_number)}
+          />
         ))}
         {count === 0 && (
-          <div className="flex flex-col items-center justify-center py-6 text-slate-700 dark:text-slate-300 text-xs">
+          <div className="flex flex-col items-center justify-center py-8 text-base text-muted-foreground">
             <span>{t('emptyColumn')}</span>
           </div>
         )}

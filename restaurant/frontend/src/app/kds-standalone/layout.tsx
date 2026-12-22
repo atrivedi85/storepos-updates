@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 
 export default function KdsStandaloneLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="min-h-screen h-full flex flex-col p-4 bg-muted">
+    <div className="flex h-dvh flex-col overflow-y-auto bg-background p-3">
       <KdsHtmlLang />
       {children}
     </div>

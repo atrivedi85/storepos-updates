@@ -2,6 +2,7 @@
 
 import { useId, useSyncExternalStore } from 'react';
 import { useAuthStore } from '@/store/auth';
+import { DARK_ONLY } from '@/store/theme';
 import { accents, accentTokens, normalizeColor } from '@/lib/theme-palette.mjs';
 
 const changed = 'flo:accent-changed';
@@ -47,7 +48,7 @@ function useAccent() {
 
 export function AccentTheme() {
   const { color } = useAccent();
-  const tokens = accentTokens(color);
+  const tokens = DARK_ONLY === true ? null : accentTokens(color);
   if (!tokens) return null;
   const declarations = Object.entries(tokens)
     .map(([key, value]) => `${key}:${value}`)

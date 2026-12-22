@@ -7,7 +7,7 @@ import { useTranslations } from 'use-intl';
 import type { ConnectionMode } from '@/hooks/useKdsConnection';
 import type { KdsViewMode } from '@/hooks/useKdsView';
 import { persistKdsThemeOverride } from '@/lib/i18n/server-language';
-import { useThemeMode, type ThemeMode } from '@/store/theme';
+import { useThemeMode, DARK_ONLY, type ThemeMode } from '@/store/theme';
 import { TourHelpButton } from '@/components/tour/TourHelpButton';
 
 const DARK_MEDIA_QUERY = '(prefers-color-scheme: dark)';
@@ -77,29 +77,29 @@ export function KdsHeader({
   const themeLabel = `${tSettings('themeTitle')}: ${isDark ? tSettings('themeLight') : tSettings('themeDark')}`;
 
   return (
-    <div data-tour="kds-header" className="shrink-0 mb-4">
-      <div className="flex items-center gap-3 mb-3">
-        <ChefHat size={24} className="text-brand dark:text-indigo-300" />
+    <div data-tour="kds-header" className="shrink-0 mb-2">
+      <div className="flex items-center gap-3">
+        <ChefHat size={24} className="text-rd-blue-text" />
         <div>
           <h1 className="text-xl font-bold text-foreground">{`${PRODUCT_NAME} · ${t('title')}`}</h1>
-          <p className="text-xs text-slate-700 dark:text-slate-300">
+          <p className="text-sm text-muted-foreground">
             {userName} ({userRole})
           </p>
         </div>
         <div className="ms-auto flex items-center gap-2">
           {connectionMode === 'websocket' ? (
             <span title={t('wsConnected')}>
-              <Wifi size={16} className="text-green-500" />
+              <Wifi size={16} className="text-rd-green-text" />
             </span>
           ) : connectionMode === 'rest' ? (
             <span title={t('restPolling')}>
-              <WifiOff size={16} className="text-amber-500" />
+              <WifiOff size={16} className="text-rd-amber" />
             </span>
           ) : null}
           <span
             className={`w-2.5 h-2.5 rounded-full ${connected ? 'bg-green-500' : 'bg-red-500'}`}
           />
-          <span className="text-xs text-slate-700 dark:text-slate-300">
+          <span className="text-sm text-muted-foreground">
             {connected
               ? connectionMode === 'websocket'
                 ? t('connectionLive')
@@ -109,16 +109,16 @@ export function KdsHeader({
 
           <div
             data-tour="kds-view-switch"
-            className="flex items-center bg-muted rounded-lg p-0.5 ms-2"
+            className="flex items-center bg-card rounded-xl p-1 ms-2"
             role="tablist"
           >
             <button
               onClick={() => onChangeView('tabs')}
               aria-pressed={viewMode === 'tabs'}
-              className={`min-w-11 min-h-11 px-2.5 py-1 text-xs font-medium rounded-md transition ${
+              className={`touch-target px-4 text-base font-semibold rounded-lg transition ${
                 viewMode === 'tabs'
-                  ? 'bg-card text-foreground shadow-sm'
-                  : 'text-slate-700 dark:text-slate-300 hover:text-foreground'
+                  ? 'bg-brand text-white'
+                  : 'text-muted-foreground hover:text-foreground'
               }`}
             >
               {t('viewTabs')}
@@ -126,10 +126,10 @@ export function KdsHeader({
             <button
               onClick={() => onChangeView('kanban')}
               aria-pressed={viewMode === 'kanban'}
-              className={`min-w-11 min-h-11 px-2.5 py-1 text-xs font-medium rounded-md transition ${
+              className={`touch-target px-4 text-base font-semibold rounded-lg transition ${
                 viewMode === 'kanban'
-                  ? 'bg-card text-foreground shadow-sm'
-                  : 'text-slate-700 dark:text-slate-300 hover:text-foreground'
+                  ? 'bg-brand text-white'
+                  : 'text-muted-foreground hover:text-foreground'
               }`}
             >
               {t('viewKanban')}
@@ -138,7 +138,7 @@ export function KdsHeader({
 
           <TourHelpButton
             route="/kds"
-            className="min-w-11 min-h-11 p-2 hover:bg-muted rounded-lg text-slate-700 dark:text-slate-300 hover:text-foreground ms-1 flex items-center justify-center"
+            className="touch-target p-2 hover:bg-muted rounded-lg text-muted-foreground hover:text-foreground ms-1 flex items-center justify-center"
           />
 
           {onOpenCredentials && (
@@ -146,39 +146,41 @@ export function KdsHeader({
               type="button"
               data-testid="kds-change-credentials-button"
               onClick={onOpenCredentials}
-              className="min-w-11 min-h-11 p-2 hover:bg-muted rounded-lg text-slate-700 dark:text-slate-300 hover:text-foreground ms-1"
+              className="touch-target p-2 hover:bg-muted rounded-lg text-muted-foreground hover:text-foreground ms-1"
               title={tAuth('changePasswordAndPin')}
               aria-label={tAuth('changePasswordAndPin')}
             >
-              <KeyRound size={20} />
+              <KeyRound size={22} />
+            </button>
+          )}
+
+          {DARK_ONLY !== true && (
+            <button
+              type="button"
+              data-testid="kds-theme-toggle"
+              onClick={() => {
+                const currentDark = resolveEffectiveKdsDark(useThemeMode.getState().mode);
+                const nextMode: 'light' | 'dark' = currentDark ? 'light' : 'dark';
+                selectMode(nextMode);
+                persistKdsThemeOverride(nextMode);
+                if (typeof document !== 'undefined') {
+                  document.documentElement?.classList?.toggle('dark', nextMode === 'dark');
+                }
+              }}
+              className="touch-target p-2 hover:bg-muted rounded-lg text-muted-foreground hover:text-foreground ms-1"
+              title={themeLabel}
+              aria-label={themeLabel}
+            >
+              {isDark ? <Sun size={22} /> : <Moon size={22} />}
             </button>
           )}
 
           <button
-            type="button"
-            data-testid="kds-theme-toggle"
-            onClick={() => {
-              const currentDark = resolveEffectiveKdsDark(useThemeMode.getState().mode);
-              const nextMode: 'light' | 'dark' = currentDark ? 'light' : 'dark';
-              selectMode(nextMode);
-              persistKdsThemeOverride(nextMode);
-              if (typeof document !== 'undefined') {
-                document.documentElement?.classList?.toggle('dark', nextMode === 'dark');
-              }
-            }}
-            className="min-w-11 min-h-11 p-2 hover:bg-muted rounded-lg text-slate-700 dark:text-slate-300 hover:text-foreground ms-1"
-            title={themeLabel}
-            aria-label={themeLabel}
-          >
-            {isDark ? <Sun size={20} /> : <Moon size={20} />}
-          </button>
-
-          <button
             onClick={onLogout}
-            className="min-w-11 min-h-11 p-2 hover:bg-muted rounded-lg text-slate-700 dark:text-slate-300 hover:text-foreground ms-1"
+            className="touch-target p-2 hover:bg-muted rounded-lg text-muted-foreground hover:text-foreground ms-1"
             title={tNav('logout')}
           >
-            <LogOut size={20} />
+            <LogOut size={22} />
           </button>
         </div>
       </div>

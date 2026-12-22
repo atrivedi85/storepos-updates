@@ -3009,7 +3009,12 @@
     "tipsBase": "Etung persentase saka",
     "tipsBasePreTax": "Jumlah sadurunge pajak",
     "tipsBasePostTax": "Jumlah sawise pajak",
-    "tipsTitle": "Tip"
+    "tipsTitle": "Tip",
+    "kdsAgeTitle": "Werna wektu nunggu tiket",
+    "kdsAgeHint": "Tiket dadi kuning banjur abang yen nungguné saya suwé. Kabèh layar pawon nganggo wates iki.",
+    "kdsAgeWarn": "Dadi kuning sawisé (menit)",
+    "kdsAgeLate": "Dadi abang sawisé (menit)",
+    "kdsAgeInvalid": "Gunakna menit wutuh saka 1 nganti 240. Abang kudu sawisé kuning."
   },
   "setup": {
     "alreadyCompleted": "Pangaturan wiwitan wis rampung ditindakake ing pamasangan iki. Ngalihake menyang layar mlebu…",
@@ -3462,7 +3467,8 @@
     "selectDestinationTable": "Pilih meja ancas",
     "tableMovedSuccess": "Pesenan dipindhahake saka {from} menyang {to}",
     "tableMoveFailed": "Gagal mindhahake pesenan meja",
-    "targetTableOccupied": "Meja ancas wis duwe pesenan aktif"
+    "targetTableOccupied": "Meja ancas wis duwe pesenan aktif",
+    "statusBillPrinted": "Tagihan wis dicithak"
   },
   "tax": {
     "actionActivate": "Paket diuripake",

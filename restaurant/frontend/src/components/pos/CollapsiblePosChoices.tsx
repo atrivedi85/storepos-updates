@@ -305,7 +305,7 @@ export default function CollapsiblePosChoices({
       <span
         ref={toggleProbeRef}
         aria-hidden="true"
-        className="invisible absolute -left-[9999px] top-0 pointer-events-none whitespace-nowrap rounded-lg border px-3 py-1.5 text-xs font-medium"
+        className="invisible absolute -left-[9999px] top-0 pointer-events-none whitespace-nowrap rounded-xl border px-4 py-1.5 text-base font-semibold"
       >
         {t('viewMore')}
       </span>
@@ -354,7 +354,7 @@ export default function CollapsiblePosChoices({
             aria-expanded={expanded}
             aria-controls={toggleId}
             onClick={() => setExpanded(true)}
-            className="ms-auto shrink-0 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted"
+            className="ms-auto shrink-0 min-h-12 rounded-xl border border-input bg-card px-4 py-1.5 text-base font-semibold text-foreground transition-colors hover:bg-accent"
           >
             {t('viewMore')}
           </button>
@@ -368,7 +368,7 @@ export default function CollapsiblePosChoices({
               setExpanded(false);
               setProbeMounted(true);
             }}
-            className="shrink-0 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted"
+            className="shrink-0 min-h-12 rounded-xl border border-input bg-card px-4 py-1.5 text-base font-semibold text-foreground transition-colors hover:bg-accent"
           >
             {t('viewLess')}
           </button>

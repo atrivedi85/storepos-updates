@@ -175,6 +175,8 @@ export interface Table {
   activeOrder?: Order | null;
   current_order?: Order | null;
   seated_at?: string | null;
+  /** Set while the open order has a printed bill that is not fully paid yet. */
+  bill_printed_at?: string | null;
   reservation_customer_id?: string | null;
   reservation_customer_name?: string | null;
   reservation_customer_phone?: string | null;

@@ -3009,7 +3009,12 @@
     "tipsBase": "Calcular los porcentajes sobre",
     "tipsBasePreTax": "Importe antes de impuestos",
     "tipsBasePostTax": "Importe después de impuestos",
-    "tipsTitle": "Propinas"
+    "tipsTitle": "Propinas",
+    "kdsAgeTitle": "Colores de espera de los tickets",
+    "kdsAgeHint": "Los tickets se ponen ámbar y luego rojo cuanto más esperan. Todas las pantallas de cocina usan estos límites.",
+    "kdsAgeWarn": "Pasar a ámbar después de (minutos)",
+    "kdsAgeLate": "Pasar a rojo después de (minutos)",
+    "kdsAgeInvalid": "Usa minutos enteros de 1 a 240. El rojo debe ser posterior al ámbar."
   },
   "setup": {
     "alreadyCompleted": "La configuración ya se completó en esta instalación. Redirigiendo al inicio de sesión…",
@@ -3462,7 +3467,8 @@
     "selectDestinationTable": "Seleccionar mesa de destino",
     "tableMovedSuccess": "Pedido movido de {from} a {to}",
     "tableMoveFailed": "Error al mover el pedido de la mesa",
-    "targetTableOccupied": "La mesa de destino ya tiene un pedido activo"
+    "targetTableOccupied": "La mesa de destino ya tiene un pedido activo",
+    "statusBillPrinted": "Cuenta impresa"
   },
   "tax": {
     "actionActivate": "Paquete activado",

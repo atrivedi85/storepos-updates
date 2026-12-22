@@ -115,7 +115,7 @@ export default function TouchNumberPad({
               className={cn(
                 'touch-target row-span-2 rounded-xl border border-brand/30 bg-brand-light/45 px-2 text-sm font-semibold text-brand transition-[color,background-color,border-color,box-shadow,transform] select-none',
                 'hover:border-brand/50 hover:bg-brand-light/75 active:scale-[0.985]',
-                'dark:border-indigo-400/35 dark:bg-[var(--color-brand-light)] dark:text-indigo-300 dark:hover:bg-indigo-500/25',
+                'dark:border-indigo-400/35 dark:bg-[var(--color-brand-light)] dark:hover:bg-indigo-500/25',
                 fillHeight && 'h-full min-h-11',
               )}
             >

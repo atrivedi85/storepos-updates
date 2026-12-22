@@ -3009,7 +3009,12 @@
     "tipsBase": "Kuwentahin ang porsyento batay sa",
     "tipsBasePreTax": "Halaga bago ang buwis",
     "tipsBasePostTax": "Halaga pagkatapos ng buwis",
-    "tipsTitle": "Mga tip"
+    "tipsTitle": "Mga tip",
+    "kdsAgeTitle": "Mga kulay ng paghihintay ng ticket",
+    "kdsAgeHint": "Nagiging dilaw at pagkatapos ay pula ang ticket habang tumatagal ang paghihintay. Ginagamit ng lahat ng kitchen screen ang mga limitasyong ito.",
+    "kdsAgeWarn": "Maging dilaw pagkalipas ng (minuto)",
+    "kdsAgeLate": "Maging pula pagkalipas ng (minuto)",
+    "kdsAgeInvalid": "Gumamit ng buong minuto mula 1 hanggang 240. Dapat mas huli ang pula kaysa sa dilaw."
   },
   "setup": {
     "alreadyCompleted": "Nakumpleto na ang setup sa installation na ito. Nireredirect sa pag-login…",
@@ -3462,7 +3467,8 @@
     "selectDestinationTable": "Pumili ng pupuntahang mesa",
     "tableMovedSuccess": "Nailipat ang order mula {from} patungong {to}",
     "tableMoveFailed": "Nabigong ilipat ang order sa mesa",
-    "targetTableOccupied": "May aktibong order na ang pupuntahang mesa"
+    "targetTableOccupied": "May aktibong order na ang pupuntahang mesa",
+    "statusBillPrinted": "Na-print ang bill"
   },
   "tax": {
     "actionActivate": "Na-activate ang pack",

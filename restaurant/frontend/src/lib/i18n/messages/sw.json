@@ -3009,7 +3009,12 @@
     "tipsBase": "Kokotoa asilimia kwa",
     "tipsBasePreTax": "Kiasi kabla ya kodi",
     "tipsBasePostTax": "Kiasi baada ya kodi",
-    "tipsTitle": "Bakshishi"
+    "tipsTitle": "Bakshishi",
+    "kdsAgeTitle": "Rangi za kusubiri za tiketi",
+    "kdsAgeHint": "Tiketi hugeuka njano kisha nyekundu kadiri zinavyosubiri. Skrini zote za jikoni hutumia mipaka hii.",
+    "kdsAgeWarn": "Kuwa njano baada ya (dakika)",
+    "kdsAgeLate": "Kuwa nyekundu baada ya (dakika)",
+    "kdsAgeInvalid": "Tumia dakika kamili kuanzia 1 hadi 240. Nyekundu lazima ije baada ya njano."
   },
   "setup": {
     "alreadyCompleted": "Usanidi tayari umekamilishwa kwenye usakinishaji huu. Inaelekeza kwenye kuingia…",
@@ -3462,7 +3467,8 @@
     "selectDestinationTable": "Chagua meza unakohamishia",
     "tableMovedSuccess": "Oda imehamishwa kutoka {from} kwenda {to}",
     "tableMoveFailed": "Imeshindikana kuhamisha oda ya meza",
-    "targetTableOccupied": "Meza unakohamishia tayari ina oda inayoendelea"
+    "targetTableOccupied": "Meza unakohamishia tayari ina oda inayoendelea",
+    "statusBillPrinted": "Bili imechapishwa"
   },
   "tax": {
     "actionActivate": "Kifurushi kimewashwa",

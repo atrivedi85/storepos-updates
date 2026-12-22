@@ -3009,7 +3009,12 @@
     "tipsBase": "Calcola le percentuali su",
     "tipsBasePreTax": "Importo prima delle imposte",
     "tipsBasePostTax": "Importo dopo le imposte",
-    "tipsTitle": "Mance"
+    "tipsTitle": "Mance",
+    "kdsAgeTitle": "Colori di attesa delle comande",
+    "kdsAgeHint": "Le comande diventano ambra e poi rosse man mano che aspettano. Tutti gli schermi di cucina usano questi limiti.",
+    "kdsAgeWarn": "Ambra dopo (minuti)",
+    "kdsAgeLate": "Rosso dopo (minuti)",
+    "kdsAgeInvalid": "Usa minuti interi da 1 a 240. Il rosso deve venire dopo l'ambra."
   },
   "setup": {
     "alreadyCompleted": "La configurazione è già stata completata su questa installazione. Reindirizzamento all'accesso…",
@@ -3462,7 +3467,8 @@
     "selectDestinationTable": "Seleziona tavolo di destinazione",
     "tableMovedSuccess": "Ordine spostato da {from} a {to}",
     "tableMoveFailed": "Impossibile spostare l'ordine del tavolo",
-    "targetTableOccupied": "Il tavolo di destinazione ha già un ordine attivo"
+    "targetTableOccupied": "Il tavolo di destinazione ha già un ordine attivo",
+    "statusBillPrinted": "Conto stampato"
   },
   "tax": {
     "actionActivate": "Pack attivato",

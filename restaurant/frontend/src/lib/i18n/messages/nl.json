@@ -3009,7 +3009,12 @@
     "tipsBase": "Percentages berekenen over",
     "tipsBasePreTax": "Bedrag vóór belasting",
     "tipsBasePostTax": "Bedrag na belasting",
-    "tipsTitle": "Fooien"
+    "tipsTitle": "Fooien",
+    "kdsAgeTitle": "Wachtkleuren van bonnen",
+    "kdsAgeHint": "Bonnen worden oranje en daarna rood naarmate ze langer wachten. Alle keukenschermen gebruiken deze grenzen.",
+    "kdsAgeWarn": "Oranje na (minuten)",
+    "kdsAgeLate": "Rood na (minuten)",
+    "kdsAgeInvalid": "Gebruik hele minuten van 1 tot 240. Rood moet later komen dan oranje."
   },
   "setup": {
     "alreadyCompleted": "De installatie is bij deze installatie al voltooid. Omleiden naar inloggen…",
@@ -3462,7 +3467,8 @@
     "selectDestinationTable": "Bestemmingstafel selecteren",
     "tableMovedSuccess": "Bestelling verplaatst van {from} naar {to}",
     "tableMoveFailed": "Verplaatsen van tafelbestelling mislukt",
-    "targetTableOccupied": "Bestemmingstafel heeft al een actieve bestelling"
+    "targetTableOccupied": "Bestemmingstafel heeft al een actieve bestelling",
+    "statusBillPrinted": "Rekening geprint"
   },
   "tax": {
     "actionActivate": "Pakket geactiveerd",

@@ -8,6 +8,7 @@ import api from '@/lib/api';
 import { Ltr } from '@/components/layout/Ltr';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { CustomerDisplayCard } from '@/components/settings/CustomerDisplayCard';
+import { KdsAgeLimitsCard } from '@/components/settings/KdsAgeLimitsCard';
 import { Toggle } from '@/components/settings/Toggle';
 import {
   SettingsControlRow,
@@ -412,6 +413,7 @@ export function KdsSettingsTab({
       )}
 
       <KdsDefaultViewCard canManage={canManageKdsView} />
+      <KdsAgeLimitsCard canManage={canManageKdsView} />
       <CustomerDisplayCard canManage={isAdmin} />
     </SettingsTabShell>
   );

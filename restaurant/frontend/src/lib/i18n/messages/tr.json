@@ -3009,7 +3009,12 @@
     "tipsBase": "Yüzdeleri şunun üzerinden hesapla",
     "tipsBasePreTax": "Vergi öncesi tutar",
     "tipsBasePostTax": "Vergi sonrası tutar",
-    "tipsTitle": "Bahşişler"
+    "tipsTitle": "Bahşişler",
+    "kdsAgeTitle": "Fiş bekleme renkleri",
+    "kdsAgeHint": "Fişler bekledikçe önce turuncu, sonra kırmızı olur. Tüm mutfak ekranları bu sınırları kullanır.",
+    "kdsAgeWarn": "Turuncuya dönme süresi (dakika)",
+    "kdsAgeLate": "Kırmızıya dönme süresi (dakika)",
+    "kdsAgeInvalid": "1 ile 240 arasında tam dakika girin. Kırmızı, turuncudan sonra olmalıdır."
   },
   "setup": {
     "alreadyCompleted": "Kurulum bu cihazda zaten tamamlandı. Giriş ekranına yönlendiriliyorsunuz…",
@@ -3462,7 +3467,8 @@
     "selectDestinationTable": "Hedef masayı seçin",
     "tableMovedSuccess": "Sipariş {from} masasından {to} masasına taşındı",
     "tableMoveFailed": "Masa siparişi taşınamadı",
-    "targetTableOccupied": "Hedef masada zaten aktif bir sipariş var"
+    "targetTableOccupied": "Hedef masada zaten aktif bir sipariş var",
+    "statusBillPrinted": "Hesap yazdırıldı"
   },
   "tax": {
     "actionActivate": "Vergi paketi etkinleştirildi",
