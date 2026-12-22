@@ -1,0 +1,8 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>*{box-sizing:border-box;font-family:sans-serif}body{margin:0}body{background:#f5f6f8;color:#1b2030}header{background:#1b6b52;color:#fff;padding:14px 16px;font-weight:700;font-size:17px}header small{display:block;font-weight:400;opacity:.8;font-size:13px}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:12px}.k{background:#fff;border-radius:12px;padding:12px;border:1px solid #e3e6ec}.k span{font-size:12px;color:#667}.k b{display:block;font-size:20px;margin-top:4px}
+h2{font-size:15px;margin:6px 16px}table{width:calc(100% - 24px);margin:0 12px;background:#fff;border-radius:12px;border-collapse:collapse;font-size:14px}td{padding:11px 10px;border-bottom:1px solid #eef0f4}td:last-child{text-align:right;font-weight:600}td small{display:block;color:#778}
+button{margin:14px 12px;padding:12px 16px;border:0;border-radius:10px;background:#1b6b52;color:#fff;font-weight:700}</style></head><body><header>PdfStudio self-test</header><h2 id="o">running</h2><script>
+function say(t){document.getElementById('o').textContent+=' | '+t;console.log('SELFTEST '+t)}
+window.pdfAndroidSaved=function(ok,m){say('saved '+ok+' '+m)};
+setTimeout(function(){say('bridge '+!!window.PdfAndroid+' lock '+(window.PdfAndroid&&PdfAndroid.biometricStatus()));
+ PdfAndroid.saveFile('suite selftest.pdf',btoa('%PDF-1.4\n%%EOF\n'))},1500);</script></body></html>
