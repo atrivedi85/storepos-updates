@@ -73,6 +73,8 @@ export function gate(core, req) {
       if (!VISIT_OPS.has(op)) throw err(403, NOT_IN_VISIT);
       if (newAddress(core, a)) throw err(403, 'This hotel is private. Support cannot type a new e-mail address here. The hotel\'s own staff can.');
     } else if (POST ? !VISIT_POST.has(p) : !VISIT_GET.has(p)) throw err(403, NOT_IN_VISIT);
+    // guests' ID pictures are never opened in a support visit (the signature on the registration card may be)
+    if (p === '/pcfile' && (req.query || {}).kind !== 'sig') throw err(403, NOT_IN_VISIT);
   }
   if (POST && AI_PATHS.has(p) && !req.hotel.aiOk) throw err(403, AI_OFF);
   if (p === '/op' && CHX_OPS.has(op) && !req.hotel.chxOk && !(op === 'chxSwitch' && !a.on && !a.msgOn)) throw err(403, CHX_OFF);

@@ -14,7 +14,7 @@ export const NAME_COLUMNS = [
   ['math_scores', 'user'], ['math_kids', 'user'],
   ['tai_chat', 'user'], ['tai_proj', 'user'], ['tai_mem', 'user'], ['tai_memset', 'user', 'replace'], ['tai_sched', 'user'], ['tai_report', 'user'],
   ['acct_activity', 'user'],   // Sign-in activity (branch privacy-fixes)
-  ['tai_conn', 'user'], ['tai_priv', 'user'], ['tai_gone', 'user'], ['tai_jobdel', 'user'], ['tai_safety', 'user', 'replace'],   // e-mail / calendar and safety (branch ai-combined)
+  ['tai_conn', 'user'], ['tai_priv', 'user'], ['tai_gone', 'user'], ['tai_jobdel', 'user'], ['tai_safety', 'user', 'replace'], ['tai_rdkey', 'user'],   // e-mail / calendar and safety (branch ai-combined)
   ['ff_co', 'owner'], ['ff_member', 'user'], ['ff_lr', 'by'], ['ff_ls', 'by'], ['ff_inv', 'by'], ['ff_cash', 'by'], ['ff_log', 'by'],
   ['bo_member', 'user'], ['bo_entry', 'by'], ['bo_entry', 'voidBy'], ['bo_gdep', 'by'], ['bo_gdep', 'voidBy'],
 ];
