@@ -1,0 +1,1 @@
+pos,back office,retail,sales,inventory,stock,reports,shop,owner,manager,price,register

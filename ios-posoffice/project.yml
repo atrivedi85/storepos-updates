@@ -1,0 +1,48 @@
+# Store POS Back Office for iPhone. Generate the Xcode project with:  xcodegen generate   (then open PosOffice.xcodeproj)
+name: PosOffice
+options:
+  bundleIdPrefix: com.trivedipos
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    GENERATE_INFOPLIST_FILE: NO
+targets:
+  PosOffice:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources
+      - path: ../ios-shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.trivedipos.posoffice
+        TARGETED_DEVICE_FAMILY: "1"   # iPhone (an iPad runs it in iPhone size). Keep it on the target: XcodeGen's iOS preset sets it too.
+        PRODUCT_NAME: PosOffice
+        INFOPLIST_FILE: Generated/Info.plist
+    info:
+      path: Generated/Info.plist
+      properties:
+        CFBundleDisplayName: Back Office
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        ITSAppUsesNonExemptEncryption: false
+        LSRequiresIPhoneOS: true
+        UILaunchScreen: {}
+        UIUserInterfaceStyle: Dark
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+          UISceneConfigurations:
+            UIWindowSceneSessionRoleApplication:
+              - UISceneConfigurationName: Default Configuration
+                UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).SceneDelegate
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        NSCameraUsageDescription: "Back Office uses the camera when you choose to take a photo of a vendor invoice or your store logo."

@@ -3,7 +3,7 @@ name: iPhone / iPad apps (Hotel Desk, PdfStudio, Store POS, PhoneVault)
 # The signed TestFlight upload runs only when the Apple secrets exist (see ios-hotel/README.md): APPLE_TEAM_ID, ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8.
 on:
   push:
-    paths: ['ios-hotel/**', 'ios-pdfstudio/**', 'ios-storepos/**', 'ios-phonevault/**', 'ios-shared/**', 'source/app/index.html', 'source/app/android-shim.js', '.github/workflows/ios.yml']
+    paths: ['ios-hotel/**', 'ios-pdfstudio/**', 'ios-storepos/**', 'ios-phonevault/**', 'ios-posoffice/**', 'ios-shared/**', 'source/app/index.html', 'source/app/android-shim.js', '.github/workflows/ios.yml']
   workflow_dispatch:
 permissions:
   contents: write
@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: [ios-hotel, ios-pdfstudio, ios-storepos, ios-phonevault]
+        app: [ios-hotel, ios-pdfstudio, ios-storepos, ios-phonevault, ios-posoffice]
         include:
           - app: ios-hotel
             scheme: HotelDesk
@@ -23,6 +23,8 @@ jobs:
             scheme: StorePOS
           - app: ios-phonevault
             scheme: PhoneVault
+          - app: ios-posoffice
+            scheme: PosOffice
     steps:
       - uses: actions/checkout@v4
       - name: Use the newest Xcode (27+ once GitHub has it; Apple refuses uploads built with older SDKs)
@@ -97,6 +99,9 @@ jobs:
           - app: ios-phonevault
             scheme: PhoneVault
             bundle: app.homevaultbackupapp.homevaultbackup
+          - app: ios-posoffice
+            scheme: PosOffice
+            bundle: com.trivedipos.posoffice
     env:
       TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
       KEY_ID: ${{ secrets.ASC_KEY_ID }}
