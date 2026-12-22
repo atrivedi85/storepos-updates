@@ -16,7 +16,7 @@ type Props = {
 export function AiErrorNotice({ error, canRetry, onTryAgain, onNewConversation }: Props) {
   const t = useTranslations('ai');
   const router = useRouter();
-  const presentation = aiErrorPresentation(error.code, error.provider);
+  const presentation = aiErrorPresentation(error.code, error.provider, error.details?.reason);
   if (!presentation.messageKey) return null;
   const retryAfterMs = Number(error.details?.retryAfterMs);
   const text =

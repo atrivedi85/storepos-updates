@@ -83,7 +83,8 @@ async function startMockTrivediAi(options = {}) {
   const answer = async (res, body, reply) => {
     if (reply.delayMs) await new Promise((resolve) => setTimeout(resolve, reply.delayMs));
     if (reply.error) {
-      const headers = reply.retryAfter !== undefined ? { 'Retry-After': String(reply.retryAfter) } : {};
+      const headers =
+        reply.retryAfter !== undefined ? { 'Retry-After': String(reply.retryAfter) } : {};
       return sendError(res, reply.error, headers);
     }
     const calls = wireToolCalls(reply);

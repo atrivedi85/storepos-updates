@@ -36,6 +36,9 @@ import { useAiChat } from './useAiChat';
 import { useAiLowCredits } from './useAiLowCredits';
 import { useAiOffline } from './useAiOffline';
 import { useAiProposals } from './useAiProposals';
+import { canAutoShowFrom, planProposalWalkthrough } from '@/lib/ai-walkthrough/registry';
+import { readShowChangesPreference, useAiShowMeStore } from '@/store/ai-show-me';
+import type { PendingProposal } from './panel-helpers';
 import { useAiConfirmations } from './useAiConfirmations';
 import { AiConfirmationCards } from './AiConfirmationCards';
 
@@ -72,6 +75,35 @@ export default function AiAssistantPanel() {
   const confirmationState = useAiConfirmations();
   const { upsert: upsertConfirmations, refresh: refreshConfirmations } = confirmationState;
 
+  // "Show me": the screen follows the assistant, and Confirm is the card's own apply.
+  const showing = useAiShowMeStore((state) => Boolean(state.request));
+  const startShow = useAiShowMeStore((state) => state.show);
+  const { applySelected, latestRef: latestProposalsRef } = proposalState;
+  const selectedRef = useRef(proposalState.selectedByProposal);
+  useEffect(() => {
+    selectedRef.current = proposalState.selectedByProposal;
+  }, [proposalState.selectedByProposal]);
+  const plansFor = useCallback((proposal: PendingProposal, stamp = 0) => {
+    const selected = selectedRef.current[proposal.id] ?? proposal.changes.map((c) => c.id);
+    return planProposalWalkthrough(proposal.changes, selected, stamp);
+  }, []);
+  const showProposal = useCallback(
+    (proposal: PendingProposal) => {
+      const plans = plansFor(proposal, Date.now());
+      if (plans.length === 0) return;
+      startShow({
+        proposalId: proposal.id,
+        plans,
+        onConfirm: (ids) => applySelected(proposal.id, ids),
+      });
+    },
+    [plansFor, startShow, applySelected],
+  );
+  const pathnameRef = useRef(pathname);
+  useEffect(() => {
+    pathnameRef.current = pathname;
+  }, [pathname]);
+
   const refreshListRef = useRef<() => Promise<unknown>>(async () => []);
   const onTurnDone = useCallback(
     ({
@@ -81,11 +113,20 @@ export default function AiAssistantPanel() {
       hasProposals: boolean;
       confirmations: Parameters<typeof upsertConfirmations>[0];
     }) => {
-      if (hasProposals) void refreshProposals();
+      if (hasProposals) {
+        const known = new Set(latestProposalsRef.current.map((item) => item.id));
+        void refreshProposals().then((list) => {
+          // A change just asked for is shown at once, unless a sale or the kitchen screen is open.
+          const fresh = list.find((item) => !known.has(item.id));
+          if (fresh && readShowChangesPreference() && canAutoShowFrom(pathnameRef.current)) {
+            showProposal(fresh);
+          }
+        });
+      }
       upsertConfirmations(confirmations);
       void refreshListRef.current();
     },
-    [refreshProposals, upsertConfirmations],
+    [refreshProposals, upsertConfirmations, latestProposalsRef, showProposal],
   );
   const offline = useAiOffline(open && allowed);
   const lowCredits = useAiLowCredits(open && allowed);
@@ -261,7 +302,8 @@ export default function AiAssistantPanel() {
           role="dialog"
           aria-modal="false"
           aria-label={t('assistantTitle')}
-          className="fixed end-0 top-[var(--flo-sidebar-block-start,0px)] bottom-0 z-50 flex w-full max-w-md flex-col border-s border-border bg-card shadow-2xl"
+          hidden={showing}
+          className={`fixed end-0 top-[var(--flo-sidebar-block-start,0px)] bottom-0 z-50 w-full max-w-md flex-col border-s border-border bg-card shadow-2xl ${showing ? 'hidden' : 'flex'}`}
         >
           <header className="flex items-center justify-between gap-1 border-b border-border p-4">
             <h2 className="font-semibold">{t('assistantTitle')}</h2>
@@ -426,6 +468,13 @@ export default function AiAssistantPanel() {
                   onApplyProposal={proposalState.apply}
                   onDiscardProposal={proposalState.discard}
                   onUndoBatch={proposalState.undo}
+                  canShow={(proposal) =>
+                    planProposalWalkthrough(
+                      proposal.changes,
+                      proposalState.selectedByProposal[proposal.id] ?? [],
+                    ).length > 0
+                  }
+                  onShowProposal={showProposal}
                 />
 
                 <AiConfirmationCards

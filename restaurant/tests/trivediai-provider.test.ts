@@ -199,7 +199,10 @@ async function main(): Promise<void> {
   // A question answered by a read tool, streamed, with keep-alive lines in the stream.
   mock.reset();
   mock.next(
-    { keepAlives: 3, toolCalls: [{ name: 'catalog_search', arguments: { query: 'cheeseburger' } }] },
+    {
+      keepAlives: 3,
+      toolCalls: [{ name: 'catalog_search', arguments: { query: 'cheeseburger' } }],
+    },
     { keepAlives: 1, text: 'The Cheeseburger is on the menu at 11.50.' },
   );
   const asked = await stream({ message: 'How much is the cheeseburger?' });
@@ -223,7 +226,10 @@ async function main(): Promise<void> {
     mock.requests[0].body.tools.some((tool: any) => tool.function.name === 'catalog_product_price'),
     'the price tool is offered',
   );
-  assertOrThrow(mock.requests[0].body.tools.length <= 64, 'at most 64 tools, as the service allows');
+  assertOrThrow(
+    mock.requests[0].body.tools.length <= 64,
+    'at most 64 tools, as the service allows',
+  );
   const toolMessage = mock.requests[1].body.messages.find((item: any) => item.role === 'tool');
   assertOrThrow(
     toolMessage && String(toolMessage.content).includes('prod-burger'),
@@ -298,7 +304,11 @@ async function main(): Promise<void> {
     '{"a":[1,2],"b":"x,}"}',
     'a code fence and trailing commas are undone, text inside quotes is kept',
   );
-  assertEqualOrThrow(repairToolArgsJson('{"price": 12.'), undefined, 'a cut-off value is not guessed');
+  assertEqualOrThrow(
+    repairToolArgsJson('{"price": 12.'),
+    undefined,
+    'a cut-off value is not guessed',
+  );
   assertEqualOrThrow(repairToolArgsJson('price=12.99'), undefined, 'free text is not guessed');
   // A trailing comma: understood as written.
   mock.reset();
@@ -345,7 +355,10 @@ async function main(): Promise<void> {
   assertEqualOrThrow(pending().length, 1, 'exactly one proposal, none from the broken call');
   await post(`/proposals/${retried.body.proposalId}/discard`);
   // Broken and never fixed, or a price sent as text: a plain answer, and no change at all.
-  for (const bad of ['{"product_id":"prod-burger","pri', '{"product_id":"prod-burger","price":"12.99"}']) {
+  for (const bad of [
+    '{"product_id":"prod-burger","pri',
+    '{"product_id":"prod-burger","price":"12.99"}',
+  ]) {
     mock.reset();
     mock.next(
       { toolCalls: [{ name: 'catalog_product_price', arguments: bad }] },

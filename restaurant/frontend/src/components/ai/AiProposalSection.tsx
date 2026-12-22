@@ -1,6 +1,6 @@
 'use client';
 
-import { Check, RotateCcw } from 'lucide-react';
+import { Check, MousePointer2, RotateCcw } from 'lucide-react';
 import { useTranslations } from 'use-intl';
 import { Button } from '@/components/ui/button';
 import { ProposalDiscernmentCue } from './ProposalDiscernmentCue';
@@ -16,6 +16,9 @@ type AiProposalSectionProps = {
   onApplyProposal: (proposalId: string) => void;
   onDiscardProposal: (proposalId: string) => void;
   onUndoBatch: (batchId: string) => void;
+  /** Present when at least one selected change of the card can be shown on screen. */
+  canShow?: (proposal: PendingProposal) => boolean;
+  onShowProposal?: (proposal: PendingProposal) => void;
 };
 
 export function AiProposalSection({
@@ -27,6 +30,8 @@ export function AiProposalSection({
   onApplyProposal,
   onDiscardProposal,
   onUndoBatch,
+  canShow,
+  onShowProposal,
 }: AiProposalSectionProps) {
   const t = useTranslations('ai');
   const tPos = useTranslations('pos');
@@ -58,7 +63,20 @@ export function AiProposalSection({
               ))}
             </ul>
             <ProposalDiscernmentCue changes={proposal.changes} />
-            <div className="flex gap-2 pt-1">
+            <div className="flex flex-wrap gap-2 pt-1">
+              {onShowProposal && canShow?.(proposal) && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={isProposalBusy}
+                  data-testid="ai-proposal-show"
+                  onClick={() => onShowProposal(proposal)}
+                >
+                  <MousePointer2 size={14} className="me-1" />
+                  {t('showMe')}
+                </Button>
+              )}
               <Button
                 type="button"
                 size="sm"

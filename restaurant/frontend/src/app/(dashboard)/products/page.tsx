@@ -1385,7 +1385,7 @@ export default function ProductsPage() {
                       : product.tax_category_id
                     : '—';
                   return (
-                    <tr key={product.id} className="hover:bg-muted">
+                    <tr key={product.id} data-ai-row={product.id} className="hover:bg-muted">
                       <td className="p-4 max-w-[220px]">
                         <div className="flex items-center gap-3">
                           <input
@@ -1418,7 +1418,9 @@ export default function ProductsPage() {
                             )}
                           </div>
                           <div>
-                            <p className="font-medium text-foreground">{product.name}</p>
+                            <p data-ai-field="name" className="font-medium text-foreground">
+                              {product.name}
+                            </p>
                             {product.sku && (
                               <p className="text-xs text-gray-400 mt-0.5">
                                 {t('skuLabel', { sku: product.sku })}
@@ -1463,7 +1465,9 @@ export default function ProductsPage() {
                         )}
                       </td>
                       <td className="p-4 text-end">
-                        <p className="font-medium">{fmt(Number(product.price))}</p>
+                        <p data-ai-field="price" className="font-medium">
+                          {fmt(Number(product.price))}
+                        </p>
                         {product.cost != null && product.cost > 0 && (
                           <p className="text-xs text-gray-400">
                             {t('costLabel', { value: fmt(Number(product.cost)) })}
@@ -1514,6 +1518,7 @@ export default function ProductsPage() {
                       </td>
                       <td className="p-4 text-center">
                         <span
+                          data-ai-field="is_available"
                           className={`px-2 py-1 rounded-full text-xs font-medium ${
                             product.is_active
                               ? 'bg-green-100 text-green-800 dark:bg-emerald-500/15 dark:text-emerald-300'
@@ -2403,7 +2408,7 @@ export default function ProductsPage() {
                               ↳
                             </span>
                           )}
-                          <span>{cat.name}</span>
+                          <span data-ai-field="name">{cat.name}</span>
                         </div>
                       </td>
                       <td className="p-4 text-center">
@@ -2428,6 +2433,7 @@ export default function ProductsPage() {
                       </td>
                       <td className="p-4 text-center">
                         <span
+                          data-ai-field="is_available"
                           className={`px-2 py-1 rounded-full text-xs font-medium ${cat.is_active ? 'bg-green-100 text-green-800 dark:bg-emerald-500/15 dark:text-emerald-300' : 'bg-muted text-muted-foreground'}`}
                         >
                           {cat.is_active ? tCommon('active') : tCommon('inactive')}

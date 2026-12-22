@@ -15,6 +15,7 @@ import { AiMcpSettingsCard } from './AiMcpSettingsCard';
 import { AiProvidersCard } from './AiProvidersCard';
 import { AiToolsCard } from './AiToolsCard';
 import { AiUsageCard } from './AiUsageCard';
+import { TrivediAiCard } from './TrivediAiCard';
 
 type AiSettingsForm = {
   ai_monthly_budget_micros: string;
@@ -165,7 +166,15 @@ export default function AiSettingsTab({ isActive }: { isActive: boolean }) {
 
   return (
     <SettingsTabShell>
-      <AiProvidersCard isActive={isActive} />
+      <TrivediAiCard isActive={isActive} />
+      <details data-testid="ai-other-services" className="group">
+        <summary className="flex min-h-12 cursor-pointer items-center rounded-2xl border border-border bg-card px-6 text-sm font-medium">
+          {t('otherAiServices')}
+        </summary>
+        <div className="mt-4">
+          <AiProvidersCard isActive={isActive} />
+        </div>
+      </details>
       {upstreamServicesEnabled() && <AiCreditsCard isActive={isActive} />}
       <AiToolsCard isActive={isActive} />
       <AiUsageCard isActive={isActive} />

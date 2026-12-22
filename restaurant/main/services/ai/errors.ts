@@ -107,7 +107,8 @@ function fromProviderHttp(err: ProviderHttpError): {
         : {}),
     };
   }
-  if (status === 503 && upstreamCode === 'ai_offline') return { code: 'ai_offline', retryable: true };
+  if (status === 503 && upstreamCode === 'ai_offline')
+    return { code: 'ai_offline', retryable: true };
   if (status === 504) return { code: 'timeout', retryable: true };
   if (status === 402) return { code: 'insufficient_credits', retryable: false };
   if (status === 429) {
