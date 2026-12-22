@@ -402,12 +402,73 @@ function testUpdaterWiring(): void {
   assert.match(early, /installUpstreamNetworkGuard\(\);/, 'the network guard is installed first');
 }
 
+/**
+ * TrivediAI (the owner's own AI service on trivedipos.com) must stay reachable for the assistant,
+ * while a FloCafe host stays refused even if someone typed it in as an "AI service" address.
+ * Host names are pointed at a listener on this computer, so nothing leaves it.
+ */
+async function testTrivediAiReachableFloCafeBlocked(): Promise<void> {
+  const tai = require('../shared/trivediai');
+  const { trivediAiBaseUrl } = require('../main/services/ai/trivediai');
+  const { validateRemoteProviderUrl } = require('../main/services/ai-provider');
+  const address = new URL(tai.TRIVEDIAI_BASE_URL);
+  assert.equal(address.hostname, 'trivedipos.com');
+  assert.equal(address.protocol, 'https:', 'TrivediAI is only reached over HTTPS');
+  assert.equal(ourBuild.isUpstreamHost(address.hostname), false, 'trivedipos.com is not FloCafe');
+  assert.equal(ourBuild.isUpstreamUrl(tai.TRIVEDIAI_BASE_URL), false);
+  assert.doesNotThrow(
+    () => validateRemoteProviderUrl(tai.TRIVEDIAI_BASE_URL, false),
+    'the installed program accepts the TrivediAI address',
+  );
+  assert.doesNotThrow(() => mainOurBuild.assertNotUpstreamUrl(tai.TRIVEDIAI_BASE_URL));
+  assert.throws(
+    () => mainOurBuild.assertNotUpstreamUrl('https://connect.flo.best/v1'),
+    'a FloCafe address is refused',
+  );
+  // The installed program cannot be pointed at a stand-in service.
+  process.env.RESTAURANT_DESK_TAI_URL = 'http://127.0.0.1:9/api/tai/v1';
+  assert.equal(trivediAiBaseUrl(), tai.TRIVEDIAI_BASE_URL, 'packaged: the address is fixed');
+  delete process.env.RESTAURANT_DESK_TAI_URL;
+
+  const server = http.createServer((_req, res) => res.end('ok'));
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const port = (server.address() as net.AddressInfo).port;
+  const toThisComputer = (_host: string, options: { all?: boolean }, done: Function) =>
+    options?.all ? done(null, [{ address: '127.0.0.1', family: 4 }]) : done(null, '127.0.0.1', 4);
+  const tryHost = (host: string) =>
+    new Promise<string>((resolve) => {
+      const req = http.get(
+        { host, port, path: '/api/tai/v1/models', lookup: toThisComputer as never, agent: false },
+        (res) => {
+          res.resume();
+          res.on('end', () => resolve('reached'));
+        },
+      );
+      req.once('error', (err) => resolve(err.name));
+    });
+  mainOurBuild.installUpstreamNetworkGuard();
+  try {
+    assert.equal(await tryHost('trivedipos.com'), 'reached', 'the guard lets TrivediAI through');
+    for (const host of ['flopos.com', 'connect.flo.best', 'api.flocafe.com', 'eu.i.posthog.com']) {
+      assert.equal(
+        await tryHost(host),
+        'UpstreamServiceOffError',
+        `${host} stays blocked, also as an AI service address`,
+      );
+    }
+  } finally {
+    mainOurBuild.removeUpstreamNetworkGuard();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+}
+
 async function main(): Promise<void> {
   testSwitch();
   testPackageConfig();
   testNoNewUpstreamAddresses();
   testUpdaterWiring();
   await testGuardRefusesConnections();
+  await testTrivediAiReachableFloCafeBlocked();
   await testServicesStaySilent();
   console.log('Our-build privacy tests passed: no FloCafe host is contacted, updater is off');
 }
