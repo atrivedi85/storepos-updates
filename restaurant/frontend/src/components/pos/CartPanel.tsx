@@ -113,6 +113,11 @@ function cartLineSnapshot(items: CartItem[]) {
   };
 }
 
+/** Ref callback: runs once when a line opens, so a just-added item is never below the fold. */
+function keepOpenLineVisible(node: HTMLDivElement | null) {
+  node?.scrollIntoView?.({ block: 'nearest' });
+}
+
 const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
 export default function CartPanel({
@@ -608,7 +613,7 @@ export default function CartPanel({
                 type="button"
                 data-testid="pos-order-details-edit-btn"
                 onClick={() => setDetailsDrawerOpen(true)}
-                className="inline-flex items-center gap-0.5 text-sm font-medium text-brand hover:underline"
+                className="touch-target -me-1 px-1 inline-flex items-center gap-0.5 text-sm font-medium text-brand hover:underline"
               >
                 <span>{tCommon('edit')}</span>
                 <ChevronRight size={16} className="rtl-flip" />
@@ -677,7 +682,7 @@ export default function CartPanel({
                     e.stopPropagation();
                     setDetailsDrawerOpen(true);
                   }}
-                  className="inline-flex items-center gap-0.5 font-medium text-brand hover:underline"
+                  className="touch-target -me-1 shrink-0 gap-0.5 px-1 font-medium text-brand hover:underline"
                 >
                   <span>{tCommon('edit')}</span>
                   <ChevronRight size={16} className="rtl-flip" />
@@ -787,7 +792,7 @@ export default function CartPanel({
                     e.stopPropagation();
                     setDetailsDrawerOpen(true);
                   }}
-                  className="inline-flex items-center gap-0.5 font-medium text-brand hover:underline"
+                  className="touch-target -me-1 shrink-0 gap-0.5 px-1 font-medium text-brand hover:underline"
                 >
                   <span>{tCommon('edit')}</span>
                   <ChevronRight size={16} className="rtl-flip" />
@@ -832,7 +837,7 @@ export default function CartPanel({
                 e.stopPropagation();
                 setDetailsDrawerOpen(true);
               }}
-              className="inline-flex shrink-0 items-center gap-0.5 font-medium text-brand hover:underline"
+              className="touch-target -me-1 shrink-0 gap-0.5 px-1 font-medium text-brand hover:underline"
             >
               <span>{tCommon('edit')}</span>
               <ChevronRight size={16} className="rtl-flip" />
@@ -905,6 +910,7 @@ export default function CartPanel({
                   data-testid="cart-item"
                   data-tour="pos-cart-item"
                   data-active={isActive ? 'true' : 'false'}
+                  ref={isActive ? keepOpenLineVisible : undefined}
                   className={`rounded-xl transition-colors ${isActive ? 'bg-selected-row' : ''}`}
                 >
                   {/* Tap a line to open its controls; one line is open at a time. */}

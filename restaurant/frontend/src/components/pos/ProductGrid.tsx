@@ -19,6 +19,7 @@ import {
   type PosCategorySort,
   type PosItemSort,
 } from '@/lib/pos-sort';
+import { categoryStripe, getCategoryColorClasses } from '@/lib/category-colors';
 import CollapsiblePosChoices from './CollapsiblePosChoices';
 
 /** The category chip shared by both category row modes. */
@@ -28,12 +29,15 @@ function CategoryChip({
   isSelected,
   onSelect,
   wrap = false,
+  dotClass,
 }: {
   categoryName: string;
   categoryColor: string | null;
   isSelected: boolean;
   onSelect: () => void;
   wrap?: boolean;
+  /** Colour dot that ties the button to its text tiles. */
+  dotClass?: string;
 }) {
   const colorClasses = getCategoryColorClasses(categoryColor);
   return (
@@ -50,6 +54,12 @@ function CategoryChip({
             : 'bg-card text-foreground border border-input hover:bg-accent active:bg-accent'
       }`}
     >
+      {dotClass && !isSelected && (
+        <span
+          aria-hidden="true"
+          className={`me-2 inline-block size-2.5 rounded-full align-middle ${dotClass}`}
+        />
+      )}
       {categoryName}
     </button>
   );
@@ -67,6 +77,7 @@ function CategoryRow({
   setSelectedCategory,
   allLabel,
   resetKey,
+  dotClassFor,
 }: {
   className: string;
   collapse: boolean;
@@ -75,6 +86,7 @@ function CategoryRow({
   setSelectedCategory: (id: Category['id'] | null) => void;
   allLabel: string;
   resetKey: string | null;
+  dotClassFor: (category: Category) => string | undefined;
 }) {
   const allChip = (
     <button
@@ -101,6 +113,7 @@ function CategoryRow({
           isSelected={selectedCategory != null && String(selectedCategory) === String(cat.id)}
           onSelect={() => setSelectedCategory(cat.id)}
           wrap={!collapse}
+          dotClass={dotClassFor(cat)}
         />
       ),
     }));
@@ -160,142 +173,6 @@ function filterProductsByCategoryAndQuery(
     const matchSearch = !normalizedQuery || p.name.toLowerCase().includes(normalizedQuery);
     return matchCat && matchSearch;
   });
-}
-
-const CATEGORY_COLORS: Record<
-  string,
-  {
-    bg: string;
-    text: string;
-    border: string;
-    activeBg: string;
-    activeText: string;
-  }
-> = {
-  red: {
-    bg: 'bg-red-50 dark:bg-red-950/40',
-    text: 'text-red-700 dark:text-red-300',
-    border: 'border-red-200 dark:border-red-800/40',
-    activeBg: 'bg-red-500',
-    activeText: 'text-white',
-  },
-  orange: {
-    bg: 'bg-orange-50 dark:bg-orange-950/40',
-    text: 'text-orange-700 dark:text-orange-300',
-    border: 'border-orange-200 dark:border-orange-800/40',
-    activeBg: 'bg-orange-500',
-    activeText: 'text-white',
-  },
-  amber: {
-    bg: 'bg-amber-50 dark:bg-amber-950/40',
-    text: 'text-amber-700 dark:text-amber-300',
-    border: 'border-amber-200 dark:border-amber-800/40',
-    activeBg: 'bg-amber-500',
-    activeText: 'text-white',
-  },
-  yellow: {
-    bg: 'bg-yellow-50 dark:bg-yellow-950/40',
-    text: 'text-yellow-700 dark:text-yellow-300',
-    border: 'border-yellow-200 dark:border-yellow-800/40',
-    activeBg: 'bg-yellow-500',
-    activeText: 'text-white',
-  },
-  lime: {
-    bg: 'bg-lime-50 dark:bg-lime-950/40',
-    text: 'text-lime-700 dark:text-lime-300',
-    border: 'border-lime-200 dark:border-lime-800/40',
-    activeBg: 'bg-lime-500',
-    activeText: 'text-white',
-  },
-  green: {
-    bg: 'bg-green-50 dark:bg-green-950/40',
-    text: 'text-green-700 dark:text-green-300',
-    border: 'border-green-200 dark:border-green-800/40',
-    activeBg: 'bg-green-500',
-    activeText: 'text-white',
-  },
-  emerald: {
-    bg: 'bg-emerald-50 dark:bg-emerald-950/40',
-    text: 'text-emerald-700 dark:text-emerald-300',
-    border: 'border-emerald-200 dark:border-emerald-800/40',
-    activeBg: 'bg-emerald-500',
-    activeText: 'text-white',
-  },
-  teal: {
-    bg: 'bg-teal-50 dark:bg-teal-950/40',
-    text: 'text-teal-700 dark:text-teal-300',
-    border: 'border-teal-200 dark:border-teal-800/40',
-    activeBg: 'bg-teal-500',
-    activeText: 'text-white',
-  },
-  cyan: {
-    bg: 'bg-cyan-50 dark:bg-cyan-950/40',
-    text: 'text-cyan-700 dark:text-cyan-300',
-    border: 'border-cyan-200 dark:border-cyan-800/40',
-    activeBg: 'bg-cyan-500',
-    activeText: 'text-white',
-  },
-  sky: {
-    bg: 'bg-sky-50 dark:bg-sky-950/40',
-    text: 'text-sky-700 dark:text-sky-300',
-    border: 'border-sky-200 dark:border-sky-800/40',
-    activeBg: 'bg-sky-500',
-    activeText: 'text-white',
-  },
-  blue: {
-    bg: 'bg-blue-50 dark:bg-blue-950/40',
-    text: 'text-blue-700 dark:text-blue-300',
-    border: 'border-blue-200 dark:border-blue-800/40',
-    activeBg: 'bg-blue-500',
-    activeText: 'text-white',
-  },
-  indigo: {
-    bg: 'bg-indigo-50 dark:bg-indigo-950/40',
-    text: 'text-indigo-700 dark:text-indigo-300',
-    border: 'border-indigo-200 dark:border-indigo-800/40',
-    activeBg: 'bg-indigo-500',
-    activeText: 'text-white',
-  },
-  violet: {
-    bg: 'bg-violet-50 dark:bg-violet-950/40',
-    text: 'text-violet-700 dark:text-violet-300',
-    border: 'border-violet-200 dark:border-violet-800/40',
-    activeBg: 'bg-violet-500',
-    activeText: 'text-white',
-  },
-  purple: {
-    bg: 'bg-purple-50 dark:bg-purple-950/40',
-    text: 'text-purple-700 dark:text-purple-300',
-    border: 'border-purple-200 dark:border-purple-800/40',
-    activeBg: 'bg-purple-500',
-    activeText: 'text-white',
-  },
-  fuchsia: {
-    bg: 'bg-fuchsia-50 dark:bg-fuchsia-950/40',
-    text: 'text-fuchsia-700 dark:text-fuchsia-300',
-    border: 'border-fuchsia-200 dark:border-fuchsia-800/40',
-    activeBg: 'bg-fuchsia-500',
-    activeText: 'text-white',
-  },
-  pink: {
-    bg: 'bg-pink-50 dark:bg-pink-950/40',
-    text: 'text-pink-700 dark:text-pink-300',
-    border: 'border-pink-200 dark:border-pink-800/40',
-    activeBg: 'bg-pink-500',
-    activeText: 'text-white',
-  },
-  rose: {
-    bg: 'bg-rose-50 dark:bg-rose-950/40',
-    text: 'text-rose-700 dark:text-rose-300',
-    border: 'border-rose-200 dark:border-rose-800/40',
-    activeBg: 'bg-rose-500',
-    activeText: 'text-white',
-  },
-};
-
-function getCategoryColorClasses(color: string | null | undefined) {
-  if (!color) return null;
-  return CATEGORY_COLORS[color.toLowerCase()] || null;
 }
 
 interface Props {
@@ -415,8 +292,9 @@ export default function ProductGrid({
   const menuHasPhotos = showProductImages && products.some((p) => p.has_image);
   const categoryStripeClass = (product: Product): string | null => {
     const own = product.category_id != null ? categoryById.get(String(product.category_id)) : null;
-    const parent = own?.parent_id != null ? categoryById.get(String(own.parent_id)) : null;
-    return getCategoryColorClasses(own?.color ?? parent?.color)?.activeBg ?? null;
+    if (!own) return null;
+    const parent = own.parent_id != null ? categoryById.get(String(own.parent_id)) : null;
+    return categoryStripe(own.color ?? parent?.color, rootCategories.indexOf(parent ?? own));
   };
 
   return (
@@ -520,6 +398,9 @@ export default function ProductGrid({
           selectedCategory={activeRootId}
           setSelectedCategory={setSelectedCategory}
           allLabel={t('allCategories')}
+          dotClassFor={(cat) =>
+            menuHasPhotos ? undefined : categoryStripe(cat.color, rootCategories.indexOf(cat))
+          }
           resetKey={
             collapseCategories
               ? cart.customer?.id == null

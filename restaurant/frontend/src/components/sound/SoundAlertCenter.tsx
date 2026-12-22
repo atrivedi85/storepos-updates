@@ -205,7 +205,7 @@ export function SoundAlertCenter({ transport, surface, snapshot, inStatusBar = f
       <div
         // Below dialogs and drawers, so it never covers their actions.
         className={`fixed z-30 flex flex-col items-start gap-2 ${
-          inStatusBar ? 'bottom-0.5 start-1/2' : 'bottom-3 start-3'
+          inStatusBar ? 'bottom-0.5 start-1/3' : 'bottom-3 start-3'
         }`}
       >
         {panelOpen && (

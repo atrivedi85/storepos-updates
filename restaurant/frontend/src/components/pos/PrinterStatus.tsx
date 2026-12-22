@@ -173,10 +173,10 @@ export default function PrinterStatus() {
         <Button
           variant="outline"
           size="sm"
-          className={`h-10 flex items-center gap-1.5 ${cfg.color} border-current/30`}
+          className={`h-12 rounded-lg flex items-center gap-1.5 ${cfg.color} border-current/30`}
         >
           <Icon size={16} className={isConnecting ? 'animate-spin' : undefined} />
-          <span className="hidden sm:inline text-xs font-medium truncate max-w-[140px]">
+          <span className="hidden sm:inline text-sm font-medium truncate max-w-[140px]">
             {isConfiguredOnly
               ? tSettings('printerConfigured')
               : hardwarePrinter

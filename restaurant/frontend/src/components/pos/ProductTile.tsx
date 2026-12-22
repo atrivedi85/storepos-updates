@@ -58,7 +58,7 @@ export function ProductTile({
       disabled={disabled}
       onClick={onPick}
       className={`relative flex flex-col overflow-hidden rounded-2xl border border-input bg-card text-start transition-colors cursor-pointer touch-manipulation hover:border-rd-blue-text active:border-rd-blue-text active:bg-accent focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-50 disabled:cursor-not-allowed ${
-        showPhoto ? 'min-h-36 p-2.5' : 'min-h-24 justify-between gap-2 py-3 ps-5 pe-3'
+        showPhoto ? 'min-h-36 p-2.5' : 'min-h-24 justify-between gap-2 py-3 ps-4.5 pe-2.5'
       }`}
     >
       {!showPhoto && (
@@ -105,9 +105,9 @@ export function ProductTile({
 
       <div className="min-w-0">
         <h3
-          className={`line-clamp-2 font-semibold leading-snug text-foreground ${
-            showPhoto ? 'text-base' : 'pe-6 text-[17px]'
-          }`}
+          className={`font-semibold leading-snug text-foreground ${
+            showPhoto ? 'line-clamp-2 text-base' : 'line-clamp-3 text-[17px]'
+          } ${!showPhoto && inCartQty > 0 ? 'pe-5' : ''}`}
         >
           {product.name}
         </h3>

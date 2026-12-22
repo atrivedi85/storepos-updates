@@ -17,7 +17,7 @@ const buttonVariants = cva(
         success: 'bg-rd-green text-white hover:bg-rd-green-hover active:bg-rd-green-hover',
         warning: 'bg-rd-amber text-rd-amber-ink hover:bg-rd-amber-hover active:bg-rd-amber-hover',
         outline:
-          'border bg-background shadow-xs hover:bg-accent hover:text-accent-foreground dark:bg-input/30 dark:border-input dark:hover:bg-input/50',
+          'border bg-background shadow-xs hover:bg-accent hover:text-accent-foreground dark:bg-card dark:border-input dark:hover:bg-accent dark:active:bg-accent',
         secondary: 'bg-secondary text-secondary-foreground hover:bg-secondary/80',
         ghost: 'hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50',
         link: 'text-primary underline-offset-4 hover:underline',

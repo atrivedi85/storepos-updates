@@ -120,7 +120,7 @@ export default function PosTopbar({
               <span className="text-base font-bold tabular-nums">{tableName ?? '—'}</span>
               <span
                 aria-hidden="true"
-                className="hidden sm:inline-flex rounded border border-current px-1 text-[10px] font-mono opacity-60"
+                className="hidden sm:inline-flex rounded border border-current px-1 text-xs font-mono opacity-60"
               >
                 F2
               </span>
@@ -239,17 +239,17 @@ export default function PosTopbar({
           </div>
           <TourHelpButton
             route="/pos"
-            className="touch-target shrink-0 rounded-lg border border-border bg-card px-3 text-muted-foreground transition-colors hover:bg-muted active:bg-muted"
+            className="touch-target shrink-0 rounded-lg border border-border bg-card px-3 text-foreground transition-colors hover:bg-accent active:bg-accent"
           />
           <DropdownMenu onOpenChange={onActionsMenuOpenChange}>
             <DropdownMenuTrigger asChild>
               <button
                 type="button"
-                className="touch-target shrink-0 rounded-lg border border-border bg-card px-3 text-muted-foreground transition-colors hover:bg-muted active:bg-muted"
+                className="touch-target shrink-0 rounded-lg border border-border bg-card px-3 text-foreground transition-colors hover:bg-accent active:bg-accent"
                 title={t('moreActions')}
                 aria-label={t('moreActions')}
               >
-                <EllipsisVertical size={16} />
+                <EllipsisVertical size={20} />
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
@@ -263,7 +263,7 @@ export default function PosTopbar({
                   disabled={shiftLoading}
                   title={shiftError ?? undefined}
                 >
-                  {shiftHasOpenSession ? <Lock size={16} /> : <LockOpen size={16} />}
+                  {shiftHasOpenSession ? <Lock size={16} /> : <LockOpen size={20} />}
                   {shiftHasOpenSession ? tDashboard('closeShiftSession') : tDashboard('openShift')}
                 </DropdownMenuItem>
               )}
@@ -289,20 +289,20 @@ export default function PosTopbar({
             onClick={() => {
               void lock();
             }}
-            className="touch-target shrink-0 rounded-lg border border-border bg-card px-3 text-muted-foreground transition-colors hover:bg-muted active:bg-muted"
+            className="touch-target shrink-0 rounded-lg border border-border bg-card px-3 text-foreground transition-colors hover:bg-accent active:bg-accent"
             title={t('lockTerminal')}
             aria-label={t('lockTerminal')}
           >
-            <Lock size={16} />
+            <Lock size={20} />
           </button>
           <button
             type="button"
             onClick={onToggleFullscreen}
-            className="touch-target shrink-0 rounded-lg border border-border bg-card px-3 text-muted-foreground transition-colors hover:bg-muted active:bg-muted"
+            className="touch-target shrink-0 rounded-lg border border-border bg-card px-3 text-foreground transition-colors hover:bg-accent active:bg-accent"
             title={fullscreen ? t('exitFullscreen') : t('enterFullscreen')}
             aria-label={fullscreen ? t('exitFullscreen') : t('enterFullscreen')}
           >
-            {fullscreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+            {fullscreen ? <Minimize2 size={16} /> : <Maximize2 size={20} />}
           </button>
         </div>
       </div>
