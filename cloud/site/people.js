@@ -8,6 +8,7 @@
   var APPS = [['books', 'Ledger Desk'], ['pos', 'Store POS back office'], ['pdf', 'PdfStudio'], ['draft', 'DraftStudio'], ['math', 'Kids Math'], ['hotel', 'Hotel Desk'], ['fly', 'FlyFast'], ['ai', 'TrivediAI']]   // Dec 19 2026 (owner): one TrivediAI box gives chat, pictures/video/ads, coding and desktop helpers;
   var users = null, note = '', ok = true, pick = {}, find = '', busy = false, boPlaces = [], boMem = {};   // Back Office (trivedipos.com/office): the hotels set up there, and who is a manager of which (place id + '|' + user)
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+  var waitingForCode = 0;
   function api(method, path, body) {
     return fetch(path, { method: method, credentials: 'same-origin', headers: body !== undefined ? { 'x-ld': '1', 'Content-Type': 'application/json' } : { 'x-ld': '1' }, body: body !== undefined ? JSON.stringify(body) : undefined })
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { if (!r.ok) { var e = new Error(d.error || 'The server said ' + r.status); e.status = r.status; throw e; } return d; }); });
@@ -15,7 +16,7 @@
   var when = function (s) { return s ? new Date(s).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'never'; };
   function load() {
     return Promise.all([api('GET', '/api/bo/me'), api('GET', '/api/bo/members')]).then(function (r) { boPlaces = r[0].places.filter(function (p) { return p.active; }); boMem = {}; r[1].members.forEach(function (m) { boMem[m.place + '|' + m.user] = 1; }); }, function () { boPlaces = []; })
-      .then(function () { return api('GET', '/api/admin/users'); }).then(function (d) { users = d.users; view(); }, function (e) { if (e.status === 401 || e.status === 403) { box.innerHTML = ''; return; } note = e.message; ok = false; view(); });
+      .then(function () { return api('GET', '/api/admin/users'); }).then(function (d) { users = d.users; waitingForCode = d.waitingForCode || 0; view(); }, function (e) { if (e.status === 401 || e.status === 403) { box.innerHTML = ''; return; } note = e.message; ok = false; view(); });
   }
   function say(msg, good) { note = msg; ok = !!good; }
   var TD = 'padding:8px;vertical-align:top;border-top:1px solid rgba(128,128,128,.25)';
@@ -37,7 +38,9 @@
     var list = users.filter(function (u) { return !u.pending && (!q || (u.name + ' ' + u.username + ' ' + (u.email || '')).toLowerCase().indexOf(q) >= 0); });
     var h = '<div class="card" style="margin-bottom:22px" id="peopleCard"><h2>People and logins</h2>' +
       '<p>Everyone who has a Trivedi account. Tick the apps each person can use; it saves as soon as you tick. You are the owner, so you always have every app.</p>' +
-      (note ? '<p class="' + (ok ? 'ok' : 'err') + '" role="status">' + esc(note) + '</p>' : '');
+      (note ? '<p class="' + (ok ? 'ok' : 'err') + '" role="status">' + esc(note) + '</p>' : '') +
+      '<p id="codeCount"><b>' + (waitingForCode ? waitingForCode + (waitingForCode === 1 ? ' person has' : ' people have') + ' not saved a recovery code yet.' : 'Everyone with books has saved a recovery code.') + '</b>' +
+      (waitingForCode ? ' Until they do, the website still keeps the old copy of their key. They are asked the next time they open Ledger Desk.' : '') + '</p>';
     if (waiting.length) {
       h += '<div style="border:2px solid #f59e0b;border-radius:12px;padding:12px 14px;margin:12px 0"><h3 style="margin:0 0 6px">Waiting for your approval (' + waiting.length + ')</h3>' +
         waiting.map(function (u) {

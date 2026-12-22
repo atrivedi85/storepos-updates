@@ -57,7 +57,13 @@
     if (me.needRecovery) { V.forgetKeys(); try { await post('/api/logout', {}); } catch (e) {} location.href = '/signin?next=%2Fbooks%2F'; return; }
     dek = await V.keptKey(me.username);
     if (!dek) dek = await askToUnlock(me);
-    if (!me.escrow) (async () => { try { const b = new Uint8Array(await crypto.subtle.exportKey('raw', dek)); let x = ''; for (const c of b) x += String.fromCharCode(c); await post('/api/me/escrow', { dek: btoa(x) }); } catch (e) { /* tried again next time */ } })();   // locked copy so a forgotten password can be reset by email
+    // The website keeps no copy of the books key: before the books open, this person saves a recovery code (once).
+    if (me.needsCode) {
+      main.innerHTML = '<div class="panel" style="max-width:440px;margin:24px auto"><div id="ldkHere"></div></div>';
+      try { await window.LDKeys.step(document.getElementById('ldkHere'), { username: me.username, vault: me.vault, dek, post, signOut: async () => { try { await post('/api/logout', {}); } catch (e) {} V.forgetKeys(); location.href = '/signin?next=%2Fbooks%2F'; } }); }
+      catch (e) { fail('Could not save your recovery code: ' + esc(e.message) + ' Reload this page to try again.'); return; }
+      try { me = await api('/api/me'); } catch (e) { if (e.message !== 'signed out') fail('Could not reach Ledger Desk. Reload this page.'); return; }
+    }
     main.innerHTML = '<div class="empty"><span class="spin"></span>Unlocking your books…</div><div class="skeleton" aria-hidden="true"><i></i><i></i><i></i><i></i></div>';
     let priv, curRole = 'owner';
     const waitingIn = []; // companies someone is sharing with me that their browser hasn't handed over yet

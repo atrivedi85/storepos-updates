@@ -203,8 +203,8 @@ const ldPost = (url, body) => fetch(url, { method: 'POST', credentials: 'same-or
 async function joinTrivedi(email, pw) {   // makes the Trivedi account with this e-mail and password (if there is none yet); never stops the front desk
   const V = window.LDVault; if (!V || !crypto.subtle || V.passwordProblem(pw)) return null;
   try {
-    const em = String(email).trim().toLowerCase(), nv = await V.newVault(pw), raw = new Uint8Array(await crypto.subtle.exportKey('raw', nv.dek)); let s = ''; for (const x of raw) s += String.fromCharCode(x);
-    return await api('/auth/join', { auth: await V.authFor(em, pw), recAuth: await V.recAuthFor(em, nv.recovery), vault: nv.vault, dek: btoa(s) });
+    const em = String(email).trim().toLowerCase(), nv = await V.newVault(pw);
+    return await api('/auth/join', { auth: await V.authFor(em, pw), recAuth: await V.recAuthFor(em, nv.recovery), vault: nv.vault });
   } catch (e) { return null; }
 }
 // The 6-digit code of two-step sign-in, asked right here on the Hotel Desk screen
@@ -240,15 +240,15 @@ async function trivediIn(email, pw) {
     if (k) {   // same books key, locked again with the new password (no recovery code since Dec 15 2026)
       const dek = await crypto.subtle.importKey('raw', Uint8Array.from(atob(k), c => c.charCodeAt(0)), { name: 'AES-GCM', length: 256 }, true, ['encrypt', 'decrypt']), vaultPw = await V.passwordWrap(dek, npw);
       await ldPost('/api/password', { old: await V.authFor(username, pw), auth: await V.authFor(username, npw), vaultPw });
-      r = { ok: true, vault: { pw: vaultPw }, escrow: true }; pw = npw;
+      r = { ok: true, vault: { pw: vaultPw } }; pw = npw;
     } else {
       const nv = await V.newVault(npw);
       await ldPost('/api/vault/restart', { old: await V.authFor(username, pw), auth: await V.authFor(username, npw), recAuth: await V.recAuthFor(username, nv.recovery), vault: nv.vault });
-      r = { ok: true, vault: nv.vault, escrow: false }; pw = npw;
+      r = { ok: true, vault: nv.vault }; pw = npw;
     }
   }
   // Unlock the books key here too and keep it for this window (same place Ledger Desk keeps it), so opening Ledger Desk from the Apps button does not ask for the password again (Dec 8).
-  if (r.vault) { try { const dek = await V.unlockWithPassword(r.vault, pw); await V.keepKey(username, dek); if (!r.escrow) { const raw = new Uint8Array(await crypto.subtle.exportKey('raw', dek)); let s = ''; for (const x of raw) s += String.fromCharCode(x); await ldPost('/api/me/escrow', { dek: btoa(s) }); } } catch (e) { /* next time */ } }
+  if (r.vault) { try { const dek = await V.unlockWithPassword(r.vault, pw); await V.keepKey(username, dek); } catch (e) { /* next time */ } }
   await api('/auth/sso', {}); setNoAutoSso(false);
 }
 // After an owner password reset: the temporary password worked, now the employee picks their own (returns it, or null when they close the box)

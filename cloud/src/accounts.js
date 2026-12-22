@@ -7,8 +7,8 @@ import { Buffer } from 'node:buffer';
 // - Apps: each login has switches (u.apps) for Ledger Desk, Store POS back office, PdfStudio, Kids Math (and Hotel Desk later).
 //   Logins made before the switches existed keep what they had (posOnly = no Ledger Desk / Kids Math).
 // - Reset by email: a one-time link (30 minutes). Owner's choice (Dec 5): the website keeps a copy of each person's books key
-//   (u.escrow, locked with a key only this server has), so after an email reset the books open with the new password.
-//   People whose copy isn't stored yet (they haven't signed in since) are asked for their recovery code, as before.
+//   (u.escrow). Dec 22 2026: no new copies are accepted; a person's old copy is erased once they save a recovery code (own-key.js),
+//   and after a reset their books need that code.
 
 export const APPS = ['books', 'pos', 'pdf', 'draft', 'math', 'hotel', 'fly', 'ai', 'aimedia', 'aicode', 'aidesk'];   // aidesk = TrivediAI desktop helpers: Browser and Computer mode in the Windows app (Dec 19 2026). aicode = TrivediAI coding, build websites and apps on their own PC (Dec 19 2026)
 //    // aimedia = TrivediAI pictures, video and ads (Dec 16 2026; owner's family first)   // ai = TrivediAI (trivedipos.com/ai, Dec 15 2026)   // fly = FlyFast (trivedipos.com/flyfast, Dec 2026)
@@ -26,7 +26,7 @@ export function acctInit(sql) {
   sql.exec('CREATE TABLE IF NOT EXISTS acct_tokens(h TEXT PRIMARY KEY, user TEXT NOT NULL, kind TEXT NOT NULL, exp INTEGER NOT NULL)');
 }
 
-/* --- the books-key copy (escrow) --- */
+/* --- the old books-key copies (escrow) --- */
 function escrowKey(L, H) {
   const c = L.cfg(); if (c.escrowKey && /^[a-f0-9]{64}$/.test(c.escrowKey)) return Buffer.from(c.escrowKey, 'hex');
   c.escrowKey = H.rnd(32).toString('hex'); L.setCfg(c); return Buffer.from(c.escrowKey, 'hex');
@@ -34,11 +34,7 @@ function escrowKey(L, H) {
 // WebCrypto (crypto.subtle), not node:crypto ciphers: Cloudflare Workers don't have createCipheriv (found live Dec 5).
 const subtle = globalThis.crypto.subtle;
 const escrowAes = (L, H) => subtle.importKey('raw', escrowKey(L, H), 'AES-GCM', false, ['encrypt', 'decrypt']);
-async function escrowSeal(L, H, dekB64) {
-  const raw = Buffer.from(String(dekB64 || ''), 'base64'); if (raw.length !== 32) return null;
-  const iv = H.rnd(12), ct = Buffer.from(await subtle.encrypt({ name: 'AES-GCM', iv }, await escrowAes(L, H), raw));   // ciphertext with the 16-byte tag at the end
-  return { iv: iv.toString('base64'), ct: ct.toString('base64') };
-}
+// Nothing is ever sealed into a copy any more (Dec 22 2026, own-key.js). This only opens copies made before, until that person saves a recovery code.
 async function escrowOpen(L, H, box) {
   try { return Buffer.from(await subtle.decrypt({ name: 'AES-GCM', iv: Buffer.from(box.iv, 'base64') }, await escrowAes(L, H), Buffer.from(box.ct, 'base64'))).toString('base64'); }
   catch (e) { return null; }
@@ -88,7 +84,6 @@ export async function acctPublic(L, req, p, H, ip) {
     const bad = H.pwProblem(b.auth); if (bad || !H.validVault(b.vault) || H.pwProblem(b.recAuth)) return j(400, { error: 'Bad key data' });
     let name = ''; try { name = decodeURIComponent(req.headers.get('x-tp-hotel-name') || ''); } catch (e) { /* none */ }
     const u = { username: email, email, name: H.clip(name, 80) || email, admin: false, created: new Date().toISOString(), emailVerified: true, fromHotel: true, apps: { ...DEFAULT_APPS, pdf: false, draft: false, hotel: true }, vault: { pw: H.cleanWrap(b.vault.pw), rec: H.cleanWrap(b.vault.rec) } };
-    const esc = await escrowSeal(L, H, b.dek); if (esc) u.escrow = esc;
     L.setPw(u, b.auth); L.setRec(u, b.recAuth); L.saveUser(u); L.log('Trivedi account made from a Hotel Desk login:', email);
     return j(200, { ok: true, made: true });
   }
@@ -111,7 +106,6 @@ export async function acctPublic(L, req, p, H, ip) {
     const bad = H.pwProblem(b.auth); if (bad) return j(400, { error: bad });
     if (!H.validVault(b.vault) || H.pwProblem(b.recAuth)) return j(400, { error: 'Bad key data. Reload the page and try again.' });
     const u = { username, email, name, admin: false, created: new Date().toISOString(), pending: true, emailVerified: false, signup: true, apps: { ...DEFAULT_APPS }, vault: { pw: H.cleanWrap(b.vault.pw), rec: H.cleanWrap(b.vault.rec) } };
-    const esc = await escrowSeal(L, H, b.dek); if (esc) u.escrow = esc;
     const fr = b.friend ? friendInvite(L, b.friend) : null, inviter = fr && L.findUser(fr.by);
     if (fr && fr.sentTo === email && inviter && !inviter.disabled) {
       // Invited by a friend from PdfStudio (Dec 8, owner's request for Milan): the link came to this email, so the email is
@@ -162,15 +156,15 @@ export async function acctPublic(L, req, p, H, ip) {
     if (limit(L, 'rs:' + ip, 30, 36e5, H)) return j(429, { error: 'Too many tries. Wait a while and try again.' });
     const t = readToken(L, H, b.token, 'reset'), u = t && L.findUser(t.user);
     if (!u || u.disabled || u.pending) return j(410, { error: 'This link has expired or was already used. Ask for a new one with "Forgot your password?".' });
-    if (p === '/api/reset/check') return j(200, { username: u.username, name: u.name || u.username, dek: u.escrow ? await escrowOpen(L, H, u.escrow) : null });
+    if (p === '/api/reset/check') return j(200, { username: u.username, name: u.name || u.username, dek: u.escrow ? await escrowOpen(L, H, u.escrow) : null, needsRecoveryCode: !u.escrow && L.hasBooks(u.username) });
     const bad = H.pwProblem(b.auth); if (bad) return j(400, { error: bad });
     if (b.vaultPw !== undefined && !H.validWrap(b.vaultPw)) return j(400, { error: 'Bad key data. Reload the page and try again.' });
     useToken(L, H, b.token);
     L.setPw(u, b.auth); delete u.mustChange;
-    if (b.vaultPw) { u.vault = { pw: H.cleanWrap(b.vaultPw), rec: u.vault.rec }; delete u.needRecovery; }
+    if (b.vaultPw && u.escrow) { u.vault = { pw: H.cleanWrap(b.vaultPw), rec: u.vault.rec }; delete u.needRecovery; }
     else u.needRecovery = true;   // no copy of the books key: the recovery code (or starting over) opens the books
     if (u.tfa && u.tfa.trusted) u.tfa.trusted = [];
-    L.saveUser(u); L.dropSessionsOf(u.username); L.log(u.username, 'reset their password by email', b.vaultPw ? '(books reopened)' : '(books need the recovery code)');
+    L.saveUser(u); L.dropSessionsOf(u.username); L.log(u.username, 'reset their password by email', u.needRecovery ? '(books need the recovery code)' : '(books reopened)');
     return j(200, { ok: true, username: u.username });   // the page then signs in normally (two-step sign-in still applies)
   }
   return null;
@@ -207,9 +201,9 @@ function renameEverywhere(L, from, to) {
   for (const u of L.users()) if (u.invitedBy === from || u.approvedBy === from) { if (u.invitedBy === from) u.invitedBy = to; if (u.approvedBy === from) u.approvedBy = to; L.saveUser(u); }
 }
 
-/* --- signed in: keep the books-key copy; app switches --- */
-// The saved copy of a login's books key, for the moment right after a password reset (the person is signed in with the temporary password and
-// picks a new one; the books open again with it). Since Dec 15 2026 this replaces the recovery code (owner's decision). null = no copy was ever saved.
+/* --- signed in: app switches, sign-in name --- */
+// The old copy of a login's books key, for the moment right after a password reset of someone who has not saved a recovery code yet.
+// null = no copy (they saved a code, or one was never made).
 export async function escrowDekOf(L, H, u) { return u && u.escrow ? await escrowOpen(L, H, u.escrow) : null; }
 
 export async function acctUser(L, req, p, me, H) {
@@ -277,16 +271,14 @@ export async function acctUser(L, req, p, me, H) {
     }
     const u = { ...me, username: email, email, formerUsernames: [...(me.formerUsernames || []), from].slice(-5) };
     L.setPw(u, b.newAuth); L.setRec(u, b.recAuth); u.vault = { pw: u.vault.pw, rec: H.cleanWrap(b.vaultRec) };
+    delete u.noCopy;   // the recovery code goes with the sign-in name and this new one has not been seen: the save-your-code step comes again (keys.js)
     L.sql.exec('DELETE FROM users WHERE username=?', from); L.saveUser(u);
     renameEverywhere(L, from, email);
     L.log(from, 'now signs in as', email);
     return H.json(200, { ok: true, username: email });
   }
-  if (p === '/api/me/escrow' && req.method === 'POST') {
-    const b = await H.jbody(2000), box = await escrowSeal(L, H, b.dek);
-    if (!box) return H.json(400, { error: 'Bad key data' });
-    me.escrow = box; L.saveUser(me); return H.json(200, { ok: true });
-  }
+  // an old page still open in somebody's browser may try to send its key: refused, and not read
+  if (p === '/api/me/escrow' && req.method === 'POST') return H.json(410, { error: 'The website no longer keeps key copies. Reload this page.' });
   if (/^\/api\/(companies|books|share)(\/|$)/.test(p) && !appOn(me, 'books')) return H.json(403, { error: 'Ledger Desk is turned off for this login. Ask the owner to turn it on.' });
   if (p.startsWith('/api/pos/') && !appOn(me, 'pos')) return H.json(403, { error: 'The Store POS back office is turned off for this login. Ask the owner to turn it on.' });
   return null;

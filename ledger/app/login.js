@@ -2,7 +2,7 @@
   'use strict';
   const $ = id => document.getElementById(id), V = window.LDVault;
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  let mode = 'login';
+  let mode = 'login', linked = '';   // linked: the password just chosen with an e-mailed reset link
   // One "Trivedi account" sign-in for everything (Dec 21 2026, owner: it must not look like signing in to Ledger Desk). Its address is
   // trivedipos.com/signin (and /signup). The old Ledger Desk address /books/login still works: it serves this same card and the address bar is
   // changed to /signin. A plain /books/login (an old bookmark of Ledger Desk) still goes on to Ledger Desk; an e-mailed link with no return
@@ -33,7 +33,7 @@
     $('f').innerHTML = '<p class="err">This browser is too old to sign in. Use a current Microsoft Edge or Google Chrome, and open the https:// address (not http://).</p>';
     return;
   }
-  // true on trivedipos.com (the website keeps a copy of each books key: no recovery codes). false on a Windows Ledger Desk Server, where the recovery code is still the only way back in.
+  // true on trivedipos.com: the recovery code is saved in its own step (keys.js) before someone's books go on. false on a Windows Ledger Desk Server, which shows it at sign-up.
   let KEYCOPY = !!(params.get('signup') === '1' || params.get('reset') || params.get('verify'));
   async function start() {
     if (params.get('reset') || params.get('verify') || params.get('signup') === '1') return;
@@ -51,14 +51,12 @@
       const d = await fetch('/api/setup-needed', { credentials: 'same-origin' }).then(r => r.json()); KEYCOPY = KEYCOPY || !!d.keyCopy;
       if (mode !== 'login') return;
       if (d.needed) { mode = 'setup'; $('setup').hidden = false; newPassword('Create my login', 'First-time setup'); $('name').focus(); }
-      else if (location.pathname !== '/signup' && params.get('recover') === '1') (KEYCOPY ? showForgotEmail : showForgot)();
+      else if (location.pathname !== '/signup' && params.get('recover') === '1') showForgot();
       else $('user').focus();
     } catch (e) { $('err').textContent = 'Could not reach the server. Check your internet connection.'; }
   }
   start();
   const HEAD = sub => `<div class="brand"><img class="tv-mark" src="/trivedi-icon.png" alt="" width="44" height="44"><div><div class="brand-name">Trivedi account</div><div class="brand-co">${esc(sub)}</div></div></div>`;
-  const rawKey = async dek => { const b = new Uint8Array(await crypto.subtle.exportKey('raw', dek)); let s = ''; for (const x of b) s += String.fromCharCode(x); return btoa(s); };
-  const keepCopy = async dek => { try { await post('/api/me/escrow', { dek: await rawKey(dek) }); } catch (e) { /* tried again next time */ } };
   const backLink = () => '<a href="' + LOGINPATH + (NEXT !== DEFNEXT ? '?next=' + encodeURIComponent(NEXT) : '') + '">Back to sign in</a>';
 
   // ----- new account: email + password; the owner approves it -----
@@ -92,7 +90,7 @@
       $('go').disabled = true; $('go').textContent = 'Making your account…';
       try {
         const nv = await V.newVault(pw);
-        const r = await post('/api/signup', { name, email, auth: await V.authFor(email, pw), recAuth: await V.recAuthFor(email, nv.recovery), vault: nv.vault, dek: await rawKey(nv.dek), friend: friend || undefined });
+        const r = await post('/api/signup', { name, email, auth: await V.authFor(email, pw), recAuth: await V.recAuthFor(email, nv.recovery), vault: nv.vault, friend: friend || undefined });
         if (r.ready) return showRecovery(nv.recovery, email, 'Your account is ready.', 'Your account is ready. Sign in with <b>' + esc(email) + '</b> and the password you just chose.<br><br><a class="btn primary" style="display:block;text-align:center;text-decoration:none" href="/pdfstudio/app/">Open PdfStudio in this browser</a><br><a class="btn" style="display:block;text-align:center;text-decoration:none;color:inherit" href="/pdfstudio/">Download PdfStudio for Windows</a>', 'You\'re all set');
         showRecovery(nv.recovery, email, 'Your account is made.', r.sent
           ? 'Next: open the link we just emailed to <b>' + esc(email) + '</b> to confirm your address (check spam if you don\'t see it). The owner then approves your account and you get an email.'
@@ -113,13 +111,13 @@
       <label class="field">Email<input type="email" id="fEmail" autocomplete="email" autocapitalize="off" spellcheck="false" value="${esc(typed.includes('@') ? typed : '')}"></label>
       <p class="err" id="err" role="alert"></p>
       <button class="btn primary" id="go" type="submit">Email me a reset link</button>
-      <p class="tip">${KEYCOPY ? '' : '<button class="link" type="button" id="useCode">Use my recovery code instead</button><br>'}${backLink()}</p>`;
-    if ($('useCode')) $('useCode').onclick = showForgot;
+      <p class="tip"><button class="link" type="button" id="useCode">Use my recovery code instead</button><br>${backLink()}</p>`;
+    $('useCode').onclick = showForgot;
     $('f').onsubmit = async e => {
       e.preventDefault(); $('err').textContent = ''; $('go').disabled = true;
       try {
         const r = await post('/api/forgot', { email: $('fEmail').value.trim(), next: NEXT !== DEFNEXT ? NEXT : undefined });
-        if (r.mailOff) { $('err').textContent = 'Email isn\'t set up on this website yet. Ask the owner to reset your password.'; $('go').disabled = false; return; }
+        if (r.mailOff) { $('err').textContent = 'Email isn\'t set up on this website yet. Use your recovery code instead.'; $('go').disabled = false; return; }
         $('f').innerHTML = HEAD('Forgot your password') + `<h1 style="font-size:19px">Check your email</h1><p class="muted small" style="margin:6px 0 0">If an account uses <b>${esc($('fEmail') ? $('fEmail').value : '')}</b>, we sent it a link to choose a new password. It works for 30 minutes. Check spam if you don't see it.</p><p class="tip">${backLink()}</p>`;
       } catch (x) { $('err').textContent = x.message; $('go').disabled = false; }
     };
@@ -132,7 +130,7 @@
     let info; try { info = await post('/api/reset/check', { token }); } catch (x) { $('f').innerHTML = HEAD('Reset your password') + `<p class="err">${esc(x.message)}</p><p class="tip">${backLink()}</p>`; return; }
     $('f').innerHTML = HEAD(info.username) + `
       <h1 style="font-size:19px">Choose a new password</h1>
-      <p class="muted small" style="margin:6px 0 0">Hi ${esc(info.name)}. ${info.dek ? 'Your books stay as they are.' : ''}</p>
+      <p class="muted small" style="margin:6px 0 0">Hi ${esc(info.name)}. ${info.dek ? 'Your books stay as they are.' : info.needsRecoveryCode ? 'Your books stay locked until you type your recovery code, which comes next. Have it ready.' : ''}</p>
       <label class="field">New password (at least 10 characters)<input type="password" id="rPw" autocomplete="new-password"></label>
       <label class="field">New password again<input type="password" id="rPw2" autocomplete="new-password"></label>
       <p class="err" id="err" role="alert"></p>
@@ -151,6 +149,7 @@
         $('go').textContent = 'Signing in…';
         const r = await post('/api/login', { username, auth });   // a normal sign-in, so two-step sign-in still applies
         if (r.need2fa) { show2fa(r, username, pw, auth); return; }
+        linked = pw;
         await finishSignIn(r, username, pw, auth);
       } catch (x) { err(x.message); }
     };
@@ -170,12 +169,11 @@
   else if (params.get('signup') === '1' || location.pathname === '/signup') showSignup();
 
   // ----- show the recovery code once -----
-  // Dec 15 2026 (owner): the recovery code is no longer shown or asked for. A forgotten password is fixed by the e-mail reset link or by the owner
-  // (People and logins); the books open again from the key copy the website keeps. So this now only shows what comes next.
+  // Dec 22 2026: on the website this only shows what comes next; the code is made and checked in keys.js before the person's books go on.
   function showRecovery(rec, username, note, after, title) {
     $('f').onsubmit = e => e.preventDefault();
     if (KEYCOPY) { if (after) { $('f').innerHTML = HEAD('Account made') + `<h1 style="font-size:19px">${title || 'Almost there'}</h1><p class="muted small" style="margin:6px 0 0">${after}</p><p class="tip">${backLink()}</p>`; return; } location.href = NEXT; return; }
-    // below: the "Save your recovery code" screen, now only on a Windows Ledger Desk Server
+    // below: the "Save your recovery code" screen of a Windows Ledger Desk Server (the website uses keys.js)
     $('f').innerHTML = `${HEAD(username)}
       <h1 style="font-size:19px">Save your recovery code</h1>
       <p class="muted small" style="margin:6px 0 0">${note || 'Your books are locked with your password.'} If you forget your password, "Forgot your password?" emails you a reset link. Keep this code as a backup: it also unlocks your books if email ever can't. It won't be shown again.</p>
@@ -220,7 +218,7 @@
         }
         const nv = await V.newVault(pw);
         await post('/api/vault/restart', { old: tempAuth, auth: await V.authFor(username, pw), recAuth: await V.recAuthFor(username, nv.recovery), vault: nv.vault });
-        await V.keepKey(username, nv.dek); await keepCopy(nv.dek); location.href = NEXT;
+        await V.keepKey(username, nv.dek); location.href = NEXT;
       } catch (x) { err(x.message); }
     };
     $('rPw').focus();
@@ -231,14 +229,15 @@
     mode = 'recover';
     $('f').innerHTML = `${HEAD(username)}
       <h1 style="font-size:19px">Unlock your books</h1>
-      <p class="muted small" style="margin:6px 0 0">Your password was reset. This login has books from before the website kept a key copy, so this one time it needs the recovery code you saved when you made your account. Then choose a new password.</p>
+      <p class="muted small" style="margin:6px 0 0">Your password was reset. Your books are still locked: only your recovery code opens them.${linked ? '' : ' Then choose a new password.'}</p>
       <label class="field">Recovery code<input type="text" id="rCode" autocomplete="off" spellcheck="false" placeholder="XXXXX-XXXXX-XXXXX-XXXXX-XXXXX" style="font-family:var(--f-num)"></label>
-      <label class="field">New password (at least 10 characters)<input type="password" id="rPw" autocomplete="new-password"></label>
-      <label class="field">New password again<input type="password" id="rPw2" autocomplete="new-password"></label>
+      <div id="rPws"${linked ? ' hidden' : ''}><label class="field">New password (at least 10 characters)<input type="password" id="rPw" autocomplete="new-password"></label>
+      <label class="field">New password again<input type="password" id="rPw2" autocomplete="new-password"></label></div>
       <p class="err" id="err" role="alert"></p>
-      <button class="btn primary" id="go" type="submit">Unlock and save new password</button>
+      <button class="btn primary" id="go" type="submit">${linked ? 'Unlock my books' : 'Unlock and save new password'}</button>
       <p class="tip"><button class="link" type="button" id="lost">I lost my recovery code</button></p>`;
-    const err = m => { $('err').textContent = m; $('go').disabled = false; $('go').textContent = 'Unlock and save new password'; };
+    if (linked) { $('rPw').value = linked; $('rPw2').value = linked; }
+    const label = $('go').textContent, err = m => { $('err').textContent = m; $('go').disabled = false; $('go').textContent = label; };
     const pwOk = () => { const p = $('rPw').value; if (p !== $('rPw2').value) { err('The two passwords are not the same.'); return null; } const bad = V.passwordProblem(p); if (bad) { err(bad); return null; } return p; };
     $('f').onsubmit = async e => {
       e.preventDefault(); $('err').textContent = '';
@@ -253,15 +252,25 @@
     $('lost').onclick = async () => {
       $('err').textContent = '';
       const pw = pwOk(); if (!pw) { if (!$('rPw').value) err('First type a new password above, then click "I lost my recovery code" again.'); return; }
-      if (!confirm('Without the recovery code, your old books can\'t be unlocked by anyone. They will be set aside (not deleted) and you\'ll start with empty books. Continue?')) return;
+      if (!confirm('Without the recovery code, your old books stay locked. Nobody can open them, not even us. They are not deleted. Your account works again and you start with empty books. Continue?')) return;
       try {
         const nv = await V.newVault(pw);
         await post('/api/vault/restart', { old: tempAuth, auth: await V.authFor(username, pw), recAuth: await V.recAuthFor(username, nv.recovery), vault: nv.vault });
         await V.keepKey(username, nv.dek);
-        await keepCopy(nv.dek); showRecovery(nv.recovery, username, 'You have a new key.');
+        $('f').innerHTML = `${HEAD(username)}<h1 style="font-size:19px">Your old books are locked away</h1>
+          <p class="muted small" style="margin:6px 0 0">They stay on the website, locked. They were not deleted, and nobody can open them without the old recovery code. You start with empty books, with a new key.</p>
+          <button class="btn primary" type="button" id="lostGo">Continue</button>`;
+        $('lostGo').onclick = () => saveCode(username, pw, nv.vault, nv.dek);
       } catch (x) { err(x.message); }
     };
     $('rCode').focus();
+  }
+
+  // ----- save a recovery code (keys.js): the website keeps no copy of the books key -----
+  async function saveCode(username, password, vault, dek) {
+    mode = 'recover'; $('f').onsubmit = e => e.preventDefault(); $('f').innerHTML = HEAD(username) + '<div id="ldkHere"></div>';
+    await window.LDKeys.step($('ldkHere'), { username, password, vault, dek, post, signOut: async () => { try { await post('/api/logout', {}); } catch (e) {} location.href = LOGINPATH; } });
+    location.href = NEXT;
   }
 
   function showForgot() {
@@ -278,7 +287,7 @@
       <label class="field">New password again<input type="password" id="rPw2" autocomplete="new-password"></label>
       <p class="err" id="err" role="alert"></p>
       <button class="btn primary" id="go" type="submit">Save new password</button>
-      <p class="tip">Lost the recovery code too? Ask the owner to reset your password. Without the code your old books can't be unlocked, and you'll start with empty books.<br><a href="${signInUrl}">${fromPdfStudio ? 'Back to PdfStudio sign-in' : 'Back to sign in'}</a></p>`;
+      <p class="tip">Lost the recovery code too? Use "Forgot your password?" to get your account back by e-mail. Your old books stay locked without the code.<br><a href="${signInUrl}">${fromPdfStudio ? 'Back to PdfStudio sign-in' : 'Back to sign in'}</a></p>`;
     const err = m => { $('err').textContent = m; $('go').disabled = false; $('go').textContent = 'Save new password'; };
     $('f').onsubmit = async e => {
       e.preventDefault(); $('err').textContent = '';
@@ -301,13 +310,13 @@
   // Two-step sign-in: after the password, a 6-digit code (email or authenticator app)
   async function finishSignIn(r, username, pw, auth) {
     if (!r.vault) throw new Error('This login has no key yet. Ask the owner for a new invite.');
-    if (r.needRecovery) {   // the password was reset: choose a new one. The books open again from the saved key copy; the recovery code is only asked when there are books and no copy (old logins).
+    if (r.needRecovery) {   // the password was reset. Books need the recovery code; only someone who has not saved one yet still gets them back from the old key copy.
       let k = null; try { k = (await post('/api/vault/reopen', {})).dek; } catch (x) { /* older server */ }
       if (k || r.noBooks) showNewPassword(username, auth, k); else showRecover(username, auth, r.vault); return;
     }
     let dek; try { dek = await V.unlockWithPassword(r.vault, pw); } catch (x) { throw new Error('Your books could not be unlocked with this password.'); }
     await V.keepKey(username, dek);
-    if (!r.escrow) await keepCopy(dek);
+    if (r.needsCode && !SERVERPC) return saveCode(username, pw, r.vault, dek);
     location.href = NEXT;
   }
   function show2fa(r, username, pw, auth) {
@@ -360,7 +369,7 @@
         else await post('/api/invite/accept', { code, name: $('iName').value, username, auth, recAuth, vault: nv.vault });
         await V.keepKey(username, nv.dek);
         if (mode === 'invite' && $('iCo').value.trim()) try { sessionStorage.setItem('ld-newco', $('iCo').value.trim()); } catch (x) {}
-        await keepCopy(nv.dek); showRecovery(nv.recovery, username, mode === 'setup' ? 'Your books are locked with your password.' : '');
+        showRecovery(nv.recovery, username, mode === 'setup' ? 'Your books are locked with your password.' : '');
         return;
       }
       $('go').textContent = 'Signing in…';

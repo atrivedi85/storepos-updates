@@ -15,7 +15,7 @@
   const who = document.createElement('div');
   who.className = 'who';
   who.innerHTML = `<div>Signed in as <b>${esc(me.name)}</b>${me.admin ? ' (owner)' : ''}</div>
-    <div class="who-links"><button class="link" id="wPw">Change password</button><button class="link" id="wRec"${me.web ? ' hidden' : ''}>New recovery code</button><button class="link" id="w2fa">Two-step sign-in</button><button class="link" id="wOut">Sign out</button></div>`;
+    <div class="who-links"><button class="link" id="wPw">Change password</button><button class="link" id="wRec"${me.web && !me.ownKey ? ' hidden' : ''}>New recovery code</button><button class="link" id="w2fa">Two-step sign-in</button><button class="link" id="wOut">Sign out</button></div>`;
   foot.appendChild(who);
   $('#wOut').onclick = async () => { await SV.flushed(); window.LDVault.forgetKeys(); try { await SV.post('/api/logout', {}); } catch (e) {} location.href = '/signin?next=%2Fbooks%2F'; };
   $('#wPw').onclick = () => pwModal(false);
@@ -57,6 +57,10 @@
     });
   }
   $('#wRec').onclick = () => {
+    if (me.web) {   // same step as the first time: the old code works until the new one is typed back
+      modal('<div id="ldkHere"></div>', card => { window.LDKeys.step(card.querySelector('#ldkHere'), { username: me.username, vault: me.vault, dek: SV.dek, post: SV.post, replace: true, cancel: closeModal }).then(closeModal, () => {}); });
+      return;
+    }
     modal(`<h2>Make a new recovery code</h2>
       <p class="muted small" style="margin-top:0">Lost your recovery code? As long as you know your password, you can make a new one. Your old code stops working.</p>
       <label class="field">Your password<input type="password" id="nrPw" autocomplete="current-password"></label><p class="small" id="nrErr" style="color:var(--neg)"></p>
@@ -161,9 +165,9 @@
   }
 
   // ----- owner: Logins screen -----
-  const US = { list: null, err: '', inv: null, pick: {} };
+  const US = { list: null, err: '', inv: null, pick: {}, waiting: 0 };
   async function loadUsers() {
-    try { US.list = (await SV.api('/api/admin/users')).users; US.inv = await SV.api('/api/admin/invites'); US.err = ''; } catch (e) { US.err = e.message; }
+    try { const d = await SV.api('/api/admin/users'); US.list = d.users; US.waiting = d.waitingForCode || 0; US.inv = await SV.api('/api/admin/invites'); US.err = ''; } catch (e) { US.err = e.message; }
     US.at = Date.now();
     if (L.view === 'users' && !document.querySelector('#main input:focus')) L.render();
   }
@@ -182,6 +186,7 @@
       <button class="btn primary" data-act="uInvite">Invite someone</button></div>
       <div class="notice" style="background:var(--accent-soft)">🔒 Everyone's books are locked with their own key, made from their password in their own browser. The website also keeps a locked copy of each key so a forgotten password can be reset by email. You can't open other people's books from Ledger Desk.</div>
       ${US.err ? '<div class="notice">' + esc(US.err) + '</div>' : ''}
+      ${SV.me.web && US.waiting ? '<div class="notice" id="codeCount"><b>' + US.waiting + (US.waiting === 1 ? ' person has' : ' people have') + ' not saved a recovery code yet.</b> Until they do, the website still keeps the old copy of their key.</div>' : ''}
       ${(US.list || []).some(u => u.pending) ? `<div class="panel" style="padding:0;margin-bottom:16px;border:2px solid var(--accent)"><div style="padding:16px 16px 4px"><h2 style="margin:0">Waiting for your approval</h2><p class="small muted" style="margin:4px 0 0">Tick the apps this person may use, then Approve. They get an email when you approve them.</p></div>
         <div class="table-wrap"><table><thead><tr><th>Name</th><th>Email</th><th>Signed up</th><th>Apps</th><th></th></tr></thead><tbody>
         ${US.list.filter(u => u.pending).map(u => `<tr data-user="${esc(u.username)}"><td>${esc(u.name)}</td><td class="small">${esc(u.email)}<div class="small ${u.emailVerified ? '' : 'muted'}">${u.emailVerified ? '✓ email confirmed' : 'email not confirmed yet'}</div></td><td class="small">${esc(fmtDay(u.created))}</td>
