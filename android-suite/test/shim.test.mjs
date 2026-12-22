@@ -49,6 +49,17 @@ const tick = () => new Promise(r => setTimeout(r, 5));
   assert.deepEqual(got, [['hel', false], ['hello', true], 'end']); passed++;
   ok(!page('ai', { __trivediSpeech: false }).w.webkitSpeechRecognition, 'no phone recognizer: the page keeps its own way');
 }
+{ // turning the phone: the box being typed in is brought back above the keyboard
+  let resize, scrolled = 0, rect = { top: 200, bottom: 250 };
+  const { w } = page('page', { innerHeight: 100, addEventListener: (type, fn) => { if (type === 'resize') resize = fn; }, setTimeout: fn => fn() });
+  w.document.activeElement = { tagName: 'INPUT', getBoundingClientRect: () => rect, scrollIntoView: () => { scrolled++; } };
+  resize();
+  ok(scrolled === 1, 'a hidden box is scrolled to');
+  rect = { top: 20, bottom: 70 }; resize();
+  ok(scrolled === 1, 'a box in sight is left alone');
+  w.document.activeElement = { tagName: 'BODY' }; resize();
+  ok(scrolled === 1, 'nothing being typed in');
+}
 { // copying, PdfStudio's calls and the app lock switch
   const { w, sent } = page('pdf', { __trivediLock: { status: 'ok', on: false } });
   await w.navigator.clipboard.writeText('abc');

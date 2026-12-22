@@ -45,10 +45,26 @@ jobs:
         if: failure()
         run: |
           [ -f build.log ] && grep -E "error:|FAILURE|What went wrong" -A3 build.log | head -150 || true
+      - name: The release build's permissions, libraries and settings
+        run: |
+          APK=android-suite/app/build/outputs/apk/release/app-release.apk
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          $BT/aapt2 dump badging $APK | grep -E "^package|sdkVersion|targetSdkVersion|native-code" || true
+          $BT/aapt2 dump permissions $APK | grep -o "name='[^']*'" | cut -d"'" -f2 | grep -v DYNAMIC_RECEIVER | sort > perms.txt
+          diff perms.txt <(sort android-suite/test/permissions.txt) || { echo "The app's permissions changed: each one needs a reason in android-suite/test/permissions.txt"; exit 1; }
+          if unzip -l $APK | grep -E " lib/"; then echo "native libraries: check 16 KB page alignment"; exit 1; else echo "no native libraries (16 KB page sizes do not apply)"; fi
+          $BT/aapt2 dump xmltree --file AndroidManifest.xml $APK > manifest.txt
+          if grep -E "debuggable|usesCleartextTraffic.*(true|0xffffffff)" manifest.txt; then echo "release build is debuggable or allows http"; exit 1; fi
+          ls -l $APK | awk '{print "release apk " $5 " bytes"}'
+      - name: Build the test phone's stand-in "other app" (shares files, answers Choose file)
+        run: |
+          gradle -p android-suite/test/sender assembleDebug --no-daemon
+          cp android-suite/test/sender/build/outputs/apk/debug/sender-debug.apk sender.apk
       - uses: actions/upload-artifact@v4
         with:
           name: trivedi-suite-apks
           path: |
+            sender.apk
             android-suite/app/build/outputs/apk/debug/app-debug.apk
             android-suite/app/build/outputs/apk/release/app-release.apk
             android-suite/app/build/outputs/bundle/release/app-release.aab
@@ -120,3 +136,63 @@ jobs:
           done
           tree=$(echo "$entries" | jq '{tree:.}' | gh api "repos/$GITHUB_REPOSITORY/git/trees" --input - --jq .sha)
           gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state=success -f context=screenshots -f description="$tree" >/dev/null
+  # The whole app on an Android 15 test phone against a local copy of the website (made-up logins; see android-suite/test/e2e).
+  e2e:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+      statuses: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: The local website (pages, Worker code, PdfStudio web editor)
+        run: |
+          sudo mkdir -p /opt/npm-tools && sudo chown "$USER" /opt/npm-tools
+          npm install --prefix /opt/npm-tools --no-audit --no-fund ws@8
+          bash cloud/build-public.sh
+          cd pdfstudio && npm ci --ignore-scripts --no-audit --no-fund && node build.mjs
+          sudo apt-get install -y ffmpeg >/dev/null 2>&1 || (sudo apt-get update >/dev/null && sudo apt-get install -y ffmpeg >/dev/null)
+      - uses: actions/download-artifact@v4
+        with:
+          name: trivedi-suite-apks
+          path: apks
+      - run: cp "$(find apks -name sender.apk)" sender.apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Real flows on the test phone
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disk-size: 4G
+          ram-size: 4096M
+          disable-animations: true
+          script: sh android-suite/test/e2e/run.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: trivedi-suite-e2e
+          path: out/
+      - name: Note where the pictures are (test branches)
+        if: always() && github.ref != 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd out 2>/dev/null || exit 0
+          entries='[]'
+          for f in *; do
+            base64 -w0 "$f" > "$RUNNER_TEMP/b64"
+            sha=$(gh api "repos/$GITHUB_REPOSITORY/git/blobs" -f encoding=base64 -F content=@"$RUNNER_TEMP/b64" --jq .sha)
+            entries=$(echo "$entries" | jq --arg p "$f" --arg s "$sha" '. + [{path:$p,mode:"100644",type:"blob",sha:$s}]')
+          done
+          tree=$(echo "$entries" | jq '{tree:.}' | gh api "repos/$GITHUB_REPOSITORY/git/trees" --input - --jq .sha)
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state=success -f context=e2e-screenshots -f description="$tree" >/dev/null

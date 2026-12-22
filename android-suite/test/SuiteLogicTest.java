@@ -216,6 +216,11 @@ public class SuiteLogicTest {
         String longName = SuiteLogic.fileName(new String(new char[300]).replace('\0', 'a') + ".pdf", null, null, null);
         eq(longName.length(), 100, "long names are cut");
         eq(longName.endsWith(".pdf"), true, "and keep their ending");
+        String backup = SuiteLogic.fileName("LedgerDesk-backup-" + new String(new char[120]).replace('\0', 'b') + ".ldbackup", null, null, "application/octet-stream");
+        eq(backup.length() == 100 && backup.endsWith(".ldbackup"), true, "a long .ldbackup name keeps its ending");
+        eq(SuiteLogic.fileName("books.ldbackup", null, null, "application/json"), "books.ldbackup", "no second ending on a .ldbackup file");
+        eq(SuiteLogic.tool("PDF"), Tool.PDF, "the open app is remembered by name");
+        eq(SuiteLogic.tool(null), null, "nothing remembered");
 
         System.out.println(passed + " passed, " + failed + " failed");
         if (failed > 0) System.exit(1);

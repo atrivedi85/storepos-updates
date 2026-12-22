@@ -8,6 +8,15 @@
   var tool = window.__trivediTool || 'page';
   var post = function (o) { try { window.TrivediNative.postMessage(JSON.stringify(o)); } catch (e) { /* app closing */ } };
 
+  // Turning the phone (or the keyboard coming up) can leave the box being typed in behind the keyboard: bring it back into sight.
+  var showTypedBox = function () {
+    var e = document.activeElement;
+    if (!e || !/^(INPUT|TEXTAREA)$/.test(e.tagName) || !e.getBoundingClientRect) return;
+    var r = e.getBoundingClientRect();
+    if (r.top < 0 || r.bottom > window.innerHeight) e.scrollIntoView({ block: 'center' });
+  };
+  if (window.addEventListener) window.addEventListener('resize', function () { setTimeout(showTypedBox, 250); });
+
   // ---- the pages inside the app: no second header and no second bottom bar. Every selector the app touches is in this one list.
   // If the website changes a name, that rule simply does nothing.
   var SKIN = {

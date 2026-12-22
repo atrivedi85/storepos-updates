@@ -6,6 +6,7 @@ import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.res.Configuration;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
@@ -94,6 +95,7 @@ public class MainActivity extends Activity {
         FrameLayout box;
         View error, placeholder, progress;
         boolean started, clearHistory, failed;
+        String failedUrl;                     // the address the website just answered with an error
         volatile boolean canPull;
         boolean ownLayout;                    // the page says it has its own in-app layout
         int chrome;                           // the colour at the top of its page (0 = not told yet)
@@ -114,6 +116,9 @@ public class MainActivity extends Activity {
     private List<SuiteLogic.Tool> enabled = new ArrayList<>();
     private String userName = "";
     private boolean knowAccess, checking;
+    private SuiteLogic.Tool returnTo;         // the app that was open when the sign-in ended or Android closed us: go back there
+    private float fontScale = 1f;
+    private TextView privacyFoot;
     private long lastCheck;
     private String homeNote = "";
 
@@ -151,6 +156,7 @@ public class MainActivity extends Activity {
         files = new Files(this);
         look = new Ui(this);
         lock = new Lock(this, look);
+        fontScale = getResources().getConfiguration().fontScale;
         files.onSaved = this::savedBar;
         Jobs.resume(this);   // a phone restart forgets the 15-minute check: start it again if something was being made
         demo = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0 && getIntent().getBooleanExtra("demo", false);
@@ -161,13 +167,42 @@ public class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 30) getWindow().setDecorFitsSystemWindows(false);
         CookieManager.getInstance().setAcceptCookie(true);
         buildFrame();
+        trace("activity created" + (b != null ? " (restored)" : ""));
         if (demo) Demo.start(this, getIntent().getStringExtra("screen"));
         else {
             lock.start((ViewGroup) findViewById(android.R.id.content));
             if (b == null) waitingShare = SharedIn.from(getIntent());
+            else returnTo = SuiteLogic.tool(b.getString("tool"));
             show(Screen.LOADING);
             checkAccess(true);
         }
+    }
+
+    @Override protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        // Android may close the app while it is in the background: remember which app was open
+        boolean inApp = screen == Screen.TOOL || screen == Screen.PAGE && cameFromTool;
+        SuiteLogic.Tool here = inApp ? current : screen == Screen.LOADING || screen == Screen.SIGNIN ? returnTo : null;
+        if (here != null) out.putString("tool", here.name());
+    }
+
+    /** Rotation, a fold, or a new text size: the pages stay as they are (not reloaded); the app's own parts are laid out again. */
+    @Override public void onConfigurationChanged(Configuration c) {
+        super.onConfigurationChanged(c);
+        if (c.fontScale != fontScale) {
+            fontScale = c.fontScale;
+            barTitle.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, Ui.HEAD);
+            privacyFoot.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, Ui.BODY);
+            for (Pane p : panes.values()) { p.web.getSettings().setTextZoom(Math.round(fontScale * 100)); if (p.error != null) showError(p); }
+            if (page != null) page.web.getSettings().setTextZoom(Math.round(fontScale * 100));
+            if (gate != null) gate.web.getSettings().setTextZoom(Math.round(fontScale * 100));
+        }
+        savedBar.setVisibility(View.GONE);
+        savedBar.getLayoutParams().width = Math.min(getResources().getDisplayMetrics().widthPixels - dp(24), dp(480));
+        ui.post(() -> {
+            if (isFinishing() || isDestroyed()) return;
+            if (screen == Screen.HOME && !demo) showHome(); else updateBars();
+        });
     }
 
     @Override protected void onNewIntent(Intent in) {
@@ -180,6 +215,9 @@ public class MainActivity extends Activity {
     }
 
     private int dp(int v) { return look.dp(v); }
+
+    /** Test builds only: one line in the phone's log when a screen is made, thrown away or lost. */
+    private void trace(String what) { if ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) Log.i(TAG, "life " + what); }
 
     private static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT, WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
 
@@ -256,7 +294,7 @@ public class MainActivity extends Activity {
         privacyLink.setClickable(true);
         privacyLink.setFocusable(true);
         privacyLink.setOnClickListener(v -> privacy());
-        signinFoot = privacyLink;
+        signinFoot = privacyFoot = privacyLink;
         root.addView(signinFoot, new LinearLayout.LayoutParams(MATCH, WRAP));
 
         LinearLayout load = look.column();
@@ -668,12 +706,13 @@ public class MainActivity extends Activity {
     private void answered(int code, JSONObject json, boolean first) {
         if (homeView instanceof SwipeRefreshLayout) ((SwipeRefreshLayout) homeView).setRefreshing(false);
         if (code == 401) { signedOut(); return; }
+        if (code == 200) checkDeleted = false;
         if (code == 200 && json != null) {
             JSONObject user = json.optJSONObject("user"), apps = json.optJSONObject("apps");
             if (user == null || apps == null) return;
             String who = user.optString("email", "") + "|" + user.optString("name", "");
             String before = prefs.getString("who", "");
-            if (!before.isEmpty() && !before.equals(who)) { dropPanes(); WebStorage.getInstance().deleteAllData(); Jobs.clear(this); }   // another person: nothing of the last one stays
+            if (!before.isEmpty() && !before.equals(who)) { dropPanes(); WebStorage.getInstance().deleteAllData(); Jobs.clear(this); returnTo = null; }   // another person: nothing of the last one stays
             userName = user.optString("name", "");
             List<SuiteLogic.Tool> now = SuiteLogic.enabled(apps.optBoolean("books"), apps.optBoolean("pdf"), apps.optBoolean("ai"), apps.optBoolean("aimedia"));
             boolean changed = !now.equals(enabled);
@@ -688,6 +727,8 @@ public class MainActivity extends Activity {
             if (signingIn) {
                 keepSignInView();
                 SuiteLogic.Tool only = SuiteLogic.openAfterSignIn(typedPassword, now);
+                if (returnTo != null && now.contains(returnTo)) only = returnTo;
+                returnTo = null;
                 if (waitingShare != null) takeShare();
                 else if (getIntent().getBooleanExtra("openAi", false) && now.contains(SuiteLogic.Tool.AI)) openTool(SuiteLogic.Tool.AI, null);
                 else if (only != null) openTool(only, null); else showHome();
@@ -760,6 +801,11 @@ public class MainActivity extends Activity {
 
     private void signedOut() {
         if (screen == Screen.SIGNIN) return;
+        if (screen == Screen.TOOL) returnTo = current;
+        else if (screen == Screen.PAGE) returnTo = cameFromTool ? current : null;
+        // signed out from the delete-account page: the account is gone, so nothing of it stays on the phone
+        if (checkDeleted || page != null && String.valueOf(page.web.getUrl()).contains("/delete-account")) { returnTo = null; forgetPerson(); }
+        checkDeleted = false;
         dropPanes();
         enabled = new ArrayList<>();
         knowAccess = false;
@@ -783,17 +829,24 @@ public class MainActivity extends Activity {
         cm.setCookie(SuiteLogic.BASE + "/", "ld_s=; Path=/; Max-Age=0; Secure");
         cm.setCookie(SuiteLogic.BASE + "/pdfstudio", "pdfs_session=; Path=/pdfstudio; Max-Age=0; Secure");
         cm.flush();
+        dropPanes();
+        forgetPerson();
+        returnTo = null;
+        enabled = new ArrayList<>();
+        knowAccess = false;
+        openSignIn();
+    }
+
+    /** Everything the app and the pages keep about the signed-in person (the app lock setting belongs to the phone and stays). */
+    private void forgetPerson() {
         prefs.edit().clear().apply();
         Jobs.clear(this);
         ((android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE)).cancelAll();
         gauge = "";
-        dropPanes();
+        userName = "";
         WebStorage.getInstance().deleteAllData();   // recent PDFs and drafts kept by the pages
         deleteFolder(new File(getCacheDir(), "shared"));
         deleteFolder(new File(getCacheDir(), "camera"));
-        enabled = new ArrayList<>();
-        knowAccess = false;
-        openSignIn();
     }
 
     private static void deleteFolder(File d) {
@@ -850,11 +903,16 @@ public class MainActivity extends Activity {
     }
 
     private void leavePage() {
+        // the account may have been deleted or signed out on that page: ask the website again
+        boolean account = page != null && !String.valueOf(page.web.getUrl()).contains("privacy");
+        final boolean deleting = page != null && String.valueOf(page.web.getUrl()).contains("/delete-account");
+        if (account && knowAccess) { if (deleting) checkDeleted = true; checkAccess(false); }
         if (page != null) { destroy(page); page = null; }
         if (current != null && panes.containsKey(current) && cameFromTool) show(Screen.TOOL); else showHome();
     }
 
     private boolean cameFromTool;
+    private boolean checkDeleted;             // just left the delete-account page: "signed out" now means the account is gone
 
     /** A link in one of our web views. true = we dealt with it, the web view must not load it. */
     private boolean link(Pane from, Uri uri) {
@@ -896,6 +954,7 @@ public class MainActivity extends Activity {
 
     private void reload(Pane p) {
         p.failed = false;
+        p.failedUrl = null;
         hideError(p);
         String u = p.web.getUrl();
         if (u == null || u.startsWith("about:") || u.startsWith("chrome-error:")) p.web.loadUrl(SuiteLogic.inApp(p == gate ? SIGNIN_URL : p.tool != null ? p.tool.url() : SuiteLogic.BASE + "/account"));
@@ -911,6 +970,9 @@ public class MainActivity extends Activity {
         s.setDatabaseEnabled(true);
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(false);
+        s.setAllowFileAccessFromFileURLs(false);
+        s.setAllowUniversalAccessFromFileURLs(false);
+        if (Build.VERSION.SDK_INT >= 26) s.setSafeBrowsingEnabled(true);
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         s.setSupportZoom(false);
@@ -922,6 +984,7 @@ public class MainActivity extends Activity {
     private Pane newPane(SuiteLogic.Tool tool, String kind) { return newPane(tool, kind, new WebView(this)); }
 
     private Pane newPane(SuiteLogic.Tool tool, String kind, final WebView web) {
+        trace("web view for " + kind);
         final Pane p = new Pane();
         p.tool = tool;
         p.web = web;
@@ -1086,8 +1149,8 @@ public class MainActivity extends Activity {
                 Object o = view.getTag();
                 if (!(o instanceof Pane)) return;
                 Pane p = (Pane) o;
-                p.failed = false;
-                hideError(p);
+                if (url != null && url.equals(p.failedUrl)) p.failedUrl = null;   // this is the error answer itself arriving
+                else { p.failed = false; hideError(p); }
                 // in case the page moved on without asking: signed in
                 if (p == gate && url != null && SuiteLogic.route(url).kind == SuiteLogic.Kind.ACCOUNT && "/account".equals(Uri.parse(url).getPath())) { view.stopLoading(); CookieManager.getInstance().flush(); checkAccess(true); }
             }
@@ -1105,18 +1168,20 @@ public class MainActivity extends Activity {
                 if (p.tool == SuiteLogic.Tool.PDF && view.getTitle() != null && view.getTitle().contains("Sign in")) checkAccess(false);
             }
             @Override public void doUpdateVisitedHistory(WebView view, String url, boolean reload) { updateBack(); }
-            @Override public void onReceivedError(WebView view, WebResourceRequest req, WebResourceError err) { if (req.isForMainFrame()) fail(view); }
-            @Override public void onReceivedHttpError(WebView view, WebResourceRequest req, WebResourceResponse resp) { if (req.isForMainFrame() && resp.getStatusCode() >= 500) fail(view); }
+            @Override public void onReceivedError(WebView view, WebResourceRequest req, WebResourceError err) { if (req.isForMainFrame()) fail(view, null); }
+            @Override public void onReceivedHttpError(WebView view, WebResourceRequest req, WebResourceResponse resp) { if (req.isForMainFrame() && resp.getStatusCode() >= 500) fail(view, req.getUrl().toString()); }
             @Override public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
                 // Android closed the page to free memory: start the screens again instead of crashing
+                trace("renderer gone, crashed=" + (Build.VERSION.SDK_INT >= 26 && detail.didCrash()));
                 ui.post(MainActivity.this::recreate);
                 return true;
             }
-            private void fail(WebView view) {
+            private void fail(WebView view, String errorAnswerFor) {
                 Object o = view.getTag();
                 if (!(o instanceof Pane)) return;
                 Pane p = (Pane) o;
                 p.failed = true;
+                p.failedUrl = errorAnswerFor;
                 showError(p);
             }
         };
@@ -1194,6 +1259,7 @@ public class MainActivity extends Activity {
     private void drop(Pane p) { p.web.setOnTouchListener(null); ViewGroup parent = (ViewGroup) p.web.getParent(); if (parent != null) parent.removeView(p.web); }
 
     private void destroy(Pane p) {
+        trace("web view gone " + (p.tool == null ? "page" : p.tool.name()));
         content.removeView(p.frame);
         drop(p);
         p.web.setTag(null);
@@ -1291,9 +1357,15 @@ public class MainActivity extends Activity {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) { requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_MIC); return; }
         voice.start(this, micLang, new Voice.Heard() {
             @Override public void words(String text, boolean last) { heard("words(" + JSONObject.quote(text) + "," + last + ")"); }
-            @Override public void error(String code) { heard("error(" + JSONObject.quote(code) + ")"); }
+            @Override public void error(String code) { if (code.equals("not-allowed")) micRefused(); else heard("error(" + JSONObject.quote(code) + ")"); }
             @Override public void end() { heard("end()"); }
         });
+    }
+
+    private void micRefused() {
+        files.toast("Turn on the microphone: Settings > Apps > Trivedi.");
+        heard("error('aborted')");   // the page stops listening without its own message
+        heard("end()");
     }
 
     private void heard(String call) {
@@ -1326,9 +1398,9 @@ public class MainActivity extends Activity {
         boolean ok = results.length > 0;
         for (int r : results) ok &= r == PackageManager.PERMISSION_GRANTED;
         if (req == REQ_MIC) {
-            if (ok && micPane != null) listen(micPane, micLang); else { heard("error('not-allowed')"); heard("end()"); }
+            if (ok && micPane != null) listen(micPane, micLang); else micRefused();
         } else if (req == REQ_WEB_PERM && pendingPerm != null) {
-            if (ok) pendingPerm.grant(pendingPerm.getResources()); else { pendingPerm.deny(); files.toast("Not allowed. You can allow it in Android Settings > Apps > Trivedi > Permissions."); }
+            if (ok) pendingPerm.grant(pendingPerm.getResources()); else { pendingPerm.deny(); files.toast("Not allowed. See Settings > Apps > Trivedi."); }
             pendingPerm = null;
         } else if (req == REQ_CAM_CHOOSER && pendingParams != null) {
             launchChooser(pendingParams, ok);
