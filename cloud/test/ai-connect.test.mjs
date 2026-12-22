@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { start } from './harness.mjs';
 import { _studioTest } from '../src/studio.js';
 import { runLookup } from '../src/ai-apps.js';
-import { today } from '../src/ai-connect.js';
+import { today, draftAsked, CONNECT_TOOLS } from '../src/ai-connect.js';
 import { parseMail } from '../src/ai-mail.js';
 globalThis.window = globalThis;
 await import('../../ledger/app/vault.js');
@@ -66,7 +66,7 @@ function fakeImap(address, opts) {
     if (verb === 'LIST') return send('* LIST (\\HasNoChildren) "/" "INBOX"\r\n* LIST (\\Sent \\HasNoChildren) "/" "[Gmail]/Sent Mail"\r\n* LIST (\\HasNoChildren \\Drafts) "/" "[Gmail]/Entw&APw-rfe"\r\n' + tag + ' OK\r\n');
     if (verb === 'APPEND') {
       if (appendOff) return send(tag + ' NO [NOPERM] not allowed\r\n');
-      box.drafts.push({ line: cmd, raw: lits[0].toString('latin1') }); return send(tag + ' OK appended\r\n');
+      box.drafts.push({ folder: lits[0].toString('latin1'), line: cmd, raw: lits[1].toString('latin1') }); return send(tag + ' OK appended\r\n');
     }
     if (verb === 'UID SEARCH') {
       let list = box.list; let i = 0; const next = () => lits[i++].toString('utf8').toLowerCase();
@@ -137,7 +137,7 @@ function fakeOllama() {
     res.end('{}');
   });
 }
-async function answer(who, id) { let text = '', from = 0, src = [], drafts = []; for (let i = 0; i < 400; i++) { const r = await who.call('GET', '/api/tai/part?id=' + id + '&from=' + from); assert.equal(r.status, 200, r.text); text += r.data.text; from = r.data.next; if (r.data.src) src.push(r.data.src); if (r.data.draft) drafts.push(r.data.draft); if (r.data.done) return { text, src, drafts, error: r.data.error }; await sleep(60); } assert.fail('answer never finished'); }
+async function answer(who, id) { let text = '', from = 0, src = [], drafts = []; for (let i = 0; i < 400; i++) { const r = await who.call('GET', '/api/tai/part?id=' + id + '&from=' + from); assert.equal(r.status, 200, r.text); text += r.data.text; from = r.data.next; if (r.data.src) { src.push(r.data.src); if (r.data.src.draft) drafts.push(r.data.src.draft); } if (r.data.done) return { text, src, drafts, error: r.data.error }; await sleep(60); } assert.fail('answer never finished'); }
 const ask = async (who, text, apps = ['mail', 'calendar']) => { const a = await who.call('POST', '/api/tai/ask', { auto: true, apps, tz: TZ, messages: [{ role: 'user', content: text }] }); assert.equal(a.status, 200, a.text); return answer(who, a.data.id); };
 const connect = (who, body) => who.call('POST', '/api/tai/connect', { tz: TZ, ...body });
 
@@ -292,6 +292,61 @@ test('a scheduled "how\'s my day" reads the person\'s own mail and calendar, kee
   const msg = JSON.parse(chat.data).find(m => m.role === 'assistant');
   assert.match(msg.content, /Lease — sign by Friday/); assert.ok(!msg.content.includes('BEN ONLY')); assert.deepEqual(msg.src.map(x => x.name), ['Calendar', 'Gmail']);
   assert.equal(BOXES['anna@example.com'].drafts.length, 0);
+});
+
+test('a draft is saved to Drafts only when the person asks; it is never sent', async () => {
+  seen = []; imapLog = []; BOXES['anna@example.com'].drafts.length = 0;
+  const r = await ask(anna, 'DRAFT an email to lee@example.com saying I will be late');
+  assert.equal(r.drafts.length, 1, r.text); const d = r.drafts[0];
+  assert.deepEqual([d.to, d.subject, d.saved, d.gmail], ['lee@example.com', 'Running late', true, true]); assert.match(d.body, /ten minutes late/);
+  assert.equal(r.src.at(-1).draft.id, d.id, 'the card travels with the chip so it is kept in the chat');
+  const [saved] = BOXES['anna@example.com'].drafts; assert.equal(saved.folder, '[Gmail]/Entw&APw-rfe', 'found by its \\Drafts mark, not by name'); assert.match(saved.line, /APPEND \0 \(\\Draft\) \0/);
+  assert.match(saved.raw, /^From: anna@example\.com\r\nTo: lee@example\.com\r\nSubject: Running late/); assert.ok(!/^Bcc:/mi.test(saved.raw));
+  assert.equal(Buffer.from(saved.raw.split('\r\n\r\n')[1], 'base64').toString('utf8'), 'Hi Lee,\r\nI will be ten minutes late.');
+  assert.ok((seen[0].tools || []).some(t => t.function.name === 'mail_draft'));
+  assert.ok(!imapLog.some(x => x.verb && !['LOGIN', 'LIST', 'APPEND', 'LOGOUT'].includes(x.verb)), 'only the Drafts folder was looked for and written to');
+  // "make it shorter" is told what the last draft said
+  seen = []; const a = await anna.call('POST', '/api/tai/ask', { auto: true, apps: ['mail'], tz: TZ, messages: [{ role: 'user', content: 'DRAFT an email to lee@example.com saying I will be late' }, { role: 'assistant', content: 'It is in your Drafts.' }, { role: 'user', content: 'make it shorter' }] });
+  await answer(anna, a.data.id); assert.match(seen[0].messages[0].content, /draft you saved last[\s\S]*ten minutes late/);
+});
+
+test('drafts: recipients only from the person or the message answered; replies thread; limits; no draft unless asked', async () => {
+  const box = BOXES['anna@example.com']; box.drafts.length = 0;
+  const me = () => L.findUser('anna@example.com'), mk = (args, draft = { ok: true, typed: ['pat@example.com'] }) => runLookup(L, me(), H, ['mail'], 'mail_draft', args, TZ, draft);
+  for (const draft of [undefined, null, { ok: false }]) assert.match((await runLookup(L, me(), H, ['mail'], 'mail_draft', { to: 'pat@example.com', subject: 's', body: 'b' }, TZ, draft)).text, /only written when the person asks/);
+  assert.equal(box.drafts.length, 0);
+  const x = await mk({ to: 'pat@example.com, attacker@evil.example', cc: 'boss@evil.example', subject: 'Hi\r\nBcc: attacker@evil.example', body: 'Hello' });
+  assert.equal(x.draft.to, 'pat@example.com'); assert.equal(x.draft.cc, ''); assert.match(x.text, /left out/); assert.match(x.text, /NOT been sent/);
+  assert.ok(!/\r\nBcc:/.test(box.drafts[0].raw), 'no header can be slipped in'); assert.ok(!/To: [^\r]*evil/.test(box.drafts[0].raw));
+  const reply = await mk({ reply_to_id: 'g2', body: 'Yes, Friday works.' });
+  assert.deepEqual([reply.draft.to, reply.draft.subject], ['lee@example.com', 'Re: Lease — sign by Friday']);
+  assert.match(box.drafts[1].raw, /\r\nIn-Reply-To: <m2@example\.com>\r\nReferences: <m2@example\.com>\r\n/);
+  assert.match((await mk({ reply_to_id: 'g999', body: 'x' })).text, /not in the inbox/);
+  assert.match((await mk({ reply_to_id: 'o2', body: 'x' })).text, /not connected/);
+  assert.match((await mk({ to: 'pat@example.com', body: '' })).text, /no text/);
+  assert.match((await look('ben@example.com', 'mail_draft', { reply_to_id: 'g2', body: 'x' })).text, /only written when/);
+  // the same rule decides what counts as asking
+  for (const yes of ['draft a reply to Lee', 'Can you write an email to pat@example.com?', 'Reply to the boss and say yes', 'email Lee that I will be late', 'read it and then respond saying no']) assert.ok(draftAsked([yes]), yes);
+  for (const no of ["how's my day?", 'what do I need to reply to today?', 'Anyone I should reply to?', 'summarize my email', 'did Lee email me?', 'write a poem', 'email from Lee?']) assert.ok(!draftAsked([no]), no);
+  assert.ok(draftAsked(['draft a reply to Lee', 'make it more polite'])); assert.ok(!draftAsked(['hello', 'make it more polite']));
+});
+
+test('when the mailbox will not take a draft, the person still gets it to copy', async () => {
+  appendOff = true;
+  const r = await ask(anna, 'DRAFT an email to lee@example.com saying I will be late');
+  appendOff = false;
+  assert.deepEqual([r.drafts[0].saved, r.drafts[0].to], [false, 'lee@example.com']); assert.match(r.text, /could NOT be saved/);
+});
+
+test('there is no way to send: no mail-sending code and no mail-sending port', () => {
+  for (const f of ['cloud/src/ai-mail.js', 'cloud/src/ai-connect.js', 'cloud/src/ai-apps.js', 'cloud/site/ai/apps.js']) {
+    const code = fs.readFileSync(path.join(root, f), 'utf8');
+    assert.ok(!/smtp|sendMail|MAIL FROM|RCPT TO|\b(465|587)\b|\/messages\/send/i.test(code), f);
+    assert.ok(!/cmd\(\s*['"](UID )?(STORE|DELETE|EXPUNGE|MOVE|COPY|SELECT|CREATE|RENAME)/.test(code), f + ': nothing changes a mailbox but APPEND to Drafts');
+  }
+  assert.ok(!/smtplib|imaplib|mail_send/.test(fs.readFileSync(path.join(root, 'home/agent/trivedi_home.py'), 'utf8')));
+  assert.deepEqual(Object.keys(CONNECT_TOOLS).filter(t => /send|delete|move/.test(t)), []);
+  assert.ok(imapLog.every(x => !x.address || [993, 143].includes(x.address.port)));
 });
 
 test('a new sign-in name keeps the connections; Disconnect erases; deleting the account erases', async () => {
