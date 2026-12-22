@@ -1,0 +1,27 @@
+webkit 18.2 playwright 1.49.1
+STEP FAILED ip15-p-app ledger-scan: locator.click: Timeout 9000ms exceeded.
+STEP FAILED ip15-p-app ai-report: locator.click: Element is not visible
+STEP FAILED ip15-p-app ai-drawer: locator.waitFor: Timeout 9000ms exceeded.
+ip15-p-app done in 142 s
+
+===== FINDINGS =====
+cut-off | pdf-home | button "Cloud"   [ip15-p-app]
+cut-off | pdf-share | button "Cloud"   [ip15-p-app]
+step-failed | ai-drawer | locator.waitFor: Timeout 9000ms exceeded.
+Call log:
+  - waiting for locator('#setdlg[open]') to be visible
+   [ip15-p-app]
+step-failed | ai-report | locator.click: Element is not visible
+Call log:
+  - waiting for locator('[data-report]').last()
+    - locator resolved to <button type="button" data-report="1797921554362">…</button>
+  - attempting click action
+    - scrolling into view if needed
+   [ip15-p-app]
+step-failed | ledger-scan | locator.click: Timeout 9000ms exceeded.
+Call log:
+  - waiting for getByRole('button', { name: 'Read it' })
+   [ip15-p-app]
+under-bottom-bar | pdf-tools | button.mh-tile "Find a tool" ends Npx the bottom, Npx is taken   [ip15-p-app]
+
+40 pictures

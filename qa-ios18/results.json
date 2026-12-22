@@ -1,0 +1,291 @@
+{
+ "engine": "webkit",
+ "version": "18.2",
+ "results": [
+  {
+   "cfg": "ip15-p-app",
+   "screen": "signin",
+   "file": "ip15-p-app--signin.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "signin-typing",
+   "file": "ip15-p-app--signin-typing.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "signin-twostep",
+   "file": "ip15-p-app--signin-twostep.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "account",
+   "file": "ip15-p-app--account.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "account-bottom",
+   "file": "ip15-p-app--account-bottom.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "delete-account",
+   "file": "ip15-p-app--delete-account.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "delete-confirm",
+   "file": "ip15-p-app--delete-confirm.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "ledger-home",
+   "file": "ip15-p-app--ledger-home.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "ledger-home-bottom",
+   "file": "ip15-p-app--ledger-home-bottom.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "ledger-companies",
+   "file": "ip15-p-app--ledger-companies.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "ledger-transactions",
+   "file": "ip15-p-app--ledger-transactions.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "ledger-edit",
+   "file": "ip15-p-app--ledger-edit.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "ledger-add-sheet",
+   "file": "ip15-p-app--ledger-add-sheet.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "ledger-add",
+   "file": "ip15-p-app--ledger-add.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "ledger-add-keyboard",
+   "file": "ip15-p-app--ledger-add-keyboard.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "ledger-scan",
+   "file": "ip15-p-app--ledger-scan.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "ledger-scan",
+   "issues": [
+    {
+     "kind": "step-failed",
+     "what": "locator.click: Timeout 9000ms exceeded.\nCall log:\n  - waiting for getByRole('button', { name: 'Read it' })\n"
+    }
+   ]
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "ledger-reports",
+   "file": "ip15-p-app--ledger-reports.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "ledger-more",
+   "file": "ip15-p-app--ledger-more.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "ledger-import",
+   "file": "ip15-p-app--ledger-import.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "ai-home",
+   "file": "ip15-p-app--ai-home.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "ai-streaming",
+   "file": "ip15-p-app--ai-streaming.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "ai-answer",
+   "file": "ip15-p-app--ai-answer.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "ai-keyboard",
+   "file": "ip15-p-app--ai-keyboard.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "ai-report",
+   "issues": [
+    {
+     "kind": "step-failed",
+     "what": "locator.click: Element is not visible\nCall log:\n  - waiting for locator('[data-report]').last()\n    - locator resolved to <button type=\"button\" data-report=\"1797921554362\">…</button>\n  - attempting click action\n    - scrolling into view if needed\n"
+    }
+   ]
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "ai-drawer",
+   "file": "ip15-p-app--ai-drawer.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "ai-drawer",
+   "issues": [
+    {
+     "kind": "step-failed",
+     "what": "locator.waitFor: Timeout 9000ms exceeded.\nCall log:\n  - waiting for locator('#setdlg[open]') to be visible\n"
+    }
+   ]
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "ai-tools",
+   "file": "ip15-p-app--ai-tools.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "ai-apps",
+   "file": "ip15-p-app--ai-apps.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "ai-code",
+   "file": "ip15-p-app--ai-code.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "pdf-home",
+   "file": "ip15-p-app--pdf-home.jpg",
+   "issues": [
+    {
+     "kind": "cut-off",
+     "what": "button \"Cloud\""
+    }
+   ]
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "pdf-scan-camera",
+   "file": "ip15-p-app--pdf-scan-camera.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "pdf-scan-shot",
+   "file": "ip15-p-app--pdf-scan-shot.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "pdf-viewer",
+   "file": "ip15-p-app--pdf-viewer.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "pdf-tools",
+   "file": "ip15-p-app--pdf-tools.jpg",
+   "issues": [
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.mh-tile \"Find a tool\" ends 7px from the bottom, 40px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "pdf-fill-sign",
+   "file": "ip15-p-app--pdf-fill-sign.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "pdf-signature",
+   "file": "ip15-p-app--pdf-signature.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "pdf-organize",
+   "file": "ip15-p-app--pdf-organize.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "pdf-esign-who",
+   "file": "ip15-p-app--pdf-esign-who.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "pdf-esign-boxes",
+   "file": "ip15-p-app--pdf-esign-boxes.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "pdf-row-menu",
+   "file": "ip15-p-app--pdf-row-menu.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "pdf-share",
+   "file": "ip15-p-app--pdf-share.jpg",
+   "issues": [
+    {
+     "kind": "cut-off",
+     "what": "button \"Cloud\""
+    }
+   ]
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "pdf-huge-page",
+   "file": "ip15-p-app--pdf-huge-page.jpg",
+   "issues": []
+  }
+ ]
+}

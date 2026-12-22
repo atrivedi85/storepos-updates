@@ -1,0 +1,12 @@
+PASS PdfStudio starts
+PASS PdfStudio: a PDF opens and draws on an older iPhone [51,76,204,255]
+PASS the signing page people are e-mailed is built the same way
+PASS sign-in boxes are 16px on a phone
+PASS Ledger Desk opens after sign-in
+PASS Ledger Desk add / edit window: every box is 16px (16 16 16 16 16 16 16)
+PASS TrivediAI: the message box stays 16px with small iPhone text
+PASS TrivediAI: the page behind the chat is dark (rgb(38, 38, 36))
+PASS TrivediAI: Settings can be reached on a phone turned sideways
+PASS TrivediAI: the microphone is offered when the AI PC can write down speech
+PASS PdfStudio uses the visible height (100dvh)
+11 checks passed

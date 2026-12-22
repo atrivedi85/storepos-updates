@@ -1,0 +1,3650 @@
+{
+ "engine": "webkit",
+ "version": "26.6",
+ "results": [
+  {
+   "cfg": "ipad-p-web",
+   "screen": "signin",
+   "file": "ipad-p-web--signin.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-p-web",
+   "screen": "signin-typing",
+   "file": "ipad-p-web--signin-typing.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-p-web",
+   "screen": "signin-twostep",
+   "file": "ipad-p-web--signin-twostep.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-p-web",
+   "screen": "account",
+   "file": "ipad-p-web--account.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-p-web",
+   "screen": "account-bottom",
+   "file": "ipad-p-web--account-bottom.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-p-web",
+   "screen": "delete-account",
+   "file": "ipad-p-web--delete-account.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-p-web",
+   "screen": "delete-confirm",
+   "file": "ipad-p-web--delete-confirm.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-p-web",
+   "screen": "ledger-home",
+   "file": "ipad-p-web--ledger-home.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#coSel \"Sample Bakery LLC Sample Motel\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select \"Dashboard period\""
+    }
+   ]
+  },
+  {
+   "cfg": "ipad-p-web",
+   "screen": "ledger-home-bottom",
+   "file": "ipad-p-web--ledger-home-bottom.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#coSel \"Sample Bakery LLC Sample Motel\""
+    },
+    {
+     "kind": "small-target",
+     "what": "54x20 button.link \"View all\""
+    }
+   ]
+  },
+  {
+   "cfg": "ipad-p-web",
+   "screen": "ledger-companies",
+   "file": "ipad-p-web--ledger-companies.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-p-web",
+   "screen": "ledger-transactions",
+   "file": "ipad-p-web--ledger-transactions.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#coSel \"Sample Bakery LLC Sample Motel\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#fAcct \"Account\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#fRange \"Date range\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px input#fQ.grow \"\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select.cat \"Category\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select.cat.uncat \"Category\""
+    },
+    {
+     "kind": "small-target",
+     "what": "86x20 button.link.payee \"Paper Depot\""
+    },
+    {
+     "kind": "small-target",
+     "what": "129x20 button.link.payee \"Card sales deposit\""
+    },
+    {
+     "kind": "small-target",
+     "what": "120x20 button.link.payee \"Sample Flour Mill\""
+    },
+    {
+     "kind": "small-target",
+     "what": "119x20 button.link.payee \"Corner Hardware\""
+    },
+    {
+     "kind": "small-target",
+     "what": "144x20 button.link.payee \"City Power and Light\""
+    }
+   ]
+  },
+  {
+   "cfg": "ipad-p-web",
+   "screen": "ledger-edit",
+   "file": "ipad-p-web--ledger-edit.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#coSel \"Sample Bakery LLC Sample Motel\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#fAcct \"Account\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#fRange \"Date range\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px input#fQ.grow \"\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select.cat \"Category\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select.cat.uncat \"Category\""
+    }
+   ]
+  },
+  {
+   "cfg": "ipad-p-web",
+   "screen": "ledger-add",
+   "file": "ipad-p-web--ledger-add.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#coSel \"Sample Bakery LLC Sample Motel\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#fAcct \"Account\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#fRange \"Date range\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px input#fQ.grow \"\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select.cat \"Category\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select.cat.uncat \"Category\""
+    }
+   ]
+  },
+  {
+   "cfg": "ipad-p-web",
+   "screen": "ledger-add-keyboard",
+   "file": "ipad-p-web--ledger-add-keyboard.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#coSel \"Sample Bakery LLC Sample Motel\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#fAcct \"Account\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#fRange \"Date range\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px input#fQ.grow \"\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select.cat \"Category\""
+    }
+   ]
+  },
+  {
+   "cfg": "ipad-p-web",
+   "screen": "ledger-scan",
+   "file": "ipad-p-web--ledger-scan.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#coSel \"Sample Bakery LLC Sample Motel\""
+    }
+   ]
+  },
+  {
+   "cfg": "ipad-p-web",
+   "screen": "ledger-scan-review",
+   "file": "ipad-p-web--ledger-scan-review.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#coSel \"Sample Bakery LLC Sample Motel\""
+    }
+   ]
+  },
+  {
+   "cfg": "ipad-p-web",
+   "screen": "ledger-reports",
+   "file": "ipad-p-web--ledger-reports.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#coSel \"Sample Bakery LLC Sample Motel\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#rRange \"Report period\""
+    },
+    {
+     "kind": "small-target",
+     "what": "35x19 button.link \"Sales\""
+    },
+    {
+     "kind": "small-target",
+     "what": "157x19 button.link \"Advertising & Marketing\""
+    },
+    {
+     "kind": "small-target",
+     "what": "75x19 button.link \"Auto & Fuel\""
+    },
+    {
+     "kind": "small-target",
+     "what": "115x19 button.link \"Bank & Card Fees\""
+    },
+    {
+     "kind": "small-target",
+     "what": "76x19 button.link \"Contractors\""
+    },
+    {
+     "kind": "small-target",
+     "what": "98x19 button.link \"Dining & Meals\""
+    },
+    {
+     "kind": "small-target",
+     "what": "62x19 button.link \"Groceries\""
+    },
+    {
+     "kind": "small-target",
+     "what": "154x19 button.link \"Uncategorized Expense\""
+    }
+   ]
+  },
+  {
+   "cfg": "ipad-p-web",
+   "screen": "ledger-import",
+   "file": "ipad-p-web--ledger-import.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#coSel \"Sample Bakery LLC Sample Motel\""
+    }
+   ]
+  },
+  {
+   "cfg": "ipad-p-web",
+   "screen": "ai-home",
+   "file": "ipad-p-web--ai-home.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#proj.tsel \"Project for this chat\""
+    }
+   ]
+  },
+  {
+   "cfg": "ipad-p-web",
+   "screen": "ai-streaming",
+   "file": "ipad-p-web--ai-streaming.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#proj.tsel \"Project for this chat\""
+    }
+   ]
+  },
+  {
+   "cfg": "ipad-p-web",
+   "screen": "ai-answer",
+   "file": "ipad-p-web--ai-answer.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#proj.tsel \"Project for this chat\""
+    }
+   ]
+  },
+  {
+   "cfg": "ipad-p-web",
+   "screen": "ai-keyboard",
+   "file": "ipad-p-web--ai-keyboard.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#proj.tsel \"Project for this chat\""
+    }
+   ]
+  },
+  {
+   "cfg": "ipad-p-web",
+   "screen": "ai-report",
+   "file": "ipad-p-web--ai-report.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "15.0px textarea#rNote \"\""
+    }
+   ]
+  },
+  {
+   "cfg": "ipad-p-web",
+   "screen": "ai-drawer",
+   "file": "ipad-p-web--ai-drawer.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.5px input#find.tvfind \"Search chats\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#proj.tsel \"Project for this chat\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "a \"My account\" ends 14px from the bottom, 20px is taken"
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "a \"Android app\" ends 14px from the bottom, 20px is taken"
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "a \"Desktop app\" ends 14px from the bottom, 20px is taken"
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "a \"Home\" ends 14px from the bottom, 20px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "ipad-p-web",
+   "screen": "ai-settings",
+   "file": "ipad-p-web--ai-settings.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-p-web",
+   "screen": "ai-tools",
+   "file": "ipad-p-web--ai-tools.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#proj.tsel \"Project for this chat\""
+    }
+   ]
+  },
+  {
+   "cfg": "ipad-p-web",
+   "screen": "ai-apps",
+   "file": "ipad-p-web--ai-apps.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-p-web",
+   "screen": "ai-code",
+   "file": "ipad-p-web--ai-code.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-p-web",
+   "screen": "pdf-home",
+   "file": "ipad-p-web--pdf-home.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-p-web",
+   "screen": "pdf-scan-camera",
+   "file": "ipad-p-web--pdf-scan-camera.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-p-web",
+   "screen": "pdf-scan-shot",
+   "file": "ipad-p-web--pdf-scan-shot.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-p-web",
+   "screen": "pdf-viewer",
+   "file": "ipad-p-web--pdf-viewer.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-p-web",
+   "screen": "pdf-tools",
+   "file": "ipad-p-web--pdf-tools.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-p-web",
+   "screen": "pdf-fill-sign",
+   "file": "ipad-p-web--pdf-fill-sign.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-p-web",
+   "screen": "pdf-signature",
+   "file": "ipad-p-web--pdf-signature.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-p-web",
+   "screen": "pdf-organize",
+   "file": "ipad-p-web--pdf-organize.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-p-web",
+   "screen": "pdf-esign-who",
+   "file": "ipad-p-web--pdf-esign-who.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-p-web",
+   "screen": "pdf-esign-boxes",
+   "file": "ipad-p-web--pdf-esign-boxes.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-p-web",
+   "screen": "pdf-row-menu",
+   "file": "ipad-p-web--pdf-row-menu.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-p-web",
+   "screen": "pdf-share",
+   "file": "ipad-p-web--pdf-share.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-p-web",
+   "screen": "pdf-huge-page",
+   "file": "ipad-p-web--pdf-huge-page.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-p-web",
+   "screen": "private-ledger",
+   "file": "ipad-p-web--private-ledger.jpg",
+   "issues": [
+    {
+     "kind": "small-target",
+     "what": "58x20 button#ulOut.link \"Sign out\""
+    }
+   ]
+  },
+  {
+   "cfg": "ipad-p-web",
+   "screen": "private-ai",
+   "file": "ipad-p-web--private-ai.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#proj.tsel \"Project for this chat\""
+    }
+   ]
+  },
+  {
+   "cfg": "ipad-p-web",
+   "screen": "private-pdf",
+   "file": "ipad-p-web--private-pdf.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-p-app",
+   "screen": "signin",
+   "file": "ipad-p-app--signin.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-p-app",
+   "screen": "signin-typing",
+   "file": "ipad-p-app--signin-typing.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-p-app",
+   "screen": "signin-twostep",
+   "file": "ipad-p-app--signin-twostep.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-p-app",
+   "screen": "account",
+   "file": "ipad-p-app--account.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-p-app",
+   "screen": "account-bottom",
+   "file": "ipad-p-app--account-bottom.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-p-app",
+   "screen": "delete-account",
+   "file": "ipad-p-app--delete-account.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-p-app",
+   "screen": "delete-confirm",
+   "file": "ipad-p-app--delete-confirm.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-p-app",
+   "screen": "ledger-home",
+   "file": "ipad-p-app--ledger-home.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#coSel \"Sample Bakery LLC Sample Motel\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select \"Dashboard period\""
+    }
+   ]
+  },
+  {
+   "cfg": "ipad-p-app",
+   "screen": "ledger-home-bottom",
+   "file": "ipad-p-app--ledger-home-bottom.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#coSel \"Sample Bakery LLC Sample Motel\""
+    },
+    {
+     "kind": "small-target",
+     "what": "54x20 button.link \"View all\""
+    }
+   ]
+  },
+  {
+   "cfg": "ipad-p-app",
+   "screen": "ledger-companies",
+   "file": "ipad-p-app--ledger-companies.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-p-app",
+   "screen": "ledger-transactions",
+   "file": "ipad-p-app--ledger-transactions.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#coSel \"Sample Bakery LLC Sample Motel\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#fAcct \"Account\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#fRange \"Date range\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px input#fQ.grow \"\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select.cat \"Category\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select.cat.uncat \"Category\""
+    },
+    {
+     "kind": "small-target",
+     "what": "86x20 button.link.payee \"Paper Depot\""
+    },
+    {
+     "kind": "small-target",
+     "what": "129x20 button.link.payee \"Card sales deposit\""
+    },
+    {
+     "kind": "small-target",
+     "what": "120x20 button.link.payee \"Sample Flour Mill\""
+    },
+    {
+     "kind": "small-target",
+     "what": "119x20 button.link.payee \"Corner Hardware\""
+    },
+    {
+     "kind": "small-target",
+     "what": "144x20 button.link.payee \"City Power and Light\""
+    }
+   ]
+  },
+  {
+   "cfg": "ipad-p-app",
+   "screen": "ledger-edit",
+   "file": "ipad-p-app--ledger-edit.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#coSel \"Sample Bakery LLC Sample Motel\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#fAcct \"Account\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#fRange \"Date range\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px input#fQ.grow \"\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select.cat \"Category\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select.cat.uncat \"Category\""
+    }
+   ]
+  },
+  {
+   "cfg": "ipad-p-app",
+   "screen": "ledger-add",
+   "file": "ipad-p-app--ledger-add.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#coSel \"Sample Bakery LLC Sample Motel\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#fAcct \"Account\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#fRange \"Date range\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px input#fQ.grow \"\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select.cat \"Category\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select.cat.uncat \"Category\""
+    }
+   ]
+  },
+  {
+   "cfg": "ipad-p-app",
+   "screen": "ledger-add-keyboard",
+   "file": "ipad-p-app--ledger-add-keyboard.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#coSel \"Sample Bakery LLC Sample Motel\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#fAcct \"Account\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#fRange \"Date range\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px input#fQ.grow \"\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select.cat \"Category\""
+    }
+   ]
+  },
+  {
+   "cfg": "ipad-p-app",
+   "screen": "ledger-scan",
+   "file": "ipad-p-app--ledger-scan.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#coSel \"Sample Bakery LLC Sample Motel\""
+    }
+   ]
+  },
+  {
+   "cfg": "ipad-p-app",
+   "screen": "ledger-scan-review",
+   "file": "ipad-p-app--ledger-scan-review.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#coSel \"Sample Bakery LLC Sample Motel\""
+    }
+   ]
+  },
+  {
+   "cfg": "ipad-p-app",
+   "screen": "ledger-reports",
+   "file": "ipad-p-app--ledger-reports.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#coSel \"Sample Bakery LLC Sample Motel\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#rRange \"Report period\""
+    },
+    {
+     "kind": "small-target",
+     "what": "35x19 button.link \"Sales\""
+    },
+    {
+     "kind": "small-target",
+     "what": "157x19 button.link \"Advertising & Marketing\""
+    },
+    {
+     "kind": "small-target",
+     "what": "75x19 button.link \"Auto & Fuel\""
+    },
+    {
+     "kind": "small-target",
+     "what": "115x19 button.link \"Bank & Card Fees\""
+    },
+    {
+     "kind": "small-target",
+     "what": "76x19 button.link \"Contractors\""
+    },
+    {
+     "kind": "small-target",
+     "what": "98x19 button.link \"Dining & Meals\""
+    },
+    {
+     "kind": "small-target",
+     "what": "62x19 button.link \"Groceries\""
+    },
+    {
+     "kind": "small-target",
+     "what": "154x19 button.link \"Uncategorized Expense\""
+    }
+   ]
+  },
+  {
+   "cfg": "ipad-p-app",
+   "screen": "ledger-import",
+   "file": "ipad-p-app--ledger-import.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#coSel \"Sample Bakery LLC Sample Motel\""
+    }
+   ]
+  },
+  {
+   "cfg": "ipad-p-app",
+   "screen": "ai-home",
+   "file": "ipad-p-app--ai-home.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#proj.tsel \"Project for this chat\""
+    }
+   ]
+  },
+  {
+   "cfg": "ipad-p-app",
+   "screen": "ai-streaming",
+   "file": "ipad-p-app--ai-streaming.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#proj.tsel \"Project for this chat\""
+    }
+   ]
+  },
+  {
+   "cfg": "ipad-p-app",
+   "screen": "ai-answer",
+   "file": "ipad-p-app--ai-answer.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#proj.tsel \"Project for this chat\""
+    }
+   ]
+  },
+  {
+   "cfg": "ipad-p-app",
+   "screen": "ai-keyboard",
+   "file": "ipad-p-app--ai-keyboard.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#proj.tsel \"Project for this chat\""
+    }
+   ]
+  },
+  {
+   "cfg": "ipad-p-app",
+   "screen": "ai-report",
+   "file": "ipad-p-app--ai-report.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "15.0px textarea#rNote \"\""
+    }
+   ]
+  },
+  {
+   "cfg": "ipad-p-app",
+   "screen": "ai-drawer",
+   "file": "ipad-p-app--ai-drawer.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.5px input#find.tvfind \"Search chats\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#proj.tsel \"Project for this chat\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button#setBtn.me \"Settings\" ends 36px from the bottom, 40px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "ipad-p-app",
+   "screen": "ai-settings",
+   "file": "ipad-p-app--ai-settings.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-p-app",
+   "screen": "ai-tools",
+   "file": "ipad-p-app--ai-tools.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#proj.tsel \"Project for this chat\""
+    }
+   ]
+  },
+  {
+   "cfg": "ipad-p-app",
+   "screen": "ai-apps",
+   "file": "ipad-p-app--ai-apps.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-p-app",
+   "screen": "ai-code",
+   "file": "ipad-p-app--ai-code.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-p-app",
+   "screen": "pdf-home",
+   "file": "ipad-p-app--pdf-home.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-p-app",
+   "screen": "pdf-scan-camera",
+   "file": "ipad-p-app--pdf-scan-camera.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-p-app",
+   "screen": "pdf-scan-shot",
+   "file": "ipad-p-app--pdf-scan-shot.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-p-app",
+   "screen": "pdf-viewer",
+   "file": "ipad-p-app--pdf-viewer.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-p-app",
+   "screen": "pdf-tools",
+   "file": "ipad-p-app--pdf-tools.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-p-app",
+   "screen": "pdf-fill-sign",
+   "file": "ipad-p-app--pdf-fill-sign.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-p-app",
+   "screen": "pdf-signature",
+   "file": "ipad-p-app--pdf-signature.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-p-app",
+   "screen": "pdf-organize",
+   "file": "ipad-p-app--pdf-organize.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-p-app",
+   "screen": "pdf-esign-who",
+   "file": "ipad-p-app--pdf-esign-who.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-p-app",
+   "screen": "pdf-esign-boxes",
+   "file": "ipad-p-app--pdf-esign-boxes.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-p-app",
+   "screen": "pdf-row-menu",
+   "file": "ipad-p-app--pdf-row-menu.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-p-app",
+   "screen": "pdf-share",
+   "file": "ipad-p-app--pdf-share.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-p-app",
+   "screen": "pdf-huge-page",
+   "file": "ipad-p-app--pdf-huge-page.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-l-web",
+   "screen": "signin",
+   "file": "ipad-l-web--signin.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-l-web",
+   "screen": "signin-typing",
+   "file": "ipad-l-web--signin-typing.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-l-web",
+   "screen": "signin-twostep",
+   "file": "ipad-l-web--signin-twostep.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-l-web",
+   "screen": "account",
+   "file": "ipad-l-web--account.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-l-web",
+   "screen": "account-bottom",
+   "file": "ipad-l-web--account-bottom.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-l-web",
+   "screen": "delete-account",
+   "file": "ipad-l-web--delete-account.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-l-web",
+   "screen": "delete-confirm",
+   "file": "ipad-l-web--delete-confirm.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-l-web",
+   "screen": "ledger-home",
+   "file": "ipad-l-web--ledger-home.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-l-web",
+   "screen": "ledger-home-bottom",
+   "file": "ipad-l-web--ledger-home-bottom.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-l-web",
+   "screen": "ledger-companies",
+   "file": "ipad-l-web--ledger-companies.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-l-web",
+   "screen": "ledger-transactions",
+   "file": "ipad-l-web--ledger-transactions.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-l-web",
+   "screen": "ledger-edit",
+   "file": "ipad-l-web--ledger-edit.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-l-web",
+   "screen": "ledger-add",
+   "file": "ipad-l-web--ledger-add.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-l-web",
+   "screen": "ledger-add-keyboard",
+   "file": "ipad-l-web--ledger-add-keyboard.jpg",
+   "issues": [
+    {
+     "kind": "under-bottom-bar",
+     "what": "input#mMemo \"\" ends 2px from the bottom, 20px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "ipad-l-web",
+   "screen": "ledger-scan",
+   "file": "ipad-l-web--ledger-scan.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-l-web",
+   "screen": "ledger-scan-review",
+   "file": "ipad-l-web--ledger-scan-review.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-l-web",
+   "screen": "ledger-reports",
+   "file": "ipad-l-web--ledger-reports.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-l-web",
+   "screen": "ledger-import",
+   "file": "ipad-l-web--ledger-import.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-l-web",
+   "screen": "ai-home",
+   "file": "ipad-l-web--ai-home.jpg",
+   "issues": [
+    {
+     "kind": "under-bottom-bar",
+     "what": "a \"Home\" ends 14px from the bottom, 20px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "ipad-l-web",
+   "screen": "ai-streaming",
+   "file": "ipad-l-web--ai-streaming.jpg",
+   "issues": [
+    {
+     "kind": "under-bottom-bar",
+     "what": "a \"Home\" ends 14px from the bottom, 20px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "ipad-l-web",
+   "screen": "ai-answer",
+   "file": "ipad-l-web--ai-answer.jpg",
+   "issues": [
+    {
+     "kind": "under-bottom-bar",
+     "what": "a \"Home\" ends 14px from the bottom, 20px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "ipad-l-web",
+   "screen": "ai-keyboard",
+   "file": "ipad-l-web--ai-keyboard.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-l-web",
+   "screen": "ai-report",
+   "file": "ipad-l-web--ai-report.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-l-web",
+   "screen": "ai-drawer",
+   "file": "ipad-l-web--ai-drawer.jpg",
+   "issues": [
+    {
+     "kind": "under-bottom-bar",
+     "what": "a \"Home\" ends 14px from the bottom, 20px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "ipad-l-web",
+   "screen": "ai-settings",
+   "file": "ipad-l-web--ai-settings.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-l-web",
+   "screen": "ai-tools",
+   "file": "ipad-l-web--ai-tools.jpg",
+   "issues": [
+    {
+     "kind": "under-bottom-bar",
+     "what": "a \"Home\" ends 14px from the bottom, 20px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "ipad-l-web",
+   "screen": "ai-apps",
+   "file": "ipad-l-web--ai-apps.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-l-web",
+   "screen": "ai-code",
+   "file": "ipad-l-web--ai-code.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-l-web",
+   "screen": "pdf-home",
+   "file": "ipad-l-web--pdf-home.jpg",
+   "issues": [
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.tb.small \"Sign out\" ends 8px from the bottom, 20px is taken"
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.tb.icon-only \"\" ends 3px from the bottom, 20px is taken"
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "input#pageInput \"1\" ends 5px from the bottom, 20px is taken"
+    },
+    {
+     "kind": "light-controls",
+     "what": "dark screen without color-scheme:dark, phone controls show light: select#zoomSelect \"Fit width Fit page 50% 75% 100\""
+    }
+   ]
+  },
+  {
+   "cfg": "ipad-l-web",
+   "screen": "pdf-viewer",
+   "file": "ipad-l-web--pdf-viewer.jpg",
+   "issues": [
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.tb.small \"Sign out\" ends 8px from the bottom, 20px is taken"
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.tb.icon-only \"\" ends 3px from the bottom, 20px is taken"
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "input#pageInput \"1\" ends 5px from the bottom, 20px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "ipad-l-web",
+   "screen": "pdf-organize",
+   "file": "ipad-l-web--pdf-organize.jpg",
+   "issues": [
+    {
+     "kind": "light-controls",
+     "what": "dark screen without color-scheme:dark, phone controls show light: select#zoomSelect \"Fit width Fit page 50% 75% 100\", input.org-chk \"Choose page 1\", input.org-chk \"Choose page 2\""
+    }
+   ]
+  },
+  {
+   "cfg": "ipad-l-web",
+   "screen": "pdf-share",
+   "issues": [
+    {
+     "kind": "step-failed",
+     "what": "locator.click: Timeout 9000ms exceeded.\nCall log:\n  - waiting for locator('#mobBack')\n    - locator resolved to <button id=\"mobBack\" title=\"Back to Home\" aria-label=\"Back to Home\" class=\"tb icon-only mobonly\">…</button>\n  - attempting click action\n    2 × waiting for element to be visible, enabled a"
+    }
+   ]
+  },
+  {
+   "cfg": "ipad-l-web",
+   "screen": "pdf-huge-page",
+   "file": "ipad-l-web--pdf-huge-page.jpg",
+   "issues": [
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.tb.small \"Sign out\" ends 8px from the bottom, 20px is taken"
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.tb.icon-only \"\" ends 3px from the bottom, 20px is taken"
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "input#pageInput \"1\" ends 5px from the bottom, 20px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "ipad-l-app",
+   "screen": "signin",
+   "file": "ipad-l-app--signin.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-l-app",
+   "screen": "signin-typing",
+   "file": "ipad-l-app--signin-typing.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-l-app",
+   "screen": "signin-twostep",
+   "file": "ipad-l-app--signin-twostep.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-l-app",
+   "screen": "account",
+   "file": "ipad-l-app--account.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-l-app",
+   "screen": "account-bottom",
+   "file": "ipad-l-app--account-bottom.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-l-app",
+   "screen": "delete-account",
+   "file": "ipad-l-app--delete-account.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-l-app",
+   "screen": "delete-confirm",
+   "file": "ipad-l-app--delete-confirm.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-l-app",
+   "screen": "ledger-home",
+   "file": "ipad-l-app--ledger-home.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-l-app",
+   "screen": "ledger-home-bottom",
+   "file": "ipad-l-app--ledger-home-bottom.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-l-app",
+   "screen": "ledger-companies",
+   "file": "ipad-l-app--ledger-companies.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-l-app",
+   "screen": "ledger-transactions",
+   "file": "ipad-l-app--ledger-transactions.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-l-app",
+   "screen": "ledger-edit",
+   "file": "ipad-l-app--ledger-edit.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-l-app",
+   "screen": "ledger-add",
+   "file": "ipad-l-app--ledger-add.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-l-app",
+   "screen": "ledger-add-keyboard",
+   "file": "ipad-l-app--ledger-add-keyboard.jpg",
+   "issues": [
+    {
+     "kind": "under-bottom-bar",
+     "what": "input#mMemo \"\" ends 2px from the bottom, 40px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "ipad-l-app",
+   "screen": "ledger-scan",
+   "file": "ipad-l-app--ledger-scan.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-l-app",
+   "screen": "ledger-scan-review",
+   "file": "ipad-l-app--ledger-scan-review.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-l-app",
+   "screen": "ledger-reports",
+   "file": "ipad-l-app--ledger-reports.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-l-app",
+   "screen": "ledger-import",
+   "file": "ipad-l-app--ledger-import.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-l-app",
+   "screen": "ai-home",
+   "file": "ipad-l-app--ai-home.jpg",
+   "issues": [
+    {
+     "kind": "under-bottom-bar",
+     "what": "button#setBtn.me \"Settings\" ends 36px from the bottom, 40px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "ipad-l-app",
+   "screen": "ai-streaming",
+   "file": "ipad-l-app--ai-streaming.jpg",
+   "issues": [
+    {
+     "kind": "under-bottom-bar",
+     "what": "button#setBtn.me \"Settings\" ends 36px from the bottom, 40px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "ipad-l-app",
+   "screen": "ai-answer",
+   "file": "ipad-l-app--ai-answer.jpg",
+   "issues": [
+    {
+     "kind": "under-bottom-bar",
+     "what": "button#setBtn.me \"Settings\" ends 36px from the bottom, 40px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "ipad-l-app",
+   "screen": "ai-keyboard",
+   "file": "ipad-l-app--ai-keyboard.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-l-app",
+   "screen": "ai-report",
+   "file": "ipad-l-app--ai-report.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-l-app",
+   "screen": "ai-drawer",
+   "file": "ipad-l-app--ai-drawer.jpg",
+   "issues": [
+    {
+     "kind": "under-bottom-bar",
+     "what": "button#setBtn.me \"Settings\" ends 36px from the bottom, 40px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "ipad-l-app",
+   "screen": "ai-settings",
+   "file": "ipad-l-app--ai-settings.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-l-app",
+   "screen": "ai-tools",
+   "file": "ipad-l-app--ai-tools.jpg",
+   "issues": [
+    {
+     "kind": "under-bottom-bar",
+     "what": "button#setBtn.me \"Settings\" ends 36px from the bottom, 40px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "ipad-l-app",
+   "screen": "ai-apps",
+   "file": "ipad-l-app--ai-apps.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-l-app",
+   "screen": "ai-code",
+   "file": "ipad-l-app--ai-code.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-l-app",
+   "screen": "pdf-home",
+   "file": "ipad-l-app--pdf-home.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-l-app",
+   "screen": "pdf-scan-camera",
+   "file": "ipad-l-app--pdf-scan-camera.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-l-app",
+   "screen": "pdf-scan-shot",
+   "file": "ipad-l-app--pdf-scan-shot.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-l-app",
+   "screen": "pdf-viewer",
+   "file": "ipad-l-app--pdf-viewer.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-l-app",
+   "screen": "pdf-tools",
+   "file": "ipad-l-app--pdf-tools.jpg",
+   "issues": [
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.mh-tile \"Find a tool\" ends -15px from the bottom, 40px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "ipad-l-app",
+   "screen": "pdf-fill-sign",
+   "file": "ipad-l-app--pdf-fill-sign.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-l-app",
+   "screen": "pdf-signature",
+   "file": "ipad-l-app--pdf-signature.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-l-app",
+   "screen": "pdf-organize",
+   "file": "ipad-l-app--pdf-organize.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-l-app",
+   "screen": "pdf-esign-who",
+   "file": "ipad-l-app--pdf-esign-who.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-l-app",
+   "screen": "pdf-esign-boxes",
+   "file": "ipad-l-app--pdf-esign-boxes.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-l-app",
+   "screen": "pdf-row-menu",
+   "file": "ipad-l-app--pdf-row-menu.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-l-app",
+   "screen": "pdf-share",
+   "file": "ipad-l-app--pdf-share.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipad-l-app",
+   "screen": "pdf-huge-page",
+   "file": "ipad-l-app--pdf-huge-page.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-p-web",
+   "screen": "signin",
+   "file": "ipadpro-p-web--signin.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-p-web",
+   "screen": "signin-typing",
+   "file": "ipadpro-p-web--signin-typing.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-p-web",
+   "screen": "signin-twostep",
+   "file": "ipadpro-p-web--signin-twostep.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-p-web",
+   "screen": "account",
+   "file": "ipadpro-p-web--account.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-p-web",
+   "screen": "account-bottom",
+   "file": "ipadpro-p-web--account-bottom.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-p-web",
+   "screen": "delete-account",
+   "file": "ipadpro-p-web--delete-account.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-p-web",
+   "screen": "delete-confirm",
+   "file": "ipadpro-p-web--delete-confirm.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-p-web",
+   "screen": "ledger-home",
+   "file": "ipadpro-p-web--ledger-home.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#coSel \"Sample Bakery LLC Sample Motel\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select \"Dashboard period\""
+    },
+    {
+     "kind": "small-target",
+     "what": "107x17 button#wPw.link \"Change password\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button#w2fa.link \"Two-step sign-in\" ends 16px from the bottom, 20px is taken"
+    },
+    {
+     "kind": "small-target",
+     "what": "97x17 button#w2fa.link \"Two-step sign-in\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button#wOut.link \"Sign out\" ends 16px from the bottom, 20px is taken"
+    },
+    {
+     "kind": "small-target",
+     "what": "50x17 button#wOut.link \"Sign out\""
+    },
+    {
+     "kind": "small-target",
+     "what": "54x20 button.link \"View all\""
+    }
+   ]
+  },
+  {
+   "cfg": "ipadpro-p-web",
+   "screen": "ledger-home-bottom",
+   "file": "ipadpro-p-web--ledger-home-bottom.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#coSel \"Sample Bakery LLC Sample Motel\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select \"Dashboard period\""
+    },
+    {
+     "kind": "small-target",
+     "what": "107x17 button#wPw.link \"Change password\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button#w2fa.link \"Two-step sign-in\" ends 16px from the bottom, 20px is taken"
+    },
+    {
+     "kind": "small-target",
+     "what": "97x17 button#w2fa.link \"Two-step sign-in\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button#wOut.link \"Sign out\" ends 16px from the bottom, 20px is taken"
+    },
+    {
+     "kind": "small-target",
+     "what": "50x17 button#wOut.link \"Sign out\""
+    },
+    {
+     "kind": "small-target",
+     "what": "54x20 button.link \"View all\""
+    }
+   ]
+  },
+  {
+   "cfg": "ipadpro-p-web",
+   "screen": "ledger-companies",
+   "file": "ipadpro-p-web--ledger-companies.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-p-web",
+   "screen": "ledger-transactions",
+   "file": "ipadpro-p-web--ledger-transactions.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#coSel \"Sample Bakery LLC Sample Motel\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#fAcct \"Account\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#fRange \"Date range\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px input#fQ.grow \"\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select.cat \"Category\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select.cat.uncat \"Category\""
+    },
+    {
+     "kind": "small-target",
+     "what": "107x17 button#wPw.link \"Change password\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button#w2fa.link \"Two-step sign-in\" ends 16px from the bottom, 20px is taken"
+    },
+    {
+     "kind": "small-target",
+     "what": "97x17 button#w2fa.link \"Two-step sign-in\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button#wOut.link \"Sign out\" ends 16px from the bottom, 20px is taken"
+    },
+    {
+     "kind": "small-target",
+     "what": "50x17 button#wOut.link \"Sign out\""
+    },
+    {
+     "kind": "small-target",
+     "what": "86x20 button.link.payee \"Paper Depot\""
+    },
+    {
+     "kind": "small-target",
+     "what": "129x20 button.link.payee \"Card sales deposit\""
+    },
+    {
+     "kind": "small-target",
+     "what": "120x20 button.link.payee \"Sample Flour Mill\""
+    },
+    {
+     "kind": "small-target",
+     "what": "119x20 button.link.payee \"Corner Hardware\""
+    },
+    {
+     "kind": "small-target",
+     "what": "144x20 button.link.payee \"City Power and Light\""
+    }
+   ]
+  },
+  {
+   "cfg": "ipadpro-p-web",
+   "screen": "ledger-edit",
+   "file": "ipadpro-p-web--ledger-edit.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#coSel \"Sample Bakery LLC Sample Motel\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#fAcct \"Account\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#fRange \"Date range\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px input#fQ.grow \"\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select.cat \"Category\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select.cat.uncat \"Category\""
+    }
+   ]
+  },
+  {
+   "cfg": "ipadpro-p-web",
+   "screen": "ledger-add",
+   "file": "ipadpro-p-web--ledger-add.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#coSel \"Sample Bakery LLC Sample Motel\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#fAcct \"Account\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#fRange \"Date range\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px input#fQ.grow \"\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select.cat \"Category\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select.cat.uncat \"Category\""
+    }
+   ]
+  },
+  {
+   "cfg": "ipadpro-p-web",
+   "screen": "ledger-add-keyboard",
+   "file": "ipadpro-p-web--ledger-add-keyboard.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#coSel \"Sample Bakery LLC Sample Motel\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#fAcct \"Account\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#fRange \"Date range\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px input#fQ.grow \"\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select.cat \"Category\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select.cat.uncat \"Category\""
+    }
+   ]
+  },
+  {
+   "cfg": "ipadpro-p-web",
+   "screen": "ledger-scan",
+   "file": "ipadpro-p-web--ledger-scan.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#coSel \"Sample Bakery LLC Sample Motel\""
+    },
+    {
+     "kind": "small-target",
+     "what": "107x17 button#wPw.link \"Change password\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button#w2fa.link \"Two-step sign-in\" ends 16px from the bottom, 20px is taken"
+    },
+    {
+     "kind": "small-target",
+     "what": "97x17 button#w2fa.link \"Two-step sign-in\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button#wOut.link \"Sign out\" ends 16px from the bottom, 20px is taken"
+    },
+    {
+     "kind": "small-target",
+     "what": "50x17 button#wOut.link \"Sign out\""
+    }
+   ]
+  },
+  {
+   "cfg": "ipadpro-p-web",
+   "screen": "ledger-scan-review",
+   "file": "ipadpro-p-web--ledger-scan-review.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#coSel \"Sample Bakery LLC Sample Motel\""
+    },
+    {
+     "kind": "small-target",
+     "what": "107x17 button#wPw.link \"Change password\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button#w2fa.link \"Two-step sign-in\" ends 16px from the bottom, 20px is taken"
+    },
+    {
+     "kind": "small-target",
+     "what": "97x17 button#w2fa.link \"Two-step sign-in\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button#wOut.link \"Sign out\" ends 16px from the bottom, 20px is taken"
+    },
+    {
+     "kind": "small-target",
+     "what": "50x17 button#wOut.link \"Sign out\""
+    }
+   ]
+  },
+  {
+   "cfg": "ipadpro-p-web",
+   "screen": "ledger-reports",
+   "file": "ipadpro-p-web--ledger-reports.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#coSel \"Sample Bakery LLC Sample Motel\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#rRange \"Report period\""
+    },
+    {
+     "kind": "small-target",
+     "what": "107x17 button#wPw.link \"Change password\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button#w2fa.link \"Two-step sign-in\" ends 16px from the bottom, 20px is taken"
+    },
+    {
+     "kind": "small-target",
+     "what": "97x17 button#w2fa.link \"Two-step sign-in\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button#wOut.link \"Sign out\" ends 16px from the bottom, 20px is taken"
+    },
+    {
+     "kind": "small-target",
+     "what": "50x17 button#wOut.link \"Sign out\""
+    },
+    {
+     "kind": "small-target",
+     "what": "35x19 button.link \"Sales\""
+    },
+    {
+     "kind": "small-target",
+     "what": "157x19 button.link \"Advertising & Marketing\""
+    },
+    {
+     "kind": "small-target",
+     "what": "75x19 button.link \"Auto & Fuel\""
+    },
+    {
+     "kind": "small-target",
+     "what": "115x19 button.link \"Bank & Card Fees\""
+    },
+    {
+     "kind": "small-target",
+     "what": "76x19 button.link \"Contractors\""
+    },
+    {
+     "kind": "small-target",
+     "what": "98x19 button.link \"Dining & Meals\""
+    },
+    {
+     "kind": "small-target",
+     "what": "62x19 button.link \"Groceries\""
+    },
+    {
+     "kind": "small-target",
+     "what": "154x19 button.link \"Uncategorized Expense\""
+    }
+   ]
+  },
+  {
+   "cfg": "ipadpro-p-web",
+   "screen": "ledger-import",
+   "file": "ipadpro-p-web--ledger-import.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#coSel \"Sample Bakery LLC Sample Motel\""
+    },
+    {
+     "kind": "small-target",
+     "what": "107x17 button#wPw.link \"Change password\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button#w2fa.link \"Two-step sign-in\" ends 16px from the bottom, 20px is taken"
+    },
+    {
+     "kind": "small-target",
+     "what": "97x17 button#w2fa.link \"Two-step sign-in\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button#wOut.link \"Sign out\" ends 16px from the bottom, 20px is taken"
+    },
+    {
+     "kind": "small-target",
+     "what": "50x17 button#wOut.link \"Sign out\""
+    }
+   ]
+  },
+  {
+   "cfg": "ipadpro-p-web",
+   "screen": "ai-home",
+   "file": "ipadpro-p-web--ai-home.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.5px input#find.tvfind \"Search chats\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#proj.tsel \"Project for this chat\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "a \"Home\" ends 14px from the bottom, 20px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "ipadpro-p-web",
+   "screen": "ai-streaming",
+   "file": "ipadpro-p-web--ai-streaming.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.5px input#find.tvfind \"Search chats\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#proj.tsel \"Project for this chat\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "a \"Home\" ends 14px from the bottom, 20px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "ipadpro-p-web",
+   "screen": "ai-answer",
+   "file": "ipadpro-p-web--ai-answer.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.5px input#find.tvfind \"Search chats\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#proj.tsel \"Project for this chat\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "a \"Home\" ends 14px from the bottom, 20px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "ipadpro-p-web",
+   "screen": "ai-keyboard",
+   "file": "ipadpro-p-web--ai-keyboard.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.5px input#find.tvfind \"Search chats\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#proj.tsel \"Project for this chat\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "a \"Home\" ends 14px from the bottom, 20px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "ipadpro-p-web",
+   "screen": "ai-report",
+   "file": "ipadpro-p-web--ai-report.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "15.0px textarea#rNote \"\""
+    }
+   ]
+  },
+  {
+   "cfg": "ipadpro-p-web",
+   "screen": "ai-drawer",
+   "file": "ipadpro-p-web--ai-drawer.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.5px input#find.tvfind \"Search chats\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#proj.tsel \"Project for this chat\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "a \"Home\" ends 14px from the bottom, 20px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "ipadpro-p-web",
+   "screen": "ai-settings",
+   "file": "ipadpro-p-web--ai-settings.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-p-web",
+   "screen": "ai-tools",
+   "file": "ipadpro-p-web--ai-tools.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.5px input#find.tvfind \"Search chats\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#proj.tsel \"Project for this chat\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "a \"Home\" ends 14px from the bottom, 20px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "ipadpro-p-web",
+   "screen": "ai-apps",
+   "file": "ipadpro-p-web--ai-apps.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-p-web",
+   "screen": "ai-code",
+   "file": "ipadpro-p-web--ai-code.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-p-web",
+   "screen": "pdf-home",
+   "file": "ipadpro-p-web--pdf-home.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#zoomSelect \"Fit width Fit page 50% 75% 100\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "12.0px input#pageInput \"1\""
+    },
+    {
+     "kind": "small-target",
+     "what": "89x24 button.tb \"Edit images\""
+    },
+    {
+     "kind": "small-target",
+     "what": "96x24 button.tb \"AI scan tools\""
+    },
+    {
+     "kind": "small-target",
+     "what": "111x24 button.tb \"Recognize text\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.tb.small \"Sign out\" ends 8px from the bottom, 20px is taken"
+    },
+    {
+     "kind": "small-target",
+     "what": "70x15 button.tb.small \"Sign out\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.tb.icon-only \"\" ends 3px from the bottom, 20px is taken"
+    },
+    {
+     "kind": "small-target",
+     "what": "24x24 button.tb.icon-only \"\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "input#pageInput \"1\" ends 5px from the bottom, 20px is taken"
+    },
+    {
+     "kind": "light-controls",
+     "what": "dark screen without color-scheme:dark, phone controls show light: select#zoomSelect \"Fit width Fit page 50% 75% 100\""
+    }
+   ]
+  },
+  {
+   "cfg": "ipadpro-p-web",
+   "screen": "pdf-viewer",
+   "file": "ipadpro-p-web--pdf-viewer.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#zoomSelect \"Fit width Fit page 50% 75% 100\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "12.0px input#pageInput \"1\""
+    },
+    {
+     "kind": "small-target",
+     "what": "89x24 button.tb \"Edit images\""
+    },
+    {
+     "kind": "small-target",
+     "what": "96x24 button.tb \"AI scan tools\""
+    },
+    {
+     "kind": "small-target",
+     "what": "111x24 button.tb \"Recognize text\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.tb.small \"Sign out\" ends 8px from the bottom, 20px is taken"
+    },
+    {
+     "kind": "small-target",
+     "what": "70x15 button.tb.small \"Sign out\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.tb.icon-only \"\" ends 3px from the bottom, 20px is taken"
+    },
+    {
+     "kind": "small-target",
+     "what": "24x24 button.tb.icon-only \"\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "input#pageInput \"1\" ends 5px from the bottom, 20px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "ipadpro-p-web",
+   "screen": "pdf-organize",
+   "file": "ipadpro-p-web--pdf-organize.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#zoomSelect \"Fit width Fit page 50% 75% 100\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "12.0px input#pageInput \"1\""
+    },
+    {
+     "kind": "light-controls",
+     "what": "dark screen without color-scheme:dark, phone controls show light: select#zoomSelect \"Fit width Fit page 50% 75% 100\", input.org-chk \"Choose page 1\", input.org-chk \"Choose page 2\""
+    }
+   ]
+  },
+  {
+   "cfg": "ipadpro-p-web",
+   "screen": "pdf-share",
+   "issues": [
+    {
+     "kind": "step-failed",
+     "what": "locator.click: Timeout 9000ms exceeded.\nCall log:\n  - waiting for locator('#mobBack')\n    - locator resolved to <button id=\"mobBack\" title=\"Back to Home\" aria-label=\"Back to Home\" class=\"tb icon-only mobonly\">…</button>\n  - attempting click action\n    2 × waiting for element to be visible, enabled a"
+    }
+   ]
+  },
+  {
+   "cfg": "ipadpro-p-web",
+   "screen": "pdf-huge-page",
+   "file": "ipadpro-p-web--pdf-huge-page.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#zoomSelect \"Fit width Fit page 50% 75% 100\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "12.0px input#pageInput \"1\""
+    },
+    {
+     "kind": "small-target",
+     "what": "89x24 button.tb \"Edit images\""
+    },
+    {
+     "kind": "small-target",
+     "what": "96x24 button.tb \"AI scan tools\""
+    },
+    {
+     "kind": "small-target",
+     "what": "111x24 button.tb \"Recognize text\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.tb.small \"Sign out\" ends 8px from the bottom, 20px is taken"
+    },
+    {
+     "kind": "small-target",
+     "what": "70x15 button.tb.small \"Sign out\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.tb.icon-only \"\" ends 3px from the bottom, 20px is taken"
+    },
+    {
+     "kind": "small-target",
+     "what": "24x24 button.tb.icon-only \"\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "input#pageInput \"1\" ends 5px from the bottom, 20px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "ipadpro-p-web",
+   "screen": "private-ledger",
+   "file": "ipadpro-p-web--private-ledger.jpg",
+   "issues": [
+    {
+     "kind": "small-target",
+     "what": "58x20 button#ulOut.link \"Sign out\""
+    }
+   ]
+  },
+  {
+   "cfg": "ipadpro-p-web",
+   "screen": "private-ai",
+   "file": "ipadpro-p-web--private-ai.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.5px input#find.tvfind \"Search chats\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#proj.tsel \"Project for this chat\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "a \"Home\" ends 14px from the bottom, 20px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "ipadpro-p-web",
+   "screen": "private-pdf",
+   "file": "ipadpro-p-web--private-pdf.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#zoomSelect \"Fit width Fit page 50% 75% 100\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "12.0px input#pageInput \"1\""
+    },
+    {
+     "kind": "small-target",
+     "what": "89x24 button.tb \"Edit images\""
+    },
+    {
+     "kind": "small-target",
+     "what": "96x24 button.tb \"AI scan tools\""
+    },
+    {
+     "kind": "small-target",
+     "what": "111x24 button.tb \"Recognize text\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.tb.small \"Sign out\" ends 8px from the bottom, 20px is taken"
+    },
+    {
+     "kind": "small-target",
+     "what": "70x15 button.tb.small \"Sign out\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.tb.icon-only \"\" ends 3px from the bottom, 20px is taken"
+    },
+    {
+     "kind": "small-target",
+     "what": "24x24 button.tb.icon-only \"\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "input#pageInput \"1\" ends 5px from the bottom, 20px is taken"
+    },
+    {
+     "kind": "light-controls",
+     "what": "dark screen without color-scheme:dark, phone controls show light: select#zoomSelect \"Fit width Fit page 50% 75% 100\""
+    }
+   ]
+  },
+  {
+   "cfg": "ipadpro-p-app",
+   "screen": "signin",
+   "file": "ipadpro-p-app--signin.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-p-app",
+   "screen": "signin-typing",
+   "file": "ipadpro-p-app--signin-typing.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-p-app",
+   "screen": "signin-twostep",
+   "file": "ipadpro-p-app--signin-twostep.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-p-app",
+   "screen": "account",
+   "file": "ipadpro-p-app--account.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-p-app",
+   "screen": "account-bottom",
+   "file": "ipadpro-p-app--account-bottom.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-p-app",
+   "screen": "delete-account",
+   "file": "ipadpro-p-app--delete-account.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-p-app",
+   "screen": "delete-confirm",
+   "file": "ipadpro-p-app--delete-confirm.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-p-app",
+   "screen": "ledger-home",
+   "file": "ipadpro-p-app--ledger-home.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#coSel \"Sample Bakery LLC Sample Motel\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select \"Dashboard period\""
+    },
+    {
+     "kind": "small-target",
+     "what": "107x17 button#wPw.link \"Change password\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button#w2fa.link \"Two-step sign-in\" ends 16px from the bottom, 40px is taken"
+    },
+    {
+     "kind": "small-target",
+     "what": "97x17 button#w2fa.link \"Two-step sign-in\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button#wOut.link \"Sign out\" ends 16px from the bottom, 40px is taken"
+    },
+    {
+     "kind": "small-target",
+     "what": "50x17 button#wOut.link \"Sign out\""
+    },
+    {
+     "kind": "small-target",
+     "what": "54x20 button.link \"View all\""
+    }
+   ]
+  },
+  {
+   "cfg": "ipadpro-p-app",
+   "screen": "ledger-home-bottom",
+   "file": "ipadpro-p-app--ledger-home-bottom.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#coSel \"Sample Bakery LLC Sample Motel\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select \"Dashboard period\""
+    },
+    {
+     "kind": "small-target",
+     "what": "107x17 button#wPw.link \"Change password\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button#w2fa.link \"Two-step sign-in\" ends 16px from the bottom, 40px is taken"
+    },
+    {
+     "kind": "small-target",
+     "what": "97x17 button#w2fa.link \"Two-step sign-in\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button#wOut.link \"Sign out\" ends 16px from the bottom, 40px is taken"
+    },
+    {
+     "kind": "small-target",
+     "what": "50x17 button#wOut.link \"Sign out\""
+    },
+    {
+     "kind": "small-target",
+     "what": "54x20 button.link \"View all\""
+    }
+   ]
+  },
+  {
+   "cfg": "ipadpro-p-app",
+   "screen": "ledger-companies",
+   "file": "ipadpro-p-app--ledger-companies.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-p-app",
+   "screen": "ledger-transactions",
+   "file": "ipadpro-p-app--ledger-transactions.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#coSel \"Sample Bakery LLC Sample Motel\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#fAcct \"Account\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#fRange \"Date range\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px input#fQ.grow \"\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select.cat \"Category\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select.cat.uncat \"Category\""
+    },
+    {
+     "kind": "small-target",
+     "what": "107x17 button#wPw.link \"Change password\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button#w2fa.link \"Two-step sign-in\" ends 16px from the bottom, 40px is taken"
+    },
+    {
+     "kind": "small-target",
+     "what": "97x17 button#w2fa.link \"Two-step sign-in\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button#wOut.link \"Sign out\" ends 16px from the bottom, 40px is taken"
+    },
+    {
+     "kind": "small-target",
+     "what": "50x17 button#wOut.link \"Sign out\""
+    },
+    {
+     "kind": "small-target",
+     "what": "86x20 button.link.payee \"Paper Depot\""
+    },
+    {
+     "kind": "small-target",
+     "what": "129x20 button.link.payee \"Card sales deposit\""
+    },
+    {
+     "kind": "small-target",
+     "what": "120x20 button.link.payee \"Sample Flour Mill\""
+    },
+    {
+     "kind": "small-target",
+     "what": "119x20 button.link.payee \"Corner Hardware\""
+    },
+    {
+     "kind": "small-target",
+     "what": "144x20 button.link.payee \"City Power and Light\""
+    }
+   ]
+  },
+  {
+   "cfg": "ipadpro-p-app",
+   "screen": "ledger-edit",
+   "file": "ipadpro-p-app--ledger-edit.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#coSel \"Sample Bakery LLC Sample Motel\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#fAcct \"Account\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#fRange \"Date range\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px input#fQ.grow \"\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select.cat \"Category\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select.cat.uncat \"Category\""
+    }
+   ]
+  },
+  {
+   "cfg": "ipadpro-p-app",
+   "screen": "ledger-add",
+   "file": "ipadpro-p-app--ledger-add.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#coSel \"Sample Bakery LLC Sample Motel\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#fAcct \"Account\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#fRange \"Date range\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px input#fQ.grow \"\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select.cat \"Category\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select.cat.uncat \"Category\""
+    }
+   ]
+  },
+  {
+   "cfg": "ipadpro-p-app",
+   "screen": "ledger-add-keyboard",
+   "file": "ipadpro-p-app--ledger-add-keyboard.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#coSel \"Sample Bakery LLC Sample Motel\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#fAcct \"Account\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#fRange \"Date range\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px input#fQ.grow \"\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select.cat \"Category\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select.cat.uncat \"Category\""
+    }
+   ]
+  },
+  {
+   "cfg": "ipadpro-p-app",
+   "screen": "ledger-scan",
+   "file": "ipadpro-p-app--ledger-scan.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#coSel \"Sample Bakery LLC Sample Motel\""
+    },
+    {
+     "kind": "small-target",
+     "what": "107x17 button#wPw.link \"Change password\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button#w2fa.link \"Two-step sign-in\" ends 16px from the bottom, 40px is taken"
+    },
+    {
+     "kind": "small-target",
+     "what": "97x17 button#w2fa.link \"Two-step sign-in\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button#wOut.link \"Sign out\" ends 16px from the bottom, 40px is taken"
+    },
+    {
+     "kind": "small-target",
+     "what": "50x17 button#wOut.link \"Sign out\""
+    }
+   ]
+  },
+  {
+   "cfg": "ipadpro-p-app",
+   "screen": "ledger-scan-review",
+   "file": "ipadpro-p-app--ledger-scan-review.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#coSel \"Sample Bakery LLC Sample Motel\""
+    },
+    {
+     "kind": "small-target",
+     "what": "107x17 button#wPw.link \"Change password\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button#w2fa.link \"Two-step sign-in\" ends 16px from the bottom, 40px is taken"
+    },
+    {
+     "kind": "small-target",
+     "what": "97x17 button#w2fa.link \"Two-step sign-in\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button#wOut.link \"Sign out\" ends 16px from the bottom, 40px is taken"
+    },
+    {
+     "kind": "small-target",
+     "what": "50x17 button#wOut.link \"Sign out\""
+    }
+   ]
+  },
+  {
+   "cfg": "ipadpro-p-app",
+   "screen": "ledger-reports",
+   "file": "ipadpro-p-app--ledger-reports.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#coSel \"Sample Bakery LLC Sample Motel\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#rRange \"Report period\""
+    },
+    {
+     "kind": "small-target",
+     "what": "107x17 button#wPw.link \"Change password\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button#w2fa.link \"Two-step sign-in\" ends 16px from the bottom, 40px is taken"
+    },
+    {
+     "kind": "small-target",
+     "what": "97x17 button#w2fa.link \"Two-step sign-in\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button#wOut.link \"Sign out\" ends 16px from the bottom, 40px is taken"
+    },
+    {
+     "kind": "small-target",
+     "what": "50x17 button#wOut.link \"Sign out\""
+    },
+    {
+     "kind": "small-target",
+     "what": "35x19 button.link \"Sales\""
+    },
+    {
+     "kind": "small-target",
+     "what": "157x19 button.link \"Advertising & Marketing\""
+    },
+    {
+     "kind": "small-target",
+     "what": "75x19 button.link \"Auto & Fuel\""
+    },
+    {
+     "kind": "small-target",
+     "what": "115x19 button.link \"Bank & Card Fees\""
+    },
+    {
+     "kind": "small-target",
+     "what": "76x19 button.link \"Contractors\""
+    },
+    {
+     "kind": "small-target",
+     "what": "98x19 button.link \"Dining & Meals\""
+    },
+    {
+     "kind": "small-target",
+     "what": "62x19 button.link \"Groceries\""
+    },
+    {
+     "kind": "small-target",
+     "what": "154x19 button.link \"Uncategorized Expense\""
+    }
+   ]
+  },
+  {
+   "cfg": "ipadpro-p-app",
+   "screen": "ledger-import",
+   "file": "ipadpro-p-app--ledger-import.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#coSel \"Sample Bakery LLC Sample Motel\""
+    },
+    {
+     "kind": "small-target",
+     "what": "107x17 button#wPw.link \"Change password\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button#w2fa.link \"Two-step sign-in\" ends 16px from the bottom, 40px is taken"
+    },
+    {
+     "kind": "small-target",
+     "what": "97x17 button#w2fa.link \"Two-step sign-in\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button#wOut.link \"Sign out\" ends 16px from the bottom, 40px is taken"
+    },
+    {
+     "kind": "small-target",
+     "what": "50x17 button#wOut.link \"Sign out\""
+    }
+   ]
+  },
+  {
+   "cfg": "ipadpro-p-app",
+   "screen": "ai-home",
+   "file": "ipadpro-p-app--ai-home.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.5px input#find.tvfind \"Search chats\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#proj.tsel \"Project for this chat\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button#setBtn.me \"Settings\" ends 36px from the bottom, 40px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "ipadpro-p-app",
+   "screen": "ai-streaming",
+   "file": "ipadpro-p-app--ai-streaming.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.5px input#find.tvfind \"Search chats\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#proj.tsel \"Project for this chat\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button#setBtn.me \"Settings\" ends 36px from the bottom, 40px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "ipadpro-p-app",
+   "screen": "ai-answer",
+   "file": "ipadpro-p-app--ai-answer.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.5px input#find.tvfind \"Search chats\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#proj.tsel \"Project for this chat\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button#setBtn.me \"Settings\" ends 36px from the bottom, 40px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "ipadpro-p-app",
+   "screen": "ai-keyboard",
+   "file": "ipadpro-p-app--ai-keyboard.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.5px input#find.tvfind \"Search chats\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#proj.tsel \"Project for this chat\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button#setBtn.me \"Settings\" ends 36px from the bottom, 40px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "ipadpro-p-app",
+   "screen": "ai-report",
+   "file": "ipadpro-p-app--ai-report.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "15.0px textarea#rNote \"\""
+    }
+   ]
+  },
+  {
+   "cfg": "ipadpro-p-app",
+   "screen": "ai-drawer",
+   "file": "ipadpro-p-app--ai-drawer.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.5px input#find.tvfind \"Search chats\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#proj.tsel \"Project for this chat\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button#setBtn.me \"Settings\" ends 36px from the bottom, 40px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "ipadpro-p-app",
+   "screen": "ai-settings",
+   "file": "ipadpro-p-app--ai-settings.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-p-app",
+   "screen": "ai-tools",
+   "file": "ipadpro-p-app--ai-tools.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.5px input#find.tvfind \"Search chats\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#proj.tsel \"Project for this chat\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button#setBtn.me \"Settings\" ends 36px from the bottom, 40px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "ipadpro-p-app",
+   "screen": "ai-apps",
+   "file": "ipadpro-p-app--ai-apps.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-p-app",
+   "screen": "ai-code",
+   "file": "ipadpro-p-app--ai-code.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-p-app",
+   "screen": "pdf-home",
+   "file": "ipadpro-p-app--pdf-home.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-p-app",
+   "screen": "pdf-scan-camera",
+   "file": "ipadpro-p-app--pdf-scan-camera.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-p-app",
+   "screen": "pdf-scan-shot",
+   "file": "ipadpro-p-app--pdf-scan-shot.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-p-app",
+   "screen": "pdf-viewer",
+   "file": "ipadpro-p-app--pdf-viewer.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-p-app",
+   "screen": "pdf-tools",
+   "file": "ipadpro-p-app--pdf-tools.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-p-app",
+   "screen": "pdf-fill-sign",
+   "file": "ipadpro-p-app--pdf-fill-sign.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-p-app",
+   "screen": "pdf-signature",
+   "file": "ipadpro-p-app--pdf-signature.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-p-app",
+   "screen": "pdf-organize",
+   "file": "ipadpro-p-app--pdf-organize.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-p-app",
+   "screen": "pdf-esign-who",
+   "file": "ipadpro-p-app--pdf-esign-who.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-p-app",
+   "screen": "pdf-esign-boxes",
+   "file": "ipadpro-p-app--pdf-esign-boxes.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-p-app",
+   "screen": "pdf-row-menu",
+   "file": "ipadpro-p-app--pdf-row-menu.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-p-app",
+   "screen": "pdf-share",
+   "file": "ipadpro-p-app--pdf-share.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-p-app",
+   "screen": "pdf-huge-page",
+   "file": "ipadpro-p-app--pdf-huge-page.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-l-web",
+   "screen": "signin",
+   "file": "ipadpro-l-web--signin.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-l-web",
+   "screen": "signin-typing",
+   "file": "ipadpro-l-web--signin-typing.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-l-web",
+   "screen": "signin-twostep",
+   "file": "ipadpro-l-web--signin-twostep.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-l-web",
+   "screen": "account",
+   "file": "ipadpro-l-web--account.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-l-web",
+   "screen": "account-bottom",
+   "file": "ipadpro-l-web--account-bottom.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-l-web",
+   "screen": "delete-account",
+   "file": "ipadpro-l-web--delete-account.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-l-web",
+   "screen": "delete-confirm",
+   "file": "ipadpro-l-web--delete-confirm.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-l-web",
+   "screen": "ledger-home",
+   "file": "ipadpro-l-web--ledger-home.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-l-web",
+   "screen": "ledger-home-bottom",
+   "file": "ipadpro-l-web--ledger-home-bottom.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-l-web",
+   "screen": "ledger-companies",
+   "file": "ipadpro-l-web--ledger-companies.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-l-web",
+   "screen": "ledger-transactions",
+   "file": "ipadpro-l-web--ledger-transactions.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-l-web",
+   "screen": "ledger-edit",
+   "file": "ipadpro-l-web--ledger-edit.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-l-web",
+   "screen": "ledger-add",
+   "file": "ipadpro-l-web--ledger-add.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-l-web",
+   "screen": "ledger-add-keyboard",
+   "file": "ipadpro-l-web--ledger-add-keyboard.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-l-web",
+   "screen": "ledger-scan",
+   "file": "ipadpro-l-web--ledger-scan.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-l-web",
+   "screen": "ledger-scan-review",
+   "file": "ipadpro-l-web--ledger-scan-review.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-l-web",
+   "screen": "ledger-reports",
+   "file": "ipadpro-l-web--ledger-reports.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-l-web",
+   "screen": "ledger-import",
+   "file": "ipadpro-l-web--ledger-import.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-l-web",
+   "screen": "ai-home",
+   "file": "ipadpro-l-web--ai-home.jpg",
+   "issues": [
+    {
+     "kind": "under-bottom-bar",
+     "what": "a \"Home\" ends 14px from the bottom, 20px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "ipadpro-l-web",
+   "screen": "ai-streaming",
+   "file": "ipadpro-l-web--ai-streaming.jpg",
+   "issues": [
+    {
+     "kind": "under-bottom-bar",
+     "what": "a \"Home\" ends 14px from the bottom, 20px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "ipadpro-l-web",
+   "screen": "ai-answer",
+   "file": "ipadpro-l-web--ai-answer.jpg",
+   "issues": [
+    {
+     "kind": "under-bottom-bar",
+     "what": "a \"Home\" ends 14px from the bottom, 20px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "ipadpro-l-web",
+   "screen": "ai-keyboard",
+   "file": "ipadpro-l-web--ai-keyboard.jpg",
+   "issues": [
+    {
+     "kind": "under-bottom-bar",
+     "what": "a \"Home\" ends 14px from the bottom, 20px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "ipadpro-l-web",
+   "screen": "ai-report",
+   "file": "ipadpro-l-web--ai-report.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-l-web",
+   "screen": "ai-drawer",
+   "file": "ipadpro-l-web--ai-drawer.jpg",
+   "issues": [
+    {
+     "kind": "under-bottom-bar",
+     "what": "a \"Home\" ends 14px from the bottom, 20px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "ipadpro-l-web",
+   "screen": "ai-settings",
+   "file": "ipadpro-l-web--ai-settings.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-l-web",
+   "screen": "ai-tools",
+   "file": "ipadpro-l-web--ai-tools.jpg",
+   "issues": [
+    {
+     "kind": "under-bottom-bar",
+     "what": "a \"Home\" ends 14px from the bottom, 20px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "ipadpro-l-web",
+   "screen": "ai-apps",
+   "file": "ipadpro-l-web--ai-apps.jpg",
+   "issues": [
+    {
+     "kind": "under-bottom-bar",
+     "what": "button#appsClose.btn.line \"Close\" ends 18px from the bottom, 20px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "ipadpro-l-web",
+   "screen": "ai-code",
+   "file": "ipadpro-l-web--ai-code.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-l-web",
+   "screen": "pdf-home",
+   "file": "ipadpro-l-web--pdf-home.jpg",
+   "issues": [
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.tb.small \"Sign out\" ends 8px from the bottom, 20px is taken"
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.tb.icon-only \"\" ends 3px from the bottom, 20px is taken"
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "input#pageInput \"1\" ends 5px from the bottom, 20px is taken"
+    },
+    {
+     "kind": "light-controls",
+     "what": "dark screen without color-scheme:dark, phone controls show light: select#zoomSelect \"Fit width Fit page 50% 75% 100\""
+    }
+   ]
+  },
+  {
+   "cfg": "ipadpro-l-web",
+   "screen": "pdf-viewer",
+   "file": "ipadpro-l-web--pdf-viewer.jpg",
+   "issues": [
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.tb.small \"Sign out\" ends 8px from the bottom, 20px is taken"
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.tb.icon-only \"\" ends 3px from the bottom, 20px is taken"
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "input#pageInput \"1\" ends 5px from the bottom, 20px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "ipadpro-l-web",
+   "screen": "pdf-organize",
+   "file": "ipadpro-l-web--pdf-organize.jpg",
+   "issues": [
+    {
+     "kind": "light-controls",
+     "what": "dark screen without color-scheme:dark, phone controls show light: select#zoomSelect \"Fit width Fit page 50% 75% 100\", input.org-chk \"Choose page 1\", input.org-chk \"Choose page 2\""
+    }
+   ]
+  },
+  {
+   "cfg": "ipadpro-l-web",
+   "screen": "pdf-share",
+   "issues": [
+    {
+     "kind": "step-failed",
+     "what": "locator.click: Timeout 9000ms exceeded.\nCall log:\n  - waiting for locator('#mobBack')\n    - locator resolved to <button id=\"mobBack\" title=\"Back to Home\" aria-label=\"Back to Home\" class=\"tb icon-only mobonly\">…</button>\n  - attempting click action\n    2 × waiting for element to be visible, enabled a"
+    }
+   ]
+  },
+  {
+   "cfg": "ipadpro-l-web",
+   "screen": "pdf-huge-page",
+   "file": "ipadpro-l-web--pdf-huge-page.jpg",
+   "issues": [
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.tb.small \"Sign out\" ends 8px from the bottom, 20px is taken"
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.tb.icon-only \"\" ends 3px from the bottom, 20px is taken"
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "input#pageInput \"1\" ends 5px from the bottom, 20px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "ipadpro-l-app",
+   "screen": "signin",
+   "file": "ipadpro-l-app--signin.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-l-app",
+   "screen": "signin-typing",
+   "file": "ipadpro-l-app--signin-typing.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-l-app",
+   "screen": "signin-twostep",
+   "file": "ipadpro-l-app--signin-twostep.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-l-app",
+   "screen": "account",
+   "file": "ipadpro-l-app--account.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-l-app",
+   "screen": "account-bottom",
+   "file": "ipadpro-l-app--account-bottom.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-l-app",
+   "screen": "delete-account",
+   "file": "ipadpro-l-app--delete-account.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-l-app",
+   "screen": "delete-confirm",
+   "file": "ipadpro-l-app--delete-confirm.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-l-app",
+   "screen": "ledger-home",
+   "file": "ipadpro-l-app--ledger-home.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-l-app",
+   "screen": "ledger-home-bottom",
+   "file": "ipadpro-l-app--ledger-home-bottom.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-l-app",
+   "screen": "ledger-companies",
+   "file": "ipadpro-l-app--ledger-companies.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-l-app",
+   "screen": "ledger-transactions",
+   "file": "ipadpro-l-app--ledger-transactions.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-l-app",
+   "screen": "ledger-edit",
+   "file": "ipadpro-l-app--ledger-edit.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-l-app",
+   "screen": "ledger-add",
+   "file": "ipadpro-l-app--ledger-add.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-l-app",
+   "screen": "ledger-add-keyboard",
+   "file": "ipadpro-l-app--ledger-add-keyboard.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-l-app",
+   "screen": "ledger-scan",
+   "file": "ipadpro-l-app--ledger-scan.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-l-app",
+   "screen": "ledger-scan-review",
+   "file": "ipadpro-l-app--ledger-scan-review.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-l-app",
+   "screen": "ledger-reports",
+   "file": "ipadpro-l-app--ledger-reports.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-l-app",
+   "screen": "ledger-import",
+   "file": "ipadpro-l-app--ledger-import.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-l-app",
+   "screen": "ai-home",
+   "file": "ipadpro-l-app--ai-home.jpg",
+   "issues": [
+    {
+     "kind": "under-bottom-bar",
+     "what": "button#setBtn.me \"Settings\" ends 36px from the bottom, 40px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "ipadpro-l-app",
+   "screen": "ai-streaming",
+   "file": "ipadpro-l-app--ai-streaming.jpg",
+   "issues": [
+    {
+     "kind": "under-bottom-bar",
+     "what": "button#setBtn.me \"Settings\" ends 36px from the bottom, 40px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "ipadpro-l-app",
+   "screen": "ai-answer",
+   "file": "ipadpro-l-app--ai-answer.jpg",
+   "issues": [
+    {
+     "kind": "under-bottom-bar",
+     "what": "button#setBtn.me \"Settings\" ends 36px from the bottom, 40px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "ipadpro-l-app",
+   "screen": "ai-keyboard",
+   "file": "ipadpro-l-app--ai-keyboard.jpg",
+   "issues": [
+    {
+     "kind": "under-bottom-bar",
+     "what": "button#setBtn.me \"Settings\" ends 36px from the bottom, 40px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "ipadpro-l-app",
+   "screen": "ai-report",
+   "file": "ipadpro-l-app--ai-report.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-l-app",
+   "screen": "ai-drawer",
+   "file": "ipadpro-l-app--ai-drawer.jpg",
+   "issues": [
+    {
+     "kind": "under-bottom-bar",
+     "what": "button#setBtn.me \"Settings\" ends 36px from the bottom, 40px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "ipadpro-l-app",
+   "screen": "ai-settings",
+   "file": "ipadpro-l-app--ai-settings.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-l-app",
+   "screen": "ai-tools",
+   "file": "ipadpro-l-app--ai-tools.jpg",
+   "issues": [
+    {
+     "kind": "under-bottom-bar",
+     "what": "button#setBtn.me \"Settings\" ends 36px from the bottom, 40px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "ipadpro-l-app",
+   "screen": "ai-apps",
+   "file": "ipadpro-l-app--ai-apps.jpg",
+   "issues": [
+    {
+     "kind": "under-bottom-bar",
+     "what": "button#appsClose.btn.line \"Close\" ends 18px from the bottom, 40px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "ipadpro-l-app",
+   "screen": "ai-code",
+   "file": "ipadpro-l-app--ai-code.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-l-app",
+   "screen": "pdf-home",
+   "file": "ipadpro-l-app--pdf-home.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-l-app",
+   "screen": "pdf-scan-camera",
+   "file": "ipadpro-l-app--pdf-scan-camera.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-l-app",
+   "screen": "pdf-scan-shot",
+   "file": "ipadpro-l-app--pdf-scan-shot.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-l-app",
+   "screen": "pdf-viewer",
+   "file": "ipadpro-l-app--pdf-viewer.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-l-app",
+   "screen": "pdf-tools",
+   "file": "ipadpro-l-app--pdf-tools.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-l-app",
+   "screen": "pdf-fill-sign",
+   "file": "ipadpro-l-app--pdf-fill-sign.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-l-app",
+   "screen": "pdf-signature",
+   "file": "ipadpro-l-app--pdf-signature.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-l-app",
+   "screen": "pdf-organize",
+   "file": "ipadpro-l-app--pdf-organize.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-l-app",
+   "screen": "pdf-esign-who",
+   "file": "ipadpro-l-app--pdf-esign-who.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-l-app",
+   "screen": "pdf-esign-boxes",
+   "file": "ipadpro-l-app--pdf-esign-boxes.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-l-app",
+   "screen": "pdf-row-menu",
+   "file": "ipadpro-l-app--pdf-row-menu.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-l-app",
+   "screen": "pdf-share",
+   "file": "ipadpro-l-app--pdf-share.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ipadpro-l-app",
+   "screen": "pdf-huge-page",
+   "file": "ipadpro-l-app--pdf-huge-page.jpg",
+   "issues": []
+  }
+ ]
+}

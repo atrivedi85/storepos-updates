@@ -1,0 +1,4970 @@
+{
+ "engine": "webkit",
+ "version": "26.6",
+ "results": [
+  {
+   "cfg": "ip15-p-web",
+   "screen": "signin",
+   "file": "ip15-p-web--signin.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-web",
+   "screen": "signin-typing",
+   "file": "ip15-p-web--signin-typing.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-web",
+   "screen": "signin-twostep",
+   "file": "ip15-p-web--signin-twostep.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-web",
+   "screen": "account",
+   "file": "ip15-p-web--account.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-web",
+   "screen": "account-bottom",
+   "file": "ip15-p-web--account-bottom.jpg",
+   "issues": [
+    {
+     "kind": "white-bounce",
+     "what": "dark screen on a white page background (shows white when pulled past the edge)"
+    }
+   ]
+  },
+  {
+   "cfg": "ip15-p-web",
+   "screen": "delete-account",
+   "file": "ip15-p-web--delete-account.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-web",
+   "screen": "delete-confirm",
+   "file": "ip15-p-web--delete-confirm.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-web",
+   "screen": "ledger-home",
+   "file": "ip15-p-web--ledger-home.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-web",
+   "screen": "ledger-home-bottom",
+   "file": "ip15-p-web--ledger-home-bottom.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-web",
+   "screen": "ledger-companies",
+   "file": "ip15-p-web--ledger-companies.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-web",
+   "screen": "ledger-transactions",
+   "file": "ip15-p-web--ledger-transactions.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-web",
+   "screen": "ledger-edit",
+   "file": "ip15-p-web--ledger-edit.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-web",
+   "screen": "ledger-add-sheet",
+   "file": "ip15-p-web--ledger-add-sheet.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-web",
+   "screen": "ledger-add",
+   "file": "ip15-p-web--ledger-add.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-web",
+   "screen": "ledger-add-keyboard",
+   "file": "ip15-p-web--ledger-add-keyboard.jpg",
+   "issues": [
+    {
+     "kind": "under-bottom-bar",
+     "what": "input#mMemo \"\" ends -17px from the bottom, 34px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "ip15-p-web",
+   "screen": "ledger-scan",
+   "file": "ip15-p-web--ledger-scan.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-web",
+   "screen": "ledger-scan-review",
+   "file": "ip15-p-web--ledger-scan-review.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-web",
+   "screen": "ledger-reports",
+   "file": "ip15-p-web--ledger-reports.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-web",
+   "screen": "ledger-more",
+   "file": "ip15-p-web--ledger-more.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-web",
+   "screen": "ledger-import",
+   "file": "ip15-p-web--ledger-import.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-web",
+   "screen": "ai-home",
+   "file": "ip15-p-web--ai-home.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-web",
+   "screen": "ai-streaming",
+   "file": "ip15-p-web--ai-streaming.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-web",
+   "screen": "ai-answer",
+   "file": "ip15-p-web--ai-answer.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-web",
+   "screen": "ai-keyboard",
+   "file": "ip15-p-web--ai-keyboard.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-web",
+   "screen": "ai-report",
+   "file": "ip15-p-web--ai-report.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-web",
+   "screen": "ai-drawer",
+   "file": "ip15-p-web--ai-drawer.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-web",
+   "screen": "ai-settings",
+   "file": "ip15-p-web--ai-settings.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-web",
+   "screen": "ai-tools",
+   "file": "ip15-p-web--ai-tools.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-web",
+   "screen": "ai-apps",
+   "file": "ip15-p-web--ai-apps.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-web",
+   "screen": "ai-code",
+   "file": "ip15-p-web--ai-code.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-web",
+   "screen": "pdf-home",
+   "file": "ip15-p-web--pdf-home.jpg",
+   "issues": [
+    {
+     "kind": "cut-off",
+     "what": "button \"Cloud\""
+    }
+   ]
+  },
+  {
+   "cfg": "ip15-p-web",
+   "screen": "pdf-scan-camera",
+   "file": "ip15-p-web--pdf-scan-camera.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-web",
+   "screen": "pdf-scan-shot",
+   "file": "ip15-p-web--pdf-scan-shot.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-web",
+   "screen": "pdf-viewer",
+   "file": "ip15-p-web--pdf-viewer.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-web",
+   "screen": "pdf-tools",
+   "file": "ip15-p-web--pdf-tools.jpg",
+   "issues": [
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.mh-tile \"Find a tool\" ends 6px from the bottom, 34px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "ip15-p-web",
+   "screen": "pdf-fill-sign",
+   "file": "ip15-p-web--pdf-fill-sign.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-web",
+   "screen": "pdf-signature",
+   "file": "ip15-p-web--pdf-signature.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-web",
+   "screen": "pdf-organize",
+   "file": "ip15-p-web--pdf-organize.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-web",
+   "screen": "pdf-esign-who",
+   "file": "ip15-p-web--pdf-esign-who.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-web",
+   "screen": "pdf-esign-boxes",
+   "file": "ip15-p-web--pdf-esign-boxes.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-web",
+   "screen": "pdf-row-menu",
+   "file": "ip15-p-web--pdf-row-menu.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-web",
+   "screen": "pdf-share",
+   "file": "ip15-p-web--pdf-share.jpg",
+   "issues": [
+    {
+     "kind": "cut-off",
+     "what": "button \"Cloud\""
+    }
+   ]
+  },
+  {
+   "cfg": "ip15-p-web",
+   "screen": "pdf-huge-page",
+   "file": "ip15-p-web--pdf-huge-page.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-web",
+   "screen": "private-ledger",
+   "file": "ip15-p-web--private-ledger.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-web",
+   "screen": "private-ai",
+   "file": "ip15-p-web--private-ai.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-web",
+   "screen": "private-pdf",
+   "file": "ip15-p-web--private-pdf.jpg",
+   "issues": [
+    {
+     "kind": "cut-off",
+     "what": "button \"Cloud\""
+    }
+   ]
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "signin",
+   "file": "ip15-p-app--signin.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "signin-typing",
+   "file": "ip15-p-app--signin-typing.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "signin-twostep",
+   "file": "ip15-p-app--signin-twostep.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "account",
+   "file": "ip15-p-app--account.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "account-bottom",
+   "file": "ip15-p-app--account-bottom.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "delete-account",
+   "file": "ip15-p-app--delete-account.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "delete-confirm",
+   "file": "ip15-p-app--delete-confirm.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "ledger-home",
+   "file": "ip15-p-app--ledger-home.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "ledger-home-bottom",
+   "file": "ip15-p-app--ledger-home-bottom.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "ledger-companies",
+   "file": "ip15-p-app--ledger-companies.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "ledger-transactions",
+   "file": "ip15-p-app--ledger-transactions.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "ledger-edit",
+   "file": "ip15-p-app--ledger-edit.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "ledger-add-sheet",
+   "file": "ip15-p-app--ledger-add-sheet.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "ledger-add",
+   "file": "ip15-p-app--ledger-add.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "ledger-add-keyboard",
+   "file": "ip15-p-app--ledger-add-keyboard.jpg",
+   "issues": [
+    {
+     "kind": "under-bottom-bar",
+     "what": "input#mMemo \"\" ends -17px from the bottom, 40px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "ledger-scan",
+   "file": "ip15-p-app--ledger-scan.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "ledger-scan-review",
+   "file": "ip15-p-app--ledger-scan-review.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "ledger-reports",
+   "file": "ip15-p-app--ledger-reports.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "ledger-more",
+   "file": "ip15-p-app--ledger-more.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "ledger-import",
+   "file": "ip15-p-app--ledger-import.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "ai-home",
+   "file": "ip15-p-app--ai-home.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "ai-streaming",
+   "file": "ip15-p-app--ai-streaming.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "ai-answer",
+   "file": "ip15-p-app--ai-answer.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "ai-keyboard",
+   "file": "ip15-p-app--ai-keyboard.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "ai-report",
+   "file": "ip15-p-app--ai-report.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "ai-drawer",
+   "file": "ip15-p-app--ai-drawer.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "ai-settings",
+   "file": "ip15-p-app--ai-settings.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "ai-tools",
+   "file": "ip15-p-app--ai-tools.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "ai-apps",
+   "file": "ip15-p-app--ai-apps.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "ai-code",
+   "file": "ip15-p-app--ai-code.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "pdf-home",
+   "file": "ip15-p-app--pdf-home.jpg",
+   "issues": [
+    {
+     "kind": "cut-off",
+     "what": "button \"Cloud\""
+    }
+   ]
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "pdf-scan-camera",
+   "file": "ip15-p-app--pdf-scan-camera.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "pdf-scan-shot",
+   "file": "ip15-p-app--pdf-scan-shot.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "pdf-viewer",
+   "file": "ip15-p-app--pdf-viewer.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "pdf-tools",
+   "file": "ip15-p-app--pdf-tools.jpg",
+   "issues": [
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.mh-tile \"Find a tool\" ends 6px from the bottom, 40px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "pdf-fill-sign",
+   "file": "ip15-p-app--pdf-fill-sign.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "pdf-signature",
+   "file": "ip15-p-app--pdf-signature.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "pdf-organize",
+   "file": "ip15-p-app--pdf-organize.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "pdf-esign-who",
+   "file": "ip15-p-app--pdf-esign-who.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "pdf-esign-boxes",
+   "file": "ip15-p-app--pdf-esign-boxes.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "pdf-row-menu",
+   "file": "ip15-p-app--pdf-row-menu.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "pdf-share",
+   "file": "ip15-p-app--pdf-share.jpg",
+   "issues": [
+    {
+     "kind": "cut-off",
+     "what": "button \"Cloud\""
+    }
+   ]
+  },
+  {
+   "cfg": "ip15-p-app",
+   "screen": "pdf-huge-page",
+   "file": "ip15-p-app--pdf-huge-page.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-l-web",
+   "screen": "signin",
+   "file": "ip15-l-web--signin.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-l-web",
+   "screen": "signin-typing",
+   "file": "ip15-l-web--signin-typing.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-l-web",
+   "screen": "signin-twostep",
+   "file": "ip15-l-web--signin-twostep.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-l-web",
+   "screen": "account",
+   "file": "ip15-l-web--account.jpg",
+   "issues": [
+    {
+     "kind": "under-side-notch",
+     "what": "a.brand \"Trivedi POS\""
+    }
+   ]
+  },
+  {
+   "cfg": "ip15-l-web",
+   "screen": "account-bottom",
+   "file": "ip15-l-web--account-bottom.jpg",
+   "issues": [
+    {
+     "kind": "under-side-notch",
+     "what": "a.brand \"Trivedi POS\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "a \"Privacy policy (Store POS)\""
+    },
+    {
+     "kind": "white-bounce",
+     "what": "dark screen on a white page background (shows white when pulled past the edge)"
+    }
+   ]
+  },
+  {
+   "cfg": "ip15-l-web",
+   "screen": "delete-account",
+   "file": "ip15-l-web--delete-account.jpg",
+   "issues": [
+    {
+     "kind": "under-side-notch",
+     "what": "a.brand \"Trivedi POS\""
+    }
+   ]
+  },
+  {
+   "cfg": "ip15-l-web",
+   "screen": "delete-confirm",
+   "file": "ip15-l-web--delete-confirm.jpg",
+   "issues": [
+    {
+     "kind": "under-side-notch",
+     "what": "a.brand \"Trivedi POS\""
+    }
+   ]
+  },
+  {
+   "cfg": "ip15-l-web",
+   "screen": "ledger-home",
+   "file": "ip15-l-web--ledger-home.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#coSel \"Sample Bakery LLC Sample Motel\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select \"Dashboard period\""
+    }
+   ]
+  },
+  {
+   "cfg": "ip15-l-web",
+   "screen": "ledger-home-bottom",
+   "file": "ip15-l-web--ledger-home-bottom.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#coSel \"Sample Bakery LLC Sample Motel\""
+    }
+   ]
+  },
+  {
+   "cfg": "ip15-l-web",
+   "screen": "ledger-companies",
+   "file": "ip15-l-web--ledger-companies.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-l-web",
+   "screen": "ledger-transactions",
+   "file": "ip15-l-web--ledger-transactions.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#coSel \"Sample Bakery LLC Sample Motel\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#fAcct \"Account\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#fRange \"Date range\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px input#fQ.grow \"\""
+    }
+   ]
+  },
+  {
+   "cfg": "ip15-l-web",
+   "screen": "ledger-edit",
+   "file": "ip15-l-web--ledger-edit.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#coSel \"Sample Bakery LLC Sample Motel\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#fAcct \"Account\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#fRange \"Date range\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px input#fQ.grow \"\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "input#mOut \"33.40\" ends 0px from the bottom, 21px is taken"
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "input#mIn \"\" ends 0px from the bottom, 21px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "ip15-l-web",
+   "screen": "ledger-add",
+   "file": "ip15-l-web--ledger-add.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#coSel \"Sample Bakery LLC Sample Motel\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#fAcct \"Account\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#fRange \"Date range\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px input#fQ.grow \"\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "input#mOut \"\" ends 0px from the bottom, 21px is taken"
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "input#mIn \"\" ends 0px from the bottom, 21px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "ip15-l-web",
+   "screen": "ledger-add-keyboard",
+   "file": "ip15-l-web--ledger-add-keyboard.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#coSel \"Sample Bakery LLC Sample Motel\""
+    }
+   ]
+  },
+  {
+   "cfg": "ip15-l-web",
+   "screen": "ledger-scan",
+   "file": "ip15-l-web--ledger-scan.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#coSel \"Sample Bakery LLC Sample Motel\""
+    }
+   ]
+  },
+  {
+   "cfg": "ip15-l-web",
+   "screen": "ledger-scan-review",
+   "file": "ip15-l-web--ledger-scan-review.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#coSel \"Sample Bakery LLC Sample Motel\""
+    }
+   ]
+  },
+  {
+   "cfg": "ip15-l-web",
+   "screen": "ledger-reports",
+   "file": "ip15-l-web--ledger-reports.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#rRange \"Report period\""
+    }
+   ]
+  },
+  {
+   "cfg": "ip15-l-web",
+   "screen": "ledger-import",
+   "file": "ip15-l-web--ledger-import.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-l-web",
+   "screen": "ai-home",
+   "file": "ip15-l-web--ai-home.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#proj.tsel \"Project for this chat\""
+    }
+   ]
+  },
+  {
+   "cfg": "ip15-l-web",
+   "screen": "ai-streaming",
+   "file": "ip15-l-web--ai-streaming.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#proj.tsel \"Project for this chat\""
+    }
+   ]
+  },
+  {
+   "cfg": "ip15-l-web",
+   "screen": "ai-answer",
+   "file": "ip15-l-web--ai-answer.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#proj.tsel \"Project for this chat\""
+    }
+   ]
+  },
+  {
+   "cfg": "ip15-l-web",
+   "screen": "ai-keyboard",
+   "file": "ip15-l-web--ai-keyboard.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#proj.tsel \"Project for this chat\""
+    }
+   ]
+  },
+  {
+   "cfg": "ip15-l-web",
+   "screen": "ai-report",
+   "file": "ip15-l-web--ai-report.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "15.0px textarea#rNote \"\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "textarea#rNote \"\" ends -21px from the bottom, 21px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "ip15-l-web",
+   "screen": "ai-drawer",
+   "file": "ip15-l-web--ai-drawer.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.5px input#find.tvfind \"Search chats\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#proj.tsel \"Project for this chat\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.citem \"A very long chat title about t\" ends 6px from the bottom, 21px is taken"
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.ib.cdel \"Delete chat: A very long chat \" ends 9px from the bottom, 21px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "ip15-l-web",
+   "screen": "ai-settings",
+   "file": "ip15-l-web--ai-settings.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-l-web",
+   "screen": "ai-tools",
+   "file": "ip15-l-web--ai-tools.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#proj.tsel \"Project for this chat\""
+    }
+   ]
+  },
+  {
+   "cfg": "ip15-l-web",
+   "screen": "ai-apps",
+   "file": "ip15-l-web--ai-apps.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-l-web",
+   "screen": "ai-code",
+   "file": "ip15-l-web--ai-code.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-l-web",
+   "screen": "pdf-home",
+   "file": "ip15-l-web--pdf-home.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "12.0px input#pageInput \"1\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button#appsBtn.tb.icon-only \"Switch app\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button \"S\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.tb.small \"Sign out\" ends 8px from the bottom, 21px is taken"
+    },
+    {
+     "kind": "small-target",
+     "what": "70x15 button.tb.small \"Sign out\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.tb.icon-only \"\" ends 3px from the bottom, 21px is taken"
+    },
+    {
+     "kind": "small-target",
+     "what": "24x24 button.tb.icon-only \"\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "input#pageInput \"1\" ends 5px from the bottom, 21px is taken"
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button.tb.icon-only \"\""
+    }
+   ]
+  },
+  {
+   "cfg": "ip15-l-web",
+   "screen": "pdf-viewer",
+   "file": "ip15-l-web--pdf-viewer.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#zoomSelect \"Fit width Fit page 50% 75% 100\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "12.0px input#pageInput \"1\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button#appsBtn.tb.icon-only \"Switch app\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button \"S\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button \"Zoom in\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.tb.small \"Sign out\" ends 8px from the bottom, 21px is taken"
+    },
+    {
+     "kind": "small-target",
+     "what": "70x15 button.tb.small \"Sign out\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.tb.icon-only \"\" ends 3px from the bottom, 21px is taken"
+    },
+    {
+     "kind": "small-target",
+     "what": "24x24 button.tb.icon-only \"\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "input#pageInput \"1\" ends 5px from the bottom, 21px is taken"
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button.tb.icon-only \"\""
+    }
+   ]
+  },
+  {
+   "cfg": "ip15-l-web",
+   "screen": "pdf-organize",
+   "file": "ip15-l-web--pdf-organize.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#zoomSelect \"Fit width Fit page 50% 75% 100\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "12.0px input#pageInput \"1\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button#orgDone.btn.primary \"Done\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button.tb \"Select all\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button.tb \"Undo\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button.tb \"Redo\""
+    },
+    {
+     "kind": "cut-off",
+     "what": "button.tb \"Redo\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "input.org-chk \"Choose page 1\""
+    },
+    {
+     "kind": "light-controls",
+     "what": "dark screen without color-scheme:dark, phone controls show light: select#zoomSelect \"Fit width Fit page 50% 75% 100\", input.org-chk \"Choose page 1\", input.org-chk \"Choose page 2\""
+    }
+   ]
+  },
+  {
+   "cfg": "ip15-l-web",
+   "screen": "pdf-share",
+   "issues": [
+    {
+     "kind": "step-failed",
+     "what": "locator.click: Timeout 9000ms exceeded.\nCall log:\n  - waiting for locator('#mobBack')\n    - locator resolved to <button id=\"mobBack\" title=\"Back to Home\" aria-label=\"Back to Home\" class=\"tb icon-only mobonly\">…</button>\n  - attempting click action\n    2 × waiting for element to be visible, enabled a"
+    }
+   ]
+  },
+  {
+   "cfg": "ip15-l-web",
+   "screen": "pdf-huge-page",
+   "file": "ip15-l-web--pdf-huge-page.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#zoomSelect \"Fit width Fit page 50% 75% 100\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "12.0px input#pageInput \"1\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button#appsBtn.tb.icon-only \"Switch app\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button \"S\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button \"Zoom in\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.tb.small \"Sign out\" ends 8px from the bottom, 21px is taken"
+    },
+    {
+     "kind": "small-target",
+     "what": "70x15 button.tb.small \"Sign out\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.tb.icon-only \"\" ends 3px from the bottom, 21px is taken"
+    },
+    {
+     "kind": "small-target",
+     "what": "24x24 button.tb.icon-only \"\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "input#pageInput \"1\" ends 5px from the bottom, 21px is taken"
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button.tb.icon-only \"\""
+    }
+   ]
+  },
+  {
+   "cfg": "ip15-l-app",
+   "screen": "signin",
+   "file": "ip15-l-app--signin.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-l-app",
+   "screen": "signin-typing",
+   "file": "ip15-l-app--signin-typing.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-l-app",
+   "screen": "signin-twostep",
+   "file": "ip15-l-app--signin-twostep.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-l-app",
+   "screen": "account",
+   "file": "ip15-l-app--account.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-l-app",
+   "screen": "account-bottom",
+   "file": "ip15-l-app--account-bottom.jpg",
+   "issues": [
+    {
+     "kind": "under-side-notch",
+     "what": "button#revOthers.btn.danger \"Sign out all other devices\""
+    }
+   ]
+  },
+  {
+   "cfg": "ip15-l-app",
+   "screen": "delete-account",
+   "file": "ip15-l-app--delete-account.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-l-app",
+   "screen": "delete-confirm",
+   "file": "ip15-l-app--delete-confirm.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-l-app",
+   "screen": "ledger-home",
+   "file": "ip15-l-app--ledger-home.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#coSel \"Sample Bakery LLC Sample Motel\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select \"Dashboard period\""
+    }
+   ]
+  },
+  {
+   "cfg": "ip15-l-app",
+   "screen": "ledger-home-bottom",
+   "file": "ip15-l-app--ledger-home-bottom.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#coSel \"Sample Bakery LLC Sample Motel\""
+    }
+   ]
+  },
+  {
+   "cfg": "ip15-l-app",
+   "screen": "ledger-companies",
+   "file": "ip15-l-app--ledger-companies.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-l-app",
+   "screen": "ledger-transactions",
+   "file": "ip15-l-app--ledger-transactions.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#coSel \"Sample Bakery LLC Sample Motel\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#fAcct \"Account\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#fRange \"Date range\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px input#fQ.grow \"\""
+    }
+   ]
+  },
+  {
+   "cfg": "ip15-l-app",
+   "screen": "ledger-edit",
+   "file": "ip15-l-app--ledger-edit.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#coSel \"Sample Bakery LLC Sample Motel\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#fAcct \"Account\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#fRange \"Date range\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px input#fQ.grow \"\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "input#mOut \"33.40\" ends 0px from the bottom, 40px is taken"
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "input#mIn \"\" ends 0px from the bottom, 40px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "ip15-l-app",
+   "screen": "ledger-add",
+   "file": "ip15-l-app--ledger-add.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#coSel \"Sample Bakery LLC Sample Motel\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#fAcct \"Account\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#fRange \"Date range\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px input#fQ.grow \"\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "input#mOut \"\" ends 0px from the bottom, 40px is taken"
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "input#mIn \"\" ends 0px from the bottom, 40px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "ip15-l-app",
+   "screen": "ledger-add-keyboard",
+   "file": "ip15-l-app--ledger-add-keyboard.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#coSel \"Sample Bakery LLC Sample Motel\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "input#mPayee \"\" ends 20px from the bottom, 40px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "ip15-l-app",
+   "screen": "ledger-scan",
+   "file": "ip15-l-app--ledger-scan.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#coSel \"Sample Bakery LLC Sample Motel\""
+    }
+   ]
+  },
+  {
+   "cfg": "ip15-l-app",
+   "screen": "ledger-scan-review",
+   "file": "ip15-l-app--ledger-scan-review.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#coSel \"Sample Bakery LLC Sample Motel\""
+    }
+   ]
+  },
+  {
+   "cfg": "ip15-l-app",
+   "screen": "ledger-reports",
+   "file": "ip15-l-app--ledger-reports.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#rRange \"Report period\""
+    }
+   ]
+  },
+  {
+   "cfg": "ip15-l-app",
+   "screen": "ledger-import",
+   "file": "ip15-l-app--ledger-import.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-l-app",
+   "screen": "ai-home",
+   "file": "ip15-l-app--ai-home.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#proj.tsel \"Project for this chat\""
+    }
+   ]
+  },
+  {
+   "cfg": "ip15-l-app",
+   "screen": "ai-streaming",
+   "file": "ip15-l-app--ai-streaming.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#proj.tsel \"Project for this chat\""
+    }
+   ]
+  },
+  {
+   "cfg": "ip15-l-app",
+   "screen": "ai-answer",
+   "file": "ip15-l-app--ai-answer.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#proj.tsel \"Project for this chat\""
+    }
+   ]
+  },
+  {
+   "cfg": "ip15-l-app",
+   "screen": "ai-keyboard",
+   "file": "ip15-l-app--ai-keyboard.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#proj.tsel \"Project for this chat\""
+    }
+   ]
+  },
+  {
+   "cfg": "ip15-l-app",
+   "screen": "ai-report",
+   "file": "ip15-l-app--ai-report.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "15.0px textarea#rNote \"\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "textarea#rNote \"\" ends -21px from the bottom, 40px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "ip15-l-app",
+   "screen": "ai-drawer",
+   "file": "ip15-l-app--ai-drawer.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.5px input#find.tvfind \"Search chats\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#proj.tsel \"Project for this chat\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.citem \"What should the weekly special\" ends 5px from the bottom, 40px is taken"
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.ib.cdel \"Delete chat: What should the w\" ends 8px from the bottom, 40px is taken"
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.citem \"Weekly special ideas\" ends -32px from the bottom, 40px is taken"
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.ib.cdel \"Delete chat: Weekly special id\" ends -29px from the bottom, 40px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "ip15-l-app",
+   "screen": "ai-settings",
+   "file": "ip15-l-app--ai-settings.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-l-app",
+   "screen": "ai-tools",
+   "file": "ip15-l-app--ai-tools.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#proj.tsel \"Project for this chat\""
+    }
+   ]
+  },
+  {
+   "cfg": "ip15-l-app",
+   "screen": "ai-apps",
+   "file": "ip15-l-app--ai-apps.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-l-app",
+   "screen": "ai-code",
+   "file": "ip15-l-app--ai-code.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "ip15-l-app",
+   "screen": "pdf-home",
+   "file": "ip15-l-app--pdf-home.jpg",
+   "issues": [
+    {
+     "kind": "under-side-notch",
+     "what": "button#mhTools.mh-ico \"All tools\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button.on \"Recent\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button.mh-side \"Open a PDF\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button.mh-side \"From photos\""
+    }
+   ]
+  },
+  {
+   "cfg": "ip15-l-app",
+   "screen": "pdf-scan-camera",
+   "file": "ip15-l-app--pdf-scan-camera.jpg",
+   "issues": [
+    {
+     "kind": "under-side-notch",
+     "what": "button.scn-btn \"Close\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button.scn-btn.txt \"Photos\""
+    }
+   ]
+  },
+  {
+   "cfg": "ip15-l-app",
+   "screen": "pdf-scan-shot",
+   "file": "ip15-l-app--pdf-scan-shot.jpg",
+   "issues": [
+    {
+     "kind": "under-side-notch",
+     "what": "button.scn-btn \"Close\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button.scn-btn.txt \"Photos\""
+    }
+   ]
+  },
+  {
+   "cfg": "ip15-l-app",
+   "screen": "pdf-viewer",
+   "file": "ip15-l-app--pdf-viewer.jpg",
+   "issues": [
+    {
+     "kind": "under-side-notch",
+     "what": "button#mobBack.tb.icon-only \"Back to Home\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button#mdocShare.mh-ico \"Share\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button#mdocMore.mh-ico \"More\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button#mdocPage \"Page list\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button \"Comment\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button \"More\""
+    }
+   ]
+  },
+  {
+   "cfg": "ip15-l-app",
+   "screen": "pdf-tools",
+   "file": "ip15-l-app--pdf-tools.jpg",
+   "issues": [
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.mh-tile \"Page list\" ends -64px from the bottom, 40px is taken"
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.mh-tile \"Rotate\" ends -64px from the bottom, 40px is taken"
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.mh-tile \"Page tools\" ends -64px from the bottom, 40px is taken"
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.mh-tile \"Make smaller\" ends -64px from the bottom, 40px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "ip15-l-app",
+   "screen": "pdf-fill-sign",
+   "file": "ip15-l-app--pdf-fill-sign.jpg",
+   "issues": [
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.mh-tile \"Send for signature\" ends -64px from the bottom, 40px is taken"
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.mh-tile \"Signing requests\" ends -64px from the bottom, 40px is taken"
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.mh-tile \"Templates\" ends -64px from the bottom, 40px is taken"
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.mh-tile \"Email settings\" ends -64px from the bottom, 40px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "ip15-l-app",
+   "screen": "pdf-signature",
+   "file": "ip15-l-app--pdf-signature.jpg",
+   "issues": [
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.btn \"Cancel\" ends -24px from the bottom, 40px is taken"
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.btn.primary \"Use signature\" ends -24px from the bottom, 40px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "ip15-l-app",
+   "screen": "pdf-organize",
+   "file": "ip15-l-app--pdf-organize.jpg",
+   "issues": [
+    {
+     "kind": "under-side-notch",
+     "what": "button#orgDone.btn.primary \"Done\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button.tb \"Select all\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button.tb \"Duplicate\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button.tb \"Blank page\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button.tb \"Redo\""
+    }
+   ]
+  },
+  {
+   "cfg": "ip15-l-app",
+   "screen": "pdf-esign-who",
+   "file": "ip15-l-app--pdf-esign-who.jpg",
+   "issues": [
+    {
+     "kind": "under-side-notch",
+     "what": "button.esm-ico \"Close\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "input#esmOrdered \"on\""
+    }
+   ]
+  },
+  {
+   "cfg": "ip15-l-app",
+   "screen": "pdf-esign-boxes",
+   "file": "ip15-l-app--pdf-esign-boxes.jpg",
+   "issues": [
+    {
+     "kind": "under-side-notch",
+     "what": "button.esm-ico \"Stop sending\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button.on \"Jamie Rivera 0\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button.on \"Signature\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button \"Choose one\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "input \"on\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button.esm-ico \"Clear this signer’s boxes\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button#mdocPage \"Page list\""
+    }
+   ]
+  },
+  {
+   "cfg": "ip15-l-app",
+   "screen": "pdf-row-menu",
+   "file": "ip15-l-app--pdf-row-menu.jpg",
+   "issues": [
+    {
+     "kind": "under-bottom-bar",
+     "what": "button \"Send for signature\" ends 2px from the bottom, 40px is taken"
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button \"Rename\" ends -48px from the bottom, 40px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "ip15-l-app",
+   "screen": "pdf-share",
+   "file": "ip15-l-app--pdf-share.jpg",
+   "issues": [
+    {
+     "kind": "under-side-notch",
+     "what": "button#mhTools.mh-ico \"All tools\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button.on \"Recent\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button.mh-sort \"Sort: Newest first\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button.mh-ico.mh-view \"Show as a grid\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button.more \"More for Sample lease.pdf\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button.mh-side \"Open a PDF\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button.mh-side \"From photos\""
+    }
+   ]
+  },
+  {
+   "cfg": "ip15-l-app",
+   "screen": "pdf-huge-page",
+   "file": "ip15-l-app--pdf-huge-page.jpg",
+   "issues": [
+    {
+     "kind": "under-side-notch",
+     "what": "button#mobBack.tb.icon-only \"Back to Home\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button#mdocShare.mh-ico \"Share\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button#mdocMore.mh-ico \"More\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button#mdocPage \"Page list\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button \"Comment\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button \"More\""
+    }
+   ]
+  },
+  {
+   "cfg": "se-p-web",
+   "screen": "signin",
+   "file": "se-p-web--signin.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-web",
+   "screen": "signin-typing",
+   "file": "se-p-web--signin-typing.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-web",
+   "screen": "signin-twostep",
+   "file": "se-p-web--signin-twostep.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-web",
+   "screen": "account",
+   "file": "se-p-web--account.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-web",
+   "screen": "account-bottom",
+   "file": "se-p-web--account-bottom.jpg",
+   "issues": [
+    {
+     "kind": "white-bounce",
+     "what": "dark screen on a white page background (shows white when pulled past the edge)"
+    }
+   ]
+  },
+  {
+   "cfg": "se-p-web",
+   "screen": "delete-account",
+   "file": "se-p-web--delete-account.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-web",
+   "screen": "delete-confirm",
+   "file": "se-p-web--delete-confirm.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-web",
+   "screen": "ledger-home",
+   "file": "se-p-web--ledger-home.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-web",
+   "screen": "ledger-home-bottom",
+   "file": "se-p-web--ledger-home-bottom.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-web",
+   "screen": "ledger-companies",
+   "file": "se-p-web--ledger-companies.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-web",
+   "screen": "ledger-transactions",
+   "file": "se-p-web--ledger-transactions.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-web",
+   "screen": "ledger-edit",
+   "file": "se-p-web--ledger-edit.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-web",
+   "screen": "ledger-add-sheet",
+   "file": "se-p-web--ledger-add-sheet.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-web",
+   "screen": "ledger-add",
+   "file": "se-p-web--ledger-add.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-web",
+   "screen": "ledger-add-keyboard",
+   "file": "se-p-web--ledger-add-keyboard.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-web",
+   "screen": "ledger-scan",
+   "file": "se-p-web--ledger-scan.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-web",
+   "screen": "ledger-scan-review",
+   "file": "se-p-web--ledger-scan-review.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-web",
+   "screen": "ledger-reports",
+   "file": "se-p-web--ledger-reports.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-web",
+   "screen": "ledger-more",
+   "file": "se-p-web--ledger-more.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-web",
+   "screen": "ledger-import",
+   "file": "se-p-web--ledger-import.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-web",
+   "screen": "ai-home",
+   "file": "se-p-web--ai-home.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-web",
+   "screen": "ai-streaming",
+   "file": "se-p-web--ai-streaming.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-web",
+   "screen": "ai-answer",
+   "file": "se-p-web--ai-answer.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-web",
+   "screen": "ai-keyboard",
+   "file": "se-p-web--ai-keyboard.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-web",
+   "screen": "ai-report",
+   "file": "se-p-web--ai-report.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-web",
+   "screen": "ai-drawer",
+   "file": "se-p-web--ai-drawer.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-web",
+   "screen": "ai-settings",
+   "file": "se-p-web--ai-settings.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-web",
+   "screen": "ai-tools",
+   "file": "se-p-web--ai-tools.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-web",
+   "screen": "ai-apps",
+   "file": "se-p-web--ai-apps.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-web",
+   "screen": "ai-code",
+   "file": "se-p-web--ai-code.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-web",
+   "screen": "pdf-home",
+   "file": "se-p-web--pdf-home.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-web",
+   "screen": "pdf-scan-camera",
+   "file": "se-p-web--pdf-scan-camera.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-web",
+   "screen": "pdf-scan-shot",
+   "file": "se-p-web--pdf-scan-shot.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-web",
+   "screen": "pdf-viewer",
+   "file": "se-p-web--pdf-viewer.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-web",
+   "screen": "pdf-tools",
+   "file": "se-p-web--pdf-tools.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-web",
+   "screen": "pdf-fill-sign",
+   "file": "se-p-web--pdf-fill-sign.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-web",
+   "screen": "pdf-signature",
+   "file": "se-p-web--pdf-signature.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-web",
+   "screen": "pdf-organize",
+   "file": "se-p-web--pdf-organize.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-web",
+   "screen": "pdf-esign-who",
+   "file": "se-p-web--pdf-esign-who.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-web",
+   "screen": "pdf-esign-boxes",
+   "file": "se-p-web--pdf-esign-boxes.jpg",
+   "issues": [
+    {
+     "kind": "cut-off",
+     "what": "button \"Text\""
+    }
+   ]
+  },
+  {
+   "cfg": "se-p-web",
+   "screen": "pdf-row-menu",
+   "file": "se-p-web--pdf-row-menu.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-web",
+   "screen": "pdf-share",
+   "file": "se-p-web--pdf-share.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-web",
+   "screen": "pdf-huge-page",
+   "file": "se-p-web--pdf-huge-page.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-web",
+   "screen": "private-ledger",
+   "file": "se-p-web--private-ledger.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-web",
+   "screen": "private-ai",
+   "file": "se-p-web--private-ai.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-web",
+   "screen": "private-pdf",
+   "file": "se-p-web--private-pdf.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-app",
+   "screen": "signin",
+   "file": "se-p-app--signin.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-app",
+   "screen": "signin-typing",
+   "file": "se-p-app--signin-typing.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-app",
+   "screen": "signin-twostep",
+   "file": "se-p-app--signin-twostep.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-app",
+   "screen": "account",
+   "file": "se-p-app--account.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-app",
+   "screen": "account-bottom",
+   "file": "se-p-app--account-bottom.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-app",
+   "screen": "delete-account",
+   "file": "se-p-app--delete-account.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-app",
+   "screen": "delete-confirm",
+   "file": "se-p-app--delete-confirm.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-app",
+   "screen": "ledger-home",
+   "file": "se-p-app--ledger-home.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-app",
+   "screen": "ledger-home-bottom",
+   "file": "se-p-app--ledger-home-bottom.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-app",
+   "screen": "ledger-companies",
+   "file": "se-p-app--ledger-companies.jpg",
+   "issues": [
+    {
+     "kind": "under-bottom-bar",
+     "what": "button#coAdd.co-row.co-add \"+ Add a company\" ends 17px from the bottom, 40px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "se-p-app",
+   "screen": "ledger-transactions",
+   "file": "se-p-app--ledger-transactions.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-app",
+   "screen": "ledger-edit",
+   "file": "se-p-app--ledger-edit.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-app",
+   "screen": "ledger-add-sheet",
+   "file": "se-p-app--ledger-add-sheet.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-app",
+   "screen": "ledger-add",
+   "file": "se-p-app--ledger-add.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-app",
+   "screen": "ledger-add-keyboard",
+   "file": "se-p-app--ledger-add-keyboard.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-app",
+   "screen": "ledger-scan",
+   "file": "se-p-app--ledger-scan.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-app",
+   "screen": "ledger-scan-review",
+   "file": "se-p-app--ledger-scan-review.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-app",
+   "screen": "ledger-reports",
+   "file": "se-p-app--ledger-reports.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-app",
+   "screen": "ledger-more",
+   "file": "se-p-app--ledger-more.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-app",
+   "screen": "ledger-import",
+   "file": "se-p-app--ledger-import.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-app",
+   "screen": "ai-home",
+   "file": "se-p-app--ai-home.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-app",
+   "screen": "ai-streaming",
+   "file": "se-p-app--ai-streaming.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-app",
+   "screen": "ai-answer",
+   "file": "se-p-app--ai-answer.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-app",
+   "screen": "ai-keyboard",
+   "file": "se-p-app--ai-keyboard.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-app",
+   "screen": "ai-report",
+   "file": "se-p-app--ai-report.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-app",
+   "screen": "ai-drawer",
+   "file": "se-p-app--ai-drawer.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-app",
+   "screen": "ai-settings",
+   "file": "se-p-app--ai-settings.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-app",
+   "screen": "ai-tools",
+   "file": "se-p-app--ai-tools.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-app",
+   "screen": "ai-apps",
+   "file": "se-p-app--ai-apps.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-app",
+   "screen": "ai-code",
+   "file": "se-p-app--ai-code.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-app",
+   "screen": "pdf-home",
+   "file": "se-p-app--pdf-home.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-app",
+   "screen": "pdf-scan-camera",
+   "file": "se-p-app--pdf-scan-camera.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-app",
+   "screen": "pdf-scan-shot",
+   "file": "se-p-app--pdf-scan-shot.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-app",
+   "screen": "pdf-viewer",
+   "file": "se-p-app--pdf-viewer.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-app",
+   "screen": "pdf-tools",
+   "file": "se-p-app--pdf-tools.jpg",
+   "issues": [
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.mh-tile \"Find words\" ends -50px from the bottom, 40px is taken"
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.mh-tile \"Zoom in\" ends -50px from the bottom, 40px is taken"
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.mh-tile \"Zoom out\" ends -50px from the bottom, 40px is taken"
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.mh-tile \"Fit width\" ends -50px from the bottom, 40px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "se-p-app",
+   "screen": "pdf-fill-sign",
+   "file": "se-p-app--pdf-fill-sign.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-app",
+   "screen": "pdf-signature",
+   "file": "se-p-app--pdf-signature.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-app",
+   "screen": "pdf-organize",
+   "file": "se-p-app--pdf-organize.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-app",
+   "screen": "pdf-esign-who",
+   "file": "se-p-app--pdf-esign-who.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-app",
+   "screen": "pdf-esign-boxes",
+   "file": "se-p-app--pdf-esign-boxes.jpg",
+   "issues": [
+    {
+     "kind": "cut-off",
+     "what": "button \"Text\""
+    }
+   ]
+  },
+  {
+   "cfg": "se-p-app",
+   "screen": "pdf-row-menu",
+   "file": "se-p-app--pdf-row-menu.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-app",
+   "screen": "pdf-share",
+   "file": "se-p-app--pdf-share.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-p-app",
+   "screen": "pdf-huge-page",
+   "file": "se-p-app--pdf-huge-page.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-l-web",
+   "screen": "signin",
+   "file": "se-l-web--signin.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-l-web",
+   "screen": "signin-typing",
+   "file": "se-l-web--signin-typing.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-l-web",
+   "screen": "signin-twostep",
+   "file": "se-l-web--signin-twostep.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-l-web",
+   "screen": "account",
+   "file": "se-l-web--account.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-l-web",
+   "screen": "account-bottom",
+   "file": "se-l-web--account-bottom.jpg",
+   "issues": [
+    {
+     "kind": "white-bounce",
+     "what": "dark screen on a white page background (shows white when pulled past the edge)"
+    }
+   ]
+  },
+  {
+   "cfg": "se-l-web",
+   "screen": "delete-account",
+   "file": "se-l-web--delete-account.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-l-web",
+   "screen": "delete-confirm",
+   "file": "se-l-web--delete-confirm.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-l-web",
+   "screen": "ledger-home",
+   "file": "se-l-web--ledger-home.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select \"Dashboard period\""
+    }
+   ]
+  },
+  {
+   "cfg": "se-l-web",
+   "screen": "ledger-home-bottom",
+   "file": "se-l-web--ledger-home-bottom.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-l-web",
+   "screen": "ledger-companies",
+   "file": "se-l-web--ledger-companies.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-l-web",
+   "screen": "ledger-transactions",
+   "file": "se-l-web--ledger-transactions.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#fAcct \"Account\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#fRange \"Date range\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px input#fQ.grow \"\""
+    }
+   ]
+  },
+  {
+   "cfg": "se-l-web",
+   "screen": "ledger-edit",
+   "file": "se-l-web--ledger-edit.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#fAcct \"Account\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#fRange \"Date range\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px input#fQ.grow \"\""
+    }
+   ]
+  },
+  {
+   "cfg": "se-l-web",
+   "screen": "ledger-add-sheet",
+   "file": "se-l-web--ledger-add-sheet.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-l-web",
+   "screen": "ledger-add",
+   "file": "se-l-web--ledger-add.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#fAcct \"Account\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#fRange \"Date range\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px input#fQ.grow \"\""
+    }
+   ]
+  },
+  {
+   "cfg": "se-l-web",
+   "screen": "ledger-add-keyboard",
+   "file": "se-l-web--ledger-add-keyboard.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-l-web",
+   "screen": "ledger-scan",
+   "file": "se-l-web--ledger-scan.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-l-web",
+   "screen": "ledger-scan-review",
+   "file": "se-l-web--ledger-scan-review.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-l-web",
+   "screen": "ledger-reports",
+   "file": "se-l-web--ledger-reports.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#rRange \"Report period\""
+    }
+   ]
+  },
+  {
+   "cfg": "se-l-web",
+   "screen": "ledger-more",
+   "file": "se-l-web--ledger-more.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#rRange \"Report period\""
+    }
+   ]
+  },
+  {
+   "cfg": "se-l-web",
+   "screen": "ledger-import",
+   "file": "se-l-web--ledger-import.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-l-web",
+   "screen": "ai-home",
+   "file": "se-l-web--ai-home.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#proj.tsel \"Project for this chat\""
+    }
+   ]
+  },
+  {
+   "cfg": "se-l-web",
+   "screen": "ai-streaming",
+   "file": "se-l-web--ai-streaming.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#proj.tsel \"Project for this chat\""
+    }
+   ]
+  },
+  {
+   "cfg": "se-l-web",
+   "screen": "ai-answer",
+   "file": "se-l-web--ai-answer.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#proj.tsel \"Project for this chat\""
+    }
+   ]
+  },
+  {
+   "cfg": "se-l-web",
+   "screen": "ai-keyboard",
+   "file": "se-l-web--ai-keyboard.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#proj.tsel \"Project for this chat\""
+    }
+   ]
+  },
+  {
+   "cfg": "se-l-web",
+   "screen": "ai-report",
+   "file": "se-l-web--ai-report.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "15.0px textarea#rNote \"\""
+    }
+   ]
+  },
+  {
+   "cfg": "se-l-web",
+   "screen": "ai-drawer",
+   "file": "se-l-web--ai-drawer.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.5px input#find.tvfind \"Search chats\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#proj.tsel \"Project for this chat\""
+    }
+   ]
+  },
+  {
+   "cfg": "se-l-web",
+   "screen": "ai-settings",
+   "file": "se-l-web--ai-settings.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-l-web",
+   "screen": "ai-tools",
+   "file": "se-l-web--ai-tools.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#proj.tsel \"Project for this chat\""
+    }
+   ]
+  },
+  {
+   "cfg": "se-l-web",
+   "screen": "ai-apps",
+   "file": "se-l-web--ai-apps.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-l-web",
+   "screen": "ai-code",
+   "file": "se-l-web--ai-code.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-l-web",
+   "screen": "pdf-home",
+   "file": "se-l-web--pdf-home.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-l-web",
+   "screen": "pdf-scan-camera",
+   "file": "se-l-web--pdf-scan-camera.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-l-web",
+   "screen": "pdf-scan-shot",
+   "file": "se-l-web--pdf-scan-shot.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-l-web",
+   "screen": "pdf-viewer",
+   "file": "se-l-web--pdf-viewer.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-l-web",
+   "screen": "pdf-tools",
+   "file": "se-l-web--pdf-tools.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-l-web",
+   "screen": "pdf-fill-sign",
+   "file": "se-l-web--pdf-fill-sign.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-l-web",
+   "screen": "pdf-signature",
+   "file": "se-l-web--pdf-signature.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-l-web",
+   "screen": "pdf-organize",
+   "file": "se-l-web--pdf-organize.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-l-web",
+   "screen": "pdf-esign-who",
+   "file": "se-l-web--pdf-esign-who.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-l-web",
+   "screen": "pdf-esign-boxes",
+   "file": "se-l-web--pdf-esign-boxes.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-l-web",
+   "screen": "pdf-row-menu",
+   "file": "se-l-web--pdf-row-menu.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-l-web",
+   "screen": "pdf-share",
+   "file": "se-l-web--pdf-share.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-l-web",
+   "screen": "pdf-huge-page",
+   "file": "se-l-web--pdf-huge-page.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-l-app",
+   "screen": "signin",
+   "file": "se-l-app--signin.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-l-app",
+   "screen": "signin-typing",
+   "file": "se-l-app--signin-typing.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-l-app",
+   "screen": "signin-twostep",
+   "file": "se-l-app--signin-twostep.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-l-app",
+   "screen": "account",
+   "file": "se-l-app--account.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-l-app",
+   "screen": "account-bottom",
+   "file": "se-l-app--account-bottom.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-l-app",
+   "screen": "delete-account",
+   "file": "se-l-app--delete-account.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-l-app",
+   "screen": "delete-confirm",
+   "file": "se-l-app--delete-confirm.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-l-app",
+   "screen": "ledger-home",
+   "file": "se-l-app--ledger-home.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select \"Dashboard period\""
+    }
+   ]
+  },
+  {
+   "cfg": "se-l-app",
+   "screen": "ledger-home-bottom",
+   "file": "se-l-app--ledger-home-bottom.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-l-app",
+   "screen": "ledger-companies",
+   "file": "se-l-app--ledger-companies.jpg",
+   "issues": [
+    {
+     "kind": "under-bottom-bar",
+     "what": "button#coAdd.co-row.co-add \"+ Add a company\" ends 17px from the bottom, 40px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "se-l-app",
+   "screen": "ledger-transactions",
+   "file": "se-l-app--ledger-transactions.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#fAcct \"Account\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#fRange \"Date range\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px input#fQ.grow \"\""
+    }
+   ]
+  },
+  {
+   "cfg": "se-l-app",
+   "screen": "ledger-edit",
+   "file": "se-l-app--ledger-edit.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#fAcct \"Account\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#fRange \"Date range\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px input#fQ.grow \"\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "input#mOut \"33.40\" ends -14px from the bottom, 40px is taken"
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "input#mIn \"\" ends -14px from the bottom, 40px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "se-l-app",
+   "screen": "ledger-add-sheet",
+   "file": "se-l-app--ledger-add-sheet.jpg",
+   "issues": [
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.ph-option.ph-action \"New invoice For a customer\" ends 36px from the bottom, 40px is taken"
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.ph-option.ph-action \"New bill To pay a supplier lat\" ends -24px from the bottom, 40px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "se-l-app",
+   "screen": "ledger-add",
+   "file": "se-l-app--ledger-add.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#fAcct \"Account\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#fRange \"Date range\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px input#fQ.grow \"\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "input#mOut \"\" ends -14px from the bottom, 40px is taken"
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "input#mIn \"\" ends -14px from the bottom, 40px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "se-l-app",
+   "screen": "ledger-add-keyboard",
+   "file": "se-l-app--ledger-add-keyboard.jpg",
+   "issues": [
+    {
+     "kind": "under-bottom-bar",
+     "what": "input#mPayee \"\" ends 11px from the bottom, 40px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "se-l-app",
+   "screen": "ledger-scan",
+   "file": "se-l-app--ledger-scan.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-l-app",
+   "screen": "ledger-scan-review",
+   "file": "se-l-app--ledger-scan-review.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-l-app",
+   "screen": "ledger-reports",
+   "file": "se-l-app--ledger-reports.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#rRange \"Report period\""
+    }
+   ]
+  },
+  {
+   "cfg": "se-l-app",
+   "screen": "ledger-more",
+   "file": "se-l-app--ledger-more.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#rRange \"Report period\""
+    }
+   ]
+  },
+  {
+   "cfg": "se-l-app",
+   "screen": "ledger-import",
+   "file": "se-l-app--ledger-import.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-l-app",
+   "screen": "ai-home",
+   "file": "se-l-app--ai-home.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#proj.tsel \"Project for this chat\""
+    }
+   ]
+  },
+  {
+   "cfg": "se-l-app",
+   "screen": "ai-streaming",
+   "file": "se-l-app--ai-streaming.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#proj.tsel \"Project for this chat\""
+    }
+   ]
+  },
+  {
+   "cfg": "se-l-app",
+   "screen": "ai-answer",
+   "file": "se-l-app--ai-answer.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#proj.tsel \"Project for this chat\""
+    }
+   ]
+  },
+  {
+   "cfg": "se-l-app",
+   "screen": "ai-keyboard",
+   "file": "se-l-app--ai-keyboard.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#proj.tsel \"Project for this chat\""
+    }
+   ]
+  },
+  {
+   "cfg": "se-l-app",
+   "screen": "ai-report",
+   "file": "se-l-app--ai-report.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "15.0px textarea#rNote \"\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "textarea#rNote \"\" ends -36px from the bottom, 40px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "se-l-app",
+   "screen": "ai-drawer",
+   "file": "se-l-app--ai-drawer.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.5px input#find.tvfind \"Search chats\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#proj.tsel \"Project for this chat\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.citem \"What should the weekly special\" ends -10px from the bottom, 40px is taken"
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.ib.cdel \"Delete chat: What should the w\" ends -7px from the bottom, 40px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "se-l-app",
+   "screen": "ai-settings",
+   "file": "se-l-app--ai-settings.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-l-app",
+   "screen": "ai-tools",
+   "file": "se-l-app--ai-tools.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#proj.tsel \"Project for this chat\""
+    }
+   ]
+  },
+  {
+   "cfg": "se-l-app",
+   "screen": "ai-apps",
+   "file": "se-l-app--ai-apps.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-l-app",
+   "screen": "ai-code",
+   "file": "se-l-app--ai-code.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-l-app",
+   "screen": "pdf-home",
+   "file": "se-l-app--pdf-home.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-l-app",
+   "screen": "pdf-scan-camera",
+   "file": "se-l-app--pdf-scan-camera.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-l-app",
+   "screen": "pdf-scan-shot",
+   "file": "se-l-app--pdf-scan-shot.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-l-app",
+   "screen": "pdf-viewer",
+   "file": "se-l-app--pdf-viewer.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-l-app",
+   "screen": "pdf-tools",
+   "file": "se-l-app--pdf-tools.jpg",
+   "issues": [
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.mh-tile \"Page list\" ends -77px from the bottom, 40px is taken"
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.mh-tile \"Rotate\" ends -77px from the bottom, 40px is taken"
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.mh-tile \"Page tools\" ends -77px from the bottom, 40px is taken"
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.mh-tile \"Make smaller\" ends -77px from the bottom, 40px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "se-l-app",
+   "screen": "pdf-fill-sign",
+   "file": "se-l-app--pdf-fill-sign.jpg",
+   "issues": [
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.mh-tile \"Send for signature\" ends -77px from the bottom, 40px is taken"
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.mh-tile \"Signing requests\" ends -77px from the bottom, 40px is taken"
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.mh-tile \"Templates\" ends -77px from the bottom, 40px is taken"
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.mh-tile \"Email settings\" ends -77px from the bottom, 40px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "se-l-app",
+   "screen": "pdf-signature",
+   "file": "se-l-app--pdf-signature.jpg",
+   "issues": [
+    {
+     "kind": "under-bottom-bar",
+     "what": "input \"on\" ends 24px from the bottom, 40px is taken"
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.btn \"Cancel\" ends -38px from the bottom, 40px is taken"
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.btn.primary \"Use signature\" ends -38px from the bottom, 40px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "se-l-app",
+   "screen": "pdf-organize",
+   "file": "se-l-app--pdf-organize.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-l-app",
+   "screen": "pdf-esign-who",
+   "file": "se-l-app--pdf-esign-who.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-l-app",
+   "screen": "pdf-esign-boxes",
+   "file": "se-l-app--pdf-esign-boxes.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-l-app",
+   "screen": "pdf-row-menu",
+   "file": "se-l-app--pdf-row-menu.jpg",
+   "issues": [
+    {
+     "kind": "under-bottom-bar",
+     "what": "button \"Send for signature\" ends -10px from the bottom, 40px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "se-l-app",
+   "screen": "pdf-share",
+   "file": "se-l-app--pdf-share.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "se-l-app",
+   "screen": "pdf-huge-page",
+   "file": "se-l-app--pdf-huge-page.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-web",
+   "screen": "signin",
+   "file": "max-p-web--signin.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-web",
+   "screen": "signin-typing",
+   "file": "max-p-web--signin-typing.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-web",
+   "screen": "signin-twostep",
+   "file": "max-p-web--signin-twostep.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-web",
+   "screen": "account",
+   "file": "max-p-web--account.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-web",
+   "screen": "account-bottom",
+   "file": "max-p-web--account-bottom.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-web",
+   "screen": "delete-account",
+   "file": "max-p-web--delete-account.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-web",
+   "screen": "delete-confirm",
+   "file": "max-p-web--delete-confirm.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-web",
+   "screen": "ledger-home",
+   "file": "max-p-web--ledger-home.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-web",
+   "screen": "ledger-home-bottom",
+   "file": "max-p-web--ledger-home-bottom.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-web",
+   "screen": "ledger-companies",
+   "file": "max-p-web--ledger-companies.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-web",
+   "screen": "ledger-transactions",
+   "file": "max-p-web--ledger-transactions.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.9px select.ph-filter \"Account\""
+    }
+   ]
+  },
+  {
+   "cfg": "max-p-web",
+   "screen": "ledger-edit",
+   "file": "max-p-web--ledger-edit.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.9px select.ph-filter \"Account\""
+    }
+   ]
+  },
+  {
+   "cfg": "max-p-web",
+   "screen": "ledger-add-sheet",
+   "file": "max-p-web--ledger-add-sheet.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-web",
+   "screen": "ledger-add",
+   "file": "max-p-web--ledger-add.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.9px select.ph-filter \"Account\""
+    }
+   ]
+  },
+  {
+   "cfg": "max-p-web",
+   "screen": "ledger-add-keyboard",
+   "file": "max-p-web--ledger-add-keyboard.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.9px select.ph-filter \"Account\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "input#mMemo \"\" ends 29px from the bottom, 34px is taken"
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button#mCancel.btn \"Cancel\" ends -27px from the bottom, 34px is taken"
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button#mSave.btn.primary \"Save\" ends -27px from the bottom, 34px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "max-p-web",
+   "screen": "ledger-scan",
+   "file": "max-p-web--ledger-scan.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-web",
+   "screen": "ledger-scan-review",
+   "file": "max-p-web--ledger-scan-review.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-web",
+   "screen": "ledger-reports",
+   "file": "max-p-web--ledger-reports.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-web",
+   "screen": "ledger-more",
+   "file": "max-p-web--ledger-more.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-web",
+   "screen": "ledger-import",
+   "file": "max-p-web--ledger-import.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-web",
+   "screen": "ai-home",
+   "file": "max-p-web--ai-home.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-web",
+   "screen": "ai-streaming",
+   "file": "max-p-web--ai-streaming.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-web",
+   "screen": "ai-answer",
+   "file": "max-p-web--ai-answer.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-web",
+   "screen": "ai-keyboard",
+   "file": "max-p-web--ai-keyboard.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-web",
+   "screen": "ai-report",
+   "file": "max-p-web--ai-report.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-web",
+   "screen": "ai-drawer",
+   "file": "max-p-web--ai-drawer.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-web",
+   "screen": "ai-settings",
+   "file": "max-p-web--ai-settings.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-web",
+   "screen": "ai-tools",
+   "file": "max-p-web--ai-tools.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-web",
+   "screen": "ai-apps",
+   "file": "max-p-web--ai-apps.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-web",
+   "screen": "ai-code",
+   "file": "max-p-web--ai-code.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-web",
+   "screen": "pdf-home",
+   "file": "max-p-web--pdf-home.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-web",
+   "screen": "pdf-scan-camera",
+   "file": "max-p-web--pdf-scan-camera.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-web",
+   "screen": "pdf-scan-shot",
+   "file": "max-p-web--pdf-scan-shot.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-web",
+   "screen": "pdf-viewer",
+   "file": "max-p-web--pdf-viewer.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-web",
+   "screen": "pdf-tools",
+   "file": "max-p-web--pdf-tools.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-web",
+   "screen": "pdf-fill-sign",
+   "file": "max-p-web--pdf-fill-sign.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-web",
+   "screen": "pdf-signature",
+   "file": "max-p-web--pdf-signature.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-web",
+   "screen": "pdf-organize",
+   "file": "max-p-web--pdf-organize.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-web",
+   "screen": "pdf-esign-who",
+   "file": "max-p-web--pdf-esign-who.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-web",
+   "screen": "pdf-esign-boxes",
+   "file": "max-p-web--pdf-esign-boxes.jpg",
+   "issues": [
+    {
+     "kind": "cut-off",
+     "what": "button \"Number\""
+    }
+   ]
+  },
+  {
+   "cfg": "max-p-web",
+   "screen": "pdf-row-menu",
+   "file": "max-p-web--pdf-row-menu.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-web",
+   "screen": "pdf-share",
+   "file": "max-p-web--pdf-share.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-web",
+   "screen": "pdf-huge-page",
+   "file": "max-p-web--pdf-huge-page.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-web",
+   "screen": "private-ledger",
+   "file": "max-p-web--private-ledger.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-web",
+   "screen": "private-ai",
+   "file": "max-p-web--private-ai.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-web",
+   "screen": "private-pdf",
+   "file": "max-p-web--private-pdf.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-app",
+   "screen": "signin",
+   "file": "max-p-app--signin.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-app",
+   "screen": "signin-typing",
+   "file": "max-p-app--signin-typing.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-app",
+   "screen": "signin-twostep",
+   "file": "max-p-app--signin-twostep.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-app",
+   "screen": "account",
+   "file": "max-p-app--account.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-app",
+   "screen": "account-bottom",
+   "file": "max-p-app--account-bottom.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-app",
+   "screen": "delete-account",
+   "file": "max-p-app--delete-account.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-app",
+   "screen": "delete-confirm",
+   "file": "max-p-app--delete-confirm.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-app",
+   "screen": "ledger-home",
+   "file": "max-p-app--ledger-home.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-app",
+   "screen": "ledger-home-bottom",
+   "file": "max-p-app--ledger-home-bottom.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-app",
+   "screen": "ledger-companies",
+   "file": "max-p-app--ledger-companies.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-app",
+   "screen": "ledger-transactions",
+   "file": "max-p-app--ledger-transactions.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.9px select.ph-filter \"Account\""
+    }
+   ]
+  },
+  {
+   "cfg": "max-p-app",
+   "screen": "ledger-edit",
+   "file": "max-p-app--ledger-edit.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.9px select.ph-filter \"Account\""
+    }
+   ]
+  },
+  {
+   "cfg": "max-p-app",
+   "screen": "ledger-add-sheet",
+   "file": "max-p-app--ledger-add-sheet.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-app",
+   "screen": "ledger-add",
+   "file": "max-p-app--ledger-add.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.9px select.ph-filter \"Account\""
+    }
+   ]
+  },
+  {
+   "cfg": "max-p-app",
+   "screen": "ledger-add-keyboard",
+   "file": "max-p-app--ledger-add-keyboard.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.9px select.ph-filter \"Account\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "input#mMemo \"\" ends 29px from the bottom, 40px is taken"
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button#mCancel.btn \"Cancel\" ends -27px from the bottom, 40px is taken"
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button#mSave.btn.primary \"Save\" ends -27px from the bottom, 40px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "max-p-app",
+   "screen": "ledger-scan",
+   "file": "max-p-app--ledger-scan.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-app",
+   "screen": "ledger-scan-review",
+   "file": "max-p-app--ledger-scan-review.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-app",
+   "screen": "ledger-reports",
+   "file": "max-p-app--ledger-reports.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-app",
+   "screen": "ledger-more",
+   "file": "max-p-app--ledger-more.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-app",
+   "screen": "ledger-import",
+   "file": "max-p-app--ledger-import.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-app",
+   "screen": "ai-home",
+   "file": "max-p-app--ai-home.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-app",
+   "screen": "ai-streaming",
+   "file": "max-p-app--ai-streaming.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-app",
+   "screen": "ai-answer",
+   "file": "max-p-app--ai-answer.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-app",
+   "screen": "ai-keyboard",
+   "file": "max-p-app--ai-keyboard.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-app",
+   "screen": "ai-report",
+   "file": "max-p-app--ai-report.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-app",
+   "screen": "ai-drawer",
+   "file": "max-p-app--ai-drawer.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-app",
+   "screen": "ai-settings",
+   "file": "max-p-app--ai-settings.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-app",
+   "screen": "ai-tools",
+   "file": "max-p-app--ai-tools.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-app",
+   "screen": "ai-apps",
+   "file": "max-p-app--ai-apps.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-app",
+   "screen": "ai-code",
+   "file": "max-p-app--ai-code.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-app",
+   "screen": "pdf-home",
+   "file": "max-p-app--pdf-home.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-app",
+   "screen": "pdf-scan-camera",
+   "file": "max-p-app--pdf-scan-camera.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-app",
+   "screen": "pdf-scan-shot",
+   "file": "max-p-app--pdf-scan-shot.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-app",
+   "screen": "pdf-viewer",
+   "file": "max-p-app--pdf-viewer.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-app",
+   "screen": "pdf-tools",
+   "file": "max-p-app--pdf-tools.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-app",
+   "screen": "pdf-fill-sign",
+   "file": "max-p-app--pdf-fill-sign.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-app",
+   "screen": "pdf-signature",
+   "file": "max-p-app--pdf-signature.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-app",
+   "screen": "pdf-organize",
+   "file": "max-p-app--pdf-organize.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-app",
+   "screen": "pdf-esign-who",
+   "file": "max-p-app--pdf-esign-who.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-app",
+   "screen": "pdf-esign-boxes",
+   "file": "max-p-app--pdf-esign-boxes.jpg",
+   "issues": [
+    {
+     "kind": "cut-off",
+     "what": "button \"Number\""
+    }
+   ]
+  },
+  {
+   "cfg": "max-p-app",
+   "screen": "pdf-row-menu",
+   "file": "max-p-app--pdf-row-menu.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-app",
+   "screen": "pdf-share",
+   "file": "max-p-app--pdf-share.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-p-app",
+   "screen": "pdf-huge-page",
+   "file": "max-p-app--pdf-huge-page.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-l-web",
+   "screen": "signin",
+   "file": "max-l-web--signin.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-l-web",
+   "screen": "signin-typing",
+   "file": "max-l-web--signin-typing.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-l-web",
+   "screen": "signin-twostep",
+   "file": "max-l-web--signin-twostep.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-l-web",
+   "screen": "account",
+   "file": "max-l-web--account.jpg",
+   "issues": [
+    {
+     "kind": "under-side-notch",
+     "what": "a.brand \"Trivedi POS\""
+    }
+   ]
+  },
+  {
+   "cfg": "max-l-web",
+   "screen": "account-bottom",
+   "file": "max-l-web--account-bottom.jpg",
+   "issues": [
+    {
+     "kind": "under-side-notch",
+     "what": "a.brand \"Trivedi POS\""
+    },
+    {
+     "kind": "white-bounce",
+     "what": "dark screen on a white page background (shows white when pulled past the edge)"
+    }
+   ]
+  },
+  {
+   "cfg": "max-l-web",
+   "screen": "delete-account",
+   "file": "max-l-web--delete-account.jpg",
+   "issues": [
+    {
+     "kind": "under-side-notch",
+     "what": "a.brand \"Trivedi POS\""
+    }
+   ]
+  },
+  {
+   "cfg": "max-l-web",
+   "screen": "delete-confirm",
+   "file": "max-l-web--delete-confirm.jpg",
+   "issues": [
+    {
+     "kind": "under-side-notch",
+     "what": "a.brand \"Trivedi POS\""
+    }
+   ]
+  },
+  {
+   "cfg": "max-l-web",
+   "screen": "ledger-home",
+   "file": "max-l-web--ledger-home.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#coSel \"Sample Bakery LLC Sample Motel\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select \"Dashboard period\""
+    }
+   ]
+  },
+  {
+   "cfg": "max-l-web",
+   "screen": "ledger-home-bottom",
+   "file": "max-l-web--ledger-home-bottom.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#coSel \"Sample Bakery LLC Sample Motel\""
+    }
+   ]
+  },
+  {
+   "cfg": "max-l-web",
+   "screen": "ledger-companies",
+   "file": "max-l-web--ledger-companies.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-l-web",
+   "screen": "ledger-transactions",
+   "file": "max-l-web--ledger-transactions.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#coSel \"Sample Bakery LLC Sample Motel\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#fAcct \"Account\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#fRange \"Date range\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px input#fQ.grow \"\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "input.check \"Select all\" ends -13px from the bottom, 21px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "max-l-web",
+   "screen": "ledger-edit",
+   "file": "max-l-web--ledger-edit.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#coSel \"Sample Bakery LLC Sample Motel\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#fAcct \"Account\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#fRange \"Date range\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px input#fQ.grow \"\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "input#mMemo \"\" ends -32px from the bottom, 21px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "max-l-web",
+   "screen": "ledger-add",
+   "file": "max-l-web--ledger-add.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#coSel \"Sample Bakery LLC Sample Motel\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#fAcct \"Account\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#fRange \"Date range\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px input#fQ.grow \"\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "input#mMemo \"\" ends -32px from the bottom, 21px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "max-l-web",
+   "screen": "ledger-add-keyboard",
+   "file": "max-l-web--ledger-add-keyboard.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#coSel \"Sample Bakery LLC Sample Motel\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "select#mCat \"+ New category… Advertising & \" ends -36px from the bottom, 21px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "max-l-web",
+   "screen": "ledger-scan",
+   "file": "max-l-web--ledger-scan.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#coSel \"Sample Bakery LLC Sample Motel\""
+    }
+   ]
+  },
+  {
+   "cfg": "max-l-web",
+   "screen": "ledger-scan-review",
+   "file": "max-l-web--ledger-scan-review.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#coSel \"Sample Bakery LLC Sample Motel\""
+    }
+   ]
+  },
+  {
+   "cfg": "max-l-web",
+   "screen": "ledger-reports",
+   "file": "max-l-web--ledger-reports.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#rRange \"Report period\""
+    }
+   ]
+  },
+  {
+   "cfg": "max-l-web",
+   "screen": "ledger-import",
+   "file": "max-l-web--ledger-import.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-l-web",
+   "screen": "ai-home",
+   "file": "max-l-web--ai-home.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.5px input#find.tvfind \"Search chats\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#proj.tsel \"Project for this chat\""
+    }
+   ]
+  },
+  {
+   "cfg": "max-l-web",
+   "screen": "ai-streaming",
+   "file": "max-l-web--ai-streaming.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.5px input#find.tvfind \"Search chats\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#proj.tsel \"Project for this chat\""
+    }
+   ]
+  },
+  {
+   "cfg": "max-l-web",
+   "screen": "ai-answer",
+   "file": "max-l-web--ai-answer.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.5px input#find.tvfind \"Search chats\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#proj.tsel \"Project for this chat\""
+    }
+   ]
+  },
+  {
+   "cfg": "max-l-web",
+   "screen": "ai-keyboard",
+   "file": "max-l-web--ai-keyboard.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.5px input#find.tvfind \"Search chats\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#proj.tsel \"Project for this chat\""
+    }
+   ]
+  },
+  {
+   "cfg": "max-l-web",
+   "screen": "ai-report",
+   "file": "max-l-web--ai-report.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "15.0px textarea#rNote \"\""
+    }
+   ]
+  },
+  {
+   "cfg": "max-l-web",
+   "screen": "ai-drawer",
+   "file": "max-l-web--ai-drawer.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.5px input#find.tvfind \"Search chats\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#proj.tsel \"Project for this chat\""
+    }
+   ]
+  },
+  {
+   "cfg": "max-l-web",
+   "screen": "ai-settings",
+   "file": "max-l-web--ai-settings.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-l-web",
+   "screen": "ai-tools",
+   "file": "max-l-web--ai-tools.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.5px input#find.tvfind \"Search chats\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#proj.tsel \"Project for this chat\""
+    }
+   ]
+  },
+  {
+   "cfg": "max-l-web",
+   "screen": "ai-apps",
+   "file": "max-l-web--ai-apps.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-l-web",
+   "screen": "ai-code",
+   "file": "max-l-web--ai-code.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-l-web",
+   "screen": "pdf-home",
+   "file": "max-l-web--pdf-home.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "12.0px input#pageInput \"1\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button#appsBtn.tb.icon-only \"Switch app\""
+    },
+    {
+     "kind": "small-target",
+     "what": "89x24 button.tb \"Edit images\""
+    },
+    {
+     "kind": "small-target",
+     "what": "96x24 button.tb \"AI scan tools\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button#acctBtn.tb.acct \"S\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button \"S\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.tb.small \"Sign out\" ends 8px from the bottom, 21px is taken"
+    },
+    {
+     "kind": "small-target",
+     "what": "70x15 button.tb.small \"Sign out\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.tb.icon-only \"\" ends 3px from the bottom, 21px is taken"
+    },
+    {
+     "kind": "small-target",
+     "what": "24x24 button.tb.icon-only \"\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "input#pageInput \"1\" ends 5px from the bottom, 21px is taken"
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button.tb.icon-only \"\""
+    }
+   ]
+  },
+  {
+   "cfg": "max-l-web",
+   "screen": "pdf-viewer",
+   "file": "max-l-web--pdf-viewer.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#zoomSelect \"Fit width Fit page 50% 75% 100\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "12.0px input#pageInput \"1\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button#appsBtn.tb.icon-only \"Switch app\""
+    },
+    {
+     "kind": "small-target",
+     "what": "89x24 button.tb \"Edit images\""
+    },
+    {
+     "kind": "small-target",
+     "what": "96x24 button.tb \"AI scan tools\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button#acctBtn.tb.acct \"S\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button \"S\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button \"Zoom in\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.tb.small \"Sign out\" ends 8px from the bottom, 21px is taken"
+    },
+    {
+     "kind": "small-target",
+     "what": "70x15 button.tb.small \"Sign out\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.tb.icon-only \"\" ends 3px from the bottom, 21px is taken"
+    },
+    {
+     "kind": "small-target",
+     "what": "24x24 button.tb.icon-only \"\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "input#pageInput \"1\" ends 5px from the bottom, 21px is taken"
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button.tb.icon-only \"\""
+    }
+   ]
+  },
+  {
+   "cfg": "max-l-web",
+   "screen": "pdf-organize",
+   "file": "max-l-web--pdf-organize.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#zoomSelect \"Fit width Fit page 50% 75% 100\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "12.0px input#pageInput \"1\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button#orgDone.btn.primary \"Done\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button.tb \"Select all\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "input.org-chk \"Choose page 1\""
+    },
+    {
+     "kind": "light-controls",
+     "what": "dark screen without color-scheme:dark, phone controls show light: select#zoomSelect \"Fit width Fit page 50% 75% 100\", input.org-chk \"Choose page 1\", input.org-chk \"Choose page 2\""
+    }
+   ]
+  },
+  {
+   "cfg": "max-l-web",
+   "screen": "pdf-share",
+   "issues": [
+    {
+     "kind": "step-failed",
+     "what": "locator.click: Timeout 9000ms exceeded.\nCall log:\n  - waiting for locator('#mobBack')\n    - locator resolved to <button id=\"mobBack\" title=\"Back to Home\" aria-label=\"Back to Home\" class=\"tb icon-only mobonly\">…</button>\n  - attempting click action\n    2 × waiting for element to be visible, enabled a"
+    }
+   ]
+  },
+  {
+   "cfg": "max-l-web",
+   "screen": "pdf-huge-page",
+   "file": "max-l-web--pdf-huge-page.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#zoomSelect \"Fit width Fit page 50% 75% 100\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "12.0px input#pageInput \"1\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button#appsBtn.tb.icon-only \"Switch app\""
+    },
+    {
+     "kind": "small-target",
+     "what": "89x24 button.tb \"Edit images\""
+    },
+    {
+     "kind": "small-target",
+     "what": "96x24 button.tb \"AI scan tools\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button#acctBtn.tb.acct \"S\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button \"S\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button \"Zoom in\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.tb.small \"Sign out\" ends 8px from the bottom, 21px is taken"
+    },
+    {
+     "kind": "small-target",
+     "what": "70x15 button.tb.small \"Sign out\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.tb.icon-only \"\" ends 3px from the bottom, 21px is taken"
+    },
+    {
+     "kind": "small-target",
+     "what": "24x24 button.tb.icon-only \"\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "input#pageInput \"1\" ends 5px from the bottom, 21px is taken"
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button.tb.icon-only \"\""
+    }
+   ]
+  },
+  {
+   "cfg": "max-l-app",
+   "screen": "signin",
+   "file": "max-l-app--signin.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-l-app",
+   "screen": "signin-typing",
+   "file": "max-l-app--signin-typing.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-l-app",
+   "screen": "signin-twostep",
+   "file": "max-l-app--signin-twostep.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-l-app",
+   "screen": "account",
+   "file": "max-l-app--account.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-l-app",
+   "screen": "account-bottom",
+   "file": "max-l-app--account-bottom.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-l-app",
+   "screen": "delete-account",
+   "file": "max-l-app--delete-account.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-l-app",
+   "screen": "delete-confirm",
+   "file": "max-l-app--delete-confirm.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-l-app",
+   "screen": "ledger-home",
+   "file": "max-l-app--ledger-home.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#coSel \"Sample Bakery LLC Sample Motel\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select \"Dashboard period\""
+    }
+   ]
+  },
+  {
+   "cfg": "max-l-app",
+   "screen": "ledger-home-bottom",
+   "file": "max-l-app--ledger-home-bottom.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#coSel \"Sample Bakery LLC Sample Motel\""
+    }
+   ]
+  },
+  {
+   "cfg": "max-l-app",
+   "screen": "ledger-companies",
+   "file": "max-l-app--ledger-companies.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-l-app",
+   "screen": "ledger-transactions",
+   "file": "max-l-app--ledger-transactions.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#coSel \"Sample Bakery LLC Sample Motel\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#fAcct \"Account\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#fRange \"Date range\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px input#fQ.grow \"\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "input.check \"Select all\" ends -1px from the bottom, 40px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "max-l-app",
+   "screen": "ledger-edit",
+   "file": "max-l-app--ledger-edit.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#coSel \"Sample Bakery LLC Sample Motel\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#fAcct \"Account\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#fRange \"Date range\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px input#fQ.grow \"\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "input#mMemo \"\" ends -32px from the bottom, 40px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "max-l-app",
+   "screen": "ledger-add",
+   "file": "max-l-app--ledger-add.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#coSel \"Sample Bakery LLC Sample Motel\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#fAcct \"Account\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#fRange \"Date range\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px input#fQ.grow \"\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "input#mMemo \"\" ends -32px from the bottom, 40px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "max-l-app",
+   "screen": "ledger-add-keyboard",
+   "file": "max-l-app--ledger-add-keyboard.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#coSel \"Sample Bakery LLC Sample Motel\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "select#mCat \"+ New category… Advertising & \" ends -36px from the bottom, 40px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "max-l-app",
+   "screen": "ledger-scan",
+   "file": "max-l-app--ledger-scan.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#coSel \"Sample Bakery LLC Sample Motel\""
+    }
+   ]
+  },
+  {
+   "cfg": "max-l-app",
+   "screen": "ledger-scan-review",
+   "file": "max-l-app--ledger-scan-review.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "13.0px select#coSel \"Sample Bakery LLC Sample Motel\""
+    }
+   ]
+  },
+  {
+   "cfg": "max-l-app",
+   "screen": "ledger-reports",
+   "file": "max-l-app--ledger-reports.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#rRange \"Report period\""
+    }
+   ]
+  },
+  {
+   "cfg": "max-l-app",
+   "screen": "ledger-import",
+   "file": "max-l-app--ledger-import.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-l-app",
+   "screen": "ai-home",
+   "file": "max-l-app--ai-home.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.5px input#find.tvfind \"Search chats\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#proj.tsel \"Project for this chat\""
+    }
+   ]
+  },
+  {
+   "cfg": "max-l-app",
+   "screen": "ai-streaming",
+   "file": "max-l-app--ai-streaming.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.5px input#find.tvfind \"Search chats\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#proj.tsel \"Project for this chat\""
+    }
+   ]
+  },
+  {
+   "cfg": "max-l-app",
+   "screen": "ai-answer",
+   "file": "max-l-app--ai-answer.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.5px input#find.tvfind \"Search chats\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#proj.tsel \"Project for this chat\""
+    }
+   ]
+  },
+  {
+   "cfg": "max-l-app",
+   "screen": "ai-keyboard",
+   "file": "max-l-app--ai-keyboard.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.5px input#find.tvfind \"Search chats\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#proj.tsel \"Project for this chat\""
+    }
+   ]
+  },
+  {
+   "cfg": "max-l-app",
+   "screen": "ai-report",
+   "file": "max-l-app--ai-report.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "15.0px textarea#rNote \"\""
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "textarea#rNote \"\" ends 19px from the bottom, 40px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "max-l-app",
+   "screen": "ai-drawer",
+   "file": "max-l-app--ai-drawer.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.5px input#find.tvfind \"Search chats\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#proj.tsel \"Project for this chat\""
+    }
+   ]
+  },
+  {
+   "cfg": "max-l-app",
+   "screen": "ai-settings",
+   "file": "max-l-app--ai-settings.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-l-app",
+   "screen": "ai-tools",
+   "file": "max-l-app--ai-tools.jpg",
+   "issues": [
+    {
+     "kind": "input-zoom",
+     "what": "14.5px input#find.tvfind \"Search chats\""
+    },
+    {
+     "kind": "input-zoom",
+     "what": "14.0px select#proj.tsel \"Project for this chat\""
+    }
+   ]
+  },
+  {
+   "cfg": "max-l-app",
+   "screen": "ai-apps",
+   "file": "max-l-app--ai-apps.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-l-app",
+   "screen": "ai-code",
+   "file": "max-l-app--ai-code.jpg",
+   "issues": []
+  },
+  {
+   "cfg": "max-l-app",
+   "screen": "pdf-home",
+   "file": "max-l-app--pdf-home.jpg",
+   "issues": [
+    {
+     "kind": "under-side-notch",
+     "what": "button#mhTools.mh-ico \"All tools\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button.on \"Recent\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button.mh-side \"Open a PDF\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button.mh-side \"From photos\""
+    }
+   ]
+  },
+  {
+   "cfg": "max-l-app",
+   "screen": "pdf-scan-camera",
+   "file": "max-l-app--pdf-scan-camera.jpg",
+   "issues": [
+    {
+     "kind": "under-side-notch",
+     "what": "button.scn-btn \"Close\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button.scn-btn.txt \"Photos\""
+    }
+   ]
+  },
+  {
+   "cfg": "max-l-app",
+   "screen": "pdf-scan-shot",
+   "file": "max-l-app--pdf-scan-shot.jpg",
+   "issues": [
+    {
+     "kind": "under-side-notch",
+     "what": "button.scn-btn \"Close\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button.scn-btn.txt \"Photos\""
+    }
+   ]
+  },
+  {
+   "cfg": "max-l-app",
+   "screen": "pdf-viewer",
+   "file": "max-l-app--pdf-viewer.jpg",
+   "issues": [
+    {
+     "kind": "under-side-notch",
+     "what": "button#mobBack.tb.icon-only \"Back to Home\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button#mdocShare.mh-ico \"Share\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button#mdocMore.mh-ico \"More\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button#mdocPage \"Page list\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button \"Comment\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button \"More\""
+    }
+   ]
+  },
+  {
+   "cfg": "max-l-app",
+   "screen": "pdf-tools",
+   "file": "max-l-app--pdf-tools.jpg",
+   "issues": [
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.mh-tile \"Page list\" ends -30px from the bottom, 40px is taken"
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.mh-tile \"Rotate\" ends -30px from the bottom, 40px is taken"
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.mh-tile \"Page tools\" ends -30px from the bottom, 40px is taken"
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.mh-tile \"Make smaller\" ends -30px from the bottom, 40px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "max-l-app",
+   "screen": "pdf-fill-sign",
+   "file": "max-l-app--pdf-fill-sign.jpg",
+   "issues": [
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.mh-tile \"Send for signature\" ends -30px from the bottom, 40px is taken"
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.mh-tile \"Signing requests\" ends -30px from the bottom, 40px is taken"
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.mh-tile \"Templates\" ends -30px from the bottom, 40px is taken"
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.mh-tile \"Email settings\" ends -30px from the bottom, 40px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "max-l-app",
+   "screen": "pdf-signature",
+   "file": "max-l-app--pdf-signature.jpg",
+   "issues": [
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.btn \"Cancel\" ends 12px from the bottom, 40px is taken"
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button.btn.primary \"Use signature\" ends 12px from the bottom, 40px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "max-l-app",
+   "screen": "pdf-organize",
+   "file": "max-l-app--pdf-organize.jpg",
+   "issues": [
+    {
+     "kind": "under-side-notch",
+     "what": "button#orgDone.btn.primary \"Done\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button.tb \"Select all\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button.tb \"Duplicate\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button.tb \"Blank page\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button.tb \"Redo\""
+    }
+   ]
+  },
+  {
+   "cfg": "max-l-app",
+   "screen": "pdf-esign-who",
+   "file": "max-l-app--pdf-esign-who.jpg",
+   "issues": [
+    {
+     "kind": "under-side-notch",
+     "what": "button.esm-ico \"Close\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "input#esmOrdered \"on\""
+    }
+   ]
+  },
+  {
+   "cfg": "max-l-app",
+   "screen": "pdf-esign-boxes",
+   "file": "max-l-app--pdf-esign-boxes.jpg",
+   "issues": [
+    {
+     "kind": "under-side-notch",
+     "what": "button.esm-ico \"Stop sending\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button.on \"Jamie Rivera 0\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button.on \"Signature\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "input \"on\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button.esm-ico \"Clear this signer’s boxes\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button.btn \"Back\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button#mdocPage \"Page list\""
+    }
+   ]
+  },
+  {
+   "cfg": "max-l-app",
+   "screen": "pdf-row-menu",
+   "file": "max-l-app--pdf-row-menu.jpg",
+   "issues": [
+    {
+     "kind": "under-bottom-bar",
+     "what": "button \"Send for signature\" ends 34px from the bottom, 40px is taken"
+    },
+    {
+     "kind": "under-bottom-bar",
+     "what": "button \"Rename\" ends -16px from the bottom, 40px is taken"
+    }
+   ]
+  },
+  {
+   "cfg": "max-l-app",
+   "screen": "pdf-share",
+   "file": "max-l-app--pdf-share.jpg",
+   "issues": [
+    {
+     "kind": "under-side-notch",
+     "what": "button#mhTools.mh-ico \"All tools\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button.on \"Recent\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button.mh-sort \"Sort: Newest first\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button.mh-ico.mh-view \"Show as a grid\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button.more \"More for Sample lease.pdf\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button.mh-side \"Open a PDF\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button.mh-side \"From photos\""
+    }
+   ]
+  },
+  {
+   "cfg": "max-l-app",
+   "screen": "pdf-huge-page",
+   "file": "max-l-app--pdf-huge-page.jpg",
+   "issues": [
+    {
+     "kind": "under-side-notch",
+     "what": "button#mobBack.tb.icon-only \"Back to Home\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button#mdocShare.mh-ico \"Share\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button#mdocMore.mh-ico \"More\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button#mdocPage \"Page list\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button \"Comment\""
+    },
+    {
+     "kind": "under-side-notch",
+     "what": "button \"More\""
+    }
+   ]
+  }
+ ]
+}
