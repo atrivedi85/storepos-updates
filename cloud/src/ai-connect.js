@@ -11,13 +11,14 @@
 // What is kept (table tai_conn, one row per person and kind): the app password or calendar address SEALED with AES-GCM, plus what the page may show
 // (the e-mail address, or the calendar's website name and title). The sealed part is never sent to a browser, to the AI computer or to a log.
 // The key is the Worker secret MAIL_SECRET, which is never in the database. Without it nothing can be connected (no stand-in key is made).
-// A password or two-step reset that somebody else (the owner) or an e-mail link can start erases the person's connections (connForget): whoever
-// gets in afterwards must not find the mailbox already open. The person connects again themselves.
+// A password or two-step reset that somebody else (the owner) or an e-mail link can start erases the person's connections and the chats that used
+// them (connForget, ai-private.js): whoever gets in afterwards must not find the mailbox already open or read old answers. The person connects again.
 // Mail and events are never stored or cached here: they are fetched when a question needs them, and only the short text goes to the owner's AI computer.
 // Every query below is by the signed-in person's own user name; there is no way to name somebody else.
 import { withMail, search, summaries, readOne, replyHeaders, draftMime, appendDraft, decodeWords, MailError } from './ai-mail.js';
 import { parseIcs, occurrences } from './ai-ical.js';
 import { validTz } from './ai-sched.js';
+import { erasePrivate, resumeHeld } from './ai-private.js';   // the chats that used the mail / calendar go with a reset
 
 export const KINDS = ['gmail', 'imap', 'cal'];
 export const CONNECT_APPS = { mail: 'E-mail', calendar: 'Calendar' };
@@ -51,8 +52,9 @@ async function open(L, row) {
   catch (e) { return null; }
 }
 
-/** A password / two-step reset by the owner or by e-mail link: the saved app passwords and calendar address go. */
+/** A password / two-step reset by the owner or by e-mail link: the saved app passwords and calendar address go, and the chats that used them. */
 export function connForget(L, user, why) {
+  erasePrivate(L, user, why);   // also when they had disconnected before: the old chats are still there
   const n = L.rows('SELECT kind FROM tai_conn WHERE user=?', user).length;
   if (!n) return;
   L.sql.exec('DELETE FROM tai_conn WHERE user=?', user);
@@ -323,5 +325,6 @@ export async function connectRoutes(L, req, p, me, H, can) {
   if (!L.findUser(user)) return H.json(401, { error: 'That account is gone.' });   // deleted while we were checking
   L.sql.exec('INSERT OR REPLACE INTO tai_conn(user,kind,info,sealed,at) VALUES(?,?,?,?,?)', user, kind, JSON.stringify(info), sealed, Date.now());
   L.log(user, 'TrivediAI: connected ' + kind);
+  resumeHeld(L, user);   // scheduled tasks a reset had paused
   return H.json(200, { ok: true, can, ...status(L, user) });
 }

@@ -18,7 +18,8 @@ import { schedUser, cleanSchedule, schedInit, validTz } from './ai-sched.js';
 import { loadFor } from './ai-load.js';   // Dec 19 2026: the "how busy is the AI computer" gauge
 import { appsList, allowedFor, runLookup, MAX_LOOKUPS } from './ai-apps.js';   // Dec 20 2026: look things up in the person's own apps (read only)
 import { pendingFor } from './account-delete.js';
-import { connectRoutes, connInit, draftAsked, addressesIn, CONNECT_APPS, MAX_DRAFTS } from './ai-connect.js';   // Gmail (read + drafts) and Calendar, per person
+import { connectRoutes, connInit, draftAsked, addressesIn, CONNECT_APPS, CONNECT_TOOLS, MAX_DRAFTS } from './ai-connect.js';   // Gmail (read + drafts) and Calendar, per person
+import { privInit, markPriv, isGone, usedPrivate } from './ai-private.js';   // chats that used e-mail / calendar: marked, erased by a reset
 import { posIntent } from './pos-intent.js';   // Dec 21 2026: "Ask Store POS" (docs/ask-store-pos.md)
 import { SAFETY_RULES, checkPrompt, safetyInit, wantsUncensored, setUncensored, safeLists, modelFor, uncensored } from './ai-safety.js';   // Dec 21 2026: safety for a 13+ app
 import { memInit, memoryOn, memoryNote, memoryRoutes, applyOps } from './ai-memory.js';   // Dec 19 2026: private memory
@@ -106,6 +107,7 @@ export function taiInit(sql) {
   try { sql.exec('ALTER TABLE tai_chat ADD COLUMN unread INTEGER NOT NULL DEFAULT 0'); } catch (e) { /* already there */ }   // Dec 19 2026: a scheduled task wrote into this chat and it was not opened yet
   schedInit(sql);
   connInit(sql);   // connected mailboxes and calendars (ai-connect.js)
+  privInit(sql);   // which chats used them (ai-private.js); after memInit and schedInit, it adds columns to their tables
   // "Report this answer" (Dec 21 2026): what people flag, for the owner of this TrivediAI to read. Only the owner can list or remove them.
   sql.exec('CREATE TABLE IF NOT EXISTS tai_report(id TEXT PRIMARY KEY, user TEXT NOT NULL, name TEXT NOT NULL, chat TEXT NOT NULL, msg TEXT NOT NULL, reason TEXT NOT NULL, note TEXT NOT NULL DEFAULT \'\', answer TEXT NOT NULL DEFAULT \'\', at INTEGER NOT NULL)');
 }
@@ -136,7 +138,7 @@ async function reports(L, req, p, me, H, can) {
 }
 const chatId = s => (/^[a-z0-9]{4,40}$/.test(String(s || '')) ? String(s) : '');
 
-function mem(L) { if (!L.tai) L.tai = { ans: new Map(), run: new Map(), agent: new Map(), build: new Map(), files: new Map() }; if (!L.tai.build) L.tai.build = new Map(); if (!L.tai.files) L.tai.files = new Map(); if (!L.tai.memN) L.tai.memN = new Map(); if (!L.tai.appsOn) { L.tai.appsOn = new Map(); L.tai.asked = new Map(); } if (!L.tai.tz) { L.tai.tz = new Map(); L.tai.draft = new Map(); L.tai.drafted = new Map(); L.tai.lastDraft = new Map(); } return L.tai; }   // answer id -> user; user -> answer id being written. In memory only.
+function mem(L) { if (!L.tai) L.tai = { ans: new Map(), run: new Map(), agent: new Map(), build: new Map(), files: new Map() }; if (!L.tai.build) L.tai.build = new Map(); if (!L.tai.files) L.tai.files = new Map(); if (!L.tai.memN) L.tai.memN = new Map(); if (!L.tai.appsOn) { L.tai.appsOn = new Map(); L.tai.asked = new Map(); } if (!L.tai.chatOf) L.tai.chatOf = new Map(); if (!L.tai.tz) { L.tai.tz = new Map(); L.tai.draft = new Map(); L.tai.drafted = new Map(); L.tai.lastDraft = new Map(); } return L.tai; }   // answer id -> user; user -> answer id being written. In memory only.
 function refused(L, me, H, no, what) {   // the words themselves are never logged
   if (L.log) L.log(me.username, 'TrivediAI: a ' + what + ' request was refused by the safety check (' + no.kind + ')');
   return H.json(400, { error: no.message, refused: true });
@@ -327,6 +329,7 @@ export async function aiUser(L, req, p, me, H) {
     if (p === '/api/tai/chats/save' && req.method === 'POST') {
       const b = await H.jbody(CHAT_MAX + 20000), id = chatId(b.id);
       if (!id || !Array.isArray(b.msgs)) return H.json(400, { error: 'Bad request' });
+      if (isGone(L, u, id)) return H.json(200, { ok: true, erased: true });   // erased by a reset: a page that was still open cannot bring it back
       let list = b.msgs.slice(0, 2000), added = 0;
       const old = sql.exec('SELECT data FROM tai_chat WHERE user=? AND id=?', u, id).toArray()[0];
       if (old) { try { const have = new Set(list.map(m => m && m.srv).filter(Boolean)); for (const m of JSON.parse(old.data)) if (m && m.srv && !have.has(m.srv)) { list.push(m); added++; } } catch (e) { /* old copy damaged: nothing to keep */ } }   // messages a scheduled task wrote (they carry "srv") are never lost to an older copy of the chat
@@ -334,6 +337,7 @@ export async function aiUser(L, req, p, me, H) {
       if (data.length > CHAT_MAX) return H.json(413, { error: 'This chat is too long to save. Start a new chat.' });
       const title = String(b.title || '').replace(/\s+/g, ' ').trim().slice(0, 120) || 'Chat', now = Date.now();
       const proj = b.project && sql.exec('SELECT 1 FROM tai_proj WHERE user=? AND id=?', u, chatId(b.project)).toArray().length ? chatId(b.project) : '';
+      if (usedPrivate(list)) markPriv(L, u, id);
       sql.exec('INSERT INTO tai_chat(user,id,title,data,upd,proj) VALUES(?,?,?,?,?,?) ON CONFLICT(user,id) DO UPDATE SET title=excluded.title, data=excluded.data, upd=excluded.upd' + (b.project === undefined ? '' : ', proj=excluded.proj'), u, id, title, data, now, proj);
       sql.exec('DELETE FROM tai_chat WHERE user=? AND id NOT IN (SELECT id FROM tai_chat WHERE user=? ORDER BY upd DESC LIMIT ?)', u, u, CHAT_KEEP);
       return H.json(200, { ok: true, upd: now, added });
@@ -391,6 +395,9 @@ export async function aiUser(L, req, p, me, H) {
       const id = tag(w, r.id);
       if (M.ans.size > 500) M.ans.clear();
       M.ans.set(id, me.username); M.run.set(me.username, id);
+      const chat = chatId(b.chat);
+      if (M.chatOf.size > 500) M.chatOf.clear(); if (chat) M.chatOf.set(id, chat);
+      if (prevD && said.length > 1 && Date.now() - prevD.at < 3600e3) markPriv(L, me.username, chat);   // the last draft went into this question
       if (M.appsOn.size > 500) { M.appsOn.clear(); M.asked.clear(); } M.appsOn.set(id, apps.apps); if (M.tz.size > 500) M.tz.clear(); if (validTz(b.tz)) M.tz.set(id, b.tz);
       if (M.draft.size > 500) { M.draft.clear(); M.drafted.clear(); } if (draftOk) M.draft.set(id, { ok: true, typed: addressesIn(said.join(' ')) });
       return H.json(200, { id, model: r.model, where: w });
@@ -448,7 +455,7 @@ export async function aiUser(L, req, p, me, H) {
       const id = String(url.searchParams.get('id') || '');
       if (M.ans.get(id) !== me.username) return H.json(404, { error: 'That answer is no longer available. Ask again.' });
       const r = (await rpcOn(L, W(id), 'ai_read', { id: bare(id), from: Math.max(0, Number(url.searchParams.get('from')) || 0), memFrom: M.memN.get(id) || 0 })).data;
-      const memChips = Array.isArray(r.mem) && r.mem.length ? applyOps(L.sql, me.username, r.mem) : [];   // remember / forget calls of the AI: saved in the person's own memory
+      const memChips = Array.isArray(r.mem) && r.mem.length ? applyOps(L.sql, me.username, r.mem, M.chatOf.get(id)) : [];   // remember / forget calls of the AI: saved in the person's own memory
       if (memChips.length || r.memNext) { if (M.memN.size > 500) M.memN.clear(); M.memN.set(id, Number(r.memNext) || (M.memN.get(id) || 0) + (r.mem || []).length); }
       if (r.done) { if (M.run.get(me.username) === id) M.run.delete(me.username); }
       const make = media ? cleanMake(r.make) : null;   // the AI chose to make a picture or video: the page starts that job (only when this login may make them)
@@ -462,6 +469,7 @@ export async function aiUser(L, req, p, me, H) {
         if (!M.asked.has(key)) {
           const tool = String(r.ask.tool || ''), isDraft = tool === 'mail_draft';
           M.asked.set(key, isDraft ? 2 : 1); const done = [...M.asked].filter(([k, v]) => k.startsWith(id + ':') && v === 1).length;   // drafts are counted on their own
+          if (CONNECT_TOOLS[tool]) markPriv(L, me.username, M.chatOf.get(id));
           const on = M.appsOn.get(id) || [], max = on.some(x => CONNECT_APPS[x]) ? MAX_LOOKUPS + 2 : MAX_LOOKUPS;   // "how's my day" needs the calendar, the unread list and then a message or two
           let res;
           if (isDraft && (M.drafted.get(id) || 0) >= MAX_DRAFTS) res = { ok: false, text: 'No more drafts are allowed for this answer.' };

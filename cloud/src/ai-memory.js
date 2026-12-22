@@ -47,22 +47,23 @@ function findForget(rows, text) {   // the facts a "forget ..." means: the words
   return best && bs >= 0.6 ? [best] : [];
 }
 
-export function addFact(sql, u, text) {   // -> { ok, fact?, why? }
+export function addFact(sql, u, text, chat = '') {   // -> { ok, fact?, why? }
   const c = checkFact(text); if (c.why) return { ok: false, why: c.why };
   const rows = list(sql, u);
   if (rows.some(r => same(r.fact, c.fact))) return { ok: true, fact: c.fact, dup: true };
   if (rows.length >= MEM_MAX) return { ok: false, why: 'Memory is full (' + MEM_MAX + ' things). Delete some in the Memory panel first.' };
   const id = newId(); sql.exec('INSERT INTO tai_mem(user,id,fact,made) VALUES(?,?,?,?)', u, id, c.fact, Date.now());
+  if (chat) sql.exec('UPDATE tai_mem SET chat=? WHERE user=? AND id=?', chat, u, id);   // so a reset can remove what a mail chat saved (ai-private.js)
   return { ok: true, fact: c.fact, id };
 }
 
 // Calls the AI made (from the Mac): saved only when memory is on. Returns what the page shows as chips.
-export function applyOps(sql, u, ops) {
+export function applyOps(sql, u, ops, chat = '') {
   const out = [], got = new Set();   // got: facts already answered in this batch (a model may call remember with the same fact several times)
   if (!memoryOn(sql, u)) return out;
   for (const o of (Array.isArray(ops) ? ops : []).slice(0, 20)) {
     if (!o || typeof o !== 'object') continue;
-    if (o.op === 'remember') { const r = addFact(sql, u, o.fact); if (r.ok) { const k = r.fact.toLowerCase(); if (got.has(k)) continue; got.add(k); } out.push(r.ok ? { op: 'remember', fact: r.fact } : { op: 'refused', fact: String(o.fact || '').slice(0, 60), why: r.why }); }
+    if (o.op === 'remember') { const r = addFact(sql, u, o.fact, chat); if (r.ok) { const k = r.fact.toLowerCase(); if (got.has(k)) continue; got.add(k); } out.push(r.ok ? { op: 'remember', fact: r.fact } : { op: 'refused', fact: String(o.fact || '').slice(0, 60), why: r.why }); }
     else if (o.op === 'forget') {
       const hit = findForget(list(sql, u), o.fact);
       if (!hit.length) { out.push({ op: 'refused', fact: String(o.fact || '').slice(0, 60), why: 'I did not have that in memory.' }); continue; }

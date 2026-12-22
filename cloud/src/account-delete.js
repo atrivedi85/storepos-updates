@@ -104,6 +104,7 @@ export function eraseUser(L, u, by, H) {
     drop('memory', 'tai_mem WHERE user IN ' + IN, ...names); x('DELETE FROM tai_memset WHERE user IN ' + IN, ...names);
     drop('tasks', 'tai_sched WHERE user IN ' + IN, ...names);
     drop('reports', 'tai_report WHERE user IN ' + IN, ...names);   // "Report this answer"
+    for (const t of ['tai_priv', 'tai_gone', 'tai_jobdel']) x('DELETE FROM ' + t + ' WHERE user IN ' + IN, ...names);   // marks of chats that used mail / calendar
     drop('connections', 'tai_conn WHERE user IN ' + IN, ...names);   // connected Gmail / calendar: the sealed app password and address
     // Kids Math
     for (const k of L.rows('SELECT id FROM math_kids WHERE user IN ' + IN, ...names)) for (const t of ['math_skill', 'math_days', 'math_ksess']) x('DELETE FROM ' + t + ' WHERE kid=?', k.id);

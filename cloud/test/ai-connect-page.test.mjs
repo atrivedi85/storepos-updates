@@ -13,7 +13,7 @@ const html = site('index.html'), SCRIPTS = ['charts.js', 'memory.js', 'apps.js',
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const until = async (fn, ms = 4000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (fn()) return true; await sleep(25); } return false; };
 
-async function openPage(answer) {
+async function openPage(answer, saved = { ok: true }) {
   const errors = [], calls = [];
   const vc = new VirtualConsole(); vc.on('jsdomError', e => errors.push('jsdomError: ' + (e.detail && e.detail.message || e.message)));
   const dom = new JSDOM(html.replace(/<script src="[^"]*"><\/script>/g, ''), { url: 'https://trivedipos.com/ai/', runScripts: 'outside-only', pretendToBeVisual: true, virtualConsole: vc });
@@ -28,7 +28,7 @@ async function openPage(answer) {
     if (u === '/api/tai/connect/test') return reply({ ok: true, items: [{ title: '<b>Sample lease</b>', from: 'Lee', when: 'Mon 9:00 AM' }] });
     if (u === '/api/tai/connect/remove') { conn[body.kind] = null; return reply({ ok: true, ...conn }); }
     if (u === '/api/tai/memory') return reply({ on: true, max: 100, facts: [] });
-    if (u.startsWith('/api/tai/chats/save')) return reply({ ok: true });
+    if (u.startsWith('/api/tai/chats/save')) return reply(saved);
     if (u.startsWith('/api/tai/chats')) return reply({ chats: [], projects: [] });
     if (u.startsWith('/api/tai/ask')) return reply({ id: 'a1', model: 'qwen:latest' });
     if (u.startsWith('/api/tai/part')) return reply(answer);
@@ -49,7 +49,7 @@ test('Gmail and Calendar cards: connect, a plain error, test, disconnect; the pa
   d.querySelector('#appsBtn').click();
   assert.ok(await until(() => d.querySelector('[data-card="gmail"]')));
   assert.match(d.querySelector('#appsdlg').textContent, /can read your e-mail and save drafts\. It cannot send or delete/);
-  assert.match(d.querySelector('#appsdlg').textContent, /If your password or two-step sign-in is reset, you connect again\./);
+  assert.match(d.querySelector('#appsdlg').textContent, /If your password or two-step sign-in is reset, your e-mail and calendar connections and the chats that used them are erased\./);
   d.querySelector('[data-cact="open"][data-kind="gmail"]').click();
   assert.match(d.querySelector('[data-card="gmail"]').textContent, /2-Step Verification/);
   const fill = (pw) => { d.querySelector('input[name="user"]').value = 'anna@example.com'; d.querySelector('input[name="password"]').value = pw; d.querySelector('form[data-form="gmail"] button[type="submit"]').click(); };
@@ -82,4 +82,14 @@ test('a draft shows as a card: Open in Gmail, a compose link with only the draft
   assert.equal(d.querySelector('.srcchip').textContent, 'From Gmail');
   assert.ok(!p.calls.some(c => /send/i.test(c.url)));
   assert.deepEqual(p.errors, []); p.close();
+});
+
+test('the question says which chat it is; a chat the server erased (a reset) is taken off the open page', async () => {
+  const p = await openPage({ text: 'ok', next: 2, done: true, stats: {} }, { ok: true, erased: true }), d = p.doc;
+  p.ask('what is in my e-mail');
+  assert.ok(await until(() => p.errors.some(e => /^alert: A chat that used your e-mail or calendar was erased/.test(e))), p.errors.join(' | '));
+  const ask = p.calls.find(c => c.url === '/api/tai/ask'), save = p.calls.find(c => c.url === '/api/tai/chats/save');
+  assert.ok(ask.body.chat && ask.body.chat === save.body.id);
+  assert.ok(!d.querySelector('#col').textContent.includes('what is in my e-mail'));
+  assert.equal(p.errors.length, 1, p.errors.join(' | ')); p.close();
 });

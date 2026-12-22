@@ -15,7 +15,8 @@
 import { studioRpc } from './studio.js';
 import { appOn } from './accounts.js';
 import { runLookup, MAX_LOOKUPS } from './ai-apps.js';
-import { connected } from './ai-connect.js';   // a scheduled "how's my day" reads the person's own e-mail and calendar
+import { connected, CONNECT_TOOLS } from './ai-connect.js';   // a scheduled "how's my day" reads the person's own e-mail and calendar
+import { markPriv, kinds } from './ai-private.js';
 import { checkPrompt, wantsUncensored, safeLists, modelFor } from './ai-safety.js';   // Dec 21 2026
 import { SYSTEM, NO_MEDIA, NO_MEDIA_OFF, MEDIA_OFF, CHAT_MAX, cleanMake, mediaInfo, models, W, bare, tag, tagJob } from './ai.js';
 
@@ -146,7 +147,7 @@ export async function schedUser(L, req, p, me, H, can) {
   if (p === '/api/tai/sched/pause') {
     const paused = b.paused === false ? 0 : 1;
     if (paused) sql.exec('UPDATE tai_sched SET paused=1 WHERE user=? AND id=?', u, t.id);
-    else { const nx = nextRun(t, now); sql.exec('UPDATE tai_sched SET paused=0, next=?, note=? WHERE user=? AND id=?', nx, t.rep === 'once' && !nx ? 'That time has already passed.' : t.note, u, t.id); }
+    else { const nx = nextRun(t, now); sql.exec('UPDATE tai_sched SET paused=0, held=\'\', next=?, note=? WHERE user=? AND id=?', nx, t.rep === 'once' && !nx ? 'That time has already passed.' : t.note, u, t.id); }
     schedArm(L, now); return H.json(200, { task: row2out(mine(t.id), now) });
   }
   if (p === '/api/tai/sched/run') {   // "Run now"
@@ -200,7 +201,7 @@ function addToChat(L, t, msgs, now) {   // the server writes into the person's s
   sql.exec('UPDATE tai_chat SET data=?, upd=?, unread=1 WHERE user=? AND id=?', s, now, u, id);
 }
 const label = (t, due) => ({ id: t.id, title: t.title, when: describe(t), at: due });
-function keep(L, t, now, f) { setRow(L, t, { due: 0, tries: 0, runid: '', runfrom: 0, runat: 0, buf: '', src: '', retry: 0, ...f }); }   // one run is over
+function keep(L, t, now, f) { setRow(L, t, { due: 0, tries: 0, runid: '', runfrom: 0, runat: 0, buf: '', src: '', used: '', retry: 0, ...f }); }   // one run is over
 
 async function startMedia(L, t, user, mk, canMake) {   // the AI chose a picture / video: start it as the normal job (the page then watches it, like any other)
   const who = { who: t.user, admin: !!user.admin }, mode = mk.mode, w = 'mac';   // the Mac makes pictures and video (PC pictures are off, see ai.js PC_PICTURES)
@@ -229,6 +230,7 @@ async function finishRun(L, t, user, r, now, D) {
     msgs.push({ role: 'assistant', content: '', srv: key + 'm', sched: lab, at: now, error: MEDIA_OFF });
   } else if (!text && !mdJob && msgs.length === 1) msgs.push({ role: 'assistant', content: '', srv: key, sched: lab, at: now, error: 'No answer came back.' });
   addToChat(L, t, msgs, now);
+  if (t.used) markPriv(L, t.user, t.chat);
   keep(L, t, now, { last: now, note: r.error && !text && !mdJob ? 'It stopped with a problem: ' + String(r.error).slice(0, 150) : 'Ran at ' + new Date(now).toISOString().slice(0, 16).replace('T', ' ') + ' UTC' });
   if (t.email && text) {   // e-mail the result, only when the site can send mail and the login has an address
     try {
@@ -266,7 +268,7 @@ async function stepRun(L, t, user, now, D, st) {
       const use = modelFor(every, ms, w, want);
       if (use === null) { err = new Error('No AI model is available right now.'); continue; }
       const body = new TextEncoder().encode(JSON.stringify({ model: use, uncensored: showAll || undefined, media: canMake, build: false, schedule: false, tz: t.tz, apps, messages: [{ role: 'system', content: SYSTEM + notes }, { role: 'user', content: t.prompt }] }));
-      try { const r = (await studioRpc(L, 'ai_start', {}, body, w)).data; st.started++; setRow(L, t, { runid: tag(w, r.id), runfrom: 0, runat: now, buf: '', src: '', retry: now + POLL_EVERY, note: 'Running…' }); return; }
+      try { const r = (await studioRpc(L, 'ai_start', {}, body, w)).data; st.started++; setRow(L, t, { runid: tag(w, r.id), runfrom: 0, runat: now, buf: '', src: '', used: '', retry: now + POLL_EVERY, note: 'Running…' }); return; }
       catch (e) { err = e; if (![400, 503].includes(e.code)) break; }
     }
     return waitRetry(L, t, now, (err && err.message) || 'the AI computer did not answer.');
@@ -292,6 +294,8 @@ async function schedLookup(L, t, user, ask) {
   if (asked.size > 500) asked.clear();
   asked.add(key);
   const done = [...asked].filter(k => k.startsWith(t.runid + ':')).length;
+  const used = CONNECT_TOOLS[String(ask.tool || '')];
+  if (used) setRow(L, t, { used: kinds(t.used, used), priv: kinds(t.priv, used) });
   const res = done > MAX_LOOKUPS + 2 ? { ok: false, text: 'No more lookups are allowed for this answer. Answer now with what you have.' }
     : await runLookup(L, user, { now: () => Date.now() }, Object.keys(connected(L, t.user)), String(ask.tool || ''), ask.args, t.tz);   // no drafts here: nobody asked in a chat just now
   try { await studioRpc(L, 'ai_tool', { id: bare(t.runid), n: ask.n, result: res.text.slice(0, 6000) }, null, W(t.runid)); } catch (e) { return; /* the Mac stopped waiting */ }

@@ -439,3 +439,99 @@ test('without MAIL_SECRET nothing can be connected, and no key is kept in the da
     assert.deepEqual(rows(addr), ['cal']);
   } finally { h.env.MAIL_SECRET = secret; }
 });
+
+/* ---------- a reset also erases the chats that used mail / calendar (owner, Dec 21 2026: "Erase Gmail-related chats only") ---------- */
+const chip = app => ({ app, name: app === 'mail' ? 'Gmail' : 'Calendar', what: 'x' });
+const card = { app: 'mail', name: 'Gmail', what: 'draft', draft: { id: 'd1', to: 'lee@example.com', subject: 'S', body: 'DRAFTBODY' } };
+const save = async (b, id, extra) => { const r = await b.call('POST', '/api/tai/chats/save', { id, title: id, msgs: [{ role: 'user', content: 'q ' + id }, { role: 'assistant', content: 'a ' + id, ...extra }] }); assert.equal(r.status, 200, r.text); return r.data; };
+const chatsOf = u => L.rows('SELECT id FROM tai_chat WHERE user=? ORDER BY id', u).map(r => r.id);
+const factsOf = u => L.rows('SELECT fact FROM tai_mem WHERE user=? ORDER BY fact', u).map(r => r.fact);
+const fact = (u, text, chat = '') => L.sql.exec('INSERT INTO tai_mem(user,id,fact,made,chat) VALUES(?,?,?,?,?)', u, 'f' + crypto.randomBytes(5).toString('hex'), text, Date.now(), chat);
+const report = async (b, chat) => { const r = await b.call('POST', '/api/tai/report', { chat, msg: 'm1', reason: 'wrong', answer: 'quoted mail' }); assert.equal(r.status, 200, r.text); };
+const reportsOf = u => L.rows('SELECT chat FROM tai_report WHERE user=? ORDER BY chat', u).map(r => r.chat);
+const task = async (b, prompt) => { const r = await b.call('POST', '/api/tai/sched', { prompt, repeat: 'daily', time: '07:00', tz: TZ }); assert.equal(r.status, 200, r.text); return r.data.task.id; };
+const taskRow = (u, id) => L.one('SELECT * FROM tai_sched WHERE user=? AND id=?', u, id);
+
+async function seed(p) {
+  const { b, addr } = p;
+  await save(b, 'plain1', {}); await save(b, 'hotel1', { src: [{ app: 'hotel', name: 'Hotel Desk' }] });
+  await save(b, 'mail1', { src: [chip('mail')] }); await save(b, 'cal1', { src: [chip('calendar')] }); await save(b, 'card1', { src: [card], mem: [{ op: 'remember', fact: 'Lee wants the lease' }] });
+  L.sql.exec('INSERT INTO tai_chat(user,id,title,data,upd) VALUES(?,?,?,?,?)', addr, 'old1', 'old', JSON.stringify([{ role: 'assistant', content: 'OLDMAIL', src: [chip('mail')] }]), 1);   // saved before the marker existed
+  L.sql.exec('INSERT INTO tai_chat(user,id,title,data,upd) VALUES(?,?,?,?,?)', addr, 'old2', 'old', JSON.stringify([{ role: 'assistant', content: '', tool_calls: [{ function: { name: 'mail_read' } }] }]), 1);
+  fact(addr, 'Lee wants the lease'); fact(addr, 'Likes tea'); fact(addr, 'From the mail chat', 'mail1'); fact(addr, 'From a plain chat', 'plain1');
+  await report(b, 'mail1'); await report(b, 'plain1');
+}
+function assertErased(addr, why) {
+  assert.deepEqual(chatsOf(addr), ['hotel1', 'plain1'], why + ': ordinary chats stay');
+  assert.deepEqual(factsOf(addr), ['From a plain chat', 'Likes tea'], why);
+  assert.deepEqual(reportsOf(addr), ['plain1'], why);
+  assert.ok(!JSON.stringify(L.rows('SELECT data FROM tai_chat WHERE user=?', addr)).includes('DRAFTBODY'), why);
+}
+
+test('each reset erases that person\'s mail / calendar chats; ordinary chats, other people and a password change by the person are left alone', async () => {
+  const kim = await person('kim', '10.0.3.1'), lou = await person('lou', '10.0.3.2'), max = await person('max', '10.0.3.3'), ned = await person('ned', '10.0.3.4');
+  for (const p of [kim, lou, max, ned]) await seed(p);
+  const all = ['cal1', 'card1', 'hotel1', 'mail1', 'old1', 'old2', 'plain1'];
+  const untouched = (p, why) => { assert.deepEqual(chatsOf(p.addr), all, why); assert.equal(factsOf(p.addr).length, 4, why); assert.deepEqual(reportsOf(p.addr), ['mail1', 'plain1'], why); };
+
+  // the person changes their own password, knowing the old one
+  const changed = await ned.b.call('POST', '/api/password', { old: await V.authFor(ned.addr, PW), auth: await V.authFor(ned.addr, 'a brand new horse battery'), vaultPw: L.findUser(ned.addr).vault.pw });
+  assert.equal(changed.status, 200, changed.text); untouched(ned, 'own password change'); assert.deepEqual(rows(ned.addr), ['cal', 'gmail']);
+
+  assert.equal((await owner.call('POST', '/api/admin/reset', { username: kim.addr, auth: await V.authFor(kim.addr, 'temporary horse battery') })).status, 200);
+  assertErased(kim.addr, 'password reset by the owner'); untouched(lou, 'another person'); untouched(max, 'another person');
+
+  assert.equal((await owner.call('POST', '/api/admin/2fa-reset', { username: lou.addr })).status, 200);
+  assertErased(lou.addr, 'two-step reset'); untouched(max, 'another person');
+  // lou stays signed in after a two-step reset: a page that was still open cannot save the erased chat back
+  assert.equal((await save(lou.b, 'mail1', { src: [chip('mail')] })).erased, true); assert.equal((await save(lou.b, 'old1', {})).erased, true);
+  assertErased(lou.addr, 'saved again by an open page');
+  assert.equal((await save(lou.b, 'plain1', {})).erased, undefined);
+
+  const token = crypto.randomBytes(32).toString('hex');
+  L.sql.exec('INSERT INTO acct_tokens(h,user,kind,exp) VALUES(?,?,?,?)', crypto.createHash('sha256').update(token).digest('hex'), max.addr, 'reset', Date.now() + 6e5);
+  const rs = await new Br('10.0.3.9').call('POST', '/api/reset', { token, auth: await V.authFor(max.addr, 'another horse battery') });
+  assert.equal(rs.status, 200, rs.text); assertErased(max.addr, 'e-mail link reset'); untouched(ned, 'another person');
+});
+
+test('a reset after a real answer: the chat is marked as it happens, its draft, memory and pictures go, and scheduled tasks pause until connected again', async () => {
+  const { b, addr } = await person('pat', '10.0.3.5', { ai: true, aimedia: true, books: false });
+  // a real question: the server marks the chat at the lookup, even though the page never saved a chip
+  const a = await b.call('POST', '/api/tai/ask', { auto: true, chat: 'live1', apps: ['mail', 'calendar'], tz: TZ, messages: [{ role: 'user', content: 'DRAFT an e-mail to lee@example.com that I am running late' }] });
+  assert.equal(a.status, 200, a.text); assert.equal((await answer(b, a.data.id)).drafts.length, 1);
+  assert.deepEqual(L.rows('SELECT chat FROM tai_priv WHERE user=?', addr).map(r => r.chat), ['live1']);
+  await b.call('POST', '/api/tai/chats/save', { id: 'live1', title: 't', msgs: [{ role: 'user', content: 'q' }, { role: 'assistant', content: 'quoted mail', media: { mode: 'image', job: 'abcdef123456' } }] });
+  await save(b, 'plain1', { media: { mode: 'image', job: '999999999999' } });
+  // two tasks: one reads mail and calendar, one does not
+  const reads = await task(b, "how's my day."), other = await task(b, 'say hello');
+  await b.call('POST', '/api/tai/sched/run', { id: reads });
+  let n = 0;
+  await until(async () => { await L.schedTick(Date.now() + 5000 * ++n); const t = taskRow(addr, reads); return !t.due && t.last ? t : null; }, 'the scheduled answer', 30000);
+  assert.equal(taskRow(addr, reads).priv, 'calendar,mail');
+  const schedChat = taskRow(addr, reads).chat; assert.ok(L.one('SELECT 1 x FROM tai_priv WHERE user=? AND chat=?', addr, schedChat), 'the chat the task wrote into is marked');
+
+  assert.equal((await owner.call('POST', '/api/admin/2fa-reset', { username: addr })).status, 200);
+  assert.deepEqual(chatsOf(addr), ['plain1']);
+  let t = taskRow(addr, reads);
+  assert.deepEqual([t.paused, t.held, t.chat, t.buf, t.src, t.prompt], [1, 'calendar,mail', '', '', '', "how's my day."]); assert.match(t.note, /Connect your e-mail or calendar again/);
+  assert.equal(taskRow(addr, other).paused, 0, 'a task that never read mail keeps running');
+  assert.ok(!L.tai.lastDraft.has(addr), 'the remembered draft is gone');
+  // the picture made in the erased chat is removed on the AI computer; the other one is not asked for
+  await until(async () => (L.rows('SELECT * FROM tai_jobdel WHERE user=?', addr).length ? null : true), 'the Mac to remove the pictures');
+
+  if (L.connHits) L.connHits.clear();
+  assert.equal((await connect(b, { kind: 'gmail', user: addr, password: PASS_A })).status, 200);
+  assert.equal(taskRow(addr, reads).paused, 1, 'the calendar is still missing');
+  assert.equal((await connect(b, { kind: 'cal', url: ICS_URL })).status, 200);
+  t = taskRow(addr, reads); assert.deepEqual([t.paused, t.held, t.note], [0, '', '']); assert.ok(t.next > Date.now());
+});
+
+test('a reset still erases old mail chats after the person had disconnected, and deleting a login leaves no marks', async () => {
+  const { b, addr } = await person('quin', '10.0.3.6');
+  await save(b, 'mail1', { src: [chip('mail')] });
+  for (const kind of ['gmail', 'cal']) await b.call('POST', '/api/tai/connect/remove', { kind });
+  assert.equal((await owner.call('POST', '/api/admin/2fa-reset', { username: addr })).status, 200);
+  assert.deepEqual(chatsOf(addr), []);
+  assert.equal((await owner.call('POST', '/api/admin/delete', { username: addr })).status, 200);
+  assert.equal(L.rows('SELECT * FROM tai_gone WHERE user=?', addr).length, 0);
+});

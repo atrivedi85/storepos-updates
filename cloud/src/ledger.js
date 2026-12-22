@@ -20,7 +20,8 @@ import { schedTick } from './ai-sched.js';
 import { acctInit, migrateMedia, acctPublic, acctUser, acctAdmin, appsOf, appOn, escrowDekOf } from './accounts.js';
 import { poscodeInit, poscodePublic, poscodeAdmin } from './poscode.js';
 import { delInit, delPublic, delUser, eraseUser, blockersFor, runPurges, purgePdf, purgeComputer, pendingFor, goneBefore } from './account-delete.js';   // deleting an account removes everything of that person (Dec 21 2026)
-import { connForget } from './ai-connect.js';   // a reset also erases the person's e-mail / calendar connections
+import { connForget } from './ai-connect.js';   // a reset also erases the person's e-mail / calendar connections and the chats that used them
+import { runJobDeletes } from './ai-private.js';
 
 const VERSION = '3.0.0-web';
 // The very first login (the owner) needs this one-time code, so nobody else can claim the owner login on the public website.
@@ -197,13 +198,13 @@ export class Ledger extends DurableObject {
       CREATE TABLE IF NOT EXISTS log(id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, line TEXT);`);
     posInit(this.sql); taiInit(this.sql); mathInit(this.sql); ffInit(this.sql); boInit(this.sql); acctInit(this.sql); poscodeInit(this.sql); delInit(this.sql);
     migrateMedia(this);
-    this.onComputerPoll = (w, info) => { this.ctx.waitUntil(purgeComputer(this, w, info).catch(() => {})); };   // files of deleted accounts on the AI computers
+    this.onComputerPoll = (w, info) => { this.ctx.waitUntil(Promise.all([purgeComputer(this, w, info), runJobDeletes(this, info, w)]).catch(() => {})); };   // files of deleted accounts and of erased chats on the AI computers
     this.outCookies = new WeakMap(); this.tickets = {}; this.setup2fa = {}; this.fails = {}; this.globalFails = []; this.ipFails = {};
     this.ai = { pending: new Map() };
   }
   // TrivediAI scheduled tasks (ai-sched.js): this object wakes itself at the next due time; the Worker's 15-minute timer also calls schedTick() as a safety net.
   async alarm() { try { await this.schedTick(); } catch (e) { /* the next wake-up tries again */ } }
-  async schedTick(now) { try { await runPurges(this); } catch (e) { this.log('deletion queue:', e && e.message); } await schedTick(this, now || Date.now(), { sendMail, validEmail }); return true; }
+  async schedTick(now) { try { await runPurges(this); await runJobDeletes(this); } catch (e) { this.log('deletion queue:', e && e.message); } await schedTick(this, now || Date.now(), { sendMail, validEmail }); return true; }
   /* --- tiny storage helpers --- */
   rows(q, ...p) { return this.sql.exec(q, ...p).toArray(); }
   one(q, ...p) { const r = this.rows(q, ...p); return r.length ? r[0] : null; }

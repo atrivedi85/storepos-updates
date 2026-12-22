@@ -13,7 +13,7 @@ Run:  python3 trivedi_home.py            (uses config.json next to this file)
 import datetime
 import base64, ipaddress, json, math, mimetypes, os, re, shutil, signal, socket, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request, uuid
 
-VERSION = '1.32.0'   # 1.32.0 (Dec 21 2026): safety for a 13+ app - uncensored (abliterated) models are never picked or offered unless the website says the owner switched them on, and the document, ad and website-building planners get the safety rules. 1.31.0 (Dec 21 2026): the chat AI can read the person's connected Gmail / mailbox and calendar (mail_search, mail_read, mail_unread_summary, calendar_events, calendar_today, calendar_next; run by the website), save an e-mail DRAFT when asked (mail_draft; it can never send), a "how's my day" brief, and after reading them no web / browser / schedule / memory tool in that answer. 1.30.0 (Dec 21 2026): 'delete_user' - when a Trivedi account is deleted the website has this computer remove that person's pictures, videos, documents, uploads, brand kit and helper step log. 1.29.1 (Dec 20 2026): a chat round that thinks over 5 minutes / 30,000 characters without answering is stopped and tried once with short thinking (qwen3.6 ran away for 13-36 minutes and blocked the Mac); the app tools get today's dates outright. release of 1.29.0 and 1.28.6 together. 1.29.0 (Dec 20 2026): TrivediAI app connections - read-only lookups in Hotel Desk, Store POS and Back Office (hotel_numbers, hotel_stays, store_sales, office_payouts), run by the website as the signed-in person. 1.28.5 (Dec 20 2026): a model stuck in Ollama's 'Stopping...' is stopped before a code / video job (it made Code mode time out). 1.28.4 1.28.4 (Dec 20 2026): browser / computer steps capped at 700 tokens + one retry (qwen3-vl wrote 25,000 tokens on the real UniFi page), step log data/agent-steps.jsonl, icon_guard understands typos and ignores tick boxes. 1.28.3: 1.28.3 (Dec 19 2026): icon_guard hovers unnamed icons when nothing on the page names the task's word; release of the busy gauge (1.28.1), chat takeover of browser/PC (1.28.0) and desktop icon hints. 1.28.6: a plain "remind me tomorrow at 3pm ..." / "every Monday at 9 ..." is scheduled from the person's own words without the model (sched_direct); a schedule_task call written as text (gpt-oss, "tomorrow at 3pm") is never shown and is asked for again as a real tool call. 1.28.5 1.28.5 (Dec 20 2026): a model stuck in Ollama's 'Stopping...' is stopped before a code / video job (it made Code mode time out). 1.28.4 1.28.4 (Dec 20 2026): browser / computer steps capped at 700 tokens + one retry (qwen3-vl wrote 25,000 tokens on the real UniFi page), step log data/agent-steps.jsonl, icon_guard understands typos and ignores tick boxes. 1.28.3: 1.28.3 (Dec 19 2026): icon_guard hovers unnamed icons when nothing on the page names the task's word; release of the busy gauge (1.28.1), chat takeover of browser/PC (1.28.0) and desktop icon hints.
+VERSION = '1.32.0'   # 1.32.0 (Dec 21 2026): safety for a 13+ app - uncensored (abliterated) models are never picked or offered unless the website says the owner switched them on, and the document, ad and website-building planners get the safety rules. 1.31.0 (Dec 21 2026): the chat AI can read the person's connected Gmail / mailbox and calendar (mail_search, mail_read, mail_unread_summary, calendar_events, calendar_today, calendar_next; run by the website), save an e-mail DRAFT when asked (mail_draft; it can never send), a "how's my day" brief, and after reading them no web / browser / schedule / memory tool in that answer; 'delete_jobs' - removes the pictures / videos / documents of chats erased by a password reset. 1.30.0 (Dec 21 2026): 'delete_user' - when a Trivedi account is deleted the website has this computer remove that person's pictures, videos, documents, uploads, brand kit and helper step log. 1.29.1 (Dec 20 2026): a chat round that thinks over 5 minutes / 30,000 characters without answering is stopped and tried once with short thinking (qwen3.6 ran away for 13-36 minutes and blocked the Mac); the app tools get today's dates outright. release of 1.29.0 and 1.28.6 together. 1.29.0 (Dec 20 2026): TrivediAI app connections - read-only lookups in Hotel Desk, Store POS and Back Office (hotel_numbers, hotel_stays, store_sales, office_payouts), run by the website as the signed-in person. 1.28.5 (Dec 20 2026): a model stuck in Ollama's 'Stopping...' is stopped before a code / video job (it made Code mode time out). 1.28.4 1.28.4 (Dec 20 2026): browser / computer steps capped at 700 tokens + one retry (qwen3-vl wrote 25,000 tokens on the real UniFi page), step log data/agent-steps.jsonl, icon_guard understands typos and ignores tick boxes. 1.28.3: 1.28.3 (Dec 19 2026): icon_guard hovers unnamed icons when nothing on the page names the task's word; release of the busy gauge (1.28.1), chat takeover of browser/PC (1.28.0) and desktop icon hints. 1.28.6: a plain "remind me tomorrow at 3pm ..." / "every Monday at 9 ..." is scheduled from the person's own words without the model (sched_direct); a schedule_task call written as text (gpt-oss, "tomorrow at 3pm") is never shown and is asked for again as a real tool call. 1.28.5 1.28.5 (Dec 20 2026): a model stuck in Ollama's 'Stopping...' is stopped before a code / video job (it made Code mode time out). 1.28.4 1.28.4 (Dec 20 2026): browser / computer steps capped at 700 tokens + one retry (qwen3-vl wrote 25,000 tokens on the real UniFi page), step log data/agent-steps.jsonl, icon_guard understands typos and ignores tick boxes. 1.28.3: 1.28.3 (Dec 19 2026): icon_guard hovers unnamed icons when nothing on the page names the task's word; release of the busy gauge (1.28.1), chat takeover of browser/PC (1.28.0) and desktop icon hints.
 # 1.27.3 (Dec 19 2026): browser helper understands icon-only buttons: icon hints, numbers on the screenshot, hover to read tooltips. 1.27.2 (Dec 19 2026): browser helper goes where the person's words point (alarm -> Alarm Manager), no unasked filter changes, done only with a real answer. 1.27.1 (Dec 19 2026): remember is called once per turn and leaked reasoning becomes one short line; schedule_task is called without asking about the time zone or to confirm.
 # 1.28.1 (Dec 19 2026): answers how busy the Mac is (processor, graphics, memory, jobs) for the gauge on trivedipos.com/ai (load_stats.py).
 # 1.27.1 (Dec 19 2026): remember is called once per turn and leaked reasoning becomes one short line; schedule_task is called without asking about the time zone or to confirm.
@@ -5336,7 +5336,43 @@ def op_delete_user(a, body):
     return {'done': not why, 'why': why, 'version': VERSION, 'counts': counts}, None
 
 
-OPS = {'delete_user': op_delete_user, 'info': op_info, 'jobs': op_jobs, 'new': op_new, 'write': op_write, 'start': op_start, 'cancel': op_cancel, 'delete': op_delete, 'read': op_read, 'log': op_log,
+def op_delete_jobs(a, body):
+    """Chats that used a person's e-mail or calendar were erased on the website (password reset): remove the pictures, videos and
+    documents made in them. who: the person's sign-in name; ids: the jobs. Only that person's jobs go. done=False = ask again."""
+    who, ids = a.get('who'), a.get('ids')
+    if not isinstance(who, list) or not who or not isinstance(ids, list) or not all(isinstance(i, str) for i in ids):
+        raise ValueError('Bad request')
+    why, gone = '', []
+    with LOCK:
+        for j in all_jobs():
+            if j.get('id') not in ids or j.get('by') not in who:
+                continue
+            if j.get('state') == 'working' or RUNNING['job'] == j['id']:
+                op_cancel({'job': j['id'], 'who': j['by']}, None)
+                why = 'still stopping a job'
+                continue
+            try:
+                copies = CFG.get('copyTo')
+                if copies and os.path.isdir(copies):
+                    mine = re.compile(r' %s\.[A-Za-z0-9]+$' % re.escape(j['id'][:6]))
+                    for n in os.listdir(copies):
+                        if mine.search(n):
+                            os.remove(os.path.join(copies, n))
+                shutil.rmtree(job_dir(j['id']))
+                gone.append(j['id'])
+            except OSError as x:
+                why = 'could not remove a file: ' + str(x)[:120]
+    try:
+        if gone:                                     # "job <id> started: <first words of what was asked>"
+            for p in (os.path.join(HERE, 'home.log'), os.path.join(CFG['dataDir'], 'helper-log.txt')):
+                _drop_lines(p, lambda ln: any('job ' + i + ' ' in ln for i in gone))
+    except OSError as x:
+        why = 'could not clean a log: ' + str(x)[:120]
+    log('chats erased on the website: removed', len(gone), 'job(s)', why)
+    return {'done': not why, 'why': why, 'version': VERSION}, None
+
+
+OPS = {'delete_jobs': op_delete_jobs, 'delete_user': op_delete_user, 'info': op_info, 'jobs': op_jobs, 'new': op_new, 'write': op_write, 'start': op_start, 'cancel': op_cancel, 'delete': op_delete, 'read': op_read, 'log': op_log,
        'ai_models': op_ai_models, 'ai_load': op_ai_load, 'ai_start': op_ai_start, 'ai_read': op_ai_read, 'ai_stop': op_ai_stop, 'ai_tool': op_ai_tool, 'agent_start': op_agent_start, 'agent_read': op_agent_read, 'build_start': op_build_start, 'build_read': op_build_read, 'files_start': op_files_start, 'files_read': op_files_read,
        'media_new': op_media_new, 'media_job': op_media_job, 'doc_new': op_doc_new,
        'ad_new': op_ad_new, 'ad_go': op_ad_go, 'ad_job': op_ad_job, 'brand_info': op_brand_info, 'brand_write': op_brand_write, 'brand_read': op_brand_read, 'brand_delete': op_brand_delete, 'brand_site': op_brand_site, 'brand_answer': op_brand_answer,

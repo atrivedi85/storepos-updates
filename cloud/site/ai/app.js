@@ -112,6 +112,13 @@ async function openChat(c) {
   }
   loadingId = ''; cur = c; drawChats(); drawThread(); if (mediaOn() || docOn()) watch();
 }
+const gone = [];   // chats the server erased (password or two-step reset): taken off this page too
+function dropErased(list) {
+  chats = chats.filter(c => !list.includes(c)); list.forEach(c => delete saved[c.id]);
+  const open = list.includes(cur); if (open) cur = null;
+  drawChats(); if (open) drawThread();
+  alert('A chat that used your e-mail or calendar was erased because your password or two-step sign-in was reset.');
+}
 function save(now) { clearTimeout(saveT); saveT = setTimeout(flush, now ? 0 : 700); }
 async function flush() {
   if (saving) return save();
@@ -121,9 +128,11 @@ async function flush() {
       if (!c.msgs || !c.msgs.length) continue;
       const body = cleanMsgs(c.msgs), j = JSON.stringify(body);
       if (saved[c.id] === j) continue;
-      await api('POST', 'chats/save', { id: c.id, title: title(c).slice(0, 120), msgs: body, project: c.proj || '' });
+      const r = await api('POST', 'chats/save', { id: c.id, title: title(c).slice(0, 120), msgs: body, project: c.proj || '' });
       saved[c.id] = j; c.moved = false;
+      if (r.erased) gone.push(c);
     }
+    if (gone.length) dropErased(gone.splice(0));
     if (!chats.some(c => c.moved)) try { localStorage.removeItem(KEY); } catch (e) { /* none */ }
     if (saveErr) { saveErr = ''; drawStatus(); }
   } catch (e) { saveErr = 'Not saved to your account yet (' + e.message + '). Trying again…'; drawStatus(); setTimeout(() => save(), 10000); }
@@ -765,7 +774,7 @@ async function send(text) {
     const list = cur.msgs.slice(0, -1).map(m => m.media ? mediaNote(m) : !m.ask && m.content ? { role: m.role, content: withDocs(m), m } : null).filter(Boolean).reverse().map(o => {
       const x = { role: o.role, content: o.content }; if (o.m.imgs && o.m.imgs.length && room > 0) { const all = BIG[o.m.at] || o.m.imgs.map(i => i.thumb); x.images = all.slice(0, room).map(u => String(u).replace(/^data:image\/\w+;base64,/, '')); room -= x.images.length; } return x; }).reverse();
     const cp = currentPage(), small = !!(cp && cp.body.length <= PAGE_SEND_MAX);   // the page the person is looking at goes with the question
-    const ask = { model: $('#model').value, project: cur.proj || '', auto: true, sched: true, tz: TZ(), build: buildOn(), desktop: desk, desk: deskAllowed(), comp: compOn(), apps: window.TaiApps ? window.TaiApps.wanted() : [], messages: cp ? list.map(x => x.role === 'assistant' ? { ...x, content: stripPages(x.content) || x.content } : x) : list };   // old copies of the page never travel (Dec 19 2026: a big page rewritten a few times made 'too much text')
+    const ask = { model: $('#model').value, chat: cur.id, project: cur.proj || '', auto: true, sched: true, tz: TZ(), build: buildOn(), desktop: desk, desk: deskAllowed(), comp: compOn(), apps: window.TaiApps ? window.TaiApps.wanted() : [], messages: cp ? list.map(x => x.role === 'assistant' ? { ...x, content: stripPages(x.content) || x.content } : x) : list };   // old copies of the page never travel (Dec 19 2026: a big page rewritten a few times made 'too much text')
     if (cp) ask.page = small ? { name: cp.name, html: cp.body } : { name: cp.name, tooBig: true };
     const r = await api('POST', 'ask', ask);
     busy.id = r.id; let from = 0, miss = 0;
