@@ -224,7 +224,7 @@ async function trivediIn(email, pw) {
   if (r.need2fa) {
     let ticket = r.ticket, msg;
     if (r.need2fa === 'setup') { const x = await ldPost('/api/login/2fa/email', { ticket, email }); msg = 'We e-mailed a code to <b>' + esc(x.to) + '</b>.'; }
-    else msg = r.need2fa === 'email' ? 'We e-mailed a code to <b>' + esc(r.to) + '</b>. It works for 10 minutes.' : 'Type the code from your authenticator app.';
+    else msg = r.need2fa === 'email' ? 'We e-mailed a code to <b>' + esc(r.to) + '</b>. It works for 10 minutes.' : 'Open your authenticator app and type the 6-digit code for Trivedi (older set-ups show it as Ledger Desk).';
     for (let i = 0; i < 5; i++) {
       const code = await askCode(msg + (i ? ' <b>That code wasn\'t right.</b> Try again.' : ''));
       try { r = await ldPost('/api/login/2fa', { ticket, code, trust: true }); break; } catch (e) { if (e.status !== 401 || /Sign in again/.test(e.message)) throw e; }
@@ -235,7 +235,7 @@ async function trivediIn(email, pw) {
   // one with books finishes on the Trivedi sign-in page, where the recovery code (or an e-mail reset) opens the books again (Dec 15 2026).
   if (r.needRecovery) {
     let k = null; try { k = (await ldPost('/api/vault/reopen', {})).dek; } catch (e) { /* older server */ }
-    if (!k && !r.noBooks) { try { await ldPost('/api/logout', {}); } catch (e) { /* signed out anyway */ } throw new Error('Your password was reset. Finish at trivedipos.com/books/login: sign in there with the temporary password. Then come back here.'); }
+    if (!k && !r.noBooks) { try { await ldPost('/api/logout', {}); } catch (e) { /* signed out anyway */ } throw new Error('Your password was reset. Finish at trivedipos.com/signin: sign in there with the temporary password. Then come back here.'); }
     const npw = await newPasswordAfterReset(); if (!npw) { try { await ldPost('/api/logout', {}); } catch (e) { /* */ } throw new Error('Choose a new password to finish signing in.'); }
     if (k) {   // same books key, locked again with the new password (no recovery code since Dec 15 2026)
       const dek = await crypto.subtle.importKey('raw', Uint8Array.from(atob(k), c => c.charCodeAt(0)), { name: 'AES-GCM', length: 256 }, true, ['encrypt', 'decrypt']), vaultPw = await V.passwordWrap(dek, npw);

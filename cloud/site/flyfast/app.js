@@ -16,7 +16,7 @@ let ME = null, B = null, CO = Number(localStorage.getItem('ff.co') || 0), dashBr
 function toast(msg, bad) { const t = $('#toast'); t.textContent = msg; t.className = 'on' + (bad ? ' bad' : ''); clearTimeout(toast.t); toast.t = setTimeout(() => { t.className = ''; }, bad ? 5000 : 2500); }
 async function api(method, path, body) {
   const r = await fetch('/api/ff/' + path, { method, credentials: 'same-origin', headers: { 'x-ld': '1', 'x-ff-co': String(CO || ''), ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
-  if (r.status === 401) { location.href = '/books/login?next=' + encodeURIComponent('/flyfast/' + location.hash); throw new Error('Please sign in.'); }
+  if (r.status === 401) { location.href = '/signin?next=' + encodeURIComponent('/flyfast/' + location.hash); throw new Error('Please sign in.'); }
   let d = {}; try { d = await r.json(); } catch (e) { /* none */ }
   if (!r.ok) throw new Error(d.error || ('Error ' + r.status));
   return d;

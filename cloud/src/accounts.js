@@ -125,7 +125,7 @@ export async function acctPublic(L, req, p, H, ip) {
     }
     L.setPw(u, b.auth); L.setRec(u, b.recAuth); L.saveUser(u);
     const t = newToken(L, H, username, 'verify');
-    const sent = await mail(L, H, email, 'Confirm your email for Trivedi POS', 'Hello ' + name + ',\n\nThanks for signing up for a Trivedi POS account. Open this link to confirm your email address (it works for 24 hours):\n\n' + SITE + '/books/login?verify=' + t + '\n\nAfter that, the owner will approve your account and you\'ll get another email.\n\nIf you didn\'t sign up, you can ignore this email.\n');
+    const sent = await mail(L, H, email, 'Confirm your email for Trivedi POS', 'Hello ' + name + ',\n\nThanks for signing up for a Trivedi POS account. Open this link to confirm your email address (it works for 24 hours):\n\n' + SITE + '/signin?verify=' + t + '\n\nAfter that, the owner will approve your account and you\'ll get another email.\n\nIf you didn\'t sign up, you can ignore this email.\n');
     L.log('sign-up:', username, sent ? '(confirm email sent)' : '(confirm email NOT sent)');
     return j(200, { ok: true, sent });
   }
@@ -149,8 +149,8 @@ export async function acctPublic(L, req, p, H, ip) {
     let u = id.includes('@') ? (L.usersWithEmail(id)[0] || L.findUser(id)) : L.findUser(id);
     if (u && !u.disabled && !u.pending && u.email && !limit(L, 'fg:' + u.username, 3, 36e5, H)) {
       const t = newToken(L, H, u.username, 'reset');
-      const want = String(b.next || ''), next = /^\/(hotel|books|math|pdfstudio|draft)\/[A-Za-z0-9_\-./]*$/.test(want) ? want : !appOn(u, 'books') && appOn(u, 'hotel') ? '/hotel/' : '';
-      await mail(L, H, u.email, 'Reset your Trivedi POS password', 'Hello ' + (u.name || '') + ',\n\nSomeone asked to reset the password for your Trivedi POS account (' + u.email + ').\nOpen this link to choose a new password. It works for 30 minutes, one time:\n\n' + SITE + '/books/login?reset=' + t + (next ? '&next=' + encodeURIComponent(next) : '') + '\n\nIf you didn\'t ask for this, ignore this email: your password stays the same.\n');
+      const want = String(b.next || ''), next = /^\/(hotel|books|math|pdfstudio|draft|pos|ai|flyfast|office|studio)\/[A-Za-z0-9_\-./]*$/.test(want) ? want : !appOn(u, 'books') && appOn(u, 'hotel') ? '/hotel/' : '';
+      await mail(L, H, u.email, 'Reset your Trivedi POS password', 'Hello ' + (u.name || '') + ',\n\nSomeone asked to reset the password for your Trivedi POS account (' + u.email + ').\nOpen this link to choose a new password. It works for 30 minutes, one time:\n\n' + SITE + '/signin?reset=' + t + (next ? '&next=' + encodeURIComponent(next) : '') + '\n\nIf you didn\'t ask for this, ignore this email: your password stays the same.\n');
       L.log('password reset link sent:', u.username);
     }
     return j(200, { ok: true });   // the same answer either way, so nobody can test which emails have an account
@@ -237,7 +237,7 @@ export async function acctUser(L, req, p, me, H) {
     const code = H.rnd(24).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
     const inv = { id: H.rnd(6).toString('hex'), hash: H.sha(code), name: '', note: 'PdfStudio: invite from a friend', by: me.username, created: new Date().toISOString(), expires: H.now() + 14 * 864e5, sentTo: email, friend: 'pdf' };
     L.saveInvite(inv);
-    const who = me.name || me.username, link = SITE + '/books/login?signup=1&friend=' + code + '&next=' + encodeURIComponent('/pdfstudio/app/');
+    const who = me.name || me.username, link = SITE + '/signin?signup=1&friend=' + code + '&next=' + encodeURIComponent('/pdfstudio/app/');
     const text = 'Hi,\n\n' + who + (myEmail ? ' (' + myEmail + ')' : '') + ' invited you to try PdfStudio, a PDF editor: edit text, fill in and sign forms, combine and split files, scan with your phone, and send documents for signature.\n\n'
       + (note ? who + ' wrote: "' + note + '"\n\n' : '')
       + '1. Create your free account (this link works for 14 days):\n' + link + '\n\n'
@@ -308,7 +308,7 @@ export async function acctAdmin(L, req, p, me, H) {
     delete u.pending; u.approvedBy = me.username; u.approvedAt = new Date().toISOString(); L.saveUser(u);
     const names = { books: 'Ledger Desk', pos: 'Store POS back office', pdf: 'PdfStudio', draft: 'DraftStudio', math: 'Kids Math', hotel: 'Hotel Desk', fly: 'FlyFast', ai: 'TrivediAI', aimedia: 'TrivediAI pictures, video and ads', aicode: 'TrivediAI coding (build websites and apps)', aidesk: 'TrivediAI desktop helpers (browser and computer control)' };
     const on = APPS.filter(k => apps[k]).map(k => names[k]);
-    await mail(L, H, u.email, 'Your Trivedi POS account is ready', 'Hello ' + u.name + ',\n\nYour Trivedi POS account was approved' + (on.length ? '. You can use: ' + on.join(', ') : '') + '.\n\nSign in with your email and password here:\n' + SITE + '/books/login?next=/account\n');
+    await mail(L, H, u.email, 'Your Trivedi POS account is ready', 'Hello ' + u.name + ',\n\nYour Trivedi POS account was approved' + (on.length ? '. You can use: ' + on.join(', ') : '') + '.\n\nSign in with your email and password here:\n' + SITE + '/signin?next=/account\n');
     L.log(me.username, 'approved sign-up', u.username, 'apps:', on.join(', ')); return j(200, { ok: true });
   }
   L.saveUser(u); L.log(me.username, 'changed apps for', u.username); return j(200, { ok: true, apps: appsOf(u) });

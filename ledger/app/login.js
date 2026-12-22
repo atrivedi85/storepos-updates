@@ -3,29 +3,34 @@
   const $ = id => document.getElementById(id), V = window.LDVault;
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   let mode = 'login';
+  // One "Trivedi account" sign-in for everything (Dec 21 2026, owner: it must not look like signing in to Ledger Desk). Its address is
+  // trivedipos.com/signin (and /signup). The old Ledger Desk address /books/login still works: it serves this same card and the address bar is
+  // changed to /signin. A plain /books/login (an old bookmark of Ledger Desk) still goes on to Ledger Desk; an e-mailed link with no return
+  // address goes to My account. The old Windows Ledger Desk Server serves this page at /login and /invite.
+  const SERVERPC = location.pathname === '/login' || location.pathname === '/invite';
+  if (/^\/books\/login(\.html)?$/.test(location.pathname)) history.replaceState(null, '', '/signin' + (location.search || '?next=%2Fbooks%2F') + location.hash);
   const params = new URLSearchParams(location.search);
-  // After signing in, go back to the page that sent the person here (only places on this website)
-  // Our own sign-in / sign-up pages live on trivedipos.com at /signin and /signup (they serve this same card). Going into Ledger Desk uses /books/login.
-  const ONSITE = location.pathname === '/signin' || location.pathname === '/signup';
-  const LOGINPATH = ONSITE ? '/signin' : '/books/login';
-  const DEFNEXT = ONSITE ? '/account' : '/books/';
+  // After signing in, go back to the page that sent the person here (only places on this website). With none: My account.
+  const LOGINPATH = SERVERPC ? '/login' : '/signin';
+  const DEFNEXT = SERVERPC ? '/' : '/account';
   const NEXT = (() => { const n = params.get('next') || ''; return /^\/(?!\/)[A-Za-z0-9_\-./?=&%]*$/.test(n) && !/^\/(books\/(login|invite)|sign(in|up))/.test(n) ? n : DEFNEXT; })();
-  // The name at the top of the sign-in card follows where the person is going (Dec 8, owner: the home page's Sign in showed "Ledger Desk").
-  // The same Trivedi account opens every app, so a sign-in for the home page, /account or another app says so instead of "Ledger Desk".
-  const APPNAME = (() => { if (ONSITE) return 'Trivedi POS'; const n = NEXT; return /^\/books(\/|$)/.test(n) ? 'Ledger Desk' : /^\/pdfstudio/.test(n) ? 'PdfStudio' : /^\/hotel/.test(n) ? 'Hotel Desk' : /^\/pos/.test(n) ? 'Store POS' : /^\/draft/.test(n) ? 'DraftStudio' : /^\/math/.test(n) ? 'Kids Math' : /^\/flyfast/.test(n) ? 'FlyFast' : 'Trivedi POS'; })();
-  try { document.querySelectorAll('.brand-name').forEach(e => { e.textContent = APPNAME; }); if ($('sub') && /Trivedi account/.test($('sub').textContent)) $('sub').textContent = APPNAME === 'Trivedi POS' ? 'One account for all your Trivedi POS apps' : 'Sign in with your Trivedi account'; } catch (e) { /* keep the default */ }
+  // The card always says Trivedi. A small line under it says which app opens next, when the person came from one.
+  const TOAPP = [['books', 'Ledger Desk'], ['pdfstudio', 'PdfStudio'], ['hotel', 'Hotel Desk'], ['pos', 'Store POS'], ['draft', 'DraftStudio'], ['math', 'Kids Math'], ['flyfast', 'FlyFast'], ['ai', 'TrivediAI']]
+    .reduce((found, [dir, name]) => found || (new RegExp('^/' + dir + '([/?]|$)').test(NEXT) ? name : ''), '');
+  if ($('toApp') && TOAPP) { $('toApp').textContent = 'to open ' + TOAPP; $('toApp').hidden = false; }
   const code = location.pathname === '/books/invite' ? params.get('code') || '' : '';
   const post = (url, body) => fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-LD': '1' }, body: JSON.stringify(body) })
     .then(async r => { let d = {}; try { d = await r.json(); } catch (e) {} if (!r.ok) throw new Error(d.error || 'Could not reach the server'); return d; });
   // "Email or user name": the sign-in value is made with the user name, so an email is first turned into it
   const resolveName = async id => { const t = String(id || '').trim().toLowerCase(); if (!t) return t; try { return (await post('/api/login/resolve', { id: t })).username || t; } catch (e) { return t; } };
   function newPassword(btn, sub) {
+    $('title').textContent = 'Trivedi account'; $('toApp').hidden = true;
     $('pw2Row').hidden = false; $('tip').hidden = true; $('lockNote').hidden = false; $('go').textContent = btn; $('pw').autocomplete = 'new-password'; $('sub').textContent = sub;
     $('pw').parentElement.firstChild.textContent = 'Password (at least 10 characters)';
     $('user').placeholder = 'letters or numbers, e.g. raj'; $('user').parentElement.firstChild.textContent = 'User name';
   }
   if (!window.crypto || !crypto.subtle || !window.CompressionStream) {
-    $('f').innerHTML = '<p class="err">This browser is too old for Ledger Desk\'s locked books. Use a current Microsoft Edge or Google Chrome, and open the https:// address (not http://).</p>';
+    $('f').innerHTML = '<p class="err">This browser is too old to sign in. Use a current Microsoft Edge or Google Chrome, and open the https:// address (not http://).</p>';
     return;
   }
   // true on trivedipos.com (the website keeps a copy of each books key: no recovery codes). false on a Windows Ledger Desk Server, where the recovery code is still the only way back in.
@@ -46,12 +51,12 @@
       const d = await fetch('/api/setup-needed', { credentials: 'same-origin' }).then(r => r.json()); KEYCOPY = KEYCOPY || !!d.keyCopy;
       if (mode !== 'login') return;
       if (d.needed) { mode = 'setup'; $('setup').hidden = false; newPassword('Create my login', 'First-time setup'); $('name').focus(); }
-      else if ((location.pathname === '/books/login' || location.pathname === '/signin') && params.get('recover') === '1') (KEYCOPY ? showForgotEmail : showForgot)();
+      else if (location.pathname !== '/signup' && params.get('recover') === '1') (KEYCOPY ? showForgotEmail : showForgot)();
       else $('user').focus();
-    } catch (e) { $('err').textContent = 'Could not reach the Ledger Desk server.'; }
+    } catch (e) { $('err').textContent = 'Could not reach the server. Check your internet connection.'; }
   }
   start();
-  const HEAD = sub => `<div class="brand"><div class="mark" aria-hidden="true"><span></span><span></span><span></span></div><div><div class="brand-name">Trivedi POS</div><div class="brand-co" style="color:var(--muted)">${esc(sub)}</div></div></div>`;
+  const HEAD = sub => `<div class="brand"><img class="tv-mark" src="/trivedi-icon.png" alt="" width="44" height="44"><div><div class="brand-name">Trivedi account</div><div class="brand-co">${esc(sub)}</div></div></div>`;
   const rawKey = async dek => { const b = new Uint8Array(await crypto.subtle.exportKey('raw', dek)); let s = ''; for (const x of b) s += String.fromCharCode(x); return btoa(s); };
   const keepCopy = async dek => { try { await post('/api/me/escrow', { dek: await rawKey(dek) }); } catch (e) { /* tried again next time */ } };
   const backLink = () => '<a href="' + LOGINPATH + (NEXT !== DEFNEXT ? '?next=' + encodeURIComponent(NEXT) : '') + '">Back to sign in</a>';
@@ -113,7 +118,7 @@
     $('f').onsubmit = async e => {
       e.preventDefault(); $('err').textContent = ''; $('go').disabled = true;
       try {
-        const r = await post('/api/forgot', { email: $('fEmail').value.trim() });
+        const r = await post('/api/forgot', { email: $('fEmail').value.trim(), next: NEXT !== DEFNEXT ? NEXT : undefined });
         if (r.mailOff) { $('err').textContent = 'Email isn\'t set up on this website yet. Ask the owner to reset your password.'; $('go').disabled = false; return; }
         $('f').innerHTML = HEAD('Forgot your password') + `<h1 style="font-size:19px">Check your email</h1><p class="muted small" style="margin:6px 0 0">If an account uses <b>${esc($('fEmail') ? $('fEmail').value : '')}</b>, we sent it a link to choose a new password. It works for 30 minutes. Check spam if you don't see it.</p><p class="tip">${backLink()}</p>`;
       } catch (x) { $('err').textContent = x.message; $('go').disabled = false; }
@@ -171,7 +176,7 @@
     $('f').onsubmit = e => e.preventDefault();
     if (KEYCOPY) { if (after) { $('f').innerHTML = HEAD('Account made') + `<h1 style="font-size:19px">${title || 'Almost there'}</h1><p class="muted small" style="margin:6px 0 0">${after}</p><p class="tip">${backLink()}</p>`; return; } location.href = NEXT; return; }
     // below: the "Save your recovery code" screen, now only on a Windows Ledger Desk Server
-    $('f').innerHTML = `<div class="brand"><div class="mark" aria-hidden="true"><span></span><span></span><span></span></div><div><div class="brand-name">${esc(APPNAME)}</div><div class="brand-co" style="color:var(--muted)">${esc(username)}</div></div></div>
+    $('f').innerHTML = `${HEAD(username)}
       <h1 style="font-size:19px">Save your recovery code</h1>
       <p class="muted small" style="margin:6px 0 0">${note || 'Your books are locked with your password.'} If you forget your password, "Forgot your password?" emails you a reset link. Keep this code as a backup: it also unlocks your books if email ever can't. It won't be shown again.</p>
       <div class="code" id="rc">${esc(rec)}</div>
@@ -195,7 +200,7 @@
   // ----- after the owner reset the password of a login that has no books: just choose a new password (no recovery code to ask for) -----
   function showNewPassword(username, tempAuth, keyCopy) {
     mode = 'recover';
-    $('f').innerHTML = `<div class="brand"><div class="mark" aria-hidden="true"><span></span><span></span><span></span></div><div><div class="brand-name">${esc(APPNAME)}</div><div class="brand-co" style="color:var(--muted)">${esc(username)}</div></div></div>
+    $('f').innerHTML = `${HEAD(username)}
       <h1 style="font-size:19px">Choose a new password</h1>
       <p class="muted small" style="margin:6px 0 0">Your password was reset. The temporary password worked. Now choose your own password; you will use it from now on.</p>
       <label class="field">New password (at least 10 characters)<input type="password" id="rPw" autocomplete="new-password"></label>
@@ -224,7 +229,7 @@
   // ----- after a password reset: unlock with the recovery code -----
   function showRecover(username, tempAuth, vault) {
     mode = 'recover';
-    $('f').innerHTML = `<div class="brand"><div class="mark" aria-hidden="true"><span></span><span></span><span></span></div><div><div class="brand-name">${esc(APPNAME)}</div><div class="brand-co" style="color:var(--muted)">${esc(username)}</div></div></div>
+    $('f').innerHTML = `${HEAD(username)}
       <h1 style="font-size:19px">Unlock your books</h1>
       <p class="muted small" style="margin:6px 0 0">Your password was reset. This login has books from before the website kept a key copy, so this one time it needs the recovery code you saved when you made your account. Then choose a new password.</p>
       <label class="field">Recovery code<input type="text" id="rCode" autocomplete="off" spellcheck="false" placeholder="XXXXX-XXXXX-XXXXX-XXXXX-XXXXX" style="font-family:var(--f-num)"></label>
@@ -264,7 +269,7 @@
     const typed = $('user').value;
     const fromPdfStudio = NEXT === '/pdfstudio/app/';
     const signInUrl = fromPdfStudio ? NEXT : LOGINPATH + '?next=' + encodeURIComponent(NEXT);
-    $('f').innerHTML = `<div class="brand"><div class="mark" aria-hidden="true"><span></span><span></span><span></span></div><div><div class="brand-name">${esc(APPNAME)}</div><div class="brand-co" style="color:var(--muted)">Forgot your password</div></div></div>
+    $('f').innerHTML = `${HEAD('Forgot your password')}
       <h1 style="font-size:19px">Reset with your recovery code</h1>
       <p class="muted small" style="margin:6px 0 0">Type the recovery code you saved when you made your account, then choose a new password. Your books stay exactly as they are.</p>
       <label class="field">Email or user name<input type="text" id="fUser" autocomplete="username" autocapitalize="off" spellcheck="false" value="${esc(typed)}"></label>
@@ -308,7 +313,7 @@
   function show2fa(r, username, pw, auth) {
     mode = '2fa';
     let method = r.need2fa, ticket = r.ticket;
-    const head = `<div class="brand"><div class="mark" aria-hidden="true"><span></span><span></span><span></span></div><div><div class="brand-name">${esc(APPNAME)}</div><div class="brand-co" style="color:var(--muted)">${esc(username)}</div></div></div><h1 style="font-size:19px">Two-step sign-in</h1>`;
+    const head = `${HEAD(username)}<h1 style="font-size:19px">Two-step sign-in</h1>`;
     const codeForm = (msg) => {
       $('f').innerHTML = head + `<p class="muted small" style="margin:6px 0 0">${msg}</p>
         <label class="field">6-digit code<input type="text" id="tCode" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123456" style="font-family:var(--f-num);font-size:20px;letter-spacing:4px"></label>
@@ -320,13 +325,13 @@
       const rs = $('tResend'); if (rs) rs.onclick = async () => { $('err').textContent = ''; try { const x = await post('/api/login/2fa/email', { ticket }); method = 'email'; codeForm('We emailed a new 6-digit code to <b>' + esc(x.to) + '</b>. It works for 10 minutes.'); } catch (x) { $('err').textContent = x.message; } };
     };
     const emailForm = () => {
-      $('f').innerHTML = head + `<p class="muted small" style="margin:6px 0 0">This Ledger Desk asks for a code from your email each time you sign in on a new device. Type your email address and we'll send you a code.</p>
+      $('f').innerHTML = head + `<p class="muted small" style="margin:6px 0 0">Your account asks for a code from your email each time you sign in on a new device. Type your email address and we'll send you a code.</p>
         <label class="field">Your email<input type="email" id="tEmail" autocomplete="email" placeholder="you@gmail.com"></label>
         <p class="err" id="err" role="alert"></p><button class="btn primary" id="go" type="submit">Send me a code</button>`;
       $('tEmail').focus();
     };
     if (method === 'setup') emailForm();
-    else codeForm(method === 'email' ? 'We emailed a 6-digit code to <b>' + esc(r.to) + '</b>. It works for 10 minutes. Check spam if you don\'t see it.' : 'Open your authenticator app (Google Authenticator, Microsoft Authenticator…) and type the 6-digit code for <b>Ledger Desk</b>.');
+    else codeForm(method === 'email' ? 'We emailed a 6-digit code to <b>' + esc(r.to) + '</b>. It works for 10 minutes. Check spam if you don\'t see it.' : 'Open your authenticator app (Google Authenticator, Microsoft Authenticator…) and type the 6-digit code for <b>Trivedi</b> (older set-ups show it as Ledger Desk).');
     $('f').onsubmit = async e => {
       e.preventDefault(); $('err').textContent = ''; const go = $('go'), label = go.textContent; go.disabled = true;
       try {

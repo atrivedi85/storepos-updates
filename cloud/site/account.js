@@ -143,7 +143,7 @@
     if (m.needRecovery) throw Object.assign(new Error('x'), { status: 401 });
     me = m; ownerLinks(); return load();
   }).catch(function (e) {
-    if (e.status === 401) { location.replace('/books/login?next=/account'); return; }
+    if (e.status === 401) { location.replace('/signin?next=/account'); return; }
     app.innerHTML = '<div class="card"><p class="err">' + esc(e.message) + '</p></div>';
   });
 })();

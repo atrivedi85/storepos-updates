@@ -13,7 +13,7 @@ const { chromium, _electron } = require('playwright-core');
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const pdfstudio = path.join(root, 'pdfstudio');
 const temporary = await fs.mkdtemp(path.join(os.tmpdir(), 'pdfstudio-recovery-'));
-const recoveryPath = '/books/login?recover=1&next=%2Fpdfstudio%2Fapp%2F';
+const recoveryPath = '/signin?recover=1&next=%2Fpdfstudio%2Fapp%2F';
 const pdfLogin = '/pdfstudio/app/';
 let browser, electron, h;
 

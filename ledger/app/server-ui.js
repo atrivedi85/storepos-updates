@@ -17,7 +17,7 @@
   who.innerHTML = `<div>Signed in as <b>${esc(me.name)}</b>${me.admin ? ' (owner)' : ''}</div>
     <div class="who-links"><button class="link" id="wPw">Change password</button><button class="link" id="wRec"${me.web ? ' hidden' : ''}>New recovery code</button><button class="link" id="w2fa">Two-step sign-in</button><button class="link" id="wOut">Sign out</button></div>`;
   foot.appendChild(who);
-  $('#wOut').onclick = async () => { await SV.flushed(); window.LDVault.forgetKeys(); try { await SV.post('/api/logout', {}); } catch (e) {} location.href = '/books/login'; };
+  $('#wOut').onclick = async () => { await SV.flushed(); window.LDVault.forgetKeys(); try { await SV.post('/api/logout', {}); } catch (e) {} location.href = '/signin?next=%2Fbooks%2F'; };
   $('#wPw').onclick = () => pwModal(false);
   // ----- two-step sign-in (code from email or an authenticator app after the password) -----
   $('#w2fa').onclick = () => tfaModal();
@@ -51,7 +51,7 @@
         err(); let r; try { r = await SV.post('/api/me/2fa', { action: 'app-start' }); } catch (e) { err(e.message); return; }
         const key = r.secret.replace(/(.{4})/g, '$1 ').trim();
         confirmStep(`<ol class="small" style="padding-left:18px;line-height:1.6;margin:0"><li>On your phone, install <b>Google Authenticator</b> or <b>Microsoft Authenticator</b>.</li>
-          <li>Tap <b>+</b> › <b>Enter a setup key</b>. Account: <b>Ledger Desk</b>. Key:<div style="font-family:var(--f-num);font-size:15px;background:var(--panel-2);padding:6px 8px;border-radius:6px;margin:4px 0;user-select:all">${esc(key)}</div>Type: time based. (On this phone? <a href="${esc(r.uri)}">tap here to add it</a>.)</li>
+          <li>Tap <b>+</b> › <b>Enter a setup key</b>. Account: <b>Trivedi</b>. Key:<div style="font-family:var(--f-num);font-size:15px;background:var(--panel-2);padding:6px 8px;border-radius:6px;margin:4px 0;user-select:all">${esc(key)}</div>Type: time based. (On this phone? <a href="${esc(r.uri)}">tap here to add it</a>.)</li>
           <li>Type the 6-digit code the app shows.</li></ol>`, 'app-confirm', 'Two-step sign-in is on with your authenticator app');
       };
     });
