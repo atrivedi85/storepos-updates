@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="su_bg">#0F1522</color>
-    <color name="su_accent">#F4B942</color>
+    <color name="su_bg">#101217</color>
+    <color name="su_accent">#F2B84B</color>
     <color name="icon_blue">#1F5FBF</color>
     <style name="SuiteTheme" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">@drawable/splash_window</item>

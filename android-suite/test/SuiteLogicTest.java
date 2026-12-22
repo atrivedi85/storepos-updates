@@ -33,10 +33,36 @@ public class SuiteLogicTest {
         eq(SuiteLogic.cardLine(Tool.PDF, true), Tool.PDF.line, "card words");
 
         // the large card on Home
-        eq(SuiteLogic.featured(all, Tool.AI), Tool.AI, "last used is large");
-        eq(SuiteLogic.featured(all, null), Tool.LEDGER, "first time: Ledger Desk is large");
-        eq(SuiteLogic.featured(SuiteLogic.enabled(false, true, true, false), Tool.LEDGER), Tool.PDF, "last used was turned off");
-        eq(SuiteLogic.featured(SuiteLogic.enabled(false, false, false, false), Tool.AI), null, "no apps: no large card");
+        // shortcuts: only for apps the login has; no receipt scanning (nothing in Ledger Desk can be pressed for it yet)
+        eq(SuiteLogic.quickActions(all).toString(), "[ASK, SCAN]", "both shortcuts");
+        eq(SuiteLogic.quickActions(SuiteLogic.enabled(true, false, true, false)).toString(), "[ASK]", "no PdfStudio, no scan");
+        eq(SuiteLogic.quickActions(SuiteLogic.enabled(true, true, false, false)).toString(), "[SCAN]", "no TrivediAI, no ask");
+        eq(SuiteLogic.quickActions(SuiteLogic.enabled(true, false, false, false)).size(), 0, "Ledger Desk only: no shortcuts");
+        eq(SuiteLogic.Quick.SCAN.script.contains("data-nav=scan"), true, "scan presses PdfStudio's own button");
+
+        eq(SuiteLogic.initials("Sam Sample"), "SS", "two initials");
+        eq(SuiteLogic.initials("  sam  "), "S", "one name");
+        eq(SuiteLogic.initials("Sam Q Sample"), "SS", "first and last");
+        eq(SuiteLogic.initials("sam@example.com"), "S", "an e-mail");
+        eq(SuiteLogic.initials(""), "", "no name: the person picture");
+        eq(SuiteLogic.initials(null), "", "no name at all");
+
+        eq(SuiteLogic.tabLabel(Tool.LEDGER, 82, 1f), "Ledger Desk", "room for the whole name");
+        eq(SuiteLogic.tabLabel(Tool.LEDGER, 72, 1.3f), "Ledger", "large text on a small phone");
+        eq(SuiteLogic.tabLabel(Tool.PDF, 60, 1f), "PDF", "narrow tabs");
+        eq(SuiteLogic.tabLabel(Tool.AI, 90, 2f), "TrivediAI", "tab text stops growing at 1.15");
+
+        eq(SuiteLogic.pageTitle(SuiteLogic.BASE + "/account"), "My account", "page title");
+        eq(SuiteLogic.pageTitle(SuiteLogic.BASE + "/delete-account"), "Delete account", "page title");
+        eq(SuiteLogic.pageTitle(SuiteLogic.BASE + "/ai/privacy"), "Privacy", "page title");
+        eq(SuiteLogic.pageTitle(null), "My account", "page title");
+
+        eq(SuiteLogic.parseColor("#ffffff"), 0xFFFFFFFF, "white");
+        eq(SuiteLogic.parseColor("#17231f"), 0xFF17231F, "a header colour");
+        eq(SuiteLogic.parseColor("red"), 0, "not a colour");
+        eq(SuiteLogic.parseColor(null), 0, "nothing");
+        eq(SuiteLogic.isLight(0xFFFFFFFF), true, "dark clock on white");
+        eq(SuiteLogic.isLight(0xFF101217), false, "light clock on dark");
 
         // greeting
         eq(SuiteLogic.greeting(8, "Sam Sample"), "Good morning, Sam", "morning");

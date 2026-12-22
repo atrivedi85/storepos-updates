@@ -33,9 +33,11 @@ import android.widget.TextView;
  * and the open tab, each app tinted with its own colour, one type family in four sizes, an 8dp grid.
  */
 final class Ui {
-    static final int NIGHT = 0xFF0F1522, SURFACE = 0xFF182032, RAISED = 0xFF232E46, PAPER = 0xFFF1F4F9, MIST = 0xFF9EABC2, AMBER = 0xFFF4B942;
-    static final int ON_AMBER = 0xFF231800, LINE = 0xFF2E3A54;
-    static final int TITLE = 26, HEAD = 20, BODY = 15, CAPTION = 12;
+    static final int NIGHT = 0xFF101217, SURFACE = 0xFF191C23, RAISED = 0xFF232833, PAPER = 0xFFECEEF3, MIST = 0xFF99A1B0, AMBER = 0xFFF2B84B;
+    static final int ON_AMBER = 0xFF231800, LINE = 0xFF272B35;
+    static final int TITLE = 28, HEAD = 17, BODY = 14, CAPTION = 12;
+    static final int R_CONTROL = 12, R_CARD = 20, R_SHEET = 28;
+    static final int MOTION = 200;
     static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT, WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
 
     final Context c;
@@ -44,7 +46,6 @@ final class Ui {
 
     int dp(float v) { return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, c.getResources().getDisplayMetrics())); }
 
-    static int tint(SuiteLogic.Tool t) { return t == SuiteLogic.Tool.LEDGER ? 0xFF2F9C78 : t == SuiteLogic.Tool.PDF ? 0xFF7A62F5 : 0xFF4573E8; }
     static int appIcon(SuiteLogic.Tool t) { return t == SuiteLogic.Tool.LEDGER ? R.drawable.ic_ledger : t == SuiteLogic.Tool.PDF ? R.drawable.ic_pdf : R.drawable.ic_ai; }
 
     static int mix(int over, int under, float a) {
@@ -102,19 +103,19 @@ final class Ui {
 
     static boolean animations() { return Build.VERSION.SDK_INT < 26 || ValueAnimator.areAnimatorsEnabled(); }
 
-    /** The one entrance: Home's cards come up one after another. */
+    /** The one entrance: Home's cards come up one after another, once per start. */
     void enter(View v, int order) {
         if (!animations()) return;
         v.setAlpha(0f);
-        v.setTranslationY(dp(14));
-        v.animate().alpha(1f).translationY(0).setStartDelay(order * 70L).setDuration(240).setInterpolator(new DecelerateInterpolator()).start();
+        v.setTranslationY(dp(8));
+        v.animate().alpha(1f).translationY(0).setStartDelay(order * 40L).setDuration(MOTION).setInterpolator(new DecelerateInterpolator()).start();
     }
 
     static void fadeIn(View v) {
         v.animate().cancel();
         if (!animations()) { v.setAlpha(1f); return; }
         v.setAlpha(0f);
-        v.animate().alpha(1f).setDuration(180).start();
+        v.animate().alpha(1f).setStartDelay(0).setDuration(MOTION).setInterpolator(new DecelerateInterpolator()).start();
     }
 
     static void fadeOut(final View v) {
@@ -141,6 +142,7 @@ final class Ui {
         ImageButton b = new ImageButton(c);
         b.setImageResource(icon);
         b.setImageTintList(ColorStateList.valueOf(PAPER));
+        b.setScaleType(ImageView.ScaleType.CENTER);
         TypedValue tv = new TypedValue();
         c.getTheme().resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, tv, true);
         b.setBackgroundResource(tv.resourceId);
@@ -154,7 +156,7 @@ final class Ui {
         t.setGravity(Gravity.CENTER);
         t.setMinHeight(dp(48));
         t.setPadding(dp(24), dp(12), dp(24), dp(12));
-        t.setBackground(touch(main ? AMBER : RAISED, 12));
+        t.setBackground(touch(main ? AMBER : RAISED, R_CONTROL));
         pressable(t);
         return t;
     }
@@ -182,7 +184,7 @@ final class Ui {
         ImageView i = image(icon, null);
         i.setImageTintList(ColorStateList.valueOf(MIST));
         i.setPadding(dp(18), dp(18), dp(18), dp(18));
-        i.setBackground(shape(SURFACE, 36));
+        i.setBackground(shape(SURFACE, R_CARD));
         l.addView(i, lp(dp(72), dp(72), 0, 0));
         TextView h = text(title, HEAD, PAPER, true);
         h.setGravity(Gravity.CENTER);
@@ -210,7 +212,7 @@ final class Ui {
             list.setPadding(dp(12), dp(8), dp(12), dp(16));
             GradientDrawable bg = new GradientDrawable();
             bg.setColor(SURFACE);
-            float r = dp(24);
+            float r = dp(R_SHEET);
             bg.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
             View grip = new View(c);
             grip.setBackground(shape(LINE, 2));
@@ -254,7 +256,7 @@ final class Ui {
             r.setGravity(Gravity.CENTER_VERTICAL);
             r.setMinimumHeight(dp(56));
             r.setPadding(dp(12), dp(8), dp(12), dp(8));
-            r.setBackground(touch(SURFACE, 12));
+            r.setBackground(touch(SURFACE, R_CONTROL));
             r.setClickable(true);
             r.setFocusable(true);
             ImageView i = image(icon, null);

@@ -15,9 +15,16 @@ adb shell am start -n $P/.MainActivity >/dev/null; sleep 0.4; shot splash; sleep
 # large phone (411 x 914 dp)
 for s in home homeai grey ledger pdf ai menu signin; do start $s 8; shot $s; done
 start saved 6; shot saved
+start switch 9; shot switched
+start quickask 9; shot quick-ask; adb shell input keyevent 4; sleep 1
+start quickscan 9; shot quick-scan
+start privacy 14; shot privacy
+# the sign-in screen with the keyboard up, then large text
+start signin 14; adb shell input tap 540 1150; sleep 3; shot signin-keyboard
+adb shell settings put system font_scale 1.3; sleep 3; start signin 14; shot bigtext-signin; adb shell settings put system font_scale 1.0; sleep 2
 start selftest 5; shot selftest-saved; sleep 5; shot selftest-print; adb shell input keyevent 4; sleep 2
 start pdftest 8; shot pdftest
-start aitest 8; shot aitest; adb shell input tap 540 520; sleep 4; shot aitest-window
+start aitest 8; shot aitest; adb shell input tap 540 390; sleep 4; shot aitest-window
 start sharetest 8; shot sharetest
 start pdfshare 8; shot pdfshare
 # no internet
@@ -26,9 +33,10 @@ start offline 6; shot offline
 adb shell svc wifi enable; adb shell svc data enable; sleep 4
 # small phone (360 x 800 dp), then the same with large text
 adb shell wm size 1080x2400; adb shell wm density 480; sleep 4
-for s in home grey ledger; do start $s 8; shot small-$s; done
+for s in home grey ledger pdf ai; do start $s 8; shot small-$s; done
+start signin 14; shot small-signin
 adb shell settings put system font_scale 1.3; sleep 3
-for s in home grey ledger; do start $s 8; shot bigtext-$s; done
+for s in home grey ledger pdf ai; do start $s 8; shot bigtext-$s; done
 adb shell settings put system font_scale 1.0
 # tablet (800 x 1280 dp)
 adb shell wm size 1600x2560; adb shell wm density 320; sleep 5
@@ -40,6 +48,6 @@ adb logcat -d | grep -E "TrivediSuite|SELFTEST|AndroidRuntime|FATAL" | tail -100
 cat out/downloads.txt out/entries.txt out/log.txt
 grep -q "FATAL EXCEPTION" out/log.txt && exit 1
 for f in "suite selftest.csv" "suite selftest data.txt" "suite selftest.pdf"; do grep -q "$f" out/downloads.txt || { echo "MISSING download: $f"; exit 1; }; done
-for w in "shared file suite shared.csv 12" "shared text please check this" "opened suite shared.pdf 12" "speech recognition"; do grep -q "$w" out/log.txt || { echo "MISSING self-test line: $w"; exit 1; }; done
+for w in "shared file suite shared.csv 12" "shared text please check this" "opened suite shared.pdf 12" "speech recognition" "shortcut ASK" "shortcut SCAN" "scan pressed"; do grep -q "$w" out/log.txt || { echo "MISSING self-test line: $w"; exit 1; }; done
 grep -q ShareToAi out/entries.txt && grep -q OpenInPdf out/entries.txt || { echo "MISSING share entries"; exit 1; }
 echo "self-test passed"

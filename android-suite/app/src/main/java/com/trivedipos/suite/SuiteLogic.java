@@ -39,10 +39,61 @@ public final class SuiteLogic {
 
     // ------------------------------------------------------------------ Home
 
-    /** The large card on Home: the app used last if the login still has it, else the first one it has (null = none). */
-    public static Tool featured(List<Tool> enabled, Tool last) {
-        if (last != null && enabled.contains(last)) return last;
-        return enabled.isEmpty() ? null : enabled.get(0);
+    /**
+     * The shortcuts under the apps on Home. Each one presses something that exists in that app's page today (the script answers true once
+     * it did). A shortcut with nothing to press is not listed here: Ledger Desk has no address or button that opens receipt scanning.
+     */
+    public enum Quick {
+        ASK(Tool.AI, "Ask TrivediAI",
+                "(function(){var n=document.getElementById('new'),q=document.getElementById('q');if(!n||!q)return false;n.click();q.focus();return true})()"),
+        SCAN(Tool.PDF, "Scan to PDF",
+                "(function(){var b=document.querySelector('.mh-nav [data-nav=scan]');if(!b)return false;b.click();return true})()");
+
+        public final Tool tool;
+        public final String title, script;
+        Quick(Tool tool, String title, String script) { this.tool = tool; this.title = title; this.script = script; }
+    }
+
+    /** Only the shortcuts whose app this login has. */
+    public static List<Quick> quickActions(List<Tool> enabled) {
+        List<Quick> out = new ArrayList<>();
+        for (Quick q : Quick.values()) if (enabled.contains(q.tool)) out.add(q);
+        return out;
+    }
+
+    /** The one or two letters in the round account button ("Sam Sample" = "SS"; nothing usable = ""). */
+    public static String initials(String name) {
+        String n = name == null ? "" : name.trim();
+        if (n.isEmpty() || n.indexOf('@') >= 0) return n.isEmpty() ? "" : n.substring(0, 1).toUpperCase(Locale.ROOT);
+        String[] w = n.split("\\s+");
+        String out = w[0].substring(0, w[0].offsetByCodePoints(0, 1));
+        if (w.length > 1) out += w[w.length - 1].substring(0, w[w.length - 1].offsetByCodePoints(0, 1));
+        return out.toUpperCase(Locale.ROOT);
+    }
+
+    /** The name under a tab: the short one when the tabs are narrow or the phone's text is large, so it is never cut off. */
+    public static String tabLabel(Tool t, int tabDp, float fontScale) {
+        if (tabDp / Math.max(1f, Math.min(fontScale, 1.15f)) >= 72) return t.title;
+        return t == Tool.LEDGER ? "Ledger" : t == Tool.PDF ? "PDF" : "AI";
+    }
+
+    /** The title of the slim bar over an account or privacy page. */
+    public static String pageTitle(String url) {
+        String u = url == null ? "" : url;
+        if (u.contains("/delete-account")) return "Delete account";
+        if (u.contains("privacy")) return "Privacy";
+        return "My account";
+    }
+
+    /** Whether a colour (0xAARRGGBB) is light, so the clock and battery over it must be dark. */
+    public static boolean isLight(int color) {
+        return 0.299 * ((color >> 16) & 255) + 0.587 * ((color >> 8) & 255) + 0.114 * (color & 255) > 150;
+    }
+
+    /** "#1b2030" from the page helper to a colour; 0 = not a colour. */
+    public static int parseColor(String s) {
+        if (s == null || !s.matches("#[0-9a-fA-F]{6}")) return 0;
+        return 0xFF000000 | Integer.parseInt(s.substring(1), 16);
     }
 
     /** "Good morning, Sam" (hour 0-23, the person's full name; no name = no comma). */
