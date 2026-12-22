@@ -404,3 +404,10 @@ button.payee { text-align: left; font: inherit; font-weight: 500; }
   .printing-business [data-print-doc] :is(th, td, .sub) { position: static; background: white; color: black; }
   .printing-business [data-print-doc] tr { break-inside: avoid; }
 }
+
+/* upright iPad / small tablet: tighter transaction rows, so the Category box is not cut off */
+@media (min-width: 701px) and (max-width: 1024px) {
+  table:has([data-act="selAll"]) :is(th, td) { padding-left: 6px; padding-right: 6px; }
+  table:has([data-act="selAll"]) td select.cat { width: 150px; min-width: 0; max-width: 150px; }
+  table:has([data-act="selAll"]) td .chip { white-space: normal; }
+}
