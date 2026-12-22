@@ -3,6 +3,14 @@
 Project: PDF editor for Windows, web, and Android. The live Windows version is listed at `https://trivedipos.com/pdfstudio/latest.yml`.
 Owner's site: trivedipos.com (Cloudflare). Installer/updates live in R2 bucket `pdfstudio-downloads`, served by the Worker in `worker/` at https://trivedipos.com/pdfstudio/.
 
+## December 21, 2026 (later) - phone follow-ups (Claude helper). NOT live: branch `pdfstudio-followups`
+
+- Send for signature on a phone is four steps: who signs, where they sign (tap the page; one big resize handle; panel under the page), message, check and send. Screens in `src/renderer/esign-phone.ts`; rules shared with the desktop form in `esign-logic.ts`; same sending code (`esign.ts` `doSend`). The desktop form is unchanged.
+- Organize pages: two cards per row on phones (`phoneCardWidth`); text pages are darkened a little. Draw colours stay on one row. Share is in the document menu and offered after a scan; if the browser refuses because the file took too long to prepare, a Share button is shown.
+- Fixed: `doc.ts` forgot old pages too early, so a thumbnail drawn during a change could show the wrong page.
+- Tests corrected: sign-ins are about 400 days (`t-session-worker.mjs`); `t-scan-ai.mjs` loads only the PdfStudio job; `t-organize.js` waits for both changes and now expects 2 per row. New: `t-esign-logic.mjs`, `t-esign-phone.js`. `pdfstudio.yml` runs the no-browser `t-*.mjs` tests before publishing.
+- Still open: not tried on a real phone. `t-crop.js` (phone part) fails now and then, also on live main. Electron tests need `xvfb-run` on a computer without a screen. The signing-requests list and templates still use the desktop-style windows.
+
 ## December 21, 2026 — new phone layout (Claude helper). NOT live: branch `pdfstudio-phone`
 
 - Phones (`html.mob`, width 820px or less, and the phone apps) get a new dark layout. The desktop layout is unchanged.

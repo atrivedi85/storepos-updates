@@ -81,7 +81,7 @@
         <select data-change="fRange" aria-label="Date range" class="ph-filter${st.range !== 'all' ? ' on' : ''}">${Object.entries(R).map(([k, v]) => `<option value="${k}"${st.range === k ? ' selected' : ''}>${v[0]}</option>`).join('')}<option value="custom"${st.range === 'custom' ? ' selected' : ''}>Custom dates</option></select>
       </div>
       ${st.range === 'custom' ? `<div class="ph-dates"><input type="date" data-change="fFrom" value="${st.from}" aria-label="From"><input type="date" data-change="fTo" value="${st.to}" aria-label="To"></div>` : ''}
-      <div class="ph-card ph-lines ph-rows">${shown.map(t => { const head = t.date !== day ? `<h3>${dayName(t.date)}</h3>` : ''; day = t.date; return head + row(t, amountOf(t)); }).join('') ||
+      <div class="ph-card ph-lines ph-rows">${shown.map(t => { const head = t.date !== day ? `<h3>${dayName(t.date)}</h3>` : ''; day = t.date; return head + (swipable(t) ? `<div class="ph-swipe"><span class="ph-behind" aria-hidden="true">Category</span>${row(t, amountOf(t))}</div>` : row(t, amountOf(t))); }).join('') ||
         `<p class="ph-empty">${st.uncat ? 'Nothing left to review.' : L.S.txns.length ? 'No transactions match.' : 'No transactions yet. Scan a receipt or import a statement with the + button.'}</p>`}</div>
       ${rows.length > shown.length ? `<button type="button" class="btn ph-wide" data-act="more">Show more (${rows.length - shown.length} left)</button>` : ''}
       <div class="ph-more">${waiting && canEdit() ? '<button type="button" class="btn" data-act="autoAll">Auto-categorize</button>' : ''}<button type="button" class="btn" data-act="phFull">Full table and bulk tools</button></div>
@@ -141,13 +141,86 @@
     };
   }
 
+  // ---------------- swipe a row left: a few likely categories right under it ----------------
+  const swipable = t => canEdit() && !t.matchOf && !t.ignored && t.source !== 'income' && t.source !== 'opening';
+  const stillness = matchMedia('(prefers-reduced-motion: reduce)');
+  function likelyFor(t) {
+    const rule = C.matchRule(L.S.rules, t), before = L.memorized()[C.normPayee(t.payee)];
+    const used = new Map();
+    L.live().forEach(x => { if ((x.amount < 0) === (t.amount < 0) && !L.isUncat(x)) used.set(x.categoryId, (used.get(x.categoryId) || 0) + 1); });
+    const often = [...used].sort((a, b) => b[1] - a[1]).map(x => x[0]);
+    const spare = L.sortAccs(L.S.accounts.filter(a => a.type === (t.amount < 0 ? 'expense' : 'income') && !a.sys)).map(a => a.id);
+    return [rule && rule.categoryId, before].concat(often, spare)
+      .filter((id, i, all) => { const a = id && acc(id); return a && !a.archived && !a.sys && id !== t.categoryId && all.indexOf(id) === i && L.allowedCat(t, id); }).slice(0, 3);
+  }
+  const closeStrip = () => document.querySelector('.ph-strip')?.remove();
+  function openStrip(wrap) {
+    const t = L.S.txns.find(x => x.id === wrap.querySelector('.ph-txn').dataset.id);
+    if (!t) return;
+    closeStrip();
+    const strip = document.createElement('div');
+    strip.className = 'ph-strip';
+    strip.setAttribute('role', 'group');
+    strip.setAttribute('aria-label', 'Quick category for ' + t.payee);
+    strip.innerHTML = likelyFor(t).map(id => `<button type="button" data-quick="${id}">${esc(acc(id).name)}</button>`).join('') +
+      '<button type="button" data-quick="all">All categories…</button><button type="button" data-quick="" aria-label="Close quick categories">✕</button>';
+    strip.onclick = e => {
+      const b = e.target.closest('[data-quick]');
+      if (!b) return;
+      const id = b.dataset.quick;
+      strip.remove();
+      if (id === 'all') { picker(t); return; }
+      if (!id) return;
+      // a matched transfer keeps its other half: the full picker takes care of that
+      if (t.transferWith) { picker(t); return; }
+      const was = t.categoryId, why = t.why;
+      delete t.why; t.categoryId = id; save(); render();
+      toast(acc(id).name, 'Undo', () => { const now = L.S.txns.find(x => x.id === t.id); if (!now) return; now.categoryId = was; if (why) now.why = why; save(); render(); });
+    };
+    wrap.after(strip);
+    strip.querySelector('button').focus({ preventScroll: true });
+    strip.scrollIntoView({ block: 'nearest' });
+  }
+  const page = document.getElementById('main');
+  let drag = null, swallow = 0;
+  const settle = () => { if (!drag) return; drag.row.style.transform = ''; drag.wrap.classList.remove('dragging'); drag = null; };
+  page.addEventListener('pointerdown', e => {
+    settle();
+    const wrap = e.target.closest('.ph-swipe');
+    if (!wrap || e.pointerType === 'mouse' || !e.isPrimary) return;
+    drag = { wrap, row: wrap.querySelector('.ph-txn'), x: e.clientX, y: e.clientY, id: e.pointerId, dx: 0, on: false };
+  });
+  page.addEventListener('pointermove', e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!drag.on) {
+      if (Math.abs(dy) > 10 && Math.abs(dy) >= Math.abs(dx)) { drag = null; return; }   // it is a scroll: leave it alone
+      if (dx > -14 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+      drag.on = true;
+      try { drag.row.setPointerCapture(e.pointerId); } catch (x) { /* the finger is followed anyway */ }
+      if (!stillness.matches) drag.wrap.classList.add('dragging');
+    }
+    drag.dx = dx;
+    if (!stillness.matches) drag.row.style.transform = 'translateX(' + Math.max(-110, Math.min(0, dx)) + 'px)';
+  });
+  page.addEventListener('pointerup', e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const { wrap, on, dx } = drag;
+    settle();
+    if (!on) return;
+    swallow = Date.now() + 400;   // the tap that a browser may add after a swipe
+    if (dx <= -60) openStrip(wrap);
+  });
+  page.addEventListener('pointercancel', settle);
+  page.addEventListener('click', e => { if (Date.now() < swallow && e.target.closest('.ph-swipe')) { e.stopPropagation(); e.preventDefault(); } swallow = 0; }, true);
+
   // ---------------- the + button ----------------
   const addButton = document.getElementById('navAdd');
   function addSheet() {
     if (!canEdit()) { toast('This company was shared with you to look at only.'); return; }
     const item = (key, ic, title, note) => `<button type="button" class="ph-option ph-action" data-add="${key}"><em>${ICONS[ic]}</em><span><b>${title}</b><small>${note}</small></span></button>`;
     openSheet(sheetHead('Add', esc(L.S.company)) +
-      item('scan', 'scan', 'Scan a bill or receipt', 'Take a photo, the AI PC reads it') +
+      item('scan', 'scan', 'Scan a bill or receipt', 'Take a photo, the AI computer reads it') +
       item('expense', 'expense', 'Add expense', 'Type a transaction') +
       item('income', 'income', 'Record income', 'Money you earned') +
       item('invoice', 'invoice', 'New invoice', 'For a customer') +
@@ -195,6 +268,27 @@
     phShort: () => { viewState.register.full = false; render(); }
   });
 
+  // A figure wider than the space it has (very large text, very large amount) is made smaller, never wrapped
+  const FIGURES = '.ph-big, .ph-bar b, .ph-line strong, .ph-amt, .ph-row .num, .kpi .val';
+  function fit() {
+    if (!small.matches) return;
+    for (const el of document.querySelectorAll('#main :is(' + FIGURES + ')')) {
+      if (el.dataset.fit !== undefined) { el.style.fontSize = el.dataset.fit; delete el.dataset.fit; }
+      const box = el.parentElement, css = getComputedStyle(box);
+      const room = box.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight);
+      for (let i = 0; i < 10 && room > 0 && el.scrollWidth > Math.ceil(room); i++) {
+        const size = parseFloat(getComputedStyle(el).fontSize);
+        if (size <= 10) break;
+        if (el.dataset.fit === undefined) el.dataset.fit = el.style.fontSize;
+        el.style.setProperty('font-size', size * .92 + 'px', 'important');
+      }
+    }
+  }
+  let fitting = 0;
+  const refit = () => { cancelAnimationFrame(fitting); fitting = requestAnimationFrame(fit); };
+  new MutationObserver(refit).observe(document.getElementById('main'), { childList: true, subtree: true });
+  addEventListener('resize', refit);
+
   views.dashboard = () => small.matches && (L.S.txns.length || L.journals().length) ? home() : wide.dashboard();
   views.register = () => {
     if (!small.matches) return wide.register();
@@ -202,4 +296,59 @@
   };
   small.addEventListener('change', () => { if (sheet.open) sheet.close(); render(); });
   if (L.view === 'dashboard' || L.view === 'register') render();
+})();
+
+/* The phone's Back button (QA S18). Without this, Back left Ledger Desk even with a window or sheet open.
+   One browser history step is kept for each open window, sheet or menu, and for each screen you moved through:
+   Back closes the top one, then goes to the screen before; only after that does it leave Ledger Desk.
+   Touch screens and narrow windows only.
+   If window.ledgerDesk.back() is there (the all-in-one app's hooks) it does the closing, so there is one set of rules. */
+(function () {
+  'use strict';
+  const L = window.ledgerDeskApp;
+  if (!L) return;
+  const touch = matchMedia('(max-width: 600px), (pointer: coarse)');
+  const $ = id => document.getElementById(id);
+  let trail = [], here = L.view, used = false, steps = 0, moving = false;
+
+  const layers = () => document.querySelectorAll('dialog[open]').length + ($('modal').hidden ? 0 : 1) + ($('navBackdrop').hidden ? 0 : 1);
+  function closeTop() {
+    if (window.ledgerDesk && window.ledgerDesk.back) return window.ledgerDesk.back();
+    const dialogs = document.querySelectorAll('dialog[open]');
+    if (dialogs.length) { dialogs[dialogs.length - 1].close(); return true; }
+    if (!$('modal').hidden) {
+      // its own Cancel / Close button first, so a waiting question gets its "no"
+      const no = [...$('modalCard').querySelectorAll('button')].find(b => /^(cancel|close)$/i.test(b.textContent.trim()));
+      if (no) no.click();
+      if (!$('modal').hidden) L.closeModal();
+      return true;
+    }
+    if (!$('navBackdrop').hidden) { $('navBackdrop').click(); return true; }
+    return false;
+  }
+  function sync() {
+    if (L.view !== here) {
+      const at = trail.indexOf(L.view);
+      if (at >= 0) trail.length = at;            // went back to an earlier screen by tapping: forget what came after
+      else if (used) trail.push(here);
+      here = L.view;
+    }
+    if (moving) return;
+    const need = touch.matches ? trail.length + layers() : 0;
+    while (steps < need) history.pushState({ ldBack: ++steps }, '');
+    if (need < steps) { moving = true; history.go(need - steps); steps = need; }   // closed with its own button: drop the spare steps
+  }
+  addEventListener('popstate', () => {
+    if (moving) { moving = false; sync(); return; }
+    if (!steps) return;
+    steps--;
+    if (!closeTop() && trail.length) { here = trail.pop(); L.go(here); }
+    setTimeout(sync, 0);
+  });
+  const mark = () => { used = true; };
+  addEventListener('pointerdown', mark, true);
+  addEventListener('keydown', mark, true);
+  new MutationObserver(sync).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['open', 'hidden'] });
+  // steps left over from before a reload go away
+  if (history.state && history.state.ldBack) { moving = true; history.go(-history.state.ldBack); }
 })();

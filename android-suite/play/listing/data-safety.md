@@ -2,7 +2,7 @@
 
 Checked against the code on December 21, 2026 (`android-suite/`, `cloud/src/`, `pdfstudio/worker/`, `ledger/`, `home/agent/`). If the code changes what is kept, change this file and `cloud/site/trivedi-privacy.html` together.
 
-**Privacy policy URL:** https://trivedipos.com/trivedi-privacy (goes live when branch `trivedi-suite-store` is merged to main; open it in a browser before pasting it).
+**Privacy policy URL:** https://trivedipos.com/trivedi-privacy (live since Dec 21; open it once before pasting it).
 **Delete account URL:** https://trivedipos.com/delete-account
 
 ## Overview questions
@@ -12,7 +12,7 @@ Checked against the code on December 21, 2026 (`android-suite/`, `cloud/src/`, `
 | Does your app collect or share any of the required user data types? | **Yes** |
 | Is all of the user data collected encrypted in transit? | **Yes** |
 | Account creation methods | **Username and password** (two-step code is optional) |
-| Do you provide a way for users to request that their data is deleted? | **Yes**: https://trivedipos.com/delete-account |
+| Do you provide a way for users to request that their data is deleted? | **Yes**: in the app (**Delete my account** in the account menu, also under "Privacy and delete account" on the sign-in screen) and at https://trivedipos.com/delete-account. A signed-in person deletes the account there themselves, right away; people who cannot sign in can ask by e-mail |
 | Can users delete some data without deleting the account? | **Yes**: same page, Option 2 |
 | Independent security review | **No** |
 
@@ -35,7 +35,7 @@ For every "Yes": **Collected**, **not shared**, **not processed only for a momen
 | Audio > Voice or sound recordings | Yes | Optional | Speech sent to our AI computer to be typed (deleted after); a voice recording uploaded for an ad (kept). |
 | Audio > Music files | Yes | Optional | Music uploaded to a TrivediAI brand kit. |
 | Files and docs | Yes | Optional | Cloud PDFs, documents for signature, files attached to questions. |
-| App activity > Other user-generated content | Yes | Optional | Books, projects, memory, scheduled tasks, signatures. |
+| App activity > Other user-generated content | Yes | Optional | Books, projects, memory, scheduled tasks, signatures, and "Report this answer" (a copy of the answer and the person's note). |
 | App activity > Other actions | Yes | Required | Server keeps sign-in times and a security log. |
 | App activity > App interactions, search history, installed apps | No | | |
 | Contacts, Calendar | No | | The phone's contacts and calendar are never read (no permission). |
@@ -46,7 +46,15 @@ For every "Yes": **Collected**, **not shared**, **not processed only for a momen
 
 Cloudflare (hosting) and the e-mail provider work for us. The AI computers are ours. TrivediAI web search sends search words to DuckDuckGo, and the ad maker can look a business up with Google: these happen only because the person asks for it (Play's "user-initiated" exception). Documents sent for signature and shared books go to people the user picks.
 
-## Only the owner can confirm
+## Confirmed by the owner (Dec 21 2026)
 
-- The AI computers are used only by Indo American LLC. If someone else ran one, this would become "shared".
-- No Ollama "cloud" model is installed on the Mac or the PC (a model whose name ends in `-cloud` would send chats to another company; the code offers every model installed). Check the model list in TrivediAI.
+- The AI computers are only his own.
+- They run only locally installed models, no cloud models. Keep it that way: an Ollama model whose name ends in `-cloud` would send chats to
+  another company and make this form wrong (the program offers every model installed).
+
+## Account deletion: what it really does
+
+Deleting removes the account, the books only that person uses, PdfStudio files, chats and memory, and queues removal of pictures, videos and
+documents on the AI computers. **That last part needs `trivedi_home.py` 1.30.0 installed on the Mac and the PC**; until then the request waits.
+Some things stay (listed on the delete page): hotel records of a business, signed copies other people already have, a deletion record and
+security log.

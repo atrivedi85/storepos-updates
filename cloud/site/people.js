@@ -1,11 +1,11 @@
 /* /account, site owner only: People and logins (Dec 13 2026). The same screen as Ledger Desk > Logins, on the main site, so the owner
    doesn't have to open (and unlock) Ledger Desk: approve or deny sign-ups with their apps, turn apps on or off per person, turn a login
-   off or on, reset a password or two-step sign-in, delete a login. Uses the same server calls (/api/admin/*, cloud/src/ledger.js + accounts.js).
+   off or on, send a password reset link or reset two-step sign-in, delete a login. Uses the same server calls (/api/admin/*, cloud/src/ledger.js + accounts.js).
    Hidden for everyone else (the list call answers 403). Invites and invite e-mail settings stay in Ledger Desk > Logins. */
 (function () {
   'use strict';
   var box = document.getElementById('people'); if (!box) return;
-  var APPS = [['books', 'Ledger Desk'], ['pos', 'Store POS back office'], ['pdf', 'PdfStudio'], ['draft', 'DraftStudio'], ['math', 'Kids Math'], ['hotel', 'Hotel Desk'], ['fly', 'FlyFast'], ['ai', 'TrivediAI']]   // Dec 19 2026 (owner): one TrivediAI box gives chat, pictures/video/ads, coding and desktop helpers;
+  var APPS = [['books', 'Ledger Desk'], ['pos', 'Store POS back office'], ['pdf', 'PdfStudio'], ['draft', 'DraftStudio'], ['math', 'Kids Math'], ['hotel', 'Hotel Desk'], ['fly', 'FlyFast'], ['ai', 'TrivediAI'], ['aimedia', 'Pictures, video and ads']]   // the TrivediAI box gives chat, coding and desktop helpers; pictures/video/ads are their own box (Dec 21 2026), off for new people;
   var users = null, note = '', ok = true, pick = {}, find = '', busy = false, boPlaces = [], boMem = {};   // Back Office (trivedipos.com/office): the hotels set up there, and who is a manager of which (place id + '|' + user)
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   function api(method, path, body) {
@@ -18,18 +18,16 @@
       .then(function () { return api('GET', '/api/admin/users'); }).then(function (d) { users = d.users; view(); }, function (e) { if (e.status === 401 || e.status === 403) { box.innerHTML = ''; return; } note = e.message; ok = false; view(); });
   }
   function say(msg, good) { note = msg; ok = !!good; }
-  var TD = 'padding:8px;vertical-align:top;border-top:1px solid rgba(128,128,128,.25)';
   function boxes(u, waiting) {
     return APPS.map(function (a) {
       var on = waiting ? (pick[u.username] && a[0] in pick[u.username] ? pick[u.username][a[0]] : !!(u.apps || {})[a[0]]) : !!(u.apps || {})[a[0]];
-      return '<label style="display:inline-flex;align-items:center;gap:4px;margin:0 12px 4px 0;white-space:nowrap;font-size:14px"><input type="checkbox" data-app="' + a[0] + '" data-u="' + esc(u.username) + '"' + (waiting ? ' data-pick="1"' : '') + (on ? ' checked' : '') + '>' + a[1] + '</label>';
+      return '<label><input type="checkbox" data-app="' + a[0] + '" data-u="' + esc(u.username) + '"' + (waiting ? ' data-pick="1"' : '') + (on ? ' checked' : '') + '>' + a[1] + '</label>';
     }).join('') + (waiting ? '' : boBoxes(u));
   }
   function boBoxes(u) {   // Back Office is per hotel: one tick box for each hotel set up in Back Office > Setup
-    var L = 'display:inline-flex;align-items:center;gap:4px;margin:0 12px 4px 0;white-space:nowrap;font-size:14px';
-    if (!boPlaces.length) return '<div style="font-size:13px;opacity:.7;margin-top:2px">Back Office: first add a hotel in <a href="/office/#/setup">Back Office › Setup</a>, then tick it here.</div>';
+    if (!boPlaces.length) return '<div style="font-size:13px;color:var(--muted);margin-top:2px">Back Office: first add a hotel in <a href="/office/#/setup" style="display:inline-block;padding:4px 0">Back Office › Setup</a>, then tick it here.</div>';
     return '<div style="margin-top:2px;padding-top:4px;border-top:1px dashed rgba(128,128,128,.35)"><span style="font-size:13px;opacity:.75;margin-right:8px">Back Office:</span>' + boPlaces.map(function (p) {
-      return '<label style="' + L + '"><input type="checkbox" data-bo="' + p.id + '" data-u="' + esc(u.username) + '"' + (boMem[p.id + '|' + u.username] ? ' checked' : '') + '>' + esc(p.name) + '</label>'; }).join('') + '</div>';
+      return '<label><input type="checkbox" data-bo="' + p.id + '" data-u="' + esc(u.username) + '"' + (boMem[p.id + '|' + u.username] ? ' checked' : '') + '>' + esc(p.name) + '</label>'; }).join('') + '</div>';
   }
   function view() {
     if (!users) return;
@@ -42,19 +40,19 @@
       h += '<div style="border:2px solid #f59e0b;border-radius:12px;padding:12px 14px;margin:12px 0"><h3 style="margin:0 0 6px">Waiting for your approval (' + waiting.length + ')</h3>' +
         waiting.map(function (u) {
           return '<div style="padding:10px 0;border-top:1px solid rgba(128,128,128,.25)"><b>' + esc(u.name) + '</b> · ' + esc(u.email || u.username) + ' <span style="font-size:13px;opacity:.75">' + (u.emailVerified ? '✓ email confirmed' : 'email not confirmed yet') + '</span>' +
-            '<div style="margin:6px 0">' + boxes(u, true) + '</div><div class="row"><button class="btn pri sm" data-approve="' + esc(u.username) + '">Approve</button><button class="btn line sm" data-deny="' + esc(u.username) + '">Deny</button></div></div>';
+            '<div class="apps-ticks" style="margin:6px 0">' + boxes(u, true) + '</div><div class="row"><button class="btn pri sm" data-approve="' + esc(u.username) + '">Approve</button><button class="btn line sm" data-deny="' + esc(u.username) + '">Deny</button></div></div>';
         }).join('') + '</div>';
     }
     h += '<label class="lbl" for="pplFind">Find a person</label><input class="f" id="pplFind" value="' + esc(find) + '" placeholder="Name or email" autocomplete="off">' +
-      '<div style="overflow-x:auto;margin-top:12px"><table style="width:100%;border-collapse:collapse;font-size:15px"><thead><tr style="text-align:left"><th style="padding:6px 8px">Person</th><th style="padding:6px 8px">Apps</th><th style="padding:6px 8px"></th></tr></thead><tbody>' +
+      '<div style="margin-top:12px"><table class="ppl"><thead><tr><th>Person</th><th>Apps</th><th></th></tr></thead><tbody>' +
       (list.map(function (u) {
-        return '<tr><td style="' + TD + ';min-width:200px"><b>' + esc(u.name) + '</b>' + (u.admin ? ' <span style="font-size:12px;background:#dbeafe;color:#1e3a8a;border-radius:6px;padding:1px 6px">owner</span>' : '') + (u.disabled ? ' <span style="font-size:12px;background:#fee2e2;color:#991b1b;border-radius:6px;padding:1px 6px">turned off</span>' : '') +
+        return '<tr><td class="p-who"><b>' + esc(u.name) + '</b>' + (u.admin ? ' <span style="font-size:12px;background:#dbeafe;color:#1e3a8a;border-radius:6px;padding:1px 6px">owner</span>' : '') + (u.disabled ? ' <span style="font-size:12px;background:#fee2e2;color:#991b1b;border-radius:6px;padding:1px 6px">turned off</span>' : '') +
           '<div style="font-size:13px;opacity:.75">' + esc(u.email || u.username) + '</div><div style="font-size:12px;opacity:.6">Last sign-in: ' + esc(when(u.lastLogin)) + (u.companies ? ' · ' + u.companies + ' compan' + (u.companies === 1 ? 'y' : 'ies') : '') + '</div></td>' +
-          '<td style="' + TD + '">' + (u.admin ? '<span style="opacity:.7">All apps</span>' : boxes(u, false)) + '</td>' +
-          '<td style="' + TD + ';white-space:nowrap;text-align:right">' + (u.admin ? '' :
-            '<button class="btn line sm" data-reset="' + esc(u.username) + '">Reset password</button> ' + (u.tfa ? '<button class="btn line sm" data-tfa="' + esc(u.username) + '">Reset two-step</button> ' : '') +
-            '<button class="btn line sm" data-toggle="' + esc(u.username) + '">' + (u.disabled ? 'Turn on' : 'Turn off') + '</button> <button class="btn line sm" style="color:#b91c1c" data-del="' + esc(u.username) + '">Delete</button>') + '</td></tr>';
-      }).join('') || '<tr><td colspan="3" style="' + TD + '">Nobody matches.</td></tr>') +
+          '<td class="p-apps apps-ticks">' + (u.admin ? '<span style="opacity:.7">All apps</span>' : boxes(u, false)) + '</td>' +
+          '<td class="p-acts">' + (u.admin ? '' :
+            '<button class="btn line sm" data-reset="' + esc(u.username) + '">Send a reset link</button> ' + (u.tfa ? '<button class="btn line sm" data-tfa="' + esc(u.username) + '">Reset two-step</button> ' : '') +
+            '<button class="btn line sm" data-toggle="' + esc(u.username) + '">' + (u.disabled ? 'Turn on' : 'Turn off') + '</button> <button class="btn danger sm" data-del="' + esc(u.username) + '">Delete</button>') + '</td></tr>';
+      }).join('') || '<tr><td colspan="3">Nobody matches.</td></tr>') +
       '</tbody></table></div><p style="font-size:14px;opacity:.8">To invite someone by email, they can simply sign up at trivedipos.com and show up above for approval. Invite links and the invite email settings are still in Ledger Desk › Logins.</p></div>';
     var hadFocus = document.activeElement && document.activeElement.id === 'pplFind', pos = hadFocus ? document.activeElement.selectionStart : 0;
     box.innerHTML = h;
@@ -68,8 +66,10 @@
     Array.prototype.forEach.call(box.querySelectorAll('input[data-app]'), function (c) {
       c.onchange = function () {
         var n = c.dataset.u, k = c.dataset.app, on = c.checked, name = APPS.filter(function (a) { return a[0] === k; })[0][1];
-        if (c.dataset.pick) { (pick[n] = pick[n] || {})[k] = on; return; }
-        var o = {}; o[k] = on;
+        var other = k === 'aimedia' && on ? 'ai' : k === 'ai' && !on ? 'aimedia' : '';   // pictures need TrivediAI; TrivediAI off takes pictures with it
+        var oc = other && box.querySelector('input[data-app="' + other + '"][data-u="' + n.replace(/"/g, '\\"') + '"]');
+        if (c.dataset.pick) { (pick[n] = pick[n] || {})[k] = on; if (oc) { oc.checked = on; pick[n][other] = on; } return; }
+        var o = {}; o[k] = on; if (oc && oc.checked !== on) o[other] = on;
         act(api('POST', '/api/admin/apps', { username: n, apps: o }).then(function () { return name + (on ? ' turned on for ' : ' turned off for ') + byU(n).name + '.'; }));
       };
     });
@@ -95,21 +95,19 @@
         act(api('POST', '/api/admin/delete', { username: u.username }).then(function () { return 'Login deleted: ' + u.name; })); };
     });
     Array.prototype.forEach.call(box.querySelectorAll('[data-tfa]'), function (b) {
-      b.onclick = function () { var u = byU(b.dataset.tfa); if (!confirm('Reset two-step sign-in for ' + u.name + '? They sign in once with just their password, then set it up again.')) return;
+      b.onclick = function () { var u = byU(b.dataset.tfa); if (!confirm('Reset two-step sign-in for ' + u.name + '? They sign in once with just their password, then set it up again. They get an e-mail about it now, and their books stay locked until they confirm with their password.')) return;
         act(api('POST', '/api/admin/2fa-reset', { username: u.username }).then(function () { return 'Two-step sign-in reset for ' + u.name + '.'; })); };
     });
     Array.prototype.forEach.call(box.querySelectorAll('[data-reset]'), function (b) {
       b.onclick = function () {
-        var u = byU(b.dataset.reset), c = 'abcdefghjkmnpqrstuvwxyz23456789', a = new Uint32Array(12), s = ''; crypto.getRandomValues(a); a.forEach(function (v) { s += c[v % c.length]; });
-        var who = u.name + ' (' + (u.email || u.username) + ')';
-        var pw = prompt('Temporary password for ' + who + ' (at least 10 characters).\nThey sign in with: ' + (u.email || u.username) + '\nTell it to them; they choose their own password right after signing in.', s.slice(0, 6) + '-' + s.slice(6));
-        if (pw === null) return; if (pw.length < 10) { say('Use at least 10 characters for the temporary password.', false); return view(); }
-        if (!window.LDVault) { say('Reload the page and try again.', false); return view(); }
-        act(window.LDVault.authFor(u.username, pw).then(function (auth) { return api('POST', '/api/admin/reset', { username: u.username, auth: auth }); }).then(function (r) { return 'Password reset for ' + who + '. They sign in as ' + (u.email || u.username) + ' with the temporary password: ' + pw; }));
+        var u = byU(b.dataset.reset), to = u.email || (u.username.indexOf('@') >= 0 ? u.username : '');
+        if (!to) { say(u.name + ' has no e-mail address, so a link cannot be sent. They can add one in My account while signed in. A store staff login with no books can be deleted and invited again.', false); return view(); }
+        if (!confirm('Send ' + u.name + ' a password reset link?\n\nIt goes to ' + to + ', their own e-mail. It works for 30 minutes, one time. You do not see the link or their password.')) return;
+        act(api('POST', '/api/admin/reset-link', { username: u.username }).then(function () { return 'Reset link sent to ' + to + '.'; }));
       };
     });
   }
-  load();
+  api('GET', '/api/me').then(function (m) { if (m.admin) load(); }, function () { /* signed out: show nothing */ });   // only the owner may ask for this list
   function jump() { if (location.hash === '#people') setTimeout(function () { var el = document.getElementById('peopleCard'); if (el) { el.scrollIntoView(); window.scrollBy(0, -90); } }, 600); }
   jump(); window.addEventListener('hashchange', jump);
 })();

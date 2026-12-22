@@ -4,6 +4,7 @@ import { pdfjsLib, type DocTab } from './doc';
 import { PDFDocument } from 'pdf-lib';
 import { $, baseName, el, esc, modal, toast, toastAction } from './util';
 import { icon } from './icons';
+import { mostlyPaper, phoneCardWidth } from './mobile-logic';
 import { enableDragSort } from './dragsort';
 import {
   applyDocChange, applyPageOrder, combineFiles, deletePages, duplicatePages, extractPages, insertBlank, insertFilesAt,
@@ -54,6 +55,15 @@ export function chooseFiles(accept: string, multiple: boolean): Promise<File[]> 
 }
 const PDF_AND_PICS = '.pdf,application/pdf,image/jpeg,image/png,image/gif,image/webp,image/bmp';
 
+/** Phone thumbnails: a text page is drawn over itself once, which keeps the paper white and makes grey letters darker. */
+function darkenText(c: HTMLCanvasElement) {
+  const g = c.getContext('2d');
+  if (!g || !c.width || !c.height || !mostlyPaper(g.getImageData(0, 0, c.width, c.height).data)) return;
+  g.globalCompositeOperation = 'multiply';
+  g.drawImage(c, 0, 0);
+  g.globalCompositeOperation = 'source-over';
+}
+
 // =====================================================================================================
 //  Organize pages
 // =====================================================================================================
@@ -75,7 +85,7 @@ export class Organize {
   open() {
     const t = this.app.active; if (!t || this.root) return;
     this.tab = t;
-    this.cw = Number(lsGet(SIZE_KEY)) || (isMob() ? 88 : 150);
+    this.cw = Number(lsGet(SIZE_KEY)) || (isMob() ? phoneCardWidth(window.innerWidth) : 150);
     const r = el('div', '', { id: 'organize', role: 'dialog', 'aria-label': 'Organize pages' });
     r.innerHTML = `
       <div class="org-head">
@@ -199,6 +209,7 @@ export class Organize {
       c.width = Math.floor(vp.width); c.height = Math.floor(vp.height);
       await page.render({ canvas: c, viewport: vp } as any).promise;
       if (ver !== t.version || !card.isConnected) return;
+      if (isMob()) darkenText(c);
       card.dataset.rw = String(want);
       card.querySelector('.org-page')!.replaceChildren(c);
     } catch { /* leave blank */ }

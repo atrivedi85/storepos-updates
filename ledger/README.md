@@ -168,3 +168,23 @@ Many banks send statements that are scans: every page is a picture, so `pdfstmt.
   `bash cloud/build-public.sh && PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers node --import ./cloud/test/hooks.mjs ledger/test/scanned-e2e.mjs`.
 - Limits: a 7B picture model misreads digits now and then (the checks above are what catch it); very faint or skewed scans, handwriting and statements that print the summary in an unusual box can come back as "unverified".
   Pages that mix scanned and text are not handled (the whole PDF must be pictures). The AI Bookkeeper chat flow still reads text PDFs only; scanned statements go through Import.
+
+## Receipt photos: backup, restore and delete (Dec 2026, `app/photos.js`)
+- A company with photos saves one `.ldbackup` file: the line `LEDGERDESK-BACKUP-2`, the books (one line), one line per photo (the locked bytes as the server
+  holds them) and an end line. It is written and read one photo at a time, with progress and Cancel. A company without photos saves the same `.json` as before, and old `.json` backups restore as before.
+  The books part is readable, like every backup, and holds the photo keys: keep the file private.
+- Restoring puts photos back under their old ids (`POST /api/attach` with `id`; one that exists is not overwritten). A cut off file changes nothing.
+- Deleting a transaction notes its photos in `S.photoTrash`; they are removed (`POST /api/attach/delete`) about 15 s later, after Undo is gone and the books are saved
+  (or the next time the company is open). Erase all data does the same. Bills cannot be deleted, only voided, and keep their photo. Deleting a company or account removes all its photos.
+- Restoring a backup does not delete photos of entries that the restore removes.
+
+## Hooks for a host app (`app/hooks.js`)
+- Address: `https://trivedipos.com/books/#scan` or `https://trivedipos.com/books/?do=scan` opens the scan screen (also after signing in). The camera opens when the person taps **Take a photo**: a browser does not let a page open it by itself.
+- `window.ledgerDesk.scan()`, `.newExpense()`, `.openCompanyList()`: close whatever is open, then do it; `true` if done, `false` if not possible (view-only company, no company list).
+- `window.ledgerDesk.back()`: closes the top sheet, dialog, More screen or swipe choices and returns `true`; `false` when there is nothing to close.
+- `window.ledgerDesk.ready` is `true` once the books are open, and the page fires `ledgerdesk:ready`. Before that (sign in, unlock screen) these do not exist: check `window.ledgerDesk && window.ledgerDesk.ready`.
+
+## Phone list
+Swipe a row left for three likely categories (with Undo); tap still opens the full picker. "Your companies" shows when each was last saved and last opened on this device, without opening its books.
+
+Browser test for these: `bash cloud/build-public.sh && PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers node --import ./cloud/test/hooks.mjs ledger/test/followups-e2e.mjs [screenshot-folder]`.

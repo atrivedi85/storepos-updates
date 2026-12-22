@@ -302,7 +302,7 @@ export async function handleApi(request, env, url, ctx) {
         if (fresh) auth.user = fresh;
       }
     }
-    // Sliding session: an active person is never logged out. Renew to 30 days from now, at most once a day.
+    // Sliding session: an active person is never logged out. Renew to SESSION_DAYS (about 400) from now, at most once a day.
     const headers = {};
     let expiresAt = auth.expiresAt;
     if (auth.sessionHash && auth.expiresAt - Date.now() < (SESSION_DAYS - 1) * 86400000) {

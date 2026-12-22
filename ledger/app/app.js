@@ -830,7 +830,7 @@
     const p = viewState.import.pending;
     return sampleBanner() + `<div class="page-head"><div><h1>Import statements</h1><p class="sub">${CO ? 'Importing into <b>' + esc(S.company) + '</b>. ' : ''}QuickBooks Web Connect (.qbo), Quicken (.qfx) and Money (.ofx) statement files, a <b>CSV</b> download, or the <b>PDF statement</b> from your bank or card (a scanned PDF is read by your AI PC). A CSV is read in this browser.</p></div></div>
     ${scanPanel()}${p ? importReview(p) : `
-    <div class="drop" id="drop"><strong>Drop your .QBO, .CSV or PDF statement here</strong><span class="muted">or</span>
+    <div class="drop" id="drop"><strong>${matchMedia('(pointer: coarse)').matches ? 'Choose your .QBO, .CSV or PDF statement' : 'Drop your .QBO, .CSV or PDF statement here'}</strong><span class="muted">or</span>
       <div style="margin-top:10px;display:flex;gap:10px;justify-content:center;flex-wrap:wrap"><label class="btn primary" for="fileIn" style="display:inline-block">📄 Choose .QBO file…</label><input type="file" id="fileIn" accept=".qbo,.qfx,.ofx,.QBO,.QFX,.OFX" multiple hidden><label class="btn primary" for="pdfIn" style="display:inline-block">📑 Upload PDF statement…</label><input type="file" id="pdfIn" accept="application/pdf,.pdf,.PDF" multiple hidden><label class="btn primary" for="csvIn" style="display:inline-block">📊 Choose .CSV file…</label><input type="file" id="csvIn" accept=".csv,text/csv,.txt" multiple hidden></div>
       ${viewState.import.busy ? `<p class="small" style="margin-top:12px"><span class="spin"></span>${esc(viewState.import.busy)}</p>` : ''}
       <p class="small muted" style="margin-top:12px">Duplicates are skipped automatically, so it is safe to import overlapping date ranges.</p></div>
@@ -1068,10 +1068,11 @@
   async function scannedToStmts(f, nPages) {
     const SV = window.ledgerServer, SC = window.LedgerScanned;
     if (!SV || !SV.post) throw new Error('reading a scanned PDF needs the AI PC, and works only on trivedipos.com/books. Download the statement PDF from the bank\'s website instead, or sign in there.');
+    if (window.LedgerAI && !(await window.LedgerAI.ready())) throw new Error('this PDF is a scan, so reading it needs the AI computer, and AI is turned off for this company. Turn it on in Company & Backup, then add the PDF again.');
     let st; try { st = await SV.api('/api/ai/status'); } catch (e) { st = { ok: false }; }
     const wait = m => { const e = new Error(m); e.scanWait = true; return e; };
-    if (!st.ok) throw wait('This PDF is a scan (only pictures), so the AI on your AI PC has to read it, and the AI PC is not connected right now. Turn on your AI PC (Ledger Desk AI). This PDF waits here, and reading starts by itself when the AI PC is back.');
-    if (st.hasVision === false) throw new Error('this PDF is a scan, and the AI PC does not have the picture-reading model yet. On the AI PC, run:  ollama pull qwen2.5vl:7b');
+    if (!st.ok) throw wait('This PDF is a scan (only pictures), so the AI computer run by the person who runs this website has to read it, and it is not connected right now. This PDF waits here, and reading starts by itself when the AI computer is back.');
+    if (st.hasVision === false) throw new Error('this PDF is a scan, and the AI computer does not have the picture-reading model yet. On the AI computer, run:  ollama pull qwen2.5vl:7b');
     const sc = viewState.import.scan = { name: f.name, page: 0, pages: nPages, msg: 'Opening the PDF…', cancel: false }; if (view === 'import') render();
     let res;
     try {
@@ -1081,8 +1082,8 @@
         readChecks: h2 && h2.readScannedChecks ? pg => h2.readScannedChecks(doc, pg, i => { sc.msg = 'The AI is reading check ' + i.n + ' of ' + i.of + ' on page ' + pg + '…'; if (view === 'import') render(); }, () => sc.cancel) : null,
         onProgress: i => { Object.assign(sc, { page: i.page, pages: i.pages, msg: i.msg }); if (view === 'import') render(); } });
     } catch (e) {
-      if (e.offline) throw wait('The AI PC went offline while reading this scanned PDF (' + e.message + ') Turn it back on. This PDF waits here, and reading starts again by itself.');
-      if (e.tooOld) throw new Error('the Ledger Desk AI program on your AI PC is too old to read scanned statements. It updates itself when its new file is copied there (see ledger/ai-pc/README.md).');
+      if (e.offline) throw wait('The AI computer went offline while reading this scanned PDF (' + e.message + ') This PDF waits here, and reading starts again by itself.');
+      if (e.tooOld) throw new Error('the Ledger Desk AI program on the AI computer is too old to read scanned statements. It updates itself when its new file is copied there (see ledger/ai-pc/README.md).');
       throw e;
     } finally { viewState.import.scan = null; }
     if (!res.statements.length || !res.statements.some(x => x.rows.length)) throw new Error('the AI could not find any transactions in this scanned PDF. Is it a bank or credit card statement? Try a clearer scan.');
@@ -1108,9 +1109,9 @@
     const im = viewState.import, sc = im.scan;
     return (sc ? `<div class="panel" style="margin-top:12px"><b>Reading ${esc(sc.name)}</b><p class="small" style="margin:6px 0"><span class="spin"></span>${esc(sc.msg)}${sc.cancel ? ' Stopping after this page…' : ''}</p>
       <progress value="${Math.max(0, sc.page - 1)}" max="${sc.pages || 1}" style="width:100%"></progress>
-      <p class="small muted" style="margin:6px 0">This is a scanned PDF, so each page picture goes to your AI PC to be read (about a minute a page). Nothing is stored on the website. Nothing is imported until you check it and click Import.</p>
+      <p class="small muted" style="margin:6px 0">This is a scanned PDF, so each page picture goes to the AI computer run by the person who runs this website to be read (about a minute a page). The website passes it along without saving it. Nothing is imported until you check it and click Import.</p>
       <button class="btn" data-act="scanCancel"${sc.cancel ? ' disabled' : ''}>Cancel</button></div>` : '') +
-      im.waiting.map(w => `<div class="notice" data-wid="${w.id}"><b>${esc(w.file.name)}</b> is waiting for your AI PC.<div class="small" style="margin:6px 0">${esc(w.msg)}</div>
+      im.waiting.map(w => `<div class="notice" data-wid="${w.id}"><b>${esc(w.file.name)}</b> is waiting for the AI computer.<div class="small" style="margin:6px 0">${esc(w.msg)}</div>
         <button class="btn sm primary" data-act="scanRetry">Try again now</button> <button class="btn sm" data-act="scanDrop">Remove</button></div>`).join('');
   }
   function scanNotice(s) {
@@ -1118,7 +1119,7 @@
     const head = { pass: '✓ This statement balances.', warn: '⚠ This statement balances, with a few things to look at.', fail: 'This statement does NOT balance. ' + (v.flagged ? v.flagged + ' row' + (v.flagged === 1 ? ' is' : 's are') + ' marked below as possibly misread.' : 'Look through the rows below.'),
       unverified: 'Could not check this statement: no balances or totals could be read from it.' }[v.level];
     return `<div class="notice" style="border:1px solid ${v.level === 'pass' ? 'var(--pos,#177245)' : v.level === 'fail' ? 'var(--neg,#b42318)' : 'var(--line)'};color:${col}"><b>${head}</b>
-      <div class="small" style="margin-top:6px;color:var(--ink)">Read from a scanned PDF by the AI on your AI PC. The AI copies the numbers and Ledger Desk adds them up, but handwriting-quality scans can still be misread. ${s.scan.pages.length} page${s.scan.pages.length === 1 ? '' : 's'}${s.scan.checksAdded ? ', ' + s.scan.checksAdded + ' check' + (s.scan.checksAdded === 1 ? '' : 's') + ' filled in from check pictures' : ''}.</div>
+      <div class="small" style="margin-top:6px;color:var(--ink)">Read from a scanned PDF by the AI computer. The AI copies the numbers and Ledger Desk adds them up, but handwriting-quality scans can still be misread. ${s.scan.pages.length} page${s.scan.pages.length === 1 ? '' : 's'}${s.scan.checksAdded ? ', ' + s.scan.checksAdded + ' check' + (s.scan.checksAdded === 1 ? '' : 's') + ' filled in from check pictures' : ''}.</div>
       <ul class="small" style="margin:8px 0 0 18px;padding:0;color:var(--ink)">${v.checks.map(c => `<li>${ico[c.state]} <b>${esc(c.label)}</b>: ${esc(c.detail)}</li>`).join('')}${v.hints.map(h => `<li>💡 ${esc(h)}</li>`).join('')}${s.scan.warn.map(w => `<li>⚠ ${esc(w)}</li>`).join('')}</ul>
       ${v.needsConfirm ? `<label class="small" style="display:flex;gap:8px;align-items:center;margin-top:10px;color:var(--ink)"><input type="checkbox" class="check" data-change="scanConfirm"${s.scan.confirmed ? ' checked' : ''}> I looked through the rows and want to import this statement even though it ${v.level === 'fail' ? 'does not balance' : 'could not be checked'}.</label>` : ''}</div>`;
   }
@@ -1345,6 +1346,7 @@
     });
     S.txns = S.txns.filter(t => !set.has(t.id));
     S.deleted = S.deleted.concat(keys);
+    if (window.ledgerPhotos && window.ledgerPhotos.deleted) window.ledgerPhotos.deleted(gone);   // their photos go once Undo is gone
     ids.forEach(id => viewState.register.sel.delete(id));
     save(); render();
     toast((gone.length === 1 ? '“' + gone[0].payee + '” deleted' : gone.length + ' transactions deleted') + (keys.length ? '. Re-importing won\'t bring ' + (gone.length === 1 ? 'it' : 'them') + ' back.' : ''), 'Undo', () => {
@@ -1400,7 +1402,7 @@
     <div class="panel" style="padding:0">${S.rules.length ? `<div class="table-wrap"><table><thead><tr><th>#</th><th>Payee contains</th><th>Applies to</th><th>Category</th><th>Rename to</th><th></th></tr></thead><tbody>
     ${S.rules.map((r, i) => `<tr data-rule="${r.id}"><td class="num small muted">${i + 1}</td><td><b>${esc(r.match)}</b></td><td class="small">${r.sign === 'out' ? 'Money out' : r.sign === 'in' ? 'Money in' : 'Both'}</td><td>${esc((acc(r.categoryId) || { name: '(deleted account)' }).name)}</td><td class="small">${esc(r.rename || '')}</td>
       <td style="white-space:nowrap;text-align:right"><button class="btn sm" data-act="ruleUp" ${i ? '' : 'disabled'} aria-label="Move up">↑</button> <button class="btn sm" data-act="editRule">Edit</button> <button class="btn sm danger" data-act="delRule">Delete</button></td></tr>`).join('')}
-    </tbody></table></div>` : '<div class="empty">No rules yet. Click <b>Rule</b> next to any transaction to create one from its payee.</div>'}</div>`;
+    </tbody></table></div>` : '<div class="empty">No rules yet. ' + (matchMedia('(max-width: 600px)').matches ? 'Tap a transaction, then tick <b>Always do this</b> when you pick its category.' : 'Click <b>Rule</b> next to any transaction to create one from its payee.') + '</div>'}</div>`;
 
   // ======================= REPORTS =======================
   function reportRange() {
@@ -1705,11 +1707,17 @@
   afterRender.settings = () => {
     $('#restoreIn').addEventListener('change', async e => {
       const f = e.target.files[0]; if (!f) return;
+      e.target.value = '';   // the same file can be chosen again
       try {
-        const data = JSON.parse(await f.text());
+        const photos = window.ledgerPhotos && window.ledgerPhotos.hasPhotos && await window.ledgerPhotos.hasPhotos(f) ? await window.ledgerPhotos.readBackup(f) : null;
+        const data = photos ? photos.data : JSON.parse(await f.text());
         if (!data || !Array.isArray(data.accounts) || !Array.isArray(data.txns)) throw new Error('bad');
         if (!(await confirmBox('Replace your books with this backup?', (data.company && data.company !== S.company ? 'Careful: this backup is for ' + data.company + ', but you are in ' + S.company + '. ' : '') + 'Everything in ' + S.company + ' will be replaced by ' + f.name + ' (' + data.txns.length + ' transactions).', 'Restore'))) return;
-        const keepName = S.company; S = data; S.company = keepName; migrate(); save(); render(); toast('Backup restored');
+        if (photos) {
+          try { await photos.send(); }
+          catch (err) { toast(err.cancelled ? 'Restore cancelled. Your books were not changed.' : 'Not restored, your books were not changed: ' + err.message); return; }
+        }
+        const keepName = S.company, trash = S.photoTrash; S = data; S.company = keepName; if (trash) S.photoTrash = trash; migrate(); save(); render(); toast('Backup restored');
       } catch (err) { toast('That file is not a Ledger Desk backup.'); }
     });
   };
@@ -1849,7 +1857,7 @@
       toast('Imported ' + n + ' into ' + target.name + (auto ? ' · ' + auto + ' categorized automatically' : '') + (matched ? ' · ' + matched + ' transfer' + (matched === 1 ? '' : 's') + ' matched' : ''));
       const hasChecks = s.source === 'pdf' && !s.scan && s.file && s.txns.some(x => x.checkNum && !x._dup);
       if (hasChecks && !viewState.import.pending && window.LedgerAfterPdfImport) {
-        window.LedgerAfterPdfImport(s.file).then(ok => { if (!ok) toast('The checks are in as "CHECK 1234". To read who each was paid to from the check pictures, turn on your AI PC and upload this PDF again: nothing will be doubled.'); });
+        window.LedgerAfterPdfImport(s.file).then(ok => { if (!ok) toast('The checks are in as "CHECK 1234". To read who each was paid to from the check pictures, upload this PDF again while the AI computer is on: nothing will be doubled.'); });
       }
       if (!viewState.import.pending) { Object.assign(viewState.register, { acct: target.id, uncat: false, q: '', range: 'all', from: '', to: '' }); go('register'); }
       else render();
@@ -1908,7 +1916,7 @@
     },
     saveCo: () => { S.company = $('#sCo').value.trim() || 'My Company'; save(); render(); fillCompanies(); toast('Saved'); },
     backup: () => downloadFile('LedgerDesk-backup-' + String(S.company || 'books').replace(/[\\/:*?"<>|]/g, '').trim() + '-' + today() + '.json', JSON.stringify(S, null, 1), 'application/json'),
-    wipe: async () => { if (await confirmBox('Erase all data for ' + S.company + '?', 'This removes every account, transaction and rule in ' + S.company + '. Save a backup first if you might need it.', 'Erase everything', true)) { const keepName = S.company; S = freshBooks(); S.company = keepName; migrate(); save(); go('dashboard'); toast('All data erased'); } }
+    wipe: async () => { if (await confirmBox('Erase all data for ' + S.company + '?', 'This removes every account, transaction and rule in ' + S.company + '. Save a backup first if you might need it.', 'Erase everything', true)) { const keepName = S.company, old = S; S = freshBooks(); S.company = keepName; if (old.photoTrash) S.photoTrash = old.photoTrash; if (window.ledgerPhotos && window.ledgerPhotos.deleted) window.ledgerPhotos.deleted(old.txns.concat((old.business || {}).documents || [])); migrate(); save(); go('dashboard'); toast('All data erased'); } }
   };
   // ======================= RESTORE FROM QUICKBOOKS =======================
   // QuickBooks backup files (.QBB/.QBW) only open in QuickBooks, so the restore reads what QuickBooks exports:

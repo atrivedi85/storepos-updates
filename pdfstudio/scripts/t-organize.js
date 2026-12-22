@@ -55,6 +55,16 @@ const order = (page) => page.evaluate(async () => {
   return out;
 });
 const settle = async (page) => { await page.waitForFunction(() => !window.app.busy); await page.waitForTimeout(350); await page.waitForFunction(() => !window.app.busy); };
+// Two quick presses make two changes one after the other. For a moment between them nothing is busy, so settle() alone could
+// look too early (the old "Move left twice" failure now and then). Count the changes and wait until both have finished.
+const countOps = (page) => page.evaluate(() => {
+  const app = window.app; window.__ops = 0;
+  if (app.__counting) return;
+  app.__counting = true;
+  const run = app.runOp.bind(app);
+  app.runOp = async (fn) => { const refused = app.busy; await run(fn); if (!refused) window.__ops++; };
+});
+const opsDone = async (page, n) => { await page.waitForFunction((k) => window.__ops >= k && !window.app.busy, n, { timeout: 15000 }).catch(() => {}); await settle(page); };
 const card = (page, i) => page.locator(`#organize .org-card[data-i="${i}"]`);
 const selected = (page) => page.evaluate(() => [...window.app.active.selectedPages].sort((a, b) => a - b));
 const bar = (page, k) => page.locator(`#organize [data-org="${k}"]`);
@@ -135,7 +145,8 @@ async function desktop(browser) {
   await card(page, 2).click(); await bar(page, 'move-right').click(); await settle(page);
   same((await order(page)).slice(0, 5).join(','), '1,2,4,3,5', 'Move right swaps with the next page');
   same(await selected(page), [3], 'chosen card follows');
-  await bar(page, 'move-left').click(); await bar(page, 'move-left').click(); await page.waitForTimeout(200); await settle(page);
+  await countOps(page);
+  await bar(page, 'move-left').click(); await bar(page, 'move-left').click(); await opsDone(page, 2);
   same((await order(page)).slice(0, 5).join(','), '1,3,2,4,5', 'Move left twice');
   await page.keyboard.press('Alt+ArrowRight'); await settle(page);
   same((await order(page)).slice(0, 4).join(','), '1,2,3,4', 'Alt+Right arrow moves too');
@@ -329,14 +340,30 @@ async function phone(browser) {
   ok(fit.w <= 390 && fit.sw <= 390, 'nothing wider than the phone screen');
   ok(fit.barBottom <= fit.h + 1 && fit.barTop > 400, 'action bar sits at the bottom of the screen');
   const cols = await page.evaluate(() => { const c = [...document.querySelectorAll('#organize .org-card')]; let k = 0; while (c[k].offsetTop === c[0].offsetTop) k++; return k; });
-  ok(cols >= 3 && cols <= 4, `${cols} cards per row on the phone`);
+  // was "3 to 4 per row": the owner found them too small on a phone, so the default is now 2 per row (the slider still changes it)
+  ok(cols === 2, `${cols} cards per row on the phone`);
+  for (const [w, h] of [[360, 740], [430, 932]]) {
+    const q = await newPage(browser, { width: w, height: h }, true);
+    await openDoc(q, await makePdf(4), 'Small.pdf');
+    await q.evaluate(() => window.app.openOrganize());
+    await q.waitForSelector('#organize .org-card');
+    const n = await q.evaluate(() => { const c = [...document.querySelectorAll('#organize .org-card')]; let k = 0; while (c[k] && c[k].offsetTop === c[0].offsetTop) k++; return k; });
+    ok(n === 2, `2 cards per row at ${w}px (got ${n})`);
+    if (w === 360) {
+      await q.locator('#orgSize').fill('80');
+      const m = await q.evaluate(() => { const c = [...document.querySelectorAll('#organize .org-card')]; let k = 0; while (c[k] && c[k].offsetTop === c[0].offsetTop) k++; return k; });
+      ok(m > 2, `the slider still makes them smaller (${m} per row)`);
+    }
+    await q.context().close();
+  }
   // tap = choose / un-choose
   await card(page, 2).tap(); await card(page, 3).tap();
   same(await selected(page), [2, 3], 'tapping cards chooses several');
   await card(page, 3).tap(); same(await selected(page), [2], 'tap again to un-choose');
   await bar(page, 'move-right').tap(); await settle(page);
   same((await order(page)).slice(0, 5).join(','), '1,2,4,3,5', 'Move right button works on the phone');
-  await bar(page, 'move-left').tap(); await bar(page, 'move-left').tap(); await page.waitForTimeout(200); await settle(page);
+  await countOps(page);
+  await bar(page, 'move-left').tap(); await bar(page, 'move-left').tap(); await opsDone(page, 2);
   same((await order(page)).slice(0, 5).join(','), '1,3,2,4,5', 'Move left button works on the phone');
   for (let k = 0; k < 3; k++) { await bar(page, 'undo').tap(); await settle(page); }
   same((await order(page)).slice(0, 5).join(','), '1,2,3,4,5', 'Undo x3');

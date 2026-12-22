@@ -124,3 +124,7 @@ export function showMenu(items: MenuItem[], x: number, y: number, keepFocus = fa
   });
 }
 export function closeMenu() { document.getElementById('menu-root')!.innerHTML = ''; }
+// Escape closes an open menu (QA Dec 21: a document's "..." sheet on a phone ignored it)
+if (typeof document !== 'undefined') document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && document.querySelector('#menu-root .menu')) { e.preventDefault(); e.stopPropagation(); closeMenu(); }
+}, true);

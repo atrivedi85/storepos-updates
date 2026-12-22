@@ -173,14 +173,14 @@
   const baseUrl = () => location.origin + '/books';
   const INV_LABEL = { waiting: 'Waiting', used: 'Used', expired: 'Expired', cancelled: 'Cancelled' };
 
-  const APP_NAMES = [['books', 'Ledger Desk'], ['pos', 'Store POS back office'], ['pdf', 'PdfStudio'], ['draft', 'DraftStudio'], ['math', 'Kids Math'], ['hotel', 'Hotel Desk'], ['fly', 'FlyFast'], ['ai', 'TrivediAI']];
+  const APP_NAMES = [['books', 'Ledger Desk'], ['pos', 'Store POS back office'], ['pdf', 'PdfStudio'], ['draft', 'DraftStudio'], ['math', 'Kids Math'], ['hotel', 'Hotel Desk'], ['fly', 'FlyFast'], ['ai', 'TrivediAI'], ['aimedia', 'Pictures, video and ads']];
   const appBoxes = (u, act) => APP_NAMES.map(([k, n]) => `<label class="small" style="margin-right:10px;white-space:nowrap"><input type="checkbox" class="check" data-app="${k}"${act ? ' data-act="' + act + '"' : ''} ${(US.pick[u.username] && k in US.pick[u.username] ? US.pick[u.username][k] : u.apps && u.apps[k]) ? 'checked' : ''}> ${n}</label>`).join('');
   views.users = () => {
     if (!US.busy && Date.now() - (US.at || 0) > 4000) { US.busy = true; US.at = Date.now(); loadUsers().finally(() => { US.busy = false; }); }
     const inv = US.inv || { invites: [] }, base = baseUrl();
-    return `<div class="page-head"><div><h1>Logins</h1><p class="sub">Anyone can sign up at the sign-in page with their email. You approve or deny each sign-up and choose which apps they can use. Each person sees only their own companies; yours stay private. The same list is also on <a href="/account#people">trivedipos.com/account</a> (People and logins), without unlocking your books.</p></div>
+    return `<div class="page-head"><div><h1>Logins</h1><p class="sub">Anyone can sign up at the sign-in page with their email. You approve or deny each sign-up and choose which apps they can use. Each person sees their own companies and the ones shared with them. The same list is also on <a href="/account#people">trivedipos.com/account</a> (People and logins), without unlocking your books.</p></div>
       <button class="btn primary" data-act="uInvite">Invite someone</button></div>
-      <div class="notice" style="background:var(--accent-soft)">🔒 Everyone's books are locked with their own key, made from their password in their own browser. The website also keeps a locked copy of each key so a forgotten password can be reset by email. You can't open other people's books from Ledger Desk.</div>
+      <div class="notice" style="background:var(--accent-soft)">🔒 Everyone's books are locked with their own key, made from their password in their own browser. So that a forgotten password can be reset by email, the website also keeps a locked copy of each key. Ledger Desk has no screen for opening another person's books, but whoever runs this website is technically able to get into them.</div>
       ${US.err ? '<div class="notice">' + esc(US.err) + '</div>' : ''}
       ${(US.list || []).some(u => u.pending) ? `<div class="panel" style="padding:0;margin-bottom:16px;border:2px solid var(--accent)"><div style="padding:16px 16px 4px"><h2 style="margin:0">Waiting for your approval</h2><p class="small muted" style="margin:4px 0 0">Tick the apps this person may use, then Approve. They get an email when you approve them.</p></div>
         <div class="table-wrap"><table><thead><tr><th>Name</th><th>Email</th><th>Signed up</th><th>Apps</th><th></th></tr></thead><tbody>
@@ -190,7 +190,7 @@
       <div class="panel" style="padding:0"><div class="table-wrap"><table><thead><tr><th>Name</th><th>Sign-in name</th><th class="num">Companies</th><th>Last sign-in</th><th></th></tr></thead><tbody>
       ${(US.list || []).filter(u => !u.pending).map(u => `<tr data-user="${esc(u.username)}"><td>${esc(u.name)}${u.admin ? ' <span class="chip cc">owner</span>' : ''}${u.disabled ? ' <span class="chip">turned off</span>' : ''}${u.mustChange ? ' <span class="chip">password was reset</span>' : ''}</td>
         <td class="num" style="text-align:left">${esc(u.username)}${u.email ? '<div class="small muted">' + esc(u.email) + '</div>' : ''}</td><td class="num">${u.companies}</td><td class="small">${esc(fmtWhen(u.lastLogin))}</td>
-        <td style="text-align:right;white-space:nowrap">${u.admin ? '<span class="small muted" style="margin-right:8px">All apps</span>' : '<div style="margin-bottom:6px">' + appBoxes(u, 'uApp') + '</div>'}${u.tfa ? '<button class="btn sm" data-act="u2faReset" title="For someone who lost their phone or email access">Reset two-step</button> ' : ''}<button class="btn sm" data-act="uReset">Reset password</button>${u.admin ? '' : ` <button class="btn sm${u.disabled ? '' : ' danger'}" data-act="uToggle">${u.disabled ? 'Turn on' : 'Turn off'}</button> <button class="btn sm danger" data-act="uDelete" title="Delete this login for good">Delete</button>`}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">Loading…</td></tr>'}
+        <td style="text-align:right;white-space:nowrap">${u.admin ? '<span class="small muted" style="margin-right:8px">All apps</span>' : '<div style="margin-bottom:6px">' + appBoxes(u, 'uApp') + '</div>'}${u.tfa ? '<button class="btn sm" data-act="u2faReset" title="For someone who lost their phone or email access">Reset two-step</button> ' : ''}${u.username === me.username ? '<button class="btn sm" data-act="uReset">Change password</button>' : '<button class="btn sm" data-act="uReset">' + (me.web ? 'Send a reset link' : 'Reset password') + '</button>'}${u.admin ? '' : ` <button class="btn sm${u.disabled ? '' : ' danger'}" data-act="uToggle">${u.disabled ? 'Turn on' : 'Turn off'}</button> <button class="btn sm danger" data-act="uDelete" title="Delete this login for good">Delete</button>`}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">Loading…</td></tr>'}
       </tbody></table></div></div>
 
       <div class="panel" style="margin-top:16px;padding:0"><div style="padding:16px 16px 4px"><h2 style="margin:0">Invites</h2><p class="small muted" style="margin:4px 0 0">Each invite link works once, for one person, and stops working when it expires or you cancel it.</p></div>
@@ -208,7 +208,7 @@
         <div class="grid" style="gap:12px;max-width:640px">
           <label class="small" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="s2fa"${inv.require2fa ? ' checked' : ''}> Require two-step sign-in for everyone (a 6-digit code by email or an authenticator app after the password). Recommended.</label>
           <div><button class="btn" data-act="uSaveSet">Save settings</button></div></div>
-        <p class="small muted" style="margin:12px 0 0">"Turn off" stops a login from signing in but keeps their books. "Delete" removes a login for good; it only works for someone who owns no books or store. Books are stored locked on the Trivedi POS server; nobody can read them without the person's own password.</p></div>`;
+        <p class="small muted" style="margin:12px 0 0">"Turn off" stops a login from signing in but keeps their books. "Delete" removes a login for good; it only works for someone who owns no books or store. Books are stored locked on the Trivedi POS server. The server also keeps what is needed to unlock them after a password reset, so whoever runs the website is technically able to read them.</p></div>`;
   };
   acts.mailOff = async () => {
     if (!(await L.confirmBox('Stop sending invite emails?', 'Ledger Desk forgets the email account and app password. You can still make invite links and send them yourself.', 'Turn off', true))) return;
@@ -243,7 +243,7 @@
   }
   acts.u2faReset = async b => {
     const name = b.closest('tr').dataset.user;
-    if (!(await L.confirmBox('Reset two-step sign-in for ' + name + '?', 'They can sign in with just their password once, then set up two-step again (by email if you require it).', 'Reset', true))) return;
+    if (!(await L.confirmBox('Reset two-step sign-in for ' + name + '?', 'They can sign in with just their password once, then set up two-step again (by email if you require it).' + (me.web && name !== me.username ? ' They get an e-mail about it now, and their books stay locked until they confirm with their password.' : ''), 'Reset', true))) return;
     try { await SV.post('/api/admin/2fa-reset', { username: name }); toast('Two-step sign-in reset for ' + name); loadUsers(); } catch (e) { toast(e.message); }
   };
   acts.uSaveSet = async () => {
@@ -296,7 +296,7 @@
           const until = new Date(r.expires).toLocaleDateString('en-US', { month: 'long', day: 'numeric' });
           const coNames = mine.filter(x => files.includes(x.file)).map(x => x.plainName || x.name);
           const msg = (name ? 'Hi ' + name.split(' ')[0] + ',\n\n' : 'Hi,\n\n') +
-            (coNames.length ? 'I\'m sharing my books in Ledger Desk with you (' + (role === 'view' ? 'view only' : 'you can work on them') + '): ' + coNames.join(', ') + '.\n\n' : 'I\'m inviting you to use Ledger Desk for your bookkeeping. Your books are private: only you can see your companies.\n\n') +
+            (coNames.length ? 'I\'m sharing my books in Ledger Desk with you (' + (role === 'view' ? 'view only' : 'you can work on them') + '): ' + coNames.join(', ') + '.\n\n' : 'I\'m inviting you to use Ledger Desk for your bookkeeping. Other people who use Ledger Desk cannot see your companies unless you share them. The books are saved locked. The person who runs this website keeps a locked copy of your key (so a forgotten password can be reset by email), so is technically able to open them.\n\n') +
             'Create your Ledger Desk account here (the link works once, until ' + until + '):\n' + link + '\n\n' +
             (coNames.length ? 'The companies show up in the company list at the top left once you\'re signed in. ' : '') +
             'After that, sign in any time at ' + base + ' (bookmark it).\n';
@@ -334,19 +334,26 @@
   acts.uReset = b => {
     const username = b.closest('tr').dataset.user, tmp = genPw();
     if (username === me.username) { pwModal(false); return; }
+    if (me.web) { resetLink(username); return; }   // on the website nobody sets a password for someone else (the old Windows server still does)
     modal(`<h2>Reset password for ${esc(username)}</h2>
-      <p class="muted small" style="margin-top:0">${me.web ? 'This lets them sign in again with a temporary password. Right after signing in they choose their own new password, and their books open as before.' : 'This lets them sign in again with a temporary password. <b>Their books stay locked</b> until they type the recovery code they saved when they made their account. Without the code, they start over with empty books.'}</p>
+      <p class="muted small" style="margin-top:0">This lets them sign in again with a temporary password. <b>Their books stay locked</b> until they type the recovery code they saved when they made their account. Without the code, they start over with empty books.</p>
       <label class="field">Temporary password<input type="text" id="rPw" value="${tmp}" spellcheck="false"></label><p class="small" id="rErr" style="color:var(--neg)"></p>
       <div class="actions"><button class="btn" id="rCancel">Cancel</button><button class="btn primary" id="rSave">Reset password</button></div>`, card => {
       card.querySelector('#rCancel').onclick = closeModal;
       card.querySelector('#rSave').onclick = async () => {
         const pw = card.querySelector('#rPw').value;
         if (pw.length < 10) { card.querySelector('#rErr').textContent = 'Use at least 10 characters.'; return; }
-        try { await SV.post('/api/admin/reset', { username, auth: await window.LDVault.authFor(username, pw) }); closeModal(); toast('Password reset for ' + username + '. Tell them the temporary password; ' + (me.web ? 'they choose their own after signing in.' : 'they\'ll need their recovery code.')); loadUsers(); }
+        try { await SV.post('/api/admin/reset', { username, auth: await window.LDVault.authFor(username, pw) }); closeModal(); toast('Password reset for ' + username + '. Tell them the temporary password; they\'ll need their recovery code.'); loadUsers(); }
         catch (e) { card.querySelector('#rErr').textContent = e.message; }
       };
     });
   };
+  async function resetLink(username) {
+    const u = US.list.find(x => x.username === username), to = u.email || (username.includes('@') ? username : '');
+    if (!to) { await L.confirmBox('No e-mail address for ' + u.name, 'A link can only go to the person\'s own e-mail address, and this login has none. They can add one in My account while signed in. A store staff login with no books can be deleted and invited again.', 'OK'); return; }
+    if (!(await L.confirmBox('Send ' + u.name + ' a reset link?', 'It goes to ' + to + ', their own e-mail. It works for 30 minutes, one time. You do not see the link or their password, and their password stays the same until they open it.', 'Send a reset link'))) return;
+    try { await SV.post('/api/admin/reset-link', { username }); toast('Reset link sent to ' + to); loadUsers(); } catch (e) { toast(e.message); }
+  }
   acts.uToggle = async b => {
     const username = b.closest('tr').dataset.user, u = US.list.find(x => x.username === username);
     if (!u.disabled && !(await L.confirmBox('Turn off ' + u.name + '\'s login?', 'They won\'t be able to sign in. Their books are kept, and you can turn the login back on any time.', 'Turn off', true))) return;
@@ -360,12 +367,15 @@
     try { await SV.post('/api/admin/delete', { username }); toast('Login deleted: ' + username); loadUsers(); } catch (e) { toast(e.message); }
   };
 
+  // pictures, video and ads need TrivediAI; TrivediAI off takes them with it. Returns the other box that has to follow, or null.
+  const appFollow = el => { const other = el.dataset.app === 'aimedia' && el.checked ? 'ai' : el.dataset.app === 'ai' && !el.checked ? 'aimedia' : ''; const o = other && el.closest('tr').querySelector('input[data-app="' + other + '"]'); if (!o || o.checked === el.checked) return null; o.checked = el.checked; return o; };
   acts.uApp = async el => {   // owner: turn one app on or off for one person
     const username = el.closest('tr').dataset.user, k = el.dataset.app, on = el.checked, n = (APP_NAMES.find(x => x[0] === k) || [k, k])[1];
-    try { await SV.post('/api/admin/apps', { username, apps: { [k]: on } }); toast(n + (on ? ' turned on for ' : ' turned off for ') + username); } catch (e) { el.checked = !on; toast(e.message); }
+    const o = appFollow(el), apps = { [k]: on }; if (o) apps[o.dataset.app] = on;
+    try { await SV.post('/api/admin/apps', { username, apps }); toast(n + (on ? ' turned on for ' : ' turned off for ') + username); } catch (e) { el.checked = !on; toast(e.message); }
     loadUsers();
   };
-  acts.uPick = el => { const username = el.closest('tr').dataset.user; (US.pick[username] = US.pick[username] || {})[el.dataset.app] = el.checked; };   // remembered across the 4-second refresh
+  acts.uPick = el => { const username = el.closest('tr').dataset.user, o = appFollow(el), p = (US.pick[username] = US.pick[username] || {}); p[el.dataset.app] = el.checked; if (o) p[o.dataset.app] = o.checked; };   // remembered across the 4-second refresh
   acts.uApprove = async el => {
     const tr = el.closest('tr'), username = tr.dataset.user, apps = {};
     tr.querySelectorAll('input[data-app]').forEach(c => { apps[c.dataset.app] = c.checked; });
@@ -477,14 +487,14 @@
         <button class="btn danger" data-act="shLeave">Leave this company</button></div>`;
     } else {
       top = `<div class="panel"><h2>Who can open ${esc(L.S.company)}</h2>
-      <p class="muted small" style="margin-top:0">Share with a partner or accountant. They work in the same books from their own login and see only the companies you share. The company stays locked: your browser hands them its key, and nobody else can open it.</p>
+      <p class="muted small" style="margin-top:0">Share with a partner or accountant. They work in the same books from their own login and see only the companies you share. The company stays locked: your browser hands them its key. (The website also keeps a locked copy of each person's key, for password resets.)</p>
       ${SH.err ? '<div class="notice">' + esc(SH.err) + '</div>' : ''}
       ${SH.members && SH.members.length ? `<div class="table-wrap"><table><thead><tr><th>Person</th><th>Access</th><th>Since</th><th></th></tr></thead><tbody>
         ${SH.members.map(m => `<tr data-user="${esc(m.username)}"><td>${esc(m.name)} <span class="muted small">(${esc(m.username)})</span>${m.pending ? ' <span class="chip">waiting for them to sign up</span>' : ''}${m.disabled ? ' <span class="chip">login turned off</span>' : ''}</td>
           <td><select data-sh-role aria-label="Access"><option value="edit"${m.role === 'edit' ? ' selected' : ''}>Can edit</option><option value="view"${m.role === 'view' ? ' selected' : ''}>View only</option></select></td>
           <td class="small">${m.added ? esc(new Date(m.added).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })) : ''}</td>
           <td style="text-align:right"><button class="btn sm danger" data-act="shRemove">Remove access</button></td></tr>`).join('')}
-        </tbody></table></div>` : SH.members ? (SH.err ? '' : '<p class="small muted">Only you can open this company right now.</p>') : '<p class="small muted"><span class="spin"></span>Loading…</p>'}
+        </tbody></table></div>` : SH.members ? (SH.err ? '' : '<p class="small muted">You have not shared this company with anyone.</p>') : '<p class="small muted"><span class="spin"></span>Loading…</p>'}
       <h3 style="font-size:13px;margin:16px 0 6px">Share with someone who already has a login</h3>
       <div class="form-row">
         <label class="field">Their user name<input type="text" id="shUser" list="shUsers" autocapitalize="off" spellcheck="false" placeholder="user name" style="min-width:200px"></label>

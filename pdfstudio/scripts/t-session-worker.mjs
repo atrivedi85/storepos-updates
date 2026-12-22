@@ -1,5 +1,5 @@
 // Unit test for the PdfStudio sign-in session rules in worker/api.js (route "me"):
-//   - the session slides (renewed to 30 days, at most once a day) so active people stay signed in
+//   - the session slides (renewed to about 400 days, at most once a day) so people stay signed in (owner's rule, Dec 19 2026)
 //   - only a DEFINITE answer from Ledger Desk (401 or "disabled") signs the person out; hiccups never do
 //   - a saved Bearer token works with or without the browser cookie (Android app), and puts the cookie back
 // Uses Node's built-in SQLite as a stand-in for D1 and a fake Ledger Desk.   Run:  node scripts/t-session-worker.mjs
@@ -51,14 +51,18 @@ let t = await makeSession(5);
 let r = await me(viaCookie(t));
 let e = await expiry(t);
 check('me ok', r.status === 200 && r.j.user.username === 'milan');
-check('session with 5 days left is renewed to ~30 days', Math.abs(e - (Date.now() + 30 * DAY)) < 60000, String((e - Date.now()) / DAY));
-check('new cookie sent with 30 day life', /pdfs_session=.*Max-Age=2592000/.test(r.cookie));
+check('session with 5 days left is renewed to ~400 days', Math.abs(e - (Date.now() + 400 * DAY)) < 60000, String((e - Date.now()) / DAY));
+check('new cookie sent with 400 day life', /pdfs_session=.*Max-Age=34560000/.test(r.cookie));
 check('reply carries the new expiry', r.j.expiresAt === e);
 // 2. no write when fresh
-t = await makeSession(29.5);
+t = await makeSession(399.5);
 const before = await expiry(t);
 r = await me(viaCookie(t));
 check('fresh session is not rewritten (at most once a day)', (await expiry(t)) === before && r.status === 200);
+// 2b. a sign-in made under the old 30-day rule is lengthened the next time it is used
+t = await makeSession(29.5);
+r = await me(viaCookie(t));
+check('old 30-day sign-in is lengthened to ~400 days', Math.abs((await expiry(t)) - (Date.now() + 400 * DAY)) < 60000 && /Max-Age=34560000/.test(r.cookie));
 // 3. transient Ledger problems keep the session
 for (const [name, l] of [['unreachable', { throw: true, status: 0 }], ['502', { status: 502, data: {} }], ['503', { status: 503, data: {} }], ['429', { status: 429, data: {} }]]) {
   t = await makeSession(10); ledger = l;

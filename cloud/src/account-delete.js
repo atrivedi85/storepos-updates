@@ -9,6 +9,7 @@
 //   mac / pc = the owner's AI computers (pictures, videos, documents, brand kit, uploads): asked when the computer connects
 // del_audit keeps one line per deletion: who, when, what KINDS of data (counts only, never content). del_gone remembers a
 // fingerprint of the e-mail so signing in to Hotel Desk does not quietly make the Trivedi account again.
+import { forgetCompany } from './ai-consent.js';   // what the AI computer learned from deleted books is removed too
 import { posDeleteBlockers, posDeleteUser } from './pos.js';
 import { studioRpc, studioOnline } from './studio.js';
 
@@ -88,7 +89,7 @@ export function eraseUser(L, u, by, H) {
     for (const c of companiesOf(L, names).mine) {
       x("DELETE FROM blobs WHERE name=? OR name IN (SELECT 'conflict:' || id FROM conflicts WHERE file=?)", 'books:' + c.file, c.file);
       x('DELETE FROM blobs WHERE substr(name,1,?)=?', ('att:' + c.file + ':').length, 'att:' + c.file + ':');   // receipt and bill photos
-      x('DELETE FROM conflicts WHERE file=?', c.file); x('DELETE FROM companies WHERE file=?', c.file); what.books = (what.books || 0) + 1;
+      x('DELETE FROM conflicts WHERE file=?', c.file); x('DELETE FROM companies WHERE file=?', c.file); forgetCompany(L, c.file); what.books = (what.books || 0) + 1;
     }
     for (const r of L.rows('SELECT file, keys FROM companies')) {
       const k = JSON.parse(r.keys); let hit = false;
@@ -99,11 +100,14 @@ export function eraseUser(L, u, by, H) {
     x("DELETE FROM blobs WHERE name IN (SELECT 'conflict:' || id FROM conflicts WHERE username IN " + IN + ')', ...names);
     drop('conflictCopies', 'conflicts WHERE username IN ' + IN, ...names);
     const stores = posDeleteUser(L, name); if (stores) what.stores = stores;
+    drop('activity', 'acct_activity WHERE user IN ' + IN, ...names);   // Sign-in activity (privacy.js)
     // TrivediAI
     drop('chats', 'tai_chat WHERE user IN ' + IN, ...names); drop('projects', 'tai_proj WHERE user IN ' + IN, ...names);
     drop('memory', 'tai_mem WHERE user IN ' + IN, ...names); x('DELETE FROM tai_memset WHERE user IN ' + IN, ...names);
     drop('tasks', 'tai_sched WHERE user IN ' + IN, ...names);
     drop('reports', 'tai_report WHERE user IN ' + IN, ...names);   // "Report this answer"
+    for (const t of ['tai_priv', 'tai_gone', 'tai_jobdel']) x('DELETE FROM ' + t + ' WHERE user IN ' + IN, ...names);   // marks of chats that used mail / calendar
+    drop('connections', 'tai_conn WHERE user IN ' + IN, ...names);   // connected Gmail / calendar: the sealed app password and address
     // Kids Math
     for (const k of L.rows('SELECT id FROM math_kids WHERE user IN ' + IN, ...names)) for (const t of ['math_skill', 'math_days', 'math_ksess']) x('DELETE FROM ' + t + ' WHERE kid=?', k.id);
     drop('children', 'math_kids WHERE user IN ' + IN, ...names); drop('scores', 'math_scores WHERE user IN ' + IN, ...names);
@@ -199,6 +203,7 @@ async function preview(L, me) {
   del.push('PdfStudio: your cloud files, saved signatures and contacts, and the documents you sent for signature (their signing links stop working).');
   const chats = n('tai_chat WHERE user IN ');
   del.push('TrivediAI: your saved chats' + (chats ? ' (' + chats + ')' : '') + ', projects, memory, scheduled tasks and reports.');
+  if (n('tai_conn WHERE user IN ')) del.push('TrivediAI: your connected e-mail and calendar, with the saved app password and calendar address.');
   del.push('TrivediAI pictures, videos, documents, brand kit and uploaded files on our AI computers. They are removed when that computer is next online.');
   const kids = n('math_kids WHERE user IN ');
   del.push('Kids Math: ' + (kids ? plural(kids, 'child profile') + ' and their scores.' : 'your children\'s profiles and scores, if any.'));

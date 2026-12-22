@@ -10,6 +10,8 @@
 // so a model cannot mangle a long id; anything that is not in the list is dropped.
 import { studioRpc, studioOnline } from './studio.js';
 import { appOn } from './accounts.js';
+import { models } from './ai.js';
+import { safeLists, modelFor } from './ai-safety.js';
 
 export const MAX_ITEMS = 300, MAX_TEXT = 500, MAX_ACTIONS = 10, PER_MINUTE = 30, WAIT_MS = 120000;
 const OFF = 'Your AI computer is not answering right now. Try again in a moment.';
@@ -121,10 +123,13 @@ export function checkAnswer(o, q) {
 /* ---------- talking to the Mac (same path as /api/tai/ask: ai_start, then ai_read until done) ---------- */
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function oneRound(L, messages) {
-  const body = new TextEncoder().encode(JSON.stringify({ model: '', messages }));
+  const every = await models(L), safe = safeLists(every, false);   // never an uncensored model here
   let id = '', where = '', last = null;
   for (const w of ['mac', 'pc']) {
     if (!studioOnline(L, w)) continue;
+    const use = modelFor(every, safe, w, '');
+    if (use === null) continue;
+    const body = new TextEncoder().encode(JSON.stringify({ model: use, messages }));
     try { id = (await studioRpc(L, 'ai_start', {}, body, w)).data.id; where = w; break; } catch (e) { last = e; if (![400, 503].includes(e.code)) throw e; }
   }
   if (!id) throw bad(503, last && last.code === 400 && last.message ? last.message : OFF);

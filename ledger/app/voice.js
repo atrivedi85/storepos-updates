@@ -28,6 +28,7 @@
       } catch (e) { if (e.message !== 'cancelled') L.toast(e.message); }
       idle(); return;
     }
+    if (window.LedgerAI && !(await window.LedgerAI.ready())) return;   // asked before anything is recorded
     try {
       rec = await PCSpeech.record({ onTick: s => { const x = $('#askMic'); if (x && rec) { x.textContent = '● ' + PCSpeech.clock(s); x.style.color = '#d93025'; } }, onAuto: () => L.toast('That is the 3-minute limit. Turning it into text.') });
       b.textContent = '● 0:00'; b.style.color = '#d93025';

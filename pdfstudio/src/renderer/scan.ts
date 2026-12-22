@@ -87,7 +87,11 @@ export class Scanner {
 
   constructor(private mode: ScanMode, private host: ScanHost) {}
 
+  /** Escape does what the X / Back does; an open question box takes the key first. */
+  private onEsc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('.modal-bg')) { e.preventDefault(); void this.back(); } };
+
   async open() {
+    document.addEventListener('keydown', this.onEsc, true);
     document.body.appendChild(this.root);
     document.body.classList.add('scanning');
     if (this.mode === 'scan') {
@@ -626,6 +630,7 @@ export class Scanner {
 
   close() {
     this.closed = true;
+    document.removeEventListener('keydown', this.onEsc, true);
     this.stopSort?.();
     this.stopCamera();
     this.root.remove();
