@@ -346,22 +346,43 @@ test('renaming a login keeps its keys; deleting a login deletes them', async () 
   assert.equal((await ask({ messages: U('hello') })).status, 200);   // the other key is untouched
 });
 
+// This test has its OWN fresh server, one the real Mac program never talked to. (On the shared one, a "anything for me?" call the real
+// program sent just before it was stopped could still be waiting on the server; it would swallow the next request and the answer
+// would be "did not answer" after 30 seconds instead of the message under test. A fresh server has no such leftover: nothing to time.)
 test('the Mac is not connected: 503 ai_offline. A Mac program from before 1.33.0: 503 that says to update Trivedi Home', async () => {
-  _oaiTest.reset(L);
-  await new Promise(r => { agent.once('exit', r); agent.kill('SIGKILL'); }); agent = null;   // really gone before its waiting calls are cleared (or it would ask once more)
-  const S = _studioTest.st(L); for (const w of S.waiters.splice(0)) { clearTimeout(w.to); w.resolve(null); } await sleep(150); S.seen = 0;
-  let r = await ask({ messages: U('hello') }); isErr(r, 503, 'ai_offline'); assert.match(r.data.error.message, /not connected/);
-  r = await pc('POST', BASE + '/chat/completions', { messages: U('hello'), stream: true }); assert.equal(r.status, 503);   // a stream that cannot start is a plain error, not a broken stream
-  r = await pc('GET', BASE + '/models'); assert.deepEqual((await r.json()).data.map(m => m.id), ['trivediai']);   // "trivediai" always exists
-  // an old Mac program: it answers every request it does not know with "Unknown request"
-  let on = true; const asked = [];
-  const post = (p, body, extra) => fetch(h.url + p, { method: 'POST', headers: { 'x-studio-key': studioKey, 'x-ld': '1', 'content-type': 'application/octet-stream', ...extra }, body });
-  const b64u = s => Buffer.from(s).toString('base64url');
-  const oldMac = (async () => { while (on) { let p; try { p = await post('/api/studio-agent/poll', JSON.stringify({ version: '1.32.0' })); } catch (e) { await sleep(50); continue; } if (p.status !== 200) { await sleep(20); continue; } const m = JSON.parse(Buffer.from(p.headers.get('x-studio-req'), 'base64url').toString()); await p.arrayBuffer(); asked.push(m.op); await post('/api/studio-agent/done', '', { 'x-studio-res': b64u(JSON.stringify({ id: m.id, error: 'Unknown request' })) }); } })();
+  const h2 = await start(); await fetch(h2.url + '/api/setup-needed'); const L2 = h2.inst('ledger|main'), keep = [h, L];
+  let on = true, oldMac = null; const asked = [];
   try {
-  await until(() => _studioTest.st(L).seen > 0 && _studioTest.st(L).waiters.length > 0, 'the old Mac program to connect');
-  r = await ask({ messages: U('hello') }); isErr(r, 503, 'ai_offline'); assert.match(r.data.error.message, /update Trivedi Home on the Mac/);
-  assert.deepEqual(asked, ['ai_raw_start']);
-  r = await pc('GET', BASE + '/models'); assert.equal(r.status, 200); assert.deepEqual((await r.json()).data.map(m => m.id), ['trivediai']);
-  } finally { on = false; const S2 = _studioTest.st(L); for (const w of S2.waiters.splice(0)) { clearTimeout(w.to); w.resolve(null); } await oldMac; }
+    h = h2; L = L2;   // makeUser, Br, pc and ask now talk to the fresh server
+    await makeUser('owner2', { admin: true }); const boss = new Br('10.0.4.1'); await boss.login('owner2');
+    const k2 = (await boss.call('POST', '/api/tai/keys/new', { name: 'Fresh Diner' })).data.key, macKey = (await boss.call('POST', '/api/studio/key', {})).data.key;
+    assert.match(k2, KEY_RE);
+    // no AI computer has ever connected
+    let r = await ask({ messages: U('hello') }, k2); isErr(r, 503, 'ai_offline'); assert.match(r.data.error.message, /not connected/);
+    r = await pc('POST', BASE + '/chat/completions', { messages: U('hello'), stream: true }, k2); assert.equal(r.status, 503);   // a stream that cannot start is a plain error, not a broken stream
+    r = await pc('GET', BASE + '/models', undefined, k2); assert.deepEqual((await r.json()).data.map(m => m.id), ['trivediai']);   // "trivediai" always exists
+    // an old Mac program: it answers every request it does not know with "Unknown request". One call at a time, so nothing is ever left waiting.
+    const post = (p, body, extra) => fetch(h2.url + p, { method: 'POST', headers: { 'x-studio-key': macKey, 'x-ld': '1', 'content-type': 'application/octet-stream', ...extra }, body });
+    oldMac = (async () => {
+      while (on) {
+        let p; try { p = await post('/api/studio-agent/poll', JSON.stringify({ version: '1.32.0' })); } catch (e) { await sleep(50); continue; }
+        if (p.status !== 200) { await p.arrayBuffer(); continue; }
+        const m = JSON.parse(Buffer.from(p.headers.get('x-studio-req'), 'base64url').toString()); await p.arrayBuffer(); asked.push(m.op);
+        await post('/api/studio-agent/done', '', { 'x-studio-res': Buffer.from(JSON.stringify({ id: m.id, error: 'Unknown request' })).toString('base64url') });
+      }
+    })();
+    const S2 = _studioTest.st(L2);
+    await until(() => S2.seen > 0 && S2.waiters.length === 1, 'the old Mac program to be waiting for work');
+    const t0 = Date.now();
+    r = await ask({ messages: U('hello') }, k2); isErr(r, 503, 'ai_offline'); assert.match(r.data.error.message, /update Trivedi Home on the Mac/);
+    assert.ok(Date.now() - t0 < 10000, 'answered at once, not after the 30-second wait');
+    assert.deepEqual(asked, ['ai_raw_start']);
+    await until(() => S2.waiters.length === 1, 'the old Mac program to be waiting again');
+    r = await pc('GET', BASE + '/models', undefined, k2); assert.equal(r.status, 200); assert.deepEqual((await r.json()).data.map(m => m.id), ['trivediai']);
+    assert.deepEqual(asked, ['ai_raw_start', 'ai_raw_models']);
+  } finally {
+    on = false; [h, L] = keep;
+    const S2 = _studioTest.st(L2); for (const w of S2.waiters.splice(0)) { clearTimeout(w.to); w.resolve(null); } for (const w of S2.pending.values()) clearTimeout(w.to);
+    if (oldMac) await oldMac; h2.close();
+  }
 });
