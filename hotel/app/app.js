@@ -2014,7 +2014,7 @@ function vSetup() {
   const c = S.config; let body = '';
   if (!view.setup) {   // the Setup home: links in columns
     const own = Object.fromEntries(SETUP_GROUPS.map(g => [g[0], g[1]])), names = RU_GROUP_ORDER.filter(g => g !== 'Online selling' && (own[g] || ruMeta().some(m => m.group === g)));
-    return `<h1>Hotel Configuration</h1><div class="setcols">${names.map(g => `<div class="card setcol"><h2>${esc(g)}</h2>${setupKeys(own[g] || []).map(k => `<a href="#" data-act="setupTab" data-tab="${k}">${SETUP_NAMES[k]}</a>`).join('')}${ruHomeLinks(g)}</div>`).join('')}${boss() ? `<div class="card setcol"><h2>Online selling</h2>${ruHomeLinks('Online selling')}${SETUP_ONLINE.map(o => `<a href="#" data-ca="chGo" data-tab="${o[1]}" data-ico="online">${o[0]}</a>`).join('')}</div>` : ''}${typeof pvSetupLink === 'function' ? pvSetupLink() : ''}</div>`;
+    return `<h1>Hotel Configuration</h1><div class="setcols">${names.map(g => `<div class="card setcol"><h2>${esc(g)}</h2>${setupKeys(own[g] || []).map(k => `<a href="#" data-act="setupTab" data-tab="${k}">${SETUP_NAMES[k]}</a>`).join('')}${ruHomeLinks(g)}${g === 'People' && typeof pvSetupLink === 'function' ? pvSetupLink() : ''}</div>`).join('')}${boss() ? `<div class="card setcol"><h2>Online selling</h2>${ruHomeLinks('Online selling')}${SETUP_ONLINE.map(o => `<a href="#" data-ca="chGo" data-tab="${o[1]}" data-ico="online">${o[0]}</a>`).join('')}</div>` : ''}</div>`;
   }
   if (view.setup === 'import' || view.setup === 'backup') return xSetup(view.setup);
   if (view.setup === 'card') return kSetupPage();

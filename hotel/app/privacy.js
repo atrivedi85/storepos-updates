@@ -1,6 +1,6 @@
 // Hotel Desk: "private hotel" screens (owner, Dec 22 2026). The rules are all on the server (cloud/src); this file only shows them.
 //   - The hotel's OWNER gets the "Your hotel is private" pop-up once (the OK is kept on the server).
-//   - Setup > Privacy (owner only): let support in for 1 or 24 hours, stop it, see every visit, the AI and booking-site switches,
+//   - Setup > Who can see my hotel (owner only; NOT the older "Privacy and Data" page, which is about how long guest details are kept): let support in for 1 or 24 hours, stop it, see every visit, the AI and booking-site switches,
 //     and the hotel's own e-mail account.
 //   - While support is let in, everyone at the hotel sees a thin strip saying until when.
 //   - The seller's Hotels page: "Private" badge, Open locked until the owner lets him in.
@@ -27,7 +27,7 @@ const PV_SERVERS = 'Your data is stored on servers the software company runs, li
 function pvShowAsk() {
   $('#modal').innerHTML = `<div class="mback pvback" id="pvAsk"><div class="mbox sm pvask" role="dialog" aria-modal="true" aria-labelledby="pvAskT" aria-describedby="pvAskL">
     <div class="mtitle" id="pvAskT">Your hotel is private</div><p class="pvlead" id="pvAskL"><b>${PV_LEAD}</b></p>${pvFacts()}
-    <p class="pvp">${PV_HELP}</p><p class="hint">${PV_SERVERS} You can read this again in Setup &rsaquo; Privacy.</p>
+    <p class="pvp">${PV_HELP}</p><p class="hint">${PV_SERVERS} You can read this again in Setup &rsaquo; Who can see my hotel.</p>
     <div class="err" id="pv_ackerr" role="alert"></div><div class="mfoot"><button type="button" class="btn blue" data-pv="ack" id="pvOk">OK, I understand</button></div></div></div>`;
   $('#pvOk').focus({ preventScroll: true });
 }
@@ -43,9 +43,10 @@ function pvStrip() {
   return `<div class="pvstrip" role="status"><span>Support can open this hotel until <b>${esc(pvWhen(PV.h.support.until))}</b></span>${pvOwner() ? '<button type="button" class="pvstop" data-pv="stop">Stop</button>' : ''}</div>`;
 }
 
-/* ---------- Setup > Privacy ---------- */
-const pvSetupLink = () => pvOwner() ? '<div class="card setcol"><h2>Privacy</h2><a href="#" data-pv="open">Privacy</a></div>' : '';
-const pvPhoneBtn = () => pvOwner() ? '<button type="button" class="btn" data-pv="open">Privacy</button>' : '';
+/* ---------- Setup > Who can see my hotel ---------- */
+const PV_NAME = 'Who can see my hotel';
+const pvSetupLink = () => pvOwner() ? `<a href="#" data-pv="open" data-tab="whosees">${PV_NAME}</a>` : '';
+const pvPhoneBtn = () => pvOwner() ? '<button type="button" class="btn" data-pv="open">Who can see my hotel</button>' : '';
 // One line per time support was let in; what happened afterwards is listed beside it. Other events (password changed, login added) get their own line.
 function pvVisitRows(list) {
   const rows = []; let cur = null;
@@ -59,7 +60,7 @@ function pvVisitRows(list) {
 function pvWindow() {
   const d = PV.data, i = PV.info, m = i.mail || {}, on = d.support && pvOn(d.support.until), rows = pvVisitRows(d.visits);
   const sw = (id, checked, label) => `<label class="chk pvsw"><input type="checkbox" id="${id}" role="switch"${checked ? ' checked' : ''}>${label}</label>`;
-  return `<div class="mback pvback" id="pvWin"><div class="mbox pvwin" role="dialog" aria-modal="true" aria-labelledby="pvWinT"><div class="mtitle" id="pvWinT">Privacy</div>
+  return `<div class="mback pvback" id="pvWin"><div class="mbox pvwin" role="dialog" aria-modal="true" aria-labelledby="pvWinT"><div class="mtitle" id="pvWinT">${PV_NAME}</div>
   <div class="card pvc"><span class="badge g">PRIVATE</span> <b class="pvh">Only people you add can open this hotel.</b><p class="hint">The owner of the software cannot turn this off.</p>
     <details class="pvmore"><summary>What can he see?</summary><p><b>${PV_LEAD}</b></p>${pvFacts()}<p>${PV_HELP}</p><p class="hint">${PV_SERVERS}</p></details></div>
   <div class="card pvc"><b>Let support in</b>${on
@@ -156,7 +157,7 @@ document.addEventListener('change', e => {
   else if (t.id === 'pv_chx') pvSwitch(t, 'channexConsent', on => on ? 'Booking.com and Expedia are allowed.' : 'Booking.com and Expedia are not allowed.');
   else if (t.id === 'mh_owner') { const box = $('#mh_own'); if (!box) return; const lock = pvOwnerHasPrivate(t.value); box.disabled = lock; if (lock) box.checked = false; $('#mh_ownhint').textContent = lock ? 'This owner has a private hotel, so this one is private too.' : 'Leave it off for anyone else. Their hotel is private: you cannot open it or see its numbers. This cannot be changed later.'; }
 });
-// The pop-up must be answered (no Escape, no click beside it), and the keyboard stays inside the pop-up and the Privacy window.
+// The pop-up must be answered (no Escape, no click beside it), and the keyboard stays inside the pop-up and the "Who can see my hotel" window.
 window.addEventListener('keydown', e => {
   const box = $('#pvAsk') || $('#pvWin'); if (!box) return;
   if (e.key === 'Escape' && box.id === 'pvAsk') { e.preventDefault(); e.stopImmediatePropagation(); return; }
