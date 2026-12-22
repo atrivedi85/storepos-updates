@@ -16,6 +16,20 @@ xcodebuild build -project Trivedi.xcodeproj -scheme Trivedi -configuration Relea
 BIN="$DD-release/Build/Products/Release-iphonesimulator/Trivedi.app/Trivedi"
 if strings "$BIN" | grep -E "TRIVEDI_TEST|__trivediHost"; then echo "error: test-only words in the Release app"; exit 1; fi
 echo "RELEASE-CHECK ok"
+
+echo "== The App Store build with the Share Extension keeps the App Group (same signing words as ios.yml's upload job; no Apple account)"
+xcodegen generate --spec project-share.yml >/dev/null
+if xcodebuild archive -project Trivedi.xcodeproj -scheme Trivedi -destination 'generic/platform=iOS' -archivePath "$DD-archive/app.xcarchive" \
+     -derivedDataPath "$DD-archive" CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO AD_HOC_CODE_SIGNING_ALLOWED=YES > "$OUT/archive.log" 2>&1; then
+  A="$DD-archive/app.xcarchive/Products/Applications/Trivedi.app"
+  for t in "$A" "$A/PlugIns/TrivediShare.appex"; do
+    if codesign -d --entitlements - --xml "$t" 2>/dev/null | grep -q group.com.trivedipos.suite; then echo "ARCHIVE-CHECK ok $(basename "$t")"
+    else echo "::warning::ARCHIVE-CHECK the App Group is missing from $(basename "$t") - do not set IOS_SUITE_SHARE yet"; fi
+  done
+else
+  grep -E "error:" "$OUT/archive.log" | head -10
+  echo "::warning::ARCHIVE-CHECK the App Store build with the Share Extension does not archive - do not set IOS_SUITE_SHARE yet"
+fi
 xcodegen generate --spec project-share.yml
 
 echo "== The test copy of the website"

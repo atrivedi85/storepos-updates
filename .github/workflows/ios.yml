@@ -191,7 +191,7 @@ jobs:
             # with "Share into Trivedi": its own App ID and the App Group must exist first (ios-suite/README.md).
             # Signed "to run locally" here so the App Group is carried into the signing below.
             xcodegen generate --spec project-share.yml
-            SIGN="CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO AD_HOC_CODE_SIGNING_ALLOWED=YES"
+            SIGN="CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO AD_HOC_CODE_SIGNING_ALLOWED=YES"
           else
             xcodegen generate
           fi

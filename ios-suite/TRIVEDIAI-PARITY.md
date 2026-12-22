@@ -36,7 +36,7 @@ website's code only. **Nothing has been tried signed in, on a real iPhone, with 
 | Projects with notes, Scheduled tasks, Memory, Your apps switches and source chips | yes | code |
 | Saved chats across devices | yes | code |
 | Files handed over from other apps (PDF, picture, Word, Excel, PowerPoint, CSV, text file; 25 MB) | yes with a note: the entry is named "Trivedi"; it asks PdfStudio or TrivediAI when both fit | test (hand-over to a made-up page); not tried from another app |
-| Sharing selected **text**, a web link, or several photos at once from another app's Share button | **missing (later)**: needs a Share Extension, a second App ID and a shared App Group, which would block signing until they are registered | code |
+| Sharing selected text, a web link, or several photos at once from another app's Share button | built (Share Extension), **in the App Store build only after the App ID and App Group exist** (README) | test on a simulator |
 | **Notice when a picture, video, ad or document is ready** | **not included yet**: a dependable iPhone notice needs an Apple push key and server work (the Android app checks every 15 minutes, which iOS does not allow reliably) | - |
 | Notice for scheduled-task answers | no (same as Android: a dot in the list) | code |
 | App lock | yes (Face ID / Touch ID / passcode, whole app) | code; needs a real iPhone |
