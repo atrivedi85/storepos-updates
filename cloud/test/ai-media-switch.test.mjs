@@ -127,7 +127,7 @@ test('the one-time change: logins that have TrivediAI today keep pictures; other
 test('the owner\'s People list has the box in plain words; ticking it also ticks TrivediAI, unticking TrivediAI unticks it', async () => {
   const dom = new JSDOM('<div id="people"></div>', { url: 'https://trivedipos.com/account', runScripts: 'outside-only' }), w = dom.window, posts = [];
   const users = [{ username: 'a', name: 'Ann', apps: { ai: false, aimedia: false } }, { username: 'p', name: 'Pat', pending: true, emailVerified: true, apps: { ai: false, aimedia: false } }];
-  w.fetch = (u, o) => { if (o.method === 'POST') posts.push(JSON.parse(o.body)); return Promise.resolve({ ok: true, status: 200, json: async () => (u === '/api/bo/me' ? { places: [] } : u === '/api/bo/members' ? { members: [] } : { users }) }); };
+  w.fetch = (u, o) => { if (o.method === 'POST') posts.push(JSON.parse(o.body)); return Promise.resolve({ ok: true, status: 200, json: async () => (u === '/api/me' ? { admin: true } : u === '/api/bo/me' ? { places: [] } : u === '/api/bo/members' ? { members: [] } : { users }) }); };
   w.eval(fs.readFileSync(new URL('../site/people.js', import.meta.url), 'utf8'));
   const box = (n, k) => w.document.querySelector('input[data-u="' + n + '"][data-app="' + k + '"]'), wait = () => new Promise(r => setTimeout(r, 50));
   await wait();
