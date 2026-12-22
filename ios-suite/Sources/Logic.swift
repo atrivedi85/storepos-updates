@@ -1,0 +1,201 @@
+import Foundation
+
+/// The rules of the app with nothing from the screen, so they can be tested (Tests/LogicTests.swift).
+/// Same rules and words as the Android app (android-suite SuiteLogic.java); change both together.
+
+/// The three apps inside "Trivedi". Nothing else belongs here.
+enum Tool: String, CaseIterable, Identifiable {
+    case ledger, pdf, ai
+
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .ledger: return "Ledger Desk"
+        case .pdf: return "PdfStudio"
+        case .ai: return "TrivediAI"
+        }
+    }
+    var path: String {
+        switch self {
+        case .ledger: return "/books/"
+        case .pdf: return "/pdfstudio/app/"
+        case .ai: return "/ai/"
+        }
+    }
+    var line: String {
+        switch self {
+        case .ledger: return "Bookkeeping and accounts for your business"
+        case .pdf: return "Edit, scan and sign PDF files"
+        case .ai: return "Your own AI assistant: ask, write and make things"
+        }
+    }
+    var url: URL { URL(string: Logic.base + path)! }
+}
+
+enum Logic {
+    static let host = "trivedipos.com"
+    static let base = "https://" + host
+    static let notTurnedOn = "Not turned on for your account"
+
+    /// Which apps the login has, from the "apps" switches of /api/my-access (aimedia is an older TrivediAI switch).
+    static func enabled(books: Bool, pdf: Bool, ai: Bool, aimedia: Bool) -> [Tool] {
+        var out: [Tool] = []
+        if books { out.append(.ledger) }
+        if pdf { out.append(.pdf) }
+        if ai || aimedia { out.append(.ai) }
+        return out
+    }
+
+    /// With exactly one app, open it straight away (Home stays one tap away). Otherwise nil: show Home.
+    static func shortcut(_ enabled: [Tool]) -> Tool? { enabled.count == 1 ? enabled[0] : nil }
+
+    static func cardLine(_ t: Tool, on: Bool) -> String { on ? t.line : notTurnedOn }
+
+    /// The large card on Home: the app used last if the login still has it, else the first one it has.
+    static func featured(_ enabled: [Tool], last: Tool?) -> Tool? {
+        if let l = last, enabled.contains(l) { return l }
+        return enabled.first
+    }
+
+    /// "Good morning, Sam" (no name = no comma).
+    static func greeting(hour: Int, name: String?) -> String {
+        let hi = hour >= 4 && hour < 12 ? "Good morning" : hour >= 12 && hour < 17 ? "Good afternoon" : "Good evening"
+        var first = (name ?? "").split(whereSeparator: { $0.isWhitespace }).first.map(String.init) ?? ""
+        if first.count > 24 || first.contains("@") { first = "" }
+        return first.isEmpty ? hi : hi + ", " + first
+    }
+
+    /// The line about the AI computer, from /api/tai/load.
+    static func gaugeLine(online: Bool, state: String, busy: Int, max: Int) -> String {
+        if !online { return "Mac: Off" }
+        if state == "full" { return "Mac: Full, you would wait in line" }
+        if state == "busy" { return "Mac: Busy, \(Swift.max(0, busy)) of \(Swift.max(1, max))" }
+        return "Mac: Ready"
+    }
+
+    // MARK: - where a link goes
+
+    enum Kind: Equatable {
+        case tool       // a page of one of the three apps
+        case signIn     // the sign-in / sign-up page
+        case home       // the website's front page
+        case account    // My account, delete account, privacy pages: shown inside, on their own screen
+        case inside     // files and data of the three apps (/api/..., blob:, data:, about:): load where it is
+        case browser    // anything else on the web, e-mail and phone links: Safari or the phone's own apps
+        case block      // schemes we never follow (file:, javascript: ...)
+    }
+
+    struct Route: Equatable {
+        let kind: Kind
+        let tool: Tool?
+        init(_ kind: Kind, _ tool: Tool? = nil) { self.kind = kind; self.tool = tool }
+    }
+
+    static func isOurHost(_ h: String?) -> Bool {
+        guard let x = h?.lowercased() else { return false }
+        return x == host || x == "www." + host
+    }
+
+    static func route(_ url: String?) -> Route {
+        guard let url = url, let colon = url.firstIndex(of: ":"), colon != url.startIndex else { return Route(.block) }
+        let scheme = url[..<colon].lowercased()
+        if scheme == "blob" || scheme == "data" || scheme == "about" { return Route(.inside) }
+        if ["mailto", "tel", "sms", "geo", "maps", "http"].contains(scheme) { return Route(.browser) }
+        if scheme != "https" { return Route(.block) }
+        var rest = url[url.index(after: colon)...]
+        if !rest.hasPrefix("//") { return Route(.block) }
+        rest = rest.dropFirst(2)
+        let end = rest.firstIndex(where: { "/?#\\".contains($0) }) ?? rest.endIndex
+        var h = String(rest[..<end])
+        if h.hasSuffix(":443") { h = String(h.dropLast(4)) }
+        if !isOurHost(h) { return Route(.browser) }           // another site, or a look-alike (user@host, other ports)
+        let tail = rest[end...]
+        var p = String(tail[..<(tail.firstIndex(where: { $0 == "?" || $0 == "#" }) ?? tail.endIndex)])
+        let low = p.lowercased()
+        if low.contains("\\") || low.contains("%2e") || low.contains("%2f") || low.contains("%5c")
+            || (low + "/").contains("/../") || (low + "/").contains("/./") { return Route(.browser) }
+        if p.count > 1 && p.hasSuffix("/") { p = String(p.dropLast()) }
+        if p.isEmpty || p == "/" { return Route(.home) }
+        if ["/signin", "/signup", "/books/login", "/books/invite"].contains(p) { return Route(.signIn) }
+        if ["/account", "/delete-account", "/pdfstudio-privacy", "/ai/privacy", "/ai-privacy"].contains(p) { return Route(.account) }
+        if p == "/ai/android" { return Route(.browser) }
+        func under(_ root: String) -> Bool { p == root || p.hasPrefix(root + "/") }
+        if under("/books") { return Route(.tool, .ledger) }
+        if under("/pdfstudio") { return Route(.tool, .pdf) }
+        if under("/ai") { return Route(.tool, .ai) }
+        if under("/api") { return Route(.inside) }
+        return Route(.browser)   // Hotel Desk, Store POS, the download page and the rest are not part of this app
+    }
+
+    // MARK: - names for downloaded files
+
+    static func extensionFor(_ mime: String?) -> String {
+        let m = (mime ?? "").lowercased().split(separator: ";").first.map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
+        let map = [
+            "application/pdf": ".pdf", "text/csv": ".csv", "text/plain": ".txt", "text/html": ".html",
+            "image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp", "image/gif": ".gif", "image/svg+xml": ".svg",
+            "video/mp4": ".mp4", "video/webm": ".webm", "video/quicktime": ".mov", "audio/mpeg": ".mp3", "audio/wav": ".wav",
+            "application/zip": ".zip", "application/json": ".json", "application/msword": ".doc", "application/vnd.ms-excel": ".xls",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": ".xlsx",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document": ".docx",
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation": ".pptx",
+        ]
+        return map[m] ?? ""
+    }
+
+    /// A safe file name: the given one, else the last part of the address, else "Trivedi file"; no folders or odd
+    /// characters, not hidden, not too long, and with the right ending for its kind.
+    static func fileName(_ suggested: String?, url: String?, mime: String?) -> String {
+        func blank(_ s: String) -> Bool { s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        var n = suggested ?? ""
+        // WebKit calls a file made in the page "Unknown" when the page gave no name
+        if n == "Unknown" { n = "" }
+        if blank(n), let url = url, url.hasPrefix("https://") {
+            let u = url.split(whereSeparator: { $0 == "?" || $0 == "#" }).first.map(String.init) ?? ""
+            n = u.components(separatedBy: "/").last ?? ""
+            if !n.contains(".") { n = "" }                      // "/api/tai/file" is not a name
+        }
+        if blank(n) { n = "Trivedi file" }
+        n = n.components(separatedBy: CharacterSet(charactersIn: "/\\")).last ?? ""
+        n = n.replacingOccurrences(of: "[\\x00-\\x1f\\x7f:*?\"<>|]", with: "_", options: .regularExpression).trimmingCharacters(in: .whitespaces)
+        while n.hasPrefix(".") { n.removeFirst() }
+        if n.isEmpty { n = "Trivedi file" }
+        let ext = extensionFor(mime)
+        func ending(_ s: String) -> String {
+            s.range(of: "\\.[A-Za-z0-9]{1,5}$", options: .regularExpression).map { String(s[$0]) } ?? ""
+        }
+        if (ending(n).isEmpty || n.hasPrefix(ending(n))) && !ext.isEmpty { n += ext }
+        if n.count > 100 {
+            let e = ending(n)
+            n = String(n.prefix(100 - e.count)).trimmingCharacters(in: .whitespaces) + e
+        }
+        return n
+    }
+
+    /// "Report.pdf", then "Report (2).pdf" ... so a download never writes over an earlier one.
+    static func freeName(_ name: String, taken: (String) -> Bool) -> String {
+        if !taken(name) { return name }
+        let ext = (name as NSString).pathExtension
+        let stem = (name as NSString).deletingPathExtension
+        var i = 2
+        while true {
+            let next = ext.isEmpty ? "\(stem) (\(i))" : "\(stem) (\(i)).\(ext)"
+            if !taken(next) { return next }
+            i += 1
+        }
+    }
+
+    // MARK: - files opened from other apps ("Open in Trivedi")
+
+    static let maxSharedBytes = 25 * 1024 * 1024
+    private static let pictureEndings = ["jpg", "jpeg", "png", "heic", "heif", "webp", "gif"]
+
+    /// Which of the person's apps can take this file. Two = ask which one.
+    static func targets(forExtension ext: String, enabled: [Tool]) -> [Tool] {
+        let e = ext.lowercased()
+        var t: [Tool] = []
+        if e == "pdf" || pictureEndings.contains(e) { t.append(.pdf) }
+        t.append(.ai)
+        return t.filter(enabled.contains)
+    }
+}

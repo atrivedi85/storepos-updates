@@ -1,0 +1,104 @@
+# "Trivedi" for iPhone / iPad: Ledger Desk, PdfStudio and TrivediAI in one app.
+# Generate the Xcode project with:  xcodegen generate   (then open Trivedi.xcodeproj)
+name: Trivedi
+options:
+  bundleIdPrefix: com.trivedipos
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    GENERATE_INFOPLIST_FILE: NO
+targets:
+  Trivedi:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources
+      - path: Resources
+      # shared with the other iPhone apps: Keychain and Face ID
+      - path: ../ios-shared/Keychain.swift
+      - path: ../ios-shared/AppAuth.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.trivedipos.suite
+        PRODUCT_NAME: Trivedi
+        INFOPLIST_FILE: Generated/Info.plist
+        TARGETED_DEVICE_FAMILY: "1,2"
+      configs:
+        Release:
+          EXCLUDED_SOURCE_FILE_NAMES: "demo-*.html"
+    info:
+      path: Generated/Info.plist
+      properties:
+        CFBundleDisplayName: Trivedi
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        ITSAppUsesNonExemptEncryption: false
+        LSRequiresIPhoneOS: true
+        UIUserInterfaceStyle: Dark
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+          UIImageName: LaunchMark
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        NSCameraUsageDescription: "Trivedi uses the camera when you take a photo for TrivediAI or scan paper pages into a PDF."
+        NSMicrophoneUsageDescription: "Trivedi uses the microphone when you tap the mic to speak to TrivediAI or record your voice."
+        NSSpeechRecognitionUsageDescription: "Trivedi turns what you say into text in the chat box when you tap the mic."
+        NSPhotoLibraryUsageDescription: "Trivedi lets you choose photos to add to a question or a PDF."
+        NSPhotoLibraryAddUsageDescription: "Trivedi saves a picture or video to your photos when you choose Save."
+        NSFaceIDUsageDescription: "Trivedi uses Face ID to unlock the app, so only you can open your books, files and chats."
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: PDF document
+            CFBundleTypeRole: Editor
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [com.adobe.pdf]
+          - CFBundleTypeName: Image
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [public.image]
+          - CFBundleTypeName: Office or text file
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes:
+              - org.openxmlformats.wordprocessingml.document
+              - org.openxmlformats.spreadsheetml.sheet
+              - org.openxmlformats.presentationml.presentation
+              - public.comma-separated-values-text
+              - public.plain-text
+  TrivediTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Tests
+    dependencies:
+      - target: Trivedi
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.trivedipos.suite.tests
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  Trivedi:
+    build:
+      targets:
+        Trivedi: all
+        TrivediTests: [test]
+    test:
+      targets:
+        - TrivediTests
