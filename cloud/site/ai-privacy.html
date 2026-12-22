@@ -9,7 +9,7 @@
 <link rel="icon" href="/icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
-<link rel="stylesheet" href="/site.css?v=20261216">
+<link rel="stylesheet" href="/site.css?v=20261222a">
 <style>
 .prose{max-width:760px}
 .prose h2{font-size:21px;letter-spacing:-.01em;margin:34px 0 8px}
@@ -51,9 +51,9 @@
 <li><b>Where they go:</b> the text you type, and any files or pictures you add to a question, are sent over an encrypted connection (HTTPS) through trivedipos.com to an AI computer owned and run by Trivedi POS. The answer is made there by an AI model running on that computer. They are not sent to any other AI company.</li>
 <li><b>Web search:</b> when a question needs current information, the AI searches the web (DuckDuckGo) and can open web pages. The search words, which may come from your question, are sent to DuckDuckGo, and the sites it opens see an ordinary visit from our AI computer.</li>
 <li><b>Memory:</b> the AI can save short facts about you (for example how you like answers) in your own account, to use in later chats. You can see and delete them, or turn memory off.</li>
-<li><b>Saved chats:</b> your chats (questions, answers, the text read from files you attached, and small copies of pictures you added) are saved in your own account so they show on the website and in the app. Only you can list, read, change or delete them. One exception: if you choose <b>Report this answer</b>, a copy of that one answer, your reason and your note are sent to the Trivedi POS owner so the problem can be looked at. We keep the newest 300 chats per person.</li>
+<li><b>Saved chats:</b> your chats (questions, answers, the text read from files you attached, and small copies of pictures you added) are saved in your own account so they show on the website and in the app. No other account can list, read, change or delete them. They are not locked with your own key, so we as the operator could technically access them. One exception: if you choose <b>Report this answer</b>, a copy of that one answer, your reason and your note are sent to the Trivedi POS owner so the problem can be looked at. We keep the newest 300 chats per person.</li>
 <li><b>Projects:</b> project names and the notes you write for a project are saved in your account in the same way.</li>
-<li><b>Logs:</b> for each question we log only who asked and when, not what was asked.</li>
+<li><b>Logs:</b> for each chat question we log only who asked and when, not what was asked. Two exceptions on our AI computer: the log of the browser and computer helpers keeps the task you typed and parts of the page or window it worked on, and the log of longer jobs can keep the first words of what was asked.</li>
 </ul>
 <p><b>Why:</b> to answer your questions and to keep your chat history (the service you asked for).</p>
 
@@ -80,7 +80,7 @@
 <p>If you allow notifications, the app tells you when a picture, video or ad you asked for is ready. To do this it checks with trivedipos.com from time to time while such a job is unfinished.</p>
 
 <h2>7. Who can see your information</h2>
-<p>Only you, through your account. The Trivedi POS owner runs the AI computer and the website and does not read your chats through the app or the website. We use Cloudflare to host trivedipos.com and GitHub to publish app updates. We do not sell or share your information with advertisers or data brokers, and we do not use it for advertising.</p>
+<p>Only you, through your account. The Trivedi POS owner runs the AI computer and the website and does not read your chats through the app or the website. He runs both, so what is stored there (chats, pictures, videos, brand kit) is technically within his reach. We use Cloudflare to host trivedipos.com and GitHub to publish app updates. We do not sell or share your information with advertisers or data brokers, and we do not use it for advertising.</p>
 
 <h2>8. Security</h2>
 <p>All traffic between the app and trivedipos.com, and between trivedipos.com and our AI computer, is encrypted. Saved chats are tied to your account and are never shown to other accounts.</p>

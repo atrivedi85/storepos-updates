@@ -17,6 +17,7 @@ import { SAFETY_RULES } from '../src/ai-safety.js';
 import { MEDIA_OFF } from '../src/ai.js';
 import crypto from 'node:crypto';
 import { parseMail } from '../src/ai-mail.js';
+import { useFakeMail, sent, body, to } from './fake-smtp.mjs';
 globalThis.window = globalThis;
 await import('../../ledger/app/vault.js');
 const V = globalThis.LDVault, PW = 'correct horse battery';
@@ -401,13 +402,27 @@ test('a scheduled "how\'s my day" without the pictures switch still reads mail a
   safe(seen[0].messages[0].content);
 });
 
+// The person's side of a reset link (the link itself is made and e-mailed by the website; here its token is put in by hand).
+async function resetByLink(addr, pw, ip) {
+  const token = crypto.randomBytes(32).toString('hex');
+  L.sql.exec('INSERT INTO acct_tokens(h,user,kind,exp) VALUES(?,?,?,?)', crypto.createHash('sha256').update(token).digest('hex'), addr, 'reset', Date.now() + 6e5);
+  return new Br(ip).call('POST', '/api/reset', { token, auth: await V.authFor(addr, pw) });
+}
+
 test('a reset by the owner or by e-mail link erases that person\'s connections, and only theirs', async () => {
   const fay = await person('fay', '10.0.2.3'), gus = await person('gus', '10.0.2.4'), hal = await person('hal', '10.0.2.5'), ivy = await person('ivy', '10.0.2.6');
+  // Since Dec 21 2026 the owner cannot set a password for someone: he can only send a reset link, which the person uses.
   const temp = await V.authFor(fay.addr, 'temporary horse battery');
-  assert.equal((await gus.b.call('POST', '/api/admin/reset', { username: fay.addr, auth: temp })).status, 403);
-  assert.equal((await owner.call('POST', '/api/admin/reset', { username: fay.addr, auth: 'short' })).status, 400);
+  assert.equal((await gus.b.call('POST', '/api/admin/reset-link', { username: fay.addr })).status, 403);
+  assert.equal((await owner.call('POST', '/api/admin/reset', { username: fay.addr, auth: temp })).status, 410);
   assert.deepEqual(rows(fay.addr), ['cal', 'gmail'], 'a refused reset changes nothing');
-  assert.equal((await owner.call('POST', '/api/admin/reset', { username: fay.addr, auth: temp })).status, 200);
+  // the admin "Send a reset link" path, start to end: the link goes to the person's own e-mail, and using it erases
+  useFakeMail(L);
+  assert.equal((await owner.call('POST', '/api/admin/reset-link', { username: fay.addr })).status, 200);
+  await until(async () => sent.some(m => to(m).includes(fay.addr) && /reset=[a-f0-9]{64}/.test(body(m))), 'the reset e-mail');
+  assert.deepEqual(rows(fay.addr), ['cal', 'gmail'], 'sending the link changes nothing');
+  const link = /reset=([a-f0-9]{64})/.exec(body(sent.find(m => to(m).includes(fay.addr) && /reset=[a-f0-9]{64}/.test(body(m)))))[1];
+  assert.equal((await new Br('10.0.2.8').call('POST', '/api/reset', { token: link, auth: await V.authFor(fay.addr, 'temporary horse battery') })).status, 200);
   assert.deepEqual(rows(fay.addr), []);
   assert.equal((await owner.call('POST', '/api/admin/2fa-reset', { username: gus.addr })).status, 200);
   assert.deepEqual(rows(gus.addr), []);
@@ -478,8 +493,10 @@ test('each reset erases that person\'s mail / calendar chats; ordinary chats, ot
   const changed = await ned.b.call('POST', '/api/password', { old: await V.authFor(ned.addr, PW), auth: await V.authFor(ned.addr, 'a brand new horse battery'), vaultPw: L.findUser(ned.addr).vault.pw });
   assert.equal(changed.status, 200, changed.text); untouched(ned, 'own password change'); assert.deepEqual(rows(ned.addr), ['cal', 'gmail']);
 
-  assert.equal((await owner.call('POST', '/api/admin/reset', { username: kim.addr, auth: await V.authFor(kim.addr, 'temporary horse battery') })).status, 200);
-  assertErased(kim.addr, 'password reset by the owner'); untouched(lou, 'another person'); untouched(max, 'another person');
+  assert.equal((await owner.call('POST', '/api/admin/reset', { username: kim.addr, auth: await V.authFor(kim.addr, 'temporary horse battery') })).status, 410);
+  untouched(kim, 'the owner can no longer set a password');
+  assert.equal((await resetByLink(kim.addr, 'temporary horse battery', '10.0.3.8')).status, 200);
+  assertErased(kim.addr, 'password reset with a link'); untouched(lou, 'another person'); untouched(max, 'another person');
 
   assert.equal((await owner.call('POST', '/api/admin/2fa-reset', { username: lou.addr })).status, 200);
   assertErased(lou.addr, 'two-step reset'); untouched(max, 'another person');

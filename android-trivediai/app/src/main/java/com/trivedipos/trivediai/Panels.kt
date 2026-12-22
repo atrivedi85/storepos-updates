@@ -278,7 +278,7 @@ private fun lcolor(p: Int) = when (LoadLogic.level(p)) { 2 -> T.bad; 1 -> T.sun;
     ModalBottomSheet(close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = T.panel, contentColor = T.ink) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().imePadding().padding(horizontal = 20.dp).padding(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Memory", color = T.ink, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
-            Text("What TrivediAI remembers about you and your business. Only you can see this. Projects have their own notes: those are separate.", color = T.dim, fontSize = 13.sp, lineHeight = 18.sp)
+            Text("What TrivediAI remembers about you and your business. No other account can see this; the site owner, who runs the server, is technically able to. Projects have their own notes: those are separate.", color = T.dim, fontSize = 13.sp, lineHeight = 18.sp)
             if (st != null) {
                 Row(Modifier.fillMaxWidth().clickable { Mem.switch(!st.on) }, verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {

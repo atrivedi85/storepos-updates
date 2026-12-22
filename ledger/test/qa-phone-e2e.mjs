@@ -49,6 +49,49 @@ const signin = async (page, next, user) => {
   ok(fit[1] !== 'rgb(255, 255, 255)' && fit[1] !== 'rgba(0, 0, 0, 0)', 'a box with no type is styled like the others (' + fit[1] + ')');
   await c.close();
 }
+{ // the phone's Back button (S18) closes what is open, then goes back a screen; only then does it leave
+  const c = await phone(), page = await c.newPage();
+  await page.goto(h.url + '/signin');
+  await signin(page, '/books/', 'tester@example.com');
+  await page.waitForFunction(() => window.ledgerDeskApp && document.getElementById('navAdd'));
+  await page.waitForTimeout(1200);
+  const view = () => page.evaluate(() => window.ledgerDeskApp.view);
+  const sheet = () => page.locator('#phSheet[open]').count();
+  const back = async () => { await page.goBack().catch(() => {}); await page.waitForTimeout(500); };
+  const home = await view();
+  await page.locator('[data-mobile-view="register"]').tap(); await page.waitForTimeout(300);
+  await page.locator('#navAdd').tap(); await page.waitForSelector('#phSheet[open]');
+  await back();
+  ok(await sheet() === 0 && await view() === 'register' && /\/books\//.test(page.url()), 'Back closes the Add sheet and stays on the screen');
+  await page.locator('#navAdd').tap(); await page.locator('#phSheet [data-add="expense"]').tap(); await page.waitForSelector('#modal:not([hidden])'); await page.waitForTimeout(400);
+  await back();
+  ok(await page.locator('#modal:not([hidden])').count() === 0 && await view() === 'register', 'Back closes a window');
+  await page.locator('#navToggle').tap(); await page.waitForTimeout(400);
+  await back();
+  ok(await page.locator('#navBackdrop:not([hidden])').count() === 0 && await view() === 'register', 'Back closes More');
+  await page.locator('#navAdd').tap(); await page.locator('#phSheet [data-close]').tap(); await page.waitForTimeout(500);
+  await back();
+  ok(await view() === home, 'after closing with its own button, one Back goes to the screen before (' + home + ')');
+  await page.locator('[data-mobile-view="reports"]').tap(); await page.waitForTimeout(300);
+  await page.locator('[data-mobile-view="register"]').tap(); await page.waitForTimeout(300);
+  await back(); ok(await view() === 'reports', 'Back walks back through the screens');
+  await back(); ok(await view() === home, 'and ends at the first screen');
+  await c.close();
+}
+{ // upright tablet (N5): every column of the invoice list is on the screen
+  const c = await browser.newContext({ viewport: { width: 820, height: 1180 }, hasTouch: true, isMobile: true, colorScheme: 'dark' }), page = await c.newPage();
+  await signin(page, '/books/', 'tester@example.com');
+  await page.waitForFunction(() => window.ledgerDeskApp);
+  await page.evaluate(() => window.ledgerDeskApp.go('salesInvoices'));
+  const cut = await page.evaluate(() => {
+    const body = document.querySelector('.biz-list tbody');
+    body.innerHTML = '<tr><td><button class="btn sm">INV-000123</button></td><td>12/21/2026</td><td>Sunrise Sample Market</td><td>Partly paid</td><td class="num">$12,345.67</td><td class="num">$12,345.67</td></tr>';
+    const w = document.querySelector('.biz-list'); return w.scrollWidth - w.clientWidth;
+  });
+  ok(cut <= 1, 'tablet: the invoice list is not cut off on the right (' + cut + 'px)');
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+  await c.close();
+}
 await browser.close(); await h.close?.();
 console.log(passed + ' checks passed');
 process.exit(0);

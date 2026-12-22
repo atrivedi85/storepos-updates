@@ -53,7 +53,9 @@ function inAppNow() {
 }
 const INAPP = inAppNow();
 const media = q => (window.matchMedia ? window.matchMedia(q) : null);
-const PHONE_Q = media('(max-width: 600px)'), NARROW_Q = media('(max-width: 860px)');
+// a phone turned sideways is still a phone: short touch screen whose shorter side is small (tablets and computer windows are not)
+const SIDEWAYS = '(pointer: coarse) and (max-height: 500px) and (max-device-width: 500px), (pointer: coarse) and (max-height: 500px) and (max-device-height: 500px)';
+const PHONE_Q = media('(max-width: 600px), ' + SIDEWAYS), NARROW_Q = media('(max-width: 860px), ' + SIDEWAYS);
 const phone = () => !!(PHONE_Q && PHONE_Q.matches), narrow = () => !!(NARROW_Q && NARROW_Q.matches);
 const pageClasses = () => { ROOT.classList.toggle('inapp', INAPP); ROOT.classList.toggle('ph', phone()); };
 pageClasses();
@@ -251,7 +253,7 @@ function shell() {
       <nav class="tree" id="projs" aria-label="Projects"></nav>
       <div class="shead"><span>Chats</span></div>
       <div class="chats" id="chats"></div>
-      <div class="sfoot"><button type="button" class="me" id="setBtn" aria-label="Settings"><i aria-hidden="true">${esc((firstName()[0] || 'T').toUpperCase())}</i><span><b>${esc(ST.name || '')}</b><small>Settings</small></span>${I.gear}</button><span id="stat"></span><span class="webonly"><a href="/account">My account</a> · <a href="/ai/android">Android app</a>${DESKTOP_LIVE ? ' · <a href="https://github.com/atrivedi85/storepos-updates/releases/download/trivediai-desktop-latest/TrivediAI-Setup.exe">Desktop app</a>' : ''} · <a href="/">Home</a></span></div></aside>
+      <div class="sfoot"><button type="button" class="me" id="setBtn"><i aria-hidden="true">${esc((firstName()[0] || 'T').toUpperCase())}</i><span><b>${esc(ST.name || '')}</b><small>Settings</small></span>${I.gear}</button><span id="stat"></span><span class="webonly"><a href="/account">My account</a> · <a href="/ai/android">Android app</a>${DESKTOP_LIVE ? ' · <a href="https://github.com/atrivedi85/storepos-updates/releases/download/trivediai-desktop-latest/TrivediAI-Setup.exe">Desktop app</a>' : ''} · <a href="/">Home</a></span></div></aside>
     <div class="scrim" id="scrim"></div>
     <section class="main"><div class="top"><button type="button" class="ib menu" id="menu" aria-label="Chats and projects" aria-expanded="false" aria-controls="side">${I.menu}</button><h1 id="ttl"></h1>
       <select id="proj" class="tsel" aria-label="Project for this chat"></select><select id="model" class="tsel" aria-label="AI model"></select><div class="mid" id="mid"><button type="button" class="mbtn" id="mbtn" aria-haspopup="dialog"><b id="mttl"></b><span><small id="mmodel"></small>${I.chev}</span></button></div><button type="button" class="ib" id="newTop" aria-label="New chat" title="New chat">${I.pen}</button></div>

@@ -220,7 +220,7 @@
     if (!canEdit()) { toast('This company was shared with you to look at only.'); return; }
     const item = (key, ic, title, note) => `<button type="button" class="ph-option ph-action" data-add="${key}"><em>${ICONS[ic]}</em><span><b>${title}</b><small>${note}</small></span></button>`;
     openSheet(sheetHead('Add', esc(L.S.company)) +
-      item('scan', 'scan', 'Scan a bill or receipt', 'Take a photo, the AI PC reads it') +
+      item('scan', 'scan', 'Scan a bill or receipt', 'Take a photo, the AI computer reads it') +
       item('expense', 'expense', 'Add expense', 'Type a transaction') +
       item('income', 'income', 'Record income', 'Money you earned') +
       item('invoice', 'invoice', 'New invoice', 'For a customer') +
@@ -296,4 +296,59 @@
   };
   small.addEventListener('change', () => { if (sheet.open) sheet.close(); render(); });
   if (L.view === 'dashboard' || L.view === 'register') render();
+})();
+
+/* The phone's Back button (QA S18). Without this, Back left Ledger Desk even with a window or sheet open.
+   One browser history step is kept for each open window, sheet or menu, and for each screen you moved through:
+   Back closes the top one, then goes to the screen before; only after that does it leave Ledger Desk.
+   Touch screens and narrow windows only.
+   If window.ledgerDesk.back() is there (the all-in-one app's hooks) it does the closing, so there is one set of rules. */
+(function () {
+  'use strict';
+  const L = window.ledgerDeskApp;
+  if (!L) return;
+  const touch = matchMedia('(max-width: 600px), (pointer: coarse)');
+  const $ = id => document.getElementById(id);
+  let trail = [], here = L.view, used = false, steps = 0, moving = false;
+
+  const layers = () => document.querySelectorAll('dialog[open]').length + ($('modal').hidden ? 0 : 1) + ($('navBackdrop').hidden ? 0 : 1);
+  function closeTop() {
+    if (window.ledgerDesk && window.ledgerDesk.back) return window.ledgerDesk.back();
+    const dialogs = document.querySelectorAll('dialog[open]');
+    if (dialogs.length) { dialogs[dialogs.length - 1].close(); return true; }
+    if (!$('modal').hidden) {
+      // its own Cancel / Close button first, so a waiting question gets its "no"
+      const no = [...$('modalCard').querySelectorAll('button')].find(b => /^(cancel|close)$/i.test(b.textContent.trim()));
+      if (no) no.click();
+      if (!$('modal').hidden) L.closeModal();
+      return true;
+    }
+    if (!$('navBackdrop').hidden) { $('navBackdrop').click(); return true; }
+    return false;
+  }
+  function sync() {
+    if (L.view !== here) {
+      const at = trail.indexOf(L.view);
+      if (at >= 0) trail.length = at;            // went back to an earlier screen by tapping: forget what came after
+      else if (used) trail.push(here);
+      here = L.view;
+    }
+    if (moving) return;
+    const need = touch.matches ? trail.length + layers() : 0;
+    while (steps < need) history.pushState({ ldBack: ++steps }, '');
+    if (need < steps) { moving = true; history.go(need - steps); steps = need; }   // closed with its own button: drop the spare steps
+  }
+  addEventListener('popstate', () => {
+    if (moving) { moving = false; sync(); return; }
+    if (!steps) return;
+    steps--;
+    if (!closeTop() && trail.length) { here = trail.pop(); L.go(here); }
+    setTimeout(sync, 0);
+  });
+  const mark = () => { used = true; };
+  addEventListener('pointerdown', mark, true);
+  addEventListener('keydown', mark, true);
+  new MutationObserver(sync).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['open', 'hidden'] });
+  // steps left over from before a reload go away
+  if (history.state && history.state.ldBack) { moving = true; history.go(-history.state.ldBack); }
 })();

@@ -1,6 +1,7 @@
 // One Trivedi account (Dec 2026): sign up with an email, the owner approves, per-app switches, password reset by email.
 import { Buffer } from 'node:buffer';
 import { connForget } from './ai-connect.js';
+import { moveName, moveNameInMemory } from './account-names.js';
 // Runs inside the Ledger Durable Object (ledger.js), next to the existing logins.
 //
 // - Sign-up: anyone can make an account with their email as the user name. They confirm the email (link), then the
@@ -20,6 +21,7 @@ const AI_ALL = ['aicode', 'aidesk'];   // Dec 19 2026 (owner): the TrivediAI tic
 export const appOn = (u, app) => { const a = appsOf(u); return !!a[app] || (AI_ALL.includes(app) && !!a.ai) || (app === 'ai' && !!a.aimedia); };   // old data: a login that only had the pictures box still counts as TrivediAI on, so nobody loses access (not transitive: it does not also get coding / helpers)
 const cleanApps = (x, base) => { const o = { ...base }; for (const k of APPS) if (x && typeof x[k] === 'boolean') o[k] = x[k]; return o; };
 export const DEFAULT_APPS = { books: false, pos: false, pdf: true, draft: true, math: false, hotel: false, fly: false, ai: false, aimedia: false, aicode: false, aidesk: false };   // owner's choice for approved sign-ups: PdfStudio only
+import { note, tell, siteDate, emailFor, dropResetLinks, IF_NOT_YOU } from './privacy.js';
 const SITE = 'https://trivedipos.com';
 const TOKEN_MIN = { verify: 24 * 60, reset: 30 };
 
@@ -182,8 +184,11 @@ export async function acctPublic(L, req, p, H, ip) {
     if (b.vaultPw) { u.vault = { pw: H.cleanWrap(b.vaultPw), rec: u.vault.rec }; delete u.needRecovery; }
     else u.needRecovery = true;   // no copy of the books key: the recovery code (or starting over) opens the books
     if (u.tfa && u.tfa.trusted) u.tfa.trusted = [];
+    delete L.fails[u.username];   // a new password also lifts the "too many wrong passwords" wait for this login
     connForget(L, u.username, 'password reset by e-mail link');
     L.saveUser(u); L.dropSessionsOf(u.username); L.log(u.username, 'reset their password by email', b.vaultPw ? '(books reopened)' : '(books need the recovery code)');
+    dropResetLinks(L, u.username); note(L, u.username, 'Your password was changed with a reset link sent to your e-mail.');
+    await tell(L, H, u, 'Your Trivedi POS password was changed', 'Your password was changed on ' + siteDate() + ' with a reset link sent to this e-mail address.\n\n' + IF_NOT_YOU);
     return j(200, { ok: true, username: u.username });   // the page then signs in normally (two-step sign-in still applies)
   }
   return null;
@@ -191,36 +196,8 @@ export async function acctPublic(L, req, p, H, ip) {
 
 /* --- move an old user name (e.g. "raj") to the person's email as the sign-in name --- */
 // The password check and the recovery-code check are both made with the user name, so the browser sends new ones
-// (made with the same password and a NEW recovery code). Everything owned under the old name moves to the new one.
-function renameEverywhere(L, from, to) {
-  const x = (q, ...a) => L.sql.exec(q, ...a);
-  x('UPDATE sessions SET user=? WHERE user=?', to, from);
-  x('UPDATE usettings SET username=? WHERE username=?', to, from);
-  x('UPDATE tai_conn SET user=? WHERE user=?', to, from);   // connected Gmail / calendar follow too
-  for (const t of ['tai_priv', 'tai_gone', 'tai_jobdel']) x('UPDATE ' + t + ' SET user=? WHERE user=?', to, from);
-  x('UPDATE tai_chat SET user=? WHERE user=?', to, from); x('UPDATE tai_proj SET user=? WHERE user=?', to, from);   // TrivediAI saved chats follow the new sign-in name
-  x('UPDATE companies SET owner=? WHERE owner=?', to, from);
-  for (const r of L.rows('SELECT file, keys FROM companies')) {
-    const k = JSON.parse(r.keys); let ch = false;
-    if (k.owner === from) { k.owner = to; ch = true; }
-    if (k.members && k.members[from]) { k.members[to] = k.members[from]; delete k.members[from]; ch = true; }
-    if (k.members) for (const m of Object.values(k.members)) if (m && m.by === from) { m.by = to; ch = true; }
-    if (ch) x('UPDATE companies SET keys=? WHERE file=?', JSON.stringify(k), r.file);
-  }
-  x('UPDATE store_members SET user=? WHERE user=?', to, from);
-  x('UPDATE store_members SET added_by=? WHERE added_by=?', to, from);
-  x('UPDATE stores SET owner=? WHERE owner=?', to, from);
-  x('UPDATE pos_push_sub SET user=? WHERE user=?', to, from); x('UPDATE pos_push_pref SET user=? WHERE user=?', to, from);   // the phone app's notifications follow too
-  x('UPDATE conflicts SET username=? WHERE username=?', to, from);
-  try { x('UPDATE math_scores SET user=? WHERE user=?', to, from); x('UPDATE math_kids SET user=? WHERE user=?', to, from); } catch (e) { /* no math tables */ }
-  x('DELETE FROM acct_tokens WHERE user=?', from);
-  for (const r of L.rows('SELECT id, hash, data FROM invites')) {
-    const i = JSON.parse(r.data); let ch = false;
-    if (i.by === from) { i.by = to; ch = true; } if (i.usedBy === from) { i.usedBy = to; ch = true; }
-    if (ch) x('UPDATE invites SET data=? WHERE id=?', JSON.stringify(i), r.id);
-  }
-  for (const u of L.users()) if (u.invitedBy === from || u.approvedBy === from) { if (u.invitedBy === from) u.invitedBy = to; if (u.approvedBy === from) u.approvedBy = to; L.saveUser(u); }
-}
+// (made with the same password and a NEW recovery code). Everything owned under the old name moves to the new one:
+// the list of places is account-names.js.
 
 /* --- signed in: keep the books-key copy; app switches --- */
 // The saved copy of a login's books key, for the moment right after a password reset (the person is signed in with the temporary password and
@@ -290,10 +267,16 @@ export async function acctUser(L, req, p, me, H) {
       if (H.sha(String(b.code || '').replace(/\D/g, '') + '|' + from) !== c.h) { if (++c.tries >= 5) delete L.renameCodes[from]; return H.json(400, { error: 'That code isn\'t right.' }); }
       delete L.renameCodes[from];
     }
-    const u = { ...me, username: email, email, formerUsernames: [...(me.formerUsernames || []), from].slice(-5) };
+    if (await H.stillGoing(email)) return H.json(409, { error: 'The old account with this email is still being removed. Try again in a few minutes.' });
+    const u = { ...me, username: email, email, aiName: me.aiName || from, formerUsernames: [...(me.formerUsernames || []), from].slice(-5) };
     L.setPw(u, b.newAuth); L.setRec(u, b.recAuth); u.vault = { pw: u.vault.pw, rec: H.cleanWrap(b.vaultRec) };
-    L.sql.exec('DELETE FROM users WHERE username=?', from); L.saveUser(u);
-    renameEverywhere(L, from, email);
+    try {   // all of it or none of it
+      L.ctx.storage.transactionSync(() => { L.sql.exec('DELETE FROM users WHERE username=?', from); L.saveUser(u); moveName(L, from, email); });
+    } catch (e) {
+      L.log('rename of', from, 'failed, nothing changed:', e && e.message);
+      return H.json(409, { error: 'Your sign-in name could not be changed, so nothing was changed. Ask the owner for help.' });
+    }
+    moveNameInMemory(L, from, email);
     L.log(from, 'now signs in as', email);
     return H.json(200, { ok: true, username: email });
   }
@@ -307,11 +290,32 @@ export async function acctUser(L, req, p, me, H) {
   return null;
 }
 
+/* --- owner: send someone a reset link --- */
+// The only reset the owner has. The link goes to the e-mail address the person themselves put on their login; the owner is never
+// shown it, and there is no way for the owner to change that address.
+async function ownerResetLink(L, u, me, H) {
+  const j = H.json, who = u.name || u.username, to = emailFor(u);
+  if (u.username === me.username) return j(400, { error: 'For your own login, use "Change password" or "Forgot your password?".' });
+  if (u.pending) return j(400, { error: 'This sign-up is still waiting. Approve it first.' });
+  if (u.disabled) return j(400, { error: 'This login is turned off. Turn it on first.' });
+  if (!H.validEmail(to)) return j(400, { error: who + ' has no e-mail address, so a link cannot be sent. They can add one in My account while signed in. A store staff login with no books can be deleted and invited again.' });
+  if (!L.cfg().mail || !L.cfg().mail.user) return j(503, { error: 'The website\'s e-mail is not set up, so a link cannot be sent. Set it up in Ledger Desk > Logins > Email for invites.' });
+  if (limit(L, 'ol:' + u.username, 3, 36e5, H)) return j(429, { error: 'Three links were already sent to this person in the last hour. Ask them to check their e-mail, also the spam folder.' });
+  const t = newToken(L, H, u.username, 'reset');
+  const sent = await tell(L, H, u, 'Reset your Trivedi POS password (sent by the site owner)',
+    'The site owner sent you a password reset link on ' + siteDate() + '. Your password has not been changed.\n\nOpen this link to choose a new password. It works for 30 minutes, one time:\n\n' + SITE + '/signin?reset=' + t + '\n\nIf you did not ask for this, ignore this e-mail: your password stays the same. You can see it listed under "Sign-in activity" at ' + SITE + '/account.\n');
+  if (!sent) { useToken(L, H, t); return j(502, { error: 'The e-mail could not be sent. Nothing was changed. Try again later.' }); }
+  note(L, u.username, 'The site owner sent a password reset link to your e-mail.');
+  L.log(me.username, 'sent a password reset link to', u.username);
+  return j(200, { ok: true });
+}
+
 /* --- owner: approve / deny sign-ups, app switches --- */
 export async function acctAdmin(L, req, p, me, H) {
-  if (req.method !== 'POST' || !/^\/api\/admin\/(approve|deny|apps)$/.test(p)) return null;
+  if (req.method !== 'POST' || !/^\/api\/admin\/(approve|deny|apps|reset-link)$/.test(p)) return null;
   const j = H.json, b = await H.jbody(4000), u = L.findUser(b.username);
   if (!u) return j(404, { error: 'No such login' });
+  if (p === '/api/admin/reset-link') return ownerResetLink(L, u, me, H);
   if (u.admin) return j(400, { error: 'An owner login always has every app.' });
   if (p === '/api/admin/deny') {
     if (!u.pending) return j(400, { error: 'Only a sign-up that is waiting can be denied. Use "Turn off" or "Delete" instead.' });

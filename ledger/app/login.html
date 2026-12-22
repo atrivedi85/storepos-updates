@@ -29,6 +29,7 @@
   .card input.check { width: 16px; height: 16px; flex: none; padding: 0; }
   input[type=password] { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
   .tip .link { font-size: 12px; }
+  @media (pointer: coarse) { .tip .link { display: inline-block; min-height: 44px; padding: 12px 0; } }
   .card .btn { width: 100%; margin-top: 18px; padding: 10px; font-size: 15px; }
   .err { color: var(--neg); min-height: 20px; margin: 12px 0 0; font-size: 13px; }
   .tip { color: var(--muted); font-size: 12px; margin: 16px 0 0; }
@@ -52,7 +53,7 @@
   </div>
   <div id="invite" hidden>
     <h1 style="font-size:19px">Create your account</h1>
-    <p class="muted small" style="margin:6px 0 0" id="invMsg">You were invited to use Ledger Desk. Your books are private: other people who use Ledger Desk cannot see your companies.</p>
+    <p class="muted small" style="margin:6px 0 0" id="invMsg">You were invited to use Ledger Desk. Other people who use Ledger Desk cannot see your companies unless you share them. The person who runs this website keeps a locked copy of your key (for password resets), so is technically able to open your books.</p>
     <label class="field">Your name<input type="text" id="iName" autocomplete="name" maxlength="80"></label>
     <label class="field">Your company name (you can add more later)<input type="text" id="iCo" autocomplete="organization" maxlength="80"></label>
   </div>
@@ -62,9 +63,9 @@
   <p class="err" id="err" role="alert"></p>
   <button class="btn primary" id="go" type="submit">Sign in</button>
   <p class="tip" id="tip"><button class="link" type="button" id="forgot">Forgot your password?</button> We'll email you a link.<br>New here? <button class="link" type="button" id="signup">Create an account</button></p>
-  <p class="lock" id="lockNote" hidden>🔒 Your books are locked with a key made from your password, right here in your browser. The server stores only locked files, plus a locked copy of your key so a forgotten password can be reset by email.</p>
+  <p class="lock" id="lockNote" hidden>🔒 Your books are locked with a key made from your password, right here in your browser. The server stores only locked files, plus a locked copy of your key so a forgotten password can be reset by email. That means the person who runs this website is technically able to open them.</p>
 </form>
 <script src="/books/vault.js"></script>
-<script src="/books/login.js?v=20261221a"></script>
+<script src="/books/login.js?v=20261222a"></script>
 </body>
 </html>

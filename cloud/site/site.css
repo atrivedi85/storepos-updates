@@ -152,3 +152,58 @@ table.t{width:100%;border-collapse:collapse;margin-top:10px;font-size:15px}table
 .apnone{color:var(--muted);font-size:14.5px;margin:6px 0 0}.apnote{color:var(--bad);font-size:14px;margin:6px 0}.apnames .row{margin-top:8px}.apnames .f{max-width:220px}
 
 .ownerbar{display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap;margin-bottom:22px}.ownerbar h2{margin:0 0 4px}.ownerbar p{margin:0}
+
+/* Signed-in account pages (/account and /delete-account) are always dark (owner: keep everything in dark theme). Only body.acct:
+   the home, download and privacy pages that share this file are not changed. Colours are the dark sign-in card's (ledger/app/login.html);
+   green and amber are Ledger Desk's dark ones. */
+body.acct{color-scheme:dark;--ink:#e8eef7;--muted:#9fb0c7;--line:#2b3d59;--bg:#0b1526;--card:#132033;--panel-2:#1a2a42;--field-line:#60779c;
+  --accent:#7db4ff;--accent-soft:#17304f;--ok:#6cc9a2;--bad:#ff8d85;--warn:#e5b450;--warn-soft:#3a2f16;--shadow:0 10px 30px rgba(0,0,0,.35)}
+body.acct input.f,body.acct textarea.f,body.acct select.f{background:var(--bg);border-color:var(--field-line);color:var(--ink)}
+body.acct input.f::placeholder,body.acct textarea.f::placeholder{color:var(--muted);opacity:1}
+body.acct input.f:focus,body.acct textarea.f:focus,body.acct select.f:focus{outline:3px solid #5ba0ff;border-color:#5ba0ff}
+body.acct input[type=checkbox]{accent-color:#1f6fd1;width:18px;height:18px;margin:0 2px 0 0}
+body.acct .btn.pri{background:#1f6fd1;color:#fff}body.acct .btn.pri:hover{background:#1a5fb8}
+body.acct .btn.line,body.acct .btn.sec{background:var(--panel-2);color:var(--ink);border-color:var(--field-line)}
+body.acct .btn.line:hover,body.acct .btn.sec:hover{border-color:var(--accent);color:#fff}
+body.acct .btn.danger{background:var(--panel-2);color:var(--bad);border-color:#a4565a}body.acct .btn.danger:hover{background:#2a1c2a}
+body.acct .pill.g{background:#153528}body.acct .pill.w{background:var(--warn-soft);color:var(--warn)}
+body.acct .steps li:before,body.acct .pill{color:var(--accent)}
+body.acct .pill.g{color:var(--ok)}body.acct .pill.w{color:var(--warn)}
+body.acct .ddm{background:var(--card);border-color:var(--line)}
+body.acct .nav .ddm a:hover{color:#fff}
+body.acct code{color:var(--ink)}
+/* People and logins: a table on wide screens */
+.ppl{width:100%;border-collapse:collapse;font-size:15px}
+.ppl th{text-align:left;padding:6px 8px;color:var(--muted)}
+.ppl td{padding:8px;vertical-align:top;border-top:1px solid var(--line)}
+.ppl .p-who{min-width:200px}
+.ppl .p-acts{text-align:right}
+.ppl .p-acts .btn{margin:0 0 6px}
+.apps-ticks label{display:inline-flex;align-items:center;gap:4px;margin:0 12px 4px 0;font-size:14px}
+@media(min-width:701px){.apps-ticks label{white-space:nowrap;min-height:28px}}
+@media(max-width:700px){
+  /* one card per person, so nothing is cut off and the name stays with its boxes */
+  .ppl,.ppl tbody,.ppl tr,.ppl td{display:block;width:100%}
+  .ppl thead{position:absolute;left:-9999px}
+  .ppl tr{border:1px solid var(--line);border-radius:12px;padding:12px;margin:0 0 12px}
+  .ppl td{border:0;padding:0;min-width:0;overflow-wrap:anywhere}
+  .ppl .p-who{min-width:0}
+  .ppl .p-apps{margin-top:8px}
+  .ppl .p-acts{display:flex;flex-wrap:wrap;gap:8px;text-align:left;margin-top:10px}
+  .ppl .p-acts:empty{display:none}
+  .ppl .p-acts .btn{margin:0;flex:1 1 130px}
+}
+/* phones and touch screens: everything you tap is at least 44px */
+@media(max-width:700px),(pointer:coarse){
+  body.acct .btn{min-height:44px}
+  body.acct .apps-ticks label{min-height:44px;margin-right:16px}
+  body.acct summary{min-height:44px;display:flex;align-items:center}
+  body.acct input[type=checkbox]{width:22px;height:22px}
+  body.acct .brand,body.acct .foot li a{min-height:44px;display:inline-flex;align-items:center}
+  body.acct .foot ul{gap:0}
+  .nav a,.dd summary{min-height:44px;display:inline-flex;align-items:center}
+}
+@media(max-width:700px){body.acct .page{padding-top:28px}body.acct .card{padding:18px}body.acct .wrap{padding:0 14px}}
+body.acct table.t .btn{white-space:nowrap}
+body.acct table.t th,body.acct table.t td{padding-left:6px;padding-right:6px}
+@media(max-width:380px){.nav{gap:0}.nav a,.dd summary{padding-left:7px;padding-right:7px}}

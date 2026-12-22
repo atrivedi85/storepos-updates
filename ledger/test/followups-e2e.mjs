@@ -170,6 +170,8 @@ try {
   await desk('scan');
   await page.locator('#scanFile').setInputFiles(png);
   await page.getByRole('button', { name: 'Read it' }).tap();           // no AI PC: typed by hand, photo kept
+  // the first time in a company the app asks before anything goes to the AI computer (aiconsent.js)
+  if (await page.locator('dialog.aic').waitFor({ timeout: 8000 }).then(() => true, () => false)) await page.locator('dialog.aic [data-v="yes"]').click();
   await page.locator('[data-scan="vendor"]').fill('Sample Paper Shop');
   await page.locator('[data-scan="total"]').fill('12.50');
   await page.locator('[data-scan="category"]').selectOption({ label: 'Office Supplies' });

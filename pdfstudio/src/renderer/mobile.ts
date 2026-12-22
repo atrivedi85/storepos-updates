@@ -20,10 +20,9 @@ import { PDFDocument } from 'pdf-lib';
 import { closeSheet, openSheet, sheetOpen } from './sheet';
 import {
   DOC_SHEETS, HOME_TOOLS, SORT_LABEL, isInApp, listDocs, metaLine, pdfName, uniqueName,
-  type Filter, type SortBy,
+  type Filter, type SortBy, PHONE_QUERY,
 } from './mobile-logic';
 
-const NARROW = '(max-width: 820px)';
 type View = 'home' | 'files' | 'tools';
 
 const lsGet = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
@@ -58,7 +57,7 @@ export class Mobile {
   private keys = new WeakMap<DocTab, string>();
   private root!: HTMLElement;
   private listBox!: HTMLElement;
-  private mq = window.matchMedia(NARROW);
+  private mq = window.matchMedia(PHONE_QUERY);
 
   constructor(private app: App) {}
 
@@ -264,6 +263,7 @@ export class Mobile {
       scroll.append(bar);
     }
     if (this.searching) scroll.append(this.searchRow());
+    scroll.tabIndex = 0; scroll.setAttribute('role', 'region'); scroll.setAttribute('aria-label', 'Your documents');   // reachable with a keyboard
     scroll.append(this.filterRow(), this.listBox = el('div', 'mh-list' + (this.grid ? ' grid' : '')));
     r.append(scroll);
 
