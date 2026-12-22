@@ -714,7 +714,9 @@ export default function FloorplanEditor({
           {scale >= 1 && (
             <>
               <span
-                className={`max-w-full truncate rounded px-1 text-[13px] font-semibold leading-tight ${TABLE_TONE_STYLES[tone].chip}`}
+                className={`max-w-full truncate rounded font-semibold leading-tight ${
+                  round ? 'px-0.5 text-xs tracking-tight' : 'px-1 text-[13px]'
+                } ${TABLE_TONE_STYLES[tone].chip}`}
               >
                 {toneLabel(tone)}
               </span>
