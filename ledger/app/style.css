@@ -243,7 +243,7 @@ button.payee { text-align: left; font: inherit; font-weight: 500; }
 .kpi .lbl { text-transform: none; letter-spacing: 0; }
 .kpi-action { text-align: left; cursor: pointer; }
 .kpi-action:hover { border-color: var(--workspace-accent); }
-.kpi .val { font-family: var(--f-head); font-size: clamp(16px, 2vw, 24px); overflow-wrap: anywhere; }
+.kpi .val { font-family: var(--f-head); font-size: clamp(16px, 2vw, 24px); white-space: nowrap; }
 .workspace tfoot th { position: static; }
 .report-heading select { max-width: min(62vw, 350px); }
 #quickSearch {
@@ -313,6 +313,7 @@ button.payee { text-align: left; font: inherit; font-weight: 500; }
 #coRows { display: grid; gap: 4px; }
 .co-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 52px; padding: 9px 14px; border: 1px solid var(--workspace-edge); border-radius: 10px; background: transparent; cursor: pointer; text-align: left; font-size: 15px; }
 .co-row span { min-width: 0; overflow-wrap: anywhere; }
+.co-about { display: block; margin-top: 2px; font-size: .8rem; font-weight: 400; color: var(--muted); }
 .co-row i { font-style: normal; font-weight: 700; color: var(--workspace-accent); }
 .co-row:hover, .co-row:focus-visible { border-color: var(--workspace-accent); }
 .co-row.on { background: var(--workspace-selected); border-color: var(--workspace-accent); font-weight: 700; }

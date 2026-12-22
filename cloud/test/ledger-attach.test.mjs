@@ -44,6 +44,28 @@ test('only people on the company can get its photos; viewers cannot add; only lo
   assert.equal((await call(people.stranger, 'GET', path + '&id=' + made.data.id)).status, 403);
   assert.equal((await call(people.owner, 'GET', path + '&id=../../x')).status, 404);
 
+  // a second photo, deleted with its entry: only an editor can, and only that one goes
+  const second = (await call(people.owner, 'POST', path, photo)).data.id;
+  const del = '/api/attach/delete';
+  assert.equal((await call(null, 'POST', del, { file, ids: [second] })).status, 401);
+  assert.equal((await call(people.stranger, 'POST', del, { file, ids: [second] })).status, 403);
+  assert.equal((await call(people.viewer, 'POST', del, { file, ids: [second] })).status, 403);
+  assert.equal((await call(people.owner, 'GET', path + '&id=' + second)).status, 200);
+  assert.equal((await call(people.owner, 'POST', del, { file, ids: [second, '%', 'att:'] })).status, 200);
+  assert.equal((await call(people.owner, 'GET', path + '&id=' + second)).status, 404);
+  assert.equal((await call(people.owner, 'GET', path + '&id=' + made.data.id)).status, 200, 'the other photo stays');
+
+  // a restore puts a photo back under the id the books know; one that is still there is not overwritten
+  assert.deepEqual((await call(people.owner, 'POST', path, { ...photo, id: second })).data, { id: second });
+  assert.deepEqual((await call(people.owner, 'POST', path, { iv: photo.iv, ct: 'b3RoZXI=', id: second })).data, { id: second, had: true });
+  assert.deepEqual((await call(people.viewer, 'GET', path + '&id=' + second)).data, photo);
+  assert.equal((await call(people.owner, 'POST', path, { ...photo, id: '../../books' })).status, 400);
+  assert.equal((await call(people.viewer, 'POST', path, { ...photo, id: second })).status, 403);
+
+  // the company list says when each set of books was last saved, without needing its key
+  const listed = (await call(people.owner, 'GET', '/api/companies')).data.list[0];
+  assert.ok(Math.abs(listed.saved - Date.now()) < 60e3);
+
   const version = (await call(people.owner, 'GET', '/api/books/version?file=' + file)).data.version;
   assert.equal((await call(people.owner, 'POST', '/api/companies/delete', { file, version })).status, 200);
   assert.deepEqual(ledger.rows("SELECT name FROM blobs WHERE substr(name,1,4)='att:'"), []);

@@ -277,7 +277,7 @@
     try {
       const att = await storePhotos(pages);
       const row = record(ref);   // looked up again: the books may have been re-read while the photo was going up
-      if (!row) throw new Error('The entry is no longer in the books.');
+      if (!row) { if (window.ledgerPhotos.deleted) { window.ledgerPhotos.deleted([{ att }]); save(); } throw new Error('The entry is no longer in the books.'); }
       row.att = (row.att || []).concat(att);
       save();
       if (token === ST.token) ST.saved.photo = 'ok';
