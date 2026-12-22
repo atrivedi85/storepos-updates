@@ -71,7 +71,7 @@ jobs:
             entries=$(echo "$entries" | jq --arg p "$f" --arg s "$sha" '. + [{path:$p,mode:"100644",type:"blob",sha:$s}]')
           done
           tree=$(echo "$entries" | jq '{tree:.}' | gh api "repos/$GITHUB_REPOSITORY/git/trees" --input - --jq .sha)
-          gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state=success -f context=ios-screenshots -f description="$tree" >/dev/null
+          echo "SCREENSHOTS_TREE=$tree"   # read it from this log: gh api repos/OWNER/REPO/git/trees/<it>
       - name: Zip the Xcode project for testing on a phone with Xcode (no Apple membership needed)
         if: github.ref == 'refs/heads/main'
         env:
