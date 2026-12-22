@@ -584,6 +584,11 @@ div:hover > .flo-toast-drain,
   --color-gray-800: #1f3050;
   --color-gray-900: #16243a;
   --color-gray-950: #0f1b2d;
+  --color-indigo-200: #b4d2ff;
+  --color-indigo-300: var(--rd-blue-text);
+  --color-indigo-400: var(--rd-blue-text);
+  --color-indigo-500: var(--rd-blue);
+  --color-indigo-950: var(--rd-blue-tint);
   --color-slate-50: var(--color-gray-50);
   --color-slate-100: var(--color-gray-100);
   --color-slate-200: var(--color-gray-200);
@@ -595,12 +600,6 @@ div:hover > .flo-toast-drain,
   --color-slate-800: var(--color-gray-800);
   --color-slate-900: var(--color-gray-900);
   --color-slate-950: var(--color-gray-950);
-  --color-zinc-200: var(--color-gray-200);
-  --color-zinc-300: var(--color-gray-300);
-  --color-zinc-400: var(--color-gray-400);
-  --color-zinc-500: var(--color-gray-500);
-  --color-zinc-700: var(--color-gray-700);
-  --color-zinc-900: var(--color-gray-900);
 }
 
 html.dark::-webkit-scrollbar-thumb,
@@ -651,8 +650,9 @@ html.dark::-webkit-scrollbar-thumb:hover,
   }
 
   /* Light-only classes written without a dark: partner land on navy surfaces.
-   * :where() keeps these weaker than any explicit dark: variant. */
-  :where(.dark) .bg-white,
+   * :where() keeps these weaker than any explicit dark: variant. bg-white and
+   * text-gray-950 are left out on purpose: QR codes, switch knobs and paper
+   * receipt previews (which use zinc) must stay white with dark ink. */
   :where(.dark) .bg-gray-50,
   :where(.dark) .bg-slate-50,
   :where(.dark) .bg-neutral-50 {
@@ -671,15 +671,12 @@ html.dark::-webkit-scrollbar-thumb:hover,
     background-color: var(--rd-navy-outline);
   }
 
-  :where(.dark) .text-gray-950,
   :where(.dark) .text-gray-900,
   :where(.dark) .text-gray-800,
   :where(.dark) .text-gray-700,
   :where(.dark) .text-slate-900,
   :where(.dark) .text-slate-800,
-  :where(.dark) .text-slate-700,
-  :where(.dark) .text-zinc-900,
-  :where(.dark) .text-zinc-700 {
+  :where(.dark) .text-slate-700 {
     color: var(--foreground);
   }
 
@@ -688,9 +685,7 @@ html.dark::-webkit-scrollbar-thumb:hover,
   :where(.dark) .text-gray-400,
   :where(.dark) .text-slate-600,
   :where(.dark) .text-slate-500,
-  :where(.dark) .text-slate-400,
-  :where(.dark) .text-zinc-500,
-  :where(.dark) .text-zinc-400 {
+  :where(.dark) .text-slate-400 {
     color: var(--muted-foreground);
   }
 
@@ -703,8 +698,7 @@ html.dark::-webkit-scrollbar-thumb:hover,
   }
 
   :where(.dark) .border-gray-300,
-  :where(.dark) .border-gray-400,
-  :where(.dark) .border-zinc-300 {
+  :where(.dark) .border-gray-400 {
     border-color: var(--input);
   }
 

@@ -702,7 +702,7 @@ export default function FloorplanEditor({
           />
         ))}
         <div
-          className={`flex h-full w-full flex-col items-center justify-center gap-0.5 px-1 ${
+          className={`flex h-full w-full flex-col items-center justify-center gap-0.5 ${
             round ? 'rounded-full' : 'rounded-xl'
           } border-[3px] ${TABLE_TONE_STYLES[tone].surface} ${dragging ? 'shadow-2xl' : ''}`}
         >
@@ -858,10 +858,8 @@ export default function FloorplanEditor({
         >
           <button
             onClick={() => setActiveFloor(ALL_FLOORS)}
-            className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-all ${
-              overview
-                ? 'bg-card text-foreground shadow-sm'
-                : 'text-muted-foreground hover:text-foreground'
+            className={`flex min-h-12 items-center gap-1.5 rounded-lg px-4 text-base font-semibold transition-colors ${
+              overview ? 'bg-brand text-white' : 'text-muted-foreground hover:text-foreground'
             }`}
           >
             <LayoutGrid size={14} /> {t('floorplanAllFloors')}
@@ -877,14 +875,14 @@ export default function FloorplanEditor({
                 key={f || 'unassigned'}
                 ref={menuOpen ? floorMenuRef : undefined}
                 className={`relative flex items-center gap-0.5 rounded-lg ${
-                  !overview && f === floor ? 'bg-card shadow-sm' : ''
+                  !overview && f === floor ? 'bg-brand' : ''
                 }`}
               >
                 <button
                   onClick={() => setActiveFloor(f)}
-                  className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-all ${
+                  className={`flex min-h-12 items-center gap-1.5 rounded-lg px-4 text-base font-semibold transition-colors ${
                     !overview && f === floor
-                      ? 'text-foreground'
+                      ? 'text-white'
                       : 'text-muted-foreground hover:text-foreground'
                   }`}
                   title={f === '' ? t('floorplanUnassignedHint') : undefined}
@@ -892,9 +890,9 @@ export default function FloorplanEditor({
                   {label}
                   {count > 0 && (
                     <span
-                      className={`rounded-full px-1.5 text-[10px] font-semibold ${
+                      className={`rounded-full px-2 text-sm font-semibold ${
                         !overview && f === floor
-                          ? 'bg-muted text-foreground'
+                          ? 'bg-white/20 text-white'
                           : 'bg-card/70 text-muted-foreground'
                       }`}
                     >
@@ -914,7 +912,7 @@ export default function FloorplanEditor({
                         e.stopPropagation();
                         setFloorMenuFor((cur) => (cur === f ? null : f));
                       }}
-                      className={`flex h-7 w-7 items-center justify-center rounded-md transition-colors ${
+                      className={`touch-target rounded-lg transition-colors ${
                         menuOpen
                           ? 'bg-muted text-foreground'
                           : 'text-muted-foreground hover:bg-muted hover:text-foreground'
@@ -935,7 +933,7 @@ export default function FloorplanEditor({
                             setFloorMenuFor(null);
                             setFloorRenameOpen({ from: f, to: f });
                           }}
-                          className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-start text-sm text-foreground hover:bg-muted"
+                          className="flex min-h-12 w-full items-center gap-2 rounded-lg px-3 text-start text-base text-foreground hover:bg-muted"
                         >
                           <Pencil size={14} /> {t('renameFloor')}
                         </button>
@@ -946,7 +944,7 @@ export default function FloorplanEditor({
                             setFloorMenuFor(null);
                             setFloorDeleteTarget(f);
                           }}
-                          className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-start text-sm text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40"
+                          className="flex min-h-12 w-full items-center gap-2 rounded-lg px-3 text-start text-base text-rd-red-text hover:bg-rd-red-tint"
                         >
                           <Trash2 size={14} /> {t('deleteFloor')}
                         </button>
@@ -964,7 +962,7 @@ export default function FloorplanEditor({
                 setFloorForm({ name: '', tableName: suggestName(), capacity: '4' });
                 setFloorFormOpen(true);
               }}
-              className="flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-sm font-medium text-muted-foreground hover:text-brand"
+              className="flex items-center gap-1 min-h-12 rounded-lg px-4 text-base font-semibold text-muted-foreground hover:text-brand"
               title={t('addFloor')}
             >
               <Plus size={14} /> {t('addFloor')}
@@ -973,7 +971,9 @@ export default function FloorplanEditor({
         </div>
         <div className="flex items-center gap-2">
           <div
-            className="flex items-center gap-1 rounded-xl bg-muted/50 p-1 border border-border"
+            className={`items-center gap-1 rounded-xl bg-muted/50 p-1 border border-border ${
+              edit ? 'flex' : 'hidden'
+            }`}
             role="group"
             aria-label={t('floorplanCanvasSize')}
           >
@@ -981,7 +981,7 @@ export default function FloorplanEditor({
               onClick={() => setCanvasMode('auto')}
               className={`flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-all ${
                 canvasMode === 'auto'
-                  ? 'bg-card text-foreground shadow-sm'
+                  ? 'bg-brand text-white'
                   : 'text-muted-foreground hover:text-foreground'
               }`}
               title={t('floorplanAutoHint')}
@@ -993,9 +993,7 @@ export default function FloorplanEditor({
               className={`flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs ${
                 edit ? 'cursor-text' : 'cursor-not-allowed'
               } ${
-                canvasMode === 'custom' && edit
-                  ? 'bg-card text-foreground shadow-sm'
-                  : 'text-muted-foreground'
+                canvasMode === 'custom' && edit ? 'bg-brand text-white' : 'text-muted-foreground'
               }`}
               title={edit ? t('floorplanCustomHint') : t('floorplanCustomLockedHint')}
               onClick={() => edit && setCanvasMode('custom')}
@@ -1140,13 +1138,13 @@ export default function FloorplanEditor({
         </div>
       ) : (
         <>
-          <p className="mb-3 text-sm text-muted-foreground">{t('floorplanHint')}</p>
+          {edit && <p className="mb-3 text-sm text-muted-foreground">{t('floorplanHint')}</p>}
 
           <div
             ref={canvasRef}
             data-testid="floorplan-canvas"
             className={`relative mx-auto w-full overflow-hidden rounded-2xl border border-border bg-card/50 text-muted-foreground/30 shadow-inner ${
-              canvasMode === 'auto' ? 'max-w-3xl' : ''
+              canvasMode === 'auto' ? 'max-w-5xl' : ''
             }`}
             style={{
               aspectRatio: aspectNum,
@@ -1266,9 +1264,7 @@ export default function FloorplanEditor({
                   <Ltr>{actionTable.name}</Ltr>
                 </p>
                 <div className="flex items-center gap-2 mt-0.5">
-                  <p
-                    className={`text-base font-semibold ${statusText[actionTable.status]}`}
-                  >
+                  <p className={`text-base font-semibold ${statusText[actionTable.status]}`}>
                     {t(TABLE_STATUS_LABEL_KEYS[actionTable.status])} · {seats(actionTable.capacity)}
                   </p>
                   {actionTable.status === 'occupied' &&

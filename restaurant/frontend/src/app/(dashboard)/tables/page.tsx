@@ -508,13 +508,13 @@ export default function TablesPage() {
                 setView('list');
                 setLayoutMode(false);
               }}
-              className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-all ${
+              className={`flex min-h-12 items-center gap-2 rounded-lg px-4 text-base font-semibold transition-colors ${
                 view === 'list'
-                  ? 'bg-card text-foreground shadow'
+                  ? 'bg-brand text-white'
                   : 'text-muted-foreground hover:text-foreground'
               }`}
             >
-              <List size={14} /> {tTables('floorplanViewList')}
+              <List size={18} /> {tTables('floorplanViewList')}
             </button>
             <button
               data-tour="tables-view-plan"
@@ -522,18 +522,19 @@ export default function TablesPage() {
                 setView('plan');
                 setLayoutMode(false);
               }}
-              className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-all ${
+              className={`flex min-h-12 items-center gap-2 rounded-lg px-4 text-base font-semibold transition-colors ${
                 view === 'plan'
-                  ? 'bg-card text-foreground shadow'
+                  ? 'bg-brand text-white'
                   : 'text-muted-foreground hover:text-foreground'
               }`}
             >
-              <MapPinned size={14} /> {tTables('floorplanViewPlan')}
+              <MapPinned size={18} /> {tTables('floorplanViewPlan')}
             </button>
           </div>
           {view === 'plan' && !layoutMode && canManageTables && (
             <Button
               data-tour="tables-edit-layout"
+              size="touch"
               variant="outline"
               onClick={() => setLayoutMode(true)}
               aria-pressed={layoutMode}
@@ -542,23 +543,23 @@ export default function TablesPage() {
             </Button>
           )}
           {layoutMode && (
-            <Button variant="outline" onClick={() => setLayoutMode(false)}>
+            <Button size="touch" variant="outline" onClick={() => setLayoutMode(false)}>
               {tTables('backToPlan')}
             </Button>
           )}
           {view === 'list' && canReadOrders && (
-            <label className="flex items-center gap-2 text-sm text-muted-foreground cursor-pointer select-none">
+            <label className="flex min-h-12 items-center gap-2 text-base text-foreground cursor-pointer select-none">
               <input
                 type="checkbox"
                 checked={showDetails}
                 onChange={toggleDetails}
-                className="w-4 h-4 rounded border-gray-300 dark:border-border text-brand focus:ring-brand"
+                className="size-6 rounded border-input text-brand focus:ring-brand"
               />
               {tTables('showOrderDetails')}
             </label>
           )}
           {view === 'list' && canManageTables && (
-            <Button data-tour="tables-add" onClick={() => openCreate()}>
+            <Button size="touch" data-tour="tables-add" onClick={() => openCreate()}>
               <Plus size={16} className="me-1" /> {tTables('addTable')}
             </Button>
           )}

@@ -1004,16 +1004,16 @@ export default function CartPanel({
                   </div>
                   {isActive && (
                     <div className="flex items-center gap-1 px-2 pb-2">
-                    <button
-                      type="button"
-                      data-testid="cart-item-remove-btn"
-                      onClick={() => cart.removeItem(item.id)}
-                      className="touch-target h-12 w-12 min-h-12 min-w-12 shrink-0 rounded-lg text-rd-red-text transition-colors hover:bg-rd-red-tint active:bg-rd-red-tint"
-                      aria-label={t('remove')}
-                      title={t('remove')}
-                    >
-                      <Trash2 size={18} />
-                    </button>
+                      <button
+                        type="button"
+                        data-testid="cart-item-remove-btn"
+                        onClick={() => cart.removeItem(item.id)}
+                        className="touch-target h-12 w-12 min-h-12 min-w-12 shrink-0 rounded-lg text-rd-red-text transition-colors hover:bg-rd-red-tint active:bg-rd-red-tint"
+                        aria-label={t('remove')}
+                        title={t('remove')}
+                      >
+                        <Trash2 size={18} />
+                      </button>
                       <div className="ms-auto flex items-center gap-1 shrink-0">
                         {canOverridePrice && (
                           <button
@@ -1114,7 +1114,10 @@ export default function CartPanel({
           </span>
           <span className="ms-auto flex flex-col items-end gap-1 min-w-0">
             <span className="text-sm font-semibold text-muted-foreground">{t('subtotal')}</span>
-            <span data-testid="cart-subtotal" className="text-[32px] leading-none font-bold text-foreground tabular-nums">
+            <span
+              data-testid="cart-subtotal"
+              className="text-[32px] leading-none font-bold text-foreground tabular-nums"
+            >
               {fmt(cart.subtotal())}
             </span>
           </span>

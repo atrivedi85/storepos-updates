@@ -36,7 +36,13 @@ type Props = {
   floatingClassName?: string;
 };
 
-export function SoundAlertCenter({ transport, surface, snapshot, inStatusBar = false, floatingClassName }: Props) {
+export function SoundAlertCenter({
+  transport,
+  surface,
+  snapshot,
+  inStatusBar = false,
+  floatingClassName,
+}: Props) {
   const t = useTranslations('sounds');
   const [alerts, setAlerts] = useState<ActiveAlert[]>([]);
   const [ready, setReady] = useState(
@@ -208,7 +214,7 @@ export function SoundAlertCenter({ transport, surface, snapshot, inStatusBar = f
         // Below dialogs and drawers, so it never covers their actions.
         className={`fixed z-30 flex gap-2 ${
           inStatusBar
-            ? 'bottom-0.5 start-1/3 flex-col items-start'
+            ? 'bottom-0.5 start-[42%] flex-col items-start'
             : (floatingClassName ?? 'bottom-3 end-3 flex-col items-end')
         }`}
       >
@@ -265,7 +271,7 @@ export function SoundAlertCenter({ transport, surface, snapshot, inStatusBar = f
               type="button"
               onClick={() => void soundEngine().unlock().then(setReady)}
               className={`rounded-full bg-amber-500 font-semibold text-black shadow dark:bg-amber-500/20 dark:text-amber-300 dark:border dark:border-amber-400/35 dark:hover:bg-amber-500/30 transition-colors ${
-                inStatusBar ? 'px-3 py-1 text-xs' : 'px-4 py-2 text-sm'
+                inStatusBar ? 'px-2 py-1 text-xs' : 'px-4 py-2 text-sm'
               }`}
             >
               {t('enable')}

@@ -154,24 +154,24 @@ export function KdsHeader({
           )}
 
           {DARK_ONLY !== true && (
-          <button
-            type="button"
-            data-testid="kds-theme-toggle"
-            onClick={() => {
-              const currentDark = resolveEffectiveKdsDark(useThemeMode.getState().mode);
-              const nextMode: 'light' | 'dark' = currentDark ? 'light' : 'dark';
-              selectMode(nextMode);
-              persistKdsThemeOverride(nextMode);
-              if (typeof document !== 'undefined') {
-                document.documentElement?.classList?.toggle('dark', nextMode === 'dark');
-              }
-            }}
-            className="touch-target p-2 hover:bg-muted rounded-lg text-muted-foreground hover:text-foreground ms-1"
-            title={themeLabel}
-            aria-label={themeLabel}
-          >
-            {isDark ? <Sun size={22} /> : <Moon size={22} />}
-          </button>
+            <button
+              type="button"
+              data-testid="kds-theme-toggle"
+              onClick={() => {
+                const currentDark = resolveEffectiveKdsDark(useThemeMode.getState().mode);
+                const nextMode: 'light' | 'dark' = currentDark ? 'light' : 'dark';
+                selectMode(nextMode);
+                persistKdsThemeOverride(nextMode);
+                if (typeof document !== 'undefined') {
+                  document.documentElement?.classList?.toggle('dark', nextMode === 'dark');
+                }
+              }}
+              className="touch-target p-2 hover:bg-muted rounded-lg text-muted-foreground hover:text-foreground ms-1"
+              title={themeLabel}
+              aria-label={themeLabel}
+            >
+              {isDark ? <Sun size={22} /> : <Moon size={22} />}
+            </button>
           )}
 
           <button

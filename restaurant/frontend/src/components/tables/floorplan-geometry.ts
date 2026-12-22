@@ -79,6 +79,7 @@ export function computeCanvasAspect(placed: Table[]): number {
   const h = Math.max(maxY - minY + PAD * 2, 40); // floor: at least 40% tall
   const aspect = w / h;
   if (aspect > 16 / 10) return 16 / 10;
-  if (aspect < 1) return 1;
+  // Counter screens are wide, so a tall plan is drawn at 4:3 and its tables stay finger-size.
+  if (aspect < 4 / 3) return 4 / 3;
   return aspect;
 }

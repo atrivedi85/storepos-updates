@@ -151,7 +151,7 @@ export default function TagBadge({ tag }: { tag: string }) {
   const cfg = TAG_CONFIG[canonical] ?? {
     color: 'text-muted-foreground',
     bg: 'bg-muted',
-    dot: 'bg-gray-400',
+    dot: 'bg-rd-outline',
   };
   // Known tags translate through the typed map; custom tags render their
   // formatted name directly without an unchecked runtime translation key.

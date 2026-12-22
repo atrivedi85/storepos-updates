@@ -413,7 +413,9 @@ async function main() {
       'string',
       'the table list says when the open order has a printed, unpaid bill',
     );
-    db.prepare("UPDATE bills SET payment_status = 'paid' WHERE bill_number = 'BILL-TABLE-MARK'").run();
+    db.prepare(
+      "UPDATE bills SET payment_status = 'paid' WHERE bill_number = 'BILL-TABLE-MARK'",
+    ).run();
     assertEqualOrThrow(await billMarkOnTable(), null, 'a paid bill no longer marks the table');
     db.prepare("DELETE FROM bills WHERE bill_number = 'BILL-TABLE-MARK'").run();
     db.prepare("UPDATE orders SET status = 'completed' WHERE id = ?").run(

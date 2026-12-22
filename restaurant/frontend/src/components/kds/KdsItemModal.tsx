@@ -128,10 +128,7 @@ export function KdsItemModal({
                     {statusLabel(s)}
                   </div>
                   {i < STATUS_ORDER.length - 1 && (
-                    <ChevronRight
-                      size={12}
-                      className="text-muted-foreground shrink-0 rtl-flip"
-                    />
+                    <ChevronRight size={12} className="text-muted-foreground shrink-0 rtl-flip" />
                   )}
                 </div>
               );

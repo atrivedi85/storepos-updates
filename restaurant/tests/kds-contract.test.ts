@@ -1441,7 +1441,11 @@ async function main() {
     );
     db.prepare("UPDATE settings SET value = '30' WHERE key = 'kds_warn_minutes'").run();
     const brokenPair = await request(app).get('/api/settings/kds').set(authHeader);
-    assertEqualOrThrow(ageOf(brokenPair.body), '8/15', 'an impossible stored pair reads as 8 and 15');
+    assertEqualOrThrow(
+      ageOf(brokenPair.body),
+      '8/15',
+      'an impossible stored pair reads as 8 and 15',
+    );
   } finally {
     closeDatabase();
     fs.rmSync(testDir, { recursive: true, force: true });

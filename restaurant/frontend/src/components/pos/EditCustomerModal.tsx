@@ -139,7 +139,7 @@ export default function EditCustomerModal({ customer, onClose, onSaved }: Props)
           <button
             onClick={onClose}
             disabled={saving}
-            className="touch-target rounded-full text-gray-400 hover:text-muted-foreground active:bg-muted"
+            className="touch-target rounded-full text-muted-foreground hover:text-muted-foreground active:bg-muted"
             aria-label={t('close')}
           >
             <X size={20} />

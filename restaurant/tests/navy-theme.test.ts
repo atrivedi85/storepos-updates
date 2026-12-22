@@ -88,6 +88,12 @@ for (const file of [
 }
 console.log('ok   dark is the only look and the choosers are hidden');
 
+// QR codes, switch knobs and paper receipt previews must stay truly white with dark ink.
+for (const kept of ['.bg-white', '.text-gray-950', '.text-zinc-900']) {
+  assert.ok(!css.includes(`:where(.dark) ${kept}`), `${kept} is not recoloured for navy`);
+}
+console.log('ok   white paper, QR codes and switch knobs keep their white');
+
 const touchTarget = css.match(/\.touch-target \{([^}]+)\}/)?.[1] ?? '';
 assert.match(touchTarget, /min-height: 48px;\s*min-width: 48px;/, 'touch floor is 48px');
 const button = read('components/ui/button.tsx');

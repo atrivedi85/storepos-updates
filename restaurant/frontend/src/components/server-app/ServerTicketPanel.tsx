@@ -57,36 +57,12 @@ const STEP_CLASS =
 
 function itemStatusIcon(status: string, t: (key: ServerAppKey) => string) {
   if (status === 'preparing')
-    return (
-      <Flame
-        size={18}
-        className="text-rd-blue-text"
-        aria-label={t('statusPreparing')}
-      />
-    );
+    return <Flame size={18} className="text-rd-blue-text" aria-label={t('statusPreparing')} />;
   if (status === 'ready')
-    return (
-      <Bell
-        size={18}
-        className="text-rd-amber"
-        aria-label={t('statusReady')}
-      />
-    );
+    return <Bell size={18} className="text-rd-amber" aria-label={t('statusReady')} />;
   if (status === 'served')
-    return (
-      <CheckCircle2
-        size={18}
-        className="text-rd-green-text"
-        aria-label={t('statusServed')}
-      />
-    );
-  return (
-    <Circle
-      size={18}
-      className="text-muted-foreground"
-      aria-label={t('statusWaiting')}
-    />
-  );
+    return <CheckCircle2 size={18} className="text-rd-green-text" aria-label={t('statusServed')} />;
+  return <Circle size={18} className="text-muted-foreground" aria-label={t('statusWaiting')} />;
 }
 
 /** The table's ticket: what the kitchen already has, then the new items not sent yet. */

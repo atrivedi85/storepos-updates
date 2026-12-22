@@ -22,9 +22,7 @@ export function useOpenCheckLine(items: CartItem[]) {
     setSeen(current);
     if (touched) setChosenId(touched.id);
   }
-  const openLineId = items.some((i) => i.id === chosenId)
-    ? chosenId
-    : (items.at(-1)?.id ?? null);
+  const openLineId = items.some((i) => i.id === chosenId) ? chosenId : (items.at(-1)?.id ?? null);
   return { openLineId, openLine: setChosenId };
 }
 

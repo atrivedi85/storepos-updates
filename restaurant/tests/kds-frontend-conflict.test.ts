@@ -222,7 +222,11 @@ async function runTests() {
     );
 
     // Tickets change colour as they wait, using the limits from settings.
-    const { kdsAgeStage, parseKdsAgeLimits, useKdsAgeStore } = require('../frontend/src/lib/kds-age');
+    const {
+      kdsAgeStage,
+      parseKdsAgeLimits,
+      useKdsAgeStore,
+    } = require('../frontend/src/lib/kds-age');
     const { KdsTicket, mentionsAllergy } = require('../frontend/src/components/kds/KdsTicket');
     const limits = { warn: 8, late: 15 };
     const minute = 60_000;
@@ -415,8 +419,8 @@ async function runTests() {
     );
     assert.match(
       loginMarkup,
-      /text-xs text-slate-700 dark:text-slate-300 text-center mt-6/,
-      'KdsLoginForm login hint uses WCAG AA slate text classes',
+      /text-xs text-muted-foreground text-center mt-6/,
+      'KdsLoginForm login hint uses the readable muted text colour',
     );
 
     for (const key of ['dine_in', 'takeaway', 'delivery', 'online']) {

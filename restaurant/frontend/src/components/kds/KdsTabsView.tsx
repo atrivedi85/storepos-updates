@@ -98,9 +98,7 @@ export function KdsTabsView({ orders, updating, updateItemStatus }: KdsTabsViewP
               {statusLabel(status)}
               <span
                 className={`min-w-7 rounded-full px-2 py-0.5 text-center text-sm font-bold tabular-nums ${
-                  isActive
-                    ? 'bg-white/20 text-white'
-                    : 'bg-background text-foreground'
+                  isActive ? 'bg-white/20 text-white' : 'bg-background text-foreground'
                 }`}
               >
                 {count}

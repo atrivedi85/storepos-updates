@@ -41,15 +41,7 @@ function chairLayout(capacity: number) {
   return { top: Math.ceil(rest / 2), bottom: Math.floor(rest / 2), sides };
 }
 
-function TableGlyph({
-  name,
-  capacity,
-  tone,
-}: {
-  name: string;
-  capacity: number;
-  tone: TableTone;
-}) {
+function TableGlyph({ name, capacity, tone }: { name: string; capacity: number; tone: TableTone }) {
   const { top, bottom, sides } = chairLayout(capacity);
   const chair = `${TABLE_TONE_STYLES[tone].dot} opacity-60`;
   const row = (count: number) => (
@@ -183,16 +175,14 @@ export default function TableFloorView({
           {chairs.map((c, i) => (
             <span
               key={i}
-              className={`absolute h-[11px] w-[11px] -translate-x-1/2 -translate-y-1/2 rounded-full border transition-colors ${
-                `${TABLE_TONE_STYLES[tone].dot} border-transparent ${
-                  tone === 'available' ? 'opacity-40' : 'opacity-80'
-                }`
-              }`}
+              className={`absolute h-[11px] w-[11px] -translate-x-1/2 -translate-y-1/2 rounded-full border transition-colors ${`${TABLE_TONE_STYLES[tone].dot} border-transparent ${
+                tone === 'available' ? 'opacity-40' : 'opacity-80'
+              }`}`}
               style={{ left: c.x, top: c.y }}
             />
           ))}
           <div
-            className={`flex h-full w-full flex-col items-center justify-center gap-0.5 px-1 ${
+            className={`flex h-full w-full flex-col items-center justify-center gap-0.5 ${
               round ? 'rounded-full' : 'rounded-xl'
             } border-[3px] ${TABLE_TONE_STYLES[tone].surface}`}
           >

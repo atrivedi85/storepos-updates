@@ -149,8 +149,10 @@ export function KdsKanbanBoard({ orders, updating, updateItemStatus }: KdsKanban
         ]}
         onDragEnd={handleDragEnd}
       >
-        <div data-testid="kds-board"
-          className="flex min-h-0 flex-1 gap-3 overflow-x-auto portrait:max-lg:grid portrait:max-lg:auto-rows-fr portrait:max-lg:grid-cols-2">
+        <div
+          data-testid="kds-board"
+          className="flex min-h-0 flex-1 gap-3 overflow-x-auto portrait:max-lg:grid portrait:max-lg:auto-rows-fr portrait:max-lg:grid-cols-2"
+        >
           {STATUS_ORDER.map((status) => {
             const groups = groupsByStatus[status];
             return (
@@ -279,9 +281,7 @@ function VoidedColumn({
           {count}
         </span>
       </div>
-      <div
-        className="min-h-0 flex-1 space-y-2.5 overflow-y-auto p-2"
-      >
+      <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto p-2">
         {groups.map(({ order, items }) => (
           <KdsTicket
             key={order.id}

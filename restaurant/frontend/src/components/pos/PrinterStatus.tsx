@@ -39,7 +39,7 @@ const STATUS_CONFIG: Record<
 > = {
   disconnected: {
     labelKey: 'printerNoPrinter',
-    color: 'text-gray-400',
+    color: 'text-muted-foreground',
     Icon: Printer,
   },
   connecting: {
@@ -196,7 +196,7 @@ export default function PrinterStatus() {
           <div className="px-2 py-1.5 text-xs text-muted-foreground border-b border-border">
             <p className="font-medium text-foreground truncate flex items-center gap-1.5">
               <span
-                className={`w-1.5 h-1.5 rounded-full ${isConfiguredOnly ? 'bg-gray-400' : 'bg-green-500'}`}
+                className={`w-1.5 h-1.5 rounded-full ${isConfiguredOnly ? 'bg-rd-outline' : 'bg-green-500'}`}
               />
               {hardwarePrinter.name}
             </p>

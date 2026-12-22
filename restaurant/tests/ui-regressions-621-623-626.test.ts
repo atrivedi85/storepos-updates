@@ -436,7 +436,8 @@ async function run() {
       'the last line added is the open one',
     );
     assert.ok(
-      openLine.indexOf('data-testid="cart-item-remove-btn"') > openLine.indexOf('>House Beans</p>') &&
+      openLine.indexOf('data-testid="cart-item-remove-btn"') >
+        openLine.indexOf('>House Beans</p>') &&
         openLine.indexOf('data-testid="cart-item-remove-btn"') <
           openLine.indexOf('aria-label="Override price"'),
       'the open line puts the delete button on its control row, at the far end from the quantity stepper',
@@ -444,7 +445,9 @@ async function run() {
     const box48 = 'touch-target h-12 w-12 min-h-12 min-w-12';
     assert.match(
       openLine,
-      new RegExp(`data-testid="cart-item-remove-btn"[^>]*class="${box48} shrink-0 rounded-lg text-rd-red-text`),
+      new RegExp(
+        `data-testid="cart-item-remove-btn"[^>]*class="${box48} shrink-0 rounded-lg text-rd-red-text`,
+      ),
       'rendered CartPanel delete button uses red styling and a 48px touch target box',
     );
     assert.doesNotMatch(

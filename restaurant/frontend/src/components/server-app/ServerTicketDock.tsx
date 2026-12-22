@@ -18,7 +18,13 @@ export interface ServerSendBarProps {
 function SendButton({ sending, disabled, addsToOrder, onSend }: Omit<ServerSendBarProps, 'total'>) {
   const t = useTranslations('serverApp');
   return (
-    <Button type="button" size="2xl" onClick={onSend} disabled={disabled} className="flex-1 px-3 leading-tight whitespace-normal">
+    <Button
+      type="button"
+      size="2xl"
+      onClick={onSend}
+      disabled={disabled}
+      className="flex-1 px-3 leading-tight whitespace-normal"
+    >
       <Send />
       {sending ? t('sending') : addsToOrder ? t('addToOrder') : t('sendToKitchen')}
     </Button>
@@ -73,7 +79,7 @@ export function ServerTicketDock({
               </span>
             )}
           </span>
-          <span className="min-w-0 flex-1 ps-2">
+          <span className="min-w-0 flex-1 sm:ps-2">
             <span className="hidden truncate text-sm leading-tight text-muted-foreground sm:block">
               {t('currentTicket')}
               {sentItemCount > 0 && (
@@ -83,11 +89,15 @@ export function ServerTicketDock({
                 </>
               )}
             </span>
-            <span className="block truncate text-2xl font-bold leading-tight tabular-nums">
+            <span className="block truncate text-xl font-bold leading-tight sm:text-2xl tabular-nums">
               <Ltr>{total}</Ltr>
             </span>
           </span>
-          <ChevronUp size={24} aria-hidden="true" className="shrink-0 text-muted-foreground" />
+          <ChevronUp
+            size={24}
+            aria-hidden="true"
+            className="hidden shrink-0 text-muted-foreground sm:block"
+          />
         </button>
       </DrawerTrigger>
       <SendButton {...send} />

@@ -134,7 +134,7 @@ export default function CreateCustomerModal({
           <button
             onClick={onClose}
             disabled={saving}
-            className="touch-target rounded-full text-gray-400 hover:text-muted-foreground active:bg-muted disabled:opacity-50"
+            className="touch-target rounded-full text-muted-foreground hover:text-muted-foreground active:bg-muted disabled:opacity-50"
             aria-label={t('close')}
           >
             <X size={20} />
