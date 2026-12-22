@@ -19,7 +19,7 @@ if (ENGINE === 'webkit') process.env.QA_PLAIN_COOKIES = '1';
 let passed = 0; const ok = (c, m) => { assert.ok(c, m); passed++; console.log('PASS ' + m); };
 
 const browser = await playwright[ENGINE].launch(ENGINE === 'chromium' ? { args: ['--no-sandbox'] } : {});
-const phone = () => browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, colorScheme: 'dark', bypassCSP: !!process.env.QA_BYPASS_CSP });
+const phone = () => browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, colorScheme: 'dark', bypassCSP: !!process.env.QA_BYPASS_CSP, ...(process.env.QA_BYPASS_CSP ? { reducedMotion: 'reduce' } : {}) });   // old headless engines do not move sliding panels
 const until = async (page, fn, ms = 20000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await page.evaluate(fn).catch(() => false)) return true; await page.waitForTimeout(150); } return false; };   // waitForFunction uses eval, which the pages forbid in older engines
 const fontPx = (page, sel) => page.locator(sel).first().evaluate(e => parseFloat(getComputedStyle(e).fontSize));
 
@@ -72,7 +72,8 @@ const PW = 'correct horse battery';
   await page.evaluate(() => { document.documentElement.style.fontSize = '14px'; });
   ok(await fontPx(page, '#q') >= 16, 'TrivediAI: the message box stays 16px with small iPhone text');
   await page.setViewportSize({ width: 667, height: 375 });   // a small phone turned sideways
-  await page.reload(); await page.locator('#q').waitFor();
+  await page.goto(h.url + '/ai/');
+  await page.locator('#q').waitFor({ timeout: 20000 }).catch(async e => { await page.screenshot({ path: 'qa-out/fail-ai.png' }).catch(() => {}); console.log(await page.evaluate(() => document.body.innerText.slice(0, 500))); throw e; });
   const back = await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor);
   ok(back === 'rgb(38, 38, 36)' || back === 'rgb(15, 21, 34)', 'TrivediAI: the page behind the chat is dark (' + back + ')');
   const menu = page.locator('.top button[aria-label*=chats i], .top button[aria-label*=menu i], #menu').first();
@@ -80,6 +81,7 @@ const PW = 'correct horse battery';
   await page.waitForTimeout(400);
   await page.locator('#setBtn').scrollIntoViewIfNeeded();
   const b = await page.locator('#setBtn').boundingBox();
+  if (!(b && b.y >= 0 && b.y + b.height <= 376)) { await page.screenshot({ path: 'qa-out/fail-settings.png' }).catch(() => {}); console.log(JSON.stringify(b), await page.evaluate(() => { const s = document.querySelector('.dk .side'); return [document.documentElement.className, document.querySelector('.dk').className, s.scrollHeight, s.clientHeight, s.scrollTop, getComputedStyle(s).overflowY, innerWidth, innerHeight].join(' '); })); }
   ok(b && b.y >= 0 && b.y + b.height <= 376, 'TrivediAI: Settings can be reached on a phone turned sideways');
   await c.close();
 }

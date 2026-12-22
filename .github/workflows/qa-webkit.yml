@@ -45,6 +45,7 @@ jobs:
       - name: Checks for the fixes, in WebKit
         if: always()
         run: |
+          mkdir -p qa-out
           if [ -f cloud/test/webkit/fixes.mjs ]; then ENGINE=webkit node --no-warnings --import ./cloud/test/hooks.mjs cloud/test/webkit/fixes.mjs 2>&1 | tee qa-out/fixes.txt; fi
       - uses: actions/upload-artifact@v4
         if: always()

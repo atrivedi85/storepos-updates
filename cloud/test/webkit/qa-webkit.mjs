@@ -181,7 +181,7 @@ const SHIM = fs.existsSync(shimFile) ? fs.readFileSync(shimFile, 'utf8').replace
 async function open(cfg, { init, initArg, tool } = {}) {
   const d = cfg.dev;
   const size = cfg.land ? { width: d.h, height: d.w } : { width: d.w, height: d.h };
-  const ctx = await browser.newContext({ viewport: size, hasTouch: true, ...(ENGINE !== 'firefox' ? { isMobile: true } : {}), deviceScaleFactor: 1, colorScheme: 'dark', acceptDownloads: true, bypassCSP: !!process.env.QA_BYPASS_CSP,   // old Playwright's waiting uses eval
+  const ctx = await browser.newContext({ viewport: size, hasTouch: true, ...(ENGINE !== 'firefox' ? { isMobile: true } : {}), deviceScaleFactor: 1, colorScheme: 'dark', acceptDownloads: true, bypassCSP: !!process.env.QA_BYPASS_CSP, ...(process.env.QA_BYPASS_CSP ? { reducedMotion: 'reduce' } : {}),   // old Playwright's waiting uses eval
     userAgent: cfg.app ? UA_APP(d) + (tool === 'pdf' ? ' PdfStudioIOS/1.0' : '') : d.phone ? UA_IPHONE : UA_IPAD });
   await ctx.addInitScript(({ sa, app }) => {
     const set = () => { const r = document.documentElement; if (!r) return false; for (const [k, v] of Object.entries(sa)) r.style.setProperty('--qa-sa-' + k, v + 'px'); if (app) { r.style.setProperty('--app-bottom-inset', '40px'); r.style.setProperty('--host-bottom-inset', '40px'); } return true; };
