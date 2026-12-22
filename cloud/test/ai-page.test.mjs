@@ -19,7 +19,7 @@ const until = async (fn, ms = 4000) => { const t0 = Date.now(); while (Date.now(
 // Opens the page as a signed-in owner whose Mac can make pictures. `parts` are the answers /api/tai/part gives, in order.
 async function openPage(parts, opts = {}) {
   const errors = [], calls = [];
-  const onRej = e => errors.push('unhandledRejection: ' + (e && e.message || e)), onExc = e => errors.push('uncaughtException: ' + (e && e.message || e));
+  const onRej = e => errors.push('unhandledRejection: ' + (e && e.stack || e)), onExc = e => errors.push('uncaughtException: ' + (e && e.message || e));
   process.on('unhandledRejection', onRej); process.on('uncaughtException', onExc);
   const vc = new VirtualConsole(); vc.on('jsdomError', e => errors.push('jsdomError: ' + (e.detail && e.detail.message || e.message)));
   const dom = new JSDOM(html.replace(/<script src="app.js[^"]*"><\/script>/, ''), { url: opts.url || 'https://trivedipos.com/ai/', runScripts: 'outside-only', pretendToBeVisual: true, virtualConsole: vc });
@@ -433,7 +433,7 @@ test('owner\'s apps: window.trivediAI opens history, goes back, focuses the box 
     h.focusComposer(); assert.equal(p.w.document.activeElement.id, 'q');
     assert.equal(h.shareIn('from another app', [{ name: 'note.txt', mime: 'text/plain', b64: Buffer.from('abc').toString('base64') }]), true);
     assert.equal(q1(p, '#q').value, 'from another app');
-    assert.ok(await until(() => q1(p, '#att').textContent.includes('note.txt')), 'the shared file is not attached');
+    assert.ok(await until(() => /note\.txt.*letters/.test(q1(p, '#att').textContent)), 'the shared file is not attached');   // wait until it is read, so nothing is still running when the page closes
     assert.equal(h.newChat(), true);
     assert.deepEqual(said, []);
     assert.deepEqual(p.errors, []);
