@@ -1,5 +1,6 @@
 'use client';
 
+import { upstreamServicesEnabled } from '@shared/our-build';
 import { useCallback, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { useTranslations } from 'use-intl';
@@ -68,6 +69,8 @@ export default function OnlineOrderingSettingsTab({ isActive }: { isActive: bool
     }
   };
 
+  // The hosted ordering gateway (and the customer page and table codes that need it) is off in our build.
+  const upstream = upstreamServicesEnabled();
   return (
     <SettingsTabShell>
       {settings && (
@@ -127,21 +130,27 @@ export default function OnlineOrderingSettingsTab({ isActive }: { isActive: bool
           <Button onClick={() => void save()}>{tCommon('save')}</Button>
         </SettingsSectionCard>
       )}
-      <GatewayCard
-        isActive={isActive}
-        onDomainChange={() => setDomainRevision((count) => count + 1)}
-      />
+      {upstream && (
+        <GatewayCard
+          isActive={isActive}
+          onDomainChange={() => setDomainRevision((count) => count + 1)}
+        />
+      )}
       <OnlinePaymentsCard isActive={isActive} />
       <ManualPaymentMethodsCard isActive={isActive} />
-      <OrderingPageCard
-        isActive={isActive}
-        onSiteChange={() => setSiteRevision((count) => count + 1)}
-      />
-      <TableQrCard
-        isActive={isActive}
-        domainRevision={domainRevision}
-        siteRevision={siteRevision}
-      />
+      {upstream && (
+        <OrderingPageCard
+          isActive={isActive}
+          onSiteChange={() => setSiteRevision((count) => count + 1)}
+        />
+      )}
+      {upstream && (
+        <TableQrCard
+          isActive={isActive}
+          domainRevision={domainRevision}
+          siteRevision={siteRevision}
+        />
+      )}
     </SettingsTabShell>
   );
 }

@@ -821,7 +821,7 @@ async function testNetworkPrinterSsrfGuards(): Promise<void> {
     try {
       await openSocket('127.0.0.1', 3443, 500);
     } catch (err) {
-      openSocketRejected = String((err as Error)?.message || '').includes('local FloCafe');
+      openSocketRejected = String((err as Error)?.message || '').includes('local Restaurant Desk');
     }
     assertOrThrow(openSocketRejected, 'openSocket rejects active HTTPS port before connect');
   } finally {

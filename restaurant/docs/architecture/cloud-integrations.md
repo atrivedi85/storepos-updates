@@ -8,6 +8,15 @@ inventory, not the rationale.
 All outbound work is either an outbox flush or a best-effort background task. Nothing on this page
 sits on a path between an order and a paid bill.
 
+**Restaurant Desk build.** Every service run by the FloCafe project is off and cannot be turned on
+from the app: telemetry, PostHog, FloAdmin cloud sync, FloConnect, the hosted ordering gateway, Flo
+Credits, support tickets, review and sponsor prompts, tax pack downloads and the auto-updater. The
+switch is `shared/our-build.ts` (`upstreamServicesEnabled()`), with the main-process checks and a
+connection guard for FloCafe's hosts in `main/our-build.ts`. The sections below describe that dormant
+code. `npm run test:our-build-privacy` fails if the default configuration would contact a
+FloCafe-owned host. Google Drive, Dropbox, WhatsApp, webhooks, online payments and the owner's own AI
+provider key are unaffected.
+
 [Demo mode](demo-mode.md) turns every one of them off. Offline mode is forced on, the main process
 refuses connections to other hosts, and writes to the routes behind these features answer `403`
 `demo_mode`. Each section states its own behaviour.

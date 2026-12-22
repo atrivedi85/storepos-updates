@@ -13,7 +13,7 @@ import { AiCodedError, AiError } from '../../ai-error';
 import { ProviderHttpError, sanitizeProviderTransportError } from '../../ai-provider-errors';
 import { getSettingValue } from '../../../db';
 import { buildSignedHeaders } from '../../cloud-signer';
-import { getOfflineModeAbortSignal } from '../../offline-mode';
+import { getOfflineModeAbortSignal } from '../../../our-build';
 import { assertNetworkAllowed } from '../chat-support';
 import { CREDITS_CONSENT_ADDRESS_KEY, creditsBlocker, readCreditsIdentity } from './availability';
 import { noteServerBalance, setCreditsFlag } from './state';

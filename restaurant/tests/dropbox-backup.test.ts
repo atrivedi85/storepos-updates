@@ -20,7 +20,7 @@ Module._load = function (request: string) {
       app: {
         isPackaged: true,
         getPath: () => testDir,
-        getName: () => 'FloCafe',
+        getName: () => 'Restaurant Desk',
         getVersion: () => '3.14.12',
       },
       ipcMain: { on: () => {}, handle: () => {} },
@@ -386,9 +386,9 @@ async function hardeningCases(tokenDir: string): Promise<void> {
   client.listFolder = listFolder;
 
   // Orphan manifest without its .db file is skipped; case-insensitive path_lower is accepted.
-  const orphanDb = '/FloCafe Backups/flo-manual-orphan.db';
+  const orphanDb = '/Restaurant Desk Backups/flo-manual-orphan.db';
   const orphanManifest = `${orphanDb}.manifest.json`;
-  const validDb = '/FloCafe Backups/flo-manual-valid.db';
+  const validDb = '/Restaurant Desk Backups/flo-manual-valid.db';
   const validManifest = `${validDb}.manifest.json`;
   const validManifestPayload = Buffer.from(
     JSON.stringify({
@@ -418,8 +418,8 @@ async function hardeningCases(tokenDir: string): Promise<void> {
       }),
     ),
   );
-  const conflictedManifest = '/FloCafe Backups/flo-manual-valid (conflicted copy).manifest.json';
-  const mismatchedDb = '/FloCafe Backups/flo-manual-other.db';
+  const conflictedManifest = '/Restaurant Desk Backups/flo-manual-valid (conflicted copy).manifest.json';
+  const mismatchedDb = '/Restaurant Desk Backups/flo-manual-other.db';
   const mismatchedManifest = `${mismatchedDb}.manifest.json`;
   remote.set(validDb, Buffer.from('db-bytes'));
   remote.set(validManifest, validManifestPayload);
@@ -561,7 +561,7 @@ async function hardeningCases(tokenDir: string): Promise<void> {
   threw = false;
   try {
     dropbox.startRestoreJob({
-      path: '/FloCafe Backups/not-a-db.manifest.json',
+      path: '/Restaurant Desk Backups/not-a-db.manifest.json',
       confirmation: DROPBOX_RESTORE_CONFIRMATION,
     });
   } catch (e) {
@@ -572,7 +572,7 @@ async function hardeningCases(tokenDir: string): Promise<void> {
   threw = false;
   try {
     dropbox.startRestoreJob({
-      path: '/FloCafe Backups/flo.db',
+      path: '/Restaurant Desk Backups/flo.db',
       expectedSha256: 'not-a-sha',
       confirmation: DROPBOX_RESTORE_CONFIRMATION,
     });
@@ -660,7 +660,7 @@ async function hardeningCases(tokenDir: string): Promise<void> {
         JSON.stringify({
           '.tag': 'file',
           name: 'café.db',
-          path_display: '/FloCafe Backups/café.db',
+          path_display: '/Restaurant Desk Backups/café.db',
         }),
         { status: 200 },
       );
@@ -669,7 +669,7 @@ async function hardeningCases(tokenDir: string): Promise<void> {
     fs.writeFileSync(tempFile, Buffer.from('small-payload'));
     const authClient = await (dropbox as any).authorizedClient();
     await authClient.uploadSession(
-      '/FloCafe Backups/café.db',
+      '/Restaurant Desk Backups/café.db',
       tempFile,
       13,
       new AbortController().signal,
@@ -693,7 +693,7 @@ async function hardeningCases(tokenDir: string): Promise<void> {
     const multiFile = path.join(testDir, 'multi-chunk.db');
     fs.writeFileSync(multiFile, Buffer.alloc(multiSize, 0x41));
     await authClient.uploadSession(
-      '/FloCafe Backups/multi.db',
+      '/Restaurant Desk Backups/multi.db',
       multiFile,
       multiSize,
       new AbortController().signal,
@@ -737,13 +737,13 @@ async function hardeningCases(tokenDir: string): Promise<void> {
         JSON.stringify({
           '.tag': 'file',
           name: 'three-chunk.db',
-          path_display: '/FloCafe Backups/three-chunk.db',
+          path_display: '/Restaurant Desk Backups/three-chunk.db',
         }),
         { status: 200 },
       );
     }) as typeof fetch;
     const threeChunkEntry = await authClient.uploadSession(
-      '/FloCafe Backups/three-chunk.db',
+      '/Restaurant Desk Backups/three-chunk.db',
       threeChunkFile,
       threeChunkSize,
       new AbortController().signal,
@@ -773,7 +773,7 @@ async function hardeningCases(tokenDir: string): Promise<void> {
     );
     assertEqualOrThrow(
       threeChunkEntry.path_display,
-      '/FloCafe Backups/three-chunk.db',
+      '/Restaurant Desk Backups/three-chunk.db',
       'three-chunk upload returns finished DropboxEntry',
     );
 
@@ -781,7 +781,7 @@ async function hardeningCases(tokenDir: string): Promise<void> {
     global.fetch = (async () => new Response('null', { status: 200 })) as typeof fetch;
     const nullStartCode = await authClient
       .uploadSession(
-        '/FloCafe Backups/null-start.db',
+        '/Restaurant Desk Backups/null-start.db',
         multiFile,
         multiSize,
         new AbortController().signal,
@@ -873,7 +873,7 @@ async function hardeningCases(tokenDir: string): Promise<void> {
         'listRemoteBackupsPage rejects basic_text safeStorage',
       );
       const basicTextDeleteCode = await dropbox
-        .deleteRemoteBackup('/FloCafe Backups/flo-manual.db')
+        .deleteRemoteBackup('/Restaurant Desk Backups/flo-manual.db')
         .then(
           () => null,
           (error: unknown) => getDropboxErrorCode(error),
@@ -932,7 +932,7 @@ async function hardeningCases(tokenDir: string): Promise<void> {
         (error: unknown) => getDropboxErrorCode(error),
       );
       const concurrentDeleteCode = await dropbox
-        .deleteRemoteBackup('/FloCafe Backups/flo-manual.db')
+        .deleteRemoteBackup('/Restaurant Desk Backups/flo-manual.db')
         .then(
           () => null,
           (error: unknown) => getDropboxErrorCode(error),
@@ -1118,9 +1118,9 @@ async function codeRabbitRegressionCases(tokenDir: string): Promise<void> {
   bindAccount(tokenDir);
   dropbox.updatePreferences({ enabled: true, retention_count: 1 });
   remote.clear();
-  const validOldDb = '/FloCafe Backups/flo-automatic-2026-01-01T00-00-00-000Z-valid-old.db';
+  const validOldDb = '/Restaurant Desk Backups/flo-automatic-2026-01-01T00-00-00-000Z-valid-old.db';
   const validOldManifest = `${validOldDb}.manifest.json`;
-  const invalidNewDb = '/FloCafe Backups/flo-automatic-2099-01-01T00-00-00-000Z-invalid-new.db';
+  const invalidNewDb = '/Restaurant Desk Backups/flo-automatic-2099-01-01T00-00-00-000Z-invalid-new.db';
   const invalidNewManifest = `${invalidNewDb}.manifest.json`;
   remote.set(validOldDb, Buffer.from('old-valid-db'));
   remote.set(
@@ -1145,7 +1145,7 @@ async function codeRabbitRegressionCases(tokenDir: string): Promise<void> {
       JSON.stringify({
         version: 1,
         kind: 'automatic',
-        database_path: '/FloCafe Backups/flo-automatic-other-file.db',
+        database_path: '/Restaurant Desk Backups/flo-automatic-other-file.db',
         created_at: '2099-01-01T00:00:00.000Z',
         bytes: 21,
         sha256: 'b'.repeat(64),
@@ -1161,7 +1161,7 @@ async function codeRabbitRegressionCases(tokenDir: string): Promise<void> {
   );
 
   // When a second valid automatic pair exists, retention prunes the older valid pair.
-  const validNewDb = '/FloCafe Backups/flo-automatic-2026-06-01T00-00-00-000Z-valid-new.db';
+  const validNewDb = '/Restaurant Desk Backups/flo-automatic-2026-06-01T00-00-00-000Z-valid-new.db';
   const validNewManifest = `${validNewDb}.manifest.json`;
   remote.set(validNewDb, Buffer.from('new-valid-db'));
   remote.set(
@@ -1327,7 +1327,7 @@ async function codeRabbitRegressionCases(tokenDir: string): Promise<void> {
 }
 
 async function main() {
-  console.log('FloCafe Dropbox backup tests');
+  console.log('Restaurant Desk Dropbox backup tests');
   // A promise that never settles must not let the process exit green.
   process.exitCode = 1;
   initTestDb();

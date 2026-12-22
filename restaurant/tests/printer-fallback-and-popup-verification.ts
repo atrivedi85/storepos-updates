@@ -120,7 +120,7 @@ async function run() {
           overrideBrowserWindowOptions: {
             width: isBlank ? 800 : 1280,
             height: isBlank ? 600 : 800,
-            title: isBlank ? 'Print Receipt' : 'Flo - Kitchen Display',
+            title: isBlank ? 'Print Receipt' : 'Restaurant Desk - Kitchen Display',
             autoHideMenuBar: isBlank,
             webPreferences: {
               contextIsolation: true,
@@ -162,8 +162,8 @@ async function run() {
     assert('kds window returns action: "allow"', kdsRes.action === 'allow');
     assert('kds window width is 1280', kdsRes.overrideBrowserWindowOptions?.width === 1280);
     assert(
-      'kds window title is "Flo - Kitchen Display"',
-      kdsRes.overrideBrowserWindowOptions?.title === 'Flo - Kitchen Display',
+      'kds window title is "Restaurant Desk - Kitchen Display"',
+      kdsRes.overrideBrowserWindowOptions?.title === 'Restaurant Desk - Kitchen Display',
     );
 
     const attackRes = windowOpenHandler({ url: 'http://malicious.com' });

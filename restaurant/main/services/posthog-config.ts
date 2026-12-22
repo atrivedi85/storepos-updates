@@ -1,6 +1,7 @@
 /** PostHog project configuration. Without a token the client sends nothing. */
 
-import { isOfflineMode } from './offline-mode';
+// FloCafe-run service: these report offline whenever those services are off (main/our-build.ts).
+import { isOfflineMode } from '../our-build';
 import { getSettingValue } from '../db';
 import { isOfficialReleaseBuild, readBuildPostHogSettings } from './build-identity';
 

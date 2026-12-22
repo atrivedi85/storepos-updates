@@ -1,5 +1,6 @@
 'use client';
 
+import { PRODUCT_NAME } from '@shared/our-build';
 import axios, { AxiosInstance } from 'axios';
 import toast from 'react-hot-toast';
 import {
@@ -1356,7 +1357,7 @@ export default function ServerStandalonePage() {
         <div className="w-full max-w-sm rounded-xl border border-border bg-card p-6 shadow-sm">
           <div className="mb-6 text-center">
             <UserRound size={42} className="mx-auto mb-3 text-brand" />
-            <h1 className="text-2xl font-bold text-foreground">{t('title')}</h1>
+            <h1 className="text-2xl font-bold text-foreground">{`${PRODUCT_NAME} · ${t('title')}`}</h1>
             <p className="mt-1 text-sm text-muted-foreground">{t('loginSubtitle')}</p>
           </div>
 
@@ -1838,7 +1839,7 @@ export default function ServerStandalonePage() {
             <ChefHat size={18} />
           </div>
           <div className="min-w-0 flex-1">
-            <h1 className="truncate text-base font-semibold">{t('title')}</h1>
+            <h1 className="truncate text-base font-semibold">{`${PRODUCT_NAME} · ${t('title')}`}</h1>
             <p className="truncate text-xs text-muted-foreground">
               {activeTable
                 ? t('tableLabel', {

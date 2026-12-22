@@ -98,6 +98,7 @@ Module._load = function (request, parent, isMain) {
           getURL: () => 'http://127.0.0.1:3001/',
           focus() {},
           session: {
+            webRequest: { onBeforeRequest() {} },
             on() {},
             setDevicePermissionHandler() {},
             setPermissionRequestHandler() {},

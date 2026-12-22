@@ -1,5 +1,6 @@
 'use client';
 
+import { upstreamServicesEnabled } from '@shared/our-build';
 import {
   useState,
   useEffect,
@@ -231,6 +232,7 @@ const GOOGLE_DRIVE_JOB_POLL_INTERVAL_MS = 500;
 const GOOGLE_DRIVE_JOB_STATUS_RETRY_WINDOW_MS = 30_000;
 // Must match RESTORE_CONFIRMATION in main/routes/database.ts.
 const RESTORE_CONFIRMATION = 'RESTORE BACKUP';
+const UPSTREAM_ONLY_TABS = new Set(['updates', 'mobile-access', 'cloud']);
 
 function isRequestCancelled(error: unknown): boolean {
   return axios.isCancel(error);
@@ -475,13 +477,17 @@ export default function SettingsPage() {
   const [savingDiscount, setSavingDiscount] = useState(false);
 
   const searchParams = useSearchParams();
+  // Tabs that only serve FloCafe's own online services are not part of our build.
+  const upstream = upstreamServicesEnabled();
   const requestedTabParam = searchParams?.get('tab') || 'store';
   const requestedTab =
     requestedTabParam === 'general' || requestedTabParam === 'orderflow'
       ? 'store'
       : requestedTabParam === 'printers'
         ? 'receipts-printers'
-        : requestedTabParam;
+        : !upstream && UPSTREAM_ONLY_TABS.has(requestedTabParam)
+          ? 'store'
+          : requestedTabParam;
   const requestedAction = searchParams?.get('action');
   // Deep-link query param state for active tab and database actions.
   const initialTab = requestedTab === 'ai' && !canManageAi ? 'store' : requestedTab;
@@ -4378,7 +4384,7 @@ export default function SettingsPage() {
                 </p>
               </div>
             )}
-            {canManageMobileAccess && (
+            {upstream && canManageMobileAccess && (
               <SettingsNavItem
                 label={t('tabMobileAccess')}
                 value="mobile-access"
@@ -4442,12 +4448,14 @@ export default function SettingsPage() {
                   : cloudDeletionNeedsAction)
               }
             />
-            <SettingsNavItem
-              label={t('tabUpdates')}
-              value="updates"
-              active={activeTab}
-              onClick={handleSettingsTabChange}
-            />
+            {upstream && (
+              <SettingsNavItem
+                label={t('tabUpdates')}
+                value="updates"
+                active={activeTab}
+                onClick={handleSettingsTabChange}
+              />
+            )}
             <SettingsNavItem
               label={t('tabAbout')}
               value="about"

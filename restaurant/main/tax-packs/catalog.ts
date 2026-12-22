@@ -1,9 +1,6 @@
-import {
-  assertOnlineAllowed,
-  getOfflineModeAbortSignal,
-  isOfflineMode,
-  OfflineModeError,
-} from '../services/offline-mode';
+// FloCafe-run service: these report offline whenever those services are off (main/our-build.ts).
+import { assertOnlineAllowed, getOfflineModeAbortSignal, isOfflineMode } from '../our-build';
+import { OfflineModeError } from '../services/offline-mode';
 import { createHash, verify, type KeyLike } from 'crypto';
 import type { CountryPack, CountryTaxPackPluginArtifact, PluginPrintTemplate } from './types';
 import { TRUSTED_TAX_PACK_SIGNING_PUBLIC_KEY } from './trusted-signing-key';

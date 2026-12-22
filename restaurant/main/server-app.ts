@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from '../shared/our-build';
 import express, { Express, Request, Response, NextFunction } from 'express';
 import { changeContextMiddleware, forwardedAttributionHeaders } from './services/change-context';
 import cors from 'cors';
@@ -260,7 +261,7 @@ export function startServerApp(): Promise<void> {
     app.get('/api/health', (_req: Request, res: Response) => {
       res.json({
         status: 'ok',
-        service: 'Flo Server App',
+        service: `${PRODUCT_NAME} Server`,
         demo: isDemoMode(),
         version: getAppVersion(),
         timestamp: new Date().toISOString(),
@@ -731,7 +732,7 @@ export function startServerApp(): Promise<void> {
       app.get('/', (_req: Request, res: Response) => {
         res.send(`
           <html><body style="font-family:sans-serif;padding:2rem">
-            <h2>Flo Server App - Build not found</h2>
+            <h2>${PRODUCT_NAME} Server - Build not found</h2>
             <p>Run <code>npm run build:frontend</code> then restart the app.</p>
           </body></html>
         `);

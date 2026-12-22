@@ -1,5 +1,6 @@
 'use client';
 
+import { upstreamServicesEnabled } from '@shared/our-build';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'use-intl';
 import toast from 'react-hot-toast';
@@ -165,7 +166,7 @@ export default function AiSettingsTab({ isActive }: { isActive: boolean }) {
   return (
     <SettingsTabShell>
       <AiProvidersCard isActive={isActive} />
-      <AiCreditsCard isActive={isActive} />
+      {upstreamServicesEnabled() && <AiCreditsCard isActive={isActive} />}
       <AiToolsCard isActive={isActive} />
       <AiUsageCard isActive={isActive} />
 

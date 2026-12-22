@@ -159,7 +159,7 @@ export function validateNetworkPrinterTarget(rawHost: string, port: number): str
       ].filter((p): p is number => typeof p === 'number' && Number.isInteger(p) && p > 0),
     );
     if (ownPorts.has(port)) {
-      return 'Printer address cannot target a local FloCafe server port';
+      return 'Printer address cannot target a local Restaurant Desk server port';
     }
   }
 

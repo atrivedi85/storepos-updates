@@ -1,5 +1,6 @@
 /** Thermal receipt formatting helpers and ESC/POS builder. Pure leaf module with no dependencies on document formatters. */
 
+import { PRODUCT_NAME } from '../../shared/our-build';
 import CodepageEncoder from '@point-of-sale/codepage-encoder';
 import {
   normalizeCurrencyToAscii,
@@ -35,7 +36,7 @@ import type { PrinterCutMode } from './profiles';
 
 export type { PrintWarning };
 
-const RECEIPT_BRANDING = 'Powered by FloPOS (flopos.com)';
+const RECEIPT_BRANDING = `Powered by ${PRODUCT_NAME}`;
 
 const ESC_POS_CONTROL_TOKEN_RE =
   /\{\/?(?:CENTER|BOLD|DOUBLE_HEIGHT|DOUBLE_WIDTH|FONT_B)\}|\{(?:CUT|FEED|INIT|STORE_NAME|FINANCIAL)\}/g;

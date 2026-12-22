@@ -1591,7 +1591,7 @@ export async function printPaymentTicket(
     } = resolvePrinterContext(printer || { paper_width: '80mm' });
     const readSetting = (key: string): string | null =>
       options.settings !== undefined ? (options.settings[key] ?? null) : getSettingValue(key);
-    const storeName = readSetting('business_name') || 'FloCafe';
+    const storeName = readSetting('business_name') || 'Restaurant Desk';
     const snapshot = resolveRegionalSnapshot({
       country: readSetting('country') || undefined,
       currency: readSetting('currency') || undefined,
@@ -5523,7 +5523,7 @@ public static class FloRawPrinter {
             EnsureReady(hPrinter);
 
             DOCINFO docInfo = new DOCINFO();
-            docInfo.pDocName = "FloCafe Receipt";
+            docInfo.pDocName = "Restaurant Desk Receipt";
             docInfo.pDataType = "RAW";
 
             uint jobId = StartDocPrinter(hPrinter, 1, docInfo);

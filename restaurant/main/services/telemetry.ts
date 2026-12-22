@@ -16,7 +16,9 @@ import {
 import { normalizeSupportedCurrencyCode } from '../../shared/currencies';
 import { isOperationReference, serializeOperationFailure } from '../lib/operation-failure';
 import { getBuildIdentity } from './build-identity';
-import { getOfflineModeAbortSignal, isOfflineMode, onOfflineModeEnabled } from './offline-mode';
+// FloCafe-run service: these report offline whenever those services are off (main/our-build.ts).
+import { getOfflineModeAbortSignal, isOfflineMode } from '../our-build';
+import { onOfflineModeEnabled } from './offline-mode';
 import { postHogNetworkSuppressed } from './posthog-config';
 
 export const TELEMETRY_URL = 'https://telemetry.flopos.com/collect';

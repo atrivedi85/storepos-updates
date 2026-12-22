@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from '@shared/our-build';
 /** Copy-diagnostic-and-hand-off-to-AI helper for the printer support-error panel. */
 
 export interface AiProvider {
@@ -12,18 +13,14 @@ export const AI_HELP_PROVIDERS: readonly AiProvider[] = [
   { id: 'claude', label: 'Claude', url: 'https://claude.ai/new' },
 ];
 
-const TROUBLESHOOTING_URL = 'https://flopos.com/documentation/troubleshooting';
-const SUPPORT_EMAIL = 'support@flopos.com';
-const SUPPORT_WHATSAPP_URL = 'https://chat.whatsapp.com/LxHobzv6d2X81NzrVfMjzo?mode=gi_t';
-
 async function resolveAppContext(): Promise<string> {
   try {
     const info = await window.electronAPI?.getAppInfo?.();
-    if (info && 'version' in info) return `FloCafe ${info.version} on ${info.platform}`;
+    if (info && 'version' in info) return `${PRODUCT_NAME} ${info.version} on ${info.platform}`;
   } catch {
     /* best-effort only */
   }
-  return 'FloCafe (desktop app)';
+  return `${PRODUCT_NAME} (desktop app)`;
 }
 
 /** Builds the prompt copied to the clipboard for AI hand-off on a printer failure. */
@@ -33,19 +30,14 @@ export async function buildPrinterDiagnosticPrompt(
 ): Promise<string> {
   const context = await resolveAppContext();
   const lines = [
-    `I'm using ${context}, an open-source restaurant point-of-sale app, and a printer job just failed:`,
+    `I'm using ${context}, a restaurant point-of-sale app, and a printer job just failed:`,
     '',
     `"${message}"`,
   ];
   if (technicalDetail && technicalDetail !== message) {
     lines.push('', `Technical detail: ${technicalDetail}`);
   }
-  lines.push(
-    '',
-    `FloCafe's printer troubleshooting guide: ${TROUBLESHOOTING_URL}`,
-    '',
-    `Please help me diagnose and fix it. If it turns out to need FloCafe support directly, tell me to email ${SUPPORT_EMAIL} or ask in the FloCafe WhatsApp community: ${SUPPORT_WHATSAPP_URL}.`,
-  );
+  lines.push('', 'Please help me diagnose and fix it.');
   return lines.join('\n');
 }
 

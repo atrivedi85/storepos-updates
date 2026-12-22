@@ -1,5 +1,6 @@
 'use client';
 
+import { upstreamServicesEnabled } from '@shared/our-build';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Ltr } from '@/components/layout/Ltr';
 import {
@@ -651,7 +652,6 @@ export function TaxConfigurationPanel({
     }
   }
 
-  // File support ticket for community tax pack issues.
   async function reportCommunityPackIssue() {
     const pack = detail?.pack;
     const version = detail?.active_version;
@@ -1119,17 +1119,18 @@ export function TaxConfigurationPanel({
               <span className="ms-1 text-gray-400">({detail.pack.trust_status})</span>
             </span>
             <span className="ms-auto flex items-center gap-3">
-              {detail.active_version.definition.sourceType === 'community' && (
-                <button
-                  type="button"
-                  onClick={() => void reportCommunityPackIssue()}
-                  disabled={reportingIssue}
-                  className="flex items-center gap-1 font-medium text-amber-700 hover:text-amber-900 disabled:opacity-50"
-                >
-                  <AlertTriangle size={13} />
-                  {t('reportIssue')}
-                </button>
-              )}
+              {upstreamServicesEnabled() &&
+                detail.active_version.definition.sourceType === 'community' && (
+                  <button
+                    type="button"
+                    onClick={() => void reportCommunityPackIssue()}
+                    disabled={reportingIssue}
+                    className="flex items-center gap-1 font-medium text-amber-700 hover:text-amber-900 disabled:opacity-50"
+                  >
+                    <AlertTriangle size={13} />
+                    {t('reportIssue')}
+                  </button>
+                )}
               {isOwner && (
                 <button
                   type="button"

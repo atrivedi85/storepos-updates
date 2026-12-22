@@ -4,7 +4,7 @@ import { withDatabaseRequest } from './db';
 import { DemoModeError, isDemoMode } from './demo/runtime';
 import { resolveDistributionChannel } from './build-flavor';
 import { authorizeRendererPermission } from './security/ipc-auth';
-import { isOfflineMode } from './services/offline-mode';
+import { isOfflineMode } from './our-build';
 import { sanitizeLogText } from './services/whatsapp';
 import {
   REVIEW_CHANNEL_POLICY,

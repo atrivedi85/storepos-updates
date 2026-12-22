@@ -39,7 +39,9 @@ import { onDatabaseReplaced, withDatabaseRequest } from '../../db';
 import { isDemoMode } from '../../demo/runtime';
 import { publicLookup } from '../../security/outbound-url';
 import { LIVE_REPORT_VIEWS, readLiveReportProfile, runLiveReport } from '../live-reports';
-import { isOfflineMode, onOfflineModeDisabled, onOfflineModeEnabled } from '../offline-mode';
+// FloCafe-run service: these report offline whenever those services are off (main/our-build.ts).
+import { isOfflineMode } from '../../our-build';
+import { onOfflineModeDisabled, onOfflineModeEnabled } from '../offline-mode';
 import { encryptReport, wrapForQr } from './crypto';
 import {
   readCredential,

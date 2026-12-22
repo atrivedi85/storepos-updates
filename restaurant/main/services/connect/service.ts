@@ -8,7 +8,8 @@ import {
 import { withTxn } from '../../db';
 import { isDemoMode } from '../../demo/runtime';
 import { recordAudit } from '../audit-log';
-import { assertOnlineAllowed } from '../offline-mode';
+// FloCafe-run service: these report offline whenever those services are off (main/our-build.ts).
+import { assertOnlineAllowed } from '../../our-build';
 import { PairingError } from './pairing';
 import { ConnectError, connectConnector } from './connector';
 import { EnrollError, clearEnrollFailure, enrollNow, forgetEnrollment } from './enroll';

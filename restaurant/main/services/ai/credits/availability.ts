@@ -3,7 +3,8 @@ import { getSettingValue } from '../../../db';
 import { isDemoMode } from '../../../demo/runtime';
 import { isCloudDeletionBlocking } from '../../cloud-deletion-status';
 import { DEFAULT_CLOUD_SERVER_URL, normalizeCloudServerUrl } from '../../cloud-sync';
-import { isOfflineMode } from '../../offline-mode';
+// Flo Credits is a FloCafe-run service: off with the rest (main/our-build.ts).
+import { isOfflineMode } from '../../../our-build';
 import { getInstallSource } from '../../telemetry';
 import { readCreditsFlag } from './state';
 

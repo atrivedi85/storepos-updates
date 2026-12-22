@@ -3,6 +3,13 @@
 const Module = require('node:module');
 const path = require('node:path');
 
+// The test suites still exercise the dormant code for FloCafe's own online services (cloud sync,
+// analytics, updates). That code is off in the real app; this opt-in only works outside a running
+// Electron app (shared/our-build.ts). tests/our-build-privacy.test.ts checks the real default.
+if (process.env.FLO_UPSTREAM_TEST_MODE === undefined) {
+  process.env.FLO_UPSTREAM_TEST_MODE = '1';
+}
+
 if (!process.env.TSX_TSCONFIG_PATH) {
   process.env.TSX_TSCONFIG_PATH = path.resolve(__dirname, 'tsconfig.json');
 }

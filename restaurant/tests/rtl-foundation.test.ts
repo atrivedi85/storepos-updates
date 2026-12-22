@@ -767,7 +767,7 @@ async function run(): Promise<void> {
   const tUr = getTestTranslator('ur');
   const tEn = getTestTranslator('en');
   assert(
-    tUr('setup.welcome') === 'FloCafe میں خوش آمدید',
+    tUr('setup.welcome') === 'Restaurant Desk میں خوش آمدید',
     'Urdu setup welcome message is localized',
   );
   assert(tFa('setup.languagePersian') === 'فارسی', 'setup.languagePersian in fa must be فارسی');

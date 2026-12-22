@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from '../shared/our-build';
 import { ipcMain, dialog, app, BrowserWindow, Menu, shell } from 'electron';
 import * as path from 'path';
 import * as fs from 'fs';
@@ -338,7 +339,7 @@ export function registerIpcHandlers(
       } else if (!fs.existsSync(backupPath)) {
         return { success: false, error: 'Backup file no longer exists' };
       } else if (!isManagedBackupFile(backupPath)) {
-        return { success: false, error: 'Restore source must be a Flo-managed backup file' };
+        return { success: false, error: 'Restore source must be a backup file made by this app' };
       }
 
       const backupVersion = getSchemaVersionFromBackup(backupPath);
@@ -703,7 +704,7 @@ export function registerIpcHandlers(
           title.startsWith(DEMO_TITLE_PREFIX) ? title : `${DEMO_TITLE_PREFIX}${title}`,
         );
       });
-      kdsWindow.setTitle(`${DEMO_TITLE_PREFIX}Flo - Kitchen Display`);
+      kdsWindow.setTitle(`${DEMO_TITLE_PREFIX}${PRODUCT_NAME} - Kitchen Display`);
     }
 
     activeKdsWindow.on('closed', () => {

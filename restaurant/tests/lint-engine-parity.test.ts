@@ -571,7 +571,7 @@ type DependabotUpdate = {
   groups?: Record<string, DependabotGroup>;
 };
 const YAML = require('js-yaml') as { load: (text: string) => unknown };
-const dependabotConfig = YAML.load(readText(path.join(rootDir, '.github', 'dependabot.yml'))) as {
+const dependabotConfig = YAML.load(readText(path.join(rootDir, 'upstream-github', 'dependabot.yml'))) as {
   updates?: DependabotUpdate[];
 };
 const npmDependabotUpdates = (dependabotConfig.updates || []).filter(

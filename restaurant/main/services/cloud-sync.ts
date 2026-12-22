@@ -39,7 +39,8 @@ import { isOperationReference, serializeOperationFailure } from '../lib/operatio
 import { getTenantCurrency } from './refund';
 import { getCurrencyMinorUnitFactor } from '../countries';
 import * as liveReports from './live-reports';
-import { assertOnlineAllowed, isOfflineMode } from './offline-mode';
+// FloCafe-run service: these report offline whenever those services are off (main/our-build.ts).
+import { assertOnlineAllowed, isOfflineMode } from '../our-build';
 import { normalizeSupportedCurrencyCode } from '../../shared/currencies';
 
 export { isCloudDeletionBlocking };

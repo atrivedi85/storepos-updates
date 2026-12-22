@@ -2,6 +2,7 @@
 import { Router, Request, Response } from 'express';
 import QRCode from 'qrcode';
 import { asyncHandler } from '../middleware/async-handler';
+import { upstreamServicesOff } from '../../shared/our-build';
 
 const router = Router();
 
@@ -67,7 +68,8 @@ router.get(
   '/revflo',
   asyncHandler(async (_req: Request, res: Response) => {
     try {
-      res.json({ app: await toAppResponse(REVFLO_APP) });
+      // RevFlo is FloCafe's own phone app; our build does not advertise it.
+      res.json({ app: upstreamServicesOff() ? null : await toAppResponse(REVFLO_APP) });
     } catch (error: any) {
       res.locals.postHogError = error;
       console.error('[API] Internal error:', error);

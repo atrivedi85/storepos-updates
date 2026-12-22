@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from '../shared/our-build';
 import type { BrowserWindow, BrowserWindowConstructorOptions } from 'electron';
 import { resolveTitleBarOverlayColors, TITLE_BAR_HEIGHT } from './title-bar-theme';
 
@@ -190,7 +191,7 @@ export function createMainWindow(
     height: 900,
     minWidth: 1024,
     minHeight: 768,
-    title: 'Flo',
+    title: PRODUCT_NAME,
     titleBarStyle: platform === 'darwin' ? 'hiddenInset' : 'hidden',
     ...(resolvedTitleBarMode === 'native-overlay'
       ? {
@@ -262,7 +263,7 @@ export function getPopupWindowOptions(
   return {
     width: isBlank ? 800 : 1280,
     height: isBlank ? 600 : 800,
-    title: isBlank ? 'Print Receipt' : 'Flo - Kitchen Display',
+    title: isBlank ? 'Print Receipt' : `${PRODUCT_NAME} - Kitchen Display`,
     autoHideMenuBar: isBlank,
     ...(isBackgroundLaunch(env) ? { show: false } : {}),
     webPreferences: {
@@ -279,7 +280,7 @@ export function getKdsWindowOptions(
   return {
     width: 1200,
     height: 800,
-    title: 'Flo - Kitchen Display',
+    title: `${PRODUCT_NAME} - Kitchen Display`,
     ...(isBackgroundLaunch(env) ? { show: false } : {}),
     webPreferences: {
       contextIsolation: true,

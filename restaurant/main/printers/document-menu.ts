@@ -1,5 +1,6 @@
 /** Menu document builder and ESC/POS renderer. */
 
+import { PRODUCT_NAME } from '../../shared/our-build';
 import { printLabel } from '../print/print-labels.generated';
 import { directionalText, type DirectionalText, type TextDirection } from '../../shared/print';
 import { displayCellWidth } from '../../shared/print/width';
@@ -313,7 +314,7 @@ export function renderMenuViaDocument(
     options.columns,
   ))
     lines.push(`{CENTER}${line}{/CENTER}`);
-  lines.push('{CENTER}Powered by FloCafe{/CENTER}', '{FEED}', '{CUT}');
+  lines.push(`{CENTER}Powered by ${PRODUCT_NAME}{/CENTER}`, '{FEED}', '{CUT}');
   const data = buildEscPos(
     lines,
     options.useUnicode === true,

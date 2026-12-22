@@ -1,5 +1,6 @@
 'use client';
 
+import { upstreamServicesEnabled } from '@shared/our-build';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import axios from 'axios';
 import api from '@/lib/api';
@@ -132,7 +133,9 @@ export default function SetupPage() {
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [productUpdates, setProductUpdates] = useState(false);
   const [marketing, setMarketing] = useState(false);
-  const [analyticsLevel, setAnalyticsLevel] = useState<ProductAnalyticsLevel | null>(null);
+  const [analyticsLevel, setAnalyticsLevel] = useState<ProductAnalyticsLevel | null>(
+    upstreamServicesEnabled() ? null : 'off',
+  );
   const passwordsEntered = form.password.length > 0 && form.confirmPassword.length > 0;
   const passwordsMatch = !passwordsEntered || form.password === form.confirmPassword;
   const ownerEmail = form.email.trim().toLowerCase();
@@ -150,7 +153,7 @@ export default function SetupPage() {
   const ownerApprovalPinValid =
     /^\d{4,6}$/.test(ownerApprovalPin) && ownerApprovalPin === ownerApprovalPinConfirm;
 
-  const cloudEnabled = true;
+  const cloudEnabled = upstreamServicesEnabled(); // FloCafe's cloud is not part of our build
   const [cloudServerUrl, setCloudServerUrl] = useState(DEFAULT_CLOUD_SERVER_URL);
 
   const isPasswordValid = validatePassword;
@@ -393,8 +396,10 @@ export default function SetupPage() {
         master_pin: masterPinAvailable ? masterPin : undefined,
         owner_approval_pin: ownerApprovalPin,
         owner_approval_pin_confirmation: ownerApprovalPinConfirm,
-        cloud_sync_enabled: true,
-        cloud_server_url: cloudServerUrl.trim() || DEFAULT_CLOUD_SERVER_URL,
+        cloud_sync_enabled: cloudEnabled,
+        cloud_server_url: cloudEnabled
+          ? cloudServerUrl.trim() || DEFAULT_CLOUD_SERVER_URL
+          : undefined,
         email_product_updates: productUpdates,
         email_marketing: marketing,
         product_analytics_level: analyticsLevel ?? undefined,
@@ -421,20 +426,22 @@ export default function SetupPage() {
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-background to-muted px-4 py-12">
       <div className="w-full max-w-2xl">
         <div className="text-center mb-8">
-          <img src="/logo.svg" alt="Flo" width={72} height={72} className="mx-auto mb-4" />
+          <img src="/logo.svg" alt="" width={72} height={72} className="mx-auto mb-4" />
           <h1 className="text-3xl font-bold">{t('welcome')}</h1>
           <p className="text-muted-foreground mt-2">{t('tagline')}</p>
         </div>
 
         <div className="flex justify-center gap-2 mb-6">
-          {[1, 2, 3, 4, 5, 6].map((s) => (
-            <div
-              key={s}
-              className={`w-3 h-3 rounded-full transition-colors ${
-                s === step ? 'bg-primary' : s < step ? 'bg-primary/50' : 'bg-muted'
-              }`}
-            />
-          ))}
+          {[1, 2, 3, 4, 5, 6]
+            .filter((n) => cloudEnabled || n !== 5)
+            .map((s) => (
+              <div
+                key={s}
+                className={`w-3 h-3 rounded-full transition-colors ${
+                  s === step ? 'bg-primary' : s < step ? 'bg-primary/50' : 'bg-muted'
+                }`}
+              />
+            ))}
         </div>
 
         <div
@@ -931,113 +938,91 @@ export default function SetupPage() {
                       required
                     />
                     <span>
-                      {t('termsIntro')}{' '}
-                      <a
-                        href="https://flopos.com/terms"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-primary underline"
-                      >
-                        {t('terms')}
-                      </a>
-                      ,{' '}
-                      <a
-                        href="https://flopos.com/privacy"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-primary underline"
-                      >
-                        {t('privacy')}
-                      </a>
-                      , {t('termsAnd')}{' '}
-                      <a
-                        href="https://flopos.com/disclaimer"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-primary underline"
-                      >
-                        {t('disclaimer')}
-                      </a>
-                      .
+                      {t('termsIntro')} {t('terms')}, {t('privacy')}, {t('termsAnd')}{' '}
+                      {t('disclaimer')}.
                     </span>
                   </label>
 
-                  <fieldset
-                    className="space-y-3 rounded-lg border border-border px-3 py-3 text-sm"
-                    data-testid="setup-analytics-choice"
-                  >
-                    <legend className="px-1 font-medium text-foreground">
-                      {tAnalytics('title')}
-                    </legend>
-                    <p className="text-muted-foreground">{tAnalytics('intro')}</p>
-                    <div className="grid gap-2 sm:grid-cols-2">
-                      {(['full', 'anonymous'] as const).map((level) => (
-                        <label
-                          key={level}
-                          className={`cursor-pointer rounded-lg border p-3 focus-within:ring-2 focus-within:ring-brand ${
-                            analyticsLevel === level ? 'border-brand bg-brand/5' : 'border-border'
-                          }`}
-                        >
-                          <input
-                            type="radio"
-                            name="setup-analytics-level"
-                            value={level}
-                            checked={analyticsLevel === level}
-                            onChange={() => setAnalyticsLevel(level)}
-                            className="sr-only"
-                          />
-                          <span className="block font-medium text-foreground">
-                            {tAnalytics(level === 'full' ? 'linkEmail' : 'keepAnonymous')}
-                          </span>
-                          <span className="mt-1 block text-xs text-muted-foreground">
-                            {tAnalytics(level === 'full' ? 'fullHint' : 'anonymousHint')}
-                          </span>
-                        </label>
-                      ))}
-                    </div>
-                    <p className="text-xs text-muted-foreground">
-                      <span className="font-medium text-foreground">
-                        {tAnalytics('errorsTitle')}:
-                      </span>{' '}
-                      {tAnalytics('errorsBody')}
-                    </p>
-                    <p className="text-xs text-muted-foreground">{tAnalytics('neverSee')}</p>
-                    <label className="flex items-center gap-2 text-xs text-muted-foreground cursor-pointer">
-                      <input
-                        type="radio"
-                        name="setup-analytics-level"
-                        value="off"
-                        checked={analyticsLevel === 'off'}
-                        onChange={() => setAnalyticsLevel('off')}
-                        className="h-3.5 w-3.5"
-                      />
-                      {tAnalytics('dontShare')}
-                    </label>
-                    <p className="text-xs text-muted-foreground">{tAnalytics('changeLater')}</p>
-                  </fieldset>
+                  {cloudEnabled && (
+                    <fieldset
+                      className="space-y-3 rounded-lg border border-border px-3 py-3 text-sm"
+                      data-testid="setup-analytics-choice"
+                    >
+                      <legend className="px-1 font-medium text-foreground">
+                        {tAnalytics('title')}
+                      </legend>
+                      <p className="text-muted-foreground">{tAnalytics('intro')}</p>
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        {(['full', 'anonymous'] as const).map((level) => (
+                          <label
+                            key={level}
+                            className={`cursor-pointer rounded-lg border p-3 focus-within:ring-2 focus-within:ring-brand ${
+                              analyticsLevel === level ? 'border-brand bg-brand/5' : 'border-border'
+                            }`}
+                          >
+                            <input
+                              type="radio"
+                              name="setup-analytics-level"
+                              value={level}
+                              checked={analyticsLevel === level}
+                              onChange={() => setAnalyticsLevel(level)}
+                              className="sr-only"
+                            />
+                            <span className="block font-medium text-foreground">
+                              {tAnalytics(level === 'full' ? 'linkEmail' : 'keepAnonymous')}
+                            </span>
+                            <span className="mt-1 block text-xs text-muted-foreground">
+                              {tAnalytics(level === 'full' ? 'fullHint' : 'anonymousHint')}
+                            </span>
+                          </label>
+                        ))}
+                      </div>
+                      <p className="text-xs text-muted-foreground">
+                        <span className="font-medium text-foreground">
+                          {tAnalytics('errorsTitle')}:
+                        </span>{' '}
+                        {tAnalytics('errorsBody')}
+                      </p>
+                      <p className="text-xs text-muted-foreground">{tAnalytics('neverSee')}</p>
+                      <label className="flex items-center gap-2 text-xs text-muted-foreground cursor-pointer">
+                        <input
+                          type="radio"
+                          name="setup-analytics-level"
+                          value="off"
+                          checked={analyticsLevel === 'off'}
+                          onChange={() => setAnalyticsLevel('off')}
+                          className="h-3.5 w-3.5"
+                        />
+                        {tAnalytics('dontShare')}
+                      </label>
+                      <p className="text-xs text-muted-foreground">{tAnalytics('changeLater')}</p>
+                    </fieldset>
+                  )}
 
-                  <div className="space-y-3 rounded-lg border border-border px-3 py-3 text-sm">
-                    <p className="font-medium text-foreground">{t('emailCommunicationTitle')}</p>
-                    <p className="text-muted-foreground">{t('emailCommunicationDescription')}</p>
-                    <label className="flex items-start gap-2">
-                      <input
-                        type="checkbox"
-                        checked={productUpdates}
-                        onChange={(e) => setProductUpdates(e.target.checked)}
-                        className="mt-0.5 h-4 w-4 rounded border-gray-300"
-                      />
-                      <span>{t('productUpdatesOptional')}</span>
-                    </label>
-                    <label className="flex items-start gap-2">
-                      <input
-                        type="checkbox"
-                        checked={marketing}
-                        onChange={(e) => setMarketing(e.target.checked)}
-                        className="mt-0.5 h-4 w-4 rounded border-gray-300"
-                      />
-                      <span>{t('marketingOptional')}</span>
-                    </label>
-                  </div>
+                  {cloudEnabled && (
+                    <div className="space-y-3 rounded-lg border border-border px-3 py-3 text-sm">
+                      <p className="font-medium text-foreground">{t('emailCommunicationTitle')}</p>
+                      <p className="text-muted-foreground">{t('emailCommunicationDescription')}</p>
+                      <label className="flex items-start gap-2">
+                        <input
+                          type="checkbox"
+                          checked={productUpdates}
+                          onChange={(e) => setProductUpdates(e.target.checked)}
+                          className="mt-0.5 h-4 w-4 rounded border-gray-300"
+                        />
+                        <span>{t('productUpdatesOptional')}</span>
+                      </label>
+                      <label className="flex items-start gap-2">
+                        <input
+                          type="checkbox"
+                          checked={marketing}
+                          onChange={(e) => setMarketing(e.target.checked)}
+                          className="mt-0.5 h-4 w-4 rounded border-gray-300"
+                        />
+                        <span>{t('marketingOptional')}</span>
+                      </label>
+                    </div>
+                  )}
 
                   <Button
                     type="submit"
@@ -1119,13 +1104,13 @@ export default function SetupPage() {
                   })}
                 </div>
 
-                <Button onClick={() => setStep(5)} className="w-full" size="lg">
+                <Button onClick={() => setStep(cloudEnabled ? 5 : 6)} className="w-full" size="lg">
                   {t('continue')} <ArrowRight className="w-4 h-4 ms-2 rtl-flip" />
                 </Button>
               </div>
             )}
 
-            {step === 5 && (
+            {cloudEnabled && step === 5 && (
               <div className="space-y-6">
                 <button
                   onClick={() => setStep(4)}
@@ -1187,7 +1172,7 @@ export default function SetupPage() {
             {step === 6 && (
               <div className="space-y-6">
                 <button
-                  onClick={() => setStep(5)}
+                  onClick={() => setStep(cloudEnabled ? 5 : 4)}
                   className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground transition-colors"
                 >
                   <ArrowLeft className="w-4 h-4 rtl-flip" /> {t('back')}

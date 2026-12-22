@@ -239,7 +239,7 @@ function testDashboardErrorLocalizedMarkup(): void {
   assert.ok(enHtml.includes('Try Again'), 'renders Try Again button');
   assert.ok(enHtml.includes('href="/pos"'), 'renders Go to POS fallback link');
   assert.ok(enHtml.includes('Go to POS'), 'renders Go to POS label');
-  assert.ok(enHtml.includes('Reload Flo'), 'renders Reload Flo button');
+  assert.ok(enHtml.includes('Reload Restaurant Desk'), 'renders Reload Restaurant Desk button');
   assert.ok(enHtml.includes('Reference ID'), 'renders Reference ID label');
   assert.ok(
     enHtml.includes('data-testid="error-reference-id"'),
@@ -288,11 +288,11 @@ function testGlobalErrorRendersStandaloneWithSafeFallback(): void {
       reset: () => {},
     }),
   );
-  assert.ok(html.includes('Flo needs to restart'), 'renders English fallback heading');
+  assert.ok(html.includes('Restaurant Desk needs to restart'), 'renders English fallback heading');
   assert.ok(html.includes('Try Again'), 'renders Try Again action');
   assert.ok(html.includes('data-testid="global-error-go-pos"'), 'renders Go to POS action');
   assert.ok(html.includes('Go to POS'), 'renders Go to POS label');
-  assert.ok(html.includes('Reload Flo'), 'renders Reload Flo action');
+  assert.ok(html.includes('Reload Restaurant Desk'), 'renders Reload Restaurant Desk action');
   assert.ok(
     html.includes('data-testid="global-error-reference-id"'),
     'renders correlation reference ID',
@@ -375,7 +375,7 @@ function testDeterministicSsrHydrationMarkup(): void {
   const minimalErrorHtml = ReactDOMServer.renderToString(
     React.createElement(GlobalError, { error: {} as Error, reset: () => {} }),
   );
-  assert.ok(minimalErrorHtml.includes('Flo needs to restart'));
+  assert.ok(minimalErrorHtml.includes('Restaurant Desk needs to restart'));
 }
 
 async function main(): Promise<void> {

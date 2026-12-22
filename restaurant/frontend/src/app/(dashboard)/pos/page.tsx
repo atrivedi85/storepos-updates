@@ -1,5 +1,6 @@
 'use client';
 
+import { upstreamServicesEnabled } from '@shared/our-build';
 import { classifyTransportFailure } from '@/lib/transport-failure';
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import api from '@/lib/api';
@@ -550,7 +551,6 @@ export default function POSPage() {
     shift.setCloseModalOpen(false);
   }, [activeUserId, activeToken, cashDrawer, shift]);
 
-  // Reset store-scoped state synchronously during render when switching stores.
   // Keep supportError across the initial 'default' -> hydrated tenant transition.
   const [syncedStoreId, setSyncedStoreId] = useState(currentStoreId);
   if (syncedStoreId !== currentStoreId) {
@@ -4516,7 +4516,7 @@ export default function POSPage() {
                   </>
                 );
               })()}
-              <div className="mt-2.5 flex items-start gap-2">
+              <div className="mt-2.5 flex items-start gap-2" hidden={!upstreamServicesEnabled()}>
                 <input
                   id="pos-support-attach-log"
                   type="checkbox"
@@ -4552,6 +4552,7 @@ export default function POSPage() {
               </details>
               <div className="mt-3 flex flex-wrap gap-2">
                 <button
+                  hidden={!upstreamServicesEnabled()}
                   className="rounded bg-brand px-3 py-2 text-sm font-medium text-white"
                   disabled={
                     supportSubmitting ||
@@ -5106,7 +5107,6 @@ export default function POSPage() {
 
       <PrintMenuModal open={showPrintMenuModal} onOpenChange={setShowPrintMenuModal} />
 
-      {/* Prepaid Checkout Modal - Payment BEFORE order is placed */}
       {showPrepaidCheckout && (
         <PrepaidCheckoutModal
           currency={currency}

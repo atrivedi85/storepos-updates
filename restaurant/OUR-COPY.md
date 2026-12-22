@@ -15,6 +15,11 @@ order pads (port 3003) and the kitchen screen (port 3002).
 Changes from FloCafe so far:
 - Fonts are packed inside the app (`geist` package) instead of being fetched from Google when
   the screens are built (`frontend/src/app/layout.tsx`, `frontend/src/app/server-standalone/layout.tsx`).
+- The name, logo and app id are ours. Change the name in `shared/our-build.ts`, `package.json` and the
+  translations (`frontend/src/lib/i18n/messages`).
+- Everything FloCafe runs online is switched off in `shared/our-build.ts`: analytics, their cloud,
+  phone app link, ordering gateway, AI credits, support tickets, review and donation prompts, tax-pack
+  downloads and automatic updates. The test `npm run test:our-build-privacy` guards this.
 - FloCafe's `.github` folder (their build robots) is kept, switched off, in `upstream-github/`.
 
 How to run it for a look (any PC with Node 22):

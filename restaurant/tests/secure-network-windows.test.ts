@@ -162,7 +162,7 @@ assert.match(
 );
 assert.match(
   nsis,
-  /!macro customUnInstall[\s\S]*delete rule name="FloCafe Secure Network"[\s\S]*!macroend/,
+  /!macro customUnInstall[\s\S]*delete rule name="Restaurant Desk Secure Network"[\s\S]*!macroend/,
   'uninstall removes the rule by name',
 );
 assert.ok(
@@ -175,10 +175,7 @@ assert.equal(
   'build/installer.nsh',
   'the NSIS include is wired into the build',
 );
-assert.ok(
-  !JSON.stringify(pkg.build.appx).includes('installer.nsh'),
-  'APPX does not use NSIS scripts',
-);
+assert.equal(pkg.build.appx, undefined, 'our build has no APPX (Microsoft Store) package');
 
 // Lifecycle ordering in the main process.
 const index = read('main/index.ts');

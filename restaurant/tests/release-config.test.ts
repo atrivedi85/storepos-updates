@@ -12,7 +12,7 @@ const builderUtil = require('builder-util') as {
 
 function loadWorkflow(fileName: string): any {
   const workflow = YAML.load(
-    fs.readFileSync(path.join(__dirname, '../.github/workflows', fileName), 'utf8'),
+    fs.readFileSync(path.join(__dirname, '../upstream-github/workflows', fileName), 'utf8'),
   ) as any;
   assert.ok(
     workflow && typeof workflow === 'object' && workflow.jobs,
@@ -228,10 +228,11 @@ function run() {
     ['latest.yml', 'latest-mac.yml', 'latest-linux.yml', 'latest-linux-arm64.yml'],
     'draft release verification must require both Linux architecture manifests',
   );
+  // Restaurant Desk has no update feed yet: a packaged build must not be able to fetch FloCafe's.
   assert.equal(
-    build?.publish?.channel,
-    'latest',
-    'stable builds must default to the latest update channel',
+    build?.publish,
+    undefined,
+    'build.publish must stay removed until we have a channel',
   );
   assert.equal(
     build?.detectUpdateChannel,
@@ -240,26 +241,22 @@ function run() {
   );
   assert.equal(
     build?.generateUpdatesFilesForAllChannels,
-    true,
-    'electron-builder must support channel update manifests',
+    false,
+    'no update manifests are generated while there is no update channel',
   );
-  assert.equal(build?.publish?.provider, 'github', 'build.publish must target GitHub releases');
 
   const macTargets = (build?.mac?.target || []).map((target: any) => target.target);
   assert.ok(macTargets.includes('zip'), 'mac build target must include zip for electron-updater');
 
   const winTargets = (build?.win?.target || []).map((target: any) => target.target);
   assert.ok(winTargets.includes('nsis'), 'win build target must include nsis for electron-updater');
-  assert.equal(
-    pkg.scripts?.['build:appx'],
-    'npm run build:frontend && npm run build && electron-builder --win appx --x64 --arm64 --config.npmRebuild=false',
-    'build:appx must preserve local x64 and arm64 Store builds',
-  );
-  assert.ok(build?.appx?.identityName, 'build.appx.identityName must be set');
-  assert.ok(build?.appx?.publisher, 'build.appx.publisher must be set');
-  assert.ok(winTargets.includes('appx'), 'win build target must include appx');
-  const appxConfig = (build?.win?.target || []).find((target: any) => target.target === 'appx');
-  assert.ok(appxConfig?.arch?.includes('arm64'), 'win appx target must include arm64');
+  // FloCafe's Microsoft Store and Mac App Store identities are not ours to build with.
+  assert.equal(pkg.scripts?.['build:appx'], undefined, 'no Store build script');
+  assert.equal(build?.appx, undefined, 'no appx (Microsoft Store) identity');
+  assert.equal(build?.mas, undefined, 'no Mac App Store identity');
+  assert.deepEqual(winTargets, ['nsis'], 'Windows builds are the plain installer only');
+  assert.equal(build?.appId, 'com.trivedipos.restaurant');
+  assert.equal(build?.productName, 'Restaurant Desk');
 
   assert.equal(build?.snapcraft?.base, 'core24', 'snapcraft must use core24');
   const snapPlugs = build?.snapcraft?.core24?.plugs || [];
@@ -279,12 +276,12 @@ function run() {
 
   assert.equal(
     build?.linux?.artifactName,
-    'flocafe-${version}-linux.${ext}',
+    'restaurant-desk-${version}-linux.${ext}',
     'Linux package artifact template must remain deterministic',
   );
   assert.equal(
     build?.appImage?.artifactName,
-    'flocafe-${version}-linux.appimage',
+    'restaurant-desk-${version}-linux.appimage',
     'AppImage artifact extension must be lowercase',
   );
   assert.equal(
@@ -1664,7 +1661,7 @@ cat "$CI_TEST_RUNS_FIXTURE"
   assert.ok(evidenceUpload, 'CI must upload release regression evidence');
   assert.equal(evidenceUpload.with.path, '${{ runner.temp }}/flocafe-release-regressions/');
 
-  const metaFilePath = path.join(__dirname, '../assets/com.flo.desktop.metainfo.xml');
+  const metaFilePath = path.join(__dirname, '../assets/com.trivedipos.restaurant.metainfo.xml');
   const originalMetaContent = fs.readFileSync(metaFilePath, 'utf8');
   const testNotesPath = path.join(os.tmpdir(), `flocafe-release-notes-${Date.now()}.md`);
   try {

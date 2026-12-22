@@ -7,8 +7,8 @@ import { KdsHtmlLang } from '@/components/kds/KdsHtmlLang';
 const inter = GeistSans;
 
 export const metadata: Metadata = {
-  title: 'Flo Server App',
-  description: 'Tableside ordering for FloCafe',
+  title: 'Restaurant Desk Server',
+  description: 'Tableside ordering for Restaurant Desk',
   // The root manifest starts at /dashboard, which the Server App cannot back.
   manifest: '/server-manifest.json',
 };

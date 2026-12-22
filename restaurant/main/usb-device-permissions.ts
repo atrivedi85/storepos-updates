@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from '../shared/our-build';
 import { app, dialog, type Session } from 'electron';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -87,7 +88,7 @@ export function registerUsbDevicePermissions(session: Session, trustedOrigin: st
         defaultId: 0,
         cancelId: 1,
         title: 'Connect USB printer',
-        message: 'FloCafe wants to connect to a USB device',
+        message: `${PRODUCT_NAME} wants to connect to a USB device`,
         detail: deviceLabel,
       })
       .then((result) => {

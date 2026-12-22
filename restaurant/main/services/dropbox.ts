@@ -36,7 +36,7 @@ export const DROPBOX_SCOPES = [
   'files.metadata.read',
 ] as const;
 
-const BACKUP_FOLDER = '/FloCafe Backups';
+const BACKUP_FOLDER = '/Restaurant Desk Backups';
 const DEFAULT_RETENTION = 7;
 const MAX_RETENTION = 100;
 const UPLOAD_SESSION_CHUNK_BYTES = 8 * 1024 * 1024;
@@ -1679,8 +1679,8 @@ class DropboxService {
         });
         response.end(
           code && stateMatches
-            ? '<html><body>Dropbox connected. Close this window and return to FloCafe.</body></html>'
-            : '<html><body>Dropbox connection failed. Close this window and return to FloCafe.</body></html>',
+            ? '<html><body>Dropbox connected. Close this window and return to Restaurant Desk.</body></html>'
+            : '<html><body>Dropbox connection failed. Close this window and return to Restaurant Desk.</body></html>',
         );
         finish(
           code && stateMatches

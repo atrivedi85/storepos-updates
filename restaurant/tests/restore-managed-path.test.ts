@@ -112,7 +112,7 @@ async function run(): Promise<void> {
     unmanagedResult,
     {
       success: false,
-      error: 'Restore source must be a Flo-managed backup file',
+      error: 'Restore source must be a backup file made by this app',
     },
     'IPC rejects unmanaged external database path',
   );
@@ -123,7 +123,7 @@ async function run(): Promise<void> {
     invalidNameResult,
     {
       success: false,
-      error: 'Restore source must be a Flo-managed backup file',
+      error: 'Restore source must be a backup file made by this app',
     },
     'IPC rejects unmanaged filename inside backups directory',
   );
@@ -139,7 +139,7 @@ async function run(): Promise<void> {
       symlinkResult,
       {
         success: false,
-        error: 'Restore source must be a Flo-managed backup file',
+        error: 'Restore source must be a backup file made by this app',
       },
       'IPC rejects symlink escaping backups directory',
     );
