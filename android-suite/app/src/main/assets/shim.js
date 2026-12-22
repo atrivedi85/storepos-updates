@@ -138,8 +138,11 @@
   window.__trivediBack = function () {
     if (window.trivediAI && window.trivediAI.back) return !!window.trivediAI.back();
     if (window.pdfAndroidBack) return !!window.pdfAndroidBack();
-    if (tool !== 'ledger' || !document.querySelector) return false;
-    // Ledger Desk has no hook of its own: its sheets (company, add, category, search), its boxes and its More screen
+    if (tool !== 'ledger') return false;
+    // Ledger Desk's own hook (ledger/app/hooks.js); an older page without it gets the names below
+    if (window.ledgerDesk && window.ledgerDesk.ready && window.ledgerDesk.back) return !!window.ledgerDesk.back();
+    if (!document.querySelector) return false;
+    // without the hook: its sheets (company, add, category, search), its boxes and its More screen
     var d = document.querySelector('dialog[open]');
     if (d) { d.close(); return true; }
     var m = document.querySelector('#modal:not([hidden])');

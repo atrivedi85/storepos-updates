@@ -112,11 +112,14 @@ try {
   const doc = (more = {}) => Object.assign({ kind: 'receipt', vendor: 'Sample Flour Co', date: today, total: 158.09, tax: 10.34, number: 'R-10482', memo: '', payer: '',
     items: [{ description: 'Bread flour', amount: 96 }, { description: 'Cane sugar', amount: 37.5 }, { description: 'Yeast', amount: 14.25 }], category: 'Office Supplies' }, more);
   const openScan = async () => { await page.locator('#navAdd').tap(); await page.locator('#phSheet [data-add="scan"]').tap(); };
+  let allowed = false;
   const scan = async () => {
     await openScan();
     const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: 'Take a photo' }).tap()]);
     await chooser.setFiles(receipt);
     await page.getByRole('button', { name: 'Read it' }).tap();
+    // the first time in a company: "Use the AI computer for ...?" (aiconsent.js)
+    if (!allowed) { await page.locator('dialog.aic').waitFor(); ok(seen.length === 0, 'asked before anything is sent to the AI computer'); await shot('ledger-consent'); await page.locator('dialog.aic [data-v="yes"]').tap(); allowed = true; }
     await page.getByRole('heading', { name: 'Check and save' }).waitFor();
   };
   const form = k => page.locator('[data-scan="' + k + '"]');
@@ -129,7 +132,7 @@ try {
   await shot('ledger-3-scan-button');
   const before = (await books()).txns.length;
   await scan();
-  ok((await page.locator('.scan-note').innerText()).includes('AI PC is not connected') && await page.locator('.scan-thumb img').count() === 1, 'AI PC off: a plain message, the photo kept, fields to type');
+  ok((await page.locator('.scan-note').innerText()).includes('AI computer is not connected') && await page.locator('.scan-thumb img').count() === 1, 'AI PC off: a plain message, the photo kept, fields to type');
   ok(await noSideways(), 'review card has no sideways scroll');
   await shot('ledger-4-ai-pc-offline');
   await form('vendor').fill('Paper Depot'); await form('vendor').blur();

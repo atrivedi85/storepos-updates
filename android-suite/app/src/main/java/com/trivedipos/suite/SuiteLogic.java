@@ -67,7 +67,7 @@ public final class SuiteLogic {
                 "(function(){var b=document.querySelector('.mh-actions [data-id=scan]')||document.querySelector('.mh-nav [data-nav=scan]');if(!b)return false;b.click();return true})()"),
         /** Only the redesigned Ledger Desk has this (see quickActions): its own "scan" screen. */
         RECEIPT(Tool.LEDGER, "Scan a receipt",
-                "(function(){var L=window.ledgerDeskApp;if(!L||!L.views||!L.views.scan)return false;L.go('scan');return true})()");
+                "(function(){var D=window.ledgerDesk;if(D&&D.ready&&D.scan){D.scan();return true}var L=window.ledgerDeskApp;if(!L||!L.views||!L.views.scan)return false;L.go('scan');return true})()");
 
         public final Tool tool;
         public final String title, script;

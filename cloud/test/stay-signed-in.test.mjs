@@ -5,6 +5,7 @@ import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { start } from './harness.mjs';
+import { useFakeMail, sent, body } from './fake-smtp.mjs';
 globalThis.window = globalThis;
 await import('../../ledger/app/vault.js');
 const V = globalThis.LDVault, PW = 'correct horse battery', DAY = 864e5;
@@ -91,9 +92,12 @@ test('sign out, forget trusted devices, password reset, and a turned-off login s
   assert.ok(!(await login(a, 'victim@example.com')).data.need2fa);
   assert.equal((await call(a, 'POST', '/api/me/2fa', { action: 'forget' })).status, 200);
   await call(a, 'POST', '/api/logout'); assert.equal((await login(a, 'victim@example.com')).data.need2fa, 'app', 'asked again after forgetting');
-  // owner resets the password: signed out everywhere, and the code is asked again
+  // the password is reset (the owner can only send a link to their e-mail): signed out everywhere, and the code is asked again
   const c = jar(); await loginWithCode(c, 'victim@example.com', true);
-  assert.equal((await call(boss, 'POST', '/api/admin/reset', { username: 'victim@example.com', auth: await V.authFor('victim@example.com', 'abc234-xyz789') })).status, 200);
+  useFakeMail(h.inst('ledger|main'));
+  assert.equal((await call(boss, 'POST', '/api/admin/reset-link', { username: 'victim@example.com' })).status, 200);
+  const token = /reset=([a-f0-9]{64})/.exec(body(sent.at(-1)))[1];
+  assert.equal((await call(jar(), 'POST', '/api/reset', { token, auth: await V.authFor('victim@example.com', 'abc234-xyz789') })).status, 200);
   assert.equal((await call(c, 'GET', '/api/me')).status, 401, 'password reset ends the session');
   assert.equal((await login(c, 'victim@example.com', 'abc234-xyz789')).data.need2fa, 'app', 'a reset password asks for the code again');
   // a turned-off login

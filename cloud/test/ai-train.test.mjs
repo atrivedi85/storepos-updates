@@ -135,7 +135,10 @@ test('a browser cannot reach the hotel list, even with the internal header', asy
 test('"Teach my AI PC from these books": the owner only; passed to the AI PC; capped; nothing kept or logged here', async () => {
   const sam = new Browser(h.url), raj = new Browser(h.url); await sam.signIn('sam'); await raj.signIn('raj');
   const pairs = [{ payee: 'SAMS CLUB #1234', memo: 'supplies', amount: -123.456, account: 'Checking', accountKind: 'bank', bankDeposit: false, category: 'Hotel Supplies', junk: 'x' }, { payee: 'ZZ-UNIQUE-PAYEE-MARK', memo: '', amount: 50, accountKind: 'bank', category: 'Income' }, { payee: '', category: 'x' }];
-  const body = { company: 'Test Co', categories: [{ name: 'Hotel Supplies', type: 'expense' }, { name: 'Income', type: 'income' }], pairs };
+  const CO = 'c-0123456789abcdef.json';   // raj's own company, with the AI turned on for it (ai-consent.js)
+  L.sql.exec('INSERT OR IGNORE INTO companies(file, owner, keys) VALUES(?,?,?)', CO, 'raj', JSON.stringify({ owner: 'raj', members: {} }));
+  assert.equal((await raj.call('POST', '/api/me/ai-use', { file: CO, on: true })).status, 200);
+  const body = { company: 'Test Co', file: CO, categories: [{ name: 'Hotel Supplies', type: 'expense' }, { name: 'Income', type: 'income' }], pairs };
   assert.equal((await sam.call('POST', '/api/ai/train-books', body)).status, 403);
   assert.equal((await new Browser(h.url).call('POST', '/api/ai/train-books', body)).status, 401);
   jobs = []; const r = await raj.call('POST', '/api/ai/train-books', body); assert.equal(r.status, 200, JSON.stringify(r.data)); assert.equal(r.data.saved, 2);
@@ -149,6 +152,6 @@ test('"Teach my AI PC from these books": the owner only; passed to the AI PC; ca
 test('with the AI PC off, sending books is a plain 503', async () => {
   ai.close(); await sleep(200);
   const raj = new Browser(h.url); await raj.signIn('raj');
-  const r = await raj.call('POST', '/api/ai/train-books', { company: 'x', categories: [{ name: 'A', type: 'expense' }], pairs: [{ payee: 'P', category: 'A', amount: 1 }] });
+  const r = await raj.call('POST', '/api/ai/train-books', { company: 'x', file: 'c-0123456789abcdef.json', categories: [{ name: 'A', type: 'expense' }], pairs: [{ payee: 'P', category: 'A', amount: 1 }] });
   assert.equal(r.status, 503); assert.match(r.data.error, /AI PC/);
 });

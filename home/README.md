@@ -66,7 +66,7 @@ The same program also answers TrivediAI chats. It needs **Ollama** running on th
 
 ## Documents: Word, Excel, PowerPoint, PDF (Dec 19 2026, Trivedi Home 1.22.0)
 
-"Document" in trivedipos.com/ai (everyone with TrivediAI chat; owner, `ai` or `aimedia`). A job on the Mac, kind `doc`, made through `POST /api/tai/doc`
+"Document" in trivedipos.com/ai (everyone with TrivediAI chat; owner, `ai` or `aimedia`; documents do not need the pictures switch). A job on the Mac, kind `doc`, made through `POST /api/tai/doc`
 (then the same `/api/tai/media/job`, `/media/cancel` and `/api/tai/file` as pictures; file kinds `result`, `pdf`, `preview`, `previewHtml`).
 - `trivedi_home.py` (`op_doc_new`, `doc_plan`, `run_doc`): the chat model (gpt-oss when Ollama has it) plans a JSON outline (format json, one retry).
   The file name is the outline's title in plain words.

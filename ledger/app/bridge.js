@@ -10,6 +10,8 @@
     if (window.trivediApp || window.__trivediTool || /TrivediApp/.test(navigator.userAgent) || sessionStorage.getItem('ld-inapp') === '1') document.documentElement.classList.add('inapp');
   } catch (e) { /* shown as on the web */ }
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  // /books/#scan or /books/?do=scan: remembered here so it is still known after signing in (hooks.js acts on it)
+  try { if (location.hash === '#scan' || /[?&]do=scan\b/.test(location.search)) sessionStorage.setItem('ld-do-scan', Date.now()); } catch (e) { /* the address alone still works */ }
   async function api(url, opts) {
     opts = opts || {};
     const r = await fetch(url, Object.assign({ credentials: 'same-origin', cache: 'no-store' }, opts, { headers: Object.assign({ 'X-LD': '1' }, opts.headers || {}) }));
@@ -48,6 +50,27 @@
     });
   }
 
+  // The site owner reset this person's two-step sign-in: the books stay locked until they confirm with their password.
+  function askToConfirm(me) {
+    return new Promise(resolve => {
+      main.innerHTML = `<div class="panel" style="max-width:420px;margin:40px auto"><h2>Confirm it's you</h2>
+        <p class="muted small" style="margin-top:0">The site owner reset your two-step sign-in. Your books stay locked until you type your password. If you did not ask for this reset, change your password at <a href="/account">My account</a> after you continue.</p>
+        <form id="cfF"><label class="field">Password<input type="password" id="cfPw" autocomplete="current-password" style="font-size:15px;padding:8px"></label>
+        <p class="small" id="cfErr" style="color:var(--neg);min-height:18px"></p>
+        <div class="toolbar"><button class="btn primary" id="cfGo" type="submit">Open my books</button><button class="link" type="button" id="cfOut">Sign out</button></div></form></div>`;
+      document.getElementById('cfPw').focus();
+      document.getElementById('cfOut').onclick = async () => { try { await post('/api/logout', {}); } catch (e) {} location.href = '/signin?next=%2Fbooks%2F'; };
+      document.getElementById('cfF').onsubmit = async e => {
+        e.preventDefault();
+        const b = document.getElementById('cfGo'), pw = document.getElementById('cfPw').value; b.disabled = true; b.textContent = 'Checking…';
+        try {
+          await post('/api/me/confirm', { auth: await V.authFor(me.username, pw) });
+          const dek = await V.unlockWithPassword(me.vault, pw); await V.keepKey(me.username, dek); resolve(dek);
+        } catch (x) { document.getElementById('cfErr').textContent = x.status ? x.message : 'That password doesn\'t unlock these books.'; b.disabled = false; b.textContent = 'Open my books'; }
+      };
+    });
+  }
+
   async function start() {
     if (!window.crypto || !crypto.subtle || !window.CompressionStream) { fail('This browser is too old for locked books. Use a current Microsoft Edge or Google Chrome, and the https:// address.'); return; }
     let me, co, cur, text = null, version = null, dek, isNew = false;
@@ -55,7 +78,8 @@
     catch (e) { if (e.message !== 'signed out') fail('Could not reach Ledger Desk. Check your internet connection, then reload this page.'); return; }
     if (((me.apps && me.apps.books === false) || me.posOnly) && !me.admin) { main.innerHTML = '<div class="empty" style="max-width:460px;margin:12vh auto;text-align:center"><h2 style="margin:0 0 8px">Ledger Desk is not turned on for you</h2><p>Your account is for the store back office. Ask the owner to turn on Ledger Desk.</p><p><a class="btn primary" href="/pos/" style="display:inline-block;padding:10px 18px;text-decoration:none">Open the store back office</a></p></div>'; return; }
     if (me.needRecovery) { V.forgetKeys(); try { await post('/api/logout', {}); } catch (e) {} location.href = '/signin?next=%2Fbooks%2F'; return; }
-    dek = await V.keptKey(me.username);
+    if (me.booksHold) { V.forgetKeys(); dek = await askToConfirm(me); }
+    else dek = await V.keptKey(me.username);
     if (!dek) dek = await askToUnlock(me);
     if (!me.escrow) (async () => { try { const b = new Uint8Array(await crypto.subtle.exportKey('raw', dek)); let x = ''; for (const c of b) x += String.fromCharCode(c); await post('/api/me/escrow', { dek: btoa(x) }); } catch (e) { /* tried again next time */ } })();   // locked copy so a forgotten password can be reset by email
     main.innerHTML = '<div class="empty"><span class="spin"></span>Unlocking your books…</div><div class="skeleton" aria-hidden="true"><i></i><i></i><i></i><i></i></div>';
@@ -81,7 +105,7 @@
         try {
           if (!x.key) { if (x.role !== 'owner') waitingIn.push(x.ownerName || x.owner); continue; }
           const ck = cks[x.file] = await V.unlockCompanyKey(priv, x.key), h = await V.openHeader(ck, x.hdr);
-          list.push({ file: x.file, name: (h.name || 'Company') + (x.role === 'owner' ? '' : ' (from ' + x.ownerName + ')'), plainName: h.name || 'Company', ofxIds: h.ofxIds || [], role: x.role, owner: x.owner, ownerName: x.ownerName, shared: x.shared });
+          list.push({ file: x.file, name: (h.name || 'Company') + (x.role === 'owner' ? '' : ' (from ' + x.ownerName + ')'), plainName: h.name || 'Company', ofxIds: h.ofxIds || [], role: x.role, owner: x.owner, ownerName: x.ownerName, shared: x.shared, saved: x.saved });
         } catch (e) {}
       }
       list.sort((a, b) => (a.role === 'owner' ? 0 : 1) - (b.role === 'owner' ? 0 : 1) || a.name.localeCompare(b.name));
@@ -100,7 +124,7 @@
     // ----- saving: lock, then send; newest copy wins, one request at a time, retried if the connection drops -----
     let pristine = null;
     let want = null, busy = false, extCb = null, conflictCb = null, waiters = [], retry = 0, viewWarned = 0;
-    let deleting = false;
+    let deleting = false, lastSaveOk = true;
     const creates = {};
     function flushed() { return (busy || want) ? new Promise(r => waiters.push(r)) : Promise.resolve(); }
     async function adopt(envText) { try { const t = await V.openBooks(cks[cur], envText); text = t; if (extCb) extCb(t); } catch (e) {} }
@@ -119,7 +143,7 @@
           let r;
           if (isNew && w.file === cur) { r = await createLocked(w.file, w.json); isNew = false; try { await post('/api/companies/current', { file: w.file }); } catch (e) {} }
           else r = await post('/api/books/save?file=' + enc(w.file) + '&if=' + enc(version || ''), await V.sealBooks(cks[w.file], w.json));
-          retry = 0; banner(null);
+          retry = 0; banner(null); lastSaveOk = true;
           version = r.version;
           if (r.conflict) {
             want = null; // anything queued was based on the old copy
@@ -128,10 +152,12 @@
           } else {
             text = w.json;
             const it = co.list.find(c => c.file === w.file);
+            if (it) it.saved = Date.now();
             try { const d = JSON.parse(w.json); if (it && it.role === 'owner') it.name = it.plainName = d.company || it.name; } catch (e) {}
           }
         } catch (e) {
           if (e.message === 'signed out') break;
+          lastSaveOk = false;
           if (e.status >= 400 && e.status < 500) { banner('Not saved: ' + e.message, 'err'); break; }
           if (!want) want = w;
           retry = Math.min(retry + 1, 6);
@@ -248,14 +274,14 @@
       try { sessionStorage.setItem('ld-company-deleted', '1'); } catch (e) {}
       location.reload();
     }
-    window.ledgerServer = { me, api, post, flushed, banner, onConflict: cb => { conflictCb = cb; }, dek, createLocked, readCompany, deleteCompany, newFile: V.newCompanyFile, share, current: () => Object.assign({ file: cur, saved: !isNew }, curEntry(), { role: isNew ? 'owner' : curRole }), companies: () => co.list };
+    window.ledgerServer = { me, api, post, flushed, saveOk: () => lastSaveOk, banner, onConflict: cb => { conflictCb = cb; }, dek, createLocked, readCompany, deleteCompany, newFile: V.newCompanyFile, share, current: () => Object.assign({ file: cur, saved: !isNew }, curEntry(), { role: isNew ? 'owner' : curRole }), companies: () => co.list };
 
     if (co.list.some(x => x.role === 'owner')) {
       const run = async () => { const n = await share.finishPending(); if (n) { banner(n + ' waiting share' + (n === 1 ? '' : 's') + ' finished: the people you invited can now open those companies.', 'info'); setTimeout(() => banner(null), 7000); } };
       setTimeout(run, 1500); setInterval(run, 60000);
     }
     main.innerHTML = '';
-    ['core.js', 'xlsx.js', 'merchants.js', 'qbimport.js', 'app.js', 'ai.js', 'server-ui.js', 'statements.js', 'checks.js', 'pdfstmt.js', 'csvstmt.js', 'scanstmt.js', 'aichat.js', 'tax.js', 'aitasks.js', 'business.js', 'journals.js', 'voice.js', 'scan.js', 'phone.js', 'companies.js'].forEach(src => {
+    ['core.js', 'xlsx.js', 'merchants.js', 'qbimport.js', 'app.js', 'ai.js', 'server-ui.js', 'statements.js', 'checks.js', 'pdfstmt.js', 'csvstmt.js', 'scanstmt.js', 'aichat.js', 'tax.js', 'aitasks.js', 'business.js', 'journals.js', 'voice.js', 'scan.js', 'photos.js', 'phone.js', 'companies.js', 'aiconsent.js', 'hooks.js'].forEach(src => {
       const s = document.createElement('script'); s.src = src; s.async = false; document.body.appendChild(s);
     });
   }

@@ -1,0 +1,4 @@
+First release.
+• Ledger Desk, PdfStudio and TrivediAI in one app
+• One sign-in and a bar to switch between them
+• Open files from other apps, save to Files, print, app lock

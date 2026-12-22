@@ -1,7 +1,8 @@
 /* /account — profile, password, two-step sign-in, signed-in devices, and what I can open (hotels, companies, stores, apps: /api/my-access). Uses the same server calls as Ledger Desk. */
 (function () {
   'use strict';
-  var V = window.LDVault, app = document.getElementById('app'), me = null, tfa = null, sessions = [], access = null, coNames = {};
+  var yr = document.getElementById('y'); if (yr) yr.textContent = new Date().getFullYear();   // here, because the page's rules block a script written in the page
+  var V = window.LDVault, app = document.getElementById('app'), me = null, tfa = null, sessions = [], access = null, coNames = {}, activity = [];
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var ROLE = { owner: 'Owner', manager: 'Manager', cashier: 'Cashier', reports: 'Reports only' };
   function api(method, path, body) {
@@ -25,6 +26,7 @@
       '<div class="card"><h2>Two-step sign-in</h2>' + tfaBox(tfaOn) + '</div>' +
       '</div><div>' +
       '<div class="card" id="myApps"><h2>My apps and access</h2>' + accessBox() + '</div>' +
+      '<div class="card" id="activity"><h2>Sign-in activity</h2><p>Password changes and resets on your account, newest first.</p>' + activityBox() + '</div>' +
       '<div class="card"><h2>Signed-in devices</h2><p>Everywhere you are signed in right now. If you see one you don\'t know, sign it out and change your password.</p>' + devicesBox() + msg('dev') + '</div>' +
       '</div></div>';
     bind();
@@ -85,6 +87,10 @@
     if (!h) h = none('Nothing is turned on for this account yet. Ask the site owner.');
     return h;
   }
+  function activityBox() {
+    if (!activity.length) return '<p class="apnone">Nothing has been reset or changed.</p>';
+    return '<table class="t">' + activity.map(function (a) { return '<tr><td><div style="font-size:13px;opacity:.7">' + esc(new Date(a.at).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })) + '</div>' + esc(a.what) + '</td></tr>'; }).join('') + '</table>';
+  }
   function devicesBox() {
     return '<table class="t"><tr><th>Device</th><th>Signed in</th><th></th></tr>' + sessions.map(function (s) { return '<tr><td><b>' + esc(s.device || 'Unknown device') + '</b>' + (s.current ? ' <span class="pill g">This device</span>' : '') + '</td><td>' + when(s.created) + '</td><td style="text-align:right">' + (s.current ? '' : '<button class="btn line sm" data-rev="' + esc(s.id) + '">Sign out</button>') + '</td></tr>'; }).join('') + '</table>' +
       (sessions.length > 1 ? '<div class="row" style="margin-top:14px"><button class="btn danger sm" id="revOthers">Sign out all other devices</button></div>' : '');
@@ -137,7 +143,7 @@
       '<a class="btn pri sm" href="/ai/code/">Open TrivediAI Code</a></div>';
   }
   function load(keep) {
-    return Promise.all([api('GET', '/api/me/2fa'), api('GET', '/api/sessions'), api('GET', '/api/my-access').catch(function (e) { if (e.status === 401) throw e; return null; })]).then(function (r) { tfa = r[0]; sessions = r[1].sessions; access = r[2]; view(); });
+    return Promise.all([api('GET', '/api/me/2fa'), api('GET', '/api/sessions'), api('GET', '/api/my-access').catch(function (e) { if (e.status === 401) throw e; return null; }), api('GET', '/api/me/activity').catch(function () { return { activity: [] }; })]).then(function (r) { tfa = r[0]; sessions = r[1].sessions; access = r[2]; activity = r[3].activity; view(); });
   }
   api('GET', '/api/me').then(function (m) {
     if (m.needRecovery) throw Object.assign(new Error('x'), { status: 401 });

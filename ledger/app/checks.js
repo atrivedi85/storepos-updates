@@ -109,6 +109,7 @@
         L.render(); return P;
       }
       const year = (S().txns.map(t => t.date).sort().pop() || L.today()).slice(0, 4);
+      if (window.LedgerAI && !(await window.LedgerAI.ready())) { P.busy = false; P.none = true; P.note = window.LedgerAI.OFF; L.render(); return P; }
       for (let i = 0; i < found.length; i++) {
         P.progress = 'AI is reading check picture ' + (i + 1) + ' of ' + found.length + '…'; L.render();
         const f = found[i]; let r = {};
@@ -198,7 +199,7 @@
     const P = ST.pc, ok = H().visionReady && H().visionReady();
     const left = P ? P.items.filter(x => x.tid && !x.done && !x.warn).length : 0;
     return `<div class="panel" style="margin-top:14px"><div class="page-head" style="margin:0 0 8px"><div><h2 style="margin:0">Checks from a bank statement (PDF)</h2>
-      <p class="sub small">Pick the PDF statement from your bank. Ledger Desk finds the check pictures in it, the AI reads who each check was paid to, and it's matched to the CHECK line in your books. The PDF stays on your computer; only the check pictures go to the AI on the server PC.</p></div>
+      <p class="sub small">Pick the PDF statement from your bank. Ledger Desk finds the check pictures in it, the AI reads who each check was paid to, and it's matched to the CHECK line in your books. The PDF stays on your computer; only the check pictures go to the AI computer run by the person who runs this website.</p></div>
       <div class="toolbar" style="margin:0">${P && !P.busy ? '<button class="link" data-act="pcClear">Clear</button>' : ''}${P && left ? `<button class="btn" data-act="pcApplyAll">Apply all ${left} matched</button>` : ''}<label class="btn${P && P.busy || !ok ? '" style="opacity:.55;pointer-events:none' : ' primary'}" for="pcIn">${P && P.busy ? '<span class="spin"></span>' + esc(P.progress) : 'Choose a PDF statement…'}</label><input type="file" id="pcIn" accept="application/pdf,.pdf" hidden></div></div>
       ${P && P.note ? `<p class="small" style="background:var(--warn-soft);padding:8px 10px;border-radius:6px">${esc(P.note)}</p>` : ''}
       ${P && P.items.length ? `<p class="small muted" style="margin:0 0 6px">${esc(P.name)} · ${P.items.length} check${P.items.length === 1 ? '' : 's'} read. Compare each name with the picture before applying. Handwriting can be misread.</p>

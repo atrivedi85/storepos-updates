@@ -10,7 +10,7 @@ const num = (v, lo, hi) => (typeof v === 'number' && Number.isFinite(v) ? Math.m
 export function shapeLoad(raw, me, chatOwner) {
   const r = raw && typeof raw === 'object' ? raw : {};
   const max = Math.max(1, Math.min(20, Math.floor(num(r.max, 1, 20) || 3)));
-  const mineOf = j => (j.kind === 'chat' ? chatOwner(String(j.id || '')) : j.who) === me.username;
+  const mineOf = j => (j.kind === 'chat' ? chatOwner(String(j.id || '')) === me.username : j.who === (me.aiName || me.username));   // the Mac knows a renamed person by the first name (account-names.js)
   const list = (Array.isArray(r.jobs) ? r.jobs : []).filter(j => j && typeof j === 'object' && KINDS.includes(j.kind)).slice(0, 60)
     .map(j => ({ kind: j.kind, mine: !!me.username && mineOf(j), state: j.state === 'waiting' ? 'waiting' : 'running', left: num(j.left, 0, 86400) === null ? null : Math.round(num(j.left, 0, 86400)) }));
   const running = list.filter(j => j.state === 'running'), waiting = list.filter(j => j.state === 'waiting');

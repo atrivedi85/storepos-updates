@@ -40,8 +40,14 @@
     '.m a,.m button.i{display:flex;width:100%;align-items:center;justify-content:space-between;gap:8px;padding:9px 12px;border-radius:9px;color:#0f1b2d;text-decoration:none;font-size:14px;background:none;border:0;text-align:left;cursor:pointer}' +
     '.m a:hover,.m a:focus-visible,.m button.i:hover,.m button.i:focus-visible{background:#eef3fb;outline:none}.m a small{color:#51607a;font-size:12px}' +
     '.t{padding:10px 12px 4px;color:#51607a;font-size:11px;letter-spacing:.07em;text-transform:uppercase;font-weight:700}.hr{height:1px;background:#e6ebf2;margin:6px 4px}.so{color:#b3261e!important}' +
+    ':host([data-dark]) .m{background:#132033;color:#e8eef7;box-shadow:0 18px 50px rgba(0,0,0,.6),0 0 0 1px #2b3d59}:host([data-dark]) .hd,:host([data-dark]) .hr{border-color:#2b3d59}:host([data-dark]) .hr{background:#2b3d59}' +
+    ':host([data-dark]) .hd span,:host([data-dark]) .m a small,:host([data-dark]) .t{color:#9fb0c7}:host([data-dark]) .m a,:host([data-dark]) .m button.i{color:#e8eef7}:host([data-dark]) .so{color:#ff8d85!important}' +
+    ':host([data-dark]) .m a:hover,:host([data-dark]) .m a:focus-visible,:host([data-dark]) .m button.i:hover,:host([data-dark]) .m button.i:focus-visible{background:#1a2a42}' +
+    '@media(pointer:coarse),(max-width:700px){:host([data-tall]) .btn{height:44px;min-width:44px}:host([data-tall]) .m{top:52px}:host([data-tall]) .m a,:host([data-tall]) .m button.i{min-height:44px}}' +
     '@media(max-width:560px){.nm{display:none}.btn{padding:0 10px}.av{margin-left:0}}';
   root.appendChild(css);
+  if (!/^\/(pos|hotel)(\/|$)/.test(here)) host.setAttribute('data-tall', '');   // bigger to tap (QA Dec 21); Store POS and Hotel Desk are left as they were
+  if (/^\/(account|delete-account)(\/|$)/.test(here)) host.setAttribute('data-dark', '');   // those two pages are dark, so is this menu
   var wrap = document.createElement('div'); wrap.className = 'wrap'; root.appendChild(wrap);
 
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
@@ -61,7 +67,7 @@
     if (me.apps && me.apps.fly) apps.push(['FlyFast', '/flyfast/', 'fly']);
     if (me.apps && (me.apps.ai || me.apps.aimedia)) apps.push(['TrivediAI', '/ai/', 'ai']);
     var storeRows = stores === null ? '<div class="t" style="text-transform:none;letter-spacing:0;font-weight:500">Loading…</div>' : stores.length ? stores.map(function (s) { return '<a href="/pos/?store=' + encodeURIComponent(s.storeId) + '">' + esc(s.name) + '<small>' + esc(ROLE[s.role] || s.role) + (s.pending ? ' · waiting' : '') + '</small></a>'; }).join('') : '<div class="t" style="text-transform:none;letter-spacing:0;font-weight:500">No stores yet</div>';
-    wrap.innerHTML = '<button class="btn" id="b" aria-haspopup="true" aria-expanded="' + openMenu + '" aria-label="Account menu"><span class="av">' + esc(initials(me)) + '</span><span class="nm">' + esc(me.name || me.username) + '</span><span class="car" aria-hidden="true">▾</span></button>' +
+    wrap.innerHTML = '<button class="btn" id="b" aria-haspopup="true" aria-expanded="' + openMenu + '" aria-label="' + esc(initials(me) + ' ' + (me.name || me.username)) + ', account menu"><span class="av">' + esc(initials(me)) + '</span><span class="nm">' + esc(me.name || me.username) + '</span><span class="car" aria-hidden="true">▾</span></button>' +
       '<div class="m' + (openMenu ? ' o' : '') + '" role="menu"><div class="hd"><b>' + esc(me.name || me.username) + '</b><span>' + esc(me.email || me.username) + '</span></div>' +
       '<a href="/account" role="menuitem">My account</a>' + (me.admin ? '<a href="/account#people" role="menuitem">People and logins</a>' : '') + '<div class="t">My stores</div>' + storeRows +
       '<div class="hr"></div><div class="t">Apps</div>' + apps.map(function (a) { return '<a href="' + a[1] + '" role="menuitem">' + a[0] + '</a>'; }).join('') +

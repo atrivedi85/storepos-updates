@@ -3,10 +3,12 @@
    asks Ollama on this PC, and sends the answer back. Books are never stored here; only the data each request needs passes through.
    Run with the Ledger Desk Server runtime:  ELECTRON_RUN_AS_NODE=1 "Ledger Desk Server.exe" ledger-desk-ai.js  (or any Node 18+). */
 'use strict';
-const http = require('http'), tls = require('tls'), crypto = require('crypto'), fs = require('fs'), path = require('path'), os = require('os'), cp = require('child_process');
+// Raise this number with EVERY change to this file that should reach the AI PC: the PC only takes a higher number (see "updating itself" below).
+const PROGRAM_VERSION = 2;
+const http = require('http'), https = require('https'), vm = require('vm'), tls = require('tls'), crypto = require('crypto'), fs = require('fs'), path = require('path'), os = require('os'), cp = require('child_process');
 const DIR = process.env.LDAI_HOME || __dirname, CONFIG_PATH = path.join(DIR, 'config.json'), LOG_PATH = path.join(DIR, 'ledger-desk-ai.log');
 // ledgerModel / hotelAskModel / idReadModel / guestReplyModel: the models the AI PC trained for itself (ai-train/evaluate.py writes them here only when they beat the plain model). Empty = use textModel / visionModel.
-const DEFAULTS = { url: 'wss://trivedipos.com/api/ai-pc', key: '', ollama: 'http://127.0.0.1:11434', textModel: 'qwen2.5:7b', visionModel: 'qwen2.5vl:7b', ledgerModel: '', hotelAskModel: '', idReadModel: '', guestReplyModel: '', trainDir: '', whisperPython: '', whisperWorker: '' };   // whisperPython / whisperWorker: only to override the speech program (normally found next to this file / in ai-train\.venv)
+const DEFAULTS = { url: 'wss://trivedipos.com/api/ai-pc', key: '', ollama: 'http://127.0.0.1:11434', textModel: 'qwen2.5:7b', visionModel: 'qwen2.5vl:7b', ledgerModel: '', hotelAskModel: '', idReadModel: '', guestReplyModel: '', trainDir: '', whisperPython: '', whisperWorker: '', autoUpdate: false, updateUrl: 'https://trivedipos.com/ai-pc/version.json' };   // whisperPython / whisperWorker: only to override the speech program (normally found next to this file / in ai-train\.venv)
 function readJSON(p, d) { try { return JSON.parse(fs.readFileSync(p, 'utf8').replace(/^﻿/, '')); } catch (e) { return d; } }
 let CFG = Object.assign({}, DEFAULTS, readJSON(CONFIG_PATH, {}));
 CFG.aiEnabled = true;
@@ -43,7 +45,9 @@ async function chatJSON(model, messages, schema, numCtx, limits) {
   if (limits) req.options.num_predict = limits.numPredict;
   const r = await ollama('/api/chat', req, limits?.timeout);
   const txt = (r.message && r.message.content) || '';
-  try { return JSON.parse(txt); } catch (e) { const m = /\{[\s\S]*\}/.exec(txt); if (m) return JSON.parse(m[0]); throw new Error('The AI answer was not in the expected format. Try again.'); }
+  // A parse error message can quote the answer, which holds what was in the document, so it is never passed on or logged.
+  for (const s of [txt, (/\{[\s\S]*\}/.exec(txt) || [])[0]]) { if (s) try { return JSON.parse(s); } catch (e) { /* try the next */ } }
+  throw new Error('The AI answer was not in the expected format. Try again.');
 }
 // Which model does which job. A trained model is used only while it is really installed in Ollama; if it is missing the plain model answers (never an error).
 const SKILLS = { ledger: ['ledgerModel', 'textModel'], hotelAsk: ['hotelAskModel', 'textModel'], idRead: ['idReadModel', 'visionModel'], guestReply: ['guestReplyModel', 'textModel'] };
@@ -64,7 +68,7 @@ async function aiStatus() {
     const have = (t.models || []).map(m => m.name);
     const has = n => have.some(h => h === n || h === n + ':latest');
     TAGS = new Set(have); tagsAt = Date.now();
-    return { ok: true, textModel: CFG.textModel, visionModel: CFG.visionModel, hasText: has(CFG.textModel), hasVision: has(CFG.visionModel), pdfstudioScan: canRunPdfStudioScan() && has(CFG.visionModel), reply: has(CFG.textModel), transcribe: whisperAvailable() ? true : undefined, training: trainingActive() ? true : undefined,
+    return { ok: true, version: PROGRAM_VERSION, textModel: CFG.textModel, visionModel: CFG.visionModel, hasText: has(CFG.textModel), hasVision: has(CFG.visionModel), pdfstudioScan: canRunPdfStudioScan() && has(CFG.visionModel), reply: has(CFG.textModel), transcribe: whisperAvailable() ? true : undefined, training: trainingActive() ? true : undefined,
       trained: { ledger: modelFor('ledger') !== CFG.textModel, hotelAsk: modelFor('hotelAsk') !== CFG.textModel, idRead: modelFor('idRead') !== CFG.visionModel } };
   } catch (e) { return { ok: false, reason: e.message, transcribe: whisperAvailable() ? true : undefined }; }
 }
@@ -260,9 +264,9 @@ function trainingActive() {
 }
 // The owner's own categorized transactions, sent from the Ledger Desk screen "Teach my AI PC from these books" (cloud/src/ledger.js /api/ai/train-books).
 async function aiTrainCollect(body) {
-  const company = clip(body.company, 80) || 'My company', key = company.toLowerCase();
+  const company = clip(body.company, 80) || 'My company', key = company.toLowerCase(), file = clip(body.file, 80);
   const cats = (body.categories || []).slice(0, 400).map(c => ({ name: clip(c.name, 80), type: clip(c.type, 12) })).filter(c => c.name);
-  const pairs = (body.pairs || []).slice(0, 3000).map(x => ({ company, date: /^\d{4}-\d{2}-\d{2}$/.test(x.date || '') ? x.date : '', payee: clip(x.payee, 120), memo: clip(x.memo, 160), amount: Math.round((Number(x.amount) || 0) * 100) / 100, account: clip(x.account, 80), accountKind: clip(x.accountKind, 20), bankDeposit: !!x.bankDeposit, category: clip(x.category, 80) })).filter(x => x.payee && x.category);
+  const pairs = (body.pairs || []).slice(0, 3000).map(x => ({ company, file, date: /^\d{4}-\d{2}-\d{2}$/.test(x.date || '') ? x.date : '', payee: clip(x.payee, 120), memo: clip(x.memo, 160), amount: Math.round((Number(x.amount) || 0) * 100) / 100, account: clip(x.account, 80), accountKind: clip(x.accountKind, 20), bankDeposit: !!x.bankDeposit, category: clip(x.category, 80) })).filter(x => x.payee && x.category);
   if (!pairs.length || !cats.length) throw httpErr(400, 'Nothing to learn from');
   const f = path.join(privDir(), 'ledger-pairs.jsonl'), cf = path.join(privDir(), 'ledger-categories.json');
   let old = []; try { old = fs.readFileSync(f, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)); } catch (e) { /* first time */ }
@@ -275,6 +279,21 @@ async function aiTrainCollect(body) {
   all[company] = cats; writeAtomic(cf, JSON.stringify(all));
   log('train-collect:', pairs.length, 'transactions received,', old.length, 'kept on this PC');
   return { saved: pairs.length, total: old.length };
+}
+// "Delete what was learned from this company" (the company's owner pressed it, or the company was deleted). Rows saved before the
+// file id was recorded are matched by company name. The trained model itself forgets at the next training run.
+async function aiTrainForget(body) {
+  const file = clip(body.file, 80), name = String(clip(body.company, 80) || '').toLowerCase();
+  const f = path.join(privDir(), 'ledger-pairs.jsonl'), cf = path.join(privDir(), 'ledger-categories.json');
+  let rows = []; try { rows = fs.readFileSync(f, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)); } catch (e) { return { removed: 0 }; }
+  const mine = x => (file && x.file === file) || (!x.file && name && String(x.company || '').toLowerCase() === name);
+  const gone = rows.filter(mine), left = rows.filter(x => !mine(x));
+  writeAtomic(f, left.map(x => JSON.stringify(x)).join('\n') + (left.length ? '\n' : ''));
+  let all = {}; try { all = JSON.parse(fs.readFileSync(cf, 'utf8')); } catch (e) { /* none */ }
+  for (const c of new Set(gone.map(x => x.company))) if (!left.some(x => x.company === c)) delete all[c];
+  writeAtomic(cf, JSON.stringify(all));
+  log('train-forget:', gone.length, 'transactions removed,', left.length, 'kept on this PC');
+  return { removed: gone.length };
 }
 // "Train AI.cmd" asks for the question list by dropping data/private/export-request.json; this program (the only one connected to the website) asks and writes the answer next to it.
 let exportWait = null;
@@ -368,10 +387,109 @@ function whisperTick() {   // every few seconds: free the graphics card while tr
   if (trainingActive()) whisperStop('training is running'); else if (!W.pending.size && Date.now() - wUsed > 30 * 60e3) whisperStop('not used for 30 minutes');
 }
 process.on('exit', () => { try { if (W) W.proc.kill(); } catch (e) { /* gone */ } });
+// A recording is deleted as soon as it is text. If this PC was switched off in the middle, the leftover file goes at the next start.
+function removeOldRecordings() { try { for (const n of fs.readdirSync(os.tmpdir())) if (/^ldai-[a-f0-9]{16}\.wav$/.test(n)) fs.unlinkSync(path.join(os.tmpdir(), n)); } catch (e) { /* ignore */ } }
 
-const JOBS = {'/api/ai/transcribe': aiTranscribe, '/api/ai/train-collect': aiTrainCollect,  '/api/ai/pdfstudio/scan': aiPdfStudioScan, '/api/ai/categorize': aiCategorize, '/api/ai/ask': aiAsk, '/api/ai/reply': aiReply, '/api/ai/check': aiCheck, '/api/ai/explain': aiExplain, '/api/ai/review': aiReview, '/api/ai/document': aiDocument, '/api/ai/statement-page': aiStatementPage };
+const JOBS = {'/api/ai/transcribe': aiTranscribe, '/api/ai/train-collect': aiTrainCollect, '/api/ai/train-forget': aiTrainForget, '/api/ai/pdfstudio/scan': aiPdfStudioScan, '/api/ai/categorize': aiCategorize, '/api/ai/ask': aiAsk, '/api/ai/reply': aiReply, '/api/ai/check': aiCheck, '/api/ai/explain': aiExplain, '/api/ai/review': aiReview, '/api/ai/document': aiDocument, '/api/ai/statement-page': aiStatementPage };
 let chain = Promise.resolve();
 const oneAtATime = fn => { const p = chain.then(fn, fn); chain = p.catch(() => {}); return p; };
+
+// ---------------- updating itself ----------------
+// OFF unless config.json says "autoUpdate": true (owner's decision, Dec 21 2026: he copies this file over by hand). When off, the
+// website is never asked and nothing is downloaded. When on: at start and once a day the program asks trivedipos.com which version is published (ai-pc/version.json: version, file, size, sha256).
+// A higher number is downloaded over HTTPS from the same site, checked against the size and SHA-256, tried out ("--self-test"), and only
+// then put in place of this file; run-ai.vbs starts it again. Never while a job is running. The old file is kept as
+// ledger-desk-ai.previous.js and is put back by itself if the new one keeps stopping.
+const SELF = __filename, STATE_PATH = path.join(DIR, 'update-state.json');
+const PREVIOUS = path.join(__dirname, 'ledger-desk-ai.previous.js'), DOWNLOAD = path.join(__dirname, 'ledger-desk-ai.new.js');
+const sha256 = b => crypto.createHash('sha256').update(b).digest('hex');
+const readState = () => readJSON(STATE_PATH, {}) || {};
+const writeState = s => writeAtomic(STATE_PATH, JSON.stringify(s));
+let jobsRunning = 0, updating = false, restarting = false;
+const busy = () => jobsRunning > 0 || (!!W && W.pending.size > 0) || trainingActive();
+
+// HTTPS only (plain http is allowed for this PC itself, which the tests use). No redirects.
+function download(url, max) {
+  return new Promise((resolve, reject) => {
+    const u = new URL(url), local = ['127.0.0.1', 'localhost'].includes(u.hostname);
+    if (u.protocol !== 'https:' && !(u.protocol === 'http:' && local)) return reject(new Error('the update address is not https'));
+    const req = (u.protocol === 'https:' ? https : http).get(u, { headers: { 'User-Agent': 'LedgerDeskAI/' + PROGRAM_VERSION, 'Cache-Control': 'no-cache' } }, res => {
+      if (res.statusCode !== 200) { res.resume(); return reject(new Error('the website said ' + res.statusCode)); }
+      const chunks = []; let n = 0;
+      res.on('data', c => { n += c.length; if (n > max) req.destroy(new Error('the download is too big')); else chunks.push(c); });
+      res.on('end', () => resolve(Buffer.concat(chunks)));
+      res.on('error', reject);
+    });
+    req.setTimeout(60e3, () => req.destroy(new Error('the download took too long')));
+    req.on('error', reject);
+  });
+}
+// Does the downloaded program at least load on this PC?
+function selfTest(file, version) {
+  return new Promise(resolve => {
+    cp.execFile(process.execPath, [file, '--self-test'], { timeout: 30e3, windowsHide: true, env: Object.assign({}, process.env, { ELECTRON_RUN_AS_NODE: '1', LDAI_HOME: DIR }) },
+      (e, out) => resolve(!e && String(out).includes('SELFTEST OK ' + version)));
+  });
+}
+function exitSoon() { restarting = true; setTimeout(() => process.exit(0), 500); }
+
+// At start: remember what this file is, and go back to the previous one if a fresh update keeps stopping.
+function updateStartup() {
+  let s = readState(); const mine = sha256(fs.readFileSync(SELF));
+  if (s.version !== PROGRAM_VERSION) {   // first run, or the file was copied here by hand (also a roll back)
+    s = { version: PROGRAM_VERSION, sha256: mine, highest: Math.max(PROGRAM_VERSION, s.highest || 0), bad: s.bad };
+  } else if (s.probation) {
+    s.probation.starts = (s.probation.starts || 0) + 1;
+    if (s.probation.starts > 3 && fs.existsSync(PREVIOUS)) {
+      log('Version', String(PROGRAM_VERSION), 'kept stopping. Going back to the previous one.');
+      s.bad = mine; delete s.probation; writeState(s);
+      fs.copyFileSync(PREVIOUS, DOWNLOAD); fs.renameSync(DOWNLOAD, SELF);
+      exitSoon(); return 'rolled back';
+    }
+  }
+  writeState(s);
+  return 'ok';
+}
+function updateHealthy() { const s = readState(); if (s.probation) { delete s.probation; writeState(s); log('Version', String(PROGRAM_VERSION), 'is running well.'); } }
+
+// -> 'off' | 'current' | 'busy' | 'skipped' | 'failed' | 'updated'
+async function checkForUpdate() {
+  if (CFG.autoUpdate !== true) return 'off';   // only the word true in config.json turns it on
+  if (updating || restarting) return 'busy';
+  updating = true;
+  try {
+    const info = JSON.parse((await download(CFG.updateUrl, 10e3)).toString('utf8'));
+    const version = info.version, want = String(info.sha256 || '').toLowerCase();
+    if (!Number.isInteger(version) || !/^[a-f0-9]{64}$/.test(want) || typeof info.file !== 'string') throw new Error('the version file is not right');
+    if (version <= PROGRAM_VERSION) return 'current';
+    const s = readState();
+    if (version <= (s.highest || 0)) { log('Version', String(version), 'was rolled back on this PC, so it is not installed again.'); return 'skipped'; }
+    if (want === s.bad) return 'skipped';
+    if (s.sha256 && sha256(fs.readFileSync(SELF)) !== s.sha256) { log('This program was changed on this PC, so version', String(version), 'was NOT installed over it.'); return 'skipped'; }
+    if (busy()) return 'busy';
+    const from = new URL(CFG.updateUrl), at = new URL(info.file, from);
+    if (at.origin !== from.origin) throw new Error('the new file is on a different website');
+    const code = await download(at.href, 2e6);
+    if (code.length !== info.size || sha256(code) !== want) throw new Error('the download does not match its SHA-256, so it was thrown away');
+    const text = code.toString('utf8');
+    if (!new RegExp('^const PROGRAM_VERSION = ' + version + ';', 'm').test(text)) throw new Error('the file is not version ' + version);
+    new vm.Script(text, { filename: 'ledger-desk-ai.js' });
+    fs.writeFileSync(DOWNLOAD, code);
+    if (!(await selfTest(DOWNLOAD, version))) { writeState(Object.assign(readState(), { bad: want })); throw new Error('the new program did not pass its test run'); }
+    if (busy()) return 'busy';
+    // from here to the end nothing waits, so no job can start in between
+    fs.copyFileSync(SELF, PREVIOUS);
+    fs.renameSync(DOWNLOAD, SELF);
+    writeState({ version, sha256: want, highest: version, probation: { from: PROGRAM_VERSION, starts: 0 } });
+    log('Updated from version', String(PROGRAM_VERSION), 'to', String(version) + '. Restarting.');
+    exitSoon();
+    return 'updated';
+  } catch (e) { log('Update check:', e.message); return 'failed'; }
+  finally { updating = false; if (!restarting) { try { fs.unlinkSync(DOWNLOAD); } catch (e) { /* none */ } } }
+}
+function scheduleUpdates(first) {
+  setTimeout(async () => { const r = await checkForUpdate(); if (r !== 'updated') scheduleUpdates(r === 'busy' ? 10 * 60e3 : 24 * 3600e3); }, first);
+}
 
 // ---------------- WebSocket client (no extra packages) ----------------
 let sock = null, lastIn = 0, retry = 5e3, timers = [];
@@ -391,16 +509,21 @@ function reconnect(why) {
   setTimeout(connect, retry); retry = Math.min(retry * 2, 120e3);
 }
 async function pushStatus() { const st = await aiStatus(); send({ t: 'status', status: st }); return st; }
+// What may go in this PC's log about a failed job: our own fixed sentences and error codes, never anything from the job itself.
+const logSafe = e => typeof e.code === 'number' || /^(The AI |Ollama sent)/.test(e.message) ? e.message : /^Ollama:/.test(e.message) ? 'the AI program reported an error' : 'error ' + (e.code || e.name || '');
 async function onMessage(text) {
   let m; try { m = JSON.parse(text); } catch (e) { return; }
   if (m.t === 'train-data') { try { onTrainData(m); } catch (e) { log('train-data error', e.message); } return; }
   if (m.t !== 'job' || !m.id) return;
+  if (restarting) { send({ t: 'done', id: m.id, error: 'Your AI PC is restarting after an update. Try again in a minute.' }); return; }
   const fn = JOBS[m.path];
   if (!fn) { send({ t: 'done', id: m.id, error: 'This AI PC does not know ' + m.path + '. Update Ledger Desk AI.' }); return; }
-  if (m.path !== '/api/ai/train-collect' && trainingActive()) { send({ t: 'done', id: m.id, error: 'Your AI PC is teaching itself right now (this is the weekly training). It answers again when that is finished, usually within a few hours.' }); return; }
+  if (!/train-(collect|forget)$/.test(m.path) && trainingActive()) { send({ t: 'done', id: m.id, error: 'The AI PC is teaching itself right now (this is the weekly training). It answers again when that is finished, usually within a few hours.' }); return; }
   const t0 = Date.now();
+  jobsRunning++;
   try { const result = await oneAtATime(() => fn(m.body || {})); send({ t: 'done', id: m.id, result }); log('done', m.path, ((Date.now() - t0) / 1000).toFixed(1) + ' s'); }
-  catch (e) { send({ t: 'done', id: m.id, error: e.message }); log('error', m.path, e.message); }
+  catch (e) { send({ t: 'done', id: m.id, error: e.message }); log('error', m.path, logSafe(e)); }
+  finally { jobsRunning--; }
 }
 function connect() {
   CFG = Object.assign({}, DEFAULTS, readJSON(CONFIG_PATH, {}));
@@ -442,7 +565,12 @@ function connect() {
   s.on('close', () => { if (sock === s) reconnect('connection closed'); });
 }
 function start() {
+  try { if (updateStartup() === 'rolled back') return; } catch (e) { log('Update setup:', e.message); }
+  setTimeout(() => { try { updateHealthy(); } catch (e) { /* next start */ } }, 60e3);
+  if (CFG.autoUpdate === true) scheduleUpdates(Number(process.env.LDAI_UPDATE_DELAY_MS) || 30e3);
+  log('Ledger Desk AI version', String(PROGRAM_VERSION) + '.');
   log('Ledger Desk AI starting. Website:', CFG.url, '· Ollama:', CFG.ollama, '· text model:', CFG.textModel, '· vision model:', CFG.visionModel, ledgerNote());
+  removeOldRecordings();
   connect();
   setInterval(pollExportRequest, 8e3);
   setInterval(whisperTick, 8e3);
@@ -450,5 +578,6 @@ function start() {
   for (const f of [__filename, CONFIG_PATH]) fs.watchFile(f, { interval: 10e3 }, (cur, prev) => { if (cur.mtimeMs !== prev.mtimeMs) { log('updated (' + path.basename(f) + '), restarting'); setTimeout(() => process.exit(0), 500); } });
 }
 const ledgerNote = () => ['ledgerModel', 'hotelAskModel', 'idReadModel', 'guestReplyModel'].filter(k => CFG[k]).map(k => k + ': ' + CFG[k]).join(', ');
-if (require.main === module) start();
-else module.exports = { CFG: () => CFG, modelFor, isHotelAsk, aiReply, aiTrainCollect, trainingActive, pollExportRequest, aiTranscribe, whisperStop, whisperTick, whisperAvailable, onTrainData, onMessage, setTags: t => { TAGS = t; tagsAt = Date.now(); }, reloadConfig: () => { CFG = Object.assign({}, DEFAULTS, readJSON(CONFIG_PATH, {})); CFG.aiEnabled = true; }, setSocket: s => { sock = s; }, aiAsk, aiCategorize, aiPdfStudioScan, JOBS, privDir };
+if (require.main === module && process.argv.includes('--self-test')) { console.log(Object.keys(JOBS).every(k => typeof JOBS[k] === 'function') ? 'SELFTEST OK ' + PROGRAM_VERSION : 'SELFTEST FAILED'); process.exit(0); }
+else if (require.main === module) start();
+else module.exports = { PROGRAM_VERSION, checkForUpdate, updateStartup, updateHealthy, CFG: () => CFG, modelFor, isHotelAsk, aiReply, aiTrainCollect, trainingActive, pollExportRequest, aiTranscribe, whisperStop, whisperTick, whisperAvailable, onTrainData, onMessage, setTags: t => { TAGS = t; tagsAt = Date.now(); }, reloadConfig: () => { CFG = Object.assign({}, DEFAULTS, readJSON(CONFIG_PATH, {})); CFG.aiEnabled = true; }, setSocket: s => { sock = s; }, aiAsk, aiCategorize, aiPdfStudioScan, JOBS, privDir };
