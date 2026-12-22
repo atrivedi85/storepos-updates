@@ -361,6 +361,8 @@ function place() {   // phone / apps: switches live in Settings; on a phone the 
   if (modes) { if (phone()) { if (modes.nextElementSibling !== $('#form')) $('#form').insertAdjacentElement('beforebegin', modes); } else { const tsp = $('#form .crow .tsp'); if (modes.parentNode !== tsp.parentNode) tsp.parentNode.insertBefore(modes, tsp); } }
   if (gauge) { if (phone()) { if (gauge.parentNode !== $('#mid')) $('#mid').prepend(gauge); } else if (gauge.parentNode === $('#mid')) $('#model').insertAdjacentElement('afterend', gauge); }
   if ($('#fine').textContent === FINE || $('#fine').textContent === FINE_PH) $('#fine').textContent = fineText();
+  const foot = $('#side .sfoot'), extra = [$('#appsBtn'), $('#memBtn')].filter(Boolean);   // "Your apps" and Memory sit with the other rows on a phone, at the bottom on a computer
+  for (const b of extra) { if (phone() || INAPP) { if (b.nextElementSibling === foot || b.nextElementSibling === $('#memBtn')) $('#schBtn').parentNode.insertBefore(b, $('#side .shead')); } else if (b.nextElementSibling !== foot && b.nextElementSibling !== $('#memBtn')) $('#side').insertBefore(b, foot); }
   drawer($('#sh').classList.contains('open'));
 }
 const modelLabel = n => (n === 'deepseek-v4-flash' ? 'DeepSeek V4 Flash' : String(n || '').replace(/:latest$/, ''));

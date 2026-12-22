@@ -25,6 +25,8 @@
 @keyframes skel{from{opacity:.4}to{opacity:.9}}
 @keyframes pop{from{opacity:0;translate:0 6px}}
 .wait em{font-style:normal}
+.msg.ai .bub a.btn{color:var(--ink);text-decoration:none}.msg.ai .bub a.btn.sun{color:#1c1500}
+@media (hover:none){.dk .pick1:hover:not(.on),.dk .abtn:hover:not(.on),.dk .me:hover{background:none}}
 .tbl{margin:0 0 12px;max-width:100%;overflow-x:auto;border:1px solid var(--c-line);border-radius:12px;overscroll-behavior-x:contain}
 .tbl table{border-collapse:collapse;font-size:14px;line-height:1.4;min-width:100%;font-variant-numeric:tabular-nums}
 .tbl th,.tbl td{padding:8px 12px;text-align:left;border-bottom:1px solid var(--c-line);white-space:nowrap;overflow-wrap:normal}
@@ -36,7 +38,7 @@
 .dk .abtn:hover{background:var(--c-hover);color:var(--ink)}.dk .abtn.on{color:var(--ink);background:var(--c-hover)}
 .dk .abtn svg{width:17px;height:17px}
 .ainfo{font-size:12px;color:var(--dim);min-width:0;overflow-wrap:anywhere}
-.amenu{position:absolute;right:0;bottom:calc(100% + 4px);z-index:8;background:var(--c-pop);border:1px solid var(--c-edge2);border-radius:14px;padding:5px;box-shadow:0 12px 30px rgba(0,0,0,.45);animation:pop .14s ease-out;white-space:nowrap}
+.amenu{position:absolute;left:0;bottom:calc(100% + 4px);z-index:8;background:var(--c-pop);border:1px solid var(--c-edge2);border-radius:14px;padding:5px;box-shadow:0 12px 30px rgba(0,0,0,.45);animation:pop .14s ease-out;white-space:nowrap}
 .amenu[hidden]{display:none}
 .dk .amenu button{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:10px;min-height:44px;padding:0 14px 0 10px;border-radius:10px;font-size:14.5px;color:var(--ink)}
 .dk .amenu button:hover{background:var(--c-hover)}.dk .amenu svg{width:18px;height:18px}
@@ -119,7 +121,7 @@ html.ph .fcard{border-radius:16px}html.ph .fcard .ccard{margin:8px}
 html.ph .fprev{height:min(300px,45vh)}
 html.ph .dk .bub .out{max-height:56vh;border-radius:18px}html.ph .dk .bub.media{padding:0;gap:10px}
 html.ph .dk .bub .acts .btn{flex:1 1 auto;min-height:44px;border-radius:12px}
-html.ph .dk .bub .btn.sun{background:var(--ink);color:var(--c-bg)}
+html.ph .dk .bub .btn.sun,html.ph .dk .bub a.btn.sun{background:var(--ink);color:var(--c-bg)}
 html.ph .docprev{max-height:340px}
 html.ph .dk .chfig{border-radius:16px}
 html.ph .src,html.ph .src img,html.ph .src video{max-width:min(240px,72vw)}
@@ -158,7 +160,7 @@ html.ph .dk .chipx img~.nm,html.ph .dk .chipx video~.nm{display:none}
 html.ph .dk .chipx .nm{max-width:100%;font-size:10px;line-height:1.2;color:var(--mut)}
 html.ph .dk .chipx button{position:absolute;top:0;right:0;width:32px;height:32px;border-radius:0 0 0 12px;background:rgba(5,8,16,.65);color:#fff}
 html.ph .dk .fine{font-size:.6875rem;line-height:1.35;margin:6px 8px 0}
-html.ph .dk .fine.plain{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:-2px}
+html.ph .dk .fine.plain{margin-bottom:-2px}
 html.ph.kb .dk .fine.plain{display:none}
 /* the options of the chosen tool: one row that scrolls sideways (the tools themselves are behind +) */
 html.ph .dk .modes{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:10px;margin:0 -10px 6px;padding:2px 12px;scrollbar-width:none;overscroll-behavior-x:contain;max-width:none}
