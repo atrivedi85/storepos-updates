@@ -19,7 +19,7 @@ import { aiUser, taiInit } from './ai.js';
 import * as SPEECH from './speech.js';
 import { schedTick } from './ai-sched.js';
 import { acctInit, migrateMedia, acctPublic, acctUser, acctAdmin, appsOf, appOn, escrowDekOf } from './accounts.js';
-import { saved, booksPrivacyOf, waitingCount, ownKeyUser, startOver, askForCode, codeId, setAsideCount } from './own-key.js';   // the website keeps no copy of books keys (Dec 22 2026)
+import { saved, booksPrivacyOf, waitingCount, ownKeyUser, startOver, askForCode, codeId, setAsideCount, otherCopiesCount } from './own-key.js';   // the website keeps no copy of books keys (Dec 22 2026)
 import { poscodeInit, poscodePublic, poscodeAdmin } from './poscode.js';
 import { aiConsentInit, aiConsentUser, aiGate, trainAllowed, trained, forgetCompany, flushForget } from './ai-consent.js';
 import { privacyInit, privacyUser, ownerReset2fa, note, dropResetLinks } from './privacy.js';   // Sign-in activity, owner resets (Dec 21 2026)
@@ -855,7 +855,7 @@ export class Ledger extends DurableObject {
       if (!me.admin) return json(403, { error: 'Only the owner can do this.' });
       { const r = await acctAdmin(this, req, p, me, { ...H, json, jbody }); if (r) return r; }   // approve / deny sign-ups, app switches
       const C = this.cfg();
-      if (p === '/api/admin/users') return json(200, { waitingForCode: waitingCount(this), users: this.users().map(u => ({ ...publicUser(u), companies: this.one('SELECT COUNT(*) n FROM companies WHERE owner=?', u.username).n, posOnly: !!u.posOnly, email: u.email || '', tfa: u.tfa && u.tfa.method || '', pending: !!u.pending, emailVerified: !!u.emailVerified, apps: appsOf(u) })) });
+      if (p === '/api/admin/users') return json(200, { waitingForCode: waitingCount(this), otherCopies: otherCopiesCount(this), users: this.users().map(u => ({ ...publicUser(u), companies: this.one('SELECT COUNT(*) n FROM companies WHERE owner=?', u.username).n, posOnly: !!u.posOnly, email: u.email || '', tfa: u.tfa && u.tfa.method || '', pending: !!u.pending, emailVerified: !!u.emailVerified, apps: appsOf(u) })) });
       if (p === '/api/admin/invites') return json(200, { require2fa: !!C.require2fa, mailFrom: C.mail && C.mail.user ? C.mail.user : '', publicUrl: '', tailscaleInvite: '', aiPc: { connected: !!this.aiSocket(), hasKey: !!C.aiKeyHash, status: this.ai.status || null }, invites: this.invites().reverse().map(i => ({ id: i.id, name: i.name, note: i.note, sentTo: i.sentTo || '', shares: i.share ? i.share.files.length : 0, shareRole: i.share ? i.share.role : '', created: i.created, expires: i.expires, status: invStatus(i), usedBy: i.usedBy || '', usedAt: i.usedAt || '' })) });
       if (p === '/api/admin/invite' && req.method === 'POST') {
         const b = await jbody();

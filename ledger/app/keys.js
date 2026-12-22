@@ -37,17 +37,26 @@
     + '.ldk label.ldk-tick{display:flex;gap:10px;align-items:flex-start;min-height:44px;margin-top:12px;line-height:1.45;cursor:pointer}.ldk label.ldk-tick input{flex:none;width:22px;height:22px;margin:0;padding:0;accent-color:#1f6fd1}'
     + '.ldk .ldk-two{display:flex;gap:10px}.ldk .ldk-two label{flex:1}.ldk .ldk-two input[type=text]{text-transform:uppercase;font-family:var(--f-num,monospace);text-align:center}'
     + '.ldk .ldk-err{color:#ff8d85;min-height:19px}.ldk .ldk-foot{display:flex;justify-content:space-between;gap:10px;margin-top:12px}.ldk .ldk-foot .link{min-height:44px}'
+    // Ledger Desk windows about keys stay dark in a light theme too: anything holding an element marked ldk-dk
+    + '.modal-card:has(.ldk-dk),.panel.ldk-dk,.notice.ldk-dk{color-scheme:dark;--panel:#132033;--panel-2:#1a2a42;--bg:#0b1526;--ink:#e8eef7;--muted:#9fb0c7;--line:#2b3d59;--neg:#ff8d85;background:#132033!important;color:#e8eef7;border:1px solid #2b3d59}'
+    + '.modal-card:has(.ldk-dk) h2,.panel.ldk-dk h2{color:#e8eef7}.modal-card:has(.ldk-dk) .muted,.panel.ldk-dk .muted{color:#9fb0c7}'
+    + ':is(.modal-card:has(.ldk-dk),.panel.ldk-dk) .btn{background:#1a2a42;color:#e8eef7;border:1px solid #60779c;min-height:44px}'
+    + ':is(.modal-card:has(.ldk-dk),.panel.ldk-dk) .btn.primary{background:#1f6fd1;border-color:#1f6fd1;color:#fff}'
+    + '.modal-card:has(.ldk-dk) input{background:#0b1526;color:#e8eef7;border:1px solid #60779c;border-radius:6px;min-height:44px;font-size:16px;padding:8px 10px}'
+    + '.modal-card .ldk-secret{display:flex;gap:8px;align-items:stretch}.modal-card .ldk-secret input{flex:1;min-width:0;width:auto}.modal-card .ldk-secret .btn{flex:none;width:72px;margin:0}'
     + '#ldPrint{display:none}@media print{body>*{display:none!important}body{background:#fff!important;display:block!important}body>#ldPrint{display:block!important;color:#000;padding:24px;font:16px/1.5 sans-serif}#ldPrint b{font:700 22px monospace;letter-spacing:1px}}';
   function css() { if (!document.getElementById('ldkCss')) { const s = document.createElement('style'); s.id = 'ldkCss'; s.textContent = CSS; document.head.appendChild(s); } }
 
   function paper(username, code) {
     return 'Ledger Desk recovery code\r\nSign-in name: ' + username + '\r\n\r\n' + code + '\r\n\r\n' + WARNING + '\r\nKeep this somewhere safe. Anyone who has this code and can read your e-mail could get into your books.\r\n';
   }
-  // A page shown inside some other app (not a real browser, not the Trivedi app) usually cannot save a file or print, and fails silently.
-  function insideOtherApp() {
-    const ua = navigator.userAgent || '';
-    if (root.trivediApp || /TrivediApp/.test(ua)) return false;
-    return /; wv\)|FBAN|FBAV|Instagram|Line\/|MicroMessenger|Snapchat|Twitter/.test(ua) || (/iPhone|iPad|iPod/.test(ua) && !/Safari\//.test(ua));
+  // What this screen can really do with the code. A page shown inside an app (not a real browser) often cannot save a file or print, and
+  // fails silently. Our own Trivedi app (user agent TrivediApp) can: its helper script (shim.js, window.__trivediShim) passes copying,
+  // saving and printing on to the phone. Without that helper nothing is offered that might do nothing.
+  function abilities() {
+    const ua = navigator.userAgent || '', ours = !!root.trivediApp || /TrivediApp/.test(ua), bridged = ours && !!root.__trivediShim;
+    const other = ours ? !bridged : /; wv\)|FBAN|FBAV|Instagram|Line\/|MicroMessenger|Snapchat|Twitter/.test(ua) || (/iPhone|iPad|iPod/.test(ua) && !/Safari\//.test(ua));
+    return { ours, other, save: !other && 'download' in HTMLAnchorElement.prototype, print: !other && typeof root.print === 'function', copy: bridged || !!(navigator.clipboard && navigator.clipboard.writeText) };
   }
   async function status() {
     const r = await fetch('/api/me', { credentials: 'same-origin', cache: 'no-store', headers: { 'X-LD': '1' } });
@@ -115,8 +124,7 @@
         };
 
         function show() {
-          const other = insideOtherApp();
-          const canSave = !other && 'download' in HTMLAnchorElement.prototype, canPrint = !other && typeof window.print === 'function', canCopy = !!(navigator.clipboard && navigator.clipboard.writeText);
+          const can = abilities(), other = can.other, canSave = can.save, canPrint = can.print, canCopy = can.copy;
           const intro = first.renewCode ? 'Your sign-in name changed, so save a new code. Your old one keeps working until you finish.'
             : opts.replace ? 'This is a new code. Your old one keeps working until you finish.'
               : 'Your books are locked with your password. This code is the only other way to open them.';
@@ -137,7 +145,7 @@
               const a = document.createElement('a');
               a.href = URL.createObjectURL(new Blob([paper(username, code)], { type: 'text/plain' }));
               a.download = 'Ledger Desk recovery code - ' + username + '.txt'; document.body.appendChild(a); a.click(); a.remove();
-              say('If a file was saved, you will find it in Downloads. Check it is there, then tick the box.');
+              say(can.ours ? 'If a file was saved, you will find it in this phone\'s files (Downloads). Check it is there, then tick the box.' : 'If a file was saved, you will find it in Downloads. Check it is there, then tick the box.');
             } catch (e) { say('This device could not save a file. Write the code on paper.'); }
           };
           if (canPrint) $('[data-k="print"]').onclick = () => {

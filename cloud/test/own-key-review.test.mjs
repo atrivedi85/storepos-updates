@@ -185,3 +185,22 @@ test('choosing a password: common ones are refused, a passphrase is welcome, no 
     assert.equal(V.newPasswordProblem(good, 'maya.patel@example.com'), '', good);
   assert.equal(V.passwordProblem('password123'), '', 'signing in with an old password is unchanged');
 });
+
+test('S8: old copies of people without books are counted for the owner (a number only), never erased on their own', async () => {
+  const before_ = (await get('/api/admin/users', boss.cookie)).data.otherCopies;
+  const c = await person('nobooks@example.com'); await oldCopy(c.username, c.dek);
+  const list = (await get('/api/admin/users', boss.cookie)).data;
+  assert.equal(list.otherCopies, before_ + 1);
+  assert.equal((await login(c.username)).data.needsCode, false);
+  assert.ok(user(c.username).escrow);
+});
+
+test('N1: a damaged old copy: the reset page says the recovery code is needed', async () => {
+  const d = await person('damaged@example.com', {}, 'Damaged Co'); await oldCopy(d.username, d.dek);
+  const t = crypto.randomBytes(32).toString('hex');
+  L.sql.exec('INSERT INTO acct_tokens(h,user,kind,exp) VALUES(?,?,?,?)', crypto.createHash('sha256').update(t).digest('hex'), d.username, 'reset', Date.now() + 6e5);
+  assert.equal((await post('/api/reset/check', { token: t })).data.needsRecoveryCode, false);
+  const u = user(d.username); u.escrow = { iv: u.escrow.iv, ct: Buffer.from('not the real copy, damaged').toString('base64') }; L.saveUser(u);
+  const r = (await post('/api/reset/check', { token: t })).data;
+  assert.equal(r.dek, null); assert.equal(r.needsRecoveryCode, true);
+});

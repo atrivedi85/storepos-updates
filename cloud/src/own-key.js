@@ -49,6 +49,9 @@ export const booksPrivacy = (L, u) => booksPrivacyOf(L, u).state;
 
 // The owner sees only a number: how many people who have books have not saved a recovery code yet.
 export const waitingCount = L => L.users().filter(u => u.vault && !u.pending && !saved(u) && L.hasBooks(u.username)).length;
+// And the old copies that will not go by themselves: people with no books are never asked for a code, and the copy still opens the
+// keys of the stores they belong to. Counted (only a number) so the owner knows they are there; nothing is erased for them.
+export const otherCopiesCount = L => L.users().filter(u => u.escrow && !L.hasBooks(u.username)).length;
 
 /* ---------- books set aside after "I lost my recovery code" ---------- */
 const namesOf = (L, me) => [me.username, ...(me.formerUsernames || []).filter(n => !L.findUser(n))];

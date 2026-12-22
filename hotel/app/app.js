@@ -235,7 +235,7 @@ async function trivediIn(email, pw) {
   // one with books finishes on the Trivedi sign-in page, where the recovery code (or an e-mail reset) opens the books again (Dec 15 2026).
   if (r.needRecovery) {
     let k = null; try { k = (await ldPost('/api/vault/reopen', {})).dek; } catch (e) { /* older server */ }
-    if (!k && !r.noBooks) { try { await ldPost('/api/logout', {}); } catch (e) { /* signed out anyway */ } throw new Error('Your password was reset. Finish at trivedipos.com/signin: sign in there with the temporary password. Then come back here.'); }
+    if (!k && !r.noBooks) { try { await ldPost('/api/logout', {}); } catch (e) { /* signed out anyway */ } throw new Error('Your password was reset. Finish at trivedipos.com/signin: sign in there with your new password, and have your recovery code ready. Then come back here.'); }
     const npw = await newPasswordAfterReset(); if (!npw) { try { await ldPost('/api/logout', {}); } catch (e) { /* */ } throw new Error('Choose a new password to finish signing in.'); }
     if (k) {   // same books key, locked again with the new password (no recovery code since Dec 15 2026)
       const dek = await crypto.subtle.importKey('raw', Uint8Array.from(atob(k), c => c.charCodeAt(0)), { name: 'AES-GCM', length: 256 }, true, ['encrypt', 'decrypt']), vaultPw = await V.passwordWrap(dek, npw);
@@ -251,10 +251,10 @@ async function trivediIn(email, pw) {
   if (r.vault) { try { const dek = await V.unlockWithPassword(r.vault, pw); await V.keepKey(username, dek); } catch (e) { /* next time */ } }
   await api('/auth/sso', {}); setNoAutoSso(false);
 }
-// After an owner password reset: the temporary password worked, now the employee picks their own (returns it, or null when they close the box)
+// After a password reset (reset link): the new password worked, now the employee picks their own (returns it, or null when they close the box)
 function newPasswordAfterReset() {
   return new Promise(res => {
-    $('#modal').innerHTML = `<div class="mback"><div class="mbox sm"><div class="mtitle">Choose a new password</div><p class="hint">Your password was reset and the temporary password worked. Now choose your own password, at least 10 characters. You will use it from now on.</p><div class="grid"><label class="c12">New password (10 or more)<input type="password" id="np_new" autocomplete="new-password"></label><label class="c12">New password again<input type="password" id="np_new2" autocomplete="new-password"></label></div><div class="err" id="np_err"></div><div class="mfoot"><button class="btn" id="np_no">Cancel</button><button class="btn blue" id="np_ok">Save</button></div></div></div>`;
+    $('#modal').innerHTML = `<div class="mback"><div class="mbox sm"><div class="mtitle">Choose a new password</div><p class="hint">Your password was reset. To finish, choose a new password, at least 10 characters. You will use it from now on.</p><div class="grid"><label class="c12">New password (10 or more)<input type="password" id="np_new" autocomplete="new-password"></label><label class="c12">New password again<input type="password" id="np_new2" autocomplete="new-password"></label></div><div class="err" id="np_err"></div><div class="mfoot"><button class="btn" id="np_no">Cancel</button><button class="btn blue" id="np_ok">Save</button></div></div></div>`;
     $('#np_no').onclick = () => { $('#modal').innerHTML = ''; res(null); };
     $('#np_ok').onclick = () => {
       const n = $('#np_new').value; if (n !== $('#np_new2').value) { $('#np_err').textContent = 'The two passwords are not the same.'; return; }

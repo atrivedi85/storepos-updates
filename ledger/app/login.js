@@ -338,7 +338,9 @@
     let dek; try { dek = await V.unlockWithPassword(r.vault, pw); } catch (x) { throw new Error('Your books could not be unlocked with this password.'); }
     await V.keepKey(username, dek);
     if (!SERVERPC && V.upgradeWrap) await V.upgradeWrap(post, username, pw, r.vault, dek);   // an older, weaker password lock is remade (vault.js)
-    if (r.needsCode && !SERVERPC) return saveCode(username, pw, r.vault, dek);
+    // Asked here when Ledger Desk opens next, or when the website holds no copy of this key (then a forgotten password would lose the
+    // books, so it cannot wait). Somebody signing in for Hotel Desk or another app is not stopped; Ledger Desk asks when it opens.
+    if (r.needsCode && !SERVERPC && (!r.escrow || /^\/books([\/?]|$)/.test(NEXT))) return saveCode(username, pw, r.vault, dek);
     location.href = NEXT;
   }
   function show2fa(r, username, pw, auth) {

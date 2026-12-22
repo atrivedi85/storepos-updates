@@ -34,12 +34,15 @@ async function asToday(username) {
 
 const browser = await chromium.launch({ args: ['--no-sandbox'] });
 const errors = [];
+// PICS_DARK=1: the device is set to dark (the pictures); without it the device is light, to show the key windows stay dark anyway
+const scheme = process.env.PICS_DARK ? { colorScheme: 'dark' } : {};
+const DARK = 'rgb(19, 32, 51)', bg = (page, sel) => page.locator(sel).evaluate(e => getComputedStyle(e).backgroundColor);
 async function device(phone) {
-  const ctx = await browser.newContext(phone ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, acceptDownloads: true, permissions: ['clipboard-read', 'clipboard-write'] } : { viewport: { width: 1280, height: 860 }, acceptDownloads: true, permissions: ['clipboard-read', 'clipboard-write'] });
+  const ctx = await browser.newContext({ ...scheme, ...(phone ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, acceptDownloads: true, permissions: ['clipboard-read', 'clipboard-write'] } : { viewport: { width: 1280, height: 860 }, acceptDownloads: true, permissions: ['clipboard-read', 'clipboard-write'] }) });
   const page = await ctx.newPage(); page.on('pageerror', e => errors.push(e.message)); page.on('dialog', d => d.accept());
   return { ctx, page };
 }
-const shot = async (page, name) => { if (!OUT) return; await page.evaluate(() => { const t = document.getElementById('toast'); if (t) t.hidden = true; }); await page.waitForTimeout(200); await page.screenshot({ path: path.join(OUT, 'keys2-' + name + '.png'), fullPage: true }); };
+const shot = async (page, name) => { if (!OUT) return; await page.evaluate(() => { const t = document.getElementById('toast'); if (t) t.hidden = true; }); await page.waitForTimeout(200); await page.screenshot({ path: path.join(OUT, 'keys3-' + name + '.png'), fullPage: true }); };
 const signIn = async (page, u, pw, next = '/books/') => { await page.goto(h.url + '/signin?next=' + encodeURIComponent(next)); await page.locator('#user').fill(u); await page.locator('#pw').fill(pw); await page.locator('#go').click(); };
 const opened = page => page.waitForFunction(() => window.ledgerDeskApp && window.ledgerDeskApp.views.scan && document.getElementById('coSwitch'));
 const step = (page, name) => page.locator('.ldk[data-step="' + name + '"]').waitFor();
@@ -125,8 +128,8 @@ try {
     await signIn(page, 'owner@example.com', PW, '/account'); await page.locator('#codeCount').waitFor();
     ok((await page.locator('#codeCount').innerText()).startsWith('1 person has not saved a recovery code yet.'), 'owner, My account: a count only');
     ok((await page.locator('#whoOpens').innerText()).includes('Only you can open your books.'), 'My account says who can open the books');
-    await page.locator('#codeCount').scrollIntoViewIfNeeded(); await page.locator('#peopleCard').screenshot(OUT ? { path: path.join(OUT, 'keys2-4-owner-count-desktop.png') } : {});
-    await page.setViewportSize({ width: 390, height: 844 }); await page.locator('#codeCount').scrollIntoViewIfNeeded(); if (OUT) await page.screenshot({ path: path.join(OUT, 'keys2-4-owner-count-phone.png') });
+    await page.locator('#codeCount').scrollIntoViewIfNeeded(); await page.locator('#peopleCard').screenshot(OUT ? { path: path.join(OUT, 'keys3-4-owner-count-desktop.png') } : {});
+    await page.setViewportSize({ width: 390, height: 844 }); await page.locator('#codeCount').scrollIntoViewIfNeeded(); if (OUT) await page.screenshot({ path: path.join(OUT, 'keys3-4-owner-count-phone.png') });
     await ctx.close(); }
 
   // ---------- forgot the password, has the code (e-mail link) ----------
@@ -180,6 +183,11 @@ try {
     await page.locator('#setAsidePanel').waitFor(); await page.locator('#setAsidePanel').scrollIntoViewIfNeeded();
     await shot(page, '8-set-aside-panel-' + tag);
     await page.locator('[data-act="saOpen"]').click();
+    ok(await page.locator('#saCode').getAttribute('type') === 'password', tag + ': the old code or password is hidden while typing');
+    ok(await bg(page, '#modalCard') === DARK && await bg(page, '#setAsidePanel') === DARK, tag + ': the set-aside panel and window are dark');
+    await page.locator('#saCode').fill('visible check'); await page.locator('#saShow').click();
+    ok(await page.locator('#saCode').getAttribute('type') === 'text' && await page.locator('#saShow').innerText() === 'Hide', tag + ': Show shows it');
+    await page.locator('#saShow').click(); ok(await page.locator('#saCode').getAttribute('type') === 'password', tag + ': Hide hides it again');
     await page.locator('#saCode').fill('AAAAA-BBBBB-CCCCC-DDDDD-EEEEE'); await page.locator('#saPw').fill(nowPw); await page.locator('#saGo').click();
     await page.locator('#saErr').getByText(/does not open/).waitFor();
     await page.locator('#saCode').fill(oldSecret); await shot(page, '8b-set-aside-open-' + tag);
@@ -217,7 +225,7 @@ try {
     await first.ctx.close(); await second.ctx.close(); }
 
   // ---------- inside another app's web view: no pretend Download or Print ----------
-  { const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/126.0 Mobile Safari/537.36 FBAN/FB' });
+  { const ctx = await browser.newContext({ ...scheme, viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/126.0 Mobile Safari/537.36 FBAN/FB' });
     const page = await ctx.newPage(); page.on('pageerror', e => errors.push(e.message));
     await asToday('dev@example.com');
     await signIn(page, 'dev@example.com', PW); await step(page, 'show');
@@ -243,6 +251,7 @@ try {
     const o = await device(true); await signIn(o.page, 'pat@example.com', PW); await opened(o.page);
     await o.page.locator('#cYes').waitFor();
     ok((await o.page.locator('#modalCard').innerText()).includes('Kim Helper reset their password. Give them access again?') && waiting(), 'owner is asked; nothing is handed over before the answer');
+    ok(await bg(o.page, '#modalCard') === DARK, 'the Give access again window is dark');
     await shot(o.page, '11-give-access-again-phone'); await o.page.setViewportSize({ width: 1280, height: 860 }); await shot(o.page, '11-give-access-again-desktop');
     await o.page.locator('#cNo').click(); await o.page.waitForTimeout(500);
     ok(waiting(), 'saying no (or closing) leaves them out');
@@ -250,6 +259,46 @@ try {
     await o.page.waitForFunction(() => document.getElementById('modal').hidden);
     for (let i = 0; i < 50 && waiting(); i++) await o.page.waitForTimeout(100);
     ok(!waiting() && !!member().key, 'saying yes gives them access again'); await o.ctx.close(); }
+
+  // ---------- inside our own Trivedi app: Copy, Download and Print go through the app's helper (the real shim.js) ----------
+  { const shim = fs.readFileSync(new URL('../../android-suite/app/src/main/assets/shim.js', import.meta.url), 'utf8');
+    for (const helper of [true, false]) {
+      const ctx = await browser.newContext({ ...scheme, viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/126.0 Mobile Safari/537.36 TrivediApp/1.0.0' });
+      if (helper) { await ctx.addInitScript("window.__sent=[];window.TrivediNative={postMessage:m=>window.__sent.push(JSON.parse(m))};window.trivediApp={platform:'android',version:'1.0.0'};window.__trivediTool='ledger';"); await ctx.addInitScript(shim); }
+      const page = await ctx.newPage(); page.on('pageerror', e => errors.push(e.message));
+      await asToday('dev@example.com');
+      await signIn(page, 'dev@example.com', PW); await step(page, 'show');
+      const has = async k => (await page.locator('[data-k="' + k + '"]').count()) === 1;
+      if (!helper) { ok(!(await has('save')) && !(await has('print')), 'Trivedi app without its helper: no Download or Print that might do nothing'); await ctx.close(); continue; }
+      ok(await has('save') && await has('print') && await has('copy'), 'Trivedi app: Download, Print and Copy are offered');
+      const code = await codeOn(page), sent = t => page.evaluate(t => window.__sent.filter(m => m.t === t).pop(), t);
+      await page.locator('[data-k="copy"]').click(); ok((await sent('copy')).text === code, 'Trivedi app: Copy goes to the app clipboard');
+      await page.locator('[data-k="save"]').click(); await page.waitForFunction(() => window.__sent.some(m => m.t === 'save'));
+      ok(Buffer.from((await sent('save')).data, 'base64').toString().includes(code), 'Trivedi app: Download hands the app a file with the code');
+      await page.locator('[data-k="print"]').click(); ok(!!(await sent('print')), 'Trivedi app: Print asks the app to print');
+      ok(await page.locator('[data-k="next"]').isDisabled(), 'Trivedi app: Continue still waits for the tick');
+      await shot(page, '10b-inside-trivedi-app-phone');
+      await tick(page); await page.locator('[data-k="next"]').click(); await step(page, 'confirm');
+      await typeBack(page, code, true); await page.locator('[data-k="finish"]').click(); await page.getByRole('alert').getByText(/doesn't match/).waitFor();
+      ok(!!L.findUser('dev@example.com').escrow, 'Trivedi app: and for the code typed back');
+      await ctx.close();
+    } }
+
+  // ---------- signing in for another app is not stopped; a login with no copy at all still is ----------
+  { await asToday('dev@example.com');
+    const a = await device(true); await signIn(a.page, 'dev@example.com', PW, '/account'); await a.page.waitForURL(/\/account/); await a.page.locator('#whoOpens').waitFor();
+    ok(!(await a.page.locator('.ldk').count()) && !!L.findUser('dev@example.com').escrow, 'sign-in for My account: not stopped, nothing erased');
+    await a.page.locator('#pOld').fill(PW); await a.page.locator('#pNew').fill('password123'); await a.page.locator('#pNew2').fill('password123'); await a.page.locator('#pSave').click();
+    await a.page.getByRole('status').getByText(V.newPasswordProblem('password123', 'dev@example.com')).waitFor();
+    ok(L.checkPw(L.findUser('dev@example.com'), await V.authFor('dev@example.com', PW)), 'My account refuses a common new password');
+    await a.page.goto(h.url + '/books/'); await step(a.page, 'show'); ok(true, 'and Ledger Desk asks when it opens'); await a.ctx.close();
+    const u = L.findUser('dev@example.com'); delete u.escrow; L.saveUser(u);
+    const b = await device(true); await signIn(b.page, 'dev@example.com', PW, '/account'); await step(b.page, 'show');
+    ok(true, 'no copy and no code: asked at once, wherever they were going'); await b.ctx.close();
+    await asToday('dev@example.com');
+    const c = await device(true); await c.page.goto(link('dev@example.com')); await c.page.locator('#rPw').fill('password123'); await c.page.locator('#rPw2').fill('password123'); await c.page.locator('#go').click();
+    await c.page.getByRole('alert').getByText(V.newPasswordProblem('password123', 'dev@example.com')).waitFor();
+    ok(L.checkPw(L.findUser('dev@example.com'), await V.authFor('dev@example.com', PW)), 'the reset link refuses a common new password'); await c.ctx.close(); }
 
   ok(!errors.length, 'no errors on any page: ' + errors.join(' | '));
   console.log('\nALL ' + passed + ' CHECKS PASSED');

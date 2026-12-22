@@ -171,7 +171,10 @@ export async function acctPublic(L, req, p, H, ip) {
     if (limit(L, 'rs:' + ip, 30, 36e5, H)) return j(429, { error: 'Too many tries. Wait a while and try again.' });
     const t = readToken(L, H, b.token, 'reset'), u = t && L.findUser(t.user);
     if (!u || u.disabled || u.pending) return j(410, { error: 'This link has expired or was already used. Ask for a new one with "Forgot your password?".' });
-    if (p === '/api/reset/check') return j(200, { username: u.username, name: u.name || u.username, dek: u.escrow ? await escrowOpen(L, H, u.escrow) : null, needsRecoveryCode: !u.escrow && L.hasBooks(u.username) });
+    if (p === '/api/reset/check') {
+      const dek = u.escrow ? await escrowOpen(L, H, u.escrow) : null;   // null also for a damaged old copy: then the page says the code is needed
+      return j(200, { username: u.username, name: u.name || u.username, dek, needsRecoveryCode: !dek && L.hasBooks(u.username) });
+    }
     const bad = H.pwProblem(b.auth); if (bad) return j(400, { error: bad });
     if (b.vaultPw !== undefined && !H.validWrap(b.vaultPw)) return j(400, { error: 'Bad key data. Reload the page and try again.' });
     useToken(L, H, b.token);
