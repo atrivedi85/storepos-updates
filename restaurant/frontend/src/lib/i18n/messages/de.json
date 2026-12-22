@@ -498,7 +498,11 @@
     "partnerDeliveryCost": "Lieferkosten",
     "partnerRiderCash": "Von Fahrern abgegebenes Bargeld",
     "partnerNet": "Netto",
-    "partnerPayout": "Erwartete Auszahlung"
+    "partnerPayout": "Erwartete Auszahlung",
+    "tipsTitle": "Trinkgelder",
+    "tipsCash": "Trinkgeld in bar",
+    "tipsCard": "Trinkgeld per Karte und Sonstiges",
+    "tipsByStaff": "Trinkgeld nach Mitarbeiter"
   },
   "diagnosticsPrompt": {
     "body": "FloCafe hat {count, plural, one {# Problem} other {# Probleme}} auf diesem Gerät aufgezeichnet. Fehlerberichte automatisch senden? Sie helfen uns, Fehler in FloCafe zu finden, und enthalten keine Kunden- oder Zahlungsdaten.",
@@ -1443,7 +1447,12 @@
     "dtNoWaiting": "Keine wartenden Autos",
     "dtWaitingMinutes": "Wartet {minutes} Min.",
     "dtWaitingTooLong": "Wartet zu lange: {minutes} Min.",
-    "dtLoadFailed": "Wartende Autos konnten nicht geladen werden"
+    "dtLoadFailed": "Wartende Autos konnten nicht geladen werden",
+    "tipTitle": "Trinkgeld hinzufügen",
+    "tipNoTip": "Kein Trinkgeld",
+    "tipOther": "Anderer Betrag",
+    "tipTotalWithTip": "Gesamt mit Trinkgeld",
+    "tipAddTo": "Trinkgeld hinzufügen zu"
   },
   "printTest": {
     "amt": "Betrag",
@@ -1935,7 +1944,9 @@
     "taxDetails": "Steuerdetails",
     "taxIncluded": "Steuer enthalten, sofern zutreffend",
     "thankYou": "Vielen Dank für Ihren Besuch!",
-    "totalTax": "Gesamtsteuer"
+    "totalTax": "Gesamtsteuer",
+    "tip": "Trinkgeld",
+    "totalPaid": "Gesamt bezahlt"
   },
   "restore": {
     "failedWith": "Wiederherstellung fehlgeschlagen: {error}",
@@ -2992,7 +3003,12 @@
     "logoUnsupportedWarning": "{printer} kann keine Bilder drucken, daher werden Rechnungen ohne Logo gedruckt.",
     "dtRequiredFields": "Pflichtfelder",
     "dtAlertMinutes": "Wartehinweis nach (Minuten, 0 schaltet ihn aus)",
-    "oneShiftPerStaffReportsHint": "Aktivieren, damit jeder Kassierer seine eigene Kasse und seinen Z-Bericht unter Meine Berichte erhält."
+    "oneShiftPerStaffReportsHint": "Aktivieren, damit jeder Kassierer seine eigene Kasse und seinen Z-Bericht unter Meine Berichte erhält.",
+    "tipsEnabledHint": "Beim Kassieren nach Trinkgeld fragen. Trinkgelder werden getrennt vom Umsatz geführt.",
+    "tipsPercentages": "Vorgeschlagene Prozentsätze",
+    "tipsBase": "Prozentsätze berechnen auf",
+    "tipsBasePreTax": "Betrag vor Steuern",
+    "tipsBasePostTax": "Betrag nach Steuern"
   },
   "setup": {
     "alreadyCompleted": "Die Ersteinrichtung wurde bereits abgeschlossen. Weiterleitung zur Anmeldung…",

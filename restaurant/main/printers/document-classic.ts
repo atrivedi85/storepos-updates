@@ -62,8 +62,8 @@ import {
   type TextDirection,
   type TotalsBlock,
   layoutStyledUnit,
-  optionalPaymentAmount,
   paymentDisplayRows,
+  paymentTenderFields,
   type ThermalLayoutContext,
 } from '../../shared/print';
 import { receiptChargeLines } from '../../shared/charges';
@@ -103,16 +103,11 @@ function parsePaymentDetails(raw: unknown): PaymentSnapshot[] {
     .filter(
       (entry): entry is Record<string, unknown> => Boolean(entry) && typeof entry === 'object',
     )
-    .map((entry) => {
-      const tendered = optionalPaymentAmount(entry.tendered_amount);
-      const change = optionalPaymentAmount(entry.change_amount);
-      return {
-        method: safePrinterText(String(entry.method ?? '')),
-        amount: Number(entry.amount) || 0,
-        ...(tendered !== undefined ? { tendered } : {}),
-        ...(change !== undefined ? { change } : {}),
-      };
-    });
+    .map((entry) => ({
+      method: safePrinterText(String(entry.method ?? '')),
+      amount: Number(entry.amount) || 0,
+      ...paymentTenderFields(entry),
+    }));
 }
 
 /** Normalize raw bill/order/business rows into authoritative PrintData. */

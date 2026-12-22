@@ -498,7 +498,11 @@
     "partnerDeliveryCost": "ডেলিভারি খরচ",
     "partnerRiderCash": "রাইডারদের ফেরত দেওয়া নগদ",
     "partnerNet": "নিট",
-    "partnerPayout": "প্রত্যাশিত পেআউট"
+    "partnerPayout": "প্রত্যাশিত পেআউট",
+    "tipsTitle": "টিপস",
+    "tipsCash": "নগদ টিপ",
+    "tipsCard": "কার্ড ও অন্যান্য টিপ",
+    "tipsByStaff": "কর্মী অনুযায়ী টিপ"
   },
   "diagnosticsPrompt": {
     "body": "FloCafe এই ডিভাইসে {count, plural, one {#টি সমস্যা} other {#টি সমস্যা}} রেকর্ড করেছে। ত্রুটি রিপোর্ট স্বয়ংক্রিয়ভাবে পাঠাবেন? এগুলো আমাদের FloCafe-এ বাগ খুঁজে পেতে সাহায্য করে এবং এতে কোনো গ্রাহক বা পেমেন্ট ডেটা থাকে না।",
@@ -1443,7 +1447,12 @@
     "dtNoWaiting": "কোনো গাড়ি অপেক্ষায় নেই",
     "dtWaitingMinutes": "{minutes} মিনিট অপেক্ষা",
     "dtWaitingTooLong": "অনেকক্ষণ অপেক্ষা: {minutes} মিনিট",
-    "dtLoadFailed": "অপেক্ষমাণ গাড়ি লোড করা যায়নি"
+    "dtLoadFailed": "অপেক্ষমাণ গাড়ি লোড করা যায়নি",
+    "tipTitle": "টিপ যোগ করুন",
+    "tipNoTip": "টিপ নেই",
+    "tipOther": "অন্য পরিমাণ",
+    "tipTotalWithTip": "টিপসহ মোট",
+    "tipAddTo": "টিপ এতে যোগ করুন"
   },
   "printTest": {
     "amt": "এএমটি",
@@ -1935,7 +1944,9 @@
     "taxDetails": "করের বিবরণ",
     "taxIncluded": "যেখানে প্রযোজ্য কর অন্তর্ভুক্ত",
     "thankYou": "আপনার দর্শনের জন্য আপনাকে ধন্যবাদ!",
-    "totalTax": "মোট কর"
+    "totalTax": "মোট কর",
+    "tip": "টিপ",
+    "totalPaid": "মোট পরিশোধিত"
   },
   "restore": {
     "failedWith": "পুনরুদ্ধার ব্যর্থ হয়েছে:{error}",
@@ -2992,7 +3003,12 @@
     "logoUnsupportedWarning": "{printer} ছবি প্রিন্ট করতে পারে না, তাই এর বিল লোগো ছাড়াই ছাপা হয়।",
     "dtRequiredFields": "আবশ্যক ঘর",
     "dtAlertMinutes": "অপেক্ষার সতর্কতা (মিনিট পরে, 0 দিলে বন্ধ)",
-    "oneShiftPerStaffReportsHint": "এটি চালু করলে প্রতিটি ক্যাশিয়ার আমার রিপোর্টে নিজের ড্রয়ার ও Z রিপোর্ট পাবেন।"
+    "oneShiftPerStaffReportsHint": "এটি চালু করলে প্রতিটি ক্যাশিয়ার আমার রিপোর্টে নিজের ড্রয়ার ও Z রিপোর্ট পাবেন।",
+    "tipsEnabledHint": "পেমেন্ট নেওয়ার সময় টিপ চান। টিপ বিক্রয় থেকে আলাদা রাখা হয়।",
+    "tipsPercentages": "প্রস্তাবিত শতাংশ",
+    "tipsBase": "শতাংশ হিসাব করুন",
+    "tipsBasePreTax": "করের আগের পরিমাণ",
+    "tipsBasePostTax": "করের পরের পরিমাণ"
   },
   "setup": {
     "alreadyCompleted": "এই ইনস্টলে সেটআপ ইতিমধ্যেই সম্পন্ন হয়েছে। লগইন করার জন্য পুনঃনির্দেশ করা হচ্ছে...",

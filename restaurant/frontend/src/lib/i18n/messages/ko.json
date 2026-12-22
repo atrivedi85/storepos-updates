@@ -498,7 +498,11 @@
     "partnerDeliveryCost": "배달 비용",
     "partnerRiderCash": "배달원이 반납한 현금",
     "partnerNet": "순액",
-    "partnerPayout": "예상 정산금"
+    "partnerPayout": "예상 정산금",
+    "tipsTitle": "팁",
+    "tipsCash": "현금 팁",
+    "tipsCard": "카드 및 기타 팁",
+    "tipsByStaff": "직원별 팁"
   },
   "diagnosticsPrompt": {
     "body": "FloCafe가 이 기기에서 {count, plural, other {#건의 문제}}를 기록했습니다. 오류 보고서를 자동으로 보낼까요? 보고서는 FloCafe의 버그를 찾는 데 도움이 되며 고객이나 결제 데이터는 들어 있지 않습니다.",
@@ -1443,7 +1447,12 @@
     "dtNoWaiting": "대기 중인 차량이 없습니다",
     "dtWaitingMinutes": "{minutes}분 대기",
     "dtWaitingTooLong": "대기 시간 초과: {minutes}분",
-    "dtLoadFailed": "대기 중인 차량을 불러오지 못했습니다"
+    "dtLoadFailed": "대기 중인 차량을 불러오지 못했습니다",
+    "tipTitle": "팁 추가",
+    "tipNoTip": "팁 없음",
+    "tipOther": "다른 금액",
+    "tipTotalWithTip": "팁 포함 합계",
+    "tipAddTo": "팁을 추가할 결제"
   },
   "printTest": {
     "amt": "금액",
@@ -1935,7 +1944,9 @@
     "taxDetails": "세금 내역",
     "taxIncluded": "해당 시 세금 포함",
     "thankYou": "감사합니다!",
-    "totalTax": "세금 합계"
+    "totalTax": "세금 합계",
+    "tip": "팁",
+    "totalPaid": "총 결제 금액"
   },
   "restore": {
     "failedWith": "복원 실패: {error}",
@@ -2992,7 +3003,12 @@
     "logoUnsupportedWarning": "{printer}은(는) 이미지를 인쇄할 수 없어 계산서가 로고 없이 인쇄됩니다.",
     "dtRequiredFields": "필수 항목",
     "dtAlertMinutes": "대기 알림 시간(분, 0이면 끔)",
-    "oneShiftPerStaffReportsHint": "켜면 각 계산원이 내 보고서에서 자신의 금전함과 Z 보고서를 볼 수 있습니다."
+    "oneShiftPerStaffReportsHint": "켜면 각 계산원이 내 보고서에서 자신의 금전함과 Z 보고서를 볼 수 있습니다.",
+    "tipsEnabledHint": "결제 시 팁을 요청합니다. 팁은 매출과 별도로 관리됩니다.",
+    "tipsPercentages": "추천 비율",
+    "tipsBase": "비율 계산 기준",
+    "tipsBasePreTax": "세전 금액",
+    "tipsBasePostTax": "세후 금액"
   },
   "setup": {
     "alreadyCompleted": "이 설치에서는 초기 설정이 이미 완료되었습니다. 로그인으로 이동합니다…",

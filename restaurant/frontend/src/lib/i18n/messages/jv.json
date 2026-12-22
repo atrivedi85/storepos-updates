@@ -498,7 +498,11 @@
     "partnerDeliveryCost": "Ragad kiriman",
     "partnerRiderCash": "Dhuwit kontan sing disetor kurir",
     "partnerNet": "Resik",
-    "partnerPayout": "Pambayaran sing dikarepake"
+    "partnerPayout": "Pambayaran sing dikarepake",
+    "tipsTitle": "Tip",
+    "tipsCash": "Tip tunai",
+    "tipsCard": "Tip kertu lan liyane",
+    "tipsByStaff": "Tip saben karyawan"
   },
   "diagnosticsPrompt": {
     "body": "FloCafe nyathet {count, plural, other {# masalah}} ing piranti iki. Ngirim laporan kesalahan kanthi otomatis? Laporan iki mbantu kita nemokake bug ing FloCafe lan ora ngemot data pelanggan utawa pambayaran.",
@@ -1443,7 +1447,12 @@
     "dtNoWaiting": "Ora ana mobil sing ngenteni",
     "dtWaitingMinutes": "Ngenteni {minutes} mnt",
     "dtWaitingTooLong": "Kesuwen ngenteni: {minutes} mnt",
-    "dtLoadFailed": "Ora bisa ngemot mobil sing ngenteni"
+    "dtLoadFailed": "Ora bisa ngemot mobil sing ngenteni",
+    "tipTitle": "Tambah tip",
+    "tipNoTip": "Tanpa tip",
+    "tipOther": "Jumlah liyane",
+    "tipTotalWithTip": "Total karo tip",
+    "tipAddTo": "Tambahake tip menyang"
   },
   "printTest": {
     "amt": "Gng",
@@ -1935,7 +1944,9 @@
     "taxDetails": "Rincian Pajeg",
     "taxIncluded": "Pajeg wis kalebu yen ana",
     "thankYou": "Matur nuwun rawuhipun!",
-    "totalTax": "Gunggung Pajeg"
+    "totalTax": "Gunggung Pajeg",
+    "tip": "Dhuwit tip",
+    "totalPaid": "Total sing dibayar"
   },
   "restore": {
     "failedWith": "Pamulihan gagal: {error}",
@@ -2992,7 +3003,12 @@
     "logoUnsupportedWarning": "{printer} ora bisa nyetak gambar, mula tagihane dicetak tanpa logo.",
     "dtRequiredFields": "Kolom sing wajib",
     "dtAlertMinutes": "Pepeling ngenteni sawisé (menit, 0 kanggo mateni)",
-    "oneShiftPerStaffReportsHint": "Aktifake supaya saben kasir duwe laci lan laporan Z dhewe ing Laporanku."
+    "oneShiftPerStaffReportsHint": "Aktifake supaya saben kasir duwe laci lan laporan Z dhewe ing Laporanku.",
+    "tipsEnabledHint": "Tawakake tip nalika nampa pembayaran. Tip dicathet kapisah saka dodolan.",
+    "tipsPercentages": "Persentase sing disaranake",
+    "tipsBase": "Etung persentase saka",
+    "tipsBasePreTax": "Jumlah sadurunge pajak",
+    "tipsBasePostTax": "Jumlah sawise pajak"
   },
   "setup": {
     "alreadyCompleted": "Pangaturan wiwitan wis rampung ditindakake ing pamasangan iki. Ngalihake menyang layar mlebu…",

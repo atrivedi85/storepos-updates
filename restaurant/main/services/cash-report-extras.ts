@@ -3,6 +3,7 @@ import { getCurrencyMinorUnitFactor } from '../countries';
 import { getTenantCurrency } from './refund';
 import type { CashCloseExtrasExport } from './cash-close-export';
 import { channelMoneyBreakdown, type ChannelMoneyRow } from './partners/money';
+import { tipTotals, type TipTotals } from './tips';
 
 type Db = ReturnType<typeof getDatabase>;
 
@@ -15,6 +16,8 @@ export interface CashReportExtras {
   salesByOrderType: { type: string; count: number; total_cents: number }[];
   /** Partner orders settled in the window; absent on closes made before it was stored. */
   partnerSales?: ChannelMoneyRow[];
+  /** Tips taken in the window (or by the shift); present only when a tip was taken. */
+  tips?: TipTotals;
 }
 
 export interface OpenOrderExposure {
@@ -29,9 +32,15 @@ const cents = (value: unknown, factor: number): number => Math.round(Number(valu
 /**
  * Z-only figures for one raw timestamp window, keyed like the rest of the snapshot:
  * discounts and sales by order type follow bills settled in the window (`paid_at`),
- * voids follow `voided_at`, cancellations follow `cancelled_at`.
+ * voids follow `voided_at`, cancellations follow `cancelled_at`. Tips follow each payment
+ * line's own time, or the shift that took them when `sessionId` is given.
  */
-export function computeCashReportExtras(db: Db, start: string, end: string): CashReportExtras {
+export function computeCashReportExtras(
+  db: Db,
+  start: string,
+  end: string,
+  sessionId?: number,
+): CashReportExtras {
   const factor = getCurrencyMinorUnitFactor(getTenantCurrency(db));
   const paidOrders = `SELECT b.order_id FROM bills b WHERE b.paid_at >= ? AND b.paid_at < ?`;
 
@@ -68,6 +77,7 @@ export function computeCashReportExtras(db: Db, start: string, end: string): Cas
     )
     .all(start, end) as { type: string; c: number; t: number }[];
 
+  const tips = tipTotals(db, { start, end, sessionId });
   return {
     discountCents: cents(Number(orderDiscount.v) + Number(itemDiscount.v), factor),
     voidCount: Number(voids.c),
@@ -80,6 +90,7 @@ export function computeCashReportExtras(db: Db, start: string, end: string): Cas
       total_cents: cents(row.t, factor),
     })),
     partnerSales: channelMoneyBreakdown(db, paidOrders, [start, end], true),
+    ...(tips.cashCents + tips.nonCashCents > 0 ? { tips } : {}),
   };
 }
 
@@ -100,11 +111,11 @@ export function computeOpenOrderExposure(db: Db): OpenOrderExposure {
 }
 
 /** Fields the live X report adds: an interim marker, open-order exposure, and Z-style extras. */
-export function xReportExtraFields(db: Db, start: string, end: string) {
+export function xReportExtraFields(db: Db, start: string, end: string, sessionId?: number) {
   return {
     interim: true as const,
     openExposure: computeOpenOrderExposure(db),
-    extras: computeCashReportExtras(db, start, end),
+    extras: computeCashReportExtras(db, start, end, sessionId),
   };
 }
 
@@ -149,6 +160,12 @@ function toExportExtras(
       count: row.count,
       total: row.total_cents / factor,
     })),
+    ...(extras.tips
+      ? {
+          cashTips: extras.tips.cashCents / factor,
+          nonCashTips: extras.tips.nonCashCents / factor,
+        }
+      : {}),
     partnerSales: (extras.partnerSales ?? []).map((row) => ({
       partner: row.provider ?? row.channel,
       orders: row.orders,
@@ -163,11 +180,11 @@ function toExportExtras(
 }
 
 /** X export fields (display major units) for a live window. */
-export function xExportExtras(db: Db, start: string, end: string) {
+export function xExportExtras(db: Db, start: string, end: string, sessionId?: number) {
   const factor = getCurrencyMinorUnitFactor(getTenantCurrency(db));
   const exposure = computeOpenOrderExposure(db);
   return {
-    extras: toExportExtras(computeCashReportExtras(db, start, end), factor),
+    extras: toExportExtras(computeCashReportExtras(db, start, end, sessionId), factor),
     openExposure: { orderCount: exposure.orderCount, amount: exposure.amountCents / factor },
   };
 }

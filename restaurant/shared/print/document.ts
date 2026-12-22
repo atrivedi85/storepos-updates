@@ -30,6 +30,7 @@
  */
 
 import { toFiniteNumber, toTruncatedCount } from './document-numbers';
+import { optionalPaymentAmount, projectCashTender, totalPaidWithTips } from './payments';
 import { receiptLogoHeaderFields, type ReceiptLogoHeaderFields } from './receipt-logo';
 import { formatInstagramHandle } from '../instagram';
 import type { BilingualLabel } from './bilingual';
@@ -137,6 +138,8 @@ export interface PaymentSnapshot {
   readonly tendered?: number;
   /** Change handed back, when the persisted payment carries it (cash tenders only). */
   readonly change?: number;
+  /** Tip that rode on this payment; never part of `amount` or the bill total. */
+  readonly tip?: number;
 }
 
 /** One display tax component (already reconciled by the caller). */
@@ -402,6 +405,10 @@ export interface PaymentsBlock {
     readonly tendered?: { readonly label: SemanticLabel; readonly amount: number };
     /** Change row, present only when the persisted change is positive. */
     readonly change?: { readonly label: SemanticLabel; readonly amount: number };
+    /** Tip row, present only when this payment carried a tip. */
+    readonly tip?: { readonly label: SemanticLabel; readonly amount: number };
+    /** Total-paid row (payments plus tips); only on the last line of a tipped bill. */
+    readonly totalPaid?: { readonly label: SemanticLabel; readonly amount: number };
   }[];
 }
 
@@ -516,58 +523,14 @@ function optionalDirectional(
   return directionalText(String(text), base);
 }
 
-/** Coerce a persisted optional payment amount; absent or invalid values stay undefined. */
-export function optionalPaymentAmount(value: unknown): number | undefined {
-  if ((typeof value !== 'number' && typeof value !== 'string') || String(value).trim() === '')
-    return undefined;
-  const numeric = Number(value);
-  return Number.isFinite(numeric) ? numeric : undefined;
-}
-
-/** Cash receipt rows beyond the applied payment amount. */
-export interface CashTenderProjection {
-  /** Cash received: the persisted tendered amount, falling back to the applied amount. */
-  readonly tendered: number;
-  /** Change handed back; zero keeps the change row off the receipt. */
-  readonly change: number;
-}
-
-/**
- * Project the optional tender fields of one cash payment. Rows print only when
- * the tender exceeded the applied amount or the persisted change is positive,
- * so exact payments and legacy records without the optional fields keep their
- * existing output and never show derived change.
- */
-export function projectCashTender(payment: {
-  readonly method: string;
-  readonly amount: number;
-  readonly tendered?: number;
-  readonly change?: number;
-}): CashTenderProjection | null {
-  if (payment.method.toLowerCase() !== 'cash') return null;
-  const tendered = optionalPaymentAmount(payment.tendered);
-  const change = optionalPaymentAmount(payment.change);
-  const overTendered = tendered !== undefined && tendered > payment.amount;
-  const positiveChange = change !== undefined && change > 0 ? change : 0;
-  if (!overTendered && positiveChange === 0) return null;
-  return { tendered: tendered ?? payment.amount, change: positiveChange };
-}
-
-/**
- * Rows to print for one payment line: the applied amount first, then the
- * cash-received and change rows when the payment projects them. Every
- * renderer walks this list so the row order stays identical across surfaces.
- */
-export function paymentDisplayRows(line: PaymentsBlock['lines'][number]): readonly {
-  readonly label: SemanticLabel;
-  readonly amount: number;
-}[] {
-  return [
-    { label: line.label, amount: line.amount },
-    ...(line.tendered ? [line.tendered] : []),
-    ...(line.change ? [line.change] : []),
-  ];
-}
+export {
+  optionalPaymentAmount,
+  paymentDisplayRows,
+  paymentTenderFields,
+  projectCashTender,
+  totalPaidWithTips,
+  type CashTenderProjection,
+} from './payments';
 
 /**
  * Build a PrintDocument v1 from normalized print data. Pure: reads only its
@@ -774,37 +737,31 @@ export function buildBillDocument(printData: PrintData, printContext: PrintConte
         : null,
   });
 
+  const paymentRows = bill.payments.filter((payment) => payment.method.length > 0);
+  const totalPaid = totalPaidWithTips(paymentRows);
   const payments: PaymentsBlock = Object.freeze({
     kind: 'payments',
     direction: base,
     heading: resolveSemanticLabel(labels, 'receipt.payments'),
     lines: Object.freeze(
-      bill.payments
-        .filter((payment) => payment.method.length > 0)
-        .map((payment): PaymentsBlock['lines'][number] => {
-          const line = {
-            method: payment.method,
-            label: paymentLabel(labels, payment.method),
-            amount: payment.amount,
-          };
-          const tender = projectCashTender(payment);
-          if (tender === null) return Object.freeze(line);
-          return Object.freeze({
-            ...line,
-            tendered: Object.freeze({
-              label: resolveSemanticLabel(labels, 'receipt.cashReceived'),
-              amount: tender.tendered,
-            }),
-            ...(tender.change > 0
-              ? {
-                  change: Object.freeze({
-                    label: resolveSemanticLabel(labels, 'pos.changeReturned'),
-                    amount: tender.change,
-                  }),
-                }
-              : {}),
-          });
-        }),
+      paymentRows.map((payment, index): PaymentsBlock['lines'][number] => {
+        const moneyRow = (concept: LabelConceptId, amount: number) =>
+          Object.freeze({ label: resolveSemanticLabel(labels, concept), amount });
+        const tender = projectCashTender(payment);
+        return Object.freeze({
+          method: payment.method,
+          label: paymentLabel(labels, payment.method),
+          amount: payment.amount,
+          ...(payment.tip ? { tip: moneyRow('receipt.tip', payment.tip) } : {}),
+          ...(tender ? { tendered: moneyRow('receipt.cashReceived', tender.tendered) } : {}),
+          ...(tender && tender.change > 0
+            ? { change: moneyRow('pos.changeReturned', tender.change) }
+            : {}),
+          ...(totalPaid !== null && index === paymentRows.length - 1
+            ? { totalPaid: moneyRow('receipt.totalPaid', totalPaid) }
+            : {}),
+        });
+      }),
     ),
   });
 
@@ -1500,14 +1457,13 @@ function isPrintDocumentBlock(value: unknown): value is PrintDocumentBlock {
             typeof line.method === 'string' &&
             isSemanticLabel(line.label) &&
             isFiniteNumber(line.amount) &&
-            (line.tendered === undefined ||
-              (isRecord(line.tendered) &&
-                isSemanticLabel(line.tendered.label) &&
-                isFiniteNumber(line.tendered.amount))) &&
-            (line.change === undefined ||
-              (isRecord(line.change) &&
-                isSemanticLabel(line.change.label) &&
-                isFiniteNumber(line.change.amount))),
+            (['tendered', 'change', 'tip', 'totalPaid'] as const).every((key) => {
+              const row = line[key];
+              return (
+                row === undefined ||
+                (isRecord(row) && isSemanticLabel(row.label) && isFiniteNumber(row.amount))
+              );
+            }),
         )
       );
     case 'message':

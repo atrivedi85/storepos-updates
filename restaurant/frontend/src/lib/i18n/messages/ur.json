@@ -498,7 +498,11 @@
     "partnerDeliveryCost": "ڈیلیوری لاگت",
     "partnerRiderCash": "رائڈرز کی واپس کی گئی نقد رقم",
     "partnerNet": "خالص",
-    "partnerPayout": "متوقع ادائیگی"
+    "partnerPayout": "متوقع ادائیگی",
+    "tipsTitle": "ٹِپس",
+    "tipsCash": "نقد ٹِپس",
+    "tipsCard": "کارڈ اور دیگر ٹِپس",
+    "tipsByStaff": "عملے کے لحاظ سے ٹِپس"
   },
   "diagnosticsPrompt": {
     "body": "FloCafe نے اس ڈیوائس پر {count, plural, one {# مسئلہ} other {# مسائل}} ریکارڈ کیا۔ خرابی کی رپورٹیں خودکار بھیجیں؟ یہ ہمیں FloCafe میں بگز تلاش کرنے میں مدد کرتی ہیں اور ان میں گاہک یا ادائیگی کا کوئی ڈیٹا نہیں ہوتا۔",
@@ -1443,7 +1447,12 @@
     "dtNoWaiting": "کوئی گاڑی انتظار میں نہیں",
     "dtWaitingMinutes": "{minutes} منٹ سے انتظار",
     "dtWaitingTooLong": "بہت دیر سے انتظار: {minutes} منٹ",
-    "dtLoadFailed": "انتظار والی گاڑیاں لوڈ نہیں ہو سکیں"
+    "dtLoadFailed": "انتظار والی گاڑیاں لوڈ نہیں ہو سکیں",
+    "tipTitle": "ٹِپ شامل کریں",
+    "tipNoTip": "کوئی ٹِپ نہیں",
+    "tipOther": "دوسری رقم",
+    "tipTotalWithTip": "ٹِپ سمیت کل",
+    "tipAddTo": "ٹِپ اس میں شامل کریں"
   },
   "printTest": {
     "amt": "رقم",
@@ -1935,7 +1944,9 @@
     "taxDetails": "ٹیکس کی تفصیل",
     "taxIncluded": "جہاں قابل اطلاق ہو ٹیکس شامل ہے",
     "thankYou": "آپ کے تشریف لانے کا شکریہ!",
-    "totalTax": "کل ٹیکس"
+    "totalTax": "کل ٹیکس",
+    "tip": "ٹِپ",
+    "totalPaid": "کل ادا شدہ"
   },
   "restore": {
     "failedWith": "بحالی ناکام: {error}",
@@ -2992,7 +3003,12 @@
     "logoUnsupportedWarning": "{printer} تصاویر پرنٹ نہیں کر سکتا، اس لیے اس کے بل لوگو کے بغیر چھپتے ہیں۔",
     "dtRequiredFields": "لازمی خانے",
     "dtAlertMinutes": "انتظار کا الرٹ (منٹ بعد، 0 سے بند)",
-    "oneShiftPerStaffReportsHint": "اسے آن کریں تاکہ ہر کیشیئر کو میری رپورٹس میں اپنا دراز اور Z رپورٹ ملے۔"
+    "oneShiftPerStaffReportsHint": "اسے آن کریں تاکہ ہر کیشیئر کو میری رپورٹس میں اپنا دراز اور Z رپورٹ ملے۔",
+    "tipsEnabledHint": "ادائیگی لیتے وقت ٹِپ کا پوچھیں۔ ٹِپس فروخت سے الگ رکھی جاتی ہیں۔",
+    "tipsPercentages": "تجویز کردہ فیصد",
+    "tipsBase": "فیصد کا حساب اس پر کریں",
+    "tipsBasePreTax": "ٹیکس سے پہلے کی رقم",
+    "tipsBasePostTax": "ٹیکس کے بعد کی رقم"
   },
   "setup": {
     "alreadyCompleted": "اس انسٹال کا سیٹ اپ پہلے ہی مکمل ہو چکا ہے۔ سائن ان پر بھیج رہا ہے…",

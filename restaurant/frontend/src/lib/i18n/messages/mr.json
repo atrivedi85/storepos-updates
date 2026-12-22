@@ -498,7 +498,11 @@
     "partnerDeliveryCost": "डिलिव्हरी खर्च",
     "partnerRiderCash": "रायडरने परत दिलेली रोख",
     "partnerNet": "निव्वळ",
-    "partnerPayout": "अपेक्षित पेआउट"
+    "partnerPayout": "अपेक्षित पेआउट",
+    "tipsTitle": "टिप्स",
+    "tipsCash": "रोख टिप",
+    "tipsCard": "कार्ड आणि इतर टिप",
+    "tipsByStaff": "कर्मचाऱ्यानुसार टिप"
   },
   "diagnosticsPrompt": {
     "body": "FloCafe ने या डिव्हाइसवर {count, plural, one {# समस्या} other {# समस्या}} नोंदवली. त्रुटी अहवाल आपोआप पाठवायचे? हे आम्हाला FloCafe मधील बग शोधण्यास मदत करतात आणि त्यात ग्राहक किंवा पेमेंट डेटा नसतो.",
@@ -1443,7 +1447,12 @@
     "dtNoWaiting": "कोणतीही गाडी प्रतीक्षेत नाही",
     "dtWaitingMinutes": "{minutes} मिनिटे प्रतीक्षा",
     "dtWaitingTooLong": "खूप वेळ प्रतीक्षा: {minutes} मिनिटे",
-    "dtLoadFailed": "प्रतीक्षेतील गाड्या लोड करता आल्या नाहीत"
+    "dtLoadFailed": "प्रतीक्षेतील गाड्या लोड करता आल्या नाहीत",
+    "tipTitle": "टिप जोडा",
+    "tipNoTip": "टिप नाही",
+    "tipOther": "इतर रक्कम",
+    "tipTotalWithTip": "टिपसह एकूण",
+    "tipAddTo": "टिप यात जोडा"
   },
   "printTest": {
     "amt": "रक्कम",
@@ -1935,7 +1944,9 @@
     "taxDetails": "कर तपशील",
     "taxIncluded": "लागू असेल तिथे कर समाविष्ट",
     "thankYou": "तुमच्या भेटीबद्दल धन्यवाद!",
-    "totalTax": "एकूण कर"
+    "totalTax": "एकूण कर",
+    "tip": "टिप",
+    "totalPaid": "एकूण भरलेली रक्कम"
   },
   "restore": {
     "failedWith": "पुनर्संचयित करणे अयशस्वी: {error}",
@@ -2992,7 +3003,12 @@
     "logoUnsupportedWarning": "{printer} प्रतिमा प्रिंट करू शकत नाही, त्यामुळे त्याची बिले लोगोशिवाय छापली जातात.",
     "dtRequiredFields": "आवश्यक फील्ड",
     "dtAlertMinutes": "प्रतीक्षा सूचना (मिनिटांनंतर, 0 ने बंद)",
-    "oneShiftPerStaffReportsHint": "हे चालू करा म्हणजे प्रत्येक कॅशियरला माझे अहवालमध्ये स्वतःचा ड्रॉअर आणि Z अहवाल मिळेल."
+    "oneShiftPerStaffReportsHint": "हे चालू करा म्हणजे प्रत्येक कॅशियरला माझे अहवालमध्ये स्वतःचा ड्रॉअर आणि Z अहवाल मिळेल.",
+    "tipsEnabledHint": "पेमेंट घेताना टिप विचारा. टिप विक्रीपासून वेगळी ठेवली जाते.",
+    "tipsPercentages": "सुचवलेली टक्केवारी",
+    "tipsBase": "टक्केवारी यावर काढा",
+    "tipsBasePreTax": "करापूर्वीची रक्कम",
+    "tipsBasePostTax": "करानंतरची रक्कम"
   },
   "setup": {
     "alreadyCompleted": "या इन्स्टॉलवर सेटअप आधीच पूर्ण झाला आहे. लॉगिनवर रीडायरेक्ट करत आहे…",

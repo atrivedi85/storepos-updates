@@ -24,6 +24,7 @@ import {
   isKdsStationItemAllowed,
   kdsScopeArgs,
 } from '../db';
+import { orderTipAmount } from '../services/tips';
 import type { OrderCreateDisplayCode } from '../lib/order-create-display-codes';
 import { orderCreateDisplayCodeFromError } from '../lib/order-create-display-codes';
 import { asyncHandler } from '../middleware/async-handler';
@@ -1965,7 +1966,7 @@ router.get(
 
       // Hydrate relations using batchHydrateOrders.
       const [hydrated] = batchHydrateOrders(db, [order]);
-      res.json({ order: hydrated });
+      res.json({ order: { ...hydrated, tip_amount: orderTipAmount(db, order.id) } });
     } catch (error: unknown) {
       res.locals.postHogError = error;
       console.error('[API] Internal error:', error);

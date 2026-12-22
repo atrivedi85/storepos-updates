@@ -498,7 +498,11 @@
     "partnerDeliveryCost": "هزینه ارسال",
     "partnerRiderCash": "وجه نقد تحویلی پیک",
     "partnerNet": "خالص",
-    "partnerPayout": "واریزی مورد انتظار"
+    "partnerPayout": "واریزی مورد انتظار",
+    "tipsTitle": "انعام‌ها",
+    "tipsCash": "انعام نقدی",
+    "tipsCard": "انعام کارتی و سایر",
+    "tipsByStaff": "انعام به تفکیک کارمند"
   },
   "diagnosticsPrompt": {
     "body": "FloCafe روی این دستگاه {count, plural, one {# مشکل} other {# مشکل}} ثبت کرد. گزارش‌های خطا به‌صورت خودکار فرستاده شوند؟ این گزارش‌ها به ما کمک می‌کنند خطاهای FloCafe را پیدا کنیم و هیچ دادهٔ مشتری یا پرداختی ندارند.",
@@ -1443,7 +1447,12 @@
     "dtNoWaiting": "خودرویی در انتظار نیست",
     "dtWaitingMinutes": "{minutes} دقیقه انتظار",
     "dtWaitingTooLong": "انتظار طولانی: {minutes} دقیقه",
-    "dtLoadFailed": "بارگیری خودروهای منتظر انجام نشد"
+    "dtLoadFailed": "بارگیری خودروهای منتظر انجام نشد",
+    "tipTitle": "افزودن انعام",
+    "tipNoTip": "بدون انعام",
+    "tipOther": "مبلغ دیگر",
+    "tipTotalWithTip": "جمع کل با انعام",
+    "tipAddTo": "افزودن انعام به"
   },
   "printTest": {
     "amt": "مبلغ",
@@ -1935,7 +1944,9 @@
     "taxDetails": "جزئیات مالیات",
     "taxIncluded": "مالیات در صورت اعمال، شامل شده است",
     "thankYou": "از بازدید شما سپاسگزاریم!",
-    "totalTax": "مالیات کل"
+    "totalTax": "مالیات کل",
+    "tip": "انعام",
+    "totalPaid": "جمع پرداختی"
   },
   "restore": {
     "failedWith": "بازگردانی انجام نشد: {error}",
@@ -2992,7 +3003,12 @@
     "logoUnsupportedWarning": "چاپگر {printer} نمی تواند تصویر چاپ کند، بنابراین صورتحساب ها بدون لوگو چاپ می شوند.",
     "dtRequiredFields": "فیلدهای الزامی",
     "dtAlertMinutes": "هشدار انتظار پس از (دقیقه، 0 آن را خاموش می‌کند)",
-    "oneShiftPerStaffReportsHint": "این را روشن کنید تا هر صندوقدار صندوق و گزارش Z خودش را در گزارش‌های من داشته باشد."
+    "oneShiftPerStaffReportsHint": "این را روشن کنید تا هر صندوقدار صندوق و گزارش Z خودش را در گزارش‌های من داشته باشد.",
+    "tipsEnabledHint": "هنگام دریافت پرداخت، انعام پیشنهاد شود. انعام‌ها جدا از فروش ثبت می‌شوند.",
+    "tipsPercentages": "درصدهای پیشنهادی",
+    "tipsBase": "محاسبه درصد بر اساس",
+    "tipsBasePreTax": "مبلغ پیش از مالیات",
+    "tipsBasePostTax": "مبلغ پس از مالیات"
   },
   "setup": {
     "alreadyCompleted": "راه‌اندازی در این نصب پیش‌تر انجام شده است. در حال بازگشت به ورود…",

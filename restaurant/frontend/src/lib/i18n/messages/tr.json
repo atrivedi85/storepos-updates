@@ -498,7 +498,11 @@
     "partnerDeliveryCost": "Teslimat maliyeti",
     "partnerRiderCash": "Kuryelerin teslim ettiği nakit",
     "partnerNet": "Net tutar",
-    "partnerPayout": "Beklenen ödeme"
+    "partnerPayout": "Beklenen ödeme",
+    "tipsTitle": "Bahşişler",
+    "tipsCash": "Nakit bahşişler",
+    "tipsCard": "Kart ve diğer bahşişler",
+    "tipsByStaff": "Personele göre bahşişler"
   },
   "diagnosticsPrompt": {
     "body": "FloCafe bu cihazda {count, plural, one {# sorun} other {# sorun}} kaydetti. Hata raporları otomatik olarak gönderilsin mi? FloCafe'teki hataları bulmamıza yardımcı olurlar ve müşteri veya ödeme verisi içermezler.",
@@ -1443,7 +1447,12 @@
     "dtNoWaiting": "Bekleyen araç yok",
     "dtWaitingMinutes": "{minutes} dk bekliyor",
     "dtWaitingTooLong": "Çok uzun bekliyor: {minutes} dk",
-    "dtLoadFailed": "Bekleyen araçlar yüklenemedi"
+    "dtLoadFailed": "Bekleyen araçlar yüklenemedi",
+    "tipTitle": "Bahşiş ekle",
+    "tipNoTip": "Bahşiş yok",
+    "tipOther": "Başka tutar",
+    "tipTotalWithTip": "Bahşiş dahil toplam",
+    "tipAddTo": "Bahşişi şuna ekle"
   },
   "printTest": {
     "amt": "Tutar",
@@ -1935,7 +1944,9 @@
     "taxDetails": "Vergi Detayları",
     "taxIncluded": "Uygulanabilir yerlerde vergi dahildir",
     "thankYou": "Bizi tercih ettiğiniz için teşekkür ederiz!",
-    "totalTax": "Toplam Vergi"
+    "totalTax": "Toplam Vergi",
+    "tip": "Bahşiş",
+    "totalPaid": "Toplam ödenen"
   },
   "restore": {
     "failedWith": "Geri yükleme başarısız oldu: {error}",
@@ -2992,7 +3003,12 @@
     "logoUnsupportedWarning": "{printer} görsel yazdıramaz, bu yüzden adisyonlar logosuz yazdırılır.",
     "dtRequiredFields": "Zorunlu alanlar",
     "dtAlertMinutes": "Bekleme uyarısı süresi (dakika, 0 kapatır)",
-    "oneShiftPerStaffReportsHint": "Her kasiyerin Raporlarım içinde kendi çekmecesi ve Z raporu olması için bunu açın."
+    "oneShiftPerStaffReportsHint": "Her kasiyerin Raporlarım içinde kendi çekmecesi ve Z raporu olması için bunu açın.",
+    "tipsEnabledHint": "Ödeme alırken bahşiş sor. Bahşişler satışlardan ayrı tutulur.",
+    "tipsPercentages": "Önerilen yüzdeler",
+    "tipsBase": "Yüzdeleri şunun üzerinden hesapla",
+    "tipsBasePreTax": "Vergi öncesi tutar",
+    "tipsBasePostTax": "Vergi sonrası tutar"
   },
   "setup": {
     "alreadyCompleted": "Kurulum bu cihazda zaten tamamlandı. Giriş ekranına yönlendiriliyorsunuz…",

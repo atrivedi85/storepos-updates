@@ -121,7 +121,9 @@ import {
   containsRtlScript,
   layoutStyledUnit,
   optionalPaymentAmount,
+  paymentTenderFields,
   projectCashTender,
+  totalPaidWithTips,
   selectBilingualFit,
   thermalDisplayWidth,
   type SemanticLabel,
@@ -3628,6 +3630,13 @@ function escposLineTemplateV1Lines(
               methodLabel,
               formatCurrency(amount, prefix, locale, trimDecimals, fractionDigits),
             );
+            const tip = paymentTenderFields(payment).tip;
+            if (tip) {
+              pushFinancialRow(
+                truncate(printLabel(lang, 'receipt.tip'), cols - 12, lang, capabilities),
+                formatCurrency(tip, prefix, locale, trimDecimals, fractionDigits),
+              );
+            }
             const tender = projectCashTender({
               method: String(payment.method),
               amount,
@@ -3659,6 +3668,20 @@ function escposLineTemplateV1Lines(
               }
             }
           }
+        }
+        const totalPaid = totalPaidWithTips(
+          payments
+            .filter((payment) => payment && payment.method)
+            .map((payment) => ({
+              amount: Number(payment.amount) || 0,
+              tip: paymentTenderFields(payment).tip,
+            })),
+        );
+        if (totalPaid !== null) {
+          pushFinancialRow(
+            truncate(printLabel(lang, 'receipt.totalPaid'), cols - 12, lang, capabilities),
+            formatCurrency(totalPaid, prefix, locale, trimDecimals, fractionDigits),
+          );
         }
       }
     } catch (err: any) {

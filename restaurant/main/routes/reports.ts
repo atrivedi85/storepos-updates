@@ -1344,7 +1344,7 @@ router.get('/x-report', ...ownShiftReport, (req: Request, res: Response) => {
       );
       return res.json({
         xReport: {
-          ...xReportExtraFields(db, session.opened_at, sessionEnd),
+          ...xReportExtraFields(db, session.opened_at, sessionEnd, session.id),
           businessDate: shiftDate,
           periodStart: session.opened_at,
           periodEnd: sessionEnd,
@@ -1464,6 +1464,7 @@ router.get('/x-report', ...ownShiftReport, (req: Request, res: Response) => {
         cashMovements: aggregates.cashMovements,
         expectedCashCents:
           aggregates.cashSalesCents +
+          aggregates.cashTipsCents +
           aggregates.payInCents -
           aggregates.payOutCents -
           aggregates.safeDropCents -
@@ -1709,7 +1710,7 @@ router.get('/x-report/export', ...ownShiftReport, async (req: Request, res: Resp
       };
       filename = `x-report-${date}.${format}`;
     }
-    Object.assign(report, xExportExtras(db, report.periodStart, report.periodEnd));
+    Object.assign(report, xExportExtras(db, report.periodStart, report.periodEnd, session?.id));
     if (format === 'xlsx') {
       res.setHeader(
         'Content-Type',

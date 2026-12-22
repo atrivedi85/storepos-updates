@@ -181,7 +181,7 @@ function closeSessionTxn(
       closerId,
       notes,
       closedAt,
-      JSON.stringify(computeCashReportExtras(db, session.opened_at, closedAt)),
+      JSON.stringify(computeCashReportExtras(db, session.opened_at, closedAt, session.id)),
       variance.flag,
       variance.tolerance,
       variance.systemClosed,

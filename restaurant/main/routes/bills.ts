@@ -44,6 +44,9 @@ import {
   requireOpenSessionForCashTender,
 } from '../services/shift-session-gate';
 import { reconcileRiderCash } from '../services/partners/rider-cash';
+import { canonicalizePaymentRequest, paymentAmountMinorUnits } from '../services/payment-amounts';
+import { assertTipsAllowed, tipMinorUnits } from '../services/tips';
+export { paymentAmountCents, paymentAmountMinorUnits } from '../services/payment-amounts';
 import { closedDayExists, tenantTimezone } from '../services/cash-drawer-movements';
 import { RegionalNotConfiguredError } from '../countries';
 import {
@@ -2510,6 +2513,7 @@ interface PaymentInput {
   method: string;
   payment_method_id?: number;
   amount?: number | string | null;
+  tip_amount?: number | string | null;
   transaction_id?: string;
   notes?: string;
 }
@@ -2520,21 +2524,6 @@ const PAYMENT_METHODS = new Set(['cash', 'card', 'wallet']);
 const MAX_PAYMENT_LINES = 100;
 const MAX_PAYMENT_METADATA_BYTES = 8192;
 const MAX_IDEMPOTENCY_KEY_LENGTH = 128;
-
-function canonicalizePaymentRequest(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(canonicalizePaymentRequest).join(',')}]`;
-  if (value && typeof value === 'object') {
-    return `{${Object.keys(value as Record<string, unknown>)
-      .sort()
-      .map(
-        (key) =>
-          `${JSON.stringify(key)}:${canonicalizePaymentRequest((value as Record<string, unknown>)[key])}`,
-      )
-      .join(',')}}`;
-  }
-  if (value === undefined) return 'undefined';
-  return JSON.stringify(value);
-}
 
 function paymentRequestHash(billId: string, payments: unknown, customerId: unknown): string {
   return createHash('sha256')
@@ -2551,44 +2540,10 @@ function paymentIdempotencyKey(req: Request): string | null {
   return supplied;
 }
 
-export function paymentAmountMinorUnits(
-  value: unknown,
-  currency: string,
-  label = 'Payment amount',
-): number {
-  if (typeof value !== 'number' && typeof value !== 'string') {
-    throw Object.assign(new Error(`${label} must be a finite number greater than zero`), {
-      statusCode: 400,
-    });
-  }
-  const decimals = getCurrencyFractionDigits(currency);
-  const factor = getCurrencyMinorUnitFactor(currency);
-  const text = String(value).trim();
-  const pattern = decimals === 0 ? /^\d+$/ : new RegExp(`^\\d+(?:\\.\\d{1,${decimals}})?$`);
-  if (!pattern.test(text)) {
-    const decDesc = decimals === 0 ? 'without decimals' : `with at most ${decimals} decimal places`;
-    throw Object.assign(
-      new Error(`${label} must be a finite number greater than zero ${decDesc}`),
-      { statusCode: 400 },
-    );
-  }
-  const parsed = Number(text);
-  const minorUnits = Math.round(parsed * factor);
-  if (!Number.isFinite(parsed) || parsed <= 0 || !Number.isSafeInteger(minorUnits)) {
-    throw Object.assign(new Error(`${label} must be a finite number greater than zero`), {
-      statusCode: 400,
-    });
-  }
-  return minorUnits;
-}
-
-export function paymentAmountCents(value: unknown, label = 'Payment amount'): number {
-  return paymentAmountMinorUnits(value, 'USD', label);
-}
-
 interface PreparedPayment {
   payment: PaymentInput;
   amountCents: number;
+  tipCents: number;
   tenderedCents?: number;
   changeCents?: number;
   amountOmitted?: boolean;
@@ -2654,6 +2609,7 @@ function validatePaymentFields(payment: PaymentInput, index: number, currency: s
       );
     }
   }
+  tipMinorUnits(payment.tip_amount, currency);
 }
 
 function paymentTransactionKey(payment: unknown): string | null {
@@ -2678,6 +2634,12 @@ function transactionPaymentMatches(
   if (existing.method !== candidate.method || existing.transaction_id !== candidate.transaction_id)
     return false;
   if ((existing.notes ?? null) !== (candidate.notes ?? null)) return false;
+  const tipFactor = getCurrencyMinorUnitFactor(currency);
+  if (
+    Math.round(Number(existing.tip_amount || 0) * tipFactor) !==
+    tipMinorUnits(candidate.tip_amount, currency)
+  )
+    return false;
   const candidateOmitted = candidate.amount === undefined || candidate.amount === null;
   if (
     existing.amount_omitted !== undefined &&
@@ -2885,6 +2847,17 @@ function preparePaymentBatch(
     0,
     Math.round((Number(bill.total) - Number(bill.paid_amount || 0)) * minorFactor),
   );
+  const requestedTips = resolvedPayments.map((p) => ({
+    method: p.method,
+    tipCents: tipMinorUnits(p.tip_amount, currency),
+  }));
+  assertTipsAllowed(
+    db,
+    bill,
+    requestedTips,
+    minorFactor,
+    bill.payment_status === 'paid' || remainingCents <= 0,
+  );
   const hasPositiveAmount = resolvedPayments.some((p) => {
     if (p.amount === null || p.amount === undefined) return false;
     const num = Number(p.amount);
@@ -2902,15 +2875,17 @@ function preparePaymentBatch(
     }
     return { bill, prepared: [], existingPayments, effectiveCustomerId };
   }
-  const raw = resolvedPayments.map((payment) => {
+  const raw = resolvedPayments.map((payment, index) => {
     // Single-line payments may omit amount to pay remaining balance; multi-line requires explicit amounts.
     const supportsOmittedAmount = allowOmittedAmount || payments.length === 1;
     const amountValue =
       supportsOmittedAmount && payment.amount === null ? undefined : payment.amount;
+    const tipCents = requestedTips[index].tipCents;
+    // An omitted cash amount is an exact tender: the balance plus the tip.
     const amount =
       amountValue === undefined
         ? supportsOmittedAmount
-          ? remainingCents
+          ? remainingCents + (isCashTender(db, payment) ? tipCents : 0)
           : undefined
         : paymentAmountMinorUnits(amountValue, currency);
     if (amount === undefined)
@@ -2930,6 +2905,7 @@ function preparePaymentBatch(
     return {
       payment: normalizedPayment,
       requestedCents: amount,
+      tipCents,
       amountOmitted: amountValue === undefined,
     };
   });
@@ -2951,9 +2927,17 @@ function preparePaymentBatch(
         return {
           payment: line.payment,
           amountCents: line.requestedCents,
+          tipCents: line.tipCents,
           amountOmitted: line.amountOmitted,
         };
-      const applied = Math.min(line.requestedCents, cashLeft);
+      // The tip comes out of the cash handed over first; change is what is left after the bill.
+      const cashForBill = line.requestedCents - line.tipCents;
+      const applied = Math.min(Math.max(0, cashForBill), cashLeft);
+      if (line.tipCents > 0 && (cashForBill < 0 || applied === 0))
+        throw paymentValidationError(
+          'Cash tendered must cover the tip and a payment toward the bill',
+          'payment_input_invalid',
+        );
       cashLeft -= applied;
       if (applied === 0 && line.payment.transaction_id) {
         throw paymentValidationError(
@@ -2964,8 +2948,9 @@ function preparePaymentBatch(
       return {
         payment: line.payment,
         amountCents: applied,
+        tipCents: line.tipCents,
         tenderedCents: line.requestedCents,
-        changeCents: line.requestedCents - applied,
+        changeCents: cashForBill - applied,
         amountOmitted: line.amountOmitted,
       };
     })
@@ -3520,6 +3505,7 @@ function applyPaymentBatch(
   const currency = getTenantCurrency();
   const minorFactor = getCurrencyMinorUnitFactor(currency);
   const totalAppliedCents = prepared.reduce((sum, line) => sum + line.amountCents, 0);
+  const totalTipCents = prepared.reduce((sum, line) => sum + line.tipCents, 0);
   const oldPaidCents = Math.round(Number(bill.paid_amount || 0) * minorFactor);
   const totalCents = Math.round(Number(bill.total || 0) * minorFactor);
   const newPaidCents = oldPaidCents + totalAppliedCents;
@@ -3529,6 +3515,7 @@ function applyPaymentBatch(
     ...line.payment,
     ...paymentAttribution(db, idempotencyUserId),
     amount: line.amountCents / minorFactor,
+    ...(line.tipCents > 0 ? { tip_amount: line.tipCents / minorFactor } : {}),
     requested_amount: (line.tenderedCents || line.amountCents) / minorFactor,
     amount_omitted: Boolean(line.amountOmitted),
     ...(isCashTender(db, line.payment)
@@ -3576,11 +3563,12 @@ function applyPaymentBatch(
       billId,
     );
   db.prepare(
-    `UPDATE bills SET paid_amount = ?, balance = ?, payment_status = ?, payment_details = ?, paid_at = CASE WHEN ? = 'paid' THEN ? ELSE paid_at END, updated_at = ? WHERE id = ?`,
+    `UPDATE bills SET paid_amount = ?, balance = ?, payment_status = ?, tip_amount = ?, payment_details = ?, paid_at = CASE WHEN ? = 'paid' THEN ? ELSE paid_at END, updated_at = ? WHERE id = ?`,
   ).run(
     newPaidCents / minorFactor,
     newBalanceCents / minorFactor,
     paymentStatus,
+    (Math.round(Number(bill.tip_amount || 0) * minorFactor) + totalTipCents) / minorFactor,
     JSON.stringify(allPayments),
     paymentStatus,
     paymentStatus === 'paid' ? changedAt : null,
@@ -3599,7 +3587,12 @@ function applyPaymentBatch(
     entityId: bill.id,
     entityName: bill.bill_number,
     amount: recordedAmount,
-    details: { order_id: bill.order_id, methods, payment_status: paymentStatus },
+    details: {
+      order_id: bill.order_id,
+      methods,
+      payment_status: paymentStatus,
+      ...(totalTipCents > 0 ? { tip_amount: totalTipCents / minorFactor } : {}),
+    },
     eventData: {
       order_id: String(bill.order_id),
       amount: recordedAmount,

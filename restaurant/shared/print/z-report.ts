@@ -34,6 +34,8 @@ export interface ZReportExtrasSnapshot {
   readonly cancelledCents: number;
   readonly salesByOrderType: readonly { type: string; count: number; totalCents: number }[];
   readonly partnerSales?: readonly ZReportPartnerSnapshot[];
+  /** Tips taken in the period, apart from sales; absent when no tip was taken. */
+  readonly tips?: { readonly cashCents: number; readonly nonCashCents: number };
 }
 
 export interface ZReportPartnerSnapshot {
@@ -274,6 +276,20 @@ export function buildZReportDocument(
         cents: numberOrZero(data.extras.cancelledCents),
       },
     );
+    if (data.extras.tips) {
+      extrasRows.push(
+        {
+          label: label(context, 'dashboard.tipsCash'),
+          count: null,
+          cents: numberOrZero(data.extras.tips.cashCents),
+        },
+        {
+          label: label(context, 'dashboard.tipsCard'),
+          count: null,
+          cents: numberOrZero(data.extras.tips.nonCashCents),
+        },
+      );
+    }
   }
   const orderTypeRows = (data.extras?.salesByOrderType ?? []).map((row) => {
     const concept = ORDER_TYPE_CONCEPTS[row.type];
@@ -410,7 +426,16 @@ export function buildZReportDocument(
 export function zExtrasSnapshot(raw: unknown): ZReportExtrasSnapshot | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;
+  const tips = r.tips && typeof r.tips === 'object' ? (r.tips as Record<string, unknown>) : null;
   return Object.freeze({
+    ...(tips
+      ? {
+          tips: Object.freeze({
+            cashCents: numberOrZero(tips.cashCents),
+            nonCashCents: numberOrZero(tips.nonCashCents),
+          }),
+        }
+      : {}),
     discountCents: numberOrZero(r.discountCents),
     voidCount: numberOrZero(r.voidCount),
     voidedCents: numberOrZero(r.voidedCents),

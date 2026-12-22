@@ -498,7 +498,11 @@
     "partnerDeliveryCost": "ค่าจัดส่ง",
     "partnerRiderCash": "เงินสดที่ไรเดอร์นำส่ง",
     "partnerNet": "ยอดสุทธิ",
-    "partnerPayout": "ยอดโอนที่คาดว่าจะได้รับ"
+    "partnerPayout": "ยอดโอนที่คาดว่าจะได้รับ",
+    "tipsTitle": "ทิป",
+    "tipsCash": "ทิปเงินสด",
+    "tipsCard": "ทิปผ่านบัตรและอื่น ๆ",
+    "tipsByStaff": "ทิปตามพนักงาน"
   },
   "diagnosticsPrompt": {
     "body": "FloCafe บันทึก {count, plural, other {# ปัญหา}} บนอุปกรณ์นี้ ส่งรายงานข้อผิดพลาดโดยอัตโนมัติหรือไม่ รายงานช่วยให้เราหาข้อบกพร่องใน FloCafe และไม่มีข้อมูลลูกค้าหรือการชำระเงิน",
@@ -1443,7 +1447,12 @@
     "dtNoWaiting": "ไม่มีรถที่รออยู่",
     "dtWaitingMinutes": "รอ {minutes} นาที",
     "dtWaitingTooLong": "รอนานเกินไป: {minutes} นาที",
-    "dtLoadFailed": "โหลดรถที่รออยู่ไม่ได้"
+    "dtLoadFailed": "โหลดรถที่รออยู่ไม่ได้",
+    "tipTitle": "เพิ่มทิป",
+    "tipNoTip": "ไม่ให้ทิป",
+    "tipOther": "จำนวนอื่น",
+    "tipTotalWithTip": "ยอดรวมพร้อมทิป",
+    "tipAddTo": "เพิ่มทิปให้กับ"
   },
   "printTest": {
     "amt": "จำนวนเงิน",
@@ -1935,7 +1944,9 @@
     "taxDetails": "รายละเอียดภาษี",
     "taxIncluded": "รวมภาษีแล้วในกรณีที่มีภาษี",
     "thankYou": "ขอบคุณที่มาใช้บริการ!",
-    "totalTax": "ภาษีรวม"
+    "totalTax": "ภาษีรวม",
+    "tip": "ทิป",
+    "totalPaid": "ยอดชำระทั้งหมด"
   },
   "restore": {
     "failedWith": "กู้คืนไม่สำเร็จ: {error}",
@@ -2992,7 +3003,12 @@
     "logoUnsupportedWarning": "{printer} พิมพ์รูปภาพไม่ได้ บิลจึงพิมพ์โดยไม่มีโลโก้",
     "dtRequiredFields": "ช่องที่จำเป็น",
     "dtAlertMinutes": "แจ้งเตือนการรอหลังจาก (นาที, 0 คือปิด)",
-    "oneShiftPerStaffReportsHint": "เปิดใช้เพื่อให้แคชเชียร์แต่ละคนมีลิ้นชักและรายงาน Z ของตัวเองในรายงานของฉัน"
+    "oneShiftPerStaffReportsHint": "เปิดใช้เพื่อให้แคชเชียร์แต่ละคนมีลิ้นชักและรายงาน Z ของตัวเองในรายงานของฉัน",
+    "tipsEnabledHint": "ถามเรื่องทิปเมื่อรับชำระเงิน ทิปจะแยกจากยอดขาย",
+    "tipsPercentages": "เปอร์เซ็นต์ที่แนะนำ",
+    "tipsBase": "คำนวณเปอร์เซ็นต์จาก",
+    "tipsBasePreTax": "ยอดก่อนภาษี",
+    "tipsBasePostTax": "ยอดหลังภาษี"
   },
   "setup": {
     "alreadyCompleted": "ตั้งค่าการติดตั้งนี้เสร็จสมบูรณ์แล้ว กำลังกลับไปหน้าเข้าสู่ระบบ…",
