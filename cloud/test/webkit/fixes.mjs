@@ -15,10 +15,11 @@ const { PDFDocument, rgb } = createRequire(path.join(root, 'pdfstudio/package.js
 globalThis.window = globalThis;
 await import('../../../ledger/app/vault.js'); const V = globalThis.LDVault;
 const ENGINE = process.env.ENGINE || 'chromium';
+if (ENGINE === 'webkit') process.env.QA_PLAIN_COOKIES = '1';
 let passed = 0; const ok = (c, m) => { assert.ok(c, m); passed++; console.log('PASS ' + m); };
 
 const browser = await playwright[ENGINE].launch(ENGINE === 'chromium' ? { args: ['--no-sandbox'] } : {});
-const phone = () => browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, colorScheme: 'dark' });
+const phone = () => browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, colorScheme: 'dark', bypassCSP: !!process.env.QA_BYPASS_CSP });
 const fontPx = (page, sel) => page.locator(sel).first().evaluate(e => parseFloat(getComputedStyle(e).fontSize));
 
 // 1. PdfStudio on a phone that lacks the newest browser functions (any iPhone before iOS 26.2): a PDF still opens and draws.

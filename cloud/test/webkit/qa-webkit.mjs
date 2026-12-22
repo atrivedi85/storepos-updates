@@ -24,6 +24,7 @@ globalThis.window = globalThis;
 await import('../../../ledger/app/vault.js'); const V = globalThis.LDVault;
 
 const ENGINE = process.env.ENGINE || 'webkit';
+if (ENGINE === 'webkit') process.env.QA_PLAIN_COOKIES = '1';
 const OUT = path.resolve(process.argv[2] || '/tmp/qa-webkit'); fs.mkdirSync(OUT, { recursive: true });
 const want = (name, all) => (process.env[name] ? process.env[name].split(',') : all);
 const PW = 'correct horse battery';
@@ -177,7 +178,8 @@ const SHIM = fs.existsSync(shimFile) ? fs.readFileSync(shimFile, 'utf8').replace
 async function open(cfg, { init, initArg, tool } = {}) {
   const d = cfg.dev;
   const size = cfg.land ? { width: d.h, height: d.w } : { width: d.w, height: d.h };
-  const ctx = await browser.newContext({ viewport: size, hasTouch: true, ...(ENGINE !== 'firefox' ? { isMobile: true } : {}), deviceScaleFactor: 1, colorScheme: 'dark', acceptDownloads: true, userAgent: cfg.app ? UA_APP(d) + (tool === 'pdf' ? ' PdfStudioIOS/1.0' : '') : d.phone ? UA_IPHONE : UA_IPAD });
+  const ctx = await browser.newContext({ viewport: size, hasTouch: true, ...(ENGINE !== 'firefox' ? { isMobile: true } : {}), deviceScaleFactor: 1, colorScheme: 'dark', acceptDownloads: true, bypassCSP: !!process.env.QA_BYPASS_CSP,   // old Playwright's waiting uses eval
+    userAgent: cfg.app ? UA_APP(d) + (tool === 'pdf' ? ' PdfStudioIOS/1.0' : '') : d.phone ? UA_IPHONE : UA_IPAD });
   await ctx.addInitScript(({ sa, app }) => {
     const set = () => { const r = document.documentElement; if (!r) return false; for (const [k, v] of Object.entries(sa)) r.style.setProperty('--qa-sa-' + k, v + 'px'); if (app) { r.style.setProperty('--app-bottom-inset', '40px'); r.style.setProperty('--host-bottom-inset', '40px'); } return true; };
     if (!set()) new MutationObserver((m, o) => { if (set()) o.disconnect(); }).observe(document, { childList: true });

@@ -16,11 +16,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: now, os: macos-latest, pw: '1.63.0', devices: 'ip15,se,max,ipad,ipadpro', orient: 'p,l', modes: 'web,app' }
-          - { name: ios18, os: ubuntu-22.04, pw: '1.49.1', devices: 'ip15', orient: 'p', modes: 'app' }
-          - { name: ios17, os: ubuntu-22.04, pw: '1.44.1', devices: 'ip15', orient: 'p', modes: 'app' }
+          - { name: phones, os: ubuntu-latest, pw: '1.63.0', devices: 'ip15,se,max', orient: 'p,l', modes: 'web,app', csp: '' }
+          - { name: tablets, os: ubuntu-latest, pw: '1.63.0', devices: 'ipad,ipadpro', orient: 'p,l', modes: 'web,app', csp: '' }
+          - { name: ios18, os: ubuntu-22.04, pw: '1.49.1', devices: 'ip15', orient: 'p', modes: 'app', csp: '1' }
+          - { name: ios17, os: ubuntu-22.04, pw: '1.44.1', devices: 'ip15', orient: 'p', modes: 'app', csp: '1' }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
+    env:
+      QA_BYPASS_CSP: ${{ matrix.csp }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
