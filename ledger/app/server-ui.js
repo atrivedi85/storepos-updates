@@ -190,7 +190,7 @@
       <div class="panel" style="padding:0"><div class="table-wrap"><table><thead><tr><th>Name</th><th>Sign-in name</th><th class="num">Companies</th><th>Last sign-in</th><th></th></tr></thead><tbody>
       ${(US.list || []).filter(u => !u.pending).map(u => `<tr data-user="${esc(u.username)}"><td>${esc(u.name)}${u.admin ? ' <span class="chip cc">owner</span>' : ''}${u.disabled ? ' <span class="chip">turned off</span>' : ''}${u.mustChange ? ' <span class="chip">password was reset</span>' : ''}</td>
         <td class="num" style="text-align:left">${esc(u.username)}${u.email ? '<div class="small muted">' + esc(u.email) + '</div>' : ''}</td><td class="num">${u.companies}</td><td class="small">${esc(fmtWhen(u.lastLogin))}</td>
-        <td style="text-align:right;white-space:nowrap">${u.admin ? '<span class="small muted" style="margin-right:8px">All apps</span>' : '<div style="margin-bottom:6px">' + appBoxes(u, 'uApp') + '</div>'}${u.tfa ? '<button class="btn sm" data-act="u2faReset" title="For someone who lost their phone or email access">Reset two-step</button> ' : ''}<button class="btn sm" data-act="uReset">Reset password</button>${u.admin ? '' : ` <button class="btn sm${u.disabled ? '' : ' danger'}" data-act="uToggle">${u.disabled ? 'Turn on' : 'Turn off'}</button> <button class="btn sm danger" data-act="uDelete" title="Delete this login for good">Delete</button>`}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">Loading…</td></tr>'}
+        <td style="text-align:right;white-space:nowrap">${u.admin ? '<span class="small muted" style="margin-right:8px">All apps</span>' : '<div style="margin-bottom:6px">' + appBoxes(u, 'uApp') + '</div>'}${u.tfa ? '<button class="btn sm" data-act="u2faReset" title="For someone who lost their phone or email access">Reset two-step</button> ' : ''}${u.username === me.username ? '<button class="btn sm" data-act="uReset">Change password</button>' : '<button class="btn sm" data-act="uReset">' + (me.web ? 'Send a reset link' : 'Reset password') + '</button>'}${u.admin ? '' : ` <button class="btn sm${u.disabled ? '' : ' danger'}" data-act="uToggle">${u.disabled ? 'Turn on' : 'Turn off'}</button> <button class="btn sm danger" data-act="uDelete" title="Delete this login for good">Delete</button>`}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">Loading…</td></tr>'}
       </tbody></table></div></div>
 
       <div class="panel" style="margin-top:16px;padding:0"><div style="padding:16px 16px 4px"><h2 style="margin:0">Invites</h2><p class="small muted" style="margin:4px 0 0">Each invite link works once, for one person, and stops working when it expires or you cancel it.</p></div>
@@ -243,7 +243,7 @@
   }
   acts.u2faReset = async b => {
     const name = b.closest('tr').dataset.user;
-    if (!(await L.confirmBox('Reset two-step sign-in for ' + name + '?', 'They can sign in with just their password once, then set up two-step again (by email if you require it).', 'Reset', true))) return;
+    if (!(await L.confirmBox('Reset two-step sign-in for ' + name + '?', 'They can sign in with just their password once, then set up two-step again (by email if you require it).' + (me.web && name !== me.username ? ' They get an e-mail about it now, and their books stay locked until they confirm with their password.' : ''), 'Reset', true))) return;
     try { await SV.post('/api/admin/2fa-reset', { username: name }); toast('Two-step sign-in reset for ' + name); loadUsers(); } catch (e) { toast(e.message); }
   };
   acts.uSaveSet = async () => {
@@ -334,19 +334,26 @@
   acts.uReset = b => {
     const username = b.closest('tr').dataset.user, tmp = genPw();
     if (username === me.username) { pwModal(false); return; }
+    if (me.web) { resetLink(username); return; }   // on the website nobody sets a password for someone else (the old Windows server still does)
     modal(`<h2>Reset password for ${esc(username)}</h2>
-      <p class="muted small" style="margin-top:0">${me.web ? 'This lets them sign in again with a temporary password. Right after signing in they choose their own new password, and their books open as before.' : 'This lets them sign in again with a temporary password. <b>Their books stay locked</b> until they type the recovery code they saved when they made their account. Without the code, they start over with empty books.'}</p>
+      <p class="muted small" style="margin-top:0">This lets them sign in again with a temporary password. <b>Their books stay locked</b> until they type the recovery code they saved when they made their account. Without the code, they start over with empty books.</p>
       <label class="field">Temporary password<input type="text" id="rPw" value="${tmp}" spellcheck="false"></label><p class="small" id="rErr" style="color:var(--neg)"></p>
       <div class="actions"><button class="btn" id="rCancel">Cancel</button><button class="btn primary" id="rSave">Reset password</button></div>`, card => {
       card.querySelector('#rCancel').onclick = closeModal;
       card.querySelector('#rSave').onclick = async () => {
         const pw = card.querySelector('#rPw').value;
         if (pw.length < 10) { card.querySelector('#rErr').textContent = 'Use at least 10 characters.'; return; }
-        try { await SV.post('/api/admin/reset', { username, auth: await window.LDVault.authFor(username, pw) }); closeModal(); toast('Password reset for ' + username + '. Tell them the temporary password; ' + (me.web ? 'they choose their own after signing in.' : 'they\'ll need their recovery code.')); loadUsers(); }
+        try { await SV.post('/api/admin/reset', { username, auth: await window.LDVault.authFor(username, pw) }); closeModal(); toast('Password reset for ' + username + '. Tell them the temporary password; they\'ll need their recovery code.'); loadUsers(); }
         catch (e) { card.querySelector('#rErr').textContent = e.message; }
       };
     });
   };
+  async function resetLink(username) {
+    const u = US.list.find(x => x.username === username), to = u.email || (username.includes('@') ? username : '');
+    if (!to) { await L.confirmBox('No e-mail address for ' + u.name, 'A link can only go to the person\'s own e-mail address, and this login has none. They can add one in My account while signed in. A store staff login with no books can be deleted and invited again.', 'OK'); return; }
+    if (!(await L.confirmBox('Send ' + u.name + ' a reset link?', 'It goes to ' + to + ', their own e-mail. It works for 30 minutes, one time. You do not see the link or their password, and their password stays the same until they open it.', 'Send a reset link'))) return;
+    try { await SV.post('/api/admin/reset-link', { username }); toast('Reset link sent to ' + to); loadUsers(); } catch (e) { toast(e.message); }
+  }
   acts.uToggle = async b => {
     const username = b.closest('tr').dataset.user, u = US.list.find(x => x.username === username);
     if (!u.disabled && !(await L.confirmBox('Turn off ' + u.name + '\'s login?', 'They won\'t be able to sign in. Their books are kept, and you can turn the login back on any time.', 'Turn off', true))) return;

@@ -99,6 +99,7 @@ export function eraseUser(L, u, by, H) {
     x("DELETE FROM blobs WHERE name IN (SELECT 'conflict:' || id FROM conflicts WHERE username IN " + IN + ')', ...names);
     drop('conflictCopies', 'conflicts WHERE username IN ' + IN, ...names);
     const stores = posDeleteUser(L, name); if (stores) what.stores = stores;
+    drop('activity', 'acct_activity WHERE user IN ' + IN, ...names);   // Sign-in activity (privacy.js)
     // TrivediAI
     drop('chats', 'tai_chat WHERE user IN ' + IN, ...names); drop('projects', 'tai_proj WHERE user IN ' + IN, ...names);
     drop('memory', 'tai_mem WHERE user IN ' + IN, ...names); x('DELETE FROM tai_memset WHERE user IN ' + IN, ...names);
