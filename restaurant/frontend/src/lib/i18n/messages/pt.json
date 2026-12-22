@@ -3008,7 +3008,8 @@
     "tipsPercentages": "Porcentagens sugeridas",
     "tipsBase": "Calcular as porcentagens sobre",
     "tipsBasePreTax": "Valor antes dos impostos",
-    "tipsBasePostTax": "Valor depois dos impostos"
+    "tipsBasePostTax": "Valor depois dos impostos",
+    "tipsTitle": "Gorjetas"
   },
   "setup": {
     "alreadyCompleted": "A configuração já foi concluída nesta instalação. Redirecionando para o login…",

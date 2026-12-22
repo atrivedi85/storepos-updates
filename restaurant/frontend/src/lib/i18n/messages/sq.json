@@ -3008,7 +3008,8 @@
     "tipsPercentages": "Përqindjet e sugjeruara",
     "tipsBase": "Llogarit përqindjet mbi",
     "tipsBasePreTax": "Shuma para tatimit",
-    "tipsBasePostTax": "Shuma pas tatimit"
+    "tipsBasePostTax": "Shuma pas tatimit",
+    "tipsTitle": "Bakshishe"
   },
   "setup": {
     "alreadyCompleted": "Konfigurimi në këtë instalim është përfunduar. Po ridrejtohemi te hyrja...",

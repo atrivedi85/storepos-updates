@@ -3008,7 +3008,8 @@
     "tipsPercentages": "Voorgestelde percentages",
     "tipsBase": "Percentages berekenen over",
     "tipsBasePreTax": "Bedrag vóór belasting",
-    "tipsBasePostTax": "Bedrag na belasting"
+    "tipsBasePostTax": "Bedrag na belasting",
+    "tipsTitle": "Fooien"
   },
   "setup": {
     "alreadyCompleted": "De installatie is bij deze installatie al voltooid. Omleiden naar inloggen…",

@@ -3008,7 +3008,8 @@
     "tipsPercentages": "Tỷ lệ phần trăm gợi ý",
     "tipsBase": "Tính phần trăm trên",
     "tipsBasePreTax": "Số tiền trước thuế",
-    "tipsBasePostTax": "Số tiền sau thuế"
+    "tipsBasePostTax": "Số tiền sau thuế",
+    "tipsTitle": "Tiền boa"
   },
   "setup": {
     "alreadyCompleted": "Bản cài đặt này đã hoàn tất thiết lập. Đang chuyển đến đăng nhập…",

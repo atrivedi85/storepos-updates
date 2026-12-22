@@ -3008,7 +3008,8 @@
     "tipsPercentages": "Предлагаемые проценты",
     "tipsBase": "Рассчитывать проценты от",
     "tipsBasePreTax": "Сумма до налогов",
-    "tipsBasePostTax": "Сумма после налогов"
+    "tipsBasePostTax": "Сумма после налогов",
+    "tipsTitle": "Чаевые"
   },
   "setup": {
     "alreadyCompleted": "Настройка этой установки уже завершена. Перенаправление на вход…",

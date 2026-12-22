@@ -3008,7 +3008,8 @@
     "tipsPercentages": "추천 비율",
     "tipsBase": "비율 계산 기준",
     "tipsBasePreTax": "세전 금액",
-    "tipsBasePostTax": "세후 금액"
+    "tipsBasePostTax": "세후 금액",
+    "tipsTitle": "팁"
   },
   "setup": {
     "alreadyCompleted": "이 설치에서는 초기 설정이 이미 완료되었습니다. 로그인으로 이동합니다…",

@@ -37,7 +37,6 @@ function fromResponse(tips: {
 /** Tips on or off, the three suggested percentages, and what they are worked out on. */
 export function TipSettingsCard({ isAdmin }: { isAdmin: boolean }) {
   const t = useTranslations('settings');
-  const tDashboard = useTranslations('dashboard');
   const [state, setState] = useState<TipSettingsState | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -82,7 +81,7 @@ export function TipSettingsCard({ isAdmin }: { isAdmin: boolean }) {
       <div className="flex items-center justify-between gap-4">
         <div className="min-w-0">
           <h2 id="tips-enabled-label" className="text-base font-semibold text-foreground">
-            {tDashboard('tipsTitle')}
+            {t('tipsTitle')}
           </h2>
           <p id="tips-enabled-hint" className="mt-1 text-sm text-muted-foreground">
             {t('tipsEnabledHint')}

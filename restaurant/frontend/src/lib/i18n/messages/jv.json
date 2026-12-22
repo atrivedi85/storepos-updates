@@ -3008,7 +3008,8 @@
     "tipsPercentages": "Persentase sing disaranake",
     "tipsBase": "Etung persentase saka",
     "tipsBasePreTax": "Jumlah sadurunge pajak",
-    "tipsBasePostTax": "Jumlah sawise pajak"
+    "tipsBasePostTax": "Jumlah sawise pajak",
+    "tipsTitle": "Tip"
   },
   "setup": {
     "alreadyCompleted": "Pangaturan wiwitan wis rampung ditindakake ing pamasangan iki. Ngalihake menyang layar mlebu…",

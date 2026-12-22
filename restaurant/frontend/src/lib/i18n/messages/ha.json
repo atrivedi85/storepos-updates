@@ -3008,7 +3008,8 @@
     "tipsPercentages": "Kashi-kashin da aka ba da shawara",
     "tipsBase": "Lissafa kashi bisa",
     "tipsBasePreTax": "Adadi kafin haraji",
-    "tipsBasePostTax": "Adadi bayan haraji"
+    "tipsBasePostTax": "Adadi bayan haraji",
+    "tipsTitle": "Kyaututtuka"
   },
   "setup": {
     "alreadyCompleted": "An riga an kammala saitin farko a wannan manhajar da aka girka. Ana turawa zuwa shafin shiga…",

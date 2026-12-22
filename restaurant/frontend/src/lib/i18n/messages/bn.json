@@ -3008,7 +3008,8 @@
     "tipsPercentages": "প্রস্তাবিত শতাংশ",
     "tipsBase": "শতাংশ হিসাব করুন",
     "tipsBasePreTax": "করের আগের পরিমাণ",
-    "tipsBasePostTax": "করের পরের পরিমাণ"
+    "tipsBasePostTax": "করের পরের পরিমাণ",
+    "tipsTitle": "টিপস"
   },
   "setup": {
     "alreadyCompleted": "এই ইনস্টলে সেটআপ ইতিমধ্যেই সম্পন্ন হয়েছে। লগইন করার জন্য পুনঃনির্দেশ করা হচ্ছে...",

@@ -3008,7 +3008,8 @@
     "tipsPercentages": "Persentase yang disarankan",
     "tipsBase": "Hitung persentase dari",
     "tipsBasePreTax": "Jumlah sebelum pajak",
-    "tipsBasePostTax": "Jumlah setelah pajak"
+    "tipsBasePostTax": "Jumlah setelah pajak",
+    "tipsTitle": "Tip"
   },
   "setup": {
     "alreadyCompleted": "Pengaturan awal sudah selesai dilakukan pada instalasi ini. Mengalihkan ke layar masuk…",

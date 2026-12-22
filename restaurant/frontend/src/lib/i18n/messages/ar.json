@@ -3008,7 +3008,8 @@
     "tipsPercentages": "النسب المقترحة",
     "tipsBase": "احسب النسب على",
     "tipsBasePreTax": "المبلغ قبل الضريبة",
-    "tipsBasePostTax": "المبلغ بعد الضريبة"
+    "tipsBasePostTax": "المبلغ بعد الضريبة",
+    "tipsTitle": "الإكراميات"
   },
   "setup": {
     "alreadyCompleted": "تم الانتهاء من عملية الإعداد في هذا التثبيت. يتم إعادة التوجيه إلى صفحة تسجيل الدخول…",

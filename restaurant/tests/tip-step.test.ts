@@ -19,6 +19,7 @@ import {
 import { DEFAULT_TIP_SETTINGS, type TipSettings } from '../shared/tips';
 import {
   applyTipToAttempt,
+  billMoneyMinor,
   planTipStep,
   remainingTipLimitMinor,
   suggestTips,
@@ -79,7 +80,7 @@ console.log('\n▶ Tip step arithmetic');
 
   const tipped = applyTipToAttempt(card, plan.targets[0], 2000, 100);
   assert.deepEqual(tipped.lines, [{ method: 'card', amount: 108, tip_amount: 20 }]);
-  assert.equal(tipped.tipTenderBumpMinor, undefined, 'a card line keeps its amount');
+  assert.equal(billMoneyMinor(tipped.lines, 100), 10800, 'the card tip is not bill money');
   assert.equal(applyTipToAttempt(card, plan.targets[0], 0, 100), card, 'no tip leaves the request');
   ok('a card tip rides beside the amount, never inside it');
 
@@ -88,13 +89,13 @@ console.log('\n▶ Tip step arithmetic');
   const exactPlan = planTipStep(exact.lines, 5000, 100)!;
   const exactTipped = applyTipToAttempt(exact, exactPlan.targets[0], 500, 100);
   assert.deepEqual(exactTipped.lines, [{ method: 'cash', amount: 55, tip_amount: 5 }]);
-  assert.equal(exactTipped.tipTenderBumpMinor, 500);
+  assert.equal(billMoneyMinor(exactTipped.lines, 100), 5000, 'the extra cash is the tip');
   const over = attempt([{ method: 'cash', amount: 60 }]);
   const overPlan = planTipStep(over.lines, 5000, 100)!;
   assert.equal(overPlan.paymentMinor, 5000, 'cash pays only what is owed');
   const overTipped = applyTipToAttempt(over, overPlan.targets[0], 500, 100);
   assert.deepEqual(overTipped.lines, [{ method: 'cash', amount: 60, tip_amount: 5 }]);
-  assert.equal(overTipped.tipTenderBumpMinor, undefined);
+  assert.equal(billMoneyMinor(overTipped.lines, 100), 5500, 'change falls from 10 to 5');
   ok('a cash tender grows only when it no longer covers the tip');
 
   // Split: card 30 + wallet 5 + cash 20 on a 50.00 balance (cash pays the last 15.00).

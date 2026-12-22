@@ -3008,7 +3008,8 @@
     "tipsPercentages": "เปอร์เซ็นต์ที่แนะนำ",
     "tipsBase": "คำนวณเปอร์เซ็นต์จาก",
     "tipsBasePreTax": "ยอดก่อนภาษี",
-    "tipsBasePostTax": "ยอดหลังภาษี"
+    "tipsBasePostTax": "ยอดหลังภาษี",
+    "tipsTitle": "ทิป"
   },
   "setup": {
     "alreadyCompleted": "ตั้งค่าการติดตั้งนี้เสร็จสมบูรณ์แล้ว กำลังกลับไปหน้าเข้าสู่ระบบ…",

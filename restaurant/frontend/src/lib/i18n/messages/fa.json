@@ -3008,7 +3008,8 @@
     "tipsPercentages": "درصدهای پیشنهادی",
     "tipsBase": "محاسبه درصد بر اساس",
     "tipsBasePreTax": "مبلغ پیش از مالیات",
-    "tipsBasePostTax": "مبلغ پس از مالیات"
+    "tipsBasePostTax": "مبلغ پس از مالیات",
+    "tipsTitle": "انعام‌ها"
   },
   "setup": {
     "alreadyCompleted": "راه‌اندازی در این نصب پیش‌تر انجام شده است. در حال بازگشت به ورود…",

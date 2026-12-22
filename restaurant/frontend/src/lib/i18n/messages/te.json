@@ -3008,7 +3008,8 @@
     "tipsPercentages": "సూచించిన శాతాలు",
     "tipsBase": "శాతాన్ని దీనిపై లెక్కించు",
     "tipsBasePreTax": "పన్నుకు ముందు మొత్తం",
-    "tipsBasePostTax": "పన్ను తర్వాత మొత్తం"
+    "tipsBasePostTax": "పన్ను తర్వాత మొత్తం",
+    "tipsTitle": "టిప్పులు"
   },
   "setup": {
     "alreadyCompleted": "ఈ ఇన్స్టాల్లో సెటప్ ఇప్పటికే పూర్తయింది. లాగిన్కు మళ్లిస్తోంది…",

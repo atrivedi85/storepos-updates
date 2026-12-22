@@ -3008,7 +3008,8 @@
     "tipsPercentages": "Vorgeschlagene Prozentsätze",
     "tipsBase": "Prozentsätze berechnen auf",
     "tipsBasePreTax": "Betrag vor Steuern",
-    "tipsBasePostTax": "Betrag nach Steuern"
+    "tipsBasePostTax": "Betrag nach Steuern",
+    "tipsTitle": "Trinkgelder"
   },
   "setup": {
     "alreadyCompleted": "Die Ersteinrichtung wurde bereits abgeschlossen. Weiterleitung zur Anmeldung…",

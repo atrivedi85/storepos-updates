@@ -3008,7 +3008,8 @@
     "tipsPercentages": "Porcentajes sugeridos",
     "tipsBase": "Calcular los porcentajes sobre",
     "tipsBasePreTax": "Importe antes de impuestos",
-    "tipsBasePostTax": "Importe después de impuestos"
+    "tipsBasePostTax": "Importe después de impuestos",
+    "tipsTitle": "Propinas"
   },
   "setup": {
     "alreadyCompleted": "La configuración ya se completó en esta instalación. Redirigiendo al inicio de sesión…",

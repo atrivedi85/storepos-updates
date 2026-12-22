@@ -3008,7 +3008,8 @@
     "tipsPercentages": "建议比例",
     "tipsBase": "比例计算基准",
     "tipsBasePreTax": "税前金额",
-    "tipsBasePostTax": "税后金额"
+    "tipsBasePostTax": "税后金额",
+    "tipsTitle": "小费"
   },
   "setup": {
     "alreadyCompleted": "此安装已完成设置。正在跳转到登录…",

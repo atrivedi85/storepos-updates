@@ -3008,7 +3008,8 @@
     "tipsPercentages": "सुझाव गरिएका प्रतिशत",
     "tipsBase": "प्रतिशत यसमा गणना गर्नुहोस्",
     "tipsBasePreTax": "कर अघिको रकम",
-    "tipsBasePostTax": "कर पछिको रकम"
+    "tipsBasePostTax": "कर पछिको रकम",
+    "tipsTitle": "टिपहरू"
   },
   "setup": {
     "alreadyCompleted": "यस स्थापनामा सेटअप पहिले नै पूरा भइसकेको छ। लगइन गर्न रिडिरेक्ट गर्दै...",

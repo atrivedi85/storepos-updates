@@ -3008,7 +3008,8 @@
     "tipsPercentages": "تجویز کردہ فیصد",
     "tipsBase": "فیصد کا حساب اس پر کریں",
     "tipsBasePreTax": "ٹیکس سے پہلے کی رقم",
-    "tipsBasePostTax": "ٹیکس کے بعد کی رقم"
+    "tipsBasePostTax": "ٹیکس کے بعد کی رقم",
+    "tipsTitle": "ٹِپس"
   },
   "setup": {
     "alreadyCompleted": "اس انسٹال کا سیٹ اپ پہلے ہی مکمل ہو چکا ہے۔ سائن ان پر بھیج رہا ہے…",

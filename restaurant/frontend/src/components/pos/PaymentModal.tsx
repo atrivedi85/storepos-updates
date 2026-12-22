@@ -70,7 +70,7 @@ import { tenantCan } from '@/lib/permissions';
 import { hasRole, ROLE_ACCESS } from '@shared/role-permissions';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { useTipStep } from '@/hooks/use-tip-step';
-import type { PendingPaymentAttempt } from '@/lib/tip-step';
+import { billMoneyMinor, type PendingPaymentAttempt } from '@/lib/tip-step';
 import { CurrencyTouchNumberPad } from '@/components/pos/TouchNumberPad';
 import {
   defaultDiscountTypeForMode,
@@ -209,7 +209,7 @@ export default function PaymentModal({
   const cartCustomerId = useCartStore((s) => s.customerId);
   const selectedCustomer = useCartStore((s) => s.customer);
   const effectiveCustomerId = bill.customer_id || cartCustomerId || null;
-  const { confirm, ConfirmDialog, isConfirmOpen } = useConfirm();
+  const { confirm, ConfirmDialog, isConfirmOpen: confirmDialogOpen } = useConfirm();
   const t = useTranslations('pos');
   const tExpenses = useTranslations('expenses');
   const locale = useLocale();
@@ -1013,8 +1013,7 @@ export default function PaymentModal({
 
   const walletAmt = toStoredUnit(parseFloat(walletAmount) || 0);
   const attemptTotalMinor = (attempt: PendingPaymentAttempt) =>
-    attempt.lines.reduce((sum, line) => sum + toMinorUnits(Number(line.amount) || 0), 0) -
-    (attempt.tipTenderBumpMinor ?? 0);
+    billMoneyMinor(attempt.lines, minorFactor);
   const attemptNonCashMinor = (attempt: PendingPaymentAttempt) =>
     attempt.lines
       .filter((line) => line.method !== 'cash')
@@ -1103,6 +1102,7 @@ export default function PaymentModal({
     remainingMinor,
     lineLabel: (line) => tenderLabel({ ...line, amount: '' }),
   });
+  const isConfirmOpen = confirmDialogOpen || Boolean(TipDialog);
   const equalShareStateRef = useRef({
     billId: bill.id,
     remainingMinor,

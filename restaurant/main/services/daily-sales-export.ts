@@ -22,6 +22,10 @@ import { roundCurrencyCost } from './supplies';
 import { computeDiscountTaxRatio } from './tax';
 import { getOrdersWithItemsForBills } from './bill-item-projection';
 import { paymentMethodBreakdown } from './payment-method-breakdown';
+import {
+  dailySalesPaymentLines,
+  type DailySalesExportPaymentLineRow,
+} from './daily-sales-payments';
 import { printLabel } from '../print/print-labels.generated';
 
 export const DAILY_SALES_EXPORT_MAX_RANGE_DAYS = 93;
@@ -63,14 +67,7 @@ export type DailySalesExportPaymentRow = {
   total: number;
 };
 
-export type DailySalesExportPaymentLineRow = {
-  bill_number: string;
-  order_number: string;
-  payment_time: string;
-  method: string;
-  amount: number;
-  transaction_id: string;
-};
+export type { DailySalesExportPaymentLineRow } from './daily-sales-payments';
 
 export type DailySalesExportDayRow = {
   business_date: string;
@@ -1357,30 +1354,6 @@ export function buildDailySalesExportDataset(
     ORDER BY net_item_sales DESC, product_name ASC
   `);
 
-  const paymentLinesStmt = db.prepare(`
-    SELECT
-      b.bill_number AS bill_number,
-      o.order_number AS order_number,
-      COALESCE(NULLIF(json_extract(je.value, '$.timestamp'), ''), b.paid_at) AS payment_time,
-      COALESCE(pm.name, NULLIF(json_extract(je.value, '$.method'), ''), 'unknown') AS method,
-      json_extract(je.value, '$.amount') AS amount,
-      json_extract(je.value, '$.transaction_id') AS transaction_id
-    FROM bills b
-    LEFT JOIN orders o ON o.id = b.order_id
-    JOIN json_each(CASE
-      WHEN json_valid(b.payment_details) AND json_type(b.payment_details) = 'array'
-        THEN b.payment_details
-      WHEN json_valid(b.payment_details)
-        THEN json_array(b.payment_details)
-      ELSE '[]'
-    END) je
-    LEFT JOIN payment_methods pm
-      ON pm.id = CAST(json_extract(je.value, '$.payment_method_id') AS INTEGER)
-    WHERE b.paid_at >= ? AND b.paid_at < ?
-      AND json_type(je.value) = 'object'
-    ORDER BY payment_time, b.id, je.key
-  `);
-
   const daily: DailySalesExportDayRow[] = [];
   const taxes: DailySalesExportTaxRow[] = [];
   const payments: DailySalesExportPaymentLineRow[] = [];
@@ -1577,24 +1550,7 @@ export function buildDailySalesExportDataset(
     totalPackagingCharge = totalPackagingCharge.plus(dayPackagingChargeDec);
     totalDeliveryCharge = totalDeliveryCharge.plus(dayDeliveryChargeDec);
 
-    const paymentLineRows = paymentLinesStmt.all(start, end) as Array<{
-      bill_number: string | null;
-      order_number: string | null;
-      payment_time: string | null;
-      method: string;
-      amount: unknown;
-      transaction_id: unknown;
-    }>;
-    for (const row of paymentLineRows) {
-      payments.push({
-        bill_number: row.bill_number == null ? '' : String(row.bill_number),
-        order_number: row.order_number == null ? '' : String(row.order_number),
-        payment_time: row.payment_time ? storeLocalTimestamp(row.payment_time, timezone) : '',
-        method: String(row.method),
-        amount: typeof row.amount === 'number' ? row.amount : 0,
-        transaction_id: typeof row.transaction_id === 'string' ? row.transaction_id : '',
-      });
-    }
+    payments.push(...dailySalesPaymentLines(db, start, end, timezone, storeLocalTimestamp));
   }
 
   const periodRawItems: RawItemAggregateRow[] = Array.from(periodItemMap.values())

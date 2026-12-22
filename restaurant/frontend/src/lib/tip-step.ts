@@ -27,8 +27,6 @@ export type PendingPaymentAttempt = {
   lines: PaymentAttemptLine[];
   customerId: string | number | null;
   balanceAtSubmit?: number;
-  /** Extra cash asked for so a cash line still covers its tip; not money toward the bill. */
-  tipTenderBumpMinor?: number;
 };
 
 export interface TipTarget {
@@ -84,6 +82,49 @@ export interface TipSuggestion {
   tipMinor: number;
 }
 
+/** Money a request brings to the bill: every line's amount, less the tip a cash line holds. */
+export function billMoneyMinor(lines: readonly PaymentAttemptLine[], minorFactor: number): number {
+  return lines.reduce(
+    (sum, line) =>
+      sum +
+      toMinor(line.amount, minorFactor) -
+      (line.method === 'cash' ? toMinor(line.tip_amount ?? null, minorFactor) : 0),
+    0,
+  );
+}
+
+/**
+ * Change handed back on a settled pay-first bill: what the server recorded, else
+ * what was submitted beyond the bill. Null when there is nothing to work it out from.
+ */
+export function settledChangeMinor(
+  bill: {
+    total: number;
+    payment_details?: { change_amount?: number; tendered_amount?: number }[] | null;
+  },
+  submitted: { lines: readonly PaymentAttemptLine[]; walletAmount: number } | null,
+  minorFactor: number,
+): number | null {
+  const recorded = Array.isArray(bill.payment_details) ? bill.payment_details : [];
+  if (
+    recorded.some(
+      (line) =>
+        typeof line?.change_amount === 'number' || typeof line?.tendered_amount === 'number',
+    )
+  ) {
+    return Math.max(
+      0,
+      recorded.reduce((sum, line) => sum + toMinor(line?.change_amount ?? null, minorFactor), 0),
+    );
+  }
+  if (!submitted) return null;
+  const hasCash = submitted.lines.some((line) => line.method === 'cash' && Number(line.amount) > 0);
+  if (!hasCash) return 0;
+  const brought =
+    billMoneyMinor(submitted.lines, minorFactor) + toMinor(submitted.walletAmount, minorFactor);
+  return Math.max(0, brought - toMinor(bill.total, minorFactor));
+}
+
 /** The three suggested tips for a payment, each held to the bill's tip limit. */
 export function suggestTips(
   settings: TipSettings,
@@ -119,7 +160,6 @@ export function applyTipToAttempt(
   const nextTendered = target.isCash
     ? cashTenderWithTipMinor(tendered, target.appliedMinor, tipMinor)
     : tendered;
-  const bump = nextTendered - tendered;
   return {
     ...attempt,
     lines: attempt.lines.map((entry, index) =>
@@ -127,6 +167,5 @@ export function applyTipToAttempt(
         ? { ...entry, amount: nextTendered / minorFactor, tip_amount: tipMinor / minorFactor }
         : entry,
     ),
-    ...(bump > 0 ? { tipTenderBumpMinor: bump } : {}),
   };
 }

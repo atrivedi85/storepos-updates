@@ -3008,7 +3008,8 @@
     "tipsPercentages": "Percentuali suggerite",
     "tipsBase": "Calcola le percentuali su",
     "tipsBasePreTax": "Importo prima delle imposte",
-    "tipsBasePostTax": "Importo dopo le imposte"
+    "tipsBasePostTax": "Importo dopo le imposte",
+    "tipsTitle": "Mance"
   },
   "setup": {
     "alreadyCompleted": "La configurazione è già stata completata su questa installazione. Reindirizzamento all'accesso…",

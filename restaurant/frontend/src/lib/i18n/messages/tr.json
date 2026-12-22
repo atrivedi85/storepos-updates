@@ -3008,7 +3008,8 @@
     "tipsPercentages": "Önerilen yüzdeler",
     "tipsBase": "Yüzdeleri şunun üzerinden hesapla",
     "tipsBasePreTax": "Vergi öncesi tutar",
-    "tipsBasePostTax": "Vergi sonrası tutar"
+    "tipsBasePostTax": "Vergi sonrası tutar",
+    "tipsTitle": "Bahşişler"
   },
   "setup": {
     "alreadyCompleted": "Kurulum bu cihazda zaten tamamlandı. Giriş ekranına yönlendiriliyorsunuz…",

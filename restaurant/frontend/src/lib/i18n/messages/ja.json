@@ -3008,7 +3008,8 @@
     "tipsPercentages": "おすすめのパーセント",
     "tipsBase": "パーセントの計算基準",
     "tipsBasePreTax": "税抜金額",
-    "tipsBasePostTax": "税込金額"
+    "tipsBasePostTax": "税込金額",
+    "tipsTitle": "チップ"
   },
   "setup": {
     "alreadyCompleted": "このインストールではセットアップが完了しています。ログインへ移動します…",

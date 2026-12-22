@@ -3008,7 +3008,8 @@
     "tipsPercentages": "सुचवलेली टक्केवारी",
     "tipsBase": "टक्केवारी यावर काढा",
     "tipsBasePreTax": "करापूर्वीची रक्कम",
-    "tipsBasePostTax": "करानंतरची रक्कम"
+    "tipsBasePostTax": "करानंतरची रक्कम",
+    "tipsTitle": "टिप्स"
   },
   "setup": {
     "alreadyCompleted": "या इन्स्टॉलवर सेटअप आधीच पूर्ण झाला आहे. लॉगिनवर रीडायरेक्ट करत आहे…",

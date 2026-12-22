@@ -6226,9 +6226,10 @@ router.patch(
         }
 
         if (newIsCash) {
-          updatedLine.tendered_amount = Number(targetLine.amount);
+          updatedLine.tendered_amount =
+            Number(targetLine.amount) + Number(targetLine.tip_amount || 0);
           updatedLine.change_amount = 0;
-          updatedLine.requested_amount = Number(targetLine.amount);
+          updatedLine.requested_amount = updatedLine.tendered_amount;
         } else {
           delete updatedLine.tendered_amount;
           delete updatedLine.change_amount;

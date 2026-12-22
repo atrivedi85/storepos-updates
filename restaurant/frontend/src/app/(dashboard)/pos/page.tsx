@@ -46,6 +46,7 @@ import PrepaidCheckoutModal, {
   type PrepaidPayment,
   type PrepaidDiscount,
 } from '@/components/pos/PrepaidCheckoutModal';
+import { parsePrepaidPaymentRequest } from '@/lib/prepaid-payment-request';
 import PosTopbar from '@/components/pos/PosTopbar';
 import ScheduledOrdersDrawer from '@/components/pos/ScheduledOrdersDrawer';
 import { PaymentQueueDrawer } from '@/components/pos/PaymentQueueDrawer';
@@ -169,16 +170,6 @@ interface PrepaidAttempt {
   operationId?: string;
 }
 
-interface PrepaidPaymentRequest {
-  payments: Array<{
-    method: string;
-    payment_method_id?: number;
-    amount: number;
-    transaction_id?: string;
-  }>;
-  customer_id: string | number | null;
-}
-
 type SupportOperationFailure = {
   capture_point: string;
   operation_id: string;
@@ -242,59 +233,6 @@ const isUsablePrepaidAttempt = (attempt: PrepaidAttempt): boolean =>
   typeof attempt.paymentFingerprint === 'string' &&
   !!attempt.orderIdempotencyKey &&
   !!attempt.paymentIdempotencyKey;
-
-const parsePrepaidPaymentRequest = (serialized: string): PrepaidPaymentRequest | null => {
-  try {
-    const value: unknown = JSON.parse(serialized);
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-    const record = value as Record<string, unknown>;
-    if (
-      Object.keys(record).sort().join(',') !== 'customer_id,payments' ||
-      !Array.isArray(record.payments) ||
-      record.payments.length === 0 ||
-      (record.customer_id !== null &&
-        typeof record.customer_id !== 'string' &&
-        typeof record.customer_id !== 'number')
-    )
-      return null;
-    const payments: PrepaidPaymentRequest['payments'] = [];
-    for (const line of record.payments) {
-      if (!line || typeof line !== 'object' || Array.isArray(line)) return null;
-      const payment = line as Record<string, unknown>;
-      const keys = Object.keys(payment).sort().join(',');
-      if (
-        ![
-          'amount,method',
-          'amount,method,payment_method_id',
-          'amount,method,transaction_id',
-          'amount,method,payment_method_id,transaction_id',
-        ].includes(keys) ||
-        typeof payment.method !== 'string' ||
-        payment.method.length === 0 ||
-        typeof payment.amount !== 'number' ||
-        !Number.isFinite(payment.amount) ||
-        payment.amount <= 0 ||
-        (payment.payment_method_id !== undefined &&
-          typeof payment.payment_method_id !== 'number') ||
-        (payment.transaction_id !== undefined && typeof payment.transaction_id !== 'string')
-      )
-        return null;
-      payments.push({
-        method: payment.method,
-        ...(payment.payment_method_id !== undefined
-          ? { payment_method_id: payment.payment_method_id as number }
-          : {}),
-        amount: payment.amount,
-        ...(payment.transaction_id !== undefined
-          ? { transaction_id: payment.transaction_id as string }
-          : {}),
-      });
-    }
-    return { payments, customer_id: record.customer_id as string | number | null };
-  } catch {
-    return null;
-  }
-};
 
 const fetchScheduledOrdersSnapshot = async (
   signal?: AbortSignal,
@@ -3096,6 +3034,7 @@ export default function POSPage() {
         ...(p.payment_method_id !== undefined ? { payment_method_id: p.payment_method_id } : {}),
         amount: p.amount,
         ...(p.transaction_id !== undefined ? { transaction_id: p.transaction_id } : {}),
+        ...(p.tip_amount ? { tip_amount: p.tip_amount } : {}),
       }));
     if (walletAmount > 0) paymentLines.push({ method: 'wallet', amount: walletAmount });
     const paymentCustomerId: string | number | null = cart.customerId ?? null;

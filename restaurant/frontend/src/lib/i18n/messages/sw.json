@@ -3008,7 +3008,8 @@
     "tipsPercentages": "Asilimia zinazopendekezwa",
     "tipsBase": "Kokotoa asilimia kwa",
     "tipsBasePreTax": "Kiasi kabla ya kodi",
-    "tipsBasePostTax": "Kiasi baada ya kodi"
+    "tipsBasePostTax": "Kiasi baada ya kodi",
+    "tipsTitle": "Bakshishi"
   },
   "setup": {
     "alreadyCompleted": "Usanidi tayari umekamilishwa kwenye usakinishaji huu. Inaelekeza kwenye kuingia…",

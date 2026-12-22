@@ -3008,7 +3008,8 @@
     "tipsPercentages": "Suggested percentages",
     "tipsBase": "Work out percentages on",
     "tipsBasePreTax": "Amount before tax",
-    "tipsBasePostTax": "Amount after tax"
+    "tipsBasePostTax": "Amount after tax",
+    "tipsTitle": "Tips"
   },
   "setup": {
     "alreadyCompleted": "Setup has already been completed on this install. Redirecting to login…",

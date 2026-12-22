@@ -3008,7 +3008,8 @@
     "tipsPercentages": "ਸੁਝਾਏ ਗਏ ਪ੍ਰਤੀਸ਼ਤ",
     "tipsBase": "ਪ੍ਰਤੀਸ਼ਤ ਦੀ ਗਣਨਾ ਇਸ 'ਤੇ ਕਰੋ",
     "tipsBasePreTax": "ਟੈਕਸ ਤੋਂ ਪਹਿਲਾਂ ਦੀ ਰਕਮ",
-    "tipsBasePostTax": "ਟੈਕਸ ਤੋਂ ਬਾਅਦ ਦੀ ਰਕਮ"
+    "tipsBasePostTax": "ਟੈਕਸ ਤੋਂ ਬਾਅਦ ਦੀ ਰਕਮ",
+    "tipsTitle": "ਟਿਪਸ"
   },
   "setup": {
     "alreadyCompleted": "ਇਸ ਇੰਸਟਾਲ ਉੱਤੇ ਸੈੱਟਅੱਪ ਪਹਿਲਾਂ ਹੀ ਪੂਰਾ ਹੋ ਚੁੱਕਾ ਹੈ। ਲੌਗਇਨ ਉੱਤੇ ਭੇਜਿਆ ਜਾ ਰਿਹਾ ਹੈ…",
