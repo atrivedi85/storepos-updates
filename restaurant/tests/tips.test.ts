@@ -194,6 +194,17 @@ async function main() {
     assertEqualOrThrow(offReport.status, 200, 'tips report loads with tips off');
     assertEqualOrThrow(offReport.data.tips.total, 0, 'tips report is empty');
     assertEqualOrThrow(offReport.data.staff.length, 0, 'no staff tip rows');
+    const offExport = await (globalThis as any).fetch(
+      `${baseUrl}/api/reports/daily-sales/export?format=csv&part=payments&date=${localDateInTimezone(
+        new Date(),
+        'Asia/Kolkata',
+      )}`,
+      { headers: authHeader },
+    );
+    assertOrThrow(
+      !(await offExport.text()).includes('tip_amount'),
+      'payments export has no tip column without tips',
+    );
     const offX = await get('/api/reports/x-report');
     assertEqualOrThrow(offX.status, 200, 'X report loads');
     assertOrThrow(!('tips' in offX.data.xReport.extras), 'X report has no tips entry without tips');
@@ -455,6 +466,28 @@ async function main() {
     assertEqualOrThrow(customPay.status, 200, 'custom method can carry a tip');
 
     // ═════════════════════════════════════════════════════════════════════
+    console.log('\n─── Correcting the payment method carries the tip ───');
+    const correct = (method: string) =>
+      api(baseUrl, `/api/bills/${custom.bill.id}/payments/0/method`, {
+        method: 'PATCH',
+        body: { method, reason: 'Wrong button', approver_id: ownerId, override_pin: '1234' },
+        headers: authHeader,
+      });
+    const tipSplit = async () => (await get('/api/reports/tips')).data.tips;
+    const beforeCorrection = await tipSplit();
+    const toCash = await correct('cash');
+    assertEqualOrThrow(toCash.status, 200, 'voucher corrected to cash');
+    const cashedLine = lines(toCash.data.bill)[0];
+    assertEqualOrThrow(cashedLine.tip_amount, 8, 'corrected line keeps its tip');
+    assertEqualOrThrow(cashedLine.tendered_amount, total + 8, 'cash tendered covers bill and tip');
+    assertEqualOrThrow(cashedLine.change_amount, 0, 'no change on a corrected line');
+    const duringCorrection = await tipSplit();
+    assertEqualOrThrow(duringCorrection.cash, beforeCorrection.cash + 8, 'tip joins cash tips');
+    assertEqualOrThrow(duringCorrection.total, beforeCorrection.total, 'total tips unchanged');
+    assertEqualOrThrow((await correct('card')).status, 200, 'and back to a non-cash method');
+    assertEqualOrThrow((await tipSplit()).cash, beforeCorrection.cash, 'tip leaves cash tips');
+
+    // ═════════════════════════════════════════════════════════════════════
     console.log('\n─── Sales figures never include tips ───');
     const tipsTaken = { cash: 30 + 25 + 20 + 20, nonCash: 40 + 100 + 30 + 12 + 8 + PRICE * 5 };
     const billsPaid = db
@@ -488,6 +521,28 @@ async function main() {
       staffSales.collected_cents,
       Math.round(expectedGross * 100),
       'staff sales exclude tips',
+    );
+
+    const exported = await (globalThis as any).fetch(
+      `${baseUrl}/api/reports/daily-sales/export?date=${today}&format=csv&part=payments`,
+      { headers: authHeader },
+    );
+    assertEqualOrThrow(exported.status, 200, 'daily sales payments export loads');
+    const exportRows = (await exported.text()).trim().split(/\r?\n/);
+    const columns = exportRows[0].replace(/^\uFEFF/, '').split(',');
+    const column = (name: string) =>
+      exportRows
+        .slice(1)
+        .reduce(
+          (sum: number, row: string) => sum + Number(row.split(',')[columns.indexOf(name)]),
+          0,
+        );
+    assertOrThrow(columns.includes('tip_amount'), 'export lists tips in their own column');
+    assertEqualOrThrow(column('amount'), expectedGross, 'exported amounts exclude tips');
+    assertEqualOrThrow(
+      column('tip_amount'),
+      tipsTaken.cash + tipsTaken.nonCash - PRICE * 5 - 20,
+      'exported tips cover every payment on a paid bill',
     );
 
     // ═════════════════════════════════════════════════════════════════════

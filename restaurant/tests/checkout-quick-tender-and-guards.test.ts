@@ -641,7 +641,7 @@ function installCheckoutComponentMocks(
       return {
         useTipStep: () => ({
           addTip: async (attempt: unknown) => attempt,
-          addTipToLines: async (lines: unknown) => lines,
+          addTipToLines: (lines: unknown) => lines,
           TipDialog: null,
         }),
       };

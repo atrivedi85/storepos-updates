@@ -71,7 +71,7 @@ export function useTipStep(options: {
     lines: T[],
     walletAmount: number,
     bill: TipStepBill,
-  ) => Promise<T[] | null>;
+  ) => T[] | Promise<T[] | null>;
   TipDialog: ReactNode;
 } {
   const { minorFactor, remainingMinor, lineLabel } = options;
@@ -97,13 +97,14 @@ export function useTipStep(options: {
     [settings.enabled, remainingMinor, minorFactor],
   );
 
-  /** Pay-first checkout: no bill exists yet, so only the lines are frozen here. */
-  const addTipToLines = async <T extends PaymentAttemptLine>(
+  /** Pay-first checkout: no bill exists yet. Returns the lines at once while tips are off. */
+  const addTipToLines = <T extends PaymentAttemptLine>(
     lines: T[],
     walletAmount: number,
     bill: TipStepBill,
-  ): Promise<T[] | null> => {
-    const result = await addTip(
+  ): T[] | Promise<T[] | null> => {
+    if (!settings.enabled) return lines;
+    return addTip(
       {
         billId: '',
         key: '',
@@ -113,8 +114,7 @@ export function useTipStep(options: {
         customerId: null,
       },
       bill,
-    );
-    return result ? (result.lines.slice(0, lines.length) as T[]) : null;
+    ).then((result) => (result ? (result.lines.slice(0, lines.length) as T[]) : null));
   };
 
   const close = (result: PendingPaymentAttempt | null) => {

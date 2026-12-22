@@ -833,10 +833,11 @@ export default function PrepaidCheckoutModal({
           }
         : null;
 
-    const tippedLines = await addTipToLines(splitLines, walletAmt, {
+    const tipStep = addTipToLines(splitLines, walletAmt, {
       total: remaining,
       tax_amount: preview.taxAmount,
     });
+    const tippedLines = tipStep instanceof Promise ? await tipStep : tipStep;
     if (!tippedLines) {
       inFlightRef.current = false;
       setProcessing(false);
